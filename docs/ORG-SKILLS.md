@@ -169,6 +169,37 @@ core:
    from `~/.claude/skills` (as the agent) and drops its GitHub source (`github-skills.json` and
    `~/.claude/metro-github`). Nothing is removed before the replacement is loaded.
 
+## Step 2 contract (2026-12-02)
+
+- **`POST /api/agents/skills {have}`** (signed, `MetroAgent`): `have` is the box's set hash or
+  null. Answers `{same: true}` when it equals the agent's current set, else `{set, skills:
+  [{name, description, revision, files: [{path, sha256, size, executable, base64}]}]}`. `set` is
+  the SHA-256 (hex) of the JSON of `[[name, revision, [[path, sha256, executable], ...by path]],
+  ...by name]`. Only the skills given to the agent the key belongs to, only while that key is
+  bound to the agent's current organization; an agent without a server gets 409.
+- **`POST /api/agents/skills/import {skills, source}`** (signed): `skills` is `[{name, files:
+  [{path, base64, executable}]}]`, `source` is `{repository, ref, folder, token}` or null.
+  Answers `{imported: [{name, as, id}], refused: [{name, reason}], source: {id, status, problem}
+  | null}`. **Once per agent**: the first answer is kept (`skill_imports`, the agent as primary
+  key, the answer as JSON) and a repeated call answers it again and saves nothing. The source is
+  created, synced during the request (90 s at most) and its skills are given to that agent; a
+  sync that fails keeps the source with its problem and gives nothing.
+- **The box**:
+  - Releases are named by their set hash: `<metro home>/skills/releases/<set>/<name>/…`, written
+    by the daemon as `metro` (directories 755, files 644, executables 755). The runner's root
+    for them is `~/.claude/metro-skills` (agent-owned: the handoff `pending.json`, the runner's
+    `status.json`, the `visible-<hash>` folder of links and the `.claude/skills` link the runner
+    switches), next to `~/.claude/metro-github`, which stays in `additionalDirectories` only
+    while the box still has its own GitHub source. The current and the previous release are
+    kept, older ones removed once the runner reports the current one loaded.
+  - `GET /api/claude/skills` gains `org: {set, skills, loadedAt, problem, imported}` (null
+    before this version); `POST /api/claude/skills/sync` (admin) syncs now.
+  - The import runs once the box is enrolled and has loaded its first organization set; it
+    removes the imported folders and, when the source answered `ok`, its own GitHub source only
+    after the set that holds them is loaded. `skills-imported.json` in Metro's folder holds the
+    answer.
+- **The page** gates all of this on `ORG_SKILLS_SINCE = '0.1.0-beta.346'`.
+
 ## The page
 
 - **A Skills section in the rail**, after Connectors: the organization's skills, New skill, and the
