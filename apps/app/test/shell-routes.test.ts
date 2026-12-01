@@ -3,7 +3,7 @@ import { routeHash, routeSelection } from '@metro-labs/client/route';
 import type { Selection } from '@metro-labs/client/selection';
 import { configurePlatform, memoryKeyValue } from '@metro-labs/client/platform';
 import { AGENT_TABS, agentPageOf, agentTabOf, isDeepPage, isPageRoot, shallowPages, type AgentTabId } from '../src/lib/agent-tabs.ts';
-import { isTabRoot, phoneBackLabel, phoneBackOf, phoneTabOf, shellSectionOf } from '../src/lib/shell-sections.ts';
+import { isTabRoot, PHONE_SECTIONS, phoneBackLabel, phoneBackOf, phoneTabOf, SHELL_SECTIONS, shellSectionOf } from '../src/lib/shell-sections.ts';
 import { isFocusPage } from '../src/lib/focus-pages.ts';
 import { setTechnicalDetails, technicalDetails } from '../src/lib/technical.ts';
 
@@ -212,6 +212,35 @@ describe('setup flows and an approval open full screen, like the launch', () => 
     expect(phoneBackOf({ kind: 'org-model-add', provider: 'codex' })).toEqual({ kind: 'org-models' });
     expect(phoneBackOf({ kind: 'org-model-sign-in', id: AGENT })).toEqual({ kind: 'org-model', id: AGENT });
     expect(phoneBackOf({ kind: 'org-aws' })).toEqual({ kind: 'organization' });
+  });
+});
+
+describe('the organization skills are a section of their own', () => {
+  test('Skills comes right after Connectors in the rail, and every skill page belongs to it', () => {
+    expect(SHELL_SECTIONS.map((section) => section.id)).toEqual(['chats', 'agents', 'connectors', 'skills', 'models', 'organization']);
+    const pages: Selection[] = [{ kind: 'org-skills' }, { kind: 'org-skill', id: AGENT }, { kind: 'org-skill-revision', id: AGENT, revision: 2 }, { kind: 'org-skill-sources' }, { kind: 'org-skill-source-new' }];
+    for (const page of pages) expect(shellSectionOf(page)).toBe('skills');
+    expect(shellSectionOf({ kind: 'skills', project: AGENT })).toBe('agents');
+  });
+
+  test('a phone keeps five tabs and opens Skills from the Organization tab', () => {
+    expect(PHONE_SECTIONS.map((section) => section.id)).toEqual(['chats', 'agents', 'connectors', 'models', 'organization']);
+    for (const page of [{ kind: 'org-skills' }, { kind: 'org-skill', id: AGENT }, { kind: 'org-skill-sources' }] as const) expect(phoneTabOf(page)).toBe('organization');
+    expect(phoneTabOf({ kind: 'org-connectors' })).toBe('connectors');
+    expect(isTabRoot({ kind: 'org-skills' })).toBe(false);
+    expect(phoneBackOf({ kind: 'org-skills' })).toEqual({ kind: 'organization' });
+    expect(phoneBackLabel({ kind: 'org-skills' }, [])).toBe('Skills');
+  });
+
+  test('a skill and the sources go back to the list, an old revision draws its own crumbs', () => {
+    expect(phoneBackOf({ kind: 'org-skill', id: AGENT })).toEqual({ kind: 'org-skills' });
+    expect(phoneBackOf({ kind: 'org-skill-sources' })).toEqual({ kind: 'org-skills' });
+    expect(phoneBackOf({ kind: 'org-skill-revision', id: AGENT, revision: 2 })).toBeNull();
+  });
+
+  test('adding a GitHub source is a focus page, the other skill pages live in the shell', () => {
+    expect(isFocusPage({ kind: 'org-skill-source-new' })).toBe(true);
+    for (const page of [{ kind: 'org-skills' }, { kind: 'org-skill', id: AGENT }, { kind: 'org-skill-sources' }] as const) expect(isFocusPage(page)).toBe(false);
   });
 });
 

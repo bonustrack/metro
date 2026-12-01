@@ -483,3 +483,52 @@ describe('a connector link the daemon builds without an organization or an agent
     expect(routeSelection('#/connector/conn0000001')).toEqual({ kind: 'none' });
   });
 });
+
+describe('the organization skills have their own addresses', () => {
+  const id = 'aB3-_xYz9Qw';
+
+  test('the list, one skill, an old revision and the GitHub sources round-trip under the organization', () => {
+    storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
+    const cases: [string, Selection][] = [
+      ['#/stage-labs/skills', { kind: 'org-skills' }],
+      [`#/stage-labs/skills/${id}`, { kind: 'org-skill', id }],
+      [`#/stage-labs/skills/${id}/revisions/3`, { kind: 'org-skill-revision', id, revision: 3 }],
+      ['#/stage-labs/skills/sources', { kind: 'org-skill-sources' }],
+      ['#/stage-labs/skills/sources/new', { kind: 'org-skill-source-new' }],
+    ];
+    for (const [hash, selection] of cases) {
+      expect(routeSelection(hash)).toEqual(selection);
+      expect(routeHash(selection)).toBe(hash);
+    }
+    expect(routeSelection(`#/${TEST_ORGANIZATION}/skills/${id}`)).toEqual({ kind: 'org-skill', id });
+    routeSelection('#/settings');
+  });
+
+  test('without an organization segment the addresses still read, and an id is the organization', () => {
+    storeAccount({ ...installTestAccount(), organizationSlug: null });
+    expect(routeSelection('#/skills')).toEqual({ kind: 'org-skills' });
+    expect(routeSelection(`#/skills/${id}/revisions/12`)).toEqual({ kind: 'org-skill-revision', id, revision: 12 });
+    expect(routeHash({ kind: 'org-skills' })).toBe(`#/${TEST_ORGANIZATION}/skills`);
+    expect(routeHash({ kind: 'org-skill', id })).toBe(`#/${TEST_ORGANIZATION}/skills/${id}`);
+    expect(routeSelection(routeHash({ kind: 'org-skill-revision', id, revision: 7 }))).toEqual({ kind: 'org-skill-revision', id, revision: 7 });
+  });
+
+  test('what is not a skill address', () => {
+    storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
+    for (const bad of ['skills/short', `skills/${id}/revisions/0`, `skills/${id}/revisions/01`, `skills/${id}/revisions/x`, `skills/${id}/revisions`, `skills/${id}/files`, 'skills/sources/other', 'skills/'])
+      expect(routeSelection(`#/stage-labs/${bad}`).kind).toBe('none');
+    routeSelection('#/settings');
+  });
+
+  test('an agent keeps its own Skills page, and skills is never an agent or an organization slug', () => {
+    storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
+    expect(routeSelection(`#/stage-labs/${id}/skills`)).toEqual({ kind: 'skills', project: id });
+    expect(routeSelection(`#/stage-labs/${id}/skills/github`)).toEqual({ kind: 'skills-github', project: id });
+    expect(routeSelection('#/emma/skills')).toEqual({ kind: 'skills', project: 'emma' });
+    rememberAgents([{ id, slug: 'skills' }]);
+    expect(routeHash({ kind: 'home', project: id })).toBe(`#/stage-labs/${id}`);
+    forgetAgents();
+    expect(routedSegment('#/skills')).toBeNull();
+    routeSelection('#/settings');
+  });
+});

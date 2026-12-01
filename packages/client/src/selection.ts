@@ -26,6 +26,11 @@ export type Selection =
   | { kind: 'org-model-add'; provider?: string }
   | { kind: 'org-model-sign-in'; id: string }
   | { kind: 'org-aws' }
+  | { kind: 'org-skills' }
+  | { kind: 'org-skill'; id: string }
+  | { kind: 'org-skill-revision'; id: string; revision: number }
+  | { kind: 'org-skill-sources' }
+  | { kind: 'org-skill-source-new' }
   | { kind: 'app-connect'; grant: string }
   | { kind: 'chat-home' }
   | { kind: 'chat-new'; agent?: string }
