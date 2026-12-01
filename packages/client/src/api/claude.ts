@@ -4,6 +4,7 @@ import { daemonBase } from '../auth/daemon.js';
 import { call, callRaw, HttpError } from './client.js';
 import { githubSkillSource, type GitHubSkillSource } from './skill-source.js';
 import { githubSkillOrigin, type GitHubSkillOrigin } from './github-skill.js';
+import { toBoxSkillSync, type BoxSkillSync } from './box-skills.js';
 
 export interface ClaudeProject {
   id: string;
@@ -301,8 +302,8 @@ export interface ClaudeSkill {
 export interface SkillListing {
   skills: ClaudeSkill[];
   skillSource?: GitHubSkillSource;
+  org: BoxSkillSync | null;
 }
-
 
 function toSkill(raw: unknown): ClaudeSkill | null {
   if (!isRecord(raw) || typeof raw.id !== 'string' || typeof raw.name !== 'string') return null;
@@ -331,8 +332,12 @@ const skillPath = (id: string): string => `/skills/${encodeURIComponent(id)}`;
 
 export async function fetchClaudeSkills(): Promise<SkillListing> {
   const body = await claudeCall('GET', '/skills');
-  if (!isRecord(body)) return { skills: [] };
-  return { skills: Array.isArray(body.skills) ? body.skills.flatMap((raw) => toSkill(raw) ?? []) : [], skillSource: githubSkillSource(body.skillSource) };
+  if (!isRecord(body)) return { skills: [], org: null };
+  return { skills: Array.isArray(body.skills) ? body.skills.flatMap((raw) => toSkill(raw) ?? []) : [], skillSource: githubSkillSource(body.skillSource), org: toBoxSkillSync(body.org) };
+}
+
+export async function syncBoxSkills(): Promise<void> {
+  await claudeCall('POST', '/skills/sync');
 }
 
 export async function fetchClaudeSkill(id: string): Promise<ClaudeSkill & { text: string }> {

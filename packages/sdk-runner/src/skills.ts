@@ -6,7 +6,7 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { SKILL_MANIFEST_MAX, type SkillActivation, type SkillGeneration } from '@metro-labs/core/skill-source';
 import { currentSkills, localSkillNames, pendingSkills, prepareSkillsRoot, projectionKey, projectSkills, pruneSkills, switchSkills, type LocalAliases } from './skills-files.js';
 
-interface SkillHooks {
+export interface SkillHooks {
   safe(): boolean;
   reload(): Promise<unknown>;
   wake(): void;

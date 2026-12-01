@@ -150,3 +150,7 @@ export async function setSkillAgentRows(db: Database, skill: string, ids: readon
 export async function dropAgentSkills(db: Database, agent: string): Promise<void> {
   await db.delete(skillAgents).where(eq(skillAgents.agent, agent));
 }
+
+export async function giveSkill(db: Database, skill: string, agent: string, by: string, now: number): Promise<void> {
+  await db.insert(skillAgents).values({ skill, agent, createdBy: by, createdAt: now }).onConflictDoNothing();
+}

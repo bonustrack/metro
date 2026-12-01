@@ -4,6 +4,7 @@ import { isAbsolute, join, relative, sep } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
 
 const CLI_PREFIX = '.npm-global';
+export const SKILLS_FOLDER = 'skills';
 const OPEN_BITS = 0o077;
 
 function entryHolding(home: string, path: string): string | null {
@@ -15,7 +16,7 @@ function entryHolding(home: string, path: string): string | null {
 function sharedEntries(home: string, env: NodeJS.ProcessEnv = process.env): Set<string> {
   const cli = env.METRO_CLI_BIN?.trim() ?? '';
   const holding = cli === '' ? null : entryHolding(home, cli);
-  return new Set(holding === null ? [CLI_PREFIX] : [CLI_PREFIX, holding]);
+  return new Set(holding === null ? [CLI_PREFIX, SKILLS_FOLDER] : [CLI_PREFIX, SKILLS_FOLDER, holding]);
 }
 
 function closeEntry(path: string): boolean {

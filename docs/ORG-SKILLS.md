@@ -169,6 +169,90 @@ core:
    from `~/.claude/skills` (as the agent) and drops its GitHub source (`github-skills.json` and
    `~/.claude/metro-github`). Nothing is removed before the replacement is loaded.
 
+## Step 2 contract (2026-12-02)
+
+- **`POST /api/agents/skills {have}`** (signed, `MetroAgent`): `have` is the box's set hash or
+  null. Answers `{same: true}` when it equals the agent's current set, else `{set, skills:
+  [{name, description, revision, files: [{path, sha256, size, executable, base64}]}]}`. `set` is
+  the SHA-256 (hex) of the JSON of `[[name, revision, [[path, sha256, executable], ...by path]],
+  ...by name]`. Only the skills given to the agent the key belongs to, only while that key is
+  bound to the agent's current organization; an agent without a server gets 409.
+- **`POST /api/agents/skills/import {skills, source}`** (signed): `skills` is `[{name, files:
+  [{path, base64, executable}]}]`, `source` is `{repository, ref, folder, token}` or null.
+  Answers `{imported: [{name, as, id}], refused: [{name, reason}], source: {id, status, problem}
+  | null}`. **Once per agent**: the first answer is kept (`skill_imports`, the agent as primary
+  key, the answer as JSON) and a repeated call answers it again and saves nothing. The source is
+  created, synced during the request (90 s at most) and its skills are given to that agent; a
+  sync that fails keeps the source with its problem and gives nothing.
+- **The box**:
+  - Releases are named by their set hash: `<metro home>/skills/releases/<set>/<name>/…`, written
+    by the daemon as `metro` (directories 755, files 644, executables 755). The runner's root
+    for them is `~/.claude/metro-skills` (agent-owned: the handoff `pending.json`, the runner's
+    `status.json`, the `visible-<hash>` folder of links and the `.claude/skills` link the runner
+    switches), next to `~/.claude/metro-github`, which stays in `additionalDirectories` only
+    while the box still has its own GitHub source. The current and the previous release are
+    kept, older ones removed once the runner reports the current one loaded.
+  - `GET /api/claude/skills` gains `org: {set, skills, loadedAt, problem, imported}` (null
+    before this version); `POST /api/claude/skills/sync` (admin) syncs now.
+  - The import runs once the box is enrolled and has loaded its first organization set; it
+    removes the imported folders and, when the source answered `ok`, its own GitHub source only
+    after the set that holds them is loaded. `skills-imported.json` in Metro's folder holds the
+    answer.
+- **The page** gates all of this on `ORG_SKILLS_SINCE = '0.1.0-beta.346'`.
+
+## What step 2 built, and where it differs from the contract (2026-12-02)
+
+Built: `POST /api/agents/skills` and `POST /api/agents/skills/import` (`apps/api/src/skills/agent-api.ts`,
+`deliver.ts`, `import.ts`, `import-source.ts`, migration `0039_skill_imports`), the box's `OrgSkills`
+(`apps/daemon/src/claude/org-skills.ts`, `org-skills-release.ts`), the one-time import
+(`skills-import.ts`, `local-skills.ts`) and the runner's second skill root (`packages/sdk-runner/src/skill-roots.ts`).
+The set hash is `skillSetHash` in `@metro-labs/core/skill-source` (names and paths sorted by code unit), so
+both sides compute it the same way.
+
+- **An agent without a server gets 409 only on the import.** On `POST /api/agents/skills` it cannot sign at
+  all: enrollment refuses such an agent, and the key lookup only knows keys of agents with a server, so the
+  answer is 401 `agent_key_missing` like any unknown key.
+- **The source in the import answer is `{id: string | null, status, problem}`**: `id` is null when no source
+  could be added (a malformed one, or 10 sources already). A source the organization already has (same
+  repository, ref and folder) is reused, synced and its skills given to this agent, so two boxes of one
+  organization never make two sources whose skills clash. When the sync is `ok` but some of its skills cannot
+  be given (the agent's 64 skills or 32 MiB), the answer says `error` with their names, so the box keeps its
+  own GitHub source.
+- **Same-name rule**: the same files (path, SHA-256, executable) reuse that skill at every candidate name, so a
+  repeated or concurrent import never makes a second copy; other files take `<name>-<agent slug>`, then
+  `-2`, `-3` (20 tries), cut to 64 characters. The renamed `SKILL.md` gets its `name:` line rewritten
+  (`withSkillName` in `@metro-labs/core/skill-check`), since the check wants the front matter name to be the
+  skill's. An agent with no slug uses its id in lowercase letters and digits.
+- **Who made it**: an imported skill, its `skill_agents` row and a source the import created name the agent id
+  in `created_by`; the revision's `created_by` is null, as for a GitHub sync.
+- **`<metro home>`** is the metro user's home (`/var/lib/metro`), so releases live in
+  `/var/lib/metro/skills/releases/<set>/`; `METRO_SKILLS_DIR` moves it, and a box without an agent user (macOS
+  dev) uses `~/.metro/skills`. The box keeps its current set in `<agents dir>/org-skills.json` (0600: the
+  manifest, the revisions and the previous set), so a restart asks with the right `have`. A release whose
+  folder is gone is asked for again with `have: null`.
+- **The runner's links sit in `~/.claude/metro-skills/releases/<set>/visible-<hash>/`** (agent-owned, absolute
+  links into Metro's release), so `.claude/skills` keeps the GitHub link format and the runner's own pruning
+  removes old link folders. `pending.json` is a `SkillGeneration` with `source: null`, `release` (the absolute
+  release folder, checked to end in `/releases/<id>`) and the organization limits (5 MiB a file, 64 skills,
+  32 MiB, a 16 MiB manifest).
+- **`replaces`** in `pending.json` lists the imported skills whose box folder is not removed yet. The runner does
+  not hide those behind the local folder of the same name, so the organization copy is loaded beside it (the
+  local one wins while it exists) and removing the folder leaves no gap. The box removes a folder only when the
+  runner reports the set loaded, that set was read after the import answer, it holds the skill under its new
+  name, not hidden, and the folder still holds exactly the files of that organization copy (`SKILL.md` renamed
+  for a renamed skill). A folder that changed after the move is kept, so an edit is never lost; a skill an admin
+  took away before that stays pending and its folder stays.
+- **The box refuses some skills itself** and never sends them: a folder that fails `checkSkill`, holds something
+  that is not a file or a folder, or does not fit the agent's 64 skills and 32 MiB. They are added to `refused`
+  in `skills-imported.json` and stay in `~/.claude/skills`. Folders whose name starts with a dot are skipped.
+- **Dropping the box GitHub source** runs in two steps, each derived again after a restart: once the set holding
+  the source's skills is loaded, the box source is removed as Remove does today (an empty generation offered
+  to `~/.claude/metro-github`); once the runner reports that empty generation loaded, `github-skills.json` and
+  `~/.claude/metro-github` are deleted. A box that has another GitHub source by then keeps it.
+- `POST /api/claude/skills/sync` answers `{org}`; `GET /api/claude/skills` adds `org: {set, skills: [{name,
+  description, revision}], loadedAt, problem, imported}`, `imported` being the import answer (with the box's
+  own refusals) or null.
+
 ## The page
 
 - **A Skills section in the rail**, after Connectors: the organization's skills, New skill, and the
@@ -187,7 +271,8 @@ core:
 1. **Data and page**: migration, routes, checks, the GitHub source on api.metro.box, the Skills
    section. Boxes are not touched; nothing reaches them yet.
 2. **Delivery and import** (a box release): `OrgSkills`, the Metro-owned folder, the runner's
-   new directory, the one-time import and the removal of the box copies.
+   new directory, the one-time import and the removal of the box copies. Built on 2026-12-02 (see What
+   step 2 built); the page is built separately against the same contract.
 3. **Cleanup**, once every box runs step 2: the box's skills API (`/api/claude/skills…`,
    `/api/claude/skill-source`), the box's GitHub sync, the agent page's skill editor, the
    `metro-github` folder logic.

@@ -1,7 +1,6 @@
 import { query, type CanUseTool, type Options, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { errMsg, log } from '@metro-labs/core/log';
-import { skillSourceRoot } from '@metro-labs/core/skill-source';
-import { type SkillsRefresh } from './skills.js';
+import { skillDirectories, type SkillsHandle } from './skill-roots.js';
 import { SkillWork } from './skill-work.js';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { AutomationStore } from '@metro-labs/core/automation-store';
@@ -47,7 +46,7 @@ export function runnerOptions(cfg: RunnerConfig, tools: MetroTools, canUseTool: 
     env: runnerEnv(env),
     ...(cfg.claude === null ? {} : { pathToClaudeCodeExecutable: cfg.claude }),
     settingSources: ['user', 'project', 'local'],
-    additionalDirectories: [skillSourceRoot(cfg.claudeDir)],
+    additionalDirectories: skillDirectories(cfg.claudeDir),
     systemPrompt: { type: 'preset', preset: 'claude_code', append: cfg.prompt === null ? FRONT_RULES : `${cfg.prompt}\n\n${FRONT_RULES}` },
     mcpServers: { [METRO_SERVER]: tools.config },
     permissionMode: cfg.permissionMode,
@@ -77,7 +76,7 @@ interface RunnerParts {
   open?: OpenSession;
   activity?: Activity;
   automationStore?: AutomationStore;
-  skills?: SkillsRefresh;
+  skills?: SkillsHandle;
 }
 
 function streamOutput(event: Record<string, unknown>): boolean {

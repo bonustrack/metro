@@ -7,7 +7,7 @@ import { CHAT_EFFORT_HEADER, CHAT_ERROR_MAX, CHAT_MCP_HEADER, clip, type ChatEff
 import { approvalId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
-import { skillSourceRoot } from '@metro-labs/core/skill-source';
+import { skillDirectories } from './skill-roots.js';
 import { chatMessageText } from './channel-text.js';
 import { userContent, type MissingFile, type TurnFile } from './chat-files.js';
 import { ChatParts } from './chat-parts.js';
@@ -66,7 +66,7 @@ export function chatOptions(cfg: RunnerConfig, resume: string | null, canUseTool
     env: chatEnv(env),
     ...(cfg.claude === null ? {} : { pathToClaudeCodeExecutable: cfg.claude }),
     settingSources: ['user', 'project', 'local'],
-    additionalDirectories: [skillSourceRoot(cfg.claudeDir)],
+    additionalDirectories: skillDirectories(cfg.claudeDir),
     systemPrompt: { type: 'preset', preset: 'claude_code', append: cfg.prompt === null ? CHAT_RULES : `${cfg.prompt}\n\n${CHAT_RULES}` },
     mcpServers: chat === null ? { metro } : { metro, [CHAT_SERVER]: chat },
     ...(chat === null ? {} : { allowedTools: [SHARE_TOOL] }),

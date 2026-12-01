@@ -62,3 +62,24 @@ test('0038 adds the skills tables: names unique per organization, every revision
     rmSync(after, { recursive: true, force: true });
   }
 }, PGLITE_START_MS);
+
+test('0039 adds skill_imports: one answer per agent, gone with its agent', async () => {
+  const before = mkdtempSync(join(tmpdir(), 'metro-skills-38-'));
+  const client = new PGlite();
+  const db = drizzle(client, { schema });
+  try {
+    through(before, 38);
+    await migrate(db, { migrationsFolder: before });
+    await client.query("INSERT INTO organizations (id, slug, created_at, updated_at) VALUES ($1, 'skills', 'now', 'now')", [ORG]);
+    await client.query("INSERT INTO agents (id, owner, kind, host, added_at, slug) VALUES ('agent000001', $1, 'box', 'box.example', 'now', 'box')", [ORG]);
+    await migrate(db, { migrationsFolder: DIR });
+    await client.query(`INSERT INTO skill_imports (agent, answer, created_at) VALUES ('agent000001', '{"imported":[],"refused":[],"source":null}', 1)`);
+    expect(await refused(client, `INSERT INTO skill_imports (agent, answer, created_at) VALUES ('agent000001', '{}', 2)`)).toBe(true);
+    expect(await refused(client, `INSERT INTO skill_imports (agent, answer, created_at) VALUES ('agent000009', '{}', 2)`)).toBe(true);
+    await client.query("DELETE FROM agents WHERE id = 'agent000001'");
+    expect((await client.query('SELECT 1 FROM skill_imports')).rows).toEqual([]);
+  } finally {
+    await client.close();
+    rmSync(before, { recursive: true, force: true });
+  }
+}, PGLITE_START_MS);

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync as readLocal, statSync as statLocal } from 'node:fs';
+import { existsSync, readFileSync as readLocal, rmSync, statSync as statLocal } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { log } from '@metro-labs/core/log';
@@ -7,7 +7,7 @@ import { writeSecure } from '@metro-labs/core/secure-fs';
 import { SKILL_FILE_MAX, SKILL_HASH, SKILL_MANIFEST_MAX, skillGeneration, skillRelease, skillSourceRoot, type SkillGeneration } from '@metro-labs/core/skill-source';
 import { ApiError } from '@metro-labs/http/api-error';
 import { readFileSync, statSync } from '../agent-user/agent-fs.js';
-import { receiveHomeFile, writeHomeText } from '../agent-user/home-fs.js';
+import { receiveHomeFile, removeHome, writeHomeText } from '../agent-user/home-fs.js';
 import { agentsDir } from '../agents/files.js';
 import { claudeDir } from './files.js';
 import { GitHubFailure, GitHubReader, githubSource } from '@metro-labs/http/github-skills';
@@ -159,6 +159,24 @@ export class GitHubSkills {
     this.save();
     await this.publish(validatedGeneration(null, null), new Map(), this.epoch);
     return this.view();
+  }
+
+  configured(): Configuration | null {
+    this.readable();
+    return this.stored.source;
+  }
+
+  unloaded(): boolean {
+    const loaded = this.activation().generation;
+    const prepared = this.stored.prepared;
+    return this.stored.source === null && (loaded === null || (prepared !== null && prepared.skills.length === 0 && loaded === prepared.id));
+  }
+
+  drop(): void {
+    this.epoch += 1;
+    this.stored = { ...EMPTY };
+    rmSync(this.path, { force: true });
+    removeHome(this.root, true);
   }
 
   private waiting(force: boolean): boolean {

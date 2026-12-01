@@ -1,12 +1,11 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import type { AgentKey } from '../connectors/agent-key.js';
-import { agentCall, MetroApiRefusal, type MetroApi } from '../connectors/metro-api.js';
+import { agentCall, agentKeyMissing, type MetroApi } from '../connectors/metro-api.js';
 import { deliveredOf, type Delivered } from '@metro-labs/inference/delivered';
 
 const MODELS_PATH = '/api/agents/models';
 const SYNC_MS = 60_000;
 const PAGE_SYNC_MS = 5_000;
-const AGENT_KEY_MISSING = 'agent_key_missing';
 
 export interface OrgModelsDeps {
   owner: () => string | null;
@@ -20,8 +19,6 @@ export interface SyncStatus {
   at: string | null;
   error: string | null;
 }
-
-const identityRefused = (err: unknown): boolean => err instanceof MetroApiRefusal && err.upstreamStatus === 401 && err.code === AGENT_KEY_MISSING;
 
 export class OrgModels {
   private kept: Delivered | null = null;
@@ -147,7 +144,7 @@ export class OrgModels {
       this.status = { enrolled: true, at: new Date(this.deps.api.now()).toISOString(), error: null };
       this.keep(delivered);
     } catch (err) {
-      this.failed(errMsg(err), identityRefused(err));
+      this.failed(errMsg(err), agentKeyMissing(err));
     }
   }
 }

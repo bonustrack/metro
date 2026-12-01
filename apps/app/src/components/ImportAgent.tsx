@@ -5,7 +5,8 @@ import { CheckBox } from '@stage-labs/kit/react-native/check-box';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { countOf, openMetroFile, parseMetroFile, SECTION_LABELS, sectionsIn, type Payload, type Section } from '@metro-labs/client/export/pack';
-import { applyPayload, type Applied, type Mode } from '@metro-labs/client/export/transfer';
+import { refusedWords } from '@metro-labs/client/export/org-skills';
+import { applyPayload, type Applied, type Mode, type SkillHome } from '@metro-labs/client/export/transfer';
 import { Choice } from './Choice.js';
 import { FormField } from './FormField.js';
 import { type Portable } from './ExportAgent.js';
@@ -19,6 +20,17 @@ const HOW = 'Opens in your browser with its passphrase. Nothing is sent until yo
 const SECRET = { autoCapitalize: 'none', autoCorrect: false, spellCheck: false, autoComplete: 'off' } as const;
 const APPEND = 'Adds what is missing. Nothing already here is replaced.';
 const OVERWRITE = 'Replaces what matches. The rest stays.';
+const ORG_SKILLS = "Added to the organization's skills and given to this agent. A skill the organization already has with the same files is given as it is.";
+const ADMIN_ONLY = 'Only an admin of the organization can import skills.';
+
+const skillsBlocked = (home: SkillHome): boolean => home.kind === 'org' && !home.admin;
+
+function sectionNote(section: Section, home: SkillHome): string | undefined {
+  if (section !== 'skills' || home.kind !== 'org') return undefined;
+  return home.admin ? ORG_SKILLS : ADMIN_ONLY;
+}
+
+const openable = (payload: Payload, home: SkillHome): Section[] => sectionsIn(payload).filter((section) => section !== 'skills' || !skillsBlocked(home));
 
 function landed(result: Applied): string {
   const parts = [
@@ -32,6 +44,7 @@ function landed(result: Applied): string {
 
 interface OptionsProps {
   payload: Payload;
+  home: SkillHome;
   picked: Set<Section>;
   mode: Mode;
   busy: boolean;
@@ -39,13 +52,13 @@ interface OptionsProps {
   onMode: (mode: Mode) => void;
 }
 
-function Options({ payload, picked, mode, busy, onToggle, onMode }: OptionsProps): ReactNode {
+function Options({ payload, home, picked, mode, busy, onToggle, onMode }: OptionsProps): ReactNode {
   const from = payload.agent.name === '' ? 'an agent' : payload.agent.name;
   return (
     <Column gap={16}>
       <Group label={`From ${from}`}>
         {sectionsIn(payload).map((section) => (
-          <Item key={section} title={SECTION_LABELS[section]} value={String(countOf(payload, section))} trailing={<CheckBox displayStyle="switch" name={`Import ${SECTION_LABELS[section]}`} value={picked.has(section)} disabled={busy} onChange={() => { onToggle(section); }} />} />
+          <Item key={section} title={SECTION_LABELS[section]} subtitle={sectionNote(section, home)} value={String(countOf(payload, section))} trailing={<CheckBox displayStyle="switch" name={`Import ${SECTION_LABELS[section]}`} value={picked.has(section)} disabled={busy || (section === 'skills' && skillsBlocked(home))} onChange={() => { onToggle(section); }} />} />
         ))}
       </Group>
       <Column gap={8}>
@@ -59,6 +72,7 @@ function Options({ payload, picked, mode, busy, onToggle, onMode }: OptionsProps
 }
 
 interface ImportState {
+  home: SkillHome;
   payload: Payload | null;
   pending: string | null;
   open: (passphrase: string) => void;
@@ -75,7 +89,7 @@ interface ImportState {
   reset: () => void;
 }
 
-function useImport(agent: Portable): ImportState {
+function useImport(agent: Portable, home: SkillHome): ImportState {
   const client = useQueryClient();
   const [payload, setPayload] = useState<Payload | null>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -99,7 +113,7 @@ function useImport(agent: Portable): ImportState {
       .then((opened) => {
         setPayload(opened);
         setPending(null);
-        setPicked(new Set(sectionsIn(opened)));
+        setPicked(new Set(openable(opened, home)));
       })
       .catch(fail('Could not open that file.'))
       .finally(settle);
@@ -120,7 +134,7 @@ function useImport(agent: Portable): ImportState {
     if (busy || payload === null || picked.size === 0) return;
     setBusy(true);
     setError(null);
-    applyPayload(payload, picked, mode, agent)
+    applyPayload(payload, picked, mode, agent, home)
       .then(async (result) => {
         setDone(result);
         await client.invalidateQueries();
@@ -130,6 +144,7 @@ function useImport(agent: Portable): ImportState {
   };
 
   return {
+    home,
     payload,
     pending,
     picked,
@@ -190,14 +205,19 @@ function Steps({ state }: { state: ImportState }): ReactNode {
   const danger = state.mode === 'overwrite';
   return (
     <>
-      <Options payload={state.payload} picked={state.picked} mode={state.mode} busy={state.busy} onToggle={state.toggle} onMode={state.setMode} />
+      <Options payload={state.payload} home={state.home} picked={state.picked} mode={state.mode} busy={state.busy} onToggle={state.toggle} onMode={state.setMode} />
       <Actions cancel={{ label: 'Start over', onPress: state.reset, disabled: state.busy }} main={{ label: state.busy ? 'Importing…' : danger ? 'Overwrite' : 'Append', danger, busy: state.busy, disabled: state.picked.size === 0, onPress: state.run }} />
     </>
   );
 }
 
-export function ImportSection({ agent }: { agent: Portable }): ReactNode {
-  const state = useImport(agent);
+function Refused({ done }: { done: Applied | null }): ReactNode {
+  const words = done === null ? null : refusedWords(done.refused);
+  return words === null ? null : <Text size="md" color="danger">{words}</Text>;
+}
+
+export function ImportSection({ agent, home }: { agent: Portable; home: SkillHome }): ReactNode {
+  const state = useImport(agent, home);
   return (
     <Readable gap={16}>
       <Group label="Import a backup" note={HOW}>
@@ -205,6 +225,7 @@ export function ImportSection({ agent }: { agent: Portable }): ReactNode {
       </Group>
       <Steps state={state} />
       {state.done === null ? null : <Text size="md" color="success">{`Imported ${landed(state.done)}.`}</Text>}
+      <Refused done={state.done} />
       {state.error === null ? null : <Text size="xs" color="danger">{state.error}</Text>}
       {state.done === null ? null : <Actions cancel={{ label: 'Import another file', onPress: state.reset }} />}
     </Readable>

@@ -1,8 +1,8 @@
 import { isRecord } from './is-record.js';
-import { SKILL_FILES_MAX, SKILL_NAME, SKILL_TOTAL_MAX, skillPath } from './skill-source.js';
+import { SKILL_FILES_MAX, SKILL_NAME, SKILL_SET_FILE_MAX, SKILL_TOTAL_MAX, skillPath } from './skill-source.js';
 
 export const RESERVED_SKILL_NAMES: readonly string[] = ['metro', 'stage', 'memory'];
-export const ORG_SKILL_FILE_MAX = 5 * 1024 * 1024;
+export const ORG_SKILL_FILE_MAX = SKILL_SET_FILE_MAX;
 export const SKILL_MD_MAX = 256 * 1024;
 export const SKILL_MD = 'SKILL.md';
 
@@ -97,3 +97,8 @@ export function checkSkill(name: string, files: readonly SkillCheckFile[], manif
   checkSizes(files);
   return skillMetadata(name, manifest);
 }
+
+const FRONT_MATTER = /^(---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/;
+
+export const withSkillName = (text: string, name: string): string =>
+  text.replace(FRONT_MATTER, (_all: string, open: string, head: string, close: string) => `${open}${head.replace(/^name:.*$/m, `name: ${name}`)}${close}`);

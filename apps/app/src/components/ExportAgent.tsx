@@ -6,7 +6,7 @@ import { checkPassphrase } from '@metro-labs/client/export/passphrase';
 import { countOf, digest, fileName, packFile, SECTION_LABELS, SECTIONS, type Section } from '@metro-labs/client/export/pack';
 import { currentServer } from '@metro-labs/client/auth/daemon';
 import { serverLabel } from '@metro-labs/client/api/servers';
-import { gatherPayload } from '@metro-labs/client/export/transfer';
+import { gatherPayload, type SkillHome } from '@metro-labs/client/export/transfer';
 import { FormField } from './FormField.js';
 import { Actions } from './ui/Actions.js';
 import { Group } from './ui/Group.js';
@@ -18,6 +18,7 @@ import { saveText } from '../lib/files.js';
 const HOW = 'Locked in your browser with a passphrase you choose. Only it opens the file.';
 const SECRET = { autoCapitalize: 'none', autoCorrect: false, spellCheck: false, autoComplete: 'new-password' } as const;
 const NOTE = 'The agent id and key stay here: an import adds to the agent there.';
+const ORG_SKILLS = "The organization's skills this agent has, with all their files";
 
 export interface Portable {
   id: string;
@@ -31,7 +32,7 @@ function useServerName(): string {
   return server === undefined ? (here?.host ?? 'metro') : serverLabel(server);
 }
 
-function useExport(agent: Portable, picked: Set<Section>, passphrase: string): { busy: boolean; error: string | null; done: string | null; run: () => void } {
+function useExport(agent: Portable, home: SkillHome, picked: Set<Section>, passphrase: string): { busy: boolean; error: string | null; done: string | null; run: () => void } {
   const serverName = useServerName();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +48,7 @@ function useExport(agent: Portable, picked: Set<Section>, passphrase: string): {
     setError(null);
     setDone(null);
     const wanted = new Set(picked);
-    gatherPayload(agent, wanted, new Date().toISOString())
+    gatherPayload(agent, wanted, new Date().toISOString(), home)
       .then(async ({ payload, leftOut }) => {
         const text = JSON.stringify(await packFile(payload, passphrase));
         await saveText(text, fileName(serverName, new Date(), await digest(text)));
@@ -64,10 +65,10 @@ function useExport(agent: Portable, picked: Set<Section>, passphrase: string): {
   return { busy, error, done, run };
 }
 
-export function ExportSection({ agent }: { agent: Portable }): ReactNode {
+export function ExportSection({ agent, home }: { agent: Portable; home: SkillHome }): ReactNode {
   const [picked, setPicked] = useState<Set<Section>>(new Set(SECTIONS));
   const [passphrase, setPassphrase] = useState('');
-  const job = useExport(agent, picked, passphrase);
+  const job = useExport(agent, home, picked, passphrase);
   const toggle = (section: Section, on: boolean): void => {
     const next = new Set(picked);
     if (on) next.add(section);
@@ -78,7 +79,7 @@ export function ExportSection({ agent }: { agent: Portable }): ReactNode {
     <Readable gap={16}>
       <Group label="Export a backup" note={HOW}>
         {SECTIONS.map((section) => (
-          <Item key={section} title={SECTION_LABELS[section]} trailing={<CheckBox displayStyle="switch" name={`Export ${SECTION_LABELS[section]}`} value={picked.has(section)} disabled={job.busy} onChange={(on) => { toggle(section, on); }} />} />
+          <Item key={section} title={SECTION_LABELS[section]} subtitle={section === 'skills' && home.kind === 'org' ? ORG_SKILLS : undefined} trailing={<CheckBox displayStyle="switch" name={`Export ${SECTION_LABELS[section]}`} value={picked.has(section)} disabled={job.busy} onChange={(on) => { toggle(section, on); }} />} />
         ))}
       </Group>
       <Column gap={8}>
