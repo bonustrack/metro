@@ -36,7 +36,7 @@ describe('the organization skill set on the box', () => {
     expect([mode(join(release, 'report', 'SKILL.md')), mode(join(release, 'report', 'scripts', 'run.sh'))]).toEqual([0o644, 0o755]);
     expect(readFileSync(join(release, 'report', 'scripts', 'run.sh'), 'utf8')).toBe('echo hi\n');
     expect(mode(join(b.agents, 'org-skills.json'))).toBe(0o600);
-    expect(org.view()).toEqual({ set, skills: [{ name: 'report', description: 'The report skill', revision: 1 }], loadedAt: null, problem: null, imported: null });
+    expect(org.view()).toEqual({ set, skills: [{ name: 'report', description: 'The report skill', revision: 1, shadowed: false }], loadedAt: null, problem: null, imported: null });
     const loaded = runnerLoads(b);
     expect(org.view().loadedAt).not.toBeNull();
     expect(loaded.generation).toBe(set);

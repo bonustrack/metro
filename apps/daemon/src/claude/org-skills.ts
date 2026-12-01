@@ -38,7 +38,7 @@ export interface OrgSkillsDeps {
 
 export interface OrgSkillsView {
   set: string | null;
-  skills: SetSkill[];
+  skills: (SetSkill & { shadowed: boolean })[];
   loadedAt: string | null;
   problem: string | null;
   imported: unknown;
@@ -97,7 +97,9 @@ export class OrgSkills {
     const loaded = runnerStatus(this.root);
     const set = this.kept?.generation.id ?? null;
     const current = loaded !== null && loaded.generation === set;
-    return { set, skills: this.kept?.skills ?? [], loadedAt: current ? loaded.appliedAt : null, problem: this.error ?? loaded?.problem ?? null, imported: this.imported() };
+    const shadowed = new Set(current ? loaded.shadowed : []);
+    const skills = (this.kept?.skills ?? []).map((skill) => ({ ...skill, shadowed: shadowed.has(skill.name) }));
+    return { set, skills, loadedAt: current ? loaded.appliedAt : null, problem: this.error ?? loaded?.problem ?? null, imported: this.imported() };
   }
 
   private imported(): unknown {
