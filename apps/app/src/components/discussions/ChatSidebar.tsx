@@ -26,6 +26,7 @@ import { hoverColor } from '../../lib/theme.js';
 const PINNED = webOnly({ position: 'sticky', top: 0, height: '100vh', zIndex: 2 });
 const SCROLL = webOnly({ overflowY: 'auto', minHeight: 0 });
 const MODEL_PLACEHOLDER = 120;
+const MEMBER_ROW = 44;
 
 const styles = StyleSheet.create({
   caps: { textTransform: 'uppercase', letterSpacing: 1 },
@@ -39,7 +40,7 @@ function Section({ icon, label, count, children }: { icon: IconName; label: stri
     <Column gap={10}>
       <Row align="center" gap={8}>
         <Icon name={icon} size={ICON_SIZE.sm} color={palette.sub} />
-        <Text size="xs" color="secondary" fontWeight="semibold" style={styles.caps}>{label}</Text>
+        <Text size="2xs" color="secondary" style={styles.caps}>{label}</Text>
         {count === undefined ? null : (
           <Column radius={999} padding={{ x: 7, y: 1 }} background={palette.border}>
             <Text size="3xs" color="secondary">{String(count)}</Text>
@@ -54,9 +55,9 @@ function Section({ icon, label, count, children }: { icon: IconName; label: stri
 function Member({ seed, picture, name, owner }: { seed: string; picture: string | null; name: string; owner: boolean }): ReactNode {
   const palette = useKitPalette();
   return (
-    <Row align="center" gap={10}>
+    <Row align="center" gap={12} height={MEMBER_ROW}>
       <AgentAvatar seed={seed} src={picture} size={AVATAR_SIZE.chat} />
-      <Text size="md" numberOfLines={1} style={SHRINK}>{name}</Text>
+      <Text size="sm" numberOfLines={1} style={SHRINK}>{name}</Text>
       {owner ? <Icon name="crown" size={ICON_SIZE.sm} color={palette.sub} /> : null}
     </Row>
   );
@@ -66,11 +67,13 @@ function Members({ chat, people, agent }: { chat: Chat; people: ChatPerson[]; ag
   const ids = [chat.createdBy, ...chat.members.filter((id) => id !== chat.createdBy)];
   return (
     <Section icon="users" label="Members" count={ids.length + 1}>
-      <Member seed={agent.seed} picture={agent.avatar} name={agent.name} owner={false} />
-      {ids.map((id) => {
-        const person = people.find((p) => p.id === id);
-        return <Member key={id} seed={id} picture={person?.picture ?? null} name={personName(person)} owner={id === chat.createdBy} />;
-      })}
+      <Column>
+        <Member seed={agent.seed} picture={agent.avatar} name={agent.name} owner={false} />
+        {ids.map((id) => {
+          const person = people.find((p) => p.id === id);
+          return <Member key={id} seed={id} picture={person?.picture ?? null} name={personName(person)} owner={id === chat.createdBy} />;
+        })}
+      </Column>
       {chat.shared === 'organization' ? <Text size="sm" color="secondary">Everyone in the organization can open this chat.</Text> : null}
     </Section>
   );
@@ -122,7 +125,7 @@ export interface SidebarProps {
 export function SidebarBody({ chat, people, agent, workers, current, host, status }: SidebarProps): ReactNode {
   const live = host !== null && status?.state === 'live';
   return (
-    <Column gap={28} padding={{ x: 20, y: 24 }}>
+    <Column gap={28} padding={{ x: 18, y: 24 }}>
       <Members chat={chat} people={people} agent={agent} />
       <Workers chat={chat.id} workers={workers} current={current} />
       {live ? <Model host={host} /> : null}

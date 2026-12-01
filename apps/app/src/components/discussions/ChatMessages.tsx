@@ -37,9 +37,9 @@ function MessageText({ text }: { text: string | null }): ReactNode {
 
 function UserMessage({ message, author, answered }: UserMessageProps): ReactNode {
   return (
-    <Row align="start" gap={12}>
+    <Row align="start" gap={10}>
       <AgentAvatar seed={author?.id ?? 'member'} src={author?.picture ?? null} size={AVATAR_SIZE.row} />
-      <Column weight={1} minWidth={0} gap={8}>
+      <Column weight={1} minWidth={0} gap={2}>
         <Row align="center" gap={8}>
           <Text size="sm" fontWeight="semibold" numberOfLines={1}>{personName(author)}</Text>
           <Text size="3xs" color="secondary">{clockOf(message.at)}</Text>
@@ -110,25 +110,27 @@ export function AgentReply({ agent, at, parts, live, settled, state, error, note
   const palette = useKitPalette();
   const thinking = live && parts.every((part) => part.type !== 'text' || part.text.trim() === '');
   return (
-    <Row align="start" gap={12}>
+    <Row align="start" gap={10}>
       <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />
-      <Column weight={1} minWidth={0} gap={12}>
+      <Column weight={1} minWidth={0} gap={2}>
         <Row align="center" gap={8}>
           <Text size="sm" fontWeight="semibold">{agent.name}</Text>
           {at === undefined ? null : <Text size="3xs" color="secondary">{clockOf(at)}</Text>}
         </Row>
-        {parts.map((part, index) => (
-          <PartView key={`${part.type}-${String(index)}`} part={part} live={live} settled={settled} onAnswer={onAnswer} />
-        ))}
-        {thinking ? (
-          <Row align="center" gap={8}>
-            <Spinner color={palette.sub} />
-            <Text size="sm" color="secondary" style={SHRINK}>{parts.length === 0 ? 'Thinking' : 'Working'}</Text>
-          </Row>
-        ) : null}
-        <ReplyEnd state={settled ? state : null} error={error} />
-        {note}
-        {footer}
+        <Column gap={12}>
+          {parts.map((part, index) => (
+            <PartView key={`${part.type}-${String(index)}`} part={part} live={live} settled={settled} onAnswer={onAnswer} />
+          ))}
+          {thinking ? (
+            <Row align="center" gap={8}>
+              <Spinner color={palette.sub} />
+              <Text size="sm" color="secondary" style={SHRINK}>{parts.length === 0 ? 'Thinking' : 'Working'}</Text>
+            </Row>
+          ) : null}
+          <ReplyEnd state={settled ? state : null} error={error} />
+          {note}
+          {footer}
+        </Column>
       </Column>
     </Row>
   );

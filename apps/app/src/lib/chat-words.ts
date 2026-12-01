@@ -75,9 +75,17 @@ export function sharedWords(chat: Pick<Chat, 'shared' | 'members' | 'createdBy'>
   return others === 1 ? 'You and 1 person' : `You and ${String(others)} people`;
 }
 
-export const isShared = (chat: Pick<Chat, 'shared' | 'members'>): boolean => chat.shared === 'organization' || chat.members.length > 0;
 
 export const personOf = (people: readonly ChatPerson[], id: string | null): ChatPerson | undefined => (id === null ? undefined : people.find((p) => p.id === id));
+
+const DAY_MS = 86_400_000;
+const WEEK_DAYS = 6;
+
+export function listTime(at: number, now = Date.now()): string {
+  const when = new Date(at);
+  if (when.toDateString() === new Date(now).toDateString()) return when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  return now - at < WEEK_DAYS * DAY_MS ? when.toLocaleDateString([], { weekday: 'short' }) : when.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
 
 export function clockOf(at: number, now = Date.now()): string {
   const when = new Date(at);

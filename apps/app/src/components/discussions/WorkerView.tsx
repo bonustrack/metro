@@ -38,9 +38,9 @@ function WorkerFace(): ReactNode {
 
 function Message({ face, name, note, children }: { face: ReactNode; name: string; note: string; children: ReactNode }): ReactNode {
   return (
-    <Row align="start" gap={12}>
+    <Row align="start" gap={10}>
       {face}
-      <Column weight={1} minWidth={0} gap={8}>
+      <Column weight={1} minWidth={0} gap={2}>
         <Row align="center" gap={8}>
           <Text size="sm" fontWeight="semibold" numberOfLines={1}>{name}</Text>
           <Text size="3xs" color="secondary">{note}</Text>
@@ -107,7 +107,7 @@ export function WorkerView({ chat, worker, agent }: { chat: string; worker: Chat
     return <StateBlock icon="robot" title="This worker is not here" text="It may belong to a reply that was not saved." action={{ label: 'Back to the chat', onPress: () => { go({ kind: 'chat', id: chat }); } }} />;
   const state = [WORKER_WORDS[worker.state], worker.state === 'working' ? '' : worker.progress].filter((piece) => piece !== '').join(' · ');
   return (
-    <Column gap={28}>
+    <Column gap={12}>
       <Message face={<AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />} name={agent.name} note="gave this task">
         {worker.task === null ? <Text size="md" color="secondary">The task is too long to show here.</Text> : <MarkdownBlock text={worker.task} color={palette.link} linkImages />}
       </Message>

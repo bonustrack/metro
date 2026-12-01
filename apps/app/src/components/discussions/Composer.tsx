@@ -19,7 +19,9 @@ import { webOnly, WEB } from '../../lib/style.js';
 
 const DOCKED = webOnly({ position: 'sticky', bottom: 0, zIndex: 3 });
 const LINE = 23;
-const FIELD_PAD = 8;
+const FIELD_X = 8;
+const FIELD_TOP = 4;
+const FIELD_BOTTOM = 8;
 const FIELD = { autoCapitalize: 'sentences', autoCorrect: true } as const;
 
 interface ComposerProps {
@@ -69,7 +71,7 @@ interface FieldProps {
 }
 
 function Field({ rows, text, setText, placeholder, disabled, autoFocus, onEnter }: FieldProps): ReactNode {
-  const tall = LINE * rows + 2 * FIELD_PAD;
+  const tall = LINE * rows + FIELD_TOP + FIELD_BOTTOM;
   const palette = useKitPalette();
   const [placed, setPlaced] = useState(false);
   const keys = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): void => {
@@ -92,9 +94,9 @@ function Field({ rows, text, setText, placeholder, disabled, autoFocus, onEnter 
           fontFamily={fontName.sans}
           color={palette.link}
           placeholderColor={palette.sub}
-          paddingX={FIELD_PAD}
-          paddingTop={FIELD_PAD}
-          paddingBottom={FIELD_PAD}
+          paddingX={FIELD_X}
+          paddingTop={FIELD_TOP}
+          paddingBottom={FIELD_BOTTOM}
           lineHeight={LINE}
           minHeight={tall}
           maxHeight={210}
@@ -121,7 +123,7 @@ interface BoxProps {
 function Box({ field, action, attach, chips, flat, inset }: BoxProps): ReactNode {
   const palette = useKitPalette();
   return (
-    <Column gap={4} radius={flat ? 0 : 'sm'} padding={{ x: 10, top: flat ? 10 : 8, bottom: 10 + inset }} background={palette.border}>
+    <Column gap={4} radius={flat ? 0 : 'sm'} padding={{ x: 11, top: 10, bottom: 10 + inset }} background={palette.border}>
       {chips}
       <Row>{field}</Row>
       <Row align="center" gap={6}>
