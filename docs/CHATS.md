@@ -305,7 +305,10 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   `dock` mode: the page fills the screen, and a phone hides the tab bar there), styled like Stage's:
   large text, + for files and the picture button for photos at the bottom left, a round send or stop
   button at the bottom right. The home's composer has the same inside, in a rounded box. Every
-  message, the person's and the agent's, is a row like Stage's: picture, name, time, then the text.
+  message, the person's and the agent's, is a row like Stage's: picture (24 px, Stage's messenger
+  `sm`), name, time, then the text. A person's picture is the one they uploaded, else the one their
+  sign-in gave (`peopleOf`: `coalesce(avatar, picture)`, as the members list; before 2026-12-01 a chat
+  sent only the sign-in picture, so an uploaded one never showed).
 - A failed reply says so in plain words; the raw error shows only with technical details on.
 - Each message shows its time (24-hour, `3xs`, like Stage). Under an agent reply: Copy (its text,
   never its tool calls) and how long the reply ran (`ms`, measured on the box from start to end and

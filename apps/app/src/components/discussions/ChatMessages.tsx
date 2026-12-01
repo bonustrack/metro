@@ -38,7 +38,7 @@ function MessageText({ text }: { text: string | null }): ReactNode {
 function UserMessage({ message, author, answered }: UserMessageProps): ReactNode {
   return (
     <Row align="start" gap={12}>
-      <AgentAvatar seed={author?.id ?? 'member'} src={author?.picture ?? null} size={AVATAR_SIZE.chat} />
+      <AgentAvatar seed={author?.id ?? 'member'} src={author?.picture ?? null} size={AVATAR_SIZE.row} />
       <Column weight={1} minWidth={0} gap={8}>
         <Row align="center" gap={8}>
           <Text size="sm" fontWeight="semibold" numberOfLines={1}>{personName(author)}</Text>
@@ -111,7 +111,7 @@ export function AgentReply({ agent, at, parts, live, settled, state, error, note
   const thinking = live && parts.every((part) => part.type !== 'text' || part.text.trim() === '');
   return (
     <Row align="start" gap={12}>
-      <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.chat} />
+      <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />
       <Column weight={1} minWidth={0} gap={12}>
         <Row align="center" gap={8}>
           <Text size="sm" fontWeight="semibold">{agent.name}</Text>

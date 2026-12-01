@@ -93,6 +93,19 @@ afterAll(async () => {
   await held.close();
 });
 
+describe('people in a chat', () => {
+  test('each person shows the picture they uploaded, else the one their sign-in gave, else none', async () => {
+    const uploaded = 'data:image/png;base64,iVBORw0KGgo=';
+    await held.db.execute(sql`UPDATE users SET avatar = ${uploaded}, picture = 'https://lh3.googleusercontent.com/a/alice' WHERE id = ${ALICE}`);
+    await held.db.execute(sql`UPDATE users SET picture = 'https://lh3.googleusercontent.com/a/carol' WHERE id = ${CAROL}`);
+    const { chat } = await start('Hello');
+    expect((await api('PATCH', `/api/chats/${chat}`, { members: [BOB, CAROL] })).status).toBe(200);
+    const page = await api('GET', `/api/chats/${chat}`);
+    const pictures = Object.fromEntries((page.body.people as { id: string; picture: string | null }[]).map((p) => [p.id, p.picture]));
+    expect(pictures).toEqual({ [ALICE]: uploaded, [BOB]: null, [CAROL]: 'https://lh3.googleusercontent.com/a/carol' });
+  });
+});
+
 describe('starting a chat', () => {
   test('keeps the title and every message sealed, and hands a send ticket bound to that message and its text', async () => {
     const { chat, message, ticket } = await start('Plan the offsite in Zurich');
