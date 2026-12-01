@@ -1,5 +1,6 @@
 import { chatPartOf, replyStateOf, turnEventOf, type ChatEffort, type ChatPart, type ReplyState, type TurnEvent } from '@metro-labs/core/chat';
 import { baseFromSegment } from '../auth/daemon.js';
+import { timeoutSignal } from '../platform.js';
 import { filled, isRecord } from '../read.js';
 import { call, JSON_HEADERS } from './client.js';
 
@@ -53,4 +54,12 @@ export async function stopTurn(host: string, turn: string, ticket: string): Prom
 
 export async function answerTurn(host: string, turn: string, ticket: string, approval: string, allow: boolean): Promise<void> {
   await post(host, `/${turn}/answer`, { ticket, approval, allow });
+}
+
+const WORKER_READ_MS = 15_000;
+
+export async function fetchWorkerParts(host: string, worker: string, ticket: string): Promise<ChatPart[]> {
+  const body = await call({ method: 'POST', base: `${baseFromSegment(host)}/api/chat/workers/${encodeURIComponent(worker)}`, headers: JSON_HEADERS, body: JSON.stringify({ ticket }), signal: timeoutSignal(WORKER_READ_MS) });
+  if (!isRecord(body) || !Array.isArray(body.parts)) throw unexpected();
+  return body.parts.map(chatPartOf).filter((p): p is ChatPart => p !== null);
 }

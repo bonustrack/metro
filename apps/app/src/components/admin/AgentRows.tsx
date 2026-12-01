@@ -18,17 +18,18 @@ import { STATE_WORD, type AdminAgent, type AgentSortKey } from '../../lib/admin-
 import { agoWords, type SortState } from '../../lib/admin-table.js';
 import { shortVersion } from '../../lib/agent-line.js';
 import type { DotTone } from '../../lib/tone.js';
+import { listPaneWidth } from '../../lib/pane-width.js';
 import { SHRINK } from '../../lib/style.js';
 
 const FLEX: Record<AgentSortKey, number> = { name: 2.2, organization: 1.3, status: 1.2, model: 1.9, resources: 1.3, version: 1.3, seen: 1.1 };
 const LABEL: Record<AgentSortKey, string> = { name: 'Agent', organization: 'Organization', status: 'Status', model: 'Model', resources: 'CPU, memory', version: 'Metro', seen: 'Last seen' };
-const SHELL_SIDE = 72 + 320 + 80;
+const SHELL_SIDE = 72 + 80;
 const DROP_RESOURCES = 880;
 const DROP_SEEN = 760;
 const RECENT_MS = 2 * 60_000;
 
 function useColumns(): AgentSortKey[] {
-  const room = useWindowDimensions().width - SHELL_SIDE;
+  const room = useWindowDimensions().width - SHELL_SIDE - listPaneWidth.use();
   const all: AgentSortKey[] = ['name', 'organization', 'status', 'model', 'resources', 'version', 'seen'];
   return all.filter((key) => !(key === 'resources' && room < DROP_RESOURCES) && !(key === 'seen' && room < DROP_SEEN));
 }

@@ -11,14 +11,13 @@ import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { CHAT_TEXT_MAX } from '@metro-labs/core/chat';
 import { Icon } from '../Icon.js';
 import { ICON_SIZE } from '../ui/sizes.js';
-import { AttachButton, PickedChips } from './ComposerFiles.js';
+import { AttachButtons, PickedChips } from './ComposerFiles.js';
 import { addPicked, type PickedFile } from '../../lib/chat-files.js';
 import { pickChatFiles, releasePicked, usePastedFiles, type PickSource } from '../../lib/chat-pick.js';
 import { queryError } from '../../lib/queries.js';
 import { webOnly, WEB } from '../../lib/style.js';
 
 const DOCKED = webOnly({ position: 'sticky', bottom: 0, zIndex: 3 });
-const DOCK_GAP = 20;
 const LINE = 23;
 const FIELD_PAD = 8;
 const FIELD = { autoCapitalize: 'sentences', autoCorrect: true } as const;
@@ -31,7 +30,6 @@ interface ComposerProps {
   docked?: boolean;
   autoFocus?: boolean;
   rows?: number;
-  toolbar?: ReactNode;
   attach?: boolean;
   onSend: (text: string, files: PickedFile[]) => Promise<void>;
   onStop?: () => void;
@@ -114,34 +112,33 @@ function Field({ rows, text, setText, placeholder, disabled, autoFocus, onEnter 
 interface BoxProps {
   field: ReactNode;
   action: ReactNode;
-  toolbar: ReactNode;
   attach: ReactNode;
   chips: ReactNode;
+  flat: boolean;
+  inset: number;
 }
 
-function Box({ field, action, toolbar, attach, chips }: BoxProps): ReactNode {
+function Box({ field, action, attach, chips, flat, inset }: BoxProps): ReactNode {
   const palette = useKitPalette();
-  if (toolbar === undefined || toolbar === null)
-    return (
-      <Column gap={8} radius="sm" padding={{ left: 8, right: 10, y: 10 }} background={palette.border}>
-        {chips}
-        <Row align="end" gap={8}>
-          {attach === null ? null : <Column>{attach}</Column>}
-          {field}
-          <Column>{action}</Column>
-        </Row>
-      </Column>
-    );
   return (
-    <Column gap={4} radius="sm" padding={{ x: 10, top: 8, bottom: 10 }} background={palette.border}>
+    <Column gap={4} radius={flat ? 0 : 'sm'} padding={{ x: 10, top: flat ? 10 : 8, bottom: 10 + inset }} background={palette.border}>
       {chips}
       <Row>{field}</Row>
       <Row align="center" gap={6}>
         {attach}
-        {toolbar}
         <Column weight={1} />
         {action}
       </Row>
+    </Column>
+  );
+}
+
+function Notes({ refused, failed, pad }: { refused: string | null; failed: string | null; pad: number }): ReactNode {
+  if (refused === null && failed === null) return null;
+  return (
+    <Column gap={6} padding={{ x: pad }}>
+      {refused === null ? null : <Text size="sm" color="danger">{refused}</Text>}
+      {failed === null ? null : <Text size="sm" color="danger">{failed}</Text>}
     </Column>
   );
 }
@@ -150,8 +147,6 @@ const sendable = (text: string, files: readonly PickedFile[], busy: boolean, pro
   (text.trim() !== '' || files.length > 0) && !busy && !props.waiting && props.locked !== true && props.blocked === null;
 
 const fieldOf = (props: ComposerProps): { placeholder: string; disabled: boolean } => ({ placeholder: props.blocked ?? props.placeholder, disabled: props.locked === true || props.blocked !== null });
-
-const dockPadding = (docked: boolean, inset: number): { top: number; bottom: number } => (docked ? { top: 8, bottom: DOCK_GAP + inset } : { top: 0, bottom: 0 });
 
 interface ComposerFiles {
   files: PickedFile[];
@@ -189,9 +184,25 @@ function useComposerFiles(attach: boolean): ComposerFiles {
   return { files, refused, pick, remove, clear };
 }
 
-export function Composer(props: ComposerProps): ReactNode {
-  const { docked = false, autoFocus = false, rows = 1, toolbar, attach = false, onSend, onStop } = props;
+function Frame({ docked, notes, children }: { docked: boolean; notes: ReactNode; children: ReactNode }): ReactNode {
   const palette = useKitPalette();
+  if (!docked)
+    return (
+      <Column gap={6}>
+        {children}
+        {notes}
+      </Column>
+    );
+  return (
+    <Column gap={6} padding={{ top: 6 }} background={palette.bg} style={DOCKED}>
+      {notes}
+      {children}
+    </Column>
+  );
+}
+
+export function Composer(props: ComposerProps): ReactNode {
+  const { docked = false, attach = false, onSend } = props;
   const insets = useSafeAreaInsets();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -214,16 +225,15 @@ export function Composer(props: ComposerProps): ReactNode {
       .finally(() => { setBusy(false); });
   };
   return (
-    <Column gap={6} padding={dockPadding(docked, insets.bottom)} background={palette.bg} style={docked ? DOCKED : undefined}>
+    <Frame docked={docked} notes={<Notes refused={picked.refused} failed={failed} pad={docked ? 14 : 0} />}>
       <Box
-        field={<Field rows={rows} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={autoFocus} onEnter={send} />}
-        action={<Action ready={ready} onSend={send} onStop={onStop} stopping={props.stopping === true} />}
-        toolbar={toolbar}
-        attach={attach ? <AttachButton disabled={busy} onPick={picked.pick} /> : null}
+        field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} onEnter={send} />}
+        action={<Action ready={ready} onSend={send} onStop={props.onStop} stopping={props.stopping === true} />}
+        attach={attach ? <AttachButtons disabled={busy} onPick={picked.pick} /> : null}
         chips={<PickedChips files={files} onRemove={picked.remove} />}
+        flat={docked}
+        inset={docked ? insets.bottom : 0}
       />
-      {picked.refused === null ? null : <Text size="sm" color="danger">{picked.refused}</Text>}
-      {failed === null ? null : <Text size="sm" color="danger">{failed}</Text>}
-    </Column>
+    </Frame>
   );
 }

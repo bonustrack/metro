@@ -1,16 +1,18 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { CHAT_TEXT_MAX, isChatEffort, type ChatEffort } from '@metro-labs/core/chat';
+import { CHAT_TEXT_MAX, isChatEffort, WORKER_ID_RE, type ChatEffort, type ChatPart } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 import { ApiError } from '@metro-labs/http/api-error';
 import { APPROVAL_ID_RE } from '@metro-labs/http/approval-rules';
 import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
 import type { ChatFiles } from './files.js';
+import type { ChatSessions } from './sessions.js';
 import { chatCaller, type ChatGate } from './tickets.js';
 import type { ChatTurns } from './turns.js';
 import type { Turn, TurnView } from './turn.js';
 
 const START = '/api/chat/turns';
 const TURN = /^\/api\/chat\/turns\/([^/]+)\/(events|stop|answer)$/;
+const WORKER = /^\/api\/chat\/workers\/([^/]+)$/;
 const WAIT_MS = 25_000;
 const BODY_MAX = 128 * 1024;
 
@@ -18,6 +20,8 @@ export interface ChatApiDeps {
   gate: ChatGate;
   turns: ChatTurns;
   files: ChatFiles;
+  sessions: ChatSessions;
+  workers: (session: string, worker: string) => ChatPart[] | null;
   waitMs?: number;
 }
 
@@ -72,10 +76,23 @@ async function answer(req: IncomingMessage, deps: ChatApiDeps, id: string): Prom
   return { answered: deps.turns.answer(turn.id, approval, allow) };
 }
 
+async function workerSteps(req: IncomingMessage, deps: ChatApiDeps, worker: string): Promise<{ parts: ChatPart[] }> {
+  const session = await chatCaller(req);
+  const body = await readJsonBody(req, BODY_MAX);
+  const ticket = await deps.gate.check(field(body, 'ticket'), session.userId);
+  if (!WORKER_ID_RE.test(worker)) throw new ApiError('that is not a worker id', 400);
+  const kept = deps.sessions.of(ticket.chat);
+  const parts = kept === null ? null : deps.workers(kept, worker);
+  if (parts === null) throw new ApiError('This worker is not on this server.', 404);
+  return { parts };
+}
+
 type Handler = (req: IncomingMessage, deps: ChatApiDeps) => Promise<unknown>;
 
 function handlerOf(path: string): Handler | null {
   if (path === START) return start;
+  const worker = WORKER.exec(path)?.[1];
+  if (worker !== undefined) return (req, deps) => workerSteps(req, deps, worker);
   const [, id = '', action] = TURN.exec(path) ?? [];
   if (action === 'events') return (req, deps) => events(req, deps, id);
   if (action === 'stop') return (req, deps) => stop(req, deps, id);

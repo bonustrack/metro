@@ -235,7 +235,12 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   alone, tags still broken up. `METRO_SESSION=chat` makes the
   guard hook and the session-start rules stand aside: a chat works on its own thread and shows its
   tool calls. It may start subagents (the Agent tool) for long, parallel or deep work, as `CHAT_RULES`
-  say.
+  say. **In a chat they always run in the foreground** (2026-12-01): a `PreToolUse` hook
+  (`inForeground` in `chat-turn.ts`) sets `run_in_background: false` on a call named exactly `Agent`
+  or `Task` (never `TaskCreate` and the like, whatever the matcher catches), nested workers included,
+  and `CHAT_RULES` say so. The chat process ends with its reply, so a background worker was
+  cut off mid-step (seen on the local stack: the reply said it was waiting, and both workers stopped
+  with a tool call unanswered). Several started in one message still run in parallel.
 - **Effort** (2026-11-27): `POST /api/chat/turns` takes an optional `effort` (`low`, `medium`,
   `high`, `max`; anything else is dropped), the turn line carries it, and the chat process adds
   `x-metro-effort: <level>` to `ANTHROPIC_CUSTOM_HEADERS` (`withEffortHeader`), so gateway.metro.box
@@ -244,9 +249,14 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
 - Parts (`@metro-labs/core/chat`): `text`, `tool` (name, input and result as text, 4,000 characters
   each; ids and names made safe with `chatName`), `approval` (waiting, allowed, denied), `file` (one
   the agent shared, see Files). Thinking and
-  a worker's inner messages are never shown: a subagent's row (its `Agent` tool part) carries only
-  `steps` (how many tools it called) and `now` (its latest tool and first argument, 200 characters),
-  updated live. When the permission mode asks, the approval waits in the
+  a worker's inner messages are never in the reply: a subagent's row (its `Agent` tool part) carries
+  only `steps` (how many tools it called) and `now` (its latest tool and first argument, 200
+  characters), updated live, and `worker`, the worker's id (`WORKER_ID_RE`), set from the SDK's
+  `task_started` message for that `tool_use_id` (2026-12-01). Its `result` is the report the worker
+  handed back (its `SubagentHandback` call's `message`), not the note Claude Code gives the model
+  ("This agent's report was delivered to you as a message…", with its id and usage); the model still
+  gets that note. The worker's own conversation stays in its file on the box and is read on demand,
+  see Workers below. When the permission mode asks, the approval waits in the
   chat itself (30 minutes, then denied) and anyone who can read the chat answers it there; it is not
   listed on the agent's Home, so a private chat stays private.
 - Its main thread still thinks at the gateway's main-thread effort (`low` by default): the gateway
@@ -259,11 +269,12 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   so switching organizations lands there (`#/<org>/chat`, the address before 2026-11-27, still
   opens it), `#/<org>/chat/new/<agent>` starts one with an agent picked, `#/<org>/chat/<id>` is one
   chat. The agents list is `#/<org>/agents`. `chat` and `agents` are reserved slugs.
-- The chats home (`#/<org>`, wide screen) is the new chat, like Claude's and ChatGPT's: a greeting
-  by first name and time of day, then one composer centred on the screen (720 px, two rows to start)
-  whose bottom bar holds the agent (a dropdown; the last one used is remembered) and Add people (the
-  same picker as Share; they join with the first message, `members` on `POST /api/chats`), with send
-  at the bottom right. While the page loads a chat or the agents, the main pane shows one spinner in
+- The chats home (`#/<org>`, wide screen) is the new chat: a greeting by first name and time of day,
+  then a row of the agents' pictures (32 px; the chosen one ringed, the others dimmed, each named in
+  the shell's tooltip, `topTip`; the last one used is remembered; a + for a new agent, admins only), then one composer
+  centred on the screen (720 px, two rows to start, "Ask <agent>"), then under it Add people (the
+  same picker as Share; they join with the first message, `members` on `POST /api/chats`), the
+  effort and the model (Less, 2026-12-01, from Stage's composer). While the page loads a chat or the agents, the main pane shows one spinner in
   the middle of the screen, never skeleton rows.
 - The page re-reads an open chat from api.metro.box every 10 s, only while its tab is visible, so what
   others (or the same person in another window) write shows up. The long poll to the box is cut
@@ -290,13 +301,49 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   2026-11-27, like ChatGPT). Replies render with the app's `MarkdownBlock`, like transcripts, except
   that **an image is never loaded**: it shows as a link with its alt text or address (`linkImages`),
   since a reply can carry text a connector brought in, and an image address would send data out. The
-  composer is docked at the bottom of a chat page (the shell's `dock` mode: the page fills the screen, and a phone hides the
-  tab bar there), styled like Stage's: large text, a rounded box, a round send or stop button.
+  composer is docked at the bottom of a chat page, flat and across the whole middle pane (the shell's
+  `dock` mode: the page fills the screen, and a phone hides the tab bar there), styled like Stage's:
+  large text, + for files and the picture button for photos at the bottom left, a round send or stop
+  button at the bottom right. The home's composer has the same inside, in a rounded box. Every
+  message, the person's and the agent's, is a row like Stage's: picture, name, time, then the text.
 - A failed reply says so in plain words; the raw error shows only with technical details on.
 - Each message shows its time (24-hour, `3xs`, like Stage). Under an agent reply: Copy (its text,
   never its tool calls) and how long the reply ran (`ms`, measured on the box from start to end and
   saved with the reply; older replies show none). The chat page has a compact sticky top bar across
-  the whole pane (title, agent and sharing, the menu).
+  the middle pane (the agent's picture and the title, then the sidebar button and the menu), and the
+  thread starts with the agent's picture (64 px) and the title.
+- **The sidebar** (`ChatSidebar.tsx`, Less, 2026-12-01, like Stage's member list): on a wide screen,
+  on the right of a chat, open by default and closed with the top bar's button (remembered in this
+  browser, `metro.chat.side`); on a phone the button shows it in place of the thread, until the page
+  changes (opening a worker from it shows the worker). Sections, each
+  with an icon, a small capital label and a count: Members (the agent, the person who started the
+  chat with a crown, the people it is shared with, and a line when the whole organization can open
+  it), Workers, Model (as in the composer) and Effort (the picker, which moved here from the chat's
+  composer).
+- **Resizable panes** (`lib/pane-width.ts`, `components/shell/PaneResizeHandle.tsx`, copied from
+  Stage's `paneWidth.ts` and `PaneResizeHandle.tsx`): the shell's list pane (320 px by default, 280 to
+  600) and the chat sidebar (260 px, 200 to 400, Stage's member list numbers) are dragged by an 8 px
+  handle on their inner edge (a 4 px bar shows on hover and while dragging, the cursor is
+  `col-resize` everywhere and text cannot be selected during the drag), a double click puts the
+  default back, and each width is kept in this browser (`metro.pane.list`, `metro.pane.chat-side`).
+  Web only.
+- **Workers** (`lib/chat-workers.ts`, `WorkerView.tsx`): every `Agent` or `Task` part of the chat's
+  replies, and of the reply that runs, is a worker, in order: its title (the input's `description`,
+  else "Worker"; read from the part even when the input was cut at 4,000 characters), Working, Done,
+  Failed or Stopped, and its steps. Each opens its own page, `#/<org>/chat/<id>/worker/<tool id>`,
+  read only (Less chose that over messaging a worker, which the Agent SDK cannot do directly): the
+  task the agent gave, then the worker's own steps, like a reply, refreshed every 3 s while it works.
+  The steps come from the box: `POST /api/chat/workers/<worker id> {ticket}` (any ticket of the
+  chat) reads `agent-<worker id>.jsonl` under the chat's current session folder only
+  (`<claude dir>/projects/*/<session>/subagents/`, as the agent, the last 2 MB; `readWorkerParts` in
+  `claude/worker-files.ts`, `workerParts` in `@metro-labs/core/chat-worker`), so a ticket never reads
+  another chat's worker; 404 when the chat has no session there or the file is gone, 400 for an id
+  that is not one. The page asks only a live box on `0.1.0-beta.345` or later (`stepsAllowed`), for a
+  worker with an id, with a 15 s timeout, once more when the worker ends; otherwise, or when the box
+  has nothing, it shows the worker's progress and its result from the reply, and a failed read says
+  so under it. The worker's report becomes its own text (`SubagentHandback` is not a step), and
+  Markdown on the worker page never loads an image, as in replies. A worker row in a reply opens that
+  page too; a worker's own nested workers stay plain rows.
 - A connector call (`tool_call`) shows the connector's logo and name (the client's `connectorOfKey`
   over the connectors assigned to the chat's agent), and the tool. When mcp.metro.box answers
   `needs_approval`, the row shows one card per approval link in the answer whose listed approval is
@@ -342,10 +389,9 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   size. Any other file is a chip (name, size) that downloads on the web and opens the share sheet on
   a phone (`lib/chat-file-view.ts`). A 404 says "No longer on the agent's server.", or "Not on the
   agent's server yet." while the message has no reply.
-- **Effort and model in the composer** (`components/discussions/ComposerControls.tsx`,
-  `lib/chat-effort.ts`, `lib/chat-model.ts`). Next to the agent picker, Add people and the paperclip
-  on the home, and in a chat's bottom bar (a chat's composer now always has that bar, so nothing
-  moves when its controls show), an effort picker styled like the agent picker: Default (no effort
+- **Effort and model** (`components/discussions/ComposerControls.tsx`, `lib/chat-effort.ts`,
+  `lib/chat-model.ts`). Under the home's composer, next to Add people, and in a chat's sidebar, an
+  effort picker: Default (no effort
   sent, so the gateway's main-thread level; with technical details on, its item says so), Low,
   Medium, High, Max. It shows only for a live box on `0.1.0-beta.344` or later (`effortAllowed`; an
   unknown version never hides it). The choice is kept per chat in this browser
@@ -359,7 +405,7 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
 - **Subagent rows**: a tool part named `Agent` or `Task` is a subagent (`subagentRow` in
   `lib/chat-words.ts`). Its row is named by the input's `description` (else "Subagent"), not in the
   tool font; while it runs, a spinner and "N steps · <latest step>" (the part's `steps` and `now`,
-  live). Once done it reads like any tool row, its result in its detail.
+  live). Pressing it opens the worker's page (see Workers) instead of the tool detail.
 
 ## What private does not cover
 

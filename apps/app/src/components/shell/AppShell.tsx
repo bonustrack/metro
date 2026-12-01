@@ -7,6 +7,7 @@ import { routeHash } from '@metro-labs/client/route';
 import { type Selection } from '@metro-labs/client/selection';
 import { PageScroll } from '../PageScroll.js';
 import { Crumbs } from '../ui/PageHeader.js';
+import { PaneResizeHandle } from './PaneResizeHandle.js';
 import { Rail } from './Rail.js';
 import { RailTipLayer } from './RailTipLayer.js';
 import { TAB_BAR_ROOM, TabBar } from './TabBar.js';
@@ -15,9 +16,9 @@ import { useIsNarrow } from '../../lib/media.js';
 import { useServersQuery } from '../../lib/queries.js';
 import { side } from '../ui/edges.js';
 import { PAGE_PAD, PAGE_TOP, PHONE_PAD, WIDE_WIDTH } from '../ui/sizes.js';
+import { listPaneWidth } from '../../lib/pane-width.js';
 import { webOnly } from '../../lib/style.js';
 
-const LIST_WIDTH = 320;
 const DETAIL_MAX = WIDE_WIDTH + 2 * PAGE_PAD;
 const DETAIL_BOTTOM = 96;
 const TAB_BAR_GAP = 16;
@@ -36,12 +37,14 @@ interface AppShellProps {
 
 function DesktopShell({ selection, onLock, list, fluid = false, dock = false, children }: AppShellProps): ReactNode {
   const palette = useKitPalette();
+  const listWidth = listPaneWidth.use();
   return (
     <Row weight={1} align="start">
       <Rail section={shellSectionOf(selection)} admin={isAdminSelection(selection)} onLock={onLock} />
       {list === undefined || list === null ? null : (
-        <Column width={LIST_WIDTH} border={{ right: side(palette.border) }} style={STICKY_LIST}>
+        <Column width={listWidth} border={{ right: side(palette.border) }} style={STICKY_LIST}>
           {list}
+          <PaneResizeHandle pane={listPaneWidth} edge="right" />
         </Column>
       )}
       <Column weight={1} minWidth={0}>

@@ -70,7 +70,8 @@ const ORG_AWS_PATH = /^#?\/organization\/aws$/;
 const APP_CONNECT_PATH = new RegExp(`^#?/connect/(${ID})$`);
 const CHAT_HOME_PATH = /^#?\/chat$/;
 const CHAT_NEW_PATH = new RegExp(`^#?/chat/new(?:/(${ID}))?$`);
-const CHAT_PATH = new RegExp(`^#?/chat/(${ID})$`);
+const WORKER = '[A-Za-z0-9_.:-]{1,128}';
+const CHAT_PATH = new RegExp(`^#?/chat/(${ID})(?:/worker/(${WORKER}))?$`);
 
 const EXACT: [RegExp, Selection][] = [
   [ROOT_PATH, { kind: 'chat-home' }],
@@ -109,8 +110,9 @@ function exactSelection(hash: string): Selection | null {
 function chatSelection(path: string): Selection | null {
   const fresh = CHAT_NEW_PATH.exec(path);
   if (fresh !== null) return fresh[1] === undefined ? { kind: 'chat-new' } : { kind: 'chat-new', agent: fresh[1] };
-  const id = CHAT_PATH.exec(path)?.[1];
-  return id === undefined ? null : { kind: 'chat', id };
+  const [, id, worker] = CHAT_PATH.exec(path) ?? [];
+  if (id === undefined) return null;
+  return worker === undefined ? { kind: 'chat', id } : { kind: 'chat', id, worker };
 }
 
 function appConnectSelection(path: string): Selection | null {
@@ -316,7 +318,7 @@ const SUFFIX: Record<string, (s: Selection) => string> = {
 };
 
 function chatPath(selection: Selection): string | null {
-  if (selection.kind === 'chat') return `chat/${selection.id}`;
+  if (selection.kind === 'chat') return selection.worker === undefined ? `chat/${selection.id}` : `chat/${selection.id}/worker/${selection.worker}`;
   if (selection.kind !== 'chat-new') return null;
   return selection.agent === undefined ? 'chat/new' : `chat/new/${selection.agent}`;
 }

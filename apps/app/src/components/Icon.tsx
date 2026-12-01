@@ -64,6 +64,8 @@ import { IconPaperclip1 } from '@central-icons-react-native/round-outlined-radiu
 import { IconFileBend } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFileBend';
 import { IconImages1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconImages1';
 import { IconGauge } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconGauge';
+import { IconLayoutRight } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLayoutRight';
+import { IconCrown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrown';
 import { Glyph, type CentralIcon } from '@stage-labs/kit/react-native/glyph';
 
 const ICONS = {
@@ -132,6 +134,8 @@ const ICONS = {
   file: IconFileBend,
   image: IconImages1,
   gauge: IconGauge,
+  sidebar: IconLayoutRight,
+  crown: IconCrown,
 };
 
 export type IconName = keyof typeof ICONS;

@@ -81,13 +81,14 @@ interface DeleteMenuProps extends Omit<ConfirmDialogProps, 'confirming'> {
   failure: string;
   run: () => Promise<void>;
   onDone?: () => void;
+  ghost?: boolean;
 }
 
-export function DeleteMenu({ label, item, items = [], failure, run, onDone, ...dialog }: DeleteMenuProps): ReactNode {
+export function DeleteMenu({ label, item, items = [], failure, run, onDone, ghost = false, ...dialog }: DeleteMenuProps): ReactNode {
   const confirming = useConfirm(run, failure, onDone);
   return (
     <>
-      <KebabMenu label={label} items={[...items, { label: item ?? dialog.action, danger: true, onSelect: confirming.show }]} />
+      <KebabMenu label={label} ghost={ghost} items={[...items, { label: item ?? dialog.action, danger: true, onSelect: confirming.show }]} />
       <ConfirmDialog confirming={confirming} {...dialog} />
     </>
   );

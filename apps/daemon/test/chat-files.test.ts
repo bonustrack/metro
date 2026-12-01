@@ -11,6 +11,7 @@ import { handleChatRequest, type ChatApiDeps } from '../src/chat/api.ts';
 import { ChatFiles, extOf } from '../src/chat/files.ts';
 import { handleChatFileRequest } from '../src/chat/files-api.ts';
 import { ChatGate } from '../src/chat/tickets.ts';
+import { ChatSessions } from '../src/chat/sessions.ts';
 import { only, rig, tick } from './chat-rig.ts';
 
 const OWNER = 'org_01TESTOWNER000000';
@@ -42,7 +43,7 @@ beforeAll(async () => {
     if (who === 'Bearer alice') return Promise.resolve({ subject: OWNER, userId: ALICE, sessionId: 's', role: 'member' });
     return Promise.resolve(who === 'Bearer bob' ? { subject: OWNER, userId: 'user_01BOB', sessionId: 's', role: 'member' } : null);
   });
-  const deps: ChatApiDeps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now() }), turns: made.turns, files, waitMs: 200 };
+  const deps: ChatApiDeps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now() }), turns: made.turns, files, sessions: new ChatSessions(made.dir), workers: () => null, waitMs: 200 };
   server = createServer((req, res) => {
     if (!handleChatRequest(req, res, deps) && !handleChatFileRequest(req, res, deps)) res.writeHead(404).end();
   });

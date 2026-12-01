@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { generateKeyPairSync, randomInt } from 'node:crypto';
-import { rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createServer, type Server } from 'node:http';
 import { ApiError } from '@metro-labs/http/api-error';
 import { setBearerSessions } from '@metro-labs/http/api-http';
@@ -8,6 +10,8 @@ import { signChatTicket, textDigest, type ChatTicketClaims } from '@metro-labs/h
 import { handleChatRequest } from '../src/chat/api.ts';
 import { ChatFiles } from '../src/chat/files.ts';
 import { ChatGate } from '../src/chat/tickets.ts';
+import { ChatSessions } from '../src/chat/sessions.ts';
+import { readWorkerParts } from '../src/claude/worker-files.ts';
 import { only, rig, tick } from './chat-rig.ts';
 
 const OWNER = 'org_01TESTOWNER000000';
@@ -46,10 +50,12 @@ describe('the chat routes', () => {
   let server: Server;
   let base = '';
   const made = rig();
+  const claude = mkdtempSync(join(tmpdir(), 'metro-workers-'));
+  const sessions = new ChatSessions(mkdtempSync(join(tmpdir(), 'metro-chat-sessions-')));
 
   beforeAll(async () => {
     setBearerSessions((req) => Promise.resolve(req.headers.authorization === 'Bearer alice' ? { subject: OWNER, userId: ALICE, sessionId: 's', role: 'member' } : null));
-    const deps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now() }), turns: made.turns, files: new ChatFiles(() => made.dir), waitMs: 200 };
+    const deps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now() }), turns: made.turns, files: new ChatFiles(() => made.dir), sessions, workers: (session: string, worker: string) => readWorkerParts(session, worker, claude), waitMs: 200 };
     server = createServer((req, res) => {
       if (!handleChatRequest(req, res, deps)) res.writeHead(404).end();
     });
@@ -63,10 +69,39 @@ describe('the chat routes', () => {
     server.close();
     setBearerSessions(null);
     rmSync(made.dir, { recursive: true, force: true });
+    rmSync(claude, { recursive: true, force: true });
   });
 
   const post = (path: string, body: unknown, who: string | null = 'alice'): Promise<Response> =>
     fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(who === null ? {} : { authorization: `Bearer ${who}` }) }, body: JSON.stringify(body) });
+
+  test("a worker's steps are read from this chat's own session only, with a view ticket", async () => {
+    const SESSION = 'a7fb5be2-f586-40cd-a384-7121b757f759';
+    const OTHER = 'b7fb5be2-f586-40cd-a384-7121b757f759';
+    const write = (session: string, worker: string, lines: unknown[]): void => {
+      const dir = join(claude, 'projects', '-home-agent', session, 'subagents');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, `agent-${worker}.jsonl`), `${lines.map((line) => JSON.stringify(line)).join('\n')}\nnot json\n`);
+    };
+    write(SESSION, 'a765887d700d56a5e', [
+      { type: 'user', message: { content: [{ type: 'text', text: 'task' }] } },
+      { type: 'assistant', message: { content: [{ type: 'text', text: 'Done here.' }] } },
+    ]);
+    write(OTHER, 'otherworker1', [{ type: 'assistant', message: { content: [{ type: 'text', text: 'secret' }] } }]);
+    const view = ticketOf({ act: 'view', message: null, digest: null });
+    expect((await post('/api/chat/workers/a765887d700d56a5e', { ticket: view })).status).toBe(404);
+    sessions.keep('chat0000001', SESSION);
+    expect((await post('/api/chat/workers/a765887d700d56a5e', { ticket: view }, null)).status).toBe(401);
+    expect((await post('/api/chat/workers/a765887d700d56a5e', {})).status).toBe(403);
+    expect(await (await post('/api/chat/workers/a765887d700d56a5e', { ticket: view })).json()).toEqual({ parts: [{ type: 'text', text: 'Done here.' }] });
+    expect((await post('/api/chat/workers/otherworker1', { ticket: view })).status).toBe(404);
+    expect((await post('/api/chat/workers/a765887d700d56a5e', { ticket: ticketOf({ act: 'view', message: null, digest: null, chat: 'chat0000002' }) })).status).toBe(404);
+    for (const dots of ['..', '%2E%2E']) expect((await post(`/api/chat/workers/${dots}`, { ticket: view })).status).toBe(404);
+    for (const bad of ['..%2F..%2Fx', 'a.b', 'x'.repeat(65)]) expect((await post(`/api/chat/workers/${bad}`, { ticket: view })).status).toBe(400);
+    expect((await post('/api/chat/workers/a/b', { ticket: view })).status).toBe(404);
+    const get = await fetch(`${base}/api/chat/workers/a765887d700d56a5e`, { headers: { authorization: 'Bearer alice' } });
+    expect(get.status).toBe(405);
+  });
 
   test('a signed-in member starts a turn with a send ticket and reads it with a view ticket', async () => {
     expect((await post('/api/chat/turns', { ticket: ticketOf(), text: 'Hello' }, null)).status).toBe(401);

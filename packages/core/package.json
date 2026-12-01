@@ -17,6 +17,7 @@
     "./automation-types": "./src/automation-types.ts",
     "./call": "./src/call.ts",
     "./chat": "./src/chat.ts",
+    "./chat-worker": "./src/chat-worker.ts",
     "./approval-fields": "./src/approval-fields.ts",
     "./secure-fs": "./src/secure-fs.ts",
     "./skill-source": "./src/skill-source.ts",
