@@ -65,14 +65,34 @@ async function boundedJson(response: Response, text: boolean, max: number): Prom
   } finally { await reader.cancel().catch(() => undefined); }
 }
 
-function refused(response: Response): GitHubFailure {
+const REASON_MAX = 300;
+
+async function githubReason(response: Response): Promise<string | null> {
+  try {
+    const raw = await boundedJson(response, false, 4096);
+    const message = isRecord(raw) && typeof raw.message === 'string' ? raw.message.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, ' ').trim() : '';
+    return message === '' ? null : message.slice(0, REASON_MAX);
+  } catch {
+    return null;
+  }
+}
+
+function rateLimit(response: Response): GitHubFailure | null {
   const retry = Number(response.headers.get('retry-after'));
   const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000;
-  if (response.status === 429 || (response.status === 403 && (response.headers.get('x-ratelimit-remaining') === '0' || retry > 0))) {
-    return new GitHubFailure('GitHub rate limit reached. Sync will retry later.', Math.max(Date.now() + 60_000, Date.now() + (Number.isFinite(retry) ? retry * 1000 : 0), Number.isFinite(reset) ? reset : 0), true);
+  if (response.status !== 429 && (response.status !== 403 || (response.headers.get('x-ratelimit-remaining') !== '0' && !(retry > 0)))) return null;
+  return new GitHubFailure('GitHub rate limit reached. Sync will retry later.', Math.max(Date.now() + 60_000, Date.now() + (Number.isFinite(retry) ? retry * 1000 : 0), Number.isFinite(reset) ? reset : 0), true);
+}
+
+async function refused(response: Response): Promise<GitHubFailure> {
+  const limited = rateLimit(response);
+  if (limited === null && [401, 403, 404].includes(response.status)) {
+    const reason = await githubReason(response);
+    const said = reason === null ? String(response.status) : `${String(response.status)}: "${reason}"`;
+    return new GitHubFailure(`GitHub access was refused (${said}). Check the repository, ref, token expiry and organization approval. The loaded skills are kept.`, Date.now() + 15 * 60_000);
   }
-  if ([401, 403, 404].includes(response.status)) return new GitHubFailure('GitHub access was refused. Check the repository, ref, token expiry and organization approval. The loaded skills are kept.', Date.now() + 15 * 60_000);
-  return new GitHubFailure('GitHub could not provide the skills. The loaded skills are kept.');
+  await response.body?.cancel();
+  return limited ?? new GitHubFailure('GitHub could not provide the skills. The loaded skills are kept.');
 }
 
 function headers(token: string, etag: string | null | undefined, shaOnly: boolean): Record<string, string> {
@@ -100,7 +120,7 @@ export class GitHubReader {
       });
     } catch { throw new GitHubFailure('GitHub is unreachable. The loaded skills are kept.'); }
     if (response.status === 304) return { data: null, etag: etag ?? null, unchanged: true };
-    if (!response.ok) { await response.body?.cancel(); throw refused(response); }
+    if (!response.ok) throw await refused(response);
     try { return { data: await boundedJson(response, shaOnly, responseMax(this.limits)), etag: response.headers.get('etag'), unchanged: false }; }
     catch (err) { if (err instanceof GitHubFailure) throw err; throw new GitHubFailure('GitHub returned invalid skills data.'); }
   }
