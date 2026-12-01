@@ -276,6 +276,12 @@ both sides compute it the same way.
 3. **Cleanup**, once every box runs step 2: the box's skills API (`/api/claude/skills…`,
    `/api/claude/skill-source`), the box's GitHub sync, the agent page's skill editor, the
    `metro-github` folder logic.
+   **Not before every box's GitHub source moved** (2026-12-02): when the organization's first sync of
+   a box's source fails, the box keeps syncing it itself, and the one-time move is not tried again.
+   Anderra's `anderra-mgmt/agent` (from Andy) is such a source: GitHub refused api.metro.box but
+   still answers Andy's box. A source's problem and the agent's Skills tab now carry GitHub's own
+   status and reason (an IP allow list reads apart from a dead token). Once the organization's copy
+   syncs, an admin gives its skills to the agent, and only then may step 3 remove the box sync.
 
 ## Not covered here
 

@@ -1,8 +1,9 @@
-import { type ReactNode, useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { syncBoxSkills, type SkillListing } from '@metro-labs/client/api/claude';
+import type { SkillMove } from '@metro-labs/client/api/box-skills';
 import type { SkillRow } from '@metro-labs/client/api/org-skills';
 import { routeHash } from '@metro-labs/client/route';
 import { Icon } from '../Icon.js';
@@ -86,6 +87,17 @@ function useSyncNow(): { busy: boolean; error: string | null; run: () => void } 
   return { busy, error, run };
 }
 
+function NotMoved({ move }: { move: SkillMove | null }): ReactNode {
+  return (
+    <Fragment>
+      {(move?.refused ?? []).map((skill) => (
+        <Item key={skill.name} title={skill.name} subtitle={`Not moved to the organization: ${skill.reason}`} subtitleTone="danger" chevron={false} />
+      ))}
+      {move === null || move.source === null ? null : <Item title="GitHub source" subtitle={`Not moved to the organization, so this server keeps syncing it: ${move.source.problem}`} subtitleTone="danger" chevron={false} />}
+    </Fragment>
+  );
+}
+
 function SyncState({ listing, given }: { listing: SkillListing; given: readonly SkillRow[] | undefined }): ReactNode {
   const admin = isSkillAdmin();
   const sync = useSyncNow();
@@ -94,9 +106,7 @@ function SyncState({ listing, given }: { listing: SkillListing; given: readonly 
   return (
     <Group label={SERVER} note={listing.org === null ? undefined : SERVER_NOTE} error={sync.error}>
       <Item title={words.title} danger={words.bad} subtitle={words.detail ?? undefined} chevron={false} trailing={button} />
-      {(listing.org?.imported?.refused ?? []).map((skill) => (
-        <Item key={skill.name} title={skill.name} subtitle={`Not moved to the organization: ${skill.reason}`} subtitleTone="danger" chevron={false} />
-      ))}
+      <NotMoved move={listing.org?.imported ?? null} />
     </Group>
   );
 }

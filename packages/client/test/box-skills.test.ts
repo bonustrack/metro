@@ -19,14 +19,14 @@ describe("the box's organization skill state", () => {
       skills: [{ name: 'write-as-less', revision: 3, files: [{ base64: 'secret' }] }, 'team-notes', { name: 'local', shadowed: true }, { revision: 2 }, '', 4],
       loadedAt: 1_790_000_000_000,
       problem: '',
-      imported: { imported: [{ name: 'notes', as: 'notes-emma', id: 'x' }, { as: 'nameless' }], refused: [{ name: 'shell', reason: 'SKILL.md runs a shell line.' }, { name: 'quiet' }, {}] },
+      imported: { imported: [{ name: 'notes', as: 'notes-emma', id: 'x' }, { as: 'nameless' }], refused: [{ name: 'shell', reason: 'SKILL.md runs a shell line.' }, { name: 'quiet' }, {}], source: { id: 'src', status: 'error', problem: 'GitHub access was refused (403).' } },
     });
     expect(sync).toEqual({
       set: 'a'.repeat(64),
       skills: [{ name: 'write-as-less', revision: 3, shadowed: false }, { name: 'team-notes', revision: null, shadowed: false }, { name: 'local', revision: null, shadowed: true }],
       loadedAt: 1_790_000_000_000,
       problem: null,
-      imported: { imported: [{ name: 'notes', as: 'notes-emma' }], refused: [{ name: 'shell', reason: 'SKILL.md runs a shell line.' }, { name: 'quiet', reason: 'The organization refused it.' }] },
+      imported: { imported: [{ name: 'notes', as: 'notes-emma' }], refused: [{ name: 'shell', reason: 'SKILL.md runs a shell line.' }, { name: 'quiet', reason: 'The organization refused it.' }], source: { problem: 'GitHub access was refused (403).' } },
     });
     expect(JSON.stringify(sync)).not.toContain('secret');
   });
@@ -36,8 +36,17 @@ describe("the box's organization skill state", () => {
     for (const bad of ['soon', -1, 0, Number.NaN, true]) expect(toBoxSkillSync({ loadedAt: bad })?.loadedAt).toBeNull();
   });
 
+  test('a GitHub source shows only when it was not moved', () => {
+    const move = (source: unknown) => toBoxSkillSync({ imported: { imported: [], refused: [], source } })?.imported?.source;
+    expect(move({ id: 'src', status: 'ok', problem: null })).toBeNull();
+    expect(move(null)).toBeNull();
+    expect(move(undefined)).toBeNull();
+    expect(move({ status: 'error' })).toEqual({ problem: 'The organization could not sync it.' });
+    expect(move({ status: 'error', problem: 'GitHub access was refused (401).' })).toEqual({ problem: 'GitHub access was refused (401).' });
+  });
+
   test('a move answered as done with no detail reads as empty, anything else as not done', () => {
-    expect(toBoxSkillSync({ imported: true })?.imported).toEqual({ imported: [], refused: [] });
+    expect(toBoxSkillSync({ imported: true })?.imported).toEqual({ imported: [], refused: [], source: null });
     expect(toBoxSkillSync({ imported: null })?.imported).toBeNull();
     expect(toBoxSkillSync({ imported: false })?.imported).toBeNull();
     expect(toBoxSkillSync({})).toEqual({ set: null, skills: [], loadedAt: null, problem: null, imported: null });
