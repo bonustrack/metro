@@ -30,8 +30,8 @@ export function WorkerMark({ state }: { state: WorkerState }): ReactNode {
 function WorkerFace(): ReactNode {
   const palette = useKitPalette();
   return (
-    <Column width={AVATAR_SIZE.chat} height={AVATAR_SIZE.chat} radius={AVATAR_SIZE.chat} align="center" justify="center" background={palette.border}>
-      <Icon name="robot" size={ICON_SIZE.md} color={palette.link} />
+    <Column width={AVATAR_SIZE.row} height={AVATAR_SIZE.row} radius={AVATAR_SIZE.row} align="center" justify="center" background={palette.border}>
+      <Icon name="robot" size={ICON_SIZE.sm} color={palette.link} />
     </Column>
   );
 }
@@ -108,7 +108,7 @@ export function WorkerView({ chat, worker, agent }: { chat: string; worker: Chat
   const state = [WORKER_WORDS[worker.state], worker.state === 'working' ? '' : worker.progress].filter((piece) => piece !== '').join(' · ');
   return (
     <Column gap={28}>
-      <Message face={<AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.chat} />} name={agent.name} note="gave this task">
+      <Message face={<AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />} name={agent.name} note="gave this task">
         {worker.task === null ? <Text size="md" color="secondary">The task is too long to show here.</Text> : <MarkdownBlock text={worker.task} color={palette.link} linkImages />}
       </Message>
       <Message face={<WorkerFace />} name={worker.title} note={state}>

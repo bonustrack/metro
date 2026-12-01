@@ -254,7 +254,7 @@ export async function markSeen(db: Database, chat: string, user: string, seq: nu
 
 export async function peopleOf(db: Database, ids: readonly string[]): Promise<Person[]> {
   if (ids.length === 0) return [];
-  return db.select({ id: users.id, name: users.name, email: users.email, picture: users.picture }).from(users).where(inArray(users.id, [...new Set(ids)])).orderBy(asc(users.id));
+  return db.select({ id: users.id, name: users.name, email: users.email, picture: sql<string | null>`coalesce(${users.avatar}, ${users.picture})` }).from(users).where(inArray(users.id, [...new Set(ids)])).orderBy(asc(users.id));
 }
 
 export async function adminsAmong(db: Database, owner: string, ids: readonly string[]): Promise<Set<string>> {
