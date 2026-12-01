@@ -146,6 +146,11 @@ export function currentSkills(root: string): string | null {
   } catch (err) { if (isRecord(err) && err.code === 'ENOENT') return null; throw err; }
 }
 
+export function linkShows(root: string, target: string | null): boolean {
+  if (target === null) return false;
+  try { return readdirSync(join(root, '.claude', target)).length > 0; } catch { return true; }
+}
+
 export function switchSkills(root: string, target: string | null): void {
   prepareSkillsRoot(root);
   const link = join(root, '.claude', 'skills');

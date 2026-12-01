@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SKILL_FILE_MAX, skillRelease } from '@metro-labs/core/skill-source';
@@ -76,7 +76,7 @@ test('a failed reload restores the prior generation and can retry a new candidat
   await until(() => !f.refresh.busy);
   expect(currentSkills(f.root)).toBe(before);
   expect(activation(f.root).generation).toBe(first.id);
-  expect(activation(f.root).problem).toContain('previous skills were restored');
+  expect(activation(f.root).problem).toContain('previous skills are kept');
   const third = stageSkill(f.root, 'third');
   f.refresh.check();
   await until(() => !f.refresh.busy);
@@ -87,21 +87,73 @@ test('a failed reload restores the prior generation and can retry a new candidat
   expect(activation(f.root).generation).toBe(failed.id);
 });
 
-test.each(['timeout', 'rejection'])('failed recovery keeps admission closed after %s', async (mode) => {
+test.each(['timeout', 'rejection'])('a %s keeps input open, keeps what was loaded and tries again later', async (mode) => {
+  const f = fixture(15);
+  const first = stageSkill(f.root);
+  let failing = true;
+  let calls = 0;
+  f.refresh.start({ safe: () => true, reload: () => { calls += 1; if (!failing) return Promise.resolve(); return mode === 'timeout' ? new Promise(() => undefined) : Promise.reject(new Error('fixture')); }, wake: () => undefined });
+  await until(() => !f.refresh.busy && activation(f.root).problem !== null);
+  expect(currentSkills(f.root)).toBeNull();
+  expect(activation(f.root)).toMatchObject({ generation: null, loading: null });
+  expect(activation(f.root).problem).toContain('previous skills are kept');
+  failing = false;
+  f.refresh.check();
+  expect(calls).toBe(1);
+  try {
+    setSystemTime(new Date(Date.now() + 61_000));
+    f.refresh.check();
+    await until(() => !f.refresh.busy && activation(f.root).generation === first.id);
+  } finally { setSystemTime(); }
+  expect(calls).toBe(2);
+  expect(activation(f.root).problem).toBeNull();
+});
+
+test('the wait before another try doubles after each failure', async () => {
   const f = fixture(15);
   stageSkill(f.root);
-  f.refresh.start({ safe: () => true, reload: () => mode === 'timeout' ? new Promise(() => undefined) : Promise.reject(new Error('fixture')), wake: () => undefined });
-  await until(() => activation(f.root).problem !== null);
-  expect(f.refresh.busy).toBe(true);
-  expect(currentSkills(f.root)).toBeNull();
-  expect(activation(f.root).generation).toBeNull();
+  let calls = 0;
+  f.refresh.start({ safe: () => true, reload: () => { calls += 1; return Promise.reject(new Error('fixture')); }, wake: () => undefined });
+  await until(() => !f.refresh.busy && activation(f.root).problem !== null);
+  const now = Date.now();
+  try {
+    setSystemTime(new Date(now + 61_000));
+    f.refresh.check();
+    await until(() => !f.refresh.busy && calls === 2);
+    setSystemTime(new Date(now + 61_000 + 61_000));
+    f.refresh.check();
+    expect(calls).toBe(2);
+    setSystemTime(new Date(now + 61_000 + 121_000));
+    f.refresh.check();
+    await until(() => !f.refresh.busy && calls === 3);
+  } finally { setSystemTime(); }
+  expect(f.refresh.busy).toBe(false);
+});
+
+test('a switch Claude Code cannot see needs no reload: an empty first set, and the same skills after a restart', async () => {
+  const f = fixture();
+  let calls = 0;
+  const hooks = { safe: () => true, reload: async () => { calls += 1; }, wake: () => undefined };
+  const empty = stageSkill(f.root, '', true);
+  f.refresh.start(hooks);
+  await until(() => !f.refresh.busy && activation(f.root).generation === empty.id);
+  expect(calls).toBe(0);
+  const first = stageSkill(f.root);
+  f.refresh.check();
+  await until(() => !f.refresh.busy && activation(f.root).generation === first.id);
+  expect(calls).toBe(1);
   f.refresh.close();
   const restarted = new SkillsRefresh(f.root, f.claude);
   cleanup.push(() => { restarted.close(); });
-  expect(activation(f.root).loading).toBeNull();
-  restarted.start({ safe: () => true, reload: async () => undefined, wake: () => undefined });
+  restarted.start(hooks);
   await until(() => !restarted.busy);
-  expect(activation(f.root).generation).not.toBeNull();
+  restarted.check();
+  expect(activation(f.root).generation).toBe(first.id);
+  expect(calls).toBe(1);
+  const removed = stageSkill(f.root, '', true);
+  restarted.check();
+  await until(() => !restarted.busy && activation(f.root).generation === removed.id);
+  expect(calls).toBe(2);
 });
 
 test.each(['changed', 'extra', 'symlink'])('rejects %s staged files without altering the active link', (kind) => {
