@@ -18,41 +18,36 @@ import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { SHRINK } from '../../lib/style.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
 
-const BUBBLE_MAX = 560;
-
 export interface AgentFace {
   name: string;
   seed: string;
   avatar: string | null;
 }
 
-interface BubbleProps {
+interface UserMessageProps {
   message: ChatMessage;
   author: ChatPerson | undefined;
-  mine: boolean;
-  group: boolean;
   answered: boolean;
 }
 
-function BubbleText({ text }: { text: string | null }): ReactNode {
+function MessageText({ text }: { text: string | null }): ReactNode {
   if (text === null) return <Text size="lg" color="secondary">This message could not be read.</Text>;
   return text === '' ? null : <Text size="lg" selectable>{text}</Text>;
 }
 
-function UserBubble({ message, author, mine, group, answered }: BubbleProps): ReactNode {
-  const palette = useKitPalette();
+function UserMessage({ message, author, answered }: UserMessageProps): ReactNode {
   return (
-    <Column align="end" gap={6}>
-      <Row align="center" gap={8}>
-        {group && !mine ? <AgentAvatar seed={author?.id ?? 'member'} src={author?.picture ?? null} size={24} /> : null}
-        {group && !mine ? <Text size="xs" color="secondary">{personName(author)}</Text> : null}
-        <Text size="3xs" color="secondary">{clockOf(message.at)}</Text>
-      </Row>
-      <Column radius={16} padding={{ x: 16, y: 10 }} gap={10} background={palette.inputBg} maxWidth={BUBBLE_MAX}>
-        <BubbleText text={message.text} />
+    <Row align="start" gap={12}>
+      <AgentAvatar seed={author?.id ?? 'member'} src={author?.picture ?? null} size={AVATAR_SIZE.chat} />
+      <Column weight={1} minWidth={0} gap={8}>
+        <Row align="center" gap={8}>
+          <Text size="sm" fontWeight="semibold" numberOfLines={1}>{personName(author)}</Text>
+          <Text size="3xs" color="secondary">{clockOf(message.at)}</Text>
+        </Row>
+        <MessageText text={message.text} />
         <MessageFiles message={message.id} files={message.files} settled={answered} />
       </Column>
-    </Column>
+    </Row>
   );
 }
 
@@ -142,17 +137,15 @@ export function AgentReply({ agent, at, parts, live, settled, state, error, note
 interface ThreadProps {
   messages: ChatMessage[];
   people: ChatPerson[];
-  me: string;
-  group: boolean;
   agent: AgentFace;
   onAnswer: Answer;
 }
 
-export function Thread({ messages, people, me, group, agent, onAnswer }: ThreadProps): ReactNode {
+export function Thread({ messages, people, agent, onAnswer }: ThreadProps): ReactNode {
   const replied = new Set(messages.flatMap((m) => (m.replyTo === null ? [] : [m.replyTo])));
   return messages.map((message) =>
     message.role === 'user' ? (
-      <UserBubble key={message.id} message={message} author={personOf(people, message.author)} mine={message.author === me} group={group} answered={replied.has(message.id)} />
+      <UserMessage key={message.id} message={message} author={personOf(people, message.author)} answered={replied.has(message.id)} />
     ) : (
       <StoredReply key={message.id} message={message} agent={agent} onAnswer={onAnswer} />
     ),

@@ -3,16 +3,17 @@ import { isInlineImage, pickedFile, type PickedFile } from './chat-files.js';
 
 export type PickSource = 'photos' | 'files';
 
-export const PICK_SOURCES: readonly PickSource[] = ['files'];
+export const PICK_SOURCES: readonly PickSource[] = ['photos', 'files'];
 
 const fromFile = (file: File): PickedFile =>
   pickedFile({ name: file.name, type: file.type, size: file.size, preview: (type) => (isInlineImage(type) ? URL.createObjectURL(file) : null), body: () => Promise.resolve(file) });
 
-export function pickChatFiles(): Promise<PickedFile[]> {
+export function pickChatFiles(source: PickSource = 'files'): Promise<PickedFile[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.multiple = true;
+    if (source === 'photos') input.accept = 'image/*';
     input.addEventListener('change', () => {
       resolve(Array.from(input.files ?? []).map(fromFile));
     });

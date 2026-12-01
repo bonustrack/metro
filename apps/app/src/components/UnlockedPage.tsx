@@ -65,7 +65,7 @@ const docked = (selection: Selection, narrow: boolean): boolean =>
 function chatPage(selection: Selection, narrow: boolean): ReactNode {
   if (selection.kind === 'chat-home') return narrow ? <ChatList pane={false} /> : <NewChat />;
   if (selection.kind === 'chat-new') return <NewChat agent={selection.agent} />;
-  return selection.kind === 'chat' ? <ChatPage key={selection.id} id={selection.id} /> : null;
+  return selection.kind === 'chat' ? <ChatPage key={selection.id} id={selection.id} worker={selection.worker} /> : null;
 }
 
 function organizationPage({ selection, onLock, narrow }: PageProps): ReactNode {

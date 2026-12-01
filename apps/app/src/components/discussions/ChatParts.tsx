@@ -15,11 +15,12 @@ import { ICON_SIZE } from '../ui/sizes.js';
 import { MarkdownBlock } from '../MarkdownBlock.js';
 import { ConnectorFavicon } from '../ConnectorFavicon.js';
 import { Everything } from '../home/ApprovalCard.js';
-import { FileView } from './ChatFiles.js';
+import { ChatFileContext, FileView } from './ChatFiles.js';
 import { ChatBoxContext, ServerApproval } from './ServerApproval.js';
 import { connectorCall, waitingApprovals } from '../../lib/chat-connectors.js';
 import { useOrgConnectorsQuery } from '../../lib/org-connector-queries.js';
 import { approvalAnswer, callFields, prettyInput, subagentRow, toolLabel, toolSummary, type SentAnswer } from '../../lib/chat-words.js';
+import { go } from '../../lib/nav.js';
 import { MONO, NO_SHRINK, SHRINK } from '../../lib/style.js';
 
 const TOOL_NAME = StyleSheet.flatten([MONO, NO_SHRINK]);
@@ -78,30 +79,51 @@ function useToolFace(part: ToolPart, live: boolean): ToolFace {
   return { leading, tool, summary, connector: <Text size="sm" fontWeight="semibold" style={NO_SHRINK} numberOfLines={1}>{connector?.name ?? call.key}</Text> };
 }
 
-function ToolRow({ part, live, settled }: { part: ToolPart } & PartState): ReactNode {
+function ToolHead({ face, part, state, chevron }: { face: ToolFace; part: ToolPart; state: PartState; chevron: 'chevronDown' | 'chevronRight' }): ReactNode {
+  const palette = useKitPalette();
+  return (
+    <Row align="center" gap={10}>
+      {face.leading}
+      {face.connector}
+      <Text size="sm" fontWeight="semibold" style={face.prose === true ? SHRINK : TOOL_NAME} numberOfLines={1}>{face.tool}</Text>
+      <Text size="sm" color="secondary" numberOfLines={1} style={SHRINK}>{face.summary}</Text>
+      <Column weight={1} />
+      <ToolStatus part={part} live={state.live} settled={state.settled} />
+      <Icon name={chevron} size={ICON_SIZE.sm} color={palette.sub} />
+    </Row>
+  );
+}
+
+function ToolDetail({ part }: { part: ToolPart }): ReactNode {
+  return (
+    <Column gap={10}>
+      {part.input === '' ? null : <Detail label="Input" text={prettyInput(part.input)} />}
+      {part.result === null ? null : <Detail label={part.ok === false ? 'Error' : 'Result'} text={part.result === '' ? 'No output.' : part.result} />}
+    </Column>
+  );
+}
+
+function useWorkerLink(face: ToolFace, part: ToolPart, linkWorkers: boolean): (() => void) | null {
+  const { chat } = useContext(ChatFileContext);
+  if (!linkWorkers || face.prose !== true || chat === '') return null;
+  return () => { go({ kind: 'chat', id: chat, worker: part.id }); };
+}
+
+function ToolRow({ part, live, settled, linkWorkers }: { part: ToolPart; linkWorkers: boolean } & PartState): ReactNode {
   const palette = useKitPalette();
   const [open, setOpen] = useState(false);
   const face = useToolFace(part, live);
+  const link = useWorkerLink(face, part, linkWorkers);
+  const worker = link !== null;
+  const press = link ?? ((): void => { setOpen((v) => !v); });
+  const shown = open && !worker;
   return (
     <Column gap={10}>
       <Column radius={10} border={allSides(palette.border)} padding={{ x: 12, y: 8 }} gap={10}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => { setOpen((v) => !v); }}>
-          <Row align="center" gap={10}>
-            {face.leading}
-            {face.connector}
-            <Text size="sm" fontWeight="semibold" style={face.prose === true ? SHRINK : TOOL_NAME} numberOfLines={1}>{face.tool}</Text>
-            <Text size="sm" color="secondary" numberOfLines={1} style={SHRINK}>{face.summary}</Text>
-            <Column weight={1} />
-            <ToolStatus part={part} live={live} settled={settled} />
-            <Icon name={open ? 'chevronDown' : 'chevronRight'} size={ICON_SIZE.sm} color={palette.sub} />
-          </Row>
+        <Pressable accessibilityRole={worker ? 'link' : 'button'} accessibilityState={worker ? undefined : { expanded: open }} onPress={press}>
+          <ToolHead face={face} part={part} state={{ live, settled }} chevron={shown ? 'chevronDown' : 'chevronRight'} />
         </Pressable>
-        {open ? (
-          <Column gap={10}>
-            {part.input === '' ? null : <Detail label="Input" text={prettyInput(part.input)} />}
-            {part.result === null ? null : <Detail label={part.ok === false ? 'Error' : 'Result'} text={part.result === '' ? 'No output.' : part.result} />}
-          </Column>
-        ) : null}
+        {shown ? <ToolDetail part={part} /> : null}
       </Column>
       {waitingApprovals(part.name, part.result).map((id) => <ServerApproval key={id} id={id} call={part.input} />)}
     </Column>
@@ -145,10 +167,10 @@ function ApprovalCard({ part, live, settled, onAnswer }: { part: ApprovalPart; o
   );
 }
 
-export function PartView({ part, live, settled, onAnswer }: { part: ChatPart; onAnswer: Answer } & PartState): ReactNode {
+export function PartView({ part, live, settled, onAnswer, linkWorkers = true }: { part: ChatPart; onAnswer: Answer; linkWorkers?: boolean } & PartState): ReactNode {
   const palette = useKitPalette();
   if (part.type === 'text') return part.text.trim() === '' ? null : <MarkdownBlock text={part.text} color={palette.link} linkImages />;
-  if (part.type === 'tool') return <ToolRow part={part} live={live} settled={settled} />;
+  if (part.type === 'tool') return <ToolRow part={part} live={live} settled={settled} linkWorkers={linkWorkers} />;
   if (part.type === 'file') return <FileView file={part.file} />;
   return <ApprovalCard part={part} live={live} settled={settled} onAnswer={onAnswer} />;
 }

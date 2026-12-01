@@ -5,7 +5,7 @@ import { ChatParts } from '../src/chat-parts.ts';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chatEnv, chatOptions, kept, withEffortHeader } from '../src/chat-turn.ts';
+import { chatEnv, chatOptions, inForeground, kept, withEffortHeader } from '../src/chat-turn.ts';
 import { runnerConfig } from '../src/config.ts';
 
 const main = { parent_tool_use_id: null, uuid: 'u', session_id: 's' };
@@ -107,6 +107,42 @@ describe('the chat turn reads the SDK stream into parts', () => {
 });
 
 describe('subagents and effort in a web chat', () => {
+  test('a worker always runs in the foreground in a chat, because the chat process ends with its reply', async () => {
+    const pre = (tool_input: unknown, tool_name = 'Agent'): Parameters<typeof inForeground>[0] => ({ hook_event_name: 'PreToolUse', tool_name, tool_input, tool_use_id: 't', session_id: 's', transcript_path: '', cwd: '' }) as never;
+    const signal = new AbortController().signal;
+    expect(await inForeground(pre({ description: 'd', prompt: 'p', run_in_background: true }), 't', { signal })).toEqual({ hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { description: 'd', prompt: 'p', run_in_background: false } } });
+    expect(await inForeground(pre({ prompt: 'p' }), 't', { signal })).toEqual({ hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { prompt: 'p', run_in_background: false } } });
+    expect(await inForeground(pre({ prompt: 'p' }, 'Task'), 't', { signal })).toMatchObject({ hookSpecificOutput: { updatedInput: { run_in_background: false } } });
+    for (const other of ['TaskCreate', 'TaskUpdate', 'TaskList', 'TaskOutput', 'mcp__x__Agent', 'Bash']) expect(await inForeground(pre({ subject: 's' }, other), 't', { signal })).toEqual({});
+    expect(await inForeground(pre('not an object'), 't', { signal })).toEqual({});
+    expect(await inForeground({ hook_event_name: 'PostToolUse' } as never, 't', { signal })).toEqual({});
+    const hooks = chatOptions(runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/'), null, () => Promise.resolve({ behavior: 'deny', message: 'no' })).hooks?.PreToolUse ?? [];
+    expect(hooks.map((h) => [h.matcher, h.hooks.includes(inForeground)])).toEqual([['Agent|Task', true]]);
+  });
+
+  test("a worker's row shows the report it handed back, not the harness note the model reads", () => {
+    const { parts } = collect();
+    const inner = (content: unknown[]): SDKMessage => ({ type: 'assistant', message: { id: 'w1', content }, parent_tool_use_id: 'tool_w', uuid: 'u', session_id: 's' }) as never;
+    parts.take(assistant('m1', [{ type: 'tool_use', id: 'tool_w', name: 'Agent', input: { description: 'Poem' } }, { type: 'tool_use', id: 'tool_x', name: 'Agent', input: {} }]));
+    parts.take(inner([{ type: 'tool_use', id: 'h1', name: 'SubagentHandback', input: { message: '   ' } }]));
+    parts.take(inner([{ type: 'tool_use', id: 'h2', name: 'SubagentHandback', input: { message: 'Soft rain.' } }]));
+    const note = "This agent's report was delivered to you as a message from a1. agentId: a1";
+    parts.take(user([{ type: 'tool_result', tool_use_id: 'tool_w', content: [{ type: 'text', text: note }] }, { type: 'tool_result', tool_use_id: 'tool_x', content: note }]));
+    expect(parts.parts.map((part) => (part.type === 'tool' ? [part.result, part.ok, part.steps ?? 0] : null))).toEqual([['Soft rain.', true, 0], [note, true, 0]]);
+  });
+
+  test('a started worker gives its id to its own Agent row only, so the page can open its steps', () => {
+    const { parts } = collect();
+    const started = (tool: string | undefined, task: string): SDKMessage => ({ type: 'system', subtype: 'task_started', task_id: task, ...(tool === undefined ? {} : { tool_use_id: tool }), description: 'd', uuid: 'u', session_id: 's' }) as never;
+    parts.take(assistant('m1', [{ type: 'tool_use', id: 'tool_a', name: 'Agent', input: { description: 'List files' } }, { type: 'tool_use', id: 'tool_b', name: 'Agent', input: {} }]));
+    parts.take(started('tool_a', 'a765887d700d56a5e'));
+    parts.take(started('tool_b', '../escape'));
+    parts.take(started('tool_missing', 'b1'));
+    parts.take(started(undefined, 'c1'));
+    expect(parts.parts.map((part) => (part.type === 'tool' ? (part.worker ?? null) : null))).toEqual(['a765887d700d56a5e', null]);
+    expect(chatPartOf(parts.parts[0])).toEqual(parts.parts[0] ?? null);
+  });
+
   test('a subagent shows its step count and its latest step on its own row, never its text or its own rows', () => {
     const { parts, events } = collect();
     const sub = (content: unknown[]): SDKMessage => ({ type: 'assistant', message: { id: 'sm', content }, parent_tool_use_id: 'agent_1', uuid: 'u', session_id: 's' }) as never;

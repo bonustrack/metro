@@ -95,6 +95,7 @@ export function ChatMenu({ chat }: { chat: Chat }): ReactNode {
   const menu = chat.manage ? (
     <DeleteMenu
       label="Chat menu"
+      ghost
       items={items}
       item="Delete chat"
       title="Delete this chat?"
@@ -108,7 +109,7 @@ export function ChatMenu({ chat }: { chat: Chat }): ReactNode {
       }}
     />
   ) : (
-    <KebabMenu label="Chat menu" items={items} />
+    <KebabMenu label="Chat menu" ghost items={items} />
   );
   return (
     <>

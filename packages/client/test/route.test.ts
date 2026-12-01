@@ -188,12 +188,14 @@ describe('the first segment is the daemon', () => {
       ['#/stage-labs/chat/new', { kind: 'chat-new' }],
       ['#/stage-labs/chat/new/emma0000001', { kind: 'chat-new', agent: 'emma0000001' }],
       ['#/stage-labs/chat/aB3-_xYz9Qw', { kind: 'chat', id: 'aB3-_xYz9Qw' }],
+      ['#/stage-labs/chat/aB3-_xYz9Qw/worker/toolu_01AbC-9_x', { kind: 'chat', id: 'aB3-_xYz9Qw', worker: 'toolu_01AbC-9_x' }],
     ];
     for (const [hash, selection] of cases) {
       expect(routeSelection(hash)).toEqual(selection);
       expect(routeHash(selection)).toBe(hash);
     }
     expect(routeSelection('#/stage-labs/chat/not-an-id').kind).toBe('none');
+    for (const bad of ['', 'a b', 'a/b', 'a%20b', 'x'.repeat(129)]) expect(routeSelection(`#/stage-labs/chat/aB3-_xYz9Qw/worker/${bad}`).kind).toBe('none');
     expect(routeSelection('#/stage-labs/chat')).toEqual({ kind: 'chat-home' });
     expect(routeSelection('#/chat/aB3-_xYz9Qw')).toEqual({ kind: 'chat', id: 'aB3-_xYz9Qw' });
   });

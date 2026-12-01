@@ -1,20 +1,9 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { CHAT_PARTS_MAX, chatName, clip, PART_TEXT_MAX, STEP_TEXT_MAX, TOOL_TEXT_MAX, type ApprovalState, type ChatPart, type TurnEvent } from '@metro-labs/core/chat';
+import { CHAT_PARTS_MAX, chatName, clip, PART_TEXT_MAX, STEP_TEXT_MAX, TOOL_TEXT_MAX, WORKER_ID_RE, type ApprovalState, type ChatPart, type TurnEvent } from '@metro-labs/core/chat';
+import { blocksOf, HANDBACK, inputText, resultText } from '@metro-labs/core/chat-worker';
 import { isRecord } from '@metro-labs/core/is-record';
 
 export type Emit = (event: TurnEvent) => void;
-
-const toolInput = (input: unknown): string => {
-  if (input === undefined || (isRecord(input) && Object.keys(input).length === 0)) return '';
-  return clip(JSON.stringify(input), TOOL_TEXT_MAX);
-};
-
-function resultText(content: unknown): string {
-  if (typeof content === 'string') return clip(content, TOOL_TEXT_MAX);
-  if (!Array.isArray(content)) return '';
-  const texts = content.map((block: unknown) => (isRecord(block) && block.type === 'text' && typeof block.text === 'string' ? block.text : isRecord(block) ? `[${String(block.type)}]` : ''));
-  return clip(texts.join('\n'), TOOL_TEXT_MAX);
-}
 
 const stepInput = (input: unknown): string => {
   if (!isRecord(input)) return '';
@@ -22,7 +11,13 @@ const stepInput = (input: unknown): string => {
   return typeof first === 'string' ? first.replace(/\s+/g, ' ').trim() : '';
 };
 
-const HARNESS_STEPS: ReadonlySet<string> = new Set(['SubagentHandback']);
+const HARNESS_STEPS: ReadonlySet<string> = new Set([HANDBACK]);
+
+function reportIn(message: unknown): string | null {
+  const reports = blocksOf(message).map((block) => (block.type === 'tool_use' && block.name === HANDBACK && isRecord(block.input) ? block.input.message : null));
+  const report = reports.find((text) => typeof text === 'string' && text.trim() !== '');
+  return typeof report === 'string' ? clip(report, TOOL_TEXT_MAX) : null;
+}
 
 function stepsIn(message: unknown): { count: number; last: string | null } {
   const calls = blocksOf(message).filter((block) => block.type === 'tool_use' && typeof block.name === 'string' && !HARNESS_STEPS.has(block.name));
@@ -33,14 +28,13 @@ function stepsIn(message: unknown): { count: number; last: string | null } {
 const deltaText = (delta: unknown): string | null =>
   isRecord(delta) && delta.type === 'text_delta' && typeof delta.text === 'string' && delta.text !== '' ? delta.text : null;
 
-const blocksOf = (message: unknown): Record<string, unknown>[] =>
-  isRecord(message) && Array.isArray(message.content) ? message.content.filter(isRecord) : [];
 
 export class ChatParts {
   readonly parts: ChatPart[] = [];
   private readonly streamed = new Set<string>();
   private readonly blocks = new Map<number, number | null>();
   private readonly tools = new Map<string, number>();
+  private readonly reports = new Map<string, string>();
 
   constructor(private readonly emit: Emit) {}
 
@@ -89,8 +83,8 @@ export class ChatParts {
     if (typeof block.id !== 'string' || typeof block.name !== 'string') return;
     const n = this.tools.get(block.id);
     const part = n === undefined ? undefined : this.parts[n];
-    if (n === undefined || part?.type !== 'tool') this.addTool(block.id, block.name, toolInput(block.input));
-    else this.put(n, { ...part, input: toolInput(block.input) });
+    if (n === undefined || part?.type !== 'tool') this.addTool(block.id, block.name, inputText(block.input));
+    else this.put(n, { ...part, input: inputText(block.input) });
   }
 
   private assistant(message: Record<string, unknown>): void {
@@ -102,16 +96,19 @@ export class ChatParts {
   }
 
   private toolResult(block: Record<string, unknown>): void {
-    const n = typeof block.tool_use_id === 'string' ? this.tools.get(block.tool_use_id) : undefined;
+    const id = typeof block.tool_use_id === 'string' ? block.tool_use_id : '';
+    const n = this.tools.get(id);
     const part = n === undefined ? undefined : this.parts[n];
     if (n === undefined || part?.type !== 'tool') return;
-    this.put(n, { ...part, result: resultText(block.content), ok: block.is_error !== true });
+    this.put(n, { ...part, result: this.reports.get(id) ?? resultText(block.content), ok: block.is_error !== true });
   }
 
   private subagent(parent: string, message: SDKMessage): void {
     const n = this.tools.get(parent);
     const part = n === undefined ? undefined : this.parts[n];
     if (n === undefined || part?.type !== 'tool' || message.type !== 'assistant') return;
+    const report = reportIn(message.message);
+    if (report !== null) this.reports.set(parent, report);
     const { count, last } = stepsIn(message.message);
     if (count > 0) this.put(n, { ...part, steps: (part.steps ?? 0) + count, ...(last === null ? {} : { now: last }) });
   }
@@ -122,7 +119,17 @@ export class ChatParts {
     else if (message.type === 'user') for (const block of blocksOf(message.message)) if (block.type === 'tool_result') this.toolResult(block);
   }
 
+  private workerStarted(tool: string, worker: string): void {
+    const n = this.tools.get(tool);
+    const part = n === undefined ? undefined : this.parts[n];
+    if (n !== undefined && part?.type === 'tool' && WORKER_ID_RE.test(worker)) this.put(n, { ...part, worker });
+  }
+
   take(message: SDKMessage): void {
+    if (message.type === 'system' && message.subtype === 'task_started') {
+      if (message.tool_use_id !== undefined) this.workerStarted(message.tool_use_id, message.task_id);
+      return;
+    }
     const parent = 'parent_tool_use_id' in message ? message.parent_tool_use_id : undefined;
     if (typeof parent === 'string') this.subagent(parent, message);
     else if (parent === null) this.own(message);
@@ -135,7 +142,7 @@ export class ChatParts {
   }
 
   ask(id: string, tool: string, input: Record<string, unknown>): number | null {
-    return this.add({ type: 'approval', id, tool: chatName(tool), input: toolInput(input), state: 'waiting' });
+    return this.add({ type: 'approval', id, tool: chatName(tool), input: inputText(input), state: 'waiting' });
   }
 
   answered(n: number, state: ApprovalState): void {

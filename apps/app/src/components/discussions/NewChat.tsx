@@ -6,17 +6,18 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { startChat } from '@metro-labs/client/api/chats';
-import { agentSeed, boxesOf, serverLabel, type BoxServer } from '@metro-labs/client/api/servers';
+import { agentSeed, boxesOf, serverLabel, type BoxServer, type ServerStatus } from '@metro-labs/client/api/servers';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { readItem, writeItem } from '@metro-labs/client/platform';
 import { AgentAvatar } from '../AgentAvatar.js';
-import { Dropdown } from '../Dropdown.js';
 import { Icon } from '../Icon.js';
+import { RoundButton } from '../ui/RoundButton.js';
+import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
 import { Modal, ModalText } from '../Modal.js';
 import { Actions } from '../ui/Actions.js';
 import { ErrorState } from '../ui/ErrorState.js';
-import { ICON_SIZE, PAGE_PAD, PHONE_PAD } from '../ui/sizes.js';
+import { AVATAR_SIZE, ICON_SIZE, PAGE_PAD, PHONE_PAD } from '../ui/sizes.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { CenteredSpinner } from './ChatPage.js';
 import { Composer } from './Composer.js';
@@ -26,6 +27,7 @@ import { PeoplePicker, togglePicked } from './PeoplePicker.js';
 import { fileInputOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { chatGate, holdSent, putChat, useBoxStatus } from '../../lib/chat-queries.js';
 import { greetingOf } from '../../lib/chat-words.js';
+import { mayAddAgent } from '../../lib/launch-steps.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { go } from '../../lib/nav.js';
 import { queryError, useOrganizationQuery, useServersQuery } from '../../lib/queries.js';
@@ -39,16 +41,40 @@ const LIFT = 160;
 
 const styles = StyleSheet.create({ greeting: { fontSize: 36, lineHeight: 44, textAlign: 'center' } });
 
-function AgentPicker({ boxes, picked, onPick }: { boxes: BoxServer[]; picked: BoxServer | undefined; onPick: (id: string) => void }): ReactNode {
+const RING = 2;
+
+const faceStyles = StyleSheet.create({
+  face: { padding: RING, borderRadius: AVATAR_SIZE.chat, borderWidth: RING, borderColor: 'transparent' },
+  dim: { opacity: 0.5 },
+});
+
+function AgentChoice({ box, picked, onPick }: { box: BoxServer; picked: boolean; onPick: (id: string) => void }): ReactNode {
   const palette = useKitPalette();
-  const lit = { backgroundColor: hoverColor(palette) };
-  const items = boxes.map((box) => ({ label: serverLabel(box), leading: <AgentAvatar seed={agentSeed(box)} src={box.avatar} size={24} />, selected: box.id === picked?.id, onSelect: () => { onPick(box.id); } }));
+  const [hovered, hover] = useHover();
+  const frame = StyleSheet.flatten([faceStyles.face, picked ? { borderColor: palette.link } : null, picked || hovered ? null : faceStyles.dim]);
+  const name = serverLabel(box);
+  const tip = topTip(name);
+  const enter = (event: { currentTarget: unknown }): void => {
+    hover.onHoverIn();
+    tip.onHoverIn(event);
+  };
+  const leave = (): void => {
+    hover.onHoverOut();
+    hideRailTip();
+  };
   return (
-    <Dropdown label="Choose the agent" align="start" items={items} style={controlStyles.control} hoverStyle={lit}>
-      {picked === undefined ? null : <AgentAvatar seed={agentSeed(picked)} src={picked.avatar} size={24} />}
-      <Text size="sm" fontWeight="semibold">{picked === undefined ? 'Choose an agent' : serverLabel(picked)}</Text>
-      <Icon name="chevronDown" size={ICON_SIZE.sm} color={palette.sub} />
-    </Dropdown>
+    <Pressable accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: picked }} onPress={() => { onPick(box.id); }} onHoverIn={enter} onHoverOut={leave} style={frame}>
+      <AgentAvatar seed={agentSeed(box)} src={box.avatar} size={AVATAR_SIZE.chat} />
+    </Pressable>
+  );
+}
+
+function AgentRow({ boxes, picked, onPick }: { boxes: BoxServer[]; picked: string | null; onPick: (id: string) => void }): ReactNode {
+  return (
+    <Row align="center" gap={8} wrap>
+      {boxes.map((box) => <AgentChoice key={box.id} box={box} picked={box.id === picked} onPick={onPick} />)}
+      {mayAddAgent(activeAccount()?.role) ? <RoundButton label="New agent" icon="plus" onPress={() => { go({ kind: 'launch' }); }} /> : null}
+    </Row>
   );
 }
 
@@ -71,7 +97,18 @@ function PeopleButton({ invited, onPress }: { invited: ReadonlySet<string>; onPr
 const firstAgent = (boxes: BoxServer[], initial: string | undefined): string | null =>
   [initial, readItem(LAST_AGENT)].find((id) => boxes.some((b) => b.id === id)) ?? boxes[0]?.id ?? null;
 
-const askWords = (server: BoxServer | undefined): string => (server === undefined ? 'Choose an agent below' : `How can ${serverLabel(server)} help?`);
+const askWords = (server: BoxServer | undefined): string => (server === undefined ? 'Choose an agent above' : `Ask ${serverLabel(server)}`);
+
+interface StartBoxProps {
+  server: BoxServer | undefined;
+  status: ServerStatus | undefined;
+  onSend: (text: string, files: PickedFile[]) => Promise<void>;
+}
+
+function StartBox({ server, status, onSend }: StartBoxProps): ReactNode {
+  const gate = chatGate(server, status);
+  return <Composer placeholder={askWords(server)} waiting={false} locked={gate.kind === 'wait'} blocked={gate.kind === 'closed' ? gate.why : null} rows={HOME_ROWS} attach={gate.kind === 'open' && filesAllowed(status)} autoFocus onSend={onSend} />;
+}
 
 function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undefined }): ReactNode {
   const client = useQueryClient();
@@ -83,7 +120,6 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
   const server = boxes.find((b) => b.id === picked);
   const host = server?.host ?? null;
   const status = useBoxStatus(host);
-  const gate = chatGate(server, status);
   const toggle = (id: string): void => { setInvited((now) => togglePicked(now, id)); };
   const send = async (text: string, files: PickedFile[]): Promise<void> => {
     if (server === undefined) throw new Error('Choose an agent first.');
@@ -94,17 +130,17 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
     await putChat(client, started.chat);
     go({ kind: 'chat', id: started.chat.id });
   };
-  const toolbar = (
-    <Row align="center" gap={2} wrap>
-      <AgentPicker boxes={boxes} picked={server} onPick={setPicked} />
-      <PeopleButton invited={invited} onPress={() => { setAdding(true); }} />
-      <EffortAndModel host={host} status={status} effort={effort} onPick={setEffort} />
-    </Row>
-  );
   return (
     <Column gap={28}>
       <Text accessibilityRole="header" fontWeight="semibold" style={styles.greeting}>{greetingOf(new Date(), me?.name ?? null)}</Text>
-      <Composer placeholder={askWords(server)} waiting={false} locked={gate.kind === 'wait'} blocked={gate.kind === 'closed' ? gate.why : null} rows={HOME_ROWS} toolbar={toolbar} attach={gate.kind === 'open' && filesAllowed(status)} autoFocus onSend={send} />
+      <Column gap={12}>
+        <AgentRow boxes={boxes} picked={server?.id ?? null} onPick={setPicked} />
+        <StartBox server={server} status={status} onSend={send} />
+        <Row align="center" gap={2} wrap>
+          <PeopleButton invited={invited} onPress={() => { setAdding(true); }} />
+          <EffortAndModel host={host} status={status} effort={effort} onPick={setEffort} />
+        </Row>
+      </Column>
       <Modal title="Add people" open={adding} onClose={() => { setAdding(false); }}>
         <Column gap={16}>
           <ModalText>They can read this chat and write in it.</ModalText>

@@ -17,7 +17,7 @@ export function parsedInput(input: string): Record<string, unknown> | null {
   }
 }
 
-const oneLine = (text: string): string => {
+export const oneLine = (text: string): string => {
   const line = text.replace(/\s+/g, ' ').trim();
   return line.length > SUMMARY_MAX ? `${line.slice(0, SUMMARY_MAX - 1)}…` : line;
 };
@@ -31,19 +31,22 @@ export function toolSummary(input: string): string {
 
 const SUBAGENT_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task']);
 
+export const isSubagent = (name: string): boolean => SUBAGENT_TOOLS.has(name);
+
 export interface SubagentRow {
   title: string;
   line: string;
 }
 
-function progressLine(part: Pick<ToolPart, 'steps' | 'now'>): string {
-  const steps = part.steps === undefined ? '' : `${String(part.steps)} ${part.steps === 1 ? 'step' : 'steps'}`;
-  const line = [steps, oneLine(part.now ?? '')].filter((piece) => piece !== '').join(' · ');
+export const stepWords = (steps: number | undefined): string => (steps === undefined ? '' : `${String(steps)} ${steps === 1 ? 'step' : 'steps'}`);
+
+export function progressLine(part: Pick<ToolPart, 'steps' | 'now'>): string {
+  const line = [stepWords(part.steps), oneLine(part.now ?? '')].filter((piece) => piece !== '').join(' · ');
   return line === '' ? 'Starting' : line;
 }
 
 export function subagentRow(part: Pick<ToolPart, 'name' | 'input' | 'result' | 'steps' | 'now'>, live: boolean): SubagentRow | null {
-  if (!SUBAGENT_TOOLS.has(part.name)) return null;
+  if (!isSubagent(part.name)) return null;
   const described = parsedInput(part.input)?.description;
   const title = typeof described === 'string' ? oneLine(described) : '';
   return { title: title === '' ? 'Subagent' : title, line: live && part.result === null ? progressLine(part) : '' };

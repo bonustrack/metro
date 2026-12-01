@@ -36,6 +36,7 @@ export interface ToolPart {
   ok: boolean | null;
   steps?: number;
   now?: string;
+  worker?: string;
 }
 
 export interface ApprovalPart {
@@ -77,6 +78,8 @@ const APPROVAL_STATES: ReadonlySet<string> = new Set(['waiting', 'allowed', 'den
 const NAME_RE = /^[A-Za-z0-9_:.-]{1,128}$/;
 const NAME_MAX = 128;
 
+export const WORKER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
 export const CHAT_MCP_HEADER = 'x-metro-chat';
 export const CHAT_EFFORT_HEADER = 'x-metro-effort';
 export const CHAT_EFFORTS = ['low', 'medium', 'high', 'max'] as const;
@@ -116,7 +119,8 @@ function toolPartOf(raw: Record<string, unknown>): ToolPart | null {
   if (id === null || name === null) return null;
   const result = str(raw.result, TOOL_TEXT_MAX);
   const ok = typeof raw.ok === 'boolean' ? raw.ok : null;
-  return { type: 'tool', id, name, input, result, ok, ...progressOf(raw) };
+  const worker = matching(raw.worker, WORKER_ID_RE);
+  return { type: 'tool', id, name, input, result, ok, ...progressOf(raw), ...(worker === null ? {} : { worker }) };
 }
 
 function approvalPartOf(raw: Record<string, unknown>): ApprovalPart | null {

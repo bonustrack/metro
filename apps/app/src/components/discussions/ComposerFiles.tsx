@@ -5,8 +5,7 @@ import { Image } from '@stage-labs/kit/react-native/image';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { Dropdown, type MenuItem } from '../Dropdown.js';
-import { Icon } from '../Icon.js';
+import { Icon, type IconName } from '../Icon.js';
 import { useHover } from '../ui/hover.js';
 import { ICON_SIZE, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import { sizeWords, type PickedFile } from '../../lib/chat-files.js';
@@ -23,27 +22,27 @@ const styles = StyleSheet.create({
   dim: { opacity: 0.4 },
 });
 
-const SOURCE_ITEMS: Record<PickSource, Pick<MenuItem, 'label' | 'icon'>> = { photos: { label: 'Photos', icon: 'image' }, files: { label: 'Files', icon: 'file' } };
+const SOURCE_BUTTONS: Record<PickSource, { label: string; icon: IconName }> = { files: { label: 'Attach files', icon: 'plus' }, photos: { label: 'Attach photos', icon: 'image' } };
 
-export function AttachButton({ disabled, onPick }: { disabled: boolean; onPick: (source: PickSource) => void }): ReactNode {
+const SOURCE_ORDER: readonly PickSource[] = ['files', 'photos'];
+
+function AttachButton({ source, disabled, onPick }: { source: PickSource; disabled: boolean; onPick: (source: PickSource) => void }): ReactNode {
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
-  const lit = { backgroundColor: hoverColor(palette) };
-  const mark = <Icon name="paperclip" size={ICON_SIZE.md} color={palette.sub} />;
-  const only = PICK_SOURCES.length === 1 ? PICK_SOURCES[0] : undefined;
-  if (only !== undefined || disabled) {
-    const frame = StyleSheet.flatten([styles.attach, hovered && !disabled ? lit : null, disabled ? styles.dim : null]);
-    return (
-      <Pressable accessibilityRole="button" accessibilityLabel="Attach files" disabled={disabled} onPress={() => { onPick(only ?? 'files'); }} style={frame} {...hover}>
-        {mark}
-      </Pressable>
-    );
-  }
-  const items = PICK_SOURCES.map((source) => ({ ...SOURCE_ITEMS[source], onSelect: () => { onPick(source); } }));
+  const frame = StyleSheet.flatten([styles.attach, hovered && !disabled ? { backgroundColor: hoverColor(palette) } : null, disabled ? styles.dim : null]);
+  const { label, icon } = SOURCE_BUTTONS[source];
   return (
-    <Dropdown label="Attach files" align="start" items={items} style={styles.attach} hoverStyle={lit}>
-      {mark}
-    </Dropdown>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => { onPick(source); }} style={frame} {...hover}>
+      <Icon name={icon} size={ICON_SIZE.md} color={palette.sub} />
+    </Pressable>
+  );
+}
+
+export function AttachButtons({ disabled, onPick }: { disabled: boolean; onPick: (source: PickSource) => void }): ReactNode {
+  return (
+    <Row align="center">
+      {SOURCE_ORDER.filter((source) => PICK_SOURCES.includes(source)).map((source) => <AttachButton key={source} source={source} disabled={disabled} onPick={onPick} />)}
+    </Row>
   );
 }
 

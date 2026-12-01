@@ -2,7 +2,6 @@ import { Fragment, type ReactNode, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
-import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { fetchModel } from '@metro-labs/client/api/model';
@@ -38,7 +37,7 @@ function EffortPicker({ effort, onPick }: { effort: EffortChoice; onPick: (effor
   );
 }
 
-function useChatModel(host: string): ChatModelView {
+export function useChatModel(host: string): ChatModelView {
   const base = baseFromSegment(host);
   const read = useQuery({ queryKey: ['model', base], queryFn: () => fetchModel(base), staleTime: 30_000, retry: false });
   const main = read.data === undefined ? null : mainModelOf(read.data);
@@ -56,17 +55,13 @@ function ChatModel({ host }: { host: string }): ReactNode {
   );
 }
 
-export function ChatControls({ chat, host, status }: { chat: string; host: string | null; status: ServerStatus | undefined }): ReactNode {
+export function ChatEffortPicker({ chat }: { chat: string }): ReactNode {
   const [effort, setEffort] = useState<EffortChoice>(() => effortOf(chat));
   const pick = (choice: EffortChoice): void => {
     keepEffort(chat, choice);
     setEffort(choice);
   };
-  return (
-    <Row align="center" gap={2} wrap>
-      <EffortAndModel host={host} status={status} effort={effort} onPick={pick} />
-    </Row>
-  );
+  return <EffortPicker effort={effort} onPick={pick} />;
 }
 
 interface EffortAndModelProps {

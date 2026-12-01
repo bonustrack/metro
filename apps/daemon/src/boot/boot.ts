@@ -41,6 +41,7 @@ import { unwatchSession, watchSession } from '../claude/session.js';
 import { liveEvents, memoryRoutine, tryClaudeSetup } from '../claude/setup.js';
 import { tryMemoryJob } from '../claude/memory-routine.js';
 import { githubSkills } from '../claude/github-skills.js';
+import { readWorkerParts } from '../claude/worker-files.js';
 import { applyLocalOwner } from './local-owner.js';
 import { installBearerSessions } from '../routes/bearer.js';
 import type { KeySource } from '@metro-labs/http/user-token';
@@ -141,6 +142,8 @@ function chatApi(keys: KeySource): ChatApiDeps {
     gate: new ChatGate({ keys, owner: localOwner, server: () => enrolledServer(), now: () => Date.now() }),
     turns: new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, sessions: chatSessions, post: (chat, message, reply) => postChatReply(chat, message, reply), share: (input) => chatFiles.share(input), refused: replyRefused, now: () => Date.now() }),
     files: chatFiles,
+    sessions: chatSessions,
+    workers: (session, worker) => readWorkerParts(session, worker),
   };
 }
 

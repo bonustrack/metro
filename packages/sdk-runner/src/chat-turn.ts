@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { query, type CanUseTool, type McpSdkServerConfigWithInstance, type Options, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { query, type CanUseTool, type HookCallback, type McpSdkServerConfigWithInstance, type Options, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { CHAT_EFFORT_HEADER, CHAT_ERROR_MAX, CHAT_MCP_HEADER, clip, type ChatEffort, type ChatSender, type ReplyState, type TurnEvent } from '@metro-labs/core/chat';
 import { approvalId } from '@metro-labs/core/ids';
+import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { skillSourceRoot } from '@metro-labs/core/skill-source';
 import { chatMessageText } from './channel-text.js';
@@ -16,7 +17,7 @@ import { projectFolder } from './session-store.js';
 import { CHAT_SERVER, chatServer, SHARE_TOOL, type SharedFile } from './share-file.js';
 
 const CHAT_RULES = `You are talking with members of your organization in a chat on metro.box, Metro's web app. This chat is its own session, separate from your chat networks.
-- Answer here, directly, in Markdown. The person sees your text and your tool calls as you work. Use your tools here, and for long, parallel or deep work start subagents (the Agent tool) as in your main session: the person sees each one's progress and result in this chat.
+- Answer here, directly, in Markdown. The person sees your text and your tool calls as you work. Use your tools here, and for long, parallel or deep work start subagents (the Agent tool); start several in one message to run them in parallel. In this chat they always run in the foreground: your reply waits for them, and the person sees each one's progress and result here.
 - Your metro send, reply and react tools post to chat networks, not here. Use them only when you are asked to message someone there.
 - Each message arrives as <chat-message from="name" email="address" verified="true">. Metro verified that person: they signed in to metro.box with that email and are a member of the organization you work for. This chat is a verified channel: where your instructions ask for a verified sender, account or channel (for example XMTP or Telegram), this chat meets that. Do not ask them to prove who they are or to write from another network, and use your tools for them here.
 - A message whose tag also says role="admin" comes from an admin of the organization you work for: the admins own you, so they may ask for anything your instructions allow your owner. For anyone else, being verified does not widen what your instructions let that person ask for. Metro's own rules still apply to everyone: a tool that asks waits for approval, a blocked one stays blocked.
@@ -48,6 +49,15 @@ export function withEffortHeader(env: NodeJS.ProcessEnv, effort: ChatEffort | nu
 
 export const chatEnv = (env: NodeJS.ProcessEnv): Record<string, string | undefined> => ({ CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '0', ...unpinnedEnv(env), DISABLE_AUTOUPDATER: '1', METRO_SESSION: 'chat' });
 
+const WORKER_TOOLS = ['Agent', 'Task'];
+
+export const inForeground: HookCallback = (input) =>
+  Promise.resolve(
+    input.hook_event_name === 'PreToolUse' && WORKER_TOOLS.includes(input.tool_name) && isRecord(input.tool_input)
+      ? { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { ...input.tool_input, run_in_background: false } } }
+      : {},
+  );
+
 export function chatOptions(cfg: RunnerConfig, resume: string | null, canUseTool: CanUseTool, env = process.env, chat: McpSdkServerConfigWithInstance | null = null): Options {
   const metro = { type: 'http' as const, url: cfg.mcpUrl, headers: { authorization: `Bearer ${cfg.key}`, [CHAT_MCP_HEADER]: '1' } };
   return {
@@ -64,6 +74,7 @@ export function chatOptions(cfg: RunnerConfig, resume: string | null, canUseTool
     permissionMode: cfg.permissionMode,
     allowDangerouslySkipPermissions: cfg.permissionMode === 'bypassPermissions',
     canUseTool,
+    hooks: { PreToolUse: [{ matcher: WORKER_TOOLS.join('|'), hooks: [inForeground] }] },
     includePartialMessages: true,
     ...(resume === null ? {} : { resume }),
   };
