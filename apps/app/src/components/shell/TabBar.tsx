@@ -7,7 +7,7 @@ import { Icon } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
 import { CountPill } from '../ui/CountPill.js';
 import { SECTION_ICONS } from './section-icons.js';
-import { SHELL_SECTIONS, type ShellSection, type ShellSectionId } from '../../lib/shell-sections.js';
+import { PHONE_SECTIONS, type ShellSection, type ShellSectionId } from '../../lib/shell-sections.js';
 import { useWaitingTotal } from '../../lib/agent-status.js';
 import { WEB, css } from '../../lib/style.js';
 import { ICON_SIZE } from '../ui/sizes.js';
@@ -53,7 +53,7 @@ export function TabBar({ active, bottom }: { active: ShellSectionId; bottom: num
   const place = StyleSheet.flatten([styles.bar, PINNED, { bottom, backgroundColor: palette.inputBg }]);
   return (
     <View style={place} accessibilityRole="tablist">
-      {SHELL_SECTIONS.map((s) => (
+      {PHONE_SECTIONS.map((s) => (
         <Tab key={s.id} section={s} active={s.id === active} waiting={waiting} />
       ))}
     </View>

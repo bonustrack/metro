@@ -3,21 +3,25 @@ import type { Selection } from '@metro-labs/client/selection';
 
 type Kind = Selection['kind'];
 
-export type ShellSectionId = 'agents' | 'chats' | 'connectors' | 'models' | 'organization';
+export type ShellSectionId = 'agents' | 'chats' | 'connectors' | 'skills' | 'models' | 'organization';
 
 export interface ShellSection {
   id: ShellSectionId;
   label: string;
   target: Selection;
+  phone: boolean;
 }
 
 export const SHELL_SECTIONS: readonly ShellSection[] = [
-  { id: 'chats', label: 'Chats', target: { kind: 'chat-home' } },
-  { id: 'agents', label: 'Agents', target: { kind: 'servers' } },
-  { id: 'connectors', label: 'Connectors', target: { kind: 'org-connectors' } },
-  { id: 'models', label: 'Gateway', target: { kind: 'org-models' } },
-  { id: 'organization', label: 'Organization', target: { kind: 'organization' } },
+  { id: 'chats', label: 'Chats', target: { kind: 'chat-home' }, phone: true },
+  { id: 'agents', label: 'Agents', target: { kind: 'servers' }, phone: true },
+  { id: 'connectors', label: 'Connectors', target: { kind: 'org-connectors' }, phone: true },
+  { id: 'skills', label: 'Skills', target: { kind: 'org-skills' }, phone: false },
+  { id: 'models', label: 'Gateway', target: { kind: 'org-models' }, phone: true },
+  { id: 'organization', label: 'Organization', target: { kind: 'organization' }, phone: true },
 ];
+
+export const PHONE_SECTIONS: readonly ShellSection[] = SHELL_SECTIONS.filter((section) => section.phone);
 
 const SECTION_OF: Partial<Record<Kind, ShellSectionId>> = {
   servers: 'agents',
@@ -26,6 +30,11 @@ const SECTION_OF: Partial<Record<Kind, ShellSectionId>> = {
   'org-connectors': 'connectors',
   'org-connector': 'connectors',
   'org-connector-new': 'connectors',
+  'org-skills': 'skills',
+  'org-skill': 'skills',
+  'org-skill-revision': 'skills',
+  'org-skill-sources': 'skills',
+  'org-skill-source-new': 'skills',
   'org-models': 'models',
   'org-route': 'models',
   'org-usage': 'models',
@@ -54,7 +63,10 @@ export function shellSectionOf(selection: Selection): ShellSectionId | null {
   return SECTION_OF[selection.kind] ?? null;
 }
 
-export const phoneTabOf = (selection: Selection): ShellSectionId => shellSectionOf(selection) ?? 'organization';
+export function phoneTabOf(selection: Selection): ShellSectionId {
+  const section = shellSectionOf(selection);
+  return PHONE_SECTIONS.find((tab) => tab.id === section)?.id ?? 'organization';
+}
 
 export const isTabRoot = (selection: Selection): boolean => TAB_ROOTS.has(selection.kind);
 
@@ -63,12 +75,16 @@ const BACK_TO: Partial<Record<Kind, Selection>> = {
   'org-usage': { kind: 'org-models' },
   'org-model': { kind: 'org-models' },
   'org-model-add': { kind: 'org-models' },
+  'org-skill': { kind: 'org-skills' },
+  'org-skill-sources': { kind: 'org-skills' },
   chat: { kind: 'chat-home' },
   'chat-new': { kind: 'chat-home' },
 };
 
+const drawsOwnBack = (selection: Selection): boolean => isTabRoot(selection) || isAdminSelection(selection) || selection.kind === 'org-skill-revision';
+
 export function phoneBackOf(selection: Selection): Selection | null {
-  if (isTabRoot(selection) || isAdminSelection(selection)) return null;
+  if (drawsOwnBack(selection)) return null;
   if ('project' in selection) return { kind: 'servers' };
   if (selection.kind === 'org-connector') return selection.agent === undefined ? { kind: 'org-connectors' } : null;
   if (selection.kind === 'org-model-sign-in') return { kind: 'org-model', id: selection.id };

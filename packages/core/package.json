@@ -21,6 +21,7 @@
     "./approval-fields": "./src/approval-fields.ts",
     "./secure-fs": "./src/secure-fs.ts",
     "./skill-source": "./src/skill-source.ts",
+    "./skill-check": "./src/skill-check.ts",
     "./version": "./src/version.ts",
     "./train-error": "./src/train-error.ts",
     "./trains/protocol": "./src/protocol.ts",

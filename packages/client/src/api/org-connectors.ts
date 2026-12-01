@@ -70,15 +70,17 @@ const ERROR_PARAM = 'org_connector_error';
 const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 const base = (): string => `${builtInDaemon()}/api/connectors`;
 
-export function orgCall(init: CallInit): Promise<unknown> {
+export function orgInit(init: CallInit): CallInit {
   const identity = accountIdentity();
   const scope = accountScopeIdentity();
-  return call({ ...init, checkAccount: () => {
+  return { ...init, checkAccount: () => {
     checkAccountIdentity(identity);
     if (scope !== accountScopeIdentity()) throw new Error('The Metro account changed. Start again.');
     init.checkAccount?.();
-  } });
+  } };
 }
+
+export const orgCall = (init: CallInit): Promise<unknown> => call(orgInit(init));
 
 export const orgConnectorCallbackUrl = (): string => `${base()}/callback`;
 const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);

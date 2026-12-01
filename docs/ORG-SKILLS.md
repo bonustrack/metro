@@ -1,0 +1,200 @@
+# Organization skills (plan, 2026-12-02)
+
+Skills move from each box's `~/.claude/skills` to the organization, kept in api.metro.box's
+Postgres and given to agents like connectors. This is the "Skills" part of
+`docs/HOSTED-AGENTS.md`, built now for today's boxes so it carries over to the agent host.
+
+## Decisions (Less, 2026-12-02)
+
+- **Skills belong to the organization**, stored in Postgres, every revision kept.
+- **Postgres is the single source of truth** (Less, 2026-12-02): every skill, file contents
+  included, lives only there. A box or an agent holds a read-only copy rebuilt from it; a GitHub
+  sync, an import and a `.metro` file only write into it; nothing edits a skill anywhere else.
+- **A skill can hold files of any kind**, up to 5 MiB each (Less, 2026-12-02): scripts, templates,
+  PDFs, images. Admins upload, download and remove them on the page and edit text files there.
+- **Only admins create, edit, give and delete skills.** Members read them and see which agents
+  have them. (Today any member can edit a box's skills.)
+- **A skill is given per agent**, to zero, one or many, like a connector. A new agent has none.
+- **Existing skills move automatically.** Each box's own skills and its GitHub source are imported
+  into the organization, given to that agent only, then the box copies are removed.
+- **Agents do not write skills in this refactor.** Later, a Metro tool lets an agent save a skill
+  given to itself only (`docs/HOSTED-AGENTS.md`).
+- **Metro's own skills (`metro`, `stage`, `memory`) keep shipping with Metro**, read-only on the
+  page; those three names are reserved.
+
+## What a skill is
+
+A folder: `SKILL.md` plus any other files of any kind (scripts, templates, references, PDFs,
+images), paths 1 to 7 levels below the skill, as the GitHub source allows today (`skillPath` in
+`@metro-labs/core/skill-source`).
+
+**Checked at every save, whoever saves (a person, an import, a GitHub sync)**, one function in
+core:
+- the name matches `SKILL_NAME` and is not reserved; the `SKILL.md` front matter holds only
+  `name` (equal to the skill's name), `description`, `argument-hint`,
+  `disable-model-invocation` and `user-invocable` (today's GitHub rule, `github-validate.ts`);
+- no `` !`…` `` shell line anywhere in `SKILL.md`, and no `hooks` or `shell` key;
+- limits: 5 MiB per file (`SKILL.md` 256 KiB), 512 files per skill, per agent 32 MiB and 64
+  skills in all (refused at give time when an agent would go over), and per organization 1 GiB of
+  stored contents, revisions included (the page shows what is used).
+
+## Data (api.metro.box, one migration)
+
+- `skills`: `id`, `owner`, `name` (unique per owner), `description` (from the front matter,
+  plain), `origin` (`page`, `github`, `import`), `source` (the GitHub source id when `github`),
+  `revision` (current number), `created_by`, `created_at`, `updated_at`.
+- `skill_files`: `skill` (cascade), `revision`, `path`, `sha256`, `size`, `executable`. One row
+  per file per revision; a revision is the set of its rows. Nothing is deleted when a skill
+  changes; deleting the skill deletes all.
+- `skill_blobs`: `owner`, `sha256`, `body` (sealed), `size`; primary key both. The contents, kept
+  once per organization: a file that does not change between revisions, or that two skills share,
+  is stored once. A blob no `skill_files` row names any more is deleted with the last skill that
+  used it.
+- `skill_agents`: `skill` (cascade), `agent` (cascade), `created_by`, `created_at`; primary key
+  both. Moving an agent to another organization drops its rows, like `connector_agents`.
+- `skill_sources`: an organization's GitHub repositories: `id`, `owner`, `repository`, `ref`,
+  `folder`, `token` (sealed), `repository_id`, `commit` (last synced), `status`, `problem`,
+  `synced_at`. Its skills are `skills` rows with `origin = 'github'`, read-only on the page.
+- **Sealed** with `METRO_CONNECTORS_KEY`, new purpose `metro-skill/v1`, additional data owner and
+  sha256 (`sealSecret` in `@metro-labs/connectors/secrets`): scripts can carry keys.
+
+## api.metro.box
+
+- Page routes, bearer, the owner is the signing organization:
+  - `GET /api/skills` (member): name, description, origin, revision, update time, agents.
+  - `GET /api/skills/<id>` (member): the current files (text as text, other files by name, type
+    and size) and the revision list; `GET /api/skills/<id>/revisions/<n>` reads an old one;
+    `GET /api/skills/<id>/files/<path>?revision=` downloads one file (member).
+  - `POST /api/skills {name, files?}` (admin): a new skill from a `SKILL.md` template or files.
+  - `PUT /api/skills/<id> {files, revision}` (admin): a new revision; 409 when `revision` is not
+    the current one (two admins editing), 400 with the check that failed. A file is sent as text,
+    as base64, or as `{keep: <sha256>}` for one the skill already has, so an edit never uploads
+    the unchanged files again; a file over 1 MiB goes first to `PUT /api/skills/<id>/uploads`
+    (admin, raw body, answers its sha256).
+  - `POST /api/skills/<id>/restore {revision}` (admin), `DELETE /api/skills/<id>` (admin).
+  - `PUT /api/skills/<id>/agents {agents}` (admin): who has it; `GET /api/agents/<id>/skills`
+    (member): one agent's skills.
+  - `GET`, `PUT`, `DELETE /api/skill-sources…`, `POST …/<id>/sync` (admin): the GitHub sources.
+    api.metro.box fetches them (today's `GitHubReader`, moved from the daemon to
+    `packages/connectors`), every 10 minutes and on Sync now; the token never leaves
+    api.metro.box.
+- **Shapes** (JSON; times in epoch ms; ids 11-character, `core/ids`):
+  - Skill row: `{id, name, description, origin: 'page'|'github'|'import', source: string|null,
+    revision, size, updatedAt, updatedBy: string|null, agents: string[]}` (`size` is the current
+    revision's bytes, `agents` the agent ids that have it).
+  - `GET /api/skills` answers `{skills: SkillRow[], usage: {used, limit}}` (bytes stored by the
+    organization, revisions included, and the 1 GiB limit).
+  - `GET /api/skills/<id>` answers `{skill: SkillRow, files: SkillFile[], revisions:
+    [{revision, createdAt, createdBy, size}]}`, newest revision first; `SkillFile` is `{path,
+    size, sha256, executable, type, text: string|null}` (`type` a MIME type guessed from the
+    name, `text` the UTF-8 contents for a text file up to 256 KiB, else null).
+  - `GET /api/skills/<id>/revisions/<n>` answers `{revision, createdAt, createdBy, files:
+    SkillFile[]}`; `GET /api/skills/<id>/files/<path>?revision=<n>` answers the raw bytes with
+    their `content-type` (no `revision` means the current one).
+  - `POST /api/skills {name, files?}` and `PUT /api/skills/<id> {revision, files}` take `files` as
+    `[{path, text} | {path, base64} | {path, keep: <sha256>}]` (plus optional `executable`) and
+    answer `{skill: SkillRow}`; `PUT /api/skills/<id>/uploads` (raw body) answers `{sha256,
+    size}`; `POST /api/skills/<id>/restore {revision}` answers `{skill}`; `DELETE` answers
+    `{ok: true}`; `PUT /api/skills/<id>/agents {agents}` answers `{agents}`;
+    `GET /api/agents/<id>/skills` answers `{skills: SkillRow[]}`.
+  - Source row: `{id, repository, ref, folder, commit: string|null, status:
+    'pending'|'ok'|'error', problem: string|null, syncedAt: number|null, skills: number}` (never
+    the token); `GET /api/skill-sources` answers `{sources}`; `POST {repository, ref, folder,
+    token}`, `PUT /<id> {ref?, folder?, token?}` and `POST /<id>/sync` answer `{source}`;
+    `DELETE /<id>` removes the source and its skills and answers `{ok: true}`.
+  - Errors: `{error}` with 400 (a check failed, in plain words), 403 (not an admin), 404, 409
+    (stale `revision`, or a name taken), 413 (a file or a limit too large).
+- Box routes, signed `MetroAgent` requests (`AgentAuth.accept`, like `POST /api/agents/models`):
+  - `POST /api/agents/skills {have}`: the agent's skill set. `have` is the sha256 of the set the
+    box holds; the same set answers `{same: true}`, else the whole set (names, descriptions,
+    revisions, files with contents). Never another agent's skill.
+  - `POST /api/agents/skills/import {skills, source}`: once per agent, see Moving the existing
+    skills.
+
+## Where step 1 differs from this plan (2026-12-02)
+
+- **A sixth table, `skill_revisions`** (skill, revision, size, `created_by`, `created_at`): a revision's
+  author, time and size had no home in `skill_files`. `created_by` is null for a GitHub sync.
+- **More columns**: `skill_blobs.created_at` (an upload no file names goes after an hour), and on
+  `skill_sources` `created_by`, `created_at`, `next_at` and `claimed_until` (the sync loop's schedule
+  and its claim, so two api machines never sync one source at once).
+- **The tables live in `apps/api`'s schema**, like the chats: only api.metro.box reads them.
+- **The GitHub reader moved to `@metro-labs/http/github-skills`**, not `packages/connectors`: the
+  daemon still uses it and may not import `packages/connectors`. Its limits are options (the box
+  keeps 512 KiB a file, api.metro.box reads 5 MiB). The front matter check moved to
+  `@metro-labs/core/skill-check`, which the daemon's GitHub sync calls too.
+- **File paths are relative to the skill** (`SKILL.md`, `scripts/run.sh`), and `{keep: <sha256>}`
+  names any content the organization stores, an upload included, so an upload is used by keeping
+  its sha256.
+- **A skill holds 32 MiB at most** (an agent can hold no more), an organization 10 GitHub sources,
+  and a skill's page lists its 200 newest revisions (older ones are still read by number).
+- **Members read the GitHub sources** (`GET /api/skill-sources`, never the token); every other
+  source route is admin.
+- **A skill from GitHub cannot be deleted on the page either** (409): it goes when its folder leaves
+  the repository or its source is removed.
+- **Saving the same files makes no new revision**, and a restore copies the old revision as the
+  newest one.
+- **A sync that skips skills** (a failed check, a name another skill holds) is status `ok` with the
+  skipped skills in `problem`; a skipped skill keeps its last good revision. `error` means GitHub
+  or the save failed, and the skills synced before are kept.
+
+## The box
+
+- **`OrgSkills` in the daemon** (`apps/daemon/src/claude/org-skills.ts`, the shape of
+  `OrgModels`): at boot, every 60 s and on the page's Sync, while enrolled with the box's owner.
+  A failure keeps the skills the box has; only `agent_key_missing` empties them.
+- **A new set is staged as a generation** (`SkillGeneration`, `source: null`), the pipeline the
+  GitHub skills use today, so the runner loads it without a restart (`SkillsRefresh`,
+  `session.reloadSkills()` at a safe moment, rollback on failure).
+- **The files sit in a folder Metro owns, readable by the agent, never writable by it**:
+  `<metro home>/skills/releases/<id>/` (directories 755, files 644, scripts 755), kept open like
+  `.npm-global` by `openMetroHome`. The runner's `additionalDirectories` points at it instead of
+  `~/.claude/metro-github`. The handoff files (`pending.json` from the daemon, `status.json`
+  from the runner) stay in the agent's home, since the runner writes one of them.
+- **`~/.claude/skills` keeps only `metro`, `stage` and `memory`.** Claude Code still loads
+  anything an agent writes there; the page no longer manages it. A local skill with the same name
+  as an organization skill wins (Claude Code's order) and the page says so (`shadowed`, as today).
+
+## Moving the existing skills (automatic)
+
+1. A box on the new version sends its own skills (every folder in `~/.claude/skills` but the
+   three of Metro, all files within the limits) and its GitHub source (repository, ref, folder,
+   token) once, to `POST /api/agents/skills/import`. A marker in Metro's folder
+   (`skills-imported.json`) keeps it from sending twice.
+2. api.metro.box saves them with `origin = 'import'` and gives them to that agent only. A name the
+   organization already has: the same files reuse that skill (given to this agent too), other
+   files get the name `<name>-<agent slug>`. A skill that fails the checks is not imported; the
+   answer says which, and the page shows it on that agent.
+3. Once the box has loaded the organization set that holds them, it removes the imported folders
+   from `~/.claude/skills` (as the agent) and drops its GitHub source (`github-skills.json` and
+   `~/.claude/metro-github`). Nothing is removed before the replacement is loaded.
+
+## The page
+
+- **A Skills section in the rail**, after Connectors: the organization's skills, New skill, and the
+  GitHub sources. A skill's page: `SKILL.md` and its other files (edit text files, upload any file,
+  download, remove),
+  Agents (switches, like a connector's), Revisions (read one, Restore), Delete. Members see it read
+  only.
+- **An agent's Memory tab, Skills**: its skills from the organization (each links to the skill),
+  Metro's three, and a note when the box is older than this release (`ORG_SKILLS_SINCE`) and still
+  uses its own skills.
+- **`.metro` files**: export writes the agent's skills; import (admin) creates organization skills
+  given to that agent, under the same checks.
+
+## Steps
+
+1. **Data and page**: migration, routes, checks, the GitHub source on api.metro.box, the Skills
+   section. Boxes are not touched; nothing reaches them yet.
+2. **Delivery and import** (a box release): `OrgSkills`, the Metro-owned folder, the runner's
+   new directory, the one-time import and the removal of the box copies.
+3. **Cleanup**, once every box runs step 2: the box's skills API (`/api/claude/skills…`,
+   `/api/claude/skill-source`), the box's GitHub sync, the agent page's skill editor, the
+   `metro-github` folder logic.
+
+## Not covered here
+
+- Agents writing skills (later, `docs/HOSTED-AGENTS.md`).
+- Skills on computers and the agent host (`docs/HOSTED-AGENTS.md`).
+- Editing a binary file in the page (it is replaced by uploading a new one).
+- Storing contents anywhere but Postgres.

@@ -8,6 +8,7 @@ import { agents, awsConnections, awsExternalIds } from './schema.js';
 import { connectionJoin, externalIdJoin, placedColumns, placementOf } from './aws.js';
 import { leaveOrganization } from '@metro-labs/connectors/db/agent-keys';
 import { dropAgentChats } from './chats.js';
+import { dropAgentSkills } from './skills.js';
 import type { AwsAccount } from '../aws/access.js';
 import { agentKindOf, parseServerHost, parseServerName, type AgentKind, type ServerEntry } from '../server-types.js';
 import { parseAvatar, storedAvatar } from '../avatar.js';
@@ -324,6 +325,7 @@ async function changeOwner(id: string, from: string, to: string): Promise<Server
       if (moved.length > 0) {
         await leaveOrganization(tx, id);
         await dropAgentChats(tx, id);
+        await dropAgentSkills(tx, id);
       }
       return moved;
     });

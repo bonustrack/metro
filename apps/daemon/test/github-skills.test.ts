@@ -3,8 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { join } from 'node:path';
 import { SKILL_FILE_MAX, SKILL_FILES_MAX, skillRelease } from '@metro-labs/core/skill-source';
 import { GitHubSkills } from '../src/claude/github-skills.js';
-import { GitHubReader } from '../src/claude/github-fetch.js';
-import { githubSource } from '../src/claude/github-validate.js';
+import { GitHubReader, githubSource } from '@metro-labs/http/github-skills';
 import { COMMIT, FakeGitHub, fixture, skill, SOURCE } from './github-skills-helper.js';
 
 const dirs: string[] = [];
