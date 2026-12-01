@@ -1,15 +1,17 @@
 import { Fragment, type ReactNode, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { Column } from '@stage-labs/kit/react-native/column';
+import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { fetchModel } from '@metro-labs/client/api/model';
+import { providerInfo } from '@metro-labs/client/api/providers';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { baseFromSegment } from '@metro-labs/client/auth/daemon';
 import { Dropdown } from '../Dropdown.js';
 import { Icon } from '../Icon.js';
-import { SkeletonLine } from '../ui/RowsSkeleton.js';
+import { ProviderLogo } from '../ProviderLogo.js';
+import { SkeletonBlock, SkeletonLine } from '../ui/RowsSkeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { EFFORT_CHOICES, effortAllowed, effortButton, effortItem, effortOf, keepEffort, type EffortChoice } from '../../lib/chat-effort.js';
 import { chatModelView, mainModelOf, type ChatModelView } from '../../lib/chat-model.js';
@@ -22,6 +24,7 @@ export const controlStyles = StyleSheet.create({ control: { flexDirection: 'row'
 
 const MODEL_PLACEHOLDER = 120;
 const MODEL_MAX = 260;
+const LOGO = 24;
 
 function EffortPicker({ effort, onPick }: { effort: EffortChoice; onPick: (effort: EffortChoice) => void }): ReactNode {
   const palette = useKitPalette();
@@ -49,9 +52,10 @@ function ChatModel({ host }: { host: string }): ReactNode {
   const view = useChatModel(host);
   if (view.kind === 'none') return null;
   return (
-    <Column padding={{ x: 10 }} maxWidth={MODEL_MAX} style={SHRINK}>
-      {view.kind === 'pending' ? <SkeletonLine width={MODEL_PLACEHOLDER} /> : <Text size="sm" color="secondary" numberOfLines={1} accessibilityLabel={`Model: ${view.label}`}>{view.label}</Text>}
-    </Column>
+    <Row align="center" gap={8} padding={{ x: 10 }} maxWidth={MODEL_MAX} style={SHRINK}>
+      {view.kind === 'pending' ? <SkeletonBlock width={LOGO} height={LOGO} radius={LOGO / 4} /> : <ProviderLogo provider={view.provider === null ? undefined : providerInfo(view.provider)} size={LOGO} />}
+      {view.kind === 'pending' ? <SkeletonLine width={MODEL_PLACEHOLDER} /> : <Text size="sm" color="secondary" numberOfLines={1} style={SHRINK} accessibilityLabel={`Model: ${view.label}`}>{view.label}</Text>}
+    </Row>
   );
 }
 
