@@ -87,11 +87,18 @@ export function listTime(at: number, now = Date.now()): string {
   return now - at < WEEK_DAYS * DAY_MS ? when.toLocaleDateString([], { weekday: 'short' }) : when.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
-export function clockOf(at: number, now = Date.now()): string {
-  const when = new Date(at);
-  const time = when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-  if (when.toDateString() === new Date(now).toDateString()) return time;
-  return `${when.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`;
+export const timeOf = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+
+export const sameDay = (a: number, b: number): boolean => new Date(a).toDateString() === new Date(b).toDateString();
+
+export function dayWords(at: number, now = Date.now()): string {
+  if (sameDay(at, now)) return 'Today';
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (sameDay(at, yesterday.getTime())) return 'Yesterday';
+  const day = new Date(at);
+  const year = day.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' as const };
+  return day.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', ...year });
 }
 
 export function tookWords(ms: number): string {

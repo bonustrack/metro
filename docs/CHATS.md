@@ -314,7 +314,7 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   sent only the sign-in picture, so an uploaded one never showed). A picture that fails to load shows
   the person's or agent's generated pattern (`AgentAvatar`), never a gray circle.
 - A failed reply says so in plain words; the raw error shows only with technical details on.
-- Each message shows its time (24-hour, `3xs`, like Stage). Under an agent reply: Copy (its text,
+- Each message shows only its time (24-hour, `3xs`, Stage's `bubbleTimestamp`), and a thin line names the day where the day changes and before the first message (Today, Yesterday, else the weekday and date, the year only when it is not this year), like Discord (2026-12-02; before, an older message read "Dec 1, 23:43"). Under an agent reply: Copy (its text,
   never its tool calls) and how long the reply ran (`ms`, measured on the box from start to end and
   saved with the reply; older replies show none). The chat page has a compact sticky top bar across
   the middle pane (the agent's picture and the title, then the sidebar button and the menu), and the
