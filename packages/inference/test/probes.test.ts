@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { chatgptUsage, probes, probeUsage, type ProbeDeps } from '@metro-labs/inference/probes';
 import { forgetUsage, noteUsageHeaders, usageOf } from '@metro-labs/inference/usage';
-import { codexAccess, makeConnection } from './model-fixture.ts';
+import { codexAccess, geminiAccess, makeConnection } from './model-fixture.ts';
 
 const NOW = new Date('2026-10-26T10:00:00.000Z');
 const CLAUDE_TOKEN = `sk-ant-oat01-${'p'.repeat(80)}`;
@@ -19,7 +19,7 @@ function fakeFetch(answer: (url: string) => Response): { asked: Asked[]; deps: P
     asked.push({ url, headers: Object.fromEntries(new Headers(init?.headers).entries()), body: typeof init?.body === 'string' ? init.body : null });
     return answer(url);
   }) as typeof fetch;
-  return { asked, deps: { fetchImpl, openrouterBase: 'https://or.test/api', chatgptBase: 'https://chatgpt.test/backend-api', anthropicBase: 'https://anthropic.test' } };
+  return { asked, deps: { fetchImpl, openrouterBase: 'https://or.test/api', chatgptBase: 'https://chatgpt.test/backend-api', anthropicBase: 'https://anthropic.test', geminiBase: 'https://codeassist.test' } };
 }
 
 const json = (body: unknown, headers: Record<string, string> = {}): Response => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json', ...headers } });
@@ -38,6 +38,29 @@ describe('which accounts are asked for their usage', () => {
     expect(probes(makeConnection('openrouter'))).toBe(false);
     expect(probes(makeConnection('bedrock', { apiKey: 'k', region: 'us-east-1' }))).toBe(false);
     expect(probes(makeConnection('routeway', { apiKey: 'k' }))).toBe(false);
+    expect(probes(makeConnection('gemini', { gemini: geminiAccess() }))).toBe(true);
+    expect(probes(makeConnection('gemini'))).toBe(false);
+  });
+});
+
+describe('a Google account', () => {
+  test('the model list gives one window per model with a used quota, and each reading replaces the last', async () => {
+    const quota = { 'gemini-3-pro': { quotaInfo: { remainingFraction: 0.25, resetTime: '2026-10-26T15:00:00Z' } }, 'gemini-3-flash': { quotaInfo: { remainingFraction: 1 } }, 'claude-sonnet-5': { quotaInfo: { remainingFraction: 0.1 } } };
+    const { asked, deps } = fakeFetch(() => json({ models: quota }));
+    const conn = makeConnection('gemini', { gemini: geminiAccess() });
+    expect(await probeUsage(conn, deps, NOW)).toBe(true);
+    expect(asked[0]?.url).toBe('https://codeassist.test/v1internal:fetchAvailableModels');
+    expect(asked[0]?.headers).toMatchObject({ authorization: 'Bearer ya29.at-1', 'x-client-name': 'antigravity' });
+    expect(asked[0]?.body).toBe(JSON.stringify({ project: 'metro-project-1' }));
+    expect(usageOf(conn.id)?.windows).toEqual([{ label: 'Model, gemini-3-pro', used: 0.75, resetAt: '2026-10-26T15:00:00.000Z', detail: null }]);
+    const reset = fakeFetch(() => json({ models: { 'gemini-3-pro': { quotaInfo: { remainingFraction: 1 } } } }));
+    expect(await probeUsage(conn, reset.deps, new Date(NOW.getTime() + 60_000))).toBe(true);
+    expect(usageOf(conn.id)?.windows).toEqual([]);
+  });
+
+  test('a refused token says so and keeps the last reading', async () => {
+    const { deps } = fakeFetch(() => new Response(JSON.stringify({ error: { message: 'expired' } }), { status: 401 }));
+    expect(probeUsage(makeConnection('gemini', { gemini: geminiAccess() }), deps, NOW)).rejects.toThrow('expired');
   });
 });
 

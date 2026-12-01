@@ -38,6 +38,14 @@ export interface OpenRouterPending {
   returnTo: string;
 }
 
+export interface GeminiPending {
+  owner: string;
+  userId: string;
+  connection: string | null;
+  verifier: string;
+  project: string | null;
+}
+
 export interface ModelsDeps {
   key: () => Buffer | null;
   keys: KeySource;
@@ -48,6 +56,7 @@ export interface ModelsDeps {
   codexLogins: OwnerTickets<CodexPending>;
   devices: OwnerTickets<DevicePending>;
   openrouterLogins: OwnerTickets<OpenRouterPending>;
+  geminiLogins: OwnerTickets<GeminiPending>;
   lists: ListCache;
   usage: ModelUsageStore;
 }
@@ -66,6 +75,8 @@ export const codexLogins = (): OwnerTickets<CodexPending> => new OwnerTickets<Co
 export const deviceLogins = (): OwnerTickets<DevicePending> => new OwnerTickets<DevicePending>(slot, { what: 'Codex sign-ins', ttlMs: DEVICE_TTL_MS });
 
 export const openrouterLogins = (): OwnerTickets<OpenRouterPending> => new OwnerTickets<OpenRouterPending>(slot, { what: 'OpenRouter sign-ins' });
+
+export const geminiLogins = (): OwnerTickets<GeminiPending> => new OwnerTickets<GeminiPending>(slot, { what: 'Gemini sign-ins' });
 
 export function modelKey(deps: { key: () => Buffer | null }): Buffer {
   const key = deps.key();

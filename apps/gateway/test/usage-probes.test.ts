@@ -15,6 +15,7 @@ const connection = (id: string, fields: Partial<Connection> = {}): Connection =>
   zdr: false,
   revision: 1,
   codex: null,
+  gemini: null,
   claudeToken: '',
   account: { email: null, plan: null, method: null },
   signedOut: false,

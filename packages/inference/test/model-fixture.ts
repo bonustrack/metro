@@ -1,4 +1,4 @@
-import { isProvider, type CodexAccess, type Connection, type Fallback, type ModelSetup, type Provider } from '@metro-labs/inference/model-config';
+import { isProvider, type CodexAccess, type Connection, type Fallback, type GeminiAccess, type ModelSetup, type Provider } from '@metro-labs/inference/model-config';
 
 export const connectionId = (provider: Provider): string => `cn-${provider}`;
 
@@ -13,6 +13,7 @@ export function makeConnection(provider: Provider, fields: Partial<Connection> =
     zdr: false,
     revision: 1,
     codex: null,
+    gemini: null,
     claudeToken: '',
     account: { email: null, plan: null, method: null },
     signedOut: false,
@@ -21,6 +22,8 @@ export function makeConnection(provider: Provider, fields: Partial<Connection> =
 }
 
 export const codexAccess = (fields: Partial<CodexAccess> = {}): CodexAccess => ({ method: 'chatgpt', accessToken: 'at-1', expiresAt: Date.now() + 3_600_000, accountId: null, ...fields });
+
+export const geminiAccess = (fields: Partial<GeminiAccess> = {}): GeminiAccess => ({ accessToken: 'ya29.at-1', expiresAt: Date.now() + 3_600_000, project: 'metro-project-1', ...fields });
 
 export const setupOf = (route: string, connections: Connection[], fallbacks: Fallback[] = []): ModelSetup => ({
   primary: { connection: isProvider(route) ? connectionId(route) : route, model: '' },

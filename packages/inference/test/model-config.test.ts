@@ -77,6 +77,19 @@ describe('the setup the organization delivered', () => {
     expect(runnerModel(setup)).toBe('claude-opus-5');
   });
 
+  test('a Google account arrives as its token and project on the gateway, and as facts only on a box', () => {
+    const signedIn = deliveredConnection({ id: 'conn0000006', provider: 'gemini', auth: 'gemini', signedOut: false, credential: { accessToken: 'ya29.at', expiresAt: 5, project: 'assigned-project-1' } });
+    expect(signedIn).toMatchObject({ provider: 'gemini', gemini: { accessToken: 'ya29.at', expiresAt: 5, project: 'assigned-project-1' }, codex: null, apiKey: '', signedOut: false });
+    expect(deliveredConnection({ id: 'conn0000006', provider: 'gemini', credential: { accessToken: 'ya29.at' } })).toMatchObject({ gemini: null, signedOut: true });
+    const onBox = deliveredConnection({ id: 'conn0000006', provider: 'gemini', auth: 'gemini', signedOut: false, credential: null });
+    expect(onBox).toMatchObject({ gemini: null, auth: 'gemini', signedOut: false });
+    const setup = effective({ route: { primary: { connection: 'conn0000006', model: 'gemini-3-pro' }, fallbacks: [], helpers: null, effort: {} }, source: 'organization', connections: signedIn === null ? [] : [signedIn] });
+    expect(runnerModel(setup)).toBe('gemini:gemini-3-pro');
+    expect(resolveRoute('claude-haiku-4-5', setup)?.model).toBe('gemini-3-pro');
+    expect(resolveRoute('gemini-3-flash', setup)?.model).toBe('gemini-3-flash');
+    expect(notReady({ connection: makeConnection('gemini'), model: 'gemini-3-pro' })).toMatch(/Gemini is not signed in/);
+  });
+
   test('no delivery or no route means no model at all', () => {
     expect(effective(null)).toEqual({ primary: null, fallbacks: [], connections: [], source: null });
     expect(effective({ route: null, source: null, connections: [] })).toMatchObject({ primary: null, connections: [] });

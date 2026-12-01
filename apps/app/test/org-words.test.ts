@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ConnectionRow } from '@metro-labs/client/api/model';
-import { accountKind, accountLine, agentsWord, namesLine, routeSummary, usesConnection } from '../src/lib/model-words.ts';
+import { accountKind, accountLine, agentsWord, namesLine, routeSummary, signInTitle, usesConnection } from '../src/lib/model-words.ts';
 
 const row = (extra: Partial<ConnectionRow>): ConnectionRow => ({
   id: 'c1', provider: 'openrouter', label: 'OpenRouter', model: '', region: '', zdr: false, hasKey: true, subscription: false, signedOut: false, account: null, plan: null, method: null, ...extra,
@@ -27,6 +27,11 @@ describe('model accounts and routes in plain words', () => {
     expect(accountKind(row({ provider: 'routeway', label: 'Work' }))).toBe('Routeway');
     expect(accountKind(row({}))).toBe('OpenRouter');
     expect(accountLine(row({ provider: 'routeway' }))).toEqual({ text: 'Key saved', bad: false });
+    const google = row({ provider: 'gemini', account: 'less@gmail.com', plan: 'Google AI Pro', hasKey: false });
+    expect(accountLine(google)).toEqual({ text: 'less@gmail.com · Google AI Pro', bad: false });
+    expect(accountLine({ ...google, signedOut: true })).toEqual({ text: 'Signed out', bad: true });
+    expect(accountKind(google)).toBe('Google account');
+    expect(signInTitle({ ...google, signedOut: true }).title).toBe('Sign in');
   });
 
   test('agent names join with and', () => {

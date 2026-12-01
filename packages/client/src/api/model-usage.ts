@@ -3,20 +3,28 @@ import type { RouteStep } from './model-route.js';
 import { tallyLine, untilLabel, type UsageWindow } from './usage.js';
 
 const SCOPED = 'Weekly, ';
+const MODEL_SCOPE = 'Model, ';
+const MODEL_QUOTA = 'Model quota';
 export const USAGE_LIMIT = 0.95;
 
 export function usageLabel(label: string, provider: Provider): string {
+  if (label.startsWith(MODEL_SCOPE)) return label.slice(MODEL_SCOPE.length);
   return provider === 'anthropic' && label === 'Weekly' ? 'Weekly, all models' : label;
+}
+
+function covers(label: string, model: string): boolean {
+  if (label.startsWith(MODEL_SCOPE)) return label.slice(MODEL_SCOPE.length) === model;
+  if (!label.startsWith(SCOPED) || label === 'Weekly, all models') return true;
+  const scope = (label.slice(SCOPED.length).trim().split(/\s+/)[0] ?? '').toLowerCase();
+  return model.toLowerCase().split(/[^a-z0-9]+/).includes(scope);
 }
 
 export function modelWindows(windows: UsageWindow[], provider: Provider, model: string, now = Date.now()): UsageWindow[] {
   return windows.filter((w) => {
     if (w.used === null || w.label === 'Tokens per minute') return false;
     if (w.resetAt !== null && Date.parse(w.resetAt) <= now) return false;
-    if (!w.label.startsWith(SCOPED) || w.label === 'Weekly, all models') return true;
-    const scope = (w.label.slice(SCOPED.length).trim().split(/\s+/)[0] ?? '').toLowerCase();
-    return model.toLowerCase().split(/[^a-z0-9]+/).includes(scope);
-  }).map((w) => ({ ...w, label: usageLabel(w.label, provider) }));
+    return covers(w.label, model);
+  }).map((w) => ({ ...w, label: w.label.startsWith(MODEL_SCOPE) ? MODEL_QUOTA : usageLabel(w.label, provider) }));
 }
 
 export function limitingWindow(windows: UsageWindow[]): UsageWindow | null {
@@ -37,6 +45,7 @@ export function missingUsage(provider: Provider): string {
   if (elsewhere !== undefined) return elsewhere;
   if (provider === 'bedrock') return 'Usage limits are not reported by Bedrock.';
   if (provider === 'codex') return 'Usage unavailable. ChatGPT has not reported a limit.';
+  if (provider === 'gemini') return 'Usage unavailable. Google has not reported a quota.';
   return 'Usage unavailable. No reading reported yet.';
 }
 

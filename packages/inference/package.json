@@ -2,7 +2,7 @@
   "name": "@metro-labs/inference",
   "version": "0.1.0",
   "private": true,
-  "description": "The model router: Anthropic, Routeway, OpenRouter, Bedrock and Codex, backups with holds, effort per thread, tool search fitting and usage from headers and stream frames. Run by gateway.metro.box (apps/gateway, docs/GATEWAY-SERVER.md). Imports only core and http, never a station.",
+  "description": "The model router: Anthropic, Routeway, OpenRouter, Bedrock, Codex and Gemini, backups with holds, effort per thread, tool search fitting and usage from headers and stream frames. Run by gateway.metro.box (apps/gateway, docs/GATEWAY-SERVER.md). Imports only core and http, never a station.",
   "type": "module",
   "exports": {
     "./attempts": "./src/attempts.ts",
@@ -18,6 +18,9 @@
     "./forward": "./src/forward.ts",
     "./frames": "./src/frames.ts",
     "./gateway": "./src/gateway.ts",
+    "./gemini": "./src/gemini.ts",
+    "./gemini-stream": "./src/gemini-stream.ts",
+    "./gemini-translate": "./src/gemini-translate.ts",
     "./model-config": "./src/model-config.ts",
     "./probes": "./src/probes.ts",
     "./served": "./src/served.ts",

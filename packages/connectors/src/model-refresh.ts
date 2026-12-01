@@ -2,7 +2,8 @@ import { errMsg, log } from '@metro-labs/core/log';
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
 import { isDeadGrant, refreshCodex, type Refreshed } from './codex-tokens.js';
 import type { ModelConnectionRow, ModelEdit, OrgModelStore } from './db/models.js';
-import { modelDetailOf, modelDetailText, openModelSecret, sealModelSecret, type CodexSecret, type ModelDetail, type ModelSecret } from './model-secret.js';
+import { refreshGemini } from './gemini-tokens.js';
+import { modelDetailOf, modelDetailText, openModelSecret, sealModelSecret, type CodexSecret, type GeminiSecret, type ModelDetail, type ModelSecret } from './model-secret.js';
 
 const REFRESH_BEFORE_MS = 5 * 60_000;
 const FORCED_GAP_MS = 60_000;
@@ -27,14 +28,16 @@ function opened(key: Buffer, row: ModelConnectionRow): ModelSecret | null {
   }
 }
 
-function liveCodex(key: Buffer, row: ModelConnectionRow): CodexSecret | null {
-  if (row.provider !== 'codex' || modelDetailOf(row.detail).signedOut === true) return null;
+type Renewable = CodexSecret | GeminiSecret;
+
+function liveToken(key: Buffer, row: ModelConnectionRow): Renewable | null {
+  if (modelDetailOf(row.detail).signedOut === true) return null;
   const secret = opened(key, row);
-  return secret?.kind === 'codex' ? secret : null;
+  return (secret?.kind === 'codex' || secret?.kind === 'gemini') && secret.kind === row.provider ? secret : null;
 }
 
-export function codexStale(key: Buffer, row: ModelConnectionRow, now: number): boolean {
-  const secret = liveCodex(key, row);
+export function tokenStale(key: Buffer, row: ModelConnectionRow, now: number): boolean {
+  const secret = liveToken(key, row);
   return secret !== null && secret.expiresAt - now <= REFRESH_BEFORE_MS;
 }
 
@@ -50,21 +53,32 @@ function refreshedDetail(detail: ModelDetail, refreshed: Refreshed, now: number)
   };
 }
 
+interface Renewed {
+  secret: ModelSecret;
+  detail: ModelDetail;
+}
+
+async function renewed(deps: ModelRefreshDeps, secret: Renewable, detail: ModelDetail, now: number): Promise<Renewed> {
+  if (secret.kind === 'gemini') return { secret: await refreshGemini(secret, deps.fetch, now), detail: { ...detail, refreshedAt: new Date(now).toISOString() } };
+  const refreshed = await refreshCodex(secret, deps.fetch, now, deps.issuer);
+  return { secret: refreshed.secret, detail: refreshedDetail(detail, refreshed, now) };
+}
+
 async function refreshEdit(deps: ModelRefreshDeps, row: ModelConnectionRow, forced: number | undefined): Promise<ModelEdit> {
   const detail = modelDetailOf(row.detail);
   if (forced !== undefined && (row.revision !== forced || issuedWithin(detail, deps.now()))) return unchanged();
-  const secret = liveCodex(deps.key, row);
+  const secret = liveToken(deps.key, row);
   if (secret === null || (forced === undefined && secret.expiresAt - deps.now() > REFRESH_BEFORE_MS)) return unchanged();
+  const site = { owner: row.owner, connection: row.id, provider: row.provider };
   try {
-    const now = deps.now();
-    const refreshed = await refreshCodex(secret, deps.fetch, now, deps.issuer);
-    return { change: { secret: sealModelSecret(deps.key, row, refreshed.secret), detail: modelDetailText(refreshedDetail(detail, refreshed, now)) }, credential: true };
+    const fresh = await renewed(deps, secret, detail, deps.now());
+    return { change: { secret: sealModelSecret(deps.key, row, fresh.secret), detail: modelDetailText(fresh.detail) }, credential: true };
   } catch (err) {
     if (isDeadGrant(err)) {
-      log.warn({ owner: row.owner, connection: row.id }, 'models: OpenAI refused the Codex refresh token, so the connection is signed out');
+      log.warn(site, 'models: the provider refused the refresh token, so the connection is signed out');
       return { change: { detail: modelDetailText({ ...detail, signedOut: true }) }, credential: true };
     }
-    log.warn({ owner: row.owner, connection: row.id, err: errMsg(err) }, 'models: a Codex refresh failed, so the current token stands');
+    log.warn({ ...site, err: errMsg(err) }, 'models: a token refresh failed, so the current token stands');
     return unchanged();
   }
 }

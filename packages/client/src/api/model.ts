@@ -6,7 +6,7 @@ import { readEffort, type RouteEffort } from '@metro-labs/core/effort';
 import { routeSteps, toFallbacks, toSource, type ModelRoute, type RouteSource, type RouteStep } from './model-route.js';
 import { olderThan } from './version.js';
 
-export type Provider = 'anthropic' | 'bedrock' | 'openrouter' | 'codex' | 'routeway';
+export type Provider = 'anthropic' | 'bedrock' | 'openrouter' | 'codex' | 'routeway' | 'gemini';
 
 export interface ProviderInfo {
   id: Provider;
@@ -21,6 +21,7 @@ export const PROVIDERS: ProviderInfo[] = [
   { id: 'openrouter', label: 'OpenRouter', site: 'https://openrouter.ai', blurb: 'Any model OpenRouter serves, through one key.' },
   { id: 'codex', label: 'Codex (ChatGPT)', site: 'https://openai.com', blurb: "GPT models on a ChatGPT Plus or Pro plan, with OpenAI's official sign-in." },
   { id: 'routeway', label: 'Routeway', site: 'https://routeway.ai', blurb: 'Models from many labs, some of them free, through one key.' },
+  { id: 'gemini', label: 'Gemini (Google)', site: 'https://gemini.google.com', blurb: 'Gemini models on a Google AI plan, with a sign-in Google does not allow for other apps.' },
 ];
 
 export type CodexMethod = 'chatgpt' | 'code';
@@ -87,7 +88,7 @@ export interface ModelSettings {
 
 const KEY_PROVIDERS: Provider[] = ['anthropic', 'bedrock', 'openrouter', 'routeway'];
 
-const PROVIDER_SINCE: Partial<Record<Provider, string>> = { routeway: '0.1.0-beta.312' };
+const PROVIDER_SINCE: Partial<Record<Provider, string>> = { routeway: '0.1.0-beta.312', gemini: '0.1.0-beta.347' };
 
 const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 const isProvider = (value: unknown): value is Provider => PROVIDERS.some((p) => p.id === value);

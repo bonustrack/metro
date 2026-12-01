@@ -11,7 +11,7 @@ import { modelDeliveryStore } from '@metro-labs/connectors/db/model-delivery';
 import { orgModelStore } from '@metro-labs/connectors/db/models';
 import { handleAgentModelsRequest, type AgentModelsDeps } from '../src/models/agent-api.ts';
 import { handleModelsApiRequest } from '../src/models/api.ts';
-import { codexLogins, deviceLogins, openrouterLogins, type ModelsDeps } from '../src/models/deps.ts';
+import { codexLogins, deviceLogins, geminiLogins, openrouterLogins, type ModelsDeps } from '../src/models/deps.ts';
 import { ListCache } from '../src/models/list-cache.ts';
 import type { Database } from '../src/db/client.ts';
 import { testKeys } from './identity-helper.ts';
@@ -84,7 +84,7 @@ export async function startApi(db: () => Database, now: () => number, send: Fetc
   const store = orgModelStore(db);
   const models: ModelsDeps = {
     key: () => key, keys: await testKeys(), store, fetch: send, now, openrouterCallback: CALLBACK,
-    codexLogins: codexLogins(), devices: deviceLogins(), openrouterLogins: openrouterLogins(), lists: new ListCache(now), usage: modelUsageStore(db),
+    codexLogins: codexLogins(), devices: deviceLogins(), openrouterLogins: openrouterLogins(), geminiLogins: geminiLogins(), lists: new ListCache(now), usage: modelUsageStore(db),
   };
   const agents: AgentModelsDeps = {
     key: () => key, identities: agentKeyStore(db), nonces: agentNonceStore(db, now), auth: new AgentAuth('', now), store, delivery: modelDeliveryStore(db), fetch: send, now,

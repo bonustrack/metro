@@ -5,12 +5,14 @@ import {
   addOrgModel,
   beginOrgCodexDevice,
   beginOrgCodexLogin,
+  beginOrgGeminiLogin,
   beginOrgOpenRouterLogin,
   clearModelRoute,
   deleteOrgModel,
   fetchOrgModelList,
   fetchOrgModels,
   finishOrgCodexLogin,
+  finishOrgGeminiLogin,
   pollOrgCodexDevice,
   readOpenRouterReturn,
   setModelRoute,
@@ -43,7 +45,7 @@ const LIST = {
   connections: [
     { id: 'orA00000001', provider: 'openrouter', label: 'OpenRouter', model: '', region: '', zdr: true, account: { email: null, plan: null, method: null }, signedOut: false, createdAt: '2026-10-15T08:00:00.000Z' },
     { id: 'cdx00000001', provider: 'codex', label: 'ChatGPT', model: 'gpt-6-astra', account: { email: 'less@x', plan: null, method: 'code' }, signedOut: true },
-    { id: 'gem00000001', provider: 'gemini', label: 'Gemini' },
+    { id: 'mis00000001', provider: 'mistral', label: 'Mistral' },
   ],
   default: ROUTE,
   agents: { agentA00001: { primary: { connection: 'orA00000001', model: 'anthropic/claude-opus-5.5' }, fallbacks: [] }, broken00001: { fallbacks: [] } },
@@ -64,7 +66,7 @@ afterAll(() => {
 });
 
 describe('the organization models client', () => {
-  test('reads connections, the default route and the overrides, with no secret and no Gemini', async () => {
+  test('reads connections, the default route and the overrides, with no secret and no provider the page does not know', async () => {
     serve(LIST);
     const list = await fetchOrgModels();
     expect(calls).toEqual([{ url: BASE, method: 'GET', body: undefined }]);
@@ -147,6 +149,18 @@ describe('the organization models client', () => {
     serve({});
     await finishOrgCodexLogin(' http://127.0.0.1:1455/auth/callback?code=a&state=b ');
     expect(calls[0]).toEqual({ url: `${BASE}/codex/callback`, method: 'POST', body: { url: 'http://127.0.0.1:1455/auth/callback?code=a&state=b' } });
+  });
+
+  test('the Gemini sign-in opens only a Google address, names the connection and the typed project, and sends the pasted address back', async () => {
+    serve({ authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=x' });
+    expect(await beginOrgGeminiLogin('gem00000001', ' licensed-project-7 ')).toBe('https://accounts.google.com/o/oauth2/v2/auth?client_id=x');
+    expect(calls[0]).toEqual({ url: `${BASE}/gemini/login`, method: 'POST', body: { connection: 'gem00000001', project: 'licensed-project-7' } });
+    serve({ authorizeUrl: 'https://accounts.google.com.evil.example/auth' });
+    await expect(beginOrgGeminiLogin()).rejects.toThrow('will not open');
+    expect(calls[0]?.body).toEqual({});
+    serve({});
+    await finishOrgGeminiLogin(' http://localhost:51121/oauth-callback?state=b&code=a ');
+    expect(calls[0]).toEqual({ url: `${BASE}/gemini/callback`, method: 'POST', body: { url: 'http://localhost:51121/oauth-callback?state=b&code=a' } });
   });
 
   test('the Codex code sign-in reads both spellings and polls until done or failed', async () => {

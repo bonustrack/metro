@@ -201,6 +201,7 @@ function anthropicUnified(headers: Headers, now: Date): { windows: UsageWindow[]
 }
 
 export const PER_MINUTE = 'Tokens per minute';
+export const MODEL_SCOPE = 'Model, ';
 
 function anthropicKeyed(headers: Headers, now: Date): UsageWindow[] {
   const limit = Number(headers.get('anthropic-ratelimit-tokens-limit'));

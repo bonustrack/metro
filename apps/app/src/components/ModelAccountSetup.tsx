@@ -5,6 +5,7 @@ import { CheckBox } from '@stage-labs/kit/react-native/check-box';
 import { FormField } from './FormField.js';
 import { ClaudeConnect } from './ClaudeConnect.js';
 import { CodexConnect } from './CodexConnect.js';
+import { GeminiConnect } from './GeminiConnect.js';
 import { OpenRouterConnect } from './OpenRouterConnect.js';
 import { ProviderChoices } from './ProviderChoices.js';
 import { TextLink } from './TextLink.js';
@@ -116,14 +117,23 @@ function ZdrSwitch({ row }: { row: ConnectionRow }): ReactNode {
   );
 }
 
-function Body({ provider, row, onDone }: { provider: Provider; row: ConnectionRow | null; onDone: () => void }): ReactNode {
-  if (provider === 'codex')
-    return (
-      <Column gap={32}>
-        {row === null ? null : <ConnectionForm provider={provider} row={row} withKey={false} onDone={onDone} />}
-        <CodexConnect codex={row} onDone={onDone} />
-      </Column>
-    );
+interface BodyProps {
+  provider: Provider;
+  row: ConnectionRow | null;
+  onDone: () => void;
+}
+
+function AccountBody({ provider, row, onDone }: BodyProps): ReactNode {
+  return (
+    <Column gap={32}>
+      {row === null ? null : <ConnectionForm provider={provider} row={row} withKey={false} onDone={onDone} />}
+      {provider === 'codex' ? <CodexConnect codex={row} onDone={onDone} /> : <GeminiConnect gemini={row} onDone={onDone} />}
+    </Column>
+  );
+}
+
+function Body({ provider, row, onDone }: BodyProps): ReactNode {
+  if (provider === 'codex' || provider === 'gemini') return <AccountBody provider={provider} row={row} onDone={onDone} />;
   if (provider === 'anthropic' && row?.subscription === true)
     return (
       <Column gap={32}>

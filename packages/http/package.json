@@ -32,7 +32,8 @@
     "./mcp-events": "./src/mcp-events.ts",
     "./standard-webhooks": "./src/standard-webhooks.ts",
     "./sender-list": "./src/sender-list.ts",
-    "./github-skills": "./src/github-skills.ts"
+    "./github-skills": "./src/github-skills.ts",
+    "./antigravity": "./src/antigravity.ts"
   },
   "scripts": {
     "build": "tsc",

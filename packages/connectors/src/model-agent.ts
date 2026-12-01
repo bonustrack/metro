@@ -1,7 +1,7 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import type { AgentModelSetup, RouteSource } from './db/model-delivery.js';
 import type { ModelConnectionRow } from './db/models.js';
-import { codexStale, refreshModelConnection, type ModelRefreshDeps } from './model-refresh.js';
+import { refreshModelConnection, tokenStale, type ModelRefreshDeps } from './model-refresh.js';
 import type { ModelRoute } from './model-route.js';
 import { modelDetailOf, openModelSecret, type CodexMethod, type ModelDetail, type ModelSecret } from './model-secret.js';
 
@@ -11,7 +11,12 @@ export interface AccountView {
   method: CodexMethod | null;
 }
 
-type Credential = { apiKey: string } | { claudeToken: string } | { accessToken: string; expiresAt: number; method: CodexMethod; accountId: string | null } | null;
+type Credential =
+  | { apiKey: string }
+  | { claudeToken: string }
+  | { accessToken: string; expiresAt: number; method: CodexMethod; accountId: string | null }
+  | { accessToken: string; expiresAt: number; project: string }
+  | null;
 
 export interface AgentConnection {
   id: string;
@@ -27,20 +32,19 @@ export interface AgentConnection {
   credential: Credential;
 }
 
-type CredentialKind = 'key' | 'subscription' | 'codex';
+type CredentialKind = 'key' | 'subscription' | 'codex' | 'gemini';
+
+const KINDS: Record<ModelSecret['kind'], CredentialKind> = { key: 'key', claude: 'subscription', codex: 'codex', gemini: 'gemini' };
 
 export const accountOf = (detail: ModelDetail): AccountView => ({ email: detail.email ?? null, plan: detail.plan ?? null, method: detail.method ?? null });
 
-function kindOf(secret: ModelSecret | null): CredentialKind | null {
-  if (secret === null) return null;
-  if (secret.kind === 'key') return 'key';
-  return secret.kind === 'claude' ? 'subscription' : 'codex';
-}
+const kindOf = (secret: ModelSecret | null): CredentialKind | null => (secret === null ? null : KINDS[secret.kind]);
 
 function credentialOf(secret: ModelSecret | null): Credential {
   if (secret === null) return null;
   if (secret.kind === 'key') return { apiKey: secret.apiKey };
   if (secret.kind === 'claude') return { claudeToken: secret.token };
+  if (secret.kind === 'gemini') return { accessToken: secret.accessToken, expiresAt: secret.expiresAt, project: secret.project };
   return { accessToken: secret.accessToken, expiresAt: secret.expiresAt, method: secret.method, accountId: secret.accountId ?? null };
 }
 
@@ -80,7 +84,7 @@ export interface AgentModels {
 }
 
 export async function agentModelsOf(deps: ModelRefreshDeps, setup: AgentModelSetup, owner: string): Promise<AgentModels> {
-  const stale = setup.connections.filter((row) => codexStale(deps.key, row, deps.now()));
+  const stale = setup.connections.filter((row) => tokenStale(deps.key, row, deps.now()));
   const fresh = await Promise.all(stale.map((row) => refreshModelConnection(deps, owner, row.id)));
   const rows = setup.connections.map((row) => fresh.find((held) => held.id === row.id) ?? row);
   return { route: setup.route, source: setup.source, connections: rows.map((row) => agentConnection(deps.key, row)), chatgptHostId: setup.hostId };

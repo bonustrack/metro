@@ -5,6 +5,7 @@ import { errMsg, log } from '@metro-labs/core/log';
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
 import { ApiError } from '@metro-labs/http/api-error';
 import { stringOf } from '@metro-labs/http/api-http';
+import { availableModels, CodeAssistError, type GeminiAccount } from '@metro-labs/http/antigravity';
 import { OPENAI_API } from '@metro-labs/connectors/codex-tokens';
 import type { CodexSecret } from '@metro-labs/connectors/model-secret';
 import { codexVersion } from './codex-version.js';
@@ -162,4 +163,13 @@ export async function codexModels(secret: CodexSecret, version: string, fetchImp
   const body = await getJson(fetchImpl, url, codexHeaders(secret), 'OpenAI', 'for this ChatGPT plan');
   const models: unknown[] = Array.isArray(body.models) ? body.models : [];
   return models.filter(isRecord).flatMap((m) => ((m.visibility ?? 'list') === 'list' && stringOf(m.slug) !== '' ? [{ id: stringOf(m.slug), name: stringOf(m.slug) }] : []));
+}
+
+export async function geminiModels(account: GeminiAccount, fetchImpl: FetchLike): Promise<ListedModel[]> {
+  try {
+    const models = await availableModels(account, { fetchImpl });
+    return models.map(({ id, name }) => ({ id, name })).sort((a, b) => b.id.localeCompare(a.id, 'en', { numeric: true }));
+  } catch (err) {
+    throw refusal('Google', err instanceof CodeAssistError ? err.status : 503, 'for this Google account');
+  }
 }

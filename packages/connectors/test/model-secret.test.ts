@@ -41,5 +41,9 @@ describe('sealing purposes', () => {
     expect(modelSecretOf({ ...codex, method: 'chatgpt', clientId: 'oaiapp_x' })).toMatchObject({ method: 'chatgpt', clientId: 'oaiapp_x' });
     expect(modelSecretOf({ kind: 'key', apiKey: '' })).toBeNull();
     expect(modelSecretOf({ kind: 'key', apiKey: 'has space' })).toBeNull();
+    const gemini = { kind: 'gemini', accessToken: 'ya29.a', refreshToken: '1//r', expiresAt: 1, project: 'assigned-project-1' };
+    expect(modelSecretOf(gemini)).toEqual(gemini);
+    expect(modelSecretOf({ ...gemini, project: '' })).toBeNull();
+    expect(modelSecretOf({ ...gemini, refreshToken: undefined })).toBeNull();
   });
 });

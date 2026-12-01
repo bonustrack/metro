@@ -38,6 +38,7 @@
     "./model-route": "./src/model-route.ts",
     "./model-refresh": "./src/model-refresh.ts",
     "./codex-tokens": "./src/codex-tokens.ts",
+    "./gemini-tokens": "./src/gemini-tokens.ts",
     "./db/models": "./src/db/models.ts",
     "./db/model-delivery": "./src/db/model-delivery.ts",
     "./db/model-calls": "./src/db/model-calls.ts",

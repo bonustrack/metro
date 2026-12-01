@@ -3,7 +3,7 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { parsedJson } from './model.js';
 import { openSecret, sealSecret } from './secrets.js';
 
-const MODEL_PROVIDERS = ['anthropic', 'bedrock', 'openrouter', 'codex', 'routeway'] as const;
+const MODEL_PROVIDERS = ['anthropic', 'bedrock', 'openrouter', 'codex', 'routeway', 'gemini'] as const;
 export type ModelProvider = (typeof MODEL_PROVIDERS)[number];
 export const KEY_PROVIDERS: readonly ModelProvider[] = ['anthropic', 'bedrock', 'openrouter', 'routeway'];
 
@@ -20,7 +20,15 @@ export interface CodexSecret {
   accountId?: string;
 }
 
-export type ModelSecret = { kind: 'key'; apiKey: string } | { kind: 'claude'; token: string } | CodexSecret;
+export interface GeminiSecret {
+  kind: 'gemini';
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+  project: string;
+}
+
+export type ModelSecret = { kind: 'key'; apiKey: string } | { kind: 'claude'; token: string } | CodexSecret | GeminiSecret;
 
 export interface ModelDetail {
   email?: string;
@@ -70,6 +78,19 @@ function codexOf(value: Record<string, unknown>): CodexSecret | null {
   return extra === null ? null : { kind: 'codex', method: value.method, accessToken, refreshToken, expiresAt, ...extra };
 }
 
+const PROJECT_RE = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
+
+export const isGeminiProject = (value: unknown): value is string => typeof value === 'string' && PROJECT_RE.test(value);
+
+function geminiOf(value: Record<string, unknown>): GeminiSecret | null {
+  const accessToken = token(value.accessToken);
+  const refreshToken = token(value.refreshToken);
+  const expiresAt = expiryOf(value.expiresAt);
+  const project = token(value.project);
+  if (accessToken === null || refreshToken === null || expiresAt === null || project === null) return null;
+  return { kind: 'gemini', accessToken, refreshToken, expiresAt, project };
+}
+
 export function modelSecretOf(value: unknown): ModelSecret | null {
   if (!isRecord(value)) return null;
   if (value.kind === 'key') {
@@ -77,6 +98,7 @@ export function modelSecretOf(value: unknown): ModelSecret | null {
     return apiKey === null ? null : { kind: 'key', apiKey };
   }
   if (value.kind === 'claude') return typeof value.token === 'string' && isClaudeToken(value.token) ? { kind: 'claude', token: value.token } : null;
+  if (value.kind === 'gemini') return geminiOf(value);
   return value.kind === 'codex' ? codexOf(value) : null;
 }
 

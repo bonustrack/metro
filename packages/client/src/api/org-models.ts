@@ -148,6 +148,15 @@ export async function pollOrgCodexDevice(id: string): Promise<DevicePoll> {
   return { status: 'pending' };
 }
 
+export async function beginOrgGeminiLogin(connection = '', project = ''): Promise<string> {
+  const body = { ...withConnection(connection), ...(project.trim() === '' ? {} : { project: project.trim() }) };
+  return authorizeOf(await send('POST', '/gemini/login', body), 'https://accounts.google.com');
+}
+
+export async function finishOrgGeminiLogin(url: string): Promise<void> {
+  await send('POST', '/gemini/callback', { url: url.trim() });
+}
+
 export function beginOrgOpenRouterLogin(connection = ''): Promise<string> {
   const back = signInReturnUrl();
   return send('POST', '/openrouter/login', { ...withConnection(connection), ...(back === '' ? {} : { returnTo: back }) }).then((body) => authorizeOf(body, 'https://openrouter.ai'));

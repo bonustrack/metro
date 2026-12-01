@@ -6,7 +6,7 @@ import { asForm, CODEX_ISSUER, CodexTokenError, decodeJwtPayload, emailOf, grant
 import { modelDetailOf, openModelSecret, type CodexSecret } from '@metro-labs/connectors/model-secret';
 import { modelKey, type Caller, type CodexPending, type ModelsDeps } from './deps.js';
 import { codexRow, OTHER_ACCOUNT, saveCodex } from './codex-save.js';
-import { bad, connectionArg } from './input.js';
+import { bad, connectionArg, pastedQuery } from './input.js';
 import type { ConnectionView } from './view.js';
 
 const CODEX_REDIRECT = 'http://127.0.0.1:1455/auth/callback';
@@ -58,19 +58,10 @@ export async function beginCodexLogin(deps: ModelsDeps, caller: Caller, body: un
   return { authorizeUrl: `${CODEX_ISSUER}/api/accounts/authorize?${query.toString()}` };
 }
 
-function queryOf(raw: string): URLSearchParams {
-  const text = raw.trim();
-  try {
-    return new URL(text).searchParams;
-  } catch {
-    return new URLSearchParams(text.replace(/^\?/, ''));
-  }
-}
-
 const param = (query: URLSearchParams, name: string): string => query.get(name)?.trim() ?? '';
 
 function parseCallback(raw: string): { code: string; state: string; clientId: string | null } {
-  const query = queryOf(raw);
+  const query = pastedQuery(raw);
   const error = param(query, 'error');
   if (error === 'access_denied') throw bad('you did not allow Metro to use your ChatGPT plan, so nothing was saved');
   if (error !== '') throw bad(`ChatGPT stopped the sign-in (${query.get('error_description') ?? error}); ${AGAIN}`);
