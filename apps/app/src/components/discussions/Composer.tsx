@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react';
-import { type NativeSyntheticEvent, type TextInputKeyPressEventData } from 'react-native';
+import { StyleSheet, View, type NativeSyntheticEvent, type TextInputKeyPressEventData } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
@@ -23,6 +23,9 @@ const FIELD_X = 8;
 const FIELD_TOP = 4;
 const FIELD_BOTTOM = 8;
 const FIELD = { autoCapitalize: 'sentences', autoCorrect: true } as const;
+const STOP = 14;
+
+const styles = StyleSheet.create({ stop: { width: STOP, height: STOP, borderRadius: 3 } });
 
 interface ComposerProps {
   placeholder: string;
@@ -43,6 +46,11 @@ const plainEnter = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): bo
   return WEB && native.key === 'Enter' && native.shiftKey !== true && native.isComposing !== true;
 };
 
+function StopSquare(): ReactNode {
+  const palette = useKitPalette();
+  return <View style={StyleSheet.flatten([styles.stop, { backgroundColor: palette.bg }])} />;
+}
+
 function Action({ ready, onSend, onStop, stopping }: { ready: boolean; onSend: () => void; onStop?: () => void; stopping: boolean }): ReactNode {
   const palette = useKitPalette();
   const stop = onStop !== undefined;
@@ -55,7 +63,7 @@ function Action({ ready, onSend, onStop, stopping }: { ready: boolean; onSend: (
       accessibilityLabel={stop ? 'Stop' : 'Send'}
       disabled={stop ? stopping : !ready}
       onPress={onStop ?? onSend}
-      icon={<Icon name={stop ? 'stop' : 'arrowUp'} size={ICON_SIZE.md} color={palette.bg} />}
+      icon={stop ? <StopSquare /> : <Icon name="arrowUp" size={ICON_SIZE.md} color={palette.bg} />}
     />
   );
 }
