@@ -10,8 +10,8 @@ import { readFileSync, statSync } from '../agent-user/agent-fs.js';
 import { receiveHomeFile, writeHomeText } from '../agent-user/home-fs.js';
 import { agentsDir } from '../agents/files.js';
 import { claudeDir } from './files.js';
-import { GitHubFailure, GitHubReader } from './github-fetch.js';
-import { githubSource, validatedGeneration } from './github-validate.js';
+import { GitHubFailure, GitHubReader, githubSource } from '@metro-labs/http/github-skills';
+import { validatedGeneration } from './github-validate.js';
 import type { ClaudeSkill } from './skills.js';
 
 type Configuration = ReturnType<typeof githubSource>;

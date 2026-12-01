@@ -111,6 +111,33 @@ core:
   - `POST /api/agents/skills/import {skills, source}`: once per agent, see Moving the existing
     skills.
 
+## Where step 1 differs from this plan (2026-12-02)
+
+- **A sixth table, `skill_revisions`** (skill, revision, size, `created_by`, `created_at`): a revision's
+  author, time and size had no home in `skill_files`. `created_by` is null for a GitHub sync.
+- **More columns**: `skill_blobs.created_at` (an upload no file names goes after an hour), and on
+  `skill_sources` `created_by`, `created_at`, `next_at` and `claimed_until` (the sync loop's schedule
+  and its claim, so two api machines never sync one source at once).
+- **The tables live in `apps/api`'s schema**, like the chats: only api.metro.box reads them.
+- **The GitHub reader moved to `@metro-labs/http/github-skills`**, not `packages/connectors`: the
+  daemon still uses it and may not import `packages/connectors`. Its limits are options (the box
+  keeps 512 KiB a file, api.metro.box reads 5 MiB). The front matter check moved to
+  `@metro-labs/core/skill-check`, which the daemon's GitHub sync calls too.
+- **File paths are relative to the skill** (`SKILL.md`, `scripts/run.sh`), and `{keep: <sha256>}`
+  names any content the organization stores, an upload included, so an upload is used by keeping
+  its sha256.
+- **A skill holds 32 MiB at most** (an agent can hold no more), an organization 10 GitHub sources,
+  and a skill's page lists its 200 newest revisions (older ones are still read by number).
+- **Members read the GitHub sources** (`GET /api/skill-sources`, never the token); every other
+  source route is admin.
+- **A skill from GitHub cannot be deleted on the page either** (409): it goes when its folder leaves
+  the repository or its source is removed.
+- **Saving the same files makes no new revision**, and a restore copies the old revision as the
+  newest one.
+- **A sync that skips skills** (a failed check, a name another skill holds) is status `ok` with the
+  skipped skills in `problem`; a skipped skill keeps its last good revision. `error` means GitHub
+  or the save failed, and the skills synced before are kept.
+
 ## The box
 
 - **`OrgSkills` in the daemon** (`apps/daemon/src/claude/org-skills.ts`, the shape of

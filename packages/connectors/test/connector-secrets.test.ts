@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { randomBytes } from 'node:crypto';
-import { openSecret, sealSecret } from '../src/secrets.ts';
+import { openBytes, openSecret, sealBytes, sealSecret } from '../src/secrets.ts';
 import { readConnectorsSetup } from '../src/setup.ts';
 
 const OWNER = 'org_01TESTOWNER000000';
@@ -30,6 +30,21 @@ describe('connector secrets', () => {
 
   test('a value too large to keep is refused', () => {
     expect(() => sealSecret(randomBytes(32), OWNER, 'conn0000001', 'x'.repeat(70_000))).toThrow('too large');
+  });
+
+  test('skill contents are sealed as bytes up to 5 MiB, bound to the organization, their SHA-256 and the skill purpose', () => {
+    const key = randomBytes(32);
+    const bytes = randomBytes(5 * 1024 * 1024);
+    const sha = 'a'.repeat(64);
+    const sealed = sealBytes(key, OWNER, sha, bytes, 'skill');
+    expect(openBytes(key, OWNER, sha, sealed, 'skill').equals(bytes)).toBe(true);
+    expect(() => openBytes(key, STRANGER, sha, sealed, 'skill')).toThrow('could not be opened');
+    expect(() => openBytes(key, OWNER, 'b'.repeat(64), sealed, 'skill')).toThrow('could not be opened');
+    expect(() => openBytes(key, OWNER, sha, sealed, 'chat')).toThrow('could not be opened');
+    expect(() => sealBytes(key, OWNER, sha, Buffer.alloc(5 * 1024 * 1024 + 1), 'skill')).toThrow('too large');
+    const token = sealSecret(key, OWNER, 'source00001', 'github_pat_x', 'skill-source');
+    expect(openSecret(key, OWNER, 'source00001', token, 'skill-source')).toBe('github_pat_x');
+    expect(() => openSecret(key, OWNER, 'source00001', token, 'skill')).toThrow('could not be opened');
   });
 });
 

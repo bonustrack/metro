@@ -83,6 +83,8 @@ import { OPENROUTER_CALLBACK } from './models/openrouter-login.js';
 import { randomBytes } from 'node:crypto';
 import { handleChatsApiRequest, type ChatsApiDeps } from './chats/api.js';
 import { handleAgentChatsRequest, type AgentChatsDeps } from './chats/agent-api.js';
+import { handleSkillsApiRequest, type SkillsApiDeps } from './skills/api.js';
+import { startSkillsLoop } from './skills/loop.js';
 
 const PORT = Number(process.env.METRO_WEBHOOK_PORT) || 8420;
 const HOST = process.env.METRO_HTTP_HOST ?? '127.0.0.1';
@@ -232,6 +234,14 @@ const agentChatsApi: AgentChatsDeps = {
   auth: enrollmentApi.auth,
 };
 
+const skillsApi: SkillsApiDeps = {
+  keys,
+  db: getDb,
+  seal: () => connectorsSetup.key,
+  fetch: (url, init) => fetch(url, init),
+  now: () => Date.now(),
+};
+
 const remoteAgentsApi: RemoteAgentsApiDeps = { keys, db: getDb, now: () => Date.now() };
 
 const pushDevicesApi: PushDevicesDeps = { keys, db: getDb, now: () => Date.now() };
@@ -275,6 +285,7 @@ const HANDLERS: ((req: IncomingMessage, res: ServerResponse) => boolean)[] = [
   (req, res) => handleAgentModelsRequest(req, res, agentModelsApi),
   (req, res) => handleAgentChatsRequest(req, res, agentChatsApi),
   (req, res) => handleChatsApiRequest(req, res, chatsApi),
+  (req, res) => handleSkillsApiRequest(req, res, skillsApi),
   (req, res) => handleRemoteAgentsRequest(req, res, remoteAgentsApi),
   (req, res) => handleOauthGrantsRequest(req, res, remoteAgentsApi),
   (req, res) => handlePushDevicesRequest(req, res, pushDevicesApi),
@@ -319,4 +330,5 @@ server.listen(PORT, HOST, () => {
   announceStateKey(stateKey);
   log.info({ host: HOST, port: PORT, version: METRO_VERSION }, 'api ready');
   startPhonePush();
+  startSkillsLoop(skillsApi);
 });

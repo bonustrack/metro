@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isRecord } from '@metro-labs/core/is-record';
 import { SKILL_COMMIT, SKILL_FILE_MAX, SKILL_FILES_MAX, SKILL_TOTAL_MAX, skillPath, type SkillSource } from '@metro-labs/core/skill-source';
+import { ApiError } from './api-error.js';
 
 export class GitHubFailure extends Error {
   constructor(message: string, readonly retryAt = Date.now() + 60_000, readonly rateLimited = false) { super(message); }
@@ -14,12 +15,39 @@ export interface GitHubSnapshot {
   executables?: string[];
 }
 
+export interface GitHubLimits {
+  file: number;
+  total: number;
+  timeoutMs: number;
+}
+
 interface Entry { path: string; mode: string; type: string; sha: string; size: number }
 type Request = (url: string, init: RequestInit) => Promise<Response>;
 const API = 'https://api.github.com/repos/';
 const RESPONSE_MAX = 2 * 1024 * 1024;
+const BOX_LIMITS: GitHubLimits = { file: SKILL_FILE_MAX, total: SKILL_TOTAL_MAX, timeoutMs: 120_000 };
+const responseMax = (limits: GitHubLimits): number => Math.max(RESPONSE_MAX, Math.ceil(limits.file * 1.4) + 64 * 1024);
 
-async function boundedJson(response: Response, text: boolean): Promise<unknown> {
+function validRef(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 200 && /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(value) && !value.includes('..') && !value.includes('//');
+}
+
+function validFolder(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 240) return false;
+  if (value === '') return true;
+  const parts = value.split('/');
+  return parts.length <= 6 && parts.every((part) => /^[A-Za-z0-9._-]{1,80}$/.test(part) && part !== '.' && part !== '..');
+}
+
+export function githubSource(raw: unknown): SkillSource & { token: string } {
+  if (!isRecord(raw) || typeof raw.repository !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(raw.repository)) throw new ApiError('Use a GitHub repository in owner/repository form.', 400);
+  if (!validRef(raw.ref)) throw new ApiError('Use a branch, tag or full commit SHA.', 400);
+  if (!validFolder(raw.folder)) throw new ApiError('Use a relative skills folder, or leave it empty for the repository root.', 400);
+  if (typeof raw.token !== 'string' || !/^github_pat_[A-Za-z0-9_]{20,240}$/.test(raw.token)) throw new ApiError('Use a fine-grained GitHub token with Contents read access to this repository only.', 400);
+  return { repository: raw.repository, ref: raw.ref, folder: raw.folder, token: raw.token };
+}
+
+async function boundedJson(response: Response, text: boolean, max: number): Promise<unknown> {
   if (response.body === null) throw new GitHubFailure('GitHub returned an empty response.');
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -29,7 +57,7 @@ async function boundedJson(response: Response, text: boolean): Promise<unknown> 
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > RESPONSE_MAX) throw new GitHubFailure('GitHub returned too much data. Choose a smaller skills folder.');
+      if (bytes > max) throw new GitHubFailure('GitHub returned too much data. Choose a smaller skills folder.');
       chunks.push(value);
     }
     const body = Buffer.concat(chunks).toString('utf8');
@@ -54,9 +82,12 @@ function headers(token: string, etag: string | null | undefined, shaOnly: boolea
 export class GitHubReader {
   private readonly base: string;
   private count = 0;
-  private readonly signal = AbortSignal.timeout(120_000);
-  constructor(private readonly source: SkillSource, private readonly token: string, private readonly request: Request = fetch) {
+  private readonly signal: AbortSignal;
+  private readonly limits: GitHubLimits;
+  constructor(private readonly source: SkillSource, private readonly token: string, private readonly request: Request = fetch, limits: Partial<GitHubLimits> = {}) {
     this.base = `${API}${source.repository}`;
+    this.limits = { ...BOX_LIMITS, ...limits };
+    this.signal = AbortSignal.timeout(this.limits.timeoutMs);
   }
 
   private async get(path: string, etag?: string | null, shaOnly = false): Promise<{ data: unknown; etag: string | null; unchanged: boolean }> {
@@ -70,7 +101,7 @@ export class GitHubReader {
     } catch { throw new GitHubFailure('GitHub is unreachable. The loaded skills are kept.'); }
     if (response.status === 304) return { data: null, etag: etag ?? null, unchanged: true };
     if (!response.ok) { await response.body?.cancel(); throw refused(response); }
-    try { return { data: await boundedJson(response, shaOnly), etag: response.headers.get('etag'), unchanged: false }; }
+    try { return { data: await boundedJson(response, shaOnly, responseMax(this.limits)), etag: response.headers.get('etag'), unchanged: false }; }
     catch (err) { if (err instanceof GitHubFailure) throw err; throw new GitHubFailure('GitHub returned invalid skills data.'); }
   }
 
@@ -118,7 +149,7 @@ export class GitHubReader {
     if (resolved.data === commit) return null;
     const data = immutableCommit((await this.get(`/git/commits/${resolved.data}`)).data);
     if (data.sha !== resolved.data) throw new GitHubFailure('GitHub returned a different commit.');
-    const entries = checkedEntries(await this.tree(await this.folder(data.tree), true));
+    const entries = checkedEntries(await this.tree(await this.folder(data.tree), true), this.limits);
     const files = await this.blobs(entries);
     return { repositoryId: id, commit: data.sha, etag: resolved.etag, files, executables: entries.filter((entry) => entry.mode === '100755').map((entry) => entry.path) };
   }
@@ -140,21 +171,21 @@ function immutableCommit(data: unknown): { sha: string; tree: string } {
   return { sha: data.sha, tree: data.tree.sha };
 }
 
-function regularFile(entry: Entry): void {
+function regularFile(entry: Entry, limits: GitHubLimits): void {
   if (entry.type !== 'blob' || !['100644', '100755'].includes(entry.mode)) throw new GitHubFailure('Symlinks, submodules and special files are not supported in skills.');
-  if (!skillPath(entry.path) || entry.size < 0 || entry.size > SKILL_FILE_MAX || !Number.isInteger(entry.size)) throw new GitHubFailure(`A skills path or file size is not supported. Use skill-name/SKILL.md and regular resources, up to ${SKILL_FILE_MAX / 1024} KiB each.`);
+  if (!skillPath(entry.path) || entry.size < 0 || entry.size > limits.file || !Number.isInteger(entry.size)) throw new GitHubFailure(`A skills path or file size is not supported. Use skill-name/SKILL.md and regular resources, up to ${limits.file / 1024} KiB each.`);
 }
 
-function checkedEntries(entries: Entry[]): Entry[] {
+function checkedEntries(entries: Entry[], limits: GitHubLimits): Entry[] {
   const files: Entry[] = [];
   let total = 0;
   for (const entry of entries) {
     if (entry.mode === '040000' && entry.type === 'tree') continue;
-    regularFile(entry);
+    regularFile(entry, limits);
     total += entry.size;
     files.push(entry);
   }
-  if (files.length > SKILL_FILES_MAX || total > SKILL_TOTAL_MAX) throw new GitHubFailure(`Skills exceed ${SKILL_FILES_MAX} files or ${SKILL_TOTAL_MAX / 1024 / 1024} MiB.`);
+  if (files.length > SKILL_FILES_MAX || total > limits.total) throw new GitHubFailure(`Skills exceed ${SKILL_FILES_MAX} files or ${limits.total / 1024 / 1024} MiB.`);
   if (new Set(files.map((entry) => entry.path.toLowerCase())).size !== files.length) throw new GitHubFailure('Skills contain duplicate file paths.');
   return files;
 }
