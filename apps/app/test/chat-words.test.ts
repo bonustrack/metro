@@ -2,13 +2,20 @@ import { describe, expect, test } from 'bun:test';
 import { approvalOf } from '@metro-labs/client/api/approvals';
 import { toOrgConnector } from '@metro-labs/client/api/org-connectors';
 import { approvalOfCall, chatApprovalTitle, connectorCall, waitingApprovals } from '../src/lib/chat-connectors.ts';
-import { approvalAnswer, callFields, clockOf, decidedWords, greetingOf, imageLink, replyText, sharedWords, tookWords, toolLabel } from '../src/lib/chat-words.ts';
+import { approvalAnswer, callFields, dayWords, decidedWords, greetingOf, imageLink, replyText, sameDay, sharedWords, timeOf, tookWords, toolLabel } from '../src/lib/chat-words.ts';
 
 describe('chat words', () => {
-  test('a time is the hour and minute today, with the day on other days', () => {
-    const now = new Date(2026, 10, 27, 15, 0).getTime();
-    expect(clockOf(new Date(2026, 10, 27, 9, 5).getTime(), now)).toMatch(/^09.05$/);
-    expect(clockOf(new Date(2026, 10, 25, 9, 5).getTime(), now)).toContain('25');
+  test('a message shows only its 24-hour time, like Stage, and a day line names the day, like Discord', () => {
+    const now = new Date(2026, 11, 2, 15, 0).getTime();
+    expect(timeOf(new Date(2026, 11, 2, 9, 5).getTime())).toMatch(/^09.05$/);
+    expect(timeOf(new Date(2026, 11, 1, 23, 43).getTime())).toMatch(/^23.43$/);
+    expect(dayWords(new Date(2026, 11, 2, 0, 1).getTime(), now)).toBe('Today');
+    expect(dayWords(new Date(2026, 11, 1, 23, 59).getTime(), now)).toBe('Yesterday');
+    expect(dayWords(new Date(2027, 0, 1, 0, 30).getTime(), new Date(2027, 0, 2, 8, 0).getTime())).toBe('Yesterday');
+    const older = dayWords(new Date(2026, 10, 27, 12, 0).getTime(), now);
+    expect([older.includes('27'), older.includes('2026')]).toEqual([true, false]);
+    expect(dayWords(new Date(2025, 10, 27, 12, 0).getTime(), now)).toContain('2025');
+    expect([sameDay(new Date(2026, 11, 1, 0, 0).getTime(), new Date(2026, 11, 1, 23, 59).getTime()), sameDay(new Date(2026, 11, 1, 23, 59).getTime(), new Date(2026, 11, 2, 0, 0).getTime())]).toEqual([true, false]);
   });
 
   test('a duration reads in seconds, minutes or hours', () => {
