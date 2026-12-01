@@ -67,6 +67,10 @@ const AGENT_ACTIVITY_PATH = new RegExp(`^#?/(${HOST})/activity$`);
 const ORG_MODEL_ADD_PATH = /^#?\/organization\/models\/add(?:\/([a-z]{1,32}))?$/;
 const ORG_MODEL_SIGN_IN_PATH = new RegExp(`^#?/organization/models/(${ID})/sign-in$`);
 const ORG_AWS_PATH = /^#?\/organization\/aws$/;
+const ORG_SKILLS_PATH = /^#?\/skills$/;
+const ORG_SKILL_SOURCES_PATH = /^#?\/skills\/sources$/;
+const ORG_SKILL_SOURCE_NEW_PATH = /^#?\/skills\/sources\/new$/;
+const ORG_SKILL_PATH = new RegExp(`^#?/skills/(${ID})(?:/revisions/([1-9][0-9]{0,8}))?$`);
 const APP_CONNECT_PATH = new RegExp(`^#?/connect/(${ID})$`);
 const CHAT_HOME_PATH = /^#?\/chat$/;
 const CHAT_NEW_PATH = new RegExp(`^#?/chat/new(?:/(${ID}))?$`);
@@ -90,6 +94,9 @@ const EXACT: [RegExp, Selection][] = [
   [ORG_CONNECTORS_PATH, { kind: 'org-connectors' }],
   [ORG_AWS_PATH, { kind: 'org-aws' }],
   [ORG_CONNECTOR_NEW_PATH, { kind: 'org-connector-new' }],
+  [ORG_SKILLS_PATH, { kind: 'org-skills' }],
+  [ORG_SKILL_SOURCES_PATH, { kind: 'org-skill-sources' }],
+  [ORG_SKILL_SOURCE_NEW_PATH, { kind: 'org-skill-source-new' }],
   [CHAT_HOME_PATH, { kind: 'chat-home' }],
 ];
 
@@ -104,7 +111,13 @@ function exactSelection(hash: string): Selection | null {
   const exact = EXACT.find(([re]) => re.test(hash))?.[1];
   if (exact !== undefined) return { ...exact };
   const path = hash.split('?')[0] ?? '';
-  return adminSelection(path) ?? activitySelection(path) ?? appConnectSelection(path) ?? chatSelection(path) ?? organizationSelection(path);
+  return adminSelection(path) ?? activitySelection(path) ?? appConnectSelection(path) ?? chatSelection(path) ?? skillSelection(path) ?? organizationSelection(path);
+}
+
+function skillSelection(path: string): Selection | null {
+  const [, id, revision] = ORG_SKILL_PATH.exec(path) ?? [];
+  if (id === undefined) return null;
+  return revision === undefined ? { kind: 'org-skill', id } : { kind: 'org-skill-revision', id, revision: Number(revision) };
 }
 
 function chatSelection(path: string): Selection | null {
@@ -242,6 +255,9 @@ const ORGANIZATION_PAGES: Partial<Record<Selection['kind'], string>> = {
   'org-route': 'organization/models/default',
   'org-usage': 'organization/models/usage',
   'org-aws': 'organization/aws',
+  'org-skills': 'skills',
+  'org-skill-sources': 'skills/sources',
+  'org-skill-source-new': 'skills/sources/new',
   'chat-home': '',
 };
 
@@ -323,6 +339,11 @@ function chatPath(selection: Selection): string | null {
   return selection.agent === undefined ? 'chat/new' : `chat/new/${selection.agent}`;
 }
 
+function skillPath(selection: Selection): string | null {
+  if (selection.kind === 'org-skill') return `skills/${selection.id}`;
+  return selection.kind === 'org-skill-revision' ? `skills/${selection.id}/revisions/${String(selection.revision)}` : null;
+}
+
 function orgItemPath(selection: Selection): string | null {
   if (selection.kind === 'activity') return selection.agent === undefined ? 'activity' : `activity/${selection.agent}`;
   if (selection.kind === 'app-connect') return `connect/${selection.grant}`;
@@ -338,7 +359,7 @@ export function routeHash(selection: Selection): string {
   const prefix = organizationPrefix();
   const page = ORGANIZATION_PAGES[selection.kind];
   if (page !== undefined) return page === '' ? home(prefix) : `${prefix}${page}`;
-  const org = orgItemPath(selection) ?? chatPath(selection);
+  const org = orgItemPath(selection) ?? chatPath(selection) ?? skillPath(selection);
   if (org !== null) return `${prefix}${org}`;
   const suffix = SUFFIX[selection.kind];
   if (suffix === undefined || !('project' in selection)) return home(prefix);

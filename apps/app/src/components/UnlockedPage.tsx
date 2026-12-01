@@ -32,6 +32,11 @@ import { usePhoneNotifications } from '../lib/phone-push.js';
 import { ChatList } from './discussions/ChatList.js';
 import { ChatPage } from './discussions/ChatPage.js';
 import { NewChat } from './discussions/NewChat.js';
+import { OrgSkillList, SkillsIdle, SkillsLink } from './skills/SkillList.js';
+import { OrgSkillPage } from './skills/OrgSkillPage.js';
+import { SkillRevisionPage } from './skills/SkillRevisions.js';
+import { SkillSourcesPage } from './skills/SkillSources.js';
+import { NewSkillSourcePage } from './skills/NewSkillSource.js';
 
 interface PageProps {
   selection: Selection;
@@ -45,6 +50,7 @@ function OrganizationRoot({ onLock }: { onLock: () => void }): ReactNode {
     <TabRoot title="Organization" action={admin ? <InviteButton compact /> : undefined}>
       <Groups>
         <OrganizationGroups />
+        <SkillsLink />
         <YourAccount onLock={onLock} />
       </Groups>
     </TabRoot>
@@ -68,13 +74,21 @@ function chatPage(selection: Selection, narrow: boolean): ReactNode {
   return selection.kind === 'chat' ? <ChatPage key={selection.id} id={selection.id} worker={selection.worker} /> : null;
 }
 
-function organizationPage({ selection, onLock, narrow }: PageProps): ReactNode {
-  const chat = chatPage(selection, narrow);
-  if (chat !== null) return chat;
+function skillsPage(selection: Selection, narrow: boolean): ReactNode {
+  if (selection.kind === 'org-skills') return narrow ? <OrgSkillList pane={false} /> : <SkillsIdle />;
+  if (selection.kind === 'org-skill') return <OrgSkillPage id={selection.id} />;
+  if (selection.kind === 'org-skill-revision') return <SkillRevisionPage key={`${selection.id}:${String(selection.revision)}`} id={selection.id} revision={selection.revision} />;
+  return selection.kind === 'org-skill-sources' ? <SkillSourcesPage /> : null;
+}
+
+function connectorsPage(selection: Selection, narrow: boolean): ReactNode {
   if (selection.kind === 'org-connectors') return narrow ? <OrgConnectorList pane={false} /> : <ConnectorsIdle />;
-  if (selection.kind === 'org-connector') return <OrgConnectorPage id={selection.id} tab={selection.tab} agent={selection.agent} />;
-  const models = modelsPage(selection, narrow);
-  if (models !== null) return models;
+  return selection.kind === 'org-connector' ? <OrgConnectorPage id={selection.id} tab={selection.tab} agent={selection.agent} /> : null;
+}
+
+function organizationPage({ selection, onLock, narrow }: PageProps): ReactNode {
+  const page = chatPage(selection, narrow) ?? skillsPage(selection, narrow) ?? connectorsPage(selection, narrow) ?? modelsPage(selection, narrow);
+  if (page !== null) return page;
   if (selection.kind === 'settings') return <Settings />;
   if (selection.kind !== 'organization' && selection.kind !== 'members') return null;
   return narrow ? <OrganizationRoot onLock={onLock} /> : <Organization />;
@@ -95,11 +109,17 @@ function modelPick(selection: Selection): ModelPick {
   return selection.kind === 'org-route' ? { kind: 'route' } : null;
 }
 
+function skillPick(selection: Selection): string | null {
+  if (selection.kind === 'org-skill' || selection.kind === 'org-skill-revision') return selection.id;
+  return selection.kind === 'org-skill-sources' ? 'sources' : null;
+}
+
 function listOf(selection: Selection): ReactNode {
   const section = shellSectionOf(selection);
   if (section === 'agents') return <AgentList pane selected={selectionProject(selection)} />;
   if (section === 'chats') return <ChatList pane selected={selection.kind === 'chat' ? selection.id : null} />;
   if (section === 'connectors') return <OrgConnectorList pane selected={selection.kind === 'org-connector' ? selection.id : null} />;
+  if (section === 'skills') return <OrgSkillList pane selected={skillPick(selection)} />;
   if (section === 'models') return <ModelList pane pick={modelPick(selection)} />;
   return null;
 }
@@ -109,6 +129,7 @@ function FocusPage({ selection, onLock }: { selection: Selection; onLock: () => 
   if (selection.kind === 'org-model-sign-in') return <ModelSignInPage id={selection.id} />;
   if (selection.kind === 'org-aws') return <ConnectAwsPage />;
   if (selection.kind === 'org-connector-new') return <AddConnectorPage />;
+  if (selection.kind === 'org-skill-source-new') return <NewSkillSourcePage />;
   if (selection.kind === 'app-connect') return <AppConnectPage grant={selection.grant} />;
   return <ServerGate selection={selection} onLock={onLock} />;
 }

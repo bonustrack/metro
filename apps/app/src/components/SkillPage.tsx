@@ -10,22 +10,19 @@ import { routeHash } from '@metro-labs/client/route';
 import { whenLabel } from '@metro-labs/client/api/when';
 import { deleteClaudeSkill, saveClaudeSkill, type ClaudeSkill } from '@metro-labs/client/api/claude';
 import { DeleteMenu } from './DeleteMenu.js';
-import { FormField } from './FormField.js';
 import { GitHubMark } from './GitHubMark.js';
+import { TextEditor } from './TextEditor.js';
 import { Group, Rows } from './ui/Group.js';
 import { Item } from './ui/Item.js';
 import { AgentDeepPage } from './agent/AgentDeepPage.js';
 import { ErrorState } from './ui/ErrorState.js';
 import { RowsSkeleton } from './ui/RowsSkeleton.js';
 import { ICON_SIZE } from './ui/sizes.js';
-import { GROW } from '../lib/style.js';
 import { go } from '../lib/nav.js';
 import { openExternal } from '../lib/open.js';
 import { queryError, refreshClaudeSkills, useClaudeSkillQuery } from '../lib/queries.js';
 import { useDocumentTitle } from '../lib/title.js';
 
-const EDITOR = { minHeight: 420, lineHeight: 22 } as const;
-const NO_ASSIST = { multiline: true, autoCapitalize: 'none', autoCorrect: false, spellCheck: false } as const;
 const SAVED = 'Saved. The next Claude Code session on this machine reads it.';
 
 function Managed({ skill }: { skill: ClaudeSkill }): ReactNode {
@@ -147,14 +144,7 @@ function SkillBody({ skill, edit }: { skill: ClaudeSkill; edit: Editing }): Reac
     <Column gap={20}>
       <Managed skill={skill} />
       <Group wide note={edit.note ?? undefined} error={edit.failure}>
-        <FormField label="Skill contents"
-          name="skill"
-          value={edit.shown}
-          disabled={edit.busy || !skill.editable}
-          onChangeText={edit.setDraft}
-          style={[GROW, EDITOR]}
-          inputProps={NO_ASSIST}
-        />
+        <TextEditor label="Skill contents" name="skill" value={edit.shown} disabled={edit.busy || !skill.editable} onChangeText={edit.setDraft} />
       </Group>
     </Column>
   );

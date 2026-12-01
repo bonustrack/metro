@@ -65,6 +65,7 @@ import { IconImages1 } from '@central-icons-react-native/round-outlined-radius-1
 import { IconGauge } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconGauge';
 import { IconLayoutRight } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLayoutRight';
 import { IconCrown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrown';
+import { IconMagicBook } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMagicBook';
 import { Glyph, type CentralIcon } from '@stage-labs/kit/react-native/glyph';
 
 const ICONS = {
@@ -73,6 +74,7 @@ const ICONS = {
   arrowRight: IconArrowRight,
   arrowUp: IconArrowUp,
   ban: IconCircleBanSign,
+  book: IconMagicBook,
   bookmark: IconBookmark,
   chartBar: IconChart3,
   chart: IconChart1,
