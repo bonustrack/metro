@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { Text } from '@stage-labs/kit/react-native/text';
 import { createClaudeSkill, type ClaudeSkill, type SkillListing } from '@metro-labs/client/api/claude';
 import { whenLabel } from '@metro-labs/client/api/when';
 import { routeHash } from '@metro-labs/client/route';
@@ -13,6 +14,7 @@ import { Item } from './ui/Item.js';
 import { ErrorState } from './ui/ErrorState.js';
 import { RowsSkeleton } from './ui/RowsSkeleton.js';
 import { ICON_SIZE } from './ui/sizes.js';
+import { OLD_BOX_LINE } from '../lib/agent-skills.js';
 import { go } from '../lib/nav.js';
 import { queryError, refreshClaudeSkills, useClaudeSkillsQuery } from '../lib/queries.js';
 import { useDocumentTitle } from '../lib/title.js';
@@ -66,6 +68,7 @@ export function Skills({ project }: { project: string }): ReactNode {
   useDocumentTitle('Skills');
   return (
     <Groups>
+      <Text size="md" color="secondary">{OLD_BOX_LINE}</Text>
       <Group label="Skills" note="A skill teaches the agent how to do a task your way.">
         <Listing error={error} data={data} project={project} onNew={() => { setNaming(true); }} onRetry={refetch} />
       </Group>
