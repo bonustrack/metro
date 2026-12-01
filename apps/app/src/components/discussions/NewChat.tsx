@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -11,7 +11,6 @@ import { activeAccount } from '@metro-labs/client/auth/account';
 import { readItem, writeItem } from '@metro-labs/client/platform';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { Icon } from '../Icon.js';
-import { RoundButton } from '../ui/RoundButton.js';
 import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
 import { Modal, ModalText } from '../Modal.js';
@@ -46,6 +45,7 @@ const RING = 2;
 const faceStyles = StyleSheet.create({
   face: { padding: RING, borderRadius: AVATAR_SIZE.chat, borderWidth: RING, borderColor: 'transparent' },
   dim: { opacity: 0.5 },
+  add: { width: AVATAR_SIZE.chat, height: AVATAR_SIZE.chat, borderRadius: AVATAR_SIZE.chat / 2, alignItems: 'center', justifyContent: 'center' },
 });
 
 function AgentChoice({ box, picked, onPick }: { box: BoxServer; picked: boolean; onPick: (id: string) => void }): ReactNode {
@@ -69,11 +69,24 @@ function AgentChoice({ box, picked, onPick }: { box: BoxServer; picked: boolean;
   );
 }
 
+function AddAgent(): ReactNode {
+  const palette = useKitPalette();
+  const [hovered, hover] = useHover();
+  const disc = StyleSheet.flatten([faceStyles.add, { backgroundColor: hovered ? palette.inputBg : palette.border }]);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="New agent" onPress={() => { go({ kind: 'launch' }); }} style={faceStyles.face} {...hover}>
+      <View style={disc}>
+        <Icon name="plus" size={ICON_SIZE.md} color={palette.link} />
+      </View>
+    </Pressable>
+  );
+}
+
 function AgentRow({ boxes, picked, onPick }: { boxes: BoxServer[]; picked: string | null; onPick: (id: string) => void }): ReactNode {
   return (
-    <Row align="center" gap={8} wrap>
+    <Row align="center" wrap>
       {boxes.map((box) => <AgentChoice key={box.id} box={box} picked={box.id === picked} onPick={onPick} />)}
-      {mayAddAgent(activeAccount()?.role) ? <RoundButton label="New agent" icon="plus" onPress={() => { go({ kind: 'launch' }); }} /> : null}
+      {mayAddAgent(activeAccount()?.role) ? <AddAgent /> : null}
     </Row>
   );
 }

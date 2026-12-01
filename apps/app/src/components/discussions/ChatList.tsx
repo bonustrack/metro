@@ -1,26 +1,27 @@
 import { type ReactNode } from 'react';
+import { StyleSheet } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
+import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
-import { whenLabel } from '@metro-labs/client/api/when';
+import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { Chat } from '@metro-labs/client/api/chats';
-import { agentSeed, serverLabel, type Server } from '@metro-labs/client/api/servers';
 import { routeHash } from '@metro-labs/client/route';
-import { AgentAvatar } from '../AgentAvatar.js';
+import { RouteLink } from '../RouteLink.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Rows } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
-import { ListPaneRow } from '../ui/ListPaneRow.js';
 import { RoundButton } from '../ui/RoundButton.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
-import { AVATAR_SIZE } from '../ui/sizes.js';
+import { RowsSkeleton, SkeletonLine } from '../ui/RowsSkeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { ListPane } from '../shell/ListPane.js';
 import { TabRoot } from '../shell/TabRoot.js';
 import { ActivityDot } from './ActivityDot.js';
 import { useChatsQuery } from '../../lib/chat-queries.js';
-import { isShared } from '../../lib/chat-words.js';
+import { listTime } from '../../lib/chat-words.js';
 import { go } from '../../lib/nav.js';
-import { queryError, useServersQuery } from '../../lib/queries.js';
+import { queryError } from '../../lib/queries.js';
+import { SHRINK } from '../../lib/style.js';
+import { hoverColor, selectedColor } from '../../lib/theme.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
 const EMPTY = 'Start a chat with one of your agents. It answers here, and you can come back to it any time.';
@@ -31,47 +32,77 @@ function NewChatButton(): ReactNode {
   return <RoundButton label="New chat" icon="compose" onPress={newChat} />;
 }
 
-function lineOf(chat: Chat, server: Server | undefined): string {
-  const who = server === undefined ? 'Agent' : serverLabel(server);
-  const when = whenLabel(new Date(chat.updatedAt).toISOString());
-  return `${who} · ${when}${isShared(chat) ? ' · Shared' : ''}`;
-}
+const styles = StyleSheet.create({
+  line: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 6, borderRadius: 8, minHeight: 42 },
+  caps: { letterSpacing: 1, textTransform: 'uppercase' },
+});
 
-function ChatRow({ chat, servers, pane, selected }: { chat: Chat; servers: Server[]; pane: boolean; selected: boolean }): ReactNode {
-  const server = servers.find((s) => s.id === chat.agent);
-  const avatar = <AgentAvatar seed={server === undefined ? chat.agent : agentSeed(server)} src={server?.avatar ?? null} size={AVATAR_SIZE.chat} />;
-  const href = routeHash({ kind: 'chat', id: chat.id });
-  const title = chat.title === '' ? 'Chat' : chat.title;
+const PLACEHOLDERS = [180, 140, 200, 120];
+
+const titleOf = (chat: Chat): string => (chat.title === '' ? 'Chat' : chat.title);
+
+function Trailing({ chat, selected }: { chat: Chat; selected: boolean }): ReactNode {
   const activity = selected && chat.activity === 'unread' ? null : chat.activity;
-  const dot = activity === null ? undefined : <ActivityDot activity={activity} />;
-  if (pane) return <ListPaneRow title={title} line={lineOf(chat, server)} avatar={avatar} mark={chat.pinned ? 'pin' : undefined} trailing={dot} selected={selected} href={href} />;
-  return <Item title={title} subtitle={lineOf(chat, server)} leading={avatar} trailing={dot} href={href} />;
+  return (
+    <Row align="center" gap={8}>
+      {activity === null ? null : <ActivityDot activity={activity} />}
+      <Text size="3xs" color="secondary">{listTime(chat.updatedAt)}</Text>
+    </Row>
+  );
 }
 
-function Section({ label, chats, servers, pane, selected }: { label: string; chats: Chat[]; servers: Server[]; pane: boolean; selected: string | null }): ReactNode {
+function ChatLine({ chat, selected }: { chat: Chat; selected: boolean }): ReactNode {
+  const palette = useKitPalette();
+  const frame = StyleSheet.flatten([styles.line, selected ? { backgroundColor: selectedColor(palette) } : null]);
+  const title = titleOf(chat);
+  return (
+    <RouteLink to={routeHash({ kind: 'chat', id: chat.id })} label={title} style={frame} hoverStyle={selected ? null : { backgroundColor: hoverColor(palette) }}>
+      <Text size="md" numberOfLines={1} style={SHRINK}>{title}</Text>
+      <Column weight={1} />
+      <Trailing chat={chat} selected={selected} />
+    </RouteLink>
+  );
+}
+
+function ChatRow({ chat, pane, selected }: { chat: Chat; pane: boolean; selected: boolean }): ReactNode {
+  if (pane) return <ChatLine chat={chat} selected={selected} />;
+  return <Item title={titleOf(chat)} trailing={<Trailing chat={chat} selected={false} />} href={routeHash({ kind: 'chat', id: chat.id })} />;
+}
+
+function Section({ label, chats, pane, selected }: { label: string; chats: Chat[]; pane: boolean; selected: string | null }): ReactNode {
   if (chats.length === 0) return null;
-  const rows = chats.map((chat) => <ChatRow key={chat.id} chat={chat} servers={servers} pane={pane} selected={chat.id === selected} />);
+  const rows = chats.map((chat) => <ChatRow key={chat.id} chat={chat} pane={pane} selected={chat.id === selected} />);
   return (
     <Column gap={4}>
-      <Column padding={pane ? { x: 12, y: 4 } : { y: 4 }}>
-        <Text size="xs" color="secondary">{label}</Text>
+      <Column padding={pane ? { x: 6, y: 4 } : { y: 4 }}>
+        <Text size="2xs" color="secondary" style={styles.caps}>{label}</Text>
       </Column>
       {pane ? rows : <Rows>{rows}</Rows>}
     </Column>
   );
 }
 
+function LinesSkeleton(): ReactNode {
+  return (
+    <Column gap={4}>
+      {PLACEHOLDERS.map((width) => (
+        <Row key={width} align="center" minHeight={42} padding={{ x: 6, y: 9 }}>
+          <SkeletonLine width={width} />
+        </Row>
+      ))}
+    </Column>
+  );
+}
+
 function Body({ pane, selected }: { pane: boolean; selected: string | null }): ReactNode {
   const { data, error, refetch } = useChatsQuery();
-  const agents = useServersQuery();
-  const servers = agents.data ?? [];
   if (error !== null && data === undefined)
     return (
       <Column padding={pane ? { x: 12, top: 12 } : undefined}>
         <ErrorState title="Could not load the chats" text={queryError(error, 'metro.box did not answer.')} onRetry={refetch} />
       </Column>
     );
-  if (data === undefined || (agents.data === undefined && agents.error === null)) return <RowsSkeleton rows={4} pane={pane} trailing={false} />;
+  if (data === undefined) return pane ? <LinesSkeleton /> : <RowsSkeleton rows={4} leading={false} trailing />;
   if (data.length === 0)
     return pane ? (
       <Column padding={{ x: 12, top: 4 }}>
@@ -82,8 +113,8 @@ function Body({ pane, selected }: { pane: boolean; selected: string | null }): R
     );
   return (
     <Column gap={20}>
-      <Section label="Pinned" chats={data.filter((c) => c.pinned)} servers={servers} pane={pane} selected={selected} />
-      <Section label="Recent" chats={data.filter((c) => !c.pinned)} servers={servers} pane={pane} selected={selected} />
+      <Section label="Pinned" chats={data.filter((c) => c.pinned)} pane={pane} selected={selected} />
+      <Section label="Recent" chats={data.filter((c) => !c.pinned)} pane={pane} selected={selected} />
     </Column>
   );
 }

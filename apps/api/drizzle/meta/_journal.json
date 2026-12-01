@@ -260,6 +260,13 @@
       "when": 1794096000000,
       "tag": "0036_chat_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796140800000,
+      "tag": "0037_drop_workos_pictures",
+      "breakpoints": true
     }
   ]
 }

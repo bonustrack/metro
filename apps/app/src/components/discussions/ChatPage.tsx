@@ -41,7 +41,7 @@ import { queryError, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
 import { useIsNarrow } from '../../lib/media.js';
-import { AVATAR_SIZE, PAGE_PAD, PHONE_PAD } from '../ui/sizes.js';
+import { AVATAR_SIZE, PHONE_PAD } from '../ui/sizes.js';
 
 const faceOf = (server: Server | undefined, fallback: string): AgentFace => ({
   name: server === undefined ? 'Agent' : serverLabel(server),
@@ -51,8 +51,7 @@ const faceOf = (server: Server | undefined, fallback: string): AgentFace => ({
 
 const shownLength = (parts: readonly ChatPart[]): number => parts.reduce((n, part) => n + (part.type === 'text' ? part.text.length : 100), 0);
 
-const CHAT_WIDTH = 760;
-const CENTERED = { alignSelf: 'center' } as const;
+const GUTTER = 18;
 const PLACEHOLDER_WIDTH = 220;
 
 const hostOf = (server: Server | undefined): string | null => (server?.kind === 'box' ? server.host : null);
@@ -116,9 +115,9 @@ function TopBar({ chat, agent, worker, sideOpen, onSide }: TopBarProps): ReactNo
   const palette = useKitPalette();
   return (
     <Column background={palette.bg} border={{ bottom: side(palette.border) }} style={TOP_BAR}>
-      <Row align="center" gap={10} padding={{ x: 16, y: 10 }}>
+      <Row align="center" gap={10} padding={{ x: GUTTER, y: 10 }}>
         {worker === null ? <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} /> : <RoundButton ghost label="Back to the chat" icon="arrowLeft" onPress={() => { go({ kind: 'chat', id: chat.id }); }} />}
-        <Text size="md" fontWeight="semibold" numberOfLines={1} style={SHRINK}>{worker === null ? titleOf(chat) : worker.title}</Text>
+        <Text size="xl" numberOfLines={1} style={SHRINK}>{worker === null ? titleOf(chat) : worker.title}</Text>
         <Column weight={1} />
         <RoundButton ghost label={sideOpen ? 'Hide details' : 'Show details'} icon="sidebar" onPress={onSide} />
         <ChatMenu chat={chat} />
@@ -129,7 +128,7 @@ function TopBar({ chat, agent, worker, sideOpen, onSide }: TopBarProps): ReactNo
 
 function Intro({ chat, agent }: { chat: Chat; agent: AgentFace }): ReactNode {
   return (
-    <Column gap={14}>
+    <Column gap={14} padding={{ bottom: 12 }}>
       <AgentAvatar seed={agent.seed} src={agent.avatar} size={INTRO_AVATAR} />
       <Text size="2xl" fontWeight="semibold" selectable>{titleOf(chat)}</Text>
     </Column>
@@ -282,7 +281,6 @@ interface LayoutProps {
 }
 
 function ChatLayout({ narrow, sideOpen, top, main, dock, sidebar }: LayoutProps): ReactNode {
-  const pad = narrow ? PHONE_PAD : PAGE_PAD;
   return (
     <Row weight={1} align="start">
       <Column weight={1} minWidth={0} style={FILL}>
@@ -291,7 +289,7 @@ function ChatLayout({ narrow, sideOpen, top, main, dock, sidebar }: LayoutProps)
           <SidebarBody {...sidebar} />
         ) : (
           <Fragment>
-            <Column weight={1} gap={28} width="100%" maxWidth={CHAT_WIDTH + 2 * pad} padding={{ x: pad, top: 32, bottom: 24 }} style={CENTERED}>
+            <Column weight={1} gap={12} padding={{ x: GUTTER, top: 24, bottom: 24 }}>
               {main}
             </Column>
             {dock}

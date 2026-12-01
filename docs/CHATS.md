@@ -265,7 +265,9 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
 ## The page (`apps/app/src/components/discussions/`)
 
 - A **Chats** section in the rail (first, above Agents) and a tab on the phone. The list pane shows
-  Pinned then Recent; the organization's own address `#/<org>` is a new chat (the list on a phone),
+  Pinned then Recent (14 px capitals), each chat one line like Stage's and claude.ai's: the title, the
+  working or unread dot, and the time (`listTime`: the hour today, the weekday this week, else the
+  date), 42 px rows, no picture; the organization's own address `#/<org>` is a new chat (the list on a phone),
   so switching organizations lands there (`#/<org>/chat`, the address before 2026-11-27, still
   opens it), `#/<org>/chat/new/<agent>` starts one with an agent picked, `#/<org>/chat/<id>` is one
   chat. The agents list is `#/<org>/agents`. `chat` and `agents` are reserved slugs.
@@ -297,8 +299,9 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   Stop pressed while the message is still being handed to the box is sent as soon as the box has it.
   When a read brings the new message in before its post answered, the watch hands it to the box as
   soon as the send ticket arrives.
-- A chat page is one centred column of 760 px (an exception to the left-aligned pages, asked for on
-  2026-11-27, like ChatGPT). Replies render with the app's `MarkdownBlock`, like transcripts, except
+- A chat page is left-aligned with Stage's 18 px gutter from the middle pane's edge, header included
+  (2026-12-01; from 2026-11-27 it was a centred column of 760 px), 12 px between messages, Stage's
+  messenger numbers measured on stage.box. Replies render with the app's `MarkdownBlock`, like transcripts, except
   that **an image is never loaded**: it shows as a link with its alt text or address (`linkImages`),
   since a reply can carry text a connector brought in, and an image address would send data out. The
   composer is docked at the bottom of a chat page, flat and across the whole middle pane (the shell's
@@ -308,7 +311,8 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   message, the person's and the agent's, is a row like Stage's: picture (24 px, Stage's messenger
   `sm`), name, time, then the text. A person's picture is the one they uploaded, else the one their
   sign-in gave (`peopleOf`: `coalesce(avatar, picture)`, as the members list; before 2026-12-01 a chat
-  sent only the sign-in picture, so an uploaded one never showed).
+  sent only the sign-in picture, so an uploaded one never showed). A picture that fails to load shows
+  the person's or agent's generated pattern (`AgentAvatar`), never a gray circle.
 - A failed reply says so in plain words; the raw error shows only with technical details on.
 - Each message shows its time (24-hour, `3xs`, like Stage). Under an agent reply: Copy (its text,
   never its tool calls) and how long the reply ran (`ms`, measured on the box from start to end and
