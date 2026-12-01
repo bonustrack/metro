@@ -8,9 +8,12 @@ import { routedDaemon, routedSegment } from '../src/auth/daemon.js';
 import { installTestAccount, TEST_ORGANIZATION } from './account-fixture.js';
 import { clearAccount, storeAccount } from '../src/auth/account.js';
 import { forgetAgents, rememberAgents } from '../src/auth/agent-route.js';
+import { forgetOrganizations, rememberOrganizations } from '../src/auth/known-organizations.js';
+import { readItem } from '../src/platform.js';
 
 beforeEach(() => {
   clearAccount();
+  forgetOrganizations();
   noteRoutedOrganization(null);
 });
 
@@ -530,5 +533,30 @@ describe('the organization skills have their own addresses', () => {
     forgetAgents();
     expect(routedSegment('#/skills')).toBeNull();
     routeSelection('#/settings');
+  });
+});
+
+describe('an address into another of my organizations', () => {
+  test('opens that organization even when its page shares a name with an agent page', () => {
+    storeAccount({ ...installTestAccount(), organizationSlug: 'stage' });
+    for (const page of ['skills', 'skills/sources', 'connectors']) expect(splitOrganization(`#/anderra/${page}`)).toEqual({ organization: null, rest: `#/anderra/${page}` });
+    rememberOrganizations(['stage', 'anderra', null]);
+    for (const page of ['skills', 'skills/sources', 'connectors']) expect(splitOrganization(`#/anderra/${page}`)).toEqual({ organization: 'anderra', rest: `#/${page}` });
+    expect(splitOrganization('#/anderra/andy/approvals/abcde')).toEqual({ organization: 'anderra', rest: '#/andy/approvals/abcde' });
+  });
+
+  test('a slug that is none of my organizations stays an agent of the current one', () => {
+    storeAccount({ ...installTestAccount(), organizationSlug: 'stage' });
+    rememberOrganizations(['stage', 'anderra']);
+    expect(splitOrganization('#/emma/skills')).toEqual({ organization: null, rest: '#/emma/skills' });
+    expect(routeSelection('#/stage/emma/skills')).toEqual({ kind: 'skills', project: 'emma' });
+  });
+
+  test('the slugs are kept for a new tab, only valid ones, and a sign-out forgets them', () => {
+    rememberOrganizations(['anderra', 'mci', 'Not A Slug', 'skills', null, 'anderra']);
+    expect(JSON.parse(readItem('metro.organizations') ?? '[]')).toEqual(['anderra', 'mci']);
+    clearAccount();
+    expect(readItem('metro.organizations')).toBeNull();
+    expect(splitOrganization('#/anderra/skills')).toEqual({ organization: null, rest: '#/anderra/skills' });
   });
 });
