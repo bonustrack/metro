@@ -29,7 +29,7 @@ import { useDocumentTitle } from '../../lib/title.js';
 import { go } from '../../lib/nav.js';
 
 const MEMBER_NOTE = 'Only an admin of the organization can change the models.';
-const NO_ACCOUNT = 'Add a Claude subscription, ChatGPT, OpenRouter, Routeway, an Anthropic key or Amazon Bedrock first. Then choose the model every agent uses.';
+const NO_ACCOUNT = 'Add a Claude subscription, ChatGPT, Gemini, OpenRouter, Routeway, an Anthropic key or Amazon Bedrock first. Then choose the model every agent uses.';
 
 function useScope(list: OrgModels): RouteScope {
   const client = useQueryClient();

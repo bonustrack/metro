@@ -89,6 +89,14 @@ describe('a model over 95% of its usage is skipped', () => {
     expect(models(routesToTry(chainOf(opus(cfg), cfg, 'claude-opus-5-5'), NOW))).toEqual(['anthropic:claude-fable-5-1', 'openrouter:anthropic/claude-opus-5-5']);
   });
 
+  test('a window of one exact model skips only that model of the account', () => {
+    const gemini = makeConnection('gemini', { gemini: { accessToken: 'at', expiresAt: NOW + 3_600_000, project: 'p' } });
+    noteUsage(gemini.id, { windows: [window('Model, gemini-3-pro', 0.97), window('Model, gemini-3-pro-preview', 0.1)], note: null, at: new Date(NOW).toISOString() });
+    expect(holdOf({ connection: gemini, model: 'gemini-3-pro' }, NOW)).toEqual({ reason: 'Model, gemini-3-pro 97%', until: LATER });
+    expect(holdOf({ connection: gemini, model: 'gemini-3-pro-preview' }, NOW)).toBeNull();
+    expect(holdOf({ connection: gemini, model: 'gemini-3-flash' }, NOW)).toBeNull();
+  });
+
   test('the explicitly shared weekly limit blocks Fable despite its low model bucket', () => {
     const cfg = setup();
     const chain = chainOf(opus(cfg), cfg, 'claude-opus-5-5');

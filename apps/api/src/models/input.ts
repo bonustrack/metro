@@ -19,6 +19,7 @@ const LABELS: Record<ModelProvider, string> = {
   openrouter: 'OpenRouter',
   codex: 'Codex (ChatGPT)',
   routeway: 'Routeway',
+  gemini: 'Gemini (Google)',
 };
 const SUBSCRIPTION_LABEL = 'Claude subscription';
 
@@ -69,6 +70,15 @@ export function connectionArg(body: unknown): string | null {
   const id = parseId(raw);
   if (id === null) throw bad('connection must be a model connection id');
   return id;
+}
+
+export function pastedQuery(raw: string): URLSearchParams {
+  const text = raw.trim();
+  try {
+    return new URL(text).searchParams;
+  } catch {
+    return new URLSearchParams(text.replace(/^\?/, ''));
+  }
 }
 
 export function newModelRow(caller: Pick<Caller, 'owner'> & { userId: string }, provider: ModelProvider, label: string, at: string): ModelConnectionRow {

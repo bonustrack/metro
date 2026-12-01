@@ -38,15 +38,18 @@ function keyExtras(connection: ConnectionRow): string[] {
   return connection.provider === 'openrouter' && connection.zdr ? ['Zero data retention'] : [];
 }
 
+const signsIn = (connection: ConnectionRow): boolean => connection.subscription || connection.provider === 'codex' || connection.provider === 'gemini';
+
 export function accountLine(connection: ConnectionRow): AccountLine {
   if (connection.signedOut) return { text: signedOutLine(connection), bad: true };
-  if (connection.subscription || connection.provider === 'codex') return { text: [connection.account ?? 'Signed in', connection.plan ?? ''].filter((part) => part !== '').join(' · '), bad: false };
+  if (signsIn(connection)) return { text: [connection.account ?? 'Signed in', connection.plan ?? ''].filter((part) => part !== '').join(' · '), bad: false };
   return { text: ['Key saved', ...keyExtras(connection)].join(' · '), bad: false };
 }
 
 export function accountKind(connection: ConnectionRow): string {
   if (connection.subscription) return 'Claude subscription';
   if (connection.provider === 'codex') return 'ChatGPT';
+  if (connection.provider === 'gemini') return 'Google account';
   if (connection.provider === 'anthropic') return 'Anthropic key';
   return providerLabel(connection.provider);
 }
@@ -56,5 +59,6 @@ export const usesConnection = (route: ModelRoute | null, id: string): boolean =>
 export function signInTitle(connection: ConnectionRow): { title: string; subtitle: string } {
   if (connection.subscription) return { title: 'Paste a new token', subtitle: 'A new Claude subscription token, or another account' };
   if (connection.provider === 'codex') return { title: connection.signedOut ? 'Sign in' : 'Sign in again', subtitle: 'Another ChatGPT account, or renew access' };
+  if (connection.provider === 'gemini') return { title: connection.signedOut ? 'Sign in' : 'Sign in again', subtitle: 'Renew access to the Google account' };
   return { title: connection.signedOut ? 'Add a key' : 'Replace the key', subtitle: connection.provider === 'bedrock' ? 'The key and the AWS region' : 'Paste a new key from the provider' };
 }

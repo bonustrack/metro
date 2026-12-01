@@ -1,9 +1,10 @@
 import { isRecord } from '@metro-labs/core/is-record';
+import { availableModels, type Bases } from '@metro-labs/http/antigravity';
 import { userAgent } from './codex.js';
 import { OAUTH_BETA } from './forward.js';
 import type { Connection } from './model-config.js';
 import { openrouterKey } from './openrouter.js';
-import { anthropicUsage, clamp, creditsLeft, mergeUsage, openrouterUsage, PER_MINUTE, whenFrom, windowLabel, type Reported, type UsageWindow } from './usage.js';
+import { anthropicUsage, clamp, creditsLeft, mergeUsage, MODEL_SCOPE, noteUsage, openrouterUsage, PER_MINUTE, whenFrom, windowLabel, type Reported, type UsageWindow } from './usage.js';
 
 export const PROBE_EVERY_MS = 5 * 60_000;
 const PROBE_TIMEOUT_MS = 10_000;
@@ -17,6 +18,7 @@ export interface ProbeDeps {
   openrouterBase?: string;
   chatgptBase?: string;
   anthropicBase?: string;
+  geminiBase?: Bases;
 }
 
 const numberOf = (value: unknown): number | null => {
@@ -80,19 +82,36 @@ async function claudeProbe(conn: Connection, deps: ProbeDeps, now: Date): Promis
   return usage === null || usage.windows.every((w) => w.label === PER_MINUTE) ? null : usage;
 }
 
+async function geminiProbe(conn: Connection, deps: ProbeDeps, now: Date): Promise<Reported | null> {
+  if (conn.gemini === null) return null;
+  const models = await availableModels(conn.gemini, { bases: deps.geminiBase, fetchImpl: deps.fetchImpl });
+  const windows = models.flatMap((model): UsageWindow[] =>
+    model.remaining === null || model.remaining >= 1 ? [] : [{ label: `${MODEL_SCOPE}${model.id}`, used: clamp(1 - model.remaining), resetAt: whenFrom(model.resetAt, now), detail: null }],
+  );
+  return { windows, note: null, at: now.toISOString() };
+}
+
 async function reported(conn: Connection, deps: ProbeDeps, now: Date): Promise<Reported | null> {
+  if (conn.provider === 'gemini') return geminiProbe(conn, deps, now);
   if (conn.provider === 'openrouter') return conn.apiKey === '' ? null : openrouterUsage(await openrouterKey(conn.apiKey, deps.openrouterBase, deps.fetchImpl), now);
   if (conn.provider === 'codex') return chatgptProbe(conn, deps, now);
   if (conn.provider === 'anthropic') return claudeProbe(conn, deps, now);
   return null;
 }
 
-export const probes = (conn: Connection): boolean =>
-  (conn.provider === 'openrouter' && conn.apiKey !== '') || (conn.provider === 'codex' && conn.codex?.method === 'code') || (conn.provider === 'anthropic' && conn.claudeToken !== '');
+const PROBED: Partial<Record<Connection['provider'], (conn: Connection) => boolean>> = {
+  openrouter: (conn) => conn.apiKey !== '',
+  codex: (conn) => conn.codex?.method === 'code',
+  anthropic: (conn) => conn.claudeToken !== '',
+  gemini: (conn) => conn.gemini !== null,
+};
+
+export const probes = (conn: Connection): boolean => PROBED[conn.provider]?.(conn) === true;
 
 export async function probeUsage(conn: Connection, deps: ProbeDeps = {}, now = new Date()): Promise<boolean> {
   const usage = await reported(conn, deps, now);
   if (usage === null) return false;
-  mergeUsage(conn.id, usage);
+  if (conn.provider === 'gemini') noteUsage(conn.id, usage);
+  else mergeUsage(conn.id, usage);
   return true;
 }

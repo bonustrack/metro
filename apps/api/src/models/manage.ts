@@ -27,6 +27,7 @@ export async function roomFor(deps: ModelsDeps, owner: string): Promise<ModelCon
 
 function keyProvider(value: unknown): ModelProvider {
   if (value === 'codex') throw bad('Codex connects with a sign-in: use Continue with ChatGPT or Sign in with a code.');
+  if (value === 'gemini') throw bad('Gemini connects with a sign-in: use Sign in with Google.');
   if (!isModelProvider(value) || !KEY_PROVIDERS.includes(value)) throw bad(`provider must be one of ${KEY_PROVIDERS.join(', ')}`);
   return value;
 }
@@ -84,6 +85,7 @@ function plainChange(input: Record<string, unknown>): ModelChange {
 function keyEdit(key: Buffer, change: ModelChange, apiKey: string): (row: ModelConnectionRow) => ModelEdit {
   return (row) => {
     if (row.provider === 'codex') throw bad('Codex signs in with ChatGPT. Sign in again instead.');
+    if (row.provider === 'gemini') throw bad('Gemini signs in with Google. Sign in again instead.');
     const detail = modelDetailOf(row.detail);
     if (detail.subscription === true) throw bad('This connection holds a Claude subscription. Sign in again to replace its token.');
     delete detail.signedOut;

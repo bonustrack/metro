@@ -1,6 +1,6 @@
 import { readEffort, type RouteEffort } from '@metro-labs/core/effort';
 import { isRecord } from '@metro-labs/core/is-record';
-import { emptySetup, isProvider, type AuthKind, type ModelSetup, type Account, type Chain, type CodexAccess, type Connection, type Fallback, type Provider, type RouteSource } from './model-config.js';
+import { emptySetup, isProvider, type AuthKind, type ModelSetup, type Account, type Chain, type CodexAccess, type Connection, type Fallback, type GeminiAccess, type Provider, type RouteSource } from './model-config.js';
 
 interface DeliveredRoute {
   primary: Fallback | null;
@@ -57,19 +57,29 @@ function codexOf(raw: Record<string, unknown>): CodexAccess | null {
   return { method: raw.method, accessToken, expiresAt: numberOf(raw.expiresAt), accountId: maybe(raw.accountId) };
 }
 
+function geminiOf(raw: Record<string, unknown>): GeminiAccess | null {
+  const accessToken = text(raw.accessToken);
+  const project = text(raw.project);
+  return accessToken === '' || project === '' ? null : { accessToken, expiresAt: numberOf(raw.expiresAt), project };
+}
+
 interface Credential {
   apiKey: string;
   claudeToken: string;
   codex: CodexAccess | null;
+  gemini: GeminiAccess | null;
 }
+
+const NO_CREDENTIAL: Credential = { apiKey: '', claudeToken: '', codex: null, gemini: null };
 
 function credentialOf(provider: Provider, raw: unknown): Credential {
-  if (!isRecord(raw)) return { apiKey: '', claudeToken: '', codex: null };
-  if (provider === 'codex') return { apiKey: '', claudeToken: '', codex: codexOf(raw) };
-  return { apiKey: text(raw.apiKey), claudeToken: provider === 'anthropic' ? text(raw.claudeToken) : '', codex: null };
+  if (!isRecord(raw)) return NO_CREDENTIAL;
+  if (provider === 'codex') return { ...NO_CREDENTIAL, codex: codexOf(raw) };
+  if (provider === 'gemini') return { ...NO_CREDENTIAL, gemini: geminiOf(raw) };
+  return { ...NO_CREDENTIAL, apiKey: text(raw.apiKey), claudeToken: provider === 'anthropic' ? text(raw.claudeToken) : '' };
 }
 
-const AUTH_KINDS: readonly AuthKind[] = ['key', 'subscription', 'codex'];
+const AUTH_KINDS: readonly AuthKind[] = ['key', 'subscription', 'codex', 'gemini'];
 
 const authOf = (raw: unknown): AuthKind | null => AUTH_KINDS.find((kind) => kind === raw) ?? null;
 
@@ -77,7 +87,7 @@ export function deliveredConnection(raw: unknown): Connection | null {
   if (!isRecord(raw) || !isProvider(raw.provider)) return null;
   const id = text(raw.id);
   if (id === '') return null;
-  const { apiKey, claudeToken, codex } = credentialOf(raw.provider, raw.credential);
+  const { apiKey, claudeToken, codex, gemini } = credentialOf(raw.provider, raw.credential);
   return {
     id,
     provider: raw.provider,
@@ -88,9 +98,10 @@ export function deliveredConnection(raw: unknown): Connection | null {
     zdr: raw.zdr === true,
     revision: numberOf(raw.revision),
     codex,
+    gemini,
     claudeToken,
     account: accountOf(raw.account),
-    signedOut: typeof raw.signedOut === 'boolean' ? raw.signedOut : codex === null && apiKey === '' && claudeToken === '',
+    signedOut: typeof raw.signedOut === 'boolean' ? raw.signedOut : codex === null && gemini === null && apiKey === '' && claudeToken === '',
     auth: authOf(raw.auth),
   };
 }

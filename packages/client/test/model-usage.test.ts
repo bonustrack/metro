@@ -25,6 +25,15 @@ describe('usage for the selected model', () => {
     expect(usageLabel('Weekly', 'codex')).toBe('Weekly');
   });
 
+  test('a quota of one exact model counts only for that model, and reads as the model on the account page', () => {
+    const windows = [window('Model, gemini-3-pro', 0.97), window('Model, gemini-3-pro-preview', 0.1)];
+    expect(limitingWindow(modelWindows(windows, 'gemini', 'gemini-3-pro', NOW))).toMatchObject({ label: 'Model quota', used: 0.97 });
+    expect(limitingWindow(modelWindows(windows, 'gemini', 'gemini-3-pro-preview', NOW))?.used).toBe(0.1);
+    expect(modelWindows(windows, 'gemini', 'gemini-3-flash', NOW)).toEqual([]);
+    expect(usageLabel('Model, gemini-3-pro', 'gemini')).toBe('gemini-3-pro');
+    expect(missingUsage('gemini')).toContain('Google has not reported a quota');
+  });
+
   test('a model bucket can be the limiting window and 95% is not over the switch limit', () => {
     const limited = focus([window('Weekly', 0.4), window('Weekly, Fable 5.1', 0.95)]);
     expect(limited?.used).toBe(0.95);

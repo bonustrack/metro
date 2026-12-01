@@ -6,6 +6,7 @@ import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-h
 import { beginCodexLogin, finishCodexLogin } from './codex-login.js';
 import { beginDevice, pollDevice } from './codex-device.js';
 import type { Caller, ModelsDeps } from './deps.js';
+import { beginGeminiLogin, finishGeminiLogin } from './gemini-login.js';
 import { listConnectionModels } from './lists.js';
 import { createModel, deleteModel, deleteRoute, listModels, patchModel, putRoute } from './manage.js';
 import { beginOpenRouter, openRouterCallback } from './openrouter-login.js';
@@ -16,7 +17,21 @@ const PREFIX = '/api/models';
 const BODY_MAX = 64 * 1024;
 const TICKET_RE = /^[A-Za-z0-9_-]{43}$/;
 
-type Kind = 'collection' | 'usage' | 'windows' | 'route' | 'codex-login' | 'codex-callback' | 'codex-device' | 'codex-poll' | 'openrouter-login' | 'openrouter-callback' | 'connection' | 'models';
+type Kind =
+  | 'collection'
+  | 'usage'
+  | 'windows'
+  | 'route'
+  | 'codex-login'
+  | 'codex-callback'
+  | 'codex-device'
+  | 'codex-poll'
+  | 'openrouter-login'
+  | 'openrouter-callback'
+  | 'gemini-login'
+  | 'gemini-callback'
+  | 'connection'
+  | 'models';
 
 interface Target {
   kind: Kind;
@@ -34,6 +49,8 @@ const METHODS: Record<Kind, string[]> = {
   'codex-poll': ['GET'],
   'openrouter-login': ['POST'],
   'openrouter-callback': ['GET'],
+  'gemini-login': ['POST'],
+  'gemini-callback': ['POST'],
   connection: ['PATCH', 'DELETE'],
   models: ['GET'],
 };
@@ -47,6 +64,8 @@ const NAMED: Record<string, Kind> = {
   'codex/device': 'codex-device',
   'openrouter/login': 'openrouter-login',
   'openrouter/callback': 'openrouter-callback',
+  'gemini/login': 'gemini-login',
+  'gemini/callback': 'gemini-callback',
 };
 
 const MEMBER_READS = new Set(['GET collection', 'GET models', 'GET usage', 'GET windows']);
@@ -95,6 +114,8 @@ const ROUTES: Record<string, (c: Context) => Promise<unknown>> = {
   'POST codex-device': (c) => beginDevice(c.deps, c.caller, c.body),
   'GET codex-poll': (c) => pollDevice(c.deps, c.caller, c.id),
   'POST openrouter-login': (c) => beginOpenRouter(c.deps, c.caller, c.body),
+  'POST gemini-login': (c) => beginGeminiLogin(c.deps, c.caller, c.body),
+  'POST gemini-callback': (c) => finishGeminiLogin(c.deps, c.caller, c.body),
   'PATCH connection': (c) => patchModel(c.deps, c.caller, c.id, c.body),
   'DELETE connection': (c) => deleteModel(c.deps, c.caller, c.id),
   'GET models': (c) => listConnectionModels(c.deps, c.caller, c.id),

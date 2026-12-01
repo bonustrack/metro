@@ -30,7 +30,7 @@ export class SseParser {
   private pending = '';
 
   push(chunk: string): SseEvent[] {
-    this.pending += chunk;
+    this.pending += chunk.replaceAll('\r', '');
     const out: SseEvent[] = [];
     for (;;) {
       const at = this.pending.indexOf('\n\n');

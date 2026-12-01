@@ -1,6 +1,6 @@
 import { log } from '@metro-labs/core/log';
 import { lastServed } from './served.js';
-import { PER_MINUTE, usageOf, type UsageWindow } from './usage.js';
+import { MODEL_SCOPE, PER_MINUTE, usageOf, type UsageWindow } from './usage.js';
 import { bareModel, connectionOf, isSmallModel, notReady, primaryRoute, routeLabel, type Connection, type Fallback, type ModelSetup, type Route } from './model-config.js';
 
 export const USAGE_LIMIT = 0.95;
@@ -38,6 +38,7 @@ function scopeOf(label: string): string | null {
 function applies(window: UsageWindow, route: Route, now: number): boolean {
   if (window.used === null || window.label === PER_MINUTE) return false;
   if (window.resetAt !== null && Date.parse(window.resetAt) <= now) return false;
+  if (window.label.startsWith(MODEL_SCOPE)) return window.label.slice(MODEL_SCOPE.length) === route.model;
   const scope = scopeOf(window.label);
   return scope === null || route.model.toLowerCase().split(/[^a-z0-9]+/).includes(scope);
 }

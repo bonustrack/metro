@@ -95,9 +95,33 @@ test('0016 is journaled after 0015 and lets Routeway in without touching the con
     await refused(() => db.insert(modelConnections).values(connection('conn0000002', TEST_OWNER, { provider: 'routeway' })));
     await migrate(db, { migrationsFolder: DIR });
     await db.insert(modelConnections).values(connection('conn0000002', TEST_OWNER, { provider: 'routeway', label: 'Routeway' }));
-    await refused(() => db.insert(modelConnections).values(connection('conn0000003', TEST_OWNER, { provider: 'gemini' })));
+    await refused(() => db.insert(modelConnections).values(connection('conn0000003', TEST_OWNER, { provider: 'mistral' })));
     const rows = await db.select().from(modelConnections).orderBy(modelConnections.id);
     expect(rows.map((row) => [row.id, row.provider, row.secret, row.revision])).toEqual([['conn0000001', 'openrouter', 'v1.sealed', 3], ['conn0000002', 'routeway', null, 1]]);
+  } finally {
+    await client.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+}, PGLITE_START_MS);
+
+test('0040 is journaled after 0039 and lets Gemini in without touching the connections already stored', async () => {
+  const journal = JSON.parse(readFileSync(join(DIR, 'meta', '_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };
+  const entry = journal.entries.find((e) => e.idx === 40);
+  expect(entry).toMatchObject({ tag: '0040_gemini_provider' });
+  expect(entry?.when ?? 0).toBeGreaterThan(journal.entries.find((e) => e.idx === 39)?.when ?? Infinity);
+  const folder = mkdtempSync(join(tmpdir(), 'metro-gemini-'));
+  const client = new PGlite();
+  const db = drizzle(client, { schema });
+  try {
+    cpSync(DIR, folder, { recursive: true });
+    writeFileSync(join(folder, 'meta', '_journal.json'), JSON.stringify({ ...journal, entries: journal.entries.filter((e) => e.idx <= 39) }));
+    await migrate(db, { migrationsFolder: folder });
+    await db.insert(modelConnections).values(connection('conn0000001', TEST_OWNER, { provider: 'routeway', secret: 'v1.sealed', revision: 3 }));
+    await refused(() => db.insert(modelConnections).values(connection('conn0000002', TEST_OWNER, { provider: 'gemini' })));
+    await migrate(db, { migrationsFolder: DIR });
+    await db.insert(modelConnections).values(connection('conn0000002', TEST_OWNER, { provider: 'gemini', label: 'Gemini (Google)' }));
+    const rows = await db.select().from(modelConnections).orderBy(modelConnections.id);
+    expect(rows.map((row) => [row.id, row.provider, row.secret, row.revision])).toEqual([['conn0000001', 'routeway', 'v1.sealed', 3], ['conn0000002', 'gemini', null, 1]]);
   } finally {
     await client.close();
     rmSync(folder, { recursive: true, force: true });
@@ -119,7 +143,7 @@ describe('the model tables', () => {
   test('providers and host ids are checked, and the old import columns are gone', async () => {
     await held.db.insert(modelConnections).values(connection('conn0000001'));
     expect((await held.client.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'model_connections' AND column_name LIKE 'import%'")).rows).toEqual([]);
-    await refused(() => held.db.insert(modelConnections).values(connection('conn0000004', TEST_OWNER, { provider: 'gemini' })));
+    await refused(() => held.db.insert(modelConnections).values(connection('conn0000004', TEST_OWNER, { provider: 'mistral' })));
     await refused(() => held.db.execute(sql`INSERT INTO model_hosts (owner, chatgpt_host_id) VALUES ('org_x', 'not-a-urn')`));
   });
 

@@ -47,7 +47,7 @@ describe('what the Gateway page reads from the box', () => {
         { id: 'orA00000001', provider: 'openrouter', label: 'OpenRouter', model: 'openai/gpt-5.2', zdr: true, account: { email: null, plan: null, method: null } },
         { id: 'cdx00000001', provider: 'codex', label: 'ChatGPT', account: { email: 'less@x', plan: 'plus', method: 'chatgpt' }, signedOut: true },
         { id: 'antA0000001', provider: 'anthropic', label: 'Max plan', subscription: true, hasKey: false },
-        { id: 'gem00000001', provider: 'gemini', label: 'Gemini' },
+        { id: 'mis00000001', provider: 'mistral', label: 'Mistral' },
         'nope',
       ],
       usage: { 'orA00000001': READING },
@@ -116,7 +116,7 @@ describe('what the Gateway page reads from the box', () => {
     expect(() => toModelSettings({ route: null, connections: [] })).toThrow(/unexpected/);
     expect(() => toModelSettings({ route: { primary: { connection: 'a', model: 'm' }, fallbacks: [] }, connections: [] })).toThrow(/unexpected/);
     expect(() => toModelSettings({ route: '' })).toThrow(/unexpected/);
-    expect(PROVIDERS.map((p) => p.id)).toEqual(['anthropic', 'bedrock', 'openrouter', 'codex', 'routeway']);
+    expect(PROVIDERS.map((p) => p.id)).toEqual(['anthropic', 'bedrock', 'openrouter', 'codex', 'routeway', 'gemini']);
   });
 
   test('a route needs a primary, and every fallback needs a named model', () => {
@@ -139,6 +139,10 @@ describe('what the Gateway page reads from the box', () => {
     expect(providerTooNew(main('an1'), rows, '0.1.0-beta.100')).toBeNull();
     expect(providerTooNew(main('rw1'), rows, null)).toBeNull();
     expect(providerTooNew(null, rows, '0.1.0-beta.311')).toBeNull();
+    const google = [{ id: 'gm1', provider: 'gemini', account: { email: 'less@x', plan: 'Google AI Pro' } }].flatMap((raw) => toConnection(raw) ?? []);
+    expect(google[0]).toMatchObject({ provider: 'gemini', hasKey: false, account: 'less@x', plan: 'Google AI Pro' });
+    expect(providerTooNew(main('gm1'), google, '0.1.0-beta.346')?.label).toBe('Gemini (Google)');
+    expect(providerTooNew(main('gm1'), google, '0.1.0-beta.347')).toBeNull();
   });
 
   test('sync is a POST on the selected box', async () => {

@@ -54,7 +54,7 @@ function parsed(raw: string): Record<string, unknown> {
   }
 }
 
-export async function tokenCall(url: string, sent: Encoded, fetchImpl: FetchLike): Promise<Record<string, unknown>> {
+export async function tokenCall(url: string, sent: Encoded, fetchImpl: FetchLike, who = 'OpenAI'): Promise<Record<string, unknown>> {
   const res = await fetchImpl(url, {
     method: 'POST',
     headers: { 'content-type': sent.type, accept: 'application/json' },
@@ -64,7 +64,7 @@ export async function tokenCall(url: string, sent: Encoded, fetchImpl: FetchLike
   });
   const raw = await res.text();
   const body = parsed(raw);
-  if (!res.ok) throw new CodexTokenError(`OpenAI refused the token request (${String(res.status)}): ${errorText(body, raw)}`, res.status, errorCode(body));
+  if (!res.ok) throw new CodexTokenError(`${who} refused the token request (${String(res.status)}): ${errorText(body, raw)}`, res.status, errorCode(body));
   return body;
 }
 
@@ -74,10 +74,10 @@ export interface Grant {
   expiresAt: number;
 }
 
-export function grantOf(body: Record<string, unknown>, keptRefresh: string, now: number): Grant {
+export function grantOf(body: Record<string, unknown>, keptRefresh: string, now: number, who = 'OpenAI'): Grant {
   const accessToken = nonEmpty(body.access_token) ?? '';
   const refreshToken = nonEmpty(body.refresh_token) ?? keptRefresh;
-  if (accessToken === '' || refreshToken === '') throw new CodexTokenError('OpenAI returned no usable tokens; sign in again', 502, '');
+  if (accessToken === '' || refreshToken === '') throw new CodexTokenError(`${who} returned no usable tokens; sign in again`, 502, '');
   const ttl = typeof body.expires_in === 'number' && body.expires_in > 0 ? body.expires_in * 1000 : DEFAULT_TTL_MS;
   return { accessToken, refreshToken, expiresAt: now + ttl };
 }

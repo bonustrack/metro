@@ -48,8 +48,9 @@ import {
 import { currentAttempt, type OnCall } from './attempts.js';
 import { measured } from './measure.js';
 import { NAMED_MODELS, namedChoice, WORKERS, type Chosen } from './named.js';
-import { helperSetup, notReady, pinnedRoute, resolveRoute, routeLabel, type Connection, type ModelSetup, type Route } from './model-config.js';
+import { helperSetup, modelsBody, notReady, pinnedRoute, resolveRoute, routeLabel, type Connection, type ModelSetup, type Provider, type Route } from './model-config.js';
 import { codexMessages, forgetCacheRefusals, type CodexDeps } from './codex.js';
+import { geminiMessages, type GeminiDeps } from './gemini.js';
 import { countTokens } from './subscription.js';
 import { OPENROUTER_BASE } from './openrouter.js';
 import { noteRoutewayRefusal, refusedWithPage, ROUTEWAY_BASE, routewayBody, routewayHeaders } from './routeway.js';
@@ -74,6 +75,7 @@ export interface ModelDeps {
   openrouterBase?: string;
   routewayBase?: string;
   codex?: Partial<CodexDeps>;
+  gemini?: Partial<GeminiDeps>;
   onCall?: OnCall;
   scope?: string;
   named?: boolean;
@@ -100,22 +102,6 @@ const keyOf = (req: IncomingMessage): string => {
   const raw = req.headers['x-metro-key'];
   return (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? '';
 };
-
-function routesOf(setup: ModelSetup): Route[] {
-  return [...(setup.primary === null ? [] : [setup.primary]), ...setup.fallbacks].flatMap((ref) => {
-    const conn = setup.connections.find((c) => c.id === ref.connection);
-    const model = ref.model === '' ? (conn?.model ?? '') : ref.model;
-    return conn === undefined || model === '' ? [] : [{ connection: conn, model }];
-  });
-}
-
-function modelsBody(setup: ModelSetup): Record<string, unknown> {
-  const listed = routesOf(setup)
-    .filter((r) => r.connection.provider !== 'anthropic')
-    .map((r) => ({ id: routeLabel(r), display_name: `${r.connection.label} · ${r.model}`, description: 'Through metro' }));
-  const data = listed.filter((m, at) => listed.findIndex((o) => o.id === m.id) === at);
-  return { data, has_more: false, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null };
-}
 
 const noRoute = (): never => {
   throw new GatewayError(503, 'api_error', NO_ROUTE);
@@ -267,6 +253,16 @@ async function toCodex(req: IncomingMessage, res: ServerResponse, ask: Request, 
   await codexMessages(req, res, codexAsk, route.connection, { refresh: noRefresh, ...deps.codex }, watchUpstream(res));
 }
 
+async function toGemini(req: IncomingMessage, res: ServerResponse, ask: Request, route: Route, deps: ModelDeps): Promise<void> {
+  if (ask.path === COUNT) {
+    countTokens(res, ask.body);
+    return;
+  }
+  await geminiMessages(req, res, { body: ask.body, model: route.model }, route.connection, { refresh: noRefresh, ...deps.gemini }, watchUpstream(res));
+}
+
+const TRANSLATED: Partial<Record<Provider, typeof toCodex>> = { codex: toCodex, gemini: toGemini };
+
 function shapedFor(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, kind: RequestKind): Record<string, unknown> {
   const effort = plannedEffort(req, sent, setup.effort, kind);
   return effort === null ? sent : withEffort(sent, effort);
@@ -309,8 +305,9 @@ async function attempt(req: IncomingMessage, res: ServerResponse, ask: Request, 
     await toOpenRouter(req, res, body, route, deps);
     return;
   }
-  if (conn.provider === 'codex') {
-    await toCodex(req, res, ask, route, deps);
+  const translated = TRANSLATED[conn.provider];
+  if (translated !== undefined) {
+    await translated(req, res, ask, route, deps);
     return;
   }
   const shaped: Shaped = { raw: bytesOf(ask.raw, ask.parsed, ask.sent), sent: ask.sent, shaped: body, bind: true };

@@ -14,6 +14,7 @@ const LONELY = 'remote00002';
 const CONN = 'conn0000001';
 const CONN_KEY = 'sk-ant-api-test-0001';
 const CODEX = 'conn0000002';
+const GEMINI = 'conn0000003';
 
 interface Seen {
   model: string;
@@ -33,6 +34,11 @@ function answer(req: IncomingMessage, res: ServerResponse): void {
     if (req.url === '/responses') {
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       res.end(['{"type":"response.created","response":{"id":"resp_1"}}', '{"type":"response.completed","response":{"id":"resp_1","usage":{"input_tokens":5,"output_tokens":1}}}'].map((data) => `data: ${data}\n\n`).join(''));
+      return;
+    }
+    if ((req.url ?? '').startsWith('/v1internal:')) {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.end(`data: ${JSON.stringify({ response: { candidates: [{ content: { parts: [{ text: 'from gemini' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 1 } } })}\n\n`);
       return;
     }
     if (model === 'claude-broken') {
@@ -85,7 +91,7 @@ beforeEach(async () => {
   await addConnection(held.db, CONN, 'anthropic', { kind: 'key', apiKey: CONN_KEY });
   await setRoute(held.db, { primary: { connection: CONN, model: 'claude-sonnet-5-5' }, fallbacks: [] });
   await setRoute(held.db, { primary: { connection: CONN, model: 'claude-broken' }, fallbacks: [] }, LONELY);
-  app = await startApp(held.db, { anthropicBase: upstream.base, codex: { base: upstream.base } });
+  app = await startApp(held.db, { anthropicBase: upstream.base, codex: { base: upstream.base }, gemini: { base: upstream.base } });
 });
 
 afterEach(async () => {
@@ -228,6 +234,22 @@ describe('a Codex call that asks no effort', () => {
       ['codex', 'external', 'ok', 'xhigh'],
       ['codex', 'main', 'ok', 'low'],
     ]);
+  });
+});
+
+describe('a Google account', () => {
+  test('a Gemini step goes out with the stored token and project, and is recorded without content', async () => {
+    await addConnection(held.db, GEMINI, 'gemini', { kind: 'gemini', accessToken: 'ya29.gem-at-1', refreshToken: '1//gem-rt-1', expiresAt: Date.now() + 3_600_000, project: 'assigned-project-1' }, 'gemini-3-pro');
+    await held.client.exec('DELETE FROM "model_routes"');
+    await setRoute(held.db, { primary: { connection: GEMINI, model: 'gemini-3-pro' }, fallbacks: [] });
+    const res = await ask({ 'x-api-key': gatewayKey.key }, 'metro');
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('from gemini');
+    const sent = seen.at(-1);
+    expect(sent?.headers.authorization).toBe('Bearer ya29.gem-at-1');
+    expect(sent?.headers['x-api-key']).toBeUndefined();
+    expect(JSON.parse(sent?.body ?? '{}')).toMatchObject({ model: 'gemini-3-pro', project: 'assigned-project-1', userAgent: 'antigravity' });
+    expect((await rows()).map((r) => [r.provider, r.model, r.kind, r.outcome, r.inputTokens, r.outputTokens, r.costMicros])).toEqual([['gemini', 'gemini-3-pro', 'external', 'ok', 5, 1, null]]);
   });
 });
 

@@ -1,6 +1,6 @@
 import type { RouteEffort } from '@metro-labs/core/effort';
 
-export const PROVIDERS = ['anthropic', 'bedrock', 'openrouter', 'codex', 'routeway'] as const;
+export const PROVIDERS = ['anthropic', 'bedrock', 'openrouter', 'codex', 'routeway', 'gemini'] as const;
 export type Provider = (typeof PROVIDERS)[number];
 export type CodexMethod = 'chatgpt' | 'code';
 export type RouteSource = 'agent' | 'organization';
@@ -10,6 +10,12 @@ export interface CodexAccess {
   accessToken: string;
   expiresAt: number;
   accountId: string | null;
+}
+
+export interface GeminiAccess {
+  accessToken: string;
+  expiresAt: number;
+  project: string;
 }
 
 export interface Account {
@@ -28,13 +34,14 @@ export interface Connection {
   zdr: boolean;
   revision: number;
   codex: CodexAccess | null;
+  gemini: GeminiAccess | null;
   claudeToken: string;
   account: Account;
   signedOut: boolean;
   auth?: AuthKind | null;
 }
 
-export type AuthKind = 'key' | 'subscription' | 'codex';
+export type AuthKind = 'key' | 'subscription' | 'codex' | 'gemini';
 
 export interface Fallback {
   connection: string;
@@ -62,7 +69,9 @@ export interface Route {
 
 export const CODEX_SIGN_IN = "Codex is not signed in: sign in again on the organization's Gateway page.";
 
-const PREFIX_RE = /^(anthropic|bedrock|openrouter|codex|routeway):(.+)$/;
+export const GEMINI_SIGN_IN = "Gemini is not signed in: sign in again on the organization's Gateway page.";
+
+const PREFIX_RE = /^(anthropic|bedrock|openrouter|codex|routeway|gemini):(.+)$/;
 const SMALL_RE = /haiku/i;
 
 export const isProvider = (value: unknown): value is Provider => typeof value === 'string' && (PROVIDERS as readonly string[]).includes(value);
@@ -100,6 +109,10 @@ const CHECKS: Record<Provider, Check[]> = {
     [(r) => r.connection.apiKey === '', "Routeway has no API key: add it on the organization's Gateway page.", 'credential'],
     [(r) => r.model === '', "Routeway needs a model id: choose one on the organization's Gateway page.", 'setup'],
   ],
+  gemini: [
+    [(r) => r.connection.gemini === null, GEMINI_SIGN_IN, 'credential'],
+    [(r) => r.model === '', "Gemini needs a model id: choose one on the organization's Gateway page.", 'setup'],
+  ],
 };
 
 export const notReady = (route: Route): string | null => CHECKS[route.connection.provider].find(([missing]) => missing(route))?.[1] ?? null;
@@ -117,6 +130,7 @@ const DEFAULTS: Record<Provider, (requested: string, model: string) => string> =
   bedrock: (requested, model) => (model === '' ? requested : model),
   codex: (requested, model) => (requested.startsWith('gpt-') ? requested : model),
   routeway: (_requested, model) => model,
+  gemini: (requested, model) => (requested.startsWith('gemini-') ? requested : model),
   anthropic: (requested, model) => (model === '' || isSmallModel(requested) ? requested : model),
 };
 
@@ -158,4 +172,20 @@ export const routeLabel = (route: Route): string =>
 export function runnerModel(setup: ModelSetup): string | null {
   const primary = primaryRoute(setup);
   return primary === null || primary.model === '' ? null : routeLabel(primary);
+}
+
+function routesOf(setup: ModelSetup): Route[] {
+  return [...(setup.primary === null ? [] : [setup.primary]), ...setup.fallbacks].flatMap((ref) => {
+    const conn = setup.connections.find((c) => c.id === ref.connection);
+    const model = ref.model === '' ? (conn?.model ?? '') : ref.model;
+    return conn === undefined || model === '' ? [] : [{ connection: conn, model }];
+  });
+}
+
+export function modelsBody(setup: ModelSetup): Record<string, unknown> {
+  const listed = routesOf(setup)
+    .filter((r) => r.connection.provider !== 'anthropic')
+    .map((r) => ({ id: routeLabel(r), display_name: `${r.connection.label} · ${r.model}`, description: 'Through metro' }));
+  const data = listed.filter((m, at) => listed.findIndex((o) => o.id === m.id) === at);
+  return { data, has_more: false, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null };
 }

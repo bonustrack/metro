@@ -1,22 +1,37 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { ModelConnectionRow } from '@metro-labs/connectors/db/models';
-import { codexStale, refreshModelConnection } from '@metro-labs/connectors/model-refresh';
-import { modelDetailOf, openModelSecret, type CodexSecret, type ModelSecret } from '@metro-labs/connectors/model-secret';
+import { refreshModelConnection, tokenStale } from '@metro-labs/connectors/model-refresh';
+import { modelDetailOf, openModelSecret, type CodexSecret, type GeminiSecret, type ModelSecret } from '@metro-labs/connectors/model-secret';
 import { modelKey, refreshDeps, type Caller, type ModelsDeps } from './deps.js';
 import { learnCodexVersion } from './codex-version.js';
 import type { ListedModel } from '@metro-labs/connectors/model-lists';
 import { fingerprint } from './list-cache.js';
-import { anthropicModels, bedrockModels, codexModels, KNOWN_CLAUDE, openrouterModels, subscriptionModels } from './provider-lists.js';
+import { anthropicModels, bedrockModels, codexModels, geminiModels, KNOWN_CLAUDE, openrouterModels, subscriptionModels } from './provider-lists.js';
 import { routewayModels } from '@metro-labs/connectors/model-lists';
 
-const SIGNED_OUT = 'This Codex connection is signed out. Sign in again on the Gateway page.';
+const signedOut = (name: string): ApiError => new ApiError(`This ${name} connection is signed out. Sign in again on the Gateway page.`, 400);
+
+async function freshSecret(deps: ModelsDeps, key: Buffer, row: ModelConnectionRow): Promise<ModelSecret | null> {
+  const current = tokenStale(key, row, deps.now()) ? await refreshModelConnection(refreshDeps(deps, key), row.owner, row.id) : row;
+  return modelDetailOf(current.detail).signedOut === true ? null : openModelSecret(key, current);
+}
 
 async function freshCodex(deps: ModelsDeps, key: Buffer, row: ModelConnectionRow): Promise<CodexSecret> {
-  const current = codexStale(key, row, deps.now()) ? await refreshModelConnection(refreshDeps(deps, key), row.owner, row.id) : row;
-  const secret = modelDetailOf(current.detail).signedOut === true ? null : openModelSecret(key, current);
-  if (secret?.kind !== 'codex') throw new ApiError(SIGNED_OUT, 400);
+  const secret = await freshSecret(deps, key, row);
+  if (secret?.kind !== 'codex') throw signedOut('Codex');
   return secret;
+}
+
+async function freshGemini(deps: ModelsDeps, key: Buffer, row: ModelConnectionRow): Promise<GeminiSecret> {
+  const secret = await freshSecret(deps, key, row);
+  if (secret?.kind !== 'gemini') throw signedOut('Gemini');
+  return secret;
+}
+
+async function geminiList(deps: ModelsDeps, key: Buffer, row: ModelConnectionRow): Promise<ListedModel[]> {
+  const secret = await freshGemini(deps, key, row);
+  return deps.lists.get(`gemini:${row.id}:${fingerprint(secret.project)}`, () => geminiModels(secret, deps.fetch));
 }
 
 async function codexList(deps: ModelsDeps, key: Buffer, row: ModelConnectionRow): Promise<ListedModel[]> {
@@ -57,5 +72,6 @@ export async function listConnectionModels(deps: ModelsDeps, caller: Caller, id:
   if (row.provider === 'openrouter') return { models: await deps.lists.get('openrouter', () => openrouterModels(deps.fetch)) };
   if (row.provider === 'routeway') return { models: await deps.lists.get('routeway', () => routewayModels(deps.fetch)) };
   if (row.provider === 'codex') return { models: await codexList(deps, key, row) };
+  if (row.provider === 'gemini') return { models: await geminiList(deps, key, row) };
   return { models: await keyedList(deps, key, row) };
 }

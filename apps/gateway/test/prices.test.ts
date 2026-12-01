@@ -22,7 +22,7 @@ const call = (over: Partial<AttemptCall> = {}): AttemptCall => ({
   ...over,
 });
 
-const conn = (over: Partial<Connection> = {}): Connection => ({ id: 'conn0000001', provider: 'anthropic', label: 'Anthropic', model: '', region: '', zdr: false, revision: 1, apiKey: 'sk-ant-key', claudeToken: '', codex: null, account: { email: null, plan: null, method: null }, signedOut: false, ...over });
+const conn = (over: Partial<Connection> = {}): Connection => ({ id: 'conn0000001', provider: 'anthropic', label: 'Anthropic', model: '', region: '', zdr: false, revision: 1, apiKey: 'sk-ant-key', claudeToken: '', codex: null, gemini: null, account: { email: null, plan: null, method: null }, signedOut: false, ...over });
 
 const noRouteway = new RoutewayPrices(() => Promise.reject(new Error('offline')));
 

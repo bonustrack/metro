@@ -5,8 +5,9 @@ import { METRO_VERSION } from '@metro-labs/core/version';
 import type { NewModelCall } from '@metro-labs/connectors/db/model-calls';
 import type { AttemptCall } from '@metro-labs/inference/attempts';
 import type { CodexDeps } from '@metro-labs/inference/codex';
+import type { GeminiDeps } from '@metro-labs/inference/gemini';
 import { answerModels, type ModelDeps } from '@metro-labs/inference/gateway';
-import type { ModelSetup } from '@metro-labs/inference/model-config';
+import type { Connection, ModelSetup } from '@metro-labs/inference/model-config';
 import { dropCredentials, keyOf, type Caller, type CallerOf } from './callers.js';
 import { costMicros, type RoutewayPrices } from './prices.js';
 import type { CallLog } from './recorder.js';
@@ -18,7 +19,10 @@ const PATHS = new Set([MESSAGES, '/v1/messages/count_tokens', '/v1/models']);
 const MODEL_MAX = 256;
 const NO_KEY = 'A Metro access key with the Gateway scope, or the agent token of a Metro, is required (x-api-key or Authorization: Bearer mcp_...). A revoked key no longer works.';
 
-export type Upstreams = Pick<ModelDeps, 'anthropicBase' | 'bedrockBase' | 'openrouterBase' | 'routewayBase'> & { codex?: Omit<Partial<CodexDeps>, 'refresh' | 'caller'> };
+export type Upstreams = Pick<ModelDeps, 'anthropicBase' | 'bedrockBase' | 'openrouterBase' | 'routewayBase'> & {
+  codex?: Omit<Partial<CodexDeps>, 'refresh' | 'caller'>;
+  gemini?: Omit<Partial<GeminiDeps>, 'refresh'>;
+};
 
 export interface GatewayAppDeps {
   callerOf: CallerOf;
@@ -126,14 +130,16 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
     res.once('close', () => {
       if (attempts === 0 && res.statusCode === 503) deps.calls.add(noRouteRow(caller, deps.now()));
     });
-  const { codex, ...bases } = deps.upstreams ?? {};
+  const { codex, gemini, ...bases } = deps.upstreams ?? {};
+  const refresh = (conn: Connection): Promise<Connection | null> => deps.setups.refresh(caller, conn);
   answerModels(req, res, path, {
     ...bases,
     setup: () => setup,
     onCall,
     scope: `${caller.owner}\n${caller.agent}`,
     named: caller.origin === 'key',
-    codex: { ...codex, refresh: (conn) => deps.setups.refresh(caller, conn), caller: threadOf(caller) },
+    codex: { ...codex, refresh, caller: threadOf(caller) },
+    gemini: { ...gemini, refresh },
   });
 }
 

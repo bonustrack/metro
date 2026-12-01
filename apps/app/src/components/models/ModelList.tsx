@@ -95,7 +95,7 @@ function Lists({ list, pane, pick }: { list: OrgModels; pane: boolean; pick: Mod
         <Item title="Usage" subtitle={USAGE_LINE} leading={<RouteMark icon="chart" />} href={usage} />
         <Item title="Default route" subtitle={routeSummary(list.default)} leading={<RouteMark />} value={count === null ? undefined : agentsWord(count)} href={href} />
       </Group>
-      <Group label="Accounts" note={accounts.length === 0 ? 'No account yet. Add a Claude subscription, ChatGPT, OpenRouter, Routeway, an Anthropic key or Amazon Bedrock.' : undefined}>{accounts}</Group>
+      <Group label="Accounts" note={accounts.length === 0 ? 'No account yet. Add a Claude subscription, ChatGPT, Gemini, OpenRouter, Routeway, an Anthropic key or Amazon Bedrock.' : undefined}>{accounts}</Group>
     </Column>
   );
 }
