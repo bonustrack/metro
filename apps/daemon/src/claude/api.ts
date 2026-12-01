@@ -5,6 +5,7 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { isRecord } from '@metro-labs/core/is-record';
 import { githubSkillsAnswer } from './github-api.js';
 import { githubSkills, type GitHubSkills } from './github-skills.js';
+import { orgSkills, type OrgSkills, type OrgSkillsView } from './org-skills.js';
 import { listClaudeSettings, SETTINGS_MAX, writeClaudeSettings } from './settings.js';
 import {
   createClaudeSkill,
@@ -49,6 +50,7 @@ const PAGE_MAX = 500;
 export interface ClaudeApiDeps extends SetupApiDeps {
   dir?: () => string;
   skillSource?: GitHubSkills;
+  orgSkills?: Pick<OrgSkills, 'view' | 'requested'>;
   hidden?: (session: string) => boolean;
 }
 
@@ -143,7 +145,7 @@ async function created(req: IncomingMessage, path: string, dir: string): Promise
   return createClaudeSkill(body.name, typeof body.text === 'string' ? body.text : undefined, dir);
 }
 
-const ADMIN_ONLY = /^\/api\/claude\/(session|setup|skill-source)(\/|$)/;
+const ADMIN_ONLY = /^\/api\/claude\/(session|setup|skill-source|skills\/sync)(\/|$)/;
 const SESSION = 'session';
 const SETUP = 'setup';
 
@@ -200,17 +202,31 @@ const SINGLETONS: Record<string, (req: IncomingMessage, deps: ClaudeApiDeps) => 
   [SETUP]: setupAnswer,
 };
 
-function skillsAnswer(req: IncomingMessage, path: string, search: string, dir: string, source: GitHubSkills): unknown {
+const NO_ORG: OrgSkillsView = { set: null, skills: [], loadedAt: null, problem: null, imported: null };
+
+async function orgSync(org: ClaudeApiDeps['orgSkills']): Promise<{ org: OrgSkillsView }> {
+  await org?.requested();
+  return { org: org?.view() ?? NO_ORG };
+}
+
+function skillsListing(dir: string, source: GitHubSkills, org: OrgSkillsView): unknown {
+  const listing = source.listing();
+  return { skills: [...listClaudeSkills(dir), ...listing.rows], skillSource: listing.skillSource, org };
+}
+
+function githubSkillAnswer(req: IncomingMessage, item: string, source: GitHubSkills): unknown {
+  if (req.method !== 'GET') throw new ApiError('GitHub skills are read-only here. Edit the repository or remove its source.', 409);
+  return source.read(item);
+}
+
+const orgOf = (deps: ClaudeApiDeps): ClaudeApiDeps['orgSkills'] => deps.orgSkills ?? orgSkills() ?? undefined;
+
+function skillsAnswer(req: IncomingMessage, path: string, search: string, dir: string, deps: ClaudeApiDeps): unknown {
   const segments = parts(path);
-  if (req.method === 'GET' && segments.length === 1) {
-    const listing = source.listing();
-    return { skills: [...listClaudeSkills(dir), ...listing.rows], skillSource: listing.skillSource };
-  }
-  const item = decodeURIComponent(segments[1] ?? '');
-  if (segments.length === 2 && item.startsWith('github:')) {
-    if (req.method !== 'GET') throw new ApiError('GitHub skills are read-only here. Edit the repository or remove its source.', 409);
-    return source.read(item);
-  }
+  if (req.method === 'GET' && segments.length === 1) return skillsListing(dir, sourceOf(deps), orgOf(deps)?.view() ?? NO_ORG);
+  const item = segments.length === 2 ? decodeURIComponent(segments[1] ?? '') : '';
+  if (req.method === 'POST' && item === 'sync') return orgSync(orgOf(deps));
+  if (item.startsWith('github:')) return githubSkillAnswer(req, item, sourceOf(deps));
   return fileAnswer(req, path, search, dir);
 }
 
@@ -226,7 +242,7 @@ function routed(req: IncomingMessage, path: string, search: string, deps: Claude
   const dir = (deps.dir ?? claudeDir)();
   const [head = '', item = ''] = parts(path);
   if (head === 'skill-source' && parts(path).length === 1) return githubSkillsAnswer(req, deps.skillSource);
-  if (head === 'skills') return skillsAnswer(req, path, search, dir, sourceOf(deps));
+  if (head === 'skills') return skillsAnswer(req, path, search, dir, deps);
   if (item === '') return collection(req, head, search, dir, deps);
   return fileAnswer(req, path, search, dir);
 }

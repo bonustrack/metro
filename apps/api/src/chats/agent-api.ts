@@ -4,10 +4,9 @@ import { newId, parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
-import { apiFailure, readBodyBytes, sendJson } from '@metro-labs/http/api-http';
-import { AgentKeyMissing, refuseBrowser, type AgentAuth } from '@metro-labs/connectors/agent-auth';
-import type { AgentKeyRow, AgentKeyStore } from '@metro-labs/connectors/db/agent-keys';
-import type { AgentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
+import { sendJson } from '@metro-labs/http/api-http';
+import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
+import { agentFailure, signedRequest, type AgentRequestDeps } from '../agent-request.js';
 import { appendMessage, chatOf, messageOf, replaceReply, replyOf } from '../db/chats.js';
 import { sealBody } from './model.js';
 import { keysOf, type ChatsDeps } from './read.js';
@@ -15,26 +14,7 @@ import { keysOf, type ChatsDeps } from './read.js';
 const PATH = '/api/agents/chats/reply';
 const BODY_MAX = 640 * 1024;
 
-export interface AgentChatsDeps extends ChatsDeps {
-  identities: Pick<AgentKeyStore, 'find'>;
-  nonces: AgentNonceStore;
-  auth: AgentAuth;
-}
-
-async function signed(req: IncomingMessage, deps: AgentChatsDeps): Promise<{ identity: AgentKeyRow; body: unknown }> {
-  refuseBrowser(req);
-  const bytes = await readBodyBytes(req, BODY_MAX);
-  const proof = deps.auth.proofOf(req);
-  const identity = await deps.identities.find(proof.keyId);
-  if (identity === null) throw new AgentKeyMissing();
-  deps.auth.accept(req, bytes, proof, identity.signingKey, identity.owner);
-  await deps.nonces.consume(proof, identity.owner);
-  try {
-    return { identity, body: JSON.parse(bytes.toString('utf8')) as unknown };
-  } catch {
-    throw new ApiError('the body must be JSON', 400);
-  }
-}
+export type AgentChatsDeps = ChatsDeps & AgentRequestDeps;
 
 function replyInput(body: unknown): { reply: ChatReply; chatId: string; messageId: string } {
   const input = isRecord(body) ? body : {};
@@ -71,14 +51,13 @@ export function handleAgentChatsRequest(req: IncomingMessage, res: ServerRespons
     sendJson(req, res, 405, { error: 'method not allowed' });
     return true;
   }
-  signed(req, deps)
+  signedRequest(req, deps, BODY_MAX)
     .then(({ identity, body }) => saveReply(deps, identity, body))
     .then((result) => {
       sendJson(req, res, 200, result);
     })
     .catch((err: unknown) => {
-      if (err instanceof AgentKeyMissing) sendJson(req, res, err.status, { error: err.message, code: 'agent_key_missing' });
-      else apiFailure(req, res, err, 'agent-chats');
+      agentFailure(req, res, err, 'agent-chats');
     });
   return true;
 }

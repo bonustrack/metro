@@ -97,7 +97,7 @@ export function checkLoads(loads: Map<string, AgentLoad>, agents: readonly strin
 
 const fileKey = (file: FileRow): string => `${file.path}\n${file.sha256}\n${String(file.executable)}`;
 
-const sameFiles = (a: readonly FileRow[], b: readonly FileRow[]): boolean =>
+export const sameFiles = (a: readonly FileRow[], b: readonly FileRow[]): boolean =>
   a.length === b.length && JSON.stringify(a.map(fileKey).sort()) === JSON.stringify(b.map(fileKey).sort());
 
 export async function commitRevision(tx: Database, writer: Writer, skill: SkillRecord, draft: Draft): Promise<boolean> {

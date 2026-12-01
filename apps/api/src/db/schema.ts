@@ -262,3 +262,9 @@ export const skillAgents = pgTable(
   },
   (t) => [primaryKey({ columns: [t.skill, t.agent] }), index('skill_agents_agent_idx').on(t.agent)],
 );
+
+export const skillImports = pgTable('skill_imports', {
+  agent: text('agent').primaryKey().references(() => agents.id, { onDelete: 'cascade' }),
+  answer: text('answer').notNull(),
+  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+});

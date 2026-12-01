@@ -41,6 +41,10 @@ import { unwatchSession, watchSession } from '../claude/session.js';
 import { liveEvents, memoryRoutine, tryClaudeSetup } from '../claude/setup.js';
 import { tryMemoryJob } from '../claude/memory-routine.js';
 import { githubSkills } from '../claude/github-skills.js';
+import { startOrgSkills, stopOrgSkills } from '../claude/org-skills.js';
+import { skillsHome } from '../claude/org-skills-release.js';
+import { SkillsImport } from '../claude/skills-import.js';
+import { claudeDir } from '../claude/files.js';
 import { readWorkerParts } from '../claude/worker-files.js';
 import { applyLocalOwner } from './local-owner.js';
 import { installBearerSessions } from '../routes/bearer.js';
@@ -238,9 +242,17 @@ async function startClaude(): Promise<void> {
   }
   tryClaudeSetup();
   try { githubSkills().watch(); } catch { log.warn('github-skills: saved source could not be loaded'); }
+  watchOrgSkills();
   tryMemoryJob(memoryRoutine());
   if (agentUser === 'ready') await prepareAgentRunner();
   watchSession();
+}
+
+function watchOrgSkills(): void {
+  const agents = agentsDir();
+  const claude = claudeDir();
+  const importer = new SkillsImport({ agents, claude, api: METRO_API, github: githubSkills() });
+  startOrgSkills({ owner: localOwner, key: () => readAgentKey(), api: METRO_API, agents, claude, home: skillsHome(), importer });
 }
 
 const SHUTDOWN_TIMEOUT_MS = 3_000;
@@ -260,6 +272,7 @@ async function shutdown(): Promise<void> {
   });
   const leaving = leaveCallsForShutdown();
   stopOrgModels();
+  stopOrgSkills();
   stopRowNames();
   unwatchSession();
   tunnel?.stop();

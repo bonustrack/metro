@@ -51,6 +51,8 @@ export class MetroApiRefusal extends ApiError {
   }
 }
 
+export const agentKeyMissing = (err: unknown): boolean => err instanceof MetroApiRefusal && err.upstreamStatus === 401 && err.code === 'agent_key_missing';
+
 function refusal(status: number, value: unknown): ApiError {
   const said = isRecord(value) && typeof value.error === 'string' && value.error.length <= 300 ? value.error : `api.metro.box answered ${String(status)}`;
   const code = isRecord(value) && typeof value.code === 'string' ? value.code : null;

@@ -11,7 +11,7 @@ import { deleteSkillRows } from '../db/skills.js';
 import { admin, sealKey, type Caller, type SkillsDeps } from './model.js';
 import { sourceToken, SYNC_CLAIM_MS, syncSource } from './sync.js';
 
-const SOURCES_MAX = 10;
+export const SOURCES_MAX = 10;
 
 export interface SourceRow {
   id: string;
