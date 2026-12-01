@@ -1,10 +1,10 @@
 import { readFileSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
-import { log } from '@metro-labs/core/log';
+import { errMsg, log } from '@metro-labs/core/log';
 import { writeSecure } from '@metro-labs/core/secure-fs';
 import { isRecord } from '@metro-labs/core/is-record';
 import { SKILL_MANIFEST_MAX, type SkillActivation, type SkillGeneration } from '@metro-labs/core/skill-source';
-import { currentSkills, localSkillNames, pendingSkills, prepareSkillsRoot, projectionKey, projectSkills, pruneSkills, switchSkills, type LocalAliases } from './skills-files.js';
+import { currentSkills, linkShows, localSkillNames, pendingSkills, prepareSkillsRoot, projectionKey, projectSkills, pruneSkills, switchSkills, type LocalAliases } from './skills-files.js';
 
 export interface SkillHooks {
   safe(): boolean;
@@ -12,7 +12,10 @@ export interface SkillHooks {
   wake(): void;
 }
 const INITIAL: SkillActivation = { generation: null, loading: null, appliedAt: null, problem: null, shadowed: [] };
-class ReloadTimeout extends Error {}
+const RETRY_MS = 60_000;
+const RETRY_MAX_MS = 30 * 60_000;
+const KEPT = 'The skills could not be reloaded. The previous skills are kept, and Metro tries again in a few minutes.';
+const UNREADABLE = 'The managed skills files are unreadable. The loaded skills are kept.';
 
 function savedStatus(root: string): unknown {
   const path = join(root, 'status.json');
@@ -41,7 +44,7 @@ async function reload(hooks: SkillHooks, timeout: number): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([hooks.reload(), new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => { reject(new ReloadTimeout('Skill reload timed out.')); }, timeout);
+      timer = setTimeout(() => { reject(new Error('Skill reload timed out.')); }, timeout);
     })]);
   } finally { clearTimeout(timer); }
 }
@@ -52,6 +55,9 @@ export class SkillsRefresh {
   private readonly aliases: LocalAliases = new Map();
   private key: string | null = null;
   private failed: string | null = null;
+  private failures = 0;
+  private retryAt = 0;
+  private stale = false;
   private closed = false;
   private prunedAt = 0;
   private status: SkillActivation;
@@ -85,15 +91,17 @@ export class SkillsRefresh {
       const key = projectionKey(generation, locals);
       if (this.unchanged(key)) return;
       this.busy = true;
-      this.apply(generation, locals, key, this.hooks).catch(() => { this.pause(); });
-    } catch {
-      this.status.problem = 'The managed skills files are unreadable. The loaded skills are kept.';
-      try { this.save(); } catch { this.pause(); }
+      this.apply(generation, locals, key, this.hooks).catch((err: unknown) => { this.lost(err); });
+    } catch (err) {
+      if (this.status.problem !== UNREADABLE) log.warn({ err: errMsg(err) }, 'sdk-runner: the managed skills files are unreadable, the loaded skills are kept');
+      this.status.problem = UNREADABLE;
+      this.trySave();
     }
   }
 
   private unchanged(key: string): boolean {
-    if (key !== this.key && key !== this.failed) return false;
+    const waiting = key === this.failed && Date.now() < this.retryAt;
+    if (key !== this.key && !waiting) return false;
     if (Date.now() - this.prunedAt > 60_000) {
       const active = currentSkills(this.root)?.split('/')[2] ?? '';
       try { pruneSkills(this.root, new Set([active])); } catch { log.warn('sdk-runner: old managed skills could not be removed'); }
@@ -104,47 +112,71 @@ export class SkillsRefresh {
 
   private save(): void { writeSecure(join(this.root, 'status.json'), JSON.stringify(this.status)); }
 
-  private pause(): void {
-    this.busy = true;
-    this.status.problem = 'Skill reload could not finish safely. Input is paused. Check the files, then stop and start the Agent SDK.';
-    try { this.save(); } catch { log.error('sdk-runner: skills state could not be saved; input remains paused'); }
+  private trySave(): void {
+    try { this.save(); } catch (err) { log.error({ err: errMsg(err) }, 'sdk-runner: the skills state could not be saved'); }
   }
 
-  private async recover(before: string | null, previous: SkillActivation, hooks: SkillHooks, err: unknown): Promise<void> {
-    switchSkills(this.root, before);
-    if (err instanceof ReloadTimeout) { this.pause(); return; }
-    try {
-      await reload(hooks, this.timeout);
-      if (this.closed) return;
-      this.status = { ...previous, loading: null, problem: 'Skill reload failed. The previous skills were restored. Sync again, or remove the source again to retry unloading.' };
-      this.save();
-      this.busy = false;
-    } catch { this.pause(); }
+  private retry(): void {
+    this.failures += 1;
+    this.retryAt = Date.now() + Math.min(RETRY_MAX_MS, RETRY_MS * 2 ** (this.failures - 1));
+    this.status.problem = KEPT;
+    this.trySave();
+    this.busy = false;
+  }
+
+  private lost(err: unknown): void {
+    log.error({ err: errMsg(err) }, 'sdk-runner: the managed skills could not be put back, input goes on and the load is tried again');
+    this.stale = true;
+    this.retry();
+  }
+
+  private recover(before: string | null, previous: SkillActivation, err: unknown, switched: boolean): void {
+    log.warn({ err: errMsg(err) }, 'sdk-runner: the skills could not be reloaded, the previous ones are kept and input goes on');
+    this.key = null;
+    if (switched) {
+      this.stale = true;
+      switchSkills(this.root, before);
+    }
+    this.status = { ...previous, loading: null };
+    this.retry();
+  }
+
+  private reloading(before: string | null, target: string, shown: boolean): boolean {
+    return this.stale || (target !== before && (shown || linkShows(this.root, before)));
   }
 
   private async apply(generation: SkillGeneration, locals: string[], key: string, hooks: SkillHooks): Promise<void> {
     const before = currentSkills(this.root);
     const previous = { ...this.status };
-    this.status = { ...previous, loading: generation.id, rollback: before, problem: null };
-    this.save();
+    let switched = false;
     try {
-      const projection = projectSkills(this.root, generation, locals);
-      switchSkills(this.root, projection.target);
-      await reload(hooks, this.timeout);
-      if (this.closed) return;
-      this.key = key;
-      this.failed = null;
-      this.status = { generation: generation.id, loading: null, appliedAt: new Date().toISOString(), problem: null, shadowed: projection.shadowed };
+      this.status = { ...previous, loading: generation.id, rollback: before, problem: null };
       this.save();
-      this.busy = false;
-      const keep = new Set([generation.id]);
-      if (before !== null && generation.source !== null) keep.add(before.split('/')[2] ?? '');
-      try { pruneSkills(this.root, keep); } catch { log.warn('sdk-runner: old managed skills could not be removed'); }
+      const projection = projectSkills(this.root, generation, locals);
+      const reloading = this.reloading(before, projection.target, generation.skills.length > projection.shadowed.length);
+      switchSkills(this.root, projection.target);
+      switched = true;
+      if (reloading) await reload(hooks, this.timeout);
+      if (this.closed) return;
+      this.applied(generation, key, projection.shadowed, before);
     } catch (err) {
       if (this.closed) return;
       this.failed = key;
-      await this.recover(before, previous, hooks, err);
+      this.recover(before, previous, err, switched);
     }
     hooks.wake();
+  }
+
+  private applied(generation: SkillGeneration, key: string, shadowed: string[], before: string | null): void {
+    this.key = key;
+    this.failed = null;
+    this.failures = 0;
+    this.stale = false;
+    this.status = { generation: generation.id, loading: null, appliedAt: new Date().toISOString(), problem: null, shadowed };
+    this.save();
+    this.busy = false;
+    const keep = new Set([generation.id]);
+    if (before !== null && generation.source !== null) keep.add(before.split('/')[2] ?? '');
+    try { pruneSkills(this.root, keep); } catch { log.warn('sdk-runner: old managed skills could not be removed'); }
   }
 }
