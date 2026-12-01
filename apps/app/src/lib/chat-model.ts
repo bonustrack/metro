@@ -1,4 +1,4 @@
-import type { ConnectionRow, ModelSettings } from '@metro-labs/client/api/model';
+import type { ConnectionRow, ModelSettings, Provider } from '@metro-labs/client/api/model';
 import type { ModelOption } from '@metro-labs/client/api/model-options';
 import { modelOrder } from '@metro-labs/client/api/model-order';
 import { DEFAULT_MODEL } from '@metro-labs/client/api/providers';
@@ -21,13 +21,13 @@ export interface ModelRead {
   optionsSettled: boolean;
 }
 
-export type ChatModelView = { kind: 'pending' } | { kind: 'none' } | { kind: 'shown'; label: string };
+export type ChatModelView = { kind: 'pending' } | { kind: 'none' } | { kind: 'shown'; label: string; provider: Provider | null };
 
 export function chatModelView(read: ModelRead): ChatModelView {
   if (read.failed) return { kind: 'none' };
   if (read.settings === undefined) return { kind: 'pending' };
   const main = mainModelOf(read.settings);
   if (main === null) return { kind: 'none' };
-  if (main.connection === undefined) return { kind: 'shown', label: DEFAULT_MODEL };
-  return read.optionsSettled ? { kind: 'shown', label: nameIn(read.options, main.model) } : { kind: 'pending' };
+  if (main.connection === undefined) return { kind: 'shown', label: DEFAULT_MODEL, provider: null };
+  return read.optionsSettled ? { kind: 'shown', label: nameIn(read.options, main.model), provider: main.connection.provider } : { kind: 'pending' };
 }
