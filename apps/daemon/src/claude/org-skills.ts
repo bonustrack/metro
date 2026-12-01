@@ -36,6 +36,13 @@ export interface OrgSkillsDeps {
   importer?: SkillsImporter;
 }
 
+const marked = (skills: SetSkill[], shadowed: readonly string[]): (SetSkill & { shadowed: boolean })[] => skills.map((skill) => ({ ...skill, shadowed: shadowed.includes(skill.name) }));
+
+function loadedOf(status: RunnerStatus | null, set: string | null): { appliedAt: string | null; shadowed: string[]; problem: string | null } {
+  const current = status !== null && status.generation === set;
+  return { appliedAt: current ? status.appliedAt : null, shadowed: current ? status.shadowed : [], problem: status?.problem ?? null };
+}
+
 export interface OrgSkillsView {
   set: string | null;
   skills: (SetSkill & { shadowed: boolean })[];
@@ -94,12 +101,9 @@ export class OrgSkills {
   }
 
   view(): OrgSkillsView {
-    const loaded = runnerStatus(this.root);
     const set = this.kept?.generation.id ?? null;
-    const current = loaded !== null && loaded.generation === set;
-    const shadowed = new Set(current ? loaded.shadowed : []);
-    const skills = (this.kept?.skills ?? []).map((skill) => ({ ...skill, shadowed: shadowed.has(skill.name) }));
-    return { set, skills, loadedAt: current ? loaded.appliedAt : null, problem: this.error ?? loaded?.problem ?? null, imported: this.imported() };
+    const loaded = loadedOf(runnerStatus(this.root), set);
+    return { set, skills: marked(this.kept?.skills ?? [], loaded.shadowed), loadedAt: loaded.appliedAt, problem: this.error ?? loaded.problem, imported: this.imported() };
   }
 
   private imported(): unknown {
