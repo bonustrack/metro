@@ -37,11 +37,13 @@ export async function openBytes(s: Sealing, sealed: Uint8Array): Promise<Uint8Ar
   return gcm(await rawKey(s), s.nonce, s.aad).decrypt(sealed);
 }
 
-export async function sha256Hex(text: string): Promise<string> {
+export async function sha256OfBytes(plain: Uint8Array): Promise<string> {
   const web = subtle();
-  const bytes = web === null ? sha256(utf8(text)) : new Uint8Array(await web.digest('SHA-256', buffer(utf8(text))));
+  const bytes = web === null ? sha256(plain) : new Uint8Array(await web.digest('SHA-256', buffer(plain)));
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
+
+export const sha256Hex = (text: string): Promise<string> => sha256OfBytes(utf8(text));
 
 async function through(bytes: Uint8Array, stream: ReadableWritablePair<Uint8Array, BufferSource>): Promise<Uint8Array> {
   const owned = new Uint8Array(new ArrayBuffer(bytes.byteLength));

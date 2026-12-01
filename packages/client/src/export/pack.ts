@@ -21,10 +21,13 @@ export interface PackedChannel {
   config: Record<string, unknown>;
 }
 
+export type PackedSkillFile = { path: string; executable?: true } & ({ text: string } | { base64: string });
+
 export interface PackedSkill {
   place: string;
   name: string;
   text: string;
+  files?: PackedSkillFile[];
 }
 
 export interface PackedMemory {
@@ -130,9 +133,20 @@ function channelOf(raw: unknown): PackedChannel {
   };
 }
 
+const SKILL_UNREADABLE = 'That export file has a skill metro cannot read.';
+
+function skillFileOf(raw: unknown): PackedSkillFile {
+  if (!isRecord(raw) || str(raw.path) === '') throw new Error(SKILL_UNREADABLE);
+  const flags = { path: str(raw.path), ...(raw.executable === true ? { executable: true as const } : {}) };
+  if (typeof raw.text === 'string') return { ...flags, text: raw.text };
+  if (typeof raw.base64 === 'string') return { ...flags, base64: raw.base64 };
+  throw new Error(SKILL_UNREADABLE);
+}
+
 function skillOf(raw: unknown): PackedSkill {
-  if (!isRecord(raw) || str(raw.name) === '') throw new Error('That export file has a skill metro cannot read.');
-  return { place: str(raw.place), name: str(raw.name), text: str(raw.text) };
+  if (!isRecord(raw) || str(raw.name) === '') throw new Error(SKILL_UNREADABLE);
+  const files = listOf(raw.files, skillFileOf);
+  return { place: str(raw.place), name: str(raw.name), text: str(raw.text), ...(files === undefined ? {} : { files }) };
 }
 
 function memoryOf(raw: unknown): PackedMemory {

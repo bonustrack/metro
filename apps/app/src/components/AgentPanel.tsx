@@ -8,8 +8,6 @@ import { ServerDetails } from './settings/ServerDetails.js';
 import { AgentSettings } from './settings/SettingsHome.js';
 import { ModelRoutePage } from './settings/ModelRoutePage.js';
 import { ClaudeSettings } from './ClaudeSettings.js';
-import { Skills } from './Skills.js';
-import { SkillPage } from './SkillPage.js';
 import { ChannelPage } from './chats/ChannelPage.js';
 import { ChatsPage } from './chats/ChatsPage.js';
 import { Files } from './Files.js';
@@ -21,10 +19,10 @@ import { AgentConnectorPage } from './connectors/AgentConnectorPage.js';
 import { AgentDeepPage } from './agent/AgentDeepPage.js';
 import { BoxApprovalPage } from './approval/BoxApprovalPage.js';
 import { AddChatPage } from './AddChatPage.js';
-import { GitHubSourcePage } from './GitHubSourcePage.js';
 import { LaunchLogPage } from './LaunchLogPage.js';
 import { BackupPage } from './settings/BackupPage.js';
 import { ProfilePage } from './settings/ProfilePage.js';
+import { AgentSkillsRoute, isSkillsSelection } from './skills/AgentSkillsRoute.js';
 import { agentPageOf } from '../lib/agent-tabs.js';
 
 function toolsPage(project: string, selection: Selection): ReactNode {
@@ -38,8 +36,7 @@ function claudeRoutes(project: string, selection: Selection): ReactNode {
   if (selection.kind === 'memory') return <Memory project={project} claudeProject={selection.claudeProject} file={selection.file} />;
   if (selection.kind === 'files') return <Files project={project} path={selection.path} />;
   if (selection.kind === 'scheduled-job') return <RoutinePage project={project} id={selection.id} />;
-  if (selection.kind === 'skills') return <Skills project={project} />;
-  if (selection.kind === 'skill') return <SkillPage project={project} id={selection.id} />;
+  if (isSkillsSelection(selection)) return <AgentSkillsRoute selection={selection} />;
   return null;
 }
 
@@ -64,7 +61,6 @@ function replacedDialog(project: string, selection: Selection): ReactNode {
   if (selection.kind === 'backup') return <BackupPage project={project} />;
   if (selection.kind === 'agent-profile') return <ProfilePage project={project} />;
   if (selection.kind === 'launch-log') return <LaunchLogPage project={project} />;
-  if (selection.kind === 'skills-github') return <GitHubSourcePage project={project} />;
   return null;
 }
 

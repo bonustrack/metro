@@ -13,6 +13,8 @@ import {
   saveSessionFile,
 } from '../api/claude.js';
 import { fetchBundle, restoreBundle } from '../api/bundle.js';
+import type { RefusedSkill } from '../api/box-skills.js';
+import { applyOrgSkills, gatherOrgSkills, type SkillsLanded } from './org-skills.js';
 import type { PackedChannel, PackedMemory, PackedSession, PackedSkill, Payload, Section } from './pack.js';
 
 export type Mode = 'append' | 'overwrite';
@@ -22,6 +24,9 @@ export interface LocalAgent {
   name: string;
 }
 
+export type SkillHome = { kind: 'box' } | { kind: 'org'; agent: string; admin: boolean };
+
+export const BOX_SKILLS: SkillHome = { kind: 'box' };
 
 function channelsOf(stations: unknown[]): PackedChannel[] {
   return stations.map((raw) => {
@@ -83,9 +88,9 @@ async function gatherSessions(leftOut: string[]): Promise<PackedSession[]> {
 
 const picked = <T>(sections: Set<Section>, section: Section, items: T[] | undefined): T[] => (sections.has(section) ? (items ?? []) : []);
 
-async function gatherClaude(sections: Set<Section>, leftOut: string[]): Promise<Pick<Payload, 'skills' | 'memory' | 'sessions'>> {
+async function gatherClaude(sections: Set<Section>, leftOut: string[], home: SkillHome): Promise<Pick<Payload, 'skills' | 'memory' | 'sessions'>> {
   const out: Pick<Payload, 'skills' | 'memory' | 'sessions'> = {};
-  if (sections.has('skills')) out.skills = await gatherSkills();
+  if (sections.has('skills')) out.skills = home.kind === 'org' ? await gatherOrgSkills(home.agent) : await gatherSkills();
   if (sections.has('memory')) out.memory = await gatherMemory();
   if (sections.has('sessions')) out.sessions = await gatherSessions(leftOut);
   return out;
@@ -96,11 +101,11 @@ interface Gathered {
   leftOut: string[];
 }
 
-export async function gatherPayload(agent: LocalAgent, sections: Set<Section>, now: string): Promise<Gathered> {
+export async function gatherPayload(agent: LocalAgent, sections: Set<Section>, now: string, home: SkillHome = BOX_SKILLS): Promise<Gathered> {
   const payload: Payload = { version: 1, exportedAt: now, agent: { id: agent.id, name: agent.name } };
   if (sections.has('channels')) payload.channels = channelsOf((await fetchBundle(agent.id)).agent.stations);
   const leftOut: string[] = [];
-  return { payload: { ...payload, ...(await gatherClaude(sections, leftOut)) }, leftOut };
+  return { payload: { ...payload, ...(await gatherClaude(sections, leftOut, home)) }, leftOut };
 }
 
 export interface Applied {
@@ -109,6 +114,7 @@ export interface Applied {
   memory: number;
   sessions: number;
   skipped: number;
+  refused: RefusedSkill[];
 }
 
 async function applyStations(
@@ -127,8 +133,8 @@ async function applyStations(
   return { channels: channels.length };
 }
 
-async function applySkills(skills: PackedSkill[], mode: Mode): Promise<{ written: number; skipped: number }> {
-  if (skills.length === 0) return { written: 0, skipped: 0 };
+async function applySkills(skills: PackedSkill[], mode: Mode): Promise<SkillsLanded> {
+  if (skills.length === 0) return { written: 0, skipped: 0, refused: [] };
   const listing = await fetchClaudeSkills();
   let written = 0;
   let skipped = 0;
@@ -147,8 +153,11 @@ async function applySkills(skills: PackedSkill[], mode: Mode): Promise<{ written
     await saveClaudeSkill(made.id, skill.text, null);
     written += 1;
   }
-  return { written, skipped };
+  return { written, skipped, refused: [] };
 }
+
+const applyAnySkills = (skills: PackedSkill[], mode: Mode, home: SkillHome): Promise<SkillsLanded> =>
+  home.kind === 'org' ? applyOrgSkills(home.agent, skills, home.admin) : applySkills(skills, mode);
 
 const targetProject = (file: { project: string }, projects: Set<string>, fallback: string): string =>
   projects.has(file.project) || fallback === '' ? file.project : fallback;
@@ -205,9 +214,10 @@ export async function applyPayload(
   sections: Set<Section>,
   mode: Mode,
   agent: LocalAgent,
+  home: SkillHome = BOX_SKILLS,
 ): Promise<Applied> {
   const moved = await applyStations(payload, sections, mode, agent);
-  const skills = await applySkills(picked(sections, 'skills', payload.skills), mode);
+  const skills = await applyAnySkills(picked(sections, 'skills', payload.skills), mode, home);
   const wanted = picked(sections, 'memory', payload.memory);
   const transcripts = picked(sections, 'sessions', payload.sessions);
   const known = wanted.length === 0 && transcripts.length === 0 ? [] : (await fetchClaudeProjects()).map((p) => p.id);
@@ -219,5 +229,6 @@ export async function applyPayload(
     memory: memory.written,
     sessions: sessions.written,
     skipped: skills.skipped + memory.skipped + sessions.skipped,
+    refused: skills.refused,
   };
 }

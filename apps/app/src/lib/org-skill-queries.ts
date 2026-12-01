@@ -1,6 +1,6 @@
 import { useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { accountScopeIdentity } from '@metro-labs/client/auth/account';
-import { fetchOrgSkill, fetchOrgSkills, fetchSkillRevision, type SkillDetail, type SkillList, type SkillRevision } from '@metro-labs/client/api/org-skills';
+import { fetchAgentSkills, fetchOrgSkill, fetchOrgSkills, fetchSkillRevision, type SkillDetail, type SkillList, type SkillRevision, type SkillRow } from '@metro-labs/client/api/org-skills';
 import { fetchSkillSources, type SkillSource } from '@metro-labs/client/api/org-skill-sources';
 import { orgKey } from './queries.js';
 
@@ -13,6 +13,9 @@ const scope = (): string => String(accountScopeIdentity());
 
 export const useOrgSkillsQuery = (): UseQueryResult<SkillList> =>
   useQuery({ queryKey: orgKey(SKILLS, scope()), queryFn: fetchOrgSkills, staleTime: 30_000, retry: false });
+
+export const useAgentSkillsQuery = (agent: string): UseQueryResult<SkillRow[]> =>
+  useQuery({ queryKey: orgKey(SKILLS, scope(), 'agent', agent), queryFn: () => fetchAgentSkills(agent), staleTime: 30_000, retry: false });
 
 export const useOrgSkillQuery = (id: string): UseQueryResult<SkillDetail> =>
   useQuery({ queryKey: orgKey(SKILL, scope(), id), queryFn: () => fetchOrgSkill(id), staleTime: 30_000, retry: false });
