@@ -87,7 +87,7 @@ new AutomationStore(${JSON.stringify(root)},()=>${NOW}).submit('hourly',${NOW},'
 const db=new DatabaseSync(${JSON.stringify(join(root, 'automation.sqlite'))});
 db.exec('PRAGMA synchronous=FULL; PRAGMA cache_size=1; PRAGMA cache_spill=ON; BEGIN IMMEDIATE; UPDATE requests SET payload=zeroblob(1000000)');
 process.stdout.write('locked');
-setInterval(()=>{},1000);`;
+setInterval(()=>db,1000);`;
     const child = spawn(process.execPath, ['--eval', script], { stdio: ['ignore', 'pipe', 'pipe'] });
     const exited = once(child, 'exit');
     try {

@@ -40,6 +40,14 @@ export class FakeChild extends EventEmitter {
 
 export const tick = (ms = 20): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+export async function until(check: () => boolean, ms = 5000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error('The chat rig waited too long.');
+    await tick(10);
+  }
+}
+
 export interface Rig {
   turns: ChatTurns;
   children: FakeChild[];

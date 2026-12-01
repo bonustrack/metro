@@ -62,7 +62,7 @@ const post = (path: string, body: BodyInit, token?: string): Promise<Response> =
   fetch(`${base}${path}`, {
     method: 'POST',
     body,
-    ...(token === undefined ? {} : { headers: { authorization: `Bearer ${token}` } }),
+    headers: { connection: 'close', ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) },
   });
 
 const put = (path: string, body: BodyInit): Promise<Response> =>

@@ -12,7 +12,7 @@ import { ChatFiles, extOf } from '../src/chat/files.ts';
 import { handleChatFileRequest } from '../src/chat/files-api.ts';
 import { ChatGate } from '../src/chat/tickets.ts';
 import { ChatSessions } from '../src/chat/sessions.ts';
-import { only, rig, tick } from './chat-rig.ts';
+import { only, rig, tick, until } from './chat-rig.ts';
 
 const OWNER = 'org_01TESTOWNER000000';
 const AGENT = 'agent000001';
@@ -163,7 +163,7 @@ describe('the files the agent shares back', () => {
     child.say({ t: 'part', n: 5, part: { type: 'text', text: 'Done' } });
     child.say({ t: 'done', state: 'done', error: null });
     child.exit(0);
-    await tick(200);
+    await until(() => made.posted.some((p) => p.chat === CHAT));
     const reply = made.posted.find((p) => p.chat === CHAT)?.reply;
     expect(reply?.parts.map((part) => part.type)).toEqual(['text', 'file', 'text', 'text', 'text', 'text']);
     expect(reply?.parts.slice(2, 5)).toEqual([{ type: 'text', text: '' }, { type: 'text', text: '' }, { type: 'text', text: '' }]);
