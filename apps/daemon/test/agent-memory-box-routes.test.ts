@@ -49,7 +49,13 @@ const call = async (method: string, path: string, body?: unknown): Promise<Respo
   fetch(`${base}${path}`, { method, headers: { authorization: await auth(OWNER), 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 
 describe("the box's memory routes once the memory moved", () => {
-  test('read the copy, so an export still carries the memory', async () => {
+  test('name the project whose memory moved, so a restore knows where it belongs', async () => {
+    const { projects } = (await (await call('GET', '/api/claude/projects')).json()) as { projects: { id: string; memoryMoved?: boolean; hasMemory: boolean }[] };
+    expect(projects.find((p) => p.id === PROJECT)).toMatchObject({ memoryMoved: true, hasMemory: true });
+    expect(projects.find((p) => p.id === 'other')?.memoryMoved).toBeUndefined();
+  });
+
+  test('read the copy, so an export still carries the memory, once', async () => {
     const listing = (await (await call('GET', `/api/claude/memory?project=${PROJECT}`)).json()) as { files: { name: string }[]; index: string | null };
     expect(listing.files.map((f) => f.name)).toEqual(['knowledge/facts/tea.md']);
     expect(listing.index).toBe('- [Tea](knowledge/facts/tea.md)\n');

@@ -66,13 +66,14 @@ function serve(): void {
   }) as unknown as typeof fetch;
 }
 
-const file = (name: string, text: string): { project: string; name: string; text: string } => ({ project: '-home-agent', name, text });
+const HOME = '-home-agent';
+const file = (name: string, text: string, project = HOME): { project: string; name: string; text: string } => ({ project, name, text });
 
 describe('restoring memory into an agent whose memory moved to Metro', () => {
   test('append adds only what is missing, through api.metro.box, never through the box', async () => {
     notes = [{ id: 'n0000000001', path: 'MEMORY.md', revision: 3, deleted: false }];
     serve();
-    const landed = await applyMovedMemory(AGENT, [file('MEMORY.md', 'index'), file('people/ada.md', 'Ada')], 'append');
+    const landed = await applyMovedMemory(AGENT, [file('MEMORY.md', 'index'), file('people/ada.md', 'Ada')], 'append', HOME);
     expect(landed).toEqual({ written: 1, skipped: 1, refused: [] });
     expect(seen.every((s) => s.path.startsWith(`/api/agents/${AGENT}/memory`))).toBe(true);
     expect(seen.at(-1)).toMatchObject({ method: 'POST', body: { path: 'people/ada.md', text: 'Ada' } });
@@ -81,14 +82,28 @@ describe('restoring memory into an agent whose memory moved to Metro', () => {
   test('overwrite replaces a note at its current revision, makes the missing ones, and counts what Metro refuses', async () => {
     notes = [{ id: 'n0000000001', path: 'MEMORY.md', revision: 3, deleted: false }, { id: 'n0000000002', path: 'gone.md', revision: 2, deleted: true }];
     serve();
-    const landed = await applyMovedMemory(AGENT, [file('MEMORY.md', 'new index'), file('MEMORY.md', 'twice'), file('gone.md', 'back'), file('../x.md', 'no'), file('big.md', 'x'.repeat(30))], 'overwrite');
-    expect(landed.written).toBe(3);
+    const landed = await applyMovedMemory(AGENT, [file('MEMORY.md', 'new index'), file('gone.md', 'back'), file('../x.md', 'no'), file('big.md', 'x'.repeat(30))], 'overwrite', HOME);
+    expect(landed.written).toBe(2);
     expect(landed.refused).toEqual([
       { path: '../x.md', reason: 'A note path is up to 5 folders and a file name ending in .md.' },
       { path: 'big.md', reason: 'A note holds 1 MiB at most.' },
     ]);
-    expect(seen.filter((s) => s.method === 'PUT').map((s) => s.body?.revision)).toEqual([3, 4]);
+    expect(seen.filter((s) => s.method === 'PUT').map((s) => s.body?.revision)).toEqual([3]);
     expect(refusedNotesWords(landed.refused)).toBe('Memory notes not imported: ../x.md (A note path is up to 5 folders and a file name ending in .md); big.md (A note holds 1 MiB at most).');
     expect(refusedNotesWords([])).toBeNull();
+  });
+
+  test("only the memory of the project that moved lands; another project's notes are named as not imported, never mixed in", async () => {
+    notes = [{ id: 'n0000000001', path: 'MEMORY.md', revision: 3, deleted: false }];
+    serve();
+    const landed = await applyMovedMemory(AGENT, [file('MEMORY.md', 'the agent index'), file('MEMORY.md', 'a worker project index', '-home-agent-work'), file('notes.md', 'work notes', '-home-agent-work')], 'overwrite', HOME);
+    expect(landed.written).toBe(1);
+    expect(seen.filter((s) => s.method !== 'GET').map((s) => s.body?.text)).toEqual(['the agent index']);
+    expect(landed.refused.map((r) => r.path)).toEqual(['MEMORY.md', 'notes.md']);
+    expect(landed.refused[0]?.reason).toContain('another Claude project (-home-agent-work)');
+    serve();
+    const unknown = await applyMovedMemory(AGENT, [file('MEMORY.md', 'x')], 'overwrite', null);
+    expect(unknown).toEqual({ written: 0, skipped: 0, refused: [{ path: 'MEMORY.md', reason: "The agent's server did not say which memory moved to Metro, so nothing was imported." }] });
+    expect(seen).toEqual([]);
   });
 });

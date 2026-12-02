@@ -25,11 +25,17 @@ async function landOne(agent: string, file: PackedMemory, held: MemoryNote | und
   return held === undefined ? createMemoryNote(agent, file.name, file.text) : saveMemoryNote(agent, held.id, held.revision, file.text);
 }
 
-export async function applyMovedMemory(agent: string, files: readonly PackedMemory[], mode: Mode): Promise<MemoryLanded> {
+const otherProject = (project: string): string => `This note is from another Claude project (${project}); only the agent's own memory is kept by Metro.`;
+const NO_HOME = "The agent's server did not say which memory moved to Metro, so nothing was imported.";
+
+export async function applyMovedMemory(agent: string, files: readonly PackedMemory[], mode: Mode, home: string | null): Promise<MemoryLanded> {
+  const landed: MemoryLanded = { written: 0, skipped: 0, refused: [] };
+  const own = files.filter((file) => file.project === home);
+  for (const file of files) if (file.project !== home) landed.refused.push({ path: file.name, reason: home === null ? NO_HOME : otherProject(file.project) });
+  if (own.length === 0) return landed;
   const memory = await fetchAgentMemory(agent);
   const live = new Map(memory.notes.filter((note) => !note.deleted).map((note) => [note.path, note]));
-  const landed: MemoryLanded = { written: 0, skipped: 0, refused: [] };
-  for (const file of files) {
+  for (const file of own) {
     const held = live.get(file.name);
     if (held !== undefined && mode === 'append') {
       landed.skipped += 1;

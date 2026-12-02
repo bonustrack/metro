@@ -1,5 +1,6 @@
 import { isRecord, recordOf } from '../read.js';
 import {
+  type ClaudeProject,
   fetchClaudeProjects,
   fetchClaudeSessions,
   fetchMemory,
@@ -171,10 +172,10 @@ const applySessions = (files: PackedSession[], mode: Mode, known: string[]): Pro
     write: (project, file) => saveSessionFile(project, file.id, file.text),
   });
 
-async function landMemory(files: PackedMemory[], mode: Mode, agent: string, known: () => Promise<string[]>): Promise<MemoryLanded> {
+async function landMemory(files: PackedMemory[], mode: Mode, agent: string, known: () => Promise<ClaudeProject[]>): Promise<MemoryLanded> {
   if (files.length === 0) return { written: 0, skipped: 0, refused: [] };
-  if (await memoryMoved(agent)) return applyMovedMemory(agent, files, mode);
-  return { ...(await applyMemory(files, mode, await known())), refused: [] };
+  if (await memoryMoved(agent)) return applyMovedMemory(agent, files, mode, (await known()).find((project) => project.memoryMoved)?.id ?? null);
+  return { ...(await applyMemory(files, mode, (await known()).map((project) => project.id))), refused: [] };
 }
 
 export async function applyPayload(
@@ -187,10 +188,10 @@ export async function applyPayload(
   const stations = await applyStations(payload, sections, mode, agent);
   const skills = await applyOrgSkills(home.agent, picked(sections, 'skills', payload.skills), home.admin);
   const transcripts = picked(sections, 'sessions', payload.sessions);
-  let projects: Promise<string[]> | null = null;
-  const known = (): Promise<string[]> => (projects ??= fetchClaudeProjects().then((list) => list.map((p) => p.id)));
+  let projects: Promise<ClaudeProject[]> | null = null;
+  const known = (): Promise<ClaudeProject[]> => (projects ??= fetchClaudeProjects());
   const memory = await landMemory(picked(sections, 'memory', payload.memory), mode, home.agent, known);
-  const sessions = await applySessions(transcripts, mode, transcripts.length === 0 ? [] : await known());
+  const sessions = await applySessions(transcripts, mode, transcripts.length === 0 ? [] : (await known()).map((project) => project.id));
   return {
     ...stations,
     skills: skills.written,

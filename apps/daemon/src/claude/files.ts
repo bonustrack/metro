@@ -74,6 +74,7 @@ export interface ClaudeProject {
   sessions: number;
   lastActiveAt: string | null;
   hasMemory: boolean;
+  memoryMoved?: true;
 }
 
 const SHOWN = (): boolean => false;
@@ -112,7 +113,8 @@ export function listClaudeProjects(dir = claudeDir(), hidden: (id: string) => bo
         cwd: newest === undefined ? null : cwdOf(join(path, newest.name)),
         sessions: files.length,
         lastActiveAt: newest === undefined ? null : new Date(newest.mtime).toISOString(),
-        hasMemory: existsSync(join(path, 'memory')),
+        hasMemory: existsSync(join(path, 'memory')) || movedCopy(entry.name) !== null,
+        ...(movedCopy(entry.name) === null ? {} : { memoryMoved: true as const }),
       };
     })
     .sort((a, b) => (b.lastActiveAt ?? '').localeCompare(a.lastActiveAt ?? ''));
