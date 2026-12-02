@@ -4,7 +4,7 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Rows } from './Group.js';
-import { AVATAR_SIZE } from './sizes.js';
+import { AVATAR_SIZE, PANE_GUTTER } from './sizes.js';
 import { side } from './edges.js';
 import { shapeColor } from '../../lib/theme.js';
 
@@ -36,7 +36,7 @@ function Shape({ style, fill }: { style: ViewStyle; fill: string }): ReactNode {
 function SkeletonRow({ leading, trailing, pane, fill }: Required<Omit<RowsSkeletonProps, 'rows'>> & { fill: string }): ReactNode {
   const palette = useKitPalette();
   return (
-    <Row align="center" gap={pane ? 12 : 14} minHeight={pane ? 62 : 60} padding={pane ? { x: 12, y: 10 } : { y: 14 }} border={pane ? undefined : { bottom: side(palette.border) }}>
+    <Row align="center" gap={pane ? 12 : 14} minHeight={pane ? 62 : 60} padding={pane ? { x: PANE_GUTTER, y: 10 } : { y: 14 }} border={pane ? undefined : { bottom: side(palette.border) }}>
       {leading ? <Shape style={pane ? styles.avatar : styles.dot} fill={fill} /> : null}
       <Column weight={1} minWidth={0} gap={8}>
         <Shape style={styles.title} fill={fill} />

@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
 import { Pressable, StyleSheet, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { Link } from 'expo-router';
+import { contextMenuProps, type ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
 import { pathOfHash } from '../lib/location.js';
 import { useHover } from './ui/hover.js';
 
@@ -14,6 +15,7 @@ interface RouteLinkProps {
   onPress?: (event: { preventDefault: () => void }) => void;
   onHoverIn?: (event: { currentTarget: unknown }) => void;
   onHoverOut?: () => void;
+  onContextMenu?: (point: ContextMenuPoint) => void;
   children: ReactNode;
 }
 
@@ -23,7 +25,7 @@ function LinkPress({ onClick, onPress, ...props }: LinkPressProps): ReactNode {
   return <Pressable {...props} onPress={onClick ?? onPress} />;
 }
 
-export function RouteLink({ to, label, style, hoverStyle, disabled = false, replace = false, onPress, onHoverIn, onHoverOut, children }: RouteLinkProps): ReactNode {
+export function RouteLink({ to, label, style, hoverStyle, disabled = false, replace = false, onPress, onHoverIn, onHoverOut, onContextMenu, children }: RouteLinkProps): ReactNode {
   const [hovered, hover] = useHover();
   const enter = (event: { currentTarget: unknown }): void => {
     hover.onHoverIn();
@@ -42,7 +44,7 @@ export function RouteLink({ to, label, style, hoverStyle, disabled = false, repl
     );
   return (
     <Link href={pathOfHash(to)} asChild push={!replace} replace={replace} onPress={onPress}>
-      <LinkPress accessibilityLabel={label} onHoverIn={enter} onHoverOut={leave} style={frame}>
+      <LinkPress accessibilityLabel={label} onHoverIn={enter} onHoverOut={leave} style={frame} {...contextMenuProps(onContextMenu)}>
         {children}
       </LinkPress>
     </Link>

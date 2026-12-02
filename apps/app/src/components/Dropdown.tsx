@@ -2,6 +2,7 @@ import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { Modal } from '@stage-labs/kit/react-native/modal';
 import { DROPDOWN_MENU, DropdownMenu, DropdownMenuItem, DropdownMenuSheet } from '@stage-labs/kit/react-native/menu';
+import { dismissContextMenuProps, type ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Button, type ButtonProps } from '@stage-labs/kit/react-native/button';
@@ -49,16 +50,16 @@ interface Placement {
 
 const clamp = (value: number, min: number, max: number): number => Math.min(Math.max(value, min), max);
 
-export function placement(box: Anchor, align: 'start' | 'end', viewport: { width: number; height: number }): Placement {
+export function placement(box: Anchor, align: 'start' | 'end', viewport: { width: number; height: number }, gap = MENU_GAP): Placement {
   const x = align === 'start' ? box.x : box.x + box.width;
-  const y = box.y + box.height + MENU_GAP;
+  const y = box.y + box.height + gap;
   const { width, height } = viewport;
-  const roomAbove = box.y - MENU_GAP - EDGE;
+  const roomAbove = box.y - gap - EDGE;
   const roomBelow = height - y - EDGE;
   const opensUp = roomAbove > roomBelow;
   const opensLeft = x > width / 2;
   return {
-    ...(opensUp ? { bottom: clamp(height - (box.y - MENU_GAP), EDGE, height) } : { top: clamp(y, EDGE, height) }),
+    ...(opensUp ? { bottom: clamp(height - (box.y - gap), EDGE, height) } : { top: clamp(y, EDGE, height) }),
     ...(opensLeft ? { right: clamp(width - x, EDGE, width) } : { left: clamp(x, EDGE, width) }),
     maxHeight: clamp(opensUp ? roomAbove : roomBelow, 0, Math.max(0, height - EDGE * 2)),
   };
@@ -106,12 +107,22 @@ function AnchoredPanel({ at, onClose, children }: { at: Placement | null; onClos
   const position: ViewStyle = { position: 'absolute', ...edges, ...(minWidth === undefined ? {} : { minWidth }) };
   return (
     <Modal open={at !== null} onClose={onClose} animationType="none" backdropColor="transparent" fullBleedPanel>
-      <Pressable accessible={false} onPress={onClose} style={StyleSheet.absoluteFill}>
+      <Pressable accessible={false} onPress={onClose} style={StyleSheet.absoluteFill} {...dismissContextMenuProps(onClose)}>
         <Pressable accessible={false} onPress={(e) => { e.stopPropagation(); }} style={position}>
           <DropdownMenu maxHeight={maxHeight}>{children}</DropdownMenu>
         </Pressable>
       </Pressable>
     </Modal>
+  );
+}
+
+export function PointMenu({ at, items, onClose }: { at: ContextMenuPoint | null; items: MenuItem[]; onClose: () => void }): ReactNode {
+  const viewport = useWindowDimensions();
+  const place = at === null ? null : placement({ ...at, width: 0, height: 0 }, 'start', viewport, 0);
+  return (
+    <AnchoredPanel at={place} onClose={onClose}>
+      <MenuItems items={items} onClose={onClose} />
+    </AnchoredPanel>
   );
 }
 

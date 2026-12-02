@@ -14,6 +14,7 @@ import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { ListPaneRow } from '../ui/ListPaneRow.js';
+import { PANE_GUTTER } from '../ui/sizes.js';
 import { ListPane } from '../shell/ListPane.js';
 import { TabRoot } from '../shell/TabRoot.js';
 import { routeUsers } from '../model-view.js';
@@ -69,7 +70,7 @@ function AccountRow({ connection, pane, selected }: { connection: OrgModelConnec
 
 function PaneLabel({ text }: { text: string }): ReactNode {
   return (
-    <Column padding={{ x: 12, top: 28, bottom: 8 }}>
+    <Column padding={{ x: PANE_GUTTER, top: 28, bottom: 8 }}>
       <Text size="xs" color="secondary">{text}</Text>
     </Column>
   );
@@ -86,7 +87,7 @@ function Lists({ list, pane, pick }: { list: OrgModels; pane: boolean; pick: Mod
         <ListPaneRow title="Usage" line={USAGE_LINE} avatar={<RouteMark icon="chart" />} selected={pick?.kind === 'usage'} href={usage} />
         <ListPaneRow title="Default route" line={routeSummary(list.default)} avatar={<RouteMark />} selected={pick?.kind === 'route'} href={href} />
         <PaneLabel text="Accounts" />
-        {accounts.length === 0 ? <Column padding={{ x: 12 }}><Text size="xs" color="secondary">No account yet.</Text></Column> : accounts}
+        {accounts.length === 0 ? <Column padding={{ x: PANE_GUTTER }}><Text size="xs" color="secondary">No account yet.</Text></Column> : accounts}
       </Column>
     );
   return (
@@ -104,7 +105,7 @@ function Body({ pane, pick }: { pane: boolean; pick: ModelPick }): ReactNode {
   const { data, error, refetch } = useOrgModelsQuery();
   if (error !== null)
     return (
-      <Column padding={pane ? { x: 12, top: 12 } : undefined}>
+      <Column padding={pane ? { x: PANE_GUTTER, top: 12 } : undefined}>
         <ErrorState title="Could not load the models" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />
       </Column>
     );

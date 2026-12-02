@@ -8,14 +8,14 @@ import type { IconName } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
 import { AvatarDot } from './AvatarDot.js';
 import { SkeletonLine } from './RowsSkeleton.js';
-import { hoverColor, selectedColor } from '../../lib/theme.js';
+import { PANE_GUTTER } from './sizes.js';
 import type { DotTone, Tone } from '../../lib/tone.js';
 import { SHRINK } from '../../lib/style.js';
 
 const LINE_PENDING = 160;
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10, minHeight: 62 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: PANE_GUTTER, minHeight: 62 },
 });
 
 interface ListPaneRowProps {
@@ -43,11 +43,10 @@ function PaneLine({ text, tone, pending }: { text: string; tone: Tone; pending: 
 
 export function ListPaneRow({ title, line, lineTone = 'secondary', linePending = false, detail, avatar, dot = null, mark, trailing, selected = false, href }: ListPaneRowProps): ReactNode {
   const palette = useKitPalette();
-  const fill = selected ? selectedColor(palette) : palette.bg;
+  const fill = selected ? palette.border : palette.bg;
   const frame = StyleSheet.flatten([styles.row, selected ? { backgroundColor: fill } : null]);
-  const hover = selected ? null : { backgroundColor: hoverColor(palette) };
   return (
-    <RouteLink to={href} label={title} style={frame} hoverStyle={hover}>
+    <RouteLink to={href} label={title} style={frame}>
       <AvatarDot dot={dot} mark={mark} ring={fill}>
         {avatar}
       </AvatarDot>

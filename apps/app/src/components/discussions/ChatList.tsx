@@ -1,27 +1,30 @@
-import { type ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import type { ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
 import type { Chat } from '@metro-labs/client/api/chats';
 import { routeHash } from '@metro-labs/client/route';
+import { PointMenu } from '../Dropdown.js';
 import { RouteLink } from '../RouteLink.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Rows } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { RowsSkeleton, SkeletonLine } from '../ui/RowsSkeleton.js';
+import { PANE_GUTTER } from '../ui/sizes.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { ListPane } from '../shell/ListPane.js';
 import { TabRoot } from '../shell/TabRoot.js';
 import { ActivityDot } from './ActivityDot.js';
+import { useChatActions } from './ChatMenu.js';
 import { useChatsQuery } from '../../lib/chat-queries.js';
 import { listTime } from '../../lib/chat-words.js';
 import { go } from '../../lib/nav.js';
 import { queryError } from '../../lib/queries.js';
 import { SHRINK } from '../../lib/style.js';
-import { hoverColor, selectedColor } from '../../lib/theme.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
 const EMPTY = 'Start a chat with one of your agents. It answers here, and you can come back to it any time.';
@@ -33,7 +36,7 @@ function NewChatButton(): ReactNode {
 }
 
 const styles = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 6, borderRadius: 8, minHeight: 42 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: PANE_GUTTER, minHeight: 42 },
   caps: { letterSpacing: 1, textTransform: 'uppercase' },
 });
 
@@ -53,14 +56,20 @@ function Trailing({ chat, selected }: { chat: Chat; selected: boolean }): ReactN
 
 function ChatLine({ chat, selected }: { chat: Chat; selected: boolean }): ReactNode {
   const palette = useKitPalette();
-  const frame = StyleSheet.flatten([styles.line, selected ? { backgroundColor: selectedColor(palette) } : null]);
+  const [menuAt, setMenuAt] = useState<ContextMenuPoint | null>(null);
+  const { items, dialogs } = useChatActions(chat, selected);
+  const frame = StyleSheet.flatten([styles.line, selected || menuAt !== null ? { backgroundColor: palette.border } : null]);
   const title = titleOf(chat);
   return (
-    <RouteLink to={routeHash({ kind: 'chat', id: chat.id })} label={title} style={frame} hoverStyle={selected ? null : { backgroundColor: hoverColor(palette) }}>
-      <Text size="md" numberOfLines={1} style={SHRINK}>{title}</Text>
-      <Column weight={1} />
-      <Trailing chat={chat} selected={selected} />
-    </RouteLink>
+    <>
+      <RouteLink to={routeHash({ kind: 'chat', id: chat.id })} label={title} style={frame} onContextMenu={setMenuAt}>
+        <Text size="md" numberOfLines={1} style={SHRINK}>{title}</Text>
+        <Column weight={1} />
+        <Trailing chat={chat} selected={selected} />
+      </RouteLink>
+      {menuAt === null ? null : <PointMenu at={menuAt} items={items} onClose={() => { setMenuAt(null); }} />}
+      {dialogs}
+    </>
   );
 }
 
@@ -73,8 +82,8 @@ function Section({ label, chats, pane, selected }: { label: string; chats: Chat[
   if (chats.length === 0) return null;
   const rows = chats.map((chat) => <ChatRow key={chat.id} chat={chat} pane={pane} selected={chat.id === selected} />);
   return (
-    <Column gap={4}>
-      <Column padding={pane ? { x: 6, y: 4 } : { y: 4 }}>
+    <Column>
+      <Column padding={{ x: pane ? PANE_GUTTER : 0, top: 4, bottom: 8 }}>
         <Text size="2xs" color="secondary" style={styles.caps}>{label}</Text>
       </Column>
       {pane ? rows : <Rows>{rows}</Rows>}
@@ -84,9 +93,9 @@ function Section({ label, chats, pane, selected }: { label: string; chats: Chat[
 
 function LinesSkeleton(): ReactNode {
   return (
-    <Column gap={4}>
+    <Column>
       {PLACEHOLDERS.map((width) => (
-        <Row key={width} align="center" minHeight={42} padding={{ x: 6, y: 9 }}>
+        <Row key={width} align="center" minHeight={42} padding={{ x: PANE_GUTTER, y: 9 }}>
           <SkeletonLine width={width} />
         </Row>
       ))}
@@ -98,14 +107,14 @@ function Body({ pane, selected }: { pane: boolean; selected: string | null }): R
   const { data, error, refetch } = useChatsQuery();
   if (error !== null && data === undefined)
     return (
-      <Column padding={pane ? { x: 12, top: 12 } : undefined}>
+      <Column padding={pane ? { x: PANE_GUTTER, top: 12 } : undefined}>
         <ErrorState title="Could not load the chats" text={queryError(error, 'metro.box did not answer.')} onRetry={refetch} />
       </Column>
     );
   if (data === undefined) return pane ? <LinesSkeleton /> : <RowsSkeleton rows={4} leading={false} trailing />;
   if (data.length === 0)
     return pane ? (
-      <Column padding={{ x: 12, top: 4 }}>
+      <Column padding={{ x: PANE_GUTTER, top: 4 }}>
         <Text size="xs" color="secondary">No chat yet.</Text>
       </Column>
     ) : (

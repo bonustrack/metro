@@ -10,6 +10,7 @@ import { ErrorState } from '../ui/ErrorState.js';
 import { Group, Groups, Rows } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { ListPaneRow } from '../ui/ListPaneRow.js';
+import { PANE_GUTTER } from '../ui/sizes.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
@@ -44,7 +45,7 @@ function SourcesRow({ pane, selected }: { pane: boolean; selected: boolean }): R
 
 function Quiet({ text, pane }: { text: string; pane: boolean }): ReactNode {
   return (
-    <Column padding={pane ? { x: 12, top: 12 } : undefined}>
+    <Column padding={pane ? { x: PANE_GUTTER, top: 12 } : undefined}>
       <Text size="xs" color="secondary">{text}</Text>
     </Column>
   );
@@ -77,7 +78,7 @@ function Body({ pane, selected, onNew }: Omit<ListProps, 'list'>): ReactNode {
   const { data, error, refetch } = useOrgSkillsQuery();
   if (data === undefined && error !== null)
     return (
-      <Column padding={pane ? { x: 12, top: 12 } : undefined}>
+      <Column padding={pane ? { x: PANE_GUTTER, top: 12 } : undefined}>
         <ErrorState title="Could not load the skills" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />
       </Column>
     );

@@ -9,7 +9,7 @@ import { AgentAvatar } from '../AgentAvatar.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
-import { AVATAR_SIZE } from '../ui/sizes.js';
+import { AVATAR_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { Spinner } from '../Spinner.js';
 import { AvatarDot } from '../ui/AvatarDot.js';
 import { CountPill } from '../ui/CountPill.js';
@@ -76,13 +76,13 @@ function Body({ pane, selected }: { pane: boolean; selected: string | null }): R
   if (isPending) return <RowsSkeleton rows={4} pane={pane} trailing={false} />;
   if (error !== null)
     return (
-      <Column padding={pane ? { x: 12, top: 12 } : undefined}>
+      <Column padding={pane ? { x: PANE_GUTTER, top: 12 } : undefined}>
         <ErrorState title="Could not list your agents" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />
       </Column>
     );
   if (data.length === 0)
     return pane ? (
-      <Column padding={{ x: 12, top: 12 }}>
+      <Column padding={{ x: PANE_GUTTER, top: 12 }}>
         <Text size="xs" color="secondary">No agents yet.</Text>
       </Column>
     ) : (
