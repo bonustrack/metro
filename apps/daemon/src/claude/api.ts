@@ -18,6 +18,7 @@ import {
   type SessionDeps,
 } from './session.js';
 import { receiveSessionFile, sessionFilePath } from './session-files.js';
+import { forgetOwedStart } from './session-switch.js';
 import { readToolCall } from './tool-call.js';
 import { createReadStream } from '../agent-user/agent-fs.js';
 import { pipeline } from 'node:stream/promises';
@@ -129,6 +130,11 @@ const ADMIN_ONLY = /^\/api\/claude\/(session|setup|skills\/sync)(\/|$)/;
 const SESSION = 'session';
 const SETUP = 'setup';
 
+function ownerCommand(body: Record<string, unknown>, session: SessionDeps): unknown {
+  if (body.action === 'start' || body.action === 'stop') forgetOwedStart();
+  return sessionCommand(body, session);
+}
+
 function sessionCommand(body: Record<string, unknown>, session: SessionDeps): unknown {
   if (body.action === 'start') {
     const status = sessionStatus(session);
@@ -154,7 +160,7 @@ async function sessionAnswer(req: IncomingMessage, deps: ClaudeApiDeps): Promise
   if (method !== 'POST') throw new ApiError('method not allowed', 405);
   const body = await readJsonBody(req);
   if (!isRecord(body)) throw new ApiError('a body is required', 400);
-  return sessionCommand(body, session);
+  return ownerCommand(body, session);
 }
 
 function removed(rest: string[], query: URLSearchParams, dir: string): unknown {

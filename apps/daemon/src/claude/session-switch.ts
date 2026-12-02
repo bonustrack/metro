@@ -3,6 +3,7 @@ import { sessionBusy, sessionLive, startSession, stopSession, UPDATE_WAIT_MS, ty
 import { holdSessions, MEMORY_MOVING, releaseSessions } from './session-hold.js';
 
 const STOP_WAIT_MS = 60_000;
+const OWED_MS = 10 * 60_000;
 const POLL_MS = 500;
 
 export interface SessionSwitch {
@@ -26,7 +27,7 @@ export function resetSwitchWait(): void {
 }
 
 export function forgetOwedStart(): void {
-  owed.session = false;
+  owed.at = null;
 }
 
 function waitsForIdle(deps: SessionDeps, now: number): boolean {
@@ -51,11 +52,16 @@ async function stopped(deps: SessionDeps, clock: SwitchClock): Promise<boolean> 
   return true;
 }
 
-const owed = { session: false };
+const owed = { at: null as number | null };
 
-function startAgain(deps: SessionDeps): void {
-  if (!owed.session || sessionLive(deps)) return;
-  owed.session = false;
+function startAgain(deps: SessionDeps, now: number): void {
+  if (owed.at === null) return;
+  if (now - owed.at > OWED_MS) {
+    owed.at = null;
+    return;
+  }
+  if (sessionLive(deps)) return;
+  owed.at = null;
   try {
     startSession(deps);
     log.info('claude-session: the session the memory move stopped is started again');
@@ -67,7 +73,7 @@ function startAgain(deps: SessionDeps): void {
 async function switchStopped(deps: SessionDeps, sw: SessionSwitch, live: boolean, clock: SwitchClock): Promise<void> {
   if (live) {
     log.info('claude-session: stopping the session so the agent memory moves to Metro');
-    owed.session = true;
+    owed.at = (clock.now ?? Date.now)();
     stopSession(deps);
     if (!(await stopped(deps, clock))) {
       log.warn('claude-session: the session did not stop in time, so the memory moves later');
@@ -83,14 +89,15 @@ async function switchStopped(deps: SessionDeps, sw: SessionSwitch, live: boolean
 }
 
 export async function switchStep(deps: SessionDeps, sw: SessionSwitch | null, clock: SwitchClock = {}): Promise<void> {
-  startAgain(deps);
+  const now = (clock.now ?? Date.now)();
+  startAgain(deps, now);
   if (sw === null) return;
   const live = sessionLive(deps);
   if (!sw.wanted()) {
     resetSwitchWait();
     return;
   }
-  if (live && waitsForIdle(deps, (clock.now ?? Date.now)())) return;
+  if (live && waitsForIdle(deps, now)) return;
   if (!sw.claim()) return;
   holdSessions(MEMORY_MOVING);
   try {
@@ -99,5 +106,5 @@ export async function switchStep(deps: SessionDeps, sw: SessionSwitch | null, cl
     releaseSessions();
     sw.release();
   }
-  startAgain(deps);
+  startAgain(deps, (clock.now ?? Date.now)());
 }

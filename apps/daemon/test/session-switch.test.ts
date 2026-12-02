@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+
+const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
+import { handleClaudeRequest } from '../src/claude/api.ts';
+import { auth } from './identity-helper.ts';
 import { join } from 'node:path';
 import { CHAT_HELD, spawnChatTurn } from '../src/claude/chat-process.ts';
 import { sessionBlocked, type SessionDeps } from '../src/claude/session.ts';
@@ -102,6 +108,35 @@ describe('the memory switch around the session', () => {
     const failing: SessionSwitch = { wanted: () => true, claim: () => true, run: () => Promise.reject(new Error('api down')), release: () => undefined };
     await switchStep(deps(), failing, { pollMs: 10 });
     expect(existsSync(running)).toBe(true);
+  });
+
+  test('a stop that outlasts the wait is still owed a start, but the owner\'s own Stop, or ten minutes, ends that', async () => {
+    setAutostart(false, join(dir, 'agents'));
+    writeFileSync(tmux, ['#!/bin/sh', 'case "$1" in', '  -V) echo "tmux 3.4"; exit 0;;', `  has-session) test -f ${running}; exit $?;;`, `  new-session) touch ${running}; exit 0;;`, 'esac', 'exit 0', ''].join('\n'));
+    const t = Date.now();
+    const slow = (): Promise<void> => switchStep(deps(), fakeSwitch(fresh()), { pollMs: 10, stopWaitMs: 30, now: () => t });
+    writeFileSync(running, '');
+    await slow();
+    rmSync(running);
+    await switchStep(deps(), null, { now: () => t + 60_000 });
+    expect(existsSync(running)).toBe(true);
+    await slow();
+    const server = createServer((req, res) => {
+      if (!handleClaudeRequest(req, res, { session: deps() })) res.writeHead(404).end();
+    });
+    await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done); });
+    const at = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/api/claude/session`;
+    const stop = await fetch(at, { method: 'POST', headers: { authorization: await auth(OWNER), 'content-type': 'application/json' }, body: JSON.stringify({ action: 'stop' }) });
+    server.close();
+    expect(stop.status).toBe(200);
+    rmSync(running, { force: true });
+    await switchStep(deps(), null, { now: () => t + 60_000 });
+    expect(existsSync(running)).toBe(false);
+    writeFileSync(running, '');
+    await slow();
+    rmSync(running);
+    await switchStep(deps(), null, { now: () => t + 11 * 60_000 });
+    expect(existsSync(running)).toBe(false);
   });
 
   test('a session that was already stopped stays stopped when it does not start by itself', async () => {
