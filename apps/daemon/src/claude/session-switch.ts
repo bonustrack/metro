@@ -1,12 +1,12 @@
-import { log } from '@metro-labs/core/log';
-import { sessionBusy, sessionLive, stopSession, UPDATE_WAIT_MS, type SessionDeps } from './session.js';
+import { errMsg, log } from '@metro-labs/core/log';
+import { sessionBusy, sessionLive, startSession, stopSession, UPDATE_WAIT_MS, type SessionDeps } from './session.js';
 import { holdSessions, MEMORY_MOVING, releaseSessions } from './session-hold.js';
 
 const STOP_WAIT_MS = 60_000;
 const POLL_MS = 500;
 
 export interface SessionSwitch {
-  wanted(live: boolean): boolean;
+  wanted(): boolean;
   claim(): boolean;
   run(): Promise<void>;
   release(): void;
@@ -23,6 +23,10 @@ const waiting = { since: null as number | null, told: false };
 export function resetSwitchWait(): void {
   waiting.since = null;
   waiting.told = false;
+}
+
+export function forgetOwedStart(): void {
+  owed.session = false;
 }
 
 function waitsForIdle(deps: SessionDeps, now: number): boolean {
@@ -47,23 +51,42 @@ async function stopped(deps: SessionDeps, clock: SwitchClock): Promise<boolean> 
   return true;
 }
 
+const owed = { session: false };
+
+function startAgain(deps: SessionDeps): void {
+  if (!owed.session || sessionLive(deps)) return;
+  owed.session = false;
+  try {
+    startSession(deps);
+    log.info('claude-session: the session the memory move stopped is started again');
+  } catch (err) {
+    log.warn({ err: errMsg(err) }, 'claude-session: the session the memory move stopped could not start again');
+  }
+}
+
 async function switchStopped(deps: SessionDeps, sw: SessionSwitch, live: boolean, clock: SwitchClock): Promise<void> {
   if (live) {
     log.info('claude-session: stopping the session so the agent memory moves to Metro');
+    owed.session = true;
     stopSession(deps);
     if (!(await stopped(deps, clock))) {
       log.warn('claude-session: the session did not stop in time, so the memory moves later');
       return;
     }
   }
-  await sw.run();
+  try {
+    await sw.run();
+  } catch (err) {
+    log.warn({ err: errMsg(err) }, 'claude-session: the memory move failed');
+  }
   resetSwitchWait();
 }
 
 export async function switchStep(deps: SessionDeps, sw: SessionSwitch | null, clock: SwitchClock = {}): Promise<void> {
+  startAgain(deps);
   if (sw === null) return;
   const live = sessionLive(deps);
-  if (!sw.wanted(live)) {
+  if (!sw.wanted()) {
     resetSwitchWait();
     return;
   }
@@ -76,4 +99,5 @@ export async function switchStep(deps: SessionDeps, sw: SessionSwitch | null, cl
     releaseSessions();
     sw.release();
   }
+  startAgain(deps);
 }

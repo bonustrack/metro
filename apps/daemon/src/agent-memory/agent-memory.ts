@@ -55,6 +55,10 @@ export class AgentMemory {
     return this.move.project();
   }
 
+  oldFolder(): string | null {
+    return this.moved() ? this.move.folder() : null;
+  }
+
   imported(): ImportAnswer | null {
     return this.move.answer();
   }
@@ -63,8 +67,8 @@ export class AgentMemory {
     return changeMemory({ api: this.api, copy: this.copy, moved: () => this.moved() }, name, args, kind);
   }
 
-  wanted(live: boolean): boolean {
-    return this.move.wanted(live);
+  wanted(): boolean {
+    return this.move.wanted();
   }
 
   claim(): boolean {

@@ -1,12 +1,13 @@
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { isMemoryPath, MEMORY_INDEX } from '@metro-labs/core/memory-path';
-import { existsSync as agentExists, readdirEntries, readFileSync as readAgentText, readRange, realpathSync, statSync } from '../agent-user/agent-fs.js';
+import { readFileSync as readAgentText, realpathSync } from '../agent-user/agent-fs.js';
+import { readTree, TreeTooLarge, walkTree, type TreeEntry } from '../agent-user/agent-tree.js';
+import { sha256Of } from './home.js';
 import { moveIntoHome } from '../agent-user/home-fs.js';
 import type { ImportEntry } from './api.js';
 
 const FILES_MAX = 20_000;
-const DEPTH_MAX = 8;
 const BYTES_MAX = 512 * 1024 * 1024;
 const NOTE_MAX = 1024 * 1024;
 const TEXT_BUDGET = 40 * 1024 * 1024;
@@ -20,11 +21,6 @@ export interface OldFolder {
 export interface OldFile {
   path: string;
   size: number;
-}
-
-export interface Walk {
-  files: OldFile[];
-  links: number;
 }
 
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -69,26 +65,29 @@ export function oldFolderOf(claude: string, home: string): OldFolder {
 
 export class TooLarge extends Error {}
 
-function walkInto(dir: string, prefix: string, depth: number, out: Walk): void {
-  for (const entry of readdirEntries(dir)) {
-    const path = `${prefix}${entry.name}`;
-    if (entry.isSymbolicLink()) out.links += 1;
-    else if (entry.isDirectory() && depth < DEPTH_MAX) walkInto(join(dir, entry.name), `${path}/`, depth + 1, out);
-    else if (entry.isFile()) out.files.push({ path, size: statSync(join(dir, entry.name)).size });
-    if (out.files.length > FILES_MAX) throw new TooLarge(`The memory folder holds more than ${String(FILES_MAX)} files, so it stays where it is.`);
+export interface Walk {
+  files: OldFile[];
+  links: number;
+  entries: TreeEntry[];
+}
+
+function listed(folder: string): TreeEntry[] {
+  try {
+    return walkTree(folder, FILES_MAX) ?? [];
+  } catch (err) {
+    if (err instanceof TreeTooLarge) throw new TooLarge(err.message);
+    throw err;
   }
 }
 
 export function walkOld(folder: string): Walk {
-  const walk: Walk = { files: [], links: 0 };
-  if (!agentExists(folder)) return walk;
-  walkInto(folder, '', 0, walk);
-  const bytes = walk.files.reduce((sum, file) => sum + file.size, 0);
-  if (bytes > BYTES_MAX) throw new TooLarge('The memory folder holds more than 512 MiB, so it stays where it is.');
-  return walk;
+  const entries = listed(folder);
+  const files = entries.filter((entry) => entry.kind === 'file').map(({ path, size }) => ({ path, size }));
+  if (files.reduce((sum, file) => sum + file.size, 0) > BYTES_MAX) throw new TooLarge('The memory folder holds more than 512 MiB, so it stays where it is.');
+  return { files, links: entries.filter((entry) => entry.kind === 'link').length, entries };
 }
 
-export const readOld = (folder: string, file: OldFile): Buffer => readRange(join(folder, ...file.path.split('/')), 0, file.size);
+export const readOld = (folder: string, files: readonly OldFile[]): Map<string, Buffer> => readTree(folder, files);
 
 const backupFile = (backup: string, path: string): string => join(backup, ...path.split('/'));
 
@@ -99,12 +98,22 @@ function placeBackup(backup: string, path: string, bytes: Buffer): void {
   chmodSync(file, 0o600);
 }
 
-export function snapshotOld(folder: string, backup: string): Walk {
+export interface Snapshot {
+  walk: Walk;
+  hashes: Map<string, string>;
+}
+
+export function snapshotOld(folder: string, backup: string): Snapshot {
   const walk = walkOld(folder);
+  const bytes = readOld(folder, walk.files);
   mkdirSync(backup, { recursive: true, mode: 0o700 });
   chmodSync(backup, 0o700);
-  for (const file of walk.files) placeBackup(backup, file.path, readOld(folder, file));
-  return walk;
+  const hashes = new Map<string, string>();
+  for (const [path, content] of bytes) {
+    placeBackup(backup, path, content);
+    hashes.set(path, sha256Of(content));
+  }
+  return { walk: { ...walk, files: walk.files.filter((file) => bytes.has(file.path)) }, hashes };
 }
 
 export function backupBytes(backup: string, path: string): Buffer | null {
@@ -116,17 +125,17 @@ export function backupBytes(backup: string, path: string): Buffer | null {
   }
 }
 
-function walkBackupInto(dir: string, prefix: string, depth: number, out: OldFile[]): void {
+function walkBackupInto(dir: string, prefix: string, out: OldFile[]): void {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = `${prefix}${entry.name}`;
-    if (entry.isDirectory() && depth < DEPTH_MAX) walkBackupInto(join(dir, entry.name), `${path}/`, depth + 1, out);
+    if (entry.isDirectory()) walkBackupInto(join(dir, entry.name), `${path}/`, out);
     else if (entry.isFile()) out.push({ path, size: lstatSync(join(dir, entry.name)).size });
   }
 }
 
 export function walkBackup(backup: string): OldFile[] {
   const files: OldFile[] = [];
-  if (existsSync(backup)) walkBackupInto(backup, '', 0, files);
+  if (existsSync(backup)) walkBackupInto(backup, '', files);
   return files;
 }
 
@@ -145,14 +154,15 @@ export function importEntries(backup: string, files: readonly OldFile[]): Import
   });
 }
 
-export function keepNotMoved(folder: string, paths: readonly string[], target: string, known: ReadonlySet<string>): number {
-  let kept = 0;
-  for (const path of paths) {
-    if (!known.has(path)) continue;
-    const from = join(folder, ...path.split('/'));
-    if (!agentExists(from)) continue;
-    moveIntoHome(from, join(target, ...path.split('/')));
-    kept += 1;
-  }
-  return kept;
+export function putAway(folder: string, entries: readonly TreeEntry[], target: string): number {
+  for (const entry of entries) moveIntoHome(join(folder, ...entry.path.split('/')), join(target, ...entry.path.split('/')));
+  return entries.length;
+}
+
+export function removeAsides(backup: string): number {
+  const parent = dirname(backup);
+  const prefix = `${basename(backup)}-`;
+  const asides = existsSync(parent) ? readdirSync(parent).filter((name) => name.startsWith(prefix)) : [];
+  for (const name of asides) rmSync(join(parent, name), { recursive: true, force: true });
+  return asides.length;
 }

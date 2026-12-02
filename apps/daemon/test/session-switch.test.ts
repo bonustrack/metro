@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { CHAT_HELD, spawnChatTurn } from '../src/claude/chat-process.ts';
 import { sessionBlocked, type SessionDeps } from '../src/claude/session.ts';
 import { MEMORY_MOVING, sessionHold } from '../src/claude/session-hold.ts';
-import { resetSwitchWait, switchStep, type SessionSwitch } from '../src/claude/session-switch.ts';
+import { forgetOwedStart, resetSwitchWait, switchStep, type SessionSwitch } from '../src/claude/session-switch.ts';
+import { setAutostart } from '../src/claude/session.ts';
 import { makeConnection, setupOf } from '../../../packages/inference/test/model-fixture.ts';
 
 const READY = setupOf('openrouter', [makeConnection('openrouter', { apiKey: 'k', model: 'anthropic/claude' })]);
@@ -65,6 +66,7 @@ beforeEach(() => {
   writeFileSync(join(dir, 'agents', 'agent.json'), JSON.stringify({ version: 1, id: 'agent000001', key: `mk_${'a'.repeat(43)}`, stations: [] }));
   tmux = fakeTmux();
   resetSwitchWait();
+  forgetOwedStart();
 });
 
 afterEach(() => {
@@ -82,12 +84,30 @@ describe('the memory switch around the session', () => {
     expect(sessionBlocked(deps())).toBeNull();
   });
 
-  test('stops a session that is idle, then moves', async () => {
+  test('stops a session that is idle, moves, and starts it again, also when it does not start by itself', async () => {
+    for (const autostart of [true, false]) {
+      setAutostart(autostart, join(dir, 'agents'));
+      writeFileSync(running, '');
+      const seen = fresh();
+      await switchStep(deps(), fakeSwitch(seen), { pollMs: 10 });
+      expect(seen.calls).toEqual(['claim', 'run', 'release']);
+      expect(seen.liveDuringRun).toBe(false);
+      expect(existsSync(running)).toBe(true);
+    }
+  });
+
+  test('a session the move stopped is started again when the move fails too', async () => {
+    setAutostart(false, join(dir, 'agents'));
     writeFileSync(running, '');
-    const seen = fresh();
-    await switchStep(deps(), fakeSwitch(seen), { pollMs: 10 });
-    expect(seen.calls).toEqual(['claim', 'run', 'release']);
-    expect(seen.liveDuringRun).toBe(false);
+    const failing: SessionSwitch = { wanted: () => true, claim: () => true, run: () => Promise.reject(new Error('api down')), release: () => undefined };
+    await switchStep(deps(), failing, { pollMs: 10 });
+    expect(existsSync(running)).toBe(true);
+  });
+
+  test('a session that was already stopped stays stopped when it does not start by itself', async () => {
+    setAutostart(false, join(dir, 'agents'));
+    await switchStep(deps(), fakeSwitch(fresh()));
+    expect(existsSync(running)).toBe(false);
   });
 
   test('waits while the agent works, as long as an update restart would', async () => {

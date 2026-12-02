@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { lstatSync, symlinkSync } from 'node:fs';
+import { readOld, walkOld } from '../src/agent-memory/old-folder.ts';
 import { FakeMemoryApi, memoryBox, memoryFor, oldNote, type MemoryBox } from './agent-memory-helper.ts';
 
 const boxes: MemoryBox[] = [];
@@ -33,7 +35,7 @@ describe('the one-time move of the memory folder', () => {
     let told = 0;
     const memory = memoryFor(b, api, { onMoved: () => { told += 1; } });
     await memory.copy.sync();
-    expect(memory.wanted(false)).toBe(true);
+    expect(memory.wanted()).toBe(true);
     await memory.run();
     expect(memory.moved()).toBe(true);
     expect(told).toBe(1);
@@ -52,10 +54,10 @@ describe('the one-time move of the memory folder', () => {
     expect(memory.imported()?.refused.map((r) => r.path).sort()).toEqual(['big.md', 'photo.png']);
     const record = JSON.parse(readFileSync(join(b.agents, 'memory-move.json'), 'utf8')) as Record<string, unknown>;
     expect(record).toMatchObject({ moved: true, cleaned: true, project: b.oldFolder.split('/').at(-2) });
-    expect(memory.wanted(false)).toBe(false);
+    expect(memory.wanted()).toBe(false);
   });
 
-  test('when api.metro.box is down the agent keeps its folder, and the move waits for an answer and a pause before a restart', async () => {
+  test('when api.metro.box is down the agent keeps its folder, and the move waits for an answer and a pause, with the session stopped or not', async () => {
     const b = made();
     oldMemory(b);
     const api = new FakeMemoryApi();
@@ -68,19 +70,18 @@ describe('the one-time move of the memory folder', () => {
     expect(memory.moved()).toBe(false);
     expect(existsSync(join(b.oldFolder, 'entities', 'people', 'ada.md'))).toBe(true);
     expect(api.moved).toBe(false);
-    expect(memory.wanted(false)).toBe(false);
+    expect(memory.wanted()).toBe(false);
     now += 1_000;
     api.fail = null;
     await memory.copy.sync();
-    expect(memory.wanted(false)).toBe(true);
-    expect(memory.wanted(true)).toBe(false);
+    expect(memory.wanted()).toBe(false);
     now += 30 * 60_000;
-    expect(memory.wanted(true)).toBe(true);
+    expect(memory.wanted()).toBe(true);
     await memory.run();
     expect(memory.moved()).toBe(true);
   });
 
-  test('after five failed moves a running session is no longer restarted for it; a start still tries', async () => {
+  test('after five failed moves it stops trying until Metro restarts, with the session stopped or not', async () => {
     const b = made();
     oldMemory(b);
     const api = new FakeMemoryApi();
@@ -91,16 +92,40 @@ describe('the one-time move of the memory folder', () => {
       api.fail = null;
       now += 7 * 60 * 60_000;
       await memory.copy.sync();
+      expect(memory.wanted()).toBe(true);
       api.fail = { status: 500, body: { error: 'broken' } };
       await memory.run();
     }
     api.fail = null;
     now += 7 * 60 * 60_000;
     await memory.copy.sync();
-    expect(memory.wanted(true)).toBe(false);
-    expect(memory.wanted(false)).toBe(true);
+    expect(memory.wanted()).toBe(false);
+    expect(imports(api)).toHaveLength(5);
+    expect(memoryFor(b, api, { now: () => now }).wanted()).toBe(false);
+  });
+
+  test('a failed snapshot or move leaves one backup, the newest', async () => {
+    const b = made();
+    oldMemory(b);
+    const api = new FakeMemoryApi();
+    let now = 1_000_000;
+    const memory = memoryFor(b, api, { now: () => now });
+    await memory.copy.sync();
+    api.fail = 'drop';
+    api.failOn = 'import';
     await memory.run();
-    expect(memory.moved()).toBe(true);
+    rmSync(join(b.agents, 'memory-move.json'));
+    for (let i = 0; i < 3; i += 1) {
+      now += 7 * 60 * 60_000;
+      const again = memoryFor(b, api, { now: () => now });
+      api.fail = null;
+      await again.copy.sync();
+      api.fail = 'drop';
+      await again.run();
+      rmSync(join(b.agents, 'memory-move.json'));
+    }
+    expect(readdirSync(join(b.backup, '..')).filter((name) => name.startsWith('memory-before-move'))).toEqual(['memory-before-move']);
+    expect(readFileSync(join(b.backup, 'entities', 'people', 'ada.md'), 'utf8')).toBe('# Ada\n');
   });
 
   test('an import that landed while the copy did not load is finished later with the notes written since, and an edit made on the page is kept', async () => {
@@ -155,9 +180,8 @@ describe('the one-time move of the memory folder', () => {
       expect(existsSync(join(b.home, 'memory-not-moved', 'gone.md'))).toBe(false);
       expect(serverText(api, 'entities/people/ada.md')).toBe('# Ada\n');
       expect((await memory.copy.sync()).matches).toBe(true);
-      const aside = readdirSync(join(b.backup, '..')).filter((name) => name.startsWith('memory-before-move-'));
-      expect(aside).toHaveLength(1);
-      expect(readFileSync(join(b.backup, '..', aside[0] ?? '', 'older-move.md'), 'utf8')).toBe('kept from an earlier snapshot');
+      expect(readdirSync(join(b.backup, '..')).filter((name) => name.startsWith('memory-before-move-'))).toEqual([]);
+      expect(existsSync(join(b.backup, 'older-move.md'))).toBe(false);
     }
   });
 
@@ -219,7 +243,7 @@ describe('the one-time move of the memory folder', () => {
     const restarted = memoryFor(b, api);
     expect((await restarted.copy.sync()).ok).toBe(false);
     expect(readFileSync(join(b.memoryHome, 'notes', 'MEMORY.md'), 'utf8')).toBe('- [Ada](entities/people/ada.md)\n');
-    expect(restarted.wanted(false)).toBe(false);
+    expect(restarted.wanted()).toBe(false);
     api.fail = null;
     expect(await restarted.copy.sync()).toEqual({ ok: true, moved: true, matches: true });
     await restarted.care();
@@ -240,6 +264,74 @@ describe('the one-time move of the memory folder', () => {
     expect(api.moved).toBe(true);
     expect(serverText(api, 'entities/people/ada.md')).toBe('# Ada\n');
     expect(readFileSync(join(b.memoryHome, 'notes', 'entities', 'people', 'ada.md'), 'utf8')).toBe('# Ada\n');
+  });
+});
+
+describe('what the move reads, and what it leaves behind', () => {
+  test('a memory folder outside the home is read without following links, so a file Metro keeps never becomes a note', async () => {
+    const b = made();
+    const secret = join(b.dir, 'metro-dot', 'agents', 'agent-key.json');
+    mkdirSync(join(secret, '..'), { recursive: true });
+    writeFileSync(secret, 'SECRET-SIGNING-KEY');
+    const outside = join(b.dir, 'elsewhere', 'mem');
+    mkdirSync(join(outside, 'sub'), { recursive: true });
+    writeFileSync(join(outside, 'MEMORY.md'), 'index');
+    symlinkSync(secret, join(outside, 'key.md'));
+    symlinkSync(join(secret, '..'), join(outside, 'agents'));
+    writeFileSync(join(b.claude, 'settings.json'), JSON.stringify({ autoMemoryDirectory: outside }));
+    const api = new FakeMemoryApi();
+    const memory = memoryFor(b, api);
+    await memory.copy.sync();
+    await memory.run();
+    expect(memory.moved()).toBe(true);
+    expect(JSON.stringify(api.asked)).not.toContain('SECRET');
+    expect(JSON.stringify([...api.notes.values()])).not.toContain('SECRET');
+    expect(existsSync(join(b.memoryHome, 'notes', 'key.md'))).toBe(false);
+    expect(existsSync(join(b.backup, 'key.md'))).toBe(false);
+  });
+
+  test('a file swapped for a link after the folder was listed is not read through the link', () => {
+    const b = made();
+    const secret = join(b.dir, 'secret.txt');
+    writeFileSync(secret, 'SECRET');
+    const outside = join(b.dir, 'outside');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'note.md'), 'SECRET IN A FOLDER');
+    oldNote(b, 'swap.md', 'plain');
+    oldNote(b, 'sub/note.md', 'plain');
+    const walk = walkOld(b.oldFolder);
+    expect(walk.files.map((f) => f.path).sort()).toEqual(['sub/note.md', 'swap.md']);
+    rmSync(join(b.oldFolder, 'swap.md'));
+    symlinkSync(secret, join(b.oldFolder, 'swap.md'));
+    rmSync(join(b.oldFolder, 'sub'), { recursive: true });
+    symlinkSync(outside, join(b.oldFolder, 'sub'));
+    expect([...readOld(b.oldFolder, walk.files).keys()]).toEqual([]);
+  });
+
+  test('nothing that did not move is deleted: deep files, links and refused notes go to memory-not-moved, by their path', async () => {
+    const b = made();
+    oldMemory(b);
+    const deep = 'a/b/c/d/e/f/g/h/i/deep.md';
+    oldNote(b, deep, 'nine folders down');
+    const outside = join(b.dir, 'outside');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'kept.md'), 'outside the folder');
+    symlinkSync(outside, join(b.oldFolder, 'linked'));
+    symlinkSync(join(b.oldFolder, 'MEMORY.md'), join(b.oldFolder, 'pointer.md'));
+    const api = new FakeMemoryApi();
+    const memory = memoryFor(b, api);
+    await memory.copy.sync();
+    await memory.run();
+    expect(memory.moved()).toBe(true);
+    const kept = join(b.home, 'memory-not-moved');
+    expect(readFileSync(join(kept, ...deep.split('/')), 'utf8')).toBe('nine folders down');
+    expect(lstatSync(join(kept, 'linked')).isSymbolicLink()).toBe(true);
+    expect(lstatSync(join(kept, 'pointer.md')).isSymbolicLink()).toBe(true);
+    expect(readFileSync(join(kept, 'big.md'), 'utf8')).toBe(BIG);
+    expect(existsSync(join(kept, 'MEMORY.md'))).toBe(false);
+    expect(existsSync(b.oldFolder)).toBe(false);
+    expect(readFileSync(join(outside, 'kept.md'), 'utf8')).toBe('outside the folder');
+    expect(readFileSync(join(b.backup, ...deep.split('/')), 'utf8')).toBe('nine folders down');
   });
 });
 
@@ -269,10 +361,10 @@ describe('what the move waits for', () => {
     const b = made();
     oldMemory(b);
     const api = new FakeMemoryApi();
-    expect(memoryFor(b, api, { key: null }).wanted(false)).toBe(false);
+    expect(memoryFor(b, api, { key: null }).wanted()).toBe(false);
     const memory = memoryFor(b, api);
-    expect(memory.wanted(false)).toBe(false);
+    expect(memory.wanted()).toBe(false);
     await memory.copy.sync();
-    expect(memory.wanted(false)).toBe(true);
+    expect(memory.wanted()).toBe(true);
   });
 });
