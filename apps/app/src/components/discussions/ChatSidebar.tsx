@@ -104,7 +104,7 @@ function Model({ host }: { host: string }): ReactNode {
   const view = useChatModel(host);
   if (view.kind === 'none') return null;
   return (
-    <Section icon="processor" label="Model">
+    <Section icon="brain" label="Model">
       <Row align="center" gap={8}>
         <ModelName view={view} />
       </Row>

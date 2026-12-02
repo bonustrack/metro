@@ -11,6 +11,8 @@ import { IconArrowLeft } from '@central-icons-react-native/round-outlined-radius
 import { IconArrowRight } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowRight';
 import { IconArrowUp } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowUp';
 import { IconBookmark } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconBookmark';
+import { IconAiBotHead } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconAiBotHead';
+import { IconBrain } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconBrain';
 import { IconBubble3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconBubble3';
 import { IconBuildings } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconBuildings';
 import { IconChart3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChart3';
@@ -69,12 +71,14 @@ import { IconMagicBook } from '@central-icons-react-native/round-outlined-radius
 import { Glyph, type CentralIcon } from '@stage-labs/kit/react-native/glyph';
 
 const ICONS = {
+  aiBot: IconAiBotHead,
   arrowDown: IconArrowDown,
   arrowLeft: IconArrowLeft,
   arrowRight: IconArrowRight,
   arrowUp: IconArrowUp,
   ban: IconCircleBanSign,
   book: IconMagicBook,
+  brain: IconBrain,
   bookmark: IconBookmark,
   chartBar: IconChart3,
   chart: IconChart1,

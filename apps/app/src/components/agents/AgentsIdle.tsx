@@ -10,7 +10,7 @@ export function NoAgents(): ReactNode {
   const admin = mayAddAgent(activeAccount()?.role);
   return (
     <StateBlock
-      icon="robot"
+      icon="aiBot"
       title="No agents yet"
       text={admin ? 'An agent answers in your chats from its own server, or brings your connectors to Claude Code.' : ADD_AGENT_ADMIN}
       action={admin ? { label: 'New agent', primary: true, onPress: () => { go({ kind: 'launch' }); } } : undefined}
@@ -23,5 +23,5 @@ export function AgentsIdle(): ReactNode {
   useDocumentTitle('Agents');
   if (data === undefined && error === null) return null;
   if (data !== undefined && data.length === 0) return <NoAgents />;
-  return <StateBlock icon="robot" title="Choose an agent" text="Pick one on the left to see what it is doing and what it needs from you." />;
+  return <StateBlock icon="aiBot" title="Choose an agent" text="Pick one on the left to see what it is doing and what it needs from you." />;
 }

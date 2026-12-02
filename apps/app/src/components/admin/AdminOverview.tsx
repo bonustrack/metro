@@ -42,7 +42,7 @@ function Sections({ lists }: { lists: Lists }): ReactNode {
   const waiting = (lists.users ?? []).filter((user) => user.status === 'waitlist').length;
   return (
     <Group>
-      <Item title="Agents" subtitle="Every agent, its status and version" leading={<SectionIcon icon="robot" />} value={countOf(lists.agents)} href={routeHash({ kind: 'admin-agents' })} />
+      <Item title="Agents" subtitle="Every agent, its status and version" leading={<SectionIcon icon="aiBot" />} value={countOf(lists.agents)} href={routeHash({ kind: 'admin-agents' })} />
       <Item title="Users" subtitle={waiting === 0 ? 'Everyone who signed in' : `${String(waiting)} waiting for you`} leading={<SectionIcon icon="users" />} value={countOf(lists.users)} href={routeHash({ kind: 'admin-users' })} />
       <Item title="Organizations" subtitle="Every organization and its agents" leading={<SectionIcon icon="officeBuilding" />} value={countOf(lists.organizations)} href={routeHash({ kind: 'admin-organizations' })} />
     </Group>
