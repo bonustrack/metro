@@ -1,0 +1,156 @@
+import { filled, isRecord, recordOf } from '../read.js';
+import { builtInDaemon } from '../auth/daemon.js';
+import { HttpError, JSON_HEADERS, NotFoundError } from './client.js';
+import { orgCall } from './org-connectors.js';
+
+export type MemoryKind = 'agent' | 'routine' | 'person' | 'import';
+
+export interface MemoryNote {
+  id: string;
+  path: string;
+  size: number;
+  revision: number;
+  updatedAt: number | null;
+  updatedBy: string | null;
+  updatedKind: MemoryKind;
+  deleted: boolean;
+}
+
+export interface MemoryUsage {
+  notes: number;
+  notesLimit: number;
+  bytes: number;
+  bytesLimit: number;
+  history: number;
+  historyLimit: number;
+}
+
+export interface MemoryRefusal {
+  path: string;
+  size: number;
+  reason: string;
+}
+
+export interface AgentMemory {
+  moved: boolean;
+  notes: MemoryNote[];
+  usage: MemoryUsage | null;
+  notMoved: MemoryRefusal[];
+}
+
+export interface MemoryVersion {
+  revision: number;
+  size: number;
+  createdAt: number | null;
+  createdBy: string | null;
+  kind: MemoryKind;
+  deleted: boolean;
+}
+
+export interface MemoryNoteDetail {
+  note: MemoryNote;
+  text: string | null;
+  versions: MemoryVersion[];
+}
+
+export interface MemoryVersionDetail extends MemoryVersion {
+  text: string | null;
+}
+
+export const NOT_MOVED: AgentMemory = { moved: false, notes: [], usage: null, notMoved: [] };
+
+const unexpected = (): Error => new Error('Metro returned an unexpected response.');
+const base = (agent: string): string => `${builtInDaemon()}/api/agents/${agent}/memory`;
+const json = (body: unknown): { headers: Record<string, string>; body: string } => ({ headers: { ...JSON_HEADERS }, body: JSON.stringify(body) });
+
+const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0);
+const time = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
+const revisionOf = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null);
+const kindOf = (value: unknown): MemoryKind => (value === 'routine' || value === 'person' || value === 'import' ? value : 'agent');
+const listOf = <T>(value: unknown, read: (item: unknown) => T | null): T[] => (Array.isArray(value) ? value.map(read).filter((item): item is T => item !== null) : []);
+
+export function toMemoryNote(value: unknown): MemoryNote | null {
+  const revision = isRecord(value) ? revisionOf(value.revision) : null;
+  if (!isRecord(value) || revision === null || typeof value.id !== 'string' || value.id === '' || typeof value.path !== 'string' || value.path === '') return null;
+  return {
+    id: value.id,
+    path: value.path,
+    size: count(value.size),
+    revision,
+    updatedAt: time(value.updatedAt),
+    updatedBy: filled(value.updatedBy),
+    updatedKind: kindOf(value.updatedKind),
+    deleted: value.deleted === true,
+  };
+}
+
+function toUsage(value: unknown): MemoryUsage | null {
+  if (!isRecord(value) || !(count(value.notesLimit) > 0) || !(count(value.bytesLimit) > 0)) return null;
+  return { notes: count(value.notes), notesLimit: count(value.notesLimit), bytes: count(value.bytes), bytesLimit: count(value.bytesLimit), history: count(value.history), historyLimit: count(value.historyLimit) };
+}
+
+function toRefusal(value: unknown): MemoryRefusal | null {
+  if (!isRecord(value) || typeof value.path !== 'string' || value.path === '' || typeof value.reason !== 'string') return null;
+  return { path: value.path, size: count(value.size), reason: value.reason };
+}
+
+export function toAgentMemory(body: unknown): AgentMemory {
+  if (!isRecord(body) || typeof body.moved !== 'boolean') throw unexpected();
+  if (!body.moved) return NOT_MOVED;
+  return { moved: true, notes: listOf(body.notes, toMemoryNote), usage: toUsage(body.usage), notMoved: listOf(body.notMoved, toRefusal) };
+}
+
+function toVersion(value: unknown): MemoryVersion | null {
+  const revision = isRecord(value) ? revisionOf(value.revision) : null;
+  if (!isRecord(value) || revision === null) return null;
+  return { revision, size: count(value.size), createdAt: time(value.createdAt), createdBy: filled(value.createdBy), kind: kindOf(value.kind), deleted: value.deleted === true };
+}
+
+const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
+function oneNote(body: unknown): MemoryNote {
+  const note = toMemoryNote(recordOf(body).note);
+  if (note === null) throw unexpected();
+  return note;
+}
+
+export function toMemoryNoteDetail(body: unknown): MemoryNoteDetail {
+  const note = oneNote(body);
+  return { note, text: note.deleted ? null : textOf(recordOf(body).text), versions: listOf(recordOf(body).versions, toVersion) };
+}
+
+export function toMemoryVersionDetail(body: unknown): MemoryVersionDetail {
+  const version = toVersion(body);
+  if (version === null) throw unexpected();
+  return { ...version, text: version.deleted ? null : textOf(recordOf(body).text) };
+}
+
+export async function fetchAgentMemory(agent: string): Promise<AgentMemory> {
+  try {
+    return toAgentMemory(await orgCall({ method: 'GET', base: base(agent) }));
+  } catch (err) {
+    if (err instanceof NotFoundError) return NOT_MOVED;
+    throw err;
+  }
+}
+
+export const fetchMemoryNote = async (agent: string, id: string): Promise<MemoryNoteDetail> => toMemoryNoteDetail(await orgCall({ method: 'GET', base: base(agent), path: `/${id}` }));
+
+export const fetchMemoryVersion = async (agent: string, id: string, revision: number): Promise<MemoryVersionDetail> =>
+  toMemoryVersionDetail(await orgCall({ method: 'GET', base: base(agent), path: `/${id}/versions/${String(revision)}` }));
+
+export const createMemoryNote = async (agent: string, path: string, text: string): Promise<MemoryNote> => oneNote(await orgCall({ method: 'POST', base: base(agent), ...json({ path, text }) }));
+
+export const saveMemoryNote = async (agent: string, id: string, revision: number, text: string): Promise<MemoryNote> =>
+  oneNote(await orgCall({ method: 'PUT', base: base(agent), path: `/${id}`, ...json({ text, revision }) }));
+
+export const deleteMemoryNote = async (agent: string, id: string, revision: number): Promise<MemoryNote> =>
+  oneNote(await orgCall({ method: 'DELETE', base: base(agent), path: `/${id}`, ...json({ revision }) }));
+
+export const restoreMemoryVersion = async (agent: string, id: string, revision: number): Promise<MemoryNote> =>
+  oneNote(await orgCall({ method: 'POST', base: base(agent), path: `/${id}/restore`, ...json({ revision }) }));
+
+export const moveMemoryNote = async (agent: string, id: string, path: string, revision: number): Promise<MemoryNote> =>
+  oneNote(await orgCall({ method: 'POST', base: base(agent), path: `/${id}/move`, ...json({ path, revision }) }));
+
+export const isStaleNote = (err: unknown): boolean => err instanceof HttpError && err.status === 409;

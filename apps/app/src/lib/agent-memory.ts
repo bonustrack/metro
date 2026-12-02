@@ -1,0 +1,68 @@
+import type { AgentMemory, MemoryKind, MemoryNote, MemoryUsage, MemoryVersion } from '@metro-labs/client/api/agent-memory';
+import type { MemoryFile } from '@metro-labs/client/api/claude';
+import type { Member } from '@metro-labs/client/api/organization';
+import type { Selection } from '@metro-labs/client/selection';
+import { whenLabel } from '@metro-labs/client/api/when';
+import { isMemoryPath } from '@metro-labs/core/memory-path';
+import { storageWords } from './skill-words.js';
+
+export const MOVED_SEGMENT = 'notes';
+
+export type MemoryHome = 'pending' | 'moved' | 'box' | 'failed';
+
+export const movedTarget = (project: string, path: string): Selection =>
+  path === '' ? { kind: 'memory', project, claudeProject: null, file: null } : { kind: 'memory', project, claudeProject: MOVED_SEGMENT, file: path };
+
+export function memoryHome(data: AgentMemory | undefined, failed: boolean): MemoryHome {
+  if (data !== undefined) return data.moved ? 'moved' : 'box';
+  return failed ? 'failed' : 'pending';
+}
+
+const iso = (ms: number | null): string => (ms === null ? '' : new Date(ms).toISOString());
+
+export const liveFiles = (notes: readonly MemoryNote[]): MemoryFile[] =>
+  notes.filter((note) => !note.deleted).map((note) => ({ name: note.path, bytes: note.size, modifiedAt: iso(note.updatedAt) }));
+
+export const deletedNotes = (notes: readonly MemoryNote[]): MemoryNote[] =>
+  notes.filter((note) => note.deleted).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || (a.path < b.path ? -1 : 1));
+
+export const noteAtPath = (memory: AgentMemory, path: string): MemoryNote | null => memory.notes.find((note) => note.path === path) ?? null;
+
+const KIND_WORDS: Record<Exclude<MemoryKind, 'person'>, string> = { agent: 'the agent', routine: 'the memory routine', import: 'the move from the server' };
+
+export function authorWords(kind: MemoryKind, by: string | null, members: readonly Member[]): string {
+  if (kind !== 'person') return KIND_WORDS[kind];
+  const member = members.find((one) => one.userId === by);
+  return member?.name ?? member?.email ?? 'an admin';
+}
+
+const when = (ms: number | null, now: number): string | null => (ms === null ? null : whenLabel(iso(ms), now));
+
+export function changeLine(note: Pick<MemoryNote, 'deleted' | 'updatedAt' | 'updatedBy' | 'updatedKind'>, members: readonly Member[], now = Date.now()): string {
+  const at = when(note.updatedAt, now);
+  const tail = at === null ? '' : `, ${at}`;
+  if (note.updatedKind === 'import' && !note.deleted) return `Moved from the server${tail}`;
+  return `${note.deleted ? 'Deleted' : 'Changed'} by ${authorWords(note.updatedKind, note.updatedBy, members)}${tail}`;
+}
+
+export const versionTitle = (version: Pick<MemoryVersion, 'revision' | 'deleted'>): string => (version.deleted ? `Version ${String(version.revision)}: deleted` : `Version ${String(version.revision)}`);
+
+export function versionLine(version: MemoryVersion, members: readonly Member[], now = Date.now()): string {
+  const by = authorWords(version.kind, version.createdBy, members);
+  const parts = [`${by.slice(0, 1).toUpperCase()}${by.slice(1)}`, when(version.createdAt, now), version.deleted ? null : storageWords(version.size)];
+  return parts.filter((part) => part !== null).join(' · ');
+}
+
+export function usageLine(usage: MemoryUsage): string {
+  const notes = `${String(usage.notes)} ${usage.notes === 1 ? 'note' : 'notes'}`;
+  return `${notes} · ${storageWords(usage.bytes)} of ${storageWords(usage.bytesLimit)} used`;
+}
+
+export const folderOf = (path: string): string => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
+
+export function movePathProblem(raw: string, from: string, taken: readonly string[]): string | null {
+  const path = raw.trim();
+  if (path === from) return 'The note is already there.';
+  if (!isMemoryPath(path)) return 'Use up to 5 folders and a file name ending in .md, like people/less.md.';
+  return taken.includes(path) ? 'Another note already has that path.' : null;
+}
