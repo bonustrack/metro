@@ -200,7 +200,8 @@ the page's restore.
   address). The main session and chats call the same tools as `kind: 'agent'`. An agent can call the
   routine endpoint with its key, so `routine` says which door was used, not a proof.
 - **The routine** (`packages/cli/src/memory.ts`, `memory-moved.ts`): it takes its lock, skips when no
-  transcript changed, then asks `GET /mcp/memory/state`: no answer means it skips (it never guesses
+  transcript changed, skips when its agent file has no key, then asks `GET /mcp/memory/state`: no
+  answer means it skips (it never guesses
   and writes the old folder by mistake), a daemon without the route means not moved. Once moved it
   runs `claude -p` with `--tools Read,Glob,Grep`, allows only those and
   `mcp__metro__memory_write|edit|delete|move`, and `--mcp-config` with one server, `metro`, at
@@ -229,24 +230,34 @@ the page's restore.
   the session is stopped. The session watcher runs `switchStep` before each check: when the move is
   wanted and the session is down (about to start), it moves first; when the session runs, it waits
   while the agent works (`agentBusy`, 6 hours at most, the update restart's rule), then stops it,
-  moves, and the same check starts it again in the new mode. Before stopping anything it takes the
+  moves, and starts it again in the new mode, after a success or a failure and whatever the
+  "Start by itself" switch says (a session the move stopped is owed a start). Before stopping anything it takes the
   routine's lock as the agent (`claimHomeFile`, the daemon's pid, the CLI's staleness rules) and
   needs no chat turn running; while it moves, the session cannot start (`sessionBlocked` says so,
   409 on Start) and a chat turn answers 503 `Metro is moving this agent's memory…`. The move is
   wanted once the agent is enrolled and api.metro.box answered a sync; after a failure, only once
-  it answered again, and a restart for it waits 30 minutes, doubling to 6 hours.
+  it answered again and 30 minutes passed, doubling to 6 hours, whether the session runs or not,
+  and never again after 5 failures (until Metro restarts) or a folder over the limits.
 - **What the move does**: it copies the old folder (`autoMemoryDirectory` or the home project's
-  `memory/`, read through `agent-fs`, regular files only, 20,000 files and 512 MiB at most) into
-  Metro's `~/.metro/memory-before-move/` (700, files 600) once, and imports from that snapshot
+  `memory/`, regular files only, 20,000 entries and 512 MiB at most) into Metro's
+  `~/.metro/memory-before-move/` (700, files 600) once, and imports from that snapshot
   (MEMORY.md first, then by path; text for a note path under 1 MiB that is UTF-8, `{path, size}`
   otherwise, 40 MiB of text at most). Then it loads the copy, and pushes, as writes, every note of
   the old folder that changed since the snapshot (a note unchanged since the snapshot keeps what
   api.metro.box has, so an edit made on the page meanwhile is kept), and deletes, as the agent, a
   note of the snapshot the agent deleted since, so it does not come back; a note api.metro.box
-  refuses is listed. A backup folder left by an earlier snapshot is renamed aside, never removed. Only when the copy matches the set hash is `memory-move.json` (Metro's folder) set
-  `moved: true`. Then the snapshot is refreshed, every refused note (the import's and the later
-  ones) is moved as the agent to `~/memory-not-moved/<path>`, and the old folder is removed as the
-  agent (a custom `autoMemoryDirectory` is left where it is). A failure anywhere before the flip
+  refuses is listed. Only the newest backup is kept: an earlier one is renamed aside and removed
+  once the new snapshot is complete. Only when the copy matches the set hash is `memory-move.json`
+  (Metro's folder) set `moved: true`. Then the snapshot is refreshed, **everything left in the old
+  folder that is not a moved note** (refused notes, files too deep, links, anything else) is moved
+  as the agent to `~/memory-not-moved/<its path>` and counted, and only then is the old folder
+  removed as the agent; a custom `autoMemoryDirectory` is left where it is, untouched.
+- **The old folder is only ever read as the agent** (`agent-user/agent-tree.ts`), wherever it is: the
+  agent chooses `autoMemoryDirectory`, so it can be outside its home. One small Node script runs
+  through `sudo -u agent` (`node -e`, as `asUser`) to list the folder without following any link
+  and to read files with `O_NOFOLLOW` only when their real folder is inside the old folder, so a
+  file swapped for a link to Metro's own files after the listing is never read, and anything the
+  agent cannot read itself never reaches a note. A box whose agent user is missing reads nothing. A failure anywhere before the flip
   leaves the agent exactly as it was, with auto memory and its folder; the snapshot stays, so a
   later attempt imports the same notes (an import that landed but did not load is answered again
   by api.metro.box) and pushes what changed since.
@@ -255,18 +266,23 @@ the page's restore.
   daemon imports its copy again, at most every 10 minutes.
 - **The box's memory routes** (`/api/claude/memory…`) read the copy for the moved project and answer
   409 `This agent's memory lives on metro.box now…` to a write or a delete; other Claude projects are
-  unchanged. So an export still carries the memory.
+  unchanged. So an export still carries that memory, once, from the copy. `GET /api/claude/projects`
+  marks that project `memoryMoved: true`.
 - **Restore** (`packages/client/src/export/agent-memory.ts`): a `.metro` file's memory goes to a moved
-  agent through api.metro.box (the page's admin routes): append skips a path that has a live note,
-  overwrite saves it at its current revision, a missing one is created, and every note api.metro.box
-  refuses is counted and named on the import page.
+  agent through api.metro.box (the page's admin routes), only the notes of the project whose memory
+  moved (the box's `memoryMoved` project): append skips a path that has a live note, overwrite saves
+  it at its current revision, a missing one is created, and every note api.metro.box refuses, and
+  every note of another Claude project, is counted and named on the import page.
 - **The agent's own memory job** (state `own`: a cron line metro could not name, or an agent timer)
   is left alone until the memory moved (Less, 2026-12-02). Once moved, `ensureMemoryJob` (run again
-  right after the move) keeps each such cron line as a `# replaced by memory-routine: ` comment, so it
-  can be put back by hand (the Routines switch Off puts it back too), and installs Metro's block as
-  on any box; a second run changes nothing. An own timer (Lisa's `memory-daily`) cannot be switched
-  off by metro (the helper has no command for it): Metro's block is installed beside it, the timer
-  keeps running and its writes reach only the old path, and the daemon logs a warning at each check.
+  right after the move) installs Metro's block as on any box and keeps as a
+  `# replaced by memory-routine: ` comment (so it can be put back by hand; the Routines switch Off
+  puts it back too) only a cron line that clearly writes the old memory: its command names the old
+  memory folder, or its command's name has `memory` in it (as before the move). Any other line, even
+  with the word memory in it, stays as it is. A second run changes nothing. An own timer (Lisa's
+  `memory-daily`) cannot be switched off by metro (the helper has no command for it): Metro's block
+  is installed beside it, the timer keeps running and its writes reach only the old path, and the
+  daemon logs a warning at each check.
 - **Not done**: the page does not yet list the box's later refusals (`refusedAfter` in
   `memory-move.json`), only the import's.
 
