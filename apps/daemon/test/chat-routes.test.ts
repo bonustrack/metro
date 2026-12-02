@@ -123,17 +123,27 @@ describe('the chat routes', () => {
     expect((await post('/api/chat/turns/msg00000001/other', { ticket: view })).status).toBe(404);
   });
 
-  test('a ticket refused with 409 while the chat is busy is not spent, so it still starts the turn once the chat is free', async () => {
-    const busy = ticketOf({ message: 'msg00000002' });
-    const refused = await post('/api/chat/turns', { ticket: busy, text: 'Hello' });
-    expect(refused.status).toBe(409);
+  test('a message sent while the chat is busy waits, shows on the reply in progress, and a stop through it is answered by the stopped reply', async () => {
+    const second = ticketOf({ message: 'msg00000002' });
+    const queued = await post('/api/chat/turns', { ticket: second, text: 'Hello' });
+    expect(await queued.json()).toEqual({ turn: 'msg00000002', queued: true });
+    expect((await post('/api/chat/turns', { ticket: second, text: 'Hello' })).status).toBe(403);
     const view = ticketOf({ act: 'view', message: null, digest: null });
-    expect(await (await post('/api/chat/turns/msg00000001/stop', { ticket: view })).json()).toEqual({ stopping: true });
+    const running = await (await post('/api/chat/turns/msg00000001/events', { ticket: view, after: 1 })).json();
+    expect(running).toMatchObject({ seq: 1, done: false, answers: ['msg00000001'], queued: ['msg00000002'] });
+    const waiting = await (await post('/api/chat/turns/msg00000002/events', { ticket: view, after: 0 })).json();
+    expect(waiting).toEqual({ seq: 0, delivery: 'pending', events: [], parts: null, done: false, state: null, error: null, answers: [], queued: ['msg00000002'] });
+    const otherChat = ticketOf({ act: 'view', message: null, digest: null, chat: 'chat0000002' });
+    expect((await post('/api/chat/turns/msg00000002/events', { ticket: otherChat, after: 0 })).status).toBe(404);
+    expect(await (await post('/api/chat/turns/msg00000002/answer', { ticket: view, approval: 'abcde', allow: true })).json()).toEqual({ answered: false });
+    expect(await (await post('/api/chat/turns/msg00000002/stop', { ticket: view })).json()).toEqual({ stopping: true });
+    expect(await (await post('/api/chat/turns/msg00000002/events', { ticket: view, after: 1 })).json()).toMatchObject({ answers: ['msg00000001', 'msg00000002'], queued: [] });
     only(made.children).exit(0);
     await tick(40);
-    const started = await post('/api/chat/turns', { ticket: busy, text: 'Hello' });
-    expect(await started.json()).toEqual({ turn: 'msg00000002' });
-    expect((await post('/api/chat/turns', { ticket: busy, text: 'Hello' })).status).toBe(403);
+    expect(made.posted.at(-1)).toMatchObject({ message: 'msg00000001', answers: ['msg00000001', 'msg00000002'], reply: { state: 'stopped' } });
+    const again = await post('/api/chat/turns', { ticket: ticketOf({ message: 'msg00000002' }), text: 'Hello' });
+    expect(await again.json()).toEqual({ turn: 'msg00000002' });
+    expect(made.children).toHaveLength(1);
   });
 
   test('an admin of the organization reaches metro chat marked as one, and a member is not marked', async () => {

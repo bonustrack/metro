@@ -4,8 +4,9 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import type { ChatReply } from '@metro-labs/core/chat';
 import { ChatSessions } from '../src/chat/sessions.ts';
+import type { SavedReply } from '../src/chat/delivery.ts';
+import type { Turn } from '../src/chat/turn.ts';
 import { ChatTurns, type ChatPids, type ChatRunnerDeps, type ChatSignal } from '../src/chat/turns.ts';
 
 export class FakeChild extends EventEmitter {
@@ -51,10 +52,10 @@ export async function until(check: () => boolean, ms = 5000): Promise<void> {
 export interface Rig {
   turns: ChatTurns;
   children: FakeChild[];
-  posted: { chat: string; message: string; reply: ChatReply }[];
+  posted: SavedReply[];
   signals: { signal: ChatSignal; pids: ChatPids | null }[];
   dir: string;
-  fail: { posts: number; refused: boolean };
+  fail: { posts: number; refused: boolean; gone: boolean };
   clock: { at: number };
 }
 
@@ -63,7 +64,7 @@ export function rig(over: Partial<ChatRunnerDeps> = {}): Rig {
   const children: FakeChild[] = [];
   const posted: Rig['posted'] = [];
   const signals: Rig['signals'] = [];
-  const fail = { posts: 0, refused: false };
+  const fail = { posts: 0, refused: false, gone: false };
   const clock = { at: Date.now() };
   const turns = new ChatTurns({
     spawn: () => {
@@ -75,15 +76,16 @@ export function rig(over: Partial<ChatRunnerDeps> = {}): Rig {
       signals.push({ signal, pids });
     },
     sessions: new ChatSessions(dir),
-    post: (chat, message, reply) => {
+    post: (saved) => {
       if (fail.posts > 0) {
         fail.posts -= 1;
         return Promise.reject(new Error('metro.box is down'));
       }
-      posted.push({ chat, message, reply });
+      posted.push(saved);
       return Promise.resolve();
     },
     refused: () => fail.refused,
+    gone: () => fail.gone,
     now: () => clock.at,
     pause: (ms) => {
       clock.at += ms;
@@ -93,6 +95,16 @@ export function rig(over: Partial<ChatRunnerDeps> = {}): Rig {
     ...over,
   });
   return { turns, children, posted, signals, dir, fail, clock };
+}
+
+export const ALICE = { name: 'Alice', email: 'alice@example.com' };
+
+export function startTurn(made: Rig, n: number, chat = 'chat0000001'): Turn {
+  const id = `msg0000000${String(n)}`;
+  made.turns.start({ id, chat, prompt: `prompt ${String(n)}`, from: ALICE });
+  const turn = made.turns.find(id);
+  if (turn === undefined) throw new Error('the turn did not start');
+  return turn;
 }
 
 export function only(children: FakeChild[], at = 0): FakeChild {

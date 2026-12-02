@@ -7,8 +7,7 @@ import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-h
 import type { ChatFiles } from './files.js';
 import type { ChatSessions } from './sessions.js';
 import { chatCaller, type ChatGate } from './tickets.js';
-import type { ChatTurns } from './turns.js';
-import type { Turn, TurnView } from './turn.js';
+import type { ChatTurns, ChatTurnView } from './turns.js';
 
 const START = '/api/chat/turns';
 const TURN = /^\/api\/chat\/turns\/([^/]+)\/(events|stop|answer)$/;
@@ -34,7 +33,7 @@ const effortOf = (body: unknown): ChatEffort | null => {
   return isChatEffort(effort) ? effort : null;
 };
 
-async function start(req: IncomingMessage, deps: ChatApiDeps): Promise<{ turn: string }> {
+async function start(req: IncomingMessage, deps: ChatApiDeps): Promise<{ turn: string; queued?: true }> {
   const session = await chatCaller(req);
   const body = await readJsonBody(req, BODY_MAX);
   const text = field(body, 'text');
@@ -42,38 +41,35 @@ async function start(req: IncomingMessage, deps: ChatApiDeps): Promise<{ turn: s
   const ticket = await deps.gate.send(field(body, 'ticket'), session.userId, text);
   if (text.trim() === '' && ticket.files.length === 0) throw new ApiError(NO_TEXT, 400);
   const { files, missing } = deps.files.ready(ticket.chat, ticket.message, ticket.files);
-  const turn = deps.gate.spend(ticket, () => deps.turns.start({ id: ticket.message, chat: ticket.chat, prompt: text, from: { name: ticket.name, email: ticket.email, ...(ticket.admin ? { admin: true } : {}) }, files, missing, effort: effortOf(body) }));
-  return { turn: turn.id };
+  const { queued } = deps.gate.spend(ticket, () => deps.turns.start({ id: ticket.message, chat: ticket.chat, prompt: text, from: { name: ticket.name, email: ticket.email, ...(ticket.admin ? { admin: true } : {}) }, files, missing, effort: effortOf(body) }));
+  return { turn: ticket.message, ...(queued ? { queued: true as const } : {}) };
 }
 
-async function turnOf(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<{ turn: Turn; body: unknown }> {
+async function bodyOf(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<unknown> {
   const session = await chatCaller(req);
   const body = await readJsonBody(req, BODY_MAX);
   const ticket = await deps.gate.check(field(body, 'ticket'), session.userId);
-  const turn = deps.turns.find(id);
-  if (turn?.chat !== ticket.chat) throw new ApiError('The agent has no reply in progress for this message.', 404);
-  return { turn, body };
+  if (deps.turns.chatOf(id) !== ticket.chat) throw new ApiError('The agent has no reply in progress for this message.', 404);
+  return body;
 }
 
-async function events(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<TurnView> {
-  const { turn, body } = await turnOf(req, deps, id);
-  const raw = field(body, 'after');
+async function events(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<ChatTurnView> {
+  const raw = field(await bodyOf(req, deps, id), 'after');
   const after = typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 ? raw : 0;
-  await turn.changed(after, deps.waitMs ?? WAIT_MS);
-  return turn.view(after);
+  return deps.turns.watch(id, after, deps.waitMs ?? WAIT_MS);
 }
 
 async function stop(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<{ stopping: boolean }> {
-  const { turn } = await turnOf(req, deps, id);
-  return { stopping: deps.turns.stop(turn.id) };
+  await bodyOf(req, deps, id);
+  return { stopping: deps.turns.stop(id) };
 }
 
 async function answer(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<{ answered: boolean }> {
-  const { turn, body } = await turnOf(req, deps, id);
+  const body = await bodyOf(req, deps, id);
   const approval = field(body, 'approval');
   const allow = field(body, 'allow');
   if (typeof approval !== 'string' || !APPROVAL_ID_RE.test(approval) || typeof allow !== 'boolean') throw new ApiError('approval and allow are required', 400);
-  return { answered: deps.turns.answer(turn.id, approval, allow) };
+  return { answered: deps.turns.answer(id, approval, allow) };
 }
 
 async function workerSteps(req: IncomingMessage, deps: ChatApiDeps, worker: string): Promise<{ parts: ChatPart[] }> {

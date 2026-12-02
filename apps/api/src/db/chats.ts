@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, or, sql } from 'drizzle-orm';
+import { CHAT_QUEUE_MAX } from '@metro-labs/core/chat';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import type { Database } from './client.js';
 import { agents, chatMembers, chatMessages, chatPins, chatReads, chats, memberships, users } from './schema.js';
@@ -9,6 +10,7 @@ const PAGE_BYTES_MAX = 4 * 1024 * 1024;
 export const CHATS_PER_PERSON_MAX = 5_000;
 export const CHAT_MEMBERS_MAX = 50;
 const SEQ_TRIES = 4;
+export const WAITING_MAX = CHAT_QUEUE_MAX + 1;
 
 export type ChatShared = 'private' | 'organization';
 
@@ -30,6 +32,7 @@ export interface MessageRow {
   role: 'user' | 'assistant';
   author: string | null;
   replyTo: string | null;
+  answeredBy: string | null;
   body: string;
   at: number;
 }
@@ -151,6 +154,7 @@ const messageColumns = {
   role: chatMessages.role,
   author: chatMessages.author,
   replyTo: chatMessages.replyTo,
+  answeredBy: chatMessages.answeredBy,
   body: chatMessages.body,
   at: chatMessages.at,
 };
@@ -192,30 +196,52 @@ export async function replyOf(db: Database, chat: string, message: string): Prom
   return rows[0] ?? null;
 }
 
-async function insertNext(db: Database, row: Omit<MessageRow, 'seq'>): Promise<number | null> {
+export async function userMessagesAmong(db: Database, chat: string, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db.select({ id: chatMessages.id }).from(chatMessages).where(and(eq(chatMessages.chat, chat), eq(chatMessages.role, 'user'), inArray(chatMessages.id, [...ids])));
+  return new Set(rows.map((row) => row.id));
+}
+
+async function waitingIn(tx: Database, chat: string): Promise<number> {
+  const [answered] = await tx.select({ seq: chatMessages.seq }).from(chatMessages).where(and(eq(chatMessages.chat, chat), eq(chatMessages.role, 'assistant'))).orderBy(desc(chatMessages.seq)).limit(1);
+  const [after] = await tx.select({ count: sql<number>`count(*)::int` }).from(chatMessages).where(and(eq(chatMessages.chat, chat), gt(chatMessages.seq, answered?.seq ?? 0)));
+  return after?.count ?? 0;
+}
+
+async function markAnswered(tx: Database, chat: string, reply: string, answers: readonly string[]): Promise<void> {
+  if (answers.length === 0) return;
+  await tx
+    .update(chatMessages)
+    .set({ answeredBy: reply })
+    .where(and(eq(chatMessages.chat, chat), eq(chatMessages.role, 'user'), inArray(chatMessages.id, [...answers]), isNull(chatMessages.answeredBy)));
+}
+
+async function insertNext(db: Database, row: Omit<MessageRow, 'seq'>, answers: readonly string[]): Promise<number | null> {
   return db.transaction(async (tx) => {
-    const [top] = await tx.select({ seq: chatMessages.seq, role: chatMessages.role }).from(chatMessages).where(eq(chatMessages.chat, row.chat)).orderBy(desc(chatMessages.seq)).limit(1);
-    if (row.role === 'user' && top?.role === 'user') return null;
+    if (row.role === 'user' && (await waitingIn(tx, row.chat)) >= WAITING_MAX) return null;
+    const [top] = await tx.select({ seq: chatMessages.seq }).from(chatMessages).where(eq(chatMessages.chat, row.chat)).orderBy(desc(chatMessages.seq)).limit(1);
     const seq = (top?.seq ?? 0) + 1;
     await tx.insert(chatMessages).values({ ...row, seq });
+    await markAnswered(tx, row.chat, row.id, answers);
     await tx.update(chats).set({ updatedAt: row.at }).where(eq(chats.id, row.chat));
     return seq;
   });
 }
 
-export async function appendMessage(db: Database, row: Omit<MessageRow, 'seq'>): Promise<number | null> {
+export async function appendMessage(db: Database, row: Omit<MessageRow, 'seq'>, answers: readonly string[] = []): Promise<number | null> {
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await insertNext(db, row);
+      return await insertNext(db, row, answers);
     } catch (err) {
       if (!isUniqueViolation(err) || attempt >= SEQ_TRIES) throw err;
     }
   }
 }
 
-export async function replaceReply(db: Database, chat: string, id: string, body: string, at: number): Promise<void> {
+export async function replaceReply(db: Database, chat: string, id: string, body: string, at: number, answers: readonly string[] = []): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.update(chatMessages).set({ body, at }).where(and(eq(chatMessages.chat, chat), eq(chatMessages.id, id)));
+    await markAnswered(tx, chat, id, answers);
     await tx.update(chats).set({ updatedAt: at }).where(eq(chats.id, chat));
   });
 }
@@ -224,7 +250,10 @@ export interface LastMessage {
   role: 'user' | 'assistant';
   seq: number;
   at: number;
+  waiting: number | null;
 }
+
+const answeredSql = sql<boolean>`("chat_messages"."answered_by" is not null or exists (select 1 from "chat_messages" as "r" where "r"."chat" = "chat_messages"."chat" and "r"."reply_to" = "chat_messages"."id"))`;
 
 export async function lastMessagesOf(db: Database, ids: readonly string[]): Promise<Map<string, LastMessage>> {
   if (ids.length === 0) return new Map();
@@ -235,8 +264,20 @@ export async function lastMessagesOf(db: Database, ids: readonly string[]): Prom
     .orderBy(desc(chatMessages.seq))
     .limit(1)
     .as('latest');
-  const rows = await db.select({ chat: chats.id, role: latest.role, seq: latest.seq, at: latest.at }).from(chats).crossJoinLateral(latest).where(inArray(chats.id, [...ids]));
-  return new Map(rows.map((row) => [row.chat, { role: row.role, seq: row.seq, at: row.at }]));
+  const asked = db
+    .select({ at: chatMessages.at, answered: answeredSql.as('answered') })
+    .from(chatMessages)
+    .where(and(eq(chatMessages.chat, chats.id), eq(chatMessages.role, 'user')))
+    .orderBy(desc(chatMessages.seq))
+    .limit(1)
+    .as('asked');
+  const rows = await db
+    .select({ chat: chats.id, role: latest.role, seq: latest.seq, at: latest.at, askedAt: asked.at, answered: asked.answered })
+    .from(chats)
+    .crossJoinLateral(latest)
+    .leftJoinLateral(asked, sql`true`)
+    .where(inArray(chats.id, [...ids]));
+  return new Map(rows.map((row) => [row.chat, { role: row.role, seq: row.seq, at: row.at, waiting: row.answered || row.askedAt === null ? null : row.askedAt }]));
 }
 
 export async function seenOf(db: Database, user: string, ids: readonly string[]): Promise<Map<string, number>> {

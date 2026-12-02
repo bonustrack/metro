@@ -3,7 +3,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { ApiError } from '@metro-labs/http/api-error';
 import { RUNNING_MAX } from '../src/chat/turns.ts';
-import { only, rig as makeRig, tick, type Rig } from './chat-rig.ts';
+import { only, rig as makeRig, startTurn as start, tick, type Rig } from './chat-rig.ts';
 
 const rigs: Rig[] = [];
 const fresh = (...args: Parameters<typeof makeRig>): Rig => {
@@ -15,9 +15,6 @@ const fresh = (...args: Parameters<typeof makeRig>): Rig => {
 afterEach(() => {
   for (const made of rigs.splice(0)) rmSync(made.dir, { recursive: true, force: true });
 });
-
-const start = (made: Rig, n: number, chat = 'chat0000001'): ReturnType<Rig['turns']['start']> =>
-  made.turns.start({ id: `msg0000000${String(n)}`, chat, prompt: `prompt ${String(n)}`, from: { name: 'Alice', email: 'alice@example.com' } });
 
 describe('a chat turn on the box', () => {
   test('sends the message to metro chat, builds the reply from its lines, keeps the session and saves the reply once', async () => {
@@ -35,7 +32,7 @@ describe('a chat turn on the box', () => {
     child.exit(0);
     await tick(40);
     expect(turn.view(0).events.map((e) => e.t)).toEqual(['part', 'delta', 'done']);
-    expect(made.posted).toEqual([{ chat: 'chat0000001', message: 'msg00000001', reply: { parts: [{ type: 'text', text: 'Hi Alice' }], state: 'done', error: null, ms: expect.any(Number) } }]);
+    expect(made.posted).toEqual([{ chat: 'chat0000001', message: 'msg00000001', answers: ['msg00000001'], reply: { parts: [{ type: 'text', text: 'Hi Alice' }], state: 'done', error: null, ms: expect.any(Number) } }]);
     expect(turn.view(0).delivery).toBe('saved');
     expect(JSON.parse(readFileSync(join(made.dir, 'chat-sessions.json'), 'utf8'))).toEqual({ version: 1, sessions: { chat0000001: 'a7fb5be2-f586-40cd-a384-7121b757f759' }, hidden: ['a7fb5be2-f586-40cd-a384-7121b757f759'] });
     start(made, 2);
@@ -43,10 +40,11 @@ describe('a chat turn on the box', () => {
     expect(only(made.children, 1).sent[0]).toEqual({ t: 'turn', prompt: 'prompt 2', from: { name: 'Alice', email: 'alice@example.com' }, resume: 'a7fb5be2-f586-40cd-a384-7121b757f759' });
   });
 
-  test('answers one chat at a time, and at most a few chats at once', () => {
+  test('answers one turn per chat at a time, and at most a few chats at once', () => {
     const made = fresh();
     start(made, 1);
-    expect(() => made.turns.start({ id: 'msg00000002', chat: 'chat0000001', prompt: 'b', from: { name: 'Alice', email: 'alice@example.com' } })).toThrow('still answering');
+    expect(made.turns.start({ id: 'msg00000002', chat: 'chat0000001', prompt: 'b', from: { name: 'Alice', email: 'alice@example.com' } })).toEqual({ queued: true });
+    expect(made.children).toHaveLength(1);
     for (let i = 2; i <= RUNNING_MAX; i += 1) start(made, i + 2, `chat000000${String(i)}`);
     expect(() => start(made, 9, 'chat0000009')).toThrow('already answering');
   });
@@ -88,10 +86,13 @@ describe('a chat turn on the box', () => {
     expect(made.signals.slice(1).map((s) => s.signal)).toEqual(Array.from({ length: made.signals.length - 1 }, () => 'SIGKILL'));
     expect(made.signals.length).toBeGreaterThanOrEqual(3);
     expect(turn.done).toBe(false);
-    expect(() => start(made, 2)).toThrow('still answering');
+    expect(made.turns.start({ id: 'msg00000002', chat: 'chat0000001', prompt: 'next', from: { name: 'Alice', email: 'alice@example.com' } })).toEqual({ queued: true });
+    expect(made.children).toHaveLength(1);
     child.exit(null);
     await tick(20);
     expect(turn.view(0)).toMatchObject({ done: true, state: 'stopped' });
+    expect(made.children).toHaveLength(2);
+    expect(only(made.children, 1).sent[0]).toMatchObject({ t: 'turn', prompt: 'next' });
   });
 
   test('the turn cap and a process that lingers after done both end in signals, never in a freed chat', async () => {
@@ -201,7 +202,7 @@ describe('saving the reply on metro.box', () => {
     await tick(20);
     expect(made.children).toHaveLength(1);
     expect(turn.view(0).delivery).toBe('saved');
-    expect(made.posted).toEqual([{ chat: 'chat0000001', message: 'msg00000001', reply: expect.objectContaining({ parts: [{ type: 'text', text: 'done once' }], state: 'done' }) }]);
+    expect(made.posted).toEqual([{ chat: 'chat0000001', message: 'msg00000001', answers: ['msg00000001'], reply: expect.objectContaining({ parts: [{ type: 'text', text: 'done once' }], state: 'done' }) }]);
     made.clock.at += 11 * 60_000;
     expect(made.turns.find('msg00000001')).toBeUndefined();
   });

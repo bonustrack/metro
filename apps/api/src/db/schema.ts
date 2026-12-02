@@ -156,6 +156,7 @@ export const chatMessages = pgTable(
     role: text('role').$type<'user' | 'assistant'>().notNull(),
     author: text('author'),
     replyTo: text('reply_to'),
+    answeredBy: text('answered_by'),
     body: text('body').notNull(),
     at: bigint('at', { mode: 'number' }).notNull(),
   },

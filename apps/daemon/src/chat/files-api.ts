@@ -35,7 +35,7 @@ function declaredLength(req: IncomingMessage): number | null {
 async function upload(req: IncomingMessage, deps: ChatApiDeps, message: string, id: string): Promise<{ file: string; size: number }> {
   const session = await chatCaller(req);
   const { ticket, file } = await deps.gate.fileOf(ticketOf(req), session.userId, message, id);
-  if (deps.turns.find(message) !== undefined) throw new ApiError('This message was already sent to the agent.', 409);
+  if (deps.turns.chatOf(message) !== null) throw new ApiError('This message was already sent to the agent.', 409);
   const declared = declaredLength(req);
   if (declared !== null && declared !== file.size) throw new ApiError('This file is not the size metro.box said it would be.', 400);
   await deps.files.receive(ticket.chat, message, file, req);

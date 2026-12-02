@@ -1,13 +1,13 @@
 import { createInterface } from 'node:readline';
-import { isChatEffort, type ChatSender } from '@metro-labs/core/chat';
+import { CHAT_QUEUE_MAX } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
-import { missingFilesOf, turnFilesOf } from './chat-files.js';
 import { exitFlushed, writeOut } from './chat-out.js';
-import { ChatTurn, type ChatRequest } from './chat-turn.js';
+import { requestOf, type ChatRequest } from './chat-request.js';
+import { ChatTurn } from './chat-turn.js';
 import { runnerConfig } from './config.js';
 
-const LINE_MAX = 256 * 1024;
+const LINE_MAX = CHAT_QUEUE_MAX * 256 * 1024;
 
 function parsed(line: string): Record<string, unknown> | null {
   if (line.length > LINE_MAX) return null;
@@ -17,23 +17,6 @@ function parsed(line: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
-}
-
-const SENDER_MAX = 254;
-
-const short = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' && value.length <= SENDER_MAX ? value : null);
-
-function senderOf(value: unknown): ChatSender | null {
-  const name = isRecord(value) ? short(value.name) : null;
-  return name === null || !isRecord(value) ? null : { name, email: short(value.email), ...(value.admin === true ? { admin: true } : {}) };
-}
-
-function requestOf(input: Record<string, unknown> | null): ChatRequest | null {
-  if (input?.t !== 'turn' || typeof input.prompt !== 'string') return null;
-  const files = turnFilesOf(input.files);
-  const missing = missingFilesOf(input.missing);
-  if (input.prompt.trim() === '' && files.length === 0 && missing.length === 0) return null;
-  return { prompt: input.prompt, from: senderOf(input.from), resume: typeof input.resume === 'string' && input.resume !== '' ? input.resume : null, files, missing, effort: isChatEffort(input.effort) ? input.effort : null };
 }
 
 const turn = new ChatTurn(writeOut);

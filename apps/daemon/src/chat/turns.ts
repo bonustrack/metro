@@ -1,12 +1,14 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import { chatLine, fitReply, turnEventOf, type ChatEffort, type ChatFile, type ChatPart, type ChatReply, type ChatSender } from '@metro-labs/core/chat';
+import { chatLine, turnEventOf, type ChatFile, type ChatPart } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
-import { shareIndexOf, shareOf, type MissingFile, type ShareInput, type TurnFile } from './files.js';
+import { deliverReply, type DeliveryDeps } from './delivery.js';
+import { shareIndexOf, shareOf, type ShareInput } from './files.js';
 import { CappedLines } from './lines.js';
+import { ChatQueues, turnLine, type TurnInput } from './queue.js';
 import type { ChatSessions } from './sessions.js';
-import { Turn } from './turn.js';
+import { Turn, type TurnView } from './turn.js';
 
 export const RUNNING_MAX = 3;
 const KEEP_MS = 10 * 60_000;
@@ -14,9 +16,6 @@ const TURN_MAX_MS = 2 * 60 * 60_000;
 const GRACE_MS = 15_000;
 const LINE_MAX = 1024 * 1024;
 const STDERR_KEPT = 2_000;
-const DELIVERY_MS = 10 * 60_000;
-const PAUSE_FIRST_MS = 3_000;
-const PAUSE_MAX_MS = 60_000;
 const PID_MAX = 4_194_304;
 const SHARE_MAX_MS = 60_000;
 const HELD: ChatPart = { type: 'text', text: '' };
@@ -30,27 +29,15 @@ export interface ChatPids {
   group: number | null;
 }
 
-export interface ChatRunnerDeps {
+export type ChatTurnView = TurnView & { queued: string[] };
+
+export interface ChatRunnerDeps extends DeliveryDeps {
   spawn: () => ChildProcessWithoutNullStreams;
   signal: (child: ChildProcessWithoutNullStreams, pids: ChatPids | null, signal: ChatSignal) => void;
   sessions: ChatSessions;
-  post: (chat: string, message: string, reply: ChatReply) => Promise<void>;
   share?: (input: ShareInput) => Promise<ChatFile>;
-  refused?: (err: unknown) => boolean;
-  now: () => number;
-  pause?: (ms: number) => Promise<void>;
   graceMs?: number;
   turnMaxMs?: number;
-}
-
-interface TurnStart {
-  id: string;
-  chat: string;
-  prompt: string;
-  from: ChatSender;
-  files?: TurnFile[];
-  missing?: MissingFile[];
-  effort?: ChatEffort | null;
 }
 
 interface Running {
@@ -69,13 +56,6 @@ interface Running {
 const CLI_LINE = /^metro chat: [^\n]{0,300}$/;
 
 const cliLines = (text: string): string[] => text.split('\n').filter((line) => CLI_LINE.test(line)).slice(-3);
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-const filesOf = ({ files = [], missing = [] }: TurnStart): Record<string, unknown> => ({
-  ...(files.length === 0 ? {} : { files }),
-  ...(missing.length === 0 ? {} : { missing }),
-});
 
 const within = <T>(work: Promise<T>, ms: number): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -96,9 +76,12 @@ function pidsOf(value: Record<string, unknown>): ChatPids | null {
   return pid === null ? null : { pid, group: pidOf(value.group) };
 }
 
+const NO_REPLY = 'The agent has no reply in progress for this message.';
+
 export class ChatTurns {
   private readonly turns = new Map<string, Turn>();
   private readonly running = new Map<string, Running>();
+  private readonly queues = new ChatQueues();
 
   constructor(private readonly deps: ChatRunnerDeps) {}
 
@@ -111,48 +94,136 @@ export class ChatTurns {
     return this.turns.get(id);
   }
 
-  start(input: TurnStart): Turn {
+  chatOf(id: string): string | null {
+    return this.find(id)?.chat ?? this.queues.chatOf(id);
+  }
+
+  start(input: TurnInput): { queued: boolean } {
     this.sweep();
     const known = this.turns.get(input.id);
-    if (known?.chat === input.chat && known.done && !this.running.has(known.id)) return this.again(known);
-    const busy = [...this.running.values()];
-    if (busy.some((r) => r.turn.chat === input.chat)) throw new ApiError('The agent is still answering in this chat. Wait for it, or stop it.', 409);
-    if (busy.length >= RUNNING_MAX) throw new ApiError(`The agent is already answering ${String(RUNNING_MAX)} chats. Try again in a moment.`, 429);
-    const child = this.deps.spawn();
-    const turn = new Turn(input.id, input.chat, this.deps.now());
-    const run: Running = { turn, child, pids: null, stopping: false, ending: false, exited: false, drained: false, timers: [], stderr: '', queue: Promise.resolve() };
-    this.turns.set(turn.id, turn);
-    this.running.set(turn.id, run);
-    this.wire(run);
-    child.stdin.write(chatLine({ t: 'turn', prompt: input.prompt, from: input.from, resume: this.deps.sessions.of(input.chat), ...filesOf(input), ...(input.effort === undefined || input.effort === null ? {} : { effort: input.effort }) }));
-    run.timers.push(setTimeout(() => { this.stop(turn.id); }, this.deps.turnMaxMs ?? TURN_MAX_MS));
-    log.info({ chat: input.chat, turn: turn.id, running: this.running.size }, 'chat: a turn started');
-    return turn;
+    if (known?.chat === input.chat) {
+      if (known.done && !this.running.has(known.id)) this.again(known);
+      return { queued: false };
+    }
+    if (this.queues.chatOf(input.id) === input.chat) return { queued: true };
+    if (this.current(input.chat) !== undefined || this.queues.waiting(input.chat)) return this.enqueue(input);
+    if (this.running.size >= RUNNING_MAX) throw new ApiError(`The agent is already answering ${String(RUNNING_MAX)} chats. Try again in a moment.`, 429);
+    this.launch([input]);
+    return { queued: false };
+  }
+
+  async watch(id: string, after: number, waitMs: number): Promise<ChatTurnView> {
+    const turn = this.find(id);
+    if (turn !== undefined) {
+      await turn.changed(after, waitMs);
+      return this.viewOf(turn, after);
+    }
+    const chat = this.queues.chatOf(id);
+    if (chat === null) throw new ApiError(NO_REPLY, 404);
+    await this.queues.changed(chat, waitMs);
+    const started = this.find(id);
+    if (started !== undefined) return this.viewOf(started, after);
+    if (this.queues.chatOf(id) === null) throw new ApiError(NO_REPLY, 404);
+    return { seq: 0, delivery: 'pending', events: [], parts: null, done: false, state: null, error: null, answers: [], queued: this.queues.ids(chat) };
   }
 
   stop(id: string): boolean {
-    const run = this.running.get(id);
-    if (run === undefined) return false;
-    run.stopping = true;
-    this.send(run, { t: 'stop' });
-    this.end(run);
+    const turn = this.find(id);
+    const chat = turn?.chat ?? this.queues.chatOf(id);
+    if (chat === null) return false;
+    const run = this.runningIn(chat);
+    if (turn !== undefined && run?.turn !== turn) return false;
+    this.dropStopped(chat, run?.turn);
+    if (run !== undefined) this.halt(run);
     return true;
   }
 
   answer(id: string, approval: string, allow: boolean): boolean {
-    const run = this.running.get(id);
+    const turn = this.find(id);
+    const run = turn === undefined ? undefined : this.running.get(turn.id);
     if (run === undefined) return false;
     this.send(run, { t: 'answer', id: approval, allow });
     return true;
   }
 
-  private again(turn: Turn): Turn {
-    log.info({ chat: turn.chat, turn: turn.id, delivery: turn.delivery }, 'chat: this message was already answered here, so it is not run again');
-    if (turn.delivery === 'failed') {
-      turn.redelivering();
-      this.deliverLogged(turn);
+  private viewOf(turn: Turn, after: number): ChatTurnView {
+    return { ...turn.view(after), queued: this.queues.ids(turn.chat) };
+  }
+
+  private current(chat: string): Turn | undefined {
+    return [...this.turns.values()].find((turn) => turn.chat === chat && turn.delivery === 'pending');
+  }
+
+  private runningIn(chat: string): Running | undefined {
+    return [...this.running.values()].find((run) => run.turn.chat === chat);
+  }
+
+  private enqueue(input: TurnInput): { queued: boolean } {
+    this.queues.add(input);
+    this.current(input.chat)?.nudge();
+    log.info({ chat: input.chat, turn: input.id, waiting: this.queues.ids(input.chat).length }, 'chat: a message waits for the reply in progress in its chat');
+    return { queued: true };
+  }
+
+  private launch(inputs: TurnInput[]): void {
+    const last = inputs.at(-1);
+    if (last === undefined) return;
+    const child = this.deps.spawn();
+    const turn = new Turn(last.id, last.chat, this.deps.now(), inputs.map((input) => input.id));
+    const run: Running = { turn, child, pids: null, stopping: false, ending: false, exited: false, drained: false, timers: [], stderr: '', queue: Promise.resolve() };
+    for (const input of inputs) this.turns.set(input.id, turn);
+    this.running.set(turn.id, run);
+    this.wire(run);
+    child.stdin.write(chatLine(turnLine(inputs, last, this.deps.sessions.of(last.chat))));
+    run.timers.push(setTimeout(() => { this.halt(run); }, this.deps.turnMaxMs ?? TURN_MAX_MS));
+    log.info({ chat: last.chat, turn: turn.id, messages: inputs.length, running: this.running.size }, 'chat: a turn started');
+  }
+
+  private pump(): void {
+    for (const chat of this.queues.chats()) {
+      if (this.running.size >= RUNNING_MAX) return;
+      if (this.current(chat) === undefined) this.drain(chat);
     }
-    return turn;
+  }
+
+  private drain(chat: string): void {
+    const inputs = this.queues.take(chat);
+    try {
+      this.launch(inputs);
+    } catch (err) {
+      log.warn({ err: errMsg(err), chat, messages: inputs.length }, 'chat: the messages waiting in this chat could not start, so they stay unanswered');
+    }
+  }
+
+  private dropStopped(chat: string, running: Turn | undefined): void {
+    const dropped = this.queues.take(chat);
+    if (dropped.length === 0) return;
+    log.info({ chat, dropped: dropped.length }, 'chat: a stop dropped the messages waiting in this chat, and the stopped reply answers them');
+    if (running !== undefined && !running.done) {
+      running.cover(dropped.map((input) => input.id));
+      for (const input of dropped) this.turns.set(input.id, running);
+      return;
+    }
+    const last = dropped.at(-1);
+    if (last === undefined) return;
+    const stopped = new Turn(last.id, chat, this.deps.now(), dropped.map((input) => input.id));
+    stopped.finish('stopped', null, this.deps.now());
+    for (const input of dropped) this.turns.set(input.id, stopped);
+    this.deliverLogged(stopped);
+  }
+
+  private halt(run: Running): void {
+    if (this.running.get(run.turn.id) !== run) return;
+    run.stopping = true;
+    this.send(run, { t: 'stop' });
+    this.end(run);
+  }
+
+  private again(turn: Turn): void {
+    log.info({ chat: turn.chat, turn: turn.id, delivery: turn.delivery }, 'chat: this message was already answered here, so it is not run again');
+    if (turn.delivery !== 'failed') return;
+    turn.redelivering();
+    this.deliverLogged(turn);
   }
 
   private send(run: Running, value: Record<string, unknown>): void {
@@ -296,36 +367,32 @@ export class ChatTurns {
     if (!run.turn.done) run.turn.finish(run.stopping ? 'stopped' : 'error', run.stopping ? null : failure, this.deps.now());
     log.info({ chat: run.turn.chat, turn: run.turn.id, state: run.turn.reply().state }, 'chat: a turn ended');
     this.deliverLogged(run.turn);
+    this.pump();
   }
 
   private deliverLogged(turn: Turn): void {
-    this.deliver(turn).catch((err: unknown) => {
-      log.warn({ err: errMsg(err), turn: turn.id }, 'chat: the reply could not be saved');
-      turn.delivered(false, this.deps.now());
-    });
+    deliverReply(turn, this.deps)
+      .catch((err: unknown) => {
+        log.warn({ err: errMsg(err), turn: turn.id }, 'chat: the reply could not be saved');
+        turn.delivered(false, this.deps.now());
+        return { gone: false };
+      })
+      .then(({ gone }) => {
+        if (gone) this.dropGone(turn.chat);
+        this.pump();
+      })
+      .catch((err: unknown) => {
+        log.warn({ err: errMsg(err), chat: turn.chat }, 'chat: the messages waiting in this chat could not start');
+      });
   }
 
-  private async deliver(turn: Turn): Promise<void> {
-    const reply = fitReply(turn.reply());
-    const deadline = this.deps.now() + DELIVERY_MS;
-    for (let attempt = 1; ; attempt += 1) {
-      try {
-        await this.deps.post(turn.chat, turn.id, reply);
-        turn.delivered(true, this.deps.now());
-        return;
-      } catch (err) {
-        const refused = this.deps.refused?.(err) === true;
-        log.warn({ err: errMsg(err), turn: turn.id, attempt, refused }, 'chat: metro.box did not take the reply');
-        const wait = Math.min(PAUSE_FIRST_MS * 2 ** (attempt - 1), PAUSE_MAX_MS);
-        if (refused || this.deps.now() + wait > deadline) break;
-        await (this.deps.pause ?? sleep)(wait);
-      }
-    }
-    turn.delivered(false, this.deps.now());
+  private dropGone(chat: string): void {
+    const dropped = this.queues.take(chat).length;
+    if (dropped > 0) log.warn({ chat, dropped }, 'chat: metro.box refused the reply because this chat is gone or closed to this agent, so the messages waiting in it are dropped');
   }
 
   private sweep(): void {
     const cutoff = this.deps.now() - KEEP_MS;
-    for (const [id, turn] of this.turns) if (!this.running.has(id) && turn.settledAt !== null && turn.settledAt < cutoff) this.turns.delete(id);
+    for (const [id, turn] of this.turns) if (!this.running.has(turn.id) && turn.settledAt !== null && turn.settledAt < cutoff) this.turns.delete(id);
   }
 }
