@@ -1,5 +1,6 @@
 import { AGENT_PAGES, isSlugSegment, RESERVED_SEGMENTS } from '@metro-labs/core/route-segments';
 import { activeAccount } from './account.js';
+import { isKnownOrganization } from './known-organizations.js';
 
 export { RESERVED_SEGMENTS, SLUG_RE } from '@metro-labs/core/route-segments';
 
@@ -14,7 +15,7 @@ export const isOrganizationSlug = isSlugSegment;
 
 function leadsWithOrganization(first: string, second: string): boolean {
   if (isOrganizationId(first)) return true;
-  return isOrganizationSlug(first) && (first === activeAccount()?.organizationSlug || !AGENT_PAGES.has(second));
+  return isOrganizationSlug(first) && (first === activeAccount()?.organizationSlug || isKnownOrganization(first) || !AGENT_PAGES.has(second));
 }
 
 export function splitOrganization(hash: string): { organization: string | null; rest: string } {
