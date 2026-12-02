@@ -24,7 +24,7 @@ const NOT_MOVED: MemoryMode = { moved: false, dir: null };
 const record = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {});
 
 export async function memoryMode(base: string, key: string | null): Promise<MemoryMode | null> {
-  if (key === null) return NOT_MOVED;
+  if (key === null) return null;
   try {
     const res = await fetch(`${base}${STATE_PATH}`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(PROBE_MS) });
     if (res.status === 404) return NOT_MOVED;

@@ -58,7 +58,7 @@ describe('the routine asks Metro where memory lives', () => {
     expect(await memoryMode(base, KEY)).toEqual({ moved: false, dir: null });
     answer = { status: 200, body: { moved: false, dir: null } };
     expect(await memoryMode(base, KEY)).toEqual({ moved: false, dir: null });
-    expect(await memoryMode(base, null)).toEqual({ moved: false, dir: null });
+    expect(await memoryMode(base, null)).toBeNull();
     answer = { status: 500, body: {} };
     expect(await memoryMode(base, KEY)).toBeNull();
     answer = { status: 200, body: { moved: true, dir: 'relative/notes' } };
@@ -121,6 +121,30 @@ describe('the run of a moved agent', () => {
     expect(JSON.parse(seen.at(-1)?.body ?? '{}')).toMatchObject({ jsonrpc: '2.0', method: 'tools/call', params: { name: 'memory_move', arguments: { path: 'a.md', to: 'b.md' } } });
     expect(await call('memory_edit', { old: 'refuse' })).toEqual({ ok: false, text: 'did memory_edit' });
     expect((await memoryCaller('http://127.0.0.1:1', KEY)('memory_move', {})).ok).toBe(false);
+  });
+
+  test('skips without an agent key, even when Metro would answer, since it cannot ask where memory lives', async () => {
+    answer = { status: 200, body: { moved: false, dir: null } };
+    const agents = join(dir, 'agents');
+    mkdirSync(agents, { recursive: true });
+    writeFileSync(join(agents, 'agent.json'), JSON.stringify({ id: 'agent000001' }));
+    const before = process.env.METRO_AGENTS_DIR;
+    process.env.METRO_AGENTS_DIR = agents;
+    try {
+      const paths: MemoryPaths = { claude: join(dir, 'claude'), memory: join(dir, 'memory'), skill: join(dir, 'SKILL.md'), state: join(dir, 'state.json'), lock: join(dir, 'routine.lock') };
+      writeFileSync(paths.skill, '---\nname: memory\n---\n');
+      const transcript = join(paths.claude, 'projects', '-home-agent', 'a.jsonl');
+      mkdirSync(join(transcript, '..'), { recursive: true });
+      writeFileSync(transcript, '{}\n');
+      utimesSync(transcript, new Date('2026-12-01T12:00:00Z'), new Date('2026-12-01T12:00:00Z'));
+      expect(await memoryRoutine(paths, new Date('2026-12-02T00:00:00Z'), base)).toBe(0);
+      expect(existsSync(paths.memory)).toBe(false);
+      expect(existsSync(paths.lock)).toBe(false);
+      expect(seen).toEqual([]);
+    } finally {
+      if (before === undefined) delete process.env.METRO_AGENTS_DIR;
+      else process.env.METRO_AGENTS_DIR = before;
+    }
   });
 
   test('skips, and lets the lock go, when Metro does not answer, so it never writes the old folder by mistake', async () => {

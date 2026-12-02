@@ -205,19 +205,19 @@ function windowStart(state: string, now: Date): Date {
 
 interface Mode {
   mode: MemoryMode;
-  key: string | null;
+  key: string;
   base: string;
 }
 
 async function settle(paths: MemoryPaths, mode: Mode): Promise<string[]> {
-  if (!mode.mode.moved || mode.key === null) return settleWorkstreams(paths.memory);
+  if (!mode.mode.moved) return settleWorkstreams(paths.memory);
   return settleThroughMetro(paths.memory, finishedWorkstreams(paths.memory), memoryCaller(mode.base, mode.key));
 }
 
 async function launch(paths: MemoryPaths, prompt: string, mode: Mode): Promise<number> {
   const { claude } = prepareRunner({ log: say });
   const env = routineEnv(await headlessEnv(claude, 'metro memory'));
-  if (mode.mode.moved && mode.key !== null) return runChild(claude, movedRoutineArgs(prompt, mode.base, systemPrompt()), movedRoutineEnv(env, mode.key), { timeoutMs: TIMEOUT_MS });
+  if (mode.mode.moved) return runChild(claude, movedRoutineArgs(prompt, mode.base, systemPrompt()), movedRoutineEnv(env, mode.key), { timeoutMs: TIMEOUT_MS });
   return runChild(claude, routineArgs(prompt, paths.memory, systemPrompt()), env, { timeoutMs: TIMEOUT_MS });
 }
 
@@ -229,8 +229,8 @@ async function digest(found: MemoryPaths, now: Date, base: string): Promise<numb
     return 0;
   }
   const mode = await modeOf(base);
-  if (mode === null) {
-    say('skipped: Metro does not answer on this machine, so the routine cannot tell where memory lives; it runs again next time');
+  if (typeof mode === 'string') {
+    say(mode);
     return 0;
   }
   const paths = mode.mode.moved && mode.mode.dir !== null ? { ...found, memory: mode.mode.dir } : found;
@@ -246,10 +246,14 @@ async function digest(found: MemoryPaths, now: Date, base: string): Promise<numb
   return code;
 }
 
-async function modeOf(base: string): Promise<Mode | null> {
+const NO_KEY = "skipped: this machine's agent file has no agent key, so the routine cannot ask Metro where memory lives; it runs again next time";
+const NO_ANSWER = 'skipped: Metro does not answer on this machine, so the routine cannot tell where memory lives; it runs again next time';
+
+async function modeOf(base: string): Promise<Mode | string> {
   const key = localAgent()?.key ?? null;
+  if (key === null) return NO_KEY;
   const mode = await memoryMode(base, key);
-  return mode === null ? null : { mode, key, base };
+  return mode === null ? NO_ANSWER : { mode, key, base };
 }
 
 export async function memoryRoutine(paths = memoryPaths(), now = new Date(), base = localUrl()): Promise<number> {
