@@ -6,7 +6,6 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { side } from '../ui/edges.js';
 import { toolInputs, type ToolInput } from '../../lib/connector-inputs.js';
 import { useIsNarrow } from '../../lib/media.js';
-import { MONO } from '../../lib/style.js';
 
 const NAME = 3;
 const TYPE = 1.2;
@@ -30,7 +29,7 @@ function WideRow({ input, header = false }: { input: ToolInput; header?: boolean
   return (
     <Row align="start" gap={16} padding={{ y: 10 }} border={{ bottom: side(palette.border) }}>
       <Column weight={NAME} minWidth={0}>
-        <Text size="xs" color={header ? 'secondary' : undefined} style={header ? undefined : MONO}>
+        <Text size="xs" color={header ? 'secondary' : undefined}>
           {input.name}
         </Text>
       </Column>
@@ -61,7 +60,7 @@ function NarrowRow({ input }: { input: ToolInput }): ReactNode {
   const palette = useKitPalette();
   return (
     <Column gap={4} padding={{ y: 10 }} border={{ bottom: side(palette.border) }}>
-      <Text size="sm" style={MONO}>
+      <Text size="sm">
         {input.name}
       </Text>
       <Row gap={8} align="center">

@@ -1,5 +1,9 @@
 # Metro history
 
+## 2026-12-02: Calibre everywhere, no monospace left
+
+Tool and parameter names and the word to type in a confirmation used the platform monospace font (`MONO` in `lib/style.ts`), the one exception to "Calibre only". Less saw it on the tool calls of a chat, then asked for Calibre everywhere. `MONO` is gone: the chat tool calls (now at the size of the messages), the connector pages, the Activity feed, the Run page and the confirmation word are all Calibre. Only the web terminal keeps its own font.
+
 ## 2026-12-02: A chat message sent while the agent answers waits, and is answered with the others
 
 Until now a person could not write in a web chat while the agent answered: api.metro.box refused a message while the newest one had no reply (409 "The agent is still answering the last message"), and the box refused a second turn in a chat (409 "The agent is still answering in this chat"). Less chose to queue instead: the message is saved and shown at once, the agent finishes its answer, then answers everything sent meanwhile together, in one reply.
