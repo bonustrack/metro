@@ -11,6 +11,7 @@ import {
 import { fetchBundle, restoreBundle } from '../api/bundle.js';
 import type { RefusedSkill } from '../api/box-skills.js';
 import { applyOrgSkills, gatherOrgSkills } from './org-skills.js';
+import { applyMovedMemory, memoryMoved, type MemoryLanded, type RefusedNote } from './agent-memory.js';
 import type { PackedChannel, PackedMemory, PackedSession, Payload, Section } from './pack.js';
 
 export type Mode = 'append' | 'overwrite';
@@ -101,6 +102,7 @@ export interface Applied {
   sessions: number;
   skipped: number;
   refused: RefusedSkill[];
+  refusedNotes: RefusedNote[];
 }
 
 async function applyStations(
@@ -169,6 +171,12 @@ const applySessions = (files: PackedSession[], mode: Mode, known: string[]): Pro
     write: (project, file) => saveSessionFile(project, file.id, file.text),
   });
 
+async function landMemory(files: PackedMemory[], mode: Mode, agent: string, known: () => Promise<string[]>): Promise<MemoryLanded> {
+  if (files.length === 0) return { written: 0, skipped: 0, refused: [] };
+  if (await memoryMoved(agent)) return applyMovedMemory(agent, files, mode);
+  return { ...(await applyMemory(files, mode, await known())), refused: [] };
+}
+
 export async function applyPayload(
   payload: Payload,
   sections: Set<Section>,
@@ -176,19 +184,20 @@ export async function applyPayload(
   agent: LocalAgent,
   home: SkillHome,
 ): Promise<Applied> {
-  const moved = await applyStations(payload, sections, mode, agent);
+  const stations = await applyStations(payload, sections, mode, agent);
   const skills = await applyOrgSkills(home.agent, picked(sections, 'skills', payload.skills), home.admin);
-  const wanted = picked(sections, 'memory', payload.memory);
   const transcripts = picked(sections, 'sessions', payload.sessions);
-  const known = wanted.length === 0 && transcripts.length === 0 ? [] : (await fetchClaudeProjects()).map((p) => p.id);
-  const memory = await applyMemory(wanted, mode, known);
-  const sessions = await applySessions(transcripts, mode, known);
+  let projects: Promise<string[]> | null = null;
+  const known = (): Promise<string[]> => (projects ??= fetchClaudeProjects().then((list) => list.map((p) => p.id)));
+  const memory = await landMemory(picked(sections, 'memory', payload.memory), mode, home.agent, known);
+  const sessions = await applySessions(transcripts, mode, transcripts.length === 0 ? [] : await known());
   return {
-    ...moved,
+    ...stations,
     skills: skills.written,
     memory: memory.written,
     sessions: sessions.written,
     skipped: skills.skipped + memory.skipped + sessions.skipped,
     refused: skills.refused,
+    refusedNotes: memory.refused,
   };
 }
