@@ -62,6 +62,13 @@ describe('the orchestrator guard the CLI ships', () => {
     expect(guard({ tool_name: 'mcp__notion__update_page', tool_input: {}, agent_id: 'w1' })).toBe('allow');
   });
 
+  test('the memory tools are metro tools: allowed on the main thread and in workers', () => {
+    for (const tool of ['memory_write', 'memory_edit', 'memory_delete', 'memory_move']) {
+      expect(guard({ tool_name: `mcp__metro__${tool}`, tool_input: { path: 'MEMORY.md' } })).toBe('allow');
+      expect(guard({ tool_name: `mcp__metro__${tool}`, tool_input: { path: 'MEMORY.md' }, agent_id: 'w1' })).toBe('allow');
+    }
+  });
+
   test('a payload that does not parse is denied, never allowed', () => {
     expect(guard('not json')).toMatch(/^deny/);
     expect(guard('')).toMatch(/^deny/);
