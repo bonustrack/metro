@@ -16,7 +16,6 @@ import {
   fetchClaudeProjects,
   fetchClaudeSessions,
   fetchClaudeSettings,
-  fetchClaudeSkill,
   fetchClaudeSkills,
   fetchMemory,
   fetchMemoryFile,
@@ -24,7 +23,6 @@ import {
   type ClaudeProject,
   type ClaudeSession,
   type ClaudeSettingsFile,
-  type ClaudeSkill,
   type SkillListing,
   type MemoryListing,
 } from '@metro-labs/client/api/claude';
@@ -332,12 +330,8 @@ export const useClaudeSettingsQuery = (): UseQueryResult<ClaudeSettingsFile[]> =
 
 export const useClaudeSkillsQuery = (): UseQueryResult<SkillListing> => useBoxQuery('claude-skills', fetchClaudeSkills, { refetchInterval: LIVE_MS });
 
-export const useClaudeSkillQuery = (id: string): UseQueryResult<ClaudeSkill & { text: string }> =>
-  useBoxQuery(['claude-skill', id], () => fetchClaudeSkill(id));
-
-export async function refreshClaudeSkills(client: QueryClient, id?: string): Promise<void> {
+export async function refreshClaudeSkills(client: QueryClient): Promise<void> {
   await refresh(client, 'claude-skills');
-  if (id !== undefined) await refresh(client, ['claude-skill', id]);
 }
 
 export const useMemoryQuery = (project: string): UseQueryResult<MemoryListing> =>

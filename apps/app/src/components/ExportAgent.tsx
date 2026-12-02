@@ -79,7 +79,7 @@ export function ExportSection({ agent, home }: { agent: Portable; home: SkillHom
     <Readable gap={16}>
       <Group label="Export a backup" note={HOW}>
         {SECTIONS.map((section) => (
-          <Item key={section} title={SECTION_LABELS[section]} subtitle={section === 'skills' && home.kind === 'org' ? ORG_SKILLS : undefined} trailing={<CheckBox displayStyle="switch" name={`Export ${SECTION_LABELS[section]}`} value={picked.has(section)} disabled={job.busy} onChange={(on) => { toggle(section, on); }} />} />
+          <Item key={section} title={SECTION_LABELS[section]} subtitle={section === 'skills' ? ORG_SKILLS : undefined} trailing={<CheckBox displayStyle="switch" name={`Export ${SECTION_LABELS[section]}`} value={picked.has(section)} disabled={job.busy} onChange={(on) => { toggle(section, on); }} />} />
         ))}
       </Group>
       <Column gap={8}>

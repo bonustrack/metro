@@ -182,7 +182,7 @@ const SCOPED: [RegExp, (project: string, a: string, b: string) => Selection][] =
   [SECRETS_PATH, (project) => ({ kind: 'agent-settings', project })],
   [VOICE_PATH, (project) => ({ kind: 'voice', project })],
   [SCHEDULED_JOB_PATH, (project, id) => ({ kind: 'scheduled-job', project, id: decodeURIComponent(id) })],
-  [SKILL_PATH, (project, id) => ({ kind: 'skill', project, id: decodeURIComponent(id) })],
+  [SKILL_PATH, (project) => ({ kind: 'skills', project })],
   [CHATS_PATH, (project) => ({ kind: 'chats', project })],
   [STATION_PATH, (project, accountId, rule) => ({ kind: 'station', project, accountId, ...(rule === '' ? {} : { rule: ruleOf(rule) }) })],
   [TOOLS_PATH, (project) => ({ kind: 'tools', project })],
@@ -194,7 +194,7 @@ const SCOPED: [RegExp, (project: string, a: string, b: string) => Selection][] =
   [BACKUP_PATH, (project) => ({ kind: 'backup', project })],
   [PROFILE_PATH, (project) => ({ kind: 'agent-profile', project })],
   [LAUNCH_LOG_PATH, (project) => ({ kind: 'launch-log', project })],
-  [SKILLS_GITHUB_PATH, (project) => ({ kind: 'skills-github', project })],
+  [SKILLS_GITHUB_PATH, (project) => ({ kind: 'skills', project })],
   [ACCESS_KEYS_PATH, (project) => ({ kind: 'access-keys', project })],
   [AGENT_ACTIVITY_PATH, (project) => ({ kind: 'agent-activity', project })],
 ];
@@ -311,7 +311,6 @@ const SUFFIX: Record<string, (s: Selection) => string> = {
   scheduled: () => '/scheduled',
   voice: () => '/voice',
   'scheduled-job': (s) => `/scheduled/${s.kind === 'scheduled-job' ? encodeURIComponent(s.id) : ''}`,
-  skill: (s) => `/skill/${s.kind === 'skill' ? encodeURIComponent(s.id) : ''}`,
   chats: () => '/chats',
   station: (s) => (s.kind === 'station' ? `/channel/${s.accountId}${s.rule === undefined ? '' : `/${ruleSegment(s.rule)}`}` : ''),
   tools: (s) => (s.kind === 'tools' && s.connector !== undefined ? `/connector/${s.connector}` : '/tools'),
@@ -328,7 +327,6 @@ const SUFFIX: Record<string, (s: Selection) => string> = {
   backup: () => '/backup',
   'agent-profile': () => '/profile',
   'launch-log': () => '/launch-log',
-  'skills-github': () => '/skills/github',
   'access-keys': () => '/keys',
   'agent-activity': () => '/activity',
 };

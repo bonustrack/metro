@@ -16,7 +16,6 @@ import { RemoteConnectors } from './RemoteConnectors.js';
 import { RemoteGateway } from './RemoteGateway.js';
 import { RemoteHeader } from './RemoteHeader.js';
 import { RemoteSkillsPage } from '../skills/AgentSkills.js';
-import { isSkillsSelection } from '../skills/AgentSkillsRoute.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { REMOTE_TABS, remoteTabOf } from '../../lib/remote-tabs.js';
 import { webOnly } from '../../lib/style.js';
@@ -48,7 +47,7 @@ export function RemoteAgentScreen({ server, selection }: { server: RemoteServer;
   if (selection.kind === 'tools' && selection.connector !== undefined) return <AgentConnectorPage project={server.id} id={selection.connector} remote />;
   if (selection.kind === 'agent-profile') return <ProfilePage project={server.id} remote />;
   if (selection.kind === 'approval') return <RemoteApprovalPage agent={server.id} id={selection.id} />;
-  if (isSkillsSelection(selection)) return <RemoteSkillsPage agent={server.id} />;
+  if (selection.kind === 'skills') return <RemoteSkillsPage agent={server.id} />;
   const top = narrow ? null : { backgroundColor: palette.bg };
   return (
     <Column gap={24}>

@@ -3,17 +3,9 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { apiFailure, apiSession, requireAdmin, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
 import { ApiError } from '@metro-labs/http/api-error';
 import { isRecord } from '@metro-labs/core/is-record';
-import { githubSkillsAnswer } from './github-api.js';
-import { githubSkills, type GitHubSkills } from './github-skills.js';
 import { orgSkills, type OrgSkills, type OrgSkillsView } from './org-skills.js';
 import { listClaudeSettings, SETTINGS_MAX, writeClaudeSettings } from './settings.js';
-import {
-  createClaudeSkill,
-  deleteClaudeSkill,
-  listClaudeSkills,
-  readClaudeSkill,
-  writeClaudeSkill,
-} from './skills.js';
+import { listClaudeSkills } from './skills.js';
 import { setupAnswer, type SetupApiDeps } from './setup-api.js';
 import {
   autostartEnabled,
@@ -49,7 +41,6 @@ const PAGE_MAX = 500;
 
 export interface ClaudeApiDeps extends SetupApiDeps {
   dir?: () => string;
-  skillSource?: GitHubSkills;
   orgSkills?: Pick<OrgSkills, 'view' | 'requested'>;
   hidden?: (session: string) => boolean;
 }
@@ -86,7 +77,6 @@ const SHOWN = (): boolean => false;
 const COLLECTIONS: Record<string, Handler> = {
   memory: (query, dir) => listMemory(projectOf(query), dir),
   settings: (_query, dir) => ({ files: listClaudeSettings(dir) }),
-  skills: (_query, dir) => ({ skills: listClaudeSkills(dir) }),
 };
 
 const ITEMS: Record<string, Handler> = {
@@ -100,7 +90,6 @@ const ITEMS: Record<string, Handler> = {
     const name = decodeURIComponent(raw);
     return { name, content: readMemoryFile(projectOf(query), name, dir) };
   },
-  skills: (_query, dir, id) => readClaudeSkill(decodeURIComponent(id), dir),
 };
 
 const parts = (path: string): string[] => path.slice(PREFIX.length + 1).split('/').filter(Boolean);
@@ -114,7 +103,7 @@ function refuseHidden(path: string, deps: ClaudeApiDeps): void {
 const seenIn = (body: Record<string, unknown>): string | null | undefined =>
   'seenAt' in body ? (typeof body.seenAt === 'string' ? body.seenAt : null) : undefined;
 
-const WRITE_HEADS = new Set(['settings', 'skills', 'memory']);
+const WRITE_HEADS = new Set(['settings', 'memory']);
 
 interface Write {
   text: string;
@@ -123,7 +112,6 @@ interface Write {
 }
 
 function writeItem(head: string, item: string, write: Write, search: string, dir: string): unknown {
-  if (head === 'skills') return writeClaudeSkill(decodeURIComponent(item), write.text, write.seen, dir);
   if (head === 'memory') return writeMemoryFile(projectOf(new URLSearchParams(search)), decodeURIComponent(item), write.text, dir, write.modifiedAt);
   return writeClaudeSettings(item, write.text, write.seen, dir);
 }
@@ -137,15 +125,7 @@ async function writeAnswer(req: IncomingMessage, path: string, search: string, d
   return writeItem(head, item, { text: body.text, seen: seenIn(body), modifiedAt }, search, dir);
 }
 
-async function created(req: IncomingMessage, path: string, dir: string): Promise<unknown> {
-  const rest = parts(path);
-  if (rest.length !== 1 || rest[0] !== 'skills') throw new ApiError('method not allowed', 405);
-  const body = await readJsonBody(req, BODY_MAX);
-  if (!isRecord(body) || typeof body.name !== 'string') throw new ApiError('name is required', 400);
-  return createClaudeSkill(body.name, typeof body.text === 'string' ? body.text : undefined, dir);
-}
-
-const ADMIN_ONLY = /^\/api\/claude\/(session|setup|skill-source|skills\/sync)(\/|$)/;
+const ADMIN_ONLY = /^\/api\/claude\/(session|setup|skills\/sync)(\/|$)/;
 const SESSION = 'session';
 const SETUP = 'setup';
 
@@ -180,7 +160,6 @@ async function sessionAnswer(req: IncomingMessage, deps: ClaudeApiDeps): Promise
 function removed(rest: string[], query: URLSearchParams, dir: string): unknown {
   const [head = '', item = ''] = rest;
   if (rest.length !== 2) throw new ApiError('method not allowed', 405);
-  if (head === 'skills') return { deleted: deleteClaudeSkill(decodeURIComponent(item), dir) };
   if (head === 'memory') return { deleted: deleteMemoryFile(projectOf(query), decodeURIComponent(item), dir) };
   if (head !== 'sessions') throw new ApiError('method not allowed', 405);
   deleteClaudeSession(projectOf(query), item, dir);
@@ -209,40 +188,24 @@ async function orgSync(org: ClaudeApiDeps['orgSkills']): Promise<{ org: OrgSkill
   return { org: org?.view() ?? NO_ORG };
 }
 
-function skillsListing(dir: string, source: GitHubSkills, org: OrgSkillsView): unknown {
-  const listing = source.listing();
-  return { skills: [...listClaudeSkills(dir), ...listing.rows], skillSource: listing.skillSource, org };
-}
-
-function githubSkillAnswer(req: IncomingMessage, item: string, source: GitHubSkills): unknown {
-  if (req.method !== 'GET') throw new ApiError('GitHub skills are read-only here. Edit the repository or remove its source.', 409);
-  return source.read(item);
-}
-
 const orgOf = (deps: ClaudeApiDeps): ClaudeApiDeps['orgSkills'] => deps.orgSkills ?? orgSkills() ?? undefined;
 
-function skillsAnswer(req: IncomingMessage, path: string, search: string, dir: string, deps: ClaudeApiDeps): unknown {
+function skillsAnswer(req: IncomingMessage, path: string, dir: string, deps: ClaudeApiDeps): unknown {
   const segments = parts(path);
-  if (req.method === 'GET' && segments.length === 1) return skillsListing(dir, sourceOf(deps), orgOf(deps)?.view() ?? NO_ORG);
-  const item = segments.length === 2 ? decodeURIComponent(segments[1] ?? '') : '';
-  if (req.method === 'POST' && item === 'sync') return orgSync(orgOf(deps));
-  if (item.startsWith('github:')) return githubSkillAnswer(req, item, sourceOf(deps));
-  return fileAnswer(req, path, search, dir);
+  if (req.method === 'GET' && segments.length === 1) return { skills: listClaudeSkills(dir), org: orgOf(deps)?.view() ?? NO_ORG };
+  if (req.method === 'POST' && segments.length === 2 && segments[1] === 'sync') return orgSync(orgOf(deps));
+  throw new ApiError('no such route', 404);
 }
-
-const sourceOf = (deps: ClaudeApiDeps): GitHubSkills => deps.skillSource ?? githubSkills();
 
 function fileAnswer(req: IncomingMessage, path: string, search: string, dir: string): unknown {
   if (req.method === 'PUT') return writeAnswer(req, path, search, dir);
-  if (req.method === 'POST') return created(req, path, dir);
   return answer(req.method ?? 'GET', path, new URLSearchParams(search), dir);
 }
 
 function routed(req: IncomingMessage, path: string, search: string, deps: ClaudeApiDeps): unknown {
   const dir = (deps.dir ?? claudeDir)();
   const [head = '', item = ''] = parts(path);
-  if (head === 'skill-source' && parts(path).length === 1) return githubSkillsAnswer(req, deps.skillSource);
-  if (head === 'skills') return skillsAnswer(req, path, search, dir, deps);
+  if (head === 'skills') return skillsAnswer(req, path, dir, deps);
   if (item === '') return collection(req, head, search, dir, deps);
   return fileAnswer(req, path, search, dir);
 }

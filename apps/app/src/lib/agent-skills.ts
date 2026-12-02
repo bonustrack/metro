@@ -1,31 +1,13 @@
 import { METRO_SKILLS, type BoxSkillSync } from '@metro-labs/client/api/box-skills';
 import type { ClaudeSkill, SkillListing } from '@metro-labs/client/api/claude';
 import type { SkillRow } from '@metro-labs/client/api/org-skills';
-import { olderThan } from '@metro-labs/client/api/version';
 import { whenLabel } from '@metro-labs/client/api/when';
-import type { SkillHome } from '@metro-labs/client/export/transfer';
 import { skillLine } from './skill-words.js';
-
-export const ORG_SKILLS_SINCE = '0.1.0-beta.346';
-
-export const OLD_BOX_LINE = 'Updating Metro on this server moves its skills to the organization, where an admin gives them to agents.';
-
-interface BoxFacts {
-  remote: boolean;
-  version: string | null;
-}
-
-export const usesOrgSkills = (box: BoxFacts): boolean => box.remote || !olderThan(box.version, ORG_SKILLS_SINCE);
-
-export function skillHomeOf(box: BoxFacts, agent: string | null, admin: boolean): SkillHome {
-  return agent !== null && usesOrgSkills(box) ? { kind: 'org', agent, admin } : { kind: 'box' };
-}
 
 const isMetroName = (name: string): boolean => METRO_SKILLS.some((metro) => metro === name);
 
 export function metroSkillsOf(skills: readonly ClaudeSkill[]): ClaudeSkill[] {
-  const own = skills.filter((skill) => skill.managed !== true && isMetroName(skill.name));
-  return METRO_SKILLS.flatMap((name) => own.find((skill) => skill.name === name) ?? []);
+  return METRO_SKILLS.flatMap((name) => skills.find((skill) => skill.name === name) ?? []);
 }
 
 export interface ServerFacts {
@@ -34,7 +16,7 @@ export interface ServerFacts {
 }
 
 export function serverFactsOf(listing: SkillListing): ServerFacts {
-  const local = listing.skills.filter((skill) => skill.managed !== true && !isMetroName(skill.name)).map((skill) => skill.name);
+  const local = listing.skills.filter((skill) => !isMetroName(skill.name)).map((skill) => skill.name);
   const reported = (listing.org?.skills ?? []).filter((skill) => skill.shadowed).map((skill) => skill.name);
   return { sync: listing.org, shadowed: new Set([...local, ...reported]) };
 }

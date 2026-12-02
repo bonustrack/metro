@@ -1,13 +1,10 @@
 import { existsSync, readdirNames, readFileSync, statSync } from '../agent-user/agent-fs.js';
-import { basename, dirname, join } from 'node:path';
-import { ApiError } from '@metro-labs/http/api-error';
+import { join } from 'node:path';
 import { claudeDir } from './files.js';
-import { removeHome, writeHomeText } from '../agent-user/home-fs.js';
 
 const SKILL_MAX = 256 * 1024;
 const SKILL_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const FILE = 'SKILL.md';
-const DEFAULT_MODE = 0o644;
 const SUMMARY_MAX = 300;
 
 export interface ClaudeSkill {
@@ -18,9 +15,6 @@ export interface ClaudeSkill {
   path: string;
   editable: boolean;
   updatedAt: string | null;
-  managed?: boolean;
-  shadowed?: boolean;
-  github?: { repository: string; commit: string; folder: string };
 }
 
 const frontmatterField = (text: string, field: string): string => {
@@ -67,57 +61,4 @@ export function listClaudeSkills(dir = claudeDir()): ClaudeSkill[] {
     if (existsSync(path)) out.push(entryOf(name, path));
   }
   return out.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') || a.name.localeCompare(b.name));
-}
-
-function found(id: string, dir: string): ClaudeSkill {
-  const skill = listClaudeSkills(dir).find((entry) => entry.id === id);
-  if (skill === undefined) throw new ApiError('no such skill', 404);
-  return skill;
-}
-
-export function readClaudeSkill(id: string, dir = claudeDir()): ClaudeSkill & { text: string } {
-  const skill = found(id, dir);
-  return { ...skill, text: skill.editable ? readFileSync(skill.path, 'utf8') : '' };
-}
-
-function assertText(text: string): void {
-  if (text.length > SKILL_MAX) throw new ApiError('that is more text than a skill may hold', 413);
-  if (text.trim() === '') throw new ApiError('a skill needs some text', 400);
-}
-
-export function writeClaudeSkill(
-  id: string,
-  text: string,
-  seenAt: string | null | undefined,
-  dir = claudeDir(),
-): ClaudeSkill {
-  const skill = found(id, dir);
-  if (!skill.editable) throw new ApiError('that skill is too large to edit here', 409);
-  assertText(text);
-  if (seenAt !== undefined && seenAt !== skill.updatedAt)
-    throw new ApiError('that skill changed on disk since you opened it; reload it before saving', 409);
-  writeHomeText(skill.path, text, DEFAULT_MODE);
-  return entryOf(skill.name, skill.path);
-}
-
-const skillTemplate = (name: string): string =>
-  ['---', `name: ${name}`, 'description: what this skill does, and when Claude should reach for it', '---', '', `# ${name}`, '', 'Write the instructions here.', ''].join('\n');
-
-export function createClaudeSkill(name: string, text: string | undefined, dir = claudeDir()): ClaudeSkill {
-  if (!SKILL_NAME_RE.test(name))
-    throw new ApiError('a skill name is lowercase letters, digits and dashes, up to 64 characters', 400);
-  const path = join(userSkillsRoot(dir), name, FILE);
-  if (existsSync(path)) throw new ApiError('a skill by that name already lives there', 409);
-  const body = text === undefined || text.trim() === '' ? skillTemplate(name) : text;
-  assertText(body);
-  writeHomeText(path, body, DEFAULT_MODE);
-  return entryOf(name, path);
-}
-
-export function deleteClaudeSkill(id: string, dir = claudeDir()): string {
-  const skill = found(id, dir);
-  const folder = dirname(skill.path);
-  if (basename(folder) !== skill.name) throw new ApiError('that skill does not live in its own folder', 409);
-  removeHome(folder, true);
-  return id;
 }

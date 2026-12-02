@@ -32,7 +32,8 @@ images), paths 1 to 7 levels below the skill, as the GitHub source allows today 
 core:
 - the name matches `SKILL_NAME` and is not reserved; the `SKILL.md` front matter holds only
   `name` (equal to the skill's name), `description`, `argument-hint`,
-  `disable-model-invocation` and `user-invocable` (today's GitHub rule, `github-validate.ts`);
+  `disable-model-invocation` and `user-invocable` (the box GitHub rule, now `checkSkill` in
+  `@metro-labs/core/skill-check`);
 - no `` !`…` `` shell line anywhere in `SKILL.md`, and no `hooks` or `shell` key;
 - limits: 5 MiB per file (`SKILL.md` 256 KiB), 512 files per skill, per agent 32 MiB and 64
   skills in all (refused at give time when an agent would go over), and per organization 24 MiB of
@@ -120,9 +121,9 @@ core:
   and its claim, so two api machines never sync one source at once).
 - **The tables live in `apps/api`'s schema**, like the chats: only api.metro.box reads them.
 - **The GitHub reader moved to `@metro-labs/http/github-skills`**, not `packages/connectors`: the
-  daemon still uses it and may not import `packages/connectors`. Its limits are options (the box
-  keeps 512 KiB a file, api.metro.box reads 5 MiB). The front matter check moved to
-  `@metro-labs/core/skill-check`, which the daemon's GitHub sync calls too.
+  daemon used it until step 3 and may not import `packages/connectors`. Its limits are options (the
+  box kept 512 KiB a file, api.metro.box reads 5 MiB). The front matter check moved to
+  `@metro-labs/core/skill-check`, which the one-time import on the box calls too.
 - **File paths are relative to the skill** (`SKILL.md`, `scripts/run.sh`), and `{keep: <sha256>}`
   names any content the organization stores, an upload included, so an upload is used by keeping
   its sha256.
@@ -253,6 +254,44 @@ both sides compute it the same way.
   description, revision}], loadedAt, problem, imported}`, `imported` being the import answer (with the box's
   own refusals) or null.
 
+## What step 3 removed (2026-12-02)
+
+Every box ran beta.347 and no box had its own GitHub source left (Andy's was the last, removed the same
+day), so the box-side skills paths went:
+
+- **The box GitHub source and its sync**: `claude/github-skills.ts`, `github-api.ts`, `github-validate.ts`,
+  the `/api/claude/skill-source` route (and its `ADMIN_ONLY` entry), the GitHub rows (`github:<name>`,
+  `managed`) and `skillSource` in `GET /api/claude/skills`, and the source part of the one-time import
+  (`deps.github`, `dropSource`, `source` in `skills-imported.json` and in the answer the page reads).
+  The import still sends `source: null`, and a marker an earlier version wrote with a `source` is read
+  past it; a marker this version rewrites has no `source` (a beta.346 or beta.347 daemon would read it as
+  unreadable and only skip the import, which every box already did).
+- **The box skill editor**: `GET`, `PUT`, `DELETE /api/claude/skills/<id>` and `POST /api/claude/skills`
+  (all 404 now) with `readClaudeSkill`, `writeClaudeSkill`, `createClaudeSkill` and `deleteClaudeSkill`.
+  `GET /api/claude/skills` (the box's own folders, Metro's three among them, and `org`) and
+  `POST /api/claude/skills/sync` stay. The one-time import of `~/.claude/skills` stays: it still removes
+  the moved folders once their organization copy is loaded, and imports the folders of a box enrolled
+  later.
+- **Boot cleanup** (`removeGitHubSkillsLeftovers` in `claude/github-leftovers.ts`, at every boot next to the
+  other leftovers, never fatal, every error a warning, one info line with the count): Metro's
+  `github-skills.json` (it held the GitHub token) and its `.tmp-<pid>` file, regular files only (`lstat`; a
+  symlink or folder with that name is left alone with a warning), and the agent's `~/.claude/metro-github`,
+  removed as the agent (`removeHome`), skipped while the agent user is expected but missing.
+- **The runner**: `skillDirectories` holds only `~/.claude/metro-skills`; `SkillRoots` and `SkillsHandle`
+  are gone and `metro agent` runs one `SkillsRefresh` (same safe moment, rollback and retry). A pending set
+  without a `release` is refused and keeps what is loaded; the GitHub release layout under the root
+  (`releases/<id>/skills`, `manifest.json`, relative `../skills/<name>` links, keeping the previous
+  release) is gone. `skillSourceRoot` left `@metro-labs/core/skill-source`; `skillGeneration` still reads
+  `source` (always `null` in `pending.json`, which a runner from before this version needs).
+- **The page and client**: the box Skills page, the skill editor (`SkillPage.tsx`), the box GitHub sync
+  (`GitHubSkills.tsx`, `GitHubSourcePage.tsx`), `ORG_SKILLS_SINCE` and its older-box branches
+  (`usesOrgSkills`, `skillHomeOf`, `OLD_BOX_LINE`), the client's `api/skill-source.ts`,
+  `api/github-skill.ts`, `fetchClaudeSkill`, `saveClaudeSkill`, `createClaudeSkill`, `deleteClaudeSkill`,
+  the `skill` and `skills-github` route kinds, the "GitHub source not moved" row, and the `.metro`
+  export and import of box skills (`SkillHome` is now `{agent, admin}`, always the organization).
+  `#/<agent>/skill/<id>` and `#/<agent>/skills/github` still open `#/<agent>/skills`, and Standing rules
+  in the agent's setup links there.
+
 ## The page
 
 - **A Skills section in the rail**, after Connectors: the organization's skills, New skill, and the
@@ -261,8 +300,8 @@ both sides compute it the same way.
   Agents (switches, like a connector's), Revisions (read one, Restore), Delete. Members see it read
   only.
 - **An agent's Memory tab, Skills**: its skills from the organization (each links to the skill),
-  Metro's three, and a note when the box is older than this release (`ORG_SKILLS_SINCE`) and still
-  uses its own skills.
+  the server's sync state and Metro's three, read only. The box's own skill editor and GitHub
+  source went in step 3.
 - **`.metro` files**: export writes the agent's skills; import (admin) creates organization skills
   given to that agent, under the same checks.
 
@@ -275,13 +314,14 @@ both sides compute it the same way.
    step 2 built); the page is built separately against the same contract.
 3. **Cleanup**, once every box runs step 2: the box's skills API (`/api/claude/skills…`,
    `/api/claude/skill-source`), the box's GitHub sync, the agent page's skill editor, the
-   `metro-github` folder logic.
+   `metro-github` folder logic. Done on 2026-12-02, see What step 3 removed.
    **Not before every box's GitHub source moved** (2026-12-02): when the organization's first sync of
    a box's source fails, the box keeps syncing it itself, and the one-time move is not tried again.
    Anderra's `anderra-mgmt/agent` (from Andy) is such a source: GitHub refused api.metro.box but
    still answers Andy's box. A source's problem and the agent's Skills tab now carry GitHub's own
    status and reason (an IP allow list reads apart from a dead token). Once the organization's copy
    syncs, an admin gives its skills to the agent, and only then may step 3 remove the box sync.
+   Andy's box source was removed on 2026-12-02, the last one, with every box on beta.347.
 
 ## Not covered here
 

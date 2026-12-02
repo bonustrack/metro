@@ -53,12 +53,10 @@ export type Selection =
   | { kind: 'scheduled-job'; project: string; id: string }
   | { kind: 'files'; project: string; path: string }
   | { kind: 'voice'; project: string }
-  | { kind: 'skill'; project: string; id: string }
   | { kind: 'add-chat'; project: string; station?: string }
   | { kind: 'backup'; project: string }
   | { kind: 'agent-profile'; project: string }
   | { kind: 'launch-log'; project: string }
-  | { kind: 'skills-github'; project: string }
   | { kind: 'access-keys'; project: string }
   | { kind: 'agent-activity'; project: string };
 

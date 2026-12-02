@@ -2,11 +2,11 @@ import { afterEach, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { orgSkillsRoot, skillGeneration, skillSetHash, skillSourceRoot, type SkillActivation, type SkillGeneration } from '@metro-labs/core/skill-source';
-import { skillDirectories, SkillRoots } from '../src/skill-roots.js';
+import { orgSkillsRoot, skillGeneration, skillSetHash, type SkillActivation, type SkillGeneration } from '@metro-labs/core/skill-source';
+import { skillDirectories } from '../src/skill-roots.js';
 import { SkillsRefresh } from '../src/skills.js';
 import { currentSkills } from '../src/skills-files.js';
-import { stageSkill, until } from './skills-helper.js';
+import { until } from './skills-helper.js';
 
 interface OrgSkill { name: string; body?: string; script?: string }
 
@@ -111,21 +111,24 @@ test('a failed reload of an organization set restores the previous one', async (
   expect(currentSkills(f.root)).toBe(before);
 });
 
-test('the box GitHub folder is a skill root only while it exists, and the roots reload one at a time', async () => {
+test('the organization folder is the only skill root, even while an old GitHub folder is still on disk', () => {
   const f = fixture();
   expect(skillDirectories(f.claude)).toEqual([orgSkillsRoot(f.claude)]);
-  const without = new SkillRoots(f.claude);
-  without.close();
-  expect(existsSync(skillSourceRoot(f.claude))).toBe(false);
-  mkdirSync(skillSourceRoot(f.claude), { recursive: true });
-  expect(skillDirectories(f.claude)).toEqual([orgSkillsRoot(f.claude), skillSourceRoot(f.claude)]);
-  const github = stageSkill(skillSourceRoot(f.claude));
-  const org = stageOrg(f, [{ name: 'report' }]);
-  const roots = new SkillRoots(f.claude, 200);
-  closing.push(roots);
-  let running = 0;
-  let most = 0;
-  roots.start({ safe: () => true, wake: () => undefined, reload: async () => { running += 1; most = Math.max(most, running); await Bun.sleep(20); running -= 1; } });
-  await until(() => !roots.busy && existsSync(join(skillSourceRoot(f.claude), 'status.json')) && activation(skillSourceRoot(f.claude)).generation === github.id && existsSync(join(f.root, 'status.json')) && activation(f.root).generation === org.id);
-  expect(most).toBe(1);
+  mkdirSync(join(f.claude, 'metro-github', '.claude', 'skills'), { recursive: true });
+  expect(skillDirectories(f.claude)).toEqual([orgSkillsRoot(f.claude)]);
+});
+
+test('a GitHub generation, which names no release, is refused and keeps what is loaded', async () => {
+  const f = fixture();
+  const first = stageOrg(f, [{ name: 'report' }]);
+  const skills = refresh(f);
+  await until(() => !skills.busy && existsSync(join(f.root, 'status.json')) && activation(f.root).generation === first.id);
+  const loaded = currentSkills(f.root);
+  const github = { ...stageOrg(f, [{ name: 'other' }]), release: undefined, source: { repository: 'example/skills', ref: 'main', folder: 'skills', repositoryId: 42, commit: 'a'.repeat(40) } };
+  writeFileSync(join(f.root, 'pending.json'), JSON.stringify(github));
+  skills.check();
+  await until(() => !skills.busy && activation(f.root).problem !== null);
+  expect(activation(f.root).problem).toContain('previous skills are kept');
+  expect(activation(f.root).generation).toBe(first.id);
+  expect(currentSkills(f.root)).toBe(loaded);
 });

@@ -92,43 +92,16 @@ describe('the skills on this machine', () => {
     expect(typeof mine?.updatedAt).toBe('string');
   });
 
-  test('one is read whole, written back, and refuses a write over a change it has not seen', async () => {
+  test('the box skill editor and its GitHub source are gone: reading one, writing, creating and deleting answer 404', async () => {
     mkdirSync(join(dir, 'skills', 'morning'), { recursive: true });
     writeFileSync(join(dir, 'skills', 'morning', 'SKILL.md'), skill('morning', 'the morning routine'));
-    const read = (await (await call('GET', '/api/claude/skills/user:morning')).json()) as Skill & { text: string };
-    expect(read.text).toContain('Do the thing.');
-
-    const saved = await call('PUT', '/api/claude/skills/user:morning', { text: skill('morning', 'the new routine'), seenAt: read.updatedAt });
-    expect(saved.status).toBe(200);
-    expect((await saved.json() as Skill).description).toBe('the new routine');
-    expect(readFileSync(join(dir, 'skills', 'morning', 'SKILL.md'), 'utf8')).toContain('the new routine');
-
-    const stale = await call('PUT', '/api/claude/skills/user:morning', { text: skill('morning', 'racing'), seenAt: read.updatedAt });
-    expect(stale.status).toBe(409);
-    expect((await call('PUT', '/api/claude/skills/user:morning', { text: '   ' })).status).toBe(400);
-    expect((await call('GET', '/api/claude/skills/user:missing')).status).toBe(404);
-  });
-
-  test('a new one is created from a template in the user folder, and a duplicate is refused', async () => {
-    const made = await call('POST', '/api/claude/skills', { name: 'ship-it' });
-    expect(made.status).toBe(200);
-    expect((await made.json() as Skill).id).toBe('user:ship-it');
-    expect(readFileSync(join(dir, 'skills', 'ship-it', 'SKILL.md'), 'utf8')).toContain('name: ship-it');
-
-    expect((await call('POST', '/api/claude/skills', { name: 'ship-it' })).status).toBe(409);
-    expect((await call('POST', '/api/claude/skills', { name: 'Ship It' })).status).toBe(400);
-    expect((await call('POST', '/api/claude/skills', { name: '../escape' })).status).toBe(400);
-  });
-
-  test('deleting one takes its folder, and only the folder it was listed in', async () => {
-    mkdirSync(join(dir, 'skills', 'old-thing'), { recursive: true });
-    writeFileSync(join(dir, 'skills', 'old-thing', 'SKILL.md'), skill('old-thing', 'gone soon'));
-    writeFileSync(join(dir, 'skills', 'old-thing', 'notes.md'), 'kept beside it');
-    const gone = await call('DELETE', '/api/claude/skills/user:old-thing');
-    expect(gone.status).toBe(200);
-    expect(existsSync(join(dir, 'skills', 'old-thing'))).toBe(false);
-    expect((await call('DELETE', '/api/claude/skills/user:old-thing')).status).toBe(404);
-    expect((await list()).skills).toEqual([]);
+    expect((await call('GET', '/api/claude/skills/user:morning')).status).toBe(404);
+    expect((await call('PUT', '/api/claude/skills/user:morning', { text: skill('morning', 'the new routine') })).status).toBe(404);
+    expect((await call('POST', '/api/claude/skills', { name: 'ship-it' })).status).toBe(404);
+    expect((await call('DELETE', '/api/claude/skills/user:morning')).status).toBe(404);
+    for (const method of ['GET', 'PUT', 'POST', 'DELETE']) expect((await call(method, '/api/claude/skill-source')).status).toBe(method === 'GET' ? 404 : 405);
+    expect(readFileSync(join(dir, 'skills', 'morning', 'SKILL.md'), 'utf8')).toContain('the morning routine');
+    expect(existsSync(join(dir, 'skills', 'ship-it'))).toBe(false);
   });
 
   test('no session reads nothing', async () => {

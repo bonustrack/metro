@@ -42,8 +42,6 @@ const MEMORY: AgentPage[] = [
   { label: 'Notes', kinds: ['memory'], target: notes },
   { label: 'Files', kinds: ['files'], target: (project) => ({ kind: 'files', project, path: '' }) },
   { label: 'Skills', kinds: ['skills'], target: (project) => ({ kind: 'skills', project }) },
-  { label: 'Skill', kinds: ['skill'], target: (project) => ({ kind: 'skills', project }), deep: true },
-  { label: 'GitHub skills', kinds: ['skills-github'], target: (project) => ({ kind: 'skills-github', project }), deep: true },
 ];
 
 const CONNECTORS: AgentPage[] = [
