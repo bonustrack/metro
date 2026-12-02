@@ -104,6 +104,13 @@ export async function insertRevision(db: Database, input: RevisionInput): Promis
   await db.update(skills).set({ revision: input.revision, description: input.description, updatedAt: input.now }).where(eq(skills.id, input.skill));
 }
 
+export async function dropRevisions(db: Database, skill: string, keep: number | null): Promise<string[]> {
+  const files = keep === null ? eq(skillFiles.skill, skill) : and(eq(skillFiles.skill, skill), ne(skillFiles.revision, keep));
+  const shas = await db.selectDistinct({ sha256: skillFiles.sha256 }).from(skillFiles).where(files);
+  await db.delete(skillRevisions).where(keep === null ? eq(skillRevisions.skill, skill) : and(eq(skillRevisions.skill, skill), ne(skillRevisions.revision, keep)));
+  return shas.map((row) => row.sha256);
+}
+
 export async function deleteSkillRows(db: Database, owner: string, ids: readonly string[]): Promise<string[]> {
   if (ids.length === 0) return [];
   const shas = await db.selectDistinct({ sha256: skillFiles.sha256 }).from(skillFiles).innerJoin(skills, eq(skills.id, skillFiles.skill)).where(and(eq(skills.owner, owner), inArray(skills.id, [...ids])));
