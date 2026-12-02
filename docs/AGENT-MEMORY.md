@@ -257,8 +257,13 @@ the page's restore.
   folder metro may remove).
 - **The old folder is only ever read as the agent** (`agent-user/agent-tree.ts`), wherever it is: the
   agent chooses `autoMemoryDirectory`, so it can be outside its home. A small script runs through
-  `sudo -u agent` with the daemon's own runtime by its absolute path (`process.execPath -e`, never a
-  `node` or `bun` found on the agent's `PATH`, whose `~/.local/bin` comes first) to list the folder
+  `sudo -u agent` with a runtime picked by absolute path (`agent-user/agent-runtime.ts`: the first of
+  the daemon's own `process.execPath`, `/usr/local/bin/bun`, `/usr/local/bin/node`, `/usr/bin/node`
+  that metro checks, with `lstat` and no agent process, is a regular file after links are resolved,
+  owned by root, not writable by group or others, runnable by others, with every folder above the
+  link and above its target owned by root and not writable by group or others; never a `node` or
+  `bun` found on the agent's `PATH`, whose `~/.local/bin` comes first; with none, the move does not
+  run, one line names what was looked for, and nothing is tried again until Metro restarts) to list the folder
   without following any link and to read files with `O_NOFOLLOW` only when their real folder is
   inside the old folder, so a file swapped for a link to Metro's own files after the listing is
   never read. A box whose agent user is missing reads nothing. **Everything the script answers is

@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { pickRuntime, runtimeCandidates } from './agent-runtime.js';
 import { agentUser, agentUserExpected, asUser, type AgentUser } from './user.js';
 
 export type EntryKind = 'file' | 'dir' | 'link' | 'other' | 'odd';
@@ -22,6 +23,7 @@ const HEADER_BYTES = 24;
 const PATH_MAX = 4096;
 const MISSING = 3;
 const TOO_MANY = 4;
+const RUN_TIMEOUT_MS = 120_000;
 const BAD_SEGMENT = /[\u0000-\u001f\u007f\\]/;
 
 const WALK = [
@@ -80,12 +82,16 @@ const READ = [
 export interface TreeAccess {
   user: AgentUser | null;
   runtime?: string;
+  listingMax?: number;
 }
 
 export function treeAccess(): TreeAccess {
   const user = agentUser();
   if (user === null && agentUserExpected()) throw new Error('The agent user is missing, so Metro reads nothing of the agent memory folder.');
-  return { user };
+  if (user === null) return { user, runtime: process.execPath };
+  const runtime = pickRuntime();
+  if (runtime === null) throw new TreeRefused(`Metro found no bun or node it can let the agent run safely (owned by root, not writable by others, in folders only root can change) among ${runtimeCandidates().join(', ')}, so the memory stays where it is.`);
+  return { user, runtime };
 }
 
 export function safeRelative(path: string): boolean {
@@ -103,7 +109,7 @@ interface Ran {
 
 function run(access: TreeAccess, script: string, args: readonly string[], answerMax: number): Ran {
   const [file, argv] = asUser(access.user, access.runtime ?? process.execPath, ['-e', script, ...args]);
-  const ran = spawnSync(file, argv, { maxBuffer: answerMax, stdio: ['ignore', 'pipe', 'pipe'], cwd: '/' });
+  const ran = spawnSync(file, argv, { maxBuffer: answerMax, stdio: ['ignore', 'pipe', 'pipe'], cwd: '/', timeout: RUN_TIMEOUT_MS });
   if (codeOf(ran.error) === 'ENOBUFS') throw new TreeTooLarge('The memory folder answered more than Metro reads at once, so it stays where it is.');
   if (ran.error !== undefined) throw ran.error;
   return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr.toString('utf8').trim().split('\n').at(-1)?.slice(0, 300) ?? '' };
@@ -123,7 +129,7 @@ function entryOf(line: string): TreeEntry {
 }
 
 export function walkTree(root: string, max: number, access: TreeAccess = treeAccess()): TreeEntry[] | null {
-  const ran = run(access, WALK, [root, String(max)], WALK_ANSWER_MAX);
+  const ran = run(access, WALK, [root, String(max)], access.listingMax ?? WALK_ANSWER_MAX);
   if (ran.status === MISSING) return null;
   if (ran.status === TOO_MANY) throw new TreeTooLarge(`The memory folder holds more than ${String(max)} entries, so it stays where it is.`);
   if (ran.status !== 0) throw new Error(`the memory folder could not be listed as the agent: ${ran.stderr || `exit ${String(ran.status)}`}`);

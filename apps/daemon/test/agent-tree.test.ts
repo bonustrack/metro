@@ -56,6 +56,13 @@ describe('the memory folder is read without following links', () => {
     expect(() => readTree(root, [{ path: '../secret.txt', size: 6 }], ACCESS)).toThrow(TreeRefused);
   });
 
+  const node = Bun.which('node');
+  test.skipIf(node === null)('the same scripts run under node, not only bun', () => {
+    const access: TreeAccess = { user: null, runtime: node ?? '' };
+    expect((walkTree(root, 100, access) ?? []).map((entry) => entry.path)).toContain('sub/note.md');
+    expect([...readTree(root, [{ path: 'MEMORY.md', size: 5 }, { path: 'key.md', size: 6 }], access).keys()]).toEqual(['MEMORY.md']);
+  });
+
   test('runs by an absolute path, never the node or bun first on the PATH', () => {
     const bin = join(dir, 'bin');
     mkdirSync(bin);
@@ -77,8 +84,8 @@ describe('everything the script answers is hostile until checked', () => {
   });
 
   test('an answer too large is cut and refused, never held', () => {
-    expect(() => walkTree(root, 100, { user: null, runtime: fake('walk', 'head -c 40000000 /dev/zero') })).toThrow(TreeTooLarge);
-    expect(() => readTree(root, [{ path: 'MEMORY.md', size: 5 }], { user: null, runtime: fake('read', 'head -c 70000000 /dev/zero') })).toThrow(TreeTooLarge);
+    expect(() => walkTree(root, 100, { user: null, runtime: fake('walk', 'exec head -c 50000 /dev/zero'), listingMax: 4096 })).toThrow(TreeTooLarge);
+    expect(() => readTree(root, [{ path: 'MEMORY.md', size: 5 }], { user: null, runtime: fake('read', 'exec head -c 50000 /dev/zero') }, 4096)).toThrow(TreeTooLarge);
     expect(() => readTree(root, [{ path: 'MEMORY.md', size: 5 }], { user: null, runtime: fake('read', 'printf "99999999999\\n"') })).toThrow(TreeRefused);
     expect(() => readTree(root, [{ path: 'MEMORY.md', size: 5 }], { user: null, runtime: fake('read', 'printf "100\\n"; head -c 100 /dev/zero') }, 50)).toThrow(TreeTooLarge);
   });
