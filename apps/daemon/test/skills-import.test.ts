@@ -1,11 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { skillSourceRoot } from '@metro-labs/core/skill-source';
-import { GitHubSkills } from '../src/claude/github-skills.ts';
 import type { OrgSkills } from '../src/claude/org-skills.ts';
 import { SkillsImport } from '../src/claude/skills-import.ts';
-import { FakeGitHub, SOURCE } from './github-skills-helper.ts';
 import { box, FakeSkillsApi, localSkill, orgSkillsFor, runnerLoads, text, type Box } from './org-skills-helper.ts';
 
 const IMPORT = '/api/agents/skills/import';
@@ -17,31 +14,20 @@ afterEach(() => {
 interface Running {
   b: Box;
   api: FakeSkillsApi;
-  github: GitHubSkills;
-  fakeGitHub: FakeGitHub;
   start: () => OrgSkills;
 }
 
 function running(api = new FakeSkillsApi(), b = box()): Running {
   boxes.push(b);
-  const fakeGitHub = new FakeGitHub();
-  const github = new GitHubSkills({ agents: b.agents, claude: b.claude, request: fakeGitHub.fetch });
-  const start = (): OrgSkills => orgSkillsFor(b, api, new SkillsImport({ agents: b.agents, claude: b.claude, api: api.api, github: new GitHubSkills({ agents: b.agents, claude: b.claude, request: fakeGitHub.fetch }) }));
-  return { b, api, github, fakeGitHub, start };
+  const start = (): OrgSkills => orgSkillsFor(b, api, new SkillsImport({ agents: b.agents, claude: b.claude, api: api.api }));
+  return { b, api, start };
 }
 
 const folder = (b: Box, name: string): string => join(b.claude, 'skills', name);
-const marker = (b: Box): { pending: { name: string; as: string }[]; source: unknown; answer: { refused: { name: string; reason: string }[] } } =>
+const marker = (b: Box): { pending: { name: string; as: string }[]; answer: { refused: { name: string; reason: string }[] } } =>
   JSON.parse(readFileSync(join(b.agents, 'skills-imported.json'), 'utf8')) as ReturnType<typeof marker>;
 const imports = (api: FakeSkillsApi): Record<string, unknown>[] => api.asked.filter((asked) => asked.path === IMPORT).map((asked) => asked.body);
 const sentNames = (body: Record<string, unknown> | undefined): string[] => ((body?.skills ?? []) as { name: string }[]).map((skill) => skill.name);
-
-function acknowledgeGitHub(b: Box): string {
-  const root = skillSourceRoot(b.claude);
-  const id = (JSON.parse(readFileSync(join(root, 'pending.json'), 'utf8')) as { id: string }).id;
-  writeFileSync(join(root, 'status.json'), JSON.stringify({ generation: id, appliedAt: new Date().toISOString(), shadowed: [] }));
-  return id;
-}
 
 async function importedOnce(r: Running, org = r.start()): Promise<OrgSkills> {
   await org.sync();
@@ -131,39 +117,25 @@ describe('moving the box skills to the organization', () => {
     expect(imports(r.api)).toHaveLength(1);
   });
 
-  test('the box GitHub source moves with its token and is removed only after its empty generation is loaded', async () => {
+  test('an answer kept by an earlier version with a GitHub source still settles, and the source is no longer shown or kept', async () => {
     const r = running();
-    r.api.sourceSkills = ['team-example'];
-    await r.github.configure(SOURCE);
-    acknowledgeGitHub(r.b);
-    const org = await importedOnce(r);
-    expect(imports(r.api)[0]?.source).toEqual(SOURCE);
-    expect(marker(r.b).source).toEqual({ repository: SOURCE.repository, ref: SOURCE.ref, folder: SOURCE.folder });
-    expect(existsSync(join(r.b.agents, 'github-skills.json'))).toBe(true);
+    localSkill(r.b, 'report');
+    r.api.add('report');
+    mkdirSync(r.b.agents, { recursive: true });
+    writeFileSync(join(r.b.agents, 'skills-imported.json'), JSON.stringify({
+      version: 1,
+      answer: { imported: [{ name: 'report', as: 'report', id: 'idreportxxx' }], refused: [], source: { id: 'source00001', status: 'error', problem: 'GitHub refused it.' } },
+      answeredAt: 0,
+      pending: [{ name: 'report', as: 'report' }],
+      source: { repository: 'example/skills', ref: 'main', folder: 'skills' },
+    }));
+    const org = r.start();
+    await org.sync();
+    expect(org.view().imported).toEqual({ imported: [{ name: 'report', as: 'report', id: 'idreportxxx' }], refused: [] });
     runnerLoads(r.b);
     await org.sync();
-    const githubRoot = skillSourceRoot(r.b.claude);
-    expect(JSON.parse(readFileSync(join(githubRoot, 'pending.json'), 'utf8'))).toMatchObject({ skills: [], files: [] });
-    const restarted = r.start();
-    await restarted.sync();
-    expect(existsSync(githubRoot)).toBe(true);
-    acknowledgeGitHub(r.b);
-    await restarted.sync();
-    expect(existsSync(githubRoot)).toBe(false);
-    expect(existsSync(join(r.b.agents, 'github-skills.json'))).toBe(false);
-    expect(marker(r.b).source).toBeNull();
-  });
-
-  test('a source the organization could not sync stays on the box', async () => {
-    const r = running();
-    r.api.sourceStatus = 'error';
-    await r.github.configure(SOURCE);
-    acknowledgeGitHub(r.b);
-    const org = await importedOnce(r);
-    expect(marker(r.b).source).toBeNull();
-    runnerLoads(r.b);
-    await org.sync();
-    expect(existsSync(join(r.b.agents, 'github-skills.json'))).toBe(true);
-    expect(r.github.configured()?.repository).toBe(SOURCE.repository);
+    expect(existsSync(folder(r.b, 'report'))).toBe(false);
+    expect(JSON.parse(readFileSync(join(r.b.agents, 'skills-imported.json'), 'utf8'))).toEqual({ version: 1, answer: { imported: [{ name: 'report', as: 'report', id: 'idreportxxx' }], refused: [] }, answeredAt: 0, pending: [] });
+    expect(imports(r.api)).toEqual([]);
   });
 });

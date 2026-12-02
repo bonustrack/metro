@@ -5,12 +5,10 @@ import type { SkillHome } from '@metro-labs/client/export/transfer';
 import { AgentDeepPage } from '../agent/AgentDeepPage.js';
 import { ExportSection } from '../ExportAgent.js';
 import { ImportSection } from '../ImportAgent.js';
-import { useAgentBox } from '../connectors/ConnectorEvents.js';
 import { isSkillAdmin } from '../skills/SkillList.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
-import { skillHomeOf } from '../../lib/agent-skills.js';
 import { queryError, useServersQuery, useStationsQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
@@ -25,8 +23,7 @@ function useAgentLabel(): string | null {
 
 function useSkillHome(): SkillHome | null {
   const server = currentServer();
-  const box = useAgentBox(server?.host ?? null, false);
-  return box === null ? null : skillHomeOf(box, server?.id ?? null, isSkillAdmin());
+  return server === null ? null : { agent: server.id, admin: isSkillAdmin() };
 }
 
 function Sections(): ReactNode {

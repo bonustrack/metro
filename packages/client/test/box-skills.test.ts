@@ -26,7 +26,7 @@ describe("the box's organization skill state", () => {
       skills: [{ name: 'write-as-less', revision: 3, shadowed: false }, { name: 'team-notes', revision: null, shadowed: false }, { name: 'local', revision: null, shadowed: true }],
       loadedAt: 1_790_000_000_000,
       problem: null,
-      imported: { imported: [{ name: 'notes', as: 'notes-emma' }], refused: [{ name: 'shell', reason: 'SKILL.md runs a shell line.' }, { name: 'quiet', reason: 'The organization refused it.' }], source: { problem: 'GitHub access was refused (403).' } },
+      imported: { imported: [{ name: 'notes', as: 'notes-emma' }], refused: [{ name: 'shell', reason: 'SKILL.md runs a shell line.' }, { name: 'quiet', reason: 'The organization refused it.' }] },
     });
     expect(JSON.stringify(sync)).not.toContain('secret');
   });
@@ -36,17 +36,8 @@ describe("the box's organization skill state", () => {
     for (const bad of ['soon', -1, 0, Number.NaN, true]) expect(toBoxSkillSync({ loadedAt: bad })?.loadedAt).toBeNull();
   });
 
-  test('a GitHub source shows only when it was not moved', () => {
-    const move = (source: unknown) => toBoxSkillSync({ imported: { imported: [], refused: [], source } })?.imported?.source;
-    expect(move({ id: 'src', status: 'ok', problem: null })).toBeNull();
-    expect(move(null)).toBeNull();
-    expect(move(undefined)).toBeNull();
-    expect(move({ status: 'error' })).toEqual({ problem: 'The organization could not sync it.' });
-    expect(move({ status: 'error', problem: 'GitHub access was refused (401).' })).toEqual({ problem: 'GitHub access was refused (401).' });
-  });
-
   test('a move answered as done with no detail reads as empty, anything else as not done', () => {
-    expect(toBoxSkillSync({ imported: true })?.imported).toEqual({ imported: [], refused: [], source: null });
+    expect(toBoxSkillSync({ imported: true })?.imported).toEqual({ imported: [], refused: [] });
     expect(toBoxSkillSync({ imported: null })?.imported).toBeNull();
     expect(toBoxSkillSync({ imported: false })?.imported).toBeNull();
     expect(toBoxSkillSync({})).toEqual({ set: null, skills: [], loadedAt: null, problem: null, imported: null });
@@ -63,6 +54,18 @@ describe('the box skills listing', () => {
       const now = await fetchClaudeSkills();
       expect(now.org).toEqual({ set: 'abc', skills: [{ name: 'notes', revision: null, shadowed: false }], loadedAt: 5, problem: 'GitHub is down', imported: null });
       expect((await fetchClaudeSkills()).org).toBeNull();
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
+  test("lists the box's own skills only, never a GitHub row an earlier version sent", async () => {
+    installTestAccount();
+    const fetch = spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      Response.json({ skills: [{ id: 'user:metro', name: 'metro', description: 'The rules', editable: true }, { id: 'github:team', name: 'team', managed: true }, { name: 'nameless' }], skillSource: { supported: true }, org: null }),
+    );
+    try {
+      expect(await fetchClaudeSkills()).toEqual({ skills: [{ id: 'user:metro', name: 'metro', description: 'The rules' }], org: null });
     } finally {
       fetch.mockRestore();
     }

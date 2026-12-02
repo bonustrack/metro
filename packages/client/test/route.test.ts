@@ -40,8 +40,6 @@ describe('the first segment is the daemon', () => {
         { kind: 'scheduled', project },
         { kind: 'scheduled-job', project, id: 'cron-agent:0123abcd' },
         { kind: 'scheduled-job', project, id: 'timer:memory-daily.timer' },
-        { kind: 'skill', project, id: 'user:write-as-less' },
-        { kind: 'skill', project, id: '-Users-less-Cursor-bonustrack-metro:ship-it' },
         { kind: 'memory', project, claudeProject: '-Users-less-Cursor-bonustrack-metro', file: 'project_cli_redesign.md' },
         { kind: 'memory', project, claudeProject: '-root', file: 'entities/people/less.md' },
         { kind: 'memory', project, claudeProject: '-root', file: 'entities/people' },
@@ -248,7 +246,6 @@ describe('pages that replaced dialogs have their own addresses', () => {
       { kind: 'backup', project: agent },
       { kind: 'agent-profile', project: agent },
       { kind: 'launch-log', project: agent },
-      { kind: 'skills-github', project: agent },
       { kind: 'access-keys', project: agent },
       { kind: 'agent-activity', project: agent },
       { kind: 'run', project: agent, view: 'session' },
@@ -523,7 +520,7 @@ describe('the organization skills have their own addresses', () => {
   test('an agent keeps its own Skills page, and skills is never an agent or an organization slug', () => {
     storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
     expect(routeSelection(`#/stage-labs/${id}/skills`)).toEqual({ kind: 'skills', project: id });
-    expect(routeSelection(`#/stage-labs/${id}/skills/github`)).toEqual({ kind: 'skills-github', project: id });
+    for (const old of ['skills/github', 'skill/user%3Awrite-as-less', 'skill/github:team-example']) expect(routeSelection(`#/stage-labs/${id}/${old}`)).toEqual({ kind: 'skills', project: id });
     expect(routeSelection('#/emma/skills')).toEqual({ kind: 'skills', project: 'emma' });
     rememberAgents([{ id, slug: 'skills' }]);
     expect(routeHash({ kind: 'home', project: id })).toBe(`#/stage-labs/${id}`);

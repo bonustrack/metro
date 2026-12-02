@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BoxSkillSync } from '@metro-labs/client/api/box-skills';
 import type { ClaudeSkill, SkillListing } from '@metro-labs/client/api/claude';
 import type { SkillRow } from '@metro-labs/client/api/org-skills';
-import { givenLine, metroSkillsOf, ORG_SKILLS_SINCE, serverFactsOf, SHADOWED_LINE, skillHomeOf, syncWords, usesOrgSkills, waitsForServer } from '../src/lib/agent-skills.ts';
+import { givenLine, metroSkillsOf, serverFactsOf, SHADOWED_LINE, syncWords, waitsForServer } from '../src/lib/agent-skills.ts';
 
 const NOW = Date.parse('2026-12-02T12:00:00.000Z');
 const MIN = 60_000;
@@ -11,33 +11,15 @@ const skill = (name: string, revision = 1, description = 'Take notes.'): SkillRo
   id: `${name}-id`.padEnd(11, '0').slice(0, 11), name, description, origin: 'page', source: null, revision, size: 1, updatedAt: null, updatedBy: null, agents: [],
 });
 
-const local = (name: string, managed = false): ClaudeSkill => ({ id: `${managed ? 'github' : 'user'}:${name}`, name, title: name, description: `${name} rules`, path: '', editable: !managed, updatedAt: null, ...(managed ? { managed: true } : {}) });
+const local = (name: string): ClaudeSkill => ({ id: `user:${name}`, name, description: `${name} rules` });
 
 const sync = (extra: Partial<BoxSkillSync> = {}): BoxSkillSync => ({
   set: 'a'.repeat(64), skills: [{ name: 'notes', revision: 2, shadowed: false }], loadedAt: NOW - 2 * MIN, problem: null, imported: null, ...extra,
 });
 
-describe('which skills page an agent gets', () => {
-  test('a box on beta.346 or later, an unknown version and an agent without a server use the organization', () => {
-    expect(ORG_SKILLS_SINCE).toBe('0.1.0-beta.346');
-    expect(usesOrgSkills({ remote: false, version: '0.1.0-beta.346' })).toBe(true);
-    expect(usesOrgSkills({ remote: false, version: '0.1.0-beta.350' })).toBe(true);
-    expect(usesOrgSkills({ remote: false, version: null })).toBe(true);
-    expect(usesOrgSkills({ remote: true, version: null })).toBe(true);
-    expect(usesOrgSkills({ remote: false, version: '0.1.0-beta.345' })).toBe(false);
-  });
-
-  test('a backup moves skills through the organization only with an agent id', () => {
-    expect(skillHomeOf({ remote: false, version: '0.1.0-beta.346' }, 'emma0000001', true)).toEqual({ kind: 'org', agent: 'emma0000001', admin: true });
-    expect(skillHomeOf({ remote: false, version: '0.1.0-beta.346' }, 'emma0000001', false)).toEqual({ kind: 'org', agent: 'emma0000001', admin: false });
-    expect(skillHomeOf({ remote: false, version: '0.1.0-beta.345' }, 'emma0000001', true)).toEqual({ kind: 'box' });
-    expect(skillHomeOf({ remote: false, version: null }, null, true)).toEqual({ kind: 'box' });
-  });
-});
-
 describe("Metro's own skills", () => {
-  test("only metro, stage and memory, in that order, never a GitHub copy or the agent's own", () => {
-    const skills = [local('mine'), local('memory'), local('stage', true), local('metro'), local('stage')];
+  test("only metro, stage and memory, in that order, never the agent's own", () => {
+    const skills = [local('mine'), local('memory'), local('metro'), local('stage')];
     expect(metroSkillsOf(skills).map((one) => one.id)).toEqual(['user:metro', 'user:stage', 'user:memory']);
     expect(metroSkillsOf([local('mine')])).toEqual([]);
   });
@@ -45,7 +27,7 @@ describe("Metro's own skills", () => {
 
 describe('a skill row on the agent', () => {
   test('a local skill with the same name, or one the box says wins, takes priority', () => {
-    const listing: SkillListing = { skills: [local('metro'), local('notes'), local('team', true)], org: sync({ skills: [{ name: 'shared', revision: 1, shadowed: true }] }) };
+    const listing: SkillListing = { skills: [local('metro'), local('notes')], org: sync({ skills: [{ name: 'shared', revision: 1, shadowed: true }] }) };
     const facts = serverFactsOf(listing);
     expect([...facts.shadowed].sort()).toEqual(['notes', 'shared']);
     expect(givenLine(skill('notes', 2), facts)).toBe(SHADOWED_LINE);

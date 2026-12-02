@@ -1,6 +1,7 @@
 import { query, type CanUseTool, type Options, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { errMsg, log } from '@metro-labs/core/log';
-import { skillDirectories, type SkillsHandle } from './skill-roots.js';
+import { skillDirectories } from './skill-roots.js';
+import type { SkillsRefresh } from './skills.js';
 import { SkillWork } from './skill-work.js';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { AutomationStore } from '@metro-labs/core/automation-store';
@@ -76,7 +77,7 @@ interface RunnerParts {
   open?: OpenSession;
   activity?: Activity;
   automationStore?: AutomationStore;
-  skills?: SkillsHandle;
+  skills?: SkillsRefresh;
 }
 
 function streamOutput(event: Record<string, unknown>): boolean {

@@ -84,8 +84,10 @@ export function projectionKey(generation: SkillGeneration, locals: string[]): st
   return `${generation.id}:${viewTag(generation, locals)}`;
 }
 
-const filesRoot = (root: string, generation: SkillGeneration): string => generation.release ?? join(skillRelease(root, generation.id), 'skills');
-const linkTo = (generation: SkillGeneration, name: string): string => (generation.release === undefined ? `../skills/${name}` : join(generation.release, name));
+function filesRoot(generation: SkillGeneration): string {
+  if (generation.release === undefined) throw new Error('The skills set names no organization release.');
+  return generation.release;
+}
 
 function onlyManifestFiles(root: string, generation: SkillGeneration): void {
   const files = new Set(generation.files.map((file) => file.path));
@@ -100,12 +102,9 @@ function onlyManifestFiles(root: string, generation: SkillGeneration): void {
   visit('');
 }
 
-function verifiedFiles(root: string, generation: SkillGeneration): void {
-  const files = filesRoot(root, generation);
-  if (generation.release === undefined) {
-    directory(skillRelease(root, generation.id));
-    directory(files);
-  } else if (!lstatSync(files).isDirectory()) throw new Error('The organization skills release is not a regular directory.');
+function verifiedFiles(generation: SkillGeneration): string {
+  const files = filesRoot(generation);
+  if (!lstatSync(files).isDirectory()) throw new Error('The organization skills release is not a regular directory.');
   onlyManifestFiles(files, generation);
   for (const file of generation.files) {
     let parent = files;
@@ -117,11 +116,12 @@ function verifiedFiles(root: string, generation: SkillGeneration): void {
     const stat = lstatSync(path);
     if (!stat.isFile() || stat.size !== file.size || digest(readFileSync(path)) !== file.sha256) throw new Error('A staged skill changed before activation.');
   }
+  return files;
 }
 
 export function projectSkills(root: string, generation: SkillGeneration, locals: string[]): { target: string; shadowed: string[] } {
   prepareSkillsRoot(root);
-  verifiedFiles(root, generation);
+  const files = verifiedFiles(generation);
   const shadowed = generation.skills.filter((skill) => !replaced(generation).includes(skill.name) && (locals.includes('*') || locals.includes(skill.name))).map((skill) => skill.name);
   const name = `visible-${viewTag(generation, locals)}`;
   const visible = join(skillRelease(root, generation.id), name);
@@ -131,7 +131,7 @@ export function projectSkills(root: string, generation: SkillGeneration, locals:
   for (const skill of generation.skills) {
     if (shadowed.includes(skill.name)) continue;
     const path = join(visible, skill.name);
-    const target = linkTo(generation, skill.name);
+    const target = join(files, skill.name);
     try { symlinkSync(target, path, 'dir'); }
     catch (err) { if (!isRecord(err) || err.code !== 'EEXIST' || readlinkSync(path) !== target) throw err; }
   }
@@ -162,12 +162,7 @@ export function switchSkills(root: string, target: string | null): void {
   finally { rmSync(next, { force: true }); }
 }
 
-function oldRelease(path: string): boolean {
-  let stat;
-  try { stat = lstatSync(join(path, 'manifest.json')); }
-  catch (err) { if (!isRecord(err) || err.code !== 'ENOENT') throw err; stat = lstatSync(path); }
-  return Date.now() - stat.mtimeMs > 5 * 60_000;
-}
+const oldRelease = (path: string): boolean => Date.now() - lstatSync(path).mtimeMs > 5 * 60_000;
 
 export function pruneSkills(root: string, keep: Set<string>): void {
   const pending = pendingSkills(root);

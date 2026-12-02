@@ -10,7 +10,6 @@ import * as pairAgain from '../../packages/client/src/api/pair-again.ts';
 import * as bundle from '../../packages/client/src/api/bundle.ts';
 import * as box from '../../packages/client/src/api/claude-box.ts';
 import * as claude from '../../packages/client/src/api/claude.ts';
-import { changeSkillSource } from '../../packages/client/src/api/skill-source.ts';
 import * as client from '../../packages/client/src/api/client.ts';
 import * as machine from '../../packages/client/src/api/machine.ts';
 import * as mode from '../../packages/client/src/api/mode.ts';
@@ -133,17 +132,7 @@ const first = settings?.[0];
 if (first !== undefined)
   await ok('saveClaudeSettings', () => claude.saveClaudeSettings(first.id, first.text === '' ? '{}' : first.text, first.modifiedAt));
 
-const skillListing = await ok('fetchClaudeSkills', () => claude.fetchClaudeSkills());
-if (skillListing?.skillSource?.supported) {
-  await refused('connectGitHubSkills without credentials', /fine-grained GitHub token/, () => changeSkillSource('PUT', { repository: 'example/skills', ref: 'main', folder: 'skills', token: '' }));
-  await ok('syncGitHubSkills', () => changeSkillSource('POST'));
-  await ok('removeGitHubSkills', () => changeSkillSource('DELETE'));
-}
-const skill = await ok('createClaudeSkill', () => claude.createClaudeSkill('compat-skill'));
-if (skill !== undefined) {
-  await ok('fetchClaudeSkill', () => claude.fetchClaudeSkill(skill.id));
-  await ok('saveClaudeSkill', () => claude.saveClaudeSkill(skill.id, '---\nname: compat-skill\ndescription: x\n---\nbody\n', null));
-}
+await ok('fetchClaudeSkills', () => claude.fetchClaudeSkills());
 
 const project = '-compat';
 const sid = '11111111-2222-3333-4444-555555555555';
@@ -183,12 +172,12 @@ await ok('restoreBundle', () => bundle.restoreBundle({ version: 1, mode: 'append
 await refused('restoreBundle foreign agent', /already|agent/i, () =>
   bundle.restoreBundle({ version: 1, mode: 'append', agent: { id: 'zzzzzzzzzzz', name: '', stations: [] } }),
 );
-const everything = new Set<Section>(['channels', 'skills', 'memory', 'sessions']);
-const gathered = await ok('gatherPayload', () => transfer.gatherPayload({ id: agent, name: '' }, everything, new Date().toISOString()));
+const boxSections = new Set<Section>(['channels', 'memory', 'sessions']);
+const skillHome = { agent, admin: true };
+const gathered = await ok('gatherPayload', () => transfer.gatherPayload({ id: agent, name: '' }, boxSections, new Date().toISOString(), skillHome));
 if (gathered !== undefined)
-  await ok('applyPayload', () => transfer.applyPayload(gathered.payload, everything, 'overwrite', { id: agent, name: '' }));
+  await ok('applyPayload', () => transfer.applyPayload(gathered.payload, boxSections, 'overwrite', { id: agent, name: '' }, skillHome));
 
-if (skill !== undefined) await ok('deleteClaudeSkill', () => claude.deleteClaudeSkill(skill.id));
 await ok('deleteMemoryFile', () => claude.deleteMemoryFile(project, 'compat.md'));
 await ok('deleteClaudeSession', () => claude.deleteClaudeSession(project, sid));
 await ok('detachAccount', () => attach.detachAccount(agent, 'threema', account));

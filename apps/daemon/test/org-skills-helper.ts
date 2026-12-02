@@ -34,8 +34,6 @@ export class FakeSkillsApi {
   fail: Reply | null = null;
   failImport = false;
   kept: Record<string, unknown> | null = null;
-  sourceStatus = 'ok';
-  sourceSkills: string[] = [];
   readonly api: MetroApi = { base: 'https://api.metro.box', fetch: (url, init) => this.fetch(url, init), now: () => Date.now() };
 
   add(name: string, body = 'Do the task.', script?: string): void {
@@ -76,9 +74,7 @@ export class FakeSkillsApi {
   private imported(body: Record<string, unknown>): Record<string, unknown> {
     if (this.kept !== null) return this.kept;
     const imported = (body.skills as unknown[]).map((skill) => this.give(skill));
-    const source = body.source === null ? null : { id: 'source00001', status: this.sourceStatus, problem: this.sourceStatus === 'ok' ? null : 'GitHub could not provide the skills.' };
-    if (source?.status === 'ok') for (const name of this.sourceSkills) this.add(name, 'From GitHub.');
-    this.kept = { imported, refused: [], source };
+    this.kept = { imported, refused: [], source: null };
     return this.kept;
   }
 

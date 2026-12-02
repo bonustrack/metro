@@ -1,8 +1,9 @@
 import { dirname, join } from 'node:path';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { AutomationStore } from '@metro-labs/core/automation-store';
+import { orgSkillsRoot } from '@metro-labs/core/skill-source';
 import { errMsg, log } from '@metro-labs/core/log';
-import { SkillRoots } from './skill-roots.js';
+import { SkillsRefresh } from './skills.js';
 import type { Activity } from './activity.js';
 import { approvalsThrough } from './approvals.js';
 import type { RunnerConfig } from './config.js';
@@ -31,7 +32,7 @@ async function connected(cfg: RunnerConfig, hooks: AppHooks, release: () => Prom
   const store = new SessionStore(cfg.statePath, cfg.claudeDir, cfg.cwd);
   let tools: MetroTools | null = null;
   const automationStore = new AutomationStore(join(dirname(cfg.statePath), 'automation'));
-  const skills = new SkillRoots(cfg.claudeDir);
+  const skills = new SkillsRefresh(orgSkillsRoot(cfg.claudeDir), cfg.claudeDir);
   const runner = new Runner({ store, automationStore, skills, readOnly: (tool) => tools?.readOnly(tool) ?? false, ...hooks });
   const link = await MetroLink.open(cfg.mcpUrl, cfg.key, {
     channel: (event) => { runner.chat(event); },

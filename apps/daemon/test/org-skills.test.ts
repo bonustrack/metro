@@ -4,7 +4,6 @@ import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
 import { skillGeneration, skillSetHash } from '@metro-labs/core/skill-source';
 import { handleClaudeRequest } from '../src/claude/api.ts';
-import { GitHubSkills } from '../src/claude/github-skills.ts';
 import { auth, TEST_OWNER } from './identity-helper.ts';
 import { box, FakeSkillsApi, orgSkillsFor, runnerLoads, type Box } from './org-skills-helper.ts';
 
@@ -99,9 +98,8 @@ describe('the organization skill set on the box', () => {
     const api = new FakeSkillsApi();
     api.add('report');
     const org = orgSkillsFor(b, api);
-    const source = new GitHubSkills({ agents: b.agents, claude: b.claude });
     const server: Server = createServer((req, res) => {
-      if (!handleClaudeRequest(req, res, { dir: () => b.claude, skillSource: source, orgSkills: org })) res.writeHead(404).end();
+      if (!handleClaudeRequest(req, res, { dir: () => b.claude, orgSkills: org })) res.writeHead(404).end();
     });
     const port = 10000 + Math.floor(Math.random() * 19000);
     await new Promise<void>((resolve) => {

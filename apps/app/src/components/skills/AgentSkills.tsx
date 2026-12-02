@@ -93,7 +93,6 @@ function NotMoved({ move }: { move: SkillMove | null }): ReactNode {
       {(move?.refused ?? []).map((skill) => (
         <Item key={skill.name} title={skill.name} subtitle={`Not moved to the organization: ${skill.reason}`} subtitleTone="danger" chevron={false} />
       ))}
-      {move === null || move.source === null ? null : <Item title="GitHub source" subtitle={`Not moved to the organization, so this server keeps syncing it: ${move.source.problem}`} subtitleTone="danger" chevron={false} />}
     </Fragment>
   );
 }

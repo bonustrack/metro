@@ -4,16 +4,16 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { GitHubSkills } from '../../apps/daemon/src/claude/github-skills.js';
-import { FakeGitHub, SOURCE, skill } from '../../apps/daemon/test/github-skills-helper.js';
 import { hearSharedCall } from '../../apps/daemon/src/voice/shared.js';
-import { type SkillActivation } from '../../packages/core/src/skill-source.js';
+import { FakeSkillsApi, orgSkillsFor, text as skill } from '../../apps/daemon/test/org-skills-helper.js';
+import { orgSkillsRoot, type SkillActivation } from '../../packages/core/src/skill-source.js';
 import * as h from './shared-call-harness.js';
 
 const claude = join(h.ROOT, 'claude');
-const github = new FakeGitHub();
-const source = new GitHubSkills({ agents: join(h.ROOT, 'agents'), claude, request: github.fetch });
-const state = (): SkillActivation => JSON.parse(readFileSync(join(source.root, 'status.json'), 'utf8')) as SkillActivation;
+const api = new FakeSkillsApi();
+const root = orgSkillsRoot(claude);
+const org = orgSkillsFor({ dir: h.ROOT, agents: join(h.ROOT, 'agents'), claude, home: join(h.ROOT, 'metro-skills'), root }, api);
+const state = (): SkillActivation => JSON.parse(readFileSync(join(root, 'status.json'), 'utf8')) as SkillActivation;
 const local = join(claude, 'skills/local-fixture');
 mkdirSync(local, { recursive: true });
 writeFileSync(join(local, 'SKILL.md'), skill('local-fixture', 'LOCAL_BODY'));
@@ -61,9 +61,14 @@ async function applied(previous: string | null): Promise<void> {
   assert.equal(state().problem, null);
 }
 
-async function stage(marker: string): Promise<void> {
-  github.files.set('team-example/SKILL.md', skill('team-example', marker));
-  await source.sync(true);
+async function stage(body = 'Do the task.'): Promise<void> {
+  api.add('team-example', body);
+  await org.sync();
+}
+
+async function unstage(): Promise<void> {
+  api.skills.delete('team-example');
+  await org.sync();
 }
 
 async function invoke(name: string, marker: string): Promise<void> {
@@ -76,8 +81,8 @@ async function invoke(name: string, marker: string): Promise<void> {
 async function exercise(disabled: boolean): Promise<void> {
   const settings = readFileSync(join(claude, 'settings.json'), 'utf8');
   const eventStart = h.events.length;
-  await source.configure(SOURCE);
-  const prepared = (JSON.parse(readFileSync(join(source.root, 'pending.json'), 'utf8')) as { id: string }).id;
+  await stage();
+  const prepared = (JSON.parse(readFileSync(join(root, 'pending.json'), 'utf8')) as { id: string }).id;
   await h.boot();
   await h.until('startup revision loaded', () => state().generation === prepared);
   await invoke('team-example', 'Do the task.');
@@ -115,12 +120,11 @@ async function exercise(disabled: boolean): Promise<void> {
   rmSync(collision, { recursive: true });
   await h.until('collision removed', () => !state().shadowed.includes('team-example'));
   const prior = state().generation;
-  await source.remove();
+  await unstage();
   await applied(prior);
-  assert.deepEqual(source.rows(), []);
-  github.files.set('team-example/SKILL.md', skill('team-example', `READDED_${disabled}`));
+  assert.deepEqual(org.view().skills, []);
   const removed = state().generation;
-  await source.configure(SOURCE);
+  await stage(`READDED_${disabled}`);
   await applied(removed);
   await invoke('team-example', `READDED_${disabled}`);
   assert.equal(h.agent.runner.id, session);
@@ -130,7 +134,7 @@ async function exercise(disabled: boolean): Promise<void> {
   assert.equal(JSON.stringify(init).includes('metro:identity-fixture'), !disabled);
   assert.ok(h.upstream.seen.some((request) => request.text.includes('SCHEDULED_WHILE_WORKER')));
   assert.ok(h.upstream.seen.some((request) => request.text.includes('VOICE_WHILE_WORKER')));
-  h.report('PASS production GitHub stage, Runner safe activation, chat/shared voice/scheduled/worker, body edit/local collision/remove/readd', { disabled, session });
+  h.report('PASS production organization set, Runner safe activation, chat/shared voice/scheduled/worker, body edit/local collision/remove/readd', { disabled, session });
   await h.agent.stop();
   await h.agent.done;
   heldWorker = false;
@@ -139,7 +143,6 @@ async function exercise(disabled: boolean): Promise<void> {
 try {
   await exercise(false);
   execFileSync(binary, ['plugin', 'disable', 'metro@metro', '--scope', 'user'], { cwd: join(h.ROOT, 'home'), env: process.env, timeout: 45_000, stdio: 'pipe' });
-  github.files.set('team-example/SKILL.md', skill());
   await exercise(true);
   assert.deepEqual(h.upstream.failures, []);
   h.report('PASS ordinary installed plugin enabled/disabled, no inline plugins, local-only SDK upstream');

@@ -158,7 +158,7 @@ export class SkillsRefresh {
       switched = true;
       if (reloading) await reload(hooks, this.timeout);
       if (this.closed) return;
-      this.applied(generation, key, projection.shadowed, before);
+      this.applied(generation, key, projection.shadowed);
     } catch (err) {
       if (this.closed) return;
       this.failed = key;
@@ -167,7 +167,7 @@ export class SkillsRefresh {
     hooks.wake();
   }
 
-  private applied(generation: SkillGeneration, key: string, shadowed: string[], before: string | null): void {
+  private applied(generation: SkillGeneration, key: string, shadowed: string[]): void {
     this.key = key;
     this.failed = null;
     this.failures = 0;
@@ -175,8 +175,6 @@ export class SkillsRefresh {
     this.status = { generation: generation.id, loading: null, appliedAt: new Date().toISOString(), problem: null, shadowed };
     this.save();
     this.busy = false;
-    const keep = new Set([generation.id]);
-    if (before !== null && generation.source !== null) keep.add(before.split('/')[2] ?? '');
-    try { pruneSkills(this.root, keep); } catch { log.warn('sdk-runner: old managed skills could not be removed'); }
+    try { pruneSkills(this.root, new Set([generation.id])); } catch { log.warn('sdk-runner: old managed skills could not be removed'); }
   }
 }

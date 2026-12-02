@@ -159,7 +159,7 @@ test('a switch Claude Code cannot see needs no reload: an empty first set, and t
 test.each(['changed', 'extra', 'symlink'])('rejects %s staged files without altering the active link', (kind) => {
   const f = fixture();
   const generation = stageSkill(f.root);
-  const dir = join(skillRelease(f.root, generation.id), 'skills/team-example');
+  const dir = join(generation.release, 'team-example');
   if (kind === 'changed') writeFileSync(join(dir, 'SKILL.md'), 'changed');
   if (kind === 'extra') writeFileSync(join(dir, 'extra.txt'), 'extra');
   if (kind === 'symlink') symlinkSync('/etc/passwd', join(dir, 'linked'));
@@ -241,7 +241,7 @@ test('local alias cache follows file changes and removes deleted entries', () =>
   expect(cache.size).toBe(0);
 });
 
-test('prunes old partial stages but keeps fresh, active, pending and foreign files', () => {
+test('prunes old link folders but keeps fresh, active, pending and foreign files, and never the organization release', () => {
   const f = fixture();
   const active = stageSkill(f.root);
   const pending = stageSkill(f.root, 'pending');
@@ -249,14 +249,14 @@ test('prunes old partial stages but keeps fresh, active, pending and foreign fil
   const fresh = skillRelease(f.root, 'b'.repeat(64));
   const linked = skillRelease(f.root, 'c'.repeat(64));
   const foreign = join(f.root, 'releases/local-files');
-  for (const path of [old, fresh, foreign]) mkdirSync(path, { recursive: true });
+  const kept = [skillRelease(f.root, active.id), skillRelease(f.root, pending.id)];
+  for (const path of [old, fresh, foreign, ...kept]) mkdirSync(path, { recursive: true });
   symlinkSync(foreign, linked);
   const ago = new Date(Date.now() - 6 * 60_000);
-  utimesSync(old, ago, ago);
-  for (const generation of [active, pending]) utimesSync(join(skillRelease(f.root, generation.id), 'manifest.json'), ago, ago);
+  for (const path of [old, ...kept, active.release, pending.release]) utimesSync(path, ago, ago);
   pruneSkills(f.root, new Set([active.id]));
   expect(existsSync(old)).toBe(false);
-  for (const path of [fresh, foreign, linked, skillRelease(f.root, active.id), skillRelease(f.root, pending.id)]) expect(existsSync(path)).toBe(true);
+  for (const path of [fresh, foreign, linked, ...kept, active.release, pending.release]) expect(existsSync(path)).toBe(true);
 });
 
 test('work safety includes tools, ambient workers, paused workers and worker restart', () => {

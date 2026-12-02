@@ -20,7 +20,7 @@ const AGENT_PAGES: [string, AgentTabId, string | null][] = [
   ['/memory', 'memory', 'Notes'],
   ['/files', 'memory', 'Files'],
   ['/skills', 'memory', 'Skills'],
-  ['/skill/user%3Ax', 'memory', 'Skill'],
+  ['/skill/user%3Ax', 'memory', 'Skills'],
   ['/tools', 'tools', 'Connectors'],
   ['/scheduled', 'scheduled', 'Scheduled'],
   ['/scheduled/cron-agent%3A1', 'scheduled', 'Routine'],
@@ -34,7 +34,7 @@ const AGENT_PAGES: [string, AgentTabId, string | null][] = [
   ['/approvals/abcde', 'home', 'Approval'],
   ['/chats/add', 'chats', 'Add channel'],
   ['/chats/add/telegram-bot', 'chats', 'Add channel'],
-  ['/skills/github', 'memory', 'GitHub skills'],
+  ['/skills/github', 'memory', 'Skills'],
   ['/profile', 'settings', 'Profile'],
   ['/backup', 'settings', 'Backup'],
   ['/launch-log', 'settings', 'Launch log'],
@@ -77,7 +77,7 @@ describe('every page of an agent has a place under one of its six tabs', () => {
     }
     expect(isPageRoot({ kind: 'chats', project: AGENT })).toBe(true);
     expect(isPageRoot({ kind: 'station', project: AGENT, accountId: 'a1' })).toBe(false);
-    expect(isPageRoot({ kind: 'skill', project: AGENT, id: 'user:x' })).toBe(false);
+    expect(isPageRoot({ kind: 'skills', project: AGENT })).toBe(true);
     expect(isPageRoot({ kind: 'home', project: AGENT })).toBe(false);
     expect(isPageRoot({ kind: 'run', project: AGENT })).toBe(false);
     expect(isPageRoot({ kind: 'approval', project: AGENT, id: 'abcde' })).toBe(false);
@@ -95,7 +95,6 @@ describe('every page of an agent has a place under one of its six tabs', () => {
       { kind: 'voice', project: AGENT },
       { kind: 'sessions', project: AGENT, claudeProject: null, id: null },
       { kind: 'memory', project: AGENT, claudeProject: 'p', file: 'people/less.md' },
-      { kind: 'skill', project: AGENT, id: 'user:x' },
       { kind: 'scheduled-job', project: AGENT, id: 'cron-agent:1' },
       { kind: 'model', project: AGENT },
       { kind: 'claude', project: AGENT },
@@ -106,7 +105,6 @@ describe('every page of an agent has a place under one of its six tabs', () => {
       { kind: 'backup', project: AGENT },
       { kind: 'agent-profile', project: AGENT },
       { kind: 'launch-log', project: AGENT },
-      { kind: 'skills-github', project: AGENT },
       { kind: 'add-chat', project: AGENT },
       { kind: 'tools', project: AGENT, connector: AGENT },
     ];

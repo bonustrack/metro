@@ -21,7 +21,6 @@ export interface MovedSkill {
 export interface SkillMove {
   imported: MovedSkill[];
   refused: RefusedSkill[];
-  source: { problem: string } | null;
 }
 
 export interface BoxSkillSync {
@@ -58,15 +57,10 @@ function movedOf(value: unknown): MovedSkill | null {
   return { name: str(value.name), as: filled(value.as) ?? str(value.name) };
 }
 
-function sourceOf(value: unknown): SkillMove['source'] {
-  if (!isRecord(value) || value.status === 'ok') return null;
-  return { problem: filled(value.problem) ?? 'The organization could not sync it.' };
-}
-
 function moveOf(value: unknown): SkillMove | null {
-  if (value === true) return { imported: [], refused: [], source: null };
+  if (value === true) return { imported: [], refused: [] };
   if (!isRecord(value)) return null;
-  return { imported: listOf(value.imported, movedOf), refused: listOf(value.refused, refusedOf), source: sourceOf(value.source) };
+  return { imported: listOf(value.imported, movedOf), refused: listOf(value.refused, refusedOf) };
 }
 
 export function toBoxSkillSync(value: unknown): BoxSkillSync | null {

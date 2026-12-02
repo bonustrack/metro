@@ -15,9 +15,9 @@ once. Connectors are now two tools of the metro MCP server.
 | --- | --- | --- |
 | Orchestrator-only guard on the main thread | the daemon, at boot: a `PreToolUse` hook running the CLI's `hooks/guard.mjs` | `~/.claude/settings.json`, so every Claude Code session of the agent |
 | Standing rules loaded at session start | the daemon, at boot: a `SessionStart` hook running the CLI's `hooks/session-start.mjs` | `~/.claude/settings.json`; the text is read from the `metro` skill |
-| The `metro` skill | the daemon, at boot, from the CLI's `skills/METRO.md` | `~/.claude/skills/metro/SKILL.md`, editable on the Skills page |
-| The `stage` skill | the daemon, at boot, from the CLI's `skills/STAGE.md` | `~/.claude/skills/stage/SKILL.md`, editable on the Skills page |
-| The `memory` skill | the daemon, at boot, from the CLI's `skills/MEMORY.md` | `~/.claude/skills/memory/SKILL.md`, editable on the Skills page |
+| The `metro` skill | the daemon, at boot, from the CLI's `skills/METRO.md` | `~/.claude/skills/metro/SKILL.md`, shown read only on the agent's Skills page |
+| The `stage` skill | the daemon, at boot, from the CLI's `skills/STAGE.md` | `~/.claude/skills/stage/SKILL.md`, shown read only on the agent's Skills page |
+| The `memory` skill | the daemon, at boot, from the CLI's `skills/MEMORY.md` | `~/.claude/skills/memory/SKILL.md`, shown read only on the agent's Skills page |
 | The daily memory routine | the daemon, at boot, switchable on the Harness page | the agent's crontab, shown as `memory-routine` on the Scheduled page |
 | The `worker` subagent | the daemon, at boot | `~/.claude/agents/worker.md` |
 | Privacy settings and transcript retention | the daemon, at boot, switchable on the Harness page | `~/.claude/settings.json` |
@@ -79,8 +79,9 @@ copy edited on the box is never touched, so edits stick.
 answering, react first, delegate everything that is work, never wait on the terminal, report
 like a relay, keep going. The daemon writes it from the copy the CLI carries, and the
 `SessionStart` hook loads its body into every session, so the agent does not have to
-invoke the skill. Edit it on the Skills page to change the rules on that box; an edited copy is
-never replaced by an update. The CLI's copy is only the fallback when the file is gone.
+invoke the skill. Edit the file on the box (as the agent) to change the rules there; the page
+shows it read only since its skill editor went on 2026-12-02 (`docs/ORG-SKILLS.md`, step 3). An
+edited copy is never replaced by an update. The CLI's copy is only the fallback when the file is gone.
 Until 2026-10-01 the skill was called `metro-orchestrator`; the daemon moves that folder to
 `metro` at boot and keeps any edits.
 

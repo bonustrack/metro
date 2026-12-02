@@ -60,7 +60,6 @@ interface Limits {
 const SOURCE_LIMITS: Limits = { file: SKILL_FILE_MAX, files: SKILL_FILES_MAX, manifest: SKILL_MANIFEST_MAX };
 const SET_LIMITS: Limits = { file: SKILL_SET_FILE_MAX, files: SKILL_SET_SKILLS_MAX * SKILL_FILES_MAX, manifest: SKILL_SET_MANIFEST_MAX };
 
-export const skillSourceRoot = (claudeDir: string): string => join(claudeDir, 'metro-github');
 export const orgSkillsRoot = (claudeDir: string): string => join(claudeDir, 'metro-skills');
 export const skillRelease = (root: string, id: string): string => {
   if (!SKILL_HASH.test(id)) throw new Error('Invalid skills generation.');

@@ -2,8 +2,6 @@ import { isClaudeToken } from '@metro-labs/core/claude-token';
 import { filled, isRecord, str } from '../read.js';
 import { daemonBase } from '../auth/daemon.js';
 import { call, callRaw, HttpError } from './client.js';
-import { githubSkillSource, type GitHubSkillSource } from './skill-source.js';
-import { githubSkillOrigin, type GitHubSkillOrigin } from './github-skill.js';
 import { toBoxSkillSync, type BoxSkillSync } from './box-skills.js';
 
 export interface ClaudeProject {
@@ -289,73 +287,27 @@ export async function claudeCall(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path
 export interface ClaudeSkill {
   id: string;
   name: string;
-  title: string;
   description: string;
-  path: string;
-  editable: boolean;
-  updatedAt: string | null;
-  managed?: boolean;
-  shadowed?: boolean;
-  github?: GitHubSkillOrigin;
 }
 
 export interface SkillListing {
   skills: ClaudeSkill[];
-  skillSource?: GitHubSkillSource;
   org: BoxSkillSync | null;
 }
 
 function toSkill(raw: unknown): ClaudeSkill | null {
-  if (!isRecord(raw) || typeof raw.id !== 'string' || typeof raw.name !== 'string') return null;
-  const title = str(raw.title);
-  const github = raw.managed === true ? githubSkillOrigin(raw.github) : null;
-  return {
-    id: raw.id,
-    name: raw.name,
-    title: title === '' ? raw.name : title,
-    description: str(raw.description),
-    path: str(raw.path),
-    editable: raw.editable !== false && raw.managed !== true,
-    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
-    ...(raw.managed === true ? { managed: true, shadowed: raw.shadowed === true } : {}),
-    ...(github === null ? {} : { github }),
-  };
+  if (!isRecord(raw) || typeof raw.id !== 'string' || typeof raw.name !== 'string' || raw.managed === true) return null;
+  return { id: raw.id, name: raw.name, description: str(raw.description) };
 }
-
-const skillOrThrow = (raw: unknown): ClaudeSkill => {
-  const skill = toSkill(raw);
-  if (skill === null) throw new Error('Metro returned an unexpected response.');
-  return skill;
-};
-
-const skillPath = (id: string): string => `/skills/${encodeURIComponent(id)}`;
 
 export async function fetchClaudeSkills(): Promise<SkillListing> {
   const body = await claudeCall('GET', '/skills');
   if (!isRecord(body)) return { skills: [], org: null };
-  return { skills: Array.isArray(body.skills) ? body.skills.flatMap((raw) => toSkill(raw) ?? []) : [], skillSource: githubSkillSource(body.skillSource), org: toBoxSkillSync(body.org) };
+  return { skills: Array.isArray(body.skills) ? body.skills.flatMap((raw) => toSkill(raw) ?? []) : [], org: toBoxSkillSync(body.org) };
 }
 
 export async function syncBoxSkills(): Promise<void> {
   await claudeCall('POST', '/skills/sync');
-}
-
-export async function fetchClaudeSkill(id: string): Promise<ClaudeSkill & { text: string }> {
-  const body = await claudeCall('GET', skillPath(id));
-  const skill = skillOrThrow(body);
-  return { ...skill, text: isRecord(body) && typeof body.text === 'string' ? body.text : '' };
-}
-
-export async function saveClaudeSkill(id: string, text: string, seenAt: string | null): Promise<ClaudeSkill> {
-  return skillOrThrow(await claudeCall('PUT', skillPath(id), seenAt === null ? { text } : { text, seenAt }));
-}
-
-export async function createClaudeSkill(name: string): Promise<ClaudeSkill> {
-  return skillOrThrow(await claudeCall('POST', '/skills', { name }));
-}
-
-export async function deleteClaudeSkill(id: string): Promise<void> {
-  await claudeCall('DELETE', skillPath(id));
 }
 
 export function pickHomeProject(projects: ClaudeProject[]): string | null {

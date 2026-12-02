@@ -22,7 +22,7 @@ import { AddChatPage } from './AddChatPage.js';
 import { LaunchLogPage } from './LaunchLogPage.js';
 import { BackupPage } from './settings/BackupPage.js';
 import { ProfilePage } from './settings/ProfilePage.js';
-import { AgentSkillsRoute, isSkillsSelection } from './skills/AgentSkillsRoute.js';
+import { AgentSkillsRoute } from './skills/AgentSkillsRoute.js';
 import { agentPageOf } from '../lib/agent-tabs.js';
 
 function toolsPage(project: string, selection: Selection): ReactNode {
@@ -36,7 +36,7 @@ function claudeRoutes(project: string, selection: Selection): ReactNode {
   if (selection.kind === 'memory') return <Memory project={project} claudeProject={selection.claudeProject} file={selection.file} />;
   if (selection.kind === 'files') return <Files project={project} path={selection.path} />;
   if (selection.kind === 'scheduled-job') return <RoutinePage project={project} id={selection.id} />;
-  if (isSkillsSelection(selection)) return <AgentSkillsRoute selection={selection} />;
+  if (selection.kind === 'skills') return <AgentSkillsRoute />;
   return null;
 }
 

@@ -23,14 +23,12 @@ const OVERWRITE = 'Replaces what matches. The rest stays.';
 const ORG_SKILLS = "Added to the organization's skills and given to this agent. A skill the organization already has with the same files is given as it is.";
 const ADMIN_ONLY = 'Only an admin of the organization can import skills.';
 
-const skillsBlocked = (home: SkillHome): boolean => home.kind === 'org' && !home.admin;
-
 function sectionNote(section: Section, home: SkillHome): string | undefined {
-  if (section !== 'skills' || home.kind !== 'org') return undefined;
+  if (section !== 'skills') return undefined;
   return home.admin ? ORG_SKILLS : ADMIN_ONLY;
 }
 
-const openable = (payload: Payload, home: SkillHome): Section[] => sectionsIn(payload).filter((section) => section !== 'skills' || !skillsBlocked(home));
+const openable = (payload: Payload, home: SkillHome): Section[] => sectionsIn(payload).filter((section) => section !== 'skills' || home.admin);
 
 function landed(result: Applied): string {
   const parts = [
@@ -58,7 +56,7 @@ function Options({ payload, home, picked, mode, busy, onToggle, onMode }: Option
     <Column gap={16}>
       <Group label={`From ${from}`}>
         {sectionsIn(payload).map((section) => (
-          <Item key={section} title={SECTION_LABELS[section]} subtitle={sectionNote(section, home)} value={String(countOf(payload, section))} trailing={<CheckBox displayStyle="switch" name={`Import ${SECTION_LABELS[section]}`} value={picked.has(section)} disabled={busy || (section === 'skills' && skillsBlocked(home))} onChange={() => { onToggle(section); }} />} />
+          <Item key={section} title={SECTION_LABELS[section]} subtitle={sectionNote(section, home)} value={String(countOf(payload, section))} trailing={<CheckBox displayStyle="switch" name={`Import ${SECTION_LABELS[section]}`} value={picked.has(section)} disabled={busy || (section === 'skills' && !home.admin)} onChange={() => { onToggle(section); }} />} />
         ))}
       </Group>
       <Column gap={8}>
