@@ -6,7 +6,7 @@ Postgres and given to agents like connectors. This is the "Skills" part of
 
 ## Decisions (Less, 2026-12-02)
 
-- **Skills belong to the organization**, stored in Postgres, every revision kept.
+- **Skills belong to the organization**, stored in Postgres, every revision kept, except a skill from a GitHub source, which keeps only its current version since GitHub keeps the history (Less, 2026-12-02).
 - **Postgres is the single source of truth** (Less, 2026-12-02): every skill, file contents
   included, lives only there. A box or an agent holds a read-only copy rebuilt from it; a GitHub
   sync, an import and a `.metro` file only write into it; nothing edits a skill anywhere else.

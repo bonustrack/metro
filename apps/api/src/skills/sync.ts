@@ -9,10 +9,10 @@ import { openSecret } from '@metro-labs/connectors/secrets';
 import type { Database } from '../db/client.js';
 import { dropUnnamedBlobs, lockSkills } from '../db/skill-blobs.js';
 import { finishSource, sourceSkillRows, type SourceRecord } from '../db/skill-sources.js';
-import { deleteSkillRows, insertSkill, skillNamed } from '../db/skills.js';
+import { deleteSkillRows, dropRevisions, insertSkill, revisionFiles, skillNamed, type SkillRecord } from '../db/skills.js';
 import type { FileInput } from './files.js';
 import { limitsOf, sealKey, type SkillsDeps } from './model.js';
-import { commitRevision, draftOf, type Draft, type Writer } from './revise.js';
+import { commitRevision, draftOf, sameFiles, type Draft, type Writer } from './revise.js';
 
 export const SYNC_EVERY_MS = 10 * 60_000;
 export const SYNC_CLAIM_MS = 5 * 60_000;
@@ -43,11 +43,19 @@ const problemText = (problems: readonly string[]): string | null => {
   return text.length > PROBLEM_MAX ? `${text.slice(0, PROBLEM_MAX - 1)}…` : text;
 };
 
+async function replaceRevision(tx: Database, writer: Writer, held: SkillRecord, draft: Draft): Promise<void> {
+  const same = sameFiles(await revisionFiles(tx, held.id, held.revision), draft.files);
+  const reused = new Set(draft.files.map((file) => file.sha256));
+  const old = await dropRevisions(tx, held.id, same ? held.revision : null);
+  await dropUnnamedBlobs(tx, held.owner, old.filter((sha256) => !reused.has(sha256)));
+  if (!same) await commitRevision(tx, writer, held, draft);
+}
+
 async function applySkill(tx: Database, writer: Writer, row: SourceRecord, name: string, draft: Draft): Promise<void> {
   const held = await skillNamed(tx, row.owner, name);
   if (held !== null && held.source !== row.id) throw new ApiError('another skill of the organization already has this name', 409);
   if (held !== null) {
-    await commitRevision(tx, writer, held, draft);
+    await replaceRevision(tx, writer, held, draft);
     return;
   }
   const skill = { id: newId(), owner: row.owner, name, description: draft.description, origin: 'github' as const, source: row.id, createdBy: row.createdBy, createdAt: writer.now, updatedAt: writer.now };

@@ -33,6 +33,7 @@ async function addSource(): Promise<Source> {
 
 const skills = async (): Promise<Row[]> => field<Row[]>((await t.call('GET', '/api/skills')).body, 'skills');
 const blobCount = async (): Promise<number> => Number((await t.held.client.query<{ n: number }>('SELECT count(*)::int AS n FROM skill_blobs')).rows[0]?.n);
+const revisionNumbers = async (skill: string): Promise<number[]> => (await t.held.client.query<{ revision: number }>('SELECT revision FROM skill_revisions WHERE skill = $1 ORDER BY revision', [skill])).rows.map((row) => row.revision);
 const syncNow = async (id: string): Promise<Source> => field<Source>((await t.call('POST', `/api/skill-sources/${id}/sync`)).body, 'source');
 
 describe('a GitHub source', () => {
@@ -61,7 +62,7 @@ describe('a GitHub source', () => {
     expect((await t.call('PUT', `/api/skills/${id}/agents`, { agents: [AGENT] })).body).toEqual({ agents: [AGENT] });
   });
 
-  test('a sync makes a new revision only for what changed, reuses unchanged contents and deletes removed folders', async () => {
+  test('a sync makes a new revision only for what changed, keeps no history, reuses unchanged contents and deletes removed folders', async () => {
     const source = await addSource();
     t.github.files.set('notes/SKILL.md', Buffer.from(manifest('notes')));
     t.github.commit = 'd'.repeat(40);
@@ -72,13 +73,37 @@ describe('a GitHub source', () => {
     t.github.commit = 'a'.repeat(40);
     await syncNow(source.id);
     expect((await skills()).map((row) => [row.name, row.revision])).toEqual([['notes', 1], ['report', 2]]);
-    expect(await blobCount()).toBe(before + 1);
+    expect(await blobCount()).toBe(before);
+    const report = (await skills()).find((row) => row.name === 'report')?.id ?? '';
+    expect(await revisionNumbers(report)).toEqual([2]);
+    expect((await t.call('GET', `/api/skills/${report}/files/scripts/run.sh`)).status).toBe(200);
+    expect((await t.call('GET', `/api/skills/${report}/revisions/1`)).status).toBe(404);
     t.github.files.delete('notes/SKILL.md');
     t.github.commit = 'b'.repeat(40);
     const synced = await syncNow(source.id);
     expect((await skills()).map((row) => row.name)).toEqual(['report']);
     expect(synced).toMatchObject({ skills: 1, commit: 'b'.repeat(40), status: 'ok' });
-    expect(await blobCount()).toBe(before);
+    expect(await blobCount()).toBe(before - 1);
+  });
+
+  test('a changed GitHub skill fits the organization limit without its old contents, and a refused one keeps the old revision', async () => {
+    const source = await addSource();
+    const [skill] = await skills();
+    const id = skill?.id ?? '';
+    const used = field<{ used: number }>((await t.call('GET', '/api/skills')).body, 'usage').used;
+    const old = Buffer.byteLength(manifest('report'));
+    t.deps.limits = { usage: used - old + Buffer.byteLength(manifest('report', 'Changed.')) };
+    t.github.files.set('report/SKILL.md', Buffer.from(manifest('report', 'Changed.')));
+    t.github.commit = 'a'.repeat(40);
+    expect(await syncNow(source.id)).toMatchObject({ status: 'ok', problem: null });
+    expect(await revisionNumbers(id)).toEqual([2]);
+    t.deps.limits = { usage: 1 };
+    t.github.files.set('report/SKILL.md', Buffer.from(manifest('report', 'Much longer this time, so it does not fit.')));
+    t.github.commit = 'b'.repeat(40);
+    const refused = await syncNow(source.id);
+    expect(refused.problem).toContain('report (');
+    expect(await revisionNumbers(id)).toEqual([2]);
+    expect((await t.call('GET', `/api/skills/${id}/files/SKILL.md`)).status).toBe(200);
   });
 
   test('a skill that fails the check, or whose name is taken, is skipped and named in the problem while the others sync', async () => {
