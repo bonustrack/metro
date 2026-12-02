@@ -4,7 +4,7 @@ import type { Session } from '@metro-labs/http/user-token';
 import type { Database } from '../db/client.js';
 import type { SkillListRow, SkillOrigin } from '../db/skills.js';
 
-export const SKILLS_USAGE_MAX = 1024 * 1024 * 1024;
+export const SKILLS_USAGE_MAX = 24 * 1024 * 1024;
 export const AGENT_SKILLS_MAX = 64;
 export const AGENT_SKILL_BYTES_MAX = 32 * 1024 * 1024;
 

@@ -35,8 +35,8 @@ core:
   `disable-model-invocation` and `user-invocable` (today's GitHub rule, `github-validate.ts`);
 - no `` !`…` `` shell line anywhere in `SKILL.md`, and no `hooks` or `shell` key;
 - limits: 5 MiB per file (`SKILL.md` 256 KiB), 512 files per skill, per agent 32 MiB and 64
-  skills in all (refused at give time when an agent would go over), and per organization 1 GiB of
-  stored contents, revisions included (the page shows what is used).
+  skills in all (refused at give time when an agent would go over), and per organization 24 MiB of
+  stored contents, revisions included (Less, 2026-12-02; the plan said 1 GiB; the page shows what is used).
 
 ## Data (api.metro.box, one migration)
 
@@ -83,7 +83,7 @@ core:
     revision, size, updatedAt, updatedBy: string|null, agents: string[]}` (`size` is the current
     revision's bytes, `agents` the agent ids that have it).
   - `GET /api/skills` answers `{skills: SkillRow[], usage: {used, limit}}` (bytes stored by the
-    organization, revisions included, and the 1 GiB limit).
+    organization, revisions included, and the 24 MiB limit).
   - `GET /api/skills/<id>` answers `{skill: SkillRow, files: SkillFile[], revisions:
     [{revision, createdAt, createdBy, size}]}`, newest revision first; `SkillFile` is `{path,
     size, sha256, executable, type, text: string|null}` (`type` a MIME type guessed from the
