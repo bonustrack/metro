@@ -1,5 +1,6 @@
 import { filled, isRecord } from '../read.js';
 import { randomBytes, readItem, readTabItem, writeItem, writeTabItem } from '../platform.js';
+import { forgetOrganizations } from './known-organizations.js';
 
 const STORAGE_KEY = 'metro.account';
 const TAB_KEY = 'metro.account.tab';
@@ -353,6 +354,7 @@ export function clearAccount(): void {
   selected = null;
   tokens.clear();
   tokensScope = null;
+  forgetOrganizations();
   writeItem(STORAGE_KEY, null);
   stored = readItem(STORAGE_KEY);
   writeTab(null);

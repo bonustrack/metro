@@ -19,6 +19,7 @@ import {
   type Account,
 } from '../auth/account.js';
 import { filled, isRecord, pngAvatar } from '../read.js';
+import { rememberOrganizations } from '../auth/known-organizations.js';
 
 export type Provider = 'google' | 'microsoft';
 export const PROVIDERS: Provider[] = ['google', 'microsoft'];
@@ -241,7 +242,9 @@ export async function fetchOrganizations(): Promise<OrganizationRow[]> {
   const body: unknown = await res.json().catch(() => null);
   sameSession(session);
   if (!res.ok) throw new Error(errorText(body, res.status));
-  return toOrganizations(body);
+  const rows = toOrganizations(body);
+  rememberOrganizations(rows.map((row) => row.slug));
+  return rows;
 }
 
 export function toOrganizations(body: unknown): OrganizationRow[] {
