@@ -241,8 +241,9 @@ the page's restore.
   (MEMORY.md first, then by path; text for a note path under 1 MiB that is UTF-8, `{path, size}`
   otherwise, 40 MiB of text at most). Then it loads the copy, and pushes, as writes, every note of
   the old folder that changed since the snapshot (a note unchanged since the snapshot keeps what
-  api.metro.box has, so an edit made on the page meanwhile is kept); a note api.metro.box refuses is
-  listed. Only when the copy matches the set hash is `memory-move.json` (Metro's folder) set
+  api.metro.box has, so an edit made on the page meanwhile is kept), and deletes, as the agent, a
+  note of the snapshot the agent deleted since, so it does not come back; a note api.metro.box
+  refuses is listed. A backup folder left by an earlier snapshot is renamed aside, never removed. Only when the copy matches the set hash is `memory-move.json` (Metro's folder) set
   `moved: true`. Then the snapshot is refreshed, every refused note (the import's and the later
   ones) is moved as the agent to `~/memory-not-moved/<path>`, and the old folder is removed as the
   agent (a custom `autoMemoryDirectory` is left where it is). A failure anywhere before the flip

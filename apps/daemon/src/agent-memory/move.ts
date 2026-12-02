@@ -1,3 +1,4 @@
+import { existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
 import { isMemoryPath } from '@metro-labs/core/memory-path';
@@ -79,6 +80,7 @@ export class MemoryMove {
 
   private snapshot(folder: OldFolder): OldFile[] {
     if (this.record.snapshotAt !== null) return walkBackup(this.deps.backup);
+    if (existsSync(this.deps.backup)) renameSync(this.deps.backup, `${this.deps.backup}-${String(this.now())}`);
     const walk = snapshotOld(folder.path, this.deps.backup);
     if (walk.links > 0) log.info({ links: walk.links }, 'agent-memory: links in the memory folder are left out of the move');
     this.save({ ...this.record, snapshotAt: this.now(), folder: folder.path, project: folder.project });
@@ -91,16 +93,26 @@ export class MemoryMove {
     if (!report.moved) throw new Error('api.metro.box does not show the memory as moved yet');
   }
 
-  private async write(file: OldFile, text: string): Promise<void> {
+  private async change(path: string, action: 'write' | 'delete', body: Record<string, unknown>): Promise<void> {
     for (let attempt = 0; ; attempt += 1) {
-      const held = this.deps.copy.noteAt(file.path);
+      const held = this.deps.copy.noteAt(path);
+      if (action === 'delete' && held === null) return;
       try {
-        this.deps.copy.apply(await this.deps.api.change('write', { path: file.path, text, ...(held === null ? {} : { revision: held.revision }) }, 'agent'));
+        this.deps.copy.apply(await this.deps.api.change(action, { path, ...body, ...(held === null ? {} : { revision: held.revision }) }, 'agent'));
         return;
       } catch (err) {
         if (!stale(err) || attempt > 0) throw err;
         await this.loaded();
       }
+    }
+  }
+
+  private async forget(path: string): Promise<void> {
+    try {
+      await this.change(path, 'delete', {});
+    } catch (err) {
+      if (!refusedByApi(err)) throw err;
+      log.warn({ err: errMsg(err) }, 'agent-memory: a note the agent deleted before the move could not be deleted on api.metro.box');
     }
   }
 
@@ -110,7 +122,7 @@ export class MemoryMove {
     if (text === null) return refusalOf(file, NOT_TEXT);
     if (this.deps.copy.noteAt(file.path)?.sha256 === sha256Of(bytes)) return null;
     try {
-      await this.write(file, text);
+      await this.change(file.path, 'write', { text });
       return null;
     } catch (err) {
       if (refusedByApi(err)) return refusalOf(file, errMsg(err));
@@ -118,9 +130,12 @@ export class MemoryMove {
     }
   }
 
-  private async reconcile(folder: string): Promise<Refusal[]> {
+  private async reconcile(folder: string, snapshot: readonly OldFile[]): Promise<Refusal[]> {
     const refused: Refusal[] = [];
-    for (const file of walkOld(folder).files.sort(importOrder)) {
+    const current = walkOld(folder).files.sort(importOrder);
+    const still = new Set(current.map((file) => file.path));
+    for (const file of snapshot) if (!still.has(file.path) && isMemoryPath(file.path)) await this.forget(file.path);
+    for (const file of current) {
       const bytes = readOld(folder, file);
       if (backupBytes(this.deps.backup, file.path)?.equals(bytes) === true) continue;
       const refusal = await this.push(file, bytes);
@@ -137,7 +152,7 @@ export class MemoryMove {
       const answer = await this.deps.api.importNotes(importEntries(this.deps.backup, files));
       this.save({ ...this.record, answer });
       await this.loaded();
-      const refusedAfter = await this.reconcile(this.record.folder ?? folder.path);
+      const refusedAfter = await this.reconcile(this.record.folder ?? folder.path, files);
       const report = await this.deps.copy.sync();
       if (!report.matches) throw new Error('the copy does not match the memory on api.metro.box yet');
       this.save({ ...this.record, moved: true, movedAt: this.now(), refusedAfter });

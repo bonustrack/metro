@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FakeMemoryApi, memoryBox, memoryFor, oldNote, type MemoryBox } from './agent-memory-helper.ts';
 
@@ -127,6 +127,38 @@ describe('the one-time move of the memory folder', () => {
     expect(serverText(api, 'knowledge/facts/new.md')).toBe('written after the import');
     expect(serverText(api, 'edited-on-page.md')).toBe('page text');
     expect(existsSync(join(b.home, 'memory-not-moved', 'knowledge'))).toBe(false);
+  });
+
+  test('a note the agent deleted after the snapshot does not come back with the move, and goes nowhere', async () => {
+    for (const failOn of ['import', 'sync']) {
+      const b = made();
+      oldMemory(b);
+      oldNote(b, 'gone.md', 'deleted by the agent before the switch');
+      mkdirSync(b.backup, { recursive: true });
+      writeFileSync(join(b.backup, 'older-move.md'), 'kept from an earlier snapshot');
+      const api = new FakeMemoryApi();
+      const memory = memoryFor(b, api);
+      await memory.copy.sync();
+      api.fail = 'drop';
+      api.failOn = failOn;
+      await memory.run();
+      expect(memory.moved()).toBe(false);
+      rmSync(join(b.oldFolder, 'gone.md'));
+      api.fail = null;
+      await memory.copy.sync();
+      await memory.run();
+      expect(memory.moved()).toBe(true);
+      expect(api.at('gone.md')?.deleted).toBe(true);
+      expect(api.asked.find((ask) => ask.name === 'delete')?.body).toEqual({ path: 'gone.md', revision: 1, kind: 'agent' });
+      expect(api.at('older-move.md')).toBeUndefined();
+      expect(existsSync(join(b.memoryHome, 'notes', 'gone.md'))).toBe(false);
+      expect(existsSync(join(b.home, 'memory-not-moved', 'gone.md'))).toBe(false);
+      expect(serverText(api, 'entities/people/ada.md')).toBe('# Ada\n');
+      expect((await memory.copy.sync()).matches).toBe(true);
+      const aside = readdirSync(join(b.backup, '..')).filter((name) => name.startsWith('memory-before-move-'));
+      expect(aside).toHaveLength(1);
+      expect(readFileSync(join(b.backup, '..', aside[0] ?? '', 'older-move.md'), 'utf8')).toBe('kept from an earlier snapshot');
+    }
   });
 
   test('a note written after the snapshot that api.metro.box refuses goes to memory-not-moved too', async () => {
