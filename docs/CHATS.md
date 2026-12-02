@@ -355,8 +355,19 @@ agent finishes its current answer, then answers everything sent meanwhile togeth
   metro.box (`replyHolds` in `lib/chat-turn.ts`), so a follow-up never lands before the reply it
   follows. While the page does not know yet whether a reply runs, the reply shows a placeholder line,
   never Thinking or Stop. A 409 from metro.box on a new message (21 messages already wait) shows
-  under the composer like any failed send, keeps the typed text, and re-reads the chat. After every
+  under the composer like any failed send, puts the typed text back, and re-reads the chat. After every
   send the page re-reads the chat, so a reply saved just before it is never dropped from the page.
+- **A message shows at once** (2026-12-02, like Stage's outbound rows; `lib/chat-outbox.ts`): Send
+  empties the composer (text and files) and adds a temporary message (`tmp_` id, the signed-in
+  person, the text, the files with their local previews) at the end of the chat, its column at half
+  opacity with "Sending" where the time goes, nothing in it pressable. When metro.box answers, the
+  real message takes its place under the same row key (`outboxView`, files keyed by position), so
+  nothing moves or reloads; the temporary one stays until the page's copy of the chat has the real
+  one. A read that brings the real message in before the send answered confirms it the way Stage's
+  `matchesPending` does (same person, same text, same number of files, from 1 s before to 30 s after,
+  not already taken by another one), so the message never shows twice. A failed send removes it, puts the text and files back if the composer is still empty, and
+  shows the error under the composer. The home keeps its text until the chat exists
+  (`keepUntilSent`), since there is no chat to show a message in before `POST /api/chats` answers.
   A chat that answers 404 (deleted, or no longer shared) shows the missing state at once, even when
   the page still holds a copy.
 - A send the box answers with 409 (a reply already runs in this chat) is watched, not reported as a
@@ -372,8 +383,10 @@ agent finishes its current answer, then answers everything sent meanwhile togeth
   since a reply can carry text a connector brought in, and an image address would send data out. The
   composer is docked at the bottom of a chat page, flat and across the whole middle pane (the shell's
   `dock` mode: the page fills the screen, and a phone hides the tab bar there), styled like Stage's:
-  large text, + for files and the picture button for photos at the bottom left, a round send or stop
-  button at the bottom right. The home's composer has the same inside, in a rounded box. Every
+  large text, + for files and the picture button for photos at the bottom left (Stage's `ComposerBtn`:
+  38 px round, 24 px icons that turn white under the pointer, Stage's tooltips Attach and Image, the
+  + pulled 12 px towards the picture button), and at the bottom right a round send button only when there is something to send
+  (spinning while a send is under way), the stop button while a reply runs, else nothing. The home's composer has the same inside, in a rounded box. Every
   message, the person's and the agent's, is a row like Stage's: picture (24 px, Stage's messenger
   `sm`), name, time, then the text. A person's picture is the one they uploaded, else the one their
   sign-in gave (`peopleOf`: `coalesce(avatar, picture)`, as the members list; before 2026-12-01 a chat
@@ -465,13 +478,15 @@ agent finishes its current answer, then answers everything sent meanwhile togeth
 - **Effort and model** (`components/discussions/ComposerControls.tsx`, `lib/chat-effort.ts`,
   `lib/chat-model.ts`). Under the home's composer, next to Add people, and in a chat's sidebar, an
   effort picker: Default (no effort
-  sent, so the gateway's main-thread level; with technical details on, its item says so), Low,
-  Medium, High, Max. It shows only for a live box on `0.1.0-beta.344` or later (`effortAllowed`; an
+  sent, so the gateway's main-thread level, which its item names from the box's `GET /api/model`
+  `effort.main`, "Default: Low"; just "Default" while that is read or for a box that does not answer
+  it), Low, Medium, High, Max. It shows only for a live box on `0.1.0-beta.344` or later (`effortAllowed`; an
   unknown version never hides it). The choice is kept per chat in this browser
   (`metro.chat.effort:<chat id>`, Default stores nothing); the home's choice becomes the new chat's,
   and every turn the page starts in that chat sends it (`effort` on `POST /api/chat/turns`, read
   when the turn starts: first message, follow-ups, Try again, the approval's Go on). Beside it, the
-  model the chat's main thread runs as, plain text, never a control: the main model of the box's
+  model the chat's main thread runs as, its provider's logo (24 px) and name, never a control (the
+  sidebar's Model shows the same, `ModelName`): the main model of the box's
   `GET /api/model` named like the Gateway page (`modelOrder`, `nameIn` over the account's model
   list), a placeholder of its size while the box or the list is read, nothing when the box does not
   answer or has no route. Any box with `/api/model` shows it.

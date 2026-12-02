@@ -212,7 +212,7 @@ export function MessageFiles({ message, files, settled }: { message: string; fil
   if (files.length === 0) return null;
   return (
     <Row wrap gap={8}>
-      {files.map((file) => <FileView key={file.id} file={file} state={uploadStateOf(uploads, file.id)} settled={settled} />)}
+      {files.map((file, index) => <FileView key={String(index)} file={file} state={uploadStateOf(uploads, file.id)} settled={settled} />)}
     </Row>
   );
 }

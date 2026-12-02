@@ -4,7 +4,7 @@ import { toModelSettings } from '@metro-labs/client/api/model';
 import type { TurnView } from '@metro-labs/client/api/chat-turns';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { configurePlatform, memoryKeyValue, writeItem } from '@metro-labs/client/platform';
-import { effortAllowed, effortButton, effortFor, effortItem, effortOf, keepEffort, type EffortChoice } from '../src/lib/chat-effort.ts';
+import { effortAllowed, effortButton, effortFor, effortItem, effortOf, keepEffort, mainEffortOf, type EffortChoice } from '../src/lib/chat-effort.ts';
 import { chatModelView } from '../src/lib/chat-model.ts';
 import { rememberSend } from '../src/lib/chat-sends.ts';
 import { TurnWatch, type TurnApi } from '../src/lib/chat-turn.ts';
@@ -38,12 +38,23 @@ describe('the effort picker', () => {
     expect(effortOf('chatCCCCCCC')).toBeNull();
   });
 
-  test('reads in plain words, and Default says where it comes from only with technical details', () => {
+  test('reads in plain words, and Default names the level the Gateway gives the main thread', () => {
     expect(effortButton(null)).toBe('Default effort');
     expect(effortButton('max')).toBe('Max effort');
-    expect(effortItem(null, false)).toBe('Default');
-    expect(effortItem(null, true)).toBe("Default: the Gateway's main-thread level");
-    expect(effortItem('low', true)).toBe('Low');
+    expect(effortItem(null, 'high')).toBe('Default: High');
+    expect(effortItem(null, 'low')).toBe('Default: Low');
+    expect(effortItem(null, 'asked')).toBe('Default: As the agent asks');
+    expect(effortItem('low', 'high')).toBe('Low');
+    expect(effortItem('max', null)).toBe('Max');
+  });
+
+  test('Default names no level until the box answers one, so it is never wrong', () => {
+    const answer = (effort?: unknown) => toModelSettings({ route: '', model: '', connections: [], ...(effort === undefined ? {} : { effort }) });
+    expect(effortItem(null, mainEffortOf(undefined))).toBe('Default');
+    expect(effortItem(null, mainEffortOf(answer()))).toBe('Default');
+    expect(effortItem(null, mainEffortOf(answer({ helpers: 'max' })))).toBe('Default');
+    expect(effortItem(null, mainEffortOf(answer({ main: 'ultra' })))).toBe('Default');
+    expect(effortItem(null, mainEffortOf(answer({ main: 'medium', helpers: 'max' })))).toBe('Default: Medium');
   });
 });
 

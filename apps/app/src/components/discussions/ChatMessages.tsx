@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useState } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -10,6 +10,7 @@ import { AgentAvatar } from '../AgentAvatar.js';
 import { Spinner } from '../Spinner.js';
 import { MessageFiles } from './ChatFiles.js';
 import { PartView, type Answer } from './ChatParts.js';
+import { isOutgoing } from '../../lib/chat-outbox.js';
 import { dayWords, personOf, replyText, sameDay, timeOf, tookWords } from '../../lib/chat-words.js';
 import { copyText } from '../../lib/clipboard.js';
 import { logError } from '../../lib/log.js';
@@ -24,6 +25,10 @@ export interface AgentFace {
   avatar: string | null;
 }
 
+const SENDING_OPACITY = 0.5;
+
+const styles = StyleSheet.create({ sending: { opacity: SENDING_OPACITY, pointerEvents: 'none' } });
+
 interface UserMessageProps {
   message: ChatMessage;
   author: ChatPerson | undefined;
@@ -36,13 +41,14 @@ function MessageText({ text }: { text: string | null }): ReactNode {
 }
 
 function UserMessage({ message, author, answered }: UserMessageProps): ReactNode {
+  const sending = isOutgoing(message.id);
   return (
     <Row align="start" gap={10}>
       <AgentAvatar seed={author?.id ?? 'member'} src={author?.picture ?? null} size={AVATAR_SIZE.row} />
-      <Column weight={1} minWidth={0} gap={2}>
+      <Column weight={1} minWidth={0} gap={2} style={sending ? styles.sending : undefined}>
         <Row align="center" gap={8}>
           <Text size="sm" fontWeight="semibold" numberOfLines={1}>{personName(author)}</Text>
-          <Text size="3xs" color="secondary">{timeOf(message.at)}</Text>
+          <Text size="3xs" color="secondary">{sending ? 'Sending' : timeOf(message.at)}</Text>
         </Row>
         <MessageText text={message.text} />
         <MessageFiles message={message.id} files={message.files} settled={answered} />
@@ -138,6 +144,7 @@ export function AgentReply({ agent, at, parts, live, settled, state, error, note
 
 interface ThreadProps {
   messages: ChatMessage[];
+  keyOf: (id: string) => string;
   people: ChatPerson[];
   agent: AgentFace;
   onAnswer: Answer;
@@ -154,12 +161,12 @@ function DayLine({ at }: { at: number }): ReactNode {
   );
 }
 
-export function Thread({ messages, people, agent, onAnswer }: ThreadProps): ReactNode {
+export function Thread({ messages, keyOf, people, agent, onAnswer }: ThreadProps): ReactNode {
   const replied = new Set(messages.flatMap((m) => (m.replyTo === null ? [] : [m.replyTo])));
   return messages.map((message, index) => {
     const previous = messages[index - 1];
     return (
-      <Fragment key={message.id}>
+      <Fragment key={keyOf(message.id)}>
         {previous === undefined || !sameDay(previous.at, message.at) ? <DayLine at={message.at} /> : null}
         {message.role === 'user' ? (
           <UserMessage message={message} author={personOf(people, message.author)} answered={replied.has(message.id)} />
