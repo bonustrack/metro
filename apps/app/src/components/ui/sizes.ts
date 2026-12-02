@@ -4,6 +4,10 @@ export const ICON_SIZE = { sm: 16, md: 20, lg: 24 } as const;
 
 export const ROUND_BUTTON_SIZE = 40;
 
+export const CHAT_BAR_PAD = 10;
+
+export const CHAT_TOP_BAR = ROUND_BUTTON_SIZE + 2 * CHAT_BAR_PAD + 1;
+
 export const READABLE_WIDTH = 680;
 
 export const WIDE_WIDTH = 1200;

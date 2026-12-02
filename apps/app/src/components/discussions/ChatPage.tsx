@@ -43,7 +43,7 @@ import { queryError, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
 import { useIsNarrow } from '../../lib/media.js';
-import { AVATAR_SIZE, PHONE_PAD } from '../ui/sizes.js';
+import { AVATAR_SIZE, CHAT_BAR_PAD, CHAT_TOP_BAR, PHONE_PAD } from '../ui/sizes.js';
 
 const faceOf = (server: Server | undefined, fallback: string): AgentFace => ({
   name: server === undefined ? 'Agent' : serverLabel(server),
@@ -86,6 +86,7 @@ function LiveNote({ live, stopError, onRetry }: { live: LiveTurn; stopError: str
 
 const TOP_BAR = webOnly({ position: 'sticky', top: 0, zIndex: 3 });
 const FILL = webOnly({ minHeight: '100vh' });
+const BELOW_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BAR)}px)` });
 const INTRO_AVATAR = 64;
 const SIDE_KEY = 'metro.chat.side';
 
@@ -117,7 +118,7 @@ function TopBar({ chat, agent, worker, sideOpen, onSide }: TopBarProps): ReactNo
   const palette = useKitPalette();
   return (
     <Column background={palette.bg} border={{ bottom: side(palette.border) }} style={TOP_BAR}>
-      <Row align="center" gap={10} padding={{ x: GUTTER, y: 10 }}>
+      <Row align="center" gap={10} padding={{ x: GUTTER, y: CHAT_BAR_PAD }}>
         {worker === null ? <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} /> : <RoundButton ghost label="Back to the chat" icon="arrowLeft" onPress={() => { go({ kind: 'chat', id: chat.id }); }} />}
         <Text size="xl" numberOfLines={1} style={SHRINK}>{worker === null ? titleOf(chat) : worker.title}</Text>
         <Column weight={1} />
@@ -288,22 +289,24 @@ interface LayoutProps {
 
 function ChatLayout({ narrow, sideOpen, top, main, dock, sidebar }: LayoutProps): ReactNode {
   return (
-    <Row weight={1} align="start">
-      <Column weight={1} minWidth={0} style={FILL}>
-        {top}
-        {narrow && sideOpen ? (
-          <SidebarBody {...sidebar} />
-        ) : (
-          <Fragment>
-            <Column weight={1} gap={12} padding={{ x: GUTTER, top: 24, bottom: 24 }}>
-              {main}
-            </Column>
-            {dock}
-          </Fragment>
-        )}
-      </Column>
-      {!narrow && sideOpen ? <ChatSidebar {...sidebar} /> : null}
-    </Row>
+    <Column weight={1} style={FILL}>
+      {top}
+      <Row weight={1} align="start">
+        <Column weight={1} minWidth={0} style={BELOW_BAR}>
+          {narrow && sideOpen ? (
+            <SidebarBody {...sidebar} />
+          ) : (
+            <Fragment>
+              <Column weight={1} gap={12} padding={{ x: GUTTER, top: 24, bottom: 24 }}>
+                {main}
+              </Column>
+              {dock}
+            </Fragment>
+          )}
+        </Column>
+        {!narrow && sideOpen ? <ChatSidebar {...sidebar} /> : null}
+      </Row>
+    </Column>
   );
 }
 
