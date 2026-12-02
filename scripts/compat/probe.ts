@@ -34,7 +34,8 @@ const org = need('COMPAT_ORG');
 const account = need('COMPAT_ACCOUNT');
 const agent = need('COMPAT_AGENT');
 
-configurePlatform({ kv: memoryKeyValue(), tabKv: memoryKeyValue() });
+const noApi = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => Response.json({ error: 'not found' }, { status: 404 }) });
+configurePlatform({ kv: memoryKeyValue(), tabKv: memoryKeyValue(), apiBase: `http://127.0.0.1:${String(noApi.port)}` });
 storeAccount({
   accessToken: token,
   refreshToken: 'compat',
