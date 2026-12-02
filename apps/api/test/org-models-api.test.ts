@@ -228,15 +228,16 @@ describe('Claude subscriptions', () => {
     expect((await call('PATCH', `/api/models/${keyed.connection.id}`, { claudeToken: NEW_TOKEN })).status).toBe(400);
   });
 
-  test('its models are listed with the token as a bearer, and the known Claude models stand in when Anthropic refuses', async () => {
+  test('its models are listed with the token as a bearer, and a refusal from Anthropic is an error, never a list typed by hand', async () => {
     const made = await subscribe();
     vendor.replies.set('GET https://api.anthropic.com/v1/models', (sent) => sent.headers.get('authorization') === `Bearer ${CLAUDE_TOKEN}` && sent.headers.get('anthropic-beta') === 'oauth-2025-04-20' && !sent.headers.has('x-api-key')
       ? json({ data: [{ id: 'claude-sonnet-5-5', display_name: 'Claude Sonnet 5.5', created_at: '2026-09-01' }] })
       : json({ error: 'no' }, 401));
     expect(await data<unknown>(await call('GET', `/api/models/${made.id}/models`))).toEqual({ models: [{ id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' }] });
     await call('PATCH', `/api/models/${made.id}`, { claudeToken: NEW_TOKEN });
-    const fallback = await data<{ models: { id: string }[] }>(await call('GET', `/api/models/${made.id}/models`));
-    expect(fallback.models.map((m) => m.id)).toContain('claude-opus-5-5');
+    const refused = await call('GET', `/api/models/${made.id}/models`);
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toContain('Anthropic refused the stored credential (401)');
   });
 });
 

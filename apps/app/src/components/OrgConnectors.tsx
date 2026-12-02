@@ -13,6 +13,7 @@ import { Groups, Rows } from './ui/Group.js';
 import { ActivityLink, ConnectorsActivity } from './activity/ActivityHome.js';
 import { Item } from './ui/Item.js';
 import { ListPaneRow } from './ui/ListPaneRow.js';
+import { PANE_GUTTER } from './ui/sizes.js';
 import { StateBlock } from './ui/StateBlock.js';
 import { ListPane } from './shell/ListPane.js';
 import { TabRoot } from './shell/TabRoot.js';
@@ -42,7 +43,7 @@ function ConnectorRow({ connector, peers, pane, selected }: { connector: OrgConn
 function List({ list, pane, selected }: { list: OrgList; pane: boolean; selected: string | null }): ReactNode {
   if (list.connectors.length === 0)
     return pane ? (
-      <Column padding={{ x: 12, top: 12 }}>
+      <Column padding={{ x: PANE_GUTTER, top: 12 }}>
         <Text size="xs" color="secondary">No connector yet.</Text>
       </Column>
     ) : (
@@ -66,7 +67,7 @@ function Body({ pane, selected }: { pane: boolean; selected: string | null }): R
   const { data, error, refetch } = useOrgConnectorsQuery();
   if (error !== null)
     return (
-      <Column padding={pane ? { x: 12, top: 12 } : undefined}>
+      <Column padding={pane ? { x: PANE_GUTTER, top: 12 } : undefined}>
         <ErrorState title="Could not load the connectors" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />
       </Column>
     );
@@ -75,7 +76,7 @@ function Body({ pane, selected }: { pane: boolean; selected: string | null }): R
     <Column gap={16}>
       <List list={data} pane={pane} selected={selected} />
       {data.admin ? null : (
-        <Column padding={pane ? { x: 12 } : undefined}>
+        <Column padding={pane ? { x: PANE_GUTTER } : undefined}>
           <Text size="xs" color="secondary">{MEMBER_NOTE}</Text>
         </Column>
       )}

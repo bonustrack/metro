@@ -12,8 +12,6 @@ export const FULL_WIDTH: ViewStyle = { alignSelf: 'stretch' };
 
 export const WEB = Platform.OS === 'web';
 
-export const MONO: TextStyle = { fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace' }) };
-
 type WebStyle = Record<string, string | number | undefined>;
 
 export const css = (style: WebStyle): ViewStyle => style;

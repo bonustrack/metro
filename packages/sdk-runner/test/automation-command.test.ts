@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -15,7 +15,7 @@ let promptPath = '';
 let store: AutomationStore;
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'metro-task-command-'));
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'metro-task-command-')));
   promptPath = join(root, 'prompt.txt');
   writeFileSync(promptPath, 'Private routine prompt, never printed.');
   store = new AutomationStore(join(root, 'automation'), () => NOW);

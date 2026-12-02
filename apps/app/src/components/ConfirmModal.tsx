@@ -11,7 +11,7 @@ import { Actions } from './ui/Actions.js';
 import { ICON_SIZE } from './ui/sizes.js';
 import { confirmMatches, confirmPrompt } from './confirm.js';
 import { copyText } from '../lib/clipboard.js';
-import { GROW, MONO } from '../lib/style.js';
+import { GROW } from '../lib/style.js';
 
 interface ConfirmModalProps {
   open: boolean;
@@ -36,7 +36,7 @@ function TypeWord({ word }: { word: string }): ReactNode {
   return (
     <Row align="center" gap={6} wrap>
       <Text size="xs" color="secondary">Type</Text>
-      <Text size="xs" fontWeight="semibold" style={MONO} selectable>
+      <Text size="xs" fontWeight="semibold" selectable>
         {word}
       </Text>
       <Text size="xs" color="secondary">to confirm</Text>

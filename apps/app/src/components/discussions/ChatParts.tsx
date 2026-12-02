@@ -1,5 +1,5 @@
 import { type ReactNode, useContext, useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable } from 'react-native';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -21,9 +21,8 @@ import { connectorCall, waitingApprovals } from '../../lib/chat-connectors.js';
 import { useOrgConnectorsQuery } from '../../lib/org-connector-queries.js';
 import { approvalAnswer, callFields, prettyInput, subagentRow, toolLabel, toolSummary, type SentAnswer } from '../../lib/chat-words.js';
 import { go } from '../../lib/nav.js';
-import { MONO, NO_SHRINK, SHRINK } from '../../lib/style.js';
+import { NO_SHRINK, SHRINK } from '../../lib/style.js';
 
-const TOOL_NAME = StyleSheet.flatten([MONO, NO_SHRINK]);
 const LOGO = 24;
 const NAME_WIDTH = 80;
 
@@ -76,7 +75,7 @@ function useToolFace(part: ToolPart, live: boolean): ToolFace {
   if (read.data === undefined && read.error === null) return { leading: <SkeletonBlock width={LOGO} height={LOGO} radius={6} />, tool, summary, connector: <SkeletonLine width={NAME_WIDTH} /> };
   const connector = read.data === undefined ? undefined : connectorOfKey(read.data.connectors, agent, call.key);
   const leading = connector === undefined ? <Icon name="plug" size={ICON_SIZE.sm} color={palette.sub} /> : <ConnectorFavicon name={connector.name} url={connector.url} size={LOGO} />;
-  return { leading, tool, summary, connector: <Text size="sm" fontWeight="semibold" style={NO_SHRINK} numberOfLines={1}>{connector?.name ?? call.key}</Text> };
+  return { leading, tool, summary, connector: <Text size="lg" fontWeight="semibold" style={NO_SHRINK} numberOfLines={1}>{connector?.name ?? call.key}</Text> };
 }
 
 function ToolHead({ face, part, state, chevron }: { face: ToolFace; part: ToolPart; state: PartState; chevron: 'chevronDown' | 'chevronRight' }): ReactNode {
@@ -85,8 +84,8 @@ function ToolHead({ face, part, state, chevron }: { face: ToolFace; part: ToolPa
     <Row align="center" gap={10}>
       {face.leading}
       {face.connector}
-      <Text size="sm" fontWeight="semibold" style={face.prose === true ? SHRINK : TOOL_NAME} numberOfLines={1}>{face.tool}</Text>
-      <Text size="sm" color="secondary" numberOfLines={1} style={SHRINK}>{face.summary}</Text>
+      <Text size="lg" fontWeight="semibold" style={face.prose === true ? SHRINK : NO_SHRINK} numberOfLines={1}>{face.tool}</Text>
+      <Text size="lg" color="secondary" numberOfLines={1} style={SHRINK}>{face.summary}</Text>
       <Column weight={1} />
       <ToolStatus part={part} live={state.live} settled={state.settled} />
       <Icon name={chevron} size={ICON_SIZE.sm} color={palette.sub} />
@@ -151,7 +150,7 @@ function ApprovalCard({ part, live, settled, onAnswer }: { part: ApprovalPart; o
         <Icon name="hand" size={ICON_SIZE.sm} color={palette.link} />
         <Text size="md" fontWeight="semibold" style={SHRINK}>{shown.buttons ? 'The agent asks before it runs this' : 'The agent asked before it ran this'}</Text>
       </Row>
-      <Text size="sm" style={MONO}>{toolLabel(part.tool)}</Text>
+      <Text size="sm" fontWeight="semibold">{toolLabel(part.tool)}</Text>
       {summary === '' ? null : <Text size="sm" color="secondary" selectable>{summary}</Text>}
       <Everything rows={callFields(part.input)} />
       {shown.buttons ? (

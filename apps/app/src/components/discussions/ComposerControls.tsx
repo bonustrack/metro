@@ -13,7 +13,7 @@ import { Icon } from '../Icon.js';
 import { ProviderLogo } from '../ProviderLogo.js';
 import { SkeletonBlock, SkeletonLine } from '../ui/RowsSkeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
-import { EFFORT_CHOICES, effortAllowed, effortButton, effortItem, effortOf, keepEffort, mainEffortOf, type EffortChoice } from '../../lib/chat-effort.js';
+import { EFFORT_CHOICES, effortAllowed, effortButton, effortItem, effortOf, effortWord, keepEffort, mainEffortOf, type EffortChoice } from '../../lib/chat-effort.js';
 import { chatModelView, mainModelOf, type ChatModelView } from '../../lib/chat-model.js';
 import { useConnectionModelsQuery } from '../../lib/model-queries.js';
 import { SHRINK } from '../../lib/style.js';
@@ -30,15 +30,15 @@ function useModelRead(host: string): UseQueryResult<ModelSettings> {
   return useQuery({ queryKey: ['model', base], queryFn: () => fetchModel(base), staleTime: 30_000, retry: false });
 }
 
-function EffortPicker({ host, effort, onPick }: { host: string; effort: EffortChoice; onPick: (effort: EffortChoice) => void }): ReactNode {
+function EffortPicker({ host, effort, onPick, titled = false }: { host: string; effort: EffortChoice; onPick: (effort: EffortChoice) => void; titled?: boolean }): ReactNode {
   const palette = useKitPalette();
   const main = mainEffortOf(useModelRead(host).data);
   const lit = { backgroundColor: hoverColor(palette) };
   const items = EFFORT_CHOICES.map((choice) => ({ label: effortItem(choice, main), selected: choice === effort, onSelect: () => { onPick(choice); } }));
   return (
     <Dropdown label="Choose the effort" align="start" items={items} style={controlStyles.control} hoverStyle={lit}>
-      <Icon name="gauge" size={ICON_SIZE.sm} color={palette.sub} />
-      <Text size="sm" color="secondary">{effortButton(effort)}</Text>
+      {titled ? null : <Icon name="gauge" size={ICON_SIZE.sm} color={palette.sub} />}
+      <Text size="sm" color="secondary">{titled ? effortWord(effort) : effortButton(effort)}</Text>
       <Icon name="chevronDown" size={ICON_SIZE.sm} color={palette.sub} />
     </Dropdown>
   );
@@ -83,7 +83,7 @@ export function ChatEffortPicker({ chat, host }: { chat: string; host: string })
     keepEffort(chat, choice);
     setEffort(choice);
   };
-  return <EffortPicker host={host} effort={effort} onPick={pick} />;
+  return <EffortPicker host={host} effort={effort} onPick={pick} titled />;
 }
 
 interface EffortAndModelProps {

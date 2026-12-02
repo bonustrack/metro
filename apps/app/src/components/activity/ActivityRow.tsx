@@ -12,7 +12,7 @@ import { ConnectorFavicon } from '../ConnectorFavicon.js';
 import { RouteLink } from '../RouteLink.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { activityLabel, agoWords, outcomeWords, timingWords } from '../../lib/activity-words.js';
-import { MONO, SHRINK } from '../../lib/style.js';
+import { SHRINK } from '../../lib/style.js';
 
 const DOT = 8;
 const ENTER_MS = 260;
@@ -61,7 +61,7 @@ const connectorOf = (call: ActivityCall): string => call.connectorName ?? (call.
 
 function RawName({ call }: { call: ActivityCall }): ReactNode {
   return (
-    <Text size="xs" color="secondary" numberOfLines={1} style={MONO}>
+    <Text size="xs" color="secondary" numberOfLines={1}>
       {call.connectorKey === '' ? call.tool : `${call.connectorKey}.${call.tool}`}
     </Text>
   );

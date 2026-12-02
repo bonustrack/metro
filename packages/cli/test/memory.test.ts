@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { changedTranscripts, isoWeek, MEMORY_FOLDERS, memoryPaths, memoryRoutine, previousWeek, projectDir, routineArgs, routineEnv, routinePrompt, settleWorkstreams, type MemoryPaths } from '../src/memory.ts';
@@ -7,7 +7,7 @@ import { changedTranscripts, isoWeek, MEMORY_FOLDERS, memoryPaths, memoryRoutine
 let dir = '';
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'metro-memory-'));
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'metro-memory-')));
 });
 
 afterEach(() => {

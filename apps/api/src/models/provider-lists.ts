@@ -24,15 +24,6 @@ const TOKEN_REFUSED = 'Anthropic refused this token, so it was not saved. Run cl
 const TOKEN_UNCHECKED = 'Metro could not check this token with Anthropic, so it was not saved. Try again in a moment.';
 const OS_NAMES: Record<string, string> = { darwin: 'Mac OS', linux: 'Linux', win32: 'Windows' };
 
-export const KNOWN_CLAUDE: ListedModel[] = [
-  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' },
-  { id: 'claude-opus-5-5', name: 'Claude Opus 5.5' },
-  { id: 'claude-fable-5-1', name: 'Claude Fable 5.1' },
-  { id: 'claude-opus-5', name: 'Claude Opus 5' },
-  { id: 'claude-sonnet-5', name: 'Claude Sonnet 5' },
-  { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5' },
-];
-
 interface Dated extends ListedModel {
   created: string;
 }
@@ -158,11 +149,17 @@ function codexHeaders(secret: CodexSecret): Record<string, string> {
   return { ...plain, 'chatgpt-account-id': secret.accountId ?? '', originator: 'codex_cli_rs', 'user-agent': userAgent(), 'openai-beta': 'responses=experimental', 'session-id': randomUUID() };
 }
 
+function codexEntry(entry: unknown): ListedModel[] {
+  if (!isRecord(entry) || (entry.visibility ?? 'list') !== 'list' || stringOf(entry.slug) === '') return [];
+  const id = stringOf(entry.slug);
+  return [{ id, name: stringOf(entry.display_name).trim() || id }];
+}
+
 export async function codexModels(secret: CodexSecret, version: string, fetchImpl: FetchLike): Promise<ListedModel[]> {
   const url = secret.method === 'chatgpt' ? `${OPENAI_API}/models` : `${CODEX_BACKEND}/models?client_version=${version}`;
   const body = await getJson(fetchImpl, url, codexHeaders(secret), 'OpenAI', 'for this ChatGPT plan');
   const models: unknown[] = Array.isArray(body.models) ? body.models : [];
-  return models.filter(isRecord).flatMap((m) => ((m.visibility ?? 'list') === 'list' && stringOf(m.slug) !== '' ? [{ id: stringOf(m.slug), name: stringOf(m.slug) }] : []));
+  return models.flatMap(codexEntry);
 }
 
 export async function geminiModels(account: GeminiAccount, fetchImpl: FetchLike): Promise<ListedModel[]> {

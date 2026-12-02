@@ -6,7 +6,7 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { changeChat, deleteChat, pinChat, type Chat, type ChatShared } from '@metro-labs/client/api/chats';
-import { DeleteMenu } from '../DeleteMenu.js';
+import { ConfirmDialog, useConfirm } from '../DeleteMenu.js';
 import { type MenuItem } from '../Dropdown.js';
 import { Icon, type IconName } from '../Icon.js';
 import { KebabMenu } from '../KebabMenu.js';
@@ -77,9 +77,18 @@ function ShareModal({ chat, open, onClose }: { chat: Chat; open: boolean; onClos
 
 type Open = 'rename' | 'share' | null;
 
-export function ChatMenu({ chat }: { chat: Chat }): ReactNode {
+interface ChatActions {
+  items: MenuItem[];
+  dialogs: ReactNode;
+}
+
+export function useChatActions(chat: Chat, current: boolean): ChatActions {
   const client = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
+  const removal = useConfirm(() => deleteChat(chat.id), 'The chat was not deleted.', () => {
+    if (current) go({ kind: 'chat-home' });
+    dropChat(client, chat.id).catch(logError('chat delete'));
+  });
   const pin = (): void => {
     pinChat(chat.id, !chat.pinned)
       .then(() => putChat(client, { ...chat, pinned: !chat.pinned }))
@@ -88,34 +97,29 @@ export function ChatMenu({ chat }: { chat: Chat }): ReactNode {
   const rename = async (title: string): Promise<void> => {
     await putChat(client, await changeChat(chat.id, { title }));
   };
-  const items: MenuItem[] = [
-    { label: chat.pinned ? 'Unpin' : 'Pin', icon: 'pin', onSelect: pin },
-    ...(chat.manage ? [{ label: 'Rename', icon: 'pencil' as const, onSelect: () => { setOpen('rename'); } }, { label: 'Share', icon: 'users' as const, onSelect: () => { setOpen('share'); } }] : []),
+  const close = (): void => { setOpen(null); };
+  const owned: MenuItem[] = [
+    { label: 'Rename', icon: 'pencil', onSelect: () => { setOpen('rename'); } },
+    { label: 'Share', icon: 'users', onSelect: () => { setOpen('share'); } },
+    { label: 'Delete chat', danger: true, onSelect: removal.show },
   ];
-  const menu = chat.manage ? (
-    <DeleteMenu
-      label="Chat menu"
-      ghost
-      items={items}
-      item="Delete chat"
-      title="Delete this chat?"
-      lines={['Every message in it is deleted for everyone who can open it.']}
-      action="Delete"
-      failure="The chat was not deleted."
-      run={() => deleteChat(chat.id)}
-      onDone={() => {
-        go({ kind: 'chat-home' });
-        dropChat(client, chat.id).catch(logError('chat delete'));
-      }}
-    />
-  ) : (
-    <KebabMenu label="Chat menu" ghost items={items} />
+  const items: MenuItem[] = [{ label: chat.pinned ? 'Unpin' : 'Pin', icon: 'pin', onSelect: pin }, ...(chat.manage ? owned : [])];
+  const dialogs = (
+    <>
+      {open === 'rename' ? <NameModal title="Rename this chat" action="Rename" placeholder="Chat title" field="Title" initial={chat.title} failure="The chat was not renamed." open onClose={close} onSubmit={rename} /> : null}
+      {open === 'share' ? <ShareModal chat={chat} open onClose={close} /> : null}
+      {removal.open ? <ConfirmDialog confirming={removal} title="Delete this chat?" lines={['Every message in it is deleted for everyone who can open it.']} action="Delete" /> : null}
+    </>
   );
+  return { items, dialogs };
+}
+
+export function ChatMenu({ chat }: { chat: Chat }): ReactNode {
+  const { items, dialogs } = useChatActions(chat, true);
   return (
     <>
-      {menu}
-      {open === 'rename' ? <NameModal title="Rename this chat" action="Rename" placeholder="Chat title" field="Title" initial={chat.title} failure="The chat was not renamed." open onClose={() => { setOpen(null); }} onSubmit={rename} /> : null}
-      {open === 'share' ? <ShareModal chat={chat} open onClose={() => { setOpen(null); }} /> : null}
+      <KebabMenu label="Chat menu" ghost items={items} />
+      {dialogs}
     </>
   );
 }

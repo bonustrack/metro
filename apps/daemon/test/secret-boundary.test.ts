@@ -28,9 +28,12 @@ describe('a read of the agent home never lands on a metro file', () => {
     expect(escapesHome(join(home, 'missing.json'), user)).toBe(false);
   });
 
-  test('a link out of the home is caught by path and by the opened file', () => {
+  test('a link out of the home is caught by path', () => {
     expect(escapesHome(join(home, '.claude.json'), user)).toBe(true);
     expect(escapesHome(join(home, 'linked', 'private.json'), user)).toBe(true);
+  });
+
+  test.skipIf(process.platform !== 'linux')('a link out of the home is caught by the opened file', () => {
     const fd = openSync(join(home, '.claude.json'), 'r');
     try {
       expect(escapesHome(join(home, '.claude.json'), user, fd)).toBe(true);

@@ -7,13 +7,12 @@ import { fetchToolCall, type ToolCall } from '@metro-labs/client/api/claude';
 import { useBoxQuery } from '../../lib/queries.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { LogBlock } from '../ui/LogBlock.js';
-import { MONO } from '../../lib/style.js';
 
 const WAIT_MS = 3000;
 
 function CallBody({ call }: { call: ToolCall }): ReactNode {
   return <Column gap={12}>
-    <Row gap={8} wrap><Text size="sm" style={MONO} selectable>{call.name}</Text>
+    <Row gap={8} wrap><Text size="sm" selectable>{call.name}</Text>
       {call.result === null ? <Badge label="No result yet" /> : <Badge label={call.isError ? 'Error' : 'Done'} color={call.isError ? 'danger' : undefined} />}
     </Row>
     <Column gap={6}><Text size="md" color="secondary">Input</Text><LogBlock text={call.input} maxHeight={240} /></Column>

@@ -61,6 +61,20 @@ pressables.length = 0;
 renderToStaticMarkup(createElement(RouteLink, { to: '#/anderra', label: 'Agents', disabled: true }, 'Agents'));
 assert.equal(pressables[0].disabled, true);
 assert.equal(pressables[0].href, undefined);
+
+const points = [];
+pressables.length = 0;
+renderToStaticMarkup(createElement(RouteLink, { to: '#/anderra', label: 'Chat', onContextMenu: (point) => { points.push(point); } }, 'Chat'));
+const menu = pressables[0].onContextMenu;
+if (platform === 'web') {
+  const row = { contains: () => true };
+  const event = Object.assign(click(), { clientX: 40, clientY: 90, target: row, currentTarget: row });
+  menu(event);
+  assert.equal(event.defaultPrevented, true);
+  assert.deepEqual(points, [{ x: 40, y: 90 }]);
+} else {
+  assert.equal(menu, undefined);
+}
 `;
 
 test.each(['web', 'android'])('%s: a press on a RouteLink goes through the router, never the browser following the href', (platform) => {

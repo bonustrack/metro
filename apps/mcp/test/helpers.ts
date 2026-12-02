@@ -90,12 +90,28 @@ export function signed(agent: TestAgent, path: string, input: unknown, now = Dat
   return { body, headers: { 'content-type': 'application/json', authorization: signAgentRequest({ method: 'POST', host: HOST, path, body: Buffer.from(body) }, agent.signing, agent.row.keyId, now) } };
 }
 
-export async function listen(handler: (req: IncomingMessage, res: ServerResponse) => void): Promise<{ server: Server; base: string; close: () => Promise<void> }> {
+type Handler = (req: IncomingMessage, res: ServerResponse) => void;
+
+const PORT_TRIES = 5;
+
+const portTaken = (err: unknown): boolean => err instanceof Error && 'code' in err && err.code === 'EADDRINUSE';
+
+async function bound(handler: Handler, tries = PORT_TRIES): Promise<Server> {
   const server = createServer(handler);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
+    });
+    return server;
+  } catch (err) {
+    if (tries <= 1 || !portTaken(err)) throw err;
+    return bound(handler, tries - 1);
+  }
+}
+
+export async function listen(handler: Handler): Promise<{ server: Server; base: string; close: () => Promise<void> }> {
+  const server = await bound(handler);
   const base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
   return { server, base, close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }) };
 }

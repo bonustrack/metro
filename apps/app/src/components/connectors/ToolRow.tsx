@@ -15,7 +15,7 @@ import type { ExplorerTool } from '../../lib/connector-rules.js';
 import { logError } from '../../lib/log.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { CHOICE_WORD, type PermissionChoice } from '../../lib/permission-words.js';
-import { MONO, SHRINK } from '../../lib/style.js';
+import { SHRINK } from '../../lib/style.js';
 
 const COPIED_MS = 1500;
 const UNLISTED = 'The service does not list this tool now. Its saved rule stays, and it counts as Write.';
@@ -71,7 +71,7 @@ function Names({ tool, narrow }: { tool: ExplorerTool; narrow: boolean }): React
       {titled ? <Text size="md" style={SHRINK}>{tool.title}</Text> : null}
       {titled && narrow ? null : (
         <Row align="center" gap={6}>
-          <Text size={titled ? 'xs' : 'md'} color={titled ? 'secondary' : undefined} style={MONO}>
+          <Text size={titled ? 'xs' : 'md'} color={titled ? 'secondary' : undefined}>
             {tool.name}
           </Text>
           <CopyName name={tool.name} />
@@ -88,7 +88,7 @@ function Summary({ tool, floor, choice, narrow }: { tool: ExplorerTool; floor: P
       <Names tool={tool} narrow={narrow} />
       {narrow && tool.title !== tool.name ? (
         <Row align="center" gap={6}>
-          <Text size="xs" color="secondary" style={MONO}>{tool.name}</Text>
+          <Text size="xs" color="secondary">{tool.name}</Text>
           <CopyName name={tool.name} />
         </Row>
       ) : null}
