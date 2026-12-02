@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -45,7 +45,7 @@ function result(args: string[]): Record<string, unknown> {
 }
 
 beforeAll(() => {
-  suite = mkdtempSync(join(tmpdir(), 'metro-task-staged-suite-'));
+  suite = realpathSync(mkdtempSync(join(tmpdir(), 'metro-task-staged-suite-')));
   const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc');
   const buildEnv = { PATH: process.env.PATH, HOME: suite, TMPDIR: suite };
   const built = spawnSync(NODE, [tsc, '--project', join(CLI, 'tsconfig.json'), '--outDir', join(suite, 'dist')], { env: buildEnv, encoding: 'utf8' });
@@ -60,7 +60,7 @@ beforeAll(() => {
 afterAll(() => { rmSync(suite, { recursive: true, force: true }); });
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'metro-task-staged-'));
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'metro-task-staged-')));
   const runtime = join(root, 'runtime');
   mkdirSync(runtime);
   cpSync(join(CLI, 'runtime', 'sdk-runner'), join(runtime, 'sdk-runner'), { recursive: true });
