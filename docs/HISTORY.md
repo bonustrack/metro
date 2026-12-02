@@ -1,5 +1,11 @@
 # Metro history
 
+## 2026-12-02: A chat message sent while the agent answers waits, and is answered with the others
+
+Until now a person could not write in a web chat while the agent answered: api.metro.box refused a message while the newest one had no reply (409 "The agent is still answering the last message"), and the box refused a second turn in a chat (409 "The agent is still answering in this chat"). Less chose to queue instead: the message is saved and shown at once, the agent finishes its answer, then answers everything sent meanwhile together, in one reply.
+
+api.metro.box now takes a person's message after a person's message, up to 21 after the newest reply (one being answered and 20 waiting on the box). A reply names every message it answers (`answers` on `POST /api/agents/chats/reply`), and each gets `answered_by` (migration `0041_chat_answered_by`), so Try again, the chat's `working` dot and the page know which messages a batch reply covered. The alternative, counting every message before a reply as answered, was rejected: a message dropped by Stop would read as answered after the next reply, and a message whose files took longer to upload can reach the box after a later one. The box keeps the waiting messages of each chat in memory (20 at most), starts one turn for all of them once the reply in progress is saved, saves its reply as the reply to the last, and shows them as `queued` on the turn's events. Stop drops them, and the stopped reply lists them in `answers`, so nothing looks busy after a Stop (Less's call); a reply metro.box refuses because the chat is gone (403 or 404) drops them too. A daemon restart forgets them and leaves them unanswered, where Try again sends them. The page half (sending during a reply) comes later, and only for boxes new enough.
+
 ## 2026-12-02: Skills live only in the organization; the box's own skill paths are gone
 
 Step 3 of `docs/ORG-SKILLS.md`. Every box ran beta.347, which loads the organization's skills and had moved its own once, and the last box GitHub source (Andy's `anderra-mgmt/agent`, which GitHub refused to api.metro.box at first) was removed from the box the same day. So nothing needed the box-side paths any more, and keeping them meant a second place a skill could be edited and a GitHub token kept on a box.

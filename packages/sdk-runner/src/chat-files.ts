@@ -84,6 +84,11 @@ function imageBlock(file: TurnFile): ImageBlock | null {
 }
 
 export function userContent(text: string, files: readonly TurnFile[]): UserContent {
-  const images = files.map(imageBlock).filter((block): block is ImageBlock => block !== null);
+  const images: ImageBlock[] = [];
+  for (const file of files) {
+    if (images.length >= CHAT_FILES_MAX) break;
+    const block = imageBlock(file);
+    if (block !== null) images.push(block);
+  }
   return images.length === 0 ? text : [{ type: 'text', text }, ...images];
 }

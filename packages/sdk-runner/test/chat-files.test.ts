@@ -76,6 +76,12 @@ describe('the files a person sends, as the agent reads them', () => {
     ]);
     expect(userContent('text', [pdf, textNamedPng])).toBe('text');
   });
+
+  test('a turn shows five images at most, so messages answered together stay within one request', () => {
+    const images = Array.from({ length: 7 }, (_, n) => file(`many-${String(n)}.png`, PNG_BYTES, 'image/png'));
+    const content = userContent('text', images);
+    expect(Array.isArray(content) ? content.filter((block) => block.type === 'image') : []).toHaveLength(5);
+  });
 });
 
 describe('share_file', () => {

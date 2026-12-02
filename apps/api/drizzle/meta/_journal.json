@@ -288,6 +288,13 @@
       "when": 1796400000000,
       "tag": "0040_gemini_provider",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796486400000,
+      "tag": "0041_chat_answered_by",
+      "breakpoints": true
     }
   ]
 }

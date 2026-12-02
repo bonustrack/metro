@@ -4,7 +4,7 @@ import { isOutgoing, outboxView, outgoingMessage, outgoingOf, sendDraft, sendOut
 import type { PickedFile } from '../src/lib/chat-files.ts';
 import { previewOf } from '../src/lib/chat-uploads.ts';
 
-const stored = (id: string, text = 'hi', extra: Partial<ChatMessage> = {}): ChatMessage => ({ id, seq: 1, role: 'user', author: 'ann', replyTo: null, at: 1, text, files: [], reply: null, ...extra });
+const stored = (id: string, text = 'hi', extra: Partial<ChatMessage> = {}): ChatMessage => ({ id, seq: 1, role: 'user', author: 'ann', replyTo: null, answeredBy: null, at: 1, text, files: [], reply: null, ...extra });
 
 const picked = (name: string, preview: string | null): PickedFile => ({ key: name, name, type: preview === null ? 'application/pdf' : 'image/png', size: 10, preview, body: () => Promise.resolve(new Blob()) });
 

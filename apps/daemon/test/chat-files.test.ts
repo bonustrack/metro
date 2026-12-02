@@ -136,6 +136,9 @@ describe('starting a turn with files', () => {
     expect(line).toMatchObject({ t: 'turn', prompt: '', files: [{ path: stored(PNG.id, 'png'), name: 'chart.png', type: 'image/png', size: 5 }], missing: [{ name: PDF.name, type: 'application/pdf', size: 3 }] });
     expect((await put('/api/chat/files/msg00000001/file0000001', 'xxxxx')).status).toBe(409);
     expect(readFileSync(stored(PNG.id, 'png'), 'utf8')).toBe('HELLO');
+    const waiting = ticketOf({ message: 'msg00000007', files: [{ ...PNG, id: 'file0000007' }] });
+    expect(await (await startTurn({ ticket: waiting, text: '' })).json()).toEqual({ turn: 'msg00000007', queued: true });
+    expect((await put('/api/chat/files/msg00000007/file0000007', 'xxxxx', waiting)).status).toBe(409);
     const nothing = ticketOf({ chat: 'chat0000005', message: 'msg00000005', files: [{ id: 'file0000005', name: 'gone.txt', type: 'text/plain', size: 4 }] });
     expect(await (await startTurn({ ticket: nothing, text: '' })).json()).toEqual({ turn: 'msg00000005' });
     await tick();

@@ -1,18 +1,13 @@
-import { Fragment, type ReactNode, useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { Fragment, type ReactNode, useState } from 'react';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ChatPart } from '@metro-labs/core/chat';
-import { HttpError, NotFoundError } from '@metro-labs/client/api/client';
-import { decideApproval } from '@metro-labs/client/api/approvals';
-import { answerTurn } from '@metro-labs/client/api/chat-turns';
-import { baseFromSegment } from '@metro-labs/client/auth/daemon';
-import { retryTicket, type Chat, type ChatMessage, type ChatPage as Page } from '@metro-labs/client/api/chats';
-import { agentSeed, serverLabel, type Server, type ServerStatus } from '@metro-labs/client/api/servers';
-import { activeAccount } from '@metro-labs/client/auth/account';
+import { NotFoundError } from '@metro-labs/client/api/client';
+import type { Chat, ChatPage as Page } from '@metro-labs/client/api/chats';
+import { agentSeed, serverLabel, type Server } from '@metro-labs/client/api/servers';
 import { readItem, writeItem } from '@metro-labs/client/platform';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { ErrorState } from '../ui/ErrorState.js';
@@ -29,15 +24,11 @@ import { ChatBoxContext } from './ServerApproval.js';
 import { ChatFileContext } from './ChatFiles.js';
 import { Composer } from './Composer.js';
 import { filesAllowed, type PickedFile } from '../../lib/chat-files.js';
-import { refreshApprovals } from '../../lib/agent-status.js';
-import { outboxView, outgoingMessage, sendOutgoing, settleOutgoing, useOutgoing, type OutboxView } from '../../lib/chat-outbox.js';
-import { chatGate, refreshChat, sendChatMessage, unanswered, useBoxStatus, useChatQuery, type ChatGate } from '../../lib/chat-queries.js';
+import { useConversation, type Conversation } from '../../lib/chat-conversation.js';
+import { chatGate, useChatQuery, type ChatGate } from '../../lib/chat-queries.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
-import { holdGoOn, rememberSend } from '../../lib/chat-sends.js';
-import { decidedWords } from '../../lib/chat-words.js';
-import { chatWorkers, type ChatWorker } from '../../lib/chat-workers.js';
-import { replyGoing, replyHolds, useLiveTurn, type LiveReply, type LiveTurn, type Pending } from '../../lib/chat-turn.js';
-import { logError } from '../../lib/log.js';
+import type { ChatWorker } from '../../lib/chat-workers.js';
+import { dockState, noteKind, replyGoing, type LiveTurn } from '../../lib/chat-turn.js';
 import { go } from '../../lib/nav.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
@@ -56,9 +47,9 @@ const shownLength = (parts: readonly ChatPart[]): number => parts.reduce((n, par
 const GUTTER = 18;
 const PLACEHOLDER_WIDTH = 220;
 
-const hostOf = (server: Server | undefined): string | null => (server?.kind === 'box' ? server.host : null);
+const unanswered = (count: number): string => (count > 1 ? 'The agent has not answered these messages.' : 'The agent has not answered this message.');
 
-function TryAgain({ live, onRetry }: { live: LiveTurn; onRetry: () => Promise<void> }): ReactNode {
+function TryAgain({ live, count, onRetry }: { live: LiveTurn; count: number; onRetry: () => Promise<void> }): ReactNode {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const retry = (): void => {
@@ -70,18 +61,30 @@ function TryAgain({ live, onRetry }: { live: LiveTurn; onRetry: () => Promise<vo
   };
   return (
     <Column gap={10} align="start">
-      <Text size="sm" color="secondary">{live.phase === 'missing' ? 'The agent has not answered this message.' : (live.error ?? 'The agent could not be reached.')}</Text>
+      <Text size="sm" color="secondary">{live.phase === 'missing' ? unanswered(count) : (live.error ?? 'The agent could not be reached.')}</Text>
       <Button color="secondary" size="sm" label="Try again" loading={busy} disabled={busy} onPress={retry} />
       {failed === null ? null : <Text size="sm" color="danger">{failed}</Text>}
     </Column>
   );
 }
 
-function LiveNote({ live, stopError, onRetry }: { live: LiveTurn; stopError: string | null; onRetry: () => Promise<void> }): ReactNode {
-  if (live.phase === 'idle' || live.phase === 'uploading') return <SkeletonLine width={PLACEHOLDER_WIDTH} />;
-  if (stopError !== null && replyGoing(live)) return <Text size="sm" color="danger">{stopError}</Text>;
-  if (live.phase === 'done' && live.delivery === 'failed') return <Text size="sm" color="secondary">This reply could not be saved on metro.box, so it is gone once you leave this page.</Text>;
-  return live.phase === 'missing' || live.phase === 'failed' ? <TryAgain live={live} onRetry={onRetry} /> : null;
+const WAITING = 'Waiting for the agent to finish another chat.';
+const UNSAVED = 'This reply could not be saved on metro.box, so it is gone once you leave this page.';
+
+interface NoteProps {
+  live: LiveTurn;
+  last: boolean;
+  count: number;
+  stopError: string | null;
+  onRetry: () => Promise<void>;
+}
+
+function LiveNote({ live, last, count, stopError, onRetry }: NoteProps): ReactNode {
+  const kind = noteKind(live, last, stopError);
+  if (kind === 'placeholder') return <SkeletonLine width={PLACEHOLDER_WIDTH} />;
+  if (kind === 'stopError') return <Text size="sm" color="danger">{stopError}</Text>;
+  if (kind === 'waiting' || kind === 'unsaved') return <Text size="sm" color="secondary">{kind === 'waiting' ? WAITING : UNSAVED}</Text>;
+  return kind === 'tryAgain' ? <TryAgain live={live} count={count} onRetry={onRetry} /> : null;
 }
 
 const TOP_BAR = webOnly({ position: 'sticky', top: 0, zIndex: 3 });
@@ -138,83 +141,31 @@ function Intro({ chat, agent }: { chat: Chat; agent: AgentFace }): ReactNode {
   );
 }
 
-interface ChatActions {
-  send: (text: string, files?: readonly PickedFile[]) => Promise<void>;
-  decide: (approval: string, allow: boolean) => Promise<string>;
-  answer: (approval: string, allow: boolean) => Promise<void>;
-  retry: () => Promise<void>;
-}
-
-function useChatActions(page: Page, host: string | null, pending: ChatMessage | null, live: LiveTurn, again: () => void): ChatActions {
-  const client = useQueryClient();
-  const { chat } = page;
-  const send = async (text: string, files: readonly PickedFile[] = []): Promise<void> => {
-    if (host === null) throw new Error('This agent cannot chat yet.');
-    const shown = outgoingMessage(activeAccount()?.user.id ?? null, text, files, Date.now());
-    await sendOutgoing(chat.id, shown, files, () => sendChatMessage(client, chat.id, text, files));
-  };
-  const decide = async (approval: string, allow: boolean): Promise<string> => {
-    if (host === null) throw new Error('This agent cannot chat yet.');
-    await decideApproval(approval, allow ? 'allow' : 'deny', baseFromSegment(host));
-    refreshApprovals(client, host).catch(logError('chat approvals'));
-    if (!allow) return decidedWords(false, null);
-    const goOn = `I approved it (${approval}). Go on.`;
-    if (pending !== null && replyHolds(live)) {
-      holdGoOn(pending.id, goOn);
-      return decidedWords(true, null);
-    }
-    return send(goOn).then(
-      () => decidedWords(true, null),
-      (err: unknown) => decidedWords(true, queryError(err, 'metro.box did not answer')),
-    );
-  };
-  const answer = async (approval: string, allow: boolean): Promise<void> => {
-    if (host === null || pending === null) throw new Error('This reply is over.');
-    await answerTurn(host, pending.id, page.ticket, approval, allow);
-  };
-  const resend = async (message: ChatMessage): Promise<void> => {
-    try {
-      rememberSend(message.id, await retryTicket(chat.id, message.id), message.text ?? '', message.files);
-    } catch (err) {
-      if (err instanceof HttpError && err.status === 409) await refreshChat(client, chat.id);
-      throw err;
-    }
-  };
-  const retry = async (): Promise<void> => {
-    if (pending === null) return;
-    if (live.again === 'send') await resend(pending);
-    again();
-  };
-  return { send, decide, answer, retry };
-}
-
 interface DockProps {
   agent: AgentFace;
-  reply: LiveReply;
-  watched: boolean;
+  talk: Conversation;
   gate: ChatGate;
-  status: ServerStatus | undefined;
   onSend: (text: string, files: PickedFile[]) => Promise<void>;
 }
 
-function Dock({ agent, reply, watched, gate, status, onSend }: DockProps): ReactNode {
-  const going = watched && replyGoing(reply.live);
+function Dock({ agent, talk, gate, onSend }: DockProps): ReactNode {
+  const { reply, watched, queue, status } = talk;
+  const { waiting, stoppable } = dockState(reply.live, watched, queue);
   return (
     <Composer
       placeholder={`Message ${agent.name}`}
-      waiting={watched && replyHolds(reply.live)}
+      waiting={waiting}
       locked={gate.kind === 'wait'}
       blocked={gate.kind === 'closed' ? gate.why : null}
       docked
       attach={gate.kind === 'open' && filesAllowed(status)}
       onSend={onSend}
-      onStop={going ? reply.stop : undefined}
+      onStop={stoppable ? reply.stop : undefined}
       stopping={reply.stopping}
+      sendWhileAnswering={queue}
     />
   );
 }
-
-const pendingOf = (message: ChatMessage | null): Pending | null => (message === null ? null : { id: message.id, at: message.at });
 
 interface ConversationProps {
   page: Page;
@@ -230,49 +181,36 @@ function WorkerBody({ chat, worker, workers, live, agent }: { chat: string; work
 
 interface CenterProps {
   page: Page;
-  shown: OutboxView;
+  talk: Conversation;
   worker: string | undefined;
-  workers: ChatWorker[];
   agent: AgentFace;
-  reply: LiveReply;
-  watched: boolean;
-  actions: ChatActions;
 }
 
-function Center({ page, shown, worker, workers, agent, reply, watched, actions }: CenterProps): ReactNode {
+function LiveReplyRow({ agent, talk }: { agent: AgentFace; talk: Conversation }): ReactNode {
+  const { reply, last, actions } = talk;
+  return (
+    <AgentReply
+      agent={agent}
+      parts={reply.live.parts}
+      live={replyGoing(reply.live)}
+      settled={reply.live.phase === 'done'}
+      state={reply.live.state}
+      error={reply.live.error}
+      note={<LiveNote live={reply.live} last={last} count={talk.resends} stopError={reply.stopError} onRetry={actions.retry} />}
+      onAnswer={actions.answer}
+    />
+  );
+}
+
+function Center({ page, talk, worker, agent }: CenterProps): ReactNode {
+  const { shown, workers, reply, watched, actions } = talk;
   if (worker !== undefined) return <WorkerBody chat={page.chat.id} worker={worker} workers={workers} live={watched ? reply.live : null} agent={agent} />;
   return (
     <Fragment>
       <Intro chat={page.chat} agent={agent} />
-      <Thread messages={shown.messages} keyOf={shown.keyOf} people={page.people} agent={agent} onAnswer={actions.answer} />
-      {watched ? (
-        <AgentReply
-          agent={agent}
-          parts={reply.live.parts}
-          live={replyGoing(reply.live)}
-          settled={reply.live.phase === 'done'}
-          state={reply.live.state}
-          error={reply.live.error}
-          note={<LiveNote live={reply.live} stopError={reply.stopError} onRetry={actions.retry} />}
-          onAnswer={actions.answer}
-        />
-      ) : null}
+      <Thread messages={shown.messages} keyOf={shown.keyOf} people={page.people} agent={agent} live={watched ? <LiveReplyRow agent={agent} talk={talk} /> : null} liveAfter={talk.liveAfter} onAnswer={actions.answer} />
     </Fragment>
   );
-}
-
-function useConversation(page: Page, server: Server | undefined) {
-  const host = hostOf(server);
-  const status = useBoxStatus(host);
-  const pending = unanswered(page.messages);
-  const [attempt, setAttempt] = useState(0);
-  const reply = useLiveTurn(host, page.chat.id, pendingOf(pending), page.ticket, attempt);
-  const watched = pending !== null && host !== null;
-  const actions = useChatActions(page, host, pending, reply.live, () => { setAttempt((n) => n + 1); });
-  const workers = chatWorkers(page.messages, watched ? reply.live.parts : [], watched && replyGoing(reply.live));
-  const outgoing = useOutgoing(page.chat.id);
-  useEffect(() => { settleOutgoing(page.chat.id, page.messages); }, [page.chat.id, page.messages]);
-  return { host, status, reply, watched, actions, workers, shown: outboxView(page.messages, outgoing) };
 }
 
 const workerHeading = (worker: string | undefined, workers: readonly ChatWorker[]): { id: string; title: string } | null =>
@@ -312,14 +250,15 @@ function ChatLayout({ narrow, sideOpen, top, main, dock, sidebar }: LayoutProps)
 
 function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   const { chat } = page;
-  const { host, status, reply, watched, actions, workers, shown } = useConversation(page, server);
+  const talk = useConversation(page, server);
+  const { host, status, reply, watched, actions, workers, shown } = talk;
   const agent = faceOf(server, chat.agent);
   const narrow = useIsNarrow();
   const [sideOpen, toggleSide] = useSideOpen(narrow, worker ?? '');
   useStickToBottom(`${worker ?? ''}:${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}`);
   const top = <TopBar chat={chat} agent={agent} worker={workerHeading(worker, workers)} sideOpen={sideOpen} onSide={toggleSide} />;
-  const main = <Center page={page} shown={shown} worker={worker} workers={workers} agent={agent} reply={reply} watched={watched} actions={actions} />;
-  const dock = worker === undefined ? <Dock agent={agent} reply={reply} watched={watched} gate={chatGate(server, status)} status={status} onSend={actions.send} /> : null;
+  const main = <Center page={page} talk={talk} worker={worker} agent={agent} />;
+  const dock = worker === undefined ? <Dock agent={agent} talk={talk} gate={chatGate(server, status)} onSend={actions.send} /> : null;
   const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, host, status };
   return (
     <ChatBoxContext.Provider value={{ host, agent: chat.agent, live: status?.state === 'live', decide: actions.decide }}>

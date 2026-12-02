@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { applyTurnEvent, type ChatFile, type ChatPart, type ReplyState } from '@metro-labs/core/chat';
-import { uploadChatFile, type ChatFileBody } from '@metro-labs/client/api/chat-files';
-import { ForbiddenError, HttpError, NotFoundError } from '@metro-labs/client/api/client';
-import { pollTurn, sendTurn, stopTurn, type Delivery, type TurnView } from '@metro-labs/client/api/chat-turns';
-import { retryTicket, viewTicket } from '@metro-labs/client/api/chats';
+import { applyTurnEvent, type ChatPart, type ReplyState } from '@metro-labs/core/chat';
+import { ForbiddenError, NotFoundError } from '@metro-labs/client/api/client';
+import type { Delivery, TurnView } from '@metro-labs/client/api/chat-turns';
 import { refreshChat, refreshChats, sendChatMessage } from './chat-queries.js';
 import { effortOf, type EffortChoice } from './chat-effort.js';
+import { busyChat, inOrder, startTurn, TURN_API, uploadFiles, type HandOptions, type TurnApi } from './chat-handover.js';
 import { takeGoOns, takeSend, type Send } from './chat-sends.js';
-import { settleUploads, uploadAll, uploadsRunning } from './chat-uploads.js';
+import { settleUploads, uploadsRunning } from './chat-uploads.js';
 import { logError } from './log.js';
 import { queryError } from './queries.js';
 
-type LivePhase = 'idle' | 'uploading' | 'starting' | 'live' | 'done' | 'missing' | 'failed';
+export type { TurnApi } from './chat-handover.js';
+
+type LivePhase = 'idle' | 'uploading' | 'starting' | 'waiting' | 'live' | 'done' | 'missing' | 'failed';
 
 export type TryAgain = 'send' | 'watch';
 
@@ -23,15 +24,17 @@ export interface LiveTurn {
   error: string | null;
   delivery: Delivery;
   again: TryAgain;
+  answers: string[];
 }
 
-const IDLE_TURN: LiveTurn = { phase: 'idle', parts: [], state: null, error: null, delivery: 'pending', again: 'send' };
+const IDLE_TURN: LiveTurn = { phase: 'idle', parts: [], state: null, error: null, delivery: 'pending', again: 'send', answers: [] };
 
 const RETRY_MS = 2_000;
 const POLL_MS = 40_000;
 const RENEW_GAP_MS = 60_000;
 const STARTING_MS = 30_000;
 const FAILURES_MAX = 5;
+const FIRST_READ = Number.MAX_SAFE_INTEGER;
 const UNREACHED = 'The agent could not be reached.';
 const FILES_FAILED = 'The files did not reach the agent.';
 
@@ -39,16 +42,25 @@ export const replyGoing = (live: LiveTurn): boolean => live.phase === 'starting'
 
 export const replyHolds = (live: LiveTurn): boolean => live.phase === 'idle' || live.phase === 'uploading' || replyGoing(live) || (live.phase === 'done' && live.delivery === 'pending');
 
-export interface TurnApi {
-  send: typeof sendTurn;
-  poll: typeof pollTurn;
-  stop: typeof stopTurn;
-  renew: typeof viewTicket;
-  upload: typeof uploadChatFile;
-  resend: typeof retryTicket;
+export const replyStoppable = (live: LiveTurn): boolean => replyGoing(live) || live.phase === 'waiting';
+
+export const replyEnded = (live: LiveTurn): boolean => live.phase === 'missing' || (live.phase === 'failed' && live.again === 'send') || (live.phase === 'done' && live.delivery === 'failed');
+
+type NoteKind = 'placeholder' | 'stopError' | 'waiting' | 'unsaved' | 'tryAgain' | 'none';
+
+const unsettled = (live: LiveTurn, last: boolean): boolean => live.phase === 'idle' || live.phase === 'uploading' || (!last && replyEnded(live));
+
+export function noteKind(live: LiveTurn, last: boolean, stopError: string | null): NoteKind {
+  if (unsettled(live, last)) return 'placeholder';
+  if (stopError !== null && replyStoppable(live)) return 'stopError';
+  if (live.phase === 'waiting') return 'waiting';
+  if (live.phase === 'done' && live.delivery === 'failed') return 'unsaved';
+  return live.phase === 'missing' || live.phase === 'failed' ? 'tryAgain' : 'none';
 }
 
-const TURN_API: TurnApi = { send: sendTurn, poll: pollTurn, stop: stopTurn, renew: viewTicket, upload: uploadChatFile, resend: retryTicket };
+export function dockState(live: LiveTurn, watched: boolean, queue: boolean): { waiting: boolean; stoppable: boolean } {
+  return { waiting: !queue && watched && replyHolds(live), stoppable: watched && replyStoppable(live) };
+}
 
 interface WatchOptions {
   api: TurnApi;
@@ -61,6 +73,8 @@ interface WatchOptions {
   onChange: (turn: LiveTurn) => void;
   onDone: (delivery: Delivery) => void;
   onStopFailed: (error: string) => void;
+  onStopped?: () => void;
+  onDropped?: () => void;
   signal: AbortSignal;
 }
 
@@ -79,16 +93,22 @@ async function bounded<T>(signal: AbortSignal, run: (signal: AbortSignal) => Pro
   }
 }
 
-const busyChat = (err: unknown): boolean => err instanceof HttpError && err.status === 409;
-
 function filesFailed(err: unknown): string {
   const reason = queryError(err, '');
   return reason === '' ? FILES_FAILED : `${FILES_FAILED} ${reason}`;
 }
 
+const waitingIn = (view: TurnView, message: string): boolean => view.answers !== null && !view.answers.includes(message);
+
+function phaseOf(view: TurnView, message: string): LivePhase {
+  if (view.done) return 'done';
+  return waitingIn(view, message) ? 'waiting' : 'live';
+}
+
 export class TurnWatch {
-  private after = 0;
+  private after = FIRST_READ;
   private parts: ChatPart[] = [];
+  private answers: string[] = [];
   private failures = 0;
   private ticket: string | null = null;
   private renewedAt = 0;
@@ -111,15 +131,18 @@ export class TurnWatch {
   private sendStop(): void {
     if (!this.known || !this.stopWanted || this.stopSent) return;
     this.stopSent = true;
-    this.opts.api.stop(this.opts.host, this.opts.message, this.currentTicket()).catch((err: unknown) => {
-      this.stopSent = false;
-      this.stopWanted = false;
-      if (!this.opts.signal.aborted) this.opts.onStopFailed(queryError(err, 'The reply was not stopped.'));
-    });
+    this.opts.api.stop(this.opts.host, this.opts.message, this.currentTicket()).then(
+      () => { this.opts.onStopped?.(); },
+      (err: unknown) => {
+        this.stopSent = false;
+        this.stopWanted = false;
+        if (!this.opts.signal.aborted) this.opts.onStopFailed(queryError(err, 'The reply was not stopped.'));
+      },
+    );
   }
 
   private show(turn: Partial<LiveTurn>): void {
-    if (!this.opts.signal.aborted) this.opts.onChange({ ...IDLE_TURN, parts: this.parts, ...turn });
+    if (!this.opts.signal.aborted) this.opts.onChange({ ...IDLE_TURN, parts: this.parts, answers: this.answers, ...turn });
   }
 
   private failed(err: unknown, again: TryAgain, fallback = UNREACHED): false {
@@ -132,12 +155,23 @@ export class TurnWatch {
     return send === null ? true : this.hand(send);
   }
 
-  private async hand(send: Send): Promise<boolean> {
+  private handOptions(): HandOptions {
+    const { api, host, chat, message, effort } = this.opts;
+    return { api, host, chat, message, ...(effort === undefined ? {} : { effort }) };
+  }
+
+  private hand(send: Send): Promise<boolean> {
+    return inOrder(this.opts.chat, () => this.handNow(send));
+  }
+
+  private async handNow(send: Send): Promise<boolean> {
+    this.answers = [this.opts.message];
     const ticket = send.files.length === 0 ? send.ticket : await this.upload(send);
     if (ticket === null) return false;
     this.show({ phase: 'starting' });
+    let queued = false;
     try {
-      await this.begin(send, ticket);
+      queued = (await startTurn(this.handOptions(), send, ticket)).queued;
     } catch (err) {
       if (!busyChat(err)) return this.failed(err, 'send');
       this.show({ phase: 'idle' });
@@ -145,50 +179,26 @@ export class TurnWatch {
     }
     settleUploads(this.opts.message, send.files, this.lost);
     this.known = true;
-    this.show({ phase: 'live' });
+    if (queued) this.answers = [];
+    this.show({ phase: queued ? 'waiting' : 'live' });
     this.sendStop();
     return true;
   }
 
-  private async renewing(ticket: string, run: (ticket: string) => Promise<unknown>): Promise<string> {
-    try {
-      await run(ticket);
-      return ticket;
-    } catch (err) {
-      if (!(err instanceof ForbiddenError)) throw err;
-      const fresh = await this.opts.api.resend(this.opts.chat, this.opts.message);
-      await run(fresh);
-      return fresh;
-    }
-  }
-
   private async upload(send: Send): Promise<string | null> {
     this.show({ phase: 'uploading' });
-    let ticket = send.ticket;
-    const put = async (file: ChatFile, body: ChatFileBody): Promise<void> => {
-      try {
-        ticket = await this.renewing(ticket, (current) => this.opts.api.upload(this.opts.host, this.opts.message, file.id, current, body));
-      } catch (err) {
-        if (!busyChat(err)) throw err;
-      }
-    };
     try {
-      this.lost = (await uploadAll(this.opts.message, send.files, put)).lost;
-      return ticket;
+      const uploaded = await uploadFiles(this.handOptions(), send);
+      this.lost = uploaded.lost;
+      return uploaded.ticket;
     } catch (err) {
       this.show({ phase: 'failed', error: filesFailed(err), again: 'send' });
       return null;
     }
   }
 
-  private async begin(send: Send, ticket: string): Promise<void> {
-    const effort = this.opts.effort?.() ?? undefined;
-    if (send.files.length === 0) await this.opts.api.send(this.opts.host, ticket, send.text, effort);
-    else await this.renewing(ticket, (current) => this.opts.api.send(this.opts.host, current, send.text, effort));
-  }
-
   private async refused(err: unknown): Promise<boolean> {
-    if (err instanceof NotFoundError) return this.notYet();
+    if (err instanceof NotFoundError) return this.known ? this.dropped() : this.notYet();
     if (err instanceof ForbiddenError && Date.now() - this.renewedAt > RENEW_GAP_MS) return this.renew();
     this.failures += 1;
     if (this.failures > FAILURES_MAX || err instanceof ForbiddenError) return this.failed(err, 'watch');
@@ -207,6 +217,12 @@ export class TurnWatch {
     return true;
   }
 
+  private dropped(): false {
+    this.opts.onDropped?.();
+    this.show({ phase: 'missing', again: 'send' });
+    return false;
+  }
+
   private async renew(): Promise<boolean> {
     this.renewedAt = Date.now();
     try {
@@ -222,12 +238,13 @@ export class TurnWatch {
     if (view.parts !== null) this.parts = view.parts;
     for (const event of view.events) this.parts = applyTurnEvent(this.parts, event);
     this.after = view.seq;
+    if (view.answers !== null) this.answers = view.answers;
     if (!view.done) {
       this.known = true;
       this.sendStop();
     }
     const finished = view.done && view.delivery !== 'pending';
-    this.show({ phase: view.done ? 'done' : 'live', state: view.state, error: view.error, delivery: view.delivery });
+    this.show({ phase: phaseOf(view, this.opts.message), state: view.state, error: view.error, delivery: view.delivery });
     if (finished) this.opts.onDone(view.delivery);
     return !finished;
   }
@@ -279,10 +296,13 @@ export function useLiveTurn(host: string | null, chat: string, pending: Pending 
     setStopError(null);
     if (host === null || message === null) return undefined;
     const control = new AbortController();
-    const onDone = (delivery: Delivery): void => {
+    const reread = (): void => {
       refreshChat(client, chat)
         .then(() => refreshChats(client))
         .catch(logError('chat refresh'));
+    };
+    const onDone = (delivery: Delivery): void => {
+      reread();
       if (delivery !== 'saved') return;
       for (const text of takeGoOns(message)) sendChatMessage(client, chat, text).catch(logError('chat go on'));
     };
@@ -291,7 +311,7 @@ export function useLiveTurn(host: string | null, chat: string, pending: Pending 
       setStopError(error);
     };
     const onChange = (live: LiveTurn): void => { setShown({ key, live }); };
-    const created = new TurnWatch({ api: TURN_API, host, chat, message, sentAt: at, ticket: () => current.current, effort: () => effortOf(chat), onChange, onDone, onStopFailed, signal: control.signal });
+    const created = new TurnWatch({ api: TURN_API, host, chat, message, sentAt: at, ticket: () => current.current, effort: () => effortOf(chat), onChange, onDone, onStopFailed, onStopped: reread, onDropped: reread, signal: control.signal });
     watch.current = created;
     created.run().catch(logError('chat turn'));
     return () => {

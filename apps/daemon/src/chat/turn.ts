@@ -13,6 +13,7 @@ export interface TurnView {
   done: boolean;
   state: ReplyState | null;
   error: string | null;
+  answers: string[];
 }
 
 export class Turn {
@@ -21,6 +22,7 @@ export class Turn {
   private base = 0;
   private result: { state: ReplyState; error: string | null } | null = null;
   private readonly waiters = new Set<() => void>();
+  private readonly covered: string[];
   endedAt: number | null = null;
   settledAt: number | null = null;
   delivery: Delivery = 'pending';
@@ -29,7 +31,19 @@ export class Turn {
     readonly id: string,
     readonly chat: string,
     readonly startedAt: number,
-  ) {}
+    answers: readonly string[] = [id],
+  ) {
+    this.covered = [...answers];
+  }
+
+  get answers(): string[] {
+    return [...this.covered];
+  }
+
+  cover(ids: readonly string[]): void {
+    this.covered.push(...ids.filter((id) => !this.covered.includes(id)));
+    this.wake();
+  }
 
   get seq(): number {
     return this.base + this.events.length;
@@ -89,7 +103,12 @@ export class Turn {
       done: this.result !== null,
       state: this.result?.state ?? null,
       error: this.result?.error ?? null,
+      answers: this.answers,
     };
+  }
+
+  nudge(): void {
+    this.wake();
   }
 
   async changed(after: number, waitMs: number): Promise<void> {

@@ -11,7 +11,7 @@ import { holdGoOn, rememberSend, takeGoOns } from '../src/lib/chat-sends.ts';
 import { replyGoing, replyHolds, TurnWatch, type LiveTurn, type TurnApi } from '../src/lib/chat-turn.ts';
 import { orgKey } from '../src/lib/queries.ts';
 
-const view = (extra: Partial<TurnView>): TurnView => ({ seq: 1, delivery: 'pending', events: [], parts: null, done: false, state: null, error: null, ...extra });
+const view = (extra: Partial<TurnView>): TurnView => ({ seq: 1, delivery: 'pending', events: [], parts: null, done: false, state: null, error: null, answers: null, queued: null, ...extra });
 
 interface Run {
   shown: LiveTurn[];
@@ -20,11 +20,15 @@ interface Run {
   done: Promise<void>;
 }
 
+async function until(ready: () => boolean): Promise<void> {
+  for (let tick = 0; tick < 50 && !ready(); tick += 1) await new Promise((resolve) => setTimeout(resolve, 1));
+}
+
 function watchWith(api: Partial<TurnApi>, message: string, sentAt = Date.now()): Run {
   const shown: LiveTurn[] = [];
   const calls: string[] = [];
   const full: TurnApi = {
-    send: api.send ?? (() => Promise.resolve('t')),
+    send: api.send ?? (() => Promise.resolve({ turn: 't', queued: false })),
     poll: api.poll ?? (() => Promise.resolve(view({ done: true, state: 'done', delivery: 'saved' }))),
     stop: api.stop ?? (() => { calls.push('stop'); return Promise.resolve(); }),
     renew: api.renew ?? (() => Promise.resolve('fresh')),
@@ -41,7 +45,7 @@ describe('the live reply of a chat', () => {
     const polls: number[] = [];
     const run = watchWith({ send: () => Promise.reject(new HttpError('busy', 409)), poll: (_h, _t, _ticket, after) => { polls.push(after); return Promise.resolve(view({ done: true, state: 'done', delivery: 'saved' })); } }, 'msg00000001');
     await run.done;
-    expect(polls).toEqual([0]);
+    expect(polls).toEqual([Number.MAX_SAFE_INTEGER]);
     expect(run.shown.map((s) => s.phase)).toEqual(['starting', 'idle', 'done']);
     expect(run.calls).toEqual(['done saved']);
   });
@@ -61,12 +65,12 @@ describe('the live reply of a chat', () => {
 
   test('a stop pressed while the message is still being handed over is sent once the box has it', async () => {
     rememberSend('msg00000005', 'send-ticket', 'hi');
-    let handOver = (): void => undefined;
-    const run = watchWith({ send: () => new Promise((resolve) => { handOver = () => { resolve('t'); }; }) }, 'msg00000005');
-    await Promise.resolve();
+    const handOver: { now: (() => void) | null } = { now: null };
+    const run = watchWith({ send: () => new Promise((resolve) => { handOver.now = () => { resolve({ turn: 't', queued: false }); }; }) }, 'msg00000005');
+    await until(() => handOver.now !== null);
     run.watch.requestStop();
     expect(run.calls).toEqual([]);
-    handOver();
+    handOver.now?.();
     await run.done;
     expect(run.calls).toEqual(['stop', 'done saved']);
   });
@@ -75,7 +79,7 @@ describe('the live reply of a chat', () => {
     const sent: string[] = [];
     let polls = 0;
     const run = watchWith({
-      send: (_host, ticket) => { sent.push(ticket); return Promise.resolve('t'); },
+      send: (_host, ticket) => { sent.push(ticket); return Promise.resolve({ turn: 't', queued: false }); },
       poll: () => {
         polls += 1;
         if (polls > 1) return Promise.resolve(view({ done: true, state: 'done', delivery: 'saved' }));
@@ -110,7 +114,7 @@ describe('the live reply of a chat', () => {
   });
 });
 
-const message = (id: string): ChatMessage => ({ id, seq: 1, role: 'user', author: 'ann', replyTo: null, at: 1, text: 'hi', files: [], reply: null });
+const message = (id: string): ChatMessage => ({ id, seq: 1, role: 'user', author: 'ann', replyTo: null, answeredBy: null, at: 1, text: 'hi', files: [], reply: null });
 
 describe('the chat cache', () => {
   test('a message added while an older read is in flight is not wiped by that read', async () => {

@@ -9,6 +9,7 @@ export const CHAT_ERROR_MAX = 500;
 export const STEP_TEXT_MAX = 200;
 export const CHAT_FILE_MAX = 20 * 1024 * 1024;
 export const CHAT_FILES_MAX = 5;
+export const CHAT_QUEUE_MAX = 20;
 export const FILE_NAME_MAX = 120;
 export const INLINE_IMAGE_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 

@@ -55,7 +55,7 @@ import { ChatGate } from '../chat/tickets.js';
 import { ChatSessions } from '../chat/sessions.js';
 import { ChatTurns } from '../chat/turns.js';
 import { signalChatTurn, spawnChatTurn } from '../claude/chat-process.js';
-import { enrolledServer, postChatReply, replyRefused } from '../connectors/chat-reply.js';
+import { chatGone, enrolledServer, postChatReply, replyRefused } from '../connectors/chat-reply.js';
 import { ensureLocalAgent, localOwner } from '../agents/file-admin.js';
 import { ensureStationDeps } from '../stations/runtime-deps.js';
 import { localSessionApis } from '../routes/local-mode.js';
@@ -144,7 +144,7 @@ const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHo
 function chatApi(keys: KeySource): ChatApiDeps {
   return {
     gate: new ChatGate({ keys, owner: localOwner, server: () => enrolledServer(), now: () => Date.now() }),
-    turns: new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, sessions: chatSessions, post: (chat, message, reply) => postChatReply(chat, message, reply), share: (input) => chatFiles.share(input), refused: replyRefused, now: () => Date.now() }),
+    turns: new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, sessions: chatSessions, post: (saved) => postChatReply(saved), share: (input) => chatFiles.share(input), refused: replyRefused, gone: chatGone, now: () => Date.now() }),
     files: chatFiles,
     sessions: chatSessions,
     workers: (session, worker) => readWorkerParts(session, worker),

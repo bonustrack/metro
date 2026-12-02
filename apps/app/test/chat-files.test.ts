@@ -93,7 +93,7 @@ describe('uploading the files of a message', () => {
   });
 });
 
-const view = (extra: Partial<TurnView>): TurnView => ({ seq: 1, delivery: 'saved', events: [], parts: null, done: true, state: 'done', error: null, ...extra });
+const view = (extra: Partial<TurnView>): TurnView => ({ seq: 1, delivery: 'saved', events: [], parts: null, done: true, state: 'done', error: null, answers: null, queued: null, ...extra });
 
 interface Run {
   shown: LiveTurn[];
@@ -105,7 +105,7 @@ function watchWith(api: Partial<TurnApi>, message: string): Run {
   const shown: LiveTurn[] = [];
   const calls: string[] = [];
   const full: TurnApi = {
-    send: api.send ?? ((_host, ticket) => { calls.push(`send ${ticket}`); return Promise.resolve('t'); }),
+    send: api.send ?? ((_host, ticket) => { calls.push(`send ${ticket}`); return Promise.resolve({ turn: 't', queued: false }); }),
     poll: api.poll ?? (() => Promise.resolve(view({}))),
     stop: () => Promise.resolve(),
     renew: () => Promise.resolve('view'),

@@ -54,8 +54,8 @@ async function start(text = 'Hello there', who = ALICE): Promise<{ chat: string;
 
 const listed = async (who: string): Promise<string[]> => field<{ id: string }[]>((await api('GET', '/api/chats', undefined, who)).body, 'chats').map((c) => c.id);
 
-const reply = (agent: SignedAgent, chat: string, message: string, body = REPLY): Promise<Response> =>
-  agentCall({ base, host } as never, agent, '/api/agents/chats/reply', { chat, message, reply: body }, now);
+const reply = (agent: SignedAgent, chat: string, message: string, body = REPLY, extra: Record<string, unknown> = {}): Promise<Response> =>
+  agentCall({ base, host } as never, agent, '/api/agents/chats/reply', { chat, message, reply: body, ...extra }, now);
 
 beforeAll(async () => {
   held = await testDb();
@@ -253,18 +253,6 @@ describe('the agent’s reply', () => {
     expect(await verifyChatTicket(again.body.ticket, ticketKeys, now)).toMatchObject({ user: ALICE, name: 'Bob', email: 'bob@example.com', group: true });
   });
 
-  test('a new message waits for the reply to the last one, whoever writes it, so no message is left unanswered', async () => {
-    const { chat, message } = await start();
-    await api('PATCH', `/api/chats/${chat}`, { members: [BOB] });
-    const early = await api('POST', `/api/chats/${chat}/messages`, { text: 'me too' }, BOB);
-    expect(early).toEqual({ status: 409, body: { error: 'The agent is still answering the last message. Wait for its reply, or use Try again on it.' } });
-    expect((await api('POST', `/api/chats/${chat}/messages`, { text: 'and me' })).status).toBe(409);
-    expect((await reply(ours, chat, message)).status).toBe(200);
-    const both = await Promise.all([api('POST', `/api/chats/${chat}/messages`, { text: 'first' }), api('POST', `/api/chats/${chat}/messages`, { text: 'second' }, BOB)]);
-    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
-    expect((await held.client.query(`SELECT role FROM chat_messages WHERE chat = '${chat}' ORDER BY seq`)).rows).toEqual([{ role: 'user' }, { role: 'assistant' }, { role: 'user' }]);
-  });
-
   test('a chat page answers its newest messages within a size budget, and a person can start at most 5,000 chats', async () => {
     const { chat } = await start();
     await held.db.execute(
@@ -366,5 +354,118 @@ describe('the agent’s reply', () => {
     seal = randomBytes(32);
     const retried = await api('POST', `/api/chats/${chat}/messages/${field<string>(second.body.message, 'id')}/ticket`);
     expect(retried).toEqual({ status: 409, body: { error: 'This message could not be read, so it cannot be sent again.' } });
+  });
+});
+
+describe('messages sent while the agent answers', () => {
+  interface Row {
+    id: string;
+    role: string;
+    replyTo: string | null;
+    answeredBy: string | null;
+  }
+  const rows = async (chat: string, who = ALICE): Promise<Row[]> => (await api('GET', `/api/chats/${chat}`, undefined, who)).body.messages as Row[];
+  const activity = async (who = ALICE): Promise<unknown> => field<{ activity: unknown }[]>((await api('GET', '/api/chats', undefined, who)).body, 'chats')[0]?.activity;
+  const write = async (chat: string, text: string, who = ALICE): Promise<string> => {
+    const res = await api('POST', `/api/chats/${chat}/messages`, { text }, who);
+    expect(res.status).toBe(200);
+    return field<string>(res.body.message, 'id');
+  };
+  const retry = async (chat: string, message: string): Promise<number> => (await api('POST', `/api/chats/${chat}/messages/${message}/ticket`)).status;
+
+  test('are kept in order, each with its own send ticket, and one reply answers all of them', async () => {
+    const { chat, message } = await start();
+    await api('PATCH', `/api/chats/${chat}`, { members: [BOB] });
+    const bobs = await api('POST', `/api/chats/${chat}/messages`, { text: 'me too' }, BOB);
+    expect(bobs.status).toBe(200);
+    const two = field<string>(bobs.body.message, 'id');
+    expect(await verifyChatTicket(bobs.body.ticket, ticketKeys, now)).toMatchObject({ message: two, user: BOB, digest: textDigest('me too') });
+    const three = await write(chat, 'and me');
+    expect((await reply(ours, chat, message)).status).toBe(200);
+    expect(await activity(BOB)).toBe('working');
+    expect(await retry(chat, two)).toBe(200);
+    expect((await reply(ours, chat, three, REPLY, { answers: [two, three] })).status).toBe(200);
+    const [first, second, third, answer, batch] = await rows(chat);
+    expect([first?.id, second?.id, third?.id, answer?.role, batch?.role]).toEqual([message, two, three, 'assistant', 'assistant']);
+    expect(answer).toMatchObject({ replyTo: message, answeredBy: null });
+    expect(batch).toMatchObject({ replyTo: three, answeredBy: null });
+    expect([first?.answeredBy, second?.answeredBy, third?.answeredBy]).toEqual([answer?.id, batch?.id, batch?.id]);
+    for (const id of [message, two, three]) expect(await retry(chat, id)).toBe(409);
+    expect(await activity(BOB)).toBe('unread');
+    expect((await reply(ours, chat, three, { ...REPLY, parts: [{ type: 'text', text: 'Again' }] }, { answers: [two, three] })).status).toBe(200);
+    expect((await rows(chat)).filter((m) => m.role === 'assistant')).toHaveLength(2);
+  });
+
+  test('a stopped reply that names the messages its stop dropped answers them, so the chat does not look busy', async () => {
+    const { chat, message } = await start();
+    const two = await write(chat, 'two');
+    const three = await write(chat, 'three');
+    expect(await activity()).toBe('working');
+    expect((await reply(ours, chat, message, { parts: [], state: 'stopped', error: null }, { answers: [message, two, three] })).status).toBe(200);
+    expect(await activity()).toBe('unread');
+    const [answer] = (await rows(chat)).filter((m) => m.role === 'assistant');
+    expect((await rows(chat)).filter((m) => m.role === 'user').map((m) => m.answeredBy)).toEqual([answer?.id, answer?.id, answer?.id]);
+    expect(await retry(chat, three)).toBe(409);
+  });
+
+  test('a message the agent never got (the box restarted while it waited) stays open for Try again, and a later reply answers only what it names', async () => {
+    const { chat, message } = await start();
+    const dropped = await write(chat, 'forgotten by a restart');
+    expect((await reply(ours, chat, message)).status).toBe(200);
+    expect(await activity()).toBe('working');
+    const later = await write(chat, 'something else');
+    expect((await reply(ours, chat, later)).status).toBe(200);
+    expect(await retry(chat, dropped)).toBe(200);
+    expect(await retry(chat, later)).toBe(409);
+    expect(await activity()).toBe('unread');
+    const answered = Object.fromEntries((await rows(chat)).map((m) => [m.id, m.answeredBy]));
+    expect(answered[dropped]).toBeNull();
+    expect(answered[later]).toBeString();
+  });
+
+  test('a reply sent in another order than the chat still answers every message it names', async () => {
+    const { chat, message } = await start();
+    const two = await write(chat, 'two');
+    const three = await write(chat, 'three');
+    expect((await reply(ours, chat, message)).status).toBe(200);
+    expect((await reply(ours, chat, two, REPLY, { answers: [three, two] })).status).toBe(200);
+    expect(await retry(chat, three)).toBe(409);
+    expect(await activity()).toBe('unread');
+  });
+
+  test('at most 21 wait for the agent at once, two racing for the last place cannot both land, and a reply lets more in', async () => {
+    const { chat, message } = await start();
+    await held.db.execute(
+      sql`INSERT INTO chat_messages (id, chat, seq, role, author, reply_to, body, at) SELECT lpad(n::text, 11, 'w'), ${chat}, n, 'user', ${ALICE}, NULL, 'x', ${now}::bigint + n FROM generate_series(2, 20) AS n`,
+    );
+    await api('PATCH', `/api/chats/${chat}`, { members: [BOB] });
+    const both = await Promise.all([api('POST', `/api/chats/${chat}/messages`, { text: 'first' }), api('POST', `/api/chats/${chat}/messages`, { text: 'second' }, BOB)]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await held.client.query(`SELECT count(*)::int AS n FROM chat_messages WHERE chat = '${chat}'`)).rows).toEqual([{ n: 21 }]);
+    const refused = await api('POST', `/api/chats/${chat}/messages`, { text: 'one more' });
+    expect(refused).toEqual({ status: 409, body: { error: '21 messages already wait for the agent in this chat. Wait for its reply, or use Try again on one of them.' } });
+    expect((await reply(ours, chat, message)).status).toBe(200);
+    expect(await write(chat, 'now it fits')).toBeString();
+  });
+
+  test('a reply saved before answered_by existed still answers its message', async () => {
+    const { chat, message } = await start();
+    await held.db.execute(sql`INSERT INTO chat_messages (id, chat, seq, role, author, reply_to, body, at) VALUES ('oldreply000', ${chat}, 2, 'assistant', NULL, ${message}, 'x', ${now})`);
+    expect(await activity()).toBe('unread');
+    expect(await retry(chat, message)).toBe(409);
+    expect((await rows(chat))[0]?.answeredBy).toBe('oldreply000');
+  });
+
+  test('a reply naming a message that is not a person’s message of this chat is refused, and keeps nothing', async () => {
+    const { chat, message } = await start();
+    const other = await start('Another chat');
+    expect((await reply(ours, chat, message, REPLY, { answers: [other.message] })).status).toBe(404);
+    expect((await reply(ours, chat, message, REPLY, { answers: 'all' })).status).toBe(400);
+    expect((await reply(ours, chat, message, REPLY, { answers: ['not an id'] })).status).toBe(400);
+    expect((await reply(ours, chat, message, REPLY, { answers: Array.from({ length: 41 }, (_, n) => `${String(n).padStart(11, 'a')}`) })).status).toBe(400);
+    expect((await held.client.query("SELECT 1 FROM chat_messages WHERE role = 'assistant' OR answered_by IS NOT NULL")).rows).toHaveLength(0);
+    expect((await reply(ours, chat, message)).status).toBe(200);
+    const [answer] = (await rows(chat)).filter((m) => m.role === 'assistant');
+    expect((await reply(ours, chat, message, REPLY, { answers: [answer?.id] })).status).toBe(404);
   });
 });

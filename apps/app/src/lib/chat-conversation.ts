@@ -1,0 +1,165 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { HttpError } from '@metro-labs/client/api/client';
+import { decideApproval } from '@metro-labs/client/api/approvals';
+import { answerTurn } from '@metro-labs/client/api/chat-turns';
+import { retryTicket, type ChatMessage, type ChatPage } from '@metro-labs/client/api/chats';
+import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
+import { activeAccount } from '@metro-labs/client/auth/account';
+import { baseFromSegment } from '@metro-labs/client/auth/daemon';
+import { refreshApprovals } from './agent-status.js';
+import type { PickedFile } from './chat-files.js';
+import { useHandOver } from './chat-handover.js';
+import { firstAnchor, liveAnchor, pendingRun, queueAllowed, retryList, threadOrder } from './chat-order.js';
+import { outboxView, outgoingMessage, sendOutgoing, settleOutgoing, useOutgoing, type OutboxView } from './chat-outbox.js';
+import { refreshChat, sendChatMessage, useBoxStatus } from './chat-queries.js';
+import { hasSend, holdGoOn, rememberSend } from './chat-sends.js';
+import { replyEnded, replyGoing, replyHolds, useLiveTurn, type LiveReply, type LiveTurn, type Pending } from './chat-turn.js';
+import { decidedWords } from './chat-words.js';
+import { chatWorkers, type ChatWorker } from './chat-workers.js';
+import { logError } from './log.js';
+import { queryError } from './queries.js';
+
+export interface ChatActions {
+  send: (text: string, files?: readonly PickedFile[]) => Promise<void>;
+  decide: (approval: string, allow: boolean) => Promise<string>;
+  answer: (approval: string, allow: boolean) => Promise<void>;
+  retry: () => Promise<void>;
+}
+
+interface Waiting {
+  target: ChatMessage | null;
+  run: readonly ChatMessage[];
+  queue: boolean;
+}
+
+const hostOf = (server: Server | undefined): string | null => (server?.kind === 'box' ? server.host : null);
+
+const pendingOf = (message: ChatMessage | null): Pending | null => (message === null ? null : { id: message.id, at: message.at });
+
+function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, live: LiveTurn, again: () => void): ChatActions {
+  const client = useQueryClient();
+  const { chat } = page;
+  const { target, run, queue } = waiting;
+  const send = async (text: string, files: readonly PickedFile[] = []): Promise<void> => {
+    if (host === null) throw new Error('This agent cannot chat yet.');
+    const shown = outgoingMessage(activeAccount()?.user.id ?? null, text, files, Date.now());
+    await sendOutgoing(chat.id, shown, files, () => sendChatMessage(client, chat.id, text, files));
+  };
+  const decide = async (approval: string, allow: boolean): Promise<string> => {
+    if (host === null) throw new Error('This agent cannot chat yet.');
+    await decideApproval(approval, allow ? 'allow' : 'deny', baseFromSegment(host));
+    refreshApprovals(client, host).catch(logError('chat approvals'));
+    if (!allow) return decidedWords(false, null);
+    const goOn = `I approved it (${approval}). Go on.`;
+    if (target !== null && replyHolds(live)) {
+      holdGoOn(target.id, goOn);
+      return decidedWords(true, null);
+    }
+    return send(goOn).then(
+      () => decidedWords(true, null),
+      (err: unknown) => decidedWords(true, queryError(err, 'metro.box did not answer')),
+    );
+  };
+  const answer = async (approval: string, allow: boolean): Promise<void> => {
+    if (host === null || target === null) throw new Error('This reply is over.');
+    await answerTurn(host, target.id, page.ticket, approval, allow);
+  };
+  const resend = async (message: ChatMessage): Promise<void> => {
+    try {
+      rememberSend(message.id, await retryTicket(chat.id, message.id), message.text ?? '', message.files);
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 409) await refreshChat(client, chat.id);
+      throw err;
+    }
+  };
+  const retry = async (): Promise<void> => {
+    if (target === null) return;
+    if (live.again === 'send') for (const message of retryList(run, target, queue)) await resend(message);
+    again();
+  };
+  return { send, decide, answer, retry };
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+function useFirstSeen<T>(key: string, value: T): T {
+  const [kept, setKept] = useState({ key, value });
+  if (kept.key === key) return kept.value;
+  setKept({ key, value });
+  return value;
+}
+
+function usePassOn(target: ChatMessage | null, more: boolean, live: LiveTurn, pass: (id: string) => void): void {
+  const ended = target !== null && more && replyEnded(live);
+  const id = target?.id ?? null;
+  useEffect(() => {
+    if (ended && id !== null) pass(id);
+  }, [ended, id, pass]);
+}
+
+export interface Conversation {
+  host: string | null;
+  status: ServerStatus | undefined;
+  queue: boolean;
+  reply: LiveReply;
+  watched: boolean;
+  last: boolean;
+  resends: number;
+  liveAfter: string | null;
+  actions: ChatActions;
+  workers: ChatWorker[];
+  shown: OutboxView;
+}
+
+interface Unanswered {
+  run: ChatMessage[];
+  target: ChatMessage | null;
+  later: string[];
+  attempt: number;
+  pass: (id: string) => void;
+  restart: () => void;
+}
+
+function useUnanswered(messages: readonly ChatMessage[]): Unanswered {
+  const run = pendingRun(messages);
+  const [passed, setPassed] = useState(NONE);
+  const [attempt, setAttempt] = useState(0);
+  const target = run.find((message) => !passed.has(message.id)) ?? null;
+  const later = target === null ? [] : run.slice(run.indexOf(target) + 1).map((message) => message.id);
+  const pass = useCallback((id: string) => { setPassed((now) => new Set([...now, id])); }, []);
+  const restart = useCallback(() => {
+    setPassed(NONE);
+    setAttempt((n) => n + 1);
+  }, []);
+  return { run, target, later, attempt, pass, restart };
+}
+
+export function useConversation(page: ChatPage, server: Server | undefined): Conversation {
+  const host = hostOf(server);
+  const status = useBoxStatus(host);
+  const queue = queueAllowed(status);
+  const { run, target, later, attempt, pass, restart } = useUnanswered(page.messages);
+  const reply = useLiveTurn(host, page.chat.id, pendingOf(target), page.ticket, attempt);
+  useHandOver(queue, host, page.chat.id, later);
+  usePassOn(target, later.length > 0, reply.live, pass);
+  const guess = useFirstSeen(`${target?.id ?? ''}:${String(attempt)}`, firstAnchor(run, target, target !== null && hasSend(target.id)));
+  const watched = target !== null && host !== null;
+  const actions = useChatActions(page, host, { target, run, queue }, reply.live, restart);
+  const outgoing = useOutgoing(page.chat.id);
+  useEffect(() => { settleOutgoing(page.chat.id, page.messages); }, [page.chat.id, page.messages]);
+  const ordered = threadOrder(page.messages);
+  return {
+    host,
+    status,
+    queue,
+    reply,
+    watched,
+    last: later.length === 0,
+    resends: target === null ? 0 : retryList(run, target, queue).length,
+    liveAfter: liveAnchor(ordered, reply.live.answers, guess),
+    actions,
+    workers: chatWorkers(page.messages, watched ? reply.live.parts : [], watched && replyGoing(reply.live)),
+    shown: outboxView(ordered, outgoing),
+  };
+}

@@ -1,0 +1,81 @@
+import type { ChatMessage } from '@metro-labs/client/api/chats';
+import type { ServerStatus } from '@metro-labs/client/api/servers';
+import { olderThan } from '@metro-labs/client/api/version';
+import { sameDay } from './chat-words.js';
+
+const CHAT_QUEUE_SINCE = '0.1.0-beta.349';
+
+export const queueAllowed = (status: ServerStatus | undefined): boolean => status !== undefined && status.state === 'live' && !olderThan(status.version, CHAT_QUEUE_SINCE);
+
+type ComposerAction = 'stop' | 'send' | 'none';
+
+export function composerAction(stoppable: boolean, filled: boolean, sendWhileAnswering: boolean): ComposerAction {
+  if (stoppable && !(sendWhileAnswering && filled)) return 'stop';
+  return filled ? 'send' : 'none';
+}
+
+export function answeredIds(messages: readonly ChatMessage[]): Set<string> {
+  const ids = new Set<string>();
+  for (const message of messages) {
+    if (message.role === 'assistant' && message.replyTo !== null) ids.add(message.replyTo);
+    if (message.role === 'user' && message.answeredBy !== null) ids.add(message.id);
+  }
+  return ids;
+}
+
+export function pendingRun(messages: readonly ChatMessage[]): ChatMessage[] {
+  const answered = answeredIds(messages);
+  const asked = messages.filter((message) => message.role === 'user');
+  let last = -1;
+  asked.forEach((message, index) => {
+    if (answered.has(message.id)) last = index;
+  });
+  return asked.slice(last + 1);
+}
+
+function anchorsOf(messages: readonly ChatMessage[]): Map<string, string> {
+  const repliesTo = new Map<string, string[]>();
+  for (const message of messages) {
+    if (message.role === 'assistant' && message.replyTo !== null) repliesTo.set(message.replyTo, [...(repliesTo.get(message.replyTo) ?? []), message.id]);
+  }
+  const anchors = new Map<string, string>();
+  for (const message of messages) {
+    if (message.role !== 'user') continue;
+    for (const reply of repliesTo.get(message.id) ?? []) anchors.set(reply, message.id);
+    if (message.answeredBy !== null) anchors.set(message.answeredBy, message.id);
+  }
+  return anchors;
+}
+
+export const retryList = (run: readonly ChatMessage[], target: ChatMessage, queue: boolean): readonly ChatMessage[] => (queue ? run : [target]);
+
+export function threadOrder(messages: readonly ChatMessage[]): ChatMessage[] {
+  const anchors = anchorsOf(messages);
+  const under = new Map<string, ChatMessage[]>();
+  const kept: ChatMessage[] = [];
+  for (const message of messages) {
+    const anchor = message.role === 'assistant' ? anchors.get(message.id) : undefined;
+    if (anchor === undefined) kept.push(message);
+    else under.set(anchor, [...(under.get(anchor) ?? []), message]);
+  }
+  return kept.flatMap((message) => [message, ...(under.get(message.id) ?? [])]);
+}
+
+export const firstAnchor = (run: readonly ChatMessage[], target: ChatMessage | null, handing: boolean): string | null => (target !== null && handing ? target.id : (run.at(-1)?.id ?? null));
+
+export function liveAnchor(messages: readonly ChatMessage[], answers: readonly string[], guess: string | null): string | null {
+  const answered = new Set(answers);
+  let anchor: string | null = null;
+  for (const message of messages) if (answered.has(message.id)) anchor = message.id;
+  return anchor ?? guess;
+}
+
+export function dayBreaks(messages: readonly ChatMessage[]): Set<string> {
+  const breaks = new Set<string>();
+  let latest: number | null = null;
+  for (const message of messages) {
+    if (latest === null || (message.at > latest && !sameDay(latest, message.at))) breaks.add(message.id);
+    latest = latest === null ? message.at : Math.max(latest, message.at);
+  }
+  return breaks;
+}

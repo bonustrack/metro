@@ -15,6 +15,7 @@ import {
   setPinned,
   touchChat,
   updateChat,
+  WAITING_MAX,
   type ChatShared,
 } from '../db/chats.js';
 import { canManage, chatView, isGroup, messageView, sealBody, sealTitle, sendTicket, viewTicket, type ChatView, type MessageView } from './model.js';
@@ -82,9 +83,9 @@ export async function postMessage(deps: ChatsDeps, caller: Caller, rawId: string
   const input = messageInputOf(body);
   const now = deps.now();
   const id = newId();
-  const row = { id, chat: open.row.id, role: 'user' as const, author: caller.session.userId, replyTo: null, body: sealBody(open.keys, caller.owner, open.row.id, id, bodyOf(input)), at: now };
+  const row = { id, chat: open.row.id, role: 'user' as const, author: caller.session.userId, replyTo: null, answeredBy: null, body: sealBody(open.keys, caller.owner, open.row.id, id, bodyOf(input)), at: now };
   const seq = await appendMessage(deps.db(), row);
-  if (seq === null) throw new ApiError('The agent is still answering the last message. Wait for its reply, or use Try again on it.', 409);
+  if (seq === null) throw new ApiError(`${String(WAITING_MAX)} messages already wait for the agent in this chat. Wait for its reply, or use Try again on one of them.`, 409);
   const ctx = await contextOf(deps, caller, open);
   return { message: messageView(open.keys, caller.owner, { ...row, seq }), ticket: sendTicket(open.keys, ctx, id, input, now) };
 }
@@ -94,7 +95,7 @@ export async function retryTicket(deps: ChatsDeps, caller: Caller, rawId: string
   const id = parseId(rawMessage);
   const message = id === null ? null : await messageOf(deps.db(), open.row.id, id);
   if (message?.role !== 'user') throw new ApiError('no such message', 404);
-  if ((await replyOf(deps.db(), open.row.id, message.id)) !== null) throw new ApiError('This message already has a reply.', 409);
+  if (message.answeredBy !== null || (await replyOf(deps.db(), open.row.id, message.id)) !== null) throw new ApiError('This message already has a reply.', 409);
   const { text, files } = messageView(open.keys, caller.owner, message);
   if (text === null) throw new ApiError('This message could not be read, so it cannot be sent again.', 409);
   const [author] = await peopleOf(deps.db(), [message.author ?? caller.session.userId]);

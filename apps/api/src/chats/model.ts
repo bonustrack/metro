@@ -29,6 +29,7 @@ export interface MessageView {
   role: 'user' | 'assistant';
   author: string | null;
   replyTo: string | null;
+  answeredBy: string | null;
   at: number;
   text: string | null;
   files: ChatFile[];
@@ -85,7 +86,7 @@ const UNREADABLE: ChatReply = { parts: [], state: 'error', error: 'This reply co
 
 export function messageView(keys: ChatKeys, owner: string, row: MessageRow): MessageView {
   const body = openBody(keys, owner, row);
-  const base = { id: row.id, seq: row.seq, role: row.role, author: row.author, replyTo: row.replyTo, at: row.at };
+  const base = { id: row.id, seq: row.seq, role: row.role, author: row.author, replyTo: row.replyTo, answeredBy: row.role === 'user' ? row.answeredBy : null, at: row.at };
   if (row.role === 'user') return { ...base, text: isRecord(body) && typeof body.text === 'string' ? body.text : null, files: (isRecord(body) ? chatFilesOf(body.files) : null) ?? [], reply: null };
   return { ...base, text: null, files: [], reply: chatReplyOf(body) ?? UNREADABLE };
 }

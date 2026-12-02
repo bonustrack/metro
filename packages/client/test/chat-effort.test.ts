@@ -5,14 +5,16 @@ import { installTestAccount } from './account-fixture.js';
 
 const realFetch = globalThis.fetch;
 let bodies: unknown[] = [];
+let answer: unknown = { turn: 'msg00000001' };
 
 beforeEach(() => {
   clearAccount();
   installTestAccount();
   bodies = [];
+  answer = { turn: 'msg00000001' };
   globalThis.fetch = ((_url: string, init?: RequestInit) => {
     bodies.push(JSON.parse(String(init?.body)));
-    return Promise.resolve(new Response(JSON.stringify({ turn: 'msg00000001' }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    return Promise.resolve(new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } }));
   }) as unknown as typeof fetch;
 });
 afterEach(() => {
@@ -25,5 +27,18 @@ describe('a turn start carries the effort the person chose', () => {
     await sendTurn('emma.ts.net', 'send.ticket.sig', 'hi', 'high');
     await sendTurn('emma.ts.net', 'send.ticket.sig', 'hi');
     expect(bodies).toEqual([{ ticket: 'send.ticket.sig', text: 'hi', effort: 'high' }, { ticket: 'send.ticket.sig', text: 'hi' }]);
+  });
+});
+
+describe('a turn start a box queued', () => {
+  test('a message the box keeps waiting is accepted, and an older box answer reads as started', async () => {
+    answer = { turn: 'msg00000002', queued: true };
+    expect(await sendTurn('emma.ts.net', 'send.ticket.sig', 'and this')).toEqual({ turn: 'msg00000002', queued: true });
+    answer = { turn: 'msg00000003' };
+    expect(await sendTurn('emma.ts.net', 'send.ticket.sig', 'hi')).toEqual({ turn: 'msg00000003', queued: false });
+    answer = { queued: true };
+    let refused = false;
+    await sendTurn('emma.ts.net', 'send.ticket.sig', 'hi').catch(() => { refused = true; });
+    expect(refused).toBe(true);
   });
 });

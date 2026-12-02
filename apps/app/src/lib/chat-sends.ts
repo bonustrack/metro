@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import type { ChatFile } from '@metro-labs/core/chat';
 
 export interface Send {
@@ -7,15 +8,45 @@ export interface Send {
 }
 
 const waiting = new Map<string, Send>();
+const forWatch = new Set<string>();
+const listeners = new Set<() => void>();
+let version = 0;
+
+function keep(message: string, send: Send, watchOnly: boolean): void {
+  waiting.set(message, send);
+  if (watchOnly) forWatch.add(message);
+  else forWatch.delete(message);
+  version += 1;
+  for (const listener of listeners) listener();
+}
 
 export function rememberSend(message: string, ticket: string, text: string, files: readonly ChatFile[] = []): void {
-  waiting.set(message, { ticket, text, files });
+  keep(message, { ticket, text, files }, false);
 }
 
 export function takeSend(message: string): Send | null {
   const send = waiting.get(message) ?? null;
   waiting.delete(message);
+  forWatch.delete(message);
   return send;
+}
+
+export const hasSend = (message: string): boolean => waiting.has(message);
+
+export function leaveForWatch(message: string, send: Send): void {
+  keep(message, send, true);
+}
+
+export const leftForWatch = (message: string): boolean => forWatch.has(message);
+
+export function useSendsVersion(): number {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    () => version,
+  );
 }
 
 const goOns = new Map<string, string[]>();

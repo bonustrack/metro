@@ -33,7 +33,9 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
 - `chats` (owner, agent, `created_by`, sealed `title`, `shared` `private` or `organization`,
   `created_at`, `updated_at`), `chat_members` (who was added), `chat_pins` (one row per person and
   chat: a pin is personal), `chat_messages` (`seq`, `role` `user` or `assistant`, `author` for a
-  user message, `reply_to` for a reply, sealed `body`, `at`; one reply per message).
+  user message, `reply_to` for a reply, sealed `body`, `at`; one reply per message; `answered_by`,
+  migration `0041_chat_answered_by`, the reply that answers a user message, see Messages sent while
+  the agent answers).
 - A person's message body is `{text, files?}`: `files` describes up to 5 files of at most 20 MB
   (`ChatFile` in `@metro-labs/core/chat`: an id metro.box gives, a cleaned name, a MIME type, a
   size). The bytes are never on metro.box: they live on the agent's server (owner's call,
@@ -50,21 +52,24 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   not a read the page makes while it is not in front (`?seen=0`: a hidden tab, or the phone app in
   the background, where react-query's focus follows `AppState`, `lib/app-focus.ts`). The migration
   marked every existing chat read for its starter, the people added and, for a chat shared with the
-  organization, every member. Each listed chat carries `activity` (its newest message, found per
-  chat through the `(chat, seq)` index): `working` while that message is a person's and under 130
-  minutes old, counted from Try again too (it moves `updated_at`), so a message the box never got
-  does not look busy forever (the box's 2-hour cap plus its 10 minutes of save retries); `unread`
-  when it is a reply past what this person has read, else null. Reading a chat page also updates
+  organization, every member. Each listed chat carries `activity` (its newest message and its newest
+  person's message, found per chat through the `(chat, seq)` index): `working` while that person's
+  message has no reply answering it (`answered_by`, or a reply whose `reply_to` names it) and is under
+  130 minutes old, counted from Try again too (it moves `updated_at`), so a message the box never got
+  does not look busy forever (the box's 2-hour cap plus its 10 minutes of save retries); else `unread`
+  when the newest message is a reply past what this person has read, else null. Reading a chat page also updates
   that chat's `activity` in the cached list at once. The list shows `working` as a gray dot that pulses in opacity only, and
   `unread` as a still white dot (not for the chat open on screen); it re-reads every 10 s while a
   chat is working, else every 30 s, and once more when an open chat's reply is saved.
 - The list answers 200 chats at most, the person's pinned ones first, so a pin never falls off; a
   chat page answers its last 500 messages, newest first within 4 MiB of sealed bodies (the newest
   message always), so one read stays bounded. A person starts at most 5,000 chats per organization
-  (409 after). A new message is refused with 409 while the newest message of the chat is a user
-  message without a reply (checked inside the insert's transaction, so two posts racing cannot both
-  land): every message gets its own reply, in order, and Try again is how a stuck one moves on. A title that cannot be opened reads `This title could
-  not be read.`, never an empty title.
+  (409 after). A new message is taken while the agent answers (see Messages sent while the agent
+  answers); it is refused with 409 only when 21 messages from people already follow the newest reply
+  (`WAITING_MAX`: one answered and `CHAT_QUEUE_MAX`, 20, waiting on the box; checked inside the
+  insert's transaction, so two posts racing for the last place cannot both land). Until 2026-12-02 a
+  new message was refused while the newest one had no reply. A title that cannot be opened reads
+  `This title could not be read.`, never an empty title.
 
 ## Who sees what
 
@@ -103,12 +108,12 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   `metroCli(['chat'])` through `asAgent`, in a memory scope of a quarter of the session's), sends
   `{t: 'turn', prompt, from, resume, files?, missing?}` on its stdin, and reads JSON lines from its
   stdout. The text may be empty only when the ticket has files. **Files never hold a turn back**: it
-  starts with the files that arrived and names the others as missing (see Files), since metro.box
-  refuses a new message while the last one has no reply and a reload loses the bytes. One reply per chat
-  at a time (409), at most 3 at once per box (429), 2 hours at most. In a shared chat the prompt starts
-  with `<name>: `. **A box that expects an agent user and has none refuses (503)**, so a chat never
-  runs as `metro`. The ticket's `jti` is spent only once the turn started, so a 409 or 429 leaves the
-  same ticket usable.
+  starts with the files that arrived and names the others as missing (see Files), since a message that
+  never starts is never answered and a reload loses the bytes. One reply per chat at a time (a message
+  sent meanwhile waits, see below), at most 3 at once per box (429), 2 hours at most. In a shared chat
+  the prompt starts with `<name>: `. **A box that expects an agent user and has none refuses (503)**,
+  so a chat never runs as `metro`. The ticket's `jti` is spent only once the turn started or the
+  message waits, so a 409 or 429 leaves the same ticket usable.
 - **Ending a turn ends its processes.** `metro chat` reports `{t: 'pid', pid, group}` (its own pid,
   then the runner's process group). Stop writes `{t: 'stop'}`; a turn still there 15 s after a stop,
   after `done` or at the 2-hour cap gets SIGTERM, then SIGKILL every 15 s until it exits, sent with `kill` run as the
@@ -150,10 +155,114 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   api.metro.box for a new send ticket for the same message.
 - `POST /api/chat/turns/<message>/events {ticket, after}` waits up to 25 s for something new and
   answers the events after `after`, or a snapshot of the parts when `after` is older than what is
-  kept. `/stop` and `/answer {approval, allow}` write to the process.
+  kept, or at once with a snapshot when `after` is past the newest event (the page's first read uses
+  that, see Messages sent while the agent answers). `/stop` and `/answer {approval, allow}` write to the process.
 - The reply that is saved is fitted to 400,000 UTF-8 bytes (tool output shrinks first), under the
   seal limit and the agent route's body limit. The daemon never logs a reply or the process's
   stderr, only its own `metro chat:` lines.
+
+## Messages sent while the agent answers (2026-12-02)
+
+Less chose to queue them: a message sent while the agent answers is saved and shown at once, the
+agent finishes its current answer, then answers everything sent meanwhile together, in one reply.
+
+- **api.metro.box** takes a person's message after a person's message (see Storage for the limit of
+  21). A reply names every message it answers: `POST /api/agents/chats/reply {chat, message, reply,
+  answers?}`, `answers` a list of at most 40 ids (twice `CHAT_QUEUE_MAX` of `@metro-labs/core/chat`:
+  a stopped turn of 20 messages plus the 20 its stop dropped), each a person's message of that chat (404 otherwise, 400 for anything that is not a list of ids), `message`
+  always among them and the reply's `reply_to`. Without `answers` (an older box) the reply answers
+  `message` only. Saving the reply sets `answered_by` to the reply's id on each of them, in the same
+  transaction, never over another reply's mark. A message is answered when `answered_by` is set or a
+  reply's `reply_to` names it (replies saved before the column): Try again on it is 409, and a chat
+  page answers `answeredBy` on every person's message (null when unanswered, the reply's id else,
+  filled from `reply_to` for older replies). A reply is appended at the end, so the reply to the
+  message that ran lands after the messages that waited behind it.
+- **The box** (`chat/queue.ts`, `ChatTurns` in `chat/turns.ts`): a chat is busy from the start of
+  its turn until metro.box took or finally refused that reply (`delivery` no longer `pending`), so
+  the next turn resumes the same session and its reply is saved after the previous one. A message
+  sent to a busy chat, or to a chat that already has messages waiting, waits in memory: 20 per chat
+  at most (409 `The agent already has 20 messages waiting in this chat.` after, and the ticket stays
+  usable), in the order they reached the box, and the same message sent again while it waits or runs
+  only answers its turn again. `POST /api/chat/turns` then answers `{turn: <message>, queued: true}`
+  (`queued` is absent for a turn that started). Once the reply in progress is saved or failed, **one
+  turn answers every message that waited in that chat**: its id is the last of them, it runs with the
+  last one's effort, and its reply is saved as the reply to that last message with `answers` naming
+  all of them. When the box already answers 3 chats, the waiting messages take the next free place.
+  A batch whose process cannot start is logged and dropped, its messages left unanswered. **When
+  metro.box refuses the reply in progress because the chat is gone or closed to this agent** (403 or
+  404 from the reply route, which answers 404 for a deleted chat or message, a chat of another agent
+  or organization, and a message that is not a person's message of that chat), the messages waiting
+  in that chat are dropped with one warning (`chatGone` in `connectors/chat-reply.ts`); any other
+  failure, passing (network, timeout, 5xx, 401, 408, 425, 429) or not, still runs them.
+- **What the page reads**: every view of `…/turns/<message>/events` carries `answers` (the messages
+  that turn answers, in order) and `queued` (the messages waiting in that chat, in order), beside the
+  fields it had. The events of a waiting message wait up to 25 s for its turn to start, then answer
+  that turn's view (the turn of every message it answers is the same), or, while it still waits,
+  `{seq: 0, delivery: 'pending', events: [], parts: null, done: false, state: null, error: null,
+  answers: [], queued: [...]}`; a waiting message that was dropped is 404. `/answer` on a waiting
+  message answers `{answered: false}`.
+- **Stop** on the running message, or on any waiting one, stops the answer in progress and drops
+  every message waiting in that chat, and **the stopped reply answers them too** (Less, 2026-12-02:
+  after a Stop nothing may look busy): they join that turn's `answers`, so each gets `answered_by`,
+  the chat's `working` dot clears, their events show the stopped turn, and Try again on them is 409
+  (the person writes again instead). When no answer runs any more (its reply is still being saved,
+  or the chat waits for a free place), the dropped messages get a stopped reply of their own, with no
+  parts, saved as the reply to the last of them. A stop on an earlier, finished message of the chat
+  stops nothing. The 2-hour cap stops the answer only; what waits then runs.
+- **A daemon restart forgets what waits**, like the replies in progress: those messages stay
+  unanswered, and Try again starts them. An upload for a waiting message is 409, as for one that
+  started.
+- `metro chat` takes such a turn as `{t: 'turn', messages: [{prompt, from, files?, missing?}, …],
+  resume, effort?}` (a turn of one message keeps the line of before) and gives the agent one user
+  message: each message built as a single one is (`chatMessageText`), in order, separated by a blank
+  line, then the image blocks of all their files, five at most per turn so the request stays within
+  the API's size (the others are only listed, with their path). `CHAT_RULES` tell the agent that
+  messages sent while it answered arrive together, each in its own tag, and that it answers them in
+  one reply. Its stdin lines may be 5 MiB (20 messages).
+- An older box keeps refusing a second turn in a chat with 409; the page offers sending during a
+  reply only to boxes new enough.
+- **The page** (2026-12-02; `lib/chat-order.ts`, `lib/chat-handover.ts`, `lib/chat-conversation.ts`).
+  For a live box on `0.1.0-beta.349` or later (`queueAllowed`, `CHAT_QUEUE_SINCE`; an unknown
+  version counts as new), while the agent answers the composer shows Send when something is typed or
+  attached and Stop when it is empty, and Send is never held: the message shows at once as Sending,
+  like any send. An older box keeps the composer of before (Stop while a reply runs, Send held until
+  the reply is saved).
+  - **Order** (`threadOrder`): every reply sits right under the last message it answers (the last
+    person's message whose `answeredBy` is that reply, else its `replyTo`), and the messages that
+    waited stay in the order they were sent above it, so a stopped reply that covers dropped messages
+    sits under the last of them. A reply whose message is not on the page stays where it is. A day
+    line shows only where a later day starts (`dayBreaks`).
+  - **The live reply** shows under the last message of its turn's `answers` (`liveAnchor`), and a
+    message sent meanwhile lands below it. Until the box has said, it sits under the last unanswered
+    message seen when the watch began (kept for that watch, so a message sent meanwhile does not move
+    it), or under the page's own message while the page hands it over. The first read of a reply asks
+    with an `after` past any sequence number, so the box answers at once with a snapshot of the parts
+    and its `answers` instead of waiting for the next event (`TurnWatch`, `FIRST_READ`). When the reply
+    is saved, the re-read puts it where the live reply was, so nothing moves.
+  - **What the page watches** (`pendingRun`): the person's messages after the last answered one (a
+    message counts as answered with `answeredBy`, or when a reply's `replyTo` names it). The watch
+    follows the first of them; one the box lost (404 and not handed over within 30 s, a hand-over that
+    failed, or a reply that could not be saved) is passed over while a later message exists, so the
+    watch follows what runs. An older message left unanswered before an answered one is no longer
+    pending.
+  - **Hand-over** (`useHandOver`, `handQueued`): every later message this page sent is handed to the
+    box at once, one at a time per chat and in order (`inOrder`; a hand-over still running after 2
+    minutes no longer holds the next one), its files first, since the box refuses an upload (409) for a
+    message it already holds and starts a waiting message with the files that arrived. The answer
+    `{turn, queued: true}` counts as accepted. A hand-over that fails is left for the watch, which hands
+    it over itself when that message comes up, and nothing after it is handed meanwhile.
+  - **A message that waits** shows as a plain sent message, with no label: it sits below the live
+    reply, which says enough. Only when the watched message itself waits (the box already answers 3
+    chats) does the reply row read "Waiting for the agent to finish another chat.", with Stop.
+  - **A message the box knew and no longer has** (404 after the box listed it): the page reads the
+    chat again, then shows it as not answered.
+  - **Try again** shows only on the last unanswered message, and only when nothing runs or waits in
+    the chat; on a box with the queue it asks metro.box for a send ticket for every unanswered message
+    of that run and hands them over in order ("The agent has not answered these messages."). An older
+    box gets only the last one again, as before. A watch that lost the box still offers Try again where
+    it is, since that only watches again.
+  - **After Stop** the page reads the chat again as soon as the box took the stop, and again once the
+    stopped reply is saved, so nothing looks busy.
 
 ## Files on the agent's server (`apps/daemon/src/chat/files*.ts`)
 
@@ -173,7 +282,7 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   `Content-Length` that differs, more bytes or fewer at the end is a 400; an over-long body is read
   to its end, up to 40 MiB, so the client gets the answer). It lands in a `<file id>.up-<random>` file
   first and replaces the file only once complete, so a failed upload leaves nothing; a second upload
-  replaces the first until the turn starts, then 409.
+  replaces the first until the turn starts or the message waits behind another reply, then 409.
 - **Turn start** passes `files: [{path, name, type, size}]` for the files on the box at their signed
   size (the stored paths, with the extension; the name and type are the ticket's) and
   `missing: [{name, type, size}]` for the others. The runner lists each file in the message as
@@ -285,10 +394,10 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   never wipes it.
 - The page gates the composer on the box: no server, offline, stopped, updating, or older than
   `CHAT_SINCE` (`0.1.0-beta.341`). The field is locked, with its usual placeholder, until the box's
-  status is known (`chatGate` in `lib/chat-queries.ts`). Send stays off while a reply runs, and until the box says the finished reply is saved on
+  status is known (`chatGate` in `lib/chat-queries.ts`). On a box older than `0.1.0-beta.349`, Send stays off while a reply runs, and until the box says the finished reply is saved on
   metro.box (`replyHolds` in `lib/chat-turn.ts`), so a follow-up never lands before the reply it
-  follows. While the page does not know yet whether a reply runs, the reply shows a placeholder line,
-  never Thinking or Stop. A 409 from metro.box on a new message (the last one has no reply yet) shows
+  follows; a newer box takes it while the agent answers (see Messages sent while the agent answers). While the page does not know yet whether a reply runs, the reply shows a placeholder line,
+  never Thinking or Stop. A 409 from metro.box on a new message (21 messages already wait) shows
   under the composer like any failed send, puts the typed text back, and re-reads the chat. After every
   send the page re-reads the chat, so a reply saved just before it is never dropped from the page.
 - **A message shows at once** (2026-12-02, like Stage's outbound rows; `lib/chat-outbox.ts`): Send
@@ -320,7 +429,7 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   large text, + for files and the picture button for photos at the bottom left (Stage's `ComposerBtn`:
   38 px round, 24 px icons that turn white under the pointer, Stage's tooltips Attach and Image, the
   + pulled 12 px towards the picture button), and at the bottom right a round send button only when there is something to send
-  (spinning while a send is under way), the stop button while a reply runs, else nothing. The home's composer has the same inside, in a rounded box. Every
+  (spinning while a send is under way), the stop button while a reply runs (on a box with the queue, only while nothing is typed), else nothing. The home's composer has the same inside, in a rounded box. Every
   message, the person's and the agent's, is a row like Stage's: picture (24 px, Stage's messenger
   `sm`), name, time, then the text. A person's picture is the one they uploaded, else the one their
   sign-in gave (`peopleOf`: `coalesce(avatar, picture)`, as the members list; before 2026-12-01 a chat

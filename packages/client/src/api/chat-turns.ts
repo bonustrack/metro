@@ -14,12 +14,21 @@ export interface TurnView {
   done: boolean;
   state: ReplyState | null;
   error: string | null;
+  answers: string[] | null;
+  queued: string[] | null;
+}
+
+export interface TurnStart {
+  turn: string;
+  queued: boolean;
 }
 
 const turnsUrl = (host: string): string => `${baseFromSegment(host)}/api/chat/turns`;
 const unexpected = (): Error => new Error('The agent sent an unexpected answer.');
 
 const deliveryOf = (value: unknown): Delivery => (value === 'saved' || value === 'failed' ? value : 'pending');
+
+const idsOf = (value: unknown): string[] | null => (Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : null);
 
 export function toTurnView(value: unknown): TurnView {
   if (!isRecord(value) || typeof value.seq !== 'number' || !Array.isArray(value.events)) throw unexpected();
@@ -32,16 +41,18 @@ export function toTurnView(value: unknown): TurnView {
     done: value.done === true,
     state: replyStateOf(value.state),
     error: filled(value.error),
+    answers: idsOf(value.answers),
+    queued: idsOf(value.queued),
   };
 }
 
 const post = (host: string, path: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> =>
   call({ method: 'POST', base: `${turnsUrl(host)}${path}`, headers: JSON_HEADERS, body: JSON.stringify(body), ...(signal === undefined ? {} : { signal }) });
 
-export async function sendTurn(host: string, ticket: string, text: string, effort?: ChatEffort): Promise<string> {
+export async function sendTurn(host: string, ticket: string, text: string, effort?: ChatEffort): Promise<TurnStart> {
   const body = await post(host, '', { ticket, text, ...(effort === undefined ? {} : { effort }) });
   if (!isRecord(body) || typeof body.turn !== 'string') throw unexpected();
-  return body.turn;
+  return { turn: body.turn, queued: body.queued === true };
 }
 
 export async function pollTurn(host: string, turn: string, ticket: string, after: number, signal: AbortSignal): Promise<TurnView> {
