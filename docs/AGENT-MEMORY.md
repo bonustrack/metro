@@ -231,7 +231,8 @@ the page's restore.
   wanted and the session is down (about to start), it moves first; when the session runs, it waits
   while the agent works (`agentBusy`, 6 hours at most, the update restart's rule), then stops it,
   moves, and starts it again in the new mode, after a success or a failure and whatever the
-  "Start by itself" switch says (a session the move stopped is owed a start). Before stopping anything it takes the
+  "Start by itself" switch says: a session the move stopped is owed one start, which the owner's own
+  Start or Stop clears, as do ten minutes, and which is cleared once honoured. Before stopping anything it takes the
   routine's lock as the agent (`claimHomeFile`, the daemon's pid, the CLI's staleness rules) and
   needs no chat turn running; while it moves, the session cannot start (`sessionBlocked` says so,
   409 on Start) and a chat turn answers 503 `Metro is moving this agent's memory…`. The move is
@@ -239,7 +240,7 @@ the page's restore.
   it answered again and 30 minutes passed, doubling to 6 hours, whether the session runs or not,
   and never again after 5 failures (until Metro restarts) or a folder over the limits.
 - **What the move does**: it copies the old folder (`autoMemoryDirectory` or the home project's
-  `memory/`, regular files only, 20,000 entries and 512 MiB at most) into Metro's
+  `memory/`, regular files only, 20,000 entries and 64 MiB at most) into Metro's
   `~/.metro/memory-before-move/` (700, files 600) once, and imports from that snapshot
   (MEMORY.md first, then by path; text for a note path under 1 MiB that is UTF-8, `{path, size}`
   otherwise, 40 MiB of text at most). Then it loads the copy, and pushes, as writes, every note of
@@ -251,13 +252,25 @@ the page's restore.
   (Metro's folder) set `moved: true`. Then the snapshot is refreshed, **everything left in the old
   folder that is not a moved note** (refused notes, files too deep, links, anything else) is moved
   as the agent to `~/memory-not-moved/<its path>` and counted, and only then is the old folder
-  removed as the agent; a custom `autoMemoryDirectory` is left where it is, untouched.
+  removed as the agent; a custom `autoMemoryDirectory` is left where it is, untouched, and the
+  agent's home project is the one named as moved (`removable` in `memory-move.json` says which
+  folder metro may remove).
 - **The old folder is only ever read as the agent** (`agent-user/agent-tree.ts`), wherever it is: the
-  agent chooses `autoMemoryDirectory`, so it can be outside its home. One small Node script runs
-  through `sudo -u agent` (`node -e`, as `asUser`) to list the folder without following any link
-  and to read files with `O_NOFOLLOW` only when their real folder is inside the old folder, so a
-  file swapped for a link to Metro's own files after the listing is never read, and anything the
-  agent cannot read itself never reaches a note. A box whose agent user is missing reads nothing. A failure anywhere before the flip
+  agent chooses `autoMemoryDirectory`, so it can be outside its home. A small script runs through
+  `sudo -u agent` with the daemon's own runtime by its absolute path (`process.execPath -e`, never a
+  `node` or `bun` found on the agent's `PATH`, whose `~/.local/bin` comes first) to list the folder
+  without following any link and to read files with `O_NOFOLLOW` only when their real folder is
+  inside the old folder, so a file swapped for a link to Metro's own files after the listing is
+  never read. A box whose agent user is missing reads nothing. **Everything the script answers is
+  treated as hostile**: every path must be relative, with no empty, `.` or `..` part, no control
+  character or backslash, 4,096 characters at most, and every place metro writes (the backup,
+  `memory-not-moved`) must stay inside its root once resolved (`within` in `old-folder.ts`); one bad
+  path refuses the whole listing before anything is written, and the move stops until Metro
+  restarts. Answers are capped (32 MiB for a listing, 64 MiB of file bytes for a whole read, a
+  header line of 24 bytes), never held beyond the cap.
+- **Names metro cannot use** (not UTF-8, a control character, a backslash) are counted, not listed:
+  such files stay in the old folder, which is kept for them (the moved notes are removed from it and
+  everything else is put away), the cleanup is marked done, and a warning says so once. A failure anywhere before the flip
   leaves the agent exactly as it was, with auto memory and its folder; the snapshot stays, so a
   later attempt imports the same notes (an import that landed but did not load is answered again
   by api.metro.box) and pushes what changed since.
