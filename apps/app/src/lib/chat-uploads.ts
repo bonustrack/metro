@@ -29,9 +29,17 @@ function mark(message: string, file: string, state: UploadState): void {
   change(message, new Map(now).set(file, { ...entry, state }));
 }
 
+export function keepPreviews(files: readonly HeldFile[]): void {
+  for (const { file, picked } of files) if (picked.preview !== null) previews.set(file.id, picked.preview);
+}
+
+export function forgetPreviews(files: readonly ChatFile[]): void {
+  for (const file of files) previews.delete(file.id);
+}
+
 export function holdFiles(message: string, files: readonly HeldFile[]): void {
   if (files.length === 0) return;
-  for (const { file, picked } of files) if (picked.preview !== null) previews.set(file.id, picked.preview);
+  keepPreviews(files);
   change(message, new Map(files.map(({ file, picked }): [string, Held] => [file.id, { body: picked.body, state: 'waiting' }])));
 }
 

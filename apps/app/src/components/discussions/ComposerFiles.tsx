@@ -1,47 +1,70 @@
 import { type ReactNode } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, type ViewStyle } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Image } from '@stage-labs/kit/react-native/image';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon, type IconName } from '../Icon.js';
+import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
-import { ICON_SIZE, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
+import { ICON_SIZE } from '../ui/sizes.js';
 import { sizeWords, type PickedFile } from '../../lib/chat-files.js';
 import { PICK_SOURCES, type PickSource } from '../../lib/chat-pick.js';
-import { hoverColor } from '../../lib/theme.js';
 import { SHRINK } from '../../lib/style.js';
 
 const THUMB = 32;
 const CHIP_MAX = 240;
+const ATTACH = 38;
+const PULL = -12;
 
 const styles = StyleSheet.create({
-  attach: { width: ROUND_BUTTON_SIZE, height: ROUND_BUTTON_SIZE, borderRadius: ROUND_BUTTON_SIZE / 2, alignItems: 'center', justifyContent: 'center' },
+  attach: { width: ATTACH, height: ATTACH, borderRadius: ATTACH / 2, alignItems: 'center', justifyContent: 'center' },
+  pull: { marginRight: PULL },
   thumb: { width: THUMB, height: THUMB, borderRadius: 6 },
   dim: { opacity: 0.4 },
 });
 
-const SOURCE_BUTTONS: Record<PickSource, { label: string; icon: IconName }> = { files: { label: 'Attach files', icon: 'plus' }, photos: { label: 'Attach photos', icon: 'image' } };
+const SOURCE_BUTTONS: Record<PickSource, { label: string; tip: string; icon: IconName }> = {
+  files: { label: 'Attach files', tip: 'Attach', icon: 'plus' },
+  photos: { label: 'Attach photos', tip: 'Image', icon: 'image' },
+};
 
 const SOURCE_ORDER: readonly PickSource[] = ['files', 'photos'];
 
-function AttachButton({ source, disabled, onPick }: { source: PickSource; disabled: boolean; onPick: (source: PickSource) => void }): ReactNode {
+interface AttachProps {
+  source: PickSource;
+  pull: boolean;
+  disabled: boolean;
+  onPick: (source: PickSource) => void;
+}
+
+function AttachButton({ source, pull, disabled, onPick }: AttachProps): ReactNode {
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
-  const frame = StyleSheet.flatten([styles.attach, hovered && !disabled ? { backgroundColor: hoverColor(palette) } : null, disabled ? styles.dim : null]);
-  const { label, icon } = SOURCE_BUTTONS[source];
+  const frame = ({ pressed }: { pressed: boolean }): ViewStyle => StyleSheet.flatten([styles.attach, pressed ? { backgroundColor: palette.border } : null, pull ? styles.pull : null, disabled ? styles.dim : null]);
+  const { label, tip, icon } = SOURCE_BUTTONS[source];
+  const shown = topTip(tip);
+  const enter = (event: { currentTarget: unknown }): void => {
+    hover.onHoverIn();
+    shown.onHoverIn(event);
+  };
+  const leave = (): void => {
+    hover.onHoverOut();
+    hideRailTip();
+  };
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => { onPick(source); }} style={frame} {...hover}>
-      <Icon name={icon} size={ICON_SIZE.md} color={palette.sub} />
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => { onPick(source); }} onPressIn={hideRailTip} onHoverIn={enter} onHoverOut={leave} style={frame}>
+      <Icon name={icon} size={ICON_SIZE.lg} color={hovered && !disabled ? palette.link : palette.text} />
     </Pressable>
   );
 }
 
 export function AttachButtons({ disabled, onPick }: { disabled: boolean; onPick: (source: PickSource) => void }): ReactNode {
+  const sources = SOURCE_ORDER.filter((source) => PICK_SOURCES.includes(source));
   return (
     <Row align="center">
-      {SOURCE_ORDER.filter((source) => PICK_SOURCES.includes(source)).map((source) => <AttachButton key={source} source={source} disabled={disabled} onPick={onPick} />)}
+      {sources.map((source, index) => <AttachButton key={source} source={source} pull={index < sources.length - 1} disabled={disabled} onPick={onPick} />)}
     </Row>
   );
 }
@@ -71,7 +94,7 @@ function PickedChip({ file, onRemove }: { file: PickedFile; onRemove: () => void
 export function PickedChips({ files, onRemove }: { files: readonly PickedFile[]; onRemove: (key: string) => void }): ReactNode {
   if (files.length === 0) return null;
   return (
-    <Row wrap gap={8}>
+    <Row wrap gap={8} padding={{ bottom: 4 }}>
       {files.map((file) => <PickedChip key={file.key} file={file} onRemove={() => { onRemove(file.key); }} />)}
     </Row>
   );

@@ -1,7 +1,10 @@
 import { CHAT_EFFORTS, isChatEffort, type ChatEffort } from '@metro-labs/core/chat';
+import type { ModelSettings } from '@metro-labs/client/api/model';
+import type { EffortLevel } from '@metro-labs/client/api/model-route';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import { readItem, writeItem } from '@metro-labs/client/platform';
+import { EFFORT_WORD } from './model-words.js';
 
 const CHAT_EFFORT_SINCE = '0.1.0-beta.344';
 const KEY = 'metro.chat.effort:';
@@ -14,7 +17,9 @@ export const effortWord = (effort: EffortChoice): string => (effort === null ? '
 
 export const EFFORT_CHOICES: readonly EffortChoice[] = [null, ...CHAT_EFFORTS];
 
-export const effortItem = (effort: EffortChoice, technical: boolean): string => (effort === null && technical ? "Default: the Gateway's main-thread level" : effortWord(effort));
+export const mainEffortOf = (settings: ModelSettings | undefined): EffortLevel | null => settings?.effort?.main ?? null;
+
+export const effortItem = (effort: EffortChoice, main: EffortLevel | null): string => (effort === null && main !== null ? `Default: ${EFFORT_WORD[main]}` : effortWord(effort));
 
 export const effortButton = (effort: EffortChoice): string => `${effortWord(effort)} effort`;
 

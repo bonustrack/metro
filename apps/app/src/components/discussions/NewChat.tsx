@@ -120,7 +120,7 @@ interface StartBoxProps {
 
 function StartBox({ server, status, onSend }: StartBoxProps): ReactNode {
   const gate = chatGate(server, status);
-  return <Composer placeholder={askWords(server)} waiting={false} locked={gate.kind === 'wait'} blocked={gate.kind === 'closed' ? gate.why : null} rows={HOME_ROWS} attach={gate.kind === 'open' && filesAllowed(status)} autoFocus onSend={onSend} />;
+  return <Composer placeholder={askWords(server)} waiting={false} locked={gate.kind === 'wait'} blocked={gate.kind === 'closed' ? gate.why : null} rows={HOME_ROWS} attach={gate.kind === 'open' && filesAllowed(status)} autoFocus keepUntilSent onSend={onSend} />;
 }
 
 function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undefined }): ReactNode {
