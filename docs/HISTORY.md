@@ -1,5 +1,9 @@
 # Metro history
 
+## 2026-12-02: No Claude model list typed by hand
+
+`KNOWN_CLAUDE` (six Claude models typed in `apps/api/src/models/provider-lists.ts`) stood in when Anthropic refused to list the models of a Claude subscription, or when an Anthropic connection had no key. It was the last hand-typed model list, left from the time a box's own Claude login could not be asked. Less: "lets remove KNOWN_CLAUDE then", so that Anthropic behaves like every other provider. Now a refusal uses the last list Anthropic gave that connection (`ListCache`), else the page shows the error and the admin types the model id. Not checked with a real token: whether Anthropic lists models for a `claude setup-token` token. If it does not, a subscription connection shows the error, and the fix is a list taken from another Anthropic connection, not a typed one. The same day the Codex list started keeping OpenAI's `display_name` instead of the id.
+
 ## 2026-12-02: Calibre everywhere, no monospace left
 
 Tool and parameter names and the word to type in a confirmation used the platform monospace font (`MONO` in `lib/style.ts`), the one exception to "Calibre only". Less saw it on the tool calls of a chat, then asked for Calibre everywhere. `MONO` is gone: the chat tool calls (now at the size of the messages), the connector pages, the Activity feed, the Run page and the confirmation word are all Calibre. Only the web terminal keeps its own font.

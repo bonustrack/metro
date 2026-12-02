@@ -1,4 +1,3 @@
-import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { ModelConnectionRow } from '@metro-labs/connectors/db/models';
 import { refreshModelConnection, tokenStale } from '@metro-labs/connectors/model-refresh';
@@ -7,7 +6,7 @@ import { modelKey, refreshDeps, type Caller, type ModelsDeps } from './deps.js';
 import { learnCodexVersion } from './codex-version.js';
 import type { ListedModel } from '@metro-labs/connectors/model-lists';
 import { fingerprint } from './list-cache.js';
-import { anthropicModels, bedrockModels, codexModels, geminiModels, KNOWN_CLAUDE, openrouterModels, subscriptionModels } from './provider-lists.js';
+import { anthropicModels, bedrockModels, codexModels, geminiModels, openrouterModels, subscriptionModels } from './provider-lists.js';
 import { routewayModels } from '@metro-labs/connectors/model-lists';
 
 const signedOut = (name: string): ApiError => new ApiError(`This ${name} connection is signed out. Sign in again on the Gateway page.`, 400);
@@ -41,18 +40,12 @@ async function codexList(deps: ModelsDeps, key: Buffer, row: ModelConnectionRow)
   return deps.lists.get(`codex:${row.id}:${secret.method}:${fingerprint(who)}:${version}`, () => codexModels(secret, version, deps.fetch));
 }
 
-async function subscriptionList(deps: ModelsDeps, row: ModelConnectionRow, token: string): Promise<ListedModel[]> {
-  try {
-    return await deps.lists.get(`claude:${row.id}:${fingerprint(token)}`, () => subscriptionModels(token, deps.fetch));
-  } catch (err) {
-    log.warn({ owner: row.owner, connection: row.id, err: errMsg(err) }, 'models: Anthropic would not list the models of a Claude subscription, so the known Claude models are offered');
-    return KNOWN_CLAUDE;
-  }
-}
-
 async function anthropicList(deps: ModelsDeps, row: ModelConnectionRow, secret: ModelSecret | null): Promise<ListedModel[]> {
-  if (secret?.kind === 'claude') return subscriptionList(deps, row, secret.token);
-  if (secret?.kind !== 'key') return KNOWN_CLAUDE;
+  if (secret?.kind === 'claude') {
+    const token = secret.token;
+    return deps.lists.get(`claude:${row.id}:${fingerprint(token)}`, () => subscriptionModels(token, deps.fetch));
+  }
+  if (secret?.kind !== 'key') throw new ApiError('Anthropic needs an API key or a Claude subscription token before its models can be listed.', 400);
   const apiKey = secret.apiKey;
   return deps.lists.get(`anthropic:${row.id}:${fingerprint(apiKey)}`, () => anthropicModels(apiKey, deps.fetch));
 }
