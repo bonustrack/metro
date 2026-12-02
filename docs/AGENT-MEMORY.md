@@ -264,9 +264,14 @@ the page's restore.
   link and above its target owned by root and not writable by group or others; never a `node` or
   `bun` found on the agent's `PATH`, whose `~/.local/bin` comes first; with none, the move does not
   run, one line names what was looked for, and nothing is tried again until Metro restarts) to list the folder
-  without following any link and to read files with `O_NOFOLLOW` only when their real folder is
-  inside the old folder, so a file swapped for a link to Metro's own files after the listing is
-  never read. A box whose agent user is missing reads nothing. **Everything the script answers is
+  without following any link and to read files with `O_NOFOLLOW | O_NONBLOCK`, only regular files
+  (checked with `fstat` on the open file) and only when their real folder is inside the old folder,
+  so a file swapped for a link to Metro's own files, or for a FIFO, after the listing is never read
+  and never blocks. Every agent process of the move (the reader, the routine lock, the moves and
+  removals as the agent, `agent-user/agent-async.ts`) is started with an async `spawn`, `/bin/sh` by
+  its absolute path with `PATH=/usr/bin:/bin`, a timeout that kills it and byte caps enforced while
+  the output streams, so the daemon never waits on the agent; and a move or a cleanup never starts
+  while another is in flight. A box whose agent user is missing reads nothing. **Everything the script answers is
   treated as hostile**: every path must be relative, with no empty, `.` or `..` part, no control
   character or backslash, 4,096 characters at most, and every place metro writes (the backup,
   `memory-not-moved`) must stay inside its root once resolved (`within` in `old-folder.ts`); one bad
