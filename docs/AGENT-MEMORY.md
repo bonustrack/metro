@@ -105,6 +105,69 @@ Agent routes (signed `MetroAgent`, the agent's own memory only):
    routine, the one-time move. One box first.
 3. **Cleanup** once every box moved: the box's memory routes and the old page paths.
 
+## What step 1 built (2026-12-02)
+
+Built: migration `0042_agent_memory` (`memory_notes`, `memory_revisions`, `memory_imports` and the
+sequence `memory_notes_seq`), the store (`apps/api/src/db/memory.ts`), the page and agent routes
+(`apps/api/src/memory/`), the path rules (`@metro-labs/core/memory-path`) and the set hash
+(`@metro-labs/core/memory-set`) the box will share, the client (`@metro-labs/client/api/agent-memory`)
+and the page (`apps/app/src/components/Memory.tsx`, `components/memory/`). Routes and shapes are in
+`docs/rules/HTTP-API.md`, the pages in `docs/rules/APP.md`. Where it differs from the plan:
+
+- **The tables are `apps/api`'s**, like skills and chats: only api.metro.box reads them. When memory
+  for agents without a server reaches mcp.metro.box, the table definitions move to
+  `packages/connectors` with no migration.
+- **More columns**: `memory_notes.seq` (from one Postgres sequence, taken under the agent's lock, so
+  it only grows and is never reused), `memory_revisions.deleted` (a deletion has no `content` and no
+  `sha256`), and `memory_imports` holds the owner, the import answer sealed (it names refused paths)
+  and the two counts.
+- **`<note>` in the page routes is the note id**; the list gives each note's id and path.
+- **"Moved" is the import**: until `memory/import` ran, the list answers `moved: false` and every
+  write, from the page or the agent, answers 409. The page needs no `olderThan` gate: it follows
+  `moved`, and only a box on the step 2 release imports.
+- **One note per path, live or deleted.** A write at a deleted note's path is a new version of that
+  note. A move is a version (the same text), so the note keeps its history; onto a deleted note's
+  path, the text becomes that note's newest version and the old path a deletion. The same text
+  makes no new version.
+- **Old versions are also capped at 20,000 an agent**, so a small note rewritten in a loop cannot
+  fill rows either. "Oldest" means replaced longest ago (the time of the next version), so a note
+  deleted today keeps its last text even if it was written months ago. A deleted note with no
+  version left goes too.
+- **The agent routes**: `delete {path, revision?}`, `move {path, to, revision?}`, and every write
+  takes `kind: 'agent' | 'routine'` (the daemon says which; default `agent`). Each answers the note in
+  the sync shape, with its text, but not its `seq`: the box syncs after a write rather than move its
+  cursor.
+- **`sync {have}` takes a `seq`, not a hash**: the answer has the set hash (SHA-256 of the JSON of
+  `[[path, sha256]...]` sorted by path, live notes only, which the box can compute from its folder
+  alone), the changes since `have` in `seq` order (with `have` 0, the live notes only), 8 MiB of
+  text per answer with `more`, and the `seq` to send next. A box whose copy's hash differs asks
+  with 0.
+- **The import** takes `{notes: [{path, text} | {path, size}]}`: a note the box knows is too big
+  can be sent without its text. `MEMORY.md` first, then by path, each note that still fits is kept;
+  refused (with a reason): not a note path, listed twice, over 1 MiB, no text, past 5,000 notes,
+  past 24 MiB. 20,000 entries and a 48 MiB body at most.
+- **An agent moved to another organization keeps its memory** (Less, 2026-12-02; it was first
+  dropped like its chats). In the move's transaction (`moveAgentRows` in `db/servers.ts`, which
+  calls `moveAgentMemory` in `apps/api/src/memory/move.ts`), every path, every version's text and
+  the import answer are opened with the old owner's additional data and sealed again for the new
+  owner, `path_hash` is computed again for the new owner, and `owner` changes on every memory row;
+  `seq` and the revisions stay, nothing is written in the clear. A row that does not open fails the
+  whole move (500, nothing moved, the agent stays where it was); without `METRO_CONNECTORS_KEY` a
+  move of an agent that has memory is refused with the usual 503, and an agent with no memory
+  moves as before.
+- **The page** has no New note (the agent writes them); an old version opens below the list on the
+  note page rather than at an address of its own; deleted notes are listed at the root of Notes.
+
+Open questions for step 2:
+
+- After a move to another organization the box gets `agent_key_missing` and enrolls again; it finds
+  its memory still there (`moved: true`, the same set hash), so it only needs to keep its copy.
+- The memory tools answer 409 until the import ran: if the import fails at boot (network, a 5xx),
+  should the daemon keep the old folder writable, or refuse memory writes until it works?
+- How the daemon tells `routine` from `agent` (the routine's MCP server is its own, so the daemon can
+  mark its calls).
+- Where the box keeps its `seq` cursor and manifest (Metro's folder, like `org-skills.json`).
+
 ## Not covered here
 
 - Memory for agents without a server (tools on mcp.metro.box), shared organization memory,

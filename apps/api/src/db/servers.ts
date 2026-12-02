@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { ApiError } from '@metro-labs/http/api-error';
 import { isRecord } from '@metro-labs/core/is-record';
-import { getDb } from './client.js';
+import { getDb, type Database } from './client.js';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import { newId, parseId } from '@metro-labs/core/ids';
 import { agents, awsConnections, awsExternalIds } from './schema.js';
@@ -309,26 +309,31 @@ async function assertAdminOf(directory: Pick<Directory, 'userOrganizations'>, se
   if (target.role !== 'admin') throw new ServerListError('you need the admin role in that organization too', 403);
 }
 
-async function changeOwner(id: string, from: string, to: string): Promise<ServerEntry> {
+export type CarryMemory = (tx: Database, agent: string, from: string, to: string) => Promise<void>;
+
+export async function moveAgentRows(tx: Database, id: string, from: string, to: string, carry: CarryMemory): Promise<Row[]> {
+  const moved = await tx
+    .update(agents)
+    .set({
+      owner: to,
+      instanceId: sql`case when ${agents.awsConnection} is null then ${agents.instanceId} end`,
+      launchRegion: sql`case when ${agents.awsConnection} is null then ${agents.launchRegion} end`,
+      awsConnection: null,
+    })
+    .where(and(eq(agents.id, id), eq(agents.owner, from)))
+    .returning(columns);
+  if (moved.length > 0) {
+    await leaveOrganization(tx, id);
+    await dropAgentChats(tx, id);
+    await dropAgentSkills(tx, id);
+    await carry(tx, id, from, to);
+  }
+  return moved;
+}
+
+async function changeOwner(id: string, from: string, to: string, carry: CarryMemory): Promise<ServerEntry> {
   try {
-    const rows = await getDb().transaction(async (tx) => {
-      const moved = await tx
-        .update(agents)
-        .set({
-          owner: to,
-          instanceId: sql`case when ${agents.awsConnection} is null then ${agents.instanceId} end`,
-          launchRegion: sql`case when ${agents.awsConnection} is null then ${agents.launchRegion} end`,
-          awsConnection: null,
-        })
-        .where(and(eq(agents.id, id), eq(agents.owner, from)))
-        .returning(columns);
-      if (moved.length > 0) {
-        await leaveOrganization(tx, id);
-        await dropAgentChats(tx, id);
-        await dropAgentSkills(tx, id);
-      }
-      return moved;
-    });
+    const rows = await getDb().transaction((tx) => moveAgentRows(tx, id, from, to, carry));
     const row = rows[0];
     if (row === undefined) throw missing();
     return entryOf(row);
@@ -338,11 +343,11 @@ async function changeOwner(id: string, from: string, to: string): Promise<Server
   }
 }
 
-export async function moveServerForOwner(session: Session, rawId: string, body: unknown, directory: Pick<Directory, 'userOrganizations'>): Promise<ServerEntry> {
+export async function moveServerForOwner(session: Session, rawId: string, body: unknown, directory: Pick<Directory, 'userOrganizations'>, carry: CarryMemory): Promise<ServerEntry> {
   const id = idOf(rawId);
   const { from, to } = moveTarget(session, body);
   await assertAdminOf(directory, session, to);
-  return changeOwner(id, from, to);
+  return changeOwner(id, from, to, carry);
 }
 
 export async function deleteServerForOwner(session: Session, rawId: string): Promise<{ id: string; host: string | null }> {
