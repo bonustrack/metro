@@ -158,11 +158,17 @@ function codexHeaders(secret: CodexSecret): Record<string, string> {
   return { ...plain, 'chatgpt-account-id': secret.accountId ?? '', originator: 'codex_cli_rs', 'user-agent': userAgent(), 'openai-beta': 'responses=experimental', 'session-id': randomUUID() };
 }
 
+function codexEntry(entry: unknown): ListedModel[] {
+  if (!isRecord(entry) || (entry.visibility ?? 'list') !== 'list' || stringOf(entry.slug) === '') return [];
+  const id = stringOf(entry.slug);
+  return [{ id, name: stringOf(entry.display_name).trim() || id }];
+}
+
 export async function codexModels(secret: CodexSecret, version: string, fetchImpl: FetchLike): Promise<ListedModel[]> {
   const url = secret.method === 'chatgpt' ? `${OPENAI_API}/models` : `${CODEX_BACKEND}/models?client_version=${version}`;
   const body = await getJson(fetchImpl, url, codexHeaders(secret), 'OpenAI', 'for this ChatGPT plan');
   const models: unknown[] = Array.isArray(body.models) ? body.models : [];
-  return models.filter(isRecord).flatMap((m) => ((m.visibility ?? 'list') === 'list' && stringOf(m.slug) !== '' ? [{ id: stringOf(m.slug), name: stringOf(m.slug) }] : []));
+  return models.flatMap(codexEntry);
 }
 
 export async function geminiModels(account: GeminiAccount, fetchImpl: FetchLike): Promise<ListedModel[]> {
