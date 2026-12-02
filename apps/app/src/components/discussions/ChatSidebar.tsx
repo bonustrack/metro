@@ -11,7 +11,7 @@ import { Icon, type IconName } from '../Icon.js';
 import { PaneResizeHandle } from '../shell/PaneResizeHandle.js';
 import { useHover } from '../ui/hover.js';
 import { side } from '../ui/edges.js';
-import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
+import { AVATAR_SIZE, CHAT_TOP_BAR, ICON_SIZE } from '../ui/sizes.js';
 import type { AgentFace } from './ChatMessages.js';
 import { ChatEffortPicker, ModelName, useChatModel } from './ComposerControls.js';
 import { WorkerMark } from './WorkerView.js';
@@ -22,7 +22,7 @@ import { chatSidebarWidth } from '../../lib/pane-width.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
 import { hoverColor } from '../../lib/theme.js';
 
-const PINNED = webOnly({ position: 'sticky', top: 0, height: '100vh', zIndex: 2 });
+const PINNED = webOnly({ position: 'sticky', top: CHAT_TOP_BAR, height: `calc(100vh - ${String(CHAT_TOP_BAR)}px)`, zIndex: 2 });
 const SCROLL = webOnly({ overflowY: 'auto', minHeight: 0 });
 const MEMBER_ROW = 44;
 
@@ -104,7 +104,7 @@ function Model({ host }: { host: string }): ReactNode {
   const view = useChatModel(host);
   if (view.kind === 'none') return null;
   return (
-    <Section icon="processor" label="Model">
+    <Section icon="brain" label="Model">
       <Row align="center" gap={8}>
         <ModelName view={view} />
       </Row>

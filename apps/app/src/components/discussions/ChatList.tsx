@@ -45,8 +45,8 @@ function Trailing({ chat, selected }: { chat: Chat; selected: boolean }): ReactN
   const activity = selected && chat.activity === 'unread' ? null : chat.activity;
   return (
     <Row align="center" gap={8}>
-      {activity === null ? null : <ActivityDot activity={activity} />}
       <Text size="3xs" color="secondary">{listTime(chat.updatedAt)}</Text>
+      {activity === null ? null : <ActivityDot activity={activity} />}
     </Row>
   );
 }

@@ -60,7 +60,7 @@ export function AdminPane({ selection }: { selection: AdminSelection }): ReactNo
     <ListPane title="Admin">
       <Column>
         <PaneRow id="overview" title="Overview" line="Totals and sign-ups" icon="viewGrid" active={active} />
-        <PaneRow id="agents" title="Agents" line="Status, model and version" icon="robot" count={agents?.length} active={active} />
+        <PaneRow id="agents" title="Agents" line="Status, model and version" icon="aiBot" count={agents?.length} active={active} />
         <PaneRow id="users" title="Users" line={waiting === 0 ? 'Everyone who signed in' : `${String(waiting)} waiting for you`} icon="users" count={users?.length} active={active} />
         <PaneRow id="organizations" title="Organizations" line="Agents and members" icon="officeBuilding" count={organizations?.length} active={active} />
       </Column>
