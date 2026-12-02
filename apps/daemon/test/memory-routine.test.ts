@@ -95,22 +95,25 @@ describe('the daily memory job on a box', () => {
     }
   });
 
-  test("once the memory moved to Metro, the agent's own memory job is kept as a comment and Metro's routine runs instead", () => {
+  test("once the memory moved to Metro, an own job that writes the old memory folder is kept as a comment and Metro's routine runs", () => {
+    const folder = `${home}/.claude/projects/-home-agent/memory`;
+    const writer = `30 2 * * * cd /home/agent && claude -p "tidy the notes" --add-dir ${folder}`;
     const shell = '0 1 * * * /bin/bash /home/agent/bin/memory-upkeep.sh';
-    const claude = '30 2 * * * cd /home/agent && claude -p "update memory"';
-    const initial = `*/5 * * * * /home/agent/check.sh\n${shell}\n${claude}\n`;
+    const unrelated = '*/10 * * * * free -m >> /home/agent/logs/memory.log';
+    const initial = `*/5 * * * * /home/agent/check.sh\n${writer}\n${shell}\n${unrelated}\n`;
     const runner = cron(initial);
     expect(ensureMemoryJob(true, deps(runner)).state).toBe('own');
     expect(runner.writes()).toBe(0);
-    expect(ensureMemoryJob(true, deps(runner, true))).toEqual({ state: 'scheduled', job: null });
+    const moved = { ...deps(runner, true), oldFolder: folder };
+    expect(ensureMemoryJob(true, moved)).toEqual({ state: 'scheduled', job: null });
     const line = cronLine(user);
-    const taken = `*/5 * * * * /home/agent/check.sh\n# replaced by memory-routine: ${shell}\n# replaced by memory-routine: ${claude}\n# metro memory routine: begin\n${line}\n# metro memory routine: end\n`;
+    const taken = `*/5 * * * * /home/agent/check.sh\n# replaced by memory-routine: ${writer}\n${shell}\n${unrelated}\n# metro memory routine: begin\n${line}\n# metro memory routine: end\n`;
     expect(runner.tab()).toBe(taken);
     expect(existsSync(launcherPath(user))).toBe(true);
-    expect(ensureMemoryJob(true, deps(runner, true))).toEqual({ state: 'scheduled', job: null });
+    expect(ensureMemoryJob(true, moved)).toEqual({ state: 'scheduled', job: null });
     expect(runner.writes()).toBe(1);
     expect(runner.tab()).toBe(taken);
-    expect(ensureMemoryJob(false, deps(runner, true))).toEqual({ state: 'off', job: null });
+    expect(ensureMemoryJob(false, moved)).toEqual({ state: 'off', job: null });
     expect(runner.tab()).toBe(initial);
   });
 
