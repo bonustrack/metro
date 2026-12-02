@@ -168,7 +168,7 @@
     },
     "packages/cli": {
       "name": "@stage-labs/metro",
-      "version": "0.1.0-beta.348",
+      "version": "0.1.0-beta.349",
       "bin": {
         "metro": "dist/cli.js",
       },
