@@ -16,7 +16,7 @@ const agent = (id: string, input: Record<string, unknown> | string, extra: Parti
   ...extra,
 });
 
-const reply = (id: string, parts: ChatPart[]): ChatMessage => ({ id, seq: 1, role: 'assistant', author: null, replyTo: null, at: 1, text: null, files: [], reply: { parts, state: 'done', error: null, ms: 1 } });
+const reply = (id: string, parts: ChatPart[]): ChatMessage => ({ id, seq: 1, role: 'assistant', author: null, replyTo: null, answeredBy: null, at: 1, text: null, files: [], reply: { parts, state: 'done', error: null, ms: 1 } });
 
 describe('the workers of a chat', () => {
   test('each Agent call is a worker, in order, with its state, its steps and its worker id', () => {

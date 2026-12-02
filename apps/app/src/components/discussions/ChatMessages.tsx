@@ -11,7 +11,8 @@ import { Spinner } from '../Spinner.js';
 import { MessageFiles } from './ChatFiles.js';
 import { PartView, type Answer } from './ChatParts.js';
 import { isOutgoing } from '../../lib/chat-outbox.js';
-import { dayWords, personOf, replyText, sameDay, timeOf, tookWords } from '../../lib/chat-words.js';
+import { answeredIds, dayBreaks } from '../../lib/chat-order.js';
+import { dayWords, personOf, replyText, timeOf, tookWords } from '../../lib/chat-words.js';
 import { copyText } from '../../lib/clipboard.js';
 import { logError } from '../../lib/log.js';
 import { Icon } from '../Icon.js';
@@ -147,6 +148,8 @@ interface ThreadProps {
   keyOf: (id: string) => string;
   people: ChatPerson[];
   agent: AgentFace;
+  live: ReactNode;
+  liveAfter: string | null;
   onAnswer: Answer;
 }
 
@@ -161,21 +164,21 @@ function DayLine({ at }: { at: number }): ReactNode {
   );
 }
 
-export function Thread({ messages, keyOf, people, agent, onAnswer }: ThreadProps): ReactNode {
-  const replied = new Set(messages.flatMap((m) => (m.replyTo === null ? [] : [m.replyTo])));
-  return messages.map((message, index) => {
-    const previous = messages[index - 1];
-    return (
-      <Fragment key={keyOf(message.id)}>
-        {previous === undefined || !sameDay(previous.at, message.at) ? <DayLine at={message.at} /> : null}
-        {message.role === 'user' ? (
-          <UserMessage message={message} author={personOf(people, message.author)} answered={replied.has(message.id)} />
-        ) : (
-          <StoredReply message={message} agent={agent} onAnswer={onAnswer} />
-        )}
-      </Fragment>
-    );
-  });
+export function Thread({ messages, keyOf, people, agent, live, liveAfter, onAnswer }: ThreadProps): ReactNode {
+  const answered = answeredIds(messages);
+  const breaks = dayBreaks(messages);
+  const placed = liveAfter !== null && messages.some((m) => m.id === liveAfter);
+  const liveRow = <Fragment key="live">{live}</Fragment>;
+  const rows: ReactNode[] = [];
+  for (const message of messages) {
+    const key = keyOf(message.id);
+    if (breaks.has(message.id)) rows.push(<DayLine key={`day:${key}`} at={message.at} />);
+    if (message.role === 'user') rows.push(<UserMessage key={key} message={message} author={personOf(people, message.author)} answered={answered.has(message.id)} />);
+    else rows.push(<StoredReply key={key} message={message} agent={agent} onAnswer={onAnswer} />);
+    if (placed && message.id === liveAfter) rows.push(liveRow);
+  }
+  if (!placed) rows.push(liveRow);
+  return rows;
 }
 
 function StoredReply({ message, agent, onAnswer }: { message: ChatMessage; agent: AgentFace; onAnswer: Answer }): ReactNode {

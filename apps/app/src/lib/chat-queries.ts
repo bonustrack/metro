@@ -84,12 +84,6 @@ export async function sendChatMessage(client: QueryClient, id: string, text: str
   return sent.message;
 }
 
-export function unanswered(messages: readonly ChatMessage[]): ChatMessage | null {
-  const last = messages.at(-1);
-  if (last?.role !== 'user') return null;
-  return messages.some((m) => m.replyTo === last.id) ? null : last;
-}
-
 export const useBoxStatus = (host: string | null): ServerStatus | undefined => useServerStatuses(host === null ? [] : [host])[0]?.data;
 
 export type ChatGate = { kind: 'wait' } | { kind: 'open' } | { kind: 'closed'; why: string };

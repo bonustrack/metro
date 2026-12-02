@@ -13,6 +13,7 @@ import { Icon } from '../Icon.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { AttachButtons, PickedChips } from './ComposerFiles.js';
 import { addPicked, type PickedFile } from '../../lib/chat-files.js';
+import { composerAction } from '../../lib/chat-order.js';
 import { sendDraft, type Draft } from '../../lib/chat-outbox.js';
 import { pickChatFiles, releasePicked, usePastedFiles, type PickSource } from '../../lib/chat-pick.js';
 import { queryError } from '../../lib/queries.js';
@@ -42,6 +43,7 @@ interface ComposerProps {
   onSend: (text: string, files: PickedFile[]) => Promise<void>;
   onStop?: () => void;
   stopping?: boolean;
+  sendWhileAnswering?: boolean;
 }
 
 const plainEnter = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean => {
@@ -61,12 +63,14 @@ interface ActionProps {
   onSend: () => void;
   onStop?: () => void;
   stopping: boolean;
+  sendFirst: boolean;
 }
 
-function Action({ filled, ready, busy, onSend, onStop, stopping }: ActionProps): ReactNode {
+function Action({ filled, ready, busy, onSend, onStop, stopping, sendFirst }: ActionProps): ReactNode {
   const palette = useKitPalette();
-  if (onStop !== undefined) return <Button variant="primary" size="md" uniform pill accessibilityLabel="Stop" disabled={stopping} onPress={onStop} icon={<StopSquare />} />;
-  if (!filled) return null;
+  const shown = composerAction(onStop !== undefined, filled, sendFirst);
+  if (shown === 'stop') return <Button variant="primary" size="md" uniform pill accessibilityLabel="Stop" disabled={stopping} onPress={onStop} icon={<StopSquare />} />;
+  if (shown === 'none') return null;
   return (
     <Button
       variant="primary"
@@ -269,7 +273,7 @@ export function Composer(props: ComposerProps): ReactNode {
     <Frame docked={docked} notes={<Notes refused={picked.refused} failed={sending.failed} pad={docked ? 14 : 0} />}>
       <Box
         field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} onEnter={send} />}
-        action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} />}
+        action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
         attach={attach ? <AttachButtons disabled={sending.busy} onPick={picked.pick} /> : null}
         chips={<PickedChips files={files} onRemove={picked.remove} />}
         flat={docked}

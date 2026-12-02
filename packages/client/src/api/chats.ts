@@ -27,6 +27,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   author: string | null;
   replyTo: string | null;
+  answeredBy: string | null;
   at: number;
   text: string | null;
   files: ChatFile[];
@@ -88,6 +89,7 @@ export function toChatMessage(value: unknown): ChatMessage {
     role,
     author: filled(value.author),
     replyTo: filled(value.replyTo),
+    answeredBy: role === 'user' ? filled(value.answeredBy) : null,
     at: num(value.at),
     text: role === 'user' && typeof value.text === 'string' ? value.text : null,
     files: role === 'user' ? filesOf(value.files) : [],

@@ -58,12 +58,12 @@ describe('the effort picker', () => {
   });
 });
 
-const done = (): TurnView => ({ seq: 1, delivery: 'saved', events: [], parts: null, done: true, state: 'done', error: null });
+const done = (): TurnView => ({ seq: 1, delivery: 'saved', events: [], parts: null, done: true, state: 'done', error: null, answers: null, queued: null });
 
 async function startWith(message: string, effort: EffortChoice): Promise<(ChatEffort | undefined)[]> {
   const sent: (ChatEffort | undefined)[] = [];
   const api: TurnApi = {
-    send: (_host, _ticket, _text, chosen) => { sent.push(chosen); return Promise.resolve('t'); },
+    send: (_host, _ticket, _text, chosen) => { sent.push(chosen); return Promise.resolve({ turn: 't', queued: false }); },
     poll: () => Promise.resolve(done()),
     stop: () => Promise.resolve(),
     renew: () => Promise.resolve('view'),

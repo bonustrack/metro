@@ -44,6 +44,7 @@ export function outgoingMessage(author: string | null, text: string, files: read
     role: 'user',
     author,
     replyTo: null,
+    answeredBy: null,
     at,
     text,
     files: files.map((file, index) => ({ id: `${id}_${String(index)}`, name: file.name, type: file.type, size: file.size })),

@@ -155,7 +155,8 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   api.metro.box for a new send ticket for the same message.
 - `POST /api/chat/turns/<message>/events {ticket, after}` waits up to 25 s for something new and
   answers the events after `after`, or a snapshot of the parts when `after` is older than what is
-  kept. `/stop` and `/answer {approval, allow}` write to the process.
+  kept, or at once with a snapshot when `after` is past the newest event (the page's first read uses
+  that, see Messages sent while the agent answers). `/stop` and `/answer {approval, allow}` write to the process.
 - The reply that is saved is fitted to 400,000 UTF-8 bytes (tool output shrinks first), under the
   seal limit and the agent route's body limit. The daemon never logs a reply or the process's
   stderr, only its own `metro chat:` lines.
@@ -220,6 +221,48 @@ agent finishes its current answer, then answers everything sent meanwhile togeth
   one reply. Its stdin lines may be 5 MiB (20 messages).
 - An older box keeps refusing a second turn in a chat with 409; the page offers sending during a
   reply only to boxes new enough.
+- **The page** (2026-12-02; `lib/chat-order.ts`, `lib/chat-handover.ts`, `lib/chat-conversation.ts`).
+  For a live box on `0.1.0-beta.349` or later (`queueAllowed`, `CHAT_QUEUE_SINCE`; an unknown
+  version counts as new), while the agent answers the composer shows Send when something is typed or
+  attached and Stop when it is empty, and Send is never held: the message shows at once as Sending,
+  like any send. An older box keeps the composer of before (Stop while a reply runs, Send held until
+  the reply is saved).
+  - **Order** (`threadOrder`): every reply sits right under the last message it answers (the last
+    person's message whose `answeredBy` is that reply, else its `replyTo`), and the messages that
+    waited stay in the order they were sent above it, so a stopped reply that covers dropped messages
+    sits under the last of them. A reply whose message is not on the page stays where it is. A day
+    line shows only where a later day starts (`dayBreaks`).
+  - **The live reply** shows under the last message of its turn's `answers` (`liveAnchor`), and a
+    message sent meanwhile lands below it. Until the box has said, it sits under the last unanswered
+    message seen when the watch began (kept for that watch, so a message sent meanwhile does not move
+    it), or under the page's own message while the page hands it over. The first read of a reply asks
+    with an `after` past any sequence number, so the box answers at once with a snapshot of the parts
+    and its `answers` instead of waiting for the next event (`TurnWatch`, `FIRST_READ`). When the reply
+    is saved, the re-read puts it where the live reply was, so nothing moves.
+  - **What the page watches** (`pendingRun`): the person's messages after the last answered one (a
+    message counts as answered with `answeredBy`, or when a reply's `replyTo` names it). The watch
+    follows the first of them; one the box lost (404 and not handed over within 30 s, a hand-over that
+    failed, or a reply that could not be saved) is passed over while a later message exists, so the
+    watch follows what runs. An older message left unanswered before an answered one is no longer
+    pending.
+  - **Hand-over** (`useHandOver`, `handQueued`): every later message this page sent is handed to the
+    box at once, one at a time per chat and in order (`inOrder`; a hand-over still running after 2
+    minutes no longer holds the next one), its files first, since the box refuses an upload (409) for a
+    message it already holds and starts a waiting message with the files that arrived. The answer
+    `{turn, queued: true}` counts as accepted. A hand-over that fails is left for the watch, which hands
+    it over itself when that message comes up, and nothing after it is handed meanwhile.
+  - **A message that waits** shows as a plain sent message, with no label: it sits below the live
+    reply, which says enough. Only when the watched message itself waits (the box already answers 3
+    chats) does the reply row read "Waiting for the agent to finish another chat.", with Stop.
+  - **A message the box knew and no longer has** (404 after the box listed it): the page reads the
+    chat again, then shows it as not answered.
+  - **Try again** shows only on the last unanswered message, and only when nothing runs or waits in
+    the chat; on a box with the queue it asks metro.box for a send ticket for every unanswered message
+    of that run and hands them over in order ("The agent has not answered these messages."). An older
+    box gets only the last one again, as before. A watch that lost the box still offers Try again where
+    it is, since that only watches again.
+  - **After Stop** the page reads the chat again as soon as the box took the stop, and again once the
+    stopped reply is saved, so nothing looks busy.
 
 ## Files on the agent's server (`apps/daemon/src/chat/files*.ts`)
 
@@ -351,9 +394,9 @@ agent finishes its current answer, then answers everything sent meanwhile togeth
   never wipes it.
 - The page gates the composer on the box: no server, offline, stopped, updating, or older than
   `CHAT_SINCE` (`0.1.0-beta.341`). The field is locked, with its usual placeholder, until the box's
-  status is known (`chatGate` in `lib/chat-queries.ts`). Send stays off while a reply runs, and until the box says the finished reply is saved on
+  status is known (`chatGate` in `lib/chat-queries.ts`). On a box older than `0.1.0-beta.349`, Send stays off while a reply runs, and until the box says the finished reply is saved on
   metro.box (`replyHolds` in `lib/chat-turn.ts`), so a follow-up never lands before the reply it
-  follows. While the page does not know yet whether a reply runs, the reply shows a placeholder line,
+  follows; a newer box takes it while the agent answers (see Messages sent while the agent answers). While the page does not know yet whether a reply runs, the reply shows a placeholder line,
   never Thinking or Stop. A 409 from metro.box on a new message (21 messages already wait) shows
   under the composer like any failed send, puts the typed text back, and re-reads the chat. After every
   send the page re-reads the chat, so a reply saved just before it is never dropped from the page.
@@ -386,7 +429,7 @@ agent finishes its current answer, then answers everything sent meanwhile togeth
   large text, + for files and the picture button for photos at the bottom left (Stage's `ComposerBtn`:
   38 px round, 24 px icons that turn white under the pointer, Stage's tooltips Attach and Image, the
   + pulled 12 px towards the picture button), and at the bottom right a round send button only when there is something to send
-  (spinning while a send is under way), the stop button while a reply runs, else nothing. The home's composer has the same inside, in a rounded box. Every
+  (spinning while a send is under way), the stop button while a reply runs (on a box with the queue, only while nothing is typed), else nothing. The home's composer has the same inside, in a rounded box. Every
   message, the person's and the agent's, is a row like Stage's: picture (24 px, Stage's messenger
   `sm`), name, time, then the text. A person's picture is the one they uploaded, else the one their
   sign-in gave (`peopleOf`: `coalesce(avatar, picture)`, as the members list; before 2026-12-01 a chat

@@ -114,6 +114,10 @@ describe('the chat routes', () => {
     const view = ticketOf({ act: 'view', message: null, digest: null });
     const read = await post('/api/chat/turns/msg00000001/events', { ticket: view, after: 0 });
     expect(await read.json()).toMatchObject({ seq: 1, done: false, events: [{ t: 'part', n: 0 }] });
+    const opened = Date.now();
+    const snapshot = await post('/api/chat/turns/msg00000001/events', { ticket: view, after: Number.MAX_SAFE_INTEGER });
+    expect(await snapshot.json()).toMatchObject({ seq: 1, done: false, events: [], parts: [{ type: 'text', text: 'Hi' }] });
+    expect(Date.now() - opened).toBeLessThan(1000);
     const otherChat = ticketOf({ act: 'view', message: null, digest: null, chat: 'chat0000002' });
     expect((await post('/api/chat/turns/msg00000001/events', { ticket: otherChat, after: 0 })).status).toBe(404);
     expect((await post('/api/chat/turns/nope/events', { ticket: view, after: 0 })).status).toBe(404);
