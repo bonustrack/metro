@@ -1,16 +1,17 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { isMemoryPath, MEMORY_INDEX } from '@metro-labs/core/memory-path';
-import { readFileSync as readAgentText, realpathSync } from '../agent-user/agent-fs.js';
+import { realpath } from 'node:fs/promises';
+import { moveIntoHome, peekAsAgent } from '../agent-user/agent-async.js';
 import { readTree, safeRelative, TreeRefused, TreeTooLarge, walkTree, type TreeEntry } from '../agent-user/agent-tree.js';
 import { sha256Of } from './home.js';
-import { moveIntoHome } from '../agent-user/home-fs.js';
 import type { ImportEntry } from './api.js';
 
 const FILES_MAX = 20_000;
 const BYTES_MAX = 64 * 1024 * 1024;
 const NOTE_MAX = 1024 * 1024;
 const TEXT_BUDGET = 40 * 1024 * 1024;
+const SETTINGS_MAX = 1024 * 1024;
 
 export interface OldFolder {
   path: string;
@@ -33,9 +34,11 @@ export function utf8(bytes: Uint8Array): string | null {
   }
 }
 
-function customDir(claude: string, home: string): string | null {
+async function customDir(claude: string, home: string): Promise<string | null> {
   try {
-    const settings: unknown = JSON.parse(readAgentText(join(claude, 'settings.json'), 'utf8'));
+    const file = await peekAsAgent(join(claude, 'settings.json'), SETTINGS_MAX);
+    if (file === null) return null;
+    const settings: unknown = JSON.parse(file.text);
     const dir = typeof settings === 'object' && settings !== null ? (settings as { autoMemoryDirectory?: unknown }).autoMemoryDirectory : undefined;
     if (typeof dir !== 'string' || dir.trim() === '') return null;
     const given = dir.trim();
@@ -46,19 +49,19 @@ function customDir(claude: string, home: string): string | null {
   }
 }
 
-function realHome(home: string): string {
+async function realHome(home: string): Promise<string> {
   try {
-    return realpathSync(home);
+    return await realpath(home);
   } catch {
     return home;
   }
 }
 
-export const projectOf = (home: string): string => realHome(home).replace(/[^A-Za-z0-9]/g, '-');
+const projectOf = async (home: string): Promise<string> => (await realHome(home)).replace(/[^A-Za-z0-9]/g, '-');
 
-export function oldFolderOf(claude: string, home: string): OldFolder {
-  const custom = customDir(claude, home);
-  const project = projectOf(home);
+export async function oldFolderOf(claude: string, home: string): Promise<OldFolder> {
+  const custom = await customDir(claude, home);
+  const project = await projectOf(home);
   if (custom !== null) return { path: custom, project, removable: false };
   return { path: join(claude, 'projects', project, 'memory'), project, removable: true };
 }
@@ -71,25 +74,25 @@ export interface Walk {
   entries: TreeEntry[];
 }
 
-function listed(folder: string): TreeEntry[] {
+async function listed(folder: string): Promise<TreeEntry[]> {
   try {
-    return walkTree(folder, FILES_MAX) ?? [];
+    return (await walkTree(folder, FILES_MAX)) ?? [];
   } catch (err) {
     if (err instanceof TreeTooLarge || err instanceof TreeRefused) throw new TooLarge(err.message);
     throw err;
   }
 }
 
-export function walkOld(folder: string): Walk {
-  const entries = listed(folder);
+export async function walkOld(folder: string): Promise<Walk> {
+  const entries = await listed(folder);
   const files = entries.filter((entry) => entry.kind === 'file').map(({ path, size }) => ({ path, size }));
   if (files.reduce((sum, file) => sum + file.size, 0) > BYTES_MAX) throw new TooLarge('The memory folder holds more than 64 MiB, so it stays where it is.');
   return { files, links: entries.filter((entry) => entry.kind === 'link').length, entries };
 }
 
-export function readOld(folder: string, files: readonly OldFile[]): Map<string, Buffer> {
+export async function readOld(folder: string, files: readonly OldFile[]): Promise<Map<string, Buffer>> {
   try {
-    return readTree(folder, files, undefined, BYTES_MAX);
+    return await readTree(folder, files, undefined, BYTES_MAX);
   } catch (err) {
     if (err instanceof TreeTooLarge || err instanceof TreeRefused) throw new TooLarge(err.message);
     throw err;
@@ -116,9 +119,9 @@ export interface Snapshot {
   hashes: Map<string, string>;
 }
 
-export function snapshotOld(folder: string, backup: string): Snapshot {
-  const walk = walkOld(folder);
-  const bytes = readOld(folder, walk.files);
+export async function snapshotOld(folder: string, backup: string): Promise<Snapshot> {
+  const walk = await walkOld(folder);
+  const bytes = await readOld(folder, walk.files);
   mkdirSync(backup, { recursive: true, mode: 0o700 });
   chmodSync(backup, 0o700);
   const hashes = new Map<string, string>();
@@ -167,9 +170,9 @@ export function importEntries(backup: string, files: readonly OldFile[]): Import
   });
 }
 
-export function putAway(folder: string, entries: readonly TreeEntry[], target: string): number {
+export async function putAway(folder: string, entries: readonly TreeEntry[], target: string): Promise<number> {
   const moves = entries.map((entry) => [within(folder, entry.path), within(target, entry.path)] as const);
-  for (const [from, to] of moves) moveIntoHome(from, to);
+  for (const [from, to] of moves) await moveIntoHome(from, to);
   return moves.length;
 }
 

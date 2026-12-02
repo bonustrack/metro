@@ -71,10 +71,10 @@ export class AgentMemory {
     return this.move.wanted();
   }
 
-  claim(): boolean {
+  async claim(): Promise<boolean> {
     if (this.deps.chatsRunning() > 0) return false;
     try {
-      this.locked = claimRoutineLock(this.lock);
+      this.locked = await claimRoutineLock(this.lock);
     } catch (err) {
       log.warn({ err: errMsg(err) }, 'agent-memory: the memory routine lock could not be taken');
       this.locked = false;
@@ -82,11 +82,11 @@ export class AgentMemory {
     return this.locked;
   }
 
-  release(): void {
+  async release(): Promise<void> {
     if (!this.locked) return;
     this.locked = false;
     try {
-      releaseRoutineLock(this.lock);
+      await releaseRoutineLock(this.lock);
     } catch (err) {
       log.warn({ err: errMsg(err) }, 'agent-memory: the memory routine lock could not be released');
     }
@@ -98,7 +98,7 @@ export class AgentMemory {
 
   async care(): Promise<void> {
     await this.copy.sync();
-    this.move.finish();
+    await this.move.finish();
     await this.move.repair();
   }
 

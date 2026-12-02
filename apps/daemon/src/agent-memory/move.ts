@@ -2,7 +2,7 @@ import { existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
 import { isMemoryPath } from '@metro-labs/core/memory-path';
-import { removeHome, removeHomeFiles } from '../agent-user/home-fs.js';
+import { removeAsAgent } from '../agent-user/agent-async.js';
 import { MetroApiRefusal } from '../connectors/metro-api.js';
 import type { MemoryApi } from './api.js';
 import type { MemoryCopy } from './copy.js';
@@ -43,6 +43,7 @@ export class MemoryMove {
   private failures = 0;
   private stuck = false;
   private finishError: string | null = null;
+  private busy = false;
   private repairedAt = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly deps: MoveDeps) {
@@ -82,10 +83,10 @@ export class MemoryMove {
     return answered > this.failedAt && this.now() >= this.failedAt + Math.min(BACKOFF_MAX_MS, BACKOFF_MS * 2 ** (this.failures - 1));
   }
 
-  private snapshot(folder: OldFolder): OldFile[] {
+  private async snapshot(folder: OldFolder): Promise<OldFile[]> {
     if (this.record.snapshotAt !== null) return walkBackup(this.deps.backup);
     if (existsSync(this.deps.backup)) renameSync(this.deps.backup, `${this.deps.backup}-${String(this.now())}`);
-    const { walk } = snapshotOld(folder.path, this.deps.backup);
+    const { walk } = await snapshotOld(folder.path, this.deps.backup);
     if (walk.links > 0) log.info({ links: walk.links }, 'agent-memory: links in the memory folder are left out of the move');
     this.save({ ...this.record, snapshotAt: this.now(), folder: folder.path, project: folder.project, removable: folder.removable });
     const removed = removeAsides(this.deps.backup);
@@ -138,10 +139,10 @@ export class MemoryMove {
 
   private async reconcile(folder: string, snapshot: readonly OldFile[]): Promise<Refusal[]> {
     const refused: Refusal[] = [];
-    const walk = walkOld(folder);
+    const walk = await walkOld(folder);
+    const read = await readOld(folder, walk.files);
     const still = new Set(walk.entries.map((entry) => entry.path));
     for (const file of snapshot) if (!still.has(file.path) && isMemoryPath(file.path)) await this.forget(file.path);
-    const read = readOld(folder, walk.files);
     for (const file of walk.files.sort(importOrder)) {
       const bytes = read.get(file.path);
       if (bytes === undefined) continue;
@@ -153,10 +154,24 @@ export class MemoryMove {
     return refused;
   }
 
-  async run(): Promise<boolean> {
+  private async exclusive<T>(idle: T, work: () => Promise<T>): Promise<T> {
+    if (this.busy) return idle;
+    this.busy = true;
     try {
-      const folder = oldFolderOf(this.deps.claude, this.deps.home);
-      const files = this.snapshot(folder);
+      return await work();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  run(): Promise<boolean> {
+    return this.exclusive(false, () => this.attempt());
+  }
+
+  private async attempt(): Promise<boolean> {
+    try {
+      const folder = await oldFolderOf(this.deps.claude, this.deps.home);
+      const files = await this.snapshot(folder);
       const answer = await this.deps.api.importNotes(importEntries(this.deps.backup, files));
       this.save({ ...this.record, answer });
       await this.loaded();
@@ -166,7 +181,7 @@ export class MemoryMove {
       this.save({ ...this.record, moved: true, movedAt: this.now(), refusedAfter });
       log.info({ imported: answer.imported, refused: answer.refused.length + refusedAfter.length }, 'agent-memory: the memory of this agent moved to Metro');
       this.deps.onMoved?.();
-      this.finish();
+      await this.cleanup();
       return true;
     } catch (err) {
       this.failedAt = this.now();
@@ -181,23 +196,27 @@ export class MemoryMove {
     return entry.kind === 'file' && hashes.has(entry.path) && this.deps.copy.noteAt(entry.path)?.sha256 === hashes.get(entry.path);
   }
 
-  private putAwayLeft(folder: string): { kept: number; odd: number } {
-    const { walk, hashes } = snapshotOld(folder, this.deps.backup);
+  private async putAwayLeft(folder: string): Promise<{ kept: number; odd: number }> {
+    const { walk, hashes } = await snapshotOld(folder, this.deps.backup);
     const odd = walk.entries.filter((entry) => entry.kind === 'odd').length;
     const moved = walk.entries.filter((entry) => this.movedNote(entry, hashes));
     const left = walk.entries.filter((entry) => entry.kind !== 'dir' && entry.kind !== 'odd' && !this.movedNote(entry, hashes));
-    const kept = putAway(folder, left, join(this.deps.home, NOT_MOVED_FOLDER));
-    if (odd === 0) removeHome(folder, true);
-    else removeHomeFiles(moved.map((entry) => within(folder, entry.path)));
+    const kept = await putAway(folder, left, join(this.deps.home, NOT_MOVED_FOLDER));
+    if (odd === 0) await removeAsAgent([folder], true);
+    else await removeAsAgent(moved.map((entry) => within(folder, entry.path)), false);
     return { kept, odd };
   }
 
-  finish(): void {
+  finish(): Promise<void> {
+    return this.exclusive(undefined, () => this.cleanup());
+  }
+
+  private async cleanup(): Promise<void> {
     const { moved, cleaned, folder, removable } = this.record;
     if (!moved || cleaned) return;
     try {
       if (folder !== null && removable) {
-        const { kept, odd } = this.putAwayLeft(folder);
+        const { kept, odd } = await this.putAwayLeft(folder);
         if (odd > 0) log.warn({ left: odd }, 'agent-memory: files whose names Metro cannot use stay in the old memory folder, which is kept for them');
         log.info({ notMoved: kept }, "agent-memory: the old memory folder was kept in Metro's folder, and what did not move went to memory-not-moved");
       }

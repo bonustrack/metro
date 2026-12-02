@@ -43,7 +43,7 @@ function fakeSwitch(seen: Seen): SessionSwitch {
     wanted: () => seen.wanted,
     claim: () => {
       seen.calls.push('claim');
-      return seen.claimed;
+      return Promise.resolve(seen.claimed);
     },
     run: () => {
       seen.calls.push('run');
@@ -53,6 +53,7 @@ function fakeSwitch(seen: Seen): SessionSwitch {
     },
     release: () => {
       seen.calls.push('release');
+      return Promise.resolve();
     },
   };
 }
@@ -105,7 +106,7 @@ describe('the memory switch around the session', () => {
   test('a session the move stopped is started again when the move fails too', async () => {
     setAutostart(false, join(dir, 'agents'));
     writeFileSync(running, '');
-    const failing: SessionSwitch = { wanted: () => true, claim: () => true, run: () => Promise.reject(new Error('api down')), release: () => undefined };
+    const failing: SessionSwitch = { wanted: () => true, claim: () => Promise.resolve(true), run: () => Promise.reject(new Error('api down')), release: () => Promise.resolve() };
     await switchStep(deps(), failing, { pollMs: 10 });
     expect(existsSync(running)).toBe(true);
   });
@@ -172,7 +173,7 @@ describe('the memory switch around the session', () => {
     let refusal: unknown = null;
     const sw: SessionSwitch = {
       wanted: () => true,
-      claim: () => true,
+      claim: () => Promise.resolve(true),
       run: () => {
         try {
           spawnChatTurn(() => false);
@@ -181,7 +182,7 @@ describe('the memory switch around the session', () => {
         }
         return Promise.resolve();
       },
-      release: () => undefined,
+      release: () => Promise.resolve(),
     };
     await switchStep(deps(), sw);
     expect(refusal).toMatchObject({ status: 503, message: CHAT_HELD });

@@ -8,9 +8,9 @@ const POLL_MS = 500;
 
 export interface SessionSwitch {
   wanted(): boolean;
-  claim(): boolean;
+  claim(): Promise<boolean>;
   run(): Promise<void>;
-  release(): void;
+  release(): Promise<void>;
 }
 
 export interface SwitchClock {
@@ -98,13 +98,13 @@ export async function switchStep(deps: SessionDeps, sw: SessionSwitch | null, cl
     return;
   }
   if (live && waitsForIdle(deps, now)) return;
-  if (!sw.claim()) return;
+  if (!(await sw.claim())) return;
   holdSessions(MEMORY_MOVING);
   try {
     await switchStopped(deps, sw, live, clock);
   } finally {
     releaseSessions();
-    sw.release();
+    await sw.release();
   }
   startAgain(deps, (clock.now ?? Date.now)());
 }

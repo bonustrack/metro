@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { lstatSync, symlinkSync } from 'node:fs';
 import { readOld, TooLarge, walkOld, within } from '../src/agent-memory/old-folder.ts';
 import { FakeMemoryApi, memoryBox, memoryFor, oldNote, type MemoryBox } from './agent-memory-helper.ts';
@@ -290,7 +291,7 @@ describe('what the move reads, and what it leaves behind', () => {
     expect(existsSync(join(b.backup, 'key.md'))).toBe(false);
   });
 
-  test('a file swapped for a link after the folder was listed is not read through the link', () => {
+  test('a file swapped for a link after the folder was listed is not read through the link', async () => {
     const b = made();
     const secret = join(b.dir, 'secret.txt');
     writeFileSync(secret, 'SECRET');
@@ -299,13 +300,13 @@ describe('what the move reads, and what it leaves behind', () => {
     writeFileSync(join(outside, 'note.md'), 'SECRET IN A FOLDER');
     oldNote(b, 'swap.md', 'plain');
     oldNote(b, 'sub/note.md', 'plain');
-    const walk = walkOld(b.oldFolder);
+    const walk = await walkOld(b.oldFolder);
     expect(walk.files.map((f) => f.path).sort()).toEqual(['sub/note.md', 'swap.md']);
     rmSync(join(b.oldFolder, 'swap.md'));
     symlinkSync(secret, join(b.oldFolder, 'swap.md'));
     rmSync(join(b.oldFolder, 'sub'), { recursive: true });
     symlinkSync(outside, join(b.oldFolder, 'sub'));
-    expect([...readOld(b.oldFolder, walk.files).keys()]).toEqual([]);
+    expect([...(await readOld(b.oldFolder, walk.files)).keys()]).toEqual([]);
   });
 
   test('nothing that did not move is deleted: deep files, links and refused notes go to memory-not-moved, by their path', async () => {
@@ -335,6 +336,40 @@ describe('what the move reads, and what it leaves behind', () => {
   });
 });
 
+describe('a move never runs twice and never waits on the agent', () => {
+  test('a FIFO in the folder is not read, does not stop the move, and is put away as not moved', async () => {
+    const b = made();
+    oldMemory(b);
+    expect(spawnSync('/usr/bin/mkfifo', [join(b.oldFolder, 'pipe.md')]).status).toBe(0);
+    const api = new FakeMemoryApi();
+    const memory = memoryFor(b, api);
+    await memory.copy.sync();
+    let ticks = 0;
+    const timer = setInterval(() => { ticks += 1; }, 2);
+    try {
+      expect(await memory.move.run()).toBe(true);
+    } finally {
+      clearInterval(timer);
+    }
+    expect(ticks).toBeGreaterThan(0);
+    expect(lstatSync(join(b.home, 'memory-not-moved', 'pipe.md')).isFIFO()).toBe(true);
+    expect(existsSync(b.oldFolder)).toBe(false);
+  });
+
+  test('a second run or cleanup while one is in flight does nothing', async () => {
+    const b = made();
+    oldMemory(b);
+    const api = new FakeMemoryApi();
+    const memory = memoryFor(b, api);
+    await memory.copy.sync();
+    const first = memory.move.run();
+    expect(await memory.move.run()).toBe(false);
+    await memory.move.finish();
+    expect(await first).toBe(true);
+    expect(imports(api)).toHaveLength(1);
+  });
+});
+
 describe('names Metro cannot use', () => {
   test('stay in the old folder, which is kept for them; the cleanup finishes and says so once', async () => {
     const b = made();
@@ -351,7 +386,7 @@ describe('names Metro cannot use', () => {
     expect(existsSync(join(b.oldFolder, 'MEMORY.md'))).toBe(false);
     expect(existsSync(join(b.oldFolder, 'entities', 'people', 'ada.md'))).toBe(false);
     expect(readFileSync(join(b.home, 'memory-not-moved', 'big.md'), 'utf8')).toBe(BIG);
-    memory.move.finish();
+    await memory.move.finish();
     expect(readFileSync(join(b.oldFolder, 'tab\tname.md'), 'utf8')).toBe('kept where it is');
   });
 
@@ -377,25 +412,25 @@ describe('names Metro cannot use', () => {
 });
 
 describe('what the move waits for', () => {
-  test('a running memory routine or chat, and takes the routine lock while it moves', () => {
+  test('a running memory routine or chat, and takes the routine lock while it moves', async () => {
     const b = made();
     const api = new FakeMemoryApi();
     const lock = join(b.home, '.metro', 'memory-routine.lock');
     mkdirSync(join(b.home, '.metro'), { recursive: true });
     writeFileSync(lock, String(process.ppid));
     const memory = memoryFor(b, api);
-    expect(memory.claim()).toBe(false);
+    expect(await memory.claim()).toBe(false);
     writeFileSync(lock, String(2 ** 22 + 7));
-    expect(memory.claim()).toBe(true);
+    expect(await memory.claim()).toBe(true);
     expect(readFileSync(lock, 'utf8')).toBe(String(process.pid));
-    memory.release();
+    await memory.release();
     expect(existsSync(lock)).toBe(false);
     let chats = 1;
     const busy = memoryFor(b, api, { chats: () => chats });
-    expect(busy.claim()).toBe(false);
+    expect(await busy.claim()).toBe(false);
     chats = 0;
-    expect(busy.claim()).toBe(true);
-    busy.release();
+    expect(await busy.claim()).toBe(true);
+    await busy.release();
   });
 
   test('nothing moves before the agent is enrolled, or before api.metro.box answered once', async () => {
