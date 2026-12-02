@@ -98,8 +98,11 @@ export async function switchStep(deps: SessionDeps, sw: SessionSwitch | null, cl
     return;
   }
   if (live && waitsForIdle(deps, now)) return;
-  if (!(await sw.claim())) return;
   holdSessions(MEMORY_MOVING);
+  if (!(await sw.claim())) {
+    releaseSessions();
+    return;
+  }
   try {
     await switchStopped(deps, sw, live, clock);
   } finally {

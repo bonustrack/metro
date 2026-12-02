@@ -169,6 +169,24 @@ describe('the memory switch around the session', () => {
     await switchStep(deps(), null);
   });
 
+  test('sessions are held while the move claims its lock, and let go when the claim fails', async () => {
+    const heldDuringClaim: (string | null)[] = [];
+    const claiming = (claimed: boolean): SessionSwitch => ({
+      wanted: () => true,
+      claim: () => {
+        heldDuringClaim.push(sessionHold());
+        return Promise.resolve(claimed);
+      },
+      run: () => Promise.resolve(),
+      release: () => Promise.resolve(),
+    });
+    await switchStep(deps(), claiming(false));
+    expect(sessionHold()).toBeNull();
+    await switchStep(deps(), claiming(true));
+    expect(heldDuringClaim).toEqual([MEMORY_MOVING, MEMORY_MOVING]);
+    expect(sessionHold()).toBeNull();
+  });
+
   test('a chat turn is refused with a plain sentence while the memory moves', async () => {
     let refusal: unknown = null;
     const sw: SessionSwitch = {
