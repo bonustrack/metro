@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { errMsg, log } from '@metro-labs/core/log';
 import { AGENT_NAME, agentUser, agentUserExpected, asUser, forgetAgentUser, type AgentUser } from './user.js';
 import { watchAgentView } from './view.js';
-import { closeMetroHome, SKILLS_FOLDER } from './metro-home.js';
+import { closeMetroHome, MEMORY_FOLDER, SKILLS_FOLDER } from './metro-home.js';
 import { chmodIfExists } from '@metro-labs/core/secure-fs';
 import { mustHelper } from '../metro-user/privilege.js';
 import { prepareRunnerStore } from '../claude/session.js';
@@ -22,6 +22,7 @@ function openMetroHome(): void {
   closeMetroHome();
   chmodSync(join(homedir(), '.metro'), 0o700);
   chmodIfExists(join(homedir(), SKILLS_FOLDER), 0o755);
+  chmodIfExists(join(homedir(), MEMORY_FOLDER), 0o755);
 }
 
 function ensureUser(): AgentUser | null {

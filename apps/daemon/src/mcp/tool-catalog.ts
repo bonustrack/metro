@@ -9,6 +9,7 @@ import { SET_PROFILE_TOOL } from './profile-tool.js';
 import { GET_PROFILE_TOOL } from './profile-lookup.js';
 import { LIST_CHANNELS_TOOL } from './channel-tool.js';
 import type { ToolDef } from './tool-def.js';
+import { MEMORY_TOOL_DEFS, MEMORY_TOOLS, memoryToolsListed } from './memory-tools.js';
 
 const defOf = (tool: StationTool): ToolDef => ({
   name: tool.name,
@@ -27,7 +28,7 @@ const LOCAL_DEFS: ToolDef[] = [
   GET_PROFILE_TOOL,
 ];
 
-export const UNGATED: ReadonlySet<string> = new Set<string>(['list_accounts', 'create_upload', ...CONNECTOR_TOOLS]);
+export const UNGATED: ReadonlySet<string> = new Set<string>(['list_accounts', 'create_upload', ...CONNECTOR_TOOLS, ...MEMORY_TOOLS]);
 
 function withApproval(def: ToolDef): Record<string, unknown> {
   if (UNGATED.has(def.name)) return def.inputSchema;
@@ -42,6 +43,7 @@ const CONNECTOR_GROUPS: Record<string, Pick<ToolDef, 'group' | 'destructive'>> =
 
 export const TOOL_DEFS: ToolDef[] = [
   ...LOCAL_DEFS,
+  ...MEMORY_TOOL_DEFS,
   ...connectorTools().map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, ...CONNECTOR_GROUPS[tool.name] })),
 ];
 
@@ -68,14 +70,19 @@ const annotationsOf = (def: ToolDef): Record<string, unknown> =>
     ? { readOnlyHint: true }
     : { readOnlyHint: false, destructiveHint: def.destructive === true };
 
+const published = (def: ToolDef, loaded: boolean): PublishedTool => ({
+  name: def.name,
+  description: def.description,
+  inputSchema: withApproval(def),
+  annotations: annotationsOf(def),
+  ...(loaded ? { _meta: ALWAYS_LOAD } : {}),
+});
+
+export const memoryTools = (): PublishedTool[] => MEMORY_TOOL_DEFS.map((def) => published(def, true));
+
 export const listedTools = (): PublishedTool[] => [
-  ...LOCAL_DEFS.map((def) => ({
-    name: def.name,
-    description: def.description,
-    inputSchema: withApproval(def),
-    annotations: annotationsOf(def),
-    ...(ALWAYS_LOADED.has(def.name) ? { _meta: ALWAYS_LOAD } : {}),
-  })),
+  ...LOCAL_DEFS.map((def) => published(def, ALWAYS_LOADED.has(def.name))),
+  ...(memoryToolsListed() ? memoryTools() : []),
   ...connectorTools().map((tool) => ({ ...tool, _meta: ALWAYS_LOAD })),
 ];
 

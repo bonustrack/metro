@@ -1,0 +1,134 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { CHAT_HELD, spawnChatTurn } from '../src/claude/chat-process.ts';
+import { sessionBlocked, type SessionDeps } from '../src/claude/session.ts';
+import { MEMORY_MOVING, sessionHold } from '../src/claude/session-hold.ts';
+import { resetSwitchWait, switchStep, type SessionSwitch } from '../src/claude/session-switch.ts';
+import { makeConnection, setupOf } from '../../../packages/inference/test/model-fixture.ts';
+
+const READY = setupOf('openrouter', [makeConnection('openrouter', { apiKey: 'k', model: 'anthropic/claude' })]);
+
+let dir = '';
+let running = '';
+
+function fakeTmux(): string {
+  const tmux = join(dir, 'tmux');
+  writeFileSync(tmux, ['#!/bin/sh', 'case "$1" in', '  -V) echo "tmux 3.4"; exit 0;;', `  has-session) test -f ${running}; exit $?;;`, `  new-session) touch ${running}; exit 0;;`, `  kill-session) rm -f ${running}; exit 0;;`, 'esac', 'exit 1', ''].join('\n'));
+  chmodSync(tmux, 0o755);
+  return tmux;
+}
+
+let tmux = '';
+const deps = (): SessionDeps => ({ tmux, metro: ['true'], home: join(dir, 'home'), agents: join(dir, 'agents'), model: () => READY });
+
+interface Seen {
+  wanted: boolean;
+  claimed: boolean;
+  calls: string[];
+  heldDuringRun: string | null;
+  liveDuringRun: boolean;
+}
+
+function fakeSwitch(seen: Seen): SessionSwitch {
+  return {
+    wanted: () => seen.wanted,
+    claim: () => {
+      seen.calls.push('claim');
+      return seen.claimed;
+    },
+    run: () => {
+      seen.calls.push('run');
+      seen.heldDuringRun = sessionBlocked(deps());
+      seen.liveDuringRun = existsSync(running);
+      return Promise.resolve();
+    },
+    release: () => {
+      seen.calls.push('release');
+    },
+  };
+}
+
+const fresh = (): Seen => ({ wanted: true, claimed: true, calls: [], heldDuringRun: null, liveDuringRun: true });
+
+function busy(): void {
+  mkdirSync(join(dir, 'home', '.metro'), { recursive: true });
+  writeFileSync(join(dir, 'home', '.metro', 'agent-status.json'), JSON.stringify({ runner: 'sdk', pid: process.pid, updatedAt: Date.now(), phase: 'working', mainPhase: 'working', workers: 1, pending: 0, approvals: 0 }));
+}
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'metro-session-switch-'));
+  running = join(dir, 'running');
+  mkdirSync(join(dir, 'home'));
+  mkdirSync(join(dir, 'agents'));
+  writeFileSync(join(dir, 'agents', 'agent.json'), JSON.stringify({ version: 1, id: 'agent000001', key: `mk_${'a'.repeat(43)}`, stations: [] }));
+  tmux = fakeTmux();
+  resetSwitchWait();
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe('the memory switch around the session', () => {
+  test('runs while the session is stopped, holds the session and chats meanwhile, and lets go after', async () => {
+    const seen = fresh();
+    await switchStep(deps(), fakeSwitch(seen));
+    expect(seen.calls).toEqual(['claim', 'run', 'release']);
+    expect(seen.heldDuringRun).toBe(MEMORY_MOVING);
+    expect(seen.liveDuringRun).toBe(false);
+    expect(sessionHold()).toBeNull();
+    expect(sessionBlocked(deps())).toBeNull();
+  });
+
+  test('stops a session that is idle, then moves', async () => {
+    writeFileSync(running, '');
+    const seen = fresh();
+    await switchStep(deps(), fakeSwitch(seen), { pollMs: 10 });
+    expect(seen.calls).toEqual(['claim', 'run', 'release']);
+    expect(seen.liveDuringRun).toBe(false);
+  });
+
+  test('waits while the agent works, as long as an update restart would', async () => {
+    writeFileSync(running, '');
+    busy();
+    const seen = fresh();
+    const start = Date.now();
+    await switchStep(deps(), fakeSwitch(seen), { now: () => start });
+    await switchStep(deps(), fakeSwitch(seen), { now: () => start + 60_000 });
+    expect(seen.calls).toEqual([]);
+    expect(existsSync(running)).toBe(true);
+  });
+
+  test('does nothing when the move is not wanted, or the routine or a chat holds it back', async () => {
+    const quiet = { ...fresh(), wanted: false };
+    await switchStep(deps(), fakeSwitch(quiet));
+    expect(quiet.calls).toEqual([]);
+    const blocked = { ...fresh(), claimed: false };
+    writeFileSync(running, '');
+    await switchStep(deps(), fakeSwitch(blocked), { pollMs: 10 });
+    expect(blocked.calls).toEqual(['claim']);
+    expect(existsSync(running)).toBe(true);
+    await switchStep(deps(), null);
+  });
+
+  test('a chat turn is refused with a plain sentence while the memory moves', async () => {
+    let refusal: unknown = null;
+    const sw: SessionSwitch = {
+      wanted: () => true,
+      claim: () => true,
+      run: () => {
+        try {
+          spawnChatTurn(() => false);
+        } catch (err) {
+          refusal = err;
+        }
+        return Promise.resolve();
+      },
+      release: () => undefined,
+    };
+    await switchStep(deps(), sw);
+    expect(refusal).toMatchObject({ status: 503, message: CHAT_HELD });
+  });
+});

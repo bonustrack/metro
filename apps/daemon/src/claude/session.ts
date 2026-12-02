@@ -16,12 +16,15 @@ import { effectiveSetup } from '../gateway/effective.js';
 import { inSessionScope } from './memory.js';
 import { runningAsRoot } from '../metro-user/privilege.js';
 import { agentUser, agentUserMissing, agentViewDir, asAgent, claudeHome } from '../agent-user/user.js';
+import { memoryCopyEnv } from '../agent-memory/agent-memory.js';
+import { sessionHold } from './session-hold.js';
 
 function sessionEnv(): Record<string, string> {
   const user = agentUser();
-  if (user === null) return {};
+  const memory = memoryCopyEnv();
+  if (user === null) return memory;
   const port = process.env.METRO_WEBHOOK_PORT?.trim() ?? '';
-  return { METRO_AGENTS_DIR: agentViewDir(user), ...(port === '' ? {} : { METRO_WEBHOOK_PORT: port }) };
+  return { METRO_AGENTS_DIR: agentViewDir(user), ...(port === '' ? {} : { METRO_WEBHOOK_PORT: port }), ...memory };
 }
 
 const SESSION_NAME = 'metro';
@@ -151,6 +154,8 @@ const ROOT_REFUSED = 'Metro runs as root; reinstall it as the metro user';
 
 export function sessionBlocked(deps: SessionDeps = {}): string | null {
   if (runningAsRoot()) return ROOT_REFUSED;
+  const held = sessionHold();
+  if (held !== null) return held;
   if (listAgentFiles(deps.agents ?? agentsDir()).length === 0) return 'no agent on this machine yet';
   return launchBlocked(deps);
 }
@@ -202,6 +207,8 @@ export function stopSession(deps: SessionDeps = {}, cancelActive = false): Sessi
 }
 
 export const runnerAlive = (deps: SessionDeps = {}): boolean => sdkAlive(readAgentActivity(sessionHome(deps)));
+
+export const sessionBusy = (deps: SessionDeps = {}): boolean => agentBusy(readAgentActivity(sessionHome(deps)));
 
 export const sessionLive = (deps: SessionDeps = {}): boolean => sessionRunning(deps.tmux ?? 'tmux') || runnerAlive(deps);
 
@@ -307,15 +314,39 @@ export function ensureSession(deps: SessionDeps = {}): Ensured {
 
 let watcher: ReturnType<typeof setInterval> | null = null;
 
-export function watchSession(deps: SessionDeps = {}, everyMs = WATCH_MS): void {
+export type BeforeCheck = (deps: SessionDeps) => Promise<void>;
+
+function checkOnce(deps: SessionDeps): void {
+  try {
+    const outcome = ensureSession(deps);
+    if (outcome === 'started' || outcome === 'restarted') log.info({ outcome }, 'claude-session: the Agent SDK runner is up');
+  } catch (err) {
+    log.warn({ err: errMsg(err) }, 'claude-session: check failed');
+  }
+}
+
+async function checkAfter(deps: SessionDeps, before: BeforeCheck | undefined): Promise<void> {
+  try {
+    await before?.(deps);
+  } catch (err) {
+    log.warn({ err: errMsg(err) }, 'claude-session: the step before the check failed');
+  }
+  checkOnce(deps);
+}
+
+export function watchSession(deps: SessionDeps = {}, everyMs = WATCH_MS, before?: BeforeCheck): void {
   if (watcher !== null) return;
+  let busy = false;
   const tick = (): void => {
-    try {
-      const outcome = ensureSession(deps);
-      if (outcome === 'started' || outcome === 'restarted') log.info({ outcome }, 'claude-session: the Agent SDK runner is up');
-    } catch (err) {
-      log.warn({ err: errMsg(err) }, 'claude-session: check failed');
-    }
+    if (busy) return;
+    busy = true;
+    checkAfter(deps, before)
+      .finally(() => {
+        busy = false;
+      })
+      .catch((err: unknown) => {
+        log.warn({ err: errMsg(err) }, 'claude-session: check failed');
+      });
   };
   watcher = setInterval(tick, everyMs);
   watcher.unref();

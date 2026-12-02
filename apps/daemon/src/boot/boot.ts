@@ -45,6 +45,10 @@ import { startOrgSkills, stopOrgSkills } from '../claude/org-skills.js';
 import { skillsHome } from '../claude/org-skills-release.js';
 import { SkillsImport } from '../claude/skills-import.js';
 import { claudeDir } from '../claude/files.js';
+import { backupFolder, startAgentMemory, stopAgentMemory, type AgentMemory } from '../agent-memory/agent-memory.js';
+import { memoryHome } from '../agent-memory/home.js';
+import { switchStep } from '../claude/session-switch.js';
+import { handleMemoryEndpoint } from '../mcp/memory-endpoint.js';
 import { readWorkerParts } from '../claude/worker-files.js';
 import { applyLocalOwner } from './local-owner.js';
 import { installBearerSessions } from '../routes/bearer.js';
@@ -141,10 +145,12 @@ async function syncStations(station: StationName): Promise<void> {
 const chatSessions = new ChatSessions(agentsDir());
 const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHome() ?? homedir(), 'chat-files')));
 
+const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, sessions: chatSessions, post: (saved) => postChatReply(saved), share: (input) => chatFiles.share(input), refused: replyRefused, gone: chatGone, now: () => Date.now() });
+
 function chatApi(keys: KeySource): ChatApiDeps {
   return {
     gate: new ChatGate({ keys, owner: localOwner, server: () => enrolledServer(), now: () => Date.now() }),
-    turns: new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, sessions: chatSessions, post: (saved) => postChatReply(saved), share: (input) => chatFiles.share(input), refused: replyRefused, gone: chatGone, now: () => Date.now() }),
+    turns: chatTurns,
     files: chatFiles,
     sessions: chatSessions,
     workers: (session, worker) => readWorkerParts(session, worker),
@@ -171,7 +177,7 @@ function sessionApis(setLiveEvents: (on: boolean) => void, chat: ChatApiDeps): S
       prepareAccount,
       liveEvents: setLiveEvents,
     });
-  return { ...apis, claudeApi: { ...apis.claudeApi, hidden: (session) => chatSessions.hides(session) }, chatApi: chat };
+  return { ...apis, claudeApi: { ...apis.claudeApi, hidden: (session) => chatSessions.hides(session) }, chatApi: chat, memoryEndpoint: handleMemoryEndpoint };
 }
 
 
@@ -241,11 +247,30 @@ async function startClaude(): Promise<void> {
     followRelease();
     tryPythonCommand();
   }
+  const memory = watchAgentMemory();
   tryClaudeSetup();
   watchOrgSkills();
   tryMemoryJob(memoryRoutine());
   if (agentUser === 'ready') await prepareAgentRunner();
-  watchSession();
+  watchSession({}, undefined, (deps) => switchStep(deps, memory));
+}
+
+function watchAgentMemory(): AgentMemory {
+  const agents = agentsDir();
+  return startAgentMemory({
+    owner: localOwner,
+    key: () => readAgentKey(),
+    api: METRO_API,
+    agents,
+    claude: claudeDir(),
+    home: claudeHome() ?? homedir(),
+    memoryHome: memoryHome(),
+    backup: backupFolder(agents),
+    chatsRunning: () => chatTurns.runningCount(),
+    onMoved: () => {
+      tryClaudeSetup();
+    },
+  });
 }
 
 function watchOrgSkills(): void {
@@ -273,6 +298,7 @@ async function shutdown(): Promise<void> {
   const leaving = leaveCallsForShutdown();
   stopOrgModels();
   stopOrgSkills();
+  stopAgentMemory();
   stopRowNames();
   unwatchSession();
   tunnel?.stop();

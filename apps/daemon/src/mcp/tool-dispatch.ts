@@ -41,6 +41,7 @@ import { channelArgsError, channelScopeDenied, dispatchListChannels } from './ch
 import { callConnectorTool, CONNECTOR_TOOLS, connectorToolsVersion, type ConnectorResult } from '../mcp-server/connector-tools.js';
 import { markChatCalls } from '../mcp-server/chat-marks.js';
 import { TOOL_CALL } from '@metro-labs/http/mcp-server-protocol';
+import { callMemoryTool, MEMORY_TOOLS, memoryToolsListed } from './memory-tools.js';
 
 const STATION_TOOLS = new Map<
   string,
@@ -66,10 +67,10 @@ const CORE_DISPATCH: Record<
 
 export const toolList = (): { tools: PublishedTool[] } => ({ tools: listedTools() });
 
-let schemaSignature: { version: number; value: string } | undefined;
+let schemaSignature: { version: string; value: string } | undefined;
 
 export const toolSchemaSignature = (): string => {
-  const version = connectorToolsVersion();
+  const version = `${String(connectorToolsVersion())}:${String(memoryToolsListed())}`;
   if (schemaSignature?.version !== version)
     schemaSignature = { version, value: createHash('sha256').update(JSON.stringify(toolList())).digest('hex').slice(0, 16) };
   return schemaSignature.value;
@@ -212,6 +213,12 @@ export async function callToolHandler(
   return result;
 }
 
+function memoryToolHandler(req: { params: { name: string; arguments?: Record<string, unknown> } }): Promise<ToolResult> {
+  const args = req.params.arguments ?? {};
+  settlePromptsFor(req.params.name, args);
+  return callMemoryTool(req.params.name, args, 'agent');
+}
+
 function connectorToolHandler(req: { params: { name: string; arguments?: Record<string, unknown> } }, hooks: ToolHooks): Promise<ConnectorResult> {
   const args = req.params.arguments ?? {};
   settlePromptsFor(req.params.name, args);
@@ -248,6 +255,7 @@ export function registerToolHandlers(
       notice?.deliver(() =>
         extra.sendNotification({ method: TOOL_LIST_CHANGED }),
       );
+      if (MEMORY_TOOLS.has(req.params.name)) return memoryToolHandler(req);
       return CONNECTOR_TOOLS.has(req.params.name) ? connectorToolHandler(req, hooks) : callToolHandler(req, hooks);
     }) as Parameters<typeof server.setRequestHandler>[1],
   );
