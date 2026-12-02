@@ -269,6 +269,7 @@ function watchAgentMemory(): AgentMemory {
     chatsRunning: () => chatTurns.runningCount(),
     onMoved: () => {
       tryClaudeSetup();
+      tryMemoryJob(memoryRoutine());
     },
   });
 }

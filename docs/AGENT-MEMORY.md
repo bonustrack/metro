@@ -260,9 +260,15 @@ the page's restore.
   agent through api.metro.box (the page's admin routes): append skips a path that has a live note,
   overwrite saves it at its current revision, a missing one is created, and every note api.metro.box
   refuses is counted and named on the import page.
-- **Not done**: a note written by an agent's own memory job that metro could not replace (`own`, like
-  Lisa's `memory-daily` timer) still writes the old path after the move; the page does not yet list
-  the box's later refusals (`refusedAfter` in `memory-move.json`), only the import's.
+- **The agent's own memory job** (state `own`: a cron line metro could not name, or an agent timer)
+  is left alone until the memory moved (Less, 2026-12-02). Once moved, `ensureMemoryJob` (run again
+  right after the move) keeps each such cron line as a `# replaced by memory-routine: ` comment, so it
+  can be put back by hand (the Routines switch Off puts it back too), and installs Metro's block as
+  on any box; a second run changes nothing. An own timer (Lisa's `memory-daily`) cannot be switched
+  off by metro (the helper has no command for it): Metro's block is installed beside it, the timer
+  keeps running and its writes reach only the old path, and the daemon logs a warning at each check.
+- **Not done**: the page does not yet list the box's later refusals (`refusedAfter` in
+  `memory-move.json`), only the import's.
 
 ## Not covered here
 
