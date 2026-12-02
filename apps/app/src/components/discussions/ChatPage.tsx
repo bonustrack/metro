@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
@@ -12,6 +12,7 @@ import { answerTurn } from '@metro-labs/client/api/chat-turns';
 import { baseFromSegment } from '@metro-labs/client/auth/daemon';
 import { retryTicket, type Chat, type ChatMessage, type ChatPage as Page } from '@metro-labs/client/api/chats';
 import { agentSeed, serverLabel, type Server, type ServerStatus } from '@metro-labs/client/api/servers';
+import { activeAccount } from '@metro-labs/client/auth/account';
 import { readItem, writeItem } from '@metro-labs/client/platform';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { ErrorState } from '../ui/ErrorState.js';
@@ -29,6 +30,7 @@ import { ChatFileContext } from './ChatFiles.js';
 import { Composer } from './Composer.js';
 import { filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { refreshApprovals } from '../../lib/agent-status.js';
+import { outboxView, outgoingMessage, sendOutgoing, settleOutgoing, useOutgoing, type OutboxView } from '../../lib/chat-outbox.js';
 import { chatGate, refreshChat, sendChatMessage, unanswered, useBoxStatus, useChatQuery, type ChatGate } from '../../lib/chat-queries.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
 import { holdGoOn, rememberSend } from '../../lib/chat-sends.js';
@@ -147,7 +149,8 @@ function useChatActions(page: Page, host: string | null, pending: ChatMessage | 
   const { chat } = page;
   const send = async (text: string, files: readonly PickedFile[] = []): Promise<void> => {
     if (host === null) throw new Error('This agent cannot chat yet.');
-    await sendChatMessage(client, chat.id, text, files);
+    const shown = outgoingMessage(activeAccount()?.user.id ?? null, text, files, Date.now());
+    await sendOutgoing(chat.id, shown, files, () => sendChatMessage(client, chat.id, text, files));
   };
   const decide = async (approval: string, allow: boolean): Promise<string> => {
     if (host === null) throw new Error('This agent cannot chat yet.');
@@ -226,6 +229,7 @@ function WorkerBody({ chat, worker, workers, live, agent }: { chat: string; work
 
 interface CenterProps {
   page: Page;
+  shown: OutboxView;
   worker: string | undefined;
   workers: ChatWorker[];
   agent: AgentFace;
@@ -234,12 +238,12 @@ interface CenterProps {
   actions: ChatActions;
 }
 
-function Center({ page, worker, workers, agent, reply, watched, actions }: CenterProps): ReactNode {
+function Center({ page, shown, worker, workers, agent, reply, watched, actions }: CenterProps): ReactNode {
   if (worker !== undefined) return <WorkerBody chat={page.chat.id} worker={worker} workers={workers} live={watched ? reply.live : null} agent={agent} />;
   return (
     <Fragment>
       <Intro chat={page.chat} agent={agent} />
-      <Thread messages={page.messages} people={page.people} agent={agent} onAnswer={actions.answer} />
+      <Thread messages={shown.messages} keyOf={shown.keyOf} people={page.people} agent={agent} onAnswer={actions.answer} />
       {watched ? (
         <AgentReply
           agent={agent}
@@ -265,7 +269,9 @@ function useConversation(page: Page, server: Server | undefined) {
   const watched = pending !== null && host !== null;
   const actions = useChatActions(page, host, pending, reply.live, () => { setAttempt((n) => n + 1); });
   const workers = chatWorkers(page.messages, watched ? reply.live.parts : [], watched && replyGoing(reply.live));
-  return { host, status, reply, watched, actions, workers };
+  const outgoing = useOutgoing(page.chat.id);
+  useEffect(() => { settleOutgoing(page.chat.id, page.messages); }, [page.chat.id, page.messages]);
+  return { host, status, reply, watched, actions, workers, shown: outboxView(page.messages, outgoing) };
 }
 
 const workerHeading = (worker: string | undefined, workers: readonly ChatWorker[]): { id: string; title: string } | null =>
@@ -303,13 +309,13 @@ function ChatLayout({ narrow, sideOpen, top, main, dock, sidebar }: LayoutProps)
 
 function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   const { chat } = page;
-  const { host, status, reply, watched, actions, workers } = useConversation(page, server);
+  const { host, status, reply, watched, actions, workers, shown } = useConversation(page, server);
   const agent = faceOf(server, chat.agent);
   const narrow = useIsNarrow();
   const [sideOpen, toggleSide] = useSideOpen(narrow, worker ?? '');
-  useStickToBottom(`${worker ?? ''}:${String(page.messages.length)}:${String(shownLength(reply.live.parts))}`);
+  useStickToBottom(`${worker ?? ''}:${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}`);
   const top = <TopBar chat={chat} agent={agent} worker={workerHeading(worker, workers)} sideOpen={sideOpen} onSide={toggleSide} />;
-  const main = <Center page={page} worker={worker} workers={workers} agent={agent} reply={reply} watched={watched} actions={actions} />;
+  const main = <Center page={page} shown={shown} worker={worker} workers={workers} agent={agent} reply={reply} watched={watched} actions={actions} />;
   const dock = worker === undefined ? <Dock agent={agent} reply={reply} watched={watched} gate={chatGate(server, status)} status={status} onSend={actions.send} /> : null;
   const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, host, status };
   return (

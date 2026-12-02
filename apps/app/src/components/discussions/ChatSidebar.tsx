@@ -11,10 +11,9 @@ import { Icon, type IconName } from '../Icon.js';
 import { PaneResizeHandle } from '../shell/PaneResizeHandle.js';
 import { useHover } from '../ui/hover.js';
 import { side } from '../ui/edges.js';
-import { SkeletonLine } from '../ui/RowsSkeleton.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import type { AgentFace } from './ChatMessages.js';
-import { ChatEffortPicker, useChatModel } from './ComposerControls.js';
+import { ChatEffortPicker, ModelName, useChatModel } from './ComposerControls.js';
 import { WorkerMark } from './WorkerView.js';
 import { effortAllowed } from '../../lib/chat-effort.js';
 import type { ChatWorker } from '../../lib/chat-workers.js';
@@ -25,7 +24,6 @@ import { hoverColor } from '../../lib/theme.js';
 
 const PINNED = webOnly({ position: 'sticky', top: 0, height: '100vh', zIndex: 2 });
 const SCROLL = webOnly({ overflowY: 'auto', minHeight: 0 });
-const MODEL_PLACEHOLDER = 120;
 const MEMBER_ROW = 44;
 
 const styles = StyleSheet.create({
@@ -107,7 +105,9 @@ function Model({ host }: { host: string }): ReactNode {
   if (view.kind === 'none') return null;
   return (
     <Section icon="processor" label="Model">
-      {view.kind === 'pending' ? <SkeletonLine width={MODEL_PLACEHOLDER} /> : <Text size="md" numberOfLines={1}>{view.label}</Text>}
+      <Row align="center" gap={8}>
+        <ModelName view={view} />
+      </Row>
     </Section>
   );
 }
@@ -129,10 +129,10 @@ export function SidebarBody({ chat, people, agent, workers, current, host, statu
       <Members chat={chat} people={people} agent={agent} />
       <Workers chat={chat.id} workers={workers} current={current} />
       {live ? <Model host={host} /> : null}
-      {effortAllowed(status) ? (
+      {host !== null && effortAllowed(status) ? (
         <Section icon="gauge" label="Effort">
           <Row style={styles.pull}>
-            <ChatEffortPicker key={chat.id} chat={chat.id} />
+            <ChatEffortPicker key={chat.id} chat={chat.id} host={host} />
           </Row>
         </Section>
       ) : null}

@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { StyleSheet, View, type NativeSyntheticEvent, type TextInputKeyPressEventData } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@stage-labs/kit/react-native/button';
@@ -13,6 +13,7 @@ import { Icon } from '../Icon.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { AttachButtons, PickedChips } from './ComposerFiles.js';
 import { addPicked, type PickedFile } from '../../lib/chat-files.js';
+import { sendDraft, type Draft } from '../../lib/chat-outbox.js';
 import { pickChatFiles, releasePicked, usePastedFiles, type PickSource } from '../../lib/chat-pick.js';
 import { queryError } from '../../lib/queries.js';
 import { webOnly, WEB } from '../../lib/style.js';
@@ -24,6 +25,7 @@ const FIELD_TOP = 4;
 const FIELD_BOTTOM = 8;
 const FIELD = { autoCapitalize: 'sentences', autoCorrect: true } as const;
 const STOP = 14;
+const BAR = 40;
 
 const styles = StyleSheet.create({ stop: { width: STOP, height: STOP, borderRadius: 3 } });
 
@@ -36,6 +38,7 @@ interface ComposerProps {
   autoFocus?: boolean;
   rows?: number;
   attach?: boolean;
+  keepUntilSent?: boolean;
   onSend: (text: string, files: PickedFile[]) => Promise<void>;
   onStop?: () => void;
   stopping?: boolean;
@@ -51,19 +54,31 @@ function StopSquare(): ReactNode {
   return <View style={StyleSheet.flatten([styles.stop, { backgroundColor: palette.bg }])} />;
 }
 
-function Action({ ready, onSend, onStop, stopping }: { ready: boolean; onSend: () => void; onStop?: () => void; stopping: boolean }): ReactNode {
+interface ActionProps {
+  filled: boolean;
+  ready: boolean;
+  busy: boolean;
+  onSend: () => void;
+  onStop?: () => void;
+  stopping: boolean;
+}
+
+function Action({ filled, ready, busy, onSend, onStop, stopping }: ActionProps): ReactNode {
   const palette = useKitPalette();
-  const stop = onStop !== undefined;
+  if (onStop !== undefined) return <Button variant="primary" size="md" uniform pill accessibilityLabel="Stop" disabled={stopping} onPress={onStop} icon={<StopSquare />} />;
+  if (!filled) return null;
   return (
     <Button
       variant="primary"
       size="md"
       uniform
       pill
-      accessibilityLabel={stop ? 'Stop' : 'Send'}
-      disabled={stop ? stopping : !ready}
-      onPress={onStop ?? onSend}
-      icon={stop ? <StopSquare /> : <Icon name="arrowUp" size={ICON_SIZE.md} color={palette.bg} />}
+      tintBg={palette.primary}
+      accessibilityLabel="Send"
+      loading={busy}
+      disabled={!ready}
+      onPress={onSend}
+      icon={<Icon name="arrowUp" size={ICON_SIZE.md} color={palette.bg} />}
     />
   );
 }
@@ -131,10 +146,10 @@ interface BoxProps {
 function Box({ field, action, attach, chips, flat, inset }: BoxProps): ReactNode {
   const palette = useKitPalette();
   return (
-    <Column gap={4} radius={flat ? 0 : 'sm'} padding={{ x: 11, top: 10, bottom: 10 + inset }} background={palette.border}>
+    <Column radius={flat ? 0 : 'sm'} padding={{ x: 11, top: 10, bottom: 10 + inset }} background={palette.border}>
       {chips}
       <Row>{field}</Row>
-      <Row align="center" gap={6}>
+      <Row align="center" gap={4} height={BAR}>
         {attach}
         <Column weight={1} />
         {action}
@@ -153,8 +168,9 @@ function Notes({ refused, failed, pad }: { refused: string | null; failed: strin
   );
 }
 
-const sendable = (text: string, files: readonly PickedFile[], busy: boolean, props: ComposerProps): boolean =>
-  (text.trim() !== '' || files.length > 0) && !busy && !props.waiting && props.locked !== true && props.blocked === null;
+const filledDraft = (text: string, files: readonly PickedFile[]): boolean => text.trim() !== '' || files.length > 0;
+
+const sendable = (filled: boolean, busy: boolean, props: ComposerProps): boolean => filled && !busy && !props.waiting && props.locked !== true && props.blocked === null;
 
 const fieldOf = (props: ComposerProps): { placeholder: string; disabled: boolean } => ({ placeholder: props.blocked ?? props.placeholder, disabled: props.locked === true || props.blocked !== null });
 
@@ -163,7 +179,7 @@ interface ComposerFiles {
   refused: string | null;
   pick: (source: PickSource) => void;
   remove: (key: string) => void;
-  clear: () => void;
+  put: (files: PickedFile[]) => void;
 }
 
 function useComposerFiles(attach: boolean): ComposerFiles {
@@ -187,11 +203,11 @@ function useComposerFiles(attach: boolean): ComposerFiles {
     setFiles(files.filter((file) => file.key !== key));
     setRefused(null);
   };
-  const clear = (): void => {
-    setFiles([]);
+  const put = (next: PickedFile[]): void => {
+    setFiles(next);
     setRefused(null);
   };
-  return { files, refused, pick, remove, clear };
+  return { files, refused, pick, remove, put };
 }
 
 function Frame({ docked, notes, children }: { docked: boolean; notes: ReactNode; children: ReactNode }): ReactNode {
@@ -211,35 +227,50 @@ function Frame({ docked, notes, children }: { docked: boolean; notes: ReactNode;
   );
 }
 
+interface Sending {
+  busy: boolean;
+  failed: string | null;
+  start: (draft: Draft, run: () => Promise<void>) => void;
+}
+
+function useSending(keep: boolean, current: () => Draft, put: (draft: Draft) => void): Sending {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const start = (draft: Draft, run: () => Promise<void>): void => {
+    setBusy(true);
+    setFailed(null);
+    sendDraft({ keep, draft, current, put, run })
+      .catch((err: unknown) => { setFailed(queryError(err, 'The message was not sent.')); })
+      .finally(() => { setBusy(false); });
+  };
+  return { busy, failed, start };
+}
+
 export function Composer(props: ComposerProps): ReactNode {
   const { docked = false, attach = false, onSend } = props;
   const insets = useSafeAreaInsets();
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
   const picked = useComposerFiles(attach);
   const files = attach ? picked.files : [];
-  const ready = sendable(text, files, busy, props);
+  const latest = useRef<Draft>({ text, files });
+  latest.current = { text, files };
+  const sending = useSending(props.keepUntilSent === true, () => latest.current, (draft) => {
+    setText(draft.text);
+    picked.put(draft.files);
+  });
+  const filled = filledDraft(text, files);
+  const ready = sendable(filled, sending.busy, props);
   const field = fieldOf(props);
   const send = (): void => {
     if (!ready) return;
-    const said = text.trim();
-    setBusy(true);
-    setFailed(null);
-    onSend(said, files)
-      .then(() => {
-        setText('');
-        picked.clear();
-      })
-      .catch((err: unknown) => { setFailed(queryError(err, 'The message was not sent.')); })
-      .finally(() => { setBusy(false); });
+    sending.start({ text, files }, () => onSend(text.trim(), files));
   };
   return (
-    <Frame docked={docked} notes={<Notes refused={picked.refused} failed={failed} pad={docked ? 14 : 0} />}>
+    <Frame docked={docked} notes={<Notes refused={picked.refused} failed={sending.failed} pad={docked ? 14 : 0} />}>
       <Box
         field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} onEnter={send} />}
-        action={<Action ready={ready} onSend={send} onStop={props.onStop} stopping={props.stopping === true} />}
-        attach={attach ? <AttachButtons disabled={busy} onPick={picked.pick} /> : null}
+        action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} />}
+        attach={attach ? <AttachButtons disabled={sending.busy} onPick={picked.pick} /> : null}
         chips={<PickedChips files={files} onRemove={picked.remove} />}
         flat={docked}
         inset={docked ? insets.bottom : 0}

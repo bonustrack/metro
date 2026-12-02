@@ -73,7 +73,7 @@ export function holdSent(message: ChatMessage, ticket: string, text: string, pic
   rememberSend(message.id, ticket, text, message.files);
 }
 
-export async function sendChatMessage(client: QueryClient, id: string, text: string, picked: readonly PickedFile[] = []): Promise<void> {
+export async function sendChatMessage(client: QueryClient, id: string, text: string, picked: readonly PickedFile[] = []): Promise<ChatMessage> {
   const sent = await postChatMessage(id, text, picked.map(fileInputOf)).catch((err: unknown) => {
     if (err instanceof HttpError && err.status === 409) refreshChat(client, id).catch(logError('chat refresh'));
     throw err;
@@ -81,6 +81,7 @@ export async function sendChatMessage(client: QueryClient, id: string, text: str
   holdSent(sent.message, sent.ticket, text, picked);
   await showSent(client, id, sent.message);
   refreshChats(client).catch(logError('chat list'));
+  return sent.message;
 }
 
 export function unanswered(messages: readonly ChatMessage[]): ChatMessage | null {
