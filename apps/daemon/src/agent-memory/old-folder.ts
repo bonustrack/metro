@@ -1,20 +1,20 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { isMemoryPath, MEMORY_INDEX } from '@metro-labs/core/memory-path';
 import { readFileSync as readAgentText, realpathSync } from '../agent-user/agent-fs.js';
-import { readTree, TreeTooLarge, walkTree, type TreeEntry } from '../agent-user/agent-tree.js';
+import { readTree, safeRelative, TreeRefused, TreeTooLarge, walkTree, type TreeEntry } from '../agent-user/agent-tree.js';
 import { sha256Of } from './home.js';
 import { moveIntoHome } from '../agent-user/home-fs.js';
 import type { ImportEntry } from './api.js';
 
 const FILES_MAX = 20_000;
-const BYTES_MAX = 512 * 1024 * 1024;
+const BYTES_MAX = 64 * 1024 * 1024;
 const NOTE_MAX = 1024 * 1024;
 const TEXT_BUDGET = 40 * 1024 * 1024;
 
 export interface OldFolder {
   path: string;
-  project: string | null;
+  project: string;
   removable: boolean;
 }
 
@@ -58,8 +58,8 @@ export const projectOf = (home: string): string => realHome(home).replace(/[^A-Z
 
 export function oldFolderOf(claude: string, home: string): OldFolder {
   const custom = customDir(claude, home);
-  if (custom !== null) return { path: custom, project: null, removable: false };
   const project = projectOf(home);
+  if (custom !== null) return { path: custom, project, removable: false };
   return { path: join(claude, 'projects', project, 'memory'), project, removable: true };
 }
 
@@ -75,7 +75,7 @@ function listed(folder: string): TreeEntry[] {
   try {
     return walkTree(folder, FILES_MAX) ?? [];
   } catch (err) {
-    if (err instanceof TreeTooLarge) throw new TooLarge(err.message);
+    if (err instanceof TreeTooLarge || err instanceof TreeRefused) throw new TooLarge(err.message);
     throw err;
   }
 }
@@ -83,13 +83,26 @@ function listed(folder: string): TreeEntry[] {
 export function walkOld(folder: string): Walk {
   const entries = listed(folder);
   const files = entries.filter((entry) => entry.kind === 'file').map(({ path, size }) => ({ path, size }));
-  if (files.reduce((sum, file) => sum + file.size, 0) > BYTES_MAX) throw new TooLarge('The memory folder holds more than 512 MiB, so it stays where it is.');
+  if (files.reduce((sum, file) => sum + file.size, 0) > BYTES_MAX) throw new TooLarge('The memory folder holds more than 64 MiB, so it stays where it is.');
   return { files, links: entries.filter((entry) => entry.kind === 'link').length, entries };
 }
 
-export const readOld = (folder: string, files: readonly OldFile[]): Map<string, Buffer> => readTree(folder, files);
+export function readOld(folder: string, files: readonly OldFile[]): Map<string, Buffer> {
+  try {
+    return readTree(folder, files, undefined, BYTES_MAX);
+  } catch (err) {
+    if (err instanceof TreeTooLarge || err instanceof TreeRefused) throw new TooLarge(err.message);
+    throw err;
+  }
+}
 
-const backupFile = (backup: string, path: string): string => join(backup, ...path.split('/'));
+export function within(root: string, path: string): string {
+  const target = resolve(root, ...path.split('/'));
+  if (!safeRelative(path) || !target.startsWith(`${resolve(root)}${sep}`)) throw new TooLarge('Metro will not write a path outside its own folder, so the memory folder stays where it is.');
+  return target;
+}
+
+const backupFile = (backup: string, path: string): string => within(backup, path);
 
 function placeBackup(backup: string, path: string, bytes: Buffer): void {
   const file = backupFile(backup, path);
@@ -155,8 +168,9 @@ export function importEntries(backup: string, files: readonly OldFile[]): Import
 }
 
 export function putAway(folder: string, entries: readonly TreeEntry[], target: string): number {
-  for (const entry of entries) moveIntoHome(join(folder, ...entry.path.split('/')), join(target, ...entry.path.split('/')));
-  return entries.length;
+  const moves = entries.map((entry) => [within(folder, entry.path), within(target, entry.path)] as const);
+  for (const [from, to] of moves) moveIntoHome(from, to);
+  return moves.length;
 }
 
 export function removeAsides(backup: string): number {

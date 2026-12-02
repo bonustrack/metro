@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lstatSync, symlinkSync } from 'node:fs';
-import { readOld, walkOld } from '../src/agent-memory/old-folder.ts';
+import { readOld, TooLarge, walkOld, within } from '../src/agent-memory/old-folder.ts';
 import { FakeMemoryApi, memoryBox, memoryFor, oldNote, type MemoryBox } from './agent-memory-helper.ts';
 
 const boxes: MemoryBox[] = [];
@@ -215,7 +215,7 @@ describe('the one-time move of the memory folder', () => {
     expect(imports(api)[0]).toEqual({ notes: [] });
   });
 
-  test('a custom autoMemoryDirectory is imported and left where it is', async () => {
+  test('a custom autoMemoryDirectory is imported and left where it is, and the home project is named as moved', async () => {
     const b = made();
     const custom = join(b.home, 'notes');
     mkdirSync(custom, { recursive: true });
@@ -228,7 +228,7 @@ describe('the one-time move of the memory folder', () => {
     expect(memory.moved()).toBe(true);
     expect(serverText(api, 'MEMORY.md')).toBe('custom index');
     expect(existsSync(join(custom, 'MEMORY.md'))).toBe(true);
-    expect(memory.project()).toBeNull();
+    expect(memory.project()).toBe(b.oldFolder.split('/').at(-2) ?? '');
   });
 
   test('an agent moved to another organization keeps its copy and never imports again', async () => {
@@ -332,6 +332,47 @@ describe('what the move reads, and what it leaves behind', () => {
     expect(existsSync(b.oldFolder)).toBe(false);
     expect(readFileSync(join(outside, 'kept.md'), 'utf8')).toBe('outside the folder');
     expect(readFileSync(join(b.backup, ...deep.split('/')), 'utf8')).toBe('nine folders down');
+  });
+});
+
+describe('names Metro cannot use', () => {
+  test('stay in the old folder, which is kept for them; the cleanup finishes and says so once', async () => {
+    const b = made();
+    oldMemory(b);
+    oldNote(b, 'tab\tname.md', 'kept where it is');
+    const api = new FakeMemoryApi();
+    const memory = memoryFor(b, api);
+    await memory.copy.sync();
+    await memory.run();
+    expect(memory.moved()).toBe(true);
+    const record = JSON.parse(readFileSync(join(b.agents, 'memory-move.json'), 'utf8')) as { cleaned: boolean };
+    expect(record.cleaned).toBe(true);
+    expect(readFileSync(join(b.oldFolder, 'tab\tname.md'), 'utf8')).toBe('kept where it is');
+    expect(existsSync(join(b.oldFolder, 'MEMORY.md'))).toBe(false);
+    expect(existsSync(join(b.oldFolder, 'entities', 'people', 'ada.md'))).toBe(false);
+    expect(readFileSync(join(b.home, 'memory-not-moved', 'big.md'), 'utf8')).toBe(BIG);
+    memory.move.finish();
+    expect(readFileSync(join(b.oldFolder, 'tab\tname.md'), 'utf8')).toBe('kept where it is');
+  });
+
+  test.skipIf(process.platform === 'darwin')('a name that is not UTF-8 is left in place too', async () => {
+    const b = made();
+    oldMemory(b);
+    const raw = Buffer.concat([Buffer.from(`${b.oldFolder}/bad`), Buffer.from([0xff]), Buffer.from('.md')]);
+    writeFileSync(raw, 'not utf-8 named');
+    const api = new FakeMemoryApi();
+    const memory = memoryFor(b, api);
+    await memory.copy.sync();
+    await memory.run();
+    expect(memory.moved()).toBe(true);
+    expect((JSON.parse(readFileSync(join(b.agents, 'memory-move.json'), 'utf8')) as { cleaned: boolean }).cleaned).toBe(true);
+    expect(readFileSync(raw, 'utf8')).toBe('not utf-8 named');
+  });
+
+  test('a path that would leave Metro\'s folder is never written', () => {
+    expect(() => within('/var/lib/metro/.metro/memory-before-move', '../agents/agent-key.json')).toThrow(TooLarge);
+    expect(() => within('/var/lib/metro/.metro/memory-before-move', 'a/../../x')).toThrow(TooLarge);
+    expect(within('/m', 'a/b.md')).toBe('/m/a/b.md');
   });
 });
 

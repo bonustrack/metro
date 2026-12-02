@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { agentUser, agentUserExpected, asUser, type AgentUser } from './user.js';
 
-export type EntryKind = 'file' | 'dir' | 'link' | 'other';
+export type EntryKind = 'file' | 'dir' | 'link' | 'other' | 'odd';
 
 export interface TreeEntry {
   path: string;
@@ -11,11 +11,18 @@ export interface TreeEntry {
 
 export class TreeTooLarge extends Error {}
 
-const OUTPUT_MAX = 640 * 1024 * 1024;
+export class TreeRefused extends Error {}
+
+const MIB = 1024 * 1024;
+const WALK_ANSWER_MAX = 32 * MIB;
+const READ_TOTAL_MAX = 64 * MIB;
 const BATCH_PATHS = 200;
-const BATCH_BYTES = 64 * 1024 * 1024;
+const BATCH_BYTES = 16 * MIB;
+const HEADER_BYTES = 24;
+const PATH_MAX = 4096;
 const MISSING = 3;
 const TOO_MANY = 4;
+const BAD_SEGMENT = /[\u0000-\u001f\u007f\\]/;
 
 const WALK = [
   'const fs = require("fs");',
@@ -24,12 +31,17 @@ const WALK = [
   'const max = Number(maxText);',
   'try { fs.lstatSync(root); } catch { process.exit(3); }',
   'const out = [];',
+  'const odd = (dir, name) => {',
+  '  if (name.includes("\\ufffd") || /[\\u0000-\\u001f\\u007f\\\\]/.test(name)) return true;',
+  '  try { fs.lstatSync(path.join(dir, name)); return false; } catch { return true; }',
+  '};',
   'const walk = (dir, prefix) => {',
   '  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {',
   '    if (out.length > max) process.exit(4);',
   '    const rel = prefix + e.name;',
   '    const full = path.join(dir, e.name);',
-  '    if (e.isSymbolicLink()) out.push(["l", 0, rel]);',
+  '    if (odd(dir, e.name)) out.push(["u", 0, ""]);',
+  '    else if (e.isSymbolicLink()) out.push(["l", 0, rel]);',
   '    else if (e.isDirectory()) {',
   '      let open = true;',
   '      try { fs.readdirSync(full); } catch { open = false; }',
@@ -67,6 +79,7 @@ const READ = [
 
 export interface TreeAccess {
   user: AgentUser | null;
+  runtime?: string;
 }
 
 export function treeAccess(): TreeAccess {
@@ -75,39 +88,64 @@ export function treeAccess(): TreeAccess {
   return { user };
 }
 
-function run(access: TreeAccess, script: string, args: readonly string[]): { status: number | null; stdout: Buffer; stderr: string } {
-  const [file, argv] = asUser(access.user, 'node', ['-e', script, ...args]);
-  const ran = spawnSync(file, argv, { maxBuffer: OUTPUT_MAX, stdio: ['ignore', 'pipe', 'pipe'], cwd: '/' });
-  if (ran.error !== undefined) throw ran.error;
-  return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr.toString('utf8').trim().split('\n').at(-1) ?? '' };
+export function safeRelative(path: string): boolean {
+  if (path === '' || path.length > PATH_MAX || path.startsWith('/')) return false;
+  return path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..' && !BAD_SEGMENT.test(segment));
 }
 
-const KINDS: Record<string, EntryKind> = { f: 'file', d: 'dir', l: 'link' };
+const codeOf = (err: unknown): unknown => (err as { code?: unknown } | null | undefined)?.code;
+
+interface Ran {
+  status: number | null;
+  stdout: Buffer;
+  stderr: string;
+}
+
+function run(access: TreeAccess, script: string, args: readonly string[], answerMax: number): Ran {
+  const [file, argv] = asUser(access.user, access.runtime ?? process.execPath, ['-e', script, ...args]);
+  const ran = spawnSync(file, argv, { maxBuffer: answerMax, stdio: ['ignore', 'pipe', 'pipe'], cwd: '/' });
+  if (codeOf(ran.error) === 'ENOBUFS') throw new TreeTooLarge('The memory folder answered more than Metro reads at once, so it stays where it is.');
+  if (ran.error !== undefined) throw ran.error;
+  return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr.toString('utf8').trim().split('\n').at(-1)?.slice(0, 300) ?? '' };
+}
+
+const KINDS: Record<string, EntryKind> = { f: 'file', d: 'dir', l: 'link', o: 'other', u: 'odd' };
+
+function entryOf(line: string): TreeEntry {
+  const [code = '', sizeText = '', ...rest] = line.split('\t');
+  const kind = KINDS[code];
+  const path = rest.join('\t');
+  const size = Number(sizeText);
+  if (kind === undefined || !Number.isSafeInteger(size) || size < 0) throw new TreeRefused('The memory folder listing is not one Metro can trust, so it stays where it is.');
+  if (kind === 'odd') return { path: '', kind, size: 0 };
+  if (!safeRelative(path)) throw new TreeRefused('The memory folder listing names a path Metro will not use, so it stays where it is.');
+  return { path, kind, size };
+}
 
 export function walkTree(root: string, max: number, access: TreeAccess = treeAccess()): TreeEntry[] | null {
-  const ran = run(access, WALK, [root, String(max)]);
+  const ran = run(access, WALK, [root, String(max)], WALK_ANSWER_MAX);
   if (ran.status === MISSING) return null;
   if (ran.status === TOO_MANY) throw new TreeTooLarge(`The memory folder holds more than ${String(max)} entries, so it stays where it is.`);
   if (ran.status !== 0) throw new Error(`the memory folder could not be listed as the agent: ${ran.stderr || `exit ${String(ran.status)}`}`);
   const text = ran.stdout.toString('utf8');
-  if (text === '') return [];
-  return text.split('\0').map((line) => {
-    const [kind = '', size = '0', ...rest] = line.split('\t');
-    return { path: rest.join('\t'), kind: KINDS[kind] ?? 'other', size: Number(size) };
-  });
+  const entries = text === '' ? [] : text.split('\0').map(entryOf);
+  if (entries.length > max) throw new TreeTooLarge(`The memory folder holds more than ${String(max)} entries, so it stays where it is.`);
+  return entries;
 }
 
-function parsed(out: Buffer, batch: readonly string[], found: Map<string, Buffer>): void {
+function parsed(out: Buffer, batch: readonly string[], found: Map<string, Buffer>, budget: { left: number }): void {
   let at = 0;
   for (const path of batch) {
     const end = out.indexOf(10, at);
-    if (end < 0) return;
+    if (end < 0 || end - at > HEADER_BYTES) throw new TreeRefused('The memory folder answer is not one Metro can trust, so it stays where it is.');
     const head = out.subarray(at, end).toString('utf8');
     at = end + 1;
     if (head === 'x') continue;
     const size = Number(head);
-    if (!Number.isInteger(size) || size < 0 || at + size > out.length) return;
-    found.set(path, out.subarray(at, at + size));
+    if (!Number.isSafeInteger(size) || size < 0 || at + size > out.length) throw new TreeRefused('The memory folder answer is not one Metro can trust, so it stays where it is.');
+    if (size > budget.left) throw new TreeTooLarge('The memory folder holds more than Metro moves, so it stays where it is.');
+    budget.left -= size;
+    found.set(path, Buffer.from(out.subarray(at, at + size)));
     at += size;
   }
 }
@@ -129,12 +167,14 @@ function batchesOf(entries: readonly { path: string; size: number }[]): string[]
   return batches;
 }
 
-export function readTree(root: string, entries: readonly { path: string; size: number }[], access: TreeAccess = treeAccess()): Map<string, Buffer> {
+export function readTree(root: string, entries: readonly { path: string; size: number }[], access: TreeAccess = treeAccess(), total = READ_TOTAL_MAX): Map<string, Buffer> {
+  if (entries.some((entry) => !safeRelative(entry.path))) throw new TreeRefused('Metro will not read a path outside the memory folder.');
   const found = new Map<string, Buffer>();
+  const budget = { left: total };
   for (const batch of batchesOf(entries)) {
-    const ran = run(access, READ, [root, ...batch]);
+    const ran = run(access, READ, [root, ...batch], budget.left + batch.length * HEADER_BYTES);
     if (ran.status !== 0) throw new Error(`the memory folder could not be read as the agent: ${ran.stderr || `exit ${String(ran.status)}`}`);
-    parsed(ran.stdout, batch, found);
+    parsed(ran.stdout, batch, found, budget);
   }
   return found;
 }

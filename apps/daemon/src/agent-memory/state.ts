@@ -34,13 +34,14 @@ export interface MoveRecord {
   movedAt: number | null;
   project: string | null;
   folder: string | null;
+  removable: boolean;
   snapshotAt: number | null;
   answer: ImportAnswer | null;
   refusedAfter: Refusal[];
   cleaned: boolean;
 }
 
-export const NOT_MOVED: MoveRecord = { moved: false, movedAt: null, project: null, folder: null, snapshotAt: null, answer: null, refusedAfter: [], cleaned: false };
+export const NOT_MOVED: MoveRecord = { moved: false, movedAt: null, project: null, folder: null, removable: false, snapshotAt: null, answer: null, refusedAfter: [], cleaned: false };
 
 const whole = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
 const text = (value: unknown): value is string => typeof value === 'string';
@@ -85,6 +86,7 @@ export function readMoveRecord(agents: string): MoveRecord {
     movedAt: whole(raw.movedAt) ? raw.movedAt : null,
     project: textOrNull(raw.project),
     folder: textOrNull(raw.folder),
+    removable: raw.removable === true,
     snapshotAt: whole(raw.snapshotAt) ? raw.snapshotAt : null,
     answer: importAnswerOf(raw.answer),
     refusedAfter: refusalsOf(raw.refusedAfter),
