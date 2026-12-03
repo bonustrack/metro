@@ -1,0 +1,161 @@
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type TextInput, type TextInputKeyPressEventData, type ViewStyle } from 'react-native';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { DROPDOWN_MENU, DropdownMenu, DropdownMenuItem } from '@stage-labs/kit/react-native/menu';
+import { Row } from '@stage-labs/kit/react-native/row';
+import { Text } from '@stage-labs/kit/react-native/text';
+import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { fetchChatSkills, type SkillChoice } from '@metro-labs/client/api/chat-skills';
+import { SkeletonBlock } from '../ui/RowsSkeleton.js';
+import { caretIn, insertSkill, menuAction, menuView, MENU_ROWS, queryKey, scrollFor, skillQuery, type Caret, type MenuAction, type MenuView, type Span } from '../../lib/skill-menu.js';
+import { WEB } from '../../lib/style.js';
+
+const ROW = DROPDOWN_MENU.lineHeight + 2 * DROPDOWN_MENU.itemPadY;
+const MENU_WIDTH = 480;
+const SKILLS_STALE_MS = 60_000;
+const FAILED = 'The skills of this agent could not be loaded.';
+const SHAPE = { name: 72, about: 180, height: 12 } as const;
+
+const styles = StyleSheet.create({
+  menu: { position: 'absolute', left: 0, right: 0, bottom: '100%', marginBottom: 8, zIndex: 4 },
+  list: { maxHeight: ROW * MENU_ROWS },
+  name: { lineHeight: DROPDOWN_MENU.lineHeight, flexShrink: 0 },
+  about: { lineHeight: DROPDOWN_MENU.lineHeight, flexShrink: 1, minWidth: 0 },
+});
+
+const MENU_BOX: ViewStyle = { width: '100%', maxWidth: MENU_WIDTH };
+
+interface MouseDown {
+  onMouseDown?: (event: { preventDefault: () => void }) => void;
+}
+
+const KEEP_FOCUS: MouseDown = WEB ? { onMouseDown: (event) => { event.preventDefault(); } } : {};
+
+interface KeyEvent {
+  key?: string;
+  shiftKey?: boolean;
+  isComposing?: boolean;
+}
+
+export interface SkillMenu {
+  view: MenuView | null;
+  selection: Span | undefined;
+  onSelection: (range: Span) => void;
+  onKey: (event: NativeSyntheticEvent<TextInputKeyPressEventData>) => boolean;
+  pick: (name: string) => void;
+}
+
+const useChatSkills = (host: string | null, wanted: boolean): UseQueryResult<SkillChoice[]> =>
+  useQuery({ queryKey: ['chat-skills', host ?? ''], queryFn: () => fetchChatSkills(host ?? ''), enabled: host !== null && wanted, staleTime: SKILLS_STALE_MS, retry: false });
+
+export function useSkillMenu(host: string | null, text: string, setText: (text: string) => void, input: RefObject<TextInput | null>): SkillMenu {
+  const [caret, setCaret] = useState<Caret | null>(null);
+  const [placed, setPlaced] = useState<Span | undefined>(undefined);
+  const [active, setActive] = useState({ key: '', name: '' });
+  const [dismissed, setDismissed] = useState<{ key: string; text: string } | null>(null);
+  const query = host === null ? null : skillQuery(text, caretIn(text, caret));
+  const key = queryKey(query);
+  const list = useChatSkills(host, query !== null);
+  const closed = dismissed?.key === key && dismissed.text === text;
+  const view = query === null || closed ? null : menuView(list, query, active);
+  const matches = view?.kind === 'list' ? view.matches : [];
+  const index = view?.kind === 'list' ? view.active : 0;
+  const pick = (name: string): void => {
+    if (query === null) return;
+    const next = insertSkill(text, query.range, name);
+    setText(next.text);
+    setCaret({ at: next.caret, text: next.text });
+    setPlaced({ start: next.caret, end: next.caret });
+    input.current?.focus();
+  };
+  const act = (action: MenuAction): void => {
+    const chosen = matches[action.kind === 'move' ? action.index : index];
+    if (action.kind === 'close') setDismissed({ key, text });
+    else if (action.kind === 'move') setActive({ key, name: chosen?.name ?? '' });
+    else if (action.kind === 'pick' && chosen !== undefined) pick(chosen.name);
+  };
+  const onKey = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean => {
+    const native: KeyEvent = event.nativeEvent;
+    const action = WEB && view !== null && native.isComposing !== true ? menuAction(native.key ?? '', native.shiftKey === true, matches.length, index) : null;
+    if (action === null) return false;
+    event.preventDefault();
+    act(action);
+    return true;
+  };
+  const onSelection = (range: Span): void => {
+    setCaret({ at: range.end, text });
+    setPlaced(undefined);
+  };
+  return { view, selection: placed, onSelection, onKey, pick };
+}
+
+function Placeholder(): ReactNode {
+  return (
+    <Row align="center" gap={10} height={ROW} padding={{ x: DROPDOWN_MENU.itemPadX }} accessibilityLabel="Loading">
+      <SkeletonBlock width={SHAPE.name} height={SHAPE.height} />
+      <SkeletonBlock width={SHAPE.about} height={SHAPE.height} />
+    </Row>
+  );
+}
+
+function Failed(): ReactNode {
+  return (
+    <Row align="center" height={ROW} padding={{ x: DROPDOWN_MENU.itemPadX }}>
+      <Text size="sm" color="secondary" numberOfLines={1} style={styles.about}>{FAILED}</Text>
+    </Row>
+  );
+}
+
+function SkillRow({ skill, active, onPick }: { skill: SkillChoice; active: boolean; onPick: (name: string) => void }): ReactNode {
+  const palette = useKitPalette();
+  return (
+    <DropdownMenuItem label={`/${skill.name}`} highlighted={active} onPress={() => { onPick(skill.name); }}>
+      <Row align="center" gap={10} height={DROPDOWN_MENU.lineHeight}>
+        <Text size="sm" color={palette.link} numberOfLines={1} style={styles.name}>{`/${skill.name}`}</Text>
+        {skill.description === '' ? null : <Text size="sm" color="secondary" numberOfLines={1} style={styles.about}>{skill.description}</Text>}
+      </Row>
+    </DropdownMenuItem>
+  );
+}
+
+function SkillRows({ matches, active, onPick }: { matches: SkillChoice[]; active: number; onPick: (name: string) => void }): ReactNode {
+  const scroller = useRef<ScrollView>(null);
+  const offset = useRef(0);
+  useEffect(() => {
+    const y = scrollFor(active, offset.current, ROW);
+    if (y === null) return;
+    offset.current = y;
+    scroller.current?.scrollTo({ y, animated: false });
+  }, [active]);
+  const scrolled = (event: NativeSyntheticEvent<NativeScrollEvent>): void => {
+    offset.current = event.nativeEvent.contentOffset.y;
+  };
+  return (
+    <ScrollView ref={scroller} style={styles.list} keyboardShouldPersistTaps="handled" onScroll={scrolled} scrollEventThrottle={16} showsVerticalScrollIndicator={matches.length > MENU_ROWS}>
+      {matches.map((skill, at) => (
+        <SkillRow key={skill.name} skill={skill} active={at === active} onPick={onPick} />
+      ))}
+    </ScrollView>
+  );
+}
+
+function MenuBody({ view, onPick }: { view: MenuView; onPick: (name: string) => void }): ReactNode {
+  if (view.kind === 'loading') return <Placeholder />;
+  if (view.kind === 'failed') return <Failed />;
+  return <SkillRows matches={view.matches} active={view.active} onPick={onPick} />;
+}
+
+export function SkillMenuAnchor({ menu, children }: { menu: SkillMenu; children: ReactNode }): ReactNode {
+  return (
+    <View>
+      {children}
+      {menu.view === null ? null : (
+        <View style={styles.menu} {...KEEP_FOCUS}>
+          <DropdownMenu style={MENU_BOX}>
+            <MenuBody view={menu.view} onPick={menu.pick} />
+          </DropdownMenu>
+        </View>
+      )}
+    </View>
+  );
+}
