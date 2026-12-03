@@ -92,7 +92,7 @@ function CopyReply({ text }: { text: string }): ReactNode {
 function ReplyFooter({ text, took }: { text: string; took: number | null }): ReactNode {
   if (text === '' && took === null) return null;
   return (
-    <Row align="center" gap={14}>
+    <Row align="center" gap={14} padding={{ bottom: 8 }}>
       {text === '' ? null : <CopyReply text={text} />}
       {took === null ? null : <Text size="sm" color="secondary">{tookWords(took)}</Text>}
     </Row>
@@ -144,13 +144,15 @@ export function AgentReply({ agent, at, since = null, parts, live, settled, stat
           <Text size="sm" fontWeight="semibold">{agent.name}</Text>
           {at === undefined ? null : <Text size="3xs" color="secondary">{timeOf(at)}</Text>}
         </Row>
-        <Column gap={12}>
-          {parts.map((part, index) => (
-            <PartView key={`${part.type}-${String(index)}`} part={part} live={live} settled={settled} onAnswer={onAnswer} />
-          ))}
-          {live ? <LiveMark since={since} /> : null}
-          <ReplyEnd state={settled ? state : null} error={error} />
-          {note}
+        <Column gap={6}>
+          <Column gap={12}>
+            {parts.map((part, index) => (
+              <PartView key={`${part.type}-${String(index)}`} part={part} live={live} settled={settled} onAnswer={onAnswer} />
+            ))}
+            {live ? <LiveMark since={since} /> : null}
+            <ReplyEnd state={settled ? state : null} error={error} />
+            {note}
+          </Column>
           {footer}
         </Column>
       </Column>
