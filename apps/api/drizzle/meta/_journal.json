@@ -309,6 +309,13 @@
       "when": 1796659200000,
       "tag": "0043_chat_posts",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796745600000,
+      "tag": "0044_push_audience",
+      "breakpoints": true
     }
   ]
 }

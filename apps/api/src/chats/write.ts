@@ -101,7 +101,7 @@ export async function retryTicket(deps: ChatsDeps, caller: Caller, rawId: string
   const [author] = await peopleOf(deps.db(), [message.author ?? caller.session.userId]);
   await touchChat(deps.db(), open.row.id, deps.now());
   const admins = await adminsAmong(deps.db(), caller.owner, author === undefined ? [] : [author.id]);
-  const ctx = { chat: open.row, session: caller.session, ...senderOf(author), admin: author !== undefined && admins.has(author.id), group: isGroup(open.row, open.members) };
+  const ctx = { chat: open.row, session: caller.session, author: message.author, ...senderOf(author), admin: author !== undefined && admins.has(author.id), group: isGroup(open.row, open.members) };
   return { ticket: sendTicket(open.keys, ctx, message.id, { text, files }, deps.now()) };
 }
 

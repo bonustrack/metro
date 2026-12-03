@@ -34,6 +34,13 @@ describe('chat tickets', () => {
     expect(a?.id).not.toBe(b?.id);
   });
 
+  test('a send ticket names the author of its message, who is the person signed in unless someone else pressed Try again', async () => {
+    expect(await verifyChatTicket(signChatTicket(signer, claims(), NOW), keys, NOW)).toMatchObject({ user: 'user_01ALICE', author: 'user_01ALICE' });
+    expect(await verifyChatTicket(signChatTicket(signer, claims({ author: 'user_01ALICE' }), NOW), keys, NOW)).toMatchObject({ author: 'user_01ALICE' });
+    expect(await verifyChatTicket(signChatTicket(signer, claims({ author: 'user_01BOB' }), NOW), keys, NOW)).toMatchObject({ user: 'user_01ALICE', author: 'user_01BOB' });
+    expect(await verifyChatTicket(signChatTicket(signer, claims({ author: '../bob' }), NOW), keys, NOW)).toMatchObject({ author: 'user_01ALICE' });
+  });
+
   test('a view ticket lives 2 minutes and carries no message, so a person removed from a chat loses its live reply quickly', async () => {
     const ticket = signChatTicket(signer, claims({ act: 'view', message: null, digest: null }), NOW);
     expect(await verifyChatTicket(ticket, keys, NOW + 110_000)).toMatchObject({ act: 'view', message: null, expiresAt: NOW + 120_000 });

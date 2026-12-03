@@ -56,7 +56,7 @@ export function channelDecision(name: string, a: Record<string, unknown>): Polic
   return verdict;
 }
 
-export function policyGate(name: string, a: Record<string, unknown>, approval?: unknown, chat = false): ToolResult | undefined {
+export function policyGate(name: string, a: Record<string, unknown>, approval?: unknown, chat: readonly string[] | null = null): ToolResult | undefined {
   const { access, target } = channelDecision(name, a);
   if (access === 'allow' || target === undefined) return undefined;
   if (access === 'deny') return errResult(`Blocked by the owner's policy for ${target.station} (${name}).`);

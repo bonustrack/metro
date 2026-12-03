@@ -1,11 +1,11 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import { keyAsker } from '@metro-labs/core/approval-fields';
-import type { McpApproval, McpDecision } from '@metro-labs/http/mcp-server-protocol';
+import { approvalIdsOf, type McpApproval, type McpDecision } from '@metro-labs/http/mcp-server-protocol';
 import { APPROVAL_USE_MS } from '@metro-labs/http/approval-rules';
-import { holdPrompt, isPromptHeld, type Behavior } from '../approvals/pending.js';
+import { holdPrompt, isPromptHeld, openAudience, promptAudience, widenAudience, type Behavior } from '../approvals/pending.js';
 import { capSize } from '../channels/pending.js';
 import { announcedLine, noteAnnounced } from '../mcp-server/announced.js';
-import { askedByChat } from '../mcp-server/chat-marks.js';
+import { askedByChat, chatCallAnswered, sessionCallAnswered } from '../mcp-server/chat-marks.js';
 import type { AnswerOutcome } from '../mcp-server/link.js';
 import { ownerPromptLine, tellAgent } from './owner-route.js';
 import { serverNotice } from './permission-prompt.js';
@@ -36,7 +36,9 @@ interface Place {
 
 type Asker = 'session' | 'key' | 'chat';
 
-const askerKind = (approval: McpApproval): Asker => (approval.origin === 'key' ? 'key' : askedByChat(approval) ? 'chat' : 'session');
+const chatAskers = (approval: McpApproval): string[] | null => (approval.origin === 'key' ? null : askedByChat(approval));
+
+const askerKind = (approval: McpApproval, chat: string[] | null): Asker => (approval.origin === 'key' ? 'key' : chat !== null ? 'chat' : 'session');
 
 function placeOf(approval: McpApproval, asker: Asker): Place {
   if (asker !== 'session') return { line: undefined, announced: undefined };
@@ -85,19 +87,39 @@ function announce(id: string, line: string, text: string): void {
   });
 }
 
+export interface ChatFlight {
+  marks: string[];
+  users: string[];
+}
+
+export function connectorCallAnswered(result: unknown, chat: ChatFlight | null): void {
+  const ids = approvalIdsOf(result);
+  if (chat === null) {
+    sessionCallAnswered(ids ?? []);
+    for (const id of ids ?? []) openAudience(id);
+    return;
+  }
+  const own = (ids ?? []).filter((id) => !isPromptHeld(id) || promptAudience(id) !== undefined);
+  chatCallAnswered(chat.marks, chat.users, ids === null ? null : own);
+  for (const id of own) widenAudience(id, chat.users);
+}
+
+const audienceOf = (chat: string[] | null): { audience?: string[] } => (chat === null ? {} : { audience: chat });
+
 export function holdServerApproval(approval: McpApproval, answer: Held['answer']): boolean {
   if (isPromptHeld(approval.id) || answeredRecently(approval.id)) return false;
   const tool = `${approval.connector}.${approval.tool}`;
-  const asker = askerKind(approval);
+  const chat = chatAskers(approval);
+  const asker = askerKind(approval, chat);
   const { line, announced } = placeOf(approval, asker);
   const held: Held = { id: approval.id, tool, line, asker, answer };
   holdPrompt(
-    { requestId: approval.id, tool, description: approval.connectorName ?? approval.connector, preview: approval.preview, line, at: requestedAt(approval.requestedAt), origin: 'mcp-server', ...askerOf(approval) },
+    { requestId: approval.id, tool, description: approval.connectorName ?? approval.connector, preview: approval.preview, line, at: requestedAt(approval.requestedAt), origin: 'mcp-server', ...askerOf(approval), ...audienceOf(chat) },
     owner,
     sender(held),
     chatTeller(line),
   );
-  log.info({ id: approval.id, tool, origin: approval.origin ?? null, asker, inChat: line !== undefined, announced: announced !== undefined }, asker === 'session' ? 'mcp-server: an approval is waiting for the owner' : 'mcp-server: an approval asked outside the agent session waits on metro.box only, never in a chat');
+  log.info({ id: approval.id, tool, origin: approval.origin ?? null, asker, people: chat?.length ?? null, inChat: line !== undefined, announced: announced !== undefined }, asker === 'session' ? 'mcp-server: an approval is waiting for the owner' : 'mcp-server: an approval asked outside the agent session waits on metro.box only, never in a chat');
   if (line !== undefined && announced === undefined) announce(approval.id, line, serverNotice(approval));
   return true;
 }

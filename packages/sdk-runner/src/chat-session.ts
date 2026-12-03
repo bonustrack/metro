@@ -4,6 +4,7 @@ import { query, type CanUseTool, type Query, type SDKMessage, type SDKUserMessag
 import { CHAT_ERROR_MAX, clip } from '@metro-labs/core/chat';
 import { approvalId, newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
+import { ChatAskers, type CallLine } from './chat-askers.js';
 import { TurnInput } from './chat-input.js';
 import { covers, NO_ANSWER, outcomeOf, Reply, type Outcome, type Revision, type Tagged } from './chat-reply.js';
 import { requestContent, type ChatRequest, type TurnRequest } from './chat-request.js';
@@ -23,6 +24,7 @@ export type SessionLine =
   | ({ t: 'share'; r: string; n: number } & SharedFile)
   | Revision
   | { t: 'workers'; workers: LiveWorker[] }
+  | CallLine
   | { t: 'idle' };
 
 const NUDGE = "Metro: your last turn ended without an answer to the person's chat message above. Answer them now, here.";
@@ -61,6 +63,7 @@ const ownOutput = (message: SDKMessage): boolean => OUTPUT.has(message.type) && 
 
 export class ChatSession {
   private readonly book: WorkBook;
+  private readonly askers: ChatAskers;
   private readonly timers: SessionTimers;
   private readonly waiting = new Map<string, Waiting>();
   private readonly pending: TurnRequest[] = [];
@@ -78,6 +81,7 @@ export class ChatSession {
 
   constructor(private readonly out: (line: SessionLine) => void, private readonly open: OpenSession = query, timing?: Partial<SessionTiming>) {
     this.book = new WorkBook(() => { this.workersChanged(); });
+    this.askers = new ChatAskers(() => (this.claimed ?? this.asking)?.owners ?? [], (line) => { this.out(line); });
     this.timers = new SessionTimers(timing, { quiet: () => { this.quietCheck(); }, overtime: (task, note) => { this.overtime(task, note); } });
   }
 
@@ -85,7 +89,7 @@ export class ChatSession {
     const first = this.turnReply(request.id ?? '');
     this.input = new TurnInput();
     this.asking = first;
-    const options = chatOptions(cfg, kept(cfg.claudeDir, cfg.cwd, request.resume), this.canUseTool, withEffortHeader(process.env, request.effort), chatServer(this.share, homedir()), live);
+    const options = chatOptions(cfg, kept(cfg.claudeDir, cfg.cwd, request.resume), this.canUseTool, withEffortHeader(process.env, request.effort), chatServer(this.share, homedir()), live, live ? this.askers : null);
     const session = this.open({ prompt: this.input, options });
     this.session = session;
     session.applyFlagSettings(allowedOnly(cfg.model)).catch((err: unknown) => {
@@ -203,6 +207,7 @@ export class ChatSession {
     this.timers.active();
     const end = this.book.observe(message);
     if (end !== null) this.workerEnded(end);
+    this.reported(this.askers.observe(message));
     const started = startedCommand({ ...message });
     if (started !== null) this.commandStarted(started);
     else if (message.type === 'system') this.system(message);
@@ -289,7 +294,7 @@ export class ChatSession {
   }
 
   private openPost(): Reply {
-    if (this.post === null || this.post.ended) this.post = new Reply(newId(), 'post', this.out, this.book);
+    if (this.post === null || this.post.ended) this.post = new Reply(newId(), 'post', this.out, this.book, this.askers.takeReported());
     return this.post;
   }
 
@@ -299,6 +304,10 @@ export class ChatSession {
     this.post = null;
     if (this.claimed === post) this.claimed = null;
     post.finish(outcome.state === 'error' && !post.shown ? DONE : outcome);
+  }
+
+  private reported(owners: readonly string[]): void {
+    if (owners.length > 0 && this.post !== null && !this.post.ended) this.post.addOwners(owners);
   }
 
   private workerEnded(end: WorkerEnd): void {

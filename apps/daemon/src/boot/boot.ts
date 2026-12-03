@@ -27,6 +27,7 @@ import { connectorEventTaker } from '../channels/connector-event.js';
 import { refreshConnectorTools, watchConnectorTools } from '../mcp-server/connector-tools.js';
 import { setAnnouncedFile } from '../mcp-server/announced.js';
 import { setChatMarksFile } from '../mcp-server/chat-marks.js';
+import { noteChatCall } from '../mcp-server/chat-askers.js';
 import { LAST_CHAT_FILE, removeOldOwnerChat, setLastChatFile } from '../channels/last-chat.js';
 import { holdServerApproval } from '../mcp/server-approvals.js';
 import { removeConnectorLeftovers } from '../connectors/leftovers.js';
@@ -144,7 +145,7 @@ async function syncStations(station: StationName): Promise<void> {
 const chatSessions = new ChatSessions(agentsDir());
 const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHome() ?? homedir(), 'chat-files')));
 
-const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), refused: replyRefused, gone: chatGone, limited: postLimited, now: () => Date.now() });
+const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), asked: noteChatCall, refused: replyRefused, gone: chatGone, limited: postLimited, now: () => Date.now() });
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {

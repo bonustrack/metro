@@ -1,7 +1,9 @@
 # Phone notifications (Android)
 
 When a connector call needs approval, every member of the agent's organization gets one
-notification on their phone. A tap opens the approval page on metro.box
+notification on their phone, except for a call made while the agent answers a message in a
+metro.box chat: that one goes only to the person who wrote the message (2026-12-04), and to
+nobody when Metro cannot tell who it was. A tap opens the approval page on metro.box
 (`#/<org>/<agent>/approvals/<id>`). Rules: `docs/rules/APP.md` (the app),
 `docs/rules/HTTP-API.md` (the routes and the sender), `docs/MCP-SERVER.md` (the Ask).
 
@@ -13,9 +15,12 @@ notification on their phone. A tap opens the approval page on metro.box
 2. An agent calls a connector tool whose rule is Ask. mcp.metro.box records the request in
    `mcp_approvals`, answers `needs_approval` at once and, only when the request is new, writes
    one row in `push_outbox` (Postgres, shared with api.metro.box). mcp.metro.box never reads
-   the members and never calls Expo.
+   the members and never calls Expo. For a chat's call the box sends who asked with the call
+   (`_meta["box.metro/chat"]`), and the row keeps those people in `audience` (migration
+   `0044_push_audience`); with nobody known no row is written.
 3. Within about 3 seconds, api.metro.box claims the row, reads the organization's members
-   from Postgres, their tokens from `push_devices`, and posts the notification to Expo's push
+   from Postgres (only those in the row's `audience` when it has one), their tokens from
+   `push_devices`, and posts the notification to Expo's push
    service (`https://exp.host/--/api/v2/push/send`). A failure is tried again a few times.
 4. Expo hands it to Firebase Cloud Messaging (FCM), which delivers it to the phone.
 5. A tap opens `https://metro.box/#/<org id>/<agent id>/approvals/<id>` in the app, where any

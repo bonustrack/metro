@@ -43,7 +43,7 @@ describe('a chat turn on the box', () => {
   test('answers one turn per chat at a time, and at most a few chats at once', () => {
     const made = fresh();
     start(made, 1);
-    expect(made.turns.start({ id: 'msg00000002', chat: 'chat0000001', prompt: 'b', from: { name: 'Alice', email: 'alice@example.com' } })).toEqual({ queued: true });
+    expect(made.turns.start({ id: 'msg00000002', chat: 'chat0000001', author: 'user_01ALICE', prompt: 'b', from: { name: 'Alice', email: 'alice@example.com' } })).toEqual({ queued: true });
     expect(made.children).toHaveLength(1);
     for (let i = 2; i <= RUNNING_MAX; i += 1) start(made, i + 2, `chat000000${String(i)}`);
     expect(() => start(made, 9, 'chat0000009')).toThrow('already answering');
@@ -86,7 +86,7 @@ describe('a chat turn on the box', () => {
     expect(made.signals.slice(1).map((s) => s.signal)).toEqual(Array.from({ length: made.signals.length - 1 }, () => 'SIGKILL'));
     expect(made.signals.length).toBeGreaterThanOrEqual(3);
     expect(turn.done).toBe(false);
-    expect(made.turns.start({ id: 'msg00000002', chat: 'chat0000001', prompt: 'next', from: { name: 'Alice', email: 'alice@example.com' } })).toEqual({ queued: true });
+    expect(made.turns.start({ id: 'msg00000002', chat: 'chat0000001', author: 'user_01ALICE', prompt: 'next', from: { name: 'Alice', email: 'alice@example.com' } })).toEqual({ queued: true });
     expect(made.children).toHaveLength(1);
     child.exit(null);
     await tick(20);

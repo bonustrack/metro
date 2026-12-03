@@ -1,7 +1,7 @@
 import { log } from '@metro-labs/core/log';
 import type { Database } from '@metro-labs/connectors/db/database';
 import { failureText, isNotMigrated } from '@metro-labs/connectors/db/errors';
-import { claimPushes, prunePushes, PUSH_ATTEMPTS_MAX, releasePush, type QueuedPush } from '@metro-labs/connectors/db/push-outbox';
+import { claimPushes, prunePushes, PUSH_ATTEMPTS_MAX, pushAudience, releasePush, type QueuedPush } from '@metro-labs/connectors/db/push-outbox';
 import type { PushOutcome, PushSender } from './sender.js';
 
 export const OUTBOX_TICK_MS = 3000;
@@ -21,9 +21,10 @@ const reached = (outcome: PushOutcome): boolean => outcome.sent > 0 || outcome.f
 const retryDelay = (attempts: number): number => RETRY_MS[Math.min(attempts, RETRY_MS.length) - 1] ?? OUTBOX_TICK_MS;
 
 async function deliver(deps: OutboxDeps, row: QueuedPush): Promise<void> {
-  const context = { owner: row.owner, agent: row.agent, approval: row.approval, attempt: row.attempts };
+  const audience = pushAudience(row.audience);
+  const context = { owner: row.owner, agent: row.agent, approval: row.approval, attempt: row.attempts, ...(audience === null ? {} : { people: audience.length }) };
   try {
-    const outcome = await deps.sender.notify(row.owner, { title: row.title, body: row.body, url: row.url });
+    const outcome = await deps.sender.notify(row.owner, { title: row.title, body: row.body, url: row.url }, audience);
     if (reached(outcome)) {
       log.info({ ...context, ...outcome }, 'push: notification sent');
       return;

@@ -14,7 +14,8 @@ import { setPolicies } from '../src/policy/policy.ts';
 import { makeEmit } from '../src/routes/http.ts';
 import { bootDaemon, type Daemon } from './http-harness.ts';
 import { approvalIdIn } from './approval-id.ts';
-import { auth, TEST_OWNER } from './identity-helper.ts';
+import { auth, authAs, TEST_OWNER } from './identity-helper.ts';
+import { noteChatCall } from '../src/mcp-server/chat-askers.ts';
 import { openGet, RUNNER, type GetStream } from './mcp-probe.ts';
 import { waitFor } from './wait.ts';
 
@@ -190,9 +191,12 @@ export class AsksHarness {
     await res.body?.cancel();
   }
 
-  async tool(name: string, args: Record<string, unknown>, chat = false): Promise<ToolAnswer> {
-    const headers = chat ? { ...this.headers(), 'mcp-session-id': CHAT_SESSION, [CHAT_MCP_HEADER]: '1' } : this.headers();
-    const result = await this.rpc('tools/call', { name, arguments: args }, headers);
+  async tool(name: string, args: Record<string, unknown>, chat: boolean | string = false): Promise<ToolAnswer> {
+    const headers = chat !== false ? { ...this.headers(), 'mcp-session-id': CHAT_SESSION, [CHAT_MCP_HEADER]: '1' } : this.headers();
+    const toolUse = `toolu_${randomUUID().replaceAll('-', '')}`;
+    if (typeof chat === 'string') noteChatCall(toolUse, [chat]);
+    const meta = typeof chat === 'string' ? { _meta: { 'claudecode/toolUseId': toolUse } } : {};
+    const result = await this.rpc('tools/call', { name, arguments: args, ...meta }, headers);
     const content = result.content as { text: string }[];
     return { text: content.map((part) => part.text).join('\n'), isError: result.isError === true };
   }
@@ -213,22 +217,22 @@ export class AsksHarness {
     return this.sends().filter((call) => String(call.args.text).startsWith('Approval needed:'));
   }
 
-  async pageCall(method: string, path = '', body?: unknown): Promise<PageAnswer> {
+  async pageCall(method: string, path = '', body?: unknown, as?: string, role: 'admin' | 'member' = 'member'): Promise<PageAnswer> {
     if (this.page === undefined) throw new Error('no page daemon');
     const res = await fetch(`${this.page.base}/api/approvals${path}`, {
       method,
-      headers: { authorization: await auth(TEST_OWNER, 'member'), 'content-type': 'application/json' },
+      headers: { authorization: as === undefined ? await auth(TEST_OWNER, role) : await authAs(TEST_OWNER, as, role), 'content-type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   }
 
-  async listed(): Promise<PageApproval[]> {
-    return (await this.pageCall('GET')).body.approvals as PageApproval[];
+  async listed(as?: string, role: 'admin' | 'member' = 'member'): Promise<PageApproval[]> {
+    return (await this.pageCall('GET', '', undefined, as, role)).body.approvals as PageApproval[];
   }
 
-  async answerOnPage(id: string, decision: 'allow' | 'deny'): Promise<number> {
-    return (await this.pageCall('POST', `/${id}`, { decision })).status;
+  async answerOnPage(id: string, decision: 'allow' | 'deny', as?: string, role: 'admin' | 'member' = 'member'): Promise<number> {
+    return (await this.pageCall('POST', `/${id}`, { decision }, as, role)).status;
   }
 
   async told(text: string): Promise<boolean> {

@@ -108,10 +108,11 @@ export function rig(over: Partial<ChatRunnerDeps> = {}): Rig {
 }
 
 export const ALICE = { name: 'Alice', email: 'alice@example.com' };
+export const ALICE_ID = 'user_01ALICE';
 
 export function startTurn(made: Rig, n: number, chat = 'chat0000001'): Turn {
   const id = `msg0000000${String(n)}`;
-  made.turns.start({ id, chat, prompt: `prompt ${String(n)}`, from: ALICE });
+  made.turns.start({ id, chat, author: ALICE_ID, prompt: `prompt ${String(n)}`, from: ALICE });
   const turn = made.turns.find(id);
   if (turn === undefined) throw new Error('the turn did not start');
   return turn;

@@ -33,6 +33,7 @@ export function pidsOf(value: Record<string, unknown>): ChatPids | null {
 export class ChatProcess {
   readonly turns = new Map<string, Turn>();
   readonly revisable = new Map<string, Turn>();
+  readonly authors = new Map<string, string>();
   pids: ChatPids | null = null;
   lastAsked = '';
   stopping: string | null = null;

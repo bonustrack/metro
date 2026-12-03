@@ -12,6 +12,7 @@ export interface AskedApproval {
   agent: string;
   tool: string;
   connector: string;
+  audience?: string[];
 }
 
 export interface ApprovalPush {
@@ -28,7 +29,7 @@ const short = (text: string): string => (text.length > TEXT_MAX ? `${text.slice(
 
 export function approvalNote(agentName: string | null, asked: AskedApproval, appUrl: string): PushRequest {
   const name = agentName === null || agentName.trim() === '' ? 'Your agent' : agentName.trim();
-  return { owner: asked.owner, agent: asked.agent, approval: asked.id, title: short(`${name} needs your approval`), body: short(`${asked.tool} on ${asked.connector}`), url: approvalLink(appUrl, { owner: asked.owner, agent: asked.agent }, asked.id) };
+  return { owner: asked.owner, agent: asked.agent, approval: asked.id, title: short(`${name} needs your approval`), body: short(`${asked.tool} on ${asked.connector}`), url: approvalLink(appUrl, { owner: asked.owner, agent: asked.agent }, asked.id), ...(asked.audience === undefined ? {} : { audience: asked.audience }) };
 }
 
 async function agentName(db: Database, owner: string, agent: string): Promise<string | null> {

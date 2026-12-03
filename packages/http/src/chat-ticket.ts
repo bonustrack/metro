@@ -10,7 +10,7 @@ const FILES_TICKET_S = 15 * 60;
 const VIEW_TICKET_S = 2 * 60;
 const SKEW_S = 30;
 const ID_RE = /^[A-Za-z0-9_-]{11}$/;
-const USER_RE = /^[A-Za-z0-9_]{1,64}$/;
+export const CHAT_USER_RE = /^[A-Za-z0-9_]{1,64}$/;
 const NAME_MAX = 120;
 const EMAIL_MAX = 254;
 const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+$/;
@@ -22,6 +22,7 @@ export interface ChatTicketClaims {
   agent: string;
   chat: string;
   user: string;
+  author?: string;
   name: string;
   email: string | null;
   admin: boolean;
@@ -34,6 +35,7 @@ export interface ChatTicketClaims {
 
 export interface ChatTicket extends ChatTicketClaims {
   id: string;
+  author: string;
   expiresAt: number;
 }
 
@@ -60,6 +62,7 @@ export function signChatTicket(signer: ChatSigner, claims: ChatTicketClaims, now
     agent: claims.agent,
     chat: claims.chat,
     sub: claims.user,
+    ...(claims.author === undefined || claims.author === claims.user ? {} : { author: claims.author }),
     name: claims.name.slice(0, NAME_MAX),
     ...(claims.email === null ? {} : { email: claims.email }),
     ...(claims.admin ? { admin: true } : {}),
@@ -113,7 +116,7 @@ function ids(claims: Record<string, unknown>): Pick<ChatTicket, 'organization' |
   const organization = typeof claims.org === 'string' && isOrganizationId(claims.org) ? claims.org : null;
   const agent = text(claims.agent, ID_RE);
   const chat = text(claims.chat, ID_RE);
-  const user = text(claims.sub, USER_RE);
+  const user = text(claims.sub, CHAT_USER_RE);
   const id = text(claims.jti, /^[A-Za-z0-9_-]{16}$/);
   if (organization === null || agent === null || chat === null || user === null || id === null) return null;
   return { organization, agent, chat, user, id };
@@ -128,7 +131,7 @@ function chatTicketOf(claims: Record<string, unknown>, now: number): ChatTicket 
   const facts = messageFacts(claims, act);
   if (expiresAt === null || facts === null) return null;
   const name = typeof claims.name === 'string' ? claims.name.slice(0, NAME_MAX) : '';
-  return { ...who, ...facts, act, name, email: emailOf(claims.email), admin: claims.admin === true, group: claims.group === true, expiresAt };
+  return { ...who, ...facts, act, author: text(claims.author, CHAT_USER_RE) ?? who.user, name, email: emailOf(claims.email), admin: claims.admin === true, group: claims.group === true, expiresAt };
 }
 
 interface TicketParts {

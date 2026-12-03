@@ -12,7 +12,7 @@ import {
 } from '../stations/registry.js';
 import type { Station, StationTool, ToolResult } from '@metro-labs/core/stations/types';
 import { declaredGroup, listedTools, stationForTool, type PublishedTool } from './tool-catalog.js';
-import { policyGate, withEffectivePolicy } from './policy-gate.js';
+import { channelDecision, policyGate, withEffectivePolicy } from './policy-gate.js';
 import { settlePromptsFor } from '../approvals/pending.js';
 import { errResult, makeCtx, okJson, toErr } from './ctx.js';
 import { dispatchMessageTool, type ToolHooks } from './call-tools.js';
@@ -40,8 +40,14 @@ import { str } from '@metro-labs/core/str';
 import { channelArgsError, channelScopeDenied, dispatchListChannels } from './channel-tool.js';
 import { callConnectorTool, CONNECTOR_TOOLS, connectorToolsVersion, type ConnectorResult } from '../mcp-server/connector-tools.js';
 import { markChatCalls } from '../mcp-server/chat-marks.js';
-import { TOOL_CALL } from '@metro-labs/http/mcp-server-protocol';
+import { chatCallAskers, toolUseOf } from '../mcp-server/chat-askers.js';
+import { connectorCallAnswered } from './server-approvals.js';
+import { chatCallMeta, TOOL_CALL } from '@metro-labs/http/mcp-server-protocol';
 import { callMemoryTool, MEMORY_TOOLS, memoryToolsListed } from './memory-tools.js';
+
+interface CallRequest {
+  params: { name: string; arguments?: Record<string, unknown>; _meta?: unknown };
+}
 
 const STATION_TOOLS = new Map<
   string,
@@ -161,8 +167,13 @@ function argsRefusal(name: string, a: Record<string, unknown>): ToolResult | und
   return name === 'list_channels' ? channelArgsError(a) : undefined;
 }
 
+async function chatAskersOf(name: string, a: Record<string, unknown>, meta: unknown, hooks: ToolHooks): Promise<string[] | null> {
+  if (hooks.chat !== true) return null;
+  return channelDecision(name, a).access === 'ask' ? chatCallAskers(toolUseOf(meta)) : [];
+}
+
 async function runTool(
-  req: { params: { name: string; arguments?: Record<string, unknown> } },
+  req: CallRequest,
   hooks: ToolHooks,
 ): Promise<ToolResult> {
   const name = req.params.name;
@@ -177,7 +188,7 @@ async function runTool(
     return errResult('metro: this account is outside your authorized scope');
 
   settlePromptsFor(name, req.params.arguments ?? {});
-  const blocked = policyGate(name, a, approval, hooks.chat === true);
+  const blocked = policyGate(name, a, approval, await chatAskersOf(name, a, req.params._meta, hooks));
   if (blocked) return blocked;
 
   return dispatchTool(name, a, identity, hooks);
@@ -219,11 +230,25 @@ function memoryToolHandler(req: { params: { name: string; arguments?: Record<str
   return callMemoryTool(req.params.name, args, 'agent');
 }
 
-function connectorToolHandler(req: { params: { name: string; arguments?: Record<string, unknown> } }, hooks: ToolHooks): Promise<ConnectorResult> {
+async function chatConnectorCall(req: CallRequest, args: Record<string, unknown>): Promise<ConnectorResult> {
+  const users = await chatCallAskers(toolUseOf(req.params._meta));
+  const marks = markChatCalls(args, users);
+  const result = await callConnectorTool(req.params.name, args, {}, chatCallMeta(users));
+  connectorCallAnswered(result, { marks, users });
+  return result;
+}
+
+async function sessionConnectorCall(args: Record<string, unknown>): Promise<ConnectorResult> {
+  const result = await callConnectorTool(TOOL_CALL, args);
+  connectorCallAnswered(result, null);
+  return result;
+}
+
+function connectorToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ConnectorResult> {
   const args = req.params.arguments ?? {};
   settlePromptsFor(req.params.name, args);
-  if (hooks.chat === true && req.params.name === TOOL_CALL) markChatCalls(args);
-  return callConnectorTool(req.params.name, args);
+  if (req.params.name !== TOOL_CALL) return callConnectorTool(req.params.name, args);
+  return hooks.chat === true ? chatConnectorCall(req, args) : sessionConnectorCall(args);
 }
 
 const TOOL_LIST_CHANGED = 'notifications/tools/list_changed';
@@ -249,7 +274,7 @@ export function registerToolHandlers(
   server.setRequestHandler(
     CallToolRequestSchema,
     ((
-      req: { params: { name: string; arguments?: Record<string, unknown> } },
+      req: CallRequest,
       extra: NotifyingExtra,
     ): Promise<ToolResult | ConnectorResult> => {
       notice?.deliver(() =>
