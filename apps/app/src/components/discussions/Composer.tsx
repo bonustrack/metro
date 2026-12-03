@@ -31,6 +31,7 @@ const FIELD_BOTTOM = 8;
 const FIELD = { autoCapitalize: 'sentences', autoCorrect: true } as const;
 const STOP = 14;
 const BAR = 40;
+const INLINE_PAD = (BAR - LINE) / 2;
 
 const styles = StyleSheet.create({
   stop: { width: STOP, height: STOP, borderRadius: 3 },
@@ -122,6 +123,7 @@ function Action({ filled, ready, busy, onSend, onStop, stopping, sendFirst }: Ac
 
 interface FieldProps {
   rows: number;
+  centered: boolean;
   text: string;
   setText: (text: string) => void;
   placeholder: string;
@@ -132,8 +134,10 @@ interface FieldProps {
   input: RefObject<TextInput | null>;
 }
 
-function Field({ rows, text, setText, placeholder, disabled, autoFocus, history, onEnter, input }: FieldProps): ReactNode {
-  const tall = LINE * rows + FIELD_TOP + FIELD_BOTTOM;
+function Field({ rows, centered, text, setText, placeholder, disabled, autoFocus, history, onEnter, input }: FieldProps): ReactNode {
+  const top = centered ? INLINE_PAD : FIELD_TOP;
+  const bottom = centered ? INLINE_PAD : FIELD_BOTTOM;
+  const tall = LINE * rows + top + bottom;
   const palette = useKitPalette();
   const [placed, setPlaced] = useState(false);
   const [recall, setRecall] = useState<Recall>(NO_RECALL);
@@ -169,8 +173,8 @@ function Field({ rows, text, setText, placeholder, disabled, autoFocus, history,
           color={palette.link}
           placeholderColor={palette.sub}
           paddingX={FIELD_X}
-          paddingTop={FIELD_TOP}
-          paddingBottom={FIELD_BOTTOM}
+          paddingTop={top}
+          paddingBottom={bottom}
           lineHeight={LINE}
           minHeight={tall}
           maxHeight={210}
@@ -368,7 +372,7 @@ export function Composer(props: ComposerProps): ReactNode {
   return (
     <Frame docked={docked} inset={insets.bottom} notes={<Notes refused={picked.refused} failed={sending.failed} />} footer={<Under buttons={buttons} footer={props.footer} />}>
       <Box
-        field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} history={props.history ?? NO_HISTORY} onEnter={send} input={input} />}
+        field={<Field rows={props.rows ?? 1} centered={docked} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} history={props.history ?? NO_HISTORY} onEnter={send} input={input} />}
         action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
         attach={docked ? null : buttons}
         chips={<PickedChips files={files} onRemove={picked.remove} />}
