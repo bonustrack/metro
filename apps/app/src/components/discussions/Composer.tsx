@@ -22,7 +22,7 @@ import { queryError } from '../../lib/queries.js';
 import { CENTER_SELF, webOnly, WEB } from '../../lib/style.js';
 
 const DOCKED = webOnly({ position: 'sticky', bottom: 0, zIndex: 3 });
-const FADE = 32;
+const FADE = 12;
 const LINE = 23;
 const FIELD_X = 8;
 const FIELD_TOP = 4;
