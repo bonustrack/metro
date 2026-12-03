@@ -11,7 +11,6 @@ export interface CopyDeps {
   api: MemoryApi;
   folder: CopyFolder;
   agents: string;
-  now?: () => number;
 }
 
 export interface CopyReport {
@@ -33,8 +32,6 @@ export class MemoryCopy {
   private trailing: ReturnType<typeof setTimeout> | null = null;
   private pass: Pass | null = null;
   private checked = false;
-  answeredAt: number | null = null;
-  failedAt: number | null = null;
   apiMoved: boolean | null = null;
   error: string | null = null;
   matches = false;
@@ -45,10 +42,6 @@ export class MemoryCopy {
 
   get root(): string {
     return this.deps.folder.root;
-  }
-
-  private now(): number {
-    return (this.deps.now ?? Date.now)();
   }
 
   liveSet(): string {
@@ -129,13 +122,11 @@ export class MemoryCopy {
       if (report.moved && !report.matches) log.warn('agent-memory: the copy still differs from the memory on api.metro.box after reading it in full; it is read again in a minute');
       if (this.error !== null) log.info('agent-memory: api.metro.box answers again');
       this.error = null;
-      this.answeredAt = this.now();
       return report;
     } catch (err) {
       const message = errMsg(err);
       if (this.error !== message) log.warn({ err: message, kept: true, keyMissing: agentKeyMissing(err) }, 'agent-memory: the memory copy could not be brought up to date, so the box keeps the copy it has');
       this.error = message;
-      this.failedAt = this.now();
       return FAILED;
     } finally {
       this.pass = null;

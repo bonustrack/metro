@@ -89,8 +89,6 @@ export class ChatTurns {
     return this.deps.graceMs ?? GRACE_MS;
   }
 
-  readonly runningCount = (): number => this.running.size;
-
   find(id: string): Turn | undefined {
     this.sweep();
     return this.turns.get(id);

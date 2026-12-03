@@ -50,7 +50,7 @@ describe('the memory part of the system prompt', () => {
   });
 });
 
-describe('a moved agent runs with Claude Code auto memory off', () => {
+describe("Claude Code's own auto memory is always off", () => {
   test('the runner: auto memory off, the copy readable, the section between the owner prompt and the front rules', () => {
     const dir = copy('index');
     const cfg = runnerConfig({ ...base, METRO_MEMORY_COPY: dir }, '/tmp');
@@ -71,14 +71,14 @@ describe('a moved agent runs with Claude Code auto memory off', () => {
     expect((options.systemPrompt as { append: string }).append).toContain(`A read-only copy of it is in ${dir}`);
   });
 
-  test('an agent that has not moved keeps auto memory and gets no memory section, also when the variable is empty', () => {
+  test('without a copy from Metro there is no memory section, and Claude Code still never writes a memory folder of its own', () => {
     for (const env of [base, { ...base, METRO_MEMORY_COPY: '' }, { ...base, METRO_MEMORY_COPY: '  ' }]) {
       const cfg = runnerConfig(env, '/tmp');
       expect(cfg.memory).toBeNull();
       const options = runnerOptions(cfg, tools, allow, null, {});
-      expect(Object.keys(options.env ?? {})).not.toContain('CLAUDE_CODE_DISABLE_AUTO_MEMORY');
+      expect(options.env).toMatchObject({ CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' });
       expect((options.systemPrompt as { append: string }).append).toBe(`Be Emma.\n\n${FRONT_RULES}`);
-      expect(chatOptions(cfg, null, allow, {}).env).not.toHaveProperty('CLAUDE_CODE_DISABLE_AUTO_MEMORY');
+      expect(chatOptions(cfg, null, allow, {}).env).toMatchObject({ CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' });
     }
   });
 });

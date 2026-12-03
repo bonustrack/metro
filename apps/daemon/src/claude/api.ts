@@ -18,21 +18,10 @@ import {
   type SessionDeps,
 } from './session.js';
 import { receiveSessionFile, sessionFilePath } from './session-files.js';
-import { forgetOwedStart } from './session-switch.js';
 import { readToolCall } from './tool-call.js';
 import { createReadStream } from '../agent-user/agent-fs.js';
 import { pipeline } from 'node:stream/promises';
-import {
-  claudeDir,
-  deleteClaudeSession,
-  deleteMemoryFile,
-  listClaudeProjects,
-  listClaudeSessions,
-  listMemory,
-  readMemoryFile,
-  readTranscript,
-  writeMemoryFile,
-} from './files.js';
+import { claudeDir, deleteClaudeSession, listClaudeProjects, listClaudeSessions, readTranscript } from './files.js';
 
 const PREFIX = '/api/claude';
 const BODY_MAX = SETTINGS_MAX + 4096;
@@ -76,7 +65,6 @@ const LISTINGS: Record<string, Listing> = {
 const SHOWN = (): boolean => false;
 
 const COLLECTIONS: Record<string, Handler> = {
-  memory: (query, dir) => listMemory(projectOf(query), dir),
   settings: (_query, dir) => ({ files: listClaudeSettings(dir) }),
 };
 
@@ -86,10 +74,6 @@ const ITEMS: Record<string, Handler> = {
     if (tool !== null) return { call: await readToolCall(optionalProject(query), id, tool, dir) };
     const { offset, limit } = pageOf(query);
     return readTranscript(projectOf(query), id, offset, limit, dir);
-  },
-  memory: (query, dir, raw) => {
-    const name = decodeURIComponent(raw);
-    return { name, content: readMemoryFile(projectOf(query), name, dir) };
   },
 };
 
@@ -104,36 +88,17 @@ function refuseHidden(path: string, deps: ClaudeApiDeps): void {
 const seenIn = (body: Record<string, unknown>): string | null | undefined =>
   'seenAt' in body ? (typeof body.seenAt === 'string' ? body.seenAt : null) : undefined;
 
-const WRITE_HEADS = new Set(['settings', 'memory']);
-
-interface Write {
-  text: string;
-  seen: string | null | undefined;
-  modifiedAt: string | undefined;
-}
-
-function writeItem(head: string, item: string, write: Write, search: string, dir: string): unknown {
-  if (head === 'memory') return writeMemoryFile(projectOf(new URLSearchParams(search)), decodeURIComponent(item), write.text, dir, write.modifiedAt);
-  return writeClaudeSettings(item, write.text, write.seen, dir);
-}
-
-async function writeAnswer(req: IncomingMessage, path: string, search: string, dir: string): Promise<unknown> {
+async function writeAnswer(req: IncomingMessage, path: string, dir: string): Promise<unknown> {
   const [head = '', item = ''] = parts(path);
-  if (!WRITE_HEADS.has(head) || item === '') throw new ApiError('method not allowed', 405);
+  if (head !== 'settings' || item === '') throw new ApiError('method not allowed', 405);
   const body = await readJsonBody(req, BODY_MAX);
   if (!isRecord(body) || typeof body.text !== 'string') throw new ApiError('text is required', 400);
-  const modifiedAt = typeof body.modifiedAt === 'string' ? body.modifiedAt : undefined;
-  return writeItem(head, item, { text: body.text, seen: seenIn(body), modifiedAt }, search, dir);
+  return writeClaudeSettings(item, body.text, seenIn(body), dir);
 }
 
 const ADMIN_ONLY = /^\/api\/claude\/(session|setup|skills\/sync)(\/|$)/;
 const SESSION = 'session';
 const SETUP = 'setup';
-
-function ownerCommand(body: Record<string, unknown>, session: SessionDeps): unknown {
-  if (body.action === 'start' || body.action === 'stop') forgetOwedStart();
-  return sessionCommand(body, session);
-}
 
 function sessionCommand(body: Record<string, unknown>, session: SessionDeps): unknown {
   if (body.action === 'start') {
@@ -160,14 +125,12 @@ async function sessionAnswer(req: IncomingMessage, deps: ClaudeApiDeps): Promise
   if (method !== 'POST') throw new ApiError('method not allowed', 405);
   const body = await readJsonBody(req);
   if (!isRecord(body)) throw new ApiError('a body is required', 400);
-  return ownerCommand(body, session);
+  return sessionCommand(body, session);
 }
 
 function removed(rest: string[], query: URLSearchParams, dir: string): unknown {
   const [head = '', item = ''] = rest;
-  if (rest.length !== 2) throw new ApiError('method not allowed', 405);
-  if (head === 'memory') return { deleted: deleteMemoryFile(projectOf(query), decodeURIComponent(item), dir) };
-  if (head !== 'sessions') throw new ApiError('method not allowed', 405);
+  if (rest.length !== 2 || head !== 'sessions') throw new ApiError('method not allowed', 405);
   deleteClaudeSession(projectOf(query), item, dir);
   return { deleted: item };
 }
@@ -204,7 +167,7 @@ function skillsAnswer(req: IncomingMessage, path: string, dir: string, deps: Cla
 }
 
 function fileAnswer(req: IncomingMessage, path: string, search: string, dir: string): unknown {
-  if (req.method === 'PUT') return writeAnswer(req, path, search, dir);
+  if (req.method === 'PUT') return writeAnswer(req, path, dir);
   return answer(req.method ?? 'GET', path, new URLSearchParams(search), dir);
 }
 

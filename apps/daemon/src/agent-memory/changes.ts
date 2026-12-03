@@ -11,7 +11,7 @@ export const MEMORY_EDIT = 'memory_edit';
 export const MEMORY_DELETE = 'memory_delete';
 export const MEMORY_MOVE = 'memory_move';
 
-export const NOT_MOVED_YET = 'Your memory has not moved to Metro yet, so the memory tools do not work on this agent. Keep your memory files as before.';
+export const NOT_MOVED_YET = 'Metro has not set up your memory yet: it does once this agent is linked to its organization on metro.box. Try again in a few minutes.';
 const TOO_LARGE = 'This text is too large for a memory note. Split it into smaller notes.';
 
 export interface Changed {

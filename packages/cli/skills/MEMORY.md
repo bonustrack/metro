@@ -5,7 +5,7 @@ description: How this agent keeps its long-term memory in the Instinct layout (p
 
 Your memory is a folder of Markdown notes, found with grep and links, not a database. The layout follows Instinct (https://supermemory.ai/blog/reverse-engineering-instinct-memory/). Twice a day, at 00:00 and 12:00 UTC, a scheduled run (the `memory-routine` job on the Scheduled page) reads this skill and files what happened into it. You can use the same rules any time you save something.
 
-**Where it is.** Metro keeps it, on metro.box. When your system prompt has a Memory section, its folder (on a box `/var/lib/metro/memory/notes`) is a read-only copy: read notes there with Read, Grep and Glob, and save every change with Metro's memory tools, never with Write, Edit or the shell:
+**Where it is.** Metro keeps it, on metro.box. The folder the Memory section of your system prompt names (on a box `/var/lib/metro/memory/notes`) is a read-only copy: read notes there with Read, Grep and Glob, and save every change with Metro's memory tools, never with Write, Edit or the shell:
 
 - `mcp__metro__memory_write {path, text}`: the whole text of a note. A new path makes a new note; a note that exists gets this text as its new version, so read it first.
 - `mcp__metro__memory_edit {path, old, new, all?}`: replace exact text in a note. Use it for every change to part of a note.
@@ -13,7 +13,7 @@ Your memory is a folder of Markdown notes, found with grep and links, not a data
 
 Paths are relative to the memory folder, like `knowledge/facts/topic.md`: up to 5 folders, each part starting with a letter or a digit, ending in `.md`. A change is in the copy as soon as the tool answers. Metro keeps every version, and refuses a note over 1 MiB, more than 24 MiB in all, or more than 5,000 notes: when a tool refuses, say so and keep notes shorter.
 
-Until Metro moved your memory, it is the auto-memory directory of your Claude Code home folder, `~/.claude/projects/<home folder, with every character that is not a letter or digit turned into ->/memory/` (for `/home/agent` that is `~/.claude/projects/-home-agent/memory/`), or the `autoMemoryDirectory` set in `~/.claude/settings.json`, written with Write and Edit. The daily run names the folder in its prompt. Notes Metro could not take when it moved your memory are in `~/memory-not-moved/`.
+Metro sets your memory up when this agent is first linked to its organization on metro.box; until then the memory tools are not there, so save nothing and say so if asked. Notes Metro could not take from the server's old memory folder are in `~/memory-not-moved/`.
 
 ## Layout
 
@@ -70,7 +70,7 @@ Related: [[slug]], [[slug]]
 
 ## The daily routine
 
-The scheduled run has no chat tools, no shell, no network and no subagents. It can read files, and it changes only memory: with the memory tools once Metro keeps it, else by writing inside the memory folder. Keep it short: search with Grep, read excerpts and never whole large files, and touch only the notes that change.
+The scheduled run has no chat tools, no shell, no network and no subagents. It can read files, and it changes only memory, with the memory tools. Keep it short: search with Grep, read excerpts and never whole large files, and touch only the notes that change.
 
 1. Read `MEMORY.md`, and `README.md` if there is one, to see what already exists.
 2. Read what happened since the last run. That is the Claude Code transcripts the prompt lists: `.jsonl` files, one JSON object per line. Grep them for the owner's messages, inbound channel messages and your own replies and results. Skip tool noise.

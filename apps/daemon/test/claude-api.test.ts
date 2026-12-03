@@ -20,7 +20,7 @@ let base = '';
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'metro-claude-'));
   const project = join(dir, 'projects', PROJECT);
-  mkdirSync(join(project, 'memory'), { recursive: true });
+  mkdirSync(project, { recursive: true });
   mkdirSync(join(dir, 'projects', 'other'), { recursive: true });
   writeFileSync(
     join(project, `${SESSION}.jsonl`),
@@ -34,9 +34,6 @@ beforeAll(async () => {
       line({ ...base_, type: 'assistant', uuid: 'a2', timestamp: '2026-09-04T09:00:06.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'Done, it is **blue**.' }] } }) +
       line({ type: 'ai-title', sessionId: SESSION, aiTitle: 'Blue sidebar' }),
   );
-  writeFileSync(join(project, 'memory', 'MEMORY.md'), '- [Blue](blue.md) — the sidebar is blue\n');
-  writeFileSync(join(project, 'memory', 'blue.md'), '# Blue\n\nThe sidebar is blue.\n');
-  writeFileSync(join(project, 'memory', 'notes.txt'), 'not markdown');
   server = createServer((req, res) => {
     const deps = {
       dir: () => dir,
@@ -75,13 +72,13 @@ const putText = async (path: string, body: string, subject = OWNER): Promise<Res
   });
 const json = async <T>(path: string): Promise<T> => (await (await get(path)).json()) as T;
 
-describe('Claude Code sessions and memory, read from the disk the daemon runs on', () => {
-  test('projects: one per directory, with the real cwd, session count, last activity and whether memory exists', async () => {
+describe('Claude Code sessions, read from the disk the daemon runs on', () => {
+  test('projects: one per directory, with the real cwd, session count and last activity', async () => {
     const { projects } = await json<{ projects: Record<string, unknown>[] }>('/api/claude/projects');
     expect(projects.map((p) => p.id)).toEqual([PROJECT, 'other']);
-    expect(projects[0]).toMatchObject({ cwd: '/home/me/proj', sessions: 1, hasMemory: true });
+    expect(projects[0]).toMatchObject({ cwd: '/home/me/proj', sessions: 1 });
     expect(typeof projects[0]?.lastActiveAt).toBe('string');
-    expect(projects[1]).toMatchObject({ cwd: null, sessions: 0, lastActiveAt: null, hasMemory: false });
+    expect(projects[1]).toMatchObject({ cwd: null, sessions: 0, lastActiveAt: null });
   });
 
   test('a session file streams out as plain text and back in, so a box can take another box\'s conversation', async () => {
@@ -129,91 +126,6 @@ describe('Claude Code sessions and memory, read from the disk the daemon runs on
     expect(rest.entries.map((e) => e.uuid)).toEqual(['u2', 'a2']);
     expect(rest.entries[0]?.blocks).toEqual([{ kind: 'tool_result', text: 'a.ts\nb.ts', isError: false }]);
     expect(rest.next).toBeNull();
-  });
-
-  test('memory: the index and the markdown files, nothing else, each readable by name', async () => {
-    const listing = await json<{ files: { name: string }[]; index: string | null }>(`/api/claude/memory?project=${PROJECT}`);
-    expect(listing.files.map((f) => f.name)).toEqual(['blue.md']);
-    expect(listing.index).toContain('the sidebar is blue');
-    const file = await json<{ name: string; content: string }>(`/api/claude/memory/blue.md?project=${PROJECT}`);
-    expect(file.content).toContain('# Blue');
-    expect((await get(`/api/claude/memory/notes.txt?project=${PROJECT}`)).status).toBe(400);
-    expect((await get(`/api/claude/memory/bad%20name.md?project=${PROJECT}`)).status).toBe(400);
-    expect((await get(`/api/claude/memory/..%2F..%2Fetc.md?project=${PROJECT}`)).status).toBe(400);
-    expect((await get(`/api/claude/memory/gone.md?project=${PROJECT}`)).status).toBe(404);
-  });
-
-  test('memory: files in folders are listed by their path and read, written and deleted by it', async () => {
-    const root = join(dir, 'projects', PROJECT, 'memory');
-    mkdirSync(join(root, 'entities', 'people'), { recursive: true });
-    mkdirSync(join(root, '.hidden'), { recursive: true });
-    writeFileSync(join(root, 'entities', 'people', 'less.md'), '# Less\n');
-    writeFileSync(join(root, 'entities', 'MEMORY.md'), '# not the index\n');
-    writeFileSync(join(root, '.hidden', 'secret.md'), 'no');
-    const names = (await json<{ files: { name: string }[] }>(`/api/claude/memory?project=${PROJECT}`)).files.map((f) => f.name);
-    expect(names).toContain('entities/people/less.md');
-    expect(names).toContain('entities/MEMORY.md');
-    expect(names.some((n) => n.includes('secret'))).toBe(false);
-    const nested = `/api/claude/memory/${encodeURIComponent('entities/people/less.md')}?project=${PROJECT}`;
-    expect(await json<{ name: string; content: string }>(nested)).toEqual({ name: 'entities/people/less.md', content: '# Less\n' });
-    const made = await put(`/api/claude/memory/${encodeURIComponent('timeline/daily/2026-09-24.md')}?project=${PROJECT}`, { text: '# Day\n' });
-    expect((await made.json()) as { name: string }).toMatchObject({ name: 'timeline/daily/2026-09-24.md' });
-    expect(existsSync(join(root, 'timeline', 'daily', '2026-09-24.md'))).toBe(true);
-    for (const bad of ['../x.md', 'a/../x.md', '.hidden/secret.md', 'a//b.md', 'a/b/c/d/e/f/g.md'])
-      expect((await get(`/api/claude/memory/${encodeURIComponent(bad)}?project=${PROJECT}`)).status).toBe(400);
-    const gone = await fetch(`${base}${nested}`, { method: 'DELETE', headers: { authorization: await auth(OWNER) } });
-    expect(await gone.json()).toEqual({ deleted: 'entities/people/less.md' });
-    rmSync(join(root, 'entities'), { recursive: true });
-    rmSync(join(root, 'timeline'), { recursive: true });
-    rmSync(join(root, '.hidden'), { recursive: true });
-  });
-
-  test('memory: a file can be written back, and only where the name and size allow', async () => {
-    const path = `/api/claude/memory/imported.md?project=${PROJECT}`;
-    const made = await put(path, { text: '# Imported\n\nFrom a .metro file.\n' });
-    expect(made.status).toBe(200);
-    expect((await made.json()) as { name: string }).toMatchObject({ name: 'imported.md' });
-    expect((await json<{ content: string }>(path)).content).toContain('From a .metro file');
-
-    const again = await put(path, { text: '# Imported\n\nSecond write wins.\n' });
-    expect(again.status).toBe(200);
-    expect((await json<{ content: string }>(path)).content).toContain('Second write wins');
-    expect((await json<{ files: { name: string }[] }>(`/api/claude/memory?project=${PROJECT}`)).files.map((f) => f.name)).toEqual([
-      'imported.md',
-      'blue.md',
-    ]);
-
-    const old = await put(`/api/claude/memory/older.md?project=${PROJECT}`, { text: '# Older\n', modifiedAt: '2026-01-02T03:04:05.000Z' });
-    expect((await old.json()) as { modifiedAt: string }).toMatchObject({ modifiedAt: '2026-01-02T03:04:05.000Z' });
-    expect((await json<{ files: { name: string }[] }>(`/api/claude/memory?project=${PROJECT}`)).files.map((f) => f.name)).toEqual([
-      'imported.md',
-      'blue.md',
-      'older.md',
-    ]);
-    expect((await put(`/api/claude/memory/older.md?project=${PROJECT}`, { text: '# Older\n', modifiedAt: 'yesterday-ish' })).status).toBe(200);
-
-    expect((await put(path, { text: '   ' })).status).toBe(400);
-    expect((await put(path, {})).status).toBe(400);
-    expect((await put(path, { text: 'x'.repeat(256 * 1024 + 1) })).status).toBe(400);
-    expect((await put(`/api/claude/memory/notes.txt?project=${PROJECT}`, { text: 'no' })).status).toBe(400);
-    expect((await put(`/api/claude/memory/..%2F..%2Fescape.md?project=${PROJECT}`, { text: 'no' })).status).toBe(400);
-  });
-
-  test('a memory file can be deleted, once, and only by name', async () => {
-    const drop = async (name: string, subject = OWNER): Promise<Response> =>
-      fetch(`${base}/api/claude/memory/${name}?project=${PROJECT}`, {
-        method: 'DELETE',
-        headers: { authorization: await auth(subject) },
-      });
-    await put(`/api/claude/memory/spare.md?project=${PROJECT}`, { text: '# Spare\n' });
-    const res = await drop('spare.md');
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ deleted: 'spare.md' });
-    expect(existsSync(join(dir, 'projects', PROJECT, 'memory', 'spare.md'))).toBe(false);
-    expect((await drop('spare.md')).status).toBe(404);
-    expect((await drop('notes.txt')).status).toBe(400);
-    expect((await drop('..%2F..%2Fetc.md')).status).toBe(400);
-    expect(existsSync(join(dir, 'projects', PROJECT, 'memory', 'blue.md'))).toBe(true);
   });
 
   test('a bad project or session id never touches the disk beyond the projects dir', async () => {

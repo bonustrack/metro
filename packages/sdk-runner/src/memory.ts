@@ -35,7 +35,7 @@ export function memorySection(dir: string | null, read: (dir: string) => string 
   return `${MEMORY_RULES(dir)}\n${shown}`;
 }
 
-export const memoryEnv = (dir: string | null): Record<string, string> => (dir === null ? {} : { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' });
+export const AUTO_MEMORY_OFF: Readonly<Record<string, string>> = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' };
 
 export const memoryDirectories = (dir: string | null): string[] => (dir === null ? [] : [dir]);
 

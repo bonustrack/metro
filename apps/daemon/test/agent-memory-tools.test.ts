@@ -131,7 +131,7 @@ describe('the memory tools', () => {
     expect(existsSync(join(b.memoryHome, 'x.md'))).toBe(false);
   });
 
-  test('before the move every tool says the memory has not moved, and asks nothing', async () => {
+  test('before Metro set up the memory every tool says so, and asks nothing', async () => {
     const b = made();
     const api = new FakeMemoryApi();
     const memory = memoryFor(b, api);
@@ -181,7 +181,7 @@ async function resultOf(res: Response): Promise<Record<string, unknown>> {
 }
 
 function started(b: MemoryBox, api: FakeMemoryApi): AgentMemory {
-  return startAgentMemory({ owner: () => OWNER, key: () => KEY, api: api.api, agents: b.agents, claude: b.claude, home: b.home, memoryHome: b.memoryHome, backup: b.backup, chatsRunning: () => 0, spacingMs: 0 }, 3_600_000);
+  return startAgentMemory({ owner: () => OWNER, key: () => KEY, api: api.api, agents: b.agents, home: b.home, memoryHome: b.memoryHome, spacingMs: 0 }, 3_600_000);
 }
 
 describe('where the memory tools are served', () => {
@@ -233,9 +233,11 @@ describe('where the memory tools are served', () => {
     expect((await fetch(`${base}/mcp/memory/state`, { headers: { authorization: `Bearer ${AGENT_KEY}`, 'x-forwarded-for': '1.2.3.4', 'x-forwarded-host': 'box.ts.net' } })).status).toBe(401);
   });
 
-  test('before the move the routine endpoint lists nothing and the state says so', async () => {
+  test('before Metro set up the memory the routine endpoint lists nothing and the state says so', async () => {
     const b = made();
-    started(b, new FakeMemoryApi());
+    const api = new FakeMemoryApi();
+    api.fail = 'drop';
+    started(b, api);
     const list = await resultOf(await rpc('/mcp/memory', { jsonrpc: '2.0', id: 3, method: 'tools/list' }));
     expect(list.result).toEqual({ tools: [] });
     const state = await fetch(`${base}/mcp/memory/state`, { headers: { authorization: `Bearer ${AGENT_KEY}` } });

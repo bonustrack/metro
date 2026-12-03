@@ -4,10 +4,11 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { finishedWorkstreams, memoryRoutine, routineEnv, routinePrompt, type MemoryPaths } from '../src/memory.ts';
-import { KEY_VAR, MEMORY_TOOL_NAMES, memoryCaller, memoryMode, movedRoutineArgs, movedRoutineEnv, routineMcpConfig, settleThroughMetro, type MemoryCall } from '../src/memory-moved.ts';
+import { finishedWorkstreams, memoryRoutine, type MemoryPaths } from '../src/memory.ts';
+import { KEY_VAR, MEMORY_TOOL_NAMES, memoryCaller, memoryMode, routineArgs, routineEnv, routineMcpConfig, settleThroughMetro, type MemoryCall } from '../src/memory-moved.ts';
 
 const KEY = `mk_${'k'.repeat(43)}`;
+const WITH_KEY = { id: 'agent000001', key: KEY };
 let dir = '';
 let server: Server;
 let base = '';
@@ -67,9 +68,9 @@ describe('the routine asks Metro where memory lives', () => {
   });
 });
 
-describe('the run of a moved agent', () => {
+describe('the run of the routine', () => {
   test('has the memory tools only: no Write, no Edit, no shell, and the key never in its arguments', () => {
-    const args = movedRoutineArgs('go', 'http://127.0.0.1:8420', 'Be kind.');
+    const args = routineArgs('go', 'http://127.0.0.1:8420', 'Be kind.');
     expect(args[args.indexOf('--tools') + 1]).toBe('Read,Glob,Grep');
     const allowed = args.slice(args.indexOf('--allowedTools') + 1, args.indexOf('--mcp-config'));
     expect(allowed).toEqual(['Read', 'Glob', 'Grep', ...MEMORY_TOOL_NAMES]);
@@ -78,16 +79,9 @@ describe('the run of a moved agent', () => {
     expect(args).toContain('--strict-mcp-config');
     expect(JSON.parse(routineMcpConfig('http://127.0.0.1:8420'))).toEqual({ mcpServers: { metro: { type: 'http', url: 'http://127.0.0.1:8420/mcp/memory', headers: { authorization: `Bearer \${${KEY_VAR}}` } } } });
     expect(args[args.indexOf('--mcp-config') + 1]).toBe(routineMcpConfig('http://127.0.0.1:8420'));
-    const env = movedRoutineEnv(routineEnv({ HOME: '/home/agent' }), KEY);
+    const env = routineEnv({ HOME: '/home/agent', METRO_SESSION: 'voice' }, KEY);
     expect(env).toEqual({ HOME: '/home/agent', METRO_SESSION: 'memory', [KEY_VAR]: KEY, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_TOOL_SEARCH: 'false' });
-  });
-
-  test('is told the folder is a read-only copy written through the memory tools', () => {
-    const paths: MemoryPaths = { claude: '/c', memory: '/var/lib/metro/memory/notes', skill: '/s', state: '/st', lock: '/l' };
-    const prompt = routinePrompt(new Date('2026-12-02T00:00:00Z'), new Date('2026-12-01T00:00:00Z'), paths, [], true);
-    expect(prompt).toContain('Memory folder: /var/lib/metro/memory/notes. It is a read-only copy Metro keeps');
-    expect(prompt).toContain('mcp__metro__memory_write');
-    expect(routinePrompt(new Date('2026-12-02T00:00:00Z'), new Date('2026-12-01T00:00:00Z'), paths, [])).not.toContain('read-only copy');
+    expect(routineArgs('go', 'http://127.0.0.1:8420', null)).not.toContain('--append-system-prompt');
   });
 
   test('settles finished workstreams by moving them through Metro and fixing their index lines', async () => {
@@ -123,49 +117,44 @@ describe('the run of a moved agent', () => {
     expect((await memoryCaller('http://127.0.0.1:1', KEY)('memory_move', {})).ok).toBe(false);
   });
 
-  test('skips without an agent key, even when Metro would answer, since it cannot ask where memory lives', async () => {
-    answer = { status: 200, body: { moved: false, dir: null } };
+  async function runWith(agent: Record<string, unknown>, at: string): Promise<{ code: number; lock: boolean }> {
     const agents = join(dir, 'agents');
     mkdirSync(agents, { recursive: true });
-    writeFileSync(join(agents, 'agent.json'), JSON.stringify({ id: 'agent000001' }));
+    writeFileSync(join(agents, 'agent.json'), JSON.stringify(agent));
     const before = process.env.METRO_AGENTS_DIR;
     process.env.METRO_AGENTS_DIR = agents;
     try {
-      const paths: MemoryPaths = { claude: join(dir, 'claude'), memory: join(dir, 'memory'), skill: join(dir, 'SKILL.md'), state: join(dir, 'state.json'), lock: join(dir, 'routine.lock') };
+      const paths: MemoryPaths = { claude: join(dir, 'claude'), skill: join(dir, 'SKILL.md'), state: join(dir, 'state.json'), lock: join(dir, 'routine.lock') };
       writeFileSync(paths.skill, '---\nname: memory\n---\n');
       const transcript = join(paths.claude, 'projects', '-home-agent', 'a.jsonl');
       mkdirSync(join(transcript, '..'), { recursive: true });
       writeFileSync(transcript, '{}\n');
       utimesSync(transcript, new Date('2026-12-01T12:00:00Z'), new Date('2026-12-01T12:00:00Z'));
-      expect(await memoryRoutine(paths, new Date('2026-12-02T00:00:00Z'), base)).toBe(0);
-      expect(existsSync(paths.memory)).toBe(false);
-      expect(existsSync(paths.lock)).toBe(false);
-      expect(seen).toEqual([]);
+      const code = await memoryRoutine(paths, new Date('2026-12-02T00:00:00Z'), at);
+      return { code, lock: existsSync(paths.lock) };
     } finally {
       if (before === undefined) delete process.env.METRO_AGENTS_DIR;
       else process.env.METRO_AGENTS_DIR = before;
     }
+  }
+
+  test('skips without an agent key, even when Metro would answer, since it cannot ask where memory lives', async () => {
+    answer = { status: 200, body: { moved: true, dir: '/var/lib/metro/memory/notes' } };
+    expect(await runWith({ id: 'agent000001' }, base)).toEqual({ code: 0, lock: false });
+    expect(seen).toEqual([]);
   });
 
-  test('skips, and lets the lock go, when Metro does not answer, so it never writes the old folder by mistake', async () => {
-    const agents = join(dir, 'agents');
-    mkdirSync(agents, { recursive: true });
-    writeFileSync(join(agents, 'agent.json'), JSON.stringify({ id: 'agent000001', key: KEY }));
-    const before = process.env.METRO_AGENTS_DIR;
-    process.env.METRO_AGENTS_DIR = agents;
-    try {
-      const paths: MemoryPaths = { claude: join(dir, 'claude'), memory: join(dir, 'memory'), skill: join(dir, 'SKILL.md'), state: join(dir, 'state.json'), lock: join(dir, 'routine.lock') };
-      writeFileSync(paths.skill, '---\nname: memory\n---\n');
-      const transcript = join(paths.claude, 'projects', '-home-agent', 'a.jsonl');
-      mkdirSync(join(transcript, '..'), { recursive: true });
-      writeFileSync(transcript, '{}\n');
-      utimesSync(transcript, new Date('2026-12-01T12:00:00Z'), new Date('2026-12-01T12:00:00Z'));
-      expect(await memoryRoutine(paths, new Date('2026-12-02T00:00:00Z'), 'http://127.0.0.1:1')).toBe(0);
-      expect(existsSync(paths.memory)).toBe(false);
-      expect(existsSync(paths.lock)).toBe(false);
-    } finally {
-      if (before === undefined) delete process.env.METRO_AGENTS_DIR;
-      else process.env.METRO_AGENTS_DIR = before;
+  test('skips, and lets the lock go, when Metro does not answer', async () => {
+    expect(await runWith(WITH_KEY, 'http://127.0.0.1:1')).toEqual({ code: 0, lock: false });
+  });
+
+  test('skips while Metro has not set up the memory, and with a daemon too old to say, since there is no other place to write', async () => {
+    for (const reply of [{ status: 200, body: { moved: false, dir: null } }, { status: 404, body: { error: 'not found' } }]) {
+      answer = reply;
+      seen.length = 0;
+      expect(await runWith(WITH_KEY, base)).toEqual({ code: 0, lock: false });
+      expect(seen.map((ask) => ask.path)).toEqual(['/mcp/memory/state']);
+      expect(existsSync(join(dir, 'state.json'))).toBe(false);
     }
   });
 });

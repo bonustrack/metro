@@ -32,16 +32,10 @@ export interface ImportAnswer {
 export interface MoveRecord {
   moved: boolean;
   movedAt: number | null;
-  project: string | null;
   folder: string | null;
-  removable: boolean;
-  snapshotAt: number | null;
-  answer: ImportAnswer | null;
-  refusedAfter: Refusal[];
-  cleaned: boolean;
 }
 
-export const NOT_MOVED: MoveRecord = { moved: false, movedAt: null, project: null, folder: null, removable: false, snapshotAt: null, answer: null, refusedAfter: [], cleaned: false };
+export const NOT_MOVED: MoveRecord = { moved: false, movedAt: null, folder: null };
 
 const whole = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
 const text = (value: unknown): value is string => typeof value === 'string';
@@ -64,7 +58,7 @@ export function writeCopyState(agents: string, state: CopyState): void {
   writeSecure(join(agents, COPY_FILE), JSON.stringify({ version: 1, seq: state.seq, notes: [...state.notes].map(([id, note]) => ({ id, ...note })) }));
 }
 
-export function refusalsOf(raw: unknown): Refusal[] {
+function refusalsOf(raw: unknown): Refusal[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((item: unknown) => (isRecord(item) && text(item.path) && text(item.reason) ? [{ path: item.path, size: whole(item.size) ? item.size : 0, reason: item.reason }] : []));
 }
@@ -78,20 +72,10 @@ export function readMoveRecord(agents: string): MoveRecord {
   const raw = readJson<unknown>(join(agents, MOVE_FILE), null);
   if (raw === null) return NOT_MOVED;
   if (!isRecord(raw) || raw.version !== 1) {
-    log.warn('agent-memory: memory-move.json is unreadable, so the move is checked again from the start');
+    log.warn('agent-memory: memory-move.json is unreadable, so the memory is set up again from api.metro.box');
     return NOT_MOVED;
   }
-  return {
-    moved: raw.moved === true,
-    movedAt: whole(raw.movedAt) ? raw.movedAt : null,
-    project: textOrNull(raw.project),
-    folder: textOrNull(raw.folder),
-    removable: raw.removable === true,
-    snapshotAt: whole(raw.snapshotAt) ? raw.snapshotAt : null,
-    answer: importAnswerOf(raw.answer),
-    refusedAfter: refusalsOf(raw.refusedAfter),
-    cleaned: raw.cleaned === true,
-  };
+  return { moved: raw.moved === true, movedAt: whole(raw.movedAt) ? raw.movedAt : null, folder: textOrNull(raw.folder) };
 }
 
 export function writeMoveRecord(agents: string, record: MoveRecord): void {
