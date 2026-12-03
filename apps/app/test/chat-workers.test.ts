@@ -39,6 +39,13 @@ describe('the workers of a chat', () => {
     expect(chatWorkers([stored], live, false).at(-1)?.state).toBe('stopped');
   });
 
+  test('a worker is dated by the reply that started it, and one not saved yet by now', () => {
+    const started = { ...reply('m1', [agent('t1', { description: 'List' }, { result: 'a.txt', ok: true })]), at: 1_000 };
+    const later = { ...reply('m2', [agent('t1', { description: 'List' }, { result: 'a.txt', ok: true })]), at: 9_000 };
+    const workers = chatWorkers([started, later], [agent('t2', { description: 'Read' })], true, [], 5_000);
+    expect(workers.map((w) => [w.id, w.at])).toEqual([['t1', 1_000], ['t2', 5_000]]);
+  });
+
   test('a task cut at the size limit still gives its title and the start of its task', () => {
     const cut = `{"description":"Read \\"the\\" report","prompt":"First line\\nsecond line and much more\\`;
     const [worker] = chatWorkers([reply('m1', [agent('t1', cut)])], [], false);

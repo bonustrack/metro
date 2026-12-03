@@ -27,6 +27,7 @@ function useStyles(size: number, lineHeight: number, color: string | undefined):
   return useMemo(() => {
     const base = markdownStyles({ fg, dark, link: palette.link, fontSize: size, lineHeight });
     for (const key of CODE_KEYS) base[key] = { ...base[key], fontFamily: fontName.sans };
+    base.code_inline = { ...base.code_inline, fontSize: size };
     for (const key of HEADINGS) base[key] = { ...base[key], color: palette.link };
     base.body = { ...base.body, fontFamily: fontName.sans };
     base.link = { ...base.link, color: palette.link, textDecorationLine: 'underline' };
