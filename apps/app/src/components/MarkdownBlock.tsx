@@ -1,5 +1,5 @@
 import { type ReactNode, useMemo } from 'react';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 import RNMarkdown, { type ASTNode, type RenderRules } from 'react-native-markdown-display';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { markdownStyles } from '@stage-labs/kit/markdown-styles';
@@ -40,6 +40,22 @@ const attribute = (node: ASTNode, name: string): string => {
   return typeof value === 'string' ? value : '';
 };
 
+const LAST_ROW = { borderBottomWidth: 0 };
+
+function lastRow(node: ASTNode, parent: ASTNode[]): boolean {
+  const [section, table] = parent;
+  if (section === undefined || node.index !== section.children.length - 1) return false;
+  return section.type === 'tbody' || table?.children.at(-1) === section;
+}
+
+const tableRules: RenderRules = {
+  tr: (node: ASTNode, children: ReactNode[], parent: ASTNode[], styles: Record<string, object>) => (
+    <View key={node.key} style={lastRow(node, parent) ? [styles._VIEW_SAFE_tr, LAST_ROW] : styles._VIEW_SAFE_tr}>
+      {children}
+    </View>
+  ),
+};
+
 function imageAsLink(styles: Record<string, object>): RenderRules {
   return {
     image: (node: ASTNode) => {
@@ -56,7 +72,7 @@ function imageAsLink(styles: Record<string, object>): RenderRules {
 
 export function MarkdownBlock({ text, size = FONT_SIZE.lg, lineHeight = 23, resolveLink, color, linkImages = false }: MarkdownBlockProps): ReactNode {
   const styles = useStyles(size, lineHeight, color);
-  const rules = useMemo(() => (linkImages ? imageAsLink(styles) : undefined), [linkImages, styles]);
+  const rules = useMemo(() => (linkImages ? { ...tableRules, ...imageAsLink(styles) } : tableRules), [linkImages, styles]);
   return (
     <RNMarkdown
       style={styles}

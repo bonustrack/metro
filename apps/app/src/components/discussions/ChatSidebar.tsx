@@ -7,7 +7,6 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { personName, type Chat, type ChatPerson } from '@metro-labs/client/api/chats';
 import { routeHash } from '@metro-labs/client/route';
-import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { Icon, type IconName } from '../Icon.js';
 import { PaneResizeHandle } from '../shell/PaneResizeHandle.js';
@@ -16,8 +15,6 @@ import { LineRow } from '../ui/LineRow.js';
 import { AVATAR_SIZE, CHAT_TOP_BAR, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { ActivityDot } from './ActivityDot.js';
 import type { AgentFace } from './ChatMessages.js';
-import { ChatEffortPicker, ModelName, useChatModel } from './ComposerControls.js';
-import { effortAllowed } from '../../lib/chat-effort.js';
 import { listTime } from '../../lib/chat-words.js';
 import type { ChatWorker } from '../../lib/chat-workers.js';
 import { chatSidebarWidth } from '../../lib/pane-width.js';
@@ -29,7 +26,6 @@ const MEMBER_ROW = 44;
 
 const styles = StyleSheet.create({
   caps: { textTransform: 'uppercase', letterSpacing: 1 },
-  pull: { marginLeft: -10 },
 });
 
 function Section({ icon, label, count, children }: { icon: IconName; label: string; count?: number; children: ReactNode }): ReactNode {
@@ -121,43 +117,20 @@ function Workers({ chat, workers, current, control }: { chat: string; workers: C
   );
 }
 
-function Model({ host }: { host: string }): ReactNode {
-  const view = useChatModel(host);
-  if (view.kind === 'none') return null;
-  return (
-    <Section icon="brain" label="Model">
-      <Row align="center" gap={8}>
-        <ModelName view={view} />
-      </Row>
-    </Section>
-  );
-}
-
 export interface SidebarProps {
   chat: Chat;
   people: ChatPerson[];
   agent: AgentFace;
   workers: ChatWorker[];
   current: string | null;
-  host: string | null;
-  status: ServerStatus | undefined;
   control: WorkerStop | null;
 }
 
-export function SidebarBody({ chat, people, agent, workers, current, host, status, control }: SidebarProps): ReactNode {
-  const live = host !== null && status?.state === 'live';
+export function SidebarBody({ chat, people, agent, workers, current, control }: SidebarProps): ReactNode {
   return (
     <Column gap={28} padding={{ x: PANE_GUTTER, y: 24 }}>
       <Members chat={chat} people={people} agent={agent} />
       <Workers chat={chat.id} workers={workers} current={current} control={control} />
-      {live ? <Model host={host} /> : null}
-      {host !== null && effortAllowed(status) ? (
-        <Section icon="gauge" label="Effort">
-          <Row style={styles.pull}>
-            <ChatEffortPicker key={chat.id} chat={chat.id} host={host} />
-          </Row>
-        </Section>
-      ) : null}
     </Column>
   );
 }

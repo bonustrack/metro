@@ -10,7 +10,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { CHAT_TEXT_MAX } from '@metro-labs/core/chat';
 import { Icon } from '../Icon.js';
-import { CHAT_WIDTH, ICON_SIZE } from '../ui/sizes.js';
+import { CHAT_WIDTH, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { AttachButtons, PickedChips } from './ComposerFiles.js';
 import { addPicked, type PickedFile } from '../../lib/chat-files.js';
 import { composerAction } from '../../lib/chat-order.js';
@@ -37,6 +37,7 @@ interface ComposerProps {
   locked?: boolean;
   blocked: string | null;
   docked?: boolean;
+  footer?: ReactNode;
   autoFocus?: boolean;
   rows?: number;
   attach?: boolean;
@@ -180,14 +181,12 @@ interface BoxProps {
   action: ReactNode;
   attach: ReactNode;
   chips: ReactNode;
-  flat: boolean;
-  inset: number;
 }
 
-function Box({ field, action, attach, chips, flat, inset }: BoxProps): ReactNode {
+function Box({ field, action, attach, chips }: BoxProps): ReactNode {
   const palette = useKitPalette();
   return (
-    <Column radius={flat ? 0 : 'sm'} padding={{ x: 11, top: 10, bottom: 10 + inset }} background={palette.border}>
+    <Column radius="sm" padding={{ x: 11, top: 10, bottom: 10 }} background={palette.border}>
       {chips}
       <Row>{field}</Row>
       <Row align="center" gap={4} height={BAR}>
@@ -199,10 +198,10 @@ function Box({ field, action, attach, chips, flat, inset }: BoxProps): ReactNode
   );
 }
 
-function Notes({ refused, failed, pad }: { refused: string | null; failed: string | null; pad: number }): ReactNode {
+function Notes({ refused, failed }: { refused: string | null; failed: string | null }): ReactNode {
   if (refused === null && failed === null) return null;
   return (
-    <Column gap={6} padding={{ x: pad }}>
+    <Column gap={6}>
       {refused === null ? null : <Text size="sm" color="danger">{refused}</Text>}
       {failed === null ? null : <Text size="sm" color="danger">{failed}</Text>}
     </Column>
@@ -253,7 +252,15 @@ function useComposerFiles(attach: boolean): ComposerFiles {
   return { files, refused, pick, remove, put };
 }
 
-function Frame({ docked, notes, children }: { docked: boolean; notes: ReactNode; children: ReactNode }): ReactNode {
+interface FrameProps {
+  docked: boolean;
+  inset: number;
+  notes: ReactNode;
+  footer: ReactNode;
+  children: ReactNode;
+}
+
+function Frame({ docked, inset, notes, footer, children }: FrameProps): ReactNode {
   const palette = useKitPalette();
   if (!docked)
     return (
@@ -264,9 +271,10 @@ function Frame({ docked, notes, children }: { docked: boolean; notes: ReactNode;
     );
   return (
     <Column padding={{ top: 6 }} background={palette.bg} style={DOCKED}>
-      <Column gap={6} width="100%" maxWidth={CHAT_WIDTH} style={CENTER_SELF}>
+      <Column gap={6} width="100%" maxWidth={CHAT_WIDTH + 2 * PANE_GUTTER} padding={{ x: PANE_GUTTER, bottom: PANE_GUTTER + inset }} style={CENTER_SELF}>
         {notes}
         {children}
+        {footer}
       </Column>
     </Column>
   );
@@ -315,14 +323,12 @@ export function Composer(props: ComposerProps): ReactNode {
     sending.start({ text, files }, () => onSend(text.trim(), files));
   };
   return (
-    <Frame docked={docked} notes={<Notes refused={picked.refused} failed={sending.failed} pad={docked ? 14 : 0} />}>
+    <Frame docked={docked} inset={insets.bottom} notes={<Notes refused={picked.refused} failed={sending.failed} />} footer={props.footer}>
       <Box
         field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} history={props.history ?? NO_HISTORY} onEnter={send} />}
         action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
         attach={attach ? <AttachButtons disabled={sending.busy} onPick={picked.pick} /> : null}
         chips={<PickedChips files={files} onRemove={picked.remove} />}
-        flat={docked}
-        inset={docked ? insets.bottom : 0}
       />
     </Frame>
   );

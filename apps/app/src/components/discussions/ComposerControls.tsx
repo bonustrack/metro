@@ -44,7 +44,7 @@ function EffortPicker({ host, effort, onPick, titled = false }: { host: string; 
   );
 }
 
-export function useChatModel(host: string): ChatModelView {
+function useChatModel(host: string): ChatModelView {
   const read = useModelRead(host);
   const main = read.data === undefined ? null : mainModelOf(read.data);
   const options = useConnectionModelsQuery(main?.connection);
@@ -77,13 +77,23 @@ function ChatModel({ host }: { host: string }): ReactNode {
   );
 }
 
-export function ChatEffortPicker({ chat, host }: { chat: string; host: string }): ReactNode {
+function ChatEffortPicker({ chat, host }: { chat: string; host: string }): ReactNode {
   const [effort, setEffort] = useState<EffortChoice>(() => effortOf(chat));
   const pick = (choice: EffortChoice): void => {
     keepEffort(chat, choice);
     setEffort(choice);
   };
   return <EffortPicker host={host} effort={effort} onPick={pick} titled />;
+}
+
+export function ChatControls({ chat, host, status }: { chat: string; host: string | null; status: ServerStatus | undefined }): ReactNode {
+  if (host === null) return null;
+  return (
+    <Row align="center" justify="end" gap={2}>
+      {status?.state === 'live' ? <ChatModel host={host} /> : null}
+      {effortAllowed(status) ? <ChatEffortPicker key={chat} chat={chat} host={host} /> : null}
+    </Row>
+  );
 }
 
 interface EffortAndModelProps {

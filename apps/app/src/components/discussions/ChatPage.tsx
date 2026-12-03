@@ -27,6 +27,7 @@ import { WorkerView } from './WorkerView.js';
 import { ChatBoxContext } from './ServerApproval.js';
 import { ChatFileContext } from './ChatFiles.js';
 import { Composer } from './Composer.js';
+import { ChatControls } from './ComposerControls.js';
 import { filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { useConversation, type Conversation } from '../../lib/chat-conversation.js';
 import { chatGate, useChatQuery, type ChatGate } from '../../lib/chat-queries.js';
@@ -172,6 +173,7 @@ function Dock({ chat, agent, talk, gate, onSend }: DockProps): ReactNode {
       onStop={stoppable ? reply.stop : undefined}
       stopping={reply.stopping}
       sendWhileAnswering={queue}
+      footer={<ChatControls chat={chat} host={talk.host} status={status} />}
     />
   );
 }
@@ -285,7 +287,7 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   const top = <TopBar chat={chat} agent={agent} worker={workerHeading(worker, workers)} sideOpen={sideOpen} onSide={toggleSide} />;
   const main = <Center page={page} talk={talk} worker={worker} agent={agent} />;
   const dock = worker === undefined ? <Dock chat={chat.id} agent={agent} talk={talk} gate={chatGate(server, status)} onSend={actions.send} /> : null;
-  const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, host, status, control: workerStop(talk) };
+  const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, control: workerStop(talk) };
   return (
     <ChatBoxContext.Provider value={{ host, agent: chat.agent, live: status?.state === 'live', decide: actions.decide }}>
       <ChatFileContext.Provider value={{ host, chat: chat.id, ticket: page.ticket }}>
