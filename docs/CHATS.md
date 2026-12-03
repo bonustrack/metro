@@ -371,6 +371,23 @@ in one reply; that batching is gone for boxes with the live session.
   started and end its turn, and that what it writes when a worker reports is posted as a new message.
   A daemon older than its CLI (one turn line with no `id`) gets the session of before: workers in the
   foreground, one reply without tags (`singleReply`), then the process ends.
+- **A message that starts with one of the agent's skills runs that skill** (2026-12-04, Less: type /
+  in the composer to pick a skill, like a mention on Stage; `chat-skills.ts`, `requestContent` in
+  `chat-request.ts`). Before the first message goes in, the session asks Claude Code for its slash
+  commands (`supportedCommands`, 15 s at most, else none; kept fresh by `commands_changed`), and a skill
+  is any command that is not Claude Code's own and whose name none of its own takes (`skillNamesOf`).
+  When the last message of a turn starts with `/<skill>`, the content is the people's `<chat-message>`
+  tags as before and then one more text block, `/<skill> <the rest>`, which Claude Code runs as that
+  slash command: it loads the skill and keeps the tags right after its command line, so the agent sees
+  who asked (`CHAT_RULES` say so). Checked on 2026-12-04 with the Claude Code of SDK 0.3.287 and a
+  scripted model: the skill's text with the arguments in place, a picture kept, a skill marked
+  `disable-model-invocation` runs too, and the reply is saved as usual. The rest of the line has its
+  `<chat-message` tags broken up like the message. Everything else stays plain text in the tag: an
+  unknown name, Claude Code's own commands (`/compact`, `/clear`) and bundled skills, a skill marked
+  `user-invocable: false` (Claude Code would answer such a slash itself, with nothing for the person),
+  and a `/skill` that is not the last of the messages sent together. A box from before this change
+  reads `/skill` as text in the tag: the agent may still run the skill with its Skill tool, but nothing
+  makes it, and never one marked `disable-model-invocation`.
 - **Each reply answers its own person** (2026-12-03, Emma; `ChatSession` in `chat-session.ts`, `Reply`
   in `chat-reply.ts`). The runner pushes one person's message at a time into the SDK input, only when
   Claude Code runs no turn, and follows which reply each turn belongs to: the turn whose
@@ -434,9 +451,13 @@ in one reply; that batching is gone for boxes with the live session.
 - The chats home (`#/<org>`, wide screen) is the new chat: a greeting by first name and time of day,
   then a row of the agents' pictures (32 px; the chosen one ringed, the others dimmed, each named in
   the shell's tooltip, `topTip`; the last one used is remembered; a + for a new agent, admins only), then one composer
-  centred on the screen (720 px, two rows to start, "Ask <agent>"), then under it Add people (the
-  same picker as Share; they join with the first message, `members` on `POST /api/chats`), the
-  effort and the model (Less, 2026-12-01, from Stage's composer). While the page loads a chat or the agents, the main pane shows one spinner in
+  centred on the screen (740 px like a chat's, two rows to start, "Ask <agent>"). Since 2026-12-04
+  (Less: "everything the same on a page") it is the chat's composer: the same box with the send
+  button inside on the right, the same `/` skills list (of the agent picked there, following the
+  pick), the same focus on open, and the same row under it: the + and picture buttons, then Add
+  people in the same small style (the same picker as Share; they join with the first message,
+  `members` on `POST /api/chats`), and on the right the model and the effort with the chat's words and
+  placeholders (`ChatControls`, given the home's own effort choice instead of a chat's). While the page loads a chat or the agents, the main pane shows one spinner in
   the middle of the screen, never skeleton rows.
 - The page re-reads an open chat from api.metro.box every 10 s, only while its tab is visible, so what
   others (or the same person in another window) write shows up. The long poll to the box is cut
@@ -480,12 +501,25 @@ in one reply; that batching is gone for boxes with the live session.
   large text, + for files and the picture button for photos at the bottom left (Stage's `ComposerBtn`:
   38 px round, 24 px icons that turn white under the pointer, Stage's tooltips Attach and Image, the
   + pulled 12 px towards the picture button), and at the bottom right a round send button only when there is something to send
-  (spinning while a send is under way), the stop button while a reply runs (on a box with the queue, only while nothing is typed), else nothing. The home's composer has the same inside, in a rounded box. Every
+  (spinning while a send is under way), the stop button while a reply runs (on a box with the queue, only while nothing is typed), else nothing. The home's composer is the same (one layout, `Composer.tsx`). Every
   message, the person's and the agent's, is a row like Stage's: picture (24 px, Stage's messenger
   `sm`), name, time, then the text. A person's picture is the one they uploaded, else the one their
   sign-in gave (`peopleOf`: `coalesce(avatar, picture)`, as the members list; before 2026-12-01 a chat
   sent only the sign-in picture, so an uploaded one never showed). A picture that fails to load shows
   the person's or agent's generated pattern (`AgentAvatar`), never a gray circle.
+- **Type / for a skill** (2026-12-04; `ComposerSkills.tsx`, `lib/skill-menu.ts`, the client's
+  `api/chat-skills.ts`). In a chat's composer, `/` at the start of the message or after a space or a new
+  line opens a list above the composer, like Stage's mentions (the kit's `DropdownMenu`, up to 8 rows,
+  then it scrolls): each row is `/<name>` and the skill's description on one line, filtered by what
+  follows the slash, names that start with it first, then names that contain it. Up and Down move,
+  Enter or Tab puts `/<name> ` in place of what was typed and leaves the caret after it, a click or a
+  tap does the same, Escape closes it until the next edit; while it shows, the arrows' message history
+  and Enter's send do not fire. The list is the skills of the agent's server, read from the box the
+  first time a `/` asks for it and kept a minute (`GET /api/claude/skills`: its own folders, Metro's
+  `metro`, `stage` and `memory` among them, and the organization skills it loaded, once each by name);
+  a placeholder row while it loads, one line if the server does not answer, never an empty list.
+  Claude Code's own commands are not offered. The chats home's composer has it too, with the skills
+  of the agent picked there.
 - A failed reply says so in plain words; the raw error shows only with technical details on.
 - Each message shows only its time (24-hour, `3xs`, Stage's `bubbleTimestamp`), and a thin line names the day where the day changes and before the first message (Today, Yesterday, else the weekday and date, the year only when it is not this year), like Discord (2026-12-02; before, an older message read "Dec 1, 23:43"). Under an agent reply: Copy (its text,
   never its tool calls) and how long the reply ran (`ms`, measured on the box from start to end and
@@ -574,7 +608,8 @@ in one reply; that batching is gone for boxes with the live session.
   a phone (`lib/chat-file-view.ts`). A 404 says "No longer on the agent's server.", or "Not on the
   agent's server yet." while the message has no reply.
 - **Effort and model** (`components/discussions/ComposerControls.tsx`, `lib/chat-effort.ts`,
-  `lib/chat-model.ts`). Under the home's composer, next to Add people, and in a chat's sidebar, an
+  `lib/chat-model.ts`). Under the home's composer and a chat's composer (`ChatControls`, which takes
+  the effort and `onPick`: the chat's stored choice, `useChatEffort`, or the home's own), and in a chat's sidebar, an
   effort picker: Default (no effort
   sent, so the gateway's main-thread level, which its item names from the box's `GET /api/model`
   `effort.main`, "Default: Low"; just "Default" while that is read or for a box that does not answer
@@ -583,7 +618,7 @@ in one reply; that batching is gone for boxes with the live session.
   (`metro.chat.effort:<chat id>`, Default stores nothing); the home's choice becomes the new chat's,
   and every turn the page starts in that chat sends it (`effort` on `POST /api/chat/turns`, read
   when the turn starts: first message, follow-ups, Try again, the approval's Go on). Beside it, the
-  model the chat's main thread runs as, its provider's logo (24 px) and name, never a control (the
+  model the chat's main thread runs as, its provider's logo (16 px under a composer) and name, never a control (the
   sidebar's Model shows the same, `ModelName`): the main model of the box's
   `GET /api/model` named like the Gateway page (`modelOrder`, `nameIn` over the account's model
   list), a placeholder of its size while the box or the list is read, nothing when the box does not

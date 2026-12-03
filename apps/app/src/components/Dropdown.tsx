@@ -9,6 +9,7 @@ import { Button, type ButtonProps } from '@stage-labs/kit/react-native/button';
 import { iconOf, type IconName } from './Icon.js';
 import { useIsNarrow } from '../lib/media.js';
 import { useHover } from './ui/hover.js';
+import { placement, type Anchor, type Placement } from '../lib/menu-placement.js';
 
 export interface MenuItem {
   label: string;
@@ -27,42 +28,6 @@ interface TriggerButton {
   size?: 'sm' | 'md';
   style?: ButtonProps['style'];
   textStyle?: ButtonProps['textStyle'];
-}
-
-const MENU_GAP = 8;
-const EDGE = 8;
-
-interface Anchor {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-interface Placement {
-  top?: number;
-  bottom?: number;
-  left?: number;
-  right?: number;
-  maxHeight: number;
-  minWidth?: number;
-}
-
-const clamp = (value: number, min: number, max: number): number => Math.min(Math.max(value, min), max);
-
-export function placement(box: Anchor, align: 'start' | 'end', viewport: { width: number; height: number }, gap = MENU_GAP): Placement {
-  const x = align === 'start' ? box.x : box.x + box.width;
-  const y = box.y + box.height + gap;
-  const { width, height } = viewport;
-  const roomAbove = box.y - gap - EDGE;
-  const roomBelow = height - y - EDGE;
-  const opensUp = roomAbove > roomBelow;
-  const opensLeft = x > width / 2;
-  return {
-    ...(opensUp ? { bottom: clamp(height - (box.y - gap), EDGE, height) } : { top: clamp(y, EDGE, height) }),
-    ...(opensLeft ? { right: clamp(width - x, EDGE, width) } : { left: clamp(x, EDGE, width) }),
-    maxHeight: clamp(opensUp ? roomAbove : roomBelow, 0, Math.max(0, height - EDGE * 2)),
-  };
 }
 
 export function measure(view: View | null): Promise<Anchor | null> {

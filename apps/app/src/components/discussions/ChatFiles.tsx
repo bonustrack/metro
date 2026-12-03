@@ -87,7 +87,7 @@ function useFileBlob(file: ChatFile, wanted: boolean, settled: boolean): UseQuer
 
 function UploadMark({ state }: { state: UploadState | null }): ReactNode {
   const palette = useKitPalette();
-  if (state === 'sending') return <Spinner color={palette.sub} />;
+  if (state === 'sending') return <Spinner />;
   return state === 'failed' ? <Icon name="exclamationCircle" size={ICON_SIZE.md} color={palette.danger} /> : null;
 }
 
@@ -170,7 +170,7 @@ function ImageFile({ file, state, settled }: { file: ChatFile; state: UploadStat
 
 function ChipMark({ busy, state }: { busy: boolean; state: UploadState | null }): ReactNode {
   const palette = useKitPalette();
-  if (busy || state === 'sending') return <Spinner color={palette.sub} />;
+  if (busy || state === 'sending') return <Spinner />;
   return state === 'failed' ? <Icon name="exclamationCircle" size={ICON_SIZE.md} color={palette.danger} /> : <Icon name="file" size={ICON_SIZE.md} color={palette.sub} />;
 }
 

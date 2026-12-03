@@ -8,6 +8,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon, type IconName } from '../Icon.js';
 import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
+import { SkeletonBlock } from '../ui/RowsSkeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { sizeWords, type PickedFile } from '../../lib/chat-files.js';
 import { PICK_SOURCES, type PickSource } from '../../lib/chat-pick.js';
@@ -65,6 +66,15 @@ export function AttachButtons({ disabled, onPick }: { disabled: boolean; onPick:
   return (
     <Row align="center">
       {sources.map((source, index) => <AttachButton key={source} source={source} pull={index < sources.length - 1} disabled={disabled} onPick={onPick} />)}
+    </Row>
+  );
+}
+
+export function AttachPlaceholder(): ReactNode {
+  return (
+    <Row align="center" gap={14} padding={{ x: 7 }}>
+      <SkeletonBlock width={ICON_SIZE.lg} height={ICON_SIZE.lg} radius={6} />
+      <SkeletonBlock width={ICON_SIZE.lg} height={ICON_SIZE.lg} radius={6} />
     </Row>
   );
 }

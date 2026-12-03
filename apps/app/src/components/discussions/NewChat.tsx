@@ -16,15 +16,15 @@ import { useHover } from '../ui/hover.js';
 import { Modal, ModalText } from '../Modal.js';
 import { Actions } from '../ui/Actions.js';
 import { ErrorState } from '../ui/ErrorState.js';
-import { AVATAR_SIZE, ICON_SIZE, PAGE_PAD, PHONE_PAD } from '../ui/sizes.js';
+import { AVATAR_SIZE, CHAT_WIDTH, ICON_SIZE, PAGE_PAD, PHONE_PAD } from '../ui/sizes.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { CenteredSpinner } from './ChatPage.js';
 import { Composer } from './Composer.js';
-import { controlStyles, EffortAndModel } from './ComposerControls.js';
+import { ChatControls, controlStyles } from './ComposerControls.js';
 import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.js';
 import { PeoplePicker, togglePicked } from './PeoplePicker.js';
 import { fileInputOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
-import { chatGate, holdSent, putChat, useBoxStatus } from '../../lib/chat-queries.js';
+import { chatGate, holdSent, putChat, skillsHostOf, useBoxStatus } from '../../lib/chat-queries.js';
 import { greetingOf } from '../../lib/chat-words.js';
 import { mayAddAgent } from '../../lib/launch-steps.js';
 import { useIsNarrow } from '../../lib/media.js';
@@ -32,9 +32,9 @@ import { go } from '../../lib/nav.js';
 import { queryError, useOrganizationQuery, useServersQuery } from '../../lib/queries.js';
 import { hoverColor } from '../../lib/theme.js';
 import { useDocumentTitle } from '../../lib/title.js';
+import { WEB } from '../../lib/style.js';
 
 const LAST_AGENT = 'metro.chat.agent';
-const FORM_WIDTH = 720;
 const HOME_ROWS = 2;
 const LIFT = 160;
 
@@ -101,8 +101,8 @@ function PeopleButton({ invited, onPress }: { invited: ReadonlySet<string>; onPr
   const words = first === undefined ? 'Add people' : `${first.name ?? first.email ?? 'A member'}${people.length > 1 ? ` +${String(people.length - 1)}` : ''}`;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Add people" onPress={onPress} style={frame} {...hover}>
-      {first === undefined ? <Icon name="userAdd" size={ICON_SIZE.sm} color={palette.sub} /> : <AgentAvatar seed={first.userId} src={first.picture} size={24} />}
-      <Text size="sm" color={first === undefined ? 'secondary' : undefined} numberOfLines={1}>{words}</Text>
+      {first === undefined ? <Icon name="userAdd" size={ICON_SIZE.sm} color={palette.sub} /> : <AgentAvatar seed={first.userId} src={first.picture} size={AVATAR_SIZE.row} />}
+      <Text size="xs" color="secondary" numberOfLines={1}>{words}</Text>
     </Pressable>
   );
 }
@@ -115,12 +115,30 @@ const askWords = (server: BoxServer | undefined): string => (server === undefine
 interface StartBoxProps {
   server: BoxServer | undefined;
   status: ServerStatus | undefined;
+  aside: ReactNode;
+  footer: ReactNode;
   onSend: (text: string, files: PickedFile[]) => Promise<void>;
 }
 
-function StartBox({ server, status, onSend }: StartBoxProps): ReactNode {
+function StartBox({ server, status, aside, footer, onSend }: StartBoxProps): ReactNode {
   const gate = chatGate(server, status);
-  return <Composer placeholder={askWords(server)} waiting={false} locked={gate.kind === 'wait'} blocked={gate.kind === 'closed' ? gate.why : null} rows={HOME_ROWS} attach={gate.kind === 'open' && filesAllowed(status)} autoFocus keepUntilSent onSend={onSend} />;
+  return (
+    <Composer
+      placeholder={askWords(server)}
+      waiting={false}
+      locked={gate.kind === 'wait'}
+      blocked={gate.kind === 'closed' ? gate.why : null}
+      pending={status === undefined}
+      rows={HOME_ROWS}
+      attach={gate.kind === 'open' && filesAllowed(status)}
+      autoFocus={WEB}
+      keepUntilSent
+      skillsOf={skillsHostOf(server?.host ?? null, gate)}
+      aside={aside}
+      footer={footer}
+      onSend={onSend}
+    />
+  );
 }
 
 function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undefined }): ReactNode {
@@ -148,11 +166,13 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
       <Text accessibilityRole="header" fontWeight="semibold" style={styles.greeting}>{greetingOf(new Date(), me?.name ?? null)}</Text>
       <Column gap={12}>
         <AgentRow boxes={boxes} picked={server?.id ?? null} onPick={setPicked} />
-        <StartBox server={server} status={status} onSend={send} />
-        <Row align="center" gap={2} wrap>
-          <PeopleButton invited={invited} onPress={() => { setAdding(true); }} />
-          <EffortAndModel host={host} status={status} effort={effort} onPick={setEffort} />
-        </Row>
+        <StartBox
+          server={server}
+          status={status}
+          aside={<PeopleButton invited={invited} onPress={() => { setAdding(true); }} />}
+          footer={<ChatControls host={host} status={status} effort={effort} onPick={setEffort} />}
+          onSend={send}
+        />
       </Column>
       <Modal title="Add people" open={adding} onClose={() => { setAdding(false); }}>
         <Column gap={16}>
@@ -169,7 +189,7 @@ function Centered({ children }: { children: ReactNode }): ReactNode {
   const pad = useIsNarrow() ? PHONE_PAD : PAGE_PAD;
   return (
     <Column weight={1} align="center" justify="center" padding={{ x: pad, top: 40, bottom: LIFT }}>
-      <Column width="100%" maxWidth={FORM_WIDTH}>
+      <Column width="100%" maxWidth={CHAT_WIDTH}>
         {children}
       </Column>
     </Column>

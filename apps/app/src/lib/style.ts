@@ -10,6 +10,8 @@ export const CENTER_TEXT: TextStyle = { textAlign: 'center' };
 
 export const FULL_WIDTH: ViewStyle = { alignSelf: 'stretch' };
 
+export const CENTER_SELF: ViewStyle = { alignSelf: 'center' };
+
 export const WEB = Platform.OS === 'web';
 
 type WebStyle = Record<string, string | number | undefined>;

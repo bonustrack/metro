@@ -1,7 +1,8 @@
 import { CHAT_QUEUE_MAX, isChatEffort, type ChatEffort, type ChatSender } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
-import { chatMessageText } from './channel-text.js';
+import { chatMessageText, skillCommandText } from './channel-text.js';
 import { missingFilesOf, turnFilesOf, userContent, type MissingFile, type TurnFile, type UserContent } from './chat-files.js';
+import { NO_SKILLS, skillCallOf, type SkillNames } from './chat-skills.js';
 
 interface ChatInput {
   prompt: string;
@@ -49,8 +50,14 @@ export function requestOf(line: Record<string, unknown> | null): ChatRequest | n
   return { id, messages, resume: typeof line.resume === 'string' && line.resume !== '' ? line.resume : null, effort: isChatEffort(line.effort) ? line.effort : null };
 }
 
-export const requestContent = (request: ChatRequest): UserContent =>
-  userContent(request.messages.map((m) => chatMessageText(m.from, m.prompt, m.files, m.missing)).join('\n\n'), request.messages.flatMap((m) => m.files));
+const withCommand = (content: UserContent, command: string): UserContent => [...(typeof content === 'string' ? [{ type: 'text' as const, text: content }] : content), { type: 'text', text: command }];
+
+export function requestContent(request: ChatRequest, skills: SkillNames = NO_SKILLS): UserContent {
+  const content = userContent(request.messages.map((m) => chatMessageText(m.from, m.prompt, m.files, m.missing)).join('\n\n'), request.messages.flatMap((m) => m.files));
+  const last = request.messages.at(-1);
+  const call = last === undefined ? null : skillCallOf(last.prompt, skills);
+  return call === null ? content : withCommand(content, skillCommandText(call));
+}
 
 export function turnOf(line: Record<string, unknown> | null): TurnRequest | null {
   const request = requestOf(line);
