@@ -10,7 +10,7 @@ import { pickedModelView } from '../src/lib/chat-model.ts';
 import { defaultItem, modelMenu, SEARCH_FROM, type MenuInput } from '../src/lib/chat-model-menu.ts';
 import { rememberSend } from '../src/lib/chat-sends.ts';
 import { TurnWatch, type TurnApi } from '../src/lib/chat-turn.ts';
-import type { ListRead } from '../src/lib/model-queries.ts';
+import type { ListRead } from '../src/lib/model-lists.ts';
 
 const CODEX = 'connCodex01';
 const ROUTER = 'connRouter1';

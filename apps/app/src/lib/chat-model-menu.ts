@@ -2,7 +2,7 @@ import type { ConnectionRow, Provider } from '@metro-labs/client/api/model';
 import { pickRows } from '@metro-labs/client/api/providers';
 import { nameIn } from '../components/AgentModel.js';
 import type { ModelChoice } from './chat-choice.js';
-import type { ListRead } from './model-queries.js';
+import type { ListRead } from './model-lists.js';
 
 export const SEARCH_FROM = 12;
 

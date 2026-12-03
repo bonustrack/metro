@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useQueries, useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { accountScopeIdentity } from '@metro-labs/client/auth/account';
 import { currentServer } from '@metro-labs/client/auth/daemon';
 import { fetchModel, syncModel, type ConnectionRow, type ModelSettings } from '@metro-labs/client/api/model';
@@ -32,7 +32,7 @@ export function useModelQuery(poll = true): UseQueryResult<ModelSettings> {
 export const useOrgModelsQuery = (poll = false): UseQueryResult<OrgModels> =>
   useQuery({ queryKey: orgKey('org-models', String(accountScopeIdentity())), queryFn: fetchOrgModels, staleTime: 30_000, retry: false, refetchInterval: poll ? 3_000 : false });
 
-const listQuery = (id: string) => ({
+export const listQuery = (id: string) => ({
   queryKey: orgKey('org-model-list', id),
   queryFn: ({ signal }: { signal: AbortSignal }) => fetchOrgModelList(id, signal),
   enabled: id !== '',
@@ -43,16 +43,6 @@ const listQuery = (id: string) => ({
 export const useModelListQuery = (id: string | null): UseQueryResult<ModelOption[]> => useQuery(listQuery(id ?? ''));
 
 export const useConnectionModelsQuery = (connection: ConnectionRow | undefined): UseQueryResult<ModelOption[]> => useModelListQuery(connection?.id ?? null);
-
-export interface ListRead {
-  data: ModelOption[] | undefined;
-  failed: boolean;
-}
-
-export function useModelLists(ids: readonly string[]): ReadonlyMap<string, ListRead> {
-  const reads = useQueries({ queries: ids.map(listQuery) });
-  return new Map(ids.map((id, at) => [id, { data: reads[at]?.data, failed: reads[at]?.data === undefined && reads[at]?.error != null }]));
-}
 
 export async function syncSelectedBox(client: QueryClient): Promise<void> {
   const server = currentServer();

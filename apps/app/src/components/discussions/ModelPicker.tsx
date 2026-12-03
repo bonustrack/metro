@@ -18,7 +18,8 @@ import type { ModelChoice } from '../../lib/chat-choice.js';
 import { pickedModelView, shownModel, type ChatModelView, type PickedView } from '../../lib/chat-model.js';
 import { defaultItem, modelMenu, usableAccounts, type MenuGroup, type ModelMenu } from '../../lib/chat-model-menu.js';
 import { useIsNarrow } from '../../lib/media.js';
-import { useModelListQuery, useModelLists, useOrgModelsQuery } from '../../lib/model-queries.js';
+import { useModelLists } from '../../lib/model-lists.js';
+import { useModelListQuery, useOrgModelsQuery } from '../../lib/model-queries.js';
 import { GROW, SHRINK } from '../../lib/style.js';
 import { hoverColor } from '../../lib/theme.js';
 
