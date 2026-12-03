@@ -10,7 +10,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { CHAT_TEXT_MAX } from '@metro-labs/core/chat';
 import { Icon } from '../Icon.js';
-import { ICON_SIZE } from '../ui/sizes.js';
+import { CHAT_WIDTH, ICON_SIZE } from '../ui/sizes.js';
 import { AttachButtons, PickedChips } from './ComposerFiles.js';
 import { addPicked, type PickedFile } from '../../lib/chat-files.js';
 import { composerAction } from '../../lib/chat-order.js';
@@ -18,7 +18,7 @@ import { sendDraft, type Draft } from '../../lib/chat-outbox.js';
 import { NO_RECALL, recallStep, type Recall, type RecallKey } from '../../lib/chat-recall.js';
 import { pickChatFiles, releasePicked, usePastedFiles, type PickSource } from '../../lib/chat-pick.js';
 import { queryError } from '../../lib/queries.js';
-import { webOnly, WEB } from '../../lib/style.js';
+import { CENTER_SELF, webOnly, WEB } from '../../lib/style.js';
 
 const DOCKED = webOnly({ position: 'sticky', bottom: 0, zIndex: 3 });
 const LINE = 23;
@@ -263,9 +263,11 @@ function Frame({ docked, notes, children }: { docked: boolean; notes: ReactNode;
       </Column>
     );
   return (
-    <Column gap={6} padding={{ top: 6 }} background={palette.bg} style={DOCKED}>
-      {notes}
-      {children}
+    <Column padding={{ top: 6 }} background={palette.bg} style={DOCKED}>
+      <Column gap={6} width="100%" maxWidth={CHAT_WIDTH} style={CENTER_SELF}>
+        {notes}
+        {children}
+      </Column>
     </Column>
   );
 }

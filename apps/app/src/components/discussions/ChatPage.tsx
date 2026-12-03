@@ -37,9 +37,9 @@ import { dockState, noteKind, replyGoing, type LiveTurn } from '../../lib/chat-t
 import { go } from '../../lib/nav.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
-import { SHRINK, webOnly } from '../../lib/style.js';
+import { CENTER_SELF, SHRINK, webOnly } from '../../lib/style.js';
 import { useIsNarrow } from '../../lib/media.js';
-import { AVATAR_SIZE, CHAT_BAR_PAD, CHAT_TOP_BAR, PHONE_PAD } from '../ui/sizes.js';
+import { AVATAR_SIZE, CHAT_BAR_PAD, CHAT_TOP_BAR, CHAT_WIDTH, PHONE_PAD } from '../ui/sizes.js';
 
 const faceOf = (server: Server | undefined, fallback: string): AgentFace => ({
   name: server === undefined ? 'Agent' : serverLabel(server),
@@ -261,7 +261,7 @@ function ChatLayout({ narrow, sideOpen, top, main, dock, sidebar }: LayoutProps)
             <SidebarBody {...sidebar} />
           ) : (
             <Fragment>
-              <Column weight={1} gap={12} padding={{ x: GUTTER, top: 24, bottom: 24 }}>
+              <Column weight={1} gap={12} width="100%" maxWidth={CHAT_WIDTH + 2 * GUTTER} padding={{ x: GUTTER, top: 24, bottom: 24 }} style={CENTER_SELF}>
                 {main}
               </Column>
               {dock}

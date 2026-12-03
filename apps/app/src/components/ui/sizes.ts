@@ -12,6 +12,8 @@ export const CHAT_TOP_BAR = ROUND_BUTTON_SIZE + 2 * CHAT_BAR_PAD + 1;
 
 export const READABLE_WIDTH = 680;
 
+export const CHAT_WIDTH = 740;
+
 export const WIDE_WIDTH = 1200;
 
 export const FACTS_WIDTH = 280;
