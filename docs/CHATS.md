@@ -432,11 +432,23 @@ in one reply; that batching is gone for boxes with the live session.
   only**, answered through a ticket of that chat (`POST /api/chat/live/answer`), never listed on the
   agent's Home, so a private chat stays private; one nobody answers in 30 minutes is denied with a
   line in the post saying so (a page from before this change cannot show it until it is reloaded).
-- **Effort** (2026-11-27): `POST /api/chat/turns` takes an optional `effort` (`low`, `medium`,
-  `high`, `max`; anything else is dropped), the turn line carries it, and the chat process adds
-  `x-metro-effort: <level>` to `ANTHROPIC_CUSTOM_HEADERS` (`withEffortHeader`), so gateway.metro.box
-  runs that turn's main thread at it (subagents keep the route's helpers level, see
-  docs/rules/MODELS.md). No effort means the route's main-thread level.
+- **Effort and model** (effort 2026-11-27, model 2026-12-04): `POST /api/chat/turns` takes an
+  optional `effort` (`low`, `medium`, `high`, `max`) and an optional `model` (`{connection, model}`,
+  `chatModelOf` in `@metro-labs/core/chat`: an 11-character account id and a model id of printable
+  characters without a space); anything else is dropped. The turn line carries both, and the chat
+  process puts `x-metro-effort: <level>` and `x-metro-model: <connection>/<model>` in
+  `ANTHROPIC_CUSTOM_HEADERS` after the agent key (`ChatHeaders` in `chat-headers.ts`). That variable
+  belongs to the whole Claude Code process, workers included, so **it changes only while nothing
+  runs**: at start, and before a later message whose choice differs when no worker, post or
+  approval is running (`applyFlagSettings({env: {ANTHROPIC_CUSTOM_HEADERS}})`); a message sent while
+  work runs goes in with the choice the session has, and the new one applies to the first message
+  after the work ends (or to the next session). Checked on 2026-12-04 with the Claude Code of SDK
+  0.3.287 and a scripted model: a worker started on a pick and effort keeps them after a later
+  message with neither, and a message once nothing runs switches them, the agent key kept every
+  time. gateway.metro.box runs the main thread at the effort and on the picked model, ahead of the
+  route's own chain; workers keep the route's worker models and effort (see docs/rules/MODELS.md).
+  No choice means the route. The agent's own session, its channels and routines never carry them:
+  they are other processes.
 - Parts (`@metro-labs/core/chat`): `text`, `tool` (name, input and result as text, 4,000 characters
   each; ids and names made safe with `chatName`), `approval` (waiting, allowed, denied), `file` (one
   the agent shared, see Files). Thinking and
@@ -633,11 +645,48 @@ in one reply; that batching is gone for boxes with the live session.
   (`metro.chat.effort:<chat id>`, Default stores nothing); the home's choice becomes the new chat's,
   and every turn the page starts in that chat sends it (`effort` on `POST /api/chat/turns`, read
   when the turn starts: first message, follow-ups, Try again, the approval's Go on). Beside it, the
-  model the chat's main thread runs as, its provider's logo (16 px under a composer) and name, never a control (the
-  sidebar's Model shows the same, `ModelName`): the main model of the box's
-  `GET /api/model` named like the Gateway page (`modelOrder`, `nameIn` over the account's model
-  list), a placeholder of its size while the box or the list is read, nothing when the box does not
-  answer or has no route. Any box with `/api/model` shows it.
+  model the chat runs as, its provider's logo (16 px under a composer) and name (`ModelName.tsx`):
+  the main model of the box's `GET /api/model` named like the Gateway page (`modelOrder`, `nameIn`
+  over the account's model list), a placeholder of its size while the box or the list is read,
+  nothing when the box does not answer or has no route.
+- **The model selector** (2026-12-04, Less: change the model or the provider from the model
+  selector, for this chat only, shaped like T3 Chat's picker; `ModelPicker.tsx`, `ModelMenu.tsx`,
+  `lib/chat-choice.ts`, `lib/chat-model-menu.ts`, `lib/menu-keys.ts`): for a live box on
+  `0.1.0-beta.353` or later (`modelAllowed`; an unknown version never hides it) the model is a
+  control; an older box keeps the plain name above, since it would not pass a pick on. Its popover
+  opens aligned with the button (the shared `Dropdown`, which hands a custom menu the room
+  `placement` leaves and no outer scroll) and is 240 px high at most: a search field when the lists
+  hold more than 12 models, then "Default: <the route's main model>" (just "Default" while that is
+  read), checked when nothing is picked, which clears the pick, then two columns. Left, one
+  vertical tab per account of **the agent's own route** that is not signed out (the box's
+  `GET /api/model` `connections`: primary, fallbacks and worker models; the gateway refuses any
+  other), with its provider's logo, its label, and, when two tabs share a label, what tells them
+  apart (the account's email or plan, else "Account 1", "Account 2"; never a secret). Right, the
+  selected account's own models (`GET /api/models/<id>/models`, the Gateway page's list, kept 10
+  minutes; an OpenRouter account with zero data retention lists only those models), the pick
+  checked. It opens on the pick's tab, else the route's main account. Each column scrolls on its
+  own. Typing in the search looks in every account at once, tabs aside, grouped by account, and
+  says when nothing matches. Lists load when the popover opens: placeholder rows while one loads,
+  one line when it fails, one line when the box's model read fails, never an empty tab. **ZDR**: a
+  tab, a search group and the name under the composer carry a small "ZDR" badge when the account
+  has zero data retention turned on (`zdr`, today only an OpenRouter setting; nothing is inferred
+  for other providers), the right column of such a tab starts with "Zero data retention: the
+  provider keeps no copy of prompts or answers.", and the badge under the composer shows that
+  sentence on hover (`PassiveTip`, which never takes the button's press). **Keyboard** (web, a
+  capture listener while open, so the composer never gets the keys): Up and Down move in the list
+  with Default first, Left and Right change the account (not while searching), Enter picks, Escape
+  closes; the row under the cursor scrolls into view. On a phone it is the same layout in the
+  sheet, the full width. Any member of the chat can pick. The pick is kept per chat in this
+  browser like the effort (`metro.chat.model:<chat id>`, JSON `{connection, model}`; Default stores
+  nothing), the chats home's pick becomes the new chat's (`keepModel` with `modelFor`), and every
+  turn the page starts sends it with the effort (`chatChoiceOf`: first message, follow-ups, Try
+  again, the approval's Go on). The button then shows the picked model with its account's logo,
+  named from that account's list (the id while the list cannot be read), a placeholder while read.
+  A pick whose account left the route is cleared (the gateway would refuse it); a pick whose
+  account is signed out shows the route's model, which is what the gateway serves then. When the
+  model or the effort is changed while workers or a post of the chat still run, one line under
+  the controls says "Work still runs in this chat, so the new model and effort apply once it
+  ends." until that work ends (`useChoiceWait`). A box older than this release ignores the pick.
 - **Subagent rows**: a tool part named `Agent` or `Task` is a subagent (`subagentRow` in
   `lib/chat-words.ts`). Its row is named by the input's `description` (else "Subagent"), not in the
   tool font; while it runs, a spinner and "N steps · <latest step>" (the part's `steps` and `now`,

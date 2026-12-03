@@ -143,7 +143,7 @@ describe('share_file', () => {
     const quiet = { [Symbol.asyncIterator]: async function* () { await new Promise<void>((resolve) => { wake = resolve; }); yield* []; }, applyFlagSettings: () => Promise.resolve(), close: () => { wake(); } };
     const session = new ChatSession((o) => out.push(o), () => quiet as never);
     expect(session.share({ path: '/home/agent/a.png', name: 'a.png', type: 'image/png' })).toBe(false);
-    const running = session.run(runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/'), { id: 'msg00000001', messages: [{ prompt: 'hi', from: null, files: [], missing: [] }], resume: null, effort: null });
+    const running = session.run(runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/'), { id: 'msg00000001', messages: [{ prompt: 'hi', from: null, files: [], missing: [] }], resume: null, effort: null, model: null });
     expect(session.share({ path: '/home/agent/a.png', name: 'a.png', type: 'image/png' })).toBe(true);
     expect(out).toEqual([{ t: 'share', r: 'msg00000001', n: 0, path: '/home/agent/a.png', name: 'a.png', type: 'image/png' }]);
     session.end();

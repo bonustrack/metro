@@ -20,7 +20,9 @@ import { AVATAR_SIZE, CHAT_WIDTH, ICON_SIZE, PAGE_PAD, PHONE_PAD } from '../ui/s
 import { StateBlock } from '../ui/StateBlock.js';
 import { CenteredSpinner } from './ChatPage.js';
 import { Composer } from './Composer.js';
-import { ChatControls, controlStyles } from './ComposerControls.js';
+import { ChatControls } from './ComposerControls.js';
+import { controlStyles } from './ModelName.js';
+import { keepModel, modelFor, type ModelChoice } from '../../lib/chat-choice.js';
 import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.js';
 import { PeoplePicker, togglePicked } from './PeoplePicker.js';
 import { fileInputOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
@@ -148,6 +150,7 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
   const [invited, setInvited] = useState<ReadonlySet<string>>(new Set());
   const [adding, setAdding] = useState(false);
   const [effort, setEffort] = useState<EffortChoice>(null);
+  const [model, setModel] = useState<ModelChoice>(null);
   const server = boxes.find((b) => b.id === picked);
   const host = server?.host ?? null;
   const status = useBoxStatus(host);
@@ -157,6 +160,7 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
     const started = await startChat(server.id, text, [...invited], files.map(fileInputOf));
     writeItem(LAST_AGENT, server.id);
     keepEffort(started.chat.id, effortFor(status, effort));
+    keepModel(started.chat.id, modelFor(status, model));
     holdSent(started.message, started.ticket, text, files);
     await putChat(client, started.chat);
     go({ kind: 'chat', id: started.chat.id });
@@ -170,7 +174,7 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
           server={server}
           status={status}
           aside={<PeopleButton invited={invited} onPress={() => { setAdding(true); }} />}
-          footer={<ChatControls host={host} status={status} effort={effort} onPick={setEffort} />}
+          footer={<ChatControls host={host} status={status} effort={effort} onEffort={setEffort} model={model} onModel={setModel} />}
           onSend={send}
         />
       </Column>

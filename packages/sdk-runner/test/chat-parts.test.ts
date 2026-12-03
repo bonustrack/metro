@@ -6,7 +6,8 @@ import { WorkBook } from '../src/chat-work.ts';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chatEnv, chatOptions, inForeground, kept, withEffortHeader } from '../src/chat-turn.ts';
+import { chatHeaders, ChatHeaders } from '../src/chat-headers.ts';
+import { chatEnv, chatOptions, inForeground, kept } from '../src/chat-turn.ts';
 import { runnerConfig } from '../src/config.ts';
 
 const main = { parent_tool_use_id: null, uuid: 'u', session_id: 's' };
@@ -200,10 +201,30 @@ describe('subagents and effort in a web chat', () => {
     expect(JSON.stringify(events)).not.toContain('requested');
   });
 
-  test('a chosen effort is one more custom header after the agent key, and none leaves the environment as it is', () => {
+  test('a chosen effort and model are custom headers after the agent key, and none leaves the environment as it is', () => {
     const env = { ANTHROPIC_CUSTOM_HEADERS: 'x-metro-key: k' };
-    expect(withEffortHeader(env, 'high').ANTHROPIC_CUSTOM_HEADERS).toBe('x-metro-key: k\nx-metro-effort: high');
-    expect(withEffortHeader({}, 'max').ANTHROPIC_CUSTOM_HEADERS).toBe('x-metro-effort: max');
-    expect(withEffortHeader(env, null)).toBe(env);
+    const pick = { connection: 'connAAAAAAA', model: 'deepseek/v4:free' };
+    expect(new ChatHeaders(env.ANTHROPIC_CUSTOM_HEADERS, { effort: 'high', model: null }).env(env).ANTHROPIC_CUSTOM_HEADERS).toBe('x-metro-key: k\nx-metro-effort: high');
+    expect(new ChatHeaders(undefined, { effort: 'max', model: null }).env({}).ANTHROPIC_CUSTOM_HEADERS).toBe('x-metro-effort: max');
+    expect(new ChatHeaders(env.ANTHROPIC_CUSTOM_HEADERS, { effort: null, model: null }).env(env)).toBe(env);
+    expect(chatHeaders('x-metro-key: k', { effort: 'low', model: pick })).toBe('x-metro-key: k\nx-metro-effort: low\nx-metro-model: connAAAAAAA/deepseek/v4:free');
+    expect(chatHeaders('x-metro-key: k\nX-Metro-Model: connBBBBBBB/old\nx-metro-effort: max', { effort: null, model: null })).toBe('x-metro-key: k');
+  });
+
+  test('a later message with another choice changes the headers of the running session once, and the agent key stays', async () => {
+    const applied: unknown[] = [];
+    const session = { applyFlagSettings: (settings: unknown) => { applied.push(settings); return Promise.resolve(); } };
+    const pick = { connection: 'connAAAAAAA', model: 'gpt-6.3' };
+    const headers = new ChatHeaders('x-metro-key: k', { effort: null, model: null });
+    await headers.follow(session, { effort: null, model: null });
+    await headers.follow(session, { effort: null, model: pick });
+    await headers.follow(session, { effort: null, model: pick });
+    await headers.follow(session, { effort: 'high', model: null });
+    await headers.follow(session, { effort: null, model: null });
+    expect(applied).toEqual([
+      { env: { ANTHROPIC_CUSTOM_HEADERS: 'x-metro-key: k\nx-metro-model: connAAAAAAA/gpt-6.3' } },
+      { env: { ANTHROPIC_CUSTOM_HEADERS: 'x-metro-key: k\nx-metro-effort: high' } },
+      { env: { ANTHROPIC_CUSTOM_HEADERS: 'x-metro-key: k' } },
+    ]);
   });
 });

@@ -11,16 +11,30 @@ const styles = StyleSheet.create({
 
 const CENTER = webOnly({ transform: 'translateX(-50%)', width: 'max-content', maxWidth: 320, pointerEvents: 'none' });
 
+function Bubble({ label }: { label: string }): ReactNode {
+  return (
+    <View style={[styles.tip, CENTER]}>
+      <Tooltip label={label} arrow="down" />
+    </View>
+  );
+}
+
+export function PassiveTip({ label, children }: { label: string; children: ReactNode }): ReactNode {
+  const [hovered, hover] = useHover();
+  return (
+    <View accessibilityHint={label} onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut} style={styles.host}>
+      {children}
+      {hovered ? <Bubble label={label} /> : null}
+    </View>
+  );
+}
+
 export function Tip({ label, children }: { label: string; children: ReactNode }): ReactNode {
   const [hovered, hover] = useHover();
   return (
     <Pressable accessible={false} accessibilityHint={label} {...hover} style={styles.host}>
       {children}
-      {hovered ? (
-        <View style={[styles.tip, CENTER]}>
-          <Tooltip label={label} arrow="down" />
-        </View>
-      ) : null}
+      {hovered ? <Bubble label={label} /> : null}
     </Pressable>
   );
 }

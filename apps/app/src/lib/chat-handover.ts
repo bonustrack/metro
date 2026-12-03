@@ -2,9 +2,9 @@ import { useEffect } from 'react';
 import type { ChatFile } from '@metro-labs/core/chat';
 import { uploadChatFile, type ChatFileBody } from '@metro-labs/client/api/chat-files';
 import { ForbiddenError, HttpError } from '@metro-labs/client/api/client';
-import { pollTurn, sendTurn, stopTurn, type TurnStart } from '@metro-labs/client/api/chat-turns';
+import { pollTurn, sendTurn, stopTurn, type TurnChoice, type TurnStart } from '@metro-labs/client/api/chat-turns';
 import { retryTicket, viewTicket } from '@metro-labs/client/api/chats';
-import { effortOf, type EffortChoice } from './chat-effort.js';
+import { chatChoiceOf } from './chat-choice.js';
 import { hasSend, leaveForWatch, leftForWatch, takeSend, useSendsVersion, type Send } from './chat-sends.js';
 import { settleUploads, uploadAll } from './chat-uploads.js';
 import { logError } from './log.js';
@@ -25,7 +25,7 @@ export interface HandOptions {
   host: string;
   chat: string;
   message: string;
-  effort?: () => EffortChoice;
+  choice?: () => TurnChoice;
 }
 
 export const busyChat = (err: unknown): boolean => err instanceof HttpError && err.status === 409;
@@ -77,8 +77,8 @@ export async function uploadFiles(opts: HandOptions, send: Send): Promise<{ tick
 }
 
 export async function startTurn(opts: HandOptions, send: Send, ticket: string): Promise<TurnStart> {
-  const effort = opts.effort?.() ?? undefined;
-  const start = (current: string): Promise<TurnStart> => opts.api.send(opts.host, current, send.text, effort);
+  const choice = opts.choice?.() ?? {};
+  const start = (current: string): Promise<TurnStart> => opts.api.send(opts.host, current, send.text, choice);
   if (send.files.length === 0) return start(ticket);
   return (await renewing(opts, ticket, start)).value;
 }
@@ -107,7 +107,7 @@ export function useHandOver(on: boolean, host: string | null, chat: string, late
     if (!on || host === null || waiting === '') return;
     for (const message of waiting.split(' ')) {
       if (leftForWatch(message)) return;
-      if (hasSend(message)) handQueued({ api: TURN_API, host, chat, message, effort: () => effortOf(chat) }).catch(logError('chat hand-off'));
+      if (hasSend(message)) handQueued({ api: TURN_API, host, chat, message, choice: () => chatChoiceOf(chat) }).catch(logError('chat hand-off'));
     }
   }, [on, host, chat, waiting, version]);
 }

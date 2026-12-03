@@ -31,6 +31,7 @@ import { ChatControls } from './ComposerControls.js';
 import { filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { useConversation, type Conversation } from '../../lib/chat-conversation.js';
 import { chatGate, skillsHostOf, useChatQuery, type ChatGate } from '../../lib/chat-queries.js';
+import { useChatModelChoice, useChoiceWait, workRuns } from '../../lib/chat-choice.js';
 import { useChatEffort } from '../../lib/chat-effort.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
 import { latestWorkerParts, type ChatWorker } from '../../lib/chat-workers.js';
@@ -153,6 +154,8 @@ function Dock({ chat, agent, talk, gate, onSend }: DockProps): ReactNode {
   const { reply, watched, queue, status } = talk;
   const { waiting, stoppable } = dockState(reply.live, watched, queue);
   const [effort, pickEffort] = useChatEffort(chat);
+  const [model, pickModel] = useChatModelChoice(chat);
+  const wait = useChoiceWait(workRuns(talk.live.view, talk.post));
   return (
     <Composer
       placeholder={`Message ${agent.name}`}
@@ -170,7 +173,7 @@ function Dock({ chat, agent, talk, gate, onSend }: DockProps): ReactNode {
       onStop={stoppable ? reply.stop : undefined}
       stopping={reply.stopping}
       sendWhileAnswering={queue}
-      footer={<ChatControls host={talk.host} status={status} effort={effort} onPick={pickEffort} />}
+      footer={<ChatControls host={talk.host} status={status} effort={effort} onEffort={(next) => { wait.changed(); pickEffort(next); }} model={model} onModel={(next) => { wait.changed(); pickModel(next); }} note={wait.note} />}
     />
   );
 }

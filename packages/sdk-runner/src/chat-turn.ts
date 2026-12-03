@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CanUseTool, HookCallback, HookJSONOutput, McpSdkServerConfigWithInstance, Options } from '@anthropic-ai/claude-agent-sdk';
-import { CHAT_EFFORT_HEADER, CHAT_MCP_HEADER, type ChatEffort } from '@metro-labs/core/chat';
+import { CHAT_MCP_HEADER } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 import { skillDirectories } from './skill-roots.js';
 import type { RunnerConfig } from './config.js';
@@ -26,12 +26,6 @@ const CHAT_RULES = `You are talking with members of your organization in a chat 
 - When a connector call answers needs_approval, the person sees Approve and Deny in this chat. Say in one short line what waits, then stop. When they write that it is approved, repeat the same call with the approval id.`;
 
 const BLOCKING_TOOLS = ['AskUserQuestion', 'ExitPlanMode', 'EnterPlanMode'];
-
-export function withEffortHeader(env: NodeJS.ProcessEnv, effort: ChatEffort | null): NodeJS.ProcessEnv {
-  if (effort === null) return env;
-  const headers = [env.ANTHROPIC_CUSTOM_HEADERS ?? '', `${CHAT_EFFORT_HEADER}: ${effort}`].filter((line) => line.trim() !== '');
-  return { ...env, ANTHROPIC_CUSTOM_HEADERS: headers.join('\n') };
-}
 
 export const chatEnv = (env: NodeJS.ProcessEnv): Record<string, string | undefined> => ({ CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '0', ...unpinnedEnv(env), DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', METRO_SESSION: 'chat' });
 

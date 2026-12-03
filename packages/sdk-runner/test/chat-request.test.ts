@@ -6,12 +6,19 @@ const ALICE = { name: 'Alice', email: 'alice@example.com' };
 describe('the turn line metro chat reads', () => {
   test('one message reads exactly as before', () => {
     const request = requestOf({ t: 'turn', prompt: 'Hello', from: ALICE, resume: 'abc', effort: 'max' });
-    expect(request).toEqual({ id: null, messages: [{ prompt: 'Hello', from: ALICE, files: [], missing: [] }], resume: 'abc', effort: 'max' });
+    expect(request).toEqual({ id: null, messages: [{ prompt: 'Hello', from: ALICE, files: [], missing: [] }], resume: 'abc', effort: 'max', model: null });
     expect(requestOf({ t: 'turn', id: 'msg00000001', prompt: 'Hello' })?.id).toBe('msg00000001');
     expect(requestOf({ t: 'turn', id: '../x', prompt: 'Hello' })?.id).toBeNull();
     expect(turnOf({ t: 'turn', prompt: 'Hello' })).toBeNull();
     expect(turnOf({ t: 'turn', id: 'msg00000002', prompt: 'Hi' })).toMatchObject({ id: 'msg00000002' });
     expect(request === null ? null : requestContent(request)).toBe('<chat-message from="Alice" email="alice@example.com" verified="true">\nHello\n</chat-message>');
+  });
+
+  test('a model picked for the chat is read only when it names an account id and a plain model id', () => {
+    const pick = { connection: 'connAAAAAAA', model: 'openai/gpt-5.2:nitro' };
+    expect(requestOf({ t: 'turn', prompt: 'Hi', model: pick })?.model).toEqual(pick);
+    for (const model of [{ connection: 'short', model: 'm' }, { connection: 'connAAAAAAA', model: 'two words' }, { connection: 'connAAAAAAA', model: 'a\nx-evil: 1' }, { connection: 'connAAAAAAA', model: '' }, 'connAAAAAAA/m', null])
+      expect(requestOf({ t: 'turn', prompt: 'Hi', model })?.model).toBeNull();
   });
 
   test('messages sent while the agent answered reach it as one message, each with its own author and files, in order', () => {

@@ -70,7 +70,10 @@ class FakeSession {
     }
   }
 
-  applyFlagSettings(): Promise<void> {
+  readonly headers: [number, unknown][] = [];
+
+  applyFlagSettings(settings: { env?: unknown }): Promise<void> {
+    if (settings.env !== undefined) this.headers.push([this.inputs.length, settings.env]);
     return Promise.resolve();
   }
 
@@ -91,7 +94,7 @@ class FakeSession {
 }
 
 const cfg = runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/');
-const ask = (id: string, prompt = 'Move the tracker please') => ({ id, messages: [{ prompt, from: { name: 'Less', email: 'less@example.com' }, files: [], missing: [] }], resume: null, effort: null });
+const ask = (id: string, prompt = 'Move the tracker please') => ({ id, messages: [{ prompt, from: { name: 'Less', email: 'less@example.com' }, files: [], missing: [] }], resume: null, effort: null, model: null });
 
 async function until(check: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 300; i += 1) {
@@ -465,5 +468,41 @@ describe('a message that starts with one of the agent\'s skills', () => {
     expect(s.inputs[2]?.message.content).toEqual([{ type: 'text', text: tag('/fresh start') }, { type: 'text', text: '/fresh start' }]);
     h.session.end();
     await h.running;
+  });
+});
+
+describe('the model or effort picked for a message', () => {
+  test('switches the session headers before a later message only while nothing runs, so a worker keeps the choice it started with', async () => {
+    const base = process.env.ANTHROPIC_CUSTOM_HEADERS;
+    process.env.ANTHROPIC_CUSTOM_HEADERS = 'x-metro-key: mk_x';
+    const pick = { connection: 'connAAAAAAA', model: 'gpt-6.3' };
+    try {
+      const h = harness();
+      const s = await h.ready();
+      s.turn(0, text('Hi.'));
+      await until(() => h.done('m1') !== undefined, 'the first reply');
+      h.session.turn({ ...ask('m2'), model: pick });
+      await until(() => s.inputs.length === 2, 'the second message');
+      s.turn(1, agentCall('tool_w'), started('w1', 'tool_w'), level(['w1', 'local_agent']), toolResult('tool_w', LAUNCHED), text('Started.'));
+      await until(() => h.done('m2') !== undefined, 'the second reply');
+      h.session.turn(ask('m3'));
+      await until(() => s.inputs.length === 3, 'the third message');
+      s.turn(2, text('Still working.'));
+      await until(() => h.done('m3') !== undefined, 'the third reply');
+      s.send(inner('tool_w', '42 rows.'), level(), ended('w1', 'tool_w', 'completed'), state('running'), text('Done: 42 rows.'), result(null), state('idle'));
+      await until(() => h.idle(), 'idle');
+      h.session.turn({ ...ask('m4'), effort: 'high' });
+      await until(() => s.inputs.length === 4, 'the fourth message');
+      expect(s.headers).toEqual([
+        [1, { ANTHROPIC_CUSTOM_HEADERS: 'x-metro-key: mk_x\nx-metro-model: connAAAAAAA/gpt-6.3' }],
+        [3, { ANTHROPIC_CUSTOM_HEADERS: 'x-metro-key: mk_x\nx-metro-effort: high' }],
+      ]);
+      expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBe('x-metro-key: mk_x');
+      h.session.end();
+      await h.running;
+    } finally {
+      if (base === undefined) delete process.env.ANTHROPIC_CUSTOM_HEADERS;
+      else process.env.ANTHROPIC_CUSTOM_HEADERS = base;
+    }
   });
 });

@@ -32,16 +32,17 @@ export function useModelQuery(poll = true): UseQueryResult<ModelSettings> {
 export const useOrgModelsQuery = (poll = false): UseQueryResult<OrgModels> =>
   useQuery({ queryKey: orgKey('org-models', String(accountScopeIdentity())), queryFn: fetchOrgModels, staleTime: 30_000, retry: false, refetchInterval: poll ? 3_000 : false });
 
-export function useConnectionModelsQuery(connection: ConnectionRow | undefined): UseQueryResult<ModelOption[]> {
-  const id = connection?.id ?? '';
-  return useQuery({
-    queryKey: orgKey('org-model-list', id),
-    queryFn: ({ signal }) => fetchOrgModelList(id, signal),
-    enabled: id !== '',
-    staleTime: LIST_MS,
-    retry: false,
-  });
-}
+export const listQuery = (id: string) => ({
+  queryKey: orgKey('org-model-list', id),
+  queryFn: ({ signal }: { signal: AbortSignal }) => fetchOrgModelList(id, signal),
+  enabled: id !== '',
+  staleTime: LIST_MS,
+  retry: false,
+});
+
+export const useModelListQuery = (id: string | null): UseQueryResult<ModelOption[]> => useQuery(listQuery(id ?? ''));
+
+export const useConnectionModelsQuery = (connection: ConnectionRow | undefined): UseQueryResult<ModelOption[]> => useModelListQuery(connection?.id ?? null);
 
 export async function syncSelectedBox(client: QueryClient): Promise<void> {
   const server = currentServer();
