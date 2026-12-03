@@ -158,6 +158,7 @@ function Dock({ chat, agent, talk, gate, onSend }: DockProps): ReactNode {
       locked={gate.kind === 'wait'}
       blocked={gate.kind === 'closed' ? gate.why : null}
       docked
+      pending={status === undefined}
       autoFocus={WEB}
       attach={gate.kind === 'open' && filesAllowed(status)}
       history={ownTexts(talk.shown.messages, me)}

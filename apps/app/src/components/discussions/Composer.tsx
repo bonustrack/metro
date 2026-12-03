@@ -12,7 +12,7 @@ import { CHAT_TEXT_MAX } from '@metro-labs/core/chat';
 import { Icon } from '../Icon.js';
 import { GradientFade } from '../ui/GradientFade.js';
 import { CHAT_LINE, CHAT_WIDTH, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
-import { AttachButtons, PickedChips } from './ComposerFiles.js';
+import { AttachButtons, AttachPlaceholder, PickedChips } from './ComposerFiles.js';
 import { addPicked, type PickedFile } from '../../lib/chat-files.js';
 import { composerAction } from '../../lib/chat-order.js';
 import { sendDraft, type Draft } from '../../lib/chat-outbox.js';
@@ -31,6 +31,7 @@ const FIELD_BOTTOM = 8;
 const FIELD = { autoCapitalize: 'sentences', autoCorrect: true } as const;
 const STOP = 14;
 const BAR = 40;
+const UNDER_ROW = 38;
 const INLINE_PAD = (BAR - LINE) / 2;
 
 const styles = StyleSheet.create({
@@ -45,6 +46,7 @@ interface ComposerProps {
   locked?: boolean;
   blocked: string | null;
   docked?: boolean;
+  pending?: boolean;
   footer?: ReactNode;
   autoFocus?: boolean;
   rows?: number;
@@ -232,7 +234,7 @@ function Box({ field, action, attach, chips, inline, onFocus }: BoxProps): React
 
 function Under({ buttons, footer }: { buttons: ReactNode; footer: ReactNode }): ReactNode {
   return (
-    <Row align="center" gap={4}>
+    <Row align="center" gap={4} minHeight={UNDER_ROW}>
       {buttons}
       <Column weight={1} />
       {footer}
@@ -367,7 +369,7 @@ export function Composer(props: ComposerProps): ReactNode {
     if (!ready) return;
     sending.start({ text, files }, () => onSend(text.trim(), files));
   };
-  const buttons = attach ? <AttachButtons disabled={sending.busy} onPick={picked.pick} /> : null;
+  const buttons = props.pending === true ? <AttachPlaceholder /> : attach ? <AttachButtons disabled={sending.busy} onPick={picked.pick} /> : null;
   const input = useRef<TextInput | null>(null);
   return (
     <Frame docked={docked} inset={insets.bottom} notes={<Notes refused={picked.refused} failed={sending.failed} />} footer={<Under buttons={buttons} footer={props.footer} />}>

@@ -22,6 +22,7 @@ import { hoverColor } from '../../lib/theme.js';
 export const controlStyles = StyleSheet.create({ control: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 } });
 
 const MODEL_PLACEHOLDER = 120;
+const EFFORT_PLACEHOLDER = 100;
 const MODEL_MAX = 260;
 const LOGO = 24;
 const SMALL_LOGO = 16;
@@ -88,8 +89,24 @@ function ChatEffortPicker({ chat, host }: { chat: string; host: string }): React
   return <EffortPicker host={host} effort={effort} onPick={pick} small />;
 }
 
+function ControlsPlaceholder(): ReactNode {
+  return (
+    <Row align="center" gap={18} padding={{ x: 10 }}>
+      <Row align="center" gap={8}>
+        <SkeletonBlock width={SMALL_LOGO} height={SMALL_LOGO} radius={SMALL_LOGO / 2} />
+        <SkeletonLine width={MODEL_PLACEHOLDER} />
+      </Row>
+      <Row align="center" gap={8}>
+        <SkeletonBlock width={SMALL_LOGO} height={SMALL_LOGO} radius={SMALL_LOGO / 2} />
+        <SkeletonLine width={EFFORT_PLACEHOLDER} />
+      </Row>
+    </Row>
+  );
+}
+
 export function ChatControls({ chat, host, status }: { chat: string; host: string | null; status: ServerStatus | undefined }): ReactNode {
   if (host === null) return null;
+  if (status === undefined) return <ControlsPlaceholder />;
   return (
     <Row align="center" justify="end" gap={2}>
       {status?.state === 'live' ? <ChatModel host={host} small /> : null}
