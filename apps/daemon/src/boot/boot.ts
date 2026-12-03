@@ -45,9 +45,8 @@ import { startOrgSkills, stopOrgSkills } from '../claude/org-skills.js';
 import { skillsHome } from '../claude/org-skills-release.js';
 import { SkillsImport } from '../claude/skills-import.js';
 import { claudeDir } from '../claude/files.js';
-import { backupFolder, startAgentMemory, stopAgentMemory, type AgentMemory } from '../agent-memory/agent-memory.js';
+import { startAgentMemory, stopAgentMemory } from '../agent-memory/agent-memory.js';
 import { memoryHome } from '../agent-memory/home.js';
-import { switchStep } from '../claude/session-switch.js';
 import { handleMemoryEndpoint } from '../mcp/memory-endpoint.js';
 import { readWorkerParts } from '../claude/worker-files.js';
 import { applyLocalOwner } from './local-owner.js';
@@ -64,7 +63,7 @@ import { ensureLocalAgent, localOwner } from '../agents/file-admin.js';
 import { ensureStationDeps } from '../stations/runtime-deps.js';
 import { localSessionApis } from '../routes/local-mode.js';
 import type { SessionApis } from '../routes/session-apis.js';
-import { createMetroMcp } from '../mcp/index.js';
+import { announceToolList, createMetroMcp } from '../mcp/index.js';
 import { startPromptExpiry } from '../approvals/pending.js';
 import { approvalAgentOf, setApprovalAgent } from '../approvals/link.js';
 import { gatherAccountsForAgents } from '../mcp/accounts.js';
@@ -247,27 +246,25 @@ async function startClaude(): Promise<void> {
     followRelease();
     tryPythonCommand();
   }
-  const memory = watchAgentMemory();
+  watchAgentMemory();
   tryClaudeSetup();
   watchOrgSkills();
   tryMemoryJob(memoryRoutine());
   if (agentUser === 'ready') await prepareAgentRunner();
-  watchSession({}, undefined, (deps) => switchStep(deps, memory));
+  watchSession();
 }
 
-function watchAgentMemory(): AgentMemory {
-  const agents = agentsDir();
-  return startAgentMemory({
+function watchAgentMemory(): void {
+  startAgentMemory({
     owner: localOwner,
     key: () => readAgentKey(),
     api: METRO_API,
-    agents,
+    agents: agentsDir(),
     claude: claudeDir(),
     home: claudeHome() ?? homedir(),
     memoryHome: memoryHome(),
-    backup: backupFolder(agents),
-    chatsRunning: () => chatTurns.runningCount(),
     onMoved: () => {
+      announceToolList();
       tryClaudeSetup();
       tryMemoryJob(memoryRoutine());
     },

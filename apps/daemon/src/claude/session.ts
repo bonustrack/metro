@@ -18,7 +18,6 @@ import { runningAsRoot } from '../metro-user/privilege.js';
 import { AgentTimeout, runCommand, type RunLimits } from '../agent-user/agent-async.js';
 import { agentUser, agentUserMissing, agentViewDir, asAgent, asAgentSession, claudeHome, tmuxBin, tmuxMissing } from '../agent-user/user.js';
 import { memoryCopyEnv } from '../agent-memory/agent-memory.js';
-import { sessionHold } from './session-hold.js';
 
 function sessionEnv(): Record<string, string> {
   const user = agentUser();
@@ -168,8 +167,6 @@ const ROOT_REFUSED = 'Metro runs as root; reinstall it as the metro user';
 
 export async function sessionBlocked(deps: SessionDeps = {}): Promise<string | null> {
   if (runningAsRoot()) return ROOT_REFUSED;
-  const held = sessionHold();
-  if (held !== null) return held;
   if (listAgentFiles(deps.agents ?? agentsDir()).length === 0) return 'no agent on this machine yet';
   return launchBlocked(deps);
 }
@@ -240,8 +237,6 @@ export const startSession = (deps: SessionDeps = {}): Promise<SessionStatus> => 
 export const stopSession = (deps: SessionDeps = {}, cancelActive = false): Promise<SessionStatus> => serial(() => stop(deps, cancelActive));
 
 export const runnerAlive = (deps: SessionDeps = {}): boolean => sdkAlive(readAgentActivity(sessionHome(deps)));
-
-export const sessionBusy = (deps: SessionDeps = {}): boolean => agentBusy(readAgentActivity(sessionHome(deps)));
 
 export const sessionLive = async (deps: SessionDeps = {}): Promise<boolean> => (await sessionRunning(deps)) || runnerAlive(deps);
 
@@ -349,8 +344,6 @@ export const ensureSession = (deps: SessionDeps = {}): Promise<Ensured> => seria
 
 let watcher: ReturnType<typeof setInterval> | null = null;
 
-export type BeforeCheck = (deps: SessionDeps) => Promise<void>;
-
 async function checkOnce(deps: SessionDeps): Promise<void> {
   try {
     const outcome = await ensureSession(deps);
@@ -360,22 +353,13 @@ async function checkOnce(deps: SessionDeps): Promise<void> {
   }
 }
 
-async function checkAfter(deps: SessionDeps, before: BeforeCheck | undefined): Promise<void> {
-  try {
-    await before?.(deps);
-  } catch (err) {
-    log.warn({ err: errMsg(err) }, 'claude-session: the step before the check failed');
-  }
-  await checkOnce(deps);
-}
-
-export function watchSession(deps: SessionDeps = {}, everyMs = WATCH_MS, before?: BeforeCheck): void {
+export function watchSession(deps: SessionDeps = {}, everyMs = WATCH_MS): void {
   if (watcher !== null) return;
   let busy = false;
   const tick = (): void => {
     if (busy) return;
     busy = true;
-    checkAfter(deps, before)
+    checkOnce(deps)
       .finally(() => {
         busy = false;
       })

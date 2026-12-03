@@ -1,5 +1,4 @@
 import type { AgentMemory, MemoryKind, MemoryNote, MemoryUsage, MemoryVersion } from '@metro-labs/client/api/agent-memory';
-import type { MemoryFile } from '@metro-labs/client/api/claude';
 import type { Member } from '@metro-labs/client/api/organization';
 import type { Selection } from '@metro-labs/client/selection';
 import { whenLabel } from '@metro-labs/client/api/when';
@@ -8,13 +7,25 @@ import { storageWords } from './skill-words.js';
 
 export const MOVED_SEGMENT = 'notes';
 
-export type MemoryHome = 'pending' | 'moved' | 'box' | 'failed';
+export interface MemoryFile {
+  name: string;
+  modifiedAt: string;
+}
+
+export type MemoryHome = 'pending' | 'moved' | 'missing' | 'failed';
 
 export const movedTarget = (project: string, path: string): Selection =>
   path === '' ? { kind: 'memory', project, claudeProject: null, file: null } : { kind: 'memory', project, claudeProject: MOVED_SEGMENT, file: path };
 
+export type NotSetUp = 'pending' | 'held' | 'missing';
+
+export function notSetUp(setup: { memoryHeld: boolean } | undefined, failed: boolean): NotSetUp {
+  if (setup === undefined) return failed ? 'missing' : 'pending';
+  return setup.memoryHeld ? 'held' : 'missing';
+}
+
 export function memoryHome(data: AgentMemory | undefined, failed: boolean): MemoryHome {
-  if (data !== undefined) return data.moved ? 'moved' : 'box';
+  if (data !== undefined) return data.moved ? 'moved' : 'missing';
   return failed ? 'failed' : 'pending';
 }
 

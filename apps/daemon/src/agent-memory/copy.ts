@@ -1,4 +1,5 @@
 import { errMsg, log } from '@metro-labs/core/log';
+import { isMemoryPath } from '@metro-labs/core/memory-path';
 import { memorySetHash } from '@metro-labs/core/memory-set';
 import { agentKeyMissing } from '../connectors/metro-api.js';
 import type { MemoryApi, SyncNote } from './api.js';
@@ -11,7 +12,6 @@ export interface CopyDeps {
   api: MemoryApi;
   folder: CopyFolder;
   agents: string;
-  now?: () => number;
 }
 
 export interface CopyReport {
@@ -26,6 +26,7 @@ interface Pass {
 }
 
 const FAILED: CopyReport = { ok: false, moved: false, matches: false };
+const EMPTY_SET = memorySetHash([]);
 
 export class MemoryCopy {
   private state: CopyState;
@@ -33,8 +34,7 @@ export class MemoryCopy {
   private trailing: ReturnType<typeof setTimeout> | null = null;
   private pass: Pass | null = null;
   private checked = false;
-  answeredAt: number | null = null;
-  failedAt: number | null = null;
+  private keptEmpty = false;
   apiMoved: boolean | null = null;
   error: string | null = null;
   matches = false;
@@ -47,10 +47,6 @@ export class MemoryCopy {
     return this.deps.folder.root;
   }
 
-  private now(): number {
-    return (this.deps.now ?? Date.now)();
-  }
-
   liveSet(): string {
     return memorySetHash([...this.state.notes.values()].map((note) => ({ path: note.path, sha256: note.sha256 })));
   }
@@ -60,12 +56,13 @@ export class MemoryCopy {
     return null;
   }
 
-  paths(): string[] {
-    return [...this.state.notes.values()].map((note) => note.path).sort();
-  }
-
-  textOf(path: string): string | null {
-    return this.deps.folder.read(path)?.toString('utf8') ?? null;
+  disk(): { path: string; text: string }[] {
+    const notes: { path: string; text: string }[] = [];
+    for (const [path, sha] of this.deps.folder.scan()) {
+      const bytes = sha === '' || !isMemoryPath(path) ? null : this.deps.folder.read(path);
+      if (bytes !== null) notes.push({ path, text: bytes.toString('utf8') });
+    }
+    return notes.sort((a, b) => (a.path < b.path ? -1 : 1));
   }
 
   apply(note: SyncNote): void {
@@ -129,13 +126,11 @@ export class MemoryCopy {
       if (report.moved && !report.matches) log.warn('agent-memory: the copy still differs from the memory on api.metro.box after reading it in full; it is read again in a minute');
       if (this.error !== null) log.info('agent-memory: api.metro.box answers again');
       this.error = null;
-      this.answeredAt = this.now();
       return report;
     } catch (err) {
       const message = errMsg(err);
       if (this.error !== message) log.warn({ err: message, kept: true, keyMissing: agentKeyMissing(err) }, 'agent-memory: the memory copy could not be brought up to date, so the box keeps the copy it has');
       this.error = message;
-      this.failedAt = this.now();
       return FAILED;
     } finally {
       this.pass = null;
@@ -153,13 +148,24 @@ export class MemoryCopy {
       have = answer.seq;
       this.state.seq = answer.seq;
       if (!answer.more) {
-        if (full) this.dropUnseen(this.pass.seen);
+        if (full) this.settleFull(this.pass.seen, answer.set);
         this.save();
         this.matches = this.liveSet() === answer.set;
         return { ok: true, moved: answer.moved, matches: this.matches };
       }
       this.save();
     }
+  }
+
+  private settleFull(seen: ReadonlySet<string>, set: string): void {
+    const unexpected = seen.size === 0 && set !== EMPTY_SET && (this.state.notes.size > 0 || this.deps.folder.scan().size > 0);
+    if (!unexpected) {
+      this.keptEmpty = false;
+      this.dropUnseen(seen);
+      return;
+    }
+    if (!this.keptEmpty) log.warn('agent-memory: api.metro.box answered no notes while its set says it keeps some, so the copy is kept as it is');
+    this.keptEmpty = true;
   }
 
   private dropUnseen(seen: ReadonlySet<string>): void {

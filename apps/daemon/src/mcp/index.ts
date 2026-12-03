@@ -129,6 +129,10 @@ let activeSlot: SessionSlot | undefined;
 let activeSides: SideSessions | undefined;
 let stopToolNotices: (() => void) | undefined;
 
+export function announceToolList(): void {
+  activeSlot?.current?.toolsChanged();
+}
+
 const MODEL_NOTICE = 'notifications/metro/model';
 
 function noticeModel(session: McpSession | undefined, model: string | null): boolean {

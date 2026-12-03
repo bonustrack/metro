@@ -33,7 +33,7 @@ function toolsPage(project: string, selection: Selection): ReactNode {
 
 function claudeRoutes(project: string, selection: Selection): ReactNode {
   if (selection.kind === 'sessions') return <Sessions project={project} claudeProject={selection.claudeProject} id={selection.id} />;
-  if (selection.kind === 'memory') return <Memory project={project} claudeProject={selection.claudeProject} file={selection.file} />;
+  if (selection.kind === 'memory') return <Memory project={project} file={selection.file} />;
   if (selection.kind === 'files') return <Files project={project} path={selection.path} />;
   if (selection.kind === 'scheduled-job') return <RoutinePage project={project} id={selection.id} />;
   if (selection.kind === 'skills') return <AgentSkillsRoute />;

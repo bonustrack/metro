@@ -3,6 +3,7 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { isMemoryPath, MEMORY_PATH_HELP } from '@metro-labs/core/memory-path';
 import type { MemoryAction, MemoryApi, SyncNote, WriterKind } from './api.js';
 import type { MemoryCopy } from './copy.js';
+import { OLD_MEMORY_LEFT } from './old-memory.js';
 
 const TEXT_MAX = 8 * 1024 * 1024;
 
@@ -11,7 +12,7 @@ export const MEMORY_EDIT = 'memory_edit';
 export const MEMORY_DELETE = 'memory_delete';
 export const MEMORY_MOVE = 'memory_move';
 
-export const NOT_MOVED_YET = 'Your memory has not moved to Metro yet, so the memory tools do not work on this agent. Keep your memory files as before.';
+export const NOT_MOVED_YET = 'Metro has not set up your memory yet: it does once this agent is linked to its organization on metro.box. Try again in a few minutes.';
 const TOO_LARGE = 'This text is too large for a memory note. Split it into smaller notes.';
 
 export interface Changed {
@@ -23,6 +24,7 @@ export interface ChangeDeps {
   api: MemoryApi;
   copy: MemoryCopy;
   moved: () => boolean;
+  held: () => boolean;
 }
 
 interface Request {
@@ -81,7 +83,7 @@ function refreshSoon(copy: MemoryCopy): void {
 }
 
 export async function changeMemory(deps: ChangeDeps, name: string, args: Record<string, unknown>, kind: WriterKind): Promise<Changed> {
-  if (!deps.moved()) return refused(NOT_MOVED_YET);
+  if (!deps.moved()) return refused(deps.held() ? OLD_MEMORY_LEFT : NOT_MOVED_YET);
   let request: Request;
   try {
     request = requestOf(name, args, deps.copy);

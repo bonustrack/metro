@@ -143,9 +143,6 @@ await ok('fetchClaudeProjects', () => claude.fetchClaudeProjects());
 await ok('fetchClaudeSessions', () => claude.fetchClaudeSessions(project));
 await ok('fetchTranscript', () => claude.fetchTranscript(project, sid, 0, 20));
 await ok('fetchSessionFile', () => claude.fetchSessionFile(project, sid));
-await ok('saveMemoryFile', () => claude.saveMemoryFile(project, 'compat.md', '# compat\n', '2026-09-01T00:00:00.000Z'));
-await ok('fetchMemory', () => claude.fetchMemory(project));
-await ok('fetchMemoryFile', () => claude.fetchMemoryFile(project, 'compat.md'));
 
 await ok('fetchApprovals', () => approvals.fetchApprovals());
 await refused('decideApproval on an id nobody asked', /no such approval/, () => approvals.decideApproval('zzzzz', 'deny'));
@@ -173,13 +170,12 @@ await ok('restoreBundle', () => bundle.restoreBundle({ version: 1, mode: 'append
 await refused('restoreBundle foreign agent', /already|agent/i, () =>
   bundle.restoreBundle({ version: 1, mode: 'append', agent: { id: 'zzzzzzzzzzz', name: '', stations: [] } }),
 );
-const boxSections = new Set<Section>(['channels', 'memory', 'sessions']);
+const boxSections = new Set<Section>(['channels', 'sessions']);
 const skillHome = { agent, admin: true };
 const gathered = await ok('gatherPayload', () => transfer.gatherPayload({ id: agent, name: '' }, boxSections, new Date().toISOString(), skillHome));
 if (gathered !== undefined)
   await ok('applyPayload', () => transfer.applyPayload(gathered.payload, boxSections, 'overwrite', { id: agent, name: '' }, skillHome));
 
-await ok('deleteMemoryFile', () => claude.deleteMemoryFile(project, 'compat.md'));
 await ok('deleteClaudeSession', () => claude.deleteClaudeSession(project, sid));
 await ok('detachAccount', () => attach.detachAccount(agent, 'threema', account));
 

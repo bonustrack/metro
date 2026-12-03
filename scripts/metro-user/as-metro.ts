@@ -5,7 +5,7 @@ import { listSchedules } from '../../apps/daemon/src/agent-user/schedules.ts';
 import { runNow } from '../../apps/daemon/src/agent-user/schedule-detail.ts';
 import { inSessionScope } from '../../apps/daemon/src/claude/memory.ts';
 import { rootHelper, runningAsMetro } from '../../apps/daemon/src/metro-user/privilege.ts';
-import { listClaudeProjects, listClaudeSessions, listMemory, readMemoryFile, readTranscript } from '../../apps/daemon/src/claude/files.ts';
+import { listClaudeProjects, listClaudeSessions, readTranscript } from '../../apps/daemon/src/claude/files.ts';
 import { listClaudeSkills } from '../../apps/daemon/src/claude/skills.ts';
 import { listClaudeSettings } from '../../apps/daemon/src/claude/settings.ts';
 import { sessionRunning, startSession, stopSession } from '../../apps/daemon/src/claude/session.ts';
@@ -62,8 +62,6 @@ check('Sessions lists the projects', listClaudeProjects(claudeDirOf).some((p) =>
 check('and a private transcript inside a closed folder', listClaudeSessions('-home-agent', claudeDirOf).some((x) => x.id === '11111111-2222-4333-8444-555555555555'));
 const turns = await readTranscript('-home-agent', '11111111-2222-4333-8444-555555555555', 0, 50, claudeDirOf);
 check('and reads it', JSON.stringify(turns).includes('hello from a private transcript'));
-check('Memory lists a private file in a folder', listMemory('-home-agent', claudeDirOf).files.some((f) => f.name === 'people/less.md'));
-check('and reads it', readMemoryFile('-home-agent', 'people/less.md', claudeDirOf).includes('short answers'));
 check('Skills lists the agent skill', listClaudeSkills(claudeDirOf).some((k) => k.name === 'demo-skill'));
 check('Settings lists the files', Array.isArray(listClaudeSettings(claudeDirOf)));
 const routed = setupOf('openrouter', [makeConnection('openrouter', { apiKey: 'k', model: 'anthropic/claude' })]);

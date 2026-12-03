@@ -17,14 +17,11 @@ import {
   fetchClaudeSessions,
   fetchClaudeSettings,
   fetchClaudeSkills,
-  fetchMemory,
-  fetchMemoryFile,
   deleteClaudeSession,
   type ClaudeProject,
   type ClaudeSession,
   type ClaudeSettingsFile,
   type SkillListing,
-  type MemoryListing,
 } from '@metro-labs/client/api/claude';
 import { fetchClaudeSession, fetchClaudeSetup, type ClaudeSessionStatus, type ClaudeSetup } from '@metro-labs/client/api/claude-box';
 import { fetchMode, type ModeInfo } from '@metro-labs/client/api/mode';
@@ -67,7 +64,6 @@ type BoxName =
   | 'claude-skills'
   | 'claude-skill'
   | 'tool-call'
-  | 'memory'
   | 'model'
   | 'mode'
   | 'session'
@@ -333,12 +329,6 @@ export const useClaudeSkillsQuery = (): UseQueryResult<SkillListing> => useBoxQu
 export async function refreshClaudeSkills(client: QueryClient): Promise<void> {
   await refresh(client, 'claude-skills');
 }
-
-export const useMemoryQuery = (project: string): UseQueryResult<MemoryListing> =>
-  useBoxQuery(['memory', project], () => fetchMemory(project), { refetchInterval: LIVE_MS });
-
-export const useMemoryFileQuery = (project: string, name: string): UseQueryResult<string> =>
-  useBoxQuery(['memory', project, name], () => fetchMemoryFile(project, name), { refetchInterval: LIVE_MS });
 
 export function refreshAgents(client: QueryClient): void {
   refreshQuietly(client, ['stations']);

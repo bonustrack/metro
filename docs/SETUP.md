@@ -99,8 +99,9 @@ start: Claude Code offers it like any other skill. Edits stick the same way.
 layout of Instinct (https://supermemory.ai/blog/reverse-engineering-instinct-memory/):
 `entities/people`, `entities/orgs`, `knowledge/facts`, `knowledge/preferences`,
 `knowledge/decisions`, `comms/phone`, `timeline/daily`, `timeline/weekly`, `workstreams/active`
-and `workstreams/completed`, under Claude Code's own memory folder
-(`~/.claude/projects/-home-agent/memory/` on a box), with `MEMORY.md` as the index. It also sets
+and `workstreams/completed`, with `MEMORY.md` as the index. Metro keeps the notes on
+metro.box; the box has a read-only copy (`/var/lib/metro/memory/notes/`) and the agent writes
+through Metro's memory tools (`docs/AGENT-MEMORY.md`). It also sets
 the note format (frontmatter, one subject per file, dated bullets, `[[links]]`), the rules (no
 secrets, nothing from WhatsApp or Telegram feeds, never delete or rewrite a note, the owner's own
 rules win, an index under 200 lines) and the routine. Edits stick the same way.
@@ -109,16 +110,17 @@ Twice a day, at 00:00 and 12:00, the agent's crontab runs `~/.metro/bin/memory-r
 ~/.claude/skills/memory/SKILL.md`, a launcher the daemon writes, which runs `metro memory` with
 that skill file (the shipped `MEMORY.md`). The job is always named `memory-routine`, and the
 Scheduled page shows the skill as its script. That command checks the Claude Code transcripts. When none changed since its
-last successful run, it stops and uses no tokens. Otherwise it creates the ten folders when
-they are missing and runs Claude Code once, headless (`claude -p`, the Claude Code bundled
+last successful run, it stops and uses no tokens. It also stops while Metro has not set up the
+agent's memory. Otherwise it runs Claude Code once, headless (`claude -p`, the Claude Code bundled
 with the Agent SDK), on the box's model route, with the box's system prompt. Claude Code reads the skill and files the day into memory, then
-writes or adds to the daily note and, when it is missing, last week's weekly note. That run has no metro
-MCP server and runs with `METRO_SESSION=memory`, so metro's hooks stand aside and it never takes
+writes or adds to the daily note and, when it is missing, last week's weekly note. That run's only
+MCP server is the daemon's `/mcp/memory`, with the four memory tools and nothing else, and it runs
+with `METRO_SESSION=memory`, so metro's hooks stand aside and it never takes
 the chat session's place. It saves no transcript.
-Its tools are Read, Glob and Grep, plus Write and Edit inside the memory folder only
-(`--permission-mode dontAsk`): no shell, no network, no subagents. After a good run, the routine
-moves the workstream notes marked `completed`, `parked` or `abandoned` to
-`workstreams/completed/` and fixes their lines in `MEMORY.md`. It reads at most the last two
+Its other tools are Read, Glob and Grep (`--permission-mode dontAsk`): no shell, no network, no
+subagents. After a good run, the routine moves the workstream notes marked `completed`, `parked`
+or `abandoned` to `workstreams/completed/` and fixes their lines in `MEMORY.md`, through the
+memory tools. It reads at most the last two
 days. A lock keeps one run at a time, and a run is stopped after 50 minutes. Its output goes
 to `~/.metro/memory-routine.log`, which the Scheduled page shows, with Run now. The time is the
 box's own clock, which is UTC on a box Metro launched.

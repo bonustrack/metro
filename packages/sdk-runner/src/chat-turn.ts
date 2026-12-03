@@ -14,7 +14,7 @@ import type { RunnerConfig } from './config.js';
 import { allowedOnly, unpinnedEnv } from './runner.js';
 import { projectFolder } from './session-store.js';
 import { CHAT_SERVER, chatServer, SHARE_TOOL, type SharedFile } from './share-file.js';
-import { appended, memoryDirectories, memoryEnv, memorySection } from './memory.js';
+import { appended, AUTO_MEMORY_OFF, memoryDirectories, memorySection } from './memory.js';
 
 const CHAT_RULES = `You are talking with members of your organization in a chat on metro.box, Metro's web app. This chat is its own session, separate from your chat networks.
 - Answer here, directly, in Markdown. The person sees your text and your tool calls as you work. Use your tools here, and for long, parallel or deep work start subagents (the Agent tool); start several in one message to run them in parallel. In this chat they always run in the foreground: your reply waits for them, and the person sees each one's progress and result here.
@@ -55,7 +55,7 @@ export function chatOptions(cfg: RunnerConfig, resume: string | null, canUseTool
   return {
     ...(cfg.model === null ? {} : { model: cfg.model }),
     cwd: cfg.cwd,
-    env: { ...chatEnv(env), ...memoryEnv(cfg.memory) },
+    env: { ...chatEnv(env), ...AUTO_MEMORY_OFF },
     ...(cfg.claude === null ? {} : { pathToClaudeCodeExecutable: cfg.claude }),
     settingSources: ['user', 'project', 'local'],
     additionalDirectories: [...skillDirectories(cfg.claudeDir), ...memoryDirectories(cfg.memory)],

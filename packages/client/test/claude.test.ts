@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { claudeTokenReady, toSettingsFile } from '../src/api/claude.js';
+import { claudeTokenReady, fetchMemoryProject, toSettingsFile } from '../src/api/claude.js';
 import { controlClaudeSession, toClaudeSession } from '../src/api/claude-box.js';
 import { clearAccount } from '../src/auth/account.js';
 import { installTestAccount } from './account-fixture.js';
@@ -79,11 +79,29 @@ describe('the settings files a daemon lists', () => {
 describe('the project a box page shows', () => {
   test('is the most recently active one, else the first, else none', async () => {
     const { pickHomeProject } = await import('../src/api/claude.js');
-    const older = { id: '-root', cwd: '/root', sessions: 3, lastActiveAt: '2026-09-01T00:00:00.000Z', hasMemory: true };
-    const newer = { id: '-root-suzy', cwd: '/root/suzy', sessions: 1, lastActiveAt: '2026-09-17T00:00:00.000Z', hasMemory: false };
-    const never = { id: '-tmp', cwd: '/tmp', sessions: 0, lastActiveAt: null, hasMemory: false };
+    const older = { id: '-root', cwd: '/root', sessions: 3, lastActiveAt: '2026-09-01T00:00:00.000Z', memoryMoved: false };
+    const newer = { id: '-root-suzy', cwd: '/root/suzy', sessions: 1, lastActiveAt: '2026-09-17T00:00:00.000Z', memoryMoved: false };
+    const never = { id: '-tmp', cwd: '/tmp', sessions: 0, lastActiveAt: null, memoryMoved: false };
     expect(pickHomeProject([older, newer, never])).toBe('-root-suzy');
     expect(pickHomeProject([never])).toBe('-tmp');
     expect(pickHomeProject([])).toBeNull();
   });
+});
+
+test("the box names its home project as the agent's memory, folder or not, and an older box's marked project still counts", async () => {
+  installTestAccount();
+  const answers = [
+    { projects: [], memoryProject: '-home-agent' },
+    { projects: [{ id: '-root', sessions: 1 }, { id: '-home-agent', sessions: 2, memoryMoved: true }] },
+    { projects: [{ id: '-root', sessions: 1 }] },
+  ];
+  const fetch = spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(Response.json(answers.shift())));
+  try {
+    expect(await fetchMemoryProject()).toBe('-home-agent');
+    expect(await fetchMemoryProject()).toBe('-home-agent');
+    expect(await fetchMemoryProject()).toBeNull();
+  } finally {
+    fetch.mockRestore();
+    clearAccount();
+  }
 });

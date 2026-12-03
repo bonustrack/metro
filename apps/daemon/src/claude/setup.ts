@@ -79,6 +79,7 @@ export interface SetupStatus {
   skill: boolean;
   stage: boolean;
   memory: boolean;
+  memoryHeld: boolean;
   privacyApplied: boolean;
   retentionDays: number | null;
 }
@@ -170,7 +171,7 @@ const PRIOR_STAGE: ReadonlySet<string> = new Set([
   'f3901d8a4537441b1d7fe8e4073322a97b779472df6b4a8e0f2091ab5ab0ae09',
   'af22c346df478fd249cc6931d4cf1dab4e091682e422f1bd27af0a08781e189d',
 ]);
-const PRIOR_MEMORY: ReadonlySet<string> = new Set(['08795399635c8cdec2b50cb4e336f89ae880f3997ae52560ef647a9cdc8f1b08', '1a332c8163b2267908ff8bbb91a23c7e4c0671f0191a6df381c3658c588240e1']);
+const PRIOR_MEMORY: ReadonlySet<string> = new Set(['08795399635c8cdec2b50cb4e336f89ae880f3997ae52560ef647a9cdc8f1b08', '1a332c8163b2267908ff8bbb91a23c7e4c0671f0191a6df381c3658c588240e1', '3cfb3daaf248015252de71de0c4a20b299eaa22f75e879d6bbc0da6d1bd179e3']);
 
 interface ShippedSkill {
   name: string;
@@ -328,6 +329,7 @@ export function claudeSetupStatus(deps: SetupDeps = {}): SetupStatus {
     skill: existsSync(skillPath(dir, METRO_SKILL.name)),
     stage: existsSync(skillPath(dir, STAGE_SKILL.name)),
     memory: existsSync(skillPath(dir, MEMORY_SKILL.name)),
+    memoryHeld: agentMemory()?.held() === true,
     privacyApplied: Object.keys(PRIVACY_ENV).every((key) => env[key] === '1'),
     retentionDays: typeof days === 'number' ? days : null,
   };

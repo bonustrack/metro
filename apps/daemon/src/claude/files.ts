@@ -4,23 +4,16 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { ApiError } from '@metro-labs/http/api-error';
 import { isRecord } from '@metro-labs/core/is-record';
-import { removeHome, writeHomeText } from '../agent-user/home-fs.js';
+import { removeHome } from '../agent-user/home-fs.js';
 import { agentUser } from '../agent-user/user.js';
 import { agentMemory } from '../agent-memory/agent-memory.js';
 
 export const PROJECT_RE = /^[A-Za-z0-9._-]{1,200}$/;
 export const SESSION_RE = /^[A-Za-z0-9][A-Za-z0-9-]{7,63}$/;
-const MEMORY_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.md$/;
-const FOLDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
-const MEMORY_DEPTH = 6;
-const MEMORY_FILES_MAX = 5000;
 const EDGE_BYTES = 64 * 1024;
 const TEXT_CAP = 20_000;
 export const RESULT_CAP = 8_000;
 export const INPUT_CAP = 4_000;
-const FILE_CAP = 1_000_000;
-const MEMORY_MAX = 256 * 1024;
-const MEMORY_MODE = 0o644;
 const NOISE = ['<task-notification>', '<system-reminder>', '<local-command', '<command-name>'];
 
 export function claudeDir(): string {
@@ -73,7 +66,6 @@ export interface ClaudeProject {
   cwd: string | null;
   sessions: number;
   lastActiveAt: string | null;
-  hasMemory: boolean;
   memoryMoved?: true;
 }
 
@@ -113,12 +105,13 @@ export function listClaudeProjects(dir = claudeDir(), hidden: (id: string) => bo
         cwd: newest === undefined ? null : cwdOf(join(path, newest.name)),
         sessions: files.length,
         lastActiveAt: newest === undefined ? null : new Date(newest.mtime).toISOString(),
-        hasMemory: existsSync(join(path, 'memory')) || movedCopy(entry.name) !== null,
-        ...(movedCopy(entry.name) === null ? {} : { memoryMoved: true as const }),
+        ...(agentMemory()?.project() === entry.name ? { memoryMoved: true as const } : {}),
       };
     })
     .sort((a, b) => (b.lastActiveAt ?? '').localeCompare(a.lastActiveAt ?? ''));
 }
+
+export const memoryProject = (): string | null => agentMemory()?.homeProject() ?? null;
 
 export interface ClaudeSession {
   id: string;
@@ -276,102 +269,4 @@ export function deleteClaudeSession(project: string, session: string, dir = clau
   if (!existsSync(file)) throw new ApiError('no such session', 404);
   removeHome(file);
   removeHome(join(root, id), true);
-}
-
-export interface MemoryFile {
-  name: string;
-  bytes: number;
-  modifiedAt: string;
-}
-
-export interface MemoryListing {
-  files: MemoryFile[];
-  index: string | null;
-}
-
-export const MEMORY_ON_METRO = "This agent's memory lives on metro.box now: change it on the agent's Memory page there.";
-
-function movedCopy(project: string): string | null {
-  const memory = agentMemory();
-  return memory !== null && memory.project() === project ? memory.copyDir() : null;
-}
-
-function memoryDir(project: string, dir: string): string {
-  return movedCopy(safeName(project, PROJECT_RE, 'Claude project id')) ?? join(projectDir(project, dir), 'memory');
-}
-
-function refuseMoved(project: string): void {
-  if (movedCopy(project) !== null) throw new ApiError(MEMORY_ON_METRO, 409);
-}
-
-function readCapped(path: string): string {
-  const size = statSync(path).size;
-  const text = readRange(path, 0, Math.min(size, FILE_CAP)).toString('utf8');
-  return size > FILE_CAP ? `${text}\n\n… truncated` : text;
-}
-
-function memoryName(name: string): string[] {
-  const segments = name.split('/');
-  const file = segments.at(-1) ?? '';
-  const folders = segments.slice(0, -1);
-  if (folders.length >= MEMORY_DEPTH || !MEMORY_RE.test(file) || folders.some((f) => !FOLDER_RE.test(f)))
-    throw new ApiError('that is not a memory file name', 400);
-  return segments;
-}
-
-function memoryPath(project: string, name: string, dir: string): string {
-  return join(memoryDir(project, dir), ...memoryName(name));
-}
-
-function walkMemory(root: string, folders: string[], out: MemoryFile[]): void {
-  for (const entry of readdirEntries(join(root, ...folders))) {
-    if (out.length >= MEMORY_FILES_MAX) return;
-    const inner = [...folders, entry.name];
-    if (entry.isDirectory() && FOLDER_RE.test(entry.name) && inner.length < MEMORY_DEPTH) walkMemory(root, inner, out);
-    else if (entry.isFile() && MEMORY_RE.test(entry.name) && !(folders.length === 0 && entry.name === 'MEMORY.md')) {
-      const s = statSync(join(root, ...inner));
-      out.push({ name: inner.join('/'), bytes: s.size, modifiedAt: s.mtime.toISOString() });
-    }
-  }
-}
-
-export function listMemory(project: string, dir = claudeDir()): MemoryListing {
-  const path = memoryDir(project, dir);
-  if (!existsSync(path)) return { files: [], index: null };
-  const files: MemoryFile[] = [];
-  walkMemory(path, [], files);
-  files.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt) || a.name.localeCompare(b.name));
-  const index = join(path, 'MEMORY.md');
-  return { files, index: existsSync(index) ? readCapped(index) : null };
-}
-
-const stampOf = (raw: string | undefined): Date | null => {
-  if (raw === undefined) return null;
-  const at = new Date(raw);
-  return Number.isNaN(at.getTime()) ? null : at;
-};
-
-export function writeMemoryFile(project: string, name: string, text: string, dir = claudeDir(), modifiedAt?: string): MemoryFile {
-  refuseMoved(project);
-  if (text.trim() === '') throw new ApiError('a memory file cannot be empty', 400);
-  if (Buffer.byteLength(text, 'utf8') > MEMORY_MAX)
-    throw new ApiError(`a memory file is at most ${String(MEMORY_MAX)} bytes`, 400);
-  const path = memoryPath(project, name, dir);
-  writeHomeText(path, text, MEMORY_MODE, stampOf(modifiedAt) ?? undefined);
-  const stat = statSync(path);
-  return { name, bytes: stat.size, modifiedAt: stat.mtime.toISOString() };
-}
-
-export function deleteMemoryFile(project: string, name: string, dir = claudeDir()): string {
-  refuseMoved(project);
-  const path = memoryPath(project, name, dir);
-  if (!existsSync(path)) throw new ApiError('no such memory file', 404);
-  removeHome(path);
-  return name;
-}
-
-export function readMemoryFile(project: string, name: string, dir = claudeDir()): string {
-  const path = memoryPath(project, name, dir);
-  if (!existsSync(path)) throw new ApiError('no such memory file', 404);
-  return readCapped(path);
 }

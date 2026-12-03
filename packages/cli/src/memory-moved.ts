@@ -67,7 +67,7 @@ export function memoryCaller(base: string, key: string): MemoryCall {
 export const routineMcpConfig = (base: string): string =>
   JSON.stringify({ mcpServers: { metro: { type: 'http', url: `${base}${ENDPOINT}`, headers: { authorization: `Bearer \${${KEY_VAR}}` } } } });
 
-export function movedRoutineArgs(prompt: string, base: string, appended: string | null): string[] {
+export function routineArgs(prompt: string, base: string, appended: string | null): string[] {
   return [
     '-p',
     prompt,
@@ -88,7 +88,7 @@ export function movedRoutineArgs(prompt: string, base: string, appended: string 
   ];
 }
 
-export const movedRoutineEnv = (env: NodeJS.ProcessEnv, key: string): NodeJS.ProcessEnv => ({ ...env, [KEY_VAR]: key, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_TOOL_SEARCH: 'false' });
+export const routineEnv = (env: NodeJS.ProcessEnv, key: string): NodeJS.ProcessEnv => ({ ...env, METRO_SESSION: 'memory', [KEY_VAR]: key, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_TOOL_SEARCH: 'false' });
 
 const ACTIVE = 'workstreams/active';
 const DONE = 'workstreams/completed';

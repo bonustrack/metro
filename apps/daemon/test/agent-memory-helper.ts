@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isMemoryPath, MEMORY_INDEX } from '@metro-labs/core/memory-path';
@@ -181,30 +181,21 @@ export interface MemoryBox {
   claude: string;
   home: string;
   memoryHome: string;
-  backup: string;
-  oldFolder: string;
+  project: string;
 }
 
 export function memoryBox(): MemoryBox {
   const dir = mkdtempSync(join(tmpdir(), 'metro-agent-memory-'));
   const home = join(dir, 'home');
-  const claude = join(home, '.claude');
   mkdirSync(join(dir, 'agents'), { recursive: true });
-  mkdirSync(claude, { recursive: true });
-  return { dir, agents: join(dir, 'agents'), claude, home, memoryHome: join(dir, 'metro', 'memory'), backup: join(dir, 'metro-dot', 'memory-before-move'), oldFolder: join(claude, 'projects', realpathSync(home).replace(/[^A-Za-z0-9]/g, '-'), 'memory') };
-}
-
-export function oldNote(box: MemoryBox, path: string, text: string | Buffer): void {
-  const file = join(box.oldFolder, ...path.split('/'));
-  mkdirSync(join(file, '..'), { recursive: true });
-  writeFileSync(file, text);
+  mkdirSync(join(home, '.claude'), { recursive: true });
+  return { dir, agents: join(dir, 'agents'), claude: join(home, '.claude'), home, memoryHome: join(dir, 'metro', 'memory'), project: realpathSync(home).replace(/[^A-Za-z0-9]/g, '-') };
 }
 
 export const KEY: AgentKey = enrolledKey();
 
 export interface MemoryOptions {
   key?: AgentKey | null;
-  chats?: () => number;
   onMoved?: () => void;
   now?: () => number;
 }
@@ -218,8 +209,6 @@ export function memoryFor(box: MemoryBox, api: FakeMemoryApi, options: MemoryOpt
     claude: box.claude,
     home: box.home,
     memoryHome: box.memoryHome,
-    backup: box.backup,
-    chatsRunning: options.chats ?? (() => 0),
     spacingMs: 0,
     ...(options.onMoved === undefined ? {} : { onMoved: options.onMoved }),
     ...(options.now === undefined ? {} : { now: options.now }),

@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { symlinkSync } from 'node:fs';
+import { TREE_SCRIPT, treeStateAsAgent } from '../src/agent-user/agent-async.ts';
 import { FakeMemoryApi, memoryBox, memoryFor, type MemoryBox } from './agent-memory-helper.ts';
 
 const boxes: MemoryBox[] = [];
@@ -59,7 +62,7 @@ describe('the memory copy on the box', () => {
     expect(copied(b, 'a.md')).toBe('A2');
     expect(inCopy(b, 'b.md')).toBe(false);
     expect(inCopy(b, 'folder/c.md')).toBe(true);
-    expect(memory.copy.paths()).toEqual(['a.md', 'd.md', 'folder/c.md']);
+    expect(memory.copy.disk().map((note) => note.path)).toEqual(['a.md', 'd.md', 'folder/c.md']);
   });
 
   test('reads a large memory in pages, and a copy that differs from the set is read again from 0', async () => {
@@ -184,5 +187,98 @@ describe('the copy folder', () => {
       memory.copy.apply({ id: 'x', path: '../x.md', revision: 1, deleted: false, size: 1, sha256: sha('x'), text: 'x' });
     }).toThrow();
     expect(existsSync(join(b.memoryHome, 'x.md'))).toBe(false);
+  });
+});
+
+describe('the copy is never wiped by a bad record or an answer it did not expect', () => {
+  test('an unreadable entry of memory-copy.json drops only that entry, and the copy is read again in full', async () => {
+    const b = made();
+    const api = movedApi();
+    api.put('a.md', 'A');
+    api.put('b.md', 'B');
+    await memoryFor(b, api).copy.sync();
+    const file = join(b.agents, 'memory-copy.json');
+    const state = JSON.parse(readFileSync(file, 'utf8')) as { notes: Record<string, unknown>[] };
+    state.notes[0] = { id: 'broken' };
+    writeFileSync(file, JSON.stringify(state));
+    const memory = memoryFor(b, api);
+    expect(memory.copy.noteAt('b.md')?.revision).toBe(1);
+    expect(memory.copy.noteAt('a.md')).toBeNull();
+    expect(await memory.copy.sync()).toEqual({ ok: true, moved: true, matches: true });
+    expect(api.asked.at(-1)?.body.have).toBe(0);
+    expect(copied(b, 'a.md')).toBe('A');
+  });
+
+  test("an agent row replaced while the record is unreadable gets the copy's notes from the disk, and a moved: false answer never touches the copy", async () => {
+    const b = made();
+    const api = movedApi();
+    api.put('a.md', 'A');
+    api.put('people/ada.md', 'Ada');
+    await memoryFor(b, api).copy.sync();
+    writeFileSync(join(b.agents, 'memory-move.json'), JSON.stringify({ version: 1, moved: true, movedAt: 1, folder: null }));
+    writeFileSync(join(b.agents, 'memory-copy.json'), 'not json');
+    api.notes.clear();
+    api.moved = false;
+    api.imported = null;
+    const replaced = memoryFor(b, api);
+    expect(await replaced.copy.sync()).toEqual({ ok: true, moved: false, matches: false });
+    expect(copied(b, 'a.md')).toBe('A');
+    await replaced.care();
+    expect(api.asked.filter((ask) => ask.name === 'import').at(-1)?.body).toEqual({ notes: [{ path: 'a.md', text: 'A' }, { path: 'people/ada.md', text: 'Ada' }] });
+    expect(copied(b, 'people/ada.md')).toBe('Ada');
+  });
+
+  test('every note deleted while the box was away: an empty full answer with the empty set clears the copy, so the tools write again', async () => {
+    const b = made();
+    const api = movedApi();
+    api.put('a.md', 'A');
+    api.put('b.md', 'B');
+    await memoryFor(b, api).copy.sync();
+    writeFileSync(join(b.agents, 'memory-move.json'), JSON.stringify({ version: 1, moved: true, movedAt: 1, folder: null }));
+    api.put('a.md', null);
+    api.put('b.md', null);
+    writeFileSync(join(b.agents, 'memory-copy.json'), 'not json');
+    const memory = memoryFor(b, api);
+    expect(await memory.copy.sync()).toEqual({ ok: true, moved: true, matches: true });
+    expect([inCopy(b, 'a.md'), inCopy(b, 'b.md')]).toEqual([false, false]);
+    expect(await memory.change('memory_write', { path: 'a.md', text: 'A again' }, 'agent')).toMatchObject({ error: false });
+    expect(api.at('a.md')).toMatchObject({ deleted: false, text: 'A again' });
+  });
+
+  test('an empty full answer whose set is not empty is not trusted, and the copy stays', async () => {
+    const b = made();
+    const api = movedApi();
+    api.put('a.md', 'A');
+    await memoryFor(b, api).copy.sync();
+    writeFileSync(join(b.agents, 'memory-copy.json'), 'not json');
+    api.fail = { status: 200, body: { moved: true, set: api.set(), seq: 0, more: false, notes: [] } };
+    api.failOn = 'sync';
+    await memoryFor(b, api).copy.sync();
+    expect(copied(b, 'a.md')).toBe('A');
+  });
+});
+
+describe('the old memory folder is checked without following a link', () => {
+  const runScript = (path: string): number | null => spawnSync('/bin/sh', ['-c', `PATH=/usr/bin:/bin; export PATH\n${TREE_SCRIPT}`, 'metro', path]).status;
+
+  test('absent, empty folders, a file deep inside, a link inside or a link instead of the folder, as the agent and here', async () => {
+    const b = made();
+    const root = join(b.dir, 'old');
+    const cases: [string, () => void, number, string][] = [
+      ['absent', () => undefined, 3, 'absent'],
+      ['empty folders', () => { mkdirSync(join(root, 'a', 'b'), { recursive: true }); }, 0, 'empty'],
+      ['a link inside', () => { symlinkSync('/etc/hosts', join(root, 'a', 'link.md')); }, 4, 'holds'],
+    ];
+    for (const [, make, status, state] of cases) {
+      make();
+      expect(runScript(root)).toBe(status);
+      expect(await treeStateAsAgent(root, null)).toBe(state);
+    }
+    rmSync(join(root, 'a', 'link.md'));
+    writeFileSync(join(root, 'a', 'b', 'note.md'), 'x');
+    expect([runScript(root), await treeStateAsAgent(root, null)]).toEqual([4, 'holds']);
+    const linked = join(b.dir, 'linked');
+    symlinkSync(join(b.dir, 'nowhere'), linked);
+    expect([runScript(linked), await treeStateAsAgent(linked, null)]).toEqual([4, 'holds']);
   });
 });

@@ -18,7 +18,7 @@ import { completedCommand, SessionWatch, startedCommand, uuidsOf } from './sessi
 import { TaskRecovery } from './task-recovery.js';
 import { METRO_SERVER, type MetroTools } from './tool-proxy.js';
 import { debugFailure, failureSummary, SessionError, StartupDiagnostics } from './errors.js';
-import { appended, memoryDirectories, memoryEnv, memorySection } from './memory.js';
+import { appended, AUTO_MEMORY_OFF, memoryDirectories, memorySection } from './memory.js';
 
 const STARTUP_WAIT = 'CLAUDE_CODE_MCP_STARTUP_WAIT_MS';
 export const COMPACT_AT = 80_000;
@@ -45,7 +45,7 @@ export function runnerOptions(cfg: RunnerConfig, tools: MetroTools, canUseTool: 
   return {
     ...(cfg.model === null ? {} : { model: cfg.model }),
     cwd: cfg.cwd,
-    env: { ...runnerEnv(env), ...memoryEnv(cfg.memory) },
+    env: { ...runnerEnv(env), ...AUTO_MEMORY_OFF },
     ...(cfg.claude === null ? {} : { pathToClaudeCodeExecutable: cfg.claude }),
     settingSources: ['user', 'project', 'local'],
     additionalDirectories: [...skillDirectories(cfg.claudeDir), ...memoryDirectories(cfg.memory)],
