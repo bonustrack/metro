@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { AgentOutputTooLarge, AgentTimeout, runAs } from '../src/agent-user/agent-async.ts';
-import { agentStatOf, direntsOf, realPathOf } from '../src/agent-user/agent-fs.ts';
+import { agentStatOf, direntsOf, realPathOf, streamAsAgent } from '../src/agent-user/agent-fs.ts';
 import { shAsSync } from '../src/agent-user/agent-sync.ts';
 import { copyIntoHome, moveHome, receiveHomeFile, removeHome, removeHomeFiles, sweepHome, writeHomeText } from '../src/agent-user/home-fs.ts';
 import { placePythonCommand } from '../src/agent-user/python-command.ts';
@@ -109,13 +110,65 @@ describe('what the agent side answers is not trusted', () => {
     ]);
   });
 
-  test('a stat and a real path are checked before use', () => {
-    const stat = agentStatOf('12 1790000000 81a4 regular file\n', '/home/agent/x');
+  test('a stat and a real path are checked before use, and the file type comes from the mode, never a translated word', () => {
+    const stat = agentStatOf('12 1790000000 81a4\n', '/home/agent/x');
     expect([stat.size, stat.mtimeMs, stat.mode & 0o777, stat.isFile()]).toEqual([12, 1790000000000, 0o644, true]);
-    expect(agentStatOf('0 1790000000 11a4 fifo', '/home/agent/p').isFile()).toBe(false);
-    for (const out of ['', 'x 1 81a4 regular file', '12 1790000000 81a4 regular file; rm -rf /', '1 2 3'])
+    expect(agentStatOf('0 1790000000 41ed', '/home/agent/d').isDirectory()).toBe(true);
+    expect(agentStatOf('0 1790000000 a1ff', '/home/agent/l').isSymbolicLink()).toBe(true);
+    expect(agentStatOf('0 1790000000 11a4', '/home/agent/p').isFile()).toBe(false);
+    for (const out of ['', 'x 1 81a4', '12 1790000000 81a4 regular file', '12 1790000000 81a4 Normale Datei', '12 1790000000 81a4; rm -rf /', '1 2'])
       expect(() => agentStatOf(out, '/home/agent/x')).toThrow('will not use');
     expect(realPathOf('/home/agent/x\n', '/home/agent/x')).toBe('/home/agent/x');
     for (const out of ['relative/x\n', '/a\nb\n', '/a\0b', '']) expect(() => realPathOf(out, '/home/agent/x')).toThrow('will not use');
+  });
+});
+
+function collect(stream: Readable): Promise<{ text: string; error: string | null }> {
+  return new Promise((resolve) => {
+    let text = '';
+    stream.on('data', (chunk: Buffer) => {
+      text += chunk.toString('utf8');
+    });
+    stream.on('end', () => {
+      resolve({ text, error: null });
+    });
+    stream.on('error', (err) => {
+      resolve({ text, error: err.message });
+    });
+  });
+}
+
+describe('a copy that stops is cut and fails, never ends as if it were whole', () => {
+  test('a whole file read as the agent streams and ends', async () => {
+    writeFileSync(join(dir, 'whole.jsonl'), '{"a":1}\n{"b":2}\n');
+    expect(await collect(streamAsAgent(join(dir, 'whole.jsonl'), 1_000, null))).toEqual({ text: '{"a":1}\n{"b":2}\n', error: null });
+    expect((await collect(streamAsAgent(join(dir, 'missing.jsonl'), 1_000, null))).error).toContain('could not be read whole');
+  });
+
+  test('a read that stops sending is cut after its idle time and errors, with no clean end', async () => {
+    const fifo = join(dir, 'pipe.jsonl');
+    expect(spawnSync('/usr/bin/mkfifo', [fifo]).status).toBe(0);
+    const writer = spawn('/bin/sh', ['-c', 'exec 3>"$1"; printf partial >&3; sleep 10', 'sh', fifo], { stdio: 'ignore' });
+    try {
+      const started = Date.now();
+      const got = await collect(streamAsAgent(fifo, 300, null));
+      expect(got.text).toBe('partial');
+      expect(got.error).toContain('stopped arriving');
+      expect(Date.now() - started).toBeLessThan(5_000);
+    } finally {
+      writer.kill('SIGKILL');
+    }
+  });
+
+  test('an upload that stops arriving is refused, and the writer is stopped before it could keep a cut file', async () => {
+    const stalled = new Readable({ read: () => undefined });
+    stalled.push('half of it');
+    const target = join(home, 'up', 'file.bin');
+    const started = Date.now();
+    await expect(receiveHomeFile(target, stalled, 0o600, agent, 300)).rejects.toThrow('not kept');
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(existsSync(target)).toBe(false);
+    await receiveHomeFile(target, Readable.from([Buffer.from('slow '), Buffer.from('but whole')]), 0o600, agent, 300);
+    expect(readFileSync(target, 'utf8')).toBe('slow but whole');
   });
 });

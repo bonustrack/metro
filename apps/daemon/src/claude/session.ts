@@ -16,7 +16,7 @@ import { effectiveSetup } from '../gateway/effective.js';
 import { inSessionScope } from './memory.js';
 import { runningAsRoot } from '../metro-user/privilege.js';
 import { AgentTimeout, runCommand, type RunLimits } from '../agent-user/agent-async.js';
-import { agentUser, agentUserMissing, agentViewDir, asAgent, asAgentSession, claudeHome, tmuxBin } from '../agent-user/user.js';
+import { agentUser, agentUserMissing, agentViewDir, asAgent, asAgentSession, claudeHome, tmuxBin, tmuxMissing } from '../agent-user/user.js';
 import { memoryCopyEnv } from '../agent-memory/agent-memory.js';
 import { sessionHold } from './session-hold.js';
 
@@ -177,7 +177,7 @@ export async function sessionBlocked(deps: SessionDeps = {}): Promise<string | n
 async function launchBlocked(deps: SessionDeps): Promise<string | null> {
   if (sessionUserMissing(deps))
     return 'Claude Code runs as the user agent here, and that user is not ready yet; see the log';
-  if (!(await tmuxOk(deps, ['-V']))) return 'tmux is not installed on this machine';
+  if (!(await tmuxOk(deps, ['-V']))) return tmuxMissing();
   return credentialReady(deps);
 }
 

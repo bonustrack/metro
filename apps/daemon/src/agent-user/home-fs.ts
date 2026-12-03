@@ -1,16 +1,16 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createWriteStream, mkdirSync, renameSync, rmSync, utimesSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { Readable } from 'node:stream';
+import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { errMsg } from '@metro-labs/core/log';
 import { writeAtomic } from '@metro-labs/core/secure-fs';
-import { lastLine, runCommand, type AgentRun, type RunLimits } from './agent-async.js';
+import { endProcess, idleWatch, lastLine, runCommand, type AgentRun, type RunLimits } from './agent-async.js';
 import { shAsSync } from './agent-sync.js';
 import { agentUser, asUser, SH, type AgentUser } from './user.js';
 
 const WRITE_LIMITS: RunLimits = { timeoutMs: 30_000, outputMax: 64 * 1024 };
-const RECEIVE_MS = 10 * 60_000;
+const RECEIVE_IDLE_MS = 60_000;
 const COPY_LIMITS: RunLimits = { timeoutMs: 120_000, outputMax: 64 };
 const SWEEP_LIMITS: RunLimits = { timeoutMs: 120_000, outputMax: 4 * 1024 * 1024 };
 const SIZE_RE = /^\d{1,15}$/;
@@ -82,22 +82,42 @@ function exitOf(child: ChildProcess): Promise<Error | null> {
   });
 }
 
-async function receiveAs(user: AgentUser, path: string, source: Readable, mode: number): Promise<void> {
+async function receiveAs(user: AgentUser, path: string, source: Readable, mode: number, idleMs: number): Promise<void> {
   const [file, argv] = asUser(user, SH, ['-c', WRITE, 'metro', path, octal(mode), '']);
-  const child = spawn(file, argv, { stdio: ['pipe', 'ignore', 'pipe'], cwd: '/', timeout: RECEIVE_MS, killSignal: 'SIGKILL' });
+  const child = spawn(file, argv, { stdio: ['pipe', 'ignore', 'pipe'], cwd: '/' });
   const ran = exitOf(child);
-  const piped = await pipeline(source, child.stdin).then(
+  const ticker = new Transform({
+    transform: (chunk: Buffer, _encoding, done) => {
+      idle.touch();
+      done(null, chunk);
+    },
+  });
+  const stalled = new Error('nothing arrived or was written for too long, so the file was not kept');
+  let idled = false;
+  const idle = idleWatch(idleMs, () => {
+    idled = true;
+    if (child.exitCode !== null || child.signalCode !== null) ticker.destroy(stalled);
+    else {
+      child.once('exit', () => {
+        ticker.destroy(stalled);
+      });
+      endProcess(child);
+    }
+  });
+  const piped = await pipeline(source, ticker, child.stdin).then(
     () => null,
     (err: unknown) => err,
   );
   const failure = await ran;
+  idle.stop();
+  if (idled) throw stalled;
   if (piped !== null) throw piped instanceof Error ? piped : new Error(errMsg(piped));
   if (failure !== null) throw new Error(`as ${user.name}: ${failure.message}`);
 }
 
-export async function receiveHomeFile(path: string, source: Readable, mode = 0o600, user = agentUser()): Promise<void> {
+export async function receiveHomeFile(path: string, source: Readable, mode = 0o600, user = agentUser(), idleMs = RECEIVE_IDLE_MS): Promise<void> {
   if (user !== null) {
-    await receiveAs(user, path, source, mode);
+    await receiveAs(user, path, source, mode, idleMs);
     return;
   }
   mkdirSync(dirname(path), { recursive: true });

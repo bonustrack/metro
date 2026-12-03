@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { agentUser, asUser, SH, SYSTEM_PATH, type AgentUser } from './user.js';
@@ -22,6 +22,40 @@ const KILL_GRACE_MS = 5_000;
 const SMALL: RunLimits = { timeoutMs: 60_000, outputMax: 64 * 1024 };
 
 export const lastLine = (text: string): string => text.trim().split('\n').at(-1)?.slice(0, 300) ?? '';
+
+export interface IdleWatch {
+  touch: () => void;
+  stop: () => void;
+}
+
+export function idleWatch(ms: number, onIdle: (watch: IdleWatch) => void): IdleWatch {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let stopped = false;
+  const watch: IdleWatch = {
+    touch: () => {
+      if (stopped) return;
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        onIdle(watch);
+      }, ms);
+    },
+    stop: () => {
+      stopped = true;
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+    },
+  };
+  watch.touch();
+  return watch;
+}
+
+export function endProcess(child: ChildProcess): void {
+  child.kill('SIGTERM');
+  setTimeout(() => {
+    child.kill('SIGKILL');
+  }, KILL_GRACE_MS).unref();
+}
 
 export function runAs(user: AgentUser | null, file: string, args: readonly string[], limits: RunLimits): Promise<AgentRun> {
   return runCommand(asUser(user, file, args), file, limits);

@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import { resolve, sep } from 'node:path';
-import type { Readable } from 'node:stream';
+import { PassThrough, type Readable } from 'node:stream';
 import { runningAsMetro } from '../metro-user/privilege.js';
+import { endProcess, idleWatch } from './agent-async.js';
 import { shAsSync } from './agent-sync.js';
 import { agentUser, asUser, type AgentUser } from './user.js';
 
@@ -27,7 +28,7 @@ const MAX_OUTPUT = 256 * 1024 * 1024;
 const LISTING_MAX = 16 * 1024 * 1024;
 const LINE_MAX = 64 * 1024;
 const READ_TIMEOUT_MS = 20_000;
-const STREAM_SECONDS = 600;
+const STREAM_IDLE_MS = 60_000;
 const KINDS = new Set(['f', 'd', 'l', 'p', 's', 'c', 'b', 'D']);
 
 const codeOf = (err: unknown): unknown => (err as { code?: unknown } | null)?.code;
@@ -141,20 +142,21 @@ const kindTests = (kind: string): Pick<AgentStat, 'isFile' | 'isDirectory' | 'is
   isSymbolicLink: () => kind === 'l',
 });
 
-const STAT_KINDS: Record<string, string> = { 'regular file': 'f', 'regular empty file': 'f', directory: 'd', 'symbolic link': 'l' };
-const STAT_RE = /^(\d{1,15}) (-?\d{1,12}) ([0-9a-f]{1,8}) ([a-z ]{1,40})$/;
+const TYPE_BITS = 0o170000;
+const STAT_KINDS: Record<number, string> = { 0o100000: 'f', 0o040000: 'd', 0o120000: 'l' };
+const STAT_RE = /^(\d{1,15}) (-?\d{1,12}) ([0-9a-f]{1,8})$/;
 
 export function agentStatOf(out: string, path: string): AgentStat {
   const found = STAT_RE.exec(out.trim());
   if (found === null) throw untrusted(path);
-  const [, size = '', mtime = '', mode = '', type = ''] = found;
-  const kind = STAT_KINDS[type] ?? 'o';
+  const [, size = '', mtime = '', raw = ''] = found;
+  const mode = parseInt(raw, 16);
   const ms = Number(mtime) * 1000;
-  return { size: Number(size), mtime: new Date(ms), mtimeMs: ms, mode: parseInt(mode, 16), ...kindTests(kind) };
+  return { size: Number(size), mtime: new Date(ms), mtimeMs: ms, mode, ...kindTests(STAT_KINDS[mode & TYPE_BITS] ?? 'o') };
 }
 
 const agentStat = (path: string, follow: boolean): AgentStat =>
-  agentStatOf(asAgentSh(`stat ${follow ? '-L ' : ''}-c "%s %Y %f %F" -- "$1"`, [path], 'ENOENT', LINE_MAX).toString('utf8'), path);
+  agentStatOf(asAgentSh(`stat ${follow ? '-L ' : ''}-c "%s %Y %f" -- "$1"`, [path], 'ENOENT', LINE_MAX).toString('utf8'), path);
 
 export function realPathOf(out: string, path: string): string {
   const real = out.endsWith('\n') ? out.slice(0, -1) : out;
@@ -236,14 +238,57 @@ export function direntsOf(out: Buffer): AgentDirent[] {
     });
 }
 
+export function streamAsAgent(path: string, idleMs = STREAM_IDLE_MS, user = agentUser()): Readable {
+  const [file, argv] = asUser(user, 'cat', ['--', path]);
+  const child = spawn(file, argv, { stdio: ['ignore', 'pipe', 'ignore'], cwd: '/' });
+  const out = new PassThrough();
+  const state = { ended: false, exited: false, code: null as number | null, done: false };
+  const settle = (err: Error | null): void => {
+    if (state.done) return;
+    state.done = true;
+    idle.stop();
+    if (err === null) {
+      out.end();
+      return;
+    }
+    if (!state.exited) endProcess(child);
+    child.stdout.destroy();
+    out.destroy(err);
+  };
+  const idle = idleWatch(idleMs, (watch) => {
+    if (out.writableNeedDrain) watch.touch();
+    else settle(new Error(`${path} stopped arriving from the agent side, so the copy was cut`));
+  });
+  const finish = (): void => {
+    if (state.ended && state.exited) settle(state.code === 0 ? null : new Error(`${path} could not be read whole as the agent`));
+  };
+  child.stdout.on('data', () => {
+    idle.touch();
+  });
+  child.stdout.on('end', () => {
+    state.ended = true;
+    finish();
+  });
+  child.stdout.pipe(out, { end: false });
+  child.on('error', settle);
+  child.on('exit', (code) => {
+    state.exited = true;
+    state.code = code;
+    if (code === 0) finish();
+    else settle(new Error(`${path} could not be read whole as the agent`));
+  });
+  out.on('close', () => {
+    settle(new Error('the reader left'));
+  });
+  return out;
+}
+
 export function createReadStream(path: string): Readable {
   try {
     return fs.createReadStream(path, { fd: openGuarded(path) });
   } catch (err) {
     if (!refused(err)) return fs.createReadStream(path);
-    const [file, argv] = asUser(agentUser(), 'timeout', ['-s', 'KILL', String(STREAM_SECONDS), 'cat', '--', path]);
-    const child = spawn(file, argv, { stdio: ['ignore', 'pipe', 'ignore'], cwd: '/', timeout: (STREAM_SECONDS + 10) * 1000, killSignal: 'SIGKILL' });
-    return child.stdout;
+    return streamAsAgent(path);
   }
 }
 

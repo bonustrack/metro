@@ -3,7 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { agentPath, agentUser, agentUserExpected, asUser, asUserSession, forgetAgentUser, tmuxBin, type AgentUser, type UserHost } from '../src/agent-user/user.ts';
+import { agentPath, agentUser, agentUserExpected, asUser, asUserSession, forgetAgentUser, tmuxBin, tmuxMissing, type AgentUser, type UserHost } from '../src/agent-user/user.ts';
+import type { RuntimeFs } from '../src/agent-user/agent-runtime.ts';
 import { moveHome, receiveHomeFile, removeHome, writeHomeText } from '../src/agent-user/home-fs.ts';
 import { viewFiles } from '../src/agent-user/view.ts';
 import { setupOf } from '@metro-labs/inference/delivered';
@@ -42,6 +43,7 @@ describe('which user Claude Code runs as', () => {
     expect(args).toContain('USER=agent');
     expect(args).toContain('EXTRA=1');
     expect(args.filter((a) => a.startsWith('PATH='))).toEqual(['PATH=/usr/bin:/bin']);
+    expect(args.filter((a) => a.startsWith('LC_ALL='))).toEqual(['LC_ALL=C']);
     expect(args.slice(-4)).toEqual(['tmux', 'has-session', '-t', 'metro']);
   });
 
@@ -51,8 +53,28 @@ describe('which user Claude Code runs as', () => {
     expect(args.filter((a) => a.startsWith('PATH='))).toEqual([`PATH=${agentPath(AGENT)}`]);
     expect(agentPath(AGENT)).toStartWith('/home/agent/.local/bin:');
     expect(args.slice(-2)).toEqual(['/usr/bin/tmux', 'new-session']);
-    expect(tmuxBin(AGENT)).toBe('/usr/bin/tmux');
+    expect(args.some((a) => a.startsWith('LC_ALL='))).toBe(false);
     expect(tmuxBin(null)).toBe('tmux');
+  });
+
+  test('tmux is taken from /usr/bin, else from /usr/local/bin when only root can change it, and a missing one names both', () => {
+    const dir = { uid: 0, mode: 0o40755, dir: true };
+    const fsOf = (nodes: Record<string, { uid: number; mode: number; dir?: boolean }>): RuntimeFs => ({
+      lstat: (path) => {
+        const node = ({ '/': dir, '/usr': dir, '/usr/bin': dir, '/usr/local': dir, '/usr/local/bin': dir, ...nodes })[path];
+        if (node === undefined) throw new Error(`ENOENT ${path}`);
+        return { uid: node.uid, mode: node.mode, isFile: () => node.dir !== true, isDirectory: () => node.dir === true };
+      },
+      realpath: (path) => path,
+    });
+    const tmux = { uid: 0, mode: 0o100755 };
+    expect(tmuxBin(AGENT, fsOf({ '/usr/bin/tmux': tmux, '/usr/local/bin/tmux': tmux }))).toBe('/usr/bin/tmux');
+    expect(tmuxBin(AGENT, fsOf({ '/usr/local/bin/tmux': tmux }))).toBe('/usr/local/bin/tmux');
+    expect(tmuxBin(AGENT, fsOf({ '/usr/local/bin/tmux': { uid: 1001, mode: 0o100755 } }))).toBe('/usr/bin/tmux');
+    expect(tmuxBin(AGENT, fsOf({ '/usr/local/bin/tmux': { uid: 0, mode: 0o100775 } }))).toBe('/usr/bin/tmux');
+    expect(tmuxBin(AGENT, fsOf({ '/usr/local/bin': { uid: 0, mode: 0o40777, dir: true }, '/usr/local/bin/tmux': tmux }))).toBe('/usr/bin/tmux');
+    expect(tmuxMissing(AGENT)).toContain('/usr/bin/tmux or /usr/local/bin/tmux');
+    expect(tmuxMissing(null)).toBe('tmux is not installed on this machine');
   });
 });
 
