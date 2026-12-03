@@ -74,7 +74,7 @@ export function dayBreaks(messages: readonly ChatMessage[]): Set<string> {
   const breaks = new Set<string>();
   let latest: number | null = null;
   for (const message of messages) {
-    if (latest === null || (message.at > latest && !sameDay(latest, message.at))) breaks.add(message.id);
+    if (latest !== null && message.at > latest && !sameDay(latest, message.at)) breaks.add(message.id);
     latest = latest === null ? message.at : Math.max(latest, message.at);
   }
   return breaks;

@@ -138,7 +138,7 @@ describe('the order of a chat with messages that waited', () => {
     const day = 24 * 60 * 60_000;
     const base = new Date(2026, 11, 1, 23, 0).getTime();
     const thread = [asked('m1', { at: base }), reply('r1', 'm1', { at: base + day }), asked('m2', { at: base + 60_000 }), asked('m3', { at: base + day + 60_000 })];
-    expect([...dayBreaks(thread)]).toEqual(['m1', 'r1']);
+    expect([...dayBreaks(thread)]).toEqual(['r1']);
   });
 });
 
