@@ -209,29 +209,52 @@ describe('the copy is never wiped by a bad record or an answer it did not expect
     expect(copied(b, 'a.md')).toBe('A');
   });
 
-  test("an agent row replaced while the record is unreadable gets the copy's notes from the disk, and an empty answer never clears the copy", async () => {
+  test("an agent row replaced while the record is unreadable gets the copy's notes from the disk, and a moved: false answer never touches the copy", async () => {
     const b = made();
     const api = movedApi();
     api.put('a.md', 'A');
     api.put('people/ada.md', 'Ada');
-    let now = 1_000_000;
-    await memoryFor(b, api, { now: () => now }).copy.sync();
+    await memoryFor(b, api).copy.sync();
     writeFileSync(join(b.agents, 'memory-move.json'), JSON.stringify({ version: 1, moved: true, movedAt: 1, folder: null }));
     writeFileSync(join(b.agents, 'memory-copy.json'), 'not json');
     api.notes.clear();
     api.moved = false;
     api.imported = null;
-    const memory = memoryFor(b, api, { now: () => now });
-    await memory.care();
+    const replaced = memoryFor(b, api);
+    expect(await replaced.copy.sync()).toEqual({ ok: true, moved: false, matches: false });
+    expect(copied(b, 'a.md')).toBe('A');
+    await replaced.care();
     expect(api.asked.filter((ask) => ask.name === 'import').at(-1)?.body).toEqual({ notes: [{ path: 'a.md', text: 'A' }, { path: 'people/ada.md', text: 'Ada' }] });
     expect(copied(b, 'people/ada.md')).toBe('Ada');
-    api.notes.clear();
+  });
+
+  test('every note deleted while the box was away: an empty full answer with the empty set clears the copy, so the tools write again', async () => {
+    const b = made();
+    const api = movedApi();
+    api.put('a.md', 'A');
+    api.put('b.md', 'B');
+    await memoryFor(b, api).copy.sync();
+    writeFileSync(join(b.agents, 'memory-move.json'), JSON.stringify({ version: 1, moved: true, movedAt: 1, folder: null }));
+    api.put('a.md', null);
+    api.put('b.md', null);
     writeFileSync(join(b.agents, 'memory-copy.json'), 'not json');
-    now += 10 * 60_000;
-    const emptied = memoryFor(b, api, { now: () => now });
-    await emptied.copy.sync();
+    const memory = memoryFor(b, api);
+    expect(await memory.copy.sync()).toEqual({ ok: true, moved: true, matches: true });
+    expect([inCopy(b, 'a.md'), inCopy(b, 'b.md')]).toEqual([false, false]);
+    expect(await memory.change('memory_write', { path: 'a.md', text: 'A again' }, 'agent')).toMatchObject({ error: false });
+    expect(api.at('a.md')).toMatchObject({ deleted: false, text: 'A again' });
+  });
+
+  test('an empty full answer whose set is not empty is not trusted, and the copy stays', async () => {
+    const b = made();
+    const api = movedApi();
+    api.put('a.md', 'A');
+    await memoryFor(b, api).copy.sync();
+    writeFileSync(join(b.agents, 'memory-copy.json'), 'not json');
+    api.fail = { status: 200, body: { moved: true, set: api.set(), seq: 0, more: false, notes: [] } };
+    api.failOn = 'sync';
+    await memoryFor(b, api).copy.sync();
     expect(copied(b, 'a.md')).toBe('A');
-    expect(copied(b, 'people/ada.md')).toBe('Ada');
   });
 });
 

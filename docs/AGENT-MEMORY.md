@@ -368,9 +368,12 @@ agent moved to another organization keeps its copy and `moved`, as before.
   `GET /api/claude/projects`, folder or not (`fetchMemoryProject`; an older box's `memoryMoved` project
   still counts). When the box or api.metro.box does not answer, the notes it concerns are named as not
   imported with the reason and the rest of the import stands.
-- **A full sync never wipes the copy**: one unreadable entry of `memory-copy.json` drops only that entry
-  (and reads the copy again in full), and a full answer with no notes at all while the copy holds some
-  keeps the copy as it is, with one warning. An agent whose memory Metro has not set up (a daemon older than beta.350 never imports) gets every
+- **A full sync wipes the copy only when api.metro.box says so**: one unreadable entry of
+  `memory-copy.json` drops only that entry (and reads the copy again in full). A full answer with no
+  notes is authoritative when it says `moved: true` with the empty set's hash (every note was deleted,
+  maybe while the box was away): the copy is cleared, so no tool sends the revision of a deleted note. It
+  is not trusted when its set says notes exist (the copy is kept, with one warning), and a `moved: false`
+  answer never touches the copy (the agent's row was replaced: the box imports the copy instead). An agent whose memory Metro has not set up (a daemon older than beta.350 never imports) gets every
   note refused with one plain sentence; the page's Memory tab says the same instead of reading the box.
 - **Kept on every box, and nothing deletes them** (Less, 2026-12-03): `~/.metro/memory-before-move/`
   (Metro's copy of the old folder, 700), the agent's `~/memory-not-moved/`, and an old folder a step 2

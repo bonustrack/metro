@@ -26,6 +26,7 @@ interface Pass {
 }
 
 const FAILED: CopyReport = { ok: false, moved: false, matches: false };
+const EMPTY_SET = memorySetHash([]);
 
 export class MemoryCopy {
   private state: CopyState;
@@ -147,7 +148,7 @@ export class MemoryCopy {
       have = answer.seq;
       this.state.seq = answer.seq;
       if (!answer.more) {
-        if (full) this.settleFull(this.pass.seen);
+        if (full) this.settleFull(this.pass.seen, answer.set);
         this.save();
         this.matches = this.liveSet() === answer.set;
         return { ok: true, moved: answer.moved, matches: this.matches };
@@ -156,14 +157,14 @@ export class MemoryCopy {
     }
   }
 
-  private settleFull(seen: ReadonlySet<string>): void {
-    const unexpected = seen.size === 0 && (this.state.notes.size > 0 || this.deps.folder.scan().size > 0);
+  private settleFull(seen: ReadonlySet<string>, set: string): void {
+    const unexpected = seen.size === 0 && set !== EMPTY_SET && (this.state.notes.size > 0 || this.deps.folder.scan().size > 0);
     if (!unexpected) {
       this.keptEmpty = false;
       this.dropUnseen(seen);
       return;
     }
-    if (!this.keptEmpty) log.warn('agent-memory: api.metro.box answered no notes at all while the copy holds some, so the copy is kept as it is');
+    if (!this.keptEmpty) log.warn('agent-memory: api.metro.box answered no notes while its set says it keeps some, so the copy is kept as it is');
     this.keptEmpty = true;
   }
 
