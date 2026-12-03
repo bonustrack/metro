@@ -6,7 +6,7 @@ import { olderThan } from '@metro-labs/client/api/version';
 import { readItem, writeItem } from '@metro-labs/client/platform';
 import { effortOf } from './chat-effort.js';
 
-const CHAT_MODEL_SINCE = '0.1.0-beta.354';
+const CHAT_MODEL_SINCE = '0.1.0-beta.353';
 const KEY = 'metro.chat.model:';
 
 export type ModelChoice = ChatModel | null;

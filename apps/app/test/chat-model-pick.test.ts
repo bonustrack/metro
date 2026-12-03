@@ -18,7 +18,7 @@ const ROUTER = 'connRouter1';
 const GONE = 'connGone001';
 const PICK = { connection: CODEX, model: 'gpt-6.3' };
 
-const status = (extra: Partial<ServerStatus>): ServerStatus => ({ state: 'live', version: '0.1.0-beta.354', owner: null, ...extra });
+const status = (extra: Partial<ServerStatus>): ServerStatus => ({ state: 'live', version: '0.1.0-beta.353', owner: null, ...extra });
 const conn = (raw: Record<string, unknown>): ConnectionRow => {
   const row = toConnection(raw);
   if (row === null) throw new Error('bad row');
@@ -57,13 +57,13 @@ describe('the model picked for a chat', () => {
     }
   });
 
-  test('can be picked only on a live box from beta.354, and an unknown version never hides it', () => {
+  test('can be picked only on a live box from beta.353, and an unknown version never hides it', () => {
     expect(modelAllowed(undefined)).toBe(false);
     expect(modelAllowed(status({}))).toBe(true);
     expect(modelAllowed(status({ version: null }))).toBe(true);
-    expect(modelAllowed(status({ version: '0.1.0-beta.353' }))).toBe(false);
+    expect(modelAllowed(status({ version: '0.1.0-beta.352' }))).toBe(false);
     expect(modelAllowed(status({ state: 'offline' }))).toBe(false);
-    expect(modelFor(status({ version: '0.1.0-beta.353' }), PICK)).toBeNull();
+    expect(modelFor(status({ version: '0.1.0-beta.352' }), PICK)).toBeNull();
     expect(modelFor(status({}), PICK)).toEqual(PICK);
   });
 

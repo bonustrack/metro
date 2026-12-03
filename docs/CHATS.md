@@ -637,7 +637,7 @@ in one reply; that batching is gone for boxes with the live session.
 - **The model selector** (2026-12-04, Less: change the model or the provider from the model
   selector, for this chat only, shaped like T3 Chat's picker; `ModelPicker.tsx`, `ModelMenu.tsx`,
   `lib/chat-choice.ts`, `lib/chat-model-menu.ts`, `lib/menu-keys.ts`): for a live box on
-  `0.1.0-beta.354` or later (`modelAllowed`; an unknown version never hides it) the model is a
+  `0.1.0-beta.353` or later (`modelAllowed`; an unknown version never hides it) the model is a
   control; an older box keeps the plain name above, since it would not pass a pick on. Its popover
   opens aligned with the button (the shared `Dropdown`, which hands a custom menu the room
   `placement` leaves and no outer scroll) and is 240 px high at most: a search field when the lists
