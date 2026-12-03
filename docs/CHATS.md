@@ -90,7 +90,9 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
 - Claims: organization, agent row id, chat, user, the sender's name and email (`email`, absent when
   unknown; a box drops a value that is not an address), `admin` (only when the sender is an admin of
   the organization), `act`, a `jti`. A send ticket made by Try
-  again carries the author's name and email, not those of who pressed it.
+  again carries the author's name and email, not those of who pressed it, and the author's user id
+  as `author` (2026-12-04; absent when it is the user, and a box reads a ticket without it as the
+  user's), which ties the message's connector approvals to that person.
   - **send** (2 minutes): also the message id, the SHA-256 of its text and, when the message has
     files, `files` (each file's id, name, type and size, so the box takes exactly those bytes); a
     send ticket with files lives 15 minutes, so the uploads have time. A ticket string is at most
@@ -151,6 +153,13 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   it makes and a connector approval its `tool_call` causes are listed on `GET /api/approvals` but
   posted in no chat network and never told to the agent's own session (see
   `docs/rules/TOOL-POLICIES.md`).
+- **A connector approval a chat asks for is the asker's only** (Less, 2026-12-04): it is listed,
+  answered and notified only for the person whose message the call works for, never for other
+  members or admins (404 `no such approval`, as for an unknown id). `metro chat` names the message
+  for each `tool_call` (`{t: 'call', id, of}`, keyed by Claude Code's tool use id; workers and posts
+  included), the box turns it into that message's author (the send ticket's `author`, which Try again
+  keeps) and forwards the people to mcp.metro.box with the call. When Metro cannot tell who it is, it
+  is shown to nobody and the expiry denies it. Details in `docs/rules/TOOL-POLICIES.md`.
 - Live state lives in memory only (`chat/turn.ts`): the parts, the last 4,000 events, the result,
   and whether api.metro.box took the reply (`delivery`: `pending`, `saved`, `failed`). **Saving is
   retried for 10 minutes** with a pause from 3 s doubling to 60 s; a refusal that cannot change (a 4xx
@@ -541,8 +550,9 @@ in one reply; that batching is gone for boxes with the live session.
   (`holdGoOn` in `lib/chat-sends.ts`, posted from the watch's end). A failed answer keeps the buttons with
   the error under them; an approval that worked but whose message could not be sent says it was
   approved. A permission prompt inside a reply lists every argument too, and keeps its answer until
-  the reply reports it. It still shows on the
-  agent's Home like every connector approval.
+  the reply reports it. The card, and the approval on Home, show only to the person whose message
+  the call works for (see the turn on the box above); in a shared chat the others see the row
+  without a card.
 - **Files on the page** (`components/discussions/ChatFiles.tsx`, `ComposerFiles.tsx`,
   `lib/chat-files.ts`, `lib/chat-uploads.ts`, the client's `api/chat-files.ts`). The composer has an
   attach button (a paperclip, first in the home's bottom bar, before the field in a chat) only for a
@@ -598,11 +608,10 @@ in one reply; that batching is gone for boxes with the live session.
 A chat runs as the agent, with the agent's tools, on the agent's box. Its transcript is a file in the
 agent's home: an admin with the Terminal or Files can read it, the agent can read it when someone asks
 it to in another conversation, and the daily memory routine may file facts from it into the agent's
-memory, which members can read. Private means other members do not see the chat on metro.box. An
-approval the chat's work asks for (a connector or channel Ask) waits on the agent's Home like any
-other approval,
-with its tool and every argument, for every member: anyone in the organization can answer it there,
-as the approvals rule says.
+memory, which members can read. Private means other members do not see the chat on metro.box. A
+connector approval the chat's work asks for is the asker's only (since 2026-12-04), but a channel
+Ask it makes (a `send` under Ask, say) still waits on the agent's Home like any other approval, with
+its tool and every argument, for every member: anyone in the organization can answer it there.
 
 ## Local test
 
