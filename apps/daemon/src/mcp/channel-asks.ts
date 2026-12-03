@@ -73,16 +73,16 @@ function freshId(): string {
   }
 }
 
-function open(call: AskedCall, args: Record<string, unknown>, bound: CallSource | undefined, chat: boolean): Ask | string {
+function open(call: AskedCall, args: Record<string, unknown>, bound: CallSource | undefined, chat: readonly string[] | null): Ask | string {
   const preview = previewText(args);
   if (preview.length > PREVIEW_MAX)
     return `Its arguments are too large to show the owner (${String(preview.length)} characters, ${String(PREVIEW_MAX)} at most), so nothing was asked: make the call smaller.`;
   const id = freshId();
-  const line = chat ? undefined : ownerPromptLine(id, bound?.route.line);
-  const ask = ledger.ask(id, call, { line, call: bound, quiet: chat });
+  const line = chat !== null ? undefined : ownerPromptLine(id, bound?.route.line);
+  const ask = ledger.ask(id, call, { line, call: bound, quiet: chat !== null });
   if (ask === undefined) return TOO_MANY_PENDING;
-  holdPrompt({ requestId: id, tool: `mcp__metro__${call.tool}`, description: '', preview, line, at: Date.now(), origin: 'channel' }, owner, (behavior, via) => settled(id, behavior, via), chatTeller(line));
-  log.info({ id, tool: call.tool, station: call.station, inChat: line !== undefined, fromChat: chat }, 'approvals: a channel call waits for the owner');
+  holdPrompt({ requestId: id, tool: `mcp__metro__${call.tool}`, description: '', preview, line, at: Date.now(), origin: 'channel', ...(chat === null ? {} : { audience: chat }) }, owner, (behavior, via) => settled(id, behavior, via), chatTeller(line));
+  log.info({ id, tool: call.tool, station: call.station, inChat: line !== undefined, fromChat: chat !== null, people: chat?.length ?? null }, 'approvals: a channel call waits for the owner');
   if (line !== undefined)
     metroSend(line, approvalNotice(id, { tool: call.tool, place: call.station })).catch((err: unknown) => {
       log.warn({ id, err: errMsg(err) }, 'approvals: the approval link could not be posted in chat, it waits on metro.box');
@@ -90,11 +90,11 @@ function open(call: AskedCall, args: Record<string, unknown>, bound: CallSource 
   return ask;
 }
 
-function asking(call: AskedCall, args: Record<string, unknown>, bound: CallSource | undefined, note: string, chat: boolean): string {
+function asking(call: AskedCall, args: Record<string, unknown>, bound: CallSource | undefined, note: string, chat: readonly string[] | null): string {
   const held = ledger.standing(call, Date.now());
   if (held?.state === 'allow') return approvedText(held, note);
   const asked = held ?? open(call, args, bound, chat);
-  return typeof asked === 'string' ? `Needs the owner's approval for ${nameOf(call)}. ${note}${asked}` : waitingText(asked, note, held !== undefined, chat);
+  return typeof asked === 'string' ? `Needs the owner's approval for ${nameOf(call)}. ${note}${asked}` : waitingText(asked, note, held !== undefined, chat !== null);
 }
 
 function boundCall(tool: string, args: Record<string, unknown>): CallSource | null | undefined {
@@ -116,10 +116,12 @@ function presented(approval: unknown, call: AskedCall): Presented {
   return { note: verdict.kind === 'spent' ? `Approval "${id}" ${SPENT[verdict.why]} ` : '' };
 }
 
-export function askOwner(tool: string, target: PolicyTarget, args: Record<string, unknown>, approval?: unknown, chat = false): ToolResult | undefined {
+const askerOf = (chat: readonly string[] | null): { asker?: string } => (chat === null ? {} : { asker: `chat:${[...chat].sort().join(',')}` });
+
+export function askOwner(tool: string, target: PolicyTarget, args: Record<string, unknown>, approval?: unknown, chat: readonly string[] | null = null): ToolResult | undefined {
   const bound = boundCall(tool, args);
   if (bound === null) return errResult(CALL_ENDED);
-  const call: AskedCall = { tool, digest: argsDigest(args), station: target.station, account: target.account, agent: currentIdentity()?.agentId ?? '' };
+  const call: AskedCall = { tool, digest: argsDigest(args), station: target.station, account: target.account, agent: currentIdentity()?.agentId ?? '', ...askerOf(chat) };
   const answer = presented(approval, call);
   if (answer !== 'run') return errResult('refusal' in answer ? answer.refusal : asking(call, args, bound, answer.note, chat));
   log.info({ id: str(approval), tool, station: target.station }, 'approvals: an approved channel call runs');

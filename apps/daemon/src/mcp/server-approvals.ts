@@ -1,11 +1,11 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import { keyAsker } from '@metro-labs/core/approval-fields';
-import type { McpApproval, McpDecision } from '@metro-labs/http/mcp-server-protocol';
+import { approvalIdsOf, type McpApproval, type McpDecision } from '@metro-labs/http/mcp-server-protocol';
 import { APPROVAL_USE_MS } from '@metro-labs/http/approval-rules';
-import { holdPrompt, isPromptHeld, promptAudience, widenAudience, type Behavior } from '../approvals/pending.js';
+import { holdPrompt, isPromptHeld, openAudience, promptAudience, widenAudience, type Behavior } from '../approvals/pending.js';
 import { capSize } from '../channels/pending.js';
 import { announcedLine, noteAnnounced } from '../mcp-server/announced.js';
-import { askedByChat } from '../mcp-server/chat-marks.js';
+import { askedByChat, chatCallAnswered, sessionCallAnswered } from '../mcp-server/chat-marks.js';
 import type { AnswerOutcome } from '../mcp-server/link.js';
 import { ownerPromptLine, tellAgent } from './owner-route.js';
 import { serverNotice } from './permission-prompt.js';
@@ -87,17 +87,27 @@ function announce(id: string, line: string, text: string): void {
   });
 }
 
-function heldBefore(approval: McpApproval): boolean {
-  if (!isPromptHeld(approval.id)) return answeredRecently(approval.id);
-  const users = promptAudience(approval.id) === undefined ? null : chatAskers(approval);
-  if (users !== null) widenAudience(approval.id, users);
-  return true;
+export interface ChatFlight {
+  marks: string[];
+  users: string[];
+}
+
+export function connectorCallAnswered(result: unknown, chat: ChatFlight | null): void {
+  const ids = approvalIdsOf(result);
+  if (chat === null) {
+    sessionCallAnswered(ids ?? []);
+    for (const id of ids ?? []) openAudience(id);
+    return;
+  }
+  const own = (ids ?? []).filter((id) => !isPromptHeld(id) || promptAudience(id) !== undefined);
+  chatCallAnswered(chat.marks, chat.users, ids === null ? null : own);
+  for (const id of own) widenAudience(id, chat.users);
 }
 
 const audienceOf = (chat: string[] | null): { audience?: string[] } => (chat === null ? {} : { audience: chat });
 
 export function holdServerApproval(approval: McpApproval, answer: Held['answer']): boolean {
-  if (heldBefore(approval)) return false;
+  if (isPromptHeld(approval.id) || answeredRecently(approval.id)) return false;
   const tool = `${approval.connector}.${approval.tool}`;
   const chat = chatAskers(approval);
   const asker = askerKind(approval, chat);

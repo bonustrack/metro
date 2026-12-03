@@ -45,20 +45,47 @@ describe('a channel call that needs approval, held by the daemon', () => {
     expect(h.posted('hi')).toHaveLength(1);
   });
 
-  test('asked from a metro.box chat: listed on the page only, posted in no chat, never told to the agent session, and its repeat runs once', async () => {
-    const asked = await h.tool('send', { line: LINE, text: 'from a chat' }, true);
+  test('asked from a metro.box chat: listed on the page only for the person who asked, posted in no chat, never told to the agent session, and its repeat runs once', async () => {
+    const asked = await h.tool('send', { line: LINE, text: 'from a chat' }, 'user_01ALICE');
     const id = idIn(asked);
     expect(asked.text).toContain('No chat got that link');
     expect(asked.text).toContain('Metro cannot tell you the answer right now');
-    expect((await h.listed()).map((p) => [p.id, p.line])).toEqual([[id, null]]);
-    expect(await h.answerOnPage(id, 'allow')).toBe(200);
+    expect((await h.listed('user_01ALICE')).map((p) => [p.id, p.line])).toEqual([[id, null]]);
+    expect(await h.listed('user_01BOB')).toEqual([]);
+    expect(await h.listed('user_01CAROL', 'admin')).toEqual([]);
+    expect(await h.answerOnPage(id, 'allow', 'user_01BOB')).toBe(404);
+    expect(await h.answerOnPage(id, 'allow', 'user_01CAROL', 'admin')).toBe(404);
+    expect(await h.answerOnPage(id, 'allow', 'user_01ALICE')).toBe(200);
     h.chat(LINE, OWNER, 'a marker after the chat approval');
     expect(await h.told('a marker after the chat approval')).toBe(true);
     await settle(50);
     expect(h.raw()).not.toContain(`(${id})`);
     expect(h.questions()).toEqual([]);
-    expect((await h.tool('send', { line: LINE, text: 'from a chat', approval: id }, true)).isError).toBe(false);
+    expect((await h.tool('send', { line: LINE, text: 'from a chat', approval: id }, 'user_01ALICE')).isError).toBe(false);
     expect(h.posted('from a chat')).toHaveLength(1);
+  });
+
+  test('asked from a chat, the approval is that person\'s own: another person\'s or the session\'s identical call asks on its own, and cannot spend it', async () => {
+    const alice = idIn(await h.tool('send', { line: LINE, text: 'same words' }, 'user_01ALICE'));
+    const bob = idIn(await h.tool('send', { line: LINE, text: 'same words' }, 'user_01BOB'));
+    const session = idIn(await h.send({ line: LINE, text: 'same words' }));
+    expect(new Set([alice, bob, session]).size).toBe(3);
+    expect((await h.listed('user_01BOB')).map((p) => p.id).sort()).toEqual([bob, session].sort());
+    expect((await h.listed('user_01CAROL', 'admin')).map((p) => p.id)).toEqual([session]);
+    expect(await h.answerOnPage(alice, 'allow', 'user_01ALICE')).toBe(200);
+    const stolen = await h.tool('send', { line: LINE, text: 'same words', approval: alice }, 'user_01BOB');
+    expect(stolen.isError).toBe(true);
+    expect(stolen.text).toContain('was given for another call');
+    expect(h.posted('same words')).toEqual([]);
+    expect((await h.tool('send', { line: LINE, text: 'same words', approval: alice }, 'user_01ALICE')).isError).toBe(false);
+    expect(h.posted('same words')).toHaveLength(1);
+  });
+
+  test('asked from a chat by someone Metro cannot name: shown to nobody, answered by nobody', async () => {
+    const id = idIn(await h.tool('send', { line: LINE, text: 'nobody' }, true));
+    expect(await h.listed('user_01ALICE')).toEqual([]);
+    expect(await h.listed('user_01CAROL', 'admin')).toEqual([]);
+    expect(await h.answerOnPage(id, 'allow', 'user_01CAROL', 'admin')).toBe(404);
   });
 
   test('two repeats of one approval at the same moment run the call once', async () => {

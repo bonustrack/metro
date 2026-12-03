@@ -9,7 +9,8 @@ import { forgetAnnounced, setAnnouncedFile } from '../src/mcp-server/announced.t
 import { chatCallAskers, forgetChatCalls, noteChatCall } from '../src/mcp-server/chat-askers.ts';
 import { forgetChatMarks, markChatCalls, setChatMarksFile } from '../src/mcp-server/chat-marks.ts';
 import type { McpServerLink } from '../src/mcp-server/link.ts';
-import { forgetServerApprovals, holdServerApproval } from '../src/mcp/server-approvals.ts';
+import { connectorCallAnswered, forgetServerApprovals, holdServerApproval } from '../src/mcp/server-approvals.ts';
+import { approvalsMeta } from '@metro-labs/http/mcp-server-protocol';
 import { ALICE_ID, only, rig, startTurn, tick, type Rig } from './chat-rig.ts';
 import { bootDaemon, type Daemon } from './http-harness.ts';
 import { authAs, TEST_OWNER } from './identity-helper.ts';
@@ -120,22 +121,28 @@ describe('a connector approval asked from a metro.box chat', () => {
     expect(fake.answers).toEqual([{ id: 'cdefg', decision: 'deny' }]);
   });
 
-  test('the same waiting call asked from another person\'s message becomes theirs too when the server sends it again, and a session\'s approval stays everyone\'s', async () => {
-    markChatCalls(callOf(PAGE_P1), [ALICE_ID]);
+  test('each chat call joins only the approval its own answer names; the agent session asking the same call makes it everyone\'s', async () => {
+    const answer = (ids: string[]) => ({ content: [], _meta: approvalsMeta(ids) });
+    const alice = markChatCalls(callOf(PAGE_P1), [ALICE_ID]);
     await arrives('ghkmn', PAGE_P1);
+    connectorCallAnswered(answer(['ghkmn']), { marks: alice, users: [ALICE_ID] });
     expect(await listedFor(BOB_ID)).toEqual([]);
-    markChatCalls(callOf(PAGE_P1), [BOB_ID]);
-    await waitFor(() => promptAudience('ghkmn')?.includes(BOB_ID) === true);
+    connectorCallAnswered(answer(['ghkmn']), { marks: markChatCalls(callOf(PAGE_P1), [BOB_ID]), users: [BOB_ID] });
     expect(await listedFor(BOB_ID)).toEqual(['ghkmn']);
     expect(await listedFor(ADMIN_ID, 'admin')).toEqual([]);
-    await arrives('hkmnp', PAGE_P2);
-    markChatCalls(callOf(PAGE_P2), [ALICE_ID]);
-    await tick(120);
-    expect(promptAudience('hkmnp')).toBeUndefined();
-    expect(await listedFor(ADMIN_ID, 'admin')).toEqual(['hkmnp']);
+    connectorCallAnswered(answer(['ghkmn']), null);
+    expect(await listedFor(ADMIN_ID, 'admin')).toEqual(['ghkmn']);
   });
 
-  test('two people writing in one live chat session: each call is tied to the person whose message it works for', async () => {
+  test('a chat call that needed no approval never captures the session\'s identical call made minutes later', async () => {
+    connectorCallAnswered({ content: [], _meta: approvalsMeta([]) }, { marks: markChatCalls(callOf(PAGE_P2), [ALICE_ID]), users: [ALICE_ID] });
+    await arrives('hkmnp', PAGE_P2);
+    expect(promptAudience('hkmnp')).toBeUndefined();
+    expect(await listedFor(ADMIN_ID, 'admin')).toEqual(['hkmnp']);
+    expect(await listedFor(BOB_ID)).toEqual(['hkmnp']);
+  });
+
+  test('two people writing in one live chat session: each call is tied to the person whose message it works for, and a call naming several people or an unknown message is nobody\'s', async () => {
     made = rig({ asked: noteChatCall });
     startTurn(made, 1);
     made.turns.start({ id: 'msg00000002', chat: 'chat0000001', author: BOB_ID, prompt: 'and mine', from: { name: 'Bob', email: 'bob@example.com' } });
@@ -148,7 +155,7 @@ describe('a connector approval asked from a metro.box chat', () => {
     await tick();
     expect(await chatCallAskers('toolu_alice', 50)).toEqual([ALICE_ID]);
     expect(await chatCallAskers('toolu_bob', 50)).toEqual([BOB_ID]);
-    expect(await chatCallAskers('toolu_post', 50)).toEqual([ALICE_ID, BOB_ID]);
+    expect(await chatCallAskers('toolu_post', 50)).toEqual([]);
     expect(await chatCallAskers('toolu_stranger', 50)).toEqual([]);
     expect(await chatCallAskers('toolu_nobody', 50)).toEqual([]);
 

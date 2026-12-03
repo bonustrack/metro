@@ -8,7 +8,7 @@ import { CHAT_MCP_HEADER } from '@metro-labs/core/chat';
 import { previewOf } from '../../mcp/src/preview.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
 import { createMetroMcp } from '../src/mcp/index.ts';
-import { askedByChat, forgetChatMarks, markChatCalls, serverPreview, setChatMarksFile } from '../src/mcp-server/chat-marks.ts';
+import { askedByChat, chatCallAnswered, forgetChatMarks, markChatCalls, serverPreview, sessionCallAnswered, setChatMarksFile } from '../src/mcp-server/chat-marks.ts';
 import { chatCallAskers, forgetChatCalls, noteChatCall, toolUseOf } from '../src/mcp-server/chat-askers.ts';
 
 const TOKEN = 'mk_chat_marks';
@@ -79,14 +79,46 @@ describe('the calls a metro.box chat makes through tool_call', () => {
     expect(askedByChat(ASKED)).toEqual([]);
   });
 
-  test('the same call asked by two people waits for both, and a mark is used once', () => {
-    markChatCalls({ calls: [CALL] }, [ALICE]);
-    markChatCalls({ calls: [CALL] }, [BOB]);
-    expect(askedByChat(ASKED)).toEqual([ALICE, BOB]);
+  test('a mark lives while its call is in flight; once the call answers, only the approval it named stays the chat\'s', () => {
+    const flying = markChatCalls({ calls: [CALL] }, [ALICE]);
+    expect(askedByChat(ASKED)).toEqual([ALICE]);
+    chatCallAnswered(flying, [ALICE], ['abcde']);
     expect(askedByChat({ ...ASKED, id: 'cdefg' })).toBeNull();
     forgetChatMarks();
     setChatMarksFile(join(dir, 'chat-approvals.json'));
+    expect(askedByChat(ASKED)).toEqual([ALICE]);
+    expect(askedByChat({ ...ASKED, id: 'cdefg' })).toBeNull();
+  });
+
+  test('a chat call that needs no approval leaves no mark behind, so the session\'s identical call later is the session\'s', () => {
+    chatCallAnswered(markChatCalls({ calls: [CALL] }, [ALICE]), [ALICE], []);
+    expect(askedByChat(ASKED)).toBeNull();
+  });
+
+  test('an approval the agent session also asked for is everyone\'s, and an answer that names approvals the call did not cover leaves the others alone', () => {
+    const flying = markChatCalls({ calls: [CALL] }, [ALICE]);
+    expect(askedByChat(ASKED)).toEqual([ALICE]);
+    chatCallAnswered(flying, [ALICE], ['abcde']);
+    sessionCallAnswered(['abcde']);
+    expect(askedByChat(ASKED)).toBeNull();
+    chatCallAnswered([], [BOB], ['abcde']);
+    expect(askedByChat(ASKED)).toBeNull();
+    chatCallAnswered([], [BOB], ['bcdef']);
+    expect(askedByChat({ ...ASKED, id: 'bcdef' })).toEqual([BOB]);
+  });
+
+  test('two people making the same call at the same moment share its approval, and a later person joins through their own answer', () => {
+    const a = markChatCalls({ calls: [CALL] }, [ALICE]);
+    const b = markChatCalls({ calls: [CALL] }, [BOB]);
     expect(askedByChat(ASKED)).toEqual([ALICE, BOB]);
+    chatCallAnswered(a, [ALICE], ['abcde']);
+    chatCallAnswered(b, [BOB], ['abcde']);
+    expect(askedByChat({ ...ASKED, id: 'cdefg' })).toBeNull();
+  });
+
+  test('with an older mcp.metro.box that names no approvals, a mark waits as before and is used once', () => {
+    chatCallAnswered(markChatCalls({ calls: [CALL] }, [ALICE]), [ALICE], null);
+    expect(askedByChat(ASKED)).toEqual([ALICE]);
     expect(askedByChat({ ...ASKED, id: 'cdefg' })).toBeNull();
   });
 

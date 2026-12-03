@@ -96,6 +96,13 @@ export function widenAudience(requestId: string, users: readonly string[]): void
   if (entry?.audience !== undefined) entry.audience = [...new Set([...entry.audience, ...users])];
 }
 
+export function openAudience(requestId: string): void {
+  const entry = held.get(requestId);
+  if (entry?.audience === undefined) return;
+  delete entry.audience;
+  log.info({ requestId }, 'approvals: the agent session asked for the same call, so this approval is shown to every member');
+}
+
 const chatNotice = (via: AnsweredVia, behavior: Behavior): string => {
   if (via === 'expiry') return 'Expired, denied.';
   return behavior === 'allow' ? 'Approved on the page.' : 'Denied on the page.';
