@@ -3,6 +3,7 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { isMemoryPath, MEMORY_PATH_HELP } from '@metro-labs/core/memory-path';
 import type { MemoryAction, MemoryApi, SyncNote, WriterKind } from './api.js';
 import type { MemoryCopy } from './copy.js';
+import { OLD_MEMORY_LEFT } from './old-memory.js';
 
 const TEXT_MAX = 8 * 1024 * 1024;
 
@@ -23,6 +24,7 @@ export interface ChangeDeps {
   api: MemoryApi;
   copy: MemoryCopy;
   moved: () => boolean;
+  held: () => boolean;
 }
 
 interface Request {
@@ -81,7 +83,7 @@ function refreshSoon(copy: MemoryCopy): void {
 }
 
 export async function changeMemory(deps: ChangeDeps, name: string, args: Record<string, unknown>, kind: WriterKind): Promise<Changed> {
-  if (!deps.moved()) return refused(NOT_MOVED_YET);
+  if (!deps.moved()) return refused(deps.held() ? OLD_MEMORY_LEFT : NOT_MOVED_YET);
   let request: Request;
   try {
     request = requestOf(name, args, deps.copy);

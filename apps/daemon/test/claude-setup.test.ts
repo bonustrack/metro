@@ -135,6 +135,7 @@ describe('the Claude Code setup a metro box gets', () => {
       skill: true,
       stage: true,
       memory: true,
+      memoryHeld: false,
       privacyApplied: false,
       retentionDays: 7,
     });

@@ -6,13 +6,14 @@ import { AgentDeepPage } from './agent/AgentDeepPage.js';
 import { ErrorState } from './ui/ErrorState.js';
 import { RowsSkeleton } from './ui/RowsSkeleton.js';
 import { StateBlock } from './ui/StateBlock.js';
-import { memoryHome } from '../lib/agent-memory.js';
+import { memoryHome, notSetUp } from '../lib/agent-memory.js';
 import { isNoteFile } from '../lib/agent-tabs.js';
 import { useAgentMemoryQuery } from '../lib/memory-queries.js';
-import { queryError } from '../lib/queries.js';
+import { queryError, useClaudeSetupQuery } from '../lib/queries.js';
 import { useDocumentTitle } from '../lib/title.js';
 
 const NOT_SET_UP = "Metro sets up this agent's memory once its server is linked to the organization and runs a recent version of Metro. Its notes show here then.";
+const LEFT_ON_SERVER = "This server still keeps the agent's notes in its old memory folder, which never moved to Metro, so Metro has not set up its memory. Contact Metro support: the server needs Metro beta.350, which moves that folder, before a later version.";
 
 interface MemoryProps {
   project: string;
@@ -29,13 +30,24 @@ function Waiting({ project, file, children }: { project: string; file: string | 
   );
 }
 
+function NotSetUp(): ReactNode {
+  const setup = useClaudeSetupQuery();
+  const state = notSetUp(setup.data, setup.error !== null);
+  if (state === 'pending') return <RowsSkeleton rows={4} trailing={false} />;
+  return state === 'held' ? (
+    <StateBlock icon="documentText" title="Memory still on the server" text={LEFT_ON_SERVER} />
+  ) : (
+    <StateBlock icon="documentText" title="No memory yet" text={NOT_SET_UP} />
+  );
+}
+
 function RoutedMemory({ agent, project, file }: MemoryProps & { agent: string }): ReactNode {
   const memory = useAgentMemoryQuery(agent);
   const home = memoryHome(memory.data, memory.error !== null);
   if (home === 'moved') return <MovedMemory project={project} agent={agent} file={file} />;
   const body =
     home === 'missing' ? (
-      <StateBlock icon="documentText" title="No memory yet" text={NOT_SET_UP} />
+      <NotSetUp />
     ) : home === 'failed' ? (
       <ErrorState title="Could not read the notes" text={queryError(memory.error, 'Metro did not answer.')} onRetry={memory.refetch} />
     ) : (

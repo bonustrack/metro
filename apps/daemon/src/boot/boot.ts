@@ -260,6 +260,7 @@ function watchAgentMemory(): void {
     key: () => readAgentKey(),
     api: METRO_API,
     agents: agentsDir(),
+    claude: claudeDir(),
     home: claudeHome() ?? homedir(),
     memoryHome: memoryHome(),
     onMoved: () => {

@@ -50,8 +50,9 @@ export function readCopyState(agents: string): CopyState {
   const raw = readJson<unknown>(join(agents, COPY_FILE), null, { warn: 'agent-memory: memory-copy.json is unreadable, so the whole copy is read again' });
   if (!isRecord(raw) || raw.version !== 1 || !whole(raw.seq) || !Array.isArray(raw.notes)) return { seq: 0, notes: new Map() };
   const notes = raw.notes.map(copyNoteOf);
-  if (notes.some((note) => note === null)) return { seq: 0, notes: new Map() };
-  return { seq: raw.seq, notes: new Map(notes.filter((note): note is [string, CopyNote] => note !== null)) };
+  const kept = notes.filter((note): note is [string, CopyNote] => note !== null);
+  if (kept.length < notes.length) log.warn({ dropped: notes.length - kept.length }, 'agent-memory: memory-copy.json has entries Metro cannot read; only those are dropped and the copy is read again in full');
+  return { seq: kept.length < notes.length ? 0 : raw.seq, notes: new Map(kept) };
 }
 
 export function writeCopyState(agents: string, state: CopyState): void {

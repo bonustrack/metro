@@ -12,6 +12,7 @@ const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
 
 let b: MemoryBox;
 let claude = '';
+let served = '';
 let server: Server;
 let base = '';
 
@@ -38,10 +39,11 @@ beforeAll(async () => {
   api.moved = true;
   api.imported = { imported: 1, refused: [] };
   api.put('knowledge/facts/tea.md', '# Tea\n');
-  const memory = startAgentMemory({ owner: () => ORG, key: () => KEY, api: api.api, agents: b.agents, home: b.home, memoryHome: b.memoryHome, spacingMs: 0 }, 3_600_000);
+  const memory = startAgentMemory({ owner: () => ORG, key: () => KEY, api: api.api, agents: b.agents, claude: b.claude, home: b.home, memoryHome: b.memoryHome, spacingMs: 0 }, 3_600_000);
   await memory.care();
+  served = claude;
   server = createServer((req, res) => {
-    if (handleClaudeRequest(req, res, { dir: () => claude })) return;
+    if (handleClaudeRequest(req, res, { dir: () => served })) return;
     res.writeHead(404).end();
   });
   await listen();
@@ -62,6 +64,16 @@ describe("the box's Claude projects once Metro keeps the memory", () => {
     expect(projects.find((p) => p.id === b.project)).toMatchObject({ memoryMoved: true });
     expect(projects.find((p) => p.id === 'other')?.memoryMoved).toBeUndefined();
     expect(projects.every((p) => !('hasMemory' in p))).toBe(true);
+  });
+
+  test("name the agent's home project even before any transcript made its folder, so a restore on a new box lands the agent's notes", async () => {
+    served = join(b.dir, 'fresh-claude');
+    mkdirSync(served, { recursive: true });
+    try {
+      expect(await (await call('GET', '/api/claude/projects')).json()).toEqual({ projects: [], memoryProject: b.project });
+    } finally {
+      served = claude;
+    }
   });
 
   test('have no memory routes: nothing lists, reads, writes or deletes a note on the box', async () => {

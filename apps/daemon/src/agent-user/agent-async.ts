@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
-import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { lstat, readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { agentUser, asUser, type AgentUser } from './user.js';
 
 export class AgentOutputTooLarge extends Error {}
@@ -75,48 +75,6 @@ async function shAs(user: AgentUser, script: string, args: readonly string[], li
   return runAs(user, SH, ['-c', `${SYSTEM_PATH}\n${script}`, 'metro', ...args], limits);
 }
 
-async function mustAs(user: AgentUser, script: string, args: readonly string[]): Promise<void> {
-  const ran = await shAs(user, script, args);
-  if (ran.status !== 0) throw new Error(`as ${user.name}: ${ran.stderr || `exit ${String(ran.status)}`}`);
-}
-
-export async function moveIntoHome(from: string, to: string, user = agentUser()): Promise<void> {
-  if (user !== null) {
-    await mustAs(user, 'mkdir -p -- "$(dirname -- "$2")" && mv -f -- "$1" "$2"', [from, to]);
-    return;
-  }
-  await mkdir(dirname(to), { recursive: true });
-  await rename(from, to);
-}
-
-export async function removeAsAgent(paths: readonly string[], recursive: boolean, user = agentUser()): Promise<void> {
-  if (paths.length === 0) return;
-  if (user !== null) {
-    await mustAs(user, recursive ? 'rm -rf -- "$@"' : 'rm -f -- "$@"', paths);
-    return;
-  }
-  for (const path of paths) await rm(path, { recursive, force: true });
-}
-
-const CLAIM = ['mkdir -p -- "$(dirname -- "$1")" || exit 2', 'if [ -e "$1" ] || [ -L "$1" ]; then exit 1; fi', 'set -C', 'printf "%s" "$2" > "$1" || exit 1'].join('\n');
-
-export async function claimAsAgent(path: string, text: string, user = agentUser()): Promise<boolean> {
-  if (user === null) {
-    await mkdir(dirname(path), { recursive: true });
-    try {
-      await writeFile(path, text, { flag: 'wx' });
-      return true;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'EEXIST') return false;
-      throw err;
-    }
-  }
-  const ran = await shAs(user, CLAIM, [path, text]);
-  if (ran.status === 1) return false;
-  if (ran.status !== 0) throw new Error(`as ${user.name}: ${ran.stderr || `exit ${String(ran.status)}`}`);
-  return true;
-}
-
 export interface AgentFile {
   mtimeMs: number;
   text: string;
@@ -139,4 +97,46 @@ export async function peekAsAgent(path: string, max: number, user = agentUser())
   const end = text.indexOf('\n');
   const seconds = Number(text.slice(0, end));
   return end < 0 || !Number.isFinite(seconds) ? null : { mtimeMs: seconds * 1000, text: text.slice(end + 1) };
+}
+
+export type TreeState = 'absent' | 'empty' | 'holds';
+
+export const TREE_SCRIPT = [
+  '[ -L "$1" ] && exit 4',
+  '[ -e "$1" ] || exit 3',
+  '[ -d "$1" ] || exit 4',
+  'found=$(find -P "$1" -mindepth 1 ! -type d -print -quit) || exit 2',
+  '[ -n "$found" ] && exit 4',
+  'exit 0',
+].join('\n');
+
+const TREE_STATES: Record<number, TreeState> = { 0: 'empty', 3: 'absent', 4: 'holds' };
+const TREE_FOLDERS_MAX = 10_000;
+
+async function treeStateHere(path: string): Promise<TreeState> {
+  try {
+    const top = await lstat(path);
+    if (!top.isDirectory()) return 'holds';
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 'absent';
+    throw err;
+  }
+  const folders = [path];
+  for (let seen = 0; seen < TREE_FOLDERS_MAX; seen += 1) {
+    const folder = folders.pop();
+    if (folder === undefined) return 'empty';
+    for (const entry of await readdir(folder, { withFileTypes: true })) {
+      if (!entry.isDirectory()) return 'holds';
+      folders.push(join(folder, entry.name));
+    }
+  }
+  return 'holds';
+}
+
+export async function treeStateAsAgent(path: string, user = agentUser()): Promise<TreeState> {
+  if (user === null) return treeStateHere(path);
+  const ran = await shAs(user, TREE_SCRIPT, [path]);
+  const state = ran.status === null ? undefined : TREE_STATES[ran.status];
+  if (state === undefined) throw new Error(`as ${user.name}: ${ran.stderr || `exit ${String(ran.status)}`}`);
+  return state;
 }

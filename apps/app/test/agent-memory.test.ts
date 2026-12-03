@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { AgentMemory, MemoryNote, MemoryVersion } from '@metro-labs/client/api/agent-memory';
 import type { Member } from '@metro-labs/client/api/organization';
 import { routeHash, routeSelection } from '@metro-labs/client/route';
-import { changeLine, deletedNotes, folderOf, liveFiles, memoryHome, movedTarget, movePathProblem, noteAtPath, usageLine, versionLine, versionTitle } from '../src/lib/agent-memory.ts';
+import { changeLine, deletedNotes, folderOf, liveFiles, memoryHome, movedTarget, notSetUp, movePathProblem, noteAtPath, usageLine, versionLine, versionTitle } from '../src/lib/agent-memory.ts';
 import { folderAt, memoryTree } from '../src/components/memory-tree.ts';
 
 const NOW = Date.parse('2026-12-02T12:00:00.000Z');
@@ -21,6 +21,13 @@ describe('which memory the page shows', () => {
     expect(memoryHome(undefined, true)).toBe('failed');
     expect(memoryHome(memory([]), false)).toBe('moved');
     expect(memoryHome({ moved: false, notes: [], usage: null, notMoved: [] }, true)).toBe('missing');
+  });
+
+  test("when Metro has not set the memory up, the box says whether old notes are still on it, and an older or silent box reads as not set up", () => {
+    expect(notSetUp(undefined, false)).toBe('pending');
+    expect(notSetUp(undefined, true)).toBe('missing');
+    expect(notSetUp({ memoryHeld: true }, false)).toBe('held');
+    expect(notSetUp({ memoryHeld: false }, false)).toBe('missing');
   });
 
   test('moved notes keep the memory address, so an old box link opens the same note', () => {

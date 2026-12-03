@@ -21,7 +21,7 @@ import { receiveSessionFile, sessionFilePath } from './session-files.js';
 import { readToolCall } from './tool-call.js';
 import { createReadStream } from '../agent-user/agent-fs.js';
 import { pipeline } from 'node:stream/promises';
-import { claudeDir, deleteClaudeSession, listClaudeProjects, listClaudeSessions, readTranscript } from './files.js';
+import { claudeDir, deleteClaudeSession, listClaudeProjects, listClaudeSessions, memoryProject, readTranscript } from './files.js';
 
 const PREFIX = '/api/claude';
 const BODY_MAX = SETTINGS_MAX + 4096;
@@ -58,7 +58,7 @@ type Handler = (query: URLSearchParams, dir: string, item: string) => unknown;
 type Listing = (query: URLSearchParams, dir: string, hidden: (id: string) => boolean) => unknown;
 
 const LISTINGS: Record<string, Listing> = {
-  projects: (_query, dir, hidden) => ({ projects: listClaudeProjects(dir, hidden) }),
+  projects: (_query, dir, hidden) => ({ projects: listClaudeProjects(dir, hidden), memoryProject: memoryProject() }),
   sessions: (query, dir, hidden) => ({ sessions: listClaudeSessions(projectOf(query), dir, hidden) }),
 };
 

@@ -15,6 +15,7 @@ export interface AgentMemoryDeps {
   key: () => AgentKey | null;
   api: MetroApi;
   agents: string;
+  claude: string;
   home: string;
   memoryHome: string;
   spacingMs?: number;
@@ -33,11 +34,15 @@ export class AgentMemory {
     this.api = new MemoryApi({ owner: deps.owner, key: deps.key, api: deps.api, ...(deps.spacingMs === undefined ? {} : { spacingMs: deps.spacingMs }) });
     this.folder = new CopyFolder(deps.memoryHome);
     this.copy = new MemoryCopy({ api: this.api, folder: this.folder, agents: deps.agents });
-    this.move = new MemoryMove({ agents: deps.agents, home: deps.home, api: this.api, copy: this.copy, ...(deps.now === undefined ? {} : { now: deps.now }), ...(deps.onMoved === undefined ? {} : { onMoved: deps.onMoved }) });
+    this.move = new MemoryMove({ agents: deps.agents, claude: deps.claude, home: deps.home, api: this.api, copy: this.copy, ...(deps.now === undefined ? {} : { now: deps.now }), ...(deps.onMoved === undefined ? {} : { onMoved: deps.onMoved }) });
   }
 
   moved(): boolean {
     return this.move.moved();
+  }
+
+  held(): boolean {
+    return this.move.held();
   }
 
   copyDir(): string | null {
@@ -48,12 +53,16 @@ export class AgentMemory {
     return this.move.project();
   }
 
+  homeProject(): string {
+    return this.move.home;
+  }
+
   oldFolder(): string | null {
     return this.moved() ? this.move.folder() : null;
   }
 
   change(name: string, args: Record<string, unknown>, kind: WriterKind): Promise<Changed> {
-    return changeMemory({ api: this.api, copy: this.copy, moved: () => this.moved() }, name, args, kind);
+    return changeMemory({ api: this.api, copy: this.copy, moved: () => this.moved(), held: () => this.held() }, name, args, kind);
   }
 
   async care(): Promise<void> {
@@ -93,7 +102,7 @@ let shared: AgentMemory | null = null;
 
 export const agentMemory = (): AgentMemory | null => shared;
 
-export const memoryCopyEnv = (): Record<string, string> => ({ [MEMORY_COPY_ENV]: shared?.copy.root ?? '' });
+export const memoryCopyEnv = (): Record<string, string> => ({ [MEMORY_COPY_ENV]: shared?.copyDir() ?? '' });
 
 export function startAgentMemory(deps: AgentMemoryDeps, everyMs = CARE_MS): AgentMemory {
   shared?.stop();

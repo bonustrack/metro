@@ -61,6 +61,7 @@ export interface ClaudeSetup {
   skill: boolean;
   stage: boolean;
   memory: boolean;
+  memoryHeld: boolean;
   privacyApplied: boolean;
   retentionDays: number | null;
 }
@@ -86,6 +87,7 @@ export function toClaudeSetup(body: unknown): ClaudeSetup {
     skill: body.skill === true,
     stage: body.stage !== false,
     memory: body.memory !== false,
+    memoryHeld: body.memoryHeld === true,
     privacyApplied: body.privacyApplied === true,
     retentionDays: typeof body.retentionDays === 'number' ? body.retentionDays : null,
   };

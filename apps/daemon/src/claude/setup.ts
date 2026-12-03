@@ -79,6 +79,7 @@ export interface SetupStatus {
   skill: boolean;
   stage: boolean;
   memory: boolean;
+  memoryHeld: boolean;
   privacyApplied: boolean;
   retentionDays: number | null;
 }
@@ -328,6 +329,7 @@ export function claudeSetupStatus(deps: SetupDeps = {}): SetupStatus {
     skill: existsSync(skillPath(dir, METRO_SKILL.name)),
     stage: existsSync(skillPath(dir, STAGE_SKILL.name)),
     memory: existsSync(skillPath(dir, MEMORY_SKILL.name)),
+    memoryHeld: agentMemory()?.held() === true,
     privacyApplied: Object.keys(PRIVACY_ENV).every((key) => env[key] === '1'),
     retentionDays: typeof days === 'number' ? days : null,
   };

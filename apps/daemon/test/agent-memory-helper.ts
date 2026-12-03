@@ -178,6 +178,7 @@ export class FakeMemoryApi {
 export interface MemoryBox {
   dir: string;
   agents: string;
+  claude: string;
   home: string;
   memoryHome: string;
   project: string;
@@ -187,8 +188,8 @@ export function memoryBox(): MemoryBox {
   const dir = mkdtempSync(join(tmpdir(), 'metro-agent-memory-'));
   const home = join(dir, 'home');
   mkdirSync(join(dir, 'agents'), { recursive: true });
-  mkdirSync(home, { recursive: true });
-  return { dir, agents: join(dir, 'agents'), home, memoryHome: join(dir, 'metro', 'memory'), project: realpathSync(home).replace(/[^A-Za-z0-9]/g, '-') };
+  mkdirSync(join(home, '.claude'), { recursive: true });
+  return { dir, agents: join(dir, 'agents'), claude: join(home, '.claude'), home, memoryHome: join(dir, 'metro', 'memory'), project: realpathSync(home).replace(/[^A-Za-z0-9]/g, '-') };
 }
 
 export const KEY: AgentKey = enrolledKey();
@@ -205,6 +206,7 @@ export function memoryFor(box: MemoryBox, api: FakeMemoryApi, options: MemoryOpt
     key: () => (options.key === undefined ? KEY : options.key),
     api: api.api,
     agents: box.agents,
+    claude: box.claude,
     home: box.home,
     memoryHome: box.memoryHome,
     spacingMs: 0,

@@ -111,6 +111,8 @@ export function listClaudeProjects(dir = claudeDir(), hidden: (id: string) => bo
     .sort((a, b) => (b.lastActiveAt ?? '').localeCompare(a.lastActiveAt ?? ''));
 }
 
+export const memoryProject = (): string | null => agentMemory()?.homeProject() ?? null;
+
 export interface ClaudeSession {
   id: string;
   title: string;

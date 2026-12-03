@@ -181,7 +181,7 @@ async function resultOf(res: Response): Promise<Record<string, unknown>> {
 }
 
 function started(b: MemoryBox, api: FakeMemoryApi): AgentMemory {
-  return startAgentMemory({ owner: () => OWNER, key: () => KEY, api: api.api, agents: b.agents, home: b.home, memoryHome: b.memoryHome, spacingMs: 0 }, 3_600_000);
+  return startAgentMemory({ owner: () => OWNER, key: () => KEY, api: api.api, agents: b.agents, claude: b.claude, home: b.home, memoryHome: b.memoryHome, spacingMs: 0 }, 3_600_000);
 }
 
 describe('where the memory tools are served', () => {
@@ -238,7 +238,7 @@ describe('where the memory tools are served', () => {
     const url = `${base}/mcp?token=${AGENT_KEY}`;
     const stream = await openGet(url, await initSession(url, RUNNER));
     try {
-      const memory = startAgentMemory({ owner: () => OWNER, key: () => KEY, api: new FakeMemoryApi().api, agents: b.agents, home: b.home, memoryHome: b.memoryHome, spacingMs: 0, onMoved: announceToolList }, 3_600_000);
+      const memory = startAgentMemory({ owner: () => OWNER, key: () => KEY, api: new FakeMemoryApi().api, agents: b.agents, claude: b.claude, home: b.home, memoryHome: b.memoryHome, spacingMs: 0, onMoved: announceToolList }, 3_600_000);
       await memory.care();
       for (let i = 0; i < 50 && !stream.raw().includes('notifications/tools/list_changed'); i += 1) await Bun.sleep(20);
       expect(memory.moved()).toBe(true);
