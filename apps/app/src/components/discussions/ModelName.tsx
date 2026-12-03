@@ -1,12 +1,14 @@
 import { Fragment, type ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { Badge } from '@stage-labs/kit/react-native/badge';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { fetchModel, type ModelSettings } from '@metro-labs/client/api/model';
 import { providerInfo } from '@metro-labs/client/api/providers';
 import { baseFromSegment } from '@metro-labs/client/auth/daemon';
 import { ProviderLogo } from '../ProviderLogo.js';
+import { PassiveTip } from '../Tip.js';
 import { SkeletonBlock, SkeletonLine } from '../ui/RowsSkeleton.js';
 import { chatModelView, mainModelOf, type ChatModelView } from '../../lib/chat-model.js';
 import { useConnectionModelsQuery } from '../../lib/model-queries.js';
@@ -17,6 +19,11 @@ export const controlStyles = StyleSheet.create({ control: { flexDirection: 'row'
 export const LOGO = 16;
 export const MODEL_PLACEHOLDER = 120;
 export const MODEL_MAX = 260;
+export const ZDR_NOTE = 'Zero data retention: the provider keeps no copy of prompts or answers.';
+
+export function ZdrBadge(): ReactNode {
+  return <Badge label="ZDR" color="secondary" variant="soft" size="2xs" textSize="3xs" accessibility={{ label: ZDR_NOTE }} />;
+}
 
 export function useModelRead(host: string): UseQueryResult<ModelSettings> {
   const base = baseFromSegment(host);
@@ -42,6 +49,7 @@ export function ModelName({ view }: { view: Exclude<ChatModelView, { kind: 'none
     <Fragment>
       <ProviderLogo provider={view.provider === null ? undefined : providerInfo(view.provider)} size={LOGO} />
       <Text size="xs" color="secondary" numberOfLines={1} style={SHRINK} accessibilityLabel={`Model: ${view.label}`}>{view.label}</Text>
+      {view.zdr ? <PassiveTip label={ZDR_NOTE}><ZdrBadge /></PassiveTip> : null}
     </Fragment>
   );
 }

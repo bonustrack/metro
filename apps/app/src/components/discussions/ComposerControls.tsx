@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react';
+import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
@@ -51,6 +52,7 @@ interface ChatControlsProps {
   onEffort: (effort: EffortChoice) => void;
   model: ModelChoice;
   onModel: (pick: ModelChoice) => void;
+  note?: string | null;
 }
 
 function ModelControl({ host, status, model, onModel }: { host: string; status: ServerStatus; model: ModelChoice; onModel: (pick: ModelChoice) => void }): ReactNode {
@@ -58,13 +60,20 @@ function ModelControl({ host, status, model, onModel }: { host: string; status: 
   return modelAllowed(status) ? <ModelPicker host={host} pick={model} onPick={onModel} /> : <ChatModel host={host} />;
 }
 
-export function ChatControls({ host, status, effort, onEffort, model, onModel }: ChatControlsProps): ReactNode {
+export function ChatControls({ host, status, effort, onEffort, model, onModel, note = null }: ChatControlsProps): ReactNode {
   if (host === null) return null;
   if (status === undefined) return <ControlsPlaceholder />;
   return (
-    <Row align="center" justify="end" gap={2}>
-      <ModelControl host={host} status={status} model={model} onModel={onModel} />
-      {effortAllowed(status) ? <EffortPicker host={host} effort={effort} onPick={onEffort} /> : null}
-    </Row>
+    <Column align="end" gap={4}>
+      <Row align="center" justify="end" gap={2}>
+        <ModelControl host={host} status={status} model={model} onModel={onModel} />
+        {effortAllowed(status) ? <EffortPicker host={host} effort={effort} onPick={onEffort} /> : null}
+      </Row>
+      {note === null ? null : (
+        <Row padding={{ x: 10 }}>
+          <Text size="2xs" color="secondary">{note}</Text>
+        </Row>
+      )}
+    </Column>
   );
 }

@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { chatModelOf, type ChatModel } from '@metro-labs/core/chat';
-import type { TurnChoice } from '@metro-labs/client/api/chat-turns';
+import type { LivePost, LiveView, TurnChoice } from '@metro-labs/client/api/chat-turns';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import { readItem, writeItem } from '@metro-labs/client/platform';
@@ -45,4 +45,16 @@ export function chatChoiceOf(chat: string): TurnChoice {
   const effort = effortOf(chat);
   const model = modelOf(chat);
   return { ...(effort === null ? {} : { effort }), ...(model === null ? {} : { model }) };
+}
+
+const CHOICE_WAITS = 'Work still runs in this chat, so the new model and effort apply once it ends.';
+
+export const workRuns = (view: LiveView | null, post: LivePost | null): boolean => (view?.workers.length ?? 0) > 0 || (post !== null && !post.done);
+
+export function useChoiceWait(busy: boolean): { note: string | null; changed: () => void } {
+  const [changed, setChanged] = useState(false);
+  useEffect(() => {
+    if (!busy) setChanged(false);
+  }, [busy]);
+  return { note: busy && changed ? CHOICE_WAITS : null, changed: () => { if (busy) setChanged(true); } };
 }

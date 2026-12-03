@@ -6,7 +6,6 @@ import type { NewModelCall } from '@metro-labs/connectors/db/model-calls';
 import type { AttemptCall } from '@metro-labs/inference/attempts';
 import type { CodexDeps } from '@metro-labs/inference/codex';
 import type { GeminiDeps } from '@metro-labs/inference/gemini';
-import { pickedConnection } from '@metro-labs/inference/chat-pick';
 import { answerModels, type ModelDeps } from '@metro-labs/inference/gateway';
 import type { Connection, ModelSetup } from '@metro-labs/inference/model-config';
 import { dropCredentials, keyOf, type Caller, type CallerOf } from './callers.js';
@@ -119,7 +118,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
     return;
   }
   dropCredentials(req);
-  const setup = await deps.setups.of(caller, pickedConnection(req));
+  const setup = await deps.setups.of(caller);
   let attempts = 0;
   const onCall = (call: AttemptCall): void => {
     attempts += 1;

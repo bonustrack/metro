@@ -37,17 +37,25 @@ const kindOf = (req: IncomingMessage, sent: Record<string, unknown>, named: bool
   return requested === WORKERS ? 'subagent' : 'main';
 };
 
+const forWorkers = (req: IncomingMessage, sent: Record<string, unknown>, named: boolean, requested: string): boolean => (named ? requested === WORKERS : helperRequest(req, sent));
+
+function leadOf(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string, named: boolean, pick: ChatModel | null): Route | null {
+  if (pick === null) return null;
+  const picked = pickedRoute(pick, setup, requested);
+  return forWorkers(req, sent, named, requested) ? null : picked;
+}
+
 export function planOf(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string, deps: PlanDeps, pick: ChatModel | null): Plan {
   const named = deps.named === true ? namedChoice(requested, setup) : null;
   const { lane, setup: chain, primary } = named ?? chosenChain(req, sent, setup, requested);
   const own = chainOf(primary, chain, requested);
-  const picked = pick === null ? null : pickedRoute(pick, setup, requested);
+  const picked = leadOf(req, sent, setup, requested, named !== null, pick);
   const scope = deps.scope ?? '';
   return {
     lane,
     kind: kindOf(req, sent, named !== null, requested),
     head: picked ?? primary,
     routes: routesToTry(picked === null ? own : ledBy(picked, own)),
-    scope: pick === null ? scope : `${scope}\nchat`,
+    scope: picked === null ? scope : `${scope}\nchat`,
   };
 }

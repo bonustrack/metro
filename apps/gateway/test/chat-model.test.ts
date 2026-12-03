@@ -15,6 +15,7 @@ const PICKED = 'connPicked1';
 const WORKERS = 'connWorker1';
 const SIGNED_OUT = 'connSignOut';
 const STRANGER = 'connOther01';
+const OUTSIDE = 'connOutside';
 const BUSY = 'claude-busy';
 
 interface Seen {
@@ -69,8 +70,10 @@ beforeEach(async () => {
   await addConnection(held.db, PICKED, 'anthropic', { kind: 'key', apiKey: 'sk-ant-picked' });
   await addConnection(held.db, WORKERS, 'anthropic', { kind: 'key', apiKey: 'sk-ant-workers' });
   await held.db.insert(modelConnections).values({ id: SIGNED_OUT, owner: 'org_01TESTOWNER000000', provider: 'anthropic', label: 'Signed out', model: '', secret: null, createdBy: 'user_01TEST', createdAt: '2026-12-04T00:00:00.000Z', updatedAt: '2026-12-04T00:00:00.000Z' });
+  await addConnection(held.db, OUTSIDE, 'anthropic', { kind: 'key', apiKey: 'sk-ant-outside' });
   await addStranger(held.db);
-  await setRoute(held.db, { primary: { connection: ROUTED, model: 'claude-sonnet-5-5' }, fallbacks: [], helpers: { primary: { connection: WORKERS, model: 'claude-haiku-5-5' }, fallbacks: [] } });
+  const fallbacks = [{ connection: PICKED, model: 'claude-opus-5-5' }, { connection: SIGNED_OUT, model: 'claude-opus-5-5' }];
+  await setRoute(held.db, { primary: { connection: ROUTED, model: 'claude-sonnet-5-5' }, fallbacks, helpers: { primary: { connection: WORKERS, model: 'claude-haiku-5-5' }, fallbacks: [] } });
   app = await startApp(held.db, { anthropicBase: upstream.base });
 });
 
@@ -99,60 +102,63 @@ async function rows(): Promise<[string | null, string, number, string][]> {
 const errorOf = async (res: Response): Promise<[number, string]> => [res.status, ((await res.json()) as { error: { message: string } }).error.message];
 
 describe('a model picked for one chat', () => {
-  test('is served by its own account of the organization, never tells the provider, and is recorded as usual', async () => {
-    const res = await ask({ 'x-metro-model': `${PICKED}/claude-opus-5-5` });
+  test('is served by an account of the route with any of its models, never tells the provider, and is recorded as usual', async () => {
+    const res = await ask({ 'x-metro-model': `${PICKED}/claude-opus-5-9` });
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain('from claude-opus-5-5');
-    expect(seen).toEqual([{ model: 'claude-opus-5-5', key: 'sk-ant-picked', picked: undefined }]);
-    expect(await rows()).toEqual([[PICKED, 'claude-opus-5-5', 0, 'ok']]);
+    expect(await res.text()).toContain('from claude-opus-5-9');
+    await (await ask({ 'x-metro-model': `${WORKERS}/claude-sonnet-5-5` })).text();
+    expect(seen).toEqual([
+      { model: 'claude-opus-5-9', key: 'sk-ant-picked', picked: undefined },
+      { model: 'claude-sonnet-5-5', key: 'sk-ant-workers', picked: undefined },
+    ]);
+    expect(await rows()).toEqual([[PICKED, 'claude-opus-5-9', 0, 'ok'], [WORKERS, 'claude-sonnet-5-5', 0, 'ok']]);
   });
 
-  test("serves the chat's workers too, and a request without the pick keeps the agent's own models", async () => {
-    await (await ask({ 'x-metro-model': `${PICKED}/claude-opus-5-5`, 'x-claude-code-agent-id': 'a0248f42' })).text();
-    await (await ask({ 'x-claude-code-agent-id': 'a0248f42' })).text();
+  test("leaves the chat's workers on the route's worker models, and a request without the pick on the route", async () => {
+    await (await ask({ 'x-metro-model': `${PICKED}/claude-opus-5-9`, 'x-claude-code-agent-id': 'a0248f42' })).text();
     await (await ask({})).text();
     expect(seen.map((s) => [s.model, s.key])).toEqual([
-      ['claude-opus-5-5', 'sk-ant-picked'],
       ['claude-haiku-5-5', 'sk-ant-workers'],
       ['claude-sonnet-5-5', 'sk-ant-routed'],
     ]);
   });
 
-  test("hands a refused request to the route's own models, and skips the pick while it rests, the workers' order for a worker", async () => {
+  test("hands a refused request to the route's own models, and skips the pick while it rests", async () => {
     await (await ask({ 'x-metro-model': `${PICKED}/${BUSY}` })).text();
-    await (await ask({ 'x-metro-model': `${PICKED}/${BUSY}`, 'x-claude-code-agent-id': 'a0248f42' })).text();
+    await (await ask({ 'x-metro-model': `${PICKED}/${BUSY}` })).text();
     expect(seen.map((s) => [s.model, s.key])).toEqual([
       [BUSY, 'sk-ant-picked'],
       ['claude-sonnet-5-5', 'sk-ant-routed'],
-      ['claude-haiku-5-5', 'sk-ant-workers'],
+      ['claude-sonnet-5-5', 'sk-ant-routed'],
     ]);
     expect(await rows()).toEqual([
       [PICKED, BUSY, 0, 'rate_limited'],
-      [WORKERS, 'claude-haiku-5-5', 0, 'ok'],
+      [ROUTED, 'claude-sonnet-5-5', 0, 'ok'],
       [ROUTED, 'claude-sonnet-5-5', 1, 'ok'],
     ]);
   });
 
-  test("an account that cannot answer now leaves the request to the route's own models", async () => {
+  test("an account of the route that cannot answer now leaves the request to the route's own models", async () => {
     const res = await ask({ 'x-metro-model': `${SIGNED_OUT}/claude-opus-5-5` });
     expect(res.status).toBe(200);
     expect(seen.map((s) => [s.model, s.key])).toEqual([['claude-sonnet-5-5', 'sk-ant-routed']]);
   });
 
-  test("an account of another organization, an unknown one and a malformed pick are refused with a 400 and reach no provider", async () => {
-    const notOurs = "metro gateway: the model picked for this chat is not one of this organization's models (its account may have been removed from the Gateway page). Pick another model under the message box.";
-    expect(await errorOf(await ask({ 'x-metro-model': `${STRANGER}/claude-opus-5-5` }))).toEqual([400, notOurs]);
-    expect(await errorOf(await ask({ 'x-metro-model': 'connNowhere/claude-opus-5-5' }))).toEqual([400, notOurs]);
+  test("an account the route does not use, one of another organization, an unknown one and a malformed pick are refused with a 400 and reach no provider", async () => {
+    const notOurs = "metro gateway: the model picked for this chat is not on an account this agent's Gateway route uses (the route may have changed). Pick another model under the message box.";
+    for (const account of [OUTSIDE, STRANGER, 'connNowhere']) expect(await errorOf(await ask({ 'x-metro-model': `${account}/claude-opus-5-5` }))).toEqual([400, notOurs]);
+    expect(await errorOf(await ask({ 'x-metro-model': `${OUTSIDE}/claude-opus-5-5`, 'x-claude-code-agent-id': 'a0248f42' }))).toEqual([400, notOurs]);
     for (const bad of ['claude-opus-5-5', `${PICKED}/`, `${PICKED}/two words`, `short/claude-opus-5-5`])
       expect(await errorOf(await ask({ 'x-metro-model': bad }))).toEqual([400, 'metro gateway: x-metro-model must name an account and a model as <account id>/<model id>.']);
     expect(seen).toEqual([]);
     expect(await rows()).toEqual([]);
   });
 
-  test('works the same for an access key with the Gateway scope', async () => {
+  test('works the same for an access key with the Gateway scope, on the route its agent uses', async () => {
     const key = await addKey(held.db, REMOTE, ['gateway']);
-    await (await ask({ authorization: `Bearer ${key.key}`, 'x-metro-model': `${PICKED}/claude-opus-5-5` }, 'metro')).text();
-    expect(await errorOf(await ask({ authorization: `Bearer ${key.key}`, 'x-metro-model': `${STRANGER}/claude-opus-5-5` }, 'metro'))).toEqual([400, expect.stringContaining('not one of this organization') as unknown as string]);
-    expect(seen.map((s) => [s.model, s.key])).toEqual([['claude-opus-5-5', 'sk-ant-picked']]);
+    await (await ask({ authorization: `Bearer ${key.key}`, 'x-metro-model': `${PICKED}/claude-opus-5-9` }, 'metro')).text();
+    await (await ask({ authorization: `Bearer ${key.key}`, 'x-metro-model': `${PICKED}/claude-opus-5-9` }, 'metro-workers')).text();
+    expect(await errorOf(await ask({ authorization: `Bearer ${key.key}`, 'x-metro-model': `${OUTSIDE}/claude-opus-5-5` }, 'metro'))).toEqual([400, expect.stringContaining("not on an account this agent's Gateway route uses") as unknown as string]);
+    expect(seen.map((s) => [s.model, s.key])).toEqual([['claude-opus-5-9', 'sk-ant-picked'], ['claude-haiku-5-5', 'sk-ant-workers']]);
   });
 });

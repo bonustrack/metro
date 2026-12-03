@@ -6,17 +6,12 @@ import { GatewayError } from './forward.js';
 import { connectionOf, notReady, type ModelSetup, type Route } from './model-config.js';
 
 const MALFORMED = `metro gateway: ${CHAT_MODEL_HEADER} must name an account and a model as <account id>/<model id>.`;
-const NOT_OURS = "metro gateway: the model picked for this chat is not one of this organization's models (its account may have been removed from the Gateway page). Pick another model under the message box.";
+const NOT_OURS = "metro gateway: the model picked for this chat is not on an account this agent's Gateway route uses (the route may have changed). Pick another model under the message box.";
 
 function headerOf(req: IncomingMessage): string | null {
   const raw = req.headers[CHAT_MODEL_HEADER];
   if (raw === undefined) return null;
   return typeof raw === 'string' ? raw.trim() : '';
-}
-
-export function pickedConnection(req: IncomingMessage): string | null {
-  const text = headerOf(req);
-  return text === null ? null : (chatModelFromText(text)?.connection ?? null);
 }
 
 export function takeChatPick(req: IncomingMessage): ChatModel | null {

@@ -108,8 +108,8 @@ describe('the model a chat runs as', () => {
     const read = { settings: settings('connAAAAAAA', 'claude-sonnet-4-5'), failed: false, options: [{ id: 'claude-sonnet-4-5', name: 'Anthropic: Claude Sonnet 4.5', price: '', zdr: null }], optionsSettled: true };
     expect(chatModelView({ ...read, settings: undefined })).toEqual({ kind: 'pending' });
     expect(chatModelView({ ...read, options: undefined, optionsSettled: false })).toEqual({ kind: 'pending' });
-    expect(chatModelView(read)).toEqual({ kind: 'shown', label: 'Claude Sonnet 4.5', provider: 'anthropic' });
-    expect(chatModelView({ ...read, options: undefined })).toEqual({ kind: 'shown', label: 'claude-sonnet-4-5', provider: 'anthropic' });
+    expect(chatModelView(read)).toEqual({ kind: 'shown', label: 'Claude Sonnet 4.5', provider: 'anthropic', zdr: false });
+    expect(chatModelView({ ...read, options: undefined })).toEqual({ kind: 'shown', label: 'claude-sonnet-4-5', provider: 'anthropic', zdr: false });
   });
 
   test('shows nothing when the box does not answer or has no route', () => {

@@ -67,14 +67,14 @@ function MenuItems({ items, onClose }: { items: MenuItem[]; onClose: () => void 
   ));
 }
 
-function AnchoredPanel({ at, onClose, children }: { at: Placement | null; onClose: () => void; children: ReactNode }): ReactNode {
+function AnchoredPanel({ at, onClose, scroll = true, children }: { at: Placement | null; onClose: () => void; scroll?: boolean; children: ReactNode }): ReactNode {
   const { maxHeight, minWidth, ...edges } = at ?? { maxHeight: 0 };
   const position: ViewStyle = { position: 'absolute', ...edges, ...(minWidth === undefined ? {} : { minWidth }) };
   return (
     <Modal open={at !== null} onClose={onClose} animationType="none" backdropColor="transparent" fullBleedPanel>
       <Pressable accessible={false} onPress={onClose} style={StyleSheet.absoluteFill} {...dismissContextMenuProps(onClose)}>
         <Pressable accessible={false} onPress={(e) => { e.stopPropagation(); }} style={position}>
-          <DropdownMenu maxHeight={maxHeight}>{children}</DropdownMenu>
+          <DropdownMenu maxHeight={scroll ? maxHeight : undefined}>{children}</DropdownMenu>
         </Pressable>
       </Pressable>
     </Modal>
@@ -93,7 +93,7 @@ export function PointMenu({ at, items, onClose }: { at: ContextMenuPoint | null;
 
 interface DropdownProps {
   items?: MenuItem[];
-  menu?: (close: () => void) => ReactNode;
+  menu?: (close: () => void, room: number) => ReactNode;
   label: string;
   align?: 'start' | 'end';
   matchWidth?: boolean;
@@ -139,11 +139,29 @@ export function Dropdown({ items = [], menu, label, align = 'end', matchWidth = 
             accessibilityLabel={label} style={button.style} textStyle={button.textStyle} onPress={open} />
         )}
       </View>
-      <AnchoredPanel at={at} onClose={close}>
-        {menu === undefined ? <MenuItems items={items} onClose={close} /> : menu(close)}
+      <Panels at={at} sheet={sheet} items={items} menu={menu} room={viewport.height} close={close} />
+    </>
+  );
+}
+
+interface PanelsProps {
+  at: Placement | null;
+  sheet: boolean;
+  items: MenuItem[];
+  menu: DropdownProps['menu'];
+  room: number;
+  close: () => void;
+}
+
+function Panels({ at, sheet, items, menu, room, close }: PanelsProps): ReactNode {
+  const body = (height: number): ReactNode => (menu === undefined ? <MenuItems items={items} onClose={close} /> : menu(close, height));
+  return (
+    <>
+      <AnchoredPanel at={at} onClose={close} scroll={menu === undefined}>
+        {body(at?.maxHeight ?? 0)}
       </AnchoredPanel>
       <DropdownMenuSheet open={sheet} onClose={close} avoidKeyboard={menu !== undefined}>
-        {menu === undefined ? <MenuItems items={items} onClose={close} /> : menu(close)}
+        {body(room)}
       </DropdownMenuSheet>
     </>
   );

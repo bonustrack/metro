@@ -26,6 +26,10 @@ export class ChatHeaders {
     return this.current === (env.ANTHROPIC_CUSTOM_HEADERS ?? '') ? env : { ...env, ANTHROPIC_CUSTOM_HEADERS: this.current };
   }
 
+  differs(choice: ChatChoice): boolean {
+    return chatHeaders(this.base, choice) !== this.current;
+  }
+
   async follow(session: Pick<Query, 'applyFlagSettings'>, choice: ChatChoice): Promise<void> {
     const next = chatHeaders(this.base, choice);
     if (next === this.current) return;
