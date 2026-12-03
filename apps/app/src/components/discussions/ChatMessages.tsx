@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -16,8 +16,11 @@ import { dayWords, personOf, replyText, timeOf, tookWords } from '../../lib/chat
 import { copyText } from '../../lib/clipboard.js';
 import { logError } from '../../lib/log.js';
 import { Icon } from '../Icon.js';
+import { topTip } from '../shell/RailTip.js';
+import { useHover } from '../ui/hover.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
+import { WEB } from '../../lib/style.js';
 
 export interface AgentFace {
   name: string;
@@ -27,7 +30,12 @@ export interface AgentFace {
 
 const SENDING_OPACITY = 0.5;
 
-const styles = StyleSheet.create({ sending: { opacity: SENDING_OPACITY, pointerEvents: 'none' } });
+const styles = StyleSheet.create({
+  sending: { opacity: SENDING_OPACITY, pointerEvents: 'none' },
+  hidden: { opacity: 0, pointerEvents: 'none' },
+});
+
+const HOVER_ONLY = WEB && typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover)').matches;
 
 interface UserMessageProps {
   message: ChatMessage;
@@ -82,8 +90,9 @@ function CopyReply({ text }: { text: string }): ReactNode {
       })
       .catch(logError('chat copy'));
   };
+  const tip = topTip(copied ? 'Copied' : 'Copy');
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={copied ? 'Copied' : 'Copy reply'} hitSlop={8} onPress={copy}>
+    <Pressable accessibilityRole="button" accessibilityLabel={copied ? 'Copied' : 'Copy reply'} hitSlop={8} onPress={copy} onHoverIn={tip.onHoverIn} onHoverOut={tip.onHoverOut}>
       <Icon name={copied ? 'check' : 'copy'} size={ICON_SIZE.sm} color={palette.sub} />
     </Pressable>
   );
@@ -136,27 +145,30 @@ interface ReplyProps {
 }
 
 export function AgentReply({ agent, at, since = null, parts, live, settled, state, error, note, footer, onAnswer }: ReplyProps): ReactNode {
+  const [hovered, hover] = useHover();
   return (
-    <Row align="start" gap={10}>
-      <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />
-      <Column weight={1} minWidth={0} gap={2}>
-        <Row align="center" gap={8}>
-          <Text size="sm" fontWeight="semibold">{agent.name}</Text>
-          {at === undefined ? null : <Text size="3xs" color="secondary">{timeOf(at)}</Text>}
-        </Row>
-        <Column gap={6}>
-          <Column gap={12}>
-            {parts.map((part, index) => (
-              <PartView key={`${part.type}-${String(index)}`} part={part} live={live} settled={settled} onAnswer={onAnswer} />
-            ))}
-            {live ? <LiveMark since={since} /> : null}
-            <ReplyEnd state={settled ? state : null} error={error} />
-            {note}
+    <View onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
+      <Row align="start" gap={10}>
+        <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />
+        <Column weight={1} minWidth={0} gap={2}>
+          <Row align="center" gap={8}>
+            <Text size="sm" fontWeight="semibold">{agent.name}</Text>
+            {at === undefined ? null : <Text size="3xs" color="secondary">{timeOf(at)}</Text>}
+          </Row>
+          <Column gap={6}>
+            <Column gap={12}>
+              {parts.map((part, index) => (
+                <PartView key={`${part.type}-${String(index)}`} part={part} live={live} settled={settled} onAnswer={onAnswer} />
+              ))}
+              {live ? <LiveMark since={since} /> : null}
+              <ReplyEnd state={settled ? state : null} error={error} />
+              {note}
+            </Column>
+            {footer === undefined ? null : <View style={HOVER_ONLY && !hovered ? styles.hidden : undefined}>{footer}</View>}
           </Column>
-          {footer}
         </Column>
-      </Column>
-    </Row>
+      </Row>
+    </View>
   );
 }
 
