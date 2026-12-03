@@ -7,6 +7,7 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { TurnInput } from './chat-input.js';
 import { covers, NO_ANSWER, outcomeOf, Reply, type Outcome, type Revision, type Tagged } from './chat-reply.js';
 import { requestContent, type ChatRequest, type TurnRequest } from './chat-request.js';
+import { NO_SKILLS, sessionSkills, skillNamesOf, type SkillNames } from './chat-skills.js';
 import { chatOptions, kept, withEffortHeader } from './chat-turn.js';
 import { SessionTimers, type SessionTiming } from './chat-timers.js';
 import { WorkBook, type LiveWorker, type WorkerEnd } from './chat-work.js';
@@ -73,6 +74,7 @@ export class ChatSession {
   private closed = false;
   private ending = false;
   private shownWorkers = '[]';
+  private skills: SkillNames = NO_SKILLS;
 
   constructor(private readonly out: (line: SessionLine) => void, private readonly open: OpenSession = query, timing?: Partial<SessionTiming>) {
     this.book = new WorkBook(() => { this.workersChanged(); });
@@ -81,7 +83,7 @@ export class ChatSession {
 
   async run(cfg: RunnerConfig, request: ChatRequest, live = true): Promise<void> {
     const first = this.turnReply(request.id ?? '');
-    this.input = new TurnInput(this.message(requestContent(request), first));
+    this.input = new TurnInput();
     this.asking = first;
     const options = chatOptions(cfg, kept(cfg.claudeDir, cfg.cwd, request.resume), this.canUseTool, withEffortHeader(process.env, request.effort), chatServer(this.share, homedir()), live);
     const session = this.open({ prompt: this.input, options });
@@ -89,6 +91,7 @@ export class ChatSession {
     session.applyFlagSettings(allowedOnly(cfg.model)).catch((err: unknown) => {
       log.warn({ err: errMsg(err) }, 'chat: the session could not be held to the Gateway page model');
     });
+    this.sendFirst(session, request, first);
     let failure = ENDED_EARLY;
     try {
       for await (const message of session) {
@@ -138,6 +141,18 @@ export class ChatSession {
     if (note !== null && this.book.running.length > 0) this.openPost().parts.note(note);
     this.ending = true;
     this.shutdown(ENDED_EARLY);
+  }
+
+  private sendFirst(session: Query, request: ChatRequest, reply: Reply): void {
+    sessionSkills(session)
+      .then((skills) => {
+        this.skills = skills;
+        if (!this.closed) this.input?.push(this.message(requestContent(request, skills), reply));
+      })
+      .catch((err: unknown) => {
+        log.warn({ err: errMsg(err) }, 'chat: the first message could not be handed to the session');
+        this.shutdown(clip(errMsg(err), CHAT_ERROR_MAX));
+      });
   }
 
   readonly share = (file: SharedFile): boolean => {
@@ -200,6 +215,7 @@ export class ChatSession {
     if (message.subtype === 'init') this.turnStarted();
     else if (message.subtype === 'task_notification' && message.skip_transcript !== true && message.ambient !== true) this.timers.notice();
     else if (message.subtype === 'session_state_changed' && message.state === 'idle') this.turning = false;
+    else if (message.subtype === 'commands_changed') this.skills = skillNamesOf(message.commands);
   }
 
   private turnStarted(): void {
@@ -259,7 +275,7 @@ export class ChatSession {
     if (request === undefined) return;
     const reply = this.turnReply(request.id);
     this.asking = reply;
-    this.input.push(this.message(requestContent(request), reply));
+    this.input.push(this.message(requestContent(request, this.skills), reply));
   }
 
   private turnReply(id: string): Reply {
