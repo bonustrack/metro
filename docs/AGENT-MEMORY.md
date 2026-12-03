@@ -321,11 +321,14 @@ the memory on the box went:
 - **The move of the old auto-memory folder**: `agent-memory/old-folder.ts`, `routine-lock.ts`, most of
   `move.ts`, the session switch (`claude/session-switch.ts`, `switchStep`, the owed start) and the session
   hold (`claude/session-hold.ts`, `MEMORY_MOVING`, the chat 503 `CHAT_HELD`), and the agent-side reader
-  only the move used (`agent-user/agent-tree.ts`, `agent-runtime.ts`, `agent-async.ts`). Nothing reads
-  the old folder any more.
+  only the move used (`agent-user/agent-tree.ts`, `agent-runtime.ts`, and the move's helpers in
+  `agent-async.ts`). Nothing reads the old folder's notes any more; the box only checks whether it holds
+  any file (below).
 - **The not-moved modes**: the runner and every chat run Claude Code with
-  `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` always (`AUTO_MEMORY_OFF`), and the daemon always passes
-  `METRO_MEMORY_COPY` (the copy folder, made at start, 755). `metro memory` lost its Write and Edit mode,
+  `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` always (`AUTO_MEMORY_OFF`). The daemon passes `METRO_MEMORY_COPY`
+  only once Metro set the memory up (the copy folder itself is made at start, 755); without it the
+  prompt's `# Memory` section is one line saying there is no memory yet and the tools come once Metro
+  set it up (`NO_MEMORY`), never the rules for tools that are not listed. `metro memory` lost its Write and Edit mode,
   the ten folders it made and `settleWorkstreams`: it skips while the memory is not set up, as when Metro
   does not answer. The `memory` skill describes one mode; its previous hash is in `PRIOR_MEMORY`.
 - **On the page**: the box Memory pages (`BoxMemory`, the box note page and its Delete), the client's box
@@ -335,7 +338,22 @@ the memory on the box went:
 What a box does instead (**how a new box gets its memory**): every minute, once the agent is enrolled,
 `memory/sync` runs as before. When api.metro.box answers `moved: false` (it keeps no memory for this
 agent: a new box, or an agent row that was replaced), the daemon imports its copy, which is empty on a new
-box, at most every 10 minutes (`settle` in `agent-memory/move.ts`, which absorbed the step 2 repair). When
+box, at most every 10 minutes (`settle` in `agent-memory/move.ts`, which absorbed the step 2 repair). The
+import sends the notes found in the copy folder on disk, not the manifest, so a lost or damaged
+`memory-copy.json` never turns into an empty import.
+
+**A box that never ran beta.350's move holds** (review of #507): an update straight from an older version,
+an older disk image or an old AMI can still keep the agent's notes in the old folder with an empty copy.
+So a box that never recorded `moved` first checks, as the agent and at the same 10-minute pace, whether
+the old folder (`~/.claude/projects/<home project>/memory`, and `autoMemoryDirectory` when the agent's
+settings name one) holds any file: `treeStateAsAgent` in `agent-user/agent-async.ts`, `/bin/sh` with a
+fixed `PATH`, `find -P … ! -type d -print -quit` (no link followed, a link in place of the folder counts as
+holding, folders with no file in them do not, a time limit and an output cap; a failed check holds too).
+While it holds, nothing is imported and the memory stays not set up: one warning names the folder, the
+memory tools answer `OLD_MEMORY_LEFT` (the server still keeps notes in its old folder, contact Metro
+support: it needs beta.350, which moves that folder), `GET /api/claude/setup` answers `memoryHeld: true`,
+and the page's Memory tab says the same. The move itself does not come back. A box that recorded `moved`
+never checks: what a step 2 move left behind there is intended. When
 api.metro.box answers `moved: true` (after that import, or a box set up again for an agent whose memory
 Metro already keeps), the box records `moved` in `memory-move.json` (`{version: 1, moved, movedAt,
 folder}`; a record step 2 wrote is read as it is), lists the memory tools and tells a running session
@@ -346,12 +364,17 @@ agent moved to another organization keeps its copy and `moved`, as before.
 - **Export** reads the agent's live notes from api.metro.box (`gatherAgentMemory`, one read per note) and
   packs them under the project `metro` (`AGENT_NOTES`), never the box, so it works while the box is down.
 - **Restore** writes through api.metro.box as before. Notes under `metro` are the agent's; for a file
-  exported before (notes under Claude project ids) the box's `memoryMoved` project still says which ones
-  are. An agent whose memory Metro has not set up (a daemon older than beta.350 never imports) gets every
+  exported before (notes under Claude project ids) the box names its home project in `memoryProject` on
+  `GET /api/claude/projects`, folder or not (`fetchMemoryProject`; an older box's `memoryMoved` project
+  still counts). When the box or api.metro.box does not answer, the notes it concerns are named as not
+  imported with the reason and the rest of the import stands.
+- **A full sync never wipes the copy**: one unreadable entry of `memory-copy.json` drops only that entry
+  (and reads the copy again in full), and a full answer with no notes at all while the copy holds some
+  keeps the copy as it is, with one warning. An agent whose memory Metro has not set up (a daemon older than beta.350 never imports) gets every
   note refused with one plain sentence; the page's Memory tab says the same instead of reading the box.
-- **Kept on every box, untouched**: `~/.metro/memory-before-move/` (Metro's copy of the old folder, 700),
-  the agent's `~/memory-not-moved/`, and an old folder a step 2 cleanup had not finished. Whether to remove
-  them is an open question for Less.
+- **Kept on every box, and nothing deletes them** (Less, 2026-12-03): `~/.metro/memory-before-move/`
+  (Metro's copy of the old folder, 700), the agent's `~/memory-not-moved/`, and an old folder a step 2
+  cleanup had not finished.
 
 ## Not covered here
 
