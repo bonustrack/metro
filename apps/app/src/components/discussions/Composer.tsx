@@ -1,5 +1,5 @@
-import { Fragment, type ReactNode, useRef, useState } from 'react';
-import { StyleSheet, View, type NativeSyntheticEvent, type TextInputKeyPressEventData } from 'react-native';
+import { Fragment, type ReactNode, type RefObject, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View, type NativeSyntheticEvent, type TextInput, type TextInputKeyPressEventData } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
@@ -23,6 +23,7 @@ import { CENTER_SELF, webOnly, WEB } from '../../lib/style.js';
 
 const DOCKED = webOnly({ position: 'sticky', bottom: 0, zIndex: 3 });
 const FADE = 12;
+const TEXT_CURSOR = webOnly({ cursor: 'text' });
 const LINE = 23;
 const FIELD_X = 8;
 const FIELD_TOP = 4;
@@ -128,9 +129,10 @@ interface FieldProps {
   autoFocus: boolean;
   history: readonly string[];
   onEnter: () => void;
+  input: RefObject<TextInput | null>;
 }
 
-function Field({ rows, text, setText, placeholder, disabled, autoFocus, history, onEnter }: FieldProps): ReactNode {
+function Field({ rows, text, setText, placeholder, disabled, autoFocus, history, onEnter, input }: FieldProps): ReactNode {
   const tall = LINE * rows + FIELD_TOP + FIELD_BOTTOM;
   const palette = useKitPalette();
   const [placed, setPlaced] = useState(false);
@@ -154,6 +156,7 @@ function Field({ rows, text, setText, placeholder, disabled, autoFocus, history,
     <Column weight={1} minWidth={0} minHeight={tall} onLayout={() => { setPlaced(true); }}>
       {placed ? (
         <TextField
+          ref={input}
           value={text}
           onChangeText={setText}
           placeholder={placeholder}
@@ -188,6 +191,7 @@ interface BoxProps {
   attach: ReactNode;
   chips: ReactNode;
   inline: boolean;
+  onFocus: () => void;
 }
 
 function Stacked({ field, action, attach }: Pick<BoxProps, 'field' | 'action' | 'attach'>): ReactNode {
@@ -203,20 +207,22 @@ function Stacked({ field, action, attach }: Pick<BoxProps, 'field' | 'action' | 
   );
 }
 
-function Box({ field, action, attach, chips, inline }: BoxProps): ReactNode {
+function Box({ field, action, attach, chips, inline, onFocus }: BoxProps): ReactNode {
   const palette = useKitPalette();
   return (
-    <Column radius="sm" padding={{ x: 11, top: 10, bottom: 10 }} background={palette.border}>
-      {chips}
-      {inline ? (
-        <Row align="end" gap={8}>
-          {field}
-          <View style={styles.slot}>{action}</View>
-        </Row>
-      ) : (
-        <Stacked field={field} action={action} attach={attach} />
-      )}
-    </Column>
+    <Pressable accessible={false} onPress={onFocus} style={TEXT_CURSOR}>
+      <Column radius="sm" padding={{ x: 11, top: 10, bottom: 10 }} background={palette.border}>
+        {chips}
+        {inline ? (
+          <Row align="end" gap={8}>
+            {field}
+            <View style={styles.slot}>{action}</View>
+          </Row>
+        ) : (
+          <Stacked field={field} action={action} attach={attach} />
+        )}
+      </Column>
+    </Pressable>
   );
 }
 
@@ -358,14 +364,16 @@ export function Composer(props: ComposerProps): ReactNode {
     sending.start({ text, files }, () => onSend(text.trim(), files));
   };
   const buttons = attach ? <AttachButtons disabled={sending.busy} onPick={picked.pick} /> : null;
+  const input = useRef<TextInput | null>(null);
   return (
     <Frame docked={docked} inset={insets.bottom} notes={<Notes refused={picked.refused} failed={sending.failed} />} footer={<Under buttons={buttons} footer={props.footer} />}>
       <Box
-        field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} history={props.history ?? NO_HISTORY} onEnter={send} />}
+        field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} history={props.history ?? NO_HISTORY} onEnter={send} input={input} />}
         action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
         attach={docked ? null : buttons}
         chips={<PickedChips files={files} onRemove={picked.remove} />}
         inline={docked}
+        onFocus={() => { input.current?.focus(); }}
       />
     </Frame>
   );

@@ -38,7 +38,7 @@ import { dockState, noteKind, replyGoing, type LiveTurn } from '../../lib/chat-t
 import { go } from '../../lib/nav.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
-import { CENTER_SELF, SHRINK, webOnly } from '../../lib/style.js';
+import { CENTER_SELF, SHRINK, WEB, webOnly } from '../../lib/style.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { AVATAR_SIZE, CHAT_BAR_PAD, CHAT_TOP_BAR, CHAT_WIDTH, PHONE_PAD } from '../ui/sizes.js';
 
@@ -166,6 +166,7 @@ function Dock({ chat, agent, talk, gate, onSend }: DockProps): ReactNode {
       locked={gate.kind === 'wait'}
       blocked={gate.kind === 'closed' ? gate.why : null}
       docked
+      autoFocus={WEB}
       attach={gate.kind === 'open' && filesAllowed(status)}
       history={ownTexts(talk.shown.messages, me)}
       draft={{ read: () => draftOf(me, chat), keep: (text) => { keepDraft(me, chat, text); } }}
