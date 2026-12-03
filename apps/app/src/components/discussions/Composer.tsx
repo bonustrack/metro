@@ -13,6 +13,7 @@ import { Icon } from '../Icon.js';
 import { GradientFade } from '../ui/GradientFade.js';
 import { CHAT_LINE, CHAT_WIDTH, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { AttachButtons, AttachPlaceholder, PickedChips } from './ComposerFiles.js';
+import { SkillMenuAnchor, useSkillMenu, type SkillMenu } from './ComposerSkills.js';
 import { addPicked, type PickedFile } from '../../lib/chat-files.js';
 import { composerAction } from '../../lib/chat-order.js';
 import { sendDraft, type Draft } from '../../lib/chat-outbox.js';
@@ -58,6 +59,7 @@ interface ComposerProps {
   sendWhileAnswering?: boolean;
   history?: readonly string[];
   draft?: { read: () => string; keep: (text: string) => void };
+  skillsOf?: string | null;
 }
 
 const plainEnter = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean => {
@@ -134,9 +136,10 @@ interface FieldProps {
   history: readonly string[];
   onEnter: () => void;
   input: RefObject<TextInput | null>;
+  menu: SkillMenu;
 }
 
-function Field({ rows, centered, text, setText, placeholder, disabled, autoFocus, history, onEnter, input }: FieldProps): ReactNode {
+function Field({ rows, centered, text, setText, placeholder, disabled, autoFocus, history, onEnter, input, menu }: FieldProps): ReactNode {
   const top = centered ? INLINE_PAD : FIELD_TOP;
   const bottom = centered ? INLINE_PAD : FIELD_BOTTOM;
   const tall = LINE * rows + top + bottom;
@@ -154,7 +157,7 @@ function Field({ rows, centered, text, setText, placeholder, disabled, autoFocus
     return true;
   };
   const keys = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): void => {
-    if (browse(event) || !plainEnter(event)) return;
+    if (menu.onKey(event) || browse(event) || !plainEnter(event)) return;
     event.preventDefault();
     onEnter();
   };
@@ -184,6 +187,8 @@ function Field({ rows, centered, text, setText, placeholder, disabled, autoFocus
           disabled={disabled}
           autoFocus={autoFocus}
           onKeyPress={keys}
+          selection={menu.selection}
+          onSelectionChange={menu.onSelection}
           {...FIELD}
         />
       ) : null}
@@ -371,16 +376,19 @@ export function Composer(props: ComposerProps): ReactNode {
   };
   const buttons = props.pending === true ? <AttachPlaceholder /> : attach ? <AttachButtons disabled={sending.busy} onPick={picked.pick} /> : null;
   const input = useRef<TextInput | null>(null);
+  const menu = useSkillMenu(props.skillsOf ?? null, text, setText, input);
   return (
     <Frame docked={docked} inset={insets.bottom} notes={<Notes refused={picked.refused} failed={sending.failed} />} footer={<Under buttons={buttons} footer={props.footer} />}>
-      <Box
-        field={<Field rows={props.rows ?? 1} centered={docked} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} history={props.history ?? NO_HISTORY} onEnter={send} input={input} />}
-        action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
-        attach={docked ? null : buttons}
-        chips={<PickedChips files={files} onRemove={picked.remove} />}
-        inline={docked}
-        onFocus={() => { input.current?.focus(); }}
-      />
+      <SkillMenuAnchor menu={menu}>
+        <Box
+          field={<Field rows={props.rows ?? 1} centered={docked} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}
+          action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
+          attach={docked ? null : buttons}
+          chips={<PickedChips files={files} onRemove={picked.remove} />}
+          inline={docked}
+          onFocus={() => { input.current?.focus(); }}
+        />
+      </SkillMenuAnchor>
     </Frame>
   );
 }

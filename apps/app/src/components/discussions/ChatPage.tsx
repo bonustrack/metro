@@ -163,6 +163,7 @@ function Dock({ chat, agent, talk, gate, onSend }: DockProps): ReactNode {
       attach={gate.kind === 'open' && filesAllowed(status)}
       history={ownTexts(talk.shown.messages, me)}
       draft={{ read: () => draftOf(me, chat), keep: (text) => { keepDraft(me, chat, text); } }}
+      skillsOf={gate.kind === 'open' ? talk.host : null}
       onSend={onSend}
       onStop={stoppable ? reply.stop : undefined}
       stopping={reply.stopping}
