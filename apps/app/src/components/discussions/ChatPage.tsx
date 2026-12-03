@@ -96,7 +96,7 @@ function LiveNote({ live, last, count, stopError, onRetry }: NoteProps): ReactNo
 const TOP_BAR = webOnly({ position: 'sticky', top: 0, zIndex: 3 });
 const FILL = webOnly({ minHeight: '100vh' });
 const BELOW_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BAR)}px)` });
-const INTRO_AVATAR = 64;
+const MESSAGE_GAP = 24;
 const SIDE_KEY = 'metro.chat.side';
 
 const titleOf = (chat: Chat): string => (chat.title === '' ? 'Chat' : chat.title);
@@ -134,15 +134,6 @@ function TopBar({ chat, agent, worker, sideOpen, onSide }: TopBarProps): ReactNo
         <RoundButton ghost label={sideOpen ? 'Hide details' : 'Show details'} icon="sidebar" onPress={onSide} />
         <ChatMenu chat={chat} />
       </Row>
-    </Column>
-  );
-}
-
-function Intro({ chat, agent }: { chat: Chat; agent: AgentFace }): ReactNode {
-  return (
-    <Column gap={14} padding={{ bottom: 12 }}>
-      <AgentAvatar seed={agent.seed} src={agent.avatar} size={INTRO_AVATAR} />
-      <Text size="2xl" fontWeight="semibold" selectable>{titleOf(chat)}</Text>
     </Column>
   );
 }
@@ -224,7 +215,6 @@ function Center({ page, talk, worker, agent }: CenterProps): ReactNode {
   if (worker !== undefined) return <WorkerBody chat={page.chat.id} worker={worker} workers={workers} live={watched ? reply.live : null} agent={agent} />;
   return (
     <Fragment>
-      <Intro chat={page.chat} agent={agent} />
       <Thread messages={shown.messages} keyOf={shown.keyOf} people={page.people} agent={agent} live={watched ? <LiveReplyRow agent={agent} talk={talk} /> : null} liveAfter={talk.liveAfter} onAnswer={actions.answer} />
       {post === null ? null : <LivePostRow agent={agent} post={post} onAnswer={actions.answerPost} />}
     </Fragment>
@@ -264,7 +254,7 @@ function ChatLayout({ narrow, sideOpen, top, main, dock, sidebar }: LayoutProps)
             <SidebarBody {...sidebar} />
           ) : (
             <Fragment>
-              <Column weight={1} gap={12} width="100%" maxWidth={CHAT_WIDTH + 2 * GUTTER} padding={{ x: GUTTER, top: 24, bottom: 24 }} style={CENTER_SELF}>
+              <Column weight={1} gap={MESSAGE_GAP} width="100%" maxWidth={CHAT_WIDTH + 2 * GUTTER} padding={{ x: GUTTER, top: 24, bottom: 24 }} style={CENTER_SELF}>
                 {main}
               </Column>
               {dock}

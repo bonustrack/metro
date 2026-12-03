@@ -92,7 +92,7 @@ function CopyReply({ text }: { text: string }): ReactNode {
 function ReplyFooter({ text, took }: { text: string; took: number | null }): ReactNode {
   if (text === '' && took === null) return null;
   return (
-    <Row align="center" gap={14} padding={{ bottom: 8 }}>
+    <Row align="center" gap={14}>
       {text === '' ? null : <CopyReply text={text} />}
       {took === null ? null : <Text size="xs" color="secondary">{tookWords(took)}</Text>}
     </Row>
