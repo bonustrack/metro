@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { HookCallback, Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import { CONNECTOR_CALL } from '../src/chat-askers.ts';
+const CONNECTOR_CALL = 'mcp__metro__tool_call';
 import type { ChatPart } from '@metro-labs/core/chat';
 import { ChatSession, singleReply, type SessionLine } from '../src/chat-session.ts';
 import { runnerConfig } from '../src/config.ts';
@@ -110,7 +110,7 @@ function harness(timing: Record<string, number> = {}) {
   };
   const signal = new AbortController().signal;
   const before = (tool: string, id: string, agent?: string): Promise<unknown> => {
-    const matcher = (opened?.hooks?.PreToolUse ?? []).find((entry) => (tool === CONNECTOR_CALL ? entry.matcher === CONNECTOR_CALL : entry.matcher === 'Agent|Task'));
+    const matcher = (opened?.hooks?.PreToolUse ?? []).find((entry) => (tool.startsWith('mcp__metro__') ? entry.matcher === 'mcp__metro__.*' : entry.matcher?.split('|').includes(tool)));
     const hook: HookCallback | undefined = matcher?.hooks[0];
     if (hook === undefined) throw new Error(`no hook for ${tool}`);
     return hook({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { prompt: 'p' }, tool_use_id: id, session_id: 's', transcript_path: '', cwd: '', ...(agent === undefined ? {} : { agent_id: agent }) } as never, id, { signal });
@@ -407,6 +407,32 @@ describe('a connector call is tied to the person whose message it works for', ()
     await h.before(CONNECTOR_CALL, 'call_post');
     s.send(result(null), state('idle'));
     expect([h.asked('call_m1'), h.asked('call_m2'), h.asked('call_w1'), h.asked('call_w2'), h.asked('call_post')]).toEqual([['m1'], ['m2'], ['m1'], ['m1'], ['m1']]);
+    h.session.end();
+    await h.running;
+  });
+
+  test('a post names only the person whose worker it reports on, never someone whose worker inside a worker ended earlier', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.send(state('running'), lifecycle(s.uuid(0)), agentCall('tool_a'));
+    await until(() => h.parts('m1').some((part) => part.type === 'tool'), 'the worker call');
+    await h.before('Agent', 'tool_a');
+    s.send(started('wA', 'tool_a'), level(['wA', 'local_agent']), toolResult('tool_a', LAUNCHED), text('Started.'), result([s.uuid(0)]), state('idle'));
+    await until(() => h.done('m1') !== undefined, 'the first reply');
+    await h.before('Agent', 'tool_inner', 'wA');
+    s.send(started('wInner', 'tool_inner'), ended('wInner', 'tool_inner', 'completed'));
+    h.session.turn(ask('m2', 'Start mine'));
+    await until(() => s.inputs.length === 2, 'the second message');
+    s.send(state('running'), lifecycle(s.uuid(1)), agentCall('tool_b'));
+    await until(() => h.parts('m2').some((part) => part.type === 'tool'), 'the second worker call');
+    await h.before('Agent', 'tool_b');
+    s.send(started('wB', 'tool_b'), toolResult('tool_b', LAUNCHED), text('Started yours.'), result([s.uuid(1)]), state('idle'));
+    await until(() => h.done('m2') !== undefined, 'the second reply');
+    s.send(ended('wB', 'tool_b', 'completed'), state('running'), text('Your worker is done.'));
+    await until(() => h.posts().length === 1, 'the post');
+    await h.before(CONNECTOR_CALL, 'call_post_b');
+    s.send(result(null), state('idle'));
+    expect(h.asked('call_post_b')).toEqual(['m2']);
     h.session.end();
     await h.running;
   });

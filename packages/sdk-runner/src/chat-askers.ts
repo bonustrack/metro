@@ -1,8 +1,10 @@
 import type { HookCallback, HookInput, HookJSONOutput, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 
-export const CONNECTOR_CALL = 'mcp__metro__tool_call';
+export const METRO_TOOLS = 'mcp__metro__.*';
+export const STARTERS = 'SendMessage|Bash';
 
-const WORKER_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task']);
+const METRO_PREFIX = 'mcp__metro__';
+const OWNED_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task', 'SendMessage', 'Bash']);
 const WAIT_MS = 2_000;
 const STEP_MS = 25;
 const KEPT_MAX = 2_000;
@@ -15,8 +17,12 @@ export interface CallLine {
 
 const later = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
 
+type System = Extract<SDKMessage, { type: 'system' }>;
+
 export class ChatAskers {
   private readonly owners = new Map<string, readonly string[]>();
+  private readonly mainTools = new Set<string>();
+  private readonly mainTasks = new Set<string>();
   private readonly reported = new Set<string>();
 
   constructor(
@@ -27,11 +33,8 @@ export class ChatAskers {
 
   observe(message: SDKMessage): string[] {
     if (message.type !== 'system') return [];
-    if (message.subtype === 'task_started' && message.tool_use_id !== undefined) this.keep(message.task_id, this.ownersOfTool(message.tool_use_id));
-    if (message.subtype !== 'task_notification') return [];
-    const ended = [...(this.owners.get(message.task_id) ?? this.ownersOfTool(message.tool_use_id))];
-    for (const owner of ended) this.reported.add(owner);
-    return ended;
+    if (message.subtype === 'task_started') this.started(message);
+    return message.subtype === 'task_notification' ? this.ended(message.task_id) : [];
   }
 
   takeReported(): string[] {
@@ -41,11 +44,13 @@ export class ChatAskers {
   }
 
   readonly hook: HookCallback = async (input) => {
-    if (input.hook_event_name !== 'PreToolUse' || (!WORKER_TOOLS.has(input.tool_name) && input.tool_name !== CONNECTOR_CALL)) return {};
+    if (input.hook_event_name !== 'PreToolUse') return {};
+    const metro = input.tool_name.startsWith(METRO_PREFIX);
+    if (!metro && !OWNED_TOOLS.has(input.tool_name)) return {};
     await later(0);
     const owners = await this.ownersOf(input);
-    if (input.tool_name === CONNECTOR_CALL) this.out({ t: 'call', id: input.tool_use_id, of: owners });
-    else this.keep(input.tool_use_id, owners);
+    if (metro) this.out({ t: 'call', id: input.tool_use_id, of: owners });
+    else this.toolOwned(input.tool_use_id, owners, input.agent_id === undefined);
     return {};
   };
 
@@ -56,15 +61,33 @@ export class ChatAskers {
     };
   }
 
+  private started(message: Extract<System, { subtype: 'task_started' }>): void {
+    const tool = message.tool_use_id;
+    const owners = tool === undefined ? undefined : this.owners.get(tool);
+    if (owners !== undefined) this.keep(message.task_id, owners);
+    else if (!this.owners.has(message.task_id)) this.keep(message.task_id, []);
+    if (tool !== undefined && this.mainTools.has(tool)) this.mainTasks.add(message.task_id);
+    else if (owners !== undefined) this.mainTasks.delete(message.task_id);
+  }
+
+  private ended(task: string): string[] {
+    if (!this.mainTasks.delete(task)) return [];
+    const owners = [...(this.owners.get(task) ?? [])];
+    for (const owner of owners) this.reported.add(owner);
+    return owners;
+  }
+
+  private toolOwned(tool: string, owners: readonly string[], main: boolean): void {
+    this.keep(tool, owners);
+    if (main) this.mainTools.add(tool);
+    while (this.mainTools.size > KEPT_MAX) this.mainTools.delete(this.mainTools.values().next().value ?? tool);
+  }
+
   private async ownersOf(input: HookInput): Promise<string[]> {
     const agent = input.agent_id;
     if (agent === undefined) return [...this.main()];
     for (let waited = 0; !this.owners.has(agent) && waited < this.waitMs; waited += STEP_MS) await later(STEP_MS);
     return [...(this.owners.get(agent) ?? [])];
-  }
-
-  private ownersOfTool(tool: string | undefined): readonly string[] {
-    return tool === undefined ? [] : (this.owners.get(tool) ?? []);
   }
 
   private keep(key: string, owners: readonly string[]): void {
