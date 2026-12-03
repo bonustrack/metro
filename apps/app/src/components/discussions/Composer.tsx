@@ -302,7 +302,7 @@ function Frame({ docked, inset, notes, footer, children }: FrameProps): ReactNod
       </Column>
     );
   return (
-    <Column padding={{ top: 6 }} background={palette.bg} style={DOCKED}>
+    <Column background={palette.bg} style={DOCKED}>
       <View style={styles.fade}>
         <GradientFade color={palette.bg} height={FADE} solid="bottom" />
       </View>
