@@ -142,6 +142,7 @@ export interface CallAnswer {
   content: { type: string; text?: string }[];
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
+  _meta?: Record<string, unknown>;
 }
 
 export async function callTool(app: TestApp, token: string, name: string, args: unknown): Promise<CallAnswer> {

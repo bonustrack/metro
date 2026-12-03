@@ -21,6 +21,7 @@ export const TOOL_CALL_EXAMPLE = '{"calls":[{"tool":"notion.search","arguments":
 const EXPECTED = ` Expected: ${TOOL_CALL_EXAMPLE}, with names as tool_search returns them.`;
 export const MCP_TOKEN_RE = /^mcp_[A-Za-z0-9_-]{43}$/;
 export const MCP_CHAT_META = 'box.metro/chat';
+export const MCP_APPROVALS_META = 'box.metro/approvals';
 export const CHAT_ASKERS_MAX = 20;
 
 export type McpErrorCode = 'blocked' | 'needs_approval' | 'denied' | 'not_found' | 'signin' | 'unavailable' | 'vendor_error' | 'invalid';
@@ -84,6 +85,14 @@ export function chatAskersOf(params: unknown): string[] | null {
   const users: unknown[] = isRecord(meta) && Array.isArray(meta.users) ? meta.users : [];
   const named = users.filter((user): user is string => typeof user === 'string' && CHAT_USER_RE.test(user));
   return named.length === users.length && named.length <= CHAT_ASKERS_MAX ? [...new Set(named)] : [];
+}
+
+export const approvalsMeta = (ids: readonly string[]): Record<string, unknown> => ({ [MCP_APPROVALS_META]: [...ids] });
+
+export function approvalIdsOf(result: unknown): string[] | null {
+  const ids = isRecord(result) && isRecord(result._meta) ? result._meta[MCP_APPROVALS_META] : undefined;
+  if (!Array.isArray(ids)) return null;
+  return ids.filter((id): id is string => typeof id === 'string' && APPROVAL_ID_RE.test(id)).slice(0, MCP_CALLS_MAX);
 }
 
 export function mcpCallsOf(raw: unknown): McpCall[] {

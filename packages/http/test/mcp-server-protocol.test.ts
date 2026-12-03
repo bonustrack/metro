@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { connectorKeys } from '@metro-labs/core/connector-keys';
-import { chatAskersOf, chatCallMeta, MCP_CALLS_MAX, MCP_FIND_MAX, MCP_TOKEN_RE, mcpAnswerOf, mcpApprovalsOf, mcpCallsOf, mcpFindRequestOf, mcpTokenHashOf, splitMcpTool } from '../src/mcp-server-protocol.ts';
+import { approvalIdsOf, approvalsMeta, chatAskersOf, chatCallMeta, MCP_CALLS_MAX, MCP_FIND_MAX, MCP_TOKEN_RE, mcpAnswerOf, mcpApprovalsOf, mcpCallsOf, mcpFindRequestOf, mcpTokenHashOf, splitMcpTool } from '../src/mcp-server-protocol.ts';
 
 describe('the mcp.metro.box protocol', () => {
   test('tool names are <connector key>.<tool>', () => {
@@ -73,5 +73,14 @@ describe('who asked for a chat call', () => {
     expect(chatAskersOf({ _meta: chatCallMeta([]) })).toEqual([]);
     for (const bad of [null, 'user_01ALICE', { users: 'user_01ALICE' }, { users: ['../x'] }, { users: ['user_01ALICE', 7] }, { users: Array.from({ length: 21 }, (_, i) => `user_${String(i)}`) }])
       expect(chatAskersOf({ _meta: { 'box.metro/chat': bad } })).toEqual([]);
+  });
+});
+
+describe('the approvals a tool_call answer names', () => {
+  test('are read from its metadata; an answer without the list is an older server', () => {
+    expect(approvalIdsOf({ content: [], _meta: approvalsMeta(['abcde', 'bcdef']) })).toEqual(['abcde', 'bcdef']);
+    expect(approvalIdsOf({ content: [], _meta: approvalsMeta([]) })).toEqual([]);
+    expect(approvalIdsOf({ content: [] })).toBeNull();
+    expect(approvalIdsOf({ content: [], _meta: { 'box.metro/approvals': ['ABCDE', 7, 'abcde'] } })).toEqual(['abcde']);
   });
 });

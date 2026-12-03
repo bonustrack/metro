@@ -145,6 +145,13 @@ describe('an approval asked from a metro.box chat notifies only the person who a
     }
   });
 
+  test('every tool_call answer names the approvals it asked for, so a box can tie each one to its exact call', async () => {
+    const asked = await askFromChat({ page_id: 'm1' }, ['user_01ALICE']);
+    expect(asked._meta).toEqual({ 'box.metro/approvals': [approvalOf(texts(asked).join('\n'))] });
+    const ran = await callTool(app, agent.token, 'tool_call', { calls: [{ tool: 'notion.nope', arguments: {} }] });
+    expect(ran._meta).toEqual({ 'box.metro/approvals': [] });
+  });
+
   test('an access key cannot name an audience: its approval still goes to every member', async () => {
     const made = await createAgentToken(held.db, { owner: OWNER, agent: 'agent000001', label: 'Laptop', createdBy: 'user_01TEST', now: Date.now() });
     const id = approvalOf(texts(await askFromChat({ page_id: 'k1' }, ['user_01ALICE'], made.token)).join('\n'));
