@@ -153,13 +153,18 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   it makes and a connector approval its `tool_call` causes are listed on `GET /api/approvals` but
   posted in no chat network and never told to the agent's own session (see
   `docs/rules/TOOL-POLICIES.md`).
-- **A connector approval a chat asks for is the asker's only** (Less, 2026-12-04): it is listed,
-  answered and notified only for the person whose message the call works for, never for other
-  members or admins (404 `no such approval`, as for an unknown id). `metro chat` names the message
-  for each `tool_call` (`{t: 'call', id, of}`, keyed by Claude Code's tool use id; workers and posts
-  included), the box turns it into that message's author (the send ticket's `author`, which Try again
-  keeps) and forwards the people to mcp.metro.box with the call. When Metro cannot tell who it is, it
-  is shown to nobody and the expiry denies it. Details in `docs/rules/TOOL-POLICIES.md`.
+- **An approval a chat asks for is the asker's only** (Less, 2026-12-04; connector and channel
+  alike): it is listed, answered and notified only for the person whose message the call works for,
+  never for other members or admins (404 `no such approval`, as for an unknown id). `metro chat`
+  names the message for each metro tool call (`{t: 'call', id, of}`, keyed by Claude Code's tool use
+  id; workers, resumed workers and posts included), the box turns it into that message's author (the
+  send ticket's `author`, which Try again keeps), and mcp.metro.box notifies only them. When Metro
+  cannot tell who it is (or a call works for two people), it is shown to nobody and the expiry
+  denies it. Details in `docs/rules/TOOL-POLICIES.md`.
+- **What stays visible in a shared chat**: only the card and the answer are private. The tool row in
+  the reply or post still shows every chat member the `tool_call` (or `send`) arguments and its
+  `needs_approval` answer with the approval id and link, and so does the worker page for a worker's
+  call; the link answers `no such approval` to anyone but the asker.
 - Live state lives in memory only (`chat/turn.ts`): the parts, the last 4,000 events, the result,
   and whether api.metro.box took the reply (`delivery`: `pending`, `saved`, `failed`). **Saving is
   retried for 10 minutes** with a pause from 3 s doubling to 60 s; a refusal that cannot change (a 4xx
@@ -609,9 +614,9 @@ A chat runs as the agent, with the agent's tools, on the agent's box. Its transc
 agent's home: an admin with the Terminal or Files can read it, the agent can read it when someone asks
 it to in another conversation, and the daily memory routine may file facts from it into the agent's
 memory, which members can read. Private means other members do not see the chat on metro.box. A
-connector approval the chat's work asks for is the asker's only (since 2026-12-04), but a channel
-Ask it makes (a `send` under Ask, say) still waits on the agent's Home like any other approval, with
-its tool and every argument, for every member: anyone in the organization can answer it there.
+connector or channel approval the chat's work asks for is the asker's only (since 2026-12-04), but
+in a shared chat the tool row with its arguments and the approval link stays visible to every chat
+member (see the turn on the box above).
 
 ## Local test
 

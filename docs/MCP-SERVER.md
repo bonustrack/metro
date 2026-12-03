@@ -129,7 +129,9 @@ The daemon applies no station policy to the two tools.
   `docs/rules/HTTP-API.md`). A call a box's daemon forwards from a metro.box chat carries who
   asked (`_meta["box.metro/chat"] = {users}`, read only from a box's own token): the row then
   keeps them as its `audience` and only they are notified, and an empty or malformed list
-  queues nothing (2026-12-04, `docs/rules/TOOL-POLICIES.md`). The same call asked again reuses its pending id and writes
+  queues nothing (2026-12-04, `docs/rules/TOOL-POLICIES.md`). Every `tool_call` answer also names
+  the approvals it asked for (`_meta["box.metro/approvals"]`), so a box matches each approval to the
+  exact call that caused it. The same call asked again reuses its pending id and writes
   nothing; the row never holds the arguments or the preview. The write happens after the
   answer is decided and is never waited for, so the agent gets `needs_approval` at the same
   speed, and a failed write is one warning. **mcp.metro.box never calls Expo and never reads
