@@ -15,7 +15,7 @@ import { primaryRoute, setupNotReady, type ModelSetup } from '@metro-labs/infere
 import { effectiveSetup } from '../gateway/effective.js';
 import { inSessionScope } from './memory.js';
 import { runningAsRoot } from '../metro-user/privilege.js';
-import { runCommand, type RunLimits } from '../agent-user/agent-async.js';
+import { AgentTimeout, runCommand, type RunLimits } from '../agent-user/agent-async.js';
 import { agentUser, agentUserMissing, agentViewDir, asAgent, asAgentSession, claudeHome, tmuxBin } from '../agent-user/user.js';
 import { memoryCopyEnv } from '../agent-memory/agent-memory.js';
 import { sessionHold } from './session-hold.js';
@@ -111,7 +111,8 @@ async function tmuxOk(deps: SessionDeps, args: string[]): Promise<boolean> {
   try {
     return (await runCommand(asAgent(tmuxOf(deps), args), 'tmux', tmuxLimits(deps))).status === 0;
   } catch (err) {
-    log.warn({ err: errMsg(err), command: args[0] }, 'claude-session: tmux did not answer');
+    if (err instanceof AgentTimeout) log.warn({ err: errMsg(err), command: args[0] }, 'claude-session: tmux did not answer in time');
+    else log.debug({ err: errMsg(err), command: args[0] }, 'claude-session: tmux could not run');
     return false;
   }
 }
