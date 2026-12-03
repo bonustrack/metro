@@ -16,16 +16,9 @@ import type { AgentFace } from './ChatMessages.js';
 import { ChatFileContext } from './ChatFiles.js';
 import { PartView } from './ChatParts.js';
 import { useBoxStatus } from '../../lib/chat-queries.js';
-import { stepsAllowed, WORKER_WORDS, type ChatWorker, type WorkerState } from '../../lib/chat-workers.js';
+import { stepsAllowed, WORKER_WORDS, type ChatWorker } from '../../lib/chat-workers.js';
 import { go } from '../../lib/nav.js';
 import { queryError } from '../../lib/queries.js';
-
-export function WorkerMark({ state }: { state: WorkerState }): ReactNode {
-  const palette = useKitPalette();
-  if (state === 'working') return <Spinner color={palette.sub} />;
-  if (state === 'done') return <Icon name="check" size={ICON_SIZE.sm} color={palette.sub} />;
-  return <Icon name={state === 'failed' ? 'exclamationCircle' : 'close'} size={ICON_SIZE.sm} color={state === 'failed' ? palette.danger : palette.sub} />;
-}
 
 function WorkerFace(): ReactNode {
   const palette = useKitPalette();

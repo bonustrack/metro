@@ -17,7 +17,8 @@ import { Spinner } from '../Spinner.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { AgentReply, Thread, type AgentFace } from './ChatMessages.js';
-import { lastOwnText } from '../../lib/chat-words.js';
+import { draftOf, keepDraft } from '../../lib/chat-drafts.js';
+import { ownTexts } from '../../lib/chat-recall.js';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { ChatMenu } from './ChatMenu.js';
 import { ChatSidebar, SidebarBody, type SidebarProps } from './ChatSidebar.js';
@@ -144,13 +145,15 @@ function Intro({ chat, agent }: { chat: Chat; agent: AgentFace }): ReactNode {
 }
 
 interface DockProps {
+  chat: string;
   agent: AgentFace;
   talk: Conversation;
   gate: ChatGate;
   onSend: (text: string, files: PickedFile[]) => Promise<void>;
 }
 
-function Dock({ agent, talk, gate, onSend }: DockProps): ReactNode {
+function Dock({ chat, agent, talk, gate, onSend }: DockProps): ReactNode {
+  const me = activeAccount()?.user.id ?? null;
   const { reply, watched, queue, status } = talk;
   const { waiting, stoppable } = dockState(reply.live, watched, queue);
   return (
@@ -161,7 +164,8 @@ function Dock({ agent, talk, gate, onSend }: DockProps): ReactNode {
       blocked={gate.kind === 'closed' ? gate.why : null}
       docked
       attach={gate.kind === 'open' && filesAllowed(status)}
-      recall={lastOwnText(talk.shown.messages, activeAccount()?.user.id ?? null)}
+      history={ownTexts(talk.shown.messages, me)}
+      draft={{ read: () => draftOf(me, chat), keep: (text) => { keepDraft(me, chat, text); } }}
       onSend={onSend}
       onStop={stoppable ? reply.stop : undefined}
       stopping={reply.stopping}
@@ -262,7 +266,7 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   useStickToBottom(`${worker ?? ''}:${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}`);
   const top = <TopBar chat={chat} agent={agent} worker={workerHeading(worker, workers)} sideOpen={sideOpen} onSide={toggleSide} />;
   const main = <Center page={page} talk={talk} worker={worker} agent={agent} />;
-  const dock = worker === undefined ? <Dock agent={agent} talk={talk} gate={chatGate(server, status)} onSend={actions.send} /> : null;
+  const dock = worker === undefined ? <Dock chat={chat.id} agent={agent} talk={talk} gate={chatGate(server, status)} onSend={actions.send} /> : null;
   const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, host, status };
   return (
     <ChatBoxContext.Provider value={{ host, agent: chat.agent, live: status?.state === 'live', decide: actions.decide }}>

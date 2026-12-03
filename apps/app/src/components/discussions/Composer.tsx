@@ -15,6 +15,7 @@ import { AttachButtons, PickedChips } from './ComposerFiles.js';
 import { addPicked, type PickedFile } from '../../lib/chat-files.js';
 import { composerAction } from '../../lib/chat-order.js';
 import { sendDraft, type Draft } from '../../lib/chat-outbox.js';
+import { NO_RECALL, recallStep, type Recall, type RecallKey } from '../../lib/chat-recall.js';
 import { pickChatFiles, releasePicked, usePastedFiles, type PickSource } from '../../lib/chat-pick.js';
 import { queryError } from '../../lib/queries.js';
 import { webOnly, WEB } from '../../lib/style.js';
@@ -44,7 +45,8 @@ interface ComposerProps {
   onStop?: () => void;
   stopping?: boolean;
   sendWhileAnswering?: boolean;
-  recall?: string | null;
+  history?: readonly string[];
+  draft?: { read: () => string; keep: (text: string) => void };
 }
 
 const plainEnter = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean => {
@@ -52,11 +54,27 @@ const plainEnter = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): bo
   return WEB && native.key === 'Enter' && native.shiftKey !== true && native.isComposing !== true;
 };
 
-const recallKey = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean => {
-  const native: { key?: string; shiftKey?: boolean; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; isComposing?: boolean } = event.nativeEvent;
+interface ArrowEvent {
+  key?: string;
+  shiftKey?: boolean;
+  altKey?: boolean;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  isComposing?: boolean;
+  target?: { selectionStart?: number | null } | null;
+}
+
+const ARROWS: Record<string, RecallKey> = { ArrowUp: 'up', ArrowDown: 'down' };
+
+function arrowOf(native: ArrowEvent): RecallKey | null {
   const held = [native.shiftKey, native.altKey, native.ctrlKey, native.metaKey, native.isComposing].includes(true);
-  return WEB && native.key === 'ArrowUp' && !held;
-};
+  return WEB && !held ? (ARROWS[native.key ?? ''] ?? null) : null;
+}
+
+function onFirstLine(native: ArrowEvent, text: string): boolean {
+  const caret = native.target?.selectionStart;
+  return typeof caret === 'number' ? !text.slice(0, caret).includes('\n') : text === '';
+}
 
 function StopSquare(): ReactNode {
   const palette = useKitPalette();
@@ -101,21 +119,27 @@ interface FieldProps {
   placeholder: string;
   disabled: boolean;
   autoFocus: boolean;
-  recall: string | null;
+  history: readonly string[];
   onEnter: () => void;
 }
 
-function Field({ rows, text, setText, placeholder, disabled, autoFocus, recall, onEnter }: FieldProps): ReactNode {
+function Field({ rows, text, setText, placeholder, disabled, autoFocus, history, onEnter }: FieldProps): ReactNode {
   const tall = LINE * rows + FIELD_TOP + FIELD_BOTTOM;
   const palette = useKitPalette();
   const [placed, setPlaced] = useState(false);
+  const [recall, setRecall] = useState<Recall>(NO_RECALL);
+  const browse = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean => {
+    const native: ArrowEvent = event.nativeEvent;
+    const key = arrowOf(native);
+    const moved = key === null ? null : recallStep(history, recall, text, key, onFirstLine(native, text));
+    if (moved === null) return false;
+    event.preventDefault();
+    setRecall(moved.state);
+    setText(moved.text);
+    return true;
+  };
   const keys = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): void => {
-    if (text === '' && recall !== null && recallKey(event)) {
-      event.preventDefault();
-      setText(recall);
-      return;
-    }
-    if (!plainEnter(event)) return;
+    if (browse(event) || !plainEnter(event)) return;
     event.preventDefault();
     onEnter();
   };
@@ -184,6 +208,8 @@ function Notes({ refused, failed, pad }: { refused: string | null; failed: strin
     </Column>
   );
 }
+
+const NO_HISTORY: readonly string[] = [];
 
 const filledDraft = (text: string, files: readonly PickedFile[]): boolean => text.trim() !== '' || files.length > 0;
 
@@ -266,7 +292,11 @@ function useSending(keep: boolean, current: () => Draft, put: (draft: Draft) => 
 export function Composer(props: ComposerProps): ReactNode {
   const { docked = false, attach = false, onSend } = props;
   const insets = useSafeAreaInsets();
-  const [text, setText] = useState('');
+  const [text, setShown] = useState(() => props.draft?.read() ?? '');
+  const setText = (next: string): void => {
+    setShown(next);
+    props.draft?.keep(next);
+  };
   const picked = useComposerFiles(attach);
   const files = attach ? picked.files : [];
   const latest = useRef<Draft>({ text, files });
@@ -285,7 +315,7 @@ export function Composer(props: ComposerProps): ReactNode {
   return (
     <Frame docked={docked} notes={<Notes refused={picked.refused} failed={sending.failed} pad={docked ? 14 : 0} />}>
       <Box
-        field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} recall={props.recall ?? null} onEnter={send} />}
+        field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} history={props.history ?? NO_HISTORY} onEnter={send} />}
         action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
         attach={attach ? <AttachButtons disabled={sending.busy} onPick={picked.pick} /> : null}
         chips={<PickedChips files={files} onRemove={picked.remove} />}

@@ -12,6 +12,7 @@ export interface ChatWorker {
   task: string | null;
   state: WorkerState;
   progress: string;
+  steps: string;
   result: string | null;
   agent: string | null;
 }
@@ -47,6 +48,7 @@ function workerOf(part: ToolPart, live: boolean): ChatWorker {
     task: inputField(part.input, 'prompt'),
     state,
     progress: state === 'working' ? progressLine(part) : stepWords(part.steps),
+    steps: stepWords(part.steps),
     result: part.result,
     agent: part.worker ?? null,
   };

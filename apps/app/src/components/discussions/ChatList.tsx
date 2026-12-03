@@ -3,15 +3,14 @@ import { StyleSheet } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
-import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
 import type { Chat } from '@metro-labs/client/api/chats';
 import { routeHash } from '@metro-labs/client/route';
 import { PointMenu } from '../Dropdown.js';
-import { RouteLink } from '../RouteLink.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Rows } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
+import { LineRow } from '../ui/LineRow.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { RowsSkeleton, SkeletonLine } from '../ui/RowsSkeleton.js';
 import { PANE_GUTTER } from '../ui/sizes.js';
@@ -24,7 +23,6 @@ import { useChatsQuery } from '../../lib/chat-queries.js';
 import { listTime } from '../../lib/chat-words.js';
 import { go } from '../../lib/nav.js';
 import { queryError } from '../../lib/queries.js';
-import { SHRINK } from '../../lib/style.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
 const EMPTY = 'Start a chat with one of your agents. It answers here, and you can come back to it any time.';
@@ -36,7 +34,6 @@ function NewChatButton(): ReactNode {
 }
 
 const styles = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: PANE_GUTTER, minHeight: 42 },
   caps: { letterSpacing: 1, textTransform: 'uppercase' },
 });
 
@@ -55,18 +52,11 @@ function Trailing({ chat, selected }: { chat: Chat; selected: boolean }): ReactN
 }
 
 function ChatLine({ chat, selected }: { chat: Chat; selected: boolean }): ReactNode {
-  const palette = useKitPalette();
   const [menuAt, setMenuAt] = useState<ContextMenuPoint | null>(null);
   const { items, dialogs } = useChatActions(chat, selected);
-  const frame = StyleSheet.flatten([styles.line, selected || menuAt !== null ? { backgroundColor: palette.border } : null]);
-  const title = titleOf(chat);
   return (
     <>
-      <RouteLink to={routeHash({ kind: 'chat', id: chat.id })} label={title} style={frame} onContextMenu={setMenuAt}>
-        <Text size="md" numberOfLines={1} style={SHRINK}>{title}</Text>
-        <Column weight={1} />
-        <Trailing chat={chat} selected={selected} />
-      </RouteLink>
+      <LineRow title={titleOf(chat)} trailing={<Trailing chat={chat} selected={selected} />} selected={selected || menuAt !== null} href={routeHash({ kind: 'chat', id: chat.id })} onContextMenu={setMenuAt} />
       {menuAt === null ? null : <PointMenu at={menuAt} items={items} onClose={() => { setMenuAt(null); }} />}
       {dialogs}
     </>
