@@ -12,7 +12,8 @@ import { Icon } from '../Icon.js';
 import { Spinner } from '../Spinner.js';
 import { allSides } from '../ui/edges.js';
 import { SkeletonBlock, SkeletonLine } from '../ui/RowsSkeleton.js';
-import { ICON_SIZE } from '../ui/sizes.js';
+import { FONT_SIZE } from '@stage-labs/kit/tokens';
+import { CHAT_LINE, ICON_SIZE } from '../ui/sizes.js';
 import { MarkdownBlock } from '../MarkdownBlock.js';
 import { ConnectorFavicon } from '../ConnectorFavicon.js';
 import { Everything } from '../home/ApprovalCard.js';
@@ -38,7 +39,7 @@ interface PartState {
 function ToolStatus({ part, live, settled }: { part: ToolPart } & PartState): ReactNode {
   const palette = useKitPalette();
   if (part.ok === null) {
-    if (live) return <Spinner color={palette.sub} />;
+    if (live) return <Spinner />;
     return settled ? <Icon name="close" size={ICON_SIZE.sm} color={palette.sub} /> : null;
   }
   return <Icon name={part.ok ? 'check' : 'exclamationCircle'} size={ICON_SIZE.sm} color={part.ok ? palette.sub : palette.danger} />;
@@ -77,7 +78,7 @@ function useToolFace(part: ToolPart, live: boolean): ToolFace {
   if (read.data === undefined && read.error === null) return { leading: <SkeletonBlock width={LOGO} height={LOGO} radius={6} />, tool, summary, connector: <SkeletonLine width={NAME_WIDTH} /> };
   const connector = read.data === undefined ? undefined : connectorOfKey(read.data.connectors, agent, call.key);
   const leading = connector === undefined ? <Icon name="plug" size={ICON_SIZE.sm} color={palette.sub} /> : <ConnectorFavicon name={connector.name} url={connector.url} size={LOGO} />;
-  return { leading, tool, summary, connector: <Text size="lg" fontWeight="semibold" style={NO_SHRINK} numberOfLines={1}>{connector?.name ?? call.key}</Text> };
+  return { leading, tool, summary, connector: <Text size="md" fontWeight="semibold" style={NO_SHRINK} numberOfLines={1}>{connector?.name ?? call.key}</Text> };
 }
 
 function ToolHead({ face, part, state, chevron }: { face: ToolFace; part: ToolPart; state: PartState; chevron: 'chevronDown' | 'chevronRight' }): ReactNode {
@@ -86,8 +87,8 @@ function ToolHead({ face, part, state, chevron }: { face: ToolFace; part: ToolPa
     <Row align="center" gap={10}>
       <Column style={NO_SHRINK}>{face.leading}</Column>
       {face.connector}
-      <Text size="lg" fontWeight="semibold" style={face.prose === true ? SHRINK : NO_SHRINK} numberOfLines={1}>{face.tool}</Text>
-      <Text size="lg" color="secondary" numberOfLines={1} style={SHRINK}>{face.summary}</Text>
+      <Text size="md" fontWeight="semibold" style={face.prose === true ? SHRINK : NO_SHRINK} numberOfLines={1}>{face.tool}</Text>
+      <Text size="md" color="secondary" numberOfLines={1} style={SHRINK}>{face.summary}</Text>
       <Column weight={1} />
       <Row align="center" gap={10} style={NO_SHRINK}>
         <ToolStatus part={part} live={state.live} settled={state.settled} />
@@ -186,7 +187,7 @@ function WorkerToolRow({ part, live, settled, linkWorkers }: { part: ToolPart; l
 
 export function PartView({ part, live, settled, onAnswer, linkWorkers = true }: { part: ChatPart; onAnswer: Answer; linkWorkers?: boolean } & PartState): ReactNode {
   const palette = useKitPalette();
-  if (part.type === 'text') return part.text.trim() === '' ? null : <MarkdownBlock text={part.text} color={palette.link} linkImages />;
+  if (part.type === 'text') return part.text.trim() === '' ? null : <MarkdownBlock text={part.text} size={FONT_SIZE.md} lineHeight={CHAT_LINE} color={palette.link} linkImages />;
   if (part.type === 'tool') return <WorkerToolRow part={part} live={live} settled={settled} linkWorkers={linkWorkers} />;
   if (part.type === 'file') return <FileView file={part.file} />;
   return <ApprovalCard part={part} live={live} settled={settled} onAnswer={onAnswer} />;

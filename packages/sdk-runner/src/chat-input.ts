@@ -1,13 +1,9 @@
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 
 export class TurnInput implements AsyncIterable<SDKUserMessage> {
-  private readonly queue: SDKUserMessage[];
+  private readonly queue: SDKUserMessage[] = [];
   private wake: (() => void) | null = null;
   private closed = false;
-
-  constructor(first: SDKUserMessage) {
-    this.queue = [first];
-  }
 
   push(message: SDKUserMessage): void {
     if (this.closed) return;

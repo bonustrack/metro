@@ -37,7 +37,7 @@ interface StateBlockProps {
 
 function Mark({ icon, spinner, danger }: Pick<StateBlockProps, 'icon' | 'spinner' | 'danger'>): ReactNode {
   const palette = useKitPalette();
-  if (spinner === true) return <Spinner color={palette.link} />;
+  if (spinner === true) return <Spinner />;
   if (icon === undefined) return null;
   return <Icon name={icon} size={ICON} color={danger === true ? palette.danger : palette.text} />;
 }

@@ -4,7 +4,7 @@ import { toModelSettings } from '@metro-labs/client/api/model';
 import type { TurnView } from '@metro-labs/client/api/chat-turns';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { configurePlatform, memoryKeyValue, writeItem } from '@metro-labs/client/platform';
-import { effortAllowed, effortButton, effortFor, effortItem, effortOf, keepEffort, mainEffortOf, type EffortChoice } from '../src/lib/chat-effort.ts';
+import { effortAllowed, effortFor, effortItem, effortLabel, effortOf, keepEffort, mainEffortOf, type EffortChoice } from '../src/lib/chat-effort.ts';
 import { chatModelView } from '../src/lib/chat-model.ts';
 import { rememberSend } from '../src/lib/chat-sends.ts';
 import { TurnWatch, type TurnApi } from '../src/lib/chat-turn.ts';
@@ -39,12 +39,14 @@ describe('the effort picker', () => {
   });
 
   test('reads in plain words, and Default names the level the Gateway gives the main thread', () => {
-    expect(effortButton(null)).toBe('Default effort');
-    expect(effortButton('max')).toBe('Max effort');
     expect(effortItem(null, 'high')).toBe('Default: High');
     expect(effortItem(null, 'low')).toBe('Default: Low');
     expect(effortItem(null, 'asked')).toBe('Default: As the agent asks');
     expect(effortItem('low', 'high')).toBe('Low');
+    expect(effortLabel(null, 'low')).toBe('Low (default)');
+    expect(effortLabel(null, 'asked')).toBe('As the agent asks (default)');
+    expect(effortLabel(null, null)).toBe('Default');
+    expect(effortLabel('high', 'low')).toBe('High');
     expect(effortItem('max', null)).toBe('Max');
   });
 

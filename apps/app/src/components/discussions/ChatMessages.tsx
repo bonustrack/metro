@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -16,8 +16,11 @@ import { dayWords, personOf, replyText, timeOf, tookWords } from '../../lib/chat
 import { copyText } from '../../lib/clipboard.js';
 import { logError } from '../../lib/log.js';
 import { Icon } from '../Icon.js';
-import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
+import { topTip } from '../shell/RailTip.js';
+import { useHover } from '../ui/hover.js';
+import { AVATAR_SIZE, CHAT_LINE, ICON_SIZE } from '../ui/sizes.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
+import { WEB } from '../../lib/style.js';
 
 export interface AgentFace {
   name: string;
@@ -27,7 +30,14 @@ export interface AgentFace {
 
 const SENDING_OPACITY = 0.5;
 
-const styles = StyleSheet.create({ sending: { opacity: SENDING_OPACITY, pointerEvents: 'none' } });
+const styles = StyleSheet.create({
+  sending: { opacity: SENDING_OPACITY, pointerEvents: 'none' },
+  hidden: { opacity: 0, pointerEvents: 'none' },
+  text: { lineHeight: CHAT_LINE },
+  footer: { position: 'absolute', left: 0, top: '100%', paddingTop: 2 },
+});
+
+const HOVER_ONLY = WEB && typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover)').matches;
 
 interface UserMessageProps {
   message: ChatMessage;
@@ -36,8 +46,8 @@ interface UserMessageProps {
 }
 
 function MessageText({ text }: { text: string | null }): ReactNode {
-  if (text === null) return <Text size="lg" color="secondary">This message could not be read.</Text>;
-  return text === '' ? null : <Text size="lg" selectable>{text}</Text>;
+  if (text === null) return <Text size="md" color="secondary">This message could not be read.</Text>;
+  return text === '' ? null : <Text size="md" selectable style={styles.text}>{text}</Text>;
 }
 
 function UserMessage({ message, author, answered }: UserMessageProps): ReactNode {
@@ -82,8 +92,9 @@ function CopyReply({ text }: { text: string }): ReactNode {
       })
       .catch(logError('chat copy'));
   };
+  const tip = topTip(copied ? 'Copied' : 'Copy');
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={copied ? 'Copied' : 'Copy reply'} hitSlop={8} onPress={copy}>
+    <Pressable accessibilityRole="button" accessibilityLabel={copied ? 'Copied' : 'Copy reply'} hitSlop={8} onPress={copy} onHoverIn={tip.onHoverIn} onHoverOut={tip.onHoverOut}>
       <Icon name={copied ? 'check' : 'copy'} size={ICON_SIZE.sm} color={palette.sub} />
     </Pressable>
   );
@@ -94,7 +105,7 @@ function ReplyFooter({ text, took }: { text: string; took: number | null }): Rea
   return (
     <Row align="center" gap={14}>
       {text === '' ? null : <CopyReply text={text} />}
-      {took === null ? null : <Text size="3xs" color="secondary">{tookWords(took)}</Text>}
+      {took === null ? null : <Text size="xs" color="secondary">{tookWords(took)}</Text>}
     </Row>
   );
 }
@@ -116,7 +127,7 @@ function LiveMark({ since }: { since: number | null }): ReactNode {
   return (
     <Row align="center" gap={8}>
       <ActivityDot activity="working" />
-      {elapsed === null ? null : <Text size="sm" color="secondary">{tookWords(elapsed)}</Text>}
+      {elapsed === null ? null : <Text size="xs" color="secondary">{tookWords(elapsed)}</Text>}
     </Row>
   );
 }
@@ -136,25 +147,28 @@ interface ReplyProps {
 }
 
 export function AgentReply({ agent, at, since = null, parts, live, settled, state, error, note, footer, onAnswer }: ReplyProps): ReactNode {
+  const [hovered, hover] = useHover();
   return (
-    <Row align="start" gap={10}>
-      <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />
-      <Column weight={1} minWidth={0} gap={2}>
-        <Row align="center" gap={8}>
-          <Text size="sm" fontWeight="semibold">{agent.name}</Text>
-          {at === undefined ? null : <Text size="3xs" color="secondary">{timeOf(at)}</Text>}
-        </Row>
-        <Column gap={12}>
-          {parts.map((part, index) => (
-            <PartView key={`${part.type}-${String(index)}`} part={part} live={live} settled={settled} onAnswer={onAnswer} />
-          ))}
-          {live ? <LiveMark since={since} /> : null}
-          <ReplyEnd state={settled ? state : null} error={error} />
-          {note}
-          {footer}
+    <View onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
+      <Row align="start" gap={10}>
+        <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />
+        <Column weight={1} minWidth={0} gap={2}>
+          <Row align="center" gap={8}>
+            <Text size="sm" fontWeight="semibold">{agent.name}</Text>
+            {at === undefined ? null : <Text size="3xs" color="secondary">{timeOf(at)}</Text>}
+          </Row>
+          <Column gap={12}>
+            {parts.map((part, index) => (
+              <PartView key={`${part.type}-${String(index)}`} part={part} live={live} settled={settled} onAnswer={onAnswer} />
+            ))}
+            {live ? <LiveMark since={since} /> : null}
+            <ReplyEnd state={settled ? state : null} error={error} />
+            {note}
+            {footer === undefined ? null : <View style={[styles.footer, HOVER_ONLY && !hovered ? styles.hidden : null]}>{footer}</View>}
+          </Column>
         </Column>
-      </Column>
-    </Row>
+      </Row>
+    </View>
   );
 }
 

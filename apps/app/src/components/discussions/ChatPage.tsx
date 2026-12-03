@@ -27,9 +27,11 @@ import { WorkerView } from './WorkerView.js';
 import { ChatBoxContext } from './ServerApproval.js';
 import { ChatFileContext } from './ChatFiles.js';
 import { Composer } from './Composer.js';
+import { ChatControls } from './ComposerControls.js';
 import { filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { useConversation, type Conversation } from '../../lib/chat-conversation.js';
-import { chatGate, useChatQuery, type ChatGate } from '../../lib/chat-queries.js';
+import { chatGate, skillsHostOf, useChatQuery, type ChatGate } from '../../lib/chat-queries.js';
+import { useChatEffort } from '../../lib/chat-effort.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
 import { latestWorkerParts, type ChatWorker } from '../../lib/chat-workers.js';
 import type { LivePost } from '@metro-labs/client/api/chat-turns';
@@ -37,9 +39,9 @@ import { dockState, noteKind, replyGoing, type LiveTurn } from '../../lib/chat-t
 import { go } from '../../lib/nav.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
-import { SHRINK, webOnly } from '../../lib/style.js';
+import { CENTER_SELF, SHRINK, WEB, webOnly } from '../../lib/style.js';
 import { useIsNarrow } from '../../lib/media.js';
-import { AVATAR_SIZE, CHAT_BAR_PAD, CHAT_TOP_BAR, PHONE_PAD } from '../ui/sizes.js';
+import { AVATAR_SIZE, CHAT_BAR_PAD, CHAT_TOP_BAR, CHAT_WIDTH, PHONE_PAD } from '../ui/sizes.js';
 
 const faceOf = (server: Server | undefined, fallback: string): AgentFace => ({
   name: server === undefined ? 'Agent' : serverLabel(server),
@@ -95,7 +97,8 @@ function LiveNote({ live, last, count, stopError, onRetry }: NoteProps): ReactNo
 const TOP_BAR = webOnly({ position: 'sticky', top: 0, zIndex: 3 });
 const FILL = webOnly({ minHeight: '100vh' });
 const BELOW_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BAR)}px)` });
-const INTRO_AVATAR = 64;
+const MESSAGE_GAP = 32;
+const LAST_MESSAGE_ROOM = 48;
 const SIDE_KEY = 'metro.chat.side';
 
 const titleOf = (chat: Chat): string => (chat.title === '' ? 'Chat' : chat.title);
@@ -137,15 +140,6 @@ function TopBar({ chat, agent, worker, sideOpen, onSide }: TopBarProps): ReactNo
   );
 }
 
-function Intro({ chat, agent }: { chat: Chat; agent: AgentFace }): ReactNode {
-  return (
-    <Column gap={14} padding={{ bottom: 12 }}>
-      <AgentAvatar seed={agent.seed} src={agent.avatar} size={INTRO_AVATAR} />
-      <Text size="2xl" fontWeight="semibold" selectable>{titleOf(chat)}</Text>
-    </Column>
-  );
-}
-
 interface DockProps {
   chat: string;
   agent: AgentFace;
@@ -158,6 +152,7 @@ function Dock({ chat, agent, talk, gate, onSend }: DockProps): ReactNode {
   const me = activeAccount()?.user.id ?? null;
   const { reply, watched, queue, status } = talk;
   const { waiting, stoppable } = dockState(reply.live, watched, queue);
+  const [effort, pickEffort] = useChatEffort(chat);
   return (
     <Composer
       placeholder={`Message ${agent.name}`}
@@ -165,13 +160,17 @@ function Dock({ chat, agent, talk, gate, onSend }: DockProps): ReactNode {
       locked={gate.kind === 'wait'}
       blocked={gate.kind === 'closed' ? gate.why : null}
       docked
+      pending={status === undefined}
+      autoFocus={WEB}
       attach={gate.kind === 'open' && filesAllowed(status)}
       history={ownTexts(talk.shown.messages, me)}
       draft={{ read: () => draftOf(me, chat), keep: (text) => { keepDraft(me, chat, text); } }}
+      skillsOf={skillsHostOf(talk.host, gate)}
       onSend={onSend}
       onStop={stoppable ? reply.stop : undefined}
       stopping={reply.stopping}
       sendWhileAnswering={queue}
+      footer={<ChatControls host={talk.host} status={status} effort={effort} onPick={pickEffort} />}
     />
   );
 }
@@ -221,7 +220,6 @@ function Center({ page, talk, worker, agent }: CenterProps): ReactNode {
   if (worker !== undefined) return <WorkerBody chat={page.chat.id} worker={worker} workers={workers} live={watched ? reply.live : null} agent={agent} />;
   return (
     <Fragment>
-      <Intro chat={page.chat} agent={agent} />
       <Thread messages={shown.messages} keyOf={shown.keyOf} people={page.people} agent={agent} live={watched ? <LiveReplyRow agent={agent} talk={talk} /> : null} liveAfter={talk.liveAfter} onAnswer={actions.answer} />
       {post === null ? null : <LivePostRow agent={agent} post={post} onAnswer={actions.answerPost} />}
     </Fragment>
@@ -261,7 +259,7 @@ function ChatLayout({ narrow, sideOpen, top, main, dock, sidebar }: LayoutProps)
             <SidebarBody {...sidebar} />
           ) : (
             <Fragment>
-              <Column weight={1} gap={12} padding={{ x: GUTTER, top: 24, bottom: 24 }}>
+              <Column weight={1} gap={MESSAGE_GAP} width="100%" maxWidth={CHAT_WIDTH + 2 * GUTTER} padding={{ x: GUTTER, top: 24, bottom: LAST_MESSAGE_ROOM }} style={CENTER_SELF}>
                 {main}
               </Column>
               {dock}
@@ -285,7 +283,7 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   const top = <TopBar chat={chat} agent={agent} worker={workerHeading(worker, workers)} sideOpen={sideOpen} onSide={toggleSide} />;
   const main = <Center page={page} talk={talk} worker={worker} agent={agent} />;
   const dock = worker === undefined ? <Dock chat={chat.id} agent={agent} talk={talk} gate={chatGate(server, status)} onSend={actions.send} /> : null;
-  const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, host, status, control: workerStop(talk) };
+  const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, control: workerStop(talk) };
   return (
     <ChatBoxContext.Provider value={{ host, agent: chat.agent, live: status?.state === 'live', decide: actions.decide }}>
       <ChatFileContext.Provider value={{ host, chat: chat.id, ticket: page.ticket }}>
@@ -298,10 +296,9 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
 }
 
 export function CenteredSpinner(): ReactNode {
-  const palette = useKitPalette();
   return (
     <Column weight={1} align="center" justify="center" accessibilityLabel="Loading">
-      <Spinner color={palette.sub} />
+      <Spinner />
     </Column>
   );
 }

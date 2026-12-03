@@ -1,5 +1,5 @@
-import { type ReactNode, useRef, useState } from 'react';
-import { StyleSheet, View, type NativeSyntheticEvent, type TextInputKeyPressEventData } from 'react-native';
+import { type ReactNode, type RefObject, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View, type NativeSyntheticEvent, type TextInput, type TextInputKeyPressEventData } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
@@ -10,26 +10,34 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { CHAT_TEXT_MAX } from '@metro-labs/core/chat';
 import { Icon } from '../Icon.js';
-import { ICON_SIZE } from '../ui/sizes.js';
-import { AttachButtons, PickedChips } from './ComposerFiles.js';
+import { GradientFade } from '../ui/GradientFade.js';
+import { CHAT_LINE, CHAT_WIDTH, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
+import { AttachButtons, AttachPlaceholder, PickedChips } from './ComposerFiles.js';
+import { SkillMenuAnchor, useSkillMenu, type SkillMenu } from './ComposerSkills.js';
 import { addPicked, type PickedFile } from '../../lib/chat-files.js';
 import { composerAction } from '../../lib/chat-order.js';
 import { sendDraft, type Draft } from '../../lib/chat-outbox.js';
 import { NO_RECALL, recallStep, type Recall, type RecallKey } from '../../lib/chat-recall.js';
 import { pickChatFiles, releasePicked, usePastedFiles, type PickSource } from '../../lib/chat-pick.js';
 import { queryError } from '../../lib/queries.js';
-import { webOnly, WEB } from '../../lib/style.js';
+import { CENTER_SELF, webOnly, WEB } from '../../lib/style.js';
 
 const DOCKED = webOnly({ position: 'sticky', bottom: 0, zIndex: 3 });
-const LINE = 23;
+const FADE = 12;
+const TEXT_CURSOR = webOnly({ cursor: 'text' });
+const LINE = CHAT_LINE;
 const FIELD_X = 8;
-const FIELD_TOP = 4;
-const FIELD_BOTTOM = 8;
 const FIELD = { autoCapitalize: 'sentences', autoCorrect: true } as const;
 const STOP = 14;
 const BAR = 40;
+const UNDER_ROW = 38;
+const INLINE_PAD = (BAR - LINE) / 2;
 
-const styles = StyleSheet.create({ stop: { width: STOP, height: STOP, borderRadius: 3 } });
+const styles = StyleSheet.create({
+  stop: { width: STOP, height: STOP, borderRadius: 3 },
+  fade: { position: 'absolute', left: 0, right: 0, top: -FADE, pointerEvents: 'none' },
+  slot: { width: BAR, height: BAR, alignItems: 'center', justifyContent: 'center' },
+});
 
 interface ComposerProps {
   placeholder: string;
@@ -37,6 +45,9 @@ interface ComposerProps {
   locked?: boolean;
   blocked: string | null;
   docked?: boolean;
+  pending?: boolean;
+  footer?: ReactNode;
+  aside?: ReactNode;
   autoFocus?: boolean;
   rows?: number;
   attach?: boolean;
@@ -47,6 +58,7 @@ interface ComposerProps {
   sendWhileAnswering?: boolean;
   history?: readonly string[];
   draft?: { read: () => string; keep: (text: string) => void };
+  skillsOf?: string | null;
 }
 
 const plainEnter = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean => {
@@ -121,10 +133,12 @@ interface FieldProps {
   autoFocus: boolean;
   history: readonly string[];
   onEnter: () => void;
+  input: RefObject<TextInput | null>;
+  menu: SkillMenu;
 }
 
-function Field({ rows, text, setText, placeholder, disabled, autoFocus, history, onEnter }: FieldProps): ReactNode {
-  const tall = LINE * rows + FIELD_TOP + FIELD_BOTTOM;
+function Field({ rows, text, setText, placeholder, disabled, autoFocus, history, onEnter, input, menu }: FieldProps): ReactNode {
+  const tall = LINE * rows + 2 * INLINE_PAD;
   const palette = useKitPalette();
   const [placed, setPlaced] = useState(false);
   const [recall, setRecall] = useState<Recall>(NO_RECALL);
@@ -139,7 +153,7 @@ function Field({ rows, text, setText, placeholder, disabled, autoFocus, history,
     return true;
   };
   const keys = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): void => {
-    if (browse(event) || !plainEnter(event)) return;
+    if (menu.onKey(event) || browse(event) || !plainEnter(event)) return;
     event.preventDefault();
     onEnter();
   };
@@ -147,6 +161,7 @@ function Field({ rows, text, setText, placeholder, disabled, autoFocus, history,
     <Column weight={1} minWidth={0} minHeight={tall} onLayout={() => { setPlaced(true); }}>
       {placed ? (
         <TextField
+          ref={input}
           value={text}
           onChangeText={setText}
           placeholder={placeholder}
@@ -154,13 +169,13 @@ function Field({ rows, text, setText, placeholder, disabled, autoFocus, history,
           appearance="plain"
           autoGrow
           rows={1}
-          fontSize={FONT_SIZE.lg}
+          fontSize={FONT_SIZE.md}
           fontFamily={fontName.sans}
           color={palette.link}
           placeholderColor={palette.sub}
           paddingX={FIELD_X}
-          paddingTop={FIELD_TOP}
-          paddingBottom={FIELD_BOTTOM}
+          paddingTop={INLINE_PAD}
+          paddingBottom={INLINE_PAD}
           lineHeight={LINE}
           minHeight={tall}
           maxHeight={210}
@@ -168,6 +183,8 @@ function Field({ rows, text, setText, placeholder, disabled, autoFocus, history,
           disabled={disabled}
           autoFocus={autoFocus}
           onKeyPress={keys}
+          selection={menu.selection}
+          onSelectionChange={menu.onSelection}
           {...FIELD}
         />
       ) : null}
@@ -178,31 +195,40 @@ function Field({ rows, text, setText, placeholder, disabled, autoFocus, history,
 interface BoxProps {
   field: ReactNode;
   action: ReactNode;
-  attach: ReactNode;
   chips: ReactNode;
-  flat: boolean;
-  inset: number;
+  onFocus: () => void;
 }
 
-function Box({ field, action, attach, chips, flat, inset }: BoxProps): ReactNode {
+function Box({ field, action, chips, onFocus }: BoxProps): ReactNode {
   const palette = useKitPalette();
   return (
-    <Column radius={flat ? 0 : 'sm'} padding={{ x: 11, top: 10, bottom: 10 + inset }} background={palette.border}>
-      {chips}
-      <Row>{field}</Row>
-      <Row align="center" gap={4} height={BAR}>
-        {attach}
-        <Column weight={1} />
-        {action}
-      </Row>
-    </Column>
+    <Pressable accessible={false} onPress={onFocus} style={TEXT_CURSOR}>
+      <Column radius="sm" padding={{ x: 11, top: 10, bottom: 10 }} background={palette.border}>
+        {chips}
+        <Row align="end" gap={8}>
+          {field}
+          <View style={styles.slot}>{action}</View>
+        </Row>
+      </Column>
+    </Pressable>
   );
 }
 
-function Notes({ refused, failed, pad }: { refused: string | null; failed: string | null; pad: number }): ReactNode {
+function Under({ buttons, aside, footer }: { buttons: ReactNode; aside: ReactNode; footer: ReactNode }): ReactNode {
+  return (
+    <Row align="center" gap={4} minHeight={UNDER_ROW}>
+      {buttons}
+      {aside}
+      <Column weight={1} />
+      {footer}
+    </Row>
+  );
+}
+
+function Notes({ refused, failed }: { refused: string | null; failed: string | null }): ReactNode {
   if (refused === null && failed === null) return null;
   return (
-    <Column gap={6} padding={{ x: pad }}>
+    <Column gap={6}>
       {refused === null ? null : <Text size="sm" color="danger">{refused}</Text>}
       {failed === null ? null : <Text size="sm" color="danger">{failed}</Text>}
     </Column>
@@ -253,19 +279,34 @@ function useComposerFiles(attach: boolean): ComposerFiles {
   return { files, refused, pick, remove, put };
 }
 
-function Frame({ docked, notes, children }: { docked: boolean; notes: ReactNode; children: ReactNode }): ReactNode {
+interface FrameProps {
+  docked: boolean;
+  inset: number;
+  notes: ReactNode;
+  footer: ReactNode;
+  children: ReactNode;
+}
+
+function Frame({ docked, inset, notes, footer, children }: FrameProps): ReactNode {
   const palette = useKitPalette();
   if (!docked)
     return (
       <Column gap={6}>
-        {children}
         {notes}
+        {children}
+        {footer}
       </Column>
     );
   return (
-    <Column gap={6} padding={{ top: 6 }} background={palette.bg} style={DOCKED}>
-      {notes}
-      {children}
+    <Column background={palette.bg} style={DOCKED}>
+      <View style={styles.fade}>
+        <GradientFade color={palette.bg} height={FADE} solid="bottom" />
+      </View>
+      <Column gap={6} width="100%" maxWidth={CHAT_WIDTH + 2 * PANE_GUTTER} padding={{ x: PANE_GUTTER, bottom: PANE_GUTTER + inset }} style={CENTER_SELF}>
+        {notes}
+        {children}
+        {footer}
+      </Column>
     </Column>
   );
 }
@@ -312,16 +353,19 @@ export function Composer(props: ComposerProps): ReactNode {
     if (!ready) return;
     sending.start({ text, files }, () => onSend(text.trim(), files));
   };
+  const buttons = props.pending === true ? <AttachPlaceholder /> : attach ? <AttachButtons disabled={sending.busy} onPick={picked.pick} /> : null;
+  const input = useRef<TextInput | null>(null);
+  const menu = useSkillMenu(props.skillsOf ?? null, text, setText, input);
   return (
-    <Frame docked={docked} notes={<Notes refused={picked.refused} failed={sending.failed} pad={docked ? 14 : 0} />}>
-      <Box
-        field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} history={props.history ?? NO_HISTORY} onEnter={send} />}
-        action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
-        attach={attach ? <AttachButtons disabled={sending.busy} onPick={picked.pick} /> : null}
-        chips={<PickedChips files={files} onRemove={picked.remove} />}
-        flat={docked}
-        inset={docked ? insets.bottom : 0}
-      />
+    <Frame docked={docked} inset={insets.bottom} notes={<Notes refused={picked.refused} failed={sending.failed} />} footer={<Under buttons={buttons} aside={props.aside} footer={props.footer} />}>
+      <SkillMenuAnchor menu={menu}>
+        <Box
+          field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}
+          action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
+          chips={<PickedChips files={files} onRemove={picked.remove} />}
+          onFocus={() => { input.current?.focus(); }}
+        />
+      </SkillMenuAnchor>
     </Frame>
   );
 }

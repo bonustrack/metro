@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { HookCallback, Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { HookCallback, Options, SDKMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 const CONNECTOR_CALL = 'mcp__metro__tool_call';
 import type { ChatPart } from '@metro-labs/core/chat';
 import { ChatSession, singleReply, type SessionLine } from '../src/chat-session.ts';
@@ -32,8 +32,12 @@ class FakeSession {
   private wake: (() => void) | null = null;
   readonly reading: Promise<void>;
 
-  constructor(prompt: AsyncIterable<SDKUserMessage>) {
+  constructor(prompt: AsyncIterable<SDKUserMessage>, private readonly commands: SlashCommand[] = []) {
     this.reading = this.read(prompt);
+  }
+
+  supportedCommands(): Promise<SlashCommand[]> {
+    return Promise.resolve(this.commands);
   }
 
   private async read(prompt: AsyncIterable<SDKUserMessage>): Promise<void> {
@@ -99,12 +103,12 @@ async function until(check: () => boolean, what: string): Promise<void> {
 
 type Done = Extract<SessionLine, { t: 'done' }>;
 
-function harness(timing: Record<string, number> = {}) {
+function harness(timing: Record<string, number> = {}, first = 'Move the tracker please', commands: SlashCommand[] = []) {
   const out: SessionLine[] = [];
   let fake: FakeSession | null = null;
   let opened: Options | null = null;
   const open: OpenSession = ({ prompt, options }) => {
-    fake = new FakeSession(prompt);
+    fake = new FakeSession(prompt, commands);
     opened = options;
     return fake as never;
   };
@@ -116,7 +120,7 @@ function harness(timing: Record<string, number> = {}) {
     return hook({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { prompt: 'p' }, tool_use_id: id, session_id: 's', transcript_path: '', cwd: '', ...(agent === undefined ? {} : { agent_id: agent }) } as never, id, { signal });
   };
   const session = new ChatSession((line) => out.push(line), open, { quietMs: 20, noticeMs: 60, ...timing });
-  const running = session.run(cfg, ask('m1'));
+  const running = session.run(cfg, ask('m1', first));
   const ready = async (): Promise<FakeSession> => {
     await until(() => fake !== null && fake.inputs.length > 0, 'the first message');
     if (fake === null) throw new Error('no session');
@@ -433,6 +437,32 @@ describe('a connector call is tied to the person whose message it works for', ()
     await h.before(CONNECTOR_CALL, 'call_post_b');
     s.send(result(null), state('idle'));
     expect(h.asked('call_post_b')).toEqual(['m2']);
+    h.session.end();
+    await h.running;
+  });
+});
+
+describe('a message that starts with one of the agent\'s skills', () => {
+  const skill = (name: string, builtin?: boolean): SlashCommand => ({ name, description: '', argumentHint: '', ...(builtin === undefined ? {} : { builtin }) });
+  const tag = (body: string): string => `<chat-message from="Less" email="less@example.com" verified="true">\n${body}\n</chat-message>`;
+
+  test('reaches Claude Code as that slash command after the person\'s tag, on the first message and on later ones, and the reply is theirs', async () => {
+    const h = harness({}, '/hello Less', [skill('hello'), skill('clear', true)]);
+    const s = await h.ready();
+    expect(s.inputs[0]?.message.content).toEqual([{ type: 'text', text: tag('/hello Less') }, { type: 'text', text: '/hello Less' }]);
+    s.turn(0, text('Hello Less!'));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    expect([h.done('m1')?.state, h.said('m1')]).toEqual(['done', 'Hello Less!']);
+    h.session.turn(ask('m2', '/clear'));
+    await until(() => s.inputs.length === 2, 'the second message');
+    expect(s.inputs[1]?.message.content).toBe(tag('/clear'));
+    s.turn(1, text('Done.'));
+    await until(() => h.done('m2') !== undefined, 'the second reply');
+    s.send({ type: 'system', subtype: 'commands_changed', commands: [skill('hello'), skill('fresh')], ...ids } as never);
+    await Bun.sleep(10);
+    h.session.turn(ask('m3', '/fresh start'));
+    await until(() => s.inputs.length === 3, 'the third message');
+    expect(s.inputs[2]?.message.content).toEqual([{ type: 'text', text: tag('/fresh start') }, { type: 'text', text: '/fresh start' }]);
     h.session.end();
     await h.running;
   });

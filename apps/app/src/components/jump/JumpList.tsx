@@ -70,7 +70,7 @@ function JumpRow({ item, active, busy, hints, onHover, onPick }: RowProps): Reac
         <Crumbs crumbs={item.crumbs} />
         {item.payload.sub === null ? null : <Text size="md" color="secondary" numberOfLines={1} style={SHRINK}>{item.payload.sub}</Text>}
       </Row>
-      {busy ? <Spinner color={palette.link} /> : active && hints ? <Kbd label="↵" /> : null}
+      {busy ? <Spinner /> : active && hints ? <Kbd label="↵" /> : null}
     </Pressable>
   );
 }

@@ -41,7 +41,7 @@ function Lead({ step }: { step: PlainStep }): ReactNode {
   const palette = useKitPalette();
   if (step.state === 'done') return <Icon name="check" size={22} color={palette.success} />;
   if (step.state === 'failed') return <Icon name="exclamationCircle" size={22} color={palette.danger} />;
-  if (step.state === 'active') return <Spinner color={palette.link} />;
+  if (step.state === 'active') return <Spinner />;
   return <Row width={26} height={26} radius={13} border={allSides(palette.border, 2)} />;
 }
 
