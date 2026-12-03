@@ -1,0 +1,57 @@
+import { Fragment, type ReactNode } from 'react';
+import { StyleSheet } from 'react-native';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { Row } from '@stage-labs/kit/react-native/row';
+import { Text } from '@stage-labs/kit/react-native/text';
+import { fetchModel, type ModelSettings } from '@metro-labs/client/api/model';
+import { providerInfo } from '@metro-labs/client/api/providers';
+import { baseFromSegment } from '@metro-labs/client/auth/daemon';
+import { ProviderLogo } from '../ProviderLogo.js';
+import { SkeletonBlock, SkeletonLine } from '../ui/RowsSkeleton.js';
+import { chatModelView, mainModelOf, type ChatModelView } from '../../lib/chat-model.js';
+import { useConnectionModelsQuery } from '../../lib/model-queries.js';
+import { SHRINK } from '../../lib/style.js';
+
+export const controlStyles = StyleSheet.create({ control: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 } });
+
+export const LOGO = 16;
+export const MODEL_PLACEHOLDER = 120;
+export const MODEL_MAX = 260;
+
+export function useModelRead(host: string): UseQueryResult<ModelSettings> {
+  const base = baseFromSegment(host);
+  return useQuery({ queryKey: ['model', base], queryFn: () => fetchModel(base), staleTime: 30_000, retry: false });
+}
+
+export function useRouteModel(host: string): ChatModelView {
+  const read = useModelRead(host);
+  const main = read.data === undefined ? null : mainModelOf(read.data);
+  const options = useConnectionModelsQuery(main?.connection);
+  return chatModelView({ settings: read.data, failed: read.error !== null, options: options.data, optionsSettled: options.data !== undefined || options.error !== null });
+}
+
+export function ModelName({ view }: { view: Exclude<ChatModelView, { kind: 'none' }> }): ReactNode {
+  if (view.kind === 'pending')
+    return (
+      <Fragment>
+        <SkeletonBlock width={LOGO} height={LOGO} radius={LOGO / 4} />
+        <SkeletonLine width={MODEL_PLACEHOLDER} />
+      </Fragment>
+    );
+  return (
+    <Fragment>
+      <ProviderLogo provider={view.provider === null ? undefined : providerInfo(view.provider)} size={LOGO} />
+      <Text size="xs" color="secondary" numberOfLines={1} style={SHRINK} accessibilityLabel={`Model: ${view.label}`}>{view.label}</Text>
+    </Fragment>
+  );
+}
+
+export function ChatModel({ host }: { host: string }): ReactNode {
+  const view = useRouteModel(host);
+  if (view.kind === 'none') return null;
+  return (
+    <Row align="center" gap={8} padding={{ x: 10 }} maxWidth={MODEL_MAX} style={SHRINK}>
+      <ModelName view={view} />
+    </Row>
+  );
+}

@@ -192,4 +192,18 @@ describe('the chat routes', () => {
     await tick();
     expect(made.children.at(-1)?.sent[0]).not.toHaveProperty('effort');
   });
+
+  test('the model the person picked reaches metro chat with the turn, and one that names no account and model is dropped', async () => {
+    for (const child of made.children) child.exit(0);
+    await tick(40);
+    const model = { connection: 'connAAAAAAA', model: 'deepseek/v4:free' };
+    const picked = ticketOf({ chat: 'chat0000011', message: 'msg00000011' });
+    expect((await post('/api/chat/turns', { ticket: picked, text: 'Hello', model })).status).toBe(200);
+    await tick();
+    expect(made.children.at(-1)?.sent[0]).toMatchObject({ t: 'turn', prompt: 'Hello', model });
+    const odd = ticketOf({ chat: 'chat0000012', message: 'msg00000012' });
+    expect((await post('/api/chat/turns', { ticket: odd, text: 'Hello', model: { connection: 'connAAAAAAA', model: 'x\nx-metro-key: stolen' } })).status).toBe(200);
+    await tick();
+    expect(made.children.at(-1)?.sent[0]).not.toHaveProperty('model');
+  });
 });

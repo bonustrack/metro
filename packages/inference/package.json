@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./attempts": "./src/attempts.ts",
+    "./chat-pick": "./src/chat-pick.ts",
     "./codex": "./src/codex.ts",
     "./codex-stream": "./src/codex-stream.ts",
     "./codex-translate": "./src/codex-translate.ts",

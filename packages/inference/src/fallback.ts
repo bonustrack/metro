@@ -56,7 +56,7 @@ export function holdOf(route: Route, now = Date.now()): Hold | null {
   return over === undefined ? null : { reason: `${over.label} ${percent(over.used ?? 0)}`, until: over.resetAt };
 }
 
-function fallbackModel(requested: string, conn: Connection, model: string): string {
+export function fallbackModel(requested: string, conn: Connection, model: string): string {
   const bare = bareModel(requested);
   return conn.provider === 'anthropic' && isSmallModel(bare) ? bare : model;
 }
@@ -71,6 +71,8 @@ const unique = (routes: Route[]): Route[] => routes.filter((route, at) => routes
 
 export const chainOf = (primary: Route, setup: ModelSetup, requested: string): Route[] =>
   unique([primary, ...setup.fallbacks.flatMap((f) => fallbackRoute(setup, f, requested) ?? [])]);
+
+export const ledBy = (first: Route, chain: Route[]): Route[] => unique([first, ...chain]);
 
 export function routesToTry(chain: Route[], now = Date.now()): Route[] {
   const open = chain.filter((route) => holdOf(route, now) === null);

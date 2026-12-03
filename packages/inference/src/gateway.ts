@@ -26,17 +26,15 @@ import {
   type Watch,
   type Refusal,
 } from './forward.js';
-import { chainOf, forgetFallbackState, noteChoice, noteRefused, routesToTry, type Lane } from './fallback.js';
+import { forgetFallbackState, noteChoice, noteRefused, type Lane } from './fallback.js';
 import {
   BINDING_BETA,
   cappedEffort,
   effortToApply,
   forgetLearnedThinking,
-  helperRequest,
   learnAlwaysThinks,
   plannedEffort,
   chosenEffort,
-  requestKind,
   sentEffort,
   thinkingOff,
   unaskedEffort,
@@ -47,8 +45,10 @@ import {
 } from './effort.js';
 import { currentAttempt, type OnCall } from './attempts.js';
 import { measured } from './measure.js';
-import { NAMED_MODELS, namedChoice, WORKERS, type Chosen } from './named.js';
-import { helperSetup, modelsBody, notReady, pinnedRoute, resolveRoute, routeLabel, type Connection, type ModelSetup, type Provider, type Route } from './model-config.js';
+import { NAMED_MODELS } from './named.js';
+import { modelsBody, notReady, routeLabel, type Connection, type ModelSetup, type Provider, type Route } from './model-config.js';
+import { takeChatPick } from './chat-pick.js';
+import { planOf } from './plan.js';
 import { codexMessages, forgetCacheRefusals, type CodexDeps } from './codex.js';
 import { geminiMessages, type GeminiDeps } from './gemini.js';
 import { countTokens } from './subscription.js';
@@ -66,7 +66,6 @@ const COUNT = '/v1/messages/count_tokens';
 const MODELS = '/v1/models';
 const HELLO = '/api/hello';
 const ANTHROPIC_API = 'https://api.anthropic.com';
-const NO_ROUTE = "metro gateway: no model is set up for this agent yet: enroll it with its organization and choose a model on the organization's Gateway page";
 
 export interface ModelDeps {
   setup: () => ModelSetup;
@@ -101,10 +100,6 @@ export function resetGatewayState(): void {
 const keyOf = (req: IncomingMessage): string => {
   const raw = req.headers['x-metro-key'];
   return (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? '';
-};
-
-const noRoute = (): never => {
-  throw new GatewayError(503, 'api_error', NO_ROUTE);
 };
 
 function requestedModel(body: Record<string, unknown>): string {
@@ -268,12 +263,6 @@ function shapedFor(req: IncomingMessage, sent: Record<string, unknown>, setup: M
   return effort === null ? sent : withEffort(sent, effort);
 }
 
-function chosenChain(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string): Chosen {
-  const helpers = helperRequest(req, sent) ? helperSetup(setup) : null;
-  if (helpers === null) return { lane: 'main', setup, primary: resolveRoute(requested, setup) ?? noRoute() };
-  return { lane: 'helpers', setup: helpers, primary: pinnedRoute(requested, helpers) ?? noRoute() };
-}
-
 const bytesOf = (raw: Buffer, parsed: Record<string, unknown>, sent: Record<string, unknown>): Buffer => (sent === parsed ? raw : Buffer.from(JSON.stringify(sent)));
 
 interface Request {
@@ -329,17 +318,15 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, path: string,
   const base = deps.setup();
   const setup = { ...base, effort: chosenEffort(req, base.effort ?? {}) };
   const raw = await readBody(req);
+  const pick = takeChatPick(req);
   const parsed = parseJson(raw);
   const sent = fitToolSearch(req, parsed);
-  const requested = requestedModel(sent);
-  const named = deps.named === true ? namedChoice(requested, setup) : null;
-  const { lane, setup: chain, primary } = named ?? chosenChain(req, sent, setup, requested);
-  const kind: RequestKind = named === null ? requestKind(req, sent) : requested === WORKERS ? 'subagent' : 'main';
+  const plan = planOf(req, sent, setup, requestedModel(sent), deps, pick);
+  const { lane, kind, routes } = plan;
   const ask: Request = { path, lane, kind, raw, parsed, sent, body: shapedFor(req, sent, setup, kind), setup };
-  const routes = routesToTry(chainOf(primary, chain, requested));
   for (const [at, route] of routes.entries()) {
     const next = routes[at + 1];
-    if (path === MESSAGES) noteChoice(primary, route, lane, Date.now(), deps.scope);
+    if (path === MESSAGES) noteChoice(plan.head, route, lane, Date.now(), plan.scope);
     if (next === undefined) {
       await measured(res, ask, route, at, deps.onCall, (out) => attempt(req, out, ask, route, deps));
       return;

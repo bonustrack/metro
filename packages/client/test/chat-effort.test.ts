@@ -23,10 +23,12 @@ afterEach(() => {
 });
 
 describe('a turn start carries the effort the person chose', () => {
-  test('the effort goes in the body only when one is chosen', async () => {
-    await sendTurn('emma.ts.net', 'send.ticket.sig', 'hi', 'high');
+  test('the effort and the model go in the body only when one is chosen', async () => {
+    const model = { connection: 'connAAAAAAA', model: 'gpt-6.3' };
+    await sendTurn('emma.ts.net', 'send.ticket.sig', 'hi', { effort: 'high' });
     await sendTurn('emma.ts.net', 'send.ticket.sig', 'hi');
-    expect(bodies).toEqual([{ ticket: 'send.ticket.sig', text: 'hi', effort: 'high' }, { ticket: 'send.ticket.sig', text: 'hi' }]);
+    await sendTurn('emma.ts.net', 'send.ticket.sig', 'hi', { model });
+    expect(bodies).toEqual([{ ticket: 'send.ticket.sig', text: 'hi', effort: 'high' }, { ticket: 'send.ticket.sig', text: 'hi' }, { ticket: 'send.ticket.sig', text: 'hi', model }]);
   });
 });
 

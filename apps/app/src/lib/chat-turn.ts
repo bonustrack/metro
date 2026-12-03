@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { applyTurnEvent, type ChatPart, type ReplyState } from '@metro-labs/core/chat';
 import { ForbiddenError, NotFoundError } from '@metro-labs/client/api/client';
-import type { Delivery, TurnView } from '@metro-labs/client/api/chat-turns';
+import type { Delivery, TurnChoice, TurnView } from '@metro-labs/client/api/chat-turns';
 import { refreshChat, refreshChats, sendChatMessage } from './chat-queries.js';
-import { effortOf, type EffortChoice } from './chat-effort.js';
+import { chatChoiceOf } from './chat-choice.js';
 import { busyChat, inOrder, startTurn, TURN_API, uploadFiles, type HandOptions, type TurnApi } from './chat-handover.js';
 import { takeGoOns, takeSend, type Send } from './chat-sends.js';
 import { settleUploads, uploadsRunning } from './chat-uploads.js';
@@ -69,7 +69,7 @@ interface WatchOptions {
   message: string;
   sentAt: number;
   ticket: () => string;
-  effort?: () => EffortChoice;
+  choice?: () => TurnChoice;
   onChange: (turn: LiveTurn) => void;
   onDone: (delivery: Delivery) => void;
   onStopFailed: (error: string) => void;
@@ -156,8 +156,8 @@ export class TurnWatch {
   }
 
   private handOptions(): HandOptions {
-    const { api, host, chat, message, effort } = this.opts;
-    return { api, host, chat, message, ...(effort === undefined ? {} : { effort }) };
+    const { api, host, chat, message, choice } = this.opts;
+    return { api, host, chat, message, ...(choice === undefined ? {} : { choice }) };
   }
 
   private hand(send: Send): Promise<boolean> {
@@ -311,7 +311,7 @@ export function useLiveTurn(host: string | null, chat: string, pending: Pending 
       setStopError(error);
     };
     const onChange = (live: LiveTurn): void => { setShown({ key, live }); };
-    const created = new TurnWatch({ api: TURN_API, host, chat, message, sentAt: at, ticket: () => current.current, effort: () => effortOf(chat), onChange, onDone, onStopFailed, onStopped: reread, onDropped: reread, signal: control.signal });
+    const created = new TurnWatch({ api: TURN_API, host, chat, message, sentAt: at, ticket: () => current.current, choice: () => chatChoiceOf(chat), onChange, onDone, onStopFailed, onStopped: reread, onDropped: reread, signal: control.signal });
     watch.current = created;
     created.run().catch(logError('chat turn'));
     return () => {

@@ -87,6 +87,27 @@ export const CHAT_EFFORTS = ['low', 'medium', 'high', 'max'] as const;
 export type ChatEffort = (typeof CHAT_EFFORTS)[number];
 export const isChatEffort = (value: unknown): value is ChatEffort => typeof value === 'string' && (CHAT_EFFORTS as readonly string[]).includes(value);
 
+export const CHAT_MODEL_HEADER = 'x-metro-model';
+const SHORT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+const MODEL_ID_RE = /^[\x21-\x7e]{1,256}$/;
+
+export interface ChatModel {
+  connection: string;
+  model: string;
+}
+
+const modelPick = (connection: unknown, model: unknown): ChatModel | null =>
+  typeof connection === 'string' && typeof model === 'string' && SHORT_ID_RE.test(connection) && MODEL_ID_RE.test(model) ? { connection, model } : null;
+
+export const chatModelOf = (raw: unknown): ChatModel | null => (isRecord(raw) ? modelPick(raw.connection, raw.model) : null);
+
+export const chatModelText = (pick: ChatModel): string => `${pick.connection}/${pick.model}`;
+
+export function chatModelFromText(text: string): ChatModel | null {
+  const cut = text.indexOf('/');
+  return cut < 0 ? null : modelPick(text.slice(0, cut), text.slice(cut + 1));
+}
+
 export const chatName = (raw: string): string => raw.replace(/[^A-Za-z0-9_:.-]/g, '_').slice(0, NAME_MAX) || '_';
 
 export const chatLine = (value: unknown): string => `${JSON.stringify(value).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')}\n`;
@@ -132,7 +153,6 @@ function approvalPartOf(raw: Record<string, unknown>): ApprovalPart | null {
   return { type: 'approval', id, tool, input: str(raw.input, TOOL_TEXT_MAX) ?? '', state };
 }
 
-const FILE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 const MIME_RE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,99}$/;
 
 export function fileNameOf(value: unknown): string | null {
@@ -147,7 +167,7 @@ const fileSizeOf = (value: unknown): number | null => (typeof value === 'number'
 
 export function chatFileOf(raw: unknown): ChatFile | null {
   if (!isRecord(raw)) return null;
-  const id = matching(raw.id, FILE_ID_RE);
+  const id = matching(raw.id, SHORT_ID_RE);
   const name = fileNameOf(raw.name);
   const size = fileSizeOf(raw.size);
   if (id === null || name === null || size === null) return null;

@@ -34,12 +34,12 @@ async function holds(tx: Database, identity: AgentKeyRow): Promise<void> {
   if (rows.length === 0) throw new AgentKeyMissing();
 }
 
-async function agentSetupIn(tx: Database, identity: AgentOf): Promise<AgentModelSetup> {
+async function agentSetupIn(tx: Database, identity: AgentOf, extra: string | null = null): Promise<AgentModelSetup> {
   const routes = await tx.select().from(modelRoutes).where(and(eq(modelRoutes.owner, identity.owner), or(eq(modelRoutes.agent, identity.agent), isNull(modelRoutes.agent))));
   const own = routes.find((held) => held.agent === identity.agent);
   const chosen = own ?? routes.find((held) => held.agent === null);
   const route = chosen === undefined ? null : routeOf(chosen.route);
-  const named = route === null ? [] : routeNames(route);
+  const named = route === null ? [] : [...routeNames(route), ...(extra === null ? [] : [extra])];
   const connections = named.length === 0 ? [] : await tx.select().from(modelConnections).where(and(eq(modelConnections.owner, identity.owner), inArray(modelConnections.id, named))).orderBy(modelConnections.id);
   const source: RouteSource = own !== undefined ? 'agent' : chosen === undefined ? null : 'organization';
   return { route, source, connections, hostId: await hostIdIn(tx, identity.owner) };
@@ -54,6 +54,6 @@ export function modelDeliveryStore(db: () => Database): ModelDeliveryStore {
   };
 }
 
-export function agentModelSetup(db: Database, identity: AgentOf): Promise<AgentModelSetup> {
-  return db.transaction((tx) => agentSetupIn(tx, identity));
+export function agentModelSetup(db: Database, identity: AgentOf, extra: string | null = null): Promise<AgentModelSetup> {
+  return db.transaction((tx) => agentSetupIn(tx, identity, extra));
 }

@@ -92,7 +92,8 @@ export function PointMenu({ at, items, onClose }: { at: ContextMenuPoint | null;
 }
 
 interface DropdownProps {
-  items: MenuItem[];
+  items?: MenuItem[];
+  menu?: (close: () => void) => ReactNode;
   label: string;
   align?: 'start' | 'end';
   matchWidth?: boolean;
@@ -104,7 +105,7 @@ interface DropdownProps {
   children?: ReactNode;
 }
 
-export function Dropdown({ items, label, align = 'end', matchWidth = false, button, style, hoverStyle, onHoverIn, onHoverOut, children }: DropdownProps): ReactNode {
+export function Dropdown({ items = [], menu, label, align = 'end', matchWidth = false, button, style, hoverStyle, onHoverIn, onHoverOut, children }: DropdownProps): ReactNode {
   const narrow = useIsNarrow();
   const viewport = useWindowDimensions();
   const trigger = useRef<View>(null);
@@ -139,10 +140,10 @@ export function Dropdown({ items, label, align = 'end', matchWidth = false, butt
         )}
       </View>
       <AnchoredPanel at={at} onClose={close}>
-        <MenuItems items={items} onClose={close} />
+        {menu === undefined ? <MenuItems items={items} onClose={close} /> : menu(close)}
       </AnchoredPanel>
-      <DropdownMenuSheet open={sheet} onClose={close}>
-        <MenuItems items={items} onClose={close} />
+      <DropdownMenuSheet open={sheet} onClose={close} avoidKeyboard={menu !== undefined}>
+        {menu === undefined ? <MenuItems items={items} onClose={close} /> : menu(close)}
       </DropdownMenuSheet>
     </>
   );

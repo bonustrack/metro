@@ -5,10 +5,11 @@ import { CHAT_ERROR_MAX, clip } from '@metro-labs/core/chat';
 import { approvalId, newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import { TurnInput } from './chat-input.js';
+import { ChatHeaders, type ChatChoice } from './chat-headers.js';
 import { covers, NO_ANSWER, outcomeOf, Reply, type Outcome, type Revision, type Tagged } from './chat-reply.js';
 import { requestContent, type ChatRequest, type TurnRequest } from './chat-request.js';
 import { NO_SKILLS, sessionSkills, skillNamesOf, type SkillNames } from './chat-skills.js';
-import { chatOptions, kept, withEffortHeader } from './chat-turn.js';
+import { chatOptions, kept } from './chat-turn.js';
 import { SessionTimers, type SessionTiming } from './chat-timers.js';
 import { WorkBook, type LiveWorker, type WorkerEnd } from './chat-work.js';
 import type { RunnerConfig } from './config.js';
@@ -75,6 +76,7 @@ export class ChatSession {
   private ending = false;
   private shownWorkers = '[]';
   private skills: SkillNames = NO_SKILLS;
+  private headers: ChatHeaders | null = null;
 
   constructor(private readonly out: (line: SessionLine) => void, private readonly open: OpenSession = query, timing?: Partial<SessionTiming>) {
     this.book = new WorkBook(() => { this.workersChanged(); });
@@ -85,7 +87,8 @@ export class ChatSession {
     const first = this.turnReply(request.id ?? '');
     this.input = new TurnInput();
     this.asking = first;
-    const options = chatOptions(cfg, kept(cfg.claudeDir, cfg.cwd, request.resume), this.canUseTool, withEffortHeader(process.env, request.effort), chatServer(this.share, homedir()), live);
+    this.headers = new ChatHeaders(process.env.ANTHROPIC_CUSTOM_HEADERS, request);
+    const options = chatOptions(cfg, kept(cfg.claudeDir, cfg.cwd, request.resume), this.canUseTool, this.headers.env(process.env), chatServer(this.share, homedir()), live);
     const session = this.open({ prompt: this.input, options });
     this.session = session;
     session.applyFlagSettings(allowedOnly(cfg.model)).catch((err: unknown) => {
@@ -275,7 +278,17 @@ export class ChatSession {
     if (request === undefined) return;
     const reply = this.turnReply(request.id);
     this.asking = reply;
-    this.input.push(this.message(requestContent(request, this.skills), reply));
+    const content = requestContent(request, this.skills);
+    const push = (): void => { this.input?.push(this.message(content, reply)); };
+    this.switched(request).then(push, (err: unknown) => {
+      log.warn({ err: errMsg(err) }, 'chat: the model or effort picked for this message could not be applied, so the last one stays');
+      push();
+    });
+  }
+
+  private switched(choice: ChatChoice): Promise<void> {
+    const session = this.session;
+    return session === null || this.headers === null ? Promise.resolve() : this.headers.follow(session, choice);
   }
 
   private turnReply(id: string): Reply {
