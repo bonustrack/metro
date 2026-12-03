@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { log } from '@metro-labs/core/log';
 import { mcpServerTools } from '@metro-labs/http/mcp-server-tools';
+import { chatCallMeta } from '@metro-labs/http/mcp-server-protocol';
 import { callConnectorTool, connectorTools, connectorToolsVersion, NOT_SET_UP, onConnectorToolsChanged, refreshConnectorTools, UNAVAILABLE } from '../src/mcp-server/connector-tools.ts';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
@@ -103,6 +104,17 @@ describe('tool_search and tool_call forwarded to mcp.metro.box', () => {
     const args = { calls: [{ tool: 'notion.search', arguments: { query: 'roadmap' } }] };
     expect(await callConnectorTool('tool_call', args, deps())).toEqual(served);
     expect(fake.seen).toEqual([{ authorization: `Bearer ${TOKEN}`, method: 'tools/call', params: { name: 'tool_call', arguments: args } }]);
+  });
+
+  test('a chat call carries who asked for it, and only that, in the request metadata', async () => {
+    fake.answer = () => ({ result: { content: [] } });
+    const args = { calls: [{ tool: 'notion.search', arguments: { query: 'roadmap' } }] };
+    await callConnectorTool('tool_call', args, deps(), chatCallMeta(['user_01ALICE']));
+    await callConnectorTool('tool_call', args, deps(), chatCallMeta([]));
+    expect(fake.seen.map((seen) => seen.params)).toEqual([
+      { name: 'tool_call', arguments: args, _meta: { 'box.metro/chat': { users: ['user_01ALICE'] } } },
+      { name: 'tool_call', arguments: args, _meta: { 'box.metro/chat': { users: [] } } },
+    ]);
   });
 
   test('an error result goes back as an error, untouched', async () => {

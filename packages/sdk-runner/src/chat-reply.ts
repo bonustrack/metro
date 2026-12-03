@@ -40,12 +40,22 @@ export class Reply {
   ended = false;
   asks = 0;
   private announced = false;
+  private asked: string[];
 
-  constructor(readonly id: string, readonly kind: ReplyKind, private readonly out: (line: Tagged | { t: 'post'; r: string }) => void, hooks: ToolHooks) {
+  constructor(readonly id: string, readonly kind: ReplyKind, private readonly out: (line: Tagged | { t: 'post'; r: string }) => void, hooks: ToolHooks, owners: readonly string[] = []) {
+    this.asked = kind === 'turn' && id !== '' ? [id] : [...owners];
     this.parts = new ChatParts((event) => {
       this.touch();
       out({ ...event, r: id });
     }, hooks, id);
+  }
+
+  get owners(): readonly string[] {
+    return this.asked;
+  }
+
+  addOwners(more: readonly string[]): void {
+    if (this.kind === 'post') this.asked = [...new Set([...this.asked, ...more])];
   }
 
   get spoke(): boolean {

@@ -109,6 +109,6 @@ function resultOf(name: string, answer: ServerAnswer): ConnectorResult {
   return errorResult(UNAVAILABLE);
 }
 
-export async function callConnectorTool(name: string, args: Record<string, unknown>, deps: ServerDeps = {}): Promise<ConnectorResult> {
-  return resultOf(name, await askServer('tools/call', { name, arguments: args }, CALL_TIMEOUT_MS, deps));
+export async function callConnectorTool(name: string, args: Record<string, unknown>, deps: ServerDeps = {}, meta: Record<string, unknown> | null = null): Promise<ConnectorResult> {
+  return resultOf(name, await askServer('tools/call', { name, arguments: args, ...(meta === null ? {} : { _meta: meta }) }, CALL_TIMEOUT_MS, deps));
 }

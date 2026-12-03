@@ -3,7 +3,7 @@ import { rmSync } from 'node:fs';
 import { CHAT_QUEUE_MAX } from '@metro-labs/core/chat';
 import { answerPrompt, forgetAllPrompts, pendingPrompts } from '../src/approvals/pending.ts';
 import { LIVE_MAX, RUNNING_MAX } from '../src/chat/turns.ts';
-import { ALICE, only, rig as makeRig, startTurn, tick, until, type FakeChild, type Rig } from './chat-rig.ts';
+import { ALICE, ALICE_ID, only, rig as makeRig, startTurn, tick, until, type FakeChild, type Rig } from './chat-rig.ts';
 
 const CHAT = 'chat0000001';
 const SESSION = 'a7fb5be2-f586-40cd-a384-7121b757f759';
@@ -21,7 +21,7 @@ afterEach(() => {
   forgetAllPrompts();
 });
 
-const send = (made: Rig, id: string, prompt: string, chat = CHAT): { queued: boolean } => made.turns.start({ id, chat, prompt, from: ALICE });
+const send = (made: Rig, id: string, prompt: string, chat = CHAT): { queued: boolean } => made.turns.start({ id, chat, author: ALICE_ID, prompt, from: ALICE });
 
 function answer(child: FakeChild, r: string, text: string): void {
   child.say({ t: 'part', r, n: 0, part: { type: 'text', text } });

@@ -8,6 +8,7 @@ import type { ShareInput } from './files.js';
 import { applyShare } from './share-line.js';
 import { ChatLive, workersOf, type LiveView } from './live.js';
 import { ChatPosts } from './posts.js';
+import { noteAsked, type NoteAsked } from './askers.js';
 import { ChatProcess, pidsOf, type ChatPids, type ChatSignal } from './process.js';
 import { ChatQueues, turnLine, type TurnInput } from './queue.js';
 import type { ChatSessions } from './sessions.js';
@@ -35,6 +36,7 @@ export interface ChatRunnerDeps extends DeliveryDeps {
   signal: (child: ChildProcessWithoutNullStreams, pids: ChatPids | null, signal: ChatSignal) => void;
   sessions: ChatSessions;
   share?: (input: ShareInput) => Promise<ChatFile>;
+  asked?: NoteAsked;
   graceMs?: number;
   turnMaxMs?: number;
   liveMaxMs?: number;
@@ -173,6 +175,7 @@ export class ChatTurns {
     const turn = new Turn(input.id, input.chat, this.deps.now(), [input.id]);
     this.turns.set(input.id, turn);
     proc.turns.set(input.id, turn);
+    proc.authors.set(input.id, input.author);
     proc.lastAsked = input.id;
     this.caps.set(input.id, setTimeout(() => { this.halt(proc, turn); }, this.deps.turnMaxMs ?? TURN_MAX_MS));
     return turn;
@@ -265,6 +268,7 @@ export class ChatTurns {
     if (!isRecord(value)) return;
     if (value.t === 'pid') proc.pids = pidsOf(value) ?? proc.pids;
     else if (value.t === 'session' && typeof value.id === 'string') this.deps.sessions.keep(proc.chat, value.id);
+    else if (value.t === 'call') noteAsked(proc, value, this.deps.asked);
     else proc.queued(() => this.apply(proc, value));
   }
 

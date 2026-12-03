@@ -19,6 +19,7 @@ export interface PendingPrompt {
   call?: CallSource;
   origin?: 'mcp-server' | 'channel';
   requestedBy?: string;
+  audience?: readonly string[];
 }
 
 export type SendAnswer = (behavior: Behavior, via: SettledVia) => Promise<void>;
@@ -75,9 +76,25 @@ export function holdPrompt(
   return true;
 }
 
+const seenBy = (entry: PendingPrompt, viewer: string | null): boolean => entry.audience === undefined || (viewer !== null && entry.audience.includes(viewer));
+
 export const pendingPrompts = (): PendingPrompt[] => [...held.values()].map(shown).sort((a, b) => b.at - a.at);
 
+export const promptsSeenBy = (viewer: string | null): PendingPrompt[] => [...held.values()].filter((entry) => seenBy(entry, viewer)).map(shown).sort((a, b) => b.at - a.at);
+
 export const isPromptHeld = (requestId: string): boolean => held.has(requestId);
+
+export function isPromptSeenBy(requestId: string, viewer: string | null): boolean {
+  const entry = held.get(requestId);
+  return entry !== undefined && seenBy(entry, viewer);
+}
+
+export const promptAudience = (requestId: string): readonly string[] | undefined => held.get(requestId)?.audience;
+
+export function widenAudience(requestId: string, users: readonly string[]): void {
+  const entry = held.get(requestId);
+  if (entry?.audience !== undefined) entry.audience = [...new Set([...entry.audience, ...users])];
+}
 
 const chatNotice = (via: AnsweredVia, behavior: Behavior): string => {
   if (via === 'expiry') return 'Expired, denied.';

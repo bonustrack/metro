@@ -40,7 +40,8 @@ import { str } from '@metro-labs/core/str';
 import { channelArgsError, channelScopeDenied, dispatchListChannels } from './channel-tool.js';
 import { callConnectorTool, CONNECTOR_TOOLS, connectorToolsVersion, type ConnectorResult } from '../mcp-server/connector-tools.js';
 import { markChatCalls } from '../mcp-server/chat-marks.js';
-import { TOOL_CALL } from '@metro-labs/http/mcp-server-protocol';
+import { chatCallAskers, toolUseOf } from '../mcp-server/chat-askers.js';
+import { chatCallMeta, TOOL_CALL } from '@metro-labs/http/mcp-server-protocol';
 import { callMemoryTool, MEMORY_TOOLS, memoryToolsListed } from './memory-tools.js';
 
 const STATION_TOOLS = new Map<
@@ -219,10 +220,20 @@ function memoryToolHandler(req: { params: { name: string; arguments?: Record<str
   return callMemoryTool(req.params.name, args, 'agent');
 }
 
-function connectorToolHandler(req: { params: { name: string; arguments?: Record<string, unknown> } }, hooks: ToolHooks): Promise<ConnectorResult> {
+interface ConnectorRequest {
+  params: { name: string; arguments?: Record<string, unknown>; _meta?: unknown };
+}
+
+async function chatConnectorCall(req: ConnectorRequest, args: Record<string, unknown>): Promise<ConnectorResult> {
+  const users = await chatCallAskers(toolUseOf(req.params._meta));
+  markChatCalls(args, users);
+  return callConnectorTool(req.params.name, args, {}, chatCallMeta(users));
+}
+
+function connectorToolHandler(req: ConnectorRequest, hooks: ToolHooks): Promise<ConnectorResult> {
   const args = req.params.arguments ?? {};
   settlePromptsFor(req.params.name, args);
-  if (hooks.chat === true && req.params.name === TOOL_CALL) markChatCalls(args);
+  if (hooks.chat === true && req.params.name === TOOL_CALL) return chatConnectorCall(req, args);
   return callConnectorTool(req.params.name, args);
 }
 
@@ -249,7 +260,7 @@ export function registerToolHandlers(
   server.setRequestHandler(
     CallToolRequestSchema,
     ((
-      req: { params: { name: string; arguments?: Record<string, unknown> } },
+      req: ConnectorRequest,
       extra: NotifyingExtra,
     ): Promise<ToolResult | ConnectorResult> => {
       notice?.deliver(() =>
