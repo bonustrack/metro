@@ -30,7 +30,8 @@ import { Composer } from './Composer.js';
 import { ChatControls } from './ComposerControls.js';
 import { filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { useConversation, type Conversation } from '../../lib/chat-conversation.js';
-import { chatGate, useChatQuery, type ChatGate } from '../../lib/chat-queries.js';
+import { chatGate, skillsHostOf, useChatQuery, type ChatGate } from '../../lib/chat-queries.js';
+import { useChatEffort } from '../../lib/chat-effort.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
 import { latestWorkerParts, type ChatWorker } from '../../lib/chat-workers.js';
 import type { LivePost } from '@metro-labs/client/api/chat-turns';
@@ -151,6 +152,7 @@ function Dock({ chat, agent, talk, gate, onSend }: DockProps): ReactNode {
   const me = activeAccount()?.user.id ?? null;
   const { reply, watched, queue, status } = talk;
   const { waiting, stoppable } = dockState(reply.live, watched, queue);
+  const [effort, pickEffort] = useChatEffort(chat);
   return (
     <Composer
       placeholder={`Message ${agent.name}`}
@@ -163,12 +165,12 @@ function Dock({ chat, agent, talk, gate, onSend }: DockProps): ReactNode {
       attach={gate.kind === 'open' && filesAllowed(status)}
       history={ownTexts(talk.shown.messages, me)}
       draft={{ read: () => draftOf(me, chat), keep: (text) => { keepDraft(me, chat, text); } }}
-      skillsOf={gate.kind === 'open' ? talk.host : null}
+      skillsOf={skillsHostOf(talk.host, gate)}
       onSend={onSend}
       onStop={stoppable ? reply.stop : undefined}
       stopping={reply.stopping}
       sendWhileAnswering={queue}
-      footer={<ChatControls chat={chat} host={talk.host} status={status} />}
+      footer={<ChatControls host={talk.host} status={status} effort={effort} onPick={pickEffort} />}
     />
   );
 }

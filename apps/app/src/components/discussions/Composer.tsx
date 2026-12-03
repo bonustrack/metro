@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, type RefObject, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type NativeSyntheticEvent, type TextInput, type TextInputKeyPressEventData } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@stage-labs/kit/react-native/button';
@@ -27,8 +27,6 @@ const FADE = 12;
 const TEXT_CURSOR = webOnly({ cursor: 'text' });
 const LINE = CHAT_LINE;
 const FIELD_X = 8;
-const FIELD_TOP = 4;
-const FIELD_BOTTOM = 8;
 const FIELD = { autoCapitalize: 'sentences', autoCorrect: true } as const;
 const STOP = 14;
 const BAR = 40;
@@ -49,6 +47,7 @@ interface ComposerProps {
   docked?: boolean;
   pending?: boolean;
   footer?: ReactNode;
+  aside?: ReactNode;
   autoFocus?: boolean;
   rows?: number;
   attach?: boolean;
@@ -127,7 +126,6 @@ function Action({ filled, ready, busy, onSend, onStop, stopping, sendFirst }: Ac
 
 interface FieldProps {
   rows: number;
-  centered: boolean;
   text: string;
   setText: (text: string) => void;
   placeholder: string;
@@ -139,10 +137,8 @@ interface FieldProps {
   menu: SkillMenu;
 }
 
-function Field({ rows, centered, text, setText, placeholder, disabled, autoFocus, history, onEnter, input, menu }: FieldProps): ReactNode {
-  const top = centered ? INLINE_PAD : FIELD_TOP;
-  const bottom = centered ? INLINE_PAD : FIELD_BOTTOM;
-  const tall = LINE * rows + top + bottom;
+function Field({ rows, text, setText, placeholder, disabled, autoFocus, history, onEnter, input, menu }: FieldProps): ReactNode {
+  const tall = LINE * rows + 2 * INLINE_PAD;
   const palette = useKitPalette();
   const [placed, setPlaced] = useState(false);
   const [recall, setRecall] = useState<Recall>(NO_RECALL);
@@ -178,8 +174,8 @@ function Field({ rows, centered, text, setText, placeholder, disabled, autoFocus
           color={palette.link}
           placeholderColor={palette.sub}
           paddingX={FIELD_X}
-          paddingTop={top}
-          paddingBottom={bottom}
+          paddingTop={INLINE_PAD}
+          paddingBottom={INLINE_PAD}
           lineHeight={LINE}
           minHeight={tall}
           maxHeight={210}
@@ -199,48 +195,30 @@ function Field({ rows, centered, text, setText, placeholder, disabled, autoFocus
 interface BoxProps {
   field: ReactNode;
   action: ReactNode;
-  attach: ReactNode;
   chips: ReactNode;
-  inline: boolean;
   onFocus: () => void;
 }
 
-function Stacked({ field, action, attach }: Pick<BoxProps, 'field' | 'action' | 'attach'>): ReactNode {
-  return (
-    <Fragment>
-      <Row>{field}</Row>
-      <Row align="center" gap={4} height={BAR}>
-        {attach}
-        <Column weight={1} />
-        {action}
-      </Row>
-    </Fragment>
-  );
-}
-
-function Box({ field, action, attach, chips, inline, onFocus }: BoxProps): ReactNode {
+function Box({ field, action, chips, onFocus }: BoxProps): ReactNode {
   const palette = useKitPalette();
   return (
     <Pressable accessible={false} onPress={onFocus} style={TEXT_CURSOR}>
       <Column radius="sm" padding={{ x: 11, top: 10, bottom: 10 }} background={palette.border}>
         {chips}
-        {inline ? (
-          <Row align="end" gap={8}>
-            {field}
-            <View style={styles.slot}>{action}</View>
-          </Row>
-        ) : (
-          <Stacked field={field} action={action} attach={attach} />
-        )}
+        <Row align="end" gap={8}>
+          {field}
+          <View style={styles.slot}>{action}</View>
+        </Row>
       </Column>
     </Pressable>
   );
 }
 
-function Under({ buttons, footer }: { buttons: ReactNode; footer: ReactNode }): ReactNode {
+function Under({ buttons, aside, footer }: { buttons: ReactNode; aside: ReactNode; footer: ReactNode }): ReactNode {
   return (
     <Row align="center" gap={4} minHeight={UNDER_ROW}>
       {buttons}
+      {aside}
       <Column weight={1} />
       {footer}
     </Row>
@@ -314,8 +292,9 @@ function Frame({ docked, inset, notes, footer, children }: FrameProps): ReactNod
   if (!docked)
     return (
       <Column gap={6}>
-        {children}
         {notes}
+        {children}
+        {footer}
       </Column>
     );
   return (
@@ -378,14 +357,12 @@ export function Composer(props: ComposerProps): ReactNode {
   const input = useRef<TextInput | null>(null);
   const menu = useSkillMenu(props.skillsOf ?? null, text, setText, input);
   return (
-    <Frame docked={docked} inset={insets.bottom} notes={<Notes refused={picked.refused} failed={sending.failed} />} footer={<Under buttons={buttons} footer={props.footer} />}>
+    <Frame docked={docked} inset={insets.bottom} notes={<Notes refused={picked.refused} failed={sending.failed} />} footer={<Under buttons={buttons} aside={props.aside} footer={props.footer} />}>
       <SkillMenuAnchor menu={menu}>
         <Box
-          field={<Field rows={props.rows ?? 1} centered={docked} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}
+          field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}
           action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
-          attach={docked ? null : buttons}
           chips={<PickedChips files={files} onRemove={picked.remove} />}
-          inline={docked}
           onFocus={() => { input.current?.focus(); }}
         />
       </SkillMenuAnchor>
