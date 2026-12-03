@@ -1,7 +1,8 @@
-import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { ApiError } from '@metro-labs/http/api-error';
-import { asUser, type AgentUser } from './user.js';
+import { errMsg } from '@metro-labs/core/log';
+import { runCommand, type AgentRun } from './agent-async.js';
+import { asUser, SH, type AgentUser } from './user.js';
 
 type EntryKind = 'folder' | 'file' | 'other';
 
@@ -19,6 +20,10 @@ export type FilesAnswer =
 const MAX_ENTRIES = 2000;
 const PREVIEW_BYTES = 256 * 1024;
 const SNIFF_BYTES = 8192;
+const READ_LIMITS = { timeoutMs: 20_000, outputMax: 64 * 1024 * 1024 };
+const KIND_RE = /^[a-zA-Z]$/;
+const SIZE_RE = /^\d{1,15}$/;
+const STAMP_RE = /^-?\d{1,12}(\.\d{1,10})?$/;
 
 const SCRIPT = [
   'if [ -d "$1" ]; then',
@@ -54,28 +59,43 @@ function folderAnswer(root: string, path: string, entries: FileEntry[]): FilesAn
   return { root, path, kind: 'folder', entries: sorted.slice(0, MAX_ENTRIES), more: sorted.length > MAX_ENTRIES };
 }
 
+const usableName = (name: string): boolean => name !== '' && name !== '.' && name !== '..' && !name.includes('/');
+
+function entryOf(kind: string, size: string, mtime: string, name: string): FileEntry | null {
+  if (!KIND_RE.test(kind) || !SIZE_RE.test(size) || !STAMP_RE.test(mtime) || !usableName(name)) return null;
+  return { kind: kindOf(kind), bytes: Number(size), modifiedAt: stamp(Number(mtime)), name };
+}
+
 function parseListing(out: Buffer): FileEntry[] {
   const fields = out.toString('utf8').split('\0');
   const entries: FileEntry[] = [];
-  for (let at = 0; at + 3 < fields.length; at += 4)
-    entries.push({ kind: kindOf(fields[at] ?? ''), bytes: Number(fields[at + 1]), modifiedAt: stamp(Number(fields[at + 2])), name: fields[at + 3] ?? '' });
+  for (let at = 0; at + 3 < fields.length; at += 4) {
+    const entry = entryOf(fields[at] ?? '', fields[at + 1] ?? '', fields[at + 2] ?? '', fields[at + 3] ?? '');
+    if (entry !== null) entries.push(entry);
+  }
   return entries;
 }
 
 function parseFile(root: string, path: string, out: Buffer): FilesAnswer {
   const end = out.indexOf(0);
-  const [size = '0', mtime = '0'] = out.subarray(0, end).toString('utf8').trim().split(' ');
+  const [size = '', mtime = ''] = (end < 0 ? '' : out.subarray(0, end).toString('utf8')).trim().split(' ');
+  if (!SIZE_RE.test(size) || !STAMP_RE.test(mtime)) throw new ApiError('the agent answered something Metro will not show for that path', 500);
   const bytes = Number(size);
   return { root, path, kind: 'file', bytes, modifiedAt: stamp(Number(mtime)), ...preview(out.subarray(end + 1), bytes) };
 }
 
-export function readAgentPath(user: AgentUser | null, path: string): FilesAnswer {
+async function readAs(user: AgentUser, target: string): Promise<AgentRun> {
+  try {
+    return await runCommand(asUser(user, SH, ['-c', SCRIPT, 'metro', target, String(PREVIEW_BYTES + 1)]), 'sh', READ_LIMITS);
+  } catch (err) {
+    throw new ApiError(`could not read that path: ${errMsg(err)}`, 500);
+  }
+}
+
+export async function readAgentPath(user: AgentUser | null, path: string): Promise<FilesAnswer> {
   if (user === null) throw new ApiError('Claude Code does not run as its own user on this machine, so there is no agent folder to show', 409);
-  const target = join(user.home, ...segmentsOf(path));
-  const [file, argv] = asUser(user, 'sh', ['-c', SCRIPT, 'metro', target, String(PREVIEW_BYTES + 1)]);
-  const run = spawnSync(file, argv, { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024, timeout: 20_000 });
-  if (run.error !== undefined) throw new ApiError(`could not read that path: ${run.error.message}`, 500);
-  if (run.status !== 0) throw new ApiError(run.stderr.toString('utf8').trim() || 'the agent cannot read that path', 404);
+  const run = await readAs(user, join(user.home, ...segmentsOf(path)));
+  if (run.status !== 0) throw new ApiError(run.stderr || 'the agent cannot read that path', 404);
   return answerOf(user.home, path, run.stdout);
 }
 

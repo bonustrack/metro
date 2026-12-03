@@ -100,11 +100,11 @@ const ADMIN_ONLY = /^\/api\/claude\/(session|setup|skills\/sync)(\/|$)/;
 const SESSION = 'session';
 const SETUP = 'setup';
 
-function sessionCommand(body: Record<string, unknown>, session: SessionDeps): unknown {
+async function sessionCommand(body: Record<string, unknown>, session: SessionDeps): Promise<unknown> {
   if (body.action === 'start') {
-    const status = sessionStatus(session);
+    const status = await sessionStatus(session);
     if (!status.running && status.blocked !== null) throw new ApiError(`cannot start a Claude session: ${status.blocked}`, 409);
-    const started = status.running ? status : startSession(session);
+    const started = status.running ? status : await startSession(session);
     setAutostart(typeof body.autostart === 'boolean' ? body.autostart : true, session.agents);
     return { ...started, autostart: autostartEnabled(session.agents) };
   }
@@ -114,7 +114,7 @@ function sessionCommand(body: Record<string, unknown>, session: SessionDeps): un
   }
   if (body.action !== undefined) throw new ApiError('action must be start or stop', 400);
   if (typeof body.autostart === 'boolean') setAutostart(body.autostart, session.agents);
-  if (body.autostart === true) ensureSession(session);
+  if (body.autostart === true) await ensureSession(session);
   return sessionStatus(session);
 }
 
@@ -229,7 +229,7 @@ export function handleClaudeRequest(
       if (!session) throw new ApiError('unauthorized', 401);
       if (path === `${PREFIX}/session/snapshot`) {
         if (req.method !== 'GET') throw new ApiError('method not allowed', 405);
-        sendJson(req, res, 200, sessionSnapshot(deps.session));
+        sendJson(req, res, 200, await sessionSnapshot(deps.session));
         return;
       }
       if (req.method !== 'GET' && ADMIN_ONLY.test(path.replace(/\/{2,}/g, '/'))) requireAdmin(session);

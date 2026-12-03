@@ -1,20 +1,21 @@
-import { spawn } from 'node:child_process';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import { errMsg, log } from '@metro-labs/core/log';
 import { isRecord } from '@metro-labs/core/is-record';
 import { takeTerminalTicket, type TerminalGrant } from './tickets.js';
-import { asAgent } from '../agent-user/user.js';
+import { runCommand } from '../agent-user/agent-async.js';
+import { asAgent, tmuxBin } from '../agent-user/user.js';
 
 const TICKET_PATH = /^\/api\/terminal\/([A-Za-z0-9_-]{43})$/;
 const MAX_MESSAGE = 1024 * 1024;
 const DEFAULT_COLS = 120;
 const DEFAULT_ROWS = 36;
 const MAX_DIMENSION = 500;
+const RESIZE_LIMITS = { timeoutMs: 10_000, outputMax: 64 * 1024 };
 
 export interface TerminalSocketDeps {
-  command: (session: string) => string[];
+  command: (session: string) => string[] | Promise<string[]>;
   takeTicket?: (ticket: string) => TerminalGrant | null;
 }
 
@@ -32,14 +33,15 @@ export const resizeWindowArgs = (session: string, cols: number, rows: number): s
 ];
 
 function sizeTmuxWindow(command: string[], session: string, cols: number, rows: number): void {
-  if (!command.includes('tmux')) return;
-  const child = spawn(...asAgent('tmux', resizeWindowArgs(session, cols, rows)), { stdio: 'ignore' });
-  child.on('error', (err) => {
-    log.warn({ err: errMsg(err) }, 'terminal: resize-window could not run');
-  });
-  child.on('exit', (code) => {
-    if (code !== 0) log.warn({ code, session, cols, rows }, 'terminal: tmux refused the window resize');
-  });
+  const tmux = tmuxBin();
+  if (!command.includes(tmux)) return;
+  runCommand(asAgent(tmux, resizeWindowArgs(session, cols, rows)), 'tmux', RESIZE_LIMITS)
+    .then((run) => {
+      if (run.status !== 0) log.warn({ code: run.status, session, cols, rows }, 'terminal: tmux refused the window resize');
+    })
+    .catch((err: unknown) => {
+      log.warn({ err: errMsg(err) }, 'terminal: resize-window could not run');
+    });
 }
 
 const dimension = (raw: unknown): number | null =>
@@ -117,8 +119,15 @@ export function attachTerminalSockets(server: Server, deps: TerminalSocketDeps):
       refuse(socket, 401, 'Unauthorized');
       return;
     }
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      runTerminal(ws, deps.command(grant.session), grant.subject, grant.session);
-    });
+    Promise.resolve(deps.command(grant.session))
+      .then((command) => {
+        wss.handleUpgrade(req, socket, head, (ws) => {
+          runTerminal(ws, command, grant.subject, grant.session);
+        });
+      })
+      .catch((err: unknown) => {
+        log.warn({ err: errMsg(err) }, 'terminal: could not open');
+        refuse(socket, 503, 'Service Unavailable');
+      });
   });
 }

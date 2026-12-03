@@ -93,40 +93,40 @@ afterEach(() => {
 });
 
 describe('what stands in the way of a session', () => {
-  test('no agent, then no model, each named; an agent the organization routes to a ready model is clear', () => {
-    expect(sessionBlocked(deps())).toBe('no agent on this machine yet');
+  test('no agent, then no model, each named; an agent the organization routes to a ready model is clear', async () => {
+    expect(await sessionBlocked(deps())).toBe('no agent on this machine yet');
     agent();
-    expect(sessionBlocked(deps({ model: () => emptySetup() }))).toContain('routes this agent to no model');
-    expect(sessionBlocked(deps())).toBeNull();
+    expect(await sessionBlocked(deps({ model: () => emptySetup() }))).toContain('routes this agent to no model');
+    expect(await sessionBlocked(deps())).toBeNull();
   });
 
-  test('a runner store the boot could not prepare holds nothing back: Start and the watcher run metro agent, which prepares it', () => {
+  test('a runner store the boot could not prepare holds nothing back: Start and the watcher run metro agent, which prepares it', async () => {
     agent();
     const unprepared = deps({ metro: undefined });
-    expect(sessionBlocked(unprepared)).toBeNull();
-    expect(startSession(unprepared).running).toBe(true);
+    expect(await sessionBlocked(unprepared)).toBeNull();
+    expect((await startSession(unprepared)).running).toBe(true);
     expect(recorded().find((c) => c.startsWith('new-session'))).toEndWith(' agent');
   });
 
-  test('the box needs no credential, since gateway.metro.box routes: only a model id, a region, and an account that is not signed out', () => {
+  test('the box needs no credential, since gateway.metro.box routes: only a model id, a region, and an account that is not signed out', async () => {
     agent();
     const keyless = setupOf('openrouter', [makeConnection('openrouter', { model: 'anthropic/claude' })]);
-    expect(sessionBlocked(deps({ model: () => keyless }))).toBeNull();
-    expect(sessionBlocked(deps({ model: () => setupOf('anthropic', [makeConnection('anthropic')]) }))).toBeNull();
+    expect(await sessionBlocked(deps({ model: () => keyless }))).toBeNull();
+    expect(await sessionBlocked(deps({ model: () => setupOf('anthropic', [makeConnection('anthropic')]) }))).toBeNull();
     const signedOut = setupOf('openrouter', [makeConnection('openrouter', { model: 'anthropic/claude', signedOut: true })]);
-    expect(sessionBlocked(deps({ model: () => signedOut }))).toContain('OpenRouter has no API key');
+    expect(await sessionBlocked(deps({ model: () => signedOut }))).toContain('OpenRouter has no API key');
     const noModel = setupOf('openrouter', [makeConnection('openrouter')]);
-    expect(sessionBlocked(deps({ model: () => noModel }))).toContain('OpenRouter needs a model id');
-    expect(sessionBlocked(deps({ model: () => setupOf('bedrock', [makeConnection('bedrock', { region: '' })]) }))).toContain('Bedrock needs a region');
+    expect(await sessionBlocked(deps({ model: () => noModel }))).toContain('OpenRouter needs a model id');
+    expect(await sessionBlocked(deps({ model: () => setupOf('bedrock', [makeConnection('bedrock', { region: '' })]) }))).toContain('Bedrock needs a region');
   });
 });
 
 describe('starting the session', () => {
-  test('opens tmux in the home folder with metro agent, whatever runner an older setup or session file names', () => {
+  test('opens tmux in the home folder with metro agent, whatever runner an older setup or session file names', async () => {
     agent();
     writeFileSync(join(dir, 'agents', 'claude-setup.json'), JSON.stringify({ runner: 'cli' }));
     writeFileSync(join(dir, 'agents', 'claude-session.json'), JSON.stringify({ runner: 'cli', cliSessionId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' }));
-    const status = startSession(deps({ metro: ['metro', 'agent'] }));
+    const status = await startSession(deps({ metro: ['metro', 'agent'] }));
     expect(status.running).toBe(true);
     expect(status).not.toHaveProperty('runner');
     expect(status).not.toHaveProperty('channels');
@@ -135,29 +135,29 @@ describe('starting the session', () => {
     expect(existsSync(join(dir, 'config', '.claude.json'))).toBe(false);
   });
 
-  test('a session an older metro started is restarted once after an update, then left alone', () => {
+  test('a session an older metro started is restarted once after an update, then left alone', async () => {
     agent();
-    expect(ensureSession(deps({ version: '0.1.0-beta.105' }))).toBe('started');
-    expect(ensureSession(deps({ version: '0.1.0-beta.105' }))).toBe('running');
-    expect(ensureSession(deps({ version: '0.1.0-beta.107' }))).toBe('restarted');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.105' }))).toBe('started');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.105' }))).toBe('running');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.107' }))).toBe('restarted');
     expect(recorded().filter((c) => c.startsWith('kill-session'))).toHaveLength(1);
     expect(recorded().filter((c) => c.startsWith('new-session'))).toHaveLength(2);
-    expect(ensureSession(deps({ version: '0.1.0-beta.107' }))).toBe('running');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.107' }))).toBe('running');
     setAutostart(false, join(dir, 'agents'));
     setAutostart(true, join(dir, 'agents'));
-    expect(ensureSession(deps({ version: '0.1.0-beta.107' }))).toBe('running');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.107' }))).toBe('running');
   });
 
-  test('an update waits while a worker runs, then restarts the session once the runner is done', () => {
+  test('an update waits while a worker runs, then restarts the session once the runner is done', async () => {
     agent();
     const t = Date.now() - 50 * UPDATE_WAIT_MS;
-    expect(ensureSession(deps({ version: '0.1.0-beta.205', now: () => t }))).toBe('started');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.205', now: () => t }))).toBe('started');
     activity(process.pid, { ...IDLE, phase: 'working', workers: 1 });
-    expect(ensureSession(deps({ version: '0.1.0-beta.206', now: () => t + 120_000 }))).toBe('waiting');
-    expect(ensureSession(deps({ version: '0.1.0-beta.206', now: () => t + 240_000 }))).toBe('waiting');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.206', now: () => t + 120_000 }))).toBe('waiting');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.206', now: () => t + 240_000 }))).toBe('waiting');
     expect(recorded().filter((c) => c.startsWith('kill-session'))).toHaveLength(0);
     activity(DEAD_PID, { ...IDLE, phase: 'stopped' });
-    expect(ensureSession(deps({ version: '0.1.0-beta.206', now: () => t + 360_000 }))).toBe('restarted');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.206', now: () => t + 360_000 }))).toBe('restarted');
     expect(recorded().filter((c) => c.startsWith('kill-session'))).toHaveLength(1);
   });
 
@@ -175,45 +175,76 @@ describe('starting the session', () => {
     expect(agentBusy(null)).toBe(false);
   });
 
-  test('an update waits six hours at most, and a dead runner never holds it', () => {
+  test('an update waits six hours at most, and a dead runner never holds it', async () => {
     agent();
     const t = Date.now() - 40 * UPDATE_WAIT_MS;
-    expect(ensureSession(deps({ version: '0.1.0-beta.225', now: () => t }))).toBe('started');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.225', now: () => t }))).toBe('started');
     activity(process.pid, { ...IDLE, workers: 3 });
-    expect(ensureSession(deps({ version: '0.1.0-beta.226', now: () => t + 120_000 }))).toBe('waiting');
-    expect(ensureSession(deps({ version: '0.1.0-beta.226', now: () => t + 120_000 + UPDATE_WAIT_MS - 1 }))).toBe('waiting');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.226', now: () => t + 120_000 }))).toBe('waiting');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.226', now: () => t + 120_000 + UPDATE_WAIT_MS - 1 }))).toBe('waiting');
     activity(DEAD_PID, { ...IDLE, workers: 3 });
-    expect(ensureSession(deps({ version: '0.1.0-beta.227', now: () => t + 2 * UPDATE_WAIT_MS }))).toBe('restarted');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.227', now: () => t + 2 * UPDATE_WAIT_MS }))).toBe('restarted');
   });
 
-  test('a box on a Claude login starts with no operator switch, and a model change never stops a running session', () => {
+  test('a box on a Claude login starts with no operator switch, and a model change never stops a running session', async () => {
     agent();
     const agents = join(dir, 'agents');
     writeFileSync(join(agents, 'claude-setup.json'), JSON.stringify({ runner: 'sdk', sdkOnLogin: false }));
-    expect(sessionBlocked(deps())).toBeNull();
-    startSession(deps({ metro: ['metro', 'agent'] }));
-    expect(ensureSession(deps({ model: () => setupOf('codex', [makeConnection('codex', { model: 'gpt-6' })]) }))).toBe('running');
+    expect(await sessionBlocked(deps())).toBeNull();
+    await startSession(deps({ metro: ['metro', 'agent'] }));
+    expect(await ensureSession(deps({ model: () => setupOf('codex', [makeConnection('codex', { model: 'gpt-6' })]) }))).toBe('running');
     expect(recorded().some((c) => c.startsWith('kill-session'))).toBe(false);
   });
 
-  test('ensure starts once, then reports running, and honours the auto-start switch', () => {
+  test('ensure starts once, then reports running, and honours the auto-start switch', async () => {
     agent();
-    expect(ensureSession(deps())).toBe('started');
-    expect(ensureSession(deps())).toBe('running');
-    expect(stopSession(deps()).running).toBe(false);
+    expect(await ensureSession(deps())).toBe('started');
+    expect(await ensureSession(deps())).toBe('running');
+    expect((await stopSession(deps())).running).toBe(false);
     setAutostart(false, join(dir, 'agents'));
     expect(autostartEnabled(join(dir, 'agents'))).toBe(false);
-    expect(ensureSession(deps())).toBe('off');
+    expect(await ensureSession(deps())).toBe('off');
     setAutostart(true, join(dir, 'agents'));
-    expect(ensureSession(deps({ model: () => emptySetup() }))).toBe('blocked');
+    expect(await ensureSession(deps({ model: () => emptySetup() }))).toBe('blocked');
+  });
+});
+
+describe('a tmux that never answers', () => {
+  const hanging = (answers: string): void => {
+    writeFileSync(tmux, ['#!/bin/sh', `echo "$*" >> ${calls}`, 'case "$1" in', answers, 'esac', 'exec sleep 30', ''].join('\n'));
+    chmodSync(tmux, 0o755);
+  };
+
+  test('ends each call after its time, and the daemon keeps running meanwhile', async () => {
+    agent();
+    hanging('');
+    let ticks = 0;
+    const timer = setInterval(() => { ticks += 1; }, 5);
+    try {
+      const started = Date.now();
+      expect(await ensureSession(deps({ tmuxWaitMs: 200 }))).toBe('blocked');
+      expect(Date.now() - started).toBeLessThan(4_000);
+      expect(ticks).toBeGreaterThan(20);
+    } finally {
+      clearInterval(timer);
+    }
+  });
+
+  test('a start that hangs is recorded as failed instead of holding the daemon', async () => {
+    agent();
+    hanging('  -V) exit 0;;\n  has-session|list-sessions) exit 1;;');
+    const status = await startSession(deps({ tmuxWaitMs: 200 }));
+    expect(status.running).toBe(false);
+    expect(status.lastError).toContain('did not finish in time');
+    expect(recorded().filter((c) => c.startsWith('new-session'))).toHaveLength(1);
   });
 });
 
 describe('whether the runner is up', () => {
-  test('only a live runner process counts, not the tmux session that is still preparing its store', () => {
+  test('only a live runner process counts, not the tmux session that is still preparing its store', async () => {
     agent();
-    startSession(deps());
-    expect(sessionLive(deps())).toBe(true);
+    await startSession(deps());
+    expect(await sessionLive(deps())).toBe(true);
     expect(runnerAlive(deps())).toBe(false);
     activity(process.pid);
     expect(runnerAlive(deps())).toBe(true);
@@ -279,7 +310,7 @@ describe('the session over the API', () => {
     expect(started.running).toBe(true);
     const stopped = (await (await call('POST', { action: 'stop' })).json()) as { running: boolean; autostart: boolean };
     expect(stopped).toMatchObject({ running: false, autostart: false });
-    expect(ensureSession(deps())).toBe('off');
+    expect(await ensureSession(deps())).toBe('off');
     expect(await (await call('POST', { action: 'start' })).json()).toMatchObject({ running: true, autostart: true });
     expect((await call('POST', { action: 'sideways' })).status).toBe(400);
   });

@@ -23,10 +23,18 @@ describe('the files the agent can see', () => {
     expect(big.kind === 'file' ? big.text?.length : 0).toBe(256 * 1024);
   });
 
-  test('a path never leaves the home folder, and nothing shows without an agent user', () => {
+  test('an entry the agent side made up is left out, and a file header it made up is refused', () => {
+    const odd = Buffer.from(`D\0${['f\x005\x001790000000.5\0ok.txt', 'd\x004096\x001790000000\0..', 'f\x001\x001790000000\0a/b', 'f\x00-3\x001790000000\0neg', 'f\x001\0soon\0bad-time', 'ff\x001\x001790000000\0two-letters', 'f\x001\x001790000000\0'].join('\0')}\0`);
+    const answer = answerOf('/home/agent', 'work', odd);
+    expect(answer.kind === 'folder' ? answer.entries.map((e) => e.name) : []).toEqual(['ok.txt']);
+    expect(() => answerOf('/home/agent', 'x', Buffer.from('F\x00lots 1790000000\0hi'))).toThrow('will not show');
+    expect(() => answerOf('/home/agent', 'x', Buffer.from('F\x00no header'))).toThrow('will not show');
+  });
+
+  test('a path never leaves the home folder, and nothing shows without an agent user', async () => {
     expect(() => segmentsOf('../etc')).toThrow();
     expect(() => segmentsOf('work/../../etc')).toThrow();
     expect(segmentsOf('/work//notes/')).toEqual(['work', 'notes']);
-    expect(() => readAgentPath(null, '')).toThrow(/does not run as its own user/);
+    await expect(readAgentPath(null, '')).rejects.toThrow(/does not run as its own user/);
   });
 });
