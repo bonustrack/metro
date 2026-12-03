@@ -96,7 +96,7 @@ function LiveNote({ live, last, count, stopError, onRetry }: NoteProps): ReactNo
 const TOP_BAR = webOnly({ position: 'sticky', top: 0, zIndex: 3 });
 const FILL = webOnly({ minHeight: '100vh' });
 const BELOW_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BAR)}px)` });
-const MESSAGE_GAP = 24;
+const MESSAGE_GAP = 32;
 const SIDE_KEY = 'metro.chat.side';
 
 const titleOf = (chat: Chat): string => (chat.title === '' ? 'Chat' : chat.title);
