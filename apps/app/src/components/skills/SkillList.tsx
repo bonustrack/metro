@@ -32,14 +32,13 @@ export const isSkillAdmin = (): boolean => activeAccount()?.role === 'admin';
 
 function SkillRowView({ skill, pane, selected }: { skill: SkillRow; pane: boolean; selected: boolean }): ReactNode {
   const href = routeHash({ kind: 'org-skill', id: skill.id });
-  const mark = <SkillMark skill={skill} />;
-  if (pane) return <ListPaneRow title={skill.name} line={skillLine(skill)} avatar={mark} selected={selected} href={href} />;
-  return <Item title={skill.name} subtitle={skillLine(skill)} leading={mark} href={href} />;
+  if (pane) return <ListPaneRow title={skill.name} selected={selected} href={href} />;
+  return <Item title={skill.name} subtitle={skillLine(skill)} leading={<SkillMark skill={skill} />} href={href} />;
 }
 
 function SourcesRow({ pane, selected }: { pane: boolean; selected: boolean }): ReactNode {
   const href = routeHash({ kind: 'org-skill-sources' });
-  if (pane) return <ListPaneRow title="GitHub sources" line={SOURCES_LINE} avatar={<SourcesMark />} selected={selected} href={href} />;
+  if (pane) return <ListPaneRow title="GitHub sources" selected={selected} href={href} />;
   return <Item title="GitHub sources" subtitle={SOURCES_LINE} leading={<SourcesMark />} href={href} />;
 }
 
@@ -82,7 +81,7 @@ function Body({ pane, selected, onNew }: Omit<ListProps, 'list'>): ReactNode {
         <ErrorState title="Could not load the skills" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />
       </Column>
     );
-  if (data === undefined) return <RowsSkeleton rows={3} pane={pane} trailing={false} />;
+  if (data === undefined) return <RowsSkeleton rows={3} pane={pane} single={pane} trailing={false} />;
   return (
     <Column gap={16}>
       <Listing list={data} pane={pane} selected={selected} onNew={onNew} />

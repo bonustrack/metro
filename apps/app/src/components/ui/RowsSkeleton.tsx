@@ -16,7 +16,7 @@ const TEXT_LINE = 20;
 
 const styles = StyleSheet.create({
   dot: { width: AVATAR_SIZE.row, height: AVATAR_SIZE.row, borderRadius: AVATAR_SIZE.row / 2 },
-  avatar: { width: AVATAR_SIZE.list, height: AVATAR_SIZE.list, borderRadius: AVATAR_SIZE.list / 2 },
+  avatar: { width: AVATAR_SIZE.pane, height: AVATAR_SIZE.pane, borderRadius: AVATAR_SIZE.pane / 2 },
   title: { ...TITLE, maxWidth: '60%', borderRadius: BAR_RADIUS },
   line: { ...LINE, maxWidth: '80%', borderRadius: BAR_RADIUS },
   value: { ...VALUE, borderRadius: VALUE.height / 2 },
@@ -27,13 +27,22 @@ interface RowsSkeletonProps {
   leading?: boolean;
   trailing?: boolean;
   pane?: boolean;
+  single?: boolean;
 }
 
 function Shape({ style, fill }: { style: ViewStyle; fill: string }): ReactNode {
   return <View style={StyleSheet.flatten([style, { backgroundColor: fill }])} />;
 }
 
-function SkeletonRow({ leading, trailing, pane, fill }: Required<Omit<RowsSkeletonProps, 'rows'>> & { fill: string }): ReactNode {
+function SingleRow({ fill }: { fill: string }): ReactNode {
+  return (
+    <Row align="center" minHeight={42} padding={{ x: PANE_GUTTER, y: 9 }}>
+      <Shape style={styles.title} fill={fill} />
+    </Row>
+  );
+}
+
+function SkeletonRow({ leading, trailing, pane, fill }: Required<Omit<RowsSkeletonProps, 'rows' | 'single'>> & { fill: string }): ReactNode {
   const palette = useKitPalette();
   return (
     <Row align="center" gap={pane ? 12 : 14} minHeight={pane ? 62 : 60} padding={pane ? { x: PANE_GUTTER, y: 10 } : { y: 14 }} border={pane ? undefined : { bottom: side(palette.border) }}>
@@ -59,9 +68,9 @@ export function SkeletonLine({ width }: { width: number }): ReactNode {
   );
 }
 
-export function RowsSkeleton({ rows = 3, leading = true, trailing = true, pane = false }: RowsSkeletonProps): ReactNode {
+export function RowsSkeleton({ rows = 3, leading = true, trailing = true, pane = false, single = false }: RowsSkeletonProps): ReactNode {
   const fill = shapeColor(useKitPalette());
-  const shapes = Array.from({ length: rows }, (_, index) => <SkeletonRow key={index} leading={leading} trailing={trailing} pane={pane} fill={fill} />);
+  const shapes = Array.from({ length: rows }, (_, index) => (pane && single ? <SingleRow key={index} fill={fill} /> : <SkeletonRow key={index} leading={leading} trailing={trailing} pane={pane} fill={fill} />));
   return (
     <View accessibilityLabel="Loading" accessibilityRole="progressbar">
       {pane ? shapes : <Rows>{shapes}</Rows>}

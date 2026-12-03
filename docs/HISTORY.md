@@ -1,5 +1,9 @@
 # Metro history
 
+## 2026-12-03: Sidebar rows on two lines, technical details for everyone
+
+With Show technical details on, a row in the Agents, Connectors and Gateway sidebars had three lines (name, status, then hosts and ids). Less asked for two lines at most and images of 32 px at most, then for the switch itself to go: "by default show technical stuff for all users". A sidebar row is now the name and one line (an agent's line carries its version; hosts and ids are on the item's own page), a skill row is one line with no icon, and agent pictures in the sidebar went from 40 to 32 px. The switch left the account menu and the phone's account page; `useTechnicalDetails` still exists and always answers yes, to be removed from its callers later. The phone's lists were not changed and show their third line to everyone now.
+
 ## 2026-12-02: No Claude model list typed by hand
 
 `KNOWN_CLAUDE` (six Claude models typed in `apps/api/src/models/provider-lists.ts`) stood in when Anthropic refused to list the models of a Claude subscription, or when an Anthropic connection had no key. It was the last hand-typed model list, left from the time a box's own Claude login could not be asked. Less: "lets remove KNOWN_CLAUDE then", so that Anthropic behaves like every other provider. Now a refusal uses the last list Anthropic gave that connection (`ListCache`), else the page shows the error and the admin types the model id. Not checked with a real token: whether Anthropic lists models for a `claude setup-token` token. If it does not, a subscription connection shows the error, and the fix is a list taken from another Anthropic connection, not a typed one. The same day the Codex list started keeping OpenAI's `display_name` instead of the id.

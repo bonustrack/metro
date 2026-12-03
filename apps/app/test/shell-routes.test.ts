@@ -5,7 +5,6 @@ import { configurePlatform, memoryKeyValue } from '@metro-labs/client/platform';
 import { AGENT_TABS, agentPageOf, agentTabOf, isDeepPage, isPageRoot, shallowPages, type AgentTabId } from '../src/lib/agent-tabs.ts';
 import { isTabRoot, PHONE_SECTIONS, phoneBackLabel, phoneBackOf, phoneTabOf, SHELL_SECTIONS, shellSectionOf } from '../src/lib/shell-sections.ts';
 import { isFocusPage } from '../src/lib/focus-pages.ts';
-import { setTechnicalDetails, technicalDetails } from '../src/lib/technical.ts';
 
 const AGENT = 'aB3-_xYz9Qw';
 
@@ -239,16 +238,5 @@ describe('the organization skills are a section of their own', () => {
   test('adding a GitHub source is a focus page, the other skill pages live in the shell', () => {
     expect(isFocusPage({ kind: 'org-skill-source-new' })).toBe(true);
     for (const page of [{ kind: 'org-skills' }, { kind: 'org-skill', id: AGENT }, { kind: 'org-skill-sources' }] as const) expect(isFocusPage(page)).toBe(false);
-  });
-});
-
-describe('the technical details switch', () => {
-  test('is off by default and remembered on this device', () => {
-    configurePlatform({ kv: memoryKeyValue() });
-    expect(technicalDetails()).toBe(false);
-    setTechnicalDetails(true);
-    expect(technicalDetails()).toBe(true);
-    setTechnicalDetails(false);
-    expect(technicalDetails()).toBe(false);
   });
 });

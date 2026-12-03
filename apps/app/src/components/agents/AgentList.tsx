@@ -39,19 +39,26 @@ function useDetail(row: AgentRow): string | undefined {
   return technicalLine([row.server.host, version === null || version === undefined ? null : shortVersion(version), ...latestParts(usage)]);
 }
 
+function useVersion(row: AgentRow): string | null {
+  const technical = useTechnicalDetails();
+  const version = row.status?.version;
+  return technical && row.server.kind !== 'remote' && version !== null && version !== undefined ? shortVersion(version) : null;
+}
+
 const REMOTE_MARK = 'plug';
 
 function AgentRowView({ row, pane, selected }: { row: AgentRow; pane: boolean; selected: boolean }): ReactNode {
   const palette = useKitPalette();
   const detail = useDetail(row);
+  const version = useVersion(row);
   const { server, line } = row;
   const href = routeHash({ kind: 'home', project: server.id });
   const trailing = row.waiting > 0 ? <CountPill count={row.waiting} /> : line.busy ? <Spinner color={palette.link} /> : undefined;
   const mark = server.kind === 'remote' ? REMOTE_MARK : undefined;
   if (pane)
     return (
-      <ListPaneRow title={row.name} line={line.text} lineTone={line.tone} linePending={line.pending} detail={detail} dot={line.dot} mark={mark} trailing={trailing} selected={selected} href={href}
-        avatar={<AgentAvatar seed={agentSeed(server)} src={server.avatar} size={AVATAR_SIZE.list} />} />
+      <ListPaneRow title={row.name} line={technicalLine([line.text, version])} lineTone={line.tone} linePending={line.pending} dot={line.dot} mark={mark} trailing={trailing} selected={selected} href={href}
+        avatar={<AgentAvatar seed={agentSeed(server)} src={server.avatar} size={AVATAR_SIZE.pane} />} />
     );
   return (
     <Item title={row.name} subtitle={line.text} subtitleTone={line.tone} subtitlePending={line.pending} detail={detail} href={href} trailing={trailing} chevron={false}

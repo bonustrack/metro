@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, type ViewStyle } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -16,15 +16,15 @@ const LINE_PENDING = 160;
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: PANE_GUTTER, minHeight: 62 },
+  single: { paddingVertical: 9, minHeight: 42 },
 });
 
 interface ListPaneRowProps {
   title: string;
-  line: string;
+  line?: string;
   lineTone?: Tone;
   linePending?: boolean;
-  detail?: string;
-  avatar: ReactNode;
+  avatar?: ReactNode;
   dot?: DotTone | null;
   mark?: IconName;
   trailing?: ReactNode;
@@ -32,8 +32,9 @@ interface ListPaneRowProps {
   href: string;
 }
 
-function PaneLine({ text, tone, pending }: { text: string; tone: Tone; pending: boolean }): ReactNode {
+function PaneLine({ text, tone, pending }: { text: string | undefined; tone: Tone; pending: boolean }): ReactNode {
   if (pending) return <SkeletonLine width={LINE_PENDING} />;
+  if (text === undefined) return null;
   return (
     <Text size="xs" color={tone} numberOfLines={1}>
       {text}
@@ -41,15 +42,21 @@ function PaneLine({ text, tone, pending }: { text: string; tone: Tone; pending: 
   );
 }
 
-export function ListPaneRow({ title, line, lineTone = 'secondary', linePending = false, detail, avatar, dot = null, mark, trailing, selected = false, href }: ListPaneRowProps): ReactNode {
+function frameOf(single: boolean, fill: string | null): ViewStyle {
+  return StyleSheet.flatten([styles.row, single ? styles.single : null, fill === null ? null : { backgroundColor: fill }]);
+}
+
+export function ListPaneRow({ title, line, lineTone = 'secondary', linePending = false, avatar, dot = null, mark, trailing, selected = false, href }: ListPaneRowProps): ReactNode {
   const palette = useKitPalette();
   const fill = selected ? palette.border : palette.bg;
-  const frame = StyleSheet.flatten([styles.row, selected ? { backgroundColor: fill } : null]);
+  const frame = frameOf(line === undefined && !linePending, selected ? fill : null);
   return (
     <RouteLink to={href} label={title} style={frame}>
-      <AvatarDot dot={dot} mark={mark} ring={fill}>
-        {avatar}
-      </AvatarDot>
+      {avatar === undefined ? null : (
+        <AvatarDot dot={dot} mark={mark} ring={fill}>
+          {avatar}
+        </AvatarDot>
+      )}
       <Column weight={1} minWidth={0}>
         <Row align="center" justify="spaceBetween" gap={10}>
           <Text size="md" numberOfLines={1} style={SHRINK}>
@@ -58,11 +65,6 @@ export function ListPaneRow({ title, line, lineTone = 'secondary', linePending =
           {trailing}
         </Row>
         <PaneLine text={line} tone={lineTone} pending={linePending} />
-        {detail === undefined || detail === '' ? null : (
-          <Text size="xs" color="secondary" numberOfLines={1}>
-            {detail}
-          </Text>
-        )}
       </Column>
     </RouteLink>
   );

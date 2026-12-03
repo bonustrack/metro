@@ -36,7 +36,7 @@ function ConnectorRow({ connector, peers, pane, selected }: { connector: OrgConn
   const icon = <ConnectorFavicon name={connector.name} url={connector.url} size={ICON} />;
   const href = routeHash({ kind: 'org-connector', id: connector.id });
   const tone = status.bad ? 'danger' : 'secondary';
-  if (pane) return <ListPaneRow title={title} line={connectorLine(connector)} lineTone={tone} detail={detail} avatar={icon} selected={selected} href={href} />;
+  if (pane) return <ListPaneRow title={title} line={connectorLine(connector)} lineTone={tone} avatar={icon} selected={selected} href={href} />;
   return <Item title={title} subtitle={connectorLine(connector)} subtitleTone={tone} detail={detail} leading={icon} href={href} />;
 }
 

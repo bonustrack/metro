@@ -13,7 +13,6 @@ import { RailOrgSwitch } from './OrgSwitch.js';
 import { hideRailTip, railTip } from './RailTip.js';
 import { SECTION_ICONS } from './section-icons.js';
 import { SHELL_SECTIONS, type ShellSectionId } from '../../lib/shell-sections.js';
-import { setTechnicalDetails, useTechnicalDetails } from '../../lib/technical.js';
 import { hoverColor } from '../../lib/theme.js';
 import { openJump } from '../../lib/jump-store.js';
 import { useOperator } from '../../lib/operator.js';
@@ -67,10 +66,8 @@ function RailJump(): ReactNode {
 
 function RailAccount({ onLock }: { onLock: () => void }): ReactNode {
   const account = activeAccount();
-  const technical = useTechnicalDetails();
-  const toggle = { label: 'Show technical details', selected: technical, onSelect: () => { setTechnicalDetails(!technical); } };
   return (
-    <Dropdown label="Account menu" align="start" items={accountItems(onLock, noop, [toggle])} {...railTip(account?.user.name ?? account?.user.email ?? 'Account')}>
+    <Dropdown label="Account menu" align="start" items={accountItems(onLock, noop)} {...railTip(account?.user.name ?? account?.user.email ?? 'Account')}>
       <AgentAvatar seed={account?.user.id ?? 'account'} src={account?.user.picture ?? null} size={ME} />
     </Dropdown>
   );

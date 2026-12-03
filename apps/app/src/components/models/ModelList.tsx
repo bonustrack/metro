@@ -65,7 +65,7 @@ function AccountRow({ connection, pane, selected }: { connection: OrgModelConnec
   const href = routeHash({ kind: 'org-model', id: connection.id });
   const detail = technical ? technicalLine([connection.provider, connection.id]) : undefined;
   const tone = line.bad ? 'danger' : 'secondary';
-  if (pane) return <ListPaneRow title={connection.label} line={line.text} lineTone={tone} detail={detail} avatar={<AccountMark connection={connection} />} selected={selected} href={href} />;
+  if (pane) return <ListPaneRow title={connection.label} line={line.text} lineTone={tone} avatar={<AccountMark connection={connection} />} selected={selected} href={href} />;
   return <Item title={connection.label} subtitle={line.text} subtitleTone={tone} detail={detail} leading={<AccountMark connection={connection} />} href={href} />;
 }
 

@@ -67,7 +67,7 @@ export function OrganizationMark({ name, avatar, size = AVATAR_SIZE.row }: { nam
 export function IconMark({ icon }: { icon: IconName }): ReactNode {
   const palette = useKitPalette();
   return (
-    <Row width={AVATAR_SIZE.list} height={AVATAR_SIZE.list} align="center" justify="center">
+    <Row width={AVATAR_SIZE.pane} height={AVATAR_SIZE.pane} align="center" justify="center">
       <Icon name={icon} size={ICON_SIZE.lg} color={palette.text} />
     </Row>
   );
