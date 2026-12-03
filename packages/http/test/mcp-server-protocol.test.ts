@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { connectorKeys } from '@metro-labs/core/connector-keys';
-import { MCP_CALLS_MAX, MCP_FIND_MAX, MCP_TOKEN_RE, mcpAnswerOf, mcpApprovalsOf, mcpCallsOf, mcpFindRequestOf, mcpTokenHashOf, splitMcpTool } from '../src/mcp-server-protocol.ts';
+import { chatAskersOf, chatCallMeta, MCP_CALLS_MAX, MCP_FIND_MAX, MCP_TOKEN_RE, mcpAnswerOf, mcpApprovalsOf, mcpCallsOf, mcpFindRequestOf, mcpTokenHashOf, splitMcpTool } from '../src/mcp-server-protocol.ts';
 
 describe('the mcp.metro.box protocol', () => {
   test('tool names are <connector key>.<tool>', () => {
@@ -62,5 +62,16 @@ describe('the mcp.metro.box protocol', () => {
     expect(read({ connectorName: 'Gmail\nApprove\u0007' })?.connectorName).toBe('Gmail Approve');
     expect(read({ connectorName: 'x'.repeat(300) })?.connectorName).toHaveLength(256);
     for (const odd of ['', '  ', '\n', 7, null, { name: 'x' }]) expect(read({ connectorName: odd })).toEqual(base);
+  });
+});
+
+describe('who asked for a chat call', () => {
+  test('rides in the call metadata; absent is not a chat call, anything malformed names nobody', () => {
+    expect(chatAskersOf({ _meta: chatCallMeta(['user_01ALICE', 'user_01BOB', 'user_01ALICE']) })).toEqual(['user_01ALICE', 'user_01BOB']);
+    expect(chatAskersOf({})).toBeNull();
+    expect(chatAskersOf({ _meta: { 'claudecode/toolUseId': 'toolu_1' } })).toBeNull();
+    expect(chatAskersOf({ _meta: chatCallMeta([]) })).toEqual([]);
+    for (const bad of [null, 'user_01ALICE', { users: 'user_01ALICE' }, { users: ['../x'] }, { users: ['user_01ALICE', 7] }, { users: Array.from({ length: 21 }, (_, i) => `user_${String(i)}`) }])
+      expect(chatAskersOf({ _meta: { 'box.metro/chat': bad } })).toEqual([]);
   });
 });

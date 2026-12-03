@@ -64,8 +64,9 @@ export class PushSender {
 
   constructor(private readonly deps: PushSenderDeps) {}
 
-  async notify(owner: string, note: PushNote): Promise<PushOutcome> {
-    const tokens = await this.deps.devices.tokensOf(await this.membersOf(owner));
+  async notify(owner: string, note: PushNote, audience: readonly string[] | null = null): Promise<PushOutcome> {
+    const members = await this.membersOf(owner);
+    const tokens = await this.deps.devices.tokensOf(audience === null ? members : members.filter((user) => audience.includes(user)));
     const outcome: PushOutcome = { devices: tokens.length, sent: 0, failed: 0, dropped: 0 };
     const gone: string[] = [];
     for (const batch of batchesOf(tokens, PUSH_BATCH_MAX)) {

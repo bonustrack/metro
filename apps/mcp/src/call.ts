@@ -36,6 +36,7 @@ interface CallContext {
   deps: McpDeps;
   identity: DeliveryIdentity;
   connectors: AgentConnector[];
+  askers: string[] | null;
 }
 
 const AGAIN = (id: string): string => `call tool_call again with the same tool and arguments and "approval": "${id}". An approval works once, within 10 minutes of the answer.`;
@@ -89,11 +90,15 @@ async function groupsFor(ctx: CallContext, target: Target): Promise<Record<strin
 }
 
 function announce(ctx: CallContext, target: Target, id: string): void {
+  if (ctx.askers?.length === 0) {
+    log.info({ agent: ctx.identity.agent, approval: id }, 'push: a chat asked for this approval but Metro could not tell who, so no phone is notified');
+    return;
+  }
   const tell = async (): Promise<void> => {
     const { tools } = await connectorListing(ctx.deps, ctx.identity, target.connector, { waitMs: 0 });
     const known = tools.find((tool) => tool.name === target.tool);
     const title = known === undefined || known.title === '' ? toolTitleOf(target.tool) : known.title;
-    await ctx.deps.push.asked({ id, owner: ctx.identity.owner, agent: ctx.identity.agent, tool: title, connector: target.connector.name });
+    await ctx.deps.push.asked({ id, owner: ctx.identity.owner, agent: ctx.identity.agent, tool: title, connector: target.connector.name, ...(ctx.askers === null ? {} : { audience: ctx.askers }) });
   };
   tell().catch((err: unknown) => {
     log.warn({ agent: ctx.identity.agent, approval: id, err: failureText(err) }, 'push: approval notification not queued');
@@ -162,8 +167,8 @@ async function runCall(ctx: CallContext, call: McpCall, index: number): Promise<
   return { ...result, blocks: [header, ...result.blocks] };
 }
 
-export async function callTools(deps: McpDeps, identity: DeliveryIdentity, calls: McpCall[]): Promise<ToolResult> {
-  const ctx: CallContext = { deps, identity, connectors: await agentConnectors(deps, identity) };
+export async function callTools(deps: McpDeps, identity: DeliveryIdentity, calls: McpCall[], askers: string[] | null = null): Promise<ToolResult> {
+  const ctx: CallContext = { deps, identity, connectors: await agentConnectors(deps, identity), askers };
   const outcomes = await Promise.all(calls.map((call, i) => runCall(ctx, call, i + 1)));
   const content = outcomes.flatMap((outcome) => outcome.blocks);
   return outcomes.every((outcome) => outcome.failed) ? { content, isError: true } : { content };

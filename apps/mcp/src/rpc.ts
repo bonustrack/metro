@@ -1,7 +1,8 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { METRO_VERSION } from '@metro-labs/core/version';
-import { mcpCallsOf, mcpFindRequestOf } from '@metro-labs/http/mcp-server-protocol';
+import { chatAskersOf, mcpCallsOf, mcpFindRequestOf } from '@metro-labs/http/mcp-server-protocol';
+import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
 import type { DeliveryIdentity } from '@metro-labs/connectors/db/connector-delivery';
 import { callTools } from './call.js';
 import { agentConnectors, labelsOf } from './catalog.js';
@@ -43,7 +44,7 @@ function initialize(params: Record<string, unknown>, place: ApprovalPlace): Repl
   };
 }
 
-async function runTool(ctx: RpcContext, name: string, args: unknown): Promise<ToolResult> {
+async function runTool(ctx: RpcContext, name: string, args: unknown, askers: string[] | null): Promise<ToolResult> {
   if (name === TOOL_SEARCH) {
     let request;
     try { request = mcpFindRequestOf(args); } catch (err) { return errorResult(errMsg(err)); }
@@ -56,14 +57,14 @@ async function runTool(ctx: RpcContext, name: string, args: unknown): Promise<To
   }
   let calls;
   try { calls = mcpCallsOf(args); } catch (err) { return errorResult(errMsg(err)); }
-  return callTools(ctx.deps, ctx.identity, calls);
+  return callTools(ctx.deps, ctx.identity, calls, askers);
 }
 
 async function toolCall(ctx: RpcContext, params: Record<string, unknown>): Promise<ToolResult> {
   const name = typeof params.name === 'string' ? params.name : '';
   if (name !== TOOL_SEARCH && name !== TOOL_CALL && name !== LIST_CONNECTORS) throw new RpcError(-32602, `Unknown tool: ${name.slice(0, 64)}. This server has tool_search, tool_call and list_connectors.`);
   try {
-    return await runTool(ctx, name, params.arguments ?? {});
+    return await runTool(ctx, name, params.arguments ?? {}, isTokenIdentity(ctx.identity) ? null : chatAskersOf(params));
   } catch (err) {
     log.warn({ agent: ctx.identity.agent, tool: name, err: errMsg(err) }, 'mcp: a tool failed');
     return errorResult('Metro could not run this right now. Try again in a few minutes.');

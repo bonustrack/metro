@@ -164,7 +164,7 @@ describe('who sees and changes a chat', () => {
     expect((await reply(ours, chat, message)).status).toBe(200);
     const posted = await api('POST', `/api/chats/${chat}/messages`, { text: 'Bob here' }, BOB);
     expect(posted.status).toBe(200);
-    expect(await verifyChatTicket(posted.body.ticket, ticketKeys, now)).toMatchObject({ user: BOB, name: 'Bob', group: true });
+    expect(await verifyChatTicket(posted.body.ticket, ticketKeys, now)).toMatchObject({ user: BOB, author: BOB, name: 'Bob', group: true });
     expect((await api('PATCH', `/api/chats/${chat}`, { title: 'Mine now' }, BOB)).status).toBe(403);
     expect((await api('DELETE', `/api/chats/${chat}`, undefined, BOB)).status).toBe(403);
     expect((await api('PATCH', `/api/chats/${chat}`, { title: 'Renamed by admin' }, CAROL)).status).toBe(404);
@@ -250,7 +250,7 @@ describe('the agent’s reply', () => {
     expect((await reply(ours, chat, message)).status).toBe(200);
     const bobs = await api('POST', `/api/chats/${chat}/messages`, { text: 'from Bob' }, BOB);
     const again = await api('POST', `/api/chats/${chat}/messages/${field<string>(bobs.body.message, 'id')}/ticket`);
-    expect(await verifyChatTicket(again.body.ticket, ticketKeys, now)).toMatchObject({ user: ALICE, name: 'Bob', email: 'bob@example.com', group: true });
+    expect(await verifyChatTicket(again.body.ticket, ticketKeys, now)).toMatchObject({ user: ALICE, author: BOB, name: 'Bob', email: 'bob@example.com', group: true });
   });
 
   test('a chat page answers its newest messages within a size budget, and a person can start at most 5,000 chats', async () => {

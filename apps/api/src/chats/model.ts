@@ -110,6 +110,7 @@ export function chatView(keys: ChatKeys, row: ChatRow, session: Session, members
 interface TicketContext {
   chat: ChatRow;
   session: Session;
+  author?: string | null;
   name: string;
   email: string | null;
   admin: boolean;
@@ -121,6 +122,7 @@ const claimsOf = (ctx: TicketContext) => ({
   agent: ctx.chat.agent,
   chat: ctx.chat.id,
   user: ctx.session.userId,
+  ...(ctx.author === undefined || ctx.author === null ? {} : { author: ctx.author }),
   name: ctx.name,
   email: ctx.email,
   admin: ctx.admin,
