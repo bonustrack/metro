@@ -1,5 +1,6 @@
-import { spawnSync } from 'node:child_process';
+import { errMsg } from '@metro-labs/core/log';
 import { rootHelper } from '../metro-user/privilege.js';
+import { runCommandSync } from './agent-sync.js';
 import { agentUser, asUser } from './user.js';
 
 export interface RunResult {
@@ -8,12 +9,17 @@ export interface RunResult {
   stderr?: string;
 }
 
+const CRONTAB_LIMITS = { timeoutMs: 20_000, outputMax: 1024 * 1024 };
+
 function agentCrontab(args: string[], input?: string): RunResult {
   const at = args.indexOf('-u');
   const rest = at < 0 ? args : args.filter((_, i) => i !== at && i !== at + 1);
-  const [file, argv] = asUser(agentUser(), 'crontab', rest);
-  const run = spawnSync(file, argv, { encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], timeout: 20_000 });
-  return { status: run.error === undefined ? run.status : null, stdout: run.stdout ?? '', stderr: run.stderr ?? '' };
+  try {
+    const run = runCommandSync(asUser(agentUser(), 'crontab', rest), 'crontab', { ...CRONTAB_LIMITS, input });
+    return { status: run.status, stdout: run.stdout.toString('utf8'), stderr: run.stderr };
+  } catch (err) {
+    return { status: null, stdout: '', stderr: errMsg(err) };
+  }
 }
 
 function systemctl(args: string[]): { status: number | null; stdout: string } | null {

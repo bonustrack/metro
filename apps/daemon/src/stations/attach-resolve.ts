@@ -35,6 +35,7 @@ interface InlineBudget {
 }
 
 const FETCH_TIMEOUT_MS = 60_000;
+const PATH_READ_SECONDS = 120;
 
 const basenameOf = (src: string): string =>
   src.split('?')[0]?.split('#')[0]?.split('/').filter(Boolean).pop() ?? '';
@@ -63,7 +64,7 @@ async function fromPathAs(
   a: CanonicalAttachment,
   path: string,
 ): Promise<ResolvedAttachment> {
-  const proc = Bun.spawn(agentCommand(['cat', '--', path]), { stdout: 'pipe', stderr: 'pipe' });
+  const proc = Bun.spawn(agentCommand(['timeout', '-s', 'KILL', String(PATH_READ_SECONDS), 'cat', '--', path]), { stdout: 'pipe', stderr: 'pipe' });
   const name = a.name ?? basenameOf(path);
   let saved: Awaited<ReturnType<typeof streamToTemp>>;
   try {

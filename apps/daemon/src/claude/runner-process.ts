@@ -1,8 +1,9 @@
-import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { isRecord } from '@metro-labs/core/is-record';
+import { errMsg } from '@metro-labs/core/log';
 import type { RunnerActivity } from '@metro-labs/core/runner-activity';
 import { ApiError } from '@metro-labs/http/api-error';
+import { runCommand } from '../agent-user/agent-async.js';
 import { asAgent } from '../agent-user/user.js';
 import { readAgentActivity } from './runner-activity.js';
 
@@ -40,13 +41,23 @@ function assertIdentity(activity: RunnerActivity): void {
     throw new ApiError('The Agent SDK is still running outside tmux, but its process identity cannot be verified safely. Stop that metro agent process from its terminal.', 503);
 }
 
-export function stopSdkRunner(home: string, cancelActive = false): boolean {
+const KILL_LIMITS = { timeoutMs: 10_000, outputMax: 64 * 1024 };
+
+async function signalled(signal: string, pid: number): Promise<string | null> {
+  try {
+    const run = await runCommand(asAgent('kill', [signal, String(pid)]), 'kill', KILL_LIMITS);
+    return run.status === 0 ? null : run.stderr || `exit ${String(run.status)}`;
+  } catch (err) {
+    return errMsg(err);
+  }
+}
+
+export async function stopSdkRunner(home: string, cancelActive = false): Promise<boolean> {
   const activity = readAgentActivity(home);
   if (!sdkAlive(activity)) return false;
   assertIdentity(activity);
   const signal = cancelActive && activity.cancelSignal === 'SIGUSR2' ? '-USR2' : '-TERM';
-  const run = spawnSync(...asAgent('kill', [signal, String(activity.pid)]), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  if ((run.error !== undefined || run.status !== 0) && sdkAlive(activity))
-    throw new ApiError(`The Agent SDK could not be stopped: ${run.error?.message ?? run.stderr.trim()}`, 503);
+  const failure = await signalled(signal, activity.pid);
+  if (failure !== null && sdkAlive(activity)) throw new ApiError(`The Agent SDK could not be stopped: ${failure}`, 503);
   return true;
 }

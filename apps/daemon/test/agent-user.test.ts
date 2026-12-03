@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { agentUser, agentUserExpected, asUser, forgetAgentUser, type AgentUser, type UserHost } from '../src/agent-user/user.ts';
+import { agentPath, agentUser, agentUserExpected, asUser, asUserSession, forgetAgentUser, tmuxBin, type AgentUser, type UserHost } from '../src/agent-user/user.ts';
 import { moveHome, receiveHomeFile, removeHome, writeHomeText } from '../src/agent-user/home-fs.ts';
 import { viewFiles } from '../src/agent-user/view.ts';
 import { setupOf } from '@metro-labs/inference/delivered';
@@ -35,14 +35,24 @@ describe('which user Claude Code runs as', () => {
 
   test('a command runs through sudo as the agent, with a clean environment of its own', () => {
     expect(asUser(null, 'tmux', ['-V'])).toEqual(['tmux', ['-V']]);
-    const [file, args] = asUser(AGENT, 'tmux', ['has-session', '-t', 'metro'], { EXTRA: '1' });
+    const [file, args] = asUser(AGENT, 'tmux', ['has-session', '-t', 'metro'], { EXTRA: '1', PATH: '/home/agent/.local/bin' });
     expect(file).toBe('sudo');
     expect(args.slice(0, 6)).toEqual(['-n', '-u', 'agent', '--', 'env', '-i']);
     expect(args).toContain('HOME=/home/agent');
     expect(args).toContain('USER=agent');
     expect(args).toContain('EXTRA=1');
-    expect(args.find((a) => a.startsWith('PATH='))).toStartWith('PATH=/home/agent/.local/bin:');
+    expect(args.filter((a) => a.startsWith('PATH='))).toEqual(['PATH=/usr/bin:/bin']);
     expect(args.slice(-4)).toEqual(['tmux', 'has-session', '-t', 'metro']);
+  });
+
+  test("the agent's own programs keep its path, and tmux is named by its full path for an agent user only", () => {
+    expect(asUserSession(null, 'node', ['cli.js'])).toEqual(['node', ['cli.js']]);
+    const [, args] = asUserSession(AGENT, '/usr/bin/tmux', ['new-session'], { TERM: 'xterm-256color' });
+    expect(args.filter((a) => a.startsWith('PATH='))).toEqual([`PATH=${agentPath(AGENT)}`]);
+    expect(agentPath(AGENT)).toStartWith('/home/agent/.local/bin:');
+    expect(args.slice(-2)).toEqual(['/usr/bin/tmux', 'new-session']);
+    expect(tmuxBin(AGENT)).toBe('/usr/bin/tmux');
+    expect(tmuxBin(null)).toBe('tmux');
   });
 });
 

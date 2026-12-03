@@ -87,16 +87,16 @@ function applyMemoryRoutine(on: boolean, deps: SetupApiDeps): void {
   (deps.memoryJob ?? tryMemoryJob)(on);
 }
 
-function saveSessionSettings(change: SetupChange, deps: SetupApiDeps): void {
+async function saveSessionSettings(change: SetupChange, deps: SetupApiDeps): Promise<void> {
   const agents = deps.setup?.agents;
-  if (changesSession(change, agents)) assertSessionStopped({ ...deps.session, agents: deps.session?.agents ?? agents });
+  if (changesSession(change, agents)) await assertSessionStopped({ ...deps.session, agents: deps.session?.agents ?? agents });
   if (change.permissionMode !== undefined) setPermissionMode(change.permissionMode, agents);
   if (change.systemPrompt !== undefined) setSystemPrompt(change.systemPrompt, agents);
 }
 
-function applySetupChange(change: SetupChange, deps: SetupApiDeps): void {
+async function applySetupChange(change: SetupChange, deps: SetupApiDeps): Promise<void> {
   const setup = deps.setup ?? {};
-  saveSessionSettings(change, deps);
+  await saveSessionSettings(change, deps);
   if (change.privacy !== undefined) setPrivacy(change.privacy, setup.agents);
   if (change.liveEvents !== undefined) applyLiveEvents(change.liveEvents, deps);
   if (change.memoryRoutine !== undefined) applyMemoryRoutine(change.memoryRoutine, deps);
@@ -109,6 +109,6 @@ export async function setupAnswer(req: IncomingMessage, deps: SetupApiDeps): Pro
   if (method === 'GET') return claudeSetupStatus(setup);
   if (method !== 'POST') throw new ApiError('method not allowed', 405);
   const change = setupChange(await readJsonBody(req, SETUP_BODY_MAX));
-  applySetupChange(change, deps);
+  await applySetupChange(change, deps);
   return claudeSetupStatus(setup);
 }

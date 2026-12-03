@@ -45,7 +45,7 @@ const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 async function stopped(deps: SessionDeps, clock: SwitchClock): Promise<boolean> {
   const until = Date.now() + (clock.stopWaitMs ?? STOP_WAIT_MS);
-  while (sessionLive(deps)) {
+  while (await sessionLive(deps)) {
     if (Date.now() >= until) return false;
     await pause(clock.pollMs ?? POLL_MS);
   }
@@ -54,16 +54,16 @@ async function stopped(deps: SessionDeps, clock: SwitchClock): Promise<boolean> 
 
 const owed = { at: null as number | null };
 
-function startAgain(deps: SessionDeps, now: number): void {
+async function startAgain(deps: SessionDeps, now: number): Promise<void> {
   if (owed.at === null) return;
   if (now - owed.at > OWED_MS) {
     owed.at = null;
     return;
   }
-  if (sessionLive(deps)) return;
+  if (await sessionLive(deps)) return;
   owed.at = null;
   try {
-    startSession(deps);
+    await startSession(deps);
     log.info('claude-session: the session the memory move stopped is started again');
   } catch (err) {
     log.warn({ err: errMsg(err) }, 'claude-session: the session the memory move stopped could not start again');
@@ -74,7 +74,7 @@ async function switchStopped(deps: SessionDeps, sw: SessionSwitch, live: boolean
   if (live) {
     log.info('claude-session: stopping the session so the agent memory moves to Metro');
     owed.at = (clock.now ?? Date.now)();
-    stopSession(deps);
+    await stopSession(deps);
     if (!(await stopped(deps, clock))) {
       log.warn('claude-session: the session did not stop in time, so the memory moves later');
       return;
@@ -90,9 +90,9 @@ async function switchStopped(deps: SessionDeps, sw: SessionSwitch, live: boolean
 
 export async function switchStep(deps: SessionDeps, sw: SessionSwitch | null, clock: SwitchClock = {}): Promise<void> {
   const now = (clock.now ?? Date.now)();
-  startAgain(deps, now);
+  await startAgain(deps, now);
   if (sw === null) return;
-  const live = sessionLive(deps);
+  const live = await sessionLive(deps);
   if (!sw.wanted()) {
     resetSwitchWait();
     return;
@@ -109,5 +109,5 @@ export async function switchStep(deps: SessionDeps, sw: SessionSwitch | null, cl
     releaseSessions();
     await sw.release();
   }
-  startAgain(deps, (clock.now ?? Date.now)());
+  await startAgain(deps, (clock.now ?? Date.now)());
 }

@@ -1,9 +1,9 @@
-import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
+import { runCommandSync } from './agent-sync.js';
 import { writeHomeText } from './home-fs.js';
-import { agentUser, asUser, type AgentUser } from './user.js';
+import { agentUser, asUserSession, SH, type AgentUser } from './user.js';
 
 export const PYTHON3 = '/usr/bin/python3';
 
@@ -13,13 +13,13 @@ export const pythonShim = (python3: string): string => `#!/bin/sh\nexec ${python
 
 export type PythonCommand = 'written' | 'present' | 'skipped';
 
+const CHECK_LIMITS = { timeoutMs: 10_000, outputMax: 64 * 1024 };
+
 function present(user: AgentUser, target: string): boolean {
-  const [file, argv] = asUser(user, 'sh', ['-c', PYTHON_PRESENT, 'metro', target]);
-  const run = spawnSync(file, argv, { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'], cwd: '/' });
-  if (run.error !== undefined) throw run.error;
+  const run = runCommandSync(asUserSession(user, SH, ['-c', PYTHON_PRESENT, 'metro', target]), 'sh', CHECK_LIMITS);
   if (run.status === 0) return true;
   if (run.status === 1) return false;
-  throw new Error(`as ${user.name}: ${run.stderr.trim() || `exit ${String(run.status)}`}`);
+  throw new Error(`as ${user.name}: ${run.stderr || `exit ${String(run.status)}`}`);
 }
 
 export function placePythonCommand(user: AgentUser | null = agentUser(), python3 = PYTHON3): PythonCommand {

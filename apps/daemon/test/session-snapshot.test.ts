@@ -108,38 +108,38 @@ test('live tmux counts as running, and the snapshot names no runner whatever an 
   expectPassive();
 });
 
-test('verified SDK activity counts as running with or without tmux', () => {
+test('verified SDK activity counts as running with or without tmux', async () => {
   activity();
-  expect(sessionSnapshot(deps)).toMatchObject({ running: true, activity: { phase: 'working', pid: process.pid } });
+  expect(await sessionSnapshot(deps)).toMatchObject({ running: true, activity: { phase: 'working', pid: process.pid } });
   writeFileSync(running, '');
-  expect(sessionSnapshot(deps)).toMatchObject({ running: true });
+  expect(await sessionSnapshot(deps)).toMatchObject({ running: true });
   expectPassive();
 });
 
-test('stale activity still identifies a live SDK but preserves its old observation time', () => {
+test('stale activity still identifies a live SDK but preserves its old observation time', async () => {
   activity({ updatedAt: 1 });
-  expect(sessionSnapshot(deps)).toMatchObject({ running: true, activity: { phase: 'working', updatedAt: 1 } });
+  expect(await sessionSnapshot(deps)).toMatchObject({ running: true, activity: { phase: 'working', updatedAt: 1 } });
   expectPassive();
 });
 
-test.skipIf(process.platform !== 'linux')('a reused PID does not identify a live SDK', () => {
+test.skipIf(process.platform !== 'linux')('a reused PID does not identify a live SDK', async () => {
   activity({ procStart: '0' });
-  expect(sessionSnapshot(deps)).toMatchObject({ running: false, activity: { phase: 'working' } });
+  expect(await sessionSnapshot(deps)).toMatchObject({ running: false, activity: { phase: 'working' } });
   writeFileSync(running, '');
-  expect(sessionSnapshot(deps)).toMatchObject({ running: true });
+  expect(await sessionSnapshot(deps)).toMatchObject({ running: true });
   expectPassive();
 });
 
-test('a dead SDK or a stopped snapshot is not running, and neither is a recorded choice', () => {
+test('a dead SDK or a stopped snapshot is not running, and neither is a recorded choice', async () => {
   record('sdk');
   for (const phase of ['working', 'stopped']) {
     activity({ pid: 2_147_483_647, phase, updatedAt: 1 });
-    expect(sessionSnapshot(deps)).toMatchObject({ running: false, activity: { phase, updatedAt: 1 } });
+    expect(await sessionSnapshot(deps)).toMatchObject({ running: false, activity: { phase, updatedAt: 1 } });
   }
   activity({ procStart: undefined, phase: 'stopped' });
-  expect(sessionSnapshot(deps)).toMatchObject({ running: false });
+  expect(await sessionSnapshot(deps)).toMatchObject({ running: false });
   rmSync(join(home, '.metro', 'agent-status.json'));
-  expect(sessionSnapshot(deps)).toMatchObject({ running: false, activity: null });
+  expect(await sessionSnapshot(deps)).toMatchObject({ running: false, activity: null });
   expectPassive();
 });
 

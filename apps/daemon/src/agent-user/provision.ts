@@ -1,9 +1,9 @@
-import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { chmodSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { errMsg, log } from '@metro-labs/core/log';
-import { AGENT_NAME, agentUser, agentUserExpected, asUser, forgetAgentUser, type AgentUser } from './user.js';
+import { runCommandSync } from './agent-sync.js';
+import { AGENT_NAME, agentUser, agentUserExpected, asUser, forgetAgentUser, SH, type AgentUser } from './user.js';
 import { watchAgentView } from './view.js';
 import { closeMetroHome, MEMORY_FOLDER, SKILLS_FOLDER } from './metro-home.js';
 import { chmodIfExists } from '@metro-labs/core/secure-fs';
@@ -12,10 +12,11 @@ import { prepareRunnerStore } from '../claude/session.js';
 
 export type Provisioned = 'off' | 'failed' | 'ready';
 
-function run(file: string, args: string[]): void {
-  const done = spawnSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  if (done.error !== undefined) throw done.error;
-  if (done.status !== 0) throw new Error(`${file} ${args.join(' ')}: ${done.stderr.trim() || `exit ${String(done.status)}`}`);
+const RUN_LIMITS = { timeoutMs: 30_000, outputMax: 64 * 1024 };
+
+function run(user: AgentUser, file: string, args: string[]): void {
+  const done = runCommandSync(asUser(user, file, args), file, RUN_LIMITS);
+  if (done.status !== 0) throw new Error(`${file} ${args.join(' ')}: ${done.stderr || `exit ${String(done.status)}`}`);
 }
 
 function openMetroHome(): void {
@@ -31,8 +32,8 @@ function ensureUser(): AgentUser | null {
   forgetAgentUser();
   const user = agentUser();
   if (user !== null) {
-    run(...asUser(user, 'chmod', ['711', user.home]));
-    run(...asUser(user, 'sh', ['-c', 'test ! -d "$1" || chmod go-w "$1"', 'sh', join(user.home, '.metro')]));
+    run(user, 'chmod', ['711', user.home]);
+    run(user, SH, ['-c', 'test ! -d "$1" || chmod go-w "$1"', 'sh', join(user.home, '.metro')]);
   }
   return user;
 }

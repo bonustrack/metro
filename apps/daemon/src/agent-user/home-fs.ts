@@ -1,11 +1,19 @@
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { createWriteStream, mkdirSync, renameSync, rmSync, utimesSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { errMsg } from '@metro-labs/core/log';
 import { writeAtomic } from '@metro-labs/core/secure-fs';
-import { agentUser, asUser, type AgentUser } from './user.js';
+import { lastLine, runCommand, type AgentRun, type RunLimits } from './agent-async.js';
+import { shAsSync } from './agent-sync.js';
+import { agentUser, asUser, SH, type AgentUser } from './user.js';
+
+const WRITE_LIMITS: RunLimits = { timeoutMs: 30_000, outputMax: 64 * 1024 };
+const RECEIVE_MS = 10 * 60_000;
+const COPY_LIMITS: RunLimits = { timeoutMs: 120_000, outputMax: 64 };
+const SWEEP_LIMITS: RunLimits = { timeoutMs: 120_000, outputMax: 4 * 1024 * 1024 };
+const SIZE_RE = /^\d{1,15}$/;
 
 const WRITE = [
   'set -e',
@@ -23,10 +31,8 @@ const octal = (mode: number): string => mode.toString(8);
 const epoch = (mtime: Date | undefined): string => (mtime === undefined ? '' : String(Math.floor(mtime.getTime() / 1000)));
 
 function runAs(user: AgentUser, script: string, args: string[], input?: string): void {
-  const [file, argv] = asUser(user, 'sh', ['-c', script, 'metro', ...args]);
-  const run = spawnSync(file, argv, { input, encoding: 'utf8', stdio: ['pipe', 'ignore', 'pipe'] });
-  if (run.error !== undefined) throw run.error;
-  if (run.status !== 0) throw new Error(`as ${user.name}: ${run.stderr.trim() || `exit ${String(run.status)}`}`);
+  const run = shAsSync(user, script, args, { ...WRITE_LIMITS, input });
+  if (run.status !== 0) throw new Error(`as ${user.name}: ${run.stderr || `exit ${String(run.status)}`}`);
 }
 
 export function writeHomeText(path: string, text: string, mode = 0o644, mtime?: Date, user = agentUser()): void {
@@ -63,39 +69,28 @@ export function moveHome(from: string, to: string, user = agentUser()): void {
   renameSync(from, to);
 }
 
-interface Ran {
-  stdout: string;
-  failure: Error | null;
-}
-
-function ranOf(child: ChildProcess): Promise<Ran> {
-  let stdout = '';
+function exitOf(child: ChildProcess): Promise<Error | null> {
   let stderr = '';
-  child.stdout?.on('data', (chunk: Buffer) => {
-    stdout += chunk.toString('utf8');
-  });
   child.stderr?.on('data', (chunk: Buffer) => {
-    stderr += chunk.toString('utf8');
+    stderr = (stderr + chunk.toString('utf8')).slice(-4096);
   });
-  return new Promise<Ran>((resolve) => {
-    child.on('error', (err) => {
-      resolve({ stdout, failure: err });
-    });
-    child.on('close', (status) => {
-      resolve({ stdout, failure: status === 0 ? null : new Error(stderr.trim() || `exit ${String(status)}`) });
+  return new Promise<Error | null>((resolve) => {
+    child.on('error', resolve);
+    child.on('exit', (status) => {
+      resolve(status === 0 ? null : new Error(lastLine(stderr) || `exit ${String(status)}`));
     });
   });
 }
 
 async function receiveAs(user: AgentUser, path: string, source: Readable, mode: number): Promise<void> {
-  const [file, argv] = asUser(user, 'sh', ['-c', WRITE, 'metro', path, octal(mode), '']);
-  const child = spawn(file, argv, { stdio: ['pipe', 'ignore', 'pipe'] });
-  const ran = ranOf(child);
+  const [file, argv] = asUser(user, SH, ['-c', WRITE, 'metro', path, octal(mode), '']);
+  const child = spawn(file, argv, { stdio: ['pipe', 'ignore', 'pipe'], cwd: '/', timeout: RECEIVE_MS, killSignal: 'SIGKILL' });
+  const ran = exitOf(child);
   const piped = await pipeline(source, child.stdin).then(
     () => null,
     (err: unknown) => err,
   );
-  const { failure } = await ran;
+  const failure = await ran;
   if (piped !== null) throw piped instanceof Error ? piped : new Error(errMsg(piped));
   if (failure !== null) throw new Error(`as ${user.name}: ${failure.message}`);
 }
@@ -133,11 +128,22 @@ const COPY = [
   'printf "%s" "$size"',
 ].join('\n');
 
+async function shRun(user: AgentUser | null, script: string, args: string[], limits: RunLimits, refusal: string): Promise<AgentRun> {
+  let ran: AgentRun;
+  try {
+    ran = await runCommand(asUser(user, SH, ['-c', script, 'metro', ...args]), 'sh', limits);
+  } catch (err) {
+    throw new Error(`${refusal} (${errMsg(err)})`);
+  }
+  if (ran.status !== 0) throw new Error(refusal);
+  return ran;
+}
+
 export async function copyIntoHome(from: string, to: string, home: string, max: number, user = agentUser()): Promise<number> {
-  const [file, argv] = asUser(user, 'sh', ['-c', COPY, 'metro', from, home, to, String(max)]);
-  const ran = await ranOf(spawn(file, argv, { stdio: ['ignore', 'pipe', 'pipe'] }));
-  const size = Number(ran.stdout);
-  if (ran.failure !== null || !Number.isInteger(size) || ran.stdout === '') throw new Error('the file could not be copied as the agent');
+  const refusal = 'the file could not be copied as the agent';
+  const said = (await shRun(user, COPY, [from, home, to, String(max)], COPY_LIMITS, refusal)).stdout.toString('utf8');
+  const size = Number(said);
+  if (!SIZE_RE.test(said) || size > max) throw new Error(refusal);
   return size;
 }
 
@@ -148,8 +154,6 @@ const SWEEP = [
 ].join('\n');
 
 export async function sweepHome(dir: string, olderMinutes: number, emptyMinutes: number, user = agentUser()): Promise<number> {
-  const [file, argv] = asUser(user, 'sh', ['-c', SWEEP, 'metro', dir, String(olderMinutes), String(emptyMinutes)]);
-  const ran = await ranOf(spawn(file, argv, { stdio: ['ignore', 'pipe', 'pipe'] }));
-  if (ran.failure !== null) throw new Error('old files could not be removed as the agent');
-  return ran.stdout.split('\n').filter((line) => line !== '').length;
+  const ran = await shRun(user, SWEEP, [dir, String(olderMinutes), String(emptyMinutes)], SWEEP_LIMITS, 'old files could not be removed as the agent');
+  return ran.stdout.toString('utf8').split('\n').filter((line) => line !== '').length;
 }

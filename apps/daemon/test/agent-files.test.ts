@@ -23,10 +23,10 @@ describe('the files the agent can see', () => {
     expect(big.kind === 'file' ? big.text?.length : 0).toBe(256 * 1024);
   });
 
-  test('a path never leaves the home folder, and nothing shows without an agent user', () => {
+  test('a path never leaves the home folder, and nothing shows without an agent user', async () => {
     expect(() => segmentsOf('../etc')).toThrow();
     expect(() => segmentsOf('work/../../etc')).toThrow();
     expect(segmentsOf('/work//notes/')).toEqual(['work', 'notes']);
-    expect(() => readAgentPath(null, '')).toThrow(/does not run as its own user/);
+    await expect(readAgentPath(null, '')).rejects.toThrow(/does not run as its own user/);
   });
 });
