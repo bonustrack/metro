@@ -63,7 +63,7 @@ import { ensureLocalAgent, localOwner } from '../agents/file-admin.js';
 import { ensureStationDeps } from '../stations/runtime-deps.js';
 import { localSessionApis } from '../routes/local-mode.js';
 import type { SessionApis } from '../routes/session-apis.js';
-import { createMetroMcp } from '../mcp/index.js';
+import { announceToolList, createMetroMcp } from '../mcp/index.js';
 import { startPromptExpiry } from '../approvals/pending.js';
 import { approvalAgentOf, setApprovalAgent } from '../approvals/link.js';
 import { gatherAccountsForAgents } from '../mcp/accounts.js';
@@ -263,6 +263,7 @@ function watchAgentMemory(): void {
     home: claudeHome() ?? homedir(),
     memoryHome: memoryHome(),
     onMoved: () => {
+      announceToolList();
       tryClaudeSetup();
       tryMemoryJob(memoryRoutine());
     },

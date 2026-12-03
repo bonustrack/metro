@@ -6,11 +6,11 @@ import { setKeyMap } from '../src/agents/keys.ts';
 import { NOT_MOVED_YET } from '../src/agent-memory/changes.ts';
 import { startAgentMemory, stopAgentMemory, type AgentMemory } from '../src/agent-memory/agent-memory.ts';
 import { handleMemoryEndpoint } from '../src/mcp/memory-endpoint.ts';
-import { createMetroMcp } from '../src/mcp/index.ts';
+import { announceToolList, createMetroMcp } from '../src/mcp/index.ts';
 import { toolList, toolSchemaSignature } from '../src/mcp/tool-dispatch.ts';
 import { FakeMemoryApi, KEY, memoryBox, memoryFor, type MemoryBox } from './agent-memory-helper.ts';
 import { OWNER } from './org-models-fixture.ts';
-import { RUNNER } from './mcp-probe.ts';
+import { initSession, openGet, RUNNER } from './mcp-probe.ts';
 
 const AGENT_KEY = `mk_${'m'.repeat(43)}`;
 const AGENT = 'agent000001';
@@ -231,6 +231,21 @@ describe('where the memory tools are served', () => {
     expect(await state.json()).toEqual({ moved: true, dir: join(b.memoryHome, 'notes') });
     expect((await fetch(`${base}/mcp/memory/state`)).status).toBe(401);
     expect((await fetch(`${base}/mcp/memory/state`, { headers: { authorization: `Bearer ${AGENT_KEY}`, 'x-forwarded-for': '1.2.3.4', 'x-forwarded-host': 'box.ts.net' } })).status).toBe(401);
+  });
+
+  test('a session open before Metro set the memory up is told at once that the tool list changed', async () => {
+    const b = made();
+    const url = `${base}/mcp?token=${AGENT_KEY}`;
+    const stream = await openGet(url, await initSession(url, RUNNER));
+    try {
+      const memory = startAgentMemory({ owner: () => OWNER, key: () => KEY, api: new FakeMemoryApi().api, agents: b.agents, home: b.home, memoryHome: b.memoryHome, spacingMs: 0, onMoved: announceToolList }, 3_600_000);
+      await memory.care();
+      for (let i = 0; i < 50 && !stream.raw().includes('notifications/tools/list_changed'); i += 1) await Bun.sleep(20);
+      expect(memory.moved()).toBe(true);
+      expect(stream.raw()).toContain('notifications/tools/list_changed');
+    } finally {
+      await stream.stop();
+    }
   });
 
   test('before Metro set up the memory the routine endpoint lists nothing and the state says so', async () => {
