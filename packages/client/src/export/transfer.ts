@@ -1,5 +1,5 @@
 import { isRecord, recordOf } from '../read.js';
-import { type ClaudeProject, fetchClaudeProjects, fetchClaudeSessions, fetchSessionFile, saveSessionFile } from '../api/claude.js';
+import { type ClaudeProject, fetchClaudeProjects, fetchClaudeSessions, fetchMemoryProject, fetchSessionFile, saveSessionFile } from '../api/claude.js';
 import { fetchBundle, restoreBundle } from '../api/bundle.js';
 import type { RefusedSkill } from '../api/box-skills.js';
 import { applyOrgSkills, gatherOrgSkills } from './org-skills.js';
@@ -149,7 +149,7 @@ export async function applyPayload(
   const transcripts = picked(sections, 'sessions', payload.sessions);
   let projects: Promise<ClaudeProject[]> | null = null;
   const known = (): Promise<ClaudeProject[]> => (projects ??= fetchClaudeProjects());
-  const memory = await landAgentMemory(home.agent, picked(sections, 'memory', payload.memory), mode, async () => (await known()).find((project) => project.memoryMoved)?.id ?? null);
+  const memory = await landAgentMemory(home.agent, picked(sections, 'memory', payload.memory), mode, fetchMemoryProject);
   const sessions = await applySessions(transcripts, mode, transcripts.length === 0 ? [] : (await known()).map((project) => project.id));
   return {
     ...stations,

@@ -135,6 +135,23 @@ describe('restoring memory into an agent', () => {
     expect(seen.map((s) => s.method)).toEqual(['GET']);
   });
 
+  test("an older file on a box that does not answer: Metro's own notes land, the others are named with the reason, nothing throws", async () => {
+    notes = [];
+    serve();
+    const silent = (): Promise<string | null> => Promise.reject(new Error('Metro could not reach the server.'));
+    const landed = await landAgentMemory(AGENT, [file('MEMORY.md', 'index'), file('people/ada.md', 'Ada', HOME)], 'overwrite', silent);
+    expect(landed.written).toBe(1);
+    expect(landed.refused).toEqual([{ path: 'people/ada.md', reason: "The agent's server did not answer (Metro could not reach the server), so Metro could not tell whether this note is the agent's and did not import it." }]);
+  });
+
+  test('api.metro.box not answering refuses every note with the reason instead of failing the import', async () => {
+    serve();
+    globalThis.fetch = (() => Promise.reject(new TypeError('fetch failed'))) as unknown as typeof fetch;
+    const landed = await landAgentMemory(AGENT, [file('MEMORY.md', 'index')], 'overwrite', noHome);
+    expect(landed.written).toBe(0);
+    expect(landed.refused[0]?.reason).toMatch(/^Metro did not answer \(.+\), so no note was imported\.$/);
+  });
+
   test('an agent whose memory Metro has not set up yet gets nothing, with one plain reason per note, and the box is never asked', async () => {
     notes = [];
     serve();

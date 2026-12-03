@@ -93,6 +93,12 @@ export async function fetchClaudeProjects(): Promise<ClaudeProject[]> {
   return list(body.projects, toProject);
 }
 
+export async function fetchMemoryProject(): Promise<string | null> {
+  const body = await call({ base: base(), path: '/projects', method: 'GET' });
+  if (!isRecord(body)) throw unexpected();
+  return filled(body.memoryProject) ?? list(body.projects, toProject).find((project) => project.memoryMoved)?.id ?? null;
+}
+
 export async function fetchClaudeSessions(project: string): Promise<ClaudeSession[]> {
   const body = await call({ base: base(), path: `/sessions?project=${encodeURIComponent(project)}`, method: 'GET' });
   if (!isRecord(body)) throw unexpected();

@@ -1,5 +1,5 @@
-import { createMemoryNote, fetchAgentMemory, fetchMemoryNote, saveMemoryNote, type MemoryNote } from '../api/agent-memory.js';
-import { HttpError } from '../api/client.js';
+import { createMemoryNote, fetchAgentMemory, fetchMemoryNote, saveMemoryNote, type AgentMemory, type MemoryNote } from '../api/agent-memory.js';
+import { AuthError, HttpError } from '../api/client.js';
 import type { PackedMemory } from './pack.js';
 
 export interface RefusedNote {
@@ -45,17 +45,41 @@ const refuseAll = (files: readonly PackedMemory[], reason: string): MemoryLanded
 
 const fromOlderFile = (files: readonly PackedMemory[]): boolean => files.some((file) => file.project !== AGENT_NOTES);
 
-export async function landAgentMemory(agent: string, files: readonly PackedMemory[], mode: Mode, home: () => Promise<string | null>): Promise<MemoryLanded> {
-  if (files.length === 0) return { written: 0, skipped: 0, refused: [] };
-  const memory = await fetchAgentMemory(agent);
-  if (!memory.moved) return refuseAll(files, NOT_SET_UP);
-  return applyMovedMemory(agent, files, mode, fromOlderFile(files) ? await home() : null, memory.notes);
+function said(err: unknown): string {
+  if (err instanceof AuthError) throw err;
+  return (err instanceof Error ? err.message : String(err)).replace(/\.$/, '');
 }
 
-export async function applyMovedMemory(agent: string, files: readonly PackedMemory[], mode: Mode, home: string | null, notes: readonly MemoryNote[]): Promise<MemoryLanded> {
+interface Home {
+  project: string | null;
+  unknown: string;
+}
+
+async function homeOf(files: readonly PackedMemory[], home: () => Promise<string | null>): Promise<Home> {
+  if (!fromOlderFile(files)) return { project: null, unknown: NO_HOME };
+  try {
+    return { project: await home(), unknown: NO_HOME };
+  } catch (err) {
+    return { project: null, unknown: `The agent's server did not answer (${said(err)}), so Metro could not tell whether this note is the agent's and did not import it.` };
+  }
+}
+
+export async function landAgentMemory(agent: string, files: readonly PackedMemory[], mode: Mode, home: () => Promise<string | null>): Promise<MemoryLanded> {
+  if (files.length === 0) return { written: 0, skipped: 0, refused: [] };
+  let memory: AgentMemory;
+  try {
+    memory = await fetchAgentMemory(agent);
+  } catch (err) {
+    return refuseAll(files, `Metro did not answer (${said(err)}), so no note was imported.`);
+  }
+  if (!memory.moved) return refuseAll(files, NOT_SET_UP);
+  return applyMovedMemory(agent, files, mode, await homeOf(files, home), memory.notes);
+}
+
+async function applyMovedMemory(agent: string, files: readonly PackedMemory[], mode: Mode, home: Home, notes: readonly MemoryNote[]): Promise<MemoryLanded> {
   const landed: MemoryLanded = { written: 0, skipped: 0, refused: [] };
-  const ours = (file: PackedMemory): boolean => file.project === AGENT_NOTES || file.project === home;
-  for (const file of files) if (!ours(file)) landed.refused.push({ path: file.name, reason: home === null ? NO_HOME : otherProject(file.project) });
+  const ours = (file: PackedMemory): boolean => file.project === AGENT_NOTES || file.project === home.project;
+  for (const file of files) if (!ours(file)) landed.refused.push({ path: file.name, reason: home.project === null ? home.unknown : otherProject(file.project) });
   const live = new Map(notes.filter((note) => !note.deleted).map((note) => [note.path, note]));
   for (const file of files.filter(ours)) {
     const held = live.get(file.name);
