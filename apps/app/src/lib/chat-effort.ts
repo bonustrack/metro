@@ -23,6 +23,8 @@ export const effortItem = (effort: EffortChoice, main: EffortLevel | null): stri
 
 export const effortButton = (effort: EffortChoice): string => `${effortWord(effort)} effort`;
 
+export const effortLabel = (effort: EffortChoice, main: EffortLevel | null): string => (effort === null && main !== null ? `${EFFORT_WORD[main]} (default)` : effortWord(effort));
+
 export function effortOf(chat: string): EffortChoice {
   const kept = readItem(`${KEY}${chat}`);
   return isChatEffort(kept) ? kept : null;
