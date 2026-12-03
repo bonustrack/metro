@@ -82,13 +82,15 @@ function ToolHead({ face, part, state, chevron }: { face: ToolFace; part: ToolPa
   const palette = useKitPalette();
   return (
     <Row align="center" gap={10}>
-      {face.leading}
+      <Column style={NO_SHRINK}>{face.leading}</Column>
       {face.connector}
       <Text size="lg" fontWeight="semibold" style={face.prose === true ? SHRINK : NO_SHRINK} numberOfLines={1}>{face.tool}</Text>
       <Text size="lg" color="secondary" numberOfLines={1} style={SHRINK}>{face.summary}</Text>
       <Column weight={1} />
-      <ToolStatus part={part} live={state.live} settled={state.settled} />
-      <Icon name={chevron} size={ICON_SIZE.sm} color={palette.sub} />
+      <Row align="center" gap={10} style={NO_SHRINK}>
+        <ToolStatus part={part} live={state.live} settled={state.settled} />
+        <Icon name={chevron} size={ICON_SIZE.sm} color={palette.sub} />
+      </Row>
     </Row>
   );
 }

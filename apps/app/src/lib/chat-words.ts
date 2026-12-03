@@ -1,6 +1,6 @@
 import { approvalFields } from '@metro-labs/core/approval-fields';
 import type { ApprovalPart, ApprovalState, ChatPart, ToolPart } from '@metro-labs/core/chat';
-import type { Chat, ChatPerson } from '@metro-labs/client/api/chats';
+import type { Chat, ChatMessage, ChatPerson } from '@metro-labs/client/api/chats';
 import { isRecord } from '@metro-labs/client/read';
 
 const SUMMARY_MAX = 120;
@@ -107,6 +107,12 @@ export function tookWords(ms: number): string {
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${String(minutes)} min ${String(seconds % 60)} s`;
   return `${String(Math.floor(minutes / 60))} h ${String(minutes % 60)} min`;
+}
+
+export function lastOwnText(messages: readonly ChatMessage[], me: string | null): string | null {
+  if (me === null) return null;
+  const mine = messages.filter((message) => message.role === 'user' && message.author === me && (message.text ?? '').trim() !== '');
+  return mine[mine.length - 1]?.text ?? null;
 }
 
 export const replyText = (parts: readonly ChatPart[]): string =>

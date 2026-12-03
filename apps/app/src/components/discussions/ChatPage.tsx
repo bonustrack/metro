@@ -17,6 +17,8 @@ import { Spinner } from '../Spinner.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { AgentReply, Thread, type AgentFace } from './ChatMessages.js';
+import { lastOwnText } from '../../lib/chat-words.js';
+import { activeAccount } from '@metro-labs/client/auth/account';
 import { ChatMenu } from './ChatMenu.js';
 import { ChatSidebar, SidebarBody, type SidebarProps } from './ChatSidebar.js';
 import { WorkerView } from './WorkerView.js';
@@ -159,6 +161,7 @@ function Dock({ agent, talk, gate, onSend }: DockProps): ReactNode {
       blocked={gate.kind === 'closed' ? gate.why : null}
       docked
       attach={gate.kind === 'open' && filesAllowed(status)}
+      recall={lastOwnText(talk.shown.messages, activeAccount()?.user.id ?? null)}
       onSend={onSend}
       onStop={stoppable ? reply.stop : undefined}
       stopping={reply.stopping}
@@ -191,6 +194,7 @@ function LiveReplyRow({ agent, talk }: { agent: AgentFace; talk: Conversation })
   return (
     <AgentReply
       agent={agent}
+      since={talk.liveSince}
       parts={reply.live.parts}
       live={replyGoing(reply.live)}
       settled={reply.live.phase === 'done'}

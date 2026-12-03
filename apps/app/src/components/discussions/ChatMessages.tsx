@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -7,7 +7,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ChatPart, ReplyState } from '@metro-labs/core/chat';
 import { personName, type ChatMessage, type ChatPerson } from '@metro-labs/client/api/chats';
 import { AgentAvatar } from '../AgentAvatar.js';
-import { Spinner } from '../Spinner.js';
+import { ActivityDot } from './ActivityDot.js';
 import { MessageFiles } from './ChatFiles.js';
 import { PartView, type Answer } from './ChatParts.js';
 import { isOutgoing } from '../../lib/chat-outbox.js';
@@ -17,7 +17,6 @@ import { copyText } from '../../lib/clipboard.js';
 import { logError } from '../../lib/log.js';
 import { Icon } from '../Icon.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
-import { SHRINK } from '../../lib/style.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
 
 export interface AgentFace {
@@ -100,9 +99,32 @@ function ReplyFooter({ text, took }: { text: string; took: number | null }): Rea
   );
 }
 
+const TICK_MS = 1000;
+
+function useElapsed(since: number | null): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (since === null) return undefined;
+    const timer = setInterval(() => { setNow(Date.now()); }, TICK_MS);
+    return () => { clearInterval(timer); };
+  }, [since]);
+  return since === null ? null : Math.max(0, now - since);
+}
+
+function LiveMark({ since }: { since: number | null }): ReactNode {
+  const elapsed = useElapsed(since);
+  return (
+    <Row align="center" gap={8}>
+      <ActivityDot activity="working" />
+      {elapsed === null ? null : <Text size="sm" color="secondary">{tookWords(elapsed)}</Text>}
+    </Row>
+  );
+}
+
 interface ReplyProps {
   agent: AgentFace;
   at?: number;
+  since?: number | null;
   parts: ChatPart[];
   live: boolean;
   settled: boolean;
@@ -113,9 +135,7 @@ interface ReplyProps {
   onAnswer: Answer;
 }
 
-export function AgentReply({ agent, at, parts, live, settled, state, error, note, footer, onAnswer }: ReplyProps): ReactNode {
-  const palette = useKitPalette();
-  const thinking = live && parts.every((part) => part.type !== 'text' || part.text.trim() === '');
+export function AgentReply({ agent, at, since = null, parts, live, settled, state, error, note, footer, onAnswer }: ReplyProps): ReactNode {
   return (
     <Row align="start" gap={10}>
       <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />
@@ -128,12 +148,7 @@ export function AgentReply({ agent, at, parts, live, settled, state, error, note
           {parts.map((part, index) => (
             <PartView key={`${part.type}-${String(index)}`} part={part} live={live} settled={settled} onAnswer={onAnswer} />
           ))}
-          {thinking ? (
-            <Row align="center" gap={8}>
-              <Spinner color={palette.sub} />
-              <Text size="sm" color="secondary" style={SHRINK}>{parts.length === 0 ? 'Thinking' : 'Working'}</Text>
-            </Row>
-          ) : null}
+          {live ? <LiveMark since={since} /> : null}
           <ReplyEnd state={settled ? state : null} error={error} />
           {note}
           {footer}

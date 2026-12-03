@@ -2,9 +2,20 @@ import { describe, expect, test } from 'bun:test';
 import { approvalOf } from '@metro-labs/client/api/approvals';
 import { toOrgConnector } from '@metro-labs/client/api/org-connectors';
 import { approvalOfCall, chatApprovalTitle, connectorCall, waitingApprovals } from '../src/lib/chat-connectors.ts';
-import { approvalAnswer, callFields, dayWords, decidedWords, greetingOf, imageLink, replyText, sameDay, sharedWords, timeOf, tookWords, toolLabel } from '../src/lib/chat-words.ts';
+import type { ChatMessage } from '@metro-labs/client/api/chats';
+import { approvalAnswer, callFields, dayWords, decidedWords, greetingOf, imageLink, lastOwnText, replyText, sameDay, sharedWords, timeOf, tookWords, toolLabel } from '../src/lib/chat-words.ts';
 
 describe('chat words', () => {
+  test('the up arrow recalls the last message this person wrote, never one from someone else, a reply or an empty one', () => {
+    const said = (id: string, role: ChatMessage['role'], author: string | null, text: string | null): ChatMessage => ({ id, seq: 1, role, author, replyTo: null, answeredBy: null, at: 1, text, files: [], reply: null });
+    const thread = [said('a', 'user', 'me', 'first'), said('b', 'assistant', null, 'a reply'), said('c', 'user', 'me', 'second'), said('d', 'user', 'other', 'theirs'), said('e', 'user', 'me', '  '), said('f', 'user', 'me', null)];
+    expect(lastOwnText(thread, 'me')).toBe('second');
+    expect(lastOwnText(thread, 'other')).toBe('theirs');
+    expect(lastOwnText(thread, 'nobody')).toBeNull();
+    expect(lastOwnText(thread, null)).toBeNull();
+    expect(lastOwnText([], 'me')).toBeNull();
+  });
+
   test('a message shows only its 24-hour time, like Stage, and a day line names the day, like Discord', () => {
     const now = new Date(2026, 11, 2, 15, 0).getTime();
     expect(timeOf(new Date(2026, 11, 2, 9, 5).getTime())).toMatch(/^09.05$/);

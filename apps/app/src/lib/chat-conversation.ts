@@ -107,6 +107,7 @@ export interface Conversation {
   last: boolean;
   resends: number;
   liveAfter: string | null;
+  liveSince: number | null;
   actions: ChatActions;
   workers: ChatWorker[];
   shown: OutboxView;
@@ -158,6 +159,7 @@ export function useConversation(page: ChatPage, server: Server | undefined): Con
     last: later.length === 0,
     resends: target === null ? 0 : retryList(run, target, queue).length,
     liveAfter: liveAnchor(ordered, reply.live.answers, guess),
+    liveSince: target?.at ?? null,
     actions,
     workers: chatWorkers(page.messages, watched ? reply.live.parts : [], watched && replyGoing(reply.live)),
     shown: outboxView(ordered, outgoing),

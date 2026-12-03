@@ -44,11 +44,18 @@ interface ComposerProps {
   onStop?: () => void;
   stopping?: boolean;
   sendWhileAnswering?: boolean;
+  recall?: string | null;
 }
 
 const plainEnter = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean => {
   const native: { key?: string; shiftKey?: boolean; isComposing?: boolean } = event.nativeEvent;
   return WEB && native.key === 'Enter' && native.shiftKey !== true && native.isComposing !== true;
+};
+
+const recallKey = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean => {
+  const native: { key?: string; shiftKey?: boolean; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; isComposing?: boolean } = event.nativeEvent;
+  const held = [native.shiftKey, native.altKey, native.ctrlKey, native.metaKey, native.isComposing].includes(true);
+  return WEB && native.key === 'ArrowUp' && !held;
 };
 
 function StopSquare(): ReactNode {
@@ -94,14 +101,20 @@ interface FieldProps {
   placeholder: string;
   disabled: boolean;
   autoFocus: boolean;
+  recall: string | null;
   onEnter: () => void;
 }
 
-function Field({ rows, text, setText, placeholder, disabled, autoFocus, onEnter }: FieldProps): ReactNode {
+function Field({ rows, text, setText, placeholder, disabled, autoFocus, recall, onEnter }: FieldProps): ReactNode {
   const tall = LINE * rows + FIELD_TOP + FIELD_BOTTOM;
   const palette = useKitPalette();
   const [placed, setPlaced] = useState(false);
   const keys = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): void => {
+    if (text === '' && recall !== null && recallKey(event)) {
+      event.preventDefault();
+      setText(recall);
+      return;
+    }
     if (!plainEnter(event)) return;
     event.preventDefault();
     onEnter();
@@ -272,7 +285,7 @@ export function Composer(props: ComposerProps): ReactNode {
   return (
     <Frame docked={docked} notes={<Notes refused={picked.refused} failed={sending.failed} pad={docked ? 14 : 0} />}>
       <Box
-        field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} onEnter={send} />}
+        field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} recall={props.recall ?? null} onEnter={send} />}
         action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
         attach={attach ? <AttachButtons disabled={sending.busy} onPick={picked.pick} /> : null}
         chips={<PickedChips files={files} onRemove={picked.remove} />}

@@ -13,7 +13,7 @@ function WorkingDot(): ReactNode {
   const pulse = { opacity };
   return (
     <Animated.View accessibilityLabel="The agent is working" style={pulse}>
-      <Column width={DOT} height={DOT} radius="full" background={palette.sub} />
+      <Column width={DOT} height={DOT} radius="full" background={palette.link} />
     </Animated.View>
   );
 }
