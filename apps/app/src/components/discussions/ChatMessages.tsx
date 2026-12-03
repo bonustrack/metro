@@ -116,7 +116,7 @@ function LiveMark({ since }: { since: number | null }): ReactNode {
   return (
     <Row align="center" gap={8}>
       <ActivityDot activity="working" />
-      {elapsed === null ? null : <Text size="sm" color="secondary">{tookWords(elapsed)}</Text>}
+      {elapsed === null ? null : <Text size="3xs" color="secondary">{tookWords(elapsed)}</Text>}
     </Row>
   );
 }
