@@ -11,7 +11,8 @@ import { MarkdownBlock } from '../MarkdownBlock.js';
 import { Spinner } from '../Spinner.js';
 import { SkeletonLine } from '../ui/RowsSkeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
-import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
+import { FONT_SIZE } from '@stage-labs/kit/tokens';
+import { AVATAR_SIZE, CHAT_LINE, ICON_SIZE } from '../ui/sizes.js';
 import type { AgentFace } from './ChatMessages.js';
 import { ChatFileContext } from './ChatFiles.js';
 import { PartView } from './ChatParts.js';
@@ -55,7 +56,7 @@ function Outcome({ worker }: { worker: ChatWorker }): ReactNode {
     );
   if (worker.result === null) return <Text size="md" color="secondary">It stopped before it finished.</Text>;
   if (worker.result.trim() === '') return <Text size="md" color="secondary">It finished without a report.</Text>;
-  return <MarkdownBlock text={worker.result} color={worker.state === 'failed' ? palette.danger : palette.link} linkImages />;
+  return <MarkdownBlock text={worker.result} size={FONT_SIZE.md} lineHeight={CHAT_LINE} color={worker.state === 'failed' ? palette.danger : palette.link} linkImages />;
 }
 
 function Fallback({ worker, error }: { worker: ChatWorker; error: Error | null }): ReactNode {
@@ -102,7 +103,7 @@ export function WorkerView({ chat, worker, agent }: { chat: string; worker: Chat
   return (
     <Column gap={12}>
       <Message face={<AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />} name={agent.name} note="gave this task">
-        {worker.task === null ? <Text size="md" color="secondary">The task is too long to show here.</Text> : <MarkdownBlock text={worker.task} color={palette.link} linkImages />}
+        {worker.task === null ? <Text size="md" color="secondary">The task is too long to show here.</Text> : <MarkdownBlock text={worker.task} size={FONT_SIZE.md} lineHeight={CHAT_LINE} color={palette.link} linkImages />}
       </Message>
       <Message face={<WorkerFace />} name={worker.title} note={state}>
         <Steps worker={worker} />

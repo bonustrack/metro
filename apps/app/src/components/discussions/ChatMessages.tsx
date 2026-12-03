@@ -36,8 +36,8 @@ interface UserMessageProps {
 }
 
 function MessageText({ text }: { text: string | null }): ReactNode {
-  if (text === null) return <Text size="lg" color="secondary">This message could not be read.</Text>;
-  return text === '' ? null : <Text size="lg" selectable>{text}</Text>;
+  if (text === null) return <Text size="md" color="secondary">This message could not be read.</Text>;
+  return text === '' ? null : <Text size="md" selectable>{text}</Text>;
 }
 
 function UserMessage({ message, author, answered }: UserMessageProps): ReactNode {

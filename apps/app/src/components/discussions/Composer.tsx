@@ -11,7 +11,7 @@ import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { CHAT_TEXT_MAX } from '@metro-labs/core/chat';
 import { Icon } from '../Icon.js';
 import { GradientFade } from '../ui/GradientFade.js';
-import { CHAT_WIDTH, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
+import { CHAT_LINE, CHAT_WIDTH, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { AttachButtons, PickedChips } from './ComposerFiles.js';
 import { addPicked, type PickedFile } from '../../lib/chat-files.js';
 import { composerAction } from '../../lib/chat-order.js';
@@ -24,7 +24,7 @@ import { CENTER_SELF, webOnly, WEB } from '../../lib/style.js';
 const DOCKED = webOnly({ position: 'sticky', bottom: 0, zIndex: 3 });
 const FADE = 12;
 const TEXT_CURSOR = webOnly({ cursor: 'text' });
-const LINE = 23;
+const LINE = CHAT_LINE;
 const FIELD_X = 8;
 const FIELD_TOP = 4;
 const FIELD_BOTTOM = 8;
@@ -164,7 +164,7 @@ function Field({ rows, text, setText, placeholder, disabled, autoFocus, history,
           appearance="plain"
           autoGrow
           rows={1}
-          fontSize={FONT_SIZE.lg}
+          fontSize={FONT_SIZE.md}
           fontFamily={fontName.sans}
           color={palette.link}
           placeholderColor={palette.sub}
