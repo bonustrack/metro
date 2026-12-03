@@ -1,0 +1,127 @@
+import { chatName, clip, STEP_TEXT_MAX, WORKER_ID_RE, type ChatPart, type ReplyState } from '@metro-labs/core/chat';
+import { isRecord } from '@metro-labs/core/is-record';
+import type { Delivery, Turn } from './turn.js';
+
+const WORKERS_MAX = 50;
+const CHATS_KEPT = 2_000;
+const STEPS_MAX = 100_000;
+
+export interface LiveWorker {
+  id: string;
+  worker?: string;
+  steps?: number;
+  now?: string;
+}
+
+export interface LivePost {
+  id: string;
+  parts: ChatPart[];
+  done: boolean;
+  state: ReplyState | null;
+  delivery: Delivery;
+}
+
+export interface LiveView {
+  seq: number;
+  alive: boolean;
+  workers: LiveWorker[];
+  post: LivePost | null;
+}
+
+interface LiveChat {
+  seq: number;
+  alive: boolean;
+  workers: LiveWorker[];
+  post: Turn | null;
+  waiters: Set<() => void>;
+}
+
+const stepsOf = (raw: unknown): Pick<LiveWorker, 'steps'> => (typeof raw === 'number' && Number.isInteger(raw) && raw > 0 && raw <= STEPS_MAX ? { steps: raw } : {});
+
+const workerIdOf = (raw: unknown): Pick<LiveWorker, 'worker'> => (typeof raw === 'string' && WORKER_ID_RE.test(raw) ? { worker: raw } : {});
+
+const nowOf = (raw: unknown): Pick<LiveWorker, 'now'> => (typeof raw === 'string' && raw !== '' ? { now: clip(raw, STEP_TEXT_MAX) } : {});
+
+function workerOf(raw: unknown): LiveWorker | null {
+  if (!isRecord(raw) || typeof raw.id !== 'string' || raw.id === '') return null;
+  return { id: chatName(raw.id), ...workerIdOf(raw.worker), ...stepsOf(raw.steps), ...nowOf(raw.now) };
+}
+
+export const workersOf = (raw: unknown): LiveWorker[] =>
+  Array.isArray(raw) ? raw.slice(0, WORKERS_MAX).map(workerOf).filter((worker): worker is LiveWorker => worker !== null) : [];
+
+const postOf = (turn: Turn | null): LivePost | null => {
+  if (turn === null) return null;
+  const view = turn.view(Number.MAX_SAFE_INTEGER);
+  return { id: turn.id, parts: view.parts ?? [], done: view.done, state: view.state, delivery: view.delivery };
+};
+
+export class ChatLive {
+  private readonly chats = new Map<string, LiveChat>();
+
+  view(chat: string): LiveView {
+    const live = this.chats.get(chat);
+    return live === undefined ? { seq: 0, alive: false, workers: [], post: null } : { seq: live.seq, alive: live.alive, workers: live.workers, post: postOf(live.post) };
+  }
+
+  async watch(chat: string, after: number, waitMs: number): Promise<LiveView> {
+    const live = this.of(chat);
+    if (live.seq !== after) return this.view(chat);
+    await new Promise<void>((resolve) => {
+      const done = (): void => {
+        clearTimeout(timer);
+        live.waiters.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, waitMs);
+      live.waiters.add(done);
+    });
+    return this.view(chat);
+  }
+
+  alive(chat: string, alive: boolean): void {
+    const live = this.of(chat);
+    live.alive = alive;
+    if (!alive) live.workers = [];
+    this.changed(chat);
+  }
+
+  workers(chat: string, workers: LiveWorker[]): void {
+    this.of(chat).workers = workers;
+    this.changed(chat);
+  }
+
+  working(chat: string): boolean {
+    return (this.chats.get(chat)?.workers.length ?? 0) > 0;
+  }
+
+  post(chat: string, turn: Turn): void {
+    this.of(chat).post = turn;
+    this.changed(chat);
+  }
+
+  settled(chat: string, turn: Turn): void {
+    const live = this.chats.get(chat);
+    if (live?.post === turn) live.post = null;
+    this.changed(chat);
+  }
+
+  changed(chat: string): void {
+    const live = this.chats.get(chat);
+    if (live === undefined) return;
+    live.seq += 1;
+    for (const wake of [...live.waiters]) wake();
+  }
+
+  private of(chat: string): LiveChat {
+    const known = this.chats.get(chat);
+    if (known !== undefined) return known;
+    if (this.chats.size >= CHATS_KEPT) {
+      const quiet = [...this.chats].find(([, live]) => !live.alive && live.post === null && live.waiters.size === 0);
+      if (quiet !== undefined) this.chats.delete(quiet[0]);
+    }
+    const made: LiveChat = { seq: 0, alive: false, workers: [], post: null, waiters: new Set() };
+    this.chats.set(chat, made);
+    return made;
+  }
+}

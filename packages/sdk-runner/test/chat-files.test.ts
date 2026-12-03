@@ -6,7 +6,8 @@ import { CHAT_FILE_MAX, type TurnEvent } from '@metro-labs/core/chat';
 import { chatMessageText } from '../src/channel-text.ts';
 import { IMAGE_INLINE_MAX, imageTypeOf, missingFilesOf, turnFilesOf, userContent, type TurnFile } from '../src/chat-files.ts';
 import { ChatParts } from '../src/chat-parts.ts';
-import { ChatTurn, chatOptions, type ChatOutput } from '../src/chat-turn.ts';
+import { chatOptions } from '../src/chat-turn.ts';
+import { ChatSession, type SessionLine } from '../src/chat-session.ts';
 import { runnerConfig } from '../src/config.ts';
 import { chatServer, checkShare, SHARE_TOOL, shareAnswer, typeOfName, type SharedFile } from '../src/share-file.ts';
 
@@ -136,11 +137,17 @@ describe('share_file', () => {
     ]);
   });
 
-  test('a share keeps its own place in the reply, so the parts after it never land on it', () => {
-    const out: ChatOutput[] = [];
-    const turn = new ChatTurn((o) => out.push(o));
-    expect(turn.share({ path: '/home/agent/a.png', name: 'a.png', type: 'image/png' })).toBe(true);
-    expect(out).toEqual([{ t: 'share', n: 0, path: '/home/agent/a.png', name: 'a.png', type: 'image/png' }]);
+  test('a share keeps its own place in the reply it belongs to, so the parts after it never land on it', async () => {
+    const out: SessionLine[] = [];
+    let wake = (): void => undefined;
+    const quiet = { [Symbol.asyncIterator]: async function* () { await new Promise<void>((resolve) => { wake = resolve; }); yield* []; }, applyFlagSettings: () => Promise.resolve(), close: () => { wake(); } };
+    const session = new ChatSession((o) => out.push(o), () => quiet as never);
+    expect(session.share({ path: '/home/agent/a.png', name: 'a.png', type: 'image/png' })).toBe(false);
+    const running = session.run(runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/'), { id: 'msg00000001', messages: [{ prompt: 'hi', from: null, files: [], missing: [] }], resume: null, effort: null });
+    expect(session.share({ path: '/home/agent/a.png', name: 'a.png', type: 'image/png' })).toBe(true);
+    expect(out).toEqual([{ t: 'share', r: 'msg00000001', n: 0, path: '/home/agent/a.png', name: 'a.png', type: 'image/png' }]);
+    session.end();
+    await running;
     const events: TurnEvent[] = [];
     const parts = new ChatParts((e) => events.push(e));
     expect(parts.reserve()).toBe(0);

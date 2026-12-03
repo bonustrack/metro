@@ -7,11 +7,13 @@ import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-h
 import type { ChatFiles } from './files.js';
 import type { ChatSessions } from './sessions.js';
 import { chatCaller, type ChatGate } from './tickets.js';
+import type { LiveView } from './live.js';
 import type { ChatTurns, ChatTurnView } from './turns.js';
 
 const START = '/api/chat/turns';
 const TURN = /^\/api\/chat\/turns\/([^/]+)\/(events|stop|answer)$/;
 const WORKER = /^\/api\/chat\/workers\/([^/]+)$/;
+const LIVE = /^\/api\/chat\/live(?:\/(stop|answer))?$/;
 const WAIT_MS = 25_000;
 const BODY_MAX = 128 * 1024;
 
@@ -83,10 +85,46 @@ async function workerSteps(req: IncomingMessage, deps: ChatApiDeps, worker: stri
   return { parts };
 }
 
+async function liveChat(req: IncomingMessage, deps: ChatApiDeps): Promise<{ chat: string; body: unknown }> {
+  const session = await chatCaller(req);
+  const body = await readJsonBody(req, BODY_MAX);
+  const ticket = await deps.gate.check(field(body, 'ticket'), session.userId);
+  return { chat: ticket.chat, body };
+}
+
+async function liveView(req: IncomingMessage, deps: ChatApiDeps): Promise<LiveView> {
+  const { chat, body } = await liveChat(req, deps);
+  const raw = field(body, 'after');
+  const after = typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 ? raw : -1;
+  return deps.turns.watchLive(chat, after, deps.waitMs ?? WAIT_MS);
+}
+
+async function liveStop(req: IncomingMessage, deps: ChatApiDeps): Promise<{ stopping: boolean }> {
+  const { chat } = await liveChat(req, deps);
+  return { stopping: deps.turns.stopWorkers(chat) };
+}
+
+async function liveAnswer(req: IncomingMessage, deps: ChatApiDeps): Promise<{ answered: boolean }> {
+  const { chat, body } = await liveChat(req, deps);
+  const approval = field(body, 'approval');
+  const allow = field(body, 'allow');
+  if (typeof approval !== 'string' || !APPROVAL_ID_RE.test(approval) || typeof allow !== 'boolean') throw new ApiError('approval and allow are required', 400);
+  return { answered: deps.turns.answerLive(chat, approval, allow) };
+}
+
+const LIVE_HANDLERS: Record<string, Handler> = { '': liveView, stop: liveStop, answer: liveAnswer };
+
 type Handler = (req: IncomingMessage, deps: ChatApiDeps) => Promise<unknown>;
+
+function liveHandler(path: string): Handler | null | undefined {
+  const live = LIVE.exec(path);
+  return live === null ? undefined : (LIVE_HANDLERS[live[1] ?? ''] ?? null);
+}
 
 function handlerOf(path: string): Handler | null {
   if (path === START) return start;
+  const live = liveHandler(path);
+  if (live !== undefined) return live;
   const worker = WORKER.exec(path)?.[1];
   if (worker !== undefined) return (req, deps) => workerSteps(req, deps, worker);
   const [, id = '', action] = TURN.exec(path) ?? [];

@@ -1,8 +1,9 @@
 import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
+import type { LiveWorker } from '@metro-labs/client/api/chat-turns';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
-import { isSubagent, oneLine, parsedInput, progressLine, stepWords } from './chat-words.js';
+import { isSubagent, oneLine, parsedInput, progressLine, stepWords, workerPart } from './chat-words.js';
 
 export type WorkerState = 'working' | 'done' | 'failed' | 'stopped';
 
@@ -54,13 +55,26 @@ function workerOf(part: ToolPart, live: boolean): ChatWorker {
   };
 }
 
-const workersIn = (parts: readonly ChatPart[], live: boolean): ChatWorker[] =>
-  parts.flatMap((part) => (part.type === 'tool' && isSubagent(part.name) ? [workerOf(part, live)] : []));
+export function latestWorkerParts(messages: readonly ChatMessage[], liveParts: readonly ChatPart[]): Map<string, ToolPart> {
+  const latest = new Map<string, ToolPart>();
+  for (const part of messages.flatMap((message) => message.reply?.parts ?? [])) if (part.type === 'tool' && isSubagent(part.name)) latest.set(part.id, part);
+  const stored = new Set(latest.keys());
+  for (const part of liveParts) if (part.type === 'tool' && isSubagent(part.name) && !stored.has(part.id)) latest.set(part.id, part);
+  return latest;
+}
 
-export function chatWorkers(messages: readonly ChatMessage[], liveParts: readonly ChatPart[], live: boolean): ChatWorker[] {
-  const stored = messages.flatMap((message) => workersIn(message.reply?.parts ?? [], false));
-  const seen = new Set(stored.map((worker) => worker.id));
-  return [...stored, ...workersIn(liveParts, live).filter((worker) => !seen.has(worker.id))];
+export function runningPart(part: ToolPart, running: LiveWorker | undefined): ToolPart {
+  if (running === undefined) return part;
+  return { ...part, result: null, ok: null, ...(running.steps === null ? {} : { steps: running.steps }), ...(running.now === null ? {} : { now: running.now }) };
+}
+
+export function chatWorkers(messages: readonly ChatMessage[], liveParts: readonly ChatPart[], live: boolean, running: readonly LiveWorker[] = []): ChatWorker[] {
+  const going = new Map(running.map((worker) => [worker.id, worker]));
+  const inReply = new Set(liveParts.flatMap((part) => (part.type === 'tool' ? [part.id] : [])));
+  return [...latestWorkerParts(messages, liveParts).values()].map((part) => {
+    const run = going.get(part.id);
+    return workerOf(workerPart(runningPart(part, run)), run !== undefined || (live && inReply.has(part.id)));
+  });
 }
 
 export const WORKER_WORDS: Record<WorkerState, string> = { working: 'Working', done: 'Done', failed: 'Failed', stopped: 'Stopped before it finished' };

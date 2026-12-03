@@ -11,10 +11,15 @@ interface ChatInput {
 }
 
 export interface ChatRequest {
+  id: string | null;
   messages: ChatInput[];
   resume: string | null;
   effort: ChatEffort | null;
 }
+
+export type TurnRequest = ChatRequest & { id: string };
+
+const TURN_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 const SENDER_MAX = 254;
 
@@ -40,8 +45,14 @@ export function requestOf(line: Record<string, unknown> | null): ChatRequest | n
   if (line?.t !== 'turn') return null;
   const messages = inputsOf(line);
   if (messages.length === 0) return null;
-  return { messages, resume: typeof line.resume === 'string' && line.resume !== '' ? line.resume : null, effort: isChatEffort(line.effort) ? line.effort : null };
+  const id = typeof line.id === 'string' && TURN_ID_RE.test(line.id) ? line.id : null;
+  return { id, messages, resume: typeof line.resume === 'string' && line.resume !== '' ? line.resume : null, effort: isChatEffort(line.effort) ? line.effort : null };
 }
 
 export const requestContent = (request: ChatRequest): UserContent =>
   userContent(request.messages.map((m) => chatMessageText(m.from, m.prompt, m.files, m.missing)).join('\n\n'), request.messages.flatMap((m) => m.files));
+
+export function turnOf(line: Record<string, unknown> | null): TurnRequest | null {
+  const request = requestOf(line);
+  return request === null || request.id === null ? null : { ...request, id: request.id };
+}

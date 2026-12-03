@@ -1,0 +1,344 @@
+import { randomUUID } from 'node:crypto';
+import { homedir } from 'node:os';
+import { query, type CanUseTool, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { CHAT_ERROR_MAX, clip } from '@metro-labs/core/chat';
+import { approvalId, newId } from '@metro-labs/core/ids';
+import { errMsg, log } from '@metro-labs/core/log';
+import { TurnInput } from './chat-input.js';
+import { covers, NO_ANSWER, outcomeOf, Reply, type Outcome, type Revision, type Tagged } from './chat-reply.js';
+import { requestContent, type ChatRequest, type TurnRequest } from './chat-request.js';
+import { chatOptions, kept, withEffortHeader } from './chat-turn.js';
+import { SessionTimers, type SessionTiming } from './chat-timers.js';
+import { WorkBook, type LiveWorker, type WorkerEnd } from './chat-work.js';
+import type { RunnerConfig } from './config.js';
+import { allowedOnly, type OpenSession } from './runner.js';
+import { startedCommand } from './session-watch.js';
+import { chatServer, type SharedFile } from './share-file.js';
+
+export type SessionLine =
+  | Tagged
+  | { t: 'post'; r: string }
+  | { t: 'session'; id: string }
+  | ({ t: 'share'; r: string; n: number } & SharedFile)
+  | Revision
+  | { t: 'workers'; workers: LiveWorker[] }
+  | { t: 'idle' };
+
+const NUDGE = "Metro: your last turn ended without an answer to the person's chat message above. Answer them now, here.";
+const ENDED_EARLY = 'The agent stopped before it finished this reply.';
+const DENIED = 'The person in this chat did not approve this.';
+const APPROVAL_WAIT_MS = 30 * 60_000;
+
+const unanswered = (tool: string): string => `Metro denied ${tool} for a worker of this chat: nobody answered in 30 minutes.`;
+
+type Decision = 'allow' | 'deny' | 'timeout';
+const DONE: Outcome = { state: 'done', error: null };
+const STOPPED: Outcome = { state: 'stopped', error: null };
+
+interface Waiting {
+  resolve: (allow: boolean) => void;
+  reply: Reply;
+}
+
+type Content = SDKUserMessage['message']['content'];
+
+export function singleReply(write: (value: unknown) => void, end: () => void): (line: SessionLine) => void {
+  return (line) => {
+    if (!('r' in line)) {
+      if (line.t === 'session') write(line);
+      return;
+    }
+    if (line.r !== '' || line.t === 'post') return;
+    write(Object.fromEntries(Object.entries(line).filter(([key]) => key !== 'r')));
+    if (line.t === 'done') end();
+  };
+}
+
+const OUTPUT: ReadonlySet<string> = new Set(['assistant', 'stream_event', 'user']);
+
+const ownOutput = (message: SDKMessage): boolean => OUTPUT.has(message.type) && 'parent_tool_use_id' in message && message.parent_tool_use_id === null;
+
+export class ChatSession {
+  private readonly book: WorkBook;
+  private readonly timers: SessionTimers;
+  private readonly waiting = new Map<string, Waiting>();
+  private readonly pending: TurnRequest[] = [];
+  private session: Query | null = null;
+  private input: TurnInput | null = null;
+  private asking: Reply | null = null;
+  private claimed: Reply | null = null;
+  private post: Reply | null = null;
+  private turning = false;
+  private sessionId: string | null = null;
+  private closed = false;
+  private ending = false;
+  private shownWorkers = '[]';
+
+  constructor(private readonly out: (line: SessionLine) => void, private readonly open: OpenSession = query, timing?: Partial<SessionTiming>) {
+    this.book = new WorkBook(() => { this.workersChanged(); });
+    this.timers = new SessionTimers(timing, { quiet: () => { this.quietCheck(); }, overtime: (task, note) => { this.overtime(task, note); } });
+  }
+
+  async run(cfg: RunnerConfig, request: ChatRequest, live = true): Promise<void> {
+    const first = this.turnReply(request.id ?? '');
+    this.input = new TurnInput(this.message(requestContent(request), first));
+    this.asking = first;
+    const options = chatOptions(cfg, kept(cfg.claudeDir, cfg.cwd, request.resume), this.canUseTool, withEffortHeader(process.env, request.effort), chatServer(this.share, homedir()), live);
+    const session = this.open({ prompt: this.input, options });
+    this.session = session;
+    session.applyFlagSettings(allowedOnly(cfg.model)).catch((err: unknown) => {
+      log.warn({ err: errMsg(err) }, 'chat: the session could not be held to the Gateway page model');
+    });
+    let failure = ENDED_EARLY;
+    try {
+      for await (const message of session) {
+        this.take(message);
+        if (this.closed) break;
+      }
+    } catch (err) {
+      if (!this.closed) log.warn({ err: errMsg(err) }, 'chat: the session failed');
+      failure = clip(errMsg(err), CHAT_ERROR_MAX);
+    } finally {
+      this.shutdown(failure);
+    }
+  }
+
+  turn(request: TurnRequest): void {
+    if (this.closed) return;
+    this.pending.push(request);
+    this.next();
+    this.timers.settle();
+  }
+
+  answer(id: string, allow: boolean): void {
+    this.waiting.get(id)?.resolve(allow);
+  }
+
+  stop(): void {
+    for (const request of this.pending.splice(0)) this.turnReply(request.id).finish(STOPPED);
+    const reply = this.asking;
+    if (reply === null || reply.stopping) return;
+    reply.stopping = true;
+    for (const waiting of this.waiting.values()) if (waiting.reply === reply) waiting.resolve(false);
+    if (this.claimed === reply || this.claimed === null) this.interrupt();
+  }
+
+  stopWorkers(): void {
+    const session = this.session;
+    if (session === null) return;
+    for (const task of this.book.running) {
+      session.stopTask(task).catch((err: unknown) => {
+        log.warn({ err: errMsg(err) }, 'chat: a worker could not be stopped');
+      });
+    }
+  }
+
+  end(note: string | null = null): void {
+    if (this.closed) return;
+    if (note !== null && this.book.running.length > 0) this.openPost().parts.note(note);
+    this.ending = true;
+    this.shutdown(ENDED_EARLY);
+  }
+
+  readonly share = (file: SharedFile): boolean => {
+    const reply = this.claimed ?? this.asking;
+    const n = reply?.parts.reserve() ?? null;
+    if (reply === null || n === null) return false;
+    reply.touch();
+    this.out({ t: 'share', r: reply.id, n, ...file });
+    return true;
+  };
+
+  private askedIn(agent: string | undefined): Reply {
+    return agent === undefined ? (this.claimed ?? this.asking ?? this.openPost()) : this.openPost();
+  }
+
+  private readonly canUseTool: CanUseTool = async (tool, input, options) => {
+    const reply = this.askedIn(options.agentID);
+    const id = approvalId();
+    const n = reply.parts.ask(id, tool, input);
+    if (n === null || this.closed || reply.stopping) return { behavior: 'deny', message: DENIED };
+    reply.asks += 1;
+    const decided = await this.decision(id, reply, options.signal);
+    reply.asks -= 1;
+    this.settleAsk(reply, n, decided, tool);
+    return decided === 'allow' && !options.signal.aborted ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: DENIED };
+  };
+
+  private settleAsk(reply: Reply, n: number, decided: Decision, tool: string): void {
+    reply.parts.answered(n, decided === 'allow' ? 'allowed' : 'denied');
+    if (decided === 'timeout' && reply.kind === 'post') reply.parts.note(unanswered(tool));
+    this.timers.settle();
+  }
+
+  private decision(id: string, reply: Reply, signal: AbortSignal): Promise<Decision> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return new Promise<Decision>((resolve) => {
+      this.waiting.set(id, { resolve: (allow) => { resolve(allow ? 'allow' : 'deny'); }, reply });
+      signal.addEventListener('abort', () => { resolve('deny'); }, { once: true });
+      timer = setTimeout(() => { resolve('timeout'); }, APPROVAL_WAIT_MS);
+    }).finally(() => {
+      this.waiting.delete(id);
+      clearTimeout(timer);
+    });
+  }
+
+  private take(message: SDKMessage): void {
+    this.noteSession(message);
+    this.timers.active();
+    const end = this.book.observe(message);
+    if (end !== null) this.workerEnded(end);
+    const started = startedCommand({ ...message });
+    if (started !== null) this.commandStarted(started);
+    else if (message.type === 'system') this.system(message);
+    else if (message.type === 'result') this.turnEnded(message);
+    else if (ownOutput(message)) this.frame(message);
+    this.timers.settle();
+  }
+
+  private system(message: Extract<SDKMessage, { type: 'system' }>): void {
+    if (message.subtype === 'init') this.turnStarted();
+    else if (message.subtype === 'task_notification' && message.skip_transcript !== true && message.ambient !== true) this.timers.notice();
+    else if (message.subtype === 'session_state_changed' && message.state === 'idle') this.turning = false;
+  }
+
+  private turnStarted(): void {
+    this.turning = true;
+    this.timers.started();
+  }
+
+  private commandStarted(uuid: string): void {
+    if (this.asking !== null && this.asking.uuid === uuid) this.claim(this.asking);
+  }
+
+  private frame(message: SDKMessage): void {
+    this.turnStarted();
+    const asking = this.asking;
+    if (asking !== null && this.claimed !== asking && covers(message, asking.uuid)) this.claim(asking);
+    if (this.claimed === null) this.claim(this.openPost());
+    this.claimed?.parts.take(message);
+  }
+
+  private claim(reply: Reply): void {
+    if (this.claimed === reply) return;
+    if (this.claimed !== null && this.claimed === this.post) this.closePost(DONE);
+    this.claimed = reply;
+    if (reply.stopping) this.interrupt();
+  }
+
+  private turnEnded(result: Extract<SDKMessage, { type: 'result' }>): void {
+    this.turning = false;
+    const asking = this.asking;
+    const claimed = this.claimed;
+    this.claimed = null;
+    const ours = asking !== null && (claimed === asking || covers(result, asking.uuid));
+    if (claimed !== null && claimed !== asking && claimed === this.post) this.closePost(outcomeOf(result));
+    if (ours) this.answered(asking, outcomeOf(result));
+    this.next();
+  }
+
+  private answered(reply: Reply, outcome: Outcome): void {
+    if (reply.stopping) this.endTurn(reply, STOPPED);
+    else if (outcome.state === 'error' || reply.spoke) this.endTurn(reply, outcome);
+    else if (reply.nudged) this.endTurn(reply, { state: 'error', error: NO_ANSWER });
+    else {
+      reply.nudged = true;
+      log.info('chat: a turn ended without an answer to the person, so the agent is asked once more');
+      this.input?.push(this.message(NUDGE, reply));
+    }
+  }
+
+  private endTurn(reply: Reply, outcome: Outcome): void {
+    reply.finish(outcome);
+    if (this.asking === reply) this.asking = null;
+  }
+
+  private next(): void {
+    if (this.asking !== null || this.turning || this.closed || this.input === null) return;
+    const request = this.pending.shift();
+    if (request === undefined) return;
+    const reply = this.turnReply(request.id);
+    this.asking = reply;
+    this.input.push(this.message(requestContent(request), reply));
+  }
+
+  private turnReply(id: string): Reply {
+    return new Reply(id, 'turn', this.out, this.book);
+  }
+
+  private message(content: Content, reply: Reply): SDKUserMessage {
+    const uuid = randomUUID();
+    reply.uuid = uuid;
+    return { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, uuid };
+  }
+
+  private openPost(): Reply {
+    if (this.post === null || this.post.ended) this.post = new Reply(newId(), 'post', this.out, this.book);
+    return this.post;
+  }
+
+  private closePost(outcome: Outcome): void {
+    const post = this.post;
+    if (post === null || post.asks > 0) return;
+    this.post = null;
+    if (this.claimed === post) this.claimed = null;
+    post.finish(outcome.state === 'error' && !post.shown ? DONE : outcome);
+  }
+
+  private workerEnded(end: WorkerEnd): void {
+    this.timers.ended(end.task);
+    if (end.revised !== null) this.out({ t: 'revise', r: end.revised.owner, n: end.revised.n, part: end.revised.part });
+  }
+
+  private workersChanged(): void {
+    this.timers.track(this.book.running, (task) => this.book.descriptionOf(task));
+    const workers = this.book.workers();
+    const shown = JSON.stringify(workers);
+    if (shown === this.shownWorkers) return;
+    this.shownWorkers = shown;
+    this.out({ t: 'workers', workers });
+  }
+
+  private overtime(task: string, note: string): void {
+    const session = this.session;
+    if (session === null || !this.book.running.includes(task)) return;
+    this.openPost().parts.note(note);
+    session.stopTask(task).catch((err: unknown) => {
+      log.warn({ err: errMsg(err) }, 'chat: a worker past its limit could not be stopped');
+    });
+  }
+
+  private quietCheck(): void {
+    if (this.closed || this.asking !== null || this.turning || this.pending.length > 0 || this.book.running.length > 0 || this.waiting.size > 0) return;
+    this.closePost(DONE);
+    if (this.post === null) this.out({ t: 'idle' });
+  }
+
+  private interrupt(): void {
+    this.session?.interrupt().then(
+      () => undefined,
+      (err: unknown) => { log.warn({ err: errMsg(err) }, 'chat: the turn could not be interrupted'); },
+    );
+  }
+
+  private noteSession(message: SDKMessage): void {
+    if (this.sessionId !== null || !('session_id' in message) || typeof message.session_id !== 'string' || message.session_id === '') return;
+    this.sessionId = message.session_id;
+    this.out({ t: 'session', id: message.session_id });
+  }
+
+  private shutdown(failure: string): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.timers.clear();
+    for (const waiting of this.waiting.values()) waiting.resolve(false);
+    const asking = this.asking;
+    this.asking = null;
+    asking?.finish(asking.stopping || this.ending ? STOPPED : { state: 'error', error: failure });
+    const post = this.post;
+    this.post = null;
+    post?.finish(DONE);
+    this.input?.close();
+    this.session?.close();
+  }
+}

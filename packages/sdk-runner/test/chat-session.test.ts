@@ -1,0 +1,371 @@
+import { describe, expect, test } from 'bun:test';
+import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { ChatPart } from '@metro-labs/core/chat';
+import { ChatSession, singleReply, type SessionLine } from '../src/chat-session.ts';
+import { runnerConfig } from '../src/config.ts';
+import type { OpenSession } from '../src/runner.ts';
+
+const ids = { uuid: 'u', session_id: 's' };
+const LAUNCHED = 'Async agent launched successfully. The agent is working in the background.';
+
+const state = (value: 'running' | 'idle'): SDKMessage => ({ type: 'system', subtype: 'session_state_changed', state: value, ...ids }) as never;
+const lifecycle = (uuid: string): SDKMessage => ({ type: 'command_lifecycle', state: 'started', command_uuid: uuid, ...ids }) as never;
+const text = (said: string, at = said): SDKMessage => ({ type: 'assistant', message: { id: `m-${at}`, content: [{ type: 'text', text: said }] }, parent_tool_use_id: null, ...ids }) as never;
+const agentCall = (tool: string): SDKMessage => ({ type: 'assistant', message: { id: `m-${tool}`, content: [{ type: 'tool_use', id: tool, name: 'Agent', input: { description: 'Move the tracker', prompt: 'Move it.' } }] }, parent_tool_use_id: null, ...ids }) as never;
+const toolCall = (tool: string): SDKMessage => ({ type: 'assistant', message: { id: `m-${tool}`, content: [{ type: 'tool_use', id: tool, name: 'Read', input: { file_path: '/a' } }] }, parent_tool_use_id: null, ...ids }) as never;
+const toolResult = (tool: string, content: string): SDKMessage => ({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: tool, content }] }, parent_tool_use_id: null, ...ids }) as never;
+const started = (task: string, tool: string): SDKMessage => ({ type: 'system', subtype: 'task_started', task_id: task, tool_use_id: tool, description: 'Move the tracker', is_backgrounded: true, ...ids }) as never;
+const level = (...tasks: [string, string][]): SDKMessage => ({ type: 'system', subtype: 'background_tasks_changed', tasks: tasks.map(([task_id, task_type]) => ({ task_id, task_type, description: 'd' })), ...ids }) as never;
+const ended = (task: string, tool: string, status: 'completed' | 'failed' | 'stopped'): SDKMessage => ({ type: 'system', subtype: 'task_notification', task_id: task, tool_use_id: tool, status, output_file: '', summary: `worker ${status}`, ...ids }) as never;
+const inner = (tool: string, report: string): SDKMessage => ({ type: 'assistant', message: { id: 'w', content: [{ type: 'tool_use', id: 'h', name: 'SubagentHandback', input: { message: report } }] }, parent_tool_use_id: tool, ...ids }) as never;
+const result = (uuids: string[] | null, extra: Record<string, unknown> = {}): SDKMessage =>
+  ({ type: 'result', subtype: 'success', is_error: false, result: '', num_turns: 1, duration_ms: 1, ...(uuids === null ? {} : { user_message_uuid: uuids.at(-1), user_message_uuids: uuids }), ...extra, ...ids }) as never;
+const failed = (uuids: string[] | null): SDKMessage => ({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['upstream went away'], num_turns: 1, duration_ms: 1, ...(uuids === null ? {} : { user_message_uuids: uuids }), ...ids }) as never;
+
+class FakeSession {
+  readonly inputs: SDKUserMessage[] = [];
+  readonly stopped: string[] = [];
+  closed = false;
+  interrupts = 0;
+  private readonly out: SDKMessage[] = [];
+  private wake: (() => void) | null = null;
+  readonly reading: Promise<void>;
+
+  constructor(prompt: AsyncIterable<SDKUserMessage>) {
+    this.reading = this.read(prompt);
+  }
+
+  private async read(prompt: AsyncIterable<SDKUserMessage>): Promise<void> {
+    for await (const message of prompt) this.inputs.push(message);
+  }
+
+  uuid(n: number): string {
+    return this.inputs[n]?.uuid ?? 'missing';
+  }
+
+  turn(n: number, ...messages: SDKMessage[]): void {
+    this.send(state('running'), lifecycle(this.uuid(n)), ...messages, result([this.uuid(n)]), state('idle'));
+  }
+
+  send(...messages: SDKMessage[]): void {
+    this.out.push(...messages);
+    this.wake?.();
+  }
+
+  async *[Symbol.asyncIterator](): AsyncIterator<SDKMessage> {
+    for (;;) {
+      const next = this.out.shift();
+      if (next !== undefined) {
+        yield next;
+        continue;
+      }
+      if (this.closed) return;
+      await new Promise<void>((resolve) => { this.wake = resolve; });
+      this.wake = null;
+    }
+  }
+
+  applyFlagSettings(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  interrupt(): Promise<void> {
+    this.interrupts += 1;
+    return Promise.resolve();
+  }
+
+  stopTask(task: string): Promise<void> {
+    this.stopped.push(task);
+    return Promise.resolve();
+  }
+
+  close(): void {
+    this.closed = true;
+    this.wake?.();
+  }
+}
+
+const cfg = runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/');
+const ask = (id: string, prompt = 'Move the tracker please') => ({ id, messages: [{ prompt, from: { name: 'Less', email: 'less@example.com' }, files: [], missing: [] }], resume: null, effort: null });
+
+async function until(check: () => boolean, what: string): Promise<void> {
+  for (let i = 0; i < 300; i += 1) {
+    if (check()) return;
+    await Bun.sleep(5);
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+type Done = Extract<SessionLine, { t: 'done' }>;
+
+function harness(timing: Record<string, number> = {}) {
+  const out: SessionLine[] = [];
+  let fake: FakeSession | null = null;
+  const open: OpenSession = ({ prompt }) => {
+    fake = new FakeSession(prompt);
+    return fake as never;
+  };
+  const session = new ChatSession((line) => out.push(line), open, { quietMs: 20, noticeMs: 60, ...timing });
+  const running = session.run(cfg, ask('m1'));
+  const ready = async (): Promise<FakeSession> => {
+    await until(() => fake !== null && fake.inputs.length > 0, 'the first message');
+    if (fake === null) throw new Error('no session');
+    return fake;
+  };
+  const done = (r: string): Done | undefined => out.find((line): line is Done => line.t === 'done' && 'r' in line && line.r === r);
+  const said = (r: string): string => out.map((line) => ('r' in line && line.r === r ? (line.t === 'delta' ? line.d : line.t === 'part' && line.part.type === 'text' ? line.part.text : '') : '')).join('');
+  const parts = (r: string): ChatPart[] => out.flatMap((line) => ('r' in line && line.r === r && line.t === 'part' ? [line.part] : []));
+  const posts = (): string[] => out.flatMap((line) => (line.t === 'post' ? [line.r] : []));
+  const idle = (): boolean => out.some((line) => line.t === 'idle');
+  return { out, session, running, ready, done, said, parts, posts, idle };
+}
+
+describe('a chat session replies at once and posts what its workers bring later', () => {
+  test('the reply ends as soon as the person is answered, the worker keeps running, and its result comes later as a post', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, agentCall('tool_w'), started('w1', 'tool_w'), level(['w1', 'local_agent']), toolResult('tool_w', LAUNCHED), text('I started a worker.'));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    expect(h.done('m1')).toMatchObject({ state: 'done', error: null });
+    expect(h.parts('m1').filter((part) => part.type === 'tool').at(-1)).toMatchObject({ result: null, ok: null, worker: 'w1' });
+    expect(h.out).toContainEqual({ t: 'workers', workers: [{ id: 'tool_w', worker: 'w1' }] });
+    await Bun.sleep(60);
+    expect(s.closed).toBe(false);
+    expect(h.idle()).toBe(false);
+    s.send(inner('tool_w', 'Moved 42 rows.'), level(), ended('w1', 'tool_w', 'completed'), state('running'), text('The tracker moved: 42 rows.'), result(null), state('idle'));
+    await until(() => h.idle(), 'idle');
+    const [post = ''] = h.posts();
+    expect(h.parts(post).some((part) => part.type === 'tool')).toBe(false);
+    expect(h.out).toContainEqual({ t: 'revise', r: 'm1', n: 0, part: expect.objectContaining({ type: 'tool', id: 'tool_w', result: 'Moved 42 rows.', ok: true }) });
+    expect(h.said(post)).toBe('The tracker moved: 42 rows.');
+    expect(h.done(post)?.state).toBe('done');
+    h.session.end();
+    await h.running;
+    expect(s.closed).toBe(true);
+  });
+
+  test('a message sent while workers run goes into the same session and gets its own reply', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, agentCall('tool_w'), started('w1', 'tool_w'), level(['w1', 'local_agent']), toolResult('tool_w', LAUNCHED), text('Started.'));
+    await until(() => h.done('m1') !== undefined, 'the first reply');
+    h.session.turn(ask('m2', 'Status?'));
+    await until(() => s.inputs.length === 2, 'the second message');
+    s.turn(1, text('Still working on it.'));
+    await until(() => h.done('m2') !== undefined, 'the second reply');
+    expect(h.said('m2')).toBe('Still working on it.');
+    expect(h.said('m1')).toBe('Started.');
+    h.session.end();
+    await h.running;
+  });
+
+  test('each message is checked on its own: an answered message stays done, the next one that says nothing gets one more ask', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, text('Here you go.'));
+    await until(() => h.done('m1') !== undefined, 'the first reply');
+    h.session.turn(ask('m2', 'And this?'));
+    await until(() => s.inputs.length === 2, 'the second message');
+    s.turn(1);
+    await until(() => s.inputs.length === 3, 'the second ask');
+    expect(String(s.inputs[2]?.message.content)).toStartWith('Metro: ');
+    s.turn(2, text('Sorry: this too.'));
+    await until(() => h.done('m2') !== undefined, 'the second reply');
+    expect([h.done('m1')?.state, h.done('m2')?.state, h.said('m2')]).toEqual(['done', 'done', 'Sorry: this too.']);
+    h.session.end();
+    await h.running;
+  });
+
+  test('an error in a later turn never marks an answered reply, and an error result ends only its own reply while workers run', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, agentCall('tool_w'), started('w1', 'tool_w'), level(['w1', 'local_agent']), toolResult('tool_w', LAUNCHED), text('Started.'));
+    await until(() => h.done('m1') !== undefined, 'the first reply');
+    h.session.turn(ask('m2', 'Status?'));
+    await until(() => s.inputs.length === 2, 'the second message');
+    s.send(state('running'), lifecycle(s.uuid(1)), failed([s.uuid(1)]), state('idle'));
+    await until(() => h.done('m2') !== undefined, 'the second reply');
+    expect([h.done('m1')?.state, h.done('m2')?.state, s.closed]).toEqual(['done', 'error', false]);
+    s.send(level(), ended('w1', 'tool_w', 'completed'), state('running'), text('Half of it.'), failed(null), state('idle'));
+    await until(() => h.idle(), 'idle');
+    const [post = ''] = h.posts();
+    expect([h.done('m1')?.state, h.done(post)?.state]).toEqual(['done', 'error']);
+    h.session.end();
+    await h.running;
+  });
+
+  test('an answer that comes after 300 parts still counts, so the person is not asked again', async () => {
+    const h = harness();
+    const s = await h.ready();
+    const calls = Array.from({ length: 300 }, (_, i) => toolCall(`t${String(i)}`));
+    s.turn(0, ...calls, text('All read.'));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    expect(h.done('m1')?.state).toBe('done');
+    expect(s.inputs).toHaveLength(1);
+    h.session.end();
+    await h.running;
+  });
+
+  test('a turn of a worker notice or a stale notice is never taken as the answer to the person, with or without a uuid', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.send(state('running'), result(null, { num_turns: 0 }), text('Worker notice seen.', 'n1'), result(null));
+    await Bun.sleep(30);
+    expect(h.done('m1')).toBeUndefined();
+    s.turn(0, text('Here is the status.'));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    expect(h.said('m1')).toBe('Here is the status.');
+    expect(h.said(h.posts()[0] ?? '')).toBe('Worker notice seen.');
+    h.session.end();
+    await h.running;
+  });
+
+  test('an empty answer gets one more ask, and still nothing ends the reply as an error, never an empty reply', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, text('No response requested.'));
+    await until(() => s.inputs.length === 2, 'the second ask');
+    s.turn(1);
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    expect(h.done('m1')).toMatchObject({ state: 'error', error: 'The agent did not answer this message. Send it again.' });
+    expect(JSON.stringify(h.out)).not.toContain('No response requested');
+    h.session.end();
+    await h.running;
+  });
+
+  test('stop ends the current turn only: what waits is dropped, the workers are spared and the session lives on', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.send(state('running'), lifecycle(s.uuid(0)), agentCall('tool_w'), started('w1', 'tool_w'), level(['w1', 'local_agent']), toolResult('tool_w', LAUNCHED));
+    await until(() => h.parts('m1').length > 0, 'the worker row');
+    h.session.turn(ask('m2'));
+    h.session.stop();
+    expect(h.done('m2')).toMatchObject({ state: 'stopped', error: null });
+    expect(s.interrupts).toBe(1);
+    s.send(result([s.uuid(0)], { subtype: 'error_during_execution', is_error: true, errors: [] }), state('idle'));
+    await until(() => h.done('m1') !== undefined, 'the stopped reply');
+    expect(h.done('m1')?.state).toBe('stopped');
+    expect([s.closed, s.stopped, s.inputs.length]).toEqual([false, [], 1]);
+    h.session.stopWorkers();
+    expect(s.stopped).toEqual(['w1']);
+    h.session.end();
+    await h.running;
+  });
+
+  test("a worker's approval never holds the person's next message: Claude Code says running, not idle, until the worker ends", async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, text('Started.'), level(['w1', 'local_agent']));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    s.send({ type: 'system', subtype: 'session_state_changed', state: 'requires_action', ...ids } as never, state('running'));
+    await Bun.sleep(20);
+    h.session.turn(ask('m2', 'Status?'));
+    await until(() => s.inputs.length === 2, 'the second message');
+    s.turn(1, text('Still on it.'));
+    await until(() => h.done('m2') !== undefined, 'the second reply');
+    h.session.end();
+    await h.running;
+  });
+
+  test("stop on a message that waits behind a worker's post answers it as stopped and leaves the post and the worker alone", async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, text('Started.'), level(['w1', 'local_agent'], ['w2', 'local_agent']));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    s.send(level(['w2', 'local_agent']), { type: 'system', subtype: 'init', ...ids } as never, text('Half done:', 'p1'));
+    await until(() => h.posts().length > 0, 'the post');
+    h.session.turn(ask('m2'));
+    expect(s.inputs).toHaveLength(1);
+    h.session.stop();
+    expect([h.done('m2')?.state, s.interrupts, s.stopped, s.closed]).toEqual(['stopped', 0, [], false]);
+    s.send(text(' 21 rows.', 'p2'), result(null), state('idle'));
+    const [post = ''] = h.posts();
+    await until(() => h.done(post) !== undefined, 'the post');
+    expect([h.said(post), h.done(post)?.state]).toEqual(['Half done: 21 rows.', 'done']);
+    h.session.end();
+    await h.running;
+  });
+
+  test('a background shell holds nothing, and the session says it is idle', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, text('Started the shell.'), level(['b1', 'local_bash']));
+    await until(() => h.idle(), 'idle');
+    expect(h.done('m1')?.state).toBe('done');
+    h.session.end();
+    await h.running;
+  });
+
+  test('a worker past its limit is stopped, and a post says so', async () => {
+    const h = harness({ workerMaxMs: 40 });
+    const s = await h.ready();
+    s.turn(0, agentCall('tool_w'), started('w1', 'tool_w'), level(['w1', 'local_agent']), toolResult('tool_w', LAUNCHED), text('Started.'));
+    await until(() => s.stopped.length > 0, 'the stop');
+    expect(s.stopped).toEqual(['w1']);
+    expect(h.said(h.posts()[0] ?? '')).toContain('Metro stopped the worker "Move the tracker" after 1 minute');
+    h.session.end();
+    await h.running;
+  });
+
+  test('a worker asks in a post, and the answer reaches it by id', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, text('Started.'), level(['w1', 'local_agent']));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    const asked = (h.session as unknown as { canUseTool: (tool: string, input: Record<string, unknown>, options: { signal: AbortSignal; agentID?: string }) => Promise<{ behavior: string }> }).canUseTool('Bash', { command: 'touch x' }, { signal: new AbortController().signal, agentID: 'w1' });
+    await until(() => h.posts().length > 0, 'the post');
+    const approval = h.parts(h.posts()[0] ?? '').find((part) => part.type === 'approval');
+    expect(approval).toMatchObject({ type: 'approval', tool: 'Bash', state: 'waiting' });
+    h.session.answer(approval?.type === 'approval' ? approval.id : '', true);
+    expect((await asked).behavior).toBe('allow');
+    h.session.end();
+    await h.running;
+  });
+
+  test("a worker's approval that nobody answers is denied after its wait, and the post says so", async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, text('Started.'), level(['w1', 'local_agent']));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    const clock = setTimeout;
+    const fast = ((step: () => void, ms?: number) => clock(step, ms === 30 * 60_000 ? 5 : ms)) as typeof setTimeout;
+    globalThis.setTimeout = fast;
+    try {
+      const asked = (h.session as unknown as { canUseTool: (tool: string, input: Record<string, unknown>, options: { signal: AbortSignal; agentID?: string }) => Promise<{ behavior: string }> }).canUseTool('Bash', { command: 'touch x' }, { signal: new AbortController().signal, agentID: 'w1' });
+      expect((await asked).behavior).toBe('deny');
+    } finally {
+      globalThis.setTimeout = clock;
+    }
+    expect(h.said(h.posts()[0] ?? '')).toBe('Metro denied Bash for a worker of this chat: nobody answered in 30 minutes.');
+    h.session.end();
+    await h.running;
+  });
+
+  test('ending with workers running posts the note and leaves no process behind', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, text('Started.'), level(['w1', 'local_agent']));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    h.session.end('Metro closed this chat session after 8 hours.');
+    await h.running;
+    expect(h.said(h.posts()[0] ?? '')).toBe('Metro closed this chat session after 8 hours.');
+    expect(s.closed).toBe(true);
+    await s.reading;
+  });
+});
+
+describe('a daemon from before this change', () => {
+  test('gets the first reply without tags, never a post, and the session ends with that reply', () => {
+    const written: unknown[] = [];
+    let ends = 0;
+    const adapt = singleReply((value) => written.push(value), () => { ends += 1; });
+    adapt({ t: 'session', id: 'x' });
+    adapt({ t: 'part', r: '', n: 0, part: { type: 'text', text: 'Hi' } });
+    adapt({ t: 'post', r: 'post0000001' });
+    adapt({ t: 'part', r: 'post0000001', n: 0, part: { type: 'text', text: 'later' } });
+    adapt({ t: 'workers', workers: [] });
+    adapt({ t: 'done', r: '', state: 'done', error: null });
+    expect(written).toEqual([{ t: 'session', id: 'x' }, { t: 'part', n: 0, part: { type: 'text', text: 'Hi' } }, { t: 'done', state: 'done', error: null }]);
+    expect(ends).toBe(1);
+  });
+});

@@ -34,8 +34,8 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   `created_at`, `updated_at`), `chat_members` (who was added), `chat_pins` (one row per person and
   chat: a pin is personal), `chat_messages` (`seq`, `role` `user` or `assistant`, `author` for a
   user message, `reply_to` for a reply, sealed `body`, `at`; one reply per message; `answered_by`,
-  migration `0041_chat_answered_by`, the reply that answers a user message, see Messages sent while
-  the agent answers).
+  migration `0041_chat_answered_by`, the reply that answers a user message, see Reply now, post later);
+  an assistant message with no `reply_to` is a post the agent made by itself (`0043_chat_posts`).
 - A person's message body is `{text, files?}`: `files` describes up to 5 files of at most 20 MB
   (`ChatFile` in `@metro-labs/core/chat`: an id metro.box gives, a cleaned name, a MIME type, a
   size). The bytes are never on metro.box: they live on the agent's server (owner's call,
@@ -64,8 +64,7 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
 - The list answers 200 chats at most, the person's pinned ones first, so a pin never falls off; a
   chat page answers its last 500 messages, newest first within 4 MiB of sealed bodies (the newest
   message always), so one read stays bounded. A person starts at most 5,000 chats per organization
-  (409 after). A new message is taken while the agent answers (see Messages sent while the agent
-  answers); it is refused with 409 only when 21 messages from people already follow the newest reply
+  (409 after). A new message is taken while the agent answers (see Reply now, post later); it is refused with 409 only when 21 messages from people already follow the newest reply
   (`WAITING_MAX`: one answered and `CHAT_QUEUE_MAX`, 20, waiting on the box; checked inside the
   insert's transaction, so two posts racing for the last place cannot both land). Until 2026-12-02 a
   new message was refused while the newest one had no reply. A title that cannot be opened reads
@@ -104,28 +103,34 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
 
 ## The turn on the box (`apps/daemon/src/chat/`)
 
-- `POST /api/chat/turns {ticket, text}` starts `metro chat` as the agent (`claude/chat-process.ts`:
-  `metroCli(['chat'])` through `asAgent`, in a memory scope of a quarter of the session's), sends
-  `{t: 'turn', prompt, from, resume, files?, missing?}` on its stdin, and reads JSON lines from its
-  stdout. The text may be empty only when the ticket has files. **Files never hold a turn back**: it
+- `POST /api/chat/turns {ticket, text}` hands the message to the chat's **live session**, a `metro chat`
+  process run as the agent (`claude/chat-process.ts`: `metroCli(['chat'])` through `asAgent`, in a
+  memory scope of a sixth of the session's, `LIVE_MAX + 1`), started for it when the chat has none:
+  `{t: 'turn', id, prompt, from, resume, files?, missing?}` on its stdin (later messages of the same
+  session come as the same line without `resume`), and JSON lines from its stdout, each tagged with
+  the reply it belongs to (`r`, see Reply now, post later). The text may be empty only when the ticket
+  has files. **Files never hold a turn back**: it
   starts with the files that arrived and names the others as missing (see Files), since a message that
-  never starts is never answered and a reload loses the bytes. One reply per chat at a time (a message
-  sent meanwhile waits, see below), at most 3 at once per box (429), 2 hours at most. In a shared chat
+  never starts is never answered and a reload loses the bytes. A reply runs 2 hours at most. In a shared chat
   the prompt starts with `<name>: `. **A box that expects an agent user and has none refuses (503)**,
   so a chat never runs as `metro`. The ticket's `jti` is spent only once the turn started or the
   message waits, so a 409 or 429 leaves the same ticket usable.
-- **Ending a turn ends its processes.** `metro chat` reports `{t: 'pid', pid, group}` (its own pid,
-  then the runner's process group). Stop writes `{t: 'stop'}`; a turn still there 15 s after a stop,
-  after `done` or at the 2-hour cap gets SIGTERM, then SIGKILL every 15 s until it exits, sent with `kill` run as the
+- **Ending a session ends its processes.** `metro chat` reports `{t: 'pid', pid, group}` (its own pid,
+  then the runner's process group). Stop writes `{t: 'stop'}`; a reply still running 15 s after a stop
+  or at the 2-hour cap gets its session SIGTERM, and so does a session still there 15 s after it was
+  told to end, then SIGKILL every 15 s until it exits, sent with `kill` run as the
   agent (`signalChatTurn`; the daemon, as `metro`, cannot signal the agent's processes itself, and a
   signal to `sudo` is no reliable way to reach them). `metro chat` forwards SIGTERM to the
-  runner's group and kills the group 10 s later. **A chat stays busy until its process really
-  exits**: a failed signal is logged and never ends the turn, so the next message cannot resume the
-  same session beside a process that still runs.
-- **A reply is settled only when the process has exited and its output has ended**, so lines written
-  just before the exit are kept. When something still holds the pipe 15 s after the exit, the runner's
-  group gets SIGKILL first, then the reply settles. The runner itself exits only once its stdout is
-  empty (`exitFlushed`).
+  runner's group and kills the group 10 s later. **A chat keeps its session until the process really
+  exits**: a failed signal is logged and never ends a reply, and a message sent to a session that is
+  ending waits for the exit, then starts a new one, so the next message never resumes the same
+  conversation beside a process that still runs.
+- **A reply is saved as soon as its `done` line arrives**, after the lines before it (a file copy in
+  progress included), while the session lives on for its workers. When the process exits, what it
+  left open ends: a reply as stopped (after a stop or an end) or as an error, a post with something
+  in it as stopped, an empty post not at all. When something still holds the pipe 15 s after the
+  exit, the runner's group gets SIGKILL first. The runner itself exits only once its stdout is empty
+  (`exitFlushed`).
 - The chat's MCP side session is never closed to make room or for idleness while one of its requests
   runs (a `tool_call` can take 120 s), so a client re-initializing in a loop cannot cut it.
 - **Output is read in lines of at most 1 MiB, split on `\n` only** (`chat/lines.ts`): a longer line
@@ -156,69 +161,83 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
 - `POST /api/chat/turns/<message>/events {ticket, after}` waits up to 25 s for something new and
   answers the events after `after`, or a snapshot of the parts when `after` is older than what is
   kept, or at once with a snapshot when `after` is past the newest event (the page's first read uses
-  that, see Messages sent while the agent answers). `/stop` and `/answer {approval, allow}` write to the process.
+  that, see Reply now, post later). `/stop` and `/answer {approval, allow}` write to the process.
 - The reply that is saved is fitted to 400,000 UTF-8 bytes (tool output shrinks first), under the
   seal limit and the agent route's body limit. The daemon never logs a reply or the process's
   stderr, only its own `metro chat:` lines.
 
-## Messages sent while the agent answers (2026-12-02)
+## Reply now, post later (2026-12-03)
 
-Less chose to queue them: a message sent while the agent answers is saved and shown at once, the
-agent finishes its current answer, then answers everything sent meanwhile together, in one reply.
+Less chose this after Emma's chat lost a worker (`docs/HISTORY.md`): the agent answers the person at
+once ("I started 3 workers"), the reply ends there, the workers keep running, and when one finishes
+the agent's turn about it is posted in the chat as a new message of its own, like in the chat
+networks. Until 2026-12-02 the box queued messages sent while a reply ran and answered them together
+in one reply; that batching is gone for boxes with the live session.
 
-- **api.metro.box** takes a person's message after a person's message (see Storage for the limit of
-  21). A reply names every message it answers: `POST /api/agents/chats/reply {chat, message, reply,
-  answers?}`, `answers` a list of at most 40 ids (twice `CHAT_QUEUE_MAX` of `@metro-labs/core/chat`:
-  a stopped turn of 20 messages plus the 20 its stop dropped), each a person's message of that chat (404 otherwise, 400 for anything that is not a list of ids), `message`
-  always among them and the reply's `reply_to`. Without `answers` (an older box) the reply answers
-  `message` only. Saving the reply sets `answered_by` to the reply's id on each of them, in the same
-  transaction, never over another reply's mark. A message is answered when `answered_by` is set or a
-  reply's `reply_to` names it (replies saved before the column): Try again on it is 409, and a chat
-  page answers `answeredBy` on every person's message (null when unanswered, the reply's id else,
-  filled from `reply_to` for older replies). A reply is appended at the end, so the reply to the
-  message that ran lands after the messages that waited behind it.
-- **The box** (`chat/queue.ts`, `ChatTurns` in `chat/turns.ts`): a chat is busy from the start of
-  its turn until metro.box took or finally refused that reply (`delivery` no longer `pending`), so
-  the next turn resumes the same session and its reply is saved after the previous one. A message
-  sent to a busy chat, or to a chat that already has messages waiting, waits in memory: 20 per chat
-  at most (409 `The agent already has 20 messages waiting in this chat.` after, and the ticket stays
-  usable), in the order they reached the box, and the same message sent again while it waits or runs
-  only answers its turn again. `POST /api/chat/turns` then answers `{turn: <message>, queued: true}`
-  (`queued` is absent for a turn that started). Once the reply in progress is saved or failed, **one
-  turn answers every message that waited in that chat**: its id is the last of them, it runs with the
-  last one's effort, and its reply is saved as the reply to that last message with `answers` naming
-  all of them. When the box already answers 3 chats, the waiting messages take the next free place.
-  A batch whose process cannot start is logged and dropped, its messages left unanswered. **When
-  metro.box refuses the reply in progress because the chat is gone or closed to this agent** (403 or
-  404 from the reply route, which answers 404 for a deleted chat or message, a chat of another agent
-  or organization, and a message that is not a person's message of that chat), the messages waiting
-  in that chat are dropped with one warning (`chatGone` in `connectors/chat-reply.ts`); any other
-  failure, passing (network, timeout, 5xx, 401, 408, 425, 429) or not, still runs them.
-- **What the page reads**: every view of `…/turns/<message>/events` carries `answers` (the messages
-  that turn answers, in order) and `queued` (the messages waiting in that chat, in order), beside the
-  fields it had. The events of a waiting message wait up to 25 s for its turn to start, then answer
-  that turn's view (the turn of every message it answers is the same), or, while it still waits,
-  `{seq: 0, delivery: 'pending', events: [], parts: null, done: false, state: null, error: null,
-  answers: [], queued: [...]}`; a waiting message that was dropped is 404. `/answer` on a waiting
-  message answers `{answered: false}`.
-- **Stop** on the running message, or on any waiting one, stops the answer in progress and drops
-  every message waiting in that chat, and **the stopped reply answers them too** (Less, 2026-12-02:
-  after a Stop nothing may look busy): they join that turn's `answers`, so each gets `answered_by`,
-  the chat's `working` dot clears, their events show the stopped turn, and Try again on them is 409
-  (the person writes again instead). When no answer runs any more (its reply is still being saved,
-  or the chat waits for a free place), the dropped messages get a stopped reply of their own, with no
-  parts, saved as the reply to the last of them. A stop on an earlier, finished message of the chat
-  stops nothing. The 2-hour cap stops the answer only; what waits then runs.
-- **A daemon restart forgets what waits**, like the replies in progress: those messages stay
-  unanswered, and Try again starts them. An upload for a waiting message is 409, as for one that
-  started.
-- `metro chat` takes such a turn as `{t: 'turn', messages: [{prompt, from, files?, missing?}, …],
-  resume, effort?}` (a turn of one message keeps the line of before) and gives the agent one user
-  message: each message built as a single one is (`chatMessageText`), in order, separated by a blank
-  line, then the image blocks of all their files, five at most per turn so the request stays within
-  the API's size (the others are only listed, with their path). `CHAT_RULES` tell the agent that
-  messages sent while it answered arrive together, each in its own tag, and that it answers them in
-  one reply. Its stdin lines may be 5 MiB (20 messages).
+- **One live session per chat** (`ChatTurns` and `ChatProcess` in `chat/turns.ts`, `chat/process.ts`).
+  A message to a chat whose session is alive goes straight into it (`{turn, queued: true}` while
+  another reply of that session runs), and **each message gets its own reply**, in order. The
+  session lives while a reply runs, a worker runs, or a post is being written; then the runner says
+  `{t: 'idle'}`, the box writes `{t: 'end'}` and closes its stdin, and the next message starts a new
+  process that resumes the conversation.
+- **Places**: at most 3 sessions answering a person at once per box (`RUNNING_MAX`, 429 `The agent
+  is already answering 3 chats.` for a new chat), counting model work only: a session that only
+  waits on its workers takes no place. At most 5 live sessions per box (`LIVE_MAX`, 429 `The agent
+  already keeps 5 chats open while their workers run. Stop the workers in one of them, or try again
+  when they finish.`). A message to a session that only waits on workers while 3 others answer, or
+  to a session that is ending, waits in memory (`chat/queue.ts`, 20 per chat, 409 after; the ticket
+  stays usable) and goes in, each as its own turn, when a place frees or the old process exited. A
+  daemon restart forgets what waits; those messages stay unanswered and Try again starts them.
+- **Limits, said in the chat**: a reply runs 2 hours at most (then it is stopped, as today). A
+  worker runs 2 hours at most (`workerMaxMs` in `chat-timers.ts`): Metro stops it and posts "Metro
+  stopped the worker "<description>" after 2 hours, the most a worker can run in a chat. Its work is
+  not finished.", and the agent's turn about it follows in the same post. A session stays open 8
+  hours at most (`LIVE_MAX_MS`): the box sends `{t: 'end', note}`, the runner posts the note when
+  workers still run, stops everything and exits. **A restart or a stop of Metro does the same** with
+  "Metro restarted (or stopped) on this server and stopped the workers of this chat. Their work is
+  not finished." (`closeAll` from the daemon's shutdown: it waits until the sessions are gone and
+  metro.box took their notes, retrying for 30 s at most, and logs what it could not save), and **an
+  update waits for the workers of live chats** before it restarts (`busy` in `server/update.ts`,
+  checked every 30 s, 6 hours at most, the bound of the session's own update wait): `POST /api/update`
+  then answers `{updated: true, restarting: false, waiting: true}`, and the page says Metro restarts
+  by itself once those workers are done and that restarting now stops them; the Restart and Stop
+  dialogs say that workers running in chats stop. A chat metro.box says is gone (403 or 404 on a
+  save) ends its session, workers and all.
+- **Stop** stops the reply in progress only (an interrupt with `perTaskStopAffordance`, so Claude
+  Code spares the background workers), and answers each message the session had not started yet
+  with a stopped reply of its own at once, so nothing looks busy; a stop on such a message while a
+  worker's post is being written touches nothing else (before 2026-12-03 evening the box killed the
+  whole session 15 s later). A stop on a finished message stops nothing. **Stop workers** (`POST /api/chat/live/stop`,
+  the chat sidebar's Workers section, shown while workers run) writes `{t: 'stop-workers'}`: the
+  runner calls `stopTask` for each running worker; a worker's approval that waits is denied, and the
+  agent's turn about the stopped workers is posted like any other.
+- **Posts** (`POST /api/agents/chats/post {chat, id, after, reply}`, `MetroAgent` signed, the same
+  body limit and reply shape as a reply): an assistant message with no `reply_to`, sealed like any
+  other, so it answers nobody and never marks a message answered. `id` is made by the box (11
+  characters), so a retry replaces the same message; an id another message holds is 409. `after` is
+  the last person's message the session took, which must be a person's message of a chat of that
+  agent from the last 12 hours (404 for anything else, 409 when older): a box can post only into a
+  chat it is serving. 120 posts per chat per hour, counted and kept in one transaction that locks
+  the chat row (429 `post_limit` after); past it the box gathers the posts into one message it saves
+  every 5 minutes until metro.box takes it (3 hours at most), so no post is dropped quietly.
+  Migration `0043_chat_posts` lets an assistant
+  message have no `reply_to`, and the count of messages that wait (21) now counts people's messages
+  after the newest reply only, so a post never lets more in. A post makes the chat unread like a
+  reply; the `working` dot still follows people's messages only.
+- **What the page reads** (2026-12-03, a live box on `0.1.0-beta.352` or later, `liveAllowed` in
+  `lib/chat-live.ts`): `POST /api/chat/live {ticket, after}` (any ticket of the chat) answers
+  `{seq, alive, workers: [{id, worker?, steps?, now?}], post: {id, parts, done, state, delivery} |
+  null}` at once when `after` is not the current `seq`, else after a change or 25 s. The page keeps
+  one long poll per open chat: a worker in `workers` reads Working with its live steps, in the
+  sidebar and on its row in the reply that started it (`WorkerStatesContext`, the latest part of each
+  worker across the chat wins); the post shows live at the end of the thread, and stays there until
+  a read of the chat holds it, so it never blinks out; the chat is read again when the post is saved
+  or the session ends. An approval in a post is answered with `POST /api/chat/live/answer {ticket,
+  approval, allow}`. Stop workers that leaves a worker running for 30 s says "Some workers have not
+  stopped yet. Try again." instead of spinning. Every view of `…/turns/<message>/events` keeps `answers` and `queued` (the
+  messages waiting on the box for a place).
+- `metro chat` still takes a turn of several messages (`{t: 'turn', messages: [...]}`) from a daemon
+  older than its CLI, gives the agent one user message for them, and answers them in one reply.
 - An older box keeps refusing a second turn in a chat with 409; the page offers sending during a
   reply only to boxes new enough.
 - **The page** (2026-12-02; `lib/chat-order.ts`, `lib/chat-handover.ts`, `lib/chat-conversation.ts`).
@@ -343,13 +362,45 @@ agent finishes its current answer, then answers everything sent meanwhile togeth
   no `from` (a daemon older than its CLI during an update, or a name of spaces only) is the text
   alone, tags still broken up. `METRO_SESSION=chat` makes the
   guard hook and the session-start rules stand aside: a chat works on its own thread and shows its
-  tool calls. It may start subagents (the Agent tool) for long, parallel or deep work, as `CHAT_RULES`
-  say. **In a chat they always run in the foreground** (2026-12-01): a `PreToolUse` hook
-  (`inForeground` in `chat-turn.ts`) sets `run_in_background: false` on a call named exactly `Agent`
-  or `Task` (never `TaskCreate` and the like, whatever the matcher catches), nested workers included,
-  and `CHAT_RULES` say so. The chat process ends with its reply, so a background worker was
-  cut off mid-step (seen on the local stack: the reply said it was waiting, and both workers stopped
-  with a tool call unanswered). Several started in one message still run in parallel.
+  tool calls. It may start workers (the Agent tool) for long, parallel or deep work, as `CHAT_RULES`
+  say. **In a chat the main thread's workers run in the background** (2026-12-03; in the foreground
+  from 2026-12-01, when the process ended with its reply and cut them off): a `PreToolUse` hook
+  (`inBackground` in `chat-turn.ts`) sets `run_in_background: true` on a call named exactly `Agent` or
+  `Task` from the main thread and `false` from inside a worker (the hook input's `agent_id`), so a
+  worker does its own sub-work before it reports. `CHAT_RULES` tell the agent to say at once what it
+  started and end its turn, and that what it writes when a worker reports is posted as a new message.
+  A daemon older than its CLI (one turn line with no `id`) gets the session of before: workers in the
+  foreground, one reply without tags (`singleReply`), then the process ends.
+- **Each reply answers its own person** (2026-12-03, Emma; `ChatSession` in `chat-session.ts`, `Reply`
+  in `chat-reply.ts`). The runner pushes one person's message at a time into the SDK input, only when
+  Claude Code runs no turn, and follows which reply each turn belongs to: the turn whose
+  `command_lifecycle` start (or a frame stamped with `user_message_uuids`) names that message's uuid
+  is the person's; any other turn, such as a worker's notice, goes to a post. **A reply ends only on
+  the result of the person's own turn**, never on a turn without its uuid (a stale notice Claude Code
+  queues with `shouldQuery: false` at a resume gave Emma an empty reply in 2 s; nothing falls back to
+  a turn without a uuid). Claude Code's `No response requested.` is never shown (held while the text
+  could still become it, `chat-text.ts`). A turn that said nothing to that person (no text, no shared
+  file, counted even past the 300-part cap) gets one more ask, a `Metro:` turn; still nothing ends the
+  reply as an error, "The agent did not answer this message. Send it again.", never an empty reply.
+  An error result ends only its own reply or post. Only main-thread evidence marks a turn (`system
+  init`, a `command_lifecycle` start, a frame of the main thread); Claude Code's `running` and
+  `requires_action` states do not, since a worker's approval reports them until the worker ends, and
+  that held the person's next message for the whole worker. A background worker's row keeps no
+  result until its task ends (the launch note is never its result); when it ends, **the reply that
+  started it is saved again** with its final row (`{t: 'revise', r, n, part}`: the report it handed
+  back, or its failure; a stopped worker keeps no result). The box applies that one row to its own
+  copy of the reply, which it keeps while the session lives and the reply waits on a worker, so every
+  other part stays as it was saved (a shared file included); it saves again only after any earlier
+  save of that reply finished, each attempt with the latest body, so an older body never lands last.
+  A post never repeats a worker's row, and a page from before this change shows one row with its
+  result. Saving a reply or a post again keeps its time and does not move the chat up the list
+  (`replaceReply` changes the body only). The runner reports the running workers (`{t: 'workers'}`, `local_agent`, `local_workflow`,
+  `remote_agent` and `mcp_task` in Claude Code's `background_tasks_changed`, never a shell, a monitor
+  or an ambient task) and says `{t: 'idle'}` 5 s after the last activity with nothing running (30 s
+  after a worker's notice, so its turn can start). **A worker's approval waits in a post, in the chat
+  only**, answered through a ticket of that chat (`POST /api/chat/live/answer`), never listed on the
+  agent's Home, so a private chat stays private; one nobody answers in 30 minutes is denied with a
+  line in the post saying so (a page from before this change cannot show it until it is reloaded).
 - **Effort** (2026-11-27): `POST /api/chat/turns` takes an optional `effort` (`low`, `medium`,
   `high`, `max`; anything else is dropped), the turn line carries it, and the chat process adds
   `x-metro-effort: <level>` to `ANTHROPIC_CUSTOM_HEADERS` (`withEffortHeader`), so gateway.metro.box
@@ -367,7 +418,7 @@ agent finishes its current answer, then answers everything sent meanwhile togeth
   gets that note. The worker's own conversation stays in its file on the box and is read on demand,
   see Workers below. When the permission mode asks, the approval waits in the
   chat itself (30 minutes, then denied) and anyone who can read the chat answers it there; it is not
-  listed on the agent's Home, so a private chat stays private.
+  listed on the agent's Home, so a private chat stays private (a background worker's too).
 - Its main thread still thinks at the gateway's main-thread effort (`low` by default): the gateway
   cannot tell a chat from the agent's front yet.
 
@@ -396,7 +447,7 @@ agent finishes its current answer, then answers everything sent meanwhile togeth
   `CHAT_SINCE` (`0.1.0-beta.341`). The field is locked, with its usual placeholder, until the box's
   status is known (`chatGate` in `lib/chat-queries.ts`). On a box older than `0.1.0-beta.349`, Send stays off while a reply runs, and until the box says the finished reply is saved on
   metro.box (`replyHolds` in `lib/chat-turn.ts`), so a follow-up never lands before the reply it
-  follows; a newer box takes it while the agent answers (see Messages sent while the agent answers). While the page does not know yet whether a reply runs, the reply shows a placeholder line,
+  follows; a newer box takes it while the agent answers (see Reply now, post later). While the page does not know yet whether a reply runs, the reply shows a placeholder line,
   never Thinking or Stop. A 409 from metro.box on a new message (21 messages already wait) shows
   under the composer like any failed send, puts the typed text back, and re-reads the chat. After every
   send the page re-reads the chat, so a reply saved just before it is never dropped from the page.
@@ -459,7 +510,11 @@ agent finishes its current answer, then answers everything sent meanwhile togeth
 - **Workers** (`lib/chat-workers.ts`, `WorkerView.tsx`): every `Agent` or `Task` part of the chat's
   replies, and of the reply that runs, is a worker, in order: its title (the input's `description`,
   else "Worker"; read from the part even when the input was cut at 4,000 characters), Working, Done,
-  Failed or Stopped, and its steps. Each opens its own page, `#/<org>/chat/<id>/worker/<tool id>`,
+  Failed or Stopped, and its steps. The latest part of each worker across the chat wins (a post carries
+  its final row), and a worker the live session lists reads Working (see Reply now, post later). A part
+  whose result is only Claude Code's background launch note (`Async agent launched successfully.`,
+  saved by a box before 2026-12-03) has no result on the page (`workerPart` in `lib/chat-words.ts`), so
+  it reads Working while its reply runs and Stopped after, never Done. Each opens its own page, `#/<org>/chat/<id>/worker/<tool id>`,
   read only (Less chose that over messaging a worker, which the Agent SDK cannot do directly): the
   task the agent gave, then the worker's own steps, like a reply, refreshed every 3 s while it works.
   The steps come from the box: `POST /api/chat/workers/<worker id> {ticket}` (any ticket of the
@@ -545,8 +600,9 @@ agent's home: an admin with the Terminal or Files can read it, the agent can rea
 it to in another conversation, and the daily memory routine may file facts from it into the agent's
 memory, which members can read. Private means other members do not see the chat on metro.box. An
 approval the chat's work asks for (a connector or channel Ask) waits on the agent's Home like any
-other approval, with its tool and every argument, for every member: anyone in the organization can
-answer it there, as the approvals rule says.
+other approval,
+with its tool and every argument, for every member: anyone in the organization can answer it there,
+as the approvals rule says.
 
 ## Local test
 

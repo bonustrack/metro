@@ -3,7 +3,7 @@ import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { configurePlatform, memoryKeyValue } from '@metro-labs/client/platform';
-import { chatWorkers, stepsAllowed } from '../src/lib/chat-workers.ts';
+import { chatWorkers, latestWorkerParts, stepsAllowed } from '../src/lib/chat-workers.ts';
 import { chatSidebarWidth, createPaneWidth, listPaneWidth } from '../src/lib/pane-width.ts';
 
 const agent = (id: string, input: Record<string, unknown> | string, extra: Partial<ToolPart> = {}): ToolPart => ({
@@ -46,6 +46,28 @@ describe('the workers of a chat', () => {
     expect(worker?.task).toBe('First line\nsecond line and much more');
     const [broken] = chatWorkers([reply('m1', [agent('t1', 'not json at all')])], [], false);
     expect([broken?.title, broken?.task]).toEqual(['Worker', null]);
+  });
+
+  test('a worker that only got its background launch note never reads as done', () => {
+    const note = 'Async agent launched successfully. (This tool result is internal metadata.) agentId: a1';
+    const stored = reply('m1', [agent('t1', { description: 'Move the tracker', prompt: 'Move it.' }, { result: note, ok: true, steps: 4 })]);
+    const [worker] = chatWorkers([stored], [], false);
+    expect([worker?.state, worker?.result, worker?.progress]).toEqual(['stopped', null, '4 steps']);
+    const [live] = chatWorkers([], [agent('t2', { description: 'Read' }, { result: note, ok: true })], true);
+    expect(live?.state).toBe('working');
+    const [finished] = chatWorkers([reply('m2', [agent('t3', { description: 'Done' }, { result: 'Moved 42 rows.', ok: true })])], [], false);
+    expect(finished?.state).toBe('done');
+  });
+
+  test('a worker shows its latest state across the chat: Working while the live session runs it, then the result a later post carries', () => {
+    const started = reply('m1', [agent('t1', { description: 'Move the tracker', prompt: 'Move it.' }, { worker: 'w1' })]);
+    const running = [{ id: 't1', worker: 'w1', steps: 3, now: 'Bash ls' }];
+    expect(chatWorkers([started], [], false, running).map((w) => [w.state, w.progress])).toEqual([['working', '3 steps · Bash ls']]);
+    expect(chatWorkers([started], [], false).map((w) => w.state)).toEqual(['stopped']);
+    const posted = { ...reply('p1', [agent('t1', { description: 'Move the tracker', prompt: 'Move it.' }, { result: 'Moved 42 rows.', ok: true, steps: 5, worker: 'w1' }), { type: 'text', text: 'Done.' }]), replyTo: null };
+    const workers = chatWorkers([started, posted], [], false);
+    expect(workers.map((w) => [w.id, w.state, w.result])).toEqual([['t1', 'done', 'Moved 42 rows.']]);
+    expect(latestWorkerParts([started, posted], []).get('t1')).toMatchObject({ result: 'Moved 42 rows.', ok: true });
   });
 
   test('worker steps are asked only of a live box on beta.345 or later', () => {

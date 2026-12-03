@@ -12,6 +12,7 @@ export interface UpdateResult {
   updated: boolean;
   version: string;
   restarting: boolean;
+  waiting: boolean;
 }
 
 const updateUrl = (base = daemonBase()): string => `${base}/api/update`;
@@ -25,7 +26,7 @@ export async function fetchUpdate(): Promise<UpdateCheck> {
 
 function updateResult(base: string, body: unknown): UpdateResult {
   if (!isRecord(body) || typeof body.version !== 'string') throw unexpected();
-  const result = { updated: body.updated === true, version: body.version, restarting: body.restarting === true };
+  const result = { updated: body.updated === true, version: body.version, restarting: body.restarting === true, waiting: body.waiting === true };
   if (result.restarting) noteUpdate(base, result.version);
   return result;
 }

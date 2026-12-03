@@ -21,10 +21,9 @@ const messageOf = ({ prompt, from, files = [], missing = [] }: TurnInput): Recor
   ...(missing.length === 0 ? {} : { missing }),
 });
 
-export function turnLine(inputs: readonly TurnInput[], last: TurnInput, resume: string | null): Record<string, unknown> {
-  const effort = last.effort === undefined || last.effort === null ? {} : { effort: last.effort };
-  const asked = inputs.length === 1 ? messageOf(last) : { messages: inputs.map(messageOf) };
-  return { t: 'turn', ...asked, resume, ...effort };
+export function turnLine(input: TurnInput, resume?: string | null): Record<string, unknown> {
+  const effort = input.effort === undefined || input.effort === null ? {} : { effort: input.effort };
+  return { t: 'turn', id: input.id, ...messageOf(input), ...(resume === undefined ? {} : { resume }), ...effort };
 }
 
 export class ChatQueues {

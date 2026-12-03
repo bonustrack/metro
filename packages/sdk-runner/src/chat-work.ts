@@ -1,0 +1,169 @@
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { clip, STEP_TEXT_MAX, TOOL_TEXT_MAX, WORKER_ID_RE, type ToolPart } from '@metro-labs/core/chat';
+import { blocksOf, HANDBACK } from '@metro-labs/core/chat-worker';
+import { isRecord } from '@metro-labs/core/is-record';
+import type { ChatParts, ToolHooks } from './chat-parts.js';
+
+const WORK_TYPES: ReadonlySet<string> = new Set(['local_agent', 'local_workflow', 'remote_agent', 'mcp_task']);
+const WORKER_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task']);
+
+type System = Extract<SDKMessage, { type: 'system' }>;
+type TaskEnd = Extract<System, { subtype: 'task_notification' }>;
+
+export interface LiveWorker {
+  id: string;
+  worker?: string;
+  steps?: number;
+  now?: string;
+}
+
+export interface WorkerEnd {
+  task: string;
+  revised: { owner: string; n: number; part: ToolPart } | null;
+}
+
+interface Placed {
+  parts: ChatParts;
+  n: number;
+}
+
+const stepInput = (input: unknown): string => {
+  if (!isRecord(input)) return '';
+  const first = ['description', 'command', 'file_path', 'path', 'pattern', 'query', 'url', 'prompt'].map((key) => input[key]).find((value) => typeof value === 'string');
+  return typeof first === 'string' ? first.replace(/\s+/g, ' ').trim() : '';
+};
+
+function reportIn(message: unknown): string | null {
+  const reports = blocksOf(message).map((block) => (block.type === 'tool_use' && block.name === HANDBACK && isRecord(block.input) ? block.input.message : null));
+  const report = reports.find((text) => typeof text === 'string' && text.trim() !== '');
+  return typeof report === 'string' ? clip(report, TOOL_TEXT_MAX) : null;
+}
+
+function stepsIn(message: unknown): { count: number; last: string | null } {
+  const calls = blocksOf(message).filter((block) => block.type === 'tool_use' && typeof block.name === 'string' && block.name !== HANDBACK);
+  const last = calls.at(-1);
+  return { count: calls.length, last: last === undefined ? null : clip(`${String(last.name)} ${stepInput(last.input)}`.trim(), STEP_TEXT_MAX) };
+}
+
+export class WorkBook implements ToolHooks {
+  private readonly placedTools = new Map<string, Placed>();
+  private readonly taskTools = new Map<string, string>();
+  private readonly reports = new Map<string, string>();
+  private readonly background = new Set<string>();
+  private readonly live = new Set<string>();
+
+  constructor(private readonly changed: () => void = () => undefined) {}
+
+  get running(): string[] {
+    return [...this.live];
+  }
+
+  placed(id: string, parts: ChatParts, n: number): void {
+    const found = parts.tool(id);
+    if (found !== null && WORKER_TOOLS.has(found.part.name)) this.placedTools.set(id, { parts, n });
+  }
+
+  result(id: string): string | null {
+    return this.reports.get(id) ?? null;
+  }
+
+  held(id: string): boolean {
+    return this.background.has(id);
+  }
+
+  workers(): LiveWorker[] {
+    const rows: LiveWorker[] = [];
+    for (const tool of this.background) {
+      const part = this.partOf(tool);
+      if (part !== null) rows.push({ id: part.id, ...(part.worker === undefined ? {} : { worker: part.worker }), ...(part.steps === undefined ? {} : { steps: part.steps }), ...(part.now === undefined ? {} : { now: part.now }) });
+    }
+    return rows;
+  }
+
+  descriptionOf(task: string): string {
+    const tool = this.taskTools.get(task);
+    const input = tool === undefined ? undefined : this.partOf(tool)?.input;
+    try {
+      const value: unknown = input === undefined || input === '' ? null : JSON.parse(input);
+      return isRecord(value) && typeof value.description === 'string' && value.description.trim() !== '' ? value.description.trim() : 'a worker';
+    } catch {
+      return 'a worker';
+    }
+  }
+
+  observe(message: SDKMessage): WorkerEnd | null {
+    if (message.type !== 'system') {
+      const parent = 'parent_tool_use_id' in message ? message.parent_tool_use_id : undefined;
+      if (typeof parent === 'string' && message.type === 'assistant') this.subagent(parent, message.message);
+      return null;
+    }
+    return this.system(message);
+  }
+
+  private system(message: System): WorkerEnd | null {
+    if (message.subtype === 'task_started') this.started(message);
+    else if (message.subtype === 'task_updated' && message.patch.is_backgrounded === true) this.backgrounded(this.taskTools.get(message.task_id));
+    else if (message.subtype === 'background_tasks_changed') this.level(message.tasks);
+    else if (message.subtype === 'task_notification') return this.ended(message);
+    return null;
+  }
+
+  private level(tasks: Extract<System, { subtype: 'background_tasks_changed' }>['tasks']): void {
+    this.live.clear();
+    for (const task of tasks) if (task.ambient !== true && WORK_TYPES.has(task.task_type)) this.live.add(task.task_id);
+    this.changed();
+  }
+
+  private partOf(tool: string): ToolPart | null {
+    const placed = this.placedTools.get(tool);
+    return placed === undefined ? null : (placed.parts.tool(tool)?.part ?? null);
+  }
+
+  private update(tool: string, change: (part: ToolPart) => ToolPart): ToolPart | null {
+    const placed = this.placedTools.get(tool);
+    const part = this.partOf(tool);
+    if (placed === undefined || part === null) return null;
+    const next = change(part);
+    placed.parts.put(placed.n, next);
+    return next;
+  }
+
+  private started(message: Extract<System, { subtype: 'task_started' }>): void {
+    const tool = message.tool_use_id;
+    if (tool === undefined) return;
+    this.taskTools.set(message.task_id, tool);
+    if (WORKER_ID_RE.test(message.task_id)) this.update(tool, (part) => ({ ...part, worker: message.task_id }));
+    if (message.is_backgrounded === true) this.backgrounded(tool);
+  }
+
+  private backgrounded(tool: string | undefined): void {
+    if (tool === undefined || !this.placedTools.has(tool)) return;
+    this.background.add(tool);
+    this.update(tool, (part) => ({ ...part, result: null, ok: null }));
+    this.changed();
+  }
+
+  private subagent(parent: string, message: unknown): void {
+    if (!this.placedTools.has(parent)) return;
+    const report = reportIn(message);
+    if (report !== null) this.reports.set(parent, report);
+    const { count, last } = stepsIn(message);
+    if (count === 0) return;
+    this.update(parent, (part) => ({ ...part, steps: (part.steps ?? 0) + count, ...(last === null ? {} : { now: last }) }));
+    if (this.background.has(parent)) this.changed();
+  }
+
+  private ended(message: TaskEnd): WorkerEnd | null {
+    this.live.delete(message.task_id);
+    const tool = message.tool_use_id ?? this.taskTools.get(message.task_id);
+    if (tool === undefined || !this.background.delete(tool)) return { task: message.task_id, revised: null };
+    this.changed();
+    const placed = this.placedTools.get(tool);
+    if (message.status === 'stopped' || placed === undefined) return { task: message.task_id, revised: null };
+    const ok = message.status === 'completed';
+    const result = (ok ? this.reports.get(tool) : undefined) ?? clip(message.summary, TOOL_TEXT_MAX);
+    const part = this.update(tool, (current) => ({ ...current, result, ok }));
+    const revised = part !== null && placed.parts.closed ? { owner: placed.parts.owner, n: placed.n, part } : null;
+    return { task: message.task_id, revised };
+  }
+}

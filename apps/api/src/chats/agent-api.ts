@@ -8,12 +8,20 @@ import { sendJson } from '@metro-labs/http/api-http';
 import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
 import { agentFailure, signedRequest, type AgentRequestDeps } from '../agent-request.js';
 import type { Database } from '../db/client.js';
-import { appendMessage, chatOf, messageOf, replaceReply, replyOf, userMessagesAmong, type ChatRow, type MessageRow } from '../db/chats.js';
+import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
+import { appendMessage, appendPost, chatOf, messageOf, replaceReply, replyOf, userMessagesAmong, type ChatRow, type MessageRow } from '../db/chats.js';
 import { sealBody } from './model.js';
 import { keysOf, type ChatsDeps } from './read.js';
 
 const PATH = '/api/agents/chats/reply';
+const POST_PATH = '/api/agents/chats/post';
 const BODY_MAX = 640 * 1024;
+const HOUR_MS = 60 * 60_000;
+const POST_WINDOW_MS = 12 * HOUR_MS;
+export const POSTS_PER_HOUR = 120;
+const TAKEN = 'that message id is already taken';
+const TOO_OLD = 'this chat has no recent message the agent could follow up';
+const TOO_MANY = `the agent already posted ${String(POSTS_PER_HOUR)} messages in this chat in the last hour`;
 
 export type AgentChatsDeps = ChatsDeps & AgentRequestDeps;
 
@@ -55,26 +63,80 @@ async function saveReply(deps: AgentChatsDeps, identity: AgentKeyRow, body: unkn
   const id = kept?.id ?? newId();
   const sealed = sealBody(keys, chat.owner, chat.id, id, reply);
   if (kept === null) await appendMessage(db, { id, chat: chat.id, role: 'assistant', author: null, replyTo: asked.id, answeredBy: null, body: sealed, at: now }, answers);
-  else await replaceReply(db, chat.id, id, sealed, now, answers);
+  else await replaceReply(db, chat.id, id, sealed, answers);
   log.info({ chat: chat.id, agent: identity.agent, state: reply.state, parts: reply.parts.length, answers: answers.length }, 'chats: an agent reply was kept');
   return { id };
 }
 
+function postInput(body: unknown): { reply: ChatReply; chatId: string; id: string; after: string } {
+  const input = isRecord(body) ? body : {};
+  const reply = chatReplyOf(input.reply);
+  const chatId = parseId(input.chat);
+  const id = parseId(input.id);
+  const after = parseId(input.after);
+  if (reply === null || chatId === null || id === null || after === null) throw new ApiError('chat, id, after and reply are required', 400);
+  return { reply, chatId, id, after };
+}
+
+async function servedChat(db: Database, identity: AgentKeyRow, chatId: string, after: string, now: number): Promise<ChatRow> {
+  const found = await chatOf(db, identity.owner, chatId);
+  const chat = found?.agent === identity.agent ? found : null;
+  const asked = chat === null ? null : await messageOf(db, chat.id, after);
+  if (chat === null || asked?.role !== 'user') throw new ApiError(NOT_FOUND, 404);
+  if (now - asked.at > POST_WINDOW_MS) throw new ApiError(TOO_OLD, 409);
+  return chat;
+}
+
+class PostLimit extends ApiError {
+  constructor() {
+    super(TOO_MANY, 429);
+  }
+}
+
+async function keepPost(db: Database, row: Omit<MessageRow, 'seq'>, now: number): Promise<void> {
+  let kept: boolean;
+  try {
+    kept = await appendPost(db, row, now - HOUR_MS, POSTS_PER_HOUR);
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new ApiError(TAKEN, 409);
+    throw err;
+  }
+  if (!kept) throw new PostLimit();
+}
+
+async function savePost(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown): Promise<{ id: string }> {
+  const { reply, chatId, id, after } = postInput(body);
+  const db = deps.db();
+  const now = deps.now();
+  const chat = await servedChat(db, identity, chatId, after, now);
+  const kept = await messageOf(db, chat.id, id);
+  if (kept !== null && (kept.role !== 'assistant' || kept.replyTo !== null)) throw new ApiError(TAKEN, 409);
+  const sealed = sealBody(keysOf(deps), chat.owner, chat.id, id, reply);
+  if (kept === null) await keepPost(db, { id, chat: chat.id, role: 'assistant', author: null, replyTo: null, answeredBy: null, body: sealed, at: now }, now);
+  else await replaceReply(db, chat.id, id, sealed);
+  log.info({ chat: chat.id, agent: identity.agent, state: reply.state, parts: reply.parts.length }, 'chats: an agent post was kept');
+  return { id };
+}
+
+const SAVES: Record<string, (deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown) => Promise<{ id: string }>> = { [PATH]: saveReply, [POST_PATH]: savePost };
+
 export function handleAgentChatsRequest(req: IncomingMessage, res: ServerResponse, deps: AgentChatsDeps): boolean {
   const path = (req.url ?? '').split('?')[0] ?? '';
-  if (path !== PATH) return false;
+  const save = SAVES[path];
+  if (save === undefined) return false;
   if (req.method !== 'POST') {
     res.setHeader('allow', 'POST');
     sendJson(req, res, 405, { error: 'method not allowed' });
     return true;
   }
   signedRequest(req, deps, BODY_MAX)
-    .then(({ identity, body }) => saveReply(deps, identity, body))
+    .then(({ identity, body }) => save(deps, identity, body))
     .then((result) => {
       sendJson(req, res, 200, result);
     })
     .catch((err: unknown) => {
-      agentFailure(req, res, err, 'agent-chats');
+      if (err instanceof PostLimit) sendJson(req, res, 429, { error: err.message, code: 'post_limit' });
+      else agentFailure(req, res, err, 'agent-chats');
     });
   return true;
 }

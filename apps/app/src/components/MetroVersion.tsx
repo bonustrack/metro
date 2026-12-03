@@ -3,12 +3,19 @@ import { useQueryClient } from '@tanstack/react-query';
 import { fetchMode } from '@metro-labs/client/api/mode';
 import { releaseAvailability } from '@metro-labs/client/api/metro-release';
 import { olderThan } from '@metro-labs/client/api/version';
-import { runUpdate } from '@metro-labs/client/api/update';
+import { runUpdate, type UpdateResult } from '@metro-labs/client/api/update';
 import { daemonBase } from '@metro-labs/client/auth/daemon';
 import { queryError, useModeQuery, useUpdateQuery } from '../lib/queries.js';
 import { useMetroRelease } from '../lib/metro-release.js';
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function installedWords(result: UpdateResult): string | null {
+  if (!result.updated) return null;
+  if (result.restarting) return `Installed ${result.version}. Metro is running this version.`;
+  if (result.waiting) return `Installed ${result.version}. Metro restarts on it by itself once the workers of its chats are done, 6 hours at most. Restarting now stops those workers.`;
+  return `Installed ${result.version}. Restart Metro to run this version.`;
+}
 
 async function untilVersion(version: string, base: string): Promise<void> {
   const until = Date.now() + 4 * 60_000;
@@ -40,7 +47,7 @@ export function useMetroUpdate() {
     runUpdate().then(async (result) => {
       if (result.restarting) await untilVersion(result.version, base);
       if (daemonBase() !== base) return;
-      setStatus(result.updated ? `Installed ${result.version}.${result.restarting ? ' Metro is running this version.' : ' Restart Metro to run this version.'}` : null);
+      setStatus(installedWords(result));
       if (!result.updated) setError('No update was installed. The release check can lag up to 10 minutes, so try again soon.');
       await client.invalidateQueries({ predicate: (query) => query.queryKey[1] === base });
     }).catch((err: unknown) => {

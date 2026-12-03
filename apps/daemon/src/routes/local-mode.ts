@@ -31,6 +31,7 @@ export interface LocalModeDeps {
   syncStations: (station: StationName) => Promise<void>;
   reloadAgents: () => Promise<void>;
   restart: () => void;
+  chatsWorking?: () => boolean;
   stop: () => void;
   gatherAccounts: AgentApiDeps['gatherAccounts'];
   capabilities: AgentApiDeps['capabilities'];
@@ -141,7 +142,7 @@ export function localSessionApis(deps: LocalModeDeps): SessionApis {
     bundleApi: bundleApi(deps),
     enrollApi: { owner: () => localOwner() },
     claudeApi: { liveEvents: deps.liveEvents },
-    updateApi: { restart: deps.restart },
+    updateApi: { restart: deps.restart, busy: deps.chatsWorking },
     controlApi: { restart: deps.restart, stop: deps.stop },
     ownerApi: { setOwner: setLocalOwner },
     machineApi: {},
