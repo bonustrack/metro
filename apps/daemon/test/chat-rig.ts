@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { ChatSessions } from '../src/chat/sessions.ts';
-import type { SavedReply } from '../src/chat/delivery.ts';
+import type { SavedPost, SavedReply } from '../src/chat/delivery.ts';
 import type { Turn } from '../src/chat/turn.ts';
 import { ChatTurns, type ChatPids, type ChatRunnerDeps, type ChatSignal } from '../src/chat/turns.ts';
 
@@ -53,9 +53,10 @@ export interface Rig {
   turns: ChatTurns;
   children: FakeChild[];
   posted: SavedReply[];
+  followed: SavedPost[];
   signals: { signal: ChatSignal; pids: ChatPids | null }[];
   dir: string;
-  fail: { posts: number; refused: boolean; gone: boolean };
+  fail: { posts: number; followUps: number; refused: boolean; gone: boolean };
   clock: { at: number };
 }
 
@@ -63,8 +64,9 @@ export function rig(over: Partial<ChatRunnerDeps> = {}): Rig {
   const dir = mkdtempSync(join(tmpdir(), 'metro-chat-'));
   const children: FakeChild[] = [];
   const posted: Rig['posted'] = [];
+  const followed: Rig['followed'] = [];
   const signals: Rig['signals'] = [];
-  const fail = { posts: 0, refused: false, gone: false };
+  const fail = { posts: 0, followUps: 0, refused: false, gone: false };
   const clock = { at: Date.now() };
   const turns = new ChatTurns({
     spawn: () => {
@@ -84,6 +86,14 @@ export function rig(over: Partial<ChatRunnerDeps> = {}): Rig {
       posted.push(saved);
       return Promise.resolve();
     },
+    followUp: (saved) => {
+      if (fail.followUps > 0) {
+        fail.followUps -= 1;
+        return Promise.reject(new Error('metro.box is down'));
+      }
+      followed.push(saved);
+      return Promise.resolve();
+    },
     refused: () => fail.refused,
     gone: () => fail.gone,
     now: () => clock.at,
@@ -94,7 +104,7 @@ export function rig(over: Partial<ChatRunnerDeps> = {}): Rig {
     graceMs: 30,
     ...over,
   });
-  return { turns, children, posted, signals, dir, fail, clock };
+  return { turns, children, posted, followed, signals, dir, fail, clock };
 }
 
 export const ALICE = { name: 'Alice', email: 'alice@example.com' };

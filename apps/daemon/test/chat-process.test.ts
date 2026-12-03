@@ -3,6 +3,7 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { AGENT_USER_MISSING, chatMemoryLimit, signalChatTurn, spawnChatTurn } from '../src/claude/chat-process.ts';
 import { inSessionScope, sessionMemoryLimit } from '../src/claude/memory.ts';
+import { LIVE_MAX } from '../src/chat/turns.ts';
 
 const GIB = 1024 ** 3;
 import { waitFor } from './wait.ts';
@@ -28,9 +29,9 @@ describe('the chat process', () => {
     expect(refused).toMatchObject({ status: 503, message: AGENT_USER_MISSING });
   });
 
-  test('each chat gets a quarter of the session limit, the same hard and soft limit, so three chats stay under the session itself', () => {
-    expect(chatMemoryLimit(8 * GIB)).toBe(Math.floor(sessionMemoryLimit(8 * GIB) / 4 / 1024 ** 2) * 1024 ** 2);
-    expect(3 * chatMemoryLimit(64 * GIB)).toBeLessThan(sessionMemoryLimit(64 * GIB));
+  test('each live chat session gets a share of the session limit, the same hard and soft limit, so every live chat stays under the session itself', () => {
+    expect(chatMemoryLimit(8 * GIB)).toBe(Math.floor(sessionMemoryLimit(8 * GIB) / (LIVE_MAX + 1) / 1024 ** 2) * 1024 ** 2);
+    expect(LIVE_MAX * chatMemoryLimit(64 * GIB)).toBeLessThan(sessionMemoryLimit(64 * GIB));
     expect(chatMemoryLimit(2 * GIB)).toBe(512 * 1024 ** 2);
     const limit = String(chatMemoryLimit(8 * GIB));
     const scoped = inSessionScope(['sudo', ['-n', '-u', 'agent', '--', 'env', '-i', 'node', 'cli.js', 'chat']], { metro: true, systemd: true, total: 8 * GIB }, chatMemoryLimit);

@@ -33,6 +33,11 @@ const SUBAGENT_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task']);
 
 export const isSubagent = (name: string): boolean => SUBAGENT_TOOLS.has(name);
 
+const LAUNCH_NOTE = 'Async agent launched successfully.';
+
+export const workerPart = (part: ToolPart): ToolPart =>
+  isSubagent(part.name) && part.result?.startsWith(LAUNCH_NOTE) === true ? { ...part, result: null, ok: null } : part;
+
 export interface SubagentRow {
   title: string;
   line: string;

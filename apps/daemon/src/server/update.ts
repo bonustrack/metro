@@ -11,6 +11,8 @@ const CHECK_TTL_MS = 10 * 60_000;
 const CHECK_TIMEOUT_MS = 30_000;
 const UPDATE_TIMEOUT_MS = 5 * 60_000;
 const RESTART_DELAY_MS = 500;
+const BUSY_WAIT_MS = 6 * 60 * 60_000;
+const BUSY_STEP_MS = 30_000;
 const OUTPUT_TAIL = 800;
 
 interface UpdateCheck {
@@ -23,11 +25,29 @@ interface UpdateResult {
   updated: boolean;
   version: string;
   restarting: boolean;
+  waiting?: true;
 }
 
 export interface UpdateApiDeps {
   restart: () => void;
+  busy?: () => boolean;
   cliBin?: () => string;
+  waitMs?: number;
+  stepMs?: number;
+}
+
+function restartWhenIdle(deps: UpdateApiDeps): void {
+  const since = Date.now();
+  const tick = (): void => {
+    const waited = Date.now() - since;
+    if (deps.busy?.() !== true || waited >= (deps.waitMs ?? BUSY_WAIT_MS)) {
+      log.info({ waitedMs: waited }, 'update-api: no chat worker holds the update any more, so metro restarts');
+      deps.restart();
+      return;
+    }
+    setTimeout(tick, deps.stepMs ?? BUSY_STEP_MS).unref();
+  };
+  setTimeout(tick, deps.stepMs ?? BUSY_STEP_MS).unref();
 }
 
 const cliBinFromEnv = (): string => process.env.METRO_CLI_BIN?.trim() ?? '';
@@ -67,6 +87,11 @@ async function apply(bin: string, deps: UpdateApiDeps): Promise<UpdateResult> {
   if (!before.newer) return { updated: false, version: before.current, restarting: false };
   const out = await runCli(bin, ['update'], UPDATE_TIMEOUT_MS);
   cached = null;
+  if (deps.busy?.() === true) {
+    log.info({ from: before.current, to: before.latest, waitHoursAtMost: (deps.waitMs ?? BUSY_WAIT_MS) / 3_600_000 }, 'update-api: metro updated; it restarts once the workers of its chats are done');
+    restartWhenIdle(deps);
+    return { updated: true, version: before.latest, restarting: false, waiting: true };
+  }
   log.info({ from: before.current, to: before.latest, output: out.stderr.trim().slice(-OUTPUT_TAIL) }, 'update-api: metro updated, restarting');
   setTimeout(() => {
     deps.restart();

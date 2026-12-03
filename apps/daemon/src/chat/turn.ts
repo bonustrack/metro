@@ -1,9 +1,11 @@
-import { applyTurnEvent, type ChatPart, type ChatReply, type ReplyState, type TurnEvent } from '@metro-labs/core/chat';
+import { applyTurnEvent, type ChatPart, type ChatReply, type ReplyState, type ToolPart, type TurnEvent } from '@metro-labs/core/chat';
 
 const EVENTS_KEPT = 4_000;
 const GATHER_MS = 40;
 
 export type Delivery = 'pending' | 'saved' | 'failed';
+
+export type TurnKind = 'reply' | 'post';
 
 export interface TurnView {
   seq: number;
@@ -32,12 +34,25 @@ export class Turn {
     readonly chat: string,
     readonly startedAt: number,
     answers: readonly string[] = [id],
+    readonly kind: TurnKind = 'reply',
+    readonly after = '',
   ) {
     this.covered = [...answers];
   }
 
   get answers(): string[] {
     return [...this.covered];
+  }
+
+  revise(n: number, part: ToolPart): boolean {
+    const current = this.parts[n];
+    if (current?.type !== 'tool' || current.id !== part.id) return false;
+    this.parts = this.parts.map((kept, i) => (i === n ? part : kept));
+    return true;
+  }
+
+  get waitsOnWorkers(): boolean {
+    return this.parts.some((part) => part.type === 'tool' && (part.name === 'Agent' || part.name === 'Task') && part.result === null);
   }
 
   cover(ids: readonly string[]): void {
@@ -51,6 +66,10 @@ export class Turn {
 
   get done(): boolean {
     return this.result !== null;
+  }
+
+  get empty(): boolean {
+    return this.parts.length === 0;
   }
 
   apply(event: TurnEvent, now: number): void {

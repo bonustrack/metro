@@ -21,7 +21,8 @@ import { draftOf, keepDraft } from '../../lib/chat-drafts.js';
 import { ownTexts } from '../../lib/chat-recall.js';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { ChatMenu } from './ChatMenu.js';
-import { ChatSidebar, SidebarBody, type SidebarProps } from './ChatSidebar.js';
+import { ChatSidebar, SidebarBody, type SidebarProps, type WorkerStop } from './ChatSidebar.js';
+import { WorkerStatesContext, type WorkerStates } from './ChatParts.js';
 import { WorkerView } from './WorkerView.js';
 import { ChatBoxContext } from './ServerApproval.js';
 import { ChatFileContext } from './ChatFiles.js';
@@ -30,7 +31,8 @@ import { filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { useConversation, type Conversation } from '../../lib/chat-conversation.js';
 import { chatGate, useChatQuery, type ChatGate } from '../../lib/chat-queries.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
-import type { ChatWorker } from '../../lib/chat-workers.js';
+import { latestWorkerParts, type ChatWorker } from '../../lib/chat-workers.js';
+import type { LivePost } from '@metro-labs/client/api/chat-turns';
 import { dockState, noteKind, replyGoing, type LiveTurn } from '../../lib/chat-turn.js';
 import { go } from '../../lib/nav.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
@@ -210,15 +212,31 @@ function LiveReplyRow({ agent, talk }: { agent: AgentFace; talk: Conversation })
   );
 }
 
+function LivePostRow({ agent, post, onAnswer }: { agent: AgentFace; post: LivePost; onAnswer: (approval: string, allow: boolean) => Promise<void> }): ReactNode {
+  return <AgentReply agent={agent} parts={post.parts} live={!post.done} settled={post.done} state={post.state} error={null} onAnswer={onAnswer} />;
+}
+
 function Center({ page, talk, worker, agent }: CenterProps): ReactNode {
-  const { shown, workers, reply, watched, actions } = talk;
+  const { shown, workers, reply, watched, actions, post } = talk;
   if (worker !== undefined) return <WorkerBody chat={page.chat.id} worker={worker} workers={workers} live={watched ? reply.live : null} agent={agent} />;
   return (
     <Fragment>
       <Intro chat={page.chat} agent={agent} />
       <Thread messages={shown.messages} keyOf={shown.keyOf} people={page.people} agent={agent} live={watched ? <LiveReplyRow agent={agent} talk={talk} /> : null} liveAfter={talk.liveAfter} onAnswer={actions.answer} />
+      {post === null ? null : <LivePostRow agent={agent} post={post} onAnswer={actions.answerPost} />}
     </Fragment>
   );
+}
+
+function workerStates(page: Page, talk: Conversation): WorkerStates {
+  const running = talk.live.view?.workers ?? [];
+  return { parts: latestWorkerParts(page.messages, talk.watched ? talk.reply.live.parts : []), running: new Map(running.map((w) => [w.id, w])) };
+}
+
+function workerStop(talk: Conversation): WorkerStop | null {
+  const { view, stopping, stopError, stopWorkers } = talk.live;
+  if (view === null) return null;
+  return { running: view.workers.length > 0, stopping, error: stopError, stop: stopWorkers };
 }
 
 const workerHeading = (worker: string | undefined, workers: readonly ChatWorker[]): { id: string; title: string } | null =>
@@ -263,15 +281,17 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   const agent = faceOf(server, chat.agent);
   const narrow = useIsNarrow();
   const [sideOpen, toggleSide] = useSideOpen(narrow, worker ?? '');
-  useStickToBottom(`${worker ?? ''}:${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}`);
+  useStickToBottom(`${worker ?? ''}:${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}:${String(shownLength(talk.post?.parts ?? []))}`);
   const top = <TopBar chat={chat} agent={agent} worker={workerHeading(worker, workers)} sideOpen={sideOpen} onSide={toggleSide} />;
   const main = <Center page={page} talk={talk} worker={worker} agent={agent} />;
   const dock = worker === undefined ? <Dock chat={chat.id} agent={agent} talk={talk} gate={chatGate(server, status)} onSend={actions.send} /> : null;
-  const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, host, status };
+  const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, host, status, control: workerStop(talk) };
   return (
     <ChatBoxContext.Provider value={{ host, agent: chat.agent, live: status?.state === 'live', decide: actions.decide }}>
       <ChatFileContext.Provider value={{ host, chat: chat.id, ticket: page.ticket }}>
-        <ChatLayout narrow={narrow} sideOpen={sideOpen} top={top} main={main} dock={dock} sidebar={sidebar} />
+        <WorkerStatesContext.Provider value={workerStates(page, talk)}>
+          <ChatLayout narrow={narrow} sideOpen={sideOpen} top={top} main={main} dock={dock} sidebar={sidebar} />
+        </WorkerStatesContext.Provider>
       </ChatFileContext.Provider>
     </ChatBoxContext.Provider>
   );

@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { restartAgentIn } from '@metro-labs/client/api/admin';
-import { updateAgentIn } from '@metro-labs/client/api/update';
+import { updateAgentIn, type UpdateResult } from '@metro-labs/client/api/update';
 import { DeleteDialog } from '../DeleteServer.js';
 import { KebabMenu } from '../KebabMenu.js';
 import { type MenuItem } from '../Dropdown.js';
@@ -12,6 +12,11 @@ import { shortVersion } from '../../lib/agent-line.js';
 import { logError } from '../../lib/log.js';
 import { goHash } from '../../lib/nav.js';
 import { queryError, refreshServers } from '../../lib/queries.js';
+
+const updateNote = (result: UpdateResult): string => {
+  if (result.restarting) return `Restarting on ${shortVersion(result.version)}`;
+  return result.waiting ? `${shortVersion(result.version)} installed, restarts once its chat workers are done` : `${shortVersion(result.version)} installed, restart needed`;
+};
 
 type Asking = { kind: 'restart'; row: AdminAgent } | { kind: 'delete'; row: AdminAgent } | { kind: 'update-all'; rows: AdminAgent[] } | null;
 
@@ -36,7 +41,7 @@ export function useAgentActions(): AgentActions {
     try {
       const result = await updateAgentIn(row.organizationId, row.host);
       if (!result.updated) note(row, 'No update yet, try again soon');
-      else note(row, result.restarting ? `Restarting on ${shortVersion(result.version)}` : `${shortVersion(result.version)} installed, restart needed`);
+      else note(row, updateNote(result));
     } catch (err) {
       note(row, `Update failed: ${queryError(err, 'unknown error')}`);
     }

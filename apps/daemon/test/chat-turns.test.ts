@@ -22,7 +22,7 @@ describe('a chat turn on the box', () => {
     const turn = start(made, 1);
     const child = only(made.children);
     await tick();
-    expect(child.sent[0]).toEqual({ t: 'turn', prompt: 'prompt 1', from: { name: 'Alice', email: 'alice@example.com' }, resume: null });
+    expect(child.sent[0]).toEqual({ t: 'turn', id: 'msg00000001', prompt: 'prompt 1', from: { name: 'Alice', email: 'alice@example.com' }, resume: null });
     child.say({ t: 'session', id: 'a7fb5be2-f586-40cd-a384-7121b757f759' });
     child.say({ t: 'part', n: 0, part: { type: 'text', text: 'Hi' } });
     child.say({ t: 'delta', n: 0, d: ' Alice' });
@@ -37,7 +37,7 @@ describe('a chat turn on the box', () => {
     expect(JSON.parse(readFileSync(join(made.dir, 'chat-sessions.json'), 'utf8'))).toEqual({ version: 1, sessions: { chat0000001: 'a7fb5be2-f586-40cd-a384-7121b757f759' }, hidden: ['a7fb5be2-f586-40cd-a384-7121b757f759'] });
     start(made, 2);
     await tick();
-    expect(only(made.children, 1).sent[0]).toEqual({ t: 'turn', prompt: 'prompt 2', from: { name: 'Alice', email: 'alice@example.com' }, resume: 'a7fb5be2-f586-40cd-a384-7121b757f759' });
+    expect(only(made.children, 1).sent[0]).toEqual({ t: 'turn', id: 'msg00000002', prompt: 'prompt 2', from: { name: 'Alice', email: 'alice@example.com' }, resume: 'a7fb5be2-f586-40cd-a384-7121b757f759' });
   });
 
   test('answers one turn per chat at a time, and at most a few chats at once', () => {
@@ -95,7 +95,7 @@ describe('a chat turn on the box', () => {
     expect(only(made.children, 1).sent[0]).toMatchObject({ t: 'turn', prompt: 'next' });
   });
 
-  test('the turn cap and a process that lingers after done both end in signals, never in a freed chat', async () => {
+  test('the turn cap ends in signals, never in a freed chat, and a reply that is done is saved while its session lives on unsignalled', async () => {
     const capped = fresh({ turnMaxMs: 20 });
     start(capped, 1);
     await tick(70);
@@ -106,8 +106,8 @@ describe('a chat turn on the box', () => {
     only(lingering.children).say({ t: 'done', state: 'done', error: null });
     await tick(45);
     expect(turn.done).toBe(true);
-    expect(lingering.signals).toEqual([{ signal: 'SIGTERM', pids: null }]);
-    expect(lingering.posted).toEqual([]);
+    expect(lingering.signals).toEqual([]);
+    expect(lingering.posted).toHaveLength(1);
   });
 
   test('a process that cannot start ends the reply, and a signal error alone never does', async () => {
@@ -120,7 +120,7 @@ describe('a chat turn on the box', () => {
     expect(turn.view(0)).toMatchObject({ done: true, state: 'error', error: 'The agent could not start this reply.' });
   });
 
-  test('a process that exited while something still holds its output is killed with its group before the turn settles', async () => {
+  test('a process that exited while something still holds its output is killed with its group before its session is gone', async () => {
     const made = fresh();
     const turn = start(made, 1);
     const child = only(made.children);
@@ -129,11 +129,11 @@ describe('a chat turn on the box', () => {
     await tick(5);
     child.emit('exit', 0);
     await tick(10);
-    expect(turn.view(0).delivery).toBe('pending');
-    expect(made.posted).toEqual([]);
+    expect(turn.view(0).delivery).toBe('saved');
+    expect(made.turns.liveCount()).toBe(1);
     await tick(40);
     expect(made.signals).toEqual([{ signal: 'SIGKILL', pids: { pid: 900, group: 901 } }]);
-    expect(made.posted).toHaveLength(1);
+    expect(made.turns.liveCount()).toBe(0);
   });
 
   test('lines written right before the process exits are kept, even when the exit is seen first', async () => {

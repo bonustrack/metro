@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useState } from 'react';
+import { createContext, type ReactNode, useContext, useState } from 'react';
 import { Pressable } from 'react-native';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
@@ -6,6 +6,7 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ApprovalPart, ChatPart, ToolPart } from '@metro-labs/core/chat';
+import type { LiveWorker } from '@metro-labs/client/api/chat-turns';
 import { connectorOfKey } from '@metro-labs/client/api/connector-key';
 import { Icon } from '../Icon.js';
 import { Spinner } from '../Spinner.js';
@@ -19,7 +20,8 @@ import { ChatFileContext, FileView } from './ChatFiles.js';
 import { ChatBoxContext, ServerApproval } from './ServerApproval.js';
 import { connectorCall, waitingApprovals } from '../../lib/chat-connectors.js';
 import { useOrgConnectorsQuery } from '../../lib/org-connector-queries.js';
-import { approvalAnswer, callFields, prettyInput, subagentRow, toolLabel, toolSummary, type SentAnswer } from '../../lib/chat-words.js';
+import { approvalAnswer, callFields, isSubagent, prettyInput, subagentRow, toolLabel, toolSummary, workerPart, type SentAnswer } from '../../lib/chat-words.js';
+import { runningPart } from '../../lib/chat-workers.js';
 import { go } from '../../lib/nav.js';
 import { NO_SHRINK, SHRINK } from '../../lib/style.js';
 
@@ -168,10 +170,24 @@ function ApprovalCard({ part, live, settled, onAnswer }: { part: ApprovalPart; o
   );
 }
 
+export interface WorkerStates {
+  parts: ReadonlyMap<string, ToolPart>;
+  running: ReadonlyMap<string, LiveWorker>;
+}
+
+export const WorkerStatesContext = createContext<WorkerStates>({ parts: new Map(), running: new Map() });
+
+function WorkerToolRow({ part, live, settled, linkWorkers }: { part: ToolPart; linkWorkers: boolean } & PartState): ReactNode {
+  const states = useContext(WorkerStatesContext);
+  const running = states.running.get(part.id);
+  const shown = isSubagent(part.name) ? runningPart(states.parts.get(part.id) ?? part, running) : part;
+  return <ToolRow part={workerPart(shown)} live={live || running !== undefined} settled={settled} linkWorkers={linkWorkers} />;
+}
+
 export function PartView({ part, live, settled, onAnswer, linkWorkers = true }: { part: ChatPart; onAnswer: Answer; linkWorkers?: boolean } & PartState): ReactNode {
   const palette = useKitPalette();
   if (part.type === 'text') return part.text.trim() === '' ? null : <MarkdownBlock text={part.text} color={palette.link} linkImages />;
-  if (part.type === 'tool') return <ToolRow part={part} live={live} settled={settled} linkWorkers={linkWorkers} />;
+  if (part.type === 'tool') return <WorkerToolRow part={part} live={live} settled={settled} linkWorkers={linkWorkers} />;
   if (part.type === 'file') return <FileView file={part.file} />;
   return <ApprovalCard part={part} live={live} settled={settled} onAnswer={onAnswer} />;
 }

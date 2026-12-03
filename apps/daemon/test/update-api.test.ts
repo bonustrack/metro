@@ -19,11 +19,15 @@ function fakeCli(script: string): void {
   writeFileSync(bin, script);
 }
 
+let working = false;
+
 const deps: UpdateApiDeps = {
   restart: () => {
     restarts += 1;
   },
+  busy: () => working,
   cliBin: () => bin,
+  stepMs: 30,
 };
 
 beforeAll(async () => {
@@ -50,6 +54,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   restarts = 0;
+  working = false;
 });
 
 const call = async (method: string, token: Who | null): Promise<Response> =>
@@ -74,6 +79,21 @@ describe('updating metro from the page', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ updated: true, version: '0.1.0-beta.52', restarting: true });
     await new Promise((r) => setTimeout(r, 700));
+    expect(restarts).toBe(1);
+  });
+
+  test('an update waits for the workers of live chats before it restarts, then restarts once they are done', async () => {
+    fakeCli(`
+      if (process.argv.includes('--check')) process.stdout.write(JSON.stringify({ current: '0.1.0-beta.51', latest: '0.1.0-beta.52', newer: true }) + '\\n');
+      else process.stderr.write('metro is now 0.1.0-beta.52\\n');
+    `);
+    working = true;
+    const res = await call('POST', OWNER);
+    expect(await res.json()).toEqual({ updated: true, version: '0.1.0-beta.52', restarting: false, waiting: true });
+    await new Promise((r) => setTimeout(r, 120));
+    expect(restarts).toBe(0);
+    working = false;
+    await new Promise((r) => setTimeout(r, 120));
     expect(restarts).toBe(1);
   });
 

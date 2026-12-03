@@ -142,7 +142,7 @@ describe('starting a turn with files', () => {
     const nothing = ticketOf({ chat: 'chat0000005', message: 'msg00000005', files: [{ id: 'file0000005', name: 'gone.txt', type: 'text/plain', size: 4 }] });
     expect(await (await startTurn({ ticket: nothing, text: '' })).json()).toEqual({ turn: 'msg00000005' });
     await tick();
-    expect(only(made.children, 1).sent[0]).toEqual({ t: 'turn', prompt: '', from: { name: 'Alice', email: 'alice@example.com' }, resume: null, missing: [{ name: 'gone.txt', type: 'text/plain', size: 4 }] });
+    expect(only(made.children, 1).sent[0]).toEqual({ t: 'turn', id: 'msg00000005', prompt: '', from: { name: 'Alice', email: 'alice@example.com' }, resume: null, missing: [{ name: 'gone.txt', type: 'text/plain', size: 4 }] });
     only(made.children, 1).exit(0);
   });
 

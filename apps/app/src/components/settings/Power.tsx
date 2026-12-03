@@ -73,8 +73,9 @@ export function usePower(): Power {
   };
 }
 
-const RESTART_LINES = ['Metro turns off and on again, and your agent is back in about a minute.'];
-const STOP_LINES = ['Your agent stops answering on every channel until you press Start on its page.'];
+const WORKERS_STOP = 'Workers still running in its metro.box chats stop, and each of those chats says so.';
+const RESTART_LINES = ['Metro turns off and on again, and your agent is back in about a minute.', WORKERS_STOP];
+const STOP_LINES = ['Your agent stops answering on every channel until you press Start on its page.', WORKERS_STOP];
 
 export function PowerDialogs({ power, name }: { power: Power; name: string }): ReactNode {
   return (

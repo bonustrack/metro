@@ -3,11 +3,12 @@ import { CHAT_QUEUE_MAX } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { exitFlushed, writeOut } from './chat-out.js';
-import { requestOf, type ChatRequest } from './chat-request.js';
-import { ChatTurn } from './chat-turn.js';
+import { requestOf, turnOf, type ChatRequest } from './chat-request.js';
+import { ChatSession, singleReply } from './chat-session.js';
 import { runnerConfig } from './config.js';
 
 const LINE_MAX = CHAT_QUEUE_MAX * 256 * 1024;
+const NOTE_MAX = 500;
 
 function parsed(line: string): Record<string, unknown> | null {
   if (line.length > LINE_MAX) return null;
@@ -19,32 +20,48 @@ function parsed(line: string): Record<string, unknown> | null {
   }
 }
 
-const turn = new ChatTurn(writeOut);
+let session: ChatSession | null = null;
 let started = false;
-
-function stop(): void {
-  turn.stop().catch((err: unknown) => {
-    log.warn({ err: errMsg(err) }, 'chat: stop failed');
-  });
-}
 
 function start(request: ChatRequest): void {
   started = true;
+  const live = request.id !== null;
+  const made: ChatSession = new ChatSession(live ? writeOut : singleReply(writeOut, () => { made.end(); }));
+  session = made;
   Promise.resolve()
-    .then(() => turn.run(runnerConfig(), request))
+    .then(() => made.run(runnerConfig(), request, live))
     .catch((err: unknown) => {
-      log.error({ err: errMsg(err) }, 'chat: the turn could not run');
-      writeOut({ t: 'done', state: 'error', error: 'The agent could not start this reply.' });
+      log.error({ err: errMsg(err) }, 'chat: the session could not run');
+      writeOut({ t: 'done', ...(live ? { r: request.id } : {}), state: 'error', error: 'The agent could not start this reply.' });
     })
     .finally(() => {
       exitFlushed(0);
     });
 }
 
+const noteOf = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.slice(0, NOTE_MAX) : null);
+
+const CONTROLS: Record<string, (live: ChatSession, input: Record<string, unknown>) => void> = {
+  turn: (live, input) => {
+    const request = turnOf(input);
+    if (request !== null) live.turn(request);
+  },
+  stop: (live) => { live.stop(); },
+  'stop-workers': (live) => { live.stopWorkers(); },
+  end: (live, input) => { live.end(noteOf(input.note)); },
+  answer: (live, input) => {
+    if (typeof input.id === 'string' && typeof input.allow === 'boolean') live.answer(input.id, input.allow);
+  },
+};
+
 function control(input: Record<string, unknown> | null): void {
-  if (input?.t === 'stop') stop();
-  else if (input?.t === 'answer' && typeof input.id === 'string' && typeof input.allow === 'boolean') turn.answer(input.id, input.allow);
+  const step = typeof input?.t === 'string' ? CONTROLS[input.t] : undefined;
+  if (session !== null && input !== null && step !== undefined) step(session, input);
 }
+
+const ending = (): void => {
+  session?.end();
+};
 
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
 lines.on('line', (line) => {
@@ -62,5 +79,5 @@ lines.on('line', (line) => {
   }
   start(request);
 });
-lines.on('close', stop);
-for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, stop);
+lines.on('close', ending);
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, ending);

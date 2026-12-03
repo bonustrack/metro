@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { HttpError } from '@metro-labs/client/api/client';
 import { decideApproval } from '@metro-labs/client/api/approvals';
-import { answerTurn } from '@metro-labs/client/api/chat-turns';
+import { answerLive, answerTurn, type LivePost } from '@metro-labs/client/api/chat-turns';
 import { retryTicket, type ChatMessage, type ChatPage } from '@metro-labs/client/api/chats';
 import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
 import { activeAccount } from '@metro-labs/client/auth/account';
@@ -16,6 +16,7 @@ import { refreshChat, sendChatMessage, useBoxStatus } from './chat-queries.js';
 import { hasSend, holdGoOn, rememberSend } from './chat-sends.js';
 import { replyEnded, replyGoing, replyHolds, useLiveTurn, type LiveReply, type LiveTurn, type Pending } from './chat-turn.js';
 import { decidedWords } from './chat-words.js';
+import { liveAllowed, pendingPost, useChatLive, type ChatLive } from './chat-live.js';
 import { chatWorkers, type ChatWorker } from './chat-workers.js';
 import { logError } from './log.js';
 import { queryError } from './queries.js';
@@ -24,6 +25,7 @@ export interface ChatActions {
   send: (text: string, files?: readonly PickedFile[]) => Promise<void>;
   decide: (approval: string, allow: boolean) => Promise<string>;
   answer: (approval: string, allow: boolean) => Promise<void>;
+  answerPost: (approval: string, allow: boolean) => Promise<void>;
   retry: () => Promise<void>;
 }
 
@@ -78,7 +80,11 @@ function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, l
     if (live.again === 'send') for (const message of retryList(run, target, queue)) await resend(message);
     again();
   };
-  return { send, decide, answer, retry };
+  const answerPost = async (approval: string, allow: boolean): Promise<void> => {
+    if (host === null) throw new Error('This agent cannot chat yet.');
+    await answerLive(host, page.ticket, approval, allow);
+  };
+  return { send, decide, answer, answerPost, retry };
 }
 
 const NONE: ReadonlySet<string> = new Set();
@@ -111,6 +117,8 @@ export interface Conversation {
   actions: ChatActions;
   workers: ChatWorker[];
   shown: OutboxView;
+  live: ChatLive;
+  post: LivePost | null;
 }
 
 interface Unanswered {
@@ -136,6 +144,9 @@ function useUnanswered(messages: readonly ChatMessage[]): Unanswered {
   return { run, target, later, attempt, pass, restart };
 }
 
+const workersOf = (page: ChatPage, watched: boolean, turn: LiveTurn, live: ChatLive): ChatWorker[] =>
+  chatWorkers(page.messages, watched ? turn.parts : [], watched && replyGoing(turn), live.view?.workers ?? []);
+
 export function useConversation(page: ChatPage, server: Server | undefined): Conversation {
   const host = hostOf(server);
   const status = useBoxStatus(host);
@@ -150,6 +161,7 @@ export function useConversation(page: ChatPage, server: Server | undefined): Con
   const outgoing = useOutgoing(page.chat.id);
   useEffect(() => { settleOutgoing(page.chat.id, page.messages); }, [page.chat.id, page.messages]);
   const ordered = threadOrder(page.messages);
+  const live = useChatLive(host, page.chat.id, page.ticket, liveAllowed(status));
   return {
     host,
     status,
@@ -161,7 +173,9 @@ export function useConversation(page: ChatPage, server: Server | undefined): Con
     liveAfter: liveAnchor(ordered, reply.live.answers, guess),
     liveSince: target?.at ?? null,
     actions,
-    workers: chatWorkers(page.messages, watched ? reply.live.parts : [], watched && replyGoing(reply.live)),
+    workers: workersOf(page, watched, reply.live, live),
     shown: outboxView(ordered, outgoing),
+    live,
+    post: pendingPost(page.messages, live.post),
   };
 }

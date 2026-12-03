@@ -58,7 +58,7 @@ import { ChatGate } from '../chat/tickets.js';
 import { ChatSessions } from '../chat/sessions.js';
 import { ChatTurns } from '../chat/turns.js';
 import { signalChatTurn, spawnChatTurn } from '../claude/chat-process.js';
-import { chatGone, enrolledServer, postChatReply, replyRefused } from '../connectors/chat-reply.js';
+import { chatGone, enrolledServer, postChatFollowUp, postChatReply, postLimited, replyRefused } from '../connectors/chat-reply.js';
 import { ensureLocalAgent, localOwner } from '../agents/file-admin.js';
 import { ensureStationDeps } from '../stations/runtime-deps.js';
 import { localSessionApis } from '../routes/local-mode.js';
@@ -144,7 +144,7 @@ async function syncStations(station: StationName): Promise<void> {
 const chatSessions = new ChatSessions(agentsDir());
 const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHome() ?? homedir(), 'chat-files')));
 
-const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, sessions: chatSessions, post: (saved) => postChatReply(saved), share: (input) => chatFiles.share(input), refused: replyRefused, gone: chatGone, now: () => Date.now() });
+const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), refused: replyRefused, gone: chatGone, limited: postLimited, now: () => Date.now() });
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {
@@ -166,6 +166,7 @@ function sessionApis(setLiveEvents: (on: boolean) => void, chat: ChatApiDeps): S
         exitCode = RESTART_EXIT;
         onShutdown();
       },
+      chatsWorking: () => chatTurns.workingCount() > 0,
       stop: () => {
         exitCode = HOLD_EXIT;
         onShutdown();
@@ -279,6 +280,9 @@ function watchOrgSkills(): void {
 }
 
 const SHUTDOWN_TIMEOUT_MS = 3_000;
+const CHAT_CLOSE_MS = 30_000;
+const CHATS_RESTARTED = 'Metro restarted on this server and stopped the workers of this chat. Their work is not finished.';
+const CHATS_STOPPED = 'Metro stopped on this server and stopped the workers of this chat. Their work is not finished.';
 const RESTART_EXIT = 75;
 const HOLD_EXIT = 76;
 let exitCode = 0;
@@ -287,6 +291,7 @@ async function shutdown(): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   log.info('dispatcher shutting down');
+  const closingChats = chatTurns.closeAll(exitCode === RESTART_EXIT ? CHATS_RESTARTED : CHATS_STOPPED, CHAT_CLOSE_MS);
   stopMcpServer().catch((err: unknown) => {
     log.warn({ err: errMsg(err) }, 'mcp-server: could not stop the approval relay');
   });
@@ -314,6 +319,7 @@ async function shutdown(): Promise<void> {
     ]);
   }
   await leaving;
+  await closingChats;
   await supervisor.stop();
   process.exit(exitCode);
 }

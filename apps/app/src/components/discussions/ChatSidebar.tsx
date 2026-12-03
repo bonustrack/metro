@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
+import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -93,10 +94,28 @@ function WorkerRow({ chat, worker, current }: { chat: string; worker: ChatWorker
   return <LineRow bleed title={worker.title} trailing={trailing} selected={current} href={routeHash({ kind: 'chat', id: chat, worker: worker.id })} />;
 }
 
-function Workers({ chat, workers, current }: { chat: string; workers: ChatWorker[]; current: string | null }): ReactNode {
+export interface WorkerStop {
+  running: boolean;
+  stopping: boolean;
+  error: string | null;
+  stop: () => void;
+}
+
+function StopWorkers({ control }: { control: WorkerStop }): ReactNode {
+  if (!control.running) return null;
+  return (
+    <Column gap={6} align="start">
+      <Button color="secondary" size="sm" label="Stop workers" loading={control.stopping} disabled={control.stopping} onPress={control.stop} />
+      {control.error === null ? null : <Text size="sm" color="danger">{control.error}</Text>}
+    </Column>
+  );
+}
+
+function Workers({ chat, workers, current, control }: { chat: string; workers: ChatWorker[]; current: string | null; control: WorkerStop | null }): ReactNode {
   return (
     <Section icon="robot" label="Workers" count={workers.length}>
       {workers.length === 0 ? <Text size="sm" color="secondary">No workers yet.</Text> : <Column>{workers.map((worker) => <WorkerRow key={worker.id} chat={chat} worker={worker} current={worker.id === current} />)}</Column>}
+      {control === null ? null : <StopWorkers control={control} />}
     </Section>
   );
 }
@@ -121,14 +140,15 @@ export interface SidebarProps {
   current: string | null;
   host: string | null;
   status: ServerStatus | undefined;
+  control: WorkerStop | null;
 }
 
-export function SidebarBody({ chat, people, agent, workers, current, host, status }: SidebarProps): ReactNode {
+export function SidebarBody({ chat, people, agent, workers, current, host, status, control }: SidebarProps): ReactNode {
   const live = host !== null && status?.state === 'live';
   return (
     <Column gap={28} padding={{ x: PANE_GUTTER, y: 24 }}>
       <Members chat={chat} people={people} agent={agent} />
-      <Workers chat={chat.id} workers={workers} current={current} />
+      <Workers chat={chat.id} workers={workers} current={current} control={control} />
       {live ? <Model host={host} /> : null}
       {host !== null && effortAllowed(status) ? (
         <Section icon="gauge" label="Effort">

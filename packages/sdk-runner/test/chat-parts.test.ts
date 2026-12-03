@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { chatPartOf, type TurnEvent } from '@metro-labs/core/chat';
 import { ChatParts } from '../src/chat-parts.ts';
+import { WorkBook } from '../src/chat-work.ts';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,9 +14,15 @@ const stream = (event: Record<string, unknown>, parent: string | null = null): S
 const assistant = (id: string, content: unknown[]): SDKMessage => ({ type: 'assistant', message: { id, content }, ...main }) as never;
 const user = (content: unknown[]): SDKMessage => ({ type: 'user', message: { role: 'user', content }, ...main }) as never;
 
-function collect(): { parts: ChatParts; events: TurnEvent[] } {
+function collect(): { parts: { take: (message: SDKMessage) => void; readonly parts: ChatParts['parts']; ask: ChatParts['ask']; answered: ChatParts['answered']; readonly spoken: number }; events: TurnEvent[] } {
   const events: TurnEvent[] = [];
-  return { parts: new ChatParts((e) => events.push(e)), events };
+  const book = new WorkBook();
+  const parts = new ChatParts((e) => events.push(e), book);
+  const take = (message: SDKMessage): void => {
+    book.observe(message);
+    parts.take(message);
+  };
+  return { parts: { take, get parts() { return parts.parts; }, ask: (id, tool, input) => parts.ask(id, tool, input), answered: (n, state) => { parts.answered(n, state); }, get spoken() { return parts.spoken; } }, events };
 }
 
 describe('the chat turn reads the SDK stream into parts', () => {
@@ -156,6 +163,41 @@ describe('subagents and effort in a web chat', () => {
     expect(JSON.stringify(events)).not.toContain('private thinking');
     expect(JSON.stringify(events)).not.toContain('sub stream');
     expect(chatPartOf(parts.parts[0])).toEqual(parts.parts[0] ?? null);
+  });
+
+  test("a background worker's row stays open until its task ends: a stopped one never reads as done", () => {
+    const { parts } = collect();
+    const task = (subtype: string, fields: Record<string, unknown>): SDKMessage => ({ type: 'system', subtype, ...fields, uuid: 'u', session_id: 's' }) as never;
+    const launched = 'Async agent launched successfully.';
+    parts.take(assistant('m1', ['a', 'b', 'c', 'd'].map((id) => ({ type: 'tool_use', id: `tool_${id}`, name: 'Agent', input: { description: id } }))));
+    for (const id of ['a', 'b', 'c']) parts.take(task('task_started', { task_id: `w${id}`, tool_use_id: `tool_${id}`, description: id, is_backgrounded: true }));
+    parts.take(task('task_started', { task_id: 'wd', tool_use_id: 'tool_d', description: 'd', is_backgrounded: false }));
+    parts.take(user(['a', 'b', 'c', 'd'].map((id) => ({ type: 'tool_result', tool_use_id: `tool_${id}`, content: launched }))));
+    expect(parts.parts.map((part) => (part.type === 'tool' ? part.result : 'x'))).toEqual([null, null, null, launched]);
+    parts.take(task('task_updated', { task_id: 'wd', patch: { is_backgrounded: true } }));
+    parts.take({ type: 'assistant', message: { id: 'w', content: [{ type: 'tool_use', id: 'h', name: 'SubagentHandback', input: { message: 'Moved 42 rows.' } }] }, parent_tool_use_id: 'tool_a', uuid: 'u', session_id: 's' } as never);
+    parts.take(task('task_notification', { task_id: 'wa', tool_use_id: 'tool_a', status: 'completed', output_file: '', summary: 'a done' }));
+    parts.take(task('task_notification', { task_id: 'wb', status: 'failed', output_file: '', summary: 'b failed: rate limited' }));
+    parts.take(task('task_notification', { task_id: 'wc', tool_use_id: 'tool_c', status: 'stopped', output_file: '', summary: 'c stopped' }));
+    expect(parts.parts.map((part) => (part.type === 'tool' ? [part.result, part.ok] : null))).toEqual([['Moved 42 rows.', true], ['b failed: rate limited', false], [null, null], [null, null]]);
+  });
+
+  test('Claude Code\'s "No response requested." never shows as a reply, while a short "No" still does', () => {
+    const { parts, events } = collect();
+    const block = (index: number, ...chunks: string[]): void => {
+      parts.take(stream({ type: 'content_block_start', index, content_block: { type: 'text', text: '' } }));
+      for (const chunk of chunks) parts.take(stream({ type: 'content_block_delta', index, delta: { type: 'text_delta', text: chunk } }));
+      parts.take(stream({ type: 'content_block_stop', index }));
+    };
+    parts.take(stream({ type: 'message_start', message: { id: 'm1' } }));
+    block(0, 'No response', ' requested.');
+    block(1, '  ');
+    block(2, 'No');
+    block(3, 'No', ' problem, done.');
+    parts.take(assistant('m2', [{ type: 'text', text: ' No response requested.\n' }]));
+    expect(parts.parts).toEqual([{ type: 'text', text: 'No' }, { type: 'text', text: 'No problem, done.' }]);
+    expect(parts.spoken).toBe(2);
+    expect(JSON.stringify(events)).not.toContain('requested');
   });
 
   test('a chosen effort is one more custom header after the agent key, and none leaves the environment as it is', () => {

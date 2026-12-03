@@ -1,0 +1,178 @@
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import { chatLine } from '@metro-labs/core/chat';
+import { errMsg, log } from '@metro-labs/core/log';
+import { CappedLines } from './lines.js';
+import type { Turn } from './turn.js';
+
+const LINE_MAX = 1024 * 1024;
+const STDERR_KEPT = 2_000;
+const PID_MAX = 4_194_304;
+const CLI_LINE = /^metro chat: [^\n]{0,300}$/;
+
+export type ChatSignal = 'SIGTERM' | 'SIGKILL';
+
+export interface ChatPids {
+  pid: number;
+  group: number | null;
+}
+
+export interface ProcessHooks {
+  line: (proc: ChatProcess, text: string) => void;
+  gone: (proc: ChatProcess, code: number | null) => void;
+  failed: (proc: ChatProcess) => void;
+  signal: (child: ChildProcessWithoutNullStreams, pids: ChatPids | null, signal: ChatSignal) => void;
+}
+
+const pidOf = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value > 1 && value <= PID_MAX ? value : null);
+
+export function pidsOf(value: Record<string, unknown>): ChatPids | null {
+  const pid = pidOf(value.pid);
+  return pid === null ? null : { pid, group: pidOf(value.group) };
+}
+
+export class ChatProcess {
+  readonly turns = new Map<string, Turn>();
+  readonly revisable = new Map<string, Turn>();
+  pids: ChatPids | null = null;
+  lastAsked = '';
+  stopping: string | null = null;
+  ending = false;
+  exited = false;
+  private drained = false;
+  private code: number | null = null;
+  private killing = false;
+  private left = false;
+  private stderr = '';
+  private readonly timers: ReturnType<typeof setTimeout>[] = [];
+  private queue: Promise<void> = Promise.resolve();
+
+  constructor(readonly chat: string, readonly child: ChildProcessWithoutNullStreams, private readonly hooks: ProcessHooks, private readonly grace: number) {
+    this.wire();
+  }
+
+  get open(): boolean {
+    return !this.ending && !this.exited && !this.killing;
+  }
+
+  get busy(): boolean {
+    return [...this.turns.values()].some((turn) => turn.kind === 'reply' && !turn.done);
+  }
+
+  get current(): Turn | undefined {
+    return [...this.turns.values()].find((turn) => turn.kind === 'reply' && !turn.done);
+  }
+
+  get said(): string[] {
+    return this.stderr.split('\n').filter((line) => CLI_LINE.test(line)).slice(-3);
+  }
+
+  send(value: Record<string, unknown>): void {
+    if (!this.ending && this.child.stdin.writable) this.child.stdin.write(chatLine(value));
+  }
+
+  later(ms: number, step: () => void): void {
+    this.timers.push(setTimeout(step, ms));
+  }
+
+  queued(step: () => Promise<void> | void): void {
+    this.queue = this.queue.then(step).catch((err: unknown) => {
+      log.warn({ err: errMsg(err), chat: this.chat }, 'chat: a line from the agent could not be applied');
+    });
+  }
+
+  end(note: string | null = null): void {
+    if (this.ending || this.exited) return;
+    this.send({ t: 'end', ...(note === null ? {} : { note }) });
+    this.ending = true;
+    this.child.stdin.end();
+    this.later(this.grace, () => { this.terminate(); });
+  }
+
+  terminate(): void {
+    if (this.exited || this.killing) return;
+    this.killing = true;
+    log.info({ chat: this.chat, known: this.pids !== null }, 'chat: the agent process did not end by itself, so it is asked to end');
+    this.signal('SIGTERM');
+    this.timers.push(
+      setInterval(() => {
+        if (this.exited) return;
+        log.warn({ chat: this.chat }, 'chat: the agent process did not end after SIGTERM, so it is killed');
+        this.signal('SIGKILL');
+      }, this.grace),
+    );
+  }
+
+  clear(): void {
+    for (const timer of this.timers.splice(0)) clearTimeout(timer);
+  }
+
+  private signal(signal: ChatSignal): void {
+    try {
+      this.hooks.signal(this.child, this.pids, signal);
+    } catch (err) {
+      log.warn({ err: errMsg(err), chat: this.chat, signal }, 'chat: a signal could not reach the agent process, it is still running');
+    }
+  }
+
+  private wire(): void {
+    const reader = new CappedLines(LINE_MAX, (line) => { this.hooks.line(this, line); }, (bytes) => {
+      log.warn({ chat: this.chat, bytes }, 'chat: a line from the agent was over the limit, so it was dropped');
+    });
+    this.child.stdout.on('data', (chunk: Buffer) => { reader.push(chunk); });
+    this.child.stdout.on('end', () => {
+      reader.end();
+      this.flushed();
+    });
+    this.child.stdout.on('error', (err) => {
+      log.warn({ err: errMsg(err), chat: this.chat }, 'chat: the agent output failed');
+      this.flushed();
+    });
+    this.child.stderr.on('data', (chunk: Buffer) => {
+      this.stderr = (this.stderr + chunk.toString('utf8')).slice(-STDERR_KEPT);
+    });
+    this.child.stdin.on('error', (err) => {
+      log.debug({ err: errMsg(err), chat: this.chat }, 'chat: the agent input closed');
+    });
+    this.child.on('error', (err) => { this.failed(err); });
+    this.child.on('exit', (code) => { this.exit(code); });
+  }
+
+  private failed(err: Error): void {
+    if (this.child.pid !== undefined) {
+      log.warn({ err: errMsg(err), chat: this.chat }, 'chat: a signal could not reach the agent process, it is still running');
+      return;
+    }
+    log.warn({ err: errMsg(err), chat: this.chat }, 'chat: the agent process could not start');
+    this.exited = true;
+    this.drained = true;
+    this.hooks.failed(this);
+  }
+
+  private exit(code: number | null): void {
+    this.exited = true;
+    this.code = code;
+    if (!this.drained) {
+      this.later(this.grace, () => {
+        log.warn({ chat: this.chat }, 'chat: the agent process exited but its output is still held open, so what is left of it is killed');
+        this.signal('SIGKILL');
+        this.flushed();
+      });
+    }
+    this.goneWhenDone();
+  }
+
+  private flushed(): void {
+    if (this.drained && this.exited) return;
+    this.drained = true;
+    this.goneWhenDone();
+  }
+
+  private goneWhenDone(): void {
+    if (!this.exited || !this.drained || this.left) return;
+    this.left = true;
+    this.queued(() => {
+      this.clear();
+      this.hooks.gone(this, this.code);
+    });
+  }
+}

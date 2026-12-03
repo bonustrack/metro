@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { CHAT_QUEUE_MAX } from '@metro-labs/core/chat';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import type { Database } from './client.js';
@@ -203,9 +203,35 @@ export async function userMessagesAmong(db: Database, chat: string, ids: readonl
 }
 
 async function waitingIn(tx: Database, chat: string): Promise<number> {
-  const [answered] = await tx.select({ seq: chatMessages.seq }).from(chatMessages).where(and(eq(chatMessages.chat, chat), eq(chatMessages.role, 'assistant'))).orderBy(desc(chatMessages.seq)).limit(1);
-  const [after] = await tx.select({ count: sql<number>`count(*)::int` }).from(chatMessages).where(and(eq(chatMessages.chat, chat), gt(chatMessages.seq, answered?.seq ?? 0)));
+  const [answered] = await tx.select({ seq: chatMessages.seq }).from(chatMessages).where(and(eq(chatMessages.chat, chat), eq(chatMessages.role, 'assistant'), isNotNull(chatMessages.replyTo))).orderBy(desc(chatMessages.seq)).limit(1);
+  const [after] = await tx.select({ count: sql<number>`count(*)::int` }).from(chatMessages).where(and(eq(chatMessages.chat, chat), eq(chatMessages.role, 'user'), gt(chatMessages.seq, answered?.seq ?? 0)));
   return after?.count ?? 0;
+}
+
+async function postsSince(tx: Database, chat: string, since: number): Promise<number> {
+  const [row] = await tx.select({ count: sql<number>`count(*)::int` }).from(chatMessages).where(and(eq(chatMessages.chat, chat), eq(chatMessages.role, 'assistant'), isNull(chatMessages.replyTo), gt(chatMessages.at, since)));
+  return row?.count ?? 0;
+}
+
+async function insertPost(db: Database, row: Omit<MessageRow, 'seq'>, since: number, max: number): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    await tx.select({ id: chats.id }).from(chats).where(eq(chats.id, row.chat)).for('update');
+    if ((await postsSince(tx, row.chat, since)) >= max) return false;
+    const [top] = await tx.select({ seq: chatMessages.seq }).from(chatMessages).where(eq(chatMessages.chat, row.chat)).orderBy(desc(chatMessages.seq)).limit(1);
+    await tx.insert(chatMessages).values({ ...row, seq: (top?.seq ?? 0) + 1 });
+    await tx.update(chats).set({ updatedAt: row.at }).where(eq(chats.id, row.chat));
+    return true;
+  });
+}
+
+export async function appendPost(db: Database, row: Omit<MessageRow, 'seq'>, since: number, max: number): Promise<boolean> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await insertPost(db, row, since, max);
+    } catch (err) {
+      if (!isUniqueViolation(err) || attempt >= SEQ_TRIES) throw err;
+    }
+  }
 }
 
 async function markAnswered(tx: Database, chat: string, reply: string, answers: readonly string[]): Promise<void> {
@@ -238,11 +264,10 @@ export async function appendMessage(db: Database, row: Omit<MessageRow, 'seq'>, 
   }
 }
 
-export async function replaceReply(db: Database, chat: string, id: string, body: string, at: number, answers: readonly string[] = []): Promise<void> {
+export async function replaceReply(db: Database, chat: string, id: string, body: string, answers: readonly string[] = []): Promise<void> {
   await db.transaction(async (tx) => {
-    await tx.update(chatMessages).set({ body, at }).where(and(eq(chatMessages.chat, chat), eq(chatMessages.id, id)));
+    await tx.update(chatMessages).set({ body }).where(and(eq(chatMessages.chat, chat), eq(chatMessages.id, id)));
     await markAnswered(tx, chat, id, answers);
-    await tx.update(chats).set({ updatedAt: at }).where(eq(chats.id, chat));
   });
 }
 

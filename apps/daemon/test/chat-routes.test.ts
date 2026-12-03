@@ -108,7 +108,7 @@ describe('the chat routes', () => {
     const started = await post('/api/chat/turns', { ticket: ticketOf(), text: 'Hello' });
     expect(await started.json()).toEqual({ turn: 'msg00000001' });
     await tick();
-    expect(only(made.children).sent[0]).toEqual({ t: 'turn', prompt: 'Hello', from: { name: 'Alice', email: 'alice@example.com' }, resume: null });
+    expect(only(made.children).sent[0]).toEqual({ t: 'turn', id: 'msg00000001', prompt: 'Hello', from: { name: 'Alice', email: 'alice@example.com' }, resume: null });
     only(made.children).say({ t: 'part', n: 0, part: { type: 'text', text: 'Hi' } });
     await tick();
     const view = ticketOf({ act: 'view', message: null, digest: null });
@@ -127,27 +127,44 @@ describe('the chat routes', () => {
     expect((await post('/api/chat/turns/msg00000001/other', { ticket: view })).status).toBe(404);
   });
 
-  test('a message sent while the chat is busy waits, shows on the reply in progress, and a stop through it is answered by the stopped reply', async () => {
+  test('a message sent while the agent answers goes into the same session, and a stop through it answers it as stopped', async () => {
     const second = ticketOf({ message: 'msg00000002' });
     const queued = await post('/api/chat/turns', { ticket: second, text: 'Hello' });
     expect(await queued.json()).toEqual({ turn: 'msg00000002', queued: true });
     expect((await post('/api/chat/turns', { ticket: second, text: 'Hello' })).status).toBe(403);
+    await tick();
+    expect(only(made.children).sent.at(-1)).toMatchObject({ t: 'turn', id: 'msg00000002', prompt: 'Hello' });
     const view = ticketOf({ act: 'view', message: null, digest: null });
     const running = await (await post('/api/chat/turns/msg00000001/events', { ticket: view, after: 1 })).json();
-    expect(running).toMatchObject({ seq: 1, done: false, answers: ['msg00000001'], queued: ['msg00000002'] });
-    const waiting = await (await post('/api/chat/turns/msg00000002/events', { ticket: view, after: 0 })).json();
-    expect(waiting).toEqual({ seq: 0, delivery: 'pending', events: [], parts: null, done: false, state: null, error: null, answers: [], queued: ['msg00000002'] });
+    expect(running).toMatchObject({ seq: 1, done: false, answers: ['msg00000001'], queued: [] });
     const otherChat = ticketOf({ act: 'view', message: null, digest: null, chat: 'chat0000002' });
     expect((await post('/api/chat/turns/msg00000002/events', { ticket: otherChat, after: 0 })).status).toBe(404);
-    expect(await (await post('/api/chat/turns/msg00000002/answer', { ticket: view, approval: 'abcde', allow: true })).json()).toEqual({ answered: false });
     expect(await (await post('/api/chat/turns/msg00000002/stop', { ticket: view })).json()).toEqual({ stopping: true });
-    expect(await (await post('/api/chat/turns/msg00000002/events', { ticket: view, after: 1 })).json()).toMatchObject({ answers: ['msg00000001', 'msg00000002'], queued: [] });
-    only(made.children).exit(0);
+    await tick();
+    expect(only(made.children).sent.at(-1)).toEqual({ t: 'stop' });
+    only(made.children).say({ t: 'done', r: 'msg00000002', state: 'stopped', error: null });
+    only(made.children).say({ t: 'done', r: 'msg00000001', state: 'stopped', error: null });
     await tick(40);
-    expect(made.posted.at(-1)).toMatchObject({ message: 'msg00000001', answers: ['msg00000001', 'msg00000002'], reply: { state: 'stopped' } });
+    expect(await (await post('/api/chat/turns/msg00000002/events', { ticket: view, after: 0 })).json()).toMatchObject({ done: true, state: 'stopped', answers: ['msg00000002'], queued: [] });
+    expect(made.posted.map((saved) => [saved.message, saved.reply.state])).toEqual([['msg00000002', 'stopped'], ['msg00000001', 'stopped']]);
     const again = await post('/api/chat/turns', { ticket: ticketOf({ message: 'msg00000002' }), text: 'Hello' });
     expect(await again.json()).toEqual({ turn: 'msg00000002' });
     expect(made.children).toHaveLength(1);
+  });
+
+  test('the live view answers what runs in the background, its workers are stopped and its approvals answered through it', async () => {
+    const view = ticketOf({ act: 'view', message: null, digest: null });
+    only(made.children).say({ t: 'workers', workers: [{ id: 'toolu_w1', steps: 3 }] });
+    await tick();
+    expect(await (await post('/api/chat/live', { ticket: view })).json()).toMatchObject({ alive: true, workers: [{ id: 'toolu_w1', steps: 3 }], post: null });
+    expect(await (await post('/api/chat/live/answer', { ticket: view, approval: 'abcde', allow: false })).json()).toEqual({ answered: true });
+    expect((await post('/api/chat/live/answer', { ticket: view, approval: 'nope', allow: false })).status).toBe(400);
+    expect(await (await post('/api/chat/live/stop', { ticket: view })).json()).toEqual({ stopping: true });
+    const other = ticketOf({ act: 'view', message: null, digest: null, chat: 'chat0000002' });
+    expect(await (await post('/api/chat/live/stop', { ticket: other })).json()).toEqual({ stopping: false });
+    expect(await (await post('/api/chat/live/answer', { ticket: other, approval: 'abcde', allow: true })).json()).toEqual({ answered: false });
+    expect((await post('/api/chat/live', { ticket: view }, null)).status).toBe(401);
+    expect(only(made.children).sent.slice(-2)).toEqual([{ t: 'answer', id: 'abcde', allow: false }, { t: 'stop-workers' }]);
   });
 
   test('an admin of the organization reaches metro chat marked as one, and a member is not marked', async () => {

@@ -1,12 +1,16 @@
 import { describe, expect, test } from 'bun:test';
-import { requestContent, requestOf } from '../src/chat-request.ts';
+import { requestContent, requestOf, turnOf } from '../src/chat-request.ts';
 
 const ALICE = { name: 'Alice', email: 'alice@example.com' };
 
 describe('the turn line metro chat reads', () => {
   test('one message reads exactly as before', () => {
     const request = requestOf({ t: 'turn', prompt: 'Hello', from: ALICE, resume: 'abc', effort: 'max' });
-    expect(request).toEqual({ messages: [{ prompt: 'Hello', from: ALICE, files: [], missing: [] }], resume: 'abc', effort: 'max' });
+    expect(request).toEqual({ id: null, messages: [{ prompt: 'Hello', from: ALICE, files: [], missing: [] }], resume: 'abc', effort: 'max' });
+    expect(requestOf({ t: 'turn', id: 'msg00000001', prompt: 'Hello' })?.id).toBe('msg00000001');
+    expect(requestOf({ t: 'turn', id: '../x', prompt: 'Hello' })?.id).toBeNull();
+    expect(turnOf({ t: 'turn', prompt: 'Hello' })).toBeNull();
+    expect(turnOf({ t: 'turn', id: 'msg00000002', prompt: 'Hi' })).toMatchObject({ id: 'msg00000002' });
     expect(request === null ? null : requestContent(request)).toBe('<chat-message from="Alice" email="alice@example.com" verified="true">\nHello\n</chat-message>');
   });
 

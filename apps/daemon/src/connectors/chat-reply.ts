@@ -1,8 +1,9 @@
-import type { SavedReply } from '../chat/delivery.js';
+import type { SavedPost, SavedReply } from '../chat/delivery.js';
 import { readAgentKey, type AgentKey } from './agent-key.js';
 import { agentCall, METRO_API, MetroApiRefusal, type MetroApi } from './metro-api.js';
 
 const PATH = '/api/agents/chats/reply';
+const POST_PATH = '/api/agents/chats/post';
 const TIMEOUT_MS = 30_000;
 const RETRIED: ReadonlySet<number> = new Set([401, 408, 425, 429]);
 
@@ -11,9 +12,16 @@ export async function postChatReply({ chat, message, answers, reply }: SavedRepl
   await agentCall(api, key, PATH, { chat, message, answers, reply }, { timeoutMs: TIMEOUT_MS });
 }
 
+export async function postChatFollowUp({ chat, id, after, reply }: SavedPost, api: MetroApi = METRO_API, key: AgentKey | null = readAgentKey()): Promise<void> {
+  if (key === null) throw new Error('this box has no agent key yet, so metro.box cannot take the message');
+  await agentCall(api, key, POST_PATH, { chat, id, after, reply }, { timeoutMs: TIMEOUT_MS });
+}
+
 export const enrolledServer = (key: AgentKey | null = readAgentKey()): string | null => key?.enrollment?.server ?? null;
 
 export const replyRefused = (err: unknown): boolean =>
   err instanceof MetroApiRefusal && err.upstreamStatus >= 400 && err.upstreamStatus < 500 && !RETRIED.has(err.upstreamStatus);
+
+export const postLimited = (err: unknown): boolean => err instanceof MetroApiRefusal && err.upstreamStatus === 429 && err.code === 'post_limit';
 
 export const chatGone = (err: unknown): boolean => err instanceof MetroApiRefusal && (err.upstreamStatus === 403 || err.upstreamStatus === 404);
