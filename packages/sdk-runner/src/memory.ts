@@ -28,8 +28,11 @@ function clipped(text: string): string {
 
 const neutral = (text: string): string => text.replace(/<\/memory-index>/gi, '<\\/memory-index>');
 
-export function memorySection(dir: string | null, read: (dir: string) => string | null = readIndex): string | null {
-  if (dir === null) return null;
+export const NO_MEMORY = `# Memory
+Metro has not set up your long-term memory on this agent yet, so you have none for now: save nothing and say so if asked. Once it has, Metro's memory tools (mcp__metro__memory_*) appear and the memory skill says how to use them.`;
+
+export function memorySection(dir: string | null, read: (dir: string) => string | null = readIndex): string {
+  if (dir === null) return NO_MEMORY;
   const index = read(dir);
   const shown = index === null ? 'MEMORY.md does not exist yet.' : `MEMORY.md when this session started (read the file for the current one):\n<memory-index>\n${neutral(clipped(index))}\n</memory-index>`;
   return `${MEMORY_RULES(dir)}\n${shown}`;
