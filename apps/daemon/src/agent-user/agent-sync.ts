@@ -6,7 +6,7 @@ export interface SyncLimits extends RunLimits {
   input?: string;
 }
 
-const codeOf = (err: Error | undefined): unknown => (err as NodeJS.ErrnoException | undefined)?.code;
+const codeOf = (err: NodeJS.ErrnoException | undefined): unknown => err?.code;
 
 export function runCommandSync([cmd, argv]: [string, string[]], label: string, limits: SyncLimits): AgentRun {
   const run = spawnSync(cmd, argv, {

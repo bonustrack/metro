@@ -209,6 +209,37 @@ describe('starting the session', () => {
   });
 });
 
+describe('a tmux that never answers', () => {
+  const hanging = (answers: string): void => {
+    writeFileSync(tmux, ['#!/bin/sh', `echo "$*" >> ${calls}`, 'case "$1" in', answers, 'esac', 'exec sleep 30', ''].join('\n'));
+    chmodSync(tmux, 0o755);
+  };
+
+  test('ends each call after its time, and the daemon keeps running meanwhile', async () => {
+    agent();
+    hanging('');
+    let ticks = 0;
+    const timer = setInterval(() => { ticks += 1; }, 5);
+    try {
+      const started = Date.now();
+      expect(await ensureSession(deps({ tmuxWaitMs: 200 }))).toBe('blocked');
+      expect(Date.now() - started).toBeLessThan(4_000);
+      expect(ticks).toBeGreaterThan(20);
+    } finally {
+      clearInterval(timer);
+    }
+  });
+
+  test('a start that hangs is recorded as failed instead of holding the daemon', async () => {
+    agent();
+    hanging('  -V) exit 0;;\n  has-session|list-sessions) exit 1;;');
+    const status = await startSession(deps({ tmuxWaitMs: 200 }));
+    expect(status.running).toBe(false);
+    expect(status.lastError).toContain('did not finish in time');
+    expect(recorded().filter((c) => c.startsWith('new-session'))).toHaveLength(1);
+  });
+});
+
 describe('whether the runner is up', () => {
   test('only a live runner process counts, not the tmux session that is still preparing its store', async () => {
     agent();

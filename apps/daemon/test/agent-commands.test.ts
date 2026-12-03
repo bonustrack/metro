@@ -1,0 +1,121 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { AgentOutputTooLarge, AgentTimeout, runAs } from '../src/agent-user/agent-async.ts';
+import { agentStatOf, direntsOf, realPathOf } from '../src/agent-user/agent-fs.ts';
+import { shAsSync } from '../src/agent-user/agent-sync.ts';
+import { copyIntoHome, moveHome, receiveHomeFile, removeHome, removeHomeFiles, sweepHome, writeHomeText } from '../src/agent-user/home-fs.ts';
+import { placePythonCommand } from '../src/agent-user/python-command.ts';
+import type { AgentUser } from '../src/agent-user/user.ts';
+
+const TOOLS = ['sh', 'bash', 'dash', 'env', 'cat', 'mkdir', 'mktemp', 'chmod', 'touch', 'mv', 'rm', 'dirname', 'realpath', 'head', 'tail', 'wc', 'tr', 'find', 'stat', 'test', 'kill', 'crontab', 'tmux', 'timeout', 'curl', 'printf'];
+const LIMITS = { timeoutMs: 10_000, outputMax: 1024 * 1024 };
+
+let dir = '';
+let home = '';
+let bin = '';
+let agent: AgentUser;
+let priorPath: string | undefined;
+
+function script(path: string, body: string): void {
+  writeFileSync(path, `#!/bin/sh\n${body}\n`);
+  chmodSync(path, 0o755);
+}
+
+const sudo = (body: string): void => {
+  script(join(bin, 'sudo'), body);
+};
+
+const ran = (): string[] => (existsSync(join(dir, 'ran')) ? readFileSync(join(dir, 'ran'), 'utf8').trim().split('\n') : []);
+
+beforeEach(() => {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'metro-agent-commands-')));
+  home = join(dir, 'home');
+  bin = join(dir, 'bin');
+  mkdirSync(join(home, '.local', 'bin'), { recursive: true });
+  mkdirSync(bin);
+  for (const tool of TOOLS) script(join(home, '.local', 'bin', tool), `echo ${tool} >> "${join(dir, 'ran')}"\nexit 99`);
+  sudo('[ "$1" = -n ] && [ "$2" = -u ] && [ "$3" = agent ] && [ "$4" = -- ] || exit 97\nshift 4\nexec "$@"');
+  agent = { name: 'agent', uid: process.getuid?.() ?? 1001, gid: process.getgid?.() ?? 1001, home };
+  priorPath = process.env.PATH;
+  process.env.PATH = `${bin}:${priorPath ?? '/usr/bin:/bin'}`;
+});
+
+afterEach(() => {
+  process.env.PATH = priorPath;
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("the daemon's own commands as the agent never run a program the agent put on its path", () => {
+  test('writing, moving and removing in the home', () => {
+    const note = join(home, 'notes', 'a.md');
+    writeHomeText(note, 'hi', 0o640, undefined, agent);
+    expect(readFileSync(note, 'utf8')).toBe('hi');
+    moveHome(note, join(home, 'b.md'), agent);
+    writeHomeText(join(home, 'c.md'), 'c', 0o600, undefined, agent);
+    removeHomeFiles([join(home, 'c.md')], agent);
+    removeHome(join(home, 'notes'), true, agent);
+    expect([existsSync(join(home, 'b.md')), existsSync(join(home, 'c.md')), existsSync(join(home, 'notes'))]).toEqual([true, false, false]);
+    expect(ran()).toEqual([]);
+  });
+
+  test('streaming a file in, sharing a file and sweeping old ones', async () => {
+    await receiveHomeFile(join(home, 'in', 'big.jsonl'), Readable.from([Buffer.from('{"a":1}\n')]), 0o600, agent);
+    expect(readFileSync(join(home, 'in', 'big.jsonl'), 'utf8')).toBe('{"a":1}\n');
+    expect(await copyIntoHome(join(home, 'in', 'big.jsonl'), join(home, 'out', 'copy.jsonl'), home, 1024, agent)).toBe(8);
+    expect(readFileSync(join(home, 'out', 'copy.jsonl'), 'utf8')).toBe('{"a":1}\n');
+    expect(await sweepHome(join(home, 'out'), 60, 60, agent)).toBe(0);
+    expect(ran()).toEqual([]);
+  });
+
+  test('the shared runners, and the python check that looks on the agent path with a shell named by its full path', async () => {
+    writeFileSync(join(dir, 'file.txt'), 'content');
+    expect(shAsSync(agent, 'cat -- "$1"', [join(dir, 'file.txt')], LIMITS).stdout.toString('utf8')).toBe('content');
+    expect((await runAs(agent, 'kill', ['-0', String(process.pid)], LIMITS)).status).toBe(0);
+    placePythonCommand(agent, '/bin/sh');
+    expect(ran()).toEqual([]);
+  });
+});
+
+describe('what the agent side answers is not trusted', () => {
+  test('a run that answers too much or never ends is cut, even one that ignores a polite stop', async () => {
+    sudo('head -c 2000000 /dev/zero');
+    expect(() => shAsSync(agent, 'true', [], { timeoutMs: 5_000, outputMax: 1024 })).toThrow(AgentOutputTooLarge);
+    await expect(runAs(agent, 'true', [], { timeoutMs: 5_000, outputMax: 1024 })).rejects.toThrow(AgentOutputTooLarge);
+    sudo('trap "" TERM\nsleep 30');
+    const started = Date.now();
+    expect(() => shAsSync(agent, 'true', [], { timeoutMs: 300, outputMax: 1024 })).toThrow(AgentTimeout);
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
+  test('a copied size it made up, or a sweep that never ends, is refused', async () => {
+    writeFileSync(join(dir, 'src.txt'), 'x');
+    for (const said of ['999999', '12abc', '', '-1']) {
+      sudo(`printf '%s' '${said}'`);
+      await expect(copyIntoHome(join(dir, 'src.txt'), join(home, 'copy.txt'), home, 1024, agent)).rejects.toThrow('could not be copied');
+    }
+    sudo('head -c 70000 /dev/zero');
+    await expect(copyIntoHome(join(dir, 'src.txt'), join(home, 'copy.txt'), home, 1024, agent)).rejects.toThrow('could not be copied');
+  });
+
+  test('a folder listing keeps only names that stay in the folder', () => {
+    const listing = Buffer.from(['f\tok.md', 'd\t..', 'd\t.', 'f\ta/b', 'f\t', 'x\tbad-kind', 'l\tlink', 'garbage', 'f\ttab\tname'].join('\0'));
+    expect(direntsOf(listing).map((e) => [e.name, e.isFile(), e.isDirectory(), e.isSymbolicLink()])).toEqual([
+      ['ok.md', true, false, false],
+      ['link', false, false, true],
+      ['tab\tname', true, false, false],
+    ]);
+  });
+
+  test('a stat and a real path are checked before use', () => {
+    const stat = agentStatOf('12 1790000000 81a4 regular file\n', '/home/agent/x');
+    expect([stat.size, stat.mtimeMs, stat.mode & 0o777, stat.isFile()]).toEqual([12, 1790000000000, 0o644, true]);
+    expect(agentStatOf('0 1790000000 11a4 fifo', '/home/agent/p').isFile()).toBe(false);
+    for (const out of ['', 'x 1 81a4 regular file', '12 1790000000 81a4 regular file; rm -rf /', '1 2 3'])
+      expect(() => agentStatOf(out, '/home/agent/x')).toThrow('will not use');
+    expect(realPathOf('/home/agent/x\n', '/home/agent/x')).toBe('/home/agent/x');
+    for (const out of ['relative/x\n', '/a\nb\n', '/a\0b', '']) expect(() => realPathOf(out, '/home/agent/x')).toThrow('will not use');
+  });
+});

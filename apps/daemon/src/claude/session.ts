@@ -204,7 +204,18 @@ async function launched(deps: SessionDeps, launch: [string, string[]]): Promise<
   }
 }
 
-export async function startSession(deps: SessionDeps = {}): Promise<SessionStatus> {
+let queue: Promise<unknown> = Promise.resolve();
+
+function serial<T>(run: () => Promise<T>): Promise<T> {
+  const next = queue.then(run, run);
+  queue = next.then(
+    () => null,
+    () => null,
+  );
+  return next;
+}
+
+async function start(deps: SessionDeps): Promise<SessionStatus> {
   const status = await sessionStatus(deps);
   if (status.running) return status;
   if (status.blocked !== null) throw new ApiError(`Cannot start the session: ${status.blocked}`, 409);
@@ -218,10 +229,14 @@ export async function startSession(deps: SessionDeps = {}): Promise<SessionStatu
   return sessionStatus(deps);
 }
 
-export async function stopSession(deps: SessionDeps = {}, cancelActive = false): Promise<SessionStatus> {
+async function stop(deps: SessionDeps, cancelActive: boolean): Promise<SessionStatus> {
   if (!(await stopSdkRunner(sessionHome(deps), cancelActive))) await tmuxOk(deps, ['kill-session', '-t', SESSION_NAME]);
   return sessionStatus(deps);
 }
+
+export const startSession = (deps: SessionDeps = {}): Promise<SessionStatus> => serial(() => start(deps));
+
+export const stopSession = (deps: SessionDeps = {}, cancelActive = false): Promise<SessionStatus> => serial(() => stop(deps, cancelActive));
 
 export const runnerAlive = (deps: SessionDeps = {}): boolean => sdkAlive(readAgentActivity(sessionHome(deps)));
 
@@ -313,7 +328,7 @@ async function leftAlone(deps: SessionDeps, r: Resolved, found: Situation): Prom
   return null;
 }
 
-export async function ensureSession(deps: SessionDeps = {}): Promise<Ensured> {
+async function ensure(deps: SessionDeps): Promise<Ensured> {
   const r = resolved(deps);
   if (!autostartEnabled(r.agents)) return 'off';
   const found = await situation(deps, r);
@@ -323,11 +338,13 @@ export async function ensureSession(deps: SessionDeps = {}): Promise<Ensured> {
   if (held !== null) return held;
   if (found === 'stale') {
     log.info({ was: startedVersion(r.agents), now: r.version }, 'claude-session: restarting the session an older metro started, so the new hooks and flags load');
-    await stopSession(deps);
+    await stop(deps, false);
   }
-  await startSession(deps);
+  await start(deps);
   return found === 'stale' ? 'restarted' : 'started';
 }
+
+export const ensureSession = (deps: SessionDeps = {}): Promise<Ensured> => serial(() => ensure(deps));
 
 let watcher: ReturnType<typeof setInterval> | null = null;
 
