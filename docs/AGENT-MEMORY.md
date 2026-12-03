@@ -321,8 +321,8 @@ the memory on the box went:
 - **The move of the old auto-memory folder**: `agent-memory/old-folder.ts`, `routine-lock.ts`, most of
   `move.ts`, the session switch (`claude/session-switch.ts`, `switchStep`, the owed start) and the session
   hold (`claude/session-hold.ts`, `MEMORY_MOVING`, the chat 503 `CHAT_HELD`), and the agent-side reader
-  only the move used (`agent-user/agent-tree.ts`, `agent-runtime.ts`, and the move's helpers in
-  `agent-async.ts`). Nothing reads the old folder's notes any more; the box only checks whether it holds
+  only the move used (`agent-user/agent-tree.ts` and the move's helpers in `agent-async.ts`;
+  `agent-runtime.ts` stays, #508 picks tmux with it). Nothing reads the old folder's notes any more; the box only checks whether it holds
   any file (below).
 - **The not-moved modes**: the runner and every chat run Claude Code with
   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` always (`AUTO_MEMORY_OFF`). The daemon passes `METRO_MEMORY_COPY`
