@@ -1,4 +1,4 @@
-import { type MemoryFile } from '@metro-labs/client/api/claude';
+import type { MemoryFile } from '../lib/agent-memory.js';
 import { plainTitle } from '../lib/routine-words.js';
 
 export interface MemoryFolder {

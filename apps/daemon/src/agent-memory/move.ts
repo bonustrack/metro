@@ -23,7 +23,7 @@ function realHome(home: string): string {
   }
 }
 
-export const homeProject = (home: string): string => realHome(home).replace(/[^A-Za-z0-9]/g, '-');
+const homeProject = (home: string): string => realHome(home).replace(/[^A-Za-z0-9]/g, '-');
 
 export class MemoryMove {
   private record: MoveRecord;

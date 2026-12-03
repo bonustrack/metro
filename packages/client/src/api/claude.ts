@@ -39,16 +39,6 @@ export interface TranscriptPage {
   next: number | null;
 }
 
-export interface MemoryFile {
-  name: string;
-  modifiedAt: string;
-}
-
-export interface MemoryListing {
-  files: MemoryFile[];
-  index: string | null;
-}
-
 const base = (): string => `${daemonBase()}/api/claude`;
 const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
 const unexpected = (): Error => new Error('Metro returned an unexpected response.');
@@ -181,47 +171,6 @@ export async function deleteClaudeSession(project: string, id: string): Promise<
     base: base(),
     path: `/sessions/${id}?project=${encodeURIComponent(project)}`,
     method: 'DELETE',
-  });
-}
-
-export async function fetchMemory(project: string): Promise<MemoryListing> {
-  const body = await call({ base: base(), path: `/memory?project=${encodeURIComponent(project)}`, method: 'GET' });
-  if (!isRecord(body)) throw unexpected();
-  const files = Array.isArray(body.files)
-    ? body.files.flatMap((f: unknown) =>
-        isRecord(f) && typeof f.name === 'string'
-          ? [{ name: f.name, modifiedAt: filled(f.modifiedAt) ?? '' }]
-          : [],
-      )
-    : [];
-  return { files, index: filled(body.index) };
-}
-
-export async function fetchMemoryFile(project: string, name: string): Promise<string> {
-  const body = await call({
-    base: base(),
-    path: `/memory/${encodeURIComponent(name)}?project=${encodeURIComponent(project)}`,
-    method: 'GET',
-  });
-  if (!isRecord(body) || typeof body.content !== 'string') throw unexpected();
-  return body.content;
-}
-
-export async function deleteMemoryFile(project: string, name: string): Promise<void> {
-  await call({
-    base: base(),
-    path: `/memory/${encodeURIComponent(name)}?project=${encodeURIComponent(project)}`,
-    method: 'DELETE',
-  });
-}
-
-export async function saveMemoryFile(project: string, name: string, content: string, modifiedAt?: string): Promise<void> {
-  await call({
-    base: base(),
-    path: `/memory/${encodeURIComponent(name)}?project=${encodeURIComponent(project)}`,
-    method: 'PUT',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(modifiedAt === undefined ? { text: content } : { text: content, modifiedAt }),
   });
 }
 

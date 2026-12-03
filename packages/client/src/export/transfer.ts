@@ -1,19 +1,10 @@
 import { isRecord, recordOf } from '../read.js';
-import {
-  type ClaudeProject,
-  fetchClaudeProjects,
-  fetchClaudeSessions,
-  fetchMemory,
-  fetchMemoryFile,
-  fetchSessionFile,
-  saveMemoryFile,
-  saveSessionFile,
-} from '../api/claude.js';
+import { type ClaudeProject, fetchClaudeProjects, fetchClaudeSessions, fetchSessionFile, saveSessionFile } from '../api/claude.js';
 import { fetchBundle, restoreBundle } from '../api/bundle.js';
 import type { RefusedSkill } from '../api/box-skills.js';
 import { applyOrgSkills, gatherOrgSkills } from './org-skills.js';
-import { applyMovedMemory, memoryMoved, type MemoryLanded, type RefusedNote } from './agent-memory.js';
-import type { PackedChannel, PackedMemory, PackedSession, Payload, Section } from './pack.js';
+import { gatherAgentMemory, landAgentMemory, type RefusedNote } from './agent-memory.js';
+import type { PackedChannel, PackedSession, Payload, Section } from './pack.js';
 
 export type Mode = 'append' | 'overwrite';
 
@@ -41,25 +32,6 @@ function channelsOf(stations: unknown[]): PackedChannel[] {
   });
 }
 
-const INDEX = 'MEMORY.md';
-
-async function gatherMemory(): Promise<PackedMemory[]> {
-  const projects = await fetchClaudeProjects();
-  const out: PackedMemory[] = [];
-  for (const project of projects) {
-    const listing = await fetchMemory(project.id);
-    if (listing.index !== null) out.push({ project: project.id, name: INDEX, text: listing.index });
-    for (const file of listing.files)
-      out.push({ project: project.id, name: file.name, text: await fetchMemoryFile(project.id, file.name), ...(file.modifiedAt === '' ? {} : { modifiedAt: file.modifiedAt }) });
-  }
-  return out;
-}
-
-async function memoryNames(project: string): Promise<Set<string>> {
-  const listing = await fetchMemory(project);
-  return new Set([...listing.files.map((f) => f.name), ...(listing.index === null ? [] : [INDEX])]);
-}
-
 const SESSION_BYTES_MAX = 512 * 1024 * 1024;
 
 async function gatherSessions(leftOut: string[]): Promise<PackedSession[]> {
@@ -79,7 +51,7 @@ const picked = <T>(sections: Set<Section>, section: Section, items: T[] | undefi
 async function gatherClaude(sections: Set<Section>, leftOut: string[], home: SkillHome): Promise<Pick<Payload, 'skills' | 'memory' | 'sessions'>> {
   const out: Pick<Payload, 'skills' | 'memory' | 'sessions'> = {};
   if (sections.has('skills')) out.skills = await gatherOrgSkills(home.agent);
-  if (sections.has('memory')) out.memory = await gatherMemory();
+  if (sections.has('memory')) out.memory = await gatherAgentMemory(home.agent);
   if (sections.has('sessions')) out.sessions = await gatherSessions(leftOut);
   return out;
 }
@@ -158,25 +130,12 @@ async function applyPlaced<F extends { project: string }>(
   return { written, skipped };
 }
 
-const applyMemory = (files: PackedMemory[], mode: Mode, known: string[]): Promise<{ written: number; skipped: number }> =>
-  applyPlaced(files, mode, known, {
-    key: (file) => file.name,
-    present: (project) => memoryNames(project),
-    write: (project, file) => saveMemoryFile(project, file.name, file.text, file.modifiedAt),
-  });
-
 const applySessions = (files: PackedSession[], mode: Mode, known: string[]): Promise<{ written: number; skipped: number }> =>
   applyPlaced(files, mode, known, {
     key: (file) => file.id,
     present: async (project, exists) => new Set(exists ? (await fetchClaudeSessions(project)).map((s) => s.id) : []),
     write: (project, file) => saveSessionFile(project, file.id, file.text),
   });
-
-async function landMemory(files: PackedMemory[], mode: Mode, agent: string, known: () => Promise<ClaudeProject[]>): Promise<MemoryLanded> {
-  if (files.length === 0) return { written: 0, skipped: 0, refused: [] };
-  if (await memoryMoved(agent)) return applyMovedMemory(agent, files, mode, (await known()).find((project) => project.memoryMoved)?.id ?? null);
-  return { ...(await applyMemory(files, mode, (await known()).map((project) => project.id))), refused: [] };
-}
 
 export async function applyPayload(
   payload: Payload,
@@ -190,7 +149,7 @@ export async function applyPayload(
   const transcripts = picked(sections, 'sessions', payload.sessions);
   let projects: Promise<ClaudeProject[]> | null = null;
   const known = (): Promise<ClaudeProject[]> => (projects ??= fetchClaudeProjects());
-  const memory = await landMemory(picked(sections, 'memory', payload.memory), mode, home.agent, known);
+  const memory = await landAgentMemory(home.agent, picked(sections, 'memory', payload.memory), mode, async () => (await known()).find((project) => project.memoryMoved)?.id ?? null);
   const sessions = await applySessions(transcripts, mode, transcripts.length === 0 ? [] : (await known()).map((project) => project.id));
   return {
     ...stations,

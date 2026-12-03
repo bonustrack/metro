@@ -35,7 +35,7 @@ export interface MoveRecord {
   folder: string | null;
 }
 
-export const NOT_MOVED: MoveRecord = { moved: false, movedAt: null, folder: null };
+const NOT_MOVED: MoveRecord = { moved: false, movedAt: null, folder: null };
 
 const whole = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
 const text = (value: unknown): value is string => typeof value === 'string';

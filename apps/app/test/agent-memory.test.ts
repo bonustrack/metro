@@ -16,11 +16,11 @@ const note = (path: string, extra: Partial<MemoryNote> = {}): MemoryNote => ({
 const memory = (notes: MemoryNote[]): AgentMemory => ({ moved: true, notes, usage: null, notMoved: [] });
 
 describe('which memory the page shows', () => {
-  test('nothing until api.metro.box answers, then its notes once the memory moved, else the box', () => {
+  test('nothing until api.metro.box answers, then its notes once Metro set the memory up, else that it is not set up yet', () => {
     expect(memoryHome(undefined, false)).toBe('pending');
     expect(memoryHome(undefined, true)).toBe('failed');
     expect(memoryHome(memory([]), false)).toBe('moved');
-    expect(memoryHome({ moved: false, notes: [], usage: null, notMoved: [] }, true)).toBe('box');
+    expect(memoryHome({ moved: false, notes: [], usage: null, notMoved: [] }, true)).toBe('missing');
   });
 
   test('moved notes keep the memory address, so an old box link opens the same note', () => {
