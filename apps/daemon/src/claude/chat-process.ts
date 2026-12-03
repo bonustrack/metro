@@ -5,8 +5,10 @@ import { agentUserMissing, asAgent } from '../agent-user/user.js';
 import { RUNNING_MAX, type ChatPids, type ChatSignal } from '../chat/turns.js';
 import { inSessionScope, sessionMemoryLimit, type ScopeHost } from './memory.js';
 import { metroCli } from './session.js';
+import { sessionHold } from './session-hold.js';
 
 export const AGENT_USER_MISSING = 'This box has no agent user to answer chats, so nothing runs. Reinstall Metro on this box, then try again.';
+export const CHAT_HELD = "Metro is moving this agent's memory to metro.box. Send your message again in a minute.";
 
 const MIB = 1024 * 1024;
 const CHAT_FLOOR = 512 * MIB;
@@ -20,6 +22,7 @@ export function chatCommand(host?: ScopeHost): [string, string[]] {
 
 export function spawnChatTurn(missing: () => boolean = agentUserMissing): ChildProcessWithoutNullStreams {
   if (missing()) throw new ApiError(AGENT_USER_MISSING, 503);
+  if (sessionHold() !== null) throw new ApiError(CHAT_HELD, 503);
   return spawn(...chatCommand(), { stdio: ['pipe', 'pipe', 'pipe'], cwd: '/' });
 }
 

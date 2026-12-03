@@ -33,6 +33,7 @@ export interface SessionApis {
   enrollApi?: EnrollApiDeps;
   chatApi?: ChatApiDeps;
   mode?: () => ModeInfo;
+  memoryEndpoint?: (req: IncomingMessage, res: ServerResponse) => boolean;
 }
 
 const when = <T>(dep: T | undefined, run: (dep: T) => boolean): (() => boolean)[] =>

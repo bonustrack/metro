@@ -18,6 +18,7 @@ import { completedCommand, SessionWatch, startedCommand, uuidsOf } from './sessi
 import { TaskRecovery } from './task-recovery.js';
 import { METRO_SERVER, type MetroTools } from './tool-proxy.js';
 import { debugFailure, failureSummary, SessionError, StartupDiagnostics } from './errors.js';
+import { appended, memoryDirectories, memoryEnv, memorySection } from './memory.js';
 
 const STARTUP_WAIT = 'CLAUDE_CODE_MCP_STARTUP_WAIT_MS';
 export const COMPACT_AT = 80_000;
@@ -44,11 +45,11 @@ export function runnerOptions(cfg: RunnerConfig, tools: MetroTools, canUseTool: 
   return {
     ...(cfg.model === null ? {} : { model: cfg.model }),
     cwd: cfg.cwd,
-    env: runnerEnv(env),
+    env: { ...runnerEnv(env), ...memoryEnv(cfg.memory) },
     ...(cfg.claude === null ? {} : { pathToClaudeCodeExecutable: cfg.claude }),
     settingSources: ['user', 'project', 'local'],
-    additionalDirectories: skillDirectories(cfg.claudeDir),
-    systemPrompt: { type: 'preset', preset: 'claude_code', append: cfg.prompt === null ? FRONT_RULES : `${cfg.prompt}\n\n${FRONT_RULES}` },
+    additionalDirectories: [...skillDirectories(cfg.claudeDir), ...memoryDirectories(cfg.memory)],
+    systemPrompt: { type: 'preset', preset: 'claude_code', append: appended([cfg.prompt, memorySection(cfg.memory), FRONT_RULES]) },
     mcpServers: { [METRO_SERVER]: tools.config },
     permissionMode: cfg.permissionMode,
     allowDangerouslySkipPermissions: cfg.permissionMode === 'bypassPermissions',

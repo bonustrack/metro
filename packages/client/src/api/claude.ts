@@ -9,6 +9,7 @@ export interface ClaudeProject {
   cwd: string | null;
   sessions: number;
   lastActiveAt: string | null;
+  memoryMoved: boolean;
 }
 
 export interface ClaudeSession {
@@ -59,6 +60,7 @@ function toProject(v: unknown): ClaudeProject | null {
     cwd: filled(v.cwd),
     sessions: num(v.sessions),
     lastActiveAt: filled(v.lastActiveAt),
+    memoryMoved: v.memoryMoved === true,
   };
 }
 

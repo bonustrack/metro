@@ -6,6 +6,7 @@ import { Button } from '@stage-labs/kit/react-native/button';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { countOf, openMetroFile, parseMetroFile, SECTION_LABELS, sectionsIn, type Payload, type Section } from '@metro-labs/client/export/pack';
 import { refusedWords } from '@metro-labs/client/export/org-skills';
+import { refusedNotesWords } from '@metro-labs/client/export/agent-memory';
 import { applyPayload, type Applied, type Mode, type SkillHome } from '@metro-labs/client/export/transfer';
 import { Choice } from './Choice.js';
 import { FormField } from './FormField.js';
@@ -210,8 +211,8 @@ function Steps({ state }: { state: ImportState }): ReactNode {
 }
 
 function Refused({ done }: { done: Applied | null }): ReactNode {
-  const words = done === null ? null : refusedWords(done.refused);
-  return words === null ? null : <Text size="md" color="danger">{words}</Text>;
+  const words = done === null ? [] : [refusedWords(done.refused), refusedNotesWords(done.refusedNotes)].filter((line): line is string => line !== null);
+  return words.length === 0 ? null : <Text size="md" color="danger">{words.join(' ')}</Text>;
 }
 
 export function ImportSection({ agent, home }: { agent: Portable; home: SkillHome }): ReactNode {

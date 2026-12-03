@@ -4,8 +4,11 @@ import { join } from 'node:path';
 import { prepareRunner } from './agent.js';
 import { runChild } from './child.js';
 import { headlessEnv } from './claude-env.js';
+import { localAgent } from './local.js';
 import { takeLock } from './lock.js';
+import { memoryCaller, memoryMode, movedRoutineArgs, movedRoutineEnv, settleThroughMetro, type MemoryMode } from './memory-moved.js';
 import { systemPrompt } from './route.js';
+import { localUrl } from './runtime.js';
 
 export const MEMORY_FOLDERS = [
   'entities/people',
@@ -115,13 +118,15 @@ function listed(files: Transcript[]): string[] {
   return rest > 0 ? [...shown, `- and ${String(rest)} more, older (Glob lists them newest first)`] : shown;
 }
 
-export function routinePrompt(now: Date, since: Date, paths: MemoryPaths, files: Transcript[]): string {
+const MOVED_FOLDER = 'It is a read-only copy Metro keeps: read it with Read, Grep and Glob, and save every change with the memory tools (mcp__metro__memory_write, mcp__metro__memory_edit, mcp__metro__memory_move, mcp__metro__memory_delete), paths relative to that folder.';
+
+export function routinePrompt(now: Date, since: Date, paths: MemoryPaths, files: Transcript[], moved = false): string {
   const week = previousWeek(now);
   const weekday = now.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
   return [
     `Daily memory routine. This is the scheduled, unattended run of the memory-routine job. Now: ${now.toISOString()}, a ${weekday} (UTC). Last run: ${since.toISOString()}.`,
     `Read the memory skill at ${paths.skill} and follow its daily routine. Its rules decide what to save in this run.`,
-    `Memory folder: ${paths.memory}`,
+    moved ? `Memory folder: ${paths.memory}. ${MOVED_FOLDER}` : `Memory folder: ${paths.memory}`,
     'Claude Code transcripts changed since the last run, newest first:',
     ...listed(files),
     `Daily notes: one per UTC day with activity since the last run (yesterday was ${dayOf(new Date(now.getTime() - DAY_MS))}).`,
@@ -153,13 +158,19 @@ export const routineEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({ ...e
 
 const frontmatter = (text: string): string => (text.startsWith('---\n') ? text.slice(4, text.indexOf('\n---', 4)) : '');
 
-export function settleWorkstreams(memory: string): string[] {
+export function finishedWorkstreams(memory: string): string[] {
   const active = join(memory, 'workstreams', 'active');
   const done = join(memory, 'workstreams', 'completed');
   if (!existsSync(active)) return [];
-  const moved = readdirSync(active).filter(
+  return readdirSync(active).filter(
     (name) => name.endsWith('.md') && !existsSync(join(done, name)) && FINISHED.test(frontmatter(readFileSync(join(active, name), 'utf8'))),
   );
+}
+
+export function settleWorkstreams(memory: string): string[] {
+  const active = join(memory, 'workstreams', 'active');
+  const done = join(memory, 'workstreams', 'completed');
+  const moved = finishedWorkstreams(memory);
   if (moved.length === 0) return [];
   mkdirSync(done, { recursive: true });
   for (const name of moved) renameSync(join(active, name), join(done, name));
@@ -192,29 +203,60 @@ function windowStart(state: string, now: Date): Date {
   return new Date(Math.max(last, floor));
 }
 
-async function digest(paths: MemoryPaths, now: Date): Promise<number> {
-  const since = windowStart(paths.state, now);
-  const files = changedTranscripts(join(paths.claude, 'projects'), since.getTime());
+interface Mode {
+  mode: MemoryMode;
+  key: string;
+  base: string;
+}
+
+async function settle(paths: MemoryPaths, mode: Mode): Promise<string[]> {
+  if (!mode.mode.moved) return settleWorkstreams(paths.memory);
+  return settleThroughMetro(paths.memory, finishedWorkstreams(paths.memory), memoryCaller(mode.base, mode.key));
+}
+
+async function launch(paths: MemoryPaths, prompt: string, mode: Mode): Promise<number> {
+  const { claude } = prepareRunner({ log: say });
+  const env = routineEnv(await headlessEnv(claude, 'metro memory'));
+  if (mode.mode.moved) return runChild(claude, movedRoutineArgs(prompt, mode.base, systemPrompt()), movedRoutineEnv(env, mode.key), { timeoutMs: TIMEOUT_MS });
+  return runChild(claude, routineArgs(prompt, paths.memory, systemPrompt()), env, { timeoutMs: TIMEOUT_MS });
+}
+
+async function digest(found: MemoryPaths, now: Date, base: string): Promise<number> {
+  const since = windowStart(found.state, now);
+  const files = changedTranscripts(join(found.claude, 'projects'), since.getTime());
   if (files.length === 0) {
     say(`skipped: no activity since ${since.toISOString()}`);
     return 0;
   }
-  say(`${String(files.length)} transcripts changed since ${since.toISOString()}, memory in ${paths.memory}`);
-  for (const folder of MEMORY_FOLDERS) mkdirSync(join(paths.memory, folder), { recursive: true });
-  const prompt = routinePrompt(now, since, paths, files);
-  const { claude } = prepareRunner({ log: say });
-  const env = routineEnv(await headlessEnv(claude, 'metro memory'));
-  const code = await runChild(claude, routineArgs(prompt, paths.memory, systemPrompt()), env, { timeoutMs: TIMEOUT_MS });
+  const mode = await modeOf(base);
+  if (typeof mode === 'string') {
+    say(mode);
+    return 0;
+  }
+  const paths = mode.mode.moved && mode.mode.dir !== null ? { ...found, memory: mode.mode.dir } : found;
+  say(`${String(files.length)} transcripts changed since ${since.toISOString()}, memory in ${paths.memory}${mode.mode.moved ? ', kept by Metro' : ''}`);
+  if (!mode.mode.moved) for (const folder of MEMORY_FOLDERS) mkdirSync(join(paths.memory, folder), { recursive: true });
+  const code = await launch(paths, routinePrompt(now, since, paths, files, mode.mode.moved), mode);
   if (code === 0) {
     writeFileSync(paths.state, `${JSON.stringify({ lastRun: now.toISOString() })}\n`);
-    const moved = settleWorkstreams(paths.memory);
+    const moved = await settle(paths, mode);
     if (moved.length > 0) say(`moved to workstreams/completed: ${moved.join(', ')}`);
   }
   say(`done (exit ${String(code)})`);
   return code;
 }
 
-export async function memoryRoutine(paths = memoryPaths(), now = new Date()): Promise<number> {
+const NO_KEY = "skipped: this machine's agent file has no agent key, so the routine cannot ask Metro where memory lives; it runs again next time";
+const NO_ANSWER = 'skipped: Metro does not answer on this machine, so the routine cannot tell where memory lives; it runs again next time';
+
+async function modeOf(base: string): Promise<Mode | string> {
+  const key = localAgent()?.key ?? null;
+  if (key === null) return NO_KEY;
+  const mode = await memoryMode(base, key);
+  return mode === null ? NO_ANSWER : { mode, key, base };
+}
+
+export async function memoryRoutine(paths = memoryPaths(), now = new Date(), base = localUrl()): Promise<number> {
   if (!existsSync(paths.skill)) {
     say(`skipped: no memory skill at ${paths.skill}`);
     return 0;
@@ -224,7 +266,7 @@ export async function memoryRoutine(paths = memoryPaths(), now = new Date()): Pr
     return 0;
   }
   try {
-    return await digest(paths, now);
+    return await digest(paths, now, base);
   } finally {
     rmSync(paths.lock, { force: true });
   }

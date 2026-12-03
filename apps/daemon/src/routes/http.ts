@@ -319,6 +319,7 @@ function handleEarlyRoutes(req: IncomingMessage, res: ServerResponse, apis: Sess
   if (handleHealth(req, res)) return true;
   if (apis.gateway?.(req, res) === true) return true;
   if (apis.mode !== undefined && handleModeRequest(req, res, apis.mode)) return true;
+  if (apis.memoryEndpoint?.(req, res) === true) return true;
   return handleSessionApis(req, res, apis);
 }
 

@@ -6,6 +6,7 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { isRecord } from '@metro-labs/core/is-record';
 import { removeHome, writeHomeText } from '../agent-user/home-fs.js';
 import { agentUser } from '../agent-user/user.js';
+import { agentMemory } from '../agent-memory/agent-memory.js';
 
 export const PROJECT_RE = /^[A-Za-z0-9._-]{1,200}$/;
 export const SESSION_RE = /^[A-Za-z0-9][A-Za-z0-9-]{7,63}$/;
@@ -73,6 +74,7 @@ export interface ClaudeProject {
   sessions: number;
   lastActiveAt: string | null;
   hasMemory: boolean;
+  memoryMoved?: true;
 }
 
 const SHOWN = (): boolean => false;
@@ -111,7 +113,8 @@ export function listClaudeProjects(dir = claudeDir(), hidden: (id: string) => bo
         cwd: newest === undefined ? null : cwdOf(join(path, newest.name)),
         sessions: files.length,
         lastActiveAt: newest === undefined ? null : new Date(newest.mtime).toISOString(),
-        hasMemory: existsSync(join(path, 'memory')),
+        hasMemory: existsSync(join(path, 'memory')) || movedCopy(entry.name) !== null,
+        ...(movedCopy(entry.name) === null ? {} : { memoryMoved: true as const }),
       };
     })
     .sort((a, b) => (b.lastActiveAt ?? '').localeCompare(a.lastActiveAt ?? ''));
@@ -286,8 +289,19 @@ export interface MemoryListing {
   index: string | null;
 }
 
+export const MEMORY_ON_METRO = "This agent's memory lives on metro.box now: change it on the agent's Memory page there.";
+
+function movedCopy(project: string): string | null {
+  const memory = agentMemory();
+  return memory !== null && memory.project() === project ? memory.copyDir() : null;
+}
+
 function memoryDir(project: string, dir: string): string {
-  return join(projectDir(project, dir), 'memory');
+  return movedCopy(safeName(project, PROJECT_RE, 'Claude project id')) ?? join(projectDir(project, dir), 'memory');
+}
+
+function refuseMoved(project: string): void {
+  if (movedCopy(project) !== null) throw new ApiError(MEMORY_ON_METRO, 409);
 }
 
 function readCapped(path: string): string {
@@ -338,6 +352,7 @@ const stampOf = (raw: string | undefined): Date | null => {
 };
 
 export function writeMemoryFile(project: string, name: string, text: string, dir = claudeDir(), modifiedAt?: string): MemoryFile {
+  refuseMoved(project);
   if (text.trim() === '') throw new ApiError('a memory file cannot be empty', 400);
   if (Buffer.byteLength(text, 'utf8') > MEMORY_MAX)
     throw new ApiError(`a memory file is at most ${String(MEMORY_MAX)} bytes`, 400);
@@ -348,6 +363,7 @@ export function writeMemoryFile(project: string, name: string, text: string, dir
 }
 
 export function deleteMemoryFile(project: string, name: string, dir = claudeDir()): string {
+  refuseMoved(project);
   const path = memoryPath(project, name, dir);
   if (!existsSync(path)) throw new ApiError('no such memory file', 404);
   removeHome(path);

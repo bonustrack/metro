@@ -14,6 +14,7 @@ import type { RunnerConfig } from './config.js';
 import { allowedOnly, unpinnedEnv } from './runner.js';
 import { projectFolder } from './session-store.js';
 import { CHAT_SERVER, chatServer, SHARE_TOOL, type SharedFile } from './share-file.js';
+import { appended, memoryDirectories, memoryEnv, memorySection } from './memory.js';
 
 const CHAT_RULES = `You are talking with members of your organization in a chat on metro.box, Metro's web app. This chat is its own session, separate from your chat networks.
 - Answer here, directly, in Markdown. The person sees your text and your tool calls as you work. Use your tools here, and for long, parallel or deep work start subagents (the Agent tool); start several in one message to run them in parallel. In this chat they always run in the foreground: your reply waits for them, and the person sees each one's progress and result here.
@@ -54,11 +55,11 @@ export function chatOptions(cfg: RunnerConfig, resume: string | null, canUseTool
   return {
     ...(cfg.model === null ? {} : { model: cfg.model }),
     cwd: cfg.cwd,
-    env: chatEnv(env),
+    env: { ...chatEnv(env), ...memoryEnv(cfg.memory) },
     ...(cfg.claude === null ? {} : { pathToClaudeCodeExecutable: cfg.claude }),
     settingSources: ['user', 'project', 'local'],
-    additionalDirectories: skillDirectories(cfg.claudeDir),
-    systemPrompt: { type: 'preset', preset: 'claude_code', append: cfg.prompt === null ? CHAT_RULES : `${cfg.prompt}\n\n${CHAT_RULES}` },
+    additionalDirectories: [...skillDirectories(cfg.claudeDir), ...memoryDirectories(cfg.memory)],
+    systemPrompt: { type: 'preset', preset: 'claude_code', append: appended([cfg.prompt, memorySection(cfg.memory), CHAT_RULES]) },
     mcpServers: chat === null ? { metro } : { metro, [CHAT_SERVER]: chat },
     ...(chat === null ? {} : { allowedTools: [SHARE_TOOL] }),
     disallowedTools: BLOCKING_TOOLS,

@@ -41,7 +41,7 @@ function cron(initial: string, timers: unknown[] = [], unreadable = false): Runn
   };
 }
 
-const deps = (runner: Runner): Parameters<typeof ensureMemoryJob>[1] => ({ user, runner, cli: CLI, port: '8420' });
+const deps = (runner: Runner, moved = false): Parameters<typeof ensureMemoryJob>[1] => ({ user, runner, cli: CLI, port: '8420', moved });
 
 describe('the daily memory job on a box', () => {
   test('is added once at the end of the crontab, at 00:00 and 12:00, after the settings and the jobs already there, with its launcher and the memory skill', () => {
@@ -95,6 +95,34 @@ describe('the daily memory job on a box', () => {
     }
   });
 
+  test("once the memory moved to Metro, an own job that writes the old memory folder is kept as a comment and Metro's routine runs", () => {
+    const folder = `${home}/.claude/projects/-home-agent/memory`;
+    const writer = `30 2 * * * cd /home/agent && claude -p "tidy the notes" --add-dir ${folder}`;
+    const shell = '0 1 * * * /bin/bash /home/agent/bin/memory-upkeep.sh';
+    const unrelated = '*/10 * * * * free -m >> /home/agent/logs/memory.log';
+    const initial = `*/5 * * * * /home/agent/check.sh\n${writer}\n${shell}\n${unrelated}\n`;
+    const runner = cron(initial);
+    expect(ensureMemoryJob(true, deps(runner)).state).toBe('own');
+    expect(runner.writes()).toBe(0);
+    const moved = { ...deps(runner, true), oldFolder: folder };
+    expect(ensureMemoryJob(true, moved)).toEqual({ state: 'scheduled', job: null });
+    const line = cronLine(user);
+    const taken = `*/5 * * * * /home/agent/check.sh\n# replaced by memory-routine: ${writer}\n${shell}\n${unrelated}\n# metro memory routine: begin\n${line}\n# metro memory routine: end\n`;
+    expect(runner.tab()).toBe(taken);
+    expect(existsSync(launcherPath(user))).toBe(true);
+    expect(ensureMemoryJob(true, moved)).toEqual({ state: 'scheduled', job: null });
+    expect(runner.writes()).toBe(1);
+    expect(runner.tab()).toBe(taken);
+    expect(ensureMemoryJob(false, moved)).toEqual({ state: 'off', job: null });
+    expect(runner.tab()).toBe(initial);
+  });
+
+  test('a moved agent with an unreadable crontab is never rewritten either', () => {
+    const runner = cron('0 1 * * * /bin/bash /home/agent/bin/memory-upkeep.sh\n', [], true);
+    expect(() => ensureMemoryJob(true, deps(runner, true))).toThrow(/could not read the crontab of agent/);
+    expect(runner.writes()).toBe(0);
+  });
+
   test('a crontab that cannot be read is never rewritten', () => {
     const runner = cron('0 3 * * * /home/agent/backup.sh\n', [], true);
     expect(() => ensureMemoryJob(true, deps(runner))).toThrow(/could not read the crontab of agent/);
@@ -124,6 +152,10 @@ describe('the daily memory job on a box', () => {
     };
     expect(ensureMemoryJob(true, deps(runner))).toEqual({ state: 'own', job: 'memory-daily' });
     expect(runner.writes()).toBe(0);
+    expect(ensureMemoryJob(true, deps(runner, true))).toEqual({ state: 'scheduled', job: null });
+    expect(runner.tab()).toBe(`# metro memory routine: begin\n${cronLine(user)}\n# metro memory routine: end\n`);
+    ensureMemoryJob(true, deps(runner, true));
+    expect(runner.writes()).toBe(1);
   });
 
   test('does nothing without the agent user or the metro command', () => {

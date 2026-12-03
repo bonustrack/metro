@@ -12,6 +12,7 @@ import { memoryJobStatus, type MemoryJob } from './memory-routine.js';
 import { cliPackageDir, hooksDir, skillsDir } from './cli-files.js';
 import { hasMetroGuard, withMetroHooks } from './hooks.js';
 import { readSetupState, writeSetupState } from './setup-state.js';
+import { agentMemory } from '../agent-memory/agent-memory.js';
 
 export const PRIVACY_ENV: Record<string, string> = {
   DISABLE_TELEMETRY: '1',
@@ -169,7 +170,7 @@ const PRIOR_STAGE: ReadonlySet<string> = new Set([
   'f3901d8a4537441b1d7fe8e4073322a97b779472df6b4a8e0f2091ab5ab0ae09',
   'af22c346df478fd249cc6931d4cf1dab4e091682e422f1bd27af0a08781e189d',
 ]);
-const PRIOR_MEMORY: ReadonlySet<string> = new Set(['08795399635c8cdec2b50cb4e336f89ae880f3997ae52560ef647a9cdc8f1b08']);
+const PRIOR_MEMORY: ReadonlySet<string> = new Set(['08795399635c8cdec2b50cb4e336f89ae880f3997ae52560ef647a9cdc8f1b08', '1a332c8163b2267908ff8bbb91a23c7e4c0671f0191a6df381c3658c588240e1']);
 
 interface ShippedSkill {
   name: string;
@@ -233,11 +234,14 @@ const MODELS_KEYS = new Set(['availableModels', 'enforceAvailableModels']);
 const withoutMetroModels = (settings: Record<string, unknown>, metroWrote: boolean): Record<string, unknown> =>
   metroWrote ? Object.fromEntries(Object.entries(settings).filter(([key]) => !MODELS_KEYS.has(key))) : settings;
 
+export const withMemoryOff = (settings: Record<string, unknown>, moved: boolean): Record<string, unknown> =>
+  moved ? { ...settings, autoMemoryEnabled: false } : settings;
+
 function applySettings(dir: string, agents: string, privacy: boolean, hooks: string | null): SettingsApplied {
   const metroModels = readSetupState(agents).modelsByMetro === true;
   let guard = false;
   const settings = mergeSettings(dir, (current) => {
-    const next = withPrivacy(withoutMetroModels(current, metroModels), privacy);
+    const next = withMemoryOff(withPrivacy(withoutMetroModels(current, metroModels), privacy), agentMemory()?.moved() === true);
     const hooked = hooks === null ? null : withMetroHooks(next, hooks);
     if (hooks !== null && hooked === null)
       log.warn({ path: join(dir, 'settings.json') }, 'claude-setup: the hooks in settings.json are not in the shape Claude Code reads, so metro did not add its own');
