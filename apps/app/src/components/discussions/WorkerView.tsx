@@ -50,7 +50,7 @@ function Outcome({ worker }: { worker: ChatWorker }): ReactNode {
   if (worker.state === 'working')
     return (
       <Row align="center" gap={8}>
-        <Spinner color={palette.sub} />
+        <Spinner />
         <Text size="sm" color="secondary">{worker.progress}</Text>
       </Row>
     );

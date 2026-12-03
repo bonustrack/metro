@@ -39,7 +39,7 @@ interface PartState {
 function ToolStatus({ part, live, settled }: { part: ToolPart } & PartState): ReactNode {
   const palette = useKitPalette();
   if (part.ok === null) {
-    if (live) return <Spinner color={palette.sub} />;
+    if (live) return <Spinner />;
     return settled ? <Icon name="close" size={ICON_SIZE.sm} color={palette.sub} /> : null;
   }
   return <Icon name={part.ok ? 'check' : 'exclamationCircle'} size={ICON_SIZE.sm} color={part.ok ? palette.sub : palette.danger} />;

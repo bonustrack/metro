@@ -1,7 +1,6 @@
 import { type ReactNode } from 'react';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
-import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { agentSeed, type Server } from '@metro-labs/client/api/servers';
 import { latestParts } from '@metro-labs/client/api/latest-usage';
 import { routeHash } from '@metro-labs/client/route';
@@ -48,12 +47,11 @@ function useVersion(row: AgentRow): string | null {
 const REMOTE_MARK = 'plug';
 
 function AgentRowView({ row, pane, selected }: { row: AgentRow; pane: boolean; selected: boolean }): ReactNode {
-  const palette = useKitPalette();
   const detail = useDetail(row);
   const version = useVersion(row);
   const { server, line } = row;
   const href = routeHash({ kind: 'home', project: server.id });
-  const trailing = row.waiting > 0 ? <CountPill count={row.waiting} /> : line.busy ? <Spinner color={palette.link} /> : undefined;
+  const trailing = row.waiting > 0 ? <CountPill count={row.waiting} /> : line.busy ? <Spinner /> : undefined;
   const mark = server.kind === 'remote' ? REMOTE_MARK : undefined;
   if (pane)
     return (

@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, type ReactElement } from 'react';
 import { Animated, Easing } from 'react-native';
 import { Circle, Defs, G, LinearGradient, Path, Rect, Stop, Svg } from 'react-native-svg';
+import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 
 const SPIN_DURATION_MS = 500;
 const SIZE = 24;
 
-export function Spinner({ color }: { color: string }): ReactElement {
+export function Spinner(): ReactElement {
+  const color = useKitPalette().link;
   const spin = useRef(new Animated.Value(0)).current;
   const gradientId = `spinner-${useId().replace(/:/g, '')}`;
 

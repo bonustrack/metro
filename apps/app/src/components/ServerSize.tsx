@@ -1,6 +1,5 @@
 import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Spinner } from './Spinner.js';
 import { ErrorState } from './ui/ErrorState.js';
@@ -79,14 +78,13 @@ function Notice({ text }: { text: string }): ReactNode {
 }
 
 function JobRow({ job }: { job: ResizeJob }): ReactNode {
-  const palette = useKitPalette();
   const running = jobRunning(job);
   return (
     <Item
       title={running ? 'Resizing' : 'Last resize'}
       subtitle={phaseText(job)}
       subtitleTone={job.phase === 'failed' ? 'danger' : 'secondary'}
-      trailing={running ? <Spinner color={palette.link} /> : undefined}
+      trailing={running ? <Spinner /> : undefined}
     />
   );
 }

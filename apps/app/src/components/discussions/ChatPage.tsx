@@ -301,10 +301,9 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
 }
 
 export function CenteredSpinner(): ReactNode {
-  const palette = useKitPalette();
   return (
     <Column weight={1} align="center" justify="center" accessibilityLabel="Loading">
-      <Spinner color={palette.sub} />
+      <Spinner />
     </Column>
   );
 }
