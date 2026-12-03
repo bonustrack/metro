@@ -10,6 +10,7 @@ import { listClaudeSkills } from '../../apps/daemon/src/claude/skills.ts';
 import { listClaudeSettings } from '../../apps/daemon/src/claude/settings.ts';
 import { sessionRunning, startSession, stopSession } from '../../apps/daemon/src/claude/session.ts';
 import { provisionAgentUser } from '../../apps/daemon/src/agent-user/provision.ts';
+import { makeConnection, setupOf } from '../../packages/inference/test/model-fixture.ts';
 
 const results: string[] = [];
 const check = (what: string, ok: boolean): void => {
@@ -31,7 +32,7 @@ check('commands run as the agent through sudo', out(...asAgent('id', ['-un'])).t
 check('the metro user cannot read /root', !out('ls', ['/root']).ok);
 check("the agent cannot read Metro's folder", !out(...asAgent('ls', ['/var/lib/metro'])).ok);
 check('the metro user cannot become root outside the helper', !out('sudo', ['-n', 'id']).ok);
-const home = readAgentPath(u, '');
+const home = await readAgentPath(u, '');
 check('Files lists the agent folder', home.kind === 'folder' && home.entries.some((e) => e.name === 'bin'));
 
 const scoped = inSessionScope(asAgent('sleep', ['30']));
@@ -65,10 +66,11 @@ check('Memory lists a private file in a folder', listMemory('-home-agent', claud
 check('and reads it', readMemoryFile('-home-agent', 'people/less.md', claudeDirOf).includes('short answers'));
 check('Skills lists the agent skill', listClaudeSkills(claudeDirOf).some((k) => k.name === 'demo-skill'));
 check('Settings lists the files', Array.isArray(listClaudeSettings(claudeDirOf)));
-startSession({ metro: ['sh', '-c', 'sleep 600'], agents: '/var/lib/metro/.metro/agents' });
+const routed = setupOf('openrouter', [makeConnection('openrouter', { apiKey: 'k', model: 'anthropic/claude' })]);
+const started = await startSession({ metro: ['sh', '-c', 'sleep 600'], agents: '/var/lib/metro/.metro/agents', model: () => routed });
 await new Promise((r) => setTimeout(r, 1000));
-check('the Claude session starts under metro', sessionRunning());
-stopSession({ agents: '/var/lib/metro/.metro/agents' });
+check(`the Claude session starts under metro${started.lastError ? ` (${started.lastError})` : ''}`, await sessionRunning());
+await stopSession({ agents: '/var/lib/metro/.metro/agents' });
 
 const winch = asAgent('sh', ['-c', 'trap "stty size" WINCH; stty size; sleep 2; sleep 2']);
 const pty = out('python3', ['/repo/scripts/metro-user/winch.py', winch[0], ...winch[1]]);
