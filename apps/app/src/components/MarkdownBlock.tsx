@@ -18,6 +18,7 @@ interface MarkdownBlockProps {
 }
 
 const CODE_KEYS = ['code_inline', 'code_block', 'fence'] as const;
+const BLOCK_GAP = 8;
 const HEADINGS = ['heading1', 'heading2', 'heading3', 'heading4', 'heading5', 'heading6'] as const;
 
 function useStyles(size: number, lineHeight: number, color: string | undefined): Record<string, object> {
@@ -29,7 +30,7 @@ function useStyles(size: number, lineHeight: number, color: string | undefined):
     for (const key of CODE_KEYS) base[key] = { ...base[key], fontFamily: fontName.sans };
     base.code_inline = { ...base.code_inline, fontSize: size };
     for (const key of HEADINGS) base[key] = { ...base[key], color: palette.link };
-    base.body = { ...base.body, fontFamily: fontName.sans };
+    base.body = { ...base.body, fontFamily: fontName.sans, marginBottom: -BLOCK_GAP };
     base.link = { ...base.link, color: palette.link, textDecorationLine: 'underline' };
     return base;
   }, [fg, palette.link, dark, size, lineHeight]);

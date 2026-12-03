@@ -18,7 +18,7 @@ import { logError } from '../../lib/log.js';
 import { Icon } from '../Icon.js';
 import { topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
-import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
+import { AVATAR_SIZE, CHAT_LINE, ICON_SIZE } from '../ui/sizes.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
 import { WEB } from '../../lib/style.js';
 
@@ -33,6 +33,8 @@ const SENDING_OPACITY = 0.5;
 const styles = StyleSheet.create({
   sending: { opacity: SENDING_OPACITY, pointerEvents: 'none' },
   hidden: { opacity: 0, pointerEvents: 'none' },
+  text: { lineHeight: CHAT_LINE },
+  footer: { position: 'absolute', left: 0, top: '100%', paddingTop: 2 },
 });
 
 const HOVER_ONLY = WEB && typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover)').matches;
@@ -45,7 +47,7 @@ interface UserMessageProps {
 
 function MessageText({ text }: { text: string | null }): ReactNode {
   if (text === null) return <Text size="md" color="secondary">This message could not be read.</Text>;
-  return text === '' ? null : <Text size="md" selectable>{text}</Text>;
+  return text === '' ? null : <Text size="md" selectable style={styles.text}>{text}</Text>;
 }
 
 function UserMessage({ message, author, answered }: UserMessageProps): ReactNode {
@@ -155,16 +157,14 @@ export function AgentReply({ agent, at, since = null, parts, live, settled, stat
             <Text size="sm" fontWeight="semibold">{agent.name}</Text>
             {at === undefined ? null : <Text size="3xs" color="secondary">{timeOf(at)}</Text>}
           </Row>
-          <Column gap={6}>
-            <Column gap={12}>
-              {parts.map((part, index) => (
-                <PartView key={`${part.type}-${String(index)}`} part={part} live={live} settled={settled} onAnswer={onAnswer} />
-              ))}
-              {live ? <LiveMark since={since} /> : null}
-              <ReplyEnd state={settled ? state : null} error={error} />
-              {note}
-            </Column>
-            {footer === undefined ? null : <View style={HOVER_ONLY && !hovered ? styles.hidden : undefined}>{footer}</View>}
+          <Column gap={12}>
+            {parts.map((part, index) => (
+              <PartView key={`${part.type}-${String(index)}`} part={part} live={live} settled={settled} onAnswer={onAnswer} />
+            ))}
+            {live ? <LiveMark since={since} /> : null}
+            <ReplyEnd state={settled ? state : null} error={error} />
+            {note}
+            {footer === undefined ? null : <View style={[styles.footer, HOVER_ONLY && !hovered ? styles.hidden : null]}>{footer}</View>}
           </Column>
         </Column>
       </Row>
