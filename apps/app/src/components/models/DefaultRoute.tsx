@@ -12,6 +12,7 @@ import { type RouteScope } from '../RouteEditor.js';
 import { useRouteControl } from '../route-actions.js';
 import { Group, Groups } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
+import { RouteItem } from './RouteLine.js';
 import { PageHeader } from '../ui/PageHeader.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
@@ -22,7 +23,7 @@ import { AvatarStack, serverNames } from './RouteParts.js';
 import { OrgRouteSetup } from './RouteSetup.js';
 import { OpenRouterNote, useOpenRouterReturn } from './OpenRouterReturn.js';
 import { afterModelChange, useOrgModelsQuery } from '../../lib/model-queries.js';
-import { agentsWord, namesLine, routeSummary } from '../../lib/model-words.js';
+import { agentsWord, namesLine } from '../../lib/model-words.js';
 import { useConnectorScope } from '../../lib/org-connector-queries.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
@@ -67,7 +68,7 @@ function Agents({ list }: { list: OrgModels }): ReactNode {
       {own.length === 0 ? null : (
         <Group label="Own route" note="These agents use their own route. Change it on the agent’s Gateway page.">
           {own.map((server) => (
-            <Item key={server.id} title={serverLabel(server)} subtitle={routeSummary(list.agents[server.id] ?? null)}
+            <RouteItem key={server.id} list={list} route={list.agents[server.id] ?? null} title={serverLabel(server)}
               leading={<AgentAvatar seed={agentSeed(server)} src={server.avatar} size={AVATAR_SIZE.row} />} href={routeHash(gatewayPage(server))} />
           ))}
         </Group>

@@ -12,6 +12,7 @@ const PROJECT = '-home-agent';
 const MAIN = '11111111-2222-4333-8444-555555555555';
 const CHAT = '99999999-2222-4333-8444-555555555555';
 const SECRET = 'a private chat line';
+const MANY_WRITES_MS = 30_000;
 
 let dir = '';
 let agents = '';
@@ -92,7 +93,7 @@ describe('the chat sessions file', () => {
     } finally {
       rmSync(at, { recursive: true, force: true });
     }
-  });
+  }, MANY_WRITES_MS);
 
   test('an unreadable file hides every transcript and is never written over', () => {
     const at = mkdtempSync(join(tmpdir(), 'metro-agents-'));

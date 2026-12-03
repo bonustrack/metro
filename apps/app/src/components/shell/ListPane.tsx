@@ -23,7 +23,7 @@ function PaneScroll({ children }: { children: ReactNode }): ReactNode {
 export function ListPane({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }): ReactNode {
   return (
     <Column weight={1} minHeight={0}>
-      <Row height={80} align="center" justify="spaceBetween" gap={10} padding={{ left: PANE_GUTTER, right: 16 }}>
+      <Row height={80} align="center" justify="spaceBetween" gap={10} padding={{ x: PANE_GUTTER }}>
         <Text accessibilityRole="header" size="2xl" fontWeight="semibold" numberOfLines={1}>
           {title}
         </Text>

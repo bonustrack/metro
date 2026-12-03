@@ -20,12 +20,13 @@ import { AccountLimits } from './AccountLimits.js';
 import { GatewayUsage } from './GatewayUsage.js';
 import { Group, Groups } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
+import { RouteItem } from './RouteLine.js';
 import { PageHeader } from '../ui/PageHeader.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { afterModelChange, useOrgModelsQuery } from '../../lib/model-queries.js';
-import { accountKind, accountLine, routeSummary, signInTitle, usesConnection } from '../../lib/model-words.js';
+import { accountKind, accountLine, signInTitle, usesConnection } from '../../lib/model-words.js';
 import { useConnectorScope } from '../../lib/org-connector-queries.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
@@ -58,9 +59,9 @@ function UsedIn({ list, connection }: { list: OrgModels; connection: OrgModelCon
   const shared = usesConnection(list.default, connection.id);
   return (
     <Group label="Used in" note={!shared && agents.length === 0 ? 'No route uses it yet. Pick it in the default route or in an agent’s own route.' : undefined}>
-      {shared ? <Item title="Default route" subtitle={routeSummary(list.default)} leading={<Icon name="route" size={ICON_SIZE.lg} color={palette.link} />} href={routeHash({ kind: 'org-route' })} /> : null}
+      {shared ? <RouteItem list={list} route={list.default} title="Default route" leading={<Icon name="route" size={ICON_SIZE.lg} color={palette.link} />} href={routeHash({ kind: 'org-route' })} /> : null}
       {agents.map((server) => (
-        <Item key={server.id} title={serverLabel(server)} subtitle={routeSummary(list.agents[server.id] ?? null)} leading={<AgentAvatar seed={agentSeed(server)} src={server.avatar} size={AVATAR_SIZE.row} />} href={routeHash(gatewayPage(server))} />
+        <RouteItem key={server.id} list={list} route={list.agents[server.id] ?? null} title={serverLabel(server)} leading={<AgentAvatar seed={agentSeed(server)} src={server.avatar} size={AVATAR_SIZE.row} />} href={routeHash(gatewayPage(server))} />
       ))}
     </Group>
   );

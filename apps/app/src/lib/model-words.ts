@@ -8,9 +8,9 @@ export const EFFORT_WORD: Record<EffortLevel, string> = { low: 'Low', medium: 'M
 
 const plural = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`;
 
-export function routeSummary(route: ModelRoute | null): string {
+export function routeSummary(route: ModelRoute | null, name?: string): string {
   if (route === null) return 'No model yet';
-  const model = route.primary.model === '' ? DEFAULT_MODEL_WORD : route.primary.model;
+  const model = route.primary.model === '' ? DEFAULT_MODEL_WORD : (name ?? route.primary.model);
   const backups = route.fallbacks.length;
   return backups === 0 ? model : `${model}, then ${plural(backups, 'backup', 'backups')}`;
 }

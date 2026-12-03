@@ -101,7 +101,7 @@ export function useChatActions(chat: Chat, current: boolean): ChatActions {
   const owned: MenuItem[] = [
     { label: 'Rename', icon: 'pencil', onSelect: () => { setOpen('rename'); } },
     { label: 'Share', icon: 'users', onSelect: () => { setOpen('share'); } },
-    { label: 'Delete chat', danger: true, onSelect: removal.show },
+    { label: 'Delete chat', icon: 'trash', danger: true, onSelect: removal.show },
   ];
   const items: MenuItem[] = [{ label: chat.pinned ? 'Unpin' : 'Pin', icon: 'pin', onSelect: pin }, ...(chat.manage ? owned : [])];
   const dialogs = (

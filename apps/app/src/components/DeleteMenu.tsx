@@ -88,7 +88,7 @@ export function DeleteMenu({ label, item, items = [], failure, run, onDone, ghos
   const confirming = useConfirm(run, failure, onDone);
   return (
     <>
-      <KebabMenu label={label} ghost={ghost} items={[...items, { label: item ?? dialog.action, danger: true, onSelect: confirming.show }]} />
+      <KebabMenu label={label} ghost={ghost} items={[...items, { label: item ?? dialog.action, icon: 'trash', danger: true, onSelect: confirming.show }]} />
       <ConfirmDialog confirming={confirming} {...dialog} />
     </>
   );

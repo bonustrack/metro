@@ -14,13 +14,14 @@ import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { ListPaneRow } from '../ui/ListPaneRow.js';
+import { useRouteLine } from './RouteLine.js';
 import { PANE_GUTTER } from '../ui/sizes.js';
 import { ListPane } from '../shell/ListPane.js';
 import { TabRoot } from '../shell/TabRoot.js';
 import { routeUsers } from '../model-view.js';
 import { OpenRouterNote, useOpenRouterReturn } from './OpenRouterReturn.js';
 import { technicalLine } from '../../lib/agent-line.js';
-import { accountLine, agentsWord, routeSummary } from '../../lib/model-words.js';
+import { accountLine, agentsWord } from '../../lib/model-words.js';
 import { useOrgModelsQuery } from '../../lib/model-queries.js';
 import { useConnectorScope } from '../../lib/org-connector-queries.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
@@ -78,6 +79,7 @@ function PaneLabel({ text }: { text: string }): ReactNode {
 
 function Lists({ list, pane, pick }: { list: OrgModels; pane: boolean; pick: ModelPick }): ReactNode {
   const count = useDefaultCount(list);
+  const route = useRouteLine(list, list.default);
   const accounts = list.connections.map((c) => <AccountRow key={c.id} connection={c} pane={pane} selected={pick?.kind === 'account' && pick.id === c.id} />);
   const href = routeHash({ kind: 'org-route' });
   const usage = routeHash({ kind: 'org-usage' });
@@ -85,7 +87,7 @@ function Lists({ list, pane, pick }: { list: OrgModels; pane: boolean; pick: Mod
     return (
       <Column>
         <ListPaneRow title="Usage" line={USAGE_LINE} avatar={<RouteMark icon="chart" />} selected={pick?.kind === 'usage'} href={usage} />
-        <ListPaneRow title="Default route" line={routeSummary(list.default)} avatar={<RouteMark />} selected={pick?.kind === 'route'} href={href} />
+        <ListPaneRow title="Default route" line={route.text} linePending={route.pending} avatar={<RouteMark />} selected={pick?.kind === 'route'} href={href} />
         <PaneLabel text="Accounts" />
         {accounts.length === 0 ? <Column padding={{ x: PANE_GUTTER }}><Text size="xs" color="secondary">No account yet.</Text></Column> : accounts}
       </Column>
@@ -94,7 +96,7 @@ function Lists({ list, pane, pick }: { list: OrgModels; pane: boolean; pick: Mod
     <Column gap={40}>
       <Group>
         <Item title="Usage" subtitle={USAGE_LINE} leading={<RouteMark icon="chart" />} href={usage} />
-        <Item title="Default route" subtitle={routeSummary(list.default)} leading={<RouteMark />} value={count === null ? undefined : agentsWord(count)} href={href} />
+        <Item title="Default route" subtitle={route.text} subtitlePending={route.pending} leading={<RouteMark />} value={count === null ? undefined : agentsWord(count)} href={href} />
       </Group>
       <Group label="Accounts" note={accounts.length === 0 ? 'No account yet. Add a Claude subscription, ChatGPT, Gemini, OpenRouter, Routeway, an Anthropic key or Amazon Bedrock.' : undefined}>{accounts}</Group>
     </Column>
