@@ -28,7 +28,7 @@ import { findEndpointByWebhookId, listEndpoints, tokenMatches } from '../station
 import { attachmentEventUrl, handleAttachRequest, webhookPort } from '../files/attach-serve.js';
 import { webhookEntry } from '@metro-labs/webhook';
 import { attachTerminalSockets } from '../terminal/socket.js';
-import { tmuxCommand } from '../terminal/api.js';
+import { terminalCommand } from '../terminal/api.js';
 import { handleModeRequest } from '@metro-labs/http/mode-api';
 import { handleUploadRequest } from '../files/upload-api.js';
 import {
@@ -187,7 +187,7 @@ export async function startWebhookServer(
     });
   });
   if (apis.terminalApi !== undefined)
-    attachTerminalSockets(server, { command: apis.terminalApi.command ?? tmuxCommand });
+    attachTerminalSockets(server, { command: apis.terminalApi.command ?? terminalCommand });
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     const host = process.env.METRO_HTTP_HOST ?? '127.0.0.1';

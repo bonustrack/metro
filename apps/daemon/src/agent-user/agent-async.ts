@@ -1,7 +1,7 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { agentUser, asUser, type AgentUser } from './user.js';
+import { agentUser, asUser, SH, SYSTEM_PATH, type AgentUser } from './user.js';
 
 export class AgentOutputTooLarge extends Error {}
 
@@ -18,13 +18,51 @@ export interface RunLimits {
   outputMax: number;
 }
 
-const SH = '/bin/sh';
 const KILL_GRACE_MS = 5_000;
 const SMALL: RunLimits = { timeoutMs: 60_000, outputMax: 64 * 1024 };
 
+export const lastLine = (text: string): string => text.trim().split('\n').at(-1)?.slice(0, 300) ?? '';
+
+export interface IdleWatch {
+  touch: () => void;
+  stop: () => void;
+}
+
+export function idleWatch(ms: number, onIdle: (watch: IdleWatch) => void): IdleWatch {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let stopped = false;
+  const watch: IdleWatch = {
+    touch: () => {
+      if (stopped) return;
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        onIdle(watch);
+      }, ms);
+    },
+    stop: () => {
+      stopped = true;
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+    },
+  };
+  watch.touch();
+  return watch;
+}
+
+export function endProcess(child: ChildProcess): void {
+  child.kill('SIGTERM');
+  setTimeout(() => {
+    child.kill('SIGKILL');
+  }, KILL_GRACE_MS).unref();
+}
+
 export function runAs(user: AgentUser | null, file: string, args: readonly string[], limits: RunLimits): Promise<AgentRun> {
+  return runCommand(asUser(user, file, args), file, limits);
+}
+
+export function runCommand([cmd, argv]: [string, string[]], label: string, limits: RunLimits): Promise<AgentRun> {
   return new Promise<AgentRun>((resolve, reject) => {
-    const [cmd, argv] = asUser(user, file, args);
     const child = spawn(cmd, argv, { stdio: ['ignore', 'pipe', 'pipe'], cwd: '/' });
     const chunks: Buffer[] = [];
     let size = 0;
@@ -37,7 +75,7 @@ export function runAs(user: AgentUser | null, file: string, args: readonly strin
       settled = true;
       for (const timer of timers) clearTimeout(timer);
       if (failure !== null) reject(failure);
-      else resolve({ status, stdout: Buffer.concat(chunks), stderr: stderr.trim().split('\n').at(-1)?.slice(0, 300) ?? '' });
+      else resolve({ status, stdout: Buffer.concat(chunks), stderr: lastLine(stderr) });
     };
     const stop = (err: Error): void => {
       if (failure !== null) return;
@@ -50,10 +88,10 @@ export function runAs(user: AgentUser | null, file: string, args: readonly strin
         settle(null);
       }, KILL_GRACE_MS));
     };
-    timers.push(setTimeout(() => { stop(new AgentTimeout(`${file} did not finish in time as the agent`)); }, limits.timeoutMs));
+    timers.push(setTimeout(() => { stop(new AgentTimeout(`${label} did not finish in time as the agent`)); }, limits.timeoutMs));
     child.stdout.on('data', (chunk: Buffer) => {
       size += chunk.length;
-      if (size > limits.outputMax) stop(new AgentOutputTooLarge(`${file} answered more than Metro reads at once`));
+      if (size > limits.outputMax) stop(new AgentOutputTooLarge(`${label} answered more than Metro reads at once`));
       else if (failure === null) chunks.push(chunk);
     });
     child.stderr.on('data', (chunk: Buffer) => {
@@ -69,10 +107,8 @@ export function runAs(user: AgentUser | null, file: string, args: readonly strin
   });
 }
 
-const SYSTEM_PATH = 'PATH=/usr/bin:/bin; export PATH';
-
 async function shAs(user: AgentUser, script: string, args: readonly string[], limits: RunLimits = SMALL): Promise<AgentRun> {
-  return runAs(user, SH, ['-c', `${SYSTEM_PATH}\n${script}`, 'metro', ...args], limits);
+  return runAs(user, SH, ['-c', `PATH=${SYSTEM_PATH}; export PATH\n${script}`, 'metro', ...args], limits);
 }
 
 async function mustAs(user: AgentUser, script: string, args: readonly string[]): Promise<void> {

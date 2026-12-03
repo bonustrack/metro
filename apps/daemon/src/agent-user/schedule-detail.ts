@@ -3,7 +3,7 @@ import { readAsAgent } from './agent-fs.js';
 import { ApiError } from '@metro-labs/http/api-error';
 import { log } from '@metro-labs/core/log';
 import { listSchedules, realRunner, showProps, type Runner, type ScheduledJob } from './schedules.js';
-import { asUser, type AgentUser } from './user.js';
+import { asUserSession, SH, type AgentUser } from './user.js';
 
 const LOG_LINES = 80;
 const TAIL_BYTES = 64 * 1024;
@@ -84,7 +84,7 @@ export function runNow(id: string, user: AgentUser | null, runner: Runner = real
   if (job.kind === 'timer') runner.run('systemctl', ['start', '--no-block', serviceOf(job.id.slice('timer:'.length), runner)]);
   else {
     if (user === null) throw new ApiError('Claude Code does not run as its own user on this machine', 409);
-    const [file, args] = asUser(user, 'sh', ['-c', `cd "$HOME" && ${job.command}`]);
+    const [file, args] = asUserSession(user, SH, ['-c', `cd "$HOME" && ${job.command}`]);
     const child = spawn(file, args, { detached: true, stdio: 'ignore', cwd: '/' });
     child.unref();
   }

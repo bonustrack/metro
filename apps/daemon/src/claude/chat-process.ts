@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
-import { agentUserMissing, asAgent } from '../agent-user/user.js';
+import { agentUserMissing, asAgent, asAgentSession } from '../agent-user/user.js';
 import { RUNNING_MAX, type ChatPids, type ChatSignal } from '../chat/turns.js';
 import { inSessionScope, sessionMemoryLimit, type ScopeHost } from './memory.js';
 import { metroCli } from './session.js';
@@ -12,12 +12,13 @@ export const CHAT_HELD = "Metro is moving this agent's memory to metro.box. Send
 
 const MIB = 1024 * 1024;
 const CHAT_FLOOR = 512 * MIB;
+const KILL_MS = 10_000;
 
 export const chatMemoryLimit = (total: number): number => Math.max(CHAT_FLOOR, Math.floor(sessionMemoryLimit(total) / (RUNNING_MAX + 1) / MIB) * MIB);
 
 export function chatCommand(host?: ScopeHost): [string, string[]] {
   const [bin = 'metro', ...args] = metroCli(['chat']);
-  return inSessionScope(asAgent(bin, args), host, chatMemoryLimit);
+  return inSessionScope(asAgentSession(bin, args), host, chatMemoryLimit);
 }
 
 export function spawnChatTurn(missing: () => boolean = agentUserMissing): ChildProcessWithoutNullStreams {
@@ -35,7 +36,7 @@ export function signalChatTurn(child: ChildProcessWithoutNullStreams, pids: Chat
     return;
   }
   const [bin, args] = asAgent('kill', ['-s', signal.slice(3), '--', ...targetsOf(pids, signal)]);
-  const killer = spawn(bin, args, { stdio: 'ignore', cwd: '/' });
+  const killer = spawn(bin, args, { stdio: 'ignore', cwd: '/', timeout: KILL_MS, killSignal: 'SIGKILL' });
   killer.on('error', (err) => {
     log.warn({ err: errMsg(err), signal }, 'chat: the turn could not be signalled');
   });

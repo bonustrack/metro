@@ -1,8 +1,10 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import { resolve, sep } from 'node:path';
-import type { Readable } from 'node:stream';
+import { PassThrough, type Readable } from 'node:stream';
 import { runningAsMetro } from '../metro-user/privilege.js';
+import { endProcess, idleWatch } from './agent-async.js';
+import { shAsSync } from './agent-sync.js';
 import { agentUser, asUser, type AgentUser } from './user.js';
 
 export interface AgentStat {
@@ -23,6 +25,11 @@ export interface AgentDirent {
 }
 
 const MAX_OUTPUT = 256 * 1024 * 1024;
+const LISTING_MAX = 16 * 1024 * 1024;
+const LINE_MAX = 64 * 1024;
+const READ_TIMEOUT_MS = 20_000;
+const STREAM_IDLE_MS = 60_000;
+const KINDS = new Set(['f', 'd', 'l', 'p', 's', 'c', 'b', 'D']);
 
 const codeOf = (err: unknown): unknown => (err as { code?: unknown } | null)?.code;
 
@@ -90,17 +97,19 @@ function openGuarded(path: string): number {
   }
 }
 
-function asAgentSh(script: string, args: string[], failure = 'ENOENT'): Buffer {
-  const [file, argv] = asUser(agentUser(), 'sh', ['-c', script, 'metro', ...args]);
-  const run = spawnSync(file, argv, { maxBuffer: MAX_OUTPUT, stdio: ['ignore', 'pipe', 'pipe'] });
-  if (run.error !== undefined) throw run.error;
-  if (run.status !== 0) {
-    const err = new Error(run.stderr.toString('utf8').trim() || `no such file or directory, ${args[0] ?? ''}`) as Error & { code: string };
-    err.code = run.status === 66 ? 'ENOENT' : failure;
-    throw err;
-  }
+function coded(message: string, code: string): Error {
+  const err = new Error(message) as Error & { code: string };
+  err.code = code;
+  return err;
+}
+
+function asAgentSh(script: string, args: string[], failure = 'ENOENT', outputMax = MAX_OUTPUT): Buffer {
+  const run = shAsSync(agentUser(), script, args, { timeoutMs: READ_TIMEOUT_MS, outputMax });
+  if (run.status !== 0) throw coded(run.stderr || `no such file or directory, ${args[0] ?? ''}`, run.status === 66 ? 'ENOENT' : failure);
   return run.stdout;
 }
+
+const untrusted = (path: string): Error => coded(`the agent answered something Metro will not use for ${path}`, 'EIO');
 
 function viaAgent<T>(native: () => T, fallback: () => T): T {
   try {
@@ -119,7 +128,7 @@ export function existsSync(path: string): boolean {
   } catch (err) {
     if (!refused(err)) return false;
     try {
-      asAgentSh('test -e "$1"', [path]);
+      asAgentSh('test -e "$1"', [path], 'ENOENT', LINE_MAX);
       return true;
     } catch {
       return false;
@@ -133,12 +142,26 @@ const kindTests = (kind: string): Pick<AgentStat, 'isFile' | 'isDirectory' | 'is
   isSymbolicLink: () => kind === 'l',
 });
 
-function agentStat(path: string, follow: boolean): AgentStat {
-  const out = asAgentSh(`stat ${follow ? '-L ' : ''}-c "%s %Y %f %F" -- "$1"`, [path]).toString('utf8').trim();
-  const [size = '0', mtime = '0', mode = '0', ...type] = out.split(' ');
-  const kind = type.join(' ') === 'directory' ? 'd' : type.join(' ') === 'symbolic link' ? 'l' : 'f';
+const TYPE_BITS = 0o170000;
+const STAT_KINDS: Record<number, string> = { 0o100000: 'f', 0o040000: 'd', 0o120000: 'l' };
+const STAT_RE = /^(\d{1,15}) (-?\d{1,12}) ([0-9a-f]{1,8})$/;
+
+export function agentStatOf(out: string, path: string): AgentStat {
+  const found = STAT_RE.exec(out.trim());
+  if (found === null) throw untrusted(path);
+  const [, size = '', mtime = '', raw = ''] = found;
+  const mode = parseInt(raw, 16);
   const ms = Number(mtime) * 1000;
-  return { size: Number(size), mtime: new Date(ms), mtimeMs: ms, mode: parseInt(mode, 16), ...kindTests(kind) };
+  return { size: Number(size), mtime: new Date(ms), mtimeMs: ms, mode, ...kindTests(STAT_KINDS[mode & TYPE_BITS] ?? 'o') };
+}
+
+const agentStat = (path: string, follow: boolean): AgentStat =>
+  agentStatOf(asAgentSh(`stat ${follow ? '-L ' : ''}-c "%s %Y %f" -- "$1"`, [path], 'ENOENT', LINE_MAX).toString('utf8'), path);
+
+export function realPathOf(out: string, path: string): string {
+  const real = out.endsWith('\n') ? out.slice(0, -1) : out;
+  if (!real.startsWith('/') || real.includes('\0') || real.includes('\n')) throw untrusted(path);
+  return real;
 }
 
 export const statSync = (path: string): AgentStat =>
@@ -156,7 +179,7 @@ export const realpathSync = (path: string): string =>
       guardPath(path);
       return fs.realpathSync(path);
     },
-    () => asAgentSh('realpath -e -- "$1"', [path]).toString('utf8').trim(),
+    () => realPathOf(asAgentSh('realpath -e -- "$1"', [path], 'ENOENT', LINE_MAX).toString('utf8'), path),
   );
 
 export function readFileSync(path: string, encoding: 'utf8'): string {
@@ -184,7 +207,7 @@ export function readRange(path: string, start: number, length: number): Buffer {
         fs.closeSync(fd);
       }
     },
-    () => asAgentSh('tail -c +"$2" -- "$1" | head -c "$3"', [path, String(start + 1), String(length)]),
+    () => asAgentSh('tail -c +"$2" -- "$1" | head -c "$3"', [path, String(start + 1), String(length)], 'ENOENT', Math.max(length, 1)),
   );
 }
 
@@ -198,16 +221,66 @@ export function readdirEntries(path: string): AgentDirent[] {
       guardPath(path);
       return fs.readdirSync(path, { withFileTypes: true });
     },
-    () =>
-      asAgentSh('find -H "$1" -mindepth 1 -maxdepth 1 -printf "%y\\t%f\\0"', [path])
-        .toString('utf8')
-        .split('\0')
-        .filter((line) => line.includes('\t'))
-        .map((line) => {
-          const at = line.indexOf('\t');
-          return { name: line.slice(at + 1), ...kindTests(line.slice(0, at)) };
-        }),
+    () => direntsOf(asAgentSh('find -H "$1" -mindepth 1 -maxdepth 1 -printf "%y\\t%f\\0"', [path], 'ENOENT', LISTING_MAX)),
   );
+}
+
+const usableName = (name: string): boolean => name !== '' && name !== '.' && name !== '..' && !name.includes('/');
+
+export function direntsOf(out: Buffer): AgentDirent[] {
+  return out
+    .toString('utf8')
+    .split('\0')
+    .flatMap((line) => {
+      const kind = line.slice(0, 1);
+      const name = line.slice(2);
+      return line.slice(1, 2) === '\t' && KINDS.has(kind) && usableName(name) ? [{ name, ...kindTests(kind) }] : [];
+    });
+}
+
+export function streamAsAgent(path: string, idleMs = STREAM_IDLE_MS, user = agentUser()): Readable {
+  const [file, argv] = asUser(user, 'cat', ['--', path]);
+  const child = spawn(file, argv, { stdio: ['ignore', 'pipe', 'ignore'], cwd: '/' });
+  const out = new PassThrough();
+  const state = { ended: false, exited: false, code: null as number | null, done: false };
+  const settle = (err: Error | null): void => {
+    if (state.done) return;
+    state.done = true;
+    idle.stop();
+    if (err === null) {
+      out.end();
+      return;
+    }
+    if (!state.exited) endProcess(child);
+    child.stdout.destroy();
+    out.destroy(err);
+  };
+  const idle = idleWatch(idleMs, (watch) => {
+    if (out.writableNeedDrain) watch.touch();
+    else settle(new Error(`${path} stopped arriving from the agent side, so the copy was cut`));
+  });
+  const finish = (): void => {
+    if (state.ended && state.exited) settle(state.code === 0 ? null : new Error(`${path} could not be read whole as the agent`));
+  };
+  child.stdout.on('data', () => {
+    idle.touch();
+  });
+  child.stdout.on('end', () => {
+    state.ended = true;
+    finish();
+  });
+  child.stdout.pipe(out, { end: false });
+  child.on('error', settle);
+  child.on('exit', (code) => {
+    state.exited = true;
+    state.code = code;
+    if (code === 0) finish();
+    else settle(new Error(`${path} could not be read whole as the agent`));
+  });
+  out.on('close', () => {
+    settle(new Error('the reader left'));
+  });
+  return out;
 }
 
 export function createReadStream(path: string): Readable {
@@ -215,9 +288,7 @@ export function createReadStream(path: string): Readable {
     return fs.createReadStream(path, { fd: openGuarded(path) });
   } catch (err) {
     if (!refused(err)) return fs.createReadStream(path);
-    const [file, argv] = asUser(agentUser(), 'cat', ['--', path]);
-    const child = spawn(file, argv, { stdio: ['ignore', 'pipe', 'ignore'] });
-    return child.stdout;
+    return streamAsAgent(path);
   }
 }
 
@@ -239,7 +310,7 @@ export function readAsAgent(path: string, maxBytes: number): Buffer | null {
     }
   }
   try {
-    return asAgentSh('[ -f "$1" ] && tail -c "$2" -- "$1"', [path, String(maxBytes)]);
+    return asAgentSh('[ -f "$1" ] && tail -c "$2" -- "$1"', [path, String(maxBytes)], 'ENOENT', Math.max(maxBytes, 1));
   } catch {
     return null;
   }

@@ -45,11 +45,10 @@ function fakeSwitch(seen: Seen): SessionSwitch {
       seen.calls.push('claim');
       return Promise.resolve(seen.claimed);
     },
-    run: () => {
+    run: async () => {
       seen.calls.push('run');
-      seen.heldDuringRun = sessionBlocked(deps());
+      seen.heldDuringRun = await sessionBlocked(deps());
       seen.liveDuringRun = existsSync(running);
-      return Promise.resolve();
     },
     release: () => {
       seen.calls.push('release');
@@ -88,7 +87,7 @@ describe('the memory switch around the session', () => {
     expect(seen.heldDuringRun).toBe(MEMORY_MOVING);
     expect(seen.liveDuringRun).toBe(false);
     expect(sessionHold()).toBeNull();
-    expect(sessionBlocked(deps())).toBeNull();
+    expect(await sessionBlocked(deps())).toBeNull();
   });
 
   test('stops a session that is idle, moves, and starts it again, also when it does not start by itself', async () => {
