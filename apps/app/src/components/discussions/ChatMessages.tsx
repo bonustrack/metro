@@ -94,7 +94,7 @@ function ReplyFooter({ text, took }: { text: string; took: number | null }): Rea
   return (
     <Row align="center" gap={14} padding={{ bottom: 8 }}>
       {text === '' ? null : <CopyReply text={text} />}
-      {took === null ? null : <Text size="sm" color="secondary">{tookWords(took)}</Text>}
+      {took === null ? null : <Text size="xs" color="secondary">{tookWords(took)}</Text>}
     </Row>
   );
 }
@@ -116,7 +116,7 @@ function LiveMark({ since }: { since: number | null }): ReactNode {
   return (
     <Row align="center" gap={8}>
       <ActivityDot activity="working" />
-      {elapsed === null ? null : <Text size="sm" color="secondary">{tookWords(elapsed)}</Text>}
+      {elapsed === null ? null : <Text size="xs" color="secondary">{tookWords(elapsed)}</Text>}
     </Row>
   );
 }
