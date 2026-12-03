@@ -20,7 +20,7 @@ export function installTestSessions(keys: JwksKeys): void {
     const session = await verifyToken(token, keys);
     if (session === null || session.organization === null) return null;
     const subject = isOrganizationId(session.organization) ? session.organization : session.organization.toLowerCase();
-    return { subject, role: session.role === 'member' ? 'member' : 'admin' };
+    return { subject, userId: session.userId, role: session.role === 'member' ? 'member' : 'admin' };
   });
 }
 
@@ -39,3 +39,5 @@ export async function forged(who: Who = TEST_OWNER): Promise<string> {
 }
 
 export const auth = (who: Who, role: 'admin' | 'member' = 'admin'): Promise<string> => bearer({ org_id: who, role });
+
+export const authAs = (who: Who, user: string, role: 'admin' | 'member' = 'member'): Promise<string> => bearer({ org_id: who, role, sub: user });

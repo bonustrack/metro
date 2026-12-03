@@ -9,6 +9,7 @@ import { unpinnedEnv } from './runner.js';
 import { projectFolder } from './session-store.js';
 import { CHAT_SERVER, SHARE_TOOL } from './share-file.js';
 import { appended, AUTO_MEMORY_OFF, memoryDirectories, memorySection } from './memory.js';
+import { METRO_TOOLS, STARTERS, type ChatAskers } from './chat-askers.js';
 
 const CHAT_RULES = `You are talking with members of your organization in a chat on metro.box, Metro's web app. This chat is its own session, separate from your chat networks.
 - Answer here, directly, in Markdown. The person sees your text and your tool calls as you work. Use your tools here. For long, parallel or deep work start workers (the Agent tool): in this chat they run in the background, so say at once what you started and end your turn, never wait for them. When a worker finishes, its result reaches you here and what you write then is posted in this chat as a new message, like in your chat networks. A worker you start inside a worker runs in the foreground of that worker.
@@ -39,12 +40,16 @@ export const inForeground: HookCallback = (input) => Promise.resolve(workerInput
 
 export const inBackground: HookCallback = (input) => Promise.resolve(workerInput(input, (agent) => agent === undefined));
 
-const workerOptions = (live: boolean): Pick<Options, 'hooks' | 'perTaskStopAffordance'> => ({
-  hooks: { PreToolUse: [{ matcher: WORKER_TOOLS.join('|'), hooks: [live ? inBackground : inForeground] }] },
-  ...(live ? { perTaskStopAffordance: true } : {}),
-});
+function workerOptions(live: boolean, askers: ChatAskers | null): Pick<Options, 'hooks' | 'perTaskStopAffordance'> {
+  const worker = live ? inBackground : inForeground;
+  const asked = askers === null ? [] : [STARTERS, METRO_TOOLS].map((matcher) => ({ matcher, hooks: [askers.hook] }));
+  return {
+    hooks: { PreToolUse: [{ matcher: WORKER_TOOLS.join('|'), hooks: [askers === null ? worker : askers.withHook(worker)] }, ...asked] },
+    ...(live ? { perTaskStopAffordance: true } : {}),
+  };
+}
 
-export function chatOptions(cfg: RunnerConfig, resume: string | null, canUseTool: CanUseTool, env = process.env, chat: McpSdkServerConfigWithInstance | null = null, live = false): Options {
+export function chatOptions(cfg: RunnerConfig, resume: string | null, canUseTool: CanUseTool, env = process.env, chat: McpSdkServerConfigWithInstance | null = null, live = false, askers: ChatAskers | null = null): Options {
   const metro = { type: 'http' as const, url: cfg.mcpUrl, headers: { authorization: `Bearer ${cfg.key}`, [CHAT_MCP_HEADER]: '1' } };
   return {
     ...(cfg.model === null ? {} : { model: cfg.model }),
@@ -60,7 +65,7 @@ export function chatOptions(cfg: RunnerConfig, resume: string | null, canUseTool
     permissionMode: cfg.permissionMode,
     allowDangerouslySkipPermissions: cfg.permissionMode === 'bypassPermissions',
     canUseTool,
-    ...workerOptions(live),
+    ...workerOptions(live, askers),
     includePartialMessages: true,
     ...(resume === null ? {} : { resume }),
   };

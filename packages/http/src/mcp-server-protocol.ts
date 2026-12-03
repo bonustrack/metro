@@ -1,6 +1,7 @@
 import { parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { APPROVAL_ID_RE } from './approval-rules.js';
+import { CHAT_USER_RE } from './chat-ticket.js';
 import { EVENT_ID_RE, EVENT_NAME_RE, SENDER_ID_RE } from './mcp-events.js';
 
 export const MCP_PATHS = { token: '/v1/token', approvals: '/v1/approvals', answer: '/v1/approvals/answer', inbox: '/v1/inbox' } as const;
@@ -19,6 +20,9 @@ export const TOOL_CALL_EXAMPLE = '{"calls":[{"tool":"notion.search","arguments":
 
 const EXPECTED = ` Expected: ${TOOL_CALL_EXAMPLE}, with names as tool_search returns them.`;
 export const MCP_TOKEN_RE = /^mcp_[A-Za-z0-9_-]{43}$/;
+export const MCP_CHAT_META = 'box.metro/chat';
+export const MCP_APPROVALS_META = 'box.metro/approvals';
+export const CHAT_ASKERS_MAX = 20;
 
 export type McpErrorCode = 'blocked' | 'needs_approval' | 'denied' | 'not_found' | 'signin' | 'unavailable' | 'vendor_error' | 'invalid';
 
@@ -71,6 +75,24 @@ function callOf(raw: unknown): McpCall {
   if (!isRecord(args)) throw new Error(`The arguments of ${raw.tool} must be an object.${EXPECTED}`);
   if (raw.approval !== undefined && (typeof raw.approval !== 'string' || !APPROVAL_ID_RE.test(raw.approval))) throw new Error('approval must be the 5-letter id the approval request gave.');
   return { tool: raw.tool, arguments: args, ...(typeof raw.approval === 'string' ? { approval: raw.approval } : {}) };
+}
+
+export const chatCallMeta = (users: readonly string[]): Record<string, unknown> => ({ [MCP_CHAT_META]: { users: users.slice(0, CHAT_ASKERS_MAX) } });
+
+export function chatAskersOf(params: unknown): string[] | null {
+  const meta = isRecord(params) && isRecord(params._meta) ? params._meta[MCP_CHAT_META] : undefined;
+  if (meta === undefined) return null;
+  const users: unknown[] = isRecord(meta) && Array.isArray(meta.users) ? meta.users : [];
+  const named = users.filter((user): user is string => typeof user === 'string' && CHAT_USER_RE.test(user));
+  return named.length === users.length && named.length <= CHAT_ASKERS_MAX ? [...new Set(named)] : [];
+}
+
+export const approvalsMeta = (ids: readonly string[]): Record<string, unknown> => ({ [MCP_APPROVALS_META]: [...ids] });
+
+export function approvalIdsOf(result: unknown): string[] | null {
+  const ids = isRecord(result) && isRecord(result._meta) ? result._meta[MCP_APPROVALS_META] : undefined;
+  if (!Array.isArray(ids)) return null;
+  return ids.filter((id): id is string => typeof id === 'string' && APPROVAL_ID_RE.test(id)).slice(0, MCP_CALLS_MAX);
 }
 
 export function mcpCallsOf(raw: unknown): McpCall[] {

@@ -1,12 +1,17 @@
 import { and, asc, eq, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
+import { pgTable } from 'drizzle-orm/pg-core';
 import { newId } from '@metro-labs/core/ids';
+import { CHAT_USER_RE } from '@metro-labs/http/chat-ticket';
+import { CHAT_ASKERS_MAX } from '@metro-labs/http/mcp-server-protocol';
 import type { Database } from './database.js';
-import { pushOutbox } from './schema.js';
+import { pushOutbox, pushOutboxColumns } from './schema.js';
 
 export const PUSH_ATTEMPTS_MAX = 5;
 export const PUSH_KEEP_MS = 24 * 60 * 60_000;
 export const PUSH_TEXT_MAX = 200;
 export const PUSH_URL_MAX = 512;
+
+const everyMember = pgTable('push_outbox', pushOutboxColumns());
 
 export type QueuedPush = typeof pushOutbox.$inferSelect;
 
@@ -17,14 +22,31 @@ export interface PushRequest {
   title: string;
   body: string;
   url: string;
+  audience?: readonly string[];
 }
 
 const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
+export function pushAudience(stored: string | null): string[] | null {
+  if (stored === null) return null;
+  try {
+    const users: unknown = JSON.parse(stored);
+    return Array.isArray(users) ? users.filter((user): user is string => typeof user === 'string' && CHAT_USER_RE.test(user)).slice(0, CHAT_ASKERS_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function queuePush(db: Database, push: PushRequest, now: number): Promise<boolean> {
   if (push.url.length > PUSH_URL_MAX) throw new Error('the notification link is too long');
   const row = { id: newId(), owner: push.owner, agent: push.agent, approval: push.approval, title: cut(push.title, PUSH_TEXT_MAX), body: cut(push.body, PUSH_TEXT_MAX), url: push.url, createdAt: now, nextAt: now };
-  const inserted = await db.insert(pushOutbox).values(row).onConflictDoNothing().returning({ id: pushOutbox.id });
+  if (push.audience === undefined) {
+    const inserted = await db.insert(everyMember).values(row).onConflictDoNothing().returning({ id: everyMember.id });
+    return inserted.length > 0;
+  }
+  if (push.audience.length === 0) return false;
+  const audience = JSON.stringify([...new Set(push.audience)].slice(0, CHAT_ASKERS_MAX));
+  const inserted = await db.insert(pushOutbox).values({ ...row, audience }).onConflictDoNothing().returning({ id: pushOutbox.id });
   return inserted.length > 0;
 }
 

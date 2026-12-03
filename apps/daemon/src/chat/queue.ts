@@ -5,6 +5,7 @@ import type { MissingFile, TurnFile } from './files.js';
 export interface TurnInput {
   id: string;
   chat: string;
+  author: string;
   prompt: string;
   from: ChatSender;
   files?: TurnFile[];

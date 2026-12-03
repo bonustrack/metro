@@ -4,7 +4,8 @@ import { APPROVAL_ID_RE } from '@metro-labs/http/approval-rules';
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
 import { agents, connectors, organizations, pushOutbox } from '@metro-labs/connectors/db/schema';
 import { approvalNote } from '../src/approval-push.ts';
-import { addConnector, APP_URL, assign, callTool, enrollAgent, headerSecret, OWNER, PGLITE_START_MS, rewrite, startApp, testDb, texts, type TestAgent, type TestApp, type TestDb } from './helpers.ts';
+import { createAgentToken } from '@metro-labs/connectors/db/agent-tokens';
+import { addConnector, APP_URL, assign, callTool, enrollAgent, headerSecret, OWNER, PGLITE_START_MS, rewrite, rpc, startApp, testDb, texts, type CallAnswer, type TestAgent, type TestApp, type TestDb } from './helpers.ts';
 import { startVendor, type FakeVendor } from './vendor.ts';
 
 const MARKER = 'ARGUMENT_MARKER_PAYROLL';
@@ -20,6 +21,10 @@ const until = async (done: () => Promise<boolean>): Promise<void> => {
 };
 
 const ask = (args: Record<string, unknown>) => callTool(app, agent.token, 'tool_call', { calls: [{ tool: 'notion.update_page', arguments: args }] });
+const askFromChat = async (args: Record<string, unknown>, users: unknown, token = agent.token): Promise<CallAnswer> => {
+  const res = await rpc(app, token, { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'tool_call', arguments: { calls: [{ tool: 'notion.update_page', arguments: args }] }, _meta: { 'box.metro/chat': { users } } } });
+  return ((await res.json()) as { result: CallAnswer }).result;
+};
 const approvalOf = (text: string): string => /\(approval ([a-km-z]{5})\)/.exec(text)?.[1] ?? '';
 const queued = () => held.db.select().from(pushOutbox).orderBy(pushOutbox.createdAt, pushOutbox.approval);
 
@@ -101,6 +106,57 @@ describe('a new approval request is queued for the phones once', () => {
     } finally {
       await held.client.exec('ALTER TABLE "push_outbox_away" RENAME TO "push_outbox"');
     }
+  });
+});
+
+describe('an approval asked from a metro.box chat notifies only the person who asked', () => {
+  test('the row names that person, and only them, as its audience; a call from the agent session names nobody and goes to every member', async () => {
+    const chatId = approvalOf(texts(await askFromChat({ page_id: 'c1' }, ['user_01ALICE'])).join('\n'));
+    const sessionId = approvalOf(texts(await ask({ page_id: 's1' })).join('\n'));
+    const both = async (): Promise<boolean> => (await queued()).filter((row) => row.approval === chatId || row.approval === sessionId).length === 2;
+    await until(both);
+    const rows = await queued();
+    expect(rows.find((row) => row.approval === chatId)?.audience).toBe(JSON.stringify(['user_01ALICE']));
+    expect(rows.find((row) => row.approval === sessionId)?.audience).toBeNull();
+  });
+
+  test('a chat call Metro could not tie to a person, or a malformed list, notifies nobody', async () => {
+    const ids: string[] = [];
+    for (const [n, users] of [[1, []], [2, ['../x']], [3, 'user_01ALICE'], [4, Array.from({ length: 21 }, (_, i) => `user_0${String(i)}`)]] as const)
+      ids.push(approvalOf(texts(await askFromChat({ page_id: `n${String(n)}` }, users)).join('\n')));
+    expect(ids.every((id) => APPROVAL_ID_RE.test(id))).toBe(true);
+    const marker = approvalOf(texts(await ask({ page_id: 'n5' })).join('\n'));
+    await until(async () => (await queued()).some((row) => row.approval === marker));
+    await Bun.sleep(50);
+    expect((await queued()).filter((row) => ids.includes(row.approval))).toEqual([]);
+  });
+
+  test('before the audience column exists, every other notification is queued as before and a chat one is not queued at all', async () => {
+    await held.client.exec('ALTER TABLE "push_outbox" DROP COLUMN "audience"');
+    try {
+      const chatId = approvalOf(texts(await askFromChat({ page_id: 'b2' }, ['user_01ALICE'])).join('\n'));
+      const sessionId = approvalOf(texts(await ask({ page_id: 'b1' })).join('\n'));
+      const approvals = async (): Promise<unknown[]> => (await held.client.query<{ approval: string }>('SELECT approval FROM push_outbox')).rows.map((row) => row.approval);
+      await until(async () => (await approvals()).includes(sessionId));
+      await Bun.sleep(50);
+      expect(await approvals()).not.toContain(chatId);
+    } finally {
+      await held.client.exec('ALTER TABLE "push_outbox" ADD COLUMN "audience" text');
+    }
+  });
+
+  test('every tool_call answer names the approvals it asked for, so a box can tie each one to its exact call', async () => {
+    const asked = await askFromChat({ page_id: 'm1' }, ['user_01ALICE']);
+    expect(asked._meta).toEqual({ 'box.metro/approvals': [approvalOf(texts(asked).join('\n'))] });
+    const ran = await callTool(app, agent.token, 'tool_call', { calls: [{ tool: 'notion.nope', arguments: {} }] });
+    expect(ran._meta).toEqual({ 'box.metro/approvals': [] });
+  });
+
+  test('an access key cannot name an audience: its approval still goes to every member', async () => {
+    const made = await createAgentToken(held.db, { owner: OWNER, agent: 'agent000001', label: 'Laptop', createdBy: 'user_01TEST', now: Date.now() });
+    const id = approvalOf(texts(await askFromChat({ page_id: 'k1' }, ['user_01ALICE'], made.token)).join('\n'));
+    await until(async () => (await queued()).some((row) => row.approval === id));
+    expect((await queued()).filter((row) => row.approval === id).map((row) => row.audience)).toEqual([null]);
   });
 });
 

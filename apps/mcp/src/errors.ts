@@ -4,6 +4,7 @@ export class CallError extends Error {
   constructor(
     readonly code: McpErrorCode,
     message: string,
+    readonly approval?: string,
   ) {
     super(message);
   }

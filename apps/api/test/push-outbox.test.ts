@@ -93,6 +93,21 @@ describe('the push outbox', () => {
     expect(sent).toHaveLength(1);
   });
 
+  test('a row with an audience goes only to those people, and only while they are members; an empty or broken one reaches nobody', async () => {
+    await queuePush(held.db, { ...request('abcde'), audience: [BOB] }, now);
+    expect(await runOutbox(deps())).toBe(1);
+    expect(messages().map((message) => message.to)).toEqual([BOB_PHONE]);
+    sent = [];
+    await queuePush(held.db, { ...request('bcdef'), audience: ['user_01MALLORY'] }, now);
+    expect(await queuePush(held.db, { ...request('cdefg'), audience: [] }, now)).toBe(false);
+    await queuePush(held.db, { ...request('defgh'), audience: [ALICE] }, now);
+    await held.db.update(pushOutbox).set({ audience: 'not json' }).where(eq(pushOutbox.approval, 'defgh'));
+    expect(await runOutbox(deps())).toBe(2);
+    expect(sent).toEqual([]);
+    expect(await rowOf('bcdef')).toMatchObject({ sentAt: NOW, attempts: 1 });
+    expect(await rowOf('cdefg')).toBeUndefined();
+  });
+
   test('an organization whose members have no phone is done, not retried', async () => {
     await queuePush(held.db, request('abcde', TEST_STRANGER), now);
     expect(await runOutbox(deps())).toBe(1);

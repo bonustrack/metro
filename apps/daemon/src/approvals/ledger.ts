@@ -11,6 +11,7 @@ export interface AskedCall {
   station: string;
   account: string;
   agent: string;
+  asker?: string;
 }
 
 export interface AskRoute {
@@ -32,7 +33,7 @@ export type Verdict = { kind: 'ready'; ask: Ask } | { kind: 'waiting' | 'denied'
 export const ASKS_KEPT_MAX = 500;
 
 const sameCall = (a: AskedCall, b: AskedCall): boolean =>
-  a.tool === b.tool && a.digest === b.digest && a.station === b.station && a.account === b.account && a.agent === b.agent;
+  a.tool === b.tool && a.digest === b.digest && a.station === b.station && a.account === b.account && a.agent === b.agent && (a.asker ?? '') === (b.asker ?? '');
 
 const usable = (ask: Ask, now: number): boolean => ask.state === 'allow' && now - ask.answeredAt <= APPROVAL_USE_MS;
 

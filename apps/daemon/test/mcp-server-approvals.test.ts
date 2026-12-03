@@ -14,12 +14,12 @@ import { setTrainCallBackend } from '../src/stations/train-call.ts';
 import { expirePrompts, forgetAllPrompts, pendingPrompts } from '../src/approvals/pending.ts';
 import { setApprovalAgent } from '../src/approvals/link.ts';
 import { announcedLine, forgetAnnounced, setAnnouncedFile } from '../src/mcp-server/announced.ts';
-import { forgetChatMarks, markChatCalls, setChatMarksFile } from '../src/mcp-server/chat-marks.ts';
+import { chatCallAnswered, forgetChatMarks, markChatCalls, setChatMarksFile } from '../src/mcp-server/chat-marks.ts';
 import { newAgentKey, saveAgentKey } from '../src/connectors/agent-key.ts';
 import { makeEmit } from '../src/routes/http.ts';
 import type { McpServerLink } from '../src/mcp-server/link.ts';
 import { bootDaemon, type Daemon } from './http-harness.ts';
-import { auth, TEST_OWNER } from './identity-helper.ts';
+import { auth, authAs, TEST_OWNER } from './identity-helper.ts';
 import { initSession, openGet, type GetStream } from './mcp-probe.ts';
 import { AGENT, approval, fakeMcpServer, linkTo, type FakeMcpServer } from './mcp-server-fixture.ts';
 import { settle, waitFor } from './wait.ts';
@@ -63,11 +63,11 @@ const sends = (): [unknown, unknown][] => calls.filter((c) => c.action === 'send
 const raw = (): string => stream?.raw() ?? '';
 const approvalsSeen = (): number => fake.seen.filter((s) => s.path === '/v1/approvals').length;
 
-async function pageCall(method: string, path: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
+async function pageCall(method: string, path: string, body?: unknown, as?: string): Promise<{ status: number; body: Record<string, unknown> }> {
   if (page === undefined) throw new Error('no page daemon');
   const res = await fetch(`${page.base}/api/approvals${path}`, {
     method,
-    headers: { authorization: await auth(TEST_OWNER, 'member'), 'content-type': 'application/json' },
+    headers: { authorization: as === undefined ? await auth(TEST_OWNER, 'member') : await authAs(TEST_OWNER, as), 'content-type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
@@ -223,14 +223,14 @@ describe('an approval asked by mcp.metro.box', () => {
     expect(raw()).not.toContain('(rstvx)');
   });
 
-  test('asked by a metro.box chat: posted in no chat, listed on the page, answered there and sent back, the agent session never told, even after a restart', async () => {
+  test('asked by a metro.box chat: posted in no chat, listed on the page for the person who asked, answered there and sent back, the agent session never told, even after a restart', async () => {
     const file = join(dir, 'chat-approvals.json');
     setChatMarksFile(file);
-    markChatCalls({ calls: [{ tool: 'notion.update_page', arguments: { title: 'Weekly notes', page_id: 'p1' } }] });
+    markChatCalls({ calls: [{ tool: 'notion.update_page', arguments: { title: 'Weekly notes', page_id: 'p1' } }] }, ['user_01ALICE']);
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(readFileSync(file, 'utf8')).not.toContain('Weekly notes');
     await arrives('vwxyz', { origin: 'box' });
-    expect((await pageCall('GET', '')).body.approvals).toEqual([expect.objectContaining({ id: 'vwxyz', tool: 'notion.update_page', line: null })]);
+    expect((await pageCall('GET', '', undefined, 'user_01ALICE')).body.approvals).toEqual([expect.objectContaining({ id: 'vwxyz', tool: 'notion.update_page', line: null })]);
     await link?.stop();
     forgetAllPrompts();
     forgetServerApprovals();
@@ -238,7 +238,8 @@ describe('an approval asked by mcp.metro.box', () => {
     setChatMarksFile(file);
     startLink();
     await arrives('vwxyz', { origin: 'box' });
-    expect((await pageCall('POST', '/vwxyz', { decision: 'allow' })).status).toBe(200);
+    expect((await pageCall('GET', '')).body.approvals).toEqual([]);
+    expect((await pageCall('POST', '/vwxyz', { decision: 'allow' }, 'user_01ALICE')).status).toBe(200);
     await waitFor(() => fake.answers.length === 1);
     chat(LINE, OWNER_SENDER, 'after the chat approval');
     await waitFor(() => raw().includes('after the chat approval'));
@@ -248,10 +249,11 @@ describe('an approval asked by mcp.metro.box', () => {
     await arrives('wxyzb', { origin: 'box', preview: JSON.stringify({ page_id: 'p2', title: 'Weekly notes' }) });
     await waitFor(() => sends().length === 1);
     expect(sends()[0]).toEqual([LINE, noticeOf('wxyzb')]);
-    markChatCalls({ calls: [{ tool: 'notion.update_page', arguments: { page_id: 'p1', title: 'Weekly notes' } }] });
+    const flying = markChatCalls({ calls: [{ tool: 'notion.update_page', arguments: { page_id: 'p1', title: 'Weekly notes' } }] }, ['user_01ALICE']);
     await arrives('xyzbc', { origin: 'box', connector: 'notion-work' });
     await waitFor(() => sends().length === 2);
     await arrives('yzbcd', { origin: 'box' });
+    chatCallAnswered(flying, ['user_01ALICE'], ['yzbcd']);
     await arrives('zbcde', { origin: 'box' });
     await waitFor(() => sends().length === 3);
     expect(sends().slice(1)).toEqual([[LINE, noticeOf('xyzbc').replace('on notion.', 'on notion-work.')], [LINE, noticeOf('zbcde')]]);

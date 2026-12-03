@@ -1,7 +1,7 @@
 import { log } from '@metro-labs/core/log';
 import { failureText } from '@metro-labs/connectors/db/errors';
 import { validConnectorToolName } from '@metro-labs/http/connector-policy';
-import { splitMcpTool, type McpCall } from '@metro-labs/http/mcp-server-protocol';
+import { approvalsMeta, splitMcpTool, type McpCall } from '@metro-labs/http/mcp-server-protocol';
 import { toolTitleOf, type RemoteTool } from '@metro-labs/http/connector-tools';
 import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
 import type { DeliveryIdentity } from '@metro-labs/connectors/db/connector-delivery';
@@ -24,6 +24,7 @@ interface Outcome {
   blocks: Record<string, unknown>[];
   failed: boolean;
   outcome: string;
+  approval?: string;
 }
 
 interface Target {
@@ -36,6 +37,7 @@ interface CallContext {
   deps: McpDeps;
   identity: DeliveryIdentity;
   connectors: AgentConnector[];
+  askers: string[] | null;
 }
 
 const AGAIN = (id: string): string => `call tool_call again with the same tool and arguments and "approval": "${id}". An approval works once, within 10 minutes of the answer.`;
@@ -89,11 +91,15 @@ async function groupsFor(ctx: CallContext, target: Target): Promise<Record<strin
 }
 
 function announce(ctx: CallContext, target: Target, id: string): void {
+  if (ctx.askers?.length === 0) {
+    log.info({ agent: ctx.identity.agent, approval: id }, 'push: a chat asked for this approval but Metro could not tell who, so no phone is notified');
+    return;
+  }
   const tell = async (): Promise<void> => {
     const { tools } = await connectorListing(ctx.deps, ctx.identity, target.connector, { waitMs: 0 });
     const known = tools.find((tool) => tool.name === target.tool);
     const title = known === undefined || known.title === '' ? toolTitleOf(target.tool) : known.title;
-    await ctx.deps.push.asked({ id, owner: ctx.identity.owner, agent: ctx.identity.agent, tool: title, connector: target.connector.name });
+    await ctx.deps.push.asked({ id, owner: ctx.identity.owner, agent: ctx.identity.agent, tool: title, connector: target.connector.name, ...(ctx.askers === null ? {} : { audience: ctx.askers }) });
   };
   tell().catch((err: unknown) => {
     log.warn({ agent: ctx.identity.agent, approval: id, err: failureText(err) }, 'push: approval notification not queued');
@@ -120,7 +126,7 @@ async function approved(ctx: CallContext, target: Target, call: McpCall): Promis
   const { id, created } = await deps.approvals.request(identity, request, now);
   deps.waiters.notify(identity.agent);
   if (created) announce(ctx, target, id);
-  throw new CallError('needs_approval', needsApprovalText(target.name, id, approvalPlace(identity), await linkFor(deps, identity, id)));
+  throw new CallError('needs_approval', needsApprovalText(target.name, id, approvalPlace(identity), await linkFor(deps, identity, id)), id);
 }
 
 async function gate(ctx: CallContext, target: Target, call: McpCall): Promise<void> {
@@ -154,7 +160,7 @@ async function runCall(ctx: CallContext, call: McpCall, index: number): Promise<
     result = await run(ctx, target, call);
   } catch (err) {
     const failure = failureOf(err, target?.connector.name ?? call.tool);
-    result = { blocks: [textBlock(`${failure.code}: ${failure.message}`)], failed: true, outcome: failure.code };
+    result = { blocks: [textBlock(`${failure.code}: ${failure.message}`)], failed: true, outcome: failure.code, ...(failure.approval === undefined ? {} : { approval: failure.approval }) };
   }
   const ended = ctx.deps.now();
   log.info({ agent: ctx.identity.agent, connector: target?.connector.id ?? null, tool: target?.tool ?? call.tool, outcome: result.outcome, ms: ended - started }, 'mcp: call');
@@ -162,9 +168,10 @@ async function runCall(ctx: CallContext, call: McpCall, index: number): Promise<
   return { ...result, blocks: [header, ...result.blocks] };
 }
 
-export async function callTools(deps: McpDeps, identity: DeliveryIdentity, calls: McpCall[]): Promise<ToolResult> {
-  const ctx: CallContext = { deps, identity, connectors: await agentConnectors(deps, identity) };
+export async function callTools(deps: McpDeps, identity: DeliveryIdentity, calls: McpCall[], askers: string[] | null): Promise<ToolResult> {
+  const ctx: CallContext = { deps, identity, connectors: await agentConnectors(deps, identity), askers };
   const outcomes = await Promise.all(calls.map((call, i) => runCall(ctx, call, i + 1)));
   const content = outcomes.flatMap((outcome) => outcome.blocks);
-  return outcomes.every((outcome) => outcome.failed) ? { content, isError: true } : { content };
+  const meta = approvalsMeta(outcomes.flatMap((outcome) => (outcome.approval === undefined ? [] : [outcome.approval])));
+  return outcomes.every((outcome) => outcome.failed) ? { content, isError: true, _meta: meta } : { content, _meta: meta };
 }

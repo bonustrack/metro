@@ -49,7 +49,8 @@ describe('the chat ticket gate', () => {
 describe('the chat routes', () => {
   let server: Server;
   let base = '';
-  const made = rig();
+  const asked: [string, string[]][] = [];
+  const made = rig({ asked: (toolUse, users) => { asked.push([toolUse, users]); } });
   const claude = mkdtempSync(join(tmpdir(), 'metro-workers-'));
   const sessions = new ChatSessions(mkdtempSync(join(tmpdir(), 'metro-chat-sessions-')));
 
@@ -191,6 +192,16 @@ describe('the chat routes', () => {
     expect((await post('/api/chat/turns', { ticket: odd, text: 'Hello', effort: 'xhigh' })).status).toBe(200);
     await tick();
     expect(made.children.at(-1)?.sent[0]).not.toHaveProperty('effort');
+  });
+
+  test('a call the chat session makes for a message is tied to that message\'s author, the one Try again keeps', async () => {
+    const ticket = ticketOf({ chat: 'chat0000009', message: 'msg00000009', digest: textDigest('Again'), author: 'user_01BOB' });
+    expect((await post('/api/chat/turns', { ticket, text: 'Again' })).status).toBe(200);
+    const child = only(made.children, made.children.length - 1);
+    child.say({ t: 'call', id: 'toolu_try', of: ['msg00000009'] });
+    child.say({ t: 'call', id: 'toolu_other', of: ['msg00000001'] });
+    await tick();
+    expect(asked).toEqual([['toolu_try', ['user_01BOB']], ['toolu_other', []]]);
   });
 
   test('the model the person picked reaches metro chat with the turn, and one that names no account and model is dropped', async () => {

@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ApiError } from '@metro-labs/http/api-error';
-import { apiFailure, apiSession, bodyField, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
+import { apiFailure, apiSession, bodyField, cors, readJsonBody, sendJson, type ApiSession } from '@metro-labs/http/api-http';
 import { APPROVAL_ID_RE } from '@metro-labs/http/approval-rules';
-import { answerPrompt, pendingPrompts, type Behavior, type PendingPrompt } from './pending.js';
+import { answerPrompt, isPromptSeenBy, promptsSeenBy, type Behavior, type PendingPrompt } from './pending.js';
 
 const PREFIX = '/api/approvals';
 
@@ -22,15 +22,17 @@ function decisionOf(body: unknown): Behavior {
   return value;
 }
 
-async function answer(req: IncomingMessage, id: string | undefined, subject: string): Promise<unknown> {
+async function answer(req: IncomingMessage, id: string | undefined, session: ApiSession): Promise<unknown> {
+  const viewer = session.userId ?? null;
   if (id === undefined) {
     if (req.method !== 'GET') throw new ApiError('method not allowed', 405);
-    return { approvals: pendingPrompts().map(approvalView) };
+    return { approvals: promptsSeenBy(viewer).map(approvalView) };
   }
   if (req.method !== 'POST') throw new ApiError('method not allowed', 405);
   if (!APPROVAL_ID_RE.test(id)) throw new ApiError('no such approval', 404);
   const decision = decisionOf(await readJsonBody(req));
-  const answered = await answerPrompt(id, decision, 'page', subject);
+  if (!isPromptSeenBy(id, viewer)) throw new ApiError('no such approval', 404);
+  const answered = await answerPrompt(id, decision, 'page', session.subject);
   if (answered === undefined) throw new ApiError('no such approval', 404);
   return { approval: approvalView(answered), decision };
 }
@@ -47,7 +49,7 @@ export function handleApprovalsRequest(req: IncomingMessage, res: ServerResponse
   apiSession(req)
     .then(async (session) => {
       if (!session) throw new ApiError('unauthorized', 401);
-      sendJson(req, res, 200, await answer(req, rest[0], session.subject));
+      sendJson(req, res, 200, await answer(req, rest[0], session));
     })
     .catch((err: unknown) => {
       apiFailure(req, res, err, 'approvals-api');
