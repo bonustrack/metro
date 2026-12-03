@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useRef, useState } from 'react';
 import { StyleSheet, View, type NativeSyntheticEvent, type TextInputKeyPressEventData } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@stage-labs/kit/react-native/button';
@@ -10,6 +10,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { CHAT_TEXT_MAX } from '@metro-labs/core/chat';
 import { Icon } from '../Icon.js';
+import { GradientFade } from '../ui/GradientFade.js';
 import { CHAT_WIDTH, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { AttachButtons, PickedChips } from './ComposerFiles.js';
 import { addPicked, type PickedFile } from '../../lib/chat-files.js';
@@ -21,6 +22,7 @@ import { queryError } from '../../lib/queries.js';
 import { CENTER_SELF, webOnly, WEB } from '../../lib/style.js';
 
 const DOCKED = webOnly({ position: 'sticky', bottom: 0, zIndex: 3 });
+const FADE = 32;
 const LINE = 23;
 const FIELD_X = 8;
 const FIELD_TOP = 4;
@@ -29,7 +31,11 @@ const FIELD = { autoCapitalize: 'sentences', autoCorrect: true } as const;
 const STOP = 14;
 const BAR = 40;
 
-const styles = StyleSheet.create({ stop: { width: STOP, height: STOP, borderRadius: 3 } });
+const styles = StyleSheet.create({
+  stop: { width: STOP, height: STOP, borderRadius: 3 },
+  fade: { position: 'absolute', left: 0, right: 0, top: -FADE, pointerEvents: 'none' },
+  slot: { width: BAR, height: BAR, alignItems: 'center', justifyContent: 'center' },
+});
 
 interface ComposerProps {
   placeholder: string;
@@ -181,20 +187,46 @@ interface BoxProps {
   action: ReactNode;
   attach: ReactNode;
   chips: ReactNode;
+  inline: boolean;
 }
 
-function Box({ field, action, attach, chips }: BoxProps): ReactNode {
-  const palette = useKitPalette();
+function Stacked({ field, action, attach }: Pick<BoxProps, 'field' | 'action' | 'attach'>): ReactNode {
   return (
-    <Column radius="sm" padding={{ x: 11, top: 10, bottom: 10 }} background={palette.border}>
-      {chips}
+    <Fragment>
       <Row>{field}</Row>
       <Row align="center" gap={4} height={BAR}>
         {attach}
         <Column weight={1} />
         {action}
       </Row>
+    </Fragment>
+  );
+}
+
+function Box({ field, action, attach, chips, inline }: BoxProps): ReactNode {
+  const palette = useKitPalette();
+  return (
+    <Column radius="sm" padding={{ x: 11, top: 10, bottom: 10 }} background={palette.border}>
+      {chips}
+      {inline ? (
+        <Row align="end" gap={8}>
+          {field}
+          <View style={styles.slot}>{action}</View>
+        </Row>
+      ) : (
+        <Stacked field={field} action={action} attach={attach} />
+      )}
     </Column>
+  );
+}
+
+function Under({ buttons, footer }: { buttons: ReactNode; footer: ReactNode }): ReactNode {
+  return (
+    <Row align="center" gap={4}>
+      {buttons}
+      <Column weight={1} />
+      {footer}
+    </Row>
   );
 }
 
@@ -271,6 +303,9 @@ function Frame({ docked, inset, notes, footer, children }: FrameProps): ReactNod
     );
   return (
     <Column padding={{ top: 6 }} background={palette.bg} style={DOCKED}>
+      <View style={styles.fade}>
+        <GradientFade color={palette.bg} height={FADE} solid="bottom" />
+      </View>
       <Column gap={6} width="100%" maxWidth={CHAT_WIDTH + 2 * PANE_GUTTER} padding={{ x: PANE_GUTTER, bottom: PANE_GUTTER + inset }} style={CENTER_SELF}>
         {notes}
         {children}
@@ -322,13 +357,15 @@ export function Composer(props: ComposerProps): ReactNode {
     if (!ready) return;
     sending.start({ text, files }, () => onSend(text.trim(), files));
   };
+  const buttons = attach ? <AttachButtons disabled={sending.busy} onPick={picked.pick} /> : null;
   return (
-    <Frame docked={docked} inset={insets.bottom} notes={<Notes refused={picked.refused} failed={sending.failed} />} footer={props.footer}>
+    <Frame docked={docked} inset={insets.bottom} notes={<Notes refused={picked.refused} failed={sending.failed} />} footer={<Under buttons={buttons} footer={props.footer} />}>
       <Box
         field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} history={props.history ?? NO_HISTORY} onEnter={send} />}
         action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
-        attach={attach ? <AttachButtons disabled={sending.busy} onPick={picked.pick} /> : null}
+        attach={docked ? null : buttons}
         chips={<PickedChips files={files} onRemove={picked.remove} />}
+        inline={docked}
       />
     </Frame>
   );
