@@ -13,7 +13,7 @@ export interface ChatWorker {
   task: string | null;
   state: WorkerState;
   progress: string;
-  steps: string;
+  at: number;
   result: string | null;
   agent: string | null;
 }
@@ -40,7 +40,7 @@ function stateOf(part: ToolPart, live: boolean): WorkerState {
   return live ? 'working' : 'stopped';
 }
 
-function workerOf(part: ToolPart, live: boolean): ChatWorker {
+function workerOf(part: ToolPart, live: boolean, at: number): ChatWorker {
   const state = stateOf(part, live);
   const title = oneLine(inputField(part.input, 'description') ?? '');
   return {
@@ -49,7 +49,7 @@ function workerOf(part: ToolPart, live: boolean): ChatWorker {
     task: inputField(part.input, 'prompt'),
     state,
     progress: state === 'working' ? progressLine(part) : stepWords(part.steps),
-    steps: stepWords(part.steps),
+    at,
     result: part.result,
     agent: part.worker ?? null,
   };
@@ -68,12 +68,19 @@ export function runningPart(part: ToolPart, running: LiveWorker | undefined): To
   return { ...part, result: null, ok: null, ...(running.steps === null ? {} : { steps: running.steps }), ...(running.now === null ? {} : { now: running.now }) };
 }
 
-export function chatWorkers(messages: readonly ChatMessage[], liveParts: readonly ChatPart[], live: boolean, running: readonly LiveWorker[] = []): ChatWorker[] {
+function startedAt(messages: readonly ChatMessage[]): Map<string, number> {
+  const started = new Map<string, number>();
+  for (const message of messages) for (const part of message.reply?.parts ?? []) if (part.type === 'tool' && !started.has(part.id)) started.set(part.id, message.at);
+  return started;
+}
+
+export function chatWorkers(messages: readonly ChatMessage[], liveParts: readonly ChatPart[], live: boolean, running: readonly LiveWorker[] = [], now = Date.now()): ChatWorker[] {
   const going = new Map(running.map((worker) => [worker.id, worker]));
   const inReply = new Set(liveParts.flatMap((part) => (part.type === 'tool' ? [part.id] : [])));
+  const started = startedAt(messages);
   return [...latestWorkerParts(messages, liveParts).values()].map((part) => {
     const run = going.get(part.id);
-    return workerOf(workerPart(runningPart(part, run)), run !== undefined || (live && inReply.has(part.id)));
+    return workerOf(workerPart(runningPart(part, run)), run !== undefined || (live && inReply.has(part.id)), started.get(part.id) ?? now);
   });
 }
 

@@ -18,6 +18,7 @@ import { ActivityDot } from './ActivityDot.js';
 import type { AgentFace } from './ChatMessages.js';
 import { ChatEffortPicker, ModelName, useChatModel } from './ComposerControls.js';
 import { effortAllowed } from '../../lib/chat-effort.js';
+import { listTime } from '../../lib/chat-words.js';
 import type { ChatWorker } from '../../lib/chat-workers.js';
 import { chatSidebarWidth } from '../../lib/pane-width.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
@@ -87,7 +88,7 @@ function WorkerEnd({ worker }: { worker: ChatWorker }): ReactNode {
 function WorkerRow({ chat, worker, current }: { chat: string; worker: ChatWorker; current: boolean }): ReactNode {
   const trailing = (
     <Row align="center" gap={8}>
-      {worker.steps === '' ? null : <Text size="3xs" color="secondary">{worker.steps}</Text>}
+      <Text size="3xs" color="secondary">{listTime(worker.at)}</Text>
       <WorkerEnd worker={worker} />
     </Row>
   );
