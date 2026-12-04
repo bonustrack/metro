@@ -36,6 +36,7 @@ import { OrgSkillList, SkillsIdle, SkillsLink } from './skills/SkillList.js';
 import { OrgSkillPage } from './skills/OrgSkillPage.js';
 import { SkillRevisionPage } from './skills/SkillRevisions.js';
 import { SkillSourcesPage } from './skills/SkillSources.js';
+import { CopySkillsPage } from './skills/CopySkills.js';
 import { NewSkillSourcePage } from './skills/NewSkillSource.js';
 
 interface PageProps {
@@ -130,6 +131,7 @@ function FocusPage({ selection, onLock }: { selection: Selection; onLock: () => 
   if (selection.kind === 'org-aws') return <ConnectAwsPage />;
   if (selection.kind === 'org-connector-new') return <AddConnectorPage />;
   if (selection.kind === 'org-skill-source-new') return <NewSkillSourcePage />;
+  if (selection.kind === 'org-skills-copy') return <CopySkillsPage />;
   if (selection.kind === 'app-connect') return <AppConnectPage grant={selection.grant} />;
   return <ServerGate selection={selection} onLock={onLock} />;
 }

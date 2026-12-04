@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 import type { OrganizationRow } from '@metro-labs/client/api/auth';
 import { toOrgConnector } from '@metro-labs/client/api/org-connectors';
-import { copiedConnectorHash, copyOrganizationName, copyTarget, copyTargets } from '../src/lib/connector-copy.js';
+import { copiedConnectorHash } from '../src/lib/connector-copy.js';
+import { copyOrganizationName, copyTarget, copyTargets } from '../src/lib/organization-copy.js';
 
 const source: OrganizationRow = { id: 'org_SOURCE00000000', name: 'Source', slug: 'source', role: 'admin', avatar: null, agents: null };
 const destination: OrganizationRow = { ...source, id: 'org_DESTINATION0000', name: 'Destination', slug: 'destination' };

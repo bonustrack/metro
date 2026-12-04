@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { copyOrganizations } from '../src/connectors/copy.ts';
+import { copyOrganizations } from '../src/organization-copy.ts';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 
 let reads: string[];

@@ -292,6 +292,27 @@ day), so the box-side skills paths went:
   `#/<agent>/skill/<id>` and `#/<agent>/skills/github` still open `#/<agent>/skills`, and Standing rules
   in the agent's setup links there.
 
+## Copying skills to another organization (2026-12-04)
+
+Asked for when Tony moved from Snapshot Labs to Stage Labs: its 21 skills had to follow before Snapshot
+Labs was deleted (Less: "Build a copy ... like connectors have, all at once").
+
+- **`POST /api/skills/copy {organization, skills}`** (`apps/api/src/skills/copy.ts`): an admin of both
+  organizations, checked like the connector copy (`organization-copy.ts`), copies 1 to 200 skills at once.
+  Each skill's current revision becomes a new skill of the other organization with the same name and every
+  file, sealed again for it on api.metro.box (contents never go through the page). It answers per skill:
+  `copied: [{id, name, copy}]`, `skipped: [{id, name, reason}]`.
+- **Not copied**: the agents that have it, its past revisions (the copy starts at revision 1), and its GitHub
+  source. **A skill from a GitHub source becomes a plain skill** (`origin: 'page'`) that admins edit on
+  metro.box; the source itself is not copied, so add it again in the other organization to keep syncing.
+- **Nothing is overwritten**: a name the other organization already has is skipped with its reason, and so
+  is a skill that fails today's checks; one skip never stops the others.
+- **The other organization's 24 MiB holds**: contents it already stores are not counted again, and a copy
+  that would not fit is refused whole before anything is written (413).
+- **The page**: on Skills, Copy to another organization (only for an admin who is admin of another
+  organization) opens the focus page `#/<org>/skills/copy`: the destination, every skill switched on by
+  default, then Copy; the result says how many were copied and why the others were not.
+
 ## The page
 
 - **A Skills section in the rail**, after Connectors: the organization's skills, New skill, and the

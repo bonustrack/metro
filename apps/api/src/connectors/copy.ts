@@ -4,31 +4,20 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { connectorAuth, connectorName } from '@metro-labs/http/connector-input';
 import { boundOAuthResource, parsePublicConnectorUrl } from '@metro-labs/http/connector-public-url';
 import { parseConnectorUrl } from '@metro-labs/http/connector-url';
-import { isOrganizationId } from '@metro-labs/http/user-token';
 import type { ConnectorRow } from '@metro-labs/connectors/db/connectors';
 import { detailOf, detailText, openConnectorSecret, sealConnectorSecret, type ConnectorSecret } from '@metro-labs/connectors/model';
 import { sealingKey } from '@metro-labs/connectors/setup';
-import type { Directory, UserOrganization } from '../auth/directory.js';
+import { copyDestination, requireAdminOfBoth, type CopyMemberships } from '../organization-copy.js';
 import { at, CONNECTORS_MAX, type ActionDeps, type Caller } from './actions.js';
 import { connectorView, type ConnectorView } from './model.js';
 
 export interface CopyDeps extends ActionDeps {
-  organizations: (userId: string) => Promise<Pick<UserOrganization, 'id' | 'role'>[]>;
-}
-
-export async function copyOrganizations(directory: Pick<Directory, 'userMemberships'>, userId: string): Promise<Pick<UserOrganization, 'id' | 'role'>[]> {
-  try {
-    return await directory.userMemberships(userId);
-  } catch {
-    throw new ApiError('Metro could not verify organization admin memberships. Try again.', 503);
-  }
+  organizations: CopyMemberships;
 }
 
 function inputOf(body: unknown, source: string): { organization: string; name: string } {
   const input = isRecord(body) ? body : {};
-  const organization = typeof input.organization === 'string' ? input.organization.trim() : '';
-  if (!isOrganizationId(organization)) throw new ApiError('organization must be an organization id', 400);
-  if (organization === source) throw new ApiError('Choose another organization for the copy.', 400);
+  const organization = copyDestination(input.organization, source);
   if (input.shareCredentials !== true) throw new ApiError('Confirm that the destination may use the saved credentials and private URL.', 400);
   return { organization, name: connectorName(input.name) };
 }
@@ -92,9 +81,7 @@ function copiedRow(key: Buffer, source: ConnectorRow, caller: Caller, input: { o
 
 export async function copyConnector(deps: CopyDeps, caller: Caller, id: string, body: unknown): Promise<{ organization: string; connector: ConnectorView }> {
   const input = inputOf(body, caller.owner);
-  const memberships = await deps.organizations(caller.session.userId);
-  const admins = new Set(memberships.filter((membership) => membership.role === 'admin').map((membership) => membership.id));
-  if (!admins.has(caller.owner) || !admins.has(input.organization)) throw new ApiError('Copying a connector needs active admin membership in both organizations.', 403);
+  await requireAdminOfBoth(deps.organizations, caller.session.userId, [caller.owner, input.organization], 'Copying a connector needs active admin membership in both organizations.');
   const key = sealingKey(deps);
   if ((await deps.store.count(input.organization)) >= CONNECTORS_MAX) throw new ApiError(`An organization keeps at most ${String(CONNECTORS_MAX)} connectors. Remove one first.`, 400);
   const now = at(deps);

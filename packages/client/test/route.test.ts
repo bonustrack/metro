@@ -487,7 +487,7 @@ describe('a connector link the daemon builds without an organization or an agent
 describe('the organization skills have their own addresses', () => {
   const id = 'aB3-_xYz9Qw';
 
-  test('the list, one skill, an old revision and the GitHub sources round-trip under the organization', () => {
+  test('the list, one skill, an old revision, the GitHub sources and the copy round-trip under the organization', () => {
     storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
     const cases: [string, Selection][] = [
       ['#/stage-labs/skills', { kind: 'org-skills' }],
@@ -495,6 +495,7 @@ describe('the organization skills have their own addresses', () => {
       [`#/stage-labs/skills/${id}/revisions/3`, { kind: 'org-skill-revision', id, revision: 3 }],
       ['#/stage-labs/skills/sources', { kind: 'org-skill-sources' }],
       ['#/stage-labs/skills/sources/new', { kind: 'org-skill-source-new' }],
+      ['#/stage-labs/skills/copy', { kind: 'org-skills-copy' }],
     ];
     for (const [hash, selection] of cases) {
       expect(routeSelection(hash)).toEqual(selection);

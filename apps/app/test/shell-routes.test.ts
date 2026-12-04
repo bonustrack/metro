@@ -215,7 +215,7 @@ describe('setup flows and an approval open full screen, like the launch', () => 
 describe('the organization skills are a section of their own', () => {
   test('Skills comes right after Connectors in the rail, and every skill page belongs to it', () => {
     expect(SHELL_SECTIONS.map((section) => section.id)).toEqual(['chats', 'agents', 'connectors', 'skills', 'models', 'organization']);
-    const pages: Selection[] = [{ kind: 'org-skills' }, { kind: 'org-skill', id: AGENT }, { kind: 'org-skill-revision', id: AGENT, revision: 2 }, { kind: 'org-skill-sources' }, { kind: 'org-skill-source-new' }];
+    const pages: Selection[] = [{ kind: 'org-skills' }, { kind: 'org-skill', id: AGENT }, { kind: 'org-skill-revision', id: AGENT, revision: 2 }, { kind: 'org-skill-sources' }, { kind: 'org-skill-source-new' }, { kind: 'org-skills-copy' }];
     for (const page of pages) expect(shellSectionOf(page)).toBe('skills');
     expect(shellSectionOf({ kind: 'skills', project: AGENT })).toBe('agents');
   });
@@ -235,8 +235,9 @@ describe('the organization skills are a section of their own', () => {
     expect(phoneBackOf({ kind: 'org-skill-revision', id: AGENT, revision: 2 })).toBeNull();
   });
 
-  test('adding a GitHub source is a focus page, the other skill pages live in the shell', () => {
+  test('adding a GitHub source and copying skills are focus pages, the other skill pages live in the shell', () => {
     expect(isFocusPage({ kind: 'org-skill-source-new' })).toBe(true);
+    expect(isFocusPage({ kind: 'org-skills-copy' })).toBe(true);
     for (const page of [{ kind: 'org-skills' }, { kind: 'org-skill', id: AGENT }, { kind: 'org-skill-sources' }] as const) expect(isFocusPage(page)).toBe(false);
   });
 });

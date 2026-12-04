@@ -16,17 +16,20 @@ import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { ListPane } from '../shell/ListPane.js';
 import { TabRoot } from '../shell/TabRoot.js';
-import { SkillMark, SourcesMark } from './SkillMark.js';
+import { FileMark, SkillMark, SourcesMark } from './SkillMark.js';
 import { go } from '../../lib/nav.js';
 import { useConnectorScope } from '../../lib/org-connector-queries.js';
 import { refreshSkills, useOrgSkillsQuery } from '../../lib/org-skill-queries.js';
-import { queryError } from '../../lib/queries.js';
+import { queryError, useOrganizationsQuery } from '../../lib/queries.js';
+import { copyOffered } from '../../lib/skill-copy.js';
 import { skillLine, skillNameProblem, usageWords } from '../../lib/skill-words.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
 const MEMBER_NOTE = 'Only an admin of the organization can add or change skills.';
 const EMPTY = 'A skill teaches agents how to do a task your way. Give it to the agents that need it.';
 const SOURCES_LINE = 'Sync skills from a GitHub repository';
+const COPY_TITLE = 'Copy to another organization';
+const COPY_LINE = 'Copy skills with their files to an organization you also manage';
 
 export const isSkillAdmin = (): boolean => activeAccount()?.role === 'admin';
 
@@ -40,6 +43,12 @@ function SourcesRow({ pane, selected }: { pane: boolean; selected: boolean }): R
   const href = routeHash({ kind: 'org-skill-sources' });
   if (pane) return <ListPaneRow title="GitHub sources" selected={selected} href={href} />;
   return <Item title="GitHub sources" subtitle={SOURCES_LINE} leading={<SourcesMark />} href={href} />;
+}
+
+function CopyRow({ pane }: { pane: boolean }): ReactNode {
+  const href = routeHash({ kind: 'org-skills-copy' });
+  if (pane) return <ListPaneRow title={COPY_TITLE} href={href} />;
+  return <Item title={COPY_TITLE} subtitle={COPY_LINE} leading={<FileMark icon="copy" />} href={href} />;
 }
 
 function Quiet({ text, pane }: { text: string; pane: boolean }): ReactNode {
@@ -58,33 +67,40 @@ interface ListProps {
   list: SkillList;
   pane: boolean;
   selected: string | null;
+  copy: boolean;
   onNew: () => void;
 }
 
-function Listing({ list, pane, selected, onNew }: ListProps): ReactNode {
+function Listing({ list, pane, selected, copy, onNew }: ListProps): ReactNode {
   const rows = list.skills.map((skill) => <SkillRowView key={skill.id} skill={skill} pane={pane} selected={skill.id === selected} />);
   const sources = <SourcesRow pane={pane} selected={selected === 'sources'} />;
-  if (pane) return <Column>{list.skills.length === 0 ? <Quiet text="No skill yet." pane /> : rows}{sources}</Column>;
+  const copying = copy && list.skills.length > 0 ? <CopyRow pane={pane} /> : null;
+  if (pane) return <Column>{list.skills.length === 0 ? <Quiet text="No skill yet." pane /> : rows}{sources}{copying}</Column>;
   return (
     <Groups>
       {list.skills.length === 0 ? <NoSkills onNew={onNew} /> : <Rows>{rows}</Rows>}
-      <Rows>{sources}</Rows>
+      <Rows>
+        {sources}
+        {copying}
+      </Rows>
     </Groups>
   );
 }
 
-function Body({ pane, selected, onNew }: Omit<ListProps, 'list'>): ReactNode {
+function Body({ pane, selected, onNew }: Omit<ListProps, 'list' | 'copy'>): ReactNode {
   const { data, error, refetch } = useOrgSkillsQuery();
+  const organizations = useOrganizationsQuery();
+  const copy = copyOffered(isSkillAdmin(), organizations, activeAccount()?.organization ?? null);
   if (data === undefined && error !== null)
     return (
       <Column padding={pane ? { x: PANE_GUTTER, top: 12 } : undefined}>
         <ErrorState title="Could not load the skills" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />
       </Column>
     );
-  if (data === undefined) return <RowsSkeleton rows={3} pane={pane} single={pane} trailing={false} />;
+  if (data === undefined || copy === null) return <RowsSkeleton rows={3} pane={pane} single={pane} trailing={false} />;
   return (
     <Column gap={16}>
-      <Listing list={data} pane={pane} selected={selected} onNew={onNew} />
+      <Listing list={data} pane={pane} selected={selected} copy={copy} onNew={onNew} />
       {data.usage === null ? null : <Quiet text={usageWords(data.usage)} pane={pane} />}
       {isSkillAdmin() ? null : <Quiet text={MEMBER_NOTE} pane={pane} />}
     </Column>

@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { clearAccount } from '../src/auth/account.js';
 import { configurePlatform, memoryKeyValue } from '../src/platform.js';
 import {
+  copyOrgSkills,
   createOrgSkill,
   deleteOrgSkill,
   downloadSkillFile,
@@ -13,6 +14,7 @@ import {
   restoreSkillRevision,
   saveOrgSkill,
   setSkillAgents,
+  toCopiedSkills,
   toSkillDetail,
   toSkillList,
   toSkillRevision,
@@ -179,6 +181,36 @@ describe('the organization skills client', () => {
     expect(calls[0]).toMatchObject({ url: `${API}/skills/${ID}/agents`, method: 'PUT', body: { agents: ['a'] } });
     serve({});
     await expect(setSkillAgents(ID, [])).rejects.toThrow('unexpected');
+  });
+});
+
+describe('copying skills to another organization', () => {
+  const TARGET = 'org_01TARGET0000000000';
+
+  test('the answer keeps what was copied and what was skipped, and must name the organization asked for', () => {
+    const body = {
+      organization: TARGET,
+      copied: [{ id: ID, name: 'write-as-less', copy: 'copy0000001' }, { id: ID, name: 'x', copy: '' }, null],
+      skipped: [{ id: 'gone0000001', name: null, reason: 'This skill is no longer in this organization.' }, { id: 'aB3-_xYz9Qx', name: 'report', reason: 'The other organization already has a skill with this name.' }, { id: 'x' }],
+    };
+    expect(toCopiedSkills(body, TARGET)).toEqual({
+      organization: TARGET,
+      copied: [{ id: ID, name: 'write-as-less', copy: 'copy0000001' }],
+      skipped: [
+        { id: 'gone0000001', name: null, reason: 'This skill is no longer in this organization.' },
+        { id: 'aB3-_xYz9Qx', name: 'report', reason: 'The other organization already has a skill with this name.' },
+      ],
+    });
+    expect(() => toCopiedSkills({ ...body, organization: 'org_01OTHER00000000000' }, TARGET)).toThrow('unexpected');
+    expect(() => toCopiedSkills({ organization: TARGET, copied: [] }, TARGET)).toThrow('unexpected');
+  });
+
+  test('sends the skill ids and the organization, and passes a refusal on', async () => {
+    serve({ organization: TARGET, copied: [{ id: ID, name: 'write-as-less', copy: 'copy0000001' }], skipped: [] });
+    expect((await copyOrgSkills(TARGET, [ID])).copied).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ url: `${API}/skills/copy`, method: 'POST', body: { organization: TARGET, skills: [ID] } });
+    serve({ error: 'Copying skills needs active admin membership in both organizations.' }, 403);
+    await expect(copyOrgSkills(TARGET, [ID])).rejects.toThrow('Copying skills needs active admin membership in both organizations.');
   });
 });
 

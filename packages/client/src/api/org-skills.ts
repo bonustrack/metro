@@ -71,6 +71,24 @@ export interface SkillUpload {
 
 export type SkillBody = Blob | ArrayBuffer;
 
+export interface CopiedSkill {
+  id: string;
+  name: string;
+  copy: string;
+}
+
+export interface SkippedSkill {
+  id: string;
+  name: string | null;
+  reason: string;
+}
+
+export interface CopiedSkills {
+  organization: string;
+  copied: CopiedSkill[];
+  skipped: SkippedSkill[];
+}
+
 const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 const base = (): string => `${builtInDaemon()}/api/skills`;
 const agentsBase = (): string => `${builtInDaemon()}/api/agents`;
@@ -187,5 +205,27 @@ export async function fetchAgentSkills(agent: string): Promise<SkillRow[]> {
   if (!Array.isArray(answer.skills)) throw unexpected();
   return rows(answer.skills);
 }
+
+function toCopiedSkill(value: unknown): CopiedSkill | null {
+  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.name !== 'string' || typeof value.copy !== 'string' || value.copy === '') return null;
+  return { id: value.id, name: value.name, copy: value.copy };
+}
+
+function toSkippedSkill(value: unknown): SkippedSkill | null {
+  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.reason !== 'string') return null;
+  return { id: value.id, name: filled(value.name), reason: value.reason };
+}
+
+export function toCopiedSkills(body: unknown, organization: string): CopiedSkills {
+  if (!isRecord(body) || body.organization !== organization || !Array.isArray(body.copied) || !Array.isArray(body.skipped)) throw unexpected();
+  return {
+    organization,
+    copied: body.copied.map(toCopiedSkill).filter((row): row is CopiedSkill => row !== null),
+    skipped: body.skipped.map(toSkippedSkill).filter((row): row is SkippedSkill => row !== null),
+  };
+}
+
+export const copyOrgSkills = async (organization: string, skills: string[]): Promise<CopiedSkills> =>
+  toCopiedSkills(await orgCall({ method: 'POST', base: base(), path: '/copy', ...json({ organization, skills }) }), organization);
 
 export const isStaleSave = (err: unknown): boolean => err instanceof HttpError && err.status === 409;
