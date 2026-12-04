@@ -4,7 +4,7 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { getDb, type Database } from './client.js';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import { newId, parseId } from '@metro-labs/core/ids';
-import { agents, awsConnections, awsExternalIds } from './schema.js';
+import { agents, awsConnections, awsExternalIds, mcpCalls, modelCalls } from './schema.js';
 import { connectionJoin, externalIdJoin, placedColumns, placementOf } from './aws.js';
 import { leaveOrganization } from '@metro-labs/connectors/db/agent-keys';
 import { dropAgentChats } from './chats.js';
@@ -311,6 +311,11 @@ async function assertAdminOf(directory: Pick<Directory, 'userOrganizations'>, se
 
 export type CarryMemory = (tx: Database, agent: string, from: string, to: string) => Promise<void>;
 
+async function carryHistory(tx: Database, agent: string, from: string, to: string): Promise<void> {
+  await tx.update(mcpCalls).set({ owner: to }).where(and(eq(mcpCalls.agent, agent), eq(mcpCalls.owner, from)));
+  await tx.update(modelCalls).set({ owner: to }).where(and(eq(modelCalls.agent, agent), eq(modelCalls.owner, from)));
+}
+
 export async function moveAgentRows(tx: Database, id: string, from: string, to: string, carry: CarryMemory): Promise<Row[]> {
   const moved = await tx
     .update(agents)
@@ -326,6 +331,7 @@ export async function moveAgentRows(tx: Database, id: string, from: string, to: 
     await leaveOrganization(tx, id);
     await dropAgentChats(tx, id);
     await dropAgentSkills(tx, id);
+    await carryHistory(tx, id, from, to);
     await carry(tx, id, from, to);
   }
   return moved;
