@@ -70,6 +70,7 @@ const ORG_AWS_PATH = /^#?\/organization\/aws$/;
 const ORG_SKILLS_PATH = /^#?\/skills$/;
 const ORG_SKILL_SOURCES_PATH = /^#?\/skills\/sources$/;
 const ORG_SKILL_SOURCE_NEW_PATH = /^#?\/skills\/sources\/new$/;
+const ORG_SKILLS_COPY_PATH = /^#?\/skills\/copy$/;
 const ORG_SKILL_PATH = new RegExp(`^#?/skills/(${ID})(?:/revisions/([1-9][0-9]{0,8}))?$`);
 const APP_CONNECT_PATH = new RegExp(`^#?/connect/(${ID})$`);
 const CHAT_HOME_PATH = /^#?\/chat$/;
@@ -97,6 +98,7 @@ const EXACT: [RegExp, Selection][] = [
   [ORG_SKILLS_PATH, { kind: 'org-skills' }],
   [ORG_SKILL_SOURCES_PATH, { kind: 'org-skill-sources' }],
   [ORG_SKILL_SOURCE_NEW_PATH, { kind: 'org-skill-source-new' }],
+  [ORG_SKILLS_COPY_PATH, { kind: 'org-skills-copy' }],
   [CHAT_HOME_PATH, { kind: 'chat-home' }],
 ];
 
@@ -258,6 +260,7 @@ const ORGANIZATION_PAGES: Partial<Record<Selection['kind'], string>> = {
   'org-skills': 'skills',
   'org-skill-sources': 'skills/sources',
   'org-skill-source-new': 'skills/sources/new',
+  'org-skills-copy': 'skills/copy',
   'chat-home': '',
 };
 

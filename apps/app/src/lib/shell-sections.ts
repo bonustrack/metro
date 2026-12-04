@@ -35,6 +35,7 @@ const SECTION_OF: Partial<Record<Kind, ShellSectionId>> = {
   'org-skill-revision': 'skills',
   'org-skill-sources': 'skills',
   'org-skill-source-new': 'skills',
+  'org-skills-copy': 'skills',
   'org-models': 'models',
   'org-route': 'models',
   'org-usage': 'models',

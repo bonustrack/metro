@@ -31,6 +31,7 @@ export type Selection =
   | { kind: 'org-skill-revision'; id: string; revision: number }
   | { kind: 'org-skill-sources' }
   | { kind: 'org-skill-source-new' }
+  | { kind: 'org-skills-copy' }
   | { kind: 'app-connect'; grant: string }
   | { kind: 'chat-home' }
   | { kind: 'chat-new'; agent?: string }
