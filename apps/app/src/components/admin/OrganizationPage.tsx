@@ -14,6 +14,7 @@ import { AVATAR_SIZE } from '../ui/sizes.js';
 import { seenWords } from './AgentRows.js';
 import { addressOf, agentsWords } from './AdminOrganizations.js';
 import { ORGANIZATIONS_CRUMB, detailCrumbs } from './crumbs.js';
+import { DeleteOrganization } from './DeleteOrganization.js';
 import { OrganizationMark } from './Marks.js';
 import { useAdminOrganizationRows } from './organization-rows.js';
 import { STATE_WORD, type AdminAgent } from '../../lib/admin-agents.js';
@@ -52,7 +53,7 @@ function AgentsGroup({ row, agents, now }: { row: AdminOrganization; agents: Adm
 }
 
 function PeopleGroup({ row }: { row: AdminOrganization }): ReactNode {
-  if (!row.member) return <Group label="Members and AWS accounts" note={`You are not a member of ${row.name}, so its members and AWS accounts are not shown here.`}>{null}</Group>;
+  if (!row.member) return <Group label="Members and AWS accounts" note={`You are not a member of ${row.name}, so you cannot open its member and AWS settings.`}>{null}</Group>;
   return (
     <Group label="Members and AWS accounts">
       <Item title="Members, invites and AWS accounts" subtitle={`Opens ${row.name} in Metro`} href={`${homeOf(row)}/organization`} />
@@ -74,6 +75,7 @@ function OrganizationBody({ row, agents }: { row: AdminOrganization; agents: Adm
       </Group>
       <AgentsGroup row={row} agents={agents} now={now} />
       <PeopleGroup row={row} />
+      <DeleteOrganization id={row.id} />
     </Groups>
   );
 }
