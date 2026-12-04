@@ -48,6 +48,7 @@ import { handleUsageApiRequest, LIVE_METRICS, type MetricsCore, type UsageApiDep
 import { handleLatestApiRequest, type LatestApiDeps } from './usage-latest.js';
 import { usageRowForOwner, usageRowsForOwner } from './db/usage.js';
 import { dbOrganizations } from './db/organizations.js';
+import { organizationDeletionStore } from './db/organization-deletion.js';
 import { dbUsers } from './db/users.js';
 import { getDb } from './db/client.js';
 import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
@@ -116,7 +117,12 @@ const authApi = {
 const changing = (region: string, instanceId: string): boolean => resizing(region, instanceId) || growing(region, instanceId);
 const deletionCore = { config: () => readLaunchConfig(), resizing: changing, aws: LIVE_DELETION };
 const metricsCore: MetricsCore = { config: () => readLaunchConfig(), aws: LIVE_METRICS, now: () => Date.now() };
-const adminApi: AdminApiDeps = { ...authApi, agents: listAllServers, deletion: { ...deletionCore, lookup: deletionRowById, remove: deleteServerRow } };
+const adminApi: AdminApiDeps = {
+  ...authApi,
+  agents: listAllServers,
+  deletion: { ...deletionCore, lookup: deletionRowById, remove: deleteServerRow },
+  organizationDeletion: organizationDeletionStore(getDb),
+};
 const usageApi: UsageApiDeps = { ...metricsCore, lookup: usageRowForOwner, keys };
 const latestApi: LatestApiDeps = { ...metricsCore, rows: usageRowsForOwner, keys };
 const serversApi: ServersApiDeps = {

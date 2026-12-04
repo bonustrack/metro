@@ -34,6 +34,7 @@ beforeAll(async () => {
       resizing: () => false,
       aws: fakeDeletionAws(fakeAccount()),
     },
+    organizationDeletion: { holdings: () => Promise.resolve(null), remove: () => Promise.resolve(null) },
   };
   await deps.users.noteLogin({ id: 'user_01ABC', email: 'admin@stage.box', name: 'Stage Labs', picture: null, createdAt: '2026-09-01T10:00:00.000Z' }, '2026-09-19T10:00:00.000Z');
   await deps.users.setStatus('user_01ABC', 'approved');
