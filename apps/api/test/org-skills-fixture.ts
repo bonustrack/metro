@@ -73,7 +73,7 @@ export async function startSkills(): Promise<SkillsTest> {
   const github = new FakeGitHub();
   const clock = { now: Date.parse('2026-12-02T09:00:00.000Z') };
   const seal = randomBytes(32);
-  const deps: SkillsTest['deps'] = { keys: await testKeys(), db: () => held.db, seal: () => seal, fetch: (url, init) => github.fetch(url, init), now: () => clock.now, limits: {} };
+  const deps: SkillsTest['deps'] = { keys: await testKeys(), organizations: () => Promise.resolve([]), db: () => held.db, seal: () => seal, fetch: (url, init) => github.fetch(url, init), now: () => clock.now, limits: {} };
   const server: Server = createServer((req, res) => {
     if (!handleSkillsApiRequest(req, res, deps)) res.writeHead(404).end();
   });

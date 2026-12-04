@@ -63,7 +63,7 @@ import { startPushOutbox } from './push/outbox.js';
 import { EnrollTickets, OwnerTickets } from './agents/tickets.js';
 import { announceConnectorsSetup, readConnectorsSetup } from '@metro-labs/connectors/setup';
 import { handleConnectorsApiRequest, type ConnectorsApiDeps } from './connectors/api.js';
-import { copyOrganizations } from './connectors/copy.js';
+import { copyOrganizations } from './organization-copy.js';
 import { egressFetch } from '@metro-labs/connectors/egress';
 import { Favicons } from '@metro-labs/connectors/favicons';
 import { handleIconRequest } from './icons.js';
@@ -241,6 +241,7 @@ const agentChatsApi: AgentChatsDeps = {
 
 const skillsApi: SkillsApiDeps = {
   keys,
+  organizations: (userId) => copyOrganizations(directory, userId),
   db: getDb,
   seal: () => connectorsSetup.key,
   fetch: (url, init) => fetch(url, init),

@@ -4,7 +4,8 @@ import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-h
 import type { KeySource } from '@metro-labs/http/user-token';
 import { failureText } from '@metro-labs/connectors/db/errors';
 import { callerOf } from '../server-route.js';
-import type { Caller, SkillsDeps } from './model.js';
+import { copySkills, type SkillsCopyDeps } from './copy.js';
+import type { Caller } from './model.js';
 import { agentSkills, downloadFile, listSkills, RawFile, readRevision, readSkill } from './read.js';
 import { addSource, listSources, removeSource, syncSourceNow, updateSource } from './sources.js';
 import { createSkill, deleteSkill, restoreSkill, reviseSkill, setSkillAgents, uploadFile } from './write.js';
@@ -13,7 +14,7 @@ const ID = '([A-Za-z0-9_-]{11})';
 const FILES_BODY_MAX = 16 * 1024 * 1024;
 const SMALL_BODY_MAX = 64 * 1024;
 
-export interface SkillsApiDeps extends SkillsDeps {
+export interface SkillsApiDeps extends SkillsCopyDeps {
   keys: KeySource;
 }
 
@@ -43,6 +44,10 @@ const ROUTES: Route[] = [
       GET: (deps, caller) => listSkills(deps, caller),
       POST: async (deps, caller, _p, req) => createSkill(deps, caller, await files(req)),
     },
+  },
+  {
+    path: /^\/api\/skills\/copy$/,
+    methods: { POST: async (deps, caller, _p, req) => copySkills(deps, caller, await small(req)) },
   },
   {
     path: new RegExp(`^/api/skills/${ID}$`),
