@@ -19,7 +19,7 @@ import { useMenuKeys } from '../../lib/menu-keys.js';
 import { useModelLists } from '../../lib/model-lists.js';
 import { GROW, SHRINK } from '../../lib/style.js';
 
-export const MENU_MAX = 240;
+const LISTS_MAX = 240;
 const MENU_WIDTH = 440;
 const TABS_WIDTH = 168;
 const PHONE_TABS = 136;
@@ -27,8 +27,8 @@ const PLACEHOLDERS = [140, 110, 124];
 const PAD = { x: DROPDOWN_MENU.itemPadX, y: DROPDOWN_MENU.itemPadY } as const;
 
 const styles = StyleSheet.create({
-  body: { flexShrink: 1, minHeight: 0 },
-  column: { flexGrow: 0, flexShrink: 1 },
+  body: { flexShrink: 1, minHeight: 0, maxHeight: LISTS_MAX },
+  column: { flexGrow: 0, flexShrink: 1, maxHeight: LISTS_MAX },
   tabs: { flexGrow: 0, flexShrink: 1, width: TABS_WIDTH },
   phoneTabs: { flexGrow: 0, flexShrink: 1, width: PHONE_TABS },
   pane: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
@@ -197,7 +197,7 @@ export function ModelMenu({ connections, failed, pick, route, routeConnection, r
     setCursor((now) => ({ tab: now.tab, at: text.trim() === '' ? null : 1 }));
   };
   return (
-    <Column width={narrow ? '100%' : MENU_WIDTH} maxHeight={Math.min(MENU_MAX, Math.max(room, 0))}>
+    <Column width={narrow ? '100%' : MENU_WIDTH} maxHeight={Math.max(room, 0)}>
       {menu.state === 'ready' && menu.searchable ? <Search query={query} onQuery={typed} /> : null}
       <DropdownMenuItem label={defaultItem(route)} selected={pick === null} highlighted={menu.state === 'ready' && at === 0} onPress={() => { choose(null); }} />
       <DropdownMenuSeparator />

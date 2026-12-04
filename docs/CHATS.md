@@ -655,7 +655,7 @@ in one reply; that batching is gone for boxes with the live session.
   `0.1.0-beta.353` or later (`modelAllowed`; an unknown version never hides it) the model is a
   control; an older box keeps the plain name above, since it would not pass a pick on. Its popover
   opens aligned with the button (the shared `Dropdown`, which hands a custom menu the room
-  `placement` leaves and no outer scroll) and is 240 px high at most: a search field when the lists
+  `placement` leaves and no outer scroll), no taller than that room: a search field when the lists
   hold more than 12 models, then "Default: <the route's main model>" (just "Default" while that is
   read), checked when nothing is picked, which clears the pick, then two columns. Left, one
   vertical tab per account of **the agent's own route** that is not signed out (the box's
@@ -665,8 +665,9 @@ in one reply; that batching is gone for boxes with the live session.
   selected account's own models (`GET /api/models/<id>/models`, the Gateway page's list, kept 10
   minutes; an OpenRouter account with zero data retention lists only those models), the pick
   checked. It opens on the pick's tab, else the route's main account. Each column scrolls on its
-  own. Typing in the search looks in every account at once, tabs aside, grouped by account, and
-  says when nothing matches. Lists load when the popover opens: placeholder rows while one loads,
+  own, 240 px high at most, and so do the search results (2026-12-04, Less: the whole popover at
+  240 px left the lists 4 rows). Typing in the search looks in every account at once, tabs aside,
+  grouped by account, and says when nothing matches. Lists load when the popover opens: placeholder rows while one loads,
   one line when it fails, one line when the box's model read fails, never an empty tab. **ZDR**: a
   tab, a search group and the name under the composer carry a small "ZDR" badge when the account
   has zero data retention turned on (`zdr`, today only an OpenRouter setting; nothing is inferred
