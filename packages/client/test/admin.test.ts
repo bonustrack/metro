@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { fetchOperator, fetchOrganizationUsage, restartAgentIn } from '../src/api/admin.js';
+import { deleteOrganization, fetchOperator, fetchOrganizationDeletion, fetchOrganizationUsage, restartAgentIn } from '../src/api/admin.js';
 import { clearAccount, type Account } from '../src/auth/account.js';
 import { configurePlatform, HOSTED_API, memoryKeyValue } from '../src/platform.js';
 import { installTestAccount, TEST_ORGANIZATION } from './account-fixture.js';
@@ -15,10 +15,12 @@ interface Sent {
 }
 
 let sent: Sent[] = [];
+let bodies: unknown[] = [];
 
 function answer(body: unknown, status = 200): void {
   globalThis.fetch = ((url: string, init: RequestInit = {}) => {
     sent.push({ url, method: init.method ?? 'GET', authorization: new Headers(init.headers).get('authorization') });
+    bodies.push(typeof init.body === 'string' ? JSON.parse(init.body) : null);
     return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
   }) as unknown as typeof fetch;
 }
@@ -28,6 +30,7 @@ let account: Account;
 beforeEach(() => {
   configurePlatform({ apiBase: API, kv: memoryKeyValue() });
   sent = [];
+  bodies = [];
   account = installTestAccount();
 });
 
@@ -62,5 +65,44 @@ describe('the operator reading other organizations', () => {
     expect(await fetchOperator()).toBe(true);
     answer({ userId: account.user.id });
     expect(await fetchOperator()).toBe(false);
+  });
+});
+
+describe('the operator deleting an organization', () => {
+  const ORG = 'org_01KGONE00000000000000000';
+
+  test('the view is read from the admin api and anything unexpected in it is dropped', async () => {
+    answer({
+      organization: { id: ORG, slug: 'snapshot-labs', name: 'Snapshot Labs' },
+      deletable: false,
+      reason: 'Move or delete its agents first.',
+      members: [{ email: 'ana@example.com', name: null, role: 'admin' }, 'x'],
+      agents: [{ id: 'tonyagent01', name: 'Tony', kind: 'box' }, { name: 'no id' }],
+      counts: { connectors: 2, chats: 'many', model_calls: 40 },
+    });
+    expect(await fetchOrganizationDeletion(ORG)).toEqual({
+      organization: { id: ORG, slug: 'snapshot-labs', name: 'Snapshot Labs' },
+      deletable: false,
+      reason: 'Move or delete its agents first.',
+      members: [{ email: 'ana@example.com', name: null, role: 'admin' }],
+      agents: [{ id: 'tonyagent01', name: 'Tony', kind: 'box' }],
+      counts: { connectors: 2, model_calls: 40 },
+    });
+    expect(sent).toEqual([{ url: `${API}/api/admin/organizations/${ORG}/deletion`, method: 'GET', authorization: `Bearer ${account.accessToken}` }]);
+    answer({ deletable: true });
+    let failed = '';
+    await fetchOrganizationDeletion(ORG).catch((err: unknown) => { failed = err instanceof Error ? err.message : ''; });
+    expect(failed).toBe('Metro returned an unexpected response.');
+  });
+
+  test('deleting repeats the slug, and a refusal is the api sentence', async () => {
+    answer({ deleted: true });
+    await deleteOrganization(ORG, 'snapshot-labs');
+    expect(sent).toEqual([{ url: `${API}/api/admin/organizations/${ORG}/deletion`, method: 'POST', authorization: `Bearer ${account.accessToken}` }]);
+    expect(bodies).toEqual([{ confirm: 'snapshot-labs' }]);
+    answer({ error: 'Move or delete its agents first.' }, 409);
+    let refused = '';
+    await deleteOrganization(ORG, 'snapshot-labs').catch((err: unknown) => { refused = err instanceof Error ? err.message : ''; });
+    expect(refused).toBe('Move or delete its agents first.');
   });
 });

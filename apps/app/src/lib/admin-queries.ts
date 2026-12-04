@@ -13,7 +13,7 @@ const USAGE_POLL_MS = 60_000;
 
 export const ADMIN_USERS_KEY = ['admin', 'users'];
 export const ADMIN_AGENTS_KEY = ['admin', 'agents'];
-const ADMIN_ORGANIZATIONS_KEY = ['admin', 'organizations'];
+export const ADMIN_ORGANIZATIONS_KEY = ['admin', 'organizations'];
 
 const usageKey = (organization: string): string[] => ['admin', 'usage', organization];
 

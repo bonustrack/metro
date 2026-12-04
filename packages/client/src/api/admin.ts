@@ -2,7 +2,7 @@ import { baseFromSegment, builtInDaemon } from '../auth/daemon.js';
 import { accessToken, scopedOrganizationAccessToken } from './auth.js';
 import { callBearer } from './client.js';
 import { toLatestUsage, type LatestUsage } from './latest-usage.js';
-import { isRecord, pngAvatar } from '../read.js';
+import { isRecord, pngAvatar, recordOf, str } from '../read.js';
 
 export async function fetchOperator(): Promise<boolean> {
   const bearer = await accessToken();
@@ -143,4 +143,36 @@ export async function fetchOrganizationUsage(organization: string): Promise<Reco
 export async function restartAgentIn(organization: string, host: string): Promise<void> {
   const token = await scopedOrganizationAccessToken(organization);
   await callBearer({ method: 'POST', base: `${baseFromSegment(host)}/api/restart` }, token);
+}
+
+export interface OrganizationDeletion {
+  organization: { id: string; slug: string; name: string | null };
+  deletable: boolean;
+  reason: string | null;
+  members: { email: string | null; name: string | null; role: string }[];
+  agents: { id: string; name: string | null; kind: string }[];
+  counts: Record<string, number>;
+}
+
+const deletionPath = (id: string): string => `/organizations/${encodeURIComponent(id)}/deletion`;
+
+const countsOf = (value: unknown): Record<string, number> =>
+  Object.fromEntries(Object.entries(recordOf(value)).flatMap(([table, n]) => (typeof n === 'number' && Number.isFinite(n) ? [[table, n]] : [])));
+
+export async function fetchOrganizationDeletion(id: string): Promise<OrganizationDeletion> {
+  const answer = await call(deletionPath(id));
+  const organization = recordOf(answer.organization);
+  if (typeof organization.id !== 'string' || typeof organization.slug !== 'string') throw new Error('Metro returned an unexpected response.');
+  return {
+    organization: { id: organization.id, slug: organization.slug, name: optional(organization.name) },
+    deletable: answer.deletable === true,
+    reason: optional(answer.reason),
+    members: rows(answer, 'members').map((m) => ({ email: optional(m.email), name: optional(m.name), role: str(m.role) })),
+    agents: rows(answer, 'agents').flatMap((a) => (typeof a.id === 'string' ? [{ id: a.id, name: optional(a.name), kind: str(a.kind) }] : [])),
+    counts: countsOf(answer.counts),
+  };
+}
+
+export async function deleteOrganization(id: string, slug: string): Promise<void> {
+  await call(deletionPath(id), 'POST', { confirm: slug });
 }

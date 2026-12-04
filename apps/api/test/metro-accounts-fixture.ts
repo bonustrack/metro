@@ -10,6 +10,7 @@ import { handleAuthApiRequest, type AuthApiDeps } from '../src/auth/routes.ts';
 import { mintAccessToken, readSigningKeys, type AccessClaims } from '../src/auth/signing-keys.ts';
 import { accountId } from '../src/db/account-ids.ts';
 import { organizationStore } from '../src/db/organizations.ts';
+import { organizationDeletionStore } from '../src/db/organization-deletion.ts';
 import { memberships, organizations, users } from '../src/db/schema.ts';
 import { userStore } from '../src/db/users.ts';
 import { fakeAccount, fakeDeletionAws } from './deletion-fake.ts';
@@ -96,6 +97,8 @@ export async function harness(): Promise<Harness> {
     now,
     agents: () => Promise.resolve([]),
     deletion: { config: () => ({ ok: false, missing: [] }), lookup: () => Promise.reject(new Error('not used here')), remove: () => Promise.resolve(null), resizing: () => false, aws: fakeDeletionAws(fakeAccount()) },
+
+    organizationDeletion: organizationDeletionStore(db),
   };
   const server: Server = createServer((req, res) => {
     if (handleModeRequest(req, res, () => ({ mode: 'hosted', owner: null, version: 'test', ...signInChoices(fake.providers) }))) return;
