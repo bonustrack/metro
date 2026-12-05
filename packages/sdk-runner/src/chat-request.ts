@@ -1,8 +1,9 @@
 import { CHAT_QUEUE_MAX, chatModelOf, isChatEffort, type ChatEffort, type ChatModel, type ChatSender } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
-import { chatMessageText, skillCommandText } from './channel-text.js';
+import { chatMessageText, skillCommandText, skillLoadText } from './channel-text.js';
 import { missingFilesOf, turnFilesOf, userContent, type MissingFile, type TurnFile, type UserContent } from './chat-files.js';
-import { NO_SKILLS, skillCallOf, type SkillNames } from './chat-skills.js';
+import type { SkillLoader } from './chat-skill-load.js';
+import { NO_SKILLS, orgSkillCallOf, skillCallOf, type SkillNames } from './chat-skills.js';
 
 interface ChatInput {
   prompt: string;
@@ -59,6 +60,14 @@ export function requestContent(request: ChatRequest, skills: SkillNames = NO_SKI
   const last = request.messages.at(-1);
   const call = last === undefined ? null : skillCallOf(last.prompt, skills);
   return call === null ? content : withCommand(content, skillCommandText(call));
+}
+
+export async function turnContent(request: ChatRequest, skills: SkillNames, load: SkillLoader): Promise<UserContent> {
+  const content = requestContent(request, skills);
+  const last = request.messages.at(-1);
+  const call = last === undefined ? null : orgSkillCallOf(last.prompt, skills);
+  const loaded = call === null ? null : await load(call.name, call.args);
+  return call === null || loaded === null ? content : withCommand(content, skillLoadText(call.name, loaded));
 }
 
 export function turnOf(line: Record<string, unknown> | null): TurnRequest | null {

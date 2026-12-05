@@ -1,6 +1,7 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import { SKILL_MD } from '@metro-labs/core/skill-check';
-import { SKILL_FILE_TOOL, SKILL_TOOL, skillFileRequestOf, skillRequestOf, skillUseOf } from '@metro-labs/http/mcp-server-protocol';
+import { SKILL_FILE_TOOL, SKILL_TOOL, skillFileRequestOf, skillRequestOf } from '@metro-labs/http/mcp-server-protocol';
+import { skillUseOf } from '@metro-labs/core/skill-use';
 import { skillTools, type McpServerTool } from '@metro-labs/http/mcp-server-tools';
 import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
 import type { DeliveryIdentity } from '@metro-labs/connectors/db/connector-delivery';

@@ -69,6 +69,13 @@ describe('the orchestrator guard the CLI ships', () => {
     }
   });
 
+  test('the organization skill tools are metro tools: allowed on the main thread and in workers', () => {
+    for (const tool of ['skill', 'skill_file']) {
+      expect(guard({ tool_name: `mcp__metro__${tool}`, tool_input: { name: 'report' } })).toBe('allow');
+      expect(guard({ tool_name: `mcp__metro__${tool}`, tool_input: { name: 'report' }, agent_id: 'w1' })).toBe('allow');
+    }
+  });
+
   test('a payload that does not parse is denied, never allowed', () => {
     expect(guard('not json')).toMatch(/^deny/);
     expect(guard('')).toMatch(/^deny/);

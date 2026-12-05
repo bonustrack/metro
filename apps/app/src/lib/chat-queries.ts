@@ -1,6 +1,7 @@
 import { focusManager, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { forOrganization } from '@metro-labs/client/auth/org-route';
 import { HttpError } from '@metro-labs/client/api/client';
+import type { SkillSource } from '@metro-labs/client/api/chat-skills';
 import { fetchChat, fetchChats, postChatMessage, type Chat, type ChatMessage, type ChatPage } from '@metro-labs/client/api/chats';
 import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
@@ -100,4 +101,4 @@ export function chatGate(server: Server | undefined, status: ServerStatus | unde
   return olderThan(status.version, CHAT_SINCE) ? closed('Update this agent to chat with it here.') : { kind: 'open' };
 }
 
-export const skillsHostOf = (host: string | null, gate: ChatGate): string | null => (gate.kind === 'open' ? host : null);
+export const skillsSourceOf = (host: string | null, agent: string, gate: ChatGate): SkillSource | null => (gate.kind === 'open' && host !== null ? { host, agent } : null);

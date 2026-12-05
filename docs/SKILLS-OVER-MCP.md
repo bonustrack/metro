@@ -54,9 +54,10 @@ characters (Claude Code gives its own skill listing ~1% of the context); past it
 are cut to fit, never the names. Skills with `disable-model-invocation: true` are left out of
 the list but still load by name (a person's `/name`). The tool carries
 `_meta: {"anthropic/alwaysLoad": true}` so tool search never defers it. Claude Code cuts long
-MCP tool descriptions; the box raises the limit with `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH`
-in `headlessEnv` and the runner's environment (default measured before release). Another
-client gets its default cut, and `skill` answers an unknown name with the full list.
+MCP tool descriptions at 2,048 characters; the box raises the limit to 10,000 with
+`CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH` in `headlessEnv` and the runner's environment (measured,
+see What step 3 built). Another client gets its default cut, and `skill` answers an unknown name
+with the full list.
 
 **Who gets them.** An identity that may use mcp.metro.box today: a box's MCP token, or an
 access key with the `connectors` scope, of an agent with or without a server. The skills are
@@ -145,6 +146,104 @@ usage line, and a skill's Usage section (`skills/SkillUsage.tsx`). The chart is 
 - The guard already lets the main thread call `mcp__metro__*` tools other than `tool_call`;
   workers call anything.
 
+## What step 3 built, and where it differs (2026-12-05)
+
+Built: the daemon forwards `skill` and `skill_file` (`mcp-server/connector-tools.ts`,
+`mcp/tool-dispatch.ts`, `mcp/tool-catalog.ts`), the runner says which thread loaded a skill
+(`packages/sdk-runner/src/skill-threads.ts`), skills left the disk (`OrgSkills` is no longer
+started, the runner adds no skill root), `/name` in a metro.box chat loads an organization skill
+(`chat-skill-load.ts`, `turnContent` in `chat-request.ts`), and the description limit.
+
+- **The box lists the two tools only while mcp.metro.box lists them** (`servedTools`): read
+  every 5 minutes and after the token is registered, like `tool_search`'s description, so an agent
+  given its first skill sees the tool within 5 minutes. Their description, schema, annotations and
+  `_meta` are kept as served (`skill` always loaded, `skill_file` not), while `tool_search` and
+  `tool_call` keep the box's `anthropic/alwaysLoad`. Both are group `read`, in `UNGATED`, with no
+  `approval` field, and their group is declared even before the server lists them. **A call while
+  the box lists no such tool is refused on the box** (`unknown tool: skill`) and never reaches
+  mcp.metro.box, so a box with mcp.metro.box off (`METRO_MCP_SERVER_URL` empty), not enrolled, or
+  an agent with no skills simply has no organization skills.
+- **The daemon writes `_meta` itself** (`skillUseOf`, `skillUseMeta` in `@metro-labs/core/skill-use`,
+  where the tool names and the two keys moved from `@metro-labs/http`): `box.metro/by` is `person`
+  only when the caller said so, else `model`; `box.metro/thread` is `chat` for any call from a
+  metro.box chat (the side session the `x-metro-chat` header opens), else the caller's `main` or
+  `worker`, else nothing (a caller cannot claim `chat`). Nothing else of the caller's `_meta`
+  goes on. Errors use the connector tools' wording; nothing logs arguments or results.
+- **Thread detection, measured on Claude Code 2.1.287 (Agent SDK 0.3.287) with a fake model
+  endpoint, no paid call**: Claude Code's `tools/call` to an MCP server carries only
+  `_meta: {"claudecode/toolUseId": …, progressToken}`; its `claudecode/agentId` goes to one
+  first-party server only. An SDK `PreToolUse` hook gets the same tool use id and `agent_id`, set
+  exactly in a subagent, and Claude Code waits for it before the call; an SDK message naming the
+  tool use reaches the runner through its message queue, with no order promised against the call
+  (in the probe the worker's message came after its hook). So the runner registers a `PreToolUse` hook on `mcp__metro__skill` (`SkillThreads`, through
+  `runnerOptions`' `hooks`), and its in-process `metro` proxy adds `box.metro/thread` (`main` or
+  `worker`) to the call with that id (at most 256 ids waiting, oldest dropped). The chat needs no
+  hook: the daemon knows a chat by its session.
+- **Skills leave the disk**: boot no longer starts `OrgSkills` (nor the one-time import, which
+  ran inside it), so nothing is fetched or staged, and `GET /api/claude/skills` (and the admin's
+  `POST /api/claude/skills/sync`) answers `org: null, orgSkillsVia: "mcp"`, the page's marker for
+  a box that loads organization skills through Metro (see The page and both kinds of box). The
+  runner and `metro chat` add no `~/.claude/metro-skills` to `additionalDirectories`
+  (`skill-roots.ts` is gone) and `metro agent` runs no `SkillsRefresh`. **The old folders are left
+  on disk for step 4**: `/var/lib/metro/skills/releases` and `~/.claude/metro-skills` are read by
+  nothing now. The code step 4 deletes (`OrgSkills`, `org-skills-release.ts`, `skills-import.ts`,
+  `local-skills.ts`, the runner's `SkillsRefresh` and `skills-files.ts`) stays, unwired, with its
+  tests. A box whose one-time import had not removed a moved folder from `~/.claude/skills` keeps
+  that folder (Claude Code loads it as a local skill, beside the organization copy in `skill`);
+  every box ran beta.347 or later for days, so none is expected.
+- **`/name` in a metro.box chat**: when the last message of a turn starts with `/<name>`, the name
+  is shaped like a skill name and Claude Code lists no command of that name, `metro chat` loads it
+  itself: one `tools/call` of `skill` with the rest of the message as `arguments` and
+  `box.metro/by: person`, through its own short MCP session with the daemon (the agent key and the
+  `x-metro-chat` header, so the use counts as `chat`; ended with a DELETE), 30 s at most. The
+  answer goes after the people's `<chat-message>` tags as one more text block, `Metro loaded the
+  skill <name> of your organization with the skill tool, because the person asked for /<name>:`
+  and the skill text, any `<chat-message` in it broken up. An error answer (no such skill), a
+  daemon that does not answer or an empty answer leaves the message as text. A name Claude Code
+  knows (Metro's `metro`, `stage`, `memory`, any folder in `~/.claude/skills`) keeps its slash
+  command, as before. `CHAT_RULES` says both ways.
+- **`/name` in the main session**: not rewritten. A chat network message reaches the runner
+  wrapped in a `<channel>` block, so Claude Code never ran it as a command; the model reads
+  `/name` as text and loads the skill with `skill` itself (the tool description and the `metro`
+  skill tell it to), counted `by: model`.
+- **The description limit, measured on the same Claude Code with a fake model endpoint**:
+  `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH` (whole digits, at least 1) is the cut for every MCP
+  tool description and for server instructions, default 2,048 (`… [truncated]` added). A
+  9,003-character description reached the model as 2,061 characters by default and whole with
+  `10000`, for an in-process SDK server and for an HTTP server alike, and 5,000 characters of
+  server instructions came through whole with it. The box sets `10000` in `headlessEnv`
+  (`descriptionLengthEnv`) and as a default of `runnerEnv` and `chatEnv` (`MCP_DESCRIPTION_MAX`);
+  a value already set wins. A full listing (64 skills, longest names) is about 8,600 characters
+  (`packages/http/test/mcp-server-skills.test.ts`). `MCP_INSTRUCTIONS` keeps its 2,048 rule for
+  other clients and older boxes.
+- **The rules**: the `metro` skill says organization skills load with `skill` in a worker, and a
+  person's `/<skill>` means have a worker load it (`PRIOR_METRO` holds the previous text).
+  `MCP_INSTRUCTIONS` is unchanged (1,953 characters; the tool's own description says it). The
+  guard already lets the main thread call `mcp__metro__skill` and `mcp__metro__skill_file`
+  (`packages/cli/test/hooks.test.ts`).
+- **The page and both kinds of box** (the page deploys when this merges, boxes update later):
+  - **The chat composer's `/` list** (`chatSkillChoices`, `fetchChatSkills({host, agent})` in the
+    client's `api/chat-skills.ts`, `skillsSourceOf` in `lib/chat-queries.ts`) reads two sources at
+    once: the box's `GET /api/claude/skills` and api.metro.box's `GET /api/agents/<id>/skills`
+    (every skill given to the agent, `disable-model-invocation` ones included, so a person may pick
+    any skill they can type), under an organization query key. It lists the box's own skills
+    first (Metro's three and anything local, which keeps the slash command in a chat), then the
+    organization's, then an older box's `org.skills` only for a name neither named (a skill the box
+    still has loaded); each name once. A failed read of one source keeps the other; only both
+    failing shows the menu's "could not be loaded" line.
+  - **The agent's Skills tab** (`serverWords` in `lib/agent-skills.ts`, `AgentSkills.tsx`): a box
+    that answers `orgSkillsVia: "mcp"` shows "The agent loads these skills from Metro when it needs
+    one", with the note that a change applies at its next load and a new skill reaches its list
+    within 5 minutes, no Sync now and no "Waiting for the server" on any row (`throughMetro` on the
+    client's `SkillListing`, which then ignores any `org`). An older box keeps its sync wording
+    ("Loaded on the server …", "Waiting for the server", its problem, Sync now), and a daemon that
+    answers neither keeps "This server does not load organization skills yet".
+  - **A local skill with the same name still shows as taking priority**: Claude Code lists it next
+    to the `skill` tool's copy, and a chat's `/name` runs the local one, so the row's warning stays
+    true.
+  - The page calls the box the way it did (`GET /api/claude/skills`), so `scripts/compat/probe.ts`
+    gains nothing.
+
 ## api.metro.box
 
 - `GET /api/skills/usage?days=7|30` (members): `{days, since, total, perDay: [{day, uses}],
@@ -172,6 +271,8 @@ usage line, and a skill's Usage section (`skills/SkillUsage.tsx`). The chart is 
 2. **The page**: the overview, the list counts, the skill's Usage section, the moved links. Built on
    2026-12-05, see What step 2 built.
 3. **A box release**: forward the tools, stop loading skills from disk, `/name` in chats, the
-   description limit. Measure on one box first (`bun run sdk-runner-check`).
+   description limit. Measure on one box first (`bun run sdk-runner-check`). Built on 2026-12-05,
+   see What step 3 built.
 4. **Cleanup** once every box runs step 3: `OrgSkills`, the release folders, `POST
-   /api/agents/skills` and the runner's skill generations.
+   /api/agents/skills` and the runner's skill generations. The page's old-box paths (the box's
+   `org` list and sync wording) can go with them.

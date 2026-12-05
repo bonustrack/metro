@@ -1,6 +1,6 @@
 import { query, type CanUseTool, type Options, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { errMsg, log } from '@metro-labs/core/log';
-import { skillDirectories } from './skill-roots.js';
+import { MCP_DESCRIPTION_MAX } from '@metro-labs/core/skill-use';
 import type { SkillsRefresh } from './skills.js';
 import { SkillWork } from './skill-work.js';
 import { isRecord } from '@metro-labs/core/is-record';
@@ -21,6 +21,7 @@ import { debugFailure, failureSummary, SessionError, StartupDiagnostics } from '
 import { appended, AUTO_MEMORY_OFF, memoryDirectories, memorySection } from './memory.js';
 
 const STARTUP_WAIT = 'CLAUDE_CODE_MCP_STARTUP_WAIT_MS';
+export const DESCRIPTION_LIMIT = { CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH: String(MCP_DESCRIPTION_MAX) };
 export const COMPACT_AT = 80_000;
 const URGENT_FACTOR = 1.5;
 export const COMPACT_IDLE_MS = 60_000;
@@ -33,7 +34,7 @@ export function runnerEnv(env: NodeJS.ProcessEnv): Record<string, string | undef
   const unpinned = unpinnedEnv(env);
   const terminals = new Set((env.CLAUDE_CODE_TERMINAL_MCP_TOOLS ?? '').split(',').map((name) => name.trim()).filter(Boolean));
   terminals.add('mcp__metro__send');
-  return { [STARTUP_WAIT]: '0', ...unpinned, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_TERMINAL_MCP_TOOLS: [...terminals].join(',') };
+  return { [STARTUP_WAIT]: '0', ...DESCRIPTION_LIMIT, ...unpinned, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_TERMINAL_MCP_TOOLS: [...terminals].join(',') };
 }
 
 export type ModelSettings = Parameters<Query['applyFlagSettings']>[0];
@@ -48,9 +49,10 @@ export function runnerOptions(cfg: RunnerConfig, tools: MetroTools, canUseTool: 
     env: { ...runnerEnv(env), ...AUTO_MEMORY_OFF },
     ...(cfg.claude === null ? {} : { pathToClaudeCodeExecutable: cfg.claude }),
     settingSources: ['user', 'project', 'local'],
-    additionalDirectories: [...skillDirectories(cfg.claudeDir), ...memoryDirectories(cfg.memory)],
+    additionalDirectories: memoryDirectories(cfg.memory),
     systemPrompt: { type: 'preset', preset: 'claude_code', append: appended([cfg.prompt, memorySection(cfg.memory), FRONT_RULES]) },
     mcpServers: { [METRO_SERVER]: tools.config },
+    hooks: { PreToolUse: [tools.threads] },
     permissionMode: cfg.permissionMode,
     allowDangerouslySkipPermissions: cfg.permissionMode === 'bypassPermissions',
     canUseTool,

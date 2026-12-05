@@ -38,7 +38,8 @@ import {
 } from './request-identity.js';
 import { str } from '@metro-labs/core/str';
 import { channelArgsError, channelScopeDenied, dispatchListChannels } from './channel-tool.js';
-import { callConnectorTool, CONNECTOR_TOOLS, connectorToolsVersion, type ConnectorResult } from '../mcp-server/connector-tools.js';
+import { callConnectorTool, connectorToolsVersion, errorResult, SERVER_TOOLS, servedTool, SKILL_TOOLS, type ConnectorResult } from '../mcp-server/connector-tools.js';
+import { skillUseMeta, skillUseOf } from '@metro-labs/core/skill-use';
 import { markChatCalls } from '../mcp-server/chat-marks.js';
 import { chatCallAskers, toolUseOf } from '../mcp-server/chat-askers.js';
 import { connectorCallAnswered } from './server-approvals.js';
@@ -244,9 +245,18 @@ async function sessionConnectorCall(args: Record<string, unknown>): Promise<Conn
   return result;
 }
 
+function skillToolCall(req: CallRequest, args: Record<string, unknown>, hooks: ToolHooks): Promise<ConnectorResult> {
+  const name = req.params.name;
+  if (!servedTool(name)) return Promise.resolve(errorResult(`unknown tool: ${name}`));
+  const use = skillUseOf(req.params);
+  const thread = hooks.chat === true ? 'chat' : use.thread === 'chat' ? null : use.thread;
+  return callConnectorTool(name, args, {}, skillUseMeta({ thread, by: use.by }));
+}
+
 function connectorToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ConnectorResult> {
   const args = req.params.arguments ?? {};
   settlePromptsFor(req.params.name, args);
+  if (SKILL_TOOLS.has(req.params.name)) return skillToolCall(req, args, hooks);
   if (req.params.name !== TOOL_CALL) return callConnectorTool(req.params.name, args);
   return hooks.chat === true ? chatConnectorCall(req, args) : sessionConnectorCall(args);
 }
@@ -281,7 +291,7 @@ export function registerToolHandlers(
         extra.sendNotification({ method: TOOL_LIST_CHANGED }),
       );
       if (MEMORY_TOOLS.has(req.params.name)) return memoryToolHandler(req);
-      return CONNECTOR_TOOLS.has(req.params.name) ? connectorToolHandler(req, hooks) : callToolHandler(req, hooks);
+      return SERVER_TOOLS.has(req.params.name) ? connectorToolHandler(req, hooks) : callToolHandler(req, hooks);
     }) as Parameters<typeof server.setRequestHandler>[1],
   );
 }

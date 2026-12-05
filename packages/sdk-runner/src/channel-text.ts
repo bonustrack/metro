@@ -22,6 +22,8 @@ const unwrapped = (text: string): string => text.replace(/[<\uFF1C\uFE64](?=[\s/
 
 export const skillCommandText = (call: SkillCall): string => (call.args === '' ? `/${call.name}` : `/${call.name} ${unwrapped(call.args)}`);
 
+export const skillLoadText = (name: string, loaded: string): string => `Metro loaded the skill ${name} of your organization with the skill tool, because the person asked for /${name}:\n\n${unwrapped(loaded)}`;
+
 const KB = 1024;
 const MB = 1024 * KB;
 

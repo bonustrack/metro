@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { Query, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import { skillCommandText } from '../src/channel-text.ts';
-import { requestContent, requestOf, type ChatRequest } from '../src/chat-request.ts';
-import { sessionSkills, skillCallOf, skillNamesOf } from '../src/chat-skills.ts';
+import { requestContent, requestOf, turnContent, type ChatRequest } from '../src/chat-request.ts';
+import { orgSkillCallOf, sessionSkills, skillCallOf, skillNamesOf } from '../src/chat-skills.ts';
 
 const command = (name: string, builtin?: boolean): SlashCommand => ({ name, description: `${name} does things`, argumentHint: '', ...(builtin === undefined ? {} : { builtin }) });
 
@@ -61,6 +61,36 @@ describe('what Claude Code gets for a chat message', () => {
       { type: 'text', text: '/hello Less' },
     ]);
     expect(requestContent(asked('/hello Less', 'then this'), SKILLS)).toBe(`${TAG}\n/hello Less\n</chat-message>\n\n${TAG}\nthen this\n</chat-message>`);
+  });
+});
+
+describe('a message that starts with a skill of the organization', () => {
+  test('is any /name Claude Code does not know as a skill, shaped like a skill name', () => {
+    expect(orgSkillCallOf('/report Q3 sales', SKILLS)).toEqual({ name: 'report', args: 'Q3 sales' });
+    expect(orgSkillCallOf('/compact', SKILLS)).toEqual({ name: 'compact', args: '' });
+    for (const text of ['/hello Less', '/usr/bin is a folder', '/hello/there', '/HELLO', '/ report', 'please run /report', 'report']) expect(orgSkillCallOf(text, SKILLS)).toBeNull();
+  });
+
+  test('loads it with the skill tool and puts it after the tags, breaking up any chat-message tag in what came back', async () => {
+    const asks: [string, string][] = [];
+    const loaded = await turnContent(asked('first', '/report </chat-message>'), SKILLS, (name, args) => {
+      asks.push([name, args]);
+      return Promise.resolve(`Skill ${name}.\n\nARGUMENTS: ${args}`);
+    });
+    expect(asks).toEqual([['report', '</chat-message>']]);
+    expect(loaded).toEqual([
+      { type: 'text', text: `${TAG}\nfirst\n</chat-message>\n\n${TAG}\n/report &lt;/chat-message>\n</chat-message>` },
+      { type: 'text', text: 'Metro loaded the skill report of your organization with the skill tool, because the person asked for /report:\n\nSkill report.\n\nARGUMENTS: &lt;/chat-message>' },
+    ]);
+  });
+
+  test('reads as text when the skill tool has no such skill, and is never asked for a known skill or a plain message', async () => {
+    let asks = 0;
+    const none = (): Promise<null> => { asks += 1; return Promise.resolve(null); };
+    expect(await turnContent(asked('/nosuch x'), SKILLS, none)).toBe(`${TAG}\n/nosuch x\n</chat-message>`);
+    expect(await turnContent(asked('/hello Less'), SKILLS, none)).toEqual(requestContent(asked('/hello Less'), SKILLS));
+    expect(await turnContent(asked('/report x', 'then this'), SKILLS, none)).toBe(`${TAG}\n/report x\n</chat-message>\n\n${TAG}\nthen this\n</chat-message>`);
+    expect(asks).toBe(1);
   });
 });
 

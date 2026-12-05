@@ -118,9 +118,9 @@ An agent with organization skills (given on metro.box's Skills page) gets two mo
   arguments or any content. `skill_file` is not a use. api.metro.box answers the counts to the
   page (`GET /api/skills/usage`, `GET /api/skills/<id>/usage`, `docs/rules/HTTP-API.md`).
 - Skills are read from Postgres on every call, like assignments, so a skill given, taken away or
-  changed on the page applies at the next call. Boxes do not get these tools yet: the daemon
-  picks only `tool_search` and `tool_call` from this server's tool list until a box release
-  forwards the two (step 3 of `docs/SKILLS-OVER-MCP.md`).
+  changed on the page applies at the next call. Boxes forward the two since step 3 of
+  `docs/SKILLS-OVER-MCP.md` (2026-12-05): the daemon lists them only while this server does,
+  and writes `box.metro/thread` and `box.metro/by` itself.
 
 ## Permissions and approvals
 
@@ -300,7 +300,7 @@ The server sends a pending approval again every minute, so the daemon keeps the 
 already posted in chat (`<agents dir>/mcp-approvals.json`, a day at most): after a restart
 it holds such an approval again on the chat it was posted to, without posting it twice.
 
-The daemon also forwards the agent's `tool_search` and `tool_call` as JSON-RPC `tools/call`
+The daemon also forwards the agent's `tool_search`, `tool_call`, `skill` and `skill_file` as JSON-RPC `tools/call`
 to `<url>/` with the MCP token (120 s per call), returns the server's `result` as it came,
 and answers a tool error itself when the agent is not enrolled ("Connectors are not set up
 on this agent") or the server cannot be reached ("mcp.metro.box is unavailable, try

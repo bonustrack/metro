@@ -1,13 +1,10 @@
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { isRecord } from '@metro-labs/core/is-record';
 import { SKILL_HASH, SKILL_MANIFEST_MAX, SKILL_NAME, SKILL_SET_FILE_MAX, SKILL_SET_MANIFEST_MAX, skillGeneration, skillPath, skillSetHash, type SkillGeneration } from '@metro-labs/core/skill-source';
 import { readFileSync as readAgentFile, statSync as statAgentFile } from '../agent-user/agent-fs.js';
 import { writeHomeText } from '../agent-user/home-fs.js';
-import { agentUserExpected } from '../agent-user/user.js';
-import { agentsDir } from '../agents/files.js';
 
 const OPEN_DIR = 0o755;
 const PLAIN_FILE = 0o644;
@@ -30,12 +27,6 @@ export interface RunnerStatus {
   appliedAt: string | null;
   problem: string | null;
   shadowed: string[];
-}
-
-export function skillsHome(): string {
-  const explicit = process.env.METRO_SKILLS_DIR?.trim();
-  if (explicit !== undefined && explicit !== '') return explicit;
-  return agentUserExpected() ? join(homedir(), 'skills') : join(dirname(agentsDir()), 'skills');
 }
 
 export const releasesOf = (home: string): string => join(home, 'releases');

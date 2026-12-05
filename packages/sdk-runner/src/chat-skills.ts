@@ -1,5 +1,6 @@
 import type { Query, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import { errMsg, log } from '@metro-labs/core/log';
+import { SKILL_NAME } from '@metro-labs/core/skill-source';
 
 export type SkillNames = ReadonlySet<string>;
 
@@ -17,11 +18,21 @@ export function skillNamesOf(commands: readonly SlashCommand[]): SkillNames {
   return new Set(commands.filter((command) => command.builtin !== true && !builtin.has(command.name)).map((command) => command.name));
 }
 
-export function skillCallOf(prompt: string, skills: SkillNames): SkillCall | null {
+function slashCallOf(prompt: string): SkillCall | null {
   const text = prompt.trimStart();
   if (!text.startsWith('/')) return null;
   const name = text.slice(1).split(/\s/, 1)[0] ?? '';
-  return skills.has(name) ? { name, args: text.slice(1 + name.length).trim() } : null;
+  return { name, args: text.slice(1 + name.length).trim() };
+}
+
+export function skillCallOf(prompt: string, skills: SkillNames): SkillCall | null {
+  const call = slashCallOf(prompt);
+  return call !== null && skills.has(call.name) ? call : null;
+}
+
+export function orgSkillCallOf(prompt: string, skills: SkillNames): SkillCall | null {
+  const call = slashCallOf(prompt);
+  return call !== null && !skills.has(call.name) && SKILL_NAME.test(call.name) ? call : null;
 }
 
 export async function sessionSkills(session: Query, waitMs = LIST_WAIT_MS): Promise<SkillNames> {

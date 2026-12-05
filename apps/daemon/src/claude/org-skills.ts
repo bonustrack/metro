@@ -238,19 +238,3 @@ export class OrgSkills {
     }
   }
 }
-
-let shared: OrgSkills | null = null;
-
-export const orgSkills = (): OrgSkills | null => shared;
-
-export function startOrgSkills(deps: OrgSkillsDeps, everyMs = SYNC_MS): OrgSkills {
-  shared?.stop();
-  shared = new OrgSkills(deps);
-  shared.start(everyMs);
-  log.info('org-skills: the skills come from the organization on api.metro.box once the agent is enrolled');
-  return shared;
-}
-
-export function stopOrgSkills(): void {
-  shared?.stop();
-}

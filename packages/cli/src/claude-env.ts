@@ -15,6 +15,8 @@ const LONG_CACHE = '1h';
 const HINT_HEADERS = 'CLAUDE_CODE_GATEWAY_HINT_HEADERS';
 const COMPACT_WINDOW = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW';
 const WORKER_WINDOW = '200k';
+const DESCRIPTION_LENGTH = 'CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH';
+const SKILL_LIST_ROOM = '10000';
 
 export const AGENT_VIEW_OFF = 'CLAUDE_CODE_DISABLE_AGENT_VIEW';
 export const NO_UPDATES = { DISABLE_AUTOUPDATER: '1' } as const;
@@ -52,6 +54,9 @@ export const rmPromptEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
 
 export const compactWindowEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
   set(env, COMPACT_WINDOW) ? env : { ...env, [COMPACT_WINDOW]: WORKER_WINDOW };
+
+export const descriptionLengthEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+  set(env, DESCRIPTION_LENGTH) ? env : { ...env, [DESCRIPTION_LENGTH]: SKILL_LIST_ROOM };
 
 export const keepInSession = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
   set(env, AGENT_VIEW_OFF) ? env : { ...env, [AGENT_VIEW_OFF]: '1' };
@@ -122,5 +127,5 @@ export async function headlessEnv(claude: string, command: string): Promise<Node
   const decision = await verdict();
   if ('skip' in decision) say(decision.skip);
   const env = 'key' in decision ? gatewayLaunchEnv(decision.key, localPort(), claude, say) : process.env;
-  return { ...keepInSession(compactWindowEnv(rmPromptEnv(env))), ...NO_UPDATES };
+  return { ...keepInSession(descriptionLengthEnv(compactWindowEnv(rmPromptEnv(env)))), ...NO_UPDATES };
 }

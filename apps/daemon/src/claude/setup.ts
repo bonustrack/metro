@@ -158,6 +158,7 @@ const PRIOR_METRO: ReadonlySet<string> = new Set([
   '34865476e8a1f21e444c9582a6dd71b1e43b01877e0c76c7c81a234c4d6b37bd',
   'f5d6ef607cd29afe5a86530c21b08aeab7bdb1ed52acd3efa0730f3b5ede67c1',
   'd6d9beea3b5198b8e15f7ed781c5dc784271457bb82289cf12aa97e0ceb39b63',
+  'b1f4902ca265567014b966d25be10927fbe8dd62e35bc5b5f7393547487c85a0',
 ]);
 const PRIOR_STAGE: ReadonlySet<string> = new Set([
   'dd7d30474765de3865ddc87c1cf3220161ded09502027cdff18597e5df0aab43',

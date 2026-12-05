@@ -93,13 +93,10 @@ describe('the organization skill set on the box', () => {
     expect(readdirSync(join(b.home, 'releases')).sort()).toEqual([sets[1], sets[2]].sort());
   });
 
-  test('the page reads it with the box skills and an admin syncs it now', async () => {
+  test('the page reads that the box loads organization skills through Metro, and a sync answers the same to an admin', async () => {
     const b = made();
-    const api = new FakeSkillsApi();
-    api.add('report');
-    const org = orgSkillsFor(b, api);
     const server: Server = createServer((req, res) => {
-      if (!handleClaudeRequest(req, res, { dir: () => b.claude, orgSkills: org })) res.writeHead(404).end();
+      if (!handleClaudeRequest(req, res, { dir: () => b.claude })) res.writeHead(404).end();
     });
     const port = 10000 + Math.floor(Math.random() * 19000);
     await new Promise<void>((resolve) => {
@@ -107,11 +104,9 @@ describe('the organization skill set on the box', () => {
     });
     try {
       const call = async (method: string, path: string, role: 'admin' | 'member'): Promise<Response> => fetch(`http://127.0.0.1:${String(port)}/api/claude/${path}`, { method, headers: { authorization: await auth(TEST_OWNER, role) } });
-      expect(((await (await call('GET', 'skills', 'member')).json()) as { org: unknown }).org).toEqual({ set: null, skills: [], loadedAt: null, problem: null, imported: null });
+      expect(await (await call('GET', 'skills', 'member')).json()).toEqual({ skills: [], org: null, orgSkillsVia: 'mcp' });
       expect((await call('POST', 'skills/sync', 'member')).status).toBe(403);
-      const synced = (await (await call('POST', 'skills/sync', 'admin')).json()) as { org: { set: string } };
-      expect(synced.org.set).toBe(api.set());
-      expect(((await (await call('GET', 'skills', 'member')).json()) as { org: { skills: unknown[] } }).org.skills).toHaveLength(1);
+      expect(await (await call('POST', 'skills/sync', 'admin')).json()).toEqual({ org: null, orgSkillsVia: 'mcp' });
     } finally {
       server.close();
     }

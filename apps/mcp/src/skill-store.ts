@@ -1,6 +1,6 @@
 import { newId } from '@metro-labs/core/ids';
 import { SKILL_MD, skillDocument } from '@metro-labs/core/skill-check';
-import type { SkillThread, SkillUseBy } from '@metro-labs/http/mcp-server-protocol';
+import type { SkillThread, SkillUseBy } from '@metro-labs/core/skill-use';
 import type { Database } from '@metro-labs/connectors/db/database';
 import { recordSkillUse } from '@metro-labs/connectors/db/skill-uses';
 import { agentSkills, openSkillBlob, revisionFiles, type AgentSkill, type FileRow } from '@metro-labs/connectors/db/skills';

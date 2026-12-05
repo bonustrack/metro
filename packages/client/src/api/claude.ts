@@ -250,6 +250,7 @@ export interface ClaudeSkill {
 export interface SkillListing {
   skills: ClaudeSkill[];
   org: BoxSkillSync | null;
+  throughMetro: boolean;
 }
 
 function toSkill(raw: unknown): ClaudeSkill | null {
@@ -259,8 +260,9 @@ function toSkill(raw: unknown): ClaudeSkill | null {
 
 export async function fetchClaudeSkills(): Promise<SkillListing> {
   const body = await claudeCall('GET', '/skills');
-  if (!isRecord(body)) return { skills: [], org: null };
-  return { skills: Array.isArray(body.skills) ? body.skills.flatMap((raw) => toSkill(raw) ?? []) : [], org: toBoxSkillSync(body.org) };
+  if (!isRecord(body)) return { skills: [], org: null, throughMetro: false };
+  const throughMetro = body.orgSkillsVia === 'mcp';
+  return { skills: Array.isArray(body.skills) ? body.skills.flatMap((raw) => toSkill(raw) ?? []) : [], org: throughMetro ? null : toBoxSkillSync(body.org), throughMetro };
 }
 
 export async function syncBoxSkills(): Promise<void> {

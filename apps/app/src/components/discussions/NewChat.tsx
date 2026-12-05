@@ -26,7 +26,7 @@ import { keepModel, modelFor, type ModelChoice } from '../../lib/chat-choice.js'
 import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.js';
 import { PeoplePicker, togglePicked } from './PeoplePicker.js';
 import { fileInputOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
-import { chatGate, holdSent, putChat, skillsHostOf, useBoxStatus } from '../../lib/chat-queries.js';
+import { chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus } from '../../lib/chat-queries.js';
 import { greetingOf } from '../../lib/chat-words.js';
 import { mayAddAgent } from '../../lib/launch-steps.js';
 import { useIsNarrow } from '../../lib/media.js';
@@ -135,7 +135,7 @@ function StartBox({ server, status, aside, footer, onSend }: StartBoxProps): Rea
       attach={gate.kind === 'open' && filesAllowed(status)}
       autoFocus={WEB}
       keepUntilSent
-      skillsOf={skillsHostOf(server?.host ?? null, gate)}
+      skillsOf={server === undefined ? null : skillsSourceOf(server.host, server.id, gate)}
       aside={aside}
       footer={footer}
       onSend={onSend}

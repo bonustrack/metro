@@ -1,8 +1,10 @@
 import type { GroupOp, Station, StationTool, ToolGroup } from '@metro-labs/core/stations/types';
 import { APPROVAL_PROPERTY } from '@metro-labs/http/approval-rules';
 import { isRecord } from '@metro-labs/core/is-record';
+import { SKILL_FILE_TOOL, SKILL_TOOL } from '@metro-labs/core/skill-use';
 import { TOOL_CALL, TOOL_SEARCH } from '@metro-labs/http/mcp-server-protocol';
-import { CONNECTOR_TOOLS, connectorTools } from '../mcp-server/connector-tools.js';
+import { skillTools } from '@metro-labs/http/mcp-server-tools';
+import { connectorTools, SERVER_TOOLS, SKILL_TOOLS } from '../mcp-server/connector-tools.js';
 import { STATIONS } from '../stations/registry.js';
 import { COMMON_TOOLS, LIST_ACCOUNTS_TOOL } from './tool-schemas.js';
 import { SET_PROFILE_TOOL } from './profile-tool.js';
@@ -28,7 +30,7 @@ const LOCAL_DEFS: ToolDef[] = [
   GET_PROFILE_TOOL,
 ];
 
-export const UNGATED: ReadonlySet<string> = new Set<string>(['list_accounts', 'create_upload', ...CONNECTOR_TOOLS, ...MEMORY_TOOLS]);
+export const UNGATED: ReadonlySet<string> = new Set<string>(['list_accounts', 'create_upload', ...SERVER_TOOLS, ...MEMORY_TOOLS]);
 
 function withApproval(def: ToolDef): Record<string, unknown> {
   if (UNGATED.has(def.name)) return def.inputSchema;
@@ -36,15 +38,17 @@ function withApproval(def: ToolDef): Record<string, unknown> {
   return { ...def.inputSchema, properties: { ...properties, approval: APPROVAL_PROPERTY } };
 }
 
-const CONNECTOR_GROUPS: Record<string, Pick<ToolDef, 'group' | 'destructive'>> = {
+const SERVER_GROUPS: Record<string, Pick<ToolDef, 'group' | 'destructive'>> = {
   [TOOL_SEARCH]: { group: 'read' },
   [TOOL_CALL]: { group: 'write', destructive: true },
+  [SKILL_TOOL]: { group: 'read' },
+  [SKILL_FILE_TOOL]: { group: 'read' },
 };
 
 export const TOOL_DEFS: ToolDef[] = [
   ...LOCAL_DEFS,
   ...MEMORY_TOOL_DEFS,
-  ...connectorTools().map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, ...CONNECTOR_GROUPS[tool.name] })),
+  ...[...connectorTools(), ...skillTools([])].map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, ...SERVER_GROUPS[tool.name] })),
 ];
 
 const BY_NAME = new Map(TOOL_DEFS.map((d) => [d.name, d] as const));
@@ -59,7 +63,7 @@ export interface PublishedTool {
   description: string;
   inputSchema: Record<string, unknown>;
   annotations: Record<string, unknown>;
-  _meta?: Record<string, boolean>;
+  _meta?: Record<string, unknown>;
 }
 
 const ALWAYS_LOADED = new Set(['react', 'typing', 'send', 'reply']);
@@ -83,7 +87,7 @@ export const memoryTools = (): PublishedTool[] => MEMORY_TOOL_DEFS.map((def) => 
 export const listedTools = (): PublishedTool[] => [
   ...LOCAL_DEFS.map((def) => published(def, ALWAYS_LOADED.has(def.name))),
   ...(memoryToolsListed() ? memoryTools() : []),
-  ...connectorTools().map((tool) => ({ ...tool, _meta: ALWAYS_LOAD })),
+  ...connectorTools().map((tool) => (SKILL_TOOLS.has(tool.name) ? tool : { ...tool, _meta: ALWAYS_LOAD })),
 ];
 
 const STATION_OF_TOOL = new Map(STATIONS.flatMap((s) => s.tools.map((t) => [t.name, s.name] as const)));

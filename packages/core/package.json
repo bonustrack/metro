@@ -22,6 +22,7 @@
     "./secure-fs": "./src/secure-fs.ts",
     "./skill-source": "./src/skill-source.ts",
     "./skill-check": "./src/skill-check.ts",
+    "./skill-use": "./src/skill-use.ts",
     "./memory-path": "./src/memory-path.ts",
     "./memory-set": "./src/memory-set.ts",
     "./version": "./src/version.ts",

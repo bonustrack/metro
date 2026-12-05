@@ -142,6 +142,10 @@ core:
 
 ## The box
 
+**Since 2026-12-05 boxes load organization skills from mcp.metro.box instead** (step 3 of
+`docs/SKILLS-OVER-MCP.md`): `OrgSkills` is no longer started, nothing below is fetched or staged,
+and the runner adds no skill root. What follows is how step 2 worked.
+
 - **`OrgSkills` in the daemon** (`apps/daemon/src/claude/org-skills.ts`, the shape of
   `OrgModels`): at boot, every 60 s and on the page's Sync, while enrolled with the box's owner.
   A failure keeps the skills the box has; only `agent_key_missing` empties them.

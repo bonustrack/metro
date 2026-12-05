@@ -402,6 +402,13 @@ in one reply; that batching is gone for boxes with the live session.
   and a `/skill` that is not the last of the messages sent together. A box from before this change
   reads `/skill` as text in the tag: the agent may still run the skill with its Skill tool, but nothing
   makes it, and never one marked `disable-model-invocation`.
+  **Organization skills since 2026-12-05** (step 3 of `docs/SKILLS-OVER-MCP.md`): they are no longer
+  on disk, so Claude Code does not list them; a last message starting with `/<name>` that Claude Code
+  does not know and that is shaped like a skill name is loaded by the chat itself with the `skill`
+  tool (the rest of the line as `arguments`, counted as asked by a person in a chat, `turnContent`,
+  `chat-skill-load.ts`), and its text follows the tags as one more block starting `Metro loaded the
+  skill <name> of your organization with the skill tool`. With no such skill the message stays text.
+  The composer's `/` list takes those skills from api.metro.box (see Type / for a skill).
 - **Each reply answers its own person** (2026-12-03, Emma; `ChatSession` in `chat-session.ts`, `Reply`
   in `chat-reply.ts`). The runner pushes one person's message at a time into the SDK input, only when
   Claude Code runs no turn, and follows which reply each turn belongs to: the turn whose
@@ -540,10 +547,12 @@ in one reply; that batching is gone for boxes with the live session.
   follows the slash, names that start with it first, then names that contain it. Up and Down move,
   Enter or Tab puts `/<name> ` in place of what was typed and leaves the caret after it, a click or a
   tap does the same, Escape closes it until the next edit; while it shows, the arrows' message history
-  and Enter's send do not fire. The list is the skills of the agent's server, read from the box the
-  first time a `/` asks for it and kept a minute (`GET /api/claude/skills`: its own folders, Metro's
-  `metro`, `stage` and `memory` among them, and the organization skills it loaded, once each by name);
-  a placeholder row while it loads, one line if the server does not answer, never an empty list.
+  and Enter's send do not fire. The list is read the first time a `/` asks for it and kept a minute,
+  from two sources at once (2026-12-05, `chatSkillChoices`): the agent's server (`GET
+  /api/claude/skills`: its own folders, Metro's `metro`, `stage` and `memory` among them, and on an
+  older box the organization skills it loaded) and api.metro.box (`GET /api/agents/<id>/skills`, every
+  organization skill given to the agent), once each by name, the server's own first; a placeholder row
+  while it loads, one line only when neither source answers, never an empty list.
   Claude Code's own commands are not offered. The chats home's composer has it too, with the skills
   of the agent picked there.
 - A failed reply says so in plain words; the raw error shows only with technical details on.

@@ -13,6 +13,7 @@ import { Icon } from '../Icon.js';
 import { GradientFade } from '../ui/GradientFade.js';
 import { CHAT_LINE, CHAT_WIDTH, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { AttachButtons, AttachPlaceholder, PickedChips } from './ComposerFiles.js';
+import type { SkillSource } from '@metro-labs/client/api/chat-skills';
 import { SkillMenuAnchor, useSkillMenu, type SkillMenu } from './ComposerSkills.js';
 import { addPicked, type PickedFile } from '../../lib/chat-files.js';
 import { composerAction } from '../../lib/chat-order.js';
@@ -58,7 +59,7 @@ interface ComposerProps {
   sendWhileAnswering?: boolean;
   history?: readonly string[];
   draft?: { read: () => string; keep: (text: string) => void };
-  skillsOf?: string | null;
+  skillsOf?: SkillSource | null;
 }
 
 const plainEnter = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean => {
