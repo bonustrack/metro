@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ModelSettings } from '@metro-labs/client/api/model';
-import { exactTime, healthValue, promptKind, regionShort, routeSummary, runnerValue, shortVersion, sizeValue, storageValue, usageValue, weekUsage } from '../src/lib/settings-values.ts';
+import { exactTime, healthValue, promptKind, regionShort, retentionWords, routeSummary, runnerValue, shortVersion, sizeValue, storageValue, usageValue, weekUsage } from '../src/lib/settings-values.ts';
 
 const NOW = Date.parse('2026-10-16T10:00:00Z');
 const LATER = '2026-10-19T10:00:00Z';
@@ -16,6 +16,13 @@ describe('the values a Settings row shows', () => {
     expect(regionShort('eu-central-2')).toBe('Zurich');
     expect(regionShort('us-east-1')).toBe('N. Virginia');
     expect(regionShort('ap-south-9')).toBe('ap-south-9');
+  });
+
+  test('retention says what the box really keeps, an older box included', () => {
+    expect(retentionWords(36500)).toBe('Conversations are never deleted.');
+    expect(retentionWords(7)).toBe('Conversations are deleted after 7 days.');
+    expect(retentionWords(1)).toBe('Conversations are deleted after 1 day.');
+    expect(retentionWords(null)).toBe('Conversations are deleted after 30 days.');
   });
 
   test('a size is CPUs and memory, else its AWS type', () => {

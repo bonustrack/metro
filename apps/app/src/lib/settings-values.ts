@@ -84,6 +84,15 @@ export const modeName = (mode: PermissionMode): string => (mode === 'bypass' ? '
 export const runnerValue = (legacyRunner: boolean, mode: PermissionMode | undefined): string =>
   [legacyRunner ? 'Claude Code' : 'Agent SDK', mode === undefined ? '' : modeName(mode)].filter((part) => part !== '').join(' · ');
 
+const KEPT_FOR_GOOD_DAYS = 36500;
+const CLAUDE_CODE_DEFAULT_DAYS = 30;
+
+export function retentionWords(days: number | null): string {
+  const kept = days ?? CLAUDE_CODE_DEFAULT_DAYS;
+  if (kept >= KEPT_FOR_GOOD_DAYS) return 'Conversations are never deleted.';
+  return `Conversations are deleted after ${String(kept)} ${kept === 1 ? 'day' : 'days'}.`;
+}
+
 export const promptKind = (prompt: string): string => (prompt.trim() === '' ? 'default prompt' : 'own prompt');
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

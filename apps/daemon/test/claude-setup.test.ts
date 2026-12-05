@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleClaudeRequest } from '../src/claude/api.js';
-import { claudeSetupStatus, ensureClaudeSetup, placeFile, PRIVACY_ENV, RETENTION_DAYS, setPrivacy, type SetupDeps } from '../src/claude/setup.js';
+import { claudeSetupStatus, ensureClaudeSetup, placeFile, PRIVACY_ENV, KEEP_SESSIONS_DAYS, setPrivacy, type SetupDeps } from '../src/claude/setup.js';
 import { auth } from './identity-helper.ts';
 
 const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
@@ -61,7 +61,7 @@ describe('the Claude Code setup a metro box gets', () => {
     expect(readFileSync(skill('stage'), 'utf8')).toContain('name: stage\n');
     expect(readFileSync(skill('memory'), 'utf8')).toBe(readFileSync(join(SKILLS, 'MEMORY.md'), 'utf8'));
     expect(readFileSync(skill('memory'), 'utf8')).toContain('name: memory\n');
-    expect(settings()).toEqual({ env: PRIVACY_ENV, cleanupPeriodDays: RETENTION_DAYS, hooks: METRO_HOOKS });
+    expect(settings()).toEqual({ env: PRIVACY_ENV, cleanupPeriodDays: KEEP_SESSIONS_DAYS, hooks: METRO_HOOKS });
     writeFileSync(skill('metro'), 'edited by hand');
     writeFileSync(skill('stage'), 'stage edited by hand');
     writeFileSync(skill('memory'), 'memory edited by hand');
@@ -119,10 +119,10 @@ describe('the Claude Code setup a metro box gets', () => {
 
   test('privacy off removes exactly the four variables and keeps everything else', () => {
     ensureClaudeSetup(deps());
-    writeFileSync(join(dir, 'claude', 'settings.json'), JSON.stringify({ env: { ...PRIVACY_ENV, MY_VAR: 'x' }, cleanupPeriodDays: 7 }));
+    writeFileSync(join(dir, 'claude', 'settings.json'), JSON.stringify({ env: { ...PRIVACY_ENV, MY_VAR: 'x' }, cleanupPeriodDays: 30 }));
     setPrivacy(false, join(dir, 'agents'));
     expect(ensureClaudeSetup(deps())).toMatchObject({ privacy: false, settings: 'written' });
-    expect(settings()).toEqual({ env: { MY_VAR: 'x' }, cleanupPeriodDays: 7, hooks: METRO_HOOKS });
+    expect(settings()).toEqual({ env: { MY_VAR: 'x' }, cleanupPeriodDays: 30, hooks: METRO_HOOKS });
     expect(claudeSetupStatus(deps())).toEqual({
       privacy: false,
       permissionMode: 'auto',
@@ -137,7 +137,7 @@ describe('the Claude Code setup a metro box gets', () => {
       memory: true,
       memoryHeld: false,
       privacyApplied: false,
-      retentionDays: 7,
+      retentionDays: 30,
     });
   });
 
@@ -145,7 +145,65 @@ describe('the Claude Code setup a metro box gets', () => {
     const report = ensureClaudeSetup({ ...deps(), cli: join(dir, 'nowhere') });
     expect(report).toMatchObject({ guard: false, skill: 'missing', stage: 'missing', memory: 'missing' });
     expect(existsSync(join(dir, 'claude', 'skills'))).toBe(false);
-    expect(settings()).toEqual({ env: PRIVACY_ENV, cleanupPeriodDays: RETENTION_DAYS });
+    expect(settings()).toEqual({ env: PRIVACY_ENV, cleanupPeriodDays: KEEP_SESSIONS_DAYS });
+  });
+});
+
+describe('the sessions Claude Code keeps', () => {
+  const write = (value: Record<string, unknown>): void => {
+    writeFileSync(join(dir, 'claude', 'settings.json'), JSON.stringify(value));
+  };
+  const days = (): unknown => settings().cleanupPeriodDays;
+
+  test('a file with no retention gets 36500 days', () => {
+    expect(KEEP_SESSIONS_DAYS).toBe(36500);
+    write({ env: { MY_VAR: 'x' } });
+    expect(ensureClaudeSetup(deps()).settings).toBe('written');
+    expect(days()).toBe(36500);
+    expect(claudeSetupStatus(deps()).retentionDays).toBe(36500);
+  });
+
+  test('the 7 days metro wrote before become 36500, and the rest of the file stays', () => {
+    write({ env: { ...PRIVACY_ENV, MY_VAR: 'x' }, cleanupPeriodDays: 7, model: 'opus' });
+    expect(ensureClaudeSetup(deps()).settings).toBe('written');
+    expect(settings()).toEqual({ env: { ...PRIVACY_ENV, MY_VAR: 'x' }, cleanupPeriodDays: 36500, model: 'opus', hooks: METRO_HOOKS });
+  });
+
+  test('a number of days the owner chose is kept', () => {
+    for (const chosen of [30, 1, 36500, 50000]) {
+      write({ cleanupPeriodDays: chosen });
+      ensureClaudeSetup(deps());
+      expect(days()).toBe(chosen);
+    }
+  });
+
+  test('a value Claude Code refuses becomes 36500', () => {
+    for (const refused of [0, -3, 2.5, '30', null]) {
+      write({ cleanupPeriodDays: refused });
+      ensureClaudeSetup(deps());
+      expect(days()).toBe(36500);
+    }
+  });
+
+  test('privacy off still writes the retention, and replaces the old 7', () => {
+    setPrivacy(false, join(dir, 'agents'));
+    expect(ensureClaudeSetup(deps())).toMatchObject({ privacy: false, settings: 'written' });
+    expect(settings()).toEqual({ cleanupPeriodDays: 36500, hooks: METRO_HOOKS });
+    write({ env: { ...PRIVACY_ENV, MY_VAR: 'x' }, cleanupPeriodDays: 7 });
+    ensureClaudeSetup(deps());
+    expect(settings()).toEqual({ env: { MY_VAR: 'x' }, cleanupPeriodDays: 36500, hooks: METRO_HOOKS });
+    expect(claudeSetupStatus(deps()).retentionDays).toBe(36500);
+  });
+
+  test('a file that already keeps sessions is not written again, privacy on or off', () => {
+    const path = join(dir, 'claude', 'settings.json');
+    for (const privacy of [true, false]) {
+      setPrivacy(privacy, join(dir, 'agents'));
+      ensureClaudeSetup(deps());
+      const text = readFileSync(path, 'utf8');
+      expect(ensureClaudeSetup(deps()).settings).toBe('unchanged');
+      expect(readFileSync(path, 'utf8')).toBe(text);
+    }
   });
 });
 
@@ -180,10 +238,10 @@ describe('the setup over the API', () => {
 
   test('the owner reads the status and flips privacy, which rewrites the settings at once', async () => {
     expect((await (await call('GET')).json()) as unknown).toMatchObject({ privacy: true, worker: false, skill: false, stage: false, privacyApplied: false });
-    const off = (await (await call('POST', { privacy: false })).json()) as { privacy: boolean; worker: boolean; skill: boolean; stage: boolean; privacyApplied: boolean };
-    expect(off).toMatchObject({ privacy: false, worker: true, skill: true, stage: true, privacyApplied: false });
+    const off = (await (await call('POST', { privacy: false })).json()) as { privacy: boolean; worker: boolean; skill: boolean; stage: boolean; privacyApplied: boolean; retentionDays: number };
+    expect(off).toMatchObject({ privacy: false, worker: true, skill: true, stage: true, privacyApplied: false, retentionDays: KEEP_SESSIONS_DAYS });
     const on = (await (await call('POST', { privacy: true })).json()) as { privacyApplied: boolean; retentionDays: number };
-    expect(on).toMatchObject({ privacyApplied: true, retentionDays: RETENTION_DAYS });
+    expect(on).toMatchObject({ privacyApplied: true, retentionDays: KEEP_SESSIONS_DAYS });
     expect((await call('POST', { privacy: 'yes' })).status).toBe(400);
   });
 });
@@ -193,7 +251,7 @@ describe('the model allowlist metro used to write into settings.json', () => {
     writeFileSync(join(dir, 'agents', 'claude-setup.json'), JSON.stringify({ modelsByMetro: true }));
     writeFileSync(join(dir, 'claude', 'settings.json'), JSON.stringify({ env: { MY_VAR: 'x' }, availableModels: ['openrouter:anthropic/claude-sonnet-5'], enforceAvailableModels: true }));
     ensureClaudeSetup(deps());
-    expect(settings()).toEqual({ env: { MY_VAR: 'x', ...PRIVACY_ENV }, cleanupPeriodDays: RETENTION_DAYS, hooks: METRO_HOOKS });
+    expect(settings()).toEqual({ env: { MY_VAR: 'x', ...PRIVACY_ENV }, cleanupPeriodDays: KEEP_SESSIONS_DAYS, hooks: METRO_HOOKS });
     expect(JSON.parse(readFileSync(join(dir, 'agents', 'claude-setup.json'), 'utf8'))).toEqual({ modelsByMetro: false });
     writeFileSync(join(dir, 'claude', 'settings.json'), JSON.stringify({ availableModels: ['claude-opus-5'] }));
     ensureClaudeSetup(deps());

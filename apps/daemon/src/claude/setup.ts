@@ -20,7 +20,8 @@ export const PRIVACY_ENV: Record<string, string> = {
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
   CLAUDE_CODE_GB_DISK_CACHE_WHEN_TELEMETRY_OFF: '1',
 };
-export const RETENTION_DAYS = 7;
+export const KEEP_SESSIONS_DAYS = 36500;
+const OLD_RETENTION_DAYS = 7;
 const RULES_FILE = 'METRO.md';
 const RULES_SKILL = 'metro';
 const RENAMED_SKILL = 'metro-orchestrator';
@@ -208,12 +209,16 @@ function readSettings(path: string): Record<string, unknown> | null {
 
 function withPrivacy(settings: Record<string, unknown>, enabled: boolean): Record<string, unknown> {
   const current = isRecord(settings.env) ? settings.env : {};
-  if (enabled)
-    return { ...settings, env: { ...current, ...PRIVACY_ENV }, cleanupPeriodDays: settings.cleanupPeriodDays ?? RETENTION_DAYS };
+  if (enabled) return { ...settings, env: { ...current, ...PRIVACY_ENV } };
   const env = Object.fromEntries(Object.entries(current).filter(([key]) => !(key in PRIVACY_ENV)));
   const rest = Object.fromEntries(Object.entries(settings).filter(([key]) => key !== 'env'));
   return Object.keys(env).length === 0 ? rest : { ...rest, env };
 }
+
+const ownerChose = (days: unknown): boolean => typeof days === 'number' && Number.isInteger(days) && days > 0 && days !== OLD_RETENTION_DAYS;
+
+const withSessionsKept = (settings: Record<string, unknown>): Record<string, unknown> =>
+  ownerChose(settings.cleanupPeriodDays) ? settings : { ...settings, cleanupPeriodDays: KEEP_SESSIONS_DAYS };
 
 function mergeSettings(dir: string, change: (settings: Record<string, unknown>) => Record<string, unknown>): SettingsOutcome {
   const path = join(dir, 'settings.json');
@@ -242,7 +247,7 @@ function applySettings(dir: string, agents: string, privacy: boolean, hooks: str
   const metroModels = readSetupState(agents).modelsByMetro === true;
   let guard = false;
   const settings = mergeSettings(dir, (current) => {
-    const next = withMemoryOff(withPrivacy(withoutMetroModels(current, metroModels), privacy), agentMemory()?.moved() === true);
+    const next = withMemoryOff(withSessionsKept(withPrivacy(withoutMetroModels(current, metroModels), privacy)), agentMemory()?.moved() === true);
     const hooked = hooks === null ? null : withMetroHooks(next, hooks);
     if (hooks !== null && hooked === null)
       log.warn({ path: join(dir, 'settings.json') }, 'claude-setup: the hooks in settings.json are not in the shape Claude Code reads, so metro did not add its own');
@@ -306,7 +311,7 @@ export function ensureClaudeSetup(deps: SetupDeps = {}): SetupReport {
   const report: SetupReport = { privacy, guard: applied.guard, worker, skill, stage, memory, settings: applied.settings };
   if ([report.worker, report.skill, report.stage, report.memory].some(written) || report.settings === 'written')
     log.info(report, 'claude-setup: applied the Claude Code setup for a metro box');
-  if (report.settings === 'unreadable') log.warn({ path: join(dir, 'settings.json') }, 'claude-setup: settings.json is not valid JSON, so the privacy settings and metro hooks were not written');
+  if (report.settings === 'unreadable') log.warn({ path: join(dir, 'settings.json') }, 'claude-setup: settings.json is not valid JSON, so the privacy settings, the session retention and metro hooks were not written');
   if (hooks === null) log.warn({ cli }, 'claude-setup: metro hooks were not found next to the CLI, so the guard and the standing rules are not in settings.json');
   return report;
 }
