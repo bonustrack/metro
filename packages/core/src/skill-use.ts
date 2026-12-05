@@ -28,3 +28,8 @@ export const skillUseMeta = (use: SkillUseMeta): Record<string, string> => ({
   ...(use.thread === null ? {} : { [SKILL_THREAD_META]: use.thread }),
   [SKILL_BY_META]: use.by,
 });
+
+export const BUILTIN_SKILL_NAMES: readonly string[] = ['stage', 'memory'];
+export const BUILTIN_SKILL_REVISION = 1;
+
+export const builtinSkillId = (name: string): string => `metro:${name}`;

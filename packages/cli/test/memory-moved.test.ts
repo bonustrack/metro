@@ -14,6 +14,7 @@ let server: Server;
 let base = '';
 let answer: { status: number; body: unknown } = { status: 200, body: { moved: true, dir: '/var/lib/metro/memory/notes' } };
 const seen: { path: string; authorization: string; body: string }[] = [];
+let skillRefused = false;
 
 beforeAll(async () => {
   server = createServer((req, res) => {
@@ -23,8 +24,9 @@ beforeAll(async () => {
       seen.push({ path: req.url ?? '', authorization: req.headers.authorization ?? '', body });
       if (req.url === '/mcp/memory') {
         const rpc = JSON.parse(body) as { id: number; params: { name: string } };
-        const isError = rpc.params.name === 'memory_edit' && body.includes('refuse');
-        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result: { content: [{ type: 'text', text: `did ${rpc.params.name}` }], ...(isError ? { isError: true } : {}) } }));
+        const isError = (rpc.params.name === 'memory_edit' && body.includes('refuse')) || (rpc.params.name === 'skill' && skillRefused);
+        const text = isError && rpc.params.name === 'skill' ? 'mcp.metro.box is unavailable, try again.' : `did ${rpc.params.name}`;
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result: { content: [{ type: 'text', text }], ...(isError ? { isError: true } : {}) } }));
         return;
       }
       res.writeHead(answer.status, { 'content-type': 'application/json' }).end(JSON.stringify(answer.body));
@@ -41,6 +43,7 @@ afterAll(() => {
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'metro-memory-moved-'));
   seen.length = 0;
+  skillRefused = false;
 });
 
 afterEach(() => {
@@ -77,6 +80,7 @@ describe('the run of the routine', () => {
     expect(MEMORY_TOOL_NAMES).toEqual(['mcp__metro__memory_write', 'mcp__metro__memory_edit', 'mcp__metro__memory_delete', 'mcp__metro__memory_move']);
     expect(args.join(' ')).not.toMatch(/Bash|Write|Edit\(|WebFetch|Agent|mk_/);
     expect(args).toContain('--strict-mcp-config');
+    expect(args).toContain('--disable-slash-commands');
     expect(JSON.parse(routineMcpConfig('http://127.0.0.1:8420'))).toEqual({ mcpServers: { metro: { type: 'http', url: 'http://127.0.0.1:8420/mcp/memory', headers: { authorization: `Bearer \${${KEY_VAR}}` } } } });
     expect(args[args.indexOf('--mcp-config') + 1]).toBe(routineMcpConfig('http://127.0.0.1:8420'));
     const env = routineEnv({ HOME: '/home/agent', METRO_SESSION: 'voice' }, KEY);
@@ -117,15 +121,16 @@ describe('the run of the routine', () => {
     expect((await memoryCaller('http://127.0.0.1:1', KEY)('memory_move', {})).ok).toBe(false);
   });
 
-  async function runWith(agent: Record<string, unknown>, at: string): Promise<{ code: number; lock: boolean }> {
+  async function runWith(agent: Record<string, unknown>, at: string, withFile = true): Promise<{ code: number; lock: boolean }> {
     const agents = join(dir, 'agents');
     mkdirSync(agents, { recursive: true });
     writeFileSync(join(agents, 'agent.json'), JSON.stringify(agent));
     const before = process.env.METRO_AGENTS_DIR;
     process.env.METRO_AGENTS_DIR = agents;
     try {
-      const paths: MemoryPaths = { claude: join(dir, 'claude'), skill: join(dir, 'SKILL.md'), state: join(dir, 'state.json'), lock: join(dir, 'routine.lock') };
-      writeFileSync(paths.skill, '---\nname: memory\n---\n');
+      const skill = join(dir, 'SKILL.md');
+      writeFileSync(skill, '---\nname: memory\n---\n');
+      const paths: MemoryPaths = { claude: join(dir, 'claude'), skill: withFile ? skill : null, state: join(dir, 'state.json'), lock: join(dir, 'routine.lock') };
       const transcript = join(paths.claude, 'projects', '-home-agent', 'a.jsonl');
       mkdirSync(join(transcript, '..'), { recursive: true });
       writeFileSync(transcript, '{}\n');
@@ -156,5 +161,15 @@ describe('the run of the routine', () => {
       expect(seen.map((ask) => ask.path)).toEqual(['/mcp/memory/state']);
       expect(existsSync(join(dir, 'state.json'))).toBe(false);
     }
+  });
+
+  test('loads the memory skill through Metro with the skill tool, and skips with the reason when that load fails', async () => {
+    answer = { status: 200, body: { moved: true, dir: '/var/lib/metro/memory/notes' } };
+    skillRefused = true;
+    expect(await runWith(WITH_KEY, base, false)).toEqual({ code: 0, lock: false });
+    const load = seen.find((ask) => ask.path === '/mcp/memory');
+    expect(JSON.parse(load?.body ?? '{}')).toMatchObject({ method: 'tools/call', params: { name: 'skill', arguments: { name: 'memory' } } });
+    expect(load?.authorization).toBe(`Bearer ${KEY}`);
+    expect(existsSync(join(dir, 'state.json'))).toBe(false);
   });
 });

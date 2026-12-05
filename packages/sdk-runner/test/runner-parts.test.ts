@@ -231,6 +231,45 @@ describe('organization skills come from the metro server, never from disk', () =
   });
 });
 
+describe("Claude Code's own skills are off in the runner and in chats", () => {
+  const tools: MetroTools = { config: { type: 'sdk', name: 'metro', instance: null as never }, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined };
+  const allow = (): Promise<{ behavior: 'deny'; message: string }> => Promise.resolve({ behavior: 'deny', message: 'no' });
+  const cfg = runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/tmp');
+
+  test('no Skill tool, no skill folder loaded, no bundled skill, whatever the environment says', () => {
+    const runner = runnerOptions(cfg, tools, allow, null, { CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '0' });
+    const chat = chatOptions(cfg, null, allow, { CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '0' });
+    for (const options of [runner, chat]) {
+      expect(options.disallowedTools).toContain('Skill');
+      expect(options.managedSettings).toEqual({ strictPluginOnlyCustomization: ['skills'] });
+      expect(options.env).toMatchObject({ CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '1' });
+      expect(options.settingSources).toEqual(['user', 'project', 'local']);
+    }
+    expect(chat.disallowedTools).toEqual(['AskUserQuestion', 'ExitPlanMode', 'EnterPlanMode', 'Skill']);
+  });
+
+  test('the runner session is marked for the hooks, so the session-start hook leaves the rules to the system prompt', () => {
+    expect(runnerEnv({ METRO_SESSION: 'chat' }).METRO_SESSION).toBe('agent');
+  });
+});
+
+describe("the runner's system prompt carries Metro's rules", () => {
+  const tools: MetroTools = { config: { type: 'sdk', name: 'metro', instance: null as never }, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined };
+  const allow = (): Promise<{ behavior: 'deny'; message: string }> => Promise.resolve({ behavior: 'deny', message: 'no' });
+  const cfg = runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent', METRO_RUNNER_PROMPT: 'You are Emma.' }, '/tmp');
+  const appendOf = (rules: string | null): string => {
+    const prompt = runnerOptions(cfg, tools, allow, null, {}, rules).systemPrompt;
+    return typeof prompt === 'object' && prompt.type === 'preset' ? (prompt.append ?? '') : '';
+  };
+
+  test('after the owner prompt and before the memory section and the front rules, and nothing when there are none', () => {
+    const append = appendOf('Delegate everything.');
+    expect(append).toStartWith("You are Emma.\n\n# Metro's standing rules\nThis machine runs as a metro agent. These are its standing rules, from Metro:\n\nDelegate everything.\n\n# Memory");
+    expect(append.indexOf('Delegate everything.')).toBeLessThan(append.indexOf('You are the orchestrator'));
+    expect(appendOf(null)).not.toContain("Metro's standing rules");
+  });
+});
+
 describe('the session thinks with the one model the Gateway page picked', () => {
   const tools: MetroTools = { config: { type: 'sdk', name: 'metro', instance: null as never }, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined };
   const base = { METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent', PATH: '/usr/bin' };

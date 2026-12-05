@@ -3,7 +3,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
 import type { Server } from '@metro-labs/client/api/servers';
-import type { SkillsUsage as Usage, SkillUses, UsageDays } from '@metro-labs/client/api/skill-usage';
+import type { SkillsUsage as Usage, UsageDays, UsesRow } from '@metro-labs/client/api/skill-usage';
 import { routeHash } from '@metro-labs/client/route';
 import { CallTiles } from '../activity/CallTiles.js';
 import { ErrorState } from '../ui/ErrorState.js';
@@ -11,11 +11,11 @@ import { Group, Groups } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { AgentUsesRow, Dimmed, UsageTitle, UsesChart } from './UsageParts.js';
 import { queryError } from '../../lib/queries.js';
-import { everUsed, mostUsed, mostUsedLine, noUsesWords, overviewTiles, skillsWords, UNUSED_NOTE, unusedGroups, unusedLine, usesWords } from '../../lib/skill-usage.js';
+import { everUsed, isBuiltin, mostUsed, mostUsedLine, noUsesWords, overviewTiles, skillsWords, UNUSED_NOTE, unusedGroups, unusedLine, usesWords } from '../../lib/skill-usage.js';
 
 const NONE_UNUSED = 'No skill has gone 30 days without a use.';
 
-const skillHref = (skill: SkillUses): string => routeHash({ kind: 'org-skill', id: skill.id });
+const skillHref = (skill: UsesRow): string => routeHash({ kind: 'org-skill', id: skill.id });
 
 function Uses({ usage }: { usage: Usage }): ReactNode {
   if (usage.total === 0)
@@ -33,13 +33,14 @@ function Uses({ usage }: { usage: Usage }): ReactNode {
 }
 
 function MostUsed({ usage }: { usage: Usage }): ReactNode {
-  const rows = mostUsed(usage.skills);
+  const rows = mostUsed(usage);
   if (rows.length === 0) return null;
   return (
     <Group label="Most used">
-      {rows.map((skill) => (
-        <Item key={skill.id} title={skill.name} subtitle={mostUsedLine(skill)} value={usesWords(skill.uses)} href={skillHref(skill)} />
-      ))}
+      {rows.map((skill) => {
+        const builtin = isBuiltin(usage, skill);
+        return <Item key={skill.id} title={skill.name} subtitle={mostUsedLine(skill, Date.now(), builtin)} value={usesWords(skill.uses)} href={builtin ? undefined : skillHref(skill)} />;
+      })}
     </Group>
   );
 }

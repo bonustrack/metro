@@ -33,6 +33,10 @@ const OVERVIEW: SkillsUsage = {
     { id: SKILL, name: 'write-as-less', uses: 3, lastUsedAt: AT, agents: 1, createdAt: CREATED },
     { id: 'nEw_xYz9Qw0', name: 'release-notes', uses: 0, lastUsedAt: null, agents: 0, createdAt: CREATED },
   ],
+  builtins: [
+    { id: 'metro:stage', name: 'stage', uses: 2, lastUsedAt: AT, agents: 1 },
+    { id: 'metro:memory', name: 'memory', uses: 0, lastUsedAt: null, agents: 0 },
+  ],
   agents: [{ id: AGENT, name: 'Emma', uses: 3, skills: 1 }],
 };
 
@@ -64,6 +68,12 @@ afterAll(() => {
 describe('reading how skills are used', () => {
   test('the overview is read as the route sends it', () => {
     expect(toSkillsUsage(OVERVIEW)).toEqual(OVERVIEW);
+  });
+
+  test("an api from before Metro's own skills were counted reads as none of them used", () => {
+    const { builtins: _builtins, ...older } = OVERVIEW;
+    expect(toSkillsUsage(older).builtins).toEqual([]);
+    expect(toSkillsUsage({ ...OVERVIEW, builtins: [{ id: '', name: 'x' }, { id: 'metro:stage' }, null] }).builtins).toEqual([]);
   });
 
   test("a skill's usage is read as the route sends it", () => {

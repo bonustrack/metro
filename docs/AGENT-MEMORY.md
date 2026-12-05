@@ -80,8 +80,9 @@ Agent routes (signed `MetroAgent`, the agent's own memory only):
   environment); the runner adds the memory folder's path, `MEMORY.md` and the memory rules (write
   with the memory tools, read with `Read`, `Grep`, `Glob`) to the system prompt. Not the Cowork
   variables (`CLAUDE_COWORK_MEMORY_*`, seen in the binary): internal, they may change.
-- **The `memory` skill** (`packages/cli/skills/MEMORY.md`) says the same; its old hash goes in
-  `PRIOR_MEMORY`.
+- **The `memory` skill** (`packages/cli/skills/MEMORY.md`) says the same. Since 2026-12-05 it is
+  one of Metro's own skills served by mcp.metro.box with `skill` (`docs/SKILLS-OVER-MCP.md`, step
+  3b), never written to a box, so an edit needs no hash.
 - **The memory routine** gets an MCP server with the memory tools only (Less, 2026-12-02), still no
   Bash and no other metro tool: it changes the rule "no metro MCP server" and keeps its intent,
   nothing that can message or act outside memory.
@@ -196,7 +197,9 @@ the page's restore.
   not a note path, a text that is not text or over 8 MiB, is refused before anything is sent.
 - **The routine's own endpoint**: `POST /mcp/memory` (`mcp/memory-endpoint.ts`, mounted with the early
   routes) is a stateless MCP server (the SDK transport with JSON answers) that lists only the four
-  memory tools and marks every call `kind: 'routine'`; `GET /mcp/memory/state` answers
+  memory tools and marks every call `kind: 'routine'` (since 2026-12-05 it also forwards a `skill`
+  call to mcp.metro.box, unlisted, which `metro memory` uses to load the `memory` skill before
+  Claude Code starts); `GET /mcp/memory/state` answers
   `{moved, dir}`. Both take the agent key through `authenticate()` (so never through the public
   address). The main session and chats call the same tools as `kind: 'agent'`. An agent can call the
   routine endpoint with its key, so `routine` says which door was used, not a proof.

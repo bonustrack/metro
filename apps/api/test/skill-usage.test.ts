@@ -76,11 +76,36 @@ describe('GET /api/skills/usage', () => {
         { id: ids.never, name: 'never', uses: 0, lastUsedAt: null, agents: 0, createdAt: '2026-12-02T09:00:00.000Z' },
         { id: ids.old, name: 'old', uses: 0, lastUsedAt: '2026-10-20T10:00:00.000Z', agents: 0, createdAt: '2026-12-02T09:00:00.000Z' },
       ],
+      builtins: [
+        { id: 'metro:memory', name: 'memory', uses: 0, lastUsedAt: null, agents: 0 },
+        { id: 'metro:stage', name: 'stage', uses: 0, lastUsedAt: null, agents: 0 },
+      ],
       agents: [
         { id: AGENT, name: 'Rosa', uses: 3, skills: 2 },
         { id: OTHER_AGENT, name: OTHER_NAME, uses: 1, skills: 1 },
       ],
     });
+  });
+
+  test("Metro's own skills count in the total, the days and the agents, and come apart from the organization's skills", async () => {
+    await use('metro:stage', AGENT, '2026-12-01T10:00:00.000Z', { skillName: 'stage' });
+    await use('metro:stage', OTHER_AGENT, '2026-12-02T10:00:00.000Z', { skillName: 'stage', origin: 'key', token: 'tok00000002' });
+    await use('metro:memory', AGENT, '2026-10-01T10:00:00.000Z', { skillName: 'memory' });
+    const res = await t.call('GET', '/api/skills/usage', undefined, MEMBER);
+    expect(res.body).toMatchObject({
+      total: 6,
+      builtins: [
+        { id: 'metro:stage', name: 'stage', uses: 2, lastUsedAt: '2026-12-02T10:00:00.000Z', agents: 2 },
+        { id: 'metro:memory', name: 'memory', uses: 0, lastUsedAt: '2026-10-01T10:00:00.000Z', agents: 0 },
+      ],
+      agents: [
+        { id: AGENT, name: 'Rosa', uses: 4, skills: 3 },
+        { id: OTHER_AGENT, name: OTHER_NAME, uses: 2, skills: 2 },
+      ],
+    });
+    expect(field<{ id: string }[]>(res.body, 'skills').map((skill) => skill.id)).not.toContain('metro:stage');
+    const other = await t.call('GET', '/api/skills/usage', undefined, MEMBER, TEST_STRANGER);
+    expect(other.body).toMatchObject({ builtins: [{ name: 'memory', uses: 0, lastUsedAt: null }, { name: 'stage', uses: 0, lastUsedAt: null }] });
   });
 
   test('30 days reach further back, and another range is a 400', async () => {

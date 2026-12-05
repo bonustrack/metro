@@ -31,7 +31,7 @@ export function skillLoader(url: string, key: string, timeoutMs = LOAD_MS): Skil
       const text = textOf(await client.request({ method: 'tools/call', params }, CallToolResultSchema, { timeout: timeoutMs }));
       return text === '' ? null : text;
     } catch (err) {
-      log.warn({ err: errMsg(err) }, 'chat: an organization skill could not be loaded for a message starting with /, so the message is read as text');
+      log.warn({ err: errMsg(err) }, 'chat: a skill could not be loaded for a message starting with /, so the message is read as text');
       return null;
     } finally {
       await closed(client, transport);

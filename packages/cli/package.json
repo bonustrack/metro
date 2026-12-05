@@ -20,7 +20,7 @@
     "dist",
     "hooks",
     "runtime",
-    "skills"
+    "skills/METRO.md"
   ],
   "publishConfig": {
     "access": "public",

@@ -1,7 +1,6 @@
 import type { ChatSender } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { MissingFile, TurnFile } from './chat-files.js';
-import type { SkillCall } from './chat-skills.js';
 
 const KEY = /^[A-Za-z0-9_]+$/;
 
@@ -20,9 +19,7 @@ export function channelText(source: string, content: string, meta: Record<string
 
 const unwrapped = (text: string): string => text.replace(/[<\uFF1C\uFE64](?=[\s/\uFF0F]*chat[\p{Pd}\p{Cf}\s_]*message)/giu, '&lt;');
 
-export const skillCommandText = (call: SkillCall): string => (call.args === '' ? `/${call.name}` : `/${call.name} ${unwrapped(call.args)}`);
-
-export const skillLoadText = (name: string, loaded: string): string => `Metro loaded the skill ${name} of your organization with the skill tool, because the person asked for /${name}:\n\n${unwrapped(loaded)}`;
+export const skillLoadText = (name: string, loaded: string): string => `Metro loaded the skill ${name} with the skill tool, because the person asked for /${name}:\n\n${unwrapped(loaded)}`;
 
 const KB = 1024;
 const MB = 1024 * KB;

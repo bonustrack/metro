@@ -75,7 +75,8 @@ describe('an agent without a server, signed in with an access key', () => {
     expect(body.result.instructions).not.toContain('from a worker');
     expect(body.result.instructions).not.toContain('chat');
     const list = (await (await rpc(app, key, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json()) as { result: { tools: { name: string; description: string }[] } };
-    expect(list.result.tools.map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors']);
+    expect(list.result.tools.map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors', 'skill', 'skill_file']);
+    expect(list.result.tools[3]?.description).toContain("This agent's skills: stage and memory are Metro's own, read only.\nstage: ");
     expect(list.result.tools[0]?.description).toContain('This agent\'s connectors: notion.');
     expect(list.result.tools[1]?.description).toContain('it waits on metro.box, at the link the answer gives, where a member of the organization approves it');
   });

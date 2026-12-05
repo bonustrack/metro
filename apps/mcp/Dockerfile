@@ -27,6 +27,9 @@ COPY apps/mcp ./apps/mcp
 COPY packages/core ./packages/core
 COPY packages/http ./packages/http
 COPY packages/connectors ./packages/connectors
+# Metro's own skills and rules (METRO.md, STAGE.md, MEMORY.md), served by the skill tool and
+# metro/rules. One copy in the repo: the CLI package ships METRO.md from the same folder.
+COPY packages/cli/skills ./packages/cli/skills
 
 ENV METRO_HTTP_HOST=0.0.0.0 \
     METRO_HTTP_PORT=8430 \

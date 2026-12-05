@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agentSession, claudePackage, prepareAgentRunner, prepareRunner, readRunnerManifest, runnerDependencies, runnerEnv, runnerStore } from '../src/agent.js';
+import { agentSession, claudePackage, prepareAgentRunner, prepareRunner, readRunnerManifest, RULES_FILE, runnerDependencies, runnerEnv, runnerStore } from '../src/agent.js';
 
 let root = '';
 let bun = '';
@@ -121,13 +121,15 @@ test('the Claude Code package is the one the SDK itself would pick for this mach
   expect(runnerDependencies(manifest, claudePackage('linux', 'x64', false))).toEqual({ pino: '^9' });
 });
 
-test('the runner is told where metro is, its key, the permission mode, the Harness prompt, and the one model the Gateway page picked', () => {
+test('the runner is told where metro is, its key, the permission mode, the package copy of the rules, the Harness prompt, and the one model the Gateway page picked', () => {
   expect(runnerEnv('mk_x', 8420, null, 'bypass', null, '/s/claude')).toEqual({
     METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp',
     METRO_RUNNER_CLAUDE: '/s/claude',
     METRO_AGENT_KEY: 'mk_x',
     METRO_RUNNER_PERMISSION_MODE: 'bypass',
+    METRO_RUNNER_RULES_FILE: RULES_FILE,
   });
+  expect(RULES_FILE).toEndWith(join('packages', 'cli', 'skills', 'METRO.md'));
   const told = runnerEnv('mk_x', 9000, 'openrouter:anthropic/claude-sonnet-5.5', 'auto', 'You are Emma.', '/s/claude');
   expect(told).toEqual(expect.objectContaining({ METRO_RUNNER_MODEL: 'openrouter:anthropic/claude-sonnet-5.5', METRO_RUNNER_PROMPT: 'You are Emma.' }));
   expect(Object.keys(told).filter((name) => /FRONT|WORKER/.test(name))).toEqual([]);

@@ -120,10 +120,9 @@ describe('what the list shows', () => {
 });
 
 describe('the list on the chats home follows the agent picked there', () => {
-  test('it reads the skills of the picked agent and its server, and none while that server is not open for chats', () => {
-    expect(skillsSourceOf('lisa.ts.net', 'agentLISA01', { kind: 'open' })).toEqual({ host: 'lisa.ts.net', agent: 'agentLISA01' });
-    expect(skillsSourceOf('rosa.ts.net', 'agentROSA01', { kind: 'wait' })).toBeNull();
-    expect(skillsSourceOf('rosa.ts.net', 'agentROSA01', { kind: 'closed', why: 'offline' })).toBeNull();
-    expect(skillsSourceOf(null, 'agentNONE01', { kind: 'open' })).toBeNull();
+  test('it reads the skills of the picked agent from api.metro.box, and none while its server is not open for chats', () => {
+    expect(skillsSourceOf('agentLISA01', { kind: 'open' })).toEqual({ agent: 'agentLISA01' });
+    expect(skillsSourceOf('agentROSA01', { kind: 'wait' })).toBeNull();
+    expect(skillsSourceOf('agentROSA01', { kind: 'closed', why: 'offline' })).toBeNull();
   });
 });

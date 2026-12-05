@@ -101,4 +101,4 @@ export function chatGate(server: Server | undefined, status: ServerStatus | unde
   return olderThan(status.version, CHAT_SINCE) ? closed('Update this agent to chat with it here.') : { kind: 'open' };
 }
 
-export const skillsSourceOf = (host: string | null, agent: string, gate: ChatGate): SkillSource | null => (gate.kind === 'open' && host !== null ? { host, agent } : null);
+export const skillsSourceOf = (agent: string, gate: ChatGate): SkillSource | null => (gate.kind === 'open' ? { agent } : null);

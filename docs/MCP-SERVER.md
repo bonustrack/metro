@@ -95,8 +95,12 @@ the same two tools with the same schemas, descriptions and annotations (one sour
 ### `skill` and `skill_file` (2026-12-05, `docs/SKILLS-OVER-MCP.md`)
 
 An agent with organization skills (given on metro.box's Skills page) gets two more tools, after
-`list_connectors`; an agent with none gets neither. Both are read-only and defined once in
-`packages/http/src/mcp-server-tools.ts` (`skillTools`).
+`list_connectors`; an agent with none gets neither, unless it gets Metro's own `stage` and
+`memory` (every access key, and a box whose daemon sends `x-metro-skills: builtin`; their texts are
+`packages/cli/skills/`, which the image ships). A box's own token may also call the JSON-RPC
+method `metro/rules`, which answers the agent's standing rules (`METRO.md`). Both tools are
+read-only and defined once in `packages/http/src/mcp-server-tools.ts` (`skillTools`). Details:
+`docs/SKILLS-OVER-MCP.md`, step 3b.
 
 - **`skill`** `{name, arguments?}` loads a skill: one text block with
   `Skill <name>, revision <n>, from metro.box.`, the skill's `SKILL.md` without its front

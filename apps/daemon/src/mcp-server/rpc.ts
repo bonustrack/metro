@@ -1,5 +1,7 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg } from '@metro-labs/core/log';
+import { METRO_VERSION } from '@metro-labs/core/version';
+import { BOX_SKILLS_HEADER, BOX_VERSION_HEADER, BUILTIN_SKILLS_SIGNAL } from '@metro-labs/http/mcp-server-protocol';
 import { agentsDir } from '../agents/files.js';
 import { mcpServerUrl } from './config.js';
 import { reregisterMcpToken } from './link.js';
@@ -53,7 +55,7 @@ export async function askServer(method: string, params: Record<string, unknown>,
   try {
     res = await (deps.fetch ?? fetch)(`${url}/`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', [BOX_VERSION_HEADER]: METRO_VERSION, [BOX_SKILLS_HEADER]: BUILTIN_SKILLS_SIGNAL },
       body: JSON.stringify({ jsonrpc: '2.0', id: nextId++, method, params }),
       redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),

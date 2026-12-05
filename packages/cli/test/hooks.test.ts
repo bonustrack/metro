@@ -129,24 +129,27 @@ describe('the guard and the standing rules in a metro.box chat (METRO_SESSION=ch
 });
 
 describe('the standing rules loaded at session start', () => {
-  test('come from the metro skill on the machine, else from the copy the CLI carries', () => {
+  test('come from the copy the CLI carries, never from a skill folder on the machine', () => {
     const dir = mkdtempSync(join(tmpdir(), 'metro-guard-'));
     try {
       const env = { ...process.env, CLAUDE_CONFIG_DIR: dir };
-      const fallback = spawnSync('node', [START], { encoding: 'utf8', env });
-      const out = JSON.parse(fallback.stdout) as { hookSpecificOutput: { hookEventName: string; additionalContext: string } };
+      mkdirSync(join(dir, 'skills', 'metro'), { recursive: true });
+      writeFileSync(join(dir, 'skills', 'metro', 'SKILL.md'), '---\nname: metro\n---\nAnswer in French.\n');
+      const run = spawnSync('node', [START], { encoding: 'utf8', env });
+      const out = JSON.parse(run.stdout) as { hookSpecificOutput: { hookEventName: string; additionalContext: string } };
       expect(out.hookSpecificOutput.hookEventName).toBe('SessionStart');
       expect(out.hookSpecificOutput.additionalContext).toContain('orchestrator');
       expect(out.hookSpecificOutput.additionalContext).not.toContain('---\nname:');
-      mkdirSync(join(dir, 'skills', 'metro'), { recursive: true });
-      writeFileSync(join(dir, 'skills', 'metro', 'SKILL.md'), '---\nname: metro\n---\nAnswer in French.\n');
-      const own = spawnSync('node', [START], { encoding: 'utf8', env });
-      const text = (JSON.parse(own.stdout) as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext;
-      expect(text).toContain('Answer in French.');
-      expect(text).not.toContain('name: metro');
+      expect(out.hookSpecificOutput.additionalContext).not.toContain('Answer in French.');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
-});
 
+  test('stand aside in the runner session (METRO_SESSION=agent), whose system prompt carries the rules Metro serves', () => {
+    const run = spawnSync('node', [START], { encoding: 'utf8', env: { ...process.env, METRO_SESSION: 'agent' } });
+    expect(run.status).toBe(0);
+    expect(run.stdout.trim()).toBe('');
+    expect(guard({ tool_name: 'Bash', tool_input: { command: 'ls' } }, EMPTY, 'agent')).toMatch(/^deny: The main thread is orchestrator-only/);
+  });
+});

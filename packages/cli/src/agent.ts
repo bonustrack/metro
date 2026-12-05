@@ -1,7 +1,8 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { runChild } from './child.js';
 import { headlessEnv, NO_UPDATES } from './claude-env.js';
 import { localAgent } from './local.js';
@@ -18,6 +19,7 @@ const BUNFIG = '[install]\noptional = false\npeer = false\n';
 const SDK = '@anthropic-ai/claude-agent-sdk';
 const PREPARE_LOCK = '.prepare.lock';
 const PREPARE_WAIT = { staleMs: 20 * 60_000, waitMs: 20 * 60_000, pollMs: 250 };
+export const RULES_FILE = join(dirname(dirname(fileURLToPath(import.meta.url))), 'skills', 'METRO.md');
 
 interface RunnerManifest {
   version: string;
@@ -116,6 +118,7 @@ export function runnerEnv(key: string, port: number, model: string | null, mode:
     METRO_RUNNER_CLAUDE: claude,
     METRO_AGENT_KEY: key,
     METRO_RUNNER_PERMISSION_MODE: mode,
+    METRO_RUNNER_RULES_FILE: RULES_FILE,
     ...(model === null ? {} : { METRO_RUNNER_MODEL: model }),
     ...(prompt === null ? {} : { METRO_RUNNER_PROMPT: prompt }),
   };

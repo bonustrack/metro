@@ -83,6 +83,7 @@ export function routineArgs(prompt: string, base: string, appended: string | nul
     '--mcp-config',
     routineMcpConfig(base),
     '--strict-mcp-config',
+    '--disable-slash-commands',
     '--no-session-persistence',
     ...(appended === null ? [] : ['--append-system-prompt', appended]),
   ];

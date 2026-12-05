@@ -9,6 +9,7 @@ import type { EventStore } from '@metro-labs/connectors/db/connector-events';
 import type { SubscriptionStore } from '@metro-labs/connectors/db/connector-subscriptions';
 import type { ApprovalStore } from '@metro-labs/connectors/db/mcp-approvals';
 import type { ApprovalPush } from './approval-push.js';
+import type { Builtins } from './builtin-skills.js';
 import type { CallRecorder } from './call-log.js';
 import type { Flights } from './flights.js';
 import type { Favicons } from '@metro-labs/connectors/favicons';
@@ -37,6 +38,7 @@ export interface McpDeps {
   catalogue: CatalogueDeps;
   calls: CallRecorder;
   skills: SkillStore;
+  builtins: Builtins;
   waiters: Waiters;
   toolLists: ToolLists;
   favicons: Favicons;

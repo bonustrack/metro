@@ -15,12 +15,15 @@ export interface DayUses {
   uses: number;
 }
 
-export interface SkillUses {
+export interface UsesRow {
   id: string;
   name: string;
   uses: number;
   lastUsedAt: string | null;
   agents: number;
+}
+
+export interface SkillUses extends UsesRow {
   createdAt: string;
 }
 
@@ -40,6 +43,7 @@ interface UsageHead {
 
 export interface SkillsUsage extends UsageHead {
   skills: SkillUses[];
+  builtins: UsesRow[];
   agents: AgentUses[];
 }
 
@@ -84,12 +88,17 @@ function dayOf(value: unknown): DayUses | null {
   return { day: value.day, uses: count(value.uses) };
 }
 
-function skillUsesOf(value: unknown): SkillUses | null {
+function usesRowOf(value: unknown): UsesRow | null {
   if (!isRecord(value)) return null;
   const skill = id(value.id);
-  const createdAt = time(value.createdAt);
-  if (skill === null || typeof value.name !== 'string' || createdAt === null) return null;
-  return { id: skill, name: value.name, uses: count(value.uses), lastUsedAt: time(value.lastUsedAt), agents: count(value.agents), createdAt };
+  if (skill === null || typeof value.name !== 'string') return null;
+  return { id: skill, name: value.name, uses: count(value.uses), lastUsedAt: time(value.lastUsedAt), agents: count(value.agents) };
+}
+
+function skillUsesOf(value: unknown): SkillUses | null {
+  const row = usesRowOf(value);
+  const createdAt = isRecord(value) ? time(value.createdAt) : null;
+  return row === null || createdAt === null ? null : { ...row, createdAt };
 }
 
 function agentUsesOf(value: unknown): AgentUses | null {
@@ -132,7 +141,7 @@ function headOf(body: unknown): UsageHead & { body: Record<string, unknown> } {
 
 export function toSkillsUsage(value: unknown): SkillsUsage {
   const { body, ...head } = headOf(value);
-  return { ...head, skills: kept(body.skills, skillUsesOf), agents: kept(body.agents, agentUsesOf) };
+  return { ...head, skills: kept(body.skills, skillUsesOf), builtins: kept(body.builtins, usesRowOf), agents: kept(body.agents, agentUsesOf) };
 }
 
 export function toSkillUsage(value: unknown): SkillUsage {

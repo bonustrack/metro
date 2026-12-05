@@ -1,9 +1,9 @@
 import { CHAT_QUEUE_MAX, chatModelOf, isChatEffort, type ChatEffort, type ChatModel, type ChatSender } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
-import { chatMessageText, skillCommandText, skillLoadText } from './channel-text.js';
+import { chatMessageText, skillLoadText } from './channel-text.js';
 import { missingFilesOf, turnFilesOf, userContent, type MissingFile, type TurnFile, type UserContent } from './chat-files.js';
 import type { SkillLoader } from './chat-skill-load.js';
-import { NO_SKILLS, orgSkillCallOf, skillCallOf, type SkillNames } from './chat-skills.js';
+import { skillCallOf } from './chat-skills.js';
 
 interface ChatInput {
   prompt: string;
@@ -55,17 +55,13 @@ export function requestOf(line: Record<string, unknown> | null): ChatRequest | n
 
 const withCommand = (content: UserContent, command: string): UserContent => [...(typeof content === 'string' ? [{ type: 'text' as const, text: content }] : content), { type: 'text', text: command }];
 
-export function requestContent(request: ChatRequest, skills: SkillNames = NO_SKILLS): UserContent {
-  const content = userContent(request.messages.map((m) => chatMessageText(m.from, m.prompt, m.files, m.missing)).join('\n\n'), request.messages.flatMap((m) => m.files));
-  const last = request.messages.at(-1);
-  const call = last === undefined ? null : skillCallOf(last.prompt, skills);
-  return call === null ? content : withCommand(content, skillCommandText(call));
-}
+export const requestContent = (request: ChatRequest): UserContent =>
+  userContent(request.messages.map((m) => chatMessageText(m.from, m.prompt, m.files, m.missing)).join('\n\n'), request.messages.flatMap((m) => m.files));
 
-export async function turnContent(request: ChatRequest, skills: SkillNames, load: SkillLoader): Promise<UserContent> {
-  const content = requestContent(request, skills);
+export async function turnContent(request: ChatRequest, load: SkillLoader): Promise<UserContent> {
+  const content = requestContent(request);
   const last = request.messages.at(-1);
-  const call = last === undefined ? null : orgSkillCallOf(last.prompt, skills);
+  const call = last === undefined ? null : skillCallOf(last.prompt);
   const loaded = call === null ? null : await load(call.name, call.args);
   return call === null || loaded === null ? content : withCommand(content, skillLoadText(call.name, loaded));
 }

@@ -11,7 +11,7 @@ import { auth } from './identity-helper.ts';
 
 const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
 const CLI = join(import.meta.dir, '..', '..', '..', 'packages', 'cli');
-const SKILLS = join(CLI, 'skills');
+const SKILLS_DIR = join(CLI, 'skills');
 const METRO_HOOKS = {
   PreToolUse: [{ hooks: [{ type: 'command', command: `node "${join(CLI, 'hooks', 'guard.mjs')}"`, statusMessage: 'Checking the orchestrator boundary' }] }],
   SessionStart: [{ hooks: [{ type: 'command', command: `node "${join(CLI, 'hooks', 'session-start.mjs')}"` }] }],
@@ -37,62 +37,48 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-describe('a metro skill a box still holds from an earlier release', () => {
-  for (const shipped of ['metro-skill-shipped-79fafa18.md', 'metro-skill-shipped-812097cb.md']) {
-    test(`is replaced by the current rules (${shipped})`, () => {
-      ensureClaudeSetup(deps());
-      placeSkill('metro', readFileSync(join(import.meta.dir, shipped), 'utf8'));
-      expect(ensureClaudeSetup(deps()).skill).toBe('updated');
-      expect(readFileSync(skill('metro'), 'utf8')).toBe(readFileSync(join(SKILLS, 'METRO.md'), 'utf8'));
-      placeSkill('stage', readFileSync(join(import.meta.dir, shipped), 'utf8'));
-      expect(ensureClaudeSetup(deps()).stage).toBe('present');
+const shipped = (file: string): string => readFileSync(join(import.meta.dir, file), 'utf8');
+const folder = (name: string): string => join(dir, 'claude', 'skills', name);
+
+describe("Metro's own copies of its skills in ~/.claude/skills", () => {
+  for (const file of ['metro-skill-shipped-79fafa18.md', 'metro-skill-shipped-812097cb.md', 'metro-skill-shipped-647e203f.md']) {
+    test(`a metro copy Metro shipped is removed (${file})`, () => {
+      placeSkill('metro', shipped(file));
+      expect(ensureClaudeSetup(deps()).removed).toEqual(['metro']);
+      expect(existsSync(folder('metro'))).toBe(false);
     });
   }
+
+  test('the stage and memory copies of the last release and the old metro-orchestrator copy go too, once', () => {
+    placeSkill('stage', readFileSync(join(SKILLS_DIR, 'STAGE.md'), 'utf8'));
+    placeSkill('memory', readFileSync(join(SKILLS_DIR, 'MEMORY.md'), 'utf8'));
+    placeSkill('metro-orchestrator', SHIPPED_BEFORE);
+    expect(ensureClaudeSetup(deps()).removed).toEqual(['metro-orchestrator', 'stage', 'memory']);
+    for (const name of ['stage', 'memory', 'metro-orchestrator']) expect(existsSync(folder(name))).toBe(false);
+    expect(ensureClaudeSetup(deps()).removed).toEqual([]);
+  });
+
+  test('an edited copy, a copy beside other files, and every other folder are left on disk', () => {
+    placeSkill('metro', 'my metro rules');
+    placeSkill('stage', readFileSync(join(SKILLS_DIR, 'STAGE.md'), 'utf8'));
+    writeFileSync(join(folder('stage'), 'notes.md'), 'mine');
+    placeSkill('metro-orchestrator', 'my old rules');
+    placeSkill('notes', '---\nname: notes\n---\nKeep notes.\n');
+    expect(ensureClaudeSetup(deps()).removed).toEqual([]);
+    expect(readFileSync(skill('metro'), 'utf8')).toBe('my metro rules');
+    expect(readFileSync(skill('metro-orchestrator'), 'utf8')).toBe('my old rules');
+    for (const name of ['stage', 'notes']) expect(existsSync(skill(name))).toBe(true);
+  });
 });
 
 describe('the Claude Code setup a metro box gets', () => {
-  test('writes the worker agent, the metro, stage and memory skills, the privacy settings and metro hooks once, and leaves them alone after', () => {
+  test('writes the worker agent, the privacy settings and metro hooks once, writes no skill, and leaves them alone after', () => {
     const first = ensureClaudeSetup(deps());
-    expect(first).toEqual({ privacy: true, guard: true, worker: 'written', skill: 'written', stage: 'written', memory: 'written', settings: 'written' });
+    expect(first).toEqual({ privacy: true, guard: true, worker: 'written', removed: [], settings: 'written' });
     expect(readFileSync(join(dir, 'claude', 'agents', 'worker.md'), 'utf8')).toContain('name: worker');
-    expect(readFileSync(skill('metro'), 'utf8')).toBe(readFileSync(join(SKILLS, 'METRO.md'), 'utf8'));
-    expect(readFileSync(skill('metro'), 'utf8')).toContain('name: metro\n');
-    expect(readFileSync(skill('stage'), 'utf8')).toBe(readFileSync(join(SKILLS, 'STAGE.md'), 'utf8'));
-    expect(readFileSync(skill('stage'), 'utf8')).toContain('name: stage\n');
-    expect(readFileSync(skill('memory'), 'utf8')).toBe(readFileSync(join(SKILLS, 'MEMORY.md'), 'utf8'));
-    expect(readFileSync(skill('memory'), 'utf8')).toContain('name: memory\n');
+    expect(existsSync(join(dir, 'claude', 'skills'))).toBe(false);
     expect(settings()).toEqual({ env: PRIVACY_ENV, cleanupPeriodDays: KEEP_SESSIONS_DAYS, hooks: METRO_HOOKS });
-    writeFileSync(skill('metro'), 'edited by hand');
-    writeFileSync(skill('stage'), 'stage edited by hand');
-    writeFileSync(skill('memory'), 'memory edited by hand');
-    expect(ensureClaudeSetup(deps())).toEqual({ privacy: true, guard: true, worker: 'present', skill: 'present', stage: 'present', memory: 'present', settings: 'unchanged' });
-    expect(readFileSync(skill('metro'), 'utf8')).toBe('edited by hand');
-    expect(readFileSync(skill('stage'), 'utf8')).toBe('stage edited by hand');
-    expect(readFileSync(skill('memory'), 'utf8')).toBe('memory edited by hand');
-  });
-
-  test('the old metro-orchestrator skill becomes metro: a copy metro shipped gets the new rules, an edited one keeps its edits', () => {
-    placeSkill('metro-orchestrator', SHIPPED_BEFORE);
-    expect(ensureClaudeSetup(deps())).toMatchObject({ skill: 'updated', stage: 'written' });
-    expect(readFileSync(skill('metro'), 'utf8')).toBe(readFileSync(join(SKILLS, 'METRO.md'), 'utf8'));
-    expect(existsSync(join(dir, 'claude', 'skills', 'metro-orchestrator'))).toBe(false);
-    rmSync(join(dir, 'claude', 'skills', 'metro'), { recursive: true });
-    placeSkill('metro-orchestrator', '---\nname: metro-orchestrator\ndescription: mine\n---\nAnswer in French.\n');
-    expect(ensureClaudeSetup(deps()).skill).toBe('present');
-    expect(readFileSync(skill('metro'), 'utf8')).toBe('---\nname: metro\ndescription: mine\n---\nAnswer in French.\n');
-    expect(existsSync(join(dir, 'claude', 'skills', 'metro-orchestrator'))).toBe(false);
-  });
-
-  test('beside an existing metro skill, an old copy metro shipped is removed and an edited one is left alone', () => {
-    placeSkill('metro', 'my metro rules');
-    placeSkill('metro-orchestrator', SHIPPED_BEFORE);
-    ensureClaudeSetup(deps());
-    expect(existsSync(join(dir, 'claude', 'skills', 'metro-orchestrator'))).toBe(false);
-    expect(readFileSync(skill('metro'), 'utf8')).toBe('my metro rules');
-    placeSkill('metro-orchestrator', 'my old rules');
-    ensureClaudeSetup(deps());
-    expect(readFileSync(skill('metro-orchestrator'), 'utf8')).toBe('my old rules');
-    expect(readFileSync(skill('metro'), 'utf8')).toBe('my metro rules');
+    expect(ensureClaudeSetup(deps())).toEqual({ privacy: true, guard: true, worker: 'present', removed: [], settings: 'unchanged' });
   });
 
   test('a copy metro itself wrote is refreshed when the rules move on, and a copy someone edited never is', () => {
@@ -132,18 +118,16 @@ describe('the Claude Code setup a metro box gets', () => {
       memoryJob: expect.any(Object),
       guard: true,
       worker: true,
-      skill: true,
-      stage: true,
-      memory: true,
+      metroSkills: 'mcp',
       memoryHeld: false,
       privacyApplied: false,
       retentionDays: 30,
     });
   });
 
-  test('missing skill and hook sources are reported, not thrown', () => {
+  test('missing hook sources are reported, not thrown', () => {
     const report = ensureClaudeSetup({ ...deps(), cli: join(dir, 'nowhere') });
-    expect(report).toMatchObject({ guard: false, skill: 'missing', stage: 'missing', memory: 'missing' });
+    expect(report).toMatchObject({ guard: false, removed: [] });
     expect(existsSync(join(dir, 'claude', 'skills'))).toBe(false);
     expect(settings()).toEqual({ env: PRIVACY_ENV, cleanupPeriodDays: KEEP_SESSIONS_DAYS });
   });
@@ -237,9 +221,9 @@ describe('the setup over the API', () => {
     });
 
   test('the owner reads the status and flips privacy, which rewrites the settings at once', async () => {
-    expect((await (await call('GET')).json()) as unknown).toMatchObject({ privacy: true, worker: false, skill: false, stage: false, privacyApplied: false });
-    const off = (await (await call('POST', { privacy: false })).json()) as { privacy: boolean; worker: boolean; skill: boolean; stage: boolean; privacyApplied: boolean; retentionDays: number };
-    expect(off).toMatchObject({ privacy: false, worker: true, skill: true, stage: true, privacyApplied: false, retentionDays: KEEP_SESSIONS_DAYS });
+    expect((await (await call('GET')).json()) as unknown).toMatchObject({ privacy: true, worker: false, metroSkills: 'mcp', privacyApplied: false });
+    const off = (await (await call('POST', { privacy: false })).json()) as { privacy: boolean; worker: boolean; privacyApplied: boolean; retentionDays: number };
+    expect(off).toMatchObject({ privacy: false, worker: true, metroSkills: 'mcp', privacyApplied: false, retentionDays: KEEP_SESSIONS_DAYS });
     const on = (await (await call('POST', { privacy: true })).json()) as { privacyApplied: boolean; retentionDays: number };
     expect(on).toMatchObject({ privacyApplied: true, retentionDays: KEEP_SESSIONS_DAYS });
     expect((await call('POST', { privacy: 'yes' })).status).toBe(400);

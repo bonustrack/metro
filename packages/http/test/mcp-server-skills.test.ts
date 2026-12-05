@@ -20,6 +20,15 @@ describe('the two skill tools', () => {
   test('say so when no skill is listed for the model', () => {
     expect(skillTools([])[0]?.description).toContain('No skill of this agent is listed here; a person may still ask for one by name.');
   });
+
+  test("list Metro's own skills first, say they are Metro's, and name Metro only when they are given", () => {
+    const builtins = [{ name: 'stage', description: 'Stage channels.' }, { name: 'memory', description: 'Long-term memory.' }];
+    const description = skillTools([{ name: 'report', description: 'Write the weekly report.' }], builtins)[0]?.description ?? '';
+    expect(description).toStartWith("Load one of this agent's skills: instructions its organization wrote on metro.box, or Metro's own, for a kind of task");
+    expect(description).toEndWith("This agent's skills: stage and memory are Metro's own, read only.\nstage: Stage channels.\nmemory: Long-term memory.\nreport: Write the weekly report.");
+    expect(skillTools([], builtins)[0]?.description).toContain("This agent's skills: stage and memory are Metro's own, read only.\nstage: Stage channels.");
+    expect(skillTools([{ name: 'report', description: 'x' }])[0]?.description).toStartWith("Load one of this agent's skills: instructions its organization wrote on metro.box for a kind of task");
+  });
 });
 
 describe('the skill listing', () => {

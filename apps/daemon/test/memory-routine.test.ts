@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Runner } from '../src/agent-user/schedules.ts';
 import type { AgentUser } from '../src/agent-user/user.ts';
-import { cronLine, ensureMemoryJob, launcherPath, memoryJobStatus, skillPath } from '../src/claude/memory-routine.ts';
+import { cronLine, ensureMemoryJob, launcherPath, memoryJobStatus } from '../src/claude/memory-routine.ts';
 
 const CLI = '/var/lib/metro/.npm-global/lib/node_modules/@stage-labs/metro/dist/cli.js';
 
@@ -44,12 +44,11 @@ function cron(initial: string, timers: unknown[] = [], unreadable = false): Runn
 const deps = (runner: Runner, moved = false): Parameters<typeof ensureMemoryJob>[1] => ({ user, runner, cli: CLI, port: '8420', moved });
 
 describe('the daily memory job on a box', () => {
-  test('is added once at the end of the crontab, at 00:00 and 12:00, after the settings and the jobs already there, with its launcher and the memory skill', () => {
+  test('is added once at the end of the crontab, at 00:00 and 12:00, after the settings and the jobs already there, with its launcher and no skill file, since the routine loads the memory skill through Metro', () => {
     const runner = cron('MAILTO=agent@example.com\n*/5 * * * * /home/agent/check.sh\n');
     expect(ensureMemoryJob(true, deps(runner))).toEqual({ state: 'scheduled', job: null });
     const line = cronLine(user);
-    expect(line).toBe(`0 0,12 * * * ${launcherPath(user)} ${home}/.claude/skills/memory/SKILL.md >> ${home}/.metro/memory-routine.log 2>&1`);
-    expect(skillPath(user)).toBe(`${home}/.claude/skills/memory/SKILL.md`);
+    expect(line).toBe(`0 0,12 * * * ${launcherPath(user)} >> ${home}/.metro/memory-routine.log 2>&1`);
     expect(runner.tab()).toBe(
       `MAILTO=agent@example.com\n*/5 * * * * /home/agent/check.sh\n# metro memory routine: begin\n${line}\n# metro memory routine: end\n`,
     );
@@ -61,6 +60,15 @@ describe('the daily memory job on a box', () => {
     expect(ensureMemoryJob(true, deps(runner))).toEqual({ state: 'scheduled', job: null });
     expect(runner.writes()).toBe(1);
     expect(memoryJobStatus()).toEqual({ state: 'scheduled', job: null });
+  });
+
+  test('an older block that named the memory skill file is rewritten once, so the routine loads the skill through Metro', () => {
+    const older = `0 0,12 * * * ${launcherPath(user)} ${home}/.claude/skills/memory/SKILL.md >> ${home}/.metro/memory-routine.log 2>&1`;
+    const runner = cron(`# metro memory routine: begin\n${older}\n# metro memory routine: end\n`);
+    ensureMemoryJob(true, deps(runner));
+    expect(runner.tab()).toBe(`# metro memory routine: begin\n${cronLine(user)}\n# metro memory routine: end\n`);
+    ensureMemoryJob(true, deps(runner));
+    expect(runner.writes()).toBe(1);
   });
 
   test('is removed when switched off, and every other line stays', () => {

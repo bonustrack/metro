@@ -46,3 +46,10 @@ describe('the Harness setup of an older daemon', () => {
     expect(setup).not.toHaveProperty('sdkOnLogin');
   });
 });
+
+describe("Metro's own skills in the Harness setup", () => {
+  test('a daemon that gives them through Metro has every one in place, and an older one says which files it wrote', () => {
+    expect(toClaudeSetup({ privacy: true, metroSkills: 'mcp' })).toMatchObject({ skill: true, stage: true, memory: true });
+    expect(toClaudeSetup({ privacy: true, skill: false, stage: false, memory: true })).toMatchObject({ skill: false, stage: false, memory: true });
+  });
+});

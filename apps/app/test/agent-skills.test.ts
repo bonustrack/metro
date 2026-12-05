@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BoxSkillSync } from '@metro-labs/client/api/box-skills';
 import type { ClaudeSkill, SkillListing } from '@metro-labs/client/api/claude';
 import type { SkillRow } from '@metro-labs/client/api/org-skills';
-import { givenLine, metroSkillsOf, serverFactsOf, serverWords, SHADOWED_LINE, syncWords, waitsForServer } from '../src/lib/agent-skills.ts';
+import { givenLine, serverFactsOf, serverWords, SHADOWED_LINE, syncWords, waitsForServer } from '../src/lib/agent-skills.ts';
 
 const NOW = Date.parse('2026-12-02T12:00:00.000Z');
 const MIN = 60_000;
@@ -17,17 +17,9 @@ const sync = (extra: Partial<BoxSkillSync> = {}): BoxSkillSync => ({
   set: 'a'.repeat(64), skills: [{ name: 'notes', revision: 2, shadowed: false }], loadedAt: NOW - 2 * MIN, problem: null, imported: null, ...extra,
 });
 
-describe("Metro's own skills", () => {
-  test("only metro, stage and memory, in that order, never the agent's own", () => {
-    const skills = [local('mine'), local('memory'), local('metro'), local('stage')];
-    expect(metroSkillsOf(skills).map((one) => one.id)).toEqual(['user:metro', 'user:stage', 'user:memory']);
-    expect(metroSkillsOf([local('mine')])).toEqual([]);
-  });
-});
-
 describe('a skill row on the agent', () => {
   test('a local skill with the same name, or one the box says wins, takes priority', () => {
-    const listing: SkillListing = { skills: [local('metro'), local('notes')], org: sync({ skills: [{ name: 'shared', revision: 1, shadowed: true }] }), throughMetro: false };
+    const listing: SkillListing = { skills: [local('metro'), local('notes')], org: sync({ skills: [{ name: 'shared', revision: 1, shadowed: true }] }), throughMetro: false, localIgnored: false };
     const facts = serverFactsOf(listing);
     expect([...facts.shadowed].sort()).toEqual(['notes', 'shared']);
     expect(givenLine(skill('notes', 2), facts)).toBe(SHADOWED_LINE);
@@ -71,16 +63,19 @@ describe('the server line', () => {
 });
 
 describe('a server that loads organization skills through Metro', () => {
-  const through: SkillListing = { skills: [local('metro'), local('notes')], org: null, throughMetro: true };
+  const through: SkillListing = { skills: [local('metro'), local('notes')], org: null, throughMetro: true, localIgnored: false };
 
   test('says the agent loads them when it needs one, never that it waits or needs an update', () => {
     expect(serverWords(through, [skill('notes', 3), skill('team')], NOW)).toEqual({ title: 'The agent loads these skills from Metro when it needs one', detail: null, bad: false });
   });
 
-  test('shows each given skill as it is, and a local skill of the same name still takes priority for /name', () => {
+  test('shows each given skill as it is, and a local skill of the same name takes priority only on a server whose Claude Code still loads skills from disk', () => {
     const facts = serverFactsOf(through);
     expect(givenLine(skill('team', 4), facts)).toBe('Take notes.');
     expect(givenLine(skill('notes'), facts)).toBe(SHADOWED_LINE);
+    const ignored = serverFactsOf({ ...through, localIgnored: true });
+    expect(givenLine(skill('notes'), ignored)).toBe('Take notes.');
+    expect(ignored.shadowed.size).toBe(0);
   });
 
   test('an older server keeps its sync wording, and one that reports neither still asks for an update', () => {

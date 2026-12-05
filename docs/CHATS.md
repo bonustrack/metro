@@ -408,6 +408,13 @@ in one reply; that batching is gone for boxes with the live session.
   tool (the rest of the line as `arguments`, counted as asked by a person in a chat, `turnContent`,
   `chat-skill-load.ts`), and its text follows the tags as one more block starting `Metro loaded the
   skill <name> of your organization with the skill tool`. With no such skill the message stays text.
+  **No native skill since 2026-12-05** (step 3b): Claude Code's own skills are off in chats
+  (`disallowedTools` with `Skill`, `managedSettings` with `strictPluginOnlyCustomization: ['skills']`,
+  bundled skills off), so every last message starting with `/<name>` shaped like a skill name goes
+  through `skill`, Metro's `stage` and `memory` included, and the block reads `Metro loaded the skill
+  <name> with the skill tool`. `skillNamesOf`, `sessionSkills` and the slash command path are gone.
+  The composer's `/` list is `stage`, `memory` and the agent's skills from api.metro.box, never the
+  box's own listing.
   The composer's `/` list takes those skills from api.metro.box (see Type / for a skill).
 - **Each reply answers its own person** (2026-12-03, Emma; `ChatSession` in `chat-session.ts`, `Reply`
   in `chat-reply.ts`). The runner pushes one person's message at a time into the SDK input, only when

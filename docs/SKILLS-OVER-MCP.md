@@ -10,12 +10,35 @@ agents direction (`docs/HOSTED-AGENTS.md`).
 - **Usage is counted on mcp.metro.box**, the way executor.sh keeps skills behind its one MCP
   server, not by each box.
 - **Every agent loads skills through mcp.metro.box's tools, boxes included** (Less chose A over a
-  hybrid where boxes keep skills on disk). Metro's own `metro`, `stage` and `memory` stay on
-  disk, shipped with the CLI.
+  hybrid where boxes keep skills on disk). Metro's own `metro`, `stage` and `memory` stayed on
+  disk, shipped with the CLI, until the second round below.
 - **Usage starts at release**: no import of past uses from session files.
 - **The main Skills page** (today "Choose a skill") shows uses over time, the most used skills,
   use per agent and unused skills, and takes GitHub sources, Copy to another organization and
   the storage line, which leave the bottom of the list.
+
+### Second round (Less, 2026-12-05): no skill on disk, no native skill anywhere
+
+Emma, asked in a metro.box chat to "try a few skills", used Claude Code's own `Skill` tool on
+`memory` and `stage`, and nothing was counted.
+
+1. **The `metro` rules come from mcp.metro.box**, not from the installed package (chosen knowing
+   mcp.metro.box deploys before boxes update).
+2. **`stage` and `memory` go to every agent**: agents with a server, agents without one, and every
+   access key (Cursor, a person's own Claude Code). Built in, read only, served by mcp.metro.box,
+   each load counted in `skill_uses` like an organization skill.
+3. **Native skills are blocked, nothing is imported**: Claude Code's own skill system is off on
+   boxes (runner, chats, the memory routine), so anything in `~/.claude/skills`, skills an agent
+   writes there itself included, is ignored. Metro stops writing its three skills there.
+
+See What step 3b built.
+
+**The rule for whoever edits `packages/cli/skills/METRO.md`, `STAGE.md` or `MEMORY.md`**: the text
+mcp.metro.box serves reaches every box that asks, and mcp.metro.box deploys before boxes update.
+So it must only name tools every live box has (`metro/rules` and the built-ins are asked only by
+beta.356 and later; a tool added to the daemon in a later release must not be named until every box
+runs it). The daemon sends its version (`x-metro-version`), so mcp.metro.box could pick a text per
+version one day; it does not yet.
 
 ## Why tools and not the MCP Skills extension
 
@@ -62,7 +85,8 @@ with the full list.
 **Who gets them.** An identity that may use mcp.metro.box today: a box's MCP token, or an
 access key with the `connectors` scope, of an agent with or without a server. The skills are
 the agent's own (`skill_agents`), read from Postgres on every call, like assignments. An agent
-with no skills gets no `skill` or `skill_file` tool.
+with no skills gets no `skill` or `skill_file` tool, unless Metro's own `stage` and `memory` are
+given to it (every access key, and a box that says it takes them: see What step 3b built).
 
 ## Data (api.metro.box migrates)
 
@@ -244,6 +268,92 @@ started, the runner adds no skill root), `/name` in a metro.box chat loads an or
   - The page calls the box the way it did (`GET /api/claude/skills`), so `scripts/compat/probe.ts`
     gains nothing.
 
+## What step 3b built: Metro's own skills through mcp.metro.box (2026-12-05)
+
+- **One copy of the texts**, `packages/cli/skills/` (`METRO.md`, `STAGE.md`, `MEMORY.md`). The
+  mcp.metro.box image copies that folder (`apps/mcp/Dockerfile`, an exception in `.dockerignore`,
+  which drops every other `*.md`, and the folder in `mcp.yml`'s paths so an edit redeploys). The CLI
+  package now ships `skills/METRO.md` only, the fallback copy of the rules.
+- **The built-ins on mcp.metro.box** (`apps/mcp/src/builtin-skills.ts`, read once at boot; a missing
+  or empty file stops the start, so the deploy fails and the old machine keeps serving): `stage` and
+  `memory`, listed first in `skill`'s description after the line `stage and memory are Metro's own,
+  read only.`, and loaded as `Skill <name>, one of Metro's own skills, from metro.box.` then the body
+  (front matter removed, `arguments` handled like an organization skill's). They have no other files:
+  `skill_file` answers a tool error saying so. Each load is one `skill_uses` row under a reserved id,
+  `metro:stage` or `metro:memory` (`builtinSkillId`; a `:` never appears in an 11-character id), at
+  revision 1. Organization names were already reserved, so they never collide.
+- **Who gets them**: every access key, and a box's own token only when the request carries
+  `x-metro-skills: builtin`, which the daemon sends on every request from this release on, with
+  `x-metro-version` (`askServer`). A beta.355 box sends neither, so it sees its organization skills
+  only, exactly as before, and keeps its three native copies until it updates: nothing is listed
+  twice. With the signal, an agent with no organization skill still gets `skill` and `skill_file`.
+- **The rules** are the JSON-RPC method `metro/rules` on the same MCP endpoint, for a box's own token
+  only (an access key gets -32601; keys keep `KEY_INSTRUCTIONS`). It answers `{rules}`, the body of
+  `METRO.md`, logs the box's version, and is never a skill use.
+- **The daemon** answers `GET /mcp/rules` (the agent key, beside `/mcp/memory`; the request must not
+  come through a proxy) with `{rules, from}`: mcp.metro.box's text (10 s), else the installed
+  package's `skills/METRO.md` with an info line naming why (mcp.metro.box off, not enrolled, refused
+  or unavailable), else 503. Only the daemon holds the MCP token.
+- **The runner** fetches it once at start (15 s) and puts it in its system prompt
+  (`# Metro's standing rules`, after the owner's prompt, before the memory section and the front
+  rules), so it survives compaction; when the daemon cannot answer, it reads the package copy that
+  `metro agent` names (`METRO_RUNNER_RULES_FILE`) and logs a warning. The runner marks its session
+  `METRO_SESSION=agent`, so `session-start.mjs` stands aside there, as it does for chats and the
+  routine; a Claude Code someone starts by hand as the agent still gets the package copy from the
+  hook (the guard still applies to it). `session-start.mjs` no longer reads `~/.claude/skills/metro`.
+- **Native skills off, measured on Claude Code 2.1.287 (SDK 0.3.287) with a fake model endpoint**
+  (a probe skill in `~/.claude/skills`, its description and body searched in every request):
+  `disallowedTools: ['Skill']` removes the tool, the listing and the system prompt's line about
+  `/<skill>`, but a message starting with `/probe` is still expanded into the skill's text (that is
+  slash-command dispatch, not the tool). `skills: []` hides the listing only. `--disable-slash-commands`
+  stops everything but also refuses built-ins, so `/compact isn't available in this environment`:
+  the runner compacts by sending `/compact`, so not for SDK sessions. `verbatimPrompts` sends `/compact`
+  to the model as text. `strictPluginOnlyCustomization` in `settings.json` is ignored (managed tier
+  only). What works: **the runner and `metro chat` pass `disallowedTools: ['Skill']` plus
+  `managedSettings: {strictPluginOnlyCustomization: ['skills']}`** (the SDK's `--managed-settings`:
+  no skill folder is loaded at all, `/probe` reaches the model as text with Claude Code's "no command
+  with that name" note, `/compact` still compacts) **and `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1`**
+  (bundled skills such as `/dataviz` are gone; `doctor` and `plugin-authoring` stay typable, never
+  listed, and no message reaches a session raw: chat lines arrive in `<channel>` or `<chat-message>`).
+  **The memory routine adds `--disable-slash-commands`** (its `--tools Read,Glob,Grep` already drops
+  the tool and the listing; it sends no built-in command). The `managedSettings` tier is dropped if an
+  admin tier (MDM, `managed-settings.json`) ever exists on a box; none does. `settingSources` stays
+  `['user', 'project', 'local']`, so `WORKER_AGENT` in `~/.claude/agents` and the hooks still load.
+- **Setup** (`claude/setup.ts`) writes no skill. At every boot it removes, as the agent through
+  `home-fs`, Metro's own copies: `metro`, `metro-orchestrator`, `stage` and `memory` in
+  `~/.claude/skills`, only when the folder holds just a `SKILL.md` whose sha256 is in `SHIPPED_METRO`,
+  `SHIPPED_STAGE` or `SHIPPED_MEMORY` (the old `PRIOR_*` sets, frozen, plus beta.355's three texts
+  and two older texts git history had that the sets missed: STAGE `2c1abd63…`, MEMORY `1154bd0c…`).
+  An edited copy, a copy with other files and every other folder stay, ignored. The setup status
+  answers `metroSkills: "mcp"` instead of `skill`, `stage` and `memory`, and `GET /api/claude/skills`
+  adds `localSkills: "ignored"`.
+- **The memory routine**: the cron line names no skill file any more (an older line is rewritten at
+  boot, and `metro memory` ignores the old `~/.claude/skills/memory/SKILL.md` argument). Before it
+  starts Claude Code, `metro memory` loads `memory` with `skill` through the daemon's `/mcp/memory`
+  (forwarded with `box.metro/by: model` and no thread, so the use counts with thread null), and puts
+  the text in its prompt between `<memory-skill>` tags. A failed load skips the run with
+  `skipped: the memory skill could not be loaded from Metro with the skill tool (<reason>); it runs
+  again next time`. `metro memory <file>` still reads that file. The routine's tool set did not grow:
+  Read, Glob, Grep and the four memory tools, never Bash. **Deviation**: the plan had the model call
+  `skill`; the CLI does it, so a failed load is known before any model call and the run skips with a
+  clear line, as it did for a missing file.
+- **Chats**: every last message starting with `/<name>` shaped like a skill name goes through `skill`
+  (built-ins included, `skillCallOf`); the native path (`skillNamesOf`, `sessionSkills`,
+  `skillCommandText`, `commands_changed`) is gone. The loaded block now reads `Metro loaded the skill
+  <name> with the skill tool, because the person asked for /<name>:`. A name with no skill stays text.
+- **The page**: an agent's Skills tab shows From Metro from a static list (`METRO_OWN_SKILLS` in the
+  client's `api/metro-skills.ts`: `metro` with page words for the rules, `stage`, `memory`; an agent
+  without a server shows `stage` and `memory`), never the box listing, so the old `metro` description
+  ("Loaded at every session start by a metro hook; edit it here…") no longer shows. A local skill
+  shows as taking priority only on a box that does not answer `localSkills: "ignored"`. The chat
+  composer's `/` list is `stage`, `memory` and every skill api.metro.box says the agent has; it no
+  longer reads the box (a beta.355 box still runs `/stage` natively). The Harness setup reads
+  `metroSkills: "mcp"` as every skill in place.
+- **Usage**: `GET /api/skills/usage` adds `builtins: [{id, name, uses, lastUsedAt, agents}]`, both
+  built-ins always, sorted like `skills`. Their uses were already in `total`, `perDay` and `agents`.
+  The page counts them in the tiles (Skills used `n of m` includes them) and in Most used (marked
+  `Metro's own skill`, no link: there is no skill page for them), and never in Unused.
+
 ## api.metro.box
 
 - `GET /api/skills/usage?days=7|30` (members): `{days, since, total, perDay: [{day, uses}],
@@ -273,6 +383,12 @@ started, the runner adds no skill root), `/name` in a metro.box chat loads an or
 3. **A box release**: forward the tools, stop loading skills from disk, `/name` in chats, the
    description limit. Measure on one box first (`bun run sdk-runner-check`). Built on 2026-12-05,
    see What step 3 built.
-4. **Cleanup** once every box runs step 3: `OrgSkills`, the release folders, `POST
-   /api/agents/skills` and the runner's skill generations. The page's old-box paths (the box's
-   `org` list and sync wording) can go with them.
+3b. **Metro's own skills**: the built-ins, `metro/rules`, native skills off, no skill on disk. Built
+   on 2026-12-05, see What step 3b built. Check on one box first (`bun run sdk-runner-check`).
+4. **Cleanup** once every box runs step 3b: `OrgSkills`, the release folders, `POST
+   /api/agents/skills` and the runner's skill generations (`skills.ts`, `skills-files.ts`,
+   `SkillsRefresh` in `Runner`); the removal of Metro's copies in `claude/setup.ts` with its
+   `SHIPPED_*` sets and fixtures; `metro memory` ignoring the old cron path; the box listing of
+   `~/.claude/skills` (`claude/skills.ts`, `GET /api/claude/skills`) and the page's reads of it
+   (shadow warning, sync wording, the box's `org` list); the old `skill`, `stage`, `memory` fields in
+   the client's Harness setup; `chat-skill-load.ts` could move to the daemon's own session.

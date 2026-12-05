@@ -66,7 +66,7 @@ describe('the box skills listing', () => {
       Response.json({ skills: [{ id: 'user:metro', name: 'metro', description: 'The rules', editable: true }, { id: 'github:team', name: 'team', managed: true }, { name: 'nameless' }], skillSource: { supported: true }, org: null }),
     );
     try {
-      expect(await fetchClaudeSkills()).toEqual({ skills: [{ id: 'user:metro', name: 'metro', description: 'The rules' }], org: null, throughMetro: false });
+      expect(await fetchClaudeSkills()).toEqual({ skills: [{ id: 'user:metro', name: 'metro', description: 'The rules' }], org: null, throughMetro: false, localIgnored: false });
     } finally {
       fetch.mockRestore();
     }
@@ -77,11 +77,13 @@ describe('the box skills listing', () => {
     const fetch = spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(Response.json({ skills: [{ id: 'user:metro', name: 'metro' }], org: null, orgSkillsVia: 'mcp' }))
       .mockResolvedValueOnce(Response.json({ skills: [], org: { set: 'abc', skills: [], loadedAt: null }, orgSkillsVia: 'mcp' }))
-      .mockResolvedValueOnce(Response.json({ skills: [], org: null, orgSkillsVia: 'disk' }));
+      .mockResolvedValueOnce(Response.json({ skills: [], org: null, orgSkillsVia: 'disk' }))
+      .mockResolvedValueOnce(Response.json({ skills: [{ id: 'user:notes', name: 'notes' }], org: null, orgSkillsVia: 'mcp', localSkills: 'ignored' }));
     try {
-      expect(await fetchClaudeSkills()).toEqual({ skills: [{ id: 'user:metro', name: 'metro', description: '' }], org: null, throughMetro: true });
+      expect(await fetchClaudeSkills()).toEqual({ skills: [{ id: 'user:metro', name: 'metro', description: '' }], org: null, throughMetro: true, localIgnored: false });
       expect(await fetchClaudeSkills()).toMatchObject({ org: null, throughMetro: true });
       expect(await fetchClaudeSkills()).toMatchObject({ org: null, throughMetro: false });
+      expect(await fetchClaudeSkills()).toMatchObject({ throughMetro: true, localIgnored: true });
     } finally {
       fetch.mockRestore();
     }

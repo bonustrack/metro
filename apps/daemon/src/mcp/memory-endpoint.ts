@@ -2,10 +2,13 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
+import { SKILL_TOOL, skillUseMeta } from '@metro-labs/core/skill-use';
 import { ApiError } from '@metro-labs/http/api-error';
 import { readBodyBytes } from '@metro-labs/http/api-http';
 import { agentMemory } from '../agent-memory/agent-memory.js';
+import { callConnectorTool, type ConnectorResult } from '../mcp-server/connector-tools.js';
 import { errResult } from './ctx.js';
 import { callMemoryTool, MEMORY_TOOLS, memoryToolsListed } from './memory-tools.js';
 import { authenticate, runWithIdentity } from './request-identity.js';
@@ -19,11 +22,22 @@ function json(res: ServerResponse, status: number, value: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(value));
 }
 
+const ROUTINE_USE = skillUseMeta({ thread: null, by: 'model' });
+
+const textOf = (result: ConnectorResult): string =>
+  result.content.flatMap((block) => (isRecord(block) && block.type === 'text' && typeof block.text === 'string' ? [block.text] : [])).join('\n\n');
+
+async function routineSkill(args: Record<string, unknown>): Promise<CallToolResult> {
+  const result = await callConnectorTool(SKILL_TOOL, args, {}, ROUTINE_USE);
+  return { content: [{ type: 'text', text: textOf(result) }], ...(result.isError === true ? { isError: true } : {}) };
+}
+
 function routineServer(): Server {
   const server = new Server({ name: 'metro', version: '0.1.0' }, { capabilities: { tools: {} } });
   server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: memoryToolsListed() ? memoryTools() : [] }));
   server.setRequestHandler(CallToolRequestSchema, async (request): Promise<CallToolResult> => {
     const name = request.params.name;
+    if (name === SKILL_TOOL) return routineSkill(request.params.arguments ?? {});
     const result = MEMORY_TOOLS.has(name) ? await callMemoryTool(name, request.params.arguments ?? {}, 'routine') : errResult(`unknown tool: ${name}`);
     return { content: result.content, ...(result.isError === true ? { isError: true } : {}) };
   });

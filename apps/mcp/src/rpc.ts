@@ -1,7 +1,7 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { METRO_VERSION } from '@metro-labs/core/version';
-import { chatAskersOf, mcpCallsOf, mcpFindRequestOf } from '@metro-labs/http/mcp-server-protocol';
+import { chatAskersOf, mcpCallsOf, mcpFindRequestOf, RULES_METHOD } from '@metro-labs/http/mcp-server-protocol';
 import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
 import type { DeliveryIdentity } from '@metro-labs/connectors/db/connector-delivery';
 import { callTools } from './call.js';
@@ -19,9 +19,15 @@ const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-0
 type Reply = Record<string, unknown>;
 type RequestId = string | number | null;
 
+export interface BoxSignals {
+  version: string | null;
+  builtins: boolean;
+}
+
 interface RpcContext {
   deps: McpDeps;
   identity: DeliveryIdentity;
+  box: BoxSignals;
 }
 
 class RpcError extends Error {
@@ -65,8 +71,10 @@ const CONNECTOR_TOOLS = new Set([TOOL_SEARCH, TOOL_CALL, LIST_CONNECTORS]);
 
 const unknownTool = (name: string): RpcError => new RpcError(-32602, `Unknown tool: ${name.slice(0, 64)}. This server has tool_search, tool_call and list_connectors, and skill and skill_file for an agent with skills.`);
 
+const builtinsFor = (ctx: RpcContext): boolean => isTokenIdentity(ctx.identity) || ctx.box.builtins;
+
 async function skillCall(ctx: RpcContext, name: string, params: Record<string, unknown>): Promise<ToolResult> {
-  const answer = await runSkillTool(ctx.deps, ctx.identity, name, params);
+  const answer = await runSkillTool(ctx.deps, ctx.identity, name, params, builtinsFor(ctx));
   if (answer === null) throw unknownTool(name);
   return answer;
 }
@@ -85,13 +93,20 @@ async function toolCall(ctx: RpcContext, params: Record<string, unknown>): Promi
 }
 
 async function toolList(ctx: RpcContext, place: ApprovalPlace): Promise<McpServerTool[]> {
-  const [connectors, skills] = await Promise.all([agentConnectors(ctx.deps, ctx.identity), agentSkillTools(ctx.deps, ctx.identity)]);
+  const [connectors, skills] = await Promise.all([agentConnectors(ctx.deps, ctx.identity), agentSkillTools(ctx.deps, ctx.identity, builtinsFor(ctx))]);
   return [...mcpServerTools(labelsOf(connectors), place), listConnectorsTool, ...skills];
+}
+
+function rules(ctx: RpcContext): Record<string, unknown> {
+  if (isTokenIdentity(ctx.identity)) throw new RpcError(-32601, `Method not found: ${RULES_METHOD}. The metro rules are for an agent's own server.`);
+  log.info({ agent: ctx.identity.agent, version: ctx.box.version }, 'mcp: the metro rules were read');
+  return { rules: ctx.deps.builtins.rules };
 }
 
 async function result(ctx: RpcContext, method: string, params: Record<string, unknown>): Promise<unknown> {
   const place = approvalPlace(ctx.identity);
   if (method === 'initialize') return initialize(params, place);
+  if (method === RULES_METHOD) return rules(ctx);
   if (method === 'ping') return {};
   if (method === 'tools/list') return { tools: await toolList(ctx, place) };
   if (method === 'tools/call') return toolCall(ctx, params);

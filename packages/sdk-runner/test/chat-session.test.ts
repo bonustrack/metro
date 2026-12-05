@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { HookCallback, Options, SDKMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
+import type { HookCallback, Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 const CONNECTOR_CALL = 'mcp__metro__tool_call';
 import type { ChatPart } from '@metro-labs/core/chat';
 import { ChatSession, singleReply, type SessionLine } from '../src/chat-session.ts';
@@ -33,12 +33,8 @@ class FakeSession {
   private wake: (() => void) | null = null;
   readonly reading: Promise<void>;
 
-  constructor(prompt: AsyncIterable<SDKUserMessage>, private readonly commands: SlashCommand[] = []) {
+  constructor(prompt: AsyncIterable<SDKUserMessage>) {
     this.reading = this.read(prompt);
-  }
-
-  supportedCommands(): Promise<SlashCommand[]> {
-    return Promise.resolve(this.commands);
   }
 
   private async read(prompt: AsyncIterable<SDKUserMessage>): Promise<void> {
@@ -107,12 +103,12 @@ async function until(check: () => boolean, what: string): Promise<void> {
 
 type Done = Extract<SessionLine, { t: 'done' }>;
 
-function harness(timing: Record<string, number> = {}, first = 'Move the tracker please', commands: SlashCommand[] = [], load: SkillLoader = () => Promise.resolve(null)) {
+function harness(timing: Record<string, number> = {}, first = 'Move the tracker please', load: SkillLoader = () => Promise.resolve(null)) {
   const out: SessionLine[] = [];
   let fake: FakeSession | null = null;
   let opened: Options | null = null;
   const open: OpenSession = ({ prompt, options }) => {
-    fake = new FakeSession(prompt, commands);
+    fake = new FakeSession(prompt);
     opened = options;
     return fake as never;
   };
@@ -446,52 +442,31 @@ describe('a connector call is tied to the person whose message it works for', ()
   });
 });
 
-describe('a message that starts with one of the agent\'s skills', () => {
-  const skill = (name: string, builtin?: boolean): SlashCommand => ({ name, description: '', argumentHint: '', ...(builtin === undefined ? {} : { builtin }) });
+describe('a message that starts with /', () => {
   const tag = (body: string): string => `<chat-message from="Less" email="less@example.com" verified="true">\n${body}\n</chat-message>`;
 
-  test('reaches Claude Code as that slash command after the person\'s tag, on the first message and on later ones, and the reply is theirs', async () => {
-    const h = harness({}, '/hello Less', [skill('hello'), skill('clear', true)]);
-    const s = await h.ready();
-    expect(s.inputs[0]?.message.content).toEqual([{ type: 'text', text: tag('/hello Less') }, { type: 'text', text: '/hello Less' }]);
-    s.turn(0, text('Hello Less!'));
-    await until(() => h.done('m1') !== undefined, 'the reply');
-    expect([h.done('m1')?.state, h.said('m1')]).toEqual(['done', 'Hello Less!']);
-    h.session.turn(ask('m2', '/clear'));
-    await until(() => s.inputs.length === 2, 'the second message');
-    expect(s.inputs[1]?.message.content).toBe(tag('/clear'));
-    s.turn(1, text('Done.'));
-    await until(() => h.done('m2') !== undefined, 'the second reply');
-    s.send({ type: 'system', subtype: 'commands_changed', commands: [skill('hello'), skill('fresh')], ...ids } as never);
-    await Bun.sleep(10);
-    h.session.turn(ask('m3', '/fresh start'));
-    await until(() => s.inputs.length === 3, 'the third message');
-    expect(s.inputs[2]?.message.content).toEqual([{ type: 'text', text: tag('/fresh start') }, { type: 'text', text: '/fresh start' }]);
-    h.session.end();
-    await h.running;
-  });
-
-  test('an organization skill, which Claude Code does not know, is loaded by Metro with the skill tool and comes after the tag, on the first message and on later ones', async () => {
+  test("loads that skill with the skill tool, Metro's own or the organization's, after the tag, on the first message and on later ones, and an unknown one reads as text", async () => {
     const loads: [string, string][] = [];
     const load: SkillLoader = (name, args) => {
       loads.push([name, args]);
-      return Promise.resolve(name === 'report' ? `Skill report, revision 2, from metro.box.\n\nWrite the report for ${args}.` : null);
+      return Promise.resolve(name === 'nosuch' ? null : `Skill ${name}, from metro.box.\n\nDo it for ${args}.`);
     };
-    const h = harness({}, '/report Q3 sales', [skill('hello')], load);
+    const h = harness({}, '/report Q3 sales', load);
     const s = await h.ready();
-    const loaded = 'Metro loaded the skill report of your organization with the skill tool, because the person asked for /report:\n\nSkill report, revision 2, from metro.box.\n\nWrite the report for Q3 sales.';
-    expect(s.inputs[0]?.message.content).toEqual([{ type: 'text', text: tag('/report Q3 sales') }, { type: 'text', text: loaded }]);
+    const loaded = (name: string, args: string): string => `Metro loaded the skill ${name} with the skill tool, because the person asked for /${name}:\n\nSkill ${name}, from metro.box.\n\nDo it for ${args}.`;
+    expect(s.inputs[0]?.message.content).toEqual([{ type: 'text', text: tag('/report Q3 sales') }, { type: 'text', text: loaded('report', 'Q3 sales') }]);
     s.turn(0, text('Here is the report.'));
     await until(() => h.done('m1') !== undefined, 'the reply');
+    expect([h.done('m1')?.state, h.said('m1')]).toEqual(['done', 'Here is the report.']);
     h.session.turn(ask('m2', '/nosuch thing'));
     await until(() => s.inputs.length === 2, 'the second message');
     expect(s.inputs[1]?.message.content).toBe(tag('/nosuch thing'));
     s.turn(1, text('Done.'));
     await until(() => h.done('m2') !== undefined, 'the second reply');
-    h.session.turn(ask('m3', '/hello there'));
+    h.session.turn(ask('m3', '/stage new channel'));
     await until(() => s.inputs.length === 3, 'the third message');
-    expect(s.inputs[2]?.message.content).toEqual([{ type: 'text', text: tag('/hello there') }, { type: 'text', text: '/hello there' }]);
-    expect(loads).toEqual([['report', 'Q3 sales'], ['nosuch', 'thing']]);
+    expect(s.inputs[2]?.message.content).toEqual([{ type: 'text', text: tag('/stage new channel') }, { type: 'text', text: loaded('stage', 'new channel') }]);
+    expect(loads).toEqual([['report', 'Q3 sales'], ['nosuch', 'thing'], ['stage', 'new channel']]);
     h.session.end();
     await h.running;
   });

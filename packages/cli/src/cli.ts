@@ -49,9 +49,9 @@ const USAGE = `metro: run your agent on this machine
                   --dry-run writes nothing; local authorization is not fresh owner approval
   metro memory [skill file]
                   run the memory routine once: when Claude Code transcripts changed since
-                  the last run, the Claude Code bundled with the Agent SDK reads the memory
-                  skill (or the file given) and files them into its memory, with no metro
-                  tools and writes only inside the memory folder
+                  the last run, the Claude Code bundled with the Agent SDK follows the memory
+                  skill Metro loads with its skill tool (or the file given) and files them
+                  into its memory with Metro's memory tools only
   metro update    update to the newest published version (--check only reports)
   metro version   print this CLI's version
 
