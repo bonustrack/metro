@@ -4,15 +4,17 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { readBodyBytes } from '@metro-labs/http/api-http';
+import { BOX_SKILLS_HEADER, BOX_VERSION_HEADER, BUILTIN_SKILLS_SIGNAL } from '@metro-labs/http/mcp-server-protocol';
 import { tokenHashOf } from '@metro-labs/connectors/db/agent-tokens';
 import type { DeliveryIdentity } from '@metro-labs/connectors/db/connector-delivery';
 import type { McpDeps } from './deps.js';
 import { resourceMetadataUrl } from './oauth/routes.js';
-import { answerMessage } from './rpc.js';
+import { answerMessage, type BoxSignals } from './rpc.js';
 import { bearerToken } from './token.js';
 
 export const MCP_BODY_MAX = 4 * 1024 * 1024;
 const BATCH_MAX = 50;
+const VERSION_RE = /^[0-9A-Za-z.+-]{1,64}$/;
 const PATHS = new Set(['/', '/mcp']);
 
 type Body = Record<string, unknown> | Record<string, unknown>[];
@@ -31,6 +33,16 @@ function unauthorized(req: IncomingMessage, res: ServerResponse, deps: McpDeps):
 async function identityOf(req: IncomingMessage, deps: McpDeps): Promise<DeliveryIdentity | null> {
   const token = bearerToken(req.headers.authorization);
   return token === null ? null : deps.tokens.agentOf(tokenHashOf(token));
+}
+
+const headerOf = (req: IncomingMessage, name: string): string => {
+  const value = req.headers[name];
+  return typeof value === 'string' ? value.trim() : '';
+};
+
+function boxSignals(req: IncomingMessage): BoxSignals {
+  const version = headerOf(req, BOX_VERSION_HEADER);
+  return { version: VERSION_RE.test(version) ? version : null, builtins: headerOf(req, BOX_SKILLS_HEADER) === BUILTIN_SKILLS_SIGNAL };
 }
 
 function parsedBody(bytes: Buffer): unknown {
@@ -57,7 +69,8 @@ async function answer(req: IncomingMessage, res: ServerResponse, deps: McpDeps, 
     sendBody(res, 400, rpcFailure(-32600, `A batch carries 1 to ${String(BATCH_MAX)} messages`));
     return;
   }
-  const replies = (await Promise.all(messages.map((message) => answerMessage({ deps, identity }, message)))).filter((reply): reply is Record<string, unknown> => reply !== null);
+  const box = boxSignals(req);
+  const replies = (await Promise.all(messages.map((message) => answerMessage({ deps, identity, box }, message)))).filter((reply): reply is Record<string, unknown> => reply !== null);
   const headers: Record<string, string> = initializes(messages) ? { 'mcp-session-id': randomBytes(16).toString('base64url') } : {};
   if (replies.length === 0) {
     res.writeHead(202, headers).end();

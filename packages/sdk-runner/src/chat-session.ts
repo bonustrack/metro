@@ -10,7 +10,6 @@ import { ChatHeaders, type ChatChoice } from './chat-headers.js';
 import { covers, NO_ANSWER, outcomeOf, Reply, type Outcome, type Revision, type Tagged } from './chat-reply.js';
 import { turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
 import { skillLoader, type SkillLoader } from './chat-skill-load.js';
-import { NO_SKILLS, sessionSkills, skillNamesOf, type SkillNames } from './chat-skills.js';
 import { chatOptions, kept } from './chat-turn.js';
 import { SessionTimers, type SessionTiming } from './chat-timers.js';
 import { WorkBook, type LiveWorker, type WorkerEnd } from './chat-work.js';
@@ -79,7 +78,6 @@ export class ChatSession {
   private closed = false;
   private ending = false;
   private shownWorkers = '[]';
-  private skills: SkillNames = NO_SKILLS;
   private headers: ChatHeaders | null = null;
   private load: SkillLoader = () => Promise.resolve(null);
 
@@ -101,7 +99,7 @@ export class ChatSession {
     session.applyFlagSettings(allowedOnly(cfg.model)).catch((err: unknown) => {
       log.warn({ err: errMsg(err) }, 'chat: the session could not be held to the Gateway page model');
     });
-    this.sendFirst(session, request, first);
+    this.sendFirst(request, first);
     let failure = ENDED_EARLY;
     try {
       for await (const message of session) {
@@ -153,12 +151,8 @@ export class ChatSession {
     this.shutdown(ENDED_EARLY);
   }
 
-  private sendFirst(session: Query, request: ChatRequest, reply: Reply): void {
-    sessionSkills(session)
-      .then((skills) => {
-        this.skills = skills;
-        return turnContent(request, skills, this.load);
-      })
+  private sendFirst(request: ChatRequest, reply: Reply): void {
+    turnContent(request, this.load)
       .then((content) => {
         if (!this.closed) this.input?.push(this.message(content, reply));
       })
@@ -229,7 +223,6 @@ export class ChatSession {
     if (message.subtype === 'init') this.turnStarted();
     else if (message.subtype === 'task_notification' && message.skip_transcript !== true && message.ambient !== true) this.timers.notice();
     else if (message.subtype === 'session_state_changed' && message.state === 'idle') this.turning = false;
-    else if (message.subtype === 'commands_changed') this.skills = skillNamesOf(message.commands);
   }
 
   private turnStarted(): void {
@@ -292,7 +285,7 @@ export class ChatSession {
     const switched = this.switched(request).catch((err: unknown) => {
       log.warn({ err: errMsg(err) }, 'chat: the model or effort picked for this message could not be applied, so the last one stays');
     });
-    Promise.all([turnContent(request, this.skills, this.load), switched])
+    Promise.all([turnContent(request, this.load), switched])
       .then(([content]) => { this.input?.push(this.message(content, reply)); })
       .catch((err: unknown) => {
         log.warn({ err: errMsg(err) }, 'chat: a message could not be handed to the session');

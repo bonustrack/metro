@@ -148,7 +148,7 @@ const SINGLETONS: Record<string, (req: IncomingMessage, deps: ClaudeApiDeps) => 
   [SETUP]: setupAnswer,
 };
 
-const THROUGH_METRO = { org: null, orgSkillsVia: 'mcp' } as const;
+const THROUGH_METRO = { org: null, orgSkillsVia: 'mcp', localSkills: 'ignored' } as const;
 
 function skillsAnswer(req: IncomingMessage, path: string, dir: string): unknown {
   const segments = parts(path);

@@ -19,6 +19,8 @@ import { TaskRecovery } from './task-recovery.js';
 import { METRO_SERVER, type MetroTools } from './tool-proxy.js';
 import { debugFailure, failureSummary, SessionError, StartupDiagnostics } from './errors.js';
 import { appended, AUTO_MEMORY_OFF, memoryDirectories, memorySection } from './memory.js';
+import { rulesSection } from './session-rules.js';
+import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF } from './skills-off.js';
 
 const STARTUP_WAIT = 'CLAUDE_CODE_MCP_STARTUP_WAIT_MS';
 export const DESCRIPTION_LIMIT = { CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH: String(MCP_DESCRIPTION_MAX) };
@@ -34,7 +36,7 @@ export function runnerEnv(env: NodeJS.ProcessEnv): Record<string, string | undef
   const unpinned = unpinnedEnv(env);
   const terminals = new Set((env.CLAUDE_CODE_TERMINAL_MCP_TOOLS ?? '').split(',').map((name) => name.trim()).filter(Boolean));
   terminals.add('mcp__metro__send');
-  return { [STARTUP_WAIT]: '0', ...DESCRIPTION_LIMIT, ...unpinned, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_TERMINAL_MCP_TOOLS: [...terminals].join(',') };
+  return { [STARTUP_WAIT]: '0', ...DESCRIPTION_LIMIT, ...unpinned, ...BUNDLED_SKILLS_OFF, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_TERMINAL_MCP_TOOLS: [...terminals].join(','), METRO_SESSION: 'agent' };
 }
 
 export type ModelSettings = Parameters<Query['applyFlagSettings']>[0];
@@ -42,7 +44,7 @@ export type ModelSettings = Parameters<Query['applyFlagSettings']>[0];
 export const allowedOnly = (model: string | null): ModelSettings =>
   model === null ? { availableModels: null, enforceAvailableModels: null } : { availableModels: [model], enforceAvailableModels: true };
 
-export function runnerOptions(cfg: RunnerConfig, tools: MetroTools, canUseTool: CanUseTool, resume: string | null, env = process.env): Options {
+export function runnerOptions(cfg: RunnerConfig, tools: MetroTools, canUseTool: CanUseTool, resume: string | null, env = process.env, rules: string | null = null): Options {
   return {
     ...(cfg.model === null ? {} : { model: cfg.model }),
     cwd: cfg.cwd,
@@ -50,8 +52,10 @@ export function runnerOptions(cfg: RunnerConfig, tools: MetroTools, canUseTool: 
     ...(cfg.claude === null ? {} : { pathToClaudeCodeExecutable: cfg.claude }),
     settingSources: ['user', 'project', 'local'],
     additionalDirectories: memoryDirectories(cfg.memory),
-    systemPrompt: { type: 'preset', preset: 'claude_code', append: appended([cfg.prompt, memorySection(cfg.memory), FRONT_RULES]) },
+    systemPrompt: { type: 'preset', preset: 'claude_code', append: appended([cfg.prompt, rulesSection(rules), memorySection(cfg.memory), FRONT_RULES]) },
     mcpServers: { [METRO_SERVER]: tools.config },
+    disallowedTools: [...SKILL_TOOL_OFF],
+    ...NATIVE_SKILLS_OFF,
     hooks: { PreToolUse: [tools.threads] },
     permissionMode: cfg.permissionMode,
     allowDangerouslySkipPermissions: cfg.permissionMode === 'bypassPermissions',

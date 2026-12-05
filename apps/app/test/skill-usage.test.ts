@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import type { SkillsUsage, SkillUse, SkillUses } from '@metro-labs/client/api/skill-usage';
+import type { SkillsUsage, SkillUse, SkillUses, UsesRow } from '@metro-labs/client/api/skill-usage';
 import {
   choiceOfDays,
   COUNTED_NOTE,
   dayTimes,
   daysOfChoice,
+  everUsed,
+  isBuiltin,
   mostUsed,
   mostUsedLine,
   noUsesWords,
@@ -27,8 +29,10 @@ function skill(name: string, over: Partial<SkillUses> = {}): SkillUses {
 }
 
 function usage(skills: SkillUses[], over: Partial<SkillsUsage> = {}): SkillsUsage {
-  return { days: 30, since: ago(29), total: 0, perDay: [], skills, agents: [], ...over };
+  return { days: 30, since: ago(29), total: 0, perDay: [], skills, builtins: [], agents: [], ...over };
 }
+
+const builtin = (name: string, over: Partial<UsesRow> = {}): UsesRow => ({ id: `metro:${name}`, name, uses: 0, lastUsedAt: null, agents: 0, ...over });
 
 const USE: SkillUse = { id: 'u1', at: ago(1), agent: 'a1', agentName: 'Emma', by: 'model', thread: null, origin: 'box', revision: 3 };
 
@@ -58,8 +62,19 @@ describe('skill usage words', () => {
 
   test('most used keeps the five skills with the most uses in the range', () => {
     const skills = ['a', 'b', 'c', 'd', 'e', 'f'].map((name, at) => skill(name, { uses: at, lastUsedAt: ago(1), agents: 1 }));
-    expect(mostUsed([...skills, skill('g', { uses: 5 })]).map((one) => one.name)).toEqual(['f', 'g', 'e', 'd', 'c']);
+    expect(mostUsed(usage([...skills, skill('g', { uses: 5 })])).map((one) => one.name)).toEqual(['f', 'g', 'e', 'd', 'c']);
     expect(mostUsedLine(skill('a', { agents: 2, lastUsedAt: ago(1) }), NOW)).toBe('2 agents · last used 1 d ago');
+  });
+
+  test("Metro's own skills count in the tiles and in most used, marked as Metro's, and never in unused", () => {
+    const stage = builtin('stage', { uses: 4, agents: 2, lastUsedAt: ago(1) });
+    const all = usage([skill('a', { uses: 3, lastUsedAt: ago(1) }), skill('b', { createdAt: ago(300) })], { total: 7, builtins: [stage, builtin('memory', { lastUsedAt: ago(200) })] });
+    expect(overviewTiles(all)[1]?.value).toBe('2 of 4');
+    expect(mostUsed(all).map((one) => one.name)).toEqual(['stage', 'a']);
+    expect([isBuiltin(all, stage), isBuiltin(all, skill('a'))]).toEqual([true, false]);
+    expect(mostUsedLine(stage, NOW, true)).toBe("Metro's own skill · 2 agents · last used 1 d ago");
+    expect(unusedGroups(all.skills, NOW).flatMap((group) => group.skills.map((one) => one.name))).toEqual(['b']);
+    expect(everUsed(usage([skill('a')], { builtins: [stage] }))).toBe(true);
   });
 
   test('a skill is unused once it went 30, 60 or 90 days without a use', () => {

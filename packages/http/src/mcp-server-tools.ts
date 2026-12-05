@@ -157,11 +157,21 @@ export function skillListing(skills: readonly SkillLabel[], budget = SKILL_LISTI
   }).join('\n');
 }
 
-const skillDescription = (skills: readonly SkillLabel[]): string =>
+const builtinNote = (builtins: readonly SkillLabel[]): string => `${builtins.map((skill) => skill.name).join(' and ')} ${builtins.length === 1 ? 'is' : 'are'} Metro's own, read only.`;
+
+function listingLine(skills: readonly SkillLabel[], builtins: readonly SkillLabel[]): string {
+  if (skills.length === 0 && builtins.length === 0) return 'No skill of this agent is listed here; a person may still ask for one by name.';
+  const note = builtins.length === 0 ? '' : ` ${builtinNote(builtins)}`;
+  return `This agent's skills:${note}\n${skillListing([...builtins, ...skills])}`;
+}
+
+const whose = (builtins: readonly SkillLabel[]): string => (builtins.length === 0 ? 'its organization wrote on metro.box' : "its organization wrote on metro.box, or Metro's own,");
+
+const skillDescription = (skills: readonly SkillLabel[], builtins: readonly SkillLabel[]): string =>
   [
-    'Load one of this agent\'s skills: instructions its organization wrote on metro.box for a kind of task, with the scripts and files they use. Before you do something a skill below covers, load it with {"name": "<skill>"} and follow it. When a person asks for /<skill>, load that skill and pass the rest of their message as "arguments".',
+    `Load one of this agent's skills: instructions ${whose(builtins)} for a kind of task, with the scripts and files they use. Before you do something a skill below covers, load it with {"name": "<skill>"} and follow it. When a person asks for /<skill>, load that skill and pass the rest of their message as "arguments".`,
     `The answer is the skill's instructions (its SKILL.md), its revision and the list of its other files. Fetch a file with ${SKILL_FILE_TOOL} when the instructions need it, passing that revision, and save a script to a file before you run it.`,
-    skills.length === 0 ? 'No skill of this agent is listed here; a person may still ask for one by name.' : `This agent's skills:\n${skillListing(skills)}`,
+    listingLine(skills, builtins),
   ].join('\n');
 
 const skillSchema = {
@@ -185,12 +195,12 @@ const skillFileSchema = {
   additionalProperties: false,
 };
 
-export function skillTools(listed: readonly SkillLabel[]): McpServerTool[] {
+export function skillTools(listed: readonly SkillLabel[], builtins: readonly SkillLabel[] = []): McpServerTool[] {
   return [
     {
       name: SKILL_TOOL,
       title: 'Load a skill',
-      description: skillDescription(listed),
+      description: skillDescription(listed, builtins),
       inputSchema: skillSchema,
       annotations: { title: 'Load a skill', readOnlyHint: true, openWorldHint: false },
       _meta: ALWAYS_LOAD,

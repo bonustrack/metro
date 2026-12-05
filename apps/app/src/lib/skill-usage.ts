@@ -1,5 +1,5 @@
 import { whenLabel } from '@metro-labs/client/api/when';
-import type { DayUses, SkillsUsage, SkillThread, SkillUse, SkillUses, UsageDays } from '@metro-labs/client/api/skill-usage';
+import type { DayUses, SkillsUsage, SkillThread, SkillUse, SkillUses, UsageDays, UsesRow } from '@metro-labs/client/api/skill-usage';
 import { countWords, type StatTile } from './call-stats.js';
 
 const DAY_MS = 86_400_000;
@@ -42,29 +42,36 @@ export function rowLine(uses: SkillUses | undefined, days: UsageDays, now = Date
   return `${usesWords(uses.uses)} in ${String(days)} days · ${whenLabel(uses.lastUsedAt, now)}`;
 }
 
-export const everUsed = (usage: Pick<SkillsUsage, 'skills'>): boolean => usage.skills.some((skill) => skill.lastUsedAt !== null);
+export const allSkills = (usage: Pick<SkillsUsage, 'skills' | 'builtins'>): UsesRow[] => [...usage.skills, ...usage.builtins];
 
-export function noUsesWords(usage: Pick<SkillsUsage, 'skills' | 'days'>): string {
+export const everUsed = (usage: Pick<SkillsUsage, 'skills' | 'builtins'>): boolean => allSkills(usage).some((skill) => skill.lastUsedAt !== null);
+
+export function noUsesWords(usage: Pick<SkillsUsage, 'skills' | 'builtins' | 'days'>): string {
   return everUsed(usage) ? `No skill was loaded ${daysWords(usage.days)}.` : `No skill has been loaded yet. ${COUNTED_NOTE}`;
 }
 
 export const NO_SKILL_USE = `No agent has loaded this skill yet. ${COUNTED_NOTE}`;
 
 export function overviewTiles(usage: SkillsUsage): StatTile[] {
-  const used = usage.skills.filter((skill) => skill.uses > 0).length;
+  const skills = allSkills(usage);
+  const used = skills.filter((skill) => skill.uses > 0).length;
   return [
     { label: 'Uses', value: countWords(usage.total), detail: daysWords(usage.days), danger: false },
-    { label: 'Skills used', value: `${countWords(used)} of ${countWords(usage.skills.length)}`, detail: 'loaded at least once', danger: false },
+    { label: 'Skills used', value: `${countWords(used)} of ${countWords(skills.length)}`, detail: 'loaded at least once', danger: false },
     { label: 'Agents', value: countWords(usage.agents.length), detail: 'loaded at least one skill', danger: false },
   ];
 }
 
-const byUses = (a: SkillUses, b: SkillUses): number => b.uses - a.uses || a.name.localeCompare(b.name);
+const byUses = (a: UsesRow, b: UsesRow): number => b.uses - a.uses || a.name.localeCompare(b.name);
 
-export const mostUsed = (skills: readonly SkillUses[]): SkillUses[] => skills.filter((skill) => skill.uses > 0).sort(byUses).slice(0, MOST_USED);
+export const mostUsed = (usage: Pick<SkillsUsage, 'skills' | 'builtins'>): UsesRow[] => allSkills(usage).filter((skill) => skill.uses > 0).sort(byUses).slice(0, MOST_USED);
 
-export function mostUsedLine(skill: SkillUses, now = Date.now()): string {
-  return [agentsWords(skill.agents), skill.lastUsedAt === null ? null : `last used ${whenLabel(skill.lastUsedAt, now)}`].filter((part) => part !== null).join(' · ');
+export const isBuiltin = (usage: Pick<SkillsUsage, 'builtins'>, skill: UsesRow): boolean => usage.builtins.some((builtin) => builtin.id === skill.id);
+
+export const METRO_SKILL_WORDS = "Metro's own skill";
+
+export function mostUsedLine(skill: UsesRow, now = Date.now(), builtin = false): string {
+  return [builtin ? METRO_SKILL_WORDS : null, agentsWords(skill.agents), skill.lastUsedAt === null ? null : `last used ${whenLabel(skill.lastUsedAt, now)}`].filter((part) => part !== null).join(' · ');
 }
 
 export type UnusedStep = 30 | 60 | 90 | 'never';

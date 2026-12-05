@@ -7,6 +7,7 @@ import { approvalsThrough } from './approvals.js';
 import type { RunnerConfig } from './config.js';
 import { MetroLink } from './link.js';
 import { Runner, runnerOptions } from './runner.js';
+import { sessionRules } from './session-rules.js';
 import { SessionStore } from './session-store.js';
 import { claimRunner } from './singleton.js';
 import { metroTools, type MetroTools } from './tool-proxy.js';
@@ -24,6 +25,7 @@ export interface AppHooks {
   env?: NodeJS.ProcessEnv;
   compactAt?: number;
   activity?: Activity;
+  fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
 async function connected(cfg: RunnerConfig, hooks: AppHooks, release: () => Promise<void>): Promise<RunningAgent> {
@@ -61,7 +63,8 @@ async function connected(cfg: RunnerConfig, hooks: AppHooks, release: () => Prom
     const resume = store.resumable();
     log.info({ resume, model: cfg.model, mode: cfg.permissionMode }, 'sdk-runner: starting the Agent SDK session');
     const approvals = approvalsThrough(link, (id, ask) => { hooks.activity?.approval(id, ask); runner.approval(id, ask); }, (tool, input) => runner.calls.approval(tool, input));
-    runner.start(runnerOptions(cfg, tools, approvals, resume, hooks.env));
+    const rules = await sessionRules(cfg, hooks.fetch);
+    runner.start(runnerOptions(cfg, tools, approvals, resume, hooks.env, rules));
     return { runner, link, done: runner.run(hooks.observe), stop };
   } catch (err) {
     runner.close(false);

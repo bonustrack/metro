@@ -43,9 +43,11 @@ import { liveEvents, memoryRoutine, tryClaudeSetup } from '../claude/setup.js';
 import { tryMemoryJob } from '../claude/memory-routine.js';
 import { removeGitHubSkillsLeftovers } from '../claude/github-leftovers.js';
 import { claudeDir } from '../claude/files.js';
+import { cliPackageDir, skillsDir } from '../claude/cli-files.js';
 import { startAgentMemory, stopAgentMemory } from '../agent-memory/agent-memory.js';
 import { memoryHome } from '../agent-memory/home.js';
 import { handleMemoryEndpoint } from '../mcp/memory-endpoint.js';
+import { handleRulesEndpoint } from '../mcp/rules-endpoint.js';
 import { readWorkerParts } from '../claude/worker-files.js';
 import { applyLocalOwner } from './local-owner.js';
 import { installBearerSessions } from '../routes/bearer.js';
@@ -175,7 +177,8 @@ function sessionApis(setLiveEvents: (on: boolean) => void, chat: ChatApiDeps): S
       prepareAccount,
       liveEvents: setLiveEvents,
     });
-  return { ...apis, claudeApi: { ...apis.claudeApi, hidden: (session) => chatSessions.hides(session) }, chatApi: chat, memoryEndpoint: handleMemoryEndpoint };
+  const rules = { packageFile: join(skillsDir(cliPackageDir()), 'METRO.md') };
+  return { ...apis, claudeApi: { ...apis.claudeApi, hidden: (session) => chatSessions.hides(session) }, chatApi: chat, agentEndpoints: (req, res) => handleMemoryEndpoint(req, res) || handleRulesEndpoint(req, res, rules) };
 }
 
 

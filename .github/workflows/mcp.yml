@@ -8,6 +8,7 @@ on:
       - 'packages/connectors/**'
       - 'packages/http/**'
       - 'packages/core/**'
+      - 'packages/cli/skills/**'
       - 'bun.lock'
       - '.github/workflows/mcp.yml'
   workflow_dispatch:

@@ -1,14 +1,10 @@
 import { METRO_SKILLS, type BoxSkillSync } from '@metro-labs/client/api/box-skills';
-import type { ClaudeSkill, SkillListing } from '@metro-labs/client/api/claude';
+import type { SkillListing } from '@metro-labs/client/api/claude';
 import type { SkillRow } from '@metro-labs/client/api/org-skills';
 import { whenLabel } from '@metro-labs/client/api/when';
 import { skillLine } from './skill-words.js';
 
 const isMetroName = (name: string): boolean => METRO_SKILLS.some((metro) => metro === name);
-
-export function metroSkillsOf(skills: readonly ClaudeSkill[]): ClaudeSkill[] {
-  return METRO_SKILLS.flatMap((name) => skills.find((skill) => skill.name === name) ?? []);
-}
 
 export interface ServerFacts {
   sync: BoxSkillSync | null;
@@ -16,7 +12,7 @@ export interface ServerFacts {
 }
 
 export function serverFactsOf(listing: SkillListing): ServerFacts {
-  const local = listing.skills.filter((skill) => !isMetroName(skill.name)).map((skill) => skill.name);
+  const local = listing.localIgnored ? [] : listing.skills.filter((skill) => !isMetroName(skill.name)).map((skill) => skill.name);
   const reported = (listing.org?.skills ?? []).filter((skill) => skill.shadowed).map((skill) => skill.name);
   return { sync: listing.org, shadowed: new Set([...local, ...reported]) };
 }

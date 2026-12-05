@@ -3,6 +3,7 @@ import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { syncBoxSkills, type SkillListing } from '@metro-labs/client/api/claude';
+import { metroSkillsFor } from '@metro-labs/client/api/metro-skills';
 import type { SkillMove } from '@metro-labs/client/api/box-skills';
 import type { SkillRow } from '@metro-labs/client/api/org-skills';
 import { routeHash } from '@metro-labs/client/route';
@@ -15,7 +16,7 @@ import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { FileMark, SkillMark } from './SkillMark.js';
 import { isSkillAdmin } from './SkillList.js';
-import { givenLine, metroSkillsOf, serverFactsOf, serverWords, SHADOWED_LINE, type ServerFacts } from '../../lib/agent-skills.js';
+import { givenLine, serverFactsOf, serverWords, SHADOWED_LINE, type ServerFacts } from '../../lib/agent-skills.js';
 import { refreshSkillList, useAgentSkillsQuery } from '../../lib/org-skill-queries.js';
 import { queryError, refreshClaudeSkills, useClaudeSkillsQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
@@ -27,8 +28,7 @@ const NONE = 'This agent has no skills from the organization yet.';
 const MEMBER_NOTE = 'Only an admin of the organization gives skills to agents.';
 const SERVER_NOTE = 'The server checks for changes about once a minute and loads them between tasks.';
 const THROUGH_NOTE = 'A change applies the next time the agent loads the skill, and a new skill reaches its list within 5 minutes.';
-const METRO_NOTE = "Metro's own skills ship with Metro and are read only.";
-const METRO_MISSING = "Metro's own skills are not on this server yet.";
+const METRO_NOTE = "Metro's own skills are read only. Every agent has stage and memory; the metro rules are for an agent with a server.";
 
 type Facts = ServerFacts | null | 'pending';
 
@@ -124,18 +124,11 @@ function ServerGroup({ agent, listing }: { agent: string; listing: UseQueryResul
   return <SyncState listing={listing.data} given={given.data} />;
 }
 
-function MetroGroup({ listing }: { listing: UseQueryResult<SkillListing> }): ReactNode {
-  if (listing.data === undefined)
-    return listing.error === null ? (
-      <Group label={METRO}>
-        <RowsSkeleton rows={3} trailing={false} />
-      </Group>
-    ) : null;
-  const own = metroSkillsOf(listing.data.skills);
+function MetroGroup({ server }: { server: boolean }): ReactNode {
   return (
-    <Group label={METRO} note={own.length === 0 ? METRO_MISSING : METRO_NOTE}>
-      {own.map((skill) => (
-        <Item key={skill.id} title={skill.name} subtitle={skill.description === '' ? undefined : skill.description} leading={<FileMark icon="book" />} chevron={false} />
+    <Group label={METRO} note={METRO_NOTE}>
+      {metroSkillsFor(server).map((skill) => (
+        <Item key={skill.name} title={skill.name} subtitle={skill.description} leading={<FileMark icon="book" />} chevron={false} />
       ))}
     </Group>
   );
@@ -148,7 +141,7 @@ export function BoxSkills({ agent }: { agent: string }): ReactNode {
     <Groups>
       <GivenGroup agent={agent} facts={factsOf(listing)} />
       <ServerGroup agent={agent} listing={listing} />
-      <MetroGroup listing={listing} />
+      <MetroGroup server />
     </Groups>
   );
 }
@@ -156,8 +149,11 @@ export function BoxSkills({ agent }: { agent: string }): ReactNode {
 export function RemoteSkillsPage({ agent }: { agent: string }): ReactNode {
   useDocumentTitle('Skills');
   return (
-    <AgentDeepPage project={agent} tab="home" trail={[{ label: 'Skills' }]} title="Skills" subtitle="The organization's skills this agent has.">
-      <GivenGroup agent={agent} facts={null} />
+    <AgentDeepPage project={agent} tab="home" trail={[{ label: 'Skills' }]} title="Skills" subtitle="The skills this agent has.">
+      <Groups>
+        <GivenGroup agent={agent} facts={null} />
+        <MetroGroup server={false} />
+      </Groups>
     </AgentDeepPage>
   );
 }

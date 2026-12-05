@@ -12,6 +12,7 @@ export interface RunnerConfig {
   model: string | null;
   permissionMode: PermissionMode;
   prompt: string | null;
+  rulesFile: string | null;
   statePath: string;
   claudeDir: string;
   memory: string | null;
@@ -46,6 +47,7 @@ export function runnerConfig(env: NodeJS.ProcessEnv = process.env, cwd = process
     model: given(env.METRO_RUNNER_MODEL),
     permissionMode: env.METRO_RUNNER_PERMISSION_MODE === 'bypass' ? 'bypassPermissions' : 'auto',
     prompt: given(env.METRO_RUNNER_PROMPT),
+    rulesFile: given(env.METRO_RUNNER_RULES_FILE),
     statePath: given(env.METRO_RUNNER_STATE) ?? join(home, '.metro', 'agent-session.json'),
     claudeDir: given(env.CLAUDE_CONFIG_DIR) ?? join(home, '.claude'),
     memory: given(env[MEMORY_COPY_ENV]),

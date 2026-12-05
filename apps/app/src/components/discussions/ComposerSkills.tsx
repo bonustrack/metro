@@ -48,7 +48,7 @@ export interface SkillMenu {
 
 const useChatSkills = (source: SkillSource | null, wanted: boolean): UseQueryResult<SkillChoice[]> =>
   useQuery({
-    queryKey: orgKey('chat-skills', source?.host ?? '', source?.agent ?? ''),
+    queryKey: orgKey('chat-skills', source?.agent ?? ''),
     queryFn: () => (source === null ? Promise.resolve([]) : fetchChatSkills(source)),
     enabled: source !== null && wanted,
     staleTime: SKILLS_STALE_MS,

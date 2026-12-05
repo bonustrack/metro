@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import type { Database } from './database.js';
 import { agents, skillUses } from './schema.js';
 import { skills } from './skill-schema.js';
@@ -29,6 +29,13 @@ export interface SkillCount {
   uses: number;
   agents: number;
   lastUsedAt: number | null;
+}
+
+export interface BuiltinCount {
+  skill: string;
+  uses: number;
+  agents: number;
+  lastUsedAt: number;
 }
 
 export interface AgentCount {
@@ -95,6 +102,21 @@ export async function skillCounts(db: Database, range: UsageRange): Promise<Skil
     .leftJoin(counted, eq(counted.skill, skills.id))
     .leftJoin(last, eq(last.skill, skills.id))
     .where(eq(skills.owner, range.owner));
+}
+
+export async function builtinCounts(db: Database, range: UsageRange, ids: readonly string[]): Promise<BuiltinCount[]> {
+  if (ids.length === 0) return [];
+  const inside = sql`${skillUses.at} >= ${range.since} and ${skillUses.at} < ${range.until}`;
+  return db
+    .select({
+      skill: skillUses.skill,
+      uses: whole(sql`count(*) filter (where ${inside})`),
+      agents: whole(sql`count(distinct ${skillUses.agent}) filter (where ${inside})`),
+      lastUsedAt: sql<number>`max(${skillUses.at})`.mapWith(Number),
+    })
+    .from(skillUses)
+    .where(and(eq(skillUses.owner, range.owner), inArray(skillUses.skill, [...ids])))
+    .groupBy(skillUses.skill);
 }
 
 export async function agentCounts(db: Database, range: UsageRange, skill?: string): Promise<AgentCount[]> {

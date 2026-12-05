@@ -27,6 +27,7 @@ import { clientKeyOf } from './oauth/clients.js';
 import type { OauthDeps } from './oauth/flow.js';
 import { handleOauthRequest } from './oauth/routes.js';
 import { Receivers } from './receivers.js';
+import { readBuiltins } from './builtin-skills.js';
 import { SkillStore } from './skill-store.js';
 import { tokenStore } from './token.js';
 import { ToolLists } from './tool-lists.js';
@@ -84,6 +85,7 @@ export function mcpDeps(setup: AppSetup): McpDeps {
     catalogue: { key: () => setup.key, store: orgConnectorStore(setup.db), fetch: setup.fetch, now },
     calls: callRecorder(setup.db),
     skills: new SkillStore(setup.db, setup.key),
+    builtins: readBuiltins(),
     waiters: new Waiters(),
     toolLists: new ToolLists(setup.db, now),
     favicons: new Favicons(setup.fetch, now),

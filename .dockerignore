@@ -11,5 +11,7 @@ node_modules
 .github
 **/test
 **/*.md
+# Metro's own skills and rules, which mcp.metro.box serves (apps/mcp/Dockerfile copies them).
+!packages/cli/skills/*.md
 **/*.log
 **/.DS_Store

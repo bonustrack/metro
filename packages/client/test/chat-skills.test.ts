@@ -1,60 +1,46 @@
 import { describe, expect, test } from 'bun:test';
 import { chatSkillChoices, skillChoicesOf } from '../src/api/chat-skills.ts';
+import { METRO_OWN_SKILLS, metroSkillsFor } from '../src/api/metro-skills.ts';
 
-describe('the skills a chat composer offers', () => {
-  test('are the server’s own skills and the organization skills it loaded, once each by name, sorted', () => {
-    const body = {
-      skills: [
-        { id: 'user:metro', name: 'metro', description: 'How this box works.' },
-        { id: 'user:review-pr', name: 'review-pr', description: 'Review a pull request\n  end to end.' },
-      ],
-      org: { set: 'abc', skills: [{ name: 'weekly-report', description: 'The Monday report.', revision: 3, shadowed: false }, { name: 'review-pr', description: 'The organization copy', revision: 1, shadowed: true }], loadedAt: 1, problem: null, imported: null },
-    };
-    expect(skillChoicesOf(body)).toEqual([
-      { name: 'metro', description: 'How this box works.' },
-      { name: 'review-pr', description: 'Review a pull request end to end.' },
-      { name: 'weekly-report', description: 'The Monday report.' },
-    ]);
-  });
-
-  test('leave out what no slash could name, and read an answer without organization skills', () => {
-    expect(skillChoicesOf({ skills: [{ name: 'Bad Name' }, { name: '../x' }, { name: 'old', managed: true }, { name: 'ok' }, 'text', null] })).toEqual([{ name: 'ok', description: '' }]);
-    expect(skillChoicesOf(null)).toEqual([]);
-    expect(skillChoicesOf({ skills: 'none', org: { skills: null } })).toEqual([]);
-  });
-});
-
-const OWN = { skills: [{ id: 'user:metro', name: 'metro', description: 'How this box works.' }, { id: 'user:notes', name: 'notes', description: 'Local notes.' }], org: null, orgSkillsVia: 'mcp' };
 const GIVEN = [
   { id: 'skill000001', name: 'weekly-report', description: 'The Monday report.', revision: 3 },
-  { id: 'skill000002', name: 'notes', description: 'The organization copy.', revision: 1 },
+  { id: 'skill000002', name: 'review-pr', description: 'Review a pull request\n  end to end.', revision: 1 },
   { id: 'skill000003', name: 'hidden-one', description: 'Only for people: disable-model-invocation.', revision: 1 },
 ];
 
-describe('the skills a chat composer offers, read from the box and from api.metro.box', () => {
-  test('a box that loads skills through Metro: its own skills, then every skill the organization gave the agent, once each', async () => {
-    expect(await chatSkillChoices(() => Promise.resolve(OWN), () => Promise.resolve(GIVEN))).toEqual([
+const STAGE = METRO_OWN_SKILLS.find((skill) => skill.name === 'stage')?.description ?? '';
+const MEMORY = METRO_OWN_SKILLS.find((skill) => skill.name === 'memory')?.description ?? '';
+
+describe('the skills a chat composer offers', () => {
+  test("are Metro's stage and memory and every skill the organization gave the agent, once each by name, sorted, never the box's own listing", () => {
+    expect(skillChoicesOf(GIVEN)).toEqual([
       { name: 'hidden-one', description: 'Only for people: disable-model-invocation.' },
-      { name: 'metro', description: 'How this box works.' },
-      { name: 'notes', description: 'Local notes.' },
+      { name: 'memory', description: MEMORY },
+      { name: 'review-pr', description: 'Review a pull request end to end.' },
+      { name: 'stage', description: STAGE },
       { name: 'weekly-report', description: 'The Monday report.' },
     ]);
   });
 
-  test('an older box that loaded the set on disk: its list only adds what api.metro.box did not name', async () => {
-    const old = { skills: [{ id: 'user:metro', name: 'metro' }], org: { set: 'abc', skills: [{ name: 'weekly-report', description: 'The box copy.', revision: 2 }, { name: 'removed-since', description: 'Still loaded on the box.', revision: 1 }], loadedAt: 1, problem: null, imported: null } };
-    expect(await chatSkillChoices(() => Promise.resolve(old), () => Promise.resolve(GIVEN.slice(0, 1)))).toEqual([
-      { name: 'metro', description: '' },
-      { name: 'removed-since', description: 'Still loaded on the box.' },
-      { name: 'weekly-report', description: 'The Monday report.' },
+  test("never offer the metro rules, a name no slash could name, or an organization copy of Metro's own names", () => {
+    expect(skillChoicesOf([{ name: 'Bad Name' }, { name: '../x' }, { name: 'old', managed: true }, { name: 'ok' }, { name: 'stage', description: 'A copy.' }, 'text', null])).toEqual([
+      { name: 'memory', description: MEMORY },
+      { name: 'ok', description: '' },
+      { name: 'stage', description: STAGE },
     ]);
+    expect(skillChoicesOf([]).map((one) => one.name)).toEqual(['memory', 'stage']);
   });
 
-  test('a failed read of one source keeps the other, and only both failing is a failure', async () => {
-    const down = (): Promise<never> => Promise.reject(new Error('down'));
-    expect((await chatSkillChoices(down, () => Promise.resolve(GIVEN))).map((one) => one.name)).toEqual(['hidden-one', 'notes', 'weekly-report']);
-    expect((await chatSkillChoices(() => Promise.resolve(OWN), down)).map((one) => one.name)).toEqual(['metro', 'notes']);
-    await expect(chatSkillChoices(down, down)).rejects.toThrow('down');
-    await expect(chatSkillChoices(() => Promise.reject(new Error('box')), () => Promise.reject(new Error('api')))).rejects.toThrow('box');
+  test('are read from api.metro.box only, and its failure is the menu failure', async () => {
+    expect((await chatSkillChoices(() => Promise.resolve(GIVEN.slice(0, 1)))).map((one) => one.name)).toEqual(['memory', 'stage', 'weekly-report']);
+    await expect(chatSkillChoices(() => Promise.reject(new Error('api')))).rejects.toThrow('api');
+  });
+});
+
+describe("Metro's own skills on the page", () => {
+  test('an agent with a server has the metro rules, stage and memory; one without has stage and memory', () => {
+    expect(metroSkillsFor(true).map((skill) => skill.name)).toEqual(['metro', 'stage', 'memory']);
+    expect(metroSkillsFor(false).map((skill) => skill.name)).toEqual(['stage', 'memory']);
+    expect(METRO_OWN_SKILLS.every((skill) => !skill.description.includes('plugin') && !skill.description.includes('edit it here'))).toBe(true);
   });
 });

@@ -1,15 +1,15 @@
 import { createHash } from 'node:crypto';
 import { rmSync } from 'node:fs';
-import { existsSync, readFileSync, statSync } from '../agent-user/agent-fs.js';
+import { existsSync, readdirNames, readFileSync, statSync } from '../agent-user/agent-fs.js';
 import { join } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
 import { isRecord } from '@metro-labs/core/is-record';
 import { writeAtomic } from '@metro-labs/core/secure-fs';
 import { agentsDir } from '../agents/files.js';
-import { moveHome, removeHome, writeHomeText } from '../agent-user/home-fs.js';
+import { removeHome, writeHomeText } from '../agent-user/home-fs.js';
 import { claudeDir } from './files.js';
 import { memoryJobStatus, type MemoryJob } from './memory-routine.js';
-import { cliPackageDir, hooksDir, skillsDir } from './cli-files.js';
+import { cliPackageDir, hooksDir } from './cli-files.js';
 import { hasMetroGuard, withMetroHooks } from './hooks.js';
 import { readSetupState, writeSetupState } from './setup-state.js';
 import { agentMemory } from '../agent-memory/agent-memory.js';
@@ -22,10 +22,7 @@ export const PRIVACY_ENV: Record<string, string> = {
 };
 export const KEEP_SESSIONS_DAYS = 36500;
 const OLD_RETENTION_DAYS = 7;
-const RULES_FILE = 'METRO.md';
-const RULES_SKILL = 'metro';
-const RENAMED_SKILL = 'metro-orchestrator';
-const RENAMED_NAME = /^name:[ \t]*(["']?)metro-orchestrator\1[ \t]*$/m;
+const SKILL_FILE = 'SKILL.md';
 const SYSTEM_PROMPT_FILE = 'system-prompt.md';
 export const SYSTEM_PROMPT_MAX = 64 * 1024;
 
@@ -62,9 +59,7 @@ export interface SetupReport {
   privacy: boolean;
   guard: boolean;
   worker: Placed;
-  skill: Placed;
-  stage: Placed;
-  memory: Placed;
+  removed: string[];
   settings: SettingsOutcome;
 }
 
@@ -77,9 +72,7 @@ export interface SetupStatus {
   memoryJob: MemoryJob;
   guard: boolean;
   worker: boolean;
-  skill: boolean;
-  stage: boolean;
-  memory: boolean;
+  metroSkills: 'mcp';
   memoryHeld: boolean;
   privacyApplied: boolean;
   retentionDays: number | null;
@@ -139,7 +132,8 @@ const PRIOR_WORKER: ReadonlySet<string> = new Set([
   '9db999a7bb7cf1d6c12a679520e21c78d038999d5454d7abbc6b87a87c136c54',
   '7bd481f8de5358c6f83ec3ebf5af1d7a005b0004e647ca102b8ea5e8f985fd49',
 ]);
-const PRIOR_METRO: ReadonlySet<string> = new Set([
+const SHIPPED_METRO: ReadonlySet<string> = new Set([
+  '647e203f118ba6a4626c74568d84761094907936d308e3c36a818388cfd2fe2c',
   '0b3d122ed95beff09d579cf912cd4238e1db524c41fce4b314de57d6ff5908ad',
   '36f4fb57f231a119d717b5e3d6ccb654f94960fcca708683f376679aead8df25',
   '3840bc50253e51f431691376cf29a925b8245d87b77b8b20804a159e378a6e67',
@@ -160,7 +154,9 @@ const PRIOR_METRO: ReadonlySet<string> = new Set([
   'd6d9beea3b5198b8e15f7ed781c5dc784271457bb82289cf12aa97e0ceb39b63',
   'b1f4902ca265567014b966d25be10927fbe8dd62e35bc5b5f7393547487c85a0',
 ]);
-const PRIOR_STAGE: ReadonlySet<string> = new Set([
+const SHIPPED_STAGE: ReadonlySet<string> = new Set([
+  '03c84d74bc3b9efad90dd088d558c2de79d0daae6cd6b7e5c221a0f140a255c8',
+  '2c1abd63f4be7d14b846c41f81c9a8293a67ae53a3863426cc95709d1f5a1c81',
   'dd7d30474765de3865ddc87c1cf3220161ded09502027cdff18597e5df0aab43',
   '47439ecbe661ca70471a6839ab30a963714c296ad8c14ca23c6eebc3929038cc',
   'e3b8f9bbdb205311bc643aaf91d9d903a91204fd5b55ca949b85cdfa6fd00136',
@@ -173,17 +169,25 @@ const PRIOR_STAGE: ReadonlySet<string> = new Set([
   'f3901d8a4537441b1d7fe8e4073322a97b779472df6b4a8e0f2091ab5ab0ae09',
   'af22c346df478fd249cc6931d4cf1dab4e091682e422f1bd27af0a08781e189d',
 ]);
-const PRIOR_MEMORY: ReadonlySet<string> = new Set(['08795399635c8cdec2b50cb4e336f89ae880f3997ae52560ef647a9cdc8f1b08', '1a332c8163b2267908ff8bbb91a23c7e4c0671f0191a6df381c3658c588240e1', '3cfb3daaf248015252de71de0c4a20b299eaa22f75e879d6bbc0da6d1bd179e3']);
+const SHIPPED_MEMORY: ReadonlySet<string> = new Set([
+  '8970b179f375c8af4fa57ff03a2496e29252400defcf34bee4fd3540e36c8ac3',
+  '1154bd0c1aa452688a319f75bf03fd6cafcfff0e1c40bf50f751858f61bb7de8',
+  '08795399635c8cdec2b50cb4e336f89ae880f3997ae52560ef647a9cdc8f1b08',
+  '1a332c8163b2267908ff8bbb91a23c7e4c0671f0191a6df381c3658c588240e1',
+  '3cfb3daaf248015252de71de0c4a20b299eaa22f75e879d6bbc0da6d1bd179e3',
+]);
 
 interface ShippedSkill {
   name: string;
-  file: string;
-  prior: ReadonlySet<string>;
+  shipped: ReadonlySet<string>;
 }
 
-const METRO_SKILL: ShippedSkill = { name: RULES_SKILL, file: RULES_FILE, prior: PRIOR_METRO };
-const STAGE_SKILL: ShippedSkill = { name: 'stage', file: 'STAGE.md', prior: PRIOR_STAGE };
-const MEMORY_SKILL: ShippedSkill = { name: 'memory', file: 'MEMORY.md', prior: PRIOR_MEMORY };
+const SHIPPED_SKILLS: readonly ShippedSkill[] = [
+  { name: 'metro', shipped: SHIPPED_METRO },
+  { name: 'metro-orchestrator', shipped: SHIPPED_METRO },
+  { name: 'stage', shipped: SHIPPED_STAGE },
+  { name: 'memory', shipped: SHIPPED_MEMORY },
+];
 
 const digest = (text: string): string => createHash('sha256').update(text).digest('hex');
 
@@ -259,39 +263,27 @@ function applySettings(dir: string, agents: string, privacy: boolean, hooks: str
   return { settings, guard };
 }
 
-const skillPath = (dir: string, name: string): string => join(dir, 'skills', name, 'SKILL.md');
 const workerPath = (dir: string): string => join(dir, 'agents', 'worker.md');
 
-function placeSkill(dir: string, skills: string, skill: ShippedSkill): Placed {
-  const source = join(skills, skill.file);
-  if (!existsSync(source)) return 'missing';
-  return placeFile(skillPath(dir, skill.name), readFileSync(source, 'utf8'), skill.prior);
+function shippedCopy(dir: string, skill: ShippedSkill): string | null {
+  const folder = join(dir, 'skills', skill.name);
+  const path = join(folder, SKILL_FILE);
+  if (!existsSync(path) || readdirNames(folder).some((name) => name !== SKILL_FILE)) return null;
+  return skill.shipped.has(digest(readFileSync(path, 'utf8'))) ? folder : null;
 }
 
-function moveRenamedSkill(dir: string): void {
-  const from = join(dir, 'skills', RENAMED_SKILL);
-  const old = skillPath(dir, RENAMED_SKILL);
-  if (!existsSync(old)) return;
-  const shipped = PRIOR_METRO.has(digest(readFileSync(old, 'utf8')));
-  if (existsSync(join(dir, 'skills', RULES_SKILL))) {
-    if (shipped) removeHome(from, true);
-    return;
-  }
-  moveHome(from, join(dir, 'skills', RULES_SKILL));
-  log.info({ from, shipped }, 'claude-setup: moved the metro-orchestrator skill to metro');
-  if (shipped) return;
-  const path = skillPath(dir, RULES_SKILL);
-  const text = readFileSync(path, 'utf8');
-  const renamed = text.replace(RENAMED_NAME, `name: ${RULES_SKILL}`);
-  if (renamed !== text) writeHomeText(path, renamed, statSync(path).mode & 0o777);
-}
-
-function tryMoveRenamedSkill(dir: string): void {
-  try {
-    moveRenamedSkill(dir);
-  } catch (err) {
-    log.warn({ err: errMsg(err) }, 'claude-setup: could not move the metro-orchestrator skill to metro');
-  }
+function removeShippedSkills(dir: string): string[] {
+  return SHIPPED_SKILLS.flatMap((skill) => {
+    try {
+      const folder = shippedCopy(dir, skill);
+      if (folder === null) return [];
+      removeHome(folder, true);
+      return [skill.name];
+    } catch (err) {
+      log.warn({ skill: skill.name, err: errMsg(err) }, "claude-setup: could not remove Metro's own copy of a skill");
+      return [];
+    }
+  });
 }
 
 const written = (placed: Placed): boolean => placed === 'written' || placed === 'updated';
@@ -302,16 +294,12 @@ export function ensureClaudeSetup(deps: SetupDeps = {}): SetupReport {
   const privacy = privacyEnabled(agents);
   const cli = deps.cli ?? cliPackageDir(deps.env);
   const hooks = hooksDir(cli);
-  tryMoveRenamedSkill(dir);
   const worker = placeFile(workerPath(dir), WORKER_AGENT, PRIOR_WORKER);
-  const skills = skillsDir(cli);
-  const skill = placeSkill(dir, skills, METRO_SKILL);
-  const stage = placeSkill(dir, skills, STAGE_SKILL);
-  const memory = placeSkill(dir, skills, MEMORY_SKILL);
+  const removed = removeShippedSkills(dir);
   const applied = applySettings(dir, agents, privacy, hooks);
-  const report: SetupReport = { privacy, guard: applied.guard, worker, skill, stage, memory, settings: applied.settings };
-  if ([report.worker, report.skill, report.stage, report.memory].some(written) || report.settings === 'written')
-    log.info(report, 'claude-setup: applied the Claude Code setup for a metro box');
+  const report: SetupReport = { privacy, guard: applied.guard, worker, removed, settings: applied.settings };
+  if (written(report.worker) || report.settings === 'written') log.info(report, 'claude-setup: applied the Claude Code setup for a metro box');
+  if (removed.length > 0) log.info({ removed }, "claude-setup: removed Metro's own copies from ~/.claude/skills: the agent loads Metro's skills through Metro, and Claude Code's own skills are off");
   if (report.settings === 'unreadable') log.warn({ path: join(dir, 'settings.json') }, 'claude-setup: settings.json is not valid JSON, so the privacy settings, the session retention and metro hooks were not written');
   if (hooks === null) log.warn({ cli }, 'claude-setup: metro hooks were not found next to the CLI, so the guard and the standing rules are not in settings.json');
   return report;
@@ -332,9 +320,7 @@ export function claudeSetupStatus(deps: SetupDeps = {}): SetupStatus {
     memoryJob: memoryJobStatus(),
     guard: hasMetroGuard(settings),
     worker: existsSync(workerPath(dir)),
-    skill: existsSync(skillPath(dir, METRO_SKILL.name)),
-    stage: existsSync(skillPath(dir, STAGE_SKILL.name)),
-    memory: existsSync(skillPath(dir, MEMORY_SKILL.name)),
+    metroSkills: 'mcp',
     memoryHeld: agentMemory()?.held() === true,
     privacyApplied: Object.keys(PRIVACY_ENV).every((key) => env[key] === '1'),
     retentionDays: typeof days === 'number' ? days : null,

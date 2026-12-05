@@ -135,7 +135,7 @@ function StartBox({ server, status, aside, footer, onSend }: StartBoxProps): Rea
       attach={gate.kind === 'open' && filesAllowed(status)}
       autoFocus={WEB}
       keepUntilSent
-      skillsOf={server === undefined ? null : skillsSourceOf(server.host, server.id, gate)}
+      skillsOf={server === undefined ? null : skillsSourceOf(server.id, gate)}
       aside={aside}
       footer={footer}
       onSend={onSend}

@@ -104,9 +104,9 @@ describe('the organization skill set on the box', () => {
     });
     try {
       const call = async (method: string, path: string, role: 'admin' | 'member'): Promise<Response> => fetch(`http://127.0.0.1:${String(port)}/api/claude/${path}`, { method, headers: { authorization: await auth(TEST_OWNER, role) } });
-      expect(await (await call('GET', 'skills', 'member')).json()).toEqual({ skills: [], org: null, orgSkillsVia: 'mcp' });
+      expect(await (await call('GET', 'skills', 'member')).json()).toEqual({ skills: [], org: null, orgSkillsVia: 'mcp', localSkills: 'ignored' });
       expect((await call('POST', 'skills/sync', 'member')).status).toBe(403);
-      expect(await (await call('POST', 'skills/sync', 'admin')).json()).toEqual({ org: null, orgSkillsVia: 'mcp' });
+      expect(await (await call('POST', 'skills/sync', 'admin')).json()).toEqual({ org: null, orgSkillsVia: 'mcp', localSkills: 'ignored' });
     } finally {
       server.close();
     }

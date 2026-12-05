@@ -34,7 +34,6 @@ let last: MemoryJob = { state: 'unavailable', job: null };
 export const memoryJobStatus = (): MemoryJob => ({ ...last });
 
 export const launcherPath = (user: AgentUser): string => join(user.home, '.metro', 'bin', 'memory-routine');
-export const skillPath = (user: AgentUser): string => join(user.home, '.claude', 'skills', 'memory', 'SKILL.md');
 const logPath = (user: AgentUser): string => join(user.home, '.metro', 'memory-routine.log');
 const quoted = (text: string): string => `'${text.replace(/'/g, '\'\\\'\'')}'`;
 
@@ -50,7 +49,7 @@ export function launcherText(user: AgentUser, cli: string, port: string): string
   ].join('\n');
 }
 
-export const cronLine = (user: AgentUser): string => `${SCHEDULE} ${launcherPath(user)} ${skillPath(user)} >> ${logPath(user)} 2>&1`;
+export const cronLine = (user: AgentUser): string => `${SCHEDULE} ${launcherPath(user)} >> ${logPath(user)} 2>&1`;
 
 const commandName = (command: string): string => command.split(/\s+/)[0]?.split('/').pop() ?? 'cron';
 

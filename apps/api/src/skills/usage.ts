@@ -1,5 +1,6 @@
+import { BUILTIN_SKILL_NAMES, builtinSkillId } from '@metro-labs/core/skill-use';
 import { ApiError } from '@metro-labs/http/api-error';
-import { agentCounts, recentSkillUses, skillCounts, usesPerDay, type DayCount, type UsageRange } from '@metro-labs/connectors/db/skill-uses';
+import { agentCounts, builtinCounts, recentSkillUses, skillCounts, usesPerDay, type BuiltinCount, type DayCount, type UsageRange } from '@metro-labs/connectors/db/skill-uses';
 import { foundSkill } from './read.js';
 import type { Caller, SkillsDeps } from './model.js';
 
@@ -24,8 +25,17 @@ interface UsageHead {
   perDay: PerDay[];
 }
 
+interface BuiltinUsage {
+  id: string;
+  name: string;
+  uses: number;
+  lastUsedAt: string | null;
+  agents: number;
+}
+
 interface SkillsUsage extends UsageHead {
   skills: { id: string; name: string; uses: number; lastUsedAt: string | null; agents: number; createdAt: string }[];
+  builtins: BuiltinUsage[];
   agents: { id: string; name: string | null; uses: number; skills: number }[];
 }
 
@@ -60,13 +70,23 @@ function byUses(a: { uses: number; name: string | null; id: string }, b: { uses:
   return (a.name ?? a.id).localeCompare(b.name ?? b.id);
 }
 
+const BUILTINS = BUILTIN_SKILL_NAMES.map((name) => ({ id: builtinSkillId(name), name }));
+
+function builtinsOf(counts: readonly BuiltinCount[]): BuiltinUsage[] {
+  return BUILTINS.map(({ id, name }) => {
+    const count = counts.find((row) => row.skill === id);
+    return { id, name, uses: count?.uses ?? 0, lastUsedAt: count === undefined ? null : iso(count.lastUsedAt), agents: count?.agents ?? 0 };
+  }).sort(byUses);
+}
+
 export async function usageOverview(deps: SkillsDeps, caller: Caller, rawDays: string | null): Promise<SkillsUsage> {
   const window = windowOf(caller.owner, rawDays, deps.now());
   const db = deps.db();
-  const [days, skills, agents] = await Promise.all([usesPerDay(db, window), skillCounts(db, window), agentCounts(db, window)]);
+  const [days, skills, builtins, agents] = await Promise.all([usesPerDay(db, window), skillCounts(db, window), builtinCounts(db, window, BUILTINS.map((one) => one.id)), agentCounts(db, window)]);
   return {
     ...headOf(window, days),
     skills: skills.sort(byUses).map((row) => ({ id: row.id, name: row.name, uses: row.uses, lastUsedAt: row.lastUsedAt === null ? null : iso(row.lastUsedAt), agents: row.agents, createdAt: iso(row.createdAt) })),
+    builtins: builtinsOf(builtins),
     agents: agents.sort(byUses).map((row) => ({ id: row.id, name: row.name, uses: row.uses, skills: row.skills })),
   };
 }

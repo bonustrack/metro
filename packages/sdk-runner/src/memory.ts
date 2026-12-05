@@ -9,7 +9,7 @@ const INDEX_CHARS = 25_000;
 export const MEMORY_RULES = (dir: string): string => `# Memory
 Metro keeps your long-term memory. A read-only copy of it is in ${dir}: read it with Read, Grep and Glob. That folder belongs to Metro, so Write, Edit and the shell cannot change it.
 - Save and change memory only with Metro's memory tools: mcp__metro__memory_write (the whole text of a note), mcp__metro__memory_edit (replace exact text in a note), mcp__metro__memory_delete and mcp__metro__memory_move. Paths are relative to that folder, like knowledge/facts/topic.md. A change is in the folder as soon as the tool answers.
-- MEMORY.md in that folder is the index: one short line per note. Update it when you add, move or delete a note. The memory skill has the layout and the rules.`;
+- MEMORY.md in that folder is the index: one short line per note. Update it when you add, move or delete a note. The memory skill has the layout and the rules: load it with mcp__metro__skill {"name": "memory"}.`;
 
 const readIndex = (dir: string): string | null => {
   try {
