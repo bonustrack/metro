@@ -114,7 +114,7 @@ describe('registration', () => {
 describe('authorize', () => {
   test('a forged client or an unregistered return address is refused without a redirect', async () => {
     const client = await clientId();
-    const forged = `${client.slice(0, -2)}AA`;
+    const forged = `${client.slice(0, -2)}${client.at(-2) === 'A' ? 'B' : 'A'}${client.slice(-1)}`;
     expect((await authorize(authorizeParams(forged, pkce().challenge))).status).toBe(400);
     expect((await authorize(authorizeParams(client, pkce().challenge, { redirect_uri: 'https://evil.example/cb' }))).status).toBe(400);
   });
