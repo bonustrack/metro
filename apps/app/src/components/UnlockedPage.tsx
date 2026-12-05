@@ -32,7 +32,7 @@ import { usePhoneNotifications } from '../lib/phone-push.js';
 import { ChatList } from './discussions/ChatList.js';
 import { ChatPage } from './discussions/ChatPage.js';
 import { NewChat } from './discussions/NewChat.js';
-import { OrgSkillList, SkillsIdle, SkillsLink } from './skills/SkillList.js';
+import { OrgSkillList, SkillsHome, SkillsLink } from './skills/SkillList.js';
 import { OrgSkillPage } from './skills/OrgSkillPage.js';
 import { SkillRevisionPage } from './skills/SkillRevisions.js';
 import { SkillSourcesPage } from './skills/SkillSources.js';
@@ -76,7 +76,7 @@ function chatPage(selection: Selection, narrow: boolean): ReactNode {
 }
 
 function skillsPage(selection: Selection, narrow: boolean): ReactNode {
-  if (selection.kind === 'org-skills') return narrow ? <OrgSkillList pane={false} /> : <SkillsIdle />;
+  if (selection.kind === 'org-skills') return narrow ? <OrgSkillList pane={false} /> : <SkillsHome />;
   if (selection.kind === 'org-skill') return <OrgSkillPage id={selection.id} />;
   if (selection.kind === 'org-skill-revision') return <SkillRevisionPage key={`${selection.id}:${String(selection.revision)}`} id={selection.id} revision={selection.revision} />;
   return selection.kind === 'org-skill-sources' ? <SkillSourcesPage /> : null;
@@ -111,8 +111,7 @@ function modelPick(selection: Selection): ModelPick {
 }
 
 function skillPick(selection: Selection): string | null {
-  if (selection.kind === 'org-skill' || selection.kind === 'org-skill-revision') return selection.id;
-  return selection.kind === 'org-skill-sources' ? 'sources' : null;
+  return selection.kind === 'org-skill' || selection.kind === 'org-skill-revision' ? selection.id : null;
 }
 
 function listOf(selection: Selection): ReactNode {
