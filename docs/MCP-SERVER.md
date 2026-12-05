@@ -92,6 +92,36 @@ the same two tools with the same schemas, descriptions and annotations (one sour
   (`n8n-anderra`), with a short suffix only when two connectors assigned to the same agent
   share a slug. Keys are stable while the agent's assignments do not change.
 
+### `skill` and `skill_file` (2026-12-05, `docs/SKILLS-OVER-MCP.md`)
+
+An agent with organization skills (given on metro.box's Skills page) gets two more tools, after
+`list_connectors`; an agent with none gets neither. Both are read-only and defined once in
+`packages/http/src/mcp-server-tools.ts` (`skillTools`).
+
+- **`skill`** `{name, arguments?}` loads a skill: one text block with
+  `Skill <name>, revision <n>, from metro.box.`, the skill's `SKILL.md` without its front
+  matter, and its other files (path, size, executable) with how to read them. `arguments` (what
+  a person typed after `/<name>`) replaces `$ARGUMENTS` in the skill, or is appended as
+  `ARGUMENTS: …`; it is never stored. The description lists the agent's skills,
+  `<name>: <description>` one per line, within about 8,000 characters (descriptions are cut,
+  never names); a skill with `disable-model-invocation: true` is not listed but still loads by
+  name. It carries `_meta: {"anthropic/alwaysLoad": true}`, so tool search never defers it. An
+  unknown name answers a tool error naming the listed skills.
+- **`skill_file`** `{name, path, revision?}` reads one file of the skill's current revision: text
+  as text, anything else as an embedded resource (base64 with a type guessed from the
+  extension). Pass the revision `skill` answered: when the skill changed since, the answer says
+  so and asks to load it again, instead of mixing files of two revisions.
+- **Every `skill` call is one use**: a `skill_uses` row (owner, agent and its name, skill id and
+  name, revision, `box` or `key` with the access key's id, the thread and who asked when the
+  caller sends `_meta["box.metro/thread"]` (`main`, `worker`, `chat`) and
+  `_meta["box.metro/by"]` (`model`, the default, or `person`), and the time). Never the
+  arguments or any content. `skill_file` is not a use. api.metro.box answers the counts to the
+  page (`GET /api/skills/usage`, `GET /api/skills/<id>/usage`, `docs/rules/HTTP-API.md`).
+- Skills are read from Postgres on every call, like assignments, so a skill given, taken away or
+  changed on the page applies at the next call. Boxes do not get these tools yet: the daemon
+  picks only `tool_search` and `tool_call` from this server's tool list until a box release
+  forwards the two (step 3 of `docs/SKILLS-OVER-MCP.md`).
+
 ## Permissions and approvals
 
 Allow / Ask / Block per connector, for Read, Write and each tool, at the organization and
@@ -282,8 +312,9 @@ url (https, or http on this machine only); an empty value turns the client off.
 ## Inside mcp.metro.box
 
 - Reads connectors, assignments, policies, agent keys and access keys from api.metro.box's
-  Postgres (the same database; migrations still run from `apps/api` only). Its own tables:
-  the token hash on the agent key row, `mcp_approvals` and `mcp_calls`; it writes only
+  Postgres (the same database; migrations still run from `apps/api` only), and the skills given
+  to each agent with their files. Its own tables: the token hash on the agent key row,
+  `mcp_approvals`, `mcp_calls` and `skill_uses`; it writes only
   `last_used_at` of `agent_tokens`, which api.metro.box owns, and inserts `push_outbox` rows,
   which api.metro.box sends and deletes.
 - Opens a connector's credential with `METRO_CONNECTORS_KEY`, refreshes OAuth tokens (single
@@ -303,6 +334,11 @@ url (https, or http on this machine only); an empty value turns the client off.
   deployed before api.metro.box ran migration `0018`) is logged once. The rows are kept for
   good, also after the agent or connector is deleted, and feed the page's Live activity
   through api.metro.box's `GET /api/connectors/activity`. About 33 MB per 100,000 calls.
+- Writes one `skill_uses` row per `skill` load the same way: never awaited, a failure never
+  fails the load, a missing table (deployed before api.metro.box ran `0045`) logged once.
+  Kept for good, deleted with the organization.
+- Opens a skill's contents with `METRO_CONNECTORS_KEY` (`metro-skill/v1`) and keeps each parsed
+  `SKILL.md` and file list in memory per skill id and revision.
 - Code shared with api.metro.box lives in `packages/connectors`.
 
 ## Connector events

@@ -1,5 +1,5 @@
 import { APPROVAL_PROPERTY } from './approval-rules.js';
-import { MCP_CALLS_MAX, MCP_FIND_DEFAULT, MCP_FIND_MAX, TOOL_CALL, TOOL_CALL_EXAMPLE, TOOL_SEARCH } from './mcp-server-protocol.js';
+import { MCP_CALLS_MAX, MCP_FIND_DEFAULT, MCP_FIND_MAX, SKILL_ARGUMENTS_MAX, SKILL_FILE_TOOL, SKILL_TOOL, TOOL_CALL, TOOL_CALL_EXAMPLE, TOOL_SEARCH } from './mcp-server-protocol.js';
 
 export interface McpServerTool {
   name: string;
@@ -7,6 +7,7 @@ export interface McpServerTool {
   description: string;
   inputSchema: Record<string, unknown>;
   annotations: Record<string, unknown>;
+  _meta?: Record<string, unknown>;
 }
 
 const searchSchema = {
@@ -114,6 +115,92 @@ export function mcpServerTools(connectors: ConnectorLabel[] | null, place: Appro
       description: toolCallDescription(place),
       inputSchema: callSchema,
       annotations: { title: 'Call connector tools', readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    },
+  ];
+}
+
+export interface SkillLabel {
+  name: string;
+  description: string;
+}
+
+export const SKILL_LISTING_MAX = 8_000;
+const ALWAYS_LOAD = { 'anthropic/alwaysLoad': true };
+
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+function descriptionRoom(lengths: readonly number[], room: number): number {
+  const longest = Math.max(0, ...lengths);
+  if (lengths.reduce((sum, length) => sum + length, 0) <= room) return longest;
+  let low = 0;
+  let high = longest;
+  while (low < high) {
+    const cap = Math.ceil((low + high) / 2);
+    if (lengths.reduce((sum, length) => sum + Math.min(length, cap), 0) <= room) low = cap;
+    else high = cap - 1;
+  }
+  return low;
+}
+
+function cut(text: string, cap: number): string {
+  if (text.length <= cap) return text;
+  return cap < 2 ? '' : `${text.slice(0, cap - 1).trimEnd()}…`;
+}
+
+export function skillListing(skills: readonly SkillLabel[], budget = SKILL_LISTING_MAX): string {
+  const lines = skills.map((skill) => ({ name: skill.name, text: oneLine(skill.description) }));
+  const room = budget - lines.reduce((sum, line) => sum + line.name.length + 3, 0);
+  const cap = descriptionRoom(lines.map((line) => line.text.length), Math.max(0, room));
+  return lines.map((line) => {
+    const text = cut(line.text, cap);
+    return text === '' ? line.name : `${line.name}: ${text}`;
+  }).join('\n');
+}
+
+const skillDescription = (skills: readonly SkillLabel[]): string =>
+  [
+    'Load one of this agent\'s skills: instructions its organization wrote on metro.box for a kind of task, with the scripts and files they use. Before you do something a skill below covers, load it with {"name": "<skill>"} and follow it. When a person asks for /<skill>, load that skill and pass the rest of their message as "arguments".',
+    `The answer is the skill's instructions (its SKILL.md), its revision and the list of its other files. Fetch a file with ${SKILL_FILE_TOOL} when the instructions need it, passing that revision, and save a script to a file before you run it.`,
+    skills.length === 0 ? 'No skill of this agent is listed here; a person may still ask for one by name.' : `This agent's skills:\n${skillListing(skills)}`,
+  ].join('\n');
+
+const skillSchema = {
+  type: 'object',
+  properties: {
+    name: { type: 'string', description: 'The name of the skill, as listed.' },
+    arguments: { type: 'string', description: `What a person asked for with /<skill>, passed back with the skill (at most ${String(SKILL_ARGUMENTS_MAX)} characters).` },
+  },
+  required: ['name'],
+  additionalProperties: false,
+};
+
+const skillFileSchema = {
+  type: 'object',
+  properties: {
+    name: { type: 'string', description: 'The name of the skill.' },
+    path: { type: 'string', description: 'The path of the file, exactly as the skill answer lists it, for example scripts/report.py.' },
+    revision: { type: 'integer', description: `The revision the ${SKILL_TOOL} answer gave. When the skill changed since, the answer says so instead of reading a file of the newer revision.` },
+  },
+  required: ['name', 'path'],
+  additionalProperties: false,
+};
+
+export function skillTools(listed: readonly SkillLabel[]): McpServerTool[] {
+  return [
+    {
+      name: SKILL_TOOL,
+      title: 'Load a skill',
+      description: skillDescription(listed),
+      inputSchema: skillSchema,
+      annotations: { title: 'Load a skill', readOnlyHint: true, openWorldHint: false },
+      _meta: ALWAYS_LOAD,
+    },
+    {
+      name: SKILL_FILE_TOOL,
+      title: 'Read a skill file',
+      description: `Read one file of a skill this agent has: {"name": "<skill>", "path": "<path>", "revision": <n>}, the path and the revision as ${SKILL_TOOL} answered them. When the skill changed since it was loaded, load it again with ${SKILL_TOOL}. Text comes back as text, any other file as an embedded resource (base64 with its type). Save a script to a file before you run it.`,
+      inputSchema: skillFileSchema,
+      annotations: { title: 'Read a skill file', readOnlyHint: true, openWorldHint: false },
     },
   ];
 }

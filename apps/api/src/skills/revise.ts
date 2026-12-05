@@ -1,9 +1,10 @@
 import { checkSkill, SKILL_MD, SkillCheckError, type SkillMetadata } from '@metro-labs/core/skill-check';
 import { ApiError } from '@metro-labs/http/api-error';
-import { openBytes, sealBytes } from '@metro-labs/connectors/secrets';
+import { sealBytes } from '@metro-labs/connectors/secrets';
+import { openSkillBlob, revisionFiles, type FileRow } from '@metro-labs/connectors/db/skills';
 import type { Database } from '../db/client.js';
-import { blobBody, blobSizes, saveBlobs, skillsUsage, type SealedBlob } from '../db/skill-blobs.js';
-import { agentLoads, insertRevision, revisionFiles, skillAgentIds, type AgentLoad, type FileRow, type SkillRecord } from '../db/skills.js';
+import { blobSizes, saveBlobs, skillsUsage, type SealedBlob } from '../db/skill-blobs.js';
+import { agentLoads, insertRevision, skillAgentIds, type AgentLoad, type SkillRecord } from '../db/skills.js';
 import { sha256Of, type FileInput } from './files.js';
 import type { SkillLimits } from './model.js';
 
@@ -33,12 +34,6 @@ export function checked(name: string, files: readonly FileRow[], manifest: Uint8
   }
 }
 
-export async function openBlob(db: Database, key: Buffer, owner: string, sha256: string): Promise<Buffer> {
-  const body = await blobBody(db, owner, sha256);
-  if (body === null) throw new ApiError('A file of this skill is no longer stored.', 409);
-  return openBytes(key, owner, sha256, body, 'skill');
-}
-
 async function keptSizes(db: Database, owner: string, inputs: readonly FileInput[]): Promise<Map<string, number>> {
   const kept = inputs.flatMap((input) => ('keep' in input ? [input.keep] : []));
   const sizes = await blobSizes(db, owner, kept);
@@ -57,7 +52,7 @@ function fileRow(input: FileInput, sizes: Map<string, number>, previous: readonl
 async function manifestOf(db: Database, key: Buffer, owner: string, inputs: readonly FileInput[]): Promise<Uint8Array> {
   const root = inputs.find((input) => input.path === SKILL_MD);
   if (root === undefined) return new Uint8Array();
-  return 'keep' in root ? openBlob(db, key, owner, root.keep) : root.bytes;
+  return 'keep' in root ? openSkillBlob(db, key, owner, root.keep) : root.bytes;
 }
 
 export async function draftOf(db: Database, key: Buffer, owner: string, name: string, inputs: readonly FileInput[], previous: readonly FileRow[] = []): Promise<Draft> {

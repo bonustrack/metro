@@ -9,8 +9,9 @@ import { agentConnectors, labelsOf } from './catalog.js';
 import type { McpDeps } from './deps.js';
 import { findTools } from './find.js';
 import { LIST_CONNECTORS, listConnectors, listConnectorsTool, listRequestOf } from './list.js';
+import { agentSkillTools, runSkillTool, SKILL_TOOLS } from './skills.js';
 import { errorResult, type ToolResult } from './tool-result.js';
-import { mcpServerTools, type ApprovalPlace } from '@metro-labs/http/mcp-server-tools';
+import { mcpServerTools, type ApprovalPlace, type McpServerTool } from '@metro-labs/http/mcp-server-tools';
 import { approvalPlace, INSTRUCTIONS, TOOL_CALL, TOOL_SEARCH } from './tools.js';
 
 const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -60,22 +61,39 @@ async function runTool(ctx: RpcContext, name: string, args: unknown, askers: str
   return callTools(ctx.deps, ctx.identity, calls, askers);
 }
 
+const CONNECTOR_TOOLS = new Set([TOOL_SEARCH, TOOL_CALL, LIST_CONNECTORS]);
+
+const unknownTool = (name: string): RpcError => new RpcError(-32602, `Unknown tool: ${name.slice(0, 64)}. This server has tool_search, tool_call and list_connectors, and skill and skill_file for an agent with skills.`);
+
+async function skillCall(ctx: RpcContext, name: string, params: Record<string, unknown>): Promise<ToolResult> {
+  const answer = await runSkillTool(ctx.deps, ctx.identity, name, params);
+  if (answer === null) throw unknownTool(name);
+  return answer;
+}
+
 async function toolCall(ctx: RpcContext, params: Record<string, unknown>): Promise<ToolResult> {
   const name = typeof params.name === 'string' ? params.name : '';
-  if (name !== TOOL_SEARCH && name !== TOOL_CALL && name !== LIST_CONNECTORS) throw new RpcError(-32602, `Unknown tool: ${name.slice(0, 64)}. This server has tool_search, tool_call and list_connectors.`);
+  if (!CONNECTOR_TOOLS.has(name) && !SKILL_TOOLS.has(name)) throw unknownTool(name);
   try {
+    if (SKILL_TOOLS.has(name)) return await skillCall(ctx, name, params);
     return await runTool(ctx, name, params.arguments ?? {}, isTokenIdentity(ctx.identity) ? null : chatAskersOf(params));
   } catch (err) {
+    if (err instanceof RpcError) throw err;
     log.warn({ agent: ctx.identity.agent, tool: name, err: errMsg(err) }, 'mcp: a tool failed');
     return errorResult('Metro could not run this right now. Try again in a few minutes.');
   }
+}
+
+async function toolList(ctx: RpcContext, place: ApprovalPlace): Promise<McpServerTool[]> {
+  const [connectors, skills] = await Promise.all([agentConnectors(ctx.deps, ctx.identity), agentSkillTools(ctx.deps, ctx.identity)]);
+  return [...mcpServerTools(labelsOf(connectors), place), listConnectorsTool, ...skills];
 }
 
 async function result(ctx: RpcContext, method: string, params: Record<string, unknown>): Promise<unknown> {
   const place = approvalPlace(ctx.identity);
   if (method === 'initialize') return initialize(params, place);
   if (method === 'ping') return {};
-  if (method === 'tools/list') return { tools: [...mcpServerTools(labelsOf(await agentConnectors(ctx.deps, ctx.identity)), place), listConnectorsTool] };
+  if (method === 'tools/list') return { tools: await toolList(ctx, place) };
   if (method === 'tools/call') return toolCall(ctx, params);
   throw new RpcError(-32601, `Method not found: ${method.slice(0, 64)}`);
 }

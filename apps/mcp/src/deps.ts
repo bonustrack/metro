@@ -14,6 +14,7 @@ import type { Flights } from './flights.js';
 import type { Favicons } from '@metro-labs/connectors/favicons';
 import type { OauthDeps } from './oauth/flow.js';
 import type { Receivers } from './receivers.js';
+import type { SkillStore } from './skill-store.js';
 import type { TokenStore } from './token.js';
 import type { ToolLists } from './tool-lists.js';
 import type { Waiters } from './waiters.js';
@@ -35,6 +36,7 @@ export interface McpDeps {
   receivers: Receivers;
   catalogue: CatalogueDeps;
   calls: CallRecorder;
+  skills: SkillStore;
   waiters: Waiters;
   toolLists: ToolLists;
   favicons: Favicons;

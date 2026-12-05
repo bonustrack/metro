@@ -63,6 +63,7 @@ export interface SkillsTest {
   deps: SkillsApiDeps & { limits: Partial<SkillLimits> };
   github: FakeGitHub;
   clock: { now: number };
+  base: string;
   call: (method: string, path: string, body?: unknown, who?: string, org?: string, raw?: Buffer) => Promise<Answer>;
   reset: () => Promise<void>;
   close: () => Promise<void>;
@@ -107,6 +108,7 @@ export async function startSkills(): Promise<SkillsTest> {
     deps,
     github,
     clock,
+    base,
     call,
     reset,
     close: async () => {

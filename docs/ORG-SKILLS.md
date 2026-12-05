@@ -119,7 +119,8 @@ core:
 - **More columns**: `skill_blobs.created_at` (an upload no file names goes after an hour), and on
   `skill_sources` `created_by`, `created_at`, `next_at` and `claimed_until` (the sync loop's schedule
   and its claim, so two api machines never sync one source at once).
-- **The tables live in `apps/api`'s schema**, like the chats: only api.metro.box reads them.
+- **The tables live in `apps/api`'s schema**, like the chats: only api.metro.box reads them. (Since 2026-12-05 they are in
+  `@metro-labs/connectors/db/skill-schema`, because mcp.metro.box serves skills too: `docs/SKILLS-OVER-MCP.md`.)
 - **The GitHub reader moved to `@metro-labs/http/github-skills`**, not `packages/connectors`: the
   daemon used it until step 3 and may not import `packages/connectors`. Its limits are options (the
   box kept 512 KiB a file, api.metro.box reads 5 MiB). The front matter check moved to

@@ -2,10 +2,11 @@ import { parseId } from '@metro-labs/core/ids';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { Database } from '../db/client.js';
 import { skillsUsage } from '../db/skill-blobs.js';
-import { agentSkillIds, listSkillRows, ownedAgents, revisionFiles, revisionOf, revisionsOf, skillAgentIds, skillOf, type FileRow, type RevisionRow, type SkillRecord } from '../db/skills.js';
-import { fileType, mayBeText, textOf } from './files.js';
+import { agentSkills as assignedSkills, openSkillBlob, revisionFiles, type FileRow } from '@metro-labs/connectors/db/skills';
+import { fileType, textOf } from '@metro-labs/connectors/skill-files';
+import { listSkillRows, ownedAgents, revisionOf, revisionsOf, skillAgentIds, skillOf, type RevisionRow, type SkillRecord } from '../db/skills.js';
+import { mayBeText } from './files.js';
 import { limitsOf, noSkill, sealKey, skillId, skillRow, type Caller, type SkillRow, type SkillsDeps } from './model.js';
-import { openBlob } from './revise.js';
 
 export interface SkillFile {
   path: string;
@@ -54,7 +55,7 @@ async function fileViews(deps: SkillsDeps, owner: string, files: readonly FileRo
   const views: SkillFile[] = [];
   for (const file of ordered(files)) {
     const type = fileType(file.path);
-    const text = mayBeText(type, file.size) ? textOf(await openBlob(deps.db(), key, owner, file.sha256)) : null;
+    const text = mayBeText(type, file.size) ? textOf(await openSkillBlob(deps.db(), key, owner, file.sha256)) : null;
     views.push({ path: file.path, size: file.size, sha256: file.sha256, executable: file.executable, type, text });
   }
   return views;
@@ -92,7 +93,7 @@ export async function downloadFile(deps: SkillsDeps, caller: Caller, rawId: stri
   const files = await revisionFiles(deps.db(), record.id, revisionNumber(rawRevision, record.revision));
   const file = files.find((row) => row.path === path);
   if (file === undefined) throw new ApiError('no such file', 404);
-  const bytes = await openBlob(deps.db(), sealKey(deps), caller.owner, file.sha256);
+  const bytes = await openSkillBlob(deps.db(), sealKey(deps), caller.owner, file.sha256);
   return new RawFile(bytes, fileType(file.path), file.path.split('/').at(-1) ?? file.path);
 }
 
@@ -100,5 +101,5 @@ export async function agentSkills(deps: SkillsDeps, caller: Caller, rawAgent: st
   const agent = parseId(rawAgent);
   const found = agent === null ? [] : await ownedAgents(deps.db(), caller.owner, [agent]);
   if (agent === null || found.length === 0) throw new ApiError('no such agent', 404);
-  return { skills: await skillViews(deps.db(), caller.owner, await agentSkillIds(deps.db(), caller.owner, agent)) };
+  return { skills: await skillViews(deps.db(), caller.owner, (await assignedSkills(deps.db(), caller.owner, agent)).map((skill) => skill.id)) };
 }

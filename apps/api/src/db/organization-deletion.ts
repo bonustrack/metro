@@ -27,6 +27,7 @@ import {
   pushOutbox,
   skillBlobs,
   skillSources,
+  skillUses,
   skills,
   users,
 } from './schema.js';
@@ -46,6 +47,7 @@ export const DELETED: readonly PgColumn[] = [
   agentNonces.owner,
   mcpApprovals.owner,
   mcpCalls.owner,
+  skillUses.owner,
   modelConnections.owner,
   modelRoutes.owner,
   modelHosts.owner,

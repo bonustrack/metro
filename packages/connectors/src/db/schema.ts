@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { SkillThread, SkillUseBy } from '@metro-labs/http/mcp-server-protocol';
 import { bigint, bigserial, boolean, index, integer, pgTable, primaryKey, real, smallint, text, uniqueIndex } from 'drizzle-orm/pg-core';
 
 export const organizations = pgTable(
@@ -204,6 +205,25 @@ export const mcpCalls = pgTable(
     kind: text('kind').notNull().default('call'),
   },
   (t) => [index('mcp_calls_owner_at_idx').on(t.owner, t.at.desc(), t.id.desc())],
+);
+
+export const skillUses = pgTable(
+  'skill_uses',
+  {
+    id: text('id').primaryKey(),
+    owner: text('owner').notNull(),
+    agent: text('agent').notNull(),
+    agentName: text('agent_name'),
+    skill: text('skill').notNull(),
+    skillName: text('skill_name').notNull(),
+    revision: integer('revision').notNull(),
+    origin: text('origin').$type<'box' | 'key'>().notNull(),
+    token: text('token'),
+    thread: text('thread').$type<SkillThread>(),
+    by: text('by').$type<SkillUseBy>().notNull(),
+    at: bigint('at', { mode: 'number' }).notNull(),
+  },
+  (t) => [index('skill_uses_owner_at_idx').on(t.owner, t.at.desc(), t.id.desc()), index('skill_uses_owner_skill_at_idx').on(t.owner, t.skill, t.at.desc())],
 );
 
 export const modelConnections = pgTable(
