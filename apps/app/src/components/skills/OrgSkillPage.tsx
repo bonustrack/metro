@@ -19,6 +19,7 @@ import { isSkillAdmin } from './SkillList.js';
 import { SkillAgents } from './SkillAgents.js';
 import { SkillEditor, SkillFiles } from './SkillFiles.js';
 import { SkillRevisions } from './SkillRevisions.js';
+import { SkillUsage } from './SkillUsage.js';
 import { useSkillEdit, type SkillEdit } from './skill-edit.js';
 import { go } from '../../lib/nav.js';
 import { useConnectorScope } from '../../lib/org-connector-queries.js';
@@ -112,6 +113,7 @@ function Loaded({ detail }: { detail: SkillDetail }): ReactNode {
       <SkillFiles detail={detail} edit={edit} editable={editable} />
       <SkillEditor detail={detail} edit={edit} editable={editable} />
       <SkillAgents skill={detail.skill} admin={admin} />
+      <SkillUsage id={detail.skill.id} />
       <SkillRevisions detail={detail} />
     </Groups>
   );
