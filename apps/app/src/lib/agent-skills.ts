@@ -52,3 +52,8 @@ export function syncWords(sync: BoxSkillSync | null, given: readonly SkillRow[] 
   if (sync.loadedAt === null || (given ?? []).some((skill) => waitsForServer(skill, sync))) return { title: 'Waiting for the server', detail: last, bad: false };
   return { title: `Loaded on the server ${ago(sync.loadedAt, now)}`, detail: null, bad: false };
 }
+
+const THROUGH_METRO: SyncWords = { title: 'The agent loads these skills from Metro when it needs one', detail: null, bad: false };
+
+export const serverWords = (listing: Pick<SkillListing, 'org' | 'throughMetro'>, given: readonly SkillRow[] | undefined, now = Date.now()): SyncWords =>
+  listing.throughMetro ? THROUGH_METRO : syncWords(listing.org, given, now);

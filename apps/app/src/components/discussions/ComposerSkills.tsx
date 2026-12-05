@@ -5,9 +5,10 @@ import { DROPDOWN_MENU, DropdownMenu, DropdownMenuItem } from '@stage-labs/kit/r
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { fetchChatSkills, type SkillChoice } from '@metro-labs/client/api/chat-skills';
+import { fetchChatSkills, type SkillChoice, type SkillSource } from '@metro-labs/client/api/chat-skills';
 import { SkeletonBlock } from '../ui/RowsSkeleton.js';
 import { caretIn, insertSkill, menuAction, menuView, MENU_ROWS, queryKey, scrollFor, skillQuery, type Caret, type MenuAction, type MenuView, type Span } from '../../lib/skill-menu.js';
+import { orgKey } from '../../lib/queries.js';
 import { WEB } from '../../lib/style.js';
 
 const ROW = DROPDOWN_MENU.lineHeight + 2 * DROPDOWN_MENU.itemPadY;
@@ -45,17 +46,23 @@ export interface SkillMenu {
   pick: (name: string) => void;
 }
 
-const useChatSkills = (host: string | null, wanted: boolean): UseQueryResult<SkillChoice[]> =>
-  useQuery({ queryKey: ['chat-skills', host ?? ''], queryFn: () => fetchChatSkills(host ?? ''), enabled: host !== null && wanted, staleTime: SKILLS_STALE_MS, retry: false });
+const useChatSkills = (source: SkillSource | null, wanted: boolean): UseQueryResult<SkillChoice[]> =>
+  useQuery({
+    queryKey: orgKey('chat-skills', source?.host ?? '', source?.agent ?? ''),
+    queryFn: () => (source === null ? Promise.resolve([]) : fetchChatSkills(source)),
+    enabled: source !== null && wanted,
+    staleTime: SKILLS_STALE_MS,
+    retry: false,
+  });
 
-export function useSkillMenu(host: string | null, text: string, setText: (text: string) => void, input: RefObject<TextInput | null>): SkillMenu {
+export function useSkillMenu(source: SkillSource | null, text: string, setText: (text: string) => void, input: RefObject<TextInput | null>): SkillMenu {
   const [caret, setCaret] = useState<Caret | null>(null);
   const [placed, setPlaced] = useState<Span | undefined>(undefined);
   const [active, setActive] = useState({ key: '', name: '' });
   const [dismissed, setDismissed] = useState<{ key: string; text: string } | null>(null);
-  const query = host === null ? null : skillQuery(text, caretIn(text, caret));
+  const query = source === null ? null : skillQuery(text, caretIn(text, caret));
   const key = queryKey(query);
-  const list = useChatSkills(host, query !== null);
+  const list = useChatSkills(source, query !== null);
   const closed = dismissed?.key === key && dismissed.text === text;
   const view = query === null || closed ? null : menuView(list, query, active);
   const matches = view?.kind === 'list' ? view.matches : [];

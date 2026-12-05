@@ -156,8 +156,9 @@ started, the runner adds no skill root), `/name` in a metro.box chat loads an or
   `worker`) to the call with that id (at most 256 ids waiting, oldest dropped). The chat needs no
   hook: the daemon knows a chat by its session.
 - **Skills leave the disk**: boot no longer starts `OrgSkills` (nor the one-time import, which
-  ran inside it), so nothing is fetched or staged, and `GET /api/claude/skills` answers
-  `org: null` (the page then reads the box as one that does not load organization skills). The
+  ran inside it), so nothing is fetched or staged, and `GET /api/claude/skills` (and the admin's
+  `POST /api/claude/skills/sync`) answers `org: null, orgSkillsVia: "mcp"`, the page's marker for
+  a box that loads organization skills through Metro (see The page and both kinds of box). The
   runner and `metro chat` add no `~/.claude/metro-skills` to `additionalDirectories`
   (`skill-roots.ts` is gone) and `metro agent` runs no `SkillsRefresh`. **The old folders are left
   on disk for step 4**: `/var/lib/metro/skills/releases` and `~/.claude/metro-skills` are read by
@@ -196,11 +197,28 @@ started, the runner adds no skill root), `/name` in a metro.box chat loads an or
   `MCP_INSTRUCTIONS` is unchanged (1,953 characters; the tool's own description says it). The
   guard already lets the main thread call `mcp__metro__skill` and `mcp__metro__skill_file`
   (`packages/cli/test/hooks.test.ts`).
-- **The page follows later**: a box on this version answers `org: null`, so the agent's Skills tab
-  shows "This server does not load organization skills yet" and the chat composer's `/` list
-  (`fetchChatSkills`, which reads `org.skills` from the box) offers only the box's own skills. A
-  person can still type `/<name>`. The page should read an agent's skills from api.metro.box for
-  both before step 4.
+- **The page and both kinds of box** (the page deploys when this merges, boxes update later):
+  - **The chat composer's `/` list** (`chatSkillChoices`, `fetchChatSkills({host, agent})` in the
+    client's `api/chat-skills.ts`, `skillsSourceOf` in `lib/chat-queries.ts`) reads two sources at
+    once: the box's `GET /api/claude/skills` and api.metro.box's `GET /api/agents/<id>/skills`
+    (every skill given to the agent, `disable-model-invocation` ones included, so a person may pick
+    any skill they can type), under an organization query key. It lists the box's own skills
+    first (Metro's three and anything local, which keeps the slash command in a chat), then the
+    organization's, then an older box's `org.skills` only for a name neither named (a skill the box
+    still has loaded); each name once. A failed read of one source keeps the other; only both
+    failing shows the menu's "could not be loaded" line.
+  - **The agent's Skills tab** (`serverWords` in `lib/agent-skills.ts`, `AgentSkills.tsx`): a box
+    that answers `orgSkillsVia: "mcp"` shows "The agent loads these skills from Metro when it needs
+    one", with the note that a change applies at its next load and a new skill reaches its list
+    within 5 minutes, no Sync now and no "Waiting for the server" on any row (`throughMetro` on the
+    client's `SkillListing`, which then ignores any `org`). An older box keeps its sync wording
+    ("Loaded on the server …", "Waiting for the server", its problem, Sync now), and a daemon that
+    answers neither keeps "This server does not load organization skills yet".
+  - **A local skill with the same name still shows as taking priority**: Claude Code lists it next
+    to the `skill` tool's copy, and a chat's `/name` runs the local one, so the row's warning stays
+    true.
+  - The page calls the box the way it did (`GET /api/claude/skills`), so `scripts/compat/probe.ts`
+    gains nothing.
 
 ## api.metro.box
 
@@ -231,5 +249,5 @@ started, the runner adds no skill root), `/name` in a metro.box chat loads an or
    description limit. Measure on one box first (`bun run sdk-runner-check`). Built on 2026-12-05,
    see What step 3 built.
 4. **Cleanup** once every box runs step 3: `OrgSkills`, the release folders, `POST
-   /api/agents/skills` and the runner's skill generations. Before it, the page's chat `/` list
-   and the agent's Skills tab read the agent's skills from api.metro.box, not the box's `org`.
+   /api/agents/skills` and the runner's skill generations. The page's old-box paths (the box's
+   `org` list and sync wording) can go with them.

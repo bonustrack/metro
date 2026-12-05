@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { SkillChoice } from '@metro-labs/client/api/chat-skills';
-import { skillsHostOf } from '../src/lib/chat-queries.ts';
+import { skillsSourceOf } from '../src/lib/chat-queries.ts';
 import { activeIndex, caretIn, insertSkill, matchSkills, menuAction, menuView, queryKey, scrollFor, skillQuery, type MenuAction } from '../src/lib/skill-menu.ts';
 
 const skill = (name: string): SkillChoice => ({ name, description: `${name} things` });
@@ -120,10 +120,10 @@ describe('what the list shows', () => {
 });
 
 describe('the list on the chats home follows the agent picked there', () => {
-  test('it reads the skills of the picked agent’s server, and none while that server is not open for chats', () => {
-    expect(skillsHostOf('lisa.ts.net', { kind: 'open' })).toBe('lisa.ts.net');
-    expect(skillsHostOf('rosa.ts.net', { kind: 'wait' })).toBeNull();
-    expect(skillsHostOf('rosa.ts.net', { kind: 'closed', why: 'offline' })).toBeNull();
-    expect(skillsHostOf(null, { kind: 'open' })).toBeNull();
+  test('it reads the skills of the picked agent and its server, and none while that server is not open for chats', () => {
+    expect(skillsSourceOf('lisa.ts.net', 'agentLISA01', { kind: 'open' })).toEqual({ host: 'lisa.ts.net', agent: 'agentLISA01' });
+    expect(skillsSourceOf('rosa.ts.net', 'agentROSA01', { kind: 'wait' })).toBeNull();
+    expect(skillsSourceOf('rosa.ts.net', 'agentROSA01', { kind: 'closed', why: 'offline' })).toBeNull();
+    expect(skillsSourceOf(null, 'agentNONE01', { kind: 'open' })).toBeNull();
   });
 });

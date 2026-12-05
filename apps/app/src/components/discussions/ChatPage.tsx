@@ -30,7 +30,7 @@ import { Composer } from './Composer.js';
 import { ChatControls } from './ComposerControls.js';
 import { filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { useConversation, type Conversation } from '../../lib/chat-conversation.js';
-import { chatGate, skillsHostOf, useChatQuery, type ChatGate } from '../../lib/chat-queries.js';
+import { chatGate, skillsSourceOf, useChatQuery, type ChatGate } from '../../lib/chat-queries.js';
 import { useChatModelChoice, useChoiceWait, workRuns } from '../../lib/chat-choice.js';
 import { useChatEffort } from '../../lib/chat-effort.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
@@ -143,13 +143,14 @@ function TopBar({ chat, agent, worker, sideOpen, onSide }: TopBarProps): ReactNo
 
 interface DockProps {
   chat: string;
+  agentId: string;
   agent: AgentFace;
   talk: Conversation;
   gate: ChatGate;
   onSend: (text: string, files: PickedFile[]) => Promise<void>;
 }
 
-function Dock({ chat, agent, talk, gate, onSend }: DockProps): ReactNode {
+function Dock({ chat, agentId, agent, talk, gate, onSend }: DockProps): ReactNode {
   const me = activeAccount()?.user.id ?? null;
   const { reply, watched, queue, status } = talk;
   const { waiting, stoppable } = dockState(reply.live, watched, queue);
@@ -168,7 +169,7 @@ function Dock({ chat, agent, talk, gate, onSend }: DockProps): ReactNode {
       attach={gate.kind === 'open' && filesAllowed(status)}
       history={ownTexts(talk.shown.messages, me)}
       draft={{ read: () => draftOf(me, chat), keep: (text) => { keepDraft(me, chat, text); } }}
-      skillsOf={skillsHostOf(talk.host, gate)}
+      skillsOf={skillsSourceOf(talk.host, agentId, gate)}
       onSend={onSend}
       onStop={stoppable ? reply.stop : undefined}
       stopping={reply.stopping}
@@ -285,7 +286,7 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   useStickToBottom(`${worker ?? ''}:${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}:${String(shownLength(talk.post?.parts ?? []))}`);
   const top = <TopBar chat={chat} agent={agent} worker={workerHeading(worker, workers)} sideOpen={sideOpen} onSide={toggleSide} />;
   const main = <Center page={page} talk={talk} worker={worker} agent={agent} />;
-  const dock = worker === undefined ? <Dock chat={chat.id} agent={agent} talk={talk} gate={chatGate(server, status)} onSend={actions.send} /> : null;
+  const dock = worker === undefined ? <Dock chat={chat.id} agentId={chat.agent} agent={agent} talk={talk} gate={chatGate(server, status)} onSend={actions.send} /> : null;
   const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, control: workerStop(talk) };
   return (
     <ChatBoxContext.Provider value={{ host, agent: chat.agent, live: status?.state === 'live', decide: actions.decide }}>

@@ -15,7 +15,7 @@ import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { FileMark, SkillMark } from './SkillMark.js';
 import { isSkillAdmin } from './SkillList.js';
-import { givenLine, metroSkillsOf, serverFactsOf, SHADOWED_LINE, syncWords, type ServerFacts } from '../../lib/agent-skills.js';
+import { givenLine, metroSkillsOf, serverFactsOf, serverWords, SHADOWED_LINE, type ServerFacts } from '../../lib/agent-skills.js';
 import { refreshSkillList, useAgentSkillsQuery } from '../../lib/org-skill-queries.js';
 import { queryError, refreshClaudeSkills, useClaudeSkillsQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
@@ -26,6 +26,7 @@ const METRO = 'From Metro';
 const NONE = 'This agent has no skills from the organization yet.';
 const MEMBER_NOTE = 'Only an admin of the organization gives skills to agents.';
 const SERVER_NOTE = 'The server checks for changes about once a minute and loads them between tasks.';
+const THROUGH_NOTE = 'A change applies the next time the agent loads the skill, and a new skill reaches its list within 5 minutes.';
 const METRO_NOTE = "Metro's own skills ship with Metro and are read only.";
 const METRO_MISSING = "Metro's own skills are not on this server yet.";
 
@@ -100,10 +101,11 @@ function NotMoved({ move }: { move: SkillMove | null }): ReactNode {
 function SyncState({ listing, given }: { listing: SkillListing; given: readonly SkillRow[] | undefined }): ReactNode {
   const admin = isSkillAdmin();
   const sync = useSyncNow();
-  const words = syncWords(listing.org, given);
+  const words = serverWords(listing, given);
   const button = admin && listing.org !== null ? <Button size="sm" color="secondary" label="Sync now" loading={sync.busy} disabled={sync.busy} onPress={sync.run} /> : undefined;
+  const note = listing.throughMetro ? THROUGH_NOTE : listing.org === null ? undefined : SERVER_NOTE;
   return (
-    <Group label={SERVER} note={listing.org === null ? undefined : SERVER_NOTE} error={sync.error}>
+    <Group label={SERVER} note={note} error={sync.error}>
       <Item title={words.title} danger={words.bad} subtitle={words.detail ?? undefined} chevron={false} trailing={button} />
       <NotMoved move={listing.org?.imported ?? null} />
     </Group>

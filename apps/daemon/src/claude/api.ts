@@ -3,7 +3,6 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { apiFailure, apiSession, requireAdmin, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
 import { ApiError } from '@metro-labs/http/api-error';
 import { isRecord } from '@metro-labs/core/is-record';
-import type { OrgSkills, OrgSkillsView } from './org-skills.js';
 import { listClaudeSettings, SETTINGS_MAX, writeClaudeSettings } from './settings.js';
 import { listClaudeSkills } from './skills.js';
 import { setupAnswer, type SetupApiDeps } from './setup-api.js';
@@ -31,7 +30,6 @@ const PAGE_MAX = 500;
 
 export interface ClaudeApiDeps extends SetupApiDeps {
   dir?: () => string;
-  orgSkills?: Pick<OrgSkills, 'view' | 'requested'>;
   hidden?: (session: string) => boolean;
 }
 
@@ -150,15 +148,12 @@ const SINGLETONS: Record<string, (req: IncomingMessage, deps: ClaudeApiDeps) => 
   [SETUP]: setupAnswer,
 };
 
-async function orgSync(org: ClaudeApiDeps['orgSkills']): Promise<{ org: OrgSkillsView | null }> {
-  await org?.requested();
-  return { org: org?.view() ?? null };
-}
+const THROUGH_METRO = { org: null, orgSkillsVia: 'mcp' } as const;
 
-function skillsAnswer(req: IncomingMessage, path: string, dir: string, deps: ClaudeApiDeps): unknown {
+function skillsAnswer(req: IncomingMessage, path: string, dir: string): unknown {
   const segments = parts(path);
-  if (req.method === 'GET' && segments.length === 1) return { skills: listClaudeSkills(dir), org: deps.orgSkills?.view() ?? null };
-  if (req.method === 'POST' && segments.length === 2 && segments[1] === 'sync') return orgSync(deps.orgSkills);
+  if (req.method === 'GET' && segments.length === 1) return { skills: listClaudeSkills(dir), ...THROUGH_METRO };
+  if (req.method === 'POST' && segments.length === 2 && segments[1] === 'sync') return THROUGH_METRO;
   throw new ApiError('no such route', 404);
 }
 
@@ -170,7 +165,7 @@ function fileAnswer(req: IncomingMessage, path: string, search: string, dir: str
 function routed(req: IncomingMessage, path: string, search: string, deps: ClaudeApiDeps): unknown {
   const dir = (deps.dir ?? claudeDir)();
   const [head = '', item = ''] = parts(path);
-  if (head === 'skills') return skillsAnswer(req, path, dir, deps);
+  if (head === 'skills') return skillsAnswer(req, path, dir);
   if (item === '') return collection(req, head, search, dir, deps);
   return fileAnswer(req, path, search, dir);
 }

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BoxSkillSync } from '@metro-labs/client/api/box-skills';
 import type { ClaudeSkill, SkillListing } from '@metro-labs/client/api/claude';
 import type { SkillRow } from '@metro-labs/client/api/org-skills';
-import { givenLine, metroSkillsOf, serverFactsOf, SHADOWED_LINE, syncWords, waitsForServer } from '../src/lib/agent-skills.ts';
+import { givenLine, metroSkillsOf, serverFactsOf, serverWords, SHADOWED_LINE, syncWords, waitsForServer } from '../src/lib/agent-skills.ts';
 
 const NOW = Date.parse('2026-12-02T12:00:00.000Z');
 const MIN = 60_000;
@@ -27,7 +27,7 @@ describe("Metro's own skills", () => {
 
 describe('a skill row on the agent', () => {
   test('a local skill with the same name, or one the box says wins, takes priority', () => {
-    const listing: SkillListing = { skills: [local('metro'), local('notes')], org: sync({ skills: [{ name: 'shared', revision: 1, shadowed: true }] }) };
+    const listing: SkillListing = { skills: [local('metro'), local('notes')], org: sync({ skills: [{ name: 'shared', revision: 1, shadowed: true }] }), throughMetro: false };
     const facts = serverFactsOf(listing);
     expect([...facts.shadowed].sort()).toEqual(['notes', 'shared']);
     expect(givenLine(skill('notes', 2), facts)).toBe(SHADOWED_LINE);
@@ -67,5 +67,24 @@ describe('the server line', () => {
 
   test('a server that reports nothing asks for an update', () => {
     expect(syncWords(null, [], NOW)).toEqual({ title: 'This server does not load organization skills yet', detail: 'Update Metro on it to load them.', bad: false });
+  });
+});
+
+describe('a server that loads organization skills through Metro', () => {
+  const through: SkillListing = { skills: [local('metro'), local('notes')], org: null, throughMetro: true };
+
+  test('says the agent loads them when it needs one, never that it waits or needs an update', () => {
+    expect(serverWords(through, [skill('notes', 3), skill('team')], NOW)).toEqual({ title: 'The agent loads these skills from Metro when it needs one', detail: null, bad: false });
+  });
+
+  test('shows each given skill as it is, and a local skill of the same name still takes priority for /name', () => {
+    const facts = serverFactsOf(through);
+    expect(givenLine(skill('team', 4), facts)).toBe('Take notes.');
+    expect(givenLine(skill('notes'), facts)).toBe(SHADOWED_LINE);
+  });
+
+  test('an older server keeps its sync wording, and one that reports neither still asks for an update', () => {
+    expect(serverWords({ org: sync(), throughMetro: false }, [skill('notes', 2)], NOW).title).toBe('Loaded on the server 2 min ago');
+    expect(serverWords({ org: null, throughMetro: false }, [], NOW).title).toBe('This server does not load organization skills yet');
   });
 });
