@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { skillFileRequestOf, skillRequestOf, skillUseOf } from '../src/mcp-server-protocol.ts';
+import { MCP_DESCRIPTION_MAX, skillUseOf } from '@metro-labs/core/skill-use';
+import { skillFileRequestOf, skillRequestOf } from '../src/mcp-server-protocol.ts';
 import { SKILL_LISTING_MAX, skillListing, skillTools } from '../src/mcp-server-tools.ts';
 
 const skill = (i: number, description: string): { name: string; description: string } => ({ name: `skill-number-${String(i).padStart(2, '0')}`, description });
@@ -40,6 +41,13 @@ describe('the skill listing', () => {
   test('keeps every name when even the names alone pass the budget', () => {
     const skills = Array.from({ length: 64 }, (_, i) => skill(i, 'A description'));
     expect(skillListing(skills, 100).split('\n')).toEqual(skills.map((one) => one.name));
+  });
+
+  test('a full listing of the longest names fits whole in the description limit a box gives Claude Code', () => {
+    const skills = Array.from({ length: 64 }, (_, i) => ({ name: `${'n'.repeat(61)}-${String(i).padStart(2, '0')}`, description: 'd'.repeat(1024) }));
+    const [tool] = skillTools(skills);
+    expect(tool?.description.length).toBeGreaterThan(SKILL_LISTING_MAX);
+    expect(tool?.description.length).toBeLessThanOrEqual(MCP_DESCRIPTION_MAX);
   });
 });
 

@@ -3,8 +3,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { approvalId } from '@metro-labs/core/ids';
+import { orgSkillsRoot } from '@metro-labs/core/skill-source';
 import { approvalsThrough } from '../src/approvals.ts';
 import { channelEvent, channelText } from '../src/channel-text.ts';
+import { chatEnv, chatOptions } from '../src/chat-turn.ts';
 import { Inbox } from '../src/inbox.ts';
 import type { PermissionAsk } from '../src/link.ts';
 import { SessionStore, projectFolder } from '../src/session-store.ts';
@@ -170,7 +172,7 @@ describe('the runner compacts between calls', () => {
 });
 
 describe('the runner starts the Claude Code that comes with the pinned SDK', () => {
-  const tools: MetroTools = { config: { type: 'sdk', name: 'metro', instance: null as never }, readOnly: () => false, changed: () => undefined };
+  const tools: MetroTools = { config: { type: 'sdk', name: 'metro', instance: null as never }, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined };
   const base = { METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent', PATH: '/usr/bin' };
   const allow = (): Promise<{ behavior: 'deny'; message: string }> => Promise.resolve({ behavior: 'deny', message: 'no' });
 
@@ -197,7 +199,7 @@ describe('the runner starts the Claude Code that comes with the pinned SDK', () 
 });
 
 describe('the session reaches connectors through the metro server only', () => {
-  const tools: MetroTools = { config: { type: 'sdk', name: 'metro', instance: null as never }, readOnly: () => false, changed: () => undefined };
+  const tools: MetroTools = { config: { type: 'sdk', name: 'metro', instance: null as never }, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined };
   const allow = (): Promise<{ behavior: 'deny'; message: string }> => Promise.resolve({ behavior: 'deny', message: 'no' });
 
   test('mcpServers holds metro alone, whatever METRO_MCP_SERVER_URL says', () => {
@@ -207,8 +209,30 @@ describe('the session reaches connectors through the metro server only', () => {
   });
 });
 
+describe('organization skills come from the metro server, never from disk', () => {
+  const threads = { matcher: 'mcp__metro__skill', hooks: [] };
+  const tools: MetroTools = { config: { type: 'sdk', name: 'metro', instance: null as never }, threads, readOnly: () => false, changed: () => undefined };
+  const allow = (): Promise<{ behavior: 'deny'; message: string }> => Promise.resolve({ behavior: 'deny', message: 'no' });
+  const cfg = runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/tmp');
+
+  test('neither the runner nor a chat adds the organization skill folder, and the runner hooks the skill tool to tell main from worker', () => {
+    const runner = runnerOptions(cfg, tools, allow, null, {});
+    const chat = chatOptions(cfg, null, allow, {});
+    for (const options of [runner, chat]) expect(options.additionalDirectories ?? []).not.toContain(orgSkillsRoot(cfg.claudeDir));
+    expect(runner.additionalDirectories).toEqual([]);
+    expect(runner.hooks?.PreToolUse).toEqual([threads]);
+  });
+
+  test('Claude Code keeps tool descriptions up to 10,000 characters, so the skill list is not cut at 2,048, unless the box chose a value', () => {
+    expect(runnerEnv({}).CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH).toBe('10000');
+    expect(chatEnv({}).CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH).toBe('10000');
+    expect(runnerEnv({ CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH: '4000' }).CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH).toBe('4000');
+    expect(chatEnv({ CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH: '4000' }).CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH).toBe('4000');
+  });
+});
+
 describe('the session thinks with the one model the Gateway page picked', () => {
-  const tools: MetroTools = { config: { type: 'sdk', name: 'metro', instance: null as never }, readOnly: () => false, changed: () => undefined };
+  const tools: MetroTools = { config: { type: 'sdk', name: 'metro', instance: null as never }, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined };
   const base = { METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent', PATH: '/usr/bin' };
   const allow = (): Promise<{ behavior: 'deny'; message: string }> => Promise.resolve({ behavior: 'deny', message: 'no' });
 

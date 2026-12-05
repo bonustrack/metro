@@ -3,6 +3,7 @@ import type { HookCallback, Options, SDKMessage, SDKUserMessage, SlashCommand } 
 const CONNECTOR_CALL = 'mcp__metro__tool_call';
 import type { ChatPart } from '@metro-labs/core/chat';
 import { ChatSession, singleReply, type SessionLine } from '../src/chat-session.ts';
+import type { SkillLoader } from '../src/chat-skill-load.ts';
 import { runnerConfig } from '../src/config.ts';
 import type { OpenSession } from '../src/runner.ts';
 
@@ -106,7 +107,7 @@ async function until(check: () => boolean, what: string): Promise<void> {
 
 type Done = Extract<SessionLine, { t: 'done' }>;
 
-function harness(timing: Record<string, number> = {}, first = 'Move the tracker please', commands: SlashCommand[] = []) {
+function harness(timing: Record<string, number> = {}, first = 'Move the tracker please', commands: SlashCommand[] = [], load: SkillLoader = () => Promise.resolve(null)) {
   const out: SessionLine[] = [];
   let fake: FakeSession | null = null;
   let opened: Options | null = null;
@@ -122,7 +123,7 @@ function harness(timing: Record<string, number> = {}, first = 'Move the tracker 
     if (hook === undefined) throw new Error(`no hook for ${tool}`);
     return hook({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { prompt: 'p' }, tool_use_id: id, session_id: 's', transcript_path: '', cwd: '', ...(agent === undefined ? {} : { agent_id: agent }) } as never, id, { signal });
   };
-  const session = new ChatSession((line) => out.push(line), open, { quietMs: 20, noticeMs: 60, ...timing });
+  const session = new ChatSession((line) => out.push(line), open, { quietMs: 20, noticeMs: 60, ...timing }, load);
   const running = session.run(cfg, ask('m1', first));
   const ready = async (): Promise<FakeSession> => {
     await until(() => fake !== null && fake.inputs.length > 0, 'the first message');
@@ -466,6 +467,31 @@ describe('a message that starts with one of the agent\'s skills', () => {
     h.session.turn(ask('m3', '/fresh start'));
     await until(() => s.inputs.length === 3, 'the third message');
     expect(s.inputs[2]?.message.content).toEqual([{ type: 'text', text: tag('/fresh start') }, { type: 'text', text: '/fresh start' }]);
+    h.session.end();
+    await h.running;
+  });
+
+  test('an organization skill, which Claude Code does not know, is loaded by Metro with the skill tool and comes after the tag, on the first message and on later ones', async () => {
+    const loads: [string, string][] = [];
+    const load: SkillLoader = (name, args) => {
+      loads.push([name, args]);
+      return Promise.resolve(name === 'report' ? `Skill report, revision 2, from metro.box.\n\nWrite the report for ${args}.` : null);
+    };
+    const h = harness({}, '/report Q3 sales', [skill('hello')], load);
+    const s = await h.ready();
+    const loaded = 'Metro loaded the skill report of your organization with the skill tool, because the person asked for /report:\n\nSkill report, revision 2, from metro.box.\n\nWrite the report for Q3 sales.';
+    expect(s.inputs[0]?.message.content).toEqual([{ type: 'text', text: tag('/report Q3 sales') }, { type: 'text', text: loaded }]);
+    s.turn(0, text('Here is the report.'));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    h.session.turn(ask('m2', '/nosuch thing'));
+    await until(() => s.inputs.length === 2, 'the second message');
+    expect(s.inputs[1]?.message.content).toBe(tag('/nosuch thing'));
+    s.turn(1, text('Done.'));
+    await until(() => h.done('m2') !== undefined, 'the second reply');
+    h.session.turn(ask('m3', '/hello there'));
+    await until(() => s.inputs.length === 3, 'the third message');
+    expect(s.inputs[2]?.message.content).toEqual([{ type: 'text', text: tag('/hello there') }, { type: 'text', text: '/hello there' }]);
+    expect(loads).toEqual([['report', 'Q3 sales'], ['nosuch', 'thing']]);
     h.session.end();
     await h.running;
   });

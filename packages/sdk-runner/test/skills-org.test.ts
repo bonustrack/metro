@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { orgSkillsRoot, skillGeneration, skillSetHash, type SkillActivation, type SkillGeneration } from '@metro-labs/core/skill-source';
-import { skillDirectories } from '../src/skill-roots.js';
 import { SkillsRefresh } from '../src/skills.js';
 import { currentSkills } from '../src/skills-files.js';
 import { until } from './skills-helper.js';
@@ -109,13 +108,6 @@ test('a failed reload of an organization set restores the previous one', async (
   await until(() => !skills.busy && activation(f.root).problem !== null);
   expect(activation(f.root).generation).toBe(first.id);
   expect(currentSkills(f.root)).toBe(before);
-});
-
-test('the organization folder is the only skill root, even while an old GitHub folder is still on disk', () => {
-  const f = fixture();
-  expect(skillDirectories(f.claude)).toEqual([orgSkillsRoot(f.claude)]);
-  mkdirSync(join(f.claude, 'metro-github', '.claude', 'skills'), { recursive: true });
-  expect(skillDirectories(f.claude)).toEqual([orgSkillsRoot(f.claude)]);
 });
 
 test('a GitHub generation, which names no release, is refused and keeps what is loaded', async () => {

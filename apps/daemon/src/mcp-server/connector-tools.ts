@@ -1,10 +1,12 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
+import { SKILL_FILE_TOOL, SKILL_TOOL } from '@metro-labs/core/skill-use';
 import { TOOL_CALL, TOOL_SEARCH } from '@metro-labs/http/mcp-server-protocol';
 import { mcpServerTools, type McpServerTool } from '@metro-labs/http/mcp-server-tools';
 import { askServer, type ServerAnswer, type ServerDeps } from './rpc.js';
 
-export const CONNECTOR_TOOLS: ReadonlySet<string> = new Set([TOOL_SEARCH, TOOL_CALL]);
+export const SKILL_TOOLS: ReadonlySet<string> = new Set([SKILL_TOOL, SKILL_FILE_TOOL]);
+export const SERVER_TOOLS: ReadonlySet<string> = new Set([TOOL_SEARCH, TOOL_CALL, ...SKILL_TOOLS]);
 
 export const CALL_TIMEOUT_MS = 120_000;
 const LIST_TIMEOUT_MS = 15_000;
@@ -46,11 +48,22 @@ function toolOf(raw: unknown, fallback: McpServerTool): McpServerTool | null {
   };
 }
 
+function skillToolOf(raw: unknown): McpServerTool[] {
+  if (!isRecord(raw) || typeof raw.name !== 'string' || typeof raw.description !== 'string' || !isRecord(raw.inputSchema)) return [];
+  const title = typeof raw.title === 'string' ? raw.title : raw.name;
+  const annotations = isRecord(raw.annotations) ? raw.annotations : {};
+  return [{ name: raw.name, title, description: raw.description, inputSchema: raw.inputSchema, annotations, ...(isRecord(raw._meta) ? { _meta: raw._meta } : {}) }];
+}
+
 function servedTools(result: unknown): McpServerTool[] | null {
   const tools: unknown[] = isRecord(result) && Array.isArray(result.tools) ? result.tools : [];
-  const picked = FALLBACK.map((fallback) => toolOf(tools.find((tool) => isRecord(tool) && tool.name === fallback.name), fallback));
-  return picked.every((tool): tool is McpServerTool => tool !== null) ? picked : null;
+  const named = (name: string): unknown => tools.find((tool) => isRecord(tool) && tool.name === name);
+  const picked = FALLBACK.map((fallback) => toolOf(named(fallback.name), fallback));
+  if (!picked.every((tool): tool is McpServerTool => tool !== null)) return null;
+  return [...picked, ...[...SKILL_TOOLS].flatMap((name) => skillToolOf(named(name)))];
 }
+
+export const servedTool = (name: string): boolean => current.some((tool) => tool.name === name);
 
 function changed(): void {
   for (const listener of listeners)
@@ -95,7 +108,7 @@ export function watchConnectorTools(everyMs = REFRESH_MS): () => void {
   };
 }
 
-const errorResult = (text: string): ConnectorResult => ({ content: [{ type: 'text', text }], isError: true });
+export const errorResult = (text: string): ConnectorResult => ({ content: [{ type: 'text', text }], isError: true });
 
 function resultOf(name: string, answer: ServerAnswer): ConnectorResult {
   if (answer.ok) {

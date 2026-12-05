@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type { SkillThread, SkillUseBy } from '@metro-labs/http/mcp-server-protocol';
+import type { SkillThread, SkillUseBy } from '@metro-labs/core/skill-use';
 import { bigint, bigserial, boolean, index, integer, pgTable, primaryKey, real, smallint, text, uniqueIndex } from 'drizzle-orm/pg-core';
 
 export const organizations = pgTable(

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AGENT_VIEW_OFF, agentKey, cacheTtlEnv, claudeSignedIn, compactWindowEnv, credentialEnv, gatewayEnv, keepInSession, pinnedBy, rmPromptEnv, servingDaemon, toolSearchEnv } from '../src/claude-env.ts';
+import { AGENT_VIEW_OFF, agentKey, cacheTtlEnv, claudeSignedIn, compactWindowEnv, credentialEnv, descriptionLengthEnv, gatewayEnv, keepInSession, pinnedBy, rmPromptEnv, servingDaemon, toolSearchEnv } from '../src/claude-env.ts';
 
 describe('inference goes through the daemon gateway', () => {
   const base = { PATH: '/usr/bin', HOME: '/home/less' };
@@ -103,6 +103,14 @@ describe("Claude Code's auto-compact window", () => {
     expect(compactWindowEnv({ HOME: '/h' })).toEqual({ HOME: '/h', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200k' });
     const chosen = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: 'auto' };
     expect(compactWindowEnv(chosen)).toBe(chosen);
+  });
+});
+
+describe("Claude Code's cut of MCP tool descriptions", () => {
+  test('is 10,000 characters, so the skill tool lists every organization skill instead of stopping at 2,048, unless the user chose a value', () => {
+    expect(descriptionLengthEnv({ HOME: '/h' })).toEqual({ HOME: '/h', CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH: '10000' });
+    const chosen = { HOME: '/h', CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH: '4000' };
+    expect(descriptionLengthEnv(chosen)).toBe(chosen);
   });
 });
 

@@ -8,7 +8,8 @@ import { ChatAskers, type CallLine } from './chat-askers.js';
 import { TurnInput } from './chat-input.js';
 import { ChatHeaders, type ChatChoice } from './chat-headers.js';
 import { covers, NO_ANSWER, outcomeOf, Reply, type Outcome, type Revision, type Tagged } from './chat-reply.js';
-import { requestContent, type ChatRequest, type TurnRequest } from './chat-request.js';
+import { turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
+import { skillLoader, type SkillLoader } from './chat-skill-load.js';
 import { NO_SKILLS, sessionSkills, skillNamesOf, type SkillNames } from './chat-skills.js';
 import { chatOptions, kept } from './chat-turn.js';
 import { SessionTimers, type SessionTiming } from './chat-timers.js';
@@ -80,8 +81,9 @@ export class ChatSession {
   private shownWorkers = '[]';
   private skills: SkillNames = NO_SKILLS;
   private headers: ChatHeaders | null = null;
+  private load: SkillLoader = () => Promise.resolve(null);
 
-  constructor(private readonly out: (line: SessionLine) => void, private readonly open: OpenSession = query, timing?: Partial<SessionTiming>) {
+  constructor(private readonly out: (line: SessionLine) => void, private readonly open: OpenSession = query, timing?: Partial<SessionTiming>, private readonly loader?: SkillLoader) {
     this.book = new WorkBook(() => { this.workersChanged(); });
     this.askers = new ChatAskers(() => (this.claimed ?? this.asking)?.owners ?? [], (line) => { this.out(line); });
     this.timers = new SessionTimers(timing, { quiet: () => { this.quietCheck(); }, overtime: (task, note) => { this.overtime(task, note); } });
@@ -92,6 +94,7 @@ export class ChatSession {
     this.input = new TurnInput();
     this.asking = first;
     this.headers = new ChatHeaders(process.env.ANTHROPIC_CUSTOM_HEADERS, request);
+    this.load = this.loader ?? skillLoader(cfg.mcpUrl, cfg.key);
     const options = chatOptions(cfg, kept(cfg.claudeDir, cfg.cwd, request.resume), this.canUseTool, this.headers.env(process.env), chatServer(this.share, homedir()), live, live ? this.askers : null);
     const session = this.open({ prompt: this.input, options });
     this.session = session;
@@ -154,7 +157,10 @@ export class ChatSession {
     sessionSkills(session)
       .then((skills) => {
         this.skills = skills;
-        if (!this.closed) this.input?.push(this.message(requestContent(request, skills), reply));
+        return turnContent(request, skills, this.load);
+      })
+      .then((content) => {
+        if (!this.closed) this.input?.push(this.message(content, reply));
       })
       .catch((err: unknown) => {
         log.warn({ err: errMsg(err) }, 'chat: the first message could not be handed to the session');
@@ -283,12 +289,15 @@ export class ChatSession {
     if (request === undefined) return;
     const reply = this.turnReply(request.id);
     this.asking = reply;
-    const content = requestContent(request, this.skills);
-    const push = (): void => { this.input?.push(this.message(content, reply)); };
-    this.switched(request).then(push, (err: unknown) => {
+    const switched = this.switched(request).catch((err: unknown) => {
       log.warn({ err: errMsg(err) }, 'chat: the model or effort picked for this message could not be applied, so the last one stays');
-      push();
     });
+    Promise.all([turnContent(request, this.skills, this.load), switched])
+      .then(([content]) => { this.input?.push(this.message(content, reply)); })
+      .catch((err: unknown) => {
+        log.warn({ err: errMsg(err) }, 'chat: a message could not be handed to the session');
+        this.shutdown(clip(errMsg(err), CHAT_ERROR_MAX));
+      });
   }
 
   private switched(choice: ChatChoice): Promise<void> {

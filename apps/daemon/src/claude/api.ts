@@ -3,7 +3,7 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { apiFailure, apiSession, requireAdmin, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
 import { ApiError } from '@metro-labs/http/api-error';
 import { isRecord } from '@metro-labs/core/is-record';
-import { orgSkills, type OrgSkills, type OrgSkillsView } from './org-skills.js';
+import type { OrgSkills, OrgSkillsView } from './org-skills.js';
 import { listClaudeSettings, SETTINGS_MAX, writeClaudeSettings } from './settings.js';
 import { listClaudeSkills } from './skills.js';
 import { setupAnswer, type SetupApiDeps } from './setup-api.js';
@@ -150,19 +150,15 @@ const SINGLETONS: Record<string, (req: IncomingMessage, deps: ClaudeApiDeps) => 
   [SETUP]: setupAnswer,
 };
 
-const NO_ORG: OrgSkillsView = { set: null, skills: [], loadedAt: null, problem: null, imported: null };
-
-async function orgSync(org: ClaudeApiDeps['orgSkills']): Promise<{ org: OrgSkillsView }> {
+async function orgSync(org: ClaudeApiDeps['orgSkills']): Promise<{ org: OrgSkillsView | null }> {
   await org?.requested();
-  return { org: org?.view() ?? NO_ORG };
+  return { org: org?.view() ?? null };
 }
-
-const orgOf = (deps: ClaudeApiDeps): ClaudeApiDeps['orgSkills'] => deps.orgSkills ?? orgSkills() ?? undefined;
 
 function skillsAnswer(req: IncomingMessage, path: string, dir: string, deps: ClaudeApiDeps): unknown {
   const segments = parts(path);
-  if (req.method === 'GET' && segments.length === 1) return { skills: listClaudeSkills(dir), org: orgOf(deps)?.view() ?? NO_ORG };
-  if (req.method === 'POST' && segments.length === 2 && segments[1] === 'sync') return orgSync(orgOf(deps));
+  if (req.method === 'GET' && segments.length === 1) return { skills: listClaudeSkills(dir), org: deps.orgSkills?.view() ?? null };
+  if (req.method === 'POST' && segments.length === 2 && segments[1] === 'sync') return orgSync(deps.orgSkills);
   throw new ApiError('no such route', 404);
 }
 

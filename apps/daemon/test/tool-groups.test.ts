@@ -28,6 +28,13 @@ describe('tool groups', () => {
     expect(tools.find((t) => t.name === 'memory_write')?.annotations).toEqual({ readOnlyHint: false, destructiveHint: false });
   });
 
+  test('the skill tools mcp.metro.box serves are read tools with no channel rule, declared before the server lists them', () => {
+    for (const name of ['skill', 'skill_file']) {
+      expect(declaredGroup(name)).toBe('read');
+      expect(UNGATED.has(name)).toBe(true);
+    }
+  });
+
   test('an unknown tool counts as write', () => {
     expect(toolGroupOf('a_tool_nobody_declared')).toBe('write');
   });

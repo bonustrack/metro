@@ -402,6 +402,14 @@ in one reply; that batching is gone for boxes with the live session.
   and a `/skill` that is not the last of the messages sent together. A box from before this change
   reads `/skill` as text in the tag: the agent may still run the skill with its Skill tool, but nothing
   makes it, and never one marked `disable-model-invocation`.
+  **Organization skills since 2026-12-05** (step 3 of `docs/SKILLS-OVER-MCP.md`): they are no longer
+  on disk, so Claude Code does not list them; a last message starting with `/<name>` that Claude Code
+  does not know and that is shaped like a skill name is loaded by the chat itself with the `skill`
+  tool (the rest of the line as `arguments`, counted as asked by a person in a chat, `turnContent`,
+  `chat-skill-load.ts`), and its text follows the tags as one more block starting `Metro loaded the
+  skill <name> of your organization with the skill tool`. With no such skill the message stays text.
+  Until the page reads the agent's skills from api.metro.box, the composer's `/` list on a box of this
+  version shows only the box's own skills (the box answers `org: null`).
 - **Each reply answers its own person** (2026-12-03, Emma; `ChatSession` in `chat-session.ts`, `Reply`
   in `chat-reply.ts`). The runner pushes one person's message at a time into the SDK input, only when
   Claude Code runs no turn, and follows which reply each turn belongs to: the turn whose
