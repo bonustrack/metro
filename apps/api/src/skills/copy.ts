@@ -6,10 +6,11 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { sealBytes } from '@metro-labs/connectors/secrets';
 import type { Database } from '../db/client.js';
 import { blobSizes, lockSkills, skillsUsage, type SealedBlob } from '../db/skill-blobs.js';
-import { insertSkill, listSkillRows, revisionFiles, type FileRow, type SkillRecord } from '../db/skills.js';
+import { openSkillBlob, revisionFiles, type FileRow } from '@metro-labs/connectors/db/skills';
+import { insertSkill, listSkillRows, type SkillRecord } from '../db/skills.js';
 import { copyDestination, requireAdminOfBoth, type CopyMemberships } from '../organization-copy.js';
 import { admin, limitsOf, sealKey, type Caller, type SkillsDeps } from './model.js';
-import { checked, commitRevision, openBlob, type Writer } from './revise.js';
+import { checked, commitRevision, type Writer } from './revise.js';
 
 export const COPY_SKILLS_MAX = 200;
 
@@ -75,7 +76,7 @@ async function checkRoom(tx: Database, writer: Writer, planned: readonly Planned
 
 async function readSource(tx: Database, key: Buffer, owner: string, sha256: string): Promise<Buffer> {
   try {
-    return await openBlob(tx, key, owner, sha256);
+    return await openSkillBlob(tx, key, owner, sha256);
   } catch (err) {
     if (err instanceof ApiError && err.status >= 500) throw new ApiError('A file of this skill could not be read, so it was not copied.', 409);
     throw err;

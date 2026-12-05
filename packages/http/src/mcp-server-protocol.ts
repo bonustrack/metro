@@ -16,12 +16,16 @@ const MCP_QUERY_MAX = 500;
 export const MCP_APPROVAL_WAIT_MS = 25_000;
 export const TOOL_SEARCH = 'tool_search';
 export const TOOL_CALL = 'tool_call';
+export const SKILL_TOOL = 'skill';
+export const SKILL_FILE_TOOL = 'skill_file';
 export const TOOL_CALL_EXAMPLE = '{"calls":[{"tool":"notion.search","arguments":{"query":"roadmap"}}]}';
 
 const EXPECTED = ` Expected: ${TOOL_CALL_EXAMPLE}, with names as tool_search returns them.`;
 export const MCP_TOKEN_RE = /^mcp_[A-Za-z0-9_-]{43}$/;
 export const MCP_CHAT_META = 'box.metro/chat';
 export const MCP_APPROVALS_META = 'box.metro/approvals';
+export const MCP_THREAD_META = 'box.metro/thread';
+export const MCP_BY_META = 'box.metro/by';
 export const CHAT_ASKERS_MAX = 20;
 
 export type McpErrorCode = 'blocked' | 'needs_approval' | 'denied' | 'not_found' | 'signin' | 'unavailable' | 'vendor_error' | 'invalid';
@@ -209,4 +213,59 @@ function connectorEventOf(raw: unknown): McpConnectorEvent | null {
 export function mcpInboxOf(raw: unknown): McpConnectorEvent[] {
   if (!isRecord(raw) || !Array.isArray(raw.events)) throw new Error('Mcp sent an unreadable event list.');
   return raw.events.map(connectorEventOf).filter((event): event is McpConnectorEvent => event !== null);
+}
+
+export type SkillThread = 'main' | 'worker' | 'chat';
+export type SkillUseBy = 'model' | 'person';
+
+const SKILL_THREADS: readonly SkillThread[] = ['main', 'worker', 'chat'];
+const SKILL_USERS: readonly SkillUseBy[] = ['model', 'person'];
+const SKILL_NAME_MAX = 64;
+const SKILL_PATH_MAX = 240;
+const SKILL_REVISION_MAX = 2_147_483_647;
+export const SKILL_ARGUMENTS_MAX = 20_000;
+
+export interface SkillRequest {
+  name: string;
+  arguments?: string;
+}
+
+export interface SkillFileRequest {
+  name: string;
+  path: string;
+  revision?: number;
+}
+
+export interface SkillUseMeta {
+  thread: SkillThread | null;
+  by: SkillUseBy;
+}
+
+function skillNameOf(raw: unknown, tool: string): string {
+  if (typeof raw !== 'string' || raw === '' || raw.length > SKILL_NAME_MAX) throw new Error(`${tool} needs "name", the name of one of this agent's skills (1 to ${String(SKILL_NAME_MAX)} characters).`);
+  return raw;
+}
+
+export function skillRequestOf(raw: unknown): SkillRequest {
+  const input = isRecord(raw) ? raw : {};
+  const name = skillNameOf(input.name, SKILL_TOOL);
+  if (input.arguments === undefined) return { name };
+  if (typeof input.arguments !== 'string' || input.arguments.length > SKILL_ARGUMENTS_MAX) throw new Error(`arguments must be text of at most ${String(SKILL_ARGUMENTS_MAX)} characters.`);
+  return { name, arguments: input.arguments };
+}
+
+export function skillFileRequestOf(raw: unknown): SkillFileRequest {
+  const input = isRecord(raw) ? raw : {};
+  const name = skillNameOf(input.name, SKILL_FILE_TOOL);
+  if (typeof input.path !== 'string' || input.path === '' || input.path.length > SKILL_PATH_MAX) throw new Error(`${SKILL_FILE_TOOL} needs "path", a file path of the skill as the skill tool lists it (1 to ${String(SKILL_PATH_MAX)} characters).`);
+  if (input.revision === undefined) return { name, path: input.path };
+  if (typeof input.revision !== 'number' || !Number.isInteger(input.revision) || input.revision < 1 || input.revision > SKILL_REVISION_MAX) throw new Error('revision must be the revision number the skill tool answered.');
+  return { name, path: input.path, revision: input.revision };
+}
+
+export function skillUseOf(params: unknown): SkillUseMeta {
+  const meta = isRecord(params) && isRecord(params._meta) ? params._meta : {};
+  const thread = SKILL_THREADS.find((value) => value === meta[MCP_THREAD_META]) ?? null;
+  const by = SKILL_USERS.find((value) => value === meta[MCP_BY_META]) ?? 'model';
+  return { thread, by };
 }

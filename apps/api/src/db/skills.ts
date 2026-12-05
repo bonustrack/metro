@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, getTableColumns, inArray, ne, notInArray, sql } from 'drizzle-orm';
+import type { FileRow } from '@metro-labs/connectors/db/skills';
 import type { Database } from './client.js';
 import { agents, skillAgents, skillFiles, skillRevisions, skills } from './schema.js';
 
@@ -8,13 +9,6 @@ export type SkillOrigin = SkillRecord['origin'];
 export interface SkillListRow extends SkillRecord {
   size: number;
   updatedBy: string | null;
-}
-
-export interface FileRow {
-  path: string;
-  sha256: string;
-  size: number;
-  executable: boolean;
 }
 
 export interface RevisionRow {
@@ -65,14 +59,6 @@ export async function skillNamed(db: Database, owner: string, name: string): Pro
   return rows[0] ?? null;
 }
 
-export async function revisionFiles(db: Database, skill: string, revision: number): Promise<FileRow[]> {
-  return db
-    .select({ path: skillFiles.path, sha256: skillFiles.sha256, size: skillFiles.size, executable: skillFiles.executable })
-    .from(skillFiles)
-    .where(and(eq(skillFiles.skill, skill), eq(skillFiles.revision, revision)))
-    .orderBy(asc(skillFiles.path));
-}
-
 const revisionColumns = { revision: skillRevisions.revision, size: skillRevisions.size, createdBy: skillRevisions.createdBy, createdAt: skillRevisions.createdAt };
 
 export async function revisionOf(db: Database, skill: string, revision: number): Promise<RevisionRow | null> {
@@ -116,15 +102,6 @@ export async function deleteSkillRows(db: Database, owner: string, ids: readonly
   const shas = await db.selectDistinct({ sha256: skillFiles.sha256 }).from(skillFiles).innerJoin(skills, eq(skills.id, skillFiles.skill)).where(and(eq(skills.owner, owner), inArray(skills.id, [...ids])));
   await db.delete(skills).where(and(eq(skills.owner, owner), inArray(skills.id, [...ids])));
   return shas.map((row) => row.sha256);
-}
-
-export async function agentSkillIds(db: Database, owner: string, agent: string): Promise<string[]> {
-  const rows = await db
-    .select({ skill: skillAgents.skill })
-    .from(skillAgents)
-    .innerJoin(skills, and(eq(skills.id, skillAgents.skill), eq(skills.owner, owner)))
-    .where(eq(skillAgents.agent, agent));
-  return rows.map((row) => row.skill);
 }
 
 export async function agentLoads(db: Database, owner: string, ids: readonly string[], except: string): Promise<Map<string, AgentLoad>> {

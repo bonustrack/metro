@@ -8,6 +8,7 @@ import { copySkills, type SkillsCopyDeps } from './copy.js';
 import type { Caller } from './model.js';
 import { agentSkills, downloadFile, listSkills, RawFile, readRevision, readSkill } from './read.js';
 import { addSource, listSources, removeSource, syncSourceNow, updateSource } from './sources.js';
+import { skillUsage, usageOverview } from './usage.js';
 import { createSkill, deleteSkill, restoreSkill, reviseSkill, setSkillAgents, uploadFile } from './write.js';
 
 const ID = '([A-Za-z0-9_-]{11})';
@@ -48,6 +49,14 @@ const ROUTES: Route[] = [
   {
     path: /^\/api\/skills\/copy$/,
     methods: { POST: async (deps, caller, _p, req) => copySkills(deps, caller, await small(req)) },
+  },
+  {
+    path: /^\/api\/skills\/usage$/,
+    methods: { GET: (deps, caller, _p, req) => usageOverview(deps, caller, query(req, 'days')) },
+  },
+  {
+    path: new RegExp(`^/api/skills/${ID}/usage$`),
+    methods: { GET: (deps, caller, [id = ''], req) => skillUsage(deps, caller, id, query(req, 'days')) },
   },
   {
     path: new RegExp(`^/api/skills/${ID}$`),

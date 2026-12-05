@@ -41,11 +41,6 @@ export async function touchBlob(db: Database, owner: string, sha256: string, now
   await db.update(skillBlobs).set({ createdAt: now }).where(and(eq(skillBlobs.owner, owner), eq(skillBlobs.sha256, sha256)));
 }
 
-export async function blobBody(db: Database, owner: string, sha256: string): Promise<string | null> {
-  const rows = await db.select({ body: skillBlobs.body }).from(skillBlobs).where(and(eq(skillBlobs.owner, owner), eq(skillBlobs.sha256, sha256)));
-  return rows[0]?.body ?? null;
-}
-
 export async function dropUnnamedBlobs(db: Database, owner: string, shas: readonly string[]): Promise<number> {
   if (shas.length === 0) return 0;
   const gone = await db

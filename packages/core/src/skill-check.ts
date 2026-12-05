@@ -100,5 +100,25 @@ export function checkSkill(name: string, files: readonly SkillCheckFile[], manif
 
 const FRONT_MATTER = /^(---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/;
 
+export interface SkillDocument {
+  meta: Record<string, unknown>;
+  body: string;
+}
+
+function yamlRecord(text: string): Record<string, unknown> {
+  try {
+    const meta: unknown = Bun.YAML.parse(text);
+    return isRecord(meta) ? meta : {};
+  } catch {
+    return {};
+  }
+}
+
+export function skillDocument(text: string): SkillDocument {
+  const match = FRONT_MATTER.exec(text);
+  if (match === null) return { meta: {}, body: text };
+  return { meta: yamlRecord(match[2] ?? ''), body: text.slice(match[0].length) };
+}
+
 export const withSkillName = (text: string, name: string): string =>
   text.replace(FRONT_MATTER, (_all: string, open: string, head: string, close: string) => `${open}${head.replace(/^name:.*$/m, `name: ${name}`)}${close}`);

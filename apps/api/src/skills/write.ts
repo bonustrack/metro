@@ -8,11 +8,12 @@ import { readBodyBytes } from '@metro-labs/http/api-http';
 import { sealBytes } from '@metro-labs/connectors/secrets';
 import type { Database } from '../db/client.js';
 import { blobSizes, dropUnnamedBlobs, lockSkills, touchBlob } from '../db/skill-blobs.js';
-import { agentLoads, deleteSkillRows, insertSkill, ownedAgents, revisionFiles, setSkillAgentRows, skillAgentIds, skillNamed, skillOf, type SkillRecord } from '../db/skills.js';
+import { openSkillBlob, revisionFiles } from '@metro-labs/connectors/db/skills';
+import { agentLoads, deleteSkillRows, insertSkill, ownedAgents, setSkillAgentRows, skillAgentIds, skillNamed, skillOf, type SkillRecord } from '../db/skills.js';
 import { filesInput, sha256Of, starterSkill, type FileInput } from './files.js';
 import { admin, limitsOf, noSkill, readOnly, sealKey, type Caller, type SkillRow, type SkillsDeps } from './model.js';
 import { foundSkill, skillView } from './read.js';
-import { addBlobs, checked, checkLoads, commitRevision, draftOf, openBlob, type Writer } from './revise.js';
+import { addBlobs, checked, checkLoads, commitRevision, draftOf, type Writer } from './revise.js';
 
 const AGENTS_MAX = 1000;
 
@@ -79,7 +80,7 @@ export async function restoreSkill(deps: SkillsDeps, caller: Caller, rawId: stri
   const files = await revisionFiles(deps.db(), skill.id, revisionOf(fieldOf(body, 'revision'), 'revision'));
   const root = files.find((file) => file.path === SKILL_MD);
   if (root === undefined) throw new ApiError('no such revision', 404);
-  const { description } = checked(skill.name, files, await openBlob(deps.db(), key, caller.owner, root.sha256));
+  const { description } = checked(skill.name, files, await openSkillBlob(deps.db(), key, caller.owner, root.sha256));
   const writer = writerOf(deps, caller);
   await deps.db().transaction(async (tx) => {
     await commitRevision(tx, writer, await lockedSkill(tx, caller.owner, skill.id), { description, files, blobs: [] });

@@ -61,6 +61,7 @@ const COUNTS = {
   agent_nonces: 1,
   mcp_approvals: 1,
   mcp_calls: 1,
+  skill_uses: 1,
   model_connections: 1,
   model_routes: 2,
   model_hosts: 1,

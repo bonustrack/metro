@@ -1,9 +1,8 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { SKILL_HASH, skillSetHash } from '@metro-labs/core/skill-source';
 import { ApiError } from '@metro-labs/http/api-error';
-import { agentSkillIds, listSkillRows, revisionFiles, type FileRow } from '../db/skills.js';
+import { agentSkills, openSkillBlob, revisionFiles, type FileRow } from '@metro-labs/connectors/db/skills';
 import { sealKey, type SkillsDeps } from './model.js';
-import { openBlob } from './revise.js';
 
 export interface DeliveredFile {
   path: string;
@@ -31,7 +30,7 @@ export function haveOf(body: unknown): string | null {
 
 export async function agentSkillSet(deps: SkillsDeps, owner: string, agent: string, have: string | null): Promise<DeliveredSet> {
   const db = deps.db();
-  const rows = await listSkillRows(db, owner, await agentSkillIds(db, owner, agent));
+  const rows = await agentSkills(db, owner, agent);
   const listed: { name: string; description: string; revision: number; files: FileRow[] }[] = [];
   for (const row of rows) listed.push({ name: row.name, description: row.description, revision: row.revision, files: await revisionFiles(db, row.id, row.revision) });
   const set = skillSetHash(listed);
@@ -40,7 +39,7 @@ export async function agentSkillSet(deps: SkillsDeps, owner: string, agent: stri
   const skills: DeliveredSkill[] = [];
   for (const skill of listed) {
     const files: DeliveredFile[] = [];
-    for (const file of skill.files) files.push({ ...file, base64: (await openBlob(db, key, owner, file.sha256)).toString('base64') });
+    for (const file of skill.files) files.push({ ...file, base64: (await openSkillBlob(db, key, owner, file.sha256)).toString('base64') });
     skills.push({ ...skill, files });
   }
   return { set, skills };

@@ -1,0 +1,67 @@
+import { describe, expect, test } from 'bun:test';
+import { skillFileRequestOf, skillRequestOf, skillUseOf } from '../src/mcp-server-protocol.ts';
+import { SKILL_LISTING_MAX, skillListing, skillTools } from '../src/mcp-server-tools.ts';
+
+const skill = (i: number, description: string): { name: string; description: string } => ({ name: `skill-number-${String(i).padStart(2, '0')}`, description });
+
+describe('the two skill tools', () => {
+  test('are skill and skill_file, both read-only, and skill is always loaded', () => {
+    const [load, file] = skillTools([{ name: 'report', description: 'Write the weekly report.' }]);
+    expect([load?.name, file?.name]).toEqual(['skill', 'skill_file']);
+    expect(load?._meta).toEqual({ 'anthropic/alwaysLoad': true });
+    expect(file?._meta).toBeUndefined();
+    for (const tool of [load, file]) expect(tool?.annotations).toMatchObject({ readOnlyHint: true, openWorldHint: false });
+    expect(load?.description).toContain("This agent's skills:\nreport: Write the weekly report.");
+    expect(load?.description).toContain('save a script to a file before you run it');
+    expect(file?.inputSchema).toMatchObject({ required: ['name', 'path'], properties: { revision: { type: 'integer' } } });
+  });
+
+  test('say so when no skill is listed for the model', () => {
+    expect(skillTools([])[0]?.description).toContain('No skill of this agent is listed here; a person may still ask for one by name.');
+  });
+});
+
+describe('the skill listing', () => {
+  test('keeps every description whole while they fit, on one line each', () => {
+    expect(skillListing([skill(1, 'First\n  line'), skill(2, 'Second')])).toBe('skill-number-01: First line\nskill-number-02: Second');
+  });
+
+  test('cuts the longest descriptions, never a name, to stay within about 8,000 characters', () => {
+    const skills = [...Array.from({ length: 63 }, (_, i) => skill(i, `${'Long description '.repeat(60)}end`)), skill(63, 'Short one')];
+    const listing = skillListing(skills);
+    expect(listing.length).toBeLessThanOrEqual(SKILL_LISTING_MAX);
+    expect(listing.length).toBeGreaterThan(SKILL_LISTING_MAX - 200);
+    const lines = listing.split('\n');
+    expect(lines.map((line) => line.split(':')[0])).toEqual(skills.map((one) => one.name));
+    expect(lines[0]?.endsWith('…')).toBe(true);
+    expect(lines[63]).toBe('skill-number-63: Short one');
+  });
+
+  test('keeps every name when even the names alone pass the budget', () => {
+    const skills = Array.from({ length: 64 }, (_, i) => skill(i, 'A description'));
+    expect(skillListing(skills, 100).split('\n')).toEqual(skills.map((one) => one.name));
+  });
+});
+
+describe('reading skill calls', () => {
+  test('skill takes a name and optional text arguments', () => {
+    expect(skillRequestOf({ name: 'report' })).toEqual({ name: 'report' });
+    expect(skillRequestOf({ name: 'report', arguments: 'for March' })).toEqual({ name: 'report', arguments: 'for March' });
+    expect(() => skillRequestOf({})).toThrow('skill needs "name"');
+    expect(() => skillRequestOf({ name: 'report', arguments: 3 })).toThrow('arguments must be text');
+    expect(() => skillRequestOf({ name: 'x'.repeat(65) })).toThrow('skill needs "name"');
+  });
+
+  test('skill_file takes a name, a path and an optional revision number', () => {
+    expect(skillFileRequestOf({ name: 'report', path: 'scripts/run.sh' })).toEqual({ name: 'report', path: 'scripts/run.sh' });
+    expect(skillFileRequestOf({ name: 'report', path: 'a.md', revision: 3 })).toEqual({ name: 'report', path: 'a.md', revision: 3 });
+    expect(() => skillFileRequestOf({ name: 'report' })).toThrow('skill_file needs "path"');
+    for (const revision of [0, 1.5, '2', -1]) expect(() => skillFileRequestOf({ name: 'report', path: 'a.md', revision })).toThrow('revision must be');
+  });
+
+  test('the thread and who asked come from _meta, and only known values count', () => {
+    expect(skillUseOf({})).toEqual({ thread: null, by: 'model' });
+    expect(skillUseOf({ _meta: { 'box.metro/thread': 'worker', 'box.metro/by': 'person' } })).toEqual({ thread: 'worker', by: 'person' });
+    expect(skillUseOf({ _meta: { 'box.metro/thread': 'side', 'box.metro/by': 'robot' } })).toEqual({ thread: null, by: 'model' });
+  });
+});
