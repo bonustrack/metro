@@ -9,7 +9,6 @@ import { CallTiles } from '../activity/CallTiles.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group, Groups } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
-import { READABLE_WIDTH } from '../ui/sizes.js';
 import { AgentUsesRow, Dimmed, UsageTitle, UsesChart } from './UsageParts.js';
 import { queryError } from '../../lib/queries.js';
 import { everUsed, mostUsed, mostUsedLine, noUsesWords, overviewTiles, skillsWords, UNUSED_NOTE, unusedGroups, unusedLine, usesWords } from '../../lib/skill-usage.js';
@@ -21,11 +20,9 @@ const skillHref = (skill: SkillUses): string => routeHash({ kind: 'org-skill', i
 function Uses({ usage }: { usage: Usage }): ReactNode {
   if (usage.total === 0)
     return (
-      <Column maxWidth={READABLE_WIDTH}>
-        <Text size="md" color="secondary">
-          {noUsesWords(usage)}
-        </Text>
-      </Column>
+      <Text size="md" color="secondary">
+        {noUsesWords(usage)}
+      </Text>
     );
   return (
     <Column gap={32}>

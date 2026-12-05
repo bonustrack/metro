@@ -11,7 +11,7 @@ import { NameModal } from '../NameModal.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group, Groups, Rows } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
-import { Wide } from '../ui/Layout.js';
+import { Readable } from '../ui/Layout.js';
 import { ListPaneRow } from '../ui/ListPaneRow.js';
 import { PageHeader } from '../ui/PageHeader.js';
 import { PANE_GUTTER } from '../ui/sizes.js';
@@ -211,9 +211,9 @@ export function SkillsHome(): ReactNode {
   const scope = useConnectorScope();
   useDocumentTitle('Skills');
   return (
-    <Wide gap={24}>
+    <Readable gap={24}>
       <PageHeader title="Skills" subtitle={HOME_HINT} />
       <HomeBody key={scope} />
-    </Wide>
+    </Readable>
   );
 }
