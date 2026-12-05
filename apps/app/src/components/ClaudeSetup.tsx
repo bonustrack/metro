@@ -4,7 +4,7 @@ import { CheckBox } from '@stage-labs/kit/react-native/check-box';
 import { setClaudePermissionMode, setClaudePrivacy, type ClaudeSetup as Setup } from '@metro-labs/client/api/claude-box';
 import { routeHash } from '@metro-labs/client/route';
 import { queryError, refresh, useClaudeSetupQuery } from '../lib/queries.js';
-import { modeName } from '../lib/settings-values.js';
+import { modeName, retentionWords } from '../lib/settings-values.js';
 import { useTechnicalDetails } from '../lib/technical.js';
 import { useChatApprovals } from '../lib/chat-approvals.js';
 import { SystemPromptEditor } from './SystemPrompt.js';
@@ -13,7 +13,7 @@ import { Group } from './ui/Group.js';
 import { Item } from './ui/Item.js';
 import { Block, Control, NoteRow } from './settings/rows.js';
 
-const PRIVACY = 'No usage reports leave the server, and conversations are deleted after a week. Messages still reach the model.';
+const PRIVACY = 'No usage reports leave the server. Messages still reach the model.';
 const modeNote = (chat: boolean): string =>
   chat ? 'Ask first checks with you in chat before risky actions. Never ask lets it act alone.' : 'Ask first checks with you on metro.box before risky actions, with a link in the chat. Never ask lets it act alone.';
 const BEHAVIOUR_NOTE = 'A change to approvals applies after the next Stop and Start.';
@@ -88,7 +88,7 @@ function Behaviour({ setup, project }: { setup: Setup; project: string }): React
 
 function SetupState({ setup }: { setup: Setup }): ReactNode {
   const missing = missingOf(setup);
-  const note = missing.length === 0 ? `Everything Metro needs is in place. Conversations are kept ${String(setup.retentionDays ?? 7)} days.` : `Still to write: ${missing.join(', ')}. Done at the next start.`;
+  const note = missing.length === 0 ? `Everything Metro needs is in place. ${retentionWords(setup.retentionDays)}` : `Still to write: ${missing.join(', ')}. Done at the next start.`;
   return <Item title="Harness setup" subtitle={note} value={missing.length === 0 ? 'All set' : 'In progress'} valueTone={missing.length === 0 ? 'success' : 'secondary'} />;
 }
 

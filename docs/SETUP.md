@@ -20,7 +20,8 @@ once. Connectors are now two tools of the metro MCP server.
 | The `memory` skill | the daemon, at boot, from the CLI's `skills/MEMORY.md` | `~/.claude/skills/memory/SKILL.md`, shown read only on the agent's Skills page |
 | The daily memory routine | the daemon, at boot, switchable on the Harness page | the agent's crontab, shown as `memory-routine` on the Scheduled page |
 | The `worker` subagent | the daemon, at boot | `~/.claude/agents/worker.md` |
-| Privacy settings and transcript retention | the daemon, at boot, switchable on the Harness page | `~/.claude/settings.json` |
+| Privacy settings | the daemon, at boot, switchable on the Harness page | `~/.claude/settings.json` |
+| Transcript retention (kept 36500 days) | the daemon, at boot, privacy on or off | `~/.claude/settings.json` |
 | The metro MCP server (with the connector tools `tool_search` and `tool_call`), chat messages, the model route | `metro agent`, at every start | the session only |
 | The session itself | the daemon, running `metro agent` in a tmux session named `metro` | the Terminal tab |
 
@@ -207,12 +208,19 @@ On by default, switchable on the Harness page. The daemon merges into `~/.claude
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
     "CLAUDE_CODE_GB_DISK_CACHE_WHEN_TELEMETRY_OFF": "1"
   },
-  "cleanupPeriodDays": 7
+  "cleanupPeriodDays": 36500
 }
 ```
 
-Other keys in the file are kept, an existing `cleanupPeriodDays` is kept, and a file that does
-not parse is left alone. Turning privacy off removes exactly those four variables.
+Other keys in the file are kept, and a file that does not parse is left alone. Turning privacy
+off removes exactly those four variables.
+
+**Sessions are kept, privacy on or off.** `cleanupPeriodDays` is not a privacy setting: Claude
+Code deletes every transcript older than that many days (30 when the key is missing), and on
+2026-12-05 Less asked that no session be deleted on any agent. Claude Code refuses 0, so the
+daemon writes 36500 (100 years). A missing value, a value Claude Code refuses, and the 7 Metro
+itself wrote before 2026-12-05 become 36500; any other whole number of days is the owner's
+choice and stays.
 
 What stops leaving the machine: usage metrics, error reports and stack traces, session-quality
 surveys, feature-flag fetches, and update checks. What does **not** stop: prompts, file
@@ -226,8 +234,8 @@ defaults to off. The Agent SDK session does not use Claude Channels: the runner 
 channel notifications into messages itself, so chat no longer depends on any flag.
 
 **Local disk.** Claude Code writes every transcript to `~/.claude/projects/` in plaintext,
-tool results included. `cleanupPeriodDays` sweeps them after a week; `history.jsonl`, every
-prompt ever typed, is not swept by anything. Keep the volume encrypted and never sync the
+tool results included, and with the retention above nothing sweeps them; `history.jsonl`, every
+prompt ever typed, is not swept by anything either. Keep the volume encrypted and never sync the
 directory anywhere. `claude project purge <path>` removes one project's traces.
 
 ## Live messages
