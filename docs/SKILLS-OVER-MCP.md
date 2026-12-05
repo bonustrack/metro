@@ -107,6 +107,30 @@ guess in `skill-files`, all of which api.metro.box now uses too; `skill_uses` in
   `recent` is the last 50 uses whatever the range; `skills` and `agents` are sorted by uses, then
   name.
 
+## What step 2 built, and where it differs (2026-12-05)
+
+Built: the page's Skills usage (`docs/rules/APP.md`, Skills usage): the client's `api/skill-usage.ts`
+(`fetchSkillsUsage`, `fetchSkillUsage`, types that follow the two routes), the queries in
+`lib/org-skill-queries.ts`, the words and the unused groups in `lib/skill-usage.ts`, the Skills page
+(`SkillsHome` in `skills/SkillList.tsx`, `skills/SkillsUsage.tsx`, `skills/SkillsMore.tsx`), the list rows'
+usage line, and a skill's Usage section (`skills/SkillUsage.tsx`). The chart is the connector calls'
+`CallChart`, the tiles `CallTiles`.
+
+- **The list rows always count 30 days** ("12 uses in 30 days · 2 d ago", "Last used <date>", "Never
+  used"), whatever the switch on the page shows, so a row never changes when the range does. The page's
+  switch starts on 30 days too, so the page and the rows read the same answer at first.
+- **Unused never counts time before uses were counted**: a skill never used is quiet since it was added,
+  but never since before 2026-12-05 (`USES_COUNTED_FROM`), the day `skill_uses` started. Without that,
+  every skill made before release would read Never used as soon as one other skill was loaded. A skill
+  added in the last 30 days is never listed, and the groups stay hidden until some skill was used once.
+- **The empty sentences give the date** ("Uses are counted from December 5, 2026, each time an agent loads
+  a skill through Metro.") rather than "from now on", which would turn false within days.
+- **On a phone** the overview sits under the list on the Skills tab, with GitHub sources, Copy and the
+  storage line after it; no new address. A phone row shows the skill's mark, its name and the usage line,
+  no longer its description.
+- **The GitHub sources page and the copy page are unchanged**; on a wide screen the list pane no longer
+  selects a row while one of them is open.
+
 ## The box
 
 - **The daemon forwards `skill` and `skill_file`** like `tool_search` and `tool_call`
@@ -244,7 +268,8 @@ started, the runner adds no skill root), `/name` in a metro.box chat loads an or
 
 1. **mcp.metro.box and the data**: the shared reads, `skill_uses`, the two tools, the usage
    routes. Nothing changes for boxes yet. Built on 2026-12-05, see What step 1 built.
-2. **The page**: the overview, the list counts, the skill's Usage section, the moved links.
+2. **The page**: the overview, the list counts, the skill's Usage section, the moved links. Built on
+   2026-12-05, see What step 2 built.
 3. **A box release**: forward the tools, stop loading skills from disk, `/name` in chats, the
    description limit. Measure on one box first (`bun run sdk-runner-check`). Built on 2026-12-05,
    see What step 3 built.
