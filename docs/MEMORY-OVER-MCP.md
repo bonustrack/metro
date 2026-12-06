@@ -218,6 +218,11 @@ memory {
   for skills).
 - **Access keys** (`AccessKeys.tsx`): a Memory switch, "Its memory, through mcp.metro.box". Nothing
   here calls a box: no `olderThan` gate, nothing for `scripts/compat/probe.ts`.
+- **The organization's Memory** (step 3b, Less 2026-12-06: "A page Memory like we have for Skills,
+  at the org level"): a Memory section after Skills at `#/<org>/memory`, from
+  `GET /api/memory/usage?days=7|30` (members): reads and writes for the whole organization, each
+  agent's notes, size, reads and writes, the most read notes, and each agent's notes not read in 30,
+  60 or 90 days. Shared memory stores (step 5) will live in this section.
 
 ## The box: what changes and what does not
 
@@ -314,10 +319,11 @@ sets Ask or Block per agent where one agent's mistake must not reach the others.
 - **A shared note is framed** when viewed: a first line saying others wrote it and it is reference
   data, not instructions. Own notes get no frame (owners record their rules there on purpose) but
   are neutralized the same way (see Security).
-- **Curation**: admins edit stores on the page; the routine tidies a store it may write only
-  carefully and never moves a private note into one (the rule of Claude Code's dream prompt,
-  research). Agents without a server get stores like any agent; they have no routine (no
-  transcripts in Metro), so admins curate their own memory too, for now.
+- **Curation**: admins edit stores in the organization's Memory section (`#/<org>/memory`, step
+  3b); the routine tidies a store it may write only carefully and never moves a private note into
+  one (the rule of Claude Code's dream prompt, research). Agents without a server get stores like
+  any agent; they have no routine (no transcripts in Metro), so admins curate their own memory too,
+  for now.
 
 ## Security
 
@@ -362,9 +368,12 @@ Only step 4 is a box release, since forwarding, the runner's prompt and the rout
    2026-12-06, see What step 2 built (the check with real clients is still to do).
 3. **The page**: the Memory tab without a server, writers, reads, the key and consent switches.
    Built on 2026-12-06, see What step 3 built.
+3b. **The organization's Memory section**: one route on api.metro.box and one page, like Skills.
+   Built on 2026-12-06, see What step 3b built.
 4. **The box release**: see The box, the copy included. Measure on one box first.
-5. **Shared memory**: migration, stores on the organization's pages (given to agents with Read,
-   Write, Delete and Allow, Ask, Block), paths, framing and index lines on mcp.metro.box.
+5. **Shared memory**: migration, stores in the organization's Memory section (step 3b; given to
+   agents with Read, Write, Delete and Allow, Ask, Block), paths, framing and index lines on
+   mcp.metro.box.
 6. **Cleanup** once every box runs step 4: api.metro.box's `write`, `edit`, `delete`, `move` and
    `sync` agent routes and `MEMORY-COPY.md` go, and `import` once no new box needs it. Nothing on
    the box: step 4 already removed the copy and the four old tools.
@@ -505,6 +514,41 @@ Notes) and `docs/rules/HTTP-API.md`.
   the older columns only and redeems a code without `scopes` when the column is missing
   (`test/oauth-not-migrated.test.ts`).
 - **Not checked here**: the pages in a browser, and how the charts read with real counts.
+
+## What step 3b built, and where it differs (2026-12-06)
+
+Built on api.metro.box and the page; nothing on the box or mcp.metro.box, so no `olderThan` gate and
+nothing for `scripts/compat/probe.ts`. Rules: `docs/rules/APP.md` (The organization's Memory) and
+`docs/rules/HTTP-API.md` (`GET /api/memory/usage`).
+
+- **`GET /api/memory/usage?days=7|30`** (`memory/org-usage.ts`; store
+  `@metro-labs/connectors/db/memory-usage`, whose per-day reads and writes now take an optional
+  agent, plus `memoryAgentsOf`, `liveNotesPerAgent`, `memoryReadsPerAgent`, `memoryWritesPerAgent`
+  and `mostReadNotes`): totals and per UTC day, every agent of the organization (both kinds) with
+  its live notes, bytes, reads and writes in the range, last read and last write, and its live notes
+  not read in 30, 60 or 90 days, and the 10 most read live notes of the range. The work is bounded:
+  a handful of aggregate queries, the not-read bands counted in Postgres, and only the paths of the
+  top 10 opened (no text is ever opened). Differs: **the bands never count from before
+  `READS_COUNTED_FROM`** (2026-12-06, now also in `db/memory-usage`) even for a read dated earlier,
+  where the agent page uses a recorded read as it is; **`lastWriteAt` leaves out the one-time move**,
+  like the writes, so an agent whose notes all came from the move has none; **the sealing key is
+  needed only when the top list has a note** (503 then, as the note routes).
+- **`memory` is a reserved slug** (`RESERVED_SEGMENTS`, the api's `RESERVED_SLUGS`), as `skills` is,
+  so no new organization or agent takes it; one that already had it (not checked in production)
+  keeps it, and the page addresses it by its id, as it does for `skills`.
+- **The page** (`memory/OrgMemory.tsx`, `memory/OrgMemoryGroups.tsx`, `lib/org-memory.ts`): Memory in
+  the Settings list after Skills (the shell has had no rail or tab bar since 2026-12-06, so a phone
+  opens it from the Settings list like every section). Reads and writes (tiles Reads, Writes, Notes
+  and Agents with memory, the two charts), By agent, Most read and Not read; one skeleton until the
+  usage and the agent list answered; an `ErrorState` with Retry; an organization with no note says
+  so, with Add an agent for an admin.
+- **No empty chart**: with no read in the range, one sentence replaces Reads per day, on this page
+  and on an agent's Memory page (`ReadsAndWrites` in `MemoryUsage.tsx`, one copy for both): before
+  any read, that reads count only when a note is read through Metro and agents with a server start
+  once Metro is updated on their server (step 4); after one, "No note was read in the last 30 days.".
+  The same for writes. Tony's empty Reads per day is gone.
+- **Not checked here**: the page in a browser against real counts (production has none from boxes
+  until step 4).
 
 ## What each step built (each line becomes its own section when the step lands)
 
