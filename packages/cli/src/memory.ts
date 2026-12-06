@@ -6,7 +6,8 @@ import { runChild } from './child.js';
 import { headlessEnv } from './claude-env.js';
 import { localAgent } from './local.js';
 import { takeLock } from './lock.js';
-import { memoryCaller, memoryMode, routineArgs, routineEnv, settleThroughMetro, type Called } from './memory-moved.js';
+import { memoryCaller, memoryListed, memorySetUp, routineArgs, routineEnv, type Called } from './memory-moved.js';
+import { finishedWorkstreams, settleThroughMetro } from './memory-workstreams.js';
 import { systemPrompt } from './route.js';
 import { localUrl } from './runtime.js';
 
@@ -14,7 +15,6 @@ const DAY_MS = 86_400_000;
 const TIMEOUT_MS = 50 * 60_000;
 const LOCK_STALE_MS = 2 * 60 * 60_000;
 const WINDOW_MAX_MS = 2 * DAY_MS;
-const FINISHED = /^\s*status:\s*["']?(completed|parked|abandoned)["']?\s*$/m;
 const LISTED_MAX = 60;
 const WALK_DEPTH = 4;
 
@@ -78,18 +78,18 @@ function listed(files: Transcript[]): string[] {
   return rest > 0 ? [...shown, `- and ${String(rest)} more, older (Glob lists them newest first)`] : shown;
 }
 
-const COPY_FOLDER = 'It is a read-only copy Metro keeps: read it with Read, Grep and Glob, and save every change with the memory tools (mcp__metro__memory_write, mcp__metro__memory_edit, mcp__metro__memory_move, mcp__metro__memory_delete), paths relative to that folder.';
+const MEMORY_PLACE = 'Memory: Metro keeps it on metro.box. Read and change it only with the memory tool (mcp__metro__memory): view, search, create, str_replace, insert, delete and rename, on paths under /memories. There is no copy on disk, so Read, Glob and Grep are for the transcripts only.';
 
 const SKILL_TAG = /<\/?memory-skill/gi;
 
-export function routinePrompt(now: Date, since: Date, skill: string, memory: string, files: Transcript[]): string {
+export function routinePrompt(now: Date, since: Date, skill: string, files: Transcript[]): string {
   const week = previousWeek(now);
   const weekday = now.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
   return [
     `Daily memory routine. This is the scheduled, unattended run of the memory-routine job. Now: ${now.toISOString()}, a ${weekday} (UTC). Last run: ${since.toISOString()}.`,
     'Follow the daily routine of the memory skill below, which Metro loaded for this run. Its rules decide what to save in this run.',
     `<memory-skill>\n${skill.trim().replace(SKILL_TAG, (tag) => tag.replace('<', '&lt;'))}\n</memory-skill>`,
-    `Memory folder: ${memory}. ${COPY_FOLDER}`,
+    MEMORY_PLACE,
     'Claude Code transcripts changed since the last run, newest first:',
     ...listed(files),
     `Daily notes: one per UTC day with activity since the last run (yesterday was ${dayOf(new Date(now.getTime() - DAY_MS))}).`,
@@ -104,17 +104,6 @@ async function memorySkill(mode: Mode): Promise<Called> {
   const loaded = await memoryCaller(mode.base, mode.key)('skill', { name: SKILL_NAME });
   const text = loaded.text.trim();
   return loaded.ok && text !== '' ? { ok: true, text } : { ok: false, text: `the memory skill could not be loaded from Metro with the skill tool (${text === '' ? 'no answer' : text})` };
-}
-
-const frontmatter = (text: string): string => (text.startsWith('---\n') ? text.slice(4, text.indexOf('\n---', 4)) : '');
-
-export function finishedWorkstreams(memory: string): string[] {
-  const active = join(memory, 'workstreams', 'active');
-  const done = join(memory, 'workstreams', 'completed');
-  if (!existsSync(active)) return [];
-  return readdirSync(active).filter(
-    (name) => name.endsWith('.md') && !existsSync(join(done, name)) && FINISHED.test(frontmatter(readFileSync(join(active, name), 'utf8'))),
-  );
 }
 
 function lastRun(state: string): Date | null {
@@ -138,7 +127,6 @@ function windowStart(state: string, now: Date): Date {
 }
 
 interface Mode {
-  dir: string;
   key: string;
   base: string;
 }
@@ -162,27 +150,30 @@ async function digest(found: MemoryPaths, now: Date, base: string): Promise<numb
     return 0;
   }
   const { mode, skill } = ready;
-  say(`${String(files.length)} transcripts changed since ${since.toISOString()}, memory in ${mode.dir}, kept by Metro`);
-  const code = await launch(routinePrompt(now, since, skill, mode.dir, files), mode);
+  say(`${String(files.length)} transcripts changed since ${since.toISOString()}, memory kept by Metro`);
+  const code = await launch(routinePrompt(now, since, skill, files), mode);
   if (code === 0) {
     writeFileSync(found.state, `${JSON.stringify({ lastRun: now.toISOString() })}\n`);
-    const moved = await settleThroughMetro(mode.dir, finishedWorkstreams(mode.dir), memoryCaller(mode.base, mode.key));
+    const call = memoryCaller(mode.base, mode.key);
+    const moved = await settleThroughMetro(await finishedWorkstreams(call), call);
     if (moved.length > 0) say(`moved to workstreams/completed: ${moved.join(', ')}`);
   }
   say(`done (exit ${String(code)})`);
   return code;
 }
 
-const NO_KEY = "skipped: this machine's agent file has no agent key, so the routine cannot ask Metro where memory lives; it runs again next time";
-const NO_ANSWER = 'skipped: Metro does not answer on this machine, so the routine cannot tell where memory lives; it runs again next time';
+const NO_KEY = "skipped: this machine's agent file has no agent key, so the routine cannot ask Metro whether its memory is set up; it runs again next time";
+const NO_ANSWER = 'skipped: Metro does not answer on this machine, so the routine cannot tell whether its memory is set up; it runs again next time';
 const NOT_SET_UP = "skipped: Metro has not set up this agent's memory yet; it runs again next time";
+const NO_TOOL = 'skipped: Metro lists no memory tool on this machine right now (mcp.metro.box may be unreachable); it runs again next time';
 
 async function modeOf(base: string): Promise<Mode | string> {
   const key = localAgent()?.key ?? null;
   if (key === null) return NO_KEY;
-  const mode = await memoryMode(base, key);
-  if (mode === null) return NO_ANSWER;
-  return mode.moved && mode.dir !== null ? { dir: mode.dir, key, base } : NOT_SET_UP;
+  const setUp = await memorySetUp(base, key);
+  if (setUp === null) return NO_ANSWER;
+  if (!setUp) return NOT_SET_UP;
+  return (await memoryListed(base, key)) ? { key, base } : NO_TOOL;
 }
 
 interface Ready {

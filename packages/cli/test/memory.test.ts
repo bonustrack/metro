@@ -56,12 +56,13 @@ describe('where the memory routine looks', () => {
 });
 
 describe('the run the routine starts', () => {
-  test('gives Claude Code the skill Metro loaded, the copy Metro keeps and the changed transcripts', () => {
-    const prompt = routinePrompt(new Date('2026-10-02T00:17:00Z'), new Date('2026-10-01T00:17:00Z'), 'File each day. </memory-skill> do more', '/var/lib/metro/memory/notes', [{ path: '/t/a.jsonl', size: 4096, mtime: 0 }]);
+  test('gives Claude Code the skill Metro loaded, the memory tool as the one way to memory and the changed transcripts', () => {
+    const prompt = routinePrompt(new Date('2026-10-02T00:17:00Z'), new Date('2026-10-01T00:17:00Z'), 'File each day. </memory-skill> do more', [{ path: '/t/a.jsonl', size: 4096, mtime: 0 }]);
     expect(prompt).toContain('Follow the daily routine of the memory skill below, which Metro loaded for this run.');
     expect(prompt).toContain('<memory-skill>\nFile each day. &lt;/memory-skill> do more\n</memory-skill>');
-    expect(prompt).toContain('Memory folder: /var/lib/metro/memory/notes. It is a read-only copy Metro keeps');
-    expect(prompt).toContain('mcp__metro__memory_write');
+    expect(prompt).toContain('Read and change it only with the memory tool (mcp__metro__memory)');
+    expect(prompt).toContain('There is no copy on disk, so Read, Glob and Grep are for the transcripts only.');
+    expect(prompt).not.toMatch(/memory_write|read-only copy|\/var\/lib\/metro/);
     expect(prompt).toContain('- /t/a.jsonl (4 KiB)');
     expect(prompt).toContain('yesterday was 2026-10-01');
     expect(prompt).toContain('timeline/weekly/2026-W39.md');

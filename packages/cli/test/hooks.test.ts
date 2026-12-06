@@ -62,11 +62,10 @@ describe('the orchestrator guard the CLI ships', () => {
     expect(guard({ tool_name: 'mcp__notion__update_page', tool_input: {}, agent_id: 'w1' })).toBe('allow');
   });
 
-  test('the memory tools are metro tools: allowed on the main thread and in workers', () => {
-    for (const tool of ['memory_write', 'memory_edit', 'memory_delete', 'memory_move']) {
-      expect(guard({ tool_name: `mcp__metro__${tool}`, tool_input: { path: 'MEMORY.md' } })).toBe('allow');
-      expect(guard({ tool_name: `mcp__metro__${tool}`, tool_input: { path: 'MEMORY.md' }, agent_id: 'w1' })).toBe('allow');
-    }
+  test('the memory tool is a metro tool: the main thread may view a note it needs, and workers use every command', () => {
+    expect(guard({ tool_name: 'mcp__metro__memory', tool_input: { command: 'view', path: '/memories/MEMORY.md' } })).toBe('allow');
+    for (const command of ['view', 'search', 'create', 'str_replace', 'insert', 'delete', 'rename'])
+      expect(guard({ tool_name: 'mcp__metro__memory', tool_input: { command, path: '/memories/a.md' }, agent_id: 'w1' })).toBe('allow');
   });
 
   test('the organization skill tools are metro tools: allowed on the main thread and in workers', () => {

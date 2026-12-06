@@ -4,17 +4,26 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { finishedWorkstreams, memoryRoutine, type MemoryPaths } from '../src/memory.ts';
-import { KEY_VAR, MEMORY_TOOL_NAMES, memoryCaller, memoryMode, routineArgs, routineEnv, routineMcpConfig, settleThroughMetro, type MemoryCall } from '../src/memory-moved.ts';
+import { memoryRoutine, type MemoryPaths } from '../src/memory.ts';
+import { KEY_VAR, MEMORY_TOOL_NAME, memoryCaller, memoryListed, memorySetUp, routineArgs, routineEnv, routineMcpConfig, type Called, type MemoryCall } from '../src/memory-moved.ts';
+import { finishedWorkstreams, settleThroughMetro } from '../src/memory-workstreams.ts';
 
 const KEY = `mk_${'k'.repeat(43)}`;
 const WITH_KEY = { id: 'agent000001', key: KEY };
 let dir = '';
 let server: Server;
 let base = '';
-let answer: { status: number; body: unknown } = { status: 200, body: { moved: true, dir: '/var/lib/metro/memory/notes' } };
+let answer: { status: number; body: unknown } = { status: 200, body: { moved: true, dir: null } };
 const seen: { path: string; authorization: string; body: string }[] = [];
 let skillRefused = false;
+let memoryServed = true;
+
+function rpcAnswer(rpc: { id: number; method: string; params?: { name?: string } }): Record<string, unknown> {
+  if (rpc.method === 'tools/list') return { tools: memoryServed ? [{ name: 'memory', inputSchema: { type: 'object' } }] : [] };
+  const name = rpc.params?.name ?? '';
+  const isError = name === 'skill' && skillRefused;
+  return { content: [{ type: 'text', text: isError ? 'mcp.metro.box is unavailable, try again.' : `did ${name}` }], ...(isError ? { isError: true } : {}) };
+}
 
 beforeAll(async () => {
   server = createServer((req, res) => {
@@ -23,10 +32,8 @@ beforeAll(async () => {
     req.on('end', () => {
       seen.push({ path: req.url ?? '', authorization: req.headers.authorization ?? '', body });
       if (req.url === '/mcp/memory') {
-        const rpc = JSON.parse(body) as { id: number; params: { name: string } };
-        const isError = (rpc.params.name === 'memory_edit' && body.includes('refuse')) || (rpc.params.name === 'skill' && skillRefused);
-        const text = isError && rpc.params.name === 'skill' ? 'mcp.metro.box is unavailable, try again.' : `did ${rpc.params.name}`;
-        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result: { content: [{ type: 'text', text }], ...(isError ? { isError: true } : {}) } }));
+        const rpc = JSON.parse(body) as { id: number; method: string; params?: { name?: string } };
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result: rpcAnswer(rpc) }));
         return;
       }
       res.writeHead(answer.status, { 'content-type': 'application/json' }).end(JSON.stringify(answer.body));
@@ -44,41 +51,96 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'metro-memory-moved-'));
   seen.length = 0;
   skillRefused = false;
+  memoryServed = true;
 });
 
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-describe('the routine asks Metro where memory lives', () => {
-  test('moved, with the copy, from the daemon on this machine with the agent key', async () => {
-    answer = { status: 200, body: { moved: true, dir: '/var/lib/metro/memory/notes' } };
-    expect(await memoryMode(base, KEY)).toEqual({ moved: true, dir: '/var/lib/metro/memory/notes' });
+describe('the routine asks Metro whether the memory is set up', () => {
+  test('from the daemon on this machine with the agent key', async () => {
+    answer = { status: 200, body: { moved: true, dir: null } };
+    expect(await memorySetUp(base, KEY)).toBe(true);
     expect(seen[0]).toMatchObject({ path: '/mcp/memory/state', authorization: `Bearer ${KEY}` });
   });
 
-  test('not moved for an older daemon or no agent; unknown when Metro does not answer or answers nonsense', async () => {
+  test('not set up for an older daemon or no memory yet; unknown when Metro does not answer', async () => {
     answer = { status: 404, body: {} };
-    expect(await memoryMode(base, KEY)).toEqual({ moved: false, dir: null });
+    expect(await memorySetUp(base, KEY)).toBe(false);
     answer = { status: 200, body: { moved: false, dir: null } };
-    expect(await memoryMode(base, KEY)).toEqual({ moved: false, dir: null });
-    expect(await memoryMode(base, null)).toBeNull();
+    expect(await memorySetUp(base, KEY)).toBe(false);
+    expect(await memorySetUp(base, null)).toBeNull();
     answer = { status: 500, body: {} };
-    expect(await memoryMode(base, KEY)).toBeNull();
-    answer = { status: 200, body: { moved: true, dir: 'relative/notes' } };
-    expect(await memoryMode(base, KEY)).toBeNull();
-    expect(await memoryMode('http://127.0.0.1:1', KEY)).toBeNull();
+    expect(await memorySetUp(base, KEY)).toBeNull();
+    expect(await memorySetUp('http://127.0.0.1:1', KEY)).toBeNull();
+  });
+
+  test('and whether the daemon lists the memory tool for it', async () => {
+    expect(await memoryListed(base, KEY)).toBe(true);
+    memoryServed = false;
+    expect(await memoryListed(base, KEY)).toBe(false);
+    expect(await memoryListed('http://127.0.0.1:1', KEY)).toBe(false);
   });
 });
 
+const NUMBER_WIDTH = 6;
+
+function fakeMemory(notes: Map<string, string>, page = 1_000): { call: MemoryCall; calls: Record<string, unknown>[] } {
+  const calls: Record<string, unknown>[] = [];
+  const fail = (text: string): Called => ({ ok: false, text });
+  const pathOf = (value: unknown): string => String(value).replace(/^\/memories\/?/, '');
+  const view = (args: Record<string, unknown>): Called => {
+    const path = pathOf(args.path);
+    const text = notes.get(path);
+    if (text === undefined) {
+      const inside = [...notes.keys()].filter((note) => note.startsWith(`${path}/`)).map((note) => note.slice(path.length + 1));
+      if (inside.length === 0) return fail(`Error: The path /memories/${path} does not exist`);
+      return { ok: true, text: ['Here\'re the files', `1K\t/memories/${path}`, ...inside.map((entry) => `1K\t/memories/${path}/${entry}`)].join('\n') };
+    }
+    const lines = text.split('\n');
+    const [first, asked] = (args.view_range as [number, number] | undefined) ?? [1, -1];
+    const last = asked === -1 ? lines.length : Math.min(asked, lines.length);
+    const shown = lines.slice(first - 1, Math.min(last, first - 1 + page)).map((line, i) => `${String(first + i).padStart(NUMBER_WIDTH, ' ')}\t${line}`);
+    const next = first + shown.length;
+    const more = next <= last ? [`[The note goes on after line ${String(next - 1)} of ${String(lines.length)}: view the rest with view_range [${String(next)}, ${String(asked)}].]`] : [];
+    return { ok: true, text: [`Here's the content of /memories/${path} (revision 1) with line numbers:`, ...shown, ...more].join('\n') };
+  };
+  const call: MemoryCall = (tool, args) => {
+    calls.push({ tool, ...args });
+    if (tool !== 'memory') return Promise.resolve(fail('unknown tool'));
+    if (args.command === 'view') return Promise.resolve(view(args));
+    if (args.command === 'rename') {
+      const from = pathOf(args.old_path);
+      const text = notes.get(from);
+      if (text === undefined || from.endsWith('refused.md')) return Promise.resolve(fail('Error: refused'));
+      notes.delete(from);
+      notes.set(pathOf(args.new_path), text);
+      return Promise.resolve({ ok: true, text: 'Successfully renamed' });
+    }
+    if (args.command === 'str_replace') {
+      const path = pathOf(args.path);
+      const text = notes.get(path) ?? '';
+      const parts = text.split(String(args.old_str));
+      if (parts.length !== 2) return Promise.resolve(fail('No replacement was performed'));
+      notes.set(path, parts.join(String(args.new_str)));
+      return Promise.resolve({ ok: true, text: 'The memory file has been edited' });
+    }
+    return Promise.resolve(fail('unknown command'));
+  };
+  return { call, calls };
+}
+
+const note = (status: string): string => `---\nname: x\nmetadata:\n  status: ${status}\n---\n# X\n`;
+
 describe('the run of the routine', () => {
-  test('has the memory tools only: no Write, no Edit, no shell, and the key never in its arguments', () => {
+  test('has the memory tool only: no Write, no Edit, no shell, and the key never in its arguments', () => {
     const args = routineArgs('go', 'http://127.0.0.1:8420', 'Be kind.');
     expect(args[args.indexOf('--tools') + 1]).toBe('Read,Glob,Grep');
     const allowed = args.slice(args.indexOf('--allowedTools') + 1, args.indexOf('--mcp-config'));
-    expect(allowed).toEqual(['Read', 'Glob', 'Grep', ...MEMORY_TOOL_NAMES]);
-    expect(MEMORY_TOOL_NAMES).toEqual(['mcp__metro__memory_write', 'mcp__metro__memory_edit', 'mcp__metro__memory_delete', 'mcp__metro__memory_move']);
-    expect(args.join(' ')).not.toMatch(/Bash|Write|Edit\(|WebFetch|Agent|mk_/);
+    expect(allowed).toEqual(['Read', 'Glob', 'Grep', 'mcp__metro__memory']);
+    expect(MEMORY_TOOL_NAME).toBe('mcp__metro__memory');
+    expect(args.join(' ')).not.toMatch(/Bash|Write|Edit\(|WebFetch|Agent|memory_|mk_/);
     expect(args).toContain('--strict-mcp-config');
     expect(args).toContain('--disable-slash-commands');
     expect(JSON.parse(routineMcpConfig('http://127.0.0.1:8420'))).toEqual({ mcpServers: { metro: { type: 'http', url: 'http://127.0.0.1:8420/mcp/memory', headers: { authorization: `Bearer \${${KEY_VAR}}` } } } });
@@ -88,37 +150,40 @@ describe('the run of the routine', () => {
     expect(routineArgs('go', 'http://127.0.0.1:8420', null)).not.toContain('--append-system-prompt');
   });
 
-  test('settles finished workstreams by moving them through Metro and fixing their index lines', async () => {
-    const copy = join(dir, 'copy');
-    const note = (status: string): string => `---\nname: x\nmetadata:\n  status: ${status}\n---\n`;
-    mkdirSync(join(copy, 'workstreams', 'active'), { recursive: true });
-    mkdirSync(join(copy, 'workstreams', 'completed'), { recursive: true });
-    writeFileSync(join(copy, 'workstreams', 'active', 'done.md'), note('completed'));
-    writeFileSync(join(copy, 'workstreams', 'active', 'going.md'), note('active'));
-    writeFileSync(join(copy, 'workstreams', 'active', 'unlisted.md'), note('abandoned'));
-    writeFileSync(join(copy, 'MEMORY.md'), '- [Done](workstreams/active/done.md)\n');
-    const calls: { tool: string; args: Record<string, unknown> }[] = [];
-    const call: MemoryCall = (tool, args) => {
-      calls.push({ tool, args });
-      return Promise.resolve({ ok: true, text: 'ok' });
-    };
-    expect((await settleThroughMetro(copy, finishedWorkstreams(copy).sort(), call)).sort()).toEqual(['done.md', 'unlisted.md']);
-    expect(calls).toEqual([
-      { tool: 'memory_move', args: { path: 'workstreams/active/done.md', to: 'workstreams/completed/done.md' } },
-      { tool: 'memory_move', args: { path: 'workstreams/active/unlisted.md', to: 'workstreams/completed/unlisted.md' } },
-      { tool: 'memory_edit', args: { path: 'MEMORY.md', old: 'workstreams/active/done.md', new: 'workstreams/completed/done.md', all: true } },
+  test('settles finished workstreams through the memory tool: reads their first lines, renames them and fixes their index lines', async () => {
+    const notes = new Map<string, string>([
+      ['workstreams/active/done.md', note('completed')],
+      ['workstreams/active/going.md', note('active')],
+      ['workstreams/active/unlisted.md', note('abandoned')],
+      ['workstreams/active/twice.md', note('parked')],
+      ['workstreams/active/sub/deep.md', note('completed')],
+      ['workstreams/completed/twice.md', note('parked')],
+      ['MEMORY.md', ['# Index', ...Array.from({ length: 30 }, (_, i) => `- line ${String(i)}`), '- [Done](workstreams/active/done.md): finished', '- [Going](workstreams/active/going.md)', 'See workstreams/active/done.md again'].join('\n')],
     ]);
-    const refused: MemoryCall = () => Promise.resolve({ ok: false, text: 'no' });
-    expect(await settleThroughMetro(copy, ['done.md'], refused)).toEqual([]);
+    const memory = fakeMemory(notes, 10);
+    const finished = await finishedWorkstreams(memory.call);
+    expect(finished.sort()).toEqual(['done.md', 'unlisted.md']);
+    expect(memory.calls.filter((call) => call.command === 'view' && call.path === '/memories/workstreams/active/done.md')).toEqual([{ tool: 'memory', command: 'view', path: '/memories/workstreams/active/done.md', view_range: [1, 40] }]);
+    expect(await settleThroughMetro(finished.sort(), memory.call)).toEqual(['done.md', 'unlisted.md']);
+    expect(notes.has('workstreams/completed/done.md')).toBe(true);
+    expect(notes.has('workstreams/active/done.md')).toBe(false);
+    const index = notes.get('MEMORY.md') ?? '';
+    expect(index).toContain('- [Done](workstreams/completed/done.md): finished');
+    expect(index).toContain('See workstreams/completed/done.md again');
+    expect(index).toContain('- [Going](workstreams/active/going.md)');
+    expect(memory.calls.filter((call) => call.command === 'str_replace')).toHaveLength(2);
+    expect(memory.calls.every((call) => call.tool === 'memory')).toBe(true);
+    notes.set('workstreams/active/refused.md', note('completed'));
+    expect(await settleThroughMetro(['refused.md'], fakeMemory(notes).call)).toEqual([]);
+    expect(await finishedWorkstreams(fakeMemory(new Map()).call)).toEqual([]);
   });
 
   test('calls the routine endpoint with the agent key, as JSON-RPC', async () => {
     const call = memoryCaller(base, KEY);
-    expect(await call('memory_move', { path: 'a.md', to: 'b.md' })).toEqual({ ok: true, text: 'did memory_move' });
+    expect(await call('memory', { command: 'view', path: '/memories' })).toEqual({ ok: true, text: 'did memory' });
     expect(seen.at(-1)).toMatchObject({ path: '/mcp/memory', authorization: `Bearer ${KEY}` });
-    expect(JSON.parse(seen.at(-1)?.body ?? '{}')).toMatchObject({ jsonrpc: '2.0', method: 'tools/call', params: { name: 'memory_move', arguments: { path: 'a.md', to: 'b.md' } } });
-    expect(await call('memory_edit', { old: 'refuse' })).toEqual({ ok: false, text: 'did memory_edit' });
-    expect((await memoryCaller('http://127.0.0.1:1', KEY)('memory_move', {})).ok).toBe(false);
+    expect(JSON.parse(seen.at(-1)?.body ?? '{}')).toMatchObject({ jsonrpc: '2.0', method: 'tools/call', params: { name: 'memory', arguments: { command: 'view', path: '/memories' } } });
+    expect((await memoryCaller('http://127.0.0.1:1', KEY)('memory', {})).ok).toBe(false);
   });
 
   async function runWith(agent: Record<string, unknown>, at: string): Promise<{ code: number; lock: boolean }> {
@@ -141,8 +206,8 @@ describe('the run of the routine', () => {
     }
   }
 
-  test('skips without an agent key, even when Metro would answer, since it cannot ask where memory lives', async () => {
-    answer = { status: 200, body: { moved: true, dir: '/var/lib/metro/memory/notes' } };
+  test('skips without an agent key, even when Metro would answer, since it cannot ask whether the memory is set up', async () => {
+    answer = { status: 200, body: { moved: true, dir: null } };
     expect(await runWith({ id: 'agent000001' }, base)).toEqual({ code: 0, lock: false });
     expect(seen).toEqual([]);
   });
@@ -161,11 +226,19 @@ describe('the run of the routine', () => {
     }
   });
 
+  test('skips while the daemon lists no memory tool, so the window of transcripts is kept for the next run', async () => {
+    answer = { status: 200, body: { moved: true, dir: null } };
+    memoryServed = false;
+    expect(await runWith(WITH_KEY, base)).toEqual({ code: 0, lock: false });
+    expect(seen.map((ask) => ask.path)).toEqual(['/mcp/memory/state', '/mcp/memory']);
+    expect(existsSync(join(dir, 'state.json'))).toBe(false);
+  });
+
   test('loads the memory skill through Metro with the skill tool, and skips with the reason when that load fails', async () => {
-    answer = { status: 200, body: { moved: true, dir: '/var/lib/metro/memory/notes' } };
+    answer = { status: 200, body: { moved: true, dir: null } };
     skillRefused = true;
     expect(await runWith(WITH_KEY, base)).toEqual({ code: 0, lock: false });
-    const load = seen.find((ask) => ask.path === '/mcp/memory');
+    const load = seen.find((ask) => ask.path === '/mcp/memory' && ask.body.includes('tools/call'));
     expect(JSON.parse(load?.body ?? '{}')).toMatchObject({ method: 'tools/call', params: { name: 'skill', arguments: { name: 'memory' } } });
     expect(load?.authorization).toBe(`Bearer ${KEY}`);
     expect(existsSync(join(dir, 'state.json'))).toBe(false);
