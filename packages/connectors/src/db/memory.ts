@@ -1,8 +1,7 @@
 import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, sql } from 'drizzle-orm';
-import type { Database } from './client.js';
-import { agents, memoryImports, memoryNotes, memoryRevisions, type MemoryKind } from './schema.js';
-
-export type { MemoryKind } from './schema.js';
+import type { Database } from './database.js';
+import { memoryImports, memoryNotes, memoryRevisions, type MemoryKind } from './memory-schema.js';
+import { agents } from './schema.js';
 
 export type NoteRecord = typeof memoryNotes.$inferSelect;
 export type VersionRecord = typeof memoryRevisions.$inferSelect;
@@ -147,10 +146,14 @@ export async function importOf(db: Database, owner: string, agent: string): Prom
   return rows[0] ?? null;
 }
 
+export async function memorySetUp(db: Database, owner: string, agent: string): Promise<boolean> {
+  if ((await importOf(db, owner, agent)) !== null) return true;
+  return (await memoryAgent(db, owner, agent))?.host === null;
+}
+
 export async function insertImport(db: Database, row: ImportRecord): Promise<void> {
   await db.insert(memoryImports).values(row);
 }
-
 
 export async function currentContents(db: Database, owner: string, agent: string, ids: readonly string[]): Promise<Map<string, string | null>> {
   if (ids.length === 0) return new Map();

@@ -4,7 +4,8 @@ import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-h
 import type { KeySource } from '@metro-labs/http/user-token';
 import { failureText } from '@metro-labs/connectors/db/errors';
 import { callerOf } from '../server-route.js';
-import type { Caller, MemoryDeps } from './model.js';
+import type { MemoryDeps } from '@metro-labs/connectors/memory-model';
+import type { Caller } from './model.js';
 import { listMemory, readNote, readVersion } from './read.js';
 import { createNote, editNote, relocateNote, removeNote, restoreVersion } from './write.js';
 

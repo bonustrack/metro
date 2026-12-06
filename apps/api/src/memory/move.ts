@@ -1,9 +1,10 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
-import type { Database } from '../db/client.js';
-import { heldMemory, lockMemory, rewriteContents, rewriteImport, rewriteNotes, type HeldMemory, type ResealedNote } from '../db/memory.js';
-import { sealKey } from './model.js';
-import { memoryKeys, openAnswer, openContent, openPath, pathHash, sealAnswer, sealContent, sealPath, type MemoryKeys } from './seal.js';
+import type { Database } from '@metro-labs/connectors/db/database';
+import { heldMemory, lockMemory, rewriteContents, rewriteImport, rewriteNotes, type HeldMemory, type ResealedNote } from '@metro-labs/connectors/db/memory';
+import { moveMemoryReads } from '@metro-labs/connectors/db/memory-reads';
+import { sealKey } from '@metro-labs/connectors/memory-model';
+import { memoryKeys, openAnswer, openContent, openPath, pathHash, sealAnswer, sealContent, sealPath, type MemoryKeys } from '@metro-labs/connectors/memory-seal';
 
 interface Moving {
   keys: MemoryKeys;
@@ -45,11 +46,12 @@ function resealedOrRefused(m: Moving, held: HeldMemory): Resealed {
 
 export async function moveAgentMemory(tx: Database, seal: Buffer | null, agent: string, from: string, to: string): Promise<void> {
   await lockMemory(tx, agent);
+  const reads = await moveMemoryReads(tx, agent, from, to);
   const held = await heldMemory(tx, agent);
   if (held.notes.length === 0 && held.imported === null) return;
   const done = resealedOrRefused({ keys: memoryKeys(sealKey({ seal: () => seal })), agent, from, to }, held);
   await rewriteNotes(tx, done.notes);
   await rewriteContents(tx, done.contents);
   if (done.answer !== null) await rewriteImport(tx, agent, to, done.answer);
-  log.info({ agent, from, to, notes: done.notes.length, versions: done.contents.length }, 'memory: an agent memory moved with its agent');
+  log.info({ agent, from, to, notes: done.notes.length, versions: done.contents.length, reads }, 'memory: an agent memory moved with its agent');
 }

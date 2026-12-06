@@ -1,11 +1,10 @@
 import { newId } from '@metro-labs/core/ids';
 import { isMemoryPath, MEMORY_PATH_HELP } from '@metro-labs/core/memory-path';
 import { ApiError } from '@metro-labs/http/api-error';
-import type { Database } from '../db/client.js';
-import { importOf, insertNote, insertVersion, liveLoad, lockMemory, noteAt, noteOf, pruneHistory, updateNote, versionOf, type NoteChange, type NoteRow } from '../db/memory.js';
-import { limitsOf, noNote, notMoved, sealKey, sizeWords, stale, type Actor, type MemoryDeps, type MemoryLimits } from './model.js';
-import { memoryKeys, openContent, openPath, pathHash, sealContent, sealPath, sha256Of, type MemoryKeys, type NoteRef } from './seal.js';
-
+import type { Database } from './db/database.js';
+import { insertNote, insertVersion, liveLoad, lockMemory, memorySetUp, noteAt, noteOf, pruneHistory, updateNote, versionOf, type NoteChange, type NoteRow } from './db/memory.js';
+import { limitsOf, noNote, notMoved, sealKey, sizeWords, stale, type Actor, type MemoryDeps, type MemoryLimits } from './memory-model.js';
+import { memoryKeys, openContent, openPath, pathHash, sealContent, sealPath, sha256Of, type MemoryKeys, type NoteRef } from './memory-seal.js';
 
 export interface Writing {
   tx: Database;
@@ -95,6 +94,9 @@ async function addVersion(w: Writing, note: string, revision: number, bytes: Buf
     createdAt: w.now,
     createdBy: w.actor.by,
     kind: w.actor.kind,
+    origin: w.actor.origin,
+    token: w.actor.token,
+    thread: w.actor.thread,
   });
 }
 
@@ -178,7 +180,7 @@ export async function writing<T>(deps: MemoryDeps, owner: string, agent: string,
   const limits = limitsOf(deps);
   return deps.db().transaction(async (tx) => {
     await lockMemory(tx, agent);
-    if ((await importOf(tx, owner, agent)) === null) throw notMoved();
+    if (!(await memorySetUp(tx, owner, agent))) throw notMoved();
     const result = await run({ tx, keys, owner, agent, actor, now, limits });
     await pruneHistory(tx, agent, { bytes: limits.historyBytes, versions: limits.historyVersions });
     return result;

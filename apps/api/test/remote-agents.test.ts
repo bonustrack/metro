@@ -170,6 +170,22 @@ describe('access keys', () => {
     for (const scopes of [[], ['models'], 'gateway', [1]]) expect((await call(`/api/agents/${REMOTE}/tokens`, { method: 'POST', body: { label: 'x', scopes } })).status).toBe(400);
   });
 
+  test('a key can carry memory, alone or with the others, and a live key can gain it', async () => {
+    const memory = await call(`/api/agents/${REMOTE}/tokens`, { method: 'POST', body: { label: 'Notes', scopes: ['memory'] } });
+    expect(memory.status).toBe(201);
+    const made = (await memory.json()) as { token: TokenView; key: string };
+    expect(made.token.scopes).toEqual(['memory']);
+    expect(await findAgentToken(held.db, tokenHashOf(made.key))).toMatchObject({ scopes: ['memory'] });
+    const all = await call(`/api/agents/${REMOTE}/tokens`, { method: 'POST', body: { label: 'All', scopes: ['memory', 'gateway', 'connectors'] } });
+    expect(((await all.json()) as { token: TokenView }).token.scopes).toEqual(['connectors', 'gateway', 'memory']);
+    const plain = await created();
+    const changed = await call(`/api/agents/${REMOTE}/tokens/${plain.token.id}`, { method: 'PATCH', body: { scopes: ['connectors', 'memory'] } });
+    expect(((await changed.json()) as { token: TokenView }).token.scopes).toEqual(['connectors', 'memory']);
+    const hint = (await (await call(`/api/agents/${REMOTE}/tokens`, { method: 'POST', body: { label: 'x', scopes: ['notes'] } })).json()) as { error: string };
+    expect(hint.error).toContain('"connectors", "gateway", "memory"');
+    expect(await refused(sql`UPDATE agent_tokens SET scopes = '{memory,notes}' WHERE id = ${plain.token.id}`)).toBe(true);
+  });
+
   test('an admin changes what a live key can use; a member cannot, and a revoked key stays revoked', async () => {
     const made = await created();
     const path = `/api/agents/${REMOTE}/tokens/${made.token.id}`;

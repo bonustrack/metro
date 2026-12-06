@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { memoryReadsOf, recordMemoryReads } from '@metro-labs/connectors/db/memory-reads';
 import { moveAgentRows } from '../src/db/servers.ts';
 import { moveAgentMemory } from '../src/memory/move.ts';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
@@ -35,16 +36,26 @@ async function notes0(org = TEST_OWNER): Promise<NoteRow[]> {
   return field<NoteRow[]>((await t.call('GET', memoryBase(), undefined, ADMIN, org)).body, 'notes');
 }
 
+const reads = (agent: string, owner = TEST_OWNER): ReturnType<typeof memoryReadsOf> => memoryReadsOf(t.held.db, owner, agent, '2026-12-01', '2026-12-31');
+
+const readNotes = async (agent: string): Promise<void> => {
+  const at = t.clock.now;
+  await recordMemoryReads(t.held.db, [{ owner: TEST_OWNER, agent, note: 'note0000001', day: '2026-12-02', reads: 3, at }, { owner: TEST_OWNER, agent, note: 'note0000002', day: '2026-12-02', reads: 1, at }]);
+};
+
 const move = (seal: Buffer | null = t.seal, agent = AGENT): Promise<unknown> =>
   t.held.db.transaction((tx) => moveAgentRows(tx, agent, TEST_OWNER, TEST_STRANGER, (inner, id, from, to) => moveAgentMemory(inner, seal, id, from, to)));
 
 const rawRows = async (): Promise<string> => {
-  const parts = await Promise.all(['SELECT * FROM memory_notes ORDER BY id', 'SELECT * FROM memory_revisions ORDER BY note, revision', 'SELECT * FROM memory_imports', "SELECT owner FROM agents WHERE id = 'agent000001'", 'SELECT agent FROM agent_keys ORDER BY agent'].map((query) => t.held.client.query(query)));
+  const queries = ['SELECT * FROM memory_notes ORDER BY id', 'SELECT * FROM memory_revisions ORDER BY note, revision', 'SELECT * FROM memory_imports', "SELECT owner FROM agents WHERE id = 'agent000001'", 'SELECT agent FROM agent_keys ORDER BY agent', 'SELECT * FROM memory_reads ORDER BY agent, note, day'];
+  const parts = await Promise.all(queries.map((query) => t.held.client.query(query)));
   return JSON.stringify(parts.map((part) => part.rows));
 };
 
 describe('an agent moved to another organization', () => {
-  test('keeps its notes, versions and import answer, sealed again for the new organization', async () => {
+  test('keeps its notes, versions, import answer and read counts, sealed again for the new organization', async () => {
+    await readNotes(AGENT);
+    await readNotes(OTHER_AGENT);
     const before = await notes0();
     const set = (await t.signed('sync', { have: 0 })).body.set;
     await move();
@@ -52,6 +63,9 @@ describe('an agent moved to another organization', () => {
     const list = await t.call('GET', memoryBase(), undefined, MEMBER, TEST_STRANGER);
     expect(field<boolean>(list.body, 'moved')).toBe(true);
     expect(field<NoteRow[]>(list.body, 'notes')).toEqual(before);
+    expect((await reads(AGENT, TEST_STRANGER)).map((row) => [row.note, row.reads])).toEqual([['note0000001', 3], ['note0000002', 1]]);
+    expect(await reads(AGENT)).toEqual([]);
+    expect(await reads(OTHER_AGENT)).toHaveLength(2);
     expect(field<{ path: string }[]>(list.body, 'notMoved').map((row) => row.path)).toEqual(['big.md']);
     const less = before.find((row) => row.path === 'people/less.md')?.id ?? '';
     const detail = (await t.call('GET', `${memoryBase()}/${less}`, undefined, MEMBER, TEST_STRANGER)).body as unknown as Detail;
@@ -71,7 +85,8 @@ describe('an agent moved to another organization', () => {
     for (const clear of ['people', 'less.md', 'MEMORY', 'Less likes', 'Index', 'big.md']) expect(dump).not.toContain(clear);
   });
 
-  test('a row that does not open rolls the whole move back', async () => {
+  test('a row that does not open rolls the whole move back, read counts included', async () => {
+    await readNotes(AGENT);
     const [first, second] = (await t.held.client.query<{ id: string; path: string }>('SELECT id, path FROM memory_notes ORDER BY id')).rows;
     await t.held.client.query('UPDATE memory_notes SET path = $1 WHERE id = $2', [first?.path, second?.id]);
     const before = await rawRows();
@@ -87,5 +102,12 @@ describe('an agent moved to another organization', () => {
     expect(refused).toMatchObject({ status: 503, message: 'Agent memory is not set up on this server: METRO_CONNECTORS_KEY is unset.' });
     expect(await rawRows()).toBe(before);
     expect(await move(null, OTHER_AGENT)).toHaveLength(1);
+  });
+
+  test('an agent with read counts and no note left moves them without the key', async () => {
+    await readNotes(OTHER_AGENT);
+    expect(await move(null, OTHER_AGENT)).toHaveLength(1);
+    expect(await reads(OTHER_AGENT)).toEqual([]);
+    expect(await reads(OTHER_AGENT, TEST_STRANGER)).toHaveLength(2);
   });
 });

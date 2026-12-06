@@ -352,7 +352,8 @@ sets Ask or Block per agent where one agent's mistake must not reach the others.
 Only step 4 is a box release, since forwarding, the runner's prompt and the routine are box code.
 
 1. **The data** (api.metro.box): the shared code, migration `0046_memory_over_mcp`, the set-up rule
-   for agents without a server, `memory` accepted by the key routes.
+   for agents without a server, `memory` accepted by the key routes. Built on 2026-12-06, see What
+   step 1 built.
 2. **The tool on mcp.metro.box**, with everything in The tool, Search, Counting and Security, the
    scope, the instructions sentence, the two skill texts, `metro/memory` and the forward mark.
    Agents without a server get memory at once (the scope is set through the API until step 3).
@@ -365,9 +366,40 @@ Only step 4 is a box release, since forwarding, the runner's prompt and the rout
    `sync` agent routes and `MEMORY-COPY.md` go, and `import` once no new box needs it. Nothing on
    the box: step 4 already removed the copy and the four old tools.
 
+## What step 1 built, and where it differs (2026-12-06)
+
+Built: migration `0046_memory_over_mcp` (journal `when` 1796918400000); the memory tables in
+`@metro-labs/connectors/db/memory-schema` (re-exported by api.metro.box's schema, like
+`skill-schema`), the store in `db/memory`, the read counts in `db/memory-reads`, and the write core in
+`memory-model` (limits, deps, the writer, the shared refusals), `memory-seal` and `memory-save` (the
+lock, limits, sealing and history pruning), which api.metro.box now uses. api.metro.box keeps its
+routes, the import, the reads, the sync and the move in `apps/api/src/memory/`, with the same answers.
+
+- **Set up** (`memorySetUp` in `db/memory`): an import row, or the agent's row in that organization
+  with no host. `writing()`, `listMemory` and `syncMemory` use it, so an agent without a server lists
+  `moved: true` with `notMoved: []`, and an admin can already write its notes through the page
+  routes. A box agent with no import is unchanged: `moved: false` and 409 on every write.
+- **Each version's writer**: `Actor` has `origin`, `token` and `thread`, all required, so every
+  writer states them. Today's writers: the signed agent routes and the import write `origin: 'box'`
+  (only an enrolled box can sign them), a person on the page writes none, and `thread` stays null
+  until step 2 reads it. Two checks pin the combinations: `memory_revisions_origin_check` (`key`
+  needs a token, `box` has none, a person has no origin, and no origin means no token and no thread)
+  and `memory_revisions_thread_check` (`main`, `worker` or `chat`). The page's answers do not show
+  them yet (step 3).
+- **`memory_reads`** also checks that `day` is shaped `YYYY-MM-DD` and `reads` is at least 1. Store:
+  `recordMemoryReads` (one upsert per 500 rows adding the counts, repeats in a batch merged first,
+  the latest `last_at` kept, and a row whose agent is no longer in that organization dropped, so a
+  count taken before a move or a deletion never fails the others), `memoryReadsOf` (one agent, a
+  range of UTC days, both ends included) and `memoryReadDay`. Nothing records reads yet: step 2 will.
+- **A move** (`moveAgentMemory`) moves the agent's `memory_reads` first (`moveMemoryReads`), in the
+  same transaction, so an agent with counts and no note left moves them without the key.
+- **Scopes**: `TOKEN_SCOPES` is `connectors`, `gateway`, `memory`, and the key routes take `memory`
+  (their 400 names all three). mcp.metro.box still takes a key only with `connectors`, so `memory`
+  opens nothing yet. The page knows only Connectors and Gateway until step 3: its Change access
+  would drop `memory` from a key.
+
 ## What each step built (each line becomes its own section when the step lands)
 
-- What step 1 built: not built yet.
 - What step 2 built: not built yet.
 - What step 3 built: not built yet.
 - What step 4 built: not built yet.

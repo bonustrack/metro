@@ -1,11 +1,11 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { memorySetHash } from '@metro-labs/core/memory-set';
 import { ApiError } from '@metro-labs/http/api-error';
-import type { Database } from '../db/client.js';
-import { currentContents, importOf, noteOf, notesOf, type NoteRow } from '../db/memory.js';
-import { limitsOf, noNote, sealKey, type MemoryDeps } from './model.js';
-import { decodeNote, type Note } from './save.js';
-import { memoryKeys, openContent, type MemoryKeys } from './seal.js';
+import type { Database } from '@metro-labs/connectors/db/database';
+import { currentContents, memorySetUp, noteOf, notesOf, type NoteRow } from '@metro-labs/connectors/db/memory';
+import { limitsOf, noNote, sealKey, type MemoryDeps } from '@metro-labs/connectors/memory-model';
+import { decodeNote, type Note } from '@metro-labs/connectors/memory-save';
+import { memoryKeys, openContent, type MemoryKeys } from '@metro-labs/connectors/memory-seal';
 
 export interface SyncNote {
   id: string;
@@ -72,7 +72,7 @@ const changed = (row: NoteRow, have: number): boolean => (have === 0 ? !row.dele
 export async function syncMemory(deps: MemoryDeps, owner: string, agent: string, body: unknown): Promise<SyncAnswer> {
   const have = haveOf(body);
   const scope: Scope = { db: deps.db(), keys: memoryKeys(sealKey(deps)), owner, agent };
-  const moved = (await importOf(scope.db, owner, agent)) !== null;
+  const moved = await memorySetUp(scope.db, owner, agent);
   const rows = (await notesOf(scope.db, owner, agent)).map((row) => ({ row, note: decodeNote(scope.keys, row) }));
   const set = memorySetHash(rows.flatMap(({ note }) => (note.deleted || note.sha256 === null ? [] : [{ path: note.path, sha256: note.sha256 }])));
   const changes = rows.filter(({ row }) => changed(row, have)).map(({ row, note }) => ({ note, seq: row.seq }));

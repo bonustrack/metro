@@ -59,7 +59,7 @@ function labelOf(body: unknown): string {
   return label;
 }
 
-const SCOPES_HINT = `Give the key access to connectors, the gateway or both: "scopes" is a list of ${TOKEN_SCOPES.map((scope) => `"${scope}"`).join(' and ')}.`;
+const SCOPES_HINT = `Give the key access to connectors, the gateway, memory, or several of them: "scopes" is a list taken from ${TOKEN_SCOPES.map((scope) => `"${scope}"`).join(', ')}.`;
 
 function scopesOf(body: unknown, fallback: TokenScope[] | null): TokenScope[] {
   const raw = isRecord(body) ? body.scopes : undefined;

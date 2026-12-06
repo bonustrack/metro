@@ -8,7 +8,7 @@ import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
 import { agentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
 import { handleAgentMemoryRequest, type AgentMemoryDeps } from '../src/memory/agent-api.ts';
 import { handleMemoryApiRequest } from '../src/memory/api.ts';
-import type { MemoryLimits } from '../src/memory/model.ts';
+import type { MemoryLimits } from '@metro-labs/connectors/memory-model';
 import { bearer, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, testDb, type TestDb } from './pglite-db.ts';
 

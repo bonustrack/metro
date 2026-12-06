@@ -1,10 +1,11 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { ApiError } from '@metro-labs/http/api-error';
-import type { Database } from '../db/client.js';
-import { historyLoad, importOf, liveLoad, memoryAgent, noteOf, notesOf, versionOf, versionsOf, type HistoryLoad, type MemoryLoad, type VersionRecord } from '../db/memory.js';
-import { agentId, limitsOf, noAgent, noNote, noteId, sealKey, type Caller, type MemoryDeps, type MemoryLimits } from './model.js';
-import { decodeNote, type Note } from './save.js';
-import { memoryKeys, openAnswer, openContent, type MemoryKeys } from './seal.js';
+import type { Database } from '@metro-labs/connectors/db/database';
+import { historyLoad, importOf, liveLoad, memoryAgent, memorySetUp, noteOf, notesOf, versionOf, versionsOf, type HistoryLoad, type MemoryLoad, type VersionRecord } from '@metro-labs/connectors/db/memory';
+import { limitsOf, noNote, sealKey, type MemoryDeps, type MemoryLimits } from '@metro-labs/connectors/memory-model';
+import { decodeNote, type Note } from '@metro-labs/connectors/memory-save';
+import { memoryKeys, openAnswer, openContent, type MemoryKeys } from '@metro-labs/connectors/memory-seal';
+import { agentId, noAgent, noteId, type Caller } from './model.js';
 
 export type NoteView = Omit<Note, 'sha256'>;
 
@@ -79,11 +80,11 @@ export async function listMemory(deps: MemoryDeps, caller: Caller, rawAgent: str
   const agent = await ownedAgent(db, caller, rawAgent);
   const limits = limitsOf(deps);
   const kept = await importOf(db, caller.owner, agent);
-  if (kept === null) return { moved: false, notes: [], usage: usageOf(limits, { notes: 0, bytes: 0 }, { versions: 0, bytes: 0 }), notMoved: [] };
+  if (kept === null && !(await memorySetUp(db, caller.owner, agent))) return { moved: false, notes: [], usage: usageOf(limits, { notes: 0, bytes: 0 }, { versions: 0, bytes: 0 }), notMoved: [] };
   const keys = memoryKeys(sealKey(deps));
   const notes = (await notesOf(db, caller.owner, agent)).map((row) => noteView(decodeNote(keys, row))).sort((a, b) => byCode(a.path, b.path));
   const usage = usageOf(limits, await liveLoad(db, caller.owner, agent), await historyLoad(db, caller.owner, agent));
-  return { moved: true, notes, usage, notMoved: refusalsOf(openAnswer(keys, caller.owner, agent, kept.answer)) };
+  return { moved: true, notes, usage, notMoved: kept === null ? [] : refusalsOf(openAnswer(keys, caller.owner, agent, kept.answer)) };
 }
 
 async function foundNote(deps: MemoryDeps, caller: Caller, rawAgent: string, rawNote: string): Promise<{ keys: MemoryKeys; agent: string; note: Note }> {

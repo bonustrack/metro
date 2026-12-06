@@ -1,12 +1,13 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
-import { admin, noteId, revisionField, stale, textField, type Actor, type Caller, type MemoryDeps } from './model.js';
+import { stale, type Actor, type MemoryDeps } from '@metro-labs/connectors/memory-model';
+import { checkedPath, deleteNote, moveNote, noteById, putNote, restoreNote, saveText, writing, type Note, type Writing } from '@metro-labs/connectors/memory-save';
+import { admin, noteId, revisionField, textField, type Caller } from './model.js';
 import { noteView, ownedAgent, type NoteView } from './read.js';
-import { checkedPath, deleteNote, moveNote, noteById, putNote, restoreNote, saveText, writing, type Note, type Writing } from './save.js';
 
 const fieldOf = (body: unknown, key: string): unknown => (isRecord(body) ? body[key] : undefined);
 
-const personOf = (caller: Caller): Actor => ({ kind: 'person', by: caller.session.userId });
+const personOf = (caller: Caller): Actor => ({ kind: 'person', by: caller.session.userId, origin: null, token: null, thread: null });
 
 const optionalRevision = (value: unknown): number | null => (value === undefined || value === null ? null : revisionField(value));
 
