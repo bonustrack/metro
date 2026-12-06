@@ -361,6 +361,7 @@ Only step 4 is a box release, since forwarding, the runner's prompt and the rout
    Check claude.ai, ChatGPT and Cursor with a real key: do they confirm every `view`? Built on
    2026-12-06, see What step 2 built (the check with real clients is still to do).
 3. **The page**: the Memory tab without a server, writers, reads, the key and consent switches.
+   Built on 2026-12-06, see What step 3 built.
 4. **The box release**: see The box, the copy included. Measure on one box first.
 5. **Shared memory**: migration, stores on the organization's pages (given to agents with Read,
    Write, Delete and Allow, Ask, Block), paths, framing and index lines on mcp.metro.box.
@@ -469,9 +470,44 @@ the page or the box.
   `view`, which decides `memory_view`), and the search and cache on Fly's 512 MB machines with real
   agents.
 
+## What step 3 built, and where it differs (2026-12-06)
+
+Built on api.metro.box, the page and mcp.metro.box's sign-in; nothing on the box, so no
+`olderThan` gate and nothing for `scripts/compat/probe.ts`. Rules: `docs/rules/APP.md` (Memory ›
+Notes) and `docs/rules/HTTP-API.md`.
+
+- **Versions** in `GET …/memory/<note>` and `…/versions/<n>` carry `origin`, `thread` and
+  `keyLabel` (`agentTokenLabels`, only this agent's keys). The page words them with
+  `writerWords`; a version with none keeps the old words.
+- **`GET /api/agents/<id>/memory/usage?days=7|30`** (`memory/usage.ts`, store
+  `@metro-labs/connectors/db/memory-usage`): `{days, since, reads, writes, perDay, notes}`, each
+  live note by id with `reads` in the range, `lastReadAt` over all time and `addedAt` (its oldest
+  kept version), so the page can tell a quiet note from a new one. It needs no sealing key.
+  Differs: **writes leave out the one-time move from the server** (`kind = 'import'`), which
+  would show every note as written on one day.
+- **The page**: the Memory tab of an agent without a server (second, at the box's address) with
+  the box's folders, notes, versions, restore and edit; the note page's reads line; the root's
+  Reads and writes, Most read and Not read in 30, 60 or 90 days. Differs: before 30 days of
+  counting, the words say "since December 6" instead of "in 30 days", the reads chart starts on
+  December 6, and a note never read falls in those bands by the time since it was added or since
+  December 6 ("Not read since …"), with no separate Never read group. Box agents show no reads
+  until step 4, since their workers read the copy; the page says reads count when a note is read
+  through Metro.
+- **Access keys**: a Memory switch (off by default), kept by Change access; the Claude Code command
+  shows for Connectors or Memory.
+- **Sign in with Metro**, in its own commit with **migration `0047_oauth_grant_scopes`**
+  (`oauth_grants.scopes text[]`, nullable, `connectors` and `memory` only): the consent page's
+  Memory switch sends `scopes`, api.metro.box records them at approval (absent means
+  `connectors`, so an older page works; anything else is a 400), and `/oauth/token` makes the key
+  with them, `connectors` always, and answers them as `scope`; `scopes_supported` lists both.
+  During a deploy: an older api.metro.box leaves `scopes` null, read as `connectors`; an older
+  mcp.metro.box ignores the column; a new mcp.metro.box before the migration opens grants with
+  the older columns only and redeems a code without `scopes` when the column is missing
+  (`test/oauth-not-migrated.test.ts`).
+- **Not checked here**: the pages in a browser, and how the charts read with real counts.
+
 ## What each step built (each line becomes its own section when the step lands)
 
-- What step 3 built: not built yet.
 - What step 4 built: not built yet.
 - What step 5 built: not built yet.
 - What step 6 removed: not done yet.

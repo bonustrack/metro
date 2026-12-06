@@ -54,7 +54,10 @@ routine (`metro memory`, cron, no Bash, no metro MCP server), and admins on the 
 Page routes (bearer; reads any member, writes admin; every answer for the agent's organization):
 - `GET /api/agents/<id>/memory`: the notes (path, size, revision, updated, by, deleted) and the
   usage.
-- `GET /api/agents/<id>/memory/<note>`: text and its versions; `GET …/versions/<n>`.
+- `GET /api/agents/<id>/memory/<note>`: text and its versions, each with who wrote it (`origin`,
+  `thread`, `keyLabel`, since 2026-12-06); `GET …/versions/<n>`.
+- `GET /api/agents/<id>/memory/usage?days=7|30`: reads and writes per UTC day, and each live
+  note's reads and last read (2026-12-06, step 3 of `docs/MEMORY-OVER-MCP.md`).
 - `PUT /api/agents/<id>/memory/<note>` `{text, revision}` (409 on a stale revision), `POST
   /api/agents/<id>/memory` `{path, text}`, `DELETE …/<note>` `{revision}`, `POST …/restore`
   `{revision}`, `POST …/move` `{path}`.
@@ -99,6 +102,10 @@ Agent routes (signed `MetroAgent`, the agent's own memory only):
   today; a note page shows its text, who changed it and when, and its versions; admins edit,
   delete, move and restore; members read.
 - An agent whose memory Metro has not set up shows one sentence saying so; the box pages went in step 3.
+- Since 2026-12-06 (step 3 of `docs/MEMORY-OVER-MCP.md`): each version names who wrote it, the note
+  page says how often it was read, the root of Notes shows reads and writes per day, the most read
+  notes and those not read in 30, 60 or 90 days, and an agent without a server has the same pages
+  in its own Memory tab. See `docs/rules/APP.md`.
 
 ## Steps
 
