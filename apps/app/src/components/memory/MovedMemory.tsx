@@ -109,7 +109,7 @@ function RootBody({ memory, usage, days, onDays, project, hrefOf, remote }: Root
   return (
     <Groups>
       {tree.count === 0 ? <NoNotes project={project} remote={remote} /> : <FolderRows folder={tree} hrefOf={hrefOf} />}
-      {memory.notes.length === 0 ? null : <MemoryUsageSection query={usage} notes={memory.notes} days={days} onDays={onDays} hrefOf={hrefOf} />}
+      {memory.notes.length === 0 ? null : <MemoryUsageSection query={usage} notes={memory.notes} server={!remote} days={days} onDays={onDays} hrefOf={hrefOf} />}
       <DeletedGroup memory={memory} hrefOf={hrefOf} />
       <NotMovedGroup memory={memory} />
       <Usage memory={memory} />

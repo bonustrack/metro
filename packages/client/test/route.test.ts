@@ -536,6 +536,23 @@ describe('the organization skills have their own addresses', () => {
   });
 });
 
+describe('the organization memory has its own address', () => {
+  const id = 'aB3-_xYz9Qw';
+
+  test('#/<org>/memory is the organization page, and an agent keeps its own Memory under its segment', () => {
+    storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
+    expect(routeSelection('#/stage-labs/memory')).toEqual({ kind: 'org-memory' });
+    expect(routeHash({ kind: 'org-memory' })).toBe('#/stage-labs/memory');
+    expect(routeSelection(`#/${TEST_ORGANIZATION}/memory`)).toEqual({ kind: 'org-memory' });
+    expect(routeSelection('#/memory')).toEqual({ kind: 'org-memory' });
+    expect(routeSelection(`#/stage-labs/${id}/memory`)).toEqual({ kind: 'memory', project: id, claudeProject: null, file: null });
+    expect(routeSelection(`#/stage-labs/${id}/memory/notes/people/less.md`)).toEqual({ kind: 'memory', project: id, claudeProject: 'notes', file: 'people/less.md' });
+    expect(routeSelection('#/emma/memory')).toEqual({ kind: 'memory', project: 'emma', claudeProject: null, file: null });
+    for (const bad of ['memory/', 'memory/notes', 'memory/notes/a.md']) expect(routeSelection(`#/stage-labs/${bad}`).kind).toBe('none');
+    routeSelection('#/settings');
+  });
+});
+
 describe('an address into another of my organizations', () => {
   test('opens that organization even when its page shares a name with an agent page', () => {
     storeAccount({ ...installTestAccount(), organizationSlug: 'stage' });

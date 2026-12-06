@@ -33,6 +33,7 @@ export type Selection =
   | { kind: 'org-skill-sources' }
   | { kind: 'org-skill-source-new' }
   | { kind: 'org-skills-copy' }
+  | { kind: 'org-memory' }
   | { kind: 'app-connect'; grant: string }
   | { kind: 'chat-home' }
   | { kind: 'chat-new'; agent?: string }

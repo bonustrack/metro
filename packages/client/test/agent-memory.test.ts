@@ -17,7 +17,7 @@ import {
   toMemoryNoteDetail,
   toMemoryVersionDetail,
 } from '../src/api/agent-memory.js';
-import { fetchMemoryUsage, toMemoryUsage } from '../src/api/memory-usage.js';
+import { fetchMemoryUsage, fetchOrgMemoryUsage, toMemoryUsage, toOrgMemoryUsage } from '../src/api/memory-usage.js';
 import { installTestAccount } from './account-fixture.js';
 
 const API = 'https://api.metro.box/api';
@@ -104,6 +104,31 @@ describe('memory usage', () => {
     expect(calls[0]).toMatchObject({ url: `${API}/agents/${AGENT}/memory/usage?days=30`, method: 'GET' });
     expect(() => toMemoryUsage({ days: 14, since: 1, perDay: [] })).toThrow('unexpected');
     expect(() => toMemoryUsage({ days: 7, perDay: [] })).toThrow('unexpected');
+  });
+
+  test('reads the organization usage: every agent with its notes and bands, and the most read notes with their paths', async () => {
+    const agent = { id: AGENT, name: 'Emma', kind: 'box', notes: 4, bytes: 2048, reads: 3, writes: 2, lastReadAt: 1_796_000_100_000, lastWriteAt: null, notRead: [{ days: 60, notes: 2 }, { days: 30, notes: 1 }, { days: 7, notes: 9 }] };
+    serve({
+      days: 7,
+      since: 1_796_000_000_000,
+      reads: 3,
+      writes: 2,
+      notes: 5,
+      bytes: 3000,
+      perDay: [{ day: '2026-12-06', reads: 3, writes: 2 }],
+      agents: [agent, { id: 'remote00001', name: null, kind: 'remote', notes: 1 }, { name: 'no id' }],
+      mostRead: [{ agent: AGENT, note: ID, path: 'people/less.md', reads: 3, lastReadAt: 1_796_000_100_000 }, { agent: AGENT, note: ID, reads: 1 }],
+    });
+    const usage = await fetchOrgMemoryUsage(7);
+    expect(calls[0]).toMatchObject({ url: `${API}/memory/usage?days=7`, method: 'GET' });
+    expect([usage.days, usage.reads, usage.writes, usage.notes, usage.bytes, usage.perDay.length]).toEqual([7, 3, 2, 5, 3000, 1]);
+    expect(usage.agents).toEqual([
+      { id: AGENT, name: 'Emma', remote: false, notes: 4, bytes: 2048, reads: 3, writes: 2, lastReadAt: 1_796_000_100_000, lastWriteAt: null, notRead: [{ days: 30, notes: 1 }, { days: 60, notes: 2 }, { days: 90, notes: 0 }] },
+      { id: 'remote00001', name: null, remote: true, notes: 1, bytes: 0, reads: 0, writes: 0, lastReadAt: null, lastWriteAt: null, notRead: [{ days: 30, notes: 0 }, { days: 60, notes: 0 }, { days: 90, notes: 0 }] },
+    ]);
+    expect(usage.mostRead).toEqual([{ agent: AGENT, note: ID, path: 'people/less.md', reads: 3, lastReadAt: 1_796_000_100_000 }]);
+    expect(() => toOrgMemoryUsage({ days: 90, since: 1, perDay: [] })).toThrow('unexpected');
+    expect(toOrgMemoryUsage({ days: 30, since: 1, perDay: [] })).toMatchObject({ agents: [], mostRead: [], notes: 0 });
   });
 });
 
