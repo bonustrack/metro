@@ -1,6 +1,7 @@
+import type { SkillThread } from '@metro-labs/core/skill-use';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { Database } from './db/database.js';
-import type { MemoryKind } from './db/memory-schema.js';
+import type { MemoryKind, MemoryOrigin } from './db/memory-schema.js';
 
 const KIB = 1024;
 const MIB = KIB * KIB;
@@ -26,6 +27,9 @@ export interface MemoryDeps {
 export interface Actor {
   kind: MemoryKind;
   by: string | null;
+  origin: MemoryOrigin | null;
+  token: string | null;
+  thread: SkillThread | null;
 }
 
 const rounded = (value: number): string => String(Math.round(value * 10) / 10);

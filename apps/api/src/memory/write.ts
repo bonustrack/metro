@@ -7,7 +7,7 @@ import { noteView, ownedAgent, type NoteView } from './read.js';
 
 const fieldOf = (body: unknown, key: string): unknown => (isRecord(body) ? body[key] : undefined);
 
-const personOf = (caller: Caller): Actor => ({ kind: 'person', by: caller.session.userId });
+const personOf = (caller: Caller): Actor => ({ kind: 'person', by: caller.session.userId, origin: null, token: null, thread: null });
 
 const optionalRevision = (value: unknown): number | null => (value === undefined || value === null ? null : revisionField(value));
 

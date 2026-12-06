@@ -53,6 +53,7 @@ const COUNTS = {
   skill_blobs: 1,
   memory_notes: 1,
   memory_imports: 1,
+  memory_reads: 1,
   connectors: 1,
   connector_subscriptions: 1,
   connector_events: 1,

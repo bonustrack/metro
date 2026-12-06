@@ -323,6 +323,13 @@
       "when": 1796832000000,
       "tag": "0045_skill_uses",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796918400000,
+      "tag": "0046_memory_over_mcp",
+      "breakpoints": true
     }
   ]
 }

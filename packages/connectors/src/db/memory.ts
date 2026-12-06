@@ -146,6 +146,11 @@ export async function importOf(db: Database, owner: string, agent: string): Prom
   return rows[0] ?? null;
 }
 
+export async function memorySetUp(db: Database, owner: string, agent: string): Promise<boolean> {
+  if ((await importOf(db, owner, agent)) !== null) return true;
+  return (await memoryAgent(db, owner, agent))?.host === null;
+}
+
 export async function insertImport(db: Database, row: ImportRecord): Promise<void> {
   await db.insert(memoryImports).values(row);
 }

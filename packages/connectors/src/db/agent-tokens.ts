@@ -8,7 +8,7 @@ import { agents, agentTokens } from './schema.js';
 export const AGENT_TOKENS_MAX = 20;
 export const TOKEN_LABEL_MAX = 64;
 
-export const TOKEN_SCOPES = ['connectors', 'gateway'] as const;
+export const TOKEN_SCOPES = ['connectors', 'gateway', 'memory'] as const;
 
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
