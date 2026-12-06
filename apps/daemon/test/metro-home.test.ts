@@ -61,8 +61,9 @@ describe('the metro home', () => {
     expect(closeMetroHome(home, {})).toEqual([]);
   });
 
-  test('the memory folder stays open, and the old skills folder is closed like any other entry', () => {
-    folder('memory', 0o755);
+  test('the memory folder stays open only while it still holds the old copy a running session may read, and the old skills folder is closed like any other entry', () => {
+    folder('memory/notes', 0o755);
+    chmodSync(join(home, 'memory'), 0o755);
     folder('skills/releases', 0o755);
     chmodSync(join(home, 'skills'), 0o755);
     const closed = closeMetroHome(home, {});
@@ -70,6 +71,9 @@ describe('the metro home', () => {
     expect(mode('memory')).toBe(0o755);
     expect(closed).toContain('skills');
     expect(mode('skills')).toBe(0o700);
+    rmSync(join(home, 'memory', 'notes'), { recursive: true });
+    expect(closeMetroHome(home, {})).toEqual(['memory']);
+    expect(mode('memory')).toBe(0o700);
   });
 
   test('the folder holding the CLI the daemon runs stays open too', () => {

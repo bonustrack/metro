@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { symlinkSync } from 'node:fs';
-import { memoryCopyEnv, startAgentMemory, stopAgentMemory } from '../src/agent-memory/agent-memory.ts';
-import { NOT_MOVED_YET } from '../src/agent-memory/changes.ts';
-import { OLD_MEMORY_LEFT } from '../src/agent-memory/old-memory.ts';
+import { startAgentMemory, stopAgentMemory } from '../src/agent-memory/agent-memory.ts';
+import { TREE_SCRIPT, treeStateAsAgent } from '../src/agent-user/agent-async.ts';
 import { claudeSetupStatus } from '../src/claude/setup.ts';
-import { FakeMemoryApi, KEY, memoryBox, memoryFor, type MemoryBox } from './agent-memory-helper.ts';
-import { OWNER } from './org-models-fixture.ts';
+import { enrolledKey } from './org-models-fixture.ts';
+import { FakeMemoryApi, memoryBox, memoryDeps, memoryFor, type MemoryBox } from './agent-memory-helper.ts';
 
 const boxes: MemoryBox[] = [];
 afterEach(() => {
@@ -20,88 +19,83 @@ const made = (): MemoryBox => {
   return b;
 };
 
-const imports = (api: FakeMemoryApi): Record<string, unknown>[] => api.asked.filter((ask) => ask.name === 'import').map((ask) => ask.body);
 const record = (b: MemoryBox): Record<string, unknown> => JSON.parse(readFileSync(join(b.agents, 'memory-move.json'), 'utf8')) as Record<string, unknown>;
-const copied = (b: MemoryBox, path: string): string => readFileSync(join(b.memoryHome, 'notes', ...path.split('/')), 'utf8');
+const writeMoved = (b: MemoryBox, extra: Record<string, unknown> = {}): void => {
+  writeFileSync(join(b.agents, 'memory-move.json'), JSON.stringify({ version: 1, moved: true, movedAt: 1, folder: null, ...extra }));
+};
 
 async function until(check: () => boolean): Promise<void> {
   for (let i = 0; i < 100 && !check(); i += 1) await Bun.sleep(10);
 }
 
-function movedApi(): FakeMemoryApi {
-  const api = new FakeMemoryApi();
-  api.moved = true;
-  api.imported = { imported: 0, refused: [] };
-  return api;
-}
-
 describe('a new box gets its memory on Metro', () => {
-  test('imports its empty copy once enrolled, so the memory tools work at once, and says so once', async () => {
+  test('sets it up with an empty import once enrolled, says so once, and asks again only for a new enrollment', async () => {
     const b = made();
     const api = new FakeMemoryApi();
+    let key = enrolledKey();
     let told = 0;
-    const memory = memoryFor(b, api, { onMoved: () => { told += 1; } });
+    const memory = memoryFor(b, api, { key: () => key, onMoved: () => { told += 1; } });
     expect(memory.moved()).toBe(false);
     await memory.care();
-    expect(imports(api)).toEqual([{ notes: [] }]);
-    expect(api.moved).toBe(true);
+    expect(api.imports()).toEqual([{ notes: [] }]);
     expect(memory.moved()).toBe(true);
     expect(told).toBe(1);
     expect(record(b)).toMatchObject({ version: 1, moved: true, folder: null });
     expect(memory.project()).toBe(b.project);
-    expect(memory.copyDir()).toBe(join(b.memoryHome, 'notes'));
     expect(memory.oldFolder()).toBeNull();
-    const written = await memory.change('memory_write', { path: 'MEMORY.md', text: '- first\n' }, 'agent');
-    expect(written.error).toBe(false);
-    expect(copied(b, 'MEMORY.md')).toBe('- first\n');
     await memory.care();
-    expect(imports(api)).toHaveLength(1);
+    expect(api.imports()).toHaveLength(1);
+    key = enrolledKey();
+    await memory.care();
+    expect(api.imports()).toHaveLength(2);
     expect(told).toBe(1);
   });
 
-  test('a box for an agent whose memory Metro already keeps loads it and imports nothing', async () => {
+  test('a box for an agent whose memory Metro already keeps gets the kept answer and sends no note', async () => {
     const b = made();
-    const api = movedApi();
-    api.put('entities/people/ada.md', '# Ada\n');
+    const api = new FakeMemoryApi();
+    api.imported = { imported: 12, refused: [] };
     const memory = memoryFor(b, api);
     await memory.care();
     expect(memory.moved()).toBe(true);
-    expect(imports(api)).toEqual([]);
-    expect(copied(b, 'entities/people/ada.md')).toBe('# Ada\n');
+    expect(api.imports()).toEqual([{ notes: [] }]);
+    expect(api.imported).toEqual({ imported: 12, refused: [] });
   });
 
-  test('nothing is asked before the agent is enrolled, and a failed import is tried again after ten minutes, not before', async () => {
+  test('nothing is asked before the agent is enrolled, and a failed set up is tried again after ten minutes, not before', async () => {
     const b = made();
     const api = new FakeMemoryApi();
-    const unenrolled = memoryFor(b, api, { key: null });
-    await unenrolled.care();
+    await memoryFor(b, api, { key: () => null }).care();
     expect(api.asked).toEqual([]);
-    expect(unenrolled.moved()).toBe(false);
     let now = 1_000_000;
     const memory = memoryFor(b, api, { now: () => now });
     api.fail = { status: 503, body: { error: 'down' } };
-    api.failOn = 'import';
     await memory.care();
-    expect(imports(api)).toHaveLength(1);
+    expect(api.imports()).toHaveLength(1);
     expect(memory.moved()).toBe(false);
-    expect(existsSync(join(b.agents, 'memory-move.json'))).toBe(false);
     api.fail = null;
     now += 9 * 60_000;
     await memory.care();
-    expect(imports(api)).toHaveLength(1);
+    expect(api.imports()).toHaveLength(1);
     now += 60_000;
     await memory.care();
-    expect(imports(api)).toHaveLength(2);
+    expect(api.imports()).toHaveLength(2);
     expect(memory.moved()).toBe(true);
   });
 
-  test('the session gets the copy only once Metro set the memory up, and the copy folder exists from the start', async () => {
+  test('a box that moved before checks once at start, so an agent row that was replaced gets its memory set up again', async () => {
     const b = made();
-    expect(memoryCopyEnv()).toEqual({ METRO_MEMORY_COPY: '' });
-    const memory = startAgentMemory({ owner: () => OWNER, key: () => KEY, api: new FakeMemoryApi().api, agents: b.agents, claude: b.claude, home: b.home, memoryHome: b.memoryHome, spacingMs: 0 }, 3_600_000);
-    expect(statSync(join(b.memoryHome, 'notes')).mode & 0o777).toBe(0o755);
-    await until(() => memory.moved());
-    expect(memoryCopyEnv()).toEqual({ METRO_MEMORY_COPY: join(b.memoryHome, 'notes') });
+    writeMoved(b, { project: '-home-agent', cleaned: true });
+    const api = new FakeMemoryApi();
+    let told = 0;
+    const memory = memoryFor(b, api, { onMoved: () => { told += 1; } });
+    expect(memory.moved()).toBe(true);
+    await memory.care();
+    await memory.care();
+    expect(api.imports()).toEqual([{ notes: [] }]);
+    expect(api.keeps).toBe(true);
+    expect(told).toBe(0);
+    expect(record(b)).toMatchObject({ project: '-home-agent', cleaned: true });
   });
 });
 
@@ -114,25 +108,23 @@ function oldNote(folder: string, path: string, text: string): void {
 }
 
 describe('a box that never moved its old memory folder', () => {
-  test('imports nothing while the folder holds a note, says so to the tools and the page, and checks again after ten minutes', async () => {
+  test('sets up nothing while the folder holds a note, and checks again after ten minutes', async () => {
     const b = made();
     oldNote(oldFolder(b), 'people/ada.md', '# Ada\n');
     const api = new FakeMemoryApi();
     let now = 1_000_000;
     const memory = memoryFor(b, api, { now: () => now });
     await memory.care();
-    expect(imports(api)).toEqual([]);
-    expect(api.moved).toBe(false);
+    expect(api.asked).toEqual([]);
     expect(memory.moved()).toBe(false);
     expect(memory.held()).toBe(true);
-    expect(await memory.change('memory_write', { path: 'a.md', text: 'x' }, 'agent')).toEqual({ error: true, text: OLD_MEMORY_LEFT });
     now += 10 * 60_000;
     await memory.care();
-    expect(imports(api)).toEqual([]);
+    expect(api.asked).toEqual([]);
     rmSync(oldFolder(b), { recursive: true });
     now += 10 * 60_000;
     await memory.care();
-    expect(imports(api)).toEqual([{ notes: [] }]);
+    expect(api.imports()).toEqual([{ notes: [] }]);
     expect(memory.moved()).toBe(true);
     expect(memory.held()).toBe(false);
   });
@@ -140,7 +132,7 @@ describe('a box that never moved its old memory folder', () => {
   test("the page learns it from the box's setup", async () => {
     const b = made();
     oldNote(oldFolder(b), 'MEMORY.md', '- index\n');
-    const memory = startAgentMemory({ owner: () => OWNER, key: () => KEY, api: new FakeMemoryApi().api, agents: b.agents, claude: b.claude, home: b.home, memoryHome: b.memoryHome, spacingMs: 0 }, 3_600_000);
+    const memory = startAgentMemory(memoryDeps(b, new FakeMemoryApi()), 3_600_000);
     await until(() => memory.held());
     expect(claudeSetupStatus({ dir: b.claude, agents: b.agents }).memoryHeld).toBe(true);
   });
@@ -154,12 +146,12 @@ describe('a box that never moved its old memory folder', () => {
     const api = new FakeMemoryApi();
     const memory = memoryFor(b, api);
     await memory.care();
-    expect(imports(api)).toEqual([]);
+    expect(api.asked).toEqual([]);
     expect(memory.held()).toBe(true);
     rmSync(custom, { recursive: true });
     const again = memoryFor(b, api);
     await again.care();
-    expect(imports(api)).toEqual([{ notes: [] }]);
+    expect(api.imports()).toEqual([{ notes: [] }]);
     expect(again.moved()).toBe(true);
   });
 
@@ -172,76 +164,44 @@ describe('a box that never moved its old memory folder', () => {
     const api = new FakeMemoryApi();
     const memory = memoryFor(b, api);
     await memory.care();
-    expect(imports(api)).toEqual([]);
+    expect(api.asked).toEqual([]);
     expect(memory.held()).toBe(true);
   });
 
-  test('a box that moved before keeps importing its copy when api.metro.box lost the memory, whatever is left in the old folder', async () => {
+  test('a box that moved before never holds, whatever is left in the old folder', async () => {
     const b = made();
     oldNote(oldFolder(b), 'odd\tname.md', 'left behind by the move');
-    writeFileSync(join(b.agents, 'memory-move.json'), JSON.stringify({ version: 1, moved: true, movedAt: 1, folder: oldFolder(b) }));
+    writeMoved(b, { folder: oldFolder(b) });
     const api = new FakeMemoryApi();
     const memory = memoryFor(b, api);
     await memory.care();
-    expect(imports(api)).toEqual([{ notes: [] }]);
+    expect(api.imports()).toEqual([{ notes: [] }]);
     expect(memory.held()).toBe(false);
-  });
-
-  test('before any check the tools say only that the memory is not set up', async () => {
-    const memory = memoryFor(made(), new FakeMemoryApi(), { key: null });
-    expect(await memory.change('memory_write', { path: 'a.md', text: 'x' }, 'agent')).toEqual({ error: true, text: NOT_MOVED_YET });
+    expect(memory.oldFolder()).toBe(oldFolder(b));
   });
 });
 
-describe('a box whose memory already moved', () => {
-  test('a record an earlier version wrote still reads as moved, with its old folder for the routine', async () => {
-    const b = made();
-    writeFileSync(join(b.agents, 'memory-move.json'), JSON.stringify({ version: 1, moved: true, movedAt: 1, project: '-home-agent', folder: '/home/agent/.claude/projects/-home-agent/memory', removable: true, snapshotAt: 1, answer: { imported: 3, refused: [] }, refusedAfter: [], cleaned: true }));
-    const api = movedApi();
-    const memory = memoryFor(b, api);
-    expect(memory.moved()).toBe(true);
-    expect(memory.oldFolder()).toBe('/home/agent/.claude/projects/-home-agent/memory');
-    expect(memory.project()).toBe(b.project);
-    await memory.care();
-    expect(imports(api)).toEqual([]);
-    expect(record(b)).toMatchObject({ project: '-home-agent', cleaned: true });
-  });
+describe('the old memory folder is checked without following a link', () => {
+  const runScript = (path: string): number | null => spawnSync('/bin/sh', ['-c', `PATH=/usr/bin:/bin; export PATH\n${TREE_SCRIPT}`, 'metro', path]).status;
 
-  test('an agent moved to another organization keeps its copy and never imports again', async () => {
+  test('absent, empty folders, a file deep inside, a link inside or a link instead of the folder, as the agent and here', async () => {
     const b = made();
-    const api = new FakeMemoryApi();
-    const memory = memoryFor(b, api);
-    await memory.care();
-    await memory.change('memory_write', { path: 'MEMORY.md', text: '- [Ada](entities/people/ada.md)\n' }, 'agent');
-    api.fail = { status: 401, body: { error: 'This agent is not enrolled.', code: 'agent_key_missing' } };
-    const restarted = memoryFor(b, api);
-    expect((await restarted.copy.sync()).ok).toBe(false);
-    await restarted.care();
-    expect(copied(b, 'MEMORY.md')).toBe('- [Ada](entities/people/ada.md)\n');
-    expect(restarted.moved()).toBe(true);
-    api.fail = null;
-    expect(await restarted.copy.sync()).toEqual({ ok: true, moved: true, matches: true });
-    await restarted.care();
-    expect(imports(api)).toHaveLength(1);
-  });
-
-  test('finding no memory on api.metro.box, it imports its copy again, ten minutes after its last import at most', async () => {
-    const b = made();
-    const api = new FakeMemoryApi();
-    let now = 1_000_000;
-    const memory = memoryFor(b, api, { now: () => now });
-    await memory.care();
-    await memory.change('memory_write', { path: 'entities/people/ada.md', text: '# Ada\n' }, 'agent');
-    api.notes.clear();
-    api.moved = false;
-    api.imported = null;
-    await memory.care();
-    expect(api.moved).toBe(false);
-    now += 10 * 60_000;
-    await memory.care();
-    expect(api.moved).toBe(true);
-    expect(memory.moved()).toBe(true);
-    expect(imports(api).at(-1)).toEqual({ notes: [{ path: 'entities/people/ada.md', text: '# Ada\n' }] });
-    expect(copied(b, 'entities/people/ada.md')).toBe('# Ada\n');
+    const root = join(b.dir, 'old');
+    const cases: [() => void, number, string][] = [
+      [() => undefined, 3, 'absent'],
+      [() => { mkdirSync(join(root, 'a', 'b'), { recursive: true }); }, 0, 'empty'],
+      [() => { symlinkSync('/etc/hosts', join(root, 'a', 'link.md')); }, 4, 'holds'],
+    ];
+    for (const [make, status, state] of cases) {
+      make();
+      expect(runScript(root)).toBe(status);
+      expect(await treeStateAsAgent(root, null)).toBe(state);
+    }
+    rmSync(join(root, 'a', 'link.md'));
+    writeFileSync(join(root, 'a', 'b', 'note.md'), 'x');
+    expect([runScript(root), await treeStateAsAgent(root, null)]).toEqual([4, 'holds']);
+    const linked = join(b.dir, 'linked');
+    symlinkSync(join(b.dir, 'nowhere'), linked);
+    expect([runScript(linked), await treeStateAsAgent(linked, null)]).toEqual([4, 'holds']);
   });
 });

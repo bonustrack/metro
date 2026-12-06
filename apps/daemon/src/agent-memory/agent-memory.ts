@@ -1,14 +1,11 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import type { AgentKey } from '../connectors/agent-key.js';
 import type { MetroApi } from '../connectors/metro-api.js';
-import { MemoryApi, type WriterKind } from './api.js';
-import { changeMemory, type Changed } from './changes.js';
-import { MemoryCopy } from './copy.js';
-import { CopyFolder } from './home.js';
+import { MemoryApi } from './api.js';
 import { MemoryMove } from './move.js';
+import { removeOldCopy } from './old-copy.js';
 
 const CARE_MS = 60_000;
-const MEMORY_COPY_ENV = 'METRO_MEMORY_COPY';
 
 export interface AgentMemoryDeps {
   owner: () => string | null;
@@ -17,24 +14,20 @@ export interface AgentMemoryDeps {
   agents: string;
   claude: string;
   home: string;
-  memoryHome: string;
-  spacingMs?: number;
+  copyHome: string;
+  copyUnused: () => Promise<boolean>;
   now?: () => number;
   onMoved?: () => void;
 }
 
 export class AgentMemory {
-  readonly api: MemoryApi;
-  readonly copy: MemoryCopy;
-  readonly move: MemoryMove;
-  private readonly folder: CopyFolder;
+  private readonly move: MemoryMove;
+  private copyChecked = false;
   private timer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(deps: AgentMemoryDeps) {
-    this.api = new MemoryApi({ owner: deps.owner, key: deps.key, api: deps.api, ...(deps.spacingMs === undefined ? {} : { spacingMs: deps.spacingMs }) });
-    this.folder = new CopyFolder(deps.memoryHome);
-    this.copy = new MemoryCopy({ api: this.api, folder: this.folder, agents: deps.agents });
-    this.move = new MemoryMove({ agents: deps.agents, claude: deps.claude, home: deps.home, api: this.api, copy: this.copy, ...(deps.now === undefined ? {} : { now: deps.now }), ...(deps.onMoved === undefined ? {} : { onMoved: deps.onMoved }) });
+  constructor(private readonly deps: AgentMemoryDeps) {
+    const api = new MemoryApi({ owner: deps.owner, key: deps.key, api: deps.api });
+    this.move = new MemoryMove({ agents: deps.agents, claude: deps.claude, home: deps.home, api, ...(deps.now === undefined ? {} : { now: deps.now }), ...(deps.onMoved === undefined ? {} : { onMoved: deps.onMoved }) });
   }
 
   moved(): boolean {
@@ -43,10 +36,6 @@ export class AgentMemory {
 
   held(): boolean {
     return this.move.held();
-  }
-
-  copyDir(): string | null {
-    return this.moved() ? this.copy.root : null;
   }
 
   project(): string | null {
@@ -61,26 +50,19 @@ export class AgentMemory {
     return this.moved() ? this.move.folder() : null;
   }
 
-  change(name: string, args: Record<string, unknown>, kind: WriterKind): Promise<Changed> {
-    return changeMemory({ api: this.api, copy: this.copy, moved: () => this.moved(), held: () => this.held() }, name, args, kind);
+  private async dropOldCopy(): Promise<void> {
+    if (this.copyChecked || !(await this.deps.copyUnused())) return;
+    this.copyChecked = true;
+    removeOldCopy(this.deps.copyHome);
   }
 
   async care(): Promise<void> {
-    await this.copy.sync();
     await this.move.settle();
-  }
-
-  private prepare(): void {
-    try {
-      this.folder.prepare();
-    } catch (err) {
-      log.warn({ err: errMsg(err) }, 'agent-memory: the memory copy folder could not be made');
-    }
+    await this.dropOldCopy();
   }
 
   start(everyMs = CARE_MS): void {
     if (this.timer !== null) return;
-    this.prepare();
     const tick = (): void => {
       this.care().catch((err: unknown) => {
         log.warn({ err: errMsg(err) }, 'agent-memory: the memory could not be looked after');
@@ -94,7 +76,6 @@ export class AgentMemory {
   stop(): void {
     if (this.timer !== null) clearInterval(this.timer);
     this.timer = null;
-    this.copy.stop();
   }
 }
 
@@ -102,13 +83,11 @@ let shared: AgentMemory | null = null;
 
 export const agentMemory = (): AgentMemory | null => shared;
 
-export const memoryCopyEnv = (): Record<string, string> => ({ [MEMORY_COPY_ENV]: shared?.copyDir() ?? '' });
-
 export function startAgentMemory(deps: AgentMemoryDeps, everyMs = CARE_MS): AgentMemory {
   shared?.stop();
   shared = new AgentMemory(deps);
   shared.start(everyMs);
-  log.info({ moved: shared.moved() }, 'agent-memory: the agent memory follows api.metro.box once the agent is enrolled');
+  log.info({ moved: shared.moved() }, 'agent-memory: Metro sets the memory of this agent up on api.metro.box once the agent is enrolled');
   return shared;
 }
 

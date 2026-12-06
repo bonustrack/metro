@@ -370,7 +370,8 @@ Only step 4 is a box release, since forwarding, the runner's prompt and the rout
    Built on 2026-12-06, see What step 3 built.
 3b. **The organization's Memory section**: one route on api.metro.box and one page, like Skills.
    Built on 2026-12-06, see What step 3b built.
-4. **The box release**: see The box, the copy included. Measure on one box first.
+4. **The box release**: see The box, the copy included. Measure on one box first. Built on
+   2026-12-06, see What step 4 built.
 5. **Shared memory**: migration, stores in the organization's Memory section (step 3b; given to
    agents with Read, Write, Delete and Allow, Ask, Block), paths, framing and index lines on
    mcp.metro.box.
@@ -550,9 +551,99 @@ nothing for `scripts/compat/probe.ts`. Rules: `docs/rules/APP.md` (The organizat
 - **Not checked here**: the page in a browser against real counts (production has none from boxes
   until step 4).
 
+## What step 4 built, and where it differs (2026-12-06)
+
+The box release. Nothing changed on api.metro.box, mcp.metro.box or the page, so no `olderThan` gate
+and nothing for `scripts/compat/probe.ts`.
+
+- **Marked forwarding** (`mcp-server/connector-tools.ts`): beside the four tools picked by name, the
+  daemon keeps every tool of mcp.metro.box's list whose `_meta["box.metro/forward"]` is `true`, in
+  the server's order: 8 at most (`FORWARD_MAX`), a name of 1 to 32 lowercase letters, digits or
+  underscores, never one of the four, and never a metro tool of the box (`reserveToolNames`, which
+  `mcp/tool-catalog.ts` calls with every local tool and the four old memory names; a clash keeps the
+  box's tool and warns once per name). They are published as served (description, schema,
+  annotations and `_meta`, so `memory` keeps `anthropic/alwaysLoad`), declared `read` when
+  `readOnlyHint` is true, else `write` with `destructive` from `destructiveHint` (`forwardedGroup`),
+  `ungated`, with no `approval`, and dispatched before the scope check (`mcp/forward-tools.ts`).
+  They follow the list the daemon reads every 5 minutes: a tool the server stops listing is gone at
+  the next read, and a call to it is `unknown tool: <name>` on the box.
+- **`_meta` on a forwarded call**: only `box.metro/thread` (`main` or `worker` from the runner, `chat`
+  for a metro.box chat, never claimed by a caller) and, from `/mcp/memory`, `box.metro/writer:
+  routine`. `box.metro/by` stays with `skill`. The runner names the thread of `skill` and of every
+  forwarded tool: `SkillThreads` now matches `mcp__metro__.*` and notes only `skill` and the tools
+  the last tool list marked (`metroTools` reads the mark; `FORWARD_META` moved to
+  `@metro-labs/core/skill-use`, since the runner imports only core). Differs: the hook now runs for
+  every metro tool call and returns at once for the others.
+- **`x-metro-memory: tool`** on every JSON-RPC request to mcp.metro.box (`askServer`), beside
+  `x-metro-skills` and `x-metro-version`, so the `memory` skill a box loads is the new `MEMORY.md`.
+- **The memory section from the server**: `GET /mcp/memory/prompt` (`mcp/memory-endpoint.ts`, the
+  agent key, refused through the proxy like `/mcp/rules`) asks `metro/memory` (10 s, `servedMemory`
+  in `mcp-server/rules.ts`) and answers `{section}`, or 503 with one info line naming why. The runner
+  asks it once at start, beside `/mcp/rules` and at the same time (15 s), puts it where
+  `memorySection()` went, and logs `from: metro` or `from: fallback`; without an answer the section
+  is `MEMORY_UNREAD`: the index could not be read, view `/memories/MEMORY.md` with `memory` when it
+  is needed, and no memory while that tool is not listed. A metro.box chat asks it at the start of
+  each reply, before its SDK session opens (`ChatSession`; a Stop or an end meanwhile ends the
+  reply).
+- **The copy goes**: no sync, no manifest, no signed `memory/sync`, no `METRO_MEMORY_COPY` and no
+  `additionalDirectories`; `/mcp/memory/state` answers `{moved, dir: null}`. `copy.ts`, `home.ts`,
+  `state.ts`, `changes.ts` and `mcp/memory-tools.ts` are deleted with their tests. The old copy
+  (`<copy home>/notes`: `/var/lib/metro/memory/notes`, `METRO_MEMORY_HOME`, or `~/.metro/memory`
+  without an agent user; `oldCopyHome`) is removed at the first minute's check once no session
+  started with it runs (`sessionOnThisVersion`: the tmux session was started by this version, or
+  there is no session and no live runner), so a session waiting for its stale-version restart keeps
+  reading it until then. `removeOldCopy` checks both folders with `lstat` (a link or anything else is
+  left, with one warning), removes `notes` only (a link inside is removed, never followed), logs one
+  info line, is never fatal, and runs once per start. `memory/.staging` and `memory-copy.json` are
+  left; they hold nothing anyone reads.
+- **Modes**: `closeMetroHome` keeps `memory` open only while `memory/notes` exists, and
+  `openMetroHome` no longer opens it, so once the copy is gone it is closed to 700 like any entry;
+  `scripts/secret-modes.sh` counts `memory` as readable only while `memory/notes` exists.
+- **How the memory gets set up** (`agent-memory/move.ts`, `api.ts`): without the sync, nothing told
+  the box whether api.metro.box keeps the agent's memory, so the import itself does: it answers the
+  kept answer when an import exists. Once enrolled, the daemon sends `POST /api/agents/memory/import
+  {notes: []}` (after the old folder check, as before) every 10 minutes until it works, then records
+  `moved` as before; a box already `moved` sends it once per start and per enrollment key, so an
+  agent row that was replaced gets its memory set up again (empty: the copy it used to import is
+  gone). Differs: the plan named no trigger; this costs one signed request per start instead of one
+  a minute. The import, the `OLD_MEMORY_LEFT` hold, `~/memory-not-moved/`,
+  `~/.metro/memory-before-move/` and the agent view are unchanged.
+- **The four old tools go**: a call to `memory_write`, `memory_edit`, `memory_delete` or
+  `memory_move` answers `This tool is gone: read and change memory with the memory tool
+  (mcp__metro__memory).`, on the session and on `/mcp/memory`. While a box holds its old folder,
+  `memory` answers `OLD_MEMORY_LEFT` on the box and is never forwarded.
+- **The routine** (`packages/cli/src/memory.ts`, `memory-moved.ts`, `memory-workstreams.ts`):
+  `--allowedTools Read Glob Grep mcp__metro__memory` (Read, Glob and Grep for the transcripts only);
+  `/mcp/memory` lists only `memory`, as served, and forwards it with `box.metro/writer: routine`,
+  and still forwards `skill` unlisted. It runs when the state says `moved`, and skips while the
+  daemon lists no `memory` (`memoryListed`), so a window of transcripts is never spent without the
+  tool. Its prompt says to read and change memory only with `memory`. After exit 0,
+  `finishedWorkstreams` lists `/memories/workstreams/active` and `…/completed` with `view` and reads
+  the first 40 lines of each active note, and `settleThroughMetro` renames each finished one and
+  fixes `MEMORY.md` with one `str_replace` per line holding an old path, the lines read with `view`
+  page by page. Differs: a line `str_replace` cannot match once (two identical lines, a character
+  the view shows escaped) stays as it is.
+- **The guard** already allowed every metro tool but `tool_call` on the main thread;
+  `packages/cli/test/hooks.test.ts` now pins `mcp__metro__memory` there.
+- **`bun run sdk-runner-check`** failed before this work on four steps; the expectations stayed,
+  the harness was stale. Chat and restart timed out waiting for `react`, and delegate for a worker:
+  the runner asks `/mcp/rules` since step 3b, the harness did not serve it (`Metro answered 406`),
+  so the session ran without Metro's rules, answered without reacting and ran `wc` itself. Compact
+  timed out: its one 327,000-character log is over the runner's 256 KiB input cap (`INPUT_MAX`), so
+  the runner refused it and stopped. Now the harness serves the daemon's `/mcp/rules` and
+  `/mcp/memory…` and a fake mcp.metro.box (`scripts/sdk-runner/memory-upstream.ts`: the real
+  `METRO.md` and memory section text, a notes store and the `memory` skill), the log goes as two
+  parts of 2,000 lines, and a `memory` step asks a question only a note answers, then asks to save
+  a fact. Run once on 2026-12-06 on a Mac (Claude Code 2.1.287, $1.16): every step passed; the
+  section was asked once, the main thread viewed the tea note (`thread=main`) and answered from it
+  in 3.5 s, and the fact was saved with `create` of a new note (`thread=main`) and a line in
+  `MEMORY.md`; the compaction went from 171,855 to 3,905 tokens.
+- **Not checked here**: a real box (the removal of the copy after the stale-version restart, the
+  modes, the routine's run with `memory`), and mcp.metro.box with this box's calls
+  (`box.metro/writer: routine`, the thread on writes).
+
 ## What each step built (each line becomes its own section when the step lands)
 
-- What step 4 built: not built yet.
 - What step 5 built: not built yet.
 - What step 6 removed: not done yet.
 

@@ -2,7 +2,6 @@ import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk';
-import { MEMORY_COPY_ENV } from './memory.js';
 
 export interface RunnerConfig {
   mcpUrl: string;
@@ -15,7 +14,6 @@ export interface RunnerConfig {
   rulesFile: string | null;
   statePath: string;
   claudeDir: string;
-  memory: string | null;
 }
 
 const given = (value: string | undefined): string | null => {
@@ -50,6 +48,5 @@ export function runnerConfig(env: NodeJS.ProcessEnv = process.env, cwd = process
     rulesFile: given(env.METRO_RUNNER_RULES_FILE),
     statePath: given(env.METRO_RUNNER_STATE) ?? join(home, '.metro', 'agent-session.json'),
     claudeDir: given(env.CLAUDE_CONFIG_DIR) ?? join(home, '.claude'),
-    memory: given(env[MEMORY_COPY_ENV]),
   };
 }

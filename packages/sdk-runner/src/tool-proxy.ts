@@ -1,6 +1,7 @@
 import type { HookCallbackMatcher, McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolRequest, type CallToolResult, type ListToolsResult } from '@modelcontextprotocol/sdk/types.js';
+import { FORWARD_META, SKILL_TOOL } from '@metro-labs/core/skill-use';
 import { SkillThreads } from './skill-threads.js';
 
 export const METRO_SERVER = 'metro';
@@ -21,7 +22,8 @@ export interface MetroTools {
 export function metroTools(source: ToolSource): MetroTools {
   const instructions = source.instructions;
   const reads = new Set<string>();
-  const threads = new SkillThreads(METRO_SERVER);
+  const forwarded = new Set<string>();
+  const threads = new SkillThreads(METRO_SERVER, (tool) => tool === SKILL_TOOL || forwarded.has(tool));
   const server = new McpServer(
     { name: METRO_SERVER, version: '0.1.0' },
     { capabilities: { tools: { listChanged: true } }, ...(instructions === undefined ? {} : { instructions }) },
@@ -29,7 +31,11 @@ export function metroTools(source: ToolSource): MetroTools {
   server.server.setRequestHandler(ListToolsRequestSchema, async () => {
     const listed = await source.listTools();
     reads.clear();
-    for (const tool of listed.tools) if (tool.annotations?.readOnlyHint === true) reads.add(tool.name);
+    forwarded.clear();
+    for (const tool of listed.tools) {
+      if (tool.annotations?.readOnlyHint === true) reads.add(tool.name);
+      if (tool._meta?.[FORWARD_META] === true) forwarded.add(tool.name);
+    }
     return listed;
   });
   server.server.setRequestHandler(CallToolRequestSchema, (request, extra) => source.callTool(threads.marked(request.params), extra.signal));

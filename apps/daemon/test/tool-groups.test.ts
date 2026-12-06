@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { toolList } from '../src/mcp/tool-dispatch.ts';
-import { channelToolsOf, declaredGroup, memoryTools, toolGroupOf, UNGATED } from '../src/mcp/tool-catalog.ts';
+import { channelToolsOf, declaredGroup, toolGroupOf, UNGATED } from '../src/mcp/tool-catalog.ts';
 import { stationByName } from '../src/stations/registry.ts';
 
 const READ_TOOLS = ['get_profile', 'group_info', 'list_accounts', 'list_channels', 'list_members', 'read', 'tool_search'];
@@ -16,16 +16,11 @@ describe('tool groups', () => {
     expect(read).toEqual(READ_TOOLS);
   });
 
-  test('the memory tools are write tools with no channel rule and no approval field, delete marked destructive', () => {
-    const tools = memoryTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['memory_delete', 'memory_edit', 'memory_move', 'memory_write']);
-    for (const tool of tools) {
-      expect(declaredGroup(tool.name)).toBe('write');
-      expect(UNGATED.has(tool.name)).toBe(true);
-      expect(Object.keys(tool.inputSchema.properties as object)).not.toContain('approval');
+  test("the box's old memory tools are gone: none is listed or declared", () => {
+    for (const name of ['memory_write', 'memory_edit', 'memory_delete', 'memory_move']) {
+      expect(declaredGroup(name)).toBeUndefined();
+      expect(toolList().tools.some((t) => t.name === name)).toBe(false);
     }
-    expect(tools.find((t) => t.name === 'memory_delete')?.annotations).toEqual({ readOnlyHint: false, destructiveHint: true });
-    expect(tools.find((t) => t.name === 'memory_write')?.annotations).toEqual({ readOnlyHint: false, destructiveHint: false });
   });
 
   test('the skill tools mcp.metro.box serves are read tools with no channel rule, declared before the server lists them', () => {

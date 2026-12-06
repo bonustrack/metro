@@ -1,0 +1,30 @@
+import { SKILL_THREAD_META, skillUseOf, type SkillThread } from '@metro-labs/core/skill-use';
+import { MEMORY_TOOL, MEMORY_WRITER_META } from '@metro-labs/http/mcp-server-protocol';
+import { agentMemory } from '../agent-memory/agent-memory.js';
+import { OLD_MEMORY_LEFT } from '../agent-memory/old-memory.js';
+import { callConnectorTool, errorResult, type ConnectorResult } from '../mcp-server/connector-tools.js';
+
+export const OLD_MEMORY_TOOLS: ReadonlySet<string> = new Set(['memory_write', 'memory_edit', 'memory_delete', 'memory_move']);
+
+export const OLD_MEMORY_TOOL = 'This tool is gone: read and change memory with the memory tool (mcp__metro__memory).';
+
+export interface ForwardMeta {
+  thread: SkillThread | null;
+  routine?: boolean;
+}
+
+export function callThread(params: unknown, chat: boolean): SkillThread | null {
+  if (chat) return 'chat';
+  const { thread } = skillUseOf(params);
+  return thread === 'chat' ? null : thread;
+}
+
+function metaOf(meta: ForwardMeta): Record<string, string> | null {
+  const marks = { ...(meta.thread === null ? {} : { [SKILL_THREAD_META]: meta.thread }), ...(meta.routine === true ? { [MEMORY_WRITER_META]: 'routine' } : {}) };
+  return Object.keys(marks).length === 0 ? null : marks;
+}
+
+export function forwardCall(name: string, args: Record<string, unknown>, meta: ForwardMeta): Promise<ConnectorResult> {
+  if (name === MEMORY_TOOL && agentMemory()?.held() === true) return Promise.resolve(errorResult(OLD_MEMORY_LEFT));
+  return callConnectorTool(name, args, {}, metaOf(meta));
+}

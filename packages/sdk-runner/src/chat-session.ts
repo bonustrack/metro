@@ -14,6 +14,7 @@ import { chatOptions, kept } from './chat-turn.js';
 import { SessionTimers, type SessionTiming } from './chat-timers.js';
 import { WorkBook, type LiveWorker, type WorkerEnd } from './chat-work.js';
 import type { RunnerConfig } from './config.js';
+import { sessionMemory } from './memory.js';
 import { allowedOnly, type OpenSession } from './runner.js';
 import { startedCommand } from './session-watch.js';
 import { chatServer, type SharedFile } from './share-file.js';
@@ -81,7 +82,7 @@ export class ChatSession {
   private headers: ChatHeaders | null = null;
   private load: SkillLoader = () => Promise.resolve(null);
 
-  constructor(private readonly out: (line: SessionLine) => void, private readonly open: OpenSession = query, timing?: Partial<SessionTiming>, private readonly loader?: SkillLoader) {
+  constructor(private readonly out: (line: SessionLine) => void, private readonly open: OpenSession = query, timing?: Partial<SessionTiming>, private readonly loader?: SkillLoader, private readonly memory: (cfg: RunnerConfig) => Promise<string> = sessionMemory) {
     this.book = new WorkBook(() => { this.workersChanged(); });
     this.askers = new ChatAskers(() => (this.claimed ?? this.asking)?.owners ?? [], (line) => { this.out(line); });
     this.timers = new SessionTimers(timing, { quiet: () => { this.quietCheck(); }, overtime: (task, note) => { this.overtime(task, note); } });
@@ -93,13 +94,22 @@ export class ChatSession {
     this.asking = first;
     this.headers = new ChatHeaders(process.env.ANTHROPIC_CUSTOM_HEADERS, request);
     this.load = this.loader ?? skillLoader(cfg.mcpUrl, cfg.key);
-    const options = chatOptions(cfg, kept(cfg.claudeDir, cfg.cwd, request.resume), this.canUseTool, this.headers.env(process.env), chatServer(this.share, homedir()), live, live ? this.askers : null);
+    const memory = await this.memory(cfg);
+    if (this.closed || first.stopping) {
+      this.shutdown(ENDED_EARLY);
+      return;
+    }
+    const options = chatOptions(cfg, kept(cfg.claudeDir, cfg.cwd, request.resume), this.canUseTool, this.headers.env(process.env), chatServer(this.share, homedir()), live, live ? this.askers : null, memory);
     const session = this.open({ prompt: this.input, options });
     this.session = session;
     session.applyFlagSettings(allowedOnly(cfg.model)).catch((err: unknown) => {
       log.warn({ err: errMsg(err) }, 'chat: the session could not be held to the Gateway page model');
     });
     this.sendFirst(request, first);
+    await this.consume(session);
+  }
+
+  private async consume(session: Query): Promise<void> {
     let failure = ENDED_EARLY;
     try {
       for await (const message of session) {

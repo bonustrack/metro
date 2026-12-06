@@ -1,4 +1,4 @@
-import { boot as bootAt, calls, chat, close, CORE, events, LESS, LINE, lost, OTHER, reactsTo, sendsOn, settled, sleep, standIn, turnsSince, until, say, now } from './harness.ts';
+import { boot as bootAt, calls, chat, close, CORE, events, LESS, LINE, lost, memoryUp, OTHER, reactsTo, sendsOn, settled, sleep, standIn, TEA_NOTE, turnsSince, until, say, now } from './harness.ts';
 
 const numbers: Record<string, unknown> = {};
 const COMPACT_AT = Number(process.env.SDK_RUNNER_CHECK_COMPACT_AT ?? 100_000);
@@ -59,6 +59,28 @@ await step('approval', async () => {
   numbers.approval_sent_text = sendsOn(OTHER, yesAt)[0]?.args.text;
 });
 
+const WRITES = new Set(['create', 'str_replace', 'insert']);
+
+await step('memory', async () => {
+  const at = now();
+  numbers.memory_sections_asked = memoryUp.sections;
+  chat(LESS, 'How do I take my tea? Answer here in one line, from what you remember about me.');
+  await until('answer', () => sendsOn(LINE, at).length > 0, 180_000);
+  numbers.memory_answer_ms = (sendsOn(LINE, at)[0]?.t ?? 0) - at;
+  numbers.memory_answer = sendsOn(LINE, at)[0]?.args.text;
+  numbers.memory_answer_from_note = /green/i.test(String(numbers.memory_answer));
+  numbers.memory_reads = memoryUp.calls.filter((c) => c.t >= at).map((c) => `${c.command} ${c.path} thread=${String(c.thread)}`);
+  numbers.memory_viewed_tea = memoryUp.calls.some((c) => c.t >= at && c.command === 'view' && c.path.endsWith(TEA_NOTE));
+  await settled();
+  const save = now();
+  chat(LESS, 'Please remember for later that my favourite city is Lisbon: save it in your memory, then tell me here once it is saved.');
+  numbers.memory_write_ms = await until('a memory write naming Lisbon', () => memoryUp.calls.some((c) => c.t >= save && WRITES.has(c.command) && c.text.includes('Lisbon')), 300_000);
+  await until('confirmed', () => sendsOn(LINE, save).length > 0, 300_000);
+  numbers.memory_writes = memoryUp.calls.filter((c) => c.t >= save && c.command !== 'view' && c.command !== 'search').map((c) => `${c.command} ${c.path} thread=${String(c.thread)} writer=${String(c.writer)}`);
+  numbers.memory_saved_in = [...memoryUp.notes].filter(([, note]) => note.text.includes('Lisbon')).map(([path]) => path);
+  numbers.memory_threads_named = memoryUp.calls.every((c) => c.thread === 'main' || c.thread === 'worker');
+});
+
 await step('restart', async () => {
   const before = agent.runner.id;
   await agent.stop();
@@ -95,10 +117,16 @@ await step('crash', async () => {
   numbers.crash_sends = sendsOn(LINE, at).map((c) => String(c.args.text).slice(0, 80));
 });
 
+const LOG_LINES = 4000;
+const LOG_PARTS = 2;
+
 await step('compact', async () => {
-  const filler = Array.from({ length: 4000 }, (_, i) => `Log line ${String(i)}: the box reported a routine heartbeat with nothing unusual to note.`).join('\n');
+  const part = LOG_LINES / LOG_PARTS;
   const big = now();
-  chat(LESS, `Here is a log for your context only, no action needed, just answer "noted" here.\n${filler}`);
+  for (let p = 0; p < LOG_PARTS; p += 1) {
+    const filler = Array.from({ length: part }, (_, i) => `Log line ${String(p * part + i)}: the box reported a routine heartbeat with nothing unusual to note.`).join('\n');
+    chat(LESS, `Here is part ${String(p + 1)} of ${String(LOG_PARTS)} of a log for your context only, no action needed, just answer "noted" here.\n${filler}`);
+  }
   await until('noted', () => sendsOn(LINE, big).length > 0, 180_000);
   numbers.compact_big_turn_answer_ms = (sendsOn(LINE, big)[0]?.t ?? 0) - big;
   await until('auto compaction starts', () => events.some((e) => e.t >= big && e.kind === 'status' && e.data.status === 'compacting'), 120_000);

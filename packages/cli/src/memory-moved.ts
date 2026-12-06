@@ -1,17 +1,10 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 const STATE_PATH = '/mcp/memory/state';
 const ENDPOINT = '/mcp/memory';
 const PROBE_MS = 5_000;
 const CALL_MS = 120_000;
 export const KEY_VAR = 'METRO_MEMORY_KEY';
-export const MEMORY_TOOL_NAMES = ['memory_write', 'memory_edit', 'memory_delete', 'memory_move'].map((tool) => `mcp__metro__${tool}`);
-
-export interface MemoryMode {
-  moved: boolean;
-  dir: string | null;
-}
+export const MEMORY_TOOL = 'memory';
+export const MEMORY_TOOL_NAME = `mcp__metro__${MEMORY_TOOL}`;
 
 export interface Called {
   ok: boolean;
@@ -20,20 +13,37 @@ export interface Called {
 
 export type MemoryCall = (tool: string, args: Record<string, unknown>) => Promise<Called>;
 
-const NOT_MOVED: MemoryMode = { moved: false, dir: null };
 const record = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {});
 
-export async function memoryMode(base: string, key: string | null): Promise<MemoryMode | null> {
+export async function memorySetUp(base: string, key: string | null): Promise<boolean | null> {
   if (key === null) return null;
   try {
     const res = await fetch(`${base}${STATE_PATH}`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(PROBE_MS) });
-    if (res.status === 404) return NOT_MOVED;
+    if (res.status === 404) return false;
     if (!res.ok) return null;
-    const body = record(await res.json());
-    if (body.moved !== true) return NOT_MOVED;
-    return typeof body.dir === 'string' && body.dir.startsWith('/') ? { moved: true, dir: body.dir } : null;
+    return record(await res.json()).moved === true;
   } catch {
     return null;
+  }
+}
+
+async function routineRpc(base: string, key: string, id: number, method: string, params: Record<string, unknown>, timeoutMs: number): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
+  const res = await fetch(`${base}${ENDPOINT}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  return { ok: res.ok, status: res.status, body: record(await res.json()) };
+}
+
+export async function memoryListed(base: string, key: string): Promise<boolean> {
+  try {
+    const { body } = await routineRpc(base, key, 0, 'tools/list', {}, PROBE_MS);
+    const tools = record(body.result).tools;
+    return Array.isArray(tools) && tools.some((tool) => record(tool).name === MEMORY_TOOL);
+  } catch {
+    return false;
   }
 }
 
@@ -48,15 +58,9 @@ export function memoryCaller(base: string, key: string): MemoryCall {
   return async (tool, args) => {
     id += 1;
     try {
-      const res = await fetch(`${base}${ENDPOINT}`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-        body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: tool, arguments: args } }),
-        signal: AbortSignal.timeout(CALL_MS),
-      });
-      const body = record(await res.json());
+      const { ok, status, body } = await routineRpc(base, key, id, 'tools/call', { name: tool, arguments: args }, CALL_MS);
       const result = record(body.result);
-      if (!res.ok || body.error !== undefined) return { ok: false, text: `Metro answered ${String(res.status)}` };
+      if (!ok || body.error !== undefined) return { ok: false, text: `Metro answered ${String(status)}` };
       return { ok: result.isError !== true, text: textOf(result) };
     } catch (err) {
       return { ok: false, text: err instanceof Error ? err.message : String(err) };
@@ -79,7 +83,7 @@ export function routineArgs(prompt: string, base: string, appended: string | nul
     'Read',
     'Glob',
     'Grep',
-    ...MEMORY_TOOL_NAMES,
+    MEMORY_TOOL_NAME,
     '--mcp-config',
     routineMcpConfig(base),
     '--strict-mcp-config',
@@ -90,21 +94,3 @@ export function routineArgs(prompt: string, base: string, appended: string | nul
 }
 
 export const routineEnv = (env: NodeJS.ProcessEnv, key: string): NodeJS.ProcessEnv => ({ ...env, METRO_SESSION: 'memory', [KEY_VAR]: key, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_TOOL_SEARCH: 'false' });
-
-const ACTIVE = 'workstreams/active';
-const DONE = 'workstreams/completed';
-
-export async function settleThroughMetro(copy: string, finished: readonly string[], call: MemoryCall): Promise<string[]> {
-  const moved: string[] = [];
-  for (const name of finished) {
-    const answer = await call('memory_move', { path: `${ACTIVE}/${name}`, to: `${DONE}/${name}` });
-    if (answer.ok) moved.push(name);
-  }
-  const index = join(copy, 'MEMORY.md');
-  if (moved.length === 0 || !existsSync(index)) return moved;
-  const text = readFileSync(index, 'utf8');
-  for (const name of moved) {
-    if (text.includes(`${ACTIVE}/${name}`)) await call('memory_edit', { path: 'MEMORY.md', old: `${ACTIVE}/${name}`, new: `${DONE}/${name}`, all: true });
-  }
-  return moved;
-}

@@ -1,11 +1,13 @@
 import { realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
+import { readJson, writeSecure } from '@metro-labs/core/secure-fs';
 import type { MemoryApi } from './api.js';
-import type { MemoryCopy } from './copy.js';
 import { heldFolder, oldMemoryFolders } from './old-memory.js';
-import { readMoveRecord, writeMoveRecord, type MoveRecord } from './state.js';
 
 const IMPORT_MS = 10 * 60_000;
+const MOVE_FILE = 'memory-move.json';
 const LEFT_BEHIND = 'agent-memory: this server still keeps notes in its old memory folder, which never moved to Metro, so Metro imports nothing and does not set its memory up; the server needs Metro beta.350, which moves that folder, or Metro support';
 
 export interface MoveDeps {
@@ -13,9 +15,27 @@ export interface MoveDeps {
   claude: string;
   home: string;
   api: MemoryApi;
-  copy: MemoryCopy;
   now?: () => number;
   onMoved?: () => void;
+}
+
+interface MoveRecord {
+  moved: boolean;
+  movedAt: number | null;
+  folder: string | null;
+}
+
+const NOT_MOVED: MoveRecord = { moved: false, movedAt: null, folder: null };
+
+function readMoveRecord(agents: string): MoveRecord {
+  const raw = readJson<unknown>(join(agents, MOVE_FILE), null);
+  if (raw === null) return NOT_MOVED;
+  if (!isRecord(raw) || raw.version !== 1) {
+    log.warn('agent-memory: memory-move.json is unreadable, so the memory is set up again from api.metro.box');
+    return NOT_MOVED;
+  }
+  const movedAt = typeof raw.movedAt === 'number' && Number.isInteger(raw.movedAt) && raw.movedAt >= 0 ? raw.movedAt : null;
+  return { moved: raw.moved === true, movedAt, folder: typeof raw.folder === 'string' ? raw.folder : null };
 }
 
 function realHome(home: string): string {
@@ -30,7 +50,9 @@ const homeProject = (home: string): string => realHome(home).replace(/[^A-Za-z0-
 
 export class MemoryMove {
   private record: MoveRecord;
-  private importedAt = Number.NEGATIVE_INFINITY;
+  private triedAt = Number.NEGATIVE_INFINITY;
+  private confirmed: string | null = null;
+  private failure: string | null = null;
   private holding: string | null = null;
   readonly home: string;
 
@@ -62,7 +84,7 @@ export class MemoryMove {
   private flip(): void {
     if (this.record.moved) return;
     this.record = { ...this.record, moved: true, movedAt: this.now() };
-    writeMoveRecord(this.deps.agents, this.record);
+    writeSecure(join(this.deps.agents, MOVE_FILE), JSON.stringify({ version: 1, ...this.record }));
     log.info('agent-memory: the memory of this agent is kept by Metro');
     this.deps.onMoved?.();
   }
@@ -82,19 +104,21 @@ export class MemoryMove {
   }
 
   async settle(): Promise<void> {
-    if (this.deps.copy.apiMoved === true) {
-      this.flip();
-      return;
-    }
-    if (this.deps.copy.apiMoved !== false || this.now() < this.importedAt + IMPORT_MS) return;
-    this.importedAt = this.now();
+    const key = this.deps.api.enrolled();
+    if (key === null || (this.record.moved && this.confirmed === key.keyId) || this.now() < this.triedAt + IMPORT_MS) return;
+    this.triedAt = this.now();
     if (await this.oldMemoryLeft()) return;
     try {
-      const answer = await this.deps.api.importNotes(this.deps.copy.disk());
-      log.info({ imported: answer.imported, refused: answer.refused.length }, 'agent-memory: api.metro.box kept no memory for this agent yet, so the copy was imported');
-      if ((await this.deps.copy.sync()).moved) this.flip();
+      const answer = await this.deps.api.setUp();
+      this.confirmed = key.keyId;
+      this.triedAt = Number.NEGATIVE_INFINITY;
+      this.failure = null;
+      if (!this.record.moved) log.info({ imported: answer.imported, refused: answer.refused }, 'agent-memory: api.metro.box keeps the memory of this agent');
+      this.flip();
     } catch (err) {
-      log.warn({ err: errMsg(err) }, 'agent-memory: the copy could not be imported; it is tried again later');
+      const message = errMsg(err);
+      if (this.failure !== message) log.warn({ err: message }, 'agent-memory: Metro could not check that api.metro.box keeps the memory of this agent; it tries again in ten minutes');
+      this.failure = message;
     }
   }
 }

@@ -119,7 +119,7 @@ function harness(timing: Record<string, number> = {}, first = 'Move the tracker 
     if (hook === undefined) throw new Error(`no hook for ${tool}`);
     return hook({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { prompt: 'p' }, tool_use_id: id, session_id: 's', transcript_path: '', cwd: '', ...(agent === undefined ? {} : { agent_id: agent }) } as never, id, { signal });
   };
-  const session = new ChatSession((line) => out.push(line), open, { quietMs: 20, noticeMs: 60, ...timing }, load);
+  const session = new ChatSession((line) => out.push(line), open, { quietMs: 20, noticeMs: 60, ...timing }, load, () => Promise.resolve('# Memory\nFrom Metro.'));
   const running = session.run(cfg, ask('m1', first));
   const ready = async (): Promise<FakeSession> => {
     await until(() => fake !== null && fake.inputs.length > 0, 'the first message');

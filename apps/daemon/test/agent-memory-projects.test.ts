@@ -1,12 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
 import { startAgentMemory, stopAgentMemory } from '../src/agent-memory/agent-memory.ts';
 import { handleClaudeRequest } from '../src/claude/api.js';
-import { FakeMemoryApi, KEY, memoryBox, type MemoryBox } from './agent-memory-helper.ts';
+import { FakeMemoryApi, memoryBox, memoryDeps, type MemoryBox } from './agent-memory-helper.ts';
 import { auth } from './identity-helper.ts';
-import { OWNER as ORG } from './org-models-fixture.ts';
 
 const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
 
@@ -36,10 +35,8 @@ beforeAll(async () => {
   mkdirSync(join(claude, 'projects', b.project, 'memory'), { recursive: true });
   mkdirSync(join(claude, 'projects', 'other', 'memory'), { recursive: true });
   const api = new FakeMemoryApi();
-  api.moved = true;
   api.imported = { imported: 1, refused: [] };
-  api.put('knowledge/facts/tea.md', '# Tea\n');
-  const memory = startAgentMemory({ owner: () => ORG, key: () => KEY, api: api.api, agents: b.agents, claude: b.claude, home: b.home, memoryHome: b.memoryHome, spacingMs: 0 }, 3_600_000);
+  const memory = startAgentMemory(memoryDeps(b, api), 3_600_000);
   await memory.care();
   served = claude;
   server = createServer((req, res) => {
@@ -83,6 +80,5 @@ describe("the box's Claude projects once Metro keeps the memory", () => {
     expect((await call('PUT', `/api/claude/memory/new.md?project=other`, { text: '# New\n' })).status).toBe(405);
     expect((await call('DELETE', `/api/claude/memory/${tea}?project=${b.project}`)).status).toBe(405);
     expect(readdirSync(join(claude, 'projects', 'other', 'memory'))).toEqual([]);
-    expect(existsSync(join(b.memoryHome, 'notes', 'knowledge', 'facts', 'tea.md'))).toBe(true);
   });
 });
