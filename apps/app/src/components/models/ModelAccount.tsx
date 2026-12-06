@@ -21,6 +21,7 @@ import { GatewayUsage } from './GatewayUsage.js';
 import { Group, Groups } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { RouteItem } from './RouteLine.js';
+import { useSectionCrumbs } from '../shell/section-crumbs.js';
 import { PageHeader } from '../ui/PageHeader.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
@@ -95,6 +96,11 @@ function Facts({ connection }: { connection: OrgModelConnection }): ReactNode {
   return <Group label="Technical details">{facts.map(([title, value]) => <Item key={title} title={title} subtitle={value} />)}</Group>;
 }
 
+function AccountHeader({ connection }: { connection: OrgModelConnection }): ReactNode {
+  const crumbs = useSectionCrumbs('models', connection.label);
+  return <PageHeader crumbs={crumbs} title={connection.label} subtitle={headerLine(connection)} leading={<ProviderLogo provider={providerInfo(connection.provider)} size={AVATAR_SIZE.header} />} />;
+}
+
 function Body({ id }: { id: string }): ReactNode {
   const technical = useTechnicalDetails();
   const { data, error, refetch } = useOrgModelsQuery();
@@ -104,7 +110,7 @@ function Body({ id }: { id: string }): ReactNode {
   if (connection === undefined) return <StateBlock icon="processor" title="This account is gone" text="It is not in this organization any more." />;
   return (
     <Groups>
-      <PageHeader title={connection.label} subtitle={headerLine(connection)} leading={<ProviderLogo provider={providerInfo(connection.provider)} size={AVATAR_SIZE.header} />} />
+      <AccountHeader connection={connection} />
       <AccountLimits connection={connection} />
       <GatewayUsage agent={null} connection={connection.id} />
       {data.admin ? <Manage connection={connection} /> : <Text size="md" color="secondary">Only an admin of the organization can change the accounts.</Text>}

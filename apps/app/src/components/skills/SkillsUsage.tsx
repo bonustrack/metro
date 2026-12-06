@@ -81,9 +81,10 @@ interface SkillsUsageProps {
   servers: readonly Server[] | undefined;
   days: UsageDays;
   onDays: (days: UsageDays) => void;
+  after?: ReactNode;
 }
 
-export function SkillsUsage({ query, servers, days, onDays }: SkillsUsageProps): ReactNode {
+export function SkillsUsage({ query, servers, days, onDays, after }: SkillsUsageProps): ReactNode {
   const usage = query.data;
   return (
     <>
@@ -97,6 +98,7 @@ export function SkillsUsage({ query, servers, days, onDays }: SkillsUsageProps):
           </Dimmed>
         )}
       </Column>
+      {after}
       {usage === undefined || usage.total === 0 ? null : (
         <Dimmed dim={query.isPlaceholderData}>
           <Groups>

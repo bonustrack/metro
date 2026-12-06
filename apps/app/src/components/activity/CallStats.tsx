@@ -4,18 +4,17 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { DEFAULT_STATS_RANGE, STATS_RANGES, type ConnectorStats, type StatsConnector, type StatsRange } from '@metro-labs/client/api/connector-stats';
+import { DEFAULT_STATS_RANGE, type ConnectorStats, type StatsConnector, type StatsRange } from '@metro-labs/client/api/connector-stats';
 import { Choice } from '../Choice.js';
-import { GroupTitle } from '../ui/Group.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { CallChart } from './CallChart.js';
 import { CallLegend, CallTable } from './CallLegend.js';
 import { CallTiles } from './CallTiles.js';
 import { ConnectorBreakdown } from './ConnectorBreakdown.js';
+import { RangeTitle } from './RangeTitle.js';
 import { callsWords, percentWords, perWords, rangeWords, stackSeries, statTiles, type ChartMode, type StackSeries } from '../../lib/call-stats.js';
 import { useConnectorOrder, useConnectorStats } from '../../lib/call-stats-query.js';
-import { useIsNarrow } from '../../lib/media.js';
-import { SERIES_COLORS } from '../../lib/theme.js';
+import { useSeriesColors } from '../../lib/theme.js';
 
 const MODES: { value: ChartMode; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -26,14 +25,15 @@ const styles = StyleSheet.create({ dim: { opacity: 0.5 } });
 
 interface CallStatsProps {
   agent: string | null;
-  picked: StatsConnector | null;
-  onPick: (connector: StatsConnector | null) => void;
+  picked?: StatsConnector | null;
+  onPick?: (connector: StatsConnector | null) => void;
 }
 
 function useSeries(stats: ConnectorStats, mode: ChartMode): StackSeries[] {
   const palette = useKitPalette();
   const order = useConnectorOrder();
-  return stackSeries(stats, mode, { slots: SERIES_COLORS, other: palette.sub, calls: SERIES_COLORS[0] ?? palette.link, failed: palette.danger }, order);
+  const colors = useSeriesColors();
+  return stackSeries(stats, mode, { slots: colors, other: palette.sub, calls: colors[0] ?? palette.link, failed: palette.danger }, order);
 }
 
 function Chart({ stats, mode, onMode }: { stats: ConnectorStats; mode: ChartMode; onMode: (mode: ChartMode) => void }): ReactNode {
@@ -68,22 +68,19 @@ function Body({ stats, picked, onPick }: { stats: ConnectorStats; picked: StatsC
     <Column gap={32}>
       <CallTiles tiles={statTiles(stats.totals, stats.range)} />
       <Chart stats={stats} mode={mode} onMode={setMode} />
-      <ConnectorBreakdown connectors={stats.connectors} colors={colors} picked={picked} onPick={onPick} />
+      {onPick === undefined ? null : <ConnectorBreakdown connectors={stats.connectors} colors={colors} picked={picked} onPick={onPick} />}
     </Column>
   );
 }
 
-export function CallStats({ agent, picked, onPick }: CallStatsProps): ReactNode {
-  const narrow = useIsNarrow();
+export function CallStats({ agent, picked = null, onPick }: CallStatsProps): ReactNode {
   const [range, setRange] = useState<StatsRange>(DEFAULT_STATS_RANGE);
   const query = useConnectorStats({ range, agent, connector: picked?.key ?? null });
   const stats = query.data;
   if (stats === null || (stats === undefined && query.error !== null)) return null;
-  const choice = <Choice label="Time range" value={range} options={STATS_RANGES} onChange={setRange} />;
   return (
     <Column gap={16}>
-      <GroupTitle label="Connector calls" action={narrow ? undefined : choice} />
-      {narrow ? choice : null}
+      <RangeTitle label="Connector calls" range={range} onRange={setRange} />
       {stats === undefined ? (
         <RowsSkeleton rows={3} leading={false} />
       ) : (

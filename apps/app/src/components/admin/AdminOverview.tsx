@@ -6,9 +6,8 @@ import { Icon, type IconName } from '../Icon.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group, Groups } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
-import { PageHeader } from '../ui/PageHeader.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
-import { overviewCrumbs } from './crumbs.js';
+import { AdminHeader } from './AdminHeader.js';
 import { UserMark } from './Marks.js';
 import { SignupChart, signupTotal } from './SignupChart.js';
 import { Stats } from './Stats.js';
@@ -87,7 +86,7 @@ export function AdminOverview(): ReactNode {
   const error = users.error ?? organizations.error ?? agents.error;
   return (
     <Groups>
-      <PageHeader title={narrow ? 'Admin' : 'Overview'} subtitle="Metro at a glance, for the operator." crumbs={overviewCrumbs(narrow)} />
+      <AdminHeader tab="overview" title="Admin" subtitle="Metro at a glance, for the operator." />
       {narrow ? <Sections lists={lists} /> : null}
       <OverviewStats lists={lists} now={now} />
       {error === null ? null : (

@@ -16,6 +16,7 @@ export type Selection =
   | { kind: 'activity'; agent?: string }
   | { kind: 'members' }
   | { kind: 'organization' }
+  | { kind: 'menu' }
   | { kind: 'org-connectors' }
   | { kind: 'org-connector'; id: string; tab?: ConnectorTab; agent?: string }
   | { kind: 'org-connector-new' }

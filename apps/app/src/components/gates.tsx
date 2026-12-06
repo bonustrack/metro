@@ -109,6 +109,6 @@ export function OrganizationGate({ selection, onLock, children }: { selection: S
   }, [selection, mismatch]);
   if (failure !== null)
     return <Notice text={gateFailureText(selection.kind, failure)} onRetry={failure.refused ? onLock : retry} retryLabel={failure.refused ? 'Log in with another account' : 'Try again'} />;
-  if (mismatch) return isFocusPage(selection) ? <Loading /> : <AppShell selection={selection} onLock={onLock}><Loading /></AppShell>;
+  if (mismatch) return isFocusPage(selection) ? <Loading /> : <AppShell selection={selection} onLock={onLock} bare><Loading /></AppShell>;
   return children;
 }

@@ -13,7 +13,7 @@ import { useRouteControl } from '../route-actions.js';
 import { Group, Groups } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { RouteItem } from './RouteLine.js';
-import { PageHeader } from '../ui/PageHeader.js';
+import { GatewayHeader } from './GatewayHeader.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
@@ -102,13 +102,13 @@ function Body(): ReactNode {
   if (data === undefined)
     return (
       <Groups>
-        <PageHeader title="Default route" />
+        <GatewayHeader tab="route" title="Default route" />
         {error === null ? <RowsSkeleton rows={3} /> : <ErrorState title="Could not load the models" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />}
       </Groups>
     );
   return (
     <Groups>
-      <PageHeader title="Default route" subtitle={data.admin ? undefined : MEMBER_NOTE} action={data.admin && data.default !== null ? <RemoveMenu /> : undefined} />
+      <GatewayHeader tab="route" title="Default route" subtitle={data.admin ? undefined : MEMBER_NOTE} action={data.admin && data.default !== null ? <RemoveMenu /> : undefined} />
       <OpenRouterNote back={back} />
       {data.connections.length === 0 && data.default === null ? <NoAccount admin={data.admin} /> : <Route list={data} />}
       <Agents list={data} />

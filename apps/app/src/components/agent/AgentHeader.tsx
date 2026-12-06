@@ -14,6 +14,7 @@ import { PageHeader } from '../ui/PageHeader.js';
 import { SkeletonLine } from '../ui/RowsSkeleton.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { AgentMenu } from './AgentMenu.js';
+import { useSectionCrumbs } from '../shell/section-crumbs.js';
 import { healthFix } from '../../lib/agent-health.js';
 import type { AgentLine } from '../../lib/agent-line.js';
 import { useAgentRows } from '../../lib/agent-rows.js';
@@ -47,7 +48,7 @@ function CompactHeader({ server, avatar, status, tabs }: { server: BoxServer; av
     <Column gap={20}>
       <Row align="center" gap={12}>
         <RouteLink to={routeHash({ kind: 'servers' })} label="All agents">
-          <Icon name="chevronLeft" size={BACK} color={palette.link} />
+          <Icon name="arrowLeft" size={BACK} color={palette.link} />
         </RouteLink>
         {avatar}
         <Column weight={1} minWidth={0} gap={2}>
@@ -68,6 +69,7 @@ export function AgentHeader({ server, project, tabs }: { server: BoxServer; proj
   const status = useServerStatus(server.host);
   const session = useClaudeSessionQuery();
   const row = useAgentRows([server])[0];
+  const crumbs = useSectionCrumbs('agents', serverLabel(server));
   const avatar = (
     <AvatarDot dot={row?.line.dot ?? null}>
       <AgentAvatar seed={server.host} src={server.avatar} size={narrow ? AVATAR_SIZE.list : AVATAR_SIZE.header} />
@@ -75,5 +77,5 @@ export function AgentHeader({ server, project, tabs }: { server: BoxServer; proj
   );
   const line = <Status agentLine={row?.line} fix={healthFix(status.data?.state, session.data, project, row?.trouble ?? null)} />;
   if (narrow) return <CompactHeader server={server} avatar={avatar} status={line} tabs={tabs} />;
-  return <PageHeader title={serverLabel(server)} subtitle={line} leading={avatar} action={<AgentMenu server={server} />} tabs={tabs} />;
+  return <PageHeader crumbs={crumbs} title={serverLabel(server)} subtitle={line} leading={avatar} action={<AgentMenu server={server} />} tabs={tabs} />;
 }

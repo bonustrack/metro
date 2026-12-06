@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { hideAsync, preventAutoHideAsync } from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import calibreMedium from '../../assets/fonts/Calibre-Medium-Custom.ttf';
 import calibreSemibold from '../../assets/fonts/Calibre-Semibold-Custom.ttf';
 import { ThemeProvider } from '../lib/theme.js';
@@ -20,6 +21,10 @@ const styles = StyleSheet.create({ fill: { flex: 1 } });
 
 prepareLocation();
 preventAutoHideAsync().catch(logError('splash'));
+
+function SchemeStatusBar(): ReactNode {
+  return <StatusBar style={useKitScheme() === 'dark' ? 'light' : 'dark'} />;
+}
 
 export default function RootLayout(): ReactNode {
   const [fonts, fontError] = useFonts(FONTS);
@@ -40,7 +45,7 @@ export default function RootLayout(): ReactNode {
     <SafeAreaProvider>
       <GestureHandlerRootView style={styles.fill}>
         <ThemeProvider>
-          <StatusBar style="light" />
+          <SchemeStatusBar />
           <Screen />
         </ThemeProvider>
         <Slot />

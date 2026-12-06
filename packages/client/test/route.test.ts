@@ -228,6 +228,8 @@ describe('the first segment is the daemon', () => {
     expect(routeSelection('#/organization/models/x').kind).toBe('none');
     expect(routeSelection('#/organization/models?openrouter=orA00000001')).toEqual({ kind: 'org-models' });
     expect(routeSelection('#/organization/models/default')).toEqual({ kind: 'org-route' });
+    expect(routeSelection('#/organization/menu')).toEqual({ kind: 'menu' });
+    expect(routeHash({ kind: 'menu' })).toEndWith('/organization/menu');
     expect(routeSelection('#/organization/models/aB3-_xYz9Qw')).toEqual({ kind: 'org-model', id: 'aB3-_xYz9Qw' });
     storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
     expect(routeHash({ kind: 'org-route' })).toBe('#/stage-labs/organization/models/default');

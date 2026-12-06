@@ -4,23 +4,21 @@ import { selectionProject, type Selection } from '@metro-labs/client/selection';
 import { AdminArea } from './admin/AdminArea.js';
 import { InviteButton } from './Members.js';
 import { Organization, OrganizationGroups } from './Organization.js';
-import { ConnectorsIdle, OrgConnectorList } from './OrgConnectors.js';
+import { OrgConnectorList } from './OrgConnectors.js';
 import { OrgConnectorPage } from './OrgConnectorPage.js';
 import { AddConnectorPage } from './connectors/AddConnectorPage.js';
 import { Settings } from './Settings.js';
 import { ServerGate } from './gates.js';
 import { AgentList } from './agents/AgentList.js';
-import { AgentsIdle } from './agents/AgentsIdle.js';
 import { ActivityPage } from './activity/ActivityHome.js';
 import { Jump } from './jump/Jump.js';
 import { LaunchFlow } from './launch/LaunchFlow.js';
 import { DefaultRoute } from './models/DefaultRoute.js';
 import { ModelAccount } from './models/ModelAccount.js';
-import { ModelList, type ModelPick } from './models/ModelList.js';
+import { GatewayHome, ModelList } from './models/ModelList.js';
 import { AddModelAccountPage, ModelSignInPage } from './ModelAccountSetup.js';
 import { ConnectAwsPage } from './OrganizationAws.js';
 import { AppConnectPage } from './AppConnectPage.js';
-import { YourAccount } from './shell/YourAccount.js';
 import { Groups } from './ui/Group.js';
 import { AppShell } from './shell/AppShell.js';
 import { TabRoot } from './shell/TabRoot.js';
@@ -32,7 +30,7 @@ import { usePhoneNotifications } from '../lib/phone-push.js';
 import { ChatList } from './discussions/ChatList.js';
 import { ChatPage } from './discussions/ChatPage.js';
 import { NewChat } from './discussions/NewChat.js';
-import { OrgSkillList, SkillsHome, SkillsLink } from './skills/SkillList.js';
+import { OrgSkillList } from './skills/SkillList.js';
 import { OrgSkillPage } from './skills/OrgSkillPage.js';
 import { SkillRevisionPage } from './skills/SkillRevisions.js';
 import { SkillSourcesPage } from './skills/SkillSources.js';
@@ -45,23 +43,21 @@ interface PageProps {
   narrow: boolean;
 }
 
-function OrganizationRoot({ onLock }: { onLock: () => void }): ReactNode {
+function OrganizationRoot(): ReactNode {
   const admin = activeAccount()?.role === 'admin';
   return (
     <TabRoot title="Organization" action={admin ? <InviteButton compact /> : undefined}>
       <Groups>
         <OrganizationGroups />
-        <SkillsLink />
-        <YourAccount onLock={onLock} />
       </Groups>
     </TabRoot>
   );
 }
 
 function modelsPage(selection: Selection, narrow: boolean): ReactNode {
-  if (selection.kind === 'org-models') return narrow ? <ModelList pane={false} /> : <OrgUsagePage />;
+  if (selection.kind === 'org-models') return narrow ? <ModelList /> : <GatewayHome />;
   if (selection.kind === 'org-route') return <DefaultRoute />;
-  if (selection.kind === 'org-usage') return <OrgUsagePage />;
+  if (selection.kind === 'org-usage') return narrow ? <OrgUsagePage /> : <GatewayHome />;
   if (selection.kind === 'org-model') return <ModelAccount id={selection.id} />;
   return null;
 }
@@ -69,59 +65,43 @@ function modelsPage(selection: Selection, narrow: boolean): ReactNode {
 const docked = (selection: Selection, narrow: boolean): boolean =>
   selection.kind === 'chat' || selection.kind === 'chat-new' || (selection.kind === 'chat-home' && !narrow);
 
-function chatPage(selection: Selection, narrow: boolean): ReactNode {
-  if (selection.kind === 'chat-home') return narrow ? <ChatList pane={false} /> : <NewChat />;
+function chatPage(selection: Selection): ReactNode {
+  if (selection.kind === 'chat-home') return <NewChat />;
   if (selection.kind === 'chat-new') return <NewChat agent={selection.agent} />;
   return selection.kind === 'chat' ? <ChatPage key={selection.id} id={selection.id} worker={selection.worker} /> : null;
 }
 
-function skillsPage(selection: Selection, narrow: boolean): ReactNode {
-  if (selection.kind === 'org-skills') return narrow ? <OrgSkillList pane={false} /> : <SkillsHome />;
+function skillsPage(selection: Selection): ReactNode {
+  if (selection.kind === 'org-skills') return <OrgSkillList />;
   if (selection.kind === 'org-skill') return <OrgSkillPage id={selection.id} />;
   if (selection.kind === 'org-skill-revision') return <SkillRevisionPage key={`${selection.id}:${String(selection.revision)}`} id={selection.id} revision={selection.revision} />;
   return selection.kind === 'org-skill-sources' ? <SkillSourcesPage /> : null;
 }
 
-function connectorsPage(selection: Selection, narrow: boolean): ReactNode {
-  if (selection.kind === 'org-connectors') return narrow ? <OrgConnectorList pane={false} /> : <ConnectorsIdle />;
+function connectorsPage(selection: Selection): ReactNode {
+  if (selection.kind === 'org-connectors') return <OrgConnectorList />;
   return selection.kind === 'org-connector' ? <OrgConnectorPage id={selection.id} tab={selection.tab} agent={selection.agent} /> : null;
 }
 
-function organizationPage({ selection, onLock, narrow }: PageProps): ReactNode {
-  const page = chatPage(selection, narrow) ?? skillsPage(selection, narrow) ?? connectorsPage(selection, narrow) ?? modelsPage(selection, narrow);
+function organizationPage({ selection, narrow }: PageProps): ReactNode {
+  const page = chatPage(selection) ?? skillsPage(selection) ?? connectorsPage(selection) ?? modelsPage(selection, narrow);
   if (page !== null) return page;
   if (selection.kind === 'settings') return <Settings />;
   if (selection.kind !== 'organization' && selection.kind !== 'members') return null;
-  return narrow ? <OrganizationRoot onLock={onLock} /> : <Organization />;
+  return narrow ? <OrganizationRoot /> : <Organization />;
 }
 
 function SectionPage(props: PageProps): ReactNode {
-  const { selection, onLock, narrow } = props;
+  const { selection, onLock } = props;
   if (selectionProject(selection) !== null) return <ServerGate selection={selection} onLock={onLock} />;
   const page = organizationPage(props);
   if (page !== null) return page;
   if (selection.kind === 'activity') return <ActivityPage agent={selection.agent} />;
-  return narrow ? <AgentList pane={false} /> : <AgentsIdle />;
+  return <AgentList />;
 }
 
-function modelPick(selection: Selection): ModelPick {
-  if (selection.kind === 'org-model') return { kind: 'account', id: selection.id };
-  if (selection.kind === 'org-usage' || selection.kind === 'org-models') return { kind: 'usage' };
-  return selection.kind === 'org-route' ? { kind: 'route' } : null;
-}
-
-function skillPick(selection: Selection): string | null {
-  return selection.kind === 'org-skill' || selection.kind === 'org-skill-revision' ? selection.id : null;
-}
-
-function listOf(selection: Selection): ReactNode {
-  const section = shellSectionOf(selection);
-  if (section === 'agents') return <AgentList pane selected={selectionProject(selection)} />;
-  if (section === 'chats') return <ChatList pane selected={selection.kind === 'chat' ? selection.id : null} />;
-  if (section === 'connectors') return <OrgConnectorList pane selected={selection.kind === 'org-connector' ? selection.id : null} />;
-  if (section === 'skills') return <OrgSkillList pane selected={skillPick(selection)} />;
-  if (section === 'models') return <ModelList pane pick={modelPick(selection)} />;
-  return null;
+function chatsPane(selection: Selection): ReactNode {
+  return shellSectionOf(selection) === 'chats' ? <ChatList selected={selection.kind === 'chat' ? selection.id : null} /> : null;
 }
 
 function FocusPage({ selection, onLock }: { selection: Selection; onLock: () => void }): ReactNode {
@@ -147,7 +127,7 @@ export function UnlockedPage({ selection: routed, onLock }: { selection: Selecti
   if (isFocusPage(selection)) return <FocusPage selection={selection} onLock={onLock} />;
   return (
     <>
-      <AppShell selection={selection} onLock={onLock} list={narrow ? null : listOf(selection)} dock={docked(selection, narrow)}>
+      <AppShell selection={selection} onLock={onLock} list={chatsPane(selection)} dock={docked(selection, narrow)}>
         <SectionPage selection={selection} onLock={onLock} narrow={narrow} />
       </AppShell>
       <Jump />

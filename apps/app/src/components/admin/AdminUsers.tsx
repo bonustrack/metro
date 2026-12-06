@@ -8,10 +8,9 @@ import { routeHash } from '@metro-labs/client/route';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Rows } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
-import { PageHeader } from '../ui/PageHeader.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
-import { listCrumbs } from './crumbs.js';
+import { AdminHeader } from './AdminHeader.js';
 import { DotWord, USER_DOT, UserMark } from './Marks.js';
 import { Stats } from './Stats.js';
 import { Cell, Controls, FilterMenu, HeadCell, HeadRow, NoMatch, SearchBox, Table, TableRow, TwoLines, type FilterOption } from './Table.js';
@@ -125,14 +124,13 @@ function subtitleOf(users: UserRow[] | undefined, waiting: number): string {
 
 export function AdminUsers(): ReactNode {
   useDocumentTitle('Users');
-  const narrow = useIsNarrow();
   const now = useNow(60_000);
   const { data, error, refetch } = useAdminUsers();
   const counts = userCounts(data ?? [], now);
   const known = data !== undefined;
   return (
     <Column gap={28}>
-      <PageHeader title="Users" subtitle={subtitleOf(data, counts.waiting)} crumbs={listCrumbs(narrow)} />
+      <AdminHeader tab="users" title="Users" subtitle={subtitleOf(data, counts.waiting)} />
       <Stats stats={[
         { label: 'Users', value: known ? counts.total : null },
         { label: 'Waiting', value: known ? counts.waiting : null, dot: 'white' },

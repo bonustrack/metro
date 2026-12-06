@@ -9,10 +9,9 @@ import { KebabMenu } from '../KebabMenu.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Rows } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
-import { PageHeader } from '../ui/PageHeader.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
-import { listCrumbs } from './crumbs.js';
+import { AdminHeader } from './AdminHeader.js';
 import { OrganizationMark } from './Marks.js';
 import { Stats, type Stat } from './Stats.js';
 import { Cell, Controls, HeadCell, HeadRow, NoMatch, SearchBox, Table, TableRow, TwoLines } from './Table.js';
@@ -135,14 +134,13 @@ function organizationStats(rows: AdminOrganization[] | undefined): Stat[] {
 
 export function AdminOrganizations(): ReactNode {
   useDocumentTitle('Organizations');
-  const narrow = useIsNarrow();
   const now = useNow(60_000);
   const { rows, error, refetch } = useAdminOrganizationRows(now);
   const counts = organizationCounts(rows ?? []);
   const known = rows !== undefined;
   return (
     <Column gap={28}>
-      <PageHeader title="Organizations" subtitle={known ? `${String(counts.total)} organizations, ${String(counts.agents)} agents.` : 'Every organization on Metro.'} crumbs={listCrumbs(narrow)} />
+      <AdminHeader tab="organizations" title="Organizations" subtitle={known ? `${String(counts.total)} organizations, ${String(counts.agents)} agents.` : 'Every organization on Metro.'} />
       <Stats stats={organizationStats(rows)} />
       {error !== null ? <ErrorState title="Could not list the organizations" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} /> : null}
       {error === null && rows === undefined ? <RowsSkeleton rows={4} /> : null}

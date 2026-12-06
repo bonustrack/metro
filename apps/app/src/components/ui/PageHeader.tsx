@@ -48,7 +48,7 @@ export function Crumbs({ items }: { items: Crumb[] }): ReactNode {
     <Row align="center" gap={8} minHeight={CRUMBS_HEIGHT} minWidth={0}>
       {back?.href === undefined ? null : (
         <RouteLink to={back.href} label={`Back to ${back.label}`}>
-          <Icon name="chevronLeft" size={ICON_SIZE.md} color={palette.link} />
+          <Icon name="arrowLeft" size={ICON_SIZE.lg} color={palette.link} />
         </RouteLink>
       )}
       {items.map((item, index) => {

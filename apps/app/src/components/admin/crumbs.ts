@@ -7,8 +7,8 @@ export const USERS_CRUMB: Crumb = { label: 'Users', href: routeHash({ kind: 'adm
 
 export const ORGANIZATIONS_CRUMB: Crumb = { label: 'Organizations', href: routeHash({ kind: 'admin-organizations' }) };
 
-export const listCrumbs = (narrow: boolean): Crumb[] | undefined => (narrow ? [ADMIN] : undefined);
+export const LIST_CRUMBS: Crumb[] = [ADMIN];
 
 export const detailCrumbs = (list: Crumb, name: string): Crumb[] => [ADMIN, list, { label: name }];
 
-export const overviewCrumbs = (narrow: boolean): Crumb[] | undefined => (narrow ? [{ label: 'Organization', href: routeHash({ kind: 'organization' }) }, { label: 'Admin' }] : undefined);
+export const overviewCrumbs = (): Crumb[] => [{ label: 'Settings', href: routeHash({ kind: 'menu' }) }, { label: 'Admin' }];

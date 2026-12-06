@@ -42,7 +42,10 @@ import { queryError, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { CENTER_SELF, SHRINK, WEB, webOnly } from '../../lib/style.js';
 import { useIsNarrow } from '../../lib/media.js';
-import { AVATAR_SIZE, CHAT_BAR_PAD, CHAT_TOP_BAR, CHAT_WIDTH, PHONE_PAD } from '../ui/sizes.js';
+import { AVATAR_SIZE, CHAT_BAR_PAD, CHAT_TOP_BAR, CHAT_WIDTH, ICON_SIZE, PHONE_PAD } from '../ui/sizes.js';
+import { Icon } from '../Icon.js';
+import { RouteLink } from '../RouteLink.js';
+import { routeHash } from '@metro-labs/client/route';
 
 const faceOf = (server: Server | undefined, fallback: string): AgentFace => ({
   name: server === undefined ? 'Agent' : serverLabel(server),
@@ -126,11 +129,22 @@ interface TopBarProps {
   onSide: () => void;
 }
 
+function ChatsBack(): ReactNode {
+  const palette = useKitPalette();
+  if (!useIsNarrow()) return null;
+  return (
+    <RouteLink to={routeHash({ kind: 'chat-home' })} label="Back to Chats">
+      <Icon name="arrowLeft" size={ICON_SIZE.lg} color={palette.link} />
+    </RouteLink>
+  );
+}
+
 function TopBar({ chat, agent, worker, sideOpen, onSide }: TopBarProps): ReactNode {
   const palette = useKitPalette();
   return (
     <Column background={palette.bg} border={{ bottom: side(palette.border) }} style={TOP_BAR}>
       <Row align="center" gap={10} padding={{ x: GUTTER, y: CHAT_BAR_PAD }}>
+        {worker === null ? <ChatsBack /> : null}
         {worker === null ? <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} /> : <RoundButton ghost label="Back to the chat" icon="arrowLeft" onPress={() => { go({ kind: 'chat', id: chat.id }); }} />}
         <Text size="xl" numberOfLines={1} style={SHRINK}>{worker === null ? titleOf(chat) : worker.title}</Text>
         <Column weight={1} />
@@ -307,6 +321,17 @@ export function CenteredSpinner(): ReactNode {
   );
 }
 
+function Unopened({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <Column weight={1} style={FILL}>
+      <Row align="center" padding={{ x: GUTTER, y: CHAT_BAR_PAD }} minHeight={CHAT_TOP_BAR}>
+        <ChatsBack />
+      </Row>
+      {children}
+    </Column>
+  );
+}
+
 function ChatFailure({ error, onRetry }: { error: Error; onRetry: () => unknown }): ReactNode {
   return (
     <Column weight={1} align="center" justify="center" padding={{ x: PHONE_PAD }} style={FILL}>
@@ -323,8 +348,8 @@ export function ChatPage({ id, worker }: { id: string; worker?: string }): React
   const { data, error, refetch } = useChatQuery(id);
   const { data: servers, error: serversError, refetch: refetchServers } = useServersQuery();
   useDocumentTitle(data?.chat.title ?? 'Chat');
-  if (error instanceof NotFoundError || (error !== null && data === undefined)) return <ChatFailure error={error} onRetry={refetch} />;
-  if (serversError !== null && servers === undefined) return <ChatFailure error={serversError} onRetry={refetchServers} />;
-  if (data === undefined || servers === undefined) return <CenteredSpinner />;
+  if (error instanceof NotFoundError || (error !== null && data === undefined)) return <Unopened><ChatFailure error={error} onRetry={refetch} /></Unopened>;
+  if (serversError !== null && servers === undefined) return <Unopened><ChatFailure error={serversError} onRetry={refetchServers} /></Unopened>;
+  if (data === undefined || servers === undefined) return <Unopened><CenteredSpinner /></Unopened>;
   return <Conversation page={data} server={servers.find((s) => s.id === data.chat.agent)} worker={worker} />;
 }

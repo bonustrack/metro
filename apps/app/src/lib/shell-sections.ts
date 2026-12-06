@@ -9,22 +9,24 @@ export interface ShellSection {
   id: ShellSectionId;
   label: string;
   target: Selection;
-  phone: boolean;
 }
 
 export const SHELL_SECTIONS: readonly ShellSection[] = [
-  { id: 'chats', label: 'Chats', target: { kind: 'chat-home' }, phone: true },
-  { id: 'agents', label: 'Agents', target: { kind: 'servers' }, phone: true },
-  { id: 'connectors', label: 'Connectors', target: { kind: 'org-connectors' }, phone: true },
-  { id: 'skills', label: 'Skills', target: { kind: 'org-skills' }, phone: false },
-  { id: 'models', label: 'Gateway', target: { kind: 'org-models' }, phone: true },
-  { id: 'organization', label: 'Organization', target: { kind: 'organization' }, phone: true },
+  { id: 'chats', label: 'Chats', target: { kind: 'chat-home' } },
+  { id: 'agents', label: 'Agents', target: { kind: 'servers' } },
+  { id: 'connectors', label: 'Connectors', target: { kind: 'org-connectors' } },
+  { id: 'skills', label: 'Skills', target: { kind: 'org-skills' } },
+  { id: 'models', label: 'Gateway', target: { kind: 'org-models' } },
+  { id: 'organization', label: 'Organization', target: { kind: 'organization' } },
 ];
 
-export const PHONE_SECTIONS: readonly ShellSection[] = SHELL_SECTIONS.filter((section) => section.phone);
+export const SETTINGS_SECTIONS: readonly ShellSection[] = SHELL_SECTIONS.filter((section) => section.id !== 'chats');
+
+export const settingsHome = (narrow: boolean): Selection => (narrow ? { ...MENU } : { kind: 'servers' });
 
 const SECTION_OF: Partial<Record<Kind, ShellSectionId>> = {
   servers: 'agents',
+  menu: 'agents',
   none: 'chats',
   activity: 'connectors',
   'org-connectors': 'connectors',
@@ -57,19 +59,18 @@ const ADMIN_KINDS = new Set<Kind>(['admin', 'admin-users', 'admin-organizations'
 
 export const isAdminSelection = (s: Selection): s is AdminSelection => ADMIN_KINDS.has(s.kind);
 
-const TAB_ROOTS = new Set<Kind>(['servers', 'none', 'chat-home', 'org-connectors', 'org-models', 'organization', 'members']);
+const SECTION_ROOTS = new Set<Kind>(['servers', 'org-connectors', 'org-skills', 'org-models', 'organization', 'members']);
+
+const PHONE_PANES = new Set<Kind>(['none', 'chat-home', 'menu']);
+
+const MENU: Selection = { kind: 'menu' };
 
 export function shellSectionOf(selection: Selection): ShellSectionId | null {
   if ('project' in selection) return 'agents';
   return SECTION_OF[selection.kind] ?? null;
 }
 
-export function phoneTabOf(selection: Selection): ShellSectionId {
-  const section = shellSectionOf(selection);
-  return PHONE_SECTIONS.find((tab) => tab.id === section)?.id ?? 'organization';
-}
-
-export const isTabRoot = (selection: Selection): boolean => TAB_ROOTS.has(selection.kind);
+export const isPhonePane = (selection: Selection): boolean => PHONE_PANES.has(selection.kind);
 
 const BACK_TO: Partial<Record<Kind, Selection>> = {
   'org-route': { kind: 'org-models' },
@@ -78,14 +79,15 @@ const BACK_TO: Partial<Record<Kind, Selection>> = {
   'org-model-add': { kind: 'org-models' },
   'org-skill': { kind: 'org-skills' },
   'org-skill-sources': { kind: 'org-skills' },
-  chat: { kind: 'chat-home' },
   'chat-new': { kind: 'chat-home' },
+  settings: MENU,
 };
 
-const drawsOwnBack = (selection: Selection): boolean => isTabRoot(selection) || isAdminSelection(selection) || selection.kind === 'org-skill-revision';
+const drawsOwnBack = (selection: Selection): boolean => isPhonePane(selection) || isAdminSelection(selection) || selection.kind === 'org-skill-revision' || selection.kind === 'chat';
 
 export function phoneBackOf(selection: Selection): Selection | null {
   if (drawsOwnBack(selection)) return null;
+  if (SECTION_ROOTS.has(selection.kind)) return { ...MENU };
   if ('project' in selection) return { kind: 'servers' };
   if (selection.kind === 'org-connector') return selection.agent === undefined ? { kind: 'org-connectors' } : null;
   if (selection.kind === 'org-model-sign-in') return { kind: 'org-model', id: selection.id };
@@ -95,6 +97,7 @@ export function phoneBackOf(selection: Selection): Selection | null {
 }
 
 export function phoneBackLabel(back: Selection, servers: readonly Server[] | undefined): string {
+  if (back.kind === 'menu') return 'Settings';
   const section = SHELL_SECTIONS.find((s) => s.target.kind === back.kind);
   if (section !== undefined) return section.label;
   const server = 'project' in back ? servers?.find((s) => s.id === back.project) : undefined;

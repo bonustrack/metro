@@ -52,7 +52,6 @@ import { IconSun } from '@central-icons-react-native/round-outlined-radius-1-str
 import { IconRobot } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconRobot';
 import { IconPlugin1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPlugin1';
 import { IconSparkle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSparkle';
-import { IconChevronLeft } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronLeft';
 import { IconChevronDownSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronDownSmall';
 import { IconAnimatePath } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconAnimatePath';
 import { IconArrowRotateClockwise } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowRotateClockwise';
@@ -87,7 +86,6 @@ const ICONS = {
   check: IconCheckmark1,
   checkCircle: IconCircleCheck,
   chevronDown: IconChevronDownSmall,
-  chevronLeft: IconChevronLeft,
   chevronRight: IconChevronRight,
   chip: IconChip,
   cog: IconSettingsGear2,

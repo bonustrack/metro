@@ -8,6 +8,7 @@ import { RouteLink } from '../RouteLink.js';
 import { SkeletonLine } from './RowsSkeleton.js';
 import type { Tone } from '../../lib/tone.js';
 import { SHRINK } from '../../lib/style.js';
+import { selectedColor } from '../../lib/theme.js';
 
 const CHEVRON = 20;
 const SUBTITLE_PENDING = 160;
@@ -33,6 +34,7 @@ interface ItemProps {
   onPress?: () => void;
   chevron?: boolean;
   danger?: boolean;
+  selected?: boolean;
   label?: string;
 }
 
@@ -78,7 +80,7 @@ export function Item(props: ItemProps): ReactNode {
   const palette = useKitPalette();
   const opens = href !== undefined || onPress !== undefined;
   const chevron = props.chevron ?? (opens && trailing === undefined);
-  const frame = StyleSheet.flatten([styles.row, { borderBottomColor: palette.border }]);
+  const frame = StyleSheet.flatten([styles.row, { borderBottomColor: palette.border }, props.selected === true ? { backgroundColor: selectedColor(palette) } : null]);
   const body = (
     <>
       {leading}

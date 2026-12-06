@@ -1,16 +1,13 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { Platform } from 'react-native';
-import { KitThemeProvider, type KitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { KitThemeProvider, useKitPalette, useKitScheme, type KitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { semanticPalette } from '@stage-labs/kit/tokens';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { DROPDOWN_MENU } from '@stage-labs/kit/react-native/menu';
 import { chartPrimitiveColor } from '@stage-labs/kit/chart';
+import { useScheme, type Scheme } from './scheme-store.js';
 
-type Scheme = 'light' | 'dark';
-
-const SCHEME: Scheme = 'dark';
-
-export function buildPalette(scheme: Scheme): KitPalette {
+function buildPalette(scheme: Scheme): KitPalette {
   const s = semanticPalette(scheme);
   return {
     bg: s.bgColor,
@@ -50,7 +47,7 @@ function blend(top: string, bottom: string, alpha: number): string {
 export const selectedColor = (palette: KitPalette): string => blend(palette.link, palette.bg, SELECTED_ALPHA);
 
 function cssVars(palette: KitPalette): Record<string, string> {
-  return { '--metro-bg': palette.bg, '--metro-border': palette.border };
+  return { '--metro-bg': palette.bg, '--metro-border': palette.border, '--metro-scrollbar-thumb': palette.sub };
 }
 
 function paintDocument(scheme: Scheme, palette: KitPalette): void {
@@ -62,18 +59,22 @@ function paintDocument(scheme: Scheme, palette: KitPalette): void {
   for (const [name, value] of Object.entries(cssVars(palette))) root.style.setProperty(name, value);
 }
 
-const PALETTE = buildPalette(SCHEME);
-
 const SERIES_TOKENS = ['blue-400', 'green-500', 'purple-400', 'yellow-700', 'blue-500', 'orange-600', 'pink-500', 'red-600'] as const;
 
-export const SERIES_COLORS: readonly string[] = SERIES_TOKENS.map((token) => chartPrimitiveColor(token, SCHEME) ?? PALETTE.link);
+export function useSeriesColors(): readonly string[] {
+  const scheme = useKitScheme();
+  const palette = useKitPalette();
+  return useMemo(() => SERIES_TOKENS.map((token) => chartPrimitiveColor(token, scheme) ?? palette.link), [scheme, palette]);
+}
 
 export function ThemeProvider({ children }: { children: ReactNode }): ReactNode {
+  const scheme = useScheme();
+  const palette = useMemo(() => buildPalette(scheme), [scheme]);
   useEffect(() => {
-    paintDocument(SCHEME, PALETTE);
-  }, []);
+    paintDocument(scheme, palette);
+  }, [scheme, palette]);
   return (
-    <KitThemeProvider value={PALETTE} scheme={SCHEME}>
+    <KitThemeProvider value={palette} scheme={scheme}>
       {children}
     </KitThemeProvider>
   );

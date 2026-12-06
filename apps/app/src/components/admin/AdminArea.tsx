@@ -7,11 +7,9 @@ import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { AdminAgents } from './AdminAgents.js';
 import { AdminOrganizations } from './AdminOrganizations.js';
 import { AdminOverview } from './AdminOverview.js';
-import { AdminPane } from './AdminPane.js';
 import { AdminUsers } from './AdminUsers.js';
 import { OrganizationPage } from './OrganizationPage.js';
 import { UserPage } from './UserPage.js';
-import { useIsNarrow } from '../../lib/media.js';
 import { useOperator } from '../../lib/operator.js';
 import type { AdminSelection } from '../../lib/shell-sections.js';
 
@@ -27,11 +25,10 @@ function AdminPage({ selection }: { selection: AdminSelection }): ReactNode {
 }
 
 export function AdminArea({ selection, onLock }: { selection: AdminSelection; onLock: () => void }): ReactNode {
-  const narrow = useIsNarrow();
   const operator = useOperator();
   return (
     <>
-      <AppShell selection={selection} onLock={onLock} list={narrow || operator !== true ? null : <AdminPane selection={selection} />} fluid={FLUID.has(selection.kind)}>
+      <AppShell selection={selection} onLock={onLock} fluid={FLUID.has(selection.kind)}>
         {operator === null ? <Column><RowsSkeleton rows={3} /></Column> : null}
         {operator === true ? <AdminPage selection={selection} /> : null}
         {operator === false ? <StateBlock icon="shield" title="This page is for the Metro operator" text="Sign in with the operator account to see every agent, user and organization." /> : null}

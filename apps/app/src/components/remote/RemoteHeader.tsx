@@ -18,6 +18,7 @@ import { KebabMenu } from '../KebabMenu.js';
 import { RouteLink } from '../RouteLink.js';
 import { AvatarDot } from '../ui/AvatarDot.js';
 import { side } from '../ui/edges.js';
+import { useSectionCrumbs } from '../shell/section-crumbs.js';
 import { PageHeader } from '../ui/PageHeader.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { useAgentRows } from '../../lib/agent-rows.js';
@@ -75,7 +76,7 @@ function Compact({ server, avatar, line, tabs }: { server: RemoteServer; avatar:
     <Column gap={20}>
       <Row align="center" gap={12}>
         <RouteLink to={routeHash({ kind: 'servers' })} label="All agents">
-          <Icon name="chevronLeft" size={ICON_SIZE.lg} color={palette.link} />
+          <Icon name="arrowLeft" size={ICON_SIZE.lg} color={palette.link} />
         </RouteLink>
         {avatar}
         <Column weight={1} minWidth={0} gap={2}>
@@ -94,6 +95,7 @@ function Compact({ server, avatar, line, tabs }: { server: RemoteServer; avatar:
 export function RemoteHeader({ server, selection }: { server: RemoteServer; selection: Selection }): ReactNode {
   const narrow = useIsNarrow();
   const row = useAgentRows([server])[0];
+  const crumbs = useSectionCrumbs('agents', serverLabel(server));
   const line = row?.line.text ?? 'No server';
   const tabs = <RemoteTabs selection={selection} project={server.id} />;
   const avatar = (
@@ -102,5 +104,5 @@ export function RemoteHeader({ server, selection }: { server: RemoteServer; sele
     </AvatarDot>
   );
   if (narrow) return <Compact server={server} avatar={avatar} line={line} tabs={tabs} />;
-  return <PageHeader title={serverLabel(server)} subtitle={line} leading={avatar} action={<RemoteMenu server={server} />} tabs={tabs} />;
+  return <PageHeader crumbs={crumbs} title={serverLabel(server)} subtitle={line} leading={avatar} action={<RemoteMenu server={server} />} tabs={tabs} />;
 }

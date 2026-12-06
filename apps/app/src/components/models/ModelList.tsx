@@ -1,7 +1,6 @@
 import { type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
-import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { OrgModelConnection, OrgModels } from '@metro-labs/client/api/org-models';
 import { providerInfo } from '@metro-labs/client/api/providers';
@@ -11,12 +10,11 @@ import { ProviderLogo } from '../ProviderLogo.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
-import { Group } from '../ui/Group.js';
+import { Group, Groups, WidePage } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
-import { ListPaneRow } from '../ui/ListPaneRow.js';
 import { useRouteLine } from './RouteLine.js';
-import { PANE_GUTTER } from '../ui/sizes.js';
-import { ListPane } from '../shell/ListPane.js';
+import { GatewayHeader } from './GatewayHeader.js';
+import { GatewayUsage, USAGE_NOTE } from './GatewayUsage.js';
 import { TabRoot } from '../shell/TabRoot.js';
 import { routeUsers } from '../model-view.js';
 import { OpenRouterNote, useOpenRouterReturn } from './OpenRouterReturn.js';
@@ -33,9 +31,8 @@ const ICON = 24;
 
 const styles = StyleSheet.create({ mark: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' } });
 
-export type ModelPick = { kind: 'route' } | { kind: 'usage' } | { kind: 'account'; id: string } | null;
-
 const USAGE_LINE = 'Spend and model calls through gateway.metro.box';
+const NO_ACCOUNT = 'No account yet. Add a Claude subscription, ChatGPT, Gemini, OpenRouter, Routeway, an Anthropic key or Amazon Bedrock.';
 
 function RouteMark({ icon = 'route' }: { icon?: IconName }): ReactNode {
   const palette = useKitPalette();
@@ -59,70 +56,59 @@ function useDefaultCount(list: OrgModels): number | null {
   return data === undefined ? null : routeUsers(data, list).shared.length;
 }
 
-function AccountRow({ connection, pane, selected }: { connection: OrgModelConnection; pane: boolean; selected: boolean }): ReactNode {
+function AccountRow({ connection }: { connection: OrgModelConnection }): ReactNode {
   const technical = useTechnicalDetails();
   const line = accountLine(connection);
-  const href = routeHash({ kind: 'org-model', id: connection.id });
   const detail = technical ? technicalLine([connection.provider, connection.id]) : undefined;
-  const tone = line.bad ? 'danger' : 'secondary';
-  if (pane) return <ListPaneRow title={connection.label} line={line.text} lineTone={tone} avatar={<AccountMark connection={connection} />} selected={selected} href={href} />;
-  return <Item title={connection.label} subtitle={line.text} subtitleTone={tone} detail={detail} leading={<AccountMark connection={connection} />} href={href} />;
-}
-
-function PaneLabel({ text }: { text: string }): ReactNode {
   return (
-    <Column padding={{ x: PANE_GUTTER, top: 28, bottom: 8 }}>
-      <Text size="xs" color="secondary">{text}</Text>
-    </Column>
+    <Item title={connection.label} subtitle={line.text} subtitleTone={line.bad ? 'danger' : 'secondary'} detail={detail} leading={<AccountMark connection={connection} />}
+      href={routeHash({ kind: 'org-model', id: connection.id })} />
   );
 }
 
-function Lists({ list, pane, pick }: { list: OrgModels; pane: boolean; pick: ModelPick }): ReactNode {
+function Pages({ list }: { list: OrgModels }): ReactNode {
   const count = useDefaultCount(list);
   const route = useRouteLine(list, list.default);
-  const accounts = list.connections.map((c) => <AccountRow key={c.id} connection={c} pane={pane} selected={pick?.kind === 'account' && pick.id === c.id} />);
-  const href = routeHash({ kind: 'org-route' });
-  const usage = routeHash({ kind: 'org-usage' });
-  if (pane)
-    return (
-      <Column>
-        <ListPaneRow title="Usage" line={USAGE_LINE} avatar={<RouteMark icon="chart" />} selected={pick?.kind === 'usage'} href={usage} />
-        <ListPaneRow title="Default route" line={route.text} linePending={route.pending} avatar={<RouteMark />} selected={pick?.kind === 'route'} href={href} />
-        <PaneLabel text="Accounts" />
-        {accounts.length === 0 ? <Column padding={{ x: PANE_GUTTER }}><Text size="xs" color="secondary">No account yet.</Text></Column> : accounts}
-      </Column>
-    );
   return (
-    <Column gap={40}>
-      <Group>
-        <Item title="Usage" subtitle={USAGE_LINE} leading={<RouteMark icon="chart" />} href={usage} />
-        <Item title="Default route" subtitle={route.text} subtitlePending={route.pending} leading={<RouteMark />} value={count === null ? undefined : agentsWord(count)} href={href} />
-      </Group>
-      <Group label="Accounts" note={accounts.length === 0 ? 'No account yet. Add a Claude subscription, ChatGPT, Gemini, OpenRouter, Routeway, an Anthropic key or Amazon Bedrock.' : undefined}>{accounts}</Group>
-    </Column>
+    <Group>
+      <Item title="Usage" subtitle={USAGE_LINE} leading={<RouteMark icon="chart" />} href={routeHash({ kind: 'org-usage' })} />
+      <Item title="Default route" subtitle={route.text} subtitlePending={route.pending} leading={<RouteMark />} value={count === null ? undefined : agentsWord(count)} href={routeHash({ kind: 'org-route' })} />
+    </Group>
   );
 }
 
-function Body({ pane, pick }: { pane: boolean; pick: ModelPick }): ReactNode {
-  const { data, error, refetch } = useOrgModelsQuery();
-  if (error !== null)
-    return (
-      <Column padding={pane ? { x: PANE_GUTTER, top: 12 } : undefined}>
-        <ErrorState title="Could not load the models" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />
-      </Column>
-    );
-  if (data === undefined) return <RowsSkeleton rows={3} pane={pane} trailing={false} />;
-  return <Lists list={data} pane={pane} pick={pick} />;
+function Accounts({ list }: { list: OrgModels }): ReactNode {
+  return (
+    <Group label="Accounts" note={list.connections.length === 0 ? NO_ACCOUNT : undefined}>
+      {list.connections.map((c) => <AccountRow key={c.id} connection={c} />)}
+    </Group>
+  );
 }
 
-function PageBody(): ReactNode {
+function useList(): { list: OrgModels | undefined; failure: ReactNode } {
+  const { data, error, refetch } = useOrgModelsQuery();
+  if (error !== null) return { list: undefined, failure: <ErrorState title="Could not load the models" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} /> };
+  return { list: data, failure: data === undefined ? <RowsSkeleton rows={3} trailing={false} /> : null };
+}
+
+function Body(): ReactNode {
+  const { list, failure } = useList();
   const back = useOpenRouterReturn();
+  if (list === undefined) return failure;
   return (
     <Column gap={24}>
       <OpenRouterNote back={back} />
-      <Body pane={false} pick={null} />
+      <Column gap={40}>
+        <Pages list={list} />
+        <Accounts list={list} />
+      </Column>
     </Column>
   );
+}
+
+function HomeAccounts(): ReactNode {
+  const { list, failure } = useList();
+  return list === undefined ? failure : <Accounts list={list} />;
 }
 
 function AddAccount(): ReactNode {
@@ -133,23 +119,37 @@ function useAdmin(): boolean {
   return useOrgModelsQuery().data?.admin === true;
 }
 
-export function ModelList({ pane, pick = null }: { pane: boolean; pick?: ModelPick }): ReactNode {
+export function ModelList(): ReactNode {
   const scope = useConnectorScope();
   const admin = useAdmin();
-  if (pane)
-    return (
-      <ListPane title="Gateway" action={admin ? <AddAccount /> : undefined}>
-        <Body key={scope} pane pick={pick} />
-      </ListPane>
-    );
-  return <ModelsRoot scope={scope} admin={admin} />;
-}
-
-function ModelsRoot({ scope, admin }: { scope: number; admin: boolean }): ReactNode {
   useDocumentTitle('Gateway');
   return (
     <TabRoot title="Gateway" action={admin ? <AddAccount /> : undefined}>
-      <PageBody key={scope} />
+      <Body key={scope} />
     </TabRoot>
+  );
+}
+
+function HomeBody(): ReactNode {
+  const back = useOpenRouterReturn();
+  return (
+    <>
+      <OpenRouterNote back={back} />
+      <GatewayUsage agent={null} after={<HomeAccounts />} />
+    </>
+  );
+}
+
+export function GatewayHome(): ReactNode {
+  const scope = useConnectorScope();
+  const admin = useAdmin();
+  useDocumentTitle('Gateway');
+  return (
+    <WidePage.Provider value>
+      <Groups>
+        <GatewayHeader tab="accounts" title="Gateway" subtitle={USAGE_NOTE} action={admin ? <AddAccount /> : undefined} />
+        <HomeBody key={scope} />
+      </Groups>
+    </WidePage.Provider>
   );
 }

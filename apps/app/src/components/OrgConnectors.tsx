@@ -2,23 +2,24 @@ import { type ReactNode } from 'react';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { connectorHost, connectorLabel } from '@metro-labs/client/api/connectors';
-import type { OrgConnector, OrgConnectors as OrgList } from '@metro-labs/client/api/org-connectors';
+import type { OrgConnector } from '@metro-labs/client/api/org-connectors';
 import { routeHash } from '@metro-labs/client/route';
 import { ConnectorFavicon } from './ConnectorFavicon.js';
 import { ErrorState } from './ui/ErrorState.js';
 import { RoundButton } from './ui/RoundButton.js';
 import { RowsSkeleton } from './ui/RowsSkeleton.js';
 import { connectorLine, orgConnectorStatus } from './org-connector-status.js';
-import { Groups, Rows } from './ui/Group.js';
-import { ActivityLink, ConnectorsActivity } from './activity/ActivityHome.js';
+import { Group, Groups } from './ui/Group.js';
+import { ActivityLink } from './activity/ActivityHome.js';
+import { CallStats } from './activity/CallStats.js';
 import { Item } from './ui/Item.js';
-import { ListPaneRow } from './ui/ListPaneRow.js';
-import { PANE_GUTTER } from './ui/sizes.js';
 import { StateBlock } from './ui/StateBlock.js';
-import { ListPane } from './shell/ListPane.js';
+import { SectionTabs } from './shell/SectionHeader.js';
 import { TabRoot } from './shell/TabRoot.js';
 import { technicalLine } from '../lib/agent-line.js';
+import { useIsNarrow } from '../lib/media.js';
 import { queryError } from '../lib/queries.js';
+import { CONNECTORS_TABS } from '../lib/section-tabs.js';
 import { useConnectorScope, useOrgConnectorsQuery } from '../lib/org-connector-queries.js';
 import { useTechnicalDetails } from '../lib/technical.js';
 import { useDocumentTitle } from '../lib/title.js';
@@ -28,29 +29,14 @@ const MEMBER_NOTE = 'Only an admin of the organization can add or change connect
 const EMPTY = 'Connectors give agents tools, like a calendar, Notion or GitHub.';
 const ICON = 32;
 
-function ConnectorRow({ connector, peers, pane, selected }: { connector: OrgConnector; peers: OrgConnector[]; pane: boolean; selected: boolean }): ReactNode {
+function ConnectorRow({ connector, peers }: { connector: OrgConnector; peers: OrgConnector[] }): ReactNode {
   const technical = useTechnicalDetails();
   const status = orgConnectorStatus(connector);
-  const title = connectorLabel(connector, peers);
   const detail = technical ? technicalLine([connectorHost(connector.url), connector.id]) : undefined;
-  const icon = <ConnectorFavicon name={connector.name} url={connector.url} size={ICON} />;
-  const href = routeHash({ kind: 'org-connector', id: connector.id });
-  const tone = status.bad ? 'danger' : 'secondary';
-  if (pane) return <ListPaneRow title={title} line={connectorLine(connector)} lineTone={tone} avatar={icon} selected={selected} href={href} />;
-  return <Item title={title} subtitle={connectorLine(connector)} subtitleTone={tone} detail={detail} leading={icon} href={href} />;
-}
-
-function List({ list, pane, selected }: { list: OrgList; pane: boolean; selected: string | null }): ReactNode {
-  if (list.connectors.length === 0)
-    return pane ? (
-      <Column padding={{ x: PANE_GUTTER, top: 12 }}>
-        <Text size="xs" color="secondary">No connector yet.</Text>
-      </Column>
-    ) : (
-      <NoConnectors admin={list.admin} />
-    );
-  const rows = list.connectors.map((c) => <ConnectorRow key={c.id} connector={c} peers={list.connectors} pane={pane} selected={c.id === selected} />);
-  return pane ? <Column>{rows}</Column> : <Rows>{rows}</Rows>;
+  return (
+    <Item title={connectorLabel(connector, peers)} subtitle={connectorLine(connector)} subtitleTone={status.bad ? 'danger' : 'secondary'} detail={detail}
+      leading={<ConnectorFavicon name={connector.name} url={connector.url} size={ICON} />} href={routeHash({ kind: 'org-connector', id: connector.id })} />
+  );
 }
 
 const addConnector = (): void => { go({ kind: 'org-connector-new' }); };
@@ -63,24 +49,26 @@ function NoConnectors({ admin }: { admin: boolean }): ReactNode {
   return <StateBlock icon="plug" title="No connector yet" text={EMPTY} action={admin ? { label: 'Add a connector', primary: true, onPress: addConnector } : undefined} />;
 }
 
-function Body({ pane, selected }: { pane: boolean; selected: string | null }): ReactNode {
+function Body(): ReactNode {
   const { data, error, refetch } = useOrgConnectorsQuery();
-  if (error !== null)
+  const narrow = useIsNarrow();
+  if (error !== null) return <ErrorState title="Could not load the connectors" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />;
+  if (data === undefined) return <RowsSkeleton rows={3} trailing={false} />;
+  const note = data.admin ? undefined : MEMBER_NOTE;
+  if (data.connectors.length === 0)
     return (
-      <Column padding={pane ? { x: PANE_GUTTER, top: 12 } : undefined}>
-        <ErrorState title="Could not load the connectors" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />
+      <Column gap={16}>
+        <NoConnectors admin={data.admin} />
+        {note === undefined ? null : <Text size="xs" color="secondary">{note}</Text>}
       </Column>
     );
-  if (data === undefined) return <RowsSkeleton rows={3} pane={pane} trailing={false} />;
+  const rows = data.connectors.map((c) => <ConnectorRow key={c.id} connector={c} peers={data.connectors} />);
+  if (narrow) return <Group note={note}>{rows}</Group>;
   return (
-    <Column gap={16}>
-      <List list={data} pane={pane} selected={selected} />
-      {data.admin ? null : (
-        <Column padding={pane ? { x: PANE_GUTTER } : undefined}>
-          <Text size="xs" color="secondary">{MEMBER_NOTE}</Text>
-        </Column>
-      )}
-    </Column>
+    <Groups>
+      <CallStats agent={null} />
+      <Group label="Connectors" note={note}>{rows}</Group>
+    </Groups>
   );
 }
 
@@ -89,34 +77,17 @@ function useAdmin(): boolean {
   return data === undefined || data.admin;
 }
 
-export function OrgConnectorList({ pane, selected = null }: { pane: boolean; selected?: string | null }): ReactNode {
+export function OrgConnectorList(): ReactNode {
   const scope = useConnectorScope();
   const admin = useAdmin();
-  if (pane)
-    return (
-      <ListPane title="Connectors" action={admin ? <AddConnector /> : undefined}>
-        <Body key={scope} pane selected={selected} />
-      </ListPane>
-    );
-  return <ConnectorsRoot scope={scope} admin={admin} />;
-}
-
-function ConnectorsRoot({ scope, admin }: { scope: number; admin: boolean }): ReactNode {
+  const narrow = useIsNarrow();
   useDocumentTitle('Connectors');
   return (
-    <TabRoot title="Connectors" action={admin ? <AddConnector /> : undefined}>
+    <TabRoot title="Connectors" action={admin ? <AddConnector /> : undefined} tabs={<SectionTabs tabs={CONNECTORS_TABS} tab="connectors" />}>
       <Groups>
-        <Body key={scope} pane={false} selected={null} />
-        <ActivityLink />
+        <Body key={scope} />
+        {narrow ? <ActivityLink /> : null}
       </Groups>
     </TabRoot>
   );
-}
-
-export function ConnectorsIdle(): ReactNode {
-  const { data, error } = useOrgConnectorsQuery();
-  useDocumentTitle('Connectors');
-  if (data === undefined && error === null) return null;
-  if (data !== undefined && data.connectors.length === 0) return <NoConnectors admin={data.admin} />;
-  return <ConnectorsActivity />;
 }

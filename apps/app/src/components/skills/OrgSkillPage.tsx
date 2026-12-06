@@ -12,6 +12,7 @@ import { type MenuItem } from '../Dropdown.js';
 import { TextLink } from '../TextLink.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Groups } from '../ui/Group.js';
+import { useSectionCrumbs } from '../shell/section-crumbs.js';
 import { PageHeader } from '../ui/PageHeader.js';
 import { RowsSkeleton, SkeletonLine } from '../ui/RowsSkeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
@@ -96,6 +97,7 @@ function Notes({ detail, edit, admin }: { detail: SkillDetail; edit: SkillEdit; 
 
 function Loaded({ detail }: { detail: SkillDetail }): ReactNode {
   const admin = isSkillAdmin();
+  const crumbs = useSectionCrumbs('skills', detail.skill.name);
   const editable = admin && detail.skill.origin !== 'github';
   const edit = useSkillEdit(detail);
   const action = editable ? (
@@ -107,7 +109,7 @@ function Loaded({ detail }: { detail: SkillDetail }): ReactNode {
   return (
     <Groups>
       <Column gap={12}>
-        <PageHeader title={detail.skill.name} subtitle={headerLine(detail)} action={action} />
+        <PageHeader crumbs={crumbs} title={detail.skill.name} subtitle={headerLine(detail)} action={action} />
         <Notes detail={detail} edit={edit} admin={admin} />
       </Column>
       <SkillFiles detail={detail} edit={edit} editable={editable} />

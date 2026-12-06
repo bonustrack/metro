@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -56,9 +56,12 @@ export function GroupTitle({ label, action }: { label?: string | undefined; acti
   );
 }
 
+export const WidePage = createContext(false);
+
 export function Group({ label, note, action, error, wide = false, children }: GroupProps): ReactNode {
+  const full = useContext(WidePage) || wide;
   return (
-    <Column width="100%" maxWidth={wide ? undefined : READABLE_WIDTH}>
+    <Column width="100%" maxWidth={full ? undefined : READABLE_WIDTH}>
       <GroupTitle label={label} action={action} />
       <Rows>{children}</Rows>
       <Line text={note} role="secondary" />

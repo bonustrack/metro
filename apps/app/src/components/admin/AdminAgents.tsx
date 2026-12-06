@@ -4,12 +4,11 @@ import { Button } from '@stage-labs/kit/react-native/button';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon } from '../Icon.js';
 import { ErrorState } from '../ui/ErrorState.js';
-import { PageHeader } from '../ui/PageHeader.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { AgentDialogs, canUpdate, useAgentActions } from './AgentActions.js';
 import { AgentCards, AgentTable } from './AgentRows.js';
-import { listCrumbs } from './crumbs.js';
+import { AdminHeader } from './AdminHeader.js';
 import { Stats } from './Stats.js';
 import { Controls, FilterMenu, NoMatch, SearchBox, type FilterOption } from './Table.js';
 import {
@@ -97,7 +96,7 @@ export function AdminAgents(): ReactNode {
   const updatable = rows.filter((row) => canUpdate(row) && actions.notes[row.key] === undefined);
   return (
     <Column gap={28}>
-      <PageHeader title="Agents" subtitle={rows.length === 0 ? 'Every agent on Metro, in every organization.' : subtitleOf(rows)} crumbs={listCrumbs(narrow)}
+      <AdminHeader tab="agents" title="Agents" subtitle={rows.length === 0 ? 'Every agent on Metro, in every organization.' : subtitleOf(rows)}
         action={<UpdateAll rows={updatable} latest={latest} onPress={() => { actions.ask({ kind: 'update-all', rows: updatable }); }} />} />
       <Stats stats={[
         { label: 'Agents', value: counts.total },

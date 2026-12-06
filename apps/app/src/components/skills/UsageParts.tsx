@@ -16,7 +16,7 @@ import { AVATAR_SIZE } from '../ui/sizes.js';
 import { countWords, type StackSeries } from '../../lib/call-stats.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { agentName, choiceOfDays, DAY_BUCKET_MS, DAY_CHOICES, dayTimes, daysOfChoice, daysWords, usesWords } from '../../lib/skill-usage.js';
-import { SERIES_COLORS } from '../../lib/theme.js';
+import { useSeriesColors } from '../../lib/theme.js';
 
 const DAY_AXIS: StatsRange = '30d';
 
@@ -26,7 +26,8 @@ const styles = StyleSheet.create({ dim: { opacity: 0.5 } });
 
 export function UsesChart({ perDay, total, days }: { perDay: DayUses[]; total: number; days: UsageDays }): ReactNode {
   const palette = useKitPalette();
-  const series: StackSeries[] = [{ key: 'uses', label: 'Uses', url: null, color: SERIES_COLORS[0] ?? palette.link, values: perDay.map((row) => row.uses), tip: false }];
+  const colors = useSeriesColors();
+  const series: StackSeries[] = [{ key: 'uses', label: 'Uses', url: null, color: colors[0] ?? palette.link, values: perDay.map((row) => row.uses), tip: false }];
   return (
     <Column gap={12}>
       <Text size="xs" color="secondary">

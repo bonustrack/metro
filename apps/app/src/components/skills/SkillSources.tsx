@@ -10,6 +10,7 @@ import { type MenuItem } from '../Dropdown.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group, Groups } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
+import { useSectionCrumbs } from '../shell/section-crumbs.js';
 import { PageHeader } from '../ui/PageHeader.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
@@ -104,10 +105,11 @@ export function SkillSourcesPage(): ReactNode {
   const full = count !== undefined && count >= SOURCES_LIMIT;
   const note = headerNote(admin, full);
   useDocumentTitle('GitHub sources');
+  const crumbs = useSectionCrumbs('skills', 'GitHub sources');
   return (
     <Groups>
       <Column gap={12}>
-        <PageHeader title="GitHub sources" subtitle={LEAD} action={admin && !full ? <RoundButton label="Add a source" icon="plus" onPress={newSource} /> : undefined} />
+        <PageHeader crumbs={crumbs} title="GitHub sources" subtitle={LEAD} action={admin && !full ? <RoundButton label="Add a source" icon="plus" onPress={newSource} /> : undefined} />
         {note === null ? null : <Text size="md" color="secondary">{note}</Text>}
       </Column>
       <Body admin={admin} />

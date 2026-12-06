@@ -3,7 +3,7 @@ import { routeHash, routeSelection } from '@metro-labs/client/route';
 import type { Selection } from '@metro-labs/client/selection';
 import { configurePlatform, memoryKeyValue } from '@metro-labs/client/platform';
 import { AGENT_TABS, agentPageOf, agentTabOf, isDeepPage, isPageRoot, shallowPages, type AgentTabId } from '../src/lib/agent-tabs.ts';
-import { isTabRoot, PHONE_SECTIONS, phoneBackLabel, phoneBackOf, phoneTabOf, SHELL_SECTIONS, shellSectionOf } from '../src/lib/shell-sections.ts';
+import { isPhonePane, phoneBackLabel, phoneBackOf, SETTINGS_SECTIONS, SHELL_SECTIONS, shellSectionOf } from '../src/lib/shell-sections.ts';
 import { isFocusPage } from '../src/lib/focus-pages.ts';
 
 const AGENT = 'aB3-_xYz9Qw';
@@ -135,15 +135,21 @@ describe('the shell knows its section and what a phone shows', () => {
     expect(shellSectionOf({ kind: 'org-models' })).toBe('models');
     expect(shellSectionOf({ kind: 'members' })).toBe('organization');
     expect(shellSectionOf({ kind: 'settings' })).toBeNull();
-    expect(phoneTabOf({ kind: 'settings' })).toBe('organization');
   });
 
-  test('tab roots have no back, and a pushed page goes back to its list', () => {
-    const roots: Selection[] = [{ kind: 'servers' }, { kind: 'org-connectors' }, { kind: 'org-models' }, { kind: 'organization' }];
-    for (const root of roots) {
-      expect(isTabRoot(root)).toBe(true);
-      expect(phoneBackOf(root)).toBeNull();
+  test('on a phone the chats and the settings list fill the screen, a section goes back to Settings, and a pushed page to its list', () => {
+    for (const pane of [{ kind: 'chat-home' }, { kind: 'none' }, { kind: 'menu' }] as const) {
+      expect(isPhonePane(pane)).toBe(true);
+      expect(phoneBackOf(pane)).toBeNull();
     }
+    const roots: Selection[] = [{ kind: 'servers' }, { kind: 'org-connectors' }, { kind: 'org-skills' }, { kind: 'org-models' }, { kind: 'organization' }];
+    for (const root of roots) {
+      expect(isPhonePane(root)).toBe(false);
+      expect(phoneBackOf(root)).toEqual({ kind: 'menu' });
+    }
+    expect(phoneBackLabel({ kind: 'menu' }, [])).toBe('Settings');
+    expect(phoneBackOf({ kind: 'chat', id: AGENT })).toBeNull();
+    expect(phoneBackOf({ kind: 'chat-new' })).toEqual({ kind: 'chat-home' });
     expect(phoneBackOf({ kind: 'home', project: AGENT })).toEqual({ kind: 'servers' });
     expect(phoneBackOf({ kind: 'org-connector', id: AGENT })).toEqual({ kind: 'org-connectors' });
     expect(phoneBackOf({ kind: 'org-connector', id: AGENT, tab: 'settings' })).toEqual({ kind: 'org-connectors' });
@@ -151,20 +157,17 @@ describe('the shell knows its section and what a phone shows', () => {
     expect(phoneBackOf({ kind: 'org-route' })).toEqual({ kind: 'org-models' });
     expect(phoneBackOf({ kind: 'org-model', id: AGENT })).toEqual({ kind: 'org-models' });
     expect(shellSectionOf({ kind: 'org-model', id: AGENT })).toBe('models');
-    expect(phoneBackOf({ kind: 'settings' })).toEqual({ kind: 'organization' });
+    expect(phoneBackOf({ kind: 'settings' })).toEqual({ kind: 'menu' });
   });
 
   test('the live activity sits under Connectors, and a phone goes back to the connectors list from it', () => {
     expect(shellSectionOf({ kind: 'activity' })).toBe('connectors');
-    expect(phoneTabOf({ kind: 'activity' })).toBe('connectors');
-    expect(isTabRoot({ kind: 'activity' })).toBe(false);
     expect(phoneBackOf({ kind: 'activity' })).toEqual({ kind: 'org-connectors' });
   });
 
   test('the activity of one agent goes back to that agent on a phone, named after it', () => {
     const one: Selection = { kind: 'activity', agent: AGENT };
     expect(shellSectionOf(one)).toBe('connectors');
-    expect(isTabRoot(one)).toBe(false);
     const back: Selection = { kind: 'home', project: AGENT };
     expect(phoneBackOf(one)).toEqual(back);
     const emma = { id: AGENT, host: 'metro-emma.ts.net', name: 'Emma', addedAt: '', instanceId: null, launchedAt: null, avatar: null, slug: null };
@@ -175,11 +178,10 @@ describe('the shell knows its section and what a phone shows', () => {
     expect(phoneBackLabel({ kind: 'org-model', id: AGENT }, [emma])).toBe('Back');
   });
 
-  test('the operator pages draw their own back link and sit under the Organization tab on a phone', () => {
+  test('the operator pages draw their own back link on a phone', () => {
     const pages: Selection[] = [{ kind: 'admin' }, { kind: 'admin-agents' }, { kind: 'admin-users' }, { kind: 'admin-user', id: 'user_1' }, { kind: 'admin-organization', id: 'org_1' }];
     for (const page of pages) {
       expect(phoneBackOf(page)).toBeNull();
-      expect(phoneTabOf(page)).toBe('organization');
       expect(shellSectionOf(page)).toBeNull();
     }
   });
@@ -213,19 +215,15 @@ describe('setup flows and an approval open full screen, like the launch', () => 
 });
 
 describe('the organization skills are a section of their own', () => {
-  test('Skills comes right after Connectors in the rail, and every skill page belongs to it', () => {
+  test('Skills comes right after Connectors, and every skill page belongs to it', () => {
     expect(SHELL_SECTIONS.map((section) => section.id)).toEqual(['chats', 'agents', 'connectors', 'skills', 'models', 'organization']);
     const pages: Selection[] = [{ kind: 'org-skills' }, { kind: 'org-skill', id: AGENT }, { kind: 'org-skill-revision', id: AGENT, revision: 2 }, { kind: 'org-skill-sources' }, { kind: 'org-skill-source-new' }, { kind: 'org-skills-copy' }];
     for (const page of pages) expect(shellSectionOf(page)).toBe('skills');
     expect(shellSectionOf({ kind: 'skills', project: AGENT })).toBe('agents');
   });
 
-  test('a phone keeps five tabs and opens Skills from the Organization tab', () => {
-    expect(PHONE_SECTIONS.map((section) => section.id)).toEqual(['chats', 'agents', 'connectors', 'models', 'organization']);
-    for (const page of [{ kind: 'org-skills' }, { kind: 'org-skill', id: AGENT }, { kind: 'org-skill-sources' }] as const) expect(phoneTabOf(page)).toBe('organization');
-    expect(phoneTabOf({ kind: 'org-connectors' })).toBe('connectors');
-    expect(isTabRoot({ kind: 'org-skills' })).toBe(false);
-    expect(phoneBackOf({ kind: 'org-skills' })).toEqual({ kind: 'organization' });
+  test('the Settings list holds every section but Chats, Skills included', () => {
+    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(['agents', 'connectors', 'skills', 'models', 'organization']);
     expect(phoneBackLabel({ kind: 'org-skills' }, [])).toBe('Skills');
   });
 

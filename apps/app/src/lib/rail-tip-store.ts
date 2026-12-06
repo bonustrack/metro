@@ -5,7 +5,7 @@ interface RailTipState {
   shortcut?: string;
   x: number;
   y: number;
-  side: 'right' | 'top';
+  below?: boolean;
 }
 
 let current: RailTipState | null = null;

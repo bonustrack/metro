@@ -10,6 +10,7 @@ import { renameOrgConnector, type OrgConnector } from '@metro-labs/client/api/or
 import { ConnectorFavicon } from '../ConnectorFavicon.js';
 import { orgConnectorStatus } from '../org-connector-status.js';
 import { EditableTitle } from '../ui/EditableTitle.js';
+import { useSectionCrumbs } from '../shell/section-crumbs.js';
 import { PageHeader } from '../ui/PageHeader.js';
 import { side } from '../ui/edges.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
@@ -58,12 +59,14 @@ function ConnectorTabs({ connector, tab }: { connector: OrgConnector; tab: Conne
 
 export function ConnectorHeader({ connector, tab, action, admin }: { connector: OrgConnector; tab: ConnectorTabId; action?: ReactNode; admin: boolean }): ReactNode {
   const client = useQueryClient();
+  const crumbs = useSectionCrumbs('connectors', connector.name);
   const rename = async (name: string): Promise<void> => {
     await renameOrgConnector(connector.id, name);
     await refreshOrgConnectors(client);
   };
   return (
     <PageHeader
+      crumbs={crumbs}
       title={<EditableTitle value={connector.name} label={`Rename ${connector.name}`} {...(admin ? { onRename: rename } : {})} />}
       subtitle={<Subtitle connector={connector} />}
       leading={<ConnectorFavicon name={connector.name} url={connector.url} size={AVATAR_SIZE.header} />}

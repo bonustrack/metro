@@ -6,6 +6,7 @@ import { routeHash } from '@metro-labs/client/route';
 import { Groups } from '../ui/Group.js';
 import { Readable } from '../ui/Layout.js';
 import { PageCrumbs, PageHeader, type Crumb } from '../ui/PageHeader.js';
+import { sectionCrumb } from '../shell/section-crumbs.js';
 import { Tabbed } from '../tabbed.js';
 import { useAgentName } from '../../lib/agent-hooks.js';
 import { agentTab, type AgentTabId } from '../../lib/agent-tabs.js';
@@ -26,7 +27,7 @@ interface AgentDeepPageProps {
 function useTrail(project: string, tab: AgentTabId, trail: Crumb[]): Crumb[] {
   const name = useAgentName();
   const parent = agentTab(tab);
-  return [{ label: name, href: routeHash({ kind: 'home', project }) }, ...(tab === 'home' ? [] : [{ label: parent.label, href: routeHash(parent.target(project)) }]), ...trail];
+  return [sectionCrumb('agents'), { label: name, href: routeHash({ kind: 'home', project }) }, ...(tab === 'home' ? [] : [{ label: parent.label, href: routeHash(parent.target(project)) }]), ...trail];
 }
 
 function Lead({ text }: { text: string | undefined }): ReactNode {

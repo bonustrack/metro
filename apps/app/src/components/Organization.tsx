@@ -3,7 +3,7 @@ import { activeAccount } from '@metro-labs/client/auth/account';
 import { InviteButton, MembersGroups } from './Members.js';
 import { OrganizationAws } from './OrganizationAws.js';
 import { OrganizationSettings } from './OrganizationSettings.js';
-import { Groups } from './ui/Group.js';
+import { Groups, WidePage } from './ui/Group.js';
 import { OrgMark } from './ui/OrgMark.js';
 import { PageHeader } from './ui/PageHeader.js';
 import { AVATAR_SIZE } from './ui/sizes.js';
@@ -32,9 +32,11 @@ function OrganizationHeader(): ReactNode {
 export function Organization(): ReactNode {
   useDocumentTitle('Organization');
   return (
-    <Groups>
-      <OrganizationHeader />
-      <OrganizationGroups />
-    </Groups>
+    <WidePage.Provider value>
+      <Groups>
+        <OrganizationHeader />
+        <OrganizationGroups />
+      </Groups>
+    </WidePage.Provider>
   );
 }
