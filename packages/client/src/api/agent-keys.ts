@@ -6,7 +6,7 @@ import { orgCall } from './org-connectors.js';
 export const MCP_URL = 'https://mcp.metro.box';
 export const GATEWAY_URL = 'https://gateway.metro.box';
 
-export const KEY_SCOPES = ['connectors', 'gateway'] as const;
+export const KEY_SCOPES = ['connectors', 'memory', 'gateway'] as const;
 
 export type KeyScope = (typeof KEY_SCOPES)[number];
 
@@ -75,6 +75,8 @@ export async function setAgentKeyScopes(agent: string, id: string, scopes: KeySc
 export async function revokeAgentKey(agent: string, id: string): Promise<void> {
   await orgCall({ method: 'DELETE', base: base(agent), path: `/tokens/${encodeURIComponent(id)}` });
 }
+
+export const reachesMcp = (scopes: readonly KeyScope[]): boolean => scopes.includes('connectors') || scopes.includes('memory');
 
 export const claudeCommand = (secret: string): string => `claude mcp add --transport http metro ${MCP_URL} --header "Authorization: Bearer ${secret}"`;
 

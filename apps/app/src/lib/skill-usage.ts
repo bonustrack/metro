@@ -106,7 +106,7 @@ export function unusedGroups(skills: readonly SkillUses[], now = Date.now()): Un
 export const unusedLine = (skill: SkillUses, now = Date.now()): string =>
   skill.lastUsedAt === null ? `Added ${whenLabel(skill.createdAt, now)}` : lastUsedLine(skill.lastUsedAt, now);
 
-export function dayTimes(perDay: readonly DayUses[]): number[] {
+export function dayTimes(perDay: readonly Pick<DayUses, 'day'>[]): number[] {
   return perDay.map((row) => {
     const [year = 0, month = 1, day = 1] = row.day.split('-').map(Number);
     return new Date(year, month - 1, day).getTime();

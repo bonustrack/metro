@@ -17,6 +17,7 @@ import {
   toMemoryNoteDetail,
   toMemoryVersionDetail,
 } from '../src/api/agent-memory.js';
+import { fetchMemoryUsage, toMemoryUsage } from '../src/api/memory-usage.js';
 import { installTestAccount } from './account-fixture.js';
 
 const API = 'https://api.metro.box/api';
@@ -82,8 +83,27 @@ describe('reading agent memory', () => {
     expect(detail.versions.map((row) => [row.revision, row.kind])).toEqual([[2, 'person'], [1, 'import']]);
     expect(toMemoryNoteDetail({ note: { ...NOTE, deleted: true }, text: 'old' }).text).toBeNull();
     expect(() => toMemoryNoteDetail({ text: 'x' })).toThrow('unexpected');
-    expect(toMemoryVersionDetail({ revision: 1, text: 'v1', kind: 'agent' })).toMatchObject({ revision: 1, text: 'v1', deleted: false });
+    expect(toMemoryVersionDetail({ revision: 1, text: 'v1', kind: 'agent' })).toMatchObject({ revision: 1, text: 'v1', deleted: false, origin: null, thread: null, keyLabel: null });
     expect(() => toMemoryVersionDetail({ text: 'x' })).toThrow('unexpected');
+  });
+
+  test('a version names its writer when the api says it, and an older api reads as before', () => {
+    const versions = toMemoryNoteDetail({ note: NOTE, text: 'x', versions: [
+      { revision: 3, kind: 'agent', origin: 'key', thread: 'worker', keyLabel: 'Laptop' },
+      { revision: 2, kind: 'agent', origin: 'box', thread: 'chat', keyLabel: '' },
+      { revision: 1, kind: 'agent', origin: 'other', thread: 'side', keyLabel: 7 },
+    ] }).versions;
+    expect(versions.map((row) => [row.origin, row.thread, row.keyLabel])).toEqual([['key', 'worker', 'Laptop'], ['box', 'chat', null], [null, null, null]]);
+  });
+});
+
+describe('memory usage', () => {
+  test('reads reads and writes per day and each note, asks for the range, and refuses an answer it cannot read', async () => {
+    serve({ days: 30, since: 1_796_000_000_000, reads: 3, writes: 1, perDay: [{ day: '2026-12-06', reads: 3, writes: 1 }, { day: 'today' }], notes: [{ id: ID, reads: 3, lastReadAt: 1_796_000_100_000, addedAt: null }, { reads: 1 }] });
+    expect(await fetchMemoryUsage(AGENT, 30)).toEqual({ days: 30, since: 1_796_000_000_000, reads: 3, writes: 1, perDay: [{ day: '2026-12-06', reads: 3, writes: 1 }], notes: [{ id: ID, reads: 3, lastReadAt: 1_796_000_100_000, addedAt: null }] });
+    expect(calls[0]).toMatchObject({ url: `${API}/agents/${AGENT}/memory/usage?days=30`, method: 'GET' });
+    expect(() => toMemoryUsage({ days: 14, since: 1, perDay: [] })).toThrow('unexpected');
+    expect(() => toMemoryUsage({ days: 7, perDay: [] })).toThrow('unexpected');
   });
 });
 

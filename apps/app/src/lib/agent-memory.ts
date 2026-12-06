@@ -1,4 +1,4 @@
-import type { AgentMemory, MemoryKind, MemoryNote, MemoryUsage, MemoryVersion } from '@metro-labs/client/api/agent-memory';
+import type { AgentMemory, MemoryKind, MemoryNote, MemoryThread, MemoryUsage, MemoryVersion } from '@metro-labs/client/api/agent-memory';
 import type { Member } from '@metro-labs/client/api/organization';
 import type { Selection } from '@metro-labs/client/selection';
 import { whenLabel } from '@metro-labs/client/api/when';
@@ -58,9 +58,18 @@ export function changeLine(note: Pick<MemoryNote, 'deleted' | 'updatedAt' | 'upd
 
 export const versionTitle = (version: Pick<MemoryVersion, 'revision' | 'deleted'>): string => (version.deleted ? `Version ${String(version.revision)}: deleted` : `Version ${String(version.revision)}`);
 
+const THREAD_WRITERS: Record<MemoryThread, string> = { main: 'The agent', worker: 'The agent from a worker', chat: 'A metro.box chat' };
+
+const capitalized = (words: string): string => `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
+
+export function writerWords(version: Pick<MemoryVersion, 'kind' | 'createdBy' | 'origin' | 'thread' | 'keyLabel'>, members: readonly Member[]): string {
+  if (version.kind === 'agent' && version.origin === 'key') return version.keyLabel === null ? 'An access key' : `${version.keyLabel} (access key)`;
+  if (version.kind === 'agent' && version.origin === 'box' && version.thread !== null) return THREAD_WRITERS[version.thread];
+  return capitalized(authorWords(version.kind, version.createdBy, members));
+}
+
 export function versionLine(version: MemoryVersion, members: readonly Member[], now = Date.now()): string {
-  const by = authorWords(version.kind, version.createdBy, members);
-  const parts = [`${by.slice(0, 1).toUpperCase()}${by.slice(1)}`, when(version.createdAt, now), version.deleted ? null : storageWords(version.size)];
+  const parts = [writerWords(version, members), when(version.createdAt, now), version.deleted ? null : storageWords(version.size)];
   return parts.filter((part) => part !== null).join(' · ');
 }
 
