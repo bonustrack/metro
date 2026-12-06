@@ -7,6 +7,7 @@ import { callerOf } from '../server-route.js';
 import type { MemoryDeps } from '@metro-labs/connectors/memory-model';
 import type { Caller } from './model.js';
 import { listMemory, readNote, readVersion } from './read.js';
+import { memoryUsage } from './usage.js';
 import { createNote, editNote, relocateNote, removeNote, restoreVersion } from './write.js';
 
 const ID = '([A-Za-z0-9_-]{11})';
@@ -16,7 +17,7 @@ export interface MemoryApiDeps extends MemoryDeps {
   keys: KeySource;
 }
 
-type Handler = (deps: MemoryApiDeps, caller: Caller, params: string[], body: () => Promise<unknown>) => Promise<unknown>;
+type Handler = (deps: MemoryApiDeps, caller: Caller, params: string[], body: () => Promise<unknown>, query: URLSearchParams) => Promise<unknown>;
 
 interface Route {
   path: RegExp;
@@ -30,6 +31,10 @@ const ROUTES: Route[] = [
       GET: (deps, caller, [agent = '']) => listMemory(deps, caller, agent),
       POST: async (deps, caller, [agent = ''], body) => createNote(deps, caller, agent, await body()),
     },
+  },
+  {
+    path: new RegExp(`^/api/agents/${ID}/memory/usage$`),
+    methods: { GET: (deps, caller, [agent = ''], _body, query) => memoryUsage(deps, caller, agent, query.get('days')) },
   },
   {
     path: new RegExp(`^/api/agents/${ID}/memory/${ID}$`),
@@ -55,7 +60,7 @@ const ROUTES: Route[] = [
 
 async function answer(req: IncomingMessage, deps: MemoryApiDeps, handler: Handler, params: string[]): Promise<unknown> {
   const caller = await callerOf(req, deps.keys);
-  return handler(deps, caller, params, () => readJsonBody(req, BODY_MAX));
+  return handler(deps, caller, params, () => readJsonBody(req, BODY_MAX), new URL(req.url ?? '/', 'http://localhost').searchParams);
 }
 
 export function handleMemoryApiRequest(req: IncomingMessage, res: ServerResponse, deps: MemoryApiDeps): boolean {

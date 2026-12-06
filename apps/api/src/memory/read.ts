@@ -1,6 +1,9 @@
 import { isRecord } from '@metro-labs/core/is-record';
+import type { SkillThread } from '@metro-labs/core/skill-use';
 import { ApiError } from '@metro-labs/http/api-error';
+import { agentTokenLabels } from '@metro-labs/connectors/db/agent-tokens';
 import type { Database } from '@metro-labs/connectors/db/database';
+import type { MemoryOrigin } from '@metro-labs/connectors/db/memory-schema';
 import { historyLoad, importOf, liveLoad, memoryAgent, memorySetUp, noteOf, notesOf, versionOf, versionsOf, type HistoryLoad, type MemoryLoad, type VersionRecord } from '@metro-labs/connectors/db/memory';
 import { limitsOf, noNote, sealKey, type MemoryDeps, type MemoryLimits } from '@metro-labs/connectors/memory-model';
 import { decodeNote, type Note } from '@metro-labs/connectors/memory-save';
@@ -16,6 +19,9 @@ export interface VersionView {
   createdBy: string | null;
   kind: VersionRecord['kind'];
   deleted: boolean;
+  origin: MemoryOrigin | null;
+  thread: SkillThread | null;
+  keyLabel: string | null;
 }
 
 export interface MemoryUsage {
@@ -53,7 +59,22 @@ export const noteView = (note: Note): NoteView => ({
   updatedKind: note.updatedKind,
 });
 
-const versionView = (row: VersionRecord): VersionView => ({ revision: row.revision, size: row.size, createdAt: row.createdAt, createdBy: row.createdBy, kind: row.kind, deleted: row.deleted });
+type KeyLabels = Map<string, string>;
+
+const versionView = (row: VersionRecord, labels: KeyLabels): VersionView => ({
+  revision: row.revision,
+  size: row.size,
+  createdAt: row.createdAt,
+  createdBy: row.createdBy,
+  kind: row.kind,
+  deleted: row.deleted,
+  origin: row.origin,
+  thread: row.thread,
+  keyLabel: row.origin === 'key' && row.token !== null ? (labels.get(row.token) ?? null) : null,
+});
+
+const keyLabelsOf = (db: Database, caller: Caller, agent: string, rows: readonly VersionRecord[]): Promise<KeyLabels> =>
+  agentTokenLabels(db, { agent, owner: caller.owner }, [...new Set(rows.flatMap((row) => (row.origin === 'key' && row.token !== null ? [row.token] : [])))]);
 
 const usageOf = (limits: MemoryLimits, live: MemoryLoad, history: HistoryLoad): MemoryUsage => ({
   notes: live.notes,
@@ -102,8 +123,9 @@ const textOf = (keys: MemoryKeys, caller: Caller, agent: string, row: VersionRec
 export async function readNote(deps: MemoryDeps, caller: Caller, rawAgent: string, rawNote: string): Promise<{ note: NoteView; text: string | null; versions: VersionView[] }> {
   const { keys, agent, note } = await foundNote(deps, caller, rawAgent, rawNote);
   const versions = await versionsOf(deps.db(), note.id);
+  const labels = await keyLabelsOf(deps.db(), caller, agent, versions);
   const now = versions.find((row) => row.revision === note.revision);
-  return { note: noteView(note), text: now === undefined ? null : textOf(keys, caller, agent, now), versions: versions.map(versionView) };
+  return { note: noteView(note), text: now === undefined ? null : textOf(keys, caller, agent, now), versions: versions.map((row) => versionView(row, labels)) };
 }
 
 function revisionNumber(raw: string): number {
@@ -116,5 +138,5 @@ export async function readVersion(deps: MemoryDeps, caller: Caller, rawAgent: st
   const { keys, agent, note } = await foundNote(deps, caller, rawAgent, rawNote);
   const row = await versionOf(deps.db(), note.id, revisionNumber(rawRevision));
   if (row === null) throw new ApiError('no such version', 404);
-  return { ...versionView(row), text: textOf(keys, caller, agent, row) };
+  return { ...versionView(row, await keyLabelsOf(deps.db(), caller, agent, [row])), text: textOf(keys, caller, agent, row) };
 }
