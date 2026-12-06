@@ -91,6 +91,13 @@
         "babel-preset-expo": "57.0.13",
       },
     },
+    "apps/boxes": {
+      "name": "@metro-labs/boxes",
+      "version": "0.1.0",
+      "devDependencies": {
+        "wrangler": "^4.133.0",
+      },
+    },
     "apps/bundler": {
       "name": "@metro-labs/bundler",
       "version": "0.1.0",
@@ -858,6 +865,8 @@
     "@metro-labs/api": ["@metro-labs/api@workspace:apps/api"],
 
     "@metro-labs/app": ["@metro-labs/app@workspace:apps/app"],
+
+    "@metro-labs/boxes": ["@metro-labs/boxes@workspace:apps/boxes"],
 
     "@metro-labs/bundler": ["@metro-labs/bundler@workspace:apps/bundler"],
 

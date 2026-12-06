@@ -1,0 +1,21 @@
+name = "metro-boxes"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+
+# boxes.metro.box/<host>/<path>: metro.box calls a box through this Worker, so
+# the browser never fetches a box's Tailscale address (on a tailnet device that
+# name resolves to a 100.x address, and the browser asks for Local network
+# access). Only metro-<6 letters or digits>.<BOX_TAILNET>, with no port or one
+# of the Funnel ports 8443 and 10000, is forwarded; anything else is a flat
+# 404. The Worker answers everything itself, so it is a Custom Domain: the
+# deploy creates the DNS record and the certificate in the metro.box zone.
+routes = [
+  { pattern = "boxes.metro.box", custom_domain = true },
+]
+
+# No request logs: a box path or query can carry a one-time ticket.
+[observability]
+enabled = false
+
+[vars]
+BOX_TAILNET = "tail17c4f8.ts.net"

@@ -26,6 +26,10 @@ export default defineConfig({
       type: 'worker',
       knip: { entry: ['test/**/*.ts'] },
     },
+    'apps/boxes': {
+      type: 'worker',
+      knip: { entry: ['test/**/*.ts'] },
+    },
     'apps/api': {
       type: 'library',
       knip: {

@@ -1,0 +1,14 @@
+{
+  "name": "@metro-labs/boxes",
+  "version": "0.1.0",
+  "private": true,
+  "description": "boxes.metro.box: a Cloudflare Worker that forwards metro.box's calls to a box on Metro's tailnet (https://boxes.metro.box/<host>/<path>), so a browser never fetches a box's Tailscale address.",
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "test": "bun test test/"
+  },
+  "devDependencies": {
+    "wrangler": "^4.133.0"
+  }
+}

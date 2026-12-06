@@ -299,6 +299,17 @@ Always commit `bun.lock`: CI and Docker install with `--frozen-lockfile`.
   or custom domains. The Worker's Custom Domain creates its DNS record and certificate.
   Expo updates and the installed APK runtime are unchanged. Verify DNS, TLS and a
   manifest with the installed APK's runtime after deployment.
+- **apps/boxes** serves https://boxes.metro.box, the address metro.box calls a box through:
+  `https://boxes.metro.box/<host>/<path>` goes to `https://<host>/<path>`, so the browser
+  never fetches a box's Tailscale address. It forwards only to `metro-<6 letters or
+  digits>.<BOX_TAILNET>` (set in `apps/boxes/wrangler.toml`), with no port or the Funnel
+  ports 8443 and 10000; anything else is a flat 404. It drops cookies, Cloudflare's
+  `cf-*` headers and the caller's address on the way in and `set-cookie` on the way out,
+  adds `x-content-type-options: nosniff` and `content-security-policy: sandbox`, passes
+  WebSockets and streams through, and answers 503 `{"error":"the server did not answer"}`
+  when the box cannot be reached. It keeps no request logs. The `Deploy boxes` workflow
+  deploys the `metro-boxes` Cloudflare Worker from main the same way as the bundler,
+  with the same `CLOUDFLARE_API_TOKEN`, then checks https://boxes.metro.box/health.
 - **The CLI** (`@stage-labs/metro`) is published by hand with the "Publish
   @stage-labs/metro" workflow in the GitHub Actions tab. It always publishes under the
   `beta` tag. Boxes pick it up with `metro update` or the Update button on the page.
