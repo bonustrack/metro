@@ -65,7 +65,7 @@ describe("Metro's own skills", () => {
   });
 
   test('a box that does not say it takes them (beta.355 and older) sees only its organization skills, as before', async () => {
-    expect((await listed(box.token)).map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors']);
+    expect((await listed(box.token)).map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors', 'memory']);
     const refused = await called(box.token, 'skill', { name: 'stage' });
     expect(refused.error?.message).toStartWith('Unknown tool: skill.');
     await addSkill(held.db, { id: 'skill000001', name: 'report', files: [{ path: 'SKILL.md', bytes: manifest('report') }], agents: [BOX] });
@@ -77,7 +77,7 @@ describe("Metro's own skills", () => {
 
   test('a box that says it takes them always gets the skill tool, with stage and memory first in its list', async () => {
     const tools = await listed(box.token, NEW_BOX);
-    expect(tools.map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors', 'skill', 'skill_file']);
+    expect(tools.map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors', 'skill', 'skill_file', 'memory']);
     expect(tools[3]?.description).toContain("This agent's skills: stage and memory are Metro's own, read only.\nstage: How to use Stage channels");
     expect(tools[3]?.description).toContain('\nmemory: How this agent keeps its long-term memory');
     await addSkill(held.db, { id: 'skill000001', name: 'report', files: [{ path: 'SKILL.md', bytes: manifest('report') }], agents: [BOX] });
@@ -100,7 +100,7 @@ describe("Metro's own skills", () => {
   test('every access key gets them, with or without a server, and its uses say so', async () => {
     const remote = await addRemote(held.db, 'remote00001');
     expect((await listed(remote.key)).map((tool) => tool.name)).toContain('skill');
-    expect(textOf(await called(remote.key, 'skill', { name: 'memory' }))).toStartWith("Skill memory, one of Metro's own skills, from metro.box.\n\nYour memory is a folder");
+    expect(textOf(await called(remote.key, 'skill', { name: 'memory' }))).toStartWith("Skill memory, one of Metro's own skills, from metro.box.\n\nYour memory is a set of Markdown notes");
     const [row] = await usesOf(held.db, 1);
     expect([row?.skill, row?.origin, row?.token, row?.agent]).toEqual(['metro:memory', 'key', remote.tokenId, 'remote00001']);
     expect(textOf(await called(remote.key, 'skill', { name: 'weekly' }))).toBe('This agent has no skill named weekly. Its skills: stage, memory.');

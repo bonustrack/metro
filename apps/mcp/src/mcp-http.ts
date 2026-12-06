@@ -4,7 +4,7 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { readBodyBytes } from '@metro-labs/http/api-http';
-import { BOX_SKILLS_HEADER, BOX_VERSION_HEADER, BUILTIN_SKILLS_SIGNAL } from '@metro-labs/http/mcp-server-protocol';
+import { BOX_MEMORY_HEADER, BOX_SKILLS_HEADER, BOX_VERSION_HEADER, BUILTIN_SKILLS_SIGNAL, MEMORY_TOOL_SIGNAL } from '@metro-labs/http/mcp-server-protocol';
 import { tokenHashOf } from '@metro-labs/connectors/db/agent-tokens';
 import type { DeliveryIdentity } from '@metro-labs/connectors/db/connector-delivery';
 import type { McpDeps } from './deps.js';
@@ -42,7 +42,7 @@ const headerOf = (req: IncomingMessage, name: string): string => {
 
 function boxSignals(req: IncomingMessage): BoxSignals {
   const version = headerOf(req, BOX_VERSION_HEADER);
-  return { version: VERSION_RE.test(version) ? version : null, builtins: headerOf(req, BOX_SKILLS_HEADER) === BUILTIN_SKILLS_SIGNAL };
+  return { version: VERSION_RE.test(version) ? version : null, builtins: headerOf(req, BOX_SKILLS_HEADER) === BUILTIN_SKILLS_SIGNAL, memoryTool: headerOf(req, BOX_MEMORY_HEADER) === MEMORY_TOOL_SIGNAL };
 }
 
 function parsedBody(bytes: Buffer): unknown {

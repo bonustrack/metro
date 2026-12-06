@@ -51,8 +51,8 @@ afterAll(async () => {
 describe('which agents get the skill tools', () => {
   test('an agent with skills gets skill and skill_file after the connector tools, read-only, with skill always loaded', async () => {
     const tools = await listTools(app, box.token);
-    expect(tools.map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors', 'skill', 'skill_file']);
-    const [load, file] = tools.slice(3);
+    expect(tools.map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors', 'skill', 'skill_file', 'memory']);
+    const [load, file] = tools.slice(3, 5);
     expect(load?._meta).toEqual({ 'anthropic/alwaysLoad': true });
     for (const tool of [load, file]) expect(tool?.annotations).toMatchObject({ readOnlyHint: true });
     expect(load?.description).toContain("This agent's skills:\nnotes: The notes skill\nreport: The report skill");
@@ -68,7 +68,7 @@ describe('which agents get the skill tools', () => {
 
   test('an agent with no skills gets neither tool, and calling one is an unknown tool', async () => {
     await held.db.delete(skillAgents).where(eq(skillAgents.agent, BOX));
-    expect((await listTools(app, box.token)).map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors']);
+    expect((await listTools(app, box.token)).map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors', 'memory']);
     const res = await rpc(app, box.token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'skill', arguments: { name: 'report' } } });
     const body = (await res.json()) as { error?: { code: number; message: string } };
     expect(body.error?.code).toBe(-32602);

@@ -5,6 +5,7 @@ import { notEnrolled } from '@metro-labs/connectors/agent-auth';
 import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
 import type { DeliveryIdentity } from '@metro-labs/connectors/db/connector-delivery';
 import type { Database } from '@metro-labs/connectors/db/database';
+import type { TokenScope } from '@metro-labs/connectors/db/agent-tokens';
 import { accessKeyLookup, boxByTokenHash, Touches } from '@metro-labs/connectors/db/bearers';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import { agentKeys } from '@metro-labs/connectors/db/schema';
@@ -15,6 +16,7 @@ export interface TokenStore {
 }
 
 const BEARER = 'Bearer ';
+const MCP_SCOPES: ReadonlySet<TokenScope> = new Set(['connectors', 'memory']);
 
 export function bearerToken(header: string | undefined): string | null {
   if (header === undefined || !header.startsWith(BEARER)) return null;
@@ -30,7 +32,7 @@ export function tokenStore(db: () => Database, now: () => number = Date.now): To
       const box = await boxByTokenHash(db(), tokenHash);
       if (box !== null) return box;
       const remote = await accessKeyOf(tokenHash);
-      if (remote === null || !remote.scopes.includes('connectors')) return null;
+      if (remote === null || !remote.scopes.some((scope) => MCP_SCOPES.has(scope))) return null;
       touches.note(remote.tokenId);
       return remote;
     },
