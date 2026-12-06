@@ -5,6 +5,7 @@ import { egressFetch } from '@metro-labs/connectors/egress';
 import { handleRequest, mcpDeps } from './app.js';
 import { readMcpConfig, type McpConfig } from './config.js';
 import { connectDb } from './db.js';
+import { startMemoryUpkeep } from './memory-store.js';
 import { startApprovalPruning, startEventPruning } from './prune.js';
 import { startSubscriptions } from './subscriptions.js';
 import { VENDOR_CALL_MS } from './vendor.js';
@@ -45,3 +46,4 @@ server.listen(config.port, config.host, () => {
 startApprovalPruning(() => db);
 startEventPruning(deps, () => db);
 startSubscriptions(deps);
+startMemoryUpkeep(deps.memory);

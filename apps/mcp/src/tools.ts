@@ -24,9 +24,22 @@ export const KEY_INSTRUCTIONS = [
   'Tools the owner blocked never appear. When a call answers needs_approval, it waits on metro.box, at the link the answer gives: tell the person what is waiting and give them that link, where a member of the organization approves it. Once approved, repeat the same call with the same arguments and the approval id, within 10 minutes. An approval works once.',
 ].join(' ');
 
-export const INSTRUCTIONS: Record<ApprovalPlace, string> = { session: MCP_INSTRUCTIONS, page: KEY_INSTRUCTIONS, owner: KEY_INSTRUCTIONS };
+export const MEMORY_INSTRUCTION = 'This agent has a memory: before any task, call memory with view /memories/MEMORY.md, and save what lasts as you work.';
+
+const MEMORY_ONLY_INTRO = "This server keeps this agent's long-term memory on metro.box, read and changed with the memory tool.";
 
 export function approvalPlace(identity: DeliveryIdentity): ApprovalPlace {
   if (!isTokenIdentity(identity)) return 'session';
   return identity.remote ? 'page' : 'owner';
+}
+
+export const mayUseConnectors = (identity: DeliveryIdentity): boolean => !isTokenIdentity(identity) || identity.scopes.includes('connectors');
+
+export const mayUseMemory = (identity: DeliveryIdentity): boolean => !isTokenIdentity(identity) || identity.scopes.includes('memory');
+
+export function instructionsFor(identity: DeliveryIdentity): string {
+  if (!isTokenIdentity(identity)) return MCP_INSTRUCTIONS;
+  const parts = [mayUseConnectors(identity) ? KEY_INSTRUCTIONS : MEMORY_ONLY_INTRO];
+  if (mayUseMemory(identity)) parts.push(MEMORY_INSTRUCTION);
+  return parts.join(' ');
 }

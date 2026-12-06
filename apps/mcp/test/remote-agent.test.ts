@@ -76,7 +76,7 @@ describe('an agent without a server, signed in with an access key', () => {
     expect(body.result.instructions).not.toContain('chat');
     const list = (await (await rpc(app, key, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json()) as { result: { tools: { name: string; description: string }[] } };
     expect(list.result.tools.map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors', 'skill', 'skill_file']);
-    expect(list.result.tools[3]?.description).toContain("This agent's skills: stage and memory are Metro's own, read only.\nstage: ");
+    expect(list.result.tools[3]?.description).toContain("This agent's skills: stage is Metro's own, read only.\nstage: ");
     expect(list.result.tools[0]?.description).toContain('This agent\'s connectors: notion.');
     expect(list.result.tools[1]?.description).toContain('it waits on metro.box, at the link the answer gives, where a member of the organization approves it');
   });
@@ -182,11 +182,11 @@ describe('an agent without a server, signed in with an access key', () => {
 });
 
 describe('the scopes of an access key', () => {
-  test('a key made for the gateway only is refused here, one with both scopes works', async () => {
+  test('a key made for the gateway only is refused here, one with connectors or memory works', async () => {
     const only = await createAgentToken(held.db, { owner: OWNER, agent: REMOTE, label: 'Dashboard', createdBy: 'user_01TEST', now: START, scopes: ['gateway'] });
     expect((await rpc(app, only.token, initialize)).status).toBe(401);
     const memory = await createAgentToken(held.db, { owner: OWNER, agent: REMOTE, label: 'Notes', createdBy: 'user_01TEST', now: START, scopes: ['memory', 'gateway'] });
-    expect((await rpc(app, memory.token, initialize)).status).toBe(401);
+    expect((await rpc(app, memory.token, initialize)).status).toBe(200);
     const both = await createAgentToken(held.db, { owner: OWNER, agent: REMOTE, label: 'Both', createdBy: 'user_01TEST', now: START, scopes: ['connectors', 'gateway'] });
     expect((await rpc(app, both.token, initialize)).status).toBe(200);
     expect((await rpc(app, key, initialize)).status).toBe(200);

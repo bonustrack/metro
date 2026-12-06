@@ -1,5 +1,5 @@
 import { APPROVAL_PROPERTY } from './approval-rules.js';
-import { MCP_CALLS_MAX, MCP_FIND_DEFAULT, MCP_FIND_MAX, SKILL_ARGUMENTS_MAX, SKILL_FILE_TOOL, SKILL_TOOL, TOOL_CALL, TOOL_CALL_EXAMPLE, TOOL_SEARCH } from './mcp-server-protocol.js';
+import { FORWARD_META, MCP_CALLS_MAX, MCP_FIND_DEFAULT, MCP_FIND_MAX, MEMORY_TOOL, SKILL_ARGUMENTS_MAX, SKILL_FILE_TOOL, SKILL_TOOL, TOOL_CALL, TOOL_CALL_EXAMPLE, TOOL_SEARCH } from './mcp-server-protocol.js';
 
 export interface McpServerTool {
   name: string;
@@ -213,4 +213,55 @@ export function skillTools(listed: readonly SkillLabel[], builtins: readonly Ski
       annotations: { title: 'Read a skill file', readOnlyHint: true, openWorldHint: false },
     },
   ];
+}
+
+export const MEMORY_COMMANDS = ['view', 'create', 'str_replace', 'insert', 'delete', 'rename', 'search'] as const;
+export const MEMORY_SEARCH_DEFAULT = 20;
+export const MEMORY_SEARCH_MAX = 50;
+export const MEMORY_RESULT_MAX = 60_000;
+
+const memoryDescription = [
+  'Your long-term memory: Markdown notes Metro keeps for this agent on metro.box, under /memories. Every version of a note is kept, so nothing is lost.',
+  'View /memories/MEMORY.md first when it is not already in your context: it is the index, one short line per note.',
+  'Commands:',
+  '- view {path}: a note with line numbers and its revision (view_range [first, last] for part of a long one), or a folder with its notes and sizes.',
+  '- search {query, path?}: the lines of the notes that hold every word, in any case; "a quoted phrase" matches exactly. Notes whose name, description or aliases match come first.',
+  '- create {path, file_text}: a new note. To replace a whole note, view it first, then pass its revision.',
+  '- str_replace {path, old_str, new_str}: replace text that appears exactly once in a note.',
+  '- insert {path, insert_line, insert_text}: add lines after line insert_line (0 is the top).',
+  '- delete {path} and rename {old_path, new_path}: one note at a time.',
+  'With revision, a change fails when the note changed since you read it: view it again.',
+  'Paths are /memories/ then up to 5 folders and a file name ending in .md, each part starting with a letter or a digit, like /memories/knowledge/facts/topic.md. One subject per note. When you add, move or delete a note, update its line in /memories/MEMORY.md. Never save a secret (keys, tokens, passwords, one-time codes): Metro refuses it.',
+].join('\n');
+
+const memorySchema = {
+  type: 'object',
+  properties: {
+    command: { type: 'string', enum: [...MEMORY_COMMANDS], description: 'What to do.' },
+    path: { type: 'string', description: 'A note (/memories/<folders>/<name>.md) or, for view and search, a folder (/memories, /memories/<folder>).' },
+    view_range: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2, description: 'view of a note: the first and last line to show, from 1; -1 as the last means the end.' },
+    file_text: { type: 'string', description: 'create: the whole text of the note.' },
+    old_str: { type: 'string', description: 'str_replace: the exact text to replace, which must appear once.' },
+    new_str: { type: 'string', description: 'str_replace: the new text (empty or left out removes old_str).' },
+    insert_line: { type: 'integer', description: 'insert: the line to insert after; 0 is the top.' },
+    insert_text: { type: 'string', description: 'insert: the lines to add.' },
+    old_path: { type: 'string', description: 'rename: the note to rename.' },
+    new_path: { type: 'string', description: 'rename: its new path.' },
+    query: { type: 'string', description: 'search: words that must all appear, in any case; "a quoted phrase" matches exactly.' },
+    max_results: { type: 'integer', description: `search: how many lines to answer (default ${String(MEMORY_SEARCH_DEFAULT)}, at most ${String(MEMORY_SEARCH_MAX)}).` },
+    revision: { type: 'integer', description: 'The revision view answered. Needed to replace a note with create; with any other change, the change fails when the note changed since.' },
+  },
+  required: ['command'],
+  additionalProperties: false,
+};
+
+export function memoryTool(): McpServerTool {
+  return {
+    name: MEMORY_TOOL,
+    title: 'Memory',
+    description: memoryDescription,
+    inputSchema: memorySchema,
+    annotations: { title: 'Memory', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    _meta: { ...ALWAYS_LOAD, 'anthropic/maxResultSizeChars': MEMORY_RESULT_MAX, [FORWARD_META]: true },
+  };
 }

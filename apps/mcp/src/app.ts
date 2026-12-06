@@ -28,6 +28,7 @@ import type { OauthDeps } from './oauth/flow.js';
 import { handleOauthRequest } from './oauth/routes.js';
 import { Receivers } from './receivers.js';
 import { readBuiltins } from './builtin-skills.js';
+import { MemoryService } from './memory-store.js';
 import { SkillStore } from './skill-store.js';
 import { tokenStore } from './token.js';
 import { ToolLists } from './tool-lists.js';
@@ -86,6 +87,7 @@ export function mcpDeps(setup: AppSetup): McpDeps {
     calls: callRecorder(setup.db),
     skills: new SkillStore(setup.db, setup.key),
     builtins: readBuiltins(),
+    memory: new MemoryService(setup.db, setup.key, now),
     waiters: new Waiters(),
     toolLists: new ToolLists(setup.db, now),
     favicons: new Favicons(setup.fetch, now),

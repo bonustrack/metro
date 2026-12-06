@@ -12,6 +12,7 @@ import type { ApprovalPush } from './approval-push.js';
 import type { Builtins } from './builtin-skills.js';
 import type { CallRecorder } from './call-log.js';
 import type { Flights } from './flights.js';
+import type { MemoryService } from './memory-store.js';
 import type { Favicons } from '@metro-labs/connectors/favicons';
 import type { OauthDeps } from './oauth/flow.js';
 import type { Receivers } from './receivers.js';
@@ -39,6 +40,7 @@ export interface McpDeps {
   calls: CallRecorder;
   skills: SkillStore;
   builtins: Builtins;
+  memory: MemoryService;
   waiters: Waiters;
   toolLists: ToolLists;
   favicons: Favicons;
