@@ -93,7 +93,7 @@ describe('a box owned by an organization', () => {
     expect(stopped).toBe(before + 1);
   });
 
-  test('the Claude session and setup writes need the admin role; reading them does not; there is no version or login route', async () => {
+  test('the Claude session and setup writes need the admin role; reading them does not; there is no version, login or skills route', async () => {
     setLocalOwner(ORG, dir);
     for (const path of ['/api/claude/session', '/api/claude/setup']) {
       expect((await post(path, bearer({ org_id: ORG, role: 'member' }), {})).status).toBe(403);
@@ -103,7 +103,8 @@ describe('a box owned by an organization', () => {
     expect((await post('/api/claude/version', bearer({ org_id: ORG, role: 'admin' }), {})).status).toBe(405);
     expect((await post('/api/claude/login', bearer({ org_id: ORG, role: 'admin' }), {})).status).toBe(405);
     expect((await get('/api/claude/login/abc', bearer({ org_id: ORG, role: 'admin' }))).status).toBe(404);
-    expect((await get('/api/claude/skills', bearer({ org_id: ORG, role: 'member' }))).status).toBe(200);
+    expect((await get('/api/claude/setup', bearer({ org_id: ORG, role: 'member' }))).status).toBe(200);
+    expect((await get('/api/claude/skills', bearer({ org_id: ORG, role: 'member' }))).status).toBe(404);
   });
 
   test('an admin moves the machine to another organization: the old token is refused from then on, a member cannot, a bad id is refused', async () => {
