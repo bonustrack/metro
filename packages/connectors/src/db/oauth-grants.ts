@@ -1,16 +1,24 @@
 import { randomBytes } from 'node:crypto';
 import { and, eq, gt, isNull, lt } from 'drizzle-orm';
+import { pgTable } from 'drizzle-orm/pg-core';
 import { newId } from '@metro-labs/core/ids';
 import { ApiError } from '@metro-labs/http/api-error';
 import { AGENT_TOKENS_MAX, tokenHashOf } from './agent-tokens.js';
 import type { Database } from './database.js';
-import { agents, agentTokens, oauthGrants } from './schema.js';
+import { isNotMigrated } from './errors.js';
+import { agents, agentTokens, oauthGrantColumns, oauthGrants } from './schema.js';
 
 export const GRANT_REQUEST_MS = 15 * 60_000;
 export const GRANT_CODE_MS = 5 * 60_000;
 export const GRANTS_OPEN_MAX = 5000;
 
+export const GRANT_SCOPES = ['connectors', 'memory'] as const;
+
+export type GrantScope = (typeof GRANT_SCOPES)[number];
+
 export type OauthGrantRow = typeof oauthGrants.$inferSelect;
+
+const beforeScopes = pgTable('oauth_grants', oauthGrantColumns());
 
 export interface GrantRequest {
   clientId: string;
@@ -26,6 +34,7 @@ export interface GrantApproval {
   agent: string;
   by: string;
   now: number;
+  scopes: readonly GrantScope[];
 }
 
 export interface ApprovedGrant {
@@ -36,9 +45,12 @@ export interface ApprovedGrant {
   clientName: string;
   redirectUri: string;
   codeChallenge: string;
+  scopes: GrantScope[];
 }
 
 const gone = (): ApiError => new ApiError('This sign-in request is no longer open. Start again from the app.', 404);
+
+export const grantScopesOf = (stored: readonly string[] | null | undefined): GrantScope[] => GRANT_SCOPES.filter((scope) => scope === 'connectors' || (stored ?? []).includes(scope));
 
 export function redirectWith(uri: string, params: Record<string, string | null>): string {
   const url = new URL(uri);
@@ -50,7 +62,7 @@ export async function openGrant(db: Database, request: GrantRequest, now: number
   await db.delete(oauthGrants).where(lt(oauthGrants.expiresAt, now));
   if ((await db.$count(oauthGrants, isNull(oauthGrants.codeHash))) >= GRANTS_OPEN_MAX) throw new ApiError('Too many sign-ins are waiting on Metro right now. Try again in a few minutes.', 503);
   const id = newId();
-  await db.insert(oauthGrants).values({ id, ...request, createdAt: now, expiresAt: now + GRANT_REQUEST_MS });
+  await db.insert(beforeScopes).values({ id, ...request, createdAt: now, expiresAt: now + GRANT_REQUEST_MS });
   return id;
 }
 
@@ -76,7 +88,7 @@ async function approveIn(tx: Database, approval: GrantApproval): Promise<string>
   const code = `mcc_${randomBytes(32).toString('base64url')}`;
   await tx
     .update(oauthGrants)
-    .set({ owner: approval.owner, agent: approval.agent, createdBy: approval.by, codeHash: tokenHashOf(code), expiresAt: approval.now + GRANT_CODE_MS })
+    .set({ owner: approval.owner, agent: approval.agent, createdBy: approval.by, codeHash: tokenHashOf(code), expiresAt: approval.now + GRANT_CODE_MS, scopes: grantScopesOf(approval.scopes) })
     .where(eq(oauthGrants.id, row.id));
   return redirectWith(row.redirectUri, { code, state: row.state });
 }
@@ -92,9 +104,19 @@ export async function denyGrant(db: Database, id: string, now: number): Promise<
   return redirectWith(row.redirectUri, { error: 'access_denied', error_description: 'The person declined in Metro.', state: row.state });
 }
 
+async function takeGrant(db: Database, codeHash: string): Promise<OauthGrantRow | undefined> {
+  try {
+    const rows = await db.delete(oauthGrants).where(eq(oauthGrants.codeHash, codeHash)).returning();
+    return rows[0];
+  } catch (err) {
+    if (!isNotMigrated(err)) throw err;
+    const rows = await db.delete(beforeScopes).where(eq(beforeScopes.codeHash, codeHash)).returning();
+    return rows[0] === undefined ? undefined : { ...rows[0], scopes: null };
+  }
+}
+
 export async function redeemGrant(db: Database, code: string, now: number): Promise<ApprovedGrant | null> {
-  const rows = await db.delete(oauthGrants).where(eq(oauthGrants.codeHash, tokenHashOf(code))).returning();
-  const row = rows[0];
+  const row = await takeGrant(db, tokenHashOf(code));
   if (row === undefined || row.expiresAt <= now || row.owner === null || row.agent === null || row.createdBy === null) return null;
-  return { owner: row.owner, agent: row.agent, createdBy: row.createdBy, clientId: row.clientId, clientName: row.clientName, redirectUri: row.redirectUri, codeChallenge: row.codeChallenge };
+  return { owner: row.owner, agent: row.agent, createdBy: row.createdBy, clientId: row.clientId, clientName: row.clientName, redirectUri: row.redirectUri, codeChallenge: row.codeChallenge, scopes: grantScopesOf(row.scopes) };
 }

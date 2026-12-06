@@ -330,6 +330,13 @@
       "when": 1796918400000,
       "tag": "0046_memory_over_mcp",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797004800000,
+      "tag": "0047_oauth_grant_scopes",
+      "breakpoints": true
     }
   ]
 }

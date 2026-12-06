@@ -50,8 +50,8 @@ interface AppSetup {
 
 function oauthDeps(setup: AppSetup, now: () => number): OauthDeps {
   const mint = async (grant: ApprovedGrant, at: number): Promise<string> => {
-    const made = await createAgentToken(setup.db(), { owner: grant.owner, agent: grant.agent, label: grant.clientName, createdBy: grant.createdBy, now: at, scopes: ['connectors'] });
-    log.info({ owner: grant.owner, agent: grant.agent, token: made.row.id, by: grant.createdBy }, 'mcp: an access key was made for an app that signed in');
+    const made = await createAgentToken(setup.db(), { owner: grant.owner, agent: grant.agent, label: grant.clientName, createdBy: grant.createdBy, now: at, scopes: grant.scopes });
+    log.info({ owner: grant.owner, agent: grant.agent, token: made.row.id, by: grant.createdBy, scopes: grant.scopes }, 'mcp: an access key was made for an app that signed in');
     return made.token;
   };
   return {

@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { createHash, randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { approveGrant, denyGrant, GRANT_CODE_MS, GRANT_REQUEST_MS, GRANTS_OPEN_MAX, pendingGrant } from '@metro-labs/connectors/db/oauth-grants';
+import { approveGrant, denyGrant, GRANT_CODE_MS, GRANT_REQUEST_MS, GRANTS_OPEN_MAX, pendingGrant, type GrantScope } from '@metro-labs/connectors/db/oauth-grants';
 import { oauthGrants } from '@metro-labs/connectors/db/schema';
 import { agents, agentTokens } from '@metro-labs/connectors/db/schema';
 import { APP_URL, HOST, OWNER, PGLITE_START_MS, rpc, startApp, STRANGER, testDb, type TestApp, type TestDb } from './helpers.ts';
@@ -46,9 +46,9 @@ async function token(params: Record<string, string>): Promise<Response> {
   return fetch(`${app.base}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params).toString() });
 }
 
-async function approvedCode(client: string, challenge: string): Promise<string> {
+async function approvedCode(client: string, challenge: string, scopes: GrantScope[] = ['connectors']): Promise<string> {
   const id = grantIdOf(await authorize(authorizeParams(client, challenge)));
-  const redirect = new URL(await approveGrant(held.db, { id, owner: OWNER, agent: AGENT, by: ADMIN, now }));
+  const redirect = new URL(await approveGrant(held.db, { id, owner: OWNER, agent: AGENT, by: ADMIN, now, scopes }));
   expect(redirect.origin + redirect.pathname).toBe(REDIRECT);
   expect(redirect.searchParams.get('state')).toBe('st-1');
   return redirect.searchParams.get('code') ?? '';
@@ -73,7 +73,7 @@ afterAll(async () => { await held.close(); });
 describe('sign-in metadata', () => {
   test('the protected resource names mcp.metro.box as its authorization server, for / and /mcp', async () => {
     const root = (await (await fetch(`${app.base}/.well-known/oauth-protected-resource`)).json()) as Record<string, unknown>;
-    expect(root).toMatchObject({ resource: ISSUER, authorization_servers: [ISSUER], scopes_supported: ['connectors'] });
+    expect(root).toMatchObject({ resource: ISSUER, authorization_servers: [ISSUER], scopes_supported: ['connectors', 'memory'] });
     const mcp = (await (await fetch(`${app.base}/.well-known/oauth-protected-resource/mcp`)).json()) as Record<string, unknown>;
     expect(mcp.resource).toBe(`${ISSUER}/mcp`);
   });
@@ -88,6 +88,7 @@ describe('sign-in metadata', () => {
       registration_endpoint: `${ISSUER}/oauth/register`,
       code_challenge_methods_supported: ['S256'],
       token_endpoint_auth_methods_supported: ['none'],
+      scopes_supported: ['connectors', 'memory'],
     });
   });
 });
@@ -169,6 +170,29 @@ describe('token', () => {
     expect(((await again.json()) as Record<string, string>).error).toBe('invalid_grant');
   });
 
+  test('the scopes the admin chose make the key: memory only when switched on, connectors always', async () => {
+    const client = await clientId();
+    const { verifier, challenge } = pkce();
+    const code = await approvedCode(client, challenge, ['connectors', 'memory']);
+    const res = await token({ grant_type: 'authorization_code', code, client_id: client, code_verifier: verifier });
+    expect(((await res.json()) as Record<string, string>).scope).toBe('connectors memory');
+    expect((await held.db.select().from(agentTokens).where(eq(agentTokens.agent, AGENT)))[0]?.scopes).toEqual(['connectors', 'memory']);
+    const memoryOnly = pkce();
+    const id = grantIdOf(await authorize(authorizeParams(client, memoryOnly.challenge)));
+    await approveGrant(held.db, { id, owner: OWNER, agent: AGENT, by: ADMIN, now, scopes: ['memory'] });
+    expect((await held.db.select({ scopes: oauthGrants.scopes }).from(oauthGrants).where(eq(oauthGrants.id, id)))[0]?.scopes).toEqual(['connectors', 'memory']);
+  });
+
+  test('a grant an older api.metro.box approved, with no scopes, makes a key for connectors only', async () => {
+    const client = await clientId();
+    const { verifier, challenge } = pkce();
+    const code = await approvedCode(client, challenge, ['connectors', 'memory']);
+    await held.db.update(oauthGrants).set({ scopes: null });
+    const res = await token({ grant_type: 'authorization_code', code, client_id: client, code_verifier: verifier });
+    expect(((await res.json()) as Record<string, string>).scope).toBe('connectors');
+    expect((await held.db.select().from(agentTokens).where(eq(agentTokens.agent, AGENT)))[0]?.scopes).toEqual(['connectors']);
+  });
+
   test('a wrong verifier, another client or an expired code gets no key', async () => {
     const client = await clientId();
     const other = await clientId([REDIRECT, 'https://claude.ai/other']);
@@ -210,6 +234,6 @@ describe('token', () => {
     const id = grantIdOf(await authorize(authorizeParams(client, pkce().challenge)));
     const back = new URL(await denyGrant(held.db, id, now));
     expect(back.searchParams.get('error')).toBe('access_denied');
-    await expect(approveGrant(held.db, { id, owner: OWNER, agent: AGENT, by: ADMIN, now })).rejects.toThrow('no longer open');
+    await expect(approveGrant(held.db, { id, owner: OWNER, agent: AGENT, by: ADMIN, now, scopes: ['connectors'] })).rejects.toThrow('no longer open');
   });
 });
