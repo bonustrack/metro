@@ -20,7 +20,6 @@ const WALK_DEPTH = 4;
 
 export interface MemoryPaths {
   claude: string;
-  skill: string | null;
   state: string;
   lock: string;
 }
@@ -35,15 +34,10 @@ const given = (value: unknown): string | undefined => (typeof value === 'string'
 
 const claudeDir = (env: NodeJS.ProcessEnv): string => given(env.CLAUDE_CONFIG_DIR) ?? join(given(env.HOME) ?? homedir(), '.claude');
 
-const oldCronSkill = (claude: string): string => join(claude, 'skills', 'memory', 'SKILL.md');
-
-export function memoryPaths(env: NodeJS.ProcessEnv = process.env, skill?: string): MemoryPaths {
+export function memoryPaths(env: NodeJS.ProcessEnv = process.env): MemoryPaths {
   const home = given(env.HOME) ?? homedir();
-  const claude = claudeDir(env);
-  const file = given(skill) ?? null;
   return {
-    claude,
-    skill: file === oldCronSkill(claude) ? null : file,
+    claude: claudeDir(env),
     state: join(home, '.metro', 'memory-routine.json'),
     lock: join(home, '.metro', 'memory-routine.lock'),
   };
@@ -105,10 +99,8 @@ export function routinePrompt(now: Date, since: Date, skill: string, memory: str
 }
 
 const SKILL_NAME = 'memory';
-const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
 
-async function memorySkill(file: string | null, mode: Mode): Promise<Called> {
-  if (file !== null) return existsSync(file) ? { ok: true, text: readFileSync(file, 'utf8').replace(FRONT_MATTER, '') } : { ok: false, text: `no memory skill at ${file}` };
+async function memorySkill(mode: Mode): Promise<Called> {
   const loaded = await memoryCaller(mode.base, mode.key)('skill', { name: SKILL_NAME });
   const text = loaded.text.trim();
   return loaded.ok && text !== '' ? { ok: true, text } : { ok: false, text: `the memory skill could not be loaded from Metro with the skill tool (${text === '' ? 'no answer' : text})` };
@@ -164,7 +156,7 @@ async function digest(found: MemoryPaths, now: Date, base: string): Promise<numb
     say(`skipped: no activity since ${since.toISOString()}`);
     return 0;
   }
-  const ready = await readyToRun(found.skill, base);
+  const ready = await readyToRun(base);
   if (typeof ready === 'string') {
     say(ready);
     return 0;
@@ -198,10 +190,10 @@ interface Ready {
   skill: string;
 }
 
-async function readyToRun(file: string | null, base: string): Promise<Ready | string> {
+async function readyToRun(base: string): Promise<Ready | string> {
   const mode = await modeOf(base);
   if (typeof mode === 'string') return mode;
-  const skill = await memorySkill(file, mode);
+  const skill = await memorySkill(mode);
   return skill.ok ? { mode, skill: skill.text } : `skipped: ${skill.text}; it runs again next time`;
 }
 

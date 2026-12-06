@@ -151,7 +151,7 @@ of it; the guard and the standing rules are hooks it writes into `~/.claude/sett
 | `metro tail [agent-id]` | Follow this machine's inbound events, one JSON line each. |
 | `metro whoami` | Print the agent this machine runs. |
 | `metro agent` | Run the agent's Agent SDK session. The daemon starts it in tmux session `metro`. |
-| `metro memory [skill file]` | Run the memory routine once. A daily job runs it for you. |
+| `metro memory` | Run the memory routine once. A daily job runs it for you. |
 | `metro update` | Update to the newest published version. `--check` only reports. |
 | `metro version` | Print the CLI's version. |
 
