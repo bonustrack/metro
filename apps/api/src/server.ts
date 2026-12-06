@@ -85,7 +85,6 @@ import { randomBytes } from 'node:crypto';
 import { handleChatsApiRequest, type ChatsApiDeps } from './chats/api.js';
 import { handleAgentChatsRequest, type AgentChatsDeps } from './chats/agent-api.js';
 import { handleSkillsApiRequest, type SkillsApiDeps } from './skills/api.js';
-import { handleAgentSkillsRequest, type AgentSkillsDeps } from './skills/agent-api.js';
 import { startSkillsLoop } from './skills/loop.js';
 import { handleMemoryApiRequest, type MemoryApiDeps } from './memory/api.js';
 import { handleAgentMemoryRequest, type AgentMemoryDeps } from './memory/agent-api.js';
@@ -254,13 +253,6 @@ const skillsApi: SkillsApiDeps = {
   now: () => Date.now(),
 };
 
-const agentSkillsApi: AgentSkillsDeps = {
-  ...skillsApi,
-  identities: enrollmentApi.store,
-  nonces: agentModelsApi.nonces,
-  auth: enrollmentApi.auth,
-};
-
 const memoryApi: MemoryApiDeps = { keys, db: getDb, seal: () => connectorsSetup.key, now: () => Date.now() };
 
 const agentMemoryApi: AgentMemoryDeps = {
@@ -313,7 +305,6 @@ const HANDLERS: ((req: IncomingMessage, res: ServerResponse) => boolean)[] = [
   (req, res) => handleAgentModelsRequest(req, res, agentModelsApi),
   (req, res) => handleAgentChatsRequest(req, res, agentChatsApi),
   (req, res) => handleChatsApiRequest(req, res, chatsApi),
-  (req, res) => handleAgentSkillsRequest(req, res, agentSkillsApi),
   (req, res) => handleSkillsApiRequest(req, res, skillsApi),
   (req, res) => handleAgentMemoryRequest(req, res, agentMemoryApi),
   (req, res) => handleMemoryApiRequest(req, res, memoryApi),
