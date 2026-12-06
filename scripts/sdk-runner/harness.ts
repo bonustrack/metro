@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type { SDKMessage } from '../../packages/sdk-runner/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs';
 import type { Activity } from '../../packages/sdk-runner/src/activity.ts';
 import { startStandIn, STANDIN_KEY, type StandIn } from './key-route.ts';
+import { startMemoryUpstream, type MemoryUpstream } from './memory-upstream.ts';
 import { startScripted, type ScriptedUpstream } from './scripted-upstream.ts';
 
 export const CORE = fileURLToPath(new URL('../../packages/core/src', import.meta.url));
@@ -28,6 +29,9 @@ const { setKeyMap } = await import('../../apps/daemon/src/agents/keys.ts');
 const { setAgentMap, setAllowlistMap } = await import('../../apps/daemon/src/agents/map.ts');
 const { setTrainCallBackend } = await import('../../apps/daemon/src/stations/train-call.ts');
 const { setPolicies } = await import('../../apps/daemon/src/policy/policy.ts');
+const { refreshConnectorTools } = await import('../../apps/daemon/src/mcp-server/connector-tools.ts');
+const { handleMemoryEndpoint } = await import('../../apps/daemon/src/mcp/memory-endpoint.ts');
+const { handleRulesEndpoint } = await import('../../apps/daemon/src/mcp/rules-endpoint.ts');
 const { handleGatewayRequest } = await import('../../packages/inference/src/gateway.ts');
 const { setupOf } = await import('../../packages/inference/src/delivered.ts');
 const { deliveredOf } = await import('../../packages/inference/src/delivered.ts');
@@ -93,8 +97,19 @@ export function deliver(raw: Record<string, unknown>): void {
   for (const listener of modelListeners) listener();
 }
 
+export const TEA_NOTE = 'knowledge/preferences/tea.md';
+const MEMORY_SEED = {
+  'MEMORY.md': '# Memory index\n- [Tea](knowledge/preferences/tea.md): how Less takes his tea\n',
+  [TEA_NOTE]: '---\nname: tea\ndescription: "How Less takes his tea"\n---\n# Tea\n- 2026-12-01: Less drinks green tea, no sugar, from a blue cup.\n',
+};
+export const memoryUp: MemoryUpstream = await startMemoryUpstream(PORT + 2, MEMORY_SEED, now);
+process.env.METRO_MCP_SERVER_URL = memoryUp.url;
+writeFileSync(join(AGENTS, 'mcp-token'), `mcp_${'h'.repeat(43)}\n`);
+
 export const mcp = await createMetroMcp();
 mcp.startInbound();
+await refreshConnectorTools();
+const rules = { packageFile: fileURLToPath(new URL('../../packages/cli/skills/METRO.md', import.meta.url)) };
 export const UPSTREAM = `http://127.0.0.1:${String(PORT + 1)}`;
 const gateway = { setup: deliveredSetup, identify: (key: string) => key === KEY, anthropicBase: UPSTREAM, openrouterBase: UPSTREAM };
 let also: ((req: IncomingMessage, res: ServerResponse) => boolean) | null = null;
@@ -104,6 +119,7 @@ export const serveAlso = (handler: (req: IncomingMessage, res: ServerResponse) =
 export const BASE = `http://127.0.0.1:${String(PORT)}`;
 const http = createServer((req: IncomingMessage, res: ServerResponse) => {
   if (also?.(req, res) === true) return;
+  if (handleMemoryEndpoint(req, res) || handleRulesEndpoint(req, res, rules)) return;
   if (gatewayOn && handleGatewayRequest(req, res, gateway)) return;
   mcp.httpHandler(req, res).catch(() => undefined);
 });
@@ -214,4 +230,5 @@ export function close(): void {
   http.close();
   standIn?.close();
   upstream?.close();
+  memoryUp.close();
 }
