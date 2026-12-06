@@ -1,9 +1,9 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
-import type { Database } from '../db/client.js';
-import { heldMemory, lockMemory, rewriteContents, rewriteImport, rewriteNotes, type HeldMemory, type ResealedNote } from '../db/memory.js';
-import { sealKey } from './model.js';
-import { memoryKeys, openAnswer, openContent, openPath, pathHash, sealAnswer, sealContent, sealPath, type MemoryKeys } from './seal.js';
+import type { Database } from '@metro-labs/connectors/db/database';
+import { heldMemory, lockMemory, rewriteContents, rewriteImport, rewriteNotes, type HeldMemory, type ResealedNote } from '@metro-labs/connectors/db/memory';
+import { sealKey } from '@metro-labs/connectors/memory-model';
+import { memoryKeys, openAnswer, openContent, openPath, pathHash, sealAnswer, sealContent, sealPath, type MemoryKeys } from '@metro-labs/connectors/memory-seal';
 
 interface Moving {
   keys: MemoryKeys;

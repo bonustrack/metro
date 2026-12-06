@@ -1,10 +1,11 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { ApiError } from '@metro-labs/http/api-error';
-import type { Database } from '../db/client.js';
-import { historyLoad, importOf, liveLoad, memoryAgent, noteOf, notesOf, versionOf, versionsOf, type HistoryLoad, type MemoryLoad, type VersionRecord } from '../db/memory.js';
-import { agentId, limitsOf, noAgent, noNote, noteId, sealKey, type Caller, type MemoryDeps, type MemoryLimits } from './model.js';
-import { decodeNote, type Note } from './save.js';
-import { memoryKeys, openAnswer, openContent, type MemoryKeys } from './seal.js';
+import type { Database } from '@metro-labs/connectors/db/database';
+import { historyLoad, importOf, liveLoad, memoryAgent, noteOf, notesOf, versionOf, versionsOf, type HistoryLoad, type MemoryLoad, type VersionRecord } from '@metro-labs/connectors/db/memory';
+import { limitsOf, noNote, sealKey, type MemoryDeps, type MemoryLimits } from '@metro-labs/connectors/memory-model';
+import { decodeNote, type Note } from '@metro-labs/connectors/memory-save';
+import { memoryKeys, openAnswer, openContent, type MemoryKeys } from '@metro-labs/connectors/memory-seal';
+import { agentId, noAgent, noteId, type Caller } from './model.js';
 
 export type NoteView = Omit<Note, 'sha256'>;
 

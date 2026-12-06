@@ -1,7 +1,8 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { ApiError } from '@metro-labs/http/api-error';
-import { revisionField, textField, type Actor, type MemoryDeps } from './model.js';
-import { checkedPath, currentBytes, deleteNote, liveNoteAt, moveNote, putNote, saveText, writing, type Writing } from './save.js';
+import type { Actor, MemoryDeps } from '@metro-labs/connectors/memory-model';
+import { checkedPath, currentBytes, deleteNote, liveNoteAt, moveNote, putNote, saveText, writing, type Writing } from '@metro-labs/connectors/memory-save';
+import { revisionField, textField } from './model.js';
 import { syncedNote, type SyncNote } from './sync.js';
 
 export type AgentAction = 'write' | 'edit' | 'delete' | 'move';

@@ -3,10 +3,11 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import { isMemoryPath, MEMORY_INDEX } from '@metro-labs/core/memory-path';
 import { ApiError } from '@metro-labs/http/api-error';
-import { importOf, insertImport, insertImported, lockMemory, memoryAgent, type ImportedNote } from '../db/memory.js';
-import { limitsOf, noAgent, sealKey, sizeWords, type MemoryDeps, type MemoryLimits } from './model.js';
+import { importOf, insertImport, insertImported, lockMemory, memoryAgent, type ImportedNote } from '@metro-labs/connectors/db/memory';
+import { limitsOf, sealKey, sizeWords, type MemoryDeps, type MemoryLimits } from '@metro-labs/connectors/memory-model';
+import { memoryKeys, openAnswer, pathHash, sealAnswer, sealContent, sealPath, sha256Of, type MemoryKeys } from '@metro-labs/connectors/memory-seal';
+import { noAgent } from './model.js';
 import { refusalsOf, type Refusal } from './read.js';
-import { memoryKeys, openAnswer, pathHash, sealAnswer, sealContent, sealPath, sha256Of, type MemoryKeys } from './seal.js';
 
 const ENTRIES_MAX = 20_000;
 const SHOWN_PATH_MAX = 1024;

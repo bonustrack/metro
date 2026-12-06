@@ -1,5 +1,5 @@
 import { createHash, createHmac, hkdfSync } from 'node:crypto';
-import { openBytes, sealBytes } from '@metro-labs/connectors/secrets';
+import { openBytes, sealBytes } from './secrets.js';
 
 export interface MemoryKeys {
   seal: Buffer;

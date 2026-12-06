@@ -2,10 +2,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ApiError } from '@metro-labs/http/api-error';
 import { sendJson } from '@metro-labs/http/api-http';
 import { failureText } from '@metro-labs/connectors/db/errors';
+import type { MemoryDeps } from '@metro-labs/connectors/memory-model';
 import { agentFailure, signedRequest, type AgentRequestDeps } from '../agent-request.js';
 import { agentWrite, type AgentAction } from './agent-write.js';
 import { importMemory } from './import.js';
-import type { MemoryDeps } from './model.js';
 import { syncMemory } from './sync.js';
 
 const BASE = '/api/agents/memory/';
