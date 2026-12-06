@@ -29,16 +29,20 @@ repo); the main ones are under Sources.
   (2026-12-06), and Less finds each one painful.
 - **Shared memory for an organization has no home.**
 
-## Recommended design (2026-12-05, to confirm)
+## Design (recommended 2026-12-05, decided by Less 2026-12-06)
 
 1. **One `memory` tool on mcp.metro.box** (box tokens, and keys with a new `memory` scope):
    Anthropic's commands plus `search`; notes stay in Postgres; replacing a note needs its revision.
+   No separate read-only `memory_view` unless a real client asks before every read (step 2 checks).
 2. **The `MEMORY.md` index at conversation start**: the system prompt on boxes, as today; one
    sentence in mcp.metro.box's instructions for other clients; never in a tool description.
 3. **Search on mcp.metro.box**: plain text, names and descriptions first, no vectors.
-4. **Shared memory**: folders `/memories/shared/<name>/` given to agents, read-only by default.
-5. **The page**: who wrote each version, a daily read count per note, the `memory` key scope.
-6. **One box release**, which also makes the box forward any tool mcp.metro.box marks for it.
+4. **No copy on the box**: the read-only copy in `/var/lib/metro/memory/notes` goes everywhere in
+   the box release, with no trial (Less's choice). Every read goes through `memory` and is counted.
+5. **Shared memory**: folders `/memories/shared/<name>/` given to agents, writes allowed by default
+   (Less's choice); the admin can set Ask or Block per agent.
+6. **The page**: who wrote each version, a daily read count per note, the `memory` key scope.
+7. **One box release**, which also makes the box forward any tool mcp.metro.box marks for it.
 
 ## What this starts from (read in the code, 2026-12-06)
 
@@ -122,8 +126,9 @@ memory {
   taken once at session start so the prompt cache holds. From step 4 it asks the daemon for the
   whole section (`GET /mcp/memory/prompt`, agent key, never through the proxy, like `/mcp/rules`),
   which asks mcp.metro.box (JSON-RPC `metro/memory`, a box's own token only, like `metro/rules`). The
-  server writes the rules, the shared store lines (step 6) and the index, so changing them needs no
-  box release. When the daemon cannot answer, the runner builds today's section from the copy.
+  server writes the rules, the shared store lines (step 5) and the index, so changing them needs no
+  box release. When the daemon cannot answer, the runner starts with the rules only and one line
+  saying the index could not be read: view `/memories/MEMORY.md` with `memory` when it is needed.
 - **Every other client**: for a key with `memory`, `KEY_INSTRUCTIONS` gains one sentence (about
   1,030 characters in all): `This agent has a memory: before any task, call memory with view
   /memories/MEMORY.md, and save what lasts as you work.` The API adds the same protocol when its own
@@ -184,10 +189,9 @@ memory {
   note's `memory_reads` row for the UTC day. mcp.metro.box adds them up in memory and writes once a
   minute (`INSERT ... ON CONFLICT DO UPDATE`), never awaited, through `quietWrites` like `skill_uses`;
   a restart loses at most a minute of counts. Folder views and searches are not counted per note.
-- **Not counted**: reads of a box's copy with `Read`, `Grep` and `Glob` (the runner could report
-  them, but that grows the box release, and step 5 decides whether the copy stays), and the page's.
-  Nothing goes to `mcp_calls`: memory calls far outnumber connector calls and would drown Live
-  activity.
+- **Not counted**: the page's reads, and reads of the box's copy by a box that has not taken the
+  release yet (from step 4 there is no copy). Nothing goes to `mcp_calls`: memory calls far
+  outnumber connector calls and would drown Live activity.
 
 ## Access keys and the `memory` scope
 
@@ -227,25 +231,26 @@ Only step 4 changes a box. It is one release, with three mechanisms so no later 
    rules), no `approval` property, listed only while mcp.metro.box lists it, with the served
    description, schema and `_meta`. `list_connectors` has no mark and stays off boxes.
 2. **The memory section comes from the server** (`GET /mcp/memory/prompt`, see The index).
-3. **The copy follows a switch.** `POST /api/agents/memory/sync` answers `copy`: true unless
-   api.metro.box's `METRO_MEMORY_COPY_OFF` names the agent or says `all`. On false the daemon stops
-   writing the copy, answers `dir: null` on `/mcp/memory/state`, starts new sessions without
-   `METRO_MEMORY_COPY`, and removes the folder once the session started with it has ended; on true
-   again it rebuilds the copy with a full sync. An older box ignores the field.
+3. **The copy goes** (Less, 2026-12-06: everywhere, no trial). The daemon stops the copy's sync
+   loop, answers `dir: null` on `/mcp/memory/state`, starts new sessions without
+   `METRO_MEMORY_COPY`, and removes `/var/lib/metro/memory/notes` once the session started with it
+   has ended (the stale-version restart). The copy's code (`copy.ts`, `home.ts`, `state.ts`) leaves
+   in the same release. The cost, accepted: no reading memory while mcp.metro.box or the network is
+   down, and a search is a round trip to `iad`, not a local grep.
 
 Also in that release:
 
 - **The daemon writes `_meta` itself** on a forwarded call: `box.metro/thread` as for `skill` (the
   runner's `SkillThreads` hook also covers `mcp__metro__memory`), and `box.metro/writer: routine`
   only from `/mcp/memory`. Nothing else of the caller's `_meta` goes on.
-- **After a forwarded write the daemon syncs the copy** before it answers (5 s at most), so a `Read`
-  right after sees the change, as today.
-- **The four old tools are no longer listed** and stay callable until step 7, for a call or a
-  routine run that crosses the update.
+- **The four old tools go too** (`mcp/memory-tools.ts`, `agent-memory/changes.ts`): they send the
+  copy's revision with every write, so they cannot outlive it. No aliases: a call to an old name
+  from a session started before the update answers a tool error naming `memory`, and the session
+  restarts on the new version anyway (the stale-version restart).
 - **`x-metro-memory: tool`** on every request to mcp.metro.box says the box forwards `memory`.
-- **The runner's rules name `memory`**: workers may still grep the copy while there is one; the main
-  thread may `view` a note it needs for a reply (the guard already allows every `mcp__metro__` tool
-  but `tool_call`) and leaves searches and long notes to a worker.
+- **The runner's rules name `memory`**: workers read and search through it; the main thread may
+  `view` a note it needs for a reply (the guard already allows every `mcp__metro__` tool but
+  `tool_call`) and leaves searches and long notes to a worker.
 - **The routine** (`packages/cli/src/memory.ts`, `memory-moved.ts`): `--allowedTools` names
   `mcp__metro__memory`, which `/mcp/memory` lists and forwards as the routine. With no copy (`moved`
   and `dir: null`) it runs instead of skipping, and its prompt says to read through `memory`.
@@ -254,9 +259,10 @@ Also in that release:
   repeated while the old path is found. Still no Bash and no other metro tool.
 
 **What does not change**: the MCP token and the agent key (memory calls use the token the daemon
-already holds, so they stop spending the 600 signed requests per 5 minutes; only the copy's sync
-stays signed); `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and `autoMemoryEnabled: false`; the routine's
-cron block and times, with no Bash and no other metro tool; `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH`;
+already holds, so they stop spending the 600 signed requests per 5 minutes, and with the copy gone
+its signed sync every minute stops too); `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and
+`autoMemoryEnabled: false`; the routine's cron block and times, with no Bash and no other metro
+tool; `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH`;
 the guard; the import a new box runs to set its memory up, and the hold for an old folder
 (`OLD_MEMORY_LEFT`); `~/memory-not-moved/` and `~/.metro/memory-before-move/`; the agent view; the
 daemon's own `MCP_INSTRUCTIONS` (1,953 characters).
@@ -269,7 +275,7 @@ box work is ready, not as a release of its own.
 The page and mcp.metro.box deploy at merge; boxes update later.
 
 - **A box before step 4** ignores `memory` in mcp.metro.box's list (`servedTools` picks by name),
-  and never asks `metro/memory` or reads the mark or the copy switch: nothing changes for it. Its
+  and never asks `metro/memory` or reads the mark: nothing changes for it. Its
   four tools and its routine keep calling the agent routes, which stay until every box runs step 4.
 - **The `memory` skill text**: today's is frozen as `packages/cli/skills/MEMORY-COPY.md` and served
   to a box token without `x-metro-memory: tool`; every access key and every step 4 box get the new
@@ -281,14 +287,16 @@ The page and mcp.metro.box deploy at merge; boxes update later.
 - **During the rollout** a session started before the update keeps its old prompt until the
   watcher's stale-version restart (which waits up to 6 hours while the agent works).
 
-## Shared organization memory (step 6)
+## Shared organization memory (step 5)
 
 Claude Code's team memory, Managed Agents' stores and Claude Tag's workspace notes share one shape:
 a separate store with its own access mode, read-only by default against prompt injection (research).
+Less chose writes allowed by default (2026-12-06), so agents can build a store together; the admin
+sets Ask or Block per agent where one agent's mistake must not reach the others.
 
 - **Data**: `memory_stores` (id, owner cascading, name, slug unique per owner, description, created
   at and by) and `memory_store_agents` (store and agent, both cascading, a `policy` in the connector
-  policy shape, `{"write":"deny"}` by default). `memory_notes` gets a nullable `store`, `agent`
+  policy shape, `{}`, everything allowed, by default). `memory_notes` gets a nullable `store`, `agent`
   becomes nullable with a check that exactly one is set, and `(store, path_hash)` is unique; a
   store's notes are sealed with `<store>/<note>/…` as additional data. Per store: 24 MiB, 5,000
   notes and its own old-version budget; 8 stores an agent at most (Managed Agents' cap).
@@ -316,12 +324,13 @@ a separate store with its own access mode, read-only by default against prompt i
   `memory`, its agent's notes until revoked (read on every call); on the page, members read and
   admins write; shared stores, only those given to the agent, with their policy. Never another
   agent's: a note is always found by owner and agent first, and a move seals everything again.
-- **Prompt injection.** A key's client, a person or (step 6) another agent can write text the agent
+- **Prompt injection.** A key's client, a person or (step 5) another agent can write text the agent
   later reads as its own memory. So every version records its writer and can be restored; markup
   that imitates Claude Code's or Metro's tags (`<channel`, `<chat-message`, `<system-reminder`,
   `<memory-index`) is broken up and invisible characters (zero width, direction marks) are shown as
   escapes, in every view and in the index, as Claude Code 2.1.284 does for its own memory (research;
-  the runner already escapes `</memory-index>`); shared notes are framed and read-only by default;
+  the runner already escapes `</memory-index>`); shared notes are framed, and their writes follow
+  each agent's policy (Allow by default, so the version history and its writer are the safety net);
   the routine never promotes a note into a shared store.
 - **Secrets**: every write, from any writer, is screened for credential shapes: a known prefix at
   the start of a word (`sk-ant-`, `sk-`, `ghp_`, `xox`, `AKIA`, `whsec_`, Metro's own `mcp_` and
@@ -349,17 +358,12 @@ Only step 4 is a box release, since forwarding, the runner's prompt and the rout
    Agents without a server get memory at once (the scope is set through the API until step 3).
    Check claude.ai, ChatGPT and Cursor with a real key: do they confirm every `view`?
 3. **The page**: the Memory tab without a server, writers, reads, the key and consent switches.
-4. **The box release**: see The box. Measure on one box first.
-5. **A trial without the copy**: `METRO_MEMORY_COPY_OFF=<agent id>` for one box, for a week, against
-   the week before: answers to a fixed list of recall questions, time per lookup, tool calls per
-   task, the routine's run time, failures. Then `all`, or nothing.
-6. **Shared memory**: migration, stores on the organization's pages (given to agents with Read,
+4. **The box release**: see The box, the copy included. Measure on one box first.
+5. **Shared memory**: migration, stores on the organization's pages (given to agents with Read,
    Write, Delete and Allow, Ask, Block), paths, framing and index lines on mcp.metro.box.
-7. **Cleanup** once every box runs step 4: api.metro.box's `write`, `edit`, `delete` and `move`
-   agent routes and `MEMORY-COPY.md` go; if the copy went everywhere, `sync` answers no notes, and it
-   and `import` go once no box calls them. The box's dead code (the four tools, `changes.ts`, and
-   with the copy gone `copy.ts`, `home.ts`, `state.ts`) leaves in the next box release that ships
-   anyway; nothing waits on it.
+6. **Cleanup** once every box runs step 4: api.metro.box's `write`, `edit`, `delete`, `move` and
+   `sync` agent routes and `MEMORY-COPY.md` go, and `import` once no new box needs it. Nothing on
+   the box: step 4 already removed the copy and the four old tools.
 
 ## What each step built (each line becomes its own section when the step lands)
 
@@ -367,28 +371,23 @@ Only step 4 is a box release, since forwarding, the runner's prompt and the rout
 - What step 2 built: not built yet.
 - What step 3 built: not built yet.
 - What step 4 built: not built yet.
-- What step 5 found: not run yet.
-- What step 6 built: not built yet.
-- What step 7 removed: not done yet.
+- What step 5 built: not built yet.
+- What step 6 removed: not done yet.
 
-## Open decisions for Less
+## Decisions (Less, 2026-12-06)
 
-- **One tool, or also a read-only `memory_view`.** Recommended: one tool, and `memory_view` (`view`
-  and `search` only, `readOnlyHint: true`) only if the check in step 2 shows a client asking before
-  every view. One tool is the shape models know, with one description; its cost is that a client
-  which confirms every write may confirm every read too (not verified).
-- **Drop the box's copy.** Recommended: decide by the step 5 trial, leaning to drop. Dropping: fewer
-  moving parts (the copy, its manifest, its loop, a signed request a minute), one behaviour for every
-  agent, every read counted. Keeping: grep at disk speed with Claude Code's own tools, no round trip
-  to `iad`, and reading while mcp.metro.box or the network is down.
-- **Shared memory's default.** Recommended: read-only when a store is given to an agent, with Ask or
-  Allow per agent as the admin's choice. Read-only stops one agent's bad note from spreading; Ask on
-  every write is noisy for a busy store.
-- **The old daemon tools as aliases.** Recommended: no aliases; step 4 keeps them callable but not
-  listed (a routine run or a call across the update still works), step 7 deletes them. Aliases
-  would translate old calls for good; the session gets the new prompt at the update's own restart.
-- **How the box picks forwarded tools.** Recommended: the `box.metro/forward` mark, so later tools
-  need no box release. The cost: a bad marked tool reaches every box at once, from the server alone.
+- **One tool.** A read-only `memory_view` (`view` and `search` only, `readOnlyHint: true`) is added
+  only if the check in step 2 shows a client asking before every view.
+- **The box's copy goes everywhere in step 4, with no trial.** Fewer moving parts (the copy, its
+  manifest, its loop, a signed request a minute), one behaviour for every agent, every read counted.
+  Accepted cost: no grep at disk speed, a round trip to `iad` per read, and no reading while
+  mcp.metro.box or the network is down.
+- **Shared memory allows writes by default.** The admin sets Ask or Block per agent; every version
+  records its writer and can be restored.
+- **No aliases for the old daemon tools**: step 4 removes them with the copy they depend on, and an
+  old name answers an error naming `memory` (Claude's recommendation, not asked).
+- **The `box.metro/forward` mark**, so later tools need no box release. The cost: a bad marked tool
+  reaches every box at once, from the server alone.
 
 ## Sources
 
