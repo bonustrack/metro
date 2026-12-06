@@ -80,9 +80,11 @@ Agent routes (signed `MetroAgent`, the agent's own memory only):
   environment); the runner adds the memory folder's path, `MEMORY.md` and the memory rules (write
   with the memory tools, read with `Read`, `Grep`, `Glob`) to the system prompt. Not the Cowork
   variables (`CLAUDE_COWORK_MEMORY_*`, seen in the binary): internal, they may change.
-- **The `memory` skill** (`packages/cli/skills/MEMORY.md`) says the same. Since 2026-12-05 it is
-  one of Metro's own skills served by mcp.metro.box with `skill` (`docs/SKILLS-OVER-MCP.md`, step
-  3b), never written to a box, so an edit needs no hash.
+- **The `memory` skill** says the same: a box gets the frozen `packages/cli/skills/MEMORY-COPY.md`
+  until it forwards mcp.metro.box's `memory` tool, and access keys get `MEMORY.md`, written for that
+  tool (step 2 of `docs/MEMORY-OVER-MCP.md`). Since 2026-12-05 it is one of Metro's own skills served
+  by mcp.metro.box with `skill` (`docs/SKILLS-OVER-MCP.md`, step 3b), never written to a box, so an
+  edit needs no hash.
 - **The memory routine** gets an MCP server with the memory tools only (Less, 2026-12-02), still no
   Bash and no other metro tool: it changes the rule "no metro MCP server" and keeps its intent,
   nothing that can message or act outside memory.

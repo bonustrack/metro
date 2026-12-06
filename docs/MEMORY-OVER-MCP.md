@@ -357,7 +357,8 @@ Only step 4 is a box release, since forwarding, the runner's prompt and the rout
 2. **The tool on mcp.metro.box**, with everything in The tool, Search, Counting and Security, the
    scope, the instructions sentence, the two skill texts, `metro/memory` and the forward mark.
    Agents without a server get memory at once (the scope is set through the API until step 3).
-   Check claude.ai, ChatGPT and Cursor with a real key: do they confirm every `view`?
+   Check claude.ai, ChatGPT and Cursor with a real key: do they confirm every `view`? Built on
+   2026-12-06, see What step 2 built (the check with real clients is still to do).
 3. **The page**: the Memory tab without a server, writers, reads, the key and consent switches.
 4. **The box release**: see The box, the copy included. Measure on one box first.
 5. **Shared memory**: migration, stores on the organization's pages (given to agents with Read,
@@ -398,9 +399,76 @@ routes, the import, the reads, the sync and the move in `apps/api/src/memory/`, 
   opens nothing yet. The page knows only Connectors and Gateway until step 3: its Change access
   would drop `memory` from a key.
 
+## What step 2 built, and where it differs (2026-12-06)
+
+Built on mcp.metro.box: the `memory` tool (`memoryTool()` in `@metro-labs/http/mcp-server-tools`;
+`apps/mcp/src/memory.ts`, `memory-paths.ts`, `memory-view.ts`, `memory-writes.ts`, `memory-search.ts`,
+`memory-cache.ts`, `memory-store.ts`, `memory-text.ts`), `metro/memory` (`memory-section.ts`), the
+`memory` scope, the instructions sentence and the two skill texts. Nothing changed on api.metro.box,
+the page or the box.
+
+- **Who gets it**: a box's own token always (listed after the other tools, so the list never
+  depends on a database read), and an access key with `memory`. The token check takes a key with
+  `connectors` or `memory`; `tool_search`, `tool_call`, `list_connectors`, `skill` and `skill_file`
+  need `connectors` as before, and a key with only `memory` lists `memory` alone (any other name is
+  `Unknown tool: <name>. This access key may use only the memory tool.`). A box whose memory is not
+  set up (no import yet) gets the step 1 sentence (`notMoved`) as a tool error on every call; the
+  set-up answer is held 5 minutes per machine once true.
+- **Answers**: the reference texts, with the revision added to every success (`File created
+  successfully at: <path> (revision 1)`, `File <path> replaced successfully (revision 2)`, `The memory
+  file has been edited (revision 3). A snippet of <path> with line numbers:` and 4 lines around the
+  change, `The file <path> has been edited (revision 4).`) and to a note's header. `create` with the
+  right `revision` replaces a note; a wrong one, on any write, is `Error: <path> changed since
+  revision <n>: view it again, then make your change again.` (never the current revision). Lines
+  are counted as a view shows them (a final newline makes no extra line), `insert_text` loses one
+  final newline, and `new_str` may be left out, as in the reference. Every error is a tool error.
+  Sizes are `512B`, `1.5K`, `1.2M`; a folder's size is the sum of its notes.
+- **Paths**: `/memories`, `/memories/<folder>` (with or without a final slash) or a note.
+  `/memories/shared` and below are refused on every command and left out of folder views and
+  searches. `delete` and `rename` of a folder answer its number of notes; `/memories` itself
+  cannot be deleted or renamed.
+- **Note views read Postgres directly** (one query with the current version), so they are never
+  behind; folder views and searches use the cache. The cache asks one aggregate per call (`seq`, live
+  notes, live bytes, `memoryStatus`): unchanged, nothing more is read; a newer `seq`, the changed
+  rows (`heldNotesSince`); a count still different after that (a row gone without a tombstone), a
+  full read. It weighs notes by their size, runs one load or refresh per agent at a time
+  (`Flights`), and drops idle agents in a sweep every minute (`startMemoryUpkeep`, which also writes
+  the read counts).
+- **Search**: a note matches when every word or quoted phrase is in its path or text, in any case.
+  Notes whose `name`, `description` and `aliases` lines hold every word come first, then those whose
+  path and those lines do, then the rest, each group by path; at most 3 lines per note (those field
+  lines first), each line cut to 200 characters, then a line saying how many more notes match.
+  `path` may also be one note. The 2 second stop is checked between notes, which yield every 100.
+- **Neutralizing** (every view, snippet, search line and the index): the `<` of `<channel`,
+  `<chat-message`, `<system-reminder`, `<memory-index` and `<memory-skill` (and their closing tags)
+  becomes `&lt;`; format, private use and separator characters and control characters other than
+  tab, newline and carriage return are shown as `\u200B` or `\u{E0041}`. Notes are stored as
+  written, so a `str_replace` must name the stored text, not the escape.
+- **Credentials**: only the `memory` tool's writes are screened (`file_text`, `new_str`,
+  `insert_text`, a new path), not api.metro.box's routes, the page, the import or the old box tools,
+  so nothing that works today changes; the plan said every writer, which is for the cleanup. Shapes:
+  `sk-`, `ghp_`, `xox<letter>-`, `whsec_` followed by 20 or more key characters that mix digits and
+  both cases (so `sk-learn-compatible` passes); `mcp_` or `mrt_` followed by exactly 43 (Metro's
+  token shape); `AKIA` and 16 capitals or digits; a PEM private key line; a JWT whose first two parts
+  start `eyJ`.
+- **Limits**: one-minute windows per agent and machine; `view` and `search` are reads, the rest
+  writes. `metro/memory` is not limited.
+- **Counting**: `memory_reads` through `quietWrites`, flushed every minute or at 5,000 waiting
+  rows; a failed write loses those counts and never fails a call.
+- **`metro/memory`** answers `{section}`: the rules for the tool, then the index (or `MEMORY.md does
+  not exist yet.`), or the no-memory text when memory is not set up; it logs the box version.
+- **The two skill texts**: `MEMORY-COPY.md` (today's text, byte for byte) goes to a box token without
+  `x-metro-memory: tool`, so the routine on today's boxes keeps it; `MEMORY.md` (rewritten for the
+  tool, same description) to every key and to a box that sends the header. The image already copies
+  the whole folder and `.dockerignore` keeps `packages/cli/skills/*.md`.
+- **Instructions**: a key with `connectors` and `memory` gets `KEY_INSTRUCTIONS` and the sentence
+  (994 characters); a key with only `memory` gets one sentence about the memory, then the same one.
+- **Not checked here**: claude.ai, ChatGPT and Cursor with a real key (whether they confirm every
+  `view`, which decides `memory_view`), and the search and cache on Fly's 512 MB machines with real
+  agents.
+
 ## What each step built (each line becomes its own section when the step lands)
 
-- What step 2 built: not built yet.
 - What step 3 built: not built yet.
 - What step 4 built: not built yet.
 - What step 5 built: not built yet.
