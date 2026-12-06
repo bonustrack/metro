@@ -6,7 +6,7 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
 import type { Session, KeySource } from '@metro-labs/http/user-token';
 import type { Database } from '@metro-labs/connectors/db/database';
-import { approveGrant, denyGrant, pendingGrant, type OauthGrantRow } from '@metro-labs/connectors/db/oauth-grants';
+import { approveGrant, denyGrant, GRANT_SCOPES, pendingGrant, type GrantScope, type OauthGrantRow } from '@metro-labs/connectors/db/oauth-grants';
 import { callerOf } from '../server-route.js';
 
 const ROUTE = /^\/api\/oauth\/grants\/([^/]+)\/?$/;
@@ -35,6 +35,15 @@ function returnToOf(uri: string): string {
   }
 }
 
+const SCOPES_HELP = `scopes must be a list of ${GRANT_SCOPES.join(' and ')}.`;
+
+function scopesOf(body: unknown): GrantScope[] {
+  const raw = isRecord(body) ? body.scopes : undefined;
+  if (raw === undefined) return ['connectors'];
+  if (!Array.isArray(raw) || raw.some((value) => !GRANT_SCOPES.some((scope) => scope === value))) throw new ApiError(SCOPES_HELP, 400);
+  return GRANT_SCOPES.filter((scope) => raw.includes(scope));
+}
+
 const grantView = (row: OauthGrantRow): GrantView => ({ id: row.id, client: row.clientName, returnTo: returnToOf(row.redirectUri), expiresAt: row.expiresAt });
 
 async function readGrant(deps: OauthGrantsDeps, id: string): Promise<{ grant: GrantView }> {
@@ -54,8 +63,9 @@ async function answerGrant(deps: OauthGrantsDeps, session: Session, owner: strin
   if (session.role !== 'admin') throw new ApiError('Only an admin of the organization can connect an app to an agent.', 403);
   const agent = parseId(isRecord(body) && typeof body.agent === 'string' ? body.agent : '');
   if (agent === null) throw new ApiError('Choose the agent the app will use.', 400);
-  const redirect = await approveGrant(deps.db(), { id, owner, agent, by: session.userId, now: deps.now() });
-  log.info({ owner, agent, grant: id, by: session.userId }, 'oauth: an app sign-in was approved');
+  const scopes = scopesOf(body);
+  const redirect = await approveGrant(deps.db(), { id, owner, agent, by: session.userId, now: deps.now(), scopes });
+  log.info({ owner, agent, grant: id, by: session.userId, scopes }, 'oauth: an app sign-in was approved');
   return { redirect };
 }
 

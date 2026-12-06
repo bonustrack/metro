@@ -13,6 +13,7 @@ import { queryError, useClaudeSetupQuery } from '../lib/queries.js';
 import { useDocumentTitle } from '../lib/title.js';
 
 const NOT_SET_UP = "Metro sets up this agent's memory once its server is linked to the organization and runs a recent version of Metro. Its notes show here then.";
+const REMOTE_NOT_SET_UP = "Metro has not set up this agent's memory yet. Its notes show here then.";
 const LEFT_ON_SERVER = "This server still keeps the agent's notes in its old memory folder, which never moved to Metro, so Metro has not set up its memory. Contact Metro support: the server needs Metro beta.350, which moves that folder, before a later version.";
 
 interface MemoryProps {
@@ -41,13 +42,13 @@ function NotSetUp(): ReactNode {
   );
 }
 
-function RoutedMemory({ agent, project, file }: MemoryProps & { agent: string }): ReactNode {
+function RoutedMemory({ agent, project, file, remote = false }: MemoryProps & { agent: string; remote?: boolean }): ReactNode {
   const memory = useAgentMemoryQuery(agent);
   const home = memoryHome(memory.data, memory.error !== null);
-  if (home === 'moved') return <MovedMemory project={project} agent={agent} file={file} />;
+  if (home === 'moved') return <MovedMemory project={project} agent={agent} file={file} remote={remote} />;
   const body =
     home === 'missing' ? (
-      <NotSetUp />
+      remote ? <StateBlock icon="documentText" title="No memory yet" text={REMOTE_NOT_SET_UP} /> : <NotSetUp />
     ) : home === 'failed' ? (
       <ErrorState title="Could not read the notes" text={queryError(memory.error, 'Metro did not answer.')} onRetry={memory.refetch} />
     ) : (
@@ -61,4 +62,13 @@ export function Memory(props: MemoryProps): ReactNode {
   useDocumentTitle(isNoteFile(props.file) ? noteTitle(props.file) : 'Notes');
   if (server === null) return <Waiting project={props.project} file={props.file}><RowsSkeleton rows={4} trailing={false} /></Waiting>;
   return <RoutedMemory agent={server.id} {...props} />;
+}
+
+export function RemoteMemory({ agent, file }: { agent: string; file: string | null }): ReactNode {
+  return <RoutedMemory agent={agent} project={agent} file={file} remote />;
+}
+
+export function RemoteMemoryNote({ agent, path }: { agent: string; path: string }): ReactNode {
+  useDocumentTitle(noteTitle(path));
+  return <RemoteMemory agent={agent} file={path} />;
 }

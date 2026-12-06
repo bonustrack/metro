@@ -3,8 +3,9 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { readBodyBytes } from '@metro-labs/http/api-http';
+import { GRANT_SCOPES } from '@metro-labs/connectors/db/oauth-grants';
 import { clientFromRegistration, clientIdOf } from './clients.js';
-import { authorize, exchange, OAUTH_SCOPE, type OauthDeps, type TokenAnswer } from './flow.js';
+import { authorize, exchange, type OauthDeps, type TokenAnswer } from './flow.js';
 
 const BODY_MAX = 16 * 1024;
 const OPEN = { 'access-control-allow-origin': '*' };
@@ -24,7 +25,7 @@ function send(res: ServerResponse, status: number, body: unknown, headers: Recor
 const resourceMetadata = (issuer: string, path: string): Record<string, unknown> => ({
   resource: path === `${RESOURCE_PATH}/mcp` ? `${issuer}/mcp` : issuer,
   authorization_servers: [issuer],
-  scopes_supported: [OAUTH_SCOPE],
+  scopes_supported: GRANT_SCOPES,
   bearer_methods_supported: ['header'],
   resource_name: 'Metro',
   resource_documentation: 'https://metro.box',
@@ -35,7 +36,7 @@ const serverMetadata = (issuer: string): Record<string, unknown> => ({
   authorization_endpoint: `${issuer}/oauth/authorize`,
   token_endpoint: `${issuer}/oauth/token`,
   registration_endpoint: `${issuer}/oauth/register`,
-  scopes_supported: [OAUTH_SCOPE],
+  scopes_supported: GRANT_SCOPES,
   response_types_supported: ['code'],
   response_modes_supported: ['query'],
   grant_types_supported: ['authorization_code'],

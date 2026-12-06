@@ -5,6 +5,10 @@ import { orgCall } from './org-connectors.js';
 
 export type MemoryKind = 'agent' | 'routine' | 'person' | 'import';
 
+export type MemoryOrigin = 'box' | 'key';
+
+export type MemoryThread = 'main' | 'worker' | 'chat';
+
 export interface MemoryNote {
   id: string;
   path: string;
@@ -45,6 +49,9 @@ export interface MemoryVersion {
   createdBy: string | null;
   kind: MemoryKind;
   deleted: boolean;
+  origin: MemoryOrigin | null;
+  thread: MemoryThread | null;
+  keyLabel: string | null;
 }
 
 export interface MemoryNoteDetail {
@@ -60,13 +67,15 @@ export interface MemoryVersionDetail extends MemoryVersion {
 export const NOT_MOVED: AgentMemory = { moved: false, notes: [], usage: null, notMoved: [] };
 
 const unexpected = (): Error => new Error('Metro returned an unexpected response.');
-const base = (agent: string): string => `${builtInDaemon()}/api/agents/${agent}/memory`;
+export const memoryBase = (agent: string): string => `${builtInDaemon()}/api/agents/${agent}/memory`;
 const json = (body: unknown): { headers: Record<string, string>; body: string } => ({ headers: { ...JSON_HEADERS }, body: JSON.stringify(body) });
 
 const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0);
 const time = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
 const revisionOf = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null);
 const kindOf = (value: unknown): MemoryKind => (value === 'routine' || value === 'person' || value === 'import' ? value : 'agent');
+const originOf = (value: unknown): MemoryOrigin | null => (value === 'box' || value === 'key' ? value : null);
+const threadOf = (value: unknown): MemoryThread | null => (value === 'main' || value === 'worker' || value === 'chat' ? value : null);
 const listOf = <T>(value: unknown, read: (item: unknown) => T | null): T[] => (Array.isArray(value) ? value.map(read).filter((item): item is T => item !== null) : []);
 
 export function toMemoryNote(value: unknown): MemoryNote | null {
@@ -103,7 +112,17 @@ export function toAgentMemory(body: unknown): AgentMemory {
 function toVersion(value: unknown): MemoryVersion | null {
   const revision = isRecord(value) ? revisionOf(value.revision) : null;
   if (!isRecord(value) || revision === null) return null;
-  return { revision, size: count(value.size), createdAt: time(value.createdAt), createdBy: filled(value.createdBy), kind: kindOf(value.kind), deleted: value.deleted === true };
+  return {
+    revision,
+    size: count(value.size),
+    createdAt: time(value.createdAt),
+    createdBy: filled(value.createdBy),
+    kind: kindOf(value.kind),
+    deleted: value.deleted === true,
+    origin: originOf(value.origin),
+    thread: threadOf(value.thread),
+    keyLabel: filled(value.keyLabel),
+  };
 }
 
 const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : null);
@@ -127,30 +146,30 @@ export function toMemoryVersionDetail(body: unknown): MemoryVersionDetail {
 
 export async function fetchAgentMemory(agent: string): Promise<AgentMemory> {
   try {
-    return toAgentMemory(await orgCall({ method: 'GET', base: base(agent) }));
+    return toAgentMemory(await orgCall({ method: 'GET', base: memoryBase(agent) }));
   } catch (err) {
     if (err instanceof NotFoundError) return NOT_MOVED;
     throw err;
   }
 }
 
-export const fetchMemoryNote = async (agent: string, id: string): Promise<MemoryNoteDetail> => toMemoryNoteDetail(await orgCall({ method: 'GET', base: base(agent), path: `/${id}` }));
+export const fetchMemoryNote = async (agent: string, id: string): Promise<MemoryNoteDetail> => toMemoryNoteDetail(await orgCall({ method: 'GET', base: memoryBase(agent), path: `/${id}` }));
 
 export const fetchMemoryVersion = async (agent: string, id: string, revision: number): Promise<MemoryVersionDetail> =>
-  toMemoryVersionDetail(await orgCall({ method: 'GET', base: base(agent), path: `/${id}/versions/${String(revision)}` }));
+  toMemoryVersionDetail(await orgCall({ method: 'GET', base: memoryBase(agent), path: `/${id}/versions/${String(revision)}` }));
 
-export const createMemoryNote = async (agent: string, path: string, text: string): Promise<MemoryNote> => oneNote(await orgCall({ method: 'POST', base: base(agent), ...json({ path, text }) }));
+export const createMemoryNote = async (agent: string, path: string, text: string): Promise<MemoryNote> => oneNote(await orgCall({ method: 'POST', base: memoryBase(agent), ...json({ path, text }) }));
 
 export const saveMemoryNote = async (agent: string, id: string, revision: number, text: string): Promise<MemoryNote> =>
-  oneNote(await orgCall({ method: 'PUT', base: base(agent), path: `/${id}`, ...json({ text, revision }) }));
+  oneNote(await orgCall({ method: 'PUT', base: memoryBase(agent), path: `/${id}`, ...json({ text, revision }) }));
 
 export const deleteMemoryNote = async (agent: string, id: string, revision: number): Promise<MemoryNote> =>
-  oneNote(await orgCall({ method: 'DELETE', base: base(agent), path: `/${id}`, ...json({ revision }) }));
+  oneNote(await orgCall({ method: 'DELETE', base: memoryBase(agent), path: `/${id}`, ...json({ revision }) }));
 
 export const restoreMemoryVersion = async (agent: string, id: string, revision: number): Promise<MemoryNote> =>
-  oneNote(await orgCall({ method: 'POST', base: base(agent), path: `/${id}/restore`, ...json({ revision }) }));
+  oneNote(await orgCall({ method: 'POST', base: memoryBase(agent), path: `/${id}/restore`, ...json({ revision }) }));
 
 export const moveMemoryNote = async (agent: string, id: string, path: string, revision: number): Promise<MemoryNote> =>
-  oneNote(await orgCall({ method: 'POST', base: base(agent), path: `/${id}/move`, ...json({ path, revision }) }));
+  oneNote(await orgCall({ method: 'POST', base: memoryBase(agent), path: `/${id}/move`, ...json({ path, revision }) }));
 
 export const isStaleNote = (err: unknown): boolean => err instanceof HttpError && err.status === 409;

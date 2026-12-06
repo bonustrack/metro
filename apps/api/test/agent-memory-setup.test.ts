@@ -55,7 +55,7 @@ describe('an agent without a server', () => {
     const id = await writing(t.deps, TEST_OWNER, REMOTE, KEY_ACTOR, (w) => putNote(w, 'a.md', Buffer.from('A', 'utf8'), 'new'));
     expect(await writers(id)).toEqual([{ revision: 1, kind: 'agent', created_by: null, origin: 'key', token: 'tok00000001', thread: 'worker' }]);
     const read = await t.call('GET', `${memoryBase(REMOTE)}/${id}`, undefined, MEMBER);
-    expect(field<Record<string, unknown>[]>(read.body, 'versions')).toEqual([{ revision: 1, size: 1, createdAt: t.clock.now, createdBy: null, kind: 'agent', deleted: false }]);
+    expect(field<Record<string, unknown>[]>(read.body, 'versions')).toEqual([{ revision: 1, size: 1, createdAt: t.clock.now, createdBy: null, kind: 'agent', deleted: false, origin: 'key', thread: 'worker', keyLabel: null }]);
     await expect(writing(t.deps, TEST_STRANGER, REMOTE, KEY_ACTOR, (w) => putNote(w, 'b.md', Buffer.from('B', 'utf8'), 'new'))).rejects.toThrow('still on its server');
   });
 });

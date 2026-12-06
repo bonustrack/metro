@@ -5,7 +5,7 @@ import { fetchApprovals } from '../src/api/approvals.js';
 import { fetchMode } from '../src/api/mode.js';
 import { syncModel } from '../src/api/model.js';
 import { configurePlatform, memoryKeyValue } from '../src/platform.js';
-import { claudeCommand, createAgentKey, decideRemoteApproval, fetchAgentKeys, fetchRemoteApprovals, GATEWAY_URL, gatewaySnippet, MCP_URL, setAgentKeyScopes } from '../src/api/agent-keys.js';
+import { claudeCommand, createAgentKey, decideRemoteApproval, fetchAgentKeys, fetchRemoteApprovals, GATEWAY_URL, gatewaySnippet, MCP_URL, reachesMcp, setAgentKeyScopes } from '../src/api/agent-keys.js';
 import { approvalCard } from '../src/api/approval-card.js';
 import { agentSeed, boxesOf, fetchServers, serverLabel, toServer } from '../src/api/servers.js';
 import { installTestAccount } from './account-fixture.js';
@@ -75,10 +75,11 @@ describe('an agent without a server in the agent list', () => {
 
 describe('access keys', () => {
   test('the list keeps what it can read and never a secret; a key from an older api reads as connectors only', async () => {
-    serve({ tokens: [{ id: 'key00000001', label: 'Claude Code', createdAt: NOW, lastUsedAt: null, revokedAt: null }, { id: 'key00000002', label: 'Dashboard', createdAt: NOW, lastUsedAt: null, revokedAt: null, scopes: ['gateway', 'other'] }, { id: 'x' }] });
+    serve({ tokens: [{ id: 'key00000001', label: 'Claude Code', createdAt: NOW, lastUsedAt: null, revokedAt: null }, { id: 'key00000002', label: 'Dashboard', createdAt: NOW, lastUsedAt: null, revokedAt: null, scopes: ['gateway', 'other'] }, { id: 'key00000003', label: 'Notes', createdAt: NOW, lastUsedAt: null, revokedAt: null, scopes: ['gateway', 'memory'] }, { id: 'x' }] });
     expect(await fetchAgentKeys(AGENT)).toEqual([
       { id: 'key00000001', label: 'Claude Code', createdAt: NOW, lastUsedAt: null, revokedAt: null, scopes: ['connectors'] },
       { id: 'key00000002', label: 'Dashboard', createdAt: NOW, lastUsedAt: null, revokedAt: null, scopes: ['gateway'] },
+      { id: 'key00000003', label: 'Notes', createdAt: NOW, lastUsedAt: null, revokedAt: null, scopes: ['memory', 'gateway'] },
     ]);
     expect(sent[0]?.url).toBe(`${BASE}/tokens`);
   });
@@ -91,10 +92,11 @@ describe('access keys', () => {
     expect(createAgentKey(AGENT, 'Laptop', ['connectors'])).rejects.toThrow('unexpected response');
   });
 
-  test('changing what a key can use sends only its scopes', async () => {
-    serve({ token: { id: 'key00000001', label: 'Laptop', createdAt: NOW, lastUsedAt: null, revokedAt: null, scopes: ['gateway'] } });
-    expect((await setAgentKeyScopes(AGENT, 'key00000001', ['gateway'])).scopes).toEqual(['gateway']);
-    expect(sent[0]).toEqual({ url: `${BASE}/tokens/key00000001`, method: 'PATCH', body: '{"scopes":["gateway"]}' });
+  test('changing what a key can use sends only its scopes, and keeps its memory', async () => {
+    serve({ token: { id: 'key00000001', label: 'Laptop', createdAt: NOW, lastUsedAt: null, revokedAt: null, scopes: ['gateway', 'memory'] } });
+    expect((await setAgentKeyScopes(AGENT, 'key00000001', ['memory', 'gateway'])).scopes).toEqual(['memory', 'gateway']);
+    expect(sent[0]).toEqual({ url: `${BASE}/tokens/key00000001`, method: 'PATCH', body: '{"scopes":["memory","gateway"]}' });
+    expect([reachesMcp(['memory']), reachesMcp(['connectors', 'gateway']), reachesMcp(['gateway'])]).toEqual([true, true, false]);
   });
 
   test('the gateway snippet uses the official SDK with the gateway as its base URL and the metro model', () => {

@@ -4,7 +4,7 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { CheckBox } from '@stage-labs/kit/react-native/check-box';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { claudeCommand, createAgentKey, GATEWAY_URL, gatewaySnippet, KEY_SCOPES, MCP_URL, revokeAgentKey, setAgentKeyScopes, type AgentKey, type KeyScope, type NewAgentKey } from '@metro-labs/client/api/agent-keys';
+import { claudeCommand, createAgentKey, GATEWAY_URL, gatewaySnippet, KEY_SCOPES, MCP_URL, reachesMcp, revokeAgentKey, setAgentKeyScopes, type AgentKey, type KeyScope, type NewAgentKey } from '@metro-labs/client/api/agent-keys';
 import { whenLabel } from '@metro-labs/client/api/when';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { CopyBlock } from '../CopyBlock.js';
@@ -27,12 +27,18 @@ import { GROW } from '../../lib/style.js';
 import { useNow } from '../../lib/use-now.js';
 
 const LABEL_MAX = 64;
-const NOTE = 'A key lets Claude Code, any MCP client or your own service use this agent\'s connectors, its models, or both. Anyone with the key can use them, so keep it like a password.';
+const NOTE = 'A key lets Claude Code, any MCP client or your own service use this agent\'s connectors, memory or models. Anyone with the key can use them, so keep it like a password.';
 
 const SCOPE_WORDS: Record<KeyScope, { title: string; note: string }> = {
   connectors: { title: 'Connectors', note: 'Its connectors, through mcp.metro.box' },
+  memory: { title: 'Memory', note: 'Its memory, through mcp.metro.box' },
   gateway: { title: 'Gateway', note: 'Its models, through gateway.metro.box' },
 };
+
+function claudeLabel(scopes: readonly KeyScope[]): string {
+  const what = scopes.includes('connectors') ? (scopes.includes('memory') ? 'connectors and memory' : 'connectors') : 'memory';
+  return `Add its ${what} to Claude Code`;
+}
 
 const scopesLine = (scopes: KeyScope[]): string => scopes.map((scope) => SCOPE_WORDS[scope].title).join(' · ');
 
@@ -157,9 +163,9 @@ function ShownKey({ made, onClose }: { made: NewAgentKey | null; onClose: () => 
       <Column gap={20}>
         <ModalText>Copy it now. Metro shows it only once.</ModalText>
         <CopyBlock label="Key" value={made.secret} />
-        {made.key.scopes.includes('connectors') ? (
+        {reachesMcp(made.key.scopes) ? (
           <>
-            <CopyBlock label="Add its connectors to Claude Code" value={claudeCommand(made.secret)} />
+            <CopyBlock label={claudeLabel(made.key.scopes)} value={claudeCommand(made.secret)} />
             <Text size="xs" color="secondary">{`Any MCP client: URL ${MCP_URL}, header Authorization: Bearer <key>`}</Text>
           </>
         ) : null}
@@ -191,7 +197,7 @@ function KeyList({ agent, admin, onCreate }: { agent: string; admin: boolean; on
 function HowTo(): ReactNode {
   return (
     <>
-      <Group label="Connectors" note="For a key with Connectors. Send the key as a bearer token. Every call shows in Activity.">
+      <Group label="Connectors and memory" note="For a key with Connectors or Memory. Send the key as a bearer token. Every connector call shows in Activity.">
         <Column gap={16} padding={{ y: 14 }}>
           <CopyBlock label="MCP server" value={MCP_URL} />
           <CopyBlock label="Header" value="Authorization: Bearer <key>" />

@@ -5,6 +5,7 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { FONT_SIZE } from '@stage-labs/kit/tokens';
 import type { MemoryNote, MemoryNoteDetail } from '@metro-labs/client/api/agent-memory';
+import type { MemoryActivity } from '@metro-labs/client/api/memory-usage';
 import type { Member } from '@metro-labs/client/api/organization';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { routeHash } from '@metro-labs/client/route';
@@ -22,7 +23,8 @@ import { NoteVersions } from './NoteVersions.js';
 import { useMembers } from './members.js';
 import { useNoteEdit, type NoteEdit } from './note-edit.js';
 import { changeLine, folderOf, movedTarget, noteAtPath } from '../../lib/agent-memory.js';
-import { useAgentMemoryQuery, useMemoryNoteQuery } from '../../lib/memory-queries.js';
+import { useAgentMemoryQuery, useMemoryNoteQuery, useMemoryUsageQuery } from '../../lib/memory-queries.js';
+import { NOTE_READS_DAYS, readsLine } from '../../lib/memory-usage.js';
 import { go } from '../../lib/nav.js';
 import { queryError } from '../../lib/queries.js';
 
@@ -100,11 +102,23 @@ function NoteBody({ project, agent, path, detail, members, edit, admin }: BodyPr
 
 const isFailed = (data: MemoryNoteDetail | undefined, error: Error | null): boolean => data === undefined && error !== null;
 
+function noteReadsLine(note: MemoryNote, usage: MemoryActivity | undefined): string | null {
+  if (note.deleted || usage === undefined) return null;
+  const counted = usage.notes.find((row) => row.id === note.id) ?? { id: note.id, reads: 0, lastReadAt: null, addedAt: note.updatedAt };
+  return readsLine(counted, usage.days);
+}
+
+function useSubtitle(agent: string, note: MemoryNote, members: readonly Member[] | null): ReactNode {
+  const usage = useMemoryUsageQuery(agent, NOTE_READS_DAYS);
+  if (members === null || (usage.data === undefined && usage.error === null)) return <SkeletonLine width={LINE_PENDING} />;
+  return [changeLine(note, members), noteReadsLine(note, usage.data)].filter((part) => part !== null).join(' · ');
+}
+
 function Loaded({ project, agent, path, note, taken, members }: LoadedProps): ReactNode {
   const { data, error, refetch } = useMemoryNoteQuery(agent, note.id);
   const edit = useNoteEdit(agent, data);
   const admin = isAdmin();
-  const subtitle = members === null ? <SkeletonLine width={LINE_PENDING} /> : changeLine(note, members);
+  const subtitle = useSubtitle(agent, note, members);
   const editable = admin && !note.deleted && data !== undefined;
   const action = editable ? <NoteActions project={project} agent={agent} note={note} taken={taken} edit={edit} /> : undefined;
   const failed = isFailed(data, error);

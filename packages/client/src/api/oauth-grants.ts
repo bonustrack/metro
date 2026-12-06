@@ -19,7 +19,9 @@ export async function fetchAppGrant(id: string): Promise<AppGrant> {
   return { id: str(grant.id), client: str(grant.client), returnTo: str(grant.returnTo), expiresAt: grant.expiresAt };
 }
 
-export async function answerAppGrant(id: string, answer: { decision: 'allow'; agent: string } | { decision: 'deny' }): Promise<string> {
+export type AppScope = 'connectors' | 'memory';
+
+export async function answerAppGrant(id: string, answer: { decision: 'allow'; agent: string; scopes: AppScope[] } | { decision: 'deny' }): Promise<string> {
   const body = await call({ method: 'POST', base: grantUrl(id), headers: { 'content-type': 'application/json' }, body: JSON.stringify(answer) });
   if (!isRecord(body) || typeof body.redirect !== 'string') throw unexpected();
   return body.redirect;

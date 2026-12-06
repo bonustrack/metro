@@ -265,19 +265,27 @@ per the MCP authorization spec, and the token it issues is an ordinary access ke
 - **Consent is on metro.box** (`AppConnectPage.tsx`, route `{kind: 'app-connect', grant}`):
   a person not signed in goes through the login and comes back to it. The page shows the
   app's name and where it returns, and an **organization admin** picks one agent of the
-  tab's organization (access keys are admin-only, so this is too). Connect calls
-  `POST https://api.metro.box/api/oauth/grants/<id> {decision: 'allow', agent}`, which checks
-  the agent is in the organization and has fewer than 20 live keys, stores the SHA-256 of a
-  new single-use code (`mcc_…`, 5 minutes) with the owner, agent and admin, and answers the
+  tab's organization (access keys are admin-only, so this is too), with a Memory switch, off
+  by default (2026-12-06, step 3 of `docs/MEMORY-OVER-MCP.md`). Connect calls
+  `POST https://api.metro.box/api/oauth/grants/<id> {decision: 'allow', agent, scopes}`
+  (`scopes` a list of `connectors` and `memory`, absent from an older page; `connectors` is
+  always kept, anything else is a 400), which checks the agent is in the organization and has
+  fewer than 20 live keys, stores the SHA-256 of a new single-use code (`mcc_…`, 5 minutes)
+  with the owner, agent, admin and scopes (`oauth_grants.scopes`, `0047`), and answers the
   return address with `code` and `state`; the page goes there. Decline (any member) answers
   `error=access_denied` and deletes the grant. `GET …/grants/<id>` answers only the app's
   name, the return host and the expiry, never the code or the state.
 - **Token** (`/oauth/token`, form or JSON): the code is deleted as it is read (single use),
   and must be unexpired, issued to the same client, with the same return address when one
   is sent, and match the PKCE verifier. Then the access key is made with
-  `createAgentToken` (label: the app's name, `created_by`: the admin, scope `connectors`;
-  an agent deleted or moved since gets no key) and answered as `{access_token, token_type:
-  'Bearer', scope: 'connectors'}`. No `expires_in` and no refresh token: an access key does
+  `createAgentToken` (label: the app's name, `created_by`: the admin, the grant's scopes:
+  `connectors`, plus `memory` when the admin switched it on; a grant with no scopes, from an
+  older api.metro.box, means `connectors`; an agent deleted or moved since gets no key) and
+  answered as `{access_token, token_type: 'Bearer', scope}`, `scope` the key's scopes
+  separated by a space. Both metadata documents list `scopes_supported: ["connectors",
+  "memory"]`. mcp.metro.box started before `0047` still opens a grant and redeems a code
+  (the insert names only the older columns, and the redeem reads them alone when `scopes` is
+  missing). No `expires_in` and no refresh token: an access key does
   not expire, and revoking it on the agent's page is how access ends, like any other key.
 - **Nothing else changes**: the key is an access key, so assignments, policies, approvals
   (with the key's label, the app's name), `mcp_calls` and Revoke work as for a key pasted by

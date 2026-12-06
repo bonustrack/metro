@@ -117,9 +117,10 @@ describe('an agent without a server', () => {
     expect(rows.map((row) => row.name)).toEqual(['Zed', 'Alpha']);
   });
 
-  test('its page has four tabs, Gateway at the address of a box’s Gateway page, and any other address of it opens Connectors', () => {
-    expect(REMOTE_TABS.map((tab) => [tab.label, tab.target('laptop').kind])).toEqual([['Connectors', 'home'], ['Access keys', 'access-keys'], ['Gateway', 'model'], ['Activity', 'agent-activity']]);
+  test('its page has five tabs, Memory and Gateway at the addresses of a box’s pages, and any other address of it opens Connectors', () => {
+    expect(REMOTE_TABS.map((tab) => [tab.label, tab.target('laptop').kind])).toEqual([['Connectors', 'home'], ['Memory', 'memory'], ['Access keys', 'access-keys'], ['Gateway', 'model'], ['Activity', 'agent-activity']]);
     expect(remoteTabOf({ kind: 'access-keys', project: 'laptop' })).toBe('keys');
+    expect(remoteTabOf({ kind: 'memory', project: 'laptop', claudeProject: 'notes', file: 'people' })).toBe('memory');
     expect(remoteTabOf({ kind: 'model', project: 'laptop' })).toBe('gateway');
     expect(agentPageOf('model')?.label).toBe('Gateway');
     expect(remoteTabOf({ kind: 'agent-activity', project: 'laptop' })).toBe('activity');

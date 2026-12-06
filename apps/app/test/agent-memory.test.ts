@@ -64,11 +64,26 @@ describe('who changed a note and when', () => {
   });
 
   test('a version line and title', () => {
-    const version: MemoryVersion = { revision: 3, size: 2048, createdAt: NOW - 2 * HOUR, createdBy: null, kind: 'routine', deleted: false };
+    const version: MemoryVersion = { revision: 3, size: 2048, createdAt: NOW - 2 * HOUR, createdBy: null, kind: 'routine', deleted: false, origin: null, thread: null, keyLabel: null };
     expect(versionTitle(version)).toBe('Version 3');
     expect(versionLine(version, [], NOW)).toBe('The memory routine · 2 h ago · 2 KB');
     expect(versionTitle({ ...version, deleted: true })).toBe('Version 3: deleted');
     expect(versionLine({ ...version, kind: 'person', createdBy: 'user_01LESS', deleted: true }, [LESS], NOW)).toBe('Less · 2 h ago');
+  });
+
+  test('a version names who wrote it: the agent and from where, an access key by its label, the routine or the person; older versions keep their words', () => {
+    const version: MemoryVersion = { revision: 2, size: 10, createdAt: null, createdBy: null, kind: 'agent', deleted: true, origin: 'box', thread: 'main', keyLabel: null };
+    const words = (extra: Partial<MemoryVersion>): string => versionLine({ ...version, ...extra }, [LESS], NOW);
+    expect(words({})).toBe('The agent');
+    expect(words({ thread: 'worker' })).toBe('The agent from a worker');
+    expect(words({ thread: 'chat' })).toBe('A metro.box chat');
+    expect(words({ origin: 'key', thread: 'worker', keyLabel: 'laptop' })).toBe('laptop (access key)');
+    expect(words({ origin: 'key', keyLabel: null })).toBe('An access key');
+    expect(words({ kind: 'routine', thread: 'main' })).toBe('The memory routine');
+    expect(words({ kind: 'person', origin: null, thread: null, createdBy: 'user_01LESS' })).toBe('Less');
+    expect(words({ origin: null, thread: null })).toBe('The agent');
+    expect(words({ thread: null })).toBe('The agent');
+    expect(words({ kind: 'import', thread: null })).toBe('The move from the server');
   });
 
   test('the usage line', () => {

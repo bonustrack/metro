@@ -4,7 +4,6 @@ import type { ApprovedGrant, GrantRequest } from '@metro-labs/connectors/db/oaut
 import { redirectWith } from '@metro-labs/connectors/db/oauth-grants';
 import { clientOf, sameRedirect, type OauthClient } from './clients.js';
 
-export const OAUTH_SCOPE = 'connectors';
 const CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;
 const VERIFIER_RE = /^[A-Za-z0-9._~-]{43,128}$/;
 const STATE_MAX = 2048;
@@ -88,7 +87,7 @@ export async function exchange(deps: OauthDeps, params: URLSearchParams): Promis
   const mismatch = grantMismatch(grant, params);
   if (mismatch !== null) return failure(400, 'invalid_grant', mismatch);
   try {
-    return { status: 200, body: { access_token: await deps.mint(grant, now), token_type: 'Bearer', scope: OAUTH_SCOPE } };
+    return { status: 200, body: { access_token: await deps.mint(grant, now), token_type: 'Bearer', scope: grant.scopes.join(' ') } };
   } catch (err) {
     if (err instanceof ApiError) return failure(400, 'invalid_grant', err.message);
     throw err;

@@ -3,7 +3,9 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { randomInt } from 'node:crypto';
 import { AGENT_TOKENS_MAX, createAgentToken } from '@metro-labs/connectors/db/agent-tokens';
+import { eq } from 'drizzle-orm';
 import { GRANT_REQUEST_MS, openGrant } from '@metro-labs/connectors/db/oauth-grants';
+import { oauthGrants } from '@metro-labs/connectors/db/schema';
 import { handleOauthGrantsRequest } from '../src/agents/oauth-grants-api.ts';
 import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addRemoteAgent, PGLITE_START_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -78,6 +80,21 @@ describe('answering a grant', () => {
     expect(back.searchParams.get('code')?.startsWith('mcc_')).toBe(true);
     expect(back.searchParams.get('state')).toBe('st-1');
     expect((await call(`/api/oauth/grants/${id}`, { method: 'POST', body: { decision: 'allow', agent: REMOTE } })).status).toBe(404);
+  });
+
+  test('the grant records the scopes the admin chose: connectors always, memory only when asked', async () => {
+    const scopesOf = async (id: string): Promise<string[] | null | undefined> => (await held.db.select({ scopes: oauthGrants.scopes }).from(oauthGrants).where(eq(oauthGrants.id, id)))[0]?.scopes;
+    for (const [asked, kept] of [[undefined, ['connectors']], [[], ['connectors']], [['memory'], ['connectors', 'memory']], [['memory', 'connectors', 'memory'], ['connectors', 'memory']]] as const) {
+      const id = await grant();
+      const res = await call(`/api/oauth/grants/${id}`, { method: 'POST', body: { decision: 'allow', agent: REMOTE, ...(asked === undefined ? {} : { scopes: asked }) } });
+      expect(res.status).toBe(200);
+      expect(await scopesOf(id)).toEqual([...kept]);
+    }
+    for (const scopes of [['gateway'], 'memory', [7]]) {
+      const id = await grant();
+      expect((await call(`/api/oauth/grants/${id}`, { method: 'POST', body: { decision: 'allow', agent: REMOTE, scopes } })).status).toBe(400);
+      expect((await call(`/api/oauth/grants/${id}`)).status).toBe(200);
+    }
   });
 
   test('a member cannot allow, another organization agent is unknown, and a full agent is refused', async () => {

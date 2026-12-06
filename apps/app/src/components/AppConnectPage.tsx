@@ -1,8 +1,9 @@
 import { type ReactNode, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { CheckBox } from '@stage-labs/kit/react-native/check-box';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { answerAppGrant, fetchAppGrant, type AppGrant } from '@metro-labs/client/api/oauth-grants';
+import { answerAppGrant, fetchAppGrant, type AppGrant, type AppScope } from '@metro-labs/client/api/oauth-grants';
 import { serverLabel, type Server } from '@metro-labs/client/api/servers';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { AgentAvatar } from './AgentAvatar.js';
@@ -20,7 +21,8 @@ import { goExternal } from '../lib/open.js';
 import { queryError, useServersQuery } from '../lib/queries.js';
 
 const TITLE = 'Connect an app';
-const NOTE = 'The app gets the connectors of this agent, under the same rules and approvals. It shows as an access key on the agent\'s page, where you can revoke it.';
+const NOTE = 'It shows as an access key on the agent\'s page, where you can revoke it.';
+const ACCESS_NOTE = 'The app always gets the connectors of this agent, under the same rules and approvals.';
 
 const close = (): void => {
   go({ kind: 'servers' });
@@ -41,8 +43,21 @@ function AgentChoice({ server, chosen, onChoose }: { server: Server; chosen: boo
   );
 }
 
+function Access({ memory, onMemory, disabled }: { memory: boolean; onMemory: (next: boolean) => void; disabled: boolean }): ReactNode {
+  return (
+    <Group label="Access" note={ACCESS_NOTE}>
+      <Item title="Connectors" subtitle="Its connectors, through mcp.metro.box" value="Always" chevron={false} />
+      <Item title="Memory" subtitle="Its memory, through mcp.metro.box" chevron={false}
+        trailing={<CheckBox displayStyle="switch" name="Memory" value={memory} disabled={disabled} onChange={() => { onMemory(!memory); }} />} />
+    </Group>
+  );
+}
+
+const scopesOf = (memory: boolean): AppScope[] => (memory ? ['connectors', 'memory'] : ['connectors']);
+
 function ConsentForm({ grant, servers }: { grant: AppGrant; servers: Server[] }): ReactNode {
   const [agent, setAgent] = useState<string | null>(servers.length === 1 ? (servers[0]?.id ?? null) : null);
+  const [memory, setMemory] = useState(false);
   const [busy, setBusy] = useState<'allow' | 'deny' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const organization = activeAccount()?.organizationName ?? 'your organization';
@@ -50,7 +65,7 @@ function ConsentForm({ grant, servers }: { grant: AppGrant; servers: Server[] })
     if (decision === 'allow' && agent === null) return;
     setBusy(decision);
     setError(null);
-    answerAppGrant(grant.id, decision === 'allow' && agent !== null ? { decision, agent } : { decision: 'deny' })
+    answerAppGrant(grant.id, decision === 'allow' && agent !== null ? { decision, agent, scopes: scopesOf(memory) } : { decision: 'deny' })
       .then(goExternal)
       .catch((err: unknown) => {
         setError(queryError(err, 'Metro did not answer. Try again.'));
@@ -66,6 +81,7 @@ function ConsentForm({ grant, servers }: { grant: AppGrant; servers: Server[] })
             <AgentChoice key={server.id} server={server} chosen={agent === server.id} onChoose={() => { setAgent(server.id); }} />
           ))}
         </Group>
+        <Access memory={memory} onMemory={setMemory} disabled={busy !== null} />
         <Actions
           error={error}
           cancel={{ label: busy === 'deny' ? 'Declining…' : 'Decline', onPress: () => { answer('deny'); }, disabled: busy !== null }}
