@@ -10,16 +10,16 @@ type CallParams = CallToolRequest['params'];
 
 export class SkillThreads {
   private readonly threads = new Map<string, SkillThread>();
-  private readonly tool: string;
+  private readonly prefix: string;
   readonly matcher: HookCallbackMatcher;
 
-  constructor(server: string) {
-    this.tool = `mcp__${server}__${SKILL_TOOL}`;
-    this.matcher = { matcher: this.tool, hooks: [this.hook] };
+  constructor(server: string, private readonly threaded: (tool: string) => boolean = (tool) => tool === SKILL_TOOL) {
+    this.prefix = `mcp__${server}__`;
+    this.matcher = { matcher: `${this.prefix}.*`, hooks: [this.hook] };
   }
 
   private readonly hook: HookCallback = (input) => {
-    if (input.hook_event_name === 'PreToolUse' && input.tool_name === this.tool) this.note(input.tool_use_id, input.agent_id === undefined ? 'main' : 'worker');
+    if (input.hook_event_name === 'PreToolUse' && input.tool_name.startsWith(this.prefix) && this.threaded(input.tool_name.slice(this.prefix.length))) this.note(input.tool_use_id, input.agent_id === undefined ? 'main' : 'worker');
     return Promise.resolve({});
   };
 
@@ -30,7 +30,7 @@ export class SkillThreads {
   }
 
   marked(params: CallParams): CallParams {
-    if (params.name !== SKILL_TOOL || !isRecord(params._meta)) return params;
+    if (!this.threaded(params.name) || !isRecord(params._meta)) return params;
     const toolUse = params._meta[TOOL_USE_META];
     const thread = typeof toolUse === 'string' ? this.threads.get(toolUse) : undefined;
     if (thread === undefined || typeof toolUse !== 'string') return params;

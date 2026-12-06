@@ -209,7 +209,7 @@ describe('the session reaches connectors through the metro server only', () => {
 });
 
 describe('organization skills come from the metro server, never from disk', () => {
-  const threads = { matcher: 'mcp__metro__skill', hooks: [] };
+  const threads = { matcher: 'mcp__metro__.*', hooks: [] };
   const tools: MetroTools = { config: { type: 'sdk', name: 'metro', instance: null as never }, threads, readOnly: () => false, changed: () => undefined };
   const allow = (): Promise<{ behavior: 'deny'; message: string }> => Promise.resolve({ behavior: 'deny', message: 'no' });
   const cfg = runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/tmp');
@@ -218,7 +218,7 @@ describe('organization skills come from the metro server, never from disk', () =
     const runner = runnerOptions(cfg, tools, allow, null, {});
     const chat = chatOptions(cfg, null, allow, {});
     for (const options of [runner, chat]) expect(options.additionalDirectories ?? []).not.toContain(join(cfg.claudeDir, 'metro-skills'));
-    expect(runner.additionalDirectories).toEqual([]);
+    expect(runner.additionalDirectories).toBeUndefined();
     expect(runner.hooks?.PreToolUse).toEqual([threads]);
   });
 
@@ -257,7 +257,7 @@ describe("the runner's system prompt carries Metro's rules", () => {
   const allow = (): Promise<{ behavior: 'deny'; message: string }> => Promise.resolve({ behavior: 'deny', message: 'no' });
   const cfg = runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent', METRO_RUNNER_PROMPT: 'You are Emma.' }, '/tmp');
   const appendOf = (rules: string | null): string => {
-    const prompt = runnerOptions(cfg, tools, allow, null, {}, rules).systemPrompt;
+    const prompt = runnerOptions(cfg, tools, allow, null, {}, rules, '# Memory\nFrom Metro.').systemPrompt;
     return typeof prompt === 'object' && prompt.type === 'preset' ? (prompt.append ?? '') : '';
   };
 

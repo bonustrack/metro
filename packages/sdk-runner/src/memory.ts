@@ -1,46 +1,38 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { isRecord } from '@metro-labs/core/is-record';
+import { errMsg, log } from '@metro-labs/core/log';
+import type { RunnerConfig } from './config.js';
 
-export const MEMORY_COPY_ENV = 'METRO_MEMORY_COPY';
-const INDEX = 'MEMORY.md';
-const INDEX_LINES = 200;
-const INDEX_CHARS = 25_000;
+const MEMORY_WAIT_MS = 15_000;
+const SECTION_MAX = 64 * 1024;
 
-export const MEMORY_RULES = (dir: string): string => `# Memory
-Metro keeps your long-term memory. A read-only copy of it is in ${dir}: read it with Read, Grep and Glob. That folder belongs to Metro, so Write, Edit and the shell cannot change it.
-- Save and change memory only with Metro's memory tools: mcp__metro__memory_write (the whole text of a note), mcp__metro__memory_edit (replace exact text in a note), mcp__metro__memory_delete and mcp__metro__memory_move. Paths are relative to that folder, like knowledge/facts/topic.md. A change is in the folder as soon as the tool answers.
-- MEMORY.md in that folder is the index: one short line per note. Update it when you add, move or delete a note. The memory skill has the layout and the rules: load it with mcp__metro__skill {"name": "memory"}.`;
+type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
-const readIndex = (dir: string): string | null => {
-  try {
-    return readFileSync(join(dir, INDEX), 'utf8');
-  } catch {
-    return null;
-  }
-};
+export const MEMORY_UNREAD = `# Memory
+Metro could not read your memory index when this session started. When you need your memory, view /memories/MEMORY.md with Metro's memory tool (mcp__metro__memory); if that tool is not listed, you have no memory for now.`;
 
-function clipped(text: string): string {
-  const lines = text.split('\n');
-  const kept = lines.slice(0, INDEX_LINES).join('\n');
-  const cut = kept.length > INDEX_CHARS ? kept.slice(0, INDEX_CHARS) : kept;
-  return cut.length < text.length ? `${cut}\n[MEMORY.md goes on: read the rest of the file.]` : cut;
+export const memoryUrl = (mcpUrl: string): string => `${mcpUrl.replace(/\/+$/, '')}/memory/prompt`;
+
+async function askedSection(cfg: Pick<RunnerConfig, 'mcpUrl' | 'key'>, fetcher: Fetcher): Promise<string> {
+  const res = await fetcher(memoryUrl(cfg.mcpUrl), { headers: { authorization: `Bearer ${cfg.key}` }, signal: AbortSignal.timeout(MEMORY_WAIT_MS) });
+  if (!res.ok) throw new Error(`Metro answered ${String(res.status)}`);
+  const body: unknown = await res.json();
+  const section = isRecord(body) && typeof body.section === 'string' ? body.section.trim() : '';
+  if (section === '' || section.length > SECTION_MAX) throw new Error('Metro answered no memory section');
+  return section;
 }
 
-const neutral = (text: string): string => text.replace(/<\/memory-index>/gi, '<\\/memory-index>');
-
-export const NO_MEMORY = `# Memory
-Metro has not set up your long-term memory on this agent yet, so you have none for now: save nothing and say so if asked. Once it has, Metro's memory tools (mcp__metro__memory_*) appear and the memory skill says how to use them.`;
-
-export function memorySection(dir: string | null, read: (dir: string) => string | null = readIndex): string {
-  if (dir === null) return NO_MEMORY;
-  const index = read(dir);
-  const shown = index === null ? 'MEMORY.md does not exist yet.' : `MEMORY.md when this session started (read the file for the current one):\n<memory-index>\n${neutral(clipped(index))}\n</memory-index>`;
-  return `${MEMORY_RULES(dir)}\n${shown}`;
+export async function sessionMemory(cfg: Pick<RunnerConfig, 'mcpUrl' | 'key'>, fetcher: Fetcher = fetch): Promise<string> {
+  try {
+    const section = await askedSection(cfg, fetcher);
+    log.info({ from: 'metro' }, 'sdk-runner: the session starts with the memory section');
+    return section;
+  } catch (err) {
+    log.warn({ err: errMsg(err), from: 'fallback' }, 'sdk-runner: Metro gave no memory section, so the session starts without the memory index');
+    return MEMORY_UNREAD;
+  }
 }
 
 export const AUTO_MEMORY_OFF: Readonly<Record<string, string>> = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' };
-
-export const memoryDirectories = (dir: string | null): string[] => (dir === null ? [] : [dir]);
 
 export function appended(parts: readonly (string | null)[]): string {
   return parts.filter((part): part is string => part !== null && part !== '').join('\n\n');

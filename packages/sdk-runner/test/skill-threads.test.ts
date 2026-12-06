@@ -19,7 +19,7 @@ const call = (id: string | null, name = 'skill'): CallToolRequest['params'] => (
 describe('which thread loaded a skill', () => {
   test('the hook before the call says main or worker, and the call carries it once, beside what Claude Code sent', async () => {
     const threads = new SkillThreads('metro');
-    expect(threads.matcher.matcher).toBe('mcp__metro__skill');
+    expect(threads.matcher.matcher).toBe('mcp__metro__.*');
     await before(threads, 'mcp__metro__skill', 'toolu_main');
     await before(threads, 'mcp__metro__skill', 'toolu_worker', 'a1b2');
     expect(threads.marked(call('toolu_main'))._meta).toEqual({ 'claudecode/toolUseId': 'toolu_main', 'box.metro/thread': 'main' });
@@ -65,6 +65,44 @@ describe('which thread loaded a skill', () => {
     await Promise.all([tools.config.instance.connect(a), client.connect(b)]);
     await client.callTool({ name: 'skill', arguments: { name: 'report' }, _meta: { 'claudecode/toolUseId': 'toolu_w' } });
     expect(seen.map((params) => params._meta)).toEqual([{ 'claudecode/toolUseId': 'toolu_w', 'box.metro/thread': 'worker' }]);
+    await client.close();
+  });
+
+  test('also names the thread of memory and of any tool mcp.metro.box marks for the box to forward, learned from the tool list, never of another metro tool', async () => {
+    const seen: CallToolRequest['params'][] = [];
+    const listed: ListToolsResult = {
+      tools: [
+        { name: 'memory', inputSchema: { type: 'object' }, _meta: { 'box.metro/forward': true } },
+        { name: 'notes_read', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true }, _meta: { 'box.metro/forward': true } },
+        { name: 'send', inputSchema: { type: 'object' } },
+      ],
+    };
+    const source = {
+      instructions: undefined,
+      listTools: (): Promise<ListToolsResult> => Promise.resolve(listed),
+      callTool: (params: CallToolRequest['params']): Promise<CallToolResult> => {
+        seen.push(params);
+        return Promise.resolve({ content: [{ type: 'text', text: 'ok' }] });
+      },
+    };
+    const tools = metroTools(source);
+    const hook = tools.threads.hooks[0];
+    if (hook === undefined) throw new Error('no hook');
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'claude', version: '0' });
+    await Promise.all([tools.config.instance.connect(a), client.connect(b)]);
+    await client.listTools();
+    expect(tools.readOnly('notes_read')).toBe(true);
+    for (const [tool, id, agent] of [['memory', 'toolu_m', undefined], ['notes_read', 'toolu_n', 'w1'], ['send', 'toolu_s', undefined]] as const)
+      await hook({ hook_event_name: 'PreToolUse', tool_name: `mcp__metro__${tool}`, tool_input: {}, tool_use_id: id, session_id: 's', transcript_path: '', cwd: '', ...(agent === undefined ? {} : { agent_id: agent }) } as never, id, { signal });
+    await client.callTool({ name: 'memory', arguments: { command: 'view', path: '/memories' }, _meta: { 'claudecode/toolUseId': 'toolu_m' } });
+    await client.callTool({ name: 'notes_read', arguments: {}, _meta: { 'claudecode/toolUseId': 'toolu_n' } });
+    await client.callTool({ name: 'send', arguments: {}, _meta: { 'claudecode/toolUseId': 'toolu_s' } });
+    expect(seen.map((params) => params._meta)).toEqual([
+      { 'claudecode/toolUseId': 'toolu_m', 'box.metro/thread': 'main' },
+      { 'claudecode/toolUseId': 'toolu_n', 'box.metro/thread': 'worker' },
+      { 'claudecode/toolUseId': 'toolu_s' },
+    ]);
     await client.close();
   });
 });

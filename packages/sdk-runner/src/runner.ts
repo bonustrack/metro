@@ -16,7 +16,7 @@ import { completedCommand, SessionWatch, startedCommand, uuidsOf } from './sessi
 import { TaskRecovery } from './task-recovery.js';
 import { METRO_SERVER, type MetroTools } from './tool-proxy.js';
 import { debugFailure, failureSummary, SessionError, StartupDiagnostics } from './errors.js';
-import { appended, AUTO_MEMORY_OFF, memoryDirectories, memorySection } from './memory.js';
+import { appended, AUTO_MEMORY_OFF } from './memory.js';
 import { rulesSection } from './session-rules.js';
 import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF } from './skills-off.js';
 
@@ -42,15 +42,14 @@ export type ModelSettings = Parameters<Query['applyFlagSettings']>[0];
 export const allowedOnly = (model: string | null): ModelSettings =>
   model === null ? { availableModels: null, enforceAvailableModels: null } : { availableModels: [model], enforceAvailableModels: true };
 
-export function runnerOptions(cfg: RunnerConfig, tools: MetroTools, canUseTool: CanUseTool, resume: string | null, env = process.env, rules: string | null = null): Options {
+export function runnerOptions(cfg: RunnerConfig, tools: MetroTools, canUseTool: CanUseTool, resume: string | null, env = process.env, rules: string | null = null, memory: string | null = null): Options {
   return {
     ...(cfg.model === null ? {} : { model: cfg.model }),
     cwd: cfg.cwd,
     env: { ...runnerEnv(env), ...AUTO_MEMORY_OFF },
     ...(cfg.claude === null ? {} : { pathToClaudeCodeExecutable: cfg.claude }),
     settingSources: ['user', 'project', 'local'],
-    additionalDirectories: memoryDirectories(cfg.memory),
-    systemPrompt: { type: 'preset', preset: 'claude_code', append: appended([cfg.prompt, rulesSection(rules), memorySection(cfg.memory), FRONT_RULES]) },
+    systemPrompt: { type: 'preset', preset: 'claude_code', append: appended([cfg.prompt, rulesSection(rules), memory, FRONT_RULES]) },
     mcpServers: { [METRO_SERVER]: tools.config },
     disallowedTools: [...SKILL_TOOL_OFF],
     ...NATIVE_SKILLS_OFF,
