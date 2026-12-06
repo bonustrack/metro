@@ -1,8 +1,6 @@
 import { query, type CanUseTool, type Options, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { errMsg, log } from '@metro-labs/core/log';
 import { MCP_DESCRIPTION_MAX } from '@metro-labs/core/skill-use';
-import type { SkillsRefresh } from './skills.js';
-import { SkillWork } from './skill-work.js';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { AutomationStore } from '@metro-labs/core/automation-store';
 import type { Activity } from './activity.js';
@@ -84,7 +82,6 @@ interface RunnerParts {
   open?: OpenSession;
   activity?: Activity;
   automationStore?: AutomationStore;
-  skills?: SkillsRefresh;
 }
 
 function streamOutput(event: Record<string, unknown>): boolean {
@@ -106,7 +103,6 @@ export class Runner {
   private readonly recovery: TaskRecovery;
   private readonly watch: SessionWatch;
   private readonly diagnostics = new StartupDiagnostics();
-  private readonly skillWork = new SkillWork();
   private compactTimer: ReturnType<typeof setTimeout> | null = null;
   private session: Query | null = null;
   private sessionId: string | null = null;
@@ -123,7 +119,7 @@ export class Runner {
   constructor(private readonly parts: RunnerParts) {
     this.watch = new SessionWatch(parts.readOnly, () => this.mainAsks.size > 0);
     this.inbox = new Inbox((unanswered) => { this.keep(unanswered); }, {
-      ready: () => { parts.skills?.check(); return this.watch.admitting && parts.skills?.busy !== true; },
+      ready: () => this.watch.admitting,
       dispatch: (message) => { this.automation?.dispatched(message.uuid); this.watch.dispatched(message.uuid); },
       input: (input) => { this.cancelCompact(); parts.activity?.input(input); },
       queue: (count, oldest) => { parts.activity?.pending(count, oldest); },
@@ -166,11 +162,6 @@ export class Runner {
     }
     this.model = options.model ?? null;
     this.queueModel(this.model);
-    this.parts.skills?.start({
-      safe: () => !this.ended && this.watch.safe && this.watch.admitting && this.compactAsked === null && !this.calls.live && this.skillWork.safe,
-      reload: () => this.session?.reloadSkills() ?? Promise.reject(new Error('The SDK session is closed.')),
-      wake: () => { this.inbox.notify(); },
-    });
     this.recovery.start();
     this.automation?.start();
     return this.session;
@@ -214,7 +205,6 @@ export class Runner {
   private finishRun(): void {
     this.diagnostics.clear();
     this.cancelCompact();
-    this.parts.skills?.close();
     this.automation?.close(false);
     this.recovery.close(false);
     this.ended = true;
@@ -238,7 +228,6 @@ export class Runner {
 
   close(cancelActive = false): void {
     this.cancelCompact();
-    this.parts.skills?.close();
     this.calls.close();
     try {
       this.recovery.close(cancelActive);
@@ -324,12 +313,10 @@ export class Runner {
 
   private observeWork(message: Record<string, unknown>): void {
     this.watch.observe(message);
-    this.skillWork.observe(message);
-    this.parts.skills?.check();
   }
 
   private get maintenanceBusy(): boolean {
-    return this.ended || this.parts.skills?.busy === true || this.compactAsked !== null || !this.watch.safe || !this.watch.admitting;
+    return this.ended || this.compactAsked !== null || !this.watch.safe || !this.watch.admitting;
   }
 
   private get compactUrgent(): boolean {
