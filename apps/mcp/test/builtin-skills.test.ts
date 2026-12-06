@@ -97,13 +97,13 @@ describe("Metro's own skills", () => {
     expect(await held.db.$count(skillUses)).toBe(1);
   });
 
-  test('every access key gets them, with or without a server, and its uses say so', async () => {
+  test('every access key gets stage, with or without a server, and its uses say so; memory needs the memory permission', async () => {
     const remote = await addRemote(held.db, 'remote00001');
     expect((await listed(remote.key)).map((tool) => tool.name)).toContain('skill');
-    expect(textOf(await called(remote.key, 'skill', { name: 'memory' }))).toStartWith("Skill memory, one of Metro's own skills, from metro.box.\n\nYour memory is a set of Markdown notes");
+    expect(textOf(await called(remote.key, 'skill', { name: 'stage' }))).toBe(`Skill stage, one of Metro's own skills, from metro.box.\n\n${bodyOf('STAGE.md')}`);
     const [row] = await usesOf(held.db, 1);
-    expect([row?.skill, row?.origin, row?.token, row?.agent]).toEqual(['metro:memory', 'key', remote.tokenId, 'remote00001']);
-    expect(textOf(await called(remote.key, 'skill', { name: 'weekly' }))).toBe('This agent has no skill named weekly. Its skills: stage, memory.');
+    expect([row?.skill, row?.origin, row?.token, row?.agent]).toEqual(['metro:stage', 'key', remote.tokenId, 'remote00001']);
+    expect(textOf(await called(remote.key, 'skill', { name: 'memory' }))).toBe('This agent has no skill named memory. Its skills: stage.');
   });
 });
 

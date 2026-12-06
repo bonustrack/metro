@@ -72,6 +72,7 @@ async function runTool(ctx: RpcContext, name: string, args: unknown, askers: str
 }
 
 const CONNECTOR_TOOLS = new Set([TOOL_SEARCH, TOOL_CALL, LIST_CONNECTORS]);
+const MEMORY_SKILL = 'memory';
 
 function unknownTool(ctx: RpcContext, name: string): RpcError {
   const held = mayUseConnectors(ctx.identity) ? 'This server has tool_search, tool_call and list_connectors, and skill and skill_file for an agent with skills.' : 'This access key may use only the memory tool.';
@@ -80,7 +81,7 @@ function unknownTool(ctx: RpcContext, name: string): RpcError {
 
 function builtinSkills(ctx: RpcContext): readonly BuiltinSkill[] {
   const { builtins } = ctx.deps;
-  if (isTokenIdentity(ctx.identity)) return builtins.skills;
+  if (isTokenIdentity(ctx.identity)) return mayUseMemory(ctx.identity) ? builtins.skills : builtins.skills.filter((skill) => skill.name !== MEMORY_SKILL);
   if (!ctx.box.builtins) return [];
   return ctx.box.memoryTool ? builtins.skills : builtins.withMemoryCopy;
 }

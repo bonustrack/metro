@@ -141,13 +141,16 @@ describe('the memory skill texts', () => {
     expect(tool).toContain('`str_replace {path, old_str, new_str}`');
   });
 
-  test("today's boxes and their routine keep the frozen text; a box that says it forwards memory and every key get the new one", async () => {
+  test("today's boxes and their routine keep the frozen text; a box that says it forwards memory and a key with memory get the new one, a key without memory none", async () => {
     const skill = { 'x-metro-skills': 'builtin', 'x-metro-version': '0.1.0-beta.357' };
     const head = "Skill memory, one of Metro's own skills, from metro.box.\n\n";
     expect(await loaded(box.token, skill)).toBe(`${head}${bodyOf('MEMORY-COPY.md')}`);
     expect(await loaded(box.token, { ...skill, 'x-metro-memory': 'tool' })).toBe(`${head}${bodyOf('MEMORY.md')}`);
-    const { key } = await addRemoteAgent(held.db, REMOTE, ['connectors']);
+    const { key } = await addRemoteAgent(held.db, REMOTE, ['connectors', 'memory']);
     expect(await loaded(key, {})).toBe(`${head}${bodyOf('MEMORY.md')}`);
+    const connectorsOnly = await keyFor(held.db, REMOTE, ['connectors']);
+    expect(await loaded(connectorsOnly.key, {})).not.toStartWith(head);
+    expect((await listed(app, connectorsOnly.key)).find((tool) => tool.name === 'skill')?.description).not.toContain('- memory');
     const listings = await Promise.all([listed(app, box.token, skill), listed(app, box.token, { ...skill, 'x-metro-memory': 'tool' })]);
     expect(listings[0].find((tool) => tool.name === 'skill')?.description).toBe(listings[1].find((tool) => tool.name === 'skill')?.description);
   });

@@ -278,10 +278,11 @@ The page and mcp.metro.box deploy at merge; boxes update later.
   and never asks `metro/memory` or reads the mark: nothing changes for it. Its
   four tools and its routine keep calling the agent routes, which stay until every box runs step 4.
 - **The `memory` skill text**: today's is frozen as `packages/cli/skills/MEMORY-COPY.md` and served
-  to a box token without `x-metro-memory: tool`; every access key and every step 4 box get the new
-  `MEMORY.md`, written for the tool. That keeps the rule of `docs/SKILLS-OVER-MCP.md` (a served text
-  names only tools its reader has) and fixes a mismatch: today every key gets a text about a copy and
-  four tools it does not have.
+  to a box token without `x-metro-memory: tool`; an access key with the `memory` scope and every
+  step 4 box get the new `MEMORY.md`, written for the tool, and a key without `memory` gets no
+  `memory` skill at all. That keeps the rule of `docs/SKILLS-OVER-MCP.md` (a served text names only
+  tools its reader has) and fixes a mismatch: before, every key got a text about a copy and four
+  tools it did not have.
 - **Both at once**: an older box's writes and a key's `memory` writes on one agent go through the
   same lock, limits and revision checks.
 - **During the rollout** a session started before the update keeps its old prompt until the
@@ -459,7 +460,8 @@ the page or the box.
   not exist yet.`), or the no-memory text when memory is not set up; it logs the box version.
 - **The two skill texts**: `MEMORY-COPY.md` (today's text, byte for byte) goes to a box token without
   `x-metro-memory: tool`, so the routine on today's boxes keeps it; `MEMORY.md` (rewritten for the
-  tool, same description) to every key and to a box that sends the header. The image already copies
+  tool, same description) to a key with `memory` and to a box that sends the header; a key without
+  `memory` is not offered the `memory` skill (it lists `stage` only). The image already copies
   the whole folder and `.dockerignore` keeps `packages/cli/skills/*.md`.
 - **Instructions**: a key with `connectors` and `memory` gets `KEY_INSTRUCTIONS` and the sentence
   (994 characters); a key with only `memory` gets one sentence about the memory, then the same one.

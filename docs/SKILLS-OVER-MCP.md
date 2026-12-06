@@ -282,7 +282,7 @@ started, the runner adds no skill root), `/name` in a metro.box chat loads an or
   `skill_file` answers a tool error saying so. Each load is one `skill_uses` row under a reserved id,
   `metro:stage` or `metro:memory` (`builtinSkillId`; a `:` never appears in an 11-character id), at
   revision 1. Organization names were already reserved, so they never collide.
-- **Who gets them**: every access key, and a box's own token only when the request carries
+- **Who gets them**: every access key (`memory` only with the key's `memory` scope, since 2026-12-06), and a box's own token only when the request carries
   `x-metro-skills: builtin`, which the daemon sends on every request from this release on, with
   `x-metro-version` (`askServer`). A beta.355 box sends neither, so it sees its organization skills
   only, exactly as before, and keeps its three native copies until it updates: nothing is listed
