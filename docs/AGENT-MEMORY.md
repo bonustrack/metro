@@ -7,7 +7,8 @@ daemon in the host manager's place, so the same tables serve hosted agents later
 
 ## Decisions (Less, 2026-12-02)
 
-- **Postgres is the single source of truth.** A box holds a read-only copy rebuilt from it.
+- **Postgres is the single source of truth.** A box holds a read-only copy rebuilt from it (until
+  2026-12-06: see The box keeps no copy).
 - **The agent writes through Metro's memory tools**, which save to the database first; a write
   based on an older version is refused. It reads its notes from the local copy with Claude Code's
   own `Read`, `Grep` and `Glob`, so reading stays fast and works offline.
@@ -394,6 +395,19 @@ agent moved to another organization keeps its copy and `moved`, as before.
 - **Kept on every box, and nothing deletes them** (Less, 2026-12-03): `~/.metro/memory-before-move/`
   (Metro's copy of the old folder, 700), the agent's `~/memory-not-moved/`, and an old folder a step 2
   cleanup had not finished.
+
+## The box keeps no copy since 2026-12-06 (step 4 of `docs/MEMORY-OVER-MCP.md`)
+
+The read-only copy, its sync and manifest, `METRO_MEMORY_COPY` and the four tools `memory_write`,
+`memory_edit`, `memory_delete` and `memory_move` are gone from the box: every agent reads and writes
+its memory with the `memory` tool of mcp.metro.box, which the daemon forwards, and the runner takes
+its `# Memory` section from mcp.metro.box (`GET /mcp/memory/prompt`). The daemon removes
+`/var/lib/metro/memory/notes` once no session started with it runs. What stays from steps 2 and 3:
+the import that sets a new box's memory up (now always empty, and the only signed memory request a
+box sends: once enrolled until it works, then once per start), `memory-move.json` and `moved`, the
+hold for an old folder (`OLD_MEMORY_LEFT`, `memoryHeld`), `~/memory-not-moved/`,
+`~/.metro/memory-before-move/`, `autoMemoryEnabled: false` and the routine's cron block. Details:
+What step 4 built in `docs/MEMORY-OVER-MCP.md`.
 
 ## Not covered here
 

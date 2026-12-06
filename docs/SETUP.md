@@ -97,8 +97,8 @@ layout of Instinct (https://supermemory.ai/blog/reverse-engineering-instinct-mem
 `entities/people`, `entities/orgs`, `knowledge/facts`, `knowledge/preferences`,
 `knowledge/decisions`, `comms/phone`, `timeline/daily`, `timeline/weekly`, `workstreams/active`
 and `workstreams/completed`, with `MEMORY.md` as the index. Metro keeps the notes on
-metro.box; the box has a read-only copy (`/var/lib/metro/memory/notes/`) and the agent writes
-through Metro's memory tools (`docs/AGENT-MEMORY.md`). It also sets
+metro.box, and the agent reads and writes them only with Metro's `memory` tool, served by
+mcp.metro.box (`docs/MEMORY-OVER-MCP.md`; the box kept a read-only copy until 2026-12-06). It also sets
 the note format (frontmatter, one subject per file, dated bullets, `[[links]]`), the rules (no
 secrets, nothing from WhatsApp or Telegram feeds, never delete or rewrite a note, the owner's own
 rules win, an index under 200 lines) and the routine. It is one of Metro's own skills, read
