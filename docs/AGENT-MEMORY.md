@@ -118,14 +118,18 @@ and the page (`apps/app/src/components/Memory.tsx`, `components/memory/`). Route
 
 - **The tables are `apps/api`'s**, like skills and chats: only api.metro.box reads them. When memory
   for agents without a server reaches mcp.metro.box, the table definitions move to
-  `packages/connectors` with no migration.
+  `packages/connectors` with no migration. They did on 2026-12-06, with the store and the write core
+  (`@metro-labs/connectors/db/memory-schema`, `db/memory`, `memory-save`), and migration
+  `0046_memory_over_mcp` added each version's writer and `memory_reads` (step 1 of
+  `docs/MEMORY-OVER-MCP.md`).
 - **More columns**: `memory_notes.seq` (from one Postgres sequence, taken under the agent's lock, so
   it only grows and is never reused), `memory_revisions.deleted` (a deletion has no `content` and no
   `sha256`), and `memory_imports` holds the owner, the import answer sealed (it names refused paths)
   and the two counts.
 - **`<note>` in the page routes is the note id**; the list gives each note's id and path.
 - **"Moved" is the import**: until `memory/import` ran, the list answers `moved: false` and every
-  write, from the page or the agent, answers 409. The page needs no `olderThan` gate: it follows
+  write, from the page or the agent, answers 409. An agent without a server has no import and counts
+  as set up from the start (2026-12-06, `memorySetUp`). The page needs no `olderThan` gate: it follows
   `moved`, and only a box on the step 2 release imports.
 - **One note per path, live or deleted.** A write at a deleted note's path is a new version of that
   note. A move is a version (the same text), so the note keeps its history; onto a deleted note's
@@ -385,4 +389,4 @@ agent moved to another organization keeps its copy and `moved`, as before.
 ## Not covered here
 
 - Memory for agents without a server (tools on mcp.metro.box), shared organization memory,
-  search on the server.
+  search on the server: see `docs/MEMORY-OVER-MCP.md`.
