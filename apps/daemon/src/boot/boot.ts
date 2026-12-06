@@ -38,7 +38,7 @@ import { agentUserMissing, claudeHome } from '../agent-user/user.js';
 import { tryPythonCommand } from '../agent-user/python-command.js';
 import { blockImds } from '../metro-user/imds.js';
 import { followRelease } from '../metro-user/root-follow.js';
-import { unwatchSession, watchSession } from '../claude/session.js';
+import { sessionOnThisVersion, unwatchSession, watchSession } from '../claude/session.js';
 import { liveEvents, memoryRoutine, tryClaudeSetup } from '../claude/setup.js';
 import { tryMemoryJob } from '../claude/memory-routine.js';
 import { removeGitHubSkillsLeftovers } from '../claude/github-leftovers.js';
@@ -46,7 +46,7 @@ import { removeSkillsLeftovers } from '../claude/skills-leftovers.js';
 import { claudeDir } from '../claude/files.js';
 import { cliPackageDir, skillsDir } from '../claude/cli-files.js';
 import { startAgentMemory, stopAgentMemory } from '../agent-memory/agent-memory.js';
-import { memoryHome } from '../agent-memory/home.js';
+import { oldCopyHome } from '../agent-memory/old-copy.js';
 import { handleMemoryEndpoint } from '../mcp/memory-endpoint.js';
 import { handleRulesEndpoint } from '../mcp/rules-endpoint.js';
 import { readWorkerParts } from '../claude/worker-files.js';
@@ -265,7 +265,8 @@ function watchAgentMemory(): void {
     agents: agentsDir(),
     claude: claudeDir(),
     home: claudeHome() ?? homedir(),
-    memoryHome: memoryHome(),
+    copyHome: oldCopyHome(),
+    copyUnused: () => sessionOnThisVersion(),
     onMoved: () => {
       announceToolList();
       tryClaudeSetup();

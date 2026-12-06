@@ -4,14 +4,14 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { SKILL_FILE_TOOL, SKILL_TOOL } from '@metro-labs/core/skill-use';
 import { TOOL_CALL, TOOL_SEARCH } from '@metro-labs/http/mcp-server-protocol';
 import { skillTools } from '@metro-labs/http/mcp-server-tools';
-import { connectorTools, SERVER_TOOLS, SKILL_TOOLS } from '../mcp-server/connector-tools.js';
+import { connectorTools, forwardedGroup, forwardedTool, reserveToolNames, SERVER_TOOLS } from '../mcp-server/connector-tools.js';
 import { STATIONS } from '../stations/registry.js';
 import { COMMON_TOOLS, LIST_ACCOUNTS_TOOL } from './tool-schemas.js';
 import { SET_PROFILE_TOOL } from './profile-tool.js';
 import { GET_PROFILE_TOOL } from './profile-lookup.js';
 import { LIST_CHANNELS_TOOL } from './channel-tool.js';
 import type { ToolDef } from './tool-def.js';
-import { MEMORY_TOOL_DEFS, MEMORY_TOOLS, memoryToolsListed } from './memory-tools.js';
+import { OLD_MEMORY_TOOLS } from './forward-tools.js';
 
 const defOf = (tool: StationTool): ToolDef => ({
   name: tool.name,
@@ -30,7 +30,11 @@ const LOCAL_DEFS: ToolDef[] = [
   GET_PROFILE_TOOL,
 ];
 
-export const UNGATED: ReadonlySet<string> = new Set<string>(['list_accounts', 'create_upload', ...SERVER_TOOLS, ...MEMORY_TOOLS]);
+reserveToolNames([...LOCAL_DEFS.map((def) => def.name), ...OLD_MEMORY_TOOLS]);
+
+export const UNGATED: ReadonlySet<string> = new Set<string>(['list_accounts', 'create_upload', ...SERVER_TOOLS]);
+
+export const ungated = (name: string): boolean => UNGATED.has(name) || forwardedTool(name) !== undefined;
 
 function withApproval(def: ToolDef): Record<string, unknown> {
   if (UNGATED.has(def.name)) return def.inputSchema;
@@ -47,13 +51,12 @@ const SERVER_GROUPS: Record<string, Pick<ToolDef, 'group' | 'destructive'>> = {
 
 export const TOOL_DEFS: ToolDef[] = [
   ...LOCAL_DEFS,
-  ...MEMORY_TOOL_DEFS,
   ...[...connectorTools(), ...skillTools([])].map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, ...SERVER_GROUPS[tool.name] })),
 ];
 
 const BY_NAME = new Map(TOOL_DEFS.map((d) => [d.name, d] as const));
 
-export const declaredGroup = (name: string): ToolGroup | undefined => BY_NAME.get(name)?.group;
+export const declaredGroup = (name: string): ToolGroup | undefined => BY_NAME.get(name)?.group ?? forwardedGroup(name)?.group;
 
 export const toolGroupOf = (name: string): ToolGroup => declaredGroup(name) ?? 'write';
 
@@ -67,6 +70,7 @@ export interface PublishedTool {
 }
 
 const ALWAYS_LOADED = new Set(['react', 'typing', 'send', 'reply']);
+const BOX_LOADED: ReadonlySet<string> = new Set([TOOL_SEARCH, TOOL_CALL]);
 const ALWAYS_LOAD = { 'anthropic/alwaysLoad': true };
 
 const annotationsOf = (def: ToolDef): Record<string, unknown> =>
@@ -82,12 +86,9 @@ const published = (def: ToolDef, loaded: boolean): PublishedTool => ({
   ...(loaded ? { _meta: ALWAYS_LOAD } : {}),
 });
 
-export const memoryTools = (): PublishedTool[] => MEMORY_TOOL_DEFS.map((def) => published(def, true));
-
 export const listedTools = (): PublishedTool[] => [
   ...LOCAL_DEFS.map((def) => published(def, ALWAYS_LOADED.has(def.name))),
-  ...(memoryToolsListed() ? memoryTools() : []),
-  ...connectorTools().map((tool) => (SKILL_TOOLS.has(tool.name) ? tool : { ...tool, _meta: ALWAYS_LOAD })),
+  ...connectorTools().map((tool) => (BOX_LOADED.has(tool.name) ? { ...tool, _meta: ALWAYS_LOAD } : tool)),
 ];
 
 const STATION_OF_TOOL = new Map(STATIONS.flatMap((s) => s.tools.map((t) => [t.name, s.name] as const)));

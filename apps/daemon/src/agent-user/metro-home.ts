@@ -1,10 +1,11 @@
-import { chmodSync, lstatSync, readdirSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
 
 const CLI_PREFIX = '.npm-global';
 export const MEMORY_FOLDER = 'memory';
+export const OLD_COPY = 'notes';
 const OPEN_BITS = 0o077;
 
 function entryHolding(home: string, path: string): string | null {
@@ -16,7 +17,7 @@ function entryHolding(home: string, path: string): string | null {
 function sharedEntries(home: string, env: NodeJS.ProcessEnv = process.env): Set<string> {
   const cli = env.METRO_CLI_BIN?.trim() ?? '';
   const holding = cli === '' ? null : entryHolding(home, cli);
-  const open = [CLI_PREFIX, MEMORY_FOLDER];
+  const open = existsSync(join(home, MEMORY_FOLDER, OLD_COPY)) ? [CLI_PREFIX, MEMORY_FOLDER] : [CLI_PREFIX];
   return new Set(holding === null ? open : [...open, holding]);
 }
 

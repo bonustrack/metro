@@ -1,6 +1,6 @@
 import { parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
-import { SKILL_FILE_TOOL, SKILL_TOOL } from '@metro-labs/core/skill-use';
+import { FORWARD_META, SKILL_FILE_TOOL, SKILL_TOOL } from '@metro-labs/core/skill-use';
 import { APPROVAL_ID_RE } from './approval-rules.js';
 import { CHAT_USER_RE } from './chat-ticket.js';
 import { EVENT_ID_RE, EVENT_NAME_RE, SENDER_ID_RE } from './mcp-events.js';
@@ -17,7 +17,7 @@ const MCP_QUERY_MAX = 500;
 export const MCP_APPROVAL_WAIT_MS = 25_000;
 export const TOOL_SEARCH = 'tool_search';
 export const TOOL_CALL = 'tool_call';
-export { SKILL_FILE_TOOL, SKILL_TOOL };
+export { FORWARD_META, SKILL_FILE_TOOL, SKILL_TOOL };
 export const TOOL_CALL_EXAMPLE = '{"calls":[{"tool":"notion.search","arguments":{"query":"roadmap"}}]}';
 
 const EXPECTED = ` Expected: ${TOOL_CALL_EXAMPLE}, with names as tool_search returns them.`;
@@ -30,7 +30,6 @@ export const BOX_MEMORY_HEADER = 'x-metro-memory';
 export const MEMORY_TOOL_SIGNAL = 'tool';
 export const MEMORY_TOOL = 'memory';
 export const MEMORY_METHOD = 'metro/memory';
-export const FORWARD_META = 'box.metro/forward';
 export const MEMORY_WRITER_META = 'box.metro/writer';
 export const MCP_CHAT_META = 'box.metro/chat';
 export const MCP_APPROVALS_META = 'box.metro/approvals';

@@ -17,14 +17,12 @@ import { inSessionScope } from './memory.js';
 import { runningAsRoot } from '../metro-user/privilege.js';
 import { AgentTimeout, runCommand, type RunLimits } from '../agent-user/agent-async.js';
 import { agentUser, agentUserMissing, agentViewDir, asAgent, asAgentSession, claudeHome, tmuxBin, tmuxMissing } from '../agent-user/user.js';
-import { memoryCopyEnv } from '../agent-memory/agent-memory.js';
 
 function sessionEnv(): Record<string, string> {
   const user = agentUser();
-  const memory = memoryCopyEnv();
-  if (user === null) return memory;
+  if (user === null) return {};
   const port = process.env.METRO_WEBHOOK_PORT?.trim() ?? '';
-  return { METRO_AGENTS_DIR: agentViewDir(user), ...(port === '' ? {} : { METRO_WEBHOOK_PORT: port }), ...memory };
+  return { METRO_AGENTS_DIR: agentViewDir(user), ...(port === '' ? {} : { METRO_WEBHOOK_PORT: port }) };
 }
 
 const SESSION_NAME = 'metro';
@@ -239,6 +237,11 @@ export const stopSession = (deps: SessionDeps = {}, cancelActive = false): Promi
 export const runnerAlive = (deps: SessionDeps = {}): boolean => sdkAlive(readAgentActivity(sessionHome(deps)));
 
 export const sessionLive = async (deps: SessionDeps = {}): Promise<boolean> => (await sessionRunning(deps)) || runnerAlive(deps);
+
+export async function sessionOnThisVersion(deps: SessionDeps = {}): Promise<boolean> {
+  if (await sessionRunning(deps)) return startedVersion(deps.agents ?? agentsDir()) === (deps.version ?? METRO_VERSION);
+  return !runnerAlive(deps);
+}
 
 export async function sessionSnapshot(deps: SessionDeps = {}): Promise<SessionSnapshot> {
   const activity = readAgentActivity(sessionHome(deps));

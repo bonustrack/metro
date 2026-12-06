@@ -38,13 +38,13 @@ import {
 } from './request-identity.js';
 import { str } from '@metro-labs/core/str';
 import { channelArgsError, channelScopeDenied, dispatchListChannels } from './channel-tool.js';
-import { callConnectorTool, connectorToolsVersion, errorResult, SERVER_TOOLS, servedTool, SKILL_TOOLS, type ConnectorResult } from '../mcp-server/connector-tools.js';
+import { callConnectorTool, connectorToolsVersion, errorResult, forwardedTool, SERVER_TOOLS, servedTool, SKILL_TOOLS, type ConnectorResult } from '../mcp-server/connector-tools.js';
 import { skillUseMeta, skillUseOf } from '@metro-labs/core/skill-use';
 import { markChatCalls } from '../mcp-server/chat-marks.js';
 import { chatCallAskers, toolUseOf } from '../mcp-server/chat-askers.js';
 import { connectorCallAnswered } from './server-approvals.js';
 import { chatCallMeta, TOOL_CALL } from '@metro-labs/http/mcp-server-protocol';
-import { callMemoryTool, MEMORY_TOOLS, memoryToolsListed } from './memory-tools.js';
+import { callThread, forwardCall, OLD_MEMORY_TOOL, OLD_MEMORY_TOOLS } from './forward-tools.js';
 
 interface CallRequest {
   params: { name: string; arguments?: Record<string, unknown>; _meta?: unknown };
@@ -77,7 +77,7 @@ export const toolList = (): { tools: PublishedTool[] } => ({ tools: listedTools(
 let schemaSignature: { version: string; value: string } | undefined;
 
 export const toolSchemaSignature = (): string => {
-  const version = `${String(connectorToolsVersion())}:${String(memoryToolsListed())}`;
+  const version = String(connectorToolsVersion());
   if (schemaSignature?.version !== version)
     schemaSignature = { version, value: createHash('sha256').update(JSON.stringify(toolList())).digest('hex').slice(0, 16) };
   return schemaSignature.value;
@@ -225,10 +225,10 @@ export async function callToolHandler(
   return result;
 }
 
-function memoryToolHandler(req: { params: { name: string; arguments?: Record<string, unknown> } }): Promise<ToolResult> {
+function forwardedToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ConnectorResult> {
   const args = req.params.arguments ?? {};
   settlePromptsFor(req.params.name, args);
-  return callMemoryTool(req.params.name, args, 'agent');
+  return forwardCall(req.params.name, args, { thread: callThread(req.params, hooks.chat === true) });
 }
 
 async function chatConnectorCall(req: CallRequest, args: Record<string, unknown>): Promise<ConnectorResult> {
@@ -248,9 +248,8 @@ async function sessionConnectorCall(args: Record<string, unknown>): Promise<Conn
 function skillToolCall(req: CallRequest, args: Record<string, unknown>, hooks: ToolHooks): Promise<ConnectorResult> {
   const name = req.params.name;
   if (!servedTool(name)) return Promise.resolve(errorResult(`unknown tool: ${name}`));
-  const use = skillUseOf(req.params);
-  const thread = hooks.chat === true ? 'chat' : use.thread === 'chat' ? null : use.thread;
-  return callConnectorTool(name, args, {}, skillUseMeta({ thread, by: use.by }));
+  const { by } = skillUseOf(req.params);
+  return callConnectorTool(name, args, {}, skillUseMeta({ thread: callThread(req.params, hooks.chat === true), by }));
 }
 
 function connectorToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ConnectorResult> {
@@ -290,8 +289,10 @@ export function registerToolHandlers(
       notice?.deliver(() =>
         extra.sendNotification({ method: TOOL_LIST_CHANGED }),
       );
-      if (MEMORY_TOOLS.has(req.params.name)) return memoryToolHandler(req);
-      return SERVER_TOOLS.has(req.params.name) ? connectorToolHandler(req, hooks) : callToolHandler(req, hooks);
+      const name = req.params.name;
+      if (OLD_MEMORY_TOOLS.has(name)) return Promise.resolve(errorResult(OLD_MEMORY_TOOL));
+      if (SERVER_TOOLS.has(name)) return connectorToolHandler(req, hooks);
+      return forwardedTool(name) === undefined ? callToolHandler(req, hooks) : forwardedToolHandler(req, hooks);
     }) as Parameters<typeof server.setRequestHandler>[1],
   );
 }

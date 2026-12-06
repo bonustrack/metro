@@ -7,7 +7,7 @@ import { askOwner } from './channel-asks.js';
 import { errResult } from './ctx.js';
 import { profileScopeLine } from './profile-lookup.js';
 import { stationOfAccount } from './read-tool.js';
-import { stationForTool, toolGroupOf, UNGATED } from './tool-catalog.js';
+import { stationForTool, toolGroupOf, ungated } from './tool-catalog.js';
 
 type ChannelTarget = Extract<PolicyTarget, { kind: 'channel' }>;
 
@@ -19,7 +19,7 @@ function fromLine(line: string, named = ''): ChannelTarget[] {
 }
 
 function channelTargets(name: string, a: Record<string, unknown>): ChannelTarget[] {
-  if (UNGATED.has(name)) return [];
+  if (ungated(name)) return [];
   if (name === 'get_profile') {
     const line = profileScopeLine(a);
     return line === undefined ? [] : fromLine(line);

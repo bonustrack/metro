@@ -4,6 +4,7 @@ export const SKILL_TOOL = 'skill';
 export const SKILL_FILE_TOOL = 'skill_file';
 export const SKILL_THREAD_META = 'box.metro/thread';
 export const SKILL_BY_META = 'box.metro/by';
+export const FORWARD_META = 'box.metro/forward';
 export const MCP_DESCRIPTION_MAX = 10_000;
 
 export type SkillThread = 'main' | 'worker' | 'chat';

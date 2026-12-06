@@ -5,8 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { log } from '@metro-labs/core/log';
 import { METRO_VERSION } from '@metro-labs/core/version';
+import { mcpServerTools, memoryTool } from '@metro-labs/http/mcp-server-tools';
 import { setKeyMap } from '../src/agents/keys.ts';
-import { servedRules } from '../src/mcp-server/rules.ts';
+import { refreshConnectorTools } from '../src/mcp-server/connector-tools.ts';
+import { servedMemory, servedRules } from '../src/mcp-server/rules.ts';
+import { OLD_MEMORY_TOOL } from '../src/mcp/forward-tools.ts';
 import { handleMemoryEndpoint } from '../src/mcp/memory-endpoint.ts';
 import { handleRulesEndpoint, metroRules, type RulesDeps } from '../src/mcp/rules-endpoint.ts';
 
@@ -81,11 +84,12 @@ afterAll(async () => {
 });
 
 describe('the metro rules from mcp.metro.box', () => {
-  test('are asked with metro/rules, and every request says the version and that the box takes built-in skills', async () => {
+  test('are asked with metro/rules, and every request says the version, that the box takes built-in skills and that it forwards the memory tool', async () => {
     expect(await servedRules(fakeDeps)).toEqual({ ok: true, rules: RULES });
     expect(seen.map((one) => one.method)).toEqual(['metro/rules']);
     expect(seen[0]?.headers['x-metro-version']).toBe(METRO_VERSION);
     expect(seen[0]?.headers['x-metro-skills']).toBe('builtin');
+    expect(seen[0]?.headers['x-metro-memory']).toBe('tool');
   });
 
   test('an empty, refused or missing answer says why, and nothing set up says so too', async () => {
@@ -150,5 +154,86 @@ describe('the memory routine endpoint', () => {
       if (saved.url === undefined) delete process.env.METRO_MCP_SERVER_URL;
       else process.env.METRO_MCP_SERVER_URL = saved.url;
     }
+  });
+});
+
+const SECTION = '# Memory\nMetro keeps your long-term memory on metro.box.\n<memory-index>\n- [Tea](knowledge/facts/tea.md)\n</memory-index>';
+
+async function withServer<T>(run: () => Promise<T>): Promise<T> {
+  const saved = { dir: process.env.METRO_AGENTS_DIR, url: process.env.METRO_MCP_SERVER_URL };
+  process.env.METRO_AGENTS_DIR = dir;
+  process.env.METRO_MCP_SERVER_URL = mcpUrl;
+  writeFileSync(join(dir, 'mcp-token'), `${TOKEN}\n`);
+  try {
+    return await run();
+  } finally {
+    if (saved.dir === undefined) delete process.env.METRO_AGENTS_DIR;
+    else process.env.METRO_AGENTS_DIR = saved.dir;
+    if (saved.url === undefined) delete process.env.METRO_MCP_SERVER_URL;
+    else process.env.METRO_MCP_SERVER_URL = saved.url;
+  }
+}
+
+const routine = async (id: number, method: string, params: Record<string, unknown> = {}): Promise<{ result: Record<string, unknown> }> => {
+  const res = await fetch(`${base}/mcp/memory`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
+  });
+  return (await res.json()) as { result: Record<string, unknown> };
+};
+
+describe('the memory section from mcp.metro.box', () => {
+  test('is asked with metro/memory, and says why when there is none', async () => {
+    answer = () => ({ result: { section: SECTION } });
+    expect(await servedMemory(fakeDeps)).toEqual({ ok: true, section: SECTION });
+    expect(seen.map((one) => one.method)).toEqual(['metro/memory']);
+    answer = () => ({ error: { code: -32601, message: 'Method not found: metro/memory' } });
+    expect(await servedMemory(fakeDeps)).toEqual({ ok: false, reason: 'mcp.metro.box refused: Method not found: metro/memory' });
+    answer = () => ({ result: {} });
+    expect(await servedMemory(fakeDeps)).toEqual({ ok: false, reason: 'mcp.metro.box answered no memory section' });
+  });
+
+  test('GET /mcp/memory/prompt answers it to the agent key only, never through the proxy, and 503 when mcp.metro.box has none', async () => {
+    await withServer(async () => {
+      answer = () => ({ result: { section: SECTION } });
+      expect((await fetch(`${base}/mcp/memory/prompt`)).status).toBe(401);
+      expect((await fetch(`${base}/mcp/memory/prompt`, { headers: { authorization: `Bearer ${KEY}`, 'x-forwarded-for': '1.2.3.4', 'x-forwarded-host': 'box.ts.net' } })).status).toBe(401);
+      expect((await fetch(`${base}/mcp/memory/prompt`, { method: 'POST', headers: { authorization: `Bearer ${KEY}` } })).status).toBe(405);
+      const res = await fetch(`${base}/mcp/memory/prompt`, { headers: { authorization: `Bearer ${KEY}` } });
+      expect(await res.json()).toEqual({ section: SECTION });
+      expect(seen.at(-1)?.headers['x-metro-memory']).toBe('tool');
+      answer = () => ({ error: { code: -32000, message: 'down' } });
+      const down = await fetch(`${base}/mcp/memory/prompt`, { headers: { authorization: `Bearer ${KEY}` } });
+      expect(down.status).toBe(503);
+    });
+  });
+});
+
+describe('the memory routine endpoint and the memory tool', () => {
+  test('lists only memory while mcp.metro.box marks it, forwards it as the routine with no thread, and refuses any other tool', async () => {
+    await withServer(async () => {
+      answer = (method) => (method === 'tools/list' ? { result: { tools: [...mcpServerTools(null), memoryTool()] } } : { result: { content: [{ type: 'text', text: 'Successfully renamed /memories/a.md to /memories/b.md' }] } });
+      await refreshConnectorTools(fakeDeps);
+      const list = await routine(1, 'tools/list');
+      expect((list.result.tools as { name: string }[]).map((tool) => tool.name)).toEqual(['memory']);
+      const renamed = await routine(2, 'tools/call', { name: 'memory', arguments: { command: 'rename', old_path: '/memories/a.md', new_path: '/memories/b.md' }, _meta: { 'box.metro/thread': 'main' } });
+      expect(renamed.result).toEqual({ content: [{ type: 'text', text: 'Successfully renamed /memories/a.md to /memories/b.md' }] });
+      expect(seen.at(-1)?.params).toEqual({ name: 'memory', arguments: { command: 'rename', old_path: '/memories/a.md', new_path: '/memories/b.md' }, _meta: { 'box.metro/writer': 'routine' } });
+      const before = seen.length;
+      expect((await routine(3, 'tools/call', { name: 'send', arguments: { line: 'x', text: 'y' } })).result).toMatchObject({ isError: true, content: [{ text: 'unknown tool: send' }] });
+      expect((await routine(4, 'tools/call', { name: 'memory_write', arguments: { path: 'a.md', text: 'x' } })).result).toMatchObject({ isError: true, content: [{ text: OLD_MEMORY_TOOL }] });
+      expect(seen.length).toBe(before);
+      answer = (method) => (method === 'tools/list' ? { result: { tools: mcpServerTools(null) } } : { result: { content: [] } });
+      await refreshConnectorTools(fakeDeps);
+      expect((await routine(5, 'tools/list')).result).toEqual({ tools: [] });
+      expect((await routine(6, 'tools/call', { name: 'memory', arguments: { command: 'view', path: '/memories' } })).result).toMatchObject({ isError: true, content: [{ text: 'unknown tool: memory' }] });
+    });
+  });
+
+  test('the state says whether Metro set the memory up, and never names a folder any more', async () => {
+    const state = await fetch(`${base}/mcp/memory/state`, { headers: { authorization: `Bearer ${KEY}` } });
+    expect(await state.json()).toEqual({ moved: false, dir: null });
+    expect((await fetch(`${base}/mcp/memory/state`, { headers: { authorization: `Bearer ${KEY}`, 'x-forwarded-for': '1.2.3.4', 'x-forwarded-host': 'box.ts.net' } })).status).toBe(401);
   });
 });
