@@ -133,8 +133,6 @@ const first = settings?.[0];
 if (first !== undefined)
   await ok('saveClaudeSettings', () => claude.saveClaudeSettings(first.id, first.text === '' ? '{}' : first.text, first.modifiedAt));
 
-await ok('fetchClaudeSkills', () => claude.fetchClaudeSkills());
-
 const project = '-compat';
 const sid = '11111111-2222-3333-4444-555555555555';
 const line = { type: 'user', cwd: '/compat', message: { role: 'user', content: 'hi' }, uuid: 'u1', timestamp: '2026-09-01T00:00:00Z' };

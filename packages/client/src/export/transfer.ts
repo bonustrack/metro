@@ -1,8 +1,7 @@
 import { isRecord, recordOf } from '../read.js';
 import { type ClaudeProject, fetchClaudeProjects, fetchClaudeSessions, fetchMemoryProject, fetchSessionFile, saveSessionFile } from '../api/claude.js';
 import { fetchBundle, restoreBundle } from '../api/bundle.js';
-import type { RefusedSkill } from '../api/box-skills.js';
-import { applyOrgSkills, gatherOrgSkills } from './org-skills.js';
+import { applyOrgSkills, gatherOrgSkills, type RefusedSkill } from './org-skills.js';
 import { gatherAgentMemory, landAgentMemory, type RefusedNote } from './agent-memory.js';
 import type { PackedChannel, PackedSession, Payload, Section } from './pack.js';
 

@@ -1,10 +1,6 @@
-import { Fragment, type ReactNode, useState } from 'react';
-import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { Button } from '@stage-labs/kit/react-native/button';
+import type { ReactNode } from 'react';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { syncBoxSkills, type SkillListing } from '@metro-labs/client/api/claude';
 import { metroSkillsFor } from '@metro-labs/client/api/metro-skills';
-import type { SkillMove } from '@metro-labs/client/api/box-skills';
 import type { SkillRow } from '@metro-labs/client/api/org-skills';
 import { routeHash } from '@metro-labs/client/route';
 import { Icon } from '../Icon.js';
@@ -16,9 +12,9 @@ import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { FileMark, SkillMark } from './SkillMark.js';
 import { isSkillAdmin } from './SkillList.js';
-import { givenLine, serverFactsOf, serverWords, SHADOWED_LINE, type ServerFacts } from '../../lib/agent-skills.js';
-import { refreshSkillList, useAgentSkillsQuery } from '../../lib/org-skill-queries.js';
-import { queryError, refreshClaudeSkills, useClaudeSkillsQuery } from '../../lib/queries.js';
+import { useAgentSkillsQuery } from '../../lib/org-skill-queries.js';
+import { queryError } from '../../lib/queries.js';
+import { skillLine } from '../../lib/skill-words.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
 const GIVEN = 'Skills';
@@ -26,16 +22,9 @@ const SERVER = 'Server';
 const METRO = 'From Metro';
 const NONE = 'This agent has no skills from the organization yet.';
 const MEMBER_NOTE = 'Only an admin of the organization gives skills to agents.';
-const SERVER_NOTE = 'The server checks for changes about once a minute and loads them between tasks.';
+const THROUGH_METRO = 'The agent loads these skills from Metro when it needs one';
 const THROUGH_NOTE = 'A change applies the next time the agent loads the skill, and a new skill reaches its list within 5 minutes.';
 const METRO_NOTE = "Metro's own skills are read only. Every agent has stage and memory; the metro rules are for an agent with a server.";
-
-type Facts = ServerFacts | null | 'pending';
-
-const factsOf = (listing: UseQueryResult<SkillListing>): Facts => {
-  if (listing.data !== undefined) return serverFactsOf(listing.data);
-  return listing.error === null ? 'pending' : null;
-};
 
 function GiveRow(): ReactNode {
   const palette = useKitPalette();
@@ -46,16 +35,11 @@ function givenNote(rows: readonly SkillRow[], admin: boolean): string | undefine
   return [rows.length === 0 ? NONE : null, admin ? null : MEMBER_NOTE].filter((part) => part !== null).join(' ') || undefined;
 }
 
-function GivenRow({ skill, facts }: { skill: SkillRow; facts: ServerFacts | null }): ReactNode {
-  const line = givenLine(skill, facts);
-  return <Item title={skill.name} subtitle={line} subtitleTone={line === SHADOWED_LINE ? 'danger' : 'secondary'} leading={<SkillMark skill={skill} />} href={routeHash({ kind: 'org-skill', id: skill.id })} />;
-}
-
-function GivenGroup({ agent, facts }: { agent: string; facts: Facts }): ReactNode {
+function GivenGroup({ agent }: { agent: string }): ReactNode {
   const given = useAgentSkillsQuery(agent);
   const admin = isSkillAdmin();
   if (given.data === undefined && given.error !== null) return <ErrorState title="Could not load this agent's skills" text={queryError(given.error, 'Metro did not answer.')} onRetry={given.refetch} />;
-  if (given.data === undefined || facts === 'pending')
+  if (given.data === undefined)
     return (
       <Group label={GIVEN}>
         <RowsSkeleton rows={2} trailing={false} />
@@ -63,65 +47,20 @@ function GivenGroup({ agent, facts }: { agent: string; facts: Facts }): ReactNod
     );
   return (
     <Group label={GIVEN} note={givenNote(given.data, admin)}>
-      {given.data.map((skill) => <GivenRow key={skill.id} skill={skill} facts={facts} />)}
+      {given.data.map((skill) => (
+        <Item key={skill.id} title={skill.name} subtitle={skillLine(skill)} leading={<SkillMark skill={skill} />} href={routeHash({ kind: 'org-skill', id: skill.id })} />
+      ))}
       {admin ? <GiveRow /> : null}
     </Group>
   );
 }
 
-function useSyncNow(): { busy: boolean; error: string | null; run: () => void } {
-  const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const run = (): void => {
-    setBusy(true);
-    setError(null);
-    syncBoxSkills()
-      .then(() => Promise.all([refreshClaudeSkills(client), refreshSkillList(client)]))
-      .catch((err: unknown) => {
-        setError(queryError(err, 'The server could not sync its skills.'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
-  };
-  return { busy, error, run };
-}
-
-function NotMoved({ move }: { move: SkillMove | null }): ReactNode {
+function ServerGroup(): ReactNode {
   return (
-    <Fragment>
-      {(move?.refused ?? []).map((skill) => (
-        <Item key={skill.name} title={skill.name} subtitle={`Not moved to the organization: ${skill.reason}`} subtitleTone="danger" chevron={false} />
-      ))}
-    </Fragment>
-  );
-}
-
-function SyncState({ listing, given }: { listing: SkillListing; given: readonly SkillRow[] | undefined }): ReactNode {
-  const admin = isSkillAdmin();
-  const sync = useSyncNow();
-  const words = serverWords(listing, given);
-  const button = admin && listing.org !== null ? <Button size="sm" color="secondary" label="Sync now" loading={sync.busy} disabled={sync.busy} onPress={sync.run} /> : undefined;
-  const note = listing.throughMetro ? THROUGH_NOTE : listing.org === null ? undefined : SERVER_NOTE;
-  return (
-    <Group label={SERVER} note={note} error={sync.error}>
-      <Item title={words.title} danger={words.bad} subtitle={words.detail ?? undefined} chevron={false} trailing={button} />
-      <NotMoved move={listing.org?.imported ?? null} />
+    <Group label={SERVER} note={THROUGH_NOTE}>
+      <Item title={THROUGH_METRO} chevron={false} />
     </Group>
   );
-}
-
-function ServerGroup({ agent, listing }: { agent: string; listing: UseQueryResult<SkillListing> }): ReactNode {
-  const given = useAgentSkillsQuery(agent);
-  if (listing.data === undefined && listing.error !== null) return <ErrorState title="Could not read the skills on the server" text={queryError(listing.error, 'The agent did not answer.')} onRetry={listing.refetch} />;
-  if (listing.data === undefined || given.isPending)
-    return (
-      <Group label={SERVER}>
-        <RowsSkeleton rows={1} trailing={isSkillAdmin()} />
-      </Group>
-    );
-  return <SyncState listing={listing.data} given={given.data} />;
 }
 
 function MetroGroup({ server }: { server: boolean }): ReactNode {
@@ -135,12 +74,11 @@ function MetroGroup({ server }: { server: boolean }): ReactNode {
 }
 
 export function BoxSkills({ agent }: { agent: string }): ReactNode {
-  const listing = useClaudeSkillsQuery();
   useDocumentTitle('Skills');
   return (
     <Groups>
-      <GivenGroup agent={agent} facts={factsOf(listing)} />
-      <ServerGroup agent={agent} listing={listing} />
+      <GivenGroup agent={agent} />
+      <ServerGroup />
       <MetroGroup server />
     </Groups>
   );
@@ -151,7 +89,7 @@ export function RemoteSkillsPage({ agent }: { agent: string }): ReactNode {
   return (
     <AgentDeepPage project={agent} tab="home" trail={[{ label: 'Skills' }]} title="Skills" subtitle="The skills this agent has.">
       <Groups>
-        <GivenGroup agent={agent} facts={null} />
+        <GivenGroup agent={agent} />
         <MetroGroup server={false} />
       </Groups>
     </AgentDeepPage>

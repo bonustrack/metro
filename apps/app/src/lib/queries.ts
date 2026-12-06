@@ -16,12 +16,10 @@ import {
   fetchClaudeProjects,
   fetchClaudeSessions,
   fetchClaudeSettings,
-  fetchClaudeSkills,
   deleteClaudeSession,
   type ClaudeProject,
   type ClaudeSession,
   type ClaudeSettingsFile,
-  type SkillListing,
 } from '@metro-labs/client/api/claude';
 import { fetchClaudeSession, fetchClaudeSetup, type ClaudeSessionStatus, type ClaudeSetup } from '@metro-labs/client/api/claude-box';
 import { fetchMode, type ModeInfo } from '@metro-labs/client/api/mode';
@@ -61,7 +59,6 @@ type BoxName =
   | 'claude-projects'
   | 'claude-sessions'
   | 'claude-settings'
-  | 'claude-skills'
   | 'claude-skill'
   | 'tool-call'
   | 'model'
@@ -323,12 +320,6 @@ export async function removeClaudeSession(client: QueryClient, project: string, 
 
 export const useClaudeSettingsQuery = (): UseQueryResult<ClaudeSettingsFile[]> =>
   useBoxQuery('claude-settings', fetchClaudeSettings, { staleTime: 30_000 });
-
-export const useClaudeSkillsQuery = (): UseQueryResult<SkillListing> => useBoxQuery('claude-skills', fetchClaudeSkills, { refetchInterval: LIVE_MS });
-
-export async function refreshClaudeSkills(client: QueryClient): Promise<void> {
-  await refresh(client, 'claude-skills');
-}
 
 export function refreshAgents(client: QueryClient): void {
   refreshQuietly(client, ['stations']);

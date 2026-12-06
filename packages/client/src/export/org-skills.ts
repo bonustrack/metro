@@ -1,4 +1,3 @@
-import type { RefusedSkill } from '../api/box-skills.js';
 import { ForbiddenError, HttpError } from '../api/client.js';
 import {
   createOrgSkill,
@@ -24,6 +23,11 @@ const MB = 1024 * 1024;
 const INLINE_LIMIT = MB;
 const INLINE_BUDGET = 8 * MB;
 const ADMIN_ONLY = 'Only an admin of the organization can import skills.';
+
+export interface RefusedSkill {
+  name: string;
+  reason: string;
+}
 
 export interface SkillsLanded {
   written: number;
