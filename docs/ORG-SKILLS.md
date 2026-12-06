@@ -105,7 +105,8 @@ core:
     `DELETE /<id>` removes the source and its skills and answers `{ok: true}`.
   - Errors: `{error}` with 400 (a check failed, in plain words), 403 (not an admin), 404, 409
     (stale `revision`, or a name taken), 413 (a file or a limit too large).
-- Box routes, signed `MetroAgent` requests (`AgentAuth.accept`, like `POST /api/agents/models`):
+- Box routes, signed `MetroAgent` requests (`AgentAuth.accept`, like `POST /api/agents/models`; both gone
+  since 2026-12-06, step 4 of `docs/SKILLS-OVER-MCP.md`):
   - `POST /api/agents/skills {have}`: the agent's skill set. `have` is the sha256 of the set the
     box holds; the same set answers `{same: true}`, else the whole set (names, descriptions,
     revisions, files with contents). Never another agent's skill.
@@ -144,7 +145,9 @@ core:
 
 **Since 2026-12-05 boxes load organization skills from mcp.metro.box instead** (step 3 of
 `docs/SKILLS-OVER-MCP.md`): `OrgSkills` is no longer started, nothing below is fetched or staged,
-and the runner adds no skill root. What follows is how step 2 worked.
+and the runner adds no skill root. On 2026-12-06 (step 4) the code below was deleted, and every
+boot removes the folders and files it left (`claude/skills-leftovers.ts`, `docs/rules/BOX-USERS.md`).
+What follows is how step 2 worked.
 
 - **`OrgSkills` in the daemon** (`apps/daemon/src/claude/org-skills.ts`, the shape of
   `OrgModels`): at boot, every 60 s and on the page's Sync, while enrolled with the box's owner.
@@ -163,6 +166,8 @@ and the runner adds no skill root. What follows is how step 2 worked.
 
 ## Moving the existing skills (automatic)
 
+**Gone since 2026-12-06** (step 4 of `docs/SKILLS-OVER-MCP.md`): the delivery and the one-time import were deleted on the box and on api.metro.box; the `skill_imports` table stays, unused. What follows is the record of how they worked.
+
 1. A box on the new version sends its own skills (every folder in `~/.claude/skills` but the
    three of Metro, all files within the limits) and its GitHub source (repository, ref, folder,
    token) once, to `POST /api/agents/skills/import`. A marker in Metro's folder
@@ -176,6 +181,8 @@ and the runner adds no skill root. What follows is how step 2 worked.
    `~/.claude/metro-github`). Nothing is removed before the replacement is loaded.
 
 ## Step 2 contract (2026-12-02)
+
+**Gone since 2026-12-06** (step 4 of `docs/SKILLS-OVER-MCP.md`): the delivery and the one-time import were deleted on the box and on api.metro.box; the `skill_imports` table stays, unused. What follows is the record of how they worked.
 
 - **`POST /api/agents/skills {have}`** (signed, `MetroAgent`): `have` is the box's set hash or
   null. Answers `{same: true}` when it equals the agent's current set, else `{set, skills:
@@ -207,6 +214,8 @@ and the runner adds no skill root. What follows is how step 2 worked.
 - **The page** gates all of this on `ORG_SKILLS_SINCE = '0.1.0-beta.346'`.
 
 ## What step 2 built, and where it differs from the contract (2026-12-02)
+
+**Gone since 2026-12-06** (step 4 of `docs/SKILLS-OVER-MCP.md`): the delivery and the one-time import were deleted on the box and on api.metro.box; the `skill_imports` table stays, unused. What follows is the record of how they worked.
 
 Built: `POST /api/agents/skills` and `POST /api/agents/skills/import` (`apps/api/src/skills/agent-api.ts`,
 `deliver.ts`, `import.ts`, `import-source.ts`, migration `0039_skill_imports`), the box's `OrgSkills`
@@ -337,7 +346,8 @@ Labs was deleted (Less: "Build a copy ... like connectors have, all at once").
    section. Boxes are not touched; nothing reaches them yet.
 2. **Delivery and import** (a box release): `OrgSkills`, the Metro-owned folder, the runner's
    new directory, the one-time import and the removal of the box copies. Built on 2026-12-02 (see What
-   step 2 built); the page is built separately against the same contract.
+   step 2 built); the page is built separately against the same contract. Replaced by mcp.metro.box's
+   `skill` tool on 2026-12-05 and deleted on 2026-12-06 (steps 3 and 4 of `docs/SKILLS-OVER-MCP.md`).
 3. **Cleanup**, once every box runs step 2: the box's skills API (`/api/claude/skills…`,
    `/api/claude/skill-source`), the box's GitHub sync, the agent page's skill editor, the
    `metro-github` folder logic. Done on 2026-12-02, see What step 3 removed.

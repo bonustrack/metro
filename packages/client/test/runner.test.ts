@@ -48,8 +48,8 @@ describe('the Harness setup of an older daemon', () => {
 });
 
 describe("Metro's own skills in the Harness setup", () => {
-  test('a daemon that gives them through Metro has every one in place, and an older one says which files it wrote', () => {
-    expect(toClaudeSetup({ privacy: true, metroSkills: 'mcp' })).toMatchObject({ skill: true, stage: true, memory: true });
-    expect(toClaudeSetup({ privacy: true, skill: false, stage: false, memory: true })).toMatchObject({ skill: false, stage: false, memory: true });
+  test('are not read: every box loads them through Metro, so nothing is left to write', () => {
+    const setup = toClaudeSetup({ privacy: true, metroSkills: 'mcp', skill: false, stage: false, memory: false });
+    for (const field of ['metroSkills', 'skill', 'stage', 'memory']) expect(setup).not.toHaveProperty(field);
   });
 });

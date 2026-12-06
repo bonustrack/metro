@@ -14,10 +14,8 @@ once. Connectors are now two tools of the metro MCP server.
 | Piece | Applied by | Where it lands |
 | --- | --- | --- |
 | Orchestrator-only guard on the main thread | the daemon, at boot: a `PreToolUse` hook running the CLI's `hooks/guard.mjs` | `~/.claude/settings.json`, so every Claude Code session of the agent |
-| Standing rules loaded at session start | the daemon, at boot: a `SessionStart` hook running the CLI's `hooks/session-start.mjs` | `~/.claude/settings.json`; the text is read from the `metro` skill |
-| The `metro` skill | the daemon, at boot, from the CLI's `skills/METRO.md` | `~/.claude/skills/metro/SKILL.md`, shown read only on the agent's Skills page |
-| The `stage` skill | the daemon, at boot, from the CLI's `skills/STAGE.md` | `~/.claude/skills/stage/SKILL.md`, shown read only on the agent's Skills page |
-| The `memory` skill | the daemon, at boot, from the CLI's `skills/MEMORY.md` | `~/.claude/skills/memory/SKILL.md`, shown read only on the agent's Skills page |
+| Standing rules | `metro agent`, at every start, from the daemon's `GET /mcp/rules` (mcp.metro.box's text, else the CLI's `skills/METRO.md`) | the session's system prompt; a Claude Code started by hand as the agent gets the CLI's copy from a `SessionStart` hook (`hooks/session-start.mjs`) in `~/.claude/settings.json` |
+| The `stage` and `memory` skills | mcp.metro.box, from the CLI's `skills/STAGE.md` and `skills/MEMORY.md` | loaded with the metro tool `skill` when the agent needs one, shown read only on the agent's Skills page |
 | The daily memory routine | the daemon, at boot, switchable on the Harness page | the agent's crontab, shown as `memory-routine` on the Scheduled page |
 | The `worker` subagent | the daemon, at boot | `~/.claude/agents/worker.md` |
 | Privacy settings | the daemon, at boot, switchable on the Harness page | `~/.claude/settings.json` |
@@ -25,8 +23,9 @@ once. Connectors are now two tools of the metro MCP server.
 | The metro MCP server (with the connector tools `tool_search` and `tool_call`), chat messages, the model route | `metro agent`, at every start | the session only |
 | The session itself | the daemon, running `metro agent` in a tmux session named `metro` | the Terminal tab |
 
-The hooks and the skills ship inside the CLI package, and the hook entries point at the
-installed CLI, so all of this moves with `metro update`. A box needs nothing but `metro service install`, and a box
+The hooks ship inside the CLI package, and the hook entries point at the installed CLI, so
+they move with `metro update`. Metro's own rules and skills ship there too, and mcp.metro.box
+serves them (`docs/SKILLS-OVER-MCP.md`). A box needs nothing but `metro service install`, and a box
 launched from metro.box needs nothing at all.
 
 ## Orchestrator-only main thread
@@ -76,27 +75,24 @@ copy edited on the box is never touched, so edits stick.
 
 ### The standing rules
 
-`~/.claude/skills/metro/SKILL.md` holds the rules: read `addressed` before
-answering, react first, delegate everything that is work, never wait on the terminal, report
-like a relay, keep going. The daemon writes it from the copy the CLI carries, and the
-`SessionStart` hook loads its body into every session, so the agent does not have to
-invoke the skill. Edit the file on the box (as the agent) to change the rules there; the page
-shows it read only since its skill editor went on 2026-12-02 (`docs/ORG-SKILLS.md`, step 3). An
-edited copy is never replaced by an update. The CLI's copy is only the fallback when the file is gone.
-Until 2026-10-01 the skill was called `metro-orchestrator`; the daemon moves that folder to
-`metro` at boot and keeps any edits.
+The rules (the CLI's `skills/METRO.md`): read `addressed` before answering, react first,
+delegate everything that is work, never wait on the terminal, report like a relay, keep going.
+mcp.metro.box serves them (`metro/rules`), and `metro agent` puts them in the session's system
+prompt at every start, so they survive compaction; when mcp.metro.box cannot answer, the
+installed CLI's copy is used. They are not edited on the box: Claude Code's own skills are off
+since 2026-12-05, so a folder in `~/.claude/skills` is ignored and never touched.
 
 ### The Stage skill
 
-`~/.claude/skills/stage/SKILL.md` tells the agent how to use Stage channels (XMTP groups) with
-the metro tools: create a channel, rename it, add or remove members, set labels and
-assignees, and send, reply, react, delete and read messages. It is written on every box, but it
-only works when the agent has an XMTP account, and it says so. It is not loaded at session
-start: Claude Code offers it like any other skill. Edits stick the same way.
+`stage` tells the agent how to use Stage channels (XMTP groups) with the metro tools: create a
+channel, rename it, add or remove members, set labels and assignees, and send, reply, react,
+delete and read messages. It is one of Metro's own skills, read only: mcp.metro.box gives it
+to every agent and the agent loads it with the metro tool `skill` when it needs it. It only
+works when the agent has an XMTP account, and it says so.
 
 ### The memory skill and the daily memory routine
 
-`~/.claude/skills/memory/SKILL.md` describes how the agent keeps its long-term memory, in the
+`memory` describes how the agent keeps its long-term memory, in the
 layout of Instinct (https://supermemory.ai/blog/reverse-engineering-instinct-memory/):
 `entities/people`, `entities/orgs`, `knowledge/facts`, `knowledge/preferences`,
 `knowledge/decisions`, `comms/phone`, `timeline/daily`, `timeline/weekly`, `workstreams/active`
@@ -105,7 +101,8 @@ metro.box; the box has a read-only copy (`/var/lib/metro/memory/notes/`) and the
 through Metro's memory tools (`docs/AGENT-MEMORY.md`). It also sets
 the note format (frontmatter, one subject per file, dated bullets, `[[links]]`), the rules (no
 secrets, nothing from WhatsApp or Telegram feeds, never delete or rewrite a note, the owner's own
-rules win, an index under 200 lines) and the routine. Edits stick the same way.
+rules win, an index under 200 lines) and the routine. It is one of Metro's own skills, read
+only, served by mcp.metro.box like `stage`.
 
 Twice a day, at 00:00 and 12:00, the agent's crontab runs `~/.metro/bin/memory-routine`, a
 launcher the daemon writes, which runs `metro memory`. The job is always named `memory-routine`.

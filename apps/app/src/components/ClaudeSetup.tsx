@@ -44,7 +44,7 @@ function useFlip(failure: string): Flip {
 }
 
 function missingOf(setup: Setup): string[] {
-  return [setup.worker ? '' : 'worker', setup.skill ? '' : 'standing rules', setup.stage ? '' : 'Stage skill', setup.memory ? '' : 'memory skill', setup.privacyApplied || !setup.privacy ? '' : 'privacy settings'].filter((x) => x !== '');
+  return [setup.worker ? '' : 'worker', setup.privacyApplied || !setup.privacy ? '' : 'privacy settings'].filter((x) => x !== '');
 }
 
 function Toggle({ title, note, on, flip, onChange }: { title: string; note: string; on: boolean; flip: Flip; onChange: (on: boolean) => void }): ReactNode {
@@ -81,7 +81,7 @@ function Behaviour({ setup, project }: { setup: Setup; project: string }): React
       <Approvals setup={setup} />
       <Toggle title="Privacy" note={PRIVACY} on={setup.privacy} flip={privacy} onChange={(on) => { privacy.run(() => setClaudePrivacy(on)); }} />
       {setup.memoryRoutine === null ? null : <Item title="Daily memory" subtitle="In Scheduled, with the other routines" href={routeHash({ kind: 'scheduled', project })} />}
-      {setup.skill ? <Item title="Standing rules" subtitle="What your agent follows on every task" href={routeHash({ kind: 'skills', project })} /> : null}
+      <Item title="Standing rules" subtitle="What your agent follows on every task" href={routeHash({ kind: 'skills', project })} />
     </Group>
   );
 }

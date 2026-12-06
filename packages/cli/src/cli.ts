@@ -5,7 +5,7 @@ import { tailEvents } from './tail.js';
 import { agentSession } from './agent.js';
 import { chatTurn } from './chat.js';
 import { automationCommand } from './automation.js';
-import { memoryPaths, memoryRoutine } from './memory.js';
+import { memoryRoutine } from './memory.js';
 import { update } from './update.js';
 import { serve } from './serve.js';
 import { service, serviceStopHint } from './service.js';
@@ -47,11 +47,10 @@ const USAGE = `metro: run your agent on this machine
                   default slot is the current UTC hour; use --slot for other cadences;
                   accepted is saved, not executed; finish awaits runner verification;
                   --dry-run writes nothing; local authorization is not fresh owner approval
-  metro memory [skill file]
-                  run the memory routine once: when Claude Code transcripts changed since
+  metro memory    run the memory routine once: when Claude Code transcripts changed since
                   the last run, the Claude Code bundled with the Agent SDK follows the memory
-                  skill Metro loads with its skill tool (or the file given) and files them
-                  into its memory with Metro's memory tools only
+                  skill Metro loads with its skill tool and files them into its memory with
+                  Metro's memory tools only
   metro update    update to the newest published version (--check only reports)
   metro version   print this CLI's version
 
@@ -89,7 +88,7 @@ const COMMANDS: Record<string, () => Promise<number>> = {
   agent: () => agentSession(process.argv.slice(3)),
   chat: () => chatTurn(process.argv.slice(3)),
   task: () => automationCommand(process.argv.slice(3)),
-  memory: () => memoryRoutine(memoryPaths(process.env, process.argv[3])),
+  memory: () => memoryRoutine(),
   update: () => update(process.argv.slice(3)),
   version: async () => {
     process.stdout.write(`${currentVersion()}\n`);

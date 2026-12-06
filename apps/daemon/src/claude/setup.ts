@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { rmSync } from 'node:fs';
-import { existsSync, readdirNames, readFileSync, statSync } from '../agent-user/agent-fs.js';
+import { existsSync, readFileSync, statSync } from '../agent-user/agent-fs.js';
 import { join } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
 import { isRecord } from '@metro-labs/core/is-record';
 import { writeAtomic } from '@metro-labs/core/secure-fs';
 import { agentsDir } from '../agents/files.js';
-import { removeHome, writeHomeText } from '../agent-user/home-fs.js';
+import { writeHomeText } from '../agent-user/home-fs.js';
 import { claudeDir } from './files.js';
 import { memoryJobStatus, type MemoryJob } from './memory-routine.js';
 import { cliPackageDir, hooksDir } from './cli-files.js';
@@ -22,7 +22,6 @@ export const PRIVACY_ENV: Record<string, string> = {
 };
 export const KEEP_SESSIONS_DAYS = 36500;
 const OLD_RETENTION_DAYS = 7;
-const SKILL_FILE = 'SKILL.md';
 const SYSTEM_PROMPT_FILE = 'system-prompt.md';
 export const SYSTEM_PROMPT_MAX = 64 * 1024;
 
@@ -59,7 +58,6 @@ export interface SetupReport {
   privacy: boolean;
   guard: boolean;
   worker: Placed;
-  removed: string[];
   settings: SettingsOutcome;
 }
 
@@ -132,62 +130,6 @@ const PRIOR_WORKER: ReadonlySet<string> = new Set([
   '9db999a7bb7cf1d6c12a679520e21c78d038999d5454d7abbc6b87a87c136c54',
   '7bd481f8de5358c6f83ec3ebf5af1d7a005b0004e647ca102b8ea5e8f985fd49',
 ]);
-const SHIPPED_METRO: ReadonlySet<string> = new Set([
-  '647e203f118ba6a4626c74568d84761094907936d308e3c36a818388cfd2fe2c',
-  '0b3d122ed95beff09d579cf912cd4238e1db524c41fce4b314de57d6ff5908ad',
-  '36f4fb57f231a119d717b5e3d6ccb654f94960fcca708683f376679aead8df25',
-  '3840bc50253e51f431691376cf29a925b8245d87b77b8b20804a159e378a6e67',
-  'e6b59eba825b4568dfa9ace5049fd9568a2e10d731719976ad2657084fd4e5f9',
-  '5ce3f76d610aae91adc922d0edc6c8be1f27aa2fec4a5e3a6d6231a04fb9310b',
-  'b910597d24f31fa479b130a2545f94dd23684d802d99e36b637fc57c818a33be',
-  'd3f7ed0f5175b9a7a77f06f6204ae0020369d0c8f6e2724196bb3c5822d4d8ba',
-  '587a1334f91a8b61541573cef16eaf44fbe63049a8d8b461fa9f5cc55bacbcb8',
-  '256c711a6175266c216e32c88b7190d0f98f5e6b702abe03220b422aba426574',
-  '9e164a956437d60d30ea1984115a17d303940d191f5efed04954f244fc89d48f',
-  '8b6d7c5a9bc8d02d5e3ae5e5931b36aba9f3d0eb7fd38b371294c2abaa0c94ee',
-  '8b8f21cb1b7608540d8b5ed9557e1644b03ce4809a7f320ba134f28129f08ddb',
-  '45c1748f0304d93bf2de505f4a0508b373ea476e34bd46ba90276002aa4e1c3d',
-  '331fb985ea18a9071b90ce0099961f9bbaa83e2fa5faeb3a30cff03773275b9c',
-  '174086a49888143b95312bcad34f17b52b3a35e1481efc804f86e4f939def9fb',
-  '34865476e8a1f21e444c9582a6dd71b1e43b01877e0c76c7c81a234c4d6b37bd',
-  'f5d6ef607cd29afe5a86530c21b08aeab7bdb1ed52acd3efa0730f3b5ede67c1',
-  'd6d9beea3b5198b8e15f7ed781c5dc784271457bb82289cf12aa97e0ceb39b63',
-  'b1f4902ca265567014b966d25be10927fbe8dd62e35bc5b5f7393547487c85a0',
-]);
-const SHIPPED_STAGE: ReadonlySet<string> = new Set([
-  '03c84d74bc3b9efad90dd088d558c2de79d0daae6cd6b7e5c221a0f140a255c8',
-  '2c1abd63f4be7d14b846c41f81c9a8293a67ae53a3863426cc95709d1f5a1c81',
-  'dd7d30474765de3865ddc87c1cf3220161ded09502027cdff18597e5df0aab43',
-  '47439ecbe661ca70471a6839ab30a963714c296ad8c14ca23c6eebc3929038cc',
-  'e3b8f9bbdb205311bc643aaf91d9d903a91204fd5b55ca949b85cdfa6fd00136',
-  '08a30f5cd5cf8013ab70c1fa9e1109018c0337552296a8efe5c0cf543b284991',
-  'f87e9494ea6151d140b742c1b88b4f435ae653559be641fddc2160cd24dd4e1b',
-  'cb4307b016855c1a09d48bc8b3924a3080bd78b205963df3d6f20401d0486df9',
-  'd25a8575b1c27ee725ff3a3ec6e1ba42aebd08ba545012c4807c072627c5dd4a',
-  'f2be51c5290d2e61b47f10c379fa45d051a59a6b3f06d99174c2a170074bc8f5',
-  '4c727aa110c9023371cfb364f3304ad9db22cdf2501208ef1e42e6ccc245b00f',
-  'f3901d8a4537441b1d7fe8e4073322a97b779472df6b4a8e0f2091ab5ab0ae09',
-  'af22c346df478fd249cc6931d4cf1dab4e091682e422f1bd27af0a08781e189d',
-]);
-const SHIPPED_MEMORY: ReadonlySet<string> = new Set([
-  '8970b179f375c8af4fa57ff03a2496e29252400defcf34bee4fd3540e36c8ac3',
-  '1154bd0c1aa452688a319f75bf03fd6cafcfff0e1c40bf50f751858f61bb7de8',
-  '08795399635c8cdec2b50cb4e336f89ae880f3997ae52560ef647a9cdc8f1b08',
-  '1a332c8163b2267908ff8bbb91a23c7e4c0671f0191a6df381c3658c588240e1',
-  '3cfb3daaf248015252de71de0c4a20b299eaa22f75e879d6bbc0da6d1bd179e3',
-]);
-
-interface ShippedSkill {
-  name: string;
-  shipped: ReadonlySet<string>;
-}
-
-const SHIPPED_SKILLS: readonly ShippedSkill[] = [
-  { name: 'metro', shipped: SHIPPED_METRO },
-  { name: 'metro-orchestrator', shipped: SHIPPED_METRO },
-  { name: 'stage', shipped: SHIPPED_STAGE },
-  { name: 'memory', shipped: SHIPPED_MEMORY },
-];
 
 const digest = (text: string): string => createHash('sha256').update(text).digest('hex');
 
@@ -265,27 +207,6 @@ function applySettings(dir: string, agents: string, privacy: boolean, hooks: str
 
 const workerPath = (dir: string): string => join(dir, 'agents', 'worker.md');
 
-function shippedCopy(dir: string, skill: ShippedSkill): string | null {
-  const folder = join(dir, 'skills', skill.name);
-  const path = join(folder, SKILL_FILE);
-  if (!existsSync(path) || readdirNames(folder).some((name) => name !== SKILL_FILE)) return null;
-  return skill.shipped.has(digest(readFileSync(path, 'utf8'))) ? folder : null;
-}
-
-function removeShippedSkills(dir: string): string[] {
-  return SHIPPED_SKILLS.flatMap((skill) => {
-    try {
-      const folder = shippedCopy(dir, skill);
-      if (folder === null) return [];
-      removeHome(folder, true);
-      return [skill.name];
-    } catch (err) {
-      log.warn({ skill: skill.name, err: errMsg(err) }, "claude-setup: could not remove Metro's own copy of a skill");
-      return [];
-    }
-  });
-}
-
 const written = (placed: Placed): boolean => placed === 'written' || placed === 'updated';
 
 export function ensureClaudeSetup(deps: SetupDeps = {}): SetupReport {
@@ -295,11 +216,9 @@ export function ensureClaudeSetup(deps: SetupDeps = {}): SetupReport {
   const cli = deps.cli ?? cliPackageDir(deps.env);
   const hooks = hooksDir(cli);
   const worker = placeFile(workerPath(dir), WORKER_AGENT, PRIOR_WORKER);
-  const removed = removeShippedSkills(dir);
   const applied = applySettings(dir, agents, privacy, hooks);
-  const report: SetupReport = { privacy, guard: applied.guard, worker, removed, settings: applied.settings };
+  const report: SetupReport = { privacy, guard: applied.guard, worker, settings: applied.settings };
   if (written(report.worker) || report.settings === 'written') log.info(report, 'claude-setup: applied the Claude Code setup for a metro box');
-  if (removed.length > 0) log.info({ removed }, "claude-setup: removed Metro's own copies from ~/.claude/skills: the agent loads Metro's skills through Metro, and Claude Code's own skills are off");
   if (report.settings === 'unreadable') log.warn({ path: join(dir, 'settings.json') }, 'claude-setup: settings.json is not valid JSON, so the privacy settings, the session retention and metro hooks were not written');
   if (hooks === null) log.warn({ cli }, 'claude-setup: metro hooks were not found next to the CLI, so the guard and the standing rules are not in settings.json');
   return report;

@@ -5,7 +5,7 @@ AGENT_HOME=${AGENT_HOME:-/home/agent}
 METRO_USER=${METRO_USER:-metro}
 AGENT_USER=${AGENT_USER:-agent}
 SHARED=.npm-global
-READABLE=(skills memory)
+READABLE=(memory)
 KNOWN=(.metro .cache .npm .bun .config .local .ssh .gnupg .pki .profile .bashrc .bash_logout .bash_history)
 fails=0
 

@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { approvalId } from '@metro-labs/core/ids';
-import { orgSkillsRoot } from '@metro-labs/core/skill-source';
 import { approvalsThrough } from '../src/approvals.ts';
 import { channelEvent, channelText } from '../src/channel-text.ts';
 import { chatEnv, chatOptions } from '../src/chat-turn.ts';
@@ -218,7 +217,7 @@ describe('organization skills come from the metro server, never from disk', () =
   test('neither the runner nor a chat adds the organization skill folder, and the runner hooks the skill tool to tell main from worker', () => {
     const runner = runnerOptions(cfg, tools, allow, null, {});
     const chat = chatOptions(cfg, null, allow, {});
-    for (const options of [runner, chat]) expect(options.additionalDirectories ?? []).not.toContain(orgSkillsRoot(cfg.claudeDir));
+    for (const options of [runner, chat]) expect(options.additionalDirectories ?? []).not.toContain(join(cfg.claudeDir, 'metro-skills'));
     expect(runner.additionalDirectories).toEqual([]);
     expect(runner.hooks?.PreToolUse).toEqual([threads]);
   });

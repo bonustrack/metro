@@ -24,10 +24,9 @@ systemctl daemon-reload && systemctl enable --now demo.timer >/dev/null 2>&1
 printf '0 4 * * * /home/agent/bin/demo.sh\n' | crontab -u agent -
 S=11111111-2222-4333-8444-555555555555
 C=/home/agent/.claude
-mkdir -p $C/projects/-home-agent/$S $C/skills/demo-skill
+mkdir -p $C/projects/-home-agent/$S
 printf '{"type":"user","message":{"role":"user","content":"hello from a private transcript"},"cwd":"/home/agent","timestamp":"2026-09-25T10:00:00Z"}\n' > $C/projects/-home-agent/$S.jsonl
 chmod 600 $C/projects/-home-agent/$S.jsonl; chmod 700 $C/projects/-home-agent/$S
-printf -- '---\nname: demo-skill\ndescription: a test skill\n---\nDo the thing.\n' > $C/skills/demo-skill/SKILL.md
 printf '{"hasCompletedOnboarding":true}\n' > /home/agent/.claude.json; chmod 600 /home/agent/.claude.json
 chown -R agent:agent /home/agent; chmod 700 /home/agent
 echo fixtures ready

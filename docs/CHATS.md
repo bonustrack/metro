@@ -555,11 +555,10 @@ in one reply; that batching is gone for boxes with the live session.
   Enter or Tab puts `/<name> ` in place of what was typed and leaves the caret after it, a click or a
   tap does the same, Escape closes it until the next edit; while it shows, the arrows' message history
   and Enter's send do not fire. The list is read the first time a `/` asks for it and kept a minute,
-  from two sources at once (2026-12-05, `chatSkillChoices`): the agent's server (`GET
-  /api/claude/skills`: its own folders, Metro's `metro`, `stage` and `memory` among them, and on an
-  older box the organization skills it loaded) and api.metro.box (`GET /api/agents/<id>/skills`, every
-  organization skill given to the agent), once each by name, the server's own first; a placeholder row
-  while it loads, one line only when neither source answers, never an empty list.
+  from Metro's own `stage` and `memory` (`METRO_SLASH_SKILLS`) and api.metro.box (`GET
+  /api/agents/<id>/skills`, every organization skill given to the agent; `chatSkillChoices`), once
+  each by name, never from the box (its `GET /api/claude/skills` went on 2026-12-06); a placeholder
+  row while it loads, one line only when api.metro.box does not answer, never an empty list.
   Claude Code's own commands are not offered. The chats home's composer has it too, with the skills
   of the agent picked there.
 - A failed reply says so in plain words; the raw error shows only with technical details on.

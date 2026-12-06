@@ -2,7 +2,6 @@ import { isClaudeToken } from '@metro-labs/core/claude-token';
 import { filled, isRecord, str } from '../read.js';
 import { daemonBase } from '../auth/daemon.js';
 import { call, callRaw, HttpError } from './client.js';
-import { toBoxSkillSync, type BoxSkillSync } from './box-skills.js';
 
 export interface ClaudeProject {
   id: string;
@@ -239,36 +238,6 @@ export async function claudeCall(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path
     method,
     ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
   });
-}
-
-export interface ClaudeSkill {
-  id: string;
-  name: string;
-  description: string;
-}
-
-export interface SkillListing {
-  skills: ClaudeSkill[];
-  org: BoxSkillSync | null;
-  throughMetro: boolean;
-  localIgnored: boolean;
-}
-
-function toSkill(raw: unknown): ClaudeSkill | null {
-  if (!isRecord(raw) || typeof raw.id !== 'string' || typeof raw.name !== 'string' || raw.managed === true) return null;
-  return { id: raw.id, name: raw.name, description: str(raw.description) };
-}
-
-export async function fetchClaudeSkills(): Promise<SkillListing> {
-  const body = await claudeCall('GET', '/skills');
-  if (!isRecord(body)) return { skills: [], org: null, throughMetro: false, localIgnored: false };
-  const throughMetro = body.orgSkillsVia === 'mcp';
-  const skills = Array.isArray(body.skills) ? body.skills.flatMap((raw) => toSkill(raw) ?? []) : [];
-  return { skills, org: throughMetro ? null : toBoxSkillSync(body.org), throughMetro, localIgnored: body.localSkills === 'ignored' };
-}
-
-export async function syncBoxSkills(): Promise<void> {
-  await claudeCall('POST', '/skills/sync');
 }
 
 export function pickHomeProject(projects: ClaudeProject[]): string | null {

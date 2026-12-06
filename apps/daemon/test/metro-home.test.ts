@@ -61,11 +61,15 @@ describe('the metro home', () => {
     expect(closeMetroHome(home, {})).toEqual([]);
   });
 
-  test('the organization skills folder stays open, so the agent reads the releases Metro writes', () => {
+  test('the memory folder stays open, and the old skills folder is closed like any other entry', () => {
+    folder('memory', 0o755);
     folder('skills/releases', 0o755);
     chmodSync(join(home, 'skills'), 0o755);
-    expect(closeMetroHome(home, {})).not.toContain('skills');
-    expect(mode('skills')).toBe(0o755);
+    const closed = closeMetroHome(home, {});
+    expect(closed).not.toContain('memory');
+    expect(mode('memory')).toBe(0o755);
+    expect(closed).toContain('skills');
+    expect(mode('skills')).toBe(0o700);
   });
 
   test('the folder holding the CLI the daemon runs stays open too', () => {

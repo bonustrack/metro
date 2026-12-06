@@ -24,20 +24,15 @@ function touch(path: string, iso: string, text = '{}\n'): void {
 
 const paths = (): MemoryPaths => ({
   claude: join(dir, 'claude'),
-  skill: join(dir, 'claude', 'skills', 'memory', 'SKILL.md'),
   state: join(dir, 'state.json'),
   lock: join(dir, 'routine.lock'),
 });
 
 describe('where the memory routine looks', () => {
-  test('loads the memory skill from Metro unless a file is named, never from ~/.claude/skills, and keeps its state and lock in the home folder', () => {
+  test('reads transcripts under the Claude folder, names no skill file, and keeps its state and lock in the home folder', () => {
     const home = join(dir, 'home');
-    const found = memoryPaths({ HOME: home });
-    expect(found).toEqual({ claude: join(home, '.claude'), skill: null, state: join(home, '.metro', 'memory-routine.json'), lock: join(home, '.metro', 'memory-routine.lock') });
+    expect(memoryPaths({ HOME: home })).toEqual({ claude: join(home, '.claude'), state: join(home, '.metro', 'memory-routine.json'), lock: join(home, '.metro', 'memory-routine.lock') });
     expect(memoryPaths({ HOME: home, CLAUDE_CONFIG_DIR: join(dir, 'cfg') }).claude).toBe(join(dir, 'cfg'));
-    expect(memoryPaths({ HOME: home }, '/home/agent/MEMORY.md').skill).toBe('/home/agent/MEMORY.md');
-    expect(memoryPaths({ HOME: home }, ' ').skill).toBeNull();
-    expect(memoryPaths({ HOME: home }, join(home, '.claude', 'skills', 'memory', 'SKILL.md')).skill).toBeNull();
   });
 
   test('reads only transcripts changed since the last run, newest first, and never the memory folder', () => {
@@ -76,7 +71,6 @@ describe('the run the routine starts', () => {
   test('stops before Claude Code when there is no activity, or another run holds the lock', async () => {
     const p = paths();
     expect(await memoryRoutine(p, new Date('2026-10-02T00:17:00Z'))).toBe(0);
-    touch(p.skill, '2026-09-01T00:00:00Z', '---\nname: memory\n---\n');
     touch(join(p.claude, 'projects', '-home-agent', 'old.jsonl'), '2026-09-29T10:00:00Z');
     expect(await memoryRoutine(p, new Date('2026-10-02T00:17:00Z'))).toBe(0);
     expect(existsSync(p.lock)).toBe(false);

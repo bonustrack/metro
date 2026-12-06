@@ -121,16 +121,14 @@ describe('the run of the routine', () => {
     expect((await memoryCaller('http://127.0.0.1:1', KEY)('memory_move', {})).ok).toBe(false);
   });
 
-  async function runWith(agent: Record<string, unknown>, at: string, withFile = true): Promise<{ code: number; lock: boolean }> {
+  async function runWith(agent: Record<string, unknown>, at: string): Promise<{ code: number; lock: boolean }> {
     const agents = join(dir, 'agents');
     mkdirSync(agents, { recursive: true });
     writeFileSync(join(agents, 'agent.json'), JSON.stringify(agent));
     const before = process.env.METRO_AGENTS_DIR;
     process.env.METRO_AGENTS_DIR = agents;
     try {
-      const skill = join(dir, 'SKILL.md');
-      writeFileSync(skill, '---\nname: memory\n---\n');
-      const paths: MemoryPaths = { claude: join(dir, 'claude'), skill: withFile ? skill : null, state: join(dir, 'state.json'), lock: join(dir, 'routine.lock') };
+      const paths: MemoryPaths = { claude: join(dir, 'claude'), state: join(dir, 'state.json'), lock: join(dir, 'routine.lock') };
       const transcript = join(paths.claude, 'projects', '-home-agent', 'a.jsonl');
       mkdirSync(join(transcript, '..'), { recursive: true });
       writeFileSync(transcript, '{}\n');
@@ -166,7 +164,7 @@ describe('the run of the routine', () => {
   test('loads the memory skill through Metro with the skill tool, and skips with the reason when that load fails', async () => {
     answer = { status: 200, body: { moved: true, dir: '/var/lib/metro/memory/notes' } };
     skillRefused = true;
-    expect(await runWith(WITH_KEY, base, false)).toEqual({ code: 0, lock: false });
+    expect(await runWith(WITH_KEY, base)).toEqual({ code: 0, lock: false });
     const load = seen.find((ask) => ask.path === '/mcp/memory');
     expect(JSON.parse(load?.body ?? '{}')).toMatchObject({ method: 'tools/call', params: { name: 'skill', arguments: { name: 'memory' } } });
     expect(load?.authorization).toBe(`Bearer ${KEY}`);

@@ -42,6 +42,7 @@ import { unwatchSession, watchSession } from '../claude/session.js';
 import { liveEvents, memoryRoutine, tryClaudeSetup } from '../claude/setup.js';
 import { tryMemoryJob } from '../claude/memory-routine.js';
 import { removeGitHubSkillsLeftovers } from '../claude/github-leftovers.js';
+import { removeSkillsLeftovers } from '../claude/skills-leftovers.js';
 import { claudeDir } from '../claude/files.js';
 import { cliPackageDir, skillsDir } from '../claude/cli-files.js';
 import { startAgentMemory, stopAgentMemory } from '../agent-memory/agent-memory.js';
@@ -187,6 +188,7 @@ async function main(): Promise<void> {
   removeModelLeftovers();
   removeMailLeftovers();
   removeGitHubSkillsLeftovers();
+  removeSkillsLeftovers();
   removeOldOwnerChat(STATE_DIR);
   applyLocalOwner();
   const signingKeys = installBearerSessions(agentsDir(), localOwner);

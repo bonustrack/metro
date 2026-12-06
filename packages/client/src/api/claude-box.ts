@@ -58,9 +58,6 @@ export interface ClaudeSetup {
   memoryRoutine: boolean | null;
   memoryJob: MemoryJob | null;
   worker: boolean;
-  skill: boolean;
-  stage: boolean;
-  memory: boolean;
   memoryHeld: boolean;
   privacyApplied: boolean;
   retentionDays: number | null;
@@ -74,13 +71,6 @@ function toMemoryJob(raw: unknown): MemoryJob | null {
   return state === undefined ? null : { state, job: filled(raw.job) };
 }
 
-type MetroSkillsPlaced = Pick<ClaudeSetup, 'skill' | 'stage' | 'memory'>;
-
-const VIA_METRO: MetroSkillsPlaced = { skill: true, stage: true, memory: true };
-
-const metroSkillsPlaced = (body: Record<string, unknown>): MetroSkillsPlaced =>
-  body.metroSkills === 'mcp' ? VIA_METRO : { skill: body.skill === true, stage: body.stage !== false, memory: body.memory !== false };
-
 export function toClaudeSetup(body: unknown): ClaudeSetup {
   if (!isRecord(body) || typeof body.privacy !== 'boolean') throw new Error('Metro returned an unexpected response.');
   return {
@@ -91,7 +81,6 @@ export function toClaudeSetup(body: unknown): ClaudeSetup {
     memoryRoutine: typeof body.memoryRoutine === 'boolean' ? body.memoryRoutine : null,
     memoryJob: toMemoryJob(body.memoryJob),
     worker: body.worker === true,
-    ...metroSkillsPlaced(body),
     memoryHeld: body.memoryHeld === true,
     privacyApplied: body.privacyApplied === true,
     retentionDays: typeof body.retentionDays === 'number' ? body.retentionDays : null,

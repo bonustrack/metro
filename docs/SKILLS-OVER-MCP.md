@@ -354,6 +354,51 @@ started, the runner adds no skill root), `/name` in a metro.box chat loads an or
   The page counts them in the tiles (Skills used `n of m` includes them) and in Most used (marked
   `Metro's own skill`, no link: there is no skill page for them), and never in Unused.
 
+## What step 4 built: the cleanup (2026-12-06)
+
+Every live box ran beta.356 (checked 2026-12-06), so nothing called the old paths any more.
+
+- **The box**: `OrgSkills` (`claude/org-skills.ts`, `org-skills-release.ts`), the one-time import
+  (`skills-import.ts`, `local-skills.ts`) and the box listing of `~/.claude/skills` (`claude/skills.ts`,
+  `GET /api/claude/skills`, the admin's `POST /api/claude/skills/sync`) are deleted; both routes answer
+  like any unknown `/api/claude` path (404 for the GET, 405 for the POST). `claude/setup.ts` no longer
+  removes Metro's own copies (`SHIPPED_METRO`, `SHIPPED_STAGE`, `SHIPPED_MEMORY` and their fixtures went,
+  and the report lost `removed`), so the setup never touches `~/.claude/skills`. Metro's `skills` folder
+  is no longer kept open to the agent (`closeMetroHome`, `openMetroHome`, `scripts/secret-modes.sh`).
+- **What the old delivery left** (`claude/skills-leftovers.ts`, at boot right after the GitHub source
+  cleanup, never fatal, every error a warning, one info line naming what went): `org-skills.json` and
+  `skills-imported.json` in `<agents dir>` with their `.tmp-<pid>` files (regular files only); Metro's
+  `<skills home>/releases` (`/var/lib/metro/skills`, `METRO_SKILLS_DIR`, or `~/.metro/skills` on a box
+  without an agent user) and then that folder when empty; and the agent's `~/.claude/metro-skills`, as
+  the agent (`removeHome`; skipped while an expected agent user is missing, like `metro-github`). A
+  symlink, or anything that is not a real folder or file, is left alone with a warning, and its target
+  is never touched. **`~/.claude/skills` is never touched**: owners keep backups there.
+- **The runner**: `SkillsRefresh` (`skills.ts`), `skills-files.ts` and `skill-work.ts` are deleted with
+  their wiring in `Runner` (input and compaction no longer wait on a skill reload), and the shared-call
+  check lost its `--skills` fixture. `skills-off.ts`, `skill-threads.ts`, `chat-skill-load.ts` and
+  `chat-skills.ts` stay.
+- **`metro memory`** names no skill file: it always loads `memory` with Metro's `skill`. Any argument is
+  ignored, so an old crontab line that still named `~/.claude/skills/memory/SKILL.md` runs as before
+  (beta.356 already rewrote those lines at boot).
+- **api.metro.box**: `POST /api/agents/skills` and `POST /api/agents/skills/import` are deleted
+  (`skills/agent-api.ts`, `deliver.ts`, `import.ts`, `db/skill-imports.ts`, `giveSkill`, and
+  `import-source.ts`, which only the import used; the organization's GitHub sources are untouched).
+  **No migration**: the `skill_imports` table stays, unused, and so does the `import` origin of the
+  skills the import saved. Core's `skill-source` keeps only the limits, the name and path checks and
+  `SkillSource`; `skillSetHash`, `skillGeneration`, `orgSkillsRoot`, `skillRelease` and `withSkillName`
+  went.
+- **The page**: the agent's Skills tab reads nothing from the box: the organization skills given to the
+  agent, a Server group that always says "The agent loads these skills from Metro when it needs one"
+  (with the note that a change applies at its next load and a new skill reaches its list within 5
+  minutes), and Metro's own skills. No shadow warning, no Sync now, no waiting rows and no refused
+  import rows (`lib/agent-skills.ts` and the client's `api/box-skills.ts` went). The client's Harness
+  setup has no `skill`, `stage` or `memory` (the daemon still answers `metroSkills: "mcp"`, which the page
+  no longer reads), and its Standing rules row always shows. `scripts/compat/probe.ts` no longer calls
+  the listing. A tab opened before this page release keeps asking a box that updated for
+  `GET /api/claude/skills` and shows its Server group as an error with Retry until it is reloaded.
+- **Not done**: `chat-skill-load.ts` still opens its own short MCP session with the daemon; moving it
+  into the daemon's own session stays a possible follow-up.
+
 ## api.metro.box
 
 - `GET /api/skills/usage?days=7|30` (members): `{days, since, total, perDay: [{day, uses}],
@@ -391,4 +436,5 @@ started, the runner adds no skill root), `/name` in a metro.box chat loads an or
    `SHIPPED_*` sets and fixtures; `metro memory` ignoring the old cron path; the box listing of
    `~/.claude/skills` (`claude/skills.ts`, `GET /api/claude/skills`) and the page's reads of it
    (shadow warning, sync wording, the box's `org` list); the old `skill`, `stage`, `memory` fields in
-   the client's Harness setup; `chat-skill-load.ts` could move to the daemon's own session.
+   the client's Harness setup; `chat-skill-load.ts` could move to the daemon's own session. Built on
+   2026-12-06, see What step 4 built (`chat-skill-load.ts` did not move).

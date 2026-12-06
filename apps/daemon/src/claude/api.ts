@@ -4,7 +4,6 @@ import { apiFailure, apiSession, requireAdmin, cors, readJsonBody, sendJson } fr
 import { ApiError } from '@metro-labs/http/api-error';
 import { isRecord } from '@metro-labs/core/is-record';
 import { listClaudeSettings, SETTINGS_MAX, writeClaudeSettings } from './settings.js';
-import { listClaudeSkills } from './skills.js';
 import { setupAnswer, type SetupApiDeps } from './setup-api.js';
 import {
   autostartEnabled,
@@ -94,7 +93,7 @@ async function writeAnswer(req: IncomingMessage, path: string, dir: string): Pro
   return writeClaudeSettings(item, body.text, seenIn(body), dir);
 }
 
-const ADMIN_ONLY = /^\/api\/claude\/(session|setup|skills\/sync)(\/|$)/;
+const ADMIN_ONLY = /^\/api\/claude\/(session|setup)(\/|$)/;
 const SESSION = 'session';
 const SETUP = 'setup';
 
@@ -148,15 +147,6 @@ const SINGLETONS: Record<string, (req: IncomingMessage, deps: ClaudeApiDeps) => 
   [SETUP]: setupAnswer,
 };
 
-const THROUGH_METRO = { org: null, orgSkillsVia: 'mcp', localSkills: 'ignored' } as const;
-
-function skillsAnswer(req: IncomingMessage, path: string, dir: string): unknown {
-  const segments = parts(path);
-  if (req.method === 'GET' && segments.length === 1) return { skills: listClaudeSkills(dir), ...THROUGH_METRO };
-  if (req.method === 'POST' && segments.length === 2 && segments[1] === 'sync') return THROUGH_METRO;
-  throw new ApiError('no such route', 404);
-}
-
 function fileAnswer(req: IncomingMessage, path: string, search: string, dir: string): unknown {
   if (req.method === 'PUT') return writeAnswer(req, path, dir);
   return answer(req.method ?? 'GET', path, new URLSearchParams(search), dir);
@@ -165,7 +155,6 @@ function fileAnswer(req: IncomingMessage, path: string, search: string, dir: str
 function routed(req: IncomingMessage, path: string, search: string, deps: ClaudeApiDeps): unknown {
   const dir = (deps.dir ?? claudeDir)();
   const [head = '', item = ''] = parts(path);
-  if (head === 'skills') return skillsAnswer(req, path, dir);
   if (item === '') return collection(req, head, search, dir, deps);
   return fileAnswer(req, path, search, dir);
 }
