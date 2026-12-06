@@ -36,6 +36,7 @@ import { SkillRevisionPage } from './skills/SkillRevisions.js';
 import { SkillSourcesPage } from './skills/SkillSources.js';
 import { CopySkillsPage } from './skills/CopySkills.js';
 import { NewSkillSourcePage } from './skills/NewSkillSource.js';
+import { OrgMemoryPage } from './memory/OrgMemory.js';
 
 interface PageProps {
   selection: Selection;
@@ -86,6 +87,7 @@ function connectorsPage(selection: Selection): ReactNode {
 function organizationPage({ selection, narrow }: PageProps): ReactNode {
   const page = chatPage(selection) ?? skillsPage(selection) ?? connectorsPage(selection) ?? modelsPage(selection, narrow);
   if (page !== null) return page;
+  if (selection.kind === 'org-memory') return <OrgMemoryPage />;
   if (selection.kind === 'settings') return <Settings />;
   if (selection.kind !== 'organization' && selection.kind !== 'members') return null;
   return narrow ? <OrganizationRoot /> : <Organization />;

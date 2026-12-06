@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { MemoryNote } from '@metro-labs/client/api/agent-memory';
 import type { MemoryActivity, NoteReads } from '@metro-labs/client/api/memory-usage';
-import { everRead, mostRead, namedReads, noActivityWords, quietGroups, quietLine, quietStep, readDays, readsLine, READS_COUNTED_FROM, usageTiles } from '../src/lib/memory-usage.ts';
+import { everRead, mostRead, namedReads, noActivityWords, noReadsWords, noWritesWords, quietGroups, quietLine, quietStep, readDays, readsLine, READS_COUNTED_FROM, usageTiles } from '../src/lib/memory-usage.ts';
 
 const DAY = 86_400_000;
 const LATER = Date.UTC(2027, 1, 20, 12);
@@ -54,5 +54,15 @@ describe('the memory page', () => {
     expect(everRead(busy)).toBe(true);
     expect(noActivityWords(usage({ days: 7, notes: [reads('a', { lastReadAt: LATER - 40 * DAY })] }))).toBe('No note was read or written in the last 7 days.');
     expect(noActivityWords(usage())).toBe('No note has been read yet. Reads are counted from December 6, 2026, each time a note is read through Metro.');
+  });
+
+  test('one sentence instead of an empty chart: no read yet, none in the range, or no write', () => {
+    expect(noReadsWords(usage(), true, LATER)).toBe('No note has been read yet: reads count only when a note is read through Metro, and this agent starts once Metro is updated on its server.');
+    expect(noReadsWords(usage(), false, LATER)).toBe('No note has been read yet. Reads are counted from December 6, 2026, each time a note is read through Metro.');
+    expect(noActivityWords(usage(), true)).toBe(noReadsWords(usage(), true, LATER));
+    const quiet = usage({ notes: [reads('a', { lastReadAt: LATER - 40 * DAY })] });
+    expect(noReadsWords(quiet, true, LATER)).toBe('No note was read in the last 30 days.');
+    expect(noReadsWords({ ...quiet, days: 30 }, true, FIRST_WEEK)).toBe('No note was read since December 6.');
+    expect(noWritesWords(7)).toBe('No note was written in the last 7 days.');
   });
 });

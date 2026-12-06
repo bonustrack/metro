@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { accountScopeIdentity } from '@metro-labs/client/auth/account';
 import { fetchAgentMemory, fetchMemoryNote, fetchMemoryVersion, type AgentMemory, type MemoryNoteDetail, type MemoryVersionDetail } from '@metro-labs/client/api/agent-memory';
-import { fetchMemoryUsage, type MemoryActivity } from '@metro-labs/client/api/memory-usage';
+import { fetchMemoryUsage, fetchOrgMemoryUsage, type MemoryActivity, type OrgMemoryActivity } from '@metro-labs/client/api/memory-usage';
 import type { UsageDays } from '@metro-labs/client/api/skill-usage';
 import { orgKey } from './queries.js';
 import { useSharedPoll } from './shared-poll.js';
@@ -25,6 +25,12 @@ export function useMemoryUsageQuery(agent: string, days: UsageDays): UseQueryRes
   const key = orgKey(MEMORY, scope(), agent, 'usage', String(days));
   useSharedPoll([key], USAGE_POLL_MS);
   return useQuery({ queryKey: key, queryFn: ({ signal }) => fetchMemoryUsage(agent, days, signal), staleTime: USAGE_POLL_MS, retry: false, placeholderData: keepPreviousData });
+}
+
+export function useOrgMemoryUsageQuery(days: UsageDays): UseQueryResult<OrgMemoryActivity> {
+  const key = orgKey(MEMORY, scope(), 'organization', String(days));
+  useSharedPoll([key], USAGE_POLL_MS);
+  return useQuery({ queryKey: key, queryFn: ({ signal }) => fetchOrgMemoryUsage(days, signal), staleTime: USAGE_POLL_MS, retry: false, placeholderData: keepPreviousData });
 }
 
 export async function refreshMemory(client: QueryClient): Promise<void> {

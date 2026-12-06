@@ -17,7 +17,25 @@ import { Item } from '../ui/Item.js';
 import type { HrefOf } from './MemoryFolders.js';
 import { folderOf } from '../../lib/agent-memory.js';
 import { countWords } from '../../lib/call-stats.js';
-import { everRead, mostRead, namedReads, NONE_QUIET, noActivityWords, QUIET_NOTE, quietGroups, quietLine, readDays, readRangeWords, readsWords, READS_NOTE, usageTiles, writesWords, type NamedReads } from '../../lib/memory-usage.js';
+import {
+  everRead,
+  mostRead,
+  namedReads,
+  NONE_QUIET,
+  noActivityWords,
+  noReadsWords,
+  noWritesWords,
+  QUIET_NOTE,
+  quietGroups,
+  quietLine,
+  readDays,
+  readRangeWords,
+  readsWords,
+  READS_NOTE,
+  usageTiles,
+  writesWords,
+  type NamedReads,
+} from '../../lib/memory-usage.js';
 import { queryError } from '../../lib/queries.js';
 import { DAY_BUCKET_MS, dayTimes, daysWords } from '../../lib/skill-usage.js';
 import { useSeriesColors } from '../../lib/theme.js';
@@ -48,22 +66,52 @@ function DayChart({ label, rows, values, color, summary, units }: DayChartProps)
   );
 }
 
-function Activity({ usage }: { usage: MemoryActivity }): ReactNode {
+interface ReadsAndWritesProps {
+  perDay: MemoryDay[];
+  reads: number;
+  writes: number;
+  days: UsageDays;
+  noReads: string;
+}
+
+export function ReadsAndWrites({ perDay, reads, writes, days, noReads }: ReadsAndWritesProps): ReactNode {
+  const readRows = readDays(perDay);
+  return (
+    <>
+      {reads === 0 ? (
+        <Text size="md" color="secondary">
+          {noReads}
+        </Text>
+      ) : (
+        <DayChart label="Reads per day" rows={readRows} values={readRows.map((row) => row.reads)} color={0} summary={`${readsWords(reads)} ${readRangeWords(days)}`} units={READ_UNITS} />
+      )}
+      {writes === 0 ? (
+        <Text size="md" color="secondary">
+          {noWritesWords(days)}
+        </Text>
+      ) : (
+        <DayChart label="Writes per day" rows={perDay} values={perDay.map((row) => row.writes)} color={1} summary={`${writesWords(writes)} ${daysWords(days)}`} units={WRITE_UNITS} />
+      )}
+      {reads === 0 ? null : (
+        <Text size="xs" color="secondary">
+          {READS_NOTE}
+        </Text>
+      )}
+    </>
+  );
+}
+
+function Activity({ usage, server }: { usage: MemoryActivity; server: boolean }): ReactNode {
   if (usage.reads === 0 && usage.writes === 0)
     return (
       <Text size="md" color="secondary">
-        {noActivityWords(usage)}
+        {noActivityWords(usage, server)}
       </Text>
     );
-  const reads = readDays(usage.perDay);
   return (
     <Column gap={32}>
       <CallTiles tiles={usageTiles(usage)} />
-      <DayChart label="Reads per day" rows={reads} values={reads.map((row) => row.reads)} color={0} summary={`${readsWords(usage.reads)} ${readRangeWords(usage.days)}`} units={READ_UNITS} />
-      <DayChart label="Writes per day" rows={usage.perDay} values={usage.perDay.map((row) => row.writes)} color={1} summary={`${writesWords(usage.writes)} ${daysWords(usage.days)}`} units={WRITE_UNITS} />
-      <Text size="xs" color="secondary">
-        {READS_NOTE}
-      </Text>
+      <ReadsAndWrites perDay={usage.perDay} reads={usage.reads} writes={usage.writes} days={usage.days} noReads={noReadsWords(usage, server)} />
     </Column>
   );
 }
@@ -103,12 +151,13 @@ function Quiet({ usage, notes, hrefOf }: { usage: MemoryActivity; notes: readonl
 interface MemoryUsageProps {
   query: UseQueryResult<MemoryActivity>;
   notes: readonly MemoryNote[];
+  server: boolean;
   days: UsageDays;
   onDays: (days: UsageDays) => void;
   hrefOf: HrefOf;
 }
 
-export function MemoryUsageSection({ query, notes, days, onDays, hrefOf }: MemoryUsageProps): ReactNode {
+export function MemoryUsageSection({ query, notes, server, days, onDays, hrefOf }: MemoryUsageProps): ReactNode {
   const usage = query.data;
   if (usage === undefined && query.error instanceof NotFoundError) return null;
   const named = usage === undefined ? [] : namedReads(usage, notes);
@@ -121,7 +170,7 @@ export function MemoryUsageSection({ query, notes, days, onDays, hrefOf }: Memor
           <ErrorState title="Could not load how the memory is used" text={queryError(query.error, 'Metro did not answer.')} onRetry={query.refetch} />
         ) : (
           <Dimmed dim={query.isPlaceholderData}>
-            <Activity usage={usage} />
+            <Activity usage={usage} server={server} />
           </Dimmed>
         )}
       </Column>

@@ -20,7 +20,7 @@ describe('organization slugs', () => {
     expect(() => parseSlug('abc-')).toThrow();
     expect(() => parseSlug('a b')).toThrow();
     expect(() => parseSlug('members')).toThrow();
-    for (const page of ['terms-of-use', 'privacy-policy', 'skills']) {
+    for (const page of ['terms-of-use', 'privacy-policy', 'skills', 'memory']) {
       expect(() => parseSlug(page)).toThrow('reserved');
       expect(slugify(page)).toBe(`${page}-1`);
     }

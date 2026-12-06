@@ -142,7 +142,7 @@ describe('the shell knows its section and what a phone shows', () => {
       expect(isPhonePane(pane)).toBe(true);
       expect(phoneBackOf(pane)).toBeNull();
     }
-    const roots: Selection[] = [{ kind: 'servers' }, { kind: 'org-connectors' }, { kind: 'org-skills' }, { kind: 'org-models' }, { kind: 'organization' }];
+    const roots: Selection[] = [{ kind: 'servers' }, { kind: 'org-connectors' }, { kind: 'org-skills' }, { kind: 'org-memory' }, { kind: 'org-models' }, { kind: 'organization' }];
     for (const root of roots) {
       expect(isPhonePane(root)).toBe(false);
       expect(phoneBackOf(root)).toEqual({ kind: 'menu' });
@@ -216,15 +216,22 @@ describe('setup flows and an approval open full screen, like the launch', () => 
 
 describe('the organization skills are a section of their own', () => {
   test('Skills comes right after Connectors, and every skill page belongs to it', () => {
-    expect(SHELL_SECTIONS.map((section) => section.id)).toEqual(['chats', 'agents', 'connectors', 'skills', 'models', 'organization']);
+    expect(SHELL_SECTIONS.map((section) => section.id)).toEqual(['chats', 'agents', 'connectors', 'skills', 'memory', 'models', 'organization']);
     const pages: Selection[] = [{ kind: 'org-skills' }, { kind: 'org-skill', id: AGENT }, { kind: 'org-skill-revision', id: AGENT, revision: 2 }, { kind: 'org-skill-sources' }, { kind: 'org-skill-source-new' }, { kind: 'org-skills-copy' }];
     for (const page of pages) expect(shellSectionOf(page)).toBe('skills');
     expect(shellSectionOf({ kind: 'skills', project: AGENT })).toBe('agents');
   });
 
-  test('the Settings list holds every section but Chats, Skills included', () => {
-    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(['agents', 'connectors', 'skills', 'models', 'organization']);
+  test('the Settings list holds every section but Chats, Skills and Memory included', () => {
+    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(['agents', 'connectors', 'skills', 'memory', 'models', 'organization']);
     expect(phoneBackLabel({ kind: 'org-skills' }, [])).toBe('Skills');
+    expect(phoneBackLabel({ kind: 'org-memory' }, [])).toBe('Memory');
+  });
+
+  test("the organization's Memory is its own section, and an agent's Memory stays under Agents", () => {
+    expect(shellSectionOf({ kind: 'org-memory' })).toBe('memory');
+    expect(shellSectionOf({ kind: 'memory', project: AGENT, claudeProject: null, file: null })).toBe('agents');
+    expect(isFocusPage({ kind: 'org-memory' })).toBe(false);
   });
 
   test('a skill and the sources go back to the list, an old revision draws its own crumbs', () => {

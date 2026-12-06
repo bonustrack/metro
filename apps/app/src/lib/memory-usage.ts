@@ -64,8 +64,23 @@ export const readDays = (perDay: readonly MemoryDay[]): MemoryDay[] => perDay.fi
 
 export const everRead = (usage: Pick<MemoryActivity, 'notes'>): boolean => usage.notes.some((note) => note.lastReadAt !== null);
 
-export function noActivityWords(usage: MemoryActivity): string {
-  return everRead(usage) ? `No note was read or written ${daysWords(usage.days)}.` : `No note has been read yet. ${READS_NOTE}`;
+const NOT_READ_YET = 'No note has been read yet';
+
+export const notReadYetWords = (server: boolean): string =>
+  server ? `${NOT_READ_YET}: reads count only when a note is read through Metro, and this agent starts once Metro is updated on its server.` : `${NOT_READ_YET}. ${READS_NOTE}`;
+
+export const ORG_NOT_READ_YET = `${NOT_READ_YET}: reads count only when a note is read through Metro, and agents with a server start once Metro is updated on their server.`;
+
+export const noReadsInRangeWords = (days: UsageDays, now = Date.now()): string => `No note was read ${readRangeWords(days, now)}.`;
+
+export const noWritesWords = (days: UsageDays): string => `No note was written ${daysWords(days)}.`;
+
+export function noReadsWords(usage: Pick<MemoryActivity, 'notes' | 'days'>, server: boolean, now = Date.now()): string {
+  return everRead(usage) ? noReadsInRangeWords(usage.days, now) : notReadYetWords(server);
+}
+
+export function noActivityWords(usage: MemoryActivity, server = false): string {
+  return everRead(usage) ? `No note was read or written ${daysWords(usage.days)}.` : notReadYetWords(server);
 }
 
 export interface NamedReads extends NoteReads {

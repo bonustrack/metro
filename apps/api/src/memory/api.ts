@@ -7,6 +7,7 @@ import { callerOf } from '../server-route.js';
 import type { MemoryDeps } from '@metro-labs/connectors/memory-model';
 import type { Caller } from './model.js';
 import { listMemory, readNote, readVersion } from './read.js';
+import { orgMemoryUsage } from './org-usage.js';
 import { memoryUsage } from './usage.js';
 import { createNote, editNote, relocateNote, removeNote, restoreVersion } from './write.js';
 
@@ -31,6 +32,10 @@ const ROUTES: Route[] = [
       GET: (deps, caller, [agent = '']) => listMemory(deps, caller, agent),
       POST: async (deps, caller, [agent = ''], body) => createNote(deps, caller, agent, await body()),
     },
+  },
+  {
+    path: /^\/api\/memory\/usage$/,
+    methods: { GET: (deps, caller, _params, _body, query) => orgMemoryUsage(deps, caller, query.get('days')) },
   },
   {
     path: new RegExp(`^/api/agents/${ID}/memory/usage$`),

@@ -6,6 +6,7 @@ export const SECTION_ICONS: Record<ShellSectionId, IconName> = {
   chats: 'chat',
   connectors: 'plug',
   skills: 'book',
+  memory: 'documentText',
   models: 'brain',
   organization: 'officeBuilding',
 };

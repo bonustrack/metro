@@ -3,7 +3,7 @@ import type { Selection } from '@metro-labs/client/selection';
 
 type Kind = Selection['kind'];
 
-export type ShellSectionId = 'agents' | 'chats' | 'connectors' | 'skills' | 'models' | 'organization';
+export type ShellSectionId = 'agents' | 'chats' | 'connectors' | 'skills' | 'memory' | 'models' | 'organization';
 
 export interface ShellSection {
   id: ShellSectionId;
@@ -16,6 +16,7 @@ export const SHELL_SECTIONS: readonly ShellSection[] = [
   { id: 'agents', label: 'Agents', target: { kind: 'servers' } },
   { id: 'connectors', label: 'Connectors', target: { kind: 'org-connectors' } },
   { id: 'skills', label: 'Skills', target: { kind: 'org-skills' } },
+  { id: 'memory', label: 'Memory', target: { kind: 'org-memory' } },
   { id: 'models', label: 'Gateway', target: { kind: 'org-models' } },
   { id: 'organization', label: 'Organization', target: { kind: 'organization' } },
 ];
@@ -38,6 +39,7 @@ const SECTION_OF: Partial<Record<Kind, ShellSectionId>> = {
   'org-skill-sources': 'skills',
   'org-skill-source-new': 'skills',
   'org-skills-copy': 'skills',
+  'org-memory': 'memory',
   'org-models': 'models',
   'org-route': 'models',
   'org-usage': 'models',
@@ -59,7 +61,7 @@ const ADMIN_KINDS = new Set<Kind>(['admin', 'admin-users', 'admin-organizations'
 
 export const isAdminSelection = (s: Selection): s is AdminSelection => ADMIN_KINDS.has(s.kind);
 
-const SECTION_ROOTS = new Set<Kind>(['servers', 'org-connectors', 'org-skills', 'org-models', 'organization', 'members']);
+const SECTION_ROOTS = new Set<Kind>(['servers', 'org-connectors', 'org-skills', 'org-memory', 'org-models', 'organization', 'members']);
 
 const PHONE_PANES = new Set<Kind>(['none', 'chat-home', 'menu']);
 
