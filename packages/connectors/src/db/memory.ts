@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, gt, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Database } from './database.js';
 import { memoryImports, memoryNotes, memoryRevisions, type MemoryKind } from './memory-schema.js';
 import { agents } from './schema.js';
@@ -14,6 +14,14 @@ export interface NoteRow extends NoteRecord {
 export interface MemoryLoad {
   notes: number;
   bytes: number;
+}
+
+export interface HeldNoteRow extends NoteRow {
+  content: string | null;
+}
+
+export interface MemoryStatus extends MemoryLoad {
+  seq: number;
 }
 
 export interface HistoryLoad {
@@ -55,6 +63,29 @@ export async function noteOf(db: Database, owner: string, agent: string, id: str
 export async function noteAt(db: Database, owner: string, agent: string, pathHash: string): Promise<NoteRow | null> {
   const rows = await db.select(noteColumns).from(memoryNotes).leftJoin(memoryRevisions, current).where(and(ofAgent(owner, agent), eq(memoryNotes.pathHash, pathHash)));
   return rows[0] ?? null;
+}
+
+const heldColumns = { ...noteColumns, content: memoryRevisions.content };
+
+export async function heldNoteAt(db: Database, owner: string, agent: string, pathHash: string): Promise<HeldNoteRow | null> {
+  const rows = await db.select(heldColumns).from(memoryNotes).leftJoin(memoryRevisions, current).where(and(ofAgent(owner, agent), eq(memoryNotes.pathHash, pathHash)));
+  return rows[0] ?? null;
+}
+
+export async function heldNotesSince(db: Database, owner: string, agent: string, seq: number): Promise<HeldNoteRow[]> {
+  return db.select(heldColumns).from(memoryNotes).leftJoin(memoryRevisions, current).where(and(ofAgent(owner, agent), gt(memoryNotes.seq, seq))).orderBy(asc(memoryNotes.seq));
+}
+
+export async function memoryStatus(db: Database, owner: string, agent: string): Promise<MemoryStatus> {
+  const rows = await db
+    .select({
+      seq: sql<number>`coalesce(max(${memoryNotes.seq}), 0)::float8`,
+      notes: sql<number>`count(*) filter (where not ${memoryNotes.deleted})::float8`,
+      bytes: sql<number>`coalesce(sum(${memoryNotes.size}) filter (where not ${memoryNotes.deleted}), 0)::float8`,
+    })
+    .from(memoryNotes)
+    .where(ofAgent(owner, agent));
+  return rows[0] ?? { seq: 0, notes: 0, bytes: 0 };
 }
 
 export async function liveLoad(db: Database, owner: string, agent: string): Promise<MemoryLoad> {
