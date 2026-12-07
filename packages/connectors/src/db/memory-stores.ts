@@ -24,7 +24,7 @@ export const storeConnector = (store: string): string => `${CONNECTOR_PREFIX}${s
 
 export const storeOfConnector = (connector: string): string | null => (connector.startsWith(CONNECTOR_PREFIX) ? connector.slice(CONNECTOR_PREFIX.length) : null);
 
-export const STORE_CONNECTOR_KEY = 'memory';
+export const STORE_CONNECTOR_KEY = 'Memory';
 
 export interface SealedPreview {
   owner: string;

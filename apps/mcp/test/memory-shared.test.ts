@@ -5,7 +5,7 @@ import { MCP_PATHS, mcpApprovalsOf } from '@metro-labs/http/mcp-server-protocol'
 import { memoryNotes, memoryReads, memoryRevisions } from '@metro-labs/connectors/db/memory-schema';
 import { mcpApprovals } from '@metro-labs/connectors/db/schema';
 import { openApprovalPreview } from '@metro-labs/connectors/memory-seal';
-import { enrollAgent, MASTER, OWNER, PGLITE_START_MS, signed, startApp, STRANGER, testDb, type TestAgent, type TestApp, type TestDb } from './helpers.ts';
+import { addConnector, assign, callTool, enrollAgent, headerSecret, MASTER, OWNER, PGLITE_START_MS, signed, startApp, STRANGER, testDb, texts, type TestAgent, type TestApp, type TestDb } from './helpers.ts';
 import { addOrganizations } from './skills-fixture.ts';
 import { addRemoteAgent, AT, listed, memory, ok, refused, setUpMemory, text, type Answer } from './memory-fixture.ts';
 import { addStore, CLIENTS, give, HANDBOOK } from './memory-shared-fixture.ts';
@@ -176,10 +176,61 @@ describe('the policy of each agent', () => {
     const args = { command: 'str_replace', path: '/memories/shared/handbook/a.md', old_str: 'a', new_str: 'b' };
     const { id, said } = await asked(box.token, args);
     expect(said).toContain('Metro posts that link in the chat the request came from: do not post it there again');
-    expect(said).toEndWith(`When you are told "Approved: memory.str_replace (${id})", call memory again with the same arguments and "approval": "${id}". An approval works once, within 10 minutes of the answer. Use memory for it, not tool_call.`);
+    expect(said).toEndWith(`When you are told "Approved: Memory.str_replace (${id})", call memory again with the same arguments and "approval": "${id}". An approval works once, within 10 minutes of the answer. Use memory for it, not tool_call.`);
     const request = signed(box, MCP_PATHS.approvals, {}, AT);
     const relayed = mcpApprovalsOf(await (await fetch(`${app.base}${MCP_PATHS.approvals}`, { method: 'POST', headers: request.headers, body: request.body })).json());
-    expect(relayed).toEqual([{ id, connector: 'memory', connectorName: 'Team handbook', tool: 'str_replace', preview: canonicalJson(args), requestedAt: AT, origin: 'box' }]);
+    expect(relayed).toEqual([{ id, connector: 'Memory', connectorName: 'Team handbook', tool: 'str_replace', preview: canonicalJson(args), requestedAt: AT, origin: 'box' }]);
+  });
+});
+
+describe('what the review found', () => {
+  test('Read blocked or asked also holds str_replace and insert, whose answers show lines of the note; create still works', async () => {
+    await give(held.db, HANDBOOK, BOX);
+    await ok(app, box.token, { command: 'create', path: '/memories/shared/handbook/a.md', file_text: 'the plan\nthe date\nthe place\n' });
+    await give(held.db, HANDBOOK, REMOTE, { read: 'deny' });
+    const blocked = "Error: blocked by the owner's policy: this agent may not read in the shared store Team handbook (/memories/shared/handbook), and";
+    expect(await refused(app, key, { command: 'str_replace', path: '/memories/shared/handbook/a.md', old_str: 'plan', new_str: 'plan' })).toBe(`${blocked} str_replace shows lines of the note.`);
+    expect(await refused(app, key, { command: 'str_replace', path: '/memories/shared/handbook/a.md', old_str: 'the', new_str: 'a' })).toBe(`${blocked} str_replace shows lines of the note.`);
+    expect(await refused(app, key, { command: 'insert', path: '/memories/shared/handbook/a.md', insert_line: 99, insert_text: 'x' })).toBe(`${blocked} insert shows lines of the note.`);
+    expect(await ok(app, key, { command: 'create', path: '/memories/shared/handbook/b.md', file_text: 'dropped in\n' })).toBe('File created successfully at: /memories/shared/handbook/b.md (revision 1)');
+    await give(held.db, CLIENTS, REMOTE, { read: 'ask' });
+    expect((await asked(key, { command: 'str_replace', path: '/memories/shared/clients/c.md', old_str: 'x', new_str: 'y' })).said).toStartWith('needs_approval: The owner must approve str_replace in the shared store Clients');
+  });
+
+  test('a store approval uses a key no connector can have, so tool_call never reaches a connector named Memory', async () => {
+    await addConnector(held.db, 'conn0000001', 'Memory', headerSecret());
+    await assign(held.db, 'conn0000001', BOX);
+    await give(held.db, HANDBOOK, BOX, { write: 'ask' });
+    const { id } = await asked(box.token, { command: 'create', path: '/memories/shared/handbook/a.md', file_text: 'a\n' });
+    const request = signed(box, MCP_PATHS.approvals, {}, AT);
+    const relayed = mcpApprovalsOf(await (await fetch(`${app.base}${MCP_PATHS.approvals}`, { method: 'POST', headers: request.headers, body: request.body })).json());
+    expect(relayed.map((one) => [one.id, one.connector, one.connectorName])).toEqual([[id, 'Memory', 'Team handbook']]);
+    const answer = await callTool(app, box.token, 'tool_call', { calls: [{ tool: 'Memory.create', arguments: { command: 'create' } }] });
+    expect(answer.isError).toBe(true);
+    expect(texts(answer).join('\n')).toStartWith('Each call needs a tool named <connector>.<tool>, as tool_search returns it.');
+  });
+
+  test('the read only mark follows the access words: a store where deletes work is not read only', async () => {
+    await give(held.db, HANDBOOK, REMOTE, { write: 'deny', tools: { delete: 'allow' } });
+    await give(held.db, CLIENTS, REMOTE, { write: 'deny' });
+    const listing = await ok(app, key, { command: 'view', path: '/memories' });
+    expect(listing).toEndWith('0B\t/memories/shared/clients (read only)\n0B\t/memories/shared/handbook');
+    expect(await ok(app, key, { command: 'view', path: '/memories/shared' })).toContain('Team handbook (read, delete)');
+  });
+
+  test('stores named and described with invisible characters still fit 8,000 characters, every index block closed', async () => {
+    const hidden = '\u200b';
+    for (let n = 1; n <= 8; n += 1) {
+      const id = `store00010${String(n)}`;
+      await addStore(held.db, id, `s${String(n)}`, hidden.repeat(64), hidden.repeat(500));
+      await give(held.db, id, BOX);
+      await ok(app, box.token, { command: 'create', path: `/memories/shared/s${String(n)}/MEMORY.md`, file_text: hidden.repeat(3000) });
+    }
+    const section = await sectionOf(box.token);
+    const shared = section.slice(section.indexOf('## Shared memory'));
+    expect(shared.length).toBeLessThanOrEqual(8000);
+    expect(shared.split('<memory-index store=').length).toBe(shared.split('</memory-index>').length);
+    expect(shared).toContain('- \\u200B');
   });
 });
 

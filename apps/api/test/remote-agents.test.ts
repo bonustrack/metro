@@ -322,7 +322,7 @@ describe('shared memory approvals of an agent without a server', () => {
     const preview = sealApprovalPreview(seal, TEST_OWNER, 'store000001', digest, canonicalJson(args));
     const id = (await approvalStore(() => held.db).request({ agent: REMOTE, owner: TEST_OWNER }, { connector: 'memory:store000001', tool: 'create', digest, preview }, now)).id;
     const listed = (await (await call(`/api/agents/${REMOTE}/approvals`, { role: 'member' })).json()) as { approvals: Record<string, unknown>[] };
-    expect(listed.approvals).toEqual([{ id, connector: 'memory:store000001', connectorKey: 'memory', connectorName: 'Team handbook', connectorUrl: null, tool: 'create', preview: canonicalJson(args), requestedAt: now }]);
+    expect(listed.approvals).toEqual([{ id, connector: 'memory:store000001', connectorKey: 'Memory', connectorName: 'Team handbook', connectorUrl: null, tool: 'create', preview: canonicalJson(args), requestedAt: now }]);
     seal = null;
     expect((await call(`/api/agents/${REMOTE}/approvals`, { role: 'member' })).status).toBe(503);
   });
