@@ -34,6 +34,8 @@ export type Selection =
   | { kind: 'org-skill-source-new' }
   | { kind: 'org-skills-copy' }
   | { kind: 'org-memory' }
+  | { kind: 'org-memory-store'; id: string; file: string | null }
+  | { kind: 'org-memory-note-new'; id: string }
   | { kind: 'app-connect'; grant: string }
   | { kind: 'chat-home' }
   | { kind: 'chat-new'; agent?: string }
