@@ -374,8 +374,7 @@ Only step 4 is a box release, since forwarding, the runner's prompt and the rout
    2026-12-06, see What step 4 built.
 5. **Shared memory**: migration, stores in the organization's Memory section (step 3b; given to
    agents with Read, Write, Delete and Allow, Ask, Block), paths, framing and index lines on
-   mcp.metro.box. The server half built on 2026-12-07, see What step 5 built; the page is built
-   separately.
+   mcp.metro.box. Built on 2026-12-07, the page too, see What step 5 built.
 6. **Cleanup** once every box runs step 4: api.metro.box's `write`, `edit`, `delete`, `move` and
    `sync` agent routes and `MEMORY-COPY.md` go, and `import` once no new box needs it. Nothing on
    the box: step 4 already removed the copy and the four old tools.
@@ -645,9 +644,8 @@ and nothing for `scripts/compat/probe.ts`.
 
 ## What step 5 built, and where it differs (2026-12-07)
 
-The server half, on api.metro.box and mcp.metro.box. **The page part (the stores in the
-organization's Memory section) is built separately**, against the routes in
-`docs/rules/HTTP-API.md`. Nothing changed on the box: a beta.358 box forwards `memory` as served, so
+On api.metro.box, mcp.metro.box and the page (the stores in the organization's Memory section,
+see The page below and `docs/rules/APP.md`, Shared memory). Nothing changed on the box: a beta.358 box forwards `memory` as served, so
 it gets the stores at once; a beta.357 box has no `memory` tool and keeps the frozen
 `MEMORY-COPY.md`, and the agent routes it calls never see a store note.
 
@@ -749,13 +747,22 @@ it gets the stores at once; a beta.357 box has no `memory` tool and keeps the fr
 - **Deploy order**: mcp.metro.box names `memory_notes.store` and `memory_revisions.agent` in its
   memory queries, so until api.metro.box has run `0048` every memory call answers "Metro could not run
   this right now". Let the api deploy migrate first.
+- **The page**: the organization's Memory lists the stores (description, notes, size, how many agents have it), with
+  New shared memory for admins; a store's page (`#/<org>/memory/shared/<store id>`) shows the path
+  agents use, its notes with the agent note page (versions with the writing agent's name, restore,
+  edit, move, delete, New note) and Given to, where an admin gives it to an agent and sets Read,
+  Write and Delete to Allow, Ask or Block; an agent's Memory tab lists the stores given to it. It
+  reads and writes api.metro.box only, so it needs no `olderThan` gate; an api without the routes
+  (404) hides the section. The client's calls are `api/memory-stores.ts`.
 - **Tests**: `apps/api/test/memory-stores.test.ts`, `memory-stores-migration.test.ts` and
   `remote-agents.test.ts` (the store functions of `packages/connectors` run there, on PGlite, as
   every memory store test does: the package has no PGlite), and `apps/mcp/test/memory-shared.test.ts`.
   One daemon test changed, no daemon source: `mcp-server-forward.test.ts` checked that the box adds
   no `approval` by reading the served `memory` schema, which now has one; it now reads a served tool
   without it.
-- **Not checked here**: the page, a real box relaying a store Ask, and claude.ai, ChatGPT and Cursor
+  The page: `packages/client/test/memory-stores.test.ts`, `apps/app/test/memory-stores.test.ts`,
+  `memory-store-page.test.ts` and `org-memory-page.test.ts`.
+- **Not checked here**: the page in a browser against api.metro.box, a real box relaying a store Ask, and claude.ai, ChatGPT and Cursor
   sending `approval`.
 
 ## What each step built (each line becomes its own section when the step lands)
