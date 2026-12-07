@@ -10,12 +10,16 @@ import { TabRoot } from '../shell/TabRoot.js';
 import { Dimmed, UsageTitle } from '../skills/UsageParts.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Groups } from '../ui/Group.js';
+import { RoundButton } from '../ui/RoundButton.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { ReadsAndWrites } from './MemoryUsage.js';
 import { ByAgent, MostRead, NotRead } from './OrgMemoryGroups.js';
+import { OrgStores } from './SharedStores.js';
+import { StoreFormModal } from './StoreForm.js';
 import { mayAddAgent } from '../../lib/launch-steps.js';
-import { useOrgMemoryUsageQuery } from '../../lib/memory-queries.js';
+import { useMemoryStoresQuery, useOrgMemoryUsageQuery } from '../../lib/memory-queries.js';
+import { isPending } from '../../lib/memory-stores.js';
 import { NOTE_READS_DAYS } from '../../lib/memory-usage.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { go } from '../../lib/nav.js';
@@ -30,6 +34,7 @@ interface Loaded {
   servers: readonly Server[] | undefined;
   days: UsageDays;
   onDays: (days: UsageDays) => void;
+  shared: ReactNode;
 }
 
 function NoNotes(): ReactNode {
@@ -37,7 +42,7 @@ function NoNotes(): ReactNode {
   return <StateBlock icon="documentText" title="No notes yet" text={ORG_MEMORY_EMPTY} action={action} />;
 }
 
-function Activity({ usage, dim, days, onDays }: Omit<Loaded, 'servers'>): ReactNode {
+function Activity({ usage, dim, days, onDays }: Omit<Loaded, 'servers' | 'shared'>): ReactNode {
   return (
     <Column gap={16}>
       <UsageTitle label="Reads and writes" days={days} onDays={onDays} />
@@ -53,8 +58,14 @@ function Activity({ usage, dim, days, onDays }: Omit<Loaded, 'servers'>): ReactN
 
 function Overview(props: Loaded): ReactNode {
   const narrow = useIsNarrow();
-  const { usage, servers, dim } = props;
-  if (usage.notes === 0) return <NoNotes />;
+  const { usage, servers, dim, shared } = props;
+  if (usage.notes === 0)
+    return (
+      <Groups>
+        {shared}
+        <NoNotes />
+      </Groups>
+    );
   const byAgent = (
     <Dimmed dim={dim}>
       <ByAgent usage={usage} servers={servers} />
@@ -62,8 +73,10 @@ function Overview(props: Loaded): ReactNode {
   );
   return (
     <Groups>
+      {narrow ? shared : null}
       {narrow ? byAgent : null}
       <Activity usage={usage} dim={dim} days={props.days} onDays={props.onDays} />
+      {narrow ? null : shared}
       {narrow ? null : byAgent}
       {usage.mostRead.length === 0 && !orgEverRead(usage) ? null : (
         <Dimmed dim={dim}>
@@ -81,22 +94,39 @@ function Failed({ query }: { query: UseQueryResult<OrgMemoryActivity> }): ReactN
   return <ErrorState title="Could not load how the memory is used" text={queryError(query.error, 'Metro did not answer.')} onRetry={query.refetch} />;
 }
 
-function Body(): ReactNode {
+function Body({ onNew }: { onNew: () => void }): ReactNode {
   const [days, setDays] = useState<UsageDays>(NOTE_READS_DAYS);
   const usage = useOrgMemoryUsageQuery(days);
   const servers = useServersQuery();
+  const stores = useMemoryStoresQuery();
   const data = usage.data;
-  if (data === undefined && usage.error !== null) return <Failed query={usage} />;
-  if (data === undefined || (servers.data === undefined && servers.error === null)) return <RowsSkeleton rows={4} leading={false} trailing={false} />;
-  return <Overview usage={data} dim={usage.isPlaceholderData} servers={servers.data} days={days} onDays={setDays} />;
+  const shared = <OrgStores query={stores} onNew={onNew} />;
+  if (isPending(stores) || (data === undefined && usage.error === null) || isPending(servers)) return <RowsSkeleton rows={4} leading={false} trailing={false} />;
+  if (data === undefined)
+    return (
+      <Groups>
+        <Failed query={usage} />
+        {shared}
+      </Groups>
+    );
+  return <Overview usage={data} dim={usage.isPlaceholderData} servers={servers.data} days={days} onDays={setDays} shared={shared} />;
+}
+
+function NewButton({ onNew }: { onNew: () => void }): ReactNode {
+  const stores = useMemoryStoresQuery();
+  if (activeAccount()?.role !== 'admin' || !Array.isArray(stores.data)) return null;
+  return <RoundButton label="New shared memory" icon="plus" onPress={onNew} />;
 }
 
 export function OrgMemoryPage(): ReactNode {
   const scope = useConnectorScope();
+  const [creating, setCreating] = useState(false);
+  const onNew = (): void => { setCreating(true); };
   useDocumentTitle('Memory');
   return (
-    <TabRoot title="Memory">
-      <Body key={scope} />
+    <TabRoot title="Memory" action={<NewButton onNew={onNew} />}>
+      <Body key={scope} onNew={onNew} />
+      {creating ? <StoreFormModal onClose={() => { setCreating(false); }} /> : null}
     </TabRoot>
   );
 }

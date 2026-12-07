@@ -51,7 +51,7 @@ const COUNTS = {
   skill_sources: 1,
   skills: 1,
   skill_blobs: 1,
-  memory_notes: 1,
+  memory_notes: 2,
   memory_imports: 1,
   memory_reads: 1,
   memory_stores: 1,

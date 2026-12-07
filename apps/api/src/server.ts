@@ -262,7 +262,7 @@ const agentMemoryApi: AgentMemoryDeps = {
   auth: enrollmentApi.auth,
 };
 
-const remoteAgentsApi: RemoteAgentsApiDeps = { keys, db: getDb, now: () => Date.now() };
+const remoteAgentsApi: RemoteAgentsApiDeps = { keys, db: getDb, now: () => Date.now(), seal: () => connectorsSetup.key };
 
 const pushDevicesApi: PushDevicesDeps = { keys, db: getDb, now: () => Date.now() };
 

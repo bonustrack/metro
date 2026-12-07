@@ -37,7 +37,8 @@ export const memoryNotes = pgTable(
   {
     id: text('id').primaryKey(),
     owner: text('owner').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
-    agent: text('agent').notNull().references(() => agents.id, { onDelete: 'cascade' }),
+    agent: text('agent').references(() => agents.id, { onDelete: 'cascade' }),
+    store: text('store').references(() => memoryStores.id, { onDelete: 'cascade' }),
     pathHash: text('path_hash').notNull(),
     path: text('path').notNull(),
     revision: integer('revision').notNull(),
@@ -48,7 +49,12 @@ export const memoryNotes = pgTable(
     updatedBy: text('updated_by'),
     updatedKind: text('updated_kind').$type<MemoryKind>().notNull(),
   },
-  (t) => [uniqueIndex('memory_notes_path_idx').on(t.agent, t.pathHash), uniqueIndex('memory_notes_seq_idx').on(t.agent, t.seq)],
+  (t) => [
+    uniqueIndex('memory_notes_path_idx').on(t.agent, t.pathHash),
+    uniqueIndex('memory_notes_seq_idx').on(t.agent, t.seq),
+    uniqueIndex('memory_notes_store_path_idx').on(t.store, t.pathHash),
+    uniqueIndex('memory_notes_store_seq_idx').on(t.store, t.seq),
+  ],
 );
 
 export const memoryRevisions = pgTable(
@@ -66,6 +72,7 @@ export const memoryRevisions = pgTable(
     origin: text('origin').$type<MemoryOrigin>(),
     token: text('token'),
     thread: text('thread').$type<SkillThread>(),
+    agent: text('agent'),
   },
   (t) => [primaryKey({ columns: [t.note, t.revision] })],
 );

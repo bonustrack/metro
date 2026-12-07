@@ -3,7 +3,7 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import { isMemoryPath, MEMORY_INDEX } from '@metro-labs/core/memory-path';
 import { ApiError } from '@metro-labs/http/api-error';
-import { importOf, insertImport, insertImported, lockMemory, memoryAgent, type ImportedNote } from '@metro-labs/connectors/db/memory';
+import { agentSpace, importOf, insertImport, insertImported, lockMemory, memoryAgent, type ImportedNote } from '@metro-labs/connectors/db/memory';
 import { limitsOf, sealKey, sizeWords, type MemoryDeps, type MemoryLimits } from '@metro-labs/connectors/memory-model';
 import { memoryKeys, openAnswer, pathHash, sealAnswer, sealContent, sealPath, sha256Of, type MemoryKeys } from '@metro-labs/connectors/memory-seal';
 import { noAgent } from './model.js';
@@ -81,11 +81,11 @@ function sorted(entries: readonly Entry[], limits: MemoryLimits): { accepted: En
 
 function importedNote(keys: MemoryKeys, owner: string, agent: string, entry: Entry, now: number): ImportedNote {
   const id = newId();
-  const ref = { owner, agent, note: id };
+  const ref = { owner, space: agent, note: id };
   const bytes = Buffer.from(entry.text ?? '', 'utf8');
   return {
-    note: { id, owner, agent, pathHash: pathHash(keys, owner, agent, entry.path), path: sealPath(keys, ref, entry.path) },
-    version: { note: id, revision: 1, content: sealContent(keys, ref, 1, bytes), size: bytes.byteLength, sha256: sha256Of(bytes), deleted: false, createdAt: now, createdBy: null, kind: 'import', origin: 'box', token: null, thread: null },
+    note: { id, owner, agent, store: null, pathHash: pathHash(keys, owner, agent, entry.path), path: sealPath(keys, ref, entry.path) },
+    version: { note: id, revision: 1, content: sealContent(keys, ref, 1, bytes), size: bytes.byteLength, sha256: sha256Of(bytes), deleted: false, createdAt: now, createdBy: null, kind: 'import', origin: 'box', token: null, thread: null, agent },
   };
 }
 
@@ -102,7 +102,7 @@ export async function importMemory(deps: MemoryDeps, owner: string, agent: strin
   const keys = memoryKeys(sealKey(deps));
   const now = deps.now();
   const answer = await db.transaction(async (tx) => {
-    await lockMemory(tx, agent);
+    await lockMemory(tx, agentSpace(agent));
     const kept = await importOf(tx, owner, agent);
     if (kept !== null) return { answer: keptAnswer(openAnswer(keys, owner, agent, kept.answer)), fresh: false };
     const { accepted, refused } = sorted(entriesOf(body), limitsOf(deps));

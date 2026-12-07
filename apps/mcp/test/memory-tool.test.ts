@@ -78,12 +78,13 @@ describe('view', () => {
 });
 
 describe('paths', () => {
-  test('only /memories paths that follow the note rule work, and /memories/shared/ is reserved', async () => {
+  test('only /memories paths that follow the note rule work, and /memories/shared/ holds only the stores the agent was given', async () => {
     for (const path of ['/etc/passwd', '/memories/../x.md', '/memories/.hidden.md', 'MEMORY.md', '/memories/a/b/c/d/e/f/g.md']) {
       expect(await refused(app, key, { command: 'view', path })).toContain('is not a memory path. Paths start with /memories/. A note path is up to 5 folders');
     }
-    expect(await refused(app, key, { command: 'create', path: '/memories/shared/team/x.md', file_text: 'x' })).toStartWith('Error: /memories/shared/ is kept for memory shared by the organization');
-    expect(await refused(app, key, { command: 'view', path: '/memories/shared' })).toStartWith('Error: /memories/shared/ is kept');
+    expect(await refused(app, key, { command: 'create', path: '/memories/shared/team/x.md', file_text: 'x' })).toStartWith('Error: /memories/shared/team is not a shared store of this agent. view /memories/shared lists the stores it has');
+    expect(await ok(app, key, { command: 'view', path: '/memories/shared' })).toBe('This agent has no shared memory store. An admin of the organization gives stores to agents on metro.box.');
+    expect(await refused(app, key, { command: 'create', path: '/memories/shared/x.md', file_text: 'x' })).toStartWith('Error: /memories/shared/x.md is not a shared store of this agent.');
     expect(await refused(app, key, { command: 'create', path: '/memories/notes', file_text: 'x' })).toStartWith('Error: /memories/notes is a folder. A note path ends with a file name ending in .md');
     expect(await refused(app, key, { command: 'forget', path: '/memories' })).toBe('Error: unknown command forget. The commands are view, create, str_replace, insert, delete, rename, search.');
   });

@@ -93,7 +93,7 @@ const byNotes = (a: AgentUsage, b: AgentUsage): number => b.notes - a.notes || (
 function openedPaths(deps: MemoryDeps, owner: string, rows: readonly MostReadNote[]): ReadNote[] {
   if (rows.length === 0) return [];
   const keys = memoryKeys(sealKey(deps));
-  return rows.map((row) => ({ agent: row.agent, note: row.note, path: openPath(keys, { owner, agent: row.agent, note: row.note }, row.path), reads: row.reads, lastReadAt: row.lastReadAt }));
+  return rows.map((row) => ({ agent: row.agent, note: row.note, path: openPath(keys, { owner, space: row.agent, note: row.note }, row.path), reads: row.reads, lastReadAt: row.lastReadAt }));
 }
 
 export async function orgMemoryUsage(deps: MemoryDeps, caller: Caller, rawDays: string | null): Promise<OrgMemoryUsage> {

@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@stage-labs/kit/react-native/button';
-import { restoreMemoryVersion, type MemoryNoteDetail, type MemoryVersion } from '@metro-labs/client/api/agent-memory';
+import type { MemoryNoteDetail, MemoryVersion } from '@metro-labs/client/api/agent-memory';
 import type { Member } from '@metro-labs/client/api/organization';
 import { TextEditor } from '../TextEditor.js';
 import { AskDialog } from '../settings/AskDialog.js';
@@ -10,10 +10,9 @@ import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { versionLine, versionTitle } from '../../lib/agent-memory.js';
+import { isShared, placeCalls, placeWords, type MemoryPlace } from '../../lib/memory-place.js';
 import { refreshMemory, useMemoryVersionQuery } from '../../lib/memory-queries.js';
 import { queryError } from '../../lib/queries.js';
-
-const VERSIONS_NOTE = 'Every change keeps the version before. The oldest ones go once this agent keeps 24 MB of them. Open one to read it.';
 
 interface Restoring {
   open: boolean;
@@ -24,7 +23,7 @@ interface Restoring {
   run: () => void;
 }
 
-function useRestore(agent: string, id: string, revision: number, done: () => void): Restoring {
+function useRestore(place: MemoryPlace, id: string, revision: number, done: () => void): Restoring {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -32,7 +31,7 @@ function useRestore(agent: string, id: string, revision: number, done: () => voi
   const run = (): void => {
     setBusy(true);
     setError(null);
-    restoreMemoryVersion(agent, id, revision)
+    placeCalls(place).restore(id, revision)
       .then(() => refreshMemory(client))
       .then(() => {
         setOpen(false);
@@ -44,8 +43,8 @@ function useRestore(agent: string, id: string, revision: number, done: () => voi
   return { open, busy, error, show: () => { setError(null); setOpen(true); }, close: () => { if (!busy) setOpen(false); }, run };
 }
 
-function Restore({ agent, id, revision, done }: { agent: string; id: string; revision: number; done: () => void }): ReactNode {
-  const restore = useRestore(agent, id, revision, done);
+function Restore({ place, id, revision, done }: { place: MemoryPlace; id: string; revision: number; done: () => void }): ReactNode {
+  const restore = useRestore(place, id, revision, done);
   const lines = [`This saves the text of version ${String(revision)} as the newest version. Nothing is lost: the current one stays in the list.`];
   return (
     <>
@@ -56,16 +55,16 @@ function Restore({ agent, id, revision, done }: { agent: string; id: string; rev
 }
 
 interface ShownProps {
-  agent: string;
+  place: MemoryPlace;
   id: string;
   version: MemoryVersion;
   admin: boolean;
   done: () => void;
 }
 
-function ShownVersion({ agent, id, version, admin, done }: ShownProps): ReactNode {
-  const { data, error, refetch } = useMemoryVersionQuery(agent, id, version.revision);
-  const action = admin && !version.deleted ? <Restore agent={agent} id={id} revision={version.revision} done={done} /> : undefined;
+function ShownVersion({ place, id, version, admin, done }: ShownProps): ReactNode {
+  const { data, error, refetch } = useMemoryVersionQuery(place, id, version.revision);
+  const action = admin && !version.deleted ? <Restore place={place} id={id} revision={version.revision} done={done} /> : undefined;
   if (data === undefined && error !== null) return <ErrorState title="Could not read this version" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />;
   return (
     <Group label={versionTitle(version)} action={action} wide>
@@ -75,28 +74,28 @@ function ShownVersion({ agent, id, version, admin, done }: ShownProps): ReactNod
 }
 
 interface NoteVersionsProps {
-  agent: string;
+  place: MemoryPlace;
   detail: MemoryNoteDetail;
   members: readonly Member[];
   admin: boolean;
 }
 
-export function NoteVersions({ agent, detail, members, admin }: NoteVersionsProps): ReactNode {
+export function NoteVersions({ place, detail, members, admin }: NoteVersionsProps): ReactNode {
   const [shown, setShown] = useState<number | null>(null);
   const { note, versions } = detail;
   const open = versions.find((row) => row.revision === shown && row.revision !== note.revision);
   return (
     <>
-      <Group label="Versions" note={VERSIONS_NOTE}>
+      <Group label="Versions" note={placeWords(place).versions}>
         {versions.map((row) => {
           const current = row.revision === note.revision;
           return (
-            <Item key={row.revision} title={versionTitle(row)} subtitle={versionLine(row, members)} value={current ? 'Current' : row.revision === shown ? 'Shown below' : undefined}
+            <Item key={row.revision} title={versionTitle(row)} subtitle={versionLine(row, members, Date.now(), isShared(place))} value={current ? 'Current' : row.revision === shown ? 'Shown below' : undefined}
               chevron={!current} onPress={current || row.deleted ? undefined : () => { setShown(row.revision); }} />
           );
         })}
       </Group>
-      {open === undefined ? null : <ShownVersion agent={agent} id={note.id} version={open} admin={admin} done={() => { setShown(null); }} />}
+      {open === undefined ? null : <ShownVersion place={place} id={note.id} version={open} admin={admin} done={() => { setShown(null); }} />}
     </>
   );
 }

@@ -73,6 +73,7 @@ const ORG_SKILL_SOURCES_PATH = /^#?\/skills\/sources$/;
 const ORG_SKILL_SOURCE_NEW_PATH = /^#?\/skills\/sources\/new$/;
 const ORG_SKILLS_COPY_PATH = /^#?\/skills\/copy$/;
 const ORG_MEMORY_PATH = /^#?\/memory$/;
+const ORG_MEMORY_STORE_PATH = new RegExp(`^#?/memory/shared/(${ID})(?:/(new)|/notes(?:/((?:${CLAUDE}/)*${CLAUDE}))?)?$`);
 const ORG_SKILL_PATH = new RegExp(`^#?/skills/(${ID})(?:/revisions/([1-9][0-9]{0,8}))?$`);
 const APP_CONNECT_PATH = new RegExp(`^#?/connect/(${ID})$`);
 const CHAT_HOME_PATH = /^#?\/chat$/;
@@ -117,13 +118,19 @@ function exactSelection(hash: string): Selection | null {
   const exact = EXACT.find(([re]) => re.test(hash))?.[1];
   if (exact !== undefined) return { ...exact };
   const path = hash.split('?')[0] ?? '';
-  return adminSelection(path) ?? activitySelection(path) ?? appConnectSelection(path) ?? chatSelection(path) ?? skillSelection(path) ?? organizationSelection(path);
+  return adminSelection(path) ?? activitySelection(path) ?? appConnectSelection(path) ?? chatSelection(path) ?? skillSelection(path) ?? memoryStoreSelection(path) ?? organizationSelection(path);
 }
 
 function skillSelection(path: string): Selection | null {
   const [, id, revision] = ORG_SKILL_PATH.exec(path) ?? [];
   if (id === undefined) return null;
   return revision === undefined ? { kind: 'org-skill', id } : { kind: 'org-skill-revision', id, revision: Number(revision) };
+}
+
+function memoryStoreSelection(path: string): Selection | null {
+  const [, id, fresh, file] = ORG_MEMORY_STORE_PATH.exec(path) ?? [];
+  if (id === undefined) return null;
+  return fresh === undefined ? { kind: 'org-memory-store', id, file: file ?? null } : { kind: 'org-memory-note-new', id };
 }
 
 function chatSelection(path: string): Selection | null {
@@ -351,6 +358,14 @@ function skillPath(selection: Selection): string | null {
   return selection.kind === 'org-skill-revision' ? `skills/${selection.id}/revisions/${String(selection.revision)}` : null;
 }
 
+function memoryStorePath(selection: Selection): string | null {
+  if (selection.kind === 'org-memory-note-new') return `memory/shared/${selection.id}/new`;
+  if (selection.kind !== 'org-memory-store') return null;
+  return `memory/shared/${selection.id}${selection.file === null ? '' : `/notes/${selection.file}`}`;
+}
+
+const sectionItemPath = (selection: Selection): string | null => skillPath(selection) ?? memoryStorePath(selection);
+
 function orgItemPath(selection: Selection): string | null {
   if (selection.kind === 'activity') return selection.agent === undefined ? 'activity' : `activity/${selection.agent}`;
   if (selection.kind === 'app-connect') return `connect/${selection.grant}`;
@@ -366,7 +381,7 @@ export function routeHash(selection: Selection): string {
   const prefix = organizationPrefix();
   const page = ORGANIZATION_PAGES[selection.kind];
   if (page !== undefined) return page === '' ? home(prefix) : `${prefix}${page}`;
-  const org = orgItemPath(selection) ?? chatPath(selection) ?? skillPath(selection);
+  const org = orgItemPath(selection) ?? chatPath(selection) ?? sectionItemPath(selection);
   if (org !== null) return `${prefix}${org}`;
   const suffix = SUFFIX[selection.kind];
   if (suffix === undefined || !('project' in selection)) return home(prefix);

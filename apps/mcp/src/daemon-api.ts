@@ -6,6 +6,7 @@ import { MCP_PATHS, mcpAnswerOf, mcpSettledOf, mcpTokenHashOf, type McpApproval 
 import { AgentKeyMissing, refuseBrowser } from '@metro-labs/connectors/agent-auth';
 import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
 import type { DeliveredApproval } from '@metro-labs/connectors/db/mcp-approvals';
+import { STORE_CONNECTOR_KEY, storeNames, storeOfConnector, storePreview } from '@metro-labs/connectors/db/memory-stores';
 import { agentConnectors } from './catalog.js';
 import type { McpDeps } from './deps.js';
 import { inboxFor } from './inbox.js';
@@ -56,10 +57,26 @@ function originOf(row: DeliveredApproval): Pick<McpApproval, 'origin' | 'keyLabe
   return row.keyLabel === null ? { origin: 'key' } : { origin: 'key', keyLabel: row.keyLabel };
 }
 
+function openedPreview(deps: McpDeps, row: DeliveredApproval): string {
+  try {
+    return storePreview(deps.key, row);
+  } catch (err) {
+    log.warn({ agent: row.agent, id: row.id, err: errMsg(err) }, 'mcp: a shared memory approval preview could not be opened, so the box gets none');
+    return '';
+  }
+}
+
+function storeWire(deps: McpDeps, row: DeliveredApproval, name: string | undefined): McpApproval {
+  return { id: row.id, connector: STORE_CONNECTOR_KEY, ...(name === undefined ? {} : { connectorName: name }), tool: row.tool, preview: openedPreview(deps, row), requestedAt: row.requestedAt, ...originOf(row) };
+}
+
 async function wireOf(deps: McpDeps, identity: AgentKeyRow, rows: DeliveredApproval[]): Promise<McpApproval[]> {
   if (rows.length === 0) return [];
   const known = new Map((await agentConnectors(deps, identity)).map((connector) => [connector.id, connector]));
+  const stores = await storeNames(deps.memory.db(), identity.owner, rows.flatMap((row) => storeOfConnector(row.connector) ?? []));
   return rows.map((row) => {
+    const store = storeOfConnector(row.connector);
+    if (store !== null) return storeWire(deps, row, stores.get(store));
     const connector = known.get(row.connector);
     return { id: row.id, connector: connector?.key ?? row.connector, ...(connector === undefined ? {} : { connectorName: connector.name }), tool: row.tool, preview: row.preview, requestedAt: row.requestedAt, ...originOf(row) };
   });

@@ -108,6 +108,7 @@ async function contentRows(db: Database, { org, tag, agent }: Owner): Promise<vo
   const store = `store${tag}01`;
   await db.insert(s.memoryStores).values({ id: store, owner: org, name: 'Handbook', slug: `handbook-${tag.toLowerCase()}`, createdAt: AT, createdBy: SHARED });
   await db.insert(s.memoryStoreAgents).values({ store, agent, createdAt: AT, createdBy: SHARED });
+  await db.insert(s.memoryNotes).values({ id: `snote${tag}1`, owner: org, store, pathHash: `spath${tag}`, path: 'v1.sealed', revision: 1, size: 1, seq: 2, updatedAt: AT, updatedKind: 'agent' });
 }
 
 export async function seedOrganizations(db: Database): Promise<void> {

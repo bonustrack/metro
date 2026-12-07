@@ -14,6 +14,6 @@ describe('the memory tool', () => {
     expect(tool._meta).toEqual({ 'anthropic/alwaysLoad': true, 'anthropic/maxResultSizeChars': 60_000, [FORWARD_META]: true });
     expect(FORWARD_META).toBe('box.metro/forward');
     expect(tool.inputSchema.required).toEqual(['command']);
-    expect(Object.keys(tool.inputSchema.properties as Record<string, unknown>)).toEqual(['command', 'path', 'view_range', 'file_text', 'old_str', 'new_str', 'insert_line', 'insert_text', 'old_path', 'new_path', 'query', 'max_results', 'revision']);
+    expect(Object.keys(tool.inputSchema.properties as Record<string, unknown>)).toEqual(['command', 'path', 'view_range', 'file_text', 'old_str', 'new_str', 'insert_line', 'insert_text', 'old_path', 'new_path', 'query', 'max_results', 'revision', 'approval']);
   });
 });

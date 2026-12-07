@@ -1,8 +1,8 @@
 import { MEMORY_SEARCH_DEFAULT, MEMORY_SEARCH_MAX } from '@metro-labs/http/mcp-server-tools';
 import type { CachedNote } from './memory-cache.js';
-import { inFolder, isShared, MemoryRefusal, shownPath, targetOf } from './memory-paths.js';
+import { inFolder, isShared, MemoryRefusal, shownIn } from './memory-paths.js';
 import { cut, linesOf, neutral } from './memory-text.js';
-import type { MemoryScope } from './memory-view.js';
+import { byCode, type MemoryScope } from './memory-view.js';
 
 const QUERY_MAX = 500;
 const WORDS_MAX = 20;
@@ -15,15 +15,25 @@ const WORD_RE = /"([^"]+)"|(\S+)/g;
 
 interface Hit {
   tier: number;
-  path: string;
+  shown: string;
   lines: [number, string][];
 }
 
-interface Search {
-  words: string[];
+export interface SearchSource {
+  scope: MemoryScope;
   folder: string;
   exact: boolean;
+}
+
+export interface SearchQuery {
+  words: string[];
   max: number;
+  where: string;
+}
+
+interface Found {
+  note: CachedNote;
+  shown: string;
 }
 
 function wordsOf(raw: unknown): string[] {
@@ -39,10 +49,7 @@ function maxOf(raw: unknown): number {
   return Math.min(raw, MEMORY_SEARCH_MAX);
 }
 
-function searchOf(args: Record<string, unknown>): Search {
-  const target = args.path === undefined || args.path === null ? null : targetOf(args.path);
-  return { words: wordsOf(args.query), folder: target?.path ?? '', exact: target?.kind === 'note', max: maxOf(args.max_results) };
-}
+export const searchQueryOf = (args: Record<string, unknown>, where: string): SearchQuery => ({ words: wordsOf(args.query), max: maxOf(args.max_results), where });
 
 function frontMatter(lines: readonly string[]): number[] {
   if (lines[0] !== '---') return [];
@@ -59,7 +66,7 @@ function tierOf(path: string, fields: string, words: readonly string[]): number 
   return holdsAll(`${path}\n${fields}`, words) ? 1 : 2;
 }
 
-function hitOf(note: CachedNote, words: readonly string[]): Hit | null {
+function hitOf({ note, shown }: Found, words: readonly string[]): Hit | null {
   const lower = note.text.toLowerCase();
   const path = note.path.toLowerCase();
   if (!words.every((word) => lower.includes(word) || path.includes(word))) return null;
@@ -68,51 +75,52 @@ function hitOf(note: CachedNote, words: readonly string[]): Hit | null {
   const fieldText = fields.map((at) => lines[at] ?? '').join('\n').toLowerCase();
   const matching = lines.flatMap((line, at) => (!fields.includes(at) && words.some((word) => line.toLowerCase().includes(word)) ? [at] : []));
   const picked = [...fields.filter((at) => words.some((word) => (lines[at] ?? '').toLowerCase().includes(word))), ...matching].slice(0, LINES_PER_NOTE);
-  const shown = picked.length > 0 ? picked : [fields[0] ?? 0];
-  return { tier: tierOf(path, fieldText, words), path: note.path, lines: shown.map((at) => [at + 1, lines[at] ?? '']) };
+  const kept = picked.length > 0 ? picked : [fields[0] ?? 0];
+  return { tier: tierOf(path, fieldText, words), shown, lines: kept.map((at) => [at + 1, lines[at] ?? '']) };
 }
 
-const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-const lineOf = (path: string, at: number, text: string): string => cut(`${shownPath(path)}:${String(at)}: ${neutral(text.trim())}`, LINE_MAX);
+const lineOf = (shown: string, at: number, text: string): string => cut(`${shown}:${String(at)}: ${neutral(text.trim())}`, LINE_MAX);
 
 const pause = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
-async function scan(notes: readonly CachedNote[], words: readonly string[], deadline: number): Promise<{ hits: Hit[]; stopped: boolean }> {
+async function scan(notes: readonly Found[], words: readonly string[], deadline: number): Promise<{ hits: Hit[]; stopped: boolean }> {
   const hits: Hit[] = [];
-  for (const [at, note] of notes.entries()) {
+  for (const [at, found] of notes.entries()) {
     if (at % YIELD_EVERY === YIELD_EVERY - 1) await pause();
     if (Date.now() > deadline) return { hits, stopped: true };
-    const hit = hitOf(note, words);
+    const hit = hitOf(found, words);
     if (hit !== null) hits.push(hit);
   }
   return { hits, stopped: false };
 }
 
-function answerOf(search: Search, hits: Hit[], stopped: boolean): string {
-  const where = shownPath(search.folder);
-  if (hits.length === 0) return stopped ? `No note in ${where} matched within 2 seconds: narrow the search with path or more words.` : `No note in ${where} matches this search.`;
-  hits.sort((a, b) => a.tier - b.tier || byCode(a.path, b.path));
+function answerOf(query: SearchQuery, hits: Hit[], stopped: boolean): string {
+  if (hits.length === 0) return stopped ? `No note in ${query.where} matched within 2 seconds: narrow the search with path or more words.` : `No note in ${query.where} matches this search.`;
+  hits.sort((a, b) => a.tier - b.tier || byCode(a.shown, b.shown));
   const out: string[] = [];
   let notes = 0;
   for (const hit of hits) {
-    if (out.length >= search.max) break;
+    if (out.length >= query.max) break;
     notes += 1;
-    for (const [at, text] of hit.lines.slice(0, search.max - out.length)) out.push(lineOf(hit.path, at, text));
+    for (const [at, text] of hit.lines.slice(0, query.max - out.length)) out.push(lineOf(hit.shown, at, text));
   }
   if (notes < hits.length) out.push(`[${String(hits.length - notes)} more notes match: narrow the query, or search one folder with path.]`);
   if (stopped) out.push('[The search stopped after 2 seconds and may have missed notes: narrow it with path or more words.]');
   return out.join('\n');
 }
 
-export async function searchMemory(scope: MemoryScope, args: Record<string, unknown>): Promise<string> {
-  const search = searchOf(args);
-  const held = await scope.memory.cache.notes(scope.owner, scope.agent);
-  const notes = [...held.notes.values()]
-    .filter((note) => !isShared(note.path) && (search.exact ? note.path === search.folder : inFolder(note.path, search.folder)))
-    .sort((a, b) => byCode(a.path, b.path));
-  return scope.memory.oneAtATime(scope.owner, scope.agent, async () => {
-    const { hits, stopped } = await scan(notes, search.words, Date.now() + SEARCH_MS);
-    return answerOf(search, hits, stopped);
+async function notesOf(source: SearchSource): Promise<Found[]> {
+  const { scope } = source;
+  const held = await scope.memory.cache.notes(scope.owner, scope.space);
+  return [...held.notes.values()]
+    .filter((note) => !(scope.space.kind === 'agent' && isShared(note.path)) && (source.exact ? note.path === source.folder : inFolder(note.path, source.folder)))
+    .map((note) => ({ note, shown: shownIn(scope.root, note.path) }));
+}
+
+export async function searchMemory(sources: readonly SearchSource[], query: SearchQuery, oneAtATime: <T>(work: () => Promise<T>) => Promise<T>): Promise<string> {
+  const notes = (await Promise.all(sources.map(notesOf))).flat().sort((a, b) => byCode(a.shown, b.shown));
+  return oneAtATime(async () => {
+    const { hits, stopped } = await scan(notes, query.words, Date.now() + SEARCH_MS);
+    return answerOf(query, hits, stopped);
   });
 }

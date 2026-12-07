@@ -1,14 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { eq, sql, type SQL } from 'drizzle-orm';
 import { AGENT_TOKENS_MAX, findAgentToken, tokenHashOf } from '@metro-labs/connectors/db/agent-tokens';
 import { agentKeyStore, leaveOrganization } from '@metro-labs/connectors/db/agent-keys';
 import { approvalStore } from '@metro-labs/connectors/db/mcp-approvals';
 import { APPROVAL_TTL_MS } from '@metro-labs/http/approval-rules';
+import { argsDigest, canonicalJson } from '@metro-labs/http/args-digest';
+import { sealApprovalPreview } from '@metro-labs/connectors/memory-seal';
 import { handleRemoteAgentsRequest } from '../src/agents/remote-api.ts';
-import { agents, agentTokens, connectorAgents, connectors, mcpApprovals } from '../src/db/schema.ts';
+import { agents, agentTokens, connectorAgents, connectors, mcpApprovals, memoryStores } from '../src/db/schema.ts';
 import { newEnrolledAgent } from './connector-agent-fixture.ts';
 import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -23,6 +25,7 @@ let held: TestDb;
 let server: Server;
 let base = '';
 let now = NOW;
+let seal: Buffer | null = null;
 
 interface TokenView { id: string; label: string; createdAt: number; lastUsedAt: number | null; revokedAt: number | null; scopes: string[] }
 
@@ -61,7 +64,7 @@ beforeAll(async () => {
   held = await testDb();
   const keys = await testKeys();
   server = createServer((req, res) => {
-    if (!handleRemoteAgentsRequest(req, res, { keys, db: () => held.db, now: () => now })) res.writeHead(404).end();
+    if (!handleRemoteAgentsRequest(req, res, { keys, db: () => held.db, now: () => now, seal: () => seal })) res.writeHead(404).end();
   });
   await new Promise<void>((resolve) => {
     server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
@@ -71,6 +74,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   now = NOW;
+  seal = null;
   await held.reset();
   await addRemoteAgent(held.db, REMOTE, TEST_OWNER, 'Claude on my laptop');
   await addAgent(held.db, BOX, TEST_OWNER);
@@ -305,5 +309,21 @@ describe('approvals answered on metro.box', () => {
     expect((await call('/api/agents/not-an-id/tokens')).status).toBe(404);
     expect((await call(`/api/agents/${REMOTE}/approvals`, { method: 'DELETE' })).status).toBe(405);
     expect((await call(`/api/agents/${REMOTE}/tokens/abc`, { method: 'POST', body: {} })).status).toBe(405);
+  });
+});
+
+describe('shared memory approvals of an agent without a server', () => {
+  test('name the store and show the arguments opened from their seal, and need the sealing key', async () => {
+    seal = randomBytes(32);
+    await held.db.execute(sql`INSERT INTO organizations (id, slug, created_at, updated_at) VALUES (${TEST_OWNER}, 'owner', 'now', 'now') ON CONFLICT DO NOTHING`);
+    await held.db.insert(memoryStores).values({ id: 'store000001', owner: TEST_OWNER, name: 'Team handbook', slug: 'handbook', createdAt: now, createdBy: 'user_01TEST' });
+    const args = { command: 'create', path: '/memories/shared/handbook/a.md', file_text: 'The secret plan.' };
+    const digest = argsDigest(args);
+    const preview = sealApprovalPreview(seal, TEST_OWNER, 'store000001', digest, canonicalJson(args));
+    const id = (await approvalStore(() => held.db).request({ agent: REMOTE, owner: TEST_OWNER }, { connector: 'memory:store000001', tool: 'create', digest, preview }, now)).id;
+    const listed = (await (await call(`/api/agents/${REMOTE}/approvals`, { role: 'member' })).json()) as { approvals: Record<string, unknown>[] };
+    expect(listed.approvals).toEqual([{ id, connector: 'memory:store000001', connectorKey: 'Memory', connectorName: 'Team handbook', connectorUrl: null, tool: 'create', preview: canonicalJson(args), requestedAt: now }]);
+    seal = null;
+    expect((await call(`/api/agents/${REMOTE}/approvals`, { role: 'member' })).status).toBe(503);
   });
 });

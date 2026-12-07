@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { recordMemoryReads, type MemoryReadCount } from '@metro-labs/connectors/db/memory-reads';
+import { agentSpace } from '@metro-labs/connectors/db/memory';
 import type { Actor } from '@metro-labs/connectors/memory-model';
 import { putNote, writing } from '@metro-labs/connectors/memory-save';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
@@ -51,10 +52,10 @@ afterAll(async () => {
   await t.close();
 });
 
-const AS_AGENT: Actor = { kind: 'agent', by: null, origin: 'box', token: null, thread: null };
+const AS_AGENT: Actor = { kind: 'agent', by: null, agent: null, origin: 'box', token: null, thread: null };
 
 const put = (path: string, text: string, revision?: number): Promise<string> =>
-  writing(t.deps, TEST_OWNER, REMOTE, AS_AGENT, (w) => putNote(w, path, Buffer.from(text, 'utf8'), revision === undefined ? 'new' : { revision }));
+  writing(t.deps, TEST_OWNER, agentSpace(REMOTE), AS_AGENT, (w) => putNote(w, path, Buffer.from(text, 'utf8'), revision === undefined ? 'new' : { revision }));
 
 const read = (note: string, day: string, reads: number, at: number, agent = REMOTE, owner = TEST_OWNER): MemoryReadCount => ({ owner, agent, note, day, reads, at });
 

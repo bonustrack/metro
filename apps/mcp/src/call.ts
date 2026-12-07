@@ -106,7 +106,7 @@ function announce(ctx: CallContext, target: Target, id: string): void {
   });
 }
 
-async function linkFor(deps: McpDeps, identity: DeliveryIdentity, id: string): Promise<string> {
+export async function linkFor(deps: McpDeps, identity: DeliveryIdentity, id: string): Promise<string> {
   const names = await deps.names(identity.owner, identity.agent).catch((err: unknown) => {
     log.warn({ agent: identity.agent, err: failureText(err) }, 'mcp: the slugs could not be read, so the approval link names the ids');
     return null;

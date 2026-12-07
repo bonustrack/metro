@@ -2,6 +2,7 @@ import { and, eq, isNotNull, ne } from 'drizzle-orm';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { Database } from './database.js';
 import { isUniqueViolation } from './errors.js';
+import { memoryStoreAgents } from './memory-schema.js';
 import { agents, agentKeys, agentTokens, connectorAgents, modelRoutes } from './schema.js';
 
 export interface AgentKeyRow {
@@ -47,6 +48,7 @@ export async function leaveOrganization(tx: Database, agent: string): Promise<vo
   await tx.delete(modelRoutes).where(eq(modelRoutes.agent, agent));
   await tx.delete(agentKeys).where(eq(agentKeys.agent, agent));
   await tx.delete(agentTokens).where(eq(agentTokens.agent, agent));
+  await tx.delete(memoryStoreAgents).where(eq(memoryStoreAgents.agent, agent));
 }
 
 export function agentKeyStore(db: () => Database): AgentKeyStore {

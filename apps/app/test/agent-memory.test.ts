@@ -64,7 +64,7 @@ describe('who changed a note and when', () => {
   });
 
   test('a version line and title', () => {
-    const version: MemoryVersion = { revision: 3, size: 2048, createdAt: NOW - 2 * HOUR, createdBy: null, kind: 'routine', deleted: false, origin: null, thread: null, keyLabel: null };
+    const version: MemoryVersion = { revision: 3, size: 2048, createdAt: NOW - 2 * HOUR, createdBy: null, kind: 'routine', deleted: false, origin: null, thread: null, keyLabel: null, agentName: null };
     expect(versionTitle(version)).toBe('Version 3');
     expect(versionLine(version, [], NOW)).toBe('The memory routine · 2 h ago · 2 KB');
     expect(versionTitle({ ...version, deleted: true })).toBe('Version 3: deleted');
@@ -72,7 +72,7 @@ describe('who changed a note and when', () => {
   });
 
   test('a version names who wrote it: the agent and from where, an access key by its label, the routine or the person; older versions keep their words', () => {
-    const version: MemoryVersion = { revision: 2, size: 10, createdAt: null, createdBy: null, kind: 'agent', deleted: true, origin: 'box', thread: 'main', keyLabel: null };
+    const version: MemoryVersion = { revision: 2, size: 10, createdAt: null, createdBy: null, kind: 'agent', deleted: true, origin: 'box', thread: 'main', keyLabel: null, agentName: null };
     const words = (extra: Partial<MemoryVersion>): string => versionLine({ ...version, ...extra }, [LESS], NOW);
     expect(words({})).toBe('The agent');
     expect(words({ thread: 'worker' })).toBe('The agent from a worker');

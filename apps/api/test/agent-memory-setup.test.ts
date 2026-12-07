@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { agentSpace } from '@metro-labs/connectors/db/memory';
 import type { Actor } from '@metro-labs/connectors/memory-model';
 import { putNote, writing } from '@metro-labs/connectors/memory-save';
 import { syncMemory } from '../src/memory/sync.ts';
@@ -7,7 +8,7 @@ import { addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS } from './pglite-db.ts'
 import { ADMIN, AGENT, field, MEMBER, memoryBase, startMemory, type MemoryTest, type NoteRow } from './agent-memory-fixture.ts';
 
 const REMOTE = 'remote00001';
-const KEY_ACTOR: Actor = { kind: 'agent', by: null, origin: 'key', token: 'tok00000001', thread: 'worker' };
+const KEY_ACTOR: Actor = { kind: 'agent', by: null, agent: REMOTE, origin: 'key', token: 'tok00000001', thread: 'worker' };
 
 interface Writer {
   revision: number;
@@ -52,11 +53,11 @@ describe('an agent without a server', () => {
   });
 
   test('takes a write through the shared write core, which records an access key as its writer', async () => {
-    const id = await writing(t.deps, TEST_OWNER, REMOTE, KEY_ACTOR, (w) => putNote(w, 'a.md', Buffer.from('A', 'utf8'), 'new'));
+    const id = await writing(t.deps, TEST_OWNER, agentSpace(REMOTE), KEY_ACTOR, (w) => putNote(w, 'a.md', Buffer.from('A', 'utf8'), 'new'));
     expect(await writers(id)).toEqual([{ revision: 1, kind: 'agent', created_by: null, origin: 'key', token: 'tok00000001', thread: 'worker' }]);
     const read = await t.call('GET', `${memoryBase(REMOTE)}/${id}`, undefined, MEMBER);
-    expect(field<Record<string, unknown>[]>(read.body, 'versions')).toEqual([{ revision: 1, size: 1, createdAt: t.clock.now, createdBy: null, kind: 'agent', deleted: false, origin: 'key', thread: 'worker', keyLabel: null }]);
-    await expect(writing(t.deps, TEST_STRANGER, REMOTE, KEY_ACTOR, (w) => putNote(w, 'b.md', Buffer.from('B', 'utf8'), 'new'))).rejects.toThrow('still on its server');
+    expect(field<Record<string, unknown>[]>(read.body, 'versions')).toEqual([{ revision: 1, size: 1, createdAt: t.clock.now, createdBy: null, kind: 'agent', deleted: false, origin: 'key', thread: 'worker', keyLabel: null, agent: REMOTE, agentName: 'Remote' }]);
+    await expect(writing(t.deps, TEST_STRANGER, agentSpace(REMOTE), KEY_ACTOR, (w) => putNote(w, 'b.md', Buffer.from('B', 'utf8'), 'new'))).rejects.toThrow('still on its server');
   });
 });
 
@@ -67,7 +68,7 @@ describe('an agent with a server', () => {
     expect((await t.call('POST', memoryBase(), { path: 'a.md', text: 'x' })).status).toBe(409);
     expect((await t.signed('write', { path: 'a.md', text: 'x' })).status).toBe(409);
     expect(await syncMemory(t.deps, TEST_OWNER, AGENT, { have: 0 })).toMatchObject({ moved: false, notes: [] });
-    await expect(writing(t.deps, TEST_OWNER, AGENT, KEY_ACTOR, (w) => putNote(w, 'a.md', Buffer.from('A', 'utf8'), 'new'))).rejects.toThrow('still on its server');
+    await expect(writing(t.deps, TEST_OWNER, agentSpace(AGENT), KEY_ACTOR, (w) => putNote(w, 'a.md', Buffer.from('A', 'utf8'), 'new'))).rejects.toThrow('still on its server');
   });
 
   test('records its box as the writer of what it imports and writes, and nothing for a person', async () => {

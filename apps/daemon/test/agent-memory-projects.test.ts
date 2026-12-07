@@ -6,6 +6,7 @@ import { startAgentMemory, stopAgentMemory } from '../src/agent-memory/agent-mem
 import { handleClaudeRequest } from '../src/claude/api.js';
 import { FakeMemoryApi, memoryBox, memoryDeps, type MemoryBox } from './agent-memory-helper.ts';
 import { auth } from './identity-helper.ts';
+import { waitFor } from './wait.ts';
 
 const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
 
@@ -37,7 +38,7 @@ beforeAll(async () => {
   const api = new FakeMemoryApi();
   api.imported = { imported: 1, refused: [] };
   const memory = startAgentMemory(memoryDeps(b, api), 3_600_000);
-  await memory.care();
+  await waitFor(() => memory.moved());
   served = claude;
   server = createServer((req, res) => {
     if (handleClaudeRequest(req, res, { dir: () => served })) return;

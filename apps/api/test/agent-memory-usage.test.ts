@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { createAgentToken } from '@metro-labs/connectors/db/agent-tokens';
 import { recordMemoryReads, type MemoryReadCount } from '@metro-labs/connectors/db/memory-reads';
+import { agentSpace } from '@metro-labs/connectors/db/memory';
 import type { Actor } from '@metro-labs/connectors/memory-model';
 import { putNote, writing } from '@metro-labs/connectors/memory-save';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
@@ -43,10 +44,10 @@ afterAll(async () => {
   await t.close();
 });
 
-const actor = (extra: Partial<Actor>): Actor => ({ kind: 'agent', by: null, origin: 'box', token: null, thread: null, ...extra });
+const actor = (extra: Partial<Actor>): Actor => ({ kind: 'agent', by: null, agent: null, origin: 'box', token: null, thread: null, ...extra });
 
 const put = (agent: string, path: string, text: string, who: Actor, revision?: number): Promise<string> =>
-  writing(t.deps, TEST_OWNER, agent, who, (w) => putNote(w, path, Buffer.from(text, 'utf8'), revision === undefined ? 'new' : { revision }));
+  writing(t.deps, TEST_OWNER, agentSpace(agent), who, (w) => putNote(w, path, Buffer.from(text, 'utf8'), revision === undefined ? 'new' : { revision }));
 
 const versions = async (agent: string, id: string): Promise<Version[]> => field<Version[]>((await t.call('GET', `${memoryBase(agent)}/${id}`, undefined, MEMBER)).body, 'versions');
 

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { sql } from 'drizzle-orm';
 import { memoryKeys } from '@metro-labs/connectors/memory-seal';
+import { agentSpace } from '@metro-labs/connectors/db/memory';
 import { MemoryCache } from '../src/memory-cache.ts';
 import { MASTER, OWNER, PGLITE_START_MS, startApp, testDb, type TestApp, type TestDb } from './helpers.ts';
 import { addOrganizations } from './skills-fixture.ts';
@@ -90,14 +91,14 @@ describe('the plain text cache', () => {
       reads += 1;
       return held.db;
     }, memoryKeys(MASTER), () => AT);
-    const [first, second] = await Promise.all([cache.notes(OWNER, REMOTE), cache.notes(OWNER, REMOTE)]);
+    const [first, second] = await Promise.all([cache.notes(OWNER, agentSpace(REMOTE)), cache.notes(OWNER, agentSpace(REMOTE))]);
     expect(first).toBe(second);
     expect(reads).toBe(2);
     expect([...first.notes.values()].map((one) => one.path).sort()).toEqual(['a.md', 'b.md']);
-    await cache.notes(OWNER, REMOTE);
+    await cache.notes(OWNER, agentSpace(REMOTE));
     expect(reads).toBe(3);
     await held.db.execute(sql`DELETE FROM memory_notes WHERE agent = ${REMOTE} AND size = 1 AND id IN (SELECT id FROM memory_notes WHERE agent = ${REMOTE} ORDER BY seq LIMIT 1)`);
-    expect([...(await cache.notes(OWNER, REMOTE)).notes.values()].map((one) => one.path)).toEqual(['b.md']);
+    expect([...(await cache.notes(OWNER, agentSpace(REMOTE))).notes.values()].map((one) => one.path)).toEqual(['b.md']);
   });
 
   test('runs one search per agent at a time, other agents meanwhile, and a failed one never blocks the next', async () => {
@@ -140,17 +141,17 @@ describe('the plain text cache', () => {
       reads += 1;
       return held.db;
     }, memoryKeys(MASTER), () => now, { bytes: 1000, idleMs: 10 * 60_000 });
-    await cache.notes(OWNER, REMOTE);
-    await cache.notes(OWNER, 'remote00002');
+    await cache.notes(OWNER, agentSpace(REMOTE));
+    await cache.notes(OWNER, agentSpace('remote00002'));
     reads = 0;
-    await cache.notes(OWNER, REMOTE);
+    await cache.notes(OWNER, agentSpace(REMOTE));
     expect(reads).toBe(2);
     reads = 0;
-    await cache.notes(OWNER, REMOTE);
+    await cache.notes(OWNER, agentSpace(REMOTE));
     expect(reads).toBe(1);
     now += 10 * 60_000;
     reads = 0;
-    await cache.notes(OWNER, REMOTE);
+    await cache.notes(OWNER, agentSpace(REMOTE));
     expect(reads).toBe(2);
   });
 });

@@ -27,6 +27,7 @@ export interface MemoryDeps {
 export interface Actor {
   kind: MemoryKind;
   by: string | null;
+  agent: string | null;
   origin: MemoryOrigin | null;
   token: string | null;
   thread: SkillThread | null;
@@ -48,5 +49,6 @@ export function sealKey(deps: Pick<MemoryDeps, 'seal'>): Buffer {
 }
 
 export const noNote = (): ApiError => new ApiError('no such note', 404);
+export const noStore = (): ApiError => new ApiError('no such store', 404);
 export const notMoved = (): ApiError => new ApiError("This agent's memory is still on its server. It moves to Metro when the server updates.", 409);
 export const stale = (): ApiError => new ApiError('This note changed since you read it. Reload it and make your change again.', 409);
