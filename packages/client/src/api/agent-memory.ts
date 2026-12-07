@@ -55,6 +55,7 @@ export interface MemoryVersion {
   origin: MemoryOrigin | null;
   thread: MemoryThread | null;
   keyLabel: string | null;
+  agentName: string | null;
 }
 
 export interface MemoryNoteDetail {
@@ -130,6 +131,7 @@ function toVersion(value: unknown): MemoryVersion | null {
     origin: originOf(value.origin),
     thread: threadOf(value.thread),
     keyLabel: filled(value.keyLabel),
+    agentName: filled(value.agentName),
   };
 }
 

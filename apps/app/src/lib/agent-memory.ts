@@ -65,10 +65,23 @@ const SHARED_THREAD_WRITERS: Record<MemoryThread, string> = { main: 'An agent', 
 
 const capitalized = (words: string): string => `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
 
-export function writerWords(version: Pick<MemoryVersion, 'kind' | 'createdBy' | 'origin' | 'thread' | 'keyLabel'>, members: readonly Member[], shared = false): string {
+const NAMED_THREAD_WRITERS: Record<MemoryThread, (agent: string) => string> = { main: (agent) => agent, worker: (agent) => `${agent} from a worker`, chat: (agent) => `${agent} in a metro.box chat` };
+
+function namedWriter(version: Pick<MemoryVersion, 'kind' | 'origin' | 'thread'>, agent: string): string | null {
+  if (version.kind === 'routine') return `${agent}'s memory routine`;
+  if (version.kind !== 'agent' || version.origin === 'key') return null;
+  return version.thread === null ? agent : NAMED_THREAD_WRITERS[version.thread](agent);
+}
+
+function unnamedWriter(version: Pick<MemoryVersion, 'kind' | 'createdBy' | 'origin' | 'thread' | 'keyLabel'>, members: readonly Member[], shared: boolean): string {
   if (version.kind === 'agent' && version.origin === 'key') return version.keyLabel === null ? 'An access key' : `${version.keyLabel} (access key)`;
   if (version.kind === 'agent' && version.origin === 'box' && version.thread !== null) return (shared ? SHARED_THREAD_WRITERS : THREAD_WRITERS)[version.thread];
   return capitalized(authorWords(version.kind, version.createdBy, members, shared));
+}
+
+export function writerWords(version: Pick<MemoryVersion, 'kind' | 'createdBy' | 'origin' | 'thread' | 'keyLabel' | 'agentName'>, members: readonly Member[], shared = false): string {
+  const named = shared && version.agentName !== null ? namedWriter(version, version.agentName) : null;
+  return named ?? unnamedWriter(version, members, shared);
 }
 
 export function versionLine(version: MemoryVersion, members: readonly Member[], now = Date.now(), shared = false): string {

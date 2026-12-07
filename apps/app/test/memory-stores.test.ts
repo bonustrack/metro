@@ -104,11 +104,19 @@ describe('a note in a shared memory', () => {
     expect(changeLine(note, [LESS], NOW)).toBe('Changed by the agent, 1 h ago');
     expect(changeLine(note, [LESS], NOW, true)).toBe('Changed by an agent, 1 h ago');
     expect(changeLine({ ...note, updatedKind: 'person', updatedBy: LESS.userId }, [LESS], NOW, true)).toBe('Changed by Less, 1 h ago');
-    const version: MemoryVersion = { revision: 2, size: 1024, createdAt: NOW, createdBy: null, kind: 'agent', deleted: false, origin: 'box', thread: 'worker', keyLabel: null };
+    const version: MemoryVersion = { revision: 2, size: 1024, createdAt: NOW, createdBy: null, kind: 'agent', deleted: false, origin: 'box', thread: 'worker', keyLabel: null, agentName: null };
     expect(writerWords(version, [], true)).toBe('An agent from a worker');
     expect(writerWords({ ...version, origin: null, thread: null }, [], true)).toBe('An agent');
     expect(writerWords({ ...version, origin: 'key', keyLabel: 'Laptop' }, [], true)).toBe('Laptop (access key)');
     expect(versionLine(version, [], NOW)).toMatch(/^The agent from a worker · /);
+    const tony = { ...version, agentName: 'Tony' };
+    expect(writerWords(tony, [], true)).toBe('Tony from a worker');
+    expect(writerWords({ ...tony, thread: 'main' }, [], true)).toBe('Tony');
+    expect(writerWords({ ...tony, thread: 'chat' }, [], true)).toBe('Tony in a metro.box chat');
+    expect(writerWords({ ...tony, origin: null, thread: null }, [], true)).toBe('Tony');
+    expect(writerWords({ ...tony, kind: 'routine', origin: null, thread: null }, [], true)).toBe("Tony's memory routine");
+    expect(writerWords({ ...tony, origin: 'key', keyLabel: 'Laptop' }, [], true)).toBe('Laptop (access key)');
+    expect(writerWords(tony, [], false)).toBe('The agent from a worker');
   });
 
   test('a new note needs a note path no live note has, and a move keeps its own check', () => {

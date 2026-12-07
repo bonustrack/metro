@@ -90,10 +90,11 @@ describe('reading agent memory', () => {
   test('a version names its writer when the api says it, and an older api reads as before', () => {
     const versions = toMemoryNoteDetail({ note: NOTE, text: 'x', versions: [
       { revision: 3, kind: 'agent', origin: 'key', thread: 'worker', keyLabel: 'Laptop' },
-      { revision: 2, kind: 'agent', origin: 'box', thread: 'chat', keyLabel: '' },
-      { revision: 1, kind: 'agent', origin: 'other', thread: 'side', keyLabel: 7 },
+      { revision: 2, kind: 'agent', origin: 'box', thread: 'chat', keyLabel: '', agentName: 'Tony' },
+      { revision: 1, kind: 'agent', origin: 'other', thread: 'side', keyLabel: 7, agentName: 7 },
     ] }).versions;
     expect(versions.map((row) => [row.origin, row.thread, row.keyLabel])).toEqual([['key', 'worker', 'Laptop'], ['box', 'chat', null], [null, null, null]]);
+    expect(versions.map((row) => row.agentName)).toEqual([null, 'Tony', null]);
   });
 });
 
