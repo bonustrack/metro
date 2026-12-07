@@ -35,10 +35,13 @@ export interface MemoryRefusal {
   reason: string;
 }
 
-export interface AgentMemory {
-  moved: boolean;
+export interface NoteList {
   notes: MemoryNote[];
   usage: MemoryUsage | null;
+}
+
+export interface AgentMemory extends NoteList {
+  moved: boolean;
   notMoved: MemoryRefusal[];
 }
 
@@ -103,6 +106,11 @@ function toRefusal(value: unknown): MemoryRefusal | null {
   return { path: value.path, size: count(value.size), reason: value.reason };
 }
 
+export function toNoteList(body: unknown): NoteList {
+  if (!isRecord(body) || !Array.isArray(body.notes)) throw unexpected();
+  return { notes: listOf(body.notes, toMemoryNote), usage: toUsage(body.usage) };
+}
+
 export function toAgentMemory(body: unknown): AgentMemory {
   if (!isRecord(body) || typeof body.moved !== 'boolean') throw unexpected();
   if (!body.moved) return NOT_MOVED;
@@ -153,23 +161,40 @@ export async function fetchAgentMemory(agent: string): Promise<AgentMemory> {
   }
 }
 
-export const fetchMemoryNote = async (agent: string, id: string): Promise<MemoryNoteDetail> => toMemoryNoteDetail(await orgCall({ method: 'GET', base: memoryBase(agent), path: `/${id}` }));
+export interface NoteCalls {
+  note: (id: string) => Promise<MemoryNoteDetail>;
+  version: (id: string, revision: number) => Promise<MemoryVersionDetail>;
+  create: (path: string, text: string) => Promise<MemoryNote>;
+  save: (id: string, revision: number, text: string) => Promise<MemoryNote>;
+  remove: (id: string, revision: number) => Promise<MemoryNote>;
+  restore: (id: string, revision: number) => Promise<MemoryNote>;
+  move: (id: string, path: string, revision: number) => Promise<MemoryNote>;
+}
 
-export const fetchMemoryVersion = async (agent: string, id: string, revision: number): Promise<MemoryVersionDetail> =>
-  toMemoryVersionDetail(await orgCall({ method: 'GET', base: memoryBase(agent), path: `/${id}/versions/${String(revision)}` }));
+export const noteCalls = (base: string): NoteCalls => ({
+  note: async (id) => toMemoryNoteDetail(await orgCall({ method: 'GET', base, path: `/${id}` })),
+  version: async (id, revision) => toMemoryVersionDetail(await orgCall({ method: 'GET', base, path: `/${id}/versions/${String(revision)}` })),
+  create: async (path, text) => oneNote(await orgCall({ method: 'POST', base, ...json({ path, text }) })),
+  save: async (id, revision, text) => oneNote(await orgCall({ method: 'PUT', base, path: `/${id}`, ...json({ text, revision }) })),
+  remove: async (id, revision) => oneNote(await orgCall({ method: 'DELETE', base, path: `/${id}`, ...json({ revision }) })),
+  restore: async (id, revision) => oneNote(await orgCall({ method: 'POST', base, path: `/${id}/restore`, ...json({ revision }) })),
+  move: async (id, path, revision) => oneNote(await orgCall({ method: 'POST', base, path: `/${id}/move`, ...json({ path, revision }) })),
+});
 
-export const createMemoryNote = async (agent: string, path: string, text: string): Promise<MemoryNote> => oneNote(await orgCall({ method: 'POST', base: memoryBase(agent), ...json({ path, text }) }));
+export const agentNotes = (agent: string): NoteCalls => noteCalls(memoryBase(agent));
 
-export const saveMemoryNote = async (agent: string, id: string, revision: number, text: string): Promise<MemoryNote> =>
-  oneNote(await orgCall({ method: 'PUT', base: memoryBase(agent), path: `/${id}`, ...json({ text, revision }) }));
+export const fetchMemoryNote = (agent: string, id: string): Promise<MemoryNoteDetail> => agentNotes(agent).note(id);
 
-export const deleteMemoryNote = async (agent: string, id: string, revision: number): Promise<MemoryNote> =>
-  oneNote(await orgCall({ method: 'DELETE', base: memoryBase(agent), path: `/${id}`, ...json({ revision }) }));
+export const fetchMemoryVersion = (agent: string, id: string, revision: number): Promise<MemoryVersionDetail> => agentNotes(agent).version(id, revision);
 
-export const restoreMemoryVersion = async (agent: string, id: string, revision: number): Promise<MemoryNote> =>
-  oneNote(await orgCall({ method: 'POST', base: memoryBase(agent), path: `/${id}/restore`, ...json({ revision }) }));
+export const createMemoryNote = (agent: string, path: string, text: string): Promise<MemoryNote> => agentNotes(agent).create(path, text);
 
-export const moveMemoryNote = async (agent: string, id: string, path: string, revision: number): Promise<MemoryNote> =>
-  oneNote(await orgCall({ method: 'POST', base: memoryBase(agent), path: `/${id}/move`, ...json({ path, revision }) }));
+export const saveMemoryNote = (agent: string, id: string, revision: number, text: string): Promise<MemoryNote> => agentNotes(agent).save(id, revision, text);
+
+export const deleteMemoryNote = (agent: string, id: string, revision: number): Promise<MemoryNote> => agentNotes(agent).remove(id, revision);
+
+export const restoreMemoryVersion = (agent: string, id: string, revision: number): Promise<MemoryNote> => agentNotes(agent).restore(id, revision);
+
+export const moveMemoryNote = (agent: string, id: string, path: string, revision: number): Promise<MemoryNote> => agentNotes(agent).move(id, path, revision);
 
 export const isStaleNote = (err: unknown): boolean => err instanceof HttpError && err.status === 409;

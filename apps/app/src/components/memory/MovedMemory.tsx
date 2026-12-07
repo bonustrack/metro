@@ -2,7 +2,7 @@ import { type ReactNode, useMemo, useState } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
-import type { AgentMemory } from '@metro-labs/client/api/agent-memory';
+import type { AgentMemory, MemoryNote, MemoryUsage } from '@metro-labs/client/api/agent-memory';
 import type { MemoryActivity } from '@metro-labs/client/api/memory-usage';
 import type { UsageDays } from '@metro-labs/client/api/skill-usage';
 import { activeAccount } from '@metro-labs/client/auth/account';
@@ -17,9 +17,12 @@ import { FolderRows, memoryCrumbs, type HrefOf } from './MemoryFolders.js';
 import { useMembers } from './members.js';
 import { MemoryNotePage } from './MemoryNotePage.js';
 import { MemoryUsageSection } from './MemoryUsage.js';
+import { AgentStores } from './SharedStores.js';
 import { changeLine, deletedNotes, folderOf, liveFiles, movedTarget, usageLine } from '../../lib/agent-memory.js';
 import { isNoteFile } from '../../lib/agent-tabs.js';
-import { useAgentMemoryQuery, useMemoryUsageQuery } from '../../lib/memory-queries.js';
+import { agentPlace } from '../../lib/memory-place.js';
+import { useAgentMemoryQuery, useMemoryStoresQuery, useMemoryUsageQuery } from '../../lib/memory-queries.js';
+import { isPending } from '../../lib/memory-stores.js';
 import { NOTE_READS_DAYS } from '../../lib/memory-usage.js';
 import { go } from '../../lib/nav.js';
 import { storageWords } from '../../lib/skill-words.js';
@@ -31,9 +34,9 @@ const DELETED_NOTE = 'Open one to read its versions. An admin can bring it back.
 const DELETED_MORE = `The ${String(DELETED_SHOWN)} deleted most recently. ${DELETED_NOTE}`;
 const NOT_MOVED_NOTE = 'These notes stayed on the server when its memory moved to Metro.';
 
-function DeletedGroup({ memory, hrefOf }: { memory: AgentMemory; hrefOf: HrefOf }): ReactNode {
+export function DeletedGroup({ notes, hrefOf, shared = false }: { notes: readonly MemoryNote[]; hrefOf: HrefOf; shared?: boolean }): ReactNode {
   const members = useMembers();
-  const gone = deletedNotes(memory.notes);
+  const gone = deletedNotes(notes);
   if (gone.length === 0) return null;
   if (members === null)
     return (
@@ -45,7 +48,7 @@ function DeletedGroup({ memory, hrefOf }: { memory: AgentMemory; hrefOf: HrefOf 
     <Group label="Deleted notes" note={gone.length > DELETED_SHOWN ? DELETED_MORE : DELETED_NOTE}>
       {gone.slice(0, DELETED_SHOWN).map((note) => {
         const where = folderOf(note.path);
-        return <EntryRow key={note.id} name={noteTitle(note.path)} detail={[where === '' ? null : where, changeLine(note, members)].filter((part) => part !== null).join(' · ')} folder={false} href={hrefOf(note.path)} />;
+        return <EntryRow key={note.id} name={noteTitle(note.path)} detail={[where === '' ? null : where, changeLine(note, members, Date.now(), shared)].filter((part) => part !== null).join(' · ')} folder={false} href={hrefOf(note.path)} />;
       })}
     </Group>
   );
@@ -62,11 +65,11 @@ function NotMovedGroup({ memory }: { memory: AgentMemory }): ReactNode {
   );
 }
 
-function Usage({ memory }: { memory: AgentMemory }): ReactNode {
-  if (memory.usage === null) return null;
+export function UsageLine({ usage }: { usage: MemoryUsage | null }): ReactNode {
+  if (usage === null) return null;
   return (
     <Text size="sm" color="secondary">
-      {usageLine(memory.usage)}
+      {usageLine(usage)}
     </Text>
   );
 }
@@ -104,15 +107,16 @@ interface RootProps extends FolderProps {
   onDays: (days: UsageDays) => void;
 }
 
-function RootBody({ memory, usage, days, onDays, project, hrefOf, remote }: RootProps): ReactNode {
+function RootBody({ memory, usage, days, onDays, project, agent, hrefOf, remote }: RootProps): ReactNode {
   const tree = useMemo(() => memoryTree(liveFiles(memory.notes)), [memory]);
   return (
     <Groups>
       {tree.count === 0 ? <NoNotes project={project} remote={remote} /> : <FolderRows folder={tree} hrefOf={hrefOf} />}
+      <AgentStores agent={agent} />
       {memory.notes.length === 0 ? null : <MemoryUsageSection query={usage} notes={memory.notes} server={!remote} days={days} onDays={onDays} hrefOf={hrefOf} />}
-      <DeletedGroup memory={memory} hrefOf={hrefOf} />
+      <DeletedGroup notes={memory.notes} hrefOf={hrefOf} />
       <NotMovedGroup memory={memory} />
-      <Usage memory={memory} />
+      <UsageLine usage={memory.usage} />
     </Groups>
   );
 }
@@ -121,8 +125,9 @@ function RootFolder(props: FolderProps): ReactNode {
   const [days, setDays] = useState<UsageDays>(NOTE_READS_DAYS);
   const memory = useAgentMemoryQuery(props.agent);
   const usage = useMemoryUsageQuery(props.agent, days);
+  const stores = useMemoryStoresQuery();
   const data = memory.data;
-  if (data === undefined || (data.notes.length > 0 && usage.data === undefined && usage.error === null)) return <RowsSkeleton rows={4} trailing={false} />;
+  if (data === undefined || (data.notes.length > 0 && usage.data === undefined && usage.error === null) || isPending(stores)) return <RowsSkeleton rows={4} trailing={false} />;
   return <RootBody {...props} memory={data} usage={usage} days={days} onDays={setDays} />;
 }
 
@@ -134,7 +139,7 @@ interface MemoryProps {
 }
 
 export function MovedMemory({ project, agent, file, remote = false }: MemoryProps): ReactNode {
-  if (isNoteFile(file)) return <MemoryNotePage project={project} agent={agent} path={file} />;
+  if (isNoteFile(file)) return <MemoryNotePage place={agentPlace(agent, project)} path={file} />;
   const path = file ?? '';
   const hrefOf: HrefOf = (at) => routeHash(movedTarget(project, at));
   return (
