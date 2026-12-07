@@ -1,7 +1,7 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { Database } from '@metro-labs/connectors/db/database';
-import { heldMemory, lockMemory, rewriteContents, rewriteImport, rewriteNotes, type HeldMemory, type ResealedNote } from '@metro-labs/connectors/db/memory';
+import { agentSpace, heldMemory, lockMemory, rewriteContents, rewriteImport, rewriteNotes, type HeldMemory, type ResealedNote } from '@metro-labs/connectors/db/memory';
 import { moveMemoryReads } from '@metro-labs/connectors/db/memory-reads';
 import { sealKey } from '@metro-labs/connectors/memory-model';
 import { memoryKeys, openAnswer, openContent, openPath, pathHash, sealAnswer, sealContent, sealPath, type MemoryKeys } from '@metro-labs/connectors/memory-seal';
@@ -24,12 +24,12 @@ const cannotOpen = (): ApiError => new ApiError("The agent's memory could not be
 function resealed(m: Moving, held: HeldMemory): Resealed {
   if (held.notes.some((note) => note.owner !== m.from) || (held.imported !== null && held.imported.owner !== m.from)) throw cannotOpen();
   const notes = held.notes.map((note) => {
-    const path = openPath(m.keys, { owner: m.from, agent: m.agent, note: note.id }, note.path);
-    return { id: note.id, owner: m.to, path: sealPath(m.keys, { owner: m.to, agent: m.agent, note: note.id }, path), pathHash: pathHash(m.keys, m.to, m.agent, path) };
+    const path = openPath(m.keys, { owner: m.from, space: m.agent, note: note.id }, note.path);
+    return { id: note.id, owner: m.to, path: sealPath(m.keys, { owner: m.to, space: m.agent, note: note.id }, path), pathHash: pathHash(m.keys, m.to, m.agent, path) };
   });
   const contents = held.versions.map((row) => {
-    const bytes = openContent(m.keys, { owner: m.from, agent: m.agent, note: row.note }, row.revision, row.content);
-    return { note: row.note, revision: row.revision, content: sealContent(m.keys, { owner: m.to, agent: m.agent, note: row.note }, row.revision, bytes) };
+    const bytes = openContent(m.keys, { owner: m.from, space: m.agent, note: row.note }, row.revision, row.content);
+    return { note: row.note, revision: row.revision, content: sealContent(m.keys, { owner: m.to, space: m.agent, note: row.note }, row.revision, bytes) };
   });
   const answer = held.imported === null ? null : sealAnswer(m.keys, m.to, m.agent, openAnswer(m.keys, m.from, m.agent, held.imported.answer));
   return { notes, contents, answer };
@@ -45,7 +45,7 @@ function resealedOrRefused(m: Moving, held: HeldMemory): Resealed {
 }
 
 export async function moveAgentMemory(tx: Database, seal: Buffer | null, agent: string, from: string, to: string): Promise<void> {
-  await lockMemory(tx, agent);
+  await lockMemory(tx, agentSpace(agent));
   const reads = await moveMemoryReads(tx, agent, from, to);
   const held = await heldMemory(tx, agent);
   if (held.notes.length === 0 && held.imported === null) return;

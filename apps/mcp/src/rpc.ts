@@ -95,7 +95,7 @@ async function skillCall(ctx: RpcContext, name: string, params: Record<string, u
 type Runner = (params: Record<string, unknown>) => Promise<ToolResult>;
 
 function runnerOf(ctx: RpcContext, name: string): Runner {
-  if (name === MEMORY_TOOL && mayUseMemory(ctx.identity)) return (params) => runMemoryTool(ctx.deps.memory, ctx.identity, params);
+  if (name === MEMORY_TOOL && mayUseMemory(ctx.identity)) return (params) => runMemoryTool(ctx.deps, ctx.identity, params);
   if (!mayUseConnectors(ctx.identity)) throw unknownTool(ctx, name);
   if (SKILL_TOOLS.has(name)) return (params) => skillCall(ctx, name, params);
   if (CONNECTOR_TOOLS.has(name)) return (params) => runTool(ctx, name, params.arguments ?? {}, isTokenIdentity(ctx.identity) ? null : chatAskersOf(params));
@@ -134,7 +134,7 @@ function rules(ctx: RpcContext): Record<string, unknown> {
 
 async function memory(ctx: RpcContext): Promise<Record<string, unknown>> {
   if (isTokenIdentity(ctx.identity)) throw ownServerOnly(MEMORY_METHOD, 'The memory section is');
-  const section = await memorySection({ memory: ctx.deps.memory, owner: ctx.identity.owner, agent: ctx.identity.agent });
+  const section = await memorySection(ctx.deps, ctx.identity);
   log.info({ agent: ctx.identity.agent, version: ctx.box.version }, 'mcp: the memory section was read');
   return { section };
 }

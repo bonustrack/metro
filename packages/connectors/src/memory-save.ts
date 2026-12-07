@@ -2,15 +2,16 @@ import { newId } from '@metro-labs/core/ids';
 import { isMemoryPath, MEMORY_PATH_HELP } from '@metro-labs/core/memory-path';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { Database } from './db/database.js';
-import { insertNote, insertVersion, liveLoad, lockMemory, memorySetUp, noteAt, noteOf, pruneHistory, updateNote, versionOf, type NoteChange, type NoteRow } from './db/memory.js';
-import { limitsOf, noNote, notMoved, sealKey, sizeWords, stale, type Actor, type MemoryDeps, type MemoryLimits } from './memory-model.js';
+import { insertNote, insertVersion, liveLoad, lockMemory, memorySetUp, noteAt, noteOf, pruneHistory, spaceColumns, spaceIdOf, updateNote, versionOf, type MemorySpace, type NoteChange, type NoteRow } from './db/memory.js';
+import { storeOf } from './db/memory-stores.js';
+import { limitsOf, noNote, noStore, notMoved, sealKey, sizeWords, stale, type Actor, type MemoryDeps, type MemoryLimits } from './memory-model.js';
 import { memoryKeys, openContent, openPath, pathHash, sealContent, sealPath, sha256Of, type MemoryKeys, type NoteRef } from './memory-seal.js';
 
 export interface Writing {
   tx: Database;
   keys: MemoryKeys;
   owner: string;
-  agent: string;
+  space: MemorySpace;
   actor: Actor;
   now: number;
   limits: MemoryLimits;
@@ -30,12 +31,12 @@ export interface Note {
 
 export type Expect = { revision: number } | 'new';
 
-const ref = (w: Pick<Writing, 'owner' | 'agent'>, note: string): NoteRef => ({ owner: w.owner, agent: w.agent, note });
+const ref = (w: Pick<Writing, 'owner' | 'space'>, note: string): NoteRef => ({ owner: w.owner, space: w.space.id, note });
 
 export function decodeNote(keys: MemoryKeys, row: NoteRow): Note {
   return {
     id: row.id,
-    path: openPath(keys, { owner: row.owner, agent: row.agent, note: row.id }, row.path),
+    path: openPath(keys, { owner: row.owner, space: spaceIdOf(row), note: row.id }, row.path),
     revision: row.revision,
     size: row.size,
     deleted: row.deleted,
@@ -51,13 +52,15 @@ export function checkedPath(raw: unknown): string {
   return raw;
 }
 
+const hashOf = (w: Pick<Writing, 'keys' | 'owner' | 'space'>, path: string): string => pathHash(w.keys, w.owner, w.space.id, path);
+
 export async function noteAtPath(w: Writing, path: string): Promise<Note | null> {
-  const row = await noteAt(w.tx, w.owner, w.agent, pathHash(w.keys, w.owner, w.agent, path));
+  const row = await noteAt(w.tx, w.owner, w.space, hashOf(w, path));
   return row === null ? null : decodeNote(w.keys, row);
 }
 
 export async function noteById(w: Writing, id: string): Promise<Note> {
-  const row = await noteOf(w.tx, w.owner, w.agent, id);
+  const row = await noteOf(w.tx, w.owner, w.space, id);
   if (row === null) throw noNote();
   return decodeNote(w.keys, row);
 }
@@ -97,16 +100,23 @@ async function addVersion(w: Writing, note: string, revision: number, bytes: Buf
     origin: w.actor.origin,
     token: w.actor.token,
     thread: w.actor.thread,
+    agent: w.actor.agent,
   });
 }
 
+const WHO: Record<MemorySpace['kind'], { keeps: string; notes: string }> = {
+  agent: { keeps: 'An agent keeps', notes: 'The notes of this agent' },
+  store: { keeps: 'A shared store keeps', notes: 'The notes of this store' },
+};
+
 async function checkFits(w: Writing, before: Note | null, size: number): Promise<void> {
   if (size > w.limits.noteBytes) throw new ApiError(`A note holds ${sizeWords(w.limits.noteBytes)} at most.`, 413);
-  const load = await liveLoad(w.tx, w.owner, w.agent);
+  const load = await liveLoad(w.tx, w.owner, w.space);
   const live = before !== null && !before.deleted;
-  if (!live && load.notes + 1 > w.limits.agentNotes) throw new ApiError(`An agent keeps ${String(w.limits.agentNotes)} notes at most. Delete notes it no longer needs.`, 413);
+  const who = WHO[w.space.kind];
+  if (!live && load.notes + 1 > w.limits.agentNotes) throw new ApiError(`${who.keeps} ${String(w.limits.agentNotes)} notes at most. Delete notes it no longer needs.`, 413);
   const bytes = load.bytes - (live ? before.size : 0) + size;
-  if (bytes > w.limits.agentBytes) throw new ApiError(`The notes of this agent would take more than ${sizeWords(w.limits.agentBytes)}. Delete or shorten notes it no longer needs.`, 413);
+  if (bytes > w.limits.agentBytes) throw new ApiError(`${who.notes} would take more than ${sizeWords(w.limits.agentBytes)}. Delete or shorten notes it no longer needs.`, 413);
 }
 
 function checkExpect(note: Note | null, expect: Expect): void {
@@ -123,7 +133,7 @@ export async function saveText(w: Writing, note: Note | null, path: string, byte
   await checkFits(w, note, bytes.byteLength);
   if (note === null) {
     const id = newId();
-    await insertNote(w.tx, { id, owner: w.owner, agent: w.agent, pathHash: pathHash(w.keys, w.owner, w.agent, path), path: sealPath(w.keys, ref(w, id), path) }, changeOf(w, 1, bytes));
+    await insertNote(w.tx, { id, owner: w.owner, ...spaceColumns(w.space), pathHash: hashOf(w, path), path: sealPath(w.keys, ref(w, id), path) }, changeOf(w, 1, bytes));
     await addVersion(w, id, 1, bytes);
     return id;
   }
@@ -158,7 +168,7 @@ export async function moveNote(w: Writing, note: Note, to: string, expect: numbe
   if (target === null) {
     const revision = note.revision + 1;
     await addVersion(w, note.id, revision, bytes);
-    await updateNote(w.tx, note.id, { ...changeOf(w, revision, bytes), pathHash: pathHash(w.keys, w.owner, w.agent, to), path: sealPath(w.keys, ref(w, note.id), to) });
+    await updateNote(w.tx, note.id, { ...changeOf(w, revision, bytes), pathHash: hashOf(w, to), path: sealPath(w.keys, ref(w, note.id), to) });
     return note.id;
   }
   await addVersion(w, target.id, target.revision + 1, bytes);
@@ -174,15 +184,23 @@ export async function restoreNote(w: Writing, note: Note, revision: number): Pro
   return saveText(w, note, note.path, openContent(w.keys, ref(w, note.id), revision, version.content));
 }
 
-export async function writing<T>(deps: MemoryDeps, owner: string, agent: string, actor: Actor, run: (w: Writing) => Promise<T>): Promise<T> {
+async function checkSpace(tx: Database, owner: string, space: MemorySpace): Promise<void> {
+  if (space.kind === 'store') {
+    if ((await storeOf(tx, owner, space.id)) === null) throw noStore();
+    return;
+  }
+  if (!(await memorySetUp(tx, owner, space.id))) throw notMoved();
+}
+
+export async function writing<T>(deps: MemoryDeps, owner: string, space: MemorySpace, actor: Actor, run: (w: Writing) => Promise<T>): Promise<T> {
   const keys = memoryKeys(sealKey(deps));
   const now = deps.now();
   const limits = limitsOf(deps);
   return deps.db().transaction(async (tx) => {
-    await lockMemory(tx, agent);
-    if (!(await memorySetUp(tx, owner, agent))) throw notMoved();
-    const result = await run({ tx, keys, owner, agent, actor, now, limits });
-    await pruneHistory(tx, agent, { bytes: limits.historyBytes, versions: limits.historyVersions });
+    await lockMemory(tx, space);
+    await checkSpace(tx, owner, space);
+    const result = await run({ tx, keys, owner, space, actor, now, limits });
+    await pruneHistory(tx, space, { bytes: limits.historyBytes, versions: limits.historyVersions });
     return result;
   });
 }

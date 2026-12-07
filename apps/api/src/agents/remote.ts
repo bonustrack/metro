@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { isRecord } from '@metro-labs/core/is-record';
-import { log } from '@metro-labs/core/log';
+import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { APPROVAL_ID_RE } from '@metro-labs/http/approval-rules';
 import type { Session } from '@metro-labs/http/user-token';
@@ -9,11 +9,14 @@ import { connectorKeys } from '@metro-labs/core/connector-keys';
 import { agentTokenLabels, createAgentToken, listAgentTokens, revokeAgentToken, setAgentTokenScopes, TOKEN_LABEL_MAX, TOKEN_SCOPES, type AgentTokenRow, type TokenScope } from '@metro-labs/connectors/db/agent-tokens';
 import type { Database } from '@metro-labs/connectors/db/database';
 import { approvalStore, type ApprovalRow } from '@metro-labs/connectors/db/mcp-approvals';
+import { STORE_CONNECTOR_KEY, storeNames, storeOfConnector, storePreview } from '@metro-labs/connectors/db/memory-stores';
+import { sealKey } from '@metro-labs/connectors/memory-model';
 import { agents, connectorAgents, connectors } from '../db/schema.js';
 
 export interface RemoteDeps {
   db: () => Database;
   now: () => number;
+  seal: () => Buffer | null;
 }
 
 interface TokenView {
@@ -108,9 +111,40 @@ async function assignedKeys(db: Database, owner: string, agent: string): Promise
 const askerOf = (row: ApprovalRow, labels: Map<string, string>): { requestedBy?: string } =>
   row.origin === 'key' ? { requestedBy: keyAsker(row.token === null ? null : labels.get(row.token)) } : {};
 
-function approvalView(row: ApprovalRow, known: Map<string, { key: string; name: string; url: string }>, labels: Map<string, string>): ApprovalView {
-  const connector = known.get(row.connector);
+interface Known {
+  connectors: Map<string, { key: string; name: string; url: string }>;
+  stores: Map<string, string>;
+  key: Buffer | null;
+}
+
+function openedPreview(row: ApprovalRow, key: Buffer | null): string {
+  if (key === null) return '';
+  try {
+    return storePreview(key, row);
+  } catch (err) {
+    log.warn({ owner: row.owner, agent: row.agent, id: row.id, err: errMsg(err) }, 'agents: a shared memory approval preview could not be opened, so it shows none');
+    return '';
+  }
+}
+
+function storeApproval(row: ApprovalRow, store: string, known: Known, labels: Map<string, string>): ApprovalView {
+  const preview = openedPreview(row, known.key);
+  return { id: row.id, connector: row.connector, connectorKey: STORE_CONNECTOR_KEY, connectorName: known.stores.get(store) ?? null, connectorUrl: null, tool: row.tool, preview, requestedAt: row.requestedAt, ...askerOf(row, labels) };
+}
+
+function approvalView(row: ApprovalRow, known: Known, labels: Map<string, string>): ApprovalView {
+  const store = storeOfConnector(row.connector);
+  if (store !== null) return storeApproval(row, store, known, labels);
+  const connector = known.connectors.get(row.connector);
   return { id: row.id, connector: row.connector, connectorKey: connector?.key ?? row.connector, connectorName: connector?.name ?? null, connectorUrl: connector?.url ?? null, tool: row.tool, preview: row.preview, requestedAt: row.requestedAt, ...askerOf(row, labels) };
+}
+
+async function knownOf(deps: RemoteDeps, db: Database, owner: string, agent: string, rows: readonly ApprovalRow[]): Promise<Known> {
+  const stores = rows.flatMap((row) => {
+    const store = storeOfConnector(row.connector);
+    return store === null ? [] : [store];
+  });
+  return { connectors: await assignedKeys(db, owner, agent), stores: await storeNames(db, owner, stores), key: stores.length === 0 ? null : sealKey(deps) };
 }
 
 export async function agentApprovals(deps: RemoteDeps, owner: string, agent: string): Promise<{ approvals: ApprovalView[] }> {
@@ -118,7 +152,7 @@ export async function agentApprovals(deps: RemoteDeps, owner: string, agent: str
   await remoteAgent(db, owner, agent);
   const rows = await approvalStore(() => db).pending({ agent, owner }, deps.now());
   if (rows.length === 0) return { approvals: [] };
-  const known = await assignedKeys(db, owner, agent);
+  const known = await knownOf(deps, db, owner, agent, rows);
   const labels = await agentTokenLabels(db, { agent, owner }, rows.flatMap((row) => (row.origin === 'key' && row.token !== null ? [row.token] : [])));
   return { approvals: rows.map((row) => approvalView(row, known, labels)) };
 }

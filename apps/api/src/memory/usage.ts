@@ -9,8 +9,7 @@ import {
   type MemoryWriteDay,
 } from '@metro-labs/connectors/db/memory-usage';
 import type { MemoryDeps } from '@metro-labs/connectors/memory-model';
-import type { Caller } from './model.js';
-import { ownedAgent } from './read.js';
+import { ownedAgent, type Caller } from './model.js';
 
 const DAY_MS = 86_400_000;
 const RANGES = [7, 30] as const;

@@ -59,7 +59,7 @@ describe('reading', () => {
     const id = await idOf('people/less.md');
     const read = await t.call('GET', `${memoryBase()}/${id}`, undefined, MEMBER);
     expect(field<string>(read.body, 'text')).toBe('Less likes plain words.');
-    expect(field<Version[]>(read.body, 'versions')).toEqual([{ revision: 1, size: 23, createdAt: t.clock.now, createdBy: null, kind: 'import', deleted: false, origin: 'box', thread: null, keyLabel: null }]);
+    expect(field<Version[]>(read.body, 'versions')).toEqual([{ revision: 1, size: 23, createdAt: t.clock.now, createdBy: null, kind: 'import', deleted: false, origin: 'box', thread: null, keyLabel: null, agent: AGENT, agentName: 'agent000001.tail0000.ts.net' }]);
     expect(field<string>((await t.call('GET', `${memoryBase()}/${id}/versions/1`, undefined, MEMBER)).body, 'text')).toBe('Less likes plain words.');
     expect((await t.call('GET', `${memoryBase()}/${id}/versions/9`)).status).toBe(404);
   });

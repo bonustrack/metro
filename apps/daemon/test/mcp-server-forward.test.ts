@@ -108,7 +108,7 @@ describe('tools mcp.metro.box marks for the box to forward', () => {
     expect(names()).toEqual(['tool_search', 'tool_call', 'memory', 'notes_read', 'wipe']);
     const memory = toolList().tools.find((tool) => tool.name === 'memory');
     expect(memory).toMatchObject({ description: memoryTool().description, inputSchema: memoryTool().inputSchema, annotations: memoryTool().annotations, _meta: memoryTool()._meta });
-    expect(Object.keys(memory?.inputSchema.properties as object)).not.toContain('approval');
+    expect(toolList().tools.find((tool) => tool.name === 'wipe')?.inputSchema).toEqual({ type: 'object' });
     expect(toolList().tools.find((tool) => tool.name === 'tool_search')?._meta).toEqual({ 'anthropic/alwaysLoad': true });
     expect([declaredGroup('memory'), declaredGroup('notes_read'), declaredGroup('wipe')]).toEqual(['write', 'read', 'write']);
     expect([forwardedGroup('memory'), forwardedGroup('wipe')]).toEqual([{ group: 'write' }, { group: 'write', destructive: true }]);

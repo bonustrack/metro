@@ -56,6 +56,7 @@ export async function memoryReadsOf(db: Database, owner: string, agent: string, 
 }
 
 export async function moveMemoryReads(db: Database, agent: string, from: string, to: string): Promise<number> {
+  await db.execute(sql`DELETE FROM memory_reads r USING memory_notes n WHERE r.agent = ${agent} AND r.owner = ${from} AND n.id = r.note AND n.store IS NOT NULL`);
   const moved = await db.update(memoryReads).set({ owner: to }).where(and(eq(memoryReads.agent, agent), eq(memoryReads.owner, from))).returning({ note: memoryReads.note });
   return moved.length;
 }

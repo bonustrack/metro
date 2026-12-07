@@ -1,7 +1,7 @@
 import { MEMORY_INDEX } from '@metro-labs/core/memory-path';
 import { sizeWords, type Actor } from '@metro-labs/connectors/memory-model';
 import { currentBytes, deleteNote, moveNote, noteAtPath, noteById, saveText, writing, type Note, type Writing } from '@metro-labs/connectors/memory-save';
-import { MEMORY_ROOT, MemoryRefusal, targetOf, type MemoryNotePath, type MemoryTarget } from './memory-paths.js';
+import { MEMORY_ROOT, MemoryRefusal, type MemoryNotePath, type MemoryTarget } from './memory-paths.js';
 import { CREDENTIAL_REFUSAL, cut, linesOf, looksLikeCredential, neutral, numbered } from './memory-text.js';
 import { notesIn, type MemoryScope } from './memory-view.js';
 
@@ -51,7 +51,7 @@ function checked(note: Note | null, shown: string, revision: number | null, miss
   return note;
 }
 
-const write = <T>(scope: WriteScope, run: (w: Writing) => Promise<T>): Promise<T> => writing(scope.memory.writes, scope.owner, scope.agent, scope.actor, run);
+const write = <T>(scope: WriteScope, run: (w: Writing) => Promise<T>): Promise<T> => writing(scope.memory.writes, scope.owner, scope.space, scope.actor, run);
 
 function warnings(path: string, text: string): string[] {
   const out: string[] = [];
@@ -66,8 +66,8 @@ const withWarnings = (head: string, path: string, text: string): string => [head
 
 const notAFolder = (shown: string): MemoryRefusal => new MemoryRefusal(`Error: ${shown} is a folder. A note path ends with a file name ending in .md, like ${MEMORY_ROOT}/knowledge/facts/topic.md.`);
 
-export async function createNote(scope: WriteScope, args: Args): Promise<string> {
-  const target = notePath(targetOf(args.path), notAFolder);
+export async function createNote(scope: WriteScope, at: MemoryTarget, args: Args): Promise<string> {
+  const target = notePath(at, notAFolder);
   const text = textArg(args, 'file_text');
   screened(text, target.path);
   const revision = revisionArg(args);
@@ -109,8 +109,8 @@ function replacedText(text: string, old: string, next: string, shown: string): {
   return { text: `${text.slice(0, at)}${next}${text.slice(at + old.length)}`, from: lineAt(text, at) };
 }
 
-export async function replaceInNote(scope: WriteScope, args: Args): Promise<string> {
-  const target = notePath(targetOf(args.path), doesNotExist);
+export async function replaceInNote(scope: WriteScope, at: MemoryTarget, args: Args): Promise<string> {
+  const target = notePath(at, doesNotExist);
   const old = textArg(args, 'old_str');
   if (old === '') throw new MemoryRefusal('Error: old_str must not be empty.');
   const next = textArg(args, 'new_str', '');
@@ -138,8 +138,8 @@ function inserted(text: string, line: number, added: string): string {
   return text === '' || text.endsWith('\n') ? `${joined}\n` : joined;
 }
 
-export async function insertInNote(scope: WriteScope, args: Args): Promise<string> {
-  const target = notePath(targetOf(args.path), noSuchPath);
+export async function insertInNote(scope: WriteScope, at: MemoryTarget, args: Args): Promise<string> {
+  const target = notePath(at, noSuchPath);
   const line = lineArg(args);
   const added = textArg(args, 'insert_text');
   screened(added);
@@ -153,24 +153,22 @@ export async function insertInNote(scope: WriteScope, args: Args): Promise<strin
 }
 
 async function folderRefusal(scope: MemoryScope, target: MemoryTarget, verb: string): Promise<MemoryRefusal> {
-  if (target.path === '') return new MemoryRefusal(`Error: ${MEMORY_ROOT} itself cannot be ${verb}d.`);
+  if (target.path === '') return new MemoryRefusal(`Error: ${scope.root} itself cannot be ${verb}d.`);
   const count = (await notesIn(scope, target.path)).length;
   if (count === 0) return noSuchPath(target.shown);
   return new MemoryRefusal(`Error: ${target.shown} is a folder with ${String(count)} ${count === 1 ? 'note' : 'notes'}. ${verb === 'delete' ? 'Delete' : 'Rename'} its notes one at a time.`);
 }
 
-export async function deleteOne(scope: WriteScope, args: Args): Promise<string> {
-  const target = targetOf(args.path);
+export async function deleteOne(scope: WriteScope, target: MemoryTarget, args: Args): Promise<string> {
   if (target.kind === 'folder') throw await folderRefusal(scope, target, 'delete');
   const revision = revisionArg(args);
   await write(scope, async (w) => deleteNote(w, checked(await noteAtPath(w, target.path), target.shown, revision, noSuchPath), null));
   return `Successfully deleted ${target.shown}`;
 }
 
-export async function renameOne(scope: WriteScope, args: Args): Promise<string> {
-  const from = targetOf(args.old_path, 'old_path');
+export async function renameOne(scope: WriteScope, from: MemoryTarget, toTarget: MemoryTarget, args: Args): Promise<string> {
   if (from.kind === 'folder') throw await folderRefusal(scope, from, 'rename');
-  const to = notePath(targetOf(args.new_path, 'new_path'), notAFolder);
+  const to = notePath(toTarget, notAFolder);
   screened(to.path);
   const revision = revisionArg(args);
   await write(scope, async (w) => {

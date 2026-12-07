@@ -2,7 +2,7 @@
   "name": "@metro-labs/connectors",
   "version": "0.1.0",
   "private": true,
-  "description": "The organization connector runtime shared by api.metro.box and mcp.metro.box: sealed secrets, OAuth refresh with its uncertainty records, the safe egress, tool listing, the connector, agent key and connector call tables with their store functions, the organization model connections and routes with their sealed secrets and Codex refresh, agent request authentication, the outbox of phone notifications, the reads of organization skills with their use counts, and agent memory: its tables, store, sealing, limits and writes, and its read counts. No HTTP routing.",
+  "description": "The organization connector runtime shared by api.metro.box and mcp.metro.box: sealed secrets, OAuth refresh with its uncertainty records, the safe egress, tool listing, the connector, agent key and connector call tables with their store functions, the organization model connections and routes with their sealed secrets and Codex refresh, agent request authentication, the outbox of phone notifications, the reads of organization skills with their use counts, and memory, an agent's own and the organization's shared stores: its tables, store, sealing, limits and writes, and its read counts. No HTTP routing.",
   "type": "module",
   "exports": {
     "./model": "./src/model.ts",
@@ -52,6 +52,7 @@
     "./db/memory": "./src/db/memory.ts",
     "./db/memory-reads": "./src/db/memory-reads.ts",
     "./db/memory-usage": "./src/db/memory-usage.ts",
+    "./db/memory-stores": "./src/db/memory-stores.ts",
     "./memory-model": "./src/memory-model.ts",
     "./memory-seal": "./src/memory-seal.ts",
     "./memory-save": "./src/memory-save.ts",

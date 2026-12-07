@@ -2,7 +2,7 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { memorySetHash } from '@metro-labs/core/memory-set';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { Database } from '@metro-labs/connectors/db/database';
-import { currentContents, memorySetUp, noteOf, notesOf, type NoteRow } from '@metro-labs/connectors/db/memory';
+import { agentSpace, currentContents, memorySetUp, noteOf, notesOf, type NoteRow } from '@metro-labs/connectors/db/memory';
 import { limitsOf, noNote, sealKey, type MemoryDeps } from '@metro-labs/connectors/memory-model';
 import { decodeNote, type Note } from '@metro-labs/connectors/memory-save';
 import { memoryKeys, openContent, type MemoryKeys } from '@metro-labs/connectors/memory-seal';
@@ -43,7 +43,7 @@ export function haveOf(body: unknown): number {
 
 function textOf(scope: Scope, note: Note, sealed: string | null | undefined): string | null {
   if (note.deleted || sealed === null || sealed === undefined) return null;
-  return openContent(scope.keys, { owner: scope.owner, agent: scope.agent, note: note.id }, note.revision, sealed).toString('utf8');
+  return openContent(scope.keys, { owner: scope.owner, space: scope.agent, note: note.id }, note.revision, sealed).toString('utf8');
 }
 
 const syncNote = (note: Note, text: string | null): SyncNote => ({ id: note.id, path: note.path, revision: note.revision, deleted: note.deleted, size: note.size, sha256: note.sha256, text });
@@ -60,7 +60,7 @@ function page(rows: readonly { note: Note; seq: number }[], budget: number): { n
 }
 
 export async function syncedNote(scope: Scope, id: string): Promise<SyncNote> {
-  const row = await noteOf(scope.db, scope.owner, scope.agent, id);
+  const row = await noteOf(scope.db, scope.owner, agentSpace(scope.agent), id);
   if (row === null) throw noNote();
   const note = decodeNote(scope.keys, row);
   const contents = await currentContents(scope.db, scope.owner, scope.agent, [id]);
@@ -73,7 +73,7 @@ export async function syncMemory(deps: MemoryDeps, owner: string, agent: string,
   const have = haveOf(body);
   const scope: Scope = { db: deps.db(), keys: memoryKeys(sealKey(deps)), owner, agent };
   const moved = await memorySetUp(scope.db, owner, agent);
-  const rows = (await notesOf(scope.db, owner, agent)).map((row) => ({ row, note: decodeNote(scope.keys, row) }));
+  const rows = (await notesOf(scope.db, owner, agentSpace(agent))).map((row) => ({ row, note: decodeNote(scope.keys, row) }));
   const set = memorySetHash(rows.flatMap(({ note }) => (note.deleted || note.sha256 === null ? [] : [{ path: note.path, sha256: note.sha256 }])));
   const changes = rows.filter(({ row }) => changed(row, have)).map(({ row, note }) => ({ note, seq: row.seq }));
   const picked = page(changes, limitsOf(deps).syncBytes);

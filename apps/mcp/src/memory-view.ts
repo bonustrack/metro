@@ -1,4 +1,4 @@
-import { heldNoteAt } from '@metro-labs/connectors/db/memory';
+import { heldNoteAt, type MemorySpace } from '@metro-labs/connectors/db/memory';
 import { openContent, pathHash } from '@metro-labs/connectors/memory-seal';
 import { inFolder, isShared, MemoryRefusal, type MemoryFolderPath, type MemoryNotePath } from './memory-paths.js';
 import type { MemoryService } from './memory-store.js';
@@ -12,6 +12,8 @@ export interface MemoryScope {
   memory: MemoryService;
   owner: string;
   agent: string;
+  space: MemorySpace;
+  root: string;
 }
 
 export interface OpenNote {
@@ -20,15 +22,21 @@ export interface OpenNote {
   text: string;
 }
 
+export interface ListedEntry {
+  entry: string;
+  size: number;
+  mark?: string;
+}
+
 type Range = [number, number] | null;
 
 export const missing = (shown: string): MemoryRefusal => new MemoryRefusal(`The path ${shown} does not exist. Please provide a valid path.`);
 
 export async function openNote(scope: MemoryScope, path: string): Promise<OpenNote | null> {
-  const { memory, owner, agent } = scope;
-  const row = await heldNoteAt(memory.db(), owner, agent, pathHash(memory.keys, owner, agent, path));
+  const { memory, owner, space } = scope;
+  const row = await heldNoteAt(memory.db(), owner, space, pathHash(memory.keys, owner, space.id, path));
   if (row === null || row.deleted || row.content === null) return null;
-  return { id: row.id, revision: row.revision, text: openContent(memory.keys, { owner, agent, note: row.id }, row.revision, row.content).toString('utf8') };
+  return { id: row.id, revision: row.revision, text: openContent(memory.keys, { owner, space: space.id, note: row.id }, row.revision, row.content).toString('utf8') };
 }
 
 const isLine = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n);
@@ -77,9 +85,11 @@ export async function viewNote(scope: MemoryScope, target: MemoryNotePath, raw: 
   return text;
 }
 
+const hidden = (scope: MemoryScope, path: string): boolean => scope.space.kind === 'agent' && isShared(path);
+
 export async function notesIn(scope: MemoryScope, folder: string): Promise<{ path: string; size: number }[]> {
-  const held = await scope.memory.cache.notes(scope.owner, scope.agent);
-  return [...held.notes.values()].filter((note) => inFolder(note.path, folder) && !isShared(note.path)).map((note) => ({ path: note.path, size: note.size }));
+  const held = await scope.memory.cache.notes(scope.owner, scope.space);
+  return [...held.notes.values()].filter((note) => inFolder(note.path, folder) && !hidden(scope, note.path)).map((note) => ({ path: note.path, size: note.size }));
 }
 
 function entriesOf(notes: readonly { path: string; size: number }[], folder: string): Map<string, number> {
@@ -94,9 +104,9 @@ function entriesOf(notes: readonly { path: string; size: number }[], folder: str
   return entries;
 }
 
-const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+export const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-function listingLines(lines: readonly string[]): string[] {
+export function listingLines(lines: readonly string[]): string[] {
   const out: string[] = [];
   let room = VIEW_MAX;
   for (const [at, line] of lines.entries()) {
@@ -110,11 +120,14 @@ function listingLines(lines: readonly string[]): string[] {
   return out;
 }
 
-export async function viewFolder(scope: MemoryScope, target: MemoryFolderPath): Promise<string> {
+export async function viewFolder(scope: MemoryScope, target: MemoryFolderPath, extra: readonly ListedEntry[] = []): Promise<string> {
   const notes = await notesIn(scope, target.path);
   if (notes.length === 0 && target.path !== '') throw missing(target.shown);
-  const total = notes.reduce((sum, note) => sum + note.size, 0);
-  const entries = [...entriesOf(notes, target.path)].sort(([a], [b]) => byCode(a, b)).map(([entry, size]) => `${sizeText(size)}\t${target.shown}/${entry}`);
+  const total = [...notes, ...extra.filter((added) => !added.entry.includes('/'))].reduce((sum, note) => sum + note.size, 0);
+  const marks = new Map(extra.map((added) => [added.entry, added.mark ?? '']));
+  const entries = entriesOf(notes, target.path);
+  for (const added of extra) entries.set(added.entry, added.size);
+  const lines = [...entries].sort(([a], [b]) => byCode(a, b)).map(([entry, size]) => `${sizeText(size)}\t${target.shown}/${entry}${marks.get(entry) ?? ''}`);
   const head = `Here're the files and directories up to 2 levels deep in ${target.shown}, excluding hidden items and node_modules:`;
-  return [head, ...listingLines([`${sizeText(total)}\t${target.shown}`, ...entries])].join('\n');
+  return [head, ...listingLines([`${sizeText(total)}\t${target.shown}`, ...lines])].join('\n');
 }
