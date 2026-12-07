@@ -18,6 +18,7 @@ import {
   memoryImports,
   memoryNotes,
   memoryReads,
+  memoryStores,
   modelCalls,
   modelConnections,
   modelHosts,
@@ -37,7 +38,7 @@ export const REFUSED_WHILE_HELD: PgColumn = agents.owner;
 
 export const CLEARED: PgColumn = users.lastOrganization;
 
-export const CASCADED: readonly PgColumn[] = [memberships.organization, chats.owner, skillSources.owner, skills.owner, skillBlobs.owner, memoryNotes.owner, memoryImports.owner, memoryReads.owner];
+export const CASCADED: readonly PgColumn[] = [memberships.organization, chats.owner, skillSources.owner, skills.owner, skillBlobs.owner, memoryNotes.owner, memoryImports.owner, memoryReads.owner, memoryStores.owner];
 
 export const DELETED: readonly PgColumn[] = [
   connectors.owner,
