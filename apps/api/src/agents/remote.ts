@@ -122,7 +122,7 @@ function openedPreview(row: ApprovalRow, key: Buffer | null): string {
   try {
     return storePreview(key, row);
   } catch (err) {
-    log.warn({ owner: row.owner, agent: row.agent, id: row.id, err: errMsg(err) }, 'agents: a shared memory approval preview could not be opened, so it shows none');
+    log.warn({ owner: row.owner, agent: row.agent, id: row.id, err: errMsg(err) }, 'agents: a memory collection approval preview could not be opened, so it shows none');
     return '';
   }
 }

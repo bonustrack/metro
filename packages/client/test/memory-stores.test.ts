@@ -9,7 +9,7 @@ import {
   fetchMemoryStores,
   fetchStoreNotes,
   giveMemoryStore,
-  sharedPath,
+  collectionPath,
   storeNotes,
   storesOf,
   takeMemoryStore,
@@ -69,23 +69,27 @@ afterAll(() => {
   clearAccount();
 });
 
-describe('reading shared memory stores', () => {
-  test('a store keeps what it can, reads its agents with their policy, and never trusts a shape', () => {
+describe('reading memory collections', () => {
+  test('a collection keeps what it can, reads its agents with their policy, and never trusts a shape', () => {
     expect(toMemoryStore(STORE_VIEW)).toEqual({
       ...STORE_VIEW,
+      ownAgent: null,
       agents: [
-        { agent: AGENT, name: 'Emma', kind: 'box', policy: { write: 'ask', tools: { delete: 'deny' } } },
-        { agent: 'laptop00001', name: null, kind: 'remote', policy: {} },
+        { agent: AGENT, name: 'Emma', kind: 'box', policy: { write: 'ask', tools: { delete: 'deny' } }, own: false },
+        { agent: 'laptop00001', name: null, kind: 'remote', policy: {}, own: false },
       ],
     });
+    const own = toMemoryStore({ ...STORE_VIEW, id: AGENT, ownAgent: AGENT, agents: [{ ...AGENT_ROW, own: true }, { agent: 'laptop00001', own: 'yes' }] });
+    expect([own?.ownAgent, own?.agents.map((row) => row.own)]).toEqual([AGENT, [true, false]]);
+    expect(toMemoryStore({ ...STORE_VIEW, ownAgent: '' })?.ownAgent).toBeNull();
     const loose = toMemoryStore({ id: STORE, name: 'A', slug: 'a', notes: -3, bytes: 'x', createdAt: '2026-12-07T10:00:00.000Z', agents: [{ agent: '' }, { agent: AGENT, kind: 'robot', policy: { read: 'maybe' } }, 'x'] });
-    expect(loose).toEqual({ id: STORE, name: 'A', slug: 'a', description: '', notes: 0, bytes: 0, createdAt: Date.UTC(2026, 11, 7, 10), createdBy: null, agents: [{ agent: AGENT, name: null, kind: 'box', policy: {} }] });
+    expect(loose).toEqual({ id: STORE, name: 'A', slug: 'a', description: '', notes: 0, bytes: 0, createdAt: Date.UTC(2026, 11, 7, 10), createdBy: null, ownAgent: null, agents: [{ agent: AGENT, name: null, kind: 'box', policy: {}, own: false }] });
     for (const bad of [null, 'x', { id: STORE, name: 'A' }, { id: '', name: 'A', slug: 'a' }, { id: STORE, name: 3, slug: 'a' }, { id: STORE, name: 'A', slug: '' }]) expect(toMemoryStore(bad)).toBeNull();
     expect(toMemoryStores({ stores: [STORE_VIEW, { id: 1 }] })).toHaveLength(1);
     expect(() => toMemoryStores({ store: STORE_VIEW })).toThrow('unexpected');
   });
 
-  test('the list comes from api.metro.box, and an api without the route says shared memory is not offered', async () => {
+  test('the list comes from api.metro.box, and an api without the route says collections are not offered', async () => {
     serve({ stores: [STORE_VIEW] });
     expect((await fetchMemoryStores())?.map((store) => store.slug)).toEqual(['team-handbook']);
     expect(calls[0]).toMatchObject({ url: `${API}/memory/stores`, method: 'GET' });
@@ -95,18 +99,19 @@ describe('reading shared memory stores', () => {
     await expect(fetchMemoryStores()).rejects.toThrow('boom');
   });
 
-  test('the path agents use, and the stores one agent has', () => {
-    expect(sharedPath('team-handbook')).toBe('/memories/shared/team-handbook/');
+  test('the path agents use, and the collections one agent has besides its own', () => {
+    expect(collectionPath('team-handbook')).toBe('/memories/collections/team-handbook/');
     const store = toMemoryStore(STORE_VIEW);
     const other = toMemoryStore({ ...STORE_VIEW, id: 'st0re000002', agents: [] });
-    if (store === null || other === null) throw new Error('fixture');
-    expect(storesOf([store, other], AGENT).map((row) => row.id)).toEqual([STORE]);
+    const own = toMemoryStore({ ...STORE_VIEW, id: AGENT, ownAgent: AGENT, agents: [{ ...AGENT_ROW, own: true }] });
+    if (store === null || other === null || own === null) throw new Error('fixture');
+    expect(storesOf([store, other, own], AGENT).map((row) => row.id)).toEqual([STORE]);
     expect(storesOf([store, other], 'nobody00001')).toEqual([]);
   });
 });
 
-describe('changing shared memory stores', () => {
-  test('creates, changes and deletes a store, and reads the store back', async () => {
+describe('changing memory collections', () => {
+  test('creates, changes and deletes a collection, and reads it back', async () => {
     serve({ store: STORE_VIEW });
     expect((await createMemoryStore({ name: ' Team handbook ', description: '  ' })).id).toBe(STORE);
     expect(calls.at(-1)).toEqual({ url: `${API}/memory/stores`, method: 'POST', body: { name: 'Team handbook' } });
@@ -123,11 +128,11 @@ describe('changing shared memory stores', () => {
   });
 
   test('a slug clash is a conflict with the sentence the api gives', async () => {
-    serve({ error: 'Another shared memory already has that path name.' }, 409);
-    await expect(changeMemoryStore(STORE, { slug: 'taken' })).rejects.toThrow('Another shared memory already has that path name.');
+    serve({ error: 'Another collection already has that path name.' }, 409);
+    await expect(changeMemoryStore(STORE, { slug: 'taken' })).rejects.toThrow('Another collection already has that path name.');
   });
 
-  test('gives a store to an agent with or without a policy, and takes it back', async () => {
+  test('gives a collection to an agent with or without a policy, and takes it back', async () => {
     serve({ store: STORE_VIEW });
     await giveMemoryStore(STORE, AGENT);
     expect(calls.at(-1)).toEqual({ url: `${API}/memory/stores/${STORE}/agents/${AGENT}`, method: 'PUT', body: {} });
@@ -135,12 +140,12 @@ describe('changing shared memory stores', () => {
     expect(calls.at(-1)?.body).toEqual({ policy: { write: 'ask', tools: { delete: 'deny' } } });
     await takeMemoryStore(STORE, AGENT);
     expect(calls.at(-1)).toMatchObject({ url: `${API}/memory/stores/${STORE}/agents/${AGENT}`, method: 'DELETE' });
-    serve({ error: 'Emma already has 8 shared memories. Remove one first.' }, 409);
-    await expect(giveMemoryStore(STORE, AGENT)).rejects.toThrow('Emma already has 8 shared memories. Remove one first.');
+    serve({ error: 'Emma already has 8 collections besides its own. Remove one first.' }, 409);
+    await expect(giveMemoryStore(STORE, AGENT)).rejects.toThrow('Emma already has 8 collections besides its own. Remove one first.');
   });
 });
 
-describe('the notes of a store', () => {
+describe('the notes of a collection', () => {
   test('reads the notes and the usage, and refuses an answer without notes', async () => {
     serve({ notes: [NOTE, { id: 3 }], usage: USAGE });
     expect(await fetchStoreNotes(STORE)).toEqual({ notes: [NOTE], usage: USAGE });

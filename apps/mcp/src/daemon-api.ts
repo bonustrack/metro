@@ -61,7 +61,7 @@ function openedPreview(deps: McpDeps, row: DeliveredApproval): string {
   try {
     return storePreview(deps.key, row);
   } catch (err) {
-    log.warn({ agent: row.agent, id: row.id, err: errMsg(err) }, 'mcp: a shared memory approval preview could not be opened, so the box gets none');
+    log.warn({ agent: row.agent, id: row.id, err: errMsg(err) }, 'mcp: a memory collection approval preview could not be opened, so the box gets none');
     return '';
   }
 }

@@ -16,7 +16,7 @@ export interface Place {
   find: (db: Database) => Promise<MemorySpace>;
 }
 
-const CHANGES: Record<MemorySpace['kind'], string> = { agent: "an agent's memory", store: 'shared memory' };
+const CHANGES: Record<MemorySpace['kind'], string> = { agent: "an agent's memory", store: 'a memory collection' };
 
 export function admin(caller: Caller, kind: MemorySpace['kind'] = 'agent'): void {
   if (caller.session.role !== 'admin') throw new ApiError(`Only an admin of the organization can change ${CHANGES[kind]}.`, 403);

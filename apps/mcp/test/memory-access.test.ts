@@ -130,29 +130,26 @@ describe('metro/memory', () => {
   });
 });
 
-describe('the memory skill texts', () => {
-  test('the frozen copy names the old tools and the copy folder; the new text names only the memory tool', () => {
-    const copy = bodyOf('MEMORY-COPY.md');
+describe('the memory skill text', () => {
+  test('names only the memory tool and the collections', () => {
     const tool = bodyOf('MEMORY.md');
-    expect(copy).toContain('mcp__metro__memory_write {path, text}');
-    expect(copy).toContain('/var/lib/metro/memory/notes');
     expect(tool).not.toContain('memory_write');
     expect(tool).not.toContain('/var/lib/metro/memory/notes');
+    expect(tool).not.toContain('/memories/shared');
+    expect(tool).toContain('/memories/collections/');
     expect(tool).toContain('`str_replace {path, old_str, new_str}`');
   });
 
-  test("today's boxes and their routine keep the frozen text; a box that says it forwards memory and a key with memory get the new one, a key without memory none", async () => {
-    const skill = { 'x-metro-skills': 'builtin', 'x-metro-version': '0.1.0-beta.357' };
+  test('every box that asks for builtins and every key with memory get it, whatever the old memory header says; a key without memory none', async () => {
+    const skill = { 'x-metro-skills': 'builtin', 'x-metro-version': '0.1.0-beta.358' };
     const head = "Skill memory, one of Metro's own skills, from metro.box.\n\n";
-    expect(await loaded(box.token, skill)).toBe(`${head}${bodyOf('MEMORY-COPY.md')}`);
+    expect(await loaded(box.token, skill)).toBe(`${head}${bodyOf('MEMORY.md')}`);
     expect(await loaded(box.token, { ...skill, 'x-metro-memory': 'tool' })).toBe(`${head}${bodyOf('MEMORY.md')}`);
     const { key } = await addRemoteAgent(held.db, REMOTE, ['connectors', 'memory']);
     expect(await loaded(key, {})).toBe(`${head}${bodyOf('MEMORY.md')}`);
     const connectorsOnly = await keyFor(held.db, REMOTE, ['connectors']);
     expect(await loaded(connectorsOnly.key, {})).not.toStartWith(head);
     expect((await listed(app, connectorsOnly.key)).find((tool) => tool.name === 'skill')?.description).not.toContain('- memory');
-    const listings = await Promise.all([listed(app, box.token, skill), listed(app, box.token, { ...skill, 'x-metro-memory': 'tool' })]);
-    expect(listings[0].find((tool) => tool.name === 'skill')?.description).toBe(listings[1].find((tool) => tool.name === 'skill')?.description);
   });
 });
 

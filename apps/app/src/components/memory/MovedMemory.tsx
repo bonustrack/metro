@@ -17,7 +17,7 @@ import { FolderRows, memoryCrumbs, type HrefOf } from './MemoryFolders.js';
 import { useMembers } from './members.js';
 import { MemoryNotePage } from './MemoryNotePage.js';
 import { MemoryUsageSection } from './MemoryUsage.js';
-import { AgentStores } from './SharedStores.js';
+import { AgentCollections } from './Collections.js';
 import { changeLine, deletedNotes, folderOf, liveFiles, movedTarget, usageLine } from '../../lib/agent-memory.js';
 import { isNoteFile } from '../../lib/agent-tabs.js';
 import { agentPlace } from '../../lib/memory-place.js';
@@ -112,7 +112,7 @@ function RootBody({ memory, usage, days, onDays, project, agent, hrefOf, remote 
   return (
     <Groups>
       {tree.count === 0 ? <NoNotes project={project} remote={remote} /> : <FolderRows folder={tree} hrefOf={hrefOf} />}
-      <AgentStores agent={agent} />
+      <AgentCollections agent={agent} />
       {memory.notes.length === 0 ? null : <MemoryUsageSection query={usage} notes={memory.notes} server={!remote} days={days} onDays={onDays} hrefOf={hrefOf} />}
       <DeletedGroup notes={memory.notes} hrefOf={hrefOf} />
       <NotMovedGroup memory={memory} />

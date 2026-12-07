@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { createHash } from 'node:crypto';
+import { and, asc, eq, inArray, like, ne, or, sql } from 'drizzle-orm';
 import { connectorPolicyOf, type ConnectorPolicy } from '@metro-labs/http/connector-policy';
 import { openApprovalPreview } from '../memory-seal.js';
 import type { Database } from './database.js';
@@ -69,7 +70,7 @@ export async function agentStores(db: Database, owner: string, agent: string): P
     .from(memoryStoreAgents)
     .innerJoin(memoryStores, and(eq(memoryStores.id, memoryStoreAgents.store), eq(memoryStores.owner, owner)))
     .innerJoin(agents, and(eq(agents.id, memoryStoreAgents.agent), eq(agents.owner, owner)))
-    .where(eq(memoryStoreAgents.agent, agent))
+    .where(and(eq(memoryStoreAgents.agent, agent), ne(memoryStores.id, agent)))
     .orderBy(asc(memoryStores.slug));
 }
 
@@ -81,4 +82,55 @@ export async function storeLoads(db: Database, owner: string, ids: readonly stri
     .where(and(eq(memoryNotes.owner, owner), inArray(memoryNotes.store, [...ids]), eq(memoryNotes.deleted, false)))
     .groupBy(memoryNotes.store);
   return new Map(rows.flatMap((row) => (row.store === null ? [] : [[row.store, { notes: row.notes, bytes: row.bytes }]])));
+}
+
+const STORE_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,33}[a-z0-9])?$/;
+const OWN_NAME_MAX = 55;
+const OWN_SUFFIX = "'s memory";
+const SLUG_TRIES = 20;
+
+function ownCollectionName(name: string | null, slug: string | null, host: string | null): string {
+  const named = [name?.replace(/\p{Cc}/gu, ' ').trim(), slug, host].find((text) => text !== undefined && text !== null && text !== '');
+  return `${(named ?? 'Agent').slice(0, OWN_NAME_MAX)}${OWN_SUFFIX}`;
+}
+
+const md5Of = (text: string): string => createHash('md5').update(text).digest('hex');
+
+const ownSlugBase = (agent: string, slug: string | null): string => (slug !== null && STORE_SLUG_RE.test(slug) ? slug : `agent-${md5Of(agent).slice(0, 8)}`);
+
+export async function storeSlugsLike(db: Database, owner: string, base: string): Promise<Set<string>> {
+  const rows = await db
+    .select({ slug: memoryStores.slug })
+    .from(memoryStores)
+    .where(and(eq(memoryStores.owner, owner), or(eq(memoryStores.slug, base), like(memoryStores.slug, `${base}-%`))));
+  return new Set(rows.map((row) => row.slug));
+}
+
+async function freeOwnSlug(db: Database, owner: string, agent: string, slug: string | null): Promise<string> {
+  const base = ownSlugBase(agent, slug);
+  const taken = await storeSlugsLike(db, owner, base);
+  if (!taken.has(base)) return base;
+  for (let n = 2; n <= SLUG_TRIES; n += 1) if (!taken.has(`${base}-${String(n)}`)) return `${base}-${String(n)}`;
+  return `${base}-${md5Of(`${agent}\n${String(Date.now())}`).slice(0, 4)}`;
+}
+
+export async function ensureOwnCollection(db: Database, owner: string, agent: string, now: number): Promise<void> {
+  if ((await db.select({ id: memoryStores.id }).from(memoryStores).where(eq(memoryStores.id, agent)).limit(1)).length > 0) return;
+  const row = (await db.select({ name: agents.name, slug: agents.slug, host: agents.host }).from(agents).where(and(eq(agents.id, agent), eq(agents.owner, owner))))[0];
+  if (row === undefined) return;
+  const slug = await freeOwnSlug(db, owner, agent, row.slug);
+  await db.insert(memoryStores).values({ id: agent, owner, name: ownCollectionName(row.name, row.slug, row.host), slug, description: '', createdAt: now, createdBy: 'metro' }).onConflictDoNothing();
+  await giveOwnCollection(db, agent, now);
+}
+
+async function giveOwnCollection(db: Database, agent: string, now: number): Promise<void> {
+  await db.insert(memoryStoreAgents).values({ store: agent, agent, policy: '{}', createdAt: now, createdBy: 'metro' }).onConflictDoNothing();
+}
+
+export async function moveOwnCollection(db: Database, agent: string, from: string, to: string, now: number): Promise<void> {
+  await db.delete(memoryStoreAgents).where(eq(memoryStoreAgents.store, agent));
+  const held = (await db.select({ slug: memoryStores.slug }).from(memoryStores).where(and(eq(memoryStores.id, agent), eq(memoryStores.owner, from))))[0];
+  if (held !== undefined) await db.update(memoryStores).set({ owner: to, slug: await freeOwnSlug(db, to, agent, held.slug) }).where(eq(memoryStores.id, agent));
+  await ensureOwnCollection(db, to, agent, now);
+  await giveOwnCollection(db, agent, now);
 }

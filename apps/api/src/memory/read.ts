@@ -70,7 +70,7 @@ interface Writers {
   names: Map<string, string | null>;
 }
 
-const writerOf = (row: VersionRecord, space: MemorySpace): string | null => row.agent ?? (space.kind === 'agent' && row.origin !== null ? space.id : null);
+const writerOf = (row: VersionRecord, space: MemorySpace): string | null => row.agent ?? (row.origin !== null ? space.id : null);
 
 const versionView = (row: VersionRecord, space: MemorySpace, writers: Writers): VersionView => {
   const agent = writerOf(row, space);

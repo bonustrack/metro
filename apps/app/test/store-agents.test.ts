@@ -1,0 +1,67 @@
+import { expect, test } from 'bun:test';
+import { fileURLToPath } from 'node:url';
+
+const cwd = fileURLToPath(new URL('..', import.meta.url));
+const program = `
+import assert from 'node:assert/strict';
+import { mock } from 'bun:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+const EMMA = 'emma0000001';
+const TONY = 'tony0000001';
+const ANN = 'ann00000001';
+const server = (id, name) => ({ id, host: id + '.ts.net', name, addedAt: '', instanceId: null, launchedAt: null, avatar: null, slug: null });
+const row = (agent, name, own, policy = {}) => ({ agent, name, kind: 'box', policy, own });
+const emmas = { id: EMMA, name: "Emma's memory", slug: 'emma', description: '', notes: 1, bytes: 1, createdAt: 1, createdBy: null, ownAgent: EMMA, agents: [row(TONY, 'Tony', false, { write: 'ask' }), row(EMMA, 'Emma', true)] };
+const full = Array.from({ length: 8 }, (_, at) => ({ ...emmas, id: 'st0re00000' + String(at), ownAgent: null, agents: [row(ANN, 'Ann', false)] }));
+let servers;
+let items, groups, controls, removes, buttons, errors, texts;
+const wrap = ({ children }) => createElement('div', null, children);
+const keep = (list) => (props) => { list().push(props); return null; };
+const query = await import('@tanstack/react-query');
+mock.module('@tanstack/react-query', () => ({ ...query, useQueryClient: () => ({}) }));
+mock.module('react-native', () => ({ StyleSheet: { create: (styles) => styles, flatten: (styles) => Object.assign({}, ...styles) }, View: wrap }));
+mock.module('@stage-labs/kit/react-native/column', () => ({ Column: wrap }));
+mock.module('@stage-labs/kit/react-native/row', () => ({ Row: wrap }));
+mock.module('@stage-labs/kit/react-native/text', () => ({ Text: (props) => { texts.push(props.children); return null; } }));
+mock.module('@stage-labs/kit/react-native/button', () => ({ Button: keep(() => buttons) }));
+mock.module('@stage-labs/kit/react-native/theme-context', () => ({ useKitPalette: () => ({ border: 'grey' }) }));
+mock.module('./src/lib/queries.js', () => ({ useServersQuery: () => servers, queryError: (err) => err.message }));
+mock.module('./src/lib/memory-queries.js', () => ({ refreshMemory: () => Promise.resolve() }));
+mock.module('./src/components/AgentAvatar.js', () => ({ AgentAvatar: () => null }));
+mock.module('./src/components/connectors/AgentFace.js', () => ({ AgentFace: () => null }));
+mock.module('./src/components/DeleteMenu.js', () => ({ DeleteMenu: keep(() => removes) }));
+mock.module('./src/components/ui/PermissionControl.js', () => ({ PermissionControl: keep(() => controls) }));
+mock.module('./src/components/ui/ErrorState.js', () => ({ ErrorState: keep(() => errors) }));
+mock.module('./src/components/ui/Item.js', () => ({ Item: (props) => { items.push(props); return props.trailing ?? null; } }));
+mock.module('./src/components/ui/Group.js', () => ({ Group: (props) => { groups.push(props); return wrap(props); }, Groups: wrap }));
+const { StoreAgents } = await import('./src/components/memory/StoreAgents.tsx');
+const render = (store, admin, stores = [store]) => { items = []; groups = []; controls = []; removes = []; buttons = []; errors = []; texts = []; renderToStaticMarkup(createElement(StoreAgents, { store, stores, admin })); };
+
+servers = { data: [server(EMMA, 'Emma'), server(TONY, 'Tony'), server(ANN, 'Ann'), server('zed00000001', 'Zed')], error: null };
+render(emmas, true, [emmas, ...full]);
+assert.deepEqual(groups.map((group) => group.label), ["2 agents have Emma's memory", "Without Emma's memory"]);
+assert.deepEqual([items[0].title, items[0].subtitle, items[0].chevron, items[0].href], ['Emma', 'Own memory', false, undefined]);
+assert.ok(texts.includes('Tony'));
+assert.equal(controls.length, 3);
+assert.deepEqual(controls.map((control) => control.value), ['allow', 'ask', 'ask']);
+assert.deepEqual(removes.map((remove) => remove.title), ["Remove “Emma's memory” from Tony?"]);
+assert.deepEqual(items.slice(1).map((item) => [item.title, item.subtitle]), [['Ann', 'Has 8 collections besides its own, the most an agent can have'], ['Zed', undefined]]);
+assert.deepEqual(buttons.map((button) => [button.label, button.disabled]), [['Add', true], ['Add', false]]);
+render(emmas, false, [emmas, ...full]);
+assert.deepEqual([removes.length, buttons.length], [0, 0]);
+assert.ok(controls.every((control) => control.disabled && control.onChange === undefined));
+assert.equal(groups[0].note, 'Only an admin of the organization changes who has it and what they may do.');
+render({ ...emmas, ownAgent: null, agents: [] }, true);
+assert.equal(groups[0].label, "No agent has Emma's memory");
+servers = { data: undefined, error: new Error('no list'), refetch: () => undefined };
+render(emmas, true);
+assert.deepEqual([groups.length, errors[0].title], [1, 'Could not load the agents']);
+assert.equal(items[0].title, 'Emma');
+`;
+
+test("a collection's Agents section lists who has it, its own agent first with no controls, and adds the others like a connector", () => {
+  const result = Bun.spawnSync([process.execPath, '--eval', program], { cwd, stdout: 'pipe', stderr: 'pipe', timeout: 10_000 });
+  expect(result.stderr.toString()).toBe('');
+  expect(result.exitCode).toBe(0);
+});

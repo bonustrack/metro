@@ -2,8 +2,8 @@ import { newId } from '@metro-labs/core/ids';
 import { isMemoryPath, MEMORY_PATH_HELP } from '@metro-labs/core/memory-path';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { Database } from './db/database.js';
-import { insertNote, insertVersion, liveLoad, lockMemory, memorySetUp, noteAt, noteOf, pruneHistory, spaceColumns, spaceIdOf, updateNote, versionOf, type MemorySpace, type NoteChange, type NoteRow } from './db/memory.js';
-import { storeOf } from './db/memory-stores.js';
+import { insertNote, insertVersion, liveLoad, lockMemory, memoryAgent, memorySetUp, noteAt, noteOf, pruneHistory, spaceColumns, spaceIdOf, updateNote, versionOf, type MemorySpace, type NoteChange, type NoteRow } from './db/memory.js';
+import { ensureOwnCollection, storeOf } from './db/memory-stores.js';
 import { limitsOf, noNote, noStore, notMoved, sealKey, sizeWords, stale, type Actor, type MemoryDeps, type MemoryLimits } from './memory-model.js';
 import { memoryKeys, openContent, openPath, pathHash, sealContent, sealPath, sha256Of, type MemoryKeys, type NoteRef } from './memory-seal.js';
 
@@ -106,7 +106,7 @@ async function addVersion(w: Writing, note: string, revision: number, bytes: Buf
 
 const WHO: Record<MemorySpace['kind'], { keeps: string; notes: string }> = {
   agent: { keeps: 'An agent keeps', notes: 'The notes of this agent' },
-  store: { keeps: 'A shared store keeps', notes: 'The notes of this store' },
+  store: { keeps: 'A collection keeps', notes: 'The notes of this collection' },
 };
 
 async function checkFits(w: Writing, before: Note | null, size: number): Promise<void> {
@@ -184,12 +184,11 @@ export async function restoreNote(w: Writing, note: Note, revision: number): Pro
   return saveText(w, note, note.path, openContent(w.keys, ref(w, note.id), revision, version.content));
 }
 
-async function checkSpace(tx: Database, owner: string, space: MemorySpace): Promise<void> {
-  if (space.kind === 'store') {
-    if ((await storeOf(tx, owner, space.id)) === null) throw noStore();
-    return;
-  }
+async function checkSpace(tx: Database, owner: string, space: MemorySpace, now: number): Promise<void> {
+  if (space.kind === 'store' && (await storeOf(tx, owner, space.id)) === null) throw noStore();
+  if (space.kind === 'store' && (await memoryAgent(tx, owner, space.id)) === null) return;
   if (!(await memorySetUp(tx, owner, space.id))) throw notMoved();
+  await ensureOwnCollection(tx, owner, space.id, now);
 }
 
 export async function writing<T>(deps: MemoryDeps, owner: string, space: MemorySpace, actor: Actor, run: (w: Writing) => Promise<T>): Promise<T> {
@@ -198,7 +197,7 @@ export async function writing<T>(deps: MemoryDeps, owner: string, space: MemoryS
   const limits = limitsOf(deps);
   return deps.db().transaction(async (tx) => {
     await lockMemory(tx, space);
-    await checkSpace(tx, owner, space);
+    await checkSpace(tx, owner, space, now);
     const result = await run({ tx, keys, owner, space, actor, now, limits });
     await pruneHistory(tx, space, { bytes: limits.historyBytes, versions: limits.historyVersions });
     return result;

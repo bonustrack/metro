@@ -7,6 +7,7 @@ import { newId, parseId } from '@metro-labs/core/ids';
 import { agents, awsConnections, awsExternalIds, mcpCalls, modelCalls } from './schema.js';
 import { connectionJoin, externalIdJoin, placedColumns, placementOf } from './aws.js';
 import { leaveOrganization } from '@metro-labs/connectors/db/agent-keys';
+import { ensureOwnCollection } from '@metro-labs/connectors/db/memory-stores';
 import { dropAgentChats } from './chats.js';
 import { dropAgentSkills } from './skills.js';
 import type { AwsAccount } from '../aws/access.js';
@@ -102,7 +103,10 @@ async function insertAgent<T extends typeof agents.$inferInsert & { slug: string
   let next = first;
   for (let attempt = 1; attempt <= INSERT_TRIES; attempt += 1) {
     try {
-      await getDb().insert(agents).values(next);
+      await getDb().transaction(async (tx) => {
+        await tx.insert(agents).values(next);
+        await ensureOwnCollection(tx, owner, next.id, Date.now());
+      });
       return next;
     } catch (err) {
       if (!isUniqueViolation(err)) throw err;

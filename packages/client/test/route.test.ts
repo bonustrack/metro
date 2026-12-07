@@ -552,22 +552,24 @@ describe('the organization memory has its own address', () => {
     routeSelection('#/settings');
   });
 
-  test('a shared memory has its page under the organization, with its folders, notes and a new note', () => {
+  test('a collection has its page under the organization, with its folders, notes and a new note, and an old shared link still opens it', () => {
     storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
     const pages: [string, Selection][] = [
-      [`memory/shared/${id}`, { kind: 'org-memory-store', id, file: null }],
-      [`memory/shared/${id}/notes/people`, { kind: 'org-memory-store', id, file: 'people' }],
-      [`memory/shared/${id}/notes/people/less.md`, { kind: 'org-memory-store', id, file: 'people/less.md' }],
-      [`memory/shared/${id}/new`, { kind: 'org-memory-note-new', id }],
+      [`memory/collections/${id}`, { kind: 'org-memory-store', id, file: null }],
+      [`memory/collections/${id}/notes/people`, { kind: 'org-memory-store', id, file: 'people' }],
+      [`memory/collections/${id}/notes/people/less.md`, { kind: 'org-memory-store', id, file: 'people/less.md' }],
+      [`memory/collections/${id}/new`, { kind: 'org-memory-note-new', id }],
     ];
     for (const [path, selection] of pages) {
       expect(routeSelection(`#/stage-labs/${path}`)).toEqual(selection);
       expect(routeSelection(`#/${TEST_ORGANIZATION}/${path}`)).toEqual(selection);
       expect(routeSelection(`#/${path}`)).toEqual(selection);
       expect(routeHash(selection)).toBe(`#/stage-labs/${path}`);
+      expect(routeSelection(`#/stage-labs/${path.replace('collections', 'shared')}`)).toEqual(selection);
     }
-    expect(routeSelection(`#/stage-labs/memory/shared/${id}/notes`)).toEqual({ kind: 'org-memory-store', id, file: null });
-    for (const bad of ['memory/shared', `memory/shared/${id}/`, 'memory/shared/short', `memory/shared/${id}/notes/a b.md`, `memory/shared/${id}/edit`]) expect(routeSelection(`#/stage-labs/${bad}`).kind).toBe('none');
+    expect(routeSelection(`#/stage-labs/memory/collections/${id}/notes`)).toEqual({ kind: 'org-memory-store', id, file: null });
+    for (const bad of ['memory/collections', `memory/collections/${id}/`, 'memory/collections/short', `memory/collections/${id}/notes/a b.md`, `memory/collections/${id}/edit`, `memory/collection/${id}`, 'memory/shared'])
+      expect(routeSelection(`#/stage-labs/${bad}`).kind).toBe('none');
     expect(routeSelection(`#/stage-labs/${id}/memory/shared/people.md`)).toEqual({ kind: 'memory', project: id, claudeProject: 'shared', file: 'people.md' });
     routeSelection('#/settings');
   });

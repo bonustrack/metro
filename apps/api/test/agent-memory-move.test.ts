@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { agentSpace } from '@metro-labs/connectors/db/memory';
 import { memoryReadsOf, recordMemoryReads } from '@metro-labs/connectors/db/memory-reads';
+import type { Actor } from '@metro-labs/connectors/memory-model';
+import { putNote, writing } from '@metro-labs/connectors/memory-save';
 import { moveAgentRows } from '../src/db/servers.ts';
 import { moveAgentMemory } from '../src/memory/move.ts';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
@@ -11,6 +14,8 @@ interface Detail {
   text: string | null;
   versions: { revision: number; deleted: boolean }[];
 }
+
+const AS_AGENT: Actor = { kind: 'agent', by: null, agent: AGENT, origin: 'box', token: null, thread: null };
 
 let t: MemoryTest;
 
@@ -57,7 +62,6 @@ describe('an agent moved to another organization', () => {
     await readNotes(AGENT);
     await readNotes(OTHER_AGENT);
     const before = await notes0();
-    const set = (await t.signed('sync', { have: 0 })).body.set;
     await move();
     expect((await t.call('GET', memoryBase(), undefined, ADMIN, TEST_OWNER)).status).toBe(404);
     const list = await t.call('GET', memoryBase(), undefined, MEMBER, TEST_STRANGER);
@@ -77,9 +81,8 @@ describe('an agent moved to another organization', () => {
 
     const key = await t.enroll(AGENT, TEST_STRANGER);
     expect((await t.signed('import', { notes: [] }, key)).body).toMatchObject({ imported: 2, refused: [{ path: 'big.md' }] });
-    expect((await t.signed('write', { path: 'people/less.md', text: 'x' }, key)).status).toBe(409);
-    expect((await t.signed('edit', { path: 'people/less.md', old: 'short', new: 'clear' }, key)).body).toMatchObject({ note: { id: less, revision: 3, text: 'Less likes clear words.' } });
-    expect((await t.signed('sync', { have: 0 }, key)).body.set).not.toBe(set);
+    expect(await writing(t.deps, TEST_STRANGER, agentSpace(AGENT), AS_AGENT, (w) => putNote(w, 'people/less.md', Buffer.from('Less likes clear words.', 'utf8'), { revision: 2 }))).toBe(less);
+    expect(field<string>((await t.call('GET', `${memoryBase()}/${less}`, undefined, MEMBER, TEST_STRANGER)).body, 'text')).toBe('Less likes clear words.');
 
     const dump = await rawRows();
     for (const clear of ['people', 'less.md', 'MEMORY', 'Less likes', 'Index', 'big.md']) expect(dump).not.toContain(clear);

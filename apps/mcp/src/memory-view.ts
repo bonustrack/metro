@@ -1,6 +1,6 @@
 import { heldNoteAt, type MemorySpace } from '@metro-labs/connectors/db/memory';
 import { openContent, pathHash } from '@metro-labs/connectors/memory-seal';
-import { inFolder, isShared, MemoryRefusal, type MemoryFolderPath, type MemoryNotePath } from './memory-paths.js';
+import { inCollections, inFolder, MemoryRefusal, type MemoryFolderPath, type MemoryNotePath } from './memory-paths.js';
 import type { MemoryService } from './memory-store.js';
 import { cut, linesOf, numbered, sizeText } from './memory-text.js';
 
@@ -85,7 +85,7 @@ export async function viewNote(scope: MemoryScope, target: MemoryNotePath, raw: 
   return text;
 }
 
-const hidden = (scope: MemoryScope, path: string): boolean => scope.space.kind === 'agent' && isShared(path);
+const hidden = (scope: MemoryScope, path: string): boolean => scope.space.kind === 'agent' && inCollections(path);
 
 export async function notesIn(scope: MemoryScope, folder: string): Promise<{ path: string; size: number }[]> {
   const held = await scope.memory.cache.notes(scope.owner, scope.space);

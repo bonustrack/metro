@@ -29,7 +29,7 @@ export interface CacheLimits {
 
 const CACHE_LIMITS: CacheLimits = { bytes: 48_000_000, idleMs: 10 * 60_000 };
 
-const keyOf = (owner: string, space: MemorySpace): string => `${owner}\n${space.kind}:${space.id}`;
+const keyOf = (owner: string, space: MemorySpace): string => `${owner}\n${space.id}`;
 
 const matches = (held: AgentNotes, status: MemoryStatus): boolean => held.notes.size === status.notes && held.bytes === status.bytes;
 

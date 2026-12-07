@@ -104,7 +104,7 @@ export async function memoryWritesPerDay(db: Database, range: MemoryUsageRange):
   const day = whole(sql`(${memoryRevisions.createdAt} - ${range.since}::bigint) / ${DAY_MS}::bigint`);
   const counted = and(
     eq(memoryNotes.owner, range.owner),
-    ofAgent(memoryNotes.agent, range),
+    ofAgent(memoryNotes.store, range),
     gte(memoryRevisions.createdAt, range.since),
     lt(memoryRevisions.createdAt, range.until),
     ne(memoryRevisions.kind, 'import'),
@@ -117,7 +117,7 @@ export async function liveNotesAdded(db: Database, owner: string, agent: string)
     .select({ note: memoryNotes.id, addedAt: sql<number | null>`min(${memoryRevisions.createdAt})::float8` })
     .from(memoryNotes)
     .leftJoin(memoryRevisions, eq(memoryRevisions.note, memoryNotes.id))
-    .where(and(eq(memoryNotes.owner, owner), eq(memoryNotes.agent, agent), eq(memoryNotes.deleted, false)))
+    .where(and(eq(memoryNotes.owner, owner), eq(memoryNotes.store, agent), eq(memoryNotes.deleted, false)))
     .groupBy(memoryNotes.id);
 }
 
@@ -131,13 +131,13 @@ const quietBetween = (since: SQL, now: number, from: number, to?: number): SQL<n
 const ofAgents = <T extends { agent: string | null }>(rows: readonly T[]): (T & { agent: string })[] => rows.flatMap((row) => (row.agent === null ? [] : [{ ...row, agent: row.agent }]));
 
 export async function liveNotesPerAgent(db: Database, owner: string, now: number): Promise<AgentNotesLoad[]> {
-  const lastRead = sql`(select max(${memoryReads.lastAt}) from ${memoryReads} where ${memoryReads.agent} = ${memoryNotes.agent} and ${memoryReads.note} = ${memoryNotes.id})`;
+  const lastRead = sql`(select max(${memoryReads.lastAt}) from ${memoryReads} where ${memoryReads.agent} = ${memoryNotes.store} and ${memoryReads.note} = ${memoryNotes.id})`;
   const added = sql`(select min(${memoryRevisions.createdAt}) from ${memoryRevisions} where ${memoryRevisions.note} = ${memoryNotes.id})`;
   const counted = sql`${READS_COUNTED_FROM}::bigint`;
   const live = db
-    .select({ agent: memoryNotes.agent, size: memoryNotes.size, quietSince: sql<number>`greatest(coalesce(${lastRead}, ${added}, ${counted}), ${counted})`.as('quiet_since') })
+    .select({ agent: memoryNotes.store, size: memoryNotes.size, quietSince: sql<number>`greatest(coalesce(${lastRead}, ${added}, ${counted}), ${counted})`.as('quiet_since') })
     .from(memoryNotes)
-    .where(and(eq(memoryNotes.owner, owner), isNotNull(memoryNotes.agent), eq(memoryNotes.deleted, false)))
+    .where(and(eq(memoryNotes.owner, owner), isNotNull(memoryNotes.store), eq(memoryNotes.deleted, false)))
     .as('live');
   const since = sql`${live.quietSince}`;
   const rows = await db
@@ -169,11 +169,11 @@ export async function memoryReadsPerAgent(db: Database, range: MemoryUsageRange)
 export async function memoryWritesPerAgent(db: Database, range: MemoryUsageRange): Promise<AgentWrites[]> {
   const inside = sql`${memoryRevisions.createdAt} >= ${range.since}::bigint and ${memoryRevisions.createdAt} < ${range.until}::bigint`;
   const rows = await db
-    .select({ agent: memoryNotes.agent, writes: whole(sql`count(*) filter (where ${inside})`), lastWriteAt: sql<number | null>`max(${memoryRevisions.createdAt})::float8` })
+    .select({ agent: memoryNotes.store, writes: whole(sql`count(*) filter (where ${inside})`), lastWriteAt: sql<number | null>`max(${memoryRevisions.createdAt})::float8` })
     .from(memoryRevisions)
     .innerJoin(memoryNotes, eq(memoryNotes.id, memoryRevisions.note))
-    .where(and(eq(memoryNotes.owner, range.owner), isNotNull(memoryNotes.agent), ne(memoryRevisions.kind, 'import')))
-    .groupBy(memoryNotes.agent);
+    .where(and(eq(memoryNotes.owner, range.owner), isNotNull(memoryNotes.store), ne(memoryRevisions.kind, 'import')))
+    .groupBy(memoryNotes.store);
   return ofAgents(rows);
 }
 
@@ -183,7 +183,7 @@ export async function mostReadNotes(db: Database, range: MemoryUsageRange, limit
   return db
     .select({ agent: memoryReads.agent, note: memoryReads.note, path: memoryNotes.path, reads: whole(reads), lastReadAt: sql<number>`${last}::float8` })
     .from(memoryReads)
-    .innerJoin(memoryNotes, and(eq(memoryNotes.id, memoryReads.note), eq(memoryNotes.agent, memoryReads.agent), eq(memoryNotes.owner, memoryReads.owner)))
+    .innerJoin(memoryNotes, and(eq(memoryNotes.id, memoryReads.note), eq(memoryNotes.store, memoryReads.agent), eq(memoryNotes.owner, memoryReads.owner)))
     .where(and(readsOf(range), readDaysOf(range), eq(memoryNotes.deleted, false)))
     .groupBy(memoryReads.agent, memoryReads.note, memoryNotes.path)
     .orderBy(desc(reads), desc(last), asc(memoryReads.note))

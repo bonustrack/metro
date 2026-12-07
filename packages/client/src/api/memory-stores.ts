@@ -12,6 +12,7 @@ export interface StoreAgent {
   name: string | null;
   kind: StoreAgentKind;
   policy: ToolPolicy;
+  own: boolean;
 }
 
 export interface MemoryStore {
@@ -23,6 +24,7 @@ export interface MemoryStore {
   bytes: number;
   createdAt: number | null;
   createdBy: string | null;
+  ownAgent: string | null;
   agents: StoreAgent[];
 }
 
@@ -53,11 +55,11 @@ function timeOf(value: unknown): number | null {
   return typeof at === 'number' && Number.isFinite(at) && at > 0 ? at : null;
 }
 
-export const sharedPath = (slug: string): string => `/memories/shared/${slug}/`;
+export const collectionPath = (slug: string): string => `/memories/collections/${slug}/`;
 
 function toStoreAgent(value: unknown): StoreAgent | null {
   if (!isRecord(value) || typeof value.agent !== 'string' || value.agent === '') return null;
-  return { agent: value.agent, name: filled(value.name), kind: value.kind === 'remote' ? 'remote' : 'box', policy: policyOf(value.policy) };
+  return { agent: value.agent, name: filled(value.name), kind: value.kind === 'remote' ? 'remote' : 'box', policy: policyOf(value.policy), own: value.own === true };
 }
 
 export function toMemoryStore(value: unknown): MemoryStore | null {
@@ -72,6 +74,7 @@ export function toMemoryStore(value: unknown): MemoryStore | null {
     bytes: count(value.bytes),
     createdAt: timeOf(value.createdAt),
     createdBy: filled(value.createdBy),
+    ownAgent: filled(value.ownAgent),
     agents,
   };
 }
@@ -119,4 +122,4 @@ export const fetchStoreNotes = async (id: string): Promise<NoteList> => toNoteLi
 
 export const storeNotes = (id: string): NoteCalls => noteCalls(storeNotesBase(id));
 
-export const storesOf = (stores: readonly MemoryStore[], agent: string): MemoryStore[] => stores.filter((store) => store.agents.some((row) => row.agent === agent));
+export const storesOf = (stores: readonly MemoryStore[], agent: string): MemoryStore[] => stores.filter((store) => store.agents.some((row) => row.agent === agent && !row.own));

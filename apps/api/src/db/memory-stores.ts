@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, like, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Database } from '@metro-labs/connectors/db/database';
 import { memoryStoreAgents, memoryStores } from '@metro-labs/connectors/db/memory-schema';
 import type { StoreRow } from '@metro-labs/connectors/db/memory-stores';
@@ -30,14 +30,6 @@ export type Assigned = 'added' | 'changed' | 'full';
 
 export async function insertStore(db: Database, row: StoreRow): Promise<void> {
   await db.insert(memoryStores).values(row);
-}
-
-export async function slugsLike(db: Database, owner: string, base: string): Promise<Set<string>> {
-  const rows = await db
-    .select({ slug: memoryStores.slug })
-    .from(memoryStores)
-    .where(and(eq(memoryStores.owner, owner), or(eq(memoryStores.slug, base), like(memoryStores.slug, `${base}-%`))));
-  return new Set(rows.map((row) => row.slug));
 }
 
 export async function changeStore(db: Database, owner: string, id: string, change: StoreChange): Promise<StoreRow | null> {
@@ -73,7 +65,7 @@ export async function assignStore(tx: Database, row: Assignment, max: number): P
     .where(and(eq(memoryStoreAgents.store, row.store), eq(memoryStoreAgents.agent, row.agent)))
     .returning({ store: memoryStoreAgents.store });
   if (held.length > 0) return 'changed';
-  if ((await tx.$count(memoryStoreAgents, eq(memoryStoreAgents.agent, row.agent))) >= max) return 'full';
+  if ((await tx.$count(memoryStoreAgents, and(eq(memoryStoreAgents.agent, row.agent), ne(memoryStoreAgents.store, row.agent)))) >= max) return 'full';
   await tx.insert(memoryStoreAgents).values({ store: row.store, agent: row.agent, policy: row.policy, createdAt: row.at, createdBy: row.by });
   return 'added';
 }
@@ -84,4 +76,18 @@ export async function unassignStore(db: Database, store: string, agent: string):
     .where(and(eq(memoryStoreAgents.store, store), eq(memoryStoreAgents.agent, agent)))
     .returning({ store: memoryStoreAgents.store });
   return rows.length > 0;
+}
+
+export async function agentsAmong(db: Database, owner: string, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db.select({ id: agents.id }).from(agents).where(and(eq(agents.owner, owner), inArray(agents.id, [...ids])));
+  return new Set(rows.map((row) => row.id));
+}
+
+export async function agentsWithoutCollection(db: Database, owner: string): Promise<string[]> {
+  const rows = await db
+    .select({ id: agents.id })
+    .from(agents)
+    .where(and(eq(agents.owner, owner), sql`not exists (select 1 from ${memoryStores} where ${memoryStores.id} = ${agents.id})`));
+  return rows.map((row) => row.id);
 }

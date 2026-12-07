@@ -138,14 +138,4 @@ export interface NoteRow {
   deleted: boolean;
 }
 
-export interface SyncNote {
-  id: string;
-  path: string;
-  revision: number;
-  deleted: boolean;
-  size: number;
-  sha256: string | null;
-  text: string | null;
-}
-
 export const memoryBase = (agent = AGENT): string => `/api/agents/${agent}/memory`;

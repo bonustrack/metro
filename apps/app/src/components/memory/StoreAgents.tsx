@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
+import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -10,25 +11,25 @@ import type { ToolPolicy } from '@metro-labs/client/api/policy';
 import { serverLabel, type Server } from '@metro-labs/client/api/servers';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { DeleteMenu } from '../DeleteMenu.js';
-import { Icon } from '../Icon.js';
-import { Modal } from '../Modal.js';
 import { AgentFace } from '../connectors/AgentFace.js';
-import { Group, Rows } from '../ui/Group.js';
+import { ErrorState } from '../ui/ErrorState.js';
+import { Group, Groups } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { PermissionControl } from '../ui/PermissionControl.js';
-import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
+import { AVATAR_SIZE } from '../ui/sizes.js';
 import { refreshMemory } from '../../lib/memory-queries.js';
-import { FULL_LINE, giveChoices, removeLines, STORE_GROUPS, storeAgentName, storeChoice, withStoreChoice, type GiveChoice } from '../../lib/memory-stores.js';
+import { FULL_LINE, giveChoices, removeLines, STORE_GROUPS, storeAgentName, storeChoice, withStoreChoice } from '../../lib/memory-stores.js';
 import { GROUP_WORD, type PermissionChoice, type PermissionGroup } from '../../lib/permission-words.js';
-import { queryError } from '../../lib/queries.js';
+import { queryError, useServersQuery } from '../../lib/queries.js';
 
-const LABEL = 'Given to';
 const ROW_GAP = 14;
+const OWN_LINE = 'Own memory';
 const ADMIN_NOTE = 'An agent reads and writes it by default. Ask makes it wait for an approval on metro.box, Block refuses.';
 const MEMBER_NOTE = 'Only an admin of the organization changes who has it and what they may do.';
-const NONE = 'No agent has it yet.';
 
 const styles = StyleSheet.create({ row: { gap: 12, paddingVertical: 14, borderBottomWidth: 1 } });
+
+type Servers = readonly Server[] | undefined;
 
 interface Pending {
   agent: string;
@@ -58,7 +59,30 @@ function useAccess(store: MemoryStore): Access {
   return { pending, error, pick };
 }
 
-function Face({ row, server }: { row: StoreAgent; server: Server | undefined }): ReactNode {
+interface Give {
+  busy: string | null;
+  error: string | null;
+  add: (server: Server) => void;
+}
+
+function useGive(store: MemoryStore): Give {
+  const client = useQueryClient();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const add = (server: Server): void => {
+    if (busy !== null) return;
+    setBusy(server.id);
+    setError(null);
+    giveMemoryStore(store.id, server.id)
+      .then(() => refreshMemory(client))
+      .catch((err: unknown) => { setError(queryError(err, `Could not add it to ${serverLabel(server)}.`)); })
+      .finally(() => { setBusy(null); });
+  };
+  return { busy, error, add };
+}
+
+function Face({ row, servers }: { row: StoreAgent; servers: Servers }): ReactNode {
+  const server = servers?.find((one) => one.id === row.agent);
   return server === undefined ? <AgentAvatar seed={row.agent} size={AVATAR_SIZE.row} /> : <AgentFace server={server} dot={null} />;
 }
 
@@ -82,10 +106,14 @@ function Remove({ store, row, name }: { store: MemoryStore; row: StoreAgent; nam
   );
 }
 
+function OwnRow({ row, servers }: { row: StoreAgent; servers: Servers }): ReactNode {
+  return <Item title={storeAgentName(row, servers)} subtitle={OWN_LINE} leading={<Face row={row} servers={servers} />} chevron={false} />;
+}
+
 interface AccessRowProps {
   store: MemoryStore;
   row: StoreAgent;
-  servers: readonly Server[] | undefined;
+  servers: Servers;
   admin: boolean;
   access: Access;
 }
@@ -99,7 +127,7 @@ function AccessRow({ store, row, servers, admin, access }: AccessRowProps): Reac
   return (
     <View style={frame}>
       <Row align="center" gap={ROW_GAP}>
-        <Face row={row} server={servers?.find((one) => one.id === row.agent)} />
+        <Face row={row} servers={servers} />
         <Column weight={1} minWidth={0}>
           <Text size="md" numberOfLines={1}>{name}</Text>
         </Column>
@@ -118,68 +146,53 @@ function AccessRow({ store, row, servers, admin, access }: AccessRowProps): Reac
   );
 }
 
-function Choices({ choices, busy, give }: { choices: GiveChoice[] | null; busy: string | null; give: (server: Server) => void }): ReactNode {
-  if (choices === null) return <Text size="md" color="danger">Metro could not load the agents of the organization. Close this and try again.</Text>;
-  if (choices.length === 0) return <Text size="md" color="secondary">Every agent has it already.</Text>;
+const heldLabel = (store: MemoryStore): string => {
+  const count = store.agents.length;
+  return count === 0 ? `No agent has ${store.name}` : `${String(count)} ${count === 1 ? 'agent has' : 'agents have'} ${store.name}`;
+};
+
+function HeldRows({ store, servers, admin }: { store: MemoryStore; servers: Servers; admin: boolean }): ReactNode {
+  const access = useAccess(store);
+  const rows = [...store.agents].sort((a, b) => Number(b.own) - Number(a.own) || storeAgentName(a, servers).localeCompare(storeAgentName(b, servers)));
   return (
-    <Rows>
+    <Group label={heldLabel(store)} note={admin ? ADMIN_NOTE : MEMBER_NOTE} error={access.error} wide>
+      {rows.map((row) => (row.own ? <OwnRow key={row.agent} row={row} servers={servers} /> : <AccessRow key={row.agent} store={store} row={row} servers={servers} admin={admin} access={access} />))}
+    </Group>
+  );
+}
+
+function OtherRows({ store, stores, servers, admin }: { store: MemoryStore; stores: readonly MemoryStore[]; servers: readonly Server[]; admin: boolean }): ReactNode {
+  const give = useGive(store);
+  const choices = giveChoices(store, stores, servers);
+  if (choices.length === 0) return null;
+  return (
+    <Group label={`Without ${store.name}`} error={give.error} wide>
       {choices.map(({ server, full }) => (
-        <Item key={server.id} title={serverLabel(server)} subtitle={busy === server.id ? 'Giving…' : full ? FULL_LINE : undefined} leading={<AgentFace server={server} dot={null} />} chevron={false}
-          onPress={full || busy !== null ? undefined : () => { give(server); }} />
+        <Item key={server.id} title={serverLabel(server)} subtitle={full ? FULL_LINE : undefined} leading={<AgentFace server={server} dot={null} />} chevron={false}
+          trailing={admin ? <Button color="secondary" label="Add" loading={give.busy === server.id} disabled={full || give.busy !== null} onPress={() => { give.add(server); }} /> : undefined} />
       ))}
-    </Rows>
+    </Group>
   );
-}
-
-function GiveModal({ store, choices, onClose }: { store: MemoryStore; choices: GiveChoice[] | null; onClose: () => void }): ReactNode {
-  const client = useQueryClient();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const give = (server: Server): void => {
-    if (busy !== null) return;
-    setBusy(server.id);
-    setError(null);
-    giveMemoryStore(store.id, server.id)
-      .then(() => refreshMemory(client))
-      .then(onClose)
-      .catch((err: unknown) => { setError(queryError(err, `Could not give it to ${serverLabel(server)}.`)); })
-      .finally(() => { setBusy(null); });
-  };
-  return (
-    <Modal title="Give to an agent" open onClose={() => { if (busy === null) onClose(); }}>
-      <Column gap={16}>
-        <Text size="md" color="secondary">{`The agent can read and write “${store.name}” at once. You can make it stricter after.`}</Text>
-        <Choices choices={choices} busy={busy} give={give} />
-        {error === null ? null : <Text size="md" color="danger">{error}</Text>}
-      </Column>
-    </Modal>
-  );
-}
-
-function GiveRow({ onPress }: { onPress: () => void }): ReactNode {
-  const palette = useKitPalette();
-  return <Item title="Give to an agent" leading={<Icon name="plus" size={ICON_SIZE.md} color={palette.link} />} chevron={false} onPress={onPress} />;
 }
 
 interface StoreAgentsProps {
   store: MemoryStore;
   stores: readonly MemoryStore[];
-  servers: readonly Server[] | undefined;
   admin: boolean;
 }
 
-export function StoreAgents({ store, stores, servers, admin }: StoreAgentsProps): ReactNode {
-  const access = useAccess(store);
-  const [giving, setGiving] = useState(false);
-  const rows = [...store.agents].sort((a, b) => storeAgentName(a, servers).localeCompare(storeAgentName(b, servers)));
-  const note = [rows.length === 0 ? NONE : null, admin ? ADMIN_NOTE : MEMBER_NOTE].filter((part) => part !== null).join(' ');
+export function StoreAgents({ store, stores, admin }: StoreAgentsProps): ReactNode {
+  const servers = useServersQuery();
+  const others =
+    servers.data === undefined ? (
+      servers.error === null ? null : <ErrorState title="Could not load the agents" text={queryError(servers.error, 'Metro did not answer.')} onRetry={servers.refetch} />
+    ) : (
+      <OtherRows store={store} stores={stores} servers={servers.data} admin={admin} />
+    );
   return (
-    <>
-      <Group label={LABEL} note={note} error={access.error}>
-        {rows.map((row) => <AccessRow key={row.agent} store={store} row={row} servers={servers} admin={admin} access={access} />)}
-        {admin ? <GiveRow onPress={() => { setGiving(true); }} /> : null}
-      </Group>
-      {giving ? <GiveModal store={store} choices={servers === undefined ? null : giveChoices(store, stores, servers)} onClose={() => { setGiving(false); }} /> : null}
-    </>
+    <Groups>
+      <HeldRows store={store} servers={servers.data} admin={admin} />
+      {others}
+    </Groups>
   );
 }

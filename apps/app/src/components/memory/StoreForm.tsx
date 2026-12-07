@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
-import { changeMemoryStore, createMemoryStore, sharedPath, type MemoryStore } from '@metro-labs/client/api/memory-stores';
+import { changeMemoryStore, createMemoryStore, collectionPath, type MemoryStore } from '@metro-labs/client/api/memory-stores';
 import { FormField } from '../FormField.js';
 import { Modal, ModalText } from '../Modal.js';
 import { Actions } from '../ui/Actions.js';
@@ -66,9 +66,9 @@ export function StoreFormModal({ store, onClose }: StoreFormModalProps): ReactNo
   };
   const close = (): void => { if (!submit.busy) onClose(); };
   return (
-    <Modal title={editing ? 'Edit shared memory' : 'New shared memory'} open onClose={close}>
+    <Modal title={editing ? 'Edit collection' : 'New collection'} open onClose={close}>
       <Column gap={20}>
-        <ModalText>{store === undefined ? NEW_TEXT : `Agents find its notes at ${sharedPath(form.slug.trim() || store.slug)}`}</ModalText>
+        <ModalText>{store === undefined ? NEW_TEXT : `${store.ownAgent === null ? 'Agents' : 'Other agents'} find its notes at ${collectionPath(form.slug.trim() || store.slug)}`}</ModalText>
         <FormField label="Name" name="memory-store-name" value={form.name} placeholder="Team handbook" disabled={submit.busy} onChangeText={change('name')} onSubmit={save} style={GROW} />
         <FormField label="Description" name="memory-store-description" value={form.description} placeholder="What agents find here, and when to read it" disabled={submit.busy} onChangeText={change('description')} onSubmit={save} style={GROW} />
         {editing ? <FormField label="Path name" name="memory-store-slug" value={form.slug} disabled={submit.busy} onChangeText={change('slug')} onSubmit={save} style={GROW} inputProps={PLAIN_INPUT} /> : null}

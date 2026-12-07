@@ -27,14 +27,16 @@ const note = (id: string, hash: string, extra = ''): string =>
 
 test('0042 adds the memory tables: one note per path and agent, every version kept, rows that go with their agent', async () => {
   const before = mkdtempSync(join(tmpdir(), 'metro-memory-41-'));
+  const after = mkdtempSync(join(tmpdir(), 'metro-memory-42-'));
   const client = new PGlite();
   const db = drizzle(client, { schema });
   try {
     through(before, 41);
+    through(after, 42);
     await migrate(db, { migrationsFolder: before });
     await client.query("INSERT INTO organizations (id, slug, created_at, updated_at) VALUES ($1, 'memory', 'now', 'now')", [ORG]);
     await client.query("INSERT INTO agents (id, owner, kind, host, added_at, slug) VALUES ('agent000001', $1, 'box', 'box.example', 'now', 'box')", [ORG]);
-    await migrate(db, { migrationsFolder: DIR });
+    await migrate(db, { migrationsFolder: after });
 
     await client.query(note('note0000001', 'hash-a'));
     await client.query(note('note0000002', 'hash-b', 'user_01A'));
@@ -57,6 +59,7 @@ test('0042 adds the memory tables: one note per path and agent, every version ke
   } finally {
     await client.close();
     rmSync(before, { recursive: true, force: true });
+    rmSync(after, { recursive: true, force: true });
   }
 }, PGLITE_START_MS);
 

@@ -4,6 +4,7 @@ import { log } from '@metro-labs/core/log';
 import { isMemoryPath, MEMORY_INDEX } from '@metro-labs/core/memory-path';
 import { ApiError } from '@metro-labs/http/api-error';
 import { agentSpace, importOf, insertImport, insertImported, lockMemory, memoryAgent, type ImportedNote } from '@metro-labs/connectors/db/memory';
+import { ensureOwnCollection } from '@metro-labs/connectors/db/memory-stores';
 import { limitsOf, sealKey, sizeWords, type MemoryDeps, type MemoryLimits } from '@metro-labs/connectors/memory-model';
 import { memoryKeys, openAnswer, pathHash, sealAnswer, sealContent, sealPath, sha256Of, type MemoryKeys } from '@metro-labs/connectors/memory-seal';
 import { noAgent } from './model.js';
@@ -84,7 +85,7 @@ function importedNote(keys: MemoryKeys, owner: string, agent: string, entry: Ent
   const ref = { owner, space: agent, note: id };
   const bytes = Buffer.from(entry.text ?? '', 'utf8');
   return {
-    note: { id, owner, agent, store: null, pathHash: pathHash(keys, owner, agent, entry.path), path: sealPath(keys, ref, entry.path) },
+    note: { id, owner, agent, store: agent, pathHash: pathHash(keys, owner, agent, entry.path), path: sealPath(keys, ref, entry.path) },
     version: { note: id, revision: 1, content: sealContent(keys, ref, 1, bytes), size: bytes.byteLength, sha256: sha256Of(bytes), deleted: false, createdAt: now, createdBy: null, kind: 'import', origin: 'box', token: null, thread: null, agent },
   };
 }
@@ -105,6 +106,7 @@ export async function importMemory(deps: MemoryDeps, owner: string, agent: strin
     await lockMemory(tx, agentSpace(agent));
     const kept = await importOf(tx, owner, agent);
     if (kept !== null) return { answer: keptAnswer(openAnswer(keys, owner, agent, kept.answer)), fresh: false };
+    await ensureOwnCollection(tx, owner, agent, now);
     const { accepted, refused } = sorted(entriesOf(body), limitsOf(deps));
     await insertImported(tx, accepted.map((entry) => importedNote(keys, owner, agent, entry, now)), { updatedAt: now, updatedBy: null, updatedKind: 'import' });
     const fresh: ImportAnswer = { imported: accepted.length, refused };

@@ -37,7 +37,7 @@ export const memoryNotes = pgTable(
   {
     id: text('id').primaryKey(),
     owner: text('owner').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
-    agent: text('agent').references(() => agents.id, { onDelete: 'cascade' }),
+    agent: text('agent').references(() => agents.id, { onDelete: 'set null' }),
     store: text('store').references(() => memoryStores.id, { onDelete: 'cascade' }),
     pathHash: text('path_hash').notNull(),
     path: text('path').notNull(),
