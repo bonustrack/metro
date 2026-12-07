@@ -85,7 +85,7 @@ function importedNote(keys: MemoryKeys, owner: string, agent: string, entry: Ent
   const ref = { owner, space: agent, note: id };
   const bytes = Buffer.from(entry.text ?? '', 'utf8');
   return {
-    note: { id, owner, agent, store: agent, pathHash: pathHash(keys, owner, agent, entry.path), path: sealPath(keys, ref, entry.path) },
+    note: { id, owner, store: agent, pathHash: pathHash(keys, owner, agent, entry.path), path: sealPath(keys, ref, entry.path) },
     version: { note: id, revision: 1, content: sealContent(keys, ref, 1, bytes), size: bytes.byteLength, sha256: sha256Of(bytes), deleted: false, createdAt: now, createdBy: null, kind: 'import', origin: 'box', token: null, thread: null, agent },
   };
 }

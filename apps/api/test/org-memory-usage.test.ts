@@ -148,6 +148,17 @@ describe('the organization memory usage', () => {
     expect(top.map((row) => row.reads)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
   });
 
+  test('counts the notes of every collection, not only the agents\' own', async () => {
+    t.clock.now = TODAY + HOUR;
+    await put('a.md', 'one');
+    const made = await t.call('POST', '/api/memory/stores', { name: 'Handbook' }, ADMIN);
+    expect(made.status).toBe(200);
+    const store = field<{ id: string }>(made.body, 'store');
+    expect((await t.call('POST', `/api/memory/stores/${store.id}/notes`, { path: 'MEMORY.md', text: 'four' }, ADMIN)).status).toBe(200);
+    const { body } = await usage();
+    expect([body.notes, body.bytes, agentOf(body, REMOTE)?.notes, body.writes]).toEqual([2, 7, 1, 2]);
+  });
+
   test('opens a path only when a note is in the most read list, and refuses a bad range or a write', async () => {
     t.clock.now = TODAY + HOUR;
     const note = await put('a.md', 'one');

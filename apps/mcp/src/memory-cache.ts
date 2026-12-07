@@ -1,5 +1,5 @@
 import type { Database } from '@metro-labs/connectors/db/database';
-import { heldNotesSince, memoryStatus, spaceIdOf, type HeldNoteRow, type MemorySpace, type MemoryStatus } from '@metro-labs/connectors/db/memory';
+import { heldNotesSince, memoryStatus, type HeldNoteRow, type MemorySpace, type MemoryStatus } from '@metro-labs/connectors/db/memory';
 import { decodeNote } from '@metro-labs/connectors/memory-save';
 import { openContent, type MemoryKeys } from '@metro-labs/connectors/memory-seal';
 import { Flights } from './flights.js';
@@ -86,7 +86,7 @@ export class MemoryCache {
   private cachedOf(row: HeldNoteRow): CachedNote | null {
     if (row.deleted || row.content === null) return null;
     const note = decodeNote(this.keys, row);
-    const text = openContent(this.keys, { owner: row.owner, space: spaceIdOf(row), note: row.id }, row.revision, row.content).toString('utf8');
+    const text = openContent(this.keys, { owner: row.owner, space: row.store, note: row.id }, row.revision, row.content).toString('utf8');
     return { id: row.id, path: note.path, revision: row.revision, size: row.size, text };
   }
 

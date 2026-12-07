@@ -426,6 +426,13 @@ Only step 4 is a box release, since forwarding, the runner's prompt and the rout
    `sync` agent routes and `MEMORY-COPY.md` go, and `import` once no new box needs it. Nothing on
    the box: step 4 already removed the copy and the four old tools. Done with step 5b on
    2026-12-07; `import` stays.
+7. **The old column goes, in two deploys.** 7a (2026-12-08): the code stops naming
+   `memory_notes.agent` (the schema, `spaceColumns`, `spaceIdOf` and the import), so a new note
+   leaves it null and the trigger does nothing; the column, its indexes and the trigger stay, so
+   the api of step 5b still writes during the deploy. The organization's Notes total counts every
+   collection, as Reads and Writes already did, while each agent's row still counts only its own.
+   7b, one deploy later: a migration drops the column (its two indexes go with it), the trigger
+   and its function, and the check becomes `store IS NOT NULL`.
 
 ## What step 1 built, and where it differs (2026-12-06)
 

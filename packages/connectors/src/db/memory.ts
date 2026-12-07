@@ -16,8 +16,6 @@ export const agentSpace = (id: string): MemorySpace => ({ kind: 'agent', id });
 
 export const storeSpace = (id: string): MemorySpace => ({ kind: 'store', id });
 
-export const spaceIdOf = (row: Pick<NoteRecord, 'agent' | 'store'>): string => row.store ?? row.agent ?? '';
-
 export interface NoteRow extends NoteRecord {
   sha256: string | null;
 }
@@ -119,13 +117,10 @@ export async function historyLoad(db: Database, owner: string, space: MemorySpac
 export interface NewNote {
   id: string;
   owner: string;
-  agent: string | null;
-  store: string | null;
+  store: string;
   pathHash: string;
   path: string;
 }
-
-export const spaceColumns = (space: MemorySpace): Pick<NewNote, 'agent' | 'store'> => ({ agent: space.kind === 'agent' ? space.id : null, store: space.id });
 
 export interface NoteChange {
   revision: number;

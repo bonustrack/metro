@@ -2,7 +2,7 @@ import { newId } from '@metro-labs/core/ids';
 import { isMemoryPath, MEMORY_PATH_HELP } from '@metro-labs/core/memory-path';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { Database } from './db/database.js';
-import { insertNote, insertVersion, liveLoad, lockMemory, memoryAgent, memorySetUp, noteAt, noteOf, pruneHistory, spaceColumns, spaceIdOf, updateNote, versionOf, type MemorySpace, type NoteChange, type NoteRow } from './db/memory.js';
+import { insertNote, insertVersion, liveLoad, lockMemory, memoryAgent, memorySetUp, noteAt, noteOf, pruneHistory, updateNote, versionOf, type MemorySpace, type NoteChange, type NoteRow } from './db/memory.js';
 import { ensureOwnCollection, storeOf } from './db/memory-stores.js';
 import { limitsOf, noNote, noStore, notMoved, sealKey, sizeWords, stale, type Actor, type MemoryDeps, type MemoryLimits } from './memory-model.js';
 import { memoryKeys, openContent, openPath, pathHash, sealContent, sealPath, sha256Of, type MemoryKeys, type NoteRef } from './memory-seal.js';
@@ -36,7 +36,7 @@ const ref = (w: Pick<Writing, 'owner' | 'space'>, note: string): NoteRef => ({ o
 export function decodeNote(keys: MemoryKeys, row: NoteRow): Note {
   return {
     id: row.id,
-    path: openPath(keys, { owner: row.owner, space: spaceIdOf(row), note: row.id }, row.path),
+    path: openPath(keys, { owner: row.owner, space: row.store, note: row.id }, row.path),
     revision: row.revision,
     size: row.size,
     deleted: row.deleted,
@@ -133,7 +133,7 @@ export async function saveText(w: Writing, note: Note | null, path: string, byte
   await checkFits(w, note, bytes.byteLength);
   if (note === null) {
     const id = newId();
-    await insertNote(w.tx, { id, owner: w.owner, ...spaceColumns(w.space), pathHash: hashOf(w, path), path: sealPath(w.keys, ref(w, id), path) }, changeOf(w, 1, bytes));
+    await insertNote(w.tx, { id, owner: w.owner, store: w.space.id, pathHash: hashOf(w, path), path: sealPath(w.keys, ref(w, id), path) }, changeOf(w, 1, bytes));
     await addVersion(w, id, 1, bytes);
     return id;
   }

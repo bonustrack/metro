@@ -97,7 +97,7 @@ describe('the plain text cache', () => {
     expect([...first.notes.values()].map((one) => one.path).sort()).toEqual(['a.md', 'b.md']);
     await cache.notes(OWNER, agentSpace(REMOTE));
     expect(reads).toBe(3);
-    await held.db.execute(sql`DELETE FROM memory_notes WHERE agent = ${REMOTE} AND size = 1 AND id IN (SELECT id FROM memory_notes WHERE agent = ${REMOTE} ORDER BY seq LIMIT 1)`);
+    await held.db.execute(sql`DELETE FROM memory_notes WHERE store = ${REMOTE} AND size = 1 AND id IN (SELECT id FROM memory_notes WHERE store = ${REMOTE} ORDER BY seq LIMIT 1)`);
     expect([...(await cache.notes(OWNER, agentSpace(REMOTE))).notes.values()].map((one) => one.path)).toEqual(['b.md']);
   });
 
