@@ -25,7 +25,6 @@ type RequestId = string | number | null;
 export interface BoxSignals {
   version: string | null;
   builtins: boolean;
-  memoryTool: boolean;
 }
 
 interface RpcContext {
@@ -82,8 +81,7 @@ function unknownTool(ctx: RpcContext, name: string): RpcError {
 function builtinSkills(ctx: RpcContext): readonly BuiltinSkill[] {
   const { builtins } = ctx.deps;
   if (isTokenIdentity(ctx.identity)) return mayUseMemory(ctx.identity) ? builtins.skills : builtins.skills.filter((skill) => skill.name !== MEMORY_SKILL);
-  if (!ctx.box.builtins) return [];
-  return ctx.box.memoryTool ? builtins.skills : builtins.withMemoryCopy;
+  return ctx.box.builtins ? builtins.skills : [];
 }
 
 async function skillCall(ctx: RpcContext, name: string, params: Record<string, unknown>): Promise<ToolResult> {

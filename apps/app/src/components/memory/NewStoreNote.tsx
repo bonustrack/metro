@@ -22,7 +22,7 @@ import { queryError } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
 const TITLE = 'New note';
-const LEAD = 'Every agent that has this shared memory can read it. Folders are made as needed.';
+const LEAD = 'Every agent that has this collection can read it. Folders are made as needed.';
 const PATH_INPUT = { autoCapitalize: 'none', autoCorrect: false, autoComplete: 'off', spellCheck: false } as const;
 
 function Frame({ store, children }: { store: MemoryStore; children: ReactNode }): ReactNode {
@@ -81,7 +81,7 @@ function Body({ id }: { id: string }): ReactNode {
   if (activeAccount()?.role !== 'admin')
     return (
       <Frame store={store}>
-        <StateBlock icon="documentText" title="Only an admin adds notes here" text="Agents that have this shared memory write their notes themselves." action={{ label: 'Back to the notes', onPress: () => { go(storeTarget(store.id, '')); } }} />
+        <StateBlock icon="documentText" title="Only an admin adds notes here" text="Agents that have this collection write their notes themselves." action={{ label: 'Back to the notes', onPress: () => { go(storeTarget(store.id, '')); } }} />
       </Frame>
     );
   return (

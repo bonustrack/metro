@@ -27,16 +27,18 @@ const note = (id: string, columns: string, values: string): string =>
 
 test('0048 adds stores given to agents, store notes with one owner each, and the writing agent of a version, leaving older rows as they were', async () => {
   const before = mkdtempSync(join(tmpdir(), 'metro-memory-47-'));
+  const after = mkdtempSync(join(tmpdir(), 'metro-memory-48-'));
   const client = new PGlite();
   const db = drizzle(client, { schema });
   try {
     through(before, 47);
+    through(after, 48);
     await migrate(db, { migrationsFolder: before });
     await client.query("INSERT INTO organizations (id, slug, created_at, updated_at) VALUES ($1, 'memory', 'now', 'now')", [ORG]);
     await client.query("INSERT INTO agents (id, owner, kind, host, added_at, slug) VALUES ('agent000001', $1, 'box', 'box.example', 'now', 'box')", [ORG]);
     await client.query(note('note0000001', 'agent', "'agent000001', 'hash-a'"));
     await client.query("INSERT INTO memory_revisions (note, revision, content, size, sha256, created_at, kind, origin) VALUES ('note0000001', 1, 'v1.x', 3, 'x', 1, 'agent', 'box')");
-    await migrate(db, { migrationsFolder: DIR });
+    await migrate(db, { migrationsFolder: after });
 
     expect((await client.query('SELECT agent, store FROM memory_notes')).rows).toEqual([{ agent: 'agent000001', store: null }]);
     expect((await client.query('SELECT agent FROM memory_revisions')).rows).toEqual([{ agent: null }]);
@@ -62,5 +64,6 @@ test('0048 adds stores given to agents, store notes with one owner each, and the
   } finally {
     await client.close();
     rmSync(before, { recursive: true, force: true });
+    rmSync(after, { recursive: true, force: true });
   }
 }, PGLITE_START_MS);

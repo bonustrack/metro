@@ -7,8 +7,6 @@ import type { AgentSkill } from '@metro-labs/connectors/db/skills';
 
 const SKILLS_DIR = fileURLToPath(new URL('../../../packages/cli/skills/', import.meta.url));
 const RULES_FILE = 'METRO.md';
-const MEMORY_SKILL = 'memory';
-const MEMORY_COPY_FILE = 'MEMORY-COPY.md';
 
 export interface BuiltinSkill extends AgentSkill {
   body: string;
@@ -17,7 +15,6 @@ export interface BuiltinSkill extends AgentSkill {
 export interface Builtins {
   rules: string;
   skills: readonly BuiltinSkill[];
-  withMemoryCopy: readonly BuiltinSkill[];
 }
 
 function documentOf(dir: string, file: string): { description: string; body: string } {
@@ -27,13 +24,11 @@ function documentOf(dir: string, file: string): { description: string; body: str
   return { description: typeof meta.description === 'string' ? meta.description : '', body: text };
 }
 
-function builtinOf(dir: string, name: string, file = `${name.toUpperCase()}.md`): BuiltinSkill {
-  const { description, body } = documentOf(dir, file);
+function builtinOf(dir: string, name: string): BuiltinSkill {
+  const { description, body } = documentOf(dir, `${name.toUpperCase()}.md`);
   return { id: builtinSkillId(name), name, description, revision: BUILTIN_SKILL_REVISION, body };
 }
 
 export function readBuiltins(dir = SKILLS_DIR): Builtins {
-  const skills = BUILTIN_SKILL_NAMES.map((name) => builtinOf(dir, name));
-  const copy = builtinOf(dir, MEMORY_SKILL, MEMORY_COPY_FILE);
-  return { rules: documentOf(dir, RULES_FILE).body, skills, withMemoryCopy: skills.map((skill) => (skill.name === MEMORY_SKILL ? copy : skill)) };
+  return { rules: documentOf(dir, RULES_FILE).body, skills: BUILTIN_SKILL_NAMES.map((name) => builtinOf(dir, name)) };
 }

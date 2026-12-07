@@ -40,9 +40,9 @@ export function useStoreState(id: string): StoreState {
 }
 
 export function StoreGone(): ReactNode {
-  return <StateBlock icon="users" title="This shared memory is gone" text="It is not in this organization any more." action={{ label: 'Back to Memory', onPress: () => { go({ kind: 'org-memory' }); } }} />;
+  return <StateBlock icon="users" title="This collection is gone" text="It is not in this organization any more." action={{ label: 'Back to Memory', onPress: () => { go({ kind: 'org-memory' }); } }} />;
 }
 
 export function StoreFailed({ state }: { state: Extract<StoreState, { kind: 'failed' }> }): ReactNode {
-  return <ErrorState title="Could not load this shared memory" text={queryError(state.error, 'Metro did not answer.')} onRetry={state.retry} />;
+  return <ErrorState title="Could not load this collection" text={queryError(state.error, 'Metro did not answer.')} onRetry={state.retry} />;
 }

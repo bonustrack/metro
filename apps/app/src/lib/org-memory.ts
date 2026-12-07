@@ -33,11 +33,6 @@ export function agentNameOf(agent: Pick<AgentMemoryUsage, 'id' | 'name'>, server
   return server === undefined ? (agent.name ?? 'Agent') : serverLabel(server);
 }
 
-export function agentNotesLine(agent: AgentMemoryUsage, now = Date.now()): string {
-  const last = agent.lastWriteAt === null ? null : `last write ${whenLabel(iso(agent.lastWriteAt), now)}`;
-  return [notesWords(agent.notes), storageWords(agent.bytes), last].filter((part) => part !== null).join(' · ');
-}
-
 export const agentActivityWords = (agent: Pick<AgentMemoryUsage, 'reads' | 'writes'>): string => `${readsWords(agent.reads)} · ${writesWords(agent.writes)}`;
 
 export function mostReadLine(note: ReadNote, agentName: string, now = Date.now()): string {

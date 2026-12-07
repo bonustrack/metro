@@ -73,7 +73,7 @@ const ORG_SKILL_SOURCES_PATH = /^#?\/skills\/sources$/;
 const ORG_SKILL_SOURCE_NEW_PATH = /^#?\/skills\/sources\/new$/;
 const ORG_SKILLS_COPY_PATH = /^#?\/skills\/copy$/;
 const ORG_MEMORY_PATH = /^#?\/memory$/;
-const ORG_MEMORY_STORE_PATH = new RegExp(`^#?/memory/shared/(${ID})(?:/(new)|/notes(?:/((?:${CLAUDE}/)*${CLAUDE}))?)?$`);
+const ORG_MEMORY_STORE_PATH = new RegExp(`^#?/memory/(?:collections|shared)/(${ID})(?:/(new)|/notes(?:/((?:${CLAUDE}/)*${CLAUDE}))?)?$`);
 const ORG_SKILL_PATH = new RegExp(`^#?/skills/(${ID})(?:/revisions/([1-9][0-9]{0,8}))?$`);
 const APP_CONNECT_PATH = new RegExp(`^#?/connect/(${ID})$`);
 const CHAT_HOME_PATH = /^#?\/chat$/;
@@ -359,9 +359,9 @@ function skillPath(selection: Selection): string | null {
 }
 
 function memoryStorePath(selection: Selection): string | null {
-  if (selection.kind === 'org-memory-note-new') return `memory/shared/${selection.id}/new`;
+  if (selection.kind === 'org-memory-note-new') return `memory/collections/${selection.id}/new`;
   if (selection.kind !== 'org-memory-store') return null;
-  return `memory/shared/${selection.id}${selection.file === null ? '' : `/notes/${selection.file}`}`;
+  return `memory/collections/${selection.id}${selection.file === null ? '' : `/notes/${selection.file}`}`;
 }
 
 const sectionItemPath = (selection: Selection): string | null => skillPath(selection) ?? memoryStorePath(selection);

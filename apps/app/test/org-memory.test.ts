@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { AgentMemoryUsage, OrgMemoryActivity } from '@metro-labs/client/api/memory-usage';
 import type { Server } from '@metro-labs/client/api/servers';
-import { agentActivityWords, agentNameOf, agentNotesLine, mostReadLine, orgEverRead, orgNoReadsWords, orgTiles, quietAgents, quietValue, withNotes } from '../src/lib/org-memory.ts';
+import { agentActivityWords, agentNameOf, mostReadLine, orgEverRead, orgNoReadsWords, orgTiles, quietAgents, quietValue, withNotes } from '../src/lib/org-memory.ts';
 
 const DAY = 86_400_000;
 const LATER = Date.UTC(2027, 1, 20, 12);
@@ -46,14 +46,12 @@ describe("the organization's memory page", () => {
     expect(orgNoReadsWords(quiet, LATER)).toBe('No note was read in the last 7 days.');
   });
 
-  test('an agent row names it, counts its notes and size, its last write, and its reads and writes', () => {
+  test('an agent is named from the agent list, else from the usage, and its reads and writes are counted', () => {
     const emma = agent('emma0000001', { name: 'emma.tail0000.ts.net', notes: 12, bytes: 31 * 1024, reads: 5, writes: 1, lastWriteAt: LATER - 2 * DAY });
     const servers = [{ id: 'emma0000001', name: 'Emma', host: 'emma.tail0000.ts.net' }] as unknown as Server[];
     expect(agentNameOf(emma, servers)).toBe('Emma');
     expect(agentNameOf(emma, undefined)).toBe('emma.tail0000.ts.net');
     expect(agentNameOf({ id: 'x', name: null }, [])).toBe('Agent');
-    expect(agentNotesLine(emma, LATER)).toBe('12 notes · 31 KB · last write 2 d ago');
-    expect(agentNotesLine(agent('one', { notes: 1, bytes: 10 }), LATER)).toBe('1 note · 10 B');
     expect(agentActivityWords(emma)).toBe('5 reads · 1 write');
   });
 

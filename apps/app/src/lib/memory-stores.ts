@@ -1,5 +1,5 @@
 import { groupAccess, toolOverride, withGroup, withTool, type ToolPolicy } from '@metro-labs/client/api/policy';
-import { STORE_DESCRIPTION_MAX, STORE_NAME_MAX, STORES_PER_AGENT, storesOf, type MemoryStore, type MemoryStoreChange, type StoreAgent } from '@metro-labs/client/api/memory-stores';
+import { collectionPath, STORE_DESCRIPTION_MAX, STORE_NAME_MAX, STORES_PER_AGENT, storesOf, type MemoryStore, type MemoryStoreChange, type StoreAgent } from '@metro-labs/client/api/memory-stores';
 import { serverLabel, type Server } from '@metro-labs/client/api/servers';
 import { countWords } from './call-stats.js';
 import { GROUP_WORD, accessOfChoice, choiceOfAccess, type PermissionChoice, type PermissionGroup } from './permission-words.js';
@@ -7,9 +7,9 @@ import { storageWords } from './skill-words.js';
 
 export const STORE_GROUPS: readonly PermissionGroup[] = ['read', 'write', 'delete'];
 
-export const SHARED_EMPTY = 'Shared memory is a set of notes several agents read and write together, like a team handbook. Give it to the agents that need it.';
+export const COLLECTIONS_EMPTY = 'A collection is a set of notes you give to one or more agents, like a team handbook. Each agent also has its own collection, its memory.';
 
-export const SHARED_MEMBER_NOTE = 'Only an admin of the organization creates shared memory and gives it to agents.';
+export const COLLECTIONS_MEMBER_NOTE = 'Only an admin of the organization creates collections and gives them to agents.';
 
 const DELETE_COMMAND = 'delete';
 
@@ -32,18 +32,27 @@ const notesWords = (count: number): string => (count === 1 ? '1 note' : `${count
 const agentsWords = (count: number): string => (count === 1 ? '1 agent' : `${countWords(count)} agents`);
 
 export function storeCounts(store: Pick<MemoryStore, 'notes' | 'bytes' | 'agents'>): string {
-  const given = store.agents.length === 0 ? 'no agent yet' : agentsWords(store.agents.length);
+  const given = store.agents.length === 0 ? 'no agent' : agentsWords(store.agents.length);
   return [notesWords(store.notes), storageWords(store.bytes), given].join(' · ');
 }
 
-export function storeLines(store: MemoryStore): { subtitle: string; detail: string | undefined } {
-  const description = store.description.trim();
-  return description === '' ? { subtitle: storeCounts(store), detail: undefined } : { subtitle: description, detail: storeCounts(store) };
+export const ownLine = (owner: string): string => `${owner}'s own memory`;
+
+export function storeLines(store: MemoryStore, owner: string | null = null): { subtitle: string; detail: string | undefined } {
+  const lead = owner === null ? store.description.trim() : ownLine(owner);
+  return lead === '' ? { subtitle: storeCounts(store), detail: undefined } : { subtitle: lead, detail: storeCounts(store) };
 }
 
-export const storeHeaderLine = (store: Pick<MemoryStore, 'description'>): string => store.description.trim() || 'No description yet.';
+export function storeHeaderLine(store: Pick<MemoryStore, 'description'>, owner: string | null = null): string {
+  const description = store.description.trim();
+  if (description !== '') return description;
+  return owner === null ? 'No description yet.' : `${ownLine(owner)}.`;
+}
 
-export const pathWords = (path: string): string => `Agents that have it find these notes at ${path}`;
+export function pathLines(store: Pick<MemoryStore, 'slug'>, owner: string | null = null): string[] {
+  const path = collectionPath(store.slug);
+  return owner === null ? [`Agents that have it find these notes at ${path}`] : [`${owner} finds these notes at /memories/.`, `Other agents that have it find them at ${path}`];
+}
 
 export interface StoreForm {
   name: string;
@@ -73,9 +82,15 @@ export function deleteStoreLines(store: MemoryStore): string[] {
   return [`This deletes “${store.name}” from the organization.`, notes, agents].filter((line) => line !== null);
 }
 
-export function storeAgentName(row: StoreAgent, servers: readonly Server[] | undefined): string {
+export function storeAgentName(row: Pick<StoreAgent, 'agent' | 'name'>, servers: readonly Server[] | undefined): string {
   const server = servers?.find((one) => one.id === row.agent);
   return server === undefined ? (row.name ?? 'Removed agent') : serverLabel(server);
+}
+
+export function ownerName(store: Pick<MemoryStore, 'ownAgent' | 'agents'>, servers: readonly Server[] | undefined): string | null {
+  if (store.ownAgent === null) return null;
+  const row = store.agents.find((one) => one.agent === store.ownAgent);
+  return storeAgentName({ agent: store.ownAgent, name: row?.name ?? null }, servers);
 }
 
 export interface GiveChoice {
@@ -91,6 +106,6 @@ export function giveChoices(store: MemoryStore, stores: readonly MemoryStore[], 
     .sort((a, b) => serverLabel(a.server).localeCompare(serverLabel(b.server)));
 }
 
-export const FULL_LINE = `Has ${String(STORES_PER_AGENT)} shared memories, the most an agent can have`;
+export const FULL_LINE = `Has ${String(STORES_PER_AGENT)} collections besides its own, the most an agent can have`;
 
 export const removeLines = (name: string, store: string): string[] => [`${name} loses “${store}” at once: it can no longer read or write its notes. You can give it again later.`];

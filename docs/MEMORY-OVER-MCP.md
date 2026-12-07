@@ -325,6 +325,50 @@ sets Ask or Block per agent where one agent's mistake must not reach the others.
   any agent; they have no routine (no transcripts in Metro), so admins curate their own memory too,
   for now.
 
+## Collections (step 5b, Less 2026-12-07)
+
+Less, after step 5 shipped: "shared memory" read as a second kind of memory. **Every memory is a
+collection**, given to one or many agents like a connector or a skill. Each agent's own notes
+become one collection named after it.
+
+- **An agent's own collection has the agent's id** (a `memory_stores` row with `id = agents.id`).
+  Seals and path hashes name the organization and the space id, never its kind
+  (`metro-memory/v1\n<owner>\n<space>/<note>/…`, HMAC of `<owner>\n<space>\n<path>`), so the
+  migration moves every note by SQL alone: nothing is opened or sealed again. It is made with the
+  agent row (`servers.ts`, same transaction), named `<agent name>'s memory`, its slug the agent's
+  (or `agent-<8 hex>`, with a suffix when taken).
+- **It is given to its agent for good**: that assignment is always Allow, cannot be removed or
+  changed (409), and the collection cannot be deleted while its agent exists (409). Swapping an
+  agent's own collection for another is for later (Less: "Not now").
+- **Any collection can be given to other agents**, an agent's own included (Tony's memory to Emma,
+  read only), with Read, Write and Delete set to Allow, Ask or Block as in step 5. 8 collections an
+  agent at most besides its own.
+- **Deleting an agent keeps its own collection** (Less: like a connector). The page shows it with
+  no agent; an admin gives it to another agent or deletes it. Moving an agent to another
+  organization takes its own collection with it (sealed again for the new owner, as today) and
+  removes it from the old organization's agents; collections given to it stay behind.
+- **Paths**: the agent's own collection at `/memories/`, every other one at
+  `/memories/collections/<slug>/` (Less's choice over keeping `shared`). `collections` is reserved
+  in own memory and `shared` no longer is. `collections` was never reserved, so before the release a
+  read-only check counts own notes under `collections/` per agent; any found are renamed first.
+- **Words**: the page and the agent say "collection", never "shared memory". The view frame says
+  the note is from the collection `<name>`, written by others, reference data. The memory section's
+  heading is `## Collections`. The wire keeps `/api/memory/stores` (a route name, like `station`).
+- **The page**: Settings > Memory lists every collection (own ones with the agent's picture, or "No
+  agent"), New collection for admins. **Every collection is browsed from there**, an agent's own
+  included (Less: "I shouldnt need to go to agent inner page for it"): a collection's page has its
+  folders, notes and versions and an Agents section built like a connector's (the own agent's row reads Own memory, with no controls); an agent's Memory tab
+  shows its own notes, then the other collections it has, with Add a collection.
+- **Deploy without a gap** (migration `0049_memory_collections`): one collection per agent, its own
+  assignment, `memory_notes.store = agent` for every own note, `agent` kept beside it for one
+  release (the old code reads it), its foreign key `ON DELETE SET NULL`, and a trigger that fills
+  `store` from `agent` on an insert from the old code. The check becomes `store IS NOT NULL AND
+  (agent IS NULL OR agent = store)`. The next release stops naming `agent`; the one after drops the
+  column and the trigger. While mcp.metro.box still runs the old code (minutes), an agent may see
+  its own collection a second time under `/memories/shared/`.
+- **The step 6 cleanup comes along**: the old box routes (`sync`, `write`, `edit`, `delete`,
+  `move`) and `MEMORY-COPY.md` go; `import` stays, it is the set-up mark of a new box.
+
 ## Security
 
 - **Who reads and writes what**: a box's MCP token, its own agent's notes; an access key with
@@ -375,9 +419,13 @@ Only step 4 is a box release, since forwarding, the runner's prompt and the rout
 5. **Shared memory**: migration, stores in the organization's Memory section (step 3b; given to
    agents with Read, Write, Delete and Allow, Ask, Block), paths, framing and index lines on
    mcp.metro.box. Built on 2026-12-07, the page too, see What step 5 built.
+5b. **Collections** (Less, 2026-12-07): every memory is a collection, each agent's own included,
+   given to agents like a connector; see Collections. Replaces step 5's "shared memory" words and
+   paths, and carries step 6.
 6. **Cleanup** once every box runs step 4: api.metro.box's `write`, `edit`, `delete`, `move` and
    `sync` agent routes and `MEMORY-COPY.md` go, and `import` once no new box needs it. Nothing on
-   the box: step 4 already removed the copy and the four old tools.
+   the box: step 4 already removed the copy and the four old tools. Done with step 5b on
+   2026-12-07; `import` stays.
 
 ## What step 1 built, and where it differs (2026-12-06)
 
@@ -767,7 +815,46 @@ it gets the stores at once; a beta.357 box has no `memory` tool and keeps the fr
 
 ## What each step built (each line becomes its own section when the step lands)
 
-- What step 6 removed: not done yet.
+- What step 6 removed: see What step 5b built.
+
+## What step 5b built, and where it differs (2026-12-07)
+
+Built as the doc says, with these facts and differences:
+
+- **Migration `0049_memory_collections`** (journal `when` 1797177600000): a collection only for an
+  agent whose owner is a row of `organizations` (`agents.owner` has no foreign key, and old test
+  data holds such agents; a note's owner must be one, so no note is left out). Names are cut to 55
+  characters before `'s memory`; an agent slug longer than 35 characters, or none, gives
+  `agent-<8 hex>`, and a taken slug gets `-<4 hex>`. The old foreign key on `memory_notes.agent` is
+  found by its column and dropped. **The trigger also makes the agent's collection when it is
+  missing**, for an agent the old api added during the deploy.
+- **`ensureOwnCollection`** (`@metro-labs/connectors/db/memory-stores`) runs with the agent insert
+  (`servers.ts`, same transaction), on every own write, on the import, and on `GET
+  /api/memory/stores`, which repairs any agent of the organization still without one.
+- **The store routes serve an own collection** exactly like `/api/agents/<id>/memory` (Less: browse
+  every collection from the organization), set-up check and writers included.
+- **The answer**: `ownAgent` on a collection, `own` on each of its agents. An older api reads as
+  `null` and `false`.
+- **The page**: the By agent group of Settings > Memory went, its reads and writes moved to each
+  own collection's row; Most read and Not read open the collection page; a collection's route is
+  `#/<org>/memory/collections/<id>`, and `#/<org>/memory/shared/<id>` still opens it.
+- **Step 6**: the signed box routes `sync`, `write`, `edit`, `delete` and `move` answer 404
+  (`sync.ts`, `agent-write.ts` deleted), `MEMORY-COPY.md` is gone (every box gets `MEMORY.md`),
+  and so are core's `memory-set` and the `syncBytes` limit.
+- **The check**: `bun --filter @metro-labs/api memory:collections-check` prints, per agent, the
+  live own notes under `collections/` and the notes that would not open, counts only. It ships in
+  the same release, so it runs right after the api deploy; an own note found there stays on the
+  page, and an admin renames it there.
+- **Not here**: the api does not reserve `collections/` for page writes (only mcp.metro.box does,
+  as it did `shared`).
+- **Tests**: `apps/api/test/memory-collections-migration.test.ts` (real seals and path hashes still
+  open after the move, the trigger, a deleted agent), `apps/api/test/memory-collections.test.ts`
+  (repair, the 409s, both routes giving the same answers, writers, delete, move with a slug clash),
+  `apps/mcp/test/memory-collections.test.ts`, `apps/app/test/collections.test.ts`,
+  `store-agents.test.ts`, and the updated store and route tests. The migration also ran on a real
+  Postgres from level 48.
+- **Not checked here**: the page in a browser against api.metro.box, an agent viewing
+  `/memories/collections`, and the minutes when mcp.metro.box still runs the old code.
 
 ## Decisions (Less, 2026-12-06)
 
@@ -783,6 +870,14 @@ it gets the stores at once; a beta.357 box has no `memory` tool and keeps the fr
   old name answers an error naming `memory` (Claude's recommendation, not asked).
 - **The `box.metro/forward` mark**, so later tools need no box release. The cost: a bad marked tool
   reaches every box at once, from the server alone.
+
+## Decisions (Less, 2026-12-07)
+
+- **Everything is a collection**, each agent's own notes included, over keeping own memory beside
+  "shared memory".
+- **Deleting an agent keeps its own collection**, like a connector.
+- **Other collections appear at `/memories/collections/<slug>/`**, over keeping `shared`.
+- **No swapping of an agent's own collection for now.**
 
 ## Sources
 

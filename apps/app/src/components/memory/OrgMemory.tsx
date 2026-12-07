@@ -14,8 +14,8 @@ import { RoundButton } from '../ui/RoundButton.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { ReadsAndWrites } from './MemoryUsage.js';
-import { ByAgent, MostRead, NotRead } from './OrgMemoryGroups.js';
-import { OrgStores } from './SharedStores.js';
+import { OrgCollections } from './Collections.js';
+import { MostRead, NotRead } from './OrgMemoryGroups.js';
 import { StoreFormModal } from './StoreForm.js';
 import { mayAddAgent } from '../../lib/launch-steps.js';
 import { useMemoryStoresQuery, useOrgMemoryUsageQuery } from '../../lib/memory-queries.js';
@@ -34,7 +34,7 @@ interface Loaded {
   servers: readonly Server[] | undefined;
   days: UsageDays;
   onDays: (days: UsageDays) => void;
-  shared: ReactNode;
+  collections: ReactNode;
 }
 
 function NoNotes(): ReactNode {
@@ -42,7 +42,7 @@ function NoNotes(): ReactNode {
   return <StateBlock icon="documentText" title="No notes yet" text={ORG_MEMORY_EMPTY} action={action} />;
 }
 
-function Activity({ usage, dim, days, onDays }: Omit<Loaded, 'servers' | 'shared'>): ReactNode {
+function Activity({ usage, dim, days, onDays }: Omit<Loaded, 'servers' | 'collections'>): ReactNode {
   return (
     <Column gap={16}>
       <UsageTitle label="Reads and writes" days={days} onDays={onDays} />
@@ -58,26 +58,19 @@ function Activity({ usage, dim, days, onDays }: Omit<Loaded, 'servers' | 'shared
 
 function Overview(props: Loaded): ReactNode {
   const narrow = useIsNarrow();
-  const { usage, servers, dim, shared } = props;
+  const { usage, servers, dim, collections } = props;
   if (usage.notes === 0)
     return (
       <Groups>
-        {shared}
+        {collections}
         <NoNotes />
       </Groups>
     );
-  const byAgent = (
-    <Dimmed dim={dim}>
-      <ByAgent usage={usage} servers={servers} />
-    </Dimmed>
-  );
   return (
     <Groups>
-      {narrow ? shared : null}
-      {narrow ? byAgent : null}
+      {narrow ? collections : null}
       <Activity usage={usage} dim={dim} days={props.days} onDays={props.onDays} />
-      {narrow ? null : shared}
-      {narrow ? null : byAgent}
+      {narrow ? null : collections}
       {usage.mostRead.length === 0 && !orgEverRead(usage) ? null : (
         <Dimmed dim={dim}>
           <Groups>
@@ -100,22 +93,23 @@ function Body({ onNew }: { onNew: () => void }): ReactNode {
   const servers = useServersQuery();
   const stores = useMemoryStoresQuery();
   const data = usage.data;
-  const shared = <OrgStores query={stores} onNew={onNew} />;
+  const activity = data === undefined ? null : { agents: data.agents, dim: usage.isPlaceholderData };
+  const collections = <OrgCollections query={stores} onNew={onNew} servers={servers.data} activity={activity} />;
   if (isPending(stores) || (data === undefined && usage.error === null) || isPending(servers)) return <RowsSkeleton rows={4} leading={false} trailing={false} />;
   if (data === undefined)
     return (
       <Groups>
         <Failed query={usage} />
-        {shared}
+        {collections}
       </Groups>
     );
-  return <Overview usage={data} dim={usage.isPlaceholderData} servers={servers.data} days={days} onDays={setDays} shared={shared} />;
+  return <Overview usage={data} dim={usage.isPlaceholderData} servers={servers.data} days={days} onDays={setDays} collections={collections} />;
 }
 
 function NewButton({ onNew }: { onNew: () => void }): ReactNode {
   const stores = useMemoryStoresQuery();
   if (activeAccount()?.role !== 'admin' || !Array.isArray(stores.data)) return null;
-  return <RoundButton label="New shared memory" icon="plus" onPress={onNew} />;
+  return <RoundButton label="New collection" icon="plus" onPress={onNew} />;
 }
 
 export function OrgMemoryPage(): ReactNode {

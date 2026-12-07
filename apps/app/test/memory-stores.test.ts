@@ -6,7 +6,7 @@ import type { Server } from '@metro-labs/client/api/servers';
 import { changeLine, newNoteProblem, movePathProblem, versionLine, writerWords } from '../src/lib/agent-memory.ts';
 import { agentPlace, placeKey, placeTarget, placeWords, storePlace, storeTarget } from '../src/lib/memory-place.ts';
 import {
-  accessParts, deleteStoreLines, giveChoices, isPending, storeAgentName, storeChange, storeChoice, storeCounts, storeFormProblem, storeHeaderLine, storeLines, withStoreChoice,
+  accessParts, deleteStoreLines, FULL_LINE, giveChoices, isPending, ownerName, pathLines, storeAgentName, storeChange, storeChoice, storeCounts, storeFormProblem, storeHeaderLine, storeLines, withStoreChoice,
 } from '../src/lib/memory-stores.ts';
 import { isPhonePane, phoneBackOf, shellSectionOf } from '../src/lib/shell-sections.ts';
 
@@ -16,13 +16,13 @@ const NOW = Date.parse('2026-12-07T12:00:00.000Z');
 const LESS: Member = { membershipId: 'om_1', userId: 'user_01LESS', email: 'less@example.com', name: 'Less', picture: null, role: 'admin' };
 
 const store = (extra: Partial<MemoryStore> = {}): MemoryStore => ({
-  id: STORE, name: 'Team handbook', slug: 'team-handbook', description: 'How we work.', notes: 12, bytes: 2048, createdAt: NOW, createdBy: null,
-  agents: [{ agent: EMMA, name: 'Emma', kind: 'box', policy: {} }], ...extra,
+  id: STORE, name: 'Team handbook', slug: 'team-handbook', description: 'How we work.', notes: 12, bytes: 2048, createdAt: NOW, createdBy: null, ownAgent: null,
+  agents: [{ agent: EMMA, name: 'Emma', kind: 'box', policy: {}, own: false }], ...extra,
 });
 
 const server = (id: string, name: string): Server => ({ id, host: `metro-${id}.ts.net`, name, addedAt: '', instanceId: null, launchedAt: null, avatar: null, slug: null });
 
-describe('what an agent may do with a shared memory', () => {
+describe('what an agent may do with a collection', () => {
   test('everything is allowed by default, Delete follows Write until it has its own rule, and Block is deny', () => {
     expect(accessParts({})).toEqual([{ label: 'Read', choice: 'allow' }, { label: 'Write', choice: 'allow' }, { label: 'Delete', choice: 'allow' }]);
     const ask = withStoreChoice({}, 'write', 'ask');
@@ -36,13 +36,26 @@ describe('what an agent may do with a shared memory', () => {
   });
 });
 
-describe('the words of a shared memory', () => {
+describe('the words of a collection', () => {
   test('a list row names the description, then the notes, the size and how many agents have it', () => {
     expect(storeCounts(store())).toBe('12 notes · 2 KB · 1 agent');
-    expect(storeCounts(store({ notes: 1, agents: [] }))).toBe('1 note · 2 KB · no agent yet');
+    expect(storeCounts(store({ notes: 1, agents: [] }))).toBe('1 note · 2 KB · no agent');
     expect(storeLines(store())).toEqual({ subtitle: 'How we work.', detail: '12 notes · 2 KB · 1 agent' });
     expect(storeLines(store({ description: '  ' }))).toEqual({ subtitle: '12 notes · 2 KB · 1 agent', detail: undefined });
     expect(storeHeaderLine(store({ description: '' }))).toBe('No description yet.');
+    expect(pathLines(store())).toEqual(['Agents that have it find these notes at /memories/collections/team-handbook/']);
+  });
+
+  test("an agent's own collection says whose it is and where that agent and the others find it", () => {
+    const own = store({ id: EMMA, name: "Emma's memory", slug: 'emma', description: '', ownAgent: EMMA, agents: [{ agent: EMMA, name: 'Emma (old)', kind: 'box', policy: {}, own: true }] });
+    expect(ownerName(own, [server(EMMA, 'Emma')])).toBe('Emma');
+    expect(ownerName(own, undefined)).toBe('Emma (old)');
+    expect(ownerName({ ...own, agents: [] }, [])).toBe('Removed agent');
+    expect(ownerName(store(), [server(EMMA, 'Emma')])).toBeNull();
+    expect(storeLines(own, 'Emma')).toEqual({ subtitle: "Emma's own memory", detail: '12 notes · 2 KB · 1 agent' });
+    expect(storeHeaderLine(own, 'Emma')).toBe("Emma's own memory.");
+    expect(storeHeaderLine({ description: 'Notes.' }, 'Emma')).toBe('Notes.');
+    expect(pathLines(own, 'Emma')).toEqual(['Emma finds these notes at /memories/.', 'Other agents that have it find them at /memories/collections/emma/']);
   });
 
   test('the form refuses an empty or long name, a long description and an empty path name, and sends only what changed', () => {
@@ -61,22 +74,27 @@ describe('the words of a shared memory', () => {
       'Its 12 notes go with it, with every version, and cannot be brought back.',
       'The agent that has it loses it at once.',
     ]);
-    const two = store({ notes: 0, agents: [{ agent: EMMA, name: 'Emma', kind: 'box', policy: {} }, { agent: 'tony0000001', name: 'Tony', kind: 'remote', policy: {} }] });
+    const two = store({ notes: 0, agents: [{ agent: EMMA, name: 'Emma', kind: 'box', policy: {}, own: false }, { agent: 'tony0000001', name: 'Tony', kind: 'remote', policy: {}, own: false }] });
     expect(deleteStoreLines(two).slice(1)).toEqual(['It has no note yet.', 'The 2 agents that have it lose it at once.']);
     expect(deleteStoreLines(store({ agents: [] }))).toHaveLength(2);
   });
 
   test('an agent is named from the agent list, else from the store, else as removed', () => {
-    const row = { agent: EMMA, name: 'Emma (old)', kind: 'box' as const, policy: {} };
+    const row = { agent: EMMA, name: 'Emma (old)', kind: 'box' as const, policy: {}, own: false };
     expect(storeAgentName(row, [server(EMMA, 'Emma')])).toBe('Emma');
     expect(storeAgentName(row, undefined)).toBe('Emma (old)');
     expect(storeAgentName({ ...row, name: null }, [])).toBe('Removed agent');
   });
 
-  test('only agents without it can be given it, by name, and one with 8 already is marked full', () => {
-    const others = Array.from({ length: 8 }, (_, at) => store({ id: `st0re00001${String(at)}`, agents: [{ agent: 'tony0000001', name: 'Tony', kind: 'box', policy: {} }] }));
-    const choices = giveChoices(store(), [store(), ...others], [server('zed00000001', 'Zed'), server(EMMA, 'Emma'), server('tony0000001', 'Tony'), server('ann00000001', 'Ann')]);
+  test('only agents without it can be given it, by name, and one with 8 already besides its own is marked full', () => {
+    const tony = { agent: 'tony0000001', name: 'Tony', kind: 'box' as const, policy: {}, own: false };
+    const others = Array.from({ length: 8 }, (_, at) => store({ id: `st0re00001${String(at)}`, agents: [tony] }));
+    const owns = ['zed00000001', 'ann00000001'].map((id) => store({ id, ownAgent: id, agents: [{ ...tony, agent: id, own: true }] }));
+    const seven = others.slice(1);
+    const choices = giveChoices(store(), [store(), ...others, ...owns], [server('zed00000001', 'Zed'), server(EMMA, 'Emma'), server('tony0000001', 'Tony'), server('ann00000001', 'Ann')]);
     expect(choices.map((choice) => [choice.server.name, choice.full])).toEqual([['Ann', false], ['Tony', true], ['Zed', false]]);
+    expect(giveChoices(store(), [store(), ...seven, ...owns], [server('tony0000001', 'Tony')]).map((choice) => choice.full)).toEqual([false]);
+    expect(FULL_LINE).toBe('Has 8 collections besides its own, the most an agent can have');
   });
 
   test('a query is pending only before its first answer', () => {
@@ -86,20 +104,20 @@ describe('the words of a shared memory', () => {
   });
 });
 
-describe('a note in a shared memory', () => {
+describe('a note in a collection', () => {
   test('lives at its store address and says an agent, never the agent', () => {
     const place = storePlace(STORE, 'Team handbook');
     expect(placeKey(place)).toEqual(['store', STORE]);
     expect(placeTarget(place, 'people/less.md')).toEqual({ kind: 'org-memory-store', id: STORE, file: 'people/less.md' });
     expect(storeTarget(STORE, '')).toEqual({ kind: 'org-memory-store', id: STORE, file: null });
-    expect(placeWords(place).leaves).toBe('leaves this shared memory, for every agent that has it');
+    expect(placeWords(place).leaves).toBe('leaves this collection, for every agent that has it');
     const agent = agentPlace(EMMA, 'emma');
     expect(placeKey(agent)).toEqual([EMMA]);
     expect(placeTarget(agent, 'a.md')).toEqual({ kind: 'memory', project: 'emma', claudeProject: 'notes', file: 'a.md' });
     expect(placeWords(agent).leaves).toBe("leaves the agent's memory");
   });
 
-  test('a change or a version by an agent reads as an agent in a shared memory', () => {
+  test('a change or a version by an agent reads as an agent in a collection', () => {
     const note: MemoryNote = { id: 'note0000001', path: 'a.md', size: 1, revision: 2, updatedAt: NOW - 3_600_000, updatedBy: null, updatedKind: 'agent', deleted: false };
     expect(changeLine(note, [LESS], NOW)).toBe('Changed by the agent, 1 h ago');
     expect(changeLine(note, [LESS], NOW, true)).toBe('Changed by an agent, 1 h ago');

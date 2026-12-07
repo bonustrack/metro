@@ -8,34 +8,24 @@ import { noteTitle } from '../memory-tree.js';
 import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
-import { movedTarget } from '../../lib/agent-memory.js';
+import { storeTarget } from '../../lib/memory-place.js';
 import { NONE_QUIET, QUIET_NOTE, readsWords } from '../../lib/memory-usage.js';
-import { agentActivityWords, agentNameOf, agentNotesLine, mostReadLine, orgEverRead, quietAgents, quietValue, withNotes } from '../../lib/org-memory.js';
+import { agentNameOf, mostReadLine, orgEverRead, quietAgents, quietValue } from '../../lib/org-memory.js';
 
 interface GroupsProps {
   usage: OrgMemoryActivity;
   servers: readonly Server[] | undefined;
 }
 
-const memoryHref = (agent: string): string => routeHash({ kind: 'memory', project: agent, claudeProject: null, file: null });
+const collectionHref = (agent: string, path = ''): string => routeHash(storeTarget(agent, path));
 
-function Avatar({ agent, servers }: { agent: string; servers: readonly Server[] | undefined }): ReactNode {
+export function AgentPicture({ agent, servers }: { agent: string; servers: readonly Server[] | undefined }): ReactNode {
   const server = servers?.find((one) => one.id === agent);
   return <AgentAvatar seed={server?.host ?? agent} src={server?.avatar ?? null} size={AVATAR_SIZE.row} />;
 }
 
 function AgentRow({ agent, servers, subtitle, value }: { agent: AgentMemoryUsage; servers: readonly Server[] | undefined; subtitle: string; value: string }): ReactNode {
-  return <Item title={agentNameOf(agent, servers)} subtitle={subtitle} value={value} leading={<Avatar agent={agent.id} servers={servers} />} href={memoryHref(agent.id)} />;
-}
-
-export function ByAgent({ usage, servers }: GroupsProps): ReactNode {
-  return (
-    <Group label="By agent">
-      {withNotes(usage).map((agent) => (
-        <AgentRow key={agent.id} agent={agent} servers={servers} subtitle={agentNotesLine(agent)} value={agentActivityWords(agent)} />
-      ))}
-    </Group>
-  );
+  return <Item title={agentNameOf(agent, servers)} subtitle={subtitle} value={value} leading={<AgentPicture agent={agent.id} servers={servers} />} href={collectionHref(agent.id)} />;
 }
 
 export function MostRead({ usage, servers }: GroupsProps): ReactNode {
@@ -49,8 +39,8 @@ export function MostRead({ usage, servers }: GroupsProps): ReactNode {
           title={noteTitle(note.path)}
           subtitle={mostReadLine(note, nameOf(note.agent))}
           value={readsWords(note.reads)}
-          leading={<Avatar agent={note.agent} servers={servers} />}
-          href={routeHash(movedTarget(note.agent, note.path))}
+          leading={<AgentPicture agent={note.agent} servers={servers} />}
+          href={collectionHref(note.agent, note.path)}
         />
       ))}
     </Group>

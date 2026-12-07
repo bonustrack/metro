@@ -13,7 +13,8 @@ import { ADMIN, AGENT, field, MEMBER, OTHER_AGENT, STRANGER_AGENT, startMemory, 
 
 const MIB = 1024 * 1024;
 const BASE = '/api/memory/stores';
-const ADMIN_ONLY = 'Only an admin of the organization can change shared memory.';
+const ADMIN_ONLY = 'Only an admin of the organization can change a memory collection.';
+const AGENT_NAME = 'agent000001.tail0000.ts.net';
 
 interface StoreView {
   id: string;
@@ -24,7 +25,8 @@ interface StoreView {
   bytes: number;
   createdAt: number;
   createdBy: string;
-  agents: { agent: string; name: string | null; kind: string; policy: Record<string, unknown> }[];
+  ownAgent: string | null;
+  agents: { agent: string; name: string | null; kind: string; policy: Record<string, unknown>; own: boolean }[];
 }
 
 interface Version {
@@ -59,18 +61,22 @@ async function make(name: string, description?: string, org = TEST_OWNER): Promi
   return storeOf(made.body);
 }
 
+const listOf = async (org = TEST_OWNER): Promise<StoreView[]> => field<StoreView[]>((await t.call('GET', BASE, undefined, MEMBER, org)).body, 'stores');
+
+const othersOf = async (org = TEST_OWNER): Promise<StoreView[]> => (await listOf(org)).filter((store) => store.ownAgent === null);
+
 const AS_AGENT: Actor = { kind: 'agent', by: null, agent: AGENT, origin: 'box', token: null, thread: 'worker' };
 
 describe('stores', () => {
   test('members read the list, admins add, rename and delete; the slug comes from the name, unique with a number', async () => {
-    expect(await t.call('GET', BASE, undefined, MEMBER)).toEqual({ status: 200, body: { stores: [] } });
+    expect(await othersOf()).toEqual([]);
     expect(await t.call('POST', BASE, { name: 'Team handbook' }, MEMBER)).toEqual({ status: 403, body: { error: ADMIN_ONLY } });
     const first = await make('Team handbook', 'How we work.');
-    expect(first).toEqual({ id: first.id, name: 'Team handbook', slug: 'team-handbook', description: 'How we work.', notes: 0, bytes: 0, createdAt: t.clock.now, createdBy: ADMIN, agents: [] });
+    expect(first).toEqual({ id: first.id, name: 'Team handbook', slug: 'team-handbook', description: 'How we work.', notes: 0, bytes: 0, createdAt: t.clock.now, createdBy: ADMIN, ownAgent: null, agents: [] });
     expect(first.id).toMatch(/^[A-Za-z0-9_-]{11}$/);
     expect((await make('Team handbook!')).slug).toBe('team-handbook-2');
     expect((await make('Team  Handbook')).slug).toBe('team-handbook-3');
-    expect((await make('***')).slug).toBe('store');
+    expect((await make('***')).slug).toBe('collection');
     expect((await make('Ç'.repeat(64))).slug).toBe('c'.repeat(40));
     expect((await t.call('POST', BASE, { name: ' ' })).status).toBe(400);
     expect((await t.call('POST', BASE, { name: 'x'.repeat(65) })).status).toBe(400);
@@ -81,7 +87,7 @@ describe('stores', () => {
     expect((await t.call('PATCH', `${BASE}/${first.id}`, { slug: 'team-handbook-2' })).status).toBe(409);
     for (const slug of ['Bad', '-x', 'x-', 'a'.repeat(41), '', 'a_b']) expect((await t.call('PATCH', `${BASE}/${first.id}`, { slug })).status).toBe(400);
     expect((await t.call('PATCH', `${BASE}/${first.id}`, { name: 'x' }, MEMBER)).status).toBe(403);
-    const listed = field<StoreView[]>((await t.call('GET', BASE, undefined, MEMBER)).body, 'stores');
+    const listed = await othersOf();
     expect(listed.map((store) => store.name).sort()).toEqual(['***', 'Handbook', 'Team  Handbook', 'Team handbook!', 'Ç'.repeat(64)]);
     expect(await t.call('DELETE', `${BASE}/${first.id}`)).toEqual({ status: 200, body: { deleted: true } });
     expect((await t.call('DELETE', `${BASE}/${first.id}`)).status).toBe(404);
@@ -89,7 +95,8 @@ describe('stores', () => {
 
   test("another organization's store is a 404 on every route, and its list never shows", async () => {
     const theirs = await make('Theirs', undefined, TEST_STRANGER);
-    expect(field<StoreView[]>((await t.call('GET', BASE)).body, 'stores')).toEqual([]);
+    expect(await othersOf()).toEqual([]);
+    expect((await listOf()).map((store) => store.ownAgent).sort()).toEqual([AGENT, OTHER_AGENT]);
     for (const [method, path, body] of [
       ['PATCH', `${BASE}/${theirs.id}`, { name: 'x' }],
       ['DELETE', `${BASE}/${theirs.id}`, undefined],
@@ -101,9 +108,10 @@ describe('stores', () => {
   });
 
   test('admins give a store to agents of the organization with a policy, at most 8 an agent, and take it back', async () => {
+    await listOf();
     const store = await make('Handbook');
     const given = await t.call('PUT', `${BASE}/${store.id}/agents/${AGENT}`, { policy: { write: 'ask', tools: { delete: 'deny' } } });
-    expect(storeOf(given.body).agents).toEqual([{ agent: AGENT, name: 'agent000001.tail0000.ts.net', kind: 'box', policy: { write: 'ask', tools: { delete: 'deny' } } }]);
+    expect(storeOf(given.body).agents).toEqual([{ agent: AGENT, name: AGENT_NAME, kind: 'box', policy: { write: 'ask', tools: { delete: 'deny' } }, own: false }]);
     expect(storeOf((await t.call('PUT', `${BASE}/${store.id}/agents/${AGENT}`)).body).agents[0]?.policy).toEqual({});
     expect((await t.call('PUT', `${BASE}/${store.id}/agents/${AGENT}`, { policy: { write: 'maybe' } })).status).toBe(400);
     expect((await t.call('PUT', `${BASE}/${store.id}/agents/${STRANGER_AGENT}`, {})).status).toBe(404);
@@ -111,7 +119,7 @@ describe('stores', () => {
     const more = await Promise.all(Array.from({ length: 8 }, (_, i) => make(`Store ${String(i)}`)));
     for (const one of more.slice(0, 7)) expect((await t.call('PUT', `${BASE}/${one.id}/agents/${AGENT}`, {})).status).toBe(200);
     const full = await t.call('PUT', `${BASE}/${more[7]?.id ?? ''}/agents/${AGENT}`, {});
-    expect(full).toEqual({ status: 409, body: { error: 'This agent already has 8 shared memory stores, the most an agent can have. Take one away from it first.' } });
+    expect(full).toEqual({ status: 409, body: { error: 'This agent already has 8 collections besides its own, the most an agent can have. Take one away from it first.' } });
     expect((await t.call('PUT', `${BASE}/${store.id}/agents/${AGENT}`, { policy: { read: 'deny' } })).status).toBe(200);
     expect(storeOf((await t.call('DELETE', `${BASE}/${store.id}/agents/${AGENT}`)).body).agents).toEqual([]);
     expect((await t.call('PUT', `${BASE}/${more[7]?.id ?? ''}/agents/${AGENT}`, {})).status).toBe(200);
@@ -145,23 +153,21 @@ describe('the notes of a store', () => {
     await writing(t.deps, TEST_OWNER, storeSpace(store.id), AS_AGENT, (w) => putNote(w, 'a.md', Buffer.from('from the agent\n', 'utf8'), 'new'));
     const [row] = field<NoteRow[]>((await t.call('GET', `${BASE}/${store.id}/notes`)).body, 'notes');
     const versions = field<Version[]>((await t.call('GET', `${BASE}/${store.id}/notes/${row?.id ?? ''}`)).body, 'versions');
-    expect(versions.map((v) => [v.kind, v.origin, v.agent, v.agentName])).toEqual([['agent', 'box', AGENT, 'agent000001.tail0000.ts.net']]);
+    expect(versions.map((v) => [v.kind, v.origin, v.agent, v.agentName])).toEqual([['agent', 'box', AGENT, AGENT_NAME]]);
     t.deps.limits = { agentNotes: 1 };
-    expect(await t.call('POST', `${BASE}/${store.id}/notes`, { path: 'b.md', text: 'b' })).toEqual({ status: 413, body: { error: 'A shared store keeps 1 notes at most. Delete notes it no longer needs.' } });
+    expect(await t.call('POST', `${BASE}/${store.id}/notes`, { path: 'b.md', text: 'b' })).toEqual({ status: 413, body: { error: 'A collection keeps 1 notes at most. Delete notes it no longer needs.' } });
     t.deps.limits = {};
     expect((await t.call('DELETE', `${BASE}/${store.id}`)).status).toBe(200);
     expect(await t.held.db.select().from(memoryNotes).where(eq(memoryNotes.store, store.id))).toEqual([]);
     expect((await t.call('GET', `${BASE}/${store.id}/notes`)).status).toBe(404);
   });
 
-  test("a store note never shows in an agent's own memory, its old-box sync or the per-agent usage", async () => {
+  test("a store note never shows in an agent's own memory or the per-agent usage", async () => {
     expect((await t.signed('import', { notes: [{ path: 'MEMORY.md', text: '# Mine\n' }] })).status).toBe(200);
     const store = await make('Handbook');
     await t.call('PUT', `${BASE}/${store.id}/agents/${AGENT}`, {});
     await writing(t.deps, TEST_OWNER, storeSpace(store.id), AS_AGENT, (w) => putNote(w, 'MEMORY.md', Buffer.from('# Shared\n', 'utf8'), 'new'));
     expect(field<NoteRow[]>((await t.call('GET', `/api/agents/${AGENT}/memory`)).body, 'notes').map((row) => row.path)).toEqual(['MEMORY.md']);
-    const synced = await t.signed('sync', { have: 0 });
-    expect(field<{ text: string }[]>(synced.body, 'notes').map((row) => row.text)).toEqual(['# Mine\n']);
     const usage = await t.call('GET', '/api/memory/usage?days=7');
     expect(field<{ id: string }[]>(usage.body, 'agents').map((row) => row.id).sort()).toEqual([AGENT, OTHER_AGENT]);
     expect(field<number>(usage.body, 'notes')).toBe(1);
@@ -174,7 +180,7 @@ describe('the notes of a store', () => {
     const note = await writing(t.deps, TEST_OWNER, storeSpace(store.id), AS_AGENT, (w) => putNote(w, 'a.md', Buffer.from('kept\n', 'utf8'), 'new'));
     await recordMemoryReads(t.held.db, [{ owner: TEST_OWNER, agent: AGENT, note, day: '2026-12-02', reads: 2, at: t.clock.now }, { owner: TEST_OWNER, agent: AGENT, note: 'own00000001', day: '2026-12-02', reads: 1, at: t.clock.now }]);
     await t.held.db.transaction((tx) => moveAgentRows(tx, AGENT, TEST_OWNER, TEST_STRANGER, (inner, id, from, to) => moveAgentMemory(inner, t.seal, id, from, to)));
-    expect(await t.held.db.select().from(memoryStoreAgents)).toEqual([]);
+    expect((await t.held.db.select().from(memoryStoreAgents)).map((row) => [row.store, row.agent])).toEqual([[AGENT, AGENT]]);
     expect((await t.held.db.select().from(memoryReads)).map((row) => [row.owner, row.note])).toEqual([[TEST_STRANGER, 'own00000001']]);
     expect(field<NoteRow[]>((await t.call('GET', `${BASE}/${store.id}/notes`)).body, 'notes').map((row) => row.path)).toEqual(['a.md']);
     expect(storeOf((await t.call('PATCH', `${BASE}/${store.id}`, {})).body).agents).toEqual([]);

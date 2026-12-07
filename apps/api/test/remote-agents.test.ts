@@ -312,12 +312,12 @@ describe('approvals answered on metro.box', () => {
   });
 });
 
-describe('shared memory approvals of an agent without a server', () => {
+describe('collection approvals of an agent without a server', () => {
   test('name the store and show the arguments opened from their seal, and need the sealing key', async () => {
     seal = randomBytes(32);
     await held.db.execute(sql`INSERT INTO organizations (id, slug, created_at, updated_at) VALUES (${TEST_OWNER}, 'owner', 'now', 'now') ON CONFLICT DO NOTHING`);
     await held.db.insert(memoryStores).values({ id: 'store000001', owner: TEST_OWNER, name: 'Team handbook', slug: 'handbook', createdAt: now, createdBy: 'user_01TEST' });
-    const args = { command: 'create', path: '/memories/shared/handbook/a.md', file_text: 'The secret plan.' };
+    const args = { command: 'create', path: '/memories/collections/handbook/a.md', file_text: 'The secret plan.' };
     const digest = argsDigest(args);
     const preview = sealApprovalPreview(seal, TEST_OWNER, 'store000001', digest, canonicalJson(args));
     const id = (await approvalStore(() => held.db).request({ agent: REMOTE, owner: TEST_OWNER }, { connector: 'memory:store000001', tool: 'create', digest, preview }, now)).id;

@@ -2,13 +2,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { agentSpace } from '@metro-labs/connectors/db/memory';
 import type { Actor } from '@metro-labs/connectors/memory-model';
 import { putNote, writing } from '@metro-labs/connectors/memory-save';
-import { syncMemory } from '../src/memory/sync.ts';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS } from './pglite-db.ts';
 import { ADMIN, AGENT, field, MEMBER, memoryBase, startMemory, type MemoryTest, type NoteRow } from './agent-memory-fixture.ts';
 
 const REMOTE = 'remote00001';
 const KEY_ACTOR: Actor = { kind: 'agent', by: null, agent: REMOTE, origin: 'key', token: 'tok00000001', thread: 'worker' };
+const boxActor = (kind: 'agent' | 'routine'): Actor => ({ kind, by: null, agent: AGENT, origin: 'box', token: null, thread: null });
 
 interface Writer {
   revision: number;
@@ -40,7 +40,7 @@ const writers = async (note: string): Promise<Writer[]> =>
 const idOf = async (path: string, agent = AGENT): Promise<string> => field<NoteRow[]>((await t.call('GET', memoryBase(agent))).body, 'notes').find((row) => row.path === path)?.id ?? '';
 
 describe('an agent without a server', () => {
-  test('has its memory set up from the start: the list, the page writes and the sync', async () => {
+  test('has its memory set up from the start: the list and the page writes', async () => {
     const empty = await t.call('GET', memoryBase(REMOTE), undefined, MEMBER);
     expect(empty.status).toBe(200);
     expect(empty.body).toMatchObject({ moved: true, notes: [], notMoved: [] });
@@ -48,7 +48,6 @@ describe('an agent without a server', () => {
     const list = await t.call('GET', memoryBase(REMOTE), undefined, MEMBER);
     expect(field<NoteRow[]>(list.body, 'notes').map((row) => [row.path, row.revision, row.updatedKind, row.updatedBy])).toEqual([['people/less.md', 1, 'person', ADMIN]]);
     expect(field<{ notes: number }>(list.body, 'usage').notes).toBe(1);
-    expect(await syncMemory(t.deps, TEST_OWNER, REMOTE, { have: 0 })).toMatchObject({ moved: true, more: false, notes: [{ path: 'people/less.md', text: 'Less likes plain words.' }] });
     expect((await t.call('GET', memoryBase(REMOTE), undefined, ADMIN, TEST_STRANGER)).status).toBe(404);
   });
 
@@ -66,16 +65,14 @@ describe('an agent with a server', () => {
     const list = await t.call('GET', memoryBase(), undefined, MEMBER);
     expect(list.body).toEqual({ moved: false, notes: [], usage: { notes: 0, notesLimit: 5000, bytes: 0, bytesLimit: 24 * 1024 * 1024, history: 0, historyLimit: 24 * 1024 * 1024 }, notMoved: [] });
     expect((await t.call('POST', memoryBase(), { path: 'a.md', text: 'x' })).status).toBe(409);
-    expect((await t.signed('write', { path: 'a.md', text: 'x' })).status).toBe(409);
-    expect(await syncMemory(t.deps, TEST_OWNER, AGENT, { have: 0 })).toMatchObject({ moved: false, notes: [] });
     await expect(writing(t.deps, TEST_OWNER, agentSpace(AGENT), KEY_ACTOR, (w) => putNote(w, 'a.md', Buffer.from('A', 'utf8'), 'new'))).rejects.toThrow('still on its server');
   });
 
   test('records its box as the writer of what it imports and writes, and nothing for a person', async () => {
     expect((await t.signed('import', { notes: [{ path: 'a.md', text: 'one' }] })).status).toBe(200);
-    expect((await t.signed('write', { path: 'a.md', text: 'two', revision: 1 })).status).toBe(200);
-    expect((await t.signed('edit', { path: 'a.md', old: 'two', new: 'three', kind: 'routine' })).status).toBe(200);
     const id = await idOf('a.md');
+    await writing(t.deps, TEST_OWNER, agentSpace(AGENT), boxActor('agent'), (w) => putNote(w, 'a.md', Buffer.from('two', 'utf8'), { revision: 1 }));
+    await writing(t.deps, TEST_OWNER, agentSpace(AGENT), boxActor('routine'), (w) => putNote(w, 'a.md', Buffer.from('three', 'utf8'), { revision: 2 }));
     expect((await t.call('PUT', `${memoryBase()}/${id}`, { text: 'four', revision: 3 })).status).toBe(200);
     expect(await writers(id)).toEqual([
       { revision: 1, kind: 'import', created_by: null, origin: 'box', token: null, thread: null },

@@ -1,6 +1,6 @@
 import { MEMORY_SEARCH_DEFAULT, MEMORY_SEARCH_MAX } from '@metro-labs/http/mcp-server-tools';
 import type { CachedNote } from './memory-cache.js';
-import { inFolder, isShared, MemoryRefusal, shownIn } from './memory-paths.js';
+import { inCollections, inFolder, MemoryRefusal, shownIn } from './memory-paths.js';
 import { cut, linesOf, neutral } from './memory-text.js';
 import { byCode, type MemoryScope } from './memory-view.js';
 
@@ -113,7 +113,7 @@ async function notesOf(source: SearchSource): Promise<Found[]> {
   const { scope } = source;
   const held = await scope.memory.cache.notes(scope.owner, scope.space);
   return [...held.notes.values()]
-    .filter((note) => !(scope.space.kind === 'agent' && isShared(note.path)) && (source.exact ? note.path === source.folder : inFolder(note.path, source.folder)))
+    .filter((note) => !(scope.space.kind === 'agent' && inCollections(note.path)) && (source.exact ? note.path === source.folder : inFolder(note.path, source.folder)))
     .map((note) => ({ note, shown: shownIn(scope.root, note.path) }));
 }
 

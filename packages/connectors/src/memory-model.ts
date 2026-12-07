@@ -12,10 +12,9 @@ export interface MemoryLimits {
   agentNotes: number;
   historyBytes: number;
   historyVersions: number;
-  syncBytes: number;
 }
 
-export const MEMORY_LIMITS: MemoryLimits = { noteBytes: MIB, agentBytes: 24 * MIB, agentNotes: 5000, historyBytes: 24 * MIB, historyVersions: 20_000, syncBytes: 8 * MIB };
+export const MEMORY_LIMITS: MemoryLimits = { noteBytes: MIB, agentBytes: 24 * MIB, agentNotes: 5000, historyBytes: 24 * MIB, historyVersions: 20_000 };
 
 export interface MemoryDeps {
   db: () => Database;

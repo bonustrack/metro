@@ -39,8 +39,8 @@ const STORE_WORDS: PlaceWords = {
   gone: 'An agent or an admin moved it, or it was never there.',
   member: 'Only an admin of the organization can change these notes here. You can read them and their versions.',
   conflict: 'An agent or another admin changed this note while you were editing it. Reload to see their version: your changes here are dropped.',
-  versions: 'Every change keeps the version before. The oldest ones go once this shared memory keeps 24 MB of them. Open one to read it.',
-  leaves: 'leaves this shared memory, for every agent that has it',
+  versions: 'Every change keeps the version before. The oldest ones go once this collection keeps 24 MB of them. Open one to read it.',
+  leaves: 'leaves this collection, for every agent that has it',
 };
 
 export const placeWords = (place: MemoryPlace): PlaceWords => (place.kind === 'agent' ? AGENT_WORDS : STORE_WORDS);
