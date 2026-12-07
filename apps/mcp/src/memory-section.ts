@@ -4,7 +4,7 @@ import { agentSpace, storeSpace } from '@metro-labs/connectors/db/memory';
 import type { McpDeps } from './deps.js';
 import { MEMORY_ROOT, SHARED_ROOT, storeRoot, type SharedStore } from './memory-paths.js';
 import { accessWords, decisionOf, sharedStoresOf } from './memory-shared.js';
-import { neutral } from './memory-text.js';
+import { cut, neutral } from './memory-text.js';
 import { openNote, type MemoryScope } from './memory-view.js';
 
 const INDEX_LINES = 200;
@@ -33,40 +33,74 @@ const ownScope = (deps: McpDeps, identity: DeliveryIdentity): MemoryScope => ({ 
 
 const storeScope = (own: MemoryScope, store: SharedStore): MemoryScope => ({ ...own, space: storeSpace(store.id), root: storeRoot(store) });
 
-const storeLine = (store: SharedStore): string => `- ${neutral(store.name)} (${storeRoot(store)}/, ${accessWords(store)})${store.description === '' ? '' : `: ${neutral(store.description.replace(/\s+/g, ' '))}`}`;
+const LINE_MAX = 600;
 
-const notShown = (store: SharedStore): string => `[The MEMORY.md of ${neutral(store.name)} is not shown here: view ${storeRoot(store)}/MEMORY.md when you need it.]`;
+const MORE = `[More shared memory is not shown here: view ${SHARED_ROOT} for the stores, and each store's MEMORY.md.]`;
 
-const asks = (store: SharedStore): string => `[Reading ${neutral(store.name)} needs the owner's approval, so its MEMORY.md is not shown here.]`;
+const named = (store: SharedStore): string => neutral(store.name);
 
-async function indexBlock(scope: MemoryScope, store: SharedStore, room: number): Promise<string | null> {
+const storeLine = (store: SharedStore): string =>
+  cut(`- ${named(store)} (${storeRoot(store)}/, ${accessWords(store)})${store.description === '' ? '' : `: ${neutral(store.description.replace(/\s+/g, ' '))}`}`, LINE_MAX);
+
+function fallbackOf(store: SharedStore): string | null {
+  const read = decisionOf(store, 'view');
+  if (read === 'deny') return null;
+  const line = read === 'ask' ? `[Reading ${named(store)} needs the owner's approval, so its MEMORY.md is not shown here.]` : `[The MEMORY.md of ${named(store)} is not shown here: view ${storeRoot(store)}/MEMORY.md when you need it.]`;
+  return cut(line, LINE_MAX);
+}
+
+async function indexBlock(scope: MemoryScope, store: SharedStore, max: number): Promise<string | null> {
   const index = await openNote(scope, MEMORY_INDEX);
-  if (index === null) return `[${neutral(store.name)} has no MEMORY.md yet.]`;
+  if (index === null) return cut(`[${named(store)} has no MEMORY.md yet.]`, LINE_MAX);
   const root = storeRoot(store);
-  const head = `MEMORY.md of ${neutral(store.name)} when this session started (view ${root}/MEMORY.md for the current one):\n<memory-index store="${store.slug}">\n`;
+  const head = `MEMORY.md of ${named(store)} when this session started (view ${root}/MEMORY.md for the current one):\n<memory-index store="${store.slug}">\n`;
   const tail = '\n</memory-index>';
   const more = `[It goes on: view ${root}/MEMORY.md for the rest.]`;
-  const chars = room - head.length - tail.length - more.length - 1;
+  const chars = max - head.length - tail.length - more.length - 1;
   if (chars < BODY_MIN) return null;
   scope.memory.counts.note(scope.owner, scope.agent, index.id);
   return `${head}${clipped(neutral(index.text), INDEX_LINES, chars, more)}${tail}`;
 }
 
+class SharedPart {
+  private readonly out: string[] = [];
+  private room = SHARED_CHARS - MORE.length - 1;
+  private full = false;
+
+  left(): number {
+    return this.room;
+  }
+
+  add(unit: string): boolean {
+    if (this.full || unit.length + 1 > this.room) {
+      this.full = true;
+      return false;
+    }
+    this.out.push(unit);
+    this.room -= unit.length + 1;
+    return true;
+  }
+
+  text(): string {
+    return (this.full ? [...this.out, MORE] : this.out).join('\n');
+  }
+}
+
+const reserved = (lines: readonly (string | null)[]): number => lines.reduce((sum, line) => sum + (line === null ? 0 : line.length + 1), 0);
+
 async function sharedSection(own: MemoryScope, stores: readonly SharedStore[]): Promise<string | null> {
   if (stores.length === 0) return null;
-  const out = [SHARED_INTRO, ...stores.map(storeLine)];
-  const fallbacks = stores.map((store) => (decisionOf(store, 'view') === 'allow' ? notShown(store) : decisionOf(store, 'view') === 'ask' ? asks(store) : ''));
-  let room = SHARED_CHARS - out.join('\n').length - fallbacks.reduce((sum, line) => sum + (line === '' ? 0 : line.length + 1), 0);
+  const part = new SharedPart();
+  if (![SHARED_INTRO, ...stores.map(storeLine)].every((line) => part.add(line))) return part.text();
+  const fallbacks = stores.map(fallbackOf);
   for (const [at, store] of stores.entries()) {
-    const fallback = fallbacks[at] ?? '';
-    if (fallback === '') continue;
-    room += fallback.length + 1;
-    const block = decisionOf(store, 'view') === 'allow' ? await indexBlock(storeScope(own, store), store, room - 1) : null;
-    const line = block ?? fallback;
-    out.push(line);
-    room -= line.length + 1;
+    const fallback = fallbacks[at] ?? null;
+    if (fallback === null) continue;
+    const max = part.left() - reserved(fallbacks.slice(at + 1)) - 1;
+    const block = decisionOf(store, 'view') === 'allow' ? await indexBlock(storeScope(own, store), store, max) : null;
+    if (!part.add(block ?? fallback)) break;
   }
-  return out.join('\n');
+  return part.text();
 }
 
 async function ownSection(scope: MemoryScope): Promise<string> {

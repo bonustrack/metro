@@ -7,7 +7,7 @@ import type { MEMORY_COMMANDS } from '@metro-labs/http/mcp-server-tools';
 import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
 import type { DeliveryIdentity } from '@metro-labs/connectors/db/connector-delivery';
 import { failureText } from '@metro-labs/connectors/db/errors';
-import { agentStores, storeConnector, storePolicyOf } from '@metro-labs/connectors/db/memory-stores';
+import { agentStores, STORE_CONNECTOR_KEY, storeConnector, storePolicyOf } from '@metro-labs/connectors/db/memory-stores';
 import type { ApprovalRequest } from '@metro-labs/connectors/db/mcp-approvals';
 import type { Actor } from '@metro-labs/connectors/memory-model';
 import { sealApprovalPreview } from '@metro-labs/connectors/memory-seal';
@@ -37,6 +37,7 @@ export class MemoryApproval extends MemoryRefusal {
 }
 
 const READS: ReadonlySet<MemoryCommand> = new Set(['view', 'search']);
+const SHOWS_LINES: ReadonlySet<MemoryCommand> = new Set(['str_replace', 'insert']);
 const WRITES: readonly MemoryCommand[] = ['create', 'str_replace', 'insert', 'rename'];
 const PREVIEW_BYTES = 700;
 
@@ -57,7 +58,7 @@ export const decisionOf = (store: SharedStore, command: MemoryCommand): Connecto
 
 const writing = (store: SharedStore): ConnectorDecision => strictest(...WRITES.map((command) => decisionOf(store, command)));
 
-export const readOnly = (store: SharedStore): boolean => decisionOf(store, 'create') === 'deny';
+export const readOnly = (store: SharedStore): boolean => decisionOf(store, 'view') !== 'deny' && writing(store) === 'deny' && decisionOf(store, 'delete') === 'deny';
 
 const part = (verb: string, decision: ConnectorDecision): string | null => (decision === 'deny' ? null : decision === 'ask' ? `${verb} after approval` : verb);
 
@@ -83,7 +84,7 @@ function needsApprovalText(call: MemoryCall, store: SharedStore, command: Memory
   const again = `call memory again with the same arguments and "approval": "${id}". An approval works once, within 10 minutes of the answer.`;
   const waits = `needs_approval: The owner must approve ${command} in the shared store ${store.name} (${storeRoot(store)}) with these arguments first (approval ${id}). It waits on metro.box, where a member of the organization answers it: ${link}`;
   if (approvalPlace(call.identity) !== 'session') return `${waits} Tell the person what is waiting and give them that link. Once it is approved, ${again}`;
-  return `${waits} Metro posts that link in the chat the request came from: do not post it there again, and send no message only to say it waits. Give the link only to someone outside that chat, or when no chat asked for the work. When you are told "Approved: memory.${command} (${id})", ${again} Use memory for it, not tool_call.`;
+  return `${waits} Metro posts that link in the chat the request came from: do not post it there again, and send no message only to say it waits. Give the link only to someone outside that chat, or when no chat asked for the work. When you are told "Approved: ${STORE_CONNECTOR_KEY}.${command} (${id})", ${again} Use memory for it, not tool_call.`;
 }
 
 function announce(call: MemoryCall, store: SharedStore, command: MemoryCommand, id: string): void {
@@ -122,8 +123,16 @@ async function approved(call: MemoryCall, store: SharedStore, command: MemoryCom
   throw new MemoryApproval(needsApprovalText(call, store, command, id, await linkFor(deps, identity, id)), id);
 }
 
+const gatedOf = (store: SharedStore, command: MemoryCommand): ConnectorDecision => (SHOWS_LINES.has(command) ? strictest(decisionOf(store, 'view'), decisionOf(store, command)) : decisionOf(store, command));
+
+function blocked(store: SharedStore, command: MemoryCommand): MemoryRefusal {
+  const where = `the shared store ${store.name} (${storeRoot(store)})`;
+  if (decisionOf(store, command) !== 'deny') return new MemoryRefusal(`Error: blocked by the owner's policy: this agent may not read in ${where}, and ${command} shows lines of the note.`);
+  return new MemoryRefusal(`Error: blocked by the owner's policy: this agent may not ${VERBS[command]} in ${where}.`);
+}
+
 export async function gateStore(call: MemoryCall, store: SharedStore, command: MemoryCommand, args: Record<string, unknown>): Promise<void> {
-  const decision = decisionOf(store, command);
-  if (decision === 'deny') throw new MemoryRefusal(`Error: blocked by the owner's policy: this agent may not ${VERBS[command]} in the shared store ${store.name} (${storeRoot(store)}).`);
+  const decision = gatedOf(store, command);
+  if (decision === 'deny') throw blocked(store, command);
   if (decision === 'ask') await approved(call, store, command, args);
 }

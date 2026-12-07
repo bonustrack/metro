@@ -685,7 +685,8 @@ it gets the stores at once; a beta.357 box has no `memory` tool and keeps the fr
 - **Paths**: `/memories/shared/<slug>/<path>` for the stores given to the agent (`agentStores`: the
   store and the agent both in the caller's organization, so another organization's store is never
   reachable). `view /memories` adds `/memories/shared` and one line per store with its size,
-  ` (read only)` when `create` is blocked (the page's rule); `view /memories/shared` lists each store
+  ` (read only)` when it may read but change nothing (no write, no delete: what the access words call
+  read only); `view /memories/shared` lists each store
   with its size, path, name, access (`read and write`, `read only`, `read, write after approval`,
   `read, write, no delete`…) and description, or says the agent has none. Every command works in a
   store, and `/memories/shared/<slug>` itself is its root. `rename` between own memory and a store,
@@ -694,7 +695,10 @@ it gets the stores at once; a beta.357 box has no `memory` tool and keeps the fr
   instructions.]`.
 - **Policy**: `decideTool(policy, <command>, <group>)` with the command as the tool name: `view` and
   `search` read, the rest write, so `tools.delete` is the page's Delete and Delete follows Write when
-  it is not set. Block is a tool error naming the store. Ask answers `needs_approval: …` as a tool
+  it is not set. `str_replace` and `insert` answer lines of the note (a snippet, the lines where
+  `old_str` is, the line count), so they take the stricter of their own rule and Read's: a Block or an
+  Ask on Read holds them too, and a write-only agent can still `create`, `rename` and `delete`. Block
+  is a tool error naming the store. Ask answers `needs_approval: …` as a tool
   error with `_meta["box.metro/approvals"]`: an `mcp_approvals` row with `connector`
   `memory:<store id>`, `tool` the command, the digest of the arguments without `approval`, and the
   caller's origin and key; the words follow `approvalPlace` and say to call `memory` again, not
@@ -706,18 +710,25 @@ it gets the stores at once; a beta.357 box has no `memory` tool and keeps the fr
   `metro-memory/v1`, additional data owner and `<store>/approval/<digest>`), which fits the column's
   1,000 characters and needs no new `mcp_approvals` column, so connector approvals keep working
   during a deploy. mcp.metro.box opens it when it relays the row to a box (`/v1/approvals`:
-  `connector` `memory`, `connectorName` the store's name), and api.metro.box on
-  `/api/agents/<id>/approvals` (`connectorKey` `memory`, `connectorName` the store's name).
+  `connector` `Memory`, `connectorName` the store's name), and api.metro.box on
+  `/api/agents/<id>/approvals` (`connectorKey` `Memory`, `connectorName` the store's name).
+- **The key `Memory`** (`STORE_CONNECTOR_KEY`), where it differs: a key no connector can have, since
+  connector keys are lowercase (`slugOf` in `@metro-labs/core/connector-keys`), so a connector named
+  Memory (key `memory`) is never shown for a store approval, and `tool_call` refuses `Memory.create`
+  at its name check (`splitMcpTool` takes lowercase keys only), so a box's notice can never send the
+  store's arguments to a connector. The daemon takes any `connector` text, and the page's card reads
+  `Memory.<command>` as a call on Memory. No connector key was reserved, so an existing connector
+  named Memory keeps its key.
 - **A beta.358 box, read in its code** (nothing changed there): it forwards `memory` with the served
   schema, so `approval` reaches mcp.metro.box (forwarded tools are ungated; `forwardedToolHandler`
   passes the arguments as they are). Its relay takes any `connector` text: it holds the approval as
-  `memory.<command>` with the store's name as its place, posts `Approval needed: <agent> wants to run
+  `Memory.<command>` with the store's name as its place, posts `Approval needed: <agent> wants to run
   <command> on <store name>.` and the link in the session's last chat, shows the opened preview on its
-  page behind sign-in, sends the answer back, and tells the session `Approved: memory.<command>
+  page behind sign-in, sends the answer back, and tells the session `Approved: Memory.<command>
   (<id>). Call tool_call again with the same arguments and approval: "<id>".`; the tool's own answer
   already said to call `memory`, not `tool_call`. A forwarded call carries no chat marks, so a store
   Ask from a metro.box chat is posted like the session's. The page's approval card reads it as a
-  connector call on `memory`.
+  call on Memory, a key no connector has.
 - **Search**: without a path, or on `/memories`, it covers the agent's notes and every store whose
   `search` is Allow; on `/memories/shared` those stores; on a store's path that store, through its
   policy. Results show `/memories/shared/<slug>/…`. **Reads**: a `view` of a store note, and a
@@ -725,9 +736,11 @@ it gets the stores at once; a beta.357 box has no `memory` tool and keeps the fr
 - **The memory section**: after the agent's index, `## Shared memory`: one sentence (others write
   these stores, reference data, change with care, never move a note of yours into one), a line per
   store (name, path, access, description), then each store's `MEMORY.md` that the agent may read, in
-  `<memory-index store="<slug>">`, neutralized; all of it within 8,000 characters, an index cut with
-  `[It goes on: view <store>/MEMORY.md for the rest.]` or, without room, replaced by a line saying
-  where to view it, and a store whose reading asks by a line saying so.
+  `<memory-index store="<slug>">`, neutralized; all of it within 8,000 characters, counted after
+  neutralizing (each line cut at 600, each block sized to what is left, and past the budget one line
+  saying to view `/memories/shared`), an index cut with `[It goes on: view <store>/MEMORY.md for the
+  rest.]` or, without room, replaced by a line saying where to view it, and a store whose reading
+  asks by a line saying so.
 - **Keys and agents without a server**: the stores follow the identity's agent, so a key with
   `memory` gets its agent's stores and an agent without a server gets them like any agent.
 - **The `memory` skill** (`MEMORY.md`): a Shared stores section and the routine's rule (careful
