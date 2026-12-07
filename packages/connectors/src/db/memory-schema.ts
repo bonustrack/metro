@@ -1,10 +1,36 @@
 import type { SkillThread } from '@metro-labs/core/skill-use';
-import { bigint, boolean, integer, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { bigint, boolean, index, integer, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import { agents, organizations } from './schema.js';
 
 export type MemoryKind = 'agent' | 'routine' | 'person' | 'import';
 
 export type MemoryOrigin = 'box' | 'key';
+
+export const memoryStores = pgTable(
+  'memory_stores',
+  {
+    id: text('id').primaryKey(),
+    owner: text('owner').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    slug: text('slug').notNull(),
+    description: text('description').notNull().default(''),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    createdBy: text('created_by').notNull(),
+  },
+  (t) => [uniqueIndex('memory_stores_slug_idx').on(t.owner, t.slug)],
+);
+
+export const memoryStoreAgents = pgTable(
+  'memory_store_agents',
+  {
+    store: text('store').notNull().references(() => memoryStores.id, { onDelete: 'cascade' }),
+    agent: text('agent').notNull().references(() => agents.id, { onDelete: 'cascade' }),
+    policy: text('policy').notNull().default('{}'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    createdBy: text('created_by').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.store, t.agent] }), index('memory_store_agents_agent_idx').on(t.agent)],
+);
 
 export const memoryNotes = pgTable(
   'memory_notes',

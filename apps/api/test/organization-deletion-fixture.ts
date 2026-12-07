@@ -105,6 +105,9 @@ async function contentRows(db: Database, { org, tag, agent }: Owner): Promise<vo
   await db.insert(s.memoryRevisions).values({ note, revision: 1, content: 'v1.sealed', sha256: `sha${tag}`, size: 1, createdAt: AT, kind: 'agent' });
   await db.insert(s.memoryImports).values({ agent, owner: org, answer: '{}', imported: 1, refused: 0, createdAt: AT });
   await db.insert(s.memoryReads).values({ owner: org, agent, note, day: '2026-09-21', reads: 3, lastAt: AT });
+  const store = `store${tag}01`;
+  await db.insert(s.memoryStores).values({ id: store, owner: org, name: 'Handbook', slug: `handbook-${tag.toLowerCase()}`, createdAt: AT, createdBy: SHARED });
+  await db.insert(s.memoryStoreAgents).values({ store, agent, createdAt: AT, createdBy: SHARED });
 }
 
 export async function seedOrganizations(db: Database): Promise<void> {
