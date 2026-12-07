@@ -37,6 +37,8 @@ import { SkillSourcesPage } from './skills/SkillSources.js';
 import { CopySkillsPage } from './skills/CopySkills.js';
 import { NewSkillSourcePage } from './skills/NewSkillSource.js';
 import { OrgMemoryPage } from './memory/OrgMemory.js';
+import { NewStoreNote } from './memory/NewStoreNote.js';
+import { StorePage } from './memory/StorePage.js';
 
 interface PageProps {
   selection: Selection;
@@ -79,15 +81,20 @@ function skillsPage(selection: Selection): ReactNode {
   return selection.kind === 'org-skill-sources' ? <SkillSourcesPage /> : null;
 }
 
+function memoryPage(selection: Selection): ReactNode {
+  if (selection.kind === 'org-memory') return <OrgMemoryPage />;
+  if (selection.kind === 'org-memory-store') return <StorePage key={selection.id} id={selection.id} file={selection.file} />;
+  return selection.kind === 'org-memory-note-new' ? <NewStoreNote id={selection.id} /> : null;
+}
+
 function connectorsPage(selection: Selection): ReactNode {
   if (selection.kind === 'org-connectors') return <OrgConnectorList />;
   return selection.kind === 'org-connector' ? <OrgConnectorPage id={selection.id} tab={selection.tab} agent={selection.agent} /> : null;
 }
 
 function organizationPage({ selection, narrow }: PageProps): ReactNode {
-  const page = chatPage(selection) ?? skillsPage(selection) ?? connectorsPage(selection) ?? modelsPage(selection, narrow);
+  const page = chatPage(selection) ?? skillsPage(selection) ?? memoryPage(selection) ?? connectorsPage(selection) ?? modelsPage(selection, narrow);
   if (page !== null) return page;
-  if (selection.kind === 'org-memory') return <OrgMemoryPage />;
   if (selection.kind === 'settings') return <Settings />;
   if (selection.kind !== 'organization' && selection.kind !== 'members') return null;
   return narrow ? <OrganizationRoot /> : <Organization />;

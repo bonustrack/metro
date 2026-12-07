@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { isStaleNote, saveMemoryNote, type MemoryNoteDetail } from '@metro-labs/client/api/agent-memory';
+import { isStaleNote, type MemoryNoteDetail } from '@metro-labs/client/api/agent-memory';
+import { placeCalls, type MemoryPlace } from '../../lib/memory-place.js';
 import { refreshMemory } from '../../lib/memory-queries.js';
 import { queryError } from '../../lib/queries.js';
 
@@ -32,7 +33,7 @@ interface Outcome {
 
 const IDLE: Outcome = { busy: false, error: null, conflict: false };
 
-export function useNoteEdit(agent: string, detail: MemoryNoteDetail | undefined): NoteEdit {
+export function useNoteEdit(place: MemoryPlace, detail: MemoryNoteDetail | undefined): NoteEdit {
   const client = useQueryClient();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [outcome, setOutcome] = useState<Outcome>(IDLE);
@@ -43,7 +44,7 @@ export function useNoteEdit(agent: string, detail: MemoryNoteDetail | undefined)
   const save = (): void => {
     if (draft === null || detail === undefined || outcome.busy) return;
     setOutcome({ ...IDLE, busy: true });
-    saveMemoryNote(agent, detail.note.id, draft.base, draft.text)
+    placeCalls(place).save(detail.note.id, draft.base, draft.text)
       .then(() => refreshMemory(client))
       .then(finish)
       .catch((err: unknown) => {

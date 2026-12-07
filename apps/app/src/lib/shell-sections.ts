@@ -40,6 +40,8 @@ const SECTION_OF: Partial<Record<Kind, ShellSectionId>> = {
   'org-skill-source-new': 'skills',
   'org-skills-copy': 'skills',
   'org-memory': 'memory',
+  'org-memory-store': 'memory',
+  'org-memory-note-new': 'memory',
   'org-models': 'models',
   'org-route': 'models',
   'org-usage': 'models',
@@ -85,7 +87,9 @@ const BACK_TO: Partial<Record<Kind, Selection>> = {
   settings: MENU,
 };
 
-const drawsOwnBack = (selection: Selection): boolean => isPhonePane(selection) || isAdminSelection(selection) || selection.kind === 'org-skill-revision' || selection.kind === 'chat';
+const OWN_BACK = new Set<Kind>(['org-skill-revision', 'org-memory-store', 'org-memory-note-new', 'chat']);
+
+const drawsOwnBack = (selection: Selection): boolean => isPhonePane(selection) || isAdminSelection(selection) || OWN_BACK.has(selection.kind);
 
 export function phoneBackOf(selection: Selection): Selection | null {
   if (drawsOwnBack(selection)) return null;
