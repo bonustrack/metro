@@ -1,0 +1,222 @@
+# Roles and access (plan, 2026-12-08)
+
+An admin creates roles, puts members in them, and allows each connector, skill, memory collection
+and the gateway for chosen roles or members. What a member is allowed decides three things: what
+they see on metro.box, what an agent does for them in a chat on metro.box, and what they reach from
+their own tools (Claude Code, claude.ai, Cursor, ChatGPT) when they sign in to Metro as themselves.
+Admins are allowed everything, always. Only admins change roles and grants. The plan ships in five
+steps; only the last needs a box release.
+
+## What Less asked (2026-12-08)
+
+"I want the ability to create roles, add members in roles. And have the ability to allow a skill,
+memory, gateway, connector for specific role(s) or member(s). Only admin can edit permissions.
+Admins should have access to all by default."
+
+## Decisions (Less, 2026-12-08)
+
+1. **A grant decides three things**: what the member sees on metro.box, what an agent does for them
+   in a web chat, and their own access from their tools.
+2. **Existing items start allowed for Everyone**, a built-in role holding every member, so nothing
+   changes on deploy. Admins then narrow item by item.
+3. **A new connector, skill or memory collection starts allowed for admins only.** The admin picks
+   roles or members (or Everyone) on its page.
+4. **The gateway is one switch**: allowed people use the organization's models from their own tools
+   and pick a model in a chat; others still chat with the agent on its usual model, with no gateway
+   key and no model choice.
+5. **A member's own Ask is approved by that member** (admins can answer too), like Claude Code's own
+   permission prompt.
+
+## What this starts from (read in the code, 2026-12-08)
+
+- **Two roles only**: `memberships.role` is `admin` or `member` (`apps/api/src/db/schema.ts`). The
+  access token carries `role` and lives 10 minutes, so a change shows at the next refresh. There is
+  no shared admin check on api.metro.box: each module tests `session.role !== 'admin'` itself.
+- **Members see everything**: every member read answers every item of the organization. Connectors
+  (list, one, tools, activity), skills (list, one, files, usage, an agent's skills), memory (every
+  collection and note, an agent's memory, usage) and the Gateway reads (`GET /api/models…`) have no
+  per-item filter. Writes are admin-only (an agent's rename and picture, and removing a box's row,
+  are open to members, which this plan does not change).
+- **Items are given to agents only**: `connector_agents` (a policy per assignment, the stricter of
+  it and the connector's own wins), `skill_agents` (on or off), `memory_store_agents` (a policy),
+  `model_routes` (one route per agent, else the organization's default). The page's Agents section
+  of each item (`ConnectorAgents`, `SkillAgents`, `StoreAgents`, the Default route's Agents) is the
+  model for a People section.
+- **mcp.metro.box and gateway.metro.box only know agents**: every identity is an agent's (its box
+  MCP token or an access key of an agent). `mcp_approvals.agent`, `agent_tokens.agent` and
+  `memory_reads.agent` are NOT NULL with a foreign key; `mcp_calls.agent`, `model_calls.agent`,
+  `skill_uses.agent` and `push_outbox.agent` are NOT NULL without one. `memory_revisions` already
+  records a person (`kind` `person`, `created_by`).
+- **Sign in with Metro is for admins and agents**: only an admin may allow a sign-in, and it always
+  becomes an access key of the agent the admin picks (scopes `connectors`, `memory`; never
+  `gateway`).
+- **Chats already tell mcp.metro.box who asks**: for a chat's `tool_call` the daemon adds
+  `_meta['box.metro/chat'].users` (the people whose messages the turn answers,
+  `apps/daemon/src/mcp/tool-dispatch.ts`), which mcp.metro.box reads only for a box identity and
+  uses only to pick who gets the phone notification. `tool_search`, `skill`, `memory` and the
+  gateway relay carry no asker. Any member may chat with any agent that has a server.
+
+## Words
+
+- **Role**: a named group of members of one organization, made by an admin. A member is in zero,
+  one or many roles.
+- **Everyone**: a built-in role of every organization that holds every member. It cannot be renamed,
+  deleted, or given members by hand.
+- **Admin**: the membership role, as today. An admin is allowed every item, always, without a grant.
+- **Item**: a connector, a skill, a memory collection (an agent's own included), or the gateway.
+- **Grant**: one item allowed for one role or one member. A connector or a memory collection grant
+  carries a policy (Read, Write, Delete with Allow, Ask, Block, the words agents use); a skill or
+  gateway grant is on or off.
+
+## The rules
+
+- **A member is allowed an item** when it is granted to Everyone, to a role they are in, or to them.
+- **Several grants of one item**: per group (Read, Write, Delete, and a tool's own rule), the most
+  open wins (Allow, then Ask, then Block). Then the item's own organization rule applies as for
+  agents: the stricter wins.
+- **Only admins** create, rename and delete roles, add and remove their members, and change grants.
+  A member sees the names of the roles they are in on the members list; an item's People section
+  shows to admins only.
+- **A role deleted** takes its grants with it; **a member removed** from the organization loses
+  their roles, their own grants and their own keys at once.
+- **Agents are unchanged**: every member still sees every agent and may chat with any agent that
+  has a server. Who sees which agent is a later question.
+- **An agent moved to another organization**: its own collection moves (as today) and loses its
+  grants, so the new organization's admins only have it until they share it.
+- **An item a member is not allowed is a 404** on every route, the same answer as an item that does
+  not exist.
+
+## Data (api.metro.box migrates)
+
+- `roles`: `role_` and a ULID (the account ids rule, `db/account-ids.ts`), `owner` (cascades with
+  the organization), `name` (1 to 64 characters, unique per organization without case), `builtin`
+  (`everyone` or null; one Everyone per organization), `created_by`, `created_at`, `updated_at`.
+- `role_members`: `role` (cascades), `membership` (cascades with `memberships`), `added_by`,
+  `added_at`; primary key `(role, membership)`. Everyone has no rows.
+- `item_grants`: `id`, `owner` (cascades), exactly one of `connector`, `skill`, `store` (each a
+  foreign key that cascades with its item) or `gateway` (true), exactly one of `role` (cascades)
+  or `member` (a membership, cascades), `policy` (JSON text, connectors and collections only),
+  `created_by`, `created_at`. Check constraints hold the two "exactly one" rules; partial unique
+  indexes allow one grant per item and subject.
+- **Backfill** (decision 2): an Everyone role for every organization, and a grant to Everyone with
+  policy `{}` (allow) for every connector, skill and memory collection, and for the gateway. A new
+  organization gets its Everyone role in the transaction that creates it, and no grant.
+- **People in the logs** (step 3, a migration alone, because mcp.metro.box and gateway.metro.box run
+  no migration and must not name a column before it exists): `agent` becomes nullable on
+  `mcp_approvals`, `mcp_calls`, `model_calls`, `skill_uses` and `push_outbox`, each gains
+  `user_id` (no foreign key, like `agent` on the logs), and a check keeps exactly one of the two
+  (`push_outbox`: at least one). The pending index of `mcp_approvals` names both.
+- `member_tokens`: a member's own keys: `id`, `owner`, `membership` (cascades, so a removed member's
+  keys go), `label`, `token_hash` (SHA-256, unique), `scopes` (`connectors`, `memory`, `gateway`),
+  `created_at`, `last_used_at`, `revoked_at`; 10 live keys per member. Same `mcp_` shape as
+  `MCP_TOKEN_RE`.
+- **Organization deletion**: every new table cascades from `organizations`.
+
+## Step 1: roles and grants, editing only
+
+Nothing is enforced yet, so nothing changes for anyone; admins can set things up first.
+
+- **api.metro.box**: `GET /api/roles` (members), `POST /api/roles {name}`, `PATCH /api/roles/<id>
+  {name}`, `DELETE /api/roles/<id>`, `PUT` and `DELETE /api/roles/<id>/members/<membership>`
+  (admins). `GET /api/<kind>/<id>/grants` and `PUT`, `DELETE …/grants/<subject>` on connectors,
+  skills and collections, and `/api/models/grants` for the gateway (admins; a subject is a role id
+  or a membership id). One shared `requireAdmin` for these routes.
+- **The page**:
+  - Organization gets **Roles** next to the members: the roles with their member count, New role,
+    a role's page listing its members with Add and Remove, Rename and Delete (a typed confirm that
+    names the grants that go). A member row shows its roles.
+  - Each connector, skill, memory collection and the Gateway page get a **People** section under
+    Agents (admins only), built like the Agents section: Everyone first, then roles, then members,
+    each with Read, Write and Delete controls for connectors and collections and a switch for
+    skills and the gateway, and Add a role or a member.
+  - A new item's create flow ends on its page with Admins only and the People section open.
+
+## Step 2: what a member sees
+
+- **Every member read is filtered** on api.metro.box: connectors (list, one, tools, activity and its
+  stats, whose rows and counts on other connectors are dropped), skills (list, one, files,
+  revisions, usage, an agent's skills), memory (collections, notes, versions, usage, an agent's own
+  memory, Most read), and the Gateway (`GET /api/models…`: a member without the gateway grant gets a
+  403 with one sentence, and the page says "The gateway is not shared with you. An admin can allow
+  it.").
+- **Agent pages follow**: an agent's Connectors tab lists only connectors the member is allowed, its
+  Memory tab shows its own notes only with a grant on its own collection, its Skills only allowed
+  skills, its Gateway card only with the gateway grant.
+- **Approvals of an agent without a server** (on api.metro.box) show only to members allowed the
+  connector or collection, and to admins. A box's approvals follow in step 5 (the box holds them).
+- **The page**: hidden items are simply absent; an empty list says one sentence ("Nothing is shared
+  with you here yet. An admin can share it."), never an error.
+
+## Step 3: people in the logs
+
+The migration of People in the logs and `member_tokens`, alone, before any code names them.
+
+## Step 4: a member's own access
+
+- **Their own keys**: a new **Your access** page (from the account menu) lists the member's keys, makes
+  one (label, then Connectors, Memory and, only with the gateway grant, Gateway), shows it once with
+  the Claude Code command and the Anthropic SDK snippet, and revokes. Admins see and revoke any
+  member's keys from the member's row.
+- **Sign in with Metro as yourself**: the consent page (`AppConnectPage.tsx`) offers **Yourself** to
+  every member, first and chosen by default, and an agent to admins, as today. Allowing for yourself
+  needs no admin and makes a member key (`connectors` and `memory`; `gateway` never through OAuth,
+  as for agents).
+- **mcp.metro.box** accepts a member key: the identity is `{owner, membership, user, tokenId,
+  scopes}`, its grants read from Postgres on every call.
+  - `tool_search`, `tool_call` and `list_connectors` cover the connectors the member is allowed,
+    with their merged policy and the connector's own rule.
+  - `skill` and `skill_file` cover allowed skills.
+  - `memory` shows allowed collections at `/memories/collections/<slug>/` (a member has no own
+    memory; `/memories` lists the collections). Writes record `kind` `person` and the user.
+  - **Ask** waits on metro.box at `#/<org>/access/approvals/<id>` (`access` becomes a reserved
+    segment, like `activity`), answered by that member or an admin (decision 5); the member's phone
+    gets the notification.
+  - Calls log `user_id` in `mcp_calls`; the Activity feed names the person with "own access".
+- **gateway.metro.box** accepts a member key with the gateway scope while the member still has the
+  gateway grant (checked on every request; an admin always has it), runs the organization's default
+  route as model `metro` or `metro-workers`, and logs `user_id` in `model_calls`.
+
+## Step 5: what an agent does in a member's chat
+
+- **mcp.metro.box applies the askers' grants** to a box identity whose call names chat askers: an
+  item is usable only when every asker of the turn is allowed it (an admin asker restricts nothing),
+  and the policy is the strictest of the askers', then the agent's assignment, then the item's own
+  rule. A call from the agent's own session (no askers) is unchanged.
+- **Today's boxes already send askers on `tool_call`**, so connector calls are guarded from the
+  server deploy on. **One box release** sends them on `tool_search`, `skill`, `skill_file` and
+  `memory`, and on the gateway relay for a chat (`x-metro-chat-users`), so a member without the
+  gateway grant cannot pick a model; it also takes each mcp.metro.box approval's audience from the
+  server (askers in a chat, else the members allowed the item), and checks that a chat's permission
+  prompt is answered by its asker (today anyone with a ticket for the chat can answer it).
+- **The agent's own memory in a chat**: the agent keeps reading its own memory in every chat (it is
+  what the agent knows). The grant on its own collection decides who reads the notes on the page
+  and from their own tools, not what the agent may say. The page says so on that collection's
+  People section.
+
+## Security
+
+- **A grant in a chat is a guard, not a sandbox.** The chat runs as the agent, which holds the
+  agent's whole access (its key is in the session's environment). Grants keep a working agent within
+  what the asker may use; only an agent's own assignments bound what a compromised agent can reach.
+  The page says this where it matters.
+- **404 for anything not allowed**, on every read, so a member cannot learn that an item exists.
+- **Grants are read from Postgres on every call** by mcp.metro.box and gateway.metro.box, never from
+  a cache that could serve a removed grant. A removed member's keys stop at once.
+- **Admin checks** go through one shared `requireAdmin` on api.metro.box for every new route.
+- **Member keys** are stored as SHA-256 only and shown once, like access keys.
+
+## Steps
+
+1. **Roles and grants, editing only** (api with its migration, page). Nothing is enforced.
+2. **What a member sees** (api, page).
+3. **People in the logs** (api migration only).
+4. **A member's own access** (api, mcp, gateway, page).
+5. **What an agent does in a member's chat** (mcp and gateway first, then one box release).
+
+Each step ships alone and changes nothing for admins.
+
+## Later
+
+- Who sees which agent, and who may chat with it, by role.
+- Counting a member's memory reads (`memory_reads` is keyed by agent).
+- A route of models per role (decision 4 keeps one switch).
