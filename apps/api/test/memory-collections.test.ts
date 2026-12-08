@@ -129,7 +129,6 @@ describe("an agent's own collection", () => {
     expect(kept).toMatchObject({ ownAgent: null, notes: 2 });
     expect(kept?.agents.map((row) => [row.agent, row.own])).toEqual([[OTHER_AGENT, false]]);
     expect(await pathsAt(OWN_NOTES)).toEqual(['MEMORY.md', 'people/less.md']);
-    expect((await t.held.client.query<{ agent: string | null }>('SELECT DISTINCT agent FROM memory_notes WHERE store = $1', [AGENT])).rows).toEqual([{ agent: null }]);
     expect((await t.call('DELETE', OWN)).status).toBe(200);
     expect((await t.held.client.query('SELECT 1 FROM memory_notes WHERE store = $1', [AGENT])).rows).toEqual([]);
   });

@@ -431,8 +431,11 @@ Only step 4 is a box release, since forwarding, the runner's prompt and the rout
    leaves it null and the trigger does nothing; the column, its indexes and the trigger stay, so
    the api of step 5b still writes during the deploy. The organization's Notes total counts every
    collection, as Reads and Writes already did, while each agent's row still counts only its own.
-   7b, one deploy later: a migration drops the column (its two indexes go with it), the trigger
-   and its function, and the check becomes `store IS NOT NULL`.
+   7b, one deploy later: migration `0050_drop_memory_notes_agent` (journal `when` 1797264000000)
+   drops the trigger and its function, the check, then the column (its foreign key and two indexes
+   go with it), and sets `store` `NOT NULL`. The collections check went with it: run on
+   2026-12-08, it found 7 agents and 1,380 live own notes, none under `collections/` and none that
+   would not open.
 
 ## What step 1 built, and where it differs (2026-12-06)
 
@@ -848,10 +851,9 @@ Built as the doc says, with these facts and differences:
 - **Step 6**: the signed box routes `sync`, `write`, `edit`, `delete` and `move` answer 404
   (`sync.ts`, `agent-write.ts` deleted), `MEMORY-COPY.md` is gone (every box gets `MEMORY.md`),
   and so are core's `memory-set` and the `syncBytes` limit.
-- **The check**: `bun --filter @metro-labs/api memory:collections-check` prints, per agent, the
-  live own notes under `collections/` and the notes that would not open, counts only. It ships in
-  the same release, so it runs right after the api deploy; an own note found there stays on the
-  page, and an admin renames it there.
+- **The check**: `bun --filter @metro-labs/api memory:collections-check` printed, per agent, the
+  live own notes under `collections/` and the notes that would not open, counts only. It shipped in
+  the same release and ran right after the api deploy (nothing found); step 7b removed it.
 - **Not here**: the api does not reserve `collections/` for page writes (only mcp.metro.box does,
   as it did `shared`).
 - **Tests**: `apps/api/test/memory-collections-migration.test.ts` (real seals and path hashes still

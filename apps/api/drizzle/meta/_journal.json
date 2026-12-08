@@ -351,6 +351,13 @@
       "when": 1797177600000,
       "tag": "0049_memory_collections",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797264000000,
+      "tag": "0050_drop_memory_notes_agent",
+      "breakpoints": true
     }
   ]
 }
