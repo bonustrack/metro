@@ -169,7 +169,7 @@ describe('sealing', () => {
     expect((await t.signed('import', { notes: [{ path: 'people/less.md', text: 'Less likes plain words.' }] }, other)).status).toBe(200);
     const dump = JSON.stringify((await t.held.client.query('SELECT * FROM memory_notes')).rows) + JSON.stringify((await t.held.client.query('SELECT * FROM memory_revisions')).rows) + JSON.stringify((await t.held.client.query('SELECT * FROM memory_imports')).rows);
     for (const clear of ['people', 'less.md', 'MEMORY', 'Less likes', 'Index']) expect(dump).not.toContain(clear);
-    const hashes = (await t.held.client.query<{ path_hash: string }>("SELECT path_hash FROM memory_notes ORDER BY agent")).rows.map((row) => row.path_hash);
+    const hashes = (await t.held.client.query<{ path_hash: string }>("SELECT path_hash FROM memory_notes ORDER BY store")).rows.map((row) => row.path_hash);
     expect(new Set(hashes).size).toBe(hashes.length);
     t.deps.seal = () => null;
     expect((await t.call('GET', memoryBase())).status).toBe(503);

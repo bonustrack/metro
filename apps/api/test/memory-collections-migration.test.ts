@@ -58,7 +58,8 @@ test('0049 makes one collection per agent of an organization, given to it, moves
     await seedNote(client, ORG, 'agent000001', 'note0000001', 'MEMORY.md', 'index of Tony');
     await seedNote(client, ORG, 'agent000001', 'note0000002', 'people/less.md', 'Less writes in plain words');
     await client.query("INSERT INTO memory_notes (id, owner, store, path_hash, path, revision, size, seq, updated_at, updated_kind) VALUES ('note0000003', $1, 'store000001', 'hash-s', 'v1.x', 1, 3, nextval('memory_notes_seq'), 1, 'agent')", [ORG]);
-    await migrate(db, { migrationsFolder: DIR });
+    through(before, 49);
+    await migrate(db, { migrationsFolder: before });
 
     const stores = (await client.query<{ id: string; owner: string; name: string; slug: string; created_by: string }>('SELECT id, owner, name, slug, created_by FROM memory_stores ORDER BY id')).rows;
     expect(stores.map(({ id, owner, name, slug, created_by }) => [id, owner, name, slug, created_by])).toEqual([
