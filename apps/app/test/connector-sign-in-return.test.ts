@@ -36,6 +36,7 @@ mock.module('./src/components/connectors/ConnectorMenu.js', () => ({ ConnectorMe
 mock.module('./src/components/connectors/ConnectorSummary.js', () => ({ ConnectorSummary: seen('ConnectorSummary') }));
 mock.module('./src/components/connectors/ConnectorSettings.js', () => ({ ConnectorSettings: seen('ConnectorSettings') }));
 mock.module('./src/components/connectors/ToolExplorer.js', () => ({ ToolExplorer: seen('ToolExplorer') }));
+mock.module('./src/components/people/People.js', () => ({ People: seen('People') }));
 mock.module('./src/components/ui/ErrorState.js', () => ({ ErrorState: seen('ErrorState') }));
 mock.module('./src/components/ui/Group.js', () => ({ Groups: wrap }));
 mock.module('./src/components/ui/PageHeader.js', () => ({ PageHeader: seen('PageHeader') }));

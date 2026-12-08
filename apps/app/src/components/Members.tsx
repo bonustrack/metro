@@ -5,6 +5,7 @@ import { Button } from '@stage-labs/kit/react-native/button';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { inviteMember, removeMember, setMemberRole, type Member, type Organization, type Role } from '@metro-labs/client/api/organization';
+import type { OrgRole } from '@metro-labs/client/api/roles';
 import { AgentAvatar } from './AgentAvatar.js';
 import { Choice } from './Choice.js';
 import type { MenuItem } from './Dropdown.js';
@@ -18,6 +19,8 @@ import { Item } from './ui/Item.js';
 import { RowsSkeleton, SkeletonBlock } from './ui/RowsSkeleton.js';
 import { ValueMenu } from './ValueMenu.js';
 import { organizationKey, queryError, useOrganizationQuery } from '../lib/queries.js';
+import { memberRoles, memberRolesLine } from '../lib/people.js';
+import { refreshGrants, rolesKey, useRolesQuery } from '../lib/people-queries.js';
 import { providerWords, useSignInOptions } from '../lib/sign-in-options.js';
 import { AVATAR_SIZE, ICON_SIZE } from './ui/sizes.js';
 
@@ -30,7 +33,7 @@ const ROLE_WORD: Record<Role, string> = { admin: 'Admin', member: 'Member' };
 function useRun(onError: (text: string) => void, failure: string): (work: Promise<void>) => void {
   const client = useQueryClient();
   return (work) => {
-    work.then(() => client.invalidateQueries({ queryKey: organizationKey() })).catch((err: unknown) => { onError(queryError(err, failure)); });
+    work.then(() => Promise.all([client.invalidateQueries({ queryKey: organizationKey() }), client.invalidateQueries({ queryKey: rolesKey() }), refreshGrants(client)])).catch((err: unknown) => { onError(queryError(err, failure)); });
   };
 }
 
@@ -43,20 +46,21 @@ function RoleMenu({ member, self, onError }: { member: Member; self: boolean; on
   return <ValueMenu items={items} label={`Role of ${member.email ?? member.userId}`} value={ROLE_WORD[member.role]} />;
 }
 
-function MemberRow({ member, org, onError }: { member: Member; org: Organization; onError: (text: string) => void }): ReactNode {
+function MemberRow({ member, org, roles, onError }: { member: Member; org: Organization; roles: readonly OrgRole[]; onError: (text: string) => void }): ReactNode {
   const self = member.userId === org.self;
   const email = member.email ?? member.userId;
   const subtitle = [member.name === null ? null : email, self ? 'you' : null].filter((part): part is string => part !== null).join(' · ');
   return (
-    <Item title={member.name ?? email} subtitle={subtitle === '' ? undefined : subtitle} leading={<AgentAvatar seed={member.userId} src={member.picture} size={AVATAR_SIZE.row} />}
+    <Item title={member.name ?? email} subtitle={subtitle === '' ? undefined : subtitle} detail={memberRolesLine(memberRoles(roles, member.membershipId))} leading={<AgentAvatar seed={member.userId} src={member.picture} size={AVATAR_SIZE.row} />}
       value={org.role === 'admin' ? undefined : ROLE_WORD[member.role]} trailing={org.role === 'admin' ? <RoleMenu member={member} self={self} onError={onError} /> : undefined} />
   );
 }
 
 export function MembersGroups(): ReactNode {
   const { data, error, refetch } = useOrganizationQuery();
+  const roles = useRolesQuery();
   const [failed, setFailed] = useState<string | null>(null);
-  if (data === undefined)
+  if (data === undefined || (roles.data === undefined && roles.error === null))
     return (
       <Group label="Members">
         {error === null ? <RowsSkeleton rows={3} /> : <ErrorState title="Could not read the members" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />}
@@ -64,7 +68,7 @@ export function MembersGroups(): ReactNode {
     );
   return (
     <Group label="Members" note={ADD_ROLES_NOTE} error={failed}>
-      {data.members.map((m) => <MemberRow key={m.membershipId} member={m} org={data} onError={setFailed} />)}
+      {data.members.map((m) => <MemberRow key={m.membershipId} member={m} org={data} roles={roles.data ?? []} onError={setFailed} />)}
     </Group>
   );
 }

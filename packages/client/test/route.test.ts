@@ -302,6 +302,17 @@ describe('pages that replaced dialogs have their own addresses', () => {
     routeSelection('#/settings');
   });
 
+  test('a role has its page under the organization, and only a role id opens it', () => {
+    storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
+    const id = 'role_01JSALES0000000000000000AB';
+    const page: Selection = { kind: 'org-role', id };
+    expect(routeHash(page)).toBe(`#/stage-labs/organization/roles/${id}`);
+    for (const hash of [`#/stage-labs/organization/roles/${id}`, `#/${TEST_ORGANIZATION}/organization/roles/${id}`, `#/organization/roles/${id}`]) expect(routeSelection(hash)).toEqual(page);
+    for (const bad of ['organization/roles', `organization/roles/${id}/`, `organization/roles/${id.toLowerCase()}`, 'organization/roles/role_short', `organization/roles/${agent}`, `organization/role/${id}`])
+      expect(routeSelection(`#/stage-labs/${bad}`).kind).toBe('none');
+    routeSelection('#/settings');
+  });
+
   test('an app sign-in opens with or without an organization in the address', () => {
     expect(routeSelection('#/connect/grant000001')).toEqual({ kind: 'app-connect', grant: 'grant000001' });
     expect(routeSelection('#/stage-labs/connect/grant000001')).toEqual({ kind: 'app-connect', grant: 'grant000001' });

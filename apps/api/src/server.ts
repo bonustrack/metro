@@ -87,6 +87,7 @@ import { handleAgentChatsRequest, type AgentChatsDeps } from './chats/agent-api.
 import { handleSkillsApiRequest, type SkillsApiDeps } from './skills/api.js';
 import { startSkillsLoop } from './skills/loop.js';
 import { handleMemoryApiRequest, type MemoryApiDeps } from './memory/api.js';
+import { handleRolesApiRequest, type RolesApiDeps } from './roles/api.js';
 import { handleAgentMemoryRequest, type AgentMemoryDeps } from './memory/agent-api.js';
 import { moveAgentMemory } from './memory/move.js';
 
@@ -254,6 +255,7 @@ const skillsApi: SkillsApiDeps = {
 };
 
 const memoryApi: MemoryApiDeps = { keys, db: getDb, seal: () => connectorsSetup.key, now: () => Date.now() };
+const rolesApi: RolesApiDeps = { keys, db: getDb, now: () => Date.now() };
 
 const agentMemoryApi: AgentMemoryDeps = {
   ...memoryApi,
@@ -308,6 +310,7 @@ const HANDLERS: ((req: IncomingMessage, res: ServerResponse) => boolean)[] = [
   (req, res) => handleSkillsApiRequest(req, res, skillsApi),
   (req, res) => handleAgentMemoryRequest(req, res, agentMemoryApi),
   (req, res) => handleMemoryApiRequest(req, res, memoryApi),
+  (req, res) => handleRolesApiRequest(req, res, rolesApi),
   (req, res) => handleRemoteAgentsRequest(req, res, remoteAgentsApi),
   (req, res) => handleOauthGrantsRequest(req, res, remoteAgentsApi),
   (req, res) => handlePushDevicesRequest(req, res, pushDevicesApi),

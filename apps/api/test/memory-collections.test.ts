@@ -140,7 +140,10 @@ describe("an agent's own collection", () => {
     const handbook = field<StoreView>((await t.call('POST', BASE, { name: 'Handbook' })).body, 'store');
     await t.call('PUT', `${BASE}/${handbook.id}/agents/${AGENT}`, {});
     expect((await t.call('POST', BASE, { name: 'agent000001' }, ADMIN, TEST_STRANGER)).status).toBe(200);
+    await t.held.client.query("INSERT INTO roles (id, owner, name, builtin, created_at, updated_at) VALUES ('role_00000000000000000000000001', $1, 'Everyone', 'everyone', 1, 1)", [TEST_OWNER]);
+    await t.held.client.query("INSERT INTO item_grants (id, owner, store, role, policy, created_at) VALUES ('grant000001', $1, $2, 'role_00000000000000000000000001', '{}', 1)", [TEST_OWNER, AGENT]);
     await t.held.db.transaction((tx) => moveAgentRows(tx, AGENT, TEST_OWNER, TEST_STRANGER, (inner, id, from, to) => moveAgentMemory(inner, t.seal, id, from, to)));
+    expect((await t.held.client.query('SELECT 1 FROM item_grants WHERE store = $1', [AGENT])).rows).toEqual([]);
 
     expect(await storeIn(AGENT)).toBeUndefined();
     expect((await storeIn(handbook.id))?.agents).toEqual([]);

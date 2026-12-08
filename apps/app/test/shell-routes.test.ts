@@ -212,6 +212,14 @@ describe('setup flows and an approval open full screen, like the launch', () => 
     expect(phoneBackOf({ kind: 'org-model-sign-in', id: AGENT })).toEqual({ kind: 'org-model', id: AGENT });
     expect(phoneBackOf({ kind: 'org-aws' })).toEqual({ kind: 'organization' });
   });
+
+  test('a role page lives in the shell under Organization, and a phone goes back there', () => {
+    const page: Selection = { kind: 'org-role', id: 'role_01JSALES0000000000000000AB' };
+    expect(shellSectionOf(page)).toBe('organization');
+    expect(isFocusPage(page)).toBe(false);
+    expect(phoneBackOf(page)).toEqual({ kind: 'organization' });
+    expect(phoneBackLabel({ kind: 'organization' }, [])).toBe('Organization');
+  });
 });
 
 describe('the organization skills are a section of their own', () => {

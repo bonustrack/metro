@@ -49,6 +49,7 @@ const SECTION_OF: Partial<Record<Kind, ShellSectionId>> = {
   'org-model-add': 'models',
   'org-model-sign-in': 'models',
   'org-aws': 'organization',
+  'org-role': 'organization',
   'app-connect': 'agents',
   'chat-home': 'chats',
   'chat-new': 'chats',

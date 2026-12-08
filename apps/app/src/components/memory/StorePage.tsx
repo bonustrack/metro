@@ -23,6 +23,7 @@ import { MemoryNotePage } from './MemoryNotePage.js';
 import { DeletedGroup, UsageLine } from './MovedMemory.js';
 import { storeCrumbs } from './NoteFrame.js';
 import { StoreAgents } from './StoreAgents.js';
+import { People } from '../people/People.js';
 import { StoreFormModal } from './StoreForm.js';
 import { StoreFailed, StoreGone, useStoreState, type StoreState } from './StoreState.js';
 import { liveFiles } from '../../lib/agent-memory.js';
@@ -119,6 +120,7 @@ function StoreView({ store, list, path, stores, servers }: ViewProps): ReactNode
       </Column>
       <Notes store={store} list={list} path={path} hrefOf={hrefOf} admin={admin} />
       {root ? <StoreAgents store={store} stores={stores} admin={admin} /> : null}
+      {root && admin ? <People item={{ kind: 'memory', id: store.id }} name={store.name} /> : null}
       {root ? <DeletedGroup notes={list.notes} hrefOf={hrefOf} shared /> : null}
       {root ? <UsageLine usage={list.usage} /> : null}
     </Groups>

@@ -17,6 +17,7 @@ import { ConnectorMenu } from './connectors/ConnectorMenu.js';
 import { ConnectorSummary } from './connectors/ConnectorSummary.js';
 import { ConnectorSettings } from './connectors/ConnectorSettings.js';
 import { ToolExplorer, type NamedPolicy } from './connectors/ToolExplorer.js';
+import { People } from './people/People.js';
 import { ErrorState } from './ui/ErrorState.js';
 import { Groups } from './ui/Group.js';
 import { PageHeader } from './ui/PageHeader.js';
@@ -112,6 +113,7 @@ function TabbedPage({ connector, admin, tab = 'tools', outcome }: { connector: O
       <Notes outcome={outcome} />
       {tab === 'tools' ? <OrganizationTools connector={connector} admin={admin} /> : null}
       {tab === 'agents' ? <ConnectorAgents connector={connector} admin={admin} /> : null}
+      {tab === 'agents' && admin ? <People item={{ kind: 'connector', id: connector.id }} name={connector.name} /> : null}
       {tab === 'settings' ? <ConnectorSettings connector={connector} admin={admin} /> : null}
       {adding.modal}
     </Groups>
