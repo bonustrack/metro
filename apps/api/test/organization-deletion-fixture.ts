@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { ensureOwnCollection } from '@metro-labs/connectors/db/memory-stores';
 import type { Database } from '../src/db/client.ts';
 import * as s from '../src/db/schema.ts';
 
@@ -45,6 +46,7 @@ async function people(db: Database): Promise<void> {
     { id: MOVED_AGENT, owner: ORG_KEPT, host: 'tony.tail0000.ts.net', name: 'Tony', addedAt: ISO, slug: 'tony' },
     { id: KEPT_AGENT, owner: ORG_KEPT, host: 'bea.tail0000.ts.net', name: 'Bea', addedAt: ISO, slug: 'bea' },
   ]);
+  for (const agent of [MOVED_AGENT, KEPT_AGENT]) await ensureOwnCollection(db, ORG_KEPT, agent, AT);
 }
 
 async function connectorRows(db: Database, { org, tag, agent }: Owner): Promise<void> {
@@ -101,7 +103,7 @@ async function contentRows(db: Database, { org, tag, agent }: Owner): Promise<vo
   await db.insert(s.skillAgents).values({ skill, agent, createdBy: SHARED, createdAt: AT });
   await db.insert(s.skillUses).values({ id: `use${tag}0001`, owner: org, agent, skill, skillName: `report-${tag.toLowerCase()}`, revision: 1, origin: 'box', by: 'model', at: AT });
   const note = `note${tag}01`;
-  await db.insert(s.memoryNotes).values({ id: note, owner: org, agent, pathHash: `path${tag}`, path: 'v1.sealed', revision: 1, size: 1, seq: 1, updatedAt: AT, updatedKind: 'agent' });
+  await db.insert(s.memoryNotes).values({ id: note, owner: org, store: agent, pathHash: `path${tag}`, path: 'v1.sealed', revision: 1, size: 1, seq: 1, updatedAt: AT, updatedKind: 'agent' });
   await db.insert(s.memoryRevisions).values({ note, revision: 1, content: 'v1.sealed', sha256: `sha${tag}`, size: 1, createdAt: AT, kind: 'agent' });
   await db.insert(s.memoryImports).values({ agent, owner: org, answer: '{}', imported: 1, refused: 0, createdAt: AT });
   await db.insert(s.memoryReads).values({ owner: org, agent, note, day: '2026-09-21', reads: 3, lastAt: AT });

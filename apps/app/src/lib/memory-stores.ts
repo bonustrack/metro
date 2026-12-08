@@ -77,7 +77,7 @@ export function storeChange(store: MemoryStore, form: StoreForm): MemoryStoreCha
 }
 
 export function deleteStoreLines(store: MemoryStore): string[] {
-  const notes = store.notes === 0 ? 'It has no note yet.' : `Its ${notesWords(store.notes)} go with it, with every version, and cannot be brought back.`;
+  const notes = store.notes === 0 ? 'It has no note yet.' : `Its ${notesWords(store.notes)} ${store.notes === 1 ? 'goes' : 'go'} with it, with every version, and cannot be brought back.`;
   const agents = store.agents.length === 0 ? null : `${store.agents.length === 1 ? 'The agent that has it loses' : `The ${agentsWords(store.agents.length)} that have it lose`} it at once.`;
   return [`This deletes “${store.name}” from the organization.`, notes, agents].filter((line) => line !== null);
 }

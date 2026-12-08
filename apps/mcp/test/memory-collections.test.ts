@@ -101,7 +101,7 @@ describe('paths and listings', () => {
     const stored = await held.db.select({ agent: memoryRevisions.agent, origin: memoryRevisions.origin, token: memoryRevisions.token, kind: memoryRevisions.kind }).from(memoryRevisions).innerJoin(memoryNotes, eq(memoryNotes.id, memoryRevisions.note)).where(eq(memoryNotes.store, HANDBOOK));
     expect(stored.length).toBe(5);
     expect(new Set(stored.map((row) => JSON.stringify(row)))).toEqual(new Set([JSON.stringify({ agent: REMOTE, origin: 'key', token: tokenId, kind: 'agent' })]));
-    expect((await held.db.select().from(memoryNotes).where(eq(memoryNotes.store, HANDBOOK))).every((row) => row.agent === null && row.owner === OWNER)).toBe(true);
+    expect((await held.db.select().from(memoryNotes).where(eq(memoryNotes.store, HANDBOOK))).every((row) => row.owner === OWNER)).toBe(true);
   });
 
   test('rename never moves a note into, out of or between stores, and /memories/collections itself cannot change', async () => {
@@ -141,8 +141,8 @@ describe("an agent's own collection", () => {
     expect(await ok(app, box.token, { command: 'view', path: '/memories/people/ana.md' })).toContain('     1\tAna runs support.');
     expect(await ok(app, box.token, { command: 'view', path: '/memories/collections' })).toBe('This agent has no collection besides its own. An admin of the organization gives collections to agents on metro.box.');
     expect(await ok(app, box.token, { command: 'view', path: '/memories' })).not.toContain('/memories/collections');
-    const rows = (await held.client.query<{ agent: string | null; store: string }>('SELECT agent, store FROM memory_notes ORDER BY seq')).rows;
-    expect(rows).toEqual([{ agent: BOX, store: BOX }, { agent: null, store: BOX }]);
+    const rows = (await held.client.query<{ store: string }>('SELECT store FROM memory_notes ORDER BY seq')).rows;
+    expect(rows).toEqual([{ store: BOX }, { store: BOX }]);
   });
 });
 

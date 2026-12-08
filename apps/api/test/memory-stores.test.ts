@@ -162,7 +162,7 @@ describe('the notes of a store', () => {
     expect((await t.call('GET', `${BASE}/${store.id}/notes`)).status).toBe(404);
   });
 
-  test("a store note never shows in an agent's own memory or the per-agent usage", async () => {
+  test("a store note never shows in an agent's own memory or the per-agent usage, and counts in the organization's total", async () => {
     expect((await t.signed('import', { notes: [{ path: 'MEMORY.md', text: '# Mine\n' }] })).status).toBe(200);
     const store = await make('Handbook');
     await t.call('PUT', `${BASE}/${store.id}/agents/${AGENT}`, {});
@@ -170,7 +170,8 @@ describe('the notes of a store', () => {
     expect(field<NoteRow[]>((await t.call('GET', `/api/agents/${AGENT}/memory`)).body, 'notes').map((row) => row.path)).toEqual(['MEMORY.md']);
     const usage = await t.call('GET', '/api/memory/usage?days=7');
     expect(field<{ id: string }[]>(usage.body, 'agents').map((row) => row.id).sort()).toEqual([AGENT, OTHER_AGENT]);
-    expect(field<number>(usage.body, 'notes')).toBe(1);
+    expect(field<{ id: string; notes: number }[]>(usage.body, 'agents').find((row) => row.id === AGENT)?.notes).toBe(1);
+    expect(field<number>(usage.body, 'notes')).toBe(2);
     expect(field<number>(usage.body, 'writes')).toBe(1);
   });
 

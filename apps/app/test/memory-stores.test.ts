@@ -77,6 +77,7 @@ describe('the words of a collection', () => {
     const two = store({ notes: 0, agents: [{ agent: EMMA, name: 'Emma', kind: 'box', policy: {}, own: false }, { agent: 'tony0000001', name: 'Tony', kind: 'remote', policy: {}, own: false }] });
     expect(deleteStoreLines(two).slice(1)).toEqual(['It has no note yet.', 'The 2 agents that have it lose it at once.']);
     expect(deleteStoreLines(store({ agents: [] }))).toHaveLength(2);
+    expect(deleteStoreLines(store({ notes: 1 }))[1]).toBe('Its 1 note goes with it, with every version, and cannot be brought back.');
   });
 
   test('an agent is named from the agent list, else from the store, else as removed', () => {

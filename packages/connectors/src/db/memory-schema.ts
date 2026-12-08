@@ -37,8 +37,7 @@ export const memoryNotes = pgTable(
   {
     id: text('id').primaryKey(),
     owner: text('owner').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
-    agent: text('agent').references(() => agents.id, { onDelete: 'set null' }),
-    store: text('store').references(() => memoryStores.id, { onDelete: 'cascade' }),
+    store: text('store').notNull().references(() => memoryStores.id, { onDelete: 'cascade' }),
     pathHash: text('path_hash').notNull(),
     path: text('path').notNull(),
     revision: integer('revision').notNull(),
@@ -50,8 +49,6 @@ export const memoryNotes = pgTable(
     updatedKind: text('updated_kind').$type<MemoryKind>().notNull(),
   },
   (t) => [
-    uniqueIndex('memory_notes_path_idx').on(t.agent, t.pathHash),
-    uniqueIndex('memory_notes_seq_idx').on(t.agent, t.seq),
     uniqueIndex('memory_notes_store_path_idx').on(t.store, t.pathHash),
     uniqueIndex('memory_notes_store_seq_idx').on(t.store, t.seq),
   ],
