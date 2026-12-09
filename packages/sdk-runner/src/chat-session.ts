@@ -4,30 +4,22 @@ import { query, type CanUseTool, type Query, type SDKMessage, type SDKUserMessag
 import { CHAT_ERROR_MAX, clip } from '@metro-labs/core/chat';
 import { approvalId, newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
-import { ChatAskers, type CallLine } from './chat-askers.js';
+import { ChatAskers } from './chat-askers.js';
 import { TurnInput } from './chat-input.js';
 import { ChatHeaders, type ChatChoice } from './chat-headers.js';
-import { covers, NO_ANSWER, outcomeOf, Reply, type Outcome, type Revision, type Tagged } from './chat-reply.js';
+import type { SessionLine } from './chat-lines.js';
+import { covers, NO_ANSWER, outcomeOf, Reply, type Outcome } from './chat-reply.js';
 import { turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
-import { skillLoader, type SkillLoader } from './chat-skill-load.js';
+import { personLoader, skillLoader, type SkillLoader } from './chat-skill-load.js';
 import { chatOptions, kept } from './chat-turn.js';
 import { SessionTimers, type SessionTiming } from './chat-timers.js';
-import { WorkBook, type LiveWorker, type WorkerEnd } from './chat-work.js';
+import { WorkBook, type WorkerEnd } from './chat-work.js';
 import type { RunnerConfig } from './config.js';
 import { sessionMemory } from './memory.js';
 import { allowedOnly, type OpenSession } from './runner.js';
 import { startedCommand } from './session-watch.js';
 import { chatServer, type SharedFile } from './share-file.js';
 
-export type SessionLine =
-  | Tagged
-  | { t: 'post'; r: string }
-  | { t: 'session'; id: string }
-  | ({ t: 'share'; r: string; n: number } & SharedFile)
-  | Revision
-  | { t: 'workers'; workers: LiveWorker[] }
-  | CallLine
-  | { t: 'idle' };
 
 const NUDGE = "Metro: your last turn ended without an answer to the person's chat message above. Answer them now, here.";
 const ENDED_EARLY = 'The agent stopped before it finished this reply.';
@@ -46,18 +38,6 @@ interface Waiting {
 }
 
 type Content = SDKUserMessage['message']['content'];
-
-export function singleReply(write: (value: unknown) => void, end: () => void): (line: SessionLine) => void {
-  return (line) => {
-    if (!('r' in line)) {
-      if (line.t === 'session') write(line);
-      return;
-    }
-    if (line.r !== '' || line.t === 'post') return;
-    write(Object.fromEntries(Object.entries(line).filter(([key]) => key !== 'r')));
-    if (line.t === 'done') end();
-  };
-}
 
 const OUTPUT: ReadonlySet<string> = new Set(['assistant', 'stream_event', 'user']);
 
@@ -162,7 +142,7 @@ export class ChatSession {
   }
 
   private sendFirst(request: ChatRequest, reply: Reply): void {
-    turnContent(request, this.load)
+    turnContent(request, personLoader(this.load, request.id, this.out))
       .then((content) => {
         if (!this.closed) this.input?.push(this.message(content, reply));
       })
@@ -186,8 +166,10 @@ export class ChatSession {
   }
 
   private readonly canUseTool: CanUseTool = async (tool, input, options) => {
+    const owners = options.agentID === undefined ? null : await this.askers.ownersOfAgent(options.agentID);
     const reply = this.askedIn(options.agentID);
     const id = approvalId();
+    this.out({ t: 'ask', id, of: owners ?? [...reply.owners] });
     const n = reply.parts.ask(id, tool, input);
     if (n === null || this.closed || reply.stopping) return { behavior: 'deny', message: DENIED };
     reply.asks += 1;
@@ -295,7 +277,7 @@ export class ChatSession {
     const switched = this.switched(request).catch((err: unknown) => {
       log.warn({ err: errMsg(err) }, 'chat: the model or effort picked for this message could not be applied, so the last one stays');
     });
-    Promise.all([turnContent(request, this.load), switched])
+    Promise.all([turnContent(request, personLoader(this.load, request.id, this.out)), switched])
       .then(([content]) => { this.input?.push(this.message(content, reply)); })
       .catch((err: unknown) => {
         log.warn({ err: errMsg(err) }, 'chat: a message could not be handed to the session');

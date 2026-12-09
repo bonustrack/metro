@@ -1,5 +1,5 @@
 import { SKILL_THREAD_META, skillUseOf, type SkillThread } from '@metro-labs/core/skill-use';
-import { MEMORY_TOOL, MEMORY_WRITER_META } from '@metro-labs/http/mcp-server-protocol';
+import { chatCallMeta, MEMORY_TOOL, MEMORY_WRITER_META } from '@metro-labs/http/mcp-server-protocol';
 import { agentMemory } from '../agent-memory/agent-memory.js';
 import { OLD_MEMORY_LEFT } from '../agent-memory/old-memory.js';
 import { callConnectorTool, errorResult, type ConnectorResult } from '../mcp-server/connector-tools.js';
@@ -11,7 +11,10 @@ export const OLD_MEMORY_TOOL = 'This tool is gone: read and change memory with t
 export interface ForwardMeta {
   thread: SkillThread | null;
   routine?: boolean;
+  askers?: readonly string[] | null;
 }
+
+export const askersMeta = (askers: readonly string[] | null | undefined): Record<string, unknown> => (askers === null || askers === undefined ? {} : chatCallMeta(askers));
 
 export function callThread(params: unknown, chat: boolean): SkillThread | null {
   if (chat) return 'chat';
@@ -19,8 +22,8 @@ export function callThread(params: unknown, chat: boolean): SkillThread | null {
   return thread === 'chat' ? null : thread;
 }
 
-function metaOf(meta: ForwardMeta): Record<string, string> | null {
-  const marks = { ...(meta.thread === null ? {} : { [SKILL_THREAD_META]: meta.thread }), ...(meta.routine === true ? { [MEMORY_WRITER_META]: 'routine' } : {}) };
+function metaOf(meta: ForwardMeta): Record<string, unknown> | null {
+  const marks = { ...(meta.thread === null ? {} : { [SKILL_THREAD_META]: meta.thread }), ...(meta.routine === true ? { [MEMORY_WRITER_META]: 'routine' } : {}), ...askersMeta(meta.askers) };
   return Object.keys(marks).length === 0 ? null : marks;
 }
 

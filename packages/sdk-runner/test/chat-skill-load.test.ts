@@ -3,7 +3,8 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { CallToolRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { log } from '@metro-labs/core/log';
-import { skillLoader } from '../src/chat-skill-load.ts';
+import type { CallLine } from '../src/chat-askers.ts';
+import { personLoader, skillLoader } from '../src/chat-skill-load.ts';
 
 interface Seen {
   name: string;
@@ -75,6 +76,15 @@ describe('Metro loads a skill a person asked for with /name', () => {
       { name: 'skill', arguments: { name: 'report' }, meta: { 'box.metro/by': 'person' }, authorization: `Bearer ${KEY}`, chat: '1' },
     ]);
     expect(ended).toHaveLength(2);
+  });
+
+  test('names the message it loads for, so the box can tell the daemon whose it is; a reply with no message names none', async () => {
+    answer = (name) => ({ content: [{ type: 'text', text: `Skill ${name}.` }] });
+    const lines: CallLine[] = [];
+    expect(await personLoader(skillLoader(url, KEY), 'msg00000001', (line) => lines.push(line))('report', '')).toBe('Skill report.');
+    expect(await personLoader(skillLoader(url, KEY), null, (line) => lines.push(line))('report', '')).toBe('Skill report.');
+    expect(lines).toEqual([{ t: 'call', id: expect.stringMatching(/^metro_skill_[A-Za-z0-9_-]{11}$/), of: ['msg00000001'] }]);
+    expect(seen.map((call) => call.meta)).toEqual([{ 'box.metro/by': 'person', 'claudecode/toolUseId': lines[0]?.id }, { 'box.metro/by': 'person' }]);
   });
 
   test('an error answer, an empty one or an unreachable daemon is no skill, and nothing of the message is logged', async () => {

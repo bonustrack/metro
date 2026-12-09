@@ -7,9 +7,10 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { log } from '@metro-labs/core/log';
-import { mcpServerTools, memoryTool } from '@metro-labs/http/mcp-server-tools';
+import { mcpServerTools, memoryTool, skillTools } from '@metro-labs/http/mcp-server-tools';
 import { startAgentMemory, stopAgentMemory } from '../src/agent-memory/agent-memory.ts';
 import { OLD_MEMORY_LEFT } from '../src/agent-memory/old-memory.ts';
+import { forgetChatCalls, noteChatCall } from '../src/mcp-server/chat-askers.ts';
 import { connectorTools, FORWARD_MAX, forwardedGroup, refreshConnectorTools } from '../src/mcp-server/connector-tools.ts';
 import { OLD_MEMORY_TOOL } from '../src/mcp/forward-tools.ts';
 import { declaredGroup, ungated } from '../src/mcp/tool-catalog.ts';
@@ -174,9 +175,41 @@ describe('a forwarded call', () => {
     const chat = await session(true);
     try {
       await chat.client.callTool({ name: 'memory', arguments: { command: 'view', path: '/memories' }, _meta: { 'box.metro/thread': 'main' } });
-      expect(fake.calls.map((call) => call._meta)).toEqual([{ 'box.metro/thread': 'chat' }]);
+      expect(fake.calls.map((call) => call._meta)).toEqual([{ 'box.metro/thread': 'chat', 'box.metro/chat': { users: [] } }]);
     } finally {
       await chat.close();
+    }
+  });
+
+  test('from a metro.box chat names the people its message works for on tool_search, skill, skill_file and memory; the agent session names nobody', async () => {
+    fake.tools = served(memoryTool(), ...skillTools([{ name: 'deploy', description: 'Deploys' }]));
+    await refreshConnectorTools(deps());
+    const calls = [
+      { name: 'tool_search', arguments: { query: 'notion' } },
+      { name: 'skill', arguments: { name: 'deploy' } },
+      { name: 'skill_file', arguments: { name: 'deploy', path: 'run.sh' } },
+      { name: 'memory', arguments: { command: 'view', path: '/memories' } },
+    ];
+    const chat = await session(true);
+    const runner = await session(false);
+    try {
+      for (const [i, call] of calls.entries()) {
+        noteChatCall(`toolu_chat_${String(i)}`, ['user_01ALICE']);
+        await chat.client.callTool({ ...call, _meta: { 'claudecode/toolUseId': `toolu_chat_${String(i)}` } });
+      }
+      const fromChat = fake.calls.splice(0);
+      expect(fromChat.map((call) => call.name)).toEqual(calls.map((call) => call.name));
+      for (const call of fromChat) expect(call._meta).toMatchObject({ 'box.metro/chat': { users: ['user_01ALICE'] } });
+      for (const [i, call] of calls.entries()) {
+        noteChatCall(`toolu_own_${String(i)}`, ['user_01ALICE']);
+        await runner.client.callTool({ ...call, _meta: { 'claudecode/toolUseId': `toolu_own_${String(i)}` } });
+      }
+      expect(fake.calls.map((call) => call.name)).toEqual(calls.map((call) => call.name));
+      for (const call of fake.calls) expect(JSON.stringify(call._meta ?? {})).not.toContain('box.metro/chat');
+    } finally {
+      forgetChatCalls();
+      await chat.close();
+      await runner.close();
     }
   });
 

@@ -3,7 +3,7 @@ import type { CallToolRequest } from '@modelcontextprotocol/sdk/types.js';
 import { isRecord } from '@metro-labs/core/is-record';
 import { SKILL_THREAD_META, SKILL_TOOL, type SkillThread } from '@metro-labs/core/skill-use';
 
-const TOOL_USE_META = 'claudecode/toolUseId';
+export const TOOL_USE_META = 'claudecode/toolUseId';
 const KEPT_MAX = 256;
 
 type CallParams = CallToolRequest['params'];

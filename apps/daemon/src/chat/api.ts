@@ -47,16 +47,21 @@ async function start(req: IncomingMessage, deps: ChatApiDeps): Promise<{ turn: s
   return { turn: ticket.message, ...(queued ? { queued: true as const } : {}) };
 }
 
-async function bodyOf(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<unknown> {
+interface Asked {
+  body: unknown;
+  user: string;
+}
+
+async function bodyOf(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<Asked> {
   const session = await chatCaller(req);
   const body = await readJsonBody(req, BODY_MAX);
   const ticket = await deps.gate.check(field(body, 'ticket'), session.userId);
   if (deps.turns.chatOf(id) !== ticket.chat) throw new ApiError('The agent has no reply in progress for this message.', 404);
-  return body;
+  return { body, user: ticket.user };
 }
 
 async function events(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<ChatTurnView> {
-  const raw = field(await bodyOf(req, deps, id), 'after');
+  const raw = field((await bodyOf(req, deps, id)).body, 'after');
   const after = typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 ? raw : 0;
   return deps.turns.watch(id, after, deps.waitMs ?? WAIT_MS);
 }
@@ -67,11 +72,11 @@ async function stop(req: IncomingMessage, deps: ChatApiDeps, id: string): Promis
 }
 
 async function answer(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<{ answered: boolean }> {
-  const body = await bodyOf(req, deps, id);
+  const { body, user } = await bodyOf(req, deps, id);
   const approval = field(body, 'approval');
   const allow = field(body, 'allow');
   if (typeof approval !== 'string' || !APPROVAL_ID_RE.test(approval) || typeof allow !== 'boolean') throw new ApiError('approval and allow are required', 400);
-  return { answered: deps.turns.answer(id, approval, allow) };
+  return { answered: deps.turns.answer(id, approval, allow, user) };
 }
 
 async function workerSteps(req: IncomingMessage, deps: ChatApiDeps, worker: string): Promise<{ parts: ChatPart[] }> {
@@ -85,11 +90,11 @@ async function workerSteps(req: IncomingMessage, deps: ChatApiDeps, worker: stri
   return { parts };
 }
 
-async function liveChat(req: IncomingMessage, deps: ChatApiDeps): Promise<{ chat: string; body: unknown }> {
+async function liveChat(req: IncomingMessage, deps: ChatApiDeps): Promise<Asked & { chat: string }> {
   const session = await chatCaller(req);
   const body = await readJsonBody(req, BODY_MAX);
   const ticket = await deps.gate.check(field(body, 'ticket'), session.userId);
-  return { chat: ticket.chat, body };
+  return { chat: ticket.chat, body, user: ticket.user };
 }
 
 async function liveView(req: IncomingMessage, deps: ChatApiDeps): Promise<LiveView> {
@@ -105,11 +110,11 @@ async function liveStop(req: IncomingMessage, deps: ChatApiDeps): Promise<{ stop
 }
 
 async function liveAnswer(req: IncomingMessage, deps: ChatApiDeps): Promise<{ answered: boolean }> {
-  const { chat, body } = await liveChat(req, deps);
+  const { chat, body, user } = await liveChat(req, deps);
   const approval = field(body, 'approval');
   const allow = field(body, 'allow');
   if (typeof approval !== 'string' || !APPROVAL_ID_RE.test(approval) || typeof allow !== 'boolean') throw new ApiError('approval and allow are required', 400);
-  return { answered: deps.turns.answerLive(chat, approval, allow) };
+  return { answered: deps.turns.answerLive(chat, approval, allow, user) };
 }
 
 const LIVE_HANDLERS: Record<string, Handler> = { '': liveView, stop: liveStop, answer: liveAnswer };

@@ -171,9 +171,10 @@ describe('a chat answers at once, keeps its workers running and posts their resu
     const child = only(made.children);
     expect(made.turns.stopWorkers(CHAT)).toBe(false);
     child.say({ t: 'workers', workers: [worker] });
+    child.say({ t: 'ask', id: 'abcde', of: ['msg00000001'] });
     await tick();
     expect(made.turns.stopWorkers(CHAT)).toBe(true);
-    expect(made.turns.answerLive(CHAT, 'abcde', true)).toBe(true);
+    expect(made.turns.answerLive(CHAT, 'abcde', true, ALICE_ID)).toBe(true);
     expect(made.turns.stopWorkers('chat0000002')).toBe(false);
     await tick();
     expect(child.sent.slice(1)).toEqual([{ t: 'stop-workers' }, { t: 'answer', id: 'abcde', allow: true }]);
@@ -248,14 +249,16 @@ describe('a chat answers at once, keeps its workers running and posts their resu
     const child = only(made.children);
     answer(child, 'msg00000001', 'Started.');
     child.say({ t: 'post', r: POST });
+    child.say({ t: 'ask', id: 'abcde', of: ['msg00000001'] });
     child.say({ t: 'part', r: POST, n: 0, part: { type: 'approval', id: 'abcde', tool: 'Bash', input: '{"command":"touch x"}', state: 'waiting' } });
     await until(() => made.turns.find(POST) !== undefined);
     await tick(20);
     expect(pendingPrompts()).toEqual([]);
     expect(await answerPrompt('abcde', 'allow', 'page')).toBeUndefined();
-    expect(made.turns.answerLive('chat0000002', 'abcde', true)).toBe(false);
+    expect(made.turns.answerLive('chat0000002', 'abcde', true, ALICE_ID)).toBe(false);
+    expect(() => made.turns.answerLive(CHAT, 'abcde', true, 'user_01BOB')).toThrow('Only the person this approval works for');
     expect(child.sent.some((line) => line.t === 'answer')).toBe(false);
-    expect(made.turns.answerLive(CHAT, 'abcde', true)).toBe(true);
+    expect(made.turns.answerLive(CHAT, 'abcde', true, ALICE_ID)).toBe(true);
     expect(child.sent.at(-1)).toEqual({ t: 'answer', id: 'abcde', allow: true });
   });
 

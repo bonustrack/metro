@@ -168,6 +168,7 @@ function sessionApis(setLiveEvents: (on: boolean) => void, chat: ChatApiDeps): S
         onShutdown();
       },
       chatsWorking: () => chatTurns.workingCount() > 0,
+      chatAskers: chatTurns.askersOf,
       stop: () => {
         exitCode = HOLD_EXIT;
         onShutdown();

@@ -6,12 +6,17 @@ const ALICE = { name: 'Alice', email: 'alice@example.com' };
 describe('the turn line metro chat reads', () => {
   test('one message reads exactly as before', () => {
     const request = requestOf({ t: 'turn', prompt: 'Hello', from: ALICE, resume: 'abc', effort: 'max' });
-    expect(request).toEqual({ id: null, messages: [{ prompt: 'Hello', from: ALICE, files: [], missing: [] }], resume: 'abc', effort: 'max', model: null });
+    expect(request).toEqual({ id: null, chat: null, messages: [{ prompt: 'Hello', from: ALICE, files: [], missing: [] }], resume: 'abc', effort: 'max', model: null });
     expect(requestOf({ t: 'turn', id: 'msg00000001', prompt: 'Hello' })?.id).toBe('msg00000001');
     expect(requestOf({ t: 'turn', id: '../x', prompt: 'Hello' })?.id).toBeNull();
     expect(turnOf({ t: 'turn', prompt: 'Hello' })).toBeNull();
     expect(turnOf({ t: 'turn', id: 'msg00000002', prompt: 'Hi' })).toMatchObject({ id: 'msg00000002' });
     expect(request === null ? null : requestContent(request)).toBe('<chat-message from="Alice" email="alice@example.com" verified="true">\nHello\n</chat-message>');
+  });
+
+  test('the chat the session answers is read only when it is a plain id', () => {
+    expect(requestOf({ t: 'turn', prompt: 'Hi', chat: 'chat0000001' })?.chat).toBe('chat0000001');
+    for (const chat of ['../x', 'chat0000001\nx-evil: 1', 'short', 7, null]) expect(requestOf({ t: 'turn', prompt: 'Hi', chat })?.chat).toBeNull();
   });
 
   test('a model picked for the chat is read only when it names an account id and a plain model id', () => {

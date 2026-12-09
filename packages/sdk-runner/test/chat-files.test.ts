@@ -7,7 +7,8 @@ import { chatMessageText } from '../src/channel-text.ts';
 import { IMAGE_INLINE_MAX, imageTypeOf, missingFilesOf, turnFilesOf, userContent, type TurnFile } from '../src/chat-files.ts';
 import { ChatParts } from '../src/chat-parts.ts';
 import { chatOptions } from '../src/chat-turn.ts';
-import { ChatSession, type SessionLine } from '../src/chat-session.ts';
+import type { SessionLine } from '../src/chat-lines.ts';
+import { ChatSession } from '../src/chat-session.ts';
 import { runnerConfig } from '../src/config.ts';
 import { chatServer, checkShare, SHARE_TOOL, shareAnswer, typeOfName, type SharedFile } from '../src/share-file.ts';
 
@@ -143,7 +144,7 @@ describe('share_file', () => {
     const quiet = { [Symbol.asyncIterator]: async function* () { await new Promise<void>((resolve) => { wake = resolve; }); yield* []; }, applyFlagSettings: () => Promise.resolve(), close: () => { wake(); } };
     const session = new ChatSession((o) => out.push(o), () => quiet as never, undefined, undefined, () => Promise.resolve(''));
     expect(session.share({ path: '/home/agent/a.png', name: 'a.png', type: 'image/png' })).toBe(false);
-    const running = session.run(runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/'), { id: 'msg00000001', messages: [{ prompt: 'hi', from: null, files: [], missing: [] }], resume: null, effort: null, model: null });
+    const running = session.run(runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/'), { id: 'msg00000001', chat: null, messages: [{ prompt: 'hi', from: null, files: [], missing: [] }], resume: null, effort: null, model: null });
     expect(session.share({ path: '/home/agent/a.png', name: 'a.png', type: 'image/png' })).toBe(true);
     expect(out).toEqual([{ t: 'share', r: 'msg00000001', n: 0, path: '/home/agent/a.png', name: 'a.png', type: 'image/png' }]);
     session.end();

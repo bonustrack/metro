@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { CHAT_MCP_HEADER, CHAT_USERS_HEADER } from '@metro-labs/core/chat';
+import { parseId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import { cameThroughProxy } from '@metro-labs/http/api-http';
 import { forwardedHeaders, pipeResponse, readBody, sendError, watchUpstream } from '@metro-labs/inference/forward';
@@ -12,7 +14,7 @@ const PREFIX = '/gateway';
 const HELLO = '/api/hello';
 const ROUTES = new Set(['GET /v1/models', 'POST /v1/messages', 'POST /v1/messages/count_tokens']);
 const DEFAULT_URL = 'https://gateway.metro.box';
-const DROPPED = ['authorization', 'x-api-key', 'cookie'];
+const DROPPED = ['authorization', 'x-api-key', 'cookie', CHAT_MCP_HEADER, CHAT_USERS_HEADER];
 const NOT_LINKED = 'metro gateway: this agent is not linked to its organization yet, so it cannot reach its models. It links once an admin of the organization opens its page on metro.box.';
 const NOT_ACCEPTED = 'metro gateway: gateway.metro.box did not accept this agent yet. It registers again; Claude Code retries.';
 const NO_GATEWAY = 'metro gateway: this Metro has no model gateway, since METRO_GATEWAY_URL is empty or not an https url.';
@@ -23,6 +25,7 @@ export interface RelayDeps {
   identify: (key: string) => boolean;
   token: () => string | null;
   reregister: () => void;
+  chatAskers?: (chat: string) => string[];
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
@@ -44,10 +47,17 @@ const keyOf = (req: IncomingMessage): string => {
   return (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? '';
 };
 
-function upstreamHeaders(req: IncomingMessage, token: string): Record<string, string> {
+function chatUsers(req: IncomingMessage, deps: RelayDeps): Record<string, string> {
+  const raw = req.headers[CHAT_MCP_HEADER];
+  const chat = parseId(Array.isArray(raw) ? raw[0] : raw);
+  const users = chat === null ? [] : (deps.chatAskers?.(chat) ?? []);
+  return users.length === 0 ? {} : { [CHAT_USERS_HEADER]: users.join(',') };
+}
+
+function upstreamHeaders(req: IncomingMessage, token: string, deps: RelayDeps): Record<string, string> {
   const headers = forwardedHeaders(req);
   for (const name of DROPPED) Reflect.deleteProperty(headers, name);
-  return { ...headers, authorization: `Bearer ${token}` };
+  return { ...headers, ...chatUsers(req, deps), authorization: `Bearer ${token}` };
 }
 
 function targetOf(deps: RelayDeps): { url: string; token: string } | string {
@@ -69,7 +79,7 @@ async function relay(req: IncomingMessage, res: ServerResponse, path: string, de
   try {
     upstream = await (deps.fetch ?? fetch)(`${target.url}${path}`, {
       method: req.method ?? 'GET',
-      headers: upstreamHeaders(req, target.token),
+      headers: upstreamHeaders(req, target.token, deps),
       ...(body === undefined ? {} : { body: new Uint8Array(body) }),
       signal: watch.signal,
       redirect: 'manual',
@@ -120,10 +130,10 @@ export function handleGatewayRelay(req: IncomingMessage, res: ServerResponse, de
   return true;
 }
 
-export function boxGatewayHandler(): (req: IncomingMessage, res: ServerResponse) => boolean {
+export function boxGatewayHandler(chatAskers?: (chat: string) => string[]): (req: IncomingMessage, res: ServerResponse) => boolean {
   const url = gatewayUrl();
   if (url === null) log.warn('gateway: METRO_GATEWAY_URL is empty, so model requests are refused');
   else log.info({ url }, 'gateway: model requests go through gateway.metro.box');
-  const deps: RelayDeps = { url, identify: (key) => agentIdForKey(key) !== undefined, token: () => readMcpToken(agentsDir()), reregister: reregisterMcpToken };
+  const deps: RelayDeps = { url, identify: (key) => agentIdForKey(key) !== undefined, token: () => readMcpToken(agentsDir()), reregister: reregisterMcpToken, chatAskers };
   return (req, res) => handleGatewayRelay(req, res, deps);
 }

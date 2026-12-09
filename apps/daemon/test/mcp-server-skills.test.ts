@@ -139,8 +139,8 @@ describe('the skill tools mcp.metro.box serves', () => {
       await chat.client.callTool({ name: 'skill', arguments: { name: 'report' }, _meta: { 'box.metro/thread': 'main', 'box.metro/by': 'person' } });
       await chat.client.callTool({ name: 'skill', arguments: { name: 'report' } });
       expect(fake.calls.map((call) => call._meta)).toEqual([
-        { 'box.metro/thread': 'chat', 'box.metro/by': 'person' },
-        { 'box.metro/thread': 'chat', 'box.metro/by': 'model' },
+        { 'box.metro/thread': 'chat', 'box.metro/by': 'person', 'box.metro/chat': { users: [] } },
+        { 'box.metro/thread': 'chat', 'box.metro/by': 'model', 'box.metro/chat': { users: [] } },
       ]);
     } finally {
       await chat.close();

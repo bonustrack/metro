@@ -29,7 +29,7 @@ const choiceOf = ({ effort, model }: TurnInput): Record<string, unknown> => ({
 });
 
 export function turnLine(input: TurnInput, resume?: string | null): Record<string, unknown> {
-  return { t: 'turn', id: input.id, ...messageOf(input), ...(resume === undefined ? {} : { resume }), ...choiceOf(input) };
+  return { t: 'turn', id: input.id, ...messageOf(input), ...(resume === undefined ? {} : { chat: input.chat, resume }), ...choiceOf(input) };
 }
 
 export class ChatQueues {

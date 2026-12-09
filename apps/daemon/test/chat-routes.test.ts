@@ -55,7 +55,11 @@ describe('the chat routes', () => {
   const sessions = new ChatSessions(mkdtempSync(join(tmpdir(), 'metro-chat-sessions-')));
 
   beforeAll(async () => {
-    setBearerSessions((req) => Promise.resolve(req.headers.authorization === 'Bearer alice' ? { subject: OWNER, userId: ALICE, sessionId: 's', role: 'member' } : null));
+    const users: Record<string, string> = { 'Bearer alice': ALICE, 'Bearer bob': 'user_01BOB' };
+    setBearerSessions((req) => {
+      const userId = users[req.headers.authorization ?? ''];
+      return Promise.resolve(userId === undefined ? null : { subject: OWNER, userId, sessionId: 's', role: 'member' });
+    });
     const deps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now() }), turns: made.turns, files: new ChatFiles(() => made.dir), sessions, workers: (session: string, worker: string) => readWorkerParts(session, worker, claude), waitMs: 200 };
     server = createServer((req, res) => {
       if (!handleChatRequest(req, res, deps)) res.writeHead(404).end();
@@ -109,7 +113,7 @@ describe('the chat routes', () => {
     const started = await post('/api/chat/turns', { ticket: ticketOf(), text: 'Hello' });
     expect(await started.json()).toEqual({ turn: 'msg00000001' });
     await tick();
-    expect(only(made.children).sent[0]).toEqual({ t: 'turn', id: 'msg00000001', prompt: 'Hello', from: { name: 'Alice', email: 'alice@example.com' }, resume: null });
+    expect(only(made.children).sent[0]).toEqual({ t: 'turn', id: 'msg00000001', prompt: 'Hello', from: { name: 'Alice', email: 'alice@example.com' }, chat: 'chat0000001', resume: null });
     only(made.children).say({ t: 'part', n: 0, part: { type: 'text', text: 'Hi' } });
     await tick();
     const view = ticketOf({ act: 'view', message: null, digest: null });
@@ -124,6 +128,15 @@ describe('the chat routes', () => {
     expect((await post('/api/chat/turns/nope/events', { ticket: view, after: 0 })).status).toBe(404);
     expect((await post('/api/chat/turns/msg00000001/answer', { ticket: view, approval: 'ABCDE', allow: true })).status).toBe(400);
     expect((await post('/api/chat/turns/msg00000001/answer', { ticket: view, approval: 'abcdl', allow: true })).status).toBe(400);
+    only(made.children).say({ t: 'ask', id: 'abcde', of: ['msg00000001'] });
+    await tick();
+    const bob = ticketOf({ act: 'view', message: null, digest: null, user: 'user_01BOB' });
+    const refused = await post('/api/chat/turns/msg00000001/answer', { ticket: bob, approval: 'abcde', allow: true }, 'bob');
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ error: 'Only the person this approval works for can answer it.' });
+    expect((await post('/api/chat/live/answer', { ticket: bob, approval: 'abcde', allow: true }, 'bob')).status).toBe(403);
+    expect(only(made.children).sent.some((line) => line.t === 'answer')).toBe(false);
+    expect((await post('/api/chat/turns/msg00000001/answer', { ticket: bob, approval: 'bcdef', allow: true }, 'bob')).status).toBe(200);
     expect((await post('/api/chat/turns/msg00000001/answer', { ticket: view, approval: 'abcde', allow: true })).status).toBe(200);
     expect((await post('/api/chat/turns/msg00000001/other', { ticket: view })).status).toBe(404);
   });
