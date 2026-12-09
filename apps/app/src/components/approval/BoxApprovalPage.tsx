@@ -5,6 +5,7 @@ import { decideApproval, type Approval } from '@metro-labs/client/api/approvals'
 import type { AccountGroup } from '@metro-labs/client/api/accounts';
 import { currentServer } from '@metro-labs/client/auth/daemon';
 import { ApprovalMark } from '../home/ApprovalCard.js';
+import { useAgentOwner } from './ApprovalFrame.js';
 import { ApprovalScreen, type ApprovalShown, type ApprovalSource } from './ApprovalPage.js';
 import { useBoxApprovals } from '../../lib/agent-status.js';
 import { approvalWhere, namedConnector, type NamedConnector } from '../../lib/approval-note.js';
@@ -20,6 +21,7 @@ function shownOf(approval: Approval, groups: AccountGroup[] | undefined, connect
 
 export function BoxApprovalPage({ project, id }: { project: string; id: string }): ReactNode {
   const client = useQueryClient();
+  const owner = useAgentOwner(project);
   const approvals = useBoxApprovals();
   const stations = useStationsQuery();
   const connectors = useOrgConnectorsQuery();
@@ -33,5 +35,5 @@ export function BoxApprovalPage({ project, id }: { project: string; id: string }
     send: (decision) => decideApproval(id, decision),
     refresh: () => refresh(client, 'approvals'),
   };
-  return <ApprovalScreen project={project} source={source} />;
+  return <ApprovalScreen owner={owner} source={source} />;
 }

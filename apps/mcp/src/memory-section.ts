@@ -5,7 +5,7 @@ import type { McpDeps } from './deps.js';
 import { COLLECTIONS_ROOT, MEMORY_ROOT, storeRoot, type Collection } from './memory-paths.js';
 import { accessWords, collectionsOf, decisionOf } from './memory-collections.js';
 import { cut, neutral } from './memory-text.js';
-import { openNote, type MemoryScope } from './memory-view.js';
+import { countRead, openNote, type MemoryScope } from './memory-view.js';
 
 const INDEX_LINES = 200;
 const INDEX_CHARS = 25_000;
@@ -58,7 +58,7 @@ async function indexBlock(scope: MemoryScope, store: Collection, max: number): P
   const more = `[It goes on: view ${root}/MEMORY.md for the rest.]`;
   const chars = max - head.length - tail.length - more.length - 1;
   if (chars < BODY_MIN) return null;
-  scope.memory.counts.note(scope.owner, scope.agent, index.id);
+  countRead(scope, index.id);
   return `${head}${clipped(neutral(index.text), INDEX_LINES, chars, more)}${tail}`;
 }
 
@@ -106,7 +106,7 @@ async function collectionsSection(own: MemoryScope, stores: readonly Collection[
 async function ownSection(scope: MemoryScope): Promise<string> {
   const index = await openNote(scope, MEMORY_INDEX);
   if (index === null) return `${MEMORY_RULES}\nMEMORY.md does not exist yet.`;
-  scope.memory.counts.note(scope.owner, scope.agent, index.id);
+  countRead(scope, index.id);
   const body = neutral(clipped(index.text, INDEX_LINES, INDEX_CHARS, '[MEMORY.md goes on: view /memories/MEMORY.md for the rest.]'));
   return `${MEMORY_RULES}\nMEMORY.md when this session started (view /memories/MEMORY.md for the current one):\n<memory-index>\n${body}\n</memory-index>`;
 }

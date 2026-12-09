@@ -115,6 +115,12 @@ await ai.messages.create({ model: 'metro', max_tokens: 1024, messages: [{ role: 
   key without `connectors`, gateway.metro.box one without `gateway`. A key uses the model order of its agent: an agent without a
   server named "Dashboard" with its own route override is how a service gets its own setup
   and its own usage line.
+- **A member key** (2026-12-09, step 4 of `docs/ROLES-AND-ACCESS.md`): a member's own key
+  (`member_tokens`) with the `gateway` scope works while its membership is in the key's
+  organization and the member is an admin or holds the gateway grant, checked on every
+  request (`gatewayAllowed`); anything else is a 401. It runs the organization's default
+  route under `metro` and `metro-workers`, like an access key, and its `model_calls` rows
+  carry `user_id` (agent null), `origin` `key`, the key's id and the person's name.
 - **Provider credentials** are opened on gateway.metro.box only (`METRO_CONNECTORS_KEY`,
   the sealed `model_connections.secret`), per request from a 10 s cache. They never reach a
   box.

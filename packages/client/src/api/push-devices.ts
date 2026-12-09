@@ -6,7 +6,7 @@ import { call } from './client.js';
 export type PushDevicePlatform = 'android' | 'ios';
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
-const APPROVAL_LINK_RE = /^https:\/\/metro\.box\/#\/([^/]+)\/([A-Za-z0-9][A-Za-z0-9_-]{10})\/approvals\/([^/]+)$/;
+const APPROVAL_LINK_RE = /^https:\/\/metro\.box\/#\/([^/]+)\/([A-Za-z0-9][A-Za-z0-9_-]{10}|access)\/approvals\/([^/]+)$/;
 
 const devicesUrl = (): string => `${builtInDaemon()}/api/push/devices`;
 

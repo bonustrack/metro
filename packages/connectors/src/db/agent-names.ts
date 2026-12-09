@@ -19,3 +19,8 @@ export async function agentNames(db: Database, owner: string, agent: string): Pr
     .limit(1);
   return rows[0] ?? NONE;
 }
+
+export async function organizationSlug(db: Database, owner: string): Promise<string | null> {
+  const rows = await db.select({ slug: organizations.slug }).from(organizations).where(eq(organizations.id, owner)).limit(1);
+  return rows[0]?.slug ?? null;
+}

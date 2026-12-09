@@ -9,7 +9,8 @@ const CONNECTOR = /^[A-Za-z0-9_-]{1,128}$/;
 
 interface ActivityCall {
   id: string;
-  agent: string;
+  agent: string | null;
+  user?: string;
   agentName?: string;
   connector: string | null;
   connectorKey: string;
@@ -81,6 +82,7 @@ function activityCall(row: CallView, titles: Map<string, ReadonlyMap<string, str
   return {
     id: row.id,
     agent: row.agent,
+    ...(row.userId === null ? {} : { user: row.userId }),
     ...(agentName === undefined ? {} : { agentName }),
     connector: row.connector,
     connectorKey: row.connectorKey,

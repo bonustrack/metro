@@ -20,7 +20,7 @@ export interface ModelDeliveryStore {
 }
 
 export interface AgentOf {
-  agent: string;
+  agent: string | null;
   owner: string;
 }
 
@@ -35,8 +35,8 @@ async function holds(tx: Database, identity: AgentKeyRow): Promise<void> {
 }
 
 async function agentSetupIn(tx: Database, identity: AgentOf): Promise<AgentModelSetup> {
-  const routes = await tx.select().from(modelRoutes).where(and(eq(modelRoutes.owner, identity.owner), or(eq(modelRoutes.agent, identity.agent), isNull(modelRoutes.agent))));
-  const own = routes.find((held) => held.agent === identity.agent);
+  const routes = await tx.select().from(modelRoutes).where(and(eq(modelRoutes.owner, identity.owner), identity.agent === null ? isNull(modelRoutes.agent) : or(eq(modelRoutes.agent, identity.agent), isNull(modelRoutes.agent))));
+  const own = identity.agent === null ? undefined : routes.find((held) => held.agent === identity.agent);
   const chosen = own ?? routes.find((held) => held.agent === null);
   const route = chosen === undefined ? null : routeOf(chosen.route);
   const named = route === null ? [] : routeNames(route);

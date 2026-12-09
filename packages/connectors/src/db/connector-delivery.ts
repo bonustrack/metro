@@ -4,18 +4,24 @@ import type { AgentKeyRow } from './agent-keys.js';
 import { isTokenIdentity, type AgentTokenIdentity } from './agent-tokens.js';
 import type { Database } from './database.js';
 import { editConnectorIn, type ConnectorEdit, type ConnectorRow } from './connectors.js';
+import { grantReaches, memberHeld } from './member-access.js';
+import { isMemberIdentity, type MemberIdentity } from './member-tokens.js';
+import { itemGrants } from './role-schema.js';
 import { agents, agentKeys, agentTokens, connectorAgents, connectors } from './schema.js';
 
 export type DeliveryIdentity = AgentKeyRow | AgentTokenIdentity;
 
+export type ConnectorCaller = DeliveryIdentity | MemberIdentity;
+
 export interface AssignedConnector {
   connector: ConnectorRow;
   assignmentPolicy: string | null;
+  grants?: readonly (string | null)[];
 }
 
 export interface ConnectorDeliveryStore {
-  assigned: (identity: DeliveryIdentity) => Promise<AssignedConnector[]>;
-  refresh: (identity: DeliveryIdentity, id: string, at: string, edit: (row: AssignedConnector) => Promise<ConnectorEdit>) => Promise<void>;
+  assigned: (identity: ConnectorCaller) => Promise<AssignedConnector[]>;
+  refresh: (identity: ConnectorCaller, id: string, at: string, edit: (row: AssignedConnector) => Promise<ConnectorEdit>) => Promise<void>;
 }
 
 function credentialHeld(db: Database, identity: DeliveryIdentity): SQL {
@@ -42,9 +48,29 @@ function assignedQuery(db: Database, identity: DeliveryIdentity, id?: string) {
     .orderBy(connectors.id);
 }
 
-async function refreshIn(tx: Database, identity: DeliveryIdentity, id: string, at: string, edit: (row: AssignedConnector) => Promise<ConnectorEdit>): Promise<void> {
+const oneConnector = (owner: string, id?: string): SQL | undefined => and(eq(connectors.owner, owner), id === undefined ? undefined : eq(connectors.id, id));
+
+async function memberAssigned(db: Database, identity: MemberIdentity, id?: string): Promise<AssignedConnector[]> {
+  const held = and(oneConnector(identity.owner, id), memberHeld(db, identity));
+  if (identity.admin) {
+    const rows = await db.select().from(connectors).where(held).orderBy(connectors.id);
+    return rows.map((connector) => ({ connector, assignmentPolicy: null }));
+  }
+  return db
+    .select({ connector: getTableColumns(connectors), assignmentPolicy: sql<string | null>`null`, grants: sql<(string | null)[]>`array_agg(${itemGrants.policy})` })
+    .from(connectors)
+    .innerJoin(itemGrants, and(eq(itemGrants.connector, connectors.id), grantReaches(db, identity.owner, identity.membership)))
+    .where(held)
+    .groupBy(connectors.id)
+    .orderBy(connectors.id);
+}
+
+const assignedRows = (db: Database, identity: ConnectorCaller, id?: string): Promise<AssignedConnector[]> =>
+  isMemberIdentity(identity) ? memberAssigned(db, identity, id) : assignedQuery(db, identity, id);
+
+async function refreshIn(tx: Database, identity: ConnectorCaller, id: string, at: string, edit: (row: AssignedConnector) => Promise<ConnectorEdit>): Promise<void> {
   await editConnectorIn(tx, identity.owner, id, at, async (connector) => {
-    const assigned = (await assignedQuery(tx, identity, id))[0];
+    const assigned = (await assignedRows(tx, identity, id))[0];
     if (assigned === undefined) return { change: {} };
     return edit({ ...assigned, connector });
   });
@@ -52,7 +78,7 @@ async function refreshIn(tx: Database, identity: DeliveryIdentity, id: string, a
 
 export function connectorDeliveryStore(db: () => Database): ConnectorDeliveryStore {
   return {
-    assigned: (identity) => assignedQuery(db(), identity),
+    assigned: (identity) => assignedRows(db(), identity),
     refresh: async (identity, id, at, edit) => {
       try {
         await db().transaction((tx) => refreshIn(tx, identity, id, at, edit));

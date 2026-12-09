@@ -6,6 +6,7 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { AGENT_TOKENS_MAX, tokenHashOf } from './agent-tokens.js';
 import type { Database } from './database.js';
 import { isNotMigrated } from './errors.js';
+import { checkMemberRoom } from './member-tokens.js';
 import { agents, agentTokens, oauthGrantColumns, oauthGrants } from './schema.js';
 
 export const GRANT_REQUEST_MS = 15 * 60_000;
@@ -28,25 +29,25 @@ export interface GrantRequest {
   state: string | null;
 }
 
-export interface GrantApproval {
+export type GrantHolder = { agent: string; membership?: undefined } | { membership: string; agent?: undefined };
+
+export type GrantApproval = GrantHolder & {
   id: string;
   owner: string;
-  agent: string;
   by: string;
   now: number;
   scopes: readonly GrantScope[];
-}
+};
 
-export interface ApprovedGrant {
+export type ApprovedGrant = GrantHolder & {
   owner: string;
-  agent: string;
   createdBy: string;
   clientId: string;
   clientName: string;
   redirectUri: string;
   codeChallenge: string;
   scopes: GrantScope[];
-}
+};
 
 const gone = (): ApiError => new ApiError('This sign-in request is no longer open. Start again from the app.', 404);
 
@@ -84,11 +85,12 @@ async function approveIn(tx: Database, approval: GrantApproval): Promise<string>
   const rows = await tx.select().from(oauthGrants).where(pendingOf(approval.id, approval.now)).for('update');
   const row = rows[0];
   if (row === undefined) throw gone();
-  await checkAgent(tx, approval.owner, approval.agent);
+  if (approval.agent === undefined) await checkMemberRoom(tx, approval.owner, approval.membership);
+  else await checkAgent(tx, approval.owner, approval.agent);
   const code = `mcc_${randomBytes(32).toString('base64url')}`;
   await tx
     .update(oauthGrants)
-    .set({ owner: approval.owner, agent: approval.agent, createdBy: approval.by, codeHash: tokenHashOf(code), expiresAt: approval.now + GRANT_CODE_MS, scopes: grantScopesOf(approval.scopes) })
+    .set({ owner: approval.owner, agent: approval.agent ?? null, membership: approval.membership ?? null, createdBy: approval.by, codeHash: tokenHashOf(code), expiresAt: approval.now + GRANT_CODE_MS, scopes: grantScopesOf(approval.scopes) })
     .where(eq(oauthGrants.id, row.id));
   return redirectWith(row.redirectUri, { code, state: row.state });
 }
@@ -111,12 +113,19 @@ async function takeGrant(db: Database, codeHash: string): Promise<OauthGrantRow 
   } catch (err) {
     if (!isNotMigrated(err)) throw err;
     const rows = await db.delete(beforeScopes).where(eq(beforeScopes.codeHash, codeHash)).returning();
-    return rows[0] === undefined ? undefined : { ...rows[0], scopes: null };
+    return rows[0] === undefined ? undefined : { ...rows[0], scopes: null, membership: null };
   }
+}
+
+function holderOf(row: OauthGrantRow): GrantHolder | null {
+  if (row.agent !== null && row.membership === null) return { agent: row.agent };
+  return row.agent === null && row.membership !== null ? { membership: row.membership } : null;
 }
 
 export async function redeemGrant(db: Database, code: string, now: number): Promise<ApprovedGrant | null> {
   const row = await takeGrant(db, tokenHashOf(code));
-  if (row === undefined || row.expiresAt <= now || row.owner === null || row.agent === null || row.createdBy === null) return null;
-  return { owner: row.owner, agent: row.agent, createdBy: row.createdBy, clientId: row.clientId, clientName: row.clientName, redirectUri: row.redirectUri, codeChallenge: row.codeChallenge, scopes: grantScopesOf(row.scopes) };
+  if (row === undefined || row.expiresAt <= now || row.owner === null || row.createdBy === null) return null;
+  const holder = holderOf(row);
+  if (holder === null) return null;
+  return { ...holder, owner: row.owner, createdBy: row.createdBy, clientId: row.clientId, clientName: row.clientName, redirectUri: row.redirectUri, codeChallenge: row.codeChallenge, scopes: grantScopesOf(row.scopes) };
 }

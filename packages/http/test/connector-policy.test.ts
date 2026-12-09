@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { combineConnectorPolicies, connectorPoliciesBlocked, connectorPolicyOf, effectiveConnectorPolicy, type ConnectorPolicy } from '../src/connector-policy.js';
+import { combineConnectorPolicies, connectorPoliciesBlocked, connectorPolicyOf, effectiveConnectorPolicy, openestConnectorPolicy, type ConnectorPolicy } from '../src/connector-policy.js';
 
 type Access = 'allow' | 'ask' | 'deny';
 const RULES: Access[] = ['allow', 'ask', 'deny'];
@@ -89,5 +89,26 @@ describe('organization and agent policy layers', () => {
       expect(combineConnectorPolicies(value, { read: 'allow', write: 'allow' })).toEqual(value);
     }
     expect(combineConnectorPolicies({ write: 'deny', tools: { special: 'ask' } }, { tools: { special: 'deny' } }).tools?.special).toBe('deny');
+  });
+});
+
+describe('the grants that reach a person', () => {
+  test('per group the most open grant wins, then the organization rule stays stricter', () => {
+    const some = [policy(undefined, undefined, undefined), policy('ask', 'deny', undefined), policy('deny', 'allow', 'ask'), policy('allow', 'ask', 'deny')];
+    for (const organization of some) for (const first of some) for (const second of some) {
+      for (const group of ['read', 'write'] as const) {
+        const effective = effectiveConnectorPolicy({ policy: {}, policyLayers: { organization, agent: {}, people: [first, second] } }, { same: group });
+        const expected = Math.max(rank(access(organization, group)), Math.min(rank(access(first, group)), rank(access(second, group))));
+        expect(rank(access(effective, group))).toBe(expected);
+      }
+    }
+  });
+
+  test('no readable grant leaves nothing, and a connector every grant blocks is blocked', () => {
+    expect(openestConnectorPolicy([], {})).toEqual({ read: 'deny', write: 'deny' });
+    expect(connectorPoliciesBlocked({ organization: {}, agent: {}, people: [] })).toBe(true);
+    expect(connectorPoliciesBlocked({ organization: {}, agent: {}, people: [{ read: 'deny', write: 'deny' }, { read: 'deny', write: 'deny', tools: { same: 'deny' } }] })).toBe(true);
+    expect(connectorPoliciesBlocked({ organization: {}, agent: {}, people: [{ read: 'deny', write: 'deny' }, { read: 'deny', write: 'deny', tools: { same: 'ask' } }] })).toBe(false);
+    expect(connectorPoliciesBlocked({ organization: { read: 'deny', write: 'deny' }, agent: {}, people: [{}] })).toBe(true);
   });
 });

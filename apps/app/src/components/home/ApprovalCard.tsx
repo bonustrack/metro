@@ -12,6 +12,7 @@ import type { GroupedTool } from '@metro-labs/client/api/policy';
 import { fetchSenderCards } from '@metro-labs/client/api/senders';
 import { whenLabel } from '@metro-labs/client/api/when';
 import { isApprovalId, routeHash } from '@metro-labs/client/route';
+import type { Selection } from '@metro-labs/client/selection';
 import { ConnectorFavicon } from '../ConnectorFavicon.js';
 import { Disclosure } from '../ui/Disclosure.js';
 import { Icon } from '../Icon.js';
@@ -165,16 +166,16 @@ function Answers({ decide }: { decide: Decide }): ReactNode {
 interface ApprovalCardProps {
   approval: Approval;
   context: ApprovalContext;
-  project: string;
+  details: Selection;
   decide?: Decide;
   connector?: NamedConnector;
 }
 
-function Details({ project, id }: { project: string; id: string }): ReactNode {
+function Details({ id, details }: { id: string; details: Selection }): ReactNode {
   if (!isApprovalId(id)) return null;
   return (
     <Column margin={{ top: 16 }}>
-      <TextLink to={routeHash({ kind: 'approval', project, id })}>See all details</TextLink>
+      <TextLink to={routeHash(details)}>See all details</TextLink>
     </Column>
   );
 }
@@ -213,7 +214,7 @@ function Note({ note }: { note: string | undefined }): ReactNode {
   );
 }
 
-export function ApprovalCardView({ approval, context, project, decide, connector }: ApprovalCardProps): ReactNode {
+export function ApprovalCardView({ approval, context, details, decide, connector }: ApprovalCardProps): ReactNode {
   const palette = useKitPalette();
   const narrow = useIsNarrow();
   const boxDecide = useBoxDecide(approval.id);
@@ -248,7 +249,7 @@ export function ApprovalCardView({ approval, context, project, decide, connector
       <Attachment card={card} />
       <Everything rows={card.everything} />
       <Note note={note} />
-      <Details project={project} id={approval.id} />
+      <Details id={approval.id} details={details} />
       <Answers decide={decide ?? boxDecide} />
     </Column>
   );

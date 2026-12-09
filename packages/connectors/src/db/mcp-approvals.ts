@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { approvalId } from '@metro-labs/core/ids';
 import { ApiError } from '@metro-labs/http/api-error';
 import { APPROVAL_PENDING_MAX, APPROVAL_TTL_MS, APPROVAL_USE_MS, TOO_MANY_PENDING } from '@metro-labs/http/approval-rules';
@@ -23,6 +23,13 @@ interface ApprovalAgent {
   owner: string;
 }
 
+interface ApprovalPerson {
+  user: string;
+  owner: string;
+}
+
+type ApprovalCaller = ApprovalAgent | ApprovalPerson;
+
 export interface ApprovalRequest {
   connector: string;
   tool: string;
@@ -39,36 +46,39 @@ export interface RequestedApproval {
 }
 
 export interface ApprovalStore {
-  request: (identity: ApprovalAgent, request: ApprovalRequest, now: number) => Promise<RequestedApproval>;
-  redeem: (identity: ApprovalAgent, id: string, request: ApprovalRequest, now: number) => Promise<Redeemed>;
+  request: (identity: ApprovalCaller, request: ApprovalRequest, now: number) => Promise<RequestedApproval>;
+  redeem: (identity: ApprovalCaller, id: string, request: ApprovalRequest, now: number) => Promise<Redeemed>;
   deliver: (identity: ApprovalAgent, now: number) => Promise<DeliveredApproval[]>;
   answer: (identity: ApprovalAgent, id: string, decision: McpDecision, now: number) => Promise<boolean>;
   pending: (identity: ApprovalAgent, now: number) => Promise<ApprovalRow[]>;
 }
 
-const mine = (identity: ApprovalAgent) => and(eq(mcpApprovals.agent, identity.agent), eq(mcpApprovals.owner, identity.owner));
+const mine = (identity: ApprovalCaller): SQL | undefined =>
+  'agent' in identity ? and(eq(mcpApprovals.agent, identity.agent), eq(mcpApprovals.owner, identity.owner)) : and(eq(mcpApprovals.userId, identity.user), isNull(mcpApprovals.agent), eq(mcpApprovals.owner, identity.owner));
 
-const sameCall = (identity: ApprovalAgent, request: ApprovalRequest) =>
+const askerOf = (identity: ApprovalCaller): { agent: string | null; userId: string | null } => ('agent' in identity ? { agent: identity.agent, userId: null } : { agent: null, userId: identity.user });
+
+const sameCall = (identity: ApprovalCaller, request: ApprovalRequest) =>
   and(mine(identity), eq(mcpApprovals.connector, request.connector), eq(mcpApprovals.tool, request.tool), eq(mcpApprovals.argsDigest, request.digest));
 
 const sameCaller = (request: ApprovalRequest) => (request.token === undefined ? isNull(mcpApprovals.token) : eq(mcpApprovals.token, request.token));
 
-async function expire(db: Database, identity: ApprovalAgent, now: number): Promise<void> {
+async function expire(db: Database, identity: ApprovalCaller, now: number): Promise<void> {
   await db
     .update(mcpApprovals)
     .set({ state: 'expired', answeredAt: now })
     .where(and(mine(identity), eq(mcpApprovals.state, 'pending'), lt(mcpApprovals.requestedAt, now - APPROVAL_TTL_MS)));
 }
 
-async function pendingId(db: Database, identity: ApprovalAgent, request: ApprovalRequest): Promise<string | null> {
+async function pendingId(db: Database, identity: ApprovalCaller, request: ApprovalRequest): Promise<string | null> {
   const rows = await db.select({ id: mcpApprovals.id }).from(mcpApprovals).where(and(sameCall(identity, request), eq(mcpApprovals.state, 'pending'), sameCaller(request))).limit(1);
   return rows[0]?.id ?? null;
 }
 
-async function insertPending(db: Database, identity: ApprovalAgent, request: ApprovalRequest, now: number): Promise<RequestedApproval> {
+async function insertPending(db: Database, identity: ApprovalCaller, request: ApprovalRequest, now: number): Promise<RequestedApproval> {
   const caller = request.token === undefined ? { origin: 'box', token: null } : { origin: 'key', token: request.token };
   for (let attempt = 0; attempt < ID_TRIES; attempt += 1) {
-    const row = { id: approvalId(), owner: identity.owner, agent: identity.agent, connector: request.connector, tool: request.tool, argsDigest: request.digest, preview: request.preview, state: 'pending', requestedAt: now, answeredAt: null, deliveredAt: null, ...caller };
+    const row = { id: approvalId(), owner: identity.owner, ...askerOf(identity), connector: request.connector, tool: request.tool, argsDigest: request.digest, preview: request.preview, state: 'pending', requestedAt: now, answeredAt: null, deliveredAt: null, ...caller };
     const inserted = (await db.insert(mcpApprovals).values(row).onConflictDoNothing().returning({ id: mcpApprovals.id }))[0]?.id;
     if (inserted !== undefined) return { id: inserted, created: true };
     const held = await pendingId(db, identity, request);
@@ -77,7 +87,7 @@ async function insertPending(db: Database, identity: ApprovalAgent, request: App
   throw new ApiError('Metro could not record the approval request. Try again.', 503);
 }
 
-async function request(db: Database, identity: ApprovalAgent, call: ApprovalRequest, now: number): Promise<RequestedApproval> {
+async function request(db: Database, identity: ApprovalCaller, call: ApprovalRequest, now: number): Promise<RequestedApproval> {
   await expire(db, identity, now);
   const held = await pendingId(db, identity, call);
   if (held !== null) return { id: held, created: false };
@@ -86,7 +96,7 @@ async function request(db: Database, identity: ApprovalAgent, call: ApprovalRequ
   return insertPending(db, identity, call, now);
 }
 
-async function redeem(db: Database, identity: ApprovalAgent, id: string, call: ApprovalRequest, now: number): Promise<Redeemed> {
+async function redeem(db: Database, identity: ApprovalCaller, id: string, call: ApprovalRequest, now: number): Promise<Redeemed> {
   const used = await db
     .update(mcpApprovals)
     .set({ state: 'used' })
@@ -117,6 +127,25 @@ async function answer(db: Database, identity: ApprovalAgent, id: string, decisio
     .set({ state: decision, answeredAt: now })
     .where(and(eq(mcpApprovals.id, id), mine(identity), eq(mcpApprovals.state, 'pending')))
     .returning({ id: mcpApprovals.id });
+  return rows.length > 0;
+}
+
+export interface PersonScope {
+  owner: string;
+  user: string | null;
+}
+
+const personRows = (scope: PersonScope): SQL | undefined =>
+  and(eq(mcpApprovals.owner, scope.owner), isNull(mcpApprovals.agent), scope.user === null ? isNotNull(mcpApprovals.userId) : eq(mcpApprovals.userId, scope.user));
+
+export async function personApprovals(db: Database, scope: PersonScope, now: number): Promise<ApprovalRow[]> {
+  const live = and(personRows(scope), eq(mcpApprovals.state, 'pending'), gte(mcpApprovals.requestedAt, now - APPROVAL_TTL_MS));
+  return db.select().from(mcpApprovals).where(live).orderBy(mcpApprovals.requestedAt, mcpApprovals.id).limit(APPROVAL_PENDING_MAX * 10);
+}
+
+export async function answerPersonApproval(db: Database, scope: PersonScope, id: string, decision: McpDecision, now: number): Promise<boolean> {
+  const live = and(eq(mcpApprovals.id, id), personRows(scope), eq(mcpApprovals.state, 'pending'), gte(mcpApprovals.requestedAt, now - APPROVAL_TTL_MS));
+  const rows = await db.update(mcpApprovals).set({ state: decision, answeredAt: now }).where(live).returning({ id: mcpApprovals.id });
   return rows.length > 0;
 }
 

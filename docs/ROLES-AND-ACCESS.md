@@ -308,6 +308,43 @@ Each step ships alone and changes nothing for admins.
   `oauth_grants` change in step 4, once this migration is live, so mcp.metro.box and
   gateway.metro.box never write a column before it exists.
 
+## What step 4 built (server), and where it differs (2026-12-09)
+
+- **No new migration**: the drizzle definitions of the five log tables, `push_outbox` and
+  `oauth_grants` now name `user_id` and `membership` (0052), so this step must deploy after
+  0052 is live. `users` and `memberships` moved to `@metro-labs/connectors/db/member-schema`
+  (re-exported by the api's schema) so mcp.metro.box and gateway.metro.box can read them.
+- **api.metro.box** (`apps/api/src/access/`): `GET /api/access` (`{keys, gateway}`),
+  `POST /api/access/keys` (201 `{key, token}`; label 1 to 64, scopes default `connectors`,
+  `gateway` 403 without the grant, 10 live keys, 409), `DELETE /api/access/keys/<id>`
+  (own key only, else 404); `GET`, `DELETE /api/organization/members/<membership>/keys[/<id>]`
+  (admins, mounted before the members routes); `GET /api/access/approvals` and
+  `POST /api/access/approvals/<id>` (a member their own, an admin every member's; 404
+  otherwise). Each approval also carries `connectorKey` and `connectorUrl`, which the page's
+  approval reader uses. `POST /api/oauth/grants/<id> {decision: 'allow', self: true, scopes}`
+  for any member, and `GET` of a grant answers `admin`. `access` is a reserved slug.
+- **mcp.metro.box**: the member identity `{member: true, owner, membership, user, tokenId,
+  scopes, admin}` (`MemberIdentity`, `@metro-labs/connectors/db/member-tokens`) is not an
+  agent identity, so every agent-only function keeps its `DeliveryIdentity` type and a
+  member cannot reach it; the shared paths take `McpIdentity` (`apps/mcp/src/identity.ts`).
+  The grant merge is a `people` layer on `ConnectorPolicyLayers`: per group the most open
+  grant wins, then the organization rule and the stricter wins (`openestConnectorPolicy`).
+  Asks, links and phone notifications for a person go through `apps/mcp/src/asks.ts`.
+  `/oauth/token` on a grant with a membership makes a member key.
+- **gateway.metro.box**: a member key with the gateway scope, while the member is an admin or
+  holds the gateway grant (read on every request), runs the organization's default route.
+- **Where it differs**: `admin` on a member identity comes from `memberships.role` at each
+  request (the api reads the token's role, which may lag 10 minutes). A member's memory reads
+  are not counted. By-agent usage lists (`agentCounts`, the gateway's agents) leave out a
+  person's rows; totals and days count them. The connector Activity feed lists a person's
+  calls with `agent: null`, `user` and `agentName` the person's name (the page reads
+  `agent` as text today and may drop such rows). Tool descriptions other than `tool_call`'s
+  approval line still say "this agent".
+- **Tests**: `apps/api/test/own-access.test.ts`; `apps/mcp/test/member-access.test.ts`,
+  `member-memory.test.ts` (fixture `member-fixture.ts`) and a member grant in
+  `oauth.test.ts`; `apps/gateway/test/member-key.test.ts`; the people layer in
+  `packages/http/test/connector-policy.test.ts`.
+
 ## Later
 
 - Who sees which agent, and who may chat with it, by role.

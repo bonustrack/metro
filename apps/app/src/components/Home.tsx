@@ -51,7 +51,7 @@ function Approvals({ project, context }: { project: string; context: ApprovalCon
     <Column gap={CARD_GAP}>
       {error === null ? null : <ErrorState title="Could not check for new approvals" text={queryError(error, 'The agent did not answer.')} onRetry={refetch} />}
       {approvals.map((approval) => (
-        <ApprovalCardView key={approval.id} approval={approval} context={context} project={project} />
+        <ApprovalCardView key={approval.id} approval={approval} context={context} details={{ kind: 'approval', project, id: approval.id }} />
       ))}
     </Column>
   );

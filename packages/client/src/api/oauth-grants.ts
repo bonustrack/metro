@@ -21,7 +21,9 @@ export async function fetchAppGrant(id: string): Promise<AppGrant> {
 
 export type AppScope = 'connectors' | 'memory';
 
-export async function answerAppGrant(id: string, answer: { decision: 'allow'; agent: string; scopes: AppScope[] } | { decision: 'deny' }): Promise<string> {
+export type AppGrantAnswer = { decision: 'allow'; agent: string; scopes: AppScope[] } | { decision: 'allow'; self: true; scopes: AppScope[] } | { decision: 'deny' };
+
+export async function answerAppGrant(id: string, answer: AppGrantAnswer): Promise<string> {
   const body = await call({ method: 'POST', base: grantUrl(id), headers: { 'content-type': 'application/json' }, body: JSON.stringify(answer) });
   if (!isRecord(body) || typeof body.redirect !== 'string') throw unexpected();
   return body.redirect;

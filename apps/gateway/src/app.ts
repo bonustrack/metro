@@ -8,7 +8,7 @@ import type { CodexDeps } from '@metro-labs/inference/codex';
 import type { GeminiDeps } from '@metro-labs/inference/gemini';
 import { answerModels, type ModelDeps } from '@metro-labs/inference/gateway';
 import type { Connection, ModelSetup } from '@metro-labs/inference/model-config';
-import { dropCredentials, keyOf, type Caller, type CallerOf } from './callers.js';
+import { callerScope, dropCredentials, keyOf, type Caller, type CallerOf } from './callers.js';
 import { costMicros, type RoutewayPrices } from './prices.js';
 import type { CallLog } from './recorder.js';
 import type { Setups } from './setups.js';
@@ -49,6 +49,7 @@ function rowOf(caller: Caller, call: AttemptCall, setup: ModelSetup, deps: Gatew
     id: newId(),
     owner: caller.owner,
     agent: caller.agent,
+    userId: caller.user,
     origin: caller.origin,
     token: caller.token,
     lane: call.lane,
@@ -77,6 +78,7 @@ function noRouteRow(caller: Caller, at: number): NewModelCall {
     id: newId(),
     owner: caller.owner,
     agent: caller.agent,
+    userId: caller.user,
     origin: caller.origin,
     token: caller.token,
     lane: 'main',
@@ -102,11 +104,11 @@ function noRouteRow(caller: Caller, at: number): NewModelCall {
 
 const MACHINE = process.env.FLY_MACHINE_ID ?? '';
 
-const threadOf = (caller: Caller): string => (caller.token === null ? `agent ${caller.agent}` : `key ${caller.token}`);
+const threadOf = (caller: Caller): string => (caller.token === null ? `agent ${caller.agent ?? ''}` : `key ${caller.token}`);
 
 function noteCall(caller: Caller, call: AttemptCall): void {
   const { connection, lane, kind, attempt, status, ms, firstTokenMs, tokens, effort } = call;
-  log.info({ agent: caller.agent, machine: MACHINE, connection, lane, kind, effort, attempt, status, ms, firstTokenMs, input: tokens.input, cacheRead: tokens.cacheRead, cacheWrite: tokens.cacheWrite5m + tokens.cacheWrite1h }, 'gateway: call');
+  log.info({ ...(caller.agent === null ? { person: caller.user } : { agent: caller.agent }), machine: MACHINE, connection, lane, kind, effort, attempt, status, ms, firstTokenMs, input: tokens.input, cacheRead: tokens.cacheRead, cacheWrite: tokens.cacheWrite5m + tokens.cacheWrite1h }, 'gateway: call');
 }
 
 async function serve(req: IncomingMessage, res: ServerResponse, path: string, deps: GatewayAppDeps): Promise<void> {
@@ -136,7 +138,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
     ...bases,
     setup: () => setup,
     onCall,
-    scope: `${caller.owner}\n${caller.agent}`,
+    scope: callerScope(caller),
     named: caller.origin === 'key',
     codex: { ...codex, refresh, caller: threadOf(caller) },
     gemini: { ...gemini, refresh },

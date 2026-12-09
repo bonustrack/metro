@@ -4,7 +4,7 @@ import type { Session } from '@metro-labs/http/user-token';
 import type { Database } from '@metro-labs/connectors/db/database';
 import { itemGrants, memberships, roleMembers, roles } from '../db/schema.js';
 
-const GATEWAY_NOT_SHARED = 'The gateway is not shared with you. An admin can allow it.';
+export const GATEWAY_NOT_SHARED = 'The gateway is not shared with you. An admin can allow it.';
 
 export interface Access {
   admin: boolean;

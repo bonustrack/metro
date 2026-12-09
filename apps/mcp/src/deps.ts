@@ -28,6 +28,7 @@ export interface McpDeps {
   oauth: OauthDeps;
   keys: Pick<AgentKeyStore, 'find'>;
   names: (owner: string, agent: string) => Promise<AgentNames>;
+  orgSlug: (owner: string) => Promise<string | null>;
   nonces: AgentNonceStore;
   auth: AgentAuth;
   store: Pick<ConnectorDeliveryStore, 'assigned' | 'refresh'>;

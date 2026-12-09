@@ -33,6 +33,16 @@ const usable = (slug: string | null | undefined): slug is string => typeof slug 
 
 const agentSegment = (agent: string, slug: string | null | undefined): string => (usable(slug) && !AGENT_PAGES.has(slug) ? slug : agent);
 
+export interface ApprovalOrganization {
+  owner: string;
+  ownerSlug?: string | null;
+}
+
+const ACCESS_SEGMENT = 'access';
+
+export const memberApprovalLink = (origin: string, where: ApprovalOrganization, id: string): string =>
+  `${origin}/#/${encodeURIComponent(usable(where.ownerSlug) ? where.ownerSlug : where.owner)}/${ACCESS_SEGMENT}/approvals/${encodeURIComponent(id)}`;
+
 export function approvalLink(origin: string, where: ApprovalAgent, id: string): string {
   if (where.owner === null) return origin;
   const organization = `${origin}/#/${encodeURIComponent(usable(where.ownerSlug) ? where.ownerSlug : where.owner)}`;

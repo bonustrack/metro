@@ -1,6 +1,7 @@
 import { and, desc, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import type { Database } from './database.js';
 import { agents, connectors, mcpCalls } from './schema.js';
+import { callerName } from './member-names.js';
 import { callStats, connectorGroup, type CallStats, type StatsScope } from './mcp-call-stats.js';
 import { toolTitleReader, type ToolTitles } from './connector-tools.js';
 
@@ -30,7 +31,8 @@ export interface CallFilter {
 
 export interface CallView {
   id: string;
-  agent: string;
+  agent: string | null;
+  userId: string | null;
   agentName: string | null;
   connector: string | null;
   connectorKey: string;
@@ -50,8 +52,7 @@ export interface McpCallStore {
 }
 
 export async function recordCall(db: Database, row: NewMcpCall): Promise<void> {
-  const agentName = sql<string | null>`(select left(coalesce(${agents.name}, ${agents.host}), ${CALL_NAME_MAX}) from ${agents} where ${agents.id} = ${row.agent} and ${agents.owner} = ${row.owner})`;
-  await db.insert(mcpCalls).values({ ...row, agentName });
+  await db.insert(mcpCalls).values({ ...row, agentName: callerName(row, CALL_NAME_MAX) });
 }
 
 function beforeOf(cursor: CallCursor | undefined): SQL | undefined {
@@ -74,6 +75,7 @@ async function recentCalls(db: Database, owner: string, filter: CallFilter): Pro
     .select({
       id: mcpCalls.id,
       agent: mcpCalls.agent,
+      userId: mcpCalls.userId,
       agentName: sql<string | null>`coalesce(${agents.name}, ${agents.host}, ${mcpCalls.agentName})`,
       connector: mcpCalls.connector,
       connectorKey: mcpCalls.connectorKey,

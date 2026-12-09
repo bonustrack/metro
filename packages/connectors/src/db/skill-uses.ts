@@ -1,7 +1,8 @@
-import { and, desc, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, lt, sql, type SQL } from 'drizzle-orm';
 import type { Database } from './database.js';
 import { agents, skillUses } from './schema.js';
 import { skills } from './skill-schema.js';
+import { callerName } from './member-names.js';
 
 export type SkillUseRow = typeof skillUses.$inferSelect;
 
@@ -50,7 +51,7 @@ export interface AgentCount {
 export interface RecentUse {
   id: string;
   at: number;
-  agent: string;
+  agent: string | null;
   agentName: string | null;
   by: SkillUseRow['by'];
   thread: SkillUseRow['thread'];
@@ -74,8 +75,7 @@ const agentJoin = (owner: string): SQL | undefined => and(eq(agents.id, skillUse
 const agentNameOf = sql<string | null>`coalesce(max(${agents.name}), max(${agents.host}), (array_agg(${skillUses.agentName} order by ${skillUses.at} desc) filter (where ${skillUses.agentName} is not null))[1])`;
 
 export async function recordSkillUse(db: Database, row: NewSkillUse): Promise<void> {
-  const agentName = sql<string | null>`(select left(coalesce(${agents.name}, ${agents.host}), ${SKILL_USE_NAME_MAX}) from ${agents} where ${agents.id} = ${row.agent} and ${agents.owner} = ${row.owner})`;
-  await db.insert(skillUses).values({ ...row, agentName });
+  await db.insert(skillUses).values({ ...row, agentName: callerName(row, SKILL_USE_NAME_MAX) });
 }
 
 export async function usesPerDay(db: Database, range: UsageRange, skill?: string): Promise<DayCount[]> {
@@ -129,7 +129,7 @@ export async function builtinCounts(db: Database, range: UsageRange, ids: readon
 export async function agentCounts(db: Database, range: UsageRange, skill?: string): Promise<AgentCount[]> {
   return db
     .select({
-      id: skillUses.agent,
+      id: sql<string>`${skillUses.agent}`,
       name: agentNameOf,
       uses: whole(sql`count(*)`),
       skills: whole(sql`count(distinct ${skillUses.skill})`),
@@ -137,7 +137,7 @@ export async function agentCounts(db: Database, range: UsageRange, skill?: strin
     })
     .from(skillUses)
     .leftJoin(agents, agentJoin(range.owner))
-    .where(inRange(range, skill))
+    .where(and(inRange(range, skill), isNotNull(skillUses.agent)))
     .groupBy(skillUses.agent);
 }
 

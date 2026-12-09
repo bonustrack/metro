@@ -6,7 +6,7 @@ import { agentConnection, agentModelsOf } from '@metro-labs/connectors/model-age
 import { refreshModelConnection, type ModelRefreshDeps } from '@metro-labs/connectors/model-refresh';
 import { deliveredOf, refreshedConnection, setupOf } from '@metro-labs/inference/delivered';
 import type { Connection, ModelSetup } from '@metro-labs/inference/model-config';
-import type { Caller } from './callers.js';
+import { callerScope, type Caller } from './callers.js';
 
 const SETUP_TTL_MS = 10_000;
 const HELD_MAX = 5_000;
@@ -24,7 +24,7 @@ interface Held {
   setup: Promise<ModelSetup>;
 }
 
-const keyOf = (caller: Pick<Caller, 'agent' | 'owner'>): string => `${caller.owner}\n${caller.agent}`;
+const keyOf = (caller: Caller): string => (caller.agent === null ? `${caller.owner}\n` : callerScope(caller));
 
 export class Setups {
   private readonly held = new Map<string, Held>();

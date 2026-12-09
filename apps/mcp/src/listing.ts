@@ -4,10 +4,10 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { listRemoteServer, type RemoteServer, type RemoteTool } from '@metro-labs/http/connector-tools';
 import { publicEvents, publicIcons, publicTools } from '@metro-labs/connectors/catalogue';
 import type { ToolListing } from '@metro-labs/connectors/db/connector-tools';
-import type { DeliveryIdentity } from '@metro-labs/connectors/db/connector-delivery';
 import type { AgentConnector } from './catalog.js';
 import { withCredential } from './credential.js';
 import type { McpDeps } from './deps.js';
+import type { McpIdentity } from './identity.js';
 import { CallError } from './errors.js';
 import type { ToolGroup } from './policy.js';
 import { deadlineFetch } from './vendor.js';
@@ -32,7 +32,7 @@ export function failureOf(err: unknown, name: string): CallError {
 
 export const groupsOf = (tools: RemoteTool[]): Record<string, ToolGroup> => Object.fromEntries(tools.map((tool) => [tool.name, tool.readOnly ? 'read' : 'write']));
 
-function refresh(deps: McpDeps, identity: DeliveryIdentity, connector: AgentConnector): Promise<ToolListing> {
+function refresh(deps: McpDeps, identity: McpIdentity, connector: AgentConnector): Promise<ToolListing> {
   const list = (): Promise<RemoteServer> =>
     withCredential(deps, identity, connector.id, async (target) => {
       const server = await listRemoteServer(target.url, target.auth, deadlineFetch(deps.fetch, LIST_DEADLINE_MS));
@@ -70,7 +70,7 @@ interface ListingWait {
   fresh?: boolean;
 }
 
-export async function connectorListing(deps: McpDeps, identity: DeliveryIdentity, connector: AgentConnector, wait: ListingWait = {}): Promise<ConnectorListing> {
+export async function connectorListing(deps: McpDeps, identity: McpIdentity, connector: AgentConnector, wait: ListingWait = {}): Promise<ConnectorListing> {
   const known = await deps.toolLists.read(connector.id);
   if (deps.toolLists.fresh(known) || deps.toolLists.paused(known)) return viewOf(known);
   const running = refresh(deps, identity, connector);

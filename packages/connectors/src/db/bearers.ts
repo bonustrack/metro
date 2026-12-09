@@ -16,6 +16,7 @@ export class Touches {
     private readonly db: () => Database,
     private readonly now: () => number,
     private readonly app: string,
+    private readonly touch: (db: Database, id: string, now: number) => Promise<void> = touchAgentToken,
   ) {}
 
   note(id: string): void {
@@ -24,7 +25,7 @@ export class Touches {
     if (seen !== undefined && now - seen < TOUCH_EVERY_MS) return;
     if (this.last.size >= TOUCHED_MAX) this.forgetOld(now);
     this.last.set(id, now);
-    touchAgentToken(this.db(), id, now).then(() => {
+    this.touch(this.db(), id, now).then(() => {
       this.quiet = false;
     }, (err: unknown) => {
       if (this.quiet) return;

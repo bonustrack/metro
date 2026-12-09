@@ -2,6 +2,7 @@ import { type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { approvalCard } from '@metro-labs/client/api/approval-card';
 import { decideRemoteApproval, type RemoteApproval } from '@metro-labs/client/api/agent-keys';
+import { useAgentOwner } from '../approval/ApprovalFrame.js';
 import { ApprovalScreen, type ApprovalShown, type ApprovalSource } from '../approval/ApprovalPage.js';
 import { ApprovalMark } from '../home/ApprovalCard.js';
 import { remoteConnector } from '../../lib/approval-note.js';
@@ -15,6 +16,7 @@ function shownOf(found: RemoteApproval): ApprovalShown {
 
 export function RemoteApprovalPage({ agent, id }: { agent: string; id: string }): ReactNode {
   const client = useQueryClient();
+  const owner = useAgentOwner(agent);
   const approvals = useRemoteApprovals(agent);
   const source: ApprovalSource<RemoteApproval> = {
     read: { data: approvals.data, error: approvals.error },
@@ -24,5 +26,5 @@ export function RemoteApprovalPage({ agent, id }: { agent: string; id: string })
     send: (decision) => decideRemoteApproval(agent, id, decision),
     refresh: () => refreshRemoteApprovals(client, agent),
   };
-  return <ApprovalScreen project={agent} source={source} />;
+  return <ApprovalScreen owner={owner} source={source} />;
 }

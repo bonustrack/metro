@@ -1,0 +1,59 @@
+import { log } from '@metro-labs/core/log';
+import { approvalLink, memberApprovalLink } from '@metro-labs/http/approval-rules';
+import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
+import { failureText } from '@metro-labs/connectors/db/errors';
+import type { ApprovalRequest, RequestedApproval } from '@metro-labs/connectors/db/mcp-approvals';
+import { isMemberIdentity } from '@metro-labs/connectors/db/member-tokens';
+import type { McpDeps } from './deps.js';
+import { callerTag, type McpIdentity } from './identity.js';
+
+export interface AskedItem {
+  tool: string;
+  connector: string;
+}
+
+export const askerToken = (identity: McpIdentity): { token?: string } => (isMemberIdentity(identity) || isTokenIdentity(identity) ? { token: identity.tokenId } : {});
+
+const approvalOwner = (identity: McpIdentity): { owner: string; agent: string } | { owner: string; user: string } =>
+  isMemberIdentity(identity) ? { owner: identity.owner, user: identity.user } : { owner: identity.owner, agent: identity.agent };
+
+export async function askApproval(deps: McpDeps, identity: McpIdentity, request: ApprovalRequest, now: number): Promise<RequestedApproval> {
+  const asked = await deps.approvals.request(approvalOwner(identity), request, now);
+  if (!isMemberIdentity(identity)) deps.waiters.notify(identity.agent);
+  return asked;
+}
+
+export const redeemApproval = (deps: McpDeps, identity: McpIdentity, id: string, request: ApprovalRequest, now: number): ReturnType<McpDeps['approvals']['redeem']> =>
+  deps.approvals.redeem(approvalOwner(identity), id, request, now);
+
+async function personLink(deps: McpDeps, owner: string, id: string): Promise<string> {
+  const slug = await deps.orgSlug(owner).catch((err: unknown) => {
+    log.warn({ owner, err: failureText(err) }, 'mcp: the organization slug could not be read, so the approval link names its id');
+    return null;
+  });
+  return memberApprovalLink(deps.oauth.appUrl, { owner, ownerSlug: slug }, id);
+}
+
+export async function linkFor(deps: McpDeps, identity: McpIdentity, id: string): Promise<string> {
+  if (isMemberIdentity(identity)) return personLink(deps, identity.owner, id);
+  const names = await deps.names(identity.owner, identity.agent).catch((err: unknown) => {
+    log.warn({ agent: identity.agent, err: failureText(err) }, 'mcp: the slugs could not be read, so the approval link names the ids');
+    return null;
+  });
+  return approvalLink(deps.oauth.appUrl, { owner: identity.owner, agent: identity.agent, ownerSlug: names?.organizationSlug, agentSlug: names?.agentSlug }, id);
+}
+
+export function announceAsk(deps: McpDeps, identity: McpIdentity, id: string, item: () => Promise<AskedItem>, askers: string[] | null): void {
+  if (askers?.length === 0) {
+    log.info({ ...callerTag(identity), approval: id }, 'push: a chat asked for this approval but Metro could not tell who, so no phone is notified');
+    return;
+  }
+  const tell = async (): Promise<void> => {
+    const asked = { id, ...(await item()) };
+    if (isMemberIdentity(identity)) await deps.push.personAsked({ ...asked, owner: identity.owner, user: identity.user });
+    else await deps.push.asked({ ...asked, owner: identity.owner, agent: identity.agent, ...(askers === null ? {} : { audience: askers }) });
+  };
+  tell().catch((err: unknown) => {
+    log.warn({ ...callerTag(identity), approval: id, err: failureText(err) }, 'push: approval notification not queued');
+  });
+}

@@ -42,7 +42,7 @@ interface SkillsUsage extends UsageHead {
 
 interface SkillUsage extends UsageHead {
   agents: { id: string; name: string | null; uses: number; lastUsedAt: string }[];
-  recent: { id: string; at: string; agent: string; agentName: string | null; by: string; thread: string | null; origin: string; revision: number }[];
+  recent: { id: string; at: string; agent: string | null; agentName: string | null; by: string; thread: string | null; origin: string; revision: number }[];
 }
 
 const iso = (ms: number): string => new Date(ms).toISOString();

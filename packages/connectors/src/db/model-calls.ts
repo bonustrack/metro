@@ -1,6 +1,7 @@
 import { and, eq, notInArray, sql } from 'drizzle-orm';
 import type { Database } from './database.js';
-import { agents, modelCalls, modelWindows } from './schema.js';
+import { callerName } from './member-names.js';
+import { modelCalls, modelWindows } from './schema.js';
 
 type ModelCallRow = typeof modelCalls.$inferSelect;
 
@@ -12,12 +13,9 @@ export type ModelWindow = Pick<ModelWindowRow, 'label' | 'used' | 'resetAt' | 'd
 
 const MODEL_CALL_NAME_MAX = 256;
 
-const nameOf = (row: NewModelCall) =>
-  sql<string | null>`(select left(coalesce(${agents.name}, ${agents.host}), ${MODEL_CALL_NAME_MAX}) from ${agents} where ${agents.id} = ${row.agent} and ${agents.owner} = ${row.owner})`;
-
 export async function recordModelCalls(db: Database, rows: NewModelCall[]): Promise<void> {
   if (rows.length === 0) return;
-  await db.insert(modelCalls).values(rows.map((row) => ({ ...row, agentName: nameOf(row) })));
+  await db.insert(modelCalls).values(rows.map((row) => ({ ...row, agentName: callerName(row, MODEL_CALL_NAME_MAX) })));
 }
 
 export async function saveModelWindows(db: Database, owner: string, connection: string, windows: ModelWindow[], at: number): Promise<void> {

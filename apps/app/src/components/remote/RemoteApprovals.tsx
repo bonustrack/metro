@@ -18,7 +18,7 @@ function Card({ agent, found }: { agent: string; found: RemoteApproval }): React
     await decideRemoteApproval(agent, found.approval.id, decision);
     await refreshRemoteApprovals(client, agent);
   };
-  return <ApprovalCardView approval={found.approval} context={context} project={agent} decide={decide} connector={remoteConnector(found) ?? undefined} />;
+  return <ApprovalCardView approval={found.approval} context={context} details={{ kind: 'approval', project: agent, id: found.approval.id }} decide={decide} connector={remoteConnector(found) ?? undefined} />;
 }
 
 export function RemoteApprovals({ agent }: { agent: string }): ReactNode {

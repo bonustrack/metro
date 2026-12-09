@@ -6,8 +6,8 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { readBodyBytes } from '@metro-labs/http/api-http';
 import { BOX_SKILLS_HEADER, BOX_VERSION_HEADER, BUILTIN_SKILLS_SIGNAL } from '@metro-labs/http/mcp-server-protocol';
 import { tokenHashOf } from '@metro-labs/connectors/db/agent-tokens';
-import type { DeliveryIdentity } from '@metro-labs/connectors/db/connector-delivery';
 import type { McpDeps } from './deps.js';
+import type { McpIdentity } from './identity.js';
 import { resourceMetadataUrl } from './oauth/routes.js';
 import { answerMessage, type BoxSignals } from './rpc.js';
 import { bearerToken } from './token.js';
@@ -27,12 +27,12 @@ export function sendBody(res: ServerResponse, status: number, body: unknown, hea
 
 function unauthorized(req: IncomingMessage, res: ServerResponse, deps: McpDeps): void {
   const metadata = resourceMetadataUrl(deps.oauth.issuer, (req.url ?? '').split('?')[0] ?? '');
-  sendBody(res, 401, { error: 'Sign in with Metro, or send an access key from the agent\'s page on metro.box or the MCP token of its Metro (Authorization: Bearer mcp_...). A revoked key no longer works.' }, { 'www-authenticate': `Bearer resource_metadata="${metadata}", scope="connectors"` });
+  sendBody(res, 401, { error: 'Sign in with Metro, or send an access key from metro.box (an agent\'s page or Your access) or the MCP token of its Metro (Authorization: Bearer mcp_...). A revoked key no longer works.' }, { 'www-authenticate': `Bearer resource_metadata="${metadata}", scope="connectors"` });
 }
 
-async function identityOf(req: IncomingMessage, deps: McpDeps): Promise<DeliveryIdentity | null> {
+async function identityOf(req: IncomingMessage, deps: McpDeps): Promise<McpIdentity | null> {
   const token = bearerToken(req.headers.authorization);
-  return token === null ? null : deps.tokens.agentOf(tokenHashOf(token));
+  return token === null ? null : deps.tokens.callerOf(tokenHashOf(token));
 }
 
 const headerOf = (req: IncomingMessage, name: string): string => {
@@ -57,7 +57,7 @@ const initializes = (messages: unknown[]): boolean => messages.some((message) =>
 
 const rpcFailure = (code: number, message: string): Record<string, unknown> => ({ jsonrpc: '2.0', id: null, error: { code, message } });
 
-async function answer(req: IncomingMessage, res: ServerResponse, deps: McpDeps, identity: DeliveryIdentity): Promise<void> {
+async function answer(req: IncomingMessage, res: ServerResponse, deps: McpDeps, identity: McpIdentity): Promise<void> {
   const body = parsedBody(await readBodyBytes(req, MCP_BODY_MAX));
   if (body === undefined) {
     sendBody(res, 400, rpcFailure(-32700, 'Parse error'));

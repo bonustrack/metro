@@ -5,6 +5,8 @@ import { openApprovalPreview } from '../memory-seal.js';
 import type { Database } from './database.js';
 import type { MemoryLoad } from './memory.js';
 import { memoryNotes, memoryStoreAgents, memoryStores } from './memory-schema.js';
+import { grantReaches, memberHeld } from './member-access.js';
+import type { MemberIdentity } from './member-tokens.js';
 import { itemGrants } from './role-schema.js';
 import { agents } from './schema.js';
 
@@ -72,6 +74,27 @@ export async function agentStores(db: Database, owner: string, agent: string): P
     .innerJoin(memoryStores, and(eq(memoryStores.id, memoryStoreAgents.store), eq(memoryStores.owner, owner)))
     .innerJoin(agents, and(eq(agents.id, memoryStoreAgents.agent), eq(agents.owner, owner)))
     .where(and(eq(memoryStoreAgents.agent, agent), ne(memoryStores.id, agent)))
+    .orderBy(asc(memoryStores.slug));
+}
+
+export interface MemberStore {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  grants: readonly (string | null)[] | null;
+}
+
+export async function memberStores(db: Database, identity: MemberIdentity): Promise<MemberStore[]> {
+  const columns = { id: memoryStores.id, name: memoryStores.name, slug: memoryStores.slug, description: memoryStores.description };
+  const held = and(eq(memoryStores.owner, identity.owner), memberHeld(db, identity));
+  if (identity.admin) return (await db.select(columns).from(memoryStores).where(held).orderBy(asc(memoryStores.slug))).map((row) => ({ ...row, grants: null }));
+  return db
+    .select({ ...columns, grants: sql<(string | null)[]>`array_agg(${itemGrants.policy})` })
+    .from(memoryStores)
+    .innerJoin(itemGrants, and(eq(itemGrants.store, memoryStores.id), grantReaches(db, identity.owner, identity.membership)))
+    .where(held)
+    .groupBy(memoryStores.id)
     .orderBy(asc(memoryStores.slug));
 }
 

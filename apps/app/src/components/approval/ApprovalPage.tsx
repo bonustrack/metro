@@ -15,7 +15,7 @@ import { RowsSkeleton, SkeletonBlock } from '../ui/RowsSkeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { side } from '../ui/edges.js';
 import { ICON_SIZE } from '../ui/sizes.js';
-import { ApprovalFrame, useApprovalAgent } from './ApprovalFrame.js';
+import { ApprovalShell, type ApprovalOwner } from './ApprovalFrame.js';
 import { useApprovalTitle } from '../../lib/approval-connector.js';
 import type { NamedConnector } from '../../lib/approval-note.js';
 import { ANSWER_IDLE, approvalPageState, DECIDE_FAILED, GONE_WORDS, resultWords, runAnswer, type AnswerState, type Answering, type ApprovalRead } from '../../lib/approval-page.js';
@@ -164,41 +164,39 @@ function Buttons<T>({ item, answers }: { item: T; answers: Answers<T> }): ReactN
   );
 }
 
-function backHome({ project, name }: { project: string; name: string }): { label: string; onPress: () => void } {
-  return { label: `Back to ${name}`, onPress: () => { go({ kind: 'home', project }); } };
+function backHome(owner: ApprovalOwner): { label: string; onPress: () => void } {
+  return { label: `Back to ${owner.name}`, onPress: () => { go(owner.home); } };
 }
 
-function Result({ project, decision }: { project: string; decision: Decision }): ReactNode {
-  const { name } = useApprovalAgent();
-  const words = resultWords(decision, name);
-  return <StateBlock icon={decision === 'allow' ? 'checkCircle' : 'ban'} title={words.title} text={words.text} action={backHome({ project, name })} />;
+function Result({ owner, decision }: { owner: ApprovalOwner; decision: Decision }): ReactNode {
+  const words = resultWords(decision, owner.runs);
+  return <StateBlock icon={decision === 'allow' ? 'checkCircle' : 'ban'} title={words.title} text={words.text} action={backHome(owner)} />;
 }
 
-function Gone({ project }: { project: string }): ReactNode {
-  const { name } = useApprovalAgent();
-  return <StateBlock icon="clock" title={GONE_WORDS.title} text={GONE_WORDS.text} action={backHome({ project, name })} />;
+function Gone({ owner }: { owner: ApprovalOwner }): ReactNode {
+  return <StateBlock icon="clock" title={GONE_WORDS.title} text={GONE_WORDS.text} action={backHome(owner)} />;
 }
 
 interface ShownPageProps<T> {
-  project: string;
+  owner: ApprovalOwner;
   item: T;
   shown: ApprovalShown;
   decision: Decision | null;
   answers: Answers<T>;
 }
 
-function ShownPage<T>({ project, item, shown, decision, answers }: ShownPageProps<T>): ReactNode {
+function ShownPage<T>({ owner, item, shown, decision, answers }: ShownPageProps<T>): ReactNode {
   const card = approvalCard(shown.approval);
   const title = useApprovalTitle(shown.approval, card, shown.connector);
   return (
-    <ApprovalFrame project={project}>
+    <ApprovalShell owner={owner}>
       <Column gap={8}>
         <Title text={title} />
         <Facts shown={shown} card={card} />
       </Column>
       <Details approval={shown.approval} card={card} />
-      {decision === null ? <Buttons item={item} answers={answers} /> : <Result project={project} decision={decision} />}
-    </ApprovalFrame>
+      {decision === null ? <Buttons item={item} answers={answers} /> : <Result owner={owner} decision={decision} />}
+    </ApprovalShell>
   );
 }
 
@@ -211,17 +209,17 @@ function PageSkeleton(): ReactNode {
   );
 }
 
-export function ApprovalScreen<T>({ project, source }: { project: string; source: ApprovalSource<T> }): ReactNode {
-  useDocumentTitle(`Approval - ${useApprovalAgent().name}`);
+export function ApprovalScreen<T>({ owner, source }: { owner: ApprovalOwner; source: ApprovalSource<T> }): ReactNode {
+  useDocumentTitle(`Approval - ${owner.name}`);
   const answers = useAnswers<T>(source.send, source.refresh);
   const state = approvalPageState(source.read, source.pick, answers.answering);
-  if (state.kind === 'waiting') return <ShownPage project={project} item={state.item} shown={source.show(state.item)} decision={null} answers={answers} />;
-  if (state.kind === 'answered') return <ShownPage project={project} item={state.item} shown={source.show(state.item)} decision={state.decision} answers={answers} />;
+  if (state.kind === 'waiting') return <ShownPage owner={owner} item={state.item} shown={source.show(state.item)} decision={null} answers={answers} />;
+  if (state.kind === 'answered') return <ShownPage owner={owner} item={state.item} shown={source.show(state.item)} decision={state.decision} answers={answers} />;
   return (
-    <ApprovalFrame project={project}>
+    <ApprovalShell owner={owner}>
       {state.kind === 'loading' ? <PageSkeleton /> : null}
       {state.kind === 'failed' ? <ErrorState title="Could not load this request" text={queryError(source.read.error, 'Metro did not answer.')} onRetry={source.retry} /> : null}
-      {state.kind === 'gone' ? <Gone project={project} /> : null}
-    </ApprovalFrame>
+      {state.kind === 'gone' ? <Gone owner={owner} /> : null}
+    </ApprovalShell>
   );
 }
