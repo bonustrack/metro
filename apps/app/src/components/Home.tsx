@@ -74,7 +74,6 @@ function HomeBody({ project, name, serverId, agentId, view }: { project: string;
   const setup = setupOf({ name, project, model, groups: view.groups, conversations, link, chatApprovals });
   return (
     <>
-      <ChannelAlerts project={project} groups={view.groups} />
       <NowSection project={project} setupOpen={setup.open !== null} />
       <SetupChecklist setup={setup} agentId={agentId} groups={view.groups} />
       {serverId === null ? null : <GatewayActivity agent={serverId} href={routeHash({ kind: 'model', project })} />}
@@ -110,6 +109,7 @@ export function Home({ project }: { project: string }): ReactNode {
     <WithRail rail={<GlanceRail project={project} name={name} serverId={serverId} />}>
       <Groups>
         <Approvals project={project} context={context} />
+        <ChannelAlerts project={project} agent={serverId} groups={context.groups} />
         <HomeState project={project} name={name} serverId={serverId} />
       </Groups>
     </WithRail>

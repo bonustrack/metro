@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQueries, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
+import type { ModelAlert } from '@metro-labs/client/api/agent-alerts';
 import { chatApprovals } from '@metro-labs/client/api/accounts';
 import type { RemoteApproval } from '@metro-labs/client/api/agent-keys';
 import { approvalCard, type ApprovalCard } from '@metro-labs/client/api/approval-card';
@@ -15,6 +16,7 @@ import { baseFromSegment } from '@metro-labs/client/auth/daemon';
 import { agentLine, orderAgents, remoteLine, type AgentLine } from './agent-line.js';
 import { useApprovalLists, waitingCount } from './agent-status.js';
 import { useApprovalTitles } from './approval-connector.js';
+import { useModelAlerts, type AlertLookup } from './model-alert-query.js';
 import { approvalAsk, namedConnector, remoteConnector, type NamedConnector } from './approval-note.js';
 import { useOrgConnectorsQuery } from './org-connector-queries.js';
 import { useServerStatuses } from './queries.js';
@@ -33,6 +35,7 @@ export interface AgentRow {
   waiting: number;
   status: ServerStatus | undefined;
   trouble: ChannelTrouble | null;
+  alert: ModelAlert | null;
 }
 
 const CACHED = ['claude-session', 'model', 'stations', 'claude-projects'].map((name) => `["${name}",`);
@@ -78,7 +81,8 @@ const keyedApproval = (approval: Approval | undefined): boolean => approval !== 
 const namedOf = (card: ApprovalCard | null, agent: string | null, read: Parameters<typeof namedConnector>[2]): NamedConnector | null | undefined =>
   card === null || card.connector === null ? null : namedConnector(card.connector, agent, read);
 
-function useRemoteRows(remotes: RemoteServer[]): AgentRow[] {
+function useRemoteRows(remotes: RemoteServer[], alertOf: AlertLookup): AgentRow[] {
+  const now = useNow(CLOCK_MS);
   const ids = remotes.map((server) => server.id);
   const approvals = useRemoteApprovalLists(ids);
   const counts = useConnectorCounts(ids);
@@ -93,18 +97,20 @@ function useRemoteRows(remotes: RemoteServer[]): AgentRow[] {
   return remotes.map((server, i): AgentRow => {
     const pending = pendings[i] ?? [];
     const card = items[i]?.card ?? null;
-    const line = remoteLine(pending.length, card === null ? null : approvalAsk(card, named[i], titles[i]), counts[i] ?? null);
-    return { server, name: serverLabel(server), line, waiting: pending.length, status: undefined, trouble: null };
+    const alert = alertOf(server.id);
+    const line = remoteLine(pending.length, card === null ? null : approvalAsk(card, named[i], titles[i]), counts[i] ?? null, alert, now);
+    return { server, name: serverLabel(server), line, waiting: pending.length, status: undefined, trouble: null, alert: alert ?? null };
   });
 }
 
 export function useAgentRows(servers: Server[]): AgentRow[] {
-  const boxes = useBoxRows(boxesOf(servers));
-  const remotes = useRemoteRows(servers.filter(isRemote));
+  const alertOf = useModelAlerts();
+  const boxes = useBoxRows(boxesOf(servers), alertOf);
+  const remotes = useRemoteRows(servers.filter(isRemote), alertOf);
   return orderAgents([...boxes, ...remotes]);
 }
 
-function useBoxRows(servers: BoxServer[]): AgentRow[] {
+function useBoxRows(servers: BoxServer[], alertOf: AlertLookup): AgentRow[] {
   const now = useNow(CLOCK_MS);
   const hosts = servers.map((server) => server.host);
   const statuses = useServerStatuses(hosts);
@@ -129,8 +135,9 @@ function useBoxRows(servers: BoxServer[]): AgentRow[] {
     const status = statuses[i]?.data;
     const setup = knownSetup(name, models[i], stations[i], projects[i], status);
     const trouble = channelTrouble(stations[i]?.groups)[0] ?? null;
-    const line = agentLine({ status, booting: booting[i] ?? null, waiting: count, ask: card === null ? null : approvalAsk(card, named[i], titles[i]), setup, trouble, session: sessions[i], now });
-    return { server, name, line, waiting: count, status, trouble };
+    const alert = alertOf(server.id);
+    const line = agentLine({ status, booting: booting[i] ?? null, waiting: count, ask: card === null ? null : approvalAsk(card, named[i], titles[i]), setup, trouble, session: sessions[i], alert, now });
+    return { server, name, line, waiting: count, status, trouble, alert: alert ?? null };
   });
   return rows;
 }

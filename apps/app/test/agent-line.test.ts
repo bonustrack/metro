@@ -12,7 +12,7 @@ type RunnerTask = RunnerActivity['tasks'][number];
 const NOW = 1_800_000_000_000;
 const live = { state: 'live', version: '0.1.0-beta.311', owner: null } as const;
 
-const facts = (over: Partial<LineFacts>): LineFacts => ({ status: live, booting: null, waiting: 0, ask: null, setup: null, trouble: null, session: undefined, now: NOW, ...over });
+const facts = (over: Partial<LineFacts>): LineFacts => ({ status: live, booting: null, waiting: 0, ask: null, setup: null, trouble: null, session: undefined, alert: null, now: NOW, ...over });
 
 const loggedOut = { station: 'whatsapp', accountId: 'waLisa00001', status: { state: 'logged_out' as const, reason: 'WhatsApp removed this linked device.', since: NOW } };
 
@@ -55,8 +55,8 @@ describe('the one line under an agent in the list', () => {
     const naming = agentLine(facts({ waiting: 2, ask: undefined }));
     expect(naming).toEqual({ text: 'Waiting for you: 2 approvals', tone: 'link', dot: 'success', busy: false, needsYou: true, pending: true });
     expect(agentLine(facts({ waiting: 2, ask: 'approve Create draft on Gmail' })).pending).toBeUndefined();
-    expect(remoteLine(1, 'approve Create page on Notion', 3).pending).toBeUndefined();
-    expect(remoteLine(1, undefined, 3)).toMatchObject({ text: 'Waiting for you: 1 approval', pending: true });
+    expect(remoteLine(1, 'approve Create page on Notion', 3, null, NOW).pending).toBeUndefined();
+    expect(remoteLine(1, undefined, 3, null, NOW)).toMatchObject({ text: 'Waiting for you: 1 approval', pending: true });
   });
 
   test('a stopped session and an unfinished setup need you too', () => {
@@ -101,8 +101,8 @@ describe('the status under the agent name in its header', () => {
     expect(healthFix('live', session({}), 'emma')).toBeUndefined();
     expect(healthFix('offline', undefined, 'emma')).toBeUndefined();
     expect(healthFix(undefined, undefined, 'emma')).toBeUndefined();
-    expect(healthFix('live', session({}), 'lisa', loggedOut)).toEqual({ kind: 'station', project: 'lisa', accountId: 'waLisa00001' });
-    expect(healthFix('offline', undefined, 'lisa', loggedOut)).toBeUndefined();
+    expect(healthFix('live', session({}), 'lisa', { trouble: loggedOut, alert: null })).toEqual({ kind: 'station', project: 'lisa', accountId: 'waLisa00001' });
+    expect(healthFix('offline', undefined, 'lisa', { trouble: loggedOut, alert: null })).toBeUndefined();
   });
 });
 
@@ -110,10 +110,10 @@ describe('an agent without a server', () => {
   test('its line counts its connectors, and approvals waiting on metro.box come first', () => {
     expect(connectorsWords(null)).toBe('No server');
     expect(connectorsWords(1)).toBe('No server · 1 connector');
-    expect(remoteLine(0, null, 3)).toEqual({ text: 'No server · 3 connectors', tone: 'secondary', dot: null, busy: false, needsYou: false });
-    expect(remoteLine(1, 'approve Create page on notion', 3)).toMatchObject({ text: 'Waiting for you: approve Create page on notion', needsYou: true, dot: null });
-    expect(remoteLine(2, null, 0).text).toBe('Waiting for you: 2 approvals');
-    const rows = orderAgents([{ name: 'Alpha', line: remoteLine(0, null, 1) }, { name: 'Zed', line: remoteLine(1, null, 1) }]);
+    expect(remoteLine(0, null, 3, null, NOW)).toEqual({ text: 'No server · 3 connectors', tone: 'secondary', dot: null, busy: false, needsYou: false });
+    expect(remoteLine(1, 'approve Create page on notion', 3, null, NOW)).toMatchObject({ text: 'Waiting for you: approve Create page on notion', needsYou: true, dot: null });
+    expect(remoteLine(2, null, 0, null, NOW).text).toBe('Waiting for you: 2 approvals');
+    const rows = orderAgents([{ name: 'Alpha', line: remoteLine(0, null, 1, null, NOW) }, { name: 'Zed', line: remoteLine(1, null, 1, null, NOW) }]);
     expect(rows.map((row) => row.name)).toEqual(['Zed', 'Alpha']);
   });
 
