@@ -1,14 +1,16 @@
 import { type ReactNode } from 'react';
 import { View } from 'react-native';
 import { RoundButton } from '../ui/RoundButton.js';
-import { CHAT_BAR_PAD, PANE_GUTTER, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
+import { CHAT_BAR_PAD, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import { webOnly } from '../../lib/style.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { toggleListPane, useListPaneOpen } from '../../lib/list-pane-open.js';
 
-export const TOGGLE_ROOM = PANE_GUTTER + ROUND_BUTTON_SIZE + 12;
+const TOGGLE_LEFT = 4;
 
-const FLOAT = webOnly({ position: 'fixed', top: CHAT_BAR_PAD, left: PANE_GUTTER, zIndex: 4 });
+export const TOGGLE_ROOM = TOGGLE_LEFT + ROUND_BUTTON_SIZE + 10;
+
+const FLOAT = webOnly({ position: 'fixed', top: CHAT_BAR_PAD, left: TOGGLE_LEFT, zIndex: 4 });
 
 export function useToggleRoom(): boolean {
   const open = useListPaneOpen();

@@ -10,7 +10,7 @@ import { PageScroll } from '../PageScroll.js';
 import { Crumbs } from '../ui/PageHeader.js';
 import { PaneResizeHandle } from './PaneResizeHandle.js';
 import { PaneFooter } from './PaneFooter.js';
-import { FloatingToggle, TOGGLE_ROOM } from './PaneToggle.js';
+import { FloatingToggle } from './PaneToggle.js';
 import { SettingsPane } from './SettingsPane.js';
 import { RailTipLayer } from './RailTipLayer.js';
 import { isAdminSelection, isPhonePane, phoneBackLabel, phoneBackOf, shellSectionOf } from '../../lib/shell-sections.js';
@@ -66,7 +66,7 @@ function DesktopShell({ selection, onLock, list, fluid = false, dock = false, ba
       {open ? <Sidebar selection={selection} onLock={onLock} list={list} bare={bare} /> : <FloatingToggle />}
       <Column weight={1} minWidth={0}>
         <PageScroll>
-          <Column width="100%" maxWidth={fluid || dock ? undefined : DETAIL_MAX} gap={24} padding={dock ? undefined : { left: open ? PAGE_PAD : TOGGLE_ROOM, right: PAGE_PAD, top: PAGE_TOP, bottom: DETAIL_BOTTOM }} style={dock ? FILL_VIEWPORT : undefined}>
+          <Column width="100%" maxWidth={fluid || dock || !open ? undefined : DETAIL_MAX} gap={24} padding={dock ? undefined : { x: PAGE_PAD, top: PAGE_TOP, bottom: DETAIL_BOTTOM }} style={dock ? FILL_VIEWPORT : undefined}>
             {children}
           </Column>
         </PageScroll>
