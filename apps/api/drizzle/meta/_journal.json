@@ -379,6 +379,13 @@
       "when": 1797523200000,
       "tag": "0053_chat_events",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797609600000,
+      "tag": "0054_people_memory_reads",
+      "breakpoints": true
     }
   ]
 }
