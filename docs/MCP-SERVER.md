@@ -334,8 +334,9 @@ Metro as yourself) reaches mcp.metro.box as that person, never as an agent:
 
 A box's own token may name the people a chat turn answers (`_meta["box.metro/chat"].users`)
 on `tool_call`, `tool_search`, `list_connectors`, `skill`, `skill_file` and `memory`
-(`chat-turn.ts`); an access key's or a member key's is ignored, and a missing, empty or
-malformed list is the agent's own call, unchanged. With askers, an item is usable only when
+(`chat-turn.ts`); an access key's or a member key's is ignored. A missing list is the
+agent's own call, unchanged; an empty or malformed one means the box could not tell who asked,
+and the call may use nothing but the agent's own memory. With askers, an item is usable only when
 every asker is allowed it (`askerAccess`: an admin restricts nothing, someone no longer a
 member allows nothing), and its policy is the askers' strictest merged grants, then the
 agent's assignment, then the item's own rule. Hidden connectors and skills answer as if they

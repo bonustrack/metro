@@ -123,11 +123,10 @@ describe('a chat call uses only what every person it answers is allowed', () => 
     expect(vendor.calls.map((made) => made.tool)).toEqual(['search']);
   });
 
-  test('a call without askers, with an empty list, or with a malformed list is the agent session, unchanged', async () => {
-    const all = ['hidden', 'linear', 'notion'];
-    expect(await listedIn()).toEqual(all);
-    for (const users of [[], ['../x'], [PLAIN, 7], PLAIN, Array.from({ length: 21 }, (_, i) => `user_0${String(i)}`)]) expect(await listedIn(chatMeta(users))).toEqual(all);
-    expect(await listedIn({ 'box.metro/chat': 'nope' })).toEqual(all);
+  test('a call without askers is the agent session, unchanged; an empty or malformed asker list may use nothing', async () => {
+    expect(await listedIn()).toEqual(['hidden', 'linear', 'notion']);
+    for (const users of [[], ['../x'], [PLAIN, 7], PLAIN, Array.from({ length: 21 }, (_, i) => `user_0${String(i)}`)]) expect(await listedIn(chatMeta(users))).toEqual([]);
+    expect(await listedIn({ 'box.metro/chat': 'nope' })).toEqual([]);
     expect(await run('hidden.search')).toContain('[1] hidden.search');
   });
 

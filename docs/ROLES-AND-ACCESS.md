@@ -356,10 +356,12 @@ askers are, and the agent's own session holds the agent's whole access (see Secu
   `skill_file` and `memory`, only from a box's own token; an access key's or a member key's
   is ignored. The list is read by `chatAskersOf` (`@metro-labs/http/mcp-server-protocol`): at
   most 20 ids (`CHAT_ASKERS_MAX`, which the box already cuts to), each of the user id shape;
-  a missing, empty, malformed or over-long list means no askers, so the call is the agent's
-  own, unchanged. The gateway reads the same list from the header `x-metro-chat-users:
-  <id>,<id>` (`CHAT_USERS_HEADER` in `@metro-labs/core/chat`, `chatUsersOfHeader`), by the
-  same rule.
+  only a missing list means no askers, so the call is the agent's own, unchanged; an empty,
+  malformed or over-long list means the box could not tell who asked, so the call may use
+  nothing but the agent's own memory (`chat-turn.ts`, fail closed). The gateway reads the list
+  from the header `x-metro-chat-users: <id>,<id>` (`CHAT_USERS_HEADER` in
+  `@metro-labs/core/chat`, `chatUsersOfHeader`); there a missing or empty header leaves the
+  model choice as it is.
 - **One access read per call** (`askerAccess` in `@metro-labs/connectors/db/asker-access`):
   the askers' memberships in the identity's organization, then one `item_grants` read per
   asker who is not an admin (`grantReaches`, now also taking a column). An asker who is not

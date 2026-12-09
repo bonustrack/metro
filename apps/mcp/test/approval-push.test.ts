@@ -126,15 +126,16 @@ describe('an approval asked from a metro.box chat notifies only the person who a
     expect(rows.find((row) => row.approval === sessionId)?.audience).toBeNull();
   });
 
-  test('a chat call Metro could not tie to a person, or a malformed list, notifies nobody', async () => {
-    const ids: string[] = [];
-    for (const [n, users] of [[1, []], [2, ['../x']], [3, 'user_01ALICE'], [4, Array.from({ length: 21 }, (_, i) => `user_0${String(i)}`)]] as const)
-      ids.push(approvalOf(texts(await askFromChat({ page_id: `n${String(n)}` }, users)).join('\n')));
-    expect(ids.every((id) => APPROVAL_ID_RE.test(id))).toBe(true);
+  test('a chat call Metro could not tie to a person, or a malformed list, may use nothing, so nothing waits and nobody is notified', async () => {
+    const waiting = async (): Promise<number> => (await held.client.query<{ n: number }>('SELECT count(*)::int AS n FROM mcp_approvals')).rows[0]?.n ?? 0;
+    const before = await waiting();
+    for (const [n, users] of [[1, []], [2, ['../x']], [3, 'user_01ALICE'], [4, Array.from({ length: 21 }, (_, i) => `user_0${String(i)}`)]] as const) await askFromChat({ page_id: `n${String(n)}` }, users);
+    expect(await waiting()).toBe(before);
     const marker = approvalOf(texts(await ask({ page_id: 'n5' })).join('\n'));
+    expect(APPROVAL_ID_RE.test(marker)).toBe(true);
     await until(async () => (await queued()).some((row) => row.approval === marker));
     await Bun.sleep(50);
-    expect((await queued()).filter((row) => ids.includes(row.approval))).toEqual([]);
+    expect((await queued()).map((row) => row.approval)).toEqual([marker]);
   });
 
   test('before the audience column exists, every other notification is queued as before and a chat one is not queued at all', async () => {
