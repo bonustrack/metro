@@ -4,6 +4,7 @@ import { announceAccounts } from '@metro-labs/core/stations/train-boot';
 import { readCalls } from '@metro-labs/core/trains/protocol';
 import { handleCall } from './actions.js';
 import { handleUpdate } from './updates.js';
+import { allowedUpdates, forwardTargetOf, UpdateForwarder } from './forward.js';
 import type { TgUpdate } from './types.js';
 
 readCalls('telegram-bot', handleCall);
@@ -32,18 +33,13 @@ async function runAccount(acct: Account): Promise<void> {
         {
           offset: acct.offset,
           timeout: 25,
-          allowed_updates: [
-            'message',
-            'channel_post',
-            'my_chat_member',
-            'message_reaction',
-            'message_reaction_count',
-          ],
+          allowed_updates: allowedUpdates(acct.forwarder !== undefined),
         },
         60_000,
       );
       for (const u of updates) {
         acct.offset = u.update_id + 1;
+        acct.forwarder?.push(u);
         handleUpdate(id, u);
       }
     } catch (err) {
@@ -57,11 +53,13 @@ async function runAccount(acct: Account): Promise<void> {
 
 const cfgs = loadAccounts();
 for (const cfg of cfgs) {
+  const target = forwardTargetOf(cfg.forward);
   accounts.set(cfg.id, {
     cfg,
     api: `https://api.telegram.org/bot${cfg.token}`,
     fileApi: `https://api.telegram.org/file/bot${cfg.token}`,
     offset: 0,
+    ...(target === null ? {} : { forwarder: new UpdateForwarder(cfg.id, target) }),
   });
 }
 announceAccounts('telegram-bot', accounts.keys());

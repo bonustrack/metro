@@ -3,10 +3,12 @@ import {
   resolveAccountId,
 } from '@metro-labs/core/stations/account-store';
 import { Line } from '@metro-labs/core/lines';
+import type { UpdateForwarder } from './forward.js';
 
 export interface AccountConfig {
   id: string;
   token: string;
+  forward?: unknown;
 }
 
 export const { loadAccounts } = makeAccountStore<AccountConfig>({
@@ -31,6 +33,7 @@ export interface Account {
   fileApi: string;
   offset: number;
   username?: string;
+  forwarder?: UpdateForwarder;
 }
 export const accounts = new Map<string, Account>();
 

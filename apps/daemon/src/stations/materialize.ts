@@ -12,9 +12,11 @@ import { log } from '@metro-labs/core/log';
 import { writeSecure } from '@metro-labs/core/secure-fs';
 import { trainsDir } from '../boot/paths.js';
 import {
+  forwardHostOf,
   setAgentMap,
   setAllowlistMap,
   setDisabledAccounts,
+  setForwardHosts,
   type AgentMap,
   type AgentNameMap,
   type AllowlistMap,
@@ -86,6 +88,16 @@ const channelPolicies = (list: LoadedAgent[]): [PolicyTarget, ToolPolicy][] =>
     ),
   );
 
+const forwardHosts = (list: LoadedAgent[]): Record<string, string> =>
+  Object.fromEntries(
+    list.flatMap((agent) =>
+      agent.accounts.flatMap((a) => {
+        const host = forwardHostOf(a.config);
+        return host === undefined ? [] : [[`${a.station}/${a.id}`, host]];
+      }),
+    ),
+  );
+
 function writeStations(list: LoadedAgent[]): WrittenStations {
   mkdirSync(METRO_DIR, { recursive: true });
   mkdirSync(trainsDir(), { recursive: true });
@@ -117,6 +129,7 @@ function writeStations(list: LoadedAgent[]): WrittenStations {
   setAllowlistMap(allow);
   setDisabledAccounts(disabled);
   setPolicies('channel', channelPolicies(list));
+  setForwardHosts(forwardHosts(list));
 
   const active = new Map<StationName, number>();
   const changed: StationName[] = [];

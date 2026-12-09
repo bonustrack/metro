@@ -27,6 +27,12 @@ describe('groupAccounts', () => {
     expect(discordBot?.rows[0]?.fields.map((f) => f.label)).toEqual(['id']);
   });
 
+  test('forwarding shows only as its host, never among the details', () => {
+    const [group] = groupAccounts({ 'telegram-bot': [{ id: 'tg1', handle: '@pat_bot', forward: { host: 'n8n.anderra.ch' } }, { id: 'tg2', forward: {} }] });
+    expect(group?.rows.map((r) => r.forward)).toEqual(['n8n.anderra.ch', null]);
+    expect(group?.rows[0]?.fields.map((f) => f.label)).toEqual(['id', 'handle']);
+  });
+
   test('the station-local account id is kept for detaching, never invented', () => {
     const groups = groupAccounts(PAYLOAD);
     expect(

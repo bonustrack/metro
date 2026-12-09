@@ -14,6 +14,7 @@ export type AccountRoute =
   | { kind: 'policy'; station: StationName; accountId: string }
   | { kind: 'profiles'; station: StationName; accountId: string }
   | { kind: 'repair'; station: StationName; accountId: string }
+  | { kind: 'forward'; station: StationName; accountId: string }
   | { kind: 'name'; station: StationName; accountId: string };
 
 const ROUTE_METHODS: Record<AccountRoute['kind'], string[]> = {
@@ -28,10 +29,11 @@ const ROUTE_METHODS: Record<AccountRoute['kind'], string[]> = {
   policy: ['PUT'],
   profiles: ['GET'],
   repair: ['POST'],
+  forward: ['PUT', 'DELETE'],
   name: ['GET', 'POST'],
 };
 
-const SUB_ROUTES = ['allowlist', 'senders', 'resolve', 'enabled', 'name', 'policy', 'profiles', 'repair'] as const;
+const SUB_ROUTES = ['allowlist', 'senders', 'resolve', 'enabled', 'name', 'policy', 'profiles', 'repair', 'forward'] as const;
 
 type SubRoute = (typeof SUB_ROUTES)[number];
 

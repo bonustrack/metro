@@ -280,6 +280,22 @@ export async function localSetPolicy(
   return Promise.resolve(policy);
 }
 
+export async function localSetForward(
+  agentId: string,
+  station: StationName,
+  accountId: string,
+  forward: { url: string; secret: string } | null,
+  dir = agentsDir(),
+): Promise<void> {
+  const stored = agentOrThrow(agentId, dir);
+  const account = stored.file.stations.find((a) => a.station === station && a.id === accountId);
+  if (account === undefined) throw new AgentAdminError('no such account on this agent', 404);
+  const rest = Object.fromEntries(Object.entries(account.config).filter(([key]) => key !== 'forward'));
+  account.config = forward === null ? rest : { ...rest, forward };
+  save(stored);
+  return Promise.resolve();
+}
+
 export async function localSetAccountEnabled(
   agentId: string,
   station: StationName,

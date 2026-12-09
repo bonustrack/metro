@@ -1,3 +1,4 @@
+import { isRecord } from '@metro-labs/core/is-record';
 import { senderListed } from '@metro-labs/http/sender-list';
 
 export type AgentMap = Record<string, string>;
@@ -11,6 +12,7 @@ let agentMap: AgentMap = {};
 let agentNames: AgentNameMap = {};
 let allowlistMap: AllowlistMap = {};
 let disabledAccounts = new Set<string>();
+let forwardHosts: Record<string, string> = {};
 
 export function setAgentMap(map: AgentMap, names: AgentNameMap): void {
   agentMap = map;
@@ -38,6 +40,18 @@ export function setDisabledAccounts(ids: Set<string>): void {
 }
 
 export const accountEnabled = (station: string, accountId: string): boolean => !disabledAccounts.has(mapKey(station, accountId));
+
+export function forwardHostOf(config: Record<string, unknown>): string | undefined {
+  const forward = config.forward;
+  if (!isRecord(forward) || typeof forward.url !== 'string' || !URL.canParse(forward.url)) return undefined;
+  return new URL(forward.url).host;
+}
+
+export function setForwardHosts(hosts: Record<string, string>): void {
+  forwardHosts = hosts;
+}
+
+export const forwardHostFor = (station: string, accountId: string): string | undefined => forwardHosts[mapKey(station, accountId)];
 
 export function lineReceives(line: string): boolean {
   const a = accountFromLine(line);

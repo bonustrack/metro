@@ -8,7 +8,7 @@ import { listEndpoints } from '../stations/webhook-endpoints.js';
 import { hookUrl, threemaCallbackUrl } from '../stations/attach.js';
 import { accountStatusOf } from '@metro-labs/core/stations/account-status';
 import { isRecord } from '@metro-labs/core/is-record';
-import { accountEnabled, agentIdForAccount, allowlistForAccount, knownAccounts, type KnownAccount } from '../agents/map.js';
+import { accountEnabled, agentIdForAccount, allowlistForAccount, forwardHostFor, knownAccounts, type KnownAccount } from '../agents/map.js';
 
 const accountId = (acc: unknown): string | undefined => {
   const id = (acc as { id?: unknown }).id;
@@ -23,7 +23,9 @@ function withAgentId(station: string, acc: unknown): unknown {
   const allowlist = allowlistForAccount(station, id);
   const stored = storedPolicy({ kind: 'channel', station, account: id });
   const policy = stored === undefined ? {} : { policy: stored };
-  const tagged = allowlist === undefined ? { ...acc, agentId, ...policy } : { ...acc, agentId, allowlist, ...policy };
+  const host = forwardHostFor(station, id);
+  const forward = host === undefined ? {} : { forward: { host } };
+  const tagged = allowlist === undefined ? { ...acc, agentId, ...policy, ...forward } : { ...acc, agentId, allowlist, ...policy, ...forward };
   return accountEnabled(station, id) ? tagged : { ...tagged, enabled: false };
 }
 

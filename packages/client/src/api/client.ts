@@ -42,6 +42,7 @@ export interface StationsView {
   unavailable: string[];
   reportsStatus: string[];
   pairAgain: string[];
+  forwardsUpdates: string[];
   capabilities: Record<string, string[]>;
   tools: Record<string, GroupedTool[]>;
 }
@@ -168,6 +169,7 @@ export async function fetchStations(): Promise<StationsView> {
     unavailable: toStationList(body.unavailable),
     reportsStatus: toStationList(body.reportsStatus),
     pairAgain: toStationList(body.pairAgain),
+    forwardsUpdates: toStationList(body.forwardsUpdates),
     capabilities: toCapabilities(body.capabilities),
     tools: toolGroupsOf(body.tools),
   };

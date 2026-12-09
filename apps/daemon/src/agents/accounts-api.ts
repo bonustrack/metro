@@ -7,6 +7,7 @@ import { apiFailure, bodyField, readJsonBody, sendJson, type ApiSession } from '
 import { type AccountRef } from './account-attach.js';
 import { type AccountRoute } from './account-routes.js';
 import { handlePolicy, type SetPolicy } from './policy-route.js';
+import { handleForward, type SetForward } from './forward-route.js';
 import { LOOKUPS } from './account-lookups.js';
 import { stationByName } from '../stations/registry.js';
 import type { StationName } from '@metro-labs/core/station-names';
@@ -67,6 +68,7 @@ export interface AccountApiDeps {
     allowlist: string[],
   ) => Promise<string[]>;
   setPolicy: SetPolicy;
+  setForward: SetForward;
   recentSenders: (station: StationName, accountId: string) => RecentSender[];
   resolveSender: (
     station: StationName,
@@ -348,6 +350,7 @@ async function dispatchRoute(
   if (route.kind === 'allowlist') return handleAllowlist(req, res, deps, agentId, route);
   if (route.kind === 'enabled') return handleEnabled(req, res, deps, agentId, route);
   if (route.kind === 'policy') return handlePolicy(req, res, deps, agentId, route);
+  if (route.kind === 'forward') return handleForward(req, res, deps, agentId, route, session);
   const lookup = LOOKUPS[route.kind];
   if (lookup !== undefined && 'station' in route) return lookup(req, res, deps, route);
   return handleDetach(req, res, deps, agentId, route);
