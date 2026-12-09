@@ -2,9 +2,9 @@ import { log } from '@metro-labs/core/log';
 import { validConnectorToolName } from '@metro-labs/http/connector-policy';
 import { approvalsMeta, splitMcpTool, type McpCall } from '@metro-labs/http/mcp-server-protocol';
 import { toolTitleOf, type RemoteTool } from '@metro-labs/http/connector-tools';
-import { isMemberIdentity } from '@metro-labs/connectors/db/member-tokens';
 import { announceAsk, askApproval, askerToken, linkFor, redeemApproval } from './asks.js';
-import { agentConnectors, connectorsSentence, visibleConnectors, type AgentConnector } from './catalog.js';
+import { agentConnectors, connectorsSentence, missingWords, visibleConnectors, type AgentConnector } from './catalog.js';
+import { whoOf, type ChatTurn } from './chat-turn.js';
 import { withCredential } from './credential.js';
 import type { McpDeps } from './deps.js';
 import { argsDigest } from '@metro-labs/http/args-digest';
@@ -36,7 +36,7 @@ interface CallContext {
   deps: McpDeps;
   identity: McpIdentity;
   connectors: AgentConnector[];
-  askers: string[] | null;
+  turn: ChatTurn;
 }
 
 const AGAIN = (id: string): string => `call tool_call again with the same tool and arguments and "approval": "${id}". An approval works once, within 10 minutes of the answer.`;
@@ -71,7 +71,8 @@ async function notFound(ctx: CallContext, wanted: string, reason: string, within
 async function targetOf(ctx: CallContext, call: McpCall): Promise<Target> {
   const split = splitMcpTool(call.tool);
   const connector = ctx.connectors.find((candidate) => candidate.key === split?.connector);
-  if (split === null || connector === undefined) throw await notFound(ctx, call.tool, `No connector named "${split?.connector ?? call.tool}" is ${isMemberIdentity(ctx.identity) ? 'shared with you' : 'assigned to this agent'}. ${connectorsSentence(ctx.connectors, isMemberIdentity(ctx.identity))}`);
+  const who = whoOf(ctx.identity, ctx.turn);
+  if (split === null || connector === undefined) throw await notFound(ctx, call.tool, `No connector named "${split?.connector ?? call.tool}" is ${missingWords(who)}. ${connectorsSentence(ctx.connectors, who)}`);
   if (!validConnectorToolName(split.tool)) throw await notFound(ctx, call.tool, `${connector.key} has no tool named ${split.tool}.`, connector);
   return { connector, tool: split.tool, name: call.tool };
 }
@@ -95,7 +96,7 @@ function announce(ctx: CallContext, target: Target, id: string): void {
     const { tools } = await connectorListing(ctx.deps, ctx.identity, target.connector, { waitMs: 0 });
     const known = tools.find((tool) => tool.name === target.tool);
     return { tool: known === undefined || known.title === '' ? toolTitleOf(target.tool) : known.title, connector: target.connector.name };
-  }, ctx.askers);
+  }, { connector: target.connector.id }, ctx.turn.askers);
 }
 
 async function approved(ctx: CallContext, target: Target, call: McpCall): Promise<void> {
@@ -151,8 +152,8 @@ async function runCall(ctx: CallContext, call: McpCall, index: number): Promise<
   return { ...result, blocks: [header, ...result.blocks] };
 }
 
-export async function callTools(deps: McpDeps, identity: McpIdentity, calls: McpCall[], askers: string[] | null): Promise<ToolResult> {
-  const ctx: CallContext = { deps, identity, connectors: await agentConnectors(deps, identity), askers };
+export async function callTools(deps: McpDeps, identity: McpIdentity, calls: McpCall[], turn: ChatTurn): Promise<ToolResult> {
+  const ctx: CallContext = { deps, identity, connectors: await agentConnectors(deps, identity, turn.access), turn };
   const outcomes = await Promise.all(calls.map((call, i) => runCall(ctx, call, i + 1)));
   const content = outcomes.flatMap((outcome) => outcome.blocks);
   const meta = approvalsMeta(outcomes.flatMap((outcome) => (outcome.approval === undefined ? [] : [outcome.approval])));

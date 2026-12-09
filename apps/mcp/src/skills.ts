@@ -4,6 +4,7 @@ import { SKILL_FILE_TOOL, SKILL_TOOL, skillFileRequestOf, skillRequestOf } from 
 import { skillUseOf } from '@metro-labs/core/skill-use';
 import { skillTools, type McpServerTool, type SkillLabel } from '@metro-labs/http/mcp-server-tools';
 import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
+import type { AskerAccess } from '@metro-labs/connectors/db/asker-access';
 import { isMemberIdentity } from '@metro-labs/connectors/db/member-tokens';
 import type { AgentSkill, FileRow } from '@metro-labs/connectors/db/skills';
 import { fileType, textOf } from '@metro-labs/connectors/skill-files';
@@ -20,6 +21,7 @@ type SkillDeps = Pick<McpDeps, 'skills' | 'now'>;
 interface HeldSkills {
   own: readonly AgentSkill[];
   builtins: readonly BuiltinSkill[];
+  chat: boolean;
 }
 
 async function listedOf(deps: SkillDeps, owner: string, skill: AgentSkill): Promise<boolean> {
@@ -38,21 +40,21 @@ async function listedSkills(deps: SkillDeps, owner: string, skills: readonly Age
 
 const labelOf = (skill: AgentSkill): SkillLabel => ({ name: skill.name, description: skill.description });
 
-async function heldSkills(deps: SkillDeps, identity: McpIdentity, builtins: readonly BuiltinSkill[]): Promise<HeldSkills> {
+async function heldSkills(deps: SkillDeps, identity: McpIdentity, builtins: readonly BuiltinSkill[], access: AskerAccess | null): Promise<HeldSkills | null> {
   const own = isMemberIdentity(identity) ? await deps.skills.shared(identity) : await deps.skills.assigned(identity.owner, identity.agent);
-  return { own, builtins };
+  if (own.length === 0 && builtins.length === 0) return null;
+  return { own: access === null ? own : own.filter((skill) => access.skills.has(skill.id)), builtins, chat: access !== null };
 }
 
-const nothingHeld = (held: HeldSkills): boolean => held.own.length === 0 && held.builtins.length === 0;
-
 export async function agentSkillTools(deps: SkillDeps, identity: McpIdentity, builtins: readonly BuiltinSkill[]): Promise<McpServerTool[]> {
-  const held = await heldSkills(deps, identity, builtins);
-  if (nothingHeld(held)) return [];
+  const held = await heldSkills(deps, identity, builtins, null);
+  if (held === null) return [];
   return skillTools((await listedSkills(deps, identity.owner, held.own)).map(labelOf), held.builtins.map(labelOf));
 }
 
 async function unknownSkill(deps: SkillDeps, owner: string, held: HeldSkills, name: string): Promise<ToolResult> {
   const names = [...held.builtins, ...(await listedSkills(deps, owner, held.own))].map((skill) => skill.name);
+  if (held.chat) return errorResult(`No skill named ${name} is available to this agent in this chat. ${names.length === 0 ? 'The people it answers here are not allowed any of its skills.' : `The skills it may use here: ${names.join(', ')}.`}`);
   const known = names.length === 0 ? 'No skill of this agent is listed for the model.' : `Its skills: ${names.join(', ')}.`;
   return errorResult(`This agent has no skill named ${name}. ${known}`);
 }
@@ -115,9 +117,9 @@ async function readSkillFile(deps: SkillDeps, identity: McpIdentity, held: HeldS
   return { content: [{ type: 'resource', resource: { uri: fileUri(skill.name, file.path), mimeType: fileType(file.path), blob: bytes.toString('base64') } }] };
 }
 
-export async function runSkillTool(deps: SkillDeps, identity: McpIdentity, name: string, params: Record<string, unknown>, builtins: readonly BuiltinSkill[]): Promise<ToolResult | null> {
-  const held = await heldSkills(deps, identity, builtins);
-  if (nothingHeld(held)) return null;
+export async function runSkillTool(deps: SkillDeps, identity: McpIdentity, name: string, params: Record<string, unknown>, builtins: readonly BuiltinSkill[], access: AskerAccess | null): Promise<ToolResult | null> {
+  const held = await heldSkills(deps, identity, builtins, access);
+  if (held === null) return null;
   const args = params.arguments ?? {};
   return name === SKILL_TOOL ? loadSkill(deps, identity, held, args, params) : readSkillFile(deps, identity, held, args);
 }

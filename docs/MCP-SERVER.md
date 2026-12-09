@@ -163,7 +163,9 @@ The daemon applies no station policy to the two tools.
   `docs/rules/HTTP-API.md`). A call a box's daemon forwards from a metro.box chat carries who
   asked (`_meta["box.metro/chat"] = {users}`, read only from a box's own token): the row then
   keeps them as its `audience` and only they are notified, and an empty or malformed list
-  queues nothing (2026-12-04, `docs/rules/TOOL-POLICIES.md`). Every `tool_call` answer also names
+  queues nothing (2026-12-04, `docs/rules/TOOL-POLICIES.md`). Since step 5 of
+  `docs/ROLES-AND-ACCESS.md` any other call's row names the members allowed the connector or
+  collection and every admin, or no audience (every member) when Everyone is allowed. Every `tool_call` answer also names
   the approvals it asked for (`_meta["box.metro/approvals"]`), so a box matches each approval to the
   exact call that caused it. The same call asked again reuses its pending id and writes
   nothing; the row never holds the arguments or the preview. The write happens after the
@@ -328,6 +330,19 @@ Metro as yourself) reaches mcp.metro.box as that person, never as an agent:
 - **Logs**: `mcp_calls` and `skill_uses` rows carry `user_id` (agent null) and the person's
   name, else email, in `agent_name`.
 
+## What an agent does in a member's chat (2026-12-09, step 5 of `docs/ROLES-AND-ACCESS.md`)
+
+A box's own token may name the people a chat turn answers (`_meta["box.metro/chat"].users`)
+on `tool_call`, `tool_search`, `list_connectors`, `skill`, `skill_file` and `memory`
+(`chat-turn.ts`); an access key's or a member key's is ignored. A missing list is the
+agent's own call, unchanged; an empty or malformed one means the box could not tell who asked,
+and the call may use nothing but the agent's own memory. With askers, an item is usable only when
+every asker is allowed it (`askerAccess`: an admin restricts nothing, someone no longer a
+member allows nothing), and its policy is the askers' strictest merged grants, then the
+agent's assignment, then the item's own rule. Hidden connectors and skills answer as if they
+did not exist; the agent's own memory stays readable and writable in every chat. It is a
+guard, not a sandbox: the box names the askers.
+
 ## The daemon's view
 
 Requests are signed with the agent's enrollment key (`MetroAgent` scheme,
@@ -337,7 +352,7 @@ limits and validators live in `packages/http/src/mcp-server-protocol.ts`.
 | Request | Body | Answer |
 | --- | --- | --- |
 | `POST /v1/token` | `{ tokenHash }` | `{ ok: true }` |
-| `POST /v1/approvals` | `{}` | `{ approvals: [{ id, connector, connectorName?, tool, preview, requestedAt, origin?, keyLabel? }] }`, held up to 25 s while there is none. `origin` is `box` (the daemon's own session asked) or `key` (an access key asked, with its `keyLabel`, never the key); absent for a request recorded before `0020` |
+| `POST /v1/approvals` | `{}` | `{ approvals: [{ id, connector, connectorName?, tool, preview, requestedAt, origin?, keyLabel?, audience? }] }`, held up to 25 s while there is none. `origin` is `box` (the daemon's own session asked) or `key` (an access key asked, with its `keyLabel`, never the key); absent for a request recorded before `0020`. `audience` (step 5 of `docs/ROLES-AND-ACCESS.md`) names who may see and answer it: `null` for every member, else user ids (1,000 at most): the call's askers when a chat asked, else the members allowed the connector or collection and every admin |
 | `POST /v1/approvals/answer` | `{ id, decision: "allow" \| "deny" }` | `{ ok: true }`, 404 for an unknown or already answered id |
 
 The daemon keeps one `/v1/approvals` request open at a time, merges what it receives into

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { connectorKeys } from '@metro-labs/core/connector-keys';
-import { approvalIdsOf, approvalsMeta, chatAskersOf, chatCallMeta, MCP_CALLS_MAX, MCP_FIND_MAX, MCP_TOKEN_RE, mcpAnswerOf, mcpApprovalsOf, mcpCallsOf, mcpFindRequestOf, mcpTokenHashOf, splitMcpTool } from '../src/mcp-server-protocol.ts';
+import { APPROVAL_AUDIENCE_MAX, approvalIdsOf, approvalsMeta, chatAskersOf, chatCallMeta, chatUsersOfHeader, MCP_CALLS_MAX, MCP_FIND_MAX, MCP_TOKEN_RE, mcpAnswerOf, mcpApprovalsOf, mcpCallsOf, mcpFindRequestOf, mcpTokenHashOf, splitMcpTool } from '../src/mcp-server-protocol.ts';
 
 describe('the mcp.metro.box protocol', () => {
   test('tool names are <connector key>.<tool>', () => {
@@ -63,6 +63,18 @@ describe('the mcp.metro.box protocol', () => {
     expect(read({ connectorName: 'x'.repeat(300) })?.connectorName).toHaveLength(256);
     for (const odd of ['', '  ', '\n', 7, null, { name: 'x' }]) expect(read({ connectorName: odd })).toEqual(base);
   });
+
+  test('an approval may name who may answer it: absent is an older server, null is every member, and a list keeps only user ids', () => {
+    const base = { id: 'abcde', connector: 'notion', tool: 'update_page', preview: '{}', requestedAt: 1 };
+    const read = (extra: Record<string, unknown>) => mcpApprovalsOf({ approvals: [{ ...base, ...extra }] })[0];
+    expect(read({})).toEqual(base);
+    expect(read({ audience: null })).toEqual({ ...base, audience: null });
+    expect(read({ audience: ['user_01ALICE', 'user_01BOB', 'user_01ALICE'] })?.audience).toEqual(['user_01ALICE', 'user_01BOB']);
+    expect(read({ audience: ['user_01ALICE', '../x', 7] })?.audience).toEqual(['user_01ALICE']);
+    expect(read({ audience: [] })?.audience).toEqual([]);
+    for (const odd of ['user_01ALICE', 7, { users: [] }]) expect(read({ audience: odd })?.audience).toEqual([]);
+    expect(read({ audience: Array.from({ length: APPROVAL_AUDIENCE_MAX + 5 }, (_, i) => `user_${String(i)}`) })?.audience).toHaveLength(APPROVAL_AUDIENCE_MAX);
+  });
 });
 
 describe('who asked for a chat call', () => {
@@ -73,6 +85,14 @@ describe('who asked for a chat call', () => {
     expect(chatAskersOf({ _meta: chatCallMeta([]) })).toEqual([]);
     for (const bad of [null, 'user_01ALICE', { users: 'user_01ALICE' }, { users: ['../x'] }, { users: ['user_01ALICE', 7] }, { users: Array.from({ length: 21 }, (_, i) => `user_${String(i)}`) }])
       expect(chatAskersOf({ _meta: { 'box.metro/chat': bad } })).toEqual([]);
+  });
+
+  test('rides in a model request as a comma separated header, read by the same rule', () => {
+    expect(chatUsersOfHeader('user_01ALICE, user_01BOB,user_01ALICE')).toEqual(['user_01ALICE', 'user_01BOB']);
+    expect(chatUsersOfHeader(['user_01ALICE', 'user_01BOB'])).toEqual(['user_01ALICE', 'user_01BOB']);
+    expect(chatUsersOfHeader(undefined)).toEqual([]);
+    expect(chatUsersOfHeader(' , ')).toEqual([]);
+    for (const bad of ['user_01ALICE,../x', 'user 01', Array.from({ length: 21 }, (_, i) => `user_${String(i)}`).join(',')]) expect(chatUsersOfHeader(bad)).toEqual([]);
   });
 });
 

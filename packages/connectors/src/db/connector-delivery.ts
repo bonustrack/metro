@@ -17,6 +17,7 @@ export interface AssignedConnector {
   connector: ConnectorRow;
   assignmentPolicy: string | null;
   grants?: readonly (string | null)[];
+  askers?: readonly (readonly (string | null)[])[];
 }
 
 export interface ConnectorDeliveryStore {

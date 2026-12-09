@@ -1,5 +1,6 @@
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
 import type { AgentAuth } from '@metro-labs/connectors/agent-auth';
+import type { AskerAccess, GrantItem } from '@metro-labs/connectors/db/asker-access';
 import type { AgentKeyStore } from '@metro-labs/connectors/db/agent-keys';
 import type { AgentNames } from '@metro-labs/connectors/db/agent-names';
 import type { AgentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
@@ -21,6 +22,12 @@ import type { TokenStore } from './token.js';
 import type { ToolLists } from './tool-lists.js';
 import type { Waiters } from './waiters.js';
 
+export interface PeopleAccess {
+  askers: (owner: string, users: readonly string[]) => Promise<AskerAccess | null>;
+  audience: (owner: string, item: GrantItem) => Promise<string[] | null>;
+  asked: (owner: string, agent: string, approvals: readonly string[]) => Promise<Map<string, string[] | null>>;
+}
+
 export interface McpDeps {
   key: Buffer;
   publicHost: string;
@@ -34,6 +41,7 @@ export interface McpDeps {
   store: Pick<ConnectorDeliveryStore, 'assigned' | 'refresh'>;
   approvals: ApprovalStore;
   push: ApprovalPush;
+  people: PeopleAccess;
   subscriptions: SubscriptionStore;
   events: EventStore;
   receivers: Receivers;

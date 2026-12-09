@@ -1,8 +1,8 @@
 import type { ConnectorIcon } from '@metro-labs/core/brands';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { McpServerTool } from '@metro-labs/http/mcp-server-tools';
-import { isMemberIdentity } from '@metro-labs/connectors/db/member-tokens';
-import { agentConnectors, connectorsSentence, visibleConnectors, type AgentConnector } from './catalog.js';
+import { agentConnectors, connectorsSentence, missingWords, visibleConnectors, type AgentConnector } from './catalog.js';
+import { whoOf, type ChatTurn } from './chat-turn.js';
 import type { McpDeps } from './deps.js';
 import type { McpIdentity } from './identity.js';
 import { connectorListing, groupsOf, type ConnectorListing } from './listing.js';
@@ -68,10 +68,10 @@ function entryOf(connector: AgentConnector, listing: ConnectorListing, icons: Co
   };
 }
 
-export async function listConnectors(deps: McpDeps, identity: McpIdentity, request: ListRequest): Promise<ToolResult> {
-  const person = isMemberIdentity(identity);
-  const connectors = visibleConnectors(await agentConnectors(deps, identity)).filter((connector) => request.connector === undefined || connector.key === request.connector);
-  if (request.connector !== undefined && connectors.length === 0) return { content: [textBlock(`No connector "${request.connector}" is ${person ? 'shared with you' : 'assigned to this agent'}.`)], isError: true };
+export async function listConnectors(deps: McpDeps, identity: McpIdentity, request: ListRequest, turn: ChatTurn): Promise<ToolResult> {
+  const who = whoOf(identity, turn);
+  const connectors = visibleConnectors(await agentConnectors(deps, identity, turn.access)).filter((connector) => request.connector === undefined || connector.key === request.connector);
+  if (request.connector !== undefined && connectors.length === 0) return { content: [textBlock(`No connector "${request.connector}" is ${missingWords(who)}.`)], isError: true };
   await deps.toolLists.preload(connectors.map((connector) => connector.id));
   const answers = await Promise.all(
     connectors.map(async (connector) => {
@@ -80,6 +80,6 @@ export async function listConnectors(deps: McpDeps, identity: McpIdentity, reque
       return entryOf(connector, listing, icons, request.tools);
     }),
   );
-  const text = answers.length === 0 ? connectorsSentence([], person) : answers.map((answer) => answer.line).join('\n');
+  const text = answers.length === 0 ? connectorsSentence([], who) : answers.map((answer) => answer.line).join('\n');
   return { content: [textBlock(text)], structuredContent: { connectors: answers.map((answer) => answer.entry) } };
 }

@@ -196,7 +196,7 @@ describe('the policy of each agent', () => {
     expect(said).toEndWith(`When you are told "Approved: Memory.str_replace (${id})", call memory again with the same arguments and "approval": "${id}". An approval works once, within 10 minutes of the answer. Use memory for it, not tool_call.`);
     const request = signed(box, MCP_PATHS.approvals, {}, AT);
     const relayed = mcpApprovalsOf(await (await fetch(`${app.base}${MCP_PATHS.approvals}`, { method: 'POST', headers: request.headers, body: request.body })).json());
-    expect(relayed).toEqual([{ id, connector: 'Memory', connectorName: 'Team handbook', tool: 'str_replace', preview: canonicalJson(args), requestedAt: AT, origin: 'box' }]);
+    expect(relayed).toEqual([{ id, connector: 'Memory', connectorName: 'Team handbook', tool: 'str_replace', preview: canonicalJson(args), requestedAt: AT, origin: 'box', audience: null }]);
   });
 });
 

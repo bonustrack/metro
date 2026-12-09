@@ -14,6 +14,7 @@ export interface ConnectorPolicyLayers {
   organization: ConnectorPolicy;
   agent: ConnectorPolicy;
   people?: readonly ConnectorPolicy[];
+  askers?: readonly (readonly ConnectorPolicy[])[];
 }
 
 const RANK: Record<ConnectorDecision, number> = { allow: 0, ask: 1, deny: 2 };
@@ -86,8 +87,10 @@ export function openestConnectorPolicy(policies: readonly ConnectorPolicy[], gro
   return out;
 }
 
+export const personGrants = (layers: ConnectorPolicyLayers): (readonly ConnectorPolicy[])[] => [...(layers.people === undefined ? [] : [layers.people]), ...(layers.askers ?? [])];
+
 const agentLayer = (layers: ConnectorPolicyLayers, groups: Record<string, ToolGroup>): ConnectorPolicy =>
-  layers.people === undefined ? layers.agent : combineConnectorPolicies(layers.agent, openestConnectorPolicy(layers.people, groups), groups);
+  personGrants(layers).reduce((held, grants) => combineConnectorPolicies(held, openestConnectorPolicy(grants, groups), groups), layers.agent);
 
 export function effectiveConnectorPolicy(row: { policy: ConnectorPolicy; policyLayers?: ConnectorPolicyLayers }, groups: Record<string, ToolGroup>): ConnectorPolicy {
   const layers = row.policyLayers;
@@ -96,12 +99,11 @@ export function effectiveConnectorPolicy(row: { policy: ConnectorPolicy; policyL
 
 function layerDecision(layers: ConnectorPolicyLayers, name: string | null, group: ToolGroup): ConnectorDecision {
   const of = (policy: ConnectorPolicy): ConnectorDecision => (name === null ? (policy[group] ?? 'allow') : access(policy, name, group));
-  const people = layers.people === undefined ? [] : [openest(layers.people.map(of))];
-  return strictest(of(layers.organization), of(layers.agent), ...people);
+  return strictest(of(layers.organization), of(layers.agent), ...personGrants(layers).map((grants) => openest(grants.map(of))));
 }
 
 export function connectorPoliciesBlocked(layers: ConnectorPolicyLayers): boolean {
-  const policies = [layers.organization, layers.agent, ...(layers.people ?? [])];
+  const policies = [layers.organization, layers.agent, ...personGrants(layers).flat()];
   const names = new Set(policies.flatMap((policy) => Object.keys(policy.tools ?? {})));
   return (['read', 'write'] as const).every((group) => layerDecision(layers, null, group) === 'deny' && [...names].every((name) => layerDecision(layers, name, group) === 'deny'));
 }

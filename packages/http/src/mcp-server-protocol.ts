@@ -34,6 +34,7 @@ export const MEMORY_WRITER_META = 'box.metro/writer';
 export const MCP_CHAT_META = 'box.metro/chat';
 export const MCP_APPROVALS_META = 'box.metro/approvals';
 export const CHAT_ASKERS_MAX = 20;
+export const APPROVAL_AUDIENCE_MAX = 1000;
 
 export type McpErrorCode = 'blocked' | 'needs_approval' | 'denied' | 'not_found' | 'signin' | 'unavailable' | 'vendor_error' | 'invalid';
 
@@ -62,6 +63,7 @@ export interface McpApproval {
   requestedAt: number;
   origin?: McpApprovalOrigin;
   keyLabel?: string;
+  audience?: string[] | null;
 }
 
 export type McpDecision = 'allow' | 'deny';
@@ -90,12 +92,23 @@ function callOf(raw: unknown): McpCall {
 
 export const chatCallMeta = (users: readonly string[]): Record<string, unknown> => ({ [MCP_CHAT_META]: { users: users.slice(0, CHAT_ASKERS_MAX) } });
 
+const isUser = (user: unknown): user is string => typeof user === 'string' && CHAT_USER_RE.test(user);
+
+function askersOf(users: readonly unknown[]): string[] {
+  const named = users.filter(isUser);
+  return named.length === users.length && named.length <= CHAT_ASKERS_MAX ? [...new Set(named)] : [];
+}
+
 export function chatAskersOf(params: unknown): string[] | null {
   const meta = isRecord(params) && isRecord(params._meta) ? params._meta[MCP_CHAT_META] : undefined;
   if (meta === undefined) return null;
-  const users: unknown[] = isRecord(meta) && Array.isArray(meta.users) ? meta.users : [];
-  const named = users.filter((user): user is string => typeof user === 'string' && CHAT_USER_RE.test(user));
-  return named.length === users.length && named.length <= CHAT_ASKERS_MAX ? [...new Set(named)] : [];
+  return askersOf(isRecord(meta) && Array.isArray(meta.users) ? meta.users : []);
+}
+
+export function chatUsersOfHeader(raw: string | string[] | undefined): string[] {
+  if (raw === undefined) return [];
+  const text = Array.isArray(raw) ? raw.join(',') : raw;
+  return askersOf(text.split(',').map((user) => user.trim()).filter((user) => user !== ''));
 }
 
 export const approvalsMeta = (ids: readonly string[]): Record<string, unknown> => ({ [MCP_APPROVALS_META]: [...ids] });
@@ -129,9 +142,15 @@ function connectorNameOf(raw: unknown): Pick<McpApproval, 'connectorName'> {
   return name === '' ? {} : { connectorName: name };
 }
 
+function audienceOf(raw: unknown): Pick<McpApproval, 'audience'> {
+  if (raw === undefined) return {};
+  if (raw === null) return { audience: null };
+  return { audience: Array.isArray(raw) ? [...new Set(raw.filter(isUser))].slice(0, APPROVAL_AUDIENCE_MAX) : [] };
+}
+
 function approvalOf(raw: unknown): McpApproval | null {
   if (!isRecord(raw) || typeof raw.id !== 'string' || !APPROVAL_ID_RE.test(raw.id) || typeof raw.connector !== 'string' || typeof raw.tool !== 'string' || typeof raw.preview !== 'string' || typeof raw.requestedAt !== 'number') return null;
-  return { id: raw.id, connector: raw.connector, ...connectorNameOf(raw.connectorName), tool: raw.tool, preview: raw.preview, requestedAt: raw.requestedAt, ...originOf(raw) };
+  return { id: raw.id, connector: raw.connector, ...connectorNameOf(raw.connectorName), tool: raw.tool, preview: raw.preview, requestedAt: raw.requestedAt, ...originOf(raw), ...audienceOf(raw.audience) };
 }
 
 export function mcpApprovalsOf(raw: unknown): McpApproval[] {

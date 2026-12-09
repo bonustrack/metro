@@ -1,11 +1,12 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { METRO_VERSION } from '@metro-labs/core/version';
-import { chatAskersOf, mcpCallsOf, mcpFindRequestOf, MEMORY_METHOD, MEMORY_TOOL, RULES_METHOD } from '@metro-labs/http/mcp-server-protocol';
+import { mcpCallsOf, mcpFindRequestOf, MEMORY_METHOD, MEMORY_TOOL, RULES_METHOD } from '@metro-labs/http/mcp-server-protocol';
 import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
 import { isMemberIdentity } from '@metro-labs/connectors/db/member-tokens';
 import { callTools } from './call.js';
 import { agentConnectors, labelsOf } from './catalog.js';
+import { chatTurnOf, type ChatTurn } from './chat-turn.js';
 import type { McpDeps } from './deps.js';
 import { findTools } from './find.js';
 import { callerTag, type McpIdentity } from './identity.js';
@@ -55,20 +56,21 @@ function initialize(params: Record<string, unknown>, identity: McpIdentity): Rep
   };
 }
 
-async function runTool(ctx: RpcContext, name: string, args: unknown, askers: string[] | null): Promise<ToolResult> {
+async function runTool(ctx: RpcContext, name: string, params: Record<string, unknown>): Promise<ToolResult> {
+  const args = params.arguments ?? {};
   if (name === TOOL_SEARCH) {
     let request;
     try { request = mcpFindRequestOf(args); } catch (err) { return errorResult(errMsg(err)); }
-    return findTools(ctx.deps, ctx.identity, request);
+    return findTools(ctx.deps, ctx.identity, request, await turnOf(ctx, params));
   }
   if (name === LIST_CONNECTORS) {
     let request;
     try { request = listRequestOf(args); } catch (err) { return errorResult(errMsg(err)); }
-    return listConnectors(ctx.deps, ctx.identity, request);
+    return listConnectors(ctx.deps, ctx.identity, request, await turnOf(ctx, params));
   }
   let calls;
   try { calls = mcpCallsOf(args); } catch (err) { return errorResult(errMsg(err)); }
-  return callTools(ctx.deps, ctx.identity, calls, askers);
+  return callTools(ctx.deps, ctx.identity, calls, await turnOf(ctx, params));
 }
 
 const CONNECTOR_TOOLS = new Set([TOOL_SEARCH, TOOL_CALL, LIST_CONNECTORS]);
@@ -81,6 +83,8 @@ function unknownTool(ctx: RpcContext, name: string): RpcError {
 
 const keyHeld = (identity: McpIdentity): boolean => isMemberIdentity(identity) || isTokenIdentity(identity);
 
+const turnOf = (ctx: RpcContext, params: Record<string, unknown>): Promise<ChatTurn> => chatTurnOf(ctx.deps, ctx.identity, params);
+
 function builtinSkills(ctx: RpcContext): readonly BuiltinSkill[] {
   const { builtins } = ctx.deps;
   if (keyHeld(ctx.identity)) return mayUseMemory(ctx.identity) ? builtins.skills : builtins.skills.filter((skill) => skill.name !== MEMORY_SKILL);
@@ -88,7 +92,7 @@ function builtinSkills(ctx: RpcContext): readonly BuiltinSkill[] {
 }
 
 async function skillCall(ctx: RpcContext, name: string, params: Record<string, unknown>): Promise<ToolResult> {
-  const answer = await runSkillTool(ctx.deps, ctx.identity, name, params, builtinSkills(ctx));
+  const answer = await runSkillTool(ctx.deps, ctx.identity, name, params, builtinSkills(ctx), (await turnOf(ctx, params)).access);
   if (answer === null) throw unknownTool(ctx, name);
   return answer;
 }
@@ -96,10 +100,10 @@ async function skillCall(ctx: RpcContext, name: string, params: Record<string, u
 type Runner = (params: Record<string, unknown>) => Promise<ToolResult>;
 
 function runnerOf(ctx: RpcContext, name: string): Runner {
-  if (name === MEMORY_TOOL && mayUseMemory(ctx.identity)) return (params) => runMemoryTool(ctx.deps, ctx.identity, params);
+  if (name === MEMORY_TOOL && mayUseMemory(ctx.identity)) return async (params) => runMemoryTool(ctx.deps, ctx.identity, params, await turnOf(ctx, params));
   if (!mayUseConnectors(ctx.identity)) throw unknownTool(ctx, name);
   if (SKILL_TOOLS.has(name)) return (params) => skillCall(ctx, name, params);
-  if (CONNECTOR_TOOLS.has(name)) return (params) => runTool(ctx, name, params.arguments ?? {}, keyHeld(ctx.identity) ? null : chatAskersOf(params));
+  if (CONNECTOR_TOOLS.has(name)) return (params) => runTool(ctx, name, params);
   throw unknownTool(ctx, name);
 }
 
