@@ -7,13 +7,13 @@ import { storeChoice, withStoreChoice } from './memory-stores.js';
 
 export const EVERYONE_LINE = 'Every member, always';
 
-export const PEOPLE_LABEL = 'Who can use it';
+export const PEOPLE_LABEL = 'People';
 
 export const PEOPLE_NOTE = 'Admins always have it.';
 
 export const NOBODY_LINE = 'Only admins have it for now.';
 
-export const WITHOUT_LABEL = 'Without access';
+export const WITHOUT_LABEL = 'People without access';
 
 export type SubjectKind = 'everyone' | 'role' | 'member';
 

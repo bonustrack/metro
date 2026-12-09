@@ -81,7 +81,7 @@ function HeldRows({ connector, held, tools }: { connector: OrgConnector; held: A
   const note = `An agent can only be stricter than the organization. Open one to change its rules or remove ${connector.name} from it.`;
   const count = held.length;
   return (
-    <Group label={count === 0 ? `No agent has ${connector.name} yet` : `${String(count)} ${count === 1 ? 'agent has' : 'agents have'} ${connector.name}`} note={count === 0 ? undefined : note} wide>
+    <Group label={count === 0 ? `No agent has ${connector.name} yet` : 'Agents'} note={count === 0 ? undefined : note} wide>
       {held.map((row) => {
         const own = connector.agents.find((agent) => agent.id === row.server.id)?.policy ?? {};
         return (
@@ -97,7 +97,7 @@ function OtherRows({ connector, others, admin }: { connector: OrgConnector; othe
   const assign = useAssign();
   if (others.length === 0) return null;
   return (
-    <Group label={`Without ${connector.name}`} error={assign.error} wide>
+    <Group label="Agents without access" error={assign.error} wide>
       {others.map((row) => (
         <Item key={row.server.id} title={row.name} subtitle={row.line.text} subtitleTone={row.line.tone} subtitlePending={row.line.pending} leading={<AgentFace server={row.server} dot={row.line.dot} />} chevron={false}
           trailing={admin ? <Button color="secondary" label="Add" loading={assign.busy === row.server.id} disabled={assign.busy !== null} onPress={() => { assign.add(connector, row.server); }} /> : undefined} />
