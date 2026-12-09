@@ -41,7 +41,7 @@ function Disconnect({ connector }: { connector: OrgConnector }): ReactNode {
   );
 }
 
-function Connect({ connector }: { connector: OrgConnector }): ReactNode {
+export function useConnect(connector: OrgConnector): { busy: boolean; start: () => void } {
   const [busy, setBusy] = useState(false);
   const start = (): void => {
     if (busy) return;
@@ -50,7 +50,12 @@ function Connect({ connector }: { connector: OrgConnector }): ReactNode {
       .catch(logError('connect'))
       .finally(() => { setBusy(false); });
   };
-  return <Button variant="primary" label="Connect" loading={busy} disabled={busy} onPress={start} />;
+  return { busy, start };
+}
+
+function Connect({ connector }: { connector: OrgConnector }): ReactNode {
+  const connect = useConnect(connector);
+  return <Button variant="primary" label="Connect" loading={connect.busy} disabled={connect.busy} onPress={connect.start} />;
 }
 
 export function ConnectButton({ connector, admin }: { connector: OrgConnector; admin: boolean }): ReactNode {

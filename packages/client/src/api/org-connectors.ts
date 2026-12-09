@@ -39,6 +39,8 @@ export interface OrgConnectors {
   admin: boolean;
 }
 
+export const orgConnectorSignedOut = (connector: Partial<Pick<OrgConnector, 'auth' | 'signIn'>>): boolean => connector.auth === 'oauth' && connector.signIn === 'disconnected';
+
 export interface NewOrgConnector {
   name: string;
   url: string;

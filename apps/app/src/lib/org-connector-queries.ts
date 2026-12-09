@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { accountScopeIdentity, subscribeAccountScope } from '@metro-labs/client/auth/account';
 import { useQueries, useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { fetchOrgConnectorTools, fetchOrgConnectors, type OrgConnector, type OrgConnectors } from '@metro-labs/client/api/org-connectors';
+import { fetchOrgConnectorTools, fetchOrgConnectors, orgConnectorSignedOut, type OrgConnector, type OrgConnectors } from '@metro-labs/client/api/org-connectors';
 import type { ConnectorTool } from '@metro-labs/client/api/connectors';
 import { orgKey } from './queries.js';
 import { useSharedPoll } from './shared-poll.js';
@@ -18,7 +18,7 @@ export function useOrgConnectorsPoll(every: number | null): void {
 export const toolsKey = (connector: Pick<OrgConnector, 'id' | 'verifiedAt'>): string[] =>
   orgKey('org-connector-tools', String(accountScopeIdentity()), connector.id, connector.verifiedAt ?? '');
 
-type ToolsOf = Pick<OrgConnector, 'id' | 'verifiedAt'>;
+type ToolsOf = Pick<OrgConnector, 'id' | 'verifiedAt'> & Partial<Pick<OrgConnector, 'auth' | 'signIn'>>;
 
 const NO_CONNECTOR: ToolsOf = { id: '', verifiedAt: null };
 
@@ -30,7 +30,7 @@ const toolsQuery = (connector: ToolsOf, enabled = true) => ({
   enabled,
 });
 
-export const useOrgConnectorToolsQuery = (connector: ToolsOf): UseQueryResult<ConnectorTool[]> => useQuery(toolsQuery(connector));
+export const useOrgConnectorToolsQuery = (connector: ToolsOf): UseQueryResult<ConnectorTool[]> => useQuery(toolsQuery(connector, !orgConnectorSignedOut(connector)));
 
 export const useOrgConnectorToolLists = (connectors: (ToolsOf | null)[]): UseQueryResult<ConnectorTool[]>[] =>
   useQueries({ queries: connectors.map((connector) => toolsQuery(connector ?? NO_CONNECTOR, connector !== null)) });

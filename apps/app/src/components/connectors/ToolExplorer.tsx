@@ -16,6 +16,8 @@ import { Wide } from '../ui/Layout.js';
 import { side } from '../ui/edges.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { ToolRow, type StricterName } from './ToolRow.js';
+import { ToolsSignIn } from './ToolsSignIn.js';
+import { toolsNeedSignIn } from '../org-connector-status.js';
 import {
   FILTER_WORD, TOOL_GROUPS, visibleFilters, explorerTools, filterCounts, filterTools, groupChoice, groupFloor, stricterAgents, toolChoice, toolFloor,
   withGroupChoice, withToolChoice, type ExplorerTool, type RuleScope, type ToolFilter,
@@ -159,6 +161,7 @@ function Notes({ refreshError, saveError, editable, total, shown, query }: Notes
 
 export function ToolExplorer(props: ExplorerProps): ReactNode {
   const tools = useOrgConnectorToolsQuery(props.connector);
+  if (toolsNeedSignIn(props.connector, tools.error)) return <ToolsSignIn connector={props.connector} admin={props.editable} />;
   if (tools.data === undefined && tools.error !== null)
     return <ErrorState title="Could not list the tools" text={`${queryError(tools.error, 'The service did not answer.')} Saved rules are kept.`} onRetry={tools.refetch} />;
   if (tools.data === undefined) return <RowsSkeleton rows={6} leading={false} />;

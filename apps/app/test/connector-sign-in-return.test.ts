@@ -3,6 +3,9 @@ import { fileURLToPath } from 'node:url';
 import { configurePlatform, memoryKeyValue } from '@metro-labs/client/platform';
 import { makeQueryClient } from '../src/lib/queries.ts';
 import { toolsKey } from '../src/lib/org-connector-queries.ts';
+import { HttpError } from '@metro-labs/client/api/client';
+import { orgConnectorSignedOut } from '@metro-labs/client/api/org-connectors';
+import { toolsNeedSignIn } from '../src/components/org-connector-status.ts';
 
 const cwd = fileURLToPath(new URL('..', import.meta.url));
 
@@ -82,4 +85,18 @@ test('a tool list read before the sign-in completed is never shown after it', as
   expect(toolsKey(after)).not.toEqual(toolsKey(before));
   expect(client.getQueryState(toolsKey(after))).toBeUndefined();
   expect(await read(after)).toEqual(['read', 'send']);
+});
+
+test('a signed-out connector asks to connect instead of offering a retry that cannot work', () => {
+  const refused = new HttpError('Sign in to this connector again to load its tools.', 424);
+  const down = new HttpError('The provider could not return its tool list. Try again.', 503);
+  expect(orgConnectorSignedOut({ auth: 'oauth', signIn: 'disconnected' })).toBe(true);
+  expect(orgConnectorSignedOut({ auth: 'oauth', signIn: 'connected' })).toBe(false);
+  expect(orgConnectorSignedOut({ auth: 'header', signIn: null })).toBe(false);
+  expect(toolsNeedSignIn({ auth: 'oauth', signIn: 'disconnected' }, null)).toBe(true);
+  expect(toolsNeedSignIn({ auth: 'oauth', signIn: 'connected' }, refused)).toBe(true);
+  expect(toolsNeedSignIn({ auth: 'header', signIn: null }, refused)).toBe(true);
+  expect(toolsNeedSignIn({ auth: 'oauth', signIn: 'connected' }, down)).toBe(false);
+  expect(toolsNeedSignIn({ auth: 'oauth', signIn: 'connected' }, null)).toBe(false);
+  expect(toolsNeedSignIn({ auth: 'none', signIn: null }, refused)).toBe(false);
 });
