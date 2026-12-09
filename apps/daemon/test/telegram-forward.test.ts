@@ -59,10 +59,10 @@ const stored = (): typeof agentFile => JSON.parse(readFileSync(join(dir, 'agent.
 const botConfig = (): Record<string, unknown> => stored().stations.find((s) => s.id === BOT)?.config ?? {};
 const trainFile = (): Record<string, unknown>[] => JSON.parse(readFileSync(join(dir, 'telegram-bot-accounts.json'), 'utf8')) as Record<string, unknown>[];
 
-async function call(method: string, path: string, body?: unknown): Promise<{ status: number; body: ForwardBody }> {
+async function call(method: string, path: string, body?: unknown, role: 'admin' | 'member' = 'admin'): Promise<{ status: number; body: ForwardBody }> {
   const res = await fetch(`${daemon.base}/api/agents/${AGENT}/accounts/${path}`, {
     method,
-    headers: { authorization: await auth(TEST_OWNER, 'member'), 'content-type': 'application/json' },
+    headers: { authorization: await auth(TEST_OWNER, role), 'content-type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   return { status: res.status, body: (await res.json()) as ForwardBody };
@@ -110,7 +110,7 @@ afterEach(() => {
 });
 
 describe('forwarding a Telegram bot updates to the owner webhook', () => {
-  test('a member sets it: the secret comes back once in Telegram charset, the train gets url and secret, and the station reloads', async () => {
+  test('an admin sets it: the secret comes back once in Telegram charset, the train gets url and secret, and the station reloads', async () => {
     const { status, body } = await setForward(`  ${TARGET}  `);
     expect(status).toBe(200);
     expect(body.forward).toEqual({ host: 'n8n.anderra.ch' });
@@ -156,19 +156,36 @@ describe('forwarding a Telegram bot updates to the owner webhook', () => {
     expect(synced).toEqual(['telegram-bot', 'telegram-bot', 'telegram-bot']);
   });
 
-  test('a bad url, a station that cannot forward and an unknown channel are refused, and nothing is written or reloaded', async () => {
+  test('a bad or private url, a member, a station that cannot forward and an unknown channel are refused, and nothing is written or reloaded', async () => {
     const before = readFileSync(join(dir, 'agent.json'), 'utf8');
-    for (const [url, why] of [
-      [undefined, 'a url is required'],
-      ['   ', 'a url is required'],
-      ['n8n.anderra.ch/webhook', 'that is not a url'],
-      ['http://n8n.anderra.ch/webhook', 'the url must start with https://'],
-      ['ftp://n8n.anderra.ch/webhook', 'the url must start with https://'],
-      ['https://pat:hunter2@n8n.anderra.ch/webhook', 'the url must not carry a user name or password'],
-      [`https://n8n.anderra.ch/${'a'.repeat(2048)}`, 'the url is longer than 2048 characters'],
-    ] as const) {
+    const why = 'the url must be a public https address, with no user name, password or fragment';
+    for (const url of [
+      undefined,
+      '   ',
+      42,
+      'n8n.anderra.ch/webhook',
+      'http://n8n.anderra.ch/webhook',
+      'ftp://n8n.anderra.ch/webhook',
+      'https://pat:hunter2@n8n.anderra.ch/webhook',
+      'https://n8n.anderra.ch/webhook#part',
+      'https://n8n.anderra.ch/web hook',
+      'https://n8n.anderra.ch/web\u2028hook',
+      `https://n8n.anderra.ch/${'a'.repeat(2048)}`,
+      'https://localhost/hook',
+      'https://127.0.0.1/hook',
+      'https://10.0.0.5/hook',
+      'https://169.254.169.254/latest',
+      'https://172.31.25.236/hook',
+      'https://[::1]/hook',
+      'https://metro.internal/hook',
+      'https://nodots/hook',
+    ]) {
       const { status, body } = await setForward(url);
-      expect([status, body.error]).toEqual([400, why]);
+      expect([url, status, body.error]).toEqual([url, 400, why]);
+    }
+    for (const method of ['PUT', 'DELETE']) {
+      const member = await call(method, `telegram-bot/${BOT}/forward`, { url: TARGET }, 'member');
+      expect([method, member.status, member.body.error]).toEqual([method, 403, 'this needs the admin role in your organization']);
     }
     const threema = await call('PUT', `threema/${THREEMA}/forward`, { url: TARGET });
     expect([threema.status, threema.body.error]).toEqual([400, 'threema cannot forward updates']);

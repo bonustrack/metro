@@ -3,6 +3,7 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { clearForward, setForward } from '@metro-labs/client/api/forward';
+import { activeAccount } from '@metro-labs/client/auth/account';
 import { CopyBlock } from '../CopyBlock.js';
 import { FormField } from '../FormField.js';
 import { Modal, ModalText } from '../Modal.js';
@@ -61,6 +62,7 @@ export function ForwardUpdates({ agentId, station, accountId, host, onSaved }: F
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
+  const admin = activeAccount()?.role === 'admin';
   const open = (next: Step): void => {
     setError(null);
     setStep(next);
@@ -97,16 +99,18 @@ export function ForwardUpdates({ agentId, station, accountId, host, onSaved }: F
     <>
       <Group label="Forward updates" note={NOTE}>
         {host === null ? (
-          <Item title="Off" subtitle="Send every update this bot gets to your own webhook." trailing={<Button size="sm" color="secondary" label="Set up" onPress={() => { open('url'); }} />} />
+          <Item title="Off" subtitle="Send every update this bot gets to your own webhook." trailing={admin ? <Button size="sm" color="secondary" label="Set up" onPress={() => { open('url'); }} /> : undefined} />
         ) : (
           <Item
             title={`Forwarding to ${host}`}
             subtitle="Updates wait in memory while the webhook is down, a day at most."
             trailing={
+              admin ? (
               <Row gap={8} align="center">
                 <Button size="sm" color="secondary" label="Change" onPress={() => { open('url'); }} />
                 <Button size="sm" color="secondary" label="Remove" onPress={() => { open('remove'); }} />
               </Row>
+              ) : undefined
             }
           />
         )}

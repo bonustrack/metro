@@ -350,7 +350,7 @@ async function dispatchRoute(
   if (route.kind === 'allowlist') return handleAllowlist(req, res, deps, agentId, route);
   if (route.kind === 'enabled') return handleEnabled(req, res, deps, agentId, route);
   if (route.kind === 'policy') return handlePolicy(req, res, deps, agentId, route);
-  if (route.kind === 'forward') return handleForward(req, res, deps, agentId, route);
+  if (route.kind === 'forward') return handleForward(req, res, deps, agentId, route, session);
   const lookup = LOOKUPS[route.kind];
   if (lookup !== undefined && 'station' in route) return lookup(req, res, deps, route);
   return handleDetach(req, res, deps, agentId, route);
