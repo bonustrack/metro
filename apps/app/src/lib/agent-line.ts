@@ -1,6 +1,8 @@
+import type { ModelAlert } from '@metro-labs/client/api/agent-alerts';
 import type { ClaudeSessionStatus } from '@metro-labs/client/api/claude-box';
 import { troubleLine, type ChannelTrouble } from '@metro-labs/client/api/pair-again';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
+import { alertWords } from './model-alerts.js';
 import { rightNow, workingLine } from './right-now.js';
 import type { Setup } from './setup-steps.js';
 import type { DotTone, Tone } from './tone.js';
@@ -22,6 +24,7 @@ export interface LineFacts {
   setup: Setup | null;
   trouble: ChannelTrouble | null;
   session: ClaudeSessionStatus | undefined;
+  alert: ModelAlert | null | undefined;
   now: number;
 }
 
@@ -52,10 +55,20 @@ function waitingLine(waiting: number, ask: string | null | undefined, dot: DotTo
   return ask === undefined ? { ...line, pending: true } : line;
 }
 
+const failingLine = (alert: ModelAlert, now: number, dot: DotTone | null): AgentLine => ({ text: alertWords(alert, now).line, tone: 'danger', dot, busy: false, needsYou: true });
+
+const untilAlertKnown = (line: AgentLine, alert: ModelAlert | null | undefined): AgentLine => (alert === undefined ? { ...line, pending: true } : line);
+
 function liveLine(facts: LineFacts): AgentLine {
-  const { session, setup } = facts;
+  const { session, alert } = facts;
   if (facts.waiting > 0) return waitingLine(facts.waiting, facts.ask, 'success');
   if (session !== undefined && !session.running) return { text: 'Not running', tone: 'danger', dot: 'danger', busy: false, needsYou: true };
+  if (alert !== null && alert !== undefined) return failingLine(alert, facts.now, 'danger');
+  return untilAlertKnown(quietLiveLine(facts), alert);
+}
+
+function quietLiveLine(facts: LineFacts): AgentLine {
+  const { session, setup } = facts;
   if (facts.trouble !== null) return { text: troubleLine(facts.trouble), tone: 'danger', dot: 'danger', busy: false, needsYou: true };
   if (setup !== null && setup.open !== null)
     return { text: `Setting up: ${String(setup.done)} of ${String(setup.steps.length)}`, tone: 'link', dot: null, busy: false, needsYou: true };
@@ -68,9 +81,10 @@ export function connectorsWords(count: number | null): string {
   return `No server · ${count === 1 ? '1 connector' : `${String(count)} connectors`}`;
 }
 
-export function remoteLine(waiting: number, ask: string | null | undefined, connectors: number | null): AgentLine {
+export function remoteLine(waiting: number, ask: string | null | undefined, connectors: number | null, alert: ModelAlert | null | undefined, now: number): AgentLine {
   if (waiting > 0) return waitingLine(waiting, ask, null);
-  return quiet(connectorsWords(connectors));
+  if (alert !== null && alert !== undefined) return failingLine(alert, now, null);
+  return untilAlertKnown(quiet(connectorsWords(connectors)), alert);
 }
 
 export function agentLine(facts: LineFacts): AgentLine {

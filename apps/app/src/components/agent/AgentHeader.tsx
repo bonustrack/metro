@@ -75,7 +75,7 @@ export function AgentHeader({ server, project, tabs }: { server: BoxServer; proj
       <AgentAvatar seed={server.host} src={server.avatar} size={narrow ? AVATAR_SIZE.list : AVATAR_SIZE.header} />
     </AvatarDot>
   );
-  const line = <Status agentLine={row?.line} fix={healthFix(status.data?.state, session.data, project, row?.trouble ?? null)} />;
+  const line = <Status agentLine={row?.line} fix={healthFix(status.data?.state, session.data, project, row)} />;
   if (narrow) return <CompactHeader server={server} avatar={avatar} status={line} tabs={tabs} />;
   return <PageHeader crumbs={crumbs} title={serverLabel(server)} subtitle={line} leading={avatar} action={<AgentMenu server={server} />} tabs={tabs} />;
 }

@@ -57,6 +57,7 @@ import { agentNames } from '@metro-labs/connectors/db/agent-names';
 import { AgentAuth } from '@metro-labs/connectors/agent-auth';
 import { handleEnrollmentRequest, type EnrollmentDeps } from './agents/enrollment.js';
 import { handleRemoteAgentsRequest, type RemoteAgentsApiDeps } from './agents/remote-api.js';
+import { handleAgentAlertsRequest, type AgentAlertsDeps } from './agents/alerts-api.js';
 import { handleOauthGrantsRequest } from './agents/oauth-grants-api.js';
 import { handlePushDevicesRequest, type PushDevicesDeps } from './push-devices.js';
 import { dropPushTokens, pushTokensOf } from './db/push-devices.js';
@@ -270,6 +271,8 @@ const agentMemoryApi: AgentMemoryDeps = {
 
 const remoteAgentsApi: RemoteAgentsApiDeps = { keys, db: getDb, now: () => Date.now(), seal: () => connectorsSetup.key };
 
+const alertsApi: AgentAlertsDeps = { keys, db: getDb, now: () => Date.now() };
+
 const accessApi: AccessApiDeps = { keys, db: getDb, now: () => Date.now(), seal: () => connectorsSetup.key };
 
 const pushDevicesApi: PushDevicesDeps = { keys, db: getDb, now: () => Date.now() };
@@ -318,6 +321,7 @@ const HANDLERS: ((req: IncomingMessage, res: ServerResponse) => boolean)[] = [
   (req, res) => handleAgentMemoryRequest(req, res, agentMemoryApi),
   (req, res) => handleMemoryApiRequest(req, res, memoryApi),
   (req, res) => handleRolesApiRequest(req, res, rolesApi),
+  (req, res) => handleAgentAlertsRequest(req, res, alertsApi),
   (req, res) => handleRemoteAgentsRequest(req, res, remoteAgentsApi),
   (req, res) => handleOauthGrantsRequest(req, res, remoteAgentsApi),
   (req, res) => handlePushDevicesRequest(req, res, pushDevicesApi),

@@ -7,6 +7,7 @@ import type { Selection } from '@metro-labs/client/selection';
 import { ActivityFeed } from '../activity/ActivityFeed.js';
 import { AgentConnectorPage } from '../connectors/AgentConnectorPage.js';
 import { RemoteMemory, RemoteMemoryNote } from '../Memory.js';
+import { ModelAlertGroup } from '../home/ModelAlert.js';
 import { ProfilePage } from '../settings/ProfilePage.js';
 import { Tabbed } from '../tabbed.js';
 import { Wide } from '../ui/Layout.js';
@@ -63,7 +64,12 @@ export function RemoteAgentScreen({ server, selection }: { server: RemoteServer;
       <Column style={narrow ? undefined : [STICKY, top]}>
         <RemoteHeader server={server} selection={selection} />
       </Column>
-      {remoteTabOf(selection) === 'connectors' ? <RemoteApprovals agent={server.id} /> : null}
+      {remoteTabOf(selection) === 'connectors' ? (
+        <>
+          <RemoteApprovals agent={server.id} />
+          <ModelAlertGroup project={server.id} agent={server.id} />
+        </>
+      ) : null}
       <Tabbed.Provider value>
         <TabBody server={server} selection={selection} />
       </Tabbed.Provider>
