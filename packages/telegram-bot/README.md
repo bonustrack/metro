@@ -38,9 +38,20 @@ and query; start a new listing when a cursor expires. Finishing pagination does 
 make the observed directory exhaustive. Listing makes no Telegram API calls and does
 not change Receive messages, allowlists or tool policy.
 
+## Forwarding updates
+
+An account whose config has `forward: { url, secret }` (set from the channel's page, see
+`docs/rules/STATIONS.md`) posts every update `getUpdates` returns to `url`, before the
+daemon's allowlist and Receive messages switch, the way Telegram's own webhook would:
+`POST`, the update JSON as the body, `Content-Type: application/json` and
+`X-Telegram-Bot-Api-Secret-Token: <secret>`. While forwarding, the poll also asks for
+`edited_message`, which the agent never sees. Delivery is an in-memory queue per account
+(one request at a time, in order, retried with backoff for up to 24 hours, at most 5,000
+waiting); a restart loses what still waits.
+
 ## Configuration and storage
 
-The daemon materializes attached bot configs `{ id, token }` into the accounts file.
+The daemon materializes attached bot configs `{ id, token, forward? }` into the accounts file.
 See the [root README](../../README.md#configuration) for attachment and configuration.
 
 | Env var | Meaning |

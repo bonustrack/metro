@@ -17,6 +17,7 @@ import { ChannelConnection } from './ChannelConnection.js';
 import { ChannelSummary } from './ChannelSummary.js';
 import { PairAgain } from './PairAgain.js';
 import { ChannelRules } from './ChannelRules.js';
+import { ForwardUpdates } from './ForwardUpdates.js';
 import { channelTitle } from './ChannelRow.js';
 import { ChannelDetails, ChannelSetup } from './ChannelSetup.js';
 import { ExceptionsPage } from './ExceptionsPage.js';
@@ -115,6 +116,7 @@ function ChannelDetail({ project, agentId, found, view, onSaved }: ChannelProps)
         <ChannelPeople agentId={agentId} station={station} accountId={id} handle={stationFields(row).handle ?? ''} allowlist={row.allowlist} approvers={row.approvers} onSaved={onSaved} />
       )}
       <ChannelRules project={project} agentId={agentId} found={found} view={view} onSaved={onSaved} />
+      {id === null || !view.forwardsUpdates.includes(station) ? null : <ForwardUpdates agentId={agentId} station={station} accountId={id} host={row.forward} onSaved={onSaved} />}
       <ChannelSetup station={station} row={row} agentId={agentId} />
       <ChannelDetails station={station} row={row} />
     </AgentDeepPage>

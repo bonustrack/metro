@@ -1,5 +1,5 @@
 import { accountStatusOf, type AccountStatus } from '@metro-labs/core/stations/account-status';
-import { isRecord } from '../read.js';
+import { filled, isRecord, recordOf } from '../read.js';
 import { policyOf, type ToolPolicy } from './policy.js';
 import { olderThan } from './version.js';
 interface AccountField {
@@ -14,6 +14,7 @@ export interface AccountRow {
   enabled: boolean;
   policy: ToolPolicy;
   status: AccountStatus | null;
+  forward: string | null;
   fields: AccountField[];
 }
 
@@ -54,7 +55,8 @@ const APPROVERS = 'approvers';
 const ENABLED = 'enabled';
 const POLICY = 'policy';
 const STATUS = 'status';
-const HIDDEN_KEYS = new Set([AGENT_ID, ALLOWLIST, APPROVERS, ENABLED, POLICY, STATUS, 'connected']);
+const FORWARD = 'forward';
+const HIDDEN_KEYS = new Set([AGENT_ID, ALLOWLIST, APPROVERS, ENABLED, POLICY, STATUS, FORWARD, 'connected']);
 
 function toRow(account: unknown): AccountRow {
   if (!isRecord(account))
@@ -65,6 +67,7 @@ function toRow(account: unknown): AccountRow {
       enabled: true,
       policy: {},
       status: null,
+      forward: null,
       fields: [{ label: 'value', value: stringifyValue(account) }],
     };
   const fields: AccountField[] = [];
@@ -79,6 +82,7 @@ function toRow(account: unknown): AccountRow {
     enabled: account[ENABLED] !== false,
     policy: policyOf(account[POLICY]),
     status: accountStatusOf(account[STATUS]),
+    forward: filled(recordOf(account[FORWARD]).host),
     fields,
   };
 }

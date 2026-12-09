@@ -43,6 +43,9 @@ export const statusStations = (): string[] =>
 export const pairAgainStations = (): string[] =>
   STATIONS.filter((s) => s.pairAgain !== undefined).map((s) => s.name);
 
+export const forwardStations = (): string[] =>
+  STATIONS.filter((s) => s.forwardsUpdates === true).map((s) => s.name);
+
 export function forgetOrphans(known: readonly { station: string; id: string }[]): void {
   for (const s of STATIONS) {
     if (s.forgetExcept === undefined) continue;

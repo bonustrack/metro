@@ -115,6 +115,7 @@ export interface Station {
   sendsFrames?: boolean;
   reportsStatus?: boolean;
   pairAgain?: { identity: string };
+  forwardsUpdates?: boolean;
   attachmentMode: AttachmentMode;
   forget?: (accountId: string) => void;
   forgetExcept?: (keptAccountIds: readonly string[]) => void;

@@ -7,6 +7,7 @@ import * as approvals from '../../packages/client/src/api/approvals.ts';
 import * as attach from '../../packages/client/src/api/attach.ts';
 import * as session from '../../packages/client/src/api/attach-session.ts';
 import * as pairAgain from '../../packages/client/src/api/pair-again.ts';
+import * as forward from '../../packages/client/src/api/forward.ts';
 import * as bundle from '../../packages/client/src/api/bundle.ts';
 import * as box from '../../packages/client/src/api/claude-box.ts';
 import * as claude from '../../packages/client/src/api/claude.ts';
@@ -158,6 +159,11 @@ await refused('startAttach webhook', /webhook|public/i, () => attach.startAttach
 if (stations?.pairAgain.includes('whatsapp') === true) {
   await refused('startPairAgain on a station that cannot', /cannot pair again/, () => pairAgain.startPairAgain(agent, 'threema', account, {}));
   await refused('startPairAgain unknown WhatsApp channel', /no such channel/i, () => pairAgain.startPairAgain(agent, 'whatsapp', 'cmpGone0001', {}));
+}
+if (stations?.forwardsUpdates.includes('telegram-bot') === true) {
+  await refused('setForward on a station that cannot', /cannot forward/, () => forward.setForward(agent, 'threema', account, 'https://example.com/hook'));
+  await refused('setForward unknown Telegram bot channel', /no such account/i, () => forward.setForward(agent, 'telegram-bot', 'cmpGone0001', 'https://example.com/hook'));
+  await refused('clearForward unknown Telegram bot channel', /no such account/i, () => forward.clearForward(agent, 'telegram-bot', 'cmpGone0001'));
 }
 await refused('pollAttachSession unknown', /not found|no such|unknown|expired/i, () =>
   session.pollAttachSession(agent, 'as_AAAAAAAAAAAAAAAAAAAAAA'),
