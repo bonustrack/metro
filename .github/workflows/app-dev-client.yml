@@ -8,7 +8,9 @@ name: App dev client APK
 # A push to main, or to a pull request, resolves the runtime. When no APK on
 # the `app-dev-client` release was built for it, EAS builds one; a push that
 # changes only JS builds nothing. Pushes to main also point the rolling
-# metro-dev-client.apk at main's runtime. A manual run with `rebuild` builds
+# metro-dev-client.apk at main's runtime and name that runtime in
+# metro-dev-client.json, which bundler.metro.box reads to tell an older dev
+# client to update instead of handing it an old update. A manual run with `rebuild` builds
 # the runtime's APK again, for a change the runtime does not see: the Firebase
 # file (GOOGLE_SERVICES_JSON on EAS) is left out of the fingerprint, so adding
 # it needs this (docs/PHONE-NOTIFICATIONS.md).
@@ -213,3 +215,14 @@ jobs:
           fi
           gh release upload "$RELEASE_TAG" metro-dev-client.apk --clobber --repo "$GITHUB_REPOSITORY"
           echo "Rolling metro-dev-client.apk is now $APK." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Name main's runtime for bundler.metro.box
+        if: steps.token.outputs.ready == 'true' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK: ${{ steps.asset.outputs.apk }}
+          RUNTIME: ${{ steps.asset.outputs.runtime }}
+        run: |
+          set -euo pipefail
+          jq -n --arg runtime "$RUNTIME" --arg apk "$APK" '{runtime: $runtime, apk: $apk}' > metro-dev-client.json
+          gh release upload "$RELEASE_TAG" metro-dev-client.json --clobber --repo "$GITHUB_REPOSITORY"
