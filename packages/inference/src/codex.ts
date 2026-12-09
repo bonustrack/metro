@@ -1,18 +1,19 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { arch, platform, release } from 'node:os';
-import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { stringOf } from '@metro-labs/http/api-http';
 import { currentAttempt } from './attempts.js';
+import { errorOf, overLimit } from './codex-limits.js';
 import { codexVersion, learnCodexVersion } from './codex-version.js';
 import { CodexEventTranslator, withUsageLink } from './codex-stream.js';
 import { ToolNames, toResponsesRequest } from './codex-translate.js';
 import { agentIdOf } from './effort.js';
-import { noteFailure, type Failure, type FailureSite } from './failures.js';
+import { noteFailure, siteOf, type Failure } from './failures.js';
+import { noteOverLimit } from './fallback.js';
 import { GatewayError, providerStatus, sendError, upstreamMessage, type Watch } from './forward.js';
 import { parseEvent, SseParser, type SseEvent } from './frames.js';
-import { CODEX_SIGN_IN, type CodexAccess, type Connection } from './model-config.js';
+import { CODEX_SIGN_IN, type CodexAccess, type Connection, type Route } from './model-config.js';
 import { answerWhole, errorKind, relayTranslated, sessionHeader } from './subscription.js';
 import { noteUsageHeaders } from './usage.js';
 
@@ -105,15 +106,18 @@ async function sendWithCache(call: Call, conn: Connection, access: CodexAccess):
   return send(call, access, false);
 }
 
-function refusalOf(text: string, status: number): Failure {
-  let code = '';
-  try {
-    const parsed: unknown = JSON.parse(text);
-    code = isRecord(parsed) && isRecord(parsed.error) ? stringOf(parsed.error.code) : '';
-  } catch {
-    code = '';
-  }
-  return { code, message: upstreamMessage(text, `OpenAI answered ${String(status)}`), status };
+const LIMITED = 429;
+
+async function refuse(res: ServerResponse, upstream: Response, route: Route): Promise<void> {
+  const text = await upstream.text();
+  const error = errorOf(text);
+  const code = stringOf(error.code) || stringOf(error.type);
+  const refusal: Failure = { code, message: upstreamMessage(text, `OpenAI answered ${String(upstream.status)}`), status: upstream.status };
+  noteFailure(siteOf(route), refusal, 'gateway: Codex refused the request');
+  const over = overLimit(error, upstream.headers);
+  if (over !== null) noteOverLimit(route, over.resetAt);
+  const status = over === null ? providerStatus(upstream.status) : LIMITED;
+  sendError(res, status, errorKind(status, INVALID), withUsageLink(code, refusal.message));
 }
 
 let learning: Promise<unknown> | null = null;
@@ -145,30 +149,26 @@ type CodexAsk = Pick<Call, 'body' | 'model' | 'unaskedEffort'>;
 export async function codexMessages(req: IncomingMessage, res: ServerResponse, ask: CodexAsk, conn: Connection, deps: CodexDeps, watch: Watch): Promise<void> {
   const { body, model } = ask;
   const call: Call = { ...ask, threadKey: threadKey(req, deps.caller ?? '', stringOf(body.model)), watch, deps, names: new ToolNames() };
-  const site: FailureSite = { connection: conn.label, model };
+  const route: Route = { connection: conn, model };
   const upstream = await reach(call, conn);
   noteUsageHeaders('codex', conn.id, upstream.headers);
   if (!upstream.ok) {
-    const refusal = refusalOf(await upstream.text(), upstream.status);
-    noteFailure(site, refusal, 'gateway: Codex refused the request');
-    sendError(res, providerStatus(upstream.status), errorKind(upstream.status, INVALID), withUsageLink(refusal.code, refusal.message));
+    await refuse(res, upstream, route);
     return;
   }
   const translator = new CodexEventTranslator(
     model,
     (name) => call.names.restore(name),
     (failure) => {
-      noteFailure(site, failure, 'gateway: Codex did not complete the response');
+      noteFailure(siteOf(route), failure, 'gateway: Codex did not complete the response');
     },
   );
   const onEvent = (raw: SseEvent): string => {
     const parsed = parseEvent(raw);
     return parsed === null ? '' : translator.push(parsed.event, parsed.data);
   };
-  if (body.stream === true) {
-    await relayTranslated(upstream, res, watch, conn.id, translator, onEvent);
-    return;
-  }
-  const frames = new SseParser().push(await upstream.text()).map(onEvent).join('');
-  answerWhole(res, frames + translator.close(), conn.id);
+  if (body.stream === true) await relayTranslated(upstream, res, watch, conn.id, translator, onEvent);
+  else answerWhole(res, new SseParser().push(await upstream.text()).map(onEvent).join('') + translator.close(), conn.id);
+  const over = translator.overLimit;
+  if (over !== null) noteOverLimit(route, over.resetAt);
 }

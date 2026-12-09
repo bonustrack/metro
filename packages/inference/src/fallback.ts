@@ -1,10 +1,14 @@
 import { log } from '@metro-labs/core/log';
 import { lastServed } from './served.js';
-import { MODEL_SCOPE, PER_MINUTE, usageOf, type UsageWindow } from './usage.js';
+import { MODEL_SCOPE, PER_MINUTE, usageOf, windowReadAt, type UsageWindow } from './usage.js';
 import { bareModel, connectionOf, isSmallModel, notReady, primaryRoute, routeLabel, type Connection, type Fallback, type ModelSetup, type Route } from './model-config.js';
 
 export const USAGE_LIMIT = 0.95;
 const COOLDOWN_MS = 60_000;
+const LIMIT_REST_MS = 15 * 60_000;
+const REST_MAX_MS = 7 * 24 * 60 * 60_000;
+const UNDATED_MS = 60 * 60_000;
+const OVER_LIMIT = 'over its limit';
 const SCOPED = 'Weekly, ';
 const MS_PER_SECOND = 1000;
 
@@ -16,12 +20,14 @@ export interface Hold {
 interface Cooling {
   until: number;
   reason: string;
+  mark: number;
 }
 
 export type Lane = 'main' | 'helpers';
 
 const cooling = new Map<string, Cooling>();
 const lastChoice = new Map<string, string>();
+let marks = 0;
 
 const keyOf = (route: Route): string => `${route.connection.id}\n${route.model}`;
 
@@ -35,9 +41,14 @@ function scopeOf(label: string): string | null {
   return (label.slice(SCOPED.length).trim().split(/\s+/)[0] ?? '').toLowerCase();
 }
 
+function lapsed(window: UsageWindow, readAt: number, now: number): boolean {
+  if (window.resetAt !== null) return Date.parse(window.resetAt) <= now;
+  return !(now - readAt <= UNDATED_MS);
+}
+
 function applies(window: UsageWindow, route: Route, now: number): boolean {
   if (window.used === null || window.label === PER_MINUTE) return false;
-  if (window.resetAt !== null && Date.parse(window.resetAt) <= now) return false;
+  if (lapsed(window, windowReadAt(route.connection.id, window.label), now)) return false;
   if (window.label.startsWith(MODEL_SCOPE)) return window.label.slice(MODEL_SCOPE.length) === route.model;
   const scope = scopeOf(window.label);
   return scope === null || route.model.toLowerCase().split(/[^a-z0-9]+/).includes(scope);
@@ -94,11 +105,39 @@ function coolUntil(headers: Headers, now: number): number {
   return now + COOLDOWN_MS;
 }
 
+function rest(route: Route, until: number, reason: string): Cooling {
+  const key = keyOf(route);
+  const held = cooling.get(key);
+  if (held !== undefined && held.until >= until) return held;
+  marks += 1;
+  const fresh = { until, reason, mark: marks };
+  cooling.set(key, fresh);
+  return fresh;
+}
+
+const iso = (ms: number): string => new Date(ms).toISOString();
+
 export function noteRefused(route: Route, status: number, headers: Headers, next: Route | undefined, now = Date.now()): void {
   const signedOut = status === 401;
-  cooling.set(keyOf(route), { until: coolUntil(headers, now), reason: signedOut ? 'token refused, sign in again' : `answered ${String(status)}` });
+  const held = rest(route, coolUntil(headers, now), signedOut ? 'token refused, sign in again' : `answered ${String(status)}`);
   const why = signedOut ? 'gateway: Anthropic refused the Claude subscription, so the request goes to the next fallback model' : 'gateway: the model hit its limit, so the request goes to the next fallback model';
-  log.warn({ from: routeLabel(route), to: next === undefined ? null : routeLabel(next), status }, why);
+  log.warn({ from: routeLabel(route), to: next === undefined ? null : routeLabel(next), status, until: iso(held.until) }, why);
+}
+
+export function noteOverLimit(route: Route, resetAt: number | null, now = Date.now()): void {
+  const until = resetAt !== null && resetAt > now ? Math.min(resetAt, now + REST_MAX_MS) : now + LIMIT_REST_MS;
+  const before = cooling.get(keyOf(route));
+  if (rest(route, until, OVER_LIMIT) === before) return;
+  log.info({ connection: route.connection.label, model: route.model, until: iso(until), resetNamed: resetAt !== null }, 'gateway: the model is over its plan limit, so it rests until its reset');
+}
+
+export const holdMark = (): number => marks;
+
+export function noteAnswered(route: Route, status: number, mark: number): void {
+  const key = keyOf(route);
+  const held = cooling.get(key);
+  if (held === undefined || held.mark > mark || status < 200 || status >= 300) return;
+  cooling.delete(key);
 }
 
 export function noteChoice(primary: Route, chosen: Route, lane: Lane, now = Date.now(), scope = ''): void {

@@ -63,6 +63,8 @@ export function usageSeen(): Record<Key, ProviderUsage> {
 
 export const usageOf = (key: Key): Reported | undefined => latest.get(key);
 
+export const windowReadAt = (key: Key, label: string): number => stamps.get(key)?.get(label) ?? Date.parse(latest.get(key)?.at ?? '');
+
 export const forgetUsage = (): void => {
   latest.clear();
   stamps.clear();
