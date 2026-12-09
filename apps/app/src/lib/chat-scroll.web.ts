@@ -21,7 +21,7 @@ const subscribe = (listener: () => void): (() => void) => {
 export const useAwayFromBottom = (): boolean => useSyncExternalStore(subscribe, readAway, () => false);
 
 export function scrollChatToBottom(): void {
-  window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
+  window.scrollTo({ top: document.documentElement.scrollHeight });
 }
 
 export function useStickToBottom(change: unknown): void {
