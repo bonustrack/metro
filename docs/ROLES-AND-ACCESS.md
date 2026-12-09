@@ -291,6 +291,23 @@ Each step ships alone and changes nothing for admins.
   `access-memory.test.ts`, `access-gateway.test.ts` (fixture `access-fixture.ts`); older tests that
   read as a member share their items with Everyone first, as 0051 did (`everyone-fixture.ts`).
 
+## What step 3 built (2026-12-09)
+
+- **Migration `0052_people_in_logs`** (journal `when` 1797436800000), alone, as planned: `agent`
+  becomes nullable and `user_id` is added on `mcp_approvals`, `mcp_calls`, `model_calls`,
+  `skill_uses` and `push_outbox`. A check keeps exactly one of the two (at least one on
+  `push_outbox`); on the three log tables it is `NOT VALID`, so no existing row is scanned. The
+  pending index of `mcp_approvals` and the unique index of `push_outbox` name both columns
+  (`coalesce`), and both inserts use a plain `ON CONFLICT DO NOTHING`, so the running code keeps
+  working.
+- **Also here, for step 4**: `oauth_grants.membership` (cascades with the membership) and an
+  approved check that takes an agent or a membership, never both; and `member_tokens`
+  (`@metro-labs/connectors/db/schema`, cascades with the organization and the membership; scopes
+  `connectors`, `gateway`, `memory`).
+- **No code names the new columns yet**: the drizzle definitions of the five log tables and
+  `oauth_grants` change in step 4, once this migration is live, so mcp.metro.box and
+  gateway.metro.box never write a column before it exists.
+
 ## Later
 
 - Who sees which agent, and who may chat with it, by role.

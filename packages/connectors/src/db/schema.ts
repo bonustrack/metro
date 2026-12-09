@@ -152,6 +152,24 @@ export const agentTokens = pgTable(
   (t) => [uniqueIndex('agent_tokens_token_hash_idx').on(t.tokenHash), index('agent_tokens_agent_idx').on(t.agent, t.createdAt)],
 );
 
+export const memberTokens = pgTable(
+  'member_tokens',
+  {
+    id: text('id').primaryKey(),
+    owner: text('owner')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    membership: text('membership').notNull(),
+    label: text('label').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    scopes: text('scopes').array().notNull().default(sql`'{connectors}'`),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    lastUsedAt: bigint('last_used_at', { mode: 'number' }),
+    revokedAt: bigint('revoked_at', { mode: 'number' }),
+  },
+  (t) => [uniqueIndex('member_tokens_token_hash_idx').on(t.tokenHash), index('member_tokens_membership_idx').on(t.membership, t.createdAt)],
+);
+
 export const agentNonces = pgTable(
   'agent_nonces',
   {

@@ -102,6 +102,7 @@ async function contentRows(db: Database, { org, tag, agent }: Owner): Promise<vo
   await db.insert(s.skillBlobs).values({ owner: org, sha256: `sha${tag}`, body: 'v1.sealed', size: 1, createdAt: AT });
   await db.insert(s.skillAgents).values({ skill, agent, createdBy: SHARED, createdAt: AT });
   await db.insert(s.skillUses).values({ id: `use${tag}0001`, owner: org, agent, skill, skillName: `report-${tag.toLowerCase()}`, revision: 1, origin: 'box', by: 'model', at: AT });
+  await db.insert(s.memberTokens).values({ id: `mtok${tag}`.padEnd(11, '0').slice(0, 11), owner: org, membership: tag === GONE ? 'om_01KMEMBER00000000000000001' : 'om_01KMEMBER00000000000000004', label: 'Laptop', tokenHash: `mtokhash${tag}`, createdAt: AT });
   const note = `note${tag}01`;
   await db.insert(s.memoryNotes).values({ id: note, owner: org, store: agent, pathHash: `path${tag}`, path: 'v1.sealed', revision: 1, size: 1, seq: 1, updatedAt: AT, updatedKind: 'agent' });
   await db.insert(s.memoryRevisions).values({ note, revision: 1, content: 'v1.sealed', sha256: `sha${tag}`, size: 1, createdAt: AT, kind: 'agent' });

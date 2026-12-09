@@ -27,6 +27,7 @@ const WORDS: readonly (readonly [string, string])[] = [
   ['memory_imports', 'Memory imports'],
   ['roles', 'Roles'],
   ['item_grants', 'Sharing settings'],
+  ['member_tokens', "Members' own keys"],
   ['model_connections', 'Model accounts'],
   ['model_routes', 'Gateway routes'],
   ['model_hosts', 'ChatGPT host id'],
