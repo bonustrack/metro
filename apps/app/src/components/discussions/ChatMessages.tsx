@@ -8,11 +8,12 @@ import type { ChatPart, ReplyState } from '@metro-labs/core/chat';
 import { personName, type ChatMessage, type ChatPerson } from '@metro-labs/client/api/chats';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { ActivityDot } from './ActivityDot.js';
+import { EventLine } from './EventLine.js';
 import { MessageFiles } from './ChatFiles.js';
 import { PartView, type Answer } from './ChatParts.js';
 import { isOutgoing } from '../../lib/chat-outbox.js';
 import { answeredIds, dayBreaks } from '../../lib/chat-order.js';
-import { dayWords, personOf, replyText, timeOf, tookWords } from '../../lib/chat-words.js';
+import { dayWords, eventWords, personOf, replyText, timeOf, tookWords } from '../../lib/chat-words.js';
 import { copyText } from '../../lib/clipboard.js';
 import { logError } from '../../lib/log.js';
 import { Icon } from '../Icon.js';
@@ -203,6 +204,7 @@ interface RowProps {
 }
 
 function MessageRow({ message, people, me, agent, answered, onAnswer }: RowProps): ReactNode {
+  if (message.role === 'event') return <EventLine words={eventWords(message, people, me, agent.name)} />;
   if (message.role !== 'user') return <StoredReply message={message} agent={agent} onAnswer={onAnswer} />;
   if (me !== null && message.author === me) return <OwnMessage message={message} answered={answered} />;
   return <UserMessage message={message} author={personOf(people, message.author)} answered={answered} />;

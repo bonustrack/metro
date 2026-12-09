@@ -6,7 +6,7 @@ import { sql } from 'drizzle-orm';
 import { AgentAuth } from '@metro-labs/connectors/agent-auth';
 import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
 import { agentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
-import { handleAgentChatsRequest, POSTS_PER_HOUR, type AgentChatsDeps } from '../src/chats/agent-api.ts';
+import { handleAgentChatsRequest, POSTS_PER_HOUR, RENAMES_PER_HOUR, type AgentChatsDeps } from '../src/chats/agent-api.ts';
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
 import { accountId } from '../src/db/account-ids.ts';
 import { bearer, testKeys, TEST_OWNER } from './identity-helper.ts';
@@ -51,6 +51,8 @@ const reply = (agent: SignedAgent, chat: string, message: string): Promise<Respo
 interface Shown {
   id: string;
   role: string;
+  author?: string | null;
+  event?: unknown;
   replyTo: string | null;
   answeredBy: string | null;
   reply: unknown;
@@ -160,5 +162,57 @@ describe('a message the agent posts by itself', () => {
     expect((await messagesOf(chat))[0]?.answeredBy).toBeNull();
     now += 61 * 60_000;
     expect((await post(ours, { chat, id: 'pover000000', after: message, reply: POST })).status).toBe(200);
+  });
+});
+
+const rename = (agent: SignedAgent, chat: string, title: unknown): Promise<Response> => agentCall({ base, host } as never, agent, '/api/agents/chats/title', { chat, title }, now);
+
+const shownWithEvents = async (chat: string): Promise<Shown[]> => (await api('GET', `/api/chats/${chat}?events=1`)).body.messages as Shown[];
+
+const titleOf = async (chat: string): Promise<string> => field<string>((await api('GET', `/api/chats/${chat}`)).body.chat, 'title');
+
+describe('renaming a chat', () => {
+  test('a person\'s rename leaves a line in the chat, shown only to a page that asks for events, and the same title leaves none', async () => {
+    const { chat, message } = await start();
+    await reply(ours, chat, message);
+    expect((await api('PATCH', `/api/chats/${chat}`, { title: 'Tracker move' })).status).toBe(200);
+    expect((await api('PATCH', `/api/chats/${chat}`, { title: 'Tracker move' })).status).toBe(200);
+    const shown = await shownWithEvents(chat);
+    expect(shown.map((m) => m.role)).toEqual(['user', 'assistant', 'event']);
+    expect(shown[2]?.author).toBe(ALICE);
+    expect(shown[2]?.event).toEqual({ kind: 'renamed', title: 'Tracker move' });
+    expect((await messagesOf(chat)).map((m) => m.role)).toEqual(['user', 'assistant']);
+  });
+
+  test('a rename line does not hide an unread reply', async () => {
+    const { chat, message } = await start();
+    await reply(ours, chat, message);
+    await api('PATCH', `/api/chats/${chat}`, { title: 'Tracker move' });
+    const list = await api('GET', '/api/chats');
+    expect(field<{ activity: unknown }[]>(list.body, 'chats')[0]?.activity).toBe('unread');
+  });
+
+  test('the agent renames its own chat, with a line of its own, and nobody else\'s', async () => {
+    const { chat } = await start();
+    const res = await rename(ours, chat, '  Tracker   move ');
+    expect([res.status, await res.json()]).toEqual([200, { renamed: true }]);
+    expect(await titleOf(chat)).toBe('Tracker move');
+    const again = await rename(ours, chat, 'Tracker move');
+    expect(await again.json()).toEqual({ renamed: false });
+    const line = (await shownWithEvents(chat)).at(-1);
+    expect([line?.role, line?.author, line?.event]).toEqual(['event', null, { kind: 'renamed', title: 'Tracker move' }]);
+    expect((await rename(theirs, chat, 'Theirs')).status).toBe(404);
+    expect((await rename(ours, chat, '')).status).toBe(400);
+    expect((await rename(ours, chat, 'x'.repeat(81))).status).toBe(400);
+    expect(await titleOf(chat)).toBe('Tracker move');
+  });
+
+  test(`lets the agent rename a chat ${String(RENAMES_PER_HOUR)} times an hour`, async () => {
+    const { chat } = await start();
+    for (let i = 0; i < RENAMES_PER_HOUR; i += 1) expect((await rename(ours, chat, `Title ${String(i)}`)).status).toBe(200);
+    const over = await rename(ours, chat, 'One more');
+    expect([over.status, await over.json()]).toEqual([429, { error: `the agent already renamed this chat ${String(RENAMES_PER_HOUR)} times in the last hour`, code: 'rename_limit' }]);
+    now += 61 * 60_000;
+    expect((await rename(ours, chat, 'One more')).status).toBe(200);
   });
 });

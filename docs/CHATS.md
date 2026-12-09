@@ -35,7 +35,8 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   chat: a pin is personal), `chat_messages` (`seq`, `role` `user` or `assistant`, `author` for a
   user message, `reply_to` for a reply, sealed `body`, `at`; one reply per message; `answered_by`,
   migration `0041_chat_answered_by`, the reply that answers a user message, see Reply now, post later);
-  an assistant message with no `reply_to` is a post the agent made by itself (`0043_chat_posts`).
+  an assistant message with no `reply_to` is a post the agent made by itself (`0043_chat_posts`); an
+  `event` message (`0053_chat_events`) is a line about the chat itself, see Rename lines.
 - A person's message body is `{text, files?}`: `files` describes up to 5 files of at most 20 MB
   (`ChatFile` in `@metro-labs/core/chat`: an id metro.box gives, a cleaned name, a MIME type, a
   size). The bytes are never on metro.box: they live on the agent's server (owner's call,
@@ -194,6 +195,27 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
 - The reply that is saved is fitted to 400,000 UTF-8 bytes (tool output shrinks first), under the
   seal limit and the agent route's body limit. The daemon never logs a reply or the process's
   stderr, only its own `metro chat:` lines.
+
+## Rename lines (2026-12-09)
+
+Less: when someone renames a chat, the chat says so, and the agent can rename the chat too.
+
+- **A rename leaves a line in the chat**: an `event` message (`role = 'event'`, no `reply_to`,
+  `author` the person, or null when the agent renamed it) whose sealed body is
+  `{kind: 'renamed', title}` (`ChatEvent`, `chatEventOf` in `@metro-labs/core/chat`). A person's
+  rename (`PATCH /api/chats/<id>`) keeps one only when the title really changes (`noteRename` in
+  `chats/write.ts`; a failure to keep the line is logged and never fails the rename). The page draws
+  it as one centered line, "Alice renamed the chat to “Tracker move”.", "You …" for the reader and
+  the agent's name for the agent (`eventWords`, `EventLine.tsx`).
+- **Only a page that asks gets them** (`GET /api/chats/<id>?events=1`): a tab loaded before this
+  change would read an unknown role as a person's message. Events never count for the list's
+  `activity` (the newest message skips them, so a rename never hides an unread reply) and never for
+  the waiting or post limits, which count only `user` and `assistant` messages.
+- **The agent renames its chat with `rename_chat {title}`**, a tool of the chat session's own server
+  next to `share_file` (`sdk-runner/src/rename-chat.ts`, allowed without a prompt). The tool cleans
+  the title, writes `{t: 'title', title}` to the box and answers at once; the daemon makes the signed
+  `POST /api/agents/chats/title` (`chat/rename.ts`, `postChatTitle`), and a refusal is only logged.
+  A daemon older than its CLI ignores the line. 10 agent renames per chat per hour.
 
 ## Reply now, post later (2026-12-03)
 

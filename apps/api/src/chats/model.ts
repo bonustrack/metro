@@ -1,4 +1,4 @@
-import { chatFilesOf, chatReplyOf, type ChatFile, type ChatReply } from '@metro-labs/core/chat';
+import { chatEventOf, chatFilesOf, chatReplyOf, type ChatEvent, type ChatFile, type ChatReply } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
@@ -26,7 +26,7 @@ export interface ChatView {
 export interface MessageView {
   id: string;
   seq: number;
-  role: 'user' | 'assistant';
+  role: MessageRow['role'];
   author: string | null;
   replyTo: string | null;
   answeredBy: string | null;
@@ -34,6 +34,7 @@ export interface MessageView {
   text: string | null;
   files: ChatFile[];
   reply: ChatReply | null;
+  event?: ChatEvent | null;
 }
 
 export interface ChatKeys {
@@ -60,7 +61,7 @@ export const sealTitle = (keys: ChatKeys, owner: string, chat: string, title: st
 
 const UNREADABLE_TITLE = 'This title could not be read.';
 
-function openTitle(keys: ChatKeys, row: ChatRow): string {
+export function openTitle(keys: ChatKeys, row: ChatRow): string {
   try {
     const value = openSecret(keys.seal, row.owner, `${row.id}/title`, row.title, 'chat');
     return typeof value === 'string' && value !== '' ? value : UNREADABLE_TITLE;
@@ -88,6 +89,7 @@ export function messageView(keys: ChatKeys, owner: string, row: MessageRow): Mes
   const body = openBody(keys, owner, row);
   const base = { id: row.id, seq: row.seq, role: row.role, author: row.author, replyTo: row.replyTo, answeredBy: row.role === 'user' ? row.answeredBy : null, at: row.at };
   if (row.role === 'user') return { ...base, text: isRecord(body) && typeof body.text === 'string' ? body.text : null, files: (isRecord(body) ? chatFilesOf(body.files) : null) ?? [], reply: null };
+  if (row.role === 'event') return { ...base, text: null, files: [], reply: null, event: chatEventOf(body) };
   return { ...base, text: null, files: [], reply: chatReplyOf(body) ?? UNREADABLE };
 }
 

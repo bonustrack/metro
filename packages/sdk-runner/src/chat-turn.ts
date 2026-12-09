@@ -6,7 +6,7 @@ import { isRecord } from '@metro-labs/core/is-record';
 import type { RunnerConfig } from './config.js';
 import { DESCRIPTION_LIMIT, unpinnedEnv } from './runner.js';
 import { projectFolder } from './session-store.js';
-import { CHAT_SERVER, SHARE_TOOL } from './share-file.js';
+import { CHAT_SERVER, RENAME_TOOL, SHARE_TOOL } from './share-file.js';
 import { appended, AUTO_MEMORY_OFF } from './memory.js';
 import { METRO_TOOLS, STARTERS, type ChatAskers } from './chat-askers.js';
 import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF } from './skills-off.js';
@@ -51,7 +51,7 @@ function workerOptions(live: boolean, askers: ChatAskers | null): Pick<Options, 
 
 function chatServers(cfg: RunnerConfig, chat: McpSdkServerConfigWithInstance | null): Pick<Options, 'mcpServers' | 'allowedTools'> {
   const metro = { type: 'http' as const, url: cfg.mcpUrl, headers: { authorization: `Bearer ${cfg.key}`, [CHAT_MCP_HEADER]: '1' } };
-  return chat === null ? { mcpServers: { metro } } : { mcpServers: { metro, [CHAT_SERVER]: chat }, allowedTools: [SHARE_TOOL] };
+  return chat === null ? { mcpServers: { metro } } : { mcpServers: { metro, [CHAT_SERVER]: chat }, allowedTools: [SHARE_TOOL, RENAME_TOOL] };
 }
 
 export function chatOptions(cfg: RunnerConfig, resume: string | null, canUseTool: CanUseTool, env = process.env, chat: McpSdkServerConfigWithInstance | null = null, live = false, askers: ChatAskers | null = null, memory: string | null = null): Options {

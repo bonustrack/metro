@@ -1,4 +1,4 @@
-import { chatFileOf, chatReplyOf, type ChatFile, type ChatReply } from '@metro-labs/core/chat';
+import { chatEventOf, chatFileOf, chatReplyOf, type ChatEvent, type ChatFile, type ChatReply } from '@metro-labs/core/chat';
 import { builtInDaemon } from '../auth/daemon.js';
 import { filled, isRecord, str } from '../read.js';
 import { call, JSON_HEADERS } from './client.js';
@@ -24,7 +24,7 @@ export interface Chat {
 export interface ChatMessage {
   id: string;
   seq: number;
-  role: 'user' | 'assistant';
+  role: 'user' | 'assistant' | 'event';
   author: string | null;
   replyTo: string | null;
   answeredBy: string | null;
@@ -32,6 +32,7 @@ export interface ChatMessage {
   text: string | null;
   files: ChatFile[];
   reply: ChatReply | null;
+  event: ChatEvent | null;
 }
 
 export type ChatFileInput = Pick<ChatFile, 'name' | 'type' | 'size'>;
@@ -80,21 +81,21 @@ export function toChat(value: unknown): Chat {
   };
 }
 
+const UNREADABLE_REPLY: ChatReply = { parts: [], state: 'error', error: 'This reply could not be read.' };
+
+type MessageBody = Pick<ChatMessage, 'answeredBy' | 'text' | 'files' | 'reply' | 'event'>;
+
+function bodyOf(role: ChatMessage['role'], value: Record<string, unknown>): MessageBody {
+  const none = { answeredBy: null, text: null, files: [], reply: null, event: null };
+  if (role === 'assistant') return { ...none, reply: chatReplyOf(value.reply) ?? UNREADABLE_REPLY };
+  if (role === 'event') return { ...none, event: chatEventOf(value.event) };
+  return { ...none, answeredBy: filled(value.answeredBy), text: typeof value.text === 'string' ? value.text : null, files: filesOf(value.files) };
+}
+
 export function toChatMessage(value: unknown): ChatMessage {
   if (!isRecord(value) || typeof value.id !== 'string') throw unexpected();
-  const role = value.role === 'assistant' ? 'assistant' : 'user';
-  return {
-    id: value.id,
-    seq: num(value.seq),
-    role,
-    author: filled(value.author),
-    replyTo: filled(value.replyTo),
-    answeredBy: role === 'user' ? filled(value.answeredBy) : null,
-    at: num(value.at),
-    text: role === 'user' && typeof value.text === 'string' ? value.text : null,
-    files: role === 'user' ? filesOf(value.files) : [],
-    reply: role === 'assistant' ? (chatReplyOf(value.reply) ?? { parts: [], state: 'error', error: 'This reply could not be read.' }) : null,
-  };
+  const role = value.role === 'assistant' || value.role === 'event' ? value.role : 'user';
+  return { id: value.id, seq: num(value.seq), role, author: filled(value.author), replyTo: filled(value.replyTo), at: num(value.at), ...bodyOf(role, value) };
 }
 
 const toPerson = (value: unknown): ChatPerson | null =>
@@ -118,7 +119,7 @@ export async function startChat(agent: string, text: string, members: readonly s
 }
 
 export async function fetchChat(id: string, seen = true): Promise<ChatPage> {
-  const body = await call({ method: 'GET', base: `${chatsUrl()}/${id}${seen ? '' : '?seen=0'}` });
+  const body = await call({ method: 'GET', base: `${chatsUrl()}/${id}?events=1${seen ? '' : '&seen=0'}` });
   if (!isRecord(body) || !Array.isArray(body.messages) || !Array.isArray(body.people)) throw unexpected();
   return {
     chat: toChat(body.chat),

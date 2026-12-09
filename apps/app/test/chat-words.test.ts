@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { approvalOf } from '@metro-labs/client/api/approvals';
 import { toOrgConnector } from '@metro-labs/client/api/org-connectors';
 import { approvalOfCall, chatApprovalTitle, connectorCall, waitingApprovals } from '../src/lib/chat-connectors.ts';
-import { approvalAnswer, callFields, dayWords, decidedWords, greetingOf, imageLink, replyText, sameDay, sharedWords, timeOf, tookWords, toolLabel } from '../src/lib/chat-words.ts';
+import { approvalAnswer, callFields, dayWords, decidedWords, eventWords, greetingOf, imageLink, replyText, sameDay, sharedWords, timeOf, tookWords, toolLabel } from '../src/lib/chat-words.ts';
 
 describe('chat words', () => {
   test('a message shows only its 24-hour time, like Stage, and a day line names the day, like Discord', () => {
@@ -128,5 +128,20 @@ describe('what a chat shows', () => {
     expect(decidedWords(false, null)).toBe('Denied.');
     expect(decidedWords(true, null)).toBe('Approved.');
     expect(decidedWords(true, 'metro.box did not answer')).toMatch(/^Approved\. .*not sent.*metro\.box did not answer/);
+  });
+});
+
+describe('a rename line in the chat', () => {
+  const people = [{ id: 'user_alice', name: 'Alice', email: 'alice@example.com', picture: null }, { id: 'user_bob', name: null, email: 'bob@example.com', picture: null }];
+  const renamed = { kind: 'renamed' as const, title: 'Tracker move' };
+  test('names who renamed it: you, a person, the agent', () => {
+    expect(eventWords({ author: 'user_alice', event: renamed }, people, 'user_me', 'Emma')).toBe('Alice renamed the chat to “Tracker move”.');
+    expect(eventWords({ author: 'user_bob', event: renamed }, people, 'user_me', 'Emma')).toBe('bob@example.com renamed the chat to “Tracker move”.');
+    expect(eventWords({ author: 'user_me', event: renamed }, people, 'user_me', 'Emma')).toBe('You renamed the chat to “Tracker move”.');
+    expect(eventWords({ author: null, event: renamed }, people, 'user_me', 'Emma')).toBe('Emma renamed the chat to “Tracker move”.');
+  });
+
+  test('says the chat changed when the line cannot be read', () => {
+    expect(eventWords({ author: null, event: null }, people, null, 'Emma')).toBe('Emma changed the chat.');
   });
 });

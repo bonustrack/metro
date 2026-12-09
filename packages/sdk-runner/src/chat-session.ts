@@ -79,7 +79,7 @@ export class ChatSession {
       this.shutdown(ENDED_EARLY);
       return;
     }
-    const options = chatOptions(cfg, kept(cfg.claudeDir, cfg.cwd, request.resume), this.canUseTool, this.headers.env(process.env), chatServer(this.share, homedir()), live, live ? this.askers : null, memory);
+    const options = chatOptions(cfg, kept(cfg.claudeDir, cfg.cwd, request.resume), this.canUseTool, this.headers.env(process.env), chatServer(this.share, homedir(), (title) => { this.out({ t: 'title', title }); }), live, live ? this.askers : null, memory);
     const session = this.open({ prompt: this.input, options });
     this.session = session;
     session.applyFlagSettings(allowedOnly(cfg.model)).catch((err: unknown) => {

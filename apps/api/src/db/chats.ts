@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { CHAT_QUEUE_MAX } from '@metro-labs/core/chat';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import type { Database } from './client.js';
-import { agents, chatMembers, chatMessages, chatPins, chatReads, chats, memberships, users } from './schema.js';
+import { agents, chatMembers, chatMessages, chatPins, chatReads, chats, memberships, users, type ChatRole } from './schema.js';
 
 const CHATS_LISTED_MAX = 200;
 const CHAT_MESSAGES_MAX = 500;
@@ -29,7 +29,7 @@ export interface MessageRow {
   id: string;
   chat: string;
   seq: number;
-  role: 'user' | 'assistant';
+  role: ChatRole;
   author: string | null;
   replyTo: string | null;
   answeredBy: string | null;
@@ -224,6 +224,11 @@ async function insertPost(db: Database, row: Omit<MessageRow, 'seq'>, since: num
   });
 }
 
+export async function agentRenamesSince(db: Database, chat: string, since: number): Promise<number> {
+  const [row] = await db.select({ count: sql<number>`count(*)::int` }).from(chatMessages).where(and(eq(chatMessages.chat, chat), eq(chatMessages.role, 'event'), isNull(chatMessages.author), gt(chatMessages.at, since)));
+  return row?.count ?? 0;
+}
+
 export async function appendPost(db: Database, row: Omit<MessageRow, 'seq'>, since: number, max: number): Promise<boolean> {
   for (let attempt = 1; ; attempt += 1) {
     try {
@@ -272,7 +277,7 @@ export async function replaceReply(db: Database, chat: string, id: string, body:
 }
 
 export interface LastMessage {
-  role: 'user' | 'assistant';
+  role: ChatRole;
   seq: number;
   at: number;
   waiting: number | null;
@@ -285,7 +290,7 @@ export async function lastMessagesOf(db: Database, ids: readonly string[]): Prom
   const latest = db
     .select({ role: chatMessages.role, seq: chatMessages.seq, at: chatMessages.at })
     .from(chatMessages)
-    .where(eq(chatMessages.chat, chats.id))
+    .where(and(eq(chatMessages.chat, chats.id), ne(chatMessages.role, 'event')))
     .orderBy(desc(chatMessages.seq))
     .limit(1)
     .as('latest');

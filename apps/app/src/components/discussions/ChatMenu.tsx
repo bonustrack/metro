@@ -86,6 +86,7 @@ export function useRenameChat(chat: Chat): ((title: string) => Promise<void>) | 
   if (!chat.manage) return undefined;
   return async (title: string): Promise<void> => {
     await putChat(client, await changeChat(chat.id, { title }));
+    refreshChat(client, chat.id).catch(logError('chat refresh'));
   };
 }
 

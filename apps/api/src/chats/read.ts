@@ -128,7 +128,7 @@ export function activityOf(last: LastMessage | undefined, seen: number, now: num
 }
 
 function lastOf(rows: readonly MessageRow[]): LastMessage | undefined {
-  const last = rows.at(-1);
+  const last = rows.findLast((m) => m.role !== 'event');
   if (last === undefined) return undefined;
   const asked = rows.findLast((m) => m.role === 'user');
   const answered = asked === undefined || asked.answeredBy !== null || rows.some((m) => m.replyTo === asked.id);
@@ -193,9 +193,10 @@ async function readUpTo(deps: ChatsDeps, caller: Caller, chat: string, newest: M
   return newest.seq;
 }
 
-export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, seen = true): Promise<ChatPage> {
+export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, seen = true, events = false): Promise<ChatPage> {
   const { row, members, keys } = await openChat(deps, caller, rawId);
-  const [rows, pins] = await Promise.all([messagesOf(deps.db(), row.id), pinsOf(deps.db(), caller.session.userId, [row.id])]);
+  const [all, pins] = await Promise.all([messagesOf(deps.db(), row.id), pinsOf(deps.db(), caller.session.userId, [row.id])]);
+  const rows = events ? all : all.filter((m) => m.role !== 'event');
   const authors = rows.flatMap((m) => (m.author === null ? [] : [m.author]));
   const people = await peopleOf(deps.db(), [row.createdBy, ...members, ...authors, caller.session.userId]);
   const me = people.find((person) => person.id === caller.session.userId);

@@ -4,6 +4,7 @@ import { agentCall, METRO_API, MetroApiRefusal, type MetroApi } from './metro-ap
 
 const PATH = '/api/agents/chats/reply';
 const POST_PATH = '/api/agents/chats/post';
+const TITLE_PATH = '/api/agents/chats/title';
 const TIMEOUT_MS = 30_000;
 const RETRIED: ReadonlySet<number> = new Set([401, 408, 425, 429]);
 
@@ -15,6 +16,11 @@ export async function postChatReply({ chat, message, answers, reply }: SavedRepl
 export async function postChatFollowUp({ chat, id, after, reply }: SavedPost, api: MetroApi = METRO_API, key: AgentKey | null = readAgentKey()): Promise<void> {
   if (key === null) throw new Error('this box has no agent key yet, so metro.box cannot take the message');
   await agentCall(api, key, POST_PATH, { chat, id, after, reply }, { timeoutMs: TIMEOUT_MS });
+}
+
+export async function postChatTitle(chat: string, title: string, api: MetroApi = METRO_API, key: AgentKey | null = readAgentKey()): Promise<void> {
+  if (key === null) throw new Error('this box has no agent key yet, so metro.box cannot rename the chat');
+  await agentCall(api, key, TITLE_PATH, { chat, title }, { timeoutMs: TIMEOUT_MS });
 }
 
 export const enrolledServer = (key: AgentKey | null = readAgentKey()): string | null => key?.enrollment?.server ?? null;

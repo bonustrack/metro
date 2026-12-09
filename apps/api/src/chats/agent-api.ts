@@ -9,12 +9,15 @@ import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
 import { agentFailure, signedRequest, type AgentRequestDeps } from '../agent-request.js';
 import type { Database } from '../db/client.js';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
-import { appendMessage, appendPost, chatOf, messageOf, replaceReply, replyOf, userMessagesAmong, type ChatRow, type MessageRow } from '../db/chats.js';
-import { sealBody } from './model.js';
+import { agentRenamesSince, appendMessage, appendPost, chatOf, messageOf, replaceReply, replyOf, updateChat, userMessagesAmong, type ChatRow, type MessageRow } from '../db/chats.js';
+import { openTitle, sealBody, sealTitle } from './model.js';
+import { chatTitleOf, noteRename } from './write.js';
 import { keysOf, type ChatsDeps } from './read.js';
 
 const PATH = '/api/agents/chats/reply';
 const POST_PATH = '/api/agents/chats/post';
+const TITLE_PATH = '/api/agents/chats/title';
+export const RENAMES_PER_HOUR = 10;
 const BODY_MAX = 640 * 1024;
 const HOUR_MS = 60 * 60_000;
 const POST_WINDOW_MS = 12 * HOUR_MS;
@@ -22,6 +25,7 @@ export const POSTS_PER_HOUR = 120;
 const TAKEN = 'that message id is already taken';
 const TOO_OLD = 'this chat has no recent message the agent could follow up';
 const TOO_MANY = `the agent already posted ${String(POSTS_PER_HOUR)} messages in this chat in the last hour`;
+const TOO_MANY_RENAMES = `the agent already renamed this chat ${String(RENAMES_PER_HOUR)} times in the last hour`;
 
 export type AgentChatsDeps = ChatsDeps & AgentRequestDeps;
 
@@ -88,8 +92,11 @@ async function servedChat(db: Database, identity: AgentKeyRow, chatId: string, a
 }
 
 class PostLimit extends ApiError {
-  constructor() {
-    super(TOO_MANY, 429);
+  constructor(
+    message = TOO_MANY,
+    readonly code = 'post_limit',
+  ) {
+    super(message, 429);
   }
 }
 
@@ -118,7 +125,26 @@ async function savePost(deps: AgentChatsDeps, identity: AgentKeyRow, body: unkno
   return { id };
 }
 
-const SAVES: Record<string, (deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown) => Promise<{ id: string }>> = { [PATH]: saveReply, [POST_PATH]: savePost };
+async function saveTitle(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown): Promise<{ renamed: boolean }> {
+  const input = isRecord(body) ? body : {};
+  const chatId = parseId(input.chat);
+  if (chatId === null) throw new ApiError('chat and title are required', 400);
+  const title = chatTitleOf(input.title);
+  const db = deps.db();
+  const keys = keysOf(deps);
+  const found = await chatOf(db, identity.owner, chatId);
+  const chat = found?.agent === identity.agent ? found : null;
+  if (chat === null) throw new ApiError('no such chat for this agent', 404);
+  if (openTitle(keys, chat) === title) return { renamed: false };
+  const now = deps.now();
+  if ((await agentRenamesSince(db, chat.id, now - HOUR_MS)) >= RENAMES_PER_HOUR) throw new PostLimit(TOO_MANY_RENAMES, 'rename_limit');
+  await updateChat(db, chat.id, { title: sealTitle(keys, chat.owner, chat.id, title) });
+  await noteRename(db, keys, chat, title, null, now);
+  log.info({ chat: chat.id, agent: identity.agent }, 'chats: an agent renamed a chat');
+  return { renamed: true };
+}
+
+const SAVES: Record<string, (deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown) => Promise<Record<string, unknown>>> = { [PATH]: saveReply, [POST_PATH]: savePost, [TITLE_PATH]: saveTitle };
 
 export function handleAgentChatsRequest(req: IncomingMessage, res: ServerResponse, deps: AgentChatsDeps): boolean {
   const path = (req.url ?? '').split('?')[0] ?? '';
@@ -135,7 +161,7 @@ export function handleAgentChatsRequest(req: IncomingMessage, res: ServerRespons
       sendJson(req, res, 200, result);
     })
     .catch((err: unknown) => {
-      if (err instanceof PostLimit) sendJson(req, res, 429, { error: err.message, code: 'post_limit' });
+      if (err instanceof PostLimit) sendJson(req, res, 429, { error: err.message, code: err.code });
       else agentFailure(req, res, err, 'agent-chats');
     });
   return true;

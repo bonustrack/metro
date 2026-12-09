@@ -1,6 +1,6 @@
 import { approvalFields } from '@metro-labs/core/approval-fields';
 import type { ApprovalPart, ApprovalState, ChatPart, ToolPart } from '@metro-labs/core/chat';
-import type { Chat, ChatPerson } from '@metro-labs/client/api/chats';
+import type { Chat, ChatMessage, ChatPerson } from '@metro-labs/client/api/chats';
 import { isRecord } from '@metro-labs/client/read';
 
 const SUMMARY_MAX = 120;
@@ -82,6 +82,18 @@ export function sharedWords(chat: Pick<Chat, 'shared' | 'members' | 'createdBy'>
 
 
 export const personOf = (people: readonly ChatPerson[], id: string | null): ChatPerson | undefined => (id === null ? undefined : people.find((p) => p.id === id));
+
+function eventAuthor(message: Pick<ChatMessage, 'author'>, people: readonly ChatPerson[], me: string | null, agent: string): string {
+  if (message.author === null) return agent;
+  if (message.author === me) return 'You';
+  const person = personOf(people, message.author);
+  return person?.name ?? person?.email ?? 'Someone';
+}
+
+export function eventWords(message: Pick<ChatMessage, 'author' | 'event'>, people: readonly ChatPerson[], me: string | null, agent: string): string {
+  const who = eventAuthor(message, people, me, agent);
+  return message.event === null ? `${who} changed the chat.` : `${who} renamed the chat to “${message.event.title}”.`;
+}
 
 const DAY_MS = 86_400_000;
 const WEEK_DAYS = 6;

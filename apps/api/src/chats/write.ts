@@ -1,7 +1,7 @@
 import { CHAT_TITLE_MAX } from '@metro-labs/core/chat';
 import { newId, parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
-import { log } from '@metro-labs/core/log';
+import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import {
   adminsAmong,
@@ -16,9 +16,11 @@ import {
   touchChat,
   updateChat,
   WAITING_MAX,
+  type ChatRow,
   type ChatShared,
 } from '../db/chats.js';
-import { canManage, chatView, isGroup, messageView, sealBody, sealTitle, sendTicket, viewTicket, type ChatView, type MessageView } from './model.js';
+import type { Database } from '../db/client.js';
+import { canManage, chatView, isGroup, messageView, openTitle, sealBody, sealTitle, sendTicket, viewTicket, type ChatKeys, type ChatView, type MessageView } from './model.js';
 import { activitiesOf, callerSender, isAdmin, senderOf, validMembers, openChat, bodyOf, messageInputOf, type Caller, type ChatsDeps, type OpenChat } from './read.js';
 
 function managed(open: OpenChat, caller: Caller): void {
@@ -31,11 +33,24 @@ function sharedOf(value: unknown): ChatShared | undefined {
   throw new ApiError('shared must be private or organization', 400);
 }
 
-function titleOf(value: unknown): string | undefined {
-  if (value === undefined) return undefined;
+export function chatTitleOf(value: unknown): string {
   const title = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
   if (title === '' || title.length > CHAT_TITLE_MAX) throw new ApiError(`title must be 1 to ${String(CHAT_TITLE_MAX)} characters`, 400);
   return title;
+}
+
+const titleOf = (value: unknown): string | undefined => (value === undefined ? undefined : chatTitleOf(value));
+
+export async function noteRename(db: Database, keys: ChatKeys, chat: ChatRow, title: string, author: string | null, at: number): Promise<void> {
+  const id = newId();
+  const body = sealBody(keys, chat.owner, chat.id, id, { kind: 'renamed', title });
+  await appendMessage(db, { id, chat: chat.id, role: 'event', author, replyTo: null, answeredBy: null, body, at }).catch((err: unknown) => {
+    log.warn({ chat: chat.id, err: errMsg(err) }, 'chats: the rename line could not be kept');
+  });
+}
+
+async function renamedBy(db: Database, open: OpenChat, title: string | undefined, author: string, at: number): Promise<void> {
+  if (title !== undefined && title !== openTitle(open.keys, open.row)) await noteRename(db, open.keys, open.row, title, author, at);
 }
 
 export async function changeChat(deps: ChatsDeps, caller: Caller, rawId: string, body: unknown): Promise<{ chat: ChatView }> {
@@ -48,6 +63,7 @@ export async function changeChat(deps: ChatsDeps, caller: Caller, rawId: string,
   const now = deps.now();
   const sealed = title === undefined ? {} : { title: sealTitle(open.keys, caller.owner, open.row.id, title) };
   await updateChat(deps.db(), open.row.id, { ...sealed, ...(shared === undefined ? {} : { shared }) });
+  await renamedBy(deps.db(), open, title, caller.session.userId, now);
   if (members !== undefined) await setMembers(deps.db(), open.row.id, members, caller.session.userId, now);
   log.info({ chat: open.row.id, by: caller.session.userId, shared, members: members?.length, renamed: title !== undefined }, 'chats: a chat changed');
   const row = { ...open.row, ...sealed, ...(shared === undefined ? {} : { shared }) };

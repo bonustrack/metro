@@ -7,6 +7,7 @@ export type SessionLine =
   | Tagged
   | { t: 'post'; r: string }
   | { t: 'session'; id: string }
+  | { t: 'title'; title: string }
   | ({ t: 'share'; r: string; n: number } & SharedFile)
   | Revision
   | { t: 'workers'; workers: LiveWorker[] }

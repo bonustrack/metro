@@ -8,6 +8,7 @@ import type { ShareInput } from './files.js';
 import { applyShare } from './share-line.js';
 import { ChatLive, workersOf, type LiveView } from './live.js';
 import { ChatPosts } from './posts.js';
+import { renameFromLine, type RenameChat } from './rename.js';
 import { mayAnswer, noteAsked, NOT_ASKER, workingFor, type NoteAsked } from './askers.js';
 import { ChatProcess, pidsOf, type ChatPids, type ChatSignal } from './process.js';
 import { ChatQueues, turnLine, type TurnInput } from './queue.js';
@@ -36,6 +37,7 @@ export interface ChatRunnerDeps extends DeliveryDeps {
   signal: (child: ChildProcessWithoutNullStreams, pids: ChatPids | null, signal: ChatSignal) => void;
   sessions: ChatSessions;
   share?: (input: ShareInput) => Promise<ChatFile>;
+  rename?: RenameChat;
   asked?: NoteAsked;
   graceMs?: number;
   turnMaxMs?: number;
@@ -272,6 +274,7 @@ export class ChatTurns {
     if (value.t === 'pid') proc.pids = pidsOf(value) ?? proc.pids;
     else if (value.t === 'session' && typeof value.id === 'string') this.deps.sessions.keep(proc.chat, value.id);
     else if (value.t === 'call' || value.t === 'ask') noteAsked(proc, value, this.deps.asked);
+    else if (value.t === 'title') renameFromLine(proc.chat, value.title, this.deps.rename);
     else proc.queued(() => this.apply(proc, value));
   }
 

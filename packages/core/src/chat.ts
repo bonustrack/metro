@@ -261,3 +261,14 @@ export function fitReply(reply: ChatReply, max = REPLY_BYTES_MAX): ChatReply {
   if (replySize(fitted) <= max) return fitted;
   return { ...fitted, parts: fitted.parts.map((part) => (part.type === 'text' ? { ...part, text: clip(part.text, max / 8) } : part)) };
 }
+
+export interface ChatEvent {
+  kind: 'renamed';
+  title: string;
+}
+
+export function chatEventOf(raw: unknown): ChatEvent | null {
+  if (!isRecord(raw) || raw.kind !== 'renamed' || typeof raw.title !== 'string') return null;
+  const title = raw.title.replace(/\s+/g, ' ').trim();
+  return title === '' || title.length > CHAT_TITLE_MAX ? null : { kind: 'renamed', title };
+}

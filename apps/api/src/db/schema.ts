@@ -121,13 +121,15 @@ export const chatPins = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.chat] }), index('chat_pins_chat_idx').on(t.chat)],
 );
 
+export type ChatRole = 'user' | 'assistant' | 'event';
+
 export const chatMessages = pgTable(
   'chat_messages',
   {
     id: text('id').primaryKey(),
     chat: text('chat').notNull().references(() => chats.id, { onDelete: 'cascade' }),
     seq: integer('seq').notNull(),
-    role: text('role').$type<'user' | 'assistant'>().notNull(),
+    role: text('role').$type<ChatRole>().notNull(),
     author: text('author'),
     replyTo: text('reply_to'),
     answeredBy: text('answered_by'),
