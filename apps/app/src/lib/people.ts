@@ -9,7 +9,7 @@ export const EVERYONE_LINE = 'Every member, always';
 
 export const PEOPLE_LABEL = 'Who can use it';
 
-export const PEOPLE_NOTE = 'Admins always have it. Not applied yet: until a coming update, every member still sees and uses it.';
+export const PEOPLE_NOTE = 'Admins always have it.';
 
 export const NOBODY_LINE = 'Only admins have it for now.';
 

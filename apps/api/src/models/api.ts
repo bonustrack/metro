@@ -12,6 +12,7 @@ import { createModel, deleteModel, deleteRoute, listModels, patchModel, putRoute
 import { beginOpenRouter, openRouterCallback } from './openrouter-login.js';
 import { modelUsage, modelWindows } from './usage.js';
 import { callerOf } from '../server-route.js';
+import { requireGateway } from '../roles/access.js';
 
 const PREFIX = '/api/models';
 const BODY_MAX = 64 * 1024;
@@ -126,6 +127,7 @@ async function answer(req: IncomingMessage, deps: ModelsDeps, target: Target): P
   const method = req.method ?? 'GET';
   const route = `${method} ${target.kind}`;
   if (!MEMBER_READS.has(route) && caller.session.role !== 'admin') throw new ApiError('managing models needs the admin role in your organization', 403);
+  requireGateway(await deps.access(caller.session));
   const handler = ROUTES[route];
   if (handler === undefined) throw new ApiError('method not allowed', 405);
   const body = method === 'GET' || method === 'DELETE' ? {} : await readJsonBody(req, BODY_MAX);

@@ -6,6 +6,7 @@ import type { ModelRefreshDeps } from '@metro-labs/connectors/model-refresh';
 import { OwnerTickets } from '../agents/tickets.js';
 import type { ListCache } from './list-cache.js';
 import type { ModelUsageStore } from '@metro-labs/connectors/db/model-call-stats';
+import type { AccessReader } from '../roles/access.js';
 
 const DEVICE_TTL_MS = 15 * 60_000;
 
@@ -59,6 +60,7 @@ export interface ModelsDeps {
   geminiLogins: OwnerTickets<GeminiPending>;
   lists: ListCache;
   usage: ModelUsageStore;
+  access: AccessReader;
 }
 
 export interface Caller {

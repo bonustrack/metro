@@ -21,6 +21,7 @@ import { go } from '../../lib/nav.js';
 import { queryError } from '../../lib/queries.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
 import { ICON_SIZE } from '../ui/sizes.js';
+import { NotShared } from '../people/NotShared.js';
 
 function RuleLine({ connector }: { connector: OrgConnector }): ReactNode {
   const own = connector.agents.find((agent) => agent.id === currentServer()?.id)?.policy ?? {};
@@ -59,6 +60,7 @@ function Contents({ project, onAdd }: { project: string; onAdd?: () => void }): 
   const { connectors, admin, error, refetch } = useAssignedConnectors();
   if (connectors === undefined && error !== null) return <ErrorState title="Could not load the connectors" text={queryError(error, 'Try again in a moment.')} onRetry={refetch} />;
   if (connectors === undefined) return <RowsSkeleton rows={2} trailing={false} />;
+  if (connectors.length === 0 && !admin) return <NotShared icon="plug" />;
   if (connectors.length === 0 && onAdd !== undefined)
     return <StateBlock icon="plug" title="No connector yet" text={`A connector gives ${name} tools, like a calendar, Notion or GitHub.`} action={{ label: 'Add a connector', primary: true, onPress: onAdd }} />;
   if (connectors.length === 0)

@@ -69,7 +69,8 @@ describe('creating and reading a skill', () => {
     expect(skill.description).toBe('Say when the agent should use this skill.');
     const list = await t.call('GET', '/api/skills', undefined, MEMBER);
     expect(field<Row[]>(list.body, 'skills').map((row) => row.name)).toEqual(['report']);
-    expect(list.body.usage).toEqual({ used: skill.size, limit: 24 * 1024 * 1024 });
+    expect(list.body.usage).toBeNull();
+    expect((await t.call('GET', '/api/skills')).body.usage).toEqual({ used: skill.size, limit: 24 * 1024 * 1024 });
     const read = await t.call('GET', `/api/skills/${skill.id}`, undefined, MEMBER);
     const files = field<{ path: string; type: string; text: string | null; executable: boolean }[]>(read.body, 'files');
     expect(files[0]).toMatchObject({ path: 'SKILL.md', type: 'text/markdown', executable: false });

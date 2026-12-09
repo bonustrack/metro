@@ -53,7 +53,7 @@ export function connectorOf(query: URLSearchParams): string | undefined {
   return raw;
 }
 
-function activityFilter(query: URLSearchParams): CallFilter {
+function activityFilter(query: URLSearchParams, connectors: readonly string[] | undefined): CallFilter {
   const limit = Math.min(Math.max(1, whole(query, 'limit') ?? CALLS_PAGE), CALLS_PAGE_MAX);
   const since = whole(query, 'since');
   const before = cursorOf(query);
@@ -65,6 +65,7 @@ function activityFilter(query: URLSearchParams): CallFilter {
     ...(before === undefined ? {} : { before }),
     ...(agent === undefined ? {} : { agent }),
     ...(connector === undefined ? {} : { connector }),
+    ...(connectors === undefined ? {} : { connectors }),
   };
 }
 
@@ -94,8 +95,8 @@ function activityCall(row: CallView, titles: Map<string, ReadonlyMap<string, str
   };
 }
 
-export async function connectorActivity(store: McpCallStore, owner: string, query: URLSearchParams): Promise<{ calls: ActivityCall[] }> {
-  const rows = await store.recent(owner, activityFilter(query));
+export async function connectorActivity(store: McpCallStore, owner: string, query: URLSearchParams, connectors?: readonly string[]): Promise<{ calls: ActivityCall[] }> {
+  const rows = await store.recent(owner, activityFilter(query, connectors));
   const titles = await store.titles(rows.flatMap((row) => titled(row) ?? [])).catch((err: unknown) => {
     log.warn({ owner, err: errMsg(err) }, 'org-connectors: the tool titles could not be read, so the activity shows tool names');
     return new Map<string, ReadonlyMap<string, string>>();

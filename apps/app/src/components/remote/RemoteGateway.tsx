@@ -8,6 +8,8 @@ import { Group, Groups } from '../ui/Group.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { useOrgModelsQuery } from '../../lib/model-queries.js';
 import { queryError } from '../../lib/queries.js';
+import { GatewayNotShared } from '../people/NotShared.js';
+import { gatewayRefused } from '../../lib/not-shared.js';
 
 const NO_MODEL_ADMIN = 'No model is set up for this agent yet: choose one below, or a default route on the organization’s Gateway page.';
 const NO_MODEL_MEMBER = 'No model is set up for this agent yet: an admin of the organization can choose one.';
@@ -33,6 +35,7 @@ export function RemoteGateway({ agent, name }: { agent: string; name: string }):
   const org = useOrgModelsQuery();
   if (org.data === undefined) {
     if (org.error === null) return <RowsSkeleton rows={3} />;
+    if (gatewayRefused(org.error)) return <GatewayNotShared />;
     return <ErrorState title="Could not load the models" text={queryError(org.error, 'Metro did not answer.')} onRetry={org.refetch} />;
   }
   return (

@@ -9,6 +9,7 @@ import { type ConnectorView } from '../src/connectors/model.ts';
 import { auth, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { ACCESS, GOOD_KEY, REFRESH, startApi, startVendor, type Api, type Vendor } from './org-connectors-fixture.ts';
+import { sharedMember } from './everyone-fixture.ts';
 
 let held: TestDb;
 let vendor: Vendor;
@@ -69,7 +70,7 @@ describe('safe organization tool discovery', () => {
     const row = await add();
     await held.db.update(connectors).set({ policy: '{"read":"deny","write":"deny"}' }).where(eq(connectors.id, row.id));
     seen = [];
-    const response = await call(`/${row.id}/tools`, await auth(TEST_OWNER, 'member'));
+    const response = await call(`/${row.id}/tools`, await sharedMember(held.db, TEST_OWNER));
     expect(response.status).toBe(200);
     const text = await response.text();
     expect(text).not.toContain('URL_ONLY_SECRET');
@@ -95,7 +96,7 @@ describe('safe organization tool discovery', () => {
       capabilities: { extensions: { 'box.metro/account': { id: ' andy@anderra.example ' } } },
       instructions: `This server is the Gmail mailbox andy@anderra.example. Key ${GOOD_KEY} at ${vendor.base}/private/path`,
     };
-    const told = await (await call(`/${row.id}/tools`, await auth(TEST_OWNER, 'member'))).json() as Record<string, unknown>;
+    const told = await (await call(`/${row.id}/tools`, await sharedMember(held.db, TEST_OWNER))).json() as Record<string, unknown>;
     expect(told.account).toBe('andy@anderra.example');
     expect(told.instructions).toBe('This server is the Gmail mailbox andy@anderra.example. Key [redacted] at [address withheld]');
     for (const odd of [{ id: 'two\nlines' }, { id: '' }, { id: 'x'.repeat(321) }, { id: 7 }, 'andy@anderra.example']) {

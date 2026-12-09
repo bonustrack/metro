@@ -42,7 +42,7 @@ function admin(session: Session): void {
 async function answer(req: IncomingMessage, deps: RemoteAgentsApiDeps, target: Target): Promise<unknown> {
   const { session, owner } = await callerOf(req, deps.keys);
   const method = req.method ?? 'GET';
-  if (method === 'GET') return target.section === 'tokens' ? agentTokens(deps, owner, target.agent) : agentApprovals(deps, owner, target.agent);
+  if (method === 'GET') return target.section === 'tokens' ? agentTokens(deps, owner, target.agent) : agentApprovals(deps, session, owner, target.agent);
   if (target.section === 'approvals') return answerAgentApproval(deps, session, owner, target.agent, target.item ?? '', await readJsonBody(req));
   admin(session);
   if (method === 'POST') return newAgentToken(deps, session, owner, target.agent, await readJsonBody(req));

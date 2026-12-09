@@ -10,6 +10,7 @@ import { handleAgentMemoryRequest, type AgentMemoryDeps } from '../src/memory/ag
 import { handleMemoryApiRequest } from '../src/memory/api.ts';
 import type { MemoryLimits } from '@metro-labs/connectors/memory-model';
 import { bearer, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { ownCollections, shareWithEveryone } from './everyone-fixture.ts';
 import { addAgent, testDb, type TestDb } from './pglite-db.ts';
 
 export const ADMIN = 'user_01MEMADMIN';
@@ -39,6 +40,8 @@ export interface MemoryTest {
   signed: (name: string, body: unknown, key?: Key) => Promise<Answer>;
   enroll: (agent: string, owner?: string) => Promise<Key>;
   key: () => Key;
+  shared: { all: boolean };
+  base: () => string;
   reset: () => Promise<void>;
   close: () => Promise<void>;
 }
@@ -86,7 +89,12 @@ export async function startMemory(): Promise<MemoryTest> {
     if (ours === null) throw new Error('reset first');
     return ours;
   };
+  const shared = { all: true };
   const call: MemoryTest['call'] = async (method, path, body, who = ADMIN, org = TEST_OWNER) => {
+    if (shared.all && (ROLES[who] ?? 'member') === 'member') {
+      await ownCollections(held.db, org, clock.now);
+      await shareWithEveryone(held.db, org);
+    }
     const headers: Record<string, string> = { authorization: await bearer({ sub: who, org_id: org, role: ROLES[who] ?? 'member' }) };
     if (body !== undefined) headers['content-type'] = 'application/json';
     return parsed(await fetch(`http://${host}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }));
@@ -99,6 +107,7 @@ export async function startMemory(): Promise<MemoryTest> {
   };
   const reset = async (): Promise<void> => {
     await held.reset();
+    shared.all = true;
     for (const org of [TEST_OWNER, TEST_STRANGER]) await held.db.execute(sql`INSERT INTO organizations (id, slug, created_at, updated_at) VALUES (${org}, ${org.toLowerCase()}, 'now', 'now')`);
     await addAgent(held.db, AGENT, TEST_OWNER);
     await addAgent(held.db, OTHER_AGENT, TEST_OWNER);
@@ -114,6 +123,8 @@ export async function startMemory(): Promise<MemoryTest> {
     clock,
     seal,
     call,
+    shared,
+    base: () => `http://${host}`,
     signed,
     enroll,
     key,

@@ -25,6 +25,7 @@ import { copyOffered } from '../../lib/skill-copy.js';
 import { skillNameProblem } from '../../lib/skill-words.js';
 import { LIST_DAYS, rowLine } from '../../lib/skill-usage.js';
 import { useDocumentTitle } from '../../lib/title.js';
+import { NotShared } from '../people/NotShared.js';
 
 const EMPTY = 'A skill teaches agents how to do a task your way. Give it to the agents that need it.';
 
@@ -43,7 +44,8 @@ function useRowLines(): (skill: SkillRow) => RowLine {
 }
 
 function NoSkills({ onNew }: { onNew: () => void }): ReactNode {
-  return <StateBlock icon="book" title="No skill yet" text={EMPTY} action={isSkillAdmin() ? { label: 'New skill', primary: true, onPress: onNew } : undefined} />;
+  if (!isSkillAdmin()) return <NotShared icon="book" />;
+  return <StateBlock icon="book" title="No skill yet" text={EMPTY} action={{ label: 'New skill', primary: true, onPress: onNew }} />;
 }
 
 function Failed({ error, refetch }: Pick<UseQueryResult<SkillList>, 'error' | 'refetch'>): ReactNode {

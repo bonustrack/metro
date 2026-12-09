@@ -5,6 +5,7 @@ import { modelConnections } from '../src/db/schema.ts';
 import { auth, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { json, provider, startApi, type Api, type Provider } from './org-models-fixture.ts';
+import { sharedMember } from './everyone-fixture.ts';
 
 const OURS = 'agent000001';
 const THEIRS = 'agent000003';
@@ -71,7 +72,7 @@ afterAll(async () => {
 
 describe('who may do what', () => {
   test('a member reads, only an admin writes, nobody signed out gets in', async () => {
-    const member = await auth(TEST_OWNER, 'member');
+    const member = await sharedMember(held.db, TEST_OWNER);
     expect((await fetch(`${api.base}/api/models`)).status).toBe(401);
     const list = await call('GET', '/api/models', undefined, member);
     expect(list.status).toBe(200);
@@ -362,7 +363,7 @@ describe('model lists', () => {
       { id: 'openai/gpt-5.2', name: 'GPT-5.2', price: { prompt: 0.000002, completion: 0.00001 }, zdr: true },
       { id: 'old/model', name: 'Old', price: { prompt: null, completion: null }, zdr: false },
     ]);
-    await call('GET', `/api/models/${or.id}/models`, undefined, await auth(TEST_OWNER, 'member'));
+    await call('GET', `/api/models/${or.id}/models`, undefined, await sharedMember(held.db, TEST_OWNER));
     expect(vendor.sent).toHaveLength(2);
   });
 

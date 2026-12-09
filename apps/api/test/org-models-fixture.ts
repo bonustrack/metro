@@ -13,6 +13,7 @@ import { handleAgentModelsRequest, type AgentModelsDeps } from '../src/models/ag
 import { handleModelsApiRequest } from '../src/models/api.ts';
 import { codexLogins, deviceLogins, geminiLogins, openrouterLogins, type ModelsDeps } from '../src/models/deps.ts';
 import { ListCache } from '../src/models/list-cache.ts';
+import { accessReader } from '../src/roles/access.ts';
 import type { Database } from '../src/db/client.ts';
 import { testKeys } from './identity-helper.ts';
 import { addAgent } from './pglite-db.ts';
@@ -84,7 +85,7 @@ export async function startApi(db: () => Database, now: () => number, send: Fetc
   const store = orgModelStore(db);
   const models: ModelsDeps = {
     key: () => key, keys: await testKeys(), store, fetch: send, now, openrouterCallback: CALLBACK,
-    codexLogins: codexLogins(), devices: deviceLogins(), openrouterLogins: openrouterLogins(), geminiLogins: geminiLogins(), lists: new ListCache(now), usage: modelUsageStore(db),
+    codexLogins: codexLogins(), devices: deviceLogins(), openrouterLogins: openrouterLogins(), geminiLogins: geminiLogins(), lists: new ListCache(now), usage: modelUsageStore(db), access: accessReader(db),
   };
   const agents: AgentModelsDeps = {
     key: () => key, identities: agentKeyStore(db), nonces: agentNonceStore(db, now), auth: new AgentAuth('', now), store, delivery: modelDeliveryStore(db), fetch: send, now,

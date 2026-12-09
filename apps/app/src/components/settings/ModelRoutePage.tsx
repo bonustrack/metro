@@ -19,6 +19,8 @@ import { queryError } from '../../lib/queries.js';
 import { useAgentName } from '../../lib/agent-hooks.js';
 import { useOutdatedProvider } from '../../lib/outdated-provider.js';
 import { useDocumentTitle } from '../../lib/title.js';
+import { GatewayNotShared } from '../people/NotShared.js';
+import { gatewayRefused } from '../../lib/not-shared.js';
 
 const SYNC_FAILED = 'Could not reach the organization’s models, so the agent keeps the last setup it had.';
 
@@ -100,6 +102,7 @@ export function ModelRoutePage({ project }: { project: string }): ReactNode {
   const name = useAgentName();
   const agent = currentServer()?.id ?? null;
   const outdated = useOutdatedProvider();
+  if (gatewayRefused(org.error)) return <GatewayNotShared />;
   if (model.data === undefined) {
     if (model.error === null) return <RowsSkeleton rows={3} />;
     return <ErrorState title="The model did not load" text={queryError(model.error, 'Could not read the model settings.')} onRetry={model.refetch} />;

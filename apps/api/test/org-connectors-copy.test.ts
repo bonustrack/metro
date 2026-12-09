@@ -10,6 +10,7 @@ import type { ConnectorView } from '../src/connectors/model.ts';
 import { auth, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { startApi, startVendor, type Api, type Vendor } from './org-connectors-fixture.ts';
+import { sharedMember } from './everyone-fixture.ts';
 
 const TARGET = 'https://vendor.example.com/private-path-fixture?api_key=url-secret-fixture';
 const KEY = Buffer.alloc(32, 17);
@@ -101,7 +102,7 @@ describe('copying a connector between organizations', () => {
     const source = await seed();
     const { row } = await copied(await post(source.id));
     expect(openConnectorSecret(KEY, row)).toEqual({ kind: 'none', targetUrl: TARGET });
-    const destination = await fetch(`${api.base}/api/connectors/${row.id}`, { headers: { authorization: await auth(TEST_STRANGER, 'member') } });
+    const destination = await fetch(`${api.base}/api/connectors/${row.id}`, { headers: { authorization: await sharedMember(held.db, TEST_STRANGER) } });
     expect(destination.status).toBe(200);
     const text = await destination.text();
     expect(text).not.toContain('private-path-fixture');

@@ -88,6 +88,7 @@ import { handleSkillsApiRequest, type SkillsApiDeps } from './skills/api.js';
 import { startSkillsLoop } from './skills/loop.js';
 import { handleMemoryApiRequest, type MemoryApiDeps } from './memory/api.js';
 import { handleRolesApiRequest, type RolesApiDeps } from './roles/api.js';
+import { accessReader } from './roles/access.js';
 import { handleAgentMemoryRequest, type AgentMemoryDeps } from './memory/agent-api.js';
 import { moveAgentMemory } from './memory/move.js';
 
@@ -193,6 +194,7 @@ const connectorsApi: ConnectorsApiDeps = {
   keys,
   store: orgConnectorStore(getDb),
   calls: mcpCallStore(getDb),
+  access: accessReader(getDb),
   fetch: egressFetch(),
   httpsOnly: true,
   callbackUrl: 'https://api.metro.box/api/connectors/callback',
@@ -217,6 +219,7 @@ const modelsApi: ModelsDeps = {
   geminiLogins: geminiLogins(),
   usage: modelUsageStore(getDb),
   lists: new ListCache(() => Date.now()),
+  access: accessReader(getDb),
 };
 
 const agentModelsApi: AgentModelsDeps = {

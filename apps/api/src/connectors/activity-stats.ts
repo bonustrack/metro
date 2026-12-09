@@ -54,12 +54,20 @@ export function rangeOf(query: URLSearchParams): StatsRange {
   return raw;
 }
 
-function scopeOf(owner: string, query: URLSearchParams, range: StatsRange, now: number): StatsScope {
+function scopeOf(owner: string, query: URLSearchParams, range: StatsRange, now: number, connectors: readonly string[] | undefined): StatsScope {
   const { bucketMs, count } = RANGES[range];
   const to = Math.floor(now / bucketMs) * bucketMs + bucketMs;
   const agent = agentOf(query);
   const connector = connectorOf(query);
-  return { owner, from: to - count * bucketMs, to, bucketMs, ...(agent === undefined ? {} : { agent }), ...(connector === undefined ? {} : { connector }) };
+  return {
+    owner,
+    from: to - count * bucketMs,
+    to,
+    bucketMs,
+    ...(agent === undefined ? {} : { agent }),
+    ...(connector === undefined ? {} : { connector }),
+    ...(connectors === undefined ? {} : { connectors }),
+  };
 }
 
 const byCalls = (a: GroupCount, b: GroupCount): number => b.total - a.total || (a.group < b.group ? -1 : a.group > b.group ? 1 : 0);
@@ -103,9 +111,9 @@ function bucketsOf(stats: CallStats, scope: StatsScope, count: number, kept: Set
   return buckets.map((bucket, i) => ({ ...bucket, byConnector: Object.fromEntries(parts[i] ?? []) }));
 }
 
-export async function connectorActivityStats(store: McpCallStore, owner: string, query: URLSearchParams, now: number): Promise<StatsAnswer> {
+export async function connectorActivityStats(store: McpCallStore, owner: string, query: URLSearchParams, now: number, connectors?: readonly string[]): Promise<StatsAnswer> {
   const range = rangeOf(query);
-  const scope = scopeOf(owner, query, range, now);
+  const scope = scopeOf(owner, query, range, now, connectors);
   const stats = await store.stats(scope);
   const { shown, kept } = ranked(stats.groups);
   return { range, bucketMs: scope.bucketMs, buckets: bucketsOf(stats, scope, RANGES[range].count, kept), connectors: shown, totals: stats.totals };

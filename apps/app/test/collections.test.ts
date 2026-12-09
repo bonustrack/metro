@@ -73,7 +73,7 @@ renderOrg();
 assert.equal(groups[0].note, 'Only an admin of the organization creates collections and gives them to agents.');
 stores = answered([]);
 renderOrg();
-assert.equal(states[0].action, undefined);
+assert.deepEqual([states[0].title, states[0].text, states[0].action], ['Nothing is shared with you here yet', 'An admin can share it.', undefined]);
 role = 'admin';
 `;
 
@@ -98,7 +98,13 @@ assert.equal(groups[0].note, 'This agent has no other collection yet.');
 role = 'member';
 renderAgent(EMMA);
 assert.equal(items.length, 0);
-assert.equal(groups[0].note, 'This agent has no other collection yet. Only an admin of the organization adds collections to agents.');
+assert.equal(groups[0].note, 'Nothing is shared with you here yet. An admin can share it.');
+reset();
+renderToStaticMarkup(createElement(AgentCollections, { agent: EMMA, hideEmpty: true }));
+assert.equal(groups.length, 0);
+stores = answered([handbook, emmas]);
+renderAgent(EMMA);
+assert.equal(groups[0].note, 'Only an admin of the organization adds collections to agents.');
 `;
 
 function verify(program: string): void {

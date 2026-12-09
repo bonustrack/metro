@@ -14,6 +14,7 @@ import { agents, agentTokens, connectorAgents, connectors, mcpApprovals, memoryS
 import { newEnrolledAgent } from './connector-agent-fixture.ts';
 import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
+import { shareWithEveryone } from './everyone-fixture.ts';
 
 const REMOTE = 'remote00001';
 const BOX = 'agent000001';
@@ -30,6 +31,7 @@ let seal: Buffer | null = null;
 interface TokenView { id: string; label: string; createdAt: number; lastUsedAt: number | null; revokedAt: number | null; scopes: string[] }
 
 async function call(path: string, init: { method?: string; body?: unknown; who?: string; role?: 'admin' | 'member' } = {}): Promise<Response> {
+  if (init.role === 'member') await shareWithEveryone(held.db, init.who ?? TEST_OWNER);
   const headers: Record<string, string> = { authorization: await auth(init.who ?? TEST_OWNER, init.role ?? 'admin') };
   if (init.body !== undefined) headers['content-type'] = 'application/json';
   return fetch(`${base}${path}`, { method: init.method ?? 'GET', headers, ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }) });

@@ -12,7 +12,7 @@ export interface MemoryFile {
   modifiedAt: string;
 }
 
-export type MemoryHome = 'pending' | 'moved' | 'missing' | 'failed';
+export type MemoryHome = 'pending' | 'moved' | 'missing' | 'hidden' | 'failed';
 
 export const movedTarget = (project: string, path: string): Selection =>
   path === '' ? { kind: 'memory', project, claudeProject: null, file: null } : { kind: 'memory', project, claudeProject: MOVED_SEGMENT, file: path };
@@ -24,7 +24,8 @@ export function notSetUp(setup: { memoryHeld: boolean } | undefined, failed: boo
   return setup.memoryHeld ? 'held' : 'missing';
 }
 
-export function memoryHome(data: { moved: boolean } | undefined, failed: boolean): MemoryHome {
+export function memoryHome(data: { moved: boolean; hidden?: boolean } | undefined, failed: boolean): MemoryHome {
+  if (data?.hidden === true) return 'hidden';
   if (data !== undefined) return data.moved ? 'moved' : 'missing';
   return failed ? 'failed' : 'pending';
 }

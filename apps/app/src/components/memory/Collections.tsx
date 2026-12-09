@@ -22,6 +22,8 @@ import { useMemoryStoresQuery } from '../../lib/memory-queries.js';
 import { accessParts, COLLECTIONS_EMPTY, COLLECTIONS_MEMBER_NOTE, ownerName, storeLines } from '../../lib/memory-stores.js';
 import { agentActivityWords } from '../../lib/org-memory.js';
 import { queryError } from '../../lib/queries.js';
+import { NotShared } from '../people/NotShared.js';
+import { NOT_SHARED_NOTE } from '../../lib/not-shared.js';
 
 const LABEL = 'Collections';
 const AGENT_NONE = 'This agent has no other collection yet.';
@@ -46,10 +48,12 @@ function AddRow(): ReactNode {
   return <Item title="Add a collection" subtitle="Choose one in the organization's Memory section" leading={<Icon name="plus" size={ICON_SIZE.md} color={palette.link} />} href={routeHash({ kind: 'org-memory' })} />;
 }
 
-const agentNote = (given: readonly MemoryStore[], admin: boolean): string | undefined =>
-  [given.length === 0 ? AGENT_NONE : null, admin ? null : AGENT_MEMBER_NOTE].filter((part) => part !== null).join(' ') || undefined;
+function agentNote(given: readonly MemoryStore[], admin: boolean): string | undefined {
+  if (!admin) return given.length === 0 ? NOT_SHARED_NOTE : AGENT_MEMBER_NOTE;
+  return given.length === 0 ? AGENT_NONE : undefined;
+}
 
-export function AgentCollections({ agent }: { agent: string }): ReactNode {
+export function AgentCollections({ agent, hideEmpty = false }: { agent: string; hideEmpty?: boolean }): ReactNode {
   const stores = useMemoryStoresQuery();
   if (stores.data === null) return null;
   if (stores.data === undefined && stores.error !== null) return <Failed query={stores} />;
@@ -61,6 +65,7 @@ export function AgentCollections({ agent }: { agent: string }): ReactNode {
     );
   const admin = isAdmin();
   const given = storesOf(stores.data, agent).sort(byName);
+  if (hideEmpty && given.length === 0) return null;
   return (
     <Group label={LABEL} note={agentNote(given, admin)}>
       {given.map((store) => {
@@ -100,8 +105,9 @@ interface OrgCollectionsProps {
 export function OrgCollections({ query, onNew, servers, activity }: OrgCollectionsProps): ReactNode {
   if (query.data === null) return null;
   if (query.data === undefined) return query.error === null ? null : <Failed query={query} />;
+  if (query.data.length === 0 && !isAdmin()) return <NotShared icon="users" />;
   const admin = isAdmin();
-  if (query.data.length === 0) return <StateBlock icon="users" title="No collections yet" text={COLLECTIONS_EMPTY} action={admin ? { label: 'New collection', primary: true, onPress: onNew } : undefined} />;
+  if (query.data.length === 0) return <StateBlock icon="users" title="No collections yet" text={COLLECTIONS_EMPTY} action={{ label: 'New collection', primary: true, onPress: onNew }} />;
   return (
     <Dimmed dim={activity?.dim ?? false}>
       <Group label={LABEL} note={admin ? undefined : COLLECTIONS_MEMBER_NOTE}>

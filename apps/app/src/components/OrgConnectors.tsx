@@ -24,6 +24,7 @@ import { useConnectorScope, useOrgConnectorsQuery } from '../lib/org-connector-q
 import { useTechnicalDetails } from '../lib/technical.js';
 import { useDocumentTitle } from '../lib/title.js';
 import { go } from '../lib/nav.js';
+import { NotShared } from './people/NotShared.js';
 
 const MEMBER_NOTE = 'Only an admin of the organization can add or change connectors.';
 const EMPTY = 'Connectors give agents tools, like a calendar, Notion or GitHub.';
@@ -55,6 +56,7 @@ function Body(): ReactNode {
   if (error !== null) return <ErrorState title="Could not load the connectors" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />;
   if (data === undefined) return <RowsSkeleton rows={3} trailing={false} />;
   const note = data.admin ? undefined : MEMBER_NOTE;
+  if (data.connectors.length === 0 && !data.admin) return <NotShared icon="plug" />;
   if (data.connectors.length === 0)
     return (
       <Column gap={16}>

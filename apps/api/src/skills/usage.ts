@@ -1,7 +1,8 @@
 import { BUILTIN_SKILL_NAMES, builtinSkillId } from '@metro-labs/core/skill-use';
 import { ApiError } from '@metro-labs/http/api-error';
 import { agentCounts, builtinCounts, recentSkillUses, skillCounts, usesPerDay, type BuiltinCount, type DayCount, type UsageRange } from '@metro-labs/connectors/db/skill-uses';
-import { foundSkill } from './read.js';
+import { accessOf, maySkill, type Access } from '../roles/access.js';
+import { readableSkill } from './read.js';
 import type { Caller, SkillsDeps } from './model.js';
 
 const DAY_MS = 86_400_000;
@@ -53,10 +54,10 @@ function daysOf(raw: string | null): Days {
   return days;
 }
 
-function windowOf(owner: string, raw: string | null, now: number): UsageWindow {
+function windowOf(owner: string, raw: string | null, now: number, skills?: readonly string[]): UsageWindow {
   const days = daysOf(raw);
   const until = Math.floor(now / DAY_MS) * DAY_MS + DAY_MS;
-  return { owner, days, since: until - days * DAY_MS, until };
+  return { owner, days, since: until - days * DAY_MS, until, ...(skills === undefined ? {} : { skills }) };
 }
 
 function headOf(window: UsageWindow, counts: readonly DayCount[]): UsageHead {
@@ -72,6 +73,8 @@ function byUses(a: { uses: number; name: string | null; id: string }, b: { uses:
 
 const BUILTINS = BUILTIN_SKILL_NAMES.map((name) => ({ id: builtinSkillId(name), name }));
 
+const counted = (access: Access): readonly string[] | undefined => (access.admin ? undefined : [...access.skills, ...BUILTINS.map((one) => one.id)]);
+
 function builtinsOf(counts: readonly BuiltinCount[]): BuiltinUsage[] {
   return BUILTINS.map(({ id, name }) => {
     const count = counts.find((row) => row.skill === id);
@@ -80,12 +83,13 @@ function builtinsOf(counts: readonly BuiltinCount[]): BuiltinUsage[] {
 }
 
 export async function usageOverview(deps: SkillsDeps, caller: Caller, rawDays: string | null): Promise<SkillsUsage> {
-  const window = windowOf(caller.owner, rawDays, deps.now());
   const db = deps.db();
+  const access = await accessOf(db, caller.session);
+  const window = windowOf(caller.owner, rawDays, deps.now(), counted(access));
   const [days, skills, builtins, agents] = await Promise.all([usesPerDay(db, window), skillCounts(db, window), builtinCounts(db, window, BUILTINS.map((one) => one.id)), agentCounts(db, window)]);
   return {
     ...headOf(window, days),
-    skills: skills.sort(byUses).map((row) => ({ id: row.id, name: row.name, uses: row.uses, lastUsedAt: row.lastUsedAt === null ? null : iso(row.lastUsedAt), agents: row.agents, createdAt: iso(row.createdAt) })),
+    skills: skills.filter((row) => maySkill(access, row.id)).sort(byUses).map((row) => ({ id: row.id, name: row.name, uses: row.uses, lastUsedAt: row.lastUsedAt === null ? null : iso(row.lastUsedAt), agents: row.agents, createdAt: iso(row.createdAt) })),
     builtins: builtinsOf(builtins),
     agents: agents.sort(byUses).map((row) => ({ id: row.id, name: row.name, uses: row.uses, skills: row.skills })),
   };
@@ -93,7 +97,7 @@ export async function usageOverview(deps: SkillsDeps, caller: Caller, rawDays: s
 
 export async function skillUsage(deps: SkillsDeps, caller: Caller, rawId: string, rawDays: string | null): Promise<SkillUsage> {
   const window = windowOf(caller.owner, rawDays, deps.now());
-  const skill = await foundSkill(deps.db(), caller.owner, rawId);
+  const skill = await readableSkill(deps.db(), caller, rawId);
   const db = deps.db();
   const [days, agents, recent] = await Promise.all([usesPerDay(db, window, skill.id), agentCounts(db, window, skill.id), recentSkillUses(db, caller.owner, skill.id)]);
   return {

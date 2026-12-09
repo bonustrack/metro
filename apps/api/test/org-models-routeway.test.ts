@@ -5,6 +5,7 @@ import { modelConnections } from '../src/db/schema.ts';
 import { auth, TEST_OWNER } from './identity-helper.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { json, provider, startApi, type Api, type Provider, type Reply } from './org-models-fixture.ts';
+import { sharedMember } from './everyone-fixture.ts';
 
 const KEY = 'routeway-test-key';
 const NEW_KEY = 'routeway-other-key';
@@ -181,7 +182,7 @@ describe('the Routeway model list', () => {
       { id: 'deepseek-v4-flash:free', name: 'DeepSeek V4 Flash (free)', price: { prompt: 0, completion: 0 }, context: 1_000_000 },
       { id: 'claude-haiku-5.5', name: 'Claude Haiku 5.5', price: { prompt: 0.1 / 1_000_000, completion: 0.5 / 1_000_000 }, context: 1_000_000 },
     ] });
-    expect((await call('GET', `/api/models/${connection.id}/models`, undefined, await auth(TEST_OWNER, 'member'))).status).toBe(200);
+    expect((await call('GET', `/api/models/${connection.id}/models`, undefined, await sharedMember(held.db, TEST_OWNER))).status).toBe(200);
     expect(vendor.sent.filter((sent) => sent.url.endsWith('/v1/models'))).toHaveLength(1);
     expect(vendor.sent.at(-1)?.headers.get('user-agent')).toContain('metro');
   });

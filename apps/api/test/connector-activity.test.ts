@@ -5,6 +5,7 @@ import { agents, connectors, connectorTools, mcpCalls } from '../src/db/schema.t
 import { auth, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { startApi, type Api } from './org-connectors-fixture.ts';
+import { shareWithEveryone } from './everyone-fixture.ts';
 
 const OURS = 'agent000001';
 const SECOND = 'agent000002';
@@ -70,6 +71,7 @@ beforeEach(async () => {
   await addConnector(NOTION, TEST_OWNER, 'Notion', 'https://mcp.notion.com');
   await addConnector(LINEAR, TEST_OWNER, 'Linear', 'https://mcp.linear.app');
   await addConnector(FOREIGN, TEST_STRANGER, 'Their Notion', 'https://mcp.notion.com');
+  for (const owner of [TEST_OWNER, TEST_STRANGER]) await shareWithEveryone(held.db, owner);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {
@@ -102,7 +104,7 @@ describe('what the activity answers', () => {
       row({ id: 'callsecond1', agent: SECOND, connector: LINEAR, connectorKey: 'linear', connectorName: 'Linear', tool: 'create_issue', outcome: 'needs_approval', ms: 40, at: NOW - 2_000 }),
       row({ id: 'callthird01', connector: null, connectorKey: 'jira', connectorName: null, tool: 'search', outcome: 'not_found', ms: 3, at: NOW - 1_000 }),
     );
-    expect(await calls()).toEqual([
+    expect(await calls('', await auth(TEST_OWNER))).toEqual([
       { id: 'callthird01', agent: OURS, agentName: 'Emma', connector: null, connectorKey: 'jira', tool: 'search', outcome: 'not_found', ms: 3, at: NOW - 1_000, kind: 'call' },
       { id: 'callsecond1', agent: SECOND, agentName: 'agent000002.tail0000.ts.net', connector: LINEAR, connectorKey: 'linear', connectorName: 'Linear', connectorUrl: 'https://mcp.linear.app', tool: 'create_issue', outcome: 'needs_approval', ms: 40, at: NOW - 2_000, kind: 'call' },
       { id: 'callfirst01', agent: OURS, agentName: 'Emma', connector: NOTION, connectorKey: 'notion', connectorName: 'Notion', connectorUrl: 'https://mcp.notion.com', tool: 'search', outcome: 'ok', ms: 120, at: NOW - 3_000, kind: 'call' },
@@ -143,7 +145,7 @@ describe('what the activity answers', () => {
       row({ id: 'eventread01', kind: 'event', tool: 'read', outcome: 'delivered', ms: 0, at: NOW - 1_000 }),
       row({ id: 'callforeign', connector: FOREIGN, at: NOW }),
     );
-    const titles = async (): Promise<[string, string | undefined][]> => (await calls()).map((call) => [call.id, (call as Call & { toolTitle?: string }).toolTitle]);
+    const titles = async (): Promise<[string, string | undefined][]> => (await calls('', await auth(TEST_OWNER))).map((call) => [call.id, (call as Call & { toolTitle?: string }).toolTitle]);
     expect(await titles()).toEqual([['callforeign', undefined], ['eventread01', undefined], ['callunlist1', undefined], ['callsearch1', 'Search pages'], ['callread001', 'Read mail']]);
     await held.db.update(connectorTools).set({ tools: tools('Find pages'), listedAt: NOW }).where(eq(connectorTools.connector, NOTION));
     expect((await titles()).find(([id]) => id === 'callsearch1')?.[1]).toBe('Find pages');
@@ -154,9 +156,9 @@ describe('what the activity answers', () => {
   test('a renamed connector shows its new name, a deleted one keeps the name it had when the call ran', async () => {
     await record(row({ id: 'callnotion1' }));
     await held.db.update(connectors).set({ name: 'Team Notion' }).where(eq(connectors.id, NOTION));
-    expect((await calls())[0]).toMatchObject({ connector: NOTION, connectorName: 'Team Notion', connectorUrl: 'https://mcp.notion.com' });
+    expect((await calls('', await auth(TEST_OWNER)))[0]).toMatchObject({ connector: NOTION, connectorName: 'Team Notion', connectorUrl: 'https://mcp.notion.com' });
     await held.db.delete(connectors).where(eq(connectors.id, NOTION));
-    const [gone] = await calls();
+    const [gone] = await calls('', await auth(TEST_OWNER));
     expect(gone).toMatchObject({ id: 'callnotion1', connector: NOTION, connectorKey: 'notion', connectorName: 'Notion' });
     expect(gone?.connectorUrl).toBeUndefined();
   });
@@ -227,11 +229,11 @@ describe('since, limit and agent', () => {
       row({ id: 'calllinear2', agent: SECOND, connector: LINEAR, connectorKey: 'linear', connectorName: 'Linear', at: NOW - 2 }),
       row({ id: 'calljira001', connector: null, connectorKey: 'jira', connectorName: null, outcome: 'not_found', at: NOW - 3 }),
     );
-    expect((await calls(`?connector=${LINEAR}`)).map((call) => call.id)).toEqual(['calllinear1', 'calllinear2']);
-    expect((await calls(`?connector=${LINEAR}&agent=${SECOND}`)).map((call) => call.id)).toEqual(['calllinear2']);
-    expect((await calls('?connector=jira')).map((call) => call.id)).toEqual(['calljira001']);
-    expect(await calls('?connector=linear')).toEqual([]);
-    expect(await calls(`?connector=${FOREIGN}`)).toEqual([]);
+    expect((await calls(`?connector=${LINEAR}`, await auth(TEST_OWNER))).map((call) => call.id)).toEqual(['calllinear1', 'calllinear2']);
+    expect((await calls(`?connector=${LINEAR}&agent=${SECOND}`, await auth(TEST_OWNER))).map((call) => call.id)).toEqual(['calllinear2']);
+    expect((await calls('?connector=jira', await auth(TEST_OWNER))).map((call) => call.id)).toEqual(['calljira001']);
+    expect(await calls('?connector=linear', await auth(TEST_OWNER))).toEqual([]);
+    expect(await calls(`?connector=${FOREIGN}`, await auth(TEST_OWNER))).toEqual([]);
   });
 
   test('a malformed value is refused by name', async () => {

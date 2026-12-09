@@ -11,6 +11,9 @@ import { isNoteFile } from '../lib/agent-tabs.js';
 import { useAgentMemoryQuery } from '../lib/memory-queries.js';
 import { queryError, useClaudeSetupQuery } from '../lib/queries.js';
 import { useDocumentTitle } from '../lib/title.js';
+import { AgentCollections } from './memory/Collections.js';
+import { NotShared } from './people/NotShared.js';
+import { Groups } from './ui/Group.js';
 
 const NOT_SET_UP = "Metro sets up this agent's memory once its server is linked to the organization and runs a recent version of Metro. Its notes show here then.";
 const REMOTE_NOT_SET_UP = "Metro has not set up this agent's memory yet. Its notes show here then.";
@@ -47,7 +50,12 @@ function RoutedMemory({ agent, project, file, remote = false }: MemoryProps & { 
   const home = memoryHome(memory.data, memory.error !== null);
   if (home === 'moved') return <MovedMemory project={project} agent={agent} file={file} remote={remote} />;
   const body =
-    home === 'missing' ? (
+    home === 'hidden' ? (
+      <Groups>
+        <NotShared icon="documentText" />
+        <AgentCollections agent={agent} hideEmpty />
+      </Groups>
+    ) : home === 'missing' ? (
       remote ? <StateBlock icon="documentText" title="No memory yet" text={REMOTE_NOT_SET_UP} /> : <NotSetUp />
     ) : home === 'failed' ? (
       <ErrorState title="Could not read the notes" text={queryError(memory.error, 'Metro did not answer.')} onRetry={memory.refetch} />

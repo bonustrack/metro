@@ -16,6 +16,7 @@ import { useAgentSkillsQuery } from '../../lib/org-skill-queries.js';
 import { queryError } from '../../lib/queries.js';
 import { skillLine } from '../../lib/skill-words.js';
 import { useDocumentTitle } from '../../lib/title.js';
+import { NOT_SHARED_NOTE } from '../../lib/not-shared.js';
 
 const GIVEN = 'Skills';
 const SERVER = 'Server';
@@ -32,7 +33,8 @@ function GiveRow(): ReactNode {
 }
 
 function givenNote(rows: readonly SkillRow[], admin: boolean): string | undefined {
-  return [rows.length === 0 ? NONE : null, admin ? null : MEMBER_NOTE].filter((part) => part !== null).join(' ') || undefined;
+  if (!admin) return rows.length === 0 ? NOT_SHARED_NOTE : MEMBER_NOTE;
+  return rows.length === 0 ? NONE : undefined;
 }
 
 function GivenGroup({ agent }: { agent: string }): ReactNode {

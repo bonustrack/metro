@@ -9,6 +9,7 @@ import { ensureOwnCollection, storeLoads, storeOf, storePolicyOf, storesOf, stor
 import { memoryAgent } from '@metro-labs/connectors/db/memory';
 import { noStore, type MemoryDeps } from '@metro-labs/connectors/memory-model';
 import { agentsAmong, agentsWithoutCollection, assignStore, changeStore, insertStore, lockedAgent, removeStore, storeAgentsOf, unassignStore, type StoreAgentRow, type StoreChange } from '../db/memory-stores.js';
+import { accessOf, mayStore } from '../roles/access.js';
 import { admin, agentId, noAgent, ownedStore, storeId, type Caller } from './model.js';
 
 const NAME_MAX = 64;
@@ -119,7 +120,8 @@ async function heldStore(db: Database, caller: Caller, raw: string): Promise<Sto
 export async function listStores(deps: MemoryDeps, caller: Caller): Promise<{ stores: StoreView[] }> {
   const db = deps.db();
   for (const agent of await agentsWithoutCollection(db, caller.owner)) await ensureOwnCollection(db, caller.owner, agent, deps.now());
-  return { stores: await viewsOf(db, caller.owner, await storesOf(db, caller.owner)) };
+  const access = await accessOf(db, caller.session);
+  return { stores: await viewsOf(db, caller.owner, (await storesOf(db, caller.owner)).filter((row) => mayStore(access, row.id))) };
 }
 
 export async function createStore(deps: MemoryDeps, caller: Caller, body: unknown): Promise<{ store: StoreView }> {

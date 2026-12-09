@@ -9,6 +9,7 @@ import { moveAgentMemory } from '../src/memory/move.ts';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS } from './pglite-db.ts';
 import { ADMIN, AGENT, field, MEMBER, memoryBase, OTHER_AGENT, startMemory, type MemoryTest, type NoteRow } from './agent-memory-fixture.ts';
+import { everyoneRole } from './everyone-fixture.ts';
 
 const BASE = '/api/memory/stores';
 const OWN = `${BASE}/${AGENT}`;
@@ -43,9 +44,9 @@ afterAll(async () => {
   await t.close();
 });
 
-const listOf = async (org = TEST_OWNER): Promise<StoreView[]> => field<StoreView[]>((await t.call('GET', BASE, undefined, MEMBER, org)).body, 'stores');
+const listOf = async (org = TEST_OWNER, who = MEMBER): Promise<StoreView[]> => field<StoreView[]>((await t.call('GET', BASE, undefined, who, org)).body, 'stores');
 
-const storeIn = async (id: string, org = TEST_OWNER): Promise<StoreView | undefined> => (await listOf(org)).find((store) => store.id === id);
+const storeIn = async (id: string, org = TEST_OWNER, who = MEMBER): Promise<StoreView | undefined> => (await listOf(org, who)).find((store) => store.id === id);
 
 const pathsAt = async (path: string, org = TEST_OWNER): Promise<string[]> => field<NoteRow[]>((await t.call('GET', path, undefined, MEMBER, org)).body, 'notes').map((row) => row.path);
 
@@ -57,7 +58,7 @@ const idAt = async (path: string): Promise<string> => field<NoteRow[]>((await t.
 
 describe("an agent's own collection", () => {
   test('is listed with its agent, made when it is missing, named after the agent and given to it for good', async () => {
-    const listed = await listOf();
+    const listed = await listOf(TEST_OWNER, ADMIN);
     expect(listed.map((store) => [store.id, store.name, store.slug, store.ownAgent])).toEqual([
       [AGENT, "agent000001's memory", 'agent000001', AGENT],
       [OTHER_AGENT, "agent000002's memory", 'agent000002', OTHER_AGENT],
@@ -140,19 +141,20 @@ describe("an agent's own collection", () => {
     const handbook = field<StoreView>((await t.call('POST', BASE, { name: 'Handbook' })).body, 'store');
     await t.call('PUT', `${BASE}/${handbook.id}/agents/${AGENT}`, {});
     expect((await t.call('POST', BASE, { name: 'agent000001' }, ADMIN, TEST_STRANGER)).status).toBe(200);
-    await t.held.client.query("INSERT INTO roles (id, owner, name, builtin, created_at, updated_at) VALUES ('role_00000000000000000000000001', $1, 'Everyone', 'everyone', 1, 1)", [TEST_OWNER]);
-    await t.held.client.query("INSERT INTO item_grants (id, owner, store, role, policy, created_at) VALUES ('grant000001', $1, $2, 'role_00000000000000000000000001', '{}', 1)", [TEST_OWNER, AGENT]);
+    await t.held.client.query("INSERT INTO item_grants (id, owner, store, role, policy, created_at) VALUES ('grant000001', $1, $2, $3, '{}', 1) ON CONFLICT DO NOTHING", [TEST_OWNER, AGENT, await everyoneRole(t.held.db, TEST_OWNER)]);
     await t.held.db.transaction((tx) => moveAgentRows(tx, AGENT, TEST_OWNER, TEST_STRANGER, (inner, id, from, to) => moveAgentMemory(inner, t.seal, id, from, to)));
     expect((await t.held.client.query('SELECT 1 FROM item_grants WHERE store = $1', [AGENT])).rows).toEqual([]);
 
     expect(await storeIn(AGENT)).toBeUndefined();
     expect((await storeIn(handbook.id))?.agents).toEqual([]);
     expect((await storeIn(OTHER_AGENT))?.agents.map((row) => row.agent)).toEqual([OTHER_AGENT]);
-    const moved = await storeIn(AGENT, TEST_STRANGER);
+    const moved = await storeIn(AGENT, TEST_STRANGER, ADMIN);
     expect(moved).toMatchObject({ ownAgent: AGENT, slug: 'agent000001-2', notes: 2 });
     expect(moved?.agents.map((row) => [row.agent, row.own])).toEqual([[AGENT, true]]);
-    expect(await pathsAt(OWN_NOTES, TEST_STRANGER)).toEqual(['MEMORY.md', 'people/less.md']);
-    const less = field<NoteRow[]>((await t.call('GET', OWN_NOTES, undefined, MEMBER, TEST_STRANGER)).body, 'notes').find((row) => row.path === 'people/less.md')?.id ?? '';
-    expect(field<string>((await t.call('GET', `${OWN_NOTES}/${less}`, undefined, MEMBER, TEST_STRANGER)).body, 'text')).toBe('Less likes plain words.');
+    t.shared.all = false;
+    expect((await t.call('GET', OWN_NOTES, undefined, MEMBER, TEST_STRANGER)).status).toBe(404);
+    expect(field<NoteRow[]>((await t.call('GET', OWN_NOTES, undefined, ADMIN, TEST_STRANGER)).body, 'notes').map((row) => row.path)).toEqual(['MEMORY.md', 'people/less.md']);
+    const less = field<NoteRow[]>((await t.call('GET', OWN_NOTES, undefined, ADMIN, TEST_STRANGER)).body, 'notes').find((row) => row.path === 'people/less.md')?.id ?? '';
+    expect(field<string>((await t.call('GET', `${OWN_NOTES}/${less}`, undefined, ADMIN, TEST_STRANGER)).body, 'text')).toBe('Less likes plain words.');
   });
 });

@@ -5,6 +5,7 @@ import { connectors } from '../src/db/schema.js';
 import { auth, TEST_OWNER } from './identity-helper.js';
 import { PGLITE_START_MS, testDb, type TestDb } from './pglite-db.js';
 import { ACCESS, challengeOf, GOOD_KEY, REFRESH, RETURN_TO, startApi, startVendor, type Api, type Vendor } from './org-connectors-fixture.js';
+import { sharedMember } from './everyone-fixture.ts';
 
 const BASE = 'https://vendor.example.com';
 const PRIVATE_PATH = '/oauth/private-tenant/%2fPRIVATE_ENDPOINT';
@@ -171,7 +172,7 @@ describe('private inputs and provider errors never return to the page', () => {
     redacted(createdText);
     const id = (JSON.parse(createdText) as { connector: { id: string } }).connector.id;
     await held.db.update(connectors).set({ detail: JSON.stringify({ server: TARGET, header: 'Authorization' }) }).where(eq(connectors.id, id));
-    const member = await auth(TEST_OWNER, 'member');
+    const member = await sharedMember(held.db, TEST_OWNER);
     for (const route of ['/api/connectors', `/api/connectors/${id}`]) {
       const response = await fetch(`${api.base}${route}`, { headers: { authorization: member } });
       expect(response.status).toBe(200);
