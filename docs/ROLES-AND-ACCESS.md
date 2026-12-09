@@ -345,6 +345,72 @@ Each step ships alone and changes nothing for admins.
   `oauth.test.ts`; `apps/gateway/test/member-key.test.ts`; the people layer in
   `packages/http/test/connector-policy.test.ts`.
 
+## What step 5 built (servers), and where it differs (2026-12-09)
+
+The box release that sends askers everywhere is built separately; this is mcp.metro.box and
+gateway.metro.box. **A grant in a chat is a guard, not a sandbox**: the box decides who the
+askers are, and the agent's own session holds the agent's whole access (see Security).
+
+- **Who asks** (the contract with the box): `_meta["box.metro/chat"].users`, the user ids the
+  turn answers, read on `tool_call` (as today), `tool_search`, `list_connectors`, `skill`,
+  `skill_file` and `memory`, only from a box's own token; an access key's or a member key's
+  is ignored. The list is read by `chatAskersOf` (`@metro-labs/http/mcp-server-protocol`): at
+  most 20 ids (`CHAT_ASKERS_MAX`, which the box already cuts to), each of the user id shape;
+  a missing, empty, malformed or over-long list means no askers, so the call is the agent's
+  own, unchanged. The gateway reads the same list from the header `x-metro-chat-users:
+  <id>,<id>` (`CHAT_USERS_HEADER` in `@metro-labs/core/chat`, `chatUsersOfHeader`), by the
+  same rule.
+- **One access read per call** (`askerAccess` in `@metro-labs/connectors/db/asker-access`):
+  the askers' memberships in the identity's organization, then one `item_grants` read per
+  asker who is not an admin (`grantReaches`, now also taking a column). An asker who is not
+  a member allows nothing; askers who are all admins restrict nothing (`null`, the agent's
+  own access). Otherwise it answers, for connectors and collections, only the items every
+  restricting asker has a grant on, each with every asker's grant policies, and for skills
+  their ids. Nothing is cached.
+- **Connectors** (`agentConnectors` in `catalog.ts`): the agent's assignments filtered to
+  those items, each with an `askers` layer (`ConnectorPolicyLayers.askers` in
+  `@metro-labs/http/connector-policy`: each asker's grants merge most open, then the askers,
+  the agent's assignment and the connector's own rule, the stricter wins at each step).
+  Keys are made over the agent's whole list first, so a tool keeps its name in a chat.
+  `tool_search` and `list_connectors` hide the others; `tool_call` answers `not_found` "No
+  connector named "x" is available to this agent in this chat", the same as one that does
+  not exist, and never reaches the vendor. The `tool_search` description (`tools/list`, read
+  at the session's start with no askers) still names every connector of the agent.
+- **Skills** (`skills.ts`): `skill` and `skill_file` cover only the agent's skills every
+  restricting asker is allowed ("No skill named x is available to this agent in this
+  chat"); Metro's own `stage` and `memory` are never items. `tools/list` is the agent's,
+  since it carries no askers.
+- **Memory** (`memory-collections.ts`): the agent's own memory (`/memories/`) is always
+  readable and writable, whoever asks. The other collections given to the agent are listed,
+  reached and searched only when every restricting asker is allowed them, with the askers'
+  merged policy stricter than the agent's; `metro/memory` (the session's memory section)
+  carries no askers and is unchanged.
+- **Gateway** (`apps/gateway/src/chat-askers.ts`): for a box's token, when the header names
+  someone who is not a member, or a member who is not an admin and has no gateway grant
+  (`askersMayUseGateway`), `x-metro-model` is dropped and the route's own model answers;
+  `x-metro-effort` is untouched. A failed read drops the pick too. The header is removed
+  before anything goes upstream, for every caller.
+- **Approval audience**: `/v1/approvals` adds `audience` to each approval (`McpApproval`,
+  parsed by `mcpApprovalsOf`; an older box ignores it): `null` for every member, else a
+  list of user ids (at most `APPROVAL_AUDIENCE_MAX`, 1,000). It is the members allowed the
+  connector or collection now plus every admin (`itemAudience`; `null` when that is every
+  member, as when Everyone is granted), narrowed to the call's askers when the call had
+  askers. **Where it differs**: `mcp_approvals` has no column for askers and this step adds
+  no migration, so the askers are read back from the approval's phone notification row
+  (`push_outbox.audience`, `askedAudiences`). The daemon is woken only once that row is
+  written, but the other machine's one-second poll can deliver a just-asked approval first,
+  with the item's audience; a box should keep using its own chat askers (`chat-marks.ts`)
+  for a chat's approval, as today. A waiting approval never gains people: someone allowed
+  after the Ask is not added, someone no longer allowed drops out.
+- **Phone notifications** follow the same rule: a chat call's go to its askers (as before;
+  an empty or malformed list still notifies nobody), any other agent call's to the members
+  allowed the item and the admins (`audience` null, every member, when Everyone is
+  allowed). A stored audience now holds up to 1,000 ids (`pushAudience`, `queuePush`).
+- **Tests**: `apps/mcp/test/chat-askers.test.ts`, `chat-askers-memory.test.ts`, the people of
+  `approval-push.test.ts`, `apps/gateway/test/chat-askers.test.ts`, the askers layer in
+  `packages/http/test/connector-policy.test.ts` and the audience and header in
+  `mcp-server-protocol.test.ts`.
+
 ## Later
 
 - Who sees which agent, and who may chat with it, by role.

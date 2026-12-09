@@ -9,6 +9,7 @@ import type { GeminiDeps } from '@metro-labs/inference/gemini';
 import { answerModels, type ModelDeps } from '@metro-labs/inference/gateway';
 import type { Connection, ModelSetup } from '@metro-labs/inference/model-config';
 import { callerScope, dropCredentials, keyOf, type Caller, type CallerOf } from './callers.js';
+import { guardChatPick, type AskersMayPick } from './chat-askers.js';
 import { costMicros, type RoutewayPrices } from './prices.js';
 import type { CallLog } from './recorder.js';
 import type { Setups } from './setups.js';
@@ -26,6 +27,7 @@ export type Upstreams = Pick<ModelDeps, 'anthropicBase' | 'bedrockBase' | 'openr
 
 export interface GatewayAppDeps {
   callerOf: CallerOf;
+  askersMayPick: AskersMayPick;
   setups: Setups;
   calls: CallLog;
   windows: WindowSaver;
@@ -120,6 +122,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
     return;
   }
   dropCredentials(req);
+  await guardChatPick(req, caller, deps.askersMayPick);
   const setup = await deps.setups.of(caller);
   let attempts = 0;
   const onCall = (call: AttemptCall): void => {

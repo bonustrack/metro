@@ -1,9 +1,8 @@
 import { argsDigest } from '@metro-labs/http/args-digest';
 import { APPROVAL_ID_RE } from '@metro-labs/http/approval-rules';
-import { decideTool, openestConnectorPolicy, strictest, type ConnectorDecision, type ConnectorPolicy } from '@metro-labs/http/connector-policy';
-import { chatAskersOf } from '@metro-labs/http/mcp-server-protocol';
+import { combineConnectorPolicies, decideTool, openestConnectorPolicy, strictest, type ConnectorDecision, type ConnectorPolicy } from '@metro-labs/http/connector-policy';
 import type { MEMORY_COMMANDS } from '@metro-labs/http/mcp-server-tools';
-import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
+import type { AskerAccess } from '@metro-labs/connectors/db/asker-access';
 import { grantPolicyOf } from '@metro-labs/connectors/db/member-access';
 import { isMemberIdentity, type MemberIdentity } from '@metro-labs/connectors/db/member-tokens';
 import { agentStores, memberStores, STORE_CONNECTOR_KEY, storeConnector, storePolicyOf, type MemberStore } from '@metro-labs/connectors/db/memory-stores';
@@ -11,6 +10,7 @@ import type { ApprovalRequest } from '@metro-labs/connectors/db/mcp-approvals';
 import type { Actor } from '@metro-labs/connectors/memory-model';
 import { sealApprovalPreview } from '@metro-labs/connectors/memory-seal';
 import { announceAsk, askApproval, askerToken, linkFor, redeemApproval } from './asks.js';
+import type { ChatTurn } from './chat-turn.js';
 import type { McpDeps } from './deps.js';
 import type { McpIdentity } from './identity.js';
 import { MemoryRefusal, storeRoot, type Collection } from './memory-paths.js';
@@ -27,6 +27,7 @@ export interface MemoryCall {
   params: Record<string, unknown>;
   stores: Collection[];
   actor: Actor;
+  turn: ChatTurn;
 }
 
 export class MemoryApproval extends MemoryRefusal {
@@ -53,17 +54,28 @@ const TITLES: Record<MemoryCommand, string> = { view: 'Read a collection note', 
 
 const GROUPS: Record<MemoryCommand, 'read' | 'write'> = { view: 'read', search: 'read', create: 'write', str_replace: 'write', insert: 'write', delete: 'write', rename: 'write' };
 
-const sharedPolicy = (row: MemberStore): ConnectorPolicy => (row.grants === null ? {} : openestConnectorPolicy(row.grants.map(grantPolicyOf), GROUPS));
+const openestOf = (grants: readonly (string | null)[]): ConnectorPolicy => openestConnectorPolicy(grants.map(grantPolicyOf), GROUPS);
+
+const sharedPolicy = (row: MemberStore): ConnectorPolicy => (row.grants === null ? {} : openestOf(row.grants));
+
+const askersPolicy = (policy: ConnectorPolicy, askers: readonly (readonly (string | null)[])[]): ConnectorPolicy =>
+  askers.reduce((held, grants) => combineConnectorPolicies(held, openestOf(grants), GROUPS), policy);
 
 async function sharedCollections(deps: McpDeps, identity: MemberIdentity): Promise<Collection[]> {
   const rows = await memberStores(deps.memory.db(), identity);
   return rows.map((row) => ({ id: row.id, name: row.name, slug: row.slug, description: row.description, policy: sharedPolicy(row) }));
 }
 
-export async function collectionsOf(deps: McpDeps, identity: McpIdentity): Promise<Collection[]> {
+function forAskers(store: Collection, access: AskerAccess | null): Collection[] {
+  if (access === null) return [store];
+  const askers = access.stores.get(store.id);
+  return askers === undefined ? [] : [{ ...store, policy: askersPolicy(store.policy, askers) }];
+}
+
+export async function collectionsOf(deps: McpDeps, identity: McpIdentity, access: AskerAccess | null = null): Promise<Collection[]> {
   if (isMemberIdentity(identity)) return sharedCollections(deps, identity);
   const rows = await agentStores(deps.memory.db(), identity.owner, identity.agent);
-  return rows.map((row) => ({ id: row.id, name: row.name, slug: row.slug, description: row.description, policy: storePolicyOf(row.policy) }));
+  return rows.flatMap((row) => forAskers({ id: row.id, name: row.name, slug: row.slug, description: row.description, policy: storePolicyOf(row.policy) }, access));
 }
 
 export const decisionOf = (store: Collection, command: MemoryCommand): ConnectorDecision => decideTool(store.policy, command, isRead(command) ? 'read' : 'write');
@@ -102,9 +114,7 @@ function needsApprovalText(call: MemoryCall, store: Collection, command: MemoryC
 }
 
 function announce(call: MemoryCall, store: Collection, command: MemoryCommand, id: string): void {
-  const { identity } = call;
-  const askers = isMemberIdentity(identity) || isTokenIdentity(identity) ? null : chatAskersOf(call.params);
-  announceAsk(call.deps, identity, id, () => Promise.resolve({ tool: TITLES[command], connector: store.name }), askers);
+  announceAsk(call.deps, call.identity, id, () => Promise.resolve({ tool: TITLES[command], connector: store.name }), { store: store.id }, call.turn.askers);
 }
 
 function requestOf(call: MemoryCall, store: Collection, command: MemoryCommand, args: Record<string, unknown>): ApprovalRequest {

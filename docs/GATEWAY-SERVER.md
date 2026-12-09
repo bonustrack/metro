@@ -121,6 +121,13 @@ await ai.messages.create({ model: 'metro', max_tokens: 1024, messages: [{ role: 
   request (`gatewayAllowed`); anything else is a 401. It runs the organization's default
   route under `metro` and `metro-workers`, like an access key, and its `model_calls` rows
   carry `user_id` (agent null), `origin` `key`, the key's id and the person's name.
+- **A chat turn's people** (2026-12-09, step 5 of `docs/ROLES-AND-ACCESS.md`): a box's relay
+  may add `x-metro-chat-users: <user id>,<user id>` (20 at most, `chatUsersOfHeader`) to the
+  model requests of a metro.box chat turn. For a box's token only, when one of them is not a
+  member, or is a member who is neither an admin nor holds the gateway grant
+  (`askersMayUseGateway`, read on every request), the chat's `x-metro-model` is dropped and
+  the route's own model answers; `x-metro-effort` is untouched, and a failed read drops the
+  pick. The header is removed for every caller before anything goes upstream.
 - **Provider credentials** are opened on gateway.metro.box only (`METRO_CONNECTORS_KEY`,
   the sealed `model_connections.secret`), per request from a 10 s cache. They never reach a
   box.

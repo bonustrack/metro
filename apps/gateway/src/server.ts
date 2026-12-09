@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { errMsg, log, logFatalSync } from '@metro-labs/core/log';
 import { METRO_VERSION } from '@metro-labs/core/version';
+import { askersMayUseGateway } from '@metro-labs/connectors/db/asker-access';
 import { quietProviderText } from '@metro-labs/inference/failures';
 import { handleRequest, type GatewayAppDeps } from './app.js';
 import { callerLookup } from './callers.js';
@@ -28,6 +29,7 @@ const windows = new WindowSaver(() => db);
 const usageProbes = new UsageProbes(windows);
 const deps: GatewayAppDeps = {
   callerOf: callerLookup(() => db),
+  askersMayPick: (owner, users) => askersMayUseGateway(db, owner, users),
   setups: new Setups({ db: () => db, key: config.key, fetch, now: Date.now, loaded: (owner, connections) => { usageProbes.track(owner, connections); } }),
   calls: new CallLog(() => db),
   windows,

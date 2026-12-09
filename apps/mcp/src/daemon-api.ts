@@ -5,9 +5,10 @@ import { readBodyBytes } from '@metro-labs/http/api-http';
 import { MCP_PATHS, mcpAnswerOf, mcpSettledOf, mcpTokenHashOf, type McpApproval } from '@metro-labs/http/mcp-server-protocol';
 import { AgentKeyMissing, refuseBrowser } from '@metro-labs/connectors/agent-auth';
 import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
+import type { GrantItem } from '@metro-labs/connectors/db/asker-access';
 import type { DeliveredApproval } from '@metro-labs/connectors/db/mcp-approvals';
 import { STORE_CONNECTOR_KEY, storeNames, storeOfConnector, storePreview } from '@metro-labs/connectors/db/memory-stores';
-import { agentConnectors } from './catalog.js';
+import { agentConnectors, type AgentConnector } from './catalog.js';
 import type { McpDeps } from './deps.js';
 import { inboxFor } from './inbox.js';
 import { sendBody } from './mcp-http.js';
@@ -70,16 +71,41 @@ function storeWire(deps: McpDeps, row: DeliveredApproval, name: string | undefin
   return { id: row.id, connector: STORE_CONNECTOR_KEY, ...(name === undefined ? {} : { connectorName: name }), tool: row.tool, preview: openedPreview(deps, row), requestedAt: row.requestedAt, ...originOf(row) };
 }
 
+const grantOf = (connector: string): GrantItem => {
+  const store = storeOfConnector(connector);
+  return store === null ? { connector } : { store };
+};
+
+const narrowed = (allowed: string[] | null, asked: string[] | null | undefined): string[] | null =>
+  asked === undefined || asked === null ? allowed : allowed === null ? asked : asked.filter((user) => allowed.includes(user));
+
+type AudienceOf = (row: DeliveredApproval) => string[] | null;
+
+async function audiencesOf(deps: McpDeps, identity: AgentKeyRow, rows: DeliveredApproval[]): Promise<AudienceOf> {
+  const items = [...new Set(rows.map((row) => row.connector))];
+  const [allowed, asked] = await Promise.all([
+    Promise.all(items.map(async (item) => ({ item, audience: await deps.people.audience(identity.owner, grantOf(item)) }))),
+    deps.people.asked(identity.owner, identity.agent, rows.map((row) => row.id)),
+  ]);
+  return (row) => {
+    const entry = allowed.find((candidate) => candidate.item === row.connector);
+    return entry === undefined ? [] : narrowed(entry.audience, asked.get(row.id));
+  };
+}
+
+function wireRow(deps: McpDeps, row: DeliveredApproval, known: Map<string, AgentConnector>, stores: Map<string, string>): McpApproval {
+  const store = storeOfConnector(row.connector);
+  if (store !== null) return storeWire(deps, row, stores.get(store));
+  const connector = known.get(row.connector);
+  return { id: row.id, connector: connector?.key ?? row.connector, ...(connector === undefined ? {} : { connectorName: connector.name }), tool: row.tool, preview: row.preview, requestedAt: row.requestedAt, ...originOf(row) };
+}
+
 async function wireOf(deps: McpDeps, identity: AgentKeyRow, rows: DeliveredApproval[]): Promise<McpApproval[]> {
   if (rows.length === 0) return [];
   const known = new Map((await agentConnectors(deps, identity)).map((connector) => [connector.id, connector]));
   const stores = await storeNames(deps.memory.db(), identity.owner, rows.flatMap((row) => storeOfConnector(row.connector) ?? []));
-  return rows.map((row) => {
-    const store = storeOfConnector(row.connector);
-    if (store !== null) return storeWire(deps, row, stores.get(store));
-    const connector = known.get(row.connector);
-    return { id: row.id, connector: connector?.key ?? row.connector, ...(connector === undefined ? {} : { connectorName: connector.name }), tool: row.tool, preview: row.preview, requestedAt: row.requestedAt, ...originOf(row) };
-  });
+  const audienceOf = await audiencesOf(deps, identity, rows);
+  return rows.map((row) => ({ ...wireRow(deps, row, known, stores), audience: audienceOf(row) }));
 }
 
 async function pendingFor(deps: McpDeps, identity: AgentKeyRow, signal: AbortSignal): Promise<McpApproval[]> {

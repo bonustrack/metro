@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
 import { pgTable } from 'drizzle-orm/pg-core';
 import { newId } from '@metro-labs/core/ids';
 import { CHAT_USER_RE } from '@metro-labs/http/chat-ticket';
-import { CHAT_ASKERS_MAX } from '@metro-labs/http/mcp-server-protocol';
+import { APPROVAL_AUDIENCE_MAX } from '@metro-labs/http/mcp-server-protocol';
 import type { Database } from './database.js';
 import { pushOutbox, pushOutboxColumns } from './schema.js';
 
@@ -32,7 +32,7 @@ export function pushAudience(stored: string | null): string[] | null {
   if (stored === null) return null;
   try {
     const users: unknown = JSON.parse(stored);
-    return Array.isArray(users) ? users.filter((user): user is string => typeof user === 'string' && CHAT_USER_RE.test(user)).slice(0, CHAT_ASKERS_MAX) : [];
+    return Array.isArray(users) ? users.filter((user): user is string => typeof user === 'string' && CHAT_USER_RE.test(user)).slice(0, APPROVAL_AUDIENCE_MAX) : [];
   } catch {
     return [];
   }
@@ -47,9 +47,18 @@ export async function queuePush(db: Database, push: PushRequest, now: number): P
     return inserted.length > 0;
   }
   if (push.audience.length === 0) return false;
-  const audience = JSON.stringify([...new Set(push.audience)].slice(0, CHAT_ASKERS_MAX));
+  const audience = JSON.stringify([...new Set(push.audience)].slice(0, APPROVAL_AUDIENCE_MAX));
   const inserted = await db.insert(pushOutbox).values({ ...row, audience, userId: push.user ?? null }).onConflictDoNothing().returning({ id: pushOutbox.id });
   return inserted.length > 0;
+}
+
+export async function askedAudiences(db: Database, owner: string, agent: string, approvals: readonly string[]): Promise<Map<string, string[] | null>> {
+  if (approvals.length === 0) return new Map();
+  const rows = await db
+    .select({ approval: pushOutbox.approval, audience: pushOutbox.audience })
+    .from(pushOutbox)
+    .where(and(eq(pushOutbox.owner, owner), eq(pushOutbox.agent, agent), inArray(pushOutbox.approval, [...approvals])));
+  return new Map(rows.map((row) => [row.approval, pushAudience(row.audience)]));
 }
 
 export async function claimPushes(db: Database, now: number, limit: number): Promise<QueuedPush[]> {

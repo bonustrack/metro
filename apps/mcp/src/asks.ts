@@ -1,6 +1,7 @@
 import { log } from '@metro-labs/core/log';
 import { approvalLink, memberApprovalLink } from '@metro-labs/http/approval-rules';
 import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
+import type { GrantItem } from '@metro-labs/connectors/db/asker-access';
 import { failureText } from '@metro-labs/connectors/db/errors';
 import type { ApprovalRequest, RequestedApproval } from '@metro-labs/connectors/db/mcp-approvals';
 import { isMemberIdentity } from '@metro-labs/connectors/db/member-tokens';
@@ -19,7 +20,7 @@ const approvalOwner = (identity: McpIdentity): { owner: string; agent: string } 
 
 export async function askApproval(deps: McpDeps, identity: McpIdentity, request: ApprovalRequest, now: number): Promise<RequestedApproval> {
   const asked = await deps.approvals.request(approvalOwner(identity), request, now);
-  if (!isMemberIdentity(identity)) deps.waiters.notify(identity.agent);
+  if (!isMemberIdentity(identity) && !asked.created) deps.waiters.notify(identity.agent);
   return asked;
 }
 
@@ -43,15 +44,29 @@ export async function linkFor(deps: McpDeps, identity: McpIdentity, id: string):
   return approvalLink(deps.oauth.appUrl, { owner: identity.owner, agent: identity.agent, ownerSlug: names?.organizationSlug, agentSlug: names?.agentSlug }, id);
 }
 
-export function announceAsk(deps: McpDeps, identity: McpIdentity, id: string, item: () => Promise<AskedItem>, askers: string[] | null): void {
+async function audienceOf(deps: McpDeps, owner: string, grant: GrantItem, askers: string[] | null): Promise<{ audience?: string[] }> {
+  if (askers !== null) return { audience: askers };
+  const audience = await deps.people.audience(owner, grant);
+  return audience === null ? {} : { audience };
+}
+
+export function announceAsk(deps: McpDeps, identity: McpIdentity, id: string, item: () => Promise<AskedItem>, grant: GrantItem, askers: string[] | null): void {
+  const wake = (): void => {
+    if (!isMemberIdentity(identity)) deps.waiters.notify(identity.agent);
+  };
   if (askers?.length === 0) {
     log.info({ ...callerTag(identity), approval: id }, 'push: a chat asked for this approval but Metro could not tell who, so no phone is notified');
+    wake();
     return;
   }
   const tell = async (): Promise<void> => {
-    const asked = { id, ...(await item()) };
-    if (isMemberIdentity(identity)) await deps.push.personAsked({ ...asked, owner: identity.owner, user: identity.user });
-    else await deps.push.asked({ ...asked, owner: identity.owner, agent: identity.agent, ...(askers === null ? {} : { audience: askers }) });
+    try {
+      const asked = { id, ...(await item()) };
+      if (isMemberIdentity(identity)) await deps.push.personAsked({ ...asked, owner: identity.owner, user: identity.user });
+      else await deps.push.asked({ ...asked, owner: identity.owner, agent: identity.agent, ...(await audienceOf(deps, identity.owner, grant, askers)) });
+    } finally {
+      wake();
+    }
   };
   tell().catch((err: unknown) => {
     log.warn({ ...callerTag(identity), approval: id, err: failureText(err) }, 'push: approval notification not queued');

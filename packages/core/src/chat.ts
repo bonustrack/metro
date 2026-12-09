@@ -88,6 +88,7 @@ export type ChatEffort = (typeof CHAT_EFFORTS)[number];
 export const isChatEffort = (value: unknown): value is ChatEffort => typeof value === 'string' && (CHAT_EFFORTS as readonly string[]).includes(value);
 
 export const CHAT_MODEL_HEADER = 'x-metro-model';
+export const CHAT_USERS_HEADER = 'x-metro-chat-users';
 const SHORT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 const MODEL_ID_RE = /^[\x21-\x7e]{1,256}$/;
 

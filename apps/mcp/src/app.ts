@@ -7,6 +7,7 @@ import { Favicons } from '@metro-labs/connectors/favicons';
 import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
 import { agentNames, organizationSlug } from '@metro-labs/connectors/db/agent-names';
 import { agentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
+import { askerAccess, itemAudience } from '@metro-labs/connectors/db/asker-access';
 import { connectorDeliveryStore } from '@metro-labs/connectors/db/connector-delivery';
 import { eventStore } from '@metro-labs/connectors/db/connector-events';
 import { subscriptionStore } from '@metro-labs/connectors/db/connector-subscriptions';
@@ -16,6 +17,7 @@ import { approvalStore } from '@metro-labs/connectors/db/mcp-approvals';
 import { createAgentToken } from '@metro-labs/connectors/db/agent-tokens';
 import { createMemberToken } from '@metro-labs/connectors/db/member-tokens';
 import { openGrant, redeemGrant, type ApprovedGrant } from '@metro-labs/connectors/db/oauth-grants';
+import { askedAudiences } from '@metro-labs/connectors/db/push-outbox';
 import { log } from '@metro-labs/core/log';
 import { approvalPush } from './approval-push.js';
 import { callRecorder } from './call-log.js';
@@ -87,6 +89,11 @@ export function mcpDeps(setup: AppSetup): McpDeps {
     store: connectorDeliveryStore(setup.db),
     approvals: approvalStore(setup.db),
     push: approvalPush({ db: setup.db, appUrl: setup.appUrl, now }),
+    people: {
+      askers: (owner, users) => askerAccess(setup.db(), owner, users),
+      audience: (owner, item) => itemAudience(setup.db(), owner, item),
+      asked: (owner, agent, approvals) => askedAudiences(setup.db(), owner, agent, approvals),
+    },
     subscriptions,
     events: eventStore(setup.db),
     receivers: new Receivers(setup.key, subscriptions, now),

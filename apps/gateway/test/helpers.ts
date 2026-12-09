@@ -9,6 +9,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { agentKeyId, rawPublicKey } from '@metro-labs/http/agent-signature';
 import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
+import { askersMayUseGateway } from '@metro-labs/connectors/db/asker-access';
 import { createAgentToken, tokenHashOf, type TokenScope } from '@metro-labs/connectors/db/agent-tokens';
 import type { Database } from '@metro-labs/connectors/db/database';
 import * as schema from '@metro-labs/connectors/db/schema';
@@ -81,6 +82,7 @@ export async function listen(handler: (req: IncomingMessage, res: ServerResponse
 export async function startApp(db: Database, upstreams: Upstreams): Promise<TestApp> {
   const deps: GatewayAppDeps = {
     callerOf: callerLookup(() => db),
+    askersMayPick: (owner, users) => askersMayUseGateway(db, owner, users),
     setups: new Setups({ db: () => db, key: MASTER, fetch, now: Date.now }),
     calls: new CallLog(() => db, 10),
     windows: new WindowSaver(() => db),

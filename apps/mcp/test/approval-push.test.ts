@@ -6,6 +6,7 @@ import { agents, connectors, organizations, pushOutbox } from '@metro-labs/conne
 import { approvalNote } from '../src/approval-push.ts';
 import { createAgentToken } from '@metro-labs/connectors/db/agent-tokens';
 import { addConnector, APP_URL, assign, callTool, enrollAgent, headerSecret, OWNER, PGLITE_START_MS, rewrite, rpc, startApp, testDb, texts, type CallAnswer, type TestAgent, type TestApp, type TestDb } from './helpers.ts';
+import { grant, PLAIN, seedPeople, toEveryone } from './member-fixture.ts';
 import { startVendor, type FakeVendor } from './vendor.ts';
 
 const MARKER = 'ARGUMENT_MARKER_PAYROLL';
@@ -110,13 +111,18 @@ describe('a new approval request is queued for the phones once', () => {
 });
 
 describe('an approval asked from a metro.box chat notifies only the person who asked', () => {
+  beforeEach(async () => {
+    await seedPeople(held.db);
+    await grant(held.db, { connector: 'conn0000001' }, toEveryone, '{}');
+  });
+
   test('the row names that person, and only them, as its audience; a call from the agent session names nobody and goes to every member', async () => {
-    const chatId = approvalOf(texts(await askFromChat({ page_id: 'c1' }, ['user_01ALICE'])).join('\n'));
+    const chatId = approvalOf(texts(await askFromChat({ page_id: 'c1' }, [PLAIN])).join('\n'));
     const sessionId = approvalOf(texts(await ask({ page_id: 's1' })).join('\n'));
     const both = async (): Promise<boolean> => (await queued()).filter((row) => row.approval === chatId || row.approval === sessionId).length === 2;
     await until(both);
     const rows = await queued();
-    expect(rows.find((row) => row.approval === chatId)?.audience).toBe(JSON.stringify(['user_01ALICE']));
+    expect(rows.find((row) => row.approval === chatId)?.audience).toBe(JSON.stringify([PLAIN]));
     expect(rows.find((row) => row.approval === sessionId)?.audience).toBeNull();
   });
 
@@ -134,7 +140,7 @@ describe('an approval asked from a metro.box chat notifies only the person who a
   test('before the audience column exists, every other notification is queued as before and a chat one is not queued at all', async () => {
     await held.client.exec('ALTER TABLE "push_outbox" DROP COLUMN "audience"');
     try {
-      const chatId = approvalOf(texts(await askFromChat({ page_id: 'b2' }, ['user_01ALICE'])).join('\n'));
+      const chatId = approvalOf(texts(await askFromChat({ page_id: 'b2' }, [PLAIN])).join('\n'));
       const sessionId = approvalOf(texts(await ask({ page_id: 'b1' })).join('\n'));
       const approvals = async (): Promise<unknown[]> => (await held.client.query<{ approval: string }>('SELECT approval FROM push_outbox')).rows.map((row) => row.approval);
       await until(async () => (await approvals()).includes(sessionId));
@@ -146,7 +152,7 @@ describe('an approval asked from a metro.box chat notifies only the person who a
   });
 
   test('every tool_call answer names the approvals it asked for, so a box can tie each one to its exact call', async () => {
-    const asked = await askFromChat({ page_id: 'm1' }, ['user_01ALICE']);
+    const asked = await askFromChat({ page_id: 'm1' }, [PLAIN]);
     expect(asked._meta).toEqual({ 'box.metro/approvals': [approvalOf(texts(asked).join('\n'))] });
     const ran = await callTool(app, agent.token, 'tool_call', { calls: [{ tool: 'notion.nope', arguments: {} }] });
     expect(ran._meta).toEqual({ 'box.metro/approvals': [] });
@@ -154,7 +160,7 @@ describe('an approval asked from a metro.box chat notifies only the person who a
 
   test('an access key cannot name an audience: its approval still goes to every member', async () => {
     const made = await createAgentToken(held.db, { owner: OWNER, agent: 'agent000001', label: 'Laptop', createdBy: 'user_01TEST', now: Date.now() });
-    const id = approvalOf(texts(await askFromChat({ page_id: 'k1' }, ['user_01ALICE'], made.token)).join('\n'));
+    const id = approvalOf(texts(await askFromChat({ page_id: 'k1' }, [PLAIN], made.token)).join('\n'));
     await until(async () => (await queued()).some((row) => row.approval === id));
     expect((await queued()).filter((row) => row.approval === id).map((row) => row.audience)).toEqual([null]);
   });

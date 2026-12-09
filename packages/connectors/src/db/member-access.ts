@@ -1,4 +1,4 @@
-import { and, eq, exists, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, exists, isNull, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { connectorPolicyOf, type ConnectorPolicy } from '@metro-labs/http/connector-policy';
 import type { Database } from './database.js';
 import { memberships } from './member-schema.js';
@@ -8,7 +8,7 @@ import { memberTokens } from './schema.js';
 
 const ONE = { one: sql`1` };
 
-export function grantReaches(db: Database, owner: string, membership: string): SQL {
+export function grantReaches(db: Database, owner: string, membership: string | SQLWrapper): SQL {
   const everyone = exists(db.select(ONE).from(roles).where(and(eq(roles.id, itemGrants.role), eq(roles.owner, owner), eq(roles.builtin, 'everyone'))));
   const inRole = exists(
     db
@@ -37,8 +37,11 @@ export function grantPolicyOf(text: string | null): ConnectorPolicy {
   }
 }
 
-export async function gatewayAllowed(db: Database, identity: MemberIdentity): Promise<boolean> {
-  if (identity.admin) return true;
-  const rows = await db.select(ONE).from(itemGrants).where(and(eq(itemGrants.gateway, true), grantReaches(db, identity.owner, identity.membership))).limit(1);
+export async function gatewayGranted(db: Database, owner: string, membership: string): Promise<boolean> {
+  const rows = await db.select(ONE).from(itemGrants).where(and(eq(itemGrants.gateway, true), grantReaches(db, owner, membership))).limit(1);
   return rows.length > 0;
+}
+
+export async function gatewayAllowed(db: Database, identity: MemberIdentity): Promise<boolean> {
+  return identity.admin || gatewayGranted(db, identity.owner, identity.membership);
 }

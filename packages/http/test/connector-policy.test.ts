@@ -112,3 +112,25 @@ describe('the grants that reach a person', () => {
     expect(connectorPoliciesBlocked({ organization: { read: 'deny', write: 'deny' }, agent: {}, people: [{}] })).toBe(true);
   });
 });
+
+describe('the people a chat answers', () => {
+  test("each asker's grants merge most open, then the askers, the agent and the organization take the stricter rule", () => {
+    const some = [policy(undefined, undefined, undefined), policy('ask', 'deny', undefined), policy('deny', 'allow', 'ask'), policy('allow', 'ask', 'deny')];
+    for (const agent of some) for (const first of some) for (const second of some) for (const third of some) {
+      for (const group of ['read', 'write'] as const) {
+        const layers = { organization: {}, agent, askers: [[first, second], [third]] };
+        const effective = effectiveConnectorPolicy({ policy: {}, policyLayers: layers }, { same: group });
+        const expected = Math.max(rank(access(agent, group)), Math.min(rank(access(first, group)), rank(access(second, group))), rank(access(third, group)));
+        expect(rank(access(effective, group))).toBe(expected);
+      }
+    }
+  });
+
+  test('an Ask of one asker beats an Allow of the agent, and a connector one asker may not use at all is blocked', () => {
+    const layers = { organization: {}, agent: {}, askers: [[{ write: 'ask' as const }], [{}]] };
+    expect(effectiveConnectorPolicy({ policy: {}, policyLayers: layers }, { update: 'write' }).tools).toBeUndefined();
+    expect(effectiveConnectorPolicy({ policy: {}, policyLayers: layers }, { update: 'write' }).write).toBe('ask');
+    expect(connectorPoliciesBlocked({ organization: {}, agent: {}, askers: [[{}], [{ read: 'deny', write: 'deny' }]] })).toBe(true);
+    expect(connectorPoliciesBlocked({ organization: {}, agent: {}, askers: [[{}], [{ read: 'deny', write: 'deny' }, { read: 'ask' }]] })).toBe(false);
+  });
+});
