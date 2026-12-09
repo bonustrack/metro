@@ -16,6 +16,8 @@ export const CHAT_WIDTH = 740;
 
 export const CHAT_LINE = 22;
 
+export const MESSAGE_LINE = 23;
+
 export const WIDE_WIDTH = 1200;
 
 export const FACTS_WIDTH = 280;

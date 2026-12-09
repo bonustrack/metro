@@ -238,7 +238,7 @@ function Center({ page, talk, worker, agent }: CenterProps): ReactNode {
   if (worker !== undefined) return <WorkerBody chat={page.chat.id} worker={worker} workers={workers} live={watched ? reply.live : null} agent={agent} />;
   return (
     <Fragment>
-      <Thread messages={shown.messages} keyOf={shown.keyOf} people={page.people} agent={agent} live={watched ? <LiveReplyRow agent={agent} talk={talk} /> : null} liveAfter={talk.liveAfter} onAnswer={actions.answer} />
+      <Thread messages={shown.messages} keyOf={shown.keyOf} people={page.people} me={activeAccount()?.user.id ?? null} agent={agent} live={watched ? <LiveReplyRow agent={agent} talk={talk} /> : null} liveAfter={talk.liveAfter} onAnswer={actions.answer} />
       {post === null ? null : <LivePostRow agent={agent} post={post} onAnswer={actions.answerPost} />}
     </Fragment>
   );

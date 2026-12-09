@@ -18,7 +18,7 @@ import { logError } from '../../lib/log.js';
 import { Icon } from '../Icon.js';
 import { topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
-import { AVATAR_SIZE, CHAT_LINE, ICON_SIZE } from '../ui/sizes.js';
+import { AVATAR_SIZE, ICON_SIZE, MESSAGE_LINE } from '../ui/sizes.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
 import { WEB } from '../../lib/style.js';
 
@@ -33,7 +33,9 @@ const SENDING_OPACITY = 0.5;
 const styles = StyleSheet.create({
   sending: { opacity: SENDING_OPACITY, pointerEvents: 'none' },
   hidden: { opacity: 0, pointerEvents: 'none' },
-  text: { lineHeight: CHAT_LINE },
+  text: { lineHeight: MESSAGE_LINE },
+  own: { maxWidth: '85%', alignSelf: 'flex-end' },
+  ownTime: { position: 'absolute', right: 4, top: '100%', paddingTop: 2 },
   footer: { position: 'absolute', left: 0, top: '100%', paddingTop: 2 },
 });
 
@@ -46,8 +48,25 @@ interface UserMessageProps {
 }
 
 function MessageText({ text }: { text: string | null }): ReactNode {
-  if (text === null) return <Text size="md" color="secondary">This message could not be read.</Text>;
-  return text === '' ? null : <Text size="md" selectable style={styles.text}>{text}</Text>;
+  if (text === null) return <Text size="lg" color="secondary">This message could not be read.</Text>;
+  return text === '' ? null : <Text size="lg" selectable style={styles.text}>{text}</Text>;
+}
+
+function OwnMessage({ message, answered }: Omit<UserMessageProps, 'author'>): ReactNode {
+  const palette = useKitPalette();
+  const [hovered, hover] = useHover();
+  const sending = isOutgoing(message.id);
+  return (
+    <View style={styles.own} onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
+      <Column radius="lg" gap={8} padding={{ x: 16, y: 10 }} background={palette.border} style={sending ? styles.sending : undefined}>
+        <MessageText text={message.text} />
+        <MessageFiles message={message.id} files={message.files} settled={answered} />
+      </Column>
+      <View style={[styles.ownTime, HOVER_ONLY && !hovered && !sending ? styles.hidden : null]}>
+        <Text size="3xs" color="secondary">{sending ? 'Sending' : timeOf(message.at)}</Text>
+      </View>
+    </View>
+  );
 }
 
 function UserMessage({ message, author, answered }: UserMessageProps): ReactNode {
@@ -172,10 +191,26 @@ export function AgentReply({ agent, at, since = null, parts, live, settled, stat
   );
 }
 
+interface RowProps {
+  message: ChatMessage;
+  people: ChatPerson[];
+  me: string | null;
+  agent: AgentFace;
+  answered: boolean;
+  onAnswer: Answer;
+}
+
+function MessageRow({ message, people, me, agent, answered, onAnswer }: RowProps): ReactNode {
+  if (message.role !== 'user') return <StoredReply message={message} agent={agent} onAnswer={onAnswer} />;
+  if (me !== null && message.author === me) return <OwnMessage message={message} answered={answered} />;
+  return <UserMessage message={message} author={personOf(people, message.author)} answered={answered} />;
+}
+
 interface ThreadProps {
   messages: ChatMessage[];
   keyOf: (id: string) => string;
   people: ChatPerson[];
+  me: string | null;
   agent: AgentFace;
   live: ReactNode;
   liveAfter: string | null;
@@ -193,7 +228,7 @@ function DayLine({ at }: { at: number }): ReactNode {
   );
 }
 
-export function Thread({ messages, keyOf, people, agent, live, liveAfter, onAnswer }: ThreadProps): ReactNode {
+export function Thread({ messages, keyOf, people, me, agent, live, liveAfter, onAnswer }: ThreadProps): ReactNode {
   const answered = answeredIds(messages);
   const breaks = dayBreaks(messages);
   const placed = liveAfter !== null && messages.some((m) => m.id === liveAfter);
@@ -202,8 +237,7 @@ export function Thread({ messages, keyOf, people, agent, live, liveAfter, onAnsw
   for (const message of messages) {
     const key = keyOf(message.id);
     if (breaks.has(message.id)) rows.push(<DayLine key={`day:${key}`} at={message.at} />);
-    if (message.role === 'user') rows.push(<UserMessage key={key} message={message} author={personOf(people, message.author)} answered={answered.has(message.id)} />);
-    else rows.push(<StoredReply key={key} message={message} agent={agent} onAnswer={onAnswer} />);
+    rows.push(<MessageRow key={key} message={message} people={people} me={me} agent={agent} answered={answered.has(message.id)} onAnswer={onAnswer} />);
     if (placed && message.id === liveAfter) rows.push(liveRow);
   }
   if (!placed) rows.push(liveRow);

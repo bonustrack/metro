@@ -10,9 +10,9 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { CHAT_TEXT_MAX } from '@metro-labs/core/chat';
 import { Icon } from '../Icon.js';
-import { GradientFade } from '../ui/GradientFade.js';
 import { CHAT_LINE, CHAT_WIDTH, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { AttachButtons, AttachPlaceholder, PickedChips } from './ComposerFiles.js';
+import { JumpToLatest } from './JumpToLatest.js';
 import type { SkillSource } from '@metro-labs/client/api/chat-skills';
 import { SkillMenuAnchor, useSkillMenu, type SkillMenu } from './ComposerSkills.js';
 import { addPicked, type PickedFile } from '../../lib/chat-files.js';
@@ -24,7 +24,6 @@ import { queryError } from '../../lib/queries.js';
 import { CENTER_SELF, webOnly, WEB } from '../../lib/style.js';
 
 const DOCKED = webOnly({ position: 'sticky', bottom: 0, zIndex: 3 });
-const FADE = 12;
 const TEXT_CURSOR = webOnly({ cursor: 'text' });
 const LINE = CHAT_LINE;
 const FIELD_X = 8;
@@ -36,7 +35,6 @@ const INLINE_PAD = (BAR - LINE) / 2;
 
 const styles = StyleSheet.create({
   stop: { width: STOP, height: STOP, borderRadius: 3 },
-  fade: { position: 'absolute', left: 0, right: 0, top: -FADE, pointerEvents: 'none' },
   slot: { width: BAR, height: BAR, alignItems: 'center', justifyContent: 'center' },
 });
 
@@ -197,17 +195,23 @@ interface BoxProps {
   field: ReactNode;
   action: ReactNode;
   chips: ReactNode;
+  notes: ReactNode;
+  under: ReactNode;
+  floating: boolean;
   onFocus: () => void;
 }
 
-function Box({ field, action, chips, onFocus }: BoxProps): ReactNode {
+function Box({ field, action, chips, notes, under, floating, onFocus }: BoxProps): ReactNode {
   const palette = useKitPalette();
+  const lifted = floating ? webOnly({ boxShadow: `0 8px 28px ${palette.bg}` }) : undefined;
   return (
     <Pressable accessible={false} onPress={onFocus} style={TEXT_CURSOR}>
-      <Column radius="sm" padding={{ x: 11, top: 10, bottom: 10 }} background={palette.border}>
+      <Column radius="lg" gap={2} padding={{ x: 10, top: 8, bottom: 8 }} background={palette.border} style={lifted}>
+        {notes}
         {chips}
-        <Row align="end" gap={8}>
-          {field}
+        <Row>{field}</Row>
+        <Row align="center" gap={4} minHeight={UNDER_ROW}>
+          {under}
           <View style={styles.slot}>{action}</View>
         </Row>
       </Column>
@@ -217,19 +221,19 @@ function Box({ field, action, chips, onFocus }: BoxProps): ReactNode {
 
 function Under({ buttons, aside, footer }: { buttons: ReactNode; aside: ReactNode; footer: ReactNode }): ReactNode {
   return (
-    <Row align="center" gap={4} minHeight={UNDER_ROW}>
+    <>
       {buttons}
       {aside}
       <Column weight={1} />
       {footer}
-    </Row>
+    </>
   );
 }
 
 function Notes({ refused, failed }: { refused: string | null; failed: string | null }): ReactNode {
   if (refused === null && failed === null) return null;
   return (
-    <Column gap={6}>
+    <Column gap={6} padding={{ x: FIELD_X, top: 4 }}>
       {refused === null ? null : <Text size="sm" color="danger">{refused}</Text>}
       {failed === null ? null : <Text size="sm" color="danger">{failed}</Text>}
     </Column>
@@ -280,33 +284,13 @@ function useComposerFiles(attach: boolean): ComposerFiles {
   return { files, refused, pick, remove, put };
 }
 
-interface FrameProps {
-  docked: boolean;
-  inset: number;
-  notes: ReactNode;
-  footer: ReactNode;
-  children: ReactNode;
-}
-
-function Frame({ docked, inset, notes, footer, children }: FrameProps): ReactNode {
-  const palette = useKitPalette();
-  if (!docked)
-    return (
-      <Column gap={6}>
-        {notes}
-        {children}
-        {footer}
-      </Column>
-    );
+function Frame({ docked, inset, children }: { docked: boolean; inset: number; children: ReactNode }): ReactNode {
+  if (!docked) return children;
   return (
-    <Column background={palette.bg} style={DOCKED}>
-      <View style={styles.fade}>
-        <GradientFade color={palette.bg} height={FADE} solid="bottom" />
-      </View>
-      <Column gap={6} width="100%" maxWidth={CHAT_WIDTH + 2 * PANE_GUTTER} padding={{ x: PANE_GUTTER, bottom: PANE_GUTTER + inset }} style={CENTER_SELF}>
-        {notes}
+    <Column style={DOCKED}>
+      <Column width="100%" maxWidth={CHAT_WIDTH + 2 * PANE_GUTTER} padding={{ x: PANE_GUTTER, bottom: PANE_GUTTER + inset }} style={CENTER_SELF}>
+        <JumpToLatest />
         {children}
-        {footer}
       </Column>
     </Column>
   );
@@ -358,9 +342,12 @@ export function Composer(props: ComposerProps): ReactNode {
   const input = useRef<TextInput | null>(null);
   const menu = useSkillMenu(props.skillsOf ?? null, text, setText, input);
   return (
-    <Frame docked={docked} inset={insets.bottom} notes={<Notes refused={picked.refused} failed={sending.failed} />} footer={<Under buttons={buttons} aside={props.aside} footer={props.footer} />}>
+    <Frame docked={docked} inset={insets.bottom}>
       <SkillMenuAnchor menu={menu}>
         <Box
+          notes={<Notes refused={picked.refused} failed={sending.failed} />}
+          under={<Under buttons={buttons} aside={props.aside} footer={props.footer} />}
+          floating={docked}
           field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}
           action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
           chips={<PickedChips files={files} onRemove={picked.remove} />}

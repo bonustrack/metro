@@ -13,7 +13,7 @@ import { Spinner } from '../Spinner.js';
 import { allSides } from '../ui/edges.js';
 import { SkeletonBlock, SkeletonLine } from '../ui/RowsSkeleton.js';
 import { FONT_SIZE } from '@stage-labs/kit/tokens';
-import { CHAT_LINE, ICON_SIZE } from '../ui/sizes.js';
+import { ICON_SIZE, MESSAGE_LINE } from '../ui/sizes.js';
 import { MarkdownBlock } from '../MarkdownBlock.js';
 import { ConnectorFavicon } from '../ConnectorFavicon.js';
 import { Everything } from '../home/ApprovalCard.js';
@@ -187,7 +187,7 @@ function WorkerToolRow({ part, live, settled, linkWorkers }: { part: ToolPart; l
 
 export function PartView({ part, live, settled, onAnswer, linkWorkers = true }: { part: ChatPart; onAnswer: Answer; linkWorkers?: boolean } & PartState): ReactNode {
   const palette = useKitPalette();
-  if (part.type === 'text') return part.text.trim() === '' ? null : <MarkdownBlock text={part.text} size={FONT_SIZE.md} lineHeight={CHAT_LINE} color={palette.link} linkImages />;
+  if (part.type === 'text') return part.text.trim() === '' ? null : <MarkdownBlock text={part.text} size={FONT_SIZE.lg} lineHeight={MESSAGE_LINE} color={palette.link} linkImages />;
   if (part.type === 'tool') return <WorkerToolRow part={part} live={live} settled={settled} linkWorkers={linkWorkers} />;
   if (part.type === 'file') return <FileView file={part.file} />;
   return <ApprovalCard part={part} live={live} settled={settled} onAnswer={onAnswer} />;
