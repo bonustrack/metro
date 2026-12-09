@@ -27,6 +27,7 @@ import { WorkerStatesContext, type WorkerStates } from './ChatParts.js';
 import { WorkerView } from './WorkerView.js';
 import { ChatBoxContext } from './ServerApproval.js';
 import { ChatFileContext } from './ChatFiles.js';
+import { ChatScroll } from './ChatScroll.js';
 import { Composer } from './Composer.js';
 import { ChatControls } from './ComposerControls.js';
 import { filesAllowed, type PickedFile } from '../../lib/chat-files.js';
@@ -284,15 +285,19 @@ function ChatLayout({ narrow, sideOpen, top, main, dock, sidebar }: LayoutProps)
   return (
     <Column weight={1} style={FILL}>
       {top}
-      <Row weight={1} align="start">
+      <Row weight={1} align={WEB ? 'start' : 'stretch'}>
         <Column weight={1} minWidth={0} style={BELOW_BAR}>
           {narrow && sideOpen ? (
-            <SidebarBody {...sidebar} />
+            <ChatScroll follow={false}>
+              <SidebarBody {...sidebar} />
+            </ChatScroll>
           ) : (
             <Fragment>
-              <Column weight={1} gap={MESSAGE_GAP} width="100%" maxWidth={CHAT_WIDTH + 2 * GUTTER} padding={{ x: GUTTER, top: 24, bottom: LAST_MESSAGE_ROOM }} style={CENTER_SELF}>
-                {main}
-              </Column>
+              <ChatScroll follow>
+                <Column weight={WEB ? 1 : undefined} gap={MESSAGE_GAP} width="100%" maxWidth={CHAT_WIDTH + 2 * GUTTER} padding={{ x: GUTTER, top: 24, bottom: LAST_MESSAGE_ROOM }} style={CENTER_SELF}>
+                  {main}
+                </Column>
+              </ChatScroll>
               {dock}
             </Fragment>
           )}

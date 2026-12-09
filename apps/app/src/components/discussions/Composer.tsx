@@ -20,6 +20,7 @@ import { composerAction } from '../../lib/chat-order.js';
 import { sendDraft, type Draft } from '../../lib/chat-outbox.js';
 import { NO_RECALL, recallStep, type Recall, type RecallKey } from '../../lib/chat-recall.js';
 import { pickChatFiles, releasePicked, usePastedFiles, type PickSource } from '../../lib/chat-pick.js';
+import { useKeyboardShown } from '../../lib/keyboard-shown.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { queryError } from '../../lib/queries.js';
 import { CENTER_SELF, webOnly, WEB } from '../../lib/style.js';
@@ -285,11 +286,13 @@ function useComposerFiles(attach: boolean): ComposerFiles {
   return { files, refused, pick, remove, put };
 }
 
-function Frame({ docked, inset, children }: { docked: boolean; inset: number; children: ReactNode }): ReactNode {
+function Frame({ docked, children }: { docked: boolean; children: ReactNode }): ReactNode {
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardShown();
   if (!docked) return children;
   return (
     <Column style={DOCKED}>
-      <Column width="100%" maxWidth={CHAT_WIDTH + 2 * PANE_GUTTER} padding={{ x: PANE_GUTTER, bottom: PANE_GUTTER + inset }} style={CENTER_SELF}>
+      <Column width="100%" maxWidth={CHAT_WIDTH + 2 * PANE_GUTTER} padding={{ x: PANE_GUTTER, bottom: PANE_GUTTER + (keyboard ? 0 : insets.bottom) }} style={CENTER_SELF}>
         <JumpToLatest />
         {children}
       </Column>
@@ -318,7 +321,6 @@ function useSending(keep: boolean, current: () => Draft, put: (draft: Draft) => 
 
 export function Composer(props: ComposerProps): ReactNode {
   const { docked = false, attach = false, onSend } = props;
-  const insets = useSafeAreaInsets();
   const narrow = useIsNarrow();
   const [text, setShown] = useState(() => props.draft?.read() ?? '');
   const setText = (next: string): void => {
@@ -344,7 +346,7 @@ export function Composer(props: ComposerProps): ReactNode {
   const input = useRef<TextInput | null>(null);
   const menu = useSkillMenu(props.skillsOf ?? null, text, setText, input);
   return (
-    <Frame docked={docked} inset={insets.bottom}>
+    <Frame docked={docked}>
       <SkillMenuAnchor menu={menu}>
         <Box
           notes={<Notes refused={picked.refused} failed={sending.failed} />}

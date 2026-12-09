@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react';
+import { KeyboardAvoidingView, StyleSheet } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
@@ -19,7 +20,7 @@ import { side } from '../ui/edges.js';
 import { PAGE_PAD, PAGE_TOP, PANE_GUTTER, PHONE_PAD, WIDE_WIDTH } from '../ui/sizes.js';
 import { listPaneWidth } from '../../lib/pane-width.js';
 import { useListPaneOpen } from '../../lib/list-pane-open.js';
-import { webOnly } from '../../lib/style.js';
+import { WEB, webOnly } from '../../lib/style.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
 const DETAIL_MAX = WIDE_WIDTH + 2 * PAGE_PAD;
@@ -30,6 +31,8 @@ const STICKY_LIST = webOnly({ position: 'sticky', top: 0, height: '100vh', zInde
 const FILL_VIEWPORT = webOnly({ minHeight: '100vh' });
 const FULL_PANE = webOnly({ height: '100vh' });
 const PANE_HEAD = 80;
+
+const styles = StyleSheet.create({ fill: { flex: 1 } });
 
 interface AppShellProps {
   selection: Selection;
@@ -96,12 +99,12 @@ function PhoneBack({ selection }: { selection: Selection }): ReactNode {
   return <Crumbs items={[{ label: phoneBackLabel(back, servers), href: routeHash(back) }]} />;
 }
 
-function PhonePage({ selection, dock, children }: { selection: Selection; dock: boolean; children: ReactNode }): ReactNode {
+function PhonePage({ selection, dock, fill = false, children }: { selection: Selection; dock: boolean; fill?: boolean; children: ReactNode }): ReactNode {
   const insets = useSafeAreaInsets();
   const top = insets.top + (dock && phoneBack(selection) === null ? 0 : PHONE_TOP);
   if (dock)
     return (
-      <Column padding={{ top, bottom: insets.bottom }} style={FILL_VIEWPORT}>
+      <Column weight={fill ? 1 : undefined} padding={{ top }} style={FILL_VIEWPORT}>
         <Column padding={{ x: PHONE_PAD }}>
           <PhoneBack selection={selection} />
         </Column>
@@ -135,6 +138,12 @@ function PhonePane({ selection, onLock, list }: Pick<AppShellProps, 'selection' 
 
 function PhoneShell({ selection, onLock, list, dock = false, bare = false, children }: AppShellProps): ReactNode {
   if (isPhonePane(selection) && !bare) return <PhonePane selection={selection} onLock={onLock} list={list} />;
+  if (dock && !WEB && selection.kind === 'chat')
+    return (
+      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+        <PhonePage selection={selection} dock fill>{children}</PhonePage>
+      </KeyboardAvoidingView>
+    );
   return (
     <Column weight={1}>
       <PageScroll>
