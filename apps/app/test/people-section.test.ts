@@ -47,7 +47,7 @@ assert.equal(render(MEMORY), '');
 roles = { data: undefined, error: null };
 grants = { data: undefined, error: null };
 render(MEMORY);
-assert.deepEqual([groups.map((group) => group.label), skeletons.length, errors.length], [['Who can use it'], 1, 0]);
+assert.deepEqual([groups.map((group) => group.label), skeletons.length, errors.length], [['People'], 1, 0]);
 grants = { data: undefined, error: new Error('Metro did not answer.'), refetch: () => undefined };
 roles = ready(ROLES);
 render(MEMORY);
@@ -55,7 +55,7 @@ assert.deepEqual([errors.length, errors[0].title, skeletons.length], [1, 'Could 
 
 grants = ready([{ subject: { kind: 'role', id: 'role_sales' }, policy: { write: 'ask' }, createdAt: 1 }, { subject: { kind: 'member', id: 'om_bob' }, policy: {}, createdAt: 1 }]);
 render(MEMORY);
-assert.deepEqual(groups.map((group) => [group.label, group.note]), [['Who can use it', 'Admins always have it.'], ['Without access', undefined]]);
+assert.deepEqual(groups.map((group) => [group.label, group.note]), [['People', 'Admins always have it.'], ['People without access', undefined]]);
 assert.ok(texts.includes('Sales') && texts.includes('Bob'));
 assert.deepEqual(controls.map((control) => control.value), ['allow', 'ask', 'ask', 'allow', 'allow', 'allow']);
 assert.deepEqual(removes.map((remove) => remove.title), ['Remove Sales?', 'Remove Bob?']);

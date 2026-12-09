@@ -23,7 +23,7 @@ export type ConnectorTabId = 'tools' | 'agents' | 'settings';
 
 const TABS: { value: ConnectorTabId; label: string }[] = [
   { value: 'tools', label: 'Tools' },
-  { value: 'agents', label: 'Agents' },
+  { value: 'agents', label: 'Access' },
   { value: 'settings', label: 'Settings' },
 ];
 
