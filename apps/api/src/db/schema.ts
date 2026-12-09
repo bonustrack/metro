@@ -5,6 +5,7 @@ import { agents, organizations } from '@metro-labs/connectors/db/schema';
 export * from '@metro-labs/connectors/db/schema';
 export * from '@metro-labs/connectors/db/skill-schema';
 export * from '@metro-labs/connectors/db/memory-schema';
+export * from '@metro-labs/connectors/db/role-schema';
 
 export const users = pgTable(
   'users',

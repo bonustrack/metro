@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Text } from '@stage-labs/kit/react-native/text';
+import type { GrantItem } from '@metro-labs/client/api/grants';
 import type { ModelRoute } from '@metro-labs/client/api/model-route';
 import { clearModelRoute, setModelRoute, type OrgModels } from '@metro-labs/client/api/org-models';
 import { agentSeed, serverLabel, type Server } from '@metro-labs/client/api/servers';
@@ -21,6 +22,7 @@ import { AVATAR_SIZE } from '../ui/sizes.js';
 import { gatewayPage, routeUsers } from '../model-view.js';
 import { AvatarStack, serverNames } from './RouteParts.js';
 import { OrgRouteSetup } from './RouteSetup.js';
+import { People } from '../people/People.js';
 import { OpenRouterNote, useOpenRouterReturn } from './OpenRouterReturn.js';
 import { afterModelChange, useOrgModelsQuery } from '../../lib/model-queries.js';
 import { agentsWord, namesLine } from '../../lib/model-words.js';
@@ -30,6 +32,7 @@ import { useDocumentTitle } from '../../lib/title.js';
 import { go } from '../../lib/nav.js';
 
 const MEMBER_NOTE = 'Only an admin of the organization can change the models.';
+const GATEWAY: GrantItem = { kind: 'gateway' };
 const NO_ACCOUNT = 'Add a Claude subscription, ChatGPT, Gemini, OpenRouter, Routeway, an Anthropic key or Amazon Bedrock first. Then choose the model every agent uses.';
 
 function useScope(list: OrgModels): RouteScope {
@@ -112,6 +115,7 @@ function Body(): ReactNode {
       <OpenRouterNote back={back} />
       {data.connections.length === 0 && data.default === null ? <NoAccount admin={data.admin} /> : <Route list={data} />}
       <Agents list={data} />
+      {data.admin ? <People item={GATEWAY} name="Gateway" label="Who can use the gateway" /> : null}
     </Groups>
   );
 }

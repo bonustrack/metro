@@ -358,6 +358,13 @@
       "when": 1797264000000,
       "tag": "0050_drop_memory_notes_agent",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797350400000,
+      "tag": "0051_roles_and_grants",
+      "breakpoints": true
     }
   ]
 }

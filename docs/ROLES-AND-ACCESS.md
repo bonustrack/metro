@@ -118,17 +118,18 @@ Nothing is enforced yet, so nothing changes for anyone; admins can set things up
 
 - **api.metro.box**: `GET /api/roles` (members), `POST /api/roles {name}`, `PATCH /api/roles/<id>
   {name}`, `DELETE /api/roles/<id>`, `PUT` and `DELETE /api/roles/<id>/members/<membership>`
-  (admins). `GET /api/<kind>/<id>/grants` and `PUT`, `DELETE …/grants/<subject>` on connectors,
-  skills and collections, and `/api/models/grants` for the gateway (admins; a subject is a role id
-  or a membership id). One shared `requireAdmin` for these routes.
+  (admins). One route family for every item: `GET /api/grants/<connector|skill|memory>/<id>` and
+  `GET /api/grants/gateway`, `PUT` and `DELETE …/<subject>` (admins, reads included; a subject is a
+  role id or a membership id). One `admin` check in `roles/roles.ts` for these routes.
 - **The page**:
   - Organization gets **Roles** next to the members: the roles with their member count, New role,
     a role's page listing its members with Add and Remove, Rename and Delete (a typed confirm that
     names the grants that go). A member row shows its roles.
   - Each connector, skill, memory collection and the Gateway page get a **People** section under
     Agents (admins only), built like the Agents section: Everyone first, then roles, then members,
-    each with Read, Write and Delete controls for connectors and collections and a switch for
-    skills and the gateway, and Add a role or a member.
+    each with the Read and Write controls of the item's Agents rows (Read, Write and Delete for
+    collections), a row menu with Remove (the only control on a skill or the gateway), and Without
+    access with Add. Until step 2 the section says its sharing is not applied yet.
   - A new item's create flow ends on its page with Admins only and the People section open.
 
 ## Step 2: what a member sees
@@ -214,6 +215,30 @@ The migration of People in the logs and `member_tokens`, alone, before any code 
 5. **What an agent does in a member's chat** (mcp and gateway first, then one box release).
 
 Each step ships alone and changes nothing for admins.
+
+## What step 1 built, and where it differs (2026-12-08)
+
+- **Migration `0051_roles_and_grants`** (journal `when` 1797350400000): `roles`, `role_members` and
+  `item_grants` as in Data, with the Everyone role of every organization (id `role_` and 26
+  characters of an md5, valid ULID characters) and a grant to Everyone for every existing
+  connector, skill and collection of an organization (policy `{}`; a connector whose owner is no
+  organization gets none) and for the gateway. The tables live in `@metro-labs/connectors/db/role-schema`
+  so mcp.metro.box can read them later; writes are in `apps/api/src/db/roles.ts` and `grants.ts`.
+- **Everyone is made at the first read** of `GET /api/roles` when an organization has none (a new
+  organization), never at its creation.
+- **Routes**: see Step 1 and `docs/rules/HTTP-API.md`. Every member reads the roles; the grants,
+  reads included, are admin-only.
+- **An agent moved to another organization** drops every grant on its own collection
+  (`moveOwnCollection`), as The rules say.
+- **The page**: Roles under Members on Organization (Everyone first, "Every member, always"), a
+  role's page at `#/<org>/organization/roles/<id>` (kind `org-role`), each member's roles on the
+  members list, and the People section on a connector's Agents tab, a skill's page, a collection's
+  page and the Gateway's Default route. Without access leaves out members who already have the
+  item through Everyone or a role, so a member cannot yet get more than Everyone has. The operator's
+  delete page names Roles and Sharing settings.
+- **Tests**: `apps/api/test/roles.test.ts`, `roles-migration.test.ts`, the deletion guard and
+  fixture, the collection move, the client's `roles.test.ts`, the app's `people.test.ts`,
+  `people-section.test.ts` and route tests.
 
 ## Later
 

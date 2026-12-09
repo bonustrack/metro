@@ -18,6 +18,7 @@ import { RowsSkeleton, SkeletonLine } from '../ui/RowsSkeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { isSkillAdmin } from './SkillList.js';
 import { SkillAgents } from './SkillAgents.js';
+import { People } from '../people/People.js';
 import { SkillEditor, SkillFiles } from './SkillFiles.js';
 import { SkillRevisions } from './SkillRevisions.js';
 import { SkillUsage } from './SkillUsage.js';
@@ -115,6 +116,7 @@ function Loaded({ detail }: { detail: SkillDetail }): ReactNode {
       <SkillFiles detail={detail} edit={edit} editable={editable} />
       <SkillEditor detail={detail} edit={edit} editable={editable} />
       <SkillAgents skill={detail.skill} admin={admin} />
+      {admin ? <People item={{ kind: 'skill', id: detail.skill.id }} name={detail.skill.name} /> : null}
       <SkillUsage id={detail.skill.id} />
       <SkillRevisions detail={detail} />
     </Groups>

@@ -55,6 +55,8 @@ const COUNTS = {
   memory_imports: 1,
   memory_reads: 1,
   memory_stores: 1,
+  roles: 1,
+  item_grants: 1,
   connectors: 1,
   connector_subscriptions: 1,
   connector_events: 1,

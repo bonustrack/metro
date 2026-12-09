@@ -39,6 +39,7 @@ import { NewSkillSourcePage } from './skills/NewSkillSource.js';
 import { OrgMemoryPage } from './memory/OrgMemory.js';
 import { NewStoreNote } from './memory/NewStoreNote.js';
 import { StorePage } from './memory/StorePage.js';
+import { RolePage } from './people/RolePage.js';
 
 interface PageProps {
   selection: Selection;
@@ -92,12 +93,15 @@ function connectorsPage(selection: Selection): ReactNode {
   return selection.kind === 'org-connector' ? <OrgConnectorPage id={selection.id} tab={selection.tab} agent={selection.agent} /> : null;
 }
 
-function organizationPage({ selection, narrow }: PageProps): ReactNode {
-  const page = chatPage(selection) ?? skillsPage(selection) ?? memoryPage(selection) ?? connectorsPage(selection) ?? modelsPage(selection, narrow);
-  if (page !== null) return page;
+function organizationHome(selection: Selection, narrow: boolean): ReactNode {
+  if (selection.kind === 'org-role') return <RolePage id={selection.id} />;
   if (selection.kind === 'settings') return <Settings />;
   if (selection.kind !== 'organization' && selection.kind !== 'members') return null;
   return narrow ? <OrganizationRoot /> : <Organization />;
+}
+
+function organizationPage({ selection, narrow }: PageProps): ReactNode {
+  return chatPage(selection) ?? skillsPage(selection) ?? memoryPage(selection) ?? connectorsPage(selection) ?? modelsPage(selection, narrow) ?? organizationHome(selection, narrow);
 }
 
 function SectionPage(props: PageProps): ReactNode {
