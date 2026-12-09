@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ChatModel } from '@metro-labs/core/chat';
 import type { ModelSettings } from '@metro-labs/client/api/model';
@@ -11,6 +11,7 @@ import { MODEL_MAX, ModelName, controlStyles, useModelRead, useRouteModel } from
 import type { ModelChoice } from '../../lib/chat-choice.js';
 import { mainModelOf, pickedModelView, shownModel, type ChatModelView, type PickedView } from '../../lib/chat-model.js';
 import { useModelListQuery } from '../../lib/model-queries.js';
+import { NO_SHRINK } from '../../lib/style.js';
 import { hoverColor } from '../../lib/theme.js';
 
 const PENDING = { kind: 'pending' } as const;
@@ -51,9 +52,11 @@ export function ModelPicker({ host, pick, onPick }: PickerProps): ReactNode {
       routeConnection={routeConnectionOf(read.data)} room={room} onPick={onPick} close={close} />
   );
   return (
-    <Dropdown label="Choose the model for this chat" align="start" style={TRIGGER} hoverStyle={lit} menu={menu}>
+    <Dropdown label="Choose the model for this chat" align="start" style={TRIGGER} hoverStyle={lit} menu={menu} shrink>
       {pick === null ? <ModelName view={route.kind === 'none' ? PENDING : route} /> : <PickedName host={host} pick={pick} route={route} onPick={onPick} />}
-      <Icon name="chevronDown" size={ICON_SIZE.sm} color={palette.sub} />
+      <View style={NO_SHRINK}>
+        <Icon name="chevronDown" size={ICON_SIZE.sm} color={palette.sub} />
+      </View>
     </Dropdown>
   );
 }

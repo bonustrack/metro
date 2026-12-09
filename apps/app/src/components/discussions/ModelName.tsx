@@ -14,7 +14,7 @@ import { chatModelView, mainModelOf, type ChatModelView } from '../../lib/chat-m
 import { useConnectionModelsQuery } from '../../lib/model-queries.js';
 import { SHRINK } from '../../lib/style.js';
 
-export const controlStyles = StyleSheet.create({ control: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 } });
+export const controlStyles = StyleSheet.create({ control: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, flexShrink: 1, minWidth: 0 } });
 
 export const LOGO = 16;
 export const MODEL_PLACEHOLDER = 120;

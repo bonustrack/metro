@@ -8,6 +8,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Button, type ButtonProps } from '@stage-labs/kit/react-native/button';
 import { iconOf, type IconName } from './Icon.js';
 import { useIsNarrow } from '../lib/media.js';
+import { SHRINK } from '../lib/style.js';
 import { useHover } from './ui/hover.js';
 import { placement, type Anchor, type Placement } from '../lib/menu-placement.js';
 
@@ -100,12 +101,13 @@ interface DropdownProps {
   button?: TriggerButton;
   style?: StyleProp<ViewStyle>;
   hoverStyle?: StyleProp<ViewStyle>;
+  shrink?: boolean;
   onHoverIn?: (event: { currentTarget: unknown }) => void;
   onHoverOut?: () => void;
   children?: ReactNode;
 }
 
-export function Dropdown({ items = [], menu, label, align = 'end', matchWidth = false, button, style, hoverStyle, onHoverIn, onHoverOut, children }: DropdownProps): ReactNode {
+export function Dropdown({ items = [], menu, label, align = 'end', matchWidth = false, button, style, hoverStyle, shrink = false, onHoverIn, onHoverOut, children }: DropdownProps): ReactNode {
   const narrow = useIsNarrow();
   const viewport = useWindowDimensions();
   const trigger = useRef<View>(null);
@@ -129,7 +131,7 @@ export function Dropdown({ items = [], menu, label, align = 'end', matchWidth = 
   };
   return (
     <>
-      <View ref={trigger} collapsable={false}>
+      <View ref={trigger} collapsable={false} style={shrink ? SHRINK : undefined}>
         {button === undefined ? (
           <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={open} onHoverIn={(event) => { hover.onHoverIn(); onHoverIn?.(event); }} onHoverOut={() => { hover.onHoverOut(); onHoverOut?.(); }} style={[style, hovered ? hoverStyle : null]}>
             {children}
