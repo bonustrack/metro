@@ -11,6 +11,7 @@ import { RouteLink } from '../RouteLink.js';
 import { useHover } from '../ui/hover.js';
 import { roundFrame, roundHover } from '../ui/RoundButton.js';
 import { ICON_SIZE, PANE_GUTTER, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
+import { PaneToggle } from './PaneToggle.js';
 import { bottomTip, hideRailTip } from './RailTip.js';
 import { openJump } from '../../lib/jump-store.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
@@ -89,7 +90,10 @@ export function ListPane({ title, action, back, home, children }: ListPaneProps)
   return (
     <Column weight={1} minHeight={0}>
       <Row height={80} align="center" justify="spaceBetween" gap={10} padding={{ x: PANE_GUTTER }}>
-        <Heading title={title} back={back} home={home} />
+        <Row align="center" gap={6} minWidth={0} style={SHRINK}>
+          <PaneToggle />
+          <Heading title={title} back={back} home={home} />
+        </Row>
         <Row align="center" gap={10}>
           <JumpButton />
           {action}

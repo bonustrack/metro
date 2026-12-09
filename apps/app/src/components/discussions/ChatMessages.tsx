@@ -29,6 +29,7 @@ export interface AgentFace {
 }
 
 const SENDING_OPACITY = 0.5;
+const FOOTER_ROOM = 28;
 
 const styles = StyleSheet.create({
   sending: { opacity: SENDING_OPACITY, pointerEvents: 'none' },
@@ -36,7 +37,8 @@ const styles = StyleSheet.create({
   text: { lineHeight: MESSAGE_LINE },
   own: { maxWidth: '85%', alignSelf: 'flex-end' },
   ownTime: { position: 'absolute', right: 4, top: '100%', paddingTop: 2 },
-  footer: { position: 'absolute', left: 0, top: '100%', paddingTop: 2 },
+  footer: { position: 'absolute', left: 0, top: '100%', paddingTop: 8 },
+  footerZone: { paddingBottom: FOOTER_ROOM, marginBottom: -FOOTER_ROOM },
 });
 
 const HOVER_ONLY = WEB && typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover)').matches;
@@ -141,7 +143,7 @@ function useElapsed(since: number | null): number | null {
   return since === null ? null : Math.max(0, now - since);
 }
 
-function LiveMark({ since }: { since: number | null }): ReactNode {
+export function LiveMark({ since }: { since: number | null }): ReactNode {
   const elapsed = useElapsed(since);
   return (
     <Row align="center" gap={8}>
@@ -168,7 +170,7 @@ interface ReplyProps {
 export function AgentReply({ agent, at, since = null, parts, live, settled, state, error, note, footer, onAnswer }: ReplyProps): ReactNode {
   const [hovered, hover] = useHover();
   return (
-    <View onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
+    <View style={footer === undefined ? undefined : styles.footerZone} onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
       <Row align="start" gap={10}>
         <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />
         <Column weight={1} minWidth={0} gap={2}>

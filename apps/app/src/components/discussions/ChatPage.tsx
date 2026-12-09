@@ -12,15 +12,16 @@ import { readItem, writeItem } from '@metro-labs/client/platform';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { side } from '../ui/edges.js';
-import { SkeletonLine } from '../ui/RowsSkeleton.js';
 import { Spinner } from '../Spinner.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { StateBlock } from '../ui/StateBlock.js';
-import { AgentReply, Thread, type AgentFace } from './ChatMessages.js';
+import { AgentReply, LiveMark, Thread, type AgentFace } from './ChatMessages.js';
 import { draftOf, keepDraft } from '../../lib/chat-drafts.js';
 import { ownTexts } from '../../lib/chat-recall.js';
 import { activeAccount } from '@metro-labs/client/auth/account';
-import { ChatMenu } from './ChatMenu.js';
+import { ChatMenu, useRenameChat } from './ChatMenu.js';
+import { InlineRename, useRenameEdit, type RenameEdit } from '../ui/InlineRename.js';
+import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { ChatSidebar, SidebarBody, type SidebarProps, type WorkerStop } from './ChatSidebar.js';
 import { WorkerStatesContext, type WorkerStates } from './ChatParts.js';
 import { WorkerView } from './WorkerView.js';
@@ -56,7 +57,6 @@ const faceOf = (server: Server | undefined, fallback: string): AgentFace => ({
 const shownLength = (parts: readonly ChatPart[]): number => parts.reduce((n, part) => n + (part.type === 'text' ? part.text.length : 100), 0);
 
 const GUTTER = 18;
-const PLACEHOLDER_WIDTH = 220;
 
 const unanswered = (count: number): string => (count > 1 ? 'The agent has not answered these messages.' : 'The agent has not answered this message.');
 
@@ -84,21 +84,23 @@ const UNSAVED = 'This reply could not be saved on metro.box, so it is gone once 
 
 interface NoteProps {
   live: LiveTurn;
+  since: number | null;
   last: boolean;
   count: number;
   stopError: string | null;
   onRetry: () => Promise<void>;
 }
 
-function LiveNote({ live, last, count, stopError, onRetry }: NoteProps): ReactNode {
+function LiveNote({ live, since, last, count, stopError, onRetry }: NoteProps): ReactNode {
   const kind = noteKind(live, last, stopError);
-  if (kind === 'placeholder') return <SkeletonLine width={PLACEHOLDER_WIDTH} />;
+  if (kind === 'placeholder') return <LiveMark since={since} />;
   if (kind === 'stopError') return <Text size="sm" color="danger">{stopError}</Text>;
   if (kind === 'waiting' || kind === 'unsaved') return <Text size="sm" color="secondary">{kind === 'waiting' ? WAITING : UNSAVED}</Text>;
   return kind === 'tryAgain' ? <TryAgain live={live} count={count} onRetry={onRetry} /> : null;
 }
 
 const TOP_BAR = webOnly({ position: 'sticky', top: 0, zIndex: 3 });
+const TITLE_INPUT = { flex: 1, fontFamily: fontName.sans, fontSize: FONT_SIZE.xl } as const;
 const FILL = webOnly({ minHeight: '100vh' });
 const BELOW_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BAR)}px)` });
 const MESSAGE_GAP = 32;
@@ -139,17 +141,28 @@ function ChatsBack(): ReactNode {
   );
 }
 
+function ChatTitle({ chat, edit }: { chat: Chat; edit: RenameEdit }): ReactNode {
+  const palette = useKitPalette();
+  const rename = useRenameChat(chat);
+  return (
+    <InlineRename value={titleOf(chat)} label="Rename this chat" edit={edit} inputStyle={[TITLE_INPUT, { color: palette.link }]} onRename={rename} style={SHRINK}>
+      {(shown) => <Text size="xl" numberOfLines={1} style={SHRINK}>{shown}</Text>}
+    </InlineRename>
+  );
+}
+
 function TopBar({ chat, agent, worker, sideOpen, onSide }: TopBarProps): ReactNode {
   const palette = useKitPalette();
+  const edit = useRenameEdit();
   return (
     <Column background={palette.bg} border={{ bottom: side(palette.border) }} style={TOP_BAR}>
       <Row align="center" gap={10} padding={{ x: GUTTER, y: CHAT_BAR_PAD }}>
         {worker === null ? <ChatsBack /> : null}
         {worker === null ? <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} /> : <RoundButton ghost label="Back to the chat" icon="arrowLeft" onPress={() => { go({ kind: 'chat', id: chat.id }); }} />}
-        <Text size="xl" numberOfLines={1} style={SHRINK}>{worker === null ? titleOf(chat) : worker.title}</Text>
+        {worker === null ? <ChatTitle chat={chat} edit={edit} /> : <Text size="xl" numberOfLines={1} style={SHRINK}>{worker.title}</Text>}
         <Column weight={1} />
         <RoundButton ghost label={sideOpen ? 'Hide details' : 'Show details'} icon="sidebar" onPress={onSide} />
-        <ChatMenu chat={chat} />
+        <ChatMenu chat={chat} onRename={() => { edit.set(titleOf(chat)); }} />
       </Row>
     </Column>
   );
@@ -223,7 +236,7 @@ function LiveReplyRow({ agent, talk }: { agent: AgentFace; talk: Conversation })
       settled={reply.live.phase === 'done'}
       state={reply.live.state}
       error={reply.live.error}
-      note={<LiveNote live={reply.live} last={last} count={talk.resends} stopError={reply.stopError} onRetry={actions.retry} />}
+      note={<LiveNote live={reply.live} since={talk.liveSince} last={last} count={talk.resends} stopError={reply.stopError} onRetry={actions.retry} />}
       onAnswer={actions.answer}
     />
   );

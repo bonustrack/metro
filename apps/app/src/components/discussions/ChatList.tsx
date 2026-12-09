@@ -14,7 +14,8 @@ import { SkeletonLine } from '../ui/RowsSkeleton.js';
 import { PANE_GUTTER } from '../ui/sizes.js';
 import { ListPane } from '../shell/ListPane.js';
 import { ActivityDot } from './ActivityDot.js';
-import { useChatActions } from './ChatMenu.js';
+import { useChatActions, useRenameChat } from './ChatMenu.js';
+import { useRenameEdit } from '../ui/InlineRename.js';
 import { useChatsQuery } from '../../lib/chat-queries.js';
 import { listTime } from '../../lib/chat-words.js';
 import { go } from '../../lib/nav.js';
@@ -46,10 +47,18 @@ function Trailing({ chat, selected }: { chat: Chat; selected: boolean }): ReactN
 
 function ChatLine({ chat, selected }: { chat: Chat; selected: boolean }): ReactNode {
   const [menuAt, setMenuAt] = useState<ContextMenuPoint | null>(null);
-  const { items, dialogs } = useChatActions(chat, selected);
+  const edit = useRenameEdit();
+  const rename = useRenameChat(chat);
+  const [saving, setSaving] = useState<string | null>(null);
+  const save = rename === undefined ? undefined : async (name: string): Promise<void> => {
+    setSaving(name);
+    await rename(name).finally(() => { setSaving(null); });
+  };
+  const { items, dialogs } = useChatActions(chat, selected, () => { edit.set(titleOf(chat)); });
   return (
     <>
-      <LineRow title={titleOf(chat)} trailing={<Trailing chat={chat} selected={selected} />} selected={selected || menuAt !== null} href={routeHash({ kind: 'chat', id: chat.id })} onContextMenu={setMenuAt} />
+      <LineRow title={saving ?? titleOf(chat)} trailing={<Trailing chat={chat} selected={selected} />} selected={selected || menuAt !== null} href={routeHash({ kind: 'chat', id: chat.id })} onContextMenu={setMenuAt}
+        rename={save === undefined ? undefined : { edit, label: 'Rename this chat', onRename: save }} />
       {menuAt === null ? null : <PointMenu at={menuAt} items={items} onClose={() => { setMenuAt(null); }} />}
       {dialogs}
     </>
