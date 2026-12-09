@@ -1,4 +1,5 @@
 import { isRecord } from '@metro-labs/core/is-record';
+import { overLimit, PLAN_LIMIT, type OverLimit } from './codex-limits.js';
 import { encodeSignature } from './codex-translate.js';
 import { errorFrame } from './forward.js';
 import type { Failure } from './failures.js';
@@ -17,7 +18,6 @@ const responseOf = (data: Item): Item => (isRecord(data.response) ? data.respons
 const reasonOf = (response: Item): string => (isRecord(response.incomplete_details) ? stringOf(response.incomplete_details.reason) : '');
 const itemOf = (data: Item): Item => (isRecord(data.item) ? data.item : {});
 
-const PLAN_LIMIT = 'subscription_sharing_usage_limit_exceeded';
 const USAGE_URL = 'https://chatgpt.com/settings/usage';
 
 export const withUsageLink = (code: string, message: string): string => (code === PLAN_LIMIT ? `${message} Manage usage: ${USAGE_URL}` : message);
@@ -55,6 +55,7 @@ export class CodexEventTranslator {
   private started = false;
   private toolCalls = 0;
   private done = false;
+  private over: OverLimit | null = null;
   private readonly model: string;
   private readonly restore: (name: string) => string;
   private readonly report: (failure: Failure) => void;
@@ -80,6 +81,10 @@ export class CodexEventTranslator {
 
   get finished(): boolean {
     return this.done;
+  }
+
+  get overLimit(): OverLimit | null {
+    return this.over;
   }
 
   private open(key: string, kind: Block['kind'], id = '', name = ''): string {
@@ -170,8 +175,9 @@ export class CodexEventTranslator {
     const error = isRecord(response.error) ? response.error : {};
     const code = stringOf(error.code);
     const message = stringOf(error.message) || fallback;
+    this.over = overLimit(error, null);
     this.report({ code: code || reasonOf(response), message });
-    return errorFrame(errorKind(code), withUsageLink(code, message));
+    return errorFrame(this.over === null ? errorKind(code) : 'rate_limit_error', withUsageLink(code, message));
   }
 
   push(event: string, data: Item): string {

@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { handleGatewayRequest, resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
 import { chainOf, chainStatus, holdOf, routesToTry } from '@metro-labs/inference/fallback';
-import { noteUsage } from '@metro-labs/inference/usage';
+import { mergeUsage, noteUsage } from '@metro-labs/inference/usage';
 import { lastServed } from '@metro-labs/inference/served';
 import type { ModelSetup, Route } from '@metro-labs/inference/model-config';
 import { deliveredOf } from '@metro-labs/inference/delivered';
@@ -137,6 +137,24 @@ describe('back to the first model once its window resets', () => {
     login(window('5-hour window', 1, LATER));
     expect(models(routesToTry(chain, NOW))[0]).toBe('openrouter:anthropic/claude-opus-5-5');
     expect(models(routesToTry(chain, Date.parse(LATER) + 1))[0]).toBe('anthropic:claude-opus-5-5');
+  });
+
+  test('a window with no reset time holds for an hour after it was read, never for good; a fresh reading holds again', () => {
+    const cfg = setup();
+    const chain = chainOf(opus(cfg), cfg, 'claude-opus-5-5');
+    const hour = 3_600_000;
+    login(window('5-hour window', 1, null));
+    expect(holdOf(opus(cfg), NOW + hour - 1000)).toEqual({ reason: '5-hour window 100%', until: null });
+    expect(holdOf(opus(cfg), NOW + hour + 1000)).toBeNull();
+    expect(models(routesToTry(chain, NOW + hour + 1000))[0]).toBe('anthropic:claude-opus-5-5');
+    mergeUsage(LOGIN, { windows: [window('5-hour window', 1, null)], note: null, at: new Date(NOW + 2 * hour).toISOString() });
+    expect(holdOf(opus(cfg), NOW + 2 * hour + 1000)?.reason).toBe('5-hour window 100%');
+  });
+
+  test('a window with a reset time keeps holding until that reset, however old the reading', () => {
+    const cfg = setup();
+    login(window('Weekly', 1, LATER));
+    expect(holdOf(opus(cfg), Date.parse(LATER) - 1000)).toEqual({ reason: 'Weekly 100%', until: LATER });
   });
 });
 

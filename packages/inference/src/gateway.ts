@@ -26,7 +26,7 @@ import {
   type Watch,
   type Refusal,
 } from './forward.js';
-import { forgetFallbackState, noteChoice, noteRefused, type Lane } from './fallback.js';
+import { forgetFallbackState, holdMark, noteAnswered, noteChoice, noteRefused, type Lane } from './fallback.js';
 import {
   BINDING_BETA,
   cappedEffort,
@@ -326,16 +326,25 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, path: string,
   const ask: Request = { path, lane, kind, raw, parsed, sent, body: shapedFor(req, sent, setup, kind), setup };
   for (const [at, route] of routes.entries()) {
     const next = routes[at + 1];
+    const mark = holdMark();
     if (path === MESSAGES) noteChoice(plan.head, route, lane, Date.now(), plan.scope);
     if (next === undefined) {
       await measured(res, ask, route, at, deps.onCall, (out) => attempt(req, out, ask, route, deps));
+      answeredBy(path, route, res, mark);
       return;
     }
     const held = holdLimitRefusal(res);
     const refusal = await measured(held.res, ask, route, at, deps.onCall, (out) => heldAttempt(req, { res: out, refusal: held.refusal }, ask, route, deps));
-    if (refusal === null) return;
+    if (refusal === null) {
+      answeredBy(path, route, res, mark);
+      return;
+    }
     noteRefused(route, refusal.status, refusal.headers, next);
   }
+}
+
+function answeredBy(path: string, route: Route, res: ServerResponse, mark: number): void {
+  if (path === MESSAGES) noteAnswered(route, res.statusCode, mark);
 }
 
 function failed(res: ServerResponse, err: unknown): void {
