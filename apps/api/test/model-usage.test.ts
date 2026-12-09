@@ -4,6 +4,7 @@ import { modelConnections } from '../src/db/schema.ts';
 import { auth, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, addRemoteAgent, PGLITE_START_MS, testDb, type TestDb } from './pglite-db.ts';
 import { provider, startApi, type Api, type Provider } from './org-models-fixture.ts';
+import { shareWithEveryone } from './everyone-fixture.ts';
 
 const NOW = Date.parse('2026-10-26T12:30:00.000Z');
 const HOUR = 3_600_000;
@@ -55,6 +56,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await held.reset();
+  for (const owner of [TEST_OWNER, TEST_STRANGER]) await shareWithEveryone(held.db, owner);
   await addAgent(held.db, BOX, TEST_OWNER);
   await addRemoteAgent(held.db, DASHBOARD, TEST_OWNER, 'Dashboard');
   const at = '2026-10-26T00:00:00.000Z';

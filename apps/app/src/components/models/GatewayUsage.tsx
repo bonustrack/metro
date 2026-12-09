@@ -17,6 +17,8 @@ import { countWords, rangeWords } from '../../lib/call-stats.js';
 import { callWords, chartTitle, connectionName, usageMeasure, usageSeries, usageSummary, usageTiles } from '../../lib/gateway-usage.js';
 import { useGatewayUsage } from '../../lib/gateway-usage-query.js';
 import { useSeriesColors } from '../../lib/theme.js';
+import { GatewayNotShared } from '../people/NotShared.js';
+import { gatewayRefused } from '../../lib/not-shared.js';
 
 const styles = StyleSheet.create({ dim: { opacity: 0.5 } });
 
@@ -109,6 +111,7 @@ export function GatewayUsage({ agent, connection = null, label = 'Usage', after 
   const [range, setRange] = useState<StatsRange>(DEFAULT_STATS_RANGE);
   const query = useGatewayUsage({ range, agent, connection });
   const usage = query.data;
+  if (gatewayRefused(query.error)) return <GatewayNotShared />;
   if (usage === null || (usage === undefined && query.error !== null)) return after ?? null;
   return (
     <Column gap={32}>

@@ -4,6 +4,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
 import { OwnerTickets } from '../src/agents/tickets.ts';
 import { handleConnectorsApiRequest, type ConnectorsApiDeps } from '../src/connectors/api.ts';
+import { accessReader } from '../src/roles/access.ts';
 import type { Handoff, SignInState } from '../src/connectors/sign-in.ts';
 import { orgConnectorStore } from '@metro-labs/connectors/db/connectors';
 import { saveToolListing } from '@metro-labs/connectors/db/connector-tools';
@@ -163,6 +164,7 @@ export async function startApi(db: () => TestDb['db'], now: () => number, send: 
     keys: await testKeys(),
     store: orgConnectorStore(db),
     calls: mcpCallStore(db),
+    access: accessReader(db),
     fetch: send,
     httpsOnly: true,
     callbackUrl: CALLBACK,

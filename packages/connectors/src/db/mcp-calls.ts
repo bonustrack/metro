@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import type { Database } from './database.js';
 import { agents, connectors, mcpCalls } from './schema.js';
 import { callStats, connectorGroup, type CallStats, type StatsScope } from './mcp-call-stats.js';
@@ -25,6 +25,7 @@ export interface CallFilter {
   before?: CallCursor;
   agent?: string;
   connector?: string;
+  connectors?: readonly string[];
 }
 
 export interface CallView {
@@ -67,6 +68,7 @@ async function recentCalls(db: Database, owner: string, filter: CallFilter): Pro
     beforeOf(filter.before),
     filter.agent === undefined ? undefined : eq(mcpCalls.agent, filter.agent),
     filter.connector === undefined ? undefined : sql`${connectorGroup} = ${filter.connector}`,
+    filter.connectors === undefined ? undefined : inArray(mcpCalls.connector, [...filter.connectors]),
   );
   return db
     .select({

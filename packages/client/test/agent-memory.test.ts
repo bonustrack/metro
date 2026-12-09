@@ -10,6 +10,7 @@ import {
   isStaleNote,
   moveMemoryNote,
   NOT_MOVED,
+  NOT_SHARED,
   restoreMemoryVersion,
   saveMemoryNote,
   toAgentMemory,
@@ -140,6 +141,10 @@ describe('the agent memory client', () => {
     expect(calls[0]).toMatchObject({ url: `${API}/agents/${AGENT}/memory`, method: 'GET' });
     serve({ error: 'not found' }, 404);
     expect(await fetchAgentMemory(AGENT)).toEqual(NOT_MOVED);
+    installTestAccount({ role: 'member' });
+    serve({ error: 'no such store' }, 404);
+    expect(await fetchAgentMemory(AGENT)).toEqual(NOT_SHARED);
+    installTestAccount();
     serve({ error: 'boom' }, 500);
     await expect(fetchAgentMemory(AGENT)).rejects.toThrow();
     serve({ note: NOTE, text: 'x', versions: [] });

@@ -21,6 +21,7 @@ describe('which memory the page shows', () => {
     expect(memoryHome(undefined, true)).toBe('failed');
     expect(memoryHome(memory([]), false)).toBe('moved');
     expect(memoryHome({ moved: false, notes: [], usage: null, notMoved: [] }, true)).toBe('missing');
+    expect(memoryHome({ moved: false, notes: [], usage: null, notMoved: [], hidden: true }, false)).toBe('hidden');
   });
 
   test("when Metro has not set the memory up, the box says whether old notes are still on it, and an older or silent box reads as not set up", () => {

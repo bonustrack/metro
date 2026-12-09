@@ -5,6 +5,7 @@ import type { Database } from '@metro-labs/connectors/db/database';
 import { agentSpace, memoryAgent, storeSpace, type MemorySpace } from '@metro-labs/connectors/db/memory';
 import { storeOf } from '@metro-labs/connectors/db/memory-stores';
 import { noNote, noStore } from '@metro-labs/connectors/memory-model';
+import { accessOf, mayStore } from '../roles/access.js';
 
 export interface Caller {
   session: Session;
@@ -42,15 +43,21 @@ export function storeId(raw: string): string {
   return id;
 }
 
+async function shared(db: Database, caller: Caller, store: string): Promise<void> {
+  if (!mayStore(await accessOf(db, caller.session), store)) throw noStore();
+}
+
 export async function ownedAgent(db: Database, caller: Caller, raw: string): Promise<string> {
   const agent = agentId(raw);
   if ((await memoryAgent(db, caller.owner, agent)) === null) throw noAgent();
+  await shared(db, caller, agent);
   return agent;
 }
 
 export async function ownedStore(db: Database, caller: Caller, raw: string): Promise<string> {
   const store = storeId(raw);
   if ((await storeOf(db, caller.owner, store)) === null) throw noStore();
+  await shared(db, caller, store);
   return store;
 }
 

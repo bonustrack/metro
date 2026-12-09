@@ -84,7 +84,10 @@ assert.equal(groups.length, 0);
 assert.deepEqual(order, ['Collections']);
 role = 'member';
 render();
-assert.equal(states[0].action, undefined);
+assert.deepEqual([states.length, order], [0, ['Collections']]);
+stores = { data: [{ id: 'st0re000001' }], error: null };
+render();
+assert.deepEqual([states[0].text, states[0].action], ['No note in the collections shared with you yet.', undefined]);
 `;
 
 const pageCheck = `${fixture}

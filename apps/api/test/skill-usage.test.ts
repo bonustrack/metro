@@ -6,7 +6,7 @@ import { agentSkills } from '@metro-labs/connectors/db/skills';
 import { agents, skillUses } from '../src/db/schema.ts';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS } from './pglite-db.ts';
-import { AGENT, field, MEMBER, OTHER_AGENT, startSkills, type SkillsTest } from './org-skills-fixture.ts';
+import { ADMIN, AGENT, field, MEMBER, OTHER_AGENT, startSkills, type SkillsTest } from './org-skills-fixture.ts';
 
 let t: SkillsTest;
 const ids: Record<string, string> = {};
@@ -124,8 +124,9 @@ describe('GET /api/skills/usage', () => {
   });
 
   test('another organization sees only its own rows, never a name of this one, and no sign-in is a 401', async () => {
-    const other = await t.call('GET', '/api/skills/usage', undefined, MEMBER, TEST_STRANGER);
+    const other = await t.call('GET', '/api/skills/usage', undefined, ADMIN, TEST_STRANGER);
     expect(other.body).toMatchObject({ total: 1, skills: [], agents: [{ id: AGENT, name: null, uses: 1, skills: 1 }] });
+    expect((await t.call('GET', '/api/skills/usage', undefined, MEMBER, TEST_STRANGER)).body).toMatchObject({ total: 0, skills: [], agents: [] });
     expect((await fetch(`${t.base}/api/skills/usage`)).status).toBe(401);
   });
 });

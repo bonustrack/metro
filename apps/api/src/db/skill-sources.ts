@@ -19,9 +19,10 @@ export async function listSourceRows(db: Database, owner: string): Promise<Sourc
   return db.select().from(skillSources).where(eq(skillSources.owner, owner)).orderBy(asc(skillSources.createdAt), asc(skillSources.id));
 }
 
-export async function sourceSkillCounts(db: Database, ids: readonly string[]): Promise<Map<string, number>> {
+export async function sourceSkillCounts(db: Database, ids: readonly string[], among?: readonly string[]): Promise<Map<string, number>> {
   if (ids.length === 0) return new Map();
-  const rows = await db.select({ source: skills.source, held: count() }).from(skills).where(inArray(skills.source, [...ids])).groupBy(skills.source);
+  const scope = and(inArray(skills.source, [...ids]), among === undefined ? undefined : inArray(skills.id, [...among]));
+  const rows = await db.select({ source: skills.source, held: count() }).from(skills).where(scope).groupBy(skills.source);
   return new Map(rows.map((row) => [row.source ?? '', row.held]));
 }
 

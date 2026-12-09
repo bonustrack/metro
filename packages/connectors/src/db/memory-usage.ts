@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNotNull, lt, ne, sql, type Column, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, lt, ne, sql, type Column, type SQL } from 'drizzle-orm';
 import type { Database } from './database.js';
 import { memoryNotes, memoryReads, memoryRevisions } from './memory-schema.js';
 import { agents } from './schema.js';
@@ -10,6 +10,7 @@ const READS_COUNTED_FROM = Date.UTC(2026, 11, 6);
 export interface MemoryUsageRange {
   owner: string;
   agent?: string;
+  stores?: readonly string[];
   since: number;
   until: number;
 }
@@ -76,7 +77,9 @@ const dayText = (at: number): string => new Date(at).toISOString().slice(0, 10);
 
 const ofAgent = (column: Column, range: MemoryUsageRange): SQL | undefined => (range.agent === undefined ? undefined : eq(column, range.agent));
 
-const readsOf = (range: MemoryUsageRange): SQL | undefined => and(eq(memoryReads.owner, range.owner), ofAgent(memoryReads.agent, range));
+const ofStores = (column: Column, range: MemoryUsageRange): SQL | undefined => (range.stores === undefined ? undefined : inArray(column, [...range.stores]));
+
+const readsOf = (range: MemoryUsageRange): SQL | undefined => and(eq(memoryReads.owner, range.owner), ofAgent(memoryReads.agent, range), ofStores(memoryReads.agent, range));
 
 const readDaysOf = (range: MemoryUsageRange): SQL => sql`${memoryReads.day} >= ${dayText(range.since)} and ${memoryReads.day} <= ${dayText(range.until - 1)}`;
 
@@ -105,6 +108,7 @@ export async function memoryWritesPerDay(db: Database, range: MemoryUsageRange):
   const counted = and(
     eq(memoryNotes.owner, range.owner),
     ofAgent(memoryNotes.store, range),
+    ofStores(memoryNotes.store, range),
     gte(memoryRevisions.createdAt, range.since),
     lt(memoryRevisions.createdAt, range.until),
     ne(memoryRevisions.kind, 'import'),
@@ -162,7 +166,7 @@ export async function memoryReadsPerAgent(db: Database, range: MemoryUsageRange)
       lastReadAt: sql<number | null>`max(${memoryReads.lastAt})::float8`,
     })
     .from(memoryReads)
-    .where(eq(memoryReads.owner, range.owner))
+    .where(and(eq(memoryReads.owner, range.owner), ofStores(memoryReads.agent, range)))
     .groupBy(memoryReads.agent);
 }
 
@@ -172,7 +176,7 @@ export async function memoryWritesPerAgent(db: Database, range: MemoryUsageRange
     .select({ agent: memoryNotes.store, writes: whole(sql`count(*) filter (where ${inside})`), lastWriteAt: sql<number | null>`max(${memoryRevisions.createdAt})::float8` })
     .from(memoryRevisions)
     .innerJoin(memoryNotes, eq(memoryNotes.id, memoryRevisions.note))
-    .where(and(eq(memoryNotes.owner, range.owner), isNotNull(memoryNotes.store), ne(memoryRevisions.kind, 'import')))
+    .where(and(eq(memoryNotes.owner, range.owner), isNotNull(memoryNotes.store), ofStores(memoryNotes.store, range), ne(memoryRevisions.kind, 'import')))
     .groupBy(memoryNotes.store);
   return ofAgents(rows);
 }

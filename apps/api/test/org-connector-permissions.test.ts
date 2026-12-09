@@ -5,6 +5,7 @@ import type { ConnectorView } from '../src/connectors/model.ts';
 import { auth, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { GOOD_KEY, startApi, startVendor, type Api, type Vendor } from './org-connectors-fixture.ts';
+import { sharedMember } from './everyone-fixture.ts';
 
 const AGENT = 'agent000001';
 let held: TestDb;
@@ -84,7 +85,7 @@ describe('organization and agent connector permissions', () => {
 
   test('policy APIs are admin-only, scoped to the organization and strict about malformed rules', async () => {
     const row = await add();
-    const member = await auth(TEST_OWNER, 'member');
+    const member = await sharedMember(held.db, TEST_OWNER);
     const stranger = await auth(TEST_STRANGER);
     for (const path of [`/${row.id}`, `/${row.id}/agents/${AGENT}/policy`]) {
       expect((await call('PUT', path, { policy: { write: 'deny' } }, member)).status).toBe(403);

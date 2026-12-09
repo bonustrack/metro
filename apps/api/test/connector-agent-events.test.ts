@@ -8,6 +8,7 @@ import { connectorView, type ConnectorView } from '../src/connectors/model.ts';
 import { auth, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { startApi, type Api } from './org-connectors-fixture.ts';
+import { sharedMember } from './everyone-fixture.ts';
 
 const OURS = 'agent000001';
 const SECOND = 'agent000002';
@@ -98,7 +99,7 @@ describe('events in the connector view', () => {
     await subscribe(TRACKER, SECOND, 'item.updated', 'error', 'The connector refused the subscription.');
     await subscribe(TRACKER, SECOND, 'item.created', 'active');
     await subscribe(TRACKER, OURS, 'item.created', 'signed_out');
-    const listed = (await (await call('GET', '', undefined, await auth(TEST_OWNER, 'member'))).json()) as { connectors: ConnectorView[] };
+    const listed = (await (await call('GET', '', undefined, await sharedMember(held.db, TEST_OWNER))).json()) as { connectors: ConnectorView[] };
     const tracker = listed.connectors.find((row) => row.id === TRACKER);
     expect(tracker?.events).toEqual([
       { name: 'item.created', title: 'Item created', description: 'A new item was added.', sender: true },

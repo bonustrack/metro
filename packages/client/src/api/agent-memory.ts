@@ -1,4 +1,5 @@
 import { filled, isRecord, recordOf } from '../read.js';
+import { activeAccount } from '../auth/account.js';
 import { builtInDaemon } from '../auth/daemon.js';
 import { HttpError, JSON_HEADERS, NotFoundError } from './client.js';
 import { orgCall } from './org-connectors.js';
@@ -43,6 +44,7 @@ export interface NoteList {
 export interface AgentMemory extends NoteList {
   moved: boolean;
   notMoved: MemoryRefusal[];
+  hidden?: boolean;
 }
 
 export interface MemoryVersion {
@@ -69,6 +71,8 @@ export interface MemoryVersionDetail extends MemoryVersion {
 }
 
 export const NOT_MOVED: AgentMemory = { moved: false, notes: [], usage: null, notMoved: [] };
+
+export const NOT_SHARED: AgentMemory = { ...NOT_MOVED, hidden: true };
 
 const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 export const memoryBase = (agent: string): string => `${builtInDaemon()}/api/agents/${agent}/memory`;
@@ -158,7 +162,7 @@ export async function fetchAgentMemory(agent: string): Promise<AgentMemory> {
   try {
     return toAgentMemory(await orgCall({ method: 'GET', base: memoryBase(agent) }));
   } catch (err) {
-    if (err instanceof NotFoundError) return NOT_MOVED;
+    if (err instanceof NotFoundError) return activeAccount()?.role === 'admin' ? NOT_MOVED : NOT_SHARED;
     throw err;
   }
 }

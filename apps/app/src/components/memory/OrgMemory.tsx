@@ -28,7 +28,10 @@ import { ORG_MEMORY_EMPTY, orgEverRead, orgNoReadsWords, orgTiles } from '../../
 import { queryError, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
+const MEMBER_EMPTY = 'No note in the collections shared with you yet.';
+
 interface Loaded {
+  nothingShared: boolean;
   usage: OrgMemoryActivity;
   dim: boolean;
   servers: readonly Server[] | undefined;
@@ -38,11 +41,12 @@ interface Loaded {
 }
 
 function NoNotes(): ReactNode {
-  const action = mayAddAgent(activeAccount()?.role) ? { label: 'Add an agent', onPress: () => { go({ kind: 'launch' }); } } : undefined;
-  return <StateBlock icon="documentText" title="No notes yet" text={ORG_MEMORY_EMPTY} action={action} />;
+  const admin = mayAddAgent(activeAccount()?.role);
+  const action = admin ? { label: 'Add an agent', onPress: () => { go({ kind: 'launch' }); } } : undefined;
+  return <StateBlock icon="documentText" title="No notes yet" text={admin ? ORG_MEMORY_EMPTY : MEMBER_EMPTY} action={action} />;
 }
 
-function Activity({ usage, dim, days, onDays }: Omit<Loaded, 'servers' | 'collections'>): ReactNode {
+function Activity({ usage, dim, days, onDays }: Omit<Loaded, 'servers' | 'collections' | 'nothingShared'>): ReactNode {
   return (
     <Column gap={16}>
       <UsageTitle label="Reads and writes" days={days} onDays={onDays} />
@@ -63,7 +67,7 @@ function Overview(props: Loaded): ReactNode {
     return (
       <Groups>
         {collections}
-        <NoNotes />
+        {props.nothingShared ? null : <NoNotes />}
       </Groups>
     );
   return (
@@ -103,7 +107,8 @@ function Body({ onNew }: { onNew: () => void }): ReactNode {
         {collections}
       </Groups>
     );
-  return <Overview usage={data} dim={usage.isPlaceholderData} servers={servers.data} days={days} onDays={setDays} collections={collections} />;
+  const nothingShared = activeAccount()?.role !== 'admin' && Array.isArray(stores.data) && stores.data.length === 0;
+  return <Overview nothingShared={nothingShared} usage={data} dim={usage.isPlaceholderData} servers={servers.data} days={days} onDays={setDays} collections={collections} />;
 }
 
 function NewButton({ onNew }: { onNew: () => void }): ReactNode {

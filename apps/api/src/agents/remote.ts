@@ -12,6 +12,7 @@ import { approvalStore, type ApprovalRow } from '@metro-labs/connectors/db/mcp-a
 import { STORE_CONNECTOR_KEY, storeNames, storeOfConnector, storePreview } from '@metro-labs/connectors/db/memory-stores';
 import { sealKey } from '@metro-labs/connectors/memory-model';
 import { agents, connectorAgents, connectors } from '../db/schema.js';
+import { accessOf, mayConnector, mayStore, type Access } from '../roles/access.js';
 
 export interface RemoteDeps {
   db: () => Database;
@@ -147,10 +148,20 @@ async function knownOf(deps: RemoteDeps, db: Database, owner: string, agent: str
   return { connectors: await assignedKeys(db, owner, agent), stores: await storeNames(db, owner, stores), key: stores.length === 0 ? null : sealKey(deps) };
 }
 
-export async function agentApprovals(deps: RemoteDeps, owner: string, agent: string): Promise<{ approvals: ApprovalView[] }> {
+function mayAnswer(access: Access, row: ApprovalRow): boolean {
+  const store = storeOfConnector(row.connector);
+  return store === null ? mayConnector(access, row.connector) : mayStore(access, store);
+}
+
+async function shownApprovals(deps: RemoteDeps, db: Database, session: Session, identity: { owner: string; agent: string }): Promise<ApprovalRow[]> {
+  const access = await accessOf(db, session);
+  return (await approvalStore(() => db).pending(identity, deps.now())).filter((row) => mayAnswer(access, row));
+}
+
+export async function agentApprovals(deps: RemoteDeps, session: Session, owner: string, agent: string): Promise<{ approvals: ApprovalView[] }> {
   const db = deps.db();
   await remoteAgent(db, owner, agent);
-  const rows = await approvalStore(() => db).pending({ agent, owner }, deps.now());
+  const rows = await shownApprovals(deps, db, session, { agent, owner });
   if (rows.length === 0) return { approvals: [] };
   const known = await knownOf(deps, db, owner, agent, rows);
   const labels = await agentTokenLabels(db, { agent, owner }, rows.flatMap((row) => (row.origin === 'key' && row.token !== null ? [row.token] : [])));
@@ -168,7 +179,8 @@ export async function answerAgentApproval(deps: RemoteDeps, session: Session, ow
   const decision = decisionOf(body);
   const db = deps.db();
   await remoteAgent(db, owner, agent);
-  if (!(await approvalStore(() => db).answer({ agent, owner }, id, decision, deps.now()))) throw new ApiError('No pending approval has that id.', 404);
+  const shown = session.role === 'admin' || (await shownApprovals(deps, db, session, { agent, owner })).some((row) => row.id === id);
+  if (!shown || !(await approvalStore(() => db).answer({ agent, owner }, id, decision, deps.now()))) throw new ApiError('No pending approval has that id.', 404);
   log.info({ owner, agent, id, decision, by: session.userId }, 'agents: an approval was answered on metro.box');
   return { ok: true };
 }

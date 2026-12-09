@@ -15,7 +15,7 @@ const ROUTE = { primary: { connection: 'orA00000001', model: 'openai/gpt-5.2' },
 const OWN = { primary: { connection: 'orA00000001', model: 'anthropic/claude-sonnet-5' }, fallbacks: [] };
 const CONNECTIONS = [{ id: 'orA00000001', provider: 'openrouter', label: 'OpenRouter' }];
 let groups = [], items = [], notes = [], setups = [], usages = [], skeletons = [], errors = [];
-let queries = [], boxQueries = [], saves = [], clears = [], syncs = 0, invalidated = [], fetched = [];
+let queries = [], boxQueries = [], saves = [], clears = [], syncs = 0, invalidated = [], fetched = [], refusals = 0;
 let answer = { data: undefined, error: null, refetch: () => undefined };
 const org = (body) => orgModels.toOrgModels({ connections: CONNECTIONS, ...body });
 const wrap = ({ children }) => createElement('div', null, children);
@@ -32,6 +32,7 @@ mock.module('./src/components/models/RouteParts.js', () => ({ Check: () => null 
 mock.module('./src/components/models/RouteSetup.js', () => ({ OrgRouteSetup: (props) => { setups.push(props); return null; } }));
 mock.module('./src/components/models/GatewayUsage.js', () => ({ GatewayUsage: (props) => { usages.push(props); return null; } }));
 mock.module('./src/components/settings/rows.js', () => ({ NoteRow: (props) => { notes.push(props); return null; } }));
+mock.module('./src/components/people/NotShared.js', () => ({ GatewayNotShared: () => { refusals += 1; return null; }, NotShared: () => null }));
 mock.module('./src/components/ui/ErrorState.js', () => ({ ErrorState: (props) => { errors.push(props); return null; } }));
 mock.module('./src/components/ui/RowsSkeleton.js', () => ({ RowsSkeleton: (props) => { skeletons.push(props); return null; } }));
 mock.module('./src/components/ui/Group.js', () => ({ Group: (props) => { groups.push(props); return wrap(props); }, Groups: wrap }));
@@ -94,6 +95,9 @@ assert.equal(syncs, 1);
 `;
 
 const member = `${fixture}
+const { ForbiddenError } = await import('@metro-labs/client/api/client');
+render(undefined, new ForbiddenError('The gateway is not shared with you. An admin can allow it.'));
+assert.deepEqual([refusals, errors.length, groups.length, setups.length], [1, 0, 0, 0]);
 render(org({ admin: false, default: ROUTE, agents: {} }));
 assert.deepEqual(groups.map((group) => [group.label, group.note]), [['Route', 'Only an admin of the organization can change the route.'], ['Organization', undefined]]);
 assert.equal(item('Organization’s route').onPress, undefined);

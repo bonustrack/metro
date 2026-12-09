@@ -15,6 +15,7 @@ export interface UsageRange {
   owner: string;
   since: number;
   until: number;
+  skills?: readonly string[];
 }
 
 export interface DayCount {
@@ -60,7 +61,13 @@ export interface RecentUse {
 const whole = (expression: SQL): SQL<number> => sql<number>`(${expression})::int`;
 
 const inRange = (range: UsageRange, skill?: string): SQL | undefined =>
-  and(eq(skillUses.owner, range.owner), gte(skillUses.at, range.since), lt(skillUses.at, range.until), skill === undefined ? undefined : eq(skillUses.skill, skill));
+  and(
+    eq(skillUses.owner, range.owner),
+    gte(skillUses.at, range.since),
+    lt(skillUses.at, range.until),
+    skill === undefined ? undefined : eq(skillUses.skill, skill),
+    range.skills === undefined ? undefined : inArray(skillUses.skill, [...range.skills]),
+  );
 
 const agentJoin = (owner: string): SQL | undefined => and(eq(agents.id, skillUses.agent), eq(agents.owner, owner));
 

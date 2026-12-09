@@ -5,6 +5,7 @@ import { connectors, mcpCalls } from '../src/db/schema.ts';
 import { auth, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { startApi, type Api } from './org-connectors-fixture.ts';
+import { shareWithEveryone } from './everyone-fixture.ts';
 
 const OURS = 'agent000001';
 const SECOND = 'agent000002';
@@ -71,6 +72,7 @@ beforeEach(async () => {
   await addConnector(NOTION, TEST_OWNER, 'Notion', 'https://mcp.notion.com');
   await addConnector(LINEAR, TEST_OWNER, 'Linear', 'https://mcp.linear.app');
   await addConnector(FOREIGN, TEST_STRANGER, 'Their Notion', 'https://mcp.notion.com');
+  for (const owner of [TEST_OWNER, TEST_STRANGER]) await shareWithEveryone(held.db, owner);
 }, PGLITE_STEP_MS);
 
 afterAll(async () => {
@@ -201,12 +203,12 @@ describe('agent and connector filters', () => {
   });
 
   test('connector keeps one connector by its id, or the calls that named the same unknown key', async () => {
-    expect((await stats(`?connector=${NOTION}`)).totals).toMatchObject({ total: 2, failed: 1 });
-    expect((await stats(`?connector=${LINEAR}&agent=${OURS}`)).totals.total).toBe(0);
-    const unknown = await stats('?connector=jira');
+    expect((await stats(`?connector=${NOTION}`, await auth(TEST_OWNER))).totals).toMatchObject({ total: 2, failed: 1 });
+    expect((await stats(`?connector=${LINEAR}&agent=${OURS}`, await auth(TEST_OWNER))).totals.total).toBe(0);
+    const unknown = await stats('?connector=jira', await auth(TEST_OWNER));
     expect(unknown.totals).toMatchObject({ total: 1, failed: 1 });
     expect(unknown.connectors).toEqual([{ key: 'jira', name: 'jira', total: 1, failed: 1 }]);
-    expect((await stats('?connector=notion')).totals.total).toBe(0);
+    expect((await stats('?connector=notion', await auth(TEST_OWNER))).totals.total).toBe(0);
   });
 
   test('a malformed filter is refused by name', async () => {
@@ -222,7 +224,7 @@ describe('the connectors breakdown', () => {
   test('the 8 connectors with the most calls, then Other for the rest, in buckets too', async () => {
     const rows = Array.from({ length: 10 }, (_, i) => Array.from({ length: 10 - i }, () => row({ connector: `connector0${String(i)}`, connectorKey: `c${String(i)}`, connectorName: `C${String(i)}`, outcome: i === 9 ? 'unavailable' : 'ok' }))).flat();
     await insert(...rows);
-    const answer = await stats();
+    const answer = await stats('', await auth(TEST_OWNER));
     expect(answer.connectors.map((one) => [one.key, one.name, one.total, one.failed])).toEqual([
       ...Array.from({ length: 8 }, (_, i) => [`connector0${String(i)}`, `C${String(i)}`, 10 - i, 0]),
       ['~other', 'Other', 3, 1],
@@ -237,11 +239,11 @@ describe('the connectors breakdown', () => {
   test('a renamed connector shows its new name, a deleted one keeps the name it had, an unknown key shows the key', async () => {
     await insert(row({}), row({ connector: null, connectorKey: 'jira', connectorName: null, outcome: 'not_found' }));
     await held.db.update(connectors).set({ name: 'Team Notion' }).where(eq(connectors.id, NOTION));
-    expect((await stats()).connectors).toEqual([
+    expect((await stats('', await auth(TEST_OWNER))).connectors).toEqual([
       { key: NOTION, connector: NOTION, name: 'Team Notion', url: 'https://mcp.notion.com', total: 1, failed: 0 },
       { key: 'jira', name: 'jira', total: 1, failed: 1 },
     ]);
     await held.db.delete(connectors).where(eq(connectors.id, NOTION));
-    expect((await stats()).connectors[0]).toEqual({ key: NOTION, connector: NOTION, name: 'Notion', total: 1, failed: 0 });
+    expect((await stats('', await auth(TEST_OWNER))).connectors[0]).toEqual({ key: NOTION, connector: NOTION, name: 'Notion', total: 1, failed: 0 });
   });
 });

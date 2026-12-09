@@ -16,6 +16,7 @@ import type { CatalogueDeps } from '@metro-labs/connectors/catalogue-auth';
 import { callbackLocation } from './sign-in.js';
 import { copyConnector, type CopyDeps } from './copy.js';
 import { callerOf } from '../server-route.js';
+import { mayConnector, shownIds, type Access, type AccessReader } from '../roles/access.js';
 
 const PREFIX = '/api/connectors';
 const BODY_MAX = 1024 * 1024;
@@ -23,6 +24,7 @@ const BODY_MAX = 1024 * 1024;
 export interface ConnectorsApiDeps extends CopyDeps {
   keys: KeySource;
   calls: McpCallStore;
+  access: AccessReader;
   saveListing?: CatalogueDeps['saveListing'];
 }
 
@@ -95,20 +97,26 @@ function admin(caller: Caller): void {
 interface Context {
   deps: ConnectorsApiDeps;
   caller: Caller;
+  access: Access;
   body: unknown;
   query: URLSearchParams;
   id: string;
   agent: string;
 }
 
+function shown(c: Context): string {
+  if (!mayConnector(c.access, c.id)) throw new ApiError('no such connector', 404);
+  return c.id;
+}
+
 const ROUTES: Record<string, (c: Context) => Promise<unknown>> = {
-  'GET collection': async (c) => ({ connectors: await listConnectors(c.deps, c.caller.owner), admin: c.caller.session.role === 'admin' }),
+  'GET collection': async (c) => ({ connectors: (await listConnectors(c.deps, c.caller.owner)).filter((row) => mayConnector(c.access, row.id)), admin: c.caller.session.role === 'admin' }),
   'POST collection': (c) => createConnector(c.deps, c.caller, c.body),
-  'GET activity': (c) => connectorActivity(c.deps.calls, c.caller.owner, c.query),
-  'GET activity-stats': (c) => connectorActivityStats(c.deps.calls, c.caller.owner, c.query, c.deps.now()),
-  'GET tools': (c) => listConnectorTools(c.deps, c.caller.owner, c.id),
+  'GET activity': (c) => connectorActivity(c.deps.calls, c.caller.owner, c.query, shownIds(c.access, c.access.connectors)),
+  'GET activity-stats': (c) => connectorActivityStats(c.deps.calls, c.caller.owner, c.query, c.deps.now(), shownIds(c.access, c.access.connectors)),
+  'GET tools': (c) => listConnectorTools(c.deps, c.caller.owner, shown(c)),
   'POST complete': (c) => completeSignIn(c.deps, c.caller, c.body),
-  'GET connector': (c) => viewOf(c.deps, c.caller.owner, c.id),
+  'GET connector': (c) => viewOf(c.deps, c.caller.owner, shown(c)),
   'PUT connector': (c) => updateConnector(c.deps, c.caller, c.id, c.body),
   'DELETE connector': (c) => deleteConnector(c.deps, c.caller, c.id),
   'POST sign-in': (c) => startSignIn(c.deps, c.caller, c.id, c.body),
@@ -131,7 +139,8 @@ async function answer(req: IncomingMessage, deps: ConnectorsApiDeps, target: Exc
   if (handler === undefined) throw new ApiError('method not allowed', 405);
   const body = method === 'GET' || method === 'DELETE' ? {} : await readJsonBody(req, BODY_MAX);
   const query = new URLSearchParams((req.url ?? '').split('?')[1] ?? '');
-  return handler({ deps, caller, body, query, id: 'id' in target ? target.id : '', agent: 'agent' in target ? target.agent : '' });
+  const access = await deps.access(caller.session);
+  return handler({ deps, caller, access, body, query, id: 'id' in target ? target.id : '', agent: 'agent' in target ? target.agent : '' });
 }
 
 function callback(req: IncomingMessage, res: ServerResponse, deps: ConnectorsApiDeps): void {

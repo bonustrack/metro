@@ -35,6 +35,8 @@ import { useDocumentTitle } from '../../lib/title.js';
 import { go } from '../../lib/nav.js';
 import { openExternal } from '../../lib/open.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
+import { GatewayNotShared } from '../people/NotShared.js';
+import { gatewayRefused } from '../../lib/not-shared.js';
 
 const ZDR_NOTE = 'Only OpenRouter providers that keep no prompts. A model with no such provider stops answering.';
 
@@ -101,12 +103,18 @@ function AccountHeader({ connection }: { connection: OrgModelConnection }): Reac
   return <PageHeader crumbs={crumbs} title={connection.label} subtitle={headerLine(connection)} leading={<ProviderLogo provider={providerInfo(connection.provider)} size={AVATAR_SIZE.header} />} />;
 }
 
+function Unloaded({ error, refetch }: { error: Error | null; refetch: () => Promise<unknown> }): ReactNode {
+  if (error === null) return <RowsSkeleton rows={3} />;
+  if (gatewayRefused(error)) return <GatewayNotShared />;
+  return <ErrorState title="Could not load the models" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />;
+}
+
 function Body({ id }: { id: string }): ReactNode {
   const technical = useTechnicalDetails();
   const { data, error, refetch } = useOrgModelsQuery();
   const connection = data?.connections.find((c) => c.id === id);
   useDocumentTitle(connection?.label ?? 'Account');
-  if (data === undefined) return error === null ? <RowsSkeleton rows={3} /> : <ErrorState title="Could not load the models" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />;
+  if (data === undefined) return <Unloaded error={error} refetch={refetch} />;
   if (connection === undefined) return <StateBlock icon="processor" title="This account is gone" text="It is not in this organization any more." />;
   return (
     <Groups>

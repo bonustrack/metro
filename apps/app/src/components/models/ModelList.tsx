@@ -26,6 +26,8 @@ import { queryError, useServersQuery } from '../../lib/queries.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { go } from '../../lib/nav.js';
+import { GatewayNotShared } from '../people/NotShared.js';
+import { gatewayRefused } from '../../lib/not-shared.js';
 
 const ICON = 24;
 
@@ -87,7 +89,7 @@ function Accounts({ list }: { list: OrgModels }): ReactNode {
 
 function useList(): { list: OrgModels | undefined; failure: ReactNode } {
   const { data, error, refetch } = useOrgModelsQuery();
-  if (error !== null) return { list: undefined, failure: <ErrorState title="Could not load the models" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} /> };
+  if (error !== null) return { list: undefined, failure: gatewayRefused(error) ? <GatewayNotShared /> : <ErrorState title="Could not load the models" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} /> };
   return { list: data, failure: data === undefined ? <RowsSkeleton rows={3} trailing={false} /> : null };
 }
 

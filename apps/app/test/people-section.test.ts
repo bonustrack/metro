@@ -55,7 +55,7 @@ assert.deepEqual([errors.length, errors[0].title, skeletons.length], [1, 'Could 
 
 grants = ready([{ subject: { kind: 'role', id: 'role_sales' }, policy: { write: 'ask' }, createdAt: 1 }, { subject: { kind: 'member', id: 'om_bob' }, policy: {}, createdAt: 1 }]);
 render(MEMORY);
-assert.deepEqual(groups.map((group) => [group.label, group.note]), [['Who can use it', 'Admins always have it. Not applied yet: until a coming update, every member still sees and uses it.'], ['Without access', undefined]]);
+assert.deepEqual(groups.map((group) => [group.label, group.note]), [['Who can use it', 'Admins always have it.'], ['Without access', undefined]]);
 assert.ok(texts.includes('Sales') && texts.includes('Bob'));
 assert.deepEqual(controls.map((control) => control.value), ['allow', 'ask', 'ask', 'allow', 'allow', 'allow']);
 assert.deepEqual(removes.map((remove) => remove.title), ['Remove Sales?', 'Remove Bob?']);

@@ -129,7 +129,7 @@ Nothing is enforced yet, so nothing changes for anyone; admins can set things up
     Agents (admins only), built like the Agents section: Everyone first, then roles, then members,
     each with the Read and Write controls of the item's Agents rows (Read, Write and Delete for
     collections), a row menu with Remove (the only control on a skill or the gateway), and Without
-    access with Add. Until step 2 the section says its sharing is not applied yet.
+    access with Add. Until step 2 the section said its sharing was not applied yet.
   - A new item's create flow ends on its page with Admins only and the People section open.
 
 ## Step 2: what a member sees
@@ -239,6 +239,57 @@ Each step ships alone and changes nothing for admins.
 - **Tests**: `apps/api/test/roles.test.ts`, `roles-migration.test.ts`, the deletion guard and
   fixture, the collection move, the client's `roles.test.ts`, the app's `people.test.ts`,
   `people-section.test.ts` and route tests.
+
+## What step 2 built, and where it differs (2026-12-09)
+
+- **One access read per request** (`apps/api/src/roles/access.ts`): `accessOf(db, session)` answers
+  `{admin, connectors, skills, stores, gateway}` from one query over `item_grants` (Everyone through
+  `roles.builtin`, a role through `role_members`, a member through `item_grants.member`, both by the
+  caller's membership in the token's organization). An admin gets everything with no query. Nothing
+  is cached. Everyone's grants count for any signed-in member of the organization; a role or a
+  direct grant needs the membership row, so a removed member's 10-minute token keeps only what
+  Everyone has.
+- **Connectors** (`connectors/api.ts`): the list keeps the allowed ones, one connector and its tools
+  answer 404 otherwise. The activity feed and its stats count only calls whose connector is
+  allowed (`connectors` in `CallFilter` and `StatsScope`), so rows, totals, the chart, the
+  breakdown and Other agree. **Where it differs**: for a member that also drops the calls that named
+  no connector of the agent (`connector` null, the "unknown key" rows) and the calls of a deleted
+  connector; an admin still sees them.
+- **Skills** (`skills/read.ts`, `usage.ts`, `sources.ts`): list, one skill, a revision, a file, one
+  skill's usage and an agent's skills follow the grants (404 otherwise). Usage counts only allowed
+  skills and Metro's own `stage` and `memory` (never an item) in the total, the days and By agent;
+  a deleted skill's uses count for admins only. A member gets `usage: null` on `GET /api/skills`
+  (the organization's storage counts every skill), and a GitHub source's skill count holds only
+  allowed skills.
+- **Memory** (`memory/model.ts`, `stores.ts`, `org-usage.ts`): a collection, its notes and versions,
+  an agent's memory and its usage answer 404 without a grant on that collection (`no such store`;
+  an agent's own collection is its id). The collections list keeps the allowed ones. The
+  organization usage counts reads, writes, notes and bytes of allowed collections only, lists an
+  agent only when its own collection is allowed, and ranks Most read among them. A new agent's own
+  collection has no grant (decision 3), so members see its memory only once an admin shares it.
+- **Gateway** (`models/api.ts`): every `GET /api/models…` read answers 403 `The gateway is not
+  shared with you. An admin can allow it.` to a member without the gateway grant.
+- **Approvals of an agent without a server** (`agents/remote.ts`): a member lists and answers only
+  those of an allowed connector or collection; another id is 404, as when none waits.
+- **The page**: the People note is "Admins always have it." again. Every Gateway page (the
+  section, Default route, an account, Usage, an agent's Gateway page and the Gateway tab of an
+  agent without a server) shows one block, "The gateway is not shared with you" and "An admin can
+  allow it.", on that 403 (`lib/not-shared.ts`, `people/NotShared.tsx`); Home's Gateway card hides
+  as on any failed read. A member's empty Connectors, Skills and Memory collections lists, an
+  agent's Connectors tab, and the empty Skills and Collections groups of an agent say "Nothing is
+  shared with you here yet. An admin can share it." with no action; admins keep their empty
+  states. An agent's Memory tab for a member who gets the 404 says the same (the client reads a
+  member's 404 as `hidden`, `NOT_SHARED`) and still lists the collections of that agent shared with
+  them.
+- **Still visible to a member, to close later**: a box's approvals and its relayed mcp.metro.box
+  approvals (step 5); the agent's model route read from its box (`GET /api/model` on the daemon:
+  Home's Model fact and the chat's model picker, which also lists the box's connections); phone
+  notifications for a new approval of any connector (`push_outbox` goes to every member with a
+  device); chats, whose agent still uses every item it has (step 5); the names of connectors and
+  collections inside an agent's own text in chat.
+- **Tests**: `apps/api/test/access-connectors.test.ts`, `access-skills.test.ts`,
+  `access-memory.test.ts`, `access-gateway.test.ts` (fixture `access-fixture.ts`); older tests that
+  read as a member share their items with Everyone first, as 0051 did (`everyone-fixture.ts`).
 
 ## Later
 

@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import { handleSkillsApiRequest, type SkillsApiDeps } from '../src/skills/api.ts';
 import type { SkillLimits } from '../src/skills/model.ts';
 import { bearer, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { shareWithEveryone } from './everyone-fixture.ts';
 import { addAgent, testDb, type TestDb } from './pglite-db.ts';
 
 export const ADMIN = 'user_01SKILLADMIN';
@@ -65,6 +66,7 @@ export interface SkillsTest {
   clock: { now: number };
   base: string;
   call: (method: string, path: string, body?: unknown, who?: string, org?: string, raw?: Buffer) => Promise<Answer>;
+  shared: { all: boolean };
   reset: () => Promise<void>;
   close: () => Promise<void>;
 }
@@ -83,7 +85,9 @@ export async function startSkills(): Promise<SkillsTest> {
     server.listen(port, '127.0.0.1', resolve);
   });
   const base = `http://127.0.0.1:${String(port)}`;
+  const shared = { all: true };
   const call: SkillsTest['call'] = async (method, path, body, who = ADMIN, org = TEST_OWNER, raw) => {
+    if (shared.all && (ROLES[who] ?? 'member') === 'member') await shareWithEveryone(held.db, org);
     const headers: Record<string, string> = { authorization: await bearer({ sub: who, org_id: org, role: ROLES[who] ?? 'member' }) };
     if (body !== undefined) headers['content-type'] = 'application/json';
     const res = await fetch(`${base}${path}`, { method, headers, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) });
@@ -93,6 +97,7 @@ export async function startSkills(): Promise<SkillsTest> {
   };
   const reset = async (): Promise<void> => {
     await held.reset();
+    shared.all = true;
     for (const org of [TEST_OWNER, TEST_STRANGER]) await held.db.execute(sql`INSERT INTO organizations (id, slug, created_at, updated_at) VALUES (${org}, ${org.toLowerCase()}, 'now', 'now')`);
     await addAgent(held.db, AGENT, TEST_OWNER);
     await addAgent(held.db, OTHER_AGENT, TEST_OWNER);
@@ -110,6 +115,7 @@ export async function startSkills(): Promise<SkillsTest> {
     clock,
     base,
     call,
+    shared,
     reset,
     close: async () => {
       server.close();

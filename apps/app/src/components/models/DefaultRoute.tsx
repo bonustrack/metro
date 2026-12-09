@@ -30,6 +30,8 @@ import { useConnectorScope } from '../../lib/org-connector-queries.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { go } from '../../lib/nav.js';
+import { GatewayNotShared } from '../people/NotShared.js';
+import { gatewayRefused } from '../../lib/not-shared.js';
 
 const MEMBER_NOTE = 'Only an admin of the organization can change the models.';
 const GATEWAY: GrantItem = { kind: 'gateway' };
@@ -106,7 +108,7 @@ function Body(): ReactNode {
     return (
       <Groups>
         <GatewayHeader tab="route" title="Default route" />
-        {error === null ? <RowsSkeleton rows={3} /> : <ErrorState title="Could not load the models" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />}
+        {error === null ? <RowsSkeleton rows={3} /> : gatewayRefused(error) ? <GatewayNotShared /> : <ErrorState title="Could not load the models" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />}
       </Groups>
     );
   return (

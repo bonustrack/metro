@@ -16,6 +16,7 @@ export interface StatsScope {
   bucketMs: number;
   agent?: string;
   connector?: string;
+  connectors?: readonly string[];
 }
 
 interface SlotCount {
@@ -72,6 +73,7 @@ function scopeOf(scope: StatsScope): SQL | undefined {
     lt(mcpCalls.at, scope.to),
     scope.agent === undefined ? undefined : eq(mcpCalls.agent, scope.agent),
     scope.connector === undefined ? undefined : sql`${connectorGroup} = ${scope.connector}`,
+    scope.connectors === undefined ? undefined : inArray(mcpCalls.connector, [...scope.connectors]),
   );
 }
 

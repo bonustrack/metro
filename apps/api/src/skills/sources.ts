@@ -8,6 +8,7 @@ import type { Database } from '../db/client.js';
 import { dropUnnamedBlobs, lockSkills } from '../db/skill-blobs.js';
 import { changeSource, claimSource, deleteSourceRow, insertSource, listSourceRows, releaseSource, sourceOf, sourceSkillCounts, sourceSkillRows, type SourceRecord, type SourceStatus } from '../db/skill-sources.js';
 import { deleteSkillRows } from '../db/skills.js';
+import { accessOf, shownIds } from '../roles/access.js';
 import { admin, sealKey, type Caller, type SkillsDeps } from './model.js';
 import { sourceToken, SYNC_CLAIM_MS, syncSource } from './sync.js';
 
@@ -56,7 +57,8 @@ async function claimed(deps: SkillsDeps, owner: string, rawId: string): Promise<
 
 export async function listSources(deps: SkillsDeps, caller: Caller): Promise<{ sources: SourceRow[] }> {
   const rows = await listSourceRows(deps.db(), caller.owner);
-  const counts = await sourceSkillCounts(deps.db(), rows.map((row) => row.id));
+  const access = await accessOf(deps.db(), caller.session);
+  const counts = await sourceSkillCounts(deps.db(), rows.map((row) => row.id), shownIds(access, access.skills));
   return { sources: rows.map((row) => sourceRow(row, counts.get(row.id) ?? 0)) };
 }
 
