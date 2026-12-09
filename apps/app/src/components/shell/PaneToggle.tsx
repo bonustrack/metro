@@ -1,7 +1,27 @@
 import { type ReactNode } from 'react';
+import { View } from 'react-native';
 import { RoundButton } from '../ui/RoundButton.js';
+import { CHAT_BAR_PAD, PANE_GUTTER, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
+import { webOnly } from '../../lib/style.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { toggleListPane, useListPaneOpen } from '../../lib/list-pane-open.js';
+
+export const TOGGLE_ROOM = PANE_GUTTER + ROUND_BUTTON_SIZE + 12;
+
+const FLOAT = webOnly({ position: 'fixed', top: CHAT_BAR_PAD, left: PANE_GUTTER, zIndex: 4 });
+
+export function useToggleRoom(): boolean {
+  const open = useListPaneOpen();
+  return !useIsNarrow() && !open;
+}
+
+export function FloatingToggle(): ReactNode {
+  return (
+    <View style={FLOAT}>
+      <PaneToggle />
+    </View>
+  );
+}
 
 export function PaneToggle(): ReactNode {
   const open = useListPaneOpen();

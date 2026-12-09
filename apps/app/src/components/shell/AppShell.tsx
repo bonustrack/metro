@@ -10,14 +10,14 @@ import { PageScroll } from '../PageScroll.js';
 import { Crumbs } from '../ui/PageHeader.js';
 import { PaneResizeHandle } from './PaneResizeHandle.js';
 import { PaneFooter } from './PaneFooter.js';
-import { PaneToggle } from './PaneToggle.js';
+import { FloatingToggle, TOGGLE_ROOM } from './PaneToggle.js';
 import { SettingsPane } from './SettingsPane.js';
 import { RailTipLayer } from './RailTipLayer.js';
 import { isAdminSelection, isPhonePane, phoneBackLabel, phoneBackOf, shellSectionOf } from '../../lib/shell-sections.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { useServersQuery } from '../../lib/queries.js';
 import { side } from '../ui/edges.js';
-import { PAGE_PAD, PAGE_TOP, PANE_GUTTER, PHONE_PAD, WIDE_WIDTH } from '../ui/sizes.js';
+import { PAGE_PAD, PAGE_TOP, PHONE_PAD, WIDE_WIDTH } from '../ui/sizes.js';
 import { listPaneWidth } from '../../lib/pane-width.js';
 import { useListPaneOpen } from '../../lib/list-pane-open.js';
 import { WEB, webOnly } from '../../lib/style.js';
@@ -30,7 +30,6 @@ const PHONE_BOTTOM = 48;
 const STICKY_LIST = webOnly({ position: 'sticky', top: 0, height: '100vh', zIndex: 2 });
 const FILL_VIEWPORT = webOnly({ minHeight: '100vh' });
 const FULL_PANE = webOnly({ height: '100vh' });
-const PANE_HEAD = 80;
 
 const styles = StyleSheet.create({ fill: { flex: 1 } });
 
@@ -60,25 +59,14 @@ function Sidebar({ selection, onLock, list, bare = false }: Pick<AppShellProps, 
   );
 }
 
-function ClosedSidebar(): ReactNode {
-  const palette = useKitPalette();
-  return (
-    <Column border={{ right: side(palette.border) }} style={STICKY_LIST}>
-      <Row height={PANE_HEAD} align="center" padding={{ x: PANE_GUTTER }}>
-        <PaneToggle />
-      </Row>
-    </Column>
-  );
-}
-
 function DesktopShell({ selection, onLock, list, fluid = false, dock = false, bare, children }: AppShellProps): ReactNode {
   const open = useListPaneOpen();
   return (
     <Row weight={1} align="start">
-      {open ? <Sidebar selection={selection} onLock={onLock} list={list} bare={bare} /> : <ClosedSidebar />}
+      {open ? <Sidebar selection={selection} onLock={onLock} list={list} bare={bare} /> : <FloatingToggle />}
       <Column weight={1} minWidth={0}>
         <PageScroll>
-          <Column width="100%" maxWidth={fluid || dock ? undefined : DETAIL_MAX} gap={24} padding={dock ? undefined : { x: PAGE_PAD, top: PAGE_TOP, bottom: DETAIL_BOTTOM }} style={dock ? FILL_VIEWPORT : undefined}>
+          <Column width="100%" maxWidth={fluid || dock ? undefined : DETAIL_MAX} gap={24} padding={dock ? undefined : { left: open ? PAGE_PAD : TOGGLE_ROOM, right: PAGE_PAD, top: PAGE_TOP, bottom: DETAIL_BOTTOM }} style={dock ? FILL_VIEWPORT : undefined}>
             {children}
           </Column>
         </PageScroll>

@@ -28,6 +28,7 @@ import { WorkerView } from './WorkerView.js';
 import { ChatBoxContext } from './ServerApproval.js';
 import { ChatFileContext } from './ChatFiles.js';
 import { ChatScroll } from './ChatScroll.js';
+import { TOGGLE_ROOM, useToggleRoom } from '../shell/PaneToggle.js';
 import { Composer } from './Composer.js';
 import { ChatControls } from './ComposerControls.js';
 import { filesAllowed, type PickedFile } from '../../lib/chat-files.js';
@@ -155,9 +156,10 @@ function ChatTitle({ chat, edit }: { chat: Chat; edit: RenameEdit }): ReactNode 
 function TopBar({ chat, agent, worker, sideOpen, onSide }: TopBarProps): ReactNode {
   const palette = useKitPalette();
   const edit = useRenameEdit();
+  const room = useToggleRoom();
   return (
     <Column background={palette.bg} border={{ bottom: side(palette.border) }} style={TOP_BAR}>
-      <Row align="center" gap={10} padding={{ x: GUTTER, y: CHAT_BAR_PAD }}>
+      <Row align="center" gap={10} padding={{ left: room ? TOGGLE_ROOM : GUTTER, right: GUTTER, y: CHAT_BAR_PAD }}>
         {worker === null ? <ChatsBack /> : null}
         {worker === null ? <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} /> : <RoundButton ghost label="Back to the chat" icon="arrowLeft" onPress={() => { go({ kind: 'chat', id: chat.id }); }} />}
         {worker === null ? <ChatTitle chat={chat} edit={edit} /> : <Text size="xl" numberOfLines={1} style={SHRINK}>{worker.title}</Text>}
