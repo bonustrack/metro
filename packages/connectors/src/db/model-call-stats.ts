@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lt, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, lt, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { Database } from './database.js';
 import { modelWindowsOf, type ModelWindowRow } from './model-calls.js';
 import { agents, modelCalls, modelConnections } from './schema.js';
@@ -137,14 +137,14 @@ function connectionsOf(db: Database, scope: ModelStatsScope): Promise<Connection
 function agentsOf(db: Database, scope: ModelStatsScope): Promise<AgentUsage[]> {
   return db
     .select({
-      agent: modelCalls.agent,
+      agent: sql<string>`${modelCalls.agent}`,
       name: sql<string | null>`coalesce(max(coalesce(${agents.name}, ${agents.host})), (array_agg(${modelCalls.agentName} order by ${modelCalls.at} desc) filter (where ${modelCalls.agentName} is not null))[1])`,
       calls: ALL,
       spendMicros: SPEND,
     })
     .from(modelCalls)
     .leftJoin(agents, and(eq(agents.id, modelCalls.agent), eq(agents.owner, scope.owner)))
-    .where(scopeOf(scope))
+    .where(and(scopeOf(scope), isNotNull(modelCalls.agent)))
     .groupBy(modelCalls.agent);
 }
 

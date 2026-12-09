@@ -86,6 +86,7 @@ const BACK_TO: Partial<Record<Kind, Selection>> = {
   'org-skill-sources': { kind: 'org-skills' },
   'chat-new': { kind: 'chat-home' },
   settings: MENU,
+  access: MENU,
 };
 
 const OWN_BACK = new Set<Kind>(['org-skill-revision', 'org-memory-store', 'org-memory-note-new', 'chat']);

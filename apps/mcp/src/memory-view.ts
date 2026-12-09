@@ -11,9 +11,13 @@ const DEPTH = 2;
 export interface MemoryScope {
   memory: MemoryService;
   owner: string;
-  agent: string;
+  agent: string | null;
   space: MemorySpace;
   root: string;
+}
+
+export function countRead(scope: MemoryScope, note: string): void {
+  if (scope.agent !== null) scope.memory.counts.note(scope.owner, scope.agent, note);
 }
 
 export interface OpenNote {
@@ -81,7 +85,7 @@ export async function viewNote(scope: MemoryScope, target: MemoryNotePath, raw: 
   const note = await openNote(scope, target.path);
   if (note === null) throw missing(target.shown);
   const text = noteText(target.shown, note, range);
-  scope.memory.counts.note(scope.owner, scope.agent, note.id);
+  countRead(scope, note.id);
   return text;
 }
 

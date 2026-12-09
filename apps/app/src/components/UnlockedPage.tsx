@@ -40,6 +40,8 @@ import { OrgMemoryPage } from './memory/OrgMemory.js';
 import { NewStoreNote } from './memory/NewStoreNote.js';
 import { StorePage } from './memory/StorePage.js';
 import { RolePage } from './people/RolePage.js';
+import { AccessPage } from './access/AccessPage.js';
+import { AccessApprovalPage } from './access/AccessApprovals.js';
 
 interface PageProps {
   selection: Selection;
@@ -96,6 +98,7 @@ function connectorsPage(selection: Selection): ReactNode {
 function organizationHome(selection: Selection, narrow: boolean): ReactNode {
   if (selection.kind === 'org-role') return <RolePage id={selection.id} />;
   if (selection.kind === 'settings') return <Settings />;
+  if (selection.kind === 'access') return <AccessPage />;
   if (selection.kind !== 'organization' && selection.kind !== 'members') return null;
   return narrow ? <OrganizationRoot /> : <Organization />;
 }
@@ -125,6 +128,7 @@ function FocusPage({ selection, onLock }: { selection: Selection; onLock: () => 
   if (selection.kind === 'org-skill-source-new') return <NewSkillSourcePage />;
   if (selection.kind === 'org-skills-copy') return <CopySkillsPage />;
   if (selection.kind === 'app-connect') return <AppConnectPage grant={selection.grant} />;
+  if (selection.kind === 'access-approval') return <AccessApprovalPage id={selection.id} />;
   return <ServerGate selection={selection} onLock={onLock} />;
 }
 

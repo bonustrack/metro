@@ -6,6 +6,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { inviteMember, removeMember, setMemberRole, type Member, type Organization, type Role } from '@metro-labs/client/api/organization';
 import type { OrgRole } from '@metro-labs/client/api/roles';
+import { MemberKeys } from './access/MemberKeys.js';
 import { AgentAvatar } from './AgentAvatar.js';
 import { Choice } from './Choice.js';
 import type { MenuItem } from './Dropdown.js';
@@ -18,6 +19,7 @@ import { Group } from './ui/Group.js';
 import { Item } from './ui/Item.js';
 import { RowsSkeleton, SkeletonBlock } from './ui/RowsSkeleton.js';
 import { ValueMenu } from './ValueMenu.js';
+import { useHasOwnAccess } from '../lib/access-queries.js';
 import { organizationKey, queryError, useOrganizationQuery } from '../lib/queries.js';
 import { memberRoles, memberRolesLine } from '../lib/people.js';
 import { refreshGrants, rolesKey, useRolesQuery } from '../lib/people-queries.js';
@@ -39,11 +41,19 @@ function useRun(onError: (text: string) => void, failure: string): (work: Promis
 
 function RoleMenu({ member, self, onError }: { member: Member; self: boolean; onError: (text: string) => void }): ReactNode {
   const run = useRun(onError, 'Could not change that member.');
+  const ownAccess = useHasOwnAccess();
+  const [keys, setKeys] = useState(false);
   const items: MenuItem[] = [
     ...(['admin', 'member'] as const).map((role): MenuItem => ({ label: ROLE_WORD[role], selected: member.role === role, onSelect: () => { if (member.role !== role) run(setMemberRole(member.membershipId, role)); } })),
+    ...(ownAccess ? [{ label: 'Keys', icon: 'key' as const, separated: true, onSelect: () => { setKeys(true); } }] : []),
     ...(self ? [] : [{ label: 'Remove from the organization', danger: true, onSelect: () => { run(removeMember(member.membershipId)); } }]),
   ];
-  return <ValueMenu items={items} label={`Role of ${member.email ?? member.userId}`} value={ROLE_WORD[member.role]} />;
+  return (
+    <>
+      <ValueMenu items={items} label={`Role of ${member.email ?? member.userId}`} value={ROLE_WORD[member.role]} />
+      {keys ? <MemberKeys member={member} onClose={() => { setKeys(false); }} /> : null}
+    </>
+  );
 }
 
 function MemberRow({ member, org, roles, onError }: { member: Member; org: Organization; roles: readonly OrgRole[]; onError: (text: string) => void }): ReactNode {

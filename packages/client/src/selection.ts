@@ -38,6 +38,8 @@ export type Selection =
   | { kind: 'org-memory-store'; id: string; file: string | null }
   | { kind: 'org-memory-note-new'; id: string }
   | { kind: 'app-connect'; grant: string }
+  | { kind: 'access' }
+  | { kind: 'access-approval'; id: string }
   | { kind: 'chat-home' }
   | { kind: 'chat-new'; agent?: string }
   | { kind: 'chat'; id: string; worker?: string }

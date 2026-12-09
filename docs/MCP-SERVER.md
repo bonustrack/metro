@@ -291,6 +291,42 @@ per the MCP authorization spec, and the token it issues is an ordinary access ke
   (with the key's label, the app's name), `mcp_calls` and Revoke work as for a key pasted by
   hand. Not done yet: client ID metadata documents (CIMD), and choosing another organization
   on the consent page (switch organization first).
+- **Yourself** (2026-12-09, step 4 of `docs/ROLES-AND-ACCESS.md`): any member may allow a
+  sign-in for themselves, `{decision: 'allow', self: true, scopes}` (same scopes, never
+  `gateway`). The grant then records the member's membership instead of an agent
+  (`oauth_grants.membership`, `0052`), and `/oauth/token` makes a member key
+  (`createMemberToken`: `member_tokens`, label the app's name, the grant's scopes, 10 live
+  keys per member, the membership checked again). `GET …/grants/<id>` also answers `admin`.
+
+## Member keys (2026-12-09, step 4 of `docs/ROLES-AND-ACCESS.md`)
+
+A member's own key (`member_tokens`, made on metro.box's Your access page or by Sign in with
+Metro as yourself) reaches mcp.metro.box as that person, never as an agent:
+
+- **Identity** (`token.ts`): after a box token and an access key, a live member key whose
+  membership is still in the key's organization gives `{member: true, owner, membership,
+  user, tokenId, scopes, admin}` (`MemberIdentity`). It has no `agent`, so the agent-only
+  paths (they take `DeliveryIdentity`) cannot receive it: `metro/rules` and `metro/memory`
+  answer -32601, and the signed `/v1/*` routes never see a bearer. Its `last_used_at` is
+  written at most once a minute, never awaited.
+- **What it reaches**, read from Postgres on every call (each query also requires the key
+  live and the membership present): an admin every connector, skill and memory collection
+  of the organization with no grant layer; a member those a grant reaches (Everyone, a role
+  they are in, or them). With several grants of one connector, per group (read, write, a
+  tool's own rule) the most open wins, then the connector's own organization rule applies
+  and the stricter wins (`people` layer of `ConnectorPolicyLayers`, `openestConnectorPolicy`
+  in `@metro-labs/http/connector-policy`). Collections merge the same way.
+- **Memory**: the shared collections only, at `/memories/collections/<slug>/` (an agent's
+  own collection included when shared); `/memories` lists them and anything else under
+  `/memories` is refused. Writes are recorded as `kind` `person` by the user; reads are not
+  counted (`memory_reads` is keyed by agent).
+- **Ask**: an `mcp_approvals` row with `user_id` (agent null, `origin` `key`, the key's id),
+  answered on api.metro.box by that member or an admin (`/api/access/approvals`, decision 5),
+  linked as `https://metro.box/#/<org slug>/access/approvals/<id>`; once allowed, the same
+  call with `approval` runs once within 10 minutes. The phone notification goes to that
+  person only.
+- **Logs**: `mcp_calls` and `skill_uses` rows carry `user_id` (agent null) and the person's
+  name, else email, in `agent_name`.
 
 ## The daemon's view
 

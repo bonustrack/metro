@@ -77,6 +77,6 @@ interface GateFailure {
 }
 
 export function gateFailureText(kind: Selection['kind'], failure: GateFailure): string {
-  if (kind !== 'approval' || !failure.refused) return `${failure.segment}: ${failure.text}`;
+  if ((kind !== 'approval' && kind !== 'access-approval') || !failure.refused) return `${failure.segment}: ${failure.text}`;
   return `You cannot answer this request with this account: ${failure.text.replace(/\.$/, '')}.`;
 }

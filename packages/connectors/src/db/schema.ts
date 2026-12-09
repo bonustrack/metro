@@ -188,7 +188,8 @@ export const mcpApprovals = pgTable(
   {
     id: text('id').primaryKey(),
     owner: text('owner').notNull(),
-    agent: text('agent').notNull().references(() => agents.id, { onDelete: 'cascade' }),
+    agent: text('agent').references(() => agents.id, { onDelete: 'cascade' }),
+    userId: text('user_id'),
     connector: text('connector').notNull(),
     tool: text('tool').notNull(),
     argsDigest: text('args_digest').notNull(),
@@ -202,7 +203,10 @@ export const mcpApprovals = pgTable(
   },
   (t) => [
     index('mcp_approvals_agent_state_idx').on(t.agent, t.state),
-    uniqueIndex('mcp_approvals_pending_idx').on(t.agent, t.connector, t.tool, t.argsDigest, sql`coalesce(${t.token}, '')`).where(sql`${t.state} = 'pending'`),
+    uniqueIndex('mcp_approvals_pending_idx')
+      .on(sql`coalesce(${t.agent}, '')`, sql`coalesce(${t.userId}, '')`, t.connector, t.tool, t.argsDigest, sql`coalesce(${t.token}, '')`)
+      .where(sql`${t.state} = 'pending'`),
+    index('mcp_approvals_user_idx').on(t.userId).where(sql`${t.userId} IS NOT NULL`),
   ],
 );
 
@@ -211,7 +215,8 @@ export const mcpCalls = pgTable(
   {
     id: text('id').primaryKey(),
     owner: text('owner').notNull(),
-    agent: text('agent').notNull(),
+    agent: text('agent'),
+    userId: text('user_id'),
     agentName: text('agent_name'),
     connector: text('connector'),
     connectorKey: text('connector_key').notNull(),
@@ -230,7 +235,8 @@ export const skillUses = pgTable(
   {
     id: text('id').primaryKey(),
     owner: text('owner').notNull(),
-    agent: text('agent').notNull(),
+    agent: text('agent'),
+    userId: text('user_id'),
     agentName: text('agent_name'),
     skill: text('skill').notNull(),
     skillName: text('skill_name').notNull(),
@@ -290,7 +296,8 @@ export const modelCalls = pgTable(
   {
     id: text('id').primaryKey(),
     owner: text('owner').notNull(),
-    agent: text('agent').notNull(),
+    agent: text('agent'),
+    userId: text('user_id'),
     agentName: text('agent_name'),
     origin: text('origin').notNull(),
     token: text('token'),
@@ -351,14 +358,14 @@ export const oauthGrantColumns = () => ({
 
 export const oauthGrants = pgTable(
   'oauth_grants',
-  { ...oauthGrantColumns(), scopes: text('scopes').array() },
+  { ...oauthGrantColumns(), scopes: text('scopes').array(), membership: text('membership') },
   (t) => [uniqueIndex('oauth_grants_code_hash_idx').on(t.codeHash), index('oauth_grants_expires_idx').on(t.expiresAt)],
 );
 
 export const pushOutboxColumns = () => ({
   id: text('id').primaryKey(),
   owner: text('owner').notNull(),
-  agent: text('agent').notNull(),
+  agent: text('agent'),
   approval: text('approval').notNull(),
   title: text('title').notNull(),
   body: text('body').notNull(),
@@ -371,9 +378,9 @@ export const pushOutboxColumns = () => ({
 
 export const pushOutbox = pgTable(
   'push_outbox',
-  { ...pushOutboxColumns(), audience: text('audience') },
+  { ...pushOutboxColumns(), audience: text('audience'), userId: text('user_id') },
   (t) => [
-    uniqueIndex('push_outbox_approval_idx').on(t.agent, t.approval),
+    uniqueIndex('push_outbox_approval_idx').on(sql`coalesce(${t.agent}, '')`, sql`coalesce(${t.userId}, '')`, t.approval),
     index('push_outbox_due_idx').on(t.nextAt).where(sql`${t.sentAt} IS NULL`),
     index('push_outbox_created_idx').on(t.createdAt),
   ],

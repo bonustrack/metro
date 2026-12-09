@@ -3,11 +3,12 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { METRO_VERSION } from '@metro-labs/core/version';
 import { chatAskersOf, mcpCallsOf, mcpFindRequestOf, MEMORY_METHOD, MEMORY_TOOL, RULES_METHOD } from '@metro-labs/http/mcp-server-protocol';
 import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
-import type { DeliveryIdentity } from '@metro-labs/connectors/db/connector-delivery';
+import { isMemberIdentity } from '@metro-labs/connectors/db/member-tokens';
 import { callTools } from './call.js';
 import { agentConnectors, labelsOf } from './catalog.js';
 import type { McpDeps } from './deps.js';
 import { findTools } from './find.js';
+import { callerTag, type McpIdentity } from './identity.js';
 import { LIST_CONNECTORS, listConnectors, listConnectorsTool, listRequestOf } from './list.js';
 import type { BuiltinSkill } from './builtin-skills.js';
 import { runMemoryTool } from './memory.js';
@@ -29,7 +30,7 @@ export interface BoxSignals {
 
 interface RpcContext {
   deps: McpDeps;
-  identity: DeliveryIdentity;
+  identity: McpIdentity;
   box: BoxSignals;
 }
 
@@ -44,7 +45,7 @@ class RpcError extends Error {
 
 const failure = (id: RequestId, code: number, message: string): Reply => ({ jsonrpc: '2.0', id, error: { code, message } });
 
-function initialize(params: Record<string, unknown>, identity: DeliveryIdentity): Reply {
+function initialize(params: Record<string, unknown>, identity: McpIdentity): Reply {
   const asked = typeof params.protocolVersion === 'string' ? params.protocolVersion : '';
   return {
     protocolVersion: SUPPORTED_VERSIONS.includes(asked) ? asked : SUPPORTED_VERSIONS[0],
@@ -78,9 +79,11 @@ function unknownTool(ctx: RpcContext, name: string): RpcError {
   return new RpcError(-32602, `Unknown tool: ${name.slice(0, 64)}. ${held}`);
 }
 
+const keyHeld = (identity: McpIdentity): boolean => isMemberIdentity(identity) || isTokenIdentity(identity);
+
 function builtinSkills(ctx: RpcContext): readonly BuiltinSkill[] {
   const { builtins } = ctx.deps;
-  if (isTokenIdentity(ctx.identity)) return mayUseMemory(ctx.identity) ? builtins.skills : builtins.skills.filter((skill) => skill.name !== MEMORY_SKILL);
+  if (keyHeld(ctx.identity)) return mayUseMemory(ctx.identity) ? builtins.skills : builtins.skills.filter((skill) => skill.name !== MEMORY_SKILL);
   return ctx.box.builtins ? builtins.skills : [];
 }
 
@@ -96,7 +99,7 @@ function runnerOf(ctx: RpcContext, name: string): Runner {
   if (name === MEMORY_TOOL && mayUseMemory(ctx.identity)) return (params) => runMemoryTool(ctx.deps, ctx.identity, params);
   if (!mayUseConnectors(ctx.identity)) throw unknownTool(ctx, name);
   if (SKILL_TOOLS.has(name)) return (params) => skillCall(ctx, name, params);
-  if (CONNECTOR_TOOLS.has(name)) return (params) => runTool(ctx, name, params.arguments ?? {}, isTokenIdentity(ctx.identity) ? null : chatAskersOf(params));
+  if (CONNECTOR_TOOLS.has(name)) return (params) => runTool(ctx, name, params.arguments ?? {}, keyHeld(ctx.identity) ? null : chatAskersOf(params));
   throw unknownTool(ctx, name);
 }
 
@@ -107,7 +110,7 @@ async function toolCall(ctx: RpcContext, params: Record<string, unknown>): Promi
     return await run(params);
   } catch (err) {
     if (err instanceof RpcError) throw err;
-    log.warn({ agent: ctx.identity.agent, tool: name, err: errMsg(err) }, 'mcp: a tool failed');
+    log.warn({ ...callerTag(ctx.identity), tool: name, err: errMsg(err) }, 'mcp: a tool failed');
     return errorResult('Metro could not run this right now. Try again in a few minutes.');
   }
 }
@@ -119,21 +122,23 @@ async function connectorTools(ctx: RpcContext): Promise<McpServerTool[]> {
 
 async function toolList(ctx: RpcContext): Promise<McpServerTool[]> {
   const tools = mayUseConnectors(ctx.identity) ? await connectorTools(ctx) : [];
-  return mayUseMemory(ctx.identity) ? [...tools, memoryTool()] : tools;
+  return mayUseMemory(ctx.identity) ? [...tools, memoryTool(isMemberIdentity(ctx.identity))] : tools;
 }
 
 const ownServerOnly = (method: string, what: string): RpcError => new RpcError(-32601, `Method not found: ${method}. ${what} for an agent's own server.`);
 
 function rules(ctx: RpcContext): Record<string, unknown> {
-  if (isTokenIdentity(ctx.identity)) throw ownServerOnly(RULES_METHOD, 'The metro rules are');
-  log.info({ agent: ctx.identity.agent, version: ctx.box.version }, 'mcp: the metro rules were read');
+  const { identity } = ctx;
+  if (isMemberIdentity(identity) || isTokenIdentity(identity)) throw ownServerOnly(RULES_METHOD, 'The metro rules are');
+  log.info({ agent: identity.agent, version: ctx.box.version }, 'mcp: the metro rules were read');
   return { rules: ctx.deps.builtins.rules };
 }
 
 async function memory(ctx: RpcContext): Promise<Record<string, unknown>> {
-  if (isTokenIdentity(ctx.identity)) throw ownServerOnly(MEMORY_METHOD, 'The memory section is');
-  const section = await memorySection(ctx.deps, ctx.identity);
-  log.info({ agent: ctx.identity.agent, version: ctx.box.version }, 'mcp: the memory section was read');
+  const { identity } = ctx;
+  if (isMemberIdentity(identity) || isTokenIdentity(identity)) throw ownServerOnly(MEMORY_METHOD, 'The memory section is');
+  const section = await memorySection(ctx.deps, identity);
+  log.info({ agent: identity.agent, version: ctx.box.version }, 'mcp: the memory section was read');
   return { section };
 }
 
@@ -163,7 +168,7 @@ export async function answerMessage(ctx: RpcContext, message: unknown): Promise<
     return { jsonrpc: '2.0', id, result: await result(ctx, message.method, params) };
   } catch (err) {
     if (err instanceof RpcError) return failure(id, err.code, err.message);
-    log.warn({ agent: ctx.identity.agent, method: message.method, err: errMsg(err) }, 'mcp: a request failed');
+    log.warn({ ...callerTag(ctx.identity), method: message.method, err: errMsg(err) }, 'mcp: a request failed');
     return failure(id, -32603, 'Internal error');
   }
 }

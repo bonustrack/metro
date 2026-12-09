@@ -1,7 +1,8 @@
 import { MCP_CALLS_MAX } from '@metro-labs/http/mcp-server-protocol';
 import type { ApprovalPlace } from '@metro-labs/http/mcp-server-tools';
 import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
-import type { DeliveryIdentity } from '@metro-labs/connectors/db/connector-delivery';
+import { isMemberIdentity } from '@metro-labs/connectors/db/member-tokens';
+import type { McpIdentity } from './identity.js';
 
 export { TOOL_CALL, TOOL_SEARCH } from '@metro-labs/http/mcp-server-protocol';
 
@@ -28,16 +29,37 @@ export const MEMORY_INSTRUCTION = 'This agent has a memory: before any task, cal
 
 const MEMORY_ONLY_INTRO = "This server keeps this agent's long-term memory on metro.box, read and changed with the memory tool.";
 
-export function approvalPlace(identity: DeliveryIdentity): ApprovalPlace {
+export const MEMBER_INSTRUCTIONS = [
+  'This server runs, as the person this key belongs to, the tools of the connectors their organization shares with them on metro.box: third-party tools like Notion, n8n or Gmail, reached only through tool_search then tool_call.',
+  SEARCH_FIRST,
+  THEN_CALL,
+  'Tools the organization blocked never appear. When a call answers needs_approval, it waits on metro.box, at the link the answer gives, where the person approves it themselves (an admin can answer it too): give them that link. Once approved, repeat the same call with the same arguments and the approval id, within 10 minutes. An approval works once.',
+].join(' ');
+
+const MEMBER_MEMORY = 'The memory tool reads and changes the memory collections shared with this person: view /memories lists them.';
+
+const MEMBER_MEMORY_ONLY = 'This server gives the person this key belongs to the memory collections their organization shares with them on metro.box, read and changed with the memory tool: view /memories lists them.';
+
+export function approvalPlace(identity: McpIdentity): ApprovalPlace {
+  if (isMemberIdentity(identity)) return 'self';
   if (!isTokenIdentity(identity)) return 'session';
   return identity.remote ? 'page' : 'owner';
 }
 
-export const mayUseConnectors = (identity: DeliveryIdentity): boolean => !isTokenIdentity(identity) || identity.scopes.includes('connectors');
+const keyScopes = (identity: McpIdentity): readonly string[] | null => (isMemberIdentity(identity) || isTokenIdentity(identity) ? identity.scopes : null);
 
-export const mayUseMemory = (identity: DeliveryIdentity): boolean => !isTokenIdentity(identity) || identity.scopes.includes('memory');
+export const mayUseConnectors = (identity: McpIdentity): boolean => keyScopes(identity)?.includes('connectors') ?? true;
 
-export function instructionsFor(identity: DeliveryIdentity): string {
+export const mayUseMemory = (identity: McpIdentity): boolean => keyScopes(identity)?.includes('memory') ?? true;
+
+function memberInstructions(identity: McpIdentity): string {
+  const connectors = mayUseConnectors(identity);
+  if (!mayUseMemory(identity)) return MEMBER_INSTRUCTIONS;
+  return connectors ? `${MEMBER_INSTRUCTIONS} ${MEMBER_MEMORY}` : MEMBER_MEMORY_ONLY;
+}
+
+export function instructionsFor(identity: McpIdentity): string {
+  if (isMemberIdentity(identity)) return memberInstructions(identity);
   if (!isTokenIdentity(identity)) return MCP_INSTRUCTIONS;
   const parts = [mayUseConnectors(identity) ? KEY_INSTRUCTIONS : MEMORY_ONLY_INTRO];
   if (mayUseMemory(identity)) parts.push(MEMORY_INSTRUCTION);

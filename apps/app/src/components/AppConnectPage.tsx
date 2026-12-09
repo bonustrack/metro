@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CheckBox } from '@stage-labs/kit/react-native/check-box';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { answerAppGrant, fetchAppGrant, type AppGrant, type AppScope } from '@metro-labs/client/api/oauth-grants';
+import { answerAppGrant, fetchAppGrant, type AppGrant } from '@metro-labs/client/api/oauth-grants';
 import { serverLabel, type Server } from '@metro-labs/client/api/servers';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { AgentAvatar } from './AgentAvatar.js';
@@ -16,26 +16,38 @@ import { Item } from './ui/Item.js';
 import { RowsSkeleton } from './ui/RowsSkeleton.js';
 import { StateBlock } from './ui/StateBlock.js';
 import { AVATAR_SIZE, ICON_SIZE } from './ui/sizes.js';
+import { useOwnAccessQuery } from '../lib/access-queries.js';
+import { consentAnswer, consentWords, firstChoice, SELF, type ConsentWords } from '../lib/app-consent.js';
 import { go } from '../lib/nav.js';
 import { goExternal } from '../lib/open.js';
 import { queryError, useServersQuery } from '../lib/queries.js';
 
 const TITLE = 'Connect an app';
-const NOTE = 'It shows as an access key on the agent\'s page, where you can revoke it.';
-const ACCESS_NOTE = 'The app always gets the connectors of this agent, under the same rules and approvals.';
 
 const close = (): void => {
   go({ kind: 'servers' });
 };
 
-function AgentChoice({ server, chosen, onChoose }: { server: Server; chosen: boolean; onChoose: () => void }): ReactNode {
+function Chosen({ chosen }: { chosen: boolean }): ReactNode {
   const palette = useKitPalette();
+  return chosen ? <Icon name="check" size={ICON_SIZE.md} color={palette.link} /> : null;
+}
+
+function SelfChoice({ chosen, onChoose }: { chosen: boolean; onChoose: () => void }): ReactNode {
+  const user = activeAccount()?.user;
+  return (
+    <Item title="Yourself" subtitle="What is shared with you" leading={<AgentAvatar seed={user?.id ?? 'account'} src={user?.picture ?? null} size={AVATAR_SIZE.row} />}
+      trailing={<Chosen chosen={chosen} />} chevron={false} onPress={onChoose} label="Use your own access" />
+  );
+}
+
+function AgentChoice({ server, chosen, onChoose }: { server: Server; chosen: boolean; onChoose: () => void }): ReactNode {
   return (
     <Item
       title={serverLabel(server)}
       subtitle={server.kind === 'remote' ? 'No server' : undefined}
       leading={<AgentAvatar seed={server.id} src={server.avatar} size={AVATAR_SIZE.row} />}
-      trailing={chosen ? <Icon name="check" size={ICON_SIZE.md} color={palette.link} /> : undefined}
+      trailing={<Chosen chosen={chosen} />}
       chevron={false}
       onPress={onChoose}
       label={`Use ${serverLabel(server)}`}
@@ -43,29 +55,28 @@ function AgentChoice({ server, chosen, onChoose }: { server: Server; chosen: boo
   );
 }
 
-function Access({ memory, onMemory, disabled }: { memory: boolean; onMemory: (next: boolean) => void; disabled: boolean }): ReactNode {
+function Access({ words, memory, onMemory, disabled }: { words: ConsentWords; memory: boolean; onMemory: (next: boolean) => void; disabled: boolean }): ReactNode {
   return (
-    <Group label="Access" note={ACCESS_NOTE}>
-      <Item title="Connectors" subtitle="Its connectors, through mcp.metro.box" value="Always" chevron={false} />
-      <Item title="Memory" subtitle="Its memory, through mcp.metro.box" chevron={false}
+    <Group label="Access" note={words.access}>
+      <Item title="Connectors" subtitle={words.connectors} value="Always" chevron={false} />
+      <Item title="Memory" subtitle={words.memory} chevron={false}
         trailing={<CheckBox displayStyle="switch" name="Memory" value={memory} disabled={disabled} onChange={() => { onMemory(!memory); }} />} />
     </Group>
   );
 }
 
-const scopesOf = (memory: boolean): AppScope[] => (memory ? ['connectors', 'memory'] : ['connectors']);
-
-function ConsentForm({ grant, servers }: { grant: AppGrant; servers: Server[] }): ReactNode {
-  const [agent, setAgent] = useState<string | null>(servers.length === 1 ? (servers[0]?.id ?? null) : null);
+function ConsentForm({ grant, servers, self }: { grant: AppGrant; servers: Server[]; self: boolean }): ReactNode {
+  const [chosen, setChosen] = useState<string | null>(firstChoice(self, servers));
   const [memory, setMemory] = useState(false);
   const [busy, setBusy] = useState<'allow' | 'deny' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const organization = activeAccount()?.organizationName ?? 'your organization';
+  const words = consentWords({ client: grant.client, organization: activeAccount()?.organizationName ?? 'your organization', returnTo: grant.returnTo, self, agents: servers.length > 0, chosen });
   const answer = (decision: 'allow' | 'deny'): void => {
-    if (decision === 'allow' && agent === null) return;
+    const sent = consentAnswer(decision, chosen, memory);
+    if (sent === null) return;
     setBusy(decision);
     setError(null);
-    answerAppGrant(grant.id, decision === 'allow' && agent !== null ? { decision, agent, scopes: scopesOf(memory) } : { decision: 'deny' })
+    answerAppGrant(grant.id, sent)
       .then(goExternal)
       .catch((err: unknown) => {
         setError(queryError(err, 'Metro did not answer. Try again.'));
@@ -75,17 +86,18 @@ function ConsentForm({ grant, servers }: { grant: AppGrant; servers: Server[] })
   return (
     <FocusFrame title={TITLE} onClose={close}>
       <Column gap={24}>
-        <FocusIntro title={`${grant.client} wants to use an agent of ${organization}`} text={`Choose the agent. You will be sent back to ${grant.returnTo}.`} />
-        <Group label="Agent" note={NOTE}>
+        <FocusIntro title={words.title} text={words.text} />
+        <Group label={words.choice} note={words.note}>
+          {self ? <SelfChoice chosen={chosen === SELF} onChoose={() => { setChosen(SELF); }} /> : null}
           {servers.map((server) => (
-            <AgentChoice key={server.id} server={server} chosen={agent === server.id} onChoose={() => { setAgent(server.id); }} />
+            <AgentChoice key={server.id} server={server} chosen={chosen === server.id} onChoose={() => { setChosen(server.id); }} />
           ))}
         </Group>
-        <Access memory={memory} onMemory={setMemory} disabled={busy !== null} />
+        <Access words={words} memory={memory} onMemory={setMemory} disabled={busy !== null} />
         <Actions
           error={error}
           cancel={{ label: busy === 'deny' ? 'Declining…' : 'Decline', onPress: () => { answer('deny'); }, disabled: busy !== null }}
-          main={{ label: busy === 'allow' ? 'Connecting…' : 'Connect', busy: busy === 'allow', disabled: agent === null || busy !== null, onPress: () => { answer('allow'); } }}
+          main={{ label: busy === 'allow' ? 'Connecting…' : 'Connect', busy: busy === 'allow', disabled: chosen === null || busy !== null, onPress: () => { answer('allow'); } }}
         />
       </Column>
     </FocusFrame>
@@ -100,26 +112,36 @@ function Refusal({ title, text }: { title: string; text: string }): ReactNode {
   );
 }
 
+function Failure({ title, error, retry }: { title: string; error: unknown; retry: () => unknown }): ReactNode {
+  return (
+    <FocusFrame title={TITLE} onClose={close}>
+      <ErrorState title={title} text={queryError(error, 'Metro did not answer.')} onRetry={retry} />
+    </FocusFrame>
+  );
+}
+
+function Waiting(): ReactNode {
+  return (
+    <FocusFrame title={TITLE} onClose={close}>
+      <RowsSkeleton rows={3} />
+    </FocusFrame>
+  );
+}
+
+function Choices({ grant, admin, self }: { grant: AppGrant; admin: boolean; self: boolean }): ReactNode {
+  const servers = useServersQuery();
+  if (!admin) return self ? <ConsentForm grant={grant} servers={[]} self /> : <Refusal title="Only an admin can connect an app" text="Ask an admin of your organization to sign in from the app, or to make an access key on the agent's page." />;
+  if (servers.error !== null) return <Failure title="Could not read the agents" error={servers.error} retry={servers.refetch} />;
+  if (servers.data === undefined) return <Waiting />;
+  if (servers.data.length === 0 && !self) return <Refusal title="No agent yet" text="Add an agent first, then connect the app again." />;
+  return <ConsentForm grant={grant} servers={servers.data} self={self} />;
+}
+
 export function AppConnectPage({ grant }: { grant: string }): ReactNode {
   const request = useQuery({ queryKey: ['app-grant', grant], queryFn: () => fetchAppGrant(grant), retry: false, staleTime: Infinity });
-  const servers = useServersQuery();
+  const access = useOwnAccessQuery();
   if (request.error !== null) return <Refusal title="This sign-in is no longer open" text={queryError(request.error, 'Start again from the app.')} />;
-  if (activeAccount()?.role !== 'admin') return <Refusal title="Only an admin can connect an app" text="Ask an admin of your organization to sign in from the app, or to make an access key on the agent's page." />;
-  if (servers.error !== null) {
-    return (
-      <FocusFrame title={TITLE} onClose={close}>
-        <ErrorState title="Could not read the agents" text={queryError(servers.error, 'Metro did not answer.')} onRetry={servers.refetch} />
-      </FocusFrame>
-    );
-  }
-  const list = servers.data;
-  if (request.data === undefined || list === undefined) {
-    return (
-      <FocusFrame title={TITLE} onClose={close}>
-        <RowsSkeleton rows={3} />
-      </FocusFrame>
-    );
-  }
-  if (list.length === 0) return <Refusal title="No agent yet" text="Add an agent first, then connect the app again." />;
-  return <ConsentForm grant={request.data} servers={list} />;
+  if (access.error !== null) return <Failure title="Could not read your access" error={access.error} retry={access.refetch} />;
+  if (request.data === undefined || access.data === undefined) return <Waiting />;
+  return <Choices grant={request.data} admin={activeAccount()?.role === 'admin'} self={access.data !== null} />;
 }

@@ -37,7 +37,7 @@ const unexpected = (): Error => new Error('Metro returned an unexpected response
 const base = (agent: string): string => `${builtInDaemon()}/api/agents/${encodeURIComponent(agent)}`;
 const time = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
-function keyOf(value: unknown): AgentKey | null {
+export function keyOf(value: unknown): AgentKey | null {
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.label !== 'string') return null;
   const createdAt = time(value.createdAt);
   if (createdAt === null) return null;
@@ -61,7 +61,7 @@ export async function fetchAgentKeys(agent: string): Promise<AgentKey[]> {
 export async function createAgentKey(agent: string, label: string, scopes: KeyScope[]): Promise<NewAgentKey> {
   const body = recordOf(await orgCall({ method: 'POST', base: base(agent), path: '/tokens', headers: JSON_HEADERS, body: JSON.stringify({ label: label.trim(), scopes }) }));
   const key = keyOf(body.token);
-  if (key === null || typeof body.key !== 'string' || !SECRET_RE.test(body.key)) throw unexpected();
+  if (key === null || !isKeySecret(body.key)) throw unexpected();
   return { key, secret: body.key };
 }
 
@@ -75,6 +75,8 @@ export async function setAgentKeyScopes(agent: string, id: string, scopes: KeySc
 export async function revokeAgentKey(agent: string, id: string): Promise<void> {
   await orgCall({ method: 'DELETE', base: base(agent), path: `/tokens/${encodeURIComponent(id)}` });
 }
+
+export const isKeySecret = (value: unknown): value is string => typeof value === 'string' && SECRET_RE.test(value);
 
 export const reachesMcp = (scopes: readonly KeyScope[]): boolean => scopes.includes('connectors') || scopes.includes('memory');
 
@@ -91,8 +93,7 @@ function remoteApprovalOf(raw: unknown): RemoteApproval | null {
   return approval === null ? null : { approval, connector: raw.connector, connectorName: filled(raw.connectorName), connectorUrl: filled(raw.connectorUrl) };
 }
 
-export async function fetchRemoteApprovals(agent: string): Promise<RemoteApproval[]> {
-  const body = await orgCall({ method: 'GET', base: base(agent), path: '/approvals' });
+export function toRemoteApprovals(body: unknown): RemoteApproval[] {
   if (!isRecord(body) || !Array.isArray(body.approvals)) throw unexpected();
   return body.approvals
     .flatMap((raw) => {
@@ -101,6 +102,8 @@ export async function fetchRemoteApprovals(agent: string): Promise<RemoteApprova
     })
     .sort((a, b) => b.approval.requestedAt.localeCompare(a.approval.requestedAt));
 }
+
+export const fetchRemoteApprovals = async (agent: string): Promise<RemoteApproval[]> => toRemoteApprovals(await orgCall({ method: 'GET', base: base(agent), path: '/approvals' }));
 
 export async function decideRemoteApproval(agent: string, id: string, decision: Decision): Promise<void> {
   await orgCall({ method: 'POST', base: base(agent), path: `/approvals/${encodeURIComponent(id)}`, headers: JSON_HEADERS, body: JSON.stringify({ decision }) });

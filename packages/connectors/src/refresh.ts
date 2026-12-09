@@ -1,6 +1,6 @@
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
 import { OAuthInvalidGrant, refreshTokens } from '@metro-labs/http/connector-oauth';
-import type { AssignedConnector, ConnectorDeliveryStore, DeliveryIdentity } from './db/connector-delivery.js';
+import type { AssignedConnector, ConnectorCaller, ConnectorDeliveryStore } from './db/connector-delivery.js';
 import type { ConnectorEdit, ConnectorRow } from './db/connectors.js';
 import { refreshImported } from './imported-refresh.js';
 import { credentialRevision, deliveryPolicy } from './revision.js';
@@ -73,7 +73,7 @@ function bounded(deps: RefreshDeps): RefreshDeps {
   return { ...deps, fetch: (url, init) => deps.fetch(url, { ...init, signal: init?.signal === undefined || init.signal === null ? deadline : AbortSignal.any([deadline, init.signal]) }) };
 }
 
-export async function refreshConnector(given: RefreshDeps, identity: DeliveryIdentity, connectorId: string, request?: RefreshRequest): Promise<Map<string, string>> {
+export async function refreshConnector(given: RefreshDeps, identity: ConnectorCaller, connectorId: string, request?: RefreshRequest): Promise<Map<string, string>> {
   const deps = bounded(given);
   const forced = request?.connectorId === connectorId ? request : undefined;
   const failed = new Map<string, string>();

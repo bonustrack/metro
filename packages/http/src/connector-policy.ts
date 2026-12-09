@@ -13,6 +13,7 @@ export interface ConnectorPolicy {
 export interface ConnectorPolicyLayers {
   organization: ConnectorPolicy;
   agent: ConnectorPolicy;
+  people?: readonly ConnectorPolicy[];
 }
 
 const RANK: Record<ConnectorDecision, number> = { allow: 0, ask: 1, deny: 2 };
@@ -46,6 +47,7 @@ function toolPolicyOf(value: unknown): Record<string, ConnectorDecision> {
 }
 
 export const strictest = (...values: (ConnectorDecision | undefined)[]): ConnectorDecision => values.reduce<ConnectorDecision>((held, next) => next !== undefined && RANK[next] > RANK[held] ? next : held, 'allow');
+const openest = (values: readonly ConnectorDecision[]): ConnectorDecision => values.reduce<ConnectorDecision>((held, next) => (RANK[next] < RANK[held] ? next : held), 'deny');
 const toolRule = (policy: ConnectorPolicy, name: string): ConnectorDecision | undefined => policy.tools !== undefined && Object.hasOwn(policy.tools, name) ? policy.tools[name] : undefined;
 const toolGroup = (groups: Record<string, ToolGroup>, name: string): ToolGroup => Object.hasOwn(groups, name) && groups[name] === 'read' ? 'read' : 'write';
 const access = (policy: ConnectorPolicy, name: string, group: ToolGroup): ConnectorDecision => toolRule(policy, name) ?? policy[group] ?? 'allow';
@@ -75,16 +77,31 @@ export function combineConnectorPolicies(global: ConnectorPolicy, assignment: Co
   return out;
 }
 
+export function openestConnectorPolicy(policies: readonly ConnectorPolicy[], groups: Record<string, ToolGroup>): ConnectorPolicy {
+  const out: ConnectorPolicy = { read: openest(policies.map((policy) => policy.read ?? 'allow')), write: openest(policies.map((policy) => policy.write ?? 'allow')) };
+  const names = new Set(policies.flatMap((policy) => Object.keys(policy.tools ?? {})));
+  if (names.size === 0) return out;
+  out.tools = {};
+  for (const name of names) out.tools[name] = openest(policies.map((policy) => access(policy, name, toolGroup(groups, name))));
+  return out;
+}
+
+const agentLayer = (layers: ConnectorPolicyLayers, groups: Record<string, ToolGroup>): ConnectorPolicy =>
+  layers.people === undefined ? layers.agent : combineConnectorPolicies(layers.agent, openestConnectorPolicy(layers.people, groups), groups);
+
 export function effectiveConnectorPolicy(row: { policy: ConnectorPolicy; policyLayers?: ConnectorPolicyLayers }, groups: Record<string, ToolGroup>): ConnectorPolicy {
   const layers = row.policyLayers;
-  return layers === undefined ? connectorPolicyOf(row.policy) : combineConnectorPolicies(layers.organization, layers.agent, groups);
+  return layers === undefined ? connectorPolicyOf(row.policy) : combineConnectorPolicies(layers.organization, agentLayer(layers, groups), groups);
+}
+
+function layerDecision(layers: ConnectorPolicyLayers, name: string | null, group: ToolGroup): ConnectorDecision {
+  const of = (policy: ConnectorPolicy): ConnectorDecision => (name === null ? (policy[group] ?? 'allow') : access(policy, name, group));
+  const people = layers.people === undefined ? [] : [openest(layers.people.map(of))];
+  return strictest(of(layers.organization), of(layers.agent), ...people);
 }
 
 export function connectorPoliciesBlocked(layers: ConnectorPolicyLayers): boolean {
-  const policies = [layers.organization, layers.agent];
+  const policies = [layers.organization, layers.agent, ...(layers.people ?? [])];
   const names = new Set(policies.flatMap((policy) => Object.keys(policy.tools ?? {})));
-  return (['read', 'write'] as const).every((group) =>
-    strictest(...policies.map((policy) => policy[group])) === 'deny' &&
-    [...names].every((name) => strictest(...policies.map((policy) => access(policy, name, group))) === 'deny'),
-  );
+  return (['read', 'write'] as const).every((group) => layerDecision(layers, null, group) === 'deny' && [...names].every((name) => layerDecision(layers, name, group) === 'deny'));
 }

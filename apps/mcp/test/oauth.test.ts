@@ -3,8 +3,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { approveGrant, denyGrant, GRANT_CODE_MS, GRANT_REQUEST_MS, GRANTS_OPEN_MAX, pendingGrant, type GrantScope } from '@metro-labs/connectors/db/oauth-grants';
 import { oauthGrants } from '@metro-labs/connectors/db/schema';
-import { agents, agentTokens } from '@metro-labs/connectors/db/schema';
+import { agents, agentTokens, memberTokens } from '@metro-labs/connectors/db/schema';
 import { APP_URL, HOST, OWNER, PGLITE_START_MS, rpc, startApp, STRANGER, testDb, type TestApp, type TestDb } from './helpers.ts';
+import { PLAIN, SEATS, seedPeople } from './member-fixture.ts';
 
 const AGENT = 'agent000001';
 const ADMIN = 'user_01ADMIN';
@@ -235,5 +236,22 @@ describe('token', () => {
     const back = new URL(await denyGrant(held.db, id, now));
     expect(back.searchParams.get('error')).toBe('access_denied');
     await expect(approveGrant(held.db, { id, owner: OWNER, agent: AGENT, by: ADMIN, now, scopes: ['connectors'] })).rejects.toThrow('no longer open');
+  });
+});
+
+describe('a sign-in a member allowed for themselves', () => {
+  test('the code makes a key of that member with the scopes of the grant, never one of an agent', async () => {
+    await seedPeople(held.db);
+    const client = await clientId();
+    const { verifier, challenge } = pkce();
+    const id = grantIdOf(await authorize(authorizeParams(client, challenge)));
+    const code = new URL(await approveGrant(held.db, { id, owner: OWNER, membership: SEATS[PLAIN] ?? '', by: PLAIN, now, scopes: ['connectors', 'memory'] })).searchParams.get('code') ?? '';
+    const res = await token({ grant_type: 'authorization_code', code, client_id: client, code_verifier: verifier });
+    const body = (await res.json()) as Record<string, string>;
+    expect(body.scope).toBe('connectors memory');
+    expect(await held.db.$count(agentTokens)).toBe(0);
+    expect(await held.db.select({ membership: memberTokens.membership, label: memberTokens.label, scopes: memberTokens.scopes }).from(memberTokens)).toEqual([{ membership: SEATS[PLAIN] ?? '', label: 'Claude', scopes: ['connectors', 'memory'] }]);
+    const init = (await (await rpc(app, body.access_token ?? '', initialize)).json()) as { result: { instructions: string } };
+    expect(init.result.instructions).toContain('as the person this key belongs to');
   });
 });

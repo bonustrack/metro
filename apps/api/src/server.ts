@@ -5,6 +5,7 @@ import { handleModeRequest, type ModeInfo } from '@metro-labs/http/mode-api';
 import { filled } from '@metro-labs/http/user-token';
 import { handleAuthApiRequest } from './auth/routes.js';
 import { handleMembersApiRequest } from './auth/members.js';
+import { handleAccessApiRequest, type AccessApiDeps } from './access/api.js';
 import { handleAdminApiRequest, type AdminApiDeps } from './admin.js';
 import { announceStateKey, stateKeyFrom } from './auth/state-seal.js';
 import { metroDirectory } from './auth/directory.js';
@@ -269,6 +270,8 @@ const agentMemoryApi: AgentMemoryDeps = {
 
 const remoteAgentsApi: RemoteAgentsApiDeps = { keys, db: getDb, now: () => Date.now(), seal: () => connectorsSetup.key };
 
+const accessApi: AccessApiDeps = { keys, db: getDb, now: () => Date.now(), seal: () => connectorsSetup.key };
+
 const pushDevicesApi: PushDevicesDeps = { keys, db: getDb, now: () => Date.now() };
 
 const linkApi: ServerLinkDeps = {
@@ -297,6 +300,7 @@ const HANDLERS: ((req: IncomingMessage, res: ServerResponse) => boolean)[] = [
   (req, res) => handleIconRequest(req, res, icons),
   (req, res) => handleModeRequest(req, res, mode),
   (req, res) => handleAuthApiRequest(req, res, authApi),
+  (req, res) => handleAccessApiRequest(req, res, accessApi),
   (req, res) => handleMembersApiRequest(req, res, authApi),
   (req, res) => handleAdminApiRequest(req, res, adminApi),
   (req, res) => handleSizeApiRequest(req, res, sizeApi),

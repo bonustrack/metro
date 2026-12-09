@@ -1,16 +1,21 @@
 import { createHmac } from 'node:crypto';
-import { combineConnectorPolicies, connectorPoliciesBlocked, connectorPolicyOf, type ConnectorPolicy, type ConnectorPolicyLayers } from '@metro-labs/http/connector-policy';
+import { combineConnectorPolicies, connectorPoliciesBlocked, connectorPolicyOf, openestConnectorPolicy, type ConnectorPolicy, type ConnectorPolicyLayers } from '@metro-labs/http/connector-policy';
 import type { AssignedConnector } from './db/connector-delivery.js';
 import type { ConnectorRow } from './db/connectors.js';
+import { grantPolicyOf } from './db/member-access.js';
 
 export const credentialRevision = (key: Buffer, row: ConnectorRow): string => createHmac('sha256', key).update(JSON.stringify(['metro-connector-credential/v1', row.owner, row.id, row.auth, row.authGeneration, row.secret])).digest('base64url');
+
+const peopleOf = (row: AssignedConnector): Pick<ConnectorPolicyLayers, 'people'> => (row.grants === undefined ? {} : { people: row.grants.map(grantPolicyOf) });
 
 export function deliveryPolicy(row: AssignedConnector): { policy: ConnectorPolicy; policyLayers: ConnectorPolicyLayers; valid: boolean; blocked: boolean } {
   try {
     const global: unknown = row.connector.policy === null ? {} : JSON.parse(row.connector.policy);
     const assignment: unknown = row.assignmentPolicy === null ? {} : JSON.parse(row.assignmentPolicy);
-    const policyLayers = { organization: connectorPolicyOf(global), agent: connectorPolicyOf(assignment) };
-    return { policy: combineConnectorPolicies(policyLayers.organization, policyLayers.agent), policyLayers, valid: true, blocked: connectorPoliciesBlocked(policyLayers) };
+    const policyLayers: ConnectorPolicyLayers = { organization: connectorPolicyOf(global), agent: connectorPolicyOf(assignment), ...peopleOf(row) };
+    const agent = policyLayers.people === undefined ? policyLayers.agent : combineConnectorPolicies(policyLayers.agent, openestConnectorPolicy(policyLayers.people, {}));
+    const policy = combineConnectorPolicies(policyLayers.organization, agent);
+    return { policy, policyLayers, valid: true, blocked: connectorPoliciesBlocked(policyLayers) };
   } catch {
     const policy = { read: 'deny', write: 'deny' } as const;
     return { policy, policyLayers: { organization: policy, agent: policy }, valid: false, blocked: true };

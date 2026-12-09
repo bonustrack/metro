@@ -1,6 +1,8 @@
 import { newId } from '@metro-labs/core/ids';
 import type { Database } from '@metro-labs/connectors/db/database';
 import { CALL_NAME_MAX, recordCall, type CallKind } from '@metro-labs/connectors/db/mcp-calls';
+import { isMemberIdentity } from '@metro-labs/connectors/db/member-tokens';
+import type { McpIdentity } from './identity.js';
 import { quietWrites } from './quiet-writes.js';
 
 const KEY_MAX = 128;
@@ -18,14 +20,13 @@ interface CallRecord {
   kind?: CallKind;
 }
 
-interface CallAgent {
-  owner: string;
-  agent: string;
-}
+type Recorded = McpIdentity | { owner: string; agent: string };
 
 export interface CallRecorder {
-  record: (identity: CallAgent, call: CallRecord) => void;
+  record: (identity: Recorded, call: CallRecord) => void;
 }
+
+const callerOf = (identity: Recorded): { agent: string | null; userId: string | null } => (isMemberIdentity(identity) ? { agent: null, userId: identity.user } : { agent: identity.agent, userId: null });
 
 const clampMs = (ms: number): number => Math.min(MS_MAX, Math.max(0, Math.round(ms)));
 
@@ -37,7 +38,7 @@ export function callRecorder(db: () => Database): CallRecorder {
         await recordCall(db(), {
           id: newId(),
           owner: identity.owner,
-          agent: identity.agent,
+          ...callerOf(identity),
           connector: call.connector,
           connectorKey: call.connectorKey.slice(0, KEY_MAX),
           connectorName: call.connectorName?.slice(0, CALL_NAME_MAX) ?? null,

@@ -4,11 +4,12 @@ import { SKILL_FILE_TOOL, SKILL_TOOL, skillFileRequestOf, skillRequestOf } from 
 import { skillUseOf } from '@metro-labs/core/skill-use';
 import { skillTools, type McpServerTool, type SkillLabel } from '@metro-labs/http/mcp-server-tools';
 import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
-import type { DeliveryIdentity } from '@metro-labs/connectors/db/connector-delivery';
+import { isMemberIdentity } from '@metro-labs/connectors/db/member-tokens';
 import type { AgentSkill, FileRow } from '@metro-labs/connectors/db/skills';
 import { fileType, textOf } from '@metro-labs/connectors/skill-files';
 import type { BuiltinSkill } from './builtin-skills.js';
 import type { McpDeps } from './deps.js';
+import { callerTag, type McpIdentity } from './identity.js';
 import type { SkillDoc } from './skill-store.js';
 import { errorResult, textBlock, type ToolResult } from './tool-result.js';
 
@@ -37,13 +38,14 @@ async function listedSkills(deps: SkillDeps, owner: string, skills: readonly Age
 
 const labelOf = (skill: AgentSkill): SkillLabel => ({ name: skill.name, description: skill.description });
 
-async function heldSkills(deps: SkillDeps, identity: DeliveryIdentity, builtins: readonly BuiltinSkill[]): Promise<HeldSkills> {
-  return { own: await deps.skills.assigned(identity.owner, identity.agent), builtins };
+async function heldSkills(deps: SkillDeps, identity: McpIdentity, builtins: readonly BuiltinSkill[]): Promise<HeldSkills> {
+  const own = isMemberIdentity(identity) ? await deps.skills.shared(identity) : await deps.skills.assigned(identity.owner, identity.agent);
+  return { own, builtins };
 }
 
 const nothingHeld = (held: HeldSkills): boolean => held.own.length === 0 && held.builtins.length === 0;
 
-export async function agentSkillTools(deps: SkillDeps, identity: DeliveryIdentity, builtins: readonly BuiltinSkill[]): Promise<McpServerTool[]> {
+export async function agentSkillTools(deps: SkillDeps, identity: McpIdentity, builtins: readonly BuiltinSkill[]): Promise<McpServerTool[]> {
   const held = await heldSkills(deps, identity, builtins);
   if (nothingHeld(held)) return [];
   return skillTools((await listedSkills(deps, identity.owner, held.own)).map(labelOf), held.builtins.map(labelOf));
@@ -71,14 +73,16 @@ function skillText(skill: AgentSkill, doc: SkillDoc, given: string | undefined):
 
 const builtinText = (skill: BuiltinSkill, given: string | undefined): string => `Skill ${skill.name}, one of Metro's own skills, from metro.box.\n\n${withArguments(skill.body, given)}`;
 
-function recordUse(deps: SkillDeps, identity: DeliveryIdentity, skill: AgentSkill, params: Record<string, unknown>): void {
+const userOf = (identity: McpIdentity): { agent: string | null; user: string | null } => (isMemberIdentity(identity) ? { agent: null, user: identity.user } : { agent: identity.agent, user: null });
+
+function recordUse(deps: SkillDeps, identity: McpIdentity, skill: AgentSkill, params: Record<string, unknown>): void {
   const use = skillUseOf(params);
-  const key = isTokenIdentity(identity) ? identity.tokenId : null;
-  deps.skills.record({ owner: identity.owner, agent: identity.agent, skill, origin: key === null ? 'box' : 'key', token: key, thread: use.thread, by: use.by, at: deps.now() });
-  log.info({ agent: identity.agent, skill: skill.name, revision: skill.revision, by: use.by }, 'mcp: a skill was loaded');
+  const key = isMemberIdentity(identity) || isTokenIdentity(identity) ? identity.tokenId : null;
+  deps.skills.record({ owner: identity.owner, ...userOf(identity), skill, origin: key === null ? 'box' : 'key', token: key, thread: use.thread, by: use.by, at: deps.now() });
+  log.info({ ...callerTag(identity), skill: skill.name, revision: skill.revision, by: use.by }, 'mcp: a skill was loaded');
 }
 
-async function loadSkill(deps: SkillDeps, identity: DeliveryIdentity, held: HeldSkills, args: unknown, params: Record<string, unknown>): Promise<ToolResult> {
+async function loadSkill(deps: SkillDeps, identity: McpIdentity, held: HeldSkills, args: unknown, params: Record<string, unknown>): Promise<ToolResult> {
   let request;
   try { request = skillRequestOf(args); } catch (err) { return errorResult(errMsg(err)); }
   const builtin = held.builtins.find((skill) => skill.name === request.name);
@@ -95,7 +99,7 @@ async function loadSkill(deps: SkillDeps, identity: DeliveryIdentity, held: Held
 
 const fileUri = (skill: string, path: string): string => `skill://${encodeURIComponent(skill)}/${path.split('/').map(encodeURIComponent).join('/')}`;
 
-async function readSkillFile(deps: SkillDeps, identity: DeliveryIdentity, held: HeldSkills, args: unknown): Promise<ToolResult> {
+async function readSkillFile(deps: SkillDeps, identity: McpIdentity, held: HeldSkills, args: unknown): Promise<ToolResult> {
   let request;
   try { request = skillFileRequestOf(args); } catch (err) { return errorResult(errMsg(err)); }
   if (held.builtins.some((skill) => skill.name === request.name)) return errorResult(`The skill ${request.name} has no file ${request.path}. It is one of Metro's own skills and has no files besides its instructions.`);
@@ -111,7 +115,7 @@ async function readSkillFile(deps: SkillDeps, identity: DeliveryIdentity, held: 
   return { content: [{ type: 'resource', resource: { uri: fileUri(skill.name, file.path), mimeType: fileType(file.path), blob: bytes.toString('base64') } }] };
 }
 
-export async function runSkillTool(deps: SkillDeps, identity: DeliveryIdentity, name: string, params: Record<string, unknown>, builtins: readonly BuiltinSkill[]): Promise<ToolResult | null> {
+export async function runSkillTool(deps: SkillDeps, identity: McpIdentity, name: string, params: Record<string, unknown>, builtins: readonly BuiltinSkill[]): Promise<ToolResult | null> {
   const held = await heldSkills(deps, identity, builtins);
   if (nothingHeld(held)) return null;
   const args = params.arguments ?? {};

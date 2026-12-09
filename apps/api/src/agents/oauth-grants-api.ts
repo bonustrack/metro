@@ -6,6 +6,7 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
 import type { Session, KeySource } from '@metro-labs/http/user-token';
 import type { Database } from '@metro-labs/connectors/db/database';
+import { membershipOf } from '@metro-labs/connectors/db/member-tokens';
 import { approveGrant, denyGrant, GRANT_SCOPES, pendingGrant, type GrantScope, type OauthGrantRow } from '@metro-labs/connectors/db/oauth-grants';
 import { callerOf } from '../server-route.js';
 
@@ -46,10 +47,20 @@ function scopesOf(body: unknown): GrantScope[] {
 
 const grantView = (row: OauthGrantRow): GrantView => ({ id: row.id, client: row.clientName, returnTo: returnToOf(row.redirectUri), expiresAt: row.expiresAt });
 
-async function readGrant(deps: OauthGrantsDeps, id: string): Promise<{ grant: GrantView }> {
+async function readGrant(deps: OauthGrantsDeps, session: Session, id: string): Promise<{ grant: GrantView; admin: boolean }> {
   const row = await pendingGrant(deps.db(), id, deps.now());
   if (row === null) throw gone();
-  return { grant: grantView(row) };
+  return { grant: grantView(row), admin: session.role === 'admin' };
+}
+
+async function allowForSelf(deps: OauthGrantsDeps, session: Session, owner: string, id: string, body: unknown): Promise<{ redirect: string }> {
+  const scopes = scopesOf(body);
+  const db = deps.db();
+  const seat = await membershipOf(db, owner, session.userId);
+  if (seat === null) throw new ApiError('You are no longer a member of this organization.', 403);
+  const redirect = await approveGrant(db, { id, owner, membership: seat.id, by: session.userId, now: deps.now(), scopes });
+  log.info({ owner, membership: seat.id, grant: id, by: session.userId, scopes }, 'oauth: an app sign-in was approved for the person themselves');
+  return { redirect };
 }
 
 async function answerGrant(deps: OauthGrantsDeps, session: Session, owner: string, id: string, body: unknown): Promise<{ redirect: string }> {
@@ -60,6 +71,7 @@ async function answerGrant(deps: OauthGrantsDeps, session: Session, owner: strin
     return { redirect };
   }
   if (decision !== 'allow') throw new ApiError('decision must be allow or deny', 400);
+  if (isRecord(body) && body.self === true) return allowForSelf(deps, session, owner, id, body);
   if (session.role !== 'admin') throw new ApiError('Only an admin of the organization can connect an app to an agent.', 403);
   const agent = parseId(isRecord(body) && typeof body.agent === 'string' ? body.agent : '');
   if (agent === null) throw new ApiError('Choose the agent the app will use.', 400);
@@ -71,7 +83,7 @@ async function answerGrant(deps: OauthGrantsDeps, session: Session, owner: strin
 
 async function answer(req: IncomingMessage, deps: OauthGrantsDeps, id: string): Promise<unknown> {
   const { session, owner } = await callerOf(req, deps.keys);
-  if (req.method === 'GET') return readGrant(deps, id);
+  if (req.method === 'GET') return readGrant(deps, session, id);
   return answerGrant(deps, session, owner, id, await readJsonBody(req));
 }
 

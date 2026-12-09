@@ -41,7 +41,7 @@ const context = { agentId: 'agent000001', groups: [], tools: {} };
 const card = (extra, props = {}) => {
   texts = []; favicons = []; blocks = []; asked = []; toolsAsked = [];
   const approval = approvalsApi.approvalOf({ id: 'abcde', tool: 'notion.update_page', preview: '{"page_id":"p1"}', line: '', requestedAt: new Date().toISOString(), ...extra });
-  renderToStaticMarkup(createElement(ApprovalCardView, { approval, context, project: 'emma', ...props }));
+  renderToStaticMarkup(createElement(ApprovalCardView, { approval, context, details: { kind: 'approval', project: 'emma', id: approval.id }, ...props }));
   return texts;
 };
 `;

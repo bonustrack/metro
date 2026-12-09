@@ -17,7 +17,8 @@ export type QueuedPush = typeof pushOutbox.$inferSelect;
 
 export interface PushRequest {
   owner: string;
-  agent: string;
+  agent: string | null;
+  user?: string;
   approval: string;
   title: string;
   body: string;
@@ -40,13 +41,14 @@ export function pushAudience(stored: string | null): string[] | null {
 export async function queuePush(db: Database, push: PushRequest, now: number): Promise<boolean> {
   if (push.url.length > PUSH_URL_MAX) throw new Error('the notification link is too long');
   const row = { id: newId(), owner: push.owner, agent: push.agent, approval: push.approval, title: cut(push.title, PUSH_TEXT_MAX), body: cut(push.body, PUSH_TEXT_MAX), url: push.url, createdAt: now, nextAt: now };
+  if (push.agent === null && (push.user === undefined || push.audience === undefined)) throw new Error('a notification of a person names that person and who gets it');
   if (push.audience === undefined) {
     const inserted = await db.insert(everyMember).values(row).onConflictDoNothing().returning({ id: everyMember.id });
     return inserted.length > 0;
   }
   if (push.audience.length === 0) return false;
   const audience = JSON.stringify([...new Set(push.audience)].slice(0, CHAT_ASKERS_MAX));
-  const inserted = await db.insert(pushOutbox).values({ ...row, audience }).onConflictDoNothing().returning({ id: pushOutbox.id });
+  const inserted = await db.insert(pushOutbox).values({ ...row, audience, userId: push.user ?? null }).onConflictDoNothing().returning({ id: pushOutbox.id });
   return inserted.length > 0;
 }
 

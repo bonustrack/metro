@@ -1,7 +1,10 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, exists } from 'drizzle-orm';
 import { ApiError } from '@metro-labs/http/api-error';
 import { openBytes } from '../secrets.js';
 import type { Database } from './database.js';
+import { grantReaches, memberHeld } from './member-access.js';
+import type { MemberIdentity } from './member-tokens.js';
+import { itemGrants } from './role-schema.js';
 import { agents } from './schema.js';
 import { skillAgents, skillBlobs, skillFiles, skills } from './skill-schema.js';
 
@@ -26,6 +29,15 @@ export async function agentSkills(db: Database, owner: string, agent: string): P
     .innerJoin(skills, and(eq(skills.id, skillAgents.skill), eq(skills.owner, owner)))
     .innerJoin(agents, and(eq(agents.id, skillAgents.agent), eq(agents.owner, owner)))
     .where(eq(skillAgents.agent, agent))
+    .orderBy(asc(skills.name));
+}
+
+export async function memberSkills(db: Database, identity: MemberIdentity): Promise<AgentSkill[]> {
+  const granted = exists(db.select({ id: itemGrants.id }).from(itemGrants).where(and(eq(itemGrants.skill, skills.id), grantReaches(db, identity.owner, identity.membership))));
+  return db
+    .select({ id: skills.id, name: skills.name, description: skills.description, revision: skills.revision })
+    .from(skills)
+    .where(and(eq(skills.owner, identity.owner), memberHeld(db, identity), identity.admin ? undefined : granted))
     .orderBy(asc(skills.name));
 }
 

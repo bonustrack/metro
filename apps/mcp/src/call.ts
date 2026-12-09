@@ -1,16 +1,15 @@
 import { log } from '@metro-labs/core/log';
-import { failureText } from '@metro-labs/connectors/db/errors';
 import { validConnectorToolName } from '@metro-labs/http/connector-policy';
 import { approvalsMeta, splitMcpTool, type McpCall } from '@metro-labs/http/mcp-server-protocol';
 import { toolTitleOf, type RemoteTool } from '@metro-labs/http/connector-tools';
-import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
-import type { DeliveryIdentity } from '@metro-labs/connectors/db/connector-delivery';
+import { isMemberIdentity } from '@metro-labs/connectors/db/member-tokens';
+import { announceAsk, askApproval, askerToken, linkFor, redeemApproval } from './asks.js';
 import { agentConnectors, connectorsSentence, visibleConnectors, type AgentConnector } from './catalog.js';
 import { withCredential } from './credential.js';
 import type { McpDeps } from './deps.js';
 import { argsDigest } from '@metro-labs/http/args-digest';
-import { approvalLink } from '@metro-labs/http/approval-rules';
 import { CallError } from './errors.js';
+import { callerTag, type McpIdentity } from './identity.js';
 import { connectorListing, failureOf, groupsOf } from './listing.js';
 import { previewOf } from './preview.js';
 import { closestNames } from './search.js';
@@ -35,7 +34,7 @@ interface Target {
 
 interface CallContext {
   deps: McpDeps;
-  identity: DeliveryIdentity;
+  identity: McpIdentity;
   connectors: AgentConnector[];
   askers: string[] | null;
 }
@@ -43,6 +42,7 @@ interface CallContext {
 const AGAIN = (id: string): string => `call tool_call again with the same tool and arguments and "approval": "${id}". An approval works once, within 10 minutes of the answer.`;
 
 function needsApprovalText(name: string, id: string, place: ApprovalPlace, link: string): string {
+  if (place === 'self') return `${name} with these arguments needs the approval of the person this key belongs to first (approval ${id}). It waits on metro.box, where they approve it themselves (an admin can answer it too): ${link} Give them that link. Once it is approved, ${AGAIN(id)}`;
   const waits = `The owner must approve ${name} with these arguments first (approval ${id}). It waits on metro.box, where a member of the organization answers it: ${link}`;
   if (place !== 'session') return `${waits} Tell the person what is waiting and give them that link. Once it is approved, ${AGAIN(id)}`;
   return `${waits} Metro posts that link in the chat the request came from: do not post it there again, and send no message only to say it waits. Give the link only to someone outside that chat, or when no chat asked for the work. When you are told "Approved: ${name} (${id})", ${AGAIN(id)} Do not ask the owner to approve it in the terminal.`;
@@ -71,7 +71,7 @@ async function notFound(ctx: CallContext, wanted: string, reason: string, within
 async function targetOf(ctx: CallContext, call: McpCall): Promise<Target> {
   const split = splitMcpTool(call.tool);
   const connector = ctx.connectors.find((candidate) => candidate.key === split?.connector);
-  if (split === null || connector === undefined) throw await notFound(ctx, call.tool, `No connector named "${split?.connector ?? call.tool}" is assigned to this agent. ${connectorsSentence(ctx.connectors)}`);
+  if (split === null || connector === undefined) throw await notFound(ctx, call.tool, `No connector named "${split?.connector ?? call.tool}" is ${isMemberIdentity(ctx.identity) ? 'shared with you' : 'assigned to this agent'}. ${connectorsSentence(ctx.connectors, isMemberIdentity(ctx.identity))}`);
   if (!validConnectorToolName(split.tool)) throw await notFound(ctx, call.tool, `${connector.key} has no tool named ${split.tool}.`, connector);
   return { connector, tool: split.tool, name: call.tool };
 }
@@ -91,40 +91,23 @@ async function groupsFor(ctx: CallContext, target: Target): Promise<Record<strin
 }
 
 function announce(ctx: CallContext, target: Target, id: string): void {
-  if (ctx.askers?.length === 0) {
-    log.info({ agent: ctx.identity.agent, approval: id }, 'push: a chat asked for this approval but Metro could not tell who, so no phone is notified');
-    return;
-  }
-  const tell = async (): Promise<void> => {
+  announceAsk(ctx.deps, ctx.identity, id, async () => {
     const { tools } = await connectorListing(ctx.deps, ctx.identity, target.connector, { waitMs: 0 });
     const known = tools.find((tool) => tool.name === target.tool);
-    const title = known === undefined || known.title === '' ? toolTitleOf(target.tool) : known.title;
-    await ctx.deps.push.asked({ id, owner: ctx.identity.owner, agent: ctx.identity.agent, tool: title, connector: target.connector.name, ...(ctx.askers === null ? {} : { audience: ctx.askers }) });
-  };
-  tell().catch((err: unknown) => {
-    log.warn({ agent: ctx.identity.agent, approval: id, err: failureText(err) }, 'push: approval notification not queued');
-  });
-}
-
-export async function linkFor(deps: McpDeps, identity: DeliveryIdentity, id: string): Promise<string> {
-  const names = await deps.names(identity.owner, identity.agent).catch((err: unknown) => {
-    log.warn({ agent: identity.agent, err: failureText(err) }, 'mcp: the slugs could not be read, so the approval link names the ids');
-    return null;
-  });
-  return approvalLink(deps.oauth.appUrl, { owner: identity.owner, agent: identity.agent, ownerSlug: names?.organizationSlug, agentSlug: names?.agentSlug }, id);
+    return { tool: known === undefined || known.title === '' ? toolTitleOf(target.tool) : known.title, connector: target.connector.name };
+  }, ctx.askers);
 }
 
 async function approved(ctx: CallContext, target: Target, call: McpCall): Promise<void> {
   const { deps, identity } = ctx;
-  const request = { connector: target.connector.id, tool: target.tool, digest: argsDigest(call.arguments), preview: previewOf(call.arguments), ...(isTokenIdentity(identity) ? { token: identity.tokenId } : {}) };
+  const request = { connector: target.connector.id, tool: target.tool, digest: argsDigest(call.arguments), preview: previewOf(call.arguments), ...askerToken(identity) };
   const now = deps.now();
   if (call.approval !== undefined) {
-    const redeemed = await deps.approvals.redeem(identity, call.approval, request, now);
+    const redeemed = await redeemApproval(deps, identity, call.approval, request, now);
     if (redeemed === 'used') return;
     if (redeemed === 'denied') throw new CallError('denied', `The owner denied this call (approval ${call.approval}). Do not repeat it.`);
   }
-  const { id, created } = await deps.approvals.request(identity, request, now);
-  deps.waiters.notify(identity.agent);
+  const { id, created } = await askApproval(deps, identity, request, now);
   if (created) announce(ctx, target, id);
   throw new CallError('needs_approval', needsApprovalText(target.name, id, approvalPlace(identity), await linkFor(deps, identity, id)), id);
 }
@@ -163,12 +146,12 @@ async function runCall(ctx: CallContext, call: McpCall, index: number): Promise<
     result = { blocks: [textBlock(`${failure.code}: ${failure.message}`)], failed: true, outcome: failure.code, ...(failure.approval === undefined ? {} : { approval: failure.approval }) };
   }
   const ended = ctx.deps.now();
-  log.info({ agent: ctx.identity.agent, connector: target?.connector.id ?? null, tool: target?.tool ?? call.tool, outcome: result.outcome, ms: ended - started }, 'mcp: call');
+  log.info({ ...callerTag(ctx.identity), connector: target?.connector.id ?? null, tool: target?.tool ?? call.tool, outcome: result.outcome, ms: ended - started }, 'mcp: call');
   remember(ctx, call, result.outcome, started, ended);
   return { ...result, blocks: [header, ...result.blocks] };
 }
 
-export async function callTools(deps: McpDeps, identity: DeliveryIdentity, calls: McpCall[], askers: string[] | null): Promise<ToolResult> {
+export async function callTools(deps: McpDeps, identity: McpIdentity, calls: McpCall[], askers: string[] | null): Promise<ToolResult> {
   const ctx: CallContext = { deps, identity, connectors: await agentConnectors(deps, identity), askers };
   const outcomes = await Promise.all(calls.map((call, i) => runCall(ctx, call, i + 1)));
   const content = outcomes.flatMap((outcome) => outcome.blocks);

@@ -3,7 +3,8 @@ import { SKILL_MD, skillDocument } from '@metro-labs/core/skill-check';
 import type { SkillThread, SkillUseBy } from '@metro-labs/core/skill-use';
 import type { Database } from '@metro-labs/connectors/db/database';
 import { recordSkillUse } from '@metro-labs/connectors/db/skill-uses';
-import { agentSkills, openSkillBlob, revisionFiles, type AgentSkill, type FileRow } from '@metro-labs/connectors/db/skills';
+import type { MemberIdentity } from '@metro-labs/connectors/db/member-tokens';
+import { agentSkills, memberSkills, openSkillBlob, revisionFiles, type AgentSkill, type FileRow } from '@metro-labs/connectors/db/skills';
 import { textOf } from '@metro-labs/connectors/skill-files';
 import { quietWrites } from './quiet-writes.js';
 
@@ -15,7 +16,8 @@ export interface SkillDoc {
 
 export interface SkillUse {
   owner: string;
-  agent: string;
+  agent: string | null;
+  user: string | null;
   skill: AgentSkill;
   origin: 'box' | 'key';
   token: string | null;
@@ -41,6 +43,10 @@ export class SkillStore {
     return agentSkills(this.db(), owner, agent);
   }
 
+  shared(identity: MemberIdentity): Promise<AgentSkill[]> {
+    return memberSkills(this.db(), identity);
+  }
+
   open(owner: string, sha256: string): Promise<Buffer> {
     return openSkillBlob(this.db(), this.key, owner, sha256);
   }
@@ -64,6 +70,7 @@ export class SkillStore {
         id: newId(),
         owner: use.owner,
         agent: use.agent,
+        userId: use.user,
         skill: use.skill.id,
         skillName: use.skill.name,
         revision: use.skill.revision,

@@ -1,7 +1,8 @@
 import { splitMcpTool, type McpFindRequest } from '@metro-labs/http/mcp-server-protocol';
-import type { DeliveryIdentity } from '@metro-labs/connectors/db/connector-delivery';
+import { isMemberIdentity } from '@metro-labs/connectors/db/member-tokens';
 import { agentConnectors, connectorsSentence, labelsOf, visibleConnectors, type AgentConnector } from './catalog.js';
 import type { McpDeps } from './deps.js';
+import type { McpIdentity } from './identity.js';
 import { connectorListing, groupsOf, type ConnectorListing } from './listing.js';
 import { functionsText, searchTools, selectedNames, type SearchTool } from './search.js';
 import { textBlock, type ToolResult } from './tool-result.js';
@@ -19,7 +20,7 @@ function wanted(connectors: AgentConnector[], query: string): AgentConnector[] {
   return connectors.filter((connector) => keys.has(connector.key));
 }
 
-const listingOf = async (deps: McpDeps, identity: DeliveryIdentity, connector: AgentConnector): Promise<Listing> => ({ connector, ...(await connectorListing(deps, identity, connector)) });
+const listingOf = async (deps: McpDeps, identity: McpIdentity, connector: AgentConnector): Promise<Listing> => ({ connector, ...(await connectorListing(deps, identity, connector)) });
 
 function searchable(listing: Listing): SearchTool[] {
   const groups = groupsOf(listing.tools);
@@ -31,10 +32,10 @@ function searchable(listing: Listing): SearchTool[] {
 
 const BROADER = ' Try a broader query with fewer words, or "select:<connector>.<tool>" with an exact name.';
 
-function noMatch(query: string, connectors: AgentConnector[], listings: Listing[]): string {
+function noMatch(query: string, connectors: AgentConnector[], listings: Listing[], person: boolean): string {
   const failures = listings.filter((listing) => listing.status !== 'ok' && listing.error !== undefined).map((listing) => `${listing.connector.key}: ${listing.error ?? ''}`);
   const hint = visibleConnectors(connectors).length === 0 ? '' : BROADER;
-  return [`No tool matched "${query}". ${connectorsSentence(connectors)}${hint}`, ...failures].join('\n');
+  return [`No tool matched "${query}". ${connectorsSentence(connectors, person)}${hint}`, ...failures].join('\n');
 }
 
 const callFooter = (found: SearchTool[]): string => `Call these with tool_call: {"calls":[{"tool":"${found[0]?.name ?? '<name>'}","arguments":{…}}]}`;
@@ -53,12 +54,12 @@ function structured(connectors: AgentConnector[], listings: Listing[], found: Se
   };
 }
 
-export async function findTools(deps: McpDeps, identity: DeliveryIdentity, request: McpFindRequest): Promise<ToolResult> {
+export async function findTools(deps: McpDeps, identity: McpIdentity, request: McpFindRequest): Promise<ToolResult> {
   const connectors = visibleConnectors(await agentConnectors(deps, identity));
   await deps.toolLists.preload(connectors.map((connector) => connector.id));
   const listings = await Promise.all(wanted(connectors, request.query).map((connector) => listingOf(deps, identity, connector)));
   const found = searchTools(listings.flatMap(searchable), request.query, request.max_results);
-  const note = found.length === 0 ? noMatch(request.query, connectors, listings) : callFooter(found);
+  const note = found.length === 0 ? noMatch(request.query, connectors, listings, isMemberIdentity(identity)) : callFooter(found);
   const text = found.length === 0 ? note : `${functionsText(found)}\n${note}`;
   return { content: [textBlock(text)], structuredContent: structured(connectors, listings, found, note) };
 }
