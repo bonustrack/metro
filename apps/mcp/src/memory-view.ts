@@ -12,12 +12,14 @@ export interface MemoryScope {
   memory: MemoryService;
   owner: string;
   agent: string | null;
+  user: string | null;
   space: MemorySpace;
   root: string;
 }
 
 export function countRead(scope: MemoryScope, note: string): void {
   if (scope.agent !== null) scope.memory.counts.note(scope.owner, scope.agent, note);
+  else if (scope.user !== null) scope.memory.counts.personNote(scope.owner, scope.user, note);
 }
 
 export interface OpenNote {

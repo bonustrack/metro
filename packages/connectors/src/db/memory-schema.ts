@@ -87,11 +87,12 @@ export const memoryReads = pgTable(
   'memory_reads',
   {
     owner: text('owner').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
-    agent: text('agent').notNull().references(() => agents.id, { onDelete: 'cascade' }),
+    agent: text('agent').references(() => agents.id, { onDelete: 'cascade' }),
+    userId: text('user_id'),
     note: text('note').notNull(),
     day: text('day').notNull(),
     reads: integer('reads').notNull(),
     lastAt: bigint('last_at', { mode: 'number' }).notNull(),
   },
-  (t) => [primaryKey({ columns: [t.agent, t.note, t.day] })],
+  (t) => [uniqueIndex('memory_reads_agent_idx').on(t.agent, t.note, t.day), uniqueIndex('memory_reads_user_idx').on(t.userId, t.note, t.day)],
 );

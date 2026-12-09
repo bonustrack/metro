@@ -134,7 +134,8 @@ anything else is Write. mcp.metro.box reads the policies from the database on ev
 The daemon applies no station policy to the two tools.
 
 - **Block**: hidden from `tool_search`; `tool_call` answers
-  `Blocked by the owner's policy for <connector> (<tool>).`
+  `Blocked by the owner's policy for <connector> (<tool>).` (a member key reads `your
+  organization's policy`, see Member keys).
 - **Ask**: the first call answers `needs_approval` with a 5-letter id, the link
   `https://metro.box/#/<org slug>/<agent slug>/approvals/<id>` (ids where a slug is unknown,
   `agentNames` in `@metro-labs/connectors/db/agent-names`) and a sentence for the agent. For
@@ -320,8 +321,9 @@ Metro as yourself) reaches mcp.metro.box as that person, never as an agent:
   in `@metro-labs/http/connector-policy`). Collections merge the same way.
 - **Memory**: the shared collections only, at `/memories/collections/<slug>/` (an agent's
   own collection included when shared); `/memories` lists them and anything else under
-  `/memories` is refused. Writes are recorded as `kind` `person` by the user; reads are not
-  counted (`memory_reads` is keyed by agent).
+  `/memories` is refused. Writes are recorded as `kind` `person` by the user; each `view` is
+  counted in `memory_reads` with the person's `user_id` and no agent (since `0054`,
+  2026-12-10).
 - **Ask**: an `mcp_approvals` row with `user_id` (agent null, `origin` `key`, the key's id),
   answered on api.metro.box by that member or an admin (`/api/access/approvals`, decision 5),
   linked as `https://metro.box/#/<org slug>/access/approvals/<id>`; once allowed, the same
@@ -329,6 +331,16 @@ Metro as yourself) reaches mcp.metro.box as that person, never as an agent:
   person only.
 - **Logs**: `mcp_calls` and `skill_uses` rows carry `user_id` (agent null) and the person's
   name, else email, in `agent_name`.
+- **Words** (2026-12-10): nothing Metro writes for a member key names an owner. The
+  instructions, every tool description and schema and every answer speak to the person
+  ("shared with you", "your organization"): `tool_search` ends "Tools your organization blocked
+  are never returned.", a blocked call answers `Blocked by your organization's policy for
+  <connector> (<tool>).` (`memory`: `Error: blocked by your organization's policy: you may not
+  …`), a denied one `You or an admin of your organization denied this call (approval <id>).`,
+  a request past the 50 waiting `50 approval requests are already waiting for you or an admin
+  of your organization.`, and the `approval` property reads "a call you or an admin of your
+  organization approved". What others wrote (a skill's own text, a note, a connector's answers)
+  is passed as written. Agents and access keys keep their words.
 
 ## What an agent does in a member's chat (2026-12-09, step 5 of `docs/ROLES-AND-ACCESS.md`)
 

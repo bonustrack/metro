@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { APPROVAL_PROPERTY } from '../src/approval-rules.ts';
 import { mcpCallsOf, TOOL_CALL_EXAMPLE } from '../src/mcp-server-protocol.ts';
-import { connectorLabel, mcpServerTools, toolSearchDescription, type ConnectorLabel } from '../src/mcp-server-tools.ts';
+import { connectorLabel, mcpServerTools, memoryTool, toolSearchDescription, type ConnectorLabel } from '../src/mcp-server-tools.ts';
 
 const named = (...keys: string[]): ConnectorLabel[] => keys.map((key) => ({ key, name: key }));
 const TOOL_CALL_DESCRIPTION = mcpServerTools(null, 'session')[1]?.description ?? '';
@@ -53,6 +54,33 @@ describe('the two connector tools every agent sees', () => {
     for (const text of [page, owner, TOOL_CALL_DESCRIPTION]) expect(text).not.toContain('asked in chat');
     for (const text of [page, owner, TOOL_CALL_DESCRIPTION]) expect(text.length).toBeLessThan(1800);
     expect(mcpServerTools(named('notion'))[1]?.description).toBe(TOOL_CALL_DESCRIPTION);
+  });
+
+  test("a person's own key reads words for a person, and agents keep theirs", () => {
+    const [search, call] = mcpServerTools(named('notion'), 'self');
+    expect(search?.description).toStartWith('Search the tools of every connector your organization shares with you:');
+    expect(search?.description).toContain('The connectors shared with you: notion.');
+    expect(toolSearchDescription([], true)).toContain('No connector is shared with you yet.');
+    expect(call?.description).toContain('- needs_approval: it runs with your own access, so it waits for your approval on metro.box');
+    for (const text of [search?.description ?? '', call?.description ?? '']) expect(text).not.toContain('this agent');
+    expect(toolSearchDescription(named('notion'))).toBe(mcpServerTools(named('notion'), 'page')[0]?.description ?? '');
+  });
+
+  test("nothing in a person's tool definitions names an owner, and agents keep every word", () => {
+    const person = mcpServerTools(named('notion'), 'self');
+    const [search, call] = person;
+    expect(search?.description).toEndWith('pass it exactly as "tool" to tool_call. Tools your organization blocked are never returned.');
+    expect(call?.description).toContain('- denied or blocked: you or an admin of your organization refused this call, or your organization blocked it. Do not retry it.');
+    expect(call?.description).toContain('- signin: the connector must be signed in again. An admin of your organization does it on the Connectors page on metro.box.');
+    const approval = { ...APPROVAL_PROPERTY, description: 'The 5-letter approval id, only when repeating a call you or an admin of your organization approved.' };
+    for (const schema of [call?.inputSchema, memoryTool(true).inputSchema]) expect(JSON.stringify(schema)).toContain(JSON.stringify(approval));
+    for (const text of [JSON.stringify(person), JSON.stringify(memoryTool(true))]) expect(text).not.toMatch(/owner/i);
+    for (const tool of person) expect(tool.description.length).toBeLessThan(1800);
+    for (const place of ['session', 'page', 'owner'] as const) {
+      const agent = JSON.stringify(mcpServerTools(named('notion'), place));
+      for (const line of ['Tools the owner blocked are never returned.', '- denied or blocked: the owner refused or blocked this call. Do not retry it.', "- signin: the connector must be signed in again. Tell the owner to do it on the organization's Connectors page on metro.box.", JSON.stringify(APPROVAL_PROPERTY)]) expect(agent).toContain(line);
+    }
+    expect(JSON.stringify(memoryTool().inputSchema)).toContain(JSON.stringify(APPROVAL_PROPERTY));
   });
 
   test('a malformed tool_call answers with the expected shape', () => {

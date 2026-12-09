@@ -60,17 +60,21 @@ describe('memory for a member key', () => {
     expect(await refused(app, plain, { command: 'view', path: '/memories/collections/clients/MEMORY.md' })).toContain('is not a collection');
   });
 
-  test('a write is recorded as that person, a grant that blocks writes refuses, and reads are not counted', async () => {
+  test('a write is recorded as that person, a grant that blocks writes refuses, and each view is counted for that person', async () => {
     await ok(app, plain, { command: 'create', path: '/memories/collections/handbook/MEMORY.md', file_text: 'Rules\n' });
     const [version] = await revisions(held.db);
     expect(version).toMatchObject({ kind: 'person', createdBy: PLAIN, agent: null, origin: null, token: null });
-    expect(await refused(app, plain, { command: 'create', path: '/memories/collections/notes/a.md', file_text: 'x' })).toContain('blocked by the owner\'s policy: you may not create notes');
+    expect(await refused(app, plain, { command: 'create', path: '/memories/collections/notes/a.md', file_text: 'x' })).toContain("blocked by your organization's policy: you may not create notes");
     expect(await ok(app, plain, { command: 'view', path: '/memories/collections/handbook/MEMORY.md' })).toContain('Rules');
     const search = text(await memory(app, plain, { command: 'search', query: 'Rules' }));
     expect(search).toContain('/memories/collections/handbook/MEMORY.md');
     app.deps.memory.counts.flush();
-    await Bun.sleep(50);
-    expect(await held.db.$count(memoryReads)).toBe(0);
+    let counted: (typeof memoryReads.$inferSelect)[] = [];
+    for (let i = 0; i < 100 && counted.length === 0; i += 1) {
+      await Bun.sleep(10);
+      counted = await held.db.select().from(memoryReads);
+    }
+    expect(counted).toEqual([expect.objectContaining({ owner: OWNER, agent: null, userId: PLAIN, reads: 1 })]);
   });
 
   test('an admin reaches every collection without a grant', async () => {

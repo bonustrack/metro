@@ -1,6 +1,7 @@
 import {
   liveNotesPerAgent,
   memoryAgentsOf,
+  memoryReadsByPeople,
   memoryReadsPerAgent,
   memoryReadsPerDay,
   memoryWritesPerAgent,
@@ -11,6 +12,7 @@ import {
   type AgentWrites,
   type MemoryAgentRow,
   type MostReadNote,
+  type PeopleReads,
 } from '@metro-labs/connectors/db/memory-usage';
 import { sealKey, type MemoryDeps } from '@metro-labs/connectors/memory-model';
 import { memoryKeys, openPath } from '@metro-labs/connectors/memory-seal';
@@ -57,6 +59,7 @@ export interface OrgMemoryUsage {
   bytes: number;
   perDay: DayUsage[];
   agents: AgentUsage[];
+  people: PeopleReads;
   mostRead: ReadNote[];
 }
 
@@ -103,7 +106,7 @@ export async function orgMemoryUsage(deps: MemoryDeps, caller: Caller, rawDays: 
   const stores = shownIds(access, access.stores);
   const window = usageWindow(caller.owner, rawDays, deps.now());
   const range = { ...window.range, ...(stores === undefined ? {} : { stores }) };
-  const [shown, live, reads, writes, readDays, writeDays, top] = await Promise.all([
+  const [shown, live, reads, writes, readDays, writeDays, top, people] = await Promise.all([
     memoryAgentsOf(db, caller.owner),
     liveNotesPerAgent(db, caller.owner, deps.now()),
     memoryReadsPerAgent(db, range),
@@ -111,6 +114,7 @@ export async function orgMemoryUsage(deps: MemoryDeps, caller: Caller, rawDays: 
     memoryReadsPerDay(db, range),
     memoryWritesPerDay(db, range),
     mostReadNotes(db, range, MOST_READ),
+    memoryReadsByPeople(db, range),
   ]);
   const agents = shown.filter((agent) => mayStore(access, agent.id));
   const loads = live.filter((load) => mayStore(access, load.agent));
@@ -128,6 +132,7 @@ export async function orgMemoryUsage(deps: MemoryDeps, caller: Caller, rawDays: 
     bytes: loads.reduce((total, load) => total + load.bytes, 0),
     perDay,
     agents: rows,
+    people,
     mostRead: openedPaths(deps, caller.owner, top),
   };
 }

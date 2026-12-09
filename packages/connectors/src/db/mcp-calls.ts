@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { Database } from './database.js';
 import { agents, connectors, mcpCalls } from './schema.js';
 import { callerName } from './member-names.js';
@@ -25,8 +25,10 @@ export interface CallFilter {
   since?: number;
   before?: CallCursor;
   agent?: string;
+  people?: boolean;
   connector?: string;
   connectors?: readonly string[];
+  viewer?: string;
 }
 
 export interface CallView {
@@ -68,8 +70,10 @@ async function recentCalls(db: Database, owner: string, filter: CallFilter): Pro
     filter.since === undefined ? undefined : gte(mcpCalls.at, filter.since),
     beforeOf(filter.before),
     filter.agent === undefined ? undefined : eq(mcpCalls.agent, filter.agent),
+    filter.people === true ? isNotNull(mcpCalls.userId) : undefined,
     filter.connector === undefined ? undefined : sql`${connectorGroup} = ${filter.connector}`,
     filter.connectors === undefined ? undefined : inArray(mcpCalls.connector, [...filter.connectors]),
+    filter.viewer === undefined ? undefined : or(isNull(mcpCalls.userId), eq(mcpCalls.userId, filter.viewer)),
   );
   return db
     .select({

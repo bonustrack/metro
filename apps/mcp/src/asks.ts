@@ -1,5 +1,6 @@
 import { log } from '@metro-labs/core/log';
-import { approvalLink, memberApprovalLink } from '@metro-labs/http/approval-rules';
+import { ApiError } from '@metro-labs/http/api-error';
+import { APPROVAL_PENDING_MAX, approvalLink, memberApprovalLink, TOO_MANY_PENDING } from '@metro-labs/http/approval-rules';
 import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
 import type { GrantItem } from '@metro-labs/connectors/db/asker-access';
 import { failureText } from '@metro-labs/connectors/db/errors';
@@ -18,8 +19,23 @@ export const askerToken = (identity: McpIdentity): { token?: string } => (isMemb
 const approvalOwner = (identity: McpIdentity): { owner: string; agent: string } | { owner: string; user: string } =>
   isMemberIdentity(identity) ? { owner: identity.owner, user: identity.user } : { owner: identity.owner, agent: identity.agent };
 
+const PERSON_TOO_MANY = `${String(APPROVAL_PENDING_MAX)} approval requests are already waiting for you or an admin of your organization. Wait for answers before asking again.`;
+
+export const deniedText = (identity: McpIdentity, id: string): string =>
+  `${isMemberIdentity(identity) ? 'You or an admin of your organization' : 'The owner'} denied this call (approval ${id}). Do not repeat it.`;
+
+export const policyWords = (identity: McpIdentity): string => (isMemberIdentity(identity) ? "your organization's policy" : "the owner's policy");
+
+async function requested(deps: McpDeps, identity: McpIdentity, request: ApprovalRequest, now: number): Promise<RequestedApproval> {
+  try {
+    return await deps.approvals.request(approvalOwner(identity), request, now);
+  } catch (err) {
+    throw isMemberIdentity(identity) && err instanceof ApiError && err.message === TOO_MANY_PENDING ? new ApiError(PERSON_TOO_MANY, err.status) : err;
+  }
+}
+
 export async function askApproval(deps: McpDeps, identity: McpIdentity, request: ApprovalRequest, now: number): Promise<RequestedApproval> {
-  const asked = await deps.approvals.request(approvalOwner(identity), request, now);
+  const asked = await requested(deps, identity, request, now);
   if (!isMemberIdentity(identity) && !asked.created) deps.waiters.notify(identity.agent);
   return asked;
 }

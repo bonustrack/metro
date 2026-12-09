@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { Database } from './database.js';
 import { connectors, mcpCalls } from './schema.js';
 
@@ -15,8 +15,10 @@ export interface StatsScope {
   to: number;
   bucketMs: number;
   agent?: string;
+  people?: boolean;
   connector?: string;
   connectors?: readonly string[];
+  viewer?: string;
 }
 
 interface SlotCount {
@@ -72,8 +74,10 @@ function scopeOf(scope: StatsScope): SQL | undefined {
     gte(mcpCalls.at, scope.from),
     lt(mcpCalls.at, scope.to),
     scope.agent === undefined ? undefined : eq(mcpCalls.agent, scope.agent),
+    scope.people === true ? isNotNull(mcpCalls.userId) : undefined,
     scope.connector === undefined ? undefined : sql`${connectorGroup} = ${scope.connector}`,
     scope.connectors === undefined ? undefined : inArray(mcpCalls.connector, [...scope.connectors]),
+    scope.viewer === undefined ? undefined : or(isNull(mcpCalls.userId), eq(mcpCalls.userId, scope.viewer)),
   );
 }
 

@@ -49,11 +49,12 @@ async function heldSkills(deps: SkillDeps, identity: McpIdentity, builtins: read
 export async function agentSkillTools(deps: SkillDeps, identity: McpIdentity, builtins: readonly BuiltinSkill[]): Promise<McpServerTool[]> {
   const held = await heldSkills(deps, identity, builtins, null);
   if (held === null) return [];
-  return skillTools((await listedSkills(deps, identity.owner, held.own)).map(labelOf), held.builtins.map(labelOf));
+  return skillTools((await listedSkills(deps, identity.owner, held.own)).map(labelOf), held.builtins.map(labelOf), isMemberIdentity(identity));
 }
 
-async function unknownSkill(deps: SkillDeps, owner: string, held: HeldSkills, name: string): Promise<ToolResult> {
-  const names = [...held.builtins, ...(await listedSkills(deps, owner, held.own))].map((skill) => skill.name);
+async function unknownSkill(deps: SkillDeps, identity: McpIdentity, held: HeldSkills, name: string): Promise<ToolResult> {
+  const names = [...held.builtins, ...(await listedSkills(deps, identity.owner, held.own))].map((skill) => skill.name);
+  if (isMemberIdentity(identity)) return errorResult(`No skill named ${name} is shared with you. ${names.length === 0 ? 'No skill is shared with you yet.' : `The skills shared with you: ${names.join(', ')}.`}`);
   if (held.chat) return errorResult(`No skill named ${name} is available to this agent in this chat. ${names.length === 0 ? 'The people it answers here are not allowed any of its skills.' : `The skills it may use here: ${names.join(', ')}.`}`);
   const known = names.length === 0 ? 'No skill of this agent is listed for the model.' : `Its skills: ${names.join(', ')}.`;
   return errorResult(`This agent has no skill named ${name}. ${known}`);
@@ -93,7 +94,7 @@ async function loadSkill(deps: SkillDeps, identity: McpIdentity, held: HeldSkill
     return { content: [textBlock(builtinText(builtin, request.arguments))] };
   }
   const skill = held.own.find((one) => one.name === request.name);
-  if (skill === undefined) return unknownSkill(deps, identity.owner, held, request.name);
+  if (skill === undefined) return unknownSkill(deps, identity, held, request.name);
   const doc = await deps.skills.doc(identity.owner, skill);
   recordUse(deps, identity, skill, params);
   return { content: [textBlock(skillText(skill, doc, request.arguments))] };
@@ -106,7 +107,7 @@ async function readSkillFile(deps: SkillDeps, identity: McpIdentity, held: HeldS
   try { request = skillFileRequestOf(args); } catch (err) { return errorResult(errMsg(err)); }
   if (held.builtins.some((skill) => skill.name === request.name)) return errorResult(`The skill ${request.name} has no file ${request.path}. It is one of Metro's own skills and has no files besides its instructions.`);
   const skill = held.own.find((one) => one.name === request.name);
-  if (skill === undefined) return unknownSkill(deps, identity.owner, held, request.name);
+  if (skill === undefined) return unknownSkill(deps, identity, held, request.name);
   if (request.revision !== undefined && request.revision !== skill.revision) return errorResult(`The skill ${skill.name} changed since it was loaded: revision ${String(request.revision)} was asked, it is now at revision ${String(skill.revision)}. Call ${SKILL_TOOL} {"name": "${skill.name}"} again, then read its files with the new revision.`);
   const doc = await deps.skills.doc(identity.owner, skill);
   const file = doc.files.find((one) => one.path === request.path);

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, lt, ne, sql, type Column, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type Column, type SQL } from 'drizzle-orm';
 import type { Database } from './database.js';
 import { memoryNotes, memoryReads, memoryRevisions } from './memory-schema.js';
 import { agents } from './schema.js';
@@ -63,6 +63,11 @@ export interface AgentWrites {
   lastWriteAt: number | null;
 }
 
+export interface PeopleReads {
+  reads: number;
+  lastReadAt: number | null;
+}
+
 export interface MostReadNote {
   agent: string;
   note: string;
@@ -79,7 +84,18 @@ const ofAgent = (column: Column, range: MemoryUsageRange): SQL | undefined => (r
 
 const ofStores = (column: Column, range: MemoryUsageRange): SQL | undefined => (range.stores === undefined ? undefined : inArray(column, [...range.stores]));
 
-const readsOf = (range: MemoryUsageRange): SQL | undefined => and(eq(memoryReads.owner, range.owner), ofAgent(memoryReads.agent, range), ofStores(memoryReads.agent, range));
+const notesIn = (condition: SQL | undefined): SQL => sql`${memoryReads.note} in (select ${memoryNotes.id} from ${memoryNotes} where ${condition ?? sql`true`})`;
+
+function readNotesOf(range: MemoryUsageRange): SQL | undefined {
+  if (range.agent !== undefined) return notesIn(and(eq(memoryNotes.owner, range.owner), eq(memoryNotes.store, range.agent)));
+  return range.stores === undefined ? undefined : notesIn(and(eq(memoryNotes.owner, range.owner), ofStores(memoryNotes.store, range)));
+}
+
+const agentReadsOf = (range: MemoryUsageRange): SQL | undefined => and(isNotNull(memoryReads.agent), ofAgent(memoryReads.agent, range), ofStores(memoryReads.agent, range));
+
+const peopleReadsOf = (range: MemoryUsageRange): SQL | undefined => and(isNull(memoryReads.agent), readNotesOf(range));
+
+const readsOf = (range: MemoryUsageRange): SQL | undefined => and(eq(memoryReads.owner, range.owner), or(agentReadsOf(range), peopleReadsOf(range)));
 
 const readDaysOf = (range: MemoryUsageRange): SQL => sql`${memoryReads.day} >= ${dayText(range.since)} and ${memoryReads.day} <= ${dayText(range.until - 1)}`;
 
@@ -135,7 +151,7 @@ const quietBetween = (since: SQL, now: number, from: number, to?: number): SQL<n
 const ofAgents = <T extends { agent: string | null }>(rows: readonly T[]): (T & { agent: string })[] => rows.flatMap((row) => (row.agent === null ? [] : [{ ...row, agent: row.agent }]));
 
 export async function liveNotesPerAgent(db: Database, owner: string, now: number): Promise<AgentNotesLoad[]> {
-  const lastRead = sql`(select max(${memoryReads.lastAt}) from ${memoryReads} where ${memoryReads.agent} = ${memoryNotes.store} and ${memoryReads.note} = ${memoryNotes.id})`;
+  const lastRead = sql`(select max(${memoryReads.lastAt}) from ${memoryReads} where (${memoryReads.agent} = ${memoryNotes.store} or ${memoryReads.agent} is null) and ${memoryReads.note} = ${memoryNotes.id})`;
   const added = sql`(select min(${memoryRevisions.createdAt}) from ${memoryRevisions} where ${memoryRevisions.note} = ${memoryNotes.id})`;
   const counted = sql`${READS_COUNTED_FROM}::bigint`;
   const live = db
@@ -159,15 +175,27 @@ export async function liveNotesPerAgent(db: Database, owner: string, now: number
 }
 
 export async function memoryReadsPerAgent(db: Database, range: MemoryUsageRange): Promise<AgentReads[]> {
-  return db
+  const rows = await db
     .select({
       agent: memoryReads.agent,
       reads: whole(sql`coalesce(sum(${memoryReads.reads}) filter (where ${readDaysOf(range)}), 0)`),
       lastReadAt: sql<number | null>`max(${memoryReads.lastAt})::float8`,
     })
     .from(memoryReads)
-    .where(and(eq(memoryReads.owner, range.owner), ofStores(memoryReads.agent, range)))
+    .where(and(eq(memoryReads.owner, range.owner), isNotNull(memoryReads.agent), ofStores(memoryReads.agent, range)))
     .groupBy(memoryReads.agent);
+  return ofAgents(rows);
+}
+
+export async function memoryReadsByPeople(db: Database, range: MemoryUsageRange): Promise<PeopleReads> {
+  const [row] = await db
+    .select({
+      reads: whole(sql`coalesce(sum(${memoryReads.reads}) filter (where ${readDaysOf(range)}), 0)`),
+      lastReadAt: sql<number | null>`max(${memoryReads.lastAt})::float8`,
+    })
+    .from(memoryReads)
+    .where(and(eq(memoryReads.owner, range.owner), peopleReadsOf(range)));
+  return row ?? { reads: 0, lastReadAt: null };
 }
 
 export async function memoryWritesPerAgent(db: Database, range: MemoryUsageRange): Promise<AgentWrites[]> {
@@ -181,15 +209,18 @@ export async function memoryWritesPerAgent(db: Database, range: MemoryUsageRange
   return ofAgents(rows);
 }
 
+const ownCollection = sql`exists (select 1 from ${agents} where ${agents.id} = ${memoryNotes.store} and ${agents.owner} = ${memoryNotes.owner})`;
+
 export async function mostReadNotes(db: Database, range: MemoryUsageRange, limit: number): Promise<MostReadNote[]> {
   const reads = sql`sum(${memoryReads.reads})`;
   const last = sql`max(${memoryReads.lastAt})`;
+  const reader = or(eq(memoryNotes.store, memoryReads.agent), and(isNull(memoryReads.agent), ownCollection));
   return db
-    .select({ agent: memoryReads.agent, note: memoryReads.note, path: memoryNotes.path, reads: whole(reads), lastReadAt: sql<number>`${last}::float8` })
+    .select({ agent: sql<string>`${memoryNotes.store}`, note: memoryReads.note, path: memoryNotes.path, reads: whole(reads), lastReadAt: sql<number>`${last}::float8` })
     .from(memoryReads)
-    .innerJoin(memoryNotes, and(eq(memoryNotes.id, memoryReads.note), eq(memoryNotes.store, memoryReads.agent), eq(memoryNotes.owner, memoryReads.owner)))
+    .innerJoin(memoryNotes, and(eq(memoryNotes.id, memoryReads.note), eq(memoryNotes.owner, memoryReads.owner), reader))
     .where(and(readsOf(range), readDaysOf(range), eq(memoryNotes.deleted, false)))
-    .groupBy(memoryReads.agent, memoryReads.note, memoryNotes.path)
+    .groupBy(memoryNotes.store, memoryReads.note, memoryNotes.path)
     .orderBy(desc(reads), desc(last), asc(memoryReads.note))
     .limit(limit);
 }
