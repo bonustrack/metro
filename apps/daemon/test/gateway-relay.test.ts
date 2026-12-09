@@ -6,6 +6,7 @@ import { gatewayUrl, handleGatewayRelay, type RelayDeps } from '../src/gateway/r
 
 const TOKEN = `mcp_${'T'.repeat(43)}`;
 const AGENT_KEY = 'mk_ok';
+const CHAT_ASKERS: Record<string, string[]> = { chat0000001: ['user_01ALICE', 'user_01BOB'] };
 
 interface Seen {
   method: string;
@@ -41,7 +42,7 @@ beforeAll(async () => {
     });
   });
   upstreamBase = await listen(upstream);
-  const deps = (): RelayDeps => ({ url: upstreamBase, identify: (key) => key === AGENT_KEY, token: () => token, reregister: () => { reregistered += 1; } });
+  const deps = (): RelayDeps => ({ url: upstreamBase, identify: (key) => key === AGENT_KEY, token: () => token, reregister: () => { reregistered += 1; }, chatAskers: (chat) => CHAT_ASKERS[chat] ?? [] });
   box = createServer((req, res) => {
     if (!handleGatewayRelay(req, res, deps())) res.writeHead(404).end();
   });
@@ -83,6 +84,16 @@ describe('the box relays its model requests to gateway.metro.box', () => {
     expect(up?.headers['x-metro-key']).toBeUndefined();
     expect(up?.headers['x-claude-code-agent-id']).toBe('worker-1');
     expect(up?.headers['anthropic-beta']).toBe('oauth-2025-04-20');
+  });
+
+  test('a request of a metro.box chat goes up with the people its session works for; the agent session and a client never set them', async () => {
+    await ask('/v1/messages', { 'x-metro-chat': 'chat0000001', 'x-metro-chat-users': 'user_01FORGED', 'x-metro-model': 'connAAAAAAA/gpt-6.3' });
+    await ask('/v1/messages', { 'x-metro-chat-users': 'user_01FORGED' });
+    await ask('/v1/messages', { 'x-metro-chat': 'chat0000002' });
+    await ask('/v1/messages', { 'x-metro-chat': '../etc' });
+    expect(seen.map((up) => up.headers['x-metro-chat-users'] ?? null)).toEqual(['user_01ALICE,user_01BOB', null, null, null]);
+    for (const up of seen) expect(up.headers['x-metro-chat']).toBeUndefined();
+    expect(seen[0]?.headers['x-metro-model']).toBe('connAAAAAAA/gpt-6.3');
   });
 
   test('a stream cut before its end reaches Claude Code with an error, a complete one as it came', async () => {

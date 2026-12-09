@@ -4,7 +4,8 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { exitFlushed, writeOut } from './chat-out.js';
 import { requestOf, turnOf, type ChatRequest } from './chat-request.js';
-import { ChatSession, singleReply } from './chat-session.js';
+import { singleReply } from './chat-lines.js';
+import { ChatSession } from './chat-session.js';
 import { runnerConfig } from './config.js';
 
 const LINE_MAX = CHAT_QUEUE_MAX * 256 * 1024;

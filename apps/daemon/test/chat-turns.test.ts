@@ -3,7 +3,8 @@ import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { ApiError } from '@metro-labs/http/api-error';
 import { RUNNING_MAX } from '../src/chat/turns.ts';
-import { only, rig as makeRig, startTurn as start, tick, type Rig } from './chat-rig.ts';
+import { NOT_ASKER } from '../src/chat/askers.ts';
+import { ALICE_ID, only, rig as makeRig, startTurn as start, tick, type Rig } from './chat-rig.ts';
 
 const rigs: Rig[] = [];
 const fresh = (...args: Parameters<typeof makeRig>): Rig => {
@@ -16,13 +17,63 @@ afterEach(() => {
   for (const made of rigs.splice(0)) rmSync(made.dir, { recursive: true, force: true });
 });
 
+describe('a chat permission prompt', () => {
+  test('is answered only by a person the prompt works for, and a prompt Metro cannot tie to people by anyone with a ticket of the chat, as before', async () => {
+    const made = fresh();
+    const turn = start(made, 1);
+    made.turns.start({ id: 'msg00000002', chat: 'chat0000001', author: 'user_01BOB', prompt: 'mine', from: { name: 'Bob', email: 'bob@example.com' } });
+    const child = only(made.children);
+    child.say({ t: 'ask', id: 'abcde', of: ['msg00000001'] });
+    child.say({ t: 'ask', id: 'bcdef', of: ['msg00000001', 'msg00000002'] });
+    child.say({ t: 'ask', id: 'cdefg', of: ['msg00000001', 'msg09999999'] });
+    child.say({ t: 'ask', id: 'defgh', of: [] });
+    await tick();
+    const refused = (approval: string, user: string): unknown => {
+      try {
+        made.turns.answer(turn.id, approval, true, user);
+        return null;
+      } catch (err) {
+        return err instanceof ApiError ? [err.status, err.message] : err;
+      }
+    };
+    expect(refused('abcde', 'user_01BOB')).toEqual([403, NOT_ASKER]);
+    expect(made.turns.answerLive('chat0000001', 'bcdef', false, 'user_01BOB')).toBe(true);
+    expect(made.turns.answer(turn.id, 'abcde', true, ALICE_ID)).toBe(true);
+    for (const approval of ['cdefg', 'defgh', 'efghk']) expect(refused(approval, 'user_01CAROL')).toBeNull();
+    await tick();
+    expect(child.sent.filter((line) => line.t === 'answer').map((line) => line.id)).toEqual(['bcdef', 'abcde', 'cdefg', 'defgh', 'efghk']);
+    expect(made.turns.answerLive('chat0000002', 'abcde', true, ALICE_ID)).toBe(false);
+  });
+});
+
+describe('the people a chat session works for', () => {
+  test('are the authors of its running replies, of the replies whose workers still run, and of its last message', async () => {
+    const made = fresh();
+    start(made, 1);
+    expect(made.turns.askersOf('chat0000001')).toEqual([ALICE_ID]);
+    made.turns.start({ id: 'msg00000002', chat: 'chat0000001', author: 'user_01BOB', prompt: 'mine', from: { name: 'Bob', email: 'bob@example.com' } });
+    expect(made.turns.askersOf('chat0000001')).toEqual(['user_01BOB', ALICE_ID]);
+    const child = only(made.children);
+    const worker = { type: 'tool', id: 'toolu_w1', name: 'Agent', input: '', result: null, ok: null };
+    child.say({ t: 'part', r: 'msg00000001', n: 0, part: worker });
+    child.say({ t: 'done', r: 'msg00000001', state: 'done', error: null });
+    child.say({ t: 'done', r: 'msg00000002', state: 'done', error: null });
+    await tick(40);
+    expect(made.turns.askersOf('chat0000001')).toEqual(['user_01BOB', ALICE_ID]);
+    child.say({ t: 'revise', r: 'msg00000001', n: 0, part: { ...worker, result: 'Done.', ok: true } });
+    await tick(40);
+    expect(made.turns.askersOf('chat0000001')).toEqual(['user_01BOB']);
+    expect(made.turns.askersOf('chat0000002')).toEqual([]);
+  });
+});
+
 describe('a chat turn on the box', () => {
   test('sends the message to metro chat, builds the reply from its lines, keeps the session and saves the reply once', async () => {
     const made = fresh();
     const turn = start(made, 1);
     const child = only(made.children);
     await tick();
-    expect(child.sent[0]).toEqual({ t: 'turn', id: 'msg00000001', prompt: 'prompt 1', from: { name: 'Alice', email: 'alice@example.com' }, resume: null });
+    expect(child.sent[0]).toEqual({ t: 'turn', id: 'msg00000001', prompt: 'prompt 1', from: { name: 'Alice', email: 'alice@example.com' }, chat: 'chat0000001', resume: null });
     child.say({ t: 'session', id: 'a7fb5be2-f586-40cd-a384-7121b757f759' });
     child.say({ t: 'part', n: 0, part: { type: 'text', text: 'Hi' } });
     child.say({ t: 'delta', n: 0, d: ' Alice' });
@@ -37,7 +88,7 @@ describe('a chat turn on the box', () => {
     expect(JSON.parse(readFileSync(join(made.dir, 'chat-sessions.json'), 'utf8'))).toEqual({ version: 1, sessions: { chat0000001: 'a7fb5be2-f586-40cd-a384-7121b757f759' }, hidden: ['a7fb5be2-f586-40cd-a384-7121b757f759'] });
     start(made, 2);
     await tick();
-    expect(only(made.children, 1).sent[0]).toEqual({ t: 'turn', id: 'msg00000002', prompt: 'prompt 2', from: { name: 'Alice', email: 'alice@example.com' }, resume: 'a7fb5be2-f586-40cd-a384-7121b757f759' });
+    expect(only(made.children, 1).sent[0]).toEqual({ t: 'turn', id: 'msg00000002', prompt: 'prompt 2', from: { name: 'Alice', email: 'alice@example.com' }, chat: 'chat0000001', resume: 'a7fb5be2-f586-40cd-a384-7121b757f759' });
   });
 
   test('answers one turn per chat at a time, and at most a few chats at once', () => {
@@ -59,9 +110,10 @@ describe('a chat turn on the box', () => {
     const made = fresh();
     const turn = start(made, 1);
     const child = only(made.children);
+    child.say({ t: 'ask', id: 'abcde', of: ['msg00000001'] });
     child.say({ t: 'part', n: 0, part: { type: 'approval', id: 'abcde', tool: 'Bash', input: '{}', state: 'waiting' } });
     await tick();
-    expect(made.turns.answer(turn.id, 'abcde', true)).toBe(true);
+    expect(made.turns.answer(turn.id, 'abcde', true, ALICE_ID)).toBe(true);
     expect(made.turns.stop(turn.id)).toBe(true);
     await tick();
     expect(child.sent.slice(1)).toEqual([{ t: 'answer', id: 'abcde', allow: true }, { t: 'stop' }]);

@@ -8,7 +8,7 @@ import type { ShareInput } from './files.js';
 import { applyShare } from './share-line.js';
 import { ChatLive, workersOf, type LiveView } from './live.js';
 import { ChatPosts } from './posts.js';
-import { noteAsked, type NoteAsked } from './askers.js';
+import { mayAnswer, noteAsked, NOT_ASKER, workingFor, type NoteAsked } from './askers.js';
 import { ChatProcess, pidsOf, type ChatPids, type ChatSignal } from './process.js';
 import { ChatQueues, turnLine, type TurnInput } from './queue.js';
 import type { ChatSessions } from './sessions.js';
@@ -148,17 +148,20 @@ export class ChatTurns {
     return true;
   }
 
-  answer(id: string, approval: string, allow: boolean): boolean {
+  answer(id: string, approval: string, allow: boolean, user: string): boolean {
     const turn = this.find(id);
-    return turn !== undefined && this.answerLive(turn.chat, approval, allow);
+    return turn !== undefined && this.answerLive(turn.chat, approval, allow, user);
   }
 
-  answerLive(chat: string, approval: string, allow: boolean): boolean {
+  answerLive(chat: string, approval: string, allow: boolean, user: string): boolean {
     const proc = this.procs.get(chat);
     if (proc === undefined || !proc.open) return false;
+    if (!mayAnswer(proc, approval, user)) throw new ApiError(NOT_ASKER, 403);
     proc.send({ t: 'answer', id: approval, allow });
     return true;
   }
+
+  readonly askersOf = (chat: string): string[] => workingFor(this.procs.get(chat));
 
   private viewOf(turn: Turn, after: number): ChatTurnView {
     return { ...turn.view(after), queued: this.queues.ids(turn.chat) };
@@ -268,7 +271,7 @@ export class ChatTurns {
     if (!isRecord(value)) return;
     if (value.t === 'pid') proc.pids = pidsOf(value) ?? proc.pids;
     else if (value.t === 'session' && typeof value.id === 'string') this.deps.sessions.keep(proc.chat, value.id);
-    else if (value.t === 'call') noteAsked(proc, value, this.deps.asked);
+    else if (value.t === 'call' || value.t === 'ask') noteAsked(proc, value, this.deps.asked);
     else proc.queued(() => this.apply(proc, value));
   }
 

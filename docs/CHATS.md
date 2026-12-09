@@ -161,6 +161,21 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   send ticket's `author`, which Try again keeps), and mcp.metro.box notifies only them. When Metro
   cannot tell who it is (or a call works for two people), it is shown to nobody and the expiry
   denies it. Details in `docs/rules/TOOL-POLICIES.md`.
+- **The people a chat call works for go to mcp.metro.box on every forwarded tool** (2026-12-09,
+  step 5 of `docs/ROLES-AND-ACCESS.md`): `tool_search`, `skill`, `skill_file`, `memory` and any other
+  tool mcp.metro.box marks to forward carry `_meta["box.metro/chat"] = {users}` from a chat's
+  session, as `tool_call` already did, so the server applies those people's grants; the agent's own
+  session never sends it. A `/<skill>` Metro loads for a person names that person too: `metro chat`
+  writes a `{t: 'call'}` line for its own `skill` call under a tool use id of its own
+  (`metro_skill_<id>`, `personLoader` in `chat-skill-load.ts`). An empty list means Metro could not
+  tell who asked.
+- **A chat's model requests name its people** (2026-12-09): the first turn line carries the chat id
+  (`chat`), `metro chat` adds `x-metro-chat: <chat id>` to `ANTHROPIC_CUSTOM_HEADERS` for the whole
+  session, and the box's gateway relay (`gateway/relay.ts`) drops that header and any client-sent
+  `x-metro-chat-users`, then sends `x-metro-chat-users: <id>,<id>` to gateway.metro.box: the authors
+  of the messages the chat's session works on now (its running replies, the replies whose workers
+  still run, and its last message; `askersOf` in `chat/turns.ts`, 20 at most). A request that names
+  no chat, or a chat with no session on the box, carries none, as for the agent's own session.
 - **What stays visible in a shared chat**: only the card and the answer are private. The tool row in
   the reply or post still shows every chat member the `tool_call` (or `send`) arguments and its
   `needs_approval` answer with the approval id and link, and so does the worker page for a worker's
@@ -443,8 +458,9 @@ in one reply; that batching is gone for boxes with the live session.
   `remote_agent` and `mcp_task` in Claude Code's `background_tasks_changed`, never a shell, a monitor
   or an ambient task) and says `{t: 'idle'}` 5 s after the last activity with nothing running (30 s
   after a worker's notice, so its turn can start). **A worker's approval waits in a post, in the chat
-  only**, answered through a ticket of that chat (`POST /api/chat/live/answer`), never listed on the
-  agent's Home, so a private chat stays private; one nobody answers in 30 minutes is denied with a
+  only**, answered through a ticket of that chat (`POST /api/chat/live/answer`) by the person whose
+  message started the worker (below), never listed on the agent's Home, so a private chat stays
+  private; one nobody answers in 30 minutes is denied with a
   line in the post saying so (a page from before this change cannot show it until it is reloaded).
 - **Effort and model** (effort 2026-11-27, model 2026-12-04): `POST /api/chat/turns` takes an
   optional `effort` (`low`, `medium`, `high`, `max`) and an optional `model` (`{connection, model}`,
@@ -474,8 +490,20 @@ in one reply; that batching is gone for boxes with the live session.
   ("This agent's report was delivered to you as a message…", with its id and usage); the model still
   gets that note. The worker's own conversation stays in its file on the box and is read on demand,
   see Workers below. When the permission mode asks, the approval waits in the
-  chat itself (30 minutes, then denied) and anyone who can read the chat answers it there; it is not
+  chat itself (30 minutes, then denied); it is not
   listed on the agent's Home, so a private chat stays private (a background worker's too).
+  **Only a person it works for answers it** (2026-12-09, step 5 of `docs/ROLES-AND-ACCESS.md`):
+  before the approval part, `metro chat` writes `{t: 'ask', id, of}` with the messages it works for
+  (the main thread's: the reply it asks in; a worker's: the message that started it, through
+  `agent_id` and `task_started`, waiting 2 s at most), the box turns them into their authors
+  (`noteAsked` in `chat/askers.ts`: every message must be one of this session's; 500 per session),
+  and `/api/chat/turns/<message>/answer` and `/api/chat/live/answer` refuse any other ticket holder,
+  admins included, with 403 `Only the person this approval works for can answer it.` and nothing
+  reaches the session. **When the box knows no asker** (no `ask` line, an empty `of`, or a message
+  it cannot tie to an author), the prompt keeps the old rule: anyone with a ticket of the chat
+  answers it, so a missed line never locks a chat (`mayAnswer`). In the Claude Code of SDK 0.3.287,
+  `can_use_tool`'s `agent_id`, a hook's `agent_id` and a `local_agent` task's id are all the
+  subagent's `agentId` (read in the bundled binary, 2026-12-09).
 - Its main thread still thinks at the gateway's main-thread effort (`low` by default): the gateway
   cannot tell a chat from the agent's front yet.
 

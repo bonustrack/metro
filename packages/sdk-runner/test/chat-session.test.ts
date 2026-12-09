@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import type { HookCallback, Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 const CONNECTOR_CALL = 'mcp__metro__tool_call';
 import type { ChatPart } from '@metro-labs/core/chat';
-import { ChatSession, singleReply, type SessionLine } from '../src/chat-session.ts';
+import { singleReply, type SessionLine } from '../src/chat-lines.ts';
+import { ChatSession } from '../src/chat-session.ts';
 import type { SkillLoader } from '../src/chat-skill-load.ts';
 import { runnerConfig } from '../src/config.ts';
 import type { OpenSession } from '../src/runner.ts';
@@ -91,7 +92,7 @@ class FakeSession {
 }
 
 const cfg = runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/');
-const ask = (id: string, prompt = 'Move the tracker please') => ({ id, messages: [{ prompt, from: { name: 'Less', email: 'less@example.com' }, files: [], missing: [] }], resume: null, effort: null, model: null });
+const ask = (id: string, prompt = 'Move the tracker please') => ({ id, chat: null, messages: [{ prompt, from: { name: 'Less', email: 'less@example.com' }, files: [], missing: [] }], resume: null, effort: null, model: null });
 
 async function until(check: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 300; i += 1) {
@@ -325,7 +326,7 @@ describe('a chat session replies at once and posts what its workers bring later'
   test('a worker asks in a post, and the answer reaches it by id', async () => {
     const h = harness();
     const s = await h.ready();
-    s.turn(0, text('Started.'), level(['w1', 'local_agent']));
+    s.turn(0, text('Started.'), started('w1', 'tool_w'), level(['w1', 'local_agent']));
     await until(() => h.done('m1') !== undefined, 'the reply');
     const asked = (h.session as unknown as { canUseTool: (tool: string, input: Record<string, unknown>, options: { signal: AbortSignal; agentID?: string }) => Promise<{ behavior: string }> }).canUseTool('Bash', { command: 'touch x' }, { signal: new AbortController().signal, agentID: 'w1' });
     await until(() => h.posts().length > 0, 'the post');
@@ -337,10 +338,31 @@ describe('a chat session replies at once and posts what its workers bring later'
     await h.running;
   });
 
+  test('each permission prompt names the messages it works for: the reply it asks in on the main thread, the message that started a worker', async () => {
+    const h = harness();
+    const s = await h.ready();
+    await h.before('Agent', 'tool_w');
+    s.turn(0, agentCall('tool_w'), started('w1', 'tool_w'), level(['w1', 'local_agent']), toolResult('tool_w', LAUNCHED), text('Started.'));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    h.session.turn(ask('m2', 'Status?'));
+    await until(() => s.inputs.length === 2, 'the second message');
+    const can = (h.session as unknown as { canUseTool: (tool: string, input: Record<string, unknown>, options: { signal: AbortSignal; agentID?: string }) => Promise<{ behavior: string }> }).canUseTool;
+    const fromWorker = can('Bash', { command: 'touch x' }, { signal: new AbortController().signal, agentID: 'w1' });
+    const fromMain = can('Write', { file_path: '/a' }, { signal: new AbortController().signal });
+    await until(() => h.out.filter((line) => line.t === 'ask').length === 2, 'both asks');
+    const asks = h.out.flatMap((line) => (line.t === 'ask' ? [line] : []));
+    const waiting = [...h.parts(h.posts()[0] ?? ''), ...h.parts('m2')].flatMap((part) => (part.type === 'approval' ? [[part.id, part.tool]] : []));
+    expect(asks.map((line) => [waiting.find(([id]) => id === line.id)?.[1], line.of]).sort()).toEqual([['Bash', ['m1']], ['Write', ['m2']]]);
+    for (const line of asks) h.session.answer(line.id, false);
+    expect([(await fromWorker).behavior, (await fromMain).behavior]).toEqual(['deny', 'deny']);
+    h.session.end();
+    await h.running;
+  });
+
   test("a worker's approval that nobody answers is denied after its wait, and the post says so", async () => {
     const h = harness();
     const s = await h.ready();
-    s.turn(0, text('Started.'), level(['w1', 'local_agent']));
+    s.turn(0, text('Started.'), started('w1', 'tool_w'), level(['w1', 'local_agent']));
     await until(() => h.done('m1') !== undefined, 'the reply');
     const clock = setTimeout;
     const fast = ((step: () => void, ms?: number) => clock(step, ms === 30 * 60_000 ? 5 : ms)) as typeof setTimeout;

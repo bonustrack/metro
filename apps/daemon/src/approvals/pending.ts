@@ -20,6 +20,7 @@ export interface PendingPrompt {
   origin?: 'mcp-server' | 'channel';
   requestedBy?: string;
   audience?: readonly string[];
+  audienceFixed?: true;
 }
 
 export type SendAnswer = (behavior: Behavior, via: SettledVia) => Promise<void>;
@@ -28,6 +29,7 @@ interface Held extends PendingPrompt {
   owner: object;
   send: SendAnswer;
   tell: ((text: string) => Promise<void>) | undefined;
+  joined?: readonly string[];
 }
 
 const ANSWERED = {
@@ -91,16 +93,29 @@ export function isPromptSeenBy(requestId: string, viewer: string | null): boolea
 
 export const promptAudience = (requestId: string): readonly string[] | undefined => held.get(requestId)?.audience;
 
+const joinedTo = (users: readonly string[], more: readonly string[]): string[] => [...new Set([...users, ...more])];
+
 export function widenAudience(requestId: string, users: readonly string[]): void {
   const entry = held.get(requestId);
-  if (entry?.audience !== undefined) entry.audience = [...new Set([...entry.audience, ...users])];
+  if (entry?.audience === undefined) return;
+  entry.audience = joinedTo(entry.audience, users);
+  entry.joined = joinedTo(entry.joined ?? [], users);
 }
 
 export function openAudience(requestId: string): void {
   const entry = held.get(requestId);
-  if (entry?.audience === undefined) return;
+  if (entry?.audience === undefined || entry.audienceFixed === true) return;
   delete entry.audience;
   log.info({ requestId }, 'approvals: the agent session asked for the same call, so this approval is shown to every member');
+}
+
+export function followAudience(requestId: string, owner: object, audience: readonly string[] | null): void {
+  const entry = held.get(requestId);
+  if (entry?.owner !== owner) return;
+  entry.audienceFixed = true;
+  if (audience === null) return;
+  const joined = entry.joined ?? [];
+  entry.audience = (entry.audience ?? audience).filter((user) => audience.includes(user) || joined.includes(user));
 }
 
 const chatNotice = (via: AnsweredVia, behavior: Behavior): string => {

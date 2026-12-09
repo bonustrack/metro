@@ -211,6 +211,16 @@ describe('subagents and effort in a web chat', () => {
     expect(chatHeaders('x-metro-key: k\nX-Metro-Model: connBBBBBBB/old\nx-metro-effort: max', { effort: null, model: null })).toBe('x-metro-key: k');
   });
 
+  test('the chat a session answers goes with every model request, kept through every later choice, and only this session names it', async () => {
+    const applied: unknown[] = [];
+    const session = { applyFlagSettings: (settings: unknown) => { applied.push(settings); return Promise.resolve(); } };
+    const headers = new ChatHeaders('x-metro-key: k\nx-metro-chat: chatFORGED1', { effort: null, model: null, chat: 'chat0000001' });
+    expect(headers.env({}).ANTHROPIC_CUSTOM_HEADERS).toBe('x-metro-key: k\nx-metro-chat: chat0000001');
+    await headers.follow(session, { effort: 'high', model: null });
+    expect(applied).toEqual([{ env: { ANTHROPIC_CUSTOM_HEADERS: 'x-metro-key: k\nx-metro-chat: chat0000001\nx-metro-effort: high' } }]);
+    expect(new ChatHeaders('x-metro-key: k\nx-metro-chat: chatFORGED1', { effort: null, model: null }).env({}).ANTHROPIC_CUSTOM_HEADERS).toBe('x-metro-key: k');
+  });
+
   test('a later message with another choice changes the headers of the running session once, and the agent key stays', async () => {
     const applied: unknown[] = [];
     const session = { applyFlagSettings: (settings: unknown) => { applied.push(settings); return Promise.resolve(); } };

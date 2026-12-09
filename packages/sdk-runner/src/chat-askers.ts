@@ -15,6 +15,12 @@ export interface CallLine {
   of: string[];
 }
 
+export interface AskLine {
+  t: 'ask';
+  id: string;
+  of: string[];
+}
+
 const later = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 type System = Extract<SDKMessage, { type: 'system' }>;
@@ -83,11 +89,14 @@ export class ChatAskers {
     while (this.mainTools.size > KEPT_MAX) this.mainTools.delete(this.mainTools.values().next().value ?? tool);
   }
 
-  private async ownersOf(input: HookInput): Promise<string[]> {
-    const agent = input.agent_id;
-    if (agent === undefined) return [...this.main()];
+  async ownersOfAgent(agent: string): Promise<string[]> {
     for (let waited = 0; !this.owners.has(agent) && waited < this.waitMs; waited += STEP_MS) await later(STEP_MS);
     return [...(this.owners.get(agent) ?? [])];
+  }
+
+  private ownersOf(input: HookInput): Promise<string[]> {
+    const agent = input.agent_id;
+    return agent === undefined ? Promise.resolve([...this.main()]) : this.ownersOfAgent(agent);
   }
 
   private keep(key: string, owners: readonly string[]): void {

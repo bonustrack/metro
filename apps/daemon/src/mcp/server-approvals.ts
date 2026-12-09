@@ -2,7 +2,7 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { keyAsker } from '@metro-labs/core/approval-fields';
 import { approvalIdsOf, type McpApproval, type McpDecision } from '@metro-labs/http/mcp-server-protocol';
 import { APPROVAL_USE_MS } from '@metro-labs/http/approval-rules';
-import { holdPrompt, isPromptHeld, openAudience, promptAudience, widenAudience, type Behavior } from '../approvals/pending.js';
+import { followAudience, holdPrompt, isPromptHeld, openAudience, promptAudience, widenAudience, type Behavior, type PendingPrompt } from '../approvals/pending.js';
 import { capSize } from '../channels/pending.js';
 import { announcedLine, noteAnnounced } from '../mcp-server/announced.js';
 import { askedByChat, chatCallAnswered, sessionCallAnswered } from '../mcp-server/chat-marks.js';
@@ -104,22 +104,35 @@ export function connectorCallAnswered(result: unknown, chat: ChatFlight | null):
   for (const id of own) widenAudience(id, chat.users);
 }
 
-const audienceOf = (chat: string[] | null): { audience?: string[] } => (chat === null ? {} : { audience: chat });
+function audienceOf(approval: McpApproval, chat: string[] | null): Pick<PendingPrompt, 'audience' | 'audienceFixed'> {
+  const given = approval.audience;
+  if (given === undefined) return chat === null ? {} : { audience: chat };
+  if (chat !== null) return { audience: given === null ? chat : chat.filter((user) => given.includes(user)), audienceFixed: true };
+  return given === null ? { audienceFixed: true } : { audience: given, audienceFixed: true };
+}
+
+function heldBefore(approval: McpApproval): boolean {
+  if (!isPromptHeld(approval.id)) return answeredRecently(approval.id);
+  if (approval.audience !== undefined) followAudience(approval.id, owner, approval.audience);
+  return true;
+}
+
+const peopleOf = (approval: McpApproval, chat: string[] | null): { people: number | null; audience: 'box' | 'server' } => ({ people: chat?.length ?? null, audience: approval.audience === undefined ? 'box' : 'server' });
 
 export function holdServerApproval(approval: McpApproval, answer: Held['answer']): boolean {
-  if (isPromptHeld(approval.id) || answeredRecently(approval.id)) return false;
+  if (heldBefore(approval)) return false;
   const tool = `${approval.connector}.${approval.tool}`;
   const chat = chatAskers(approval);
   const asker = askerKind(approval, chat);
   const { line, announced } = placeOf(approval, asker);
   const held: Held = { id: approval.id, tool, line, asker, answer };
   holdPrompt(
-    { requestId: approval.id, tool, description: approval.connectorName ?? approval.connector, preview: approval.preview, line, at: requestedAt(approval.requestedAt), origin: 'mcp-server', ...askerOf(approval), ...audienceOf(chat) },
+    { requestId: approval.id, tool, description: approval.connectorName ?? approval.connector, preview: approval.preview, line, at: requestedAt(approval.requestedAt), origin: 'mcp-server', ...askerOf(approval), ...audienceOf(approval, chat) },
     owner,
     sender(held),
     chatTeller(line),
   );
-  log.info({ id: approval.id, tool, origin: approval.origin ?? null, asker, people: chat?.length ?? null, inChat: line !== undefined, announced: announced !== undefined }, asker === 'session' ? 'mcp-server: an approval is waiting for the owner' : 'mcp-server: an approval asked outside the agent session waits on metro.box only, never in a chat');
+  log.info({ id: approval.id, tool, origin: approval.origin ?? null, asker, ...peopleOf(approval, chat), inChat: line !== undefined, announced: announced !== undefined }, asker === 'session' ? 'mcp-server: an approval is waiting for the owner' : 'mcp-server: an approval asked outside the agent session waits on metro.box only, never in a chat');
   if (line !== undefined && announced === undefined) announce(approval.id, line, serverNotice(approval));
   return true;
 }

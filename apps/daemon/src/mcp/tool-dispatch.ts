@@ -44,7 +44,7 @@ import { markChatCalls } from '../mcp-server/chat-marks.js';
 import { chatCallAskers, toolUseOf } from '../mcp-server/chat-askers.js';
 import { connectorCallAnswered } from './server-approvals.js';
 import { chatCallMeta, TOOL_CALL } from '@metro-labs/http/mcp-server-protocol';
-import { callThread, forwardCall, OLD_MEMORY_TOOL, OLD_MEMORY_TOOLS } from './forward-tools.js';
+import { askersMeta, callThread, forwardCall, OLD_MEMORY_TOOL, OLD_MEMORY_TOOLS } from './forward-tools.js';
 
 interface CallRequest {
   params: { name: string; arguments?: Record<string, unknown>; _meta?: unknown };
@@ -225,10 +225,13 @@ export async function callToolHandler(
   return result;
 }
 
-function forwardedToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ConnectorResult> {
+const forwardAskers = (req: CallRequest, hooks: ToolHooks): Promise<string[] | null> =>
+  hooks.chat === true ? chatCallAskers(toolUseOf(req.params._meta)) : Promise.resolve(null);
+
+async function forwardedToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ConnectorResult> {
   const args = req.params.arguments ?? {};
   settlePromptsFor(req.params.name, args);
-  return forwardCall(req.params.name, args, { thread: callThread(req.params, hooks.chat === true) });
+  return forwardCall(req.params.name, args, { thread: callThread(req.params, hooks.chat === true), askers: await forwardAskers(req, hooks) });
 }
 
 async function chatConnectorCall(req: CallRequest, args: Record<string, unknown>): Promise<ConnectorResult> {
@@ -245,18 +248,24 @@ async function sessionConnectorCall(args: Record<string, unknown>): Promise<Conn
   return result;
 }
 
-function skillToolCall(req: CallRequest, args: Record<string, unknown>, hooks: ToolHooks): Promise<ConnectorResult> {
+async function skillToolCall(req: CallRequest, args: Record<string, unknown>, hooks: ToolHooks): Promise<ConnectorResult> {
   const name = req.params.name;
-  if (!servedTool(name)) return Promise.resolve(errorResult(`unknown tool: ${name}`));
+  if (!servedTool(name)) return errorResult(`unknown tool: ${name}`);
   const { by } = skillUseOf(req.params);
-  return callConnectorTool(name, args, {}, skillUseMeta({ thread: callThread(req.params, hooks.chat === true), by }));
+  const use = skillUseMeta({ thread: callThread(req.params, hooks.chat === true), by });
+  return callConnectorTool(name, args, {}, { ...use, ...askersMeta(await forwardAskers(req, hooks)) });
+}
+
+async function searchToolCall(req: CallRequest, args: Record<string, unknown>, hooks: ToolHooks): Promise<ConnectorResult> {
+  const askers = await forwardAskers(req, hooks);
+  return callConnectorTool(req.params.name, args, {}, askers === null ? null : askersMeta(askers));
 }
 
 function connectorToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ConnectorResult> {
   const args = req.params.arguments ?? {};
   settlePromptsFor(req.params.name, args);
   if (SKILL_TOOLS.has(req.params.name)) return skillToolCall(req, args, hooks);
-  if (req.params.name !== TOOL_CALL) return callConnectorTool(req.params.name, args);
+  if (req.params.name !== TOOL_CALL) return searchToolCall(req, args, hooks);
   return hooks.chat === true ? chatConnectorCall(req, args) : sessionConnectorCall(args);
 }
 
