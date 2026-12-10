@@ -11,8 +11,12 @@ export function noteTrail(place: MemoryPlace, path: string): Crumb[] {
   return memoryCrumbs(path, (at) => routeHash(placeTarget(place, at))).slice(1).map((crumb, at, all) => (at === all.length - 1 ? { label: crumb.label } : crumb));
 }
 
+const NAME_PENDING = 96;
+
+const nameCrumb = (name: string): Crumb => (name === '' ? { label: 'Collection', pending: NAME_PENDING } : { label: name });
+
 export function storeCrumbs(store: string, name: string, trail: Crumb[] = []): Crumb[] {
-  const root = trail.length === 0 ? { label: name } : { label: name, href: routeHash(storeTarget(store, '')) };
+  const root = trail.length === 0 ? nameCrumb(name) : { ...nameCrumb(name), href: routeHash(storeTarget(store, '')) };
   return [sectionCrumb('memory'), root, ...trail];
 }
 

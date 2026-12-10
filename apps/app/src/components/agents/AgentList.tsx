@@ -1,14 +1,13 @@
 import { type ReactNode } from 'react';
-import { agentSeed, type Server } from '@metro-labs/client/api/servers';
+import type { Server } from '@metro-labs/client/api/servers';
 import { latestParts } from '@metro-labs/client/api/latest-usage';
 import { routeHash } from '@metro-labs/client/route';
-import { AgentAvatar } from '../AgentAvatar.js';
+import { AgentFace, AgentFaceSkeleton } from '../connectors/AgentFace.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 import { Spinner } from '../Spinner.js';
-import { AvatarDot } from '../ui/AvatarDot.js';
 import { CountPill } from '../ui/CountPill.js';
 import { Groups, Rows } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
@@ -26,6 +25,8 @@ import { go } from '../../lib/nav.js';
 import { mayAddAgent } from '../../lib/launch-steps.js';
 import { activeAccount } from '@metro-labs/client/auth/account';
 
+const PENDING = { title: 80, subtitle: 140, detail: 400 } as const;
+
 function useDetail(row: AgentRow): string | undefined {
   const technical = useTechnicalDetails();
   const usage = useLatestUsageQuery().data?.[row.server.id];
@@ -35,15 +36,15 @@ function useDetail(row: AgentRow): string | undefined {
   return technicalLine([row.server.host, version === null || version === undefined ? null : shortVersion(version), ...latestParts(usage)]);
 }
 
-const REMOTE_MARK = 'plug';
+const checking = (row: AgentRow): boolean => row.server.kind !== 'remote' && row.status === undefined;
 
 function AgentRowView({ row, selected }: { row: AgentRow; selected: boolean }): ReactNode {
   const detail = useDetail(row);
   const { server, line } = row;
   const trailing = row.waiting > 0 ? <CountPill count={row.waiting} /> : line.busy ? <Spinner /> : undefined;
   return (
-    <Item title={row.name} subtitle={line.text} subtitleTone={line.tone} subtitlePending={line.pending} detail={detail} href={routeHash({ kind: 'home', project: server.id })} trailing={trailing} chevron={false} selected={selected}
-      leading={<AvatarDot dot={line.dot} mark={server.kind === 'remote' ? REMOTE_MARK : undefined}><AgentAvatar seed={agentSeed(server)} src={server.avatar} size={AVATAR_SIZE.list} /></AvatarDot>} />
+    <Item title={row.name} subtitle={line.text} subtitleTone={line.tone} subtitlePending={line.pending === true || checking(row)} detail={detail} href={routeHash({ kind: 'home', project: server.id })} trailing={trailing} chevron={false} selected={selected}
+      leading={<AgentFace server={server} dot={line.dot} size={AVATAR_SIZE.list} />} />
   );
 }
 
@@ -59,7 +60,7 @@ function AgentRows({ servers }: { servers: Server[] }): ReactNode {
 
 function Body(): ReactNode {
   const { data, error, isPending, refetch } = useServersQuery();
-  if (isPending) return <RowsSkeleton rows={4} trailing={false} />;
+  if (isPending) return <RowsSkeleton rows={4} title={PENDING.title} subtitle={PENDING.subtitle} detail={PENDING.detail} leading={<AgentFaceSkeleton size={AVATAR_SIZE.list} />} />;
   if (error !== null) return <ErrorState title="Could not list your agents" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />;
   if (data.length === 0) return <NoAgents />;
   return (

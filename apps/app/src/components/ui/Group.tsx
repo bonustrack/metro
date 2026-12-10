@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
+import { SkeletonText, type SkeletonWidth } from './Skeleton.js';
 import { READABLE_WIDTH } from './sizes.js';
 import { useIsNarrow } from '../../lib/media.js';
 
@@ -26,46 +27,78 @@ export function Groups({ children }: { children: ReactNode }): ReactNode {
 
 interface GroupProps {
   label?: string;
-  note?: string;
+  note?: ReactNode;
   action?: ReactNode;
   error?: string | null;
   wide?: boolean;
   children: ReactNode;
 }
 
-function Line({ text, role }: { text: string | null | undefined; role: 'secondary' | 'danger' }): ReactNode {
+function Line({ text, role }: { text: ReactNode; role: 'secondary' | 'danger' }): ReactNode {
   if (text === undefined || text === null) return null;
   return (
     <Column margin={{ top: 6 }}>
-      <Text size="xs" color={role}>
-        {text}
-      </Text>
+      {typeof text === 'string' ? (
+        <Text size="xs" color={role}>
+          {text}
+        </Text>
+      ) : (
+        text
+      )}
     </Column>
+  );
+}
+
+function TitleRow({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <Row align="center" justify="spaceBetween" gap={12} minHeight={32}>
+      {children}
+    </Row>
   );
 }
 
 export function GroupTitle({ label, action }: { label?: string | undefined; action?: ReactNode }): ReactNode {
   if (label === undefined && action === undefined) return null;
   return (
-    <Row align="center" justify="spaceBetween" gap={12} minHeight={32}>
+    <TitleRow>
       <Text size="xs" color="secondary" numberOfLines={1}>
         {label ?? ''}
       </Text>
       {action}
-    </Row>
+    </TitleRow>
   );
 }
 
 export const WidePage = createContext(false);
 
-export function Group({ label, note, action, error, wide = false, children }: GroupProps): ReactNode {
+function GroupColumn({ wide, children }: { wide: boolean; children: ReactNode }): ReactNode {
   const full = useContext(WidePage) || wide;
   return (
     <Column width="100%" maxWidth={full ? undefined : READABLE_WIDTH}>
+      {children}
+    </Column>
+  );
+}
+
+export function Group({ label, note, action, error, wide = false, children }: GroupProps): ReactNode {
+  return (
+    <GroupColumn wide={wide}>
       <GroupTitle label={label} action={action} />
       <Rows>{children}</Rows>
       <Line text={note} role="secondary" />
       <Line text={error} role="danger" />
-    </Column>
+    </GroupColumn>
+  );
+}
+
+export function GroupSkeleton({ label, note, wide = false, children }: { label: SkeletonWidth; note?: ReactNode; wide?: boolean; children: ReactNode }): ReactNode {
+  return (
+    <GroupColumn wide={wide}>
+      <TitleRow>
+        <SkeletonText size="xs" width={label} />
+      </TitleRow>
+      <Rows>{children}</Rows>
+      <Line text={note} role="secondary" />
+    </GroupColumn>
   );
 }

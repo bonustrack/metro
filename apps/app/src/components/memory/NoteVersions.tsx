@@ -3,16 +3,18 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@stage-labs/kit/react-native/button';
 import type { MemoryNoteDetail, MemoryVersion } from '@metro-labs/client/api/agent-memory';
 import type { Member } from '@metro-labs/client/api/organization';
-import { TextEditor } from '../TextEditor.js';
+import { TextEditor, TextEditorSkeleton } from '../TextEditor.js';
 import { AskDialog } from '../settings/AskDialog.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { versionLine, versionTitle } from '../../lib/agent-memory.js';
 import { isShared, placeCalls, placeWords, type MemoryPlace } from '../../lib/memory-place.js';
 import { refreshMemory, useMemoryVersionQuery } from '../../lib/memory-queries.js';
 import { queryError } from '../../lib/queries.js';
+
+const TEXT = 'Text';
+const TEXT_PENDING = [150, 420, 380, 460, 300, 410, 250, 440, 190];
 
 interface Restoring {
   open: boolean;
@@ -68,7 +70,7 @@ function ShownVersion({ place, id, version, admin, done }: ShownProps): ReactNod
   if (data === undefined && error !== null) return <ErrorState title="Could not read this version" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />;
   return (
     <Group label={versionTitle(version)} action={action} wide>
-      {data === undefined ? <RowsSkeleton rows={3} leading={false} trailing={false} /> : <TextEditor label="Text" name="memory-version" value={data.text ?? ''} disabled onChangeText={() => undefined} />}
+      {data === undefined ? <TextEditorSkeleton label={TEXT} lines={TEXT_PENDING} /> : <TextEditor label={TEXT} name="memory-version" value={data.text ?? ''} disabled onChangeText={() => undefined} />}
     </Group>
   );
 }

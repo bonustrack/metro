@@ -110,11 +110,13 @@ const asked = (id, ago) => approvalsApi.approvalOf({ id, tool: 'mcp__metro__send
 const remote = (id) => ({ approval: approvalsApi.approvalOf({ id, tool: 'notion.create_page', preview: '{"title":"Plan for March"}', line: '', requestedAt: new Date(NOW - 60_000).toISOString() }), connector: 'conn0000001', connectorName: 'Notion', connectorUrl: 'https://mcp.notion.com' });
 const reads = { approvals: { data: undefined, error: null }, stations: { data: undefined, error: null }, remote: { data: undefined, error: null }, connectors: { data: undefined, error: null }, tools: { data: undefined, error: null } };
 let toolLists = [];
-let headers = [], items = [], groups = [], buttons = [], states = [], errors = [], skeletons = [], blocks = [], logs = [], closes = [], avatars = [];
+let headers = [], items = [], itemSkeletons = [], groups = [], groupSkeletons = [], buttons = [], states = [], errors = [], skeletons = [], textSkeletons = [], blocks = [], logs = [], logSkeletons = [], closes = [], avatars = [];
 const decided = [], remoteDecided = [], fetched = [], refreshed = [], boxReads = [], went = [];
 let technical = false;
 const wrap = ({ children }) => createElement('div', null, children);
 const flat = (children) => (Array.isArray(children) ? children.join('') : String(children ?? ''));
+const Mark = () => null;
+const MarkSkeleton = () => null;
 globalThis.fetch = (url, init) => { fetched.push([String(url), init?.method ?? 'GET']); return Promise.reject(new Error('no network in this test')); };
 mock.module('@tanstack/react-query', () => ({ useQueryClient: () => ({}) }));
 mock.module('@stage-labs/kit/react-native/column', () => ({ Column: wrap }));
@@ -131,13 +133,13 @@ mock.module('./src/components/PageScroll.js', () => ({ PageScroll: wrap }));
 mock.module('./src/components/ui/RoundButton.js', () => ({ RoundButton: (props) => { closes.push(props); return null; } }));
 mock.module('./src/lib/media.js', () => ({ useIsNarrow: () => false }));
 mock.module('./src/components/ui/ErrorState.js', () => ({ ErrorState: (props) => { errors.push(props); return null; } }));
-mock.module('./src/components/ui/Group.js', () => ({ Group: (props) => { groups.push(props.label); return wrap(props); } }));
-mock.module('./src/components/ui/Item.js', () => ({ Item: (props) => { items.push(props); return null; } }));
-mock.module('./src/components/ui/LogBlock.js', () => ({ LogBlock: (props) => { logs.push(props); return null; } }));
+mock.module('./src/components/ui/Group.js', () => ({ Group: (props) => { groups.push(props.label); return wrap(props); }, GroupSkeleton: (props) => { groupSkeletons.push(props.label); return wrap(props); } }));
+mock.module('./src/components/ui/Item.js', () => ({ Item: (props) => { items.push(props); return null; }, ItemSkeleton: (props) => { itemSkeletons.push(props); return null; } }));
+mock.module('./src/components/ui/LogBlock.js', () => ({ LogBlock: (props) => { logs.push(props); return null; }, LogBlockSkeleton: (props) => { logSkeletons.push(props); return null; } }));
 mock.module('./src/components/ui/Layout.js', () => ({ Readable: wrap }));
-mock.module('./src/components/ui/RowsSkeleton.js', () => ({ RowsSkeleton: (props) => { skeletons.push(props); return null; }, SkeletonBlock: (props) => { blocks.push(props); return null; } }));
+mock.module('./src/components/ui/Skeleton.js', () => ({ Skeleton: (props) => { skeletons.push(props); return wrap(props); }, SkeletonText: (props) => { textSkeletons.push(props); return null; }, SkeletonBlock: (props) => { blocks.push(props); return null; } }));
 mock.module('./src/components/ui/StateBlock.js', () => ({ StateBlock: (props) => { states.push(props); return null; } }));
-mock.module('./src/components/home/ApprovalCard.js', () => ({ ApprovalMark: () => null }));
+mock.module('./src/components/home/ApprovalCard.js', () => ({ ApprovalMark: Mark, ApprovalMarkSkeleton: MarkSkeleton }));
 mock.module('./src/lib/org-connector-queries.js', () => ({
   useOrgConnectorsQuery: () => { boxReads.push('connectors'); return reads.connectors; },
   useOrgConnectorToolLists: (list) => { toolLists.push(...list); return list.map((one) => (one === null ? { data: undefined, error: null } : reads.tools)); },
@@ -157,20 +159,26 @@ mock.module('./src/lib/remote-agents.js', () => ({ useRemoteApprovals: () => ({ 
 const { BoxApprovalPage } = await import('./src/components/approval/BoxApprovalPage.tsx');
 const { RemoteApprovalPage } = await import('./src/components/remote/RemoteApprovalPage.tsx');
 const render = (component, props) => {
-  headers = []; items = []; groups = []; buttons = []; states = []; errors = []; skeletons = []; blocks = []; logs = []; closes = []; avatars = []; toolLists = [];
+  headers = []; items = []; itemSkeletons = []; groups = []; groupSkeletons = []; buttons = []; states = []; errors = []; skeletons = []; textSkeletons = []; blocks = []; logs = []; logSkeletons = []; closes = []; avatars = []; toolLists = [];
   return renderToStaticMarkup(createElement(component, props));
 };
 const box = (id = 'abcde') => render(BoxApprovalPage, { project: 'emma', id });
 const laptop = (id = 'abcde') => render(RemoteApprovalPage, { agent: LAPTOP, id });
 const facts = () => items.map((item) => [item.subtitle, item.title]);
 const marks = () => items.filter((item) => item.subtitle === 'Connector').map((item) => item.leading.props.connector);
+const pendingTexts = () => textSkeletons.map((one) => one.size);
+const leadingOf = (node) => (node.type === MarkSkeleton ? 'mark' : node.type === Mark ? 'mark of ' + (node.props.card.station ?? node.props.card.connector) : node.props.name);
+const pendingRow = (one) => [leadingOf(one.leading), one.subtitleText ?? null, one.subtitle ?? null];
+const placeholders = () => ({ skeletons: skeletons.length, texts: pendingTexts(), facts: itemSkeletons.map(pendingRow), groups: groupSkeletons.length, logs: logSkeletons.length, blocks: blocks.length });
+const NONE = { skeletons: 0, texts: [], facts: [], groups: 0, logs: 0, blocks: 0 };
+const LOADING = { skeletons: 1, texts: ['2xl', 'xs', 'md', 'xs', 'md'], facts: [['mark', null, 60], ['clock', 'Asked', null], ['processor', 'Tool', null]], groups: 2, logs: 1, blocks: 2 };
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 `;
 
 const boxCheck = `${fixture}
 setCurrentServer({ id: EMMA, host: 'metro-emma.ts.net' });
 let html = box();
-assert.deepEqual([skeletons.length, blocks.length, headers, buttons.length], [1, 1, [], 0]);
+assert.deepEqual([placeholders(), headers, buttons.length], [LOADING, [], 0]);
 assert.ok(html.includes('Emma') && html.includes('Approval request'));
 assert.deepEqual(avatars.map((one) => one.size), [48]);
 assert.deepEqual(closes.map((one) => [one.label, one.icon]), [['Close, back to Emma', 'close']]);
@@ -187,7 +195,8 @@ html = box();
 assert.deepEqual(headers, ['Send a message']);
 assert.equal(closes.length, 1);
 assert.deepEqual(facts(), [['Asked', '2 min ago']]);
-assert.equal(skeletons.length, 1);
+assert.deepEqual(placeholders(), { ...NONE, skeletons: 1, facts: [['mark of telegram-bot', 'Channel', null]] }, 'one placeholder row for the channel while the channels load, marked as loading, with its real mark and label, and nothing else waits');
+assert.equal(skeletons[0].children.props.subtitleText, 'Channel', 'the loading region is the place row itself');
 assert.deepEqual(groups, [undefined, 'Everything in this call']);
 assert.ok(html.includes('Wire 5000 EUR to the account below. IBAN CH93 0076 2011 6238 5295 7, reference MARCH-OFFER, before Friday noon, and confirm by mail.'));
 assert.ok(html.includes('/tmp/offer.pdf'));
@@ -196,7 +205,7 @@ assert.deepEqual(buttons.map((one) => [one.label, one.disabled, one.size]), [['D
 reads.stations = { data: { groups: [] }, error: null };
 box();
 assert.deepEqual(facts(), [['Channel', 'Telegram bot · t1'], ['Asked', '2 min ago']]);
-assert.equal(skeletons.length, 0);
+assert.deepEqual(placeholders(), NONE, 'no placeholder left once the channels answer');
 assert.deepEqual(logs, []);
 
 technical = true;
@@ -233,20 +242,20 @@ assert.deepEqual([groups, logs.map((one) => [one.text, one.maxHeight])], [[undef
 const drafted = (extra) => approvalsApi.approvalOf({ id: 'abcde', tool: 'gmail-fabien-bonustrack-co.create_draft', preview: '{"to":"wan@mcigroup.ch"}', line: null, requestedAt: new Date(NOW - 60_000).toISOString(), ...extra });
 reads.approvals = { data: [drafted({ requestedBy: 'access key "Claude Code"' })], error: null };
 html = box();
-assert.deepEqual([headers, blocks.length, toolLists], [[], 1, [null]], 'a placeholder title, never one made from the tool name, while the connectors load');
-assert.deepEqual([facts(), skeletons.length], [[['Asked', '1 min ago'], ['Asked by', 'access key "Claude Code"']], 1]);
+assert.deepEqual([headers, pendingTexts(), toolLists], [[], ['2xl'], [null]], 'a placeholder title, never one made from the tool name, while the connectors load');
+assert.deepEqual([facts(), placeholders()], [[['Asked', '1 min ago'], ['Asked by', 'access key "Claude Code"']], { ...NONE, skeletons: 1, texts: ['2xl'], facts: [['mark of gmail-fabien-bonustrack-co', 'Connector', null]] }], 'only the title and the place row wait for the connectors, the place row marked as loading, with its own mark and label');
 assert.ok(!html.includes('gmail-fabien-bonustrack-co'), 'never the key while the connectors load');
 
 const gmail = { id: 'conn0000002', name: 'Gmail fabien@bonustrack.co', url: 'https://mcp.gmail.piston.box/', agents: [{ id: EMMA }] };
 reads.connectors = { data: { connectors: [gmail, { id: 'conn0000001', name: 'Gmail', url: 'https://other.example.com', agents: [{ id: LAPTOP }] }], admin: true }, error: null };
 html = box();
-assert.deepEqual([headers, blocks.length, toolLists], [[], 1, [{ id: 'conn0000002', verifiedAt: null }]], 'a placeholder title while its tools load');
-assert.deepEqual([facts(), skeletons.length], [[['Connector', 'Gmail fabien@bonustrack.co'], ['Asked', '1 min ago'], ['Asked by', 'access key "Claude Code"']], 0]);
+assert.deepEqual([headers, pendingTexts(), toolLists], [[], ['2xl'], [{ id: 'conn0000002', verifiedAt: null }]], 'a placeholder title while its tools load');
+assert.deepEqual([facts(), placeholders()], [[['Connector', 'Gmail fabien@bonustrack.co'], ['Asked', '1 min ago'], ['Asked by', 'access key "Claude Code"']], { ...NONE, texts: ['2xl'] }], 'only the title waits for the tools');
 assert.deepEqual(marks(), [{ name: 'Gmail fabien@bonustrack.co', url: 'https://mcp.gmail.piston.box/', id: 'conn0000002', verifiedAt: null }]);
 assert.ok(!html.includes('gmail-fabien-bonustrack-co'));
 reads.tools = { data: [{ name: 'send', title: 'Send mail' }, { name: 'create_draft', title: 'Write a draft' }], error: null };
 box();
-assert.deepEqual([headers, blocks.length], [['Write a draft'], 0], 'the title the connector gives its tool');
+assert.deepEqual([headers, placeholders()], [['Write a draft'], NONE], 'the title the connector gives its tool, and no placeholder left');
 reads.tools = { data: undefined, error: new Error('Failed to reach Metro.') };
 box();
 assert.deepEqual(headers, ['Write a draft'], 'a title once shown stays for that approval');
@@ -271,12 +280,12 @@ assert.deepEqual(fetched, []);
 const remoteCheck = `${fixture}
 setCurrentServer({ id: LAPTOP, host: null });
 laptop();
-assert.deepEqual([skeletons.length, blocks.length, headers, buttons.length], [1, 1, [], 0]);
+assert.deepEqual([placeholders(), headers, buttons.length], [LOADING, [], 0]);
 assert.deepEqual(closes.map((one) => one.label), ['Close, back to Laptop']);
 
 reads.remote = { data: [remote('fghij'), remote('abcde')], error: null };
 laptop();
-assert.deepEqual([headers, blocks.length, toolLists], [[], 1, [{ id: 'conn0000001', verifiedAt: null }]], 'a placeholder title while the tools of its connector load');
+assert.deepEqual([headers, placeholders(), toolLists], [[], { ...NONE, texts: ['2xl'] }, [{ id: 'conn0000001', verifiedAt: null }]], 'a placeholder title while the tools of its connector load, and nothing else waits');
 reads.tools = { data: [{ name: 'create_page', title: 'Add a page' }], error: null };
 const html = laptop();
 assert.deepEqual(headers, ['Add a page']);

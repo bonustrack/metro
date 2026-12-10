@@ -7,9 +7,10 @@ import { AgentDeepPage } from './agent/AgentDeepPage.js';
 import { sessionTitle } from './chats/RecentConversations.js';
 import { ErrorState } from './ui/ErrorState.js';
 import { Group } from './ui/Group.js';
-import { RowsSkeleton } from './ui/RowsSkeleton.js';
+import { PageTitleSkeleton, type Crumb } from './ui/PageHeader.js';
+import { Skeleton } from './ui/Skeleton.js';
 import { StateBlock } from './ui/StateBlock.js';
-import { Item } from './ui/Item.js';
+import { Item, ItemSkeleton } from './ui/Item.js';
 import { routeHash } from '@metro-labs/client/route';
 import { type Selection } from '@metro-labs/client/selection';
 import { queryError, useClaudeSessionsQuery } from '../lib/queries.js';
@@ -18,11 +19,25 @@ import { useDocumentTitle } from '../lib/title.js';
 import { go } from '../lib/nav.js';
 
 const LABEL = 'Conversations';
+const TITLE_PENDING = { page: 280, crumb: 200 } as const;
+const SESSIONS_PENDING = [
+  { title: 232, subtitle: 47 },
+  { title: 176, subtitle: 67 },
+  { title: 208, subtitle: 47 },
+  { title: 152, subtitle: 60 },
+] as const;
 
 function SessionList({ project, claudeProject }: { project: string; claudeProject: string }): ReactNode {
   const { data, error, refetch } = useClaudeSessionsQuery(claudeProject);
+  if (data === undefined && error !== null) return <ErrorState title="Could not list the conversations" text={queryError(error, 'The agent did not answer.')} onRetry={refetch} />;
   if (data === undefined)
-    return error === null ? <RowsSkeleton rows={4} leading={false} /> : <ErrorState title="Could not list the conversations" text={queryError(error, 'The agent did not answer.')} onRetry={refetch} />;
+    return (
+      <Group>
+        <Skeleton>
+          {SESSIONS_PENDING.map((row) => <ItemSkeleton key={row.title} title={row.title} subtitle={row.subtitle} chevron />)}
+        </Skeleton>
+      </Group>
+    );
   if (data.length === 0) return <StateBlock icon="chat" title="No conversation yet" text="Conversations show here once someone writes to the agent." />;
   return (
     <Group>
@@ -35,9 +50,11 @@ function SessionList({ project, claudeProject }: { project: string; claudeProjec
 
 function SessionView({ project, claudeProject, id }: { project: string; claudeProject: string; id: string }): ReactNode {
   const list: Selection = { kind: 'sessions', project, claudeProject, id: null };
-  const { data } = useClaudeSessionsQuery(claudeProject);
+  const { data, error } = useClaudeSessionsQuery(claudeProject);
   const found = data?.find((s) => s.id === id);
+  const pending = data === undefined && error === null;
   const title = found === undefined ? 'Conversation' : sessionTitle(found);
+  const current: Crumb = pending ? { label: title, pending: TITLE_PENDING.crumb } : { label: title };
   useDocumentTitle(title);
   const menu = (
     <SessionMenu
@@ -50,7 +67,7 @@ function SessionView({ project, claudeProject, id }: { project: string; claudePr
     />
   );
   return (
-    <AgentDeepPage project={project} tab="chats" trail={[{ label: LABEL, href: routeHash(list) }, { label: title }]} title={title} action={menu}>
+    <AgentDeepPage project={project} tab="chats" trail={[{ label: LABEL, href: routeHash(list) }, current]} title={pending ? <PageTitleSkeleton width={TITLE_PENDING.page} /> : title} action={menu}>
       <Transcript project={claudeProject} id={id} />
     </AgentDeepPage>
   );

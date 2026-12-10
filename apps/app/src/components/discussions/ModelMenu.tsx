@@ -1,16 +1,17 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
-import { DROPDOWN_MENU, DropdownMenuItem, DropdownMenuSeparator } from '@stage-labs/kit/react-native/menu';
+import { DROPDOWN_MENU, DropdownMenuItem, DropdownMenuSeparator, useDropdownMenuText } from '@stage-labs/kit/react-native/menu';
 import { Row } from '@stage-labs/kit/react-native/row';
-import { Text } from '@stage-labs/kit/react-native/text';
+import { Text, type TextSizeToken } from '@stage-labs/kit/react-native/text';
 import { SEARCH_INPUT_PROPS, TextField } from '@stage-labs/kit/react-native/text-field';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { withAlpha } from '@stage-labs/kit/badge';
 import type { ConnectionRow } from '@metro-labs/client/api/model';
 import { providerInfo } from '@metro-labs/client/api/providers';
+import { ConnectorFaviconSkeleton } from '../ConnectorFavicon.js';
 import { ProviderLogo } from '../ProviderLogo.js';
-import { SkeletonLine } from '../ui/RowsSkeleton.js';
+import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { LOGO, ZDR_NOTE, ZdrBadge } from './ModelName.js';
 import type { ModelChoice } from '../../lib/chat-choice.js';
 import { defaultItem, firstAt, menuStep, modelMenu, usableAccounts, type MenuGroup, type MenuMove, type Pane, type ReadyMenu, type Tab } from '../../lib/chat-model-menu.js';
@@ -23,7 +24,8 @@ const LISTS_MAX = 240;
 const MENU_WIDTH = 440;
 const TABS_WIDTH = 168;
 const PHONE_TABS = 136;
-const PLACEHOLDERS = [140, 110, 124];
+const PENDING_MODELS = [124, 108, 136, 96, 118, 104, 128];
+const PENDING_TABS = [72, 60];
 const PAD = { x: DROPDOWN_MENU.itemPadX, y: DROPDOWN_MENU.itemPadY } as const;
 
 const styles = StyleSheet.create({
@@ -33,6 +35,8 @@ const styles = StyleSheet.create({
   phoneTabs: { flexGrow: 0, flexShrink: 1, width: PHONE_TABS },
   pane: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   tab: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 6 },
+  item: { paddingHorizontal: DROPDOWN_MENU.itemPadX },
+  line: { justifyContent: 'center' },
 });
 
 export interface MenuProps {
@@ -54,12 +58,36 @@ function Line({ text, tone = 'secondary' }: { text: string; tone?: 'secondary' |
   );
 }
 
-function Placeholders(): ReactNode {
-  return PLACEHOLDERS.map((width) => (
-    <Row key={width} padding={PAD}>
-      <SkeletonLine width={width} />
-    </Row>
+interface MenuLine {
+  size: TextSizeToken;
+  frame: ViewStyle;
+  line: ViewStyle;
+}
+
+function useMenuLine(): MenuLine {
+  const text = useDropdownMenuText();
+  const height = StyleSheet.flatten(text.style).lineHeight ?? DROPDOWN_MENU.lineHeight;
+  const padY = height === DROPDOWN_MENU.sheetLineHeight ? DROPDOWN_MENU.sheetItemPadY : DROPDOWN_MENU.itemPadY;
+  return { size: text.size ?? 'sm', frame: StyleSheet.flatten([styles.item, { paddingVertical: padY }]), line: StyleSheet.flatten([styles.line, { height }]) };
+}
+
+function ModelRowsSkeleton(): ReactNode {
+  const menu = useMenuLine();
+  return PENDING_MODELS.map((width) => (
+    <View key={width} style={menu.frame}>
+      <View style={menu.line}>
+        <SkeletonText size={menu.size} width={width} />
+      </View>
+    </View>
   ));
+}
+
+function Placeholders(): ReactNode {
+  return (
+    <Skeleton>
+      <ModelRowsSkeleton />
+    </Skeleton>
+  );
 }
 
 function TabName({ tab }: { tab: Tab }): ReactNode {
@@ -75,18 +103,36 @@ function TabName({ tab }: { tab: Tab }): ReactNode {
   );
 }
 
+function TabSkeleton({ title }: { title: number }): ReactNode {
+  return (
+    <View style={styles.tab}>
+      <ConnectorFaviconSkeleton size={LOGO} />
+      <Column style={SHRINK}>
+        <SkeletonText size="xs" width={title} />
+      </Column>
+    </View>
+  );
+}
+
 function Tabs({ menu, onTab }: { menu: ReadyMenu; onTab: (tab: string) => void }): ReactNode {
   const palette = useKitPalette();
-  const narrow = useIsNarrow();
   const lit = { backgroundColor: withAlpha(palette.link, DROPDOWN_MENU.pressedAlpha) };
+  return menu.tabs.map((tab) => (
+    <Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{ selected: tab.id === menu.tab }} accessibilityLabel={tab.detail === null ? tab.title : `${tab.title}, ${tab.detail}`} onPress={() => { onTab(tab.id); }} style={[styles.tab, tab.id === menu.tab ? lit : null]}>
+      <TabName tab={tab} />
+    </Pressable>
+  ));
+}
+
+function ColumnsFrame({ tabs, children }: { tabs: ReactNode; children: ReactNode }): ReactNode {
+  const narrow = useIsNarrow();
   return (
-    <ScrollView style={narrow ? styles.phoneTabs : styles.tabs} showsVerticalScrollIndicator={false}>
-      {menu.tabs.map((tab) => (
-        <Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{ selected: tab.id === menu.tab }} accessibilityLabel={tab.detail === null ? tab.title : `${tab.title}, ${tab.detail}`} onPress={() => { onTab(tab.id); }} style={[styles.tab, tab.id === menu.tab ? lit : null]}>
-          <TabName tab={tab} />
-        </Pressable>
-      ))}
-    </ScrollView>
+    <Row style={styles.body}>
+      <ScrollView style={narrow ? styles.phoneTabs : styles.tabs} showsVerticalScrollIndicator={false}>
+        {tabs}
+      </ScrollView>
+      <ScrollView style={styles.pane}>{children}</ScrollView>
+    </Row>
   );
 }
 
@@ -139,19 +185,24 @@ function Results({ menu, at, choose }: { menu: ReadyMenu; at: number; choose: (p
 function Columns({ menu, at, onTab, choose }: { menu: ReadyMenu; at: number; onTab: (tab: string) => void; choose: (pick: ModelChoice) => void }): ReactNode {
   const group = menu.groups[0];
   return (
-    <Row style={styles.body}>
-      <Tabs menu={menu} onTab={onTab} />
-      <ScrollView style={styles.pane}>
-        {group?.tab.zdr === true ? <Row padding={PAD}><Text size="3xs" color="secondary">{ZDR_NOTE}</Text></Row> : null}
-        {group === undefined ? null : <PaneRows group={group} at={at} offset={0} choose={choose} />}
-      </ScrollView>
-    </Row>
+    <ColumnsFrame tabs={<Tabs menu={menu} onTab={onTab} />}>
+      {group?.tab.zdr === true ? <Row padding={PAD}><Text size="3xs" color="secondary">{ZDR_NOTE}</Text></Row> : null}
+      {group === undefined ? null : <PaneRows group={group} at={at} offset={0} choose={choose} />}
+    </ColumnsFrame>
+  );
+}
+
+function ColumnsSkeleton(): ReactNode {
+  return (
+    <ColumnsFrame tabs={<Skeleton>{PENDING_TABS.map((title) => <TabSkeleton key={title} title={title} />)}</Skeleton>}>
+      <Placeholders />
+    </ColumnsFrame>
   );
 }
 
 function Body({ menu, at, onTab, choose }: { menu: ReturnType<typeof modelMenu>; at: number; onTab: (tab: string) => void; choose: (pick: ModelChoice) => void }): ReactNode {
   if (menu.state === 'failed') return <Line text="Could not read this agent's models." tone="danger" />;
-  if (menu.state === 'loading') return <Placeholders />;
+  if (menu.state === 'loading') return <ColumnsSkeleton />;
   if (menu.tabs.length === 0) return <Line text="No account of this agent's Gateway route is signed in." />;
   return menu.searching ? <Results menu={menu} at={at} choose={choose} /> : <Columns menu={menu} at={at} onTab={onTab} choose={choose} />;
 }

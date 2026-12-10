@@ -18,7 +18,7 @@ import { LegalLinks } from './LegalLinks.js';
 import { GoogleMark } from './GoogleMark.js';
 import { RouteLink } from './RouteLink.js';
 import { PageScroll } from './PageScroll.js';
-import { SkeletonBlock } from './ui/RowsSkeleton.js';
+import { Skeleton, SkeletonBlock } from './ui/Skeleton.js';
 import { goExternal } from '../lib/open.js';
 import { appLogin } from '../lib/app-login.js';
 import { useSignInOptions } from '../lib/sign-in-options.js';
@@ -37,6 +37,7 @@ const COPYRIGHT = `© ${String(new Date().getFullYear())} Metro`;
 const NOT_SET_UP = 'Sign-in is not set up yet. Try again later.';
 const TOP_LOGO = 24;
 const PILL = 48;
+const PROVIDERS_PENDING: readonly Provider[] = ['google', 'microsoft'];
 const WEB = Platform.OS === 'web';
 
 const REFUSALS: Record<string, string> = {
@@ -67,10 +68,14 @@ function providerMark(provider: Provider): ReactNode {
   return <Row padding={{ right: 4 }}>{mark}</Row>;
 }
 
+function ProviderColumn({ children }: { children: ReactNode }): ReactNode {
+  return <Column gap={10}>{children}</Column>;
+}
+
 function ProviderButtons({ intent, providers }: { intent: Intent; providers: Provider[] }): ReactNode {
   const [failed, setFailed] = useState<string | null>(null);
   return (
-    <Column gap={10}>
+    <ProviderColumn>
       {providers.map((provider) => (
         <Button
           key={provider}
@@ -96,7 +101,7 @@ function ProviderButtons({ intent, providers }: { intent: Intent; providers: Pro
           {failed}
         </Text>
       )}
-    </Column>
+    </ProviderColumn>
   );
 }
 
@@ -172,12 +177,23 @@ function Notes({ failed }: { failed: string | null }): ReactNode {
   );
 }
 
+function ChoicesFrame({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <Column padding={{ top: 8 }} gap={16}>
+      {children}
+    </Column>
+  );
+}
+
 function ChoicesSkeleton(): ReactNode {
   return (
-    <Column padding={{ top: 8 }} gap={10}>
-      <SkeletonBlock width={CONTENT_WIDTH} height={PILL} radius={PILL / 2} />
-      <SkeletonBlock width={CONTENT_WIDTH} height={PILL} radius={PILL / 2} />
-    </Column>
+    <ChoicesFrame>
+      <Skeleton>
+        <ProviderColumn>
+          {PROVIDERS_PENDING.map((provider) => <SkeletonBlock key={provider} width="100%" height={PILL} radius={PILL / 2} />)}
+        </ProviderColumn>
+      </Skeleton>
+    </ChoicesFrame>
   );
 }
 
@@ -189,19 +205,18 @@ function Choices({ intent, options }: { intent: Intent; options: SignInOptions }
       </Text>
     );
   return (
-    <Column padding={{ top: 8 }} gap={16}>
+    <ChoicesFrame>
       <ProviderButtons intent={intent} providers={options.providers} />
-    </Column>
+    </ChoicesFrame>
   );
 }
 
 function SignIn({ intent, outcome }: { intent: Intent; outcome: Outcome }): ReactNode {
   const options = useSignInOptions();
-  if (options === null) return <ChoicesSkeleton />;
   return (
     <>
       <Notes failed={refusalText(outcome.refused)} />
-      <Choices intent={intent} options={options} />
+      {options === null ? <ChoicesSkeleton /> : <Choices intent={intent} options={options} />}
     </>
   );
 }

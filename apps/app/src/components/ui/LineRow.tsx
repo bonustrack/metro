@@ -7,6 +7,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { RouteLink } from '../RouteLink.js';
 import { InlineRename, type RenameEdit } from './InlineRename.js';
+import { SkeletonText, type SkeletonWidth } from './Skeleton.js';
 import { PANE_GUTTER } from './sizes.js';
 import { SHRINK } from '../../lib/style.js';
 
@@ -50,5 +51,15 @@ export function LineRow({ title, trailing, selected = false, bleed = false, href
       <Column weight={1} />
       {trailing}
     </RouteLink>
+  );
+}
+
+export function LineRowSkeleton({ title, trailing, bleed = false }: { title: SkeletonWidth; trailing?: ReactNode; bleed?: boolean }): ReactNode {
+  return (
+    <View style={StyleSheet.flatten([styles.line, bleed ? styles.bleed : null])}>
+      <SkeletonText size="md" width={title} />
+      <Column weight={1} />
+      {trailing}
+    </View>
   );
 }

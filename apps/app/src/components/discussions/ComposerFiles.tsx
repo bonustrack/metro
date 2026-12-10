@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { Pressable, StyleSheet, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Image } from '@stage-labs/kit/react-native/image';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -8,7 +8,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon, type IconName } from '../Icon.js';
 import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
-import { SkeletonBlock } from '../ui/RowsSkeleton.js';
+import { Skeleton, SkeletonBlock } from '../ui/Skeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { sizeWords, type PickedFile } from '../../lib/chat-files.js';
 import { PICK_SOURCES, type PickSource } from '../../lib/chat-pick.js';
@@ -18,6 +18,7 @@ const THUMB = 32;
 const CHIP_MAX = 240;
 const ATTACH = 38;
 const PULL = -12;
+const ICON_RADIUS = Math.round(ICON_SIZE.lg / 4);
 
 const styles = StyleSheet.create({
   attach: { width: ATTACH, height: ATTACH, borderRadius: ATTACH / 2, alignItems: 'center', justifyContent: 'center' },
@@ -32,6 +33,10 @@ const SOURCE_BUTTONS: Record<PickSource, { label: string; tip: string; icon: Ico
 };
 
 const SOURCE_ORDER: readonly PickSource[] = ['files', 'photos'];
+
+const SOURCES = SOURCE_ORDER.filter((source) => PICK_SOURCES.includes(source));
+
+const pulled = (index: number): boolean => index < SOURCES.length - 1;
 
 interface AttachProps {
   source: PickSource;
@@ -62,20 +67,28 @@ function AttachButton({ source, pull, disabled, onPick }: AttachProps): ReactNod
 }
 
 export function AttachButtons({ disabled, onPick }: { disabled: boolean; onPick: (source: PickSource) => void }): ReactNode {
-  const sources = SOURCE_ORDER.filter((source) => PICK_SOURCES.includes(source));
   return (
     <Row align="center">
-      {sources.map((source, index) => <AttachButton key={source} source={source} pull={index < sources.length - 1} disabled={disabled} onPick={onPick} />)}
+      {SOURCES.map((source, index) => <AttachButton key={source} source={source} pull={pulled(index)} disabled={disabled} onPick={onPick} />)}
     </Row>
+  );
+}
+
+function AttachSlot({ pull }: { pull: boolean }): ReactNode {
+  return (
+    <View style={StyleSheet.flatten([styles.attach, pull ? styles.pull : null])}>
+      <SkeletonBlock width={ICON_SIZE.lg} height={ICON_SIZE.lg} radius={ICON_RADIUS} />
+    </View>
   );
 }
 
 export function AttachPlaceholder(): ReactNode {
   return (
-    <Row align="center" gap={14} padding={{ x: 7 }}>
-      <SkeletonBlock width={ICON_SIZE.lg} height={ICON_SIZE.lg} radius={6} />
-      <SkeletonBlock width={ICON_SIZE.lg} height={ICON_SIZE.lg} radius={6} />
-    </Row>
+    <Skeleton>
+      <Row align="center">
+        {SOURCES.map((source, index) => <AttachSlot key={source} pull={pulled(index)} />)}
+      </Row>
+    </Skeleton>
   );
 }
 

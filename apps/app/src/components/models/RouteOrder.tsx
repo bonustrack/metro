@@ -6,7 +6,7 @@ import { Item } from '../ui/Item.js';
 import { RouteEditor, type RouteScope } from '../RouteEditor.js';
 import type { RouteActions, RouteControl } from '../route-actions.js';
 import { NoteRow } from '../settings/rows.js';
-import { AddRow, ModelRow, backupMenu } from './RouteRows.js';
+import { AddRow, ModelRow, ModelRowSkeleton, backupMenu } from './RouteRows.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
 
 export interface RouteEdit {
@@ -29,6 +29,10 @@ interface RouteOrderProps {
 }
 
 const MAIN_LABELS: OrderLabels = { main: 'Main model', backups: 'Backups, in order' };
+
+const ADD_BACKUP = 'Add a backup';
+
+const idle = (): void => undefined;
 
 const rowKey = (item: ModelOrderItem): string => (item.slot.kind === 'fallback' ? `${String(item.slot.at)}:${item.step.connection}:${item.model}` : 'main');
 
@@ -57,7 +61,7 @@ function Backups({ items, who, edit, label }: { items: ModelOrderItem[]; who: st
         <ModelRow key={rowKey(item)} item={item} technical={technical} menu={actions === undefined ? undefined : backupMenu(at, at === items.length - 1, actions)} />
       ))}
       {edit === undefined ? null : (
-        <AddRow label="Add a backup" disabled={edit.control.busy || !canAddFallback(edit.scope.route)} onPress={() => { edit.control.actions.edit({ kind: 'new' }); }} />
+        <AddRow label={ADD_BACKUP} disabled={edit.control.busy || !canAddFallback(edit.scope.route)} onPress={() => { edit.control.actions.edit({ kind: 'new' }); }} />
       )}
     </Group>
   );
@@ -74,6 +78,20 @@ export function RouteOrder({ items, who, mainNote, error = null, edit, labels = 
         {problem === null ? null : <NoteRow text={problem} danger />}
       </Group>
       {main === undefined ? null : <Backups items={backups} who={who} edit={edit} label={labels.backups} />}
+    </>
+  );
+}
+
+export function RouteOrderSkeleton({ who, mainNote, editable = true }: { who: string; mainNote?: ReactNode; editable?: boolean }): ReactNode {
+  return (
+    <>
+      <Group label={MAIN_LABELS.main} note={mainNote}>
+        <ModelRowSkeleton end={editable ? 'chevron' : null} />
+      </Group>
+      <Group label={MAIN_LABELS.backups} note={backupNote(who)}>
+        <ModelRowSkeleton at={1} end={editable ? 'menu' : null} />
+        {editable ? <AddRow label={ADD_BACKUP} disabled onPress={idle} /> : null}
+      </Group>
     </>
   );
 }

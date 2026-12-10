@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
@@ -9,13 +10,13 @@ import { KebabMenu } from '../KebabMenu.js';
 import { type MenuItem } from '../Dropdown.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group, Groups } from '../ui/Group.js';
-import { Item } from '../ui/Item.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
 import { useSectionCrumbs } from '../shell/section-crumbs.js';
 import { PageHeader } from '../ui/PageHeader.js';
 import { RoundButton } from '../ui/RoundButton.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
+import { Skeleton, SkeletonBlock } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
-import { SourcesMark } from './SkillMark.js';
+import { MarkSkeleton, MenuSkeleton, SourcesMark } from './SkillMark.js';
 import { isSkillAdmin } from './SkillList.js';
 import { ChangeSourceModal, READING_GITHUB } from './ChangeSource.js';
 import { go } from '../../lib/nav.js';
@@ -31,6 +32,12 @@ const EMPTY = 'Sync the skills of a GitHub repository into the organization. Its
 
 const SOURCES_LIMIT = 10;
 const FULL_NOTE = `An organization can sync ${String(SOURCES_LIMIT)} repositories at most. Remove one to add another.`;
+
+const LAST_SYNC = 'Last sync';
+const SOURCE_PENDING = { title: 124, line: 128 } as const;
+const SYNC_BUTTON = { width: 87, height: 32 } as const;
+
+const styles = StyleSheet.create({ button: { alignSelf: 'flex-start' } });
 
 const newSource = (): void => { go({ kind: 'org-skill-source-new' }); };
 
@@ -72,7 +79,7 @@ function SourceGroup({ source, admin }: { source: SkillSource; admin: boolean })
     <Group error={sync.error}>
       <Item title={source.repository} subtitle={sourceLine(source)} leading={<SourcesMark />} chevron={false}
         trailing={admin ? <SourceMenu source={source} onChange={() => { setChanging(true); }} onRemove={removing.show} /> : undefined} />
-      <Item title="Last sync" subtitle={sync.busy ? READING_GITHUB : state.text} subtitleTone={state.bad && !sync.busy ? 'danger' : 'secondary'}
+      <Item title={LAST_SYNC} subtitle={sync.busy ? READING_GITHUB : state.text} subtitleTone={state.bad && !sync.busy ? 'danger' : 'secondary'}
         trailing={admin ? <Button size="sm" color="secondary" label="Sync now" loading={sync.busy} disabled={sync.busy} onPress={sync.run} /> : undefined} />
       {source.problem === null ? null : <Item title="Problem" subtitle={source.problem} subtitleTone="danger" />}
       <ConfirmDialog confirming={removing} title="Remove source" action="Remove source" word={source.repository}
@@ -82,10 +89,26 @@ function SourceGroup({ source, admin }: { source: SkillSource; admin: boolean })
   );
 }
 
+function SourceSkeleton({ admin }: { admin: boolean }): ReactNode {
+  const button = (
+    <View style={styles.button}>
+      <SkeletonBlock width={SYNC_BUTTON.width} height={SYNC_BUTTON.height} radius={SYNC_BUTTON.height / 2} />
+    </View>
+  );
+  return (
+    <Skeleton>
+      <Group>
+        <ItemSkeleton title={SOURCE_PENDING.title} subtitle={SOURCE_PENDING.line} leading={<MarkSkeleton />} trailing={admin ? <MenuSkeleton /> : undefined} />
+        <Item title={LAST_SYNC} subtitlePending trailing={admin ? button : undefined} />
+      </Group>
+    </Skeleton>
+  );
+}
+
 function Body({ admin }: { admin: boolean }): ReactNode {
   const { data, error, refetch } = useSkillSourcesQuery();
   if (data === undefined && error !== null) return <ErrorState title="Could not load the sources" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />;
-  if (data === undefined) return <RowsSkeleton rows={2} trailing={false} />;
+  if (data === undefined) return <SourceSkeleton admin={admin} />;
   if (data.length === 0) return <StateBlock icon="book" title="No source yet" text={EMPTY} action={admin ? { label: 'Add a source', primary: true, onPress: newSource } : undefined} />;
   return (
     <Groups>

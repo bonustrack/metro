@@ -9,6 +9,7 @@ import { Dropdown } from '../Dropdown.js';
 import { Icon } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
 import { side } from '../ui/edges.js';
+import { SkeletonBlock, SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
 import { ICON_SIZE, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import type { SortState } from '../../lib/admin-table.js';
 import { hoverColor } from '../../lib/theme.js';
@@ -20,6 +21,7 @@ const BAR_HEIGHT = 4;
 const WARN = 0.9;
 const SEARCH_WIDTH = 440;
 const FILTER_WIDTH = 260;
+const PERCENT_PENDING = 26;
 
 const styles = StyleSheet.create({
   table: { marginHorizontal: -ROW_PAD },
@@ -83,11 +85,21 @@ interface TableRowProps {
   children: ReactNode;
 }
 
+function RowFrame({ menu, children }: { menu?: ReactNode; children: ReactNode }): ReactNode {
+  const palette = useKitPalette();
+  return (
+    <Row align="center" border={{ bottom: side(palette.border) }}>
+      {children}
+      <View style={styles.menu}>{menu}</View>
+    </Row>
+  );
+}
+
 export function TableRow({ href, label, menu, children }: TableRowProps): ReactNode {
   const palette = useKitPalette();
   const hover = { backgroundColor: hoverColor(palette) };
   return (
-    <Row align="center" border={{ bottom: side(palette.border) }}>
+    <RowFrame menu={menu}>
       {href === null ? (
         <View style={styles.plain}>{children}</View>
       ) : (
@@ -95,14 +107,46 @@ export function TableRow({ href, label, menu, children }: TableRowProps): ReactN
           {children}
         </RouteLink>
       )}
-      <View style={styles.menu}>{menu}</View>
-    </Row>
+    </RowFrame>
   );
 }
 
-export function TwoLines({ top, bottom, topTone }: { top: ReactNode; bottom?: string | null; topTone?: 'danger' | 'secondary' }): ReactNode {
+export function TableRowSkeleton({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <RowFrame>
+      <View style={styles.plain}>{children}</View>
+    </RowFrame>
+  );
+}
+
+function TwoLinesFrame({ children }: { children: ReactNode }): ReactNode {
   return (
     <Column gap={2} minWidth={0}>
+      {children}
+    </Column>
+  );
+}
+
+function Bottom({ text, pending }: { text: string | null | undefined; pending: SkeletonWidth | undefined }): ReactNode {
+  if (pending !== undefined) return <SkeletonText size="2xs" width={pending} />;
+  if (text === undefined || text === null) return null;
+  return (
+    <Text size="2xs" color="secondary" numberOfLines={1}>
+      {text}
+    </Text>
+  );
+}
+
+interface TwoLinesProps {
+  top: ReactNode;
+  bottom?: string | null;
+  bottomPending?: SkeletonWidth;
+  topTone?: 'danger' | 'secondary';
+}
+
+export function TwoLines({ top, bottom, bottomPending, topTone }: TwoLinesProps): ReactNode {
+  return (
+    <TwoLinesFrame>
       {typeof top === 'string' ? (
         <Text size="xs" color={topTone} numberOfLines={1} style={SHRINK}>
           {top}
@@ -110,12 +154,36 @@ export function TwoLines({ top, bottom, topTone }: { top: ReactNode; bottom?: st
       ) : (
         top
       )}
-      {bottom === undefined || bottom === null ? null : (
-        <Text size="2xs" color="secondary" numberOfLines={1}>
-          {bottom}
-        </Text>
-      )}
-    </Column>
+      <Bottom text={bottom} pending={bottomPending} />
+    </TwoLinesFrame>
+  );
+}
+
+export function TwoLinesSkeleton({ top, bottom, topSize = 'xs' }: { top: SkeletonWidth; bottom?: SkeletonWidth; topSize?: 'xs' | 'md' }): ReactNode {
+  return (
+    <TwoLinesFrame>
+      <SkeletonText size={topSize} width={top} />
+      {bottom === undefined ? null : <SkeletonText size="2xs" width={bottom} />}
+    </TwoLinesFrame>
+  );
+}
+
+export function IdentityFrame({ mark, children }: { mark: ReactNode; children: ReactNode }): ReactNode {
+  return (
+    <Row align="center" gap={12} minWidth={0}>
+      {mark}
+      <Column weight={1} minWidth={0}>
+        {children}
+      </Column>
+    </Row>
+  );
+}
+
+function BarLine({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <Row align="center" gap={8}>
+      {children}
+    </Row>
   );
 }
 
@@ -123,14 +191,23 @@ export function ThinBar({ used }: { used: number }): ReactNode {
   const palette = useKitPalette();
   const fill: ViewStyle = { width: `${Math.min(100, Math.max(0, Math.round(used * 100)))}%`, height: '100%', backgroundColor: used >= WARN ? palette.danger : palette.text };
   return (
-    <Row align="center" gap={8}>
+    <BarLine>
       <Row width={BAR_WIDTH} height={BAR_HEIGHT} radius={BAR_HEIGHT / 2} background={palette.border} style={styles.clip}>
         <View style={fill} />
       </Row>
       <Text size="2xs" color="secondary">
         {`${String(Math.round(used * 100))}%`}
       </Text>
-    </Row>
+    </BarLine>
+  );
+}
+
+export function ThinBarSkeleton(): ReactNode {
+  return (
+    <BarLine>
+      <SkeletonBlock width={BAR_WIDTH} height={BAR_HEIGHT} radius={BAR_HEIGHT / 2} />
+      <SkeletonText size="2xs" width={PERCENT_PENDING} />
+    </BarLine>
   );
 }
 

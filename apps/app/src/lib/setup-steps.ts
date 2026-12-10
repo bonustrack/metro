@@ -30,6 +30,11 @@ export interface Setup {
   open: SetupStep | null;
 }
 
+interface SetupRead {
+  data: unknown;
+  error: unknown;
+}
+
 const chats = (groups: AccountGroup[]): FlatAccount[] => flattenAccounts(groups).filter((a) => a.station !== 'webhook' && supportedStation(a.station));
 
 export const modelReady = (model: ModelSettings): boolean => model.ready || (model.route !== null && model.reason === null);
@@ -90,3 +95,7 @@ export function setupOf(input: SetupInput): Setup {
   if (input.conversations !== undefined) steps.push(helloStep(input, input.conversations));
   return { steps, done: steps.filter((step) => step.done).length, open: steps.find((step) => !step.done) ?? null };
 }
+
+const stillReading = (read: SetupRead): boolean => read.data === undefined && read.error === null;
+
+export const settledSetup = (input: SetupInput, reads: readonly SetupRead[]): Setup | undefined => (reads.some(stillReading) ? undefined : setupOf(input));

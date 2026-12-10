@@ -2,16 +2,18 @@ import { type ReactNode } from 'react';
 import { Button } from '@stage-labs/kit/react-native/button';
 import type { ModelSettings, ProviderInfo } from '@metro-labs/client/api/model';
 import { modelOrder } from '@metro-labs/client/api/model-order';
+import type { ModelRoute, RouteSource } from '@metro-labs/client/api/model-route';
 import type { OrgModels } from '@metro-labs/client/api/org-models';
+import { activeAccount } from '@metro-labs/client/auth/account';
 import { currentServer } from '@metro-labs/client/auth/daemon';
 import { routeHash } from '@metro-labs/client/route';
 import { Group, Groups } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { ErrorState } from '../ui/ErrorState.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
+import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { helperItems, partsNeedUpdate, sourceLine, withRoute } from '../model-view.js';
-import { MEMBER_NOTE, ownNote, RouteChoice, UsageAndLinks, useEditing, type Editing } from '../models/AgentRoute.js';
-import { RouteSetup } from '../models/RouteSetup.js';
+import { MEMBER_NOTE, ownNote, ownRouteNote, RouteChoice, RouteChoiceSkeleton, UsageAndLinks, UsageAndLinksSkeleton, useEditing, type Editing } from '../models/AgentRoute.js';
+import { RouteSetup, RouteSetupSkeleton } from '../models/RouteSetup.js';
 import { Control, NoteRow } from './rows.js';
 import { useLinkWords, useRetryLink, type LinkWords } from '../../lib/auto-enroll.js';
 import { useModelQuery, useOrgModelsQuery } from '../../lib/model-queries.js';
@@ -31,8 +33,26 @@ function EditableModels({ editing, settings, name }: { editing: Editing; setting
   return <RouteSetup items={items} helperItems={helpers} effort={scope.route?.effort ?? {}} who={name} mainNote={ownNote(editing, name)} edit={{ control, scope }} />;
 }
 
+const readOnlyNote = (source: RouteSource, route: ModelRoute | null, org: boolean): string => [sourceLine(source, route), org ? MEMBER_NOTE : ''].filter((part) => part !== '').join(' ');
+
+const routeAdmin = (org: OrgModels | undefined, agent: string | null): boolean => (org?.admin ?? activeAccount()?.role === 'admin') && agent !== null;
+
+function knownSource(org: OrgModels | undefined, agent: string | null, settings: ModelSettings | undefined): RouteSource {
+  if (org === undefined) return settings === undefined ? 'organization' : settings.source;
+  if (agent !== null && org.agents[agent] !== undefined) return 'agent';
+  return org.default === null ? null : 'organization';
+}
+
+function pendingNote(org: OrgModels | undefined, agent: string | null, name: string, settings: ModelSettings | undefined): ReactNode {
+  const admin = routeAdmin(org, agent);
+  if (org === undefined && settings === undefined) return <SkeletonText size="xs" sample={admin ? ownRouteNote(name) : readOnlyNote('organization', null, true)} />;
+  const source = knownSource(org, agent, settings);
+  if (admin) return source === 'agent' ? undefined : ownRouteNote(name);
+  return settings === undefined ? readOnlyNote(source, null, true) : readOnlyNote(settings.source, settings.route, true);
+}
+
 function ReadOnlyModels({ settings, org, orgError, name }: { settings: ModelSettings; org: OrgModels | undefined; orgError: Error | null; name: string }): ReactNode {
-  const note = [sourceLine(settings.source, settings.route), org === undefined ? '' : MEMBER_NOTE].filter((part) => part !== '').join(' ');
+  const note = readOnlyNote(settings.source, settings.route, org !== undefined);
   const error = orgError === null ? null : queryError(orgError, 'Could not read the organization’s models.');
   return <RouteSetup items={modelOrder(settings)} helperItems={helperItems(settings, settings.helpers?.route ?? null)} effort={settings.effort ?? {}} who={name} mainNote={note} error={error} />;
 }
@@ -95,6 +115,49 @@ function Editable({ org, agent, settings, name }: { org: OrgModels; agent: strin
   );
 }
 
+interface RouteSkeletonProps {
+  org: OrgModels | undefined;
+  agent: string | null;
+  name: string;
+  settings: ModelSettings | undefined;
+}
+
+function RouteSkeleton({ org, agent, name, settings }: RouteSkeletonProps): ReactNode {
+  const admin = routeAdmin(org, agent);
+  return (
+    <Skeleton>
+      <Groups>
+        {admin ? <RouteChoiceSkeleton /> : null}
+        <RouteSetupSkeleton who={name} mainNote={pendingNote(org, agent, name, settings)} editable={admin} />
+        <UsageAndLinksSkeleton agent={agent} />
+      </Groups>
+    </Skeleton>
+  );
+}
+
+interface LoadedProps {
+  project: string;
+  settings: ModelSettings;
+  modelError: Error | null;
+  org: OrgModels | undefined;
+  orgError: Error | null;
+  agent: string | null;
+  name: string;
+  outdated: ProviderInfo | null;
+}
+
+function LoadedRoute({ project, settings, modelError, org, orgError, agent, name, outdated }: LoadedProps): ReactNode {
+  const admin = org?.admin === true && agent !== null;
+  const partsOutdated = partsNeedUpdate(settings, org, agent);
+  return (
+    <Groups>
+      <Problems settings={settings} error={modelError} outdated={outdated} partsOutdated={partsOutdated} project={project} />
+      {admin && org !== undefined ? <Editable org={org} agent={agent} settings={settings} name={name} /> : <ReadOnlyModels settings={settings} org={org} orgError={orgError} name={name} />}
+      <UsageAndLinks agent={agent} />
+    </Groups>
+  );
+}
+
 export function ModelRoutePage({ project }: { project: string }): ReactNode {
   useDocumentTitle('Gateway');
   const model = useModelQuery();
@@ -103,17 +166,8 @@ export function ModelRoutePage({ project }: { project: string }): ReactNode {
   const agent = currentServer()?.id ?? null;
   const outdated = useOutdatedProvider();
   if (gatewayRefused(org.error)) return <GatewayNotShared />;
-  if (model.data === undefined) {
-    if (model.error === null) return <RowsSkeleton rows={3} />;
+  if (model.data === undefined && model.error !== null)
     return <ErrorState title="The model did not load" text={queryError(model.error, 'Could not read the model settings.')} onRetry={model.refetch} />;
-  }
-  const admin = org.data?.admin === true && agent !== null;
-  const partsOutdated = partsNeedUpdate(model.data, org.data, agent);
-  return (
-    <Groups>
-      <Problems settings={model.data} error={model.error} outdated={outdated} partsOutdated={partsOutdated} project={project} />
-      {admin && org.data !== undefined ? <Editable org={org.data} agent={agent} settings={model.data} name={name} /> : <ReadOnlyModels settings={model.data} org={org.data} orgError={org.error} name={name} />}
-      <UsageAndLinks agent={agent} />
-    </Groups>
-  );
+  if (model.data === undefined || (org.data === undefined && org.error === null)) return <RouteSkeleton org={org.data} agent={agent} name={name} settings={model.data} />;
+  return <LoadedRoute project={project} settings={model.data} modelError={model.error} org={org.data} orgError={org.error} agent={agent} name={name} outdated={outdated} />;
 }

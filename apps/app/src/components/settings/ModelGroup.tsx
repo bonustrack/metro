@@ -3,11 +3,12 @@ import type { ModelSettings } from '@metro-labs/client/api/model';
 import { usageModel } from '@metro-labs/client/api/model-usage';
 import { providerInfo, routedConnection, routedUsage } from '@metro-labs/client/api/providers';
 import { routeHash } from '@metro-labs/client/route';
+import { ConnectorFaviconSkeleton } from '../ConnectorFavicon.js';
 import { ProviderLogo } from '../ProviderLogo.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group } from '../ui/Group.js';
-import { Item } from '../ui/Item.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
+import { Skeleton } from '../ui/Skeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { useLinkWords, type LinkWords } from '../../lib/auto-enroll.js';
 import { useModelQuery } from '../../lib/model-queries.js';
@@ -17,9 +18,11 @@ import { useTechnicalDetails } from '../../lib/technical.js';
 import type { Tone } from '../../lib/tone.js';
 import { useNow } from '../../lib/use-now.js';
 
+const LABEL = 'Gateway';
 const ORGANIZATION = 'Uses the organization’s route';
 const OWN = 'Own route';
 const NONE = 'No model yet';
+const PENDING = { title: 207, subtitle: 294, value: 101 } as const;
 
 function titleOf(settings: ModelSettings): string {
   if (settings.route === null) return NONE;
@@ -45,13 +48,31 @@ function RouteItem({ settings, href }: { settings: ModelSettings; href: string }
   return <Item title={titleOf(settings)} subtitle={line.text} subtitleTone={line.tone} leading={logo} value={usage ?? undefined} href={href} />;
 }
 
+function RouteItemSkeleton(): ReactNode {
+  return <ItemSkeleton title={PENDING.title} subtitle={PENDING.subtitle} value={PENDING.value} leading={<ConnectorFaviconSkeleton size={ICON_SIZE.lg} />} chevron />;
+}
+
+export function ModelGroupSkeleton(): ReactNode {
+  return (
+    <Group label={LABEL}>
+      <RouteItemSkeleton />
+    </Group>
+  );
+}
+
 export function ModelGroup({ project }: { project: string }): ReactNode {
   const model = useModelQuery();
   const href = routeHash({ kind: 'model', project });
   return (
-    <Group label="Gateway">
+    <Group label={LABEL}>
       {model.data === undefined ? (
-        model.error === null ? <RowsSkeleton rows={1} /> : <ErrorState title="Could not read the model" text={queryError(model.error, 'The agent did not answer.')} onRetry={model.refetch} />
+        model.error === null ? (
+          <Skeleton>
+            <RouteItemSkeleton />
+          </Skeleton>
+        ) : (
+          <ErrorState title="Could not read the model" text={queryError(model.error, 'The agent did not answer.')} onRetry={model.refetch} />
+        )
       ) : (
         <RouteItem settings={model.data} href={href} />
       )}

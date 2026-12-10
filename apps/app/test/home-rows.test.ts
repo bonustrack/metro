@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { fileURLToPath } from 'node:url';
 import { groupAccounts } from '@metro-labs/client/api/accounts';
 import { approvalCard } from '@metro-labs/client/api/approval-card';
 import { approvalOf } from '@metro-labs/client/api/approvals';
@@ -13,6 +14,82 @@ type Activity = NonNullable<ClaudeSessionStatus['activity']>;
 type Task = Activity['tasks'][number];
 
 const NOW = 1_800_000_000_000;
+
+const cwd = fileURLToPath(new URL('..', import.meta.url));
+
+const glanceRows = `
+import assert from 'node:assert/strict';
+import { mock } from 'bun:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+const { groupAccounts } = await import('@metro-labs/client/api/accounts');
+const { toMachine } = await import('@metro-labs/client/api/machine');
+const { toModelSettings } = await import('@metro-labs/client/api/model');
+let rows = [], holds = [], reads = {};
+const wrap = ({ children }) => createElement('div', null, children);
+const line = (title, parts) => title + ': ' + parts.filter((part) => part !== undefined && part !== null).join(' / ');
+const READING = { data: undefined, error: null, isPending: true };
+const FAILED = { data: undefined, error: new Error('Failed to reach the agent.'), isPending: false };
+const known = (data) => ({ data, error: null, isPending: false });
+mock.module('@stage-labs/kit/react-native/column', () => ({ Column: wrap }));
+mock.module('@stage-labs/kit/react-native/text', () => ({ Text: wrap }));
+mock.module('./src/components/ui/Group.js', () => ({ Group: wrap }));
+mock.module('./src/components/ui/Skeleton.js', () => ({ SkeletonText: () => null }));
+const pendingItem = (props) => props.value === undefined && props.trailing !== undefined;
+mock.module('./src/components/ui/Item.js', () => ({ Item: (props) => { if (pendingItem(props)) holds.push([props.title, props.subtitle, props.subtitlePending]); rows.push(line(props.title, pendingItem(props) ? ['pending'] : [props.value, props.subtitle])); return null; } }));
+mock.module('./src/components/ui/Layout.js', () => ({
+  Fact: (props) => { rows.push(line(props.label, [props.value, props.detail])); return null; },
+  FactSkeleton: (props) => { holds.push([props.label, props.detailText, props.detailSample]); rows.push(line(props.label, ['pending'])); return null; },
+}));
+mock.module('./src/lib/metro-release.js', () => ({ useMetroRelease: () => reads.release }));
+mock.module('./src/lib/outdated-provider.js', () => ({ useOutdatedProvider: () => reads.outdated ?? null, outdatedLine: (info) => 'Update Metro to use ' + info.label + '.' }));
+mock.module('./src/lib/model-queries.js', () => ({ useModelQuery: () => reads.model, useOrgModelsQuery: () => reads.org }));
+mock.module('./src/lib/queries.js', () => ({ useMachineQuery: () => reads.machine, useModeQuery: () => reads.mode, useLatestUsageQuery: () => reads.usage, useSizeQuery: () => reads.size }));
+const { AtAGlance } = await import('./src/components/home/Glance.tsx');
+const glance = (groups, more, rail = true) => {
+  rows = []; holds = []; reads = more;
+  renderToStaticMarkup(createElement(AtAGlance, { project: 'emma', serverId: 'agntEmma001', groups, name: 'Emma', rail }));
+  return rows;
+};
+const TITLES = ['Gateway', 'Metro version', 'Server', 'Up for', 'Channels'];
+const loading = { model: READING, mode: READING, machine: READING, usage: READING, size: READING, release: READING, org: READING };
+assert.deepEqual(glance(undefined, loading), TITLES.map((title) => title + ': pending'), 'every row holds its place while its read loads');
+assert.deepEqual(holds, [['Gateway', undefined, 'Claude subscription · 62% this week'], ['Metro version', undefined, 'Up to date'], ['Server', undefined, 'Zurich · 2 CPUs · 4 GB'], ['Up for', 'Since the last restart', undefined], ['Channels', undefined, 'Telegram bot, WhatsApp']], 'a pending fact keeps a caption known before the data and samples the rest');
+assert.deepEqual(glance(undefined, loading, false), TITLES.map((title) => title + ': pending'), 'on a phone too');
+assert.deepEqual(holds, [['Gateway', undefined, 'Claude subscription · 62% this week'], ['Metro version', undefined, 'Up to date'], ['Server', undefined, 'Zurich · 2 CPUs · 4 GB'], ['Up for', 'Since the last restart', false], ['Channels', undefined, 'Telegram bot, WhatsApp']], 'a pending row keeps a caption known before the data and samples the rest');
+const boxDown = { model: FAILED, mode: FAILED, machine: FAILED, usage: known({}), size: known(null), release: known({ latest: '0.1.0-beta.360' }), org: known({}) };
+assert.deepEqual(glance(null, boxDown), TITLES.map((title) => title + ': Unknown'), 'a failed read ends its row on Unknown, never a placeholder left up or Online');
+assert.deepEqual(glance(null, boxDown, false), TITLES.map((title) => title + ': Unknown'), 'on a phone too');
+const up = { ...boxDown, machine: known(toMachine({ hostname: 'emma', uptimeSeconds: 3 * 86_400, disk: null })) };
+assert.deepEqual(glance(groupAccounts({ 'telegram-bot': [{ id: 't1' }] }), up).slice(2), ['Server: Up 3 days', 'Up for: 3 days / Since the last restart', 'Channels: 1 of 1 on / Telegram bot · anyone can write'], 'the rows whose reads answered say what they read');
+
+const answered = { ...up, mode: known({ version: '0.1.0-beta.311' }) };
+const version = (release, rail) => glance(undefined, { ...answered, release }, rail)[1];
+for (const rail of [true, false]) {
+  assert.equal(version(READING, rail), 'Metro version: pending');
+  assert.equal(version(known({ latest: '0.1.0-beta.360' }), rail), 'Metro version: beta.311 / Update to beta.360');
+  assert.equal(version(FAILED, rail), 'Metro version: beta.311 / Update check failed', 'a failed release check says so, never Up to date');
+}
+
+const connections = [{ id: 'c1', provider: 'routeway', label: 'Routeway', subscription: false }];
+const ready = toModelSettings({ route: 'c1', model: 'claude-sonnet-5-5', ready: true, reason: null, source: 'agent', connections });
+const signedOut = toModelSettings({ route: 'c1', model: 'claude-sonnet-5-5', ready: false, reason: 'Signed out', source: 'agent', connections });
+const gateway = (more, rail) => glance(undefined, { ...answered, ...more }, rail)[0];
+for (const rail of [true, false]) {
+  for (const more of [{ org: READING }, { mode: READING }])
+    assert.equal(gateway({ model: known(signedOut), ...more }, rail), 'Gateway: pending', 'a model that is not ready waits for the reads that can say Metro must be updated first');
+  assert.equal(gateway({ model: known(signedOut), org: known({}), outdated: { label: 'Routeway' } }, rail), 'Gateway: Update Metro / Update Metro to use Routeway.', 'then says so at once, never Not ready first');
+  assert.equal(gateway({ model: known(signedOut), org: known({}) }, rail), 'Gateway: Not ready / Signed out');
+  assert.equal(gateway({ model: known(signedOut), org: FAILED }, rail), 'Gateway: Not ready / Signed out', 'a failed organization read never holds the row');
+  assert.equal(gateway({ model: known(ready), org: READING }, rail), 'Gateway: claude-sonnet-5-5 / Routeway', 'a ready model never waits for them');
+}
+`;
+
+function verify(program: string): void {
+  const result = Bun.spawnSync([process.execPath, '--eval', program], { cwd, stdout: 'pipe', stderr: 'pipe', timeout: 10_000 });
+  expect(result.stderr.toString()).toBe('');
+  expect(result.exitCode).toBe(0);
+}
 
 const task = (id: string, status: Task['status'], startedAt = NOW - 120_000): Task => ({
   id, kind: 'agent', agent: 'worker', description: `Task ${id}`, status, background: true, startedAt, updatedAt: NOW, endedAt: null, lastTool: null, toolUses: 0, durationMs: 0,
@@ -91,6 +168,10 @@ describe('At a glance on Home', () => {
     expect(serverGlance(machine, { cpu: 12, memory: 40, disk: 20 }, 'Zurich · 2 CPUs · 8 GB')).toEqual({ subtitle: 'Zurich · 2 CPUs · 8 GB', value: 'All good', tone: 'success' });
     expect(uptimeGlance(machine)).toEqual({ subtitle: 'Since the last restart', value: '3 days' });
     expect(uptimeGlance(undefined)).toBeUndefined();
+  });
+
+  test('each fact holds its place while its read loads and says Unknown when the read failed, the channels included', () => {
+    verify(glanceRows);
   });
 
   test('the Metro version says when an update is ready', () => {

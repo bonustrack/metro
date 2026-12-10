@@ -9,12 +9,16 @@ import { Item } from '../ui/Item.js';
 import { type RouteScope } from '../RouteEditor.js';
 import { useRouteControl, type RouteControl } from '../route-actions.js';
 import { Check } from './RouteParts.js';
-import { GatewayUsage } from './GatewayUsage.js';
+import { GatewayUsage, GatewayUsageSkeleton } from './GatewayUsage.js';
 import { afterModelChange } from '../../lib/model-queries.js';
 import { routeSummary } from '../../lib/settings-values.js';
 
 const NO_CONNECTION = 'No account yet. Add one on the organization’s Gateway page, a Claude subscription included.';
 export const MEMBER_NOTE = 'Only an admin of the organization can change the route.';
+const ORG_ROUTE = 'Organization’s route';
+const OWN_ROUTE = 'Own route';
+
+const ownOffer = (name: string): string => `Models just for ${name}`;
 
 export interface Editing {
   agent: string;
@@ -38,7 +42,9 @@ export function useEditing(org: OrgModels, agent: string): Editing {
   return { agent, org, own: org.agents[agent] !== undefined, control: useRouteControl(scope.route, scope.save), scope };
 }
 
-export const ownNote = (editing: Editing, name: string): string | undefined => (editing.own ? undefined : `Changing a model or the effort gives ${name} its own route.`);
+export const ownRouteNote = (name: string): string => `Changing a model or the effort gives ${name} its own route.`;
+
+export const ownNote = (editing: Editing, name: string): string | undefined => (editing.own ? undefined : ownRouteNote(name));
 
 function stepName(org: OrgModels): (connection: string, model: string) => string {
   return (connection, model) => (model !== '' ? model : (org.connections.find((c) => c.id === connection)?.model ?? 'a model'));
@@ -70,13 +76,38 @@ function useRouteSwitch(editing: Editing, locked: boolean): RouteSwitch {
   return own ? { toOrg } : { toOwn };
 }
 
+function RouteGroup({ note, children }: { note?: string; children: ReactNode }): ReactNode {
+  return (
+    <Group label="Route" note={note}>
+      {children}
+    </Group>
+  );
+}
+
 export function RouteChoice({ editing, name, locked = false }: { editing: Editing; name: string; locked?: boolean }): ReactNode {
   const { toOrg, toOwn } = useRouteSwitch(editing, locked);
   const { org, own } = editing;
   return (
-    <Group label="Route" note={locked ? MEMBER_NOTE : undefined}>
-      <Item title="Organization’s route" subtitle={routeSummary(org.default, stepName(org))} trailing={own ? undefined : <Check />} chevron={false} onPress={toOrg} />
-      <Item title="Own route" subtitle={own ? 'The models below' : `Models just for ${name}`} trailing={own ? <Check /> : undefined} chevron={false} onPress={toOwn} />
+    <RouteGroup note={locked ? MEMBER_NOTE : undefined}>
+      <Item title={ORG_ROUTE} subtitle={routeSummary(org.default, stepName(org))} trailing={own ? undefined : <Check />} chevron={false} onPress={toOrg} />
+      <Item title={OWN_ROUTE} subtitle={own ? 'The models below' : ownOffer(name)} trailing={own ? <Check /> : undefined} chevron={false} onPress={toOwn} />
+    </RouteGroup>
+  );
+}
+
+export function RouteChoiceSkeleton({ locked = false }: { locked?: boolean }): ReactNode {
+  return (
+    <RouteGroup note={locked ? MEMBER_NOTE : undefined}>
+      <Item title={ORG_ROUTE} subtitle="" subtitlePending chevron={false} />
+      <Item title={OWN_ROUTE} subtitle="" subtitlePending chevron={false} />
+    </RouteGroup>
+  );
+}
+
+function OrganizationLinks(): ReactNode {
+  return (
+    <Group label="Organization">
+      <Item title="Accounts and the default route" subtitle="On the organization’s Gateway page" href={routeHash({ kind: 'org-models' })} />
     </Group>
   );
 }
@@ -85,9 +116,16 @@ export function UsageAndLinks({ agent }: { agent: string | null }): ReactNode {
   return (
     <>
       {agent === null ? null : <GatewayUsage agent={agent} />}
-      <Group label="Organization">
-        <Item title="Accounts and the default route" subtitle="On the organization’s Gateway page" href={routeHash({ kind: 'org-models' })} />
-      </Group>
+      <OrganizationLinks />
+    </>
+  );
+}
+
+export function UsageAndLinksSkeleton({ agent }: { agent: string | null }): ReactNode {
+  return (
+    <>
+      {agent === null ? null : <GatewayUsageSkeleton agent={agent} />}
+      <OrganizationLinks />
     </>
   );
 }

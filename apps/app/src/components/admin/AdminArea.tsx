@@ -1,15 +1,13 @@
 import { type ReactNode } from 'react';
-import { Column } from '@stage-labs/kit/react-native/column';
 import { AppShell } from '../shell/AppShell.js';
 import { Jump } from '../jump/Jump.js';
 import { StateBlock } from '../ui/StateBlock.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
-import { AdminAgents } from './AdminAgents.js';
-import { AdminOrganizations } from './AdminOrganizations.js';
-import { AdminOverview } from './AdminOverview.js';
-import { AdminUsers } from './AdminUsers.js';
-import { OrganizationPage } from './OrganizationPage.js';
-import { UserPage } from './UserPage.js';
+import { AdminAgents, AdminAgentsSkeleton } from './AdminAgents.js';
+import { AdminOrganizations, AdminOrganizationsSkeleton } from './AdminOrganizations.js';
+import { AdminOverview, AdminOverviewSkeleton } from './AdminOverview.js';
+import { AdminUsers, AdminUsersSkeleton } from './AdminUsers.js';
+import { OrganizationPage, OrganizationPageSkeleton } from './OrganizationPage.js';
+import { UserPage, UserPageSkeleton } from './UserPage.js';
 import { useOperator } from '../../lib/operator.js';
 import type { AdminSelection } from '../../lib/shell-sections.js';
 
@@ -24,12 +22,21 @@ function AdminPage({ selection }: { selection: AdminSelection }): ReactNode {
   return <AdminOverview />;
 }
 
+function AdminPageSkeleton({ selection }: { selection: AdminSelection }): ReactNode {
+  if (selection.kind === 'admin-agents') return <AdminAgentsSkeleton />;
+  if (selection.kind === 'admin-users') return <AdminUsersSkeleton />;
+  if (selection.kind === 'admin-user') return <UserPageSkeleton key={selection.id} id={selection.id} />;
+  if (selection.kind === 'admin-organizations') return <AdminOrganizationsSkeleton />;
+  if (selection.kind === 'admin-organization') return <OrganizationPageSkeleton key={selection.id} id={selection.id} />;
+  return <AdminOverviewSkeleton />;
+}
+
 export function AdminArea({ selection, onLock }: { selection: AdminSelection; onLock: () => void }): ReactNode {
   const operator = useOperator();
   return (
     <>
       <AppShell selection={selection} onLock={onLock} fluid={FLUID.has(selection.kind)}>
-        {operator === null ? <Column><RowsSkeleton rows={3} /></Column> : null}
+        {operator === null ? <AdminPageSkeleton selection={selection} /> : null}
         {operator === true ? <AdminPage selection={selection} /> : null}
         {operator === false ? <StateBlock icon="shield" title="This page is for the Metro operator" text="Sign in with the operator account to see every agent, user and organization." /> : null}
       </AppShell>

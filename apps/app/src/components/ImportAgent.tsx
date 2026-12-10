@@ -24,6 +24,8 @@ const OVERWRITE = 'Replaces what matches. The rest stays.';
 const ORG_SKILLS = "Added to the organization's skills and given to this agent. A skill the organization already has with the same files is given as it is.";
 const ADMIN_ONLY = 'Only an admin of the organization can import skills.';
 
+const ignore = (): void => undefined;
+
 function sectionNote(section: Section, home: SkillHome): string | undefined {
   if (section !== 'skills') return undefined;
   return home.admin ? ORG_SKILLS : ADMIN_ONLY;
@@ -188,10 +190,17 @@ function Unlock({ busy, onOpen, onReset }: { busy: boolean; onOpen: (passphrase:
   );
 }
 
-function Chooser({ busy, onPick, onError }: { busy: boolean; onPick: (text: string | null) => void; onError: (err: unknown) => void }): ReactNode {
+interface ChooserProps {
+  busy: boolean;
+  disabled?: boolean;
+  onPick: (text: string | null) => void;
+  onError: (err: unknown) => void;
+}
+
+function Chooser({ busy, disabled = false, onPick, onError }: ChooserProps): ReactNode {
   return (
     <Column align="start">
-      <Button size="md" color="secondary" disabled={busy} label={busy ? 'Opening…' : 'Choose a .metro file'} onPress={() => { pickText('.metro,application/octet-stream').then(onPick, onError); }} />
+      <Button size="md" color="secondary" disabled={busy || disabled} label={busy ? 'Opening…' : 'Choose a .metro file'} onPress={() => { pickText('.metro,application/octet-stream').then(onPick, onError); }} />
     </Column>
   );
 }
@@ -215,18 +224,34 @@ function Refused({ done }: { done: Applied | null }): ReactNode {
   return words.length === 0 ? null : <Text size="md" color="danger">{words.join(' ')}</Text>;
 }
 
-export function ImportSection({ agent, home }: { agent: Portable; home: SkillHome }): ReactNode {
-  const state = useImport(agent, home);
+function ImportFrame({ children }: { children: ReactNode }): ReactNode {
   return (
     <Readable gap={16}>
       <Group label="Import a backup" note={HOW}>
         {null}
       </Group>
+      {children}
+    </Readable>
+  );
+}
+
+export function ImportSection({ agent, home }: { agent: Portable; home: SkillHome }): ReactNode {
+  const state = useImport(agent, home);
+  return (
+    <ImportFrame>
       <Steps state={state} />
       {state.done === null ? null : <Text size="md" color="success">{`Imported ${landed(state.done)}.`}</Text>}
       <Refused done={state.done} />
       {state.error === null ? null : <Text size="xs" color="danger">{state.error}</Text>}
       {state.done === null ? null : <Actions cancel={{ label: 'Import another file', onPress: state.reset }} />}
-    </Readable>
+    </ImportFrame>
+  );
+}
+
+export function ImportSectionSkeleton(): ReactNode {
+  return (
+    <ImportFrame>
+      <Chooser busy={false} disabled onPick={ignore} onError={ignore} />
+    </ImportFrame>
   );
 }

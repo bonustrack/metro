@@ -70,6 +70,7 @@ export interface AdminOrganization {
   createdAt: number | null;
   agents: number;
   online: number | null;
+  checking: boolean;
   role: string | null;
   member: boolean;
 }
@@ -82,6 +83,8 @@ function onlineIn(id: string, live: readonly AdminAgent[]): number {
   return live.filter((agent) => agent.organizationId === id && agent.state === 'online').length;
 }
 
+const checkingIn = (id: string, live: readonly AdminAgent[]): boolean => live.some((agent) => agent.organizationId === id && agent.state === 'checking');
+
 export function adminOrganizations(organizations: readonly OrganizationSummary[], agents: readonly AgentRow[], mine: readonly OrganizationRow[] | null, live: readonly AdminAgent[]): AdminOrganization[] {
   const roles = new Map((mine ?? []).map((row) => [row.id, row.role]));
   return organizations.map((organization) => ({
@@ -92,6 +95,7 @@ export function adminOrganizations(organizations: readonly OrganizationSummary[]
     createdAt: timeOf(organization.createdAt),
     agents: agents.filter((agent) => agent.owner === organization.id).length,
     online: roles.has(organization.id) ? onlineIn(organization.id, live) : null,
+    checking: roles.has(organization.id) && checkingIn(organization.id, live),
     role: roles.get(organization.id) ?? null,
     member: roles.has(organization.id),
   }));

@@ -6,10 +6,11 @@ import { helperSlotTitle } from '@metro-labs/client/api/route-edit';
 import { RouteEditor, type RouteScope } from '../RouteEditor.js';
 import { useRouteControl, type RouteControl } from '../route-actions.js';
 import { Group } from '../ui/Group.js';
-import { Item } from '../ui/Item.js';
-import { ValueMenu } from '../ValueMenu.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
+import { SkeletonText } from '../ui/Skeleton.js';
+import { ValueMenu, ValueMenuSkeleton } from '../ValueMenu.js';
 import { Check } from './RouteParts.js';
-import { RouteOrder, type OrderLabels, type RouteEdit } from './RouteOrder.js';
+import { RouteOrder, RouteOrderSkeleton, type OrderLabels, type RouteEdit } from './RouteOrder.js';
 import { EFFORT_WORD } from '../../lib/model-words.js';
 
 const HELPERS_NOTE = 'Workers are the agents the main thread starts for longer tasks.';
@@ -17,6 +18,9 @@ const EFFORT_NOTE = 'As the agent asks leaves the effort to the agent.';
 const HELPER_LABELS: OrderLabels = { main: 'Worker model', backups: 'Worker backups, in order' };
 const SAME = { title: 'Same as the main model', subtitle: 'Workers use the main model and its backups' };
 const OTHER = { title: 'Other models', subtitle: 'The models below' };
+const OTHER_OFFER = 'A model and backups just for workers';
+const HELPER_PENDING = { title: 172, subtitle: 282 } as const;
+const EFFORT_PENDING: Record<EffortThread, number> = { main: 30, helpers: 30 };
 
 const THREADS: { thread: EffortThread; title: string; note: string; label: string }[] = [
   { thread: 'main', title: 'Main thread', note: 'Low by default, so it answers fast.', label: 'Effort of the main thread' },
@@ -83,8 +87,34 @@ function HelperChoice({ own, parts }: { own: boolean; parts: Parts | null }): Re
   return (
     <>
       <Item {...SAME} trailing={own ? undefined : <Check />} chevron={false} onPress={own && !busy ? toSame : undefined} />
-      <Item title={OTHER.title} subtitle={own ? OTHER.subtitle : 'A model and backups just for workers'} trailing={own ? <Check /> : undefined} chevron={false} onPress={own || busy ? undefined : toOwn} />
+      <Item title={OTHER.title} subtitle={own ? OTHER.subtitle : OTHER_OFFER} trailing={own ? <Check /> : undefined} chevron={false} onPress={own || busy ? undefined : toOwn} />
     </>
+  );
+}
+
+function HelperChoiceSkeleton({ editable }: { editable: boolean }): ReactNode {
+  if (!editable) return <ItemSkeleton title={HELPER_PENDING.title} subtitle={HELPER_PENDING.subtitle} />;
+  return (
+    <>
+      <Item {...SAME} chevron={false} />
+      <Item title={OTHER.title} subtitle="" subtitlePending chevron={false} />
+    </>
+  );
+}
+
+function WorkersGroup({ error = null, children }: { error?: string | null; children: ReactNode }): ReactNode {
+  return (
+    <Group label="Workers" note={HELPERS_NOTE} error={error}>
+      {children}
+    </Group>
+  );
+}
+
+function EffortGroup({ error = null, children }: { error?: string | null; children: ReactNode }): ReactNode {
+  return (
+    <Group label="Effort" note={EFFORT_NOTE} error={error}>
+      {children}
+    </Group>
   );
 }
 
@@ -92,9 +122,9 @@ function Helpers({ items, parts }: { items: ModelOrderItem[] | null; parts: Part
   const own = items !== null;
   return (
     <>
-      <Group label="Workers" note={HELPERS_NOTE} error={own ? null : (parts?.helpers.control.error ?? null)}>
+      <WorkersGroup error={own ? null : (parts?.helpers.control.error ?? null)}>
         <HelperChoice own={own} parts={parts} />
-      </Group>
+      </WorkersGroup>
       {items === null ? null : <RouteOrder items={items} who="A worker" labels={HELPER_LABELS} edit={parts?.helpers} />}
     </>
   );
@@ -110,13 +140,13 @@ function EffortMenu({ thread, current, label, parts }: { thread: EffortThread; c
 
 function Effort({ effort, parts }: { effort: RouteEffort; parts: Parts | null }): ReactNode {
   return (
-    <Group label="Effort" note={EFFORT_NOTE} error={parts?.effort.error ?? null}>
+    <EffortGroup error={parts?.effort.error ?? null}>
       {THREADS.map(({ thread, title, note, label }) => {
         const current = effortOf(effort, thread);
         const menu = parts === null ? undefined : <EffortMenu thread={thread} current={current} label={label} parts={parts} />;
         return <Item key={thread} title={title} subtitle={note} value={parts === null ? EFFORT_WORD[current] : undefined} trailing={menu} />;
       })}
-    </Group>
+    </EffortGroup>
   );
 }
 
@@ -134,6 +164,22 @@ export function RouteSetup({ items, helperItems, effort, who, mainNote, error, e
           <Effort effort={effort} parts={parts} />
         </>
       )}
+    </>
+  );
+}
+
+export function RouteSetupSkeleton({ who, mainNote, editable = true }: { who: string; mainNote?: ReactNode; editable?: boolean }): ReactNode {
+  return (
+    <>
+      <RouteOrderSkeleton who={who} mainNote={mainNote} editable={editable} />
+      <WorkersGroup>
+        <HelperChoiceSkeleton editable={editable} />
+      </WorkersGroup>
+      <EffortGroup>
+        {THREADS.map(({ thread, title, note }) => (
+          <Item key={thread} title={title} subtitle={note} trailing={editable ? <ValueMenuSkeleton width={EFFORT_PENDING[thread]} /> : <SkeletonText size="md" width={EFFORT_PENDING[thread]} />} />
+        ))}
+      </EffortGroup>
     </>
   );
 }

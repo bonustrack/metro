@@ -10,13 +10,16 @@ import { activeAccount } from '@metro-labs/client/auth/account';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
+import { SwitchSkeleton } from '../ui/Skeleton.js';
 import { queryError, refresh, useClaudeSetupQuery } from '../../lib/queries.js';
 import { SHRINK } from '../../lib/style.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 
+const PAUSE_TITLE = 'Pause messages';
 const PAUSE_NOTE = 'Tools keep working.';
 
 interface Pausing {
+  pending: boolean;
   shown: boolean;
   paused: boolean;
   busy: boolean;
@@ -42,19 +45,20 @@ export function usePausing(): Pausing {
         setBusy(false);
       });
   };
-  return { shown: live !== null, paused: live === false, busy, error, toggle };
+  return { pending: setup.data === undefined && setup.error === null, shown: live !== null, paused: live === false, busy, error, toggle };
 }
 
 function PauseRow(): ReactNode {
   const pausing = usePausing();
+  if (pausing.pending) return <Item title={PAUSE_TITLE} subtitle={PAUSE_NOTE} trailing={<SwitchSkeleton />} chevron={false} />;
   if (!pausing.shown) return null;
   const admin = activeAccount()?.role === 'admin';
   return (
     <Item
-      title="Pause messages"
+      title={PAUSE_TITLE}
       subtitle={pausing.error ?? PAUSE_NOTE}
       subtitleTone={pausing.error === null ? 'secondary' : 'danger'}
-      trailing={<CheckBox displayStyle="switch" name="Pause messages" value={pausing.paused} disabled={pausing.busy || !admin} onChange={pausing.toggle} />}
+      trailing={<CheckBox displayStyle="switch" name={PAUSE_TITLE} value={pausing.paused} disabled={pausing.busy || !admin} onChange={pausing.toggle} />}
       chevron={false}
     />
   );

@@ -4,9 +4,16 @@ import { Choice } from '../Choice.js';
 import { GroupTitle } from '../ui/Group.js';
 import { useIsNarrow } from '../../lib/media.js';
 
-export function RangeTitle({ label, range, onRange }: { label: string; range: StatsRange; onRange: (range: StatsRange) => void }): ReactNode {
+interface RangeTitleProps {
+  label: string;
+  range: StatsRange;
+  onRange: (range: StatsRange) => void;
+  disabled?: boolean;
+}
+
+export function RangeTitle({ label, range, onRange, disabled = false }: RangeTitleProps): ReactNode {
   const narrow = useIsNarrow();
-  const choice = <Choice label="Time range" value={range} options={STATS_RANGES} onChange={onRange} />;
+  const choice = <Choice label="Time range" value={range} options={STATS_RANGES} disabled={disabled} onChange={onRange} />;
   return (
     <>
       <GroupTitle label={label} action={narrow ? undefined : choice} />

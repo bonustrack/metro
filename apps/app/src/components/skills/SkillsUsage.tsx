@@ -5,17 +5,41 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import type { Server } from '@metro-labs/client/api/servers';
 import type { SkillsUsage as Usage, UsageDays, UsesRow } from '@metro-labs/client/api/skill-usage';
 import { routeHash } from '@metro-labs/client/route';
-import { CallTiles } from '../activity/CallTiles.js';
+import { CallTiles, CallTilesSkeleton } from '../activity/CallTiles.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group, Groups } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
-import { AgentUsesRow, Dimmed, UsageTitle, UsesChart } from './UsageParts.js';
+import { Skeleton } from '../ui/Skeleton.js';
+import { AgentUsesRow, Dimmed, UsageTitle, UsesChart, UsesChartSkeleton } from './UsageParts.js';
 import { queryError } from '../../lib/queries.js';
-import { everUsed, isBuiltin, mostUsed, mostUsedLine, noUsesWords, overviewTiles, skillsWords, UNUSED_NOTE, unusedGroups, unusedLine, usesWords } from '../../lib/skill-usage.js';
+import { everUsed, isBuiltin, mostUsed, mostUsedLine, noUsesWords, overviewDetails, OVERVIEW_LABELS, overviewTiles, skillsWords, UNUSED_NOTE, unusedGroups, unusedLine, usesWords } from '../../lib/skill-usage.js';
 
 const NONE_UNUSED = 'No skill has gone 30 days without a use.';
 
 const skillHref = (skill: UsesRow): string => routeHash({ kind: 'org-skill', id: skill.id });
+
+interface DaysProps {
+  days: UsageDays;
+  onDays: (days: UsageDays) => void;
+}
+
+function UsesSection({ days, onDays, children }: DaysProps & { children: ReactNode }): ReactNode {
+  return (
+    <Column gap={16}>
+      <UsageTitle label="Uses over time" days={days} onDays={onDays} />
+      {children}
+    </Column>
+  );
+}
+
+function UsesFrame({ tiles, chart }: { tiles: ReactNode; chart: ReactNode }): ReactNode {
+  return (
+    <Column gap={32}>
+      {tiles}
+      {chart}
+    </Column>
+  );
+}
 
 function Uses({ usage }: { usage: Usage }): ReactNode {
   if (usage.total === 0)
@@ -24,11 +48,16 @@ function Uses({ usage }: { usage: Usage }): ReactNode {
         {noUsesWords(usage)}
       </Text>
     );
+  return <UsesFrame tiles={<CallTiles tiles={overviewTiles(usage)} />} chart={<UsesChart perDay={usage.perDay} total={usage.total} days={usage.days} />} />;
+}
+
+export function SkillsUsageSkeleton({ days, onDays }: DaysProps): ReactNode {
   return (
-    <Column gap={32}>
-      <CallTiles tiles={overviewTiles(usage)} />
-      <UsesChart perDay={usage.perDay} total={usage.total} days={usage.days} />
-    </Column>
+    <UsesSection days={days} onDays={onDays}>
+      <Skeleton>
+        <UsesFrame tiles={<CallTilesSkeleton labels={OVERVIEW_LABELS} details={overviewDetails(days)} />} chart={<UsesChartSkeleton />} />
+      </Skeleton>
+    </UsesSection>
   );
 }
 
@@ -76,11 +105,9 @@ function Unused({ usage }: { usage: Usage }): ReactNode {
   ));
 }
 
-interface SkillsUsageProps {
+interface SkillsUsageProps extends DaysProps {
   query: UseQueryResult<Usage>;
   servers: readonly Server[] | undefined;
-  days: UsageDays;
-  onDays: (days: UsageDays) => void;
   after?: ReactNode;
 }
 
@@ -88,8 +115,7 @@ export function SkillsUsage({ query, servers, days, onDays, after }: SkillsUsage
   const usage = query.data;
   return (
     <>
-      <Column gap={16}>
-        <UsageTitle label="Uses over time" days={days} onDays={onDays} />
+      <UsesSection days={days} onDays={onDays}>
         {usage === undefined ? (
           <ErrorState title="Could not load how skills are used" text={queryError(query.error, 'Metro did not answer.')} onRetry={query.refetch} />
         ) : (
@@ -97,7 +123,7 @@ export function SkillsUsage({ query, servers, days, onDays, after }: SkillsUsage
             <Uses usage={usage} />
           </Dimmed>
         )}
-      </Column>
+      </UsesSection>
       {after}
       {usage === undefined || usage.total === 0 ? null : (
         <Dimmed dim={query.isPlaceholderData}>

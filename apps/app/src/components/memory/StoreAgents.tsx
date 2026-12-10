@@ -18,12 +18,12 @@ import { Item } from '../ui/Item.js';
 import { PermissionControl } from '../ui/PermissionControl.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 import { refreshMemory } from '../../lib/memory-queries.js';
-import { FULL_LINE, giveChoices, removeLines, STORE_GROUPS, storeAgentName, storeChoice, withStoreChoice } from '../../lib/memory-stores.js';
+import { FULL_LINE, giveChoices, removeLines, STORE_GROUPS, storeAgentName, storeChoice, withStoreChoice, type GiveChoice } from '../../lib/memory-stores.js';
 import { GROUP_WORD, type PermissionChoice, type PermissionGroup } from '../../lib/permission-words.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
 
 const ROW_GAP = 14;
-const OWN_LINE = 'Own memory';
+export const OWN_LINE = 'Own memory';
 const ADMIN_NOTE = 'An agent reads and writes it by default. Ask makes it wait for an approval on metro.box, Block refuses.';
 const MEMBER_NOTE = 'Only an admin of the organization changes who has it and what they may do.';
 
@@ -81,9 +81,17 @@ function useGive(store: MemoryStore): Give {
   return { busy, error, add };
 }
 
-function Face({ row, servers }: { row: StoreAgent; servers: Servers }): ReactNode {
+export function HolderFace({ row, servers }: { row: Pick<StoreAgent, 'agent'>; servers: Servers }): ReactNode {
   const server = servers?.find((one) => one.id === row.agent);
   return server === undefined ? <AgentAvatar seed={row.agent} size={AVATAR_SIZE.row} /> : <AgentFace server={server} dot={null} />;
+}
+
+export function HolderName({ name }: { name: string }): ReactNode {
+  return (
+    <Text size="md" numberOfLines={1}>
+      {name}
+    </Text>
+  );
 }
 
 function Remove({ store, row, name }: { store: MemoryStore; row: StoreAgent; name: string }): ReactNode {
@@ -106,8 +114,43 @@ function Remove({ store, row, name }: { store: MemoryStore; row: StoreAgent; nam
   );
 }
 
-function OwnRow({ row, servers }: { row: StoreAgent; servers: Servers }): ReactNode {
-  return <Item title={storeAgentName(row, servers)} subtitle={OWN_LINE} leading={<Face row={row} servers={servers} />} chevron={false} />;
+export function OwnRow({ row, servers }: { row: Pick<StoreAgent, 'agent' | 'name'>; servers: Servers }): ReactNode {
+  return <Item title={storeAgentName(row, servers)} subtitle={OWN_LINE} leading={<HolderFace row={row} servers={servers} />} chevron={false} />;
+}
+
+interface AccessFrameProps {
+  face: ReactNode;
+  name: ReactNode;
+  menu: ReactNode;
+  children: ReactNode;
+}
+
+export function AccessFrame({ face, name, menu, children }: AccessFrameProps): ReactNode {
+  const palette = useKitPalette();
+  const frame = StyleSheet.flatten([styles.row, { borderBottomColor: palette.border }]);
+  return (
+    <View style={frame}>
+      <Row align="center" gap={ROW_GAP}>
+        {face}
+        <Column weight={1} minWidth={0}>
+          {name}
+        </Column>
+        {menu}
+      </Row>
+      <Row align="center" gap={20} wrap padding={{ left: AVATAR_SIZE.row + ROW_GAP }}>
+        {children}
+      </Row>
+    </View>
+  );
+}
+
+export function GroupChoice({ group, children }: { group: PermissionGroup; children: ReactNode }): ReactNode {
+  return (
+    <Row align="center" gap={8}>
+      <Text size="xs" color="secondary">{GROUP_WORD[group]}</Text>
+      {children}
+    </Row>
+  );
 }
 
 interface AccessRowProps {
@@ -119,30 +162,18 @@ interface AccessRowProps {
 }
 
 function AccessRow({ store, row, servers, admin, access }: AccessRowProps): ReactNode {
-  const palette = useKitPalette();
   const name = storeAgentName(row, servers);
   const saving = access.pending?.agent === row.agent;
   const policy = saving && access.pending !== null ? access.pending.policy : row.policy;
-  const frame = StyleSheet.flatten([styles.row, { borderBottomColor: palette.border }]);
   return (
-    <View style={frame}>
-      <Row align="center" gap={ROW_GAP}>
-        <Face row={row} servers={servers} />
-        <Column weight={1} minWidth={0}>
-          <Text size="md" numberOfLines={1}>{name}</Text>
-        </Column>
-        {admin ? <Remove store={store} row={row} name={name} /> : null}
-      </Row>
-      <Row align="center" gap={20} wrap padding={{ left: AVATAR_SIZE.row + ROW_GAP }}>
-        {STORE_GROUPS.map((group) => (
-          <Row key={group} align="center" gap={8}>
-            <Text size="xs" color="secondary">{GROUP_WORD[group]}</Text>
-            <PermissionControl label={`${GROUP_WORD[group]} for ${name}`} value={storeChoice(policy, group)} size="sm" disabled={!admin || access.pending !== null}
-              onChange={admin ? (choice) => { access.pick(row, name, group, choice); } : undefined} />
-          </Row>
-        ))}
-      </Row>
-    </View>
+    <AccessFrame face={<HolderFace row={row} servers={servers} />} name={<HolderName name={name} />} menu={admin ? <Remove store={store} row={row} name={name} /> : null}>
+      {STORE_GROUPS.map((group) => (
+        <GroupChoice key={group} group={group}>
+          <PermissionControl label={`${GROUP_WORD[group]} for ${name}`} value={storeChoice(policy, group)} size="sm" disabled={!admin || access.pending !== null}
+            onChange={admin ? (choice) => { access.pick(row, name, group, choice); } : undefined} />
+        </GroupChoice>
+      ))}
+    </AccessFrame>
   );
 }
 
@@ -151,14 +182,42 @@ const heldLabel = (store: MemoryStore): string => {
   return count === 0 ? `No agent has ${store.name}` : `${String(count)} ${count === 1 ? 'agent has' : 'agents have'} ${store.name}`;
 };
 
-function HeldRows({ store, servers, admin }: { store: MemoryStore; servers: Servers; admin: boolean }): ReactNode {
-  const access = useAccess(store);
-  const rows = [...store.agents].sort((a, b) => Number(b.own) - Number(a.own) || storeAgentName(a, servers).localeCompare(storeAgentName(b, servers)));
+export const heldNote = (admin: boolean): string => (admin ? ADMIN_NOTE : MEMBER_NOTE);
+
+export const holders = (store: MemoryStore, servers: Servers): StoreAgent[] =>
+  [...store.agents].sort((a, b) => Number(b.own) - Number(a.own) || storeAgentName(a, servers).localeCompare(storeAgentName(b, servers)));
+
+export function HeldFrame({ store, admin, error, children }: { store: MemoryStore; admin: boolean; error?: string | null; children: ReactNode }): ReactNode {
   return (
-    <Group label={heldLabel(store)} note={admin ? ADMIN_NOTE : MEMBER_NOTE} error={access.error} wide>
-      {rows.map((row) => (row.own ? <OwnRow key={row.agent} row={row} servers={servers} /> : <AccessRow key={row.agent} store={store} row={row} servers={servers} admin={admin} access={access} />))}
+    <Group label={heldLabel(store)} note={heldNote(admin)} error={error} wide>
+      {children}
     </Group>
   );
+}
+
+function HeldRows({ store, servers, admin }: { store: MemoryStore; servers: Servers; admin: boolean }): ReactNode {
+  const access = useAccess(store);
+  return (
+    <HeldFrame store={store} admin={admin} error={access.error}>
+      {holders(store, servers).map((row) => (row.own ? <OwnRow key={row.agent} row={row} servers={servers} /> : <AccessRow key={row.agent} store={store} row={row} servers={servers} admin={admin} access={access} />))}
+    </HeldFrame>
+  );
+}
+
+export function OtherFrame({ store, error, children }: { store: MemoryStore; error?: string | null; children: ReactNode }): ReactNode {
+  return (
+    <Group label={`Without ${store.name}`} error={error} wide>
+      {children}
+    </Group>
+  );
+}
+
+export function ChoiceRow({ choice, trailing }: { choice: GiveChoice; trailing: ReactNode }): ReactNode {
+  return <Item title={serverLabel(choice.server)} subtitle={choice.full ? FULL_LINE : undefined} leading={<AgentFace server={choice.server} dot={null} />} chevron={false} trailing={trailing} />;
+}
+
+export function AddButton({ loading = false, disabled, onPress }: { loading?: boolean; disabled: boolean; onPress?: () => void }): ReactNode {
+  return <Button color="secondary" label="Add" loading={loading} disabled={disabled} onPress={onPress} />;
 }
 
 function OtherRows({ store, stores, servers, admin }: { store: MemoryStore; stores: readonly MemoryStore[]; servers: readonly Server[]; admin: boolean }): ReactNode {
@@ -166,12 +225,12 @@ function OtherRows({ store, stores, servers, admin }: { store: MemoryStore; stor
   const choices = giveChoices(store, stores, servers);
   if (choices.length === 0) return null;
   return (
-    <Group label={`Without ${store.name}`} error={give.error} wide>
-      {choices.map(({ server, full }) => (
-        <Item key={server.id} title={serverLabel(server)} subtitle={full ? FULL_LINE : undefined} leading={<AgentFace server={server} dot={null} />} chevron={false}
-          trailing={admin ? <Button color="secondary" label="Add" loading={give.busy === server.id} disabled={full || give.busy !== null} onPress={() => { give.add(server); }} /> : undefined} />
+    <OtherFrame store={store} error={give.error}>
+      {choices.map((choice) => (
+        <ChoiceRow key={choice.server.id} choice={choice}
+          trailing={admin ? <AddButton loading={give.busy === choice.server.id} disabled={choice.full || give.busy !== null} onPress={() => { give.add(choice.server); }} /> : undefined} />
       ))}
-    </Group>
+    </OtherFrame>
   );
 }
 

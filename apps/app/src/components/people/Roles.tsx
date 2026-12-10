@@ -8,10 +8,10 @@ import { Icon } from '../Icon.js';
 import { NameModal } from '../NameModal.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group } from '../ui/Group.js';
-import { Item } from '../ui/Item.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
+import { Skeleton } from '../ui/Skeleton.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
-import { RoleMark } from './SubjectFace.js';
+import { FaceSkeleton, RoleMark } from './SubjectFace.js';
 import { go } from '../../lib/nav.js';
 import { EVERYONE_LINE, roleLine, roleNameProblem, sortRoles } from '../../lib/people.js';
 import { keepRole, useRolesQuery } from '../../lib/people-queries.js';
@@ -21,6 +21,7 @@ const LABEL = 'Roles';
 const ADMIN_NOTE = 'A role groups members. Share a connector, a skill, a collection or the gateway with a role on its page.';
 export const ROLES_MEMBER_NOTE = 'Only an admin of the organization changes the roles.';
 const NEW_ROLE_TEXT = 'Give it a name, then add the members it groups.';
+const EVERYONE_PENDING = { title: 64, subtitle: 134 };
 
 const isAdmin = (): boolean => activeAccount()?.role === 'admin';
 
@@ -51,12 +52,25 @@ function RoleRow({ role }: { role: OrgRole }): ReactNode {
   return <Item title={role.name} subtitle={roleLine(role)} leading={<RoleMark />} href={routeHash({ kind: 'org-role', id: role.id })} />;
 }
 
-function NewRoleRow({ roles }: { roles: readonly OrgRole[] }): ReactNode {
+function RolesSkeleton(): ReactNode {
+  return (
+    <Skeleton>
+      <ItemSkeleton title={EVERYONE_PENDING.title} subtitle={EVERYONE_PENDING.subtitle} leading={<FaceSkeleton />} />
+    </Skeleton>
+  );
+}
+
+function NewRoleItem({ onPress }: { onPress?: () => void }): ReactNode {
   const palette = useKitPalette();
+  return <Item title="New role" leading={<Icon name="plus" size={AVATAR_SIZE.row} color={palette.link} />} chevron={false} onPress={onPress} />;
+}
+
+function NewRoleRow({ roles }: { roles: readonly OrgRole[] | undefined }): ReactNode {
   const [open, setOpen] = useState(false);
+  if (roles === undefined) return <NewRoleItem />;
   return (
     <>
-      <Item title="New role" leading={<Icon name="plus" size={AVATAR_SIZE.row} color={palette.link} />} chevron={false} onPress={() => { setOpen(true); }} />
+      <NewRoleItem onPress={() => { setOpen(true); }} />
       {open ? <NewRoleModal roles={roles} onClose={() => { setOpen(false); }} /> : null}
     </>
   );
@@ -66,11 +80,15 @@ export function RolesGroup(): ReactNode {
   const { data, error, refetch } = useRolesQuery();
   const admin = isAdmin();
   if (data === null) return null;
-  if (data === undefined)
-    return <Group label={LABEL}>{error === null ? <RowsSkeleton rows={2} trailing={false} /> : <ErrorState title="Could not read the roles" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />}</Group>;
+  if (data === undefined && error !== null)
+    return (
+      <Group label={LABEL}>
+        <ErrorState title="Could not read the roles" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />
+      </Group>
+    );
   return (
     <Group label={LABEL} note={admin ? ADMIN_NOTE : ROLES_MEMBER_NOTE}>
-      {sortRoles(data).map((role) => <RoleRow key={role.id} role={role} />)}
+      {data === undefined ? <RolesSkeleton /> : sortRoles(data).map((role) => <RoleRow key={role.id} role={role} />)}
       {admin ? <NewRoleRow roles={data} /> : null}
     </Group>
   );

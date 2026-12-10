@@ -7,6 +7,7 @@ import { olderThan } from '@metro-labs/client/api/version';
 import { Icon } from '../Icon.js';
 import { Item } from '../ui/Item.js';
 import { Group } from '../ui/Group.js';
+import { SkeletonText } from '../ui/Skeleton.js';
 import { useSenderCards } from './use-sender-cards.js';
 import { peopleOf, approverNames, entriesOf } from '../../lib/channel-people.js';
 import { useChatApprovals } from '../../lib/chat-approvals.js';
@@ -15,6 +16,8 @@ import { useBoxQuery, useModeQuery } from '../../lib/queries.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 
 const MARK = ICON_SIZE.lg;
+const TITLE = 'Voice calls';
+const VALUE_PENDING = 24;
 
 const listedWriters = (allowlist: string[] | null): string[] => (allowsEveryone(allowlist) ? [] : entriesOf(allowlist));
 
@@ -33,8 +36,16 @@ function subtitleOf(stage: FlatAccount | undefined, callers: string | null, old:
   return chat ? 'Nobody can call yet. Turn on Can approve on Stage.' : 'Nobody can call yet. Choose who can write on Stage.';
 }
 
-export function VoiceRow({ project, agentId, accounts }: { project: string; agentId: string; accounts: FlatAccount[] }): ReactNode {
+function VoiceMark(): ReactNode {
   const palette = useKitPalette();
+  return <Icon name="microphone" size={MARK} color={palette.text} />;
+}
+
+function ValuePending(): ReactNode {
+  return <SkeletonText size="md" width={VALUE_PENDING} />;
+}
+
+export function VoiceRow({ project, agentId, accounts }: { project: string; agentId: string; accounts: FlatAccount[] }): ReactNode {
   const stage = accounts.find((item) => item.station === 'xmtp' && item.row.id !== null);
   const chat = useChatApprovals();
   const callers = useCallers(agentId, stage, chat);
@@ -42,15 +53,26 @@ export function VoiceRow({ project, agentId, accounts }: { project: string; agen
   const old = mode.data !== undefined && olderThan(mode.data.version, VOICE_SINCE);
   const voice = useBoxQuery('voice', fetchVoice, { enabled: !old, retry: false });
   const value = voice.data === undefined ? undefined : voice.data.enabled && voice.data.hasKey ? 'On' : 'Off';
+  const pending = !old && voice.data === undefined && voice.error === null;
   return (
     <Group>
       <Item
-        title="Voice calls"
+        title={TITLE}
         subtitle={subtitleOf(stage, callers, old, chat)}
-        leading={<Icon name="microphone" size={MARK} color={palette.text} />}
+        leading={<VoiceMark />}
         value={value}
+        trailing={pending ? <ValuePending /> : undefined}
         href={routeHash({ kind: 'voice', project })}
+        chevron
       />
+    </Group>
+  );
+}
+
+export function VoiceRowSkeleton({ project }: { project: string }): ReactNode {
+  return (
+    <Group>
+      <Item title={TITLE} subtitlePending leading={<VoiceMark />} trailing={<ValuePending />} href={routeHash({ kind: 'voice', project })} chevron />
     </Group>
   );
 }

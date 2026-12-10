@@ -52,13 +52,21 @@ export function noUsesWords(usage: Pick<SkillsUsage, 'skills' | 'builtins' | 'da
 
 export const NO_SKILL_USE = `No agent has loaded this skill yet. ${COUNTED_NOTE}`;
 
+const TILE_LABELS = { uses: 'Uses', used: 'Skills used', agents: 'Agents' } as const;
+
+const TILE_DETAILS = { used: 'loaded at least once', agents: 'loaded at least one skill' } as const;
+
+export const OVERVIEW_LABELS: readonly string[] = [TILE_LABELS.uses, TILE_LABELS.used, TILE_LABELS.agents];
+
+export const overviewDetails = (days: UsageDays): readonly string[] => [daysWords(days), TILE_DETAILS.used, TILE_DETAILS.agents];
+
 export function overviewTiles(usage: SkillsUsage): StatTile[] {
   const skills = allSkills(usage);
   const used = skills.filter((skill) => skill.uses > 0).length;
   return [
-    { label: 'Uses', value: countWords(usage.total), detail: daysWords(usage.days), danger: false },
-    { label: 'Skills used', value: `${countWords(used)} of ${countWords(skills.length)}`, detail: 'loaded at least once', danger: false },
-    { label: 'Agents', value: countWords(usage.agents.length), detail: 'loaded at least one skill', danger: false },
+    { label: TILE_LABELS.uses, value: countWords(usage.total), detail: daysWords(usage.days), danger: false },
+    { label: TILE_LABELS.used, value: `${countWords(used)} of ${countWords(skills.length)}`, detail: TILE_DETAILS.used, danger: false },
+    { label: TILE_LABELS.agents, value: countWords(usage.agents.length), detail: TILE_DETAILS.agents, danger: false },
   ];
 }
 

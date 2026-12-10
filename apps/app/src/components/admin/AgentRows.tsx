@@ -13,7 +13,7 @@ import { Item } from '../ui/Item.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { AgentMenu, type AgentActions } from './AgentActions.js';
 import { AGENT_DOT, DotWord } from './Marks.js';
-import { Cell, HeadCell, HeadRow, Table, TableRow, ThinBar, TwoLines } from './Table.js';
+import { Cell, HeadCell, HeadRow, IdentityFrame, Table, TableRow, ThinBar, TwoLines } from './Table.js';
 import { STATE_WORD, type AdminAgent, type AgentSortKey } from '../../lib/admin-agents.js';
 import { agoWords, type SortState } from '../../lib/admin-table.js';
 import { shortVersion } from '../../lib/agent-line.js';
@@ -21,17 +21,33 @@ import type { DotTone } from '../../lib/tone.js';
 import { listPaneWidth } from '../../lib/pane-width.js';
 import { SHRINK } from '../../lib/style.js';
 
-const FLEX: Record<AgentSortKey, number> = { name: 2.2, organization: 1.3, status: 1.2, model: 1.9, resources: 1.3, version: 1.3, seen: 1.1 };
+export const AGENT_FLEX: Record<AgentSortKey, number> = { name: 2.2, organization: 1.3, status: 1.2, model: 1.9, resources: 1.3, version: 1.3, seen: 1.1 };
 const LABEL: Record<AgentSortKey, string> = { name: 'Agent', organization: 'Organization', status: 'Status', model: 'Model', resources: 'CPU, memory', version: 'Metro', seen: 'Last seen' };
 const SHELL_SIDE = 72 + 80;
 const DROP_RESOURCES = 880;
 const DROP_SEEN = 760;
 const RECENT_MS = 2 * 60_000;
 
-function useColumns(): AgentSortKey[] {
+export function useAgentColumns(): AgentSortKey[] {
   const room = useWindowDimensions().width - SHELL_SIDE - listPaneWidth.use();
   const all: AgentSortKey[] = ['name', 'organization', 'status', 'model', 'resources', 'version', 'seen'];
   return all.filter((key) => !(key === 'resources' && room < DROP_RESOURCES) && !(key === 'seen' && room < DROP_SEEN));
+}
+
+export function BarStack({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <Column gap={6} minWidth={0}>
+      {children}
+    </Column>
+  );
+}
+
+export function PhoneTrailingFrame({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <Column align="end" gap={4}>
+      {children}
+    </Column>
+  );
 }
 
 export function seenWords(row: AdminAgent, now: number): string {
@@ -42,15 +58,15 @@ export function seenWords(row: AdminAgent, now: number): string {
 const AVATAR_DOT: Partial<Record<AdminAgent['state'], DotTone>> = { online: 'success', offline: 'danger' };
 
 function Identity({ row }: { row: AdminAgent }): ReactNode {
+  const mark = (
+    <AvatarDot dot={AVATAR_DOT[row.state] ?? null}>
+      <AgentAvatar seed={row.host ?? row.id} src={row.avatar} size={AVATAR_SIZE.row} />
+    </AvatarDot>
+  );
   return (
-    <Row align="center" gap={12} minWidth={0}>
-      <AvatarDot dot={AVATAR_DOT[row.state] ?? null}>
-        <AgentAvatar seed={row.host ?? row.id} src={row.avatar} size={AVATAR_SIZE.row} />
-      </AvatarDot>
-      <Column weight={1} minWidth={0}>
-        <TwoLines top={<Text size="md" numberOfLines={1} style={SHRINK}>{row.name}</Text>} bottom={row.host ?? 'No server'} />
-      </Column>
-    </Row>
+    <IdentityFrame mark={mark}>
+      <TwoLines top={<Text size="md" numberOfLines={1} style={SHRINK}>{row.name}</Text>} bottom={row.host ?? 'No server'} />
+    </IdentityFrame>
   );
 }
 
@@ -61,20 +77,20 @@ function ModelCell({ row }: { row: AdminAgent }): ReactNode {
 
 function ModelWithBar({ row }: { row: AdminAgent }): ReactNode {
   return (
-    <Column gap={6} minWidth={0}>
+    <BarStack>
       <ModelCell row={row} />
       {row.modelUsed === null ? null : <Tip label={row.modelUsage ?? 'Usage'}><ThinBar used={row.modelUsed} /></Tip>}
-    </Column>
+    </BarStack>
   );
 }
 
 function Resources({ row }: { row: AdminAgent }): ReactNode {
   if (row.cpu === null && row.memory === null) return <TwoLines top="No reading" topTone="secondary" />;
   return (
-    <Column gap={6}>
+    <BarStack>
       {row.cpu === null ? null : <ThinBar used={row.cpu / 100} />}
       {row.memory === null ? null : <ThinBar used={row.memory / 100} />}
-    </Column>
+    </BarStack>
   );
 }
 
@@ -120,19 +136,31 @@ interface TableProps {
   latest: string | null;
 }
 
+interface HeadProps {
+  columns: AgentSortKey[];
+  sort: SortState<AgentSortKey>;
+  onSort: (key: AgentSortKey) => void;
+}
+
+export function AgentHead({ columns, sort, onSort }: HeadProps): ReactNode {
+  return (
+    <HeadRow>
+      {columns.map((key) => (
+        <HeadCell key={key} label={LABEL[key]} column={key} sort={sort} flex={AGENT_FLEX[key]} onSort={onSort} />
+      ))}
+    </HeadRow>
+  );
+}
+
 export function AgentTable({ rows, sort, onSort, now, actions, latest }: TableProps): ReactNode {
-  const columns = useColumns();
+  const columns = useAgentColumns();
   return (
     <Table>
-      <HeadRow>
-        {columns.map((key) => (
-          <HeadCell key={key} label={LABEL[key]} column={key} sort={sort} flex={FLEX[key]} onSort={onSort} />
-        ))}
-      </HeadRow>
+      <AgentHead columns={columns} sort={sort} onSort={onSort} />
       {rows.map((row) => (
         <TableRow key={row.key} href={row.href} label={`Open ${row.name}`} menu={<AgentMenu row={row} actions={actions} latest={latest} />}>
           {columns.map((key) => (
-            <Cell key={key} flex={FLEX[key]}>
+            <Cell key={key} flex={AGENT_FLEX[key]}>
               {cellOf(key, row, now, actions.notes[row.key])}
             </Cell>
           ))}
@@ -151,7 +179,7 @@ function phoneDetail(row: AdminAgent): string | undefined {
 function PhoneTrailing({ row, now, note }: { row: AdminAgent; now: number; note: string | undefined }): ReactNode {
   if (!row.member) return null;
   return (
-    <Column align="end" gap={4}>
+    <PhoneTrailingFrame>
       <Row align="center" gap={6}>
         <Text size="xs">{row.version === null ? '' : shortVersion(row.version)}</Text>
         {row.needsUpdate ? <UpdateMark /> : null}
@@ -159,7 +187,7 @@ function PhoneTrailing({ row, now, note }: { row: AdminAgent; now: number; note:
       <Text size="2xs" color={row.state === 'offline' ? 'danger' : 'secondary'} numberOfLines={1}>
         {note ?? seenWords(row, now)}
       </Text>
-    </Column>
+    </PhoneTrailingFrame>
   );
 }
 

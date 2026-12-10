@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode, useState } from 'react';
+import type { ViewStyle } from 'react-native';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -28,7 +29,7 @@ import { WorkerView } from './WorkerView.js';
 import { ChatBoxContext } from './ServerApproval.js';
 import { ChatFileContext } from './ChatFiles.js';
 import { ChatScroll } from './ChatScroll.js';
-import { TOGGLE_ROOM, useToggleRoom } from '../shell/PaneToggle.js';
+import { InBar, useBar } from '../shell/TopBar.js';
 import { Composer } from './Composer.js';
 import { ChatControls } from './ComposerControls.js';
 import { filesAllowed, type PickedFile } from '../../lib/chat-files.js';
@@ -105,6 +106,8 @@ const TOP_BAR = webOnly({ position: 'sticky', top: 0, zIndex: 3 });
 const TITLE_INPUT = { flex: 1, fontFamily: fontName.sans, fontSize: FONT_SIZE.xl } as const;
 const FILL = webOnly({ minHeight: '100vh' });
 const BELOW_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BAR)}px)` });
+
+const useFill = (): ViewStyle => (useBar() === null ? FILL : BELOW_BAR);
 const MESSAGE_GAP = 32;
 const LAST_MESSAGE_ROOM = 48;
 const SIDE_KEY = 'metro.chat.side';
@@ -156,16 +159,27 @@ function ChatTitle({ chat, edit }: { chat: Chat; edit: RenameEdit }): ReactNode 
 function TopBar({ chat, agent, worker, sideOpen, onSide }: TopBarProps): ReactNode {
   const palette = useKitPalette();
   const edit = useRenameEdit();
-  const room = useToggleRoom();
+  const bar = useBar();
+  const title = (
+    <>
+      {worker === null ? <ChatsBack /> : null}
+      {worker === null ? <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} /> : <RoundButton ghost label="Back to the chat" icon="arrowLeft" onPress={() => { go({ kind: 'chat', id: chat.id }); }} />}
+      {worker === null ? <ChatTitle chat={chat} edit={edit} /> : <Text size="xl" numberOfLines={1} style={SHRINK}>{worker.title}</Text>}
+    </>
+  );
+  const actions = (
+    <>
+      <RoundButton ghost label={sideOpen ? 'Hide details' : 'Show details'} icon="sidebar" onPress={onSide} />
+      <ChatMenu chat={chat} onRename={() => { edit.set(titleOf(chat)); }} />
+    </>
+  );
+  if (bar !== null) return <InBar title={title} action={actions} />;
   return (
     <Column background={palette.bg} border={{ bottom: side(palette.border) }} style={TOP_BAR}>
-      <Row align="center" gap={10} padding={{ left: room ? TOGGLE_ROOM : GUTTER, right: GUTTER, y: CHAT_BAR_PAD }}>
-        {worker === null ? <ChatsBack /> : null}
-        {worker === null ? <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} /> : <RoundButton ghost label="Back to the chat" icon="arrowLeft" onPress={() => { go({ kind: 'chat', id: chat.id }); }} />}
-        {worker === null ? <ChatTitle chat={chat} edit={edit} /> : <Text size="xl" numberOfLines={1} style={SHRINK}>{worker.title}</Text>}
+      <Row align="center" gap={10} padding={{ x: GUTTER, y: CHAT_BAR_PAD }}>
+        {title}
         <Column weight={1} />
-        <RoundButton ghost label={sideOpen ? 'Hide details' : 'Show details'} icon="sidebar" onPress={onSide} />
-        <ChatMenu chat={chat} onRename={() => { edit.set(titleOf(chat)); }} />
+        {actions}
       </Row>
     </Column>
   );
@@ -285,7 +299,7 @@ interface LayoutProps {
 
 function ChatLayout({ narrow, sideOpen, top, main, dock, sidebar }: LayoutProps): ReactNode {
   return (
-    <Column weight={1} style={FILL}>
+    <Column weight={1} style={useFill()}>
       {top}
       <Row weight={1} align={WEB ? 'start' : 'stretch'}>
         <Column weight={1} minWidth={0} style={BELOW_BAR}>
@@ -342,11 +356,14 @@ export function CenteredSpinner(): ReactNode {
 }
 
 function Unopened({ children }: { children: ReactNode }): ReactNode {
+  const bar = useBar();
   return (
-    <Column weight={1} style={FILL}>
-      <Row align="center" padding={{ x: GUTTER, y: CHAT_BAR_PAD }} minHeight={CHAT_TOP_BAR}>
-        <ChatsBack />
-      </Row>
+    <Column weight={1} style={bar === null ? FILL : BELOW_BAR}>
+      {bar === null ? (
+        <Row align="center" padding={{ x: GUTTER, y: CHAT_BAR_PAD }} minHeight={CHAT_TOP_BAR}>
+          <ChatsBack />
+        </Row>
+      ) : null}
       {children}
     </Column>
   );
@@ -354,7 +371,7 @@ function Unopened({ children }: { children: ReactNode }): ReactNode {
 
 function ChatFailure({ error, onRetry }: { error: Error; onRetry: () => unknown }): ReactNode {
   return (
-    <Column weight={1} align="center" justify="center" padding={{ x: PHONE_PAD }} style={FILL}>
+    <Column weight={1} align="center" justify="center" padding={{ x: PHONE_PAD }} style={useFill()}>
       {error instanceof NotFoundError ? (
         <StateBlock icon="chat" title="This chat is not here" text="It was deleted, or it is not shared with you." action={{ label: 'Open your chats', onPress: () => { go({ kind: 'chat-home' }); } }} />
       ) : (

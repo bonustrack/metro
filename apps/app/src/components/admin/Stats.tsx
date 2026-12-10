@@ -5,12 +5,14 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Dot, type DotColor } from './Marks.js';
 import { side } from '../ui/edges.js';
+import { SkeletonText } from '../ui/Skeleton.js';
 import { PHONE_PAD } from '../ui/sizes.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { SHRINK } from '../../lib/style.js';
 
 const PHONE_PER_ROW = 3;
 const WIDE_PAD = 32;
+const VALUE_PENDING = 24;
 
 export interface Stat {
   label: string;
@@ -18,13 +20,20 @@ export interface Stat {
   dot?: DotColor;
 }
 
+function StatValue({ value }: { value: number | null }): ReactNode {
+  if (value === null) return <SkeletonText size="2xl" fontWeight="semibold" width={VALUE_PENDING} />;
+  return (
+    <Text size="2xl" fontWeight="semibold">
+      {String(value)}
+    </Text>
+  );
+}
+
 function StatBlock({ stat, first, pad }: { stat: Stat; first: boolean; pad: number }): ReactNode {
   const palette = useKitPalette();
   return (
     <Column gap={4} padding={{ left: first ? 0 : pad, right: pad }} border={first ? undefined : { left: side(palette.border) }}>
-      <Text size="2xl" fontWeight="semibold">
-        {stat.value === null ? '…' : String(stat.value)}
-      </Text>
+      <StatValue value={stat.value} />
       <Row align="center" gap={8}>
         {stat.dot === undefined ? null : <Dot color={stat.dot} />}
         <Text size="xs" color="secondary" numberOfLines={2} style={SHRINK}>

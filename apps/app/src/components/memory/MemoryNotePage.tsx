@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -14,9 +15,10 @@ import { noteLink, noteTitle } from '../memory-tree.js';
 import { TextEditor } from '../TextEditor.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Groups } from '../ui/Group.js';
-import { RowsSkeleton, SkeletonLine } from '../ui/RowsSkeleton.js';
+import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
-import { NoteActions } from './NoteActions.js';
+import { PHONE_PAD } from '../ui/sizes.js';
+import { NoteActions, NoteActionsPending } from './NoteActions.js';
 import { NoteFrame, noteTrail } from './NoteFrame.js';
 import { NoteVersions } from './NoteVersions.js';
 import { useMembers } from './members.js';
@@ -29,7 +31,10 @@ import { go } from '../../lib/nav.js';
 import { queryError } from '../../lib/queries.js';
 
 const NOTE_LINE = 26;
-const LINE_PENDING = 200;
+const SUBTITLE_PENDING: Record<MemoryPlace['kind'], number> = { agent: 470, store: 190 };
+const TEXT_PENDING = [380, 520, 450, 600, 310, 560, 490, 240];
+
+const styles = StyleSheet.create({ line: { height: NOTE_LINE, justifyContent: 'center' } });
 
 const isAdmin = (): boolean => activeAccount()?.role === 'admin';
 
@@ -49,9 +54,13 @@ function Conflict({ place, edit }: { place: MemoryPlace; edit: NoteEdit }): Reac
   );
 }
 
+function DeletedNote(): ReactNode {
+  return <StateBlock icon="documentText" title="This note was deleted" text="Its versions are below. An admin can bring one back." />;
+}
+
 function NoteText({ place, path, detail, edit }: PageProps & { detail: MemoryNoteDetail; edit: NoteEdit }): ReactNode {
   if (edit.editing) return <TextEditor label="Text" name="memory-note" value={edit.draft} disabled={edit.busy} onChangeText={edit.change} />;
-  if (detail.note.deleted || detail.text === null) return <StateBlock icon="documentText" title="This note was deleted" text="Its versions are below. An admin can bring one back." />;
+  if (detail.note.deleted || detail.text === null) return <DeletedNote />;
   return (
     <MarkdownBlock
       text={detail.text}
@@ -62,6 +71,36 @@ function NoteText({ place, path, detail, edit }: PageProps & { detail: MemoryNot
         return linked === null ? null : routeHash(placeTarget(place, linked));
       }}
     />
+  );
+}
+
+export function MemberLine({ place, admin }: { place: MemoryPlace; admin: boolean }): ReactNode {
+  if (admin) return null;
+  return (
+    <Text size="md" color="secondary">
+      {placeWords(place).member}
+    </Text>
+  );
+}
+
+function TextPending(): ReactNode {
+  return (
+    <Skeleton>
+      {TEXT_PENDING.map((width, at) => (
+        <View key={`${String(at)}:${String(width)}`} style={styles.line}>
+          <SkeletonText size="md" width={width} />
+        </View>
+      ))}
+    </Skeleton>
+  );
+}
+
+function BodyPending({ place, admin, deleted }: { place: MemoryPlace; admin: boolean; deleted: boolean }): ReactNode {
+  return (
+    <Groups>
+      <MemberLine place={place} admin={admin} />
+      {deleted ? <DeletedNote /> : <TextPending />}
+    </Groups>
   );
 }
 
@@ -81,7 +120,7 @@ interface BodyProps extends PageProps {
 function NoteBody({ place, path, detail, members, edit, admin }: BodyProps): ReactNode {
   return (
     <Groups>
-      {admin ? null : <Text size="md" color="secondary">{placeWords(place).member}</Text>}
+      <MemberLine place={place} admin={admin} />
       {edit.conflict ? <Conflict place={place} edit={edit} /> : null}
       {edit.error === null ? null : <Text size="md" color="danger">{edit.error}</Text>}
       <NoteText place={place} path={path} detail={detail} edit={edit} />
@@ -106,30 +145,54 @@ function SubtitleLine({ text }: { text: string }): ReactNode {
   );
 }
 
+function SubtitlePending({ kind }: { kind: MemoryPlace['kind'] }): ReactNode {
+  const room = useWindowDimensions().width - 2 * PHONE_PAD;
+  const width = SUBTITLE_PENDING[kind];
+  return <SkeletonText size="xs" width={width > room ? ['100%', width - room] : width} />;
+}
+
 function AgentSubtitle({ agent, note, members }: { agent: string; note: MemoryNote; members: readonly Member[] | null }): ReactNode {
   const usage = useMemoryUsageQuery(agent, NOTE_READS_DAYS);
-  if (members === null || (usage.data === undefined && usage.error === null)) return <SkeletonLine width={LINE_PENDING} />;
+  if (members === null || (usage.data === undefined && usage.error === null)) return <SubtitlePending kind="agent" />;
   return <SubtitleLine text={[changeLine(note, members), noteReadsLine(note, usage.data)].filter((part) => part !== null).join(' · ')} />;
 }
 
 function NoteSubtitle({ place, note, members }: { place: MemoryPlace; note: MemoryNote; members: readonly Member[] | null }): ReactNode {
   if (place.kind === 'agent') return <AgentSubtitle agent={place.agent} note={note} members={members} />;
-  return members === null ? <SkeletonLine width={LINE_PENDING} /> : <SubtitleLine text={changeLine(note, members, Date.now(), isShared(place))} />;
+  return members === null ? <SubtitlePending kind="store" /> : <SubtitleLine text={changeLine(note, members, Date.now(), isShared(place))} />;
+}
+
+interface ActionProps extends Pick<LoadedProps, 'place' | 'note' | 'taken'> {
+  edit: NoteEdit;
+  data: MemoryNoteDetail | undefined;
+  failed: boolean;
+}
+
+function actionOf({ place, note, taken, edit, data, failed }: ActionProps): ReactNode {
+  if (!isAdmin() || note.deleted || failed) return undefined;
+  return data === undefined ? <NoteActionsPending /> : <NoteActions place={place} note={note} taken={taken} edit={edit} />;
 }
 
 function Loaded({ place, path, note, taken, members }: LoadedProps): ReactNode {
   const { data, error, refetch } = useMemoryNoteQuery(place, note.id);
   const edit = useNoteEdit(place, data);
   const admin = isAdmin();
-  const editable = admin && !note.deleted && data !== undefined;
-  const action = editable ? <NoteActions place={place} note={note} taken={taken} edit={edit} /> : undefined;
   const failed = isFailed(data, error);
   const ready = data !== undefined && members !== null;
   return (
-    <NoteFrame place={place} trail={noteTrail(place, path)} title={noteTitle(path)} subtitle={<NoteSubtitle place={place} note={note} members={members} />} action={action}>
+    <NoteFrame place={place} trail={noteTrail(place, path)} title={noteTitle(path)} subtitle={<NoteSubtitle place={place} note={note} members={members} />} action={actionOf({ place, note, taken, edit, data, failed })}>
       {failed ? <ErrorState title="Could not read the note" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} /> : null}
-      {!failed && !ready ? <RowsSkeleton rows={3} leading={false} trailing={false} /> : null}
+      {!failed && !ready ? <BodyPending place={place} admin={admin} deleted={note.deleted} /> : null}
       {ready ? <NoteBody place={place} path={path} detail={data} members={members} edit={edit} admin={admin} /> : null}
+    </NoteFrame>
+  );
+}
+
+export function NotePending({ place, path }: PageProps): ReactNode {
+  const admin = isAdmin();
+  return (
+    <NoteFrame place={place} trail={noteTrail(place, path)} title={noteTitle(path)} subtitle={<SubtitlePending kind={place.kind} />} action={admin ? <NoteActionsPending /> : undefined}>
+      <BodyPending place={place} admin={admin} deleted={false} />
     </NoteFrame>
   );
 }
@@ -137,13 +200,8 @@ function Loaded({ place, path, note, taken, members }: LoadedProps): ReactNode {
 export function MemoryNotePage({ place, path }: PageProps): ReactNode {
   const list = useNoteListQuery(place);
   const members = useMembers();
-  const note = list.data === undefined ? null : noteAtPath(list.data, path);
-  if (list.data === undefined)
-    return (
-      <NoteFrame place={place} trail={noteTrail(place, path)} title={noteTitle(path)}>
-        <RowsSkeleton rows={3} leading={false} trailing={false} />
-      </NoteFrame>
-    );
+  if (list.data === undefined) return <NotePending place={place} path={path} />;
+  const note = noteAtPath(list.data, path);
   if (note === null)
     return (
       <NoteFrame place={place} trail={noteTrail(place, path)} title={noteTitle(path)}>

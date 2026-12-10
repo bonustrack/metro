@@ -2,12 +2,12 @@ import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Spinner } from './Spinner.js';
 import { ErrorState } from './ui/ErrorState.js';
-import { RowsSkeleton } from './ui/RowsSkeleton.js';
+import { Skeleton, SkeletonBlock } from './ui/Skeleton.js';
 import { Dropdown } from './Dropdown.js';
 import { ConfirmModal } from './ConfirmModal.js';
 import { Group } from './ui/Group.js';
 import { Item } from './ui/Item.js';
-import { Control, Fact, NoteRow } from './settings/rows.js';
+import { Control, Fact, FactSkeleton, NoteRow } from './settings/rows.js';
 import { orgKey, queryError, useStorageQuery } from '../lib/queries.js';
 import { applying, diskText, growDisk, growRunning, growText, monthlyDisk, type GrowJob, type StorageView } from '@metro-labs/client/api/storage';
 import { activeAccount } from '@metro-labs/client/auth/account';
@@ -20,6 +20,10 @@ const GROW_NOTE = 'A disk can only grow. The server restarts once, about 1 minut
 const NO_BIGGER = 'Metro offers no bigger size for this disk.';
 const MEMBER_NOTE = 'Only an admin of the organization can grow the disk.';
 const WAIT_NOTE = 'AWS is moving the server between states. Wait until it runs.';
+const DISK = 'Disk';
+const DISK_PENDING = 185;
+const PICK_WIDTH = 113;
+const PICK_HEIGHT = 32;
 
 interface Grow {
   busy: boolean;
@@ -123,7 +127,7 @@ function GrowableStorage({ serverId, view }: { serverId: string; view: Growable 
   };
   return (
     <Group label={TITLE}>
-      <Fact label="Disk" value={diskText(view.sizeGib, view.type, view.gbMonthUsd)} />
+      <Fact label={DISK} value={diskText(view.sizeGib, view.type, view.gbMonthUsd)} />
       {view.job === null ? null : <JobRow job={view.job} />}
       <Controls view={view} onPick={setPicked} />
       {picked === null ? null : (
@@ -147,6 +151,23 @@ function GrowableStorage({ serverId, view }: { serverId: string; view: Growable 
   );
 }
 
+function StorageSkeleton(): ReactNode {
+  const control =
+    activeAccount()?.role === 'admin' ? (
+      <Control title={GROW_TITLE} note={GROW_NOTE}>
+        <SkeletonBlock width={PICK_WIDTH} height={PICK_HEIGHT} radius={PICK_HEIGHT / 2} />
+      </Control>
+    ) : (
+      <Control title={GROW_TITLE} note={MEMBER_NOTE} />
+    );
+  return (
+    <Skeleton>
+      <FactSkeleton label={DISK} value={DISK_PENDING} long />
+      {control}
+    </Skeleton>
+  );
+}
+
 export function ServerStorageSection({ serverId, launchedOnly = false }: { serverId: string; launchedOnly?: boolean }): ReactNode {
   const storage = useStorageQuery(serverId);
   if (storage.data === null) return null;
@@ -154,7 +175,7 @@ export function ServerStorageSection({ serverId, launchedOnly = false }: { serve
   if (storage.data === undefined) {
     return (
       <Group label={TITLE}>
-        {storage.error === null ? <RowsSkeleton rows={2} leading={false} /> : <ErrorState title="Could not read the disk of this server" text={queryError(storage.error, 'Metro did not answer.')} onRetry={storage.refetch} />}
+        {storage.error === null ? <StorageSkeleton /> : <ErrorState title="Could not read the disk of this server" text={queryError(storage.error, 'Metro did not answer.')} onRetry={storage.refetch} />}
       </Group>
     );
   }

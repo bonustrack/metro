@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { groupAccounts } from '@metro-labs/client/api/accounts';
 import { toModelSettings } from '@metro-labs/client/api/model';
-import { setupOf, type SetupInput } from '../src/lib/setup-steps.ts';
+import { settledSetup, setupOf, type Setup, type SetupInput } from '../src/lib/setup-steps.ts';
 
 const routed = toModelSettings({ route: 'c1', model: '', ready: true, reason: null, source: 'organization', connections: [{ id: 'c1', provider: 'anthropic', label: 'Claude subscription', subscription: true }] });
 const none = toModelSettings({ route: '', model: '', ready: false, reason: 'Choose a model first.', connections: [] });
@@ -10,6 +10,12 @@ const oldDaemon = toModelSettings({ route: 'c1', model: '', connections: [{ id: 
 const input = (over: Partial<SetupInput>): SetupInput => ({ name: 'Chen', project: 'chen', model: routed, groups: [], conversations: 0, chatApprovals: true, ...over });
 
 const ids = (setup: ReturnType<typeof setupOf>): string[] => setup.steps.map((step) => `${step.id}:${step.done ? 'done' : 'open'}`);
+
+const settledIds = (setup: Setup | undefined): string[] | undefined => (setup === undefined ? undefined : ids(setup));
+
+const reading = { data: undefined, error: null };
+const answered = { data: {}, error: null };
+const failed = { data: undefined, error: new Error('The agent did not answer.') };
 
 describe('the setup checklist on Home', () => {
   test('a fresh agent has five steps and the model one is open first', () => {
@@ -51,6 +57,23 @@ describe('the setup checklist on Home', () => {
   test('a step whose facts are unknown is left out, never guessed', () => {
     expect(ids(setupOf(input({ model: undefined, groups: undefined, conversations: undefined })))).toEqual([]);
     expect(ids(setupOf(input({ conversations: undefined, groups: undefined })))).toEqual(['model:done']);
+  });
+
+  test('the checklist waits until every read it is built from has answered, then shows its final steps at once', () => {
+    const unsettled = groupAccounts({ whatsapp: [{ id: 'w1', allowlist: ['+41'] }] });
+    const early = input({ model: undefined, groups: unsettled, conversations: undefined });
+    expect(ids(setupOf(early))).toEqual(['chat:done', 'write:done', 'approve:open']);
+    expect(settledSetup(early, [reading, reading])).toBeUndefined();
+    expect(settledSetup(input({ model: none, groups: unsettled, conversations: undefined }), [answered, reading])).toBeUndefined();
+    const final = settledSetup(input({ model: none, groups: unsettled, conversations: 0 }), [answered, answered]);
+    expect(settledIds(final)).toEqual(['model:open', 'chat:done', 'write:done', 'approve:open', 'hello:open']);
+    expect(final?.open?.id).toBe('model');
+  });
+
+  test('a read that failed leaves its step out and never holds the checklist', () => {
+    expect(settledIds(settledSetup(input({ model: undefined, conversations: undefined }), [failed, failed]))).toEqual(['chat:open', 'write:open', 'approve:open']);
+    expect(settledIds(settledSetup(input({ conversations: undefined }), [answered, failed]))).toEqual(['model:done', 'chat:open', 'write:open', 'approve:open']);
+    expect(settledSetup(input({}), [])).toEqual(setupOf(input({})));
   });
 
   test('a daemon that sends no ready flag counts a route as a model', () => {

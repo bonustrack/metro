@@ -1,11 +1,21 @@
 import { type ReactNode } from 'react';
+import { Column } from '@stage-labs/kit/react-native/column';
 import { whenLabel } from '@metro-labs/client/api/when';
-import { EntryRow, type Crumb } from '../FolderBrowser.js';
+import { Crumbs, EntryRow, EntryRowSkeleton, type Crumb } from '../FolderBrowser.js';
 import { noteTitle, type MemoryFolder } from '../memory-tree.js';
-import { Group } from '../ui/Group.js';
+import { Group, GroupSkeleton } from '../ui/Group.js';
+import { Skeleton } from '../ui/Skeleton.js';
 import { isNoteFile } from '../../lib/agent-tabs.js';
 
 export type HrefOf = (path: string) => string;
+
+const LABEL_PENDING = 42;
+const ROWS_PENDING = [
+  { name: 92, detail: 112 },
+  { name: 128, detail: 98 },
+  { name: 70, detail: 118 },
+  { name: 110, detail: 104 },
+] as const;
 
 export function memoryCrumbs(path: string, hrefOf: HrefOf): Crumb[] {
   const parts = path.split('/').filter((p) => p !== '');
@@ -38,5 +48,26 @@ export function FolderRows({ folder, hrefOf }: { folder: MemoryFolder; hrefOf: H
         </Group>
       )}
     </>
+  );
+}
+
+export function FolderRowsSkeleton({ rows = ROWS_PENDING.length }: { rows?: number | undefined }): ReactNode {
+  return (
+    <Skeleton>
+      <GroupSkeleton label={LABEL_PENDING}>
+        {ROWS_PENDING.slice(0, rows).map((row) => (
+          <EntryRowSkeleton key={row.name} name={row.name} detail={row.detail} />
+        ))}
+      </GroupSkeleton>
+    </Skeleton>
+  );
+}
+
+export function FolderFrame({ path, hrefOf, children }: { path: string; hrefOf: HrefOf; children: ReactNode }): ReactNode {
+  return (
+    <Column gap={8}>
+      <Crumbs crumbs={memoryCrumbs(path, hrefOf)} />
+      {children}
+    </Column>
   );
 }

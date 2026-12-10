@@ -2,7 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { ErrorState } from './ui/ErrorState.js';
-import { RowsSkeleton } from './ui/RowsSkeleton.js';
+import { Skeleton, SkeletonBlock } from './ui/Skeleton.js';
 import { Dropdown } from './Dropdown.js';
 import { Group } from './ui/Group.js';
 import { Control, Fact, NoteRow } from './settings/rows.js';
@@ -13,8 +13,11 @@ import type { BoxServer } from '@metro-labs/client/api/servers';
 import { activeAccount } from '@metro-labs/client/auth/account';
 
 const TITLE = 'AWS';
+const PICK_TITLE = 'Link to its AWS server';
 const PICK_NOTE = 'Pick the instance this server runs on. Metro tags it and shows its charts, size and storage.';
 const MEMBER_NOTE = 'Only an admin of the organization can link it.';
+const CHOOSE_WIDTH = 128;
+const CHOOSE_HEIGHT = 32;
 
 interface Busy {
   busy: boolean;
@@ -49,13 +52,23 @@ function candidates(found: FoundInstance[], server: BoxServer): FoundInstance[] 
   return [...free.filter((i) => i.node === node), ...free.filter((i) => i.node !== node)];
 }
 
+function PickerSkeleton(): ReactNode {
+  return (
+    <Skeleton>
+      <Control title={PICK_TITLE} note={PICK_NOTE}>
+        <SkeletonBlock width={CHOOSE_WIDTH} height={CHOOSE_HEIGHT} radius={CHOOSE_HEIGHT / 2} />
+      </Control>
+    </Skeleton>
+  );
+}
+
 function Picker({ server }: { server: BoxServer }): ReactNode {
   const [open, setOpen] = useState(false);
   const found = useInstancesQuery(open);
   const action = useBusy();
   if (!open) {
     return (
-      <Control title="Link to its AWS server" note={PICK_NOTE}>
+      <Control title={PICK_TITLE} note={PICK_NOTE}>
         <Button
           size="md"
           color="secondary"
@@ -68,14 +81,14 @@ function Picker({ server }: { server: BoxServer }): ReactNode {
     );
   }
   if (found.data === undefined)
-    return found.error === null ? <RowsSkeleton rows={2} /> : <ErrorState title="Could not list the servers in AWS" text={queryError(found.error, 'AWS did not answer.')} onRetry={found.refetch} />;
+    return found.error === null ? <PickerSkeleton /> : <ErrorState title="Could not list the servers in AWS" text={queryError(found.error, 'AWS did not answer.')} onRetry={found.refetch} />;
   const list = candidates(found.data.instances, server);
   return (
     <>
       {found.data.errors.map((e) => (
         <Note key={e.accountId} text={`AWS account ${e.accountId}: ${e.error}`} danger />
       ))}
-      <Control title="Link to its AWS server" note={list.length === 0 ? 'No free server in the connected accounts.' : PICK_NOTE}>
+      <Control title={PICK_TITLE} note={list.length === 0 ? 'No free server in the connected accounts.' : PICK_NOTE}>
         {list.length === 0 || action.busy ? null : (
           <Dropdown
             label="AWS servers"

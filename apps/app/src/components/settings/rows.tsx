@@ -8,6 +8,7 @@ import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Item } from '../ui/Item.js';
+import { SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
 import { side } from '../ui/edges.js';
 import { copyText } from '../../lib/clipboard.js';
 import { useIsNarrow } from '../../lib/media.js';
@@ -49,6 +50,12 @@ export function Fact({ label, value, tone, copy = false, url }: FactProps): Reac
   const chevron = open !== undefined && !copy;
   if (stacked) return <Item title={label} subtitle={value} subtitleTone={tone} onPress={open} trailing={trailing} chevron={chevron} />;
   return <Item title={label} value={value} valueTone={tone} onPress={open} trailing={trailing} chevron={chevron} />;
+}
+
+export function FactSkeleton({ label, value, long = false, link = false }: { label: string; value: SkeletonWidth; long?: boolean; link?: boolean }): ReactNode {
+  const stacked = useIsNarrow() && long;
+  if (stacked) return <Item title={label} subtitlePending chevron={link} />;
+  return <Item title={label} trailing={<SkeletonText size="md" width={value} />} chevron={link} />;
 }
 
 export function Block({ children, gap = 12 }: { children: ReactNode; gap?: number }): ReactNode {
@@ -93,10 +100,31 @@ function ControlText({ title, text, danger, tone }: { title: string; text: strin
 }
 
 export function Control({ title, note, noteTone = 'secondary', error = null, inline = false, children }: ControlProps): ReactNode {
+  return (
+    <ControlFrame text={<ControlText title={title} text={error ?? note} danger={error !== null} tone={noteTone} />} inline={inline}>
+      {children}
+    </ControlFrame>
+  );
+}
+
+export function ControlSkeleton({ title, note, children }: { title: string; note: SkeletonWidth | readonly SkeletonWidth[]; children?: ReactNode }): ReactNode {
+  const text = (
+    <>
+      <ControlText title={title} text={undefined} danger={false} tone="secondary" />
+      <SkeletonText size="xs" width={note} />
+    </>
+  );
+  return (
+    <ControlFrame text={text} inline={false}>
+      {children}
+    </ControlFrame>
+  );
+}
+
+function ControlFrame({ text, inline, children }: { text: ReactNode; inline: boolean; children?: ReactNode }): ReactNode {
   const palette = useKitPalette();
   const narrow = useIsNarrow() && !inline;
   const controls = children === undefined || children === null ? null : <Row gap={8} align="center" wrap>{children}</Row>;
-  const text = <ControlText title={title} text={error ?? note} danger={error !== null} tone={noteTone} />;
   const line = { bottom: side(palette.border) };
   if (narrow)
     return (

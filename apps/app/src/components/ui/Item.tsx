@@ -1,11 +1,11 @@
 import { type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
-import { SkeletonLine } from './RowsSkeleton.js';
+import { SkeletonText, type SkeletonWidth } from './Skeleton.js';
 import type { Tone } from '../../lib/tone.js';
 import { SHRINK } from '../../lib/style.js';
 import { selectedColor } from '../../lib/theme.js';
@@ -15,17 +15,18 @@ const SUBTITLE_PENDING = 160;
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, minHeight: 60, borderBottomWidth: 1 },
-  chevron: { marginLeft: -6 },
+  chevron: { marginLeft: -6, width: CHEVRON, height: CHEVRON },
 });
 
 interface ItemProps {
   title: string;
   subtitle?: ReactNode;
   subtitleTone?: Tone;
-  subtitlePending?: boolean;
+  subtitlePending?: boolean | string;
   detail?: string;
   detailTone?: Tone;
   detailLines?: number;
+  detailPending?: SkeletonWidth;
   leading?: ReactNode;
   value?: string;
   valueTone?: Tone;
@@ -38,10 +39,29 @@ interface ItemProps {
   label?: string;
 }
 
-type LinesProps = Pick<ItemProps, 'title' | 'subtitle' | 'subtitleTone' | 'subtitlePending' | 'detail' | 'detailTone' | 'detailLines' | 'danger'>;
+type LinesProps = Pick<ItemProps, 'title' | 'subtitle' | 'subtitleTone' | 'subtitlePending' | 'detail' | 'detailTone' | 'detailLines' | 'detailPending' | 'danger'>;
 
-function Subtitle({ subtitle, tone, pending }: { subtitle: ReactNode; tone: Tone; pending: boolean }): ReactNode {
-  if (pending) return <SkeletonLine width={SUBTITLE_PENDING} />;
+function useRowFrame(selected: boolean): ViewStyle {
+  const palette = useKitPalette();
+  return StyleSheet.flatten([styles.row, { borderBottomColor: palette.border }, selected ? { backgroundColor: selectedColor(palette) } : null]);
+}
+
+function LinesFrame({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <Column weight={1} minWidth={0} gap={2}>
+      {children}
+    </Column>
+  );
+}
+
+function ChevronSlot({ icon }: { icon: boolean }): ReactNode {
+  const palette = useKitPalette();
+  return <View style={styles.chevron}>{icon ? <Icon name="chevronRight" size={CHEVRON} color={palette.sub} /> : null}</View>;
+}
+
+function Subtitle({ subtitle, tone, pending }: { subtitle: ReactNode; tone: Tone; pending: boolean | string }): ReactNode {
+  if (typeof pending === 'string') return <SkeletonText size="xs" sample={pending} numberOfLines={2} />;
+  if (pending) return <SkeletonText size="xs" width={SUBTITLE_PENDING} />;
   if (subtitle === undefined) return null;
   return (
     <Text size="xs" color={tone} numberOfLines={2}>
@@ -50,19 +70,25 @@ function Subtitle({ subtitle, tone, pending }: { subtitle: ReactNode; tone: Tone
   );
 }
 
-function Lines({ title, subtitle, subtitleTone = 'secondary', subtitlePending = false, detail, detailTone = 'secondary', detailLines = 1, danger = false }: LinesProps): ReactNode {
+function Detail({ detail, tone, lines, pending }: { detail: string | undefined; tone: Tone; lines: number; pending: SkeletonWidth | undefined }): ReactNode {
+  if (pending !== undefined) return <SkeletonText size="xs" width={pending} />;
+  if (detail === undefined) return null;
   return (
-    <Column weight={1} minWidth={0} gap={2}>
+    <Text size="xs" color={tone} numberOfLines={lines}>
+      {detail}
+    </Text>
+  );
+}
+
+function Lines({ title, subtitle, subtitleTone = 'secondary', subtitlePending = false, detail, detailTone = 'secondary', detailLines = 1, detailPending, danger = false }: LinesProps): ReactNode {
+  return (
+    <LinesFrame>
       <Text size="md" color={danger ? 'danger' : undefined} numberOfLines={2}>
         {title}
       </Text>
       <Subtitle subtitle={subtitle} tone={subtitleTone} pending={subtitlePending} />
-      {detail === undefined ? null : (
-        <Text size="xs" color={detailTone} numberOfLines={detailLines}>
-          {detail}
-        </Text>
-      )}
-    </Column>
+      <Detail detail={detail} tone={detailTone} lines={detailLines} pending={detailPending} />
+    </LinesFrame>
   );
 }
 
@@ -77,21 +103,16 @@ function Value({ value, tone }: { value: string; tone: Tone | undefined }): Reac
 
 export function Item(props: ItemProps): ReactNode {
   const { leading, value, valueTone, trailing, href, onPress, label = props.title } = props;
-  const palette = useKitPalette();
   const opens = href !== undefined || onPress !== undefined;
   const chevron = props.chevron ?? (opens && trailing === undefined);
-  const frame = StyleSheet.flatten([styles.row, { borderBottomColor: palette.border }, props.selected === true ? { backgroundColor: selectedColor(palette) } : null]);
+  const frame = useRowFrame(props.selected === true);
   const body = (
     <>
       {leading}
       <Lines {...props} />
       {value === undefined ? null : <Value value={value} tone={valueTone} />}
       {trailing}
-      {chevron ? (
-        <View style={styles.chevron}>
-          <Icon name="chevronRight" size={CHEVRON} color={palette.sub} />
-        </View>
-      ) : null}
+      {chevron ? <ChevronSlot icon /> : null}
     </>
   );
   if (href !== undefined)
@@ -107,4 +128,32 @@ export function Item(props: ItemProps): ReactNode {
       </Pressable>
     );
   return <View style={frame}>{body}</View>;
+}
+
+export interface ItemSkeletonProps {
+  title: SkeletonWidth;
+  subtitle?: SkeletonWidth | readonly SkeletonWidth[];
+  subtitleText?: string;
+  detail?: SkeletonWidth;
+  value?: SkeletonWidth;
+  leading?: ReactNode;
+  trailing?: ReactNode;
+  chevron?: boolean;
+}
+
+export function ItemSkeleton({ title, subtitle, subtitleText, detail, value, leading, trailing, chevron = false }: ItemSkeletonProps): ReactNode {
+  return (
+    <View style={useRowFrame(false)}>
+      {leading}
+      <LinesFrame>
+        <SkeletonText size="md" width={title} />
+        {subtitleText === undefined ? null : <Subtitle subtitle={subtitleText} tone="secondary" pending={false} />}
+        {subtitle === undefined ? null : <SkeletonText size="xs" width={subtitle} />}
+        {detail === undefined ? null : <SkeletonText size="xs" width={detail} />}
+      </LinesFrame>
+      {value === undefined ? null : <SkeletonText size="md" width={value} />}
+      {trailing}
+      {chevron ? <ChevronSlot icon={false} /> : null}
+    </View>
+  );
 }

@@ -8,9 +8,9 @@ import type { Chat } from '@metro-labs/client/api/chats';
 import { routeHash } from '@metro-labs/client/route';
 import { PointMenu } from '../Dropdown.js';
 import { ErrorState } from '../ui/ErrorState.js';
-import { LineRow } from '../ui/LineRow.js';
+import { LineRow, LineRowSkeleton } from '../ui/LineRow.js';
 import { RoundButton } from '../ui/RoundButton.js';
-import { SkeletonLine } from '../ui/RowsSkeleton.js';
+import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { PANE_GUTTER } from '../ui/sizes.js';
 import { ListPane } from '../shell/ListPane.js';
 import { ActivityDot } from './ActivityDot.js';
@@ -31,7 +31,17 @@ const styles = StyleSheet.create({
   caps: { letterSpacing: 1, textTransform: 'uppercase' },
 });
 
-const PLACEHOLDERS = [180, 140, 200, 120];
+const LABEL_PENDING = 52;
+const ROWS_PENDING = [
+  { title: 216, time: 22 },
+  { title: 172, time: 29 },
+  { title: 236, time: 20 },
+  { title: 128, time: 27 },
+  { title: 200, time: 23 },
+  { title: 92, time: 29 },
+  { title: 184, time: 20 },
+  { title: 148, time: 22 },
+] as const;
 
 const titleOf = (chat: Chat): string => (chat.title === '' ? 'Chat' : chat.title);
 
@@ -65,27 +75,31 @@ function ChatLine({ chat, selected }: { chat: Chat; selected: boolean }): ReactN
   );
 }
 
-function Section({ label, chats, selected }: { label: string; chats: Chat[]; selected: string | null }): ReactNode {
-  if (chats.length === 0) return null;
+function SectionFrame({ label, children }: { label: ReactNode; children: ReactNode }): ReactNode {
   return (
     <Column>
-      <Column padding={{ x: PANE_GUTTER, top: 4, bottom: 8 }}>
-        <Text size="2xs" color="secondary" style={styles.caps}>{label}</Text>
-      </Column>
-      {chats.map((chat) => <ChatLine key={chat.id} chat={chat} selected={chat.id === selected} />)}
+      <Column padding={{ x: PANE_GUTTER, top: 4, bottom: 8 }}>{label}</Column>
+      {children}
     </Column>
   );
 }
 
-function LinesSkeleton(): ReactNode {
+function Section({ label, chats, selected }: { label: string; chats: Chat[]; selected: string | null }): ReactNode {
+  if (chats.length === 0) return null;
   return (
-    <Column>
-      {PLACEHOLDERS.map((width) => (
-        <Row key={width} align="center" minHeight={42} padding={{ x: PANE_GUTTER, y: 9 }}>
-          <SkeletonLine width={width} />
-        </Row>
-      ))}
-    </Column>
+    <SectionFrame label={<Text size="2xs" color="secondary" style={styles.caps}>{label}</Text>}>
+      {chats.map((chat) => <ChatLine key={chat.id} chat={chat} selected={chat.id === selected} />)}
+    </SectionFrame>
+  );
+}
+
+function ChatsSkeleton(): ReactNode {
+  return (
+    <Skeleton>
+      <SectionFrame label={<SkeletonText size="2xs" width={LABEL_PENDING} />}>
+        {ROWS_PENDING.map((row) => <LineRowSkeleton key={row.title} title={row.title} trailing={<SkeletonText size="3xs" width={row.time} />} />)}
+      </SectionFrame>
+    </Skeleton>
   );
 }
 
@@ -97,7 +111,7 @@ function Body({ selected }: { selected: string | null }): ReactNode {
         <ErrorState title="Could not load the chats" text={queryError(error, 'metro.box did not answer.')} onRetry={refetch} />
       </Column>
     );
-  if (data === undefined) return <LinesSkeleton />;
+  if (data === undefined) return <ChatsSkeleton />;
   if (data.length === 0)
     return (
       <Column padding={{ x: PANE_GUTTER, top: 4 }}>
