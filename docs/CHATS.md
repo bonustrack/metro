@@ -523,9 +523,15 @@ in one reply; that batching is gone for boxes with the live session.
   admins included, with 403 `Only the person this approval works for can answer it.` and nothing
   reaches the session. **When the box knows no asker** (no `ask` line, an empty `of`, or a message
   it cannot tie to an author), the prompt keeps the old rule: anyone with a ticket of the chat
-  answers it, so a missed line never locks a chat (`mayAnswer`). In the Claude Code of SDK 0.3.287,
-  `can_use_tool`'s `agent_id`, a hook's `agent_id` and a `local_agent` task's id are all the
-  subagent's `agentId` (read in the bundled binary, 2026-12-09).
+  answers it, so a missed line never locks a chat (`mayAnswer`). **The page shows Approve and Deny
+  of the live reply only to the author of the message it answers** (2026-12-10, `onlyAnswerer` in
+  `apps/app/src/lib/chat-askers.ts`; for a box on beta.359 or later): anyone else reads "Only <name>
+  can answer this.". Until the box's status has loaded, anyone else sees a placeholder there, not
+  the sentence or the buttons, since the box's version decides which one shows; a box with no known
+  version (offline, for example) gets the sentence. A prompt in a post (a worker's) still shows
+  them to everyone, since the page cannot know who started that worker. In the Claude Code of SDK
+  0.3.287, `can_use_tool`'s `agent_id`, a hook's `agent_id` and a `local_agent` task's id are all
+  the subagent's `agentId` (read in the bundled binary, 2026-12-09).
 - Its main thread still thinks at the gateway's main-thread effort (`low` by default): the gateway
   cannot tell a chat from the agent's front yet.
 

@@ -106,6 +106,7 @@ function usePassOn(target: ChatMessage | null, more: boolean, live: LiveTurn, pa
 
 export interface Conversation {
   host: string | null;
+  asker: string | null;
   status: ServerStatus | undefined;
   queue: boolean;
   reply: LiveReply;
@@ -164,6 +165,7 @@ export function useConversation(page: ChatPage, server: Server | undefined): Con
   const live = useChatLive(host, page.chat.id, page.ticket, liveAllowed(status));
   return {
     host,
+    asker: target?.author ?? null,
     status,
     queue,
     reply,

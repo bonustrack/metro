@@ -1,6 +1,7 @@
 import { filled, isRecord } from '../read.js';
 import { builtInDaemon } from '../auth/daemon.js';
 import { NotFoundError } from './client.js';
+import { setCaller } from './connector-activity.js';
 import { orgCall } from './org-connectors.js';
 
 export type StatsRange = '24h' | '7d' | '30d' | '90d';
@@ -105,7 +106,7 @@ export function toConnectorStats(value: unknown): ConnectorStats {
 
 function statsPath(query: StatsQuery): string {
   const params = new URLSearchParams({ range: query.range });
-  if (query.agent !== undefined && query.agent !== null) params.set('agent', query.agent);
+  setCaller(params, query.agent);
   if (query.connector !== undefined && query.connector !== null) params.set('connector', query.connector);
   return `/activity/stats?${params.toString()}`;
 }

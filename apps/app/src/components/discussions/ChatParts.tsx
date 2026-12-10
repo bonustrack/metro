@@ -30,7 +30,11 @@ const LOGO = 24;
 const NAME_PENDING = 64;
 const TOOL_ICON_RADIUS = Math.round(ICON_SIZE.sm / 4);
 
+const ANSWER_WIDTH = 200;
+
 const styles = StyleSheet.create({ icon: { width: ICON_SIZE.sm, height: ICON_SIZE.sm } });
+
+export const ApprovalAnswererContext = createContext<string | null | undefined>(null);
 
 export type Answer = (approval: string, allow: boolean) => Promise<void>;
 
@@ -186,8 +190,28 @@ function ToolRow({ part, live, settled, linkWorkers }: { part: ToolPart; linkWor
   );
 }
 
+interface AnswerSlotProps {
+  shown: ReturnType<typeof approvalAnswer>;
+  only: string | null | undefined;
+  busy: boolean;
+  answer: (allow: boolean) => void;
+}
+
+function AnswerSlot({ shown, only, busy, answer }: AnswerSlotProps): ReactNode {
+  if (!shown.buttons) return <Text size="sm" color="secondary">{shown.words}</Text>;
+  if (only === undefined) return <SkeletonText size="sm" width={ANSWER_WIDTH} />;
+  if (only !== null) return <Text size="sm" color="secondary">{only}</Text>;
+  return (
+    <Row gap={10} wrap>
+      <Button variant="primary" size="sm" label="Approve" disabled={busy} onPress={() => { answer(true); }} />
+      <Button color="secondary" size="sm" label="Deny" disabled={busy} onPress={() => { answer(false); }} />
+    </Row>
+  );
+}
+
 function ApprovalCard({ part, live, settled, onAnswer }: { part: ApprovalPart; onAnswer: Answer } & PartState): ReactNode {
   const palette = useKitPalette();
+  const only = useContext(ApprovalAnswererContext);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [sent, setSent] = useState<SentAnswer | null>(null);
@@ -210,14 +234,7 @@ function ApprovalCard({ part, live, settled, onAnswer }: { part: ApprovalPart; o
       <Text size="sm" fontWeight="semibold">{toolLabel(part.tool)}</Text>
       {summary === '' ? null : <Text size="sm" color="secondary" selectable>{summary}</Text>}
       <Everything rows={callFields(part.input)} />
-      {shown.buttons ? (
-        <Row gap={10} wrap>
-          <Button variant="primary" size="sm" label="Approve" disabled={busy} onPress={() => { answer(true); }} />
-          <Button color="secondary" size="sm" label="Deny" disabled={busy} onPress={() => { answer(false); }} />
-        </Row>
-      ) : (
-        <Text size="sm" color="secondary">{shown.words}</Text>
-      )}
+      <AnswerSlot shown={shown} only={only} busy={busy} answer={answer} />
       {failed === null ? null : <Text size="sm" color="danger">{failed}</Text>}
     </Column>
   );

@@ -54,6 +54,11 @@ export interface ReadNote {
   lastReadAt: number | null;
 }
 
+export interface PeopleReads {
+  reads: number;
+  lastReadAt: number | null;
+}
+
 export interface OrgMemoryActivity {
   days: UsageDays;
   since: number;
@@ -63,6 +68,7 @@ export interface OrgMemoryActivity {
   bytes: number;
   perDay: MemoryDay[];
   agents: AgentMemoryUsage[];
+  people: PeopleReads;
   mostRead: ReadNote[];
 }
 
@@ -134,6 +140,8 @@ function readNoteOf(value: unknown): ReadNote | null {
   return { agent, note, path, reads: count(value.reads), lastReadAt: time(value.lastReadAt) };
 }
 
+const peopleOf = (value: unknown): PeopleReads => (isRecord(value) ? { reads: count(value.reads), lastReadAt: time(value.lastReadAt) } : { reads: 0, lastReadAt: null });
+
 export function toOrgMemoryUsage(value: unknown): OrgMemoryActivity {
   const { days, since, body } = headOf(value);
   return {
@@ -145,6 +153,7 @@ export function toOrgMemoryUsage(value: unknown): OrgMemoryActivity {
     bytes: count(body.bytes),
     perDay: kept(body.perDay, dayOf),
     agents: kept(body.agents, agentOf),
+    people: peopleOf(body.people),
     mostRead: kept(body.mostRead, readNoteOf),
   };
 }

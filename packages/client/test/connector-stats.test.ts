@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { clearAccount } from '../src/auth/account.js';
 import { configurePlatform, memoryKeyValue } from '../src/platform.js';
 import { fetchConnectorStats, isFilterable, OTHER_CONNECTORS, toConnectorStats } from '../src/api/connector-stats.js';
+import { OWN_ACCESS } from '../src/api/connector-activity.js';
 import { installTestAccount } from './account-fixture.js';
 
 const BASE = 'https://api.metro.box/api/connectors/activity/stats';
@@ -67,7 +68,8 @@ describe('reading the connector call stats', () => {
     await fetchConnectorStats({ range: '30d' });
     await fetchConnectorStats({ range: '7d', agent: 'aB3-_xYz9Qw', connector: null });
     await fetchConnectorStats({ range: '24h', agent: null, connector: 'jira' });
-    expect(urls).toEqual([`${BASE}?range=30d`, `${BASE}?range=7d&agent=aB3-_xYz9Qw`, `${BASE}?range=24h&connector=jira`]);
+    await fetchConnectorStats({ range: '7d', agent: OWN_ACCESS });
+    expect(urls).toEqual([`${BASE}?range=30d`, `${BASE}?range=7d&agent=aB3-_xYz9Qw`, `${BASE}?range=24h&connector=jira`, `${BASE}?range=7d&people=1`]);
   });
 
   test('an api.metro.box without the route answers no stats rather than an error', async () => {

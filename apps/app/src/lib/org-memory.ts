@@ -16,7 +16,7 @@ const notesWords = (count: number): string => (count === 1 ? '1 note' : `${count
 
 export const withNotes = (usage: Pick<OrgMemoryActivity, 'agents'>): AgentMemoryUsage[] => usage.agents.filter((agent) => agent.notes > 0);
 
-export const orgEverRead = (usage: Pick<OrgMemoryActivity, 'agents'>): boolean => usage.agents.some((agent) => agent.lastReadAt !== null);
+export const orgEverRead = (usage: Pick<OrgMemoryActivity, 'agents' | 'people'>): boolean => usage.people.lastReadAt !== null || usage.agents.some((agent) => agent.lastReadAt !== null);
 
 export const ORG_TILE_LABELS = ['Reads', 'Writes', 'Notes', 'Agents with memory'] as const;
 
@@ -26,8 +26,10 @@ export const orgTileDetails = (days: UsageDays, now = Date.now()): readonly (str
 
 export function orgTiles(usage: OrgMemoryActivity, now = Date.now()): StatTile[] {
   const [reads, writes, notes, agents] = ORG_TILE_LABELS;
+  const people: StatTile[] = usage.people.lastReadAt === null ? [] : [{ label: 'Read by people', value: countWords(usage.people.reads), detail: `${readRangeWords(usage.days, now)}, from their own tools`, danger: false }];
   return [
     { label: reads, value: countWords(usage.reads), detail: readRangeWords(usage.days, now), danger: false },
+    ...people,
     { label: writes, value: countWords(usage.writes), detail: daysWords(usage.days), danger: false },
     { label: notes, value: countWords(usage.notes), detail: storageWords(usage.bytes), danger: false },
     { label: agents, value: `${countWords(withNotes(usage).length)} of ${countWords(usage.agents.length)}`, detail: AGENTS_DETAIL, danger: false },
@@ -69,3 +71,7 @@ export function quietAgents(usage: Pick<OrgMemoryActivity, 'agents'>): QuietAgen
 }
 
 export const quietValue = (row: QuietAgent): string => notesWords(row.notes);
+
+export const agentsHoldEveryNote = (usage: Pick<OrgMemoryActivity, 'agents' | 'notes'>): boolean => usage.agents.reduce((total, agent) => total + agent.notes, 0) >= usage.notes;
+
+export const notReadShown = (usage: Pick<OrgMemoryActivity, 'agents' | 'notes' | 'people'>): boolean => orgEverRead(usage) && (quietAgents(usage).length > 0 || agentsHoldEveryNote(usage));

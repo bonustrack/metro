@@ -119,6 +119,7 @@ describe('memory usage', () => {
       bytes: 3000,
       perDay: [{ day: '2026-12-06', reads: 3, writes: 2 }],
       agents: [agent, { id: 'remote00001', name: null, kind: 'remote', notes: 1 }, { name: 'no id' }],
+      people: { reads: 2, lastReadAt: 1_796_000_200_000 },
       mostRead: [{ agent: AGENT, note: ID, path: 'people/less.md', reads: 3, lastReadAt: 1_796_000_100_000 }, { agent: AGENT, note: ID, reads: 1 }],
     });
     const usage = await fetchOrgMemoryUsage(7);
@@ -130,7 +131,8 @@ describe('memory usage', () => {
     ]);
     expect(usage.mostRead).toEqual([{ agent: AGENT, note: ID, path: 'people/less.md', reads: 3, lastReadAt: 1_796_000_100_000 }]);
     expect(() => toOrgMemoryUsage({ days: 90, since: 1, perDay: [] })).toThrow('unexpected');
-    expect(toOrgMemoryUsage({ days: 30, since: 1, perDay: [] })).toMatchObject({ agents: [], mostRead: [], notes: 0 });
+    expect(usage.people).toEqual({ reads: 2, lastReadAt: 1_796_000_200_000 });
+    expect(toOrgMemoryUsage({ days: 30, since: 1, perDay: [] })).toMatchObject({ agents: [], mostRead: [], notes: 0, people: { reads: 0, lastReadAt: null } });
   });
 });
 

@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { clearAccount } from '../src/auth/account.js';
 import { configurePlatform, memoryKeyValue } from '../src/platform.js';
 import {
-  ACTIVITY_LATE_MS, ACTIVITY_LIVE_MAX, ACTIVITY_PAGE, emptyFeed, feedReducer, feedSince, fetchConnectorActivity, oldestCall, toActivityCall, type ActivityCall, type ActivityFeed,
+  ACTIVITY_LATE_MS, ACTIVITY_LIVE_MAX, ACTIVITY_PAGE, emptyFeed, feedReducer, feedSince, fetchConnectorActivity, oldestCall, OWN_ACCESS, toActivityCall, type ActivityCall, type ActivityFeed,
 } from '../src/api/connector-activity.js';
 import { installTestAccount } from './account-fixture.js';
 
@@ -21,7 +21,7 @@ function serve(body: unknown, status = 200): void {
 }
 
 const call = (id: string, at: number, patch: Partial<ActivityCall> = {}): ActivityCall => ({
-  id, agent: 'aB3-_xYz9Qw', agentName: 'Emma', connector: 'cN3-_xYz9Qw', connectorKey: 'notion', connectorName: 'Notion', connectorUrl: 'https://mcp.notion.com', tool: 'search', toolTitle: null, outcome: 'ok', ms: 12, at, kind: 'call', ...patch,
+  id, agent: 'aB3-_xYz9Qw', user: null, agentName: 'Emma', connector: 'cN3-_xYz9Qw', connectorKey: 'notion', connectorName: 'Notion', connectorUrl: 'https://mcp.notion.com', tool: 'search', toolTitle: null, outcome: 'ok', ms: 12, at, kind: 'call', ...patch,
 });
 
 const ids = (feed: ActivityFeed): string[] => feed.calls.map((one) => one.id);
@@ -44,11 +44,17 @@ afterAll(() => {
 describe('reading the connector activity', () => {
   test('a row is read with safe defaults, and a row without an id, agent, tool or time is dropped', () => {
     expect(toActivityCall({ id: 'a', agent: 'b', tool: 'search', at: NOW, ms: -4, connector: null, connectorKey: 'jira' })).toEqual({
-      id: 'a', agent: 'b', agentName: null, connector: null, connectorKey: 'jira', connectorName: null, connectorUrl: null, tool: 'search', toolTitle: null, outcome: '', ms: 0, at: NOW, kind: 'call',
+      id: 'a', agent: 'b', user: null, agentName: null, connector: null, connectorKey: 'jira', connectorName: null, connectorUrl: null, tool: 'search', toolTitle: null, outcome: '', ms: 0, at: NOW, kind: 'call',
     });
     expect(toActivityCall({ id: 'a', agent: 'b', tool: 'read', toolTitle: 'Read mail', at: NOW })?.toolTitle).toBe('Read mail');
     expect(toActivityCall({ id: 'a', agent: 'b', tool: 'read', toolTitle: 7, at: NOW })?.toolTitle).toBeNull();
     for (const bad of [null, { agent: 'b', tool: 't', at: 1 }, { id: 'a', tool: 't', at: 1 }, { id: 'a', agent: 'b', at: 1 }, { id: 'a', agent: 'b', tool: 't', at: 'soon' }]) expect(toActivityCall(bad)).toBeNull();
+  });
+
+  test("a person's own call has no agent and names the person, and a row with neither is dropped", () => {
+    expect(toActivityCall({ id: 'a', agent: null, user: 'user_01SAM', agentName: 'Sam', tool: 'search', at: NOW })).toMatchObject({ agent: null, user: 'user_01SAM', agentName: 'Sam' });
+    expect(toActivityCall({ id: 'a', agent: 'b', user: 'user_01SAM', tool: 'search', at: NOW })).toMatchObject({ agent: 'b', user: null });
+    expect(toActivityCall({ id: 'a', agent: null, tool: 'search', at: NOW })).toBeNull();
   });
 
   test('a received event keeps its kind, and an api that sends none, or one Metro does not know, means a call', () => {
@@ -74,6 +80,8 @@ describe('reading the connector activity', () => {
     expect(urls).toEqual([`${BASE}?limit=200&since=${String(NOW - 10_001)}&agent=aB3-_xYz9Qw`]);
     await fetchConnectorActivity({ limit: 10, agent: null, connector: 'cN3-_xYz9Qw' });
     expect(urls.at(-1)).toBe(`${BASE}?limit=10&connector=cN3-_xYz9Qw`);
+    await fetchConnectorActivity({ limit: 10, agent: OWN_ACCESS });
+    expect(urls.at(-1)).toBe(`${BASE}?limit=10&people=1`);
   });
 
   test('an api.metro.box without the route answers no activity rather than an error', async () => {

@@ -1,4 +1,5 @@
 import { OTHER_CONNECTORS, type ConnectorStats, type StatsConnector, type StatsRange, type StatsTotals } from '@metro-labs/client/api/connector-stats';
+import { OWN_ACCESS } from '@metro-labs/client/api/connector-activity';
 import { durationWords } from './activity-words.js';
 
 export type ChartMode = 'all' | 'connector';
@@ -30,8 +31,10 @@ const MAX_INTERVALS = 4;
 const COMPACT_FROM = 10_000;
 const FAILED_ALARM = 0.05;
 
-export const emptyCalls = (connector: string | null): string =>
-  connector === null ? 'No connector calls yet. Calls appear here as your agents use their connectors.' : 'No calls to this connector yet.';
+export function emptyCalls(connector: string | null, agent: string | null = null): string {
+  if (connector !== null) return 'No calls to this connector yet.';
+  return agent === OWN_ACCESS ? 'No calls from people\'s own access yet. Calls appear here as people use connectors from their own tools.' : 'No connector calls yet. Calls appear here as your agents use their connectors.';
+}
 
 export const rangeWords = (range: StatsRange): string => RANGE_WORDS[range];
 

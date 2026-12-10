@@ -7,12 +7,10 @@ import { ActivityFeed } from './ActivityFeed.js';
 import { ActivityFilters } from './ActivityFilters.js';
 import { CallStats } from './CallStats.js';
 import { LatestCalls } from './LatestCalls.js';
+import { knownCaller } from '../../lib/activity-callers.js';
 import { useServersQuery } from '../../lib/queries.js';
 
-function shownAgent(agent: string | null, known: Server[] | undefined): string | null {
-  if (agent === null || known === undefined) return agent;
-  return known.some((server) => server.id === agent) ? agent : null;
-}
+const shownAgent = (agent: string | null, known: Server[] | undefined): string | null => (known === undefined || knownCaller(agent, known) ? agent : null);
 
 export function ActivityOverview({ agent: initial = null, full }: { agent?: string | null; full: boolean }): ReactNode {
   const known = useServersQuery().data;

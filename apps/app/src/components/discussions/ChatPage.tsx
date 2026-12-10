@@ -1,6 +1,5 @@
 import { Fragment, type ReactNode, useState } from 'react';
 import type { ViewStyle } from 'react-native';
-import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -16,7 +15,7 @@ import { side } from '../ui/edges.js';
 import { Spinner } from '../Spinner.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { StateBlock } from '../ui/StateBlock.js';
-import { AgentReply, LiveMark, Thread, type AgentFace } from './ChatMessages.js';
+import { Thread, type AgentFace } from './ChatMessages.js';
 import { draftOf, keepDraft } from '../../lib/chat-drafts.js';
 import { ownTexts } from '../../lib/chat-recall.js';
 import { activeAccount } from '@metro-labs/client/auth/account';
@@ -25,6 +24,7 @@ import { InlineRename, useRenameEdit, type RenameEdit } from '../ui/InlineRename
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { ChatSidebar, SidebarBody, type SidebarProps, type WorkerStop } from './ChatSidebar.js';
 import { WorkerStatesContext, type WorkerStates } from './ChatParts.js';
+import { LivePostRow, LiveReplyRow } from './LiveRows.js';
 import { WorkerView } from './WorkerView.js';
 import { ChatBoxContext } from './ServerApproval.js';
 import { ChatFileContext } from './ChatFiles.js';
@@ -39,8 +39,7 @@ import { useChatModelChoice, useChoiceWait, workRuns } from '../../lib/chat-choi
 import { useChatEffort } from '../../lib/chat-effort.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
 import { latestWorkerParts, type ChatWorker } from '../../lib/chat-workers.js';
-import type { LivePost } from '@metro-labs/client/api/chat-turns';
-import { dockState, noteKind, replyGoing, type LiveTurn } from '../../lib/chat-turn.js';
+import { dockState, replyGoing, type LiveTurn } from '../../lib/chat-turn.js';
 import { go } from '../../lib/nav.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
@@ -60,47 +59,6 @@ const faceOf = (server: Server | undefined, fallback: string): AgentFace => ({
 const shownLength = (parts: readonly ChatPart[]): number => parts.reduce((n, part) => n + (part.type === 'text' ? part.text.length : 100), 0);
 
 const GUTTER = 18;
-
-const unanswered = (count: number): string => (count > 1 ? 'The agent has not answered these messages.' : 'The agent has not answered this message.');
-
-function TryAgain({ live, count, onRetry }: { live: LiveTurn; count: number; onRetry: () => Promise<void> }): ReactNode {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
-  const retry = (): void => {
-    setBusy(true);
-    setFailed(null);
-    onRetry()
-      .catch((err: unknown) => { setFailed(queryError(err, 'The agent could not be reached.')); })
-      .finally(() => { setBusy(false); });
-  };
-  return (
-    <Column gap={10} align="start">
-      <Text size="sm" color="secondary">{live.phase === 'missing' ? unanswered(count) : (live.error ?? 'The agent could not be reached.')}</Text>
-      <Button color="secondary" size="sm" label="Try again" loading={busy} disabled={busy} onPress={retry} />
-      {failed === null ? null : <Text size="sm" color="danger">{failed}</Text>}
-    </Column>
-  );
-}
-
-const WAITING = 'Waiting for the agent to finish another chat.';
-const UNSAVED = 'This reply could not be saved on metro.box, so it is gone once you leave this page.';
-
-interface NoteProps {
-  live: LiveTurn;
-  since: number | null;
-  last: boolean;
-  count: number;
-  stopError: string | null;
-  onRetry: () => Promise<void>;
-}
-
-function LiveNote({ live, since, last, count, stopError, onRetry }: NoteProps): ReactNode {
-  const kind = noteKind(live, last, stopError);
-  if (kind === 'placeholder') return <LiveMark since={since} />;
-  if (kind === 'stopError') return <Text size="sm" color="danger">{stopError}</Text>;
-  if (kind === 'waiting' || kind === 'unsaved') return <Text size="sm" color="secondary">{kind === 'waiting' ? WAITING : UNSAVED}</Text>;
-  return kind === 'tryAgain' ? <TryAgain live={live} count={count} onRetry={onRetry} /> : null;
-}
 
 const TOP_BAR = webOnly({ position: 'sticky', top: 0, zIndex: 3 });
 const TITLE_INPUT = { flex: 1, fontFamily: fontName.sans, fontSize: FONT_SIZE.xl } as const;
@@ -242,33 +200,12 @@ interface CenterProps {
   agent: AgentFace;
 }
 
-function LiveReplyRow({ agent, talk }: { agent: AgentFace; talk: Conversation }): ReactNode {
-  const { reply, last, actions } = talk;
-  return (
-    <AgentReply
-      agent={agent}
-      since={talk.liveSince}
-      parts={reply.live.parts}
-      live={replyGoing(reply.live)}
-      settled={reply.live.phase === 'done'}
-      state={reply.live.state}
-      error={reply.live.error}
-      note={<LiveNote live={reply.live} since={talk.liveSince} last={last} count={talk.resends} stopError={reply.stopError} onRetry={actions.retry} />}
-      onAnswer={actions.answer}
-    />
-  );
-}
-
-function LivePostRow({ agent, post, onAnswer }: { agent: AgentFace; post: LivePost; onAnswer: (approval: string, allow: boolean) => Promise<void> }): ReactNode {
-  return <AgentReply agent={agent} parts={post.parts} live={!post.done} settled={post.done} state={post.state} error={null} onAnswer={onAnswer} />;
-}
-
 function Center({ page, talk, worker, agent }: CenterProps): ReactNode {
   const { shown, workers, reply, watched, actions, post } = talk;
   if (worker !== undefined) return <WorkerBody chat={page.chat.id} worker={worker} workers={workers} live={watched ? reply.live : null} agent={agent} />;
   return (
     <Fragment>
-      <Thread messages={shown.messages} keyOf={shown.keyOf} people={page.people} me={activeAccount()?.user.id ?? null} agent={agent} live={watched ? <LiveReplyRow agent={agent} talk={talk} /> : null} liveAfter={talk.liveAfter} onAnswer={actions.answer} />
+      <Thread messages={shown.messages} keyOf={shown.keyOf} people={page.people} me={activeAccount()?.user.id ?? null} agent={agent} live={watched ? <LiveReplyRow agent={agent} talk={talk} people={page.people} /> : null} liveAfter={talk.liveAfter} onAnswer={actions.answer} />
       {post === null ? null : <LivePostRow agent={agent} post={post} onAnswer={actions.answerPost} />}
     </Fragment>
   );
