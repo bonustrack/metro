@@ -31,6 +31,17 @@ describe('the two skill tools', () => {
   });
 });
 
+describe('skill tools for a person', () => {
+  test("a person's own key reads the skills shared with them, never this agent's", () => {
+    const [load, file] = skillTools([{ name: 'report', description: 'Write the weekly report.' }], [], true);
+    expect(load?.description).toStartWith('Load one of the skills your organization shares with you: instructions your organization wrote on metro.box for a kind of task');
+    expect(load?.description).toEndWith('The skills shared with you:\nreport: Write the weekly report.');
+    expect(file?.description).toStartWith('Read one file of a skill shared with you:');
+    expect(skillTools([], [], true)[0]?.description).toContain('No skill shared with you is listed here; you may still ask for one by name.');
+    for (const tool of skillTools([{ name: 'report', description: 'x' }], [], true)) expect(tool.description).not.toContain('this agent');
+  });
+});
+
 describe('the skill listing', () => {
   test('keeps every description whole while they fit, on one line each', () => {
     expect(skillListing([skill(1, 'First\n  line'), skill(2, 'Second')])).toBe('skill-number-01: First line\nskill-number-02: Second');

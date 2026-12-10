@@ -29,7 +29,7 @@ function clipped(text: string, lines: number, chars: number, more: string): stri
   return cut.length < text.length ? `${cut}\n${more}` : cut;
 }
 
-const ownScope = (deps: McpDeps, identity: DeliveryIdentity): MemoryScope => ({ memory: deps.memory, owner: identity.owner, agent: identity.agent, space: agentSpace(identity.agent), root: MEMORY_ROOT });
+const ownScope = (deps: McpDeps, identity: DeliveryIdentity): MemoryScope => ({ memory: deps.memory, owner: identity.owner, agent: identity.agent, user: null, space: agentSpace(identity.agent), root: MEMORY_ROOT });
 
 const storeScope = (own: MemoryScope, store: Collection): MemoryScope => ({ ...own, space: storeSpace(store.id), root: storeRoot(store) });
 

@@ -47,6 +47,25 @@ export function agentOf(query: URLSearchParams): string | undefined {
   return agent;
 }
 
+export interface CallSight {
+  connectors: readonly string[];
+  viewer: string;
+}
+
+interface CallerFilter {
+  agent?: string;
+  people?: boolean;
+}
+
+export function callerOf(query: URLSearchParams): CallerFilter {
+  const agent = agentOf(query);
+  const raw = query.get('people');
+  if (raw === null || raw === '') return agent === undefined ? {} : { agent };
+  if (raw !== '1') throw new ApiError('people must be 1', 400);
+  if (agent !== undefined) throw new ApiError('Choose an agent or people, not both', 400);
+  return { people: true };
+}
+
 export function connectorOf(query: URLSearchParams): string | undefined {
   const raw = query.get('connector');
   if (raw === null || raw === '') return undefined;
@@ -54,19 +73,19 @@ export function connectorOf(query: URLSearchParams): string | undefined {
   return raw;
 }
 
-function activityFilter(query: URLSearchParams, connectors: readonly string[] | undefined): CallFilter {
+function activityFilter(query: URLSearchParams, sight: CallSight | undefined): CallFilter {
   const limit = Math.min(Math.max(1, whole(query, 'limit') ?? CALLS_PAGE), CALLS_PAGE_MAX);
   const since = whole(query, 'since');
   const before = cursorOf(query);
-  const agent = agentOf(query);
+  const caller = callerOf(query);
   const connector = connectorOf(query);
   return {
     limit,
     ...(since === undefined ? {} : { since }),
     ...(before === undefined ? {} : { before }),
-    ...(agent === undefined ? {} : { agent }),
+    ...caller,
     ...(connector === undefined ? {} : { connector }),
-    ...(connectors === undefined ? {} : { connectors }),
+    ...sight,
   };
 }
 
@@ -97,8 +116,8 @@ function activityCall(row: CallView, titles: Map<string, ReadonlyMap<string, str
   };
 }
 
-export async function connectorActivity(store: McpCallStore, owner: string, query: URLSearchParams, connectors?: readonly string[]): Promise<{ calls: ActivityCall[] }> {
-  const rows = await store.recent(owner, activityFilter(query, connectors));
+export async function connectorActivity(store: McpCallStore, owner: string, query: URLSearchParams, sight?: CallSight): Promise<{ calls: ActivityCall[] }> {
+  const rows = await store.recent(owner, activityFilter(query, sight));
   const titles = await store.titles(rows.flatMap((row) => titled(row) ?? [])).catch((err: unknown) => {
     log.warn({ owner, err: errMsg(err) }, 'org-connectors: the tool titles could not be read, so the activity shows tool names');
     return new Map<string, ReadonlyMap<string, string>>();

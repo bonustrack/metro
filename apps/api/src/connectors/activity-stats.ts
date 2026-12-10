@@ -1,7 +1,7 @@
 import { ApiError } from '@metro-labs/http/api-error';
 import type { McpCallStore } from '@metro-labs/connectors/db/mcp-calls';
 import type { CallStats, CallTotals, GroupCount, StatsScope } from '@metro-labs/connectors/db/mcp-call-stats';
-import { agentOf, connectorOf } from './activity.js';
+import { callerOf, connectorOf, type CallSight } from './activity.js';
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -54,19 +54,19 @@ export function rangeOf(query: URLSearchParams): StatsRange {
   return raw;
 }
 
-function scopeOf(owner: string, query: URLSearchParams, range: StatsRange, now: number, connectors: readonly string[] | undefined): StatsScope {
+function scopeOf(owner: string, query: URLSearchParams, range: StatsRange, now: number, sight: CallSight | undefined): StatsScope {
   const { bucketMs, count } = RANGES[range];
   const to = Math.floor(now / bucketMs) * bucketMs + bucketMs;
-  const agent = agentOf(query);
+  const caller = callerOf(query);
   const connector = connectorOf(query);
   return {
     owner,
     from: to - count * bucketMs,
     to,
     bucketMs,
-    ...(agent === undefined ? {} : { agent }),
+    ...caller,
     ...(connector === undefined ? {} : { connector }),
-    ...(connectors === undefined ? {} : { connectors }),
+    ...sight,
   };
 }
 
@@ -111,9 +111,9 @@ function bucketsOf(stats: CallStats, scope: StatsScope, count: number, kept: Set
   return buckets.map((bucket, i) => ({ ...bucket, byConnector: Object.fromEntries(parts[i] ?? []) }));
 }
 
-export async function connectorActivityStats(store: McpCallStore, owner: string, query: URLSearchParams, now: number, connectors?: readonly string[]): Promise<StatsAnswer> {
+export async function connectorActivityStats(store: McpCallStore, owner: string, query: URLSearchParams, now: number, sight?: CallSight): Promise<StatsAnswer> {
   const range = rangeOf(query);
-  const scope = scopeOf(owner, query, range, now, connectors);
+  const scope = scopeOf(owner, query, range, now, sight);
   const stats = await store.stats(scope);
   const { shown, kept } = ranked(stats.groups);
   return { range, bucketMs: scope.bucketMs, buckets: bucketsOf(stats, scope, RANGES[range].count, kept), connectors: shown, totals: stats.totals };

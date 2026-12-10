@@ -7,7 +7,7 @@ import type { KeySource } from '@metro-labs/http/user-token';
 import { createConnector, startSignIn, viewOf, type Caller } from './actions.js';
 import { completeSignIn } from './complete.js';
 import type { McpCallStore } from '@metro-labs/connectors/db/mcp-calls';
-import { connectorActivity } from './activity.js';
+import { connectorActivity, type CallSight } from './activity.js';
 import { connectorActivityStats } from './activity-stats.js';
 import { updateConnectorAgentEvents } from './agent-events.js';
 import { assignConnector, deleteConnector, listConnectors, signOutConnector, unassignConnector, updateConnector, updateConnectorAgentPolicy } from './manage.js';
@@ -16,7 +16,7 @@ import type { CatalogueDeps } from '@metro-labs/connectors/catalogue-auth';
 import { callbackLocation } from './sign-in.js';
 import { copyConnector, type CopyDeps } from './copy.js';
 import { callerOf } from '../server-route.js';
-import { mayConnector, shownIds, type Access, type AccessReader } from '../roles/access.js';
+import { mayConnector, type Access, type AccessReader } from '../roles/access.js';
 
 const PREFIX = '/api/connectors';
 const BODY_MAX = 1024 * 1024;
@@ -104,6 +104,8 @@ interface Context {
   agent: string;
 }
 
+const sightOf = (c: Context): CallSight | undefined => (c.access.admin ? undefined : { connectors: [...c.access.connectors], viewer: c.caller.session.userId });
+
 function shown(c: Context): string {
   if (!mayConnector(c.access, c.id)) throw new ApiError('no such connector', 404);
   return c.id;
@@ -112,8 +114,8 @@ function shown(c: Context): string {
 const ROUTES: Record<string, (c: Context) => Promise<unknown>> = {
   'GET collection': async (c) => ({ connectors: (await listConnectors(c.deps, c.caller.owner)).filter((row) => mayConnector(c.access, row.id)), admin: c.caller.session.role === 'admin' }),
   'POST collection': (c) => createConnector(c.deps, c.caller, c.body),
-  'GET activity': (c) => connectorActivity(c.deps.calls, c.caller.owner, c.query, shownIds(c.access, c.access.connectors)),
-  'GET activity-stats': (c) => connectorActivityStats(c.deps.calls, c.caller.owner, c.query, c.deps.now(), shownIds(c.access, c.access.connectors)),
+  'GET activity': (c) => connectorActivity(c.deps.calls, c.caller.owner, c.query, sightOf(c)),
+  'GET activity-stats': (c) => connectorActivityStats(c.deps.calls, c.caller.owner, c.query, c.deps.now(), sightOf(c)),
   'GET tools': (c) => listConnectorTools(c.deps, c.caller.owner, shown(c)),
   'POST complete': (c) => completeSignIn(c.deps, c.caller, c.body),
   'GET connector': (c) => viewOf(c.deps, c.caller.owner, shown(c)),

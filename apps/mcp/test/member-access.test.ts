@@ -72,7 +72,14 @@ describe('a member key on mcp.metro.box', () => {
     expect(init.result.instructions).toBe(MEMBER_INSTRUCTIONS);
     const list = (await (await rpc(app, keyOf(PLAIN), { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json()) as { result: { tools: { name: string; description: string }[] } };
     expect(list.result.tools.map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors', 'skill', 'skill_file']);
-    expect(list.result.tools[1]?.description).toContain('approves it themselves');
+    const described = Object.fromEntries(list.result.tools.map((tool) => [tool.name, tool.description]));
+    expect(described.tool_search).toContain('Search the tools of every connector your organization shares with you');
+    expect(described.tool_search).toContain('The connectors shared with you: notion.');
+    expect(described.tool_call).toContain('it runs with your own access, so it waits for your approval on metro.box');
+    expect(described.list_connectors).toStartWith('List the connectors shared with you');
+    expect(described.skill).toStartWith('Load one of the skills your organization shares with you');
+    expect(described.skill_file).toStartWith('Read one file of a skill shared with you');
+    for (const text of Object.values(described)) expect(text.split('\nstage:')[0]).not.toContain('this agent');
     for (const method of [RULES_METHOD, MEMORY_METHOD]) {
       const refused = (await (await rpc(app, keyOf(PLAIN), { jsonrpc: '2.0', id: 3, method })).json()) as { error?: { code: number } };
       expect(refused.error?.code).toBe(-32601);
@@ -96,7 +103,7 @@ describe('a member key on mcp.metro.box', () => {
   test("the connector's own rule stays stricter than any grant, for members and admins", async () => {
     const found = await callTool(app, keyOf(PLAIN), 'tool_search', { query: 'select:notion.delete_page,notion.search' });
     expect(((found.structuredContent?.tools ?? []) as { name: string }[]).map((tool) => tool.name)).toEqual(['notion.search']);
-    for (const user of [PLAIN, BOSS]) expect(texts(await run(user, [{ tool: 'notion.delete_page', arguments: {} }])).join('\n')).toContain('blocked: Blocked by the owner');
+    for (const user of [PLAIN, BOSS]) expect(texts(await run(user, [{ tool: 'notion.delete_page', arguments: {} }])).join('\n')).toContain("blocked: Blocked by your organization's policy for notion (delete_page).");
     expect(vendor.calls).toEqual([]);
   });
 
@@ -106,7 +113,8 @@ describe('a member key on mcp.metro.box', () => {
     const asked = texts(await run(SALES, [{ tool: 'linear.update_page', arguments: { page_id: 'p1' } }])).join('\n');
     const id = approvalOf(asked);
     expect(asked).toContain(`https://metro.box/#/acme/access/approvals/${id}`);
-    expect(asked).toContain('approve it themselves');
+    expect(asked).toContain('runs with your own access, so it needs your approval first');
+    expect(asked).not.toContain('this agent');
     const [row] = await held.db.select().from(mcpApprovals).where(eq(mcpApprovals.id, id));
     expect(row).toMatchObject({ owner: OWNER, agent: null, userId: SALES, connector: LINEAR, tool: 'update_page', state: 'pending', origin: 'key', token: keys[SALES]?.id });
     expect(await answerPersonApproval(held.db, { owner: OWNER, user: PLAIN }, id, 'allow', Date.now())).toBe(false);

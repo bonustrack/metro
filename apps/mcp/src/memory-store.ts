@@ -41,11 +41,19 @@ export class MemoryReadCounts {
   ) {}
 
   note(owner: string, agent: string, note: string): void {
+    this.add(owner, agent, null, note);
+  }
+
+  personNote(owner: string, user: string, note: string): void {
+    this.add(owner, null, user, note);
+  }
+
+  private add(owner: string, agent: string | null, user: string | null, note: string): void {
     const at = this.now();
     const day = memoryReadDay(at);
-    const key = `${owner}\n${agent}\n${note}\n${day}`;
+    const key = `${owner}\n${agent ?? ''}\n${user ?? ''}\n${note}\n${day}`;
     const held = this.counts.get(key);
-    this.counts.set(key, held === undefined ? { owner, agent, note, day, reads: 1, at } : { ...held, reads: held.reads + 1, at });
+    this.counts.set(key, held === undefined ? { owner, agent, user, note, day, reads: 1, at } : { ...held, reads: held.reads + 1, at });
     if (this.counts.size >= COUNTS_FLUSH_AT) this.flush();
   }
 

@@ -30,15 +30,15 @@ export const MEMORY_INSTRUCTION = 'This agent has a memory: before any task, cal
 const MEMORY_ONLY_INTRO = "This server keeps this agent's long-term memory on metro.box, read and changed with the memory tool.";
 
 export const MEMBER_INSTRUCTIONS = [
-  'This server runs, as the person this key belongs to, the tools of the connectors their organization shares with them on metro.box: third-party tools like Notion, n8n or Gmail, reached only through tool_search then tool_call.',
+  'This server runs, with your own access, the tools of the connectors your organization shares with you on metro.box: third-party tools like Notion, n8n or Gmail, reached only through tool_search then tool_call.',
   SEARCH_FIRST,
   THEN_CALL,
-  'Tools the organization blocked never appear. When a call answers needs_approval, it waits on metro.box, at the link the answer gives, where the person approves it themselves (an admin can answer it too): give them that link. Once approved, repeat the same call with the same arguments and the approval id, within 10 minutes. An approval works once.',
+  'Tools your organization blocked never appear. When a call answers needs_approval, it waits for your approval on metro.box, at the link the answer gives (an admin can answer it too): show that link. Once approved, repeat the same call with the same arguments and the approval id, within 10 minutes. An approval works once.',
 ].join(' ');
 
-const MEMBER_MEMORY = 'The memory tool reads and changes the memory collections shared with this person: view /memories lists them.';
+const MEMBER_MEMORY = 'The memory tool reads and changes the memory collections shared with you: view /memories lists them.';
 
-const MEMBER_MEMORY_ONLY = 'This server gives the person this key belongs to the memory collections their organization shares with them on metro.box, read and changed with the memory tool: view /memories lists them.';
+const MEMBER_MEMORY_ONLY = 'This server gives you, with your own access, the memory collections your organization shares with you on metro.box, read and changed with the memory tool: view /memories lists them.';
 
 export function approvalPlace(identity: McpIdentity): ApprovalPlace {
   if (isMemberIdentity(identity)) return 'self';

@@ -252,6 +252,6 @@ describe('a sign-in a member allowed for themselves', () => {
     expect(await held.db.$count(agentTokens)).toBe(0);
     expect(await held.db.select({ membership: memberTokens.membership, label: memberTokens.label, scopes: memberTokens.scopes }).from(memberTokens)).toEqual([{ membership: SEATS[PLAIN] ?? '', label: 'Claude', scopes: ['connectors', 'memory'] }]);
     const init = (await (await rpc(app, body.access_token ?? '', initialize)).json()) as { result: { instructions: string } };
-    expect(init.result.instructions).toContain('as the person this key belongs to');
+    expect(init.result.instructions).toContain('with your own access');
   });
 });

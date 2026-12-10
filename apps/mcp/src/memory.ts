@@ -37,6 +37,10 @@ const LIST_FIXED = `Error: ${COLLECTIONS_ROOT} lists the collections and cannot 
 
 const ACROSS = 'Error: rename moves a note within one collection. A note of this agent never moves into another collection, and a note of a collection never moves out of it or into another one: create it there instead.';
 
+const ACROSS_PERSON = 'Error: rename moves a note within one collection. A note of a collection never moves out of it or into another one: create it there instead.';
+
+const isPerson = (call: MemoryCall): boolean => isMemberIdentity(call.identity);
+
 const commandOf = (raw: unknown): MemoryCommand | null => MEMORY_COMMANDS.find((command) => command === raw) ?? null;
 
 const NO_OWN = `Error: you have no memory of your own here. The collections shared with you are under ${COLLECTIONS_ROOT}/<collection>/: view ${MEMORY_ROOT} lists them.`;
@@ -52,7 +56,7 @@ function actorOf(identity: McpIdentity, params: Record<string, unknown>): Actor 
 }
 
 function scopeOf(call: MemoryCall, store: Collection | null): WriteScope {
-  const base = { memory: call.deps.memory, owner: call.identity.owner, agent: call.own, actor: call.actor };
+  const base = { memory: call.deps.memory, owner: call.identity.owner, agent: call.own, user: isMemberIdentity(call.identity) ? call.identity.user : null, actor: call.actor };
   if (store !== null) return { ...base, space: storeSpace(store.id), root: storeRoot(store) };
   if (call.own === null) throw new MemoryRefusal(NO_OWN);
   return { ...base, space: agentSpace(call.own), root: MEMORY_ROOT };
@@ -102,7 +106,7 @@ async function viewOwn(call: MemoryCall, target: MemoryTarget, args: Args): Prom
 }
 
 async function view(call: MemoryCall, args: Args): Promise<string> {
-  const at = locate(args.path, call.stores);
+  const at = locate(args.path, call.stores, 'path', isPerson(call));
   if (at.where === 'collections') return viewCollections(call);
   if (at.where === 'own') return viewOwn(call, at.target, args);
   await gateStore(call, at.store, 'view', args);
@@ -128,24 +132,24 @@ async function sourcesOf(call: MemoryCall, at: Located | null, args: Args): Prom
 const whereOf = (at: Located | null): string => (at === null ? MEMORY_ROOT : at.where === 'collections' ? COLLECTIONS_ROOT : at.target.shown);
 
 async function search(call: MemoryCall, args: Args): Promise<string> {
-  const at = args.path === undefined || args.path === null ? null : locate(args.path, call.stores);
+  const at = args.path === undefined || args.path === null ? null : locate(args.path, call.stores, 'path', isPerson(call));
   const query = searchQueryOf(args, whereOf(at));
   const sources = await sourcesOf(call, at, args);
   return searchMemory(sources, query, (work) => call.deps.memory.oneAtATime(call.identity.owner, callerKey(call.identity), work));
 }
 
 async function rename(call: MemoryCall, args: Args): Promise<string> {
-  const from = locate(args.old_path, call.stores, 'old_path');
-  const to = locate(args.new_path, call.stores, 'new_path');
+  const from = locate(args.old_path, call.stores, 'old_path', isPerson(call));
+  const to = locate(args.new_path, call.stores, 'new_path', isPerson(call));
   if (from.where === 'collections' || to.where === 'collections') throw new MemoryRefusal(LIST_FIXED);
   if (from.where === 'own' && to.where === 'own') return renameOne(scopeOf(call, null), from.target, to.target, args);
-  if (from.where !== 'store' || to.where !== 'store' || from.store.id !== to.store.id) throw new MemoryRefusal(ACROSS);
+  if (from.where !== 'store' || to.where !== 'store' || from.store.id !== to.store.id) throw new MemoryRefusal(isPerson(call) ? ACROSS_PERSON : ACROSS);
   await gateStore(call, from.store, 'rename', args);
   return renameOne(scopeOf(call, from.store), from.target, to.target, args);
 }
 
 async function write(call: MemoryCall, command: PathWrite, args: Args): Promise<string> {
-  const at = locate(args.path, call.stores);
+  const at = locate(args.path, call.stores, 'path', isPerson(call));
   if (at.where === 'collections') throw new MemoryRefusal(LIST_FIXED);
   if (at.where === 'own') return WRITES[command](scopeOf(call, null), at.target, args);
   if (at.target.kind === 'note' || command === 'delete') await gateStore(call, at.store, command, args);
@@ -159,15 +163,15 @@ function run(call: MemoryCall, command: MemoryCommand, args: Args): Promise<stri
   return write(call, command, args);
 }
 
-const limited = (deps: McpDeps, kind: MemoryUseKind): string =>
-  `Error: this agent used memory for more than ${String(deps.memory.limit(kind))} ${kind === 'read' ? 'reads' : 'writes'} in the last minute on this server. Wait a minute, then try again.`;
+const limited = (deps: McpDeps, kind: MemoryUseKind, person: boolean): string =>
+  `Error: ${person ? 'you' : 'this agent'} used memory for more than ${String(deps.memory.limit(kind))} ${kind === 'read' ? 'reads' : 'writes'} in the last minute on this server. Wait a minute, then try again.`;
 
 const ownOf = (identity: McpIdentity): string | null => (isMemberIdentity(identity) ? null : identity.agent);
 
 async function answer(deps: McpDeps, identity: McpIdentity, command: MemoryCommand, params: Record<string, unknown>, turn: ChatTurn): Promise<{ result: ToolResult; outcome: Outcome }> {
   const kind: MemoryUseKind = isRead(command) ? 'read' : 'write';
   const own = ownOf(identity);
-  if (!deps.memory.take(callerKey(identity), kind)) return { result: errorResult(limited(deps, kind)), outcome: 'limited' };
+  if (!deps.memory.take(callerKey(identity), kind)) return { result: errorResult(limited(deps, kind, isMemberIdentity(identity))), outcome: 'limited' };
   if (own !== null && !(await deps.memory.isSetUp(identity.owner, own))) return { result: errorResult(notMoved().message), outcome: 'refused' };
   const args = isRecord(params.arguments) ? params.arguments : {};
   const call: MemoryCall = { deps, identity, own, params, stores: await collectionsOf(deps, identity, turn.access), actor: actorOf(identity, params), turn };

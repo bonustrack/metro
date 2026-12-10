@@ -11,11 +11,13 @@ import { textBlock, type ToolResult } from './tool-result.js';
 export const LIST_CONNECTORS = 'list_connectors';
 const KEY_MAX = 64;
 
-export const listConnectorsTool: McpServerTool = {
+const LIST_WHOSE = { agent: 'this agent may use', person: 'shared with you' } as const;
+
+export const listConnectorsTool = (person = false): McpServerTool => ({
   name: LIST_CONNECTORS,
   title: 'List connectors',
   description: [
-    'List the connectors this agent may use, each with its state (ok, listing, signin, unavailable), its number of tools and its icon. It answers from Metro\'s cache and never waits on a connector.',
+    `List the connectors ${LIST_WHOSE[person ? 'person' : 'agent']}, each with its state (ok, listing, signin, unavailable), its number of tools and its icon. It answers from Metro's cache and never waits on a connector.`,
     'Pass "connector" (a key) for that connector\'s tools, or "tools": true for the tools of every connector: name, title, description, whether it only reads, and whether it needs approval. Schemas come from tool_search.',
   ].join('\n'),
   inputSchema: {
@@ -27,7 +29,7 @@ export const listConnectorsTool: McpServerTool = {
     additionalProperties: false,
   },
   annotations: { title: 'List connectors', readOnlyHint: true, openWorldHint: false },
-};
+});
 
 interface ListRequest {
   connector?: string;

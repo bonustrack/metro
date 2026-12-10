@@ -4,6 +4,7 @@ import { ConnectorUnauthorized } from '@metro-labs/http/connector-url';
 import { connectorAuthOf } from '@metro-labs/connectors/catalogue';
 import type { ConnectorCaller } from '@metro-labs/connectors/db/connector-delivery';
 import type { ConnectorRow } from '@metro-labs/connectors/db/connectors';
+import { isMemberIdentity } from '@metro-labs/connectors/db/member-tokens';
 import { openConnectorSecret, type ConnectorSecret } from '@metro-labs/connectors/model';
 import { refreshConnector } from '@metro-labs/connectors/refresh';
 import { credentialRevision } from '@metro-labs/connectors/revision';
@@ -22,7 +23,7 @@ type CredentialDeps = Pick<McpDeps, 'key' | 'store' | 'fetch' | 'now' | 'refresh
 
 const signinError = (name: string): CallError => new CallError('signin', `${name} needs to be signed in again on metro.box (Connectors), so Metro cannot use it now.`);
 const unavailableError = (name: string): CallError => new CallError('unavailable', `${name} cannot be used right now. Try again in a few minutes.`);
-const missingError = (): CallError => new CallError('not_found', 'That connector is no longer assigned to this agent.');
+const missingError = (identity: ConnectorCaller): CallError => new CallError('not_found', isMemberIdentity(identity) ? 'That connector is no longer shared with you.' : 'That connector is no longer assigned to this agent.');
 
 const expired = (secret: OAuthSecret, now: number): boolean => secret.tokens?.expiresAt !== undefined && secret.tokens.expiresAt <= now;
 
@@ -42,7 +43,7 @@ function opened(deps: CredentialDeps, row: ConnectorRow): ConnectorSecret | null
 
 async function currentRow(deps: CredentialDeps, identity: ConnectorCaller, connectorId: string): Promise<ConnectorRow> {
   const row = (await deps.store.assigned(identity)).find((assigned) => assigned.connector.id === connectorId);
-  if (row === undefined) throw missingError();
+  if (row === undefined) throw missingError(identity);
   return row.connector;
 }
 

@@ -2,7 +2,7 @@ import { log } from '@metro-labs/core/log';
 import { validConnectorToolName } from '@metro-labs/http/connector-policy';
 import { approvalsMeta, splitMcpTool, type McpCall } from '@metro-labs/http/mcp-server-protocol';
 import { toolTitleOf, type RemoteTool } from '@metro-labs/http/connector-tools';
-import { announceAsk, askApproval, askerToken, linkFor, redeemApproval } from './asks.js';
+import { announceAsk, askApproval, askerToken, deniedText, linkFor, policyWords, redeemApproval } from './asks.js';
 import { agentConnectors, connectorsSentence, missingWords, visibleConnectors, type AgentConnector } from './catalog.js';
 import { whoOf, type ChatTurn } from './chat-turn.js';
 import { withCredential } from './credential.js';
@@ -42,7 +42,7 @@ interface CallContext {
 const AGAIN = (id: string): string => `call tool_call again with the same tool and arguments and "approval": "${id}". An approval works once, within 10 minutes of the answer.`;
 
 function needsApprovalText(name: string, id: string, place: ApprovalPlace, link: string): string {
-  if (place === 'self') return `${name} with these arguments needs the approval of the person this key belongs to first (approval ${id}). It waits on metro.box, where they approve it themselves (an admin can answer it too): ${link} Give them that link. Once it is approved, ${AGAIN(id)}`;
+  if (place === 'self') return `${name} with these arguments runs with your own access, so it needs your approval first (approval ${id}). Approve it on metro.box (an admin of the organization can answer it too): ${link} Show that link. Once it is approved, ${AGAIN(id)}`;
   const waits = `The owner must approve ${name} with these arguments first (approval ${id}). It waits on metro.box, where a member of the organization answers it: ${link}`;
   if (place !== 'session') return `${waits} Tell the person what is waiting and give them that link. Once it is approved, ${AGAIN(id)}`;
   return `${waits} Metro posts that link in the chat the request came from: do not post it there again, and send no message only to say it waits. Give the link only to someone outside that chat, or when no chat asked for the work. When you are told "Approved: ${name} (${id})", ${AGAIN(id)} Do not ask the owner to approve it in the terminal.`;
@@ -106,7 +106,7 @@ async function approved(ctx: CallContext, target: Target, call: McpCall): Promis
   if (call.approval !== undefined) {
     const redeemed = await redeemApproval(deps, identity, call.approval, request, now);
     if (redeemed === 'used') return;
-    if (redeemed === 'denied') throw new CallError('denied', `The owner denied this call (approval ${call.approval}). Do not repeat it.`);
+    if (redeemed === 'denied') throw new CallError('denied', deniedText(identity, call.approval));
   }
   const { id, created } = await askApproval(deps, identity, request, now);
   if (created) announce(ctx, target, id);
@@ -114,7 +114,7 @@ async function approved(ctx: CallContext, target: Target, call: McpCall): Promis
 }
 
 async function gate(ctx: CallContext, target: Target, call: McpCall): Promise<void> {
-  const blocked = (): CallError => new CallError('blocked', `Blocked by the owner's policy for ${target.connector.key} (${target.tool}).`);
+  const blocked = (): CallError => new CallError('blocked', `Blocked by ${policyWords(ctx.identity)} for ${target.connector.key} (${target.tool}).`);
   if (target.connector.access.blocked) throw blocked();
   const decision = target.connector.access.decide(target.tool, await groupsFor(ctx, target));
   if (decision === 'deny') throw blocked();
