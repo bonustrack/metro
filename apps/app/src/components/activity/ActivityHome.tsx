@@ -12,7 +12,7 @@ import { ActivityOverview } from './ActivityOverview.js';
 import { CONNECTORS_TABS } from '../../lib/section-tabs.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
-const FEED_HINT = 'Connector calls from all your agents, as they happen.';
+const FEED_HINT = 'Connector calls from your agents and from people\'s own tools, as they happen.';
 
 const overviewKey = (agent: string | undefined): string => `${currentOrganization() ?? 'none'}:${agent ?? 'all'}`;
 

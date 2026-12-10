@@ -4,6 +4,7 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import type { Member } from '@metro-labs/client/api/organization';
 import type { Server } from '@metro-labs/client/api/servers';
 import { currentOrganization } from '@metro-labs/client/auth/org-route';
 import { Icon } from '../Icon.js';
@@ -11,9 +12,10 @@ import { ErrorState } from '../ui/ErrorState.js';
 import { Rows } from '../ui/Group.js';
 import { Skeleton } from '../ui/Skeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
-import { ActivityRow, ActivityRowSkeletons } from './ActivityRow.js';
+import { ActivityRow, ActivityRowSkeletons, useCallerFaces } from './ActivityRow.js';
 import { useActivityFeed, useFreshIds, type ActivityFeedView, type CallFilter } from '../../lib/activity-feed.js';
 import { emptyCalls } from '../../lib/call-stats.js';
+import { useMembers } from '../../lib/members.js';
 import { scrollPageToTop } from '../../lib/page-scroll.js';
 import { useServersQuery } from '../../lib/queries.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
@@ -54,11 +56,19 @@ function Earlier({ earlier }: { earlier: ActivityFeedView['earlier'] }): ReactNo
   );
 }
 
-function Calls({ feed, servers, fixed, empty }: { feed: ActivityFeedView; servers: Server[]; fixed: boolean; empty: string }): ReactNode {
+interface CallsProps {
+  feed: ActivityFeedView;
+  servers: Server[];
+  members: readonly Member[] | null;
+  fixed: boolean;
+  empty: string;
+}
+
+function Calls({ feed, servers, members, fixed, empty }: CallsProps): ReactNode {
   const now = useNow();
   const technical = useTechnicalDetails();
   const fresh = useFreshIds(feed.calls, feed.loaded);
-  const byId = new Map(servers.map((server) => [server.id, server]));
+  const faceOf = useCallerFaces(servers, members);
   if (feed.calls.length === 0)
     return (
       <Text size="md" color="secondary">
@@ -69,7 +79,7 @@ function Calls({ feed, servers, fixed, empty }: { feed: ActivityFeedView; server
     <Column>
       <Rows>
         {feed.calls.map((call) => (
-          <ActivityRow key={call.id} call={call} server={byId.get(call.agent)} now={now} technical={technical} fresh={fresh.has(call.id)} showAgent={!fixed} />
+          <ActivityRow key={call.id} call={call} face={faceOf(call)} now={now} technical={technical} fresh={fresh.has(call.id)} showAgent={!fixed} />
         ))}
       </Rows>
       {feed.complete ? null : <Earlier earlier={feed.earlier} />}
@@ -90,12 +100,13 @@ function FeedSkeleton({ showAgent }: { showAgent: boolean }): ReactNode {
 
 function Feed({ filter, servers, fixed }: { filter: CallFilter; servers: Server[]; fixed: boolean }): ReactNode {
   const feed = useActivityFeed(filter);
+  const members = useMembers();
   if (feed.error !== null) return <ErrorState title="Could not read the activity" text={feed.error} onRetry={feed.retry} />;
-  if (!feed.loaded) return <FeedSkeleton showAgent={!fixed} />;
+  if (!feed.loaded || members === null) return <FeedSkeleton showAgent={!fixed} />;
   return (
     <Column>
       <NewCalls count={feed.waiting} />
-      <Calls feed={feed} servers={servers} fixed={fixed} empty={emptyCalls(filter.connector)} />
+      <Calls feed={feed} servers={servers} members={members} fixed={fixed} empty={emptyCalls(filter.connector, filter.agent)} />
     </Column>
   );
 }

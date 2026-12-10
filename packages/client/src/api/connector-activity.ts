@@ -5,7 +5,8 @@ import { orgCall } from './org-connectors.js';
 
 export interface ActivityCall {
   id: string;
-  agent: string;
+  agent: string | null;
+  user: string | null;
   agentName: string | null;
   connector: string | null;
   connectorKey: string;
@@ -41,6 +42,13 @@ type FeedAction =
   | { type: 'older'; calls: ActivityCall[] | null; asked: number }
   | { type: 'hold'; held: boolean };
 
+export const OWN_ACCESS = '~people';
+
+export function setCaller(params: URLSearchParams, agent: string | null | undefined): void {
+  if (agent === OWN_ACCESS) params.set('people', '1');
+  else if (agent !== undefined && agent !== null) params.set('agent', agent);
+}
+
 export const ACTIVITY_PAGE = 50;
 export const ACTIVITY_LIVE_MAX = 200;
 export const ACTIVITY_LATE_MS = 10_000;
@@ -48,13 +56,21 @@ export const ACTIVITY_LATE_MS = 10_000;
 const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 const number = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
+function callerOf(value: Record<string, unknown>): Pick<ActivityCall, 'agent' | 'user'> | null {
+  const agent = filled(value.agent);
+  if (agent !== null) return { agent, user: null };
+  const user = filled(value.user);
+  return user === null ? null : { agent: null, user };
+}
+
 export function toActivityCall(value: unknown): ActivityCall | null {
-  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.agent !== 'string' || typeof value.tool !== 'string') return null;
+  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.tool !== 'string') return null;
+  const caller = callerOf(value);
   const at = number(value.at);
-  if (at === null) return null;
+  if (at === null || caller === null) return null;
   return {
     id: value.id,
-    agent: value.agent,
+    ...caller,
     agentName: filled(value.agentName),
     connector: filled(value.connector),
     connectorKey: typeof value.connectorKey === 'string' ? value.connectorKey : '',
@@ -73,7 +89,7 @@ function activityPath(query: ActivityQuery): string {
   const params = new URLSearchParams({ limit: String(query.limit) });
   if (query.since !== undefined) params.set('since', String(Math.max(0, Math.floor(query.since))));
   if (query.before !== undefined) params.set('before', `${String(query.before.at)}:${query.before.id}`);
-  if (query.agent !== undefined && query.agent !== null) params.set('agent', query.agent);
+  setCaller(params, query.agent);
   if (query.connector !== undefined && query.connector !== null) params.set('connector', query.connector);
   return `/activity?${params.toString()}`;
 }

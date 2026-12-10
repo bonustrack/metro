@@ -3,11 +3,12 @@ import { Pressable, StyleSheet } from 'react-native';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { serverLabel, type Server } from '@metro-labs/client/api/servers';
+import type { Server } from '@metro-labs/client/api/servers';
 import type { StatsConnector } from '@metro-labs/client/api/connector-stats';
 import { ConnectorFavicon } from '../ConnectorFavicon.js';
 import { Icon } from '../Icon.js';
 import { ICON_SIZE } from '../ui/sizes.js';
+import { callerChoices } from '../../lib/activity-callers.js';
 import { connectorName } from '../../lib/call-stats.js';
 import { selectedColor } from '../../lib/theme.js';
 
@@ -53,7 +54,7 @@ function ConnectorChip({ connector, onClear }: { connector: StatsConnector; onCl
 }
 
 export function ActivityFilters({ servers, agent, onAgent, connector, onConnector }: ActivityFiltersProps): ReactNode {
-  const agents = servers.length < 2 ? [] : [{ id: null, label: 'All agents' }, ...servers.map((server) => ({ id: server.id, label: serverLabel(server) }))];
+  const agents = callerChoices(servers);
   if (agents.length === 0 && connector === null) return null;
   return (
     <Row gap={4} wrap align="center">

@@ -334,12 +334,12 @@ Each step ships alone and changes nothing for admins.
 - **gateway.metro.box**: a member key with the gateway scope, while the member is an admin or
   holds the gateway grant (read on every request), runs the organization's default route.
 - **Where it differs**: `admin` on a member identity comes from `memberships.role` at each
-  request (the api reads the token's role, which may lag 10 minutes). A member's memory reads
-  are not counted. By-agent usage lists (`agentCounts`, the gateway's agents) leave out a
-  person's rows; totals and days count them. The connector Activity feed lists a person's
-  calls with `agent: null`, `user` and `agentName` the person's name (the page reads
-  `agent` as text today and may drop such rows). Tool descriptions other than `tool_call`'s
-  approval line still say "this agent".
+  request (the api reads the token's role, which may lag 10 minutes). By-agent usage lists
+  (`agentCounts`, the gateway's agents) leave out a person's rows; totals and days count them.
+  The connector Activity feed lists a person's calls with `agent: null`, `user` and `agentName`
+  the person's name. At step 4 a member's memory reads were not counted, the page could drop a
+  person's calls, and tool descriptions other than `tool_call`'s approval line said "this
+  agent"; the follow-ups below changed all three.
 - **Tests**: `apps/api/test/own-access.test.ts`; `apps/mcp/test/member-access.test.ts`,
   `member-memory.test.ts` (fixture `member-fixture.ts`) and a member grant in
   `oauth.test.ts`; `apps/gateway/test/member-key.test.ts`; the people layer in
@@ -413,8 +413,53 @@ askers are, and the agent's own session holds the agent's whole access (see Secu
   `packages/http/test/connector-policy.test.ts` and the audience and header in
   `mcp-server-protocol.test.ts`.
 
+## Follow-ups (2026-12-10)
+
+- **A member's own calls in Activity**: the feed answers a person's call with `agent: null`, `user`
+  and their name in `agentName`, and the page shows the person (their picture from the members
+  list, name else email, then "own access"; a removed member keeps the stored name) where an agent
+  would be. `people=1` on `GET /api/connectors/activity` and `…/activity/stats` keeps only those
+  calls (`isNotNull(user_id)`; with `agent` it is a 400). The chips are All, each agent, then Own
+  access, shown once the organization has an agent (`callerChoices` in `lib/activity-callers.ts`).
+  A member sees the agents' calls of connectors they are allowed and, of people's own calls, only
+  their own (`user_id` theirs, on a connector they are still allowed), in the feed and in every
+  count of the stats, `people=1` included (`viewer` on `CallFilter` and `StatsScope`); an admin sees
+  everyone's.
+- **A member's memory reads are counted** (migration `0054_people_memory_reads`, journal `when`
+  1797609600000): `memory_reads.agent` is nullable, `user_id` is added (no foreign key), a check
+  keeps exactly one of the two, and the primary key became two unique indexes, `(agent, note,
+  day)` and `(user_id, note, day)`, so the running code's `ON CONFLICT (agent, note, day)` keeps
+  working. mcp.metro.box counts a member key's `view` as `user_id` (`personNote`), kept only for a
+  member of the organization. A person's read counts for the collection of the note: on its agent's
+  memory page (the note's reads, the totals), in the organization's totals, Most read and Not read,
+  and as `people: {reads, lastReadAt}` on `GET /api/memory/usage`, which the page shows as a Read by
+  people tile ("from their own tools"); a member counts only the reads of collections shared with
+  them. Moving an agent drops people's reads of its notes. **Shipped in two PRs**: the migration
+  alone first (mcp.metro.box runs no migration), then the code that names `user_id`.
+- **Words for a person**: with a member key, nothing mcp.metro.box writes names an owner. The
+  instructions, every tool description and schema (`tool_search`, `tool_call` with its `approval`
+  property, `list_connectors`, `skill`, `skill_file`, `memory`) and every answer (an Ask, a denied
+  or blocked call, the 50 waiting requests, a collection or a skill not shared, a rename across
+  collections, the rate limit, an unknown tool, a connector no longer shared) speak to the person:
+  "shared with you", "your organization", "runs with your own access, so it needs your approval",
+  "Blocked by your organization's policy", "You or an admin of your organization denied this call"
+  (`mcpServerTools(…, 'self')`, `skillTools(…, true)`, `listConnectorsTool(true)`,
+  `memoryTool(true)`, and `deniedText`, `policyWords` and the reworded `TOO_MANY_PENDING` in
+  `apps/mcp/src/asks.ts`). What others wrote is passed as written: a skill's own text (Metro's
+  `stage` and `memory` included), a note, a connector's tools and answers. Agents and access keys
+  keep every word they had. `member-words.test.ts` checks a member's instructions, whole tool
+  list, Asks and the reworded refusals (blocked, denied, 50 waiting, for `tool_call` and
+  `memory`) for "owner".
+- **Chat approval buttons**: in a chat's live reply, Approve and Deny show only to the author of the
+  message the reply answers (the one the runner names in `{t: 'ask', of}` for a main-thread prompt);
+  anyone else reads "Only <name> can answer this." (`onlyAnswerer` in `lib/chat-askers.ts`). A box
+  older than beta.359, which lets anyone answer, keeps the buttons for everyone. **Not done**: a
+  prompt in a post (a worker's, `/api/chat/live`) works for the messages that started that worker,
+  which the page cannot know; the box would need to send them, for example `askers: [user id]` on
+  each waiting `approval` part of the turn and live answers, from `proc.asks`.
+
 ## Later
 
 - Who sees which agent, and who may chat with it, by role.
-- Counting a member's memory reads (`memory_reads` is keyed by agent).
 - A route of models per role (decision 4 keeps one switch).
+- The askers of a worker's prompt in a chat, sent by the box, so its buttons show only to them.

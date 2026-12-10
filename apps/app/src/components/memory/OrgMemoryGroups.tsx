@@ -14,7 +14,7 @@ import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 import { storeTarget } from '../../lib/memory-place.js';
 import { NONE_QUIET, QUIET_NOTE, quietStep, readsWords } from '../../lib/memory-usage.js';
-import { agentNameOf, mostReadLine, orgEverRead, quietAgents, quietValue } from '../../lib/org-memory.js';
+import { agentNameOf, mostReadLine, notReadShown, quietAgents, quietValue } from '../../lib/org-memory.js';
 
 interface GroupsProps {
   usage: OrgMemoryActivity;
@@ -96,7 +96,7 @@ function MostRead({ usage, servers }: GroupsProps): ReactNode {
 }
 
 function NotRead({ usage, servers }: GroupsProps): ReactNode {
-  if (!orgEverRead(usage)) return null;
+  if (!notReadShown(usage)) return null;
   const rows = quietAgents(usage);
   return (
     <NotReadFrame>
@@ -112,7 +112,7 @@ function NotRead({ usage, servers }: GroupsProps): ReactNode {
 }
 
 export function ReadGroups({ usage, servers, dim }: GroupsProps & { dim: boolean }): ReactNode {
-  if (usage.mostRead.length === 0 && !orgEverRead(usage)) return null;
+  if (usage.mostRead.length === 0 && !notReadShown(usage)) return null;
   return (
     <ReadsFrame dim={dim}>
       <MostRead usage={usage} servers={servers} />
@@ -164,7 +164,7 @@ function NotReadSkeleton({ rows }: { rows: number }): ReactNode {
 
 export function ReadGroupsSkeleton({ usage, stores }: { usage: OrgMemoryActivity | undefined; stores: Stores }): ReactNode {
   const most = mostReadRows(usage, stores);
-  const quiet = usage === undefined || orgEverRead(usage);
+  const quiet = usage === undefined || notReadShown(usage);
   if (most === 0 && !quiet) return null;
   return (
     <ReadsFrame dim={false}>

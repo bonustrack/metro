@@ -14,13 +14,14 @@ const agent = (id, extra) => ({ id, name: id, remote: false, notes: 0, bytes: 0,
 const loaded = {
   days: 30, since: NOW - 29 * DAY, reads: 5, writes: 2, notes: 3, bytes: 2048, perDay: [],
   agents: [agent('emma0000001', { notes: 2, bytes: 1024, reads: 5, writes: 2, lastReadAt: NOW - DAY, notRead: bands(1, 0, 0) }), agent('tony0000001', { notes: 1, bytes: 1024 }), agent('lisa0000001')],
+  people: { reads: 0, lastReadAt: null },
   mostRead: [{ agent: 'emma0000001', note: 'note0000001', path: 'people/less.md', reads: 5, lastReadAt: NOW - DAY }],
 };
 let role = 'admin';
 let narrow = false;
 let usage, servers;
 let stores = { data: [], error: null };
-let items, groups, states, errors, skeletons, tiles, tileSkeletons, charts, chartSkeletons, titles, texts, navs, collections, collectionSkeletons, order, roots, buttons, blocks, rowSkeletons, faceSkeletons, bars;
+let items, groups, states, errors, skeletons, tiles, tileSkeletons, charts, chartSkeletons, titles, texts, navs, collections, collectionSkeletons, order, roots, buttons, blocks, rowSkeletons, faceSkeletons, bars, dims;
 const wrap = ({ children }) => createElement('div', null, children);
 const keep = (list) => (props) => { list().push(props); return null; };
 mock.module('@stage-labs/kit/react-native/column', () => ({ Column: wrap }));
@@ -39,7 +40,7 @@ mock.module('./src/lib/nav.js', () => ({ go: (to) => { navs.push(to); } }));
 mock.module('./src/components/shell/TabRoot.js', () => ({ TabRoot: (props) => { roots.push(props); return wrap(props); } }));
 mock.module('./src/components/AgentAvatar.js', () => ({ AgentAvatar: () => null }));
 mock.module('./src/components/activity/CallTiles.js', () => ({ CallTiles: keep(() => tiles), CallTilesSkeleton: keep(() => tileSkeletons) }));
-mock.module('./src/components/skills/UsageParts.js', () => ({ Dimmed: wrap, UsageTitle: (props) => { titles.push(props); order.push(props.label); return null; } }));
+mock.module('./src/components/skills/UsageParts.js', () => ({ Dimmed: (props) => { dims.push(props); return wrap(props); }, UsageTitle: (props) => { titles.push(props); order.push(props.label); return null; } }));
 mock.module('./src/components/memory/MemoryUsage.js', () => ({ ReadsAndWrites: keep(() => charts), ReadsAndWritesSkeleton: keep(() => chartSkeletons) }));
 mock.module('./src/components/ui/ErrorState.js', () => ({ ErrorState: keep(() => errors) }));
 mock.module('./src/components/ui/Skeleton.js', () => ({ Skeleton: (props) => { skeletons.push(props); return wrap(props); }, SkeletonText: keep(() => bars), SkeletonBlock: keep(() => blocks) }));
@@ -49,7 +50,7 @@ mock.module('./src/components/connectors/AgentFace.js', () => ({ AgentFaceSkelet
 mock.module('./src/components/ui/Group.js', () => ({ Group: (props) => { groups.push(props); order.push(props.label); return wrap(props); }, Groups: wrap }));
 const { OrgMemoryPage } = await import('./src/components/memory/OrgMemory.tsx');
 const { orgTiles } = await import('./src/lib/org-memory.ts');
-const render = () => { items = []; groups = []; states = []; errors = []; skeletons = []; tiles = []; tileSkeletons = []; charts = []; chartSkeletons = []; titles = []; texts = []; navs = []; collections = []; collectionSkeletons = []; order = []; roots = []; rowSkeletons = []; faceSkeletons = []; bars = []; renderToStaticMarkup(createElement(OrgMemoryPage)); };
+const render = () => { items = []; groups = []; states = []; errors = []; skeletons = []; tiles = []; tileSkeletons = []; charts = []; chartSkeletons = []; titles = []; texts = []; navs = []; collections = []; collectionSkeletons = []; order = []; roots = []; rowSkeletons = []; faceSkeletons = []; bars = []; dims = []; renderToStaticMarkup(createElement(OrgMemoryPage)); };
 const placeholders = () => [skeletons.length, tileSkeletons.length, chartSkeletons.length, collectionSkeletons.length];
 const READ_GROUPS = [['Most read', undefined], ['Not read', 'A note shows here once it has gone 30 days without a read.']];
 const NONE_QUIET = 'No note has gone 30 days without a read.';
@@ -198,6 +199,26 @@ assert.deepEqual(order, ['Reads and writes', 'Collections']);
 assert.match(charts[0].noReads, /^No note has been read yet: reads count only when a note is read through Metro, and agents with a server start once Metro is updated/);
 `;
 
+const notReadCheck = `${fixture}
+const people = { reads: 1, lastReadAt: NOW - DAY };
+servers = { data: [], error: null };
+role = 'member';
+stores = { data: [{ id: 'st0re000001' }], error: null };
+usage = answered({ ...loaded, reads: 1, notes: 20, bytes: 4096, agents: [], people, mostRead: [] });
+render();
+assert.deepEqual([order, dims.length], [['Reads and writes', 'Collections'], 1]);
+assert.equal(texts.includes(NONE_QUIET), false);
+role = 'admin';
+usage = answered({ ...loaded, reads: 1, notes: 21, agents: [agent('emma0000001', { notes: 1, bytes: 10 })], people, mostRead: [] });
+render();
+assert.deepEqual([order, dims.length], [['Reads and writes', 'Collections'], 1]);
+assert.equal(texts.includes(NONE_QUIET), false);
+usage = answered({ ...loaded, agents: loaded.agents.map((row) => ({ ...row, notRead: bands(0, 0, 0) })) });
+render();
+assert.deepEqual([order, dims.length], [['Reads and writes', 'Collections', 'Most read', 'Not read'], 2]);
+assert.equal(texts.includes(NONE_QUIET), true);
+`;
+
 function verify(program: string): void {
   const result = Bun.spawnSync([process.execPath, '--eval', program], { cwd, stdout: 'pipe', stderr: 'pipe', timeout: 10_000 });
   expect(result.stderr.toString()).toBe('');
@@ -210,4 +231,8 @@ test('the Memory page waits for the usage and the agent list, shows a failure wi
 
 test('the Memory page shows the tiles, the charts, the collections with their activity, Most read and Not read, all inside the organization, and one sentence while nothing was read', () => {
   verify(pageCheck);
+});
+
+test('Not read says no note is quiet only when the agents hold every note shown, and else shows nothing, not even an empty block', () => {
+  verify(notReadCheck);
 });
