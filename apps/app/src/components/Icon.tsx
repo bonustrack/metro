@@ -20,6 +20,7 @@ import { IconChart3 } from '@central-icons-react-native/round-outlined-radius-1-
 import { IconCheckmark1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCheckmark1';
 import { IconChevronGrabberVertical } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronGrabberVertical';
 import { IconChevronRight } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronRight';
+import { IconChevronLeft } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronLeft';
 import { IconChip } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChip';
 import { IconCircleBanSign } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCircleBanSign';
 import { IconCircleCheck } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCircleCheck';
@@ -87,6 +88,7 @@ const ICONS = {
   check: IconCheckmark1,
   checkCircle: IconCircleCheck,
   chevronDown: IconChevronDownSmall,
+  chevronLeft: IconChevronLeft,
   chevronRight: IconChevronRight,
   chip: IconChip,
   cog: IconSettingsGear2,

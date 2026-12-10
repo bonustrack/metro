@@ -1,14 +1,15 @@
-import type { ConnectionRow, Provider } from '@metro-labs/client/api/model';
-import { pickRows, providerLabel } from '@metro-labs/client/api/providers';
+import type { ChatModel } from '@metro-labs/core/chat';
+import type { ConnectionRow } from '@metro-labs/client/api/model';
+import type { ModelOption } from '@metro-labs/client/api/model-options';
+import type { EffortLevel } from '@metro-labs/client/api/model-route';
+import { pickRows, providerLabel, zdrOn, type PickRow } from '@metro-labs/client/api/providers';
 import { nameIn } from '../components/AgentModel.js';
-import type { ModelChoice } from './chat-choice.js';
+import { sameModel, type ModelChoice } from './chat-choice.js';
+import { effortStep, type EffortChoice } from './chat-effort.js';
 import type { ListRead } from './model-lists.js';
 
-export const SEARCH_FROM = 12;
-
-export interface Tab {
+export interface Account {
   id: string;
-  provider: Provider;
   title: string;
   detail: string | null;
   zdr: boolean;
@@ -18,37 +19,39 @@ export interface MenuRow {
   account: string;
   id: string;
   name: string;
+  context: string;
+  main: boolean;
   selected: boolean;
+  label: string;
 }
 
 export type Pane = { kind: 'loading' } | { kind: 'failed' } | { kind: 'models'; rows: MenuRow[] };
 
 export interface MenuGroup {
-  tab: Tab;
+  account: Account;
+  head: boolean;
   pane: Pane;
 }
 
-export interface ReadyMenu {
-  state: 'ready';
-  tabs: Tab[];
-  tab: string | null;
-  searching: boolean;
-  searchable: boolean;
+export interface ModelMenu {
+  lead: MenuRow | null;
   groups: MenuGroup[];
   rows: MenuRow[];
+  searching: boolean;
   noMatch: boolean;
+  noAccount: boolean;
+  zdrFilter: boolean;
+  start: number | null;
 }
 
-export type ModelMenu = { state: 'loading' } | { state: 'failed' } | ReadyMenu;
-
 export interface MenuInput {
-  connections: ConnectionRow[] | undefined;
-  failed: boolean;
+  connections: readonly ConnectionRow[];
   lists: ReadonlyMap<string, ListRead>;
   pick: ModelChoice;
+  route: ChatModel | null;
+  routeName: string | null;
   query: string;
-  tab: string | null;
-  route: string | null;
+  zdrOnly: boolean;
 }
 
 export const usableAccounts = (connections: readonly ConnectionRow[]): ConnectionRow[] => connections.filter((c) => !c.signedOut);
@@ -61,79 +64,136 @@ function detailOf(conn: ConnectionRow, at: number, twins: ConnectionRow[]): stri
   return own !== null && !sameDetail ? own : `Account ${String(at + 1)}`;
 }
 
-function tabOf(conn: ConnectionRow, accounts: readonly ConnectionRow[]): Tab {
+function accountOf(conn: ConnectionRow, accounts: readonly ConnectionRow[]): Account {
   const twins = accounts.filter((other) => titleOf(other) === titleOf(conn));
   const detail = twins.length > 1 ? detailOf(conn, twins.indexOf(conn), twins) : null;
-  return { id: conn.id, provider: conn.provider, title: titleOf(conn), detail, zdr: conn.zdr };
+  return { id: conn.id, title: titleOf(conn), detail, zdr: zdrOn(conn) };
 }
 
-export function tabsOf(connections: readonly ConnectionRow[]): Tab[] {
-  const accounts = usableAccounts(connections);
-  return accounts.map((conn) => tabOf(conn, accounts));
+export const accountName = (account: Account): string => (account.detail === null ? account.title : `${account.title} · ${account.detail}`);
+
+const CONTEXT_WORD = ' context';
+
+function sizeOf(context: string | undefined): string {
+  if (context === undefined) return '';
+  return context.endsWith(CONTEXT_WORD) ? context.slice(0, -CONTEXT_WORD.length) : context;
 }
 
-export function openTab(tabs: readonly Tab[], pick: ModelChoice, route: string | null): string | null {
-  const known = (id: string | null | undefined): id is string => tabs.some((tab) => tab.id === id);
-  if (known(pick?.connection)) return pick.connection;
-  if (known(route)) return route;
-  return tabs[0]?.id ?? null;
+function menuRow(account: string, model: PickRow, main: boolean): MenuRow {
+  const name = nameIn([model], model.id);
+  const label = [name, main ? 'Default' : null, model.context ?? null].filter((part) => part !== null).join(', ');
+  return { account, id: model.id, name, context: sizeOf(model.context), main, selected: model.current, label };
+}
+
+function rowsOf(conn: ConnectionRow, models: ModelOption[], input: MenuInput): MenuRow[] {
+  const chosen = input.pick ?? input.route;
+  const current = chosen?.connection === conn.id ? chosen.model : '';
+  const main = input.route?.connection === conn.id ? input.route.model : null;
+  return pickRows({ models, connection: conn, query: input.query.trim(), current }).map((model) => menuRow(conn.id, model, model.id === main));
 }
 
 function paneOf(conn: ConnectionRow, read: ListRead | undefined, input: MenuInput): Pane {
   if (read?.failed === true) return { kind: 'failed' };
   if (read?.data === undefined) return { kind: 'loading' };
-  const current = input.pick?.connection === conn.id ? input.pick.model : '';
-  const rows = pickRows({ models: read.data, connection: conn, query: input.query.trim(), current }).map((row) => ({ account: conn.id, id: row.id, name: nameIn([row], row.id), selected: row.current }));
-  return { kind: 'models', rows };
+  return { kind: 'models', rows: rowsOf(conn, read.data, input) };
 }
 
-const listed = (lists: ReadonlyMap<string, ListRead>): number => [...lists.values()].reduce((sum, read) => sum + (read.data?.length ?? 0), 0);
-
-const rowsOf = (groups: readonly MenuGroup[]): MenuRow[] => groups.flatMap((group) => (group.pane.kind === 'models' ? group.pane.rows : []));
+const rowsIn = (groups: readonly MenuGroup[]): MenuRow[] => groups.flatMap((group) => (group.pane.kind === 'models' ? group.pane.rows : []));
 
 const matched = (group: MenuGroup): boolean => group.pane.kind !== 'models' || group.pane.rows.length > 0;
 
+const LOADING: Pane = { kind: 'loading' };
+
+type Found = Pick<ModelMenu, 'groups' | 'noMatch'>;
+
+function searched(all: MenuGroup[]): Found {
+  if (all.some((group) => group.pane.kind === 'loading')) return { groups: all.map((group) => ({ ...group, pane: LOADING })), noMatch: false };
+  return { groups: all.filter(matched), noMatch: all.every((group) => !matched(group)) };
+}
+
+function startOf(searching: boolean, rows: MenuRow[]): number | null {
+  const at = searching ? 0 : rows.findIndex((row) => row.selected);
+  return at === -1 || rows.length === 0 ? null : at;
+}
+
+function groupsOf(input: MenuInput, accounts: readonly ConnectionRow[], zdrOnly: boolean): MenuGroup[] {
+  return accounts.flatMap((conn) => {
+    const account = accountOf(conn, accounts);
+    return zdrOnly && !account.zdr ? [] : [{ account, head: accounts.length > 1 || account.zdr, pane: paneOf(conn, input.lists.get(conn.id), input) }];
+  });
+}
+
+function hidden(input: MenuInput, route: ChatModel, zdrOnly: boolean): boolean {
+  const conn = input.connections.find((c) => c.id === route.connection);
+  return zdrOnly && (conn === undefined || !zdrOn(conn));
+}
+
+function listedOrLoading(groups: readonly MenuGroup[], route: ChatModel): boolean {
+  const pane = groups.find((group) => group.account.id === route.connection)?.pane;
+  return pane?.kind === 'loading' || (pane?.kind === 'models' && pane.rows.some((row) => row.main));
+}
+
+function leadOf(input: MenuInput, groups: readonly MenuGroup[], zdrOnly: boolean): MenuRow | null {
+  const { route, routeName: name } = input;
+  if (route === null || name === null || hidden(input, route, zdrOnly) || listedOrLoading(groups, route)) return null;
+  const selected = input.pick === null || sameModel(input.pick, route);
+  return { account: route.connection, id: route.model, name, context: '', main: true, selected, label: `${name}, Default` };
+}
+
 export function modelMenu(input: MenuInput): ModelMenu {
-  if (input.failed) return { state: 'failed' };
-  if (input.connections === undefined) return { state: 'loading' };
-  const tabs = tabsOf(input.connections);
-  const tab = tabs.some((t) => t.id === input.tab) ? input.tab : openTab(tabs, input.pick, input.route);
-  const searching = input.query.trim() !== '';
   const accounts = usableAccounts(input.connections);
-  const all = accounts.map((conn) => ({ tab: tabOf(conn, accounts), pane: paneOf(conn, input.lists.get(conn.id), input) }));
-  const groups = searching ? all.filter(matched) : all.filter((group) => group.tab.id === tab);
-  const noMatch = searching && all.every((group) => !matched(group));
-  return { state: 'ready', tabs, tab, searching, searchable: listed(input.lists) > SEARCH_FROM, groups, rows: rowsOf(groups), noMatch };
+  const zdrFilter = accounts.some(zdrOn) && !accounts.every(zdrOn);
+  const zdrOnly = input.zdrOnly && zdrFilter;
+  const all = groupsOf(input, accounts, zdrOnly);
+  const searching = input.query.trim() !== '';
+  const found = searching ? searched(all) : { groups: all, noMatch: false };
+  const lead = searching || accounts.length === 0 ? null : leadOf(input, all, zdrOnly);
+  const rows = [...(lead === null ? [] : [lead]), ...rowsIn(found.groups)];
+  return { ...found, lead, rows, searching, noAccount: accounts.length === 0, zdrFilter, start: startOf(searching, rows) };
 }
 
-export const firstAt = (menu: ReadyMenu): number => menu.rows.findIndex((row) => row.selected) + 1;
+export const rowChoice = (row: MenuRow): ModelChoice => (row.main ? null : { connection: row.account, model: row.id });
 
-export type MenuMove = { kind: 'move'; tab: string | null; at: number } | { kind: 'pick'; pick: ModelChoice } | { kind: 'close' };
+export type LevelsView = 'none' | 'flyout' | 'page';
 
-function tabMove(menu: ReadyMenu, by: number): MenuMove | null {
-  if (menu.searching || menu.tabs.length === 0) return null;
-  const now = menu.tabs.findIndex((tab) => tab.id === menu.tab);
-  const next = menu.tabs[Math.min(menu.tabs.length - 1, Math.max(0, now + by))];
-  return next === undefined ? null : { kind: 'move', tab: next.id, at: 1 };
+export interface KeyState {
+  menu: ModelMenu | null;
+  at: number | null;
+  effort: EffortChoice;
+  main: EffortLevel | null;
+  levels: LevelsView;
 }
 
-function picked(menu: ReadyMenu, at: number): MenuMove {
-  const row = at === 0 ? undefined : menu.rows[at - 1];
-  return { kind: 'pick', pick: row === undefined ? null : { connection: row.account, model: row.id } };
+type ChoiceMove = { kind: 'move'; at: number } | { kind: 'pick'; row: MenuRow } | { kind: 'effort'; effort: EffortChoice } | { kind: 'back' } | { kind: 'close' };
+
+const EFFORT_KEYS: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 };
+
+const ROW_KEYS: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+
+function moved(menu: ModelMenu, at: number | null, by: number): ChoiceMove | null {
+  if (menu.rows.length === 0) return null;
+  return { kind: 'move', at: at === null ? 0 : Math.min(menu.rows.length - 1, Math.max(0, at + by)) };
 }
 
-const STEPS: Record<string, (menu: ReadyMenu, at: number) => MenuMove | null> = {
-  ArrowDown: (menu, at) => ({ kind: 'move', tab: menu.tab, at: Math.min(at + 1, menu.rows.length) }),
-  ArrowUp: (menu, at) => ({ kind: 'move', tab: menu.tab, at: Math.max(at - 1, 0) }),
-  ArrowLeft: (menu) => tabMove(menu, -1),
-  ArrowRight: (menu) => tabMove(menu, 1),
-  Enter: picked,
-  Escape: () => ({ kind: 'close' }),
-};
-
-export function menuStep(menu: ReadyMenu, at: number, key: string): MenuMove | null {
-  const step = STEPS[key];
-  return step === undefined ? null : step(menu, Math.min(Math.max(at, 0), menu.rows.length));
+function entered(menu: ModelMenu | null, at: number | null): ChoiceMove {
+  const row = at === null ? undefined : menu?.rows[at];
+  return row === undefined ? { kind: 'close' } : { kind: 'pick', row };
 }
 
-export const defaultItem = (route: string | null): string => (route === null ? 'Default' : `Default: ${route}`);
+export function choiceStep(state: KeyState, key: string): ChoiceMove | null {
+  const effortBy = EFFORT_KEYS[key];
+  if (effortBy !== undefined) return { kind: 'effort', effort: effortStep(state.effort, effortBy, state.main) };
+  if (key === 'Escape') return state.levels === 'none' ? { kind: 'close' } : { kind: 'back' };
+  const page = state.levels === 'page';
+  if (key === 'Enter') return page ? { kind: 'close' } : entered(state.menu, state.at);
+  const rowBy = ROW_KEYS[key];
+  return rowBy === undefined || page || state.menu === null ? null : moved(state.menu, state.at, rowBy);
+}
+
+export type RowKey = Pick<MenuRow, 'account' | 'id'>;
+
+export function cursorAt(menu: ModelMenu | null, key: RowKey | null): number | null {
+  if (menu === null) return null;
+  const at = key === null ? -1 : menu.rows.findIndex((row) => row.account === key.account && row.id === key.id);
+  return at === -1 ? menu.start : at;
+}

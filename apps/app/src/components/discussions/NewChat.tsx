@@ -29,7 +29,7 @@ import { fileInputOf, filesAllowed, type PickedFile } from '../../lib/chat-files
 import { chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus } from '../../lib/chat-queries.js';
 import { greetingOf } from '../../lib/chat-words.js';
 import { mayAddAgent } from '../../lib/launch-steps.js';
-import { useIsNarrow } from '../../lib/media.js';
+import { useIsNarrow, useIsStacked } from '../../lib/media.js';
 import { go } from '../../lib/nav.js';
 import { queryError, useOrganizationQuery, useServersQuery } from '../../lib/queries.js';
 import { hoverColor } from '../../lib/theme.js';
@@ -93,18 +93,25 @@ function AgentRow({ boxes, picked, onPick }: { boxes: BoxServer[]; picked: strin
   );
 }
 
+function peopleWords(people: readonly { name?: string | null; email?: string | null }[]): string {
+  const first = people[0];
+  if (first === undefined) return 'Add people';
+  return `${first.name ?? first.email ?? 'A member'}${people.length > 1 ? ` +${String(people.length - 1)}` : ''}`;
+}
+
 function PeopleButton({ invited, onPress }: { invited: ReadonlySet<string>; onPress: () => void }): ReactNode {
   const palette = useKitPalette();
+  const stacked = useIsStacked();
   const [hovered, hover] = useHover();
   const frame = StyleSheet.flatten([controlStyles.control, hovered ? { backgroundColor: hoverColor(palette) } : null]);
   const members = useOrganizationQuery().data?.members ?? [];
   const people = members.filter((m) => invited.has(m.userId));
   const first = people[0];
-  const words = first === undefined ? 'Add people' : `${first.name ?? first.email ?? 'A member'}${people.length > 1 ? ` +${String(people.length - 1)}` : ''}`;
+  const words = peopleWords(people);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Add people" onPress={onPress} style={frame} {...hover}>
       {first === undefined ? <Icon name="userAdd" size={ICON_SIZE.sm} color={palette.sub} /> : <AgentAvatar seed={first.userId} src={first.picture} size={AVATAR_SIZE.row} />}
-      <Text size="xs" color="secondary" numberOfLines={1}>{words}</Text>
+      {stacked && first === undefined ? null : <Text size="xs" color="secondary" numberOfLines={1}>{words}</Text>}
     </Pressable>
   );
 }
@@ -174,7 +181,7 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
           server={server}
           status={status}
           aside={<PeopleButton invited={invited} onPress={() => { setAdding(true); }} />}
-          footer={<ChatControls host={host} status={status} effort={effort} onEffort={setEffort} model={model} onModel={setModel} />}
+          footer={<ChatControls host={host} status={status} effort={effort} onEffort={setEffort} model={model} onModel={setModel} scope="new" />}
           onSend={send}
         />
       </Column>

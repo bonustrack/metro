@@ -4,7 +4,8 @@ import type { LivePost, LiveView, TurnChoice } from '@metro-labs/client/api/chat
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import { readItem, writeItem } from '@metro-labs/client/platform';
-import { effortOf } from './chat-effort.js';
+import { effortAllowed, effortOf } from './chat-effort.js';
+import type { ChatModelView } from './chat-model.js';
 
 const CHAT_MODEL_SINCE = '0.1.0-beta.353';
 const KEY = 'metro.chat.model:';
@@ -40,6 +41,26 @@ export function useChatModelChoice(chat: string): [ModelChoice, (pick: ModelChoi
 export const modelAllowed = (status: ServerStatus | undefined): boolean => status !== undefined && status.state === 'live' && !olderThan(status.version, CHAT_MODEL_SINCE);
 
 export const modelFor = (status: ServerStatus | undefined, pick: ModelChoice): ModelChoice => (modelAllowed(status) ? pick : null);
+
+export type ChoiceMode = 'pending' | 'none' | 'name' | 'effort' | 'full';
+
+export function choiceMode(status: ServerStatus | undefined): ChoiceMode {
+  if (status === undefined) return 'pending';
+  if (status.state !== 'live') return 'none';
+  if (modelAllowed(status)) return 'full';
+  return effortAllowed(status) ? 'effort' : 'name';
+}
+
+export type ChoiceScope = 'chat' | 'new';
+
+export function choiceLabel(shown: ChatModelView, effort: string | null, caveat: string | null = null): string {
+  if (shown.kind !== 'shown') return `Effort: ${effort ?? 'Default'}`;
+  const named = `${shown.label}${shown.zdr ? ', zero data retention' : ''}`;
+  const base = effort === null ? `Model: ${named}` : `Model and effort: ${named}, ${effort}`;
+  return shown.zdr && caveat !== null ? `${base}. ${caveat}` : base;
+}
+
+export const sameModel = (a: ModelChoice, b: ModelChoice): boolean => (a === null || b === null ? a === b : a.connection === b.connection && a.model === b.model);
 
 export function chatChoiceOf(chat: string): TurnChoice {
   const effort = effortOf(chat);

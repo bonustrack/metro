@@ -4,7 +4,7 @@ import { toModelSettings } from '@metro-labs/client/api/model';
 import type { TurnView } from '@metro-labs/client/api/chat-turns';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { configurePlatform, memoryKeyValue, writeItem } from '@metro-labs/client/platform';
-import { effortAllowed, effortFor, effortItem, effortLabel, effortOf, keepEffort, mainEffortOf, type EffortChoice } from '../src/lib/chat-effort.ts';
+import { effortAllowed, effortFor, effortLabel, effortOf, effortRows, effortShort, effortStep, effortValue, keepEffort, mainEffortOf, type EffortChoice } from '../src/lib/chat-effort.ts';
 import { chatModelView } from '../src/lib/chat-model.ts';
 import { rememberSend } from '../src/lib/chat-sends.ts';
 import { TurnWatch, type TurnApi } from '../src/lib/chat-turn.ts';
@@ -38,25 +38,60 @@ describe('the effort picker', () => {
     expect(effortOf('chatCCCCCCC')).toBeNull();
   });
 
-  test('reads in plain words, and Default names the level the Gateway gives the main thread', () => {
-    expect(effortItem(null, 'high')).toBe('Default: High');
-    expect(effortItem(null, 'low')).toBe('Default: Low');
-    expect(effortItem(null, 'asked')).toBe('Default: As the agent asks');
-    expect(effortItem('low', 'high')).toBe('Low');
+  test("reads in plain words, and the Effort row names the level the Gateway gives the main thread", () => {
+    expect(effortValue(null, 'low')).toBe('Low · default');
+    expect(effortValue(null, 'max')).toBe('Max · default');
+    expect(effortValue(null, 'asked')).toBe('Default');
+    expect(effortValue(null, null)).toBe('Default');
+    expect(effortValue('high', 'low')).toBe('High');
+    expect(effortValue('low', 'low')).toBe('Low');
     expect(effortLabel(null, 'low')).toBe('Low (default)');
     expect(effortLabel(null, 'asked')).toBe('As the agent asks (default)');
     expect(effortLabel(null, null)).toBe('Default');
     expect(effortLabel('high', 'low')).toBe('High');
-    expect(effortItem('max', null)).toBe('Max');
   });
 
   test('Default names no level until the box answers one, so it is never wrong', () => {
     const answer = (effort?: unknown) => toModelSettings({ route: '', model: '', connections: [], ...(effort === undefined ? {} : { effort }) });
-    expect(effortItem(null, mainEffortOf(undefined))).toBe('Default');
-    expect(effortItem(null, mainEffortOf(answer()))).toBe('Default');
-    expect(effortItem(null, mainEffortOf(answer({ helpers: 'max' })))).toBe('Default');
-    expect(effortItem(null, mainEffortOf(answer({ main: 'ultra' })))).toBe('Default');
-    expect(effortItem(null, mainEffortOf(answer({ main: 'medium', helpers: 'max' })))).toBe('Default: Medium');
+    expect(effortValue(null, mainEffortOf(undefined))).toBe('Default');
+    expect(effortValue(null, mainEffortOf(answer()))).toBe('Default');
+    expect(effortValue(null, mainEffortOf(answer({ helpers: 'max' })))).toBe('Default');
+    expect(effortValue(null, mainEffortOf(answer({ main: 'ultra' })))).toBe('Default');
+    expect(effortValue(null, mainEffortOf(answer({ main: 'medium', helpers: 'max' })))).toBe('Medium · default');
+  });
+});
+
+describe('the effort levels', () => {
+  const rows = (effort: EffortChoice, main: Parameters<typeof effortRows>[1]) => effortRows(effort, main).map((row) => [row.word, row.tag, row.checked, row.choice]);
+
+  test('the Gateway level is tagged Default and saves Default, and the level in use is checked', () => {
+    expect(rows(null, 'low')).toEqual([['Low', 'Default', true, null], ['Medium', null, false, 'medium'], ['High', null, false, 'high'], ['Max', null, false, 'max']]);
+    expect(rows('high', 'low')).toEqual([['Low', 'Default', false, null], ['Medium', null, false, 'medium'], ['High', null, true, 'high'], ['Max', null, false, 'max']]);
+    expect(rows('low', 'low')).toEqual([['Low', 'Default', true, null], ['Medium', null, false, 'medium'], ['High', null, false, 'high'], ['Max', null, false, 'max']]);
+  });
+
+  test('As the agent asks or an unknown level puts a Default row first and tags no level', () => {
+    expect(rows(null, 'asked')).toEqual([['Default', 'As the agent asks', true, null], ['Low', null, false, 'low'], ['Medium', null, false, 'medium'], ['High', null, false, 'high'], ['Max', null, false, 'max']]);
+    expect(rows('max', null)).toEqual([['Default', null, false, null], ['Low', null, false, 'low'], ['Medium', null, false, 'medium'], ['High', null, false, 'high'], ['Max', null, true, 'max']]);
+  });
+
+  test('Left and Right move one level in that order and stop at both ends', () => {
+    expect(effortStep(null, 1, 'low')).toBe('medium');
+    expect(effortStep('medium', -1, 'low')).toBeNull();
+    expect(effortStep(null, -1, 'low')).toBeNull();
+    expect(effortStep('max', 1, 'low')).toBe('max');
+    expect(effortStep('low', 1, 'high')).toBe('medium');
+    expect(effortStep('medium', 1, 'high')).toBeNull();
+    expect(effortStep(null, 1, 'asked')).toBe('low');
+    expect(effortStep('low', -1, null)).toBeNull();
+    expect(effortStep(null, -1, null)).toBeNull();
+  });
+
+  test('the button names the level in one word, and As the agent asks reads Default there', () => {
+    expect(effortShort(null, 'low')).toBe('Low');
+    expect(effortShort(null, 'asked')).toBe('Default');
+    expect(effortShort(null, null)).toBe('Default');
+    expect(effortShort('high', 'low')).toBe('High');
   });
 });
 
@@ -108,8 +143,8 @@ describe('the model a chat runs as', () => {
     const read = { settings: settings('connAAAAAAA', 'claude-sonnet-4-5'), failed: false, options: [{ id: 'claude-sonnet-4-5', name: 'Anthropic: Claude Sonnet 4.5', price: '', zdr: null }], optionsSettled: true };
     expect(chatModelView({ ...read, settings: undefined })).toEqual({ kind: 'pending' });
     expect(chatModelView({ ...read, options: undefined, optionsSettled: false })).toEqual({ kind: 'pending' });
-    expect(chatModelView(read)).toEqual({ kind: 'shown', label: 'Claude Sonnet 4.5', provider: 'anthropic', zdr: false });
-    expect(chatModelView({ ...read, options: undefined })).toEqual({ kind: 'shown', label: 'claude-sonnet-4-5', provider: 'anthropic', zdr: false });
+    expect(chatModelView(read)).toEqual({ kind: 'shown', label: 'Claude Sonnet 4.5', zdr: false });
+    expect(chatModelView({ ...read, options: undefined })).toEqual({ kind: 'shown', label: 'claude-sonnet-4-5', zdr: false });
   });
 
   test('shows nothing when the box does not answer or has no route', () => {

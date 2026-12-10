@@ -1,5 +1,5 @@
-import { Fragment, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { Modal } from '@stage-labs/kit/react-native/modal';
 import { DROPDOWN_MENU, DropdownMenu, DropdownMenuItem, DropdownMenuSheet } from '@stage-labs/kit/react-native/menu';
 import { dismissContextMenuProps, type ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
@@ -7,7 +7,7 @@ import { withAlpha } from '@stage-labs/kit/badge';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Button, type ButtonProps } from '@stage-labs/kit/react-native/button';
 import { iconOf, type IconName } from './Icon.js';
-import { useIsNarrow } from '../lib/media.js';
+import { useIsNarrow, useIsTouch } from '../lib/media.js';
 import { SHRINK } from '../lib/style.js';
 import { useHover } from './ui/hover.js';
 import { placement, type Anchor, type Placement } from '../lib/menu-placement.js';
@@ -68,6 +68,10 @@ function MenuItems({ items, onClose }: { items: MenuItem[]; onClose: () => void 
   ));
 }
 
+const SPILL: ViewStyle = { overflow: 'visible' };
+
+export type MenuSide = 'left' | 'right' | 'sheet';
+
 function AnchoredPanel({ at, onClose, scroll = true, children }: { at: Placement | null; onClose: () => void; scroll?: boolean; children: ReactNode }): ReactNode {
   const { maxHeight, minWidth, ...edges } = at ?? { maxHeight: 0 };
   const position: ViewStyle = { position: 'absolute', ...edges, ...(minWidth === undefined ? {} : { minWidth }) };
@@ -75,7 +79,7 @@ function AnchoredPanel({ at, onClose, scroll = true, children }: { at: Placement
     <Modal open={at !== null} onClose={onClose} animationType="none" backdropColor="transparent" fullBleedPanel>
       <Pressable accessible={false} onPress={onClose} style={StyleSheet.absoluteFill} {...dismissContextMenuProps(onClose)}>
         <Pressable accessible={false} onPress={(e) => { e.stopPropagation(); }} style={position}>
-          <DropdownMenu maxHeight={scroll ? maxHeight : undefined}>{children}</DropdownMenu>
+          <DropdownMenu maxHeight={scroll ? maxHeight : undefined} style={scroll ? undefined : SPILL}>{children}</DropdownMenu>
         </Pressable>
       </Pressable>
     </Modal>
@@ -94,7 +98,7 @@ export function PointMenu({ at, items, onClose }: { at: ContextMenuPoint | null;
 
 interface DropdownProps {
   items?: MenuItem[];
-  menu?: (close: () => void, room: number) => ReactNode;
+  menu?: (close: () => void, room: number, side: MenuSide) => ReactNode;
   label: string;
   align?: 'start' | 'end';
   matchWidth?: boolean;
@@ -104,7 +108,33 @@ interface DropdownProps {
   shrink?: boolean;
   onHoverIn?: (event: { currentTarget: unknown }) => void;
   onHoverOut?: () => void;
-  children?: ReactNode;
+  children?: ReactNode | ((lit: boolean) => ReactNode);
+}
+
+const faceOf = (children: DropdownProps['children'], lit: boolean): ReactNode => (typeof children === 'function' ? children(lit) : children);
+
+function useFocusBack(target: RefObject<View | null>, open: boolean): void {
+  const touch = useIsTouch();
+  const was = useRef(open);
+  useEffect(() => {
+    if (was.current && !open && !touch && Platform.OS === 'web') target.current?.focus();
+    was.current = open;
+  }, [open, touch, target]);
+}
+
+interface TriggerState {
+  press: RefObject<View | null>;
+  opened: boolean;
+  lit: boolean;
+  hover: ReturnType<typeof useHover>[1];
+}
+
+function useTrigger(at: Placement | null, sheet: boolean, custom: boolean): TriggerState {
+  const [hovered, hover] = useHover();
+  const press = useRef<View>(null);
+  const opened = at !== null || sheet;
+  useFocusBack(press, opened && custom);
+  return { press, opened, lit: hovered || (opened && custom), hover };
 }
 
 export function Dropdown({ items = [], menu, label, align = 'end', matchWidth = false, button, style, hoverStyle, shrink = false, onHoverIn, onHoverOut, children }: DropdownProps): ReactNode {
@@ -113,7 +143,7 @@ export function Dropdown({ items = [], menu, label, align = 'end', matchWidth = 
   const trigger = useRef<View>(null);
   const [at, setAt] = useState<Placement | null>(null);
   const [sheet, setSheet] = useState(false);
-  const [hovered, hover] = useHover();
+  const { press, opened, lit, hover } = useTrigger(at, sheet, menu !== undefined);
   const close = (): void => {
     setAt(null);
     setSheet(false);
@@ -133,8 +163,8 @@ export function Dropdown({ items = [], menu, label, align = 'end', matchWidth = 
     <>
       <View ref={trigger} collapsable={false} style={shrink ? SHRINK : undefined}>
         {button === undefined ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={open} onHoverIn={(event) => { hover.onHoverIn(); onHoverIn?.(event); }} onHoverOut={() => { hover.onHoverOut(); onHoverOut?.(); }} style={[style, hovered ? hoverStyle : null]}>
-            {children}
+          <Pressable ref={press} accessibilityRole="button" accessibilityLabel={label} aria-expanded={opened} onPress={open} onHoverIn={(event) => { hover.onHoverIn(); onHoverIn?.(event); }} onHoverOut={() => { hover.onHoverOut(); onHoverOut?.(); }} style={[style, lit ? hoverStyle : null]}>
+            {faceOf(children, lit)}
           </Pressable>
         ) : (
           <Button color={button.color ?? 'primary'} size={button.size ?? 'md'} label={button.label} icon={button.icon} uniform={button.label === undefined} pill={button.label === undefined}
@@ -156,14 +186,14 @@ interface PanelsProps {
 }
 
 function Panels({ at, sheet, items, menu, room, close }: PanelsProps): ReactNode {
-  const body = (height: number): ReactNode => (menu === undefined ? <MenuItems items={items} onClose={close} /> : menu(close, height));
+  const body = (height: number, side: MenuSide): ReactNode => (menu === undefined ? <MenuItems items={items} onClose={close} /> : menu(close, height, side));
   return (
     <>
       <AnchoredPanel at={at} onClose={close} scroll={menu === undefined}>
-        {body(at?.maxHeight ?? 0)}
+        {body(at?.maxHeight ?? 0, at?.right === undefined ? 'right' : 'left')}
       </AnchoredPanel>
       <DropdownMenuSheet open={sheet} onClose={close} avoidKeyboard={menu !== undefined}>
-        {body(room)}
+        {body(room, 'sheet')}
       </DropdownMenuSheet>
     </>
   );

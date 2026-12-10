@@ -16,15 +16,41 @@ const WORDS: Record<ChatEffort, string> = { low: 'Low', medium: 'Medium', high: 
 
 export const effortWord = (effort: EffortChoice): string => (effort === null ? 'Default' : WORDS[effort]);
 
-export const EFFORT_CHOICES: readonly EffortChoice[] = [null, ...CHAT_EFFORTS];
-
 export const mainEffortOf = (settings: ModelSettings | undefined): EffortLevel | null => settings?.effort?.main ?? null;
 
-export const effortItem = (effort: EffortChoice, main: EffortLevel | null): string => (effort === null && main !== null ? `Default: ${EFFORT_WORD[main]}` : effortWord(effort));
+const gatewayLevel = (main: EffortLevel | null): ChatEffort | null => (main === null || main === 'asked' ? null : main);
 
 export const effortLabel = (effort: EffortChoice, main: EffortLevel | null): string => (effort === null && main !== null ? `${EFFORT_WORD[main]} (default)` : effortWord(effort));
 
-export const effortShort = (effort: EffortChoice, main: EffortLevel | null): string => (effort === null && main !== null ? EFFORT_WORD[main] : effortWord(effort));
+export const effortShort = (effort: EffortChoice, main: EffortLevel | null): string => effortWord(effort ?? gatewayLevel(main));
+
+export function effortValue(effort: EffortChoice, main: EffortLevel | null): string {
+  const level = gatewayLevel(main);
+  return effort === null && level !== null ? `${WORDS[level]} · default` : effortWord(effort);
+}
+
+export const EFFORT_NOTE = 'Default is the level set on the Gateway page.';
+
+export interface EffortRow {
+  choice: EffortChoice;
+  word: string;
+  tag: string | null;
+  checked: boolean;
+}
+
+export function effortRows(effort: EffortChoice, main: EffortLevel | null): EffortRow[] {
+  const level = gatewayLevel(main);
+  const inUse = effort ?? level;
+  const levels = CHAT_EFFORTS.map((each) => ({ choice: each === level ? null : each, word: WORDS[each], tag: each === level ? 'Default' : null, checked: each === inUse }));
+  if (level !== null) return levels;
+  return [{ choice: null, word: 'Default', tag: main === 'asked' ? EFFORT_WORD.asked : null, checked: effort === null }, ...levels];
+}
+
+export function effortStep(effort: EffortChoice, by: number, main: EffortLevel | null): EffortChoice {
+  const rows = effortRows(effort, main);
+  const next = rows[Math.min(rows.length - 1, Math.max(0, rows.findIndex((row) => row.checked) + by))];
+  return next === undefined ? effort : next.choice;
+}
 
 export function effortOf(chat: string): EffortChoice {
   const kept = readItem(`${KEY}${chat}`);

@@ -546,8 +546,8 @@ in one reply; that batching is gone for boxes with the live session.
   button inside on the right, the same `/` skills list (of the agent picked there, following the
   pick), the same focus on open, and the same row under it: the + and picture buttons, then Add
   people in the same small style (the same picker as Share; they join with the first message,
-  `members` on `POST /api/chats`), and on the right the model and the effort with the chat's words and
-  placeholders (`ChatControls`, given the home's own effort choice instead of a chat's). While the page loads a chat or the agents, the main pane shows one spinner in
+  `members` on `POST /api/chats`), and on the right the one Model and effort button with the chat's words and
+  placeholder (`ChatControls` with `scope="new"`, given the home's own model and effort instead of a chat's). While the page loads a chat or the agents, the main pane shows one spinner in
   the middle of the screen, never skeleton rows.
 - The page re-reads an open chat from api.metro.box every 10 s, only while its tab is visible, so what
   others (or the same person in another window) write shows up. The long poll to the box is cut
@@ -623,8 +623,7 @@ in one reply; that batching is gone for boxes with the live session.
   changes (opening a worker from it shows the worker). Sections, each
   with an icon, a small capital label and a count: Members (the agent, the person who started the
   chat with a crown, the people it is shared with, and a line when the whole organization can open
-  it), Workers, Model (as in the composer) and Effort (the picker, which moved here from the chat's
-  composer).
+  it) and Workers. The model and the effort are chosen under the composer (see Model and effort).
 - **Resizable panes** (`lib/pane-width.ts`, `components/shell/PaneResizeHandle.tsx`, copied from
   Stage's `paneWidth.ts` and `PaneResizeHandle.tsx`): the shell's list pane (320 px by default, 280 to
   600) and the chat sidebar (260 px, 200 to 400, Stage's member list numbers) are dragged by an 8 px
@@ -699,60 +698,162 @@ in one reply; that batching is gone for boxes with the live session.
   size. Any other file is a chip (name, size) that downloads on the web and opens the share sheet on
   a phone (`lib/chat-file-view.ts`). A 404 says "No longer on the agent's server.", or "Not on the
   agent's server yet." while the message has no reply.
-- **Effort and model** (`components/discussions/ComposerControls.tsx`, `lib/chat-effort.ts`,
-  `lib/chat-model.ts`). Under the home's composer and a chat's composer (`ChatControls`, which takes
-  the effort and `onPick`: the chat's stored choice, `useChatEffort`, or the home's own), and in a chat's sidebar, an
-  effort picker: Default (no effort
-  sent, so the gateway's main-thread level, which its item names from the box's `GET /api/model`
-  `effort.main`, "Default: Low"; just "Default" while that is read or for a box that does not answer
-  it), Low, Medium, High, Max. It shows only for a live box on `0.1.0-beta.344` or later (`effortAllowed`; an
-  unknown version never hides it). The choice is kept per chat in this browser
-  (`metro.chat.effort:<chat id>`, Default stores nothing); the home's choice becomes the new chat's,
-  and every turn the page starts in that chat sends it (`effort` on `POST /api/chat/turns`, read
-  when the turn starts: first message, follow-ups, Try again, the approval's Go on). Beside it, the
-  model the chat runs as, its provider's logo (16 px under a composer) and name (`ModelName.tsx`):
-  the main model of the box's `GET /api/model` named like the Gateway page (`modelOrder`, `nameIn`
-  over the account's model list), a placeholder of its size while the box or the list is read,
-  nothing when the box does not answer or has no route.
-- **The model selector** (2026-12-04, Less: change the model or the provider from the model
-  selector, for this chat only, shaped like T3 Chat's picker; `ModelPicker.tsx`, `ModelMenu.tsx`,
-  `lib/chat-choice.ts`, `lib/chat-model-menu.ts`, `lib/menu-keys.ts`): for a live box on
-  `0.1.0-beta.353` or later (`modelAllowed`; an unknown version never hides it) the model is a
-  control; an older box keeps the plain name above, since it would not pass a pick on. Its popover
-  opens aligned with the button (the shared `Dropdown`, which hands a custom menu the room
-  `placement` leaves and no outer scroll), no taller than that room: a search field when the lists
-  hold more than 12 models, then "Default: <the route's main model>" (just "Default" while that is
-  read), checked when nothing is picked, which clears the pick, then two columns. Left, one
-  vertical tab per account of **the agent's own route** that is not signed out (the box's
-  `GET /api/model` `connections`: primary, fallbacks and worker models; the gateway refuses any
-  other), with its provider's logo, its label, and, when two tabs share a label, what tells them
-  apart (the account's email or plan, else "Account 1", "Account 2"; never a secret). Right, the
-  selected account's own models (`GET /api/models/<id>/models`, the Gateway page's list, kept 10
-  minutes; an OpenRouter account with zero data retention lists only those models), the pick
-  checked. It opens on the pick's tab, else the route's main account. Each column scrolls on its
-  own, 240 px high at most, and so do the search results (2026-12-04, Less: the whole popover at
-  240 px left the lists 4 rows). Typing in the search looks in every account at once, tabs aside,
-  grouped by account, and says when nothing matches. Lists load when the popover opens: placeholder rows while one loads,
-  one line when it fails, one line when the box's model read fails, never an empty tab. **ZDR**: a
-  tab, a search group and the name under the composer carry a small "ZDR" badge when the account
-  has zero data retention turned on (`zdr`, today only an OpenRouter setting; nothing is inferred
-  for other providers), the right column of such a tab starts with "Zero data retention: the
-  provider keeps no copy of prompts or answers.", and the badge under the composer shows that
-  sentence on hover (`PassiveTip`, which never takes the button's press). **Keyboard** (web, a
-  capture listener while open, so the composer never gets the keys): Up and Down move in the list
-  with Default first, Left and Right change the account (not while searching), Enter picks, Escape
-  closes; the row under the cursor scrolls into view. On a phone it is the same layout in the
-  sheet, the full width. Any member of the chat can pick. The pick is kept per chat in this
-  browser like the effort (`metro.chat.model:<chat id>`, JSON `{connection, model}`; Default stores
-  nothing), the chats home's pick becomes the new chat's (`keepModel` with `modelFor`), and every
-  turn the page starts sends it with the effort (`chatChoiceOf`: first message, follow-ups, Try
-  again, the approval's Go on). The button then shows the picked model with its account's logo,
-  named from that account's list (the id while the list cannot be read), a placeholder while read.
-  A pick whose account left the route is cleared (the gateway would refuse it); a pick whose
-  account is signed out shows the route's model, which is what the gateway serves then. When the
-  model or the effort is changed while workers or a post of the chat still run, one line under
-  the controls says "Work still runs in this chat, so the new model and effort apply once it
-  ends." until that work ends (`useChoiceWait`). A box older than this release ignores the pick.
+- **Model and effort** (2026-12-10, Less: "merge the model choice and effort choice from the composer
+  together", then, after a large modal he found too big, design A of four compact prototypes inspired
+  by Mobbin (Claude, Cursor, Perplexity); `ComposerControls.tsx`, `ModelPicker.tsx`, `ModelMenu.tsx`,
+  `ChoiceList.tsx`, `MenuParts.tsx`, `ModelName.tsx`, the shared `Dropdown.tsx`, and in `lib/`
+  `chat-choice.ts`, `chat-effort.ts`, `chat-model.ts`, `chat-model-menu.ts`, `chat-zdr.ts`,
+  `menu-keys.ts`). It replaced the two controls of 2026-11-27 (effort) and 2026-12-04 (the model
+  selector, shaped like T3 Chat's picker).
+  - **What it is for.** Any member of the chat picks, for this chat only, the model the next message
+    runs on and the effort (`ChatControls`: a chat's stored choice, `useChatModelChoice` and
+    `useChatEffort`, or the home's own). The model is Default (no pick: the route's main model) or
+    `{connection, model}` on an account of **the agent's own route** that is not signed out (the
+    box's `GET /api/model` `connections`: primary, fallbacks and worker models; the gateway refuses
+    any other). The effort is Default (no effort sent, so the gateway's main-thread level, which the
+    box answers as `effort.main`: low, medium, high, max or As the agent asks), Low, Medium, High or
+    Max; every model takes all five, the gateway maps them per provider, and the page knows no
+    per-model effort. Both are kept per chat in this browser (`metro.chat.model:<chat id>`, JSON
+    `{connection, model}`, and `metro.chat.effort:<chat id>`; Default stores nothing), the chats
+    home's choice becomes the new chat's (`keepModel` with `modelFor`, `keepEffort` with
+    `effortFor`), and every turn the page starts sends both (`chatChoiceOf`, read when the turn
+    starts: first message, follow-ups, Try again, the approval's Go on; the box passes them to the
+    gateway as `x-metro-model` and `x-metro-effort`).
+  - **Gates** (`choiceMode`): nothing for no server or a box that is not live; below
+    `0.1.0-beta.344` the read-only name as plain text, no chevron and no menu (`ChatModel`: the ZDR
+    badge and the name); `0.1.0-beta.344` to `.352` the button, whose menu holds a read-only line
+    (the route's model, then "Update this agent's server to pick a model per chat.") and the effort
+    levels directly, with no Effort row and no flyout (`effortAllowed`); `0.1.0-beta.353` or later,
+    or an unknown version, everything (`modelAllowed`). An unknown version never hides a feature,
+    and a box older than beta.353 ignores a pick, so the page sends none.
+  - **The button** (`ModelPicker`), at the end of the row under the composer, before Send: plain
+    text, no logo, no pill: the green ZDR badge when the chat's model runs with ZDR, the model name,
+    a middle dot, the effort word and a 16 px chevron. Kit `Text` `xs`; the name and the chevron in
+    the kit's `text` colour, brighter than the dot and the effort word (`secondary`), and while the
+    button is hovered or open the name and the chevron turn `link` and the effort word `text` (the
+    `Dropdown` hands its lit state to the button's content). 32 px tall, 10 px and 8 px of padding,
+    radius 8, `hoverColor` behind it only on hover and while the menu is open (only a custom menu's
+    button stays lit while open). The name is the only part that shrinks (220 px at most); the dot,
+    the word and the chevron never shrink, so the row never gets wider than the composer on a phone.
+    The word is `effortShort`: the level ("Low"), or "Default" when the Gateway level is As the
+    agent asks or unknown. Its label reads "Model and effort: GPT-6.2-Astra, Low (default)" (with ",
+    zero data retention" and the caveat sentence when they apply; "Effort: Default" with no model
+    part), it says `aria-expanded`, the badge's web tip is `zdrTip` (with the caveat about backup
+    models and workers when one applies), and the focus goes back to it when the menu closes (web,
+    no touch: the shared `Dropdown` does it for a custom menu, since react-native-web's own restore
+    aims at the search field). Until the box's status, its `GET /api/model` and the list that names
+    the shown model are known, it is one placeholder shaped like the text (`ChoicePlaceholder`: a
+    line the name's width and a short one for the effort, 32 px tall, narrower at 720 px and
+    under), then the whole button shows at once: never the name before the effort, never "Default"
+    before the level is known. Once shown, the button stays: a later wait (a Retry that brings the
+    route back, a pick whose list loads) draws the same placeholder lines inside it, so an open menu
+    is never torn down. The shown model is the pick named from its account's list (`GET
+    /api/models/<id>/models`, the Gateway page's list, kept 10 minutes), else the route's main model
+    named like the Gateway page (`modelOrder`, `nameIn`). When the box's read fails, the button
+    keeps a pick's name, else only its effort part; with no route, only its effort part.
+  - **The menu** on a wide screen (`ModelMenu` through the shared `Dropdown`'s anchored panel, a
+    custom `menu` that gets the room `placement` leaves and the side it opened toward): anchored to
+    the button, aligned to its end edge, above or below by `lib/menu-placement.ts`, 320 px wide, the
+    kit dropdown look (`DropdownMenu`: `palette.border`, radius, shadow). From top to bottom: **the
+    search** (36 px, `palette.bg`, radius 9, a search icon, "Search models", focused on open on a
+    screen without touch; any click inside the menu gives it the focus back there, so typing always
+    searches), with on its right, only when some signed-in accounts have ZDR on and others do not (so
+    it would hide something), a small "ZDR" switch chip with the shield icon (off at every opening,
+    not remembered; on, only the ZDR accounts are listed; its press target is the search's full
+    height); **the ZDR line**, only when the chat's model runs with ZDR and a caveat applies
+    (`zdrLine`: "Zero data retention (ZDR) is on for this chat's model. It does not cover the
+    workers."); **the list**, which scrolls on its own (300 px at most, about 8 rows): every
+    signed-in account's models in one list (`modelMenu`), under a header (the account's label, else
+    the provider's name, with " · " and what tells twins apart: the email or plan, else "Account 1",
+    "Account 2", never a secret; then the green ZDR badge) shown when more than one account is
+    listed or the account has ZDR on, and under a ZDR header, when not searching, "Keeps no copy of
+    prompts or answers."; each row the model's name (`sm`, never its id), "Default" on the route's
+    main model, and on the right the context size from the list ("400K", empty when unknown) and a
+    16 px check slot. The chosen row is the pick, else the Default-tagged row. There is no separate
+    Default row: picking the Default-tagged model saves Default (null, follows the Gateway), any
+    other row saves `{connection, model}`, the current choice saves nothing, and a model pick closes
+    the menu. Only when the route's model is in no shown list (its account is signed out, its list
+    failed, or the Gateway names an id the provider does not list) does one row for it come first,
+    named like the button and tagged Default (`lead` in `modelMenu`), so a chat can always go back
+    to Default; it waits for that list and the name, and never shows in a search or behind the ZDR
+    filter. **States**: two or three skeleton rows under the header of an account whose list
+    loads, "Could not list the models of OpenRouter." with a small Retry (`ListRead.retry`), "No
+    model is listed.", "No model matches your search." (or "No ZDR model matches your search." with
+    the chip on), "No account of this agent's Gateway route is signed in.", "Could not read this
+    agent's models." with Retry, "No model is set up for this agent yet.", and skeleton rows, never
+    an error, while the box read loads. Searching matches the model id and name in every listed
+    account (`pickRows`, `matchModels`) and shows the results once every list has settled. Then a
+    divider and **the Effort row**: "Effort", and on the right the value (`effortValue`: "Low ·
+    default" when nothing is picked and the Gateway level is known, the picked word otherwise,
+    "Default" for As the agent asks or an unknown level) and a chevron. On a screen with a pointer,
+    resting on it for 150 ms (or clicking it) opens **the effort flyout**, so a pointer crossing it
+    on the way to a model does not flash it, and moving the pointer back over the model list closes
+    it 250 ms later unless the pointer reaches the flyout first: a second kit `DropdownMenu` beside
+    the menu on the side with room (left of the menu when it opened toward the left, as under the
+    composer), 212 px wide (252 px when the Gateway level is As the agent asks, so that tag fits; a
+    level's word never shrinks) and bottom-aligned with the Effort row (the anchored panel lets this
+    one custom menu spill out of its box, `overflow: visible`), with the levels Low, Medium, High
+    and Max, the Gateway's level tagged "Default", a check on the level in use (the pick, else the
+    Gateway's), and "Default is the level set on the Gateway page."; when the Gateway level is As
+    the agent asks or unknown, a Default row comes first (tagged "As the agent asks" when that is
+    the level) and no level is tagged (`effortRows`). Picking the Gateway's level saves Default,
+    the current one saves nothing, and any pick closes the whole menu. The flyout belongs to the
+    anchored panel on a screen with a pointer; every sheet (narrow web screens and the whole phone
+    app) and any touch screen shows the levels in place, as below.
+  - **On a narrow screen and on the phone** (the `Dropdown`'s `DropdownMenuSheet`, which moves above
+    the keyboard): the same search, ZDR line, list (420 px at most), divider and Effort row in the
+    bottom sheet, the search and the rows 44 px tall (the kit sheet size, also on any touch screen).
+    Tapping the Effort row (on any touch screen too) turns the sheet into the effort page: a back
+    row "‹ Effort", the level rows as in the flyout, and the note; the back row returns to the
+    models.
+  - **Keys** (web, screens without touch only: a touch screen has no key map, so the search's return
+    key never picks; `useMenuKeys`, one capture listener on `window` while the menu is open, so the
+    composer never gets them, which also swallows the `keyup` of a key it took, since
+    react-native-web closes a modal on the Escape `keyup`; `menuKey` leaves alone keys held with
+    Shift, Control, Alt or Meta, every key while an input method composes, Enter on a focused button
+    or switch and Space on a focused button, and every key while the focus is in another dialog above
+    this one; Space on the focused ZDR chip toggles it): Up and Down move a cursor over the model
+    rows (it opens on the chosen row, and on the first result once the search has text), highlighted
+    like a hover and scrolled into view, and a real pointer move over a row moves it there without
+    scrolling; the cursor follows the model, not its place, so a list arriving above it never moves
+    it to another model; Enter
+    picks the row under the cursor, or only closes with none; Escape closes the flyout (or the effort
+    page) first, then the menu; Left and Right step the effort one level through the flyout's order
+    (Default first only when it is a row of its own), applied at once, and the menu stays open
+    (`choiceStep`, `effortStep`). Rows are not Tab stops (`tabIndex={-1}`). Rows are radios and the
+    chip a switch, and their state reaches a screen reader through `aria-checked` (react-native-web
+    ignores `accessibilityState`); the button and the Effort row say `aria-expanded`.
+  - **Gone and signed out**: a pick whose account left the route is cleared at once (the gateway
+    would refuse it); a pick whose account is signed out shows the route's model on the button (what
+    the gateway serves then), and the menu checks the Default row like the button, so picking it
+    clears the resting pick.
+  - **ZDR** (zero data retention): it belongs to an account (`zdr`, today only an OpenRouter
+    setting an admin switches on the organization's Gateway page; gateway.metro.box then sends
+    `provider.zdr = true`, so only ZDR endpoints answer), so the page marks accounts, never single
+    models, and infers nothing for other providers; a model with a ZDR endpoint in an OpenRouter
+    account where ZDR is off gets no mark. The page counts the flag only on an OpenRouter account
+    (`zdrOn` in the client's `api/providers.ts`, the rule `pickRows` uses), since the gateway applies
+    it nowhere else, even when the api stores one on another provider. The green badge (`ZdrBadge`:
+    soft `palette.success` in the dark scheme, the kit's solid success badge in the light one, where
+    the soft green text is too faint to read) shows on the button, the account headers, the
+    read-only line and the read-only name, and a ZDR account lists only its models with a ZDR
+    endpoint (`pickRows`). A pick runs only the main thread: when it cannot answer the route's own
+    chain answers, and workers use the worker route, else the main route, never the pick, which is
+    why the caveat names the backup models or the workers. **`lib/chat-zdr.ts` mirrors the gateway's
+    chain rules and must change with them: `packages/inference/src/plan.ts` (`leadOf`,
+    `chosenChain`), `fallback.ts` (`ledBy`, `chainOf`) and `model-config.ts` (`helperSetup`).**
+  - **Busy**: when the model or the effort is changed while workers or a post of the chat still
+    run, one line under the button says "Work still runs in this chat, so the new model and effort
+    apply once it ends." until that work ends (`useChoiceWait`). The chats home has none.
+  - **Replaced on 2026-12-10**: the two controls (`ModelPicker` with account tabs and `EffortPicker`,
+    a menu) by one button and one menu; the 16 px logo by no logo; the separate Default item by the
+    Default tag on the route's main model; account tabs by one list grouped by account; the search
+    shown past 12 models by a search always there; Left and Right for the account by Left and Right
+    for the effort; Enter on no match picking Default by Enter that only closes; saving a choice
+    that changed nothing by saving nothing; results that showed as each list arrived by results that
+    show once; a failed list with no Retry by one with Retry; the grey ZDR badge by a green one with
+    the filter chip and the caveat line; the two buttons' labels by "Model and effort: <model>,
+    <effort>"; and "Default" shown while the level was read by a placeholder.
 - **Subagent rows**: a tool part named `Agent` or `Task` is a subagent (`subagentRow` in
   `lib/chat-words.ts`). Its row is named by the input's `description` (else "Subagent"), not in the
   tool font; while it runs, a spinner and "N steps · <latest step>" (the part's `steps` and `now`,

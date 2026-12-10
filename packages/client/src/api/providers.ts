@@ -46,10 +46,10 @@ const rowOf = (input: PickInput, model: ModelOption): PickRow => ({
   current: model.id === input.current,
 });
 
-const zdrOnly = (c: ConnectionRow): boolean => c.provider === 'openrouter' && c.zdr;
+export const zdrOn = (c: ConnectionRow): boolean => c.provider === 'openrouter' && c.zdr;
 
 export function pickRows(input: PickInput): PickRow[] {
-  const models = zdrOnly(input.connection) ? input.models.filter((m) => m.zdr !== false) : input.models;
+  const models = zdrOn(input.connection) ? input.models.filter((m) => m.zdr !== false) : input.models;
   const shown = input.query === '' ? models : matchModels(models, input.query);
   return shown.map((model) => rowOf(input, model));
 }
