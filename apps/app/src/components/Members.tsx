@@ -6,6 +6,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { inviteMember, removeMember, setMemberRole, type Member, type Organization, type Role } from '@metro-labs/client/api/organization';
 import type { OrgRole } from '@metro-labs/client/api/roles';
+import { activeAccount } from '@metro-labs/client/auth/account';
 import { MemberKeys } from './access/MemberKeys.js';
 import { AgentAvatar } from './AgentAvatar.js';
 import { Choice } from './Choice.js';
@@ -16,9 +17,9 @@ import { Modal, ModalText } from './Modal.js';
 import { Actions } from './ui/Actions.js';
 import { ErrorState } from './ui/ErrorState.js';
 import { Group } from './ui/Group.js';
-import { Item } from './ui/Item.js';
-import { RowsSkeleton, SkeletonBlock } from './ui/RowsSkeleton.js';
-import { ValueMenu } from './ValueMenu.js';
+import { Item, ItemSkeleton } from './ui/Item.js';
+import { Skeleton, SkeletonBlock } from './ui/Skeleton.js';
+import { ValueMenu, ValueMenuSkeleton } from './ValueMenu.js';
 import { useHasOwnAccess } from '../lib/access-queries.js';
 import { organizationKey, queryError, useOrganizationQuery } from '../lib/queries.js';
 import { memberRoles, memberRolesLine } from '../lib/people.js';
@@ -27,8 +28,11 @@ import { providerWords, useSignInOptions } from '../lib/sign-in-options.js';
 import { AVATAR_SIZE, ICON_SIZE } from './ui/sizes.js';
 
 const ADD_ROLES_NOTE = 'Admins launch agents, add connectors, change models and add members. Members check on agents and approve.';
-const BUTTON_HEIGHT = 40;
-const BUTTON_WIDTH = { full: 150, compact: 120 } as const;
+const MEMBERS_PENDING = [
+  { name: 116, email: 160, role: 46 },
+  { name: 92, email: 136, role: 54 },
+  { name: 128, email: 172, role: 54 },
+] as const;
 const NO_ASSIST = { autoCapitalize: 'none', autoCorrect: false, spellCheck: false, autoComplete: 'off' } as const;
 const ROLE_WORD: Record<Role, string> = { admin: 'Admin', member: 'Member' };
 
@@ -66,14 +70,30 @@ function MemberRow({ member, org, roles, onError }: { member: Member; org: Organ
   );
 }
 
+function MemberRowsSkeleton(): ReactNode {
+  const admin = activeAccount()?.role === 'admin';
+  return (
+    <Skeleton>
+      {MEMBERS_PENDING.map((row) => (
+        <ItemSkeleton key={row.name} title={row.name} subtitle={row.email} leading={<SkeletonBlock width={AVATAR_SIZE.row} height={AVATAR_SIZE.row} radius={AVATAR_SIZE.row / 2} />}
+          value={admin ? undefined : row.role} trailing={admin ? <ValueMenuSkeleton width={row.role} /> : undefined} />
+      ))}
+    </Skeleton>
+  );
+}
+
 export function MembersGroups(): ReactNode {
   const { data, error, refetch } = useOrganizationQuery();
   const roles = useRolesQuery();
   const [failed, setFailed] = useState<string | null>(null);
   if (data === undefined || (roles.data === undefined && roles.error === null))
-    return (
+    return error === null ? (
+      <Group label="Members" note={ADD_ROLES_NOTE}>
+        <MemberRowsSkeleton />
+      </Group>
+    ) : (
       <Group label="Members">
-        {error === null ? <RowsSkeleton rows={3} /> : <ErrorState title="Could not read the members" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />}
+        <ErrorState title="Could not read the members" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />
       </Group>
     );
   return (
@@ -142,15 +162,14 @@ function InviteModal({ words, onClose }: { words: InviteWords; onClose: () => vo
   );
 }
 
-export function InviteButton({ compact = false }: { compact?: boolean }): ReactNode {
+export function InviteButton(): ReactNode {
   const palette = useKitPalette();
   const options = useSignInOptions();
   const [open, setOpen] = useState(false);
-  if (options === null) return <SkeletonBlock width={compact ? BUTTON_WIDTH.compact : BUTTON_WIDTH.full} height={BUTTON_HEIGHT} radius={BUTTON_HEIGHT / 2} />;
   return (
     <>
       <Button size="md" color="secondary" label="Add member" iconStart={<Icon name="userAdd" size={ICON_SIZE.md} color={palette.link} />} onPress={() => { setOpen(true); }} />
-      {open ? <InviteModal words={inviteWords(providerWords(options.providers))} onClose={() => { setOpen(false); }} /> : null}
+      {open && options !== null ? <InviteModal words={inviteWords(providerWords(options.providers))} onClose={() => { setOpen(false); }} /> : null}
     </>
   );
 }

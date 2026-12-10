@@ -9,24 +9,34 @@ import { modelAccount, type ModelOrderItem } from '@metro-labs/client/api/model-
 import { limitNote, modelWindows, usageDetail, USAGE_LIMIT } from '@metro-labs/client/api/model-usage';
 import { providerInfo } from '@metro-labs/client/api/providers';
 import { useModelName } from '../AgentModel.js';
+import { ConnectorFaviconSkeleton } from '../ConnectorFavicon.js';
 import { Icon } from '../Icon.js';
 import { KebabMenu } from '../KebabMenu.js';
 import { UsageBar } from '../ModelUsage.js';
 import { ProviderLogo } from '../ProviderLogo.js';
 import type { MenuItem } from '../Dropdown.js';
 import type { RouteActions } from '../route-actions.js';
+import { ItemSkeleton } from '../ui/Item.js';
+import { SkeletonBlock } from '../ui/Skeleton.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { accountLine as connectionLine } from '../../lib/model-words.js';
 import { shownWindow } from '../../lib/settings-values.js';
 import { SHRINK } from '../../lib/style.js';
 import { useNow } from '../../lib/use-now.js';
-import { ICON_SIZE } from '../ui/sizes.js';
+import { ICON_SIZE, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 
 const LOGO = 28;
 const CHEVRON = 20;
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, minHeight: 60, borderBottomWidth: 1 },
+  slot: { width: CHEVRON, height: CHEVRON },
 });
+
+const ROWS_PENDING = [
+  { name: 120, account: 172, technical: 196 },
+  { name: 100, account: 136, technical: 176 },
+  { name: 112, account: 156, technical: 188 },
+] as const;
 
 interface Usage {
   bar: { used: number; blocked: boolean } | null;
@@ -122,6 +132,16 @@ export function ModelRow({ item, technical, onPress, menu }: ModelRowProps): Rea
       {body}
     </Pressable>
   );
+}
+
+function RowEnd({ end }: { end: 'chevron' | 'menu' | null }): ReactNode {
+  if (end === 'menu') return <SkeletonBlock width={ROUND_BUTTON_SIZE} height={ROUND_BUTTON_SIZE} radius={ROUND_BUTTON_SIZE / 2} />;
+  return end === 'chevron' ? <View style={styles.slot} /> : null;
+}
+
+export function ModelRowSkeleton({ at = 0, end = null }: { at?: number; end?: 'chevron' | 'menu' | null }): ReactNode {
+  const row = ROWS_PENDING[at % ROWS_PENDING.length] ?? ROWS_PENDING[0];
+  return <ItemSkeleton title={row.name} subtitle={row.account} detail={row.technical} leading={<ConnectorFaviconSkeleton size={LOGO} />} trailing={<RowEnd end={end} />} />;
 }
 
 export function backupMenu(at: number, last: boolean, actions: RouteActions): MenuItem[] {

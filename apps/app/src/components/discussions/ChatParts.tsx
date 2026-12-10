@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useState } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -11,11 +11,11 @@ import { connectorOfKey } from '@metro-labs/client/api/connector-key';
 import { Icon } from '../Icon.js';
 import { Spinner } from '../Spinner.js';
 import { allSides } from '../ui/edges.js';
-import { SkeletonBlock, SkeletonLine } from '../ui/RowsSkeleton.js';
+import { SkeletonBlock, SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
 import { FONT_SIZE } from '@stage-labs/kit/tokens';
 import { ICON_SIZE, MESSAGE_LINE } from '../ui/sizes.js';
 import { MarkdownBlock } from '../MarkdownBlock.js';
-import { ConnectorFavicon } from '../ConnectorFavicon.js';
+import { ConnectorFavicon, ConnectorFaviconSkeleton } from '../ConnectorFavicon.js';
 import { Everything } from '../home/ApprovalCard.js';
 import { ChatFileContext, FileView } from './ChatFiles.js';
 import { ChatBoxContext, ServerApproval } from './ServerApproval.js';
@@ -27,7 +27,10 @@ import { go } from '../../lib/nav.js';
 import { NO_SHRINK, SHRINK } from '../../lib/style.js';
 
 const LOGO = 24;
-const NAME_WIDTH = 80;
+const NAME_PENDING = 64;
+const TOOL_ICON_RADIUS = Math.round(ICON_SIZE.sm / 4);
+
+const styles = StyleSheet.create({ icon: { width: ICON_SIZE.sm, height: ICON_SIZE.sm } });
 
 export type Answer = (approval: string, allow: boolean) => Promise<void>;
 
@@ -57,6 +60,14 @@ function Detail({ label, text }: { label: string; text: string }): ReactNode {
   );
 }
 
+function NamePending({ width }: { width: SkeletonWidth }): ReactNode {
+  return (
+    <View style={NO_SHRINK}>
+      <SkeletonText size="md" fontWeight="semibold" width={width} />
+    </View>
+  );
+}
+
 interface ToolFace {
   leading: ReactNode;
   tool: string;
@@ -75,26 +86,68 @@ function useToolFace(part: ToolPart, live: boolean): ToolFace {
   if (call === null) return { leading: <Icon name="tool" size={ICON_SIZE.sm} color={palette.sub} />, tool: toolLabel(part.name), summary: toolSummary(part.input), connector: null };
   const tool = `${call.tool}${call.more > 0 ? ` +${String(call.more)}` : ''}`;
   const summary = toolSummary(call.arguments);
-  if (read.data === undefined && read.error === null) return { leading: <SkeletonBlock width={LOGO} height={LOGO} radius={6} />, tool, summary, connector: <SkeletonLine width={NAME_WIDTH} /> };
+  if (read.data === undefined && read.error === null) return { leading: <ConnectorFaviconSkeleton size={LOGO} />, tool, summary, connector: <NamePending width={NAME_PENDING} /> };
   const connector = read.data === undefined ? undefined : connectorOfKey(read.data.connectors, agent, call.key);
   const leading = connector === undefined ? <Icon name="plug" size={ICON_SIZE.sm} color={palette.sub} /> : <ConnectorFavicon name={connector.name} url={connector.url} size={LOGO} />;
   return { leading, tool, summary, connector: <Text size="md" fontWeight="semibold" style={NO_SHRINK} numberOfLines={1}>{connector?.name ?? call.key}</Text> };
 }
 
-function ToolHead({ face, part, state, chevron }: { face: ToolFace; part: ToolPart; state: PartState; chevron: 'chevronDown' | 'chevronRight' }): ReactNode {
+function ToolBox({ children }: { children: ReactNode }): ReactNode {
   const palette = useKitPalette();
   return (
+    <Column radius={10} border={allSides(palette.border)} padding={{ x: 12, y: 8 }} gap={10}>
+      {children}
+    </Column>
+  );
+}
+
+function HeadFrame({ leading, trailing, children }: { leading: ReactNode; trailing: ReactNode; children: ReactNode }): ReactNode {
+  return (
     <Row align="center" gap={10}>
-      <Column style={NO_SHRINK}>{face.leading}</Column>
+      <Column style={NO_SHRINK}>{leading}</Column>
+      {children}
+      <Column weight={1} />
+      <Row align="center" gap={10} style={NO_SHRINK}>
+        {trailing}
+      </Row>
+    </Row>
+  );
+}
+
+function ToolHead({ face, part, state, chevron }: { face: ToolFace; part: ToolPart; state: PartState; chevron: 'chevronDown' | 'chevronRight' }): ReactNode {
+  const palette = useKitPalette();
+  const trailing = (
+    <>
+      <ToolStatus part={part} live={state.live} settled={state.settled} />
+      <Icon name={chevron} size={ICON_SIZE.sm} color={palette.sub} />
+    </>
+  );
+  return (
+    <HeadFrame leading={face.leading} trailing={trailing}>
       {face.connector}
       <Text size="md" fontWeight="semibold" style={face.prose === true ? SHRINK : NO_SHRINK} numberOfLines={1}>{face.tool}</Text>
       <Text size="md" color="secondary" numberOfLines={1} style={SHRINK}>{face.summary}</Text>
-      <Column weight={1} />
-      <Row align="center" gap={10} style={NO_SHRINK}>
-        <ToolStatus part={part} live={state.live} settled={state.settled} />
-        <Icon name={chevron} size={ICON_SIZE.sm} color={palette.sub} />
-      </Row>
-    </Row>
+    </HeadFrame>
+  );
+}
+
+function TrailingSlots(): ReactNode {
+  return (
+    <>
+      <View style={styles.icon} />
+      <View style={styles.icon} />
+    </>
+  );
+}
+
+export function ToolRowSkeleton({ tool, summary }: { tool: SkeletonWidth; summary: SkeletonWidth }): ReactNode {
+  return (
+    <ToolBox>
+      <HeadFrame leading={<SkeletonBlock width={ICON_SIZE.sm} height={ICON_SIZE.sm} radius={TOOL_ICON_RADIUS} />} trailing={<TrailingSlots />}>
+        <NamePending width={tool} />
+        <SkeletonText size="md" width={summary} />
+      </HeadFrame>
+    </ToolBox>
   );
 }
 
@@ -114,7 +167,6 @@ function useWorkerLink(face: ToolFace, part: ToolPart, linkWorkers: boolean): ((
 }
 
 function ToolRow({ part, live, settled, linkWorkers }: { part: ToolPart; linkWorkers: boolean } & PartState): ReactNode {
-  const palette = useKitPalette();
   const [open, setOpen] = useState(false);
   const face = useToolFace(part, live);
   const link = useWorkerLink(face, part, linkWorkers);
@@ -123,12 +175,12 @@ function ToolRow({ part, live, settled, linkWorkers }: { part: ToolPart; linkWor
   const shown = open && !worker;
   return (
     <Column gap={10}>
-      <Column radius={10} border={allSides(palette.border)} padding={{ x: 12, y: 8 }} gap={10}>
+      <ToolBox>
         <Pressable accessibilityRole={worker ? 'link' : 'button'} accessibilityState={worker ? undefined : { expanded: open }} onPress={press}>
           <ToolHead face={face} part={part} state={{ live, settled }} chevron={shown ? 'chevronDown' : 'chevronRight'} />
         </Pressable>
         {shown ? <ToolDetail part={part} /> : null}
-      </Column>
+      </ToolBox>
       {waitingApprovals(part.name, part.result).map((id) => <ServerApproval key={id} id={id} call={part.input} />)}
     </Column>
   );

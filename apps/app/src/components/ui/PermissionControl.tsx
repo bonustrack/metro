@@ -7,8 +7,8 @@ import { Icon, type IconName } from '../Icon.js';
 import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { useHover } from './hover.js';
 import { ICON_SIZE } from './sizes.js';
-import { MIXED_WORD, choiceStates, type ChoiceState, type PermissionChoice, type PermissionValue } from '../../lib/permission-words.js';
-import { fillColor } from '../../lib/theme.js';
+import { MIXED_WORD, PERMISSION_CHOICES, choiceStates, type ChoiceState, type PermissionChoice, type PermissionValue } from '../../lib/permission-words.js';
+import { fillColor, shapeColor } from '../../lib/theme.js';
 
 type ControlSize = 'sm' | 'md';
 
@@ -97,5 +97,17 @@ export function PermissionControl({ label, value, onChange, disabled = false, at
         ))}
       </View>
     </Row>
+  );
+}
+
+export function PermissionControlSkeleton({ size = 'md' }: { size?: ControlSize }): ReactNode {
+  const track = StyleSheet.flatten([styles.track, { borderColor: 'transparent', backgroundColor: shapeColor(useKitPalette()) }]);
+  const cell = StyleSheet.flatten({ width: CELL[size], height: CELL[size] });
+  return (
+    <View style={track} accessibilityLabel="Loading">
+      {PERMISSION_CHOICES.map((choice) => (
+        <View key={choice} style={cell} />
+      ))}
+    </View>
   );
 }

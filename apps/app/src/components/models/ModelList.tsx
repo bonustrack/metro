@@ -5,13 +5,14 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { OrgModelConnection, OrgModels } from '@metro-labs/client/api/org-models';
 import { providerInfo } from '@metro-labs/client/api/providers';
 import { routeHash } from '@metro-labs/client/route';
+import { ConnectorFaviconSkeleton } from '../ConnectorFavicon.js';
 import { Icon, type IconName } from '../Icon.js';
 import { ProviderLogo } from '../ProviderLogo.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { RoundButton } from '../ui/RoundButton.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { Group, Groups, WidePage } from '../ui/Group.js';
-import { Item } from '../ui/Item.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
+import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { useRouteLine } from './RouteLine.js';
 import { GatewayHeader } from './GatewayHeader.js';
 import { GatewayUsage, USAGE_NOTE } from './GatewayUsage.js';
@@ -35,27 +36,43 @@ const styles = StyleSheet.create({ mark: { width: 32, height: 32, alignItems: 'c
 
 const USAGE_LINE = 'Spend and model calls through gateway.metro.box';
 const NO_ACCOUNT = 'No account yet. Add a Claude subscription, ChatGPT, Gemini, OpenRouter, Routeway, an Anthropic key or Amazon Bedrock.';
+const COUNT_PENDING = 60;
+const ACCOUNTS_PENDING = [
+  { title: 84, subtitle: 124, detail: 164 },
+  { title: 72, subtitle: 60, detail: 168 },
+  { title: 96, subtitle: 140, detail: 132 },
+] as const;
+
+function MarkFrame({ children }: { children: ReactNode }): ReactNode {
+  return <View style={styles.mark}>{children}</View>;
+}
 
 function RouteMark({ icon = 'route' }: { icon?: IconName }): ReactNode {
   const palette = useKitPalette();
   return (
-    <View style={styles.mark}>
+    <MarkFrame>
       <Icon name={icon} size={ICON} color={palette.link} />
-    </View>
+    </MarkFrame>
   );
 }
 
 function AccountMark({ connection }: { connection: OrgModelConnection }): ReactNode {
   return (
-    <View style={styles.mark}>
+    <MarkFrame>
       <ProviderLogo provider={providerInfo(connection.provider)} size={ICON} />
-    </View>
+    </MarkFrame>
   );
 }
 
-function useDefaultCount(list: OrgModels): number | null {
-  const { data } = useServersQuery();
-  return data === undefined ? null : routeUsers(data, list).shared.length;
+interface AgentCount {
+  count: number | null;
+  pending: boolean;
+}
+
+function useDefaultCount(list: OrgModels): AgentCount {
+  const { data, error } = useServersQuery();
+  if (data !== undefined) return { count: routeUsers(data, list).shared.length, pending: false };
+  return { count: null, pending: error === null };
 }
 
 function AccountRow({ connection }: { connection: OrgModelConnection }): ReactNode {
@@ -68,49 +85,106 @@ function AccountRow({ connection }: { connection: OrgModelConnection }): ReactNo
   );
 }
 
+function UsageItem(): ReactNode {
+  return <Item title="Usage" subtitle={USAGE_LINE} leading={<RouteMark icon="chart" />} href={routeHash({ kind: 'org-usage' })} />;
+}
+
+function DefaultRouteItem({ line, linePending, agents }: { line: string; linePending: boolean; agents: AgentCount }): ReactNode {
+  return (
+    <Item title="Default route" subtitle={line} subtitlePending={linePending} leading={<RouteMark />} value={agents.count === null ? undefined : agentsWord(agents.count)}
+      trailing={agents.pending ? <SkeletonText size="md" width={COUNT_PENDING} /> : undefined} chevron href={routeHash({ kind: 'org-route' })} />
+  );
+}
+
 function Pages({ list }: { list: OrgModels }): ReactNode {
-  const count = useDefaultCount(list);
+  const agents = useDefaultCount(list);
   const route = useRouteLine(list, list.default);
   return (
     <Group>
-      <Item title="Usage" subtitle={USAGE_LINE} leading={<RouteMark icon="chart" />} href={routeHash({ kind: 'org-usage' })} />
-      <Item title="Default route" subtitle={route.text} subtitlePending={route.pending} leading={<RouteMark />} value={count === null ? undefined : agentsWord(count)} href={routeHash({ kind: 'org-route' })} />
+      <UsageItem />
+      <DefaultRouteItem line={route.text} linePending={route.pending} agents={agents} />
+    </Group>
+  );
+}
+
+function PagesSkeleton(): ReactNode {
+  return (
+    <Group>
+      <UsageItem />
+      <DefaultRouteItem line="" linePending agents={{ count: null, pending: true }} />
+    </Group>
+  );
+}
+
+function AccountsGroup({ note, children }: { note?: string; children: ReactNode }): ReactNode {
+  return (
+    <Group label="Accounts" note={note}>
+      {children}
     </Group>
   );
 }
 
 function Accounts({ list }: { list: OrgModels }): ReactNode {
   return (
-    <Group label="Accounts" note={list.connections.length === 0 ? NO_ACCOUNT : undefined}>
+    <AccountsGroup note={list.connections.length === 0 ? NO_ACCOUNT : undefined}>
       {list.connections.map((c) => <AccountRow key={c.id} connection={c} />)}
-    </Group>
+    </AccountsGroup>
+  );
+}
+
+function AccountsSkeleton(): ReactNode {
+  const mark = (
+    <MarkFrame>
+      <ConnectorFaviconSkeleton size={ICON} />
+    </MarkFrame>
+  );
+  return (
+    <AccountsGroup>
+      {ACCOUNTS_PENDING.map((row) => <ItemSkeleton key={row.title} title={row.title} subtitle={row.subtitle} detail={row.detail} leading={mark} chevron />)}
+    </AccountsGroup>
   );
 }
 
 function useList(): { list: OrgModels | undefined; failure: ReactNode } {
   const { data, error, refetch } = useOrgModelsQuery();
   if (error !== null) return { list: undefined, failure: gatewayRefused(error) ? <GatewayNotShared /> : <ErrorState title="Could not load the models" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} /> };
-  return { list: data, failure: data === undefined ? <RowsSkeleton rows={3} trailing={false} /> : null };
+  return { list: data, failure: null };
+}
+
+function Sections({ pages, accounts }: { pages: ReactNode; accounts: ReactNode }): ReactNode {
+  return (
+    <Column gap={40}>
+      {pages}
+      {accounts}
+    </Column>
+  );
 }
 
 function Body(): ReactNode {
   const { list, failure } = useList();
   const back = useOpenRouterReturn();
-  if (list === undefined) return failure;
+  if (failure !== null) return failure;
   return (
     <Column gap={24}>
       <OpenRouterNote back={back} />
-      <Column gap={40}>
-        <Pages list={list} />
-        <Accounts list={list} />
-      </Column>
+      {list === undefined ? (
+        <Sections pages={<PagesSkeleton />} accounts={<Skeleton><AccountsSkeleton /></Skeleton>} />
+      ) : (
+        <Sections pages={<Pages list={list} />} accounts={<Accounts list={list} />} />
+      )}
     </Column>
   );
 }
 
 function HomeAccounts(): ReactNode {
   const { list, failure } = useList();
-  return list === undefined ? failure : <Accounts list={list} />;
+  if (failure !== null) return failure;
+  if (list !== undefined) return <Accounts list={list} />;
+  return (
+    <Skeleton>
+      <AccountsSkeleton />
+    </Skeleton>
+  );
 }
 
 function AddAccount(): ReactNode {

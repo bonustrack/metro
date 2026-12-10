@@ -11,8 +11,9 @@ import { Icon } from '../Icon.js';
 import { KebabMenu } from '../KebabMenu.js';
 import { Modal, ModalText } from '../Modal.js';
 import { Actions } from '../ui/Actions.js';
-import { Item } from '../ui/Item.js';
-import { ICON_SIZE } from '../ui/sizes.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
+import { SkeletonBlock, type SkeletonWidth } from '../ui/Skeleton.js';
+import { ICON_SIZE, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import { claudeLabel, flipScope, keyLine, keyReady, type KeyWords } from '../../lib/key-words.js';
 import { queryError } from '../../lib/queries.js';
 import { GROW } from '../../lib/style.js';
@@ -47,6 +48,17 @@ export function KeyItem({ item, now, actions }: { item: AgentKey; now: number; a
       leading={<Icon name="key" size={ICON_SIZE.lg} color={live ? palette.text : palette.sub} />}
       chevron={false}
       trailing={live && actions.length > 0 ? <KebabMenu ghost label={`Actions for ${item.label}`} items={actions} /> : undefined}
+    />
+  );
+}
+
+export function KeyItemSkeleton({ title, subtitle, actions }: { title: SkeletonWidth; subtitle: SkeletonWidth; actions: boolean }): ReactNode {
+  return (
+    <ItemSkeleton
+      title={title}
+      subtitle={subtitle}
+      leading={<SkeletonBlock width={ICON_SIZE.lg} height={ICON_SIZE.lg} radius={ICON_SIZE.lg / 4} />}
+      trailing={actions ? <SkeletonBlock width={ROUND_BUTTON_SIZE} height={ROUND_BUTTON_SIZE} radius={ROUND_BUTTON_SIZE / 2} /> : undefined}
     />
   );
 }

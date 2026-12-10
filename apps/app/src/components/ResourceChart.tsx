@@ -6,6 +6,7 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { nearest, restartLabel, segments, timeLabel, type Point, type ResourceRange, type Restart } from '@metro-labs/client/api/resources';
+import { SKELETON_RADIUS, SkeletonBlock, SkeletonText } from './ui/Skeleton.js';
 
 const WIDTH = 600;
 const HEIGHT = 72;
@@ -57,6 +58,55 @@ function readingOf(hover: Hover | undefined, latest: Point | undefined, label: (
   return latest === undefined ? 'No data' : label(latest.value);
 }
 
+interface ChartFrameProps {
+  title: ReactNode;
+  reading: ReactNode;
+  from: ReactNode;
+  to: ReactNode;
+  children: ReactNode;
+}
+
+function ChartFrame({ title, reading, from, to, children }: ChartFrameProps): ReactNode {
+  return (
+    <Column gap={6}>
+      <Row justify="spaceBetween" align="center">
+        {title}
+        {reading}
+      </Row>
+      {children}
+      <Row justify="spaceBetween">
+        {from}
+        {to}
+      </Row>
+    </Column>
+  );
+}
+
+function ChartTitle({ title }: { title: string }): ReactNode {
+  return (
+    <Text size="md" fontWeight="semibold">
+      {title}
+    </Text>
+  );
+}
+
+function TimeLabel({ at, range }: { at: number; range: ResourceRange }): ReactNode {
+  return (
+    <Text size="md" color="secondary">
+      {timeLabel(at, range)}
+    </Text>
+  );
+}
+
+export function ResourceChartSkeleton({ title, reading, time }: { title: string | number; reading: number; time: number }): ReactNode {
+  const head = typeof title === 'number' ? <SkeletonText size="md" fontWeight="semibold" width={title} /> : <ChartTitle title={title} />;
+  return (
+    <ChartFrame title={head} reading={<SkeletonText size="md" width={reading} />} from={<SkeletonText size="md" width={time} />} to={<SkeletonText size="md" width={time} />}>
+      <SkeletonBlock width="100%" height={HEIGHT} radius={SKELETON_RADIUS} />
+    </ChartFrame>
+  );
+}
+
 export function ResourceChart({ title, points, max, range, from, to, stepMs, restarts, label, danger = false }: ResourceChartProps): ReactNode {
   const palette = useKitPalette();
   const [hover, setHover] = useState<Hover | undefined>(undefined);
@@ -81,16 +131,13 @@ export function ResourceChart({ title, points, max, range, from, to, stepMs, res
     },
     onPointerLeave: leave,
   };
+  const readingText = (
+    <Text size="md" color={danger && hover === undefined ? 'danger' : 'secondary'}>
+      {reading}
+    </Text>
+  );
   return (
-    <Column gap={6}>
-      <Row justify="spaceBetween" align="center">
-        <Text size="md" fontWeight="semibold">
-          {title}
-        </Text>
-        <Text size="md" color={danger && hover === undefined ? 'danger' : 'secondary'}>
-          {reading}
-        </Text>
-      </Row>
+    <ChartFrame title={<ChartTitle title={title} />} reading={readingText} from={<TimeLabel at={from} range={range} />} to={<TimeLabel at={to} range={range} />}>
       <View
         style={BOX}
         accessibilityRole="image"
@@ -124,14 +171,6 @@ export function ResourceChart({ title, points, max, range, from, to, stepMs, res
           )}
         </Svg>
       </View>
-      <Row justify="spaceBetween">
-        <Text size="md" color="secondary">
-          {timeLabel(from, range)}
-        </Text>
-        <Text size="md" color="secondary">
-          {timeLabel(to, range)}
-        </Text>
-      </Row>
-    </Column>
+    </ChartFrame>
   );
 }

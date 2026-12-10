@@ -1,5 +1,6 @@
 import type { AgentMemoryUsage, OrgMemoryActivity, ReadNote } from '@metro-labs/client/api/memory-usage';
 import { serverLabel, type Server } from '@metro-labs/client/api/servers';
+import type { UsageDays } from '@metro-labs/client/api/skill-usage';
 import { whenLabel } from '@metro-labs/client/api/when';
 import { countWords, type StatTile } from './call-stats.js';
 import { folderOf } from './agent-memory.js';
@@ -17,12 +18,19 @@ export const withNotes = (usage: Pick<OrgMemoryActivity, 'agents'>): AgentMemory
 
 export const orgEverRead = (usage: Pick<OrgMemoryActivity, 'agents'>): boolean => usage.agents.some((agent) => agent.lastReadAt !== null);
 
+export const ORG_TILE_LABELS = ['Reads', 'Writes', 'Notes', 'Agents with memory'] as const;
+
+const AGENTS_DETAIL = 'have at least one note';
+
+export const orgTileDetails = (days: UsageDays, now = Date.now()): readonly (string | undefined)[] => [readRangeWords(days, now), daysWords(days), undefined, AGENTS_DETAIL];
+
 export function orgTiles(usage: OrgMemoryActivity, now = Date.now()): StatTile[] {
+  const [reads, writes, notes, agents] = ORG_TILE_LABELS;
   return [
-    { label: 'Reads', value: countWords(usage.reads), detail: readRangeWords(usage.days, now), danger: false },
-    { label: 'Writes', value: countWords(usage.writes), detail: daysWords(usage.days), danger: false },
-    { label: 'Notes', value: countWords(usage.notes), detail: storageWords(usage.bytes), danger: false },
-    { label: 'Agents with memory', value: `${countWords(withNotes(usage).length)} of ${countWords(usage.agents.length)}`, detail: 'have at least one note', danger: false },
+    { label: reads, value: countWords(usage.reads), detail: readRangeWords(usage.days, now), danger: false },
+    { label: writes, value: countWords(usage.writes), detail: daysWords(usage.days), danger: false },
+    { label: notes, value: countWords(usage.notes), detail: storageWords(usage.bytes), danger: false },
+    { label: agents, value: `${countWords(withNotes(usage).length)} of ${countWords(usage.agents.length)}`, detail: AGENTS_DETAIL, danger: false },
   ];
 }
 

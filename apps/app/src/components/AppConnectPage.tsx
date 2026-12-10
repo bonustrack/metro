@@ -10,10 +10,10 @@ import { AgentAvatar } from './AgentAvatar.js';
 import { Icon } from './Icon.js';
 import { Actions } from './ui/Actions.js';
 import { ErrorState } from './ui/ErrorState.js';
-import { FocusFrame, FocusIntro } from './ui/FocusFrame.js';
-import { Group } from './ui/Group.js';
-import { Item } from './ui/Item.js';
-import { RowsSkeleton } from './ui/RowsSkeleton.js';
+import { FocusFrame, FocusIntro, FocusIntroSkeleton } from './ui/FocusFrame.js';
+import { Group, GroupSkeleton } from './ui/Group.js';
+import { Item, ItemSkeleton } from './ui/Item.js';
+import { Skeleton, SkeletonBlock, SkeletonText } from './ui/Skeleton.js';
 import { StateBlock } from './ui/StateBlock.js';
 import { AVATAR_SIZE, ICON_SIZE } from './ui/sizes.js';
 import { useOwnAccessQuery } from '../lib/access-queries.js';
@@ -23,10 +23,19 @@ import { goExternal } from '../lib/open.js';
 import { queryError, useServersQuery } from '../lib/queries.js';
 
 const TITLE = 'Connect an app';
+const DECLINE = 'Decline';
+const CONNECT = 'Connect';
+const SWITCH = { width: 44, height: 26 } as const;
+const INTRO_PENDING = { title: 300, text: 600 } as const;
+const CHOICE_PENDING = { label: 48, note: 420 } as const;
+const CHOICES_PENDING: readonly { title: number; subtitle?: number }[] = [{ title: 64, subtitle: 152 }, { title: 52 }, { title: 84 }];
+const ACCESS_NOTE_PENDING = [610, 66] as const;
 
 const close = (): void => {
   go({ kind: 'servers' });
 };
+
+const ignore = (): void => undefined;
 
 function Chosen({ chosen }: { chosen: boolean }): ReactNode {
   const palette = useKitPalette();
@@ -55,14 +64,21 @@ function AgentChoice({ server, chosen, onChoose }: { server: Server; chosen: boo
   );
 }
 
-function Access({ words, memory, onMemory, disabled }: { words: ConsentWords; memory: boolean; onMemory: (next: boolean) => void; disabled: boolean }): ReactNode {
+function AvatarSkeleton(): ReactNode {
+  return <SkeletonBlock width={AVATAR_SIZE.row} height={AVATAR_SIZE.row} radius={AVATAR_SIZE.row / 2} />;
+}
+
+function AccessGroup({ words, toggle }: { words: ConsentWords | null; toggle: ReactNode }): ReactNode {
   return (
-    <Group label="Access" note={words.access}>
-      <Item title="Connectors" subtitle={words.connectors} value="Always" chevron={false} />
-      <Item title="Memory" subtitle={words.memory} chevron={false}
-        trailing={<CheckBox displayStyle="switch" name="Memory" value={memory} disabled={disabled} onChange={() => { onMemory(!memory); }} />} />
+    <Group label="Access" note={words === null ? <SkeletonText size="xs" width={ACCESS_NOTE_PENDING} /> : words.access}>
+      <Item title="Connectors" subtitle={words?.connectors} subtitlePending={words === null} value="Always" chevron={false} />
+      <Item title="Memory" subtitle={words?.memory} subtitlePending={words === null} chevron={false} trailing={toggle} />
     </Group>
   );
+}
+
+function ConsentFrame({ children }: { children: ReactNode }): ReactNode {
+  return <Column gap={24}>{children}</Column>;
 }
 
 function ConsentForm({ grant, servers, self }: { grant: AppGrant; servers: Server[]; self: boolean }): ReactNode {
@@ -85,7 +101,7 @@ function ConsentForm({ grant, servers, self }: { grant: AppGrant; servers: Serve
   };
   return (
     <FocusFrame title={TITLE} onClose={close}>
-      <Column gap={24}>
+      <ConsentFrame>
         <FocusIntro title={words.title} text={words.text} />
         <Group label={words.choice} note={words.note}>
           {self ? <SelfChoice chosen={chosen === SELF} onChoose={() => { setChosen(SELF); }} /> : null}
@@ -93,14 +109,30 @@ function ConsentForm({ grant, servers, self }: { grant: AppGrant; servers: Serve
             <AgentChoice key={server.id} server={server} chosen={chosen === server.id} onChoose={() => { setChosen(server.id); }} />
           ))}
         </Group>
-        <Access words={words} memory={memory} onMemory={setMemory} disabled={busy !== null} />
+        <AccessGroup words={words} toggle={<CheckBox displayStyle="switch" name="Memory" value={memory} disabled={busy !== null} onChange={() => { setMemory(!memory); }} />} />
         <Actions
           error={error}
-          cancel={{ label: busy === 'deny' ? 'Declining…' : 'Decline', onPress: () => { answer('deny'); }, disabled: busy !== null }}
-          main={{ label: busy === 'allow' ? 'Connecting…' : 'Connect', busy: busy === 'allow', disabled: chosen === null || busy !== null, onPress: () => { answer('allow'); } }}
+          cancel={{ label: busy === 'deny' ? 'Declining…' : DECLINE, onPress: () => { answer('deny'); }, disabled: busy !== null }}
+          main={{ label: busy === 'allow' ? 'Connecting…' : CONNECT, busy: busy === 'allow', disabled: chosen === null || busy !== null, onPress: () => { answer('allow'); } }}
         />
-      </Column>
+      </ConsentFrame>
     </FocusFrame>
+  );
+}
+
+function ConsentSkeleton(): ReactNode {
+  const choices = activeAccount()?.role === 'admin' ? CHOICES_PENDING : CHOICES_PENDING.slice(0, 1);
+  return (
+    <Skeleton>
+      <ConsentFrame>
+        <FocusIntroSkeleton title={INTRO_PENDING.title} text={INTRO_PENDING.text} />
+        <GroupSkeleton label={CHOICE_PENDING.label} note={<SkeletonText size="xs" width={CHOICE_PENDING.note} />}>
+          {choices.map((row) => <ItemSkeleton key={row.title} title={row.title} subtitle={row.subtitle} leading={<AvatarSkeleton />} />)}
+        </GroupSkeleton>
+        <AccessGroup words={null} toggle={<SkeletonBlock width={SWITCH.width} height={SWITCH.height} radius={SWITCH.height / 2} />} />
+        <Actions cancel={{ label: DECLINE, onPress: ignore, disabled: true }} main={{ label: CONNECT, disabled: true, onPress: ignore }} />
+      </ConsentFrame>
+    </Skeleton>
   );
 }
 
@@ -123,7 +155,7 @@ function Failure({ title, error, retry }: { title: string; error: unknown; retry
 function Waiting(): ReactNode {
   return (
     <FocusFrame title={TITLE} onClose={close}>
-      <RowsSkeleton rows={3} />
+      <ConsentSkeleton />
     </FocusFrame>
   );
 }

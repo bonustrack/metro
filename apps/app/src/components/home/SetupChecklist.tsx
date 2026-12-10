@@ -56,14 +56,20 @@ function StepMark({ step, index, open }: { step: SetupStep; index: number; open:
   );
 }
 
-function useWrote(step: SetupStep, agentId: string, groups: AccountGroup[]): string[] {
-  const accountId = step.id === 'write' && step.target.kind === 'station' ? step.target.accountId : '';
-  const station = accountId === '' ? '' : findAccount(groups, accountId)?.station ?? '';
+function wroteAccount(step: SetupStep | null, groups: AccountGroup[]): { station: string; accountId: string } {
+  const accountId = step?.id === 'write' && step.target.kind === 'station' ? step.target.accountId : '';
+  return { station: accountId === '' ? '' : findAccount(groups, accountId)?.station ?? '', accountId };
+}
+
+export function useWrote(step: SetupStep | null, agentId: string, groups: AccountGroup[]): string[] | undefined {
+  const { station, accountId } = wroteAccount(step, groups);
+  const enabled = station !== '' && agentId !== '';
   const recent = useBoxQuery(['sender-cards', agentId, station, accountId, 'recent'], () => fetchRecentSenders(agentId, station, accountId), {
-    enabled: station !== '' && agentId !== '',
+    enabled,
     staleTime: 60_000,
     retry: false,
   });
+  if (enabled && recent.data === undefined && recent.error === null) return undefined;
   return (recent.data ?? []).map((sender) => (sender.name === '' ? sender.id : sender.name));
 }
 
@@ -106,7 +112,7 @@ function Wrote({ names }: { names: string[] }): ReactNode {
 
 function OpenStep({ step, index, agentId, groups }: { step: SetupStep; index: number; agentId: string; groups: AccountGroup[] }): ReactNode {
   const palette = useKitPalette();
-  const wrote = useWrote(step, agentId, groups);
+  const wrote = useWrote(step, agentId, groups) ?? [];
   const frame = StyleSheet.flatten([styles.row, styles.open, { borderBottomColor: palette.border }]);
   return (
     <View style={frame}>
@@ -143,8 +149,8 @@ function StepRow({ step, index }: { step: SetupStep; index: number }): ReactNode
   );
 }
 
-export function SetupChecklist({ setup, agentId, groups }: { setup: Setup; agentId: string; groups: AccountGroup[] }): ReactNode {
-  if (setup.open === null) return null;
+export function SetupChecklist({ setup, agentId, groups }: { setup: Setup | undefined; agentId: string; groups: AccountGroup[] }): ReactNode {
+  if (setup === undefined || setup.open === null) return null;
   return (
     <Group label="Finish setting up" wide>
       {setup.steps.map((step, index) =>

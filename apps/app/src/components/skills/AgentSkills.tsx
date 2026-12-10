@@ -7,10 +7,10 @@ import { Icon } from '../Icon.js';
 import { AgentDeepPage } from '../agent/AgentDeepPage.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group, Groups } from '../ui/Group.js';
-import { Item } from '../ui/Item.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
+import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
-import { FileMark, SkillMark } from './SkillMark.js';
+import { FileMark, MarkSkeleton, SkillMark } from './SkillMark.js';
 import { isSkillAdmin } from './SkillList.js';
 import { useAgentSkillsQuery } from '../../lib/org-skill-queries.js';
 import { queryError } from '../../lib/queries.js';
@@ -27,6 +27,12 @@ const THROUGH_METRO = 'The agent loads these skills from Metro when it needs one
 const THROUGH_NOTE = 'A change applies the next time the agent loads the skill, and a new skill reaches its list within 5 minutes.';
 const METRO_NOTE = "Metro's own skills are read only. Every agent has stage and memory; the metro rules are for an agent with a server.";
 
+const GIVEN_PENDING = [
+  { title: 92, line: ['96%', '54%'] },
+  { title: 124, line: ['92%', '38%'] },
+] as const;
+const NOTE_PENDING = 360;
+
 function GiveRow(): ReactNode {
   const palette = useKitPalette();
   return <Item title="Give skills" subtitle="Choose them in the organization's Skills section" leading={<Icon name="plus" size={ICON_SIZE.md} color={palette.link} />} href={routeHash({ kind: 'org-skills' })} />;
@@ -37,16 +43,25 @@ function givenNote(rows: readonly SkillRow[], admin: boolean): string | undefine
   return rows.length === 0 ? NONE : undefined;
 }
 
+function GivenSkeleton(): ReactNode {
+  const admin = isSkillAdmin();
+  return (
+    <Group label={GIVEN} note={admin ? undefined : <SkeletonText size="xs" width={NOTE_PENDING} />}>
+      <Skeleton>
+        {GIVEN_PENDING.map((row) => (
+          <ItemSkeleton key={row.title} title={row.title} subtitle={row.line} leading={<MarkSkeleton />} chevron />
+        ))}
+      </Skeleton>
+      {admin ? <GiveRow /> : null}
+    </Group>
+  );
+}
+
 function GivenGroup({ agent }: { agent: string }): ReactNode {
   const given = useAgentSkillsQuery(agent);
   const admin = isSkillAdmin();
   if (given.data === undefined && given.error !== null) return <ErrorState title="Could not load this agent's skills" text={queryError(given.error, 'Metro did not answer.')} onRetry={given.refetch} />;
-  if (given.data === undefined)
-    return (
-      <Group label={GIVEN}>
-        <RowsSkeleton rows={2} trailing={false} />
-      </Group>
-    );
+  if (given.data === undefined) return <GivenSkeleton />;
   return (
     <Group label={GIVEN} note={givenNote(given.data, admin)}>
       {given.data.map((skill) => (
@@ -75,11 +90,11 @@ function MetroGroup({ server }: { server: boolean }): ReactNode {
   );
 }
 
-export function BoxSkills({ agent }: { agent: string }): ReactNode {
+export function BoxSkills({ agent }: { agent: string | null }): ReactNode {
   useDocumentTitle('Skills');
   return (
     <Groups>
-      <GivenGroup agent={agent} />
+      {agent === null ? <GivenSkeleton /> : <GivenGroup agent={agent} />}
       <ServerGroup />
       <MetroGroup server />
     </Groups>

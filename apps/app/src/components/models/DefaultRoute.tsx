@@ -3,8 +3,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Text } from '@stage-labs/kit/react-native/text';
 import type { GrantItem } from '@metro-labs/client/api/grants';
 import type { ModelRoute } from '@metro-labs/client/api/model-route';
-import { clearModelRoute, setModelRoute, type OrgModels } from '@metro-labs/client/api/org-models';
+import { clearModelRoute, setModelRoute, type OpenRouterReturn, type OrgModels } from '@metro-labs/client/api/org-models';
 import { agentSeed, serverLabel, type Server } from '@metro-labs/client/api/servers';
+import { activeAccount } from '@metro-labs/client/auth/account';
 import { routeHash } from '@metro-labs/client/route';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { ConfirmDialog, useConfirm } from '../DeleteMenu.js';
@@ -12,16 +13,16 @@ import { KebabMenu } from '../KebabMenu.js';
 import { type RouteScope } from '../RouteEditor.js';
 import { useRouteControl } from '../route-actions.js';
 import { Group, Groups } from '../ui/Group.js';
-import { Item } from '../ui/Item.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
 import { RouteItem } from './RouteLine.js';
 import { GatewayHeader } from './GatewayHeader.js';
 import { ErrorState } from '../ui/ErrorState.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
+import { Skeleton } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 import { gatewayPage, routeUsers } from '../model-view.js';
-import { AvatarStack, serverNames } from './RouteParts.js';
-import { OrgRouteSetup } from './RouteSetup.js';
+import { AvatarStack, AvatarStackSkeleton, serverNames } from './RouteParts.js';
+import { OrgRouteSetup, RouteSetupSkeleton } from './RouteSetup.js';
 import { People } from '../people/People.js';
 import { OpenRouterNote, useOpenRouterReturn } from './OpenRouterReturn.js';
 import { afterModelChange, useOrgModelsQuery } from '../../lib/model-queries.js';
@@ -36,6 +37,8 @@ import { gatewayRefused } from '../../lib/not-shared.js';
 const MEMBER_NOTE = 'Only an admin of the organization can change the models.';
 const GATEWAY: GrantItem = { kind: 'gateway' };
 const NO_ACCOUNT = 'Add a Claude subscription, ChatGPT, Gemini, OpenRouter, Routeway, an Anthropic key or Amazon Bedrock first. Then choose the model every agent uses.';
+const WHO = 'An agent';
+const USED_PENDING = { title: 60, line: 128, avatars: 3 };
 
 function useScope(list: OrgModels): RouteScope {
   const client = useQueryClient();
@@ -53,7 +56,7 @@ function useScope(list: OrgModels): RouteScope {
 function Route({ list }: { list: OrgModels }): ReactNode {
   const scope = useScope(list);
   const control = useRouteControl(scope.route, scope.save);
-  return <OrgRouteSetup route={list.default} connections={list.connections} who="An agent" edit={list.admin ? { control, scope } : undefined} />;
+  return <OrgRouteSetup route={list.default} connections={list.connections} who={WHO} edit={list.admin ? { control, scope } : undefined} />;
 }
 
 function sharedLine(shared: Server[], own: Server[]): string {
@@ -61,15 +64,34 @@ function sharedLine(shared: Server[], own: Server[]): string {
   return own.length === 0 ? 'The organization has no agent yet.' : 'Every agent has its own route.';
 }
 
+function UsedByGroup({ children }: { children: ReactNode }): ReactNode {
+  return <Group label="Used by">{children}</Group>;
+}
+
+function UsedBySkeleton(): ReactNode {
+  return (
+    <UsedByGroup>
+      <ItemSkeleton title={USED_PENDING.title} subtitle={USED_PENDING.line} leading={<AvatarStackSkeleton count={USED_PENDING.avatars} />} />
+    </UsedByGroup>
+  );
+}
+
 function Agents({ list }: { list: OrgModels }): ReactNode {
   const { data, error, refetch } = useServersQuery();
-  if (data === undefined) return error === null ? <RowsSkeleton rows={2} /> : <ErrorState title="Could not load the agents" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />;
+  if (data === undefined)
+    return error === null ? (
+      <Skeleton>
+        <UsedBySkeleton />
+      </Skeleton>
+    ) : (
+      <ErrorState title="Could not load the agents" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />
+    );
   const { shared, own } = routeUsers(data, list);
   return (
     <>
-      <Group label="Used by">
+      <UsedByGroup>
         <Item title={agentsWord(shared.length)} subtitle={sharedLine(shared, own)} leading={shared.length === 0 ? undefined : <AvatarStack servers={shared} />} />
-      </Group>
+      </UsedByGroup>
       {own.length === 0 ? null : (
         <Group label="Own route" note="These agents use their own route. Change it on the agent’s Gateway page.">
           {own.map((server) => (
@@ -100,17 +122,44 @@ function NoAccount({ admin }: { admin: boolean }): ReactNode {
   return <StateBlock icon="processor" title="No account yet" text={NO_ACCOUNT} action={admin ? { label: 'Add an account', primary: true, onPress: () => { go({ kind: 'org-model-add' }); } } : undefined} />;
 }
 
+interface UnloadedProps {
+  error: Error | null;
+  refetch: () => Promise<unknown>;
+  back: OpenRouterReturn | null;
+}
+
+function Unloaded({ error, refetch, back, admin }: UnloadedProps & { admin: boolean }): ReactNode {
+  if (error === null)
+    return (
+      <>
+        <OpenRouterNote back={back} />
+        <Skeleton>
+          <Groups>
+            <RouteSetupSkeleton who={WHO} editable={admin} />
+            <UsedBySkeleton />
+          </Groups>
+        </Skeleton>
+      </>
+    );
+  if (gatewayRefused(error)) return <GatewayNotShared />;
+  return <ErrorState title="Could not load the models" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />;
+}
+
+function Loading({ error, refetch, back }: UnloadedProps): ReactNode {
+  const admin = activeAccount()?.role === 'admin';
+  return (
+    <Groups>
+      <GatewayHeader tab="route" title="Default route" subtitle={error === null && !admin ? MEMBER_NOTE : undefined} />
+      <Unloaded error={error} refetch={refetch} back={back} admin={admin} />
+    </Groups>
+  );
+}
+
 function Body(): ReactNode {
   const { data, error, refetch } = useOrgModelsQuery();
   const back = useOpenRouterReturn();
   useDocumentTitle('Default route');
-  if (data === undefined)
-    return (
-      <Groups>
-        <GatewayHeader tab="route" title="Default route" />
-        {error === null ? <RowsSkeleton rows={3} /> : gatewayRefused(error) ? <GatewayNotShared /> : <ErrorState title="Could not load the models" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />}
-      </Groups>
-    );
+  if (data === undefined) return <Loading error={error} refetch={refetch} back={back} />;
   return (
     <Groups>
       <GatewayHeader tab="route" title="Default route" subtitle={data.admin ? undefined : MEMBER_NOTE} action={data.admin && data.default !== null ? <RemoveMenu /> : undefined} />

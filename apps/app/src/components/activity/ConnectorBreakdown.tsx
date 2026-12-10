@@ -2,13 +2,21 @@ import { type ReactNode } from 'react';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { isFilterable, type StatsConnector } from '@metro-labs/client/api/connector-stats';
-import { ConnectorFavicon } from '../ConnectorFavicon.js';
+import { ConnectorFavicon, ConnectorFaviconSkeleton } from '../ConnectorFavicon.js';
 import { Icon } from '../Icon.js';
 import { Group } from '../ui/Group.js';
-import { Item } from '../ui/Item.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
+import { Skeleton } from '../ui/Skeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { Swatch } from './CallLegend.js';
 import { callsWords, connectorName, failedAlarm, percentWords } from '../../lib/call-stats.js';
+import { shapeColor } from '../../lib/theme.js';
+
+const ROWS_PENDING = [
+  { title: 72, subtitle: 60, value: 76 },
+  { title: 96, subtitle: 66, value: 64 },
+  { title: 56, subtitle: 60, value: 70 },
+] as const;
 
 interface BreakdownProps {
   connectors: StatsConnector[];
@@ -17,14 +25,18 @@ interface BreakdownProps {
   onPick: (connector: StatsConnector | null) => void;
 }
 
-function Leading({ connector, color }: { connector: StatsConnector; color: string | undefined }): ReactNode {
-  const name = connectorName(connector);
+function LeadingFrame({ swatch, favicon }: { swatch: ReactNode; favicon: ReactNode }): ReactNode {
   return (
     <Row gap={10} align="center">
-      {color === undefined ? null : <Swatch color={color} />}
-      <ConnectorFavicon name={name} url={connector.url ?? ''} size={ICON_SIZE.lg} />
+      {swatch}
+      {favicon}
     </Row>
   );
+}
+
+function Leading({ connector, color }: { connector: StatsConnector; color: string | undefined }): ReactNode {
+  const name = connectorName(connector);
+  return <LeadingFrame swatch={color === undefined ? null : <Swatch color={color} />} favicon={<ConnectorFavicon name={name} url={connector.url ?? ''} size={ICON_SIZE.lg} />} />;
 }
 
 function ConnectorRow({ connector, color, picked, onPick }: { connector: StatsConnector; color: string | undefined; picked: boolean; onPick: BreakdownProps['onPick'] }): ReactNode {
@@ -47,13 +59,33 @@ function ConnectorRow({ connector, color, picked, onPick }: { connector: StatsCo
   );
 }
 
+function BreakdownGroup({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <Group label="By connector" wide>
+      {children}
+    </Group>
+  );
+}
+
 export function ConnectorBreakdown({ connectors, colors, picked, onPick }: BreakdownProps): ReactNode {
   if (connectors.length === 0) return null;
   return (
-    <Group label="By connector" wide>
+    <BreakdownGroup>
       {connectors.map((connector) => (
         <ConnectorRow key={connector.key} connector={connector} color={colors?.get(connector.key)} picked={picked?.key === connector.key} onPick={onPick} />
       ))}
-    </Group>
+    </BreakdownGroup>
+  );
+}
+
+export function ConnectorBreakdownSkeleton({ swatches }: { swatches: boolean }): ReactNode {
+  const fill = shapeColor(useKitPalette());
+  const leading = <LeadingFrame swatch={swatches ? <Swatch color={fill} /> : null} favicon={<ConnectorFaviconSkeleton size={ICON_SIZE.lg} />} />;
+  return (
+    <BreakdownGroup>
+      <Skeleton>
+        {ROWS_PENDING.map((row) => <ItemSkeleton key={row.title} title={row.title} subtitle={row.subtitle} value={row.value} leading={leading} />)}
+      </Skeleton>
+    </BreakdownGroup>
   );
 }

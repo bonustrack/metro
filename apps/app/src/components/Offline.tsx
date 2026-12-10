@@ -67,7 +67,7 @@ function GettingReady({ server, state }: { server: BoxServer; state: string }): 
 function ServerSections({ server }: { server: BoxServer }): ReactNode {
   return (
     <Column gap={24}>
-      <ServerResources serverId={server.id} />
+      <ServerResources server={server} />
       <ServerSizeSection serverId={server.id} launchedOnly />
       <ServerStorageSection serverId={server.id} launchedOnly />
       <DeleteServerSection server={server} />

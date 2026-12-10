@@ -15,7 +15,7 @@ interface AgentDeepPageProps {
   project: string;
   tab: AgentTabId;
   trail: Crumb[];
-  title?: string;
+  title?: ReactNode;
   subtitle?: ReactNode;
   lead?: string;
   leading?: ReactNode;

@@ -3,6 +3,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { agentSeed, type Server } from '@metro-labs/client/api/servers';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { AvatarDot } from '../ui/AvatarDot.js';
+import { SkeletonBlock } from '../ui/Skeleton.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 import { summaryText, type RuleSummary } from '../../lib/connector-summary.js';
 import { CHOICE_WORD, type PermissionChoice } from '../../lib/permission-words.js';
@@ -16,6 +17,10 @@ export function AgentFace({ server, dot, size = AVATAR_SIZE.row }: { server: Ser
       <AgentAvatar seed={agentSeed(server)} src={server.avatar} size={size} />
     </AvatarDot>
   );
+}
+
+export function AgentFaceSkeleton({ size = AVATAR_SIZE.row }: { size?: number }): ReactNode {
+  return <SkeletonBlock width={size} height={size} radius={size / 2} />;
 }
 
 export function ChoiceWord({ choice }: { choice: PermissionChoice }): ReactNode {

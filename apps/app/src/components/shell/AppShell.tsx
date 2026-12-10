@@ -10,14 +10,14 @@ import { PageScroll } from '../PageScroll.js';
 import { Crumbs } from '../ui/PageHeader.js';
 import { PaneResizeHandle } from './PaneResizeHandle.js';
 import { PaneFooter } from './PaneFooter.js';
-import { FloatingToggle } from './PaneToggle.js';
 import { SettingsPane } from './SettingsPane.js';
 import { RailTipLayer } from './RailTipLayer.js';
+import { TopBarFrame } from './TopBar.js';
 import { isAdminSelection, isPhonePane, phoneBackLabel, phoneBackOf, shellSectionOf } from '../../lib/shell-sections.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { useServersQuery } from '../../lib/queries.js';
 import { side } from '../ui/edges.js';
-import { PAGE_PAD, PAGE_TOP, PHONE_PAD, WIDE_WIDTH } from '../ui/sizes.js';
+import { CHAT_TOP_BAR, PAGE_PAD, PAGE_TOP, PHONE_PAD, WIDE_WIDTH } from '../ui/sizes.js';
 import { listPaneWidth } from '../../lib/pane-width.js';
 import { useListPaneOpen } from '../../lib/list-pane-open.js';
 import { WEB, webOnly } from '../../lib/style.js';
@@ -30,6 +30,7 @@ const PHONE_BOTTOM = 48;
 const STICKY_LIST = webOnly({ position: 'sticky', top: 0, height: '100vh', zIndex: 2 });
 const FILL_VIEWPORT = webOnly({ minHeight: '100vh' });
 const FULL_PANE = webOnly({ height: '100vh' });
+const BELOW_TOP_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BAR)}px)` });
 
 const styles = StyleSheet.create({ fill: { flex: 1 } });
 
@@ -63,13 +64,15 @@ function DesktopShell({ selection, onLock, list, fluid = false, dock = false, ba
   const open = useListPaneOpen();
   return (
     <Row weight={1} align="start">
-      {open ? <Sidebar selection={selection} onLock={onLock} list={list} bare={bare} /> : <FloatingToggle />}
+      {open ? <Sidebar selection={selection} onLock={onLock} list={list} bare={bare} /> : null}
       <Column weight={1} minWidth={0}>
-        <PageScroll>
-          <Column width="100%" maxWidth={fluid || dock || !open ? undefined : DETAIL_MAX} gap={24} padding={dock ? undefined : { x: PAGE_PAD, top: PAGE_TOP, bottom: DETAIL_BOTTOM }} style={dock ? FILL_VIEWPORT : undefined}>
-            {children}
-          </Column>
-        </PageScroll>
+        <TopBarFrame>
+          <PageScroll>
+            <Column width="100%" maxWidth={fluid || dock || !open ? undefined : DETAIL_MAX} gap={24} padding={dock ? undefined : { x: PAGE_PAD, top: PAGE_TOP, bottom: DETAIL_BOTTOM }} style={dock ? BELOW_TOP_BAR : undefined}>
+              {children}
+            </Column>
+          </PageScroll>
+        </TopBarFrame>
       </Column>
       <RailTipLayer />
     </Row>

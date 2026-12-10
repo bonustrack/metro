@@ -7,9 +7,10 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { fetchModel, type ModelSettings } from '@metro-labs/client/api/model';
 import { providerInfo } from '@metro-labs/client/api/providers';
 import { baseFromSegment } from '@metro-labs/client/auth/daemon';
+import { ConnectorFaviconSkeleton } from '../ConnectorFavicon.js';
 import { ProviderLogo } from '../ProviderLogo.js';
 import { PassiveTip } from '../Tip.js';
-import { SkeletonBlock, SkeletonLine } from '../ui/RowsSkeleton.js';
+import { SkeletonText } from '../ui/Skeleton.js';
 import { chatModelView, mainModelOf, type ChatModelView } from '../../lib/chat-model.js';
 import { useConnectionModelsQuery } from '../../lib/model-queries.js';
 import { SHRINK } from '../../lib/style.js';
@@ -17,7 +18,7 @@ import { SHRINK } from '../../lib/style.js';
 export const controlStyles = StyleSheet.create({ control: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, flexShrink: 1, minWidth: 0 } });
 
 export const LOGO = 16;
-export const MODEL_PLACEHOLDER = 120;
+const MODEL_PENDING = 112;
 export const MODEL_MAX = 260;
 export const ZDR_NOTE = 'Zero data retention: the provider keeps no copy of prompts or answers.';
 
@@ -41,8 +42,8 @@ export function ModelName({ view }: { view: Exclude<ChatModelView, { kind: 'none
   if (view.kind === 'pending')
     return (
       <Fragment>
-        <SkeletonBlock width={LOGO} height={LOGO} radius={LOGO / 4} />
-        <SkeletonLine width={MODEL_PLACEHOLDER} />
+        <ConnectorFaviconSkeleton size={LOGO} />
+        <SkeletonText size="xs" width={MODEL_PENDING} />
       </Fragment>
     );
   return (

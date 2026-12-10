@@ -5,6 +5,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon, type IconName } from '../Icon.js';
 import { Spinner } from '../Spinner.js';
+import { Skeleton, SkeletonText, type SkeletonWidth } from './Skeleton.js';
 import { ICON_SIZE } from './sizes.js';
 
 const ICON = ICON_SIZE.lg;
@@ -42,21 +43,31 @@ function Mark({ icon, spinner, danger }: Pick<StateBlockProps, 'icon' | 'spinner
   return <Icon name={icon} size={ICON} color={danger === true ? palette.danger : palette.text} />;
 }
 
-export function StateBlock({ icon, spinner, danger, title, text, action, children }: StateBlockProps): ReactNode {
+function Frame({ mark, children }: { mark: ReactNode; children: ReactNode }): ReactNode {
   return (
     <Column gap={8} align="start">
-      <Column margin={{ bottom: 6 }}>
-        <Mark icon={icon} spinner={spinner} danger={danger} />
-      </Column>
+      <Column margin={{ bottom: 6 }}>{mark}</Column>
+      {children}
+    </Column>
+  );
+}
+
+function TextColumn({ children }: { children: ReactNode }): ReactNode {
+  return <Column maxWidth={TEXT_WIDTH}>{children}</Column>;
+}
+
+export function StateBlock({ icon, spinner, danger, title, text, action, children }: StateBlockProps): ReactNode {
+  return (
+    <Frame mark={<Mark icon={icon} spinner={spinner} danger={danger} />}>
       <Text size="md" fontWeight="semibold">
         {title}
       </Text>
       {text === undefined ? null : (
-        <Column maxWidth={TEXT_WIDTH}>
+        <TextColumn>
           <Text size="xs" color="secondary">
             {text}
           </Text>
-        </Column>
+        </TextColumn>
       )}
       {children}
       {action === undefined ? null : (
@@ -64,6 +75,21 @@ export function StateBlock({ icon, spinner, danger, title, text, action, childre
           <ActionButton action={action} />
         </Column>
       )}
-    </Column>
+    </Frame>
+  );
+}
+
+type StateBlockSkeletonProps = { icon: IconName; title: SkeletonWidth } & ({ text: readonly SkeletonWidth[]; sample?: never } | { sample: string; text?: never });
+
+export function StateBlockSkeleton({ icon, title, ...body }: StateBlockSkeletonProps): ReactNode {
+  return (
+    <Skeleton>
+      <Frame mark={<Mark icon={icon} />}>
+        <SkeletonText size="md" fontWeight="semibold" width={title} />
+        <TextColumn>
+          {body.sample === undefined ? <SkeletonText size="xs" width={body.text} /> : <SkeletonText size="xs" sample={body.sample} />}
+        </TextColumn>
+      </Frame>
+    </Skeleton>
   );
 }

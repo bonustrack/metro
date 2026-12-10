@@ -1,20 +1,20 @@
 import { type ReactNode } from 'react';
-import { Column } from '@stage-labs/kit/react-native/column';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { namedSegment } from '@metro-labs/client/auth/org-segment';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { AvatarDot } from '../ui/AvatarDot.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group, Groups } from '../ui/Group.js';
-import { Item } from '../ui/Item.js';
-import { PageHeader } from '../ui/PageHeader.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
+import { markRadius } from '../ui/OrgMark.js';
+import { PageHeader, PageTitleSkeleton } from '../ui/PageHeader.js';
+import { Skeleton, SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 import { seenWords } from './AgentRows.js';
-import { addressOf, agentsWords } from './AdminOrganizations.js';
+import { addressOf, agentsLine } from './AdminOrganizations.js';
 import { ORGANIZATIONS_CRUMB, detailCrumbs } from './crumbs.js';
-import { DeleteOrganization } from './DeleteOrganization.js';
+import { DeleteOrganization, DeleteOrganizationSkeleton } from './DeleteOrganization.js';
 import { OrganizationMark } from './Marks.js';
 import { useAdminOrganizationRows } from './organization-rows.js';
 import { STATE_WORD, type AdminAgent } from '../../lib/admin-agents.js';
@@ -26,6 +26,18 @@ import { queryError } from '../../lib/queries.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { useNow } from '../../lib/use-now.js';
+
+const NAME_PENDING = 130;
+const NAME_CRUMB_PENDING = 86;
+const SUBTITLE_PENDING = 308;
+const AGENTS_PENDING = 137;
+const ROLE_PENDING = 42;
+const AGENT_ROWS_PENDING = [
+  { title: 34, subtitle: 114, value: 28 },
+  { title: 44, subtitle: 120, value: 68 },
+] as const;
+
+const PENDING_CRUMBS = detailCrumbs(ORGANIZATIONS_CRUMB, 'Organization').map((crumb) => (crumb.href === undefined ? { ...crumb, pending: NAME_CRUMB_PENDING } : crumb));
 
 const homeOf = (row: AdminOrganization): string => `#/${namedSegment(row.id, row.slug)}`;
 
@@ -70,12 +82,38 @@ function OrganizationBody({ row, agents }: { row: AdminOrganization; agents: Adm
       <PageHeader title={row.name} subtitle={`${addressOf(row)}${created}`} crumbs={detailCrumbs(ORGANIZATIONS_CRUMB, row.name)} leading={<OrganizationMark name={row.name} avatar={row.avatar} size={AVATAR_SIZE.header} />}
         action={row.member ? <Button color="secondary" label={`Switch to ${row.name}`} onPress={() => { goHash(homeOf(row)); }} /> : undefined} />
       <Group label="Overview" note={technical ? `Organization id ${row.id}` : undefined}>
-        <Item title="Agents" value={row.online === null ? agentsWords(row) : `${agentsWords(row)}, ${String(row.online)} online`} />
+        <Item title="Agents" value={row.checking ? undefined : agentsLine(row)} trailing={row.checking ? <SkeletonText size="md" width={AGENTS_PENDING} /> : undefined} />
         <Item title="You" value={roleWord(row)} />
       </Group>
       <AgentsGroup row={row} agents={agents} now={now} />
       <PeopleGroup row={row} />
       <DeleteOrganization id={row.id} />
+    </Groups>
+  );
+}
+
+export function OrganizationPageSkeleton({ id }: { id: string }): ReactNode {
+  const technical = useTechnicalDetails();
+  return (
+    <Groups>
+      <PageHeader title={<PageTitleSkeleton width={NAME_PENDING} />} subtitle={<SkeletonText size="xs" width={SUBTITLE_PENDING} />} crumbs={PENDING_CRUMBS}
+        leading={<SkeletonBlock width={AVATAR_SIZE.header} height={AVATAR_SIZE.header} radius={markRadius(AVATAR_SIZE.header)} />} />
+      <Group label="Overview" note={technical ? `Organization id ${id}` : undefined}>
+        <Item title="Agents" trailing={<SkeletonText size="md" width={AGENTS_PENDING} />} />
+        <Item title="You" trailing={<SkeletonText size="md" width={ROLE_PENDING} />} />
+      </Group>
+      <Group label="Agents">
+        <Skeleton>
+          {AGENT_ROWS_PENDING.map((agent) => (
+            <ItemSkeleton key={agent.title} title={agent.title} subtitle={agent.subtitle} value={agent.value} chevron
+              leading={<SkeletonBlock width={AVATAR_SIZE.row} height={AVATAR_SIZE.row} radius={AVATAR_SIZE.row / 2} />} />
+          ))}
+        </Skeleton>
+      </Group>
+      <Group label="Members and AWS accounts">
+        <Item title="Members, invites and AWS accounts" subtitlePending chevron />
+      </Group>
+      <DeleteOrganizationSkeleton />
     </Groups>
   );
 }
@@ -86,11 +124,11 @@ export function OrganizationPage({ id }: { id: string }): ReactNode {
   const row = rows?.find((organization) => organization.id === id);
   useDocumentTitle(row === undefined ? 'Organization' : row.name);
   if (row !== undefined) return <OrganizationBody row={row} agents={agents} />;
+  if (error === null && rows === undefined) return <OrganizationPageSkeleton id={id} />;
   return (
     <Groups>
       <PageHeader title="Organization" crumbs={detailCrumbs(ORGANIZATIONS_CRUMB, 'Organization')} />
       {error !== null ? <ErrorState title="Could not read this organization" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} /> : null}
-      {error === null && rows === undefined ? <Column><RowsSkeleton rows={3} /></Column> : null}
       {rows === undefined ? null : <StateBlock icon="officeBuilding" title="No organization with this id" text="It may have been deleted, or the link is wrong." />}
     </Groups>
   );

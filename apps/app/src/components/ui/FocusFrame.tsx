@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../Icon.js';
 import { PageScroll } from '../PageScroll.js';
 import { RoundButton } from './RoundButton.js';
+import { SkeletonText, type SkeletonWidth } from './Skeleton.js';
 import { allSides } from './edges.js';
 import { ICON_SIZE, ROUND_BUTTON_SIZE } from './sizes.js';
 import { useIsNarrow } from '../../lib/media.js';
@@ -124,9 +125,22 @@ export function FocusFrame({ title, onClose, steps, step, onStep, children }: Fo
   );
 }
 
+function IntroFrame({ children }: { children: ReactNode }): ReactNode {
+  return <Column gap={8}>{children}</Column>;
+}
+
+export function FocusIntroSkeleton({ title, text }: { title: SkeletonWidth; text?: SkeletonWidth | readonly SkeletonWidth[] }): ReactNode {
+  return (
+    <IntroFrame>
+      <SkeletonText size="2xl" fontWeight="semibold" width={title} />
+      {text === undefined ? null : <SkeletonText size="md" width={text} />}
+    </IntroFrame>
+  );
+}
+
 export function FocusIntro({ title, text }: { title: string; text?: string }): ReactNode {
   return (
-    <Column gap={8}>
+    <IntroFrame>
       <Text accessibilityRole="header" size="2xl" fontWeight="semibold">
         {title}
       </Text>
@@ -135,6 +149,6 @@ export function FocusIntro({ title, text }: { title: string; text?: string }): R
           {text}
         </Text>
       )}
-    </Column>
+    </IntroFrame>
   );
 }

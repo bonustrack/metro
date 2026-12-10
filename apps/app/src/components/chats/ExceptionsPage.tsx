@@ -3,12 +3,14 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { stationLabel } from '@metro-labs/client/api/attach';
 import { type ToolGroup } from '@metro-labs/client/api/policy';
 import { routeHash } from '@metro-labs/client/route';
-import { Item } from '../ui/Item.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
 import { AgentDeepPage } from '../agent/AgentDeepPage.js';
 import { type ChannelProps } from './channel-props.js';
 import { Group } from '../ui/Group.js';
-import { PermissionControl } from '../ui/PermissionControl.js';
+import { type Crumb } from '../ui/PageHeader.js';
+import { PermissionControl, PermissionControlSkeleton } from '../ui/PermissionControl.js';
 import { RoundButton } from '../ui/RoundButton.js';
+import { Skeleton } from '../ui/Skeleton.js';
 import { useSaveRule, type SaveRule } from './use-save-rule.js';
 import { toolRules, toolTarget, type ToolRule } from '../../lib/channel-rules.js';
 import { GROUP_WORD } from '../../lib/permission-words.js';
@@ -18,6 +20,11 @@ import { useDocumentTitle } from '../../lib/title.js';
 
 const GROUPS: readonly ToolGroup[] = ['read', 'write'];
 const LEAD = 'Each tool follows its row unless you change it here.';
+const TITLE = 'Tool by tool';
+const TOOLS_PENDING: Record<ToolGroup, readonly { title: number; subtitle: number }[]> = {
+  read: [{ title: 137, subtitle: 127 }, { title: 106, subtitle: 174 }, { title: 152, subtitle: 181 }],
+  write: [{ title: 99, subtitle: 134 }, { title: 38, subtitle: 141 }, { title: 45, subtitle: 147 }, { title: 137, subtitle: 181 }],
+};
 
 function subtitleOf(rule: ToolRule, group: ToolGroup, technical: boolean): string {
   const parts = [rule.own ? 'Own rule' : `Same as ${GROUP_WORD[group]}`, rule.listed ? '' : 'Saved for a tool not listed now', technical ? rule.tool.name : ''];
@@ -43,15 +50,23 @@ function ToolRow({ rule, group, saving }: { rule: ToolRule; group: ToolGroup; sa
   );
 }
 
+function ExceptionsFrame({ project, channel, children }: { project: string; channel: Crumb; children: ReactNode }): ReactNode {
+  return (
+    <AgentDeepPage project={project} tab="chats" trail={[channel, { label: TITLE }]} title={TITLE} subtitle={LEAD}>
+      {children}
+    </AgentDeepPage>
+  );
+}
+
 export function ExceptionsPage(props: ChannelProps): ReactNode {
   const { project, found, view } = props;
   const saving = useSaveRule(props);
   const { station, row } = found;
   const channel = routeHash({ kind: 'station', project, accountId: row.id ?? '' });
   const known = view.tools[station] ?? [];
-  useDocumentTitle('Tool by tool');
+  useDocumentTitle(TITLE);
   return (
-    <AgentDeepPage project={project} tab="chats" trail={[{ label: stationLabel(station), href: channel }, { label: 'Tool by tool' }]} title="Tool by tool" subtitle={LEAD}>
+    <ExceptionsFrame project={project} channel={{ label: stationLabel(station), href: channel }}>
       {GROUPS.map((group) => ({ group, rules: toolRules(row.policy, known, group) }))
         .filter((part) => part.rules.length > 0)
         .map(({ group, rules }, index) => (
@@ -59,6 +74,20 @@ export function ExceptionsPage(props: ChannelProps): ReactNode {
             {rules.map((rule) => <ToolRow key={rule.tool.name} rule={rule} group={group} saving={saving} />)}
           </Group>
         ))}
-    </AgentDeepPage>
+    </ExceptionsFrame>
+  );
+}
+
+export function ExceptionsPageSkeleton({ project, channel }: { project: string; channel: Crumb }): ReactNode {
+  return (
+    <ExceptionsFrame project={project} channel={channel}>
+      {GROUPS.map((group) => (
+        <Group key={group} label={GROUP_WORD[group]}>
+          <Skeleton>
+            {TOOLS_PENDING[group].map((row) => <ItemSkeleton key={row.title} title={row.title} subtitle={row.subtitle} trailing={<PermissionControlSkeleton />} />)}
+          </Skeleton>
+        </Group>
+      ))}
+    </ExceptionsFrame>
   );
 }

@@ -1,13 +1,14 @@
 import { type ReactNode, useMemo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Button } from '@stage-labs/kit/react-native/button';
-import { FormField } from './FormField.js';
+import { FormField, FormFieldSkeleton } from './FormField.js';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { FieldLabel } from './FieldLabel.js';
 import { ErrorState } from './ui/ErrorState.js';
-import { RowsSkeleton } from './ui/RowsSkeleton.js';
+import { Skeleton, SkeletonBlock, SkeletonText, type SkeletonWidth } from './ui/Skeleton.js';
 import { ClaudeSetup } from './ClaudeSetup.js';
 import { ClaudeSession } from './ClaudeSession.js';
 import { Group, Groups } from './ui/Group.js';
@@ -24,6 +25,42 @@ const NO_FILE = 'Claude Code has left no settings file on this machine.';
 const EDITOR = { minHeight: 420, lineHeight: 22 } as const;
 const EMPTY = '{\n  \n}\n';
 const INDENT = 2;
+const SPACE = 4;
+const FILE_GAP = 16;
+const JSON_LABEL = 'Settings JSON';
+const SCOPE_PENDING = 84;
+const PATH_PENDING = 247;
+const CHANGED_PENDING = 156;
+const SAVE = { width: 74, height: 48 } as const;
+const FORMAT = { width: 82, height: 40 } as const;
+const REVERT = { width: 78, height: 40 } as const;
+const JSON_PENDING: readonly { depth: number; width: SkeletonWidth }[] = [
+  { depth: 0, width: 6 },
+  { depth: 1, width: 51 },
+  { depth: 2, width: 201 },
+  { depth: 2, width: 255 },
+  { depth: 2, width: 416 },
+  { depth: 2, width: 464 },
+  { depth: 1, width: 10 },
+  { depth: 1, width: 68 },
+  { depth: 2, width: 107 },
+  { depth: 3, width: 6 },
+  { depth: 4, width: 67 },
+  { depth: 5, width: 6 },
+  { depth: 6, width: 135 },
+  { depth: 6, width: 125 },
+  { depth: 0, width: 634 },
+  { depth: 6, width: 396 },
+  { depth: 5, width: 6 },
+  { depth: 4, width: 6 },
+  { depth: 3, width: 10 },
+];
+
+const styles = StyleSheet.create({
+  area: { minHeight: EDITOR.minHeight },
+  line: { height: EDITOR.lineHeight, justifyContent: 'center' },
+  button: { alignSelf: 'flex-start' },
+});
 
 const scopeLabel = (file: ClaudeSettingsFile): string =>
   file.scope === 'user' ? 'This machine' : file.scope === 'local' ? 'Project, not shared' : 'Project';
@@ -57,10 +94,26 @@ function FilePicker({ files, chosen, onPick }: { files: ClaudeSettingsFile[]; ch
   );
 }
 
+function NoteLines({ children }: { children: ReactNode }): ReactNode {
+  return <Column gap={2}>{children}</Column>;
+}
+
+function EditorFrame({ children }: { children: ReactNode }): ReactNode {
+  return <Column gap={12}>{children}</Column>;
+}
+
+function ActionsFrame({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <Row gap={12} align="center" wrap>
+      {children}
+    </Row>
+  );
+}
+
 function FileNote({ file }: { file: ClaudeSettingsFile }): ReactNode {
   const technical = useTechnicalDetails();
   return (
-    <Column gap={2}>
+    <NoteLines>
       <FieldLabel>{scopeLabel(file)}</FieldLabel>
       {technical ? (
         <Text size="md" color="secondary">
@@ -70,7 +123,7 @@ function FileNote({ file }: { file: ClaudeSettingsFile }): ReactNode {
       <Text size="md" color="secondary">
         {file.modifiedAt === null ? 'No file yet. Saving writes one.' : `Last changed ${whenLabel(file.modifiedAt)}.`}
       </Text>
-    </Column>
+    </NoteLines>
   );
 }
 
@@ -94,7 +147,7 @@ interface ActionsProps {
 
 function Actions({ busy, ready, changed, note, error, onSave, onFormat, onRevert }: ActionsProps): ReactNode {
   return (
-    <Row gap={12} align="center" wrap>
+    <ActionsFrame>
       <Button variant="primary" size="lg" label={busy ? 'Saving…' : 'Save'} loading={busy} disabled={busy || !ready || !changed} onPress={onSave} />
       <Button size="md" color="secondary" label="Format" disabled={busy || !ready} onPress={onFormat} />
       <Button size="md" color="secondary" label="Revert" disabled={busy || !changed} onPress={onRevert} />
@@ -108,7 +161,7 @@ function Actions({ busy, ready, changed, note, error, onSave, onFormat, onRevert
           {error}
         </Text>
       )}
-    </Row>
+    </ActionsFrame>
   );
 }
 
@@ -137,8 +190,8 @@ function Editor({ file, draft, onEdit, onSaved }: EditorProps): ReactNode {
       });
   };
   return (
-    <Column gap={12}>
-      <FormField label="Settings JSON"
+    <EditorFrame>
+      <FormField label={JSON_LABEL}
         name="claude-settings"
         value={shown}
         disabled={busy || !file.editable}
@@ -166,7 +219,7 @@ function Editor({ file, draft, onEdit, onSaved }: EditorProps): ReactNode {
           setNote(null);
         }}
       />
-    </Column>
+    </EditorFrame>
   );
 }
 
@@ -176,7 +229,7 @@ function FileEditor({ files }: { files: ClaudeSettingsFile[] }): ReactNode {
   const file = files.find((f) => f.id === chosen) ?? files[0];
   if (file === undefined) return <NoteRow text={NO_FILE} />;
   return (
-    <Block gap={16}>
+    <Block gap={FILE_GAP}>
       <FilePicker
         files={files}
         chosen={file.id}
@@ -205,6 +258,48 @@ function FileEditor({ files }: { files: ClaudeSettingsFile[] }): ReactNode {
   );
 }
 
+function JsonLine({ depth, width }: { depth: number; width: SkeletonWidth }): ReactNode {
+  return (
+    <View style={StyleSheet.flatten([styles.line, { paddingLeft: depth * INDENT * SPACE }])}>
+      <SkeletonText size="md" width={width} />
+    </View>
+  );
+}
+
+function ButtonSkeleton({ size }: { size: { width: number; height: number } }): ReactNode {
+  return (
+    <View style={styles.button}>
+      <SkeletonBlock width={size.width} height={size.height} radius={size.height / 2} />
+    </View>
+  );
+}
+
+function FileEditorSkeleton(): ReactNode {
+  return (
+    <Skeleton>
+      <Block gap={FILE_GAP}>
+        <NoteLines>
+          <SkeletonText size="xs" width={SCOPE_PENDING} />
+          <SkeletonText size="md" width={PATH_PENDING} />
+          <SkeletonText size="md" width={CHANGED_PENDING} />
+        </NoteLines>
+        <EditorFrame>
+          <FormFieldSkeleton label={JSON_LABEL}>
+            <View style={styles.area}>
+              {JSON_PENDING.map((line, index) => <JsonLine key={`${String(index)}:${String(line.width)}`} depth={line.depth} width={line.width} />)}
+            </View>
+          </FormFieldSkeleton>
+          <ActionsFrame>
+            <ButtonSkeleton size={SAVE} />
+            <ButtonSkeleton size={FORMAT} />
+            <ButtonSkeleton size={REVERT} />
+          </ActionsFrame>
+        </EditorFrame>
+      </Block>
+    </Skeleton>
+  );
+}
+
 export function ClaudeSettings({ project }: { project: string }): ReactNode {
   const settings = useClaudeSettingsQuery();
   useDocumentTitle('Agent SDK setup');
@@ -214,7 +309,7 @@ export function ClaudeSettings({ project }: { project: string }): ReactNode {
       <ClaudeSetup project={project} />
       <Group label="Claude Code settings" note={WHAT}>
         {settings.data === undefined ? (
-          settings.error === null ? <RowsSkeleton rows={2} leading={false} /> : <ErrorState title="Could not read the settings files" text={queryError(settings.error, 'The agent did not answer.')} onRetry={settings.refetch} />
+          settings.error === null ? <FileEditorSkeleton /> : <ErrorState title="Could not read the settings files" text={queryError(settings.error, 'The agent did not answer.')} onRetry={settings.refetch} />
         ) : (
           <FileEditor files={settings.data} />
         )}

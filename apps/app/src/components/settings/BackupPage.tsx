@@ -3,11 +3,12 @@ import { serverLabel } from '@metro-labs/client/api/servers';
 import { currentServer } from '@metro-labs/client/auth/daemon';
 import type { SkillHome } from '@metro-labs/client/export/transfer';
 import { AgentDeepPage } from '../agent/AgentDeepPage.js';
-import { ExportSection } from '../ExportAgent.js';
-import { ImportSection } from '../ImportAgent.js';
+import { ExportSection, ExportSectionSkeleton } from '../ExportAgent.js';
+import { ImportSection, ImportSectionSkeleton } from '../ImportAgent.js';
 import { isSkillAdmin } from '../skills/SkillList.js';
 import { ErrorState } from '../ui/ErrorState.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
+import { Groups } from '../ui/Group.js';
+import { Skeleton } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { queryError, useServersQuery, useStationsQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
@@ -26,13 +27,24 @@ function useSkillHome(): SkillHome | null {
   return server === null ? null : { agent: server.id, admin: isSkillAdmin() };
 }
 
+function SectionsSkeleton(): ReactNode {
+  return (
+    <Skeleton>
+      <Groups>
+        <ExportSectionSkeleton />
+        <ImportSectionSkeleton />
+      </Groups>
+    </Skeleton>
+  );
+}
+
 function Sections(): ReactNode {
   const stations = useStationsQuery();
   const label = useAgentLabel();
   const home = useSkillHome();
   const agent = stations.data?.agent;
   if (stations.error !== null) return <ErrorState title="Could not read the agent" text={queryError(stations.error, 'The agent did not answer.')} onRetry={stations.refetch} />;
-  if (stations.data === undefined || home === null) return <RowsSkeleton rows={4} leading={false} />;
+  if (stations.data === undefined || home === null) return <SectionsSkeleton />;
   if (agent === undefined) return <StateBlock spinner title="Getting ready" text="The agent shows here within seconds." />;
   const portable = { id: agent.id, name: label ?? agent.name };
   return (

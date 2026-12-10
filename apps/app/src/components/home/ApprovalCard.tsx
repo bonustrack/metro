@@ -8,17 +8,18 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { AccountGroup } from '@metro-labs/client/api/accounts';
 import { approvalCard, lineTarget, type ApprovalCard as Card } from '@metro-labs/client/api/approval-card';
 import { decideApproval, type Approval, type Decision } from '@metro-labs/client/api/approvals';
+import { stationLabel } from '@metro-labs/client/api/attach';
 import type { GroupedTool } from '@metro-labs/client/api/policy';
 import { fetchSenderCards } from '@metro-labs/client/api/senders';
 import { whenLabel } from '@metro-labs/client/api/when';
 import { isApprovalId, routeHash } from '@metro-labs/client/route';
 import type { Selection } from '@metro-labs/client/selection';
-import { ConnectorFavicon } from '../ConnectorFavicon.js';
+import { ConnectorFavicon, ConnectorFaviconSkeleton } from '../ConnectorFavicon.js';
 import { Disclosure } from '../ui/Disclosure.js';
 import { Icon } from '../Icon.js';
 import { StationIcon } from '../StationIcon.js';
 import { TextLink } from '../TextLink.js';
-import { SkeletonBlock, SkeletonLine } from '../ui/RowsSkeleton.js';
+import { SkeletonText } from '../ui/Skeleton.js';
 import { useApprovalTitle, useNamedConnector } from '../../lib/approval-connector.js';
 import { accountRow, approvalWhere, othersLine, ruleLine, type NamedConnector } from '../../lib/approval-note.js';
 import { DECIDE_FAILED } from '../../lib/approval-page.js';
@@ -29,22 +30,32 @@ import { SHRINK } from '../../lib/style.js';
 const MARK = 24;
 const FILE_ICON = 20;
 const LABEL_WIDTH = 76;
-const MARK_RADIUS = Math.round(MARK / 4);
-const WHERE_WIDTH = 140;
-const NOTE_WIDTH = 180;
-const TITLE_WIDTH = 160;
+const TITLE_LINES = 2;
 const CARDS_STALE_MS = 5 * 60_000;
 
 export interface ApprovalContext {
   agentId: string;
   groups: AccountGroup[];
   tools: Record<string, GroupedTool[]>;
+  pending?: boolean;
+}
+
+interface Pending {
+  sample: string;
+}
+
+type Line = string | null | Pending;
+
+const pendingLine = (sample: string | null): Line => (sample === null ? null : { sample });
+
+export function ApprovalMarkSkeleton(): ReactNode {
+  return <ConnectorFaviconSkeleton size={MARK} />;
 }
 
 export function ApprovalMark({ card, connector }: { card: Card; connector: NamedConnector | null | undefined }): ReactNode {
   const palette = useKitPalette();
   if (card.station !== null) return <StationIcon station={card.station} size={MARK} />;
-  if (card.connector !== null && connector === undefined) return <SkeletonBlock width={MARK} height={MARK} radius={MARK_RADIUS} />;
+  if (card.connector !== null && connector === undefined) return <ApprovalMarkSkeleton />;
   if (card.connector !== null) return <ConnectorFavicon name={connector?.name ?? card.connector} url={connector?.url ?? ''} size={MARK} />;
   return <Icon name="hand" size={MARK} color={palette.text} />;
 }
@@ -54,7 +65,7 @@ function promptAccount(approval: Approval): { station: string; account: string }
   return { station: prompt?.station ?? '', account: prompt?.account ?? '' };
 }
 
-function useOthers(approval: Approval, context: ApprovalContext): string | null {
+function useOthers(approval: Approval, context: ApprovalContext): Line {
   const { station, account } = promptAccount(approval);
   const approvers = accountRow(context.groups, station, account)?.approvers ?? [];
   const enabled = approvers.length > 0 && context.agentId !== '';
@@ -63,7 +74,8 @@ function useOthers(approval: Approval, context: ApprovalContext): string | null 
     staleTime: CARDS_STALE_MS,
     retry: false,
   });
-  if (!enabled || cards.isPending) return null;
+  if (!enabled) return null;
+  if (cards.isPending) return pendingLine(othersLine(approvers, approvers.map((id) => ({ id, name: id }))));
   return othersLine(approvers, cards.data ?? []);
 }
 
@@ -180,18 +192,18 @@ function Details({ id, details }: { id: string; details: Selection }): ReactNode
   );
 }
 
-function Title({ title }: { title: string | undefined }): ReactNode {
-  if (title === undefined) return <SkeletonLine width={TITLE_WIDTH} />;
+function Title({ title, sample }: { title: string | undefined; sample: string }): ReactNode {
+  if (title === undefined) return <SkeletonText size="md" fontWeight="semibold" sample={sample} numberOfLines={TITLE_LINES} />;
   return (
-    <Text size="md" fontWeight="semibold" numberOfLines={2}>
+    <Text size="md" fontWeight="semibold" numberOfLines={TITLE_LINES}>
       {title}
     </Text>
   );
 }
 
-function Where({ where }: { where: string | null | undefined }): ReactNode {
-  if (where === undefined) return <SkeletonLine width={WHERE_WIDTH} />;
+function Where({ where }: { where: Line }): ReactNode {
   if (where === null) return null;
+  if (typeof where !== 'string') return <SkeletonText size="xs" sample={where.sample} numberOfLines={1} />;
   return (
     <Text size="xs" color="secondary" numberOfLines={1}>
       {where}
@@ -199,19 +211,43 @@ function Where({ where }: { where: string | null | undefined }): ReactNode {
   );
 }
 
-function Note({ note }: { note: string | undefined }): ReactNode {
+function Note({ note }: { note: string | Pending }): ReactNode {
   if (note === '') return null;
   return (
     <Column margin={{ top: 20 }}>
-      {note === undefined ? (
-        <SkeletonLine width={NOTE_WIDTH} />
-      ) : (
+      {typeof note === 'string' ? (
         <Text size="xs" color="secondary">
           {note}
         </Text>
+      ) : (
+        <SkeletonText size="xs" sample={note.sample} />
       )}
     </Column>
   );
+}
+
+const contextPending = (card: Card, named: NamedConnector | null | undefined, context: ApprovalContext): boolean =>
+  (card.connector !== null && named === undefined) || (card.station !== null && context.pending === true);
+
+const lineText = (line: Line): string | null => (line === null || typeof line === 'string' ? line : line.sample);
+
+const isPending = (line: Line): line is Pending => line !== null && typeof line !== 'string';
+
+function ruleOf(card: Card, tool: string, context: ApprovalContext, named: NamedConnector | null | undefined): Line {
+  const rule = ruleLine(card, tool, context.groups, context.tools, named);
+  if (!contextPending(card, named, context)) return rule;
+  return card.station === null ? pendingLine(rule) : { sample: `${stationLabel(card.station)} asks first.` };
+}
+
+function noteOf(parts: Line[]): string | Pending {
+  const text = parts.map(lineText).filter((part) => part !== null).join(' ');
+  return parts.some(isPending) ? { sample: text } : text;
+}
+
+function usePlaceLines(approval: Approval, card: Card, named: NamedConnector | null | undefined, context: ApprovalContext): { where: Line; note: string | Pending } {
+  const others = useOthers(approval, context);
+  const where = contextPending(card, named, context) ? pendingLine(approvalWhere(card, [], null)) : approvalWhere(card, context.groups, named);
+  return { where, note: noteOf([ruleOf(card, approval.tool, context, named), others]) };
 }
 
 export function ApprovalCardView({ approval, context, details, decide, connector }: ApprovalCardProps): ReactNode {
@@ -221,17 +257,14 @@ export function ApprovalCardView({ approval, context, details, decide, connector
   const card = approvalCard(approval);
   const named = useNamedConnector(card.connector, connector);
   const title = useApprovalTitle(approval, card, named);
-  const others = useOthers(approval, context);
-  const naming = card.connector !== null && named === undefined;
-  const where = naming ? undefined : approvalWhere(card, context.groups, named);
-  const note = naming ? undefined : [ruleLine(card, approval.tool, context.groups, context.tools, named), others].filter((part) => part !== null).join(' ');
+  const { where, note } = usePlaceLines(approval, card, named, context);
   const rows = approval.requestedBy === null ? card.fields : [{ label: 'Asked by', value: approval.requestedBy }, ...card.fields];
   return (
     <Column surface="raised" radius={16} padding={narrow ? 20 : 24} accessibilityLabel={title === undefined ? 'Approval' : `Approval: ${title}`}>
       <Row align="start" gap={12}>
         <ApprovalMark card={card} connector={named} />
         <Column weight={1} minWidth={0} gap={2}>
-          <Title title={title} />
+          <Title title={title} sample={card.title} />
           <Where where={where} />
         </Column>
         <Text size="xs" color="secondary" numberOfLines={1}>

@@ -52,7 +52,7 @@ interface PageProps {
 function OrganizationRoot(): ReactNode {
   const admin = activeAccount()?.role === 'admin';
   return (
-    <TabRoot title="Organization" action={admin ? <InviteButton compact /> : undefined}>
+    <TabRoot title="Organization" action={admin ? <InviteButton /> : undefined}>
       <Groups>
         <OrganizationGroups />
       </Groups>

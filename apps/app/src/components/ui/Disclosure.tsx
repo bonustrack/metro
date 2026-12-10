@@ -5,12 +5,21 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { allSides } from './edges.js';
 import { LogBlock } from './LogBlock.js';
+import { SkeletonText, type SkeletonWidth } from './Skeleton.js';
 
-export function Disclosure({ summary, body, danger = false }: { summary: string; body: string; danger?: boolean }): ReactNode {
+function DisclosureFrame({ children }: { children: ReactNode }): ReactNode {
   const palette = useKitPalette();
-  const [open, setOpen] = useState(false);
   return (
     <Column radius={8} border={allSides(palette.border)} padding={{ x: 10, y: 6 }} gap={8}>
+      {children}
+    </Column>
+  );
+}
+
+export function Disclosure({ summary, body, danger = false }: { summary: string; body: string; danger?: boolean }): ReactNode {
+  const [open, setOpen] = useState(false);
+  return (
+    <DisclosureFrame>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
@@ -23,6 +32,14 @@ export function Disclosure({ summary, body, danger = false }: { summary: string;
         </Text>
       </Pressable>
       {open ? <LogBlock text={body} maxHeight={320} /> : null}
-    </Column>
+    </DisclosureFrame>
+  );
+}
+
+export function DisclosureSkeleton({ width }: { width: SkeletonWidth }): ReactNode {
+  return (
+    <DisclosureFrame>
+      <SkeletonText size="md" width={width} />
+    </DisclosureFrame>
   );
 }

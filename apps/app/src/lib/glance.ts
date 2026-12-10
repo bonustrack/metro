@@ -92,7 +92,9 @@ export function versionGlance(version: string | null | undefined, latest: string
   return { subtitle: behind ? `Update to ${shortVersion(latest)}` : 'Up to date', value: shortVersion(version) };
 }
 
+export const UPTIME_CAPTION = 'Since the last restart';
+
 export function uptimeGlance(machine: Machine | undefined): Glance | undefined {
   if (machine === undefined) return undefined;
-  return { subtitle: 'Since the last restart', value: uptimeWords(machine.uptimeSeconds) };
+  return { subtitle: UPTIME_CAPTION, value: uptimeWords(machine.uptimeSeconds) };
 }

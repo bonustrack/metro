@@ -9,9 +9,9 @@ import { currentOrganization } from '@metro-labs/client/auth/org-route';
 import { Icon } from '../Icon.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Rows } from '../ui/Group.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
+import { Skeleton } from '../ui/Skeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
-import { ActivityRow } from './ActivityRow.js';
+import { ActivityRow, ActivityRowSkeletons } from './ActivityRow.js';
 import { useActivityFeed, useFreshIds, type ActivityFeedView, type CallFilter } from '../../lib/activity-feed.js';
 import { emptyCalls } from '../../lib/call-stats.js';
 import { scrollPageToTop } from '../../lib/page-scroll.js';
@@ -24,6 +24,8 @@ const styles = StyleSheet.create({
   notice: { height: 0, alignSelf: 'stretch', zIndex: 3 },
   floating: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center', pointerEvents: 'box-none' },
 });
+
+const ROWS_PENDING = 10;
 
 const STICKY_NOTICE = webOnly({ position: 'sticky', top: 16 });
 const NOTICE = StyleSheet.flatten([styles.notice, STICKY_NOTICE]);
@@ -75,10 +77,21 @@ function Calls({ feed, servers, fixed, empty }: { feed: ActivityFeedView; server
   );
 }
 
+function FeedSkeleton({ showAgent }: { showAgent: boolean }): ReactNode {
+  const technical = useTechnicalDetails();
+  return (
+    <Skeleton>
+      <Rows>
+        <ActivityRowSkeletons rows={ROWS_PENDING} showAgent={showAgent} technical={technical} />
+      </Rows>
+    </Skeleton>
+  );
+}
+
 function Feed({ filter, servers, fixed }: { filter: CallFilter; servers: Server[]; fixed: boolean }): ReactNode {
   const feed = useActivityFeed(filter);
   if (feed.error !== null) return <ErrorState title="Could not read the activity" text={feed.error} onRetry={feed.retry} />;
-  if (!feed.loaded) return <RowsSkeleton rows={5} />;
+  if (!feed.loaded) return <FeedSkeleton showAgent={!fixed} />;
   return (
     <Column>
       <NewCalls count={feed.waiting} />

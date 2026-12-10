@@ -6,6 +6,7 @@ import { useKitPalette, type KitPalette } from '@stage-labs/kit/react-native/the
 import { AgentAvatar } from '../AgentAvatar.js';
 import { Icon, type IconName } from '../Icon.js';
 import { markRadius, OrgPicture } from '../ui/OrgMark.js';
+import { SkeletonBlock, SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import type { AgentState } from '../../lib/admin-agents.js';
 import type { UserState } from '../../lib/admin-people.js';
@@ -32,14 +33,34 @@ export const AGENT_DOT: Record<AgentState, DotColor> = { online: 'success', offl
 
 export const USER_DOT: Record<UserState, DotColor> = { approved: 'success', waitlist: 'white', rejected: 'danger', none: 'grey' };
 
-export function DotWord({ color, word, danger = false }: { color: DotColor; word: string; danger?: boolean }): ReactNode {
+export function DotSkeleton(): ReactNode {
+  return <SkeletonBlock width={DOT} height={DOT} radius={DOT / 2} />;
+}
+
+function DotWordFrame({ dot, children }: { dot: ReactNode; children: ReactNode }): ReactNode {
   return (
     <Row align="center" gap={8} minWidth={0}>
-      <Dot color={color} />
+      {dot}
+      {children}
+    </Row>
+  );
+}
+
+export function DotWord({ color, word, danger = false }: { color: DotColor; word: string; danger?: boolean }): ReactNode {
+  return (
+    <DotWordFrame dot={<Dot color={color} />}>
       <Text size="xs" color={danger ? 'danger' : undefined} numberOfLines={1} style={SHRINK}>
         {word}
       </Text>
-    </Row>
+    </DotWordFrame>
+  );
+}
+
+export function DotWordSkeleton({ width }: { width: SkeletonWidth }): ReactNode {
+  return (
+    <DotWordFrame dot={<DotSkeleton />}>
+      <SkeletonText size="xs" width={width} />
+    </DotWordFrame>
   );
 }
 

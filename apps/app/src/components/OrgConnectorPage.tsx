@@ -1,30 +1,31 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
-import { completeOrgConnectorSignIn, orgConnectorReturnWaiting, setOrgConnectorPolicy, takeOrgConnectorReturn, type OrgConnector } from '@metro-labs/client/api/org-connectors';
+import { completeOrgConnectorSignIn, orgConnectorReturnWaiting, setOrgConnectorPolicy, takeOrgConnectorReturn, type OrgConnector, type OrgConnectors } from '@metro-labs/client/api/org-connectors';
+import { activeAccount } from '@metro-labs/client/auth/account';
 import type { ToolPolicy } from '@metro-labs/client/api/policy';
-import { isRemote, serverLabel } from '@metro-labs/client/api/servers';
+import { isRemote, serverLabel, type Server } from '@metro-labs/client/api/servers';
 import { routeHash } from '@metro-labs/client/route';
 import type { ConnectorTab } from '@metro-labs/client/selection';
-import { AgentFace } from './connectors/AgentFace.js';
-import { AgentRules, ResetRules, agentSubtitle } from './connectors/AgentRules.js';
+import { AgentFace, AgentFaceSkeleton } from './connectors/AgentFace.js';
+import { AgentRules, AgentSubtitleSkeleton, ResetRules, ResetRulesSkeleton, RulesSkeleton, agentSubtitle } from './connectors/AgentRules.js';
 import { useAgentBox } from './connectors/ConnectorEvents.js';
-import { useAddAgent, ConnectorAgents } from './connectors/ConnectorAgents.js';
+import { useAddAgent, ConnectorAgents, ConnectorAgentsSkeleton } from './connectors/ConnectorAgents.js';
 import { ConnectButton } from './connectors/ConnectButton.js';
-import { ConnectorHeader, type ConnectorTabId } from './connectors/ConnectorHeader.js';
+import { ConnectorHeader, ConnectorHeaderSkeleton, type ConnectorTabId } from './connectors/ConnectorHeader.js';
 import { ConnectorMenu } from './connectors/ConnectorMenu.js';
-import { ConnectorSummary } from './connectors/ConnectorSummary.js';
-import { ConnectorSettings } from './connectors/ConnectorSettings.js';
-import { ToolExplorer, type NamedPolicy } from './connectors/ToolExplorer.js';
-import { People } from './people/People.js';
+import { ConnectorSummary, ConnectorSummarySkeleton } from './connectors/ConnectorSummary.js';
+import { ButtonSkeleton, ConnectorSettings, ConnectorSettingsSkeleton } from './connectors/ConnectorSettings.js';
+import { ToolExplorer, ToolExplorerSkeleton, type NamedPolicy } from './connectors/ToolExplorer.js';
+import { People, PeopleSkeleton } from './people/People.js';
 import { ErrorState } from './ui/ErrorState.js';
 import { Groups } from './ui/Group.js';
-import { PageHeader } from './ui/PageHeader.js';
+import { PageHeader, PageTitleSkeleton, type Crumb } from './ui/PageHeader.js';
 import { RoundButton } from './ui/RoundButton.js';
-import { RowsSkeleton } from './ui/RowsSkeleton.js';
+import { SkeletonBlock } from './ui/Skeleton.js';
 import { StateBlock } from './ui/StateBlock.js';
-import { AVATAR_SIZE } from './ui/sizes.js';
+import { AVATAR_SIZE, ROUND_BUTTON_SIZE } from './ui/sizes.js';
 import { useAgentRows } from '../lib/agent-rows.js';
 import { initialOrgConnectorReturnWaiting, takeInitialOrgConnectorReturn } from '../lib/location.js';
 import { logError } from '../lib/log.js';
@@ -39,7 +40,16 @@ interface Outcome {
   error: string | null;
 }
 
+const NAME = 'Connector';
+const AGENT = 'Agent';
+const NAME_CRUMB_PENDING = 64;
+const AGENT_CRUMB_PENDING = 40;
+const AGENT_PENDING = 64;
+const CONNECTED = 'Connected';
+
 const returnWaiting = (): boolean => initialOrgConnectorReturnWaiting() || orgConnectorReturnWaiting();
+
+const sessionAdmin = (): boolean => activeAccount()?.role === 'admin';
 
 function useSignInReturn(onDone: () => Promise<void>): Outcome {
   const [outcome, setOutcome] = useState<Outcome>(() => ({ busy: returnWaiting(), note: null, error: null }));
@@ -68,13 +78,74 @@ function useSignInReturn(onDone: () => Promise<void>): Outcome {
   return outcome;
 }
 
-function Finishing(): ReactNode {
+interface ActionShape {
+  add: boolean;
+  connect: boolean;
+}
+
+function RoundSkeleton(): ReactNode {
+  return <SkeletonBlock width={ROUND_BUTTON_SIZE} height={ROUND_BUTTON_SIZE} radius={ROUND_BUTTON_SIZE / 2} />;
+}
+
+function ActionSkeleton({ add, connect }: ActionShape): ReactNode {
+  return (
+    <>
+      {add ? <RoundSkeleton /> : null}
+      {connect ? <ButtonSkeleton label={CONNECTED} /> : null}
+      <RoundSkeleton />
+    </>
+  );
+}
+
+function returnShape(tab: ConnectorTabId, connector: OrgConnector | undefined, admin: boolean): ActionShape {
+  return { add: admin && tab === 'agents', connect: admin && (connector?.auth ?? 'oauth') === 'oauth' };
+}
+
+interface TabSkeletonProps {
+  tab: ConnectorTabId;
+  connector: OrgConnector | undefined;
+  admin: boolean;
+}
+
+function TabSkeleton({ tab, connector, admin }: TabSkeletonProps): ReactNode {
+  if (tab === 'agents')
+    return (
+      <>
+        <ConnectorAgentsSkeleton connector={connector} />
+        {admin ? <PeopleSkeleton kind="connector" /> : null}
+      </>
+    );
+  if (tab === 'settings') return <ConnectorSettingsSkeleton connector={connector} admin={admin} />;
+  return <ToolExplorerSkeleton editable={admin} scope={connector === undefined ? undefined : { policy: connector.policy }} />;
+}
+
+interface TabbedSkeletonProps {
+  id: string;
+  tab: ConnectorTabId | undefined;
+  action: ActionShape;
+  admin: boolean;
+  connector?: OrgConnector | undefined;
+  note?: ReactNode;
+}
+
+function TabbedSkeleton({ id, tab = 'tools', action, connector, admin, note }: TabbedSkeletonProps): ReactNode {
   return (
     <Groups>
-      <Text size="md" color="secondary">Finishing the sign-in…</Text>
-      <RowsSkeleton rows={6} />
+      <ConnectorHeaderSkeleton id={id} tab={tab} action={<ActionSkeleton {...action} />} connector={connector} />
+      {note}
+      <TabSkeleton tab={tab} connector={connector} admin={admin} />
     </Groups>
   );
+}
+
+const afterSignIn = (row: OrgConnector): OrgConnector => (row.auth === 'oauth' ? { ...row, signIn: 'connected' } : row);
+
+function Finishing({ id, tab = 'tools', known }: { id: string; tab: ConnectorTabId | undefined; known: OrgConnectors | undefined }): ReactNode {
+  const listed = known?.connectors.find((row) => row.id === id);
+  const connector = listed === undefined ? undefined : afterSignIn(listed);
+  const admin = known?.admin ?? sessionAdmin();
+  const note = <Text size="md" color="secondary">Finishing the sign-in…</Text>;
+  return <TabbedSkeleton id={id} tab={tab} action={returnShape(tab, connector, admin)} connector={connector} admin={admin} note={note} />;
 }
 
 function Notes({ outcome }: { outcome: Outcome }): ReactNode {
@@ -120,25 +191,86 @@ function TabbedPage({ connector, admin, tab = 'tools', outcome }: { connector: O
   );
 }
 
-function AgentPage({ connector, agentId, admin }: { connector: OrgConnector; agentId: string; admin: boolean }): ReactNode {
-  const server = useServersQuery().data?.find((row) => row.id === agentId);
-  const [row] = useAgentRows(server === undefined ? [] : [server]);
-  const remote = server !== undefined && isRemote(server);
-  const box = useAgentBox(server?.host, remote);
-  const name = server === undefined ? 'This agent' : serverLabel(server);
-  const crumbs = [
-    { label: 'Connectors', href: routeHash({ kind: 'org-connectors' }) },
-    { label: connector.name, href: routeHash({ kind: 'org-connector', id: connector.id, tab: 'agents' }) },
-    { label: name },
-  ];
+const openAccess = (id: string): void => {
+  go({ kind: 'org-connector', id, tab: 'agents' });
+};
+
+function agentCrumbs(id: string, connector: Crumb, agent: Crumb): Crumb[] {
+  return [{ label: 'Connectors', href: routeHash({ kind: 'org-connectors' }) }, { ...connector, href: routeHash({ kind: 'org-connector', id, tab: 'agents' }) }, agent];
+}
+
+interface AgentSkeletonProps {
+  id: string;
+  agentId: string;
+  admin: boolean;
+  connector?: OrgConnector | undefined;
+}
+
+function AgentHeadSkeleton({ id, agentId, admin, connector }: AgentSkeletonProps): ReactNode {
+  const crumb: Crumb = connector === undefined ? { label: NAME, pending: NAME_CRUMB_PENDING } : { label: connector.name };
+  const held = connector === undefined || connector.agents.some((agent) => agent.id === agentId);
+  const reset = admin ? <ResetRulesSkeleton connector={connector} agentId={agentId} /> : undefined;
+  return (
+    <Column>
+      <PageHeader crumbs={agentCrumbs(id, crumb, { label: AGENT, pending: AGENT_CRUMB_PENDING })} title={<PageTitleSkeleton width={AGENT_PENDING} />}
+        subtitle={<AgentSubtitleSkeleton connector={connector ?? { name: NAME }} name={AGENT} />} leading={<AgentFaceSkeleton size={AVATAR_SIZE.header} />} action={reset} />
+      <ConnectorSummarySkeleton held={held} />
+    </Column>
+  );
+}
+
+function AgentPageSkeleton({ id, agentId, admin }: AgentSkeletonProps): ReactNode {
   return (
     <Groups>
-      <Column>
-        <PageHeader crumbs={crumbs} title={name} subtitle={agentSubtitle(connector, name)} leading={server === undefined ? undefined : <AgentFace server={server} dot={row?.line.dot ?? null} size={AVATAR_SIZE.header} />}
-          action={admin ? <ResetRules connector={connector} agentId={agentId} /> : undefined} />
-        <ConnectorSummary connector={connector} agentId={agentId} name={name} remote={remote} />
-      </Column>
-      <AgentRules connector={connector} agentId={agentId} name={name} admin={admin} box={box} onRemoved={() => { go({ kind: 'org-connector', id: connector.id, tab: 'agents' }); }} />
+      <AgentHeadSkeleton id={id} agentId={agentId} admin={admin} />
+      <RulesSkeleton admin={admin} />
+    </Groups>
+  );
+}
+
+interface HeadProps {
+  connector: OrgConnector;
+  agentId: string;
+  admin: boolean;
+  server: Server;
+  remote: boolean;
+}
+
+function AgentHead({ connector, agentId, admin, server, remote }: HeadProps): ReactNode {
+  const [row] = useAgentRows([server]);
+  const name = serverLabel(server);
+  return (
+    <Column>
+      <PageHeader crumbs={agentCrumbs(connector.id, { label: connector.name }, { label: name })} title={name} subtitle={agentSubtitle(connector, name)}
+        leading={<AgentFace server={server} dot={row?.line.dot ?? null} size={AVATAR_SIZE.header} />} action={admin ? <ResetRules connector={connector} agentId={agentId} /> : undefined} />
+      <ConnectorSummary connector={connector} agentId={agentId} name={name} remote={remote} />
+    </Column>
+  );
+}
+
+const listing = (servers: UseQueryResult<Server[]>): boolean => servers.error === null && (servers.data === undefined || (servers.isStale && !servers.isFetchedAfterMount));
+
+function NoAgent({ connector, servers }: { connector: OrgConnector; servers: UseQueryResult<Server[]> }): ReactNode {
+  if (servers.error !== null) return <ErrorState title="Could not load this agent" text={queryError(servers.error, 'Metro did not answer.')} onRetry={servers.refetch} />;
+  return <StateBlock icon="robot" title="This agent is gone" text="It is not in this organization any more." action={{ label: `Back to ${connector.name}`, onPress: () => { openAccess(connector.id); } }} />;
+}
+
+interface AgentPageProps {
+  connector: OrgConnector;
+  agentId: string;
+  admin: boolean;
+}
+
+function AgentPage({ connector, agentId, admin }: AgentPageProps): ReactNode {
+  const servers = useServersQuery();
+  const server = servers.data?.find((row) => row.id === agentId);
+  const remote = server !== undefined && isRemote(server);
+  const box = useAgentBox(server?.host, remote);
+  if (server === undefined && !listing(servers)) return <NoAgent connector={connector} servers={servers} />;
+  return (
+    <Groups>
+      {server === undefined ? <AgentHeadSkeleton id={connector.id} agentId={agentId} admin={admin} connector={connector} /> : <AgentHead connector={connector} agentId={agentId} admin={admin} server={server} remote={remote} />}
+      <AgentRules connector={connector} agentId={agentId} name={server === undefined ? null : serverLabel(server)} admin={admin} box={box} onRemoved={() => { openAccess(connector.id); }} />
     </Groups>
   );
 }
@@ -147,6 +279,12 @@ interface PageProps {
   id: string;
   tab?: ConnectorTab;
   agent?: string;
+}
+
+function PageSkeleton({ id, tab, agent }: PageProps): ReactNode {
+  const admin = sessionAdmin();
+  if (agent !== undefined) return <AgentPageSkeleton id={id} agentId={agent} admin={admin} />;
+  return <TabbedSkeleton id={id} tab={tab} action={{ add: admin && tab === 'agents', connect: false }} admin={admin} />;
 }
 
 function Missing({ error }: { error: string | null }): ReactNode {
@@ -160,10 +298,10 @@ function Body({ id, tab, agent }: PageProps): ReactNode {
   const reload = useCallback(() => refreshOrgConnectors(client), [client]);
   const outcome = useSignInReturn(reload);
   const connector = data?.connectors.find((c) => c.id === id);
-  useDocumentTitle(connector?.name ?? 'Connector');
+  useDocumentTitle(connector?.name ?? NAME);
   if (data === undefined && error !== null) return <ErrorState title="Could not load this connector" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />;
-  if (outcome.busy) return <Finishing />;
-  if (data === undefined) return <RowsSkeleton rows={6} />;
+  if (outcome.busy) return <Finishing id={id} tab={tab} known={data} />;
+  if (data === undefined) return <PageSkeleton id={id} tab={tab} agent={agent} />;
   if (connector === undefined) return <Missing error={outcome.error} />;
   if (agent !== undefined) return <AgentPage connector={connector} agentId={agent} admin={data.admin} />;
   return <TabbedPage connector={connector} admin={data.admin} tab={tab} outcome={outcome} />;

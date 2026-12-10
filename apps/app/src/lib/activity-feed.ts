@@ -9,7 +9,7 @@ import { usePageAtTop } from './page-scroll.js';
 import { useSharedPoll } from './shared-poll.js';
 
 const LIVE_POLL_MS = 3_000;
-const LATEST_SHOWN = 10;
+export const LATEST_SHOWN = 10;
 
 export interface ActivityFeedView {
   calls: ActivityCall[];

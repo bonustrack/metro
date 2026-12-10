@@ -1,15 +1,14 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { offeredStations, type AttachResult } from '@metro-labs/client/api/attach';
+import { offeredStations, supportedStation, type AttachResult } from '@metro-labs/client/api/attach';
 import { agentsUrl } from '@metro-labs/client/api/client';
 import { routeHash } from '@metro-labs/client/route';
 import { AttachedAccount } from './AttachedAccount.js';
 import { AttachSession } from './AttachSession.js';
-import { StationForm } from './StationForm.js';
-import { StationPicker } from './StationPicker.js';
+import { StationForm, StationFormSkeleton } from './StationForm.js';
+import { StationPicker, StationPickerSkeleton } from './StationPicker.js';
 import { ErrorState } from './ui/ErrorState.js';
 import { FocusFrame, FocusIntro, type FocusStep } from './ui/FocusFrame.js';
-import { RowsSkeleton } from './ui/RowsSkeleton.js';
 import { StateBlock } from './ui/StateBlock.js';
 import { useAgentName } from '../lib/agent-hooks.js';
 import { go } from '../lib/nav.js';
@@ -30,6 +29,8 @@ function orderStations(attachable: string[]): string[] {
   return offeredStations(attachable).sort((a, b) => rank(a) - rank(b));
 }
 
+const routedStation = (station: string | undefined): string | null => (station !== undefined && supportedStation(station) ? station : null);
+
 interface FlowProps {
   project: string;
   agentId: string;
@@ -37,13 +38,17 @@ interface FlowProps {
   station: string | null;
 }
 
-function Picker({ project, known }: { project: string; known: string[] }): ReactNode {
+function PickerIntro(): ReactNode {
   const name = useAgentName();
+  return <FocusIntro title={`Where should ${name} be reachable?`} text="Pick a channel. Next, you sign in or paste its details." />;
+}
+
+function Picker({ project, known }: { project: string; known: string[] }): ReactNode {
   if (known.length === 0)
     return <StateBlock icon="chat" title="No channel to connect" text="This Metro offers no channel you can connect." action={{ label: 'Back to Channels', onPress: () => { go({ kind: 'chats', project }); } }} />;
   return (
     <>
-      <FocusIntro title={`Where should ${name} be reachable?`} text="Pick a channel. Next, you sign in or paste its details." />
+      <PickerIntro />
       <StationPicker stations={known} hrefOf={(station) => routeHash({ kind: 'add-chat', project, station })} />
     </>
   );
@@ -85,22 +90,29 @@ function AddChatFlow({ project, agentId, attachable, station }: FlowProps): Reac
   );
 }
 
+function NotReady({ station, error, loading, retry }: { station: string | null; error: Error | null; loading: boolean; retry: () => unknown }): ReactNode {
+  if (error !== null) return <ErrorState title="Could not load the channels" text={queryError(error, 'The agent did not answer.')} onRetry={retry} />;
+  if (!loading) return <StateBlock spinner title="Getting ready" text="The agent shows here within seconds." />;
+  if (station !== null) return <StationFormSkeleton station={station} />;
+  return (
+    <>
+      <PickerIntro />
+      <StationPickerSkeleton />
+    </>
+  );
+}
+
 export function AddChatPage({ project, station }: { project: string; station?: string }): ReactNode {
   const { data, error, refetch } = useStationsQuery();
   const close = (): void => {
     go({ kind: 'chats', project });
   };
   const agent = data?.agent;
+  const routed = routedStation(station);
   if (data === undefined || agent === undefined || error !== null)
     return (
-      <FocusFrame title="Add channel" onClose={close} steps={STEPS} step="pick">
-        {error !== null ? (
-          <ErrorState title="Could not load the channels" text={queryError(error, 'The agent did not answer.')} onRetry={refetch} />
-        ) : data === undefined ? (
-          <RowsSkeleton rows={5} />
-        ) : (
-          <StateBlock spinner title="Getting ready" text="The agent shows here within seconds." />
-        )}
+      <FocusFrame title="Add channel" onClose={close} steps={STEPS} step={routed === null ? 'pick' : 'connect'}>
+        <NotReady station={routed} error={error} loading={data === undefined} retry={refetch} />
       </FocusFrame>
     );
   return <AddChatFlow key={`${agentsUrl()}/${agent.id}`} project={project} agentId={agent.id} attachable={data.attachable} station={station ?? null} />;

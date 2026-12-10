@@ -6,6 +6,7 @@ import type { MemoryNote } from '@metro-labs/client/api/agent-memory';
 import { DeleteMenu } from '../DeleteMenu.js';
 import { noteTitle } from '../memory-tree.js';
 import { NameModal } from '../NameModal.js';
+import { MenuSkeleton } from '../skills/SkillMark.js';
 import type { NoteEdit } from './note-edit.js';
 import { folderOf, movePathProblem } from '../../lib/agent-memory.js';
 import { placeCalls, placeTarget, placeWords, type MemoryPlace } from '../../lib/memory-place.js';
@@ -44,12 +45,33 @@ function MoveModal({ place, note, taken, open, onClose }: Omit<NoteActionsProps,
   );
 }
 
-function EditButtons({ edit }: { edit: NoteEdit }): ReactNode {
+function ActionRow({ children }: { children: ReactNode }): ReactNode {
   return (
     <Row gap={12} align="center">
+      {children}
+    </Row>
+  );
+}
+
+function EditButton({ onPress }: { onPress?: () => void }): ReactNode {
+  return <Button size="md" color="secondary" label="Edit" disabled={onPress === undefined} onPress={onPress} />;
+}
+
+function EditButtons({ edit }: { edit: NoteEdit }): ReactNode {
+  return (
+    <ActionRow>
       <Button size="md" color="secondary" label="Cancel" disabled={edit.busy} onPress={edit.cancel} />
       <Button size="md" color="primary" label={edit.busy ? 'Saving…' : 'Save'} loading={edit.busy} disabled={edit.busy || !edit.changed || edit.conflict} onPress={edit.save} />
-    </Row>
+    </ActionRow>
+  );
+}
+
+export function NoteActionsPending(): ReactNode {
+  return (
+    <ActionRow>
+      <EditButton />
+      <MenuSkeleton />
+    </ActionRow>
   );
 }
 
@@ -59,8 +81,8 @@ export function NoteActions({ place, note, taken, edit }: NoteActionsProps): Rea
   if (edit.editing) return <EditButtons edit={edit} />;
   const title = noteTitle(note.path);
   return (
-    <Row gap={12} align="center">
-      <Button size="md" color="secondary" label="Edit" onPress={edit.start} />
+    <ActionRow>
+      <EditButton onPress={edit.start} />
       <DeleteMenu
         label={`Actions for ${title}`}
         items={[{ label: 'Move', onSelect: () => { setMoving(true); } }]}
@@ -76,6 +98,6 @@ export function NoteActions({ place, note, taken, edit }: NoteActionsProps): Rea
         onDone={() => { go(placeTarget(place, folderOf(note.path))); }}
       />
       <MoveModal place={place} note={note} taken={taken} open={moving} onClose={() => { setMoving(false); }} />
-    </Row>
+    </ActionRow>
   );
 }

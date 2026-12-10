@@ -11,13 +11,14 @@ import { KebabMenu } from '../KebabMenu.js';
 import { Modal } from '../Modal.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group, Groups, Rows } from '../ui/Group.js';
-import { Item } from '../ui/Item.js';
-import { PageHeader } from '../ui/PageHeader.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
+import { PageHeader, PageTitleSkeleton } from '../ui/PageHeader.js';
 import { RoundButton } from '../ui/RoundButton.js';
-import { RowsSkeleton, SkeletonLine } from '../ui/RowsSkeleton.js';
+import { Skeleton, SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
+import { ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { useSectionCrumbs } from '../shell/section-crumbs.js';
-import { MemberFace } from './SubjectFace.js';
+import { FaceSkeleton, MemberFace } from './SubjectFace.js';
 import { RenameRoleModal, ROLES_MEMBER_NOTE } from './Roles.js';
 import { logError } from '../../lib/log.js';
 import { go } from '../../lib/nav.js';
@@ -27,7 +28,15 @@ import { useConnectorScope } from '../../lib/org-connector-queries.js';
 import { queryError, useOrganizationQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
-const TITLE_PENDING = 220;
+const ROLE_WORD = 'Role';
+const TITLE_PENDING = 120;
+const CRUMB_PENDING = 80;
+const SUBTITLE_PENDING = 64;
+const MEMBERS_PENDING = [
+  { title: 112, subtitle: 176 },
+  { title: 84, subtitle: 152 },
+  { title: 128, subtitle: 196 },
+] as const;
 const EVERYONE_TEXT = 'Every member of the organization is in it, always. It cannot be renamed, deleted or given members by hand.';
 
 interface Change {
@@ -100,15 +109,45 @@ interface LoadedProps {
 
 type Open = 'add' | 'rename' | null;
 
-const canEdit = (role: OrgRole): boolean => activeAccount()?.role === 'admin' && !isEveryone(role);
+const isAdmin = (): boolean => activeAccount()?.role === 'admin';
+
+const canEdit = (role: OrgRole): boolean => isAdmin() && !isEveryone(role);
+
+const RoundSkeleton = (): ReactNode => <SkeletonBlock width={ROUND_BUTTON_SIZE} height={ROUND_BUTTON_SIZE} radius={ROUND_BUTTON_SIZE / 2} />;
+
+function HeaderActions({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <Row align="center" gap={12}>
+      {children}
+    </Row>
+  );
+}
+
+function Head({ header, everyone }: { header: ReactNode; everyone: boolean }): ReactNode {
+  return (
+    <Column gap={12}>
+      {header}
+      {everyone ? <Text size="md" color="secondary">{EVERYONE_TEXT}</Text> : null}
+      {isAdmin() ? null : <Text size="md" color="secondary">{ROLES_MEMBER_NOTE}</Text>}
+    </Column>
+  );
+}
+
+function MembersFrame({ error, children }: { error?: string | null; children: ReactNode }): ReactNode {
+  return (
+    <Group label="Members" error={error}>
+      {children}
+    </Group>
+  );
+}
 
 function Header({ role, onOpen }: { role: OrgRole; onOpen: (open: Open) => void }): ReactNode {
   const crumbs = useSectionCrumbs('organization', role.name);
   const action = canEdit(role) ? (
-    <Row align="center" gap={12}>
+    <HeaderActions>
       <RoundButton label="Add a member" icon="plus" onPress={() => { onOpen('add'); }} />
       <RoleMenu role={role} onRename={() => { onOpen('rename'); }} />
-    </Row>
+    </HeaderActions>
   ) : undefined;
   return <PageHeader crumbs={crumbs} title={role.name} subtitle={isEveryone(role) ? EVERYONE_LINE : membersWords(role.members.length)} action={action} />;
 }
@@ -126,9 +165,9 @@ function Members({ role, members, onAdd }: { role: OrgRole; members: readonly Me
   if (rows.length === 0)
     return <StateBlock icon="users" title="No member yet" text={editable ? 'Add the members this role groups.' : 'An admin of the organization adds members to it.'} action={editable ? { label: 'Add a member', onPress: onAdd } : undefined} />;
   return (
-    <Group label="Members" error={change.error}>
+    <MembersFrame error={change.error}>
       {rows.map((member) => <MemberRow key={member.membershipId} role={role} member={member} change={change} editable={editable} />)}
-    </Group>
+    </MembersFrame>
   );
 }
 
@@ -137,11 +176,7 @@ function Loaded({ role, roles, members }: LoadedProps): ReactNode {
   const close = (): void => { setOpen(null); };
   return (
     <Groups>
-      <Column gap={12}>
-        <Header role={role} onOpen={setOpen} />
-        {isEveryone(role) ? <Text size="md" color="secondary">{EVERYONE_TEXT}</Text> : null}
-        {activeAccount()?.role === 'admin' ? null : <Text size="md" color="secondary">{ROLES_MEMBER_NOTE}</Text>}
-      </Column>
+      <Head header={<Header role={role} onOpen={setOpen} />} everyone={isEveryone(role)} />
       <Members role={role} members={members} onAdd={() => { setOpen('add'); }} />
       {open === 'add' ? <AddModal role={role} members={members} onClose={close} /> : null}
       {open === 'rename' ? <RenameRoleModal role={role} roles={roles} onClose={close} /> : null}
@@ -150,10 +185,23 @@ function Loaded({ role, roles, members }: LoadedProps): ReactNode {
 }
 
 function Pending(): ReactNode {
+  const admin = isAdmin();
+  const crumbs = useSectionCrumbs('organization', ROLE_WORD)?.map((crumb) => (crumb.href === undefined ? { ...crumb, pending: CRUMB_PENDING } : crumb));
+  const action = admin ? (
+    <HeaderActions>
+      <RoundSkeleton />
+      <RoundSkeleton />
+    </HeaderActions>
+  ) : undefined;
+  const header = <PageHeader crumbs={crumbs} title={<PageTitleSkeleton width={TITLE_PENDING} />} subtitle={<SkeletonText size="xs" width={SUBTITLE_PENDING} />} action={action} />;
   return (
     <Groups>
-      <PageHeader title={<SkeletonLine width={TITLE_PENDING} />} />
-      <RowsSkeleton rows={3} trailing={false} />
+      <Head header={header} everyone={false} />
+      <MembersFrame>
+        <Skeleton>
+          {MEMBERS_PENDING.map((row) => <ItemSkeleton key={row.title} title={row.title} subtitle={row.subtitle} leading={<FaceSkeleton />} trailing={admin ? <RoundSkeleton /> : undefined} />)}
+        </Skeleton>
+      </MembersFrame>
     </Groups>
   );
 }
@@ -166,7 +214,7 @@ function Body({ id }: { id: string }): ReactNode {
   const roles = useRolesQuery();
   const organization = useOrganizationQuery();
   const role = roles.data?.find((one) => one.id === id);
-  useDocumentTitle(role?.name ?? 'Role');
+  useDocumentTitle(role?.name ?? ROLE_WORD);
   const failed = [roles, organization].find((query) => query.data === undefined && query.error !== null);
   if (failed !== undefined) return <ErrorState title="Could not load this role" text={queryError(failed.error, 'Metro did not answer.')} onRetry={() => failed.refetch()} />;
   if (roles.data === undefined || organization.data === undefined) return <Pending />;

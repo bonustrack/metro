@@ -4,6 +4,7 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { SkeletonText, type SkeletonWidth } from './Skeleton.js';
 import { FACTS_WIDTH, READABLE_WIDTH, WIDE_WIDTH } from './sizes.js';
 import { RouteLink } from '../RouteLink.js';
 import { useIsNarrow } from '../../lib/media.js';
@@ -65,7 +66,15 @@ interface FactProps {
 
 const factStyles = StyleSheet.create({ fact: { gap: 3, paddingVertical: 16 } });
 
-export function Fact({ label, value, valueTone, detail, href, last = false }: FactProps): ReactNode {
+interface FactFrameProps {
+  label: string;
+  linkLabel: string;
+  href: string | undefined;
+  last: boolean;
+  children: ReactNode;
+}
+
+function FactFrame({ label, linkLabel, href, last, children }: FactFrameProps): ReactNode {
   const palette = useKitPalette();
   const frame = StyleSheet.flatten([factStyles.fact, last ? null : { borderBottomWidth: 1, borderBottomColor: palette.border }]);
   const body = (
@@ -73,20 +82,57 @@ export function Fact({ label, value, valueTone, detail, href, last = false }: Fa
       <Text size="xs" color="secondary" numberOfLines={1}>
         {label}
       </Text>
-      <Text size="md" color={valueTone} numberOfLines={2}>
-        {value}
-      </Text>
-      {detail === undefined ? null : (
-        <Text size="xs" color="secondary" numberOfLines={2}>
-          {detail}
-        </Text>
-      )}
+      {children}
     </>
   );
   if (href === undefined) return <View style={frame}>{body}</View>;
   return (
-    <RouteLink to={href} label={`${label}: ${value}`} style={frame}>
+    <RouteLink to={href} label={linkLabel} style={frame}>
       {body}
     </RouteLink>
+  );
+}
+
+export function Fact({ label, value, valueTone, detail, href, last = false }: FactProps): ReactNode {
+  return (
+    <FactFrame label={label} linkLabel={`${label}: ${value}`} href={href} last={last}>
+      <Text size="md" color={valueTone} numberOfLines={2}>
+        {value}
+      </Text>
+      {detail === undefined ? null : <FactDetail text={detail} />}
+    </FactFrame>
+  );
+}
+
+interface FactSkeletonProps {
+  label: string;
+  value: SkeletonWidth;
+  detail?: SkeletonWidth | readonly SkeletonWidth[];
+  detailSample?: string;
+  detailText?: string;
+  href?: string;
+  last?: boolean;
+}
+
+function FactDetail({ text }: { text: string }): ReactNode {
+  return (
+    <Text size="xs" color="secondary" numberOfLines={2}>
+      {text}
+    </Text>
+  );
+}
+
+function DetailSkeleton({ detail, detailSample, detailText }: Pick<FactSkeletonProps, 'detail' | 'detailSample' | 'detailText'>): ReactNode {
+  if (detailText !== undefined) return <FactDetail text={detailText} />;
+  if (detailSample !== undefined) return <SkeletonText size="xs" sample={detailSample} numberOfLines={2} />;
+  return detail === undefined ? null : <SkeletonText size="xs" width={detail} />;
+}
+
+export function FactSkeleton({ label, value, detail, detailSample, detailText, href, last = false }: FactSkeletonProps): ReactNode {
+  return (
+    <FactFrame label={label} linkLabel={label} href={href} last={last}>
+      <SkeletonText size="md" width={value} />
+      <DetailSkeleton detail={detail} detailSample={detailSample} detailText={detailText} />
+    </FactFrame>
   );
 }

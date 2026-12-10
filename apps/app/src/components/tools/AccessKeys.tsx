@@ -5,13 +5,13 @@ import { createAgentKey, GATEWAY_URL, KEY_SCOPES, MCP_URL, revokeAgentKey, setAg
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { CopyBlock } from '../CopyBlock.js';
 import { ConfirmDialog, useConfirm } from '../DeleteMenu.js';
-import { CreateKeyModal, KeyItem, ScopePicker, ShownKey, type ShownSecret } from '../keys/KeyParts.js';
+import { CreateKeyModal, KeyItem, KeyItemSkeleton, ScopePicker, ShownKey, type ShownSecret } from '../keys/KeyParts.js';
 import { Modal, ModalText } from '../Modal.js';
 import { Actions } from '../ui/Actions.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group, Groups } from '../ui/Group.js';
 import { RoundButton } from '../ui/RoundButton.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
+import { Skeleton } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { AGENT_KEY_WORDS } from '../../lib/key-words.js';
 import { queryError } from '../../lib/queries.js';
@@ -19,6 +19,10 @@ import { refreshAgentKeys, useAgentKeysQuery } from '../../lib/remote-agents.js'
 import { useNow } from '../../lib/use-now.js';
 
 const NOTE = 'A key lets Claude Code, any MCP client or your own service use this agent\'s connectors, memory or models. Anyone with the key can use them, so keep it like a password.';
+const KEYS_PENDING = [
+  { title: 91, subtitle: 298 },
+  { title: 104, subtitle: 328 },
+] as const;
 
 function KeyRow({ agent, item, admin, now }: { agent: string; item: AgentKey; admin: boolean; now: number }): ReactNode {
   const client = useQueryClient();
@@ -81,7 +85,12 @@ function KeyList({ agent, admin, onCreate }: { agent: string; admin: boolean; on
   const { data, error, refetch } = useAgentKeysQuery(agent);
   const now = useNow(30_000);
   if (data === undefined && error !== null) return <ErrorState title="Could not read the access keys" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />;
-  if (data === undefined) return <RowsSkeleton rows={2} />;
+  if (data === undefined)
+    return (
+      <Skeleton>
+        {KEYS_PENDING.map((row) => <KeyItemSkeleton key={row.title} title={row.title} subtitle={row.subtitle} actions={admin} />)}
+      </Skeleton>
+    );
   if (data.length === 0)
     return (
       <StateBlock icon="key" title="No access keys yet" text={admin ? 'Create a key, then add it to Claude Code or any MCP client.' : 'An admin of the organization creates the keys.'}

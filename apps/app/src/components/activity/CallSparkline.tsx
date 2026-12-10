@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
 import { Circle, Path, Svg } from 'react-native-svg';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { SKELETON_RADIUS, SkeletonBlock } from '../ui/Skeleton.js';
 
 const WIDTH = 120;
 const HEIGHT = 32;
@@ -23,4 +24,8 @@ export function CallSparkline({ values, label }: { values: number[]; label: stri
       <Circle cx={WIDTH - PAD} cy={HEIGHT - PAD - (last / top) * (HEIGHT - 2 * PAD)} r={DOT} fill={palette.link} stroke={palette.bg} strokeWidth={2} />
     </Svg>
   );
+}
+
+export function CallSparklineSkeleton(): ReactNode {
+  return <SkeletonBlock width={WIDTH} height={HEIGHT} radius={SKELETON_RADIUS} />;
 }

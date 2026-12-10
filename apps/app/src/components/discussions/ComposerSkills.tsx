@@ -6,22 +6,23 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { fetchChatSkills, type SkillChoice, type SkillSource } from '@metro-labs/client/api/chat-skills';
-import { SkeletonBlock } from '../ui/RowsSkeleton.js';
+import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { caretIn, insertSkill, menuAction, menuView, MENU_ROWS, queryKey, scrollFor, skillQuery, type Caret, type MenuAction, type MenuView, type Span } from '../../lib/skill-menu.js';
 import { orgKey } from '../../lib/queries.js';
-import { WEB } from '../../lib/style.js';
+import { NO_SHRINK, WEB } from '../../lib/style.js';
 
 const ROW = DROPDOWN_MENU.lineHeight + 2 * DROPDOWN_MENU.itemPadY;
 const MENU_WIDTH = 480;
 const SKILLS_STALE_MS = 60_000;
 const FAILED = 'The skills of this agent could not be loaded.';
-const SHAPE = { name: 72, about: 180, height: 12 } as const;
+const PENDING_NAMES = [60, 44] as const;
 
 const styles = StyleSheet.create({
   menu: { position: 'absolute', left: 0, right: 0, bottom: '100%', marginBottom: 8, zIndex: 4 },
   list: { maxHeight: ROW * MENU_ROWS },
   name: { lineHeight: DROPDOWN_MENU.lineHeight, flexShrink: 0 },
   about: { lineHeight: DROPDOWN_MENU.lineHeight, flexShrink: 1, minWidth: 0 },
+  item: { paddingHorizontal: DROPDOWN_MENU.itemPadX, paddingVertical: DROPDOWN_MENU.itemPadY },
 });
 
 const MENU_BOX: ViewStyle = { width: '100%', maxWidth: MENU_WIDTH };
@@ -96,12 +97,28 @@ export function useSkillMenu(source: SkillSource | null, text: string, setText: 
   return { view, selection: placed, onSelection, onKey, pick };
 }
 
+function SkillLine({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <Row align="center" gap={10} height={DROPDOWN_MENU.lineHeight}>
+      {children}
+    </Row>
+  );
+}
+
 function Placeholder(): ReactNode {
   return (
-    <Row align="center" gap={10} height={ROW} padding={{ x: DROPDOWN_MENU.itemPadX }} accessibilityLabel="Loading">
-      <SkeletonBlock width={SHAPE.name} height={SHAPE.height} />
-      <SkeletonBlock width={SHAPE.about} height={SHAPE.height} />
-    </Row>
+    <Skeleton>
+      {PENDING_NAMES.map((name) => (
+        <View key={name} style={styles.item}>
+          <SkillLine>
+            <View style={NO_SHRINK}>
+              <SkeletonText size="sm" width={name} />
+            </View>
+            <SkeletonText size="sm" width="100%" />
+          </SkillLine>
+        </View>
+      ))}
+    </Skeleton>
   );
 }
 
@@ -117,10 +134,10 @@ function SkillRow({ skill, active, onPick }: { skill: SkillChoice; active: boole
   const palette = useKitPalette();
   return (
     <DropdownMenuItem label={`/${skill.name}`} highlighted={active} onPress={() => { onPick(skill.name); }}>
-      <Row align="center" gap={10} height={DROPDOWN_MENU.lineHeight}>
+      <SkillLine>
         <Text size="sm" color={palette.link} numberOfLines={1} style={styles.name}>{`/${skill.name}`}</Text>
         {skill.description === '' ? null : <Text size="sm" color="secondary" numberOfLines={1} style={styles.about}>{skill.description}</Text>}
-      </Row>
+      </SkillLine>
     </DropdownMenuItem>
   );
 }

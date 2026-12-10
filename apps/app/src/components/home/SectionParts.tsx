@@ -4,6 +4,7 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { RouteLink } from '../RouteLink.js';
+import { SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
 import type { NowDot } from '../../lib/right-now.js';
 
 const DOT = 8;
@@ -33,15 +34,39 @@ export function StatusDot({ tone }: { tone: NowDot }): ReactNode {
   );
 }
 
-export function Figure({ label, value, danger = false }: { label: string; value: string; danger?: boolean }): ReactNode {
+export function StatusDotSkeleton(): ReactNode {
+  return (
+    <View style={styles.box}>
+      <SkeletonBlock width={DOT} height={DOT} radius={DOT / 2} />
+    </View>
+  );
+}
+
+function FigureFrame({ label, children }: { label: string; children: ReactNode }): ReactNode {
   return (
     <Column gap={2}>
       <Text size="xs" color="secondary" numberOfLines={1}>
         {label}
       </Text>
+      {children}
+    </Column>
+  );
+}
+
+export function Figure({ label, value, danger = false }: { label: string; value: string; danger?: boolean }): ReactNode {
+  return (
+    <FigureFrame label={label}>
       <Text size="lg" fontWeight="semibold" color={danger ? 'danger' : undefined} numberOfLines={1}>
         {value}
       </Text>
-    </Column>
+    </FigureFrame>
+  );
+}
+
+export function FigureSkeleton({ label, value }: { label: string; value: number }): ReactNode {
+  return (
+    <FigureFrame label={label}>
+      <SkeletonText size="lg" fontWeight="semibold" width={value} />
+    </FigureFrame>
   );
 }

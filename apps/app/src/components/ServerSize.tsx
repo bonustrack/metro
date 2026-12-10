@@ -3,12 +3,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Spinner } from './Spinner.js';
 import { ErrorState } from './ui/ErrorState.js';
-import { RowsSkeleton } from './ui/RowsSkeleton.js';
+import { Skeleton, SkeletonBlock } from './ui/Skeleton.js';
 import { Dropdown } from './Dropdown.js';
 import { ConfirmModal } from './ConfirmModal.js';
 import { Group } from './ui/Group.js';
 import { Item } from './ui/Item.js';
-import { Control, Fact, NoteRow } from './settings/rows.js';
+import { Control, Fact, FactSkeleton, NoteRow } from './settings/rows.js';
 import { orgKey, queryError, useSizeQuery } from '../lib/queries.js';
 import { jobRunning, monthlyLabel, phaseText, resizeServer, sizeText, stateText, type ResizeJob, type ServerSize, type SizeView } from '@metro-labs/client/api/size';
 import { activeAccount } from '@metro-labs/client/auth/account';
@@ -23,6 +23,14 @@ const NO_OTHER = 'AWS offers no other size of this kind in this region.';
 const MEMBER_NOTE = 'Only an admin of the organization can change the size.';
 const STOPPED_NOTE = 'The server is stopped in AWS, so your agent does not answer.';
 const WAIT_NOTE = 'AWS is moving the server between states. Wait until it runs.';
+const CURRENT = 'Current';
+const IN_AWS = 'In AWS';
+const REGION = 'Region';
+const CURRENT_PENDING = 367;
+const STATE_PENDING = 59;
+const REGION_PENDING = 209;
+const PICK_WIDTH = 113;
+const PICK_HEIGHT = 32;
 
 interface Resize {
   busy: boolean;
@@ -141,9 +149,9 @@ function ResizableSize({ serverId, view }: { serverId: string; view: Resizable }
   };
   return (
     <Group label={TITLE}>
-      <Fact label="Current" value={sizeText(view.current)} />
-      <Fact label="In AWS" value={stateText(view.state)} />
-      {view.region === '' ? null : <Fact label="Region" value={regionLabel(view.region)} />}
+      <Fact label={CURRENT} value={sizeText(view.current)} />
+      <Fact label={IN_AWS} value={stateText(view.state)} />
+      {view.region === '' ? null : <Fact label={REGION} value={regionLabel(view.region)} />}
       {view.job === null ? null : <JobRow job={view.job} />}
       <Controls view={view} resize={resize} onPick={setPicked} />
       {picked === null ? null : (
@@ -167,6 +175,25 @@ function ResizableSize({ serverId, view }: { serverId: string; view: Resizable }
   );
 }
 
+function SizeSkeleton(): ReactNode {
+  const control =
+    activeAccount()?.role === 'admin' ? (
+      <Control title={CHANGE} note={CHANGE_NOTE}>
+        <SkeletonBlock width={PICK_WIDTH} height={PICK_HEIGHT} radius={PICK_HEIGHT / 2} />
+      </Control>
+    ) : (
+      <Control title={CHANGE} note={MEMBER_NOTE} />
+    );
+  return (
+    <Skeleton>
+      <FactSkeleton label={CURRENT} value={CURRENT_PENDING} long />
+      <FactSkeleton label={IN_AWS} value={STATE_PENDING} />
+      <FactSkeleton label={REGION} value={REGION_PENDING} long />
+      {control}
+    </Skeleton>
+  );
+}
+
 export function ServerSizeSection({ serverId, launchedOnly = false }: { serverId: string; launchedOnly?: boolean }): ReactNode {
   const size = useSizeQuery(serverId);
   if (size.data === null) return null;
@@ -174,7 +201,7 @@ export function ServerSizeSection({ serverId, launchedOnly = false }: { serverId
   if (size.data === undefined) {
     return (
       <Group label={TITLE}>
-        {size.error === null ? <RowsSkeleton rows={2} leading={false} /> : <ErrorState title="Could not read the size of this server" text={queryError(size.error, 'Metro did not answer.')} onRetry={size.refetch} />}
+        {size.error === null ? <SizeSkeleton /> : <ErrorState title="Could not read the size of this server" text={queryError(size.error, 'Metro did not answer.')} onRetry={size.refetch} />}
       </Group>
     );
   }

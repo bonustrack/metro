@@ -12,16 +12,23 @@ import { routeHash } from '@metro-labs/client/route';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { useAvatarPicker } from '../AvatarPicker.js';
 import { AgentDeepPage } from '../agent/AgentDeepPage.js';
+import { FormFieldSkeleton } from '../FormField.js';
 import { SaveField, useSave } from '../SaveField.js';
 import { Group } from '../ui/Group.js';
-import { Item } from '../ui/Item.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
 import { Readable } from '../ui/Layout.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
+import { Skeleton, SkeletonBlock } from '../ui/Skeleton.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 import { refreshServers, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
 const NAME_MAX = 40;
+const PAGE_GAP = 40;
+const PICTURE = { label: 'Picture', note: 'Shown in your agent list. PNG, JPEG, WebP or GIF.' } as const;
+const NAME = { label: 'Name', note: 'What your team calls this agent.' } as const;
+const ADDRESS = { label: 'Web address', note: 'Used in this agent’s links. Lowercase letters, digits and dashes.' } as const;
+const CHANGE_BUTTON = { width: 85, height: 40 } as const;
+const PENDING = { name: 36, slug: 32 } as const;
 
 function FieldSection({ label, note, children }: { label: string; note: string; children: ReactNode }): ReactNode {
   return (
@@ -37,16 +44,24 @@ function FieldSection({ label, note, children }: { label: string; note: string; 
   );
 }
 
+function PictureButtons({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <Row align="center" gap={8}>
+      {children}
+    </Row>
+  );
+}
+
 function Picture({ server }: { server: Server }): ReactNode {
   const avatar = useAvatarPicker(server);
   const buttons = (
-    <Row align="center" gap={8}>
+    <PictureButtons>
       {server.avatar === null ? null : <Button size="md" color="secondary" label="Remove" disabled={avatar.busy} onPress={avatar.remove} />}
       <Button size="md" color="secondary" label={avatar.busy ? 'Saving…' : 'Change'} loading={avatar.busy} disabled={avatar.busy} onPress={avatar.pick} />
-    </Row>
+    </PictureButtons>
   );
   return (
-    <Group label="Picture" note="Shown in your agent list. PNG, JPEG, WebP or GIF." error={avatar.error}>
+    <Group label={PICTURE.label} note={PICTURE.note} error={avatar.error}>
       <Item title={serverLabel(server)} leading={<AgentAvatar seed={agentSeed(server)} src={server.avatar} size={AVATAR_SIZE.header} />} trailing={buttons} />
     </Group>
   );
@@ -61,8 +76,8 @@ function Name({ server }: { server: Server }): ReactNode {
     failure: 'Could not save the name.',
   });
   return (
-    <FieldSection label="Name" note="What your team calls this agent.">
-      <SaveField saving={saving} name="agent-name" label="Name" placeholder={server.host ?? undefined} />
+    <FieldSection label={NAME.label} note={NAME.note}>
+      <SaveField saving={saving} name="agent-name" label={NAME.label} placeholder={server.host ?? undefined} />
     </FieldSection>
   );
 }
@@ -81,9 +96,29 @@ function WebAddress({ server }: { server: Server }): ReactNode {
     failure: 'Could not change the web address.',
   });
   return (
-    <FieldSection label="Web address" note="Used in this agent’s links. Lowercase letters, digits and dashes.">
-      <SaveField saving={saving} name="agent-slug" label="Web address" placeholder={server.slug ?? ''} />
+    <FieldSection label={ADDRESS.label} note={ADDRESS.note}>
+      <SaveField saving={saving} name="agent-slug" label={ADDRESS.label} placeholder={server.slug ?? ''} />
     </FieldSection>
+  );
+}
+
+function ProfileSkeleton(): ReactNode {
+  const avatar = AVATAR_SIZE.header;
+  const change = <SkeletonBlock width={CHANGE_BUTTON.width} height={CHANGE_BUTTON.height} radius={CHANGE_BUTTON.height / 2} />;
+  return (
+    <Skeleton>
+      <Readable gap={PAGE_GAP}>
+        <Group label={PICTURE.label} note={PICTURE.note}>
+          <ItemSkeleton title={PENDING.name} leading={<SkeletonBlock width={avatar} height={avatar} radius={avatar / 2} />} trailing={<PictureButtons>{change}</PictureButtons>} />
+        </Group>
+        <FieldSection label={NAME.label} note={NAME.note}>
+          <FormFieldSkeleton label={NAME.label} labelHidden value={PENDING.name} />
+        </FieldSection>
+        <FieldSection label={ADDRESS.label} note={ADDRESS.note}>
+          <FormFieldSkeleton label={ADDRESS.label} labelHidden value={PENDING.slug} />
+        </FieldSection>
+      </Readable>
+    </Skeleton>
   );
 }
 
@@ -95,9 +130,9 @@ export function ProfilePage({ project, remote = false }: { project: string; remo
   return (
     <AgentDeepPage project={project} tab={remote ? 'home' : 'settings'} trail={[{ label: 'Profile' }]} title="Profile" subtitle="Name, picture and web address.">
       {server === undefined ? (
-        <RowsSkeleton rows={3} />
+        <ProfileSkeleton />
       ) : (
-        <Readable gap={40}>
+        <Readable gap={PAGE_GAP}>
           <Picture server={server} />
           <Name key={server.name ?? ''} server={server} />
           <WebAddress key={server.slug ?? ''} server={server} />

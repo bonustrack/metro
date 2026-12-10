@@ -7,14 +7,14 @@ import { ClaudeConnect } from './ClaudeConnect.js';
 import { CodexConnect } from './CodexConnect.js';
 import { GeminiConnect } from './GeminiConnect.js';
 import { OpenRouterConnect } from './OpenRouterConnect.js';
-import { ProviderChoices } from './ProviderChoices.js';
+import { ProviderChoices, ProviderChoicesSkeleton } from './ProviderChoices.js';
 import { TextLink } from './TextLink.js';
 import { Actions } from './ui/Actions.js';
 import { ErrorState } from './ui/ErrorState.js';
-import { FocusFrame, FocusIntro, type FocusStep } from './ui/FocusFrame.js';
+import { FocusFrame, FocusIntro, FocusIntroSkeleton, type FocusStep } from './ui/FocusFrame.js';
 import { Rows } from './ui/Group.js';
 import { Item } from './ui/Item.js';
-import { RowsSkeleton } from './ui/RowsSkeleton.js';
+import { Skeleton } from './ui/Skeleton.js';
 import { StateBlock } from './ui/StateBlock.js';
 import { ANTHROPIC_KEYS_URL, OPENROUTER_KEYS_URL, PROVIDERS, ROUTEWAY_KEYS_URL, usesKey, type ConnectionRow, type Provider } from '@metro-labs/client/api/model';
 import { addOrgModel, updateOrgModel } from '@metro-labs/client/api/org-models';
@@ -28,6 +28,9 @@ import { GROW } from '../lib/style.js';
 
 const ZDR_NOTE = 'Only OpenRouter providers that keep no prompts. A model with no such provider stops answering.';
 const MEMBER_NOTE = 'Only an admin of the organization can change the accounts.';
+const ADD_TITLE = 'Add a model account';
+const ACCOUNT_TITLE = 'Model account';
+const INTRO_PENDING = { title: 160, text: 260 };
 const STEPS: FocusStep[] = [
   { id: 'provider', label: 'Provider' },
   { id: 'connect', label: 'Connect' },
@@ -154,19 +157,59 @@ function Body({ provider, row, onDone }: BodyProps): ReactNode {
 
 const knownProvider = (raw: string | undefined): Provider | null => PROVIDERS.find((p) => p.id === raw)?.id ?? null;
 
-function Gate({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }): ReactNode {
+interface GateProps {
+  title: string;
+  onClose: () => void;
+  pending: ReactNode;
+  children: ReactNode;
+}
+
+function Gate({ title, onClose, pending, children }: GateProps): ReactNode {
   const { data, error, refetch } = useOrgModelsQuery();
   if (data !== undefined && data.admin) return children;
+  if (data === undefined && error === null) return pending;
   return (
     <FocusFrame title={title} onClose={onClose}>
-      {error !== null ? (
-        <ErrorState title="Could not load the models" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />
-      ) : data === undefined ? (
-        <RowsSkeleton rows={4} />
-      ) : (
+      {error === null ? (
         <StateBlock icon="processor" title="Admins only" text={MEMBER_NOTE} action={{ label: 'Back to Models', onPress: onClose }} />
+      ) : (
+        <ErrorState title="Could not load the models" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />
       )}
     </FocusFrame>
+  );
+}
+
+function ProviderIntro(): ReactNode {
+  return <FocusIntro title="Where do the models come from?" text="Pick a provider. Every agent of the organization can use the account." />;
+}
+
+function ConnectIntro({ provider }: { provider: Provider }): ReactNode {
+  return <FocusIntro title={providerLabel(provider)} text={providerInfo(provider)?.blurb} />;
+}
+
+function AddStep({ provider, onDone }: { provider: Provider | null; onDone: () => void }): ReactNode {
+  if (provider === null)
+    return (
+      <>
+        <ProviderIntro />
+        <ProviderChoices />
+      </>
+    );
+  return (
+    <>
+      <ConnectIntro provider={provider} />
+      <Body provider={provider} row={null} onDone={onDone} />
+    </>
+  );
+}
+
+function AddPending({ provider }: { provider: Provider | null }): ReactNode {
+  if (provider !== null) return <ConnectIntro provider={provider} />;
+  return (
+    <>
+      <ProviderIntro />
+      <ProviderChoicesSkeleton />
+    </>
   );
 }
 
@@ -175,22 +218,25 @@ export function AddModelAccountPage({ provider: raw }: { provider?: string }): R
   const close = (): void => {
     go({ kind: 'org-models' });
   };
+  const frame = (body: ReactNode): ReactNode => (
+    <FocusFrame title={ADD_TITLE} onClose={close} steps={STEPS} step={provider === null ? 'provider' : 'connect'} onStep={() => { go({ kind: 'org-model-add' }); }}>
+      {body}
+    </FocusFrame>
+  );
   return (
-    <Gate title="Add a model account" onClose={close}>
-      <FocusFrame title="Add a model account" onClose={close} steps={STEPS} step={provider === null ? 'provider' : 'connect'} onStep={() => { go({ kind: 'org-model-add' }); }}>
-          {provider === null ? (
-            <>
-              <FocusIntro title="Where do the models come from?" text="Pick a provider. Every agent of the organization can use the account." />
-              <ProviderChoices />
-            </>
-          ) : (
-            <>
-              <FocusIntro title={providerLabel(provider)} text={providerInfo(provider)?.blurb} />
-              <Body provider={provider} row={null} onDone={close} />
-            </>
-          )}
-      </FocusFrame>
+    <Gate title={ADD_TITLE} onClose={close} pending={frame(<AddPending provider={provider} />)}>
+      {frame(<AddStep provider={provider} onDone={close} />)}
     </Gate>
+  );
+}
+
+function SignInPending({ onClose }: { onClose: () => void }): ReactNode {
+  return (
+    <FocusFrame title={ACCOUNT_TITLE} onClose={onClose}>
+      <Skeleton>
+        <FocusIntroSkeleton title={INTRO_PENDING.title} text={INTRO_PENDING.text} />
+      </Skeleton>
+    </FocusFrame>
   );
 }
 
@@ -199,7 +245,7 @@ function SignIn({ id, onClose }: { id: string; onClose: () => void }): ReactNode
   const connection = data?.connections.find((c) => c.id === id);
   if (connection === undefined)
     return (
-      <FocusFrame title="Model account" onClose={onClose}>
+      <FocusFrame title={ACCOUNT_TITLE} onClose={onClose}>
         <StateBlock icon="processor" title="This account is gone" text="It is not in this organization any more." action={{ label: 'Back to Models', onPress: () => { go({ kind: 'org-models' }); } }} />
       </FocusFrame>
     );
@@ -217,7 +263,7 @@ export function ModelSignInPage({ id }: { id: string }): ReactNode {
     go({ kind: 'org-model', id });
   };
   return (
-    <Gate title="Model account" onClose={close}>
+    <Gate title={ACCOUNT_TITLE} onClose={close} pending={<SignInPending onClose={close} />}>
       <SignIn id={id} onClose={close} />
     </Gate>
   );

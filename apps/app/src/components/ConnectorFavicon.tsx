@@ -6,6 +6,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { brandSrc } from '@metro-labs/core/brands';
 import { siteIconUrl } from '@metro-labs/client/api/icons';
 import { location } from '@metro-labs/client/platform';
+import { SkeletonBlock } from './ui/Skeleton.js';
 
 interface ConnectorFaviconProps {
   name: string;
@@ -13,6 +14,8 @@ interface ConnectorFaviconProps {
   size: number;
   radius?: number;
 }
+
+const faviconRadius = (size: number): number => Math.round(size / 4);
 
 const absolute = (src: string): string => (src.startsWith('/') ? `${location().origin()}${src}` : src);
 
@@ -22,7 +25,7 @@ function Picture({ src, size, onError }: { src: string; size: number; onError: (
   return <Image source={{ uri: absolute(src) }} style={box} resizeMode="contain" onError={onError} />;
 }
 
-export function ConnectorFavicon({ name, url, size, radius = Math.round(size / 4) }: ConnectorFaviconProps): ReactNode {
+export function ConnectorFavicon({ name, url, size, radius = faviconRadius(size) }: ConnectorFaviconProps): ReactNode {
   const palette = useKitPalette();
   const dark = useKitScheme() === 'dark';
   const [failed, setFailed] = useState(false);
@@ -55,4 +58,8 @@ export function ConnectorFavicon({ name, url, size, radius = Math.round(size / 4
       )}
     </View>
   );
+}
+
+export function ConnectorFaviconSkeleton({ size, radius = faviconRadius(size) }: { size: number; radius?: number }): ReactNode {
+  return <SkeletonBlock width={size} height={size} radius={radius} />;
 }

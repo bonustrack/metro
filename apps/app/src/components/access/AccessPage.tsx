@@ -5,9 +5,8 @@ import { CopyBlock } from '../CopyBlock.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group, Groups } from '../ui/Group.js';
 import { PageHeader } from '../ui/PageHeader.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
-import { OwnKeys } from './OwnKeys.js';
+import { OwnKeys, OwnKeysSkeleton } from './OwnKeys.js';
 import { WaitingForYou } from './AccessApprovals.js';
 import { useAccessApprovals, useOwnAccessQuery } from '../../lib/access-queries.js';
 import { ACCESS_TITLE, accessPageState } from '../../lib/own-access.js';
@@ -38,9 +37,10 @@ function Body(): ReactNode {
   if (state === 'failed') return <ErrorState title="Could not read your access" text={queryError(access.error, 'Metro did not answer.')} onRetry={access.refetch} />;
   if (state === 'loading' || access.data === undefined || access.data === null)
     return (
-      <Group label="Your keys">
-        <RowsSkeleton rows={2} />
-      </Group>
+      <>
+        <OwnKeysSkeleton />
+        <SignInWithMetro />
+      </>
     );
   return (
     <>

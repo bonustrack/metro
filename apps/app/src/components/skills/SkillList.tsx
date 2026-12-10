@@ -8,14 +8,14 @@ import { routeHash } from '@metro-labs/client/route';
 import { NameModal } from '../NameModal.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group, Groups } from '../ui/Group.js';
-import { Item } from '../ui/Item.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
 import { RoundButton } from '../ui/RoundButton.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
+import { Skeleton } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { TabRoot } from '../shell/TabRoot.js';
-import { SkillMark } from './SkillMark.js';
+import { MarkSkeleton, SkillMark } from './SkillMark.js';
 import { SkillsMore } from './SkillsMore.js';
-import { SkillsUsage } from './SkillsUsage.js';
+import { SkillsUsage, SkillsUsageSkeleton } from './SkillsUsage.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { go } from '../../lib/nav.js';
 import { useConnectorScope } from '../../lib/org-connector-queries.js';
@@ -28,6 +28,12 @@ import { useDocumentTitle } from '../../lib/title.js';
 import { NotShared } from '../people/NotShared.js';
 
 const EMPTY = 'A skill teaches agents how to do a task your way. Give it to the agents that need it.';
+const SKILLS = 'Skills';
+const ROWS_PENDING = [
+  { title: 92, line: 166 },
+  { title: 124, line: 120 },
+  { title: 104, line: 72 },
+] as const;
 
 export const isSkillAdmin = (): boolean => activeAccount()?.role === 'admin';
 
@@ -95,20 +101,46 @@ function SkillRows({ list, onNew, label }: { list: SkillList; onNew: () => void;
   );
 }
 
+function SkillRowsSkeleton({ label }: { label: string | undefined }): ReactNode {
+  return (
+    <Skeleton>
+      <Group label={label}>
+        {ROWS_PENDING.map((row) => (
+          <ItemSkeleton key={row.title} title={row.title} subtitle={row.line} leading={<MarkSkeleton />} chevron />
+        ))}
+      </Group>
+    </Skeleton>
+  );
+}
+
+function Waiting({ home, narrow, rows }: { home: Home; narrow: boolean; rows: ReactNode }): ReactNode {
+  return (
+    <Groups>
+      {narrow ? rows : null}
+      <SkillsUsageSkeleton days={home.days} onDays={home.setDays} />
+      {narrow ? null : rows}
+    </Groups>
+  );
+}
+
+function Loaded({ home, list, narrow, onNew }: { home: Home; list: SkillList; narrow: boolean; onNew: () => void }): ReactNode {
+  const rows = <SkillRows list={list} onNew={onNew} label={narrow ? undefined : SKILLS} />;
+  if (!home.settled && list.skills.length > 0) return <Waiting home={home} narrow={narrow} rows={rows} />;
+  return (
+    <Groups>
+      {narrow ? rows : null}
+      <Overview home={home} list={list} rows={narrow ? undefined : rows} />
+    </Groups>
+  );
+}
+
 function Body({ onNew }: { onNew: () => void }): ReactNode {
   const home = useHome();
   const narrow = useIsNarrow();
   const list = home.list.data;
   if (list === undefined && home.list.error !== null) return <Failed error={home.list.error} refetch={home.list.refetch} />;
-  if (list === undefined || home.copy === null) return <RowsSkeleton rows={3} trailing={false} />;
-  const rows = <SkillRows list={list} onNew={onNew} label={narrow ? undefined : 'Skills'} />;
-  const below = narrow ? undefined : rows;
-  return (
-    <Groups>
-      {narrow ? rows : null}
-      {home.settled || list.skills.length === 0 ? <Overview home={home} list={list} rows={below} /> : <><RowsSkeleton rows={4} leading={false} trailing={false} />{below}</>}
-    </Groups>
-  );
+  if (list === undefined || home.copy === null) return <Waiting home={home} narrow={narrow} rows={<SkillRowsSkeleton label={narrow ? undefined : SKILLS} />} />;
+  return <Loaded home={home} list={list} narrow={narrow} onNew={onNew} />;
 }
 
 function NewSkillModal({ open, onClose }: { open: boolean; onClose: () => void }): ReactNode {

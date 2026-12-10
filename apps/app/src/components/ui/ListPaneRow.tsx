@@ -7,7 +7,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { IconName } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
 import { AvatarDot } from './AvatarDot.js';
-import { SkeletonLine } from './RowsSkeleton.js';
+import { SkeletonText } from './Skeleton.js';
 import { PANE_GUTTER } from './sizes.js';
 import type { DotTone, Tone } from '../../lib/tone.js';
 import { SHRINK } from '../../lib/style.js';
@@ -33,7 +33,7 @@ interface ListPaneRowProps {
 }
 
 function PaneLine({ text, tone, pending }: { text: string | undefined; tone: Tone; pending: boolean }): ReactNode {
-  if (pending) return <SkeletonLine width={LINE_PENDING} />;
+  if (pending) return <SkeletonText size="xs" width={LINE_PENDING} />;
   if (text === undefined) return null;
   return (
     <Text size="xs" color={tone} numberOfLines={1}>

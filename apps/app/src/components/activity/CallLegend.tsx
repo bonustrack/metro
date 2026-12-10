@@ -4,33 +4,65 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import type { ConnectorStats } from '@metro-labs/client/api/connector-stats';
-import { ConnectorFavicon } from '../ConnectorFavicon.js';
+import { ConnectorFavicon, ConnectorFaviconSkeleton } from '../ConnectorFavicon.js';
+import { SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { bucketWords, callsWords, countWords, type StackSeries } from '../../lib/call-stats.js';
 
 const SWATCH = 10;
+const SWATCH_RADIUS = 2;
 
 const styles = StyleSheet.create({
-  swatch: { width: SWATCH, height: SWATCH, borderRadius: 2 },
+  swatch: { width: SWATCH, height: SWATCH, borderRadius: SWATCH_RADIUS },
 });
 
 export function Swatch({ color }: { color: string }): ReactNode {
   return <View style={StyleSheet.flatten([styles.swatch, { backgroundColor: color }])} />;
 }
 
-export function CallLegend({ series }: { series: StackSeries[] }): ReactNode {
+function LegendRow({ children }: { children: ReactNode }): ReactNode {
   return (
     <Row gap={16} wrap align="center">
+      {children}
+    </Row>
+  );
+}
+
+function LegendEntry({ children }: { children: ReactNode }): ReactNode {
+  return (
+    <Row gap={6} align="center">
+      {children}
+    </Row>
+  );
+}
+
+export function CallLegend({ series }: { series: StackSeries[] }): ReactNode {
+  return (
+    <LegendRow>
       {series.map((one) => (
-        <Row key={one.key} gap={6} align="center">
+        <LegendEntry key={one.key}>
           <Swatch color={one.color} />
           {one.url === null ? null : <ConnectorFavicon name={one.label} url={one.url} size={ICON_SIZE.sm} />}
           <Text size="xs" color="secondary" numberOfLines={1}>
             {one.label}
           </Text>
-        </Row>
+        </LegendEntry>
       ))}
-    </Row>
+    </LegendRow>
+  );
+}
+
+export function CallLegendSkeleton({ widths, favicons = false }: { widths: readonly number[]; favicons?: boolean }): ReactNode {
+  return (
+    <LegendRow>
+      {widths.map((width, at) => (
+        <LegendEntry key={`${String(at)}:${String(width)}`}>
+          <SkeletonBlock width={SWATCH} height={SWATCH} radius={SWATCH_RADIUS} />
+          {favicons ? <ConnectorFaviconSkeleton size={ICON_SIZE.sm} /> : null}
+          <SkeletonText size="xs" width={width} />
+        </LegendEntry>
+      ))}
+    </LegendRow>
   );
 }
 

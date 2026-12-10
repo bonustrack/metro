@@ -4,18 +4,19 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import type { ChatPart } from '@metro-labs/core/chat';
 import { fetchWorkerParts } from '@metro-labs/client/api/chat-turns';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { Icon } from '../Icon.js';
 import { MarkdownBlock } from '../MarkdownBlock.js';
 import { Spinner } from '../Spinner.js';
-import { SkeletonLine } from '../ui/RowsSkeleton.js';
+import { Skeleton } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { FONT_SIZE } from '@stage-labs/kit/tokens';
 import { AVATAR_SIZE, CHAT_LINE, ICON_SIZE } from '../ui/sizes.js';
 import type { AgentFace } from './ChatMessages.js';
 import { ChatFileContext } from './ChatFiles.js';
-import { PartView } from './ChatParts.js';
+import { PartView, ToolRowSkeleton } from './ChatParts.js';
 import { useBoxStatus } from '../../lib/chat-queries.js';
 import { stepsAllowed, WORKER_WORDS, type ChatWorker } from '../../lib/chat-workers.js';
 import { go } from '../../lib/nav.js';
@@ -30,11 +31,13 @@ function WorkerFace(): ReactNode {
   );
 }
 
+const LINES_GAP = 2;
+
 function Message({ face, name, note, children }: { face: ReactNode; name: string; note: string; children: ReactNode }): ReactNode {
   return (
     <Row align="start" gap={10}>
       {face}
-      <Column weight={1} minWidth={0} gap={2}>
+      <Column weight={1} minWidth={0} gap={LINES_GAP}>
         <Row align="center" gap={8}>
           <Text size="sm" fontWeight="semibold" numberOfLines={1}>{name}</Text>
           <Text size="3xs" color="secondary">{note}</Text>
@@ -69,13 +72,25 @@ function Fallback({ worker, error }: { worker: ChatWorker; error: Error | null }
 }
 
 const STEPS_POLL_MS = 3_000;
-const PLACEHOLDER_WIDTHS = [260, 200, 300];
+const PENDING_STEPS = [
+  { tool: 36, summary: '100%' },
+  { tool: 44, summary: 152 },
+  { tool: 32, summary: '100%' },
+] as const;
 
 const noAnswer = (): Promise<void> => Promise.reject(new Error('A worker asks nothing here.'));
 
-function Steps({ worker }: { worker: ChatWorker }): ReactNode {
+interface StepsRead {
+  pending: boolean;
+  parts: ChatPart[] | undefined;
+  error: Error | null;
+}
+
+function useSteps(worker: ChatWorker): StepsRead {
   const { host, chat, ticket } = useContext(ChatFileContext);
-  const allowed = stepsAllowed(useBoxStatus(host)) && worker.agent !== null && host !== null;
+  const status = useBoxStatus(host);
+  const reachable = host !== null && worker.agent !== null;
+  const allowed = reachable && stepsAllowed(status);
   const working = worker.state === 'working';
   const read = useQuery({
     queryKey: ['chat-worker', host, chat, worker.agent, working],
@@ -85,11 +100,28 @@ function Steps({ worker }: { worker: ChatWorker }): ReactNode {
     placeholderData: keepPreviousData,
     retry: false,
   });
-  if (allowed && read.data === undefined && read.error === null) return PLACEHOLDER_WIDTHS.map((width) => <SkeletonLine key={width} width={width} />);
-  if (read.data === undefined || read.data.length === 0) return <Fallback worker={worker} error={read.error} />;
+  const pending = reachable && (status === undefined || (allowed && read.data === undefined && read.error === null));
+  return { pending, parts: read.data, error: read.error };
+}
+
+function StepsSkeleton(): ReactNode {
+  return (
+    <Skeleton>
+      <Column gap={LINES_GAP}>
+        {PENDING_STEPS.map((step) => <ToolRowSkeleton key={step.tool} tool={step.tool} summary={step.summary} />)}
+      </Column>
+    </Skeleton>
+  );
+}
+
+function Steps({ worker }: { worker: ChatWorker }): ReactNode {
+  const { pending, parts, error } = useSteps(worker);
+  const working = worker.state === 'working';
+  if (pending) return <StepsSkeleton />;
+  if (parts === undefined || parts.length === 0) return <Fallback worker={worker} error={error} />;
   return (
     <Fragment>
-      {read.data.map((part, index) => <PartView key={`${part.type}-${String(index)}`} part={part} live={working} settled={!working} onAnswer={noAnswer} linkWorkers={false} />)}
+      {parts.map((part, index) => <PartView key={`${part.type}-${String(index)}`} part={part} live={working} settled={!working} onAnswer={noAnswer} linkWorkers={false} />)}
       {working ? <Outcome worker={worker} /> : null}
     </Fragment>
   );

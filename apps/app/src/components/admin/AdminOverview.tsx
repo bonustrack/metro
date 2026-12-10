@@ -4,12 +4,13 @@ import type { AgentRow, OrganizationSummary, UserRow } from '@metro-labs/client/
 import { routeHash } from '@metro-labs/client/route';
 import { Icon, type IconName } from '../Icon.js';
 import { ErrorState } from '../ui/ErrorState.js';
-import { Group, Groups } from '../ui/Group.js';
+import { Group, GroupSkeleton, Groups } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
+import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { AdminHeader } from './AdminHeader.js';
 import { UserMark } from './Marks.js';
-import { SignupChart, signupTotal } from './SignupChart.js';
+import { SignupChart, SignupChartSkeleton, signupTotal } from './SignupChart.js';
 import { Stats } from './Stats.js';
 import { userName } from '../../lib/admin-people.js';
 import { useAdminOrganizations, useAdminUsers, useEveryAgent } from '../../lib/admin-queries.js';
@@ -21,6 +22,8 @@ import { useNow } from '../../lib/use-now.js';
 
 const WEEK_MS = 7 * 24 * 60 * 60_000;
 const WAITING_SHOWN = 5;
+const COUNT_PENDING = 24;
+const SIGNUPS_PENDING = 196;
 
 const newThisWeek = (stamps: (string | null)[], now: number): number => stamps.filter((iso) => { const at = timeOf(iso); return at !== null && now - at < WEEK_MS; }).length;
 
@@ -37,14 +40,29 @@ function SectionIcon({ icon }: { icon: IconName }): ReactNode {
 
 const countOf = (list: unknown[] | undefined): string | undefined => (list === undefined ? undefined : String(list.length));
 
+const countPending = (list: unknown[] | undefined): ReactNode => (list === undefined ? <SkeletonText size="md" width={COUNT_PENDING} /> : undefined);
+
 function Sections({ lists }: { lists: Lists }): ReactNode {
   const waiting = (lists.users ?? []).filter((user) => user.status === 'waitlist').length;
   return (
     <Group>
-      <Item title="Agents" subtitle="Every agent, its status and version" leading={<SectionIcon icon="aiBot" />} value={countOf(lists.agents)} href={routeHash({ kind: 'admin-agents' })} />
-      <Item title="Users" subtitle={waiting === 0 ? 'Everyone who signed in' : `${String(waiting)} waiting for you`} leading={<SectionIcon icon="users" />} value={countOf(lists.users)} href={routeHash({ kind: 'admin-users' })} />
-      <Item title="Organizations" subtitle="Every organization and its agents" leading={<SectionIcon icon="officeBuilding" />} value={countOf(lists.organizations)} href={routeHash({ kind: 'admin-organizations' })} />
+      <Item title="Agents" subtitle="Every agent, its status and version" leading={<SectionIcon icon="aiBot" />} value={countOf(lists.agents)} trailing={countPending(lists.agents)} chevron
+        href={routeHash({ kind: 'admin-agents' })} />
+      <Item title="Users" subtitle={waiting === 0 ? 'Everyone who signed in' : `${String(waiting)} waiting for you`} subtitlePending={lists.users === undefined} leading={<SectionIcon icon="users" />}
+        value={countOf(lists.users)} trailing={countPending(lists.users)} chevron href={routeHash({ kind: 'admin-users' })} />
+      <Item title="Organizations" subtitle="Every organization and its agents" leading={<SectionIcon icon="officeBuilding" />} value={countOf(lists.organizations)} trailing={countPending(lists.organizations)} chevron
+        href={routeHash({ kind: 'admin-organizations' })} />
     </Group>
+  );
+}
+
+function SignupsSkeleton({ now }: { now: number }): ReactNode {
+  return (
+    <Skeleton>
+      <GroupSkeleton label={SIGNUPS_PENDING} wide>
+        <SignupChartSkeleton now={now} />
+      </GroupSkeleton>
+    </Skeleton>
   );
 }
 
@@ -75,9 +93,31 @@ function OverviewStats({ lists, now }: { lists: Lists; now: number }): ReactNode
   );
 }
 
-export function AdminOverview(): ReactNode {
+const NOT_LOADED: Lists = { users: undefined, organizations: undefined, agents: undefined };
+
+function Overview({ lists, now, children }: { lists: Lists; now: number; children?: ReactNode }): ReactNode {
   const narrow = useIsNarrow();
   useDocumentTitle('Admin');
+  return (
+    <Groups>
+      <AdminHeader tab="overview" title="Admin" subtitle="Metro at a glance, for the operator." />
+      {narrow ? <Sections lists={lists} /> : null}
+      <OverviewStats lists={lists} now={now} />
+      {children}
+    </Groups>
+  );
+}
+
+export function AdminOverviewSkeleton(): ReactNode {
+  const now = useNow(60_000);
+  return (
+    <Overview lists={NOT_LOADED} now={now}>
+      <SignupsSkeleton now={now} />
+    </Overview>
+  );
+}
+
+export function AdminOverview(): ReactNode {
   const now = useNow(60_000);
   const users = useAdminUsers();
   const organizations = useAdminOrganizations();
@@ -85,19 +125,18 @@ export function AdminOverview(): ReactNode {
   const lists: Lists = { users: users.data, organizations: organizations.data, agents: agents.data };
   const error = users.error ?? organizations.error ?? agents.error;
   return (
-    <Groups>
-      <AdminHeader tab="overview" title="Admin" subtitle="Metro at a glance, for the operator." />
-      {narrow ? <Sections lists={lists} /> : null}
-      <OverviewStats lists={lists} now={now} />
+    <Overview lists={lists} now={now}>
       {error === null ? null : (
         <ErrorState title="Could not read every number" text={queryError(error, 'Metro did not answer.')} onRetry={() => Promise.all([users.refetch(), organizations.refetch(), agents.refetch()])} />
       )}
       {users.data === undefined ? null : <Waiting users={users.data} now={now} />}
-      {users.data === undefined ? null : (
+      {users.data === undefined ? (
+        users.error === null ? <SignupsSkeleton now={now} /> : null
+      ) : (
         <Group label={`Sign-ups, last 30 days: ${String(signupTotal(users.data, now))} new`} wide>
           <SignupChart users={users.data} now={now} />
         </Group>
       )}
-    </Groups>
+    </Overview>
   );
 }

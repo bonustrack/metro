@@ -1,16 +1,18 @@
 import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckBox } from '@stage-labs/kit/react-native/check-box';
+import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { setSkillAgents, type SkillRow } from '@metro-labs/client/api/org-skills';
 import { isRemote, serverLabel, type Server } from '@metro-labs/client/api/servers';
-import { AgentFace } from '../connectors/AgentFace.js';
+import { AgentFace, AgentFaceSkeleton } from '../connectors/AgentFace.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group } from '../ui/Group.js';
-import { Item } from '../ui/Item.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
+import { Skeleton, SkeletonText, SwitchSkeleton } from '../ui/Skeleton.js';
 import { refreshSkills } from '../../lib/org-skill-queries.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
+import { SHRINK } from '../../lib/style.js';
 
 interface Pending {
   agent: string;
@@ -47,6 +49,33 @@ function useToggle(skill: SkillRow): Toggle {
 const LABEL = 'Agents';
 const NOTE = 'An agent loads the skills it has at its next sync.';
 
+const NO_BREAK_SPACE = '\u00a0';
+const AGENTS_PENDING = [48, 76, 36] as const;
+const COUNT_PENDING = 104;
+
+function PendingNote(): ReactNode {
+  return (
+    <Row align="start">
+      <SkeletonText size="xs" width={COUNT_PENDING} />
+      <Text size="xs" color="secondary" style={SHRINK}>
+        {`${NO_BREAK_SPACE}${NOTE}`}
+      </Text>
+    </Row>
+  );
+}
+
+function AgentsSkeleton(): ReactNode {
+  return (
+    <Skeleton>
+      <Group label={LABEL} note={<PendingNote />}>
+        {AGENTS_PENDING.map((title) => (
+          <ItemSkeleton key={title} title={title} leading={<AgentFaceSkeleton />} trailing={<SwitchSkeleton />} />
+        ))}
+      </Group>
+    </Skeleton>
+  );
+}
+
 const byName = (a: Server, b: Server): number => serverLabel(a).localeCompare(serverLabel(b));
 
 function held(skill: SkillRow, server: Server, pending: Pending | null): boolean {
@@ -75,11 +104,6 @@ function AgentSwitches({ skill, servers, admin }: { skill: SkillRow; servers: Se
 export function SkillAgents({ skill, admin }: { skill: SkillRow; admin: boolean }): ReactNode {
   const servers = useServersQuery();
   if (servers.data === undefined && servers.error !== null) return <ErrorState title="Could not load the agents" text={queryError(servers.error, 'Metro did not answer.')} onRetry={servers.refetch} />;
-  if (servers.data === undefined)
-    return (
-      <Group label={LABEL}>
-        <RowsSkeleton rows={3} />
-      </Group>
-    );
+  if (servers.data === undefined) return <AgentsSkeleton />;
   return <AgentSwitches skill={skill} servers={servers.data.filter((server) => !isRemote(server))} admin={admin} />;
 }

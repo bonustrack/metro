@@ -5,12 +5,14 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon } from '../Icon.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
-import { ICON_SIZE } from '../ui/sizes.js';
+import { Skeleton, SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
+import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { AgentDialogs, canUpdate, useAgentActions } from './AgentActions.js';
-import { AgentCards, AgentTable } from './AgentRows.js';
+import { AGENT_FLEX, AgentCards, AgentHead, AgentTable, BarStack, PhoneTrailingFrame, useAgentColumns } from './AgentRows.js';
 import { AdminHeader } from './AdminHeader.js';
-import { Stats } from './Stats.js';
-import { Controls, FilterMenu, NoMatch, SearchBox, type FilterOption } from './Table.js';
+import { DotWordSkeleton } from './Marks.js';
+import { Stats, type Stat } from './Stats.js';
+import { Cell, Controls, FilterMenu, IdentityFrame, NoMatch, SearchBox, Table, TableRowSkeleton, ThinBarSkeleton, TwoLinesSkeleton, type FilterOption } from './Table.js';
 import {
   AGENT_SORT_START,
   NO_AGENT_FILTERS,
@@ -38,6 +40,32 @@ import { useNow } from '../../lib/use-now.js';
 const TICK_MS = 15_000;
 const UNCHECKED_NOTE = 'Not checked: you are not a member of their organization, so Metro cannot read their status, model or version.';
 const STATUS_ORDER: StatusFilter[] = ['all', 'online', 'updating', 'offline', 'stopped', 'checking', 'unchecked', 'noserver'];
+const PENDING_ROWS = [
+  { name: 44, host: 164, organization: 88, status: 40, model: 100, version: 54, seen: 24 },
+  { name: 38, host: 158, organization: 40, status: 40, model: 47, version: 54, seen: 60 },
+  { name: 72, host: 166, organization: 64, status: 47, model: 114, version: 54, seen: 24 },
+  { name: 40, host: 160, organization: 72, status: 40, model: 100, version: 54, seen: 74 },
+  { name: 56, host: 162, organization: 52, status: 40, model: 60, version: 48, seen: 24 },
+  { name: 36, host: 156, organization: 88, status: 40, model: 100, version: 54, seen: 24 },
+] as const;
+const CARD_PENDING = { title: 48, subtitle: 140, detail: 150, version: 54, seen: 48 } as const;
+
+type PendingAgent = (typeof PENDING_ROWS)[number];
+
+interface AgentsRead {
+  rows: AdminAgent[];
+  loading: boolean;
+  error: Error | null;
+  refetch: () => unknown;
+  latest: string | null;
+}
+
+interface SortProps {
+  sort: SortState<AgentSortKey>;
+  onSort: (key: AgentSortKey) => void;
+}
+
+const NOT_READ: AgentsRead = { rows: [], loading: true, error: null, refetch: () => undefined, latest: null };
 
 const statusOptions = (): FilterOption<StatusFilter>[] => STATUS_ORDER.map((value) => ({ value, label: value === 'all' ? 'All' : STATE_WORD[value] }));
 
@@ -72,46 +100,123 @@ function AgentFiltersBar({ rows, filters, onChange }: { rows: AdminAgent[]; filt
   );
 }
 
-function subtitleOf(rows: AdminAgent[]): string {
+const listedIn = (read: AgentsRead): boolean => !read.loading && (read.error === null || read.rows.length > 0);
+
+const probedIn = (read: AgentsRead): boolean => listedIn(read) && read.rows.every((row) => row.state !== 'checking');
+
+function subtitleOf(read: AgentsRead): string {
+  const { rows } = read;
+  if (rows.length === 0 || !listedIn(read)) return 'Every agent on Metro, in every organization.';
   const organizations = new Set(rows.map((row) => row.organizationId)).size;
   return `${String(rows.length)} ${rows.length === 1 ? 'agent' : 'agents'} in ${String(organizations)} ${organizations === 1 ? 'organization' : 'organizations'}.`;
 }
 
-function AgentsBody({ rows, loading, error, onRetry, children }: { rows: AdminAgent[]; loading: boolean; error: Error | null; onRetry: () => unknown; children: ReactNode }): ReactNode {
-  if (error !== null && rows.length === 0) return <ErrorState title="Could not list the agents" text={queryError(error, 'Metro did not answer.')} onRetry={onRetry} />;
-  if (loading && rows.length === 0) return <RowsSkeleton rows={6} />;
+function agentStats(read: AgentsRead): Stat[] {
+  const counts = agentCounts(read.rows);
+  const listed = (count: number): number | null => (listedIn(read) ? count : null);
+  const probed = (count: number): number | null => (probedIn(read) ? count : null);
+  return [
+    { label: 'Agents', value: listed(counts.total) },
+    { label: 'Online', value: probed(counts.online), dot: 'success' },
+    { label: 'Updating', value: probed(counts.updating) },
+    { label: 'Offline', value: probed(counts.offline), dot: 'danger' },
+    { label: 'Need an update', value: probed(counts.needsUpdate) },
+  ];
+}
+
+function agentCellSkeleton(key: AgentSortKey, row: PendingAgent): ReactNode {
+  if (key === 'name')
+    return (
+      <IdentityFrame mark={<SkeletonBlock width={AVATAR_SIZE.row} height={AVATAR_SIZE.row} radius={AVATAR_SIZE.row / 2} />}>
+        <TwoLinesSkeleton topSize="md" top={row.name} bottom={row.host} />
+      </IdentityFrame>
+    );
+  if (key === 'organization') return <TwoLinesSkeleton top={row.organization} />;
+  if (key === 'status') return <DotWordSkeleton width={row.status} />;
+  if (key === 'model') return <TwoLinesSkeleton top={row.model} />;
+  if (key === 'resources')
+    return (
+      <BarStack>
+        <ThinBarSkeleton />
+        <ThinBarSkeleton />
+      </BarStack>
+    );
+  return <TwoLinesSkeleton top={key === 'version' ? row.version : row.seen} />;
+}
+
+function AgentTableSkeleton({ sort, onSort }: SortProps): ReactNode {
+  const columns = useAgentColumns();
+  return (
+    <Table>
+      <AgentHead columns={columns} sort={sort} onSort={onSort} />
+      <Skeleton>
+        {PENDING_ROWS.map((row, index) => (
+          <TableRowSkeleton key={index}>
+            {columns.map((key) => (
+              <Cell key={key} flex={AGENT_FLEX[key]}>
+                {agentCellSkeleton(key, row)}
+              </Cell>
+            ))}
+          </TableRowSkeleton>
+        ))}
+      </Skeleton>
+    </Table>
+  );
+}
+
+function AgentCardsSkeleton(): ReactNode {
+  const trailing = (
+    <PhoneTrailingFrame>
+      <SkeletonText size="xs" width={CARD_PENDING.version} />
+      <SkeletonText size="2xs" width={CARD_PENDING.seen} />
+    </PhoneTrailingFrame>
+  );
+  return (
+    <RowsSkeleton rows={PENDING_ROWS.length} title={CARD_PENDING.title} subtitle={CARD_PENDING.subtitle} detail={CARD_PENDING.detail}
+      leading={<SkeletonBlock width={AVATAR_SIZE.list} height={AVATAR_SIZE.list} radius={AVATAR_SIZE.list / 2} />} trailing={trailing} />
+  );
+}
+
+function AgentsBody({ read, skeleton, children }: { read: AgentsRead; skeleton: ReactNode; children: ReactNode }): ReactNode {
+  if (read.error !== null && read.rows.length === 0) return <ErrorState title="Could not list the agents" text={queryError(read.error, 'Metro did not answer.')} onRetry={read.refetch} />;
+  if (read.loading && read.rows.length === 0) return skeleton;
   return children;
 }
 
-export function AdminAgents(): ReactNode {
+function AgentsPage({ read, now }: { read: AgentsRead; now: number }): ReactNode {
   useDocumentTitle('Agents');
   const narrow = useIsNarrow();
-  const now = useNow(TICK_MS);
-  const { rows, dashboard, everyAgent, latest } = useAdminAgents(now);
   const actions = useAgentActions();
   const [filters, setFilters] = useState<AgentFilters>(NO_AGENT_FILTERS);
   const [sort, setSort] = useState<SortState<AgentSortKey>>({ key: 'status', dir: AGENT_SORT_START.status });
-  const counts = agentCounts(rows);
+  const onSort = (key: AgentSortKey): void => { setSort(nextSort(sort, key, AGENT_SORT_START)); };
+  const { rows, latest } = read;
   const shown = sortRows(filterAgents(rows, filters), sort, agentSortValue, agentTie);
   const updatable = rows.filter((row) => canUpdate(row) && actions.notes[row.key] === undefined);
   return (
     <Column gap={28}>
-      <AdminHeader tab="agents" title="Agents" subtitle={rows.length === 0 ? 'Every agent on Metro, in every organization.' : subtitleOf(rows)}
+      <AdminHeader tab="agents" title="Agents" subtitle={subtitleOf(read)}
         action={<UpdateAll rows={updatable} latest={latest} onPress={() => { actions.ask({ kind: 'update-all', rows: updatable }); }} />} />
-      <Stats stats={[
-        { label: 'Agents', value: counts.total },
-        { label: 'Online', value: counts.online, dot: 'success' },
-        { label: 'Updating', value: counts.updating },
-        { label: 'Offline', value: counts.offline, dot: 'danger' },
-        { label: 'Need an update', value: counts.needsUpdate },
-      ]} />
+      <Stats stats={agentStats(read)} />
       <AgentFiltersBar rows={rows} filters={filters} onChange={setFilters} />
-      <AgentsBody rows={rows} loading={everyAgent.isPending || dashboard.loading} error={everyAgent.error} onRetry={everyAgent.refetch}>
+      <AgentsBody read={read} skeleton={narrow ? <AgentCardsSkeleton /> : <AgentTableSkeleton sort={sort} onSort={onSort} />}>
         {shown.length === 0 ? <NoMatch text="No agent matches these filters." /> : null}
-        {narrow ? <AgentCards rows={shown} now={now} actions={actions} /> : <AgentTable rows={shown} sort={sort} onSort={(key) => { setSort(nextSort(sort, key, AGENT_SORT_START)); }} now={now} actions={actions} latest={latest} />}
+        {narrow ? <AgentCards rows={shown} now={now} actions={actions} /> : <AgentTable rows={shown} sort={sort} onSort={onSort} now={now} actions={actions} latest={latest} />}
         {shown.some((row) => !row.member) ? <NoMatch text={UNCHECKED_NOTE} /> : null}
       </AgentsBody>
       <AgentDialogs actions={actions} latest={latest} />
     </Column>
   );
+}
+
+export function AdminAgents(): ReactNode {
+  const now = useNow(TICK_MS);
+  const { rows, dashboard, everyAgent, latest } = useAdminAgents(now);
+  const read: AgentsRead = { rows, loading: everyAgent.isPending || dashboard.loading, error: everyAgent.error, refetch: everyAgent.refetch, latest };
+  return <AgentsPage read={read} now={now} />;
+}
+
+export function AdminAgentsSkeleton(): ReactNode {
+  const now = useNow(TICK_MS);
+  return <AgentsPage read={NOT_READ} now={now} />;
 }

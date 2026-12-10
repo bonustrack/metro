@@ -1,8 +1,9 @@
 import { type ReactNode } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { shapeColor } from '../lib/theme.js';
 
 interface ChoiceProps<T extends string> {
   label: string;
@@ -12,16 +13,34 @@ interface ChoiceProps<T extends string> {
   onChange: (value: T) => void;
 }
 
+const FRAME = { gap: 2, padding: 3, radius: 999 } as const;
+
 const styles = StyleSheet.create({
   opt: { paddingVertical: 6, paddingHorizontal: 14, borderRadius: 999 },
   off: { opacity: 0.6 },
+  ghost: { color: 'transparent' },
 });
+
+export function ChoiceSkeleton({ options }: { options: readonly { label: string }[] }): ReactNode {
+  const fill = StyleSheet.flatten([SELF, { backgroundColor: shapeColor(useKitPalette()) }]);
+  return (
+    <Row {...FRAME} style={fill} accessibilityLabel="Loading">
+      {options.map((option) => (
+        <View key={option.label} style={styles.opt}>
+          <Text size="md" numberOfLines={1} style={styles.ghost}>
+            {option.label}
+          </Text>
+        </View>
+      ))}
+    </Row>
+  );
+}
 
 export function Choice<T extends string>({ label, value, options, disabled = false, onChange }: ChoiceProps<T>): ReactNode {
   const palette = useKitPalette();
   const on = { backgroundColor: palette.bg };
   return (
-    <Row accessibilityRole="radiogroup" accessibilityLabel={label} gap={2} padding={3} radius={999} surface="raised" style={SELF}>
+    <Row accessibilityRole="radiogroup" accessibilityLabel={label} {...FRAME} surface="raised" style={SELF}>
       {options.map((option) => {
         const selected = option.value === value;
         const off = disabled || option.disabled === true;

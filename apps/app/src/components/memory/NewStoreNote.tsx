@@ -9,7 +9,6 @@ import { TextEditor } from '../TextEditor.js';
 import { Actions } from '../ui/Actions.js';
 import { Groups } from '../ui/Group.js';
 import { PageHeader } from '../ui/PageHeader.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { storeCrumbs } from './NoteFrame.js';
 import { StoreFailed, StoreGone, useStoreState } from './StoreState.js';
@@ -25,8 +24,13 @@ const TITLE = 'New note';
 const LEAD = 'Every agent that has this collection can read it. Folders are made as needed.';
 const PATH_INPUT = { autoCapitalize: 'none', autoCorrect: false, autoComplete: 'off', spellCheck: false } as const;
 
-function Frame({ store, children }: { store: MemoryStore; children: ReactNode }): ReactNode {
-  const crumbs = storeCrumbs(store.id, store.name, [{ label: TITLE }]);
+interface Ready {
+  store: MemoryStore;
+  list: NoteList;
+}
+
+function Frame({ id, name, children }: { id: string; name: string; children: ReactNode }): ReactNode {
+  const crumbs = storeCrumbs(id, name, [{ label: TITLE }]);
   return (
     <Groups>
       <PageHeader crumbs={crumbs} title={TITLE} subtitle={LEAD} />
@@ -35,40 +39,45 @@ function Frame({ store, children }: { store: MemoryStore; children: ReactNode })
   );
 }
 
-function NoteForm({ store, list }: { store: MemoryStore; list: NoteList }): ReactNode {
+function NoteForm({ id, ready }: { id: string; ready: Ready | null }): ReactNode {
   const client = useQueryClient();
   const [path, setPath] = useState('');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const back = (): void => { go(storeTarget(store.id, '')); };
+  const back = (): void => { go(storeTarget(id, '')); };
   const create = (): void => {
-    if (busy) return;
-    const problem = newNoteProblem(path, list.notes.filter((note) => !note.deleted).map((note) => note.path));
+    if (busy || ready === null) return;
+    const problem = newNoteProblem(path, ready.list.notes.filter((note) => !note.deleted).map((note) => note.path));
     if (problem !== null) {
       setError(problem);
       return;
     }
     setBusy(true);
     setError(null);
-    placeCalls(storePlace(store.id, store.name))
+    placeCalls(storePlace(ready.store.id, ready.store.name))
       .create(path.trim(), text)
       .then(async (made) => {
         await refreshMemory(client);
-        go(storeTarget(store.id, made.path));
+        go(storeTarget(id, made.path));
       })
       .catch((err: unknown) => {
         setError(queryError(err, 'Could not add the note.'));
         setBusy(false);
       });
   };
+  const locked = busy || ready === null;
   return (
     <Column gap={16}>
-      <FormField label="Path" name="memory-note-path" value={path} placeholder="people/less.md" disabled={busy} onChangeText={setPath} inputProps={PATH_INPUT} />
-      <TextEditor label="Text" name="memory-note-text" value={text} disabled={busy} onChangeText={setText} />
-      <Actions error={error} cancel={{ onPress: back, disabled: busy }} main={{ label: busy ? 'Adding…' : 'Add note', busy, disabled: path.trim() === '', onPress: create }} />
+      <FormField label="Path" name="memory-note-path" value={path} placeholder="people/less.md" disabled={locked} onChangeText={setPath} inputProps={PATH_INPUT} />
+      <TextEditor label="Text" name="memory-note-text" value={text} disabled={locked} onChangeText={setText} />
+      <Actions error={error} cancel={{ onPress: back, disabled: busy }} main={{ label: busy ? 'Adding…' : 'Add note', busy, disabled: ready === null || path.trim() === '', onPress: create }} />
     </Column>
   );
+}
+
+function AdminOnly({ id }: { id: string }): ReactNode {
+  return <StateBlock icon="documentText" title="Only an admin adds notes here" text="Agents that have this collection write their notes themselves." action={{ label: 'Back to the notes', onPress: () => { go(storeTarget(id, '')); } }} />;
 }
 
 function Body({ id }: { id: string }): ReactNode {
@@ -76,17 +85,10 @@ function Body({ id }: { id: string }): ReactNode {
   useDocumentTitle(TITLE);
   if (state.kind === 'gone') return <StoreGone />;
   if (state.kind === 'failed') return <StoreFailed state={state} />;
-  if (state.kind === 'pending') return <RowsSkeleton rows={3} leading={false} trailing={false} />;
-  const { store, list } = state;
-  if (activeAccount()?.role !== 'admin')
-    return (
-      <Frame store={store}>
-        <StateBlock icon="documentText" title="Only an admin adds notes here" text="Agents that have this collection write their notes themselves." action={{ label: 'Back to the notes', onPress: () => { go(storeTarget(store.id, '')); } }} />
-      </Frame>
-    );
+  const ready = state.kind === 'ready' ? { store: state.store, list: state.list } : null;
   return (
-    <Frame store={store}>
-      <NoteForm store={store} list={list} />
+    <Frame id={id} name={ready?.store.name ?? ''}>
+      {activeAccount()?.role === 'admin' ? <NoteForm id={id} ready={ready} /> : <AdminOnly id={id} />}
     </Frame>
   );
 }

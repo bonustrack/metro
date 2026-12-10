@@ -25,12 +25,12 @@ mock.module('@stage-labs/kit/react-native/button', () => ({ Button: keep(() => b
 mock.module('@stage-labs/kit/react-native/theme-context', () => ({ useKitPalette: () => ({ border: 'grey' }) }));
 mock.module('./src/lib/queries.js', () => ({ useOrganizationQuery: () => organization, queryError: (err) => err.message }));
 mock.module('./src/lib/people-queries.js', () => ({ useGrantsQuery: () => grants, useRolesQuery: () => roles, keepGrants: () => undefined }));
-mock.module('./src/components/people/SubjectFace.js', () => ({ SubjectFace: () => null }));
+mock.module('./src/components/people/SubjectFace.js', () => ({ SubjectFace: () => null, FaceSkeleton: () => null }));
 mock.module('./src/components/DeleteMenu.js', () => ({ DeleteMenu: keep(() => removes) }));
-mock.module('./src/components/ui/PermissionControl.js', () => ({ PermissionControl: keep(() => controls) }));
+mock.module('./src/components/ui/PermissionControl.js', () => ({ PermissionControl: keep(() => controls), PermissionControlSkeleton: () => null }));
 mock.module('./src/components/ui/ErrorState.js', () => ({ ErrorState: keep(() => errors) }));
-mock.module('./src/components/ui/RowsSkeleton.js', () => ({ RowsSkeleton: keep(() => skeletons) }));
-mock.module('./src/components/ui/Item.js', () => ({ Item: (props) => { items.push(props); return props.trailing ?? null; } }));
+mock.module('./src/components/ui/Skeleton.js', () => ({ Skeleton: keep(() => skeletons), SkeletonText: () => null, SkeletonBlock: () => null }));
+mock.module('./src/components/ui/Item.js', () => ({ Item: (props) => { items.push(props); return props.trailing ?? null; }, ItemSkeleton: () => null }));
 mock.module('./src/components/ui/Group.js', () => ({ Group: (props) => { groups.push(props); return wrap(props); }, Groups: wrap }));
 const { People } = await import('./src/components/people/People.tsx');
 const render = (item, name = 'Team handbook') => { items = []; groups = []; controls = []; removes = []; buttons = []; errors = []; skeletons = []; texts = []; return renderToStaticMarkup(createElement(People, { item, name })); };

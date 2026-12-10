@@ -4,8 +4,8 @@ import { deleteOrganization, fetchOrganizationDeletion, type OrganizationDeletio
 import { ConfirmDialog, useConfirm } from '../DeleteMenu.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group } from '../ui/Group.js';
-import { Item } from '../ui/Item.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
+import { Skeleton } from '../ui/Skeleton.js';
 import { ROLE_WORD } from '../../lib/admin-people.js';
 import { ADMIN_ORGANIZATIONS_KEY } from '../../lib/admin-queries.js';
 import { logError } from '../../lib/log.js';
@@ -15,6 +15,16 @@ import { queryError, refreshOrganizations } from '../../lib/queries.js';
 
 const LABEL = 'Delete organization';
 const STUCK = 'Metro cannot delete it right now.';
+const MEMBERS_PENDING = [
+  { title: 152, subtitle: 87, value: 42 },
+  { title: 128, subtitle: 104, value: 52 },
+] as const;
+const HELD_PENDING = [
+  { title: 205, value: 36 },
+  { title: 99, value: 18 },
+  { title: 137, value: 10 },
+] as const;
+const DELETE_PENDING = { title: 152, subtitle: 208 } as const;
 
 const deletionKey = (id: string): string[] => ['admin', 'organization-deletion', id];
 
@@ -58,12 +68,25 @@ function Ready({ id, view }: { id: string; view: OrganizationDeletion }): ReactN
   );
 }
 
+export function DeleteOrganizationSkeleton(): ReactNode {
+  return (
+    <Group label={LABEL}>
+      <Skeleton>
+        {MEMBERS_PENDING.map((member) => <ItemSkeleton key={member.title} title={member.title} subtitle={member.subtitle} value={member.value} />)}
+        {HELD_PENDING.map((line) => <ItemSkeleton key={line.title} title={line.title} value={line.value} />)}
+        <ItemSkeleton title={DELETE_PENDING.title} subtitle={DELETE_PENDING.subtitle} />
+      </Skeleton>
+    </Group>
+  );
+}
+
 export function DeleteOrganization({ id }: { id: string }): ReactNode {
   const view = useQuery({ queryKey: deletionKey(id), queryFn: () => fetchOrganizationDeletion(id), staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: true, retry: false });
   if (view.data !== undefined) return <Ready id={id} view={view.data} />;
+  if (view.error === null) return <DeleteOrganizationSkeleton />;
   return (
     <Group label={LABEL}>
-      {view.error === null ? <RowsSkeleton rows={3} leading={false} /> : <ErrorState title="Could not read what this organization holds" text={queryError(view.error, 'Metro did not answer.')} onRetry={view.refetch} />}
+      <ErrorState title="Could not read what this organization holds" text={queryError(view.error, 'Metro did not answer.')} onRetry={view.refetch} />
     </Group>
   );
 }

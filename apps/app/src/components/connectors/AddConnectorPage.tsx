@@ -9,13 +9,13 @@ import { FormField } from '../FormField.js';
 import { TextLink } from '../TextLink.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group } from '../ui/Group.js';
-import { Item } from '../ui/Item.js';
-import { RowsSkeleton } from '../ui/RowsSkeleton.js';
+import { Item, ItemSkeleton } from '../ui/Item.js';
+import { Skeleton, SwitchSkeleton } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { Actions } from '../ui/Actions.js';
 import { FocusFrame, FocusIntro, type FocusStep } from '../ui/FocusFrame.js';
 import { SignInStep, type Added } from './AddSignIn.js';
-import { AgentFace } from './AgentFace.js';
+import { AgentFace, AgentFaceSkeleton } from './AgentFace.js';
 import { addressProblem } from '../../lib/connector-address.js';
 import { go } from '../../lib/nav.js';
 import { refreshOrgConnectors, useOrgConnectorsQuery } from '../../lib/org-connector-queries.js';
@@ -31,6 +31,8 @@ const STEPS: readonly FocusStep[] = [
 
 const TITLE = 'Add a connector';
 const POLL_MS = 3000;
+const AGENTS_LABEL = 'Agents';
+const AGENTS_PENDING = [52, 40, 46] as const;
 const close = (): void => { go({ kind: 'org-connectors' }); };
 
 function AddressStep({ url, setUrl, onNext }: { url: string; setUrl: (url: string) => void; onNext: () => void }): ReactNode {
@@ -84,7 +86,7 @@ function AgentRows({ connector, servers }: { connector: OrgConnector | undefined
   const held = new Set(connector?.agents.map((agent) => agent.id) ?? []);
   if (servers.length === 0) return <Text size="md" color="secondary">No agent yet. You can add it to agents later.</Text>;
   return (
-    <Group label="Agents" error={toggle.error}>
+    <Group label={AGENTS_LABEL} error={toggle.error}>
       {[...servers].sort((a, b) => serverLabel(a).localeCompare(serverLabel(b))).map((server) => (
         <Item key={server.id} title={serverLabel(server)} leading={<AgentFace server={server} dot={null} />} chevron={false}
           trailing={<CheckBox displayStyle="switch" value={held.has(server.id)} disabled={connector === undefined || toggle.busy !== null} name={serverLabel(server)} onChange={(on) => { toggle.toggle(server, on); }} />} />
@@ -93,10 +95,22 @@ function AgentRows({ connector, servers }: { connector: OrgConnector | undefined
   );
 }
 
+function AgentRowsSkeleton(): ReactNode {
+  return (
+    <Skeleton>
+      <Group label={AGENTS_LABEL}>
+        {AGENTS_PENDING.map((width) => (
+          <ItemSkeleton key={width} title={width} leading={<AgentFaceSkeleton />} trailing={<SwitchSkeleton />} />
+        ))}
+      </Group>
+    </Skeleton>
+  );
+}
+
 function AgentList({ connector }: { connector: OrgConnector | undefined }): ReactNode {
   const servers = useServersQuery();
   if (servers.data === undefined && servers.error !== null) return <ErrorState title="Could not load the agents" text={queryError(servers.error, 'Metro did not answer.')} onRetry={servers.refetch} />;
-  if (servers.data === undefined) return <RowsSkeleton rows={3} />;
+  if (servers.data === undefined) return <AgentRowsSkeleton />;
   return <AgentRows connector={connector} servers={servers.data} />;
 }
 

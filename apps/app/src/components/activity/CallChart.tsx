@@ -6,6 +6,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import type { StatsRange } from '@metro-labs/client/api/connector-stats';
+import { SKELETON_RADIUS, SkeletonBlock } from '../ui/Skeleton.js';
 import { axisWords, bucketWords, callsWords, countWords, labelIndices, niceTicks, type StackSeries } from '../../lib/call-stats.js';
 import { useIsTouch } from '../../lib/media.js';
 import { hoverColor } from '../../lib/theme.js';
@@ -27,6 +28,7 @@ const KEY_HEIGHT = 2;
 
 const styles = StyleSheet.create({
   frame: { height: HEIGHT, width: '100%' },
+  pending: { height: HEIGHT, width: '100%', paddingTop: TOP },
   hit: { position: 'absolute', top: 0, height: PLOT },
   tip: { position: 'absolute', top: 0, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, gap: 4, maxWidth: 280, pointerEvents: 'none' },
   key: { width: KEY_WIDTH, height: KEY_HEIGHT, borderRadius: 1 },
@@ -195,6 +197,14 @@ export function CallChart({ series, times, bucketMs, range, summary, units = CAL
           {active === null ? null : <Tip series={series} index={active} total={totals[active] ?? 0} title={bucketWords(times[active] ?? 0, bucketMs)} geometry={geometry} units={units} />}
         </>
       )}
+    </View>
+  );
+}
+
+export function CallChartSkeleton(): ReactNode {
+  return (
+    <View style={styles.pending}>
+      <SkeletonBlock width="100%" height={PLOT - TOP} radius={SKELETON_RADIUS} />
     </View>
   );
 }

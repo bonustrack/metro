@@ -7,13 +7,14 @@ import type { MemoryNote } from '@metro-labs/client/api/agent-memory';
 import { NotFoundError } from '@metro-labs/client/api/client';
 import type { MemoryDay, MemoryActivity } from '@metro-labs/client/api/memory-usage';
 import type { UsageDays } from '@metro-labs/client/api/skill-usage';
-import { CallChart, type ChartUnits } from '../activity/CallChart.js';
+import { CallChart, CallChartSkeleton, type ChartUnits } from '../activity/CallChart.js';
 import { CallTiles } from '../activity/CallTiles.js';
 import { noteTitle } from '../memory-tree.js';
 import { Dimmed, UsageTitle } from '../skills/UsageParts.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
+import { Skeleton } from '../ui/Skeleton.js';
 import type { HrefOf } from './MemoryFolders.js';
 import { folderOf } from '../../lib/agent-memory.js';
 import { countWords } from '../../lib/call-stats.js';
@@ -52,17 +53,36 @@ interface DayChartProps {
   units: ChartUnits;
 }
 
-function DayChart({ label, rows, values, color, summary, units }: DayChartProps): ReactNode {
-  const palette = useKitPalette();
-  const colors = useSeriesColors();
-  if (rows.length === 0) return null;
+const READS_LABEL = 'Reads per day';
+const WRITES_LABEL = 'Writes per day';
+
+function ChartFrame({ label, children }: { label: string; children: ReactNode }): ReactNode {
   return (
     <Column gap={12}>
       <Text size="xs" color="secondary">
         {label}
       </Text>
-      <CallChart series={[{ key: label, label, url: null, color: colors[color] ?? palette.link, values, tip: false }]} times={dayTimes(rows)} bucketMs={DAY_BUCKET_MS} range="30d" summary={summary} units={units} />
+      {children}
     </Column>
+  );
+}
+
+function DayChart({ label, rows, values, color, summary, units }: DayChartProps): ReactNode {
+  const palette = useKitPalette();
+  const colors = useSeriesColors();
+  if (rows.length === 0) return null;
+  return (
+    <ChartFrame label={label}>
+      <CallChart series={[{ key: label, label, url: null, color: colors[color] ?? palette.link, values, tip: false }]} times={dayTimes(rows)} bucketMs={DAY_BUCKET_MS} range="30d" summary={summary} units={units} />
+    </ChartFrame>
+  );
+}
+
+function ReadsNote(): ReactNode {
+  return (
+    <Text size="xs" color="secondary">
+      {READS_NOTE}
+    </Text>
   );
 }
 
@@ -83,20 +103,34 @@ export function ReadsAndWrites({ perDay, reads, writes, days, noReads }: ReadsAn
           {noReads}
         </Text>
       ) : (
-        <DayChart label="Reads per day" rows={readRows} values={readRows.map((row) => row.reads)} color={0} summary={`${readsWords(reads)} ${readRangeWords(days)}`} units={READ_UNITS} />
+        <DayChart label={READS_LABEL} rows={readRows} values={readRows.map((row) => row.reads)} color={0} summary={`${readsWords(reads)} ${readRangeWords(days)}`} units={READ_UNITS} />
       )}
       {writes === 0 ? (
         <Text size="md" color="secondary">
           {noWritesWords(days)}
         </Text>
       ) : (
-        <DayChart label="Writes per day" rows={perDay} values={perDay.map((row) => row.writes)} color={1} summary={`${writesWords(writes)} ${daysWords(days)}`} units={WRITE_UNITS} />
+        <DayChart label={WRITES_LABEL} rows={perDay} values={perDay.map((row) => row.writes)} color={1} summary={`${writesWords(writes)} ${daysWords(days)}`} units={WRITE_UNITS} />
       )}
-      {reads === 0 ? null : (
-        <Text size="xs" color="secondary">
-          {READS_NOTE}
-        </Text>
-      )}
+      {reads === 0 ? null : <ReadsNote />}
+    </>
+  );
+}
+
+export function ReadsAndWritesSkeleton(): ReactNode {
+  return (
+    <>
+      <ChartFrame label={READS_LABEL}>
+        <Skeleton>
+          <CallChartSkeleton />
+        </Skeleton>
+      </ChartFrame>
+      <ChartFrame label={WRITES_LABEL}>
+        <Skeleton>
+          <CallChartSkeleton />
+        </Skeleton>
+      </ChartFrame>
+      <ReadsNote />
     </>
   );
 }

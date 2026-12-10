@@ -13,14 +13,14 @@ import { TextLink } from '../TextLink.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Groups } from '../ui/Group.js';
 import { useSectionCrumbs } from '../shell/section-crumbs.js';
-import { PageHeader } from '../ui/PageHeader.js';
-import { RowsSkeleton, SkeletonLine } from '../ui/RowsSkeleton.js';
+import { PageHeader, PageTitleSkeleton, type Crumb } from '../ui/PageHeader.js';
+import { SkeletonText } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { isSkillAdmin } from './SkillList.js';
 import { SkillAgents } from './SkillAgents.js';
 import { People } from '../people/People.js';
 import { SkillEditor, SkillFiles } from './SkillFiles.js';
-import { SkillRevisions } from './SkillRevisions.js';
+import { EditorSkeleton, FilesSkeleton, SkillRevisions } from './SkillRevisions.js';
 import { SkillUsage } from './SkillUsage.js';
 import { useSkillEdit, type SkillEdit } from './skill-edit.js';
 import { go } from '../../lib/nav.js';
@@ -30,7 +30,23 @@ import { queryError } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
 const MEMBER_NOTE = 'Only an admin of the organization can change skills. You can read them and download their files.';
-const TITLE_PENDING = 220;
+const SKILL = 'Skill';
+const TITLE_PENDING = 124;
+const NAME_PENDING = 81;
+const DESCRIPTION_PENDING = ['96%', '58%'] as const;
+
+function Head({ children }: { children: ReactNode }): ReactNode {
+  return <Column gap={12}>{children}</Column>;
+}
+
+function MemberNote({ admin }: { admin: boolean }): ReactNode {
+  if (admin) return null;
+  return (
+    <Text size="md" color="secondary">
+      {MEMBER_NOTE}
+    </Text>
+  );
+}
 
 function SaveButton({ edit }: { edit: SkillEdit }): ReactNode {
   return <Button size="md" color="secondary" label={edit.busy ? 'Saving…' : 'Save'} loading={edit.busy} disabled={edit.busy || !edit.changed} onPress={edit.save} />;
@@ -59,16 +75,23 @@ function DeleteSkill({ detail, edit }: { detail: SkillDetail; edit: SkillEdit })
   );
 }
 
+const OPEN_ON_GITHUB = 'Open SKILL.md on GitHub';
+
 const headerLine = (detail: SkillDetail): string => detail.skill.description.trim() || 'No description yet. Add one in the front matter of SKILL.md.';
 
-function GitHubNote({ detail }: { detail: SkillDetail }): ReactNode {
+function SourceLink({ detail }: { detail: SkillDetail }): ReactNode {
   const sources = useSkillSourcesQuery();
-  const source = sources.data?.find((row) => row.id === detail.skill.source);
+  if (sources.data === undefined) return sources.error === null ? <SkeletonText size="md" sample={OPEN_ON_GITHUB} /> : null;
+  const source = sources.data.find((row) => row.id === detail.skill.source);
   const url = source === undefined ? null : sourceFileUrl(source, detail.skill.name);
+  return url === null ? null : <TextLink url={url}>{OPEN_ON_GITHUB}</TextLink>;
+}
+
+function GitHubNote({ detail }: { detail: SkillDetail }): ReactNode {
   return (
     <Column gap={4}>
       <Text size="md" color="secondary">This skill comes from GitHub. Edit it there: Metro syncs the change. Here you only choose which agents have it.</Text>
-      {url === null ? null : <TextLink url={url}>Open SKILL.md on GitHub</TextLink>}
+      <SourceLink detail={detail} />
     </Column>
   );
 }
@@ -87,7 +110,7 @@ function Conflict({ edit }: { edit: SkillEdit }): ReactNode {
 function Notes({ detail, edit, admin }: { detail: SkillDetail; edit: SkillEdit; admin: boolean }): ReactNode {
   return (
     <>
-      {admin ? null : <Text size="md" color="secondary">{MEMBER_NOTE}</Text>}
+      <MemberNote admin={admin} />
       {detail.skill.origin === 'github' ? <GitHubNote detail={detail} /> : null}
       {edit.conflict ? <Conflict edit={edit} /> : null}
       {edit.error === null ? null : <Text size="md" color="danger">{edit.error}</Text>}
@@ -109,10 +132,10 @@ function Loaded({ detail }: { detail: SkillDetail }): ReactNode {
   ) : undefined;
   return (
     <Groups>
-      <Column gap={12}>
+      <Head>
         <PageHeader crumbs={crumbs} title={detail.skill.name} subtitle={headerLine(detail)} action={action} />
         <Notes detail={detail} edit={edit} admin={admin} />
-      </Column>
+      </Head>
       <SkillFiles detail={detail} edit={edit} editable={editable} />
       <SkillEditor detail={detail} edit={edit} editable={editable} />
       <SkillAgents skill={detail.skill} admin={admin} />
@@ -123,19 +146,32 @@ function Loaded({ detail }: { detail: SkillDetail }): ReactNode {
   );
 }
 
+function usePendingCrumbs(): Crumb[] | undefined {
+  return useSectionCrumbs('skills', SKILL)?.map((crumb) => (crumb.href === undefined ? { ...crumb, pending: NAME_PENDING } : crumb));
+}
+
+function PageSkeleton(): ReactNode {
+  const crumbs = usePendingCrumbs();
+  const admin = isSkillAdmin();
+  return (
+    <Groups>
+      <Head>
+        <PageHeader crumbs={crumbs} title={<PageTitleSkeleton width={TITLE_PENDING} />} subtitle={<SkeletonText size="xs" width={DESCRIPTION_PENDING} />} />
+        <MemberNote admin={admin} />
+      </Head>
+      <FilesSkeleton adding={admin} />
+      <EditorSkeleton />
+    </Groups>
+  );
+}
+
 function Body({ id }: { id: string }): ReactNode {
   const { data, error, refetch } = useOrgSkillQuery(id);
-  useDocumentTitle(data?.skill.name ?? 'Skill');
+  useDocumentTitle(data?.skill.name ?? SKILL);
   if (data === undefined && error instanceof NotFoundError)
     return <StateBlock icon="book" title="This skill is gone" text="It is not in this organization any more." action={{ label: 'Back to Skills', onPress: () => { go({ kind: 'org-skills' }); } }} />;
   if (data === undefined && error !== null) return <ErrorState title="Could not load this skill" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />;
-  if (data === undefined)
-    return (
-      <Groups>
-        <PageHeader title={<SkeletonLine width={TITLE_PENDING} />} />
-        <RowsSkeleton rows={4} trailing={false} />
-      </Groups>
-    );
+  if (data === undefined) return <PageSkeleton />;
   return <Loaded detail={data} />;
 }
 
