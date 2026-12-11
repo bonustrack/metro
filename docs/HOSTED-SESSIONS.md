@@ -162,8 +162,11 @@ session costs only its transcript in Postgres.
    gVisor, and its Agent SDK deployment guide rates gVisor like Firecracker VMs ("Excellent, with
    correct setup"). Keep VMs at 8 GB or less where possible (the 2027 prices). Still test
    `/dev/kvm` and ask support: with KVM, Firecracker could replace gVisor without changing the rest.
-2. **The database: keep PlanetScale** (Less, 2026-12-11). No managed Postgres on Infomaniak yet;
-   revisit when it ships.
+2. **The database: keep PlanetScale, moved to Frankfurt** (Less, 2026-12-11). It is in AWS
+   us-east-1 today (`us-east-5.pg.psdb.cloud` resolves to `compute-1.amazonaws.com` addresses);
+   Frankfurt (`eu-central-1`) is about 10 to 15 ms from Geneva instead of about 90 ms, which the
+   org hosts need since they save sessions as Claude Code writes. No managed Postgres on Infomaniak
+   yet; revisit when it ships.
 3. **People connect their own accounts** (recommended), with a shared account still possible per
    connector.
 4. **Shared chats: the sender's grants with a private preview** (Less, 2026-12-11), see design
@@ -179,29 +182,35 @@ session costs only its transcript in Postgres.
 
 1. **Infomaniak check**: start a VM, test `/dev/kvm`, ask support in writing; run Claude Code under
    gVisor on it with Metro's runner (a spike, nothing merged).
-2. **Migration alone**: sessions tables (#564, amended so a session belongs to a chat or an agent),
+2. **Move the database to PlanetScale Frankfurt, with the services**: a PlanetScale branch cannot
+   change region, so create a branch in `eu-central-1`, copy schema and data (pgcopydb, or a dump
+   and restore during a short write freeze), make it the default branch and point api.metro.box,
+   mcp.metro.box and gateway.metro.box at it. **Move the Fly apps from `iad` to `fra` in the same
+   window**: a Virginia app talking to a Frankfurt database adds about 85 ms to every query. Before
+   the sessions tables fill up, so the copy stays small. Less runs the PlanetScale and Fly steps.
+3. **Migration alone**: sessions tables (#564, amended so a session belongs to a chat or an agent),
    `chats.agent` nullable, personal connector sign-ins, connector kind `computer`, service agent
    kind, personal memory collections.
-3. **People connect their own accounts** (api, mcp.metro.box, page). Useful at once from people's
+4. **People connect their own accounts** (api, mcp.metro.box, page). Useful at once from people's
    own Claude Code, before any host exists.
-4. **Session identity** on mcp.metro.box and gateway.metro.box: a chat's access is the sender's
+5. **Session identity** on mcp.metro.box and gateway.metro.box: a chat's access is the sender's
    grants with no agent layer; the all-admin case defined; approvals with the person; the
    organization's default model route for chats.
-5. **Computers**: `metro computer`, the connection hub, the `computer` connector kind; usable from
+6. **Computers**: `metro computer`, the connection hub, the `computer` connector kind; usable from
    people's own tools.
-6. **The org host** for Metro's own organization: host manager, sandbox image, runner over a local
+7. **The org host** for Metro's own organization: host manager, sandbox image, runner over a local
    socket, network proxy, sessions saved to Postgres, the escape tests from `docs/HOSTED-AGENTS.md`.
-7. **Personal chats on metro.box** behind an organization switch: the page sends through
+8. **Personal chats on metro.box** behind an organization switch: the page sends through
    api.metro.box, live replies relayed by it, chat files, no agent picker. Then organization by
    organization; old agent chats stay readable.
-8. **Channels**: the shared receiver for webhook networks first, then one worker per Discord and
+9. **Channels**: the shared receiver for webhook networks first, then one worker per Discord and
    XMTP account, then personal accounts; a box release hands each account over ("account moved,
    do not start the train").
-9. **Service agents on the host**: their main session, schedules, the memory routine, connector
+10. **Service agents on the host**: their main session, schedules, the memory routine, connector
    events; a box release moves a live session (compact, stop, upload).
-10. **Boxes become computers** (box release): `metro serve` gives way to `metro computer`,
+11. **Boxes become computers** (box release): `metro serve` gives way to `metro computer`,
     Tailscale goes.
-11. Voice calls (decided later), then delete the brain code from the daemon and update `CLAUDE.md`.
+12. Voice calls (decided later), then delete the brain code from the daemon and update `CLAUDE.md`.
 
 ## Sources
 
