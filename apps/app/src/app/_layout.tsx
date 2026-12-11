@@ -14,6 +14,7 @@ import { Screen } from '../components/Screen.js';
 import { prepareLocation } from '../lib/location.js';
 import { prepareStorage } from '../lib/storage.js';
 import { logError } from '../lib/log.js';
+import { checkDevClient } from '../lib/dev-client.js';
 
 const FONTS = { 'Calibre-Medium': calibreMedium, 'Calibre-Semibold': calibreSemibold };
 
@@ -38,7 +39,9 @@ export default function RootLayout(): ReactNode {
   }, []);
   const ready = (fonts || fontError !== null) && stored;
   useEffect(() => {
-    if (ready) hideAsync().catch(logError('splash'));
+    if (!ready) return;
+    hideAsync().catch(logError('splash'));
+    checkDevClient().catch(logError('dev-client'));
   }, [ready]);
   if (!ready) return <Slot />;
   return (
