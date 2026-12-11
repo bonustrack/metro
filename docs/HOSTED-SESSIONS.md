@@ -14,6 +14,7 @@ end. This updates `docs/HOSTED-AGENTS.md` (2026-11-23, staged by another session
 - **Discord, Telegram, WhatsApp and the other channels run outside the agent servers.**
 - **Infomaniak, one server per organization, and microVMs.**
 - Sessions live in Metro's database (#564).
+- **Each organization's database lives on its own server, and nothing stays global.**
 
 ## What the research found
 
@@ -79,21 +80,24 @@ end. This updates `docs/HOSTED-AGENTS.md` (2026-11-23, staged by another session
 
 ## Proposed design
 
+**One Metro per organization, nothing global** (Less, 2026-12-11: "the Metro db in the end should
+be separated per org, and living in the org server on Infomaniak"; "Nothing stay in a global
+database, we should move away from that").
+
 ```
-metro.box (page) ── api.metro.box ── Postgres (chats, sessions, grants, accounts)
-                        │
-             org host (one per organization)
-               host manager: starts and stops one sandbox per session,
-               holds the credentials, proxies the network, saves sessions
-               ├─ sandbox: Claude Code session (a person's chat)
-               ├─ sandbox: Claude Code session (a service agent: channels, schedules)
-               └─ channel workers, one per connection-network account (outside sandboxes)
-                        │
-  mcp.metro.box (connectors, skills, memory, computers)   gateway.metro.box (models)
-                        │
-  computers: customer servers running `metro computer` (bash and file tools over MCP,
-             connecting out, no Claude Code, no channel, no Metro secret)
-  channels-web: one shared receiver for webhook networks
+metro.box: the page (static)       auth.metro.box: sign-in relay (stateless, keeps nothing)
+DNS: <org>.metro.box points at each organization's server (the only directory)
+        │
+org server: one Infomaniak VM per organization, a whole Metro for that organization
+  ├─ Postgres: everything of the organization (people, sign-ins, roles, agents, connectors,
+  │            chats, memory, sessions, calls), streamed to Infomaniak S3 as a backup
+  ├─ api, mcp, gateway: today's services, serving this organization only
+  ├─ host manager: one gVisor sandbox per session (a person's chat, a service agent),
+  │                holds the credentials, proxies the network
+  └─ channel workers and the organization's webhook receiver (outside the sandboxes)
+        │
+computers: customer servers running `metro computer` (bash and file tools over MCP,
+           connecting out, no Claude Code, no channel, no Metro secret)
 ```
 
 1. **Personal chats.** A chat belongs to a person, not an agent. Each message runs with the
@@ -116,101 +120,130 @@ metro.box (page) ── api.metro.box ── Postgres (chats, sessions, grants, 
 5. **Computers.** `metro serve` becomes `metro computer`: an MCP server with Claude Code's own
    tools, connecting out to Metro (no Tailscale), shown as a connector of kind `computer`, granted
    to people and agents like any connector, usable from anyone's own Claude Code.
-6. **Org host.** One server per organization runs its sessions, each in its own sandbox: no network
-   but the host's proxy, which allows Metro's endpoints only; only a short-lived token bound to
-   the session inside; the real credentials stay with the host manager. Idle sessions stop and
-   resume from their transcript.
-7. **Sessions in Postgres** (#564): the host manager saves every change as it happens and fetches
-   a session before resuming it. #564's tables and api routes hold; a session belongs to a chat or
-   a service agent, not always to an agent.
-8. **Channels.** Webhook networks go to one shared receiver; each connection-network account gets
-   one worker on its organization's host, outside the sandboxes, under a lease so only one copy
-   ever runs. Incoming messages become events pushed to the session; replies go through
-   mcp.metro.box with today's tool names. A bot account answers as its service agent; a personal
-   account (WhatsApp, Telegram user) acts as its owner, with a strict allowlist.
+6. **The org server.** One Infomaniak VM runs the whole Metro of one organization: its Postgres,
+   api, mcp and gateway (the same code as today, serving one organization; the `owner` columns
+   stay, with one value per server, so one code base runs everywhere), the host manager and the
+   channels. Each session runs in its own gVisor sandbox: no network but the host's proxy, which
+   allows the organization's own endpoints only; only a short-lived token bound to the session
+   inside; the real credentials stay outside. Idle sessions stop and resume from their transcript.
+7. **Sessions in the organization's Postgres** (#564): the host manager saves every change as it
+   happens and fetches a session before resuming it, all on the same server.
+8. **Channels on the org server.** Webhook networks (Telegram bots, Threema, plain webhooks) post
+   to `<org>.metro.box`; each connection-network account gets one worker outside the sandboxes,
+   under a lease so only one copy ever runs. Incoming messages become events pushed to the
+   session; replies go through the organization's mcp with today's tool names. A bot account
+   answers as its service agent; a personal account (WhatsApp, Telegram user) acts as its owner,
+   with a strict allowlist. Threema drops a callback after about 15 minutes of retries, so a
+   server down longer loses Threema messages.
+9. **What has no database.** The page (static on metro.box); DNS (Cloudflare) as the list of
+   organizations and their servers; a sign-in relay: Google and Microsoft accept only registered
+   return addresses, so `auth.metro.box` receives the code and forwards it, inside today's sealed
+   state, to the organization server it names, keeping nothing; the provisioning tool, which
+   creates the VM, the DNS record and the backup bucket through Infomaniak's and Cloudflare's APIs
+   (the list of servers is Infomaniak's own).
+10. **Sign-in per organization.** A person signs in at their organization's address. Someone in
+    two organizations signs in to each, as with Slack workspaces; the page remembers the
+    organizations signed in on that browser, and the phone app asks for the organization's address
+    or opens an invite link.
+11. **Backups.** Postgres streams its changes (WAL) continuously to Infomaniak S3 in the other
+    Geneva data centre (pgBackRest or WAL-G, encrypted), plus a daily full backup. A lost server
+    is rebuilt on a new VM in about 10 to 20 minutes, losing at most about a minute of writes. A
+    restore is tested regularly.
+12. **Keys.** Each organization's data is sealed with its own key, kept on its server. A copy must
+    live outside the server, or a lost server's backups cannot be opened: a copy sealed to an
+    operator key kept offline (to decide).
+13. **Updates and operations.** One server image; a release rolls out server by server, each
+    running its own migrations before its services restart. The operator view asks each server's
+    admin API. Features that crossed organizations become export and import (moving an agent,
+    copying skills or connectors); deleting an organization deletes its server, its backups and its
+    DNS record.
 
 ## Cost (estimate, 2026-12-11)
 
 Infomaniak prices from 2027-01-01 (official table), CHF a month: 8 GB VM (4 vCPU) 15.28, 16 GB
 49.06, 32 GB 98.11; disk about 0.088 per GB (third-party sample bill), public IPv4 3.34, traffic
-free. A session uses about 0.2 to 1 GB (spikes to 2 to 4 GB, so a cap of 2 GB each); an idle
-session costs only its transcript in Postgres.
+free; object storage about EUR 11.70 per TB a month. Each org server also runs Postgres, api, mcp,
+gateway, the host manager and the channels: about 2.5 to 3 GB before any session. A session uses
+about 0.2 to 1 GB (spikes to 2 to 4 GB, so a cap of 2 GB each); an idle session costs only its
+transcript.
 
-| Organization | Server | Sessions at once (2 GB cap) | CHF a month (VM, 100 GB disk, IPv4) |
+| Organization | Server | Sessions at once (2 GB cap) | CHF a month (VM, 100 GB disk, IPv4, backups) |
 | --- | --- | --- | --- |
-| Small (a few people, a bot or two) | 8 GB | about 3, more at typical use | about 27 |
-| Busy | 16 GB | about 7 | about 61 |
-| Large | 32 GB | about 14 | about 110 |
+| Small (a few people, a bot or two) | 8 GB | about 2, 4 to 5 at typical use | about 28 |
+| Busy | 16 GB | about 6 | about 62 |
+| Large | 32 GB | about 14 | about 111 |
 
-- Above 8 GB the 2027 price per GB is about 60% higher, so two 8 GB servers (about CHF 54) cost
-  less than one 16 GB server and survive one failing; one server per organization stays the rule,
-  a pool of 8 GB servers is the exception for a busy one.
+- Above 8 GB the 2027 price per GB is about 60% higher. A busy organization may still be cheaper
+  on 16 GB than splitting its Metro across servers; one server per organization stays the rule.
 - Today each agent has its own server: `t4g.medium` (2 vCPU, 4 GB) by default, about USD 29 a month
   in us-east-1 with its disk and IPv4, more in Zurich. An organization with three agents pays about
-  USD 87 today and about CHF 27 on one 8 GB server.
-- Shared services (api, mcp, gateway, the channel receiver) on a few small Infomaniak VMs: roughly
-  CHF 80 to 120 a month in all, replacing Fly. PlanetScale stays; sessions add about 50 to 250 MB per
-  agent once gzipped.
+  USD 87 today and about CHF 28 on one 8 GB server.
+- Shared costs almost disappear: the static page, DNS and the sign-in relay (a tiny VM or a
+  Cloudflare Worker). Fly and PlanetScale go once the last organization has moved.
 - Model use is unchanged and stays by far the largest cost.
 - Infomaniak quotas: 10 instances at the first level, 50 at the second, 200 at the third (support
   and an identity check to go higher), so about 200 organizations need more than one project.
 
-## Decisions for Less
+## Decisions
 
-1. **Where the org hosts run: one Infomaniak VM per organization, each session in a gVisor
+1. **Where the org servers run: one Infomaniak VM per organization, each session in a gVisor
    sandbox** (Less, 2026-12-11). Swiss, no KVM needed; Anthropic runs claude.ai's code execution in
    gVisor, and its Agent SDK deployment guide rates gVisor like Firecracker VMs ("Excellent, with
-   correct setup"). Keep VMs at 8 GB or less where possible (the 2027 prices). Still test
-   `/dev/kvm` and ask support: with KVM, Firecracker could replace gVisor without changing the rest.
-2. **The database: keep PlanetScale, moved to Frankfurt** (Less, 2026-12-11). It is in AWS
-   us-east-1 today (`us-east-5.pg.psdb.cloud` resolves to `compute-1.amazonaws.com` addresses);
-   Frankfurt (`eu-central-1`) is about 10 to 15 ms from Geneva instead of about 90 ms, which the
-   org hosts need since they save sessions as Claude Code writes. No managed Postgres on Infomaniak
-   yet; revisit when it ships.
-3. **People connect their own accounts** (recommended), with a shared account still possible per
-   connector.
-4. **Shared chats: the sender's grants with a private preview** (Less, 2026-12-11), see design
+   correct setup"). Still test `/dev/kvm` and ask support: with KVM, Firecracker could replace
+   gVisor without changing the rest.
+2. **One database per organization, on its own server; nothing global** (Less, 2026-12-11).
+   PlanetScale (in AWS us-east-1 today) stays until the last organization has moved, then goes.
+   The move to PlanetScale Frankfurt is dropped (Less, 2026-12-11).
+3. **api, mcp and gateway run on each org server** (Less, 2026-12-11).
+4. **Backups stream continuously to Infomaniak S3 in Geneva** (Less, 2026-12-11).
+5. **Shared chats: the sender's grants with a private preview** (Less, 2026-12-11), see design
    point 3.
-5. **Service agents stay** for channels, schedules and events, never picked in chat (Less,
+6. **Service agents stay** for channels, schedules and events, never picked in chat (Less,
    2026-12-11).
-6. **Personal channel accounts** (WhatsApp through Baileys, Telegram user): keep them, one
-   organization per host, labelled at risk (recommended), or stop offering them.
-7. **Personal memory**: one collection per person, loaded in their private chats, never in shared
-   ones (recommended).
+7. **Open, with a recommendation:**
+   - People connect their own accounts, with a shared account still possible per connector (yes).
+   - Personal channel accounts (WhatsApp through Baileys, Telegram user): keep them, labelled at
+     risk (yes).
+   - Personal memory: one collection per person, loaded in their private chats, never in shared
+     ones (yes).
+   - The copy of each organization's key: sealed to an operator key kept offline (yes).
+   - Who creates an organization: the operator only at first, self-serve later (yes).
 
 ## Steps (each ships alone; boxes keep working until their organization moves)
 
 1. **Infomaniak check**: start a VM, test `/dev/kvm`, ask support in writing; run Claude Code under
-   gVisor on it with Metro's runner (a spike, nothing merged).
-2. **Move the database to PlanetScale Frankfurt, with the services**: a PlanetScale branch cannot
-   change region, so create a branch in `eu-central-1`, copy schema and data (pgcopydb, or a dump
-   and restore during a short write freeze), make it the default branch and point api.metro.box,
-   mcp.metro.box and gateway.metro.box at it. **Move the Fly apps from `iad` to `fra` in the same
-   window**: a Virginia app talking to a Frankfurt database adds about 85 ms to every query. Before
-   the sessions tables fill up, so the copy stays small. Less runs the PlanetScale and Fly steps.
-3. **Migration alone**: sessions tables (#564, amended so a session belongs to a chat or an agent),
-   `chats.agent` nullable, personal connector sign-ins, connector kind `computer`, service agent
-   kind, personal memory collections.
-4. **People connect their own accounts** (api, mcp.metro.box, page). Useful at once from people's
-   own Claude Code, before any host exists.
-5. **Session identity** on mcp.metro.box and gateway.metro.box: a chat's access is the sender's
-   grants with no agent layer; the all-admin case defined; approvals with the person; the
-   organization's default model route for chats.
-6. **Computers**: `metro computer`, the connection hub, the `computer` connector kind; usable from
-   people's own tools.
-7. **The org host** for Metro's own organization: host manager, sandbox image, runner over a local
-   socket, network proxy, sessions saved to Postgres, the escape tests from `docs/HOSTED-AGENTS.md`.
-8. **Personal chats on metro.box** behind an organization switch: the page sends through
-   api.metro.box, live replies relayed by it, chat files, no agent picker. Then organization by
-   organization; old agent chats stay readable.
-9. **Channels**: the shared receiver for webhook networks first, then one worker per Discord and
-   XMTP account, then personal accounts; a box release hands each account over ("account moved,
-   do not start the train").
-10. **Service agents on the host**: their main session, schedules, the memory routine, connector
-   events; a box release moves a live session (compact, stop, upload).
-11. **Boxes become computers** (box release): `metro serve` gives way to `metro computer`,
-    Tailscale goes.
-12. Voice calls (decided later), then delete the brain code from the daemon and update `CLAUDE.md`.
+   gVisor with Metro's runner, and Postgres with continuous backup to Infomaniak S3 and a restore
+   (a spike, nothing merged).
+2. **One organization per server, in the code**: api, mcp and gateway serve one organization
+   against a local Postgres; sign-in at the organization's address through the stateless relay;
+   per-organization keys. Today's shared deployment keeps working unchanged.
+3. **The provisioning tool and backups**: create and delete an org server (VM, DNS, backup bucket,
+   key copy), roll out releases server by server, the restore drill.
+4. **Metro's own organization moves first**: its rows copied from PlanetScale into its own server,
+   the page and its boxes pointed at `<org>.metro.box`. A box release lets a box follow its
+   organization (its api, mcp and gateway addresses come from the organization, not fixed hosts).
+5. **Migration alone, in every organization's database**: sessions tables (#564, a session belongs
+   to a chat or an agent), `chats.agent` nullable, personal connector sign-ins, connector kind
+   `computer`, service agent kind, personal memory collections.
+6. **People connect their own accounts** (api, mcp, page). Useful at once from people's own Claude
+   Code.
+7. **Session identity** on mcp and gateway: a chat's access is the sender's grants with no agent
+   layer; approvals with the person; the organization's default model route for chats.
+8. **Computers**: `metro computer`, the connection hub, the `computer` connector kind.
+9. **The host manager and gVisor sandboxes** on the org server: sandbox image, runner over a local
+   socket, network proxy, sessions in the local Postgres, the escape tests from
+   `docs/HOSTED-AGENTS.md`.
+10. **Personal chats on metro.box** behind an organization switch: no agent picker, live replies
+    from the org server, chat files. Old agent chats stay readable.
+11. **Channels on the org server**: webhook networks first, then one worker per Discord and XMTP
+    account, then personal accounts; a box release hands each account over ("account moved, do not
+    start the train").
+12. **Service agents on the host**: their main session, schedules, the memory routine, connector
+    events; a box release moves a live session (compact, stop, upload).
+13. **The other organizations move one by one**, as in step 4.
+14. **Boxes become computers** (box release): `metro serve` gives way to `metro computer`,
+    Tailscale goes. Fly and PlanetScale go after the last organization.
+15. Voice calls (decided later), then delete the brain code from the daemon and update `CLAUDE.md`.
 
 ## Sources
 
