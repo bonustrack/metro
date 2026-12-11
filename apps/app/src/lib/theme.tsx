@@ -46,6 +46,10 @@ function blend(top: string, bottom: string, alpha: number): string {
 
 export const selectedColor = (palette: KitPalette): string => blend(palette.link, palette.bg, SELECTED_ALPHA);
 
+const SIDEBAR_ALPHA = 0.5;
+
+export const sidebarColor = (palette: KitPalette): string => blend(palette.border, palette.bg, SIDEBAR_ALPHA);
+
 function cssVars(palette: KitPalette): Record<string, string> {
   return { '--metro-bg': palette.bg, '--metro-border': palette.border, '--metro-scrollbar-thumb': palette.sub };
 }
