@@ -149,7 +149,7 @@ session costs only its transcript in Postgres.
   in us-east-1 with its disk and IPv4, more in Zurich. An organization with three agents pays about
   USD 87 today and about CHF 27 on one 8 GB server.
 - Shared services (api, mcp, gateway, the channel receiver) on a few small Infomaniak VMs: roughly
-  CHF 80 to 120 a month in all, replacing Fly. PlanetScale stays; sessions add about 50 to 250 MB a
+  CHF 80 to 120 a month in all, replacing Fly. PlanetScale stays; sessions add about 50 to 250 MB per
   agent once gzipped.
 - Model use is unchanged and stays by far the largest cost.
 - Infomaniak quotas: 10 instances at the first level, 50 at the second, 200 at the third (support
