@@ -129,6 +129,32 @@ metro.box (page) ── api.metro.box ── Postgres (chats, sessions, grants, 
    mcp.metro.box with today's tool names. A bot account answers as its service agent; a personal
    account (WhatsApp, Telegram user) acts as its owner, with a strict allowlist.
 
+## Cost (estimate, 2026-12-11)
+
+Infomaniak prices from 2027-01-01 (official table), CHF a month: 8 GB VM (4 vCPU) 15.28, 16 GB
+49.06, 32 GB 98.11; disk about 0.088 per GB (third-party sample bill), public IPv4 3.34, traffic
+free. A session uses about 0.2 to 1 GB (spikes to 2 to 4 GB, so a cap of 2 GB each); an idle
+session costs only its transcript in Postgres.
+
+| Organization | Server | Sessions at once (2 GB cap) | CHF a month (VM, 100 GB disk, IPv4) |
+| --- | --- | --- | --- |
+| Small (a few people, a bot or two) | 8 GB | about 3, more at typical use | about 27 |
+| Busy | 16 GB | about 7 | about 61 |
+| Large | 32 GB | about 14 | about 110 |
+
+- Above 8 GB the 2027 price per GB is about 60% higher, so two 8 GB servers (about CHF 54) cost
+  less than one 16 GB server and survive one failing; one server per organization stays the rule,
+  a pool of 8 GB servers is the exception for a busy one.
+- Today each agent has its own server: `t4g.medium` (2 vCPU, 4 GB) by default, about USD 29 a month
+  in us-east-1 with its disk and IPv4, more in Zurich. An organization with three agents pays about
+  USD 87 today and about CHF 27 on one 8 GB server.
+- Shared services (api, mcp, gateway, the channel receiver) on a few small Infomaniak VMs: roughly
+  CHF 80 to 120 a month in all, replacing Fly. PlanetScale stays; sessions add about 50 to 250 MB a
+  agent once gzipped.
+- Model use is unchanged and stays by far the largest cost.
+- Infomaniak quotas: 10 instances at the first level, 50 at the second, 200 at the third (support
+  and an identity check to go higher), so about 200 organizations need more than one project.
+
 ## Decisions for Less
 
 1. **Where the org hosts run: one Infomaniak VM per organization, each session in a gVisor
