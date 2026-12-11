@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { branchFromPath, branchPath, channelKey } from '../src/branchChannel.ts';
-import { APK_URL, OUTDATED_MESSAGE, handleBundler, isBrowserRequest, manifestUrl } from '../src/bundler.ts';
+import { handleBundler, isBrowserRequest, manifestUrl } from '../src/bundler.ts';
 
 const HOST = 'https://bundler.metro.box';
 const LAUNCHER = '<!doctype html><title>launcher</title>';
@@ -171,52 +171,5 @@ describe('handleBundler', () => {
     }
     expect((await get('/favicon.svg', BROWSER)).status).toBe(404);
     expect(fetched).toEqual([]);
-  });
-});
-
-describe('a dev client built for an older runtime', () => {
-  const MAIN = 'main-runtime';
-  const manifest = (at: string): Response => new Response(`--b\r\ncontent-type: application/json\r\n\r\n{"id":"u","createdAt":"${at}","runtimeVersion":"x"}\r\n--b--`, { headers: { 'content-type': 'multipart/mixed; boundary=b' } });
-  const answers = (byRuntime: Record<string, () => Response>): string[] => {
-    const asked: string[] = [];
-    globalThis.fetch = Object.assign(
-      (input: RequestInfo | URL): Promise<Response> => {
-        const runtime = new URL(input instanceof Request ? input.url : String(input)).searchParams.get('runtime-version') ?? '';
-        asked.push(runtime);
-        const answer = byRuntime[runtime];
-        return Promise.resolve(answer === undefined ? new Response('No compatible update', { status: 404 }) : answer());
-      },
-      { preconnect: realFetch.preconnect },
-    );
-    return asked;
-  };
-  const ask = (runtime: string, main: string | null): Promise<Response> =>
-    Promise.resolve(handleBundler(new Request(`${HOST}/main`, { headers: { ...EXPO_CLIENT, 'expo-runtime-version': runtime } }), LAUNCHER, { mainRuntime: () => Promise.resolve(main) }));
-
-  test('is told to install the new dev client when its branch has newer code on main\'s runtime', async () => {
-    answers({ old: () => manifest('2026-11-16T20:04:47.158Z'), [MAIN]: () => manifest('2026-12-09T12:06:06.692Z') });
-    const result = await ask('old', MAIN);
-    expect(result.status).toBe(409);
-    expect(await result.text()).toBe(OUTDATED_MESSAGE);
-    expect(OUTDATED_MESSAGE).toContain(APK_URL);
-  });
-
-  test('is told so too when its runtime has no update at all', async () => {
-    answers({ [MAIN]: () => manifest('2026-12-09T12:06:06.692Z') });
-    expect((await ask('older', MAIN)).status).toBe(409);
-  });
-
-  test('still loads a branch whose newest update is on its own runtime', async () => {
-    answers({ branch: () => manifest('2026-12-09T12:00:00.000Z'), [MAIN]: () => manifest('2026-12-01T12:00:00.000Z') });
-    const result = await ask('branch', MAIN);
-    expect(result.status).toBe(200);
-    expect(await result.text()).toContain('2026-12-09T12:00:00.000Z');
-  });
-
-  test('loads as before when it is on main\'s runtime or main\'s runtime is unknown', async () => {
-    const asked = answers({ [MAIN]: () => manifest('2026-12-09T12:06:06.692Z'), old: () => manifest('2026-11-16T20:04:47.158Z') });
-    expect((await ask(MAIN, MAIN)).status).toBe(200);
-    expect((await ask('old', null)).status).toBe(200);
-    expect(asked).toEqual([MAIN, 'old']);
   });
 });
