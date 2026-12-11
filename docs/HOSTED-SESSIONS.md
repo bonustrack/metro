@@ -103,9 +103,12 @@ metro.box (page) ── api.metro.box ── Postgres (chats, sessions, grants, 
 2. **Each person connects their own accounts.** A connector gets "How people connect": each
    person signs in (mail, calendar, Drive, the default for personal data) or one shared account
    (today's behaviour, labelled "everyone allowed acts as <account>").
-3. **Shared chats** (several members): the session holds only what every member may see. Version
-   one: the grants all members have in common, no personal memory, no personal sign-ins. Each
-   approval is answered by the person whose message asked for it (today's rule).
+3. **Shared chats** (several members; Less, 2026-12-11): each message runs with its sender's
+   grants. A result from something not every member may see (a connector, collection or computer
+   someone in the chat is not allowed, or a personal sign-in) is shown to the sender privately
+   first, with Share or Discard; only a shared result enters the chat's session. Personal memory
+   never loads in a shared chat. Each approval is answered by the person whose message asked for it
+   (today's rule).
 4. **Service agents.** An agent stays, optional, as the identity of what has no person typing:
    channel accounts, schedules, connector events, its own long-lived session, its own memory
    collection, a human owner. Never a pick in the composer (later, maybe `@` to bring one into a
@@ -138,13 +141,14 @@ metro.box (page) ── api.metro.box ── Postgres (chats, sessions, grants, 
      microVMs and cheaper per GB, but not Infomaniak.
    - In every case: test `/dev/kvm` on Infomaniak and ask support first; if Infomaniak has KVM,
      (a) can use Firecracker instead of gVisor.
-2. **The database.** Keep PlanetScale for now (recommended: no managed Postgres on Infomaniak), or
-   run Postgres ourselves on Infomaniak to keep the data in Switzerland.
+2. **The database: keep PlanetScale** (Less, 2026-12-11). No managed Postgres on Infomaniak yet;
+   revisit when it ships.
 3. **People connect their own accounts** (recommended), with a shared account still possible per
    connector.
-4. **Shared chats use only the grants every member has** (recommended for version one), or the
-   sender's grants with a private preview before a result is shared.
-5. **Service agents stay** for channels, schedules and events (recommended), never picked in chat.
+4. **Shared chats: the sender's grants with a private preview** (Less, 2026-12-11), see design
+   point 3.
+5. **Service agents stay** for channels, schedules and events, never picked in chat (Less,
+   2026-12-11).
 6. **Personal channel accounts** (WhatsApp through Baileys, Telegram user): keep them, one
    organization per host, labelled at risk (recommended), or stop offering them.
 7. **Personal memory**: one collection per person, loaded in their private chats, never in shared
