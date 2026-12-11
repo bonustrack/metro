@@ -131,16 +131,11 @@ metro.box (page) ── api.metro.box ── Postgres (chats, sessions, grants, 
 
 ## Decisions for Less
 
-1. **Where the org hosts run.**
-   - (a) **Infomaniak, one VM per organization, gVisor per session** (recommended): Swiss, works
-     without KVM, proven by Modal and claude.ai. Keep VMs at 8 GB or less where possible because of
-     the 2027 prices.
-   - (b) Infomaniak, one small VM per session: Swiss, Infomaniak's own isolation, but not one
-     server per organization, and 2.5 minutes to start a VM unless kept ready.
-   - (c) Bare metal elsewhere (Hetzner, OVHcloud, Scaleway) with Firecracker microVMs: real
-     microVMs and cheaper per GB, but not Infomaniak.
-   - In every case: test `/dev/kvm` on Infomaniak and ask support first; if Infomaniak has KVM,
-     (a) can use Firecracker instead of gVisor.
+1. **Where the org hosts run: one Infomaniak VM per organization, each session in a gVisor
+   sandbox** (Less, 2026-12-11). Swiss, no KVM needed; Anthropic runs claude.ai's code execution in
+   gVisor, and its Agent SDK deployment guide rates gVisor like Firecracker VMs ("Excellent, with
+   correct setup"). Keep VMs at 8 GB or less where possible (the 2027 prices). Still test
+   `/dev/kvm` and ask support: with KVM, Firecracker could replace gVisor without changing the rest.
 2. **The database: keep PlanetScale** (Less, 2026-12-11). No managed Postgres on Infomaniak yet;
    revisit when it ships.
 3. **People connect their own accounts** (recommended), with a shared account still possible per
