@@ -60,6 +60,44 @@ describe('the bytes of a chat file go to the box, never through a url', () => {
   });
 });
 
+describe('chat files are read two at a time', () => {
+  test('a third download waits for a free place, and one the person asked for goes before those already waiting', async () => {
+    const started: string[] = [];
+    const release = new Map<string, () => void>();
+    globalThis.fetch = ((url: string) => {
+      const name = url.split('/').at(-1) ?? '';
+      started.push(name);
+      return new Promise<Response>((resolve) => {
+        release.set(name, () => { resolve(new Response(name, { status: 200 })); });
+      });
+    }) as unknown as typeof fetch;
+    const settle = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 5); });
+    const read = (file: string, first = false): Promise<Blob> => fetchChatFile('emma.ts.net', 'chat0000001', file, 'view.ticket.sig', first);
+    const all = [read('fileAAAAAAA'), read('fileBBBBBBB'), read('fileCCCCCCC'), read('fileDDDDDDD'), read('fileEEEEEEE', true)];
+    await settle();
+    expect(started).toEqual(['fileAAAAAAA', 'fileBBBBBBB']);
+    release.get('fileAAAAAAA')?.();
+    await settle();
+    expect(started).toEqual(['fileAAAAAAA', 'fileBBBBBBB', 'fileEEEEEEE']);
+    release.get('fileBBBBBBB')?.();
+    release.get('fileEEEEEEE')?.();
+    await settle();
+    expect(started).toEqual(['fileAAAAAAA', 'fileBBBBBBB', 'fileEEEEEEE', 'fileCCCCCCC', 'fileDDDDDDD']);
+    release.get('fileCCCCCCC')?.();
+    release.get('fileDDDDDDD')?.();
+    expect(await Promise.all(all.map(async (blob) => (await blob).text()))).toEqual(['fileAAAAAAA', 'fileBBBBBBB', 'fileCCCCCCC', 'fileDDDDDDD', 'fileEEEEEEE']);
+  });
+
+  test('a download that fails gives its place to the next one', async () => {
+    serve(() => json({ error: 'not found' }, 404));
+    const results = await Promise.allSettled(['fileAAAAAAA', 'fileBBBBBBB', 'fileCCCCCCC'].map((file) => fetchChatFile('emma.ts.net', 'chat0000001', file, 'view.ticket.sig')));
+    expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected', 'rejected']);
+    serve(() => new Response('ok', { status: 200 }));
+    expect(await (await fetchChatFile('emma.ts.net', 'chat0000001', 'fileAAAAAAA', 'view.ticket.sig')).text()).toBe('ok');
+    expect(seen).toHaveLength(1);
+  });
+});
+
 describe('a message names its files to metro.box', () => {
   test('only the name, type and size of each file are posted, and nothing when there is none', async () => {
     serve(() => json({ chat: { id: 'chat0000001' }, message: MESSAGE, ticket: 't' }));

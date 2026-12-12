@@ -403,6 +403,8 @@ in one reply; that batching is gone for boxes with the live session.
   `attachment; filename*=UTF-8''<name>`; always `X-Content-Type-Options: nosniff`,
   `Cache-Control: private, max-age=300` and `Content-Length`. The preflight of both routes allows
   `PUT` and `GET` and the `authorization`, `content-type` and `x-metro-chat-ticket` headers.
+  The page reads two files at a time, and a file the person clicked goes first (`fetchChatFile`), so
+  a chat full of images never holds every other call to the server behind it.
 - **Cleanup**: on the attachment reaper's schedule (at start, then every 10 minutes), `find -P` as the
   agent removes everything under `chat-files` older than `METRO_ATTACH_TTL_DAYS` (7 days), then empty
   folders unchanged for 10 minutes; it never follows a link. Then the folder is held to the

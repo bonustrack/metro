@@ -59,13 +59,13 @@ function goneWords(settled: boolean, state: UploadState | null): string {
   return settled ? "No longer on the agent's server." : "Not on the agent's server yet.";
 }
 
-async function readFile(source: FileSource, file: string, ticket: () => string): Promise<Blob> {
+async function readFile(source: FileSource, file: string, ticket: () => string, first = false): Promise<Blob> {
   if (source.host === null) throw new Error('This agent has no server.');
   try {
-    return await fetchChatFile(source.host, source.chat, file, ticket());
+    return await fetchChatFile(source.host, source.chat, file, ticket(), first);
   } catch (err) {
     if (!(err instanceof ForbiddenError)) throw err;
-    return fetchChatFile(source.host, source.chat, file, await viewTicket(source.chat));
+    return fetchChatFile(source.host, source.chat, file, await viewTicket(source.chat), first);
   }
 }
 
@@ -194,7 +194,7 @@ function FileChip({ file, state, settled }: { file: ChatFile; state: UploadState
   const save = (): void => {
     setBusy(true);
     setProblem(null);
-    readFile(source, file.id, ticket)
+    readFile(source, file.id, ticket, true)
       .then((blob) => saveChatFile(blob, file))
       .catch((err: unknown) => { setProblem(err instanceof NotFoundError ? goneWords(settled, state) : queryError(err, 'The file could not be opened.')); })
       .finally(() => { setBusy(false); });

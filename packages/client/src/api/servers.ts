@@ -157,16 +157,21 @@ export function duringUpdate(base: string, status: ServerStatus, now = Date.now(
   return status.state === 'offline' ? { ...status, state: 'updating', updatingTo: update.version } : status;
 }
 
-export function probeServer(host: string): Promise<ServerStatus> {
-  const base = baseFromSegment(host);
+function probeOnce(base: string): Promise<ServerStatus | null> {
   const probe = fetchMode(base).then(
     (mode): ServerStatus => ({ state: mode.stopped ? 'stopped' : 'live', version: mode.version, owner: mode.owner }),
-    offline,
+    () => null,
   );
-  const late = new Promise<ServerStatus>((resolve) => {
+  const late = new Promise<null>((resolve) => {
     setTimeout(() => {
-      resolve(offline());
+      resolve(null);
     }, PROBE_MS);
   });
-  return Promise.race([probe, late]).then((status) => duringUpdate(base, status));
+  return Promise.race([probe, late]);
+}
+
+export async function probeServer(host: string): Promise<ServerStatus> {
+  const base = baseFromSegment(host);
+  const status = (await probeOnce(base)) ?? (await probeOnce(base)) ?? offline();
+  return duringUpdate(base, status);
 }

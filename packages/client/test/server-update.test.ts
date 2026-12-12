@@ -53,10 +53,19 @@ describe('an agent restarting after an update', () => {
     serve([{ updated: false, version: 'v1', restarting: false }, null]);
     await runUpdate();
     expect((await probeServer(HOST)).state).toBe('offline');
-    serve([{ updated: true, version: 'v2', restarting: true }, null, { mode: 'local', owner: null, version: 'v2' }, null]);
+    serve([{ updated: true, version: 'v2', restarting: true }, null, null, { mode: 'local', owner: null, version: 'v2' }, null]);
     await runUpdate();
     expect((await probeServer(HOST)).state).toBe('updating');
     expect(await probeServer(HOST)).toEqual(live('v2'));
+    expect((await probeServer(HOST)).state).toBe('offline');
+  });
+});
+
+describe('a server that misses one status check', () => {
+  test('is asked a second time before it reads as offline, so one stalled call never closes a chat', async () => {
+    serve([null, { mode: 'local', owner: null, version: 'v1' }]);
+    expect(await probeServer(HOST)).toEqual(live('v1'));
+    serve([null, null, { mode: 'local', owner: null, version: 'v1' }]);
     expect((await probeServer(HOST)).state).toBe('offline');
   });
 });

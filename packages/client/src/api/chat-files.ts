@@ -11,7 +11,29 @@ export async function uploadChatFile(host: string, message: string, file: string
   await call({ method: 'PUT', base: filesUrl(host, message, file), headers: { [CHAT_TICKET_HEADER]: ticket, 'content-type': 'application/octet-stream' }, body });
 }
 
-export async function fetchChatFile(host: string, chat: string, file: string, ticket: string): Promise<Blob> {
-  const res = await callRaw({ method: 'GET', base: filesUrl(host, chat, file), headers: { [CHAT_TICKET_HEADER]: ticket } });
-  return res.blob();
+const DOWNLOADS_AT_ONCE = 2;
+const waiting: (() => void)[] = [];
+let running = 0;
+
+async function inTurn<T>(first: boolean, work: () => Promise<T>): Promise<T> {
+  if (running < DOWNLOADS_AT_ONCE) running += 1;
+  else
+    await new Promise<void>((resolve) => {
+      if (first) waiting.unshift(resolve);
+      else waiting.push(resolve);
+    });
+  try {
+    return await work();
+  } finally {
+    const next = waiting.shift();
+    if (next === undefined) running -= 1;
+    else next();
+  }
+}
+
+export function fetchChatFile(host: string, chat: string, file: string, ticket: string, first = false): Promise<Blob> {
+  return inTurn(first, async () => {
+    const res = await callRaw({ method: 'GET', base: filesUrl(host, chat, file), headers: { [CHAT_TICKET_HEADER]: ticket } });
+    return res.blob();
+  });
 }
