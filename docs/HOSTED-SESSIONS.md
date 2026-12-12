@@ -211,6 +211,10 @@ transcript.
 
 ## Steps (each ships alone; boxes keep working until their organization moves)
 
+**Sessions go first** (Less, 2026-12-12): every session moves into Metro's database, with nothing
+left on the boxes, before any of the steps below (`docs/SESSIONS-IN-DB.md`, #564). It runs on
+today's database; its tables move with each organization's data in steps 4 and 13.
+
 1. **Infomaniak check**: start a VM, test `/dev/kvm`, ask support in writing; run Claude Code under
    gVisor with Metro's runner, and Postgres with continuous backup to Infomaniak S3 and a restore
    (a spike, nothing merged).
@@ -222,9 +226,9 @@ transcript.
 4. **Metro's own organization moves first**: its rows copied from PlanetScale into its own server,
    the page and its boxes pointed at `<org>.metro.box`. A box release lets a box follow its
    organization (its api, mcp and gateway addresses come from the organization, not fixed hosts).
-5. **Migration alone, in every organization's database**: sessions tables (#564, a session belongs
-   to a chat or an agent), `chats.agent` nullable, personal connector sign-ins, connector kind
-   `computer`, service agent kind, personal memory collections.
+5. **Migration alone, in every organization's database**: a session may belong to a chat with no
+   agent (the sessions tables already exist, #564), `chats.agent` nullable, personal connector
+   sign-ins, connector kind `computer`, service agent kind, personal memory collections.
 6. **People connect their own accounts** (api, mcp, page). Useful at once from people's own Claude
    Code.
 7. **Session identity** on mcp and gateway: a chat's access is the sender's grants with no agent
