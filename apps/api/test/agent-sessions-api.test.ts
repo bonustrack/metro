@@ -1,0 +1,276 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { createHash, generateKeyPairSync, randomBytes, randomInt } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import { AgentAuth } from '@metro-labs/connectors/agent-auth';
+import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
+import { agentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
+import { openSecret } from '@metro-labs/connectors/secrets';
+import { handleAgentChatsRequest, type AgentChatsDeps } from '../src/chats/agent-api.ts';
+import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
+import { accountId } from '../src/db/account-ids.ts';
+import { carryAgentSessions } from '../src/db/agent-sessions.ts';
+import { handleAgentSessionsRequest, type AgentSessionsDeps } from '../src/sessions/agent-api.ts';
+import { CHUNK_BYTES } from '../src/sessions/files.ts';
+import { bearer, testKeys, TEST_OWNER } from './identity-helper.ts';
+import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
+import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
+
+const ALICE = 'user_01ALICE';
+const AGENT = 'agent000001';
+const OTHER_AGENT = 'agent000002';
+const SESSION = 'b1f0c2d4-1111-4222-8333-444455556666';
+const MAIN = `${SESSION}.jsonl`;
+const WORKER = `${SESSION}/subagents/agent-a1b2c3.jsonl`;
+const START = Date.parse('2026-12-12T09:00:00.000Z');
+
+let held: TestDb;
+let server: Server;
+let base = '';
+let host = '';
+let now = START;
+let ours: SignedAgent;
+let theirs: SignedAgent;
+let sealKey: Buffer | null = randomBytes(32);
+const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const signer = { kid: 'chat-key', privateKey: pair.privateKey };
+
+const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
+
+const call = async (agent: SignedAgent, path: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> }> => {
+  const res = await agentCall({ base, host } as never, agent, path, body, now);
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+};
+
+const chunk = (seq: number, data: Buffer) => ({ seq, data: data.toString('base64') });
+
+const save = (agent: SignedAgent, files: unknown[]) => call(agent, '/api/agents/sessions/save', { files });
+
+const hashes = async (agent: SignedAgent, body: Record<string, unknown>) => (await call(agent, '/api/agents/sessions/hashes', body)).body.files as Record<string, unknown>[];
+
+async function readAll(agent: SignedAgent, path: string): Promise<Buffer> {
+  const parts: Buffer[] = [];
+  for (let from = 0; ; ) {
+    const res = await call(agent, '/api/agents/sessions/read', { path, from });
+    const chunks = res.body.chunks as { seq: number; data: string }[];
+    if (chunks.length === 0) return Buffer.concat(parts);
+    parts.push(...chunks.map((c) => Buffer.from(c.data, 'base64')));
+    from = (chunks.at(-1)?.seq ?? 0) + 1;
+  }
+}
+
+async function startChat(): Promise<string> {
+  const res = await fetch(`${base}/api/chats`, { method: 'POST', headers: { authorization: await bearer({ sub: ALICE, org_id: TEST_OWNER, role: 'admin' }), 'content-type': 'application/json' }, body: JSON.stringify({ agent: AGENT, text: 'Hello' }) });
+  return ((await res.json()) as { chat: { id: string } }).chat.id;
+}
+
+async function rowsOf(query: ReturnType<typeof sql>): Promise<Record<string, unknown>[]> {
+  const answer: unknown = await held.db.execute(query);
+  return Array.isArray(answer) ? (answer as Record<string, unknown>[]) : (answer as { rows: Record<string, unknown>[] }).rows;
+}
+
+beforeAll(async () => {
+  held = await testDb();
+  const keys = await testKeys();
+  const seal = () => sealKey;
+  const chats: ChatsApiDeps = { keys, db: () => held.db, seal, signer: () => signer, now: () => now };
+  const signed = { identities: agentKeyStore(() => held.db), nonces: agentNonceStore(() => held.db, () => now), auth: new AgentAuth('', () => now) };
+  const agentChats: AgentChatsDeps = { ...chats, ...signed };
+  const sessions: AgentSessionsDeps = { db: () => held.db, seal, now: () => now, ...signed };
+  server = createServer((req, res) => {
+    if (!handleAgentSessionsRequest(req, res, sessions) && !handleAgentChatsRequest(req, res, agentChats) && !handleChatsApiRequest(req, res, chats)) res.writeHead(404).end();
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
+  });
+  host = `127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  base = `http://${host}`;
+  const auth = new AgentAuth(host, () => now);
+  agentChats.auth = auth;
+  sessions.auth = auth;
+}, PGLITE_START_MS);
+
+beforeEach(async () => {
+  now = START;
+  sealKey = randomBytes(32);
+  await held.reset();
+  await held.client.exec('TRUNCATE chats CASCADE');
+  await held.db.execute(sql`INSERT INTO organizations (id, slug, created_at, updated_at) VALUES (${TEST_OWNER}, ${TEST_OWNER.toLowerCase()}, 'now', 'now')`);
+  await held.db.execute(sql`INSERT INTO users (id, name, email, updated_at) VALUES (${ALICE}, 'Alice', 'alice@example.com', 'now')`);
+  await held.db.execute(sql`INSERT INTO memberships (id, organization, user_id, role, created_at, updated_at) VALUES (${accountId('om')}, ${TEST_OWNER}, ${ALICE}, 'admin', 0, 0)`);
+  ours = await enrolled(held.db, AGENT, TEST_OWNER);
+  theirs = await enrolled(held.db, OTHER_AGENT, TEST_OWNER);
+}, PGLITE_STEP_MS);
+
+afterAll(async () => {
+  server.close();
+  await held.close();
+});
+
+describe('saving session files', () => {
+  test('a file is kept in sealed chunks, read back byte for byte, and its hashes match', async () => {
+    const file = randomBytes(CHUNK_BYTES + 10);
+    const res = await save(ours, [{ path: MAIN, kind: 'main', size: file.length, compactAt: 5, title: 'Fix the\u0000tracker', chunks: [chunk(0, file.subarray(0, CHUNK_BYTES)), chunk(1, file.subarray(CHUNK_BYTES))] }]);
+    expect(res).toEqual({ status: 200, body: { files: [{ path: MAIN, size: file.length }] } });
+    expect(await readAll(ours, MAIN)).toEqual(file);
+    expect(await hashes(ours, { paths: [MAIN] })).toEqual([
+      { path: MAIN, kind: 'main', chat: null, size: file.length, compactAt: 5, deleted: false, chunks: [[0, sha(file.subarray(0, CHUNK_BYTES))], [1, sha(file.subarray(CHUNK_BYTES))]] },
+    ]);
+    const stored = await rowsOf(sql`SELECT s.id, s.title, c.body FROM agent_sessions s JOIN session_chunks c ON c.session = s.id ORDER BY c.seq`);
+    expect(stored.every((row) => String(row.body).startsWith('v1.'))).toBe(true);
+    expect(stored.some((row) => String(row.body).includes(file.subarray(0, 32).toString('base64url')))).toBe(false);
+    const title = openSecret(sealKey as Buffer, AGENT, `${String(stored[0]?.id)}/title`, String(stored[0]?.title), 'session');
+    expect(title).toBe('Fix the tracker');
+  });
+
+  test('a chunk sent again unchanged is not rewritten, a changed one is, and a shorter file drops what lies past its end', async () => {
+    const file = randomBytes(2 * CHUNK_BYTES + 3);
+    await save(ours, [{ path: MAIN, size: file.length, chunks: [chunk(0, file.subarray(0, CHUNK_BYTES)), chunk(1, file.subarray(CHUNK_BYTES, 2 * CHUNK_BYTES)), chunk(2, file.subarray(2 * CHUNK_BYTES))] }]);
+    now += 1_000;
+    await save(ours, [{ path: MAIN, size: file.length, chunks: [chunk(0, file.subarray(0, CHUNK_BYTES))] }]);
+    expect((await rowsOf(sql`SELECT at FROM session_chunks WHERE seq = 0`))[0]?.at).toBe(START);
+    const shorter = Buffer.concat([file.subarray(0, CHUNK_BYTES - 1), Buffer.from('!')]);
+    now += 1_000;
+    await save(ours, [{ path: MAIN, size: shorter.length, chunks: [chunk(0, shorter)] }]);
+    expect(await readAll(ours, MAIN)).toEqual(shorter);
+    expect((await hashes(ours, { paths: [MAIN] }))[0]?.chunks).toEqual([[0, sha(shorter)]]);
+  });
+
+  test('a worker saved before its session gets a parent, which later becomes a chat session that its worker follows', async () => {
+    const chat = await startChat();
+    await save(ours, [{ path: WORKER, kind: 'main', size: 3, chunks: [chunk(0, Buffer.from('abc'))] }]);
+    expect((await hashes(ours, { session: SESSION })).map((f) => [f.path, f.kind, f.chat, f.size])).toEqual([
+      [MAIN, 'other', null, 0],
+      [WORKER, 'worker', null, 3],
+    ]);
+    await save(ours, [{ path: MAIN, kind: 'chat', chat, size: 2, chunks: [chunk(0, Buffer.from('{}'))] }]);
+    expect((await hashes(ours, { session: SESSION })).map((f) => [f.path, f.kind, f.chat])).toEqual([
+      [MAIN, 'chat', chat],
+      [WORKER, 'worker', chat],
+    ]);
+  });
+
+  test('one bad file is refused with its reason while the others in the request are kept', async () => {
+    const files = [
+      { path: '../etc/passwd', size: 1 },
+      { path: `${SESSION}/../x.jsonl`, size: 1 },
+      { path: `${SESSION} .jsonl`, size: 1 },
+      { path: MAIN, size: 4, chunks: [chunk(0, Buffer.from('abc'))] },
+      { path: MAIN, size: 3, chunks: [{ seq: 1, data: 'YWJj' }] },
+      { path: MAIN, size: 3, chunks: [{ seq: 0, data: 'YW Jj' }] },
+      { path: MAIN, size: 2 * 1024 * 1024 * 1024 },
+      { path: MAIN, kind: 'chat', chat: 'chat0000001', size: 0 },
+      { path: MAIN, kind: 'boss', size: 0 },
+      { path: `${SESSION}/tool-results/out.txt`, size: 2, chunks: [chunk(0, Buffer.from('ok'))] },
+    ];
+    const res = await save(ours, files);
+    const outcomes = res.body.files as Record<string, unknown>[];
+    expect(res.status).toBe(200);
+    expect(outcomes.slice(0, 9).every((o) => typeof o.refused === 'string' && o.size === undefined)).toBe(true);
+    expect(outcomes[9]).toEqual({ path: `${SESSION}/tool-results/out.txt`, size: 2 });
+    expect(await readAll(ours, `${SESSION}/tool-results/out.txt`)).toEqual(Buffer.from('ok'));
+  });
+
+  test('a request that is not a list of files, too long, unsigned, or not a POST is refused whole', async () => {
+    expect((await call(ours, '/api/agents/sessions/save', { files: [] })).status).toBe(400);
+    expect((await call(ours, '/api/agents/sessions/save', { files: Array.from({ length: 65 }, () => ({ path: MAIN, size: 0 })) })).status).toBe(400);
+    expect((await fetch(`${base}/api/agents/sessions/save`, { method: 'POST', body: '{}' })).status).toBe(401);
+    expect((await fetch(`${base}/api/agents/sessions/save`)).status).toBe(405);
+  });
+
+  test('without the sealing key nothing is kept and the answer says why', async () => {
+    sealKey = null;
+    const res = await save(ours, [{ path: MAIN, size: 1, chunks: [chunk(0, Buffer.from('a'))] }]);
+    expect(res.status).toBe(503);
+    expect(String(res.body.error)).toContain('METRO_CONNECTORS_KEY');
+    expect(await rowsOf(sql`SELECT id FROM agent_sessions`)).toEqual([]);
+  });
+});
+
+describe('titles', () => {
+  test('a long title is cut whole at 200 characters, emoji and line separators included', async () => {
+    const long = `${'👩‍👩‍👧‍👦'.repeat(150)}\u2028${'a'.repeat(400)}`;
+    await save(ours, [{ path: MAIN, kind: 'main', size: 0, title: long }]);
+    const row = (await rowsOf(sql`SELECT id, title FROM agent_sessions`))[0];
+    const title = String(openSecret(sealKey as Buffer, AGENT, `${String(row?.id)}/title`, String(row?.title), 'session'));
+    expect(title).toBe(`${'👩‍👩‍👧‍👦'.repeat(150)} ${'a'.repeat(49)}`);
+    expect(title.isWellFormed()).toBe(true);
+    await save(ours, [{ path: MAIN, size: 0, title: 'a\u202Eb\u200Bc\uFEFFd\u0007e' }]);
+    const row2 = (await rowsOf(sql`SELECT id, title FROM agent_sessions`))[0];
+    expect(openSecret(sealKey as Buffer, AGENT, `${String(row2?.id)}/title`, String(row2?.title), 'session')).toBe('a b c d e');
+  });
+});
+
+describe('what an agent may see', () => {
+  test("another agent never reads or lists this agent's files, and its own save of the same path is its own", async () => {
+    await save(ours, [{ path: MAIN, size: 3, chunks: [chunk(0, Buffer.from('our'))] }]);
+    expect((await call(theirs, '/api/agents/sessions/read', { path: MAIN })).status).toBe(404);
+    expect(await hashes(theirs, { paths: [MAIN] })).toEqual([]);
+    await save(theirs, [{ path: MAIN, size: 5, chunks: [chunk(0, Buffer.from('their'))] }]);
+    expect(await readAll(ours, MAIN)).toEqual(Buffer.from('our'));
+    expect(await readAll(theirs, MAIN)).toEqual(Buffer.from('their'));
+  });
+
+  test('a chunk sealed for one agent does not open for another', async () => {
+    await save(ours, [{ path: MAIN, size: 3, chunks: [chunk(0, Buffer.from('our'))] }]);
+    await save(theirs, [{ path: MAIN, size: 5, chunks: [chunk(0, Buffer.from('their'))] }]);
+    await held.db.execute(sql`UPDATE session_chunks SET body = (SELECT c.body FROM session_chunks c JOIN agent_sessions s ON s.id = c.session WHERE s.agent = ${AGENT}) WHERE session = (SELECT id FROM agent_sessions WHERE agent = ${OTHER_AGENT})`);
+    expect((await call(theirs, '/api/agents/sessions/read', { path: MAIN })).status).toBe(500);
+  });
+});
+
+describe('deleting', () => {
+  test("deleting a chat drops its sessions' bytes and leaves a mark the box obeys", async () => {
+    const chat = await startChat();
+    await save(ours, [
+      { path: MAIN, kind: 'chat', chat, size: 2, chunks: [chunk(0, Buffer.from('hi'))] },
+      { path: WORKER, size: 2, chunks: [chunk(0, Buffer.from('yo'))] },
+    ]);
+    const res = await fetch(`${base}/api/chats/${chat}`, { method: 'DELETE', headers: { authorization: await bearer({ sub: ALICE, org_id: TEST_OWNER, role: 'admin' }) } });
+    expect(res.status).toBe(200);
+    expect((await hashes(ours, { session: SESSION })).map((f) => [f.path, f.size, f.deleted, f.chunks])).toEqual([
+      [MAIN, 0, true, []],
+      [WORKER, 0, true, []],
+    ]);
+    expect((await save(ours, [{ path: MAIN, size: 2, chunks: [chunk(0, Buffer.from('hi'))] }])).body).toEqual({ files: [{ path: MAIN, deleted: true }] });
+    expect((await call(ours, '/api/agents/sessions/read', { path: MAIN })).body).toEqual({ path: MAIN, size: 0, deleted: true, chunks: [] });
+    expect(await rowsOf(sql`SELECT session FROM session_chunks`)).toEqual([]);
+  });
+
+  test('a move carries the main session to the new organization and drops chat sessions', async () => {
+    const chat = await startChat();
+    await save(ours, [
+      { path: MAIN, kind: 'main', size: 1, chunks: [chunk(0, Buffer.from('m'))] },
+      { path: 'c2c2c2c2-0000-4000-8000-000000000000.jsonl', kind: 'chat', chat, size: 1, chunks: [chunk(0, Buffer.from('c'))] },
+    ]);
+    await call(ours, '/api/agents/sessions/ledger', { ledger: { sessionId: SESSION } });
+    await held.db.execute(sql`INSERT INTO organizations (id, slug, created_at, updated_at) VALUES ('org_01NEW', 'new', 'now', 'now')`);
+    await held.db.transaction((tx) => carryAgentSessions(tx, AGENT, 'org_01NEW'));
+    expect(await rowsOf(sql`SELECT path, owner FROM agent_sessions`)).toEqual([{ path: MAIN, owner: 'org_01NEW' }]);
+    expect(await rowsOf(sql`SELECT owner FROM agent_ledgers`)).toEqual([{ owner: 'org_01NEW' }]);
+  });
+});
+
+describe('the ledger and a chat session', () => {
+  test('the ledger is kept sealed, read back as sent, and only by its agent', async () => {
+    const ledger = { sessionId: SESSION, unanswered: [{ text: 'Are you there?', at: 1 }] };
+    expect((await call(ours, '/api/agents/sessions/ledger', { ledger })).body).toEqual({ kept: true });
+    expect((await call(ours, '/api/agents/sessions/ledger/read', {})).body).toEqual({ ledger, updatedAt: START });
+    expect((await call(theirs, '/api/agents/sessions/ledger/read', {})).body).toEqual({ ledger: null, updatedAt: null });
+    expect(JSON.stringify(await rowsOf(sql`SELECT ledger FROM agent_ledgers`))).not.toContain('Are you there');
+    expect((await call(ours, '/api/agents/sessions/ledger', { ledger: [1] })).status).toBe(400);
+    expect((await call(ours, '/api/agents/sessions/ledger', { ledger: { big: 'x'.repeat(600 * 1024) } })).status).toBe(413);
+  });
+
+  test("a chat names the session it resumes, set and read only by the chat's own agent", async () => {
+    const chat = await startChat();
+    expect((await call(ours, '/api/agents/chats/session/read', { chat })).body).toEqual({ session: null });
+    expect((await call(ours, '/api/agents/chats/session', { chat, session: SESSION })).body).toEqual({ session: SESSION });
+    expect((await call(ours, '/api/agents/chats/session/read', { chat })).body).toEqual({ session: SESSION });
+    expect((await call(theirs, '/api/agents/chats/session/read', { chat })).status).toBe(404);
+    expect((await call(theirs, '/api/agents/chats/session', { chat, session: SESSION })).status).toBe(404);
+    expect((await call(ours, '/api/agents/chats/session', { chat, session: '../x' })).status).toBe(400);
+    expect((await call(ours, '/api/agents/chats/session', { chat, session: null })).body).toEqual({ session: null });
+  });
+});

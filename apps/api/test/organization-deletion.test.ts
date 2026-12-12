@@ -58,6 +58,8 @@ const COUNTS = {
   roles: 1,
   item_grants: 1,
   member_tokens: 1,
+  agent_sessions: 1,
+  agent_ledgers: 1,
   connectors: 1,
   connector_subscriptions: 1,
   connector_events: 1,

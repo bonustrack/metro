@@ -19,6 +19,7 @@ import {
   type ChatRow,
   type ChatShared,
 } from '../db/chats.js';
+import { dropChatSessions } from '../db/agent-sessions.js';
 import type { Database } from '../db/client.js';
 import { canManage, chatView, isGroup, messageView, openTitle, sealBody, sealTitle, sendTicket, viewTicket, type ChatKeys, type ChatView, type MessageView } from './model.js';
 import { activitiesOf, callerSender, isAdmin, senderOf, validMembers, openChat, bodyOf, messageInputOf, type Caller, type ChatsDeps, type OpenChat } from './read.js';
@@ -75,8 +76,12 @@ export async function changeChat(deps: ChatsDeps, caller: Caller, rawId: string,
 export async function removeChat(deps: ChatsDeps, caller: Caller, rawId: string): Promise<{ deleted: boolean }> {
   const open = await openChat(deps, caller, rawId);
   managed(open, caller);
-  const deleted = await deleteChat(deps.db(), open.row.id);
-  log.info({ chat: open.row.id, by: caller.session.userId }, 'chats: a chat was deleted');
+  const now = deps.now();
+  const { deleted, sessions } = await deps.db().transaction(async (tx) => {
+    const gone = await deleteChat(tx, open.row.id);
+    return { deleted: gone, sessions: gone ? await dropChatSessions(tx, open.row.id, now) : 0 };
+  });
+  log.info({ chat: open.row.id, by: caller.session.userId, sessions }, 'chats: a chat was deleted');
   return { deleted };
 }
 
