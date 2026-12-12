@@ -17,6 +17,8 @@ export const agentSessions = pgTable(
     path: text('path').notNull(),
     size: bigint('size', { mode: 'number' }).notNull().default(0),
     compactAt: bigint('compact_at', { mode: 'number' }),
+    startedAt: bigint('started_at', { mode: 'number' }),
+    lastAt: bigint('last_at', { mode: 'number' }),
     title: text('title'),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),

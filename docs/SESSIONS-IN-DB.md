@@ -168,7 +168,11 @@ fetches them signed), not from the project folder, since the folder holds only w
    and sent when its text changes; a chat's new session goes to `chats.session` when the chat
    starts it.
 4. **The page reads Metro**: Sessions, Transcript, chat tool calls, worker views, export and import,
-   from api.metro.box, so nothing on the page needs a box's files any more.
+   from api.metro.box, so nothing on the page needs a box's files any more. Built as three PRs: the
+   time columns alone (`0058`); the api reads (`docs/rules/HTTP-API.md`: transcripts newest first by
+   byte offset, times read from the lines api.metro.box receives and filled for older files by a
+   slow loop); then the page, which reads Metro for an agent `saving` is on for, and the box
+   otherwise, until every agent saves.
 5. **Box release, part 2: nothing stays.** Fetch before a run, remove after it, remove the files
    saved in step 3 once their hashes match, the ledger and the chat map read from Metro, the memory
    routine reading Metro, the compact boundary resume and Claude Code's other folders checked.

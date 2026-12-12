@@ -103,8 +103,6 @@ export interface ClaudeSession {
   version: string | null;
 }
 
-export const promptTitle = (text: string): string | null => firstPrompt(parseLines(text));
-
 function sessionOf(path: string, id: string, mtime: number, size: number): ClaudeSession {
   const head = readEdge(path, false);
   const tail = readEdge(path, true);

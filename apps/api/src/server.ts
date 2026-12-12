@@ -87,6 +87,8 @@ import { randomBytes } from 'node:crypto';
 import { handleChatsApiRequest, type ChatsApiDeps } from './chats/api.js';
 import { handleAgentChatsRequest, type AgentChatsDeps } from './chats/agent-api.js';
 import { handleAgentSessionsRequest, sessionSavers, type AgentSessionsDeps } from './sessions/agent-api.js';
+import { handleSessionPagesRequest } from './sessions/page-api.js';
+import { startSessionTimes } from './sessions/times.js';
 import { handleSkillsApiRequest, type SkillsApiDeps } from './skills/api.js';
 import { startSkillsLoop } from './skills/loop.js';
 import { handleMemoryApiRequest, type MemoryApiDeps } from './memory/api.js';
@@ -328,6 +330,7 @@ const HANDLERS: ((req: IncomingMessage, res: ServerResponse) => boolean)[] = [
   (req, res) => handleAgentModelsRequest(req, res, agentModelsApi),
   (req, res) => handleAgentChatsRequest(req, res, agentChatsApi),
   (req, res) => handleAgentSessionsRequest(req, res, agentSessionsApi),
+  (req, res) => handleSessionPagesRequest(req, res, { keys, db: getDb, seal: () => connectorsSetup.key, now: () => Date.now(), saves: agentSessionsApi.saves }),
   (req, res) => handleChatsApiRequest(req, res, chatsApi),
   (req, res) => handleSkillsApiRequest(req, res, skillsApi),
   (req, res) => handleAgentMemoryRequest(req, res, agentMemoryApi),
@@ -379,4 +382,5 @@ server.listen(PORT, HOST, () => {
   log.info({ host: HOST, port: PORT, version: METRO_VERSION }, 'api ready');
   startPhonePush();
   startSkillsLoop(skillsApi);
+  startSessionTimes({ db: getDb, seal: () => connectorsSetup.key });
 });

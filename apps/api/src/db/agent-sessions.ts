@@ -1,6 +1,6 @@
-import { and, asc, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import type { Database } from './client.js';
-import { agentLedgers, agentSessions, chats, sessionChunks, type SessionKind } from './schema.js';
+import { agentLedgers, agentSessions, agents, chats, sessionChunks, type SessionKind } from './schema.js';
 
 export interface SessionFileRow {
   id: string;
@@ -42,6 +42,8 @@ export interface FileChange {
   size: number;
   compactAt: number | null;
   updatedAt: number;
+  startedAt?: number;
+  lastAt?: number;
   kind?: SessionKind;
   chat?: string | null;
   title?: string | null;
@@ -161,4 +163,64 @@ export async function carryAgentSessions(tx: Database, agent: string, to: string
   await tx.delete(agentSessions).where(and(eq(agentSessions.agent, agent), isNotNull(agentSessions.chat)));
   await tx.update(agentSessions).set({ owner: to }).where(eq(agentSessions.agent, agent));
   await tx.update(agentLedgers).set({ owner: to }).where(eq(agentLedgers.agent, agent));
+}
+
+export interface ListedSession {
+  id: string;
+  session: string;
+  kind: SessionKind;
+  title: string | null;
+  size: number;
+  startedAt: number | null;
+  lastAt: number | null;
+  updatedAt: number;
+}
+
+const TOP_KINDS: SessionKind[] = ['main', 'other'];
+
+export async function agentInOrganization(db: Database, owner: string, agent: string): Promise<boolean> {
+  const rows = await db.select({ id: agents.id }).from(agents).where(and(eq(agents.id, agent), eq(agents.owner, owner))).limit(1);
+  return rows.length > 0;
+}
+
+export async function listedSessions(db: Database, owner: string, agent: string): Promise<ListedSession[]> {
+  return db
+    .select({ id: agentSessions.id, session: agentSessions.session, kind: agentSessions.kind, title: agentSessions.title, size: agentSessions.size, startedAt: agentSessions.startedAt, lastAt: agentSessions.lastAt, updatedAt: agentSessions.updatedAt })
+    .from(agentSessions)
+    .where(and(eq(agentSessions.agent, agent), eq(agentSessions.owner, owner), inArray(agentSessions.kind, TOP_KINDS), isNull(agentSessions.deletedAt), isNull(agentSessions.parent)))
+    .orderBy(desc(sql`coalesce(${agentSessions.lastAt}, ${agentSessions.updatedAt})`), asc(agentSessions.id));
+}
+
+export async function readChunksUpTo(db: Database, id: string, from: number, to: number): Promise<ChunkRow[]> {
+  return db
+    .select({ seq: sessionChunks.seq, bytes: sessionChunks.bytes, body: sessionChunks.body })
+    .from(sessionChunks)
+    .where(and(eq(sessionChunks.session, id), gte(sessionChunks.seq, from), lte(sessionChunks.seq, to)))
+    .orderBy(asc(sessionChunks.seq));
+}
+
+export async function untimedSessions(db: Database, limit: number): Promise<(SessionFileRow & { updatedAt: number })[]> {
+  return db
+    .select({ ...fileColumns, updatedAt: agentSessions.updatedAt })
+    .from(agentSessions)
+    .where(and(isNull(agentSessions.parent), isNull(agentSessions.lastAt), isNull(agentSessions.deletedAt), sql`${agentSessions.size} > 0`))
+    .orderBy(desc(agentSessions.updatedAt))
+    .limit(limit);
+}
+
+export async function setSessionTimes(db: Database, id: string, startedAt: number | null, lastAt: number): Promise<void> {
+  await db.update(agentSessions).set({ startedAt, lastAt }).where(eq(agentSessions.id, id));
+}
+
+export async function dropSession(db: Database, agent: string, session: string, now: number): Promise<number> {
+  const rows = await db.select({ id: agentSessions.id }).from(agentSessions).where(and(eq(agentSessions.agent, agent), eq(agentSessions.session, session), isNull(agentSessions.deletedAt)));
+  const ids = rows.map((row) => row.id);
+  if (ids.length === 0) return 0;
+  await db.delete(sessionChunks).where(inArray(sessionChunks.session, ids));
+  await db.update(agentSessions).set({ size: 0, compactAt: null, title: null, deletedAt: now, updatedAt: now }).where(inArray(agentSessions.id, ids));
+  return ids.length;
+}
+
+export async function workersOf(db: Database, parent: string): Promise<SessionFileRow[]> {
+  return db.select(fileColumns).from(agentSessions).where(and(eq(agentSessions.parent, parent), eq(agentSessions.kind, 'worker'), isNull(agentSessions.deletedAt)));
 }

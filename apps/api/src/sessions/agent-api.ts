@@ -41,6 +41,7 @@ import {
   sha256Of,
   type FileSave,
 } from './files.js';
+import { firstTimeIn, lastTimeIn } from './reading.js';
 import { SESSION_CHUNK_BYTES as CHUNK_BYTES, chunkCount, sessionIdOf } from '@metro-labs/core/session-paths';
 
 const BODY_MAX = 6 * 1024 * 1024;
@@ -128,7 +129,15 @@ function changeOf(s: Saving, row: SessionFileRow, file: FileSave): FileChange {
   if (file.at.kind !== 'top') return change;
   if (file.kind !== null) Object.assign(change, { kind: file.kind, chat: file.chat });
   if (file.title !== undefined) change.title = file.title === null ? null : sealTitle(s.key, s.identity.agent, row.id, file.title);
-  return change;
+  return { ...change, ...timesOf(file) };
+}
+
+function timesOf(file: FileSave): Pick<FileChange, 'startedAt' | 'lastAt'> {
+  const head = file.chunks.find((chunk) => chunk.seq === 0);
+  const tail = file.chunks.find((chunk) => chunk.seq === chunkCount(file.size) - 1);
+  const startedAt = head === undefined ? null : firstTimeIn(head.data);
+  const lastAt = tail === undefined ? null : lastTimeIn(tail.data);
+  return { ...(startedAt === null ? {} : { startedAt }), ...(lastAt === null ? {} : { lastAt }) };
 }
 
 async function writeFile(s: Saving, row: SessionFileRow, file: FileSave): Promise<number> {
