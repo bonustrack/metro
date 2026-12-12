@@ -23,6 +23,8 @@ const WORDS: readonly (readonly [string, string])[] = [
   ['skill_sources', 'GitHub skill sources'],
   ['skill_blobs', 'Skill files'],
   ['chats', 'Chats'],
+  ['agent_sessions', 'Session files'],
+  ['agent_ledgers', 'Agent session states'],
   ['memory_notes', 'Memory notes'],
   ['memory_imports', 'Memory imports'],
   ['roles', 'Roles'],

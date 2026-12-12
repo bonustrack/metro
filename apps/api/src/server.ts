@@ -86,6 +86,7 @@ import { OPENROUTER_CALLBACK } from './models/openrouter-login.js';
 import { randomBytes } from 'node:crypto';
 import { handleChatsApiRequest, type ChatsApiDeps } from './chats/api.js';
 import { handleAgentChatsRequest, type AgentChatsDeps } from './chats/agent-api.js';
+import { handleAgentSessionsRequest, type AgentSessionsDeps } from './sessions/agent-api.js';
 import { handleSkillsApiRequest, type SkillsApiDeps } from './skills/api.js';
 import { startSkillsLoop } from './skills/loop.js';
 import { handleMemoryApiRequest, type MemoryApiDeps } from './memory/api.js';
@@ -250,6 +251,15 @@ const agentChatsApi: AgentChatsDeps = {
   auth: enrollmentApi.auth,
 };
 
+const agentSessionsApi: AgentSessionsDeps = {
+  db: getDb,
+  seal: () => connectorsSetup.key,
+  now: () => Date.now(),
+  identities: enrollmentApi.store,
+  nonces: agentModelsApi.nonces,
+  auth: enrollmentApi.auth,
+};
+
 const skillsApi: SkillsApiDeps = {
   keys,
   organizations: (userId) => copyOrganizations(directory, userId),
@@ -316,6 +326,7 @@ const HANDLERS: ((req: IncomingMessage, res: ServerResponse) => boolean)[] = [
   (req, res) => handleEnrollmentRequest(req, res, enrollmentApi),
   (req, res) => handleAgentModelsRequest(req, res, agentModelsApi),
   (req, res) => handleAgentChatsRequest(req, res, agentChatsApi),
+  (req, res) => handleAgentSessionsRequest(req, res, agentSessionsApi),
   (req, res) => handleChatsApiRequest(req, res, chatsApi),
   (req, res) => handleSkillsApiRequest(req, res, skillsApi),
   (req, res) => handleAgentMemoryRequest(req, res, agentMemoryApi),

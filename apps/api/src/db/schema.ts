@@ -8,6 +8,7 @@ export * from '@metro-labs/connectors/db/skill-schema';
 export * from '@metro-labs/connectors/db/memory-schema';
 export * from '@metro-labs/connectors/db/role-schema';
 export * from '@metro-labs/connectors/db/member-schema';
+export * from './session-schema.js';
 
 export const awsConnections = pgTable(
   'aws_connections',
@@ -97,6 +98,7 @@ export const chats = pgTable(
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
     workersUntil: bigint('workers_until', { mode: 'number' }),
+    session: text('session'),
   },
   (t) => [index('chats_owner_updated_idx').on(t.owner, t.updatedAt.desc(), t.id), index('chats_agent_idx').on(t.agent)],
 );
