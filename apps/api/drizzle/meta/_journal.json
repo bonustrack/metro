@@ -407,6 +407,13 @@
       "when": 1797868800000,
       "tag": "0057_chat_pin_order",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797955200000,
+      "tag": "0058_session_times",
+      "breakpoints": true
     }
   ]
 }
