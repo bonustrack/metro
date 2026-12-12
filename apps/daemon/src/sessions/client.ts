@@ -6,6 +6,8 @@ import type { KnownFile, SaveOutcome, SentFile } from './mirror.js';
 const SAVE_TIMEOUT_MS = 60_000;
 const HASHES_ANSWER_MAX = 16 * 1024 * 1024;
 const SAVE_ANSWER_MAX = 256 * 1024;
+const READ_ANSWER_MAX = 8 * 1024 * 1024;
+const LEDGER_ANSWER_MAX = 1024 * 1024;
 
 const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
@@ -49,4 +51,19 @@ export async function saveLedger(api: MetroApi, key: AgentKey, ledger: Record<st
 
 export async function saveChatSession(api: MetroApi, key: AgentKey, chat: string, session: string): Promise<void> {
   await agentCall(api, key, '/api/agents/chats/session', { chat, session });
+}
+
+export async function sessionFiles(api: MetroApi, key: AgentKey, session: string): Promise<KnownFile[]> {
+  const answer = await agentCall(api, key, '/api/agents/sessions/hashes', { session }, { answerMax: HASHES_ANSWER_MAX });
+  return listOf(answer.files).map(knownOf).filter((file): file is KnownFile => file !== null);
+}
+
+export async function fileChunks(api: MetroApi, key: AgentKey, path: string, from: number): Promise<{ seq: number; data: Buffer }[]> {
+  const answer = await agentCall(api, key, '/api/agents/sessions/read', { path, from }, { timeoutMs: SAVE_TIMEOUT_MS, answerMax: READ_ANSWER_MAX });
+  return listOf(answer.chunks).flatMap((chunk) => (isRecord(chunk) && typeof chunk.seq === 'number' && typeof chunk.data === 'string' ? [{ seq: chunk.seq, data: Buffer.from(chunk.data, 'base64') }] : []));
+}
+
+export async function readLedger(api: MetroApi, key: AgentKey): Promise<Record<string, unknown> | null> {
+  const answer = await agentCall(api, key, '/api/agents/sessions/ledger/read', {}, { answerMax: LEDGER_ANSWER_MAX });
+  return isRecord(answer.ledger) ? answer.ledger : null;
 }

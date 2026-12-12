@@ -89,7 +89,9 @@ import { readAgentKey } from '../connectors/agent-key.js';
 import { METRO_API } from '../connectors/metro-api.js';
 import { rowNames, stopRowNames, watchRowNames } from '../connectors/row-names.js';
 import { saveChatSession } from '../sessions/client.js';
-import { startSessionSaving, stopSessionSaving } from '../sessions/start.js';
+import { stageDeps, startSessionSaving, stopSessionSaving } from '../sessions/start.js';
+import { stageMain, stageSession } from '../sessions/stage.js';
+import { handleSessionsEndpoint } from '../mcp/sessions-endpoint.js';
 import { isCallEvent, leaveCallsForShutdown, onCallEvent, sweepLeftoverCalls } from '../voice/calls.js';
 
 installCrashGuard();
@@ -184,7 +186,7 @@ function sessionApis(setLiveEvents: (on: boolean) => void, chat: ChatApiDeps): S
       liveEvents: setLiveEvents,
     });
   const rules = { packageFile: join(skillsDir(cliPackageDir()), 'METRO.md') };
-  return { ...apis, claudeApi: { ...apis.claudeApi, hidden: (session) => chatSessions.hides(session) }, chatApi: chat, agentEndpoints: (req, res) => handleMemoryEndpoint(req, res) || handleRulesEndpoint(req, res, rules) };
+  return { ...apis, claudeApi: { ...apis.claudeApi, hidden: (session) => chatSessions.hides(session) }, chatApi: chat, agentEndpoints: (req, res) => handleMemoryEndpoint(req, res) || handleRulesEndpoint(req, res, rules) || handleSessionsEndpoint(req, res, stagingRoutes) };
 }
 
 
@@ -229,13 +231,7 @@ async function main(): Promise<void> {
   });
   watchConnectorEvents({ owner: localOwner, take: connectorEventTaker(emit, liveEvents, soleAgent) });
   watchConnectorTools();
-  startSessionSaving({
-    key: () => readAgentKey(),
-    api: METRO_API,
-    root: () => join(claudeDir(), 'projects', agentHome().replace(/[^A-Za-z0-9]/g, '-')),
-    ledgerPath: () => join(agentHome(), '.metro', 'agent-session.json'),
-    chatOf: (session) => chatSessions.chatOf(session),
-  });
+  startSessionSaving({ ...sessionPlaces, chatOf: (session) => chatSessions.chatOf(session) });
   startCloudWatchPublisher();
   announceLocalEndpoint();
   tunnel?.start();
@@ -248,6 +244,18 @@ async function main(): Promise<void> {
     log.warn({ err: errMsg(err) }, 'claude: could not start the Claude Code side');
   });
 }
+
+const sessionPlaces = {
+  key: () => readAgentKey(),
+  api: METRO_API,
+  root: () => join(claudeDir(), 'projects', agentHome().replace(/[^A-Za-z0-9]/g, '-')),
+  ledgerPath: () => join(agentHome(), '.metro', 'agent-session.json'),
+};
+
+const stagingRoutes = {
+  main: () => stageMain(stageDeps(sessionPlaces)),
+  session: (id: string) => stageSession(stageDeps(sessionPlaces), id),
+};
 
 function agentHome(): string {
   return claudeHome() ?? homedir();
