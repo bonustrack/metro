@@ -111,7 +111,7 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
 
 - `POST /api/chat/turns {ticket, text}` hands the message to the chat's **live session**, a `metro chat`
   process run as the agent (`claude/chat-process.ts`: `metroCli(['chat'])` through `asAgent`, in a
-  memory scope of a sixth of the session's, `LIVE_MAX + 1`), started for it when the chat has none:
+  memory scope of its own with the session's limit, never a share of it), started for it when the chat has none:
   `{t: 'turn', id, prompt, from, resume, files?, missing?}` on its stdin (later messages of the same
   session come as the same line without `resume`), and JSON lines from its stdout, each tagged with
   the reply it belongs to (`r`, see Reply now, post later). The text may be empty only when the ticket

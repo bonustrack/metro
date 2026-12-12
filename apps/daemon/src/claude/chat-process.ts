@@ -2,21 +2,17 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { agentUserMissing, asAgent, asAgentSession } from '../agent-user/user.js';
-import { LIVE_MAX, type ChatPids, type ChatSignal } from '../chat/turns.js';
-import { inSessionScope, sessionMemoryLimit, type ScopeHost } from './memory.js';
+import type { ChatPids, ChatSignal } from '../chat/turns.js';
+import { inSessionScope, type ScopeHost } from './memory.js';
 import { metroCli } from './session.js';
 
 export const AGENT_USER_MISSING = 'This box has no agent user to answer chats, so nothing runs. Reinstall Metro on this box, then try again.';
 
-const MIB = 1024 * 1024;
-const CHAT_FLOOR = 512 * MIB;
 const KILL_MS = 10_000;
-
-export const chatMemoryLimit = (total: number): number => Math.max(CHAT_FLOOR, Math.floor(sessionMemoryLimit(total) / (LIVE_MAX + 1) / MIB) * MIB);
 
 export function chatCommand(host?: ScopeHost): [string, string[]] {
   const [bin = 'metro', ...args] = metroCli(['chat']);
-  return inSessionScope(asAgentSession(bin, args), host, chatMemoryLimit);
+  return inSessionScope(asAgentSession(bin, args), host);
 }
 
 export function spawnChatTurn(missing: () => boolean = agentUserMissing): ChildProcessWithoutNullStreams {
