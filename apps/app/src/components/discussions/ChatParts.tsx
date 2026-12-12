@@ -8,7 +8,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ApprovalPart, ChatPart, ToolPart } from '@metro-labs/core/chat';
 import type { LiveWorker } from '@metro-labs/client/api/chat-turns';
 import { connectorOfKey } from '@metro-labs/client/api/connector-key';
-import { Icon } from '../Icon.js';
+import { Icon, type IconName } from '../Icon.js';
 import { allSides } from '../ui/edges.js';
 import { SkeletonBlock, SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
 import { FONT_SIZE } from '@stage-labs/kit/tokens';
@@ -31,6 +31,10 @@ const NAME_PENDING = 64;
 const TOOL_ICON_RADIUS = Math.round(ICON_SIZE.sm / 4);
 
 const ANSWER_WIDTH = 200;
+
+const WORKER_TOOLS: ReadonlySet<string> = new Set(['SendMessage', 'ListAgents']);
+
+const toolIcon = (name: string): IconName => (WORKER_TOOLS.has(name) ? 'agents' : 'tool');
 
 const styles = StyleSheet.create({ icon: { width: ICON_SIZE.sm, height: ICON_SIZE.sm } });
 
@@ -85,9 +89,9 @@ function useToolFace(part: ToolPart, live: boolean): ToolFace {
   const { agent } = useContext(ChatBoxContext);
   const read = useOrgConnectorsQuery();
   const subagent = subagentRow(part, live);
-  if (subagent !== null) return { leading: <Icon name="robot" size={ICON_SIZE.sm} color={palette.sub} />, tool: subagent.title, summary: subagent.line, connector: null, prose: true };
+  if (subagent !== null) return { leading: <Icon name="agents" size={ICON_SIZE.sm} color={palette.sub} />, tool: subagent.title, summary: subagent.line, connector: null, prose: true };
   const call = connectorCall(part.name, part.input);
-  if (call === null) return { leading: <Icon name="tool" size={ICON_SIZE.sm} color={palette.sub} />, tool: toolLabel(part.name), summary: toolSummary(part.input), connector: null };
+  if (call === null) return { leading: <Icon name={toolIcon(part.name)} size={ICON_SIZE.sm} color={palette.sub} />, tool: toolLabel(part.name), summary: toolSummary(part.input), connector: null };
   const tool = `${call.tool}${call.more > 0 ? ` +${String(call.more)}` : ''}`;
   const summary = toolSummary(call.arguments);
   if (read.data === undefined && read.error === null) return { leading: <ConnectorFaviconSkeleton size={LOGO} />, tool, summary, connector: <NamePending width={NAME_PENDING} /> };

@@ -37,7 +37,6 @@ const styles = StyleSheet.create({
   hidden: { opacity: 0, pointerEvents: 'none' },
   text: { lineHeight: MESSAGE_LINE },
   own: { maxWidth: '85%', alignSelf: 'flex-end' },
-  ownTime: { position: 'absolute', right: 4, top: '100%', paddingTop: 2 },
   footer: { position: 'absolute', left: 0, top: '100%', paddingTop: 8 },
   footerZone: { paddingBottom: FOOTER_ROOM, marginBottom: -FOOTER_ROOM },
 });
@@ -57,17 +56,16 @@ function MessageText({ text }: { text: string | null }): ReactNode {
 
 function OwnMessage({ message, answered }: Omit<UserMessageProps, 'author'>): ReactNode {
   const palette = useKitPalette();
-  const [hovered, hover] = useHover();
   const sending = isOutgoing(message.id);
   return (
-    <View style={styles.own} onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
+    <View style={styles.own}>
       <Column radius="lg" gap={8} padding={{ x: 16, y: 10 }} background={palette.border} style={sending ? styles.sending : undefined}>
-        <MessageText text={message.text} />
+        <Column gap={2}>
+          <Text size="3xs" color="secondary">{sending ? 'Sending' : timeOf(message.at)}</Text>
+          <MessageText text={message.text} />
+        </Column>
         <MessageFiles message={message.id} files={message.files} settled={answered} />
       </Column>
-      <View style={[styles.ownTime, HOVER_ONLY && !hovered && !sending ? styles.hidden : null]}>
-        <Text size="3xs" color="secondary">{sending ? 'Sending' : timeOf(message.at)}</Text>
-      </View>
     </View>
   );
 }
@@ -143,28 +141,38 @@ interface ReplyProps {
   error: string | null;
   note?: ReactNode;
   footer?: ReactNode;
+  face?: ReactNode;
+  label?: string;
   onAnswer: Answer;
 }
 
-const CARD_LEAD = 6;
+export const CARD_LEAD = 6;
+export const PARTS_GAP = 12;
 
 const leadsWithCard = (parts: readonly ChatPart[]): boolean => {
   const first = parts.find((part) => part.type !== 'text' || part.text.trim() !== '');
   return first !== undefined && first.type !== 'text';
 };
 
-export function AgentReply({ agent, at, since = null, parts, live, settled, state, error, note, footer, onAnswer }: ReplyProps): ReactNode {
+function ReplyHead({ agent, at, label }: Pick<ReplyProps, 'agent' | 'at' | 'label'>): ReactNode {
+  const words = [at === undefined ? null : timeOf(at), label ?? null].filter((word): word is string => word !== null && word !== '').join(' · ');
+  return (
+    <Row align="center" gap={8}>
+      <Text size="sm" fontWeight="semibold">{agent.name}</Text>
+      {words === '' ? null : <Text size="3xs" color="secondary">{words}</Text>}
+    </Row>
+  );
+}
+
+export function AgentReply({ agent, at, since = null, parts, live, settled, state, error, note, footer, face, label, onAnswer }: ReplyProps): ReactNode {
   const [hovered, hover] = useHover();
   return (
     <View style={footer === undefined ? undefined : styles.footerZone} onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
       <Row align="start" gap={10}>
-        <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />
+        {face ?? <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />}
         <Column weight={1} minWidth={0} gap={2}>
-          <Row align="center" gap={8}>
-            <Text size="sm" fontWeight="semibold">{agent.name}</Text>
-            {at === undefined ? null : <Text size="3xs" color="secondary">{timeOf(at)}</Text>}
-          </Row>
-          <Column gap={12} padding={{ top: leadsWithCard(parts) ? CARD_LEAD : 0 }}>
+          <ReplyHead agent={agent} at={at} label={label} />
+          <Column gap={PARTS_GAP} padding={{ top: leadsWithCard(parts) ? CARD_LEAD : 0 }}>
             {parts.map((part, index) => (
               <PartView key={`${part.type}-${String(index)}`} part={part} live={live} settled={settled} onAnswer={onAnswer} />
             ))}

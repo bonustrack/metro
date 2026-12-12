@@ -71,7 +71,7 @@ function ChatLine({ chat, selected }: { chat: Chat; selected: boolean }): ReactN
   const { items, dialogs } = useChatActions(chat, selected, () => { edit.set(titleOf(chat)); });
   return (
     <>
-      <LineRow title={saving ?? titleOf(chat)} leading={chat.pinned ? <PinMark /> : undefined} trailing={<Trailing chat={chat} selected={selected} />} selected={selected || menuAt !== null} href={routeHash({ kind: 'chat', id: chat.id })} onContextMenu={setMenuAt}
+      <LineRow title={saving ?? titleOf(chat)} trailing={<Trailing chat={chat} selected={selected} />} selected={selected || menuAt !== null} href={routeHash({ kind: 'chat', id: chat.id })} onContextMenu={setMenuAt}
         rename={save === undefined ? undefined : { edit, label: 'Rename this chat', onRename: save }} />
       {menuAt === null ? null : <PointMenu at={menuAt} items={items} onClose={() => { setMenuAt(null); }} />}
       {dialogs}
@@ -88,10 +88,11 @@ function SectionFrame({ label, children }: { label: ReactNode; children: ReactNo
   );
 }
 
-function Section({ label, chats, selected }: { label: string; chats: Chat[]; selected: string | null }): ReactNode {
+function Section({ label, pinned = false, chats, selected }: { label: string; pinned?: boolean; chats: Chat[]; selected: string | null }): ReactNode {
   if (chats.length === 0) return null;
+  const title = <Text size="2xs" color="secondary" style={styles.caps}>{label}</Text>;
   return (
-    <SectionFrame label={<Text size="2xs" color="secondary" style={styles.caps}>{label}</Text>}>
+    <SectionFrame label={pinned ? <Row align="center" gap={6}><PinMark />{title}</Row> : title}>
       {chats.map((chat) => <ChatLine key={chat.id} chat={chat} selected={chat.id === selected} />)}
     </SectionFrame>
   );
@@ -124,7 +125,7 @@ function Body({ selected }: { selected: string | null }): ReactNode {
     );
   return (
     <Column gap={20}>
-      <Section label="Pinned" chats={data.filter((c) => c.pinned)} selected={selected} />
+      <Section label="Pinned" pinned chats={data.filter((c) => c.pinned)} selected={selected} />
       <Section label="Recent" chats={data.filter((c) => !c.pinned)} selected={selected} />
     </Column>
   );

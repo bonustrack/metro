@@ -644,7 +644,7 @@ in one reply; that batching is gone for boxes with the live session.
   Claude Code's own commands are not offered. The chats home's composer has it too, with the skills
   of the agent picked there.
 - A failed reply says so in plain words; the raw error shows only with technical details on.
-- Each message shows only its time (24-hour, `3xs`, Stage's `bubbleTimestamp`), and a thin line names the day where the day changes and before the first message (Today, Yesterday, else the weekday and date, the year only when it is not this year), like Discord (2026-12-02; before, an older message read "Dec 1, 23:43"). Under an agent reply: Copy (its text,
+- Each message shows only its time (24-hour, `3xs`, Stage's `bubbleTimestamp`; on the person's own message it is the first line inside the bubble, like Stage's, and reads Sending until the message is saved, so the bubble never changes size; Less, 2026-12-12), and a thin line names the day where the day changes and before the first message (Today, Yesterday, else the weekday and date, the year only when it is not this year), like Discord (2026-12-02; before, an older message read "Dec 1, 23:43"). Under an agent reply: Copy (its text,
   never its tool calls) and how long the reply ran (`ms`, measured on the box from start to end and
   saved with the reply; older replies show none). The chat page has a compact sticky top bar across
   the middle pane (the agent's picture and the title, then the sidebar button and the menu), and the
@@ -672,7 +672,14 @@ in one reply; that batching is gone for boxes with the live session.
   saved by a box before 2026-12-03) has no result on the page (`workerPart` in `lib/chat-words.ts`), so
   it reads Working while its reply runs and Stopped after, never Done. Each opens its own page, `#/<org>/chat/<id>/worker/<tool id>`,
   read only (Less chose that over messaging a worker, which the Agent SDK cannot do directly): the
-  task the agent gave, then the worker's own steps, like a reply, refreshed every 3 s while it works.
+  task the agent gave, then the worker's own steps, refreshed every 3 s while it works. **Both are
+  `AgentReply`, the chat's own reply** (Less, 2026-12-12: "exact same style … reuse same component"):
+  the agent's name, the time and "gave this task", the task as reply text; then the worker's title
+  with Working, Done, Failed or Stopped as its label (`label`) and its face, the workers icon
+  (`face`), its steps as the chat's cards, the live dot and running time while it works, and its
+  report as reply text. **Every mark of a worker is the workers icon** (`agents`, IconAgents): the
+  chat sidebar's Workers heading, a worker's card, the `SendMessage` and `ListAgents` cards and the
+  worker's face.
   The steps come from the box: `POST /api/chat/workers/<worker id> {ticket}` (any ticket of the
   chat) reads `agent-<worker id>.jsonl` under the chat's current session folder only
   (`<claude dir>/projects/*/<session>/subagents/`, as the agent, the last 2 MB; `readWorkerParts` in

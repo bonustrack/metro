@@ -102,7 +102,7 @@ function Workers({ chat, workers, current, stop }: { chat: string; workers: Chat
   const running = workers.filter((worker) => worker.state === 'working');
   if (running.length === 0) return null;
   return (
-    <Section icon="robot" label="Workers" count={running.length}>
+    <Section icon="agents" label="Workers" count={running.length}>
       <Column>{running.map((worker) => <WorkerRow key={worker.id} chat={chat} worker={worker} current={worker.id === current} stop={stop} />)}</Column>
     </Section>
   );

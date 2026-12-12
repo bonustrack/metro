@@ -7,18 +7,14 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ChatPart } from '@metro-labs/core/chat';
 import { fetchWorkerParts } from '@metro-labs/client/api/chat-turns';
-import { AgentAvatar } from '../AgentAvatar.js';
 import { Icon } from '../Icon.js';
-import { MarkdownBlock } from '../MarkdownBlock.js';
 import { Skeleton } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
-import { FONT_SIZE } from '@stage-labs/kit/tokens';
-import { AVATAR_SIZE, CHAT_LINE, ICON_SIZE } from '../ui/sizes.js';
-import type { AgentFace } from './ChatMessages.js';
-import { LiveMark } from './ActivityDot.js';
+import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
+import { AgentReply, CARD_LEAD, PARTS_GAP, type AgentFace } from './ChatMessages.js';
 import { ChatFileContext } from './ChatFiles.js';
 import { DockFrame } from './Composer.js';
-import { PartView, ToolRowSkeleton } from './ChatParts.js';
+import { ToolRowSkeleton } from './ChatParts.js';
 import type { WorkerStopState } from '../../lib/chat-live.js';
 import { useBoxStatus } from '../../lib/chat-queries.js';
 import { stepsAllowed, stopsAllWorkers, WORKER_WORDS, type ChatWorker } from '../../lib/chat-workers.js';
@@ -29,48 +25,8 @@ function WorkerFace(): ReactNode {
   const palette = useKitPalette();
   return (
     <Column width={AVATAR_SIZE.row} height={AVATAR_SIZE.row} radius={AVATAR_SIZE.row} align="center" justify="center" background={palette.border}>
-      <Icon name="robot" size={ICON_SIZE.sm} color={palette.link} />
+      <Icon name="agents" size={ICON_SIZE.sm} color={palette.link} />
     </Column>
-  );
-}
-
-const LINES_GAP = 2;
-
-function Message({ face, name, note, children }: { face: ReactNode; name: string; note: string; children: ReactNode }): ReactNode {
-  return (
-    <Row align="start" gap={10}>
-      {face}
-      <Column weight={1} minWidth={0} gap={LINES_GAP}>
-        <Row align="center" gap={8}>
-          <Text size="sm" fontWeight="semibold" numberOfLines={1}>{name}</Text>
-          <Text size="3xs" color="secondary">{note}</Text>
-        </Row>
-        {children}
-      </Column>
-    </Row>
-  );
-}
-
-function Outcome({ worker }: { worker: ChatWorker }): ReactNode {
-  const palette = useKitPalette();
-  if (worker.state === 'working')
-    return (
-      <Row align="center" gap={8}>
-        <LiveMark since={worker.since} />
-        <Text size="sm" color="secondary">{worker.progress}</Text>
-      </Row>
-    );
-  if (worker.result === null) return <Text size="md" color="secondary">It stopped before it finished.</Text>;
-  if (worker.result.trim() === '') return <Text size="md" color="secondary">It finished without a report.</Text>;
-  return <MarkdownBlock text={worker.result} size={FONT_SIZE.md} lineHeight={CHAT_LINE} color={worker.state === 'failed' ? palette.danger : palette.link} linkImages />;
-}
-
-function Fallback({ worker, error }: { worker: ChatWorker; error: Error | null }): ReactNode {
-  return (
-    <Fragment>
-      <Outcome worker={worker} />
-      {error === null ? null : <Text size="sm" color="secondary">{`Its steps could not be read. ${queryError(error, 'The agent did not answer.')}`}</Text>}
-    </Fragment>
   );
 }
 
@@ -80,6 +36,8 @@ const PENDING_STEPS = [
   { tool: 44, summary: 152 },
   { tool: 32, summary: '100%' },
 ] as const;
+
+const TASK_TOO_LONG = 'The task is too long to show here.';
 
 const noAnswer = (): Promise<void> => Promise.reject(new Error('A worker asks nothing here.'));
 
@@ -110,23 +68,39 @@ function useSteps(worker: ChatWorker): StepsRead {
 function StepsSkeleton(): ReactNode {
   return (
     <Skeleton>
-      <Column gap={LINES_GAP}>
+      <Column gap={PARTS_GAP} padding={{ top: CARD_LEAD }}>
         {PENDING_STEPS.map((step) => <ToolRowSkeleton key={step.tool} tool={step.tool} summary={step.summary} />)}
       </Column>
     </Skeleton>
   );
 }
 
-function Steps({ worker }: { worker: ChatWorker }): ReactNode {
-  const { pending, parts, error } = useSteps(worker);
+function outcomeWords(worker: ChatWorker): string | null {
+  if (worker.state === 'working') return null;
+  if (worker.result === null) return 'It stopped before it finished.';
+  return worker.result.trim() === '' ? 'It finished without a report.' : null;
+}
+
+function reportParts(worker: ChatWorker): ChatPart[] {
+  return worker.state !== 'working' && worker.result !== null && worker.result.trim() !== '' ? [{ type: 'text', text: worker.result }] : [];
+}
+
+function stepsNote(worker: ChatWorker, read: StepsRead, steps: readonly ChatPart[]): ReactNode {
+  if (read.pending) return <StepsSkeleton />;
+  const lines = [steps.length === 0 && worker.state === 'working' ? worker.progress : null, outcomeWords(worker), read.error === null ? null : `Its steps could not be read. ${queryError(read.error, 'The agent did not answer.')}`];
+  const shown = lines.filter((line): line is string => line !== null && line !== '');
+  return shown.length === 0 ? undefined : <Text size="lg" color="secondary">{shown.join(' ')}</Text>;
+}
+
+function WorkerReply({ worker }: { worker: ChatWorker }): ReactNode {
+  const read = useSteps(worker);
   const working = worker.state === 'working';
-  if (pending) return <StepsSkeleton />;
-  if (parts === undefined || parts.length === 0) return <Fallback worker={worker} error={error} />;
+  const steps = read.parts ?? [];
+  const label = [WORKER_WORDS[worker.state], working ? '' : worker.progress].filter((piece) => piece !== '').join(' · ');
+  const face: AgentFace = { name: worker.title, seed: worker.id, avatar: null };
   return (
-    <Fragment>
-      {parts.map((part, index) => <PartView key={`${part.type}-${String(index)}`} part={part} live={working} settled={!working} onAnswer={noAnswer} linkWorkers={false} />)}
-      {working ? <Outcome worker={worker} /> : null}
-    </Fragment>
+    <AgentReply agent={face} face={<WorkerFace />} label={label} since={worker.since} parts={[...steps, ...reportParts(worker)]} live={working} settled={!working} state={null} error={null}
+      note={stepsNote(worker, read, steps)} onAnswer={noAnswer} />
   );
 }
 
@@ -143,7 +117,9 @@ function StopDock({ worker, stop, all }: { worker: ChatWorker; stop: WorkerStop;
     <DockFrame>
       <Column gap={8} align="center">
         {error === null ? null : <Text size="sm" color="danger">{error}</Text>}
-        <Button color="secondary" size="lg" label={stopLabel(all)} loading={busy} disabled={busy} onPress={() => { stop.ask(worker.id, all); }} />
+        <Row justify="center" width="100%">
+          <Button color="secondary" size="lg" label={stopLabel(all)} loading={busy} disabled={busy} onPress={() => { stop.ask(worker.id, all); }} />
+        </Row>
       </Column>
     </DockFrame>
   );
@@ -164,18 +140,14 @@ export function WorkerDock({ worker, stop }: { worker: ChatWorker | undefined; s
 }
 
 export function WorkerView({ chat, worker, agent }: { chat: string; worker: ChatWorker | undefined; agent: AgentFace }): ReactNode {
-  const palette = useKitPalette();
   if (worker === undefined)
-    return <StateBlock icon="robot" title="This worker is not here" text="It may belong to a reply that was not saved." action={{ label: 'Back to the chat', onPress: () => { go({ kind: 'chat', id: chat }); } }} />;
-  const state = [WORKER_WORDS[worker.state], worker.state === 'working' ? '' : worker.progress].filter((piece) => piece !== '').join(' · ');
+    return <StateBlock icon="agents" title="This worker is not here" text="It may belong to a reply that was not saved." action={{ label: 'Back to the chat', onPress: () => { go({ kind: 'chat', id: chat }); } }} />;
+  const task: ChatPart[] = worker.task === null ? [] : [{ type: 'text', text: worker.task }];
   return (
-    <Column gap={12}>
-      <Message face={<AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />} name={agent.name} note="gave this task">
-        {worker.task === null ? <Text size="md" color="secondary">The task is too long to show here.</Text> : <MarkdownBlock text={worker.task} size={FONT_SIZE.md} lineHeight={CHAT_LINE} color={palette.link} linkImages />}
-      </Message>
-      <Message face={<WorkerFace />} name={worker.title} note={state}>
-        <Steps worker={worker} />
-      </Message>
-    </Column>
+    <Fragment>
+      <AgentReply agent={agent} at={worker.at} label="gave this task" parts={task} live={false} settled state={null} error={null}
+        note={worker.task === null ? <Text size="lg" color="secondary">{TASK_TOO_LONG}</Text> : undefined} onAnswer={noAnswer} />
+      <WorkerReply worker={worker} />
+    </Fragment>
   );
 }
