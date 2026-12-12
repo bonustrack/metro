@@ -45,7 +45,7 @@ const ENTRIES_PENDING: readonly EntryPending[] = [
   { id: 'reply', user: false, station: false, sender: 236, fill: true, lines: ['100%', '100%', '38%'] },
 ];
 const COUNT_PENDING = 61;
-const LIVE_NOTE = ' · updates every few seconds while the session runs';
+export const LIVE_NOTE = ' · updates every few seconds while the session runs';
 
 const styles = StyleSheet.create({
   line: { height: MESSAGE_LINE, justifyContent: 'center' },
@@ -108,7 +108,7 @@ function EntryFrame({ user, fill = false, head, children }: { user: boolean; fil
   );
 }
 
-function Entry({ entry }: { entry: TranscriptEntry }): ReactNode {
+export function Entry({ entry }: { entry: TranscriptEntry }): ReactNode {
   const technical = useTechnicalDetails();
   const user = entry.role === 'user';
   const sender = senderOf(entry);
@@ -157,11 +157,11 @@ function EntrySkeleton({ entry }: { entry: EntryPending }): ReactNode {
   );
 }
 
-function Turns({ children }: { children: ReactNode }): ReactNode {
+export function Turns({ children }: { children: ReactNode }): ReactNode {
   return <Column gap={4}>{children}</Column>;
 }
 
-function Footer({ children }: { children: ReactNode }): ReactNode {
+export function Footer({ children }: { children: ReactNode }): ReactNode {
   return (
     <Row justify="center" align="start" padding={{ top: 8 }}>
       {children}
@@ -169,7 +169,7 @@ function Footer({ children }: { children: ReactNode }): ReactNode {
   );
 }
 
-function TranscriptSkeleton(): ReactNode {
+export function TranscriptSkeleton(): ReactNode {
   return (
     <Skeleton>
       <Turns>

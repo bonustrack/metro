@@ -53,7 +53,7 @@ function toProject(v: unknown): ClaudeProject | null {
   };
 }
 
-function toSession(v: unknown): ClaudeSession | null {
+export function toSession(v: unknown): ClaudeSession | null {
   if (!isRecord(v) || typeof v.id !== 'string') return null;
   return {
     id: v.id,
@@ -77,13 +77,13 @@ function toBlock(v: unknown): Block | null {
   return make === undefined ? null : make(v);
 }
 
-function toEntry(v: unknown): TranscriptEntry | null {
+export function toEntry(v: unknown): TranscriptEntry | null {
   if (!isRecord(v) || (v.role !== 'user' && v.role !== 'assistant')) return null;
   const blocks = Array.isArray(v.blocks) ? v.blocks.map(toBlock).filter((b): b is Block => b !== null) : [];
   return { uuid: filled(v.uuid) ?? '', at: filled(v.at), role: v.role, blocks };
 }
 
-const list = <T>(v: unknown, make: (x: unknown) => T | null): T[] =>
+export const list = <T>(v: unknown, make: (x: unknown) => T | null): T[] =>
   Array.isArray(v) ? v.map(make).filter((x): x is T => x !== null) : [];
 
 export async function fetchClaudeProjects(): Promise<ClaudeProject[]> {
@@ -132,7 +132,7 @@ export interface ToolCall {
   answeredAt: string | null;
 }
 
-function toToolCall(v: unknown): ToolCall | null {
+export function toToolCall(v: unknown): ToolCall | null {
   if (!isRecord(v) || typeof v.name !== 'string') return null;
   return {
     name: v.name,

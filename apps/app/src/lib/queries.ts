@@ -14,11 +14,9 @@ import { carryForward, flattenAccounts, type AccountGroup } from '@metro-labs/cl
 import { AuthError, StoppedError, fetchSession, fetchStations, type StationsView } from '@metro-labs/client/api/client';
 import {
   fetchClaudeProjects,
-  fetchClaudeSessions,
   fetchClaudeSettings,
   deleteClaudeSession,
   type ClaudeProject,
-  type ClaudeSession,
   type ClaudeSettingsFile,
 } from '@metro-labs/client/api/claude';
 import { fetchClaudeSession, fetchClaudeSetup, type ClaudeSessionStatus, type ClaudeSetup } from '@metro-labs/client/api/claude-box';
@@ -309,9 +307,6 @@ export function stationsPoll(view: StationsView | undefined): number | false {
 
 export const useClaudeProjectsQuery = (): UseQueryResult<ClaudeProject[]> =>
   useBoxQuery('claude-projects', fetchClaudeProjects, { refetchInterval: LIVE_MS });
-
-export const useClaudeSessionsQuery = (project: string, pollMs = LIVE_MS): UseQueryResult<ClaudeSession[]> =>
-  useBoxQuery(['claude-sessions', project], () => fetchClaudeSessions(project), { refetchInterval: pollMs });
 
 export async function removeClaudeSession(client: QueryClient, project: string, id: string): Promise<void> {
   await deleteClaudeSession(project, id);

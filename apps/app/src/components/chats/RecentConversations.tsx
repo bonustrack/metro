@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { pickHomeProject, type ClaudeSession } from '@metro-labs/client/api/claude';
+import type { ClaudeSession } from '@metro-labs/client/api/claude';
 import { whenLabel } from '@metro-labs/client/api/when';
 import { routeHash } from '@metro-labs/client/route';
 import { Icon } from '../Icon.js';
@@ -11,7 +11,9 @@ import { ICON_SIZE } from '../ui/sizes.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group } from '../ui/Group.js';
 import { Skeleton, SkeletonBlock } from '../ui/Skeleton.js';
-import { queryError, useClaudeProjectsQuery, useClaudeSessionsQuery } from '../../lib/queries.js';
+import { queryError } from '../../lib/queries.js';
+import { useHomeProject } from '../../lib/agent-hooks.js';
+import { useSessionList } from '../../lib/session-source.js';
 
 const SHOWN = 5;
 const POLL_MS = 30_000;
@@ -54,7 +56,8 @@ function RecentSkeleton({ project }: { project: string }): ReactNode {
 
 function Recent({ project, claudeProject }: { project: string; claudeProject: string }): ReactNode {
   const palette = useKitPalette();
-  const { data, error, refetch } = useClaudeSessionsQuery(claudeProject, POLL_MS);
+  const { source, data, error, refetch } = useSessionList(claudeProject, POLL_MS);
+  if (source === 'admins') return null;
   if (data === undefined && error !== null)
     return (
       <Group label={LABEL}>
@@ -85,9 +88,9 @@ function Recent({ project, claudeProject }: { project: string; claudeProject: st
 }
 
 export function RecentConversations({ project }: { project: string }): ReactNode {
-  const projects = useClaudeProjectsQuery();
-  if (projects.data === undefined) return projects.error === null ? <RecentSkeleton project={project} /> : null;
-  const home = pickHomeProject(projects.data);
-  if (home === null) return null;
-  return <Recent project={project} claudeProject={home} />;
+  const home = useHomeProject();
+  if (home.failed === true) return null;
+  if (home.loading) return <RecentSkeleton project={project} />;
+  if (home.project === null) return null;
+  return <Recent project={project} claudeProject={home.project} />;
 }

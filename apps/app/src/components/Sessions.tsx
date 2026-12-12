@@ -1,7 +1,8 @@
 import { type ReactNode } from 'react';
 import { ProjectGate } from './ProjectGate.js';
 import { SessionMenu } from './SessionMenu.js';
-import { Transcript } from './Transcript.js';
+import { Transcript, TranscriptSkeleton } from './Transcript.js';
+import { MetroTranscript } from './MetroTranscript.js';
 import { OtherFolders } from './OtherFolders.js';
 import { AgentDeepPage } from './agent/AgentDeepPage.js';
 import { sessionTitle } from './chats/RecentConversations.js';
@@ -13,7 +14,9 @@ import { StateBlock } from './ui/StateBlock.js';
 import { Item, ItemSkeleton } from './ui/Item.js';
 import { routeHash } from '@metro-labs/client/route';
 import { type Selection } from '@metro-labs/client/selection';
-import { queryError, useClaudeSessionsQuery } from '../lib/queries.js';
+import { queryError } from '../lib/queries.js';
+import { ADMINS_ONLY, useSessionList, type SessionSource } from '../lib/session-source.js';
+import { currentServer } from '@metro-labs/client/auth/daemon';
 import { whenLabel } from '@metro-labs/client/api/when';
 import { useDocumentTitle } from '../lib/title.js';
 import { go } from '../lib/nav.js';
@@ -28,7 +31,8 @@ const SESSIONS_PENDING = [
 ] as const;
 
 function SessionList({ project, claudeProject }: { project: string; claudeProject: string }): ReactNode {
-  const { data, error, refetch } = useClaudeSessionsQuery(claudeProject);
+  const { source, data, error, refetch } = useSessionList(claudeProject);
+  if (source === 'admins') return <StateBlock icon="lock" title="Admins only" text={ADMINS_ONLY} />;
   if (data === undefined && error !== null) return <ErrorState title="Could not list the conversations" text={queryError(error, 'The agent did not answer.')} onRetry={refetch} />;
   if (data === undefined)
     return (
@@ -48,9 +52,17 @@ function SessionList({ project, claudeProject }: { project: string; claudeProjec
   );
 }
 
+function TranscriptOf({ source, agent, claudeProject, id }: { source: SessionSource; agent: string | null; claudeProject: string; id: string }): ReactNode {
+  if (source === 'pending') return <TranscriptSkeleton />;
+  if (source === 'admins') return <StateBlock icon="lock" title="Admins only" text={ADMINS_ONLY} />;
+  if (source === 'metro' && agent !== null) return <MetroTranscript agent={agent} id={id} />;
+  return <Transcript project={claudeProject} id={id} />;
+}
+
 function SessionView({ project, claudeProject, id }: { project: string; claudeProject: string; id: string }): ReactNode {
   const list: Selection = { kind: 'sessions', project, claudeProject, id: null };
-  const { data, error } = useClaudeSessionsQuery(claudeProject);
+  const { source, data, error } = useSessionList(claudeProject);
+  const agent = currentServer()?.id ?? null;
   const found = data?.find((s) => s.id === id);
   const pending = data === undefined && error === null;
   const title = found === undefined ? 'Conversation' : sessionTitle(found);
@@ -59,6 +71,7 @@ function SessionView({ project, claudeProject, id }: { project: string; claudePr
   const menu = (
     <SessionMenu
       claudeProject={claudeProject}
+      metroAgent={source === 'metro' ? agent : null}
       id={id}
       title={title}
       onDeleted={() => {
@@ -68,7 +81,7 @@ function SessionView({ project, claudeProject, id }: { project: string; claudePr
   );
   return (
     <AgentDeepPage project={project} tab="chats" trail={[{ label: LABEL, href: routeHash(list) }, current]} title={pending ? <PageTitleSkeleton width={TITLE_PENDING.page} /> : title} action={menu}>
-      <Transcript project={claudeProject} id={id} />
+      <TranscriptOf source={source} agent={agent} claudeProject={claudeProject} id={id} />
     </AgentDeepPage>
   );
 }
