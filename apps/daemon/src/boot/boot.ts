@@ -88,6 +88,8 @@ import { removeModelLeftovers } from '../gateway/model-leftovers.js';
 import { readAgentKey } from '../connectors/agent-key.js';
 import { METRO_API } from '../connectors/metro-api.js';
 import { rowNames, stopRowNames, watchRowNames } from '../connectors/row-names.js';
+import { saveChatSession } from '../sessions/client.js';
+import { startSessionSaving, stopSessionSaving } from '../sessions/start.js';
 import { isCallEvent, leaveCallsForShutdown, onCallEvent, sweepLeftoverCalls } from '../voice/calls.js';
 
 installCrashGuard();
@@ -143,7 +145,7 @@ async function syncStations(station: StationName): Promise<void> {
   }
 }
 
-const chatSessions = new ChatSessions(agentsDir());
+const chatSessions = new ChatSessions(agentsDir(), noteChatSession);
 const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHome() ?? homedir(), 'chat-files')));
 
 const chatWorkers = new WorkersReport((chat, running) => postChatWorkers(chat, running));
@@ -227,6 +229,13 @@ async function main(): Promise<void> {
   });
   watchConnectorEvents({ owner: localOwner, take: connectorEventTaker(emit, liveEvents, soleAgent) });
   watchConnectorTools();
+  startSessionSaving({
+    key: () => readAgentKey(),
+    api: METRO_API,
+    root: () => join(claudeDir(), 'projects', agentHome().replace(/[^A-Za-z0-9]/g, '-')),
+    ledgerPath: () => join(agentHome(), '.metro', 'agent-session.json'),
+    chatOf: (session) => chatSessions.chatOf(session),
+  });
   startCloudWatchPublisher();
   announceLocalEndpoint();
   tunnel?.start();
@@ -237,6 +246,18 @@ async function main(): Promise<void> {
   markDaemonReady();
   startClaude().catch((err: unknown) => {
     log.warn({ err: errMsg(err) }, 'claude: could not start the Claude Code side');
+  });
+}
+
+function agentHome(): string {
+  return claudeHome() ?? homedir();
+}
+
+function noteChatSession(chat: string, session: string): void {
+  const key = readAgentKey();
+  if (key === null) return;
+  saveChatSession(METRO_API, key, chat, session).catch((err: unknown) => {
+    log.warn({ err: errMsg(err) }, 'sessions: the chat session could not be kept in Metro');
   });
 }
 
@@ -301,6 +322,7 @@ async function shutdown(): Promise<void> {
   stopOrgModels();
   stopAgentMemory();
   stopRowNames();
+  stopSessionSaving();
   unwatchSession();
   tunnel?.stop();
   if (webhookServer) {

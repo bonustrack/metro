@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
-import { resolve, sep } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { PassThrough, type Readable } from 'node:stream';
 import { runningAsMetro } from '../metro-user/privilege.js';
 import { endProcess, idleWatch } from './agent-async.js';
@@ -208,6 +208,47 @@ export function readRange(path: string, start: number, length: number): Buffer {
       }
     },
     () => asAgentSh('tail -c +"$2" -- "$1" | head -c "$3"', [path, String(start + 1), String(length)], 'ENOENT', Math.max(length, 1)),
+  );
+}
+
+export interface TreeFile {
+  path: string;
+  size: number;
+  mtimeMs: number;
+}
+
+function nativeTree(root: string, prefix: string, depth: number, out: TreeFile[]): void {
+  for (const entry of fs.readdirSync(prefix === '' ? root : join(root, prefix), { withFileTypes: true })) {
+    const path = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
+    if (entry.isDirectory() && depth > 1) nativeTree(root, path, depth - 1, out);
+    else if (entry.isFile()) {
+      const stat = fs.lstatSync(join(root, path));
+      out.push({ path, size: stat.size, mtimeMs: stat.mtimeMs });
+    }
+  }
+}
+
+export function treeOf(out: Buffer): TreeFile[] {
+  const fields = out.toString('utf8').split('\0');
+  const files: TreeFile[] = [];
+  for (let i = 0; i + 2 < fields.length; i += 3) {
+    const size = Number(fields[i + 1]);
+    const mtimeMs = Math.round(Number(fields[i + 2]) * 1000);
+    const path = fields[i] ?? '';
+    if (path !== '' && Number.isSafeInteger(size) && size >= 0 && Number.isFinite(mtimeMs)) files.push({ path, size, mtimeMs });
+  }
+  return files;
+}
+
+export function listTree(root: string, depth: number): TreeFile[] {
+  return viaAgent(
+    () => {
+      guardPath(root);
+      const out: TreeFile[] = [];
+      nativeTree(root, '', depth, out);
+      return out;
+    },
+    () => treeOf(asAgentSh('find -H "$1" -mindepth 1 -maxdepth "$2" -type f -printf "%P\\0%s\\0%T@\\0"', [root, String(depth)], 'ENOENT', LISTING_MAX)),
   );
 }
 

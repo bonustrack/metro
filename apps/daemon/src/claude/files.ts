@@ -133,6 +133,8 @@ function firstPrompt(lines: Record<string, unknown>[]): string | null {
   return null;
 }
 
+export const promptTitle = (text: string): string | null => firstPrompt(parseLines(text));
+
 function promptText(content: unknown): string | null {
   if (typeof content === 'string') return content.trim() === '' ? null : content.trim();
   if (!Array.isArray(content)) return null;

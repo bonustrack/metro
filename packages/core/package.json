@@ -28,6 +28,7 @@
     "./train-error": "./src/train-error.ts",
     "./trains/protocol": "./src/protocol.ts",
     "./ids": "./src/ids.ts",
+    "./session-paths": "./src/session-paths.ts",
     "./claude-token": "./src/claude-token.ts",
     "./effort": "./src/effort.ts",
     "./tickets": "./src/tickets.ts",

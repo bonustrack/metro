@@ -34,7 +34,10 @@ const empty = (readable: boolean): Kept => ({ sessions: new Map(), hidden: new S
 export class ChatSessions {
   private kept: Kept | null = null;
 
-  constructor(private readonly dir: string) {}
+  constructor(
+    private readonly dir: string,
+    private readonly onKept: (chat: string, session: string) => void = () => undefined,
+  ) {}
 
   private get path(): string {
     return join(this.dir, FILE);
@@ -67,6 +70,11 @@ export class ChatSessions {
     return this.load().sessions.get(chat) ?? null;
   }
 
+  chatOf(session: string): string | null {
+    for (const [chat, kept] of this.load().sessions) if (kept === session) return chat;
+    return null;
+  }
+
   keep(chat: string, session: string): void {
     if (sessionOf(session) === null) return;
     const kept = this.load();
@@ -74,6 +82,7 @@ export class ChatSessions {
     if (kept.sessions.get(chat) === session) return;
     kept.sessions.delete(chat);
     kept.sessions.set(chat, session);
+    this.onKept(chat, session);
     while (kept.sessions.size > KEPT_MAX) kept.sessions.delete(kept.sessions.keys().next().value ?? '');
     if (kept.readable) this.save(kept);
   }
