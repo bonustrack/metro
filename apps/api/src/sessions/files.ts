@@ -5,8 +5,8 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { ApiError } from '@metro-labs/http/api-error';
 import { openBytes, openSecret, sealBytes, sealSecret } from '@metro-labs/connectors/secrets';
 import type { SessionKind } from '../db/schema.js';
+import { SESSION_CHUNK_BYTES as CHUNK_BYTES, chunkCount, sessionPath, type SessionPath } from '@metro-labs/core/session-paths';
 
-export const CHUNK_BYTES = 256 * 1024;
 export const READ_CHUNKS_MAX = 16;
 export const FILES_PER_SAVE_MAX = 64;
 export const PATHS_PER_ASK_MAX = 256;
@@ -15,23 +15,12 @@ export const AGENT_BYTES_MAX = 16 * 1024 * 1024 * 1024;
 export const AGENT_FILES_MAX = 50_000;
 export const LEDGER_BYTES_MAX = 512 * 1024;
 const TITLE_MAX = 200;
-const ID = '[A-Za-z0-9-]{8,64}';
-const TOP_RE = new RegExp(`^(${ID})\\.jsonl$`);
-const WORKER_RE = new RegExp(`^(${ID})/subagents/agent-[A-Za-z0-9_-]{1,64}\\.jsonl$`);
-const FILE_RE = new RegExp(`^(${ID})/(?:subagents/agent-[A-Za-z0-9_-]{1,64}\\.meta\\.json|tool-results/[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})$`);
-const SESSION_RE = new RegExp(`^${ID}$`);
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 const CONTROL_RE = /[\p{Cc}\u2028\u2029\u200B\u202A-\u202E\u2066-\u2069\uFEFF]+/gu;
 const TOP_KINDS: ReadonlySet<string> = new Set(['main', 'chat', 'other']);
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 export type TopKind = Extract<SessionKind, 'main' | 'chat' | 'other'>;
-
-export interface SessionPath {
-  path: string;
-  session: string;
-  kind: 'top' | 'worker' | 'file';
-}
 
 export interface SentChunk {
   seq: number;
@@ -49,20 +38,6 @@ export interface FileSave {
 }
 
 export const notSetUp = (): ApiError => new ApiError('Sessions are not set up on this server: METRO_CONNECTORS_KEY is unset.', 503);
-
-export function sessionPath(value: unknown): SessionPath | null {
-  if (typeof value !== 'string') return null;
-  const top = TOP_RE.exec(value);
-  if (top?.[1] !== undefined) return { path: value, session: top[1], kind: 'top' };
-  const worker = WORKER_RE.exec(value);
-  if (worker?.[1] !== undefined) return { path: value, session: worker[1], kind: 'worker' };
-  const file = FILE_RE.exec(value);
-  return file?.[1] === undefined ? null : { path: value, session: file[1], kind: 'file' };
-}
-
-export const sessionIdOf = (value: unknown): string | null => (typeof value === 'string' && SESSION_RE.test(value) ? value : null);
-
-export const chunkCount = (size: number): number => Math.ceil(size / CHUNK_BYTES);
 
 const expectedBytes = (size: number, seq: number): number => Math.min(CHUNK_BYTES, size - seq * CHUNK_BYTES);
 

@@ -27,9 +27,7 @@ import {
 import {
   AGENT_BYTES_MAX,
   AGENT_FILES_MAX,
-  CHUNK_BYTES,
   FILES_PER_SAVE_MAX,
-  chunkCount,
   fileSaveOf,
   ledgerOfBody,
   notSetUp,
@@ -40,10 +38,10 @@ import {
   sealChunk,
   sealLedger,
   sealTitle,
-  sessionIdOf,
   sha256Of,
   type FileSave,
 } from './files.js';
+import { SESSION_CHUNK_BYTES as CHUNK_BYTES, chunkCount, sessionIdOf } from '@metro-labs/core/session-paths';
 
 const BODY_MAX = 6 * 1024 * 1024;
 
@@ -51,6 +49,24 @@ export interface AgentSessionsDeps extends AgentRequestDeps {
   db: () => Database;
   seal: () => Buffer | null;
   now: () => number;
+  saves: (agent: string) => boolean;
+}
+
+class SessionsOff extends ApiError {
+  readonly code = 'sessions_off';
+
+  constructor() {
+    super('Saving sessions is not switched on for this agent yet.', 409);
+  }
+}
+
+export function sessionSavers(raw: string | undefined): (agent: string) => boolean {
+  const listed = new Set((raw ?? '').split(',').map((id) => id.trim()).filter((id) => id !== ''));
+  return (agent) => listed.has('*') || listed.has(agent);
+}
+
+function refuseOff(deps: AgentSessionsDeps, identity: AgentKeyRow): void {
+  if (!deps.saves(identity.agent)) throw new SessionsOff();
 }
 
 interface Saving {
@@ -155,6 +171,7 @@ async function saveOne(s: Saving, raw: unknown): Promise<{ outcome: FileOutcome;
 async function saveFiles(deps: AgentSessionsDeps, identity: AgentKeyRow, body: unknown): Promise<{ files: FileOutcome[] }> {
   const files = isRecord(body) ? body.files : undefined;
   if (!Array.isArray(files) || files.length === 0 || files.length > FILES_PER_SAVE_MAX) throw new ApiError(`files must be a list of 1 to ${String(FILES_PER_SAVE_MAX)}`, 400);
+  refuseOff(deps, identity);
   const db = deps.db();
   const s: Saving = { db, key: keyOf(deps), identity, now: deps.now(), totals: await agentSessionTotals(db, identity.agent), chats: new Map() };
   const outcomes: FileOutcome[] = [];
@@ -206,6 +223,7 @@ async function readFile(deps: AgentSessionsDeps, identity: AgentKeyRow, body: un
 
 async function saveLedger(deps: AgentSessionsDeps, identity: AgentKeyRow, body: unknown): Promise<{ kept: true }> {
   const ledger = ledgerOfBody(body);
+  refuseOff(deps, identity);
   await keepLedger(deps.db(), { agent: identity.agent, owner: identity.owner, ledger: sealLedger(keyOf(deps), identity.agent, ledger), updatedAt: deps.now() });
   return { kept: true };
 }
@@ -238,7 +256,8 @@ export function handleAgentSessionsRequest(req: IncomingMessage, res: ServerResp
       sendJson(req, res, 200, result);
     })
     .catch((err: unknown) => {
-      agentFailure(req, res, err, 'agent-sessions');
+      if (err instanceof SessionsOff) sendJson(req, res, 409, { error: err.message, code: err.code });
+      else agentFailure(req, res, err, 'agent-sessions');
     });
   return true;
 }

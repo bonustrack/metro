@@ -1,0 +1,52 @@
+import { isRecord } from '@metro-labs/core/is-record';
+import type { AgentKey } from '../connectors/agent-key.js';
+import { agentCall, type MetroApi } from '../connectors/metro-api.js';
+import type { KnownFile, SaveOutcome, SentFile } from './mirror.js';
+
+const SAVE_TIMEOUT_MS = 60_000;
+const HASHES_ANSWER_MAX = 16 * 1024 * 1024;
+const SAVE_ANSWER_MAX = 256 * 1024;
+
+const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+function knownOf(value: unknown): KnownFile | null {
+  if (!isRecord(value) || typeof value.path !== 'string' || typeof value.size !== 'number') return null;
+  const chunks = listOf(value.chunks).filter((c): c is [number, string] => Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'string');
+  return {
+    path: value.path,
+    size: value.size,
+    compactAt: typeof value.compactAt === 'number' ? value.compactAt : null,
+    deleted: value.deleted === true,
+    kind: typeof value.kind === 'string' ? value.kind : '',
+    chat: typeof value.chat === 'string' ? value.chat : null,
+    chunks,
+  };
+}
+
+function outcomeOf(value: unknown): SaveOutcome | null {
+  if (!isRecord(value) || typeof value.path !== 'string') return null;
+  return {
+    path: value.path,
+    ...(typeof value.size === 'number' ? { size: value.size } : {}),
+    ...(value.deleted === true ? { deleted: true } : {}),
+    ...(typeof value.refused === 'string' ? { refused: value.refused } : {}),
+  };
+}
+
+export async function knownFiles(api: MetroApi, key: AgentKey, paths: string[]): Promise<KnownFile[]> {
+  const answer = await agentCall(api, key, '/api/agents/sessions/hashes', { paths }, { answerMax: HASHES_ANSWER_MAX });
+  return listOf(answer.files).map(knownOf).filter((file): file is KnownFile => file !== null);
+}
+
+export async function saveFiles(api: MetroApi, key: AgentKey, files: SentFile[]): Promise<SaveOutcome[]> {
+  const answer = await agentCall(api, key, '/api/agents/sessions/save', { files }, { timeoutMs: SAVE_TIMEOUT_MS, answerMax: SAVE_ANSWER_MAX });
+  return listOf(answer.files).map(outcomeOf).filter((outcome): outcome is SaveOutcome => outcome !== null);
+}
+
+export async function saveLedger(api: MetroApi, key: AgentKey, ledger: Record<string, unknown>): Promise<void> {
+  await agentCall(api, key, '/api/agents/sessions/ledger', { ledger });
+}
+
+export async function saveChatSession(api: MetroApi, key: AgentKey, chat: string, session: string): Promise<void> {
+  await agentCall(api, key, '/api/agents/chats/session', { chat, session });
+}

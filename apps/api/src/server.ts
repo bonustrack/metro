@@ -86,7 +86,7 @@ import { OPENROUTER_CALLBACK } from './models/openrouter-login.js';
 import { randomBytes } from 'node:crypto';
 import { handleChatsApiRequest, type ChatsApiDeps } from './chats/api.js';
 import { handleAgentChatsRequest, type AgentChatsDeps } from './chats/agent-api.js';
-import { handleAgentSessionsRequest, type AgentSessionsDeps } from './sessions/agent-api.js';
+import { handleAgentSessionsRequest, sessionSavers, type AgentSessionsDeps } from './sessions/agent-api.js';
 import { handleSkillsApiRequest, type SkillsApiDeps } from './skills/api.js';
 import { startSkillsLoop } from './skills/loop.js';
 import { handleMemoryApiRequest, type MemoryApiDeps } from './memory/api.js';
@@ -255,6 +255,7 @@ const agentSessionsApi: AgentSessionsDeps = {
   db: getDb,
   seal: () => connectorsSetup.key,
   now: () => Date.now(),
+  saves: sessionSavers(process.env.METRO_SESSIONS_AGENTS),
   identities: enrollmentApi.store,
   nonces: agentModelsApi.nonces,
   auth: enrollmentApi.auth,

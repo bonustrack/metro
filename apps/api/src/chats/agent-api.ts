@@ -12,7 +12,7 @@ import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import { agentRenamesSince, appendMessage, appendPost, chatOf, messageOf, replaceReply, replyOf, setWorkersUntil, updateChat, userMessagesAmong, type ChatRow, type MessageRow } from '../db/chats.js';
 import { openTitle, sealBody, sealTitle } from './model.js';
 import { chatSessionOf, setChatSession } from '../db/agent-sessions.js';
-import { sessionIdOf } from '../sessions/files.js';
+import { sessionIdOf } from '@metro-labs/core/session-paths';
 import { chatTitleOf, noteRename } from './write.js';
 import { keysOf, type ChatsDeps } from './read.js';
 
