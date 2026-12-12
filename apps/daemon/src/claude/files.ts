@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { ApiError } from '@metro-labs/http/api-error';
-import { isRecord } from '@metro-labs/core/is-record';
+import { entryOf, firstPrompt, parseLines, str, type TranscriptEntry } from '@metro-labs/core/transcript';
 import { removeHome } from '../agent-user/home-fs.js';
 import { agentUser } from '../agent-user/user.js';
 import { agentMemory } from '../agent-memory/agent-memory.js';
@@ -11,10 +11,6 @@ import { agentMemory } from '../agent-memory/agent-memory.js';
 export const PROJECT_RE = /^[A-Za-z0-9._-]{1,200}$/;
 export const SESSION_RE = /^[A-Za-z0-9][A-Za-z0-9-]{7,63}$/;
 const EDGE_BYTES = 64 * 1024;
-const TEXT_CAP = 20_000;
-export const RESULT_CAP = 8_000;
-export const INPUT_CAP = 4_000;
-const NOISE = ['<task-notification>', '<system-reminder>', '<local-command', '<command-name>'];
 
 export function claudeDir(): string {
   const explicit = process.env.METRO_CLAUDE_DIR?.trim();
@@ -24,8 +20,6 @@ export function claudeDir(): string {
   const user = agentUser();
   return join(user === null ? homedir() : user.home, '.claude');
 }
-
-export const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
 
 export function safeName(value: string, re: RegExp, what: string): string {
   if (!re.test(value) || value === '.' || value === '..')
@@ -37,20 +31,6 @@ export function projectDir(project: string, dir: string): string {
   const path = join(dir, 'projects', safeName(project, PROJECT_RE, 'Claude project id'));
   if (!existsSync(path)) throw new ApiError('no such Claude project', 404);
   return path;
-}
-
-export function parseLines(text: string): Record<string, unknown>[] {
-  const out: Record<string, unknown>[] = [];
-  for (const line of text.split('\n')) {
-    if (line.trim() === '') continue;
-    try {
-      const parsed: unknown = JSON.parse(line);
-      if (isRecord(parsed)) out.push(parsed);
-    } catch {
-      continue;
-    }
-  }
-  return out;
 }
 
 function readEdge(path: string, fromEnd: boolean): Record<string, unknown>[] {
@@ -123,28 +103,7 @@ export interface ClaudeSession {
   version: string | null;
 }
 
-function firstPrompt(lines: Record<string, unknown>[]): string | null {
-  for (const line of lines) {
-    if (line.type !== 'user' || line.isSidechain === true) continue;
-    const message = isRecord(line.message) ? line.message : {};
-    const text = promptText(message.content);
-    if (text !== null && !NOISE.some((n) => text.startsWith(n))) return text.slice(0, 120);
-  }
-  return null;
-}
-
 export const promptTitle = (text: string): string | null => firstPrompt(parseLines(text));
-
-function promptText(content: unknown): string | null {
-  if (typeof content === 'string') return content.trim() === '' ? null : content.trim();
-  if (!Array.isArray(content)) return null;
-  for (const block of content)
-    if (isRecord(block) && block.type === 'text') {
-      const text = str(block.text);
-      if (text !== null) return text.trim();
-    }
-  return null;
-}
 
 function sessionOf(path: string, id: string, mtime: number, size: number): ClaudeSession {
   const head = readEdge(path, false);
@@ -167,79 +126,10 @@ export function listClaudeSessions(project: string, dir = claudeDir(), hidden: (
   return sessionFiles(path, hidden).map((f) => sessionOf(join(path, f.name), sessionIdOf(f.name), f.mtime, f.size));
 }
 
-type Block =
-  | { kind: 'text'; text: string }
-  | { kind: 'tool_use'; name: string; input: string }
-  | { kind: 'tool_result'; text: string; isError: boolean }
-  | { kind: 'thinking' }
-  | { kind: 'image' };
-
-interface TranscriptEntry {
-  uuid: string;
-  at: string | null;
-  role: 'user' | 'assistant';
-  blocks: Block[];
-}
-
 export interface TranscriptPage {
   entries: TranscriptEntry[];
   total: number;
   next: number | null;
-}
-
-export const cap = (text: string, max: number): string =>
-  text.length > max ? `${text.slice(0, max)}\n… (${String(text.length - max)} more characters)` : text;
-
-export function resultText(content: unknown): string {
-  if (typeof content === 'string') return content;
-  if (!Array.isArray(content)) return '';
-  return content
-    .map((b) => (isRecord(b) && b.type === 'text' ? (str(b.text) ?? '') : ''))
-    .filter((t) => t !== '')
-    .join('\n');
-}
-
-function textBlock(raw: Record<string, unknown>): Block | null {
-  const text = str(raw.text);
-  if (text === null || NOISE.some((n) => text.startsWith(n))) return null;
-  return { kind: 'text', text: cap(text, TEXT_CAP) };
-}
-
-const BLOCKS: Record<string, (raw: Record<string, unknown>) => Block | null> = {
-  text: textBlock,
-  tool_use: (raw) => ({
-    kind: 'tool_use',
-    name: str(raw.name) ?? 'tool',
-    input: cap(JSON.stringify(raw.input ?? {}, null, 1), INPUT_CAP),
-  }),
-  tool_result: (raw) => ({
-    kind: 'tool_result',
-    text: cap(resultText(raw.content), RESULT_CAP),
-    isError: raw.is_error === true,
-  }),
-  thinking: () => ({ kind: 'thinking' }),
-  image: () => ({ kind: 'image' }),
-};
-
-function blockOf(raw: unknown): Block | null {
-  if (!isRecord(raw) || typeof raw.type !== 'string') return null;
-  const make = BLOCKS[raw.type];
-  return make === undefined ? null : make(raw);
-}
-
-function entryOf(line: Record<string, unknown>): TranscriptEntry | null {
-  if ((line.type !== 'user' && line.type !== 'assistant') || line.isSidechain === true) return null;
-  const message = isRecord(line.message) ? line.message : {};
-  const content = message.content;
-  const blocks =
-    typeof content === 'string'
-      ? [blockOf({ type: 'text', text: content })]
-      : Array.isArray(content)
-        ? content.map(blockOf)
-        : [];
-  const kept = blocks.filter((b): b is Block => b !== null);
-  if (kept.length === 0) return null;
-  return { uuid: str(line.uuid) ?? '', at: str(line.timestamp), role: line.type, blocks: kept };
 }
 
 export async function readTranscript(

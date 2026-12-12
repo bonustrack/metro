@@ -3,7 +3,7 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { listTree, readRange } from '../agent-user/agent-fs.js';
 import type { AgentKey } from '../connectors/agent-key.js';
 import { agentKeyMissing, MetroApiRefusal, type MetroApi } from '../connectors/metro-api.js';
-import { promptTitle } from '../claude/files.js';
+import { promptTitle } from '@metro-labs/core/transcript';
 import { knownFiles, saveFiles, saveLedger } from './client.js';
 import { LedgerWatch } from './ledger.js';
 import { SessionMirror, type ListedFile, type TopKind } from './mirror.js';
