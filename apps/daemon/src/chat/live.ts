@@ -56,8 +56,12 @@ const postOf = (turn: Turn | null): LivePost | null => {
   return { id: turn.id, parts: view.parts ?? [], done: view.done, state: view.state, delivery: view.delivery };
 };
 
+export type WorkersChanged = (chat: string, running: boolean) => void;
+
 export class ChatLive {
   private readonly chats = new Map<string, LiveChat>();
+
+  constructor(private readonly onWorkers?: WorkersChanged) {}
 
   view(chat: string): LiveView {
     const live = this.chats.get(chat);
@@ -84,11 +88,13 @@ export class ChatLive {
     live.alive = alive;
     if (!alive) live.workers = [];
     this.changed(chat);
+    this.onWorkers?.(chat, this.working(chat));
   }
 
   workers(chat: string, workers: LiveWorker[]): void {
     this.of(chat).workers = workers;
     this.changed(chat);
+    this.onWorkers?.(chat, this.working(chat));
   }
 
   working(chat: string): boolean {

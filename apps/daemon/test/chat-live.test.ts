@@ -3,6 +3,7 @@ import { rmSync } from 'node:fs';
 import { CHAT_QUEUE_MAX } from '@metro-labs/core/chat';
 import { answerPrompt, forgetAllPrompts, pendingPrompts } from '../src/approvals/pending.ts';
 import { LIVE_MAX, RUNNING_MAX } from '../src/chat/turns.ts';
+import { WorkersReport } from '../src/chat/workers-report.ts';
 import { ALICE, ALICE_ID, only, rig as makeRig, startTurn, tick, until, type FakeChild, type Rig } from './chat-rig.ts';
 
 const CHAT = 'chat0000001';
@@ -107,6 +108,28 @@ describe('a chat answers at once, keeps its workers running and posts their resu
     send(made, 'msg00000002', 'again');
     await tick();
     expect(only(made.children, 1).sent[0]).toMatchObject({ t: 'turn', id: 'msg00000002', resume: SESSION });
+  });
+
+  test('metro.box hears when a chat starts and stops having workers, and when its session ends with workers running', async () => {
+    const heard: [string, boolean][] = [];
+    const report = new WorkersReport((chat, running) => {
+      heard.push([chat, running]);
+      return Promise.resolve();
+    });
+    const made = fresh({ workers: report.note });
+    startTurn(made, 1);
+    const child = only(made.children);
+    child.say({ t: 'workers', workers: [worker] });
+    child.say({ t: 'workers', workers: [{ ...worker, steps: 3 }] });
+    answer(child, 'msg00000001', 'I started a worker.');
+    await tick();
+    expect(heard).toEqual([[CHAT, true]]);
+    child.say({ t: 'workers', workers: [] });
+    child.say({ t: 'workers', workers: [worker] });
+    await tick();
+    child.exit(0);
+    await tick();
+    expect(heard).toEqual([[CHAT, true], [CHAT, false], [CHAT, true], [CHAT, false]]);
   });
 
   test('a message sent while the session is ending waits for it to exit, then starts a new one', async () => {

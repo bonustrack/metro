@@ -96,6 +96,7 @@ export const chats = pgTable(
     shared: text('shared').$type<'private' | 'organization'>().notNull().default('private'),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    workersUntil: bigint('workers_until', { mode: 'number' }),
   },
   (t) => [index('chats_owner_updated_idx').on(t.owner, t.updatedAt.desc(), t.id), index('chats_agent_idx').on(t.agent)],
 );

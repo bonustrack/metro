@@ -121,9 +121,10 @@ export async function callerSender(deps: ChatsDeps, caller: Caller): Promise<{ n
 
 const WORKING_MS = 130 * 60_000;
 
-export function activityOf(last: LastMessage | undefined, seen: number, now: number, touched: number): ChatActivity {
+export function activityOf(last: LastMessage | undefined, seen: number, now: number, row: Pick<ChatRow, 'updatedAt' | 'workersUntil'>): ChatActivity {
+  if (row.workersUntil !== null && row.workersUntil > now) return 'working';
   if (last === undefined) return null;
-  if (last.waiting !== null && now - Math.max(last.waiting, touched) < WORKING_MS) return 'working';
+  if (last.waiting !== null && now - Math.max(last.waiting, row.updatedAt) < WORKING_MS) return 'working';
   return last.role === 'assistant' && last.seq > seen ? 'unread' : null;
 }
 
@@ -144,7 +145,7 @@ export async function activitiesOf(deps: ChatsDeps, user: string, rows: readonly
   const ids = rows.map((row) => row.id);
   const [last, seen] = await Promise.all([lastMessagesOf(deps.db(), ids), seenOf(deps.db(), user, ids)]);
   const now = deps.now();
-  return new Map(rows.map((row) => [row.id, activityOf(last.get(row.id), seen.get(row.id) ?? 0, now, row.updatedAt)]));
+  return new Map(rows.map((row) => [row.id, activityOf(last.get(row.id), seen.get(row.id) ?? 0, now, row)]));
 }
 
 export async function listChats(deps: ChatsDeps, caller: Caller): Promise<{ chats: ChatView[] }> {
@@ -171,7 +172,7 @@ export async function createChat(deps: ChatsDeps, caller: Caller, body: unknown)
   const now = deps.now();
   const id = newId();
   const messageId = newId();
-  const row: ChatRow = { id, owner: caller.owner, agent, createdBy: caller.session.userId, title: sealTitle(keys, caller.owner, id, chatTitleOf(input.text === '' ? (input.files[0]?.name ?? '') : input.text)), shared: 'private', createdAt: now, updatedAt: now };
+  const row: ChatRow = { id, owner: caller.owner, agent, createdBy: caller.session.userId, title: sealTitle(keys, caller.owner, id, chatTitleOf(input.text === '' ? (input.files[0]?.name ?? '') : input.text)), shared: 'private', createdAt: now, updatedAt: now, workersUntil: null };
   const first = { id: messageId, chat: id, seq: 1, role: 'user' as const, author: caller.session.userId, replyTo: null, answeredBy: null, body: sealBody(keys, caller.owner, id, messageId, bodyOf(input)), at: now };
   const members = await validMembers(deps, caller.owner, caller.session.userId, isRecord(body) && body.members !== undefined ? body.members : []);
   const sender = await callerSender(deps, caller);
@@ -203,7 +204,7 @@ export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, s
   const ctx = { chat: row, session: caller.session, ...senderOf(me), admin: isAdmin(caller), group: isGroup(row, members) };
   const read = await readUpTo(deps, caller, row.id, seen ? rows.at(-1) : undefined);
   return {
-    chat: chatView(keys, row, caller.session, members, pins.has(row.id), activityOf(lastOf(rows), read, deps.now(), row.updatedAt)),
+    chat: chatView(keys, row, caller.session, members, pins.has(row.id), activityOf(lastOf(rows), read, deps.now(), row)),
     messages: withAnswers(rows).map((m) => messageView(keys, row.owner, m)),
     people,
     ticket: viewTicket(keys, ctx, deps.now()),

@@ -1,21 +1,20 @@
-import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import { chatPartOf, turnEventOf, type ChatFile } from '@metro-labs/core/chat';
+import { chatPartOf, turnEventOf } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
-import { deliverReply, inOrder, type DeliveryDeps } from './delivery.js';
-import type { ShareInput } from './files.js';
+import { deliverReply, inOrder } from './delivery.js';
 import { applyShare } from './share-line.js';
 import { ChatLive, workersOf, type LiveView } from './live.js';
 import { ChatPosts } from './posts.js';
-import { renameFromLine, type RenameChat } from './rename.js';
-import { mayAnswer, noteAsked, NOT_ASKER, workingFor, type NoteAsked } from './askers.js';
-import { ChatProcess, pidsOf, type ChatPids, type ChatSignal } from './process.js';
+import { renameFromLine } from './rename.js';
+import { mayAnswer, noteAsked, NOT_ASKER, workingFor } from './askers.js';
+import { ChatProcess, pidsOf } from './process.js';
 import { ChatQueues, turnLine, type TurnInput } from './queue.js';
-import type { ChatSessions } from './sessions.js';
+import type { ChatRunnerDeps } from './runner-deps.js';
 import { Turn, type TurnView } from './turn.js';
 
 export type { ChatPids, ChatSignal } from './process.js';
+export type { ChatRunnerDeps } from './runner-deps.js';
 
 export const RUNNING_MAX = 3;
 export const LIVE_MAX = 5;
@@ -32,31 +31,19 @@ const LIVE_NOTE = 'Metro closed this chat session after 8 hours, the most it sta
 
 export type ChatTurnView = TurnView & { queued: string[] };
 
-export interface ChatRunnerDeps extends DeliveryDeps {
-  spawn: () => ChildProcessWithoutNullStreams;
-  signal: (child: ChildProcessWithoutNullStreams, pids: ChatPids | null, signal: ChatSignal) => void;
-  sessions: ChatSessions;
-  share?: (input: ShareInput) => Promise<ChatFile>;
-  rename?: RenameChat;
-  asked?: NoteAsked;
-  graceMs?: number;
-  turnMaxMs?: number;
-  liveMaxMs?: number;
-  holdRetryMs?: number;
-}
-
 export class ChatTurns {
   private readonly turns = new Map<string, Turn>();
   private readonly procs = new Map<string, ChatProcess>();
   private readonly caps = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly queues = new ChatQueues();
-  private readonly live = new ChatLive();
+  private readonly live: ChatLive;
   private readonly posts: ChatPosts;
   private saving = 0;
   private readonly saves = new Map<string, Promise<void>>();
 
   constructor(private readonly deps: ChatRunnerDeps) {
     this.posts = new ChatPosts(deps);
+    this.live = new ChatLive(deps.workers);
   }
 
   private get grace(): number {

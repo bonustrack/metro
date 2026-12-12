@@ -1,0 +1,23 @@
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { ChatFile } from '@metro-labs/core/chat';
+import type { NoteAsked } from './askers.js';
+import type { DeliveryDeps } from './delivery.js';
+import type { ShareInput } from './files.js';
+import type { WorkersChanged } from './live.js';
+import type { ChatPids, ChatSignal } from './process.js';
+import type { RenameChat } from './rename.js';
+import type { ChatSessions } from './sessions.js';
+
+export interface ChatRunnerDeps extends DeliveryDeps {
+  spawn: () => ChildProcessWithoutNullStreams;
+  signal: (child: ChildProcessWithoutNullStreams, pids: ChatPids | null, signal: ChatSignal) => void;
+  sessions: ChatSessions;
+  share?: (input: ShareInput) => Promise<ChatFile>;
+  rename?: RenameChat;
+  asked?: NoteAsked;
+  workers?: WorkersChanged;
+  graceMs?: number;
+  turnMaxMs?: number;
+  liveMaxMs?: number;
+  holdRetryMs?: number;
+}

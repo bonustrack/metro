@@ -9,7 +9,7 @@ import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
 import { agentFailure, signedRequest, type AgentRequestDeps } from '../agent-request.js';
 import type { Database } from '../db/client.js';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
-import { agentRenamesSince, appendMessage, appendPost, chatOf, messageOf, replaceReply, replyOf, updateChat, userMessagesAmong, type ChatRow, type MessageRow } from '../db/chats.js';
+import { agentRenamesSince, appendMessage, appendPost, chatOf, messageOf, replaceReply, replyOf, setWorkersUntil, updateChat, userMessagesAmong, type ChatRow, type MessageRow } from '../db/chats.js';
 import { openTitle, sealBody, sealTitle } from './model.js';
 import { chatTitleOf, noteRename } from './write.js';
 import { keysOf, type ChatsDeps } from './read.js';
@@ -17,6 +17,8 @@ import { keysOf, type ChatsDeps } from './read.js';
 const PATH = '/api/agents/chats/reply';
 const POST_PATH = '/api/agents/chats/post';
 const TITLE_PATH = '/api/agents/chats/title';
+const WORKERS_PATH = '/api/agents/chats/workers';
+export const WORKERS_HOLD_MS = 15 * 60_000;
 export const RENAMES_PER_HOUR = 10;
 const BODY_MAX = 640 * 1024;
 const HOUR_MS = 60 * 60_000;
@@ -144,7 +146,18 @@ async function saveTitle(deps: AgentChatsDeps, identity: AgentKeyRow, body: unkn
   return { renamed: true };
 }
 
-const SAVES: Record<string, (deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown) => Promise<Record<string, unknown>>> = { [PATH]: saveReply, [POST_PATH]: savePost, [TITLE_PATH]: saveTitle };
+async function saveWorkers(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown): Promise<{ running: boolean }> {
+  const input = isRecord(body) ? body : {};
+  const chatId = parseId(input.chat);
+  if (chatId === null || typeof input.running !== 'boolean') throw new ApiError('chat and running are required', 400);
+  const db = deps.db();
+  const found = await chatOf(db, identity.owner, chatId);
+  if (found?.agent !== identity.agent) throw new ApiError('no such chat for this agent', 404);
+  await setWorkersUntil(db, found.id, input.running ? deps.now() + WORKERS_HOLD_MS : null);
+  return { running: input.running };
+}
+
+const SAVES: Record<string, (deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown) => Promise<Record<string, unknown>>> = { [PATH]: saveReply, [POST_PATH]: savePost, [TITLE_PATH]: saveTitle, [WORKERS_PATH]: saveWorkers };
 
 export function handleAgentChatsRequest(req: IncomingMessage, res: ServerResponse, deps: AgentChatsDeps): boolean {
   const path = (req.url ?? '').split('?')[0] ?? '';

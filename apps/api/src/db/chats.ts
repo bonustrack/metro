@@ -23,6 +23,7 @@ export interface ChatRow {
   shared: ChatShared;
   createdAt: number;
   updatedAt: number;
+  workersUntil: number | null;
 }
 
 export interface MessageRow {
@@ -59,6 +60,7 @@ const chatColumns = {
   shared: chats.shared,
   createdAt: chats.createdAt,
   updatedAt: chats.updatedAt,
+  workersUntil: chats.workersUntil,
 };
 
 export async function chatAgentOf(db: Database, owner: string, agent: string): Promise<ChatAgent | null> {
@@ -132,6 +134,10 @@ export async function setMembers(db: Database, chat: string, list: readonly stri
     await tx.delete(chatMembers).where(eq(chatMembers.chat, chat));
     if (list.length > 0) await tx.insert(chatMembers).values(list.map((userId) => ({ chat, userId, addedBy: by, addedAt: now })));
   });
+}
+
+export async function setWorkersUntil(db: Database, id: string, until: number | null): Promise<void> {
+  await db.update(chats).set({ workersUntil: until }).where(eq(chats.id, id));
 }
 
 export async function touchChat(db: Database, id: string, at: number): Promise<void> {

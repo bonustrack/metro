@@ -6,7 +6,7 @@ import { sql } from 'drizzle-orm';
 import { AgentAuth } from '@metro-labs/connectors/agent-auth';
 import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
 import { agentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
-import { handleAgentChatsRequest, POSTS_PER_HOUR, RENAMES_PER_HOUR, type AgentChatsDeps } from '../src/chats/agent-api.ts';
+import { handleAgentChatsRequest, POSTS_PER_HOUR, RENAMES_PER_HOUR, WORKERS_HOLD_MS, type AgentChatsDeps } from '../src/chats/agent-api.ts';
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
 import { accountId } from '../src/db/account-ids.ts';
 import { bearer, testKeys, TEST_OWNER } from './identity-helper.ts';
@@ -214,5 +214,49 @@ describe('renaming a chat', () => {
     expect([over.status, await over.json()]).toEqual([429, { error: `the agent already renamed this chat ${String(RENAMES_PER_HOUR)} times in the last hour`, code: 'rename_limit' }]);
     now += 61 * 60_000;
     expect((await rename(ours, chat, 'One more')).status).toBe(200);
+  });
+});
+
+const workers = (agent: SignedAgent, chat: string, running: unknown): Promise<Response> => agentCall({ base, host } as never, agent, '/api/agents/chats/workers', { chat, running }, now);
+
+const activityIn = async (chat: string): Promise<unknown> => field<{ id: string; activity: unknown }[]>((await api('GET', '/api/chats')).body, 'chats').find((listed) => listed.id === chat)?.activity;
+
+describe('workers that run in a chat', () => {
+  test('keep the chat working after its reply until the agent says they stopped, without moving the chat up the list', async () => {
+    const first = await start('First chat');
+    await reply(ours, first.chat, first.message);
+    now += 1_000;
+    const second = await start('Second chat');
+    await reply(ours, second.chat, second.message);
+    await api('GET', `/api/chats/${first.chat}`);
+    expect(await activityIn(first.chat)).toBeNull();
+    now += 60_000;
+    const res = await workers(ours, first.chat, true);
+    expect([res.status, await res.json()]).toEqual([200, { running: true }]);
+    expect(await activityIn(first.chat)).toBe('working');
+    expect(field<string>((await api('GET', `/api/chats/${first.chat}`)).body.chat, 'activity')).toBe('working');
+    expect(field<{ id: string }[]>((await api('GET', '/api/chats')).body, 'chats').map((listed) => listed.id)).toEqual([second.chat, first.chat]);
+    expect((await workers(ours, first.chat, false)).status).toBe(200);
+    expect(await activityIn(first.chat)).toBeNull();
+  });
+
+  test('stop counting 15 minutes after the last time the agent said they run', async () => {
+    const { chat, message } = await start();
+    await reply(ours, chat, message);
+    await api('GET', `/api/chats/${chat}`);
+    await workers(ours, chat, true);
+    now += WORKERS_HOLD_MS - 1;
+    expect(await activityIn(chat)).toBe('working');
+    await workers(ours, chat, true);
+    now += WORKERS_HOLD_MS;
+    expect(await activityIn(chat)).toBeNull();
+  });
+
+  test("are refused for another agent's chat and a bad body", async () => {
+    const { chat } = await start();
+    expect((await workers(theirs, chat, true)).status).toBe(404);
+    expect((await workers(ours, chat, 'yes')).status).toBe(400);
+    expect((await workers(ours, 'nope', true)).status).toBe(400);
+    expect((await held.client.query('SELECT workers_until FROM chats')).rows).toEqual([{ workers_until: null }]);
   });
 });

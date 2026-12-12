@@ -58,8 +58,9 @@ import { ChatFiles, startChatFileReaper } from '../chat/files.js';
 import { ChatGate } from '../chat/tickets.js';
 import { ChatSessions } from '../chat/sessions.js';
 import { ChatTurns } from '../chat/turns.js';
+import { WorkersReport } from '../chat/workers-report.js';
 import { signalChatTurn, spawnChatTurn } from '../claude/chat-process.js';
-import { chatGone, enrolledServer, postChatFollowUp, postChatReply, postChatTitle, postLimited, replyRefused } from '../connectors/chat-reply.js';
+import { chatGone, enrolledServer, postChatFollowUp, postChatReply, postChatTitle, postChatWorkers, postLimited, replyRefused } from '../connectors/chat-reply.js';
 import { ensureLocalAgent, localOwner } from '../agents/file-admin.js';
 import { ensureStationDeps } from '../stations/runtime-deps.js';
 import { localSessionApis } from '../routes/local-mode.js';
@@ -145,7 +146,8 @@ async function syncStations(station: StationName): Promise<void> {
 const chatSessions = new ChatSessions(agentsDir());
 const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHome() ?? homedir(), 'chat-files')));
 
-const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), rename: (chat, title) => postChatTitle(chat, title), asked: noteChatCall, refused: replyRefused, gone: chatGone, limited: postLimited, now: () => Date.now() });
+const chatWorkers = new WorkersReport((chat, running) => postChatWorkers(chat, running));
+const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), rename: (chat, title) => postChatTitle(chat, title), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, now: () => Date.now() });
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {
