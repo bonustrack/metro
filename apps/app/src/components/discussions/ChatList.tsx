@@ -1,9 +1,8 @@
 import { type ReactNode, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
-import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
 import type { Chat } from '@metro-labs/client/api/chats';
 import { routeHash } from '@metro-labs/client/route';
@@ -11,14 +10,16 @@ import { PointMenu } from '../Dropdown.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { LineRow, LineRowSkeleton } from '../ui/LineRow.js';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
-import { ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
+import { PANE_GUTTER } from '../ui/sizes.js';
 import { NavRow } from '../ui/NavRow.js';
 import { ListPane } from '../shell/ListPane.js';
-import { Icon } from '../Icon.js';
 import { ActivityDot } from './ActivityDot.js';
 import { useChatActions, useRenameChat } from './ChatMenu.js';
 import { useRenameEdit } from '../ui/InlineRename.js';
+import { useHover } from '../ui/hover.js';
+import { SectionHead } from './ChatSectionHead.js';
 import { useChatsQuery } from '../../lib/chat-queries.js';
+import { toggleChatSection, useCollapsedSections, type ChatSection } from '../../lib/chat-sections.js';
 import { listTime } from '../../lib/chat-words.js';
 import { queryError } from '../../lib/queries.js';
 
@@ -27,10 +28,7 @@ export type ChatNav = 'new-chat' | 'scheduled' | null;
 const NEW_CHAT = routeHash({ kind: 'chat-new' });
 const SCHEDULED = routeHash({ kind: 'org-scheduled' });
 
-const styles = StyleSheet.create({
-  caps: { letterSpacing: 1, textTransform: 'uppercase' },
-});
-
+const SECTION_GAP = 20;
 const LABEL_PENDING = 52;
 const ROWS_PENDING = [
   { title: 216, time: 22 },
@@ -53,10 +51,6 @@ function Trailing({ chat, selected }: { chat: Chat; selected: boolean }): ReactN
       {activity === null ? null : <ActivityDot activity={activity} />}
     </Row>
   );
-}
-
-function PinMark(): ReactNode {
-  return <Icon name="thumbtack" size={ICON_SIZE.sm} color={useKitPalette().sub} />;
 }
 
 function ChatLine({ chat, selected }: { chat: Chat; selected: boolean }): ReactNode {
@@ -88,13 +82,16 @@ function SectionFrame({ label, children }: { label: ReactNode; children: ReactNo
   );
 }
 
-function Section({ label, pinned = false, chats, selected }: { label: string; pinned?: boolean; chats: Chat[]; selected: string | null }): ReactNode {
+function Section({ id, label, chats, selected }: { id: ChatSection; label: string; chats: Chat[]; selected: string | null }): ReactNode {
+  const collapsed = useCollapsedSections().has(id);
+  const [hovered, hover] = useHover();
   if (chats.length === 0) return null;
-  const title = <Text size="2xs" color="secondary" style={styles.caps}>{label}</Text>;
   return (
-    <SectionFrame label={pinned ? <Row align="center" gap={6}><PinMark />{title}</Row> : title}>
-      {chats.map((chat) => <ChatLine key={chat.id} chat={chat} selected={chat.id === selected} />)}
-    </SectionFrame>
+    <View onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
+      <SectionHead label={label} pinned={id === 'pinned'} collapsed={collapsed} count={chats.length} unread={chats.filter((chat) => chat.activity === 'unread').length}
+        sectionHovered={hovered} onToggle={() => { toggleChatSection(id); }} />
+      {collapsed ? null : chats.map((chat) => <ChatLine key={chat.id} chat={chat} selected={chat.id === selected} />)}
+    </View>
   );
 }
 
@@ -124,9 +121,9 @@ function Body({ selected }: { selected: string | null }): ReactNode {
       </Column>
     );
   return (
-    <Column gap={20}>
-      <Section label="Pinned" pinned chats={data.filter((c) => c.pinned)} selected={selected} />
-      <Section label="Recent" chats={data.filter((c) => !c.pinned)} selected={selected} />
+    <Column gap={SECTION_GAP}>
+      <Section id="pinned" label="Pinned" chats={data.filter((c) => c.pinned)} selected={selected} />
+      <Section id="recent" label="Recent" chats={data.filter((c) => !c.pinned)} selected={selected} />
     </Column>
   );
 }
@@ -134,7 +131,7 @@ function Body({ selected }: { selected: string | null }): ReactNode {
 export function ChatList({ selected = null, nav = null }: { selected?: string | null; nav?: ChatNav }): ReactNode {
   return (
     <ListPane title="Chats" home={{ label: 'Metro', to: routeHash({ kind: 'chat-home' }) }}>
-      <Column gap={12}>
+      <Column gap={SECTION_GAP}>
         <Column>
           <NavRow title="New chat" icon="compose" selected={nav === 'new-chat'} href={NEW_CHAT} />
           <NavRow title="Scheduled" icon="clock" selected={nav === 'scheduled'} href={SCHEDULED} />

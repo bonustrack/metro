@@ -29,7 +29,7 @@ const PHONE_BOTTOM = 48;
 
 const STICKY_LIST = webOnly({ position: 'sticky', top: 0, height: '100vh', zIndex: 2 });
 const FILL_VIEWPORT = webOnly({ minHeight: '100vh' });
-const FULL_PANE = webOnly({ height: '100vh' });
+const FULL_PANE = webOnly({ height: '100dvh', maxHeight: '100dvh' });
 const BELOW_TOP_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BAR)}px)` });
 
 const styles = StyleSheet.create({ fill: { flex: 1 } });

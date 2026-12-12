@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitScheme } from '@stage-labs/kit/react-native/theme-context';
@@ -13,6 +13,7 @@ import { useHasOwnAccess } from '../../lib/access-queries.js';
 
 const styles = StyleSheet.create({
   account: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: 12 },
+  avatar: { top: 2 },
 });
 
 const noop = (): void => undefined;
@@ -26,7 +27,9 @@ export function AccountSwitch({ onLock }: { onLock: () => void }): ReactNode {
   return (
     <>
       <Dropdown items={accountItems(onLock, menu.items, scheme, ownAccess)} label="Account and organization" align="start" matchWidth style={styles.account}>
-        <AgentAvatar seed={user?.id ?? 'account'} src={user?.picture ?? null} size={AVATAR_SIZE.pane} />
+        <View style={styles.avatar}>
+          <AgentAvatar seed={user?.id ?? 'account'} src={user?.picture ?? null} size={AVATAR_SIZE.pane} />
+        </View>
         <Column weight={1} minWidth={0}>
           <Text size="md" numberOfLines={1}>
             {name}

@@ -7,6 +7,7 @@ import { routeHash } from '@metro-labs/client/route';
 import { Icon } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
 import { roundFrame, roundHover } from '../ui/RoundButton.js';
+import { side } from '../ui/edges.js';
 import { ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { AccountSwitch } from './OrgSwitch.js';
 import { hideRailTip, topTip } from './RailTip.js';
@@ -29,8 +30,9 @@ function SettingsLink({ active }: { active: boolean }): ReactNode {
 }
 
 export function PaneFooter({ settings, onLock }: { settings: boolean; onLock: () => void }): ReactNode {
+  const palette = useKitPalette();
   return (
-    <Row height={HEIGHT} align="center" gap={4} padding={{ left: PANE_GUTTER - ACCOUNT_PAD, right: PANE_GUTTER }}>
+    <Row height={HEIGHT} align="center" gap={4} padding={{ left: PANE_GUTTER - ACCOUNT_PAD, right: PANE_GUTTER }} border={{ top: side(palette.border) }}>
       <Column weight={1} minWidth={0}>
         <AccountSwitch onLock={onLock} />
       </Column>
