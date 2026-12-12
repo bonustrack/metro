@@ -22,10 +22,10 @@ import { activeAccount } from '@metro-labs/client/auth/account';
 import { ChatMenu, useRenameChat } from './ChatMenu.js';
 import { InlineRename, useRenameEdit, type RenameEdit } from '../ui/InlineRename.js';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
-import { ChatSidebar, SidebarBody, type SidebarProps, type WorkerStop } from './ChatSidebar.js';
+import { ChatSidebar, SidebarBody, type SidebarProps } from './ChatSidebar.js';
 import { WorkerStatesContext, type WorkerStates } from './ChatParts.js';
 import { LivePostRow, LiveReplyRow } from './LiveRows.js';
-import { WorkerView } from './WorkerView.js';
+import { WorkerDock, WorkerView, type WorkerStop } from './WorkerView.js';
 import { ChatBoxContext } from './ServerApproval.js';
 import { ChatFileContext } from './ChatFiles.js';
 import { ChatScroll } from './ChatScroll.js';
@@ -217,9 +217,8 @@ function workerStates(page: Page, talk: Conversation): WorkerStates {
 }
 
 function workerStop(talk: Conversation): WorkerStop | null {
-  const { view, stopping, stopError, stopWorkers } = talk.live;
-  if (view === null) return null;
-  return { running: view.workers.length > 0, stopping, error: stopError, stop: stopWorkers };
+  const { view, stop, stopWorker } = talk.live;
+  return view === null ? null : { state: stop, ask: stopWorker };
 }
 
 const workerHeading = (worker: string | undefined, workers: readonly ChatWorker[]): { id: string; title: string } | null =>
@@ -271,8 +270,8 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   useStickToBottom(`${worker ?? ''}:${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}:${String(shownLength(talk.post?.parts ?? []))}`);
   const top = <TopBar chat={chat} agent={agent} worker={workerHeading(worker, workers)} sideOpen={sideOpen} onSide={toggleSide} />;
   const main = <Center page={page} talk={talk} worker={worker} agent={agent} />;
-  const dock = worker === undefined ? <Dock chat={chat.id} agentId={chat.agent} agent={agent} talk={talk} gate={chatGate(server, status)} onSend={actions.send} /> : null;
-  const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, control: workerStop(talk) };
+  const dock = worker === undefined ? <Dock chat={chat.id} agentId={chat.agent} agent={agent} talk={talk} gate={chatGate(server, status)} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={workerStop(talk)} />;
+  const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, stop: workerStop(talk) };
   return (
     <ChatBoxContext.Provider value={{ host, agent: chat.agent, live: status?.state === 'live', decide: actions.decide }}>
       <ChatFileContext.Provider value={{ host, chat: chat.id, ticket: page.ticket }}>

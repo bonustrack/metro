@@ -29,7 +29,7 @@ const styles = StyleSheet.create({ dim: { opacity: 0.5 } });
 
 function ChartFrame({ children }: { children: ReactNode }): ReactNode {
   return (
-    <Column gap={12}>
+    <Column gap={8}>
       <Text size="xs" color="secondary">
         Uses per day
       </Text>
@@ -59,7 +59,7 @@ export function UsesChartSkeleton(): ReactNode {
 
 export function UsageTitle({ label, days, onDays }: { label: string; days: UsageDays; onDays: (days: UsageDays) => void }): ReactNode {
   const narrow = useIsNarrow();
-  const choice = <Choice label="Time range" value={choiceOfDays(days)} options={DAY_CHOICES} onChange={(value) => { onDays(daysOfChoice(value)); }} />;
+  const choice = <Choice label="Time range" size="sm" value={choiceOfDays(days)} options={DAY_CHOICES} onChange={(value) => { onDays(daysOfChoice(value)); }} />;
   return (
     <>
       <GroupTitle label={label} action={narrow ? undefined : choice} />

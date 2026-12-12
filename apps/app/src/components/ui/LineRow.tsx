@@ -2,6 +2,7 @@ import { type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
 import { Column } from '@stage-labs/kit/react-native/column';
+import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
@@ -25,6 +26,7 @@ export interface LineRename {
 
 interface LineRowProps {
   title: string;
+  leading?: ReactNode;
   trailing?: ReactNode;
   selected?: boolean;
   bleed?: boolean;
@@ -33,7 +35,7 @@ interface LineRowProps {
   rename?: LineRename;
 }
 
-export function LineRow({ title, trailing, selected = false, bleed = false, href, onContextMenu, rename }: LineRowProps): ReactNode {
+export function LineRow({ title, leading, trailing, selected = false, bleed = false, href, onContextMenu, rename }: LineRowProps): ReactNode {
   const palette = useKitPalette();
   const frame = StyleSheet.flatten([styles.line, bleed ? styles.bleed : null, selected ? { backgroundColor: palette.border } : null]);
   if (rename !== undefined && rename.edit.draft !== null)
@@ -47,7 +49,10 @@ export function LineRow({ title, trailing, selected = false, bleed = false, href
     );
   return (
     <RouteLink to={href} label={title} style={frame} onContextMenu={onContextMenu}>
-      <Text size="md" numberOfLines={1} style={SHRINK}>{title}</Text>
+      <Row align="center" gap={6} style={SHRINK}>
+        {leading}
+        <Text size="md" numberOfLines={1} style={SHRINK}>{title}</Text>
+      </Row>
       <Column weight={1} />
       {trailing}
     </RouteLink>

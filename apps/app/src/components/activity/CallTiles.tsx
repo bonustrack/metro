@@ -11,7 +11,7 @@ const DETAIL_PENDING = [112, 72, 96, 104, 140, 128];
 
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 4 },
-  tile: { gap: 2, paddingVertical: 12, paddingRight: 16, borderTopWidth: 1 },
+  tile: { gap: 0, paddingVertical: 8, paddingRight: 16, borderTopWidth: 1 },
   wide: { flexGrow: 1, flexBasis: 0, minWidth: 120 },
   half: { width: '50%' },
 });
@@ -41,7 +41,7 @@ function Tile({ tile, narrow }: { tile: StatTile; narrow: boolean }): ReactNode 
   return (
     <View style={useTileFrame(narrow)} accessible accessibilityLabel={`${tile.label}: ${tile.value}, ${tile.detail}`}>
       <Label text={tile.label} />
-      <Text size="2xl" fontWeight="semibold" color={tile.danger ? 'danger' : undefined} numberOfLines={1}>
+      <Text size="xl" fontWeight="semibold" color={tile.danger ? 'danger' : undefined} numberOfLines={1}>
         {tile.value}
       </Text>
       <Detail text={tile.detail} />
@@ -67,7 +67,7 @@ function TileSkeleton({ label, detail, sample, index, narrow }: PendingTile): Re
   return (
     <View style={useTileFrame(narrow)}>
       <Label text={label} />
-      <SkeletonText size="2xl" fontWeight="semibold" width={VALUE_PENDING[index % VALUE_PENDING.length] ?? 48} />
+      <SkeletonText size="xl" fontWeight="semibold" width={VALUE_PENDING[index % VALUE_PENDING.length] ?? 48} />
       <DetailSkeleton detail={detail} sample={sample} index={index} />
     </View>
   );

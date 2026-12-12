@@ -68,9 +68,9 @@ describe('the workers of a chat', () => {
 
   test('a worker shows its latest state across the chat: Working while the live session runs it, then the result a later post carries', () => {
     const started = reply('m1', [agent('t1', { description: 'Move the tracker', prompt: 'Move it.' }, { worker: 'w1' })]);
-    const running = [{ id: 't1', worker: 'w1', steps: 3, now: 'Bash ls' }];
-    expect(chatWorkers([started], [], false, running).map((w) => [w.state, w.progress])).toEqual([['working', '3 steps · Bash ls']]);
-    expect(chatWorkers([started], [], false).map((w) => w.state)).toEqual(['stopped']);
+    const running = [{ id: 't1', worker: 'w1', steps: 3, now: 'Bash ls', since: 1_000 }];
+    expect(chatWorkers([started], [], false, running).map((w) => [w.state, w.progress, w.since])).toEqual([['working', '3 steps · Bash ls', 1_000]]);
+    expect(chatWorkers([started], [], false).map((w) => [w.state, w.since])).toEqual([['stopped', null]]);
     const posted = { ...reply('p1', [agent('t1', { description: 'Move the tracker', prompt: 'Move it.' }, { result: 'Moved 42 rows.', ok: true, steps: 5, worker: 'w1' }), { type: 'text', text: 'Done.' }]), replyTo: null };
     const workers = chatWorkers([started, posted], [], false);
     expect(workers.map((w) => [w.id, w.state, w.result])).toEqual([['t1', 'done', 'Moved 42 rows.']]);

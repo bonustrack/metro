@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode, useContext } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -9,16 +10,18 @@ import { fetchWorkerParts } from '@metro-labs/client/api/chat-turns';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { Icon } from '../Icon.js';
 import { MarkdownBlock } from '../MarkdownBlock.js';
-import { Spinner } from '../Spinner.js';
 import { Skeleton } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { FONT_SIZE } from '@stage-labs/kit/tokens';
 import { AVATAR_SIZE, CHAT_LINE, ICON_SIZE } from '../ui/sizes.js';
 import type { AgentFace } from './ChatMessages.js';
+import { LiveMark } from './ActivityDot.js';
 import { ChatFileContext } from './ChatFiles.js';
+import { DockFrame } from './Composer.js';
 import { PartView, ToolRowSkeleton } from './ChatParts.js';
+import type { WorkerStopState } from '../../lib/chat-live.js';
 import { useBoxStatus } from '../../lib/chat-queries.js';
-import { stepsAllowed, WORKER_WORDS, type ChatWorker } from '../../lib/chat-workers.js';
+import { stepsAllowed, stopsAllWorkers, WORKER_WORDS, type ChatWorker } from '../../lib/chat-workers.js';
 import { go } from '../../lib/nav.js';
 import { queryError } from '../../lib/queries.js';
 
@@ -53,7 +56,7 @@ function Outcome({ worker }: { worker: ChatWorker }): ReactNode {
   if (worker.state === 'working')
     return (
       <Row align="center" gap={8}>
-        <Spinner />
+        <LiveMark since={worker.since} />
         <Text size="sm" color="secondary">{worker.progress}</Text>
       </Row>
     );
@@ -125,6 +128,39 @@ function Steps({ worker }: { worker: ChatWorker }): ReactNode {
       {working ? <Outcome worker={worker} /> : null}
     </Fragment>
   );
+}
+
+export interface WorkerStop {
+  state: WorkerStopState | null;
+  ask: (worker: string, all: boolean) => void;
+}
+
+function StopDock({ worker, stop, all }: { worker: ChatWorker; stop: WorkerStop; all: boolean }): ReactNode {
+  const mine = stop.state?.worker === worker.id ? stop.state : null;
+  const error = mine?.error ?? null;
+  const busy = mine?.busy === true;
+  return (
+    <DockFrame>
+      <Column gap={8} align="center">
+        {error === null ? null : <Text size="sm" color="danger">{error}</Text>}
+        <Button color="secondary" size="lg" label={stopLabel(all)} loading={busy} disabled={busy} onPress={() => { stop.ask(worker.id, all); }} />
+      </Column>
+    </DockFrame>
+  );
+}
+
+export const stopLabel = (all: boolean): string => (all ? 'Stop all workers' : 'Stop this worker');
+
+export function useStopsAll(): boolean | null {
+  const { host } = useContext(ChatFileContext);
+  const status = useBoxStatus(host);
+  return status === undefined ? null : stopsAllWorkers(status);
+}
+
+export function WorkerDock({ worker, stop }: { worker: ChatWorker | undefined; stop: WorkerStop | null }): ReactNode {
+  const all = useStopsAll();
+  if (worker?.state !== 'working' || stop === null || all === null) return null;
+  return <StopDock worker={worker} stop={stop} all={all} />;
 }
 
 export function WorkerView({ chat, worker, agent }: { chat: string; worker: ChatWorker | undefined; agent: AgentFace }): ReactNode {

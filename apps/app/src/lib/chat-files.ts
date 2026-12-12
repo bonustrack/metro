@@ -42,6 +42,16 @@ export function sizeWords(bytes: number): string {
   return `${mb < 10 ? mb.toFixed(1) : String(Math.round(mb))} MB`;
 }
 
+export function fileKindWords(name: string, type: string): string {
+  const dot = name.lastIndexOf('.');
+  const extension = dot > 0 ? name.slice(dot + 1) : '';
+  if (extension !== '') return extension.toUpperCase();
+  const sub = type.split('/')[1]?.split(/[+;]/)[0] ?? '';
+  return sub === '' ? 'File' : sub.toUpperCase();
+}
+
+export const fileLine = (file: { name: string; type: string; size: number }): string => `${fileKindWords(file.name, file.type)} · ${sizeWords(file.size)}`;
+
 export interface Added {
   files: PickedFile[];
   refused: string | null;

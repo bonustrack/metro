@@ -41,8 +41,8 @@ function toSchedules(body: unknown): Schedules {
   return { agentUser: filled(body.agentUser), jobs: body.jobs.map(toJob).filter((j): j is ScheduledJob => j !== null) };
 }
 
-export async function fetchSchedules(): Promise<Schedules> {
-  return toSchedules(await call({ method: 'GET', base: `${daemonBase()}/api/schedules` }));
+export async function fetchSchedules(base: string = daemonBase()): Promise<Schedules> {
+  return toSchedules(await call({ method: 'GET', base: `${base}/api/schedules` }));
 }
 
 export interface JobDetail extends ScheduledJob {

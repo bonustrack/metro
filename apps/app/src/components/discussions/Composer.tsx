@@ -286,6 +286,10 @@ function useComposerFiles(attach: boolean): ComposerFiles {
   return { files, refused, pick, remove, put };
 }
 
+export function DockFrame({ children }: { children: ReactNode }): ReactNode {
+  return <Frame docked>{children}</Frame>;
+}
+
 function Frame({ docked, children }: { docked: boolean; children: ReactNode }): ReactNode {
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardShown();

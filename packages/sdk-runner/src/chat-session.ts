@@ -125,13 +125,18 @@ export class ChatSession {
   }
 
   stopWorkers(): void {
-    const session = this.session;
-    if (session === null) return;
-    for (const task of this.book.running) {
-      session.stopTask(task).catch((err: unknown) => {
-        log.warn({ err: errMsg(err) }, 'chat: a worker could not be stopped');
-      });
-    }
+    for (const task of this.book.running) this.stopTask(task);
+  }
+
+  stopWorker(tool: string): void {
+    const task = this.book.taskOf(tool);
+    if (task !== null) this.stopTask(task);
+  }
+
+  private stopTask(task: string): void {
+    this.session?.stopTask(task).catch((err: unknown) => {
+      log.warn({ err: errMsg(err) }, 'chat: a worker could not be stopped');
+    });
   }
 
   end(note: string | null = null): void {

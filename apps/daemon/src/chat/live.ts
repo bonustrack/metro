@@ -11,6 +11,7 @@ export interface LiveWorker {
   worker?: string;
   steps?: number;
   now?: string;
+  since?: number;
 }
 
 export interface LivePost {
@@ -61,7 +62,10 @@ export type WorkersChanged = (chat: string, running: boolean) => void;
 export class ChatLive {
   private readonly chats = new Map<string, LiveChat>();
 
-  constructor(private readonly onWorkers?: WorkersChanged) {}
+  constructor(
+    private readonly onWorkers?: WorkersChanged,
+    private readonly clock: () => number = Date.now,
+  ) {}
 
   view(chat: string): LiveView {
     const live = this.chats.get(chat);
@@ -92,7 +96,10 @@ export class ChatLive {
   }
 
   workers(chat: string, workers: LiveWorker[]): void {
-    this.of(chat).workers = workers;
+    const live = this.of(chat);
+    const started = new Map(live.workers.map((worker) => [worker.id, worker.since]));
+    const at = this.clock();
+    live.workers = workers.map((worker) => ({ ...worker, since: started.get(worker.id) ?? at }));
     this.changed(chat);
     this.onWorkers?.(chat, this.working(chat));
   }

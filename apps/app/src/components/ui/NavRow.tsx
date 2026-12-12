@@ -1,0 +1,34 @@
+import { type ReactNode } from 'react';
+import { StyleSheet } from 'react-native';
+import { Column } from '@stage-labs/kit/react-native/column';
+import { Text } from '@stage-labs/kit/react-native/text';
+import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { Icon, type IconName } from '../Icon.js';
+import { RouteLink } from '../RouteLink.js';
+import { ICON_SIZE, PANE_GUTTER } from './sizes.js';
+import { SHRINK } from '../../lib/style.js';
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, paddingHorizontal: PANE_GUTTER, minHeight: 42 },
+});
+
+interface NavRowProps {
+  title: string;
+  icon: IconName;
+  selected?: boolean;
+  trailing?: ReactNode;
+  href: string;
+}
+
+export function NavRow({ title, icon, selected = false, trailing, href }: NavRowProps): ReactNode {
+  const palette = useKitPalette();
+  const frame = StyleSheet.flatten([styles.row, selected ? { backgroundColor: palette.border } : null]);
+  return (
+    <RouteLink to={href} label={title} style={frame}>
+      <Icon name={icon} size={ICON_SIZE.md} color={palette.text} />
+      <Text size="md" numberOfLines={1} style={SHRINK}>{title}</Text>
+      <Column weight={1} />
+      {trailing}
+    </RouteLink>
+  );
+}

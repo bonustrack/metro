@@ -3,7 +3,7 @@ import { CHAT_FILE_MAX, type ChatFile } from '@metro-labs/core/chat';
 import { ForbiddenError, HttpError } from '@metro-labs/client/api/client';
 import type { TurnView } from '@metro-labs/client/api/chat-turns';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
-import { addPicked, fileInputOf, filesAllowed, isInlineImage, pairFiles, pickedFile, sizeWords, type PickedFile } from '../src/lib/chat-files.ts';
+import { addPicked, fileInputOf, fileLine, filesAllowed, isInlineImage, pairFiles, pickedFile, sizeWords, type PickedFile } from '../src/lib/chat-files.ts';
 import { rememberSend } from '../src/lib/chat-sends.ts';
 import { replyHolds, TurnWatch, type LiveTurn, type TurnApi } from '../src/lib/chat-turn.ts';
 import { holdFiles, previewOf, uploadAll, uploadStateOf, uploadsOf, uploadsRunning } from '../src/lib/chat-uploads.ts';
@@ -43,6 +43,13 @@ describe('choosing files for a message', () => {
     expect(sizeWords(12_800)).toBe('13 KB');
     expect(sizeWords(3_500_000)).toBe('3.3 MB');
     expect(sizeWords(CHAT_FILE_MAX)).toBe('20 MB');
+  });
+
+  test('a file card says its kind from the name, else the type, then its size, like Stage', () => {
+    expect(fileLine({ name: 'kit.zip', type: 'application/zip', size: 137_216 })).toBe('ZIP · 134 KB');
+    expect(fileLine({ name: 'notes', type: 'text/plain', size: 820 })).toBe('PLAIN · 820 B');
+    expect(fileLine({ name: 'data', type: 'application/vnd.api+json', size: 820 })).toBe('VND.API · 820 B');
+    expect(fileLine({ name: '.env', type: '', size: 12 })).toBe('File · 12 B');
   });
 
   test('the files metro.box answers are paired with the picked bytes in order, never by a wrong size', () => {

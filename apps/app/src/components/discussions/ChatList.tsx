@@ -3,29 +3,29 @@ import { StyleSheet } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
+import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
 import type { Chat } from '@metro-labs/client/api/chats';
 import { routeHash } from '@metro-labs/client/route';
 import { PointMenu } from '../Dropdown.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { LineRow, LineRowSkeleton } from '../ui/LineRow.js';
-import { RoundButton } from '../ui/RoundButton.js';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
-import { PANE_GUTTER } from '../ui/sizes.js';
+import { ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
+import { NavRow } from '../ui/NavRow.js';
 import { ListPane } from '../shell/ListPane.js';
+import { Icon } from '../Icon.js';
 import { ActivityDot } from './ActivityDot.js';
 import { useChatActions, useRenameChat } from './ChatMenu.js';
 import { useRenameEdit } from '../ui/InlineRename.js';
 import { useChatsQuery } from '../../lib/chat-queries.js';
 import { listTime } from '../../lib/chat-words.js';
-import { go } from '../../lib/nav.js';
 import { queryError } from '../../lib/queries.js';
 
-const newChat = (): void => { go({ kind: 'chat-new' }); };
+export type ChatNav = 'new-chat' | 'scheduled' | null;
 
-function NewChatButton(): ReactNode {
-  return <RoundButton label="New chat" icon="compose" onPress={newChat} />;
-}
+const NEW_CHAT = routeHash({ kind: 'chat-new' });
+const SCHEDULED = routeHash({ kind: 'org-scheduled' });
 
 const styles = StyleSheet.create({
   caps: { letterSpacing: 1, textTransform: 'uppercase' },
@@ -55,6 +55,10 @@ function Trailing({ chat, selected }: { chat: Chat; selected: boolean }): ReactN
   );
 }
 
+function PinMark(): ReactNode {
+  return <Icon name="thumbtack" size={ICON_SIZE.sm} color={useKitPalette().sub} />;
+}
+
 function ChatLine({ chat, selected }: { chat: Chat; selected: boolean }): ReactNode {
   const [menuAt, setMenuAt] = useState<ContextMenuPoint | null>(null);
   const edit = useRenameEdit();
@@ -67,7 +71,7 @@ function ChatLine({ chat, selected }: { chat: Chat; selected: boolean }): ReactN
   const { items, dialogs } = useChatActions(chat, selected, () => { edit.set(titleOf(chat)); });
   return (
     <>
-      <LineRow title={saving ?? titleOf(chat)} trailing={<Trailing chat={chat} selected={selected} />} selected={selected || menuAt !== null} href={routeHash({ kind: 'chat', id: chat.id })} onContextMenu={setMenuAt}
+      <LineRow title={saving ?? titleOf(chat)} leading={chat.pinned ? <PinMark /> : undefined} trailing={<Trailing chat={chat} selected={selected} />} selected={selected || menuAt !== null} href={routeHash({ kind: 'chat', id: chat.id })} onContextMenu={setMenuAt}
         rename={save === undefined ? undefined : { edit, label: 'Rename this chat', onRename: save }} />
       {menuAt === null ? null : <PointMenu at={menuAt} items={items} onClose={() => { setMenuAt(null); }} />}
       {dialogs}
@@ -126,10 +130,16 @@ function Body({ selected }: { selected: string | null }): ReactNode {
   );
 }
 
-export function ChatList({ selected = null }: { selected?: string | null }): ReactNode {
+export function ChatList({ selected = null, nav = null }: { selected?: string | null; nav?: ChatNav }): ReactNode {
   return (
-    <ListPane title="Chats" home={{ label: 'Metro', to: routeHash({ kind: 'chat-home' }) }} action={<NewChatButton />}>
-      <Body selected={selected} />
+    <ListPane title="Chats" home={{ label: 'Metro', to: routeHash({ kind: 'chat-home' }) }}>
+      <Column gap={12}>
+        <Column>
+          <NavRow title="New chat" icon="compose" selected={nav === 'new-chat'} href={NEW_CHAT} />
+          <NavRow title="Scheduled" icon="clock" selected={nav === 'scheduled'} href={SCHEDULED} />
+        </Column>
+        <Body selected={selected} />
+      </Column>
     </ListPane>
   );
 }

@@ -13,7 +13,7 @@ interface RangeTitleProps {
 
 export function RangeTitle({ label, range, onRange, disabled = false }: RangeTitleProps): ReactNode {
   const narrow = useIsNarrow();
-  const choice = <Choice label="Time range" value={range} options={STATS_RANGES} disabled={disabled} onChange={onRange} />;
+  const choice = <Choice label="Time range" size="sm" value={range} options={STATS_RANGES} disabled={disabled} onChange={onRange} />;
   return (
     <>
       <GroupTitle label={label} action={narrow ? undefined : choice} />

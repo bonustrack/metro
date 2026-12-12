@@ -11,7 +11,7 @@ import { axisWords, bucketWords, callsWords, countWords, labelIndices, niceTicks
 import { useIsTouch } from '../../lib/media.js';
 import { hoverColor } from '../../lib/theme.js';
 
-const PLOT = 168;
+const PLOT = 104;
 const AXIS = 26;
 const HEIGHT = PLOT + AXIS;
 const TOP = 8;

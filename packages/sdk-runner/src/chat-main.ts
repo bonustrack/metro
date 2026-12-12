@@ -49,6 +49,9 @@ const CONTROLS: Record<string, (live: ChatSession, input: Record<string, unknown
   },
   stop: (live) => { live.stop(); },
   'stop-workers': (live) => { live.stopWorkers(); },
+  'stop-worker': (live, input) => {
+    if (typeof input.id === 'string') live.stopWorker(input.id);
+  },
   end: (live, input) => { live.end(noteOf(input.note)); },
   answer: (live, input) => {
     if (typeof input.id === 'string' && typeof input.allow === 'boolean') live.answer(input.id, input.allow);

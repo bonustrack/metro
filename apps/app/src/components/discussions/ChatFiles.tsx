@@ -3,28 +3,27 @@ import { Pressable, StyleSheet, useWindowDimensions, type ViewStyle } from 'reac
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { withAlpha } from '@stage-labs/kit/badge';
+import { Card } from '@stage-labs/kit/react-native/card';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Image } from '@stage-labs/kit/react-native/image';
 import { Modal } from '@stage-labs/kit/react-native/modal';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
-import { useKitPalette, type KitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { useKitPalette, useKitScheme, type KitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ChatFile } from '@metro-labs/core/chat';
 import { fetchChatFile } from '@metro-labs/client/api/chat-files';
 import { ForbiddenError, NotFoundError } from '@metro-labs/client/api/client';
 import { viewTicket } from '@metro-labs/client/api/chats';
 import { Icon } from '../Icon.js';
 import { Spinner } from '../Spinner.js';
-import { allSides } from '../ui/edges.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
-import { isInlineImage, sizeWords } from '../../lib/chat-files.js';
+import { fileLine, isInlineImage } from '../../lib/chat-files.js';
 import { saveChatFile, useBlobUri } from '../../lib/chat-file-view.js';
 import { previewOf, uploadStateOf, useUploads, type UploadState } from '../../lib/chat-uploads.js';
 import { logError } from '../../lib/log.js';
 import { orgKey, queryError } from '../../lib/queries.js';
 import { shapeColor } from '../../lib/theme.js';
-import { SHRINK } from '../../lib/style.js';
 
 export interface FileSource {
   host: string | null;
@@ -36,7 +35,8 @@ export const ChatFileContext = createContext<FileSource>({ host: null, chat: '',
 
 const THUMB_WIDTH = 240;
 const THUMB_HEIGHT = 180;
-const CHIP_WIDTH = 280;
+const FILE_CARD_WIDTH = 320;
+const FILE_TILE = 44;
 const VIEW_PAD = 48;
 const CLOSE_GAP = 16;
 const BACKDROP_ALPHA = 0.92;
@@ -47,6 +47,8 @@ const styles = StyleSheet.create({
   fill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   center: { alignItems: 'center', justifyContent: 'center' },
   waiting: { opacity: WAITING_OPACITY },
+  fileCard: { width: FILE_CARD_WIDTH, maxWidth: '100%' },
+  pressed: { opacity: 0.85 },
   close: { position: 'absolute' },
 });
 
@@ -171,11 +173,20 @@ function ImageFile({ file, state, settled }: { file: ChatFile; state: UploadStat
 function ChipMark({ busy, state }: { busy: boolean; state: UploadState | null }): ReactNode {
   const palette = useKitPalette();
   if (busy || state === 'sending') return <Spinner />;
-  return state === 'failed' ? <Icon name="exclamationCircle" size={ICON_SIZE.md} color={palette.danger} /> : <Icon name="file" size={ICON_SIZE.md} color={palette.sub} />;
+  return state === 'failed' ? <Icon name="exclamationCircle" size={ICON_SIZE.lg} color={palette.danger} /> : <Icon name="file" size={ICON_SIZE.lg} color={palette.link} />;
+}
+
+function FileTile({ busy, state }: { busy: boolean; state: UploadState | null }): ReactNode {
+  return (
+    <Column width={FILE_TILE} height={FILE_TILE} radius="md" align="center" justify="center" surface="raised">
+      <ChipMark busy={busy} state={state} />
+    </Column>
+  );
 }
 
 function FileChip({ file, state, settled }: { file: ChatFile; state: UploadState | null; settled: boolean }): ReactNode {
   const palette = useKitPalette();
+  const scheme = useKitScheme();
   const { source, ticket } = useTicket();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -188,17 +199,18 @@ function FileChip({ file, state, settled }: { file: ChatFile; state: UploadState
       .catch((err: unknown) => { setProblem(err instanceof NotFoundError ? goneWords(settled, state) : queryError(err, 'The file could not be opened.')); })
       .finally(() => { setBusy(false); });
   };
-  const frame = state === 'waiting' ? styles.waiting : undefined;
+  const off = busy || uploading || source.host === null;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Download ${file.name}`} disabled={busy || uploading || source.host === null} onPress={save} style={frame}>
-      <Row align="center" gap={10} radius={10} border={allSides(palette.border)} padding={{ x: 12, y: 8 }} maxWidth={CHIP_WIDTH}>
-        <ChipMark busy={busy} state={state} />
-        <Column minWidth={0} style={SHRINK}>
-          <Text size="sm" fontWeight="semibold" numberOfLines={1}>{file.name}</Text>
-          <Text size="xs" color="secondary" numberOfLines={2}>{problem ?? (state === 'unsent' ? NOT_SENT : sizeWords(file.size))}</Text>
-        </Column>
-        {uploading ? null : <Icon name="arrowDown" size={ICON_SIZE.sm} color={palette.sub} />}
-      </Row>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Download ${file.name}`} disabled={off} onPress={save} style={({ pressed }) => [styles.fileCard, state === 'waiting' ? styles.waiting : null, pressed ? styles.pressed : null]}>
+      <Card dark={scheme === 'dark'} background={palette.bg} padding={12}>
+        <Row align="center" gap={12}>
+          <FileTile busy={busy} state={state} />
+          <Column weight={1} minWidth={0} gap={2}>
+            <Text size="xs" fontWeight="semibold" numberOfLines={1}>{file.name}</Text>
+            <Text size="2xs" color="secondary" numberOfLines={2}>{problem ?? (state === 'unsent' ? NOT_SENT : fileLine(file))}</Text>
+          </Column>
+        </Row>
+      </Card>
     </Pressable>
   );
 }

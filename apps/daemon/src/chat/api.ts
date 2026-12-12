@@ -105,8 +105,9 @@ async function liveView(req: IncomingMessage, deps: ChatApiDeps): Promise<LiveVi
 }
 
 async function liveStop(req: IncomingMessage, deps: ChatApiDeps): Promise<{ stopping: boolean }> {
-  const { chat } = await liveChat(req, deps);
-  return { stopping: deps.turns.stopWorkers(chat) };
+  const { chat, body } = await liveChat(req, deps);
+  const worker = field(body, 'worker');
+  return { stopping: deps.turns.stopWorkers(chat, typeof worker === 'string' ? worker : null) };
 }
 
 async function liveAnswer(req: IncomingMessage, deps: ChatApiDeps): Promise<{ answered: boolean }> {

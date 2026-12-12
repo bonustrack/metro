@@ -5,6 +5,7 @@ import { IconEditBig } from '@central-icons-react-native/round-outlined-radius-1
 import { IconHammer } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconHammer';
 import { IconLock } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLock';
 import { IconPin } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPin';
+import { IconThumbtack } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconThumbtack';
 import { IconTrashCan } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconTrashCan';
 import { IconChatBubbles } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChatBubbles';
 import { IconChart1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChart1';
@@ -135,6 +136,7 @@ const ICONS = {
   tool: IconHammer,
   lock: IconLock,
   pin: IconPin,
+  thumbtack: IconThumbtack,
   trash: IconTrashCan,
   chats: IconChatBubbles,
   paperclip: IconPaperclip1,

@@ -85,6 +85,7 @@ export interface LiveWorker {
   worker: string | null;
   steps: number | null;
   now: string | null;
+  since: number | null;
 }
 
 export interface LivePost {
@@ -106,9 +107,11 @@ const liveUrl = (host: string): string => `${baseFromSegment(host)}/api/chat/liv
 
 const partsOf = (value: unknown): ChatPart[] => (Array.isArray(value) ? value.map(chatPartOf).filter((p): p is ChatPart => p !== null) : []);
 
+const sinceOf = (value: unknown): number | null => (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null);
+
 const liveWorkerOf = (value: unknown): LiveWorker | null =>
   isRecord(value) && typeof value.id === 'string'
-    ? { id: value.id, worker: filled(value.worker), steps: typeof value.steps === 'number' ? value.steps : null, now: filled(value.now) }
+    ? { id: value.id, worker: filled(value.worker), steps: typeof value.steps === 'number' ? value.steps : null, now: filled(value.now), since: sinceOf(value.since) }
     : null;
 
 const livePostOf = (value: unknown): LivePost | null =>
@@ -129,8 +132,8 @@ export async function pollLive(host: string, ticket: string, after: number, sign
   return toLiveView(await livePost(host, '', { ticket, after }, signal));
 }
 
-export async function stopLiveWorkers(host: string, ticket: string): Promise<boolean> {
-  const body = await livePost(host, '/stop', { ticket });
+export async function stopLiveWorkers(host: string, ticket: string, worker: string | null = null): Promise<boolean> {
+  const body = await livePost(host, '/stop', worker === null ? { ticket } : { ticket, worker });
   return isRecord(body) && body.stopping === true;
 }
 

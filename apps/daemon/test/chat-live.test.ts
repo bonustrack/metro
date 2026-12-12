@@ -203,6 +203,19 @@ describe('a chat answers at once, keeps its workers running and posts their resu
     expect(child.sent.slice(1)).toEqual([{ t: 'stop-workers' }, { t: 'answer', id: 'abcde', allow: true }]);
   });
 
+  test('stop worker reaches the session for one of its live workers only, by that worker id', async () => {
+    const made = fresh();
+    startTurn(made, 1);
+    const child = only(made.children);
+    expect(made.turns.stopWorkers(CHAT, worker.id)).toBe(false);
+    child.say({ t: 'workers', workers: [worker, { id: 'toolu_other' }] });
+    await tick();
+    expect(made.turns.stopWorkers(CHAT, 'toolu_unknown')).toBe(false);
+    expect(made.turns.stopWorkers(CHAT, worker.id)).toBe(true);
+    await tick();
+    expect(child.sent.slice(1)).toEqual([{ t: 'stop-worker', id: worker.id }]);
+  });
+
   test('when the box already answers its most chats, a message to a session that only waits on workers waits for a place, then goes in', async () => {
     const made = fresh();
     startTurn(made, 1);

@@ -497,6 +497,23 @@ describe('a connector link the daemon builds without an organization or an agent
   });
 });
 
+describe('the organization Scheduled page has its own address', () => {
+  test('it round-trips under the organization, and an agent keeps its own Scheduled tab', () => {
+    storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
+    expect(routeSelection('#/stage-labs/scheduled')).toEqual({ kind: 'org-scheduled' });
+    expect(routeHash({ kind: 'org-scheduled' })).toBe('#/stage-labs/scheduled');
+    expect(routeSelection('#/stage-labs/emma/scheduled')).toEqual({ kind: 'scheduled', project: 'emma' });
+    expect(routeSelection('#/stage-labs/emma/scheduled/cron-agent:0123abcd')).toEqual({ kind: 'scheduled-job', project: 'emma', id: 'cron-agent:0123abcd' });
+    routeSelection('#/settings');
+  });
+
+  test('without an organization segment the address still reads, and scheduled is never an organization', () => {
+    storeAccount({ ...installTestAccount(), organizationSlug: null });
+    expect(routeSelection('#/scheduled')).toEqual({ kind: 'org-scheduled' });
+    expect(routeHash({ kind: 'org-scheduled' })).toBe(`#/${TEST_ORGANIZATION}/scheduled`);
+  });
+});
+
 describe('the organization skills have their own addresses', () => {
   const id = 'aB3-_xYz9Qw';
 

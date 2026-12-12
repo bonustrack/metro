@@ -22,7 +22,6 @@ import { listPaneWidth } from '../../lib/pane-width.js';
 import { useListPaneOpen } from '../../lib/list-pane-open.js';
 import { WEB, webOnly } from '../../lib/style.js';
 import { useDocumentTitle } from '../../lib/title.js';
-import { sidebarColor } from '../../lib/theme.js';
 
 const DETAIL_MAX = WIDE_WIDTH + 2 * PAGE_PAD;
 const DETAIL_BOTTOM = 96;
@@ -51,7 +50,7 @@ function Sidebar({ selection, onLock, list, bare = false }: Pick<AppShellProps, 
   const section = shellSectionOf(selection);
   const pane = list ?? <SettingsPane section={section} admin={isAdminSelection(selection)} />;
   return (
-    <Column width={listWidth} border={{ right: side(palette.border) }} background={sidebarColor(palette)} style={STICKY_LIST}>
+    <Column width={listWidth} border={{ right: side(palette.border) }} background={palette.bg} style={STICKY_LIST}>
       <Column weight={1} minHeight={0}>
         {bare ? null : pane}
       </Column>
@@ -119,7 +118,7 @@ function PhonePane({ selection, onLock, list }: Pick<AppShellProps, 'selection' 
   const menu = selection.kind === 'menu';
   useDocumentTitle(menu ? 'Settings' : 'Chats');
   return (
-    <Column weight={1} padding={{ top: insets.top, bottom: insets.bottom }} background={sidebarColor(palette)} style={FULL_PANE}>
+    <Column weight={1} padding={{ top: insets.top, bottom: insets.bottom }} background={palette.bg} style={FULL_PANE}>
       <Column weight={1} minHeight={0}>
         {menu ? <SettingsPane section={null} admin={false} /> : list}
       </Column>

@@ -54,11 +54,11 @@ function useSeries(stats: ConnectorStats, mode: ChartMode): StackSeries[] {
 }
 
 function StatsFrame({ children }: { children: ReactNode }): ReactNode {
-  return <Column gap={32}>{children}</Column>;
+  return <Column gap={20}>{children}</Column>;
 }
 
 function ChartFrame({ children }: { children: ReactNode }): ReactNode {
-  return <Column gap={12}>{children}</Column>;
+  return <Column gap={8}>{children}</Column>;
 }
 
 function ChartHeader({ range, mode, onMode }: ModeProps & { range: StatsRange }): ReactNode {
@@ -67,7 +67,7 @@ function ChartHeader({ range, mode, onMode }: ModeProps & { range: StatsRange })
       <Text size="xs" color="secondary">
         {perWords(range)}
       </Text>
-      <Choice label="Chart" value={mode} options={MODES} onChange={onMode} />
+      <Choice label="Chart" size="sm" value={mode} options={MODES} onChange={onMode} />
     </Row>
   );
 }

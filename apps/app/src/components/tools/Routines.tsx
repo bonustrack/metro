@@ -18,7 +18,7 @@ import { routineTitle, scheduleWords } from '../../lib/routine-words.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
 import { timeOf } from '../../lib/when-words.js';
 
-const MEMORY_JOB = 'memory-routine';
+export const MEMORY_JOB = 'memory-routine';
 const MEMORY_SCHEDULE = '0 0,12 * * *';
 const SWITCH = { width: 44, height: 26 } as const;
 const PENDING = {
@@ -32,7 +32,7 @@ function lastRun(job: ScheduledJob): { value?: string; failed: boolean } {
   return { value: failed ? `Failed ${whenLabel(job.last)}` : whenLabel(job.last), failed };
 }
 
-function RoutineRow({ job, project, agentUser }: { job: ScheduledJob; project: string; agentUser: string }): ReactNode {
+export function RoutineRow({ job, project, agentUser }: { job: ScheduledJob; project: string; agentUser: string }): ReactNode {
   const technical = useTechnicalDetails();
   const last = lastRun(job);
   const other = job.runsAs !== agentUser ? ` · runs as ${job.runsAs}` : '';

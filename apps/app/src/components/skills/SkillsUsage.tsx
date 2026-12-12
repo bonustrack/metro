@@ -34,7 +34,7 @@ function UsesSection({ days, onDays, children }: DaysProps & { children: ReactNo
 
 function UsesFrame({ tiles, chart }: { tiles: ReactNode; chart: ReactNode }): ReactNode {
   return (
-    <Column gap={32}>
+    <Column gap={20}>
       {tiles}
       {chart}
     </Column>

@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
+import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { MemoryNote } from '@metro-labs/client/api/agent-memory';
@@ -37,6 +38,7 @@ import {
   writesWords,
   type NamedReads,
 } from '../../lib/memory-usage.js';
+import { useIsNarrow } from '../../lib/media.js';
 import { queryError } from '../../lib/queries.js';
 import { DAY_BUCKET_MS, dayTimes, daysWords } from '../../lib/skill-usage.js';
 import { useSeriesColors } from '../../lib/theme.js';
@@ -56,9 +58,25 @@ interface DayChartProps {
 const READS_LABEL = 'Reads per day';
 const WRITES_LABEL = 'Writes per day';
 
+function ChartPair({ first, second }: { first: ReactNode; second: ReactNode }): ReactNode {
+  if (useIsNarrow())
+    return (
+      <Column gap={20}>
+        {first}
+        {second}
+      </Column>
+    );
+  return (
+    <Row gap={32} align="start">
+      <Column weight={1} minWidth={0}>{first}</Column>
+      <Column weight={1} minWidth={0}>{second}</Column>
+    </Row>
+  );
+}
+
 function ChartFrame({ label, children }: { label: string; children: ReactNode }): ReactNode {
   return (
-    <Column gap={12}>
+    <Column gap={8}>
       <Text size="xs" color="secondary">
         {label}
       </Text>
@@ -96,40 +114,41 @@ interface ReadsAndWritesProps {
 
 export function ReadsAndWrites({ perDay, reads, writes, days, noReads }: ReadsAndWritesProps): ReactNode {
   const readRows = readDays(perDay);
+  const readsPart =
+    reads === 0 ? (
+      <Text size="md" color="secondary">
+        {noReads}
+      </Text>
+    ) : (
+      <DayChart label={READS_LABEL} rows={readRows} values={readRows.map((row) => row.reads)} color={0} summary={`${readsWords(reads)} ${readRangeWords(days)}`} units={READ_UNITS} />
+    );
+  const writesPart =
+    writes === 0 ? (
+      <Text size="md" color="secondary">
+        {noWritesWords(days)}
+      </Text>
+    ) : (
+      <DayChart label={WRITES_LABEL} rows={perDay} values={perDay.map((row) => row.writes)} color={1} summary={`${writesWords(writes)} ${daysWords(days)}`} units={WRITE_UNITS} />
+    );
   return (
     <>
-      {reads === 0 ? (
-        <Text size="md" color="secondary">
-          {noReads}
-        </Text>
-      ) : (
-        <DayChart label={READS_LABEL} rows={readRows} values={readRows.map((row) => row.reads)} color={0} summary={`${readsWords(reads)} ${readRangeWords(days)}`} units={READ_UNITS} />
-      )}
-      {writes === 0 ? (
-        <Text size="md" color="secondary">
-          {noWritesWords(days)}
-        </Text>
-      ) : (
-        <DayChart label={WRITES_LABEL} rows={perDay} values={perDay.map((row) => row.writes)} color={1} summary={`${writesWords(writes)} ${daysWords(days)}`} units={WRITE_UNITS} />
-      )}
+      <ChartPair first={readsPart} second={writesPart} />
       {reads === 0 ? null : <ReadsNote />}
     </>
   );
 }
 
 export function ReadsAndWritesSkeleton(): ReactNode {
+  const pending = (label: string): ReactNode => (
+    <ChartFrame label={label}>
+      <Skeleton>
+        <CallChartSkeleton />
+      </Skeleton>
+    </ChartFrame>
+  );
   return (
     <>
-      <ChartFrame label={READS_LABEL}>
-        <Skeleton>
-          <CallChartSkeleton />
-        </Skeleton>
-      </ChartFrame>
-      <ChartFrame label={WRITES_LABEL}>
-        <Skeleton>
-          <CallChartSkeleton />
-        </Skeleton>
-      </ChartFrame>
+      <ChartPair first={pending(READS_LABEL)} second={pending(WRITES_LABEL)} />
       <ReadsNote />
     </>
   );
@@ -143,7 +162,7 @@ function Activity({ usage, server }: { usage: MemoryActivity; server: boolean })
       </Text>
     );
   return (
-    <Column gap={32}>
+    <Column gap={20}>
       <CallTiles tiles={usageTiles(usage)} />
       <ReadsAndWrites perDay={usage.perDay} reads={usage.reads} writes={usage.writes} days={usage.days} noReads={noReadsWords(usage, server)} />
     </Column>

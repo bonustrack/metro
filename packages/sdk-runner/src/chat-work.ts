@@ -48,6 +48,7 @@ function stepsIn(message: unknown): { count: number; last: string | null } {
 export class WorkBook implements ToolHooks {
   private readonly placedTools = new Map<string, Placed>();
   private readonly taskTools = new Map<string, string>();
+  private readonly workerTools = new Map<string, string>();
   private readonly reports = new Map<string, string>();
   private readonly background = new Set<string>();
   private readonly live = new Set<string>();
@@ -56,6 +57,10 @@ export class WorkBook implements ToolHooks {
 
   get running(): string[] {
     return [...this.live];
+  }
+
+  taskOf(tool: string): string | null {
+    return [...this.live].find((task) => this.workerOf(task) === tool || this.taskTools.get(task) === tool) ?? null;
   }
 
   placed(id: string, parts: ChatParts, n: number): void {
@@ -81,7 +86,7 @@ export class WorkBook implements ToolHooks {
   }
 
   descriptionOf(task: string): string {
-    const tool = this.taskTools.get(task);
+    const tool = this.workerOf(task);
     const input = tool === undefined ? undefined : this.partOf(tool)?.input;
     try {
       const value: unknown = input === undefined || input === '' ? null : JSON.parse(input);
@@ -102,7 +107,7 @@ export class WorkBook implements ToolHooks {
 
   private system(message: System): WorkerEnd | null {
     if (message.subtype === 'task_started') this.started(message);
-    else if (message.subtype === 'task_updated' && message.patch.is_backgrounded === true) this.backgrounded(this.taskTools.get(message.task_id));
+    else if (message.subtype === 'task_updated' && message.patch.is_backgrounded === true) this.backgrounded(this.workerOf(message.task_id));
     else if (message.subtype === 'background_tasks_changed') this.level(message.tasks);
     else if (message.subtype === 'task_notification') return this.ended(message);
     return null;
@@ -128,12 +133,26 @@ export class WorkBook implements ToolHooks {
     return next;
   }
 
+  private workerOf(task: string): string | undefined {
+    return this.workerTools.get(task) ?? this.taskTools.get(task);
+  }
+
+  private placedFor(tool: string): string | null {
+    if (this.placedTools.has(tool)) return tool;
+    for (const [task, latest] of this.taskTools) if (latest === tool) return this.workerTools.get(task) ?? null;
+    return null;
+  }
+
   private started(message: Extract<System, { subtype: 'task_started' }>): void {
     const tool = message.tool_use_id;
     if (tool === undefined) return;
     this.taskTools.set(message.task_id, tool);
-    if (WORKER_ID_RE.test(message.task_id)) this.update(tool, (part) => ({ ...part, worker: message.task_id }));
-    if (message.is_backgrounded === true) this.backgrounded(tool);
+    if (this.placedTools.has(tool)) this.workerTools.set(message.task_id, tool);
+    const worker = this.workerTools.get(message.task_id);
+    if (worker === undefined) return;
+    if (worker !== tool) this.reports.delete(worker);
+    if (WORKER_ID_RE.test(message.task_id)) this.update(worker, (part) => ({ ...part, worker: message.task_id }));
+    if (message.is_backgrounded === true) this.backgrounded(worker);
   }
 
   private backgrounded(tool: string | undefined): void {
@@ -144,18 +163,23 @@ export class WorkBook implements ToolHooks {
   }
 
   private subagent(parent: string, message: unknown): void {
-    if (!this.placedTools.has(parent)) return;
+    const tool = this.placedFor(parent);
+    if (tool === null) return;
     const report = reportIn(message);
-    if (report !== null) this.reports.set(parent, report);
+    if (report !== null) this.reports.set(tool, report);
     const { count, last } = stepsIn(message);
     if (count === 0) return;
-    this.update(parent, (part) => ({ ...part, steps: (part.steps ?? 0) + count, ...(last === null ? {} : { now: last }) }));
-    if (this.background.has(parent)) this.changed();
+    this.update(tool, (part) => ({ ...part, steps: (part.steps ?? 0) + count, ...(last === null ? {} : { now: last }) }));
+    if (this.background.has(tool)) this.changed();
+  }
+
+  private endedTool(message: TaskEnd): string | undefined {
+    return this.workerTools.get(message.task_id) ?? message.tool_use_id ?? this.taskTools.get(message.task_id);
   }
 
   private ended(message: TaskEnd): WorkerEnd | null {
     this.live.delete(message.task_id);
-    const tool = message.tool_use_id ?? this.taskTools.get(message.task_id);
+    const tool = this.endedTool(message);
     if (tool === undefined || !this.background.delete(tool)) return { task: message.task_id, revised: null };
     this.changed();
     const placed = this.placedTools.get(tool);

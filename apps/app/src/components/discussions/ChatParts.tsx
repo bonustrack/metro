@@ -9,7 +9,6 @@ import type { ApprovalPart, ChatPart, ToolPart } from '@metro-labs/core/chat';
 import type { LiveWorker } from '@metro-labs/client/api/chat-turns';
 import { connectorOfKey } from '@metro-labs/client/api/connector-key';
 import { Icon } from '../Icon.js';
-import { Spinner } from '../Spinner.js';
 import { allSides } from '../ui/edges.js';
 import { SkeletonBlock, SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
 import { FONT_SIZE } from '@stage-labs/kit/tokens';
@@ -17,6 +16,7 @@ import { ICON_SIZE, MESSAGE_LINE } from '../ui/sizes.js';
 import { MarkdownBlock } from '../MarkdownBlock.js';
 import { ConnectorFavicon, ConnectorFaviconSkeleton } from '../ConnectorFavicon.js';
 import { Everything } from '../home/ApprovalCard.js';
+import { RunningFor } from './ActivityDot.js';
 import { ChatFileContext, FileView } from './ChatFiles.js';
 import { ChatBoxContext, ServerApproval } from './ServerApproval.js';
 import { connectorCall, waitingApprovals } from '../../lib/chat-connectors.js';
@@ -43,10 +43,10 @@ interface PartState {
   settled: boolean;
 }
 
-function ToolStatus({ part, live, settled }: { part: ToolPart } & PartState): ReactNode {
+function ToolStatus({ part, live, settled, since }: { part: ToolPart; since: number | null } & PartState): ReactNode {
   const palette = useKitPalette();
   if (part.ok === null) {
-    if (live) return <Spinner />;
+    if (live) return <RunningFor since={since} size={ICON_SIZE.sm} />;
     return settled ? <Icon name="close" size={ICON_SIZE.sm} color={palette.sub} /> : null;
   }
   return <Icon name={part.ok ? 'check' : 'exclamationCircle'} size={ICON_SIZE.sm} color={part.ok ? palette.sub : palette.danger} />;
@@ -118,11 +118,11 @@ function HeadFrame({ leading, trailing, children }: { leading: ReactNode; traili
   );
 }
 
-function ToolHead({ face, part, state, chevron }: { face: ToolFace; part: ToolPart; state: PartState; chevron: 'chevronDown' | 'chevronRight' }): ReactNode {
+function ToolHead({ face, part, state, since, chevron }: { face: ToolFace; part: ToolPart; state: PartState; since: number | null; chevron: 'chevronDown' | 'chevronRight' }): ReactNode {
   const palette = useKitPalette();
   const trailing = (
     <>
-      <ToolStatus part={part} live={state.live} settled={state.settled} />
+      <ToolStatus part={part} live={state.live} settled={state.settled} since={since} />
       <Icon name={chevron} size={ICON_SIZE.sm} color={palette.sub} />
     </>
   );
@@ -170,7 +170,7 @@ function useWorkerLink(face: ToolFace, part: ToolPart, linkWorkers: boolean): ((
   return () => { go({ kind: 'chat', id: chat, worker: part.id }); };
 }
 
-function ToolRow({ part, live, settled, linkWorkers }: { part: ToolPart; linkWorkers: boolean } & PartState): ReactNode {
+function ToolRow({ part, live, settled, since, linkWorkers }: { part: ToolPart; since: number | null; linkWorkers: boolean } & PartState): ReactNode {
   const [open, setOpen] = useState(false);
   const face = useToolFace(part, live);
   const link = useWorkerLink(face, part, linkWorkers);
@@ -181,7 +181,7 @@ function ToolRow({ part, live, settled, linkWorkers }: { part: ToolPart; linkWor
     <Column gap={10}>
       <ToolBox>
         <Pressable accessibilityRole={worker ? 'link' : 'button'} accessibilityState={worker ? undefined : { expanded: open }} onPress={press}>
-          <ToolHead face={face} part={part} state={{ live, settled }} chevron={shown ? 'chevronDown' : 'chevronRight'} />
+          <ToolHead face={face} part={part} state={{ live, settled }} since={since} chevron={shown ? 'chevronDown' : 'chevronRight'} />
         </Pressable>
         {shown ? <ToolDetail part={part} /> : null}
       </ToolBox>
@@ -251,7 +251,7 @@ function WorkerToolRow({ part, live, settled, linkWorkers }: { part: ToolPart; l
   const states = useContext(WorkerStatesContext);
   const running = states.running.get(part.id);
   const shown = isSubagent(part.name) ? runningPart(states.parts.get(part.id) ?? part, running) : part;
-  return <ToolRow part={workerPart(shown)} live={live || running !== undefined} settled={settled} linkWorkers={linkWorkers} />;
+  return <ToolRow part={workerPart(shown)} live={live || running !== undefined} settled={settled} since={running?.since ?? null} linkWorkers={linkWorkers} />;
 }
 
 export function PartView({ part, live, settled, onAnswer, linkWorkers = true }: { part: ChatPart; onAnswer: Answer; linkWorkers?: boolean } & PartState): ReactNode {

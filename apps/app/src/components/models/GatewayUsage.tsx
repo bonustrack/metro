@@ -54,12 +54,12 @@ interface Scope {
 const breaksDown = (scope: Scope): boolean => scope.connection === null || scope.agent === null;
 
 function TopFrame({ children }: { children: ReactNode }): ReactNode {
-  return <Column gap={32}>{children}</Column>;
+  return <Column gap={20}>{children}</Column>;
 }
 
 function ChartFrame({ title, children }: { title: ReactNode; children: ReactNode }): ReactNode {
   return (
-    <Column gap={12}>
+    <Column gap={8}>
       {title}
       {children}
     </Column>

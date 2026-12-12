@@ -258,10 +258,18 @@ in one reply; that batching is gone for boxes with the live session.
   Code spares the background workers), and answers each message the session had not started yet
   with a stopped reply of its own at once, so nothing looks busy; a stop on such a message while a
   worker's post is being written touches nothing else (before 2026-12-03 evening the box killed the
-  whole session 15 s later). A stop on a finished message stops nothing. **Stop workers** (`POST /api/chat/live/stop`,
-  the chat sidebar's Workers section, shown while workers run) writes `{t: 'stop-workers'}`: the
-  runner calls `stopTask` for each running worker; a worker's approval that waits is denied, and the
-  agent's turn about the stopped workers is posted like any other.
+  whole session 15 s later). A stop on a finished message stops nothing. **Stop this worker** (Less, 2026-12-12: on the worker's
+  own page while it runs, a large full-width button docked at the bottom where the composer is,
+  `WorkerDock` in `discussions/WorkerView.tsx` with the composer's `DockFrame`; never in the chat
+  sidebar, whose Workers section lists only the workers that run and is not shown when none does) is `POST /api/chat/live/stop {ticket,
+  worker}`: the box checks the worker is one of the chat's live workers and writes `{t:
+  'stop-worker', id}`, and the runner calls `stopTask` for that worker's task only (`WorkBook.taskOf`
+  maps its tool use id to the task); with no `worker` the box writes `{t: 'stop-workers'}` and the
+  runner stops every running worker. A box older than beta.362 ignores `worker` and stops them all,
+  so for such a box the button says Stop all workers and sends no `worker` (`stopsAllWorkers` in
+  `lib/chat-workers.ts`); the button waits for the box's version and an older runner ignores the
+  unknown line. A worker's approval that waits is denied, and the agent's turn about the stopped
+  workers is posted like any other.
 - **Posts** (`POST /api/agents/chats/post {chat, id, after, reply}`, `MetroAgent` signed, the same
   body limit and reply shape as a reply): an assistant message with no `reply_to`, sealed like any
   other, so it answers nobody and never marks a message answered. `id` is made by the box (11
@@ -295,8 +303,10 @@ in one reply; that batching is gone for boxes with the live session.
   worker across the chat wins); the post shows live at the end of the thread, and stays there until
   a read of the chat holds it, so it never blinks out; the chat is read again when the post is saved
   or the session ends. An approval in a post is answered with `POST /api/chat/live/answer {ticket,
-  approval, allow}`. Stop workers that leaves a worker running for 30 s says "Some workers have not
-  stopped yet. Try again." instead of spinning. Every view of `…/turns/<message>/events` keeps `answers` and `queued` (the
+  approval, allow}`. A stop that leaves the worker running for 30 s says "The worker has not stopped
+  yet. Try again." (or "Some workers have not stopped yet." for Stop all workers) instead of
+  spinning; the stop belongs to the page of the worker it was asked on (`WorkerStopState` in
+  `lib/chat-live.ts`). Every view of `…/turns/<message>/events` keeps `answers` and `queued` (the
   messages waiting on the box for a place).
 - `metro chat` still takes a turn of several messages (`{t: 'turn', messages: [...]}`) from a daemon
   older than its CLI, gives the agent one user message for them, and answers them in one reply.
@@ -518,7 +528,12 @@ in one reply; that batching is gone for boxes with the live session.
   a worker's inner messages are never in the reply: a subagent's row (its `Agent` tool part) carries
   only `steps` (how many tools it called) and `now` (its latest tool and first argument, 200
   characters), updated live, and `worker`, the worker's id (`WORKER_ID_RE`), set from the SDK's
-  `task_started` message for that `tool_use_id` (2026-12-01). Its `result` is the report the worker
+  `task_started` message for that `tool_use_id` (2026-12-01). **A worker resumed with `SendMessage`
+  runs again on the card that started it** (2026-12-12: the SDK registers a resumed subagent in the
+  background with the `SendMessage` call's `tool_use_id`, which no card has, so before this the box
+  never listed it as running): `WorkBook` keeps each task's first card (`workerTools`) and maps the
+  resume's start, its steps, its report and its end back to that card, and a resume drops the old
+  report so the new one is the result. Its `result` is the report the worker
   handed back (its `SubagentHandback` call's `message`), not the note Claude Code gives the model
   ("This agent's report was delivered to you as a message…", with its id and usage); the model still
   gets that note. The worker's own conversation stays in its file on the box and is read on demand,
@@ -712,7 +727,7 @@ in one reply; that batching is gone for boxes with the live session.
   An image (`INLINE_IMAGE_TYPES`) is a 240 by 180 thumbnail read from the box with the chat's view
   ticket (`GET /api/chat/files/<chat>/<file>`, renewed once on a 403), from a blob url on the web
   and a data URI on a phone, a placeholder of that size until it has loaded; a tap opens it full
-  size. Any other file is a chip (name, size) that downloads on the web and opens the share sheet on
+  size. Any other file is Stage's file card (Less, 2026-12-12: the kit `Card`, 320 px wide, a 44 px raised tile with the file icon, the name in `xs` semibold and "ZIP · 134 KB" under it, `fileLine` in `lib/chat-files.ts`, no download arrow; the whole card is the button) that downloads on the web and opens the share sheet on
   a phone (`lib/chat-file-view.ts`). A 404 says "No longer on the agent's server.", or "Not on the
   agent's server yet." while the message has no reply.
 - **Model and effort** (2026-12-10, Less: "merge the model choice and effort choice from the composer
@@ -873,8 +888,14 @@ in one reply; that batching is gone for boxes with the live session.
     <effort>"; and "Default" shown while the level was read by a placeholder.
 - **Subagent rows**: a tool part named `Agent` or `Task` is a subagent (`subagentRow` in
   `lib/chat-words.ts`). Its row is named by the input's `description` (else "Subagent"), not in the
-  tool font; while it runs, a spinner and "N steps · <latest step>" (the part's `steps` and `now`,
-  live). Pressing it opens the worker's page (see Workers) instead of the tool detail.
+  tool font; while it runs, "N steps · <latest step>" (the part's `steps` and `now`, live) and, on
+  the right, the chat's pulsing dot (never a spinner; any running tool row has it, `RunningFor` in
+  `discussions/ActivityDot.tsx`) after how long the worker has run, counted every second (Less,
+  2026-12-12). That time is the live worker's `since`: the box stamps a worker the first time the
+  chat process reports it (`ChatLive.workers`, epoch ms on the box's clock, kept while the worker
+  keeps being reported, a new one when it comes back), so it survives a page reload; a box without
+  it shows the dot alone, never a guessed time. The worker's page shows the same dot and time before
+  its progress line. Pressing it opens the worker's page (see Workers) instead of the tool detail.
 
 ## What private does not cover
 

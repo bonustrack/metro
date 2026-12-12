@@ -70,7 +70,7 @@ function Heading({ title, back, home }: { title: string; back?: PaneLink; home?:
   return (
     <Row align="center" gap={4} minWidth={0} margin={back === undefined ? undefined : { left: -BACK_PULL }} style={SHRINK}>
       {back === undefined ? null : <BackButton back={back} />}
-      <Text accessibilityRole="header" size="2xl" fontWeight="semibold" numberOfLines={1} style={SHRINK}>
+      <Text accessibilityRole="header" size="xl" fontWeight="semibold" numberOfLines={1} style={SHRINK}>
         {title}
       </Text>
     </Row>

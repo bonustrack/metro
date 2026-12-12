@@ -12,7 +12,17 @@ const CHAT_LIVE_SINCE = '0.1.0-beta.352';
 const POLL_MS = 40_000;
 const RETRY_MS = 3_000;
 const STOP_WAIT_MS = 30_000;
-const NOT_STOPPED = 'Some workers have not stopped yet. Try again.';
+const NOT_STOPPED = { one: 'The worker has not stopped yet. Try again.', all: 'Some workers have not stopped yet. Try again.' } as const;
+
+export interface WorkerStopState {
+  worker: string;
+  all: boolean;
+  busy: boolean;
+  error: string | null;
+}
+
+export const stopDone = (stop: Pick<WorkerStopState, 'worker' | 'all'>, view: LiveView | null): boolean =>
+  view === null || !view.alive || (stop.all ? view.workers.length === 0 : !view.workers.some((one) => one.id === stop.worker));
 
 export const liveAllowed = (status: ServerStatus | undefined): boolean => status !== undefined && status.state === 'live' && !olderThan(status.version, CHAT_LIVE_SINCE);
 
@@ -47,17 +57,15 @@ async function bounded(signal: AbortSignal, run: (signal: AbortSignal) => Promis
 export interface ChatLive {
   view: LiveView | null;
   post: LivePost | null;
-  stopping: boolean;
-  stopError: string | null;
-  stopWorkers: () => void;
+  stop: WorkerStopState | null;
+  stopWorker: (worker: string, all: boolean) => void;
 }
 
 export function useChatLive(host: string | null, chat: string, ticket: string, enabled: boolean): ChatLive {
   const client = useQueryClient();
   const [view, setView] = useState<LiveView | null>(null);
   const [post, setPost] = useState<LivePost | null>(null);
-  const [stopping, setStopping] = useState(false);
-  const [stopError, setStopError] = useState<string | null>(null);
+  const [stop, setStop] = useState<WorkerStopState | null>(null);
   const current = useRef(ticket);
   current.current = ticket;
   const shown = useRef<LiveView | null>(null);
@@ -72,7 +80,7 @@ export function useChatLive(host: string | null, chat: string, ticket: string, e
         try {
           const next = await bounded(control.signal, (signal) => pollLive(host, current.current, last?.seq ?? -1, signal));
           if (shouldReread(last, next)) refreshChat(client, chat).then(() => refreshChats(client)).catch(logError('chat live'));
-          if (!next.alive || next.workers.length === 0) setStopping(false);
+          setStop((asked) => (asked !== null && asked.busy && stopDone(asked, next) ? { ...asked, busy: false } : asked));
           last = next;
           shown.current = next;
           setView(next);
@@ -85,22 +93,20 @@ export function useChatLive(host: string | null, chat: string, ticket: string, e
     loop().catch(logError('chat live'));
     return () => { control.abort(); };
   }, [client, host, chat, enabled]);
-  const stopWorkers = (): void => {
+  const stopWorker = (worker: string, all: boolean): void => {
     if (host === null) return;
-    setStopping(true);
-    setStopError(null);
+    const asked: WorkerStopState = { worker, all, busy: true, error: null };
+    const settle = (error: string | null): void => {
+      setStop((now) => (now !== null && now.worker === worker && now.busy ? { ...now, busy: false, error } : now));
+    };
+    setStop(asked);
     setTimeout(() => {
-      if ((shown.current?.workers.length ?? 0) === 0) return;
-      setStopping(false);
-      setStopError(NOT_STOPPED);
+      if (!stopDone(asked, shown.current)) settle(all ? NOT_STOPPED.all : NOT_STOPPED.one);
     }, STOP_WAIT_MS);
-    stopLiveWorkers(host, current.current).then(
-      (stopped) => { if (!stopped) setStopping(false); },
-      (err: unknown) => {
-        setStopping(false);
-        setStopError(queryError(err, 'The workers were not stopped.'));
-      },
+    stopLiveWorkers(host, current.current, all ? null : worker).then(
+      (stopped) => { if (!stopped) settle(null); },
+      (err: unknown) => { settle(queryError(err, all ? 'The workers were not stopped.' : 'The worker was not stopped.')); },
     );
   };
-  return { view, post, stopping, stopError, stopWorkers };
+  return { view, post, stop, stopWorker };
 }

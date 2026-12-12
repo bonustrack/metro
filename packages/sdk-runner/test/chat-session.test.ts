@@ -160,6 +160,26 @@ describe('a chat session replies at once and posts what its workers bring later'
     expect(s.closed).toBe(true);
   });
 
+  test('a worker resumed with SendMessage runs again on its first card, and its new report replaces the old one', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, agentCall('tool_w'), started('w1', 'tool_w'), level(['w1', 'local_agent']), toolResult('tool_w', LAUNCHED), text('I started a worker.'));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    s.send(inner('tool_w', 'First pass.'), level(), ended('w1', 'tool_w', 'completed'), state('running'), text('First pass done.'), result(null), state('idle'));
+    await until(() => h.idle(), 'idle');
+    h.session.turn(ask('m2', 'Try again.'));
+    await until(() => s.inputs.length === 2, 'the second message');
+    const resume = { type: 'assistant', message: { id: 'm-tool_s', content: [{ type: 'tool_use', id: 'tool_s', name: 'SendMessage', input: { to: 'w1', message: 'Try again.' } }] }, parent_tool_use_id: null, ...ids } as never;
+    s.turn(1, resume, started('w1', 'tool_s'), level(['w1', 'local_agent']), toolResult('tool_s', 'Message sent.'), text('I asked the worker again.'));
+    await until(() => h.done('m2') !== undefined, 'the second reply');
+    expect(h.out).toContainEqual({ t: 'workers', workers: [expect.objectContaining({ id: 'tool_w', worker: 'w1' })] });
+    s.send(inner('tool_s', 'Second pass.'), level(), ended('w1', 'tool_s', 'completed'));
+    await until(() => h.out.some((line) => line.t === 'revise' && line.part.type === 'tool' && line.part.result === 'Second pass.'), 'the new report');
+    expect(h.out.filter((line) => line.t === 'workers').at(-1)).toEqual({ t: 'workers', workers: [] });
+    h.session.end();
+    await h.running;
+  });
+
   test('a message sent while workers run goes into the same session and gets its own reply', async () => {
     const h = harness();
     const s = await h.ready();

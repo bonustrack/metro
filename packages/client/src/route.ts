@@ -107,6 +107,7 @@ const EXACT: [RegExp, Selection][] = [
   [ORG_SKILLS_COPY_PATH, { kind: 'org-skills-copy' }],
   [ORG_MEMORY_PATH, { kind: 'org-memory' }],
   [CHAT_HOME_PATH, { kind: 'chat-home' }],
+  [/^#?\/scheduled$/, { kind: 'org-scheduled' }],
 ];
 
 function adminSelection(path: string): Selection | null {
@@ -283,6 +284,7 @@ const ORGANIZATION_PAGES: Partial<Record<Selection['kind'], string>> = {
   'org-memory': 'memory',
   access: 'access',
   'chat-home': '',
+  'org-scheduled': 'scheduled',
 };
 
 function adminHash(selection: Selection): string | undefined {
@@ -396,4 +398,3 @@ export function routeHash(selection: Selection): string {
   if (suffix === undefined || !('project' in selection)) return home(prefix);
   return `${prefix}${agentSegment(selection.project)}${suffix(selection)}`;
 }
-

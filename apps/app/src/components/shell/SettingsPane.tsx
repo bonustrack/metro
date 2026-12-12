@@ -1,9 +1,8 @@
 import { type ReactNode } from 'react';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { routeHash } from '@metro-labs/client/route';
-import { IconMark } from '../admin/Marks.js';
 import { CountPill } from '../ui/CountPill.js';
-import { ListPaneRow } from '../ui/ListPaneRow.js';
+import { NavRow } from '../ui/NavRow.js';
 import { ListPane, type PaneLink } from './ListPane.js';
 import { SECTION_ICONS } from './section-icons.js';
 import { SETTINGS_SECTIONS, type ShellSectionId } from '../../lib/shell-sections.js';
@@ -19,7 +18,7 @@ function Waiting(): ReactNode {
 
 function AdminRow({ selected }: { selected: boolean }): ReactNode {
   if (useOperator() !== true) return null;
-  return <ListPaneRow title="Admin" avatar={<IconMark icon="shield" />} selected={selected} href={ADMIN} />;
+  return <NavRow title="Admin" icon="shield" selected={selected} href={ADMIN} />;
 }
 
 export function SettingsPane({ section, admin }: { section: ShellSectionId | null; admin: boolean }): ReactNode {
@@ -29,7 +28,7 @@ export function SettingsPane({ section, admin }: { section: ShellSectionId | nul
       <ListPane title="Settings" back={back}>
         <Column>
           {SETTINGS_SECTIONS.map((s) => (
-            <ListPaneRow key={s.id} title={s.label} avatar={<IconMark icon={SECTION_ICONS[s.id]} />} selected={s.id === section} href={routeHash(s.target)} trailing={s.id === 'agents' ? <Waiting /> : undefined} />
+            <NavRow key={s.id} title={s.label} icon={SECTION_ICONS[s.id]} selected={s.id === section} href={routeHash(s.target)} trailing={s.id === 'agents' ? <Waiting /> : undefined} />
           ))}
         </Column>
       </ListPane>

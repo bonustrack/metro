@@ -79,7 +79,7 @@ function ActivityFrame({ days, onDays, dim, tiles, charts }: Days & { dim: boole
     <Column gap={16}>
       <UsageTitle label="Reads and writes" days={days} onDays={onDays} />
       <Dimmed dim={dim}>
-        <Column gap={32}>
+        <Column gap={20}>
           {tiles}
           {charts}
         </Column>

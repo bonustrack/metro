@@ -27,7 +27,8 @@ import { isFocusPage } from '../lib/focus-pages.js';
 import { useIsNarrow } from '../lib/media.js';
 import { OrgUsagePage } from './models/OrgUsagePage.js';
 import { usePhoneNotifications } from '../lib/phone-push.js';
-import { ChatList } from './discussions/ChatList.js';
+import { ChatList, type ChatNav } from './discussions/ChatList.js';
+import { OrgScheduled } from './scheduled/OrgScheduled.js';
 import { ChatPage } from './discussions/ChatPage.js';
 import { NewChat } from './discussions/NewChat.js';
 import { OrgSkillList } from './skills/SkillList.js';
@@ -73,6 +74,7 @@ const docked = (selection: Selection, narrow: boolean): boolean =>
 
 function chatPage(selection: Selection): ReactNode {
   if (selection.kind === 'chat-home') return <NewChat />;
+  if (selection.kind === 'org-scheduled') return <OrgScheduled />;
   if (selection.kind === 'chat-new') return <NewChat agent={selection.agent} />;
   return selection.kind === 'chat' ? <ChatPage key={selection.id} id={selection.id} worker={selection.worker} /> : null;
 }
@@ -116,8 +118,13 @@ function SectionPage(props: PageProps): ReactNode {
   return <AgentList />;
 }
 
-function chatsPane(selection: Selection): ReactNode {
-  return shellSectionOf(selection) === 'chats' ? <ChatList selected={selection.kind === 'chat' ? selection.id : null} /> : null;
+function chatNav(selection: Selection, narrow: boolean): ChatNav {
+  if (selection.kind === 'org-scheduled') return 'scheduled';
+  return selection.kind === 'chat-new' || (selection.kind === 'chat-home' && !narrow) ? 'new-chat' : null;
+}
+
+function chatsPane(selection: Selection, narrow: boolean): ReactNode {
+  return shellSectionOf(selection) === 'chats' ? <ChatList selected={selection.kind === 'chat' ? selection.id : null} nav={chatNav(selection, narrow)} /> : null;
 }
 
 function FocusPage({ selection, onLock }: { selection: Selection; onLock: () => void }): ReactNode {
@@ -144,7 +151,7 @@ export function UnlockedPage({ selection: routed, onLock }: { selection: Selecti
   if (isFocusPage(selection)) return <FocusPage selection={selection} onLock={onLock} />;
   return (
     <>
-      <AppShell selection={selection} onLock={onLock} list={chatsPane(selection)} dock={docked(selection, narrow)}>
+      <AppShell selection={selection} onLock={onLock} list={chatsPane(selection, narrow)} dock={docked(selection, narrow)}>
         <SectionPage selection={selection} onLock={onLock} narrow={narrow} />
       </AppShell>
       <Jump />

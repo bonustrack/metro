@@ -14,6 +14,7 @@ export interface ChatWorker {
   state: WorkerState;
   progress: string;
   at: number;
+  since: number | null;
   result: string | null;
   agent: string | null;
 }
@@ -21,6 +22,10 @@ export interface ChatWorker {
 const WORKER_STEPS_SINCE = '0.1.0-beta.345';
 
 export const stepsAllowed = (status: ServerStatus | undefined): boolean => status !== undefined && status.state === 'live' && !olderThan(status.version, WORKER_STEPS_SINCE);
+
+const ONE_WORKER_STOP_SINCE = '0.1.0-beta.362';
+
+export const stopsAllWorkers = (status: ServerStatus): boolean => olderThan(status.version, ONE_WORKER_STOP_SINCE);
 
 function inputField(input: string, key: string): string | null {
   const whole = parsedInput(input)?.[key];
@@ -40,7 +45,7 @@ function stateOf(part: ToolPart, live: boolean): WorkerState {
   return live ? 'working' : 'stopped';
 }
 
-function workerOf(part: ToolPart, live: boolean, at: number): ChatWorker {
+function workerOf(part: ToolPart, live: boolean, at: number, since: number | null): ChatWorker {
   const state = stateOf(part, live);
   const title = oneLine(inputField(part.input, 'description') ?? '');
   return {
@@ -50,6 +55,7 @@ function workerOf(part: ToolPart, live: boolean, at: number): ChatWorker {
     state,
     progress: state === 'working' ? progressLine(part) : stepWords(part.steps),
     at,
+    since: state === 'working' ? since : null,
     result: part.result,
     agent: part.worker ?? null,
   };
@@ -80,7 +86,7 @@ export function chatWorkers(messages: readonly ChatMessage[], liveParts: readonl
   const started = startedAt(messages);
   return [...latestWorkerParts(messages, liveParts).values()].map((part) => {
     const run = going.get(part.id);
-    return workerOf(workerPart(runningPart(part, run)), run !== undefined || (live && inReply.has(part.id)), started.get(part.id) ?? now);
+    return workerOf(workerPart(runningPart(part, run)), run !== undefined || (live && inReply.has(part.id)), started.get(part.id) ?? now, run?.since ?? null);
   });
 }
 

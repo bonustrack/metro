@@ -53,6 +53,7 @@ const SECTION_OF: Partial<Record<Kind, ShellSectionId>> = {
   'app-connect': 'agents',
   'chat-home': 'chats',
   'chat-new': 'chats',
+  'org-scheduled': 'chats',
   chat: 'chats',
   organization: 'organization',
   members: 'organization',
@@ -85,6 +86,7 @@ const BACK_TO: Partial<Record<Kind, Selection>> = {
   'org-skill': { kind: 'org-skills' },
   'org-skill-sources': { kind: 'org-skills' },
   'chat-new': { kind: 'chat-home' },
+  'org-scheduled': { kind: 'chat-home' },
   settings: MENU,
   access: MENU,
 };

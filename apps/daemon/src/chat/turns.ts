@@ -43,7 +43,7 @@ export class ChatTurns {
 
   constructor(private readonly deps: ChatRunnerDeps) {
     this.posts = new ChatPosts(deps);
-    this.live = new ChatLive(deps.workers);
+    this.live = new ChatLive(deps.workers, deps.now);
   }
 
   private get grace(): number {
@@ -129,11 +129,17 @@ export class ChatTurns {
     return true;
   }
 
-  stopWorkers(chat: string): boolean {
+  stopWorkers(chat: string, worker: string | null = null): boolean {
     const proc = this.procs.get(chat);
     if (proc === undefined || !proc.open || !this.live.working(chat)) return false;
-    log.info({ chat }, 'chat: a person stopped the workers of this chat');
-    proc.send({ t: 'stop-workers' });
+    if (worker === null) {
+      log.info({ chat }, 'chat: a person stopped the workers of this chat');
+      proc.send({ t: 'stop-workers' });
+      return true;
+    }
+    if (!this.live.view(chat).workers.some((one) => one.id === worker)) return false;
+    log.info({ chat }, 'chat: a person stopped one worker of this chat');
+    proc.send({ t: 'stop-worker', id: worker });
     return true;
   }
 

@@ -1,13 +1,14 @@
-import { type ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { StyleSheet } from 'react-native';
-import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
+import type { ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { personName, type Chat, type ChatPerson } from '@metro-labs/client/api/chats';
 import { routeHash } from '@metro-labs/client/route';
 import { AgentAvatar } from '../AgentAvatar.js';
+import { PointMenu, type MenuItem } from '../Dropdown.js';
 import { Icon, type IconName } from '../Icon.js';
 import { PaneResizeHandle } from '../shell/PaneResizeHandle.js';
 import { side } from '../ui/edges.js';
@@ -15,6 +16,7 @@ import { LineRow } from '../ui/LineRow.js';
 import { AVATAR_SIZE, CHAT_TOP_BAR, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { ActivityDot } from './ActivityDot.js';
 import type { AgentFace } from './ChatMessages.js';
+import { stopLabel, useStopsAll, type WorkerStop } from './WorkerView.js';
 import { listTime } from '../../lib/chat-words.js';
 import type { ChatWorker } from '../../lib/chat-workers.js';
 import { chatSidebarWidth } from '../../lib/pane-width.js';
@@ -73,46 +75,35 @@ function Members({ chat, people, agent }: { chat: Chat; people: ChatPerson[]; ag
   );
 }
 
-function WorkerEnd({ worker }: { worker: ChatWorker }): ReactNode {
-  const palette = useKitPalette();
-  if (worker.state === 'working') return <ActivityDot activity="working" />;
-  if (worker.state === 'done') return null;
-  const failed = worker.state === 'failed';
-  return <Icon name={failed ? 'exclamationCircle' : 'close'} size={ICON_SIZE.sm} color={failed ? palette.danger : palette.sub} />;
+function useStopItems(worker: ChatWorker, stop: WorkerStop | null): MenuItem[] {
+  const all = useStopsAll();
+  if (stop === null || all === null) return [];
+  return [{ label: stopLabel(all), icon: 'close', danger: true, onSelect: () => { stop.ask(worker.id, all); } }];
 }
 
-function WorkerRow({ chat, worker, current }: { chat: string; worker: ChatWorker; current: boolean }): ReactNode {
+function WorkerRow({ chat, worker, current, stop }: { chat: string; worker: ChatWorker; current: boolean; stop: WorkerStop | null }): ReactNode {
+  const [menuAt, setMenuAt] = useState<ContextMenuPoint | null>(null);
+  const items = useStopItems(worker, stop);
   const trailing = (
     <Row align="center" gap={8}>
       <Text size="3xs" color="secondary">{listTime(worker.at)}</Text>
-      <WorkerEnd worker={worker} />
+      <ActivityDot activity="working" />
     </Row>
   );
-  return <LineRow bleed title={worker.title} trailing={trailing} selected={current} href={routeHash({ kind: 'chat', id: chat, worker: worker.id })} />;
-}
-
-export interface WorkerStop {
-  running: boolean;
-  stopping: boolean;
-  error: string | null;
-  stop: () => void;
-}
-
-function StopWorkers({ control }: { control: WorkerStop }): ReactNode {
-  if (!control.running) return null;
   return (
-    <Column gap={6} align="start">
-      <Button color="secondary" size="sm" label="Stop workers" loading={control.stopping} disabled={control.stopping} onPress={control.stop} />
-      {control.error === null ? null : <Text size="sm" color="danger">{control.error}</Text>}
-    </Column>
+    <>
+      <LineRow bleed title={worker.title} trailing={trailing} selected={current || menuAt !== null} href={routeHash({ kind: 'chat', id: chat, worker: worker.id })} onContextMenu={items.length === 0 ? undefined : setMenuAt} />
+      {menuAt === null ? null : <PointMenu at={menuAt} items={items} onClose={() => { setMenuAt(null); }} />}
+    </>
   );
 }
 
-function Workers({ chat, workers, current, control }: { chat: string; workers: ChatWorker[]; current: string | null; control: WorkerStop | null }): ReactNode {
+function Workers({ chat, workers, current, stop }: { chat: string; workers: ChatWorker[]; current: string | null; stop: WorkerStop | null }): ReactNode {
+  const running = workers.filter((worker) => worker.state === 'working');
+  if (running.length === 0) return null;
   return (
-    <Section icon="robot" label="Workers" count={workers.length}>
-      {workers.length === 0 ? <Text size="sm" color="secondary">No workers yet.</Text> : <Column>{workers.map((worker) => <WorkerRow key={worker.id} chat={chat} worker={worker} current={worker.id === current} />)}</Column>}
-      {control === null ? null : <StopWorkers control={control} />}
+    <Section icon="robot" label="Workers" count={running.length}>
+      <Column>{running.map((worker) => <WorkerRow key={worker.id} chat={chat} worker={worker} current={worker.id === current} stop={stop} />)}</Column>
     </Section>
   );
 }
@@ -123,14 +114,14 @@ export interface SidebarProps {
   agent: AgentFace;
   workers: ChatWorker[];
   current: string | null;
-  control: WorkerStop | null;
+  stop: WorkerStop | null;
 }
 
-export function SidebarBody({ chat, people, agent, workers, current, control }: SidebarProps): ReactNode {
+export function SidebarBody({ chat, people, agent, workers, current, stop }: SidebarProps): ReactNode {
   return (
     <Column gap={28} padding={{ x: PANE_GUTTER, y: 24 }}>
       <Members chat={chat} people={people} agent={agent} />
-      <Workers chat={chat.id} workers={workers} current={current} control={control} />
+      <Workers chat={chat.id} workers={workers} current={current} stop={stop} />
     </Column>
   );
 }

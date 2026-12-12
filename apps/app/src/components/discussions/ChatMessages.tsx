@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useEffect, useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -7,7 +7,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ChatPart, ReplyState } from '@metro-labs/core/chat';
 import { personName, type ChatMessage, type ChatPerson } from '@metro-labs/client/api/chats';
 import { AgentAvatar } from '../AgentAvatar.js';
-import { ActivityDot } from './ActivityDot.js';
+import { LiveMark } from './ActivityDot.js';
 import { EventLine } from './EventLine.js';
 import { MessageFiles } from './ChatFiles.js';
 import { PartView, type Answer } from './ChatParts.js';
@@ -132,28 +132,6 @@ function ReplyFooter({ text, took }: { text: string; took: number | null }): Rea
   );
 }
 
-const TICK_MS = 1000;
-
-function useElapsed(since: number | null): number | null {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (since === null) return undefined;
-    const timer = setInterval(() => { setNow(Date.now()); }, TICK_MS);
-    return () => { clearInterval(timer); };
-  }, [since]);
-  return since === null ? null : Math.max(0, now - since);
-}
-
-export function LiveMark({ since }: { since: number | null }): ReactNode {
-  const elapsed = useElapsed(since);
-  return (
-    <Row align="center" gap={8}>
-      <ActivityDot activity="working" />
-      {elapsed === null ? null : <Text size="xs" color="secondary">{tookWords(elapsed)}</Text>}
-    </Row>
-  );
-}
-
 interface ReplyProps {
   agent: AgentFace;
   at?: number;
@@ -168,6 +146,13 @@ interface ReplyProps {
   onAnswer: Answer;
 }
 
+const CARD_LEAD = 6;
+
+const leadsWithCard = (parts: readonly ChatPart[]): boolean => {
+  const first = parts.find((part) => part.type !== 'text' || part.text.trim() !== '');
+  return first !== undefined && first.type !== 'text';
+};
+
 export function AgentReply({ agent, at, since = null, parts, live, settled, state, error, note, footer, onAnswer }: ReplyProps): ReactNode {
   const [hovered, hover] = useHover();
   return (
@@ -179,7 +164,7 @@ export function AgentReply({ agent, at, since = null, parts, live, settled, stat
             <Text size="sm" fontWeight="semibold">{agent.name}</Text>
             {at === undefined ? null : <Text size="3xs" color="secondary">{timeOf(at)}</Text>}
           </Row>
-          <Column gap={12}>
+          <Column gap={12} padding={{ top: leadsWithCard(parts) ? CARD_LEAD : 0 }}>
             {parts.map((part, index) => (
               <PartView key={`${part.type}-${String(index)}`} part={part} live={live} settled={settled} onAnswer={onAnswer} />
             ))}

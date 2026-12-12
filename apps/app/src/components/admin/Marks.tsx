@@ -4,10 +4,9 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette, type KitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { AgentAvatar } from '../AgentAvatar.js';
-import { Icon, type IconName } from '../Icon.js';
 import { markRadius, OrgPicture } from '../ui/OrgMark.js';
 import { SkeletonBlock, SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
-import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
+import { AVATAR_SIZE } from '../ui/sizes.js';
 import type { AgentState } from '../../lib/admin-agents.js';
 import type { UserState } from '../../lib/admin-people.js';
 import { SHRINK } from '../../lib/style.js';
@@ -83,13 +82,4 @@ export function UserMark({ name, picture, size = AVATAR_SIZE.row }: { name: stri
 export function OrganizationMark({ name, avatar, size = AVATAR_SIZE.row }: { name: string; avatar: string | null; size?: number }): ReactNode {
   if (avatar !== null) return <OrgPicture src={avatar} size={size} />;
   return <LetterMark name={name} size={size} />;
-}
-
-export function IconMark({ icon }: { icon: IconName }): ReactNode {
-  const palette = useKitPalette();
-  return (
-    <Row width={AVATAR_SIZE.pane} height={AVATAR_SIZE.pane} align="center" justify="center">
-      <Icon name={icon} size={ICON_SIZE.lg} color={palette.text} />
-    </Row>
-  );
 }
