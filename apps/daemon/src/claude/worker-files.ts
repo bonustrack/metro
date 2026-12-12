@@ -2,7 +2,8 @@ import { join } from 'node:path';
 import { WORKER_ID_RE, type ChatPart } from '@metro-labs/core/chat';
 import { workerParts } from '@metro-labs/core/chat-worker';
 import { existsSync, readdirNames, readRange, statSync } from '../agent-user/agent-fs.js';
-import { claudeDir, parseLines, PROJECT_RE, SESSION_RE } from './files.js';
+import { parseLines } from '@metro-labs/core/transcript';
+import { claudeDir, PROJECT_RE, SESSION_RE } from './files.js';
 
 const WORKER_BYTES = 2_000_000;
 
