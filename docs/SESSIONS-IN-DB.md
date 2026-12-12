@@ -73,8 +73,8 @@ organization's server, and the tables move with the organization's data.
   `(agent, path)`.
 - `session_chunks`: `session` (cascades), `seq`, `start`, `bytes`, `sha256` (of the plain bytes,
   computed by api.metro.box when it receives them), `body` (gzip then sealed, `metro-session/v1`,
-  the additional data naming the owner, the row and `seq`, so a chunk copied elsewhere does not
-  open), `at`. Primary key `(session, seq)`. Chunks have a fixed size (256 KiB in the code, at most
+  the additional data naming the agent, the row and `seq`, so a chunk copied elsewhere does not
+  open and a move to another organization needs no new seal), `at`. Primary key `(session, seq)`. Chunks have a fixed size (256 KiB in the code, at most
   1 MiB in the table): the last one is replaced as the file grows, and a chunk whose bytes changed
   is replaced in place.
 - `agent_ledgers`: one row per agent, the runner's ledger (sealed), so `agent-session.json` is no
@@ -82,8 +82,15 @@ organization's server, and the tables move with the organization's data.
 - `chats.session`: the Claude Code session a chat resumes, so `chat-sessions.json` is no longer the
   source.
 - Every table cascades from `agents` and `organizations`, so deleting an agent or an organization
-  deletes its sessions (the delete dialog says so). Moving an agent to another organization
-  reseals its chunks with the new owner, as `memory/move.ts` does for memory.
+  deletes its sessions (the delete dialog says so).
+- **Deleting a chat deletes its sessions**: their chunks go and the rows keep a tombstone, in the
+  chat's own delete transaction, so a box that still has the file removes it instead of saving it
+  again.
+- **Moving an agent to another organization** (decided while building step 2, 2026-12-12, to match
+  what a move already does): its chat sessions go with its chats, which a move deletes; its other
+  sessions and its ledger go with it, like its memory and its history, by changing `owner` only.
+- **Limits**: 1 GiB a file, 16 GiB and 50,000 files an agent; a file past a limit is refused with
+  its reason, the others in the same request are kept.
 
 ### Saving as Claude Code writes
 
