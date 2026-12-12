@@ -74,6 +74,9 @@ test('0056 keeps sessions, their chunks and the runner ledger, and a chat names 
     expect(await refused(client, 'INSERT INTO session_chunks (session, seq, start, bytes, sha256, body, at) VALUES ($1, 2, 0, $2, $3, $4, 1)', [MAIN, MEGA + 1, 'hash', 'v1.sealed'])).toBe(true);
     expect(await refused(client, 'INSERT INTO session_chunks (session, seq, start, bytes, sha256, body, at) VALUES ($1, 2, 0, 0, $2, $3, 1)', [MAIN, 'hash', 'v1.sealed'])).toBe(true);
     expect(await refused(client, 'INSERT INTO session_chunks (session, seq, start, bytes, sha256, body, at) VALUES ($1, 0, 0, 1, $2, $3, 1)', [MAIN, 'hash', 'v1.sealed'])).toBe(true);
+    expect(await refused(client, 'INSERT INTO session_chunks (session, seq, start, bytes, sha256, body, at) VALUES ($1, -1, 0, 1, $2, $3, 1)', [MAIN, 'hash', 'v1.sealed'])).toBe(true);
+    expect(await refused(client, 'INSERT INTO session_chunks (session, seq, start, bytes, sha256, body, at) VALUES ($1, 3, -1, 1, $2, $3, 1)', [MAIN, 'hash', 'v1.sealed'])).toBe(true);
+    expect(await refused(client, 'INSERT INTO session_chunks (session, seq, start, bytes, sha256, body, at) VALUES ($1, 0, 0, 1, $2, $3, 1)', ['nosuchrow01', 'hash', 'v1.sealed'])).toBe(true);
 
     await client.query("INSERT INTO agent_ledgers (agent, owner, ledger, updated_at) VALUES ($1, $2, 'v1.ledger', 1)", [AGENT, ORG]);
     expect(await refused(client, "INSERT INTO agent_ledgers (agent, owner, ledger, updated_at) VALUES ($1, $2, 'v1.ledger', 2)", [AGENT, ORG])).toBe(true);

@@ -93,7 +93,7 @@ async function contentRows(db: Database, { org, tag, agent }: Owner): Promise<vo
   await db.insert(s.chatPins).values({ chat, userId: SHARED, pinnedAt: AT });
   await db.insert(s.chatMessages).values({ id: `msg${tag}01`, chat, seq: 1, role: 'user', author: SHARED, body: 'v1.sealed', at: AT });
   await db.insert(s.chatReads).values({ chat, userId: SHARED, seenSeq: 1 });
-  const session = `sess${tag}01`.slice(0, 11);
+  const session = `sess${tag}01`;
   await db.execute(sql`INSERT INTO agent_sessions (id, owner, agent, session, kind, chat, path, size, created_at, updated_at) VALUES (${session}, ${org}, ${agent}, ${`s-${tag}`}, 'chat', ${chat}, ${`s-${tag}.jsonl`}, 1, ${AT}, ${AT})`);
   await db.execute(sql`INSERT INTO session_chunks (session, seq, start, bytes, sha256, body, at) VALUES (${session}, 0, 0, 1, ${`sha${tag}`}, 'v1.sealed', ${AT})`);
   await db.execute(sql`INSERT INTO agent_ledgers (agent, owner, ledger, updated_at) VALUES (${agent}, ${org}, 'v1.sealed', ${AT})`);
