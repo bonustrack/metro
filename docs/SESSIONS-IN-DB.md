@@ -159,7 +159,14 @@ fetches them signed), not from the project folder, since the folder holds only w
    chat, cascades, the organization deletion list, the move.
 3. **Box release, part 1: save everything, remove nothing.** The watcher, the first upload, the
    ledger and the chat map sent to Metro. Files stay on the box. Checked on Tony first: every file's
-   size and chunk hashes in Metro against the folder.
+   size and chunk hashes in Metro against the folder. Saving is switched on per agent on
+   api.metro.box (`METRO_SESSIONS_AGENTS`, unset means none, `*` every agent), so the release can
+   reach every box while only Tony saves, and one change stops every box if Postgres grows too fast.
+   The box's watcher (`apps/daemon/src/sessions/`) lists the agent's project folder as the agent
+   every 5 seconds (2 while it sends), compares what changed with the hashes Metro holds and with
+   its own last read, and sends at most 4 MiB a request; the runner's ledger is read the same way
+   and sent when its text changes; a chat's new session goes to `chats.session` when the chat
+   starts it.
 4. **The page reads Metro**: Sessions, Transcript, chat tool calls, worker views, export and import,
    from api.metro.box, so nothing on the page needs a box's files any more.
 5. **Box release, part 2: nothing stays.** Fetch before a run, remove after it, remove the files
