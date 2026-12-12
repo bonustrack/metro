@@ -33,13 +33,19 @@ interface Seen {
 }
 
 let server: ReturnType<typeof Bun.serve> | null = null;
+const realFetch = globalThis.fetch;
+const gates: { open: boolean }[] = [];
 
 afterEach(async () => {
+  for (const gate of gates.splice(0)) gate.open = false;
   await server?.stop(true);
   server = null;
 });
 
-function receiver(answer: (n: number) => number, delayMs = 15): { url: string; seen: Seen[]; most: () => number } {
+function receiver(answer: (n: number) => number, delayMs = 15): { url: string; seen: Seen[]; most: () => number; fetch: typeof fetch } {
+  const gate = { open: true };
+  gates.push(gate);
+  const gated = (input: string | URL | Request, init?: RequestInit): Promise<Response> => (gate.open ? realFetch(input, init) : new Promise<Response>(() => undefined));
   const seen: Seen[] = [];
   let open = 0;
   let most = 0;
@@ -55,7 +61,7 @@ function receiver(answer: (n: number) => number, delayMs = 15): { url: string; s
       return new Response('ok', { status: answer(seen.length) });
     },
   });
-  return { url: `http://127.0.0.1:${String(server.port)}/webhook/pat`, seen, most: () => most };
+  return { url: `http://127.0.0.1:${String(server.port)}/webhook/pat`, seen, most: () => most, fetch: gated as typeof fetch };
 }
 
 const instantSleep = (pauses: number[]) => (ms: number): Promise<void> => {
@@ -67,7 +73,7 @@ describe('forwarding Telegram updates to the owner webhook', () => {
   test('each update arrives unchanged, with the Telegram webhook headers, in order, one request at a time', async () => {
     const rx = receiver(() => 200);
     const notes: string[] = [];
-    const forwarder = new UpdateForwarder('tgPat000001', { url: rx.url, secret: SECRET }, { note: (line) => notes.push(line) });
+    const forwarder = new UpdateForwarder('tgPat000001', { url: rx.url, secret: SECRET }, { fetch: rx.fetch, note: (line) => notes.push(line) });
     const updates = [1, 2, 3, 4, 5].map((n) => update(n));
     for (const u of updates) forwarder.push(u);
     await until(() => rx.seen.length === updates.length);
@@ -86,7 +92,7 @@ describe('forwarding Telegram updates to the owner webhook', () => {
     const rx = receiver((n) => (n <= 3 ? 502 : 200), 1);
     const pauses: number[] = [];
     const notes: string[] = [];
-    const forwarder = new UpdateForwarder('tgPat000001', { url: rx.url, secret: SECRET }, { sleep: instantSleep(pauses), note: (line) => notes.push(line) });
+    const forwarder = new UpdateForwarder('tgPat000001', { url: rx.url, secret: SECRET }, { fetch: rx.fetch, sleep: instantSleep(pauses), note: (line) => notes.push(line) });
     forwarder.push(update(1));
     forwarder.push(update(2));
     await until(() => rx.seen.length === 5);
