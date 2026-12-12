@@ -114,11 +114,12 @@ function PhonePage({ selection, dock, fill = false, children }: { selection: Sel
 }
 
 function PhonePane({ selection, onLock, list }: Pick<AppShellProps, 'selection' | 'onLock' | 'list'>): ReactNode {
+  const palette = useKitPalette();
   const insets = useSafeAreaInsets();
   const menu = selection.kind === 'menu';
   useDocumentTitle(menu ? 'Settings' : 'Chats');
   return (
-    <Column weight={1} padding={{ top: insets.top, bottom: insets.bottom }} style={FULL_PANE}>
+    <Column weight={1} padding={{ top: insets.top, bottom: insets.bottom }} background={sidebarColor(palette)} style={FULL_PANE}>
       <Column weight={1} minHeight={0}>
         {menu ? <SettingsPane section={null} admin={false} /> : list}
       </Column>

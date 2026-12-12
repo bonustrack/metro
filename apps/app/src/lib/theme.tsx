@@ -46,7 +46,7 @@ function blend(top: string, bottom: string, alpha: number): string {
 
 export const selectedColor = (palette: KitPalette): string => blend(palette.link, palette.bg, SELECTED_ALPHA);
 
-const SIDEBAR_ALPHA = 0.5;
+const SIDEBAR_ALPHA = 0.25;
 
 export const sidebarColor = (palette: KitPalette): string => blend(palette.border, palette.bg, SIDEBAR_ALPHA);
 
