@@ -60,44 +60,46 @@ organization's server, and the tables move with the organization's data.
 
 ## How it works
 
-### Tables (one migration, shipped alone)
+### Tables (one migration, shipped alone: `0056_agent_sessions`)
 
-- `agent_sessions`: `id` (11 characters), `owner` (cascades with the organization), `agent`
-  (cascades with the agent), `session` (Claude Code's id), `kind` (`main`, `chat`, `worker`,
-  `other`), `chat` (a chat id or null, no foreign key), `parent` (the row of a worker's session, or
-  null), `path` (the file's path under the project folder, for example
-  `<id>/subagents/agent-<id>.jsonl` or `<id>/tool-results/<name>`), `generation` (bumped when the
-  file was rewritten before the last saved byte), `size` (bytes saved), `sha256` (of the whole file
-  as saved), `tail_hash` (SHA-256 of the last 64 KiB saved), `compact_at` (the offset of the last
-  compact boundary seen, or null), `title` (sealed, the first prompt, for the list), `created_at`,
-  `updated_at`, `deleted_at` (a tombstone: a deleted session is never uploaded again). Unique on
+- `agent_sessions`, one row per file: `id` (11 characters), `owner` (cascades with the
+  organization), `agent` (cascades with the agent), `session` (Claude Code's id), `kind` (`main`,
+  `chat`, `other` for a transcript; `worker` and `file` for what sits in a session's folder, which
+  always have a `parent`), `chat` (a chat id or null, no foreign key), `parent` (the session's row,
+  cascading), `path` (under the project folder, for example `<id>/subagents/agent-<id>.jsonl` or
+  `<id>/tool-results/<name>`), `size` (bytes saved), `compact_at` (the offset of the last compact
+  boundary seen, or null), `title` (sealed, the first prompt, for the list), `created_at`,
+  `updated_at`, `deleted_at` (a tombstone: a deleted file is never uploaded again). Unique on
   `(agent, path)`.
-- `session_chunks`: `session` (cascades), `generation`, `seq`, `offset`, `bytes` (plain length),
-  `body` (gzip then sealed, `metro-session/v1`, the additional data naming the owner, the row, the
-  generation and `seq`, so a chunk copied elsewhere does not open), `at`. Primary key
-  `(session, generation, seq)`. A chunk holds at most 1 MiB of the file.
-- `agent_session_state`: one row per agent: the runner's ledger (sealed) and the chat to session
-  map (sealed), so neither `agent-session.json` nor `chat-sessions.json` is the source any more.
-- Both cascade from `agents` and `organizations`, so deleting an agent or an organization deletes
-  its sessions (the delete dialog says so). Moving an agent to another organization reseals its
-  chunks with the new owner, as `memory/move.ts` does for memory.
+- `session_chunks`: `session` (cascades), `seq`, `start`, `bytes`, `sha256` (of the plain bytes,
+  computed by api.metro.box when it receives them), `body` (gzip then sealed, `metro-session/v1`,
+  the additional data naming the owner, the row and `seq`, so a chunk copied elsewhere does not
+  open), `at`. Primary key `(session, seq)`. Chunks have a fixed size (256 KiB in the code, at most
+  1 MiB in the table): the last one is replaced as the file grows, and a chunk whose bytes changed
+  is replaced in place.
+- `agent_ledgers`: one row per agent, the runner's ledger (sealed), so `agent-session.json` is no
+  longer the source.
+- `chats.session`: the Claude Code session a chat resumes, so `chat-sessions.json` is no longer the
+  source.
+- Every table cascades from `agents` and `organizations`, so deleting an agent or an organization
+  deletes its sessions (the delete dialog says so). Moving an agent to another organization
+  reseals its chunks with the new owner, as `memory/move.ts` does for memory.
 
 ### Saving as Claude Code writes
 
 - **The daemon watches the project folder** (`sessions/mirror.ts`): it lists the folder as the agent
   (one `find -printf`: names, sizes, times) every 2 seconds while a session runs and every 30
   seconds otherwise, and for each file that grew it reads the new bytes as the agent (`readRange`)
-  and sends them. A file smaller than its saved size, or whose saved tail no longer hashes the same,
-  starts a new generation and is sent again from byte 0; the old generation is deleted once the new
-  one is complete.
+  and sends them. A file that shrank, or whose saved last chunk no longer hashes the same, is
+  compared chunk by chunk with Metro's hashes, and only the chunks that differ are sent again.
 - **One signed request carries many chunks**: `POST /api/agents/sessions/chunks` (`MetroAgent`), up
-  to 4 MiB of body. A chunk already saved (same row, generation and `seq`) is a no-op, so a retry or
+  to 4 MiB of body. A chunk already saved with the same bytes (same row, `seq` and hash) is a no-op, so a retry or
   a replay changes nothing. The pace stays inside the agent's 600 signed requests per 5 minutes,
   which the approval relay and the inbox share; step 2 checks whether this route needs its own
   budget.
 - **The runner and chats tell Metro which session they use**: the runner hands its ledger to the
-  daemon when it changes, and the chat map is written to `agent_session_state` instead of
-  `chat-sessions.json`. The daemon relays both, signed.
+  daemon when it changes (`agent_ledgers`), and a chat's session is written to `chats.session`
+  instead of `chat-sessions.json`. The daemon relays both, signed.
 - **Nothing logs a transcript's text**, a chunk's content or a title; only ids, sizes and counts.
 
 ### A session's file lives only while it runs
@@ -110,11 +112,11 @@ organization's server, and the tables move with the organization's data.
   A session Metro does not have starts fresh, as today when the file is gone. Metro unreachable
   means wait and try again, never start fresh: the agent cannot run without Metro anyway.
 - **After a run**: when `metro agent` or a `metro chat` process has exited, the daemon saves what is
-  left, checks that Metro's `size` and `sha256` match the file on disk, and only then removes the
-  file as the agent. A mismatch keeps the file and sends it again; the file is never removed before
+  left, checks Metro's `size` and every chunk's `sha256` against the file on disk, and only then
+  removes the file as the agent. A mismatch keeps the file and sends it again; the file is never removed before
   Metro holds the same bytes.
 - **What was on the box before**: the first run of the release uploads every file already in the
-  project folder (Tony's 0.4 GB), newest first, then removes each one whose `size` and `sha256` Metro
+  project folder (Tony's 0.4 GB), newest first, then removes each one whose size and chunk hashes Metro
   confirms, unless it is running. The log says how many files and bytes, never a name or a line.
 - **A file Metro does not know** (made while the box could not reach Metro) is uploaded before
   anything else, never dropped; a session Metro has tombstoned is removed from disk.
@@ -141,20 +143,20 @@ fetches them signed), not from the project folder, since the folder holds only w
 
 ## Steps
 
-1. **Migration alone** (api deploy): the three tables, journal `when` above the last one, the
-   organization deletion list. No code names them yet.
+1. **Migration alone** (api deploy): `0056_agent_sessions`, the three tables and `chats.session`.
+   No code names them yet; step 2 adds them to the schema and the organization deletion list.
 2. **api.metro.box routes**: the signed chunk upload, the signed fetch (whole file or from an
    offset), the signed state read and write, the page's list, transcript, tool call, worker and
    delete routes with the readers rule. Tests on PGlite with the real migrations: sealing and its
-   additional data, idempotent chunks, generations, the whole-file hash, tombstones, readers per
+   additional data, idempotent chunks, replaced chunks and their hashes, tombstones, readers per
    chat, cascades, the organization deletion list, the move.
 3. **Box release, part 1: save everything, remove nothing.** The watcher, the first upload, the
    ledger and the chat map sent to Metro. Files stay on the box. Checked on Tony first: every file's
-   size and hash in Metro against the folder.
+   size and chunk hashes in Metro against the folder.
 4. **The page reads Metro**: Sessions, Transcript, chat tool calls, worker views, export and import,
    from api.metro.box, so nothing on the page needs a box's files any more.
 5. **Box release, part 2: nothing stays.** Fetch before a run, remove after it, remove the files
-   saved in step 3 once their hash matches, the ledger and the chat map read from Metro, the memory
+   saved in step 3 once their hashes match, the ledger and the chat map read from Metro, the memory
    routine reading Metro, the compact boundary resume and Claude Code's other folders checked.
    Checked on Tony first, then every box.
 6. **Cleanup** once every box runs step 5: the box's session routes, `chat-sessions.json`,
@@ -167,8 +169,8 @@ fetches them signed), not from the project folder, since the folder holds only w
   gzipped, and nothing is deleted by time. Watch it in PlanetScale after step 3.
 - **The runner's ledger holds unanswered inputs** (people's messages not yet consumed): sealed like
   chat messages; check the size cap (200 rows today).
-- **Rewrite storms**: a whole-file rewrite of a 50 MiB file sends 50 MiB again. Rare (tombstone
-  removal); watch the counts in step 3.
+- **Rewrite storms**: a whole-file rewrite sends again every chunk after the first changed byte,
+  up to 50 MiB. Rare (tombstone removal); watch the counts in step 3.
 - **A crash between two saves** loses at most the last 2 seconds a running session wrote.
 - **Later, from `docs/HOSTED-SESSIONS.md`**: the tables move into each organization's own database,
   a session may belong to a chat with no agent, and the host manager on the organization's server
