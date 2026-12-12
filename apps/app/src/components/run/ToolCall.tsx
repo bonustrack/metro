@@ -5,6 +5,9 @@ import { Badge } from '@stage-labs/kit/react-native/badge';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { fetchToolCall, type ToolCall } from '@metro-labs/client/api/claude';
+import { fetchSessionToolCall } from '@metro-labs/client/api/agent-sessions';
+import { HttpError } from '@metro-labs/client/api/client';
+import { useAgentSessions } from '../../lib/session-source.js';
 import { useBoxQuery } from '../../lib/queries.js';
 import { shapeColor } from '../../lib/theme.js';
 import { ErrorState } from '../ui/ErrorState.js';
@@ -52,8 +55,21 @@ function CallSkeleton(): ReactNode {
   </Skeleton>;
 }
 
+const missingAsNull = (err: unknown): null => {
+  if (err instanceof HttpError && err.status === 404) return null;
+  throw err;
+};
+
+function readCall(agent: string | null, session: string, toolUse: string): Promise<ToolCall | null> {
+  if (agent === null) return fetchToolCall(session, toolUse);
+  return fetchSessionToolCall(agent, session, toolUse).catch(missingAsNull);
+}
+
 export function ToolCallDetails({ session, toolUse }: { session: string; toolUse: string }): ReactNode {
-  const query = useBoxQuery(['tool-call', session, toolUse], () => fetchToolCall(session, toolUse), {
+  const { agent, source } = useAgentSessions();
+  const metro = source === 'metro' ? agent : null;
+  const query = useBoxQuery(['tool-call', metro === null ? 'box' : 'metro', session, toolUse], () => readCall(metro, session, toolUse), {
+    enabled: source !== 'pending',
     refetchInterval: (state) => (state.state.data !== undefined && state.state.data !== null && state.state.data.result === null ? WAIT_MS : false),
   });
   if (query.isPending) return <CallSkeleton />;
