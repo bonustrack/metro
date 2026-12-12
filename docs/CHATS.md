@@ -569,7 +569,10 @@ in one reply; that batching is gone for boxes with the live session.
 - A **Chats** section in the rail (first, above Agents) and a tab on the phone. The list pane shows
   Pinned then Recent (14 px capitals; the pinned chats are dragged into the person's own order like
   Stage's pins, `PinDrag.tsx` with the kit's `SortableList`, saved at once in the list and then on
-  api.metro.box, read again if saving fails; a long press opens the chat's menu), each chat one line like Stage's and claude.ai's: the title, the
+  api.metro.box, read again if saving fails; with the mouse a row moves after 6 px, on a touch screen
+  after a 250 ms hold, and a hold without moving opens the chat's menu; on the web the browser's own
+  dragging of a link is switched off, `stopLinkDrag` in `lib/link-drag.ts`, since every chat row is a
+  link and the browser's link drag took the gesture), each chat one line like Stage's and claude.ai's: the title, the
   working or unread dot, and the time (`listTime`: the hour today, the weekday this week, else the
   date), 42 px rows, no picture; the organization's own address `#/<org>` is a new chat (the list on a phone),
   so switching organizations lands there (`#/<org>/chat`, the address before 2026-11-27, still

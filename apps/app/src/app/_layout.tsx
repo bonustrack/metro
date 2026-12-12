@@ -12,6 +12,7 @@ import calibreSemibold from '../../assets/fonts/Calibre-Semibold-Custom.ttf';
 import { ThemeProvider } from '../lib/theme.js';
 import { Screen } from '../components/Screen.js';
 import { prepareLocation } from '../lib/location.js';
+import { stopLinkDrag } from '../lib/link-drag.js';
 import { prepareStorage } from '../lib/storage.js';
 import { logError } from '../lib/log.js';
 import { checkDevClient } from '../lib/dev-client.js';
@@ -21,6 +22,7 @@ const FONTS = { 'Calibre-Medium': calibreMedium, 'Calibre-Semibold': calibreSemi
 const styles = StyleSheet.create({ fill: { flex: 1 } });
 
 prepareLocation();
+stopLinkDrag();
 preventAutoHideAsync().catch(logError('splash'));
 
 function SchemeStatusBar(): ReactNode {
