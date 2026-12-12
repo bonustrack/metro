@@ -3,7 +3,7 @@ import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-h
 import type { KeySource } from '@metro-labs/http/user-token';
 import { callerOf } from '../server-route.js';
 import { createChat, listChats, readChat, type Caller, type ChatsDeps } from './read.js';
-import { changeChat, pinChat, postMessage, removeChat, retryTicket, watchTicket } from './write.js';
+import { changeChat, orderPinnedChats, pinChat, postMessage, removeChat, retryTicket, watchTicket } from './write.js';
 
 const BODY_MAX = 128 * 1024;
 const ID = '([A-Za-z0-9_-]{11})';
@@ -36,6 +36,10 @@ const ROUTES: Route[] = [
       PATCH: async (deps, caller, [id = ''], req) => changeChat(deps, caller, id, await body(req)),
       DELETE: (deps, caller, [id = '']) => removeChat(deps, caller, id),
     },
+  },
+  {
+    path: /^\/api\/chats\/pins$/,
+    methods: { PUT: async (deps, caller, _p, req) => orderPinnedChats(deps, caller, await body(req)) },
   },
   {
     path: new RegExp(`^/api/chats/${ID}/pin$`),

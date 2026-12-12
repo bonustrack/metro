@@ -120,6 +120,7 @@ export const chatPins = pgTable(
     userId: text('user_id').notNull(),
     chat: text('chat').notNull().references(() => chats.id, { onDelete: 'cascade' }),
     pinnedAt: bigint('pinned_at', { mode: 'number' }).notNull(),
+    position: integer('position'),
   },
   (t) => [primaryKey({ columns: [t.userId, t.chat] }), index('chat_pins_chat_idx').on(t.chat)],
 );

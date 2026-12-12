@@ -64,6 +64,14 @@ export const refreshChat = (client: QueryClient, id: string): Promise<void> => c
 
 export const refreshChats = (client: QueryClient): Promise<void> => client.invalidateQueries({ queryKey: chatsKey() });
 
+export function withPinOrder(list: readonly Chat[], order: readonly string[]): Chat[] {
+  const rank = new Map(order.map((id, index) => [id, index]));
+  const pinned = list.filter((chat) => chat.pinned).sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length));
+  return [...pinned, ...list.filter((chat) => !chat.pinned)];
+}
+
+export const movePinned = (client: QueryClient, order: readonly string[]): Promise<void> => rewrite<Chat[]>(client, chatsKey(), (list) => withPinOrder(list, order));
+
 export async function showSent(client: QueryClient, id: string, message: ChatMessage): Promise<void> {
   await addMessage(client, id, message);
   refreshChat(client, id).catch(logError('chat refresh'));

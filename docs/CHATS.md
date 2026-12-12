@@ -32,7 +32,10 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
 
 - `chats` (owner, agent, `created_by`, sealed `title`, `shared` `private` or `organization`,
   `created_at`, `updated_at`), `chat_members` (who was added), `chat_pins` (one row per person and
-  chat: a pin is personal), `chat_messages` (`seq`, `role` `user` or `assistant`, `author` for a
+  chat: a pin is personal; `position`, `0057_chat_pin_order`, 2026-12-12: the person's own order of
+  their pinned chats, lowest first, null before they ever reorder, when activity orders them; a new
+  pin takes the place above the first, and `PUT /api/chats/pins {chats}` sets 0, 1, 2… in the order
+  given, only on that person's own pins, 200 ids at most, no repeats), `chat_messages` (`seq`, `role` `user` or `assistant`, `author` for a
   user message, `reply_to` for a reply, sealed `body`, `at`; one reply per message; `answered_by`,
   migration `0041_chat_answered_by`, the reply that answers a user message, see Reply now, post later);
   an assistant message with no `reply_to` is a post the agent made by itself (`0043_chat_posts`); an
@@ -564,7 +567,9 @@ in one reply; that batching is gone for boxes with the live session.
 ## The page (`apps/app/src/components/discussions/`)
 
 - A **Chats** section in the rail (first, above Agents) and a tab on the phone. The list pane shows
-  Pinned then Recent (14 px capitals), each chat one line like Stage's and claude.ai's: the title, the
+  Pinned then Recent (14 px capitals; the pinned chats are dragged into the person's own order like
+  Stage's pins, `PinDrag.tsx` with the kit's `SortableList`, saved at once in the list and then on
+  api.metro.box, read again if saving fails; a long press opens the chat's menu), each chat one line like Stage's and claude.ai's: the title, the
   working or unread dot, and the time (`listTime`: the hour today, the weekday this week, else the
   date), 42 px rows, no picture; the organization's own address `#/<org>` is a new chat (the list on a phone),
   so switching organizations lands there (`#/<org>/chat`, the address before 2026-11-27, still

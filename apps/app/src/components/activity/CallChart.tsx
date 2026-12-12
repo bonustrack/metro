@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import { G, Line, Path, Rect, Svg, Text as SvgText } from 'react-native-svg';
+import { Circle, G, Line, Path, Rect, Svg, Text as SvgText } from 'react-native-svg';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
@@ -15,9 +15,9 @@ const PLOT = 104;
 const AXIS = 26;
 const HEIGHT = PLOT + AXIS;
 const TOP = 8;
-const BAR_MAX = 24;
-const GAP = 2;
-const RADIUS = 4;
+const LINE = 2;
+const DOT = 3.5;
+const DOT_RING = 1.5;
 const LABEL = FONT_SIZE['3xs'];
 const CHAR_EM = 0.6;
 const TICK_PAD = 8;
@@ -54,7 +54,6 @@ interface Geometry {
   left: number;
   right: number;
   band: number;
-  bar: number;
   ticks: number[];
   y: (value: number) => number;
 }
@@ -68,33 +67,30 @@ interface TipRow {
 
 const textWidth = (text: string): number => text.length * LABEL * CHAR_EM;
 
-function geometryOf(width: number, totals: number[], units: ChartUnits): Geometry {
-  const ticks = niceTicks(Math.max(0, ...totals));
+function geometryOf(width: number, count: number, peak: number, units: ChartUnits): Geometry {
+  const ticks = niceTicks(Math.max(0, peak));
   const top = ticks.at(-1) ?? 1;
   const left = Math.ceil(Math.max(...ticks.map((tick) => textWidth(units.value(tick))))) + TICK_PAD;
-  const band = (width - left) / Math.max(1, totals.length);
-  return { left, right: width, band, bar: Math.max(1, Math.min(BAR_MAX, band - GAP)), ticks, y: (value) => TOP + (PLOT - TOP) * (1 - value / top) };
+  const band = (width - left) / Math.max(1, count);
+  return { left, right: width, band, ticks, y: (value) => TOP + (PLOT - TOP) * (1 - value / top) };
 }
 
-function barPath(x: number, top: number, width: number, height: number, round: boolean): string {
-  const r = round ? Math.min(RADIUS, width / 2, height) : 0;
-  const bottom = top + height;
-  if (r <= 0) return `M${String(x)},${String(bottom)}V${String(top)}H${String(x + width)}V${String(bottom)}Z`;
-  return `M${String(x)},${String(bottom)}V${String(top + r)}A${String(r)},${String(r)} 0 0 1 ${String(x + r)},${String(top)}H${String(x + width - r)}A${String(r)},${String(r)} 0 0 1 ${String(x + width)},${String(top + r)}V${String(bottom)}Z`;
-}
+const xOf = (geometry: Geometry, index: number): number => geometry.left + (index + 0.5) * geometry.band;
 
-function Bars({ series, index, geometry }: { series: StackSeries[]; index: number; geometry: Geometry }): ReactNode {
-  const painted = series.flatMap((one) => ((one.values[index] ?? 0) > 0 ? [one] : []));
-  const x = geometry.left + index * geometry.band + (geometry.band - geometry.bar) / 2;
-  let below = 0;
-  return painted.map((one, at) => {
-    const value = one.values[index] ?? 0;
-    const bottom = geometry.y(below);
-    below += value;
-    const top = geometry.y(below);
-    const lift = at > 0 && bottom - top > GAP ? GAP : 0;
-    return <Path key={one.key} d={barPath(x, top, geometry.bar, Math.max(1, bottom - top - lift), at === painted.length - 1)} fill={one.color} />;
-  });
+const linePath = (values: readonly number[], count: number, geometry: Geometry): string =>
+  Array.from({ length: count }, (_, index) => `${index === 0 ? 'M' : 'L'}${String(xOf(geometry, index))},${String(geometry.y(values[index] ?? 0))}`).join('');
+
+const drawn = (series: StackSeries[]): StackSeries[] => series.filter((one) => one.values.some((value) => value > 0));
+
+function Lines({ series, count, geometry, active }: { series: StackSeries[]; count: number; geometry: Geometry; active: number | null }): ReactNode {
+  const palette = useKitPalette();
+  const dot = active ?? (count === 1 ? 0 : null);
+  return drawn(series).map((one) => (
+    <G key={one.key}>
+      {count > 1 ? <Path d={linePath(one.values, count, geometry)} stroke={one.color} strokeWidth={LINE} strokeLinejoin="round" strokeLinecap="round" fill="none" /> : null}
+      {dot === null ? null : <Circle cx={xOf(geometry, dot)} cy={geometry.y(one.values[dot] ?? 0)} r={DOT} fill={one.color} stroke={palette.bg} strokeWidth={DOT_RING} />}
+    </G>
+  ));
 }
 
 function Axes({ geometry, times, range, units }: { geometry: Geometry; times: number[]; range: StatsRange; units: ChartUnits }): ReactNode {
@@ -179,7 +175,7 @@ export function CallChart({ series, times, bucketMs, range, summary, units = CAL
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState<number | null>(null);
   const totals = times.map((_, index) => series.reduce((sum, one) => sum + (one.values[index] ?? 0), 0));
-  const geometry = geometryOf(width, totals, units);
+  const geometry = geometryOf(width, times.length, Math.max(0, ...series.flatMap((one) => one.values)), units);
   const words = (index: number): string => [`${bucketWords(times[index] ?? 0, bucketMs)}: ${units.total(totals[index] ?? 0)}`, ...tipRows(series, index, units).map((row) => `${row.label} ${row.value}`)].join(', ');
   const onLayout = (e: LayoutChangeEvent): void => {
     setWidth(Math.floor(e.nativeEvent.layout.width));
@@ -191,7 +187,7 @@ export function CallChart({ series, times, bucketMs, range, summary, units = CAL
           <Svg width={width} height={HEIGHT}>
             {active === null ? null : <Rect x={geometry.left + active * geometry.band} y={TOP} width={geometry.band} height={PLOT - TOP} fill={hoverColor(palette)} />}
             <Axes geometry={geometry} times={times} range={range} units={units} />
-            {times.map((at, index) => <G key={at}><Bars series={series} index={index} geometry={geometry} /></G>)}
+            <Lines series={series} count={times.length} geometry={geometry} active={active} />
           </Svg>
           <Hits count={times.length} geometry={geometry} words={words} onActive={setActive} />
           {active === null ? null : <Tip series={series} index={active} total={totals[active] ?? 0} title={bucketWords(times[active] ?? 0, bucketMs)} geometry={geometry} units={units} />}

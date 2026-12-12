@@ -210,6 +210,19 @@ describe('who sees and changes a chat', () => {
     expect(await pinned(ALICE)).toBe(false);
   });
 
+  test('pinned chats keep the order their person gave them, and a new pin goes first', async () => {
+    const [a, b, c] = [(await start('A')).chat, (await start('B')).chat, (await start('C')).chat];
+    for (const chat of [a, b, c]) expect((await api('PUT', `/api/chats/${chat}/pin`)).status).toBe(200);
+    const order = async (): Promise<string[]> => field<{ id: string; pinned: boolean }[]>((await api('GET', '/api/chats')).body, 'chats').filter((one) => one.pinned).map((one) => one.id);
+    expect(await order()).toEqual([c, b, a]);
+    expect((await api('PUT', '/api/chats/pins', { chats: [a, c, b] })).status).toBe(200);
+    expect(await order()).toEqual([a, c, b]);
+    const d = (await start('D')).chat;
+    expect((await api('PUT', `/api/chats/${d}/pin`)).status).toBe(200);
+    expect(await order()).toEqual([d, a, c, b]);
+    for (const bad of [{ chats: [a, a] }, { chats: ['nope'] }, {}]) expect((await api('PUT', '/api/chats/pins', bad)).status).toBe(400);
+  });
+
   test('moving the agent to another organization drops its chats', async () => {
     const { chat } = await start();
     await dropAgentChats(held.db, AGENT);

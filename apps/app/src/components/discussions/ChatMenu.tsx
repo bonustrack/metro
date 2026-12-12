@@ -14,7 +14,7 @@ import { Modal, ModalText } from '../Modal.js';
 import { PeoplePicker, togglePicked } from './PeoplePicker.js';
 import { Actions } from '../ui/Actions.js';
 import { ICON_SIZE } from '../ui/sizes.js';
-import { dropChat, putChat, refreshChat } from '../../lib/chat-queries.js';
+import { dropChat, putChat, refreshChat, refreshChats } from '../../lib/chat-queries.js';
 import { logError } from '../../lib/log.js';
 import { go } from '../../lib/nav.js';
 import { queryError } from '../../lib/queries.js';
@@ -100,6 +100,7 @@ export function useChatActions(chat: Chat, current: boolean, onRename: () => voi
   const pin = (): void => {
     pinChat(chat.id, !chat.pinned)
       .then(() => putChat(client, { ...chat, pinned: !chat.pinned }))
+      .then(() => refreshChats(client))
       .catch(logError('chat pin'));
   };
   const close = (): void => { setOpen(null); };

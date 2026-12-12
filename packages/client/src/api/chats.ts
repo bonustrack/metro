@@ -148,6 +148,10 @@ export async function pinChat(id: string, pinned: boolean): Promise<void> {
   await call({ method: pinned ? 'PUT' : 'DELETE', base: `${chatsUrl()}/${id}/pin` });
 }
 
+export async function orderPinnedChats(ids: readonly string[]): Promise<void> {
+  await call({ method: 'PUT', base: `${chatsUrl()}/pins`, headers: JSON_HEADERS, body: JSON.stringify({ chats: ids }) });
+}
+
 export async function postChatMessage(id: string, text: string, files: readonly ChatFileInput[] = []): Promise<SentMessage> {
   const body = await call({ method: 'POST', base: `${chatsUrl()}/${id}/messages`, headers: JSON_HEADERS, body: JSON.stringify({ text, ...fileInputs(files) }) });
   if (!isRecord(body)) throw unexpected();

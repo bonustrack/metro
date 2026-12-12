@@ -400,6 +400,13 @@
       "when": 1797782400000,
       "tag": "0056_agent_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797868800000,
+      "tag": "0057_chat_pin_order",
+      "breakpoints": true
     }
   ]
 }

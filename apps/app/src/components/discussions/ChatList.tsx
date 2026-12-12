@@ -18,6 +18,7 @@ import { useChatActions, useRenameChat } from './ChatMenu.js';
 import { useRenameEdit } from '../ui/InlineRename.js';
 import { useHover } from '../ui/hover.js';
 import { SectionHead } from './ChatSectionHead.js';
+import { PinItem, PinList } from './PinDrag.js';
 import { useChatsQuery } from '../../lib/chat-queries.js';
 import { toggleChatSection, useCollapsedSections, type ChatSection } from '../../lib/chat-sections.js';
 import { listTime } from '../../lib/chat-words.js';
@@ -53,7 +54,7 @@ function Trailing({ chat, selected }: { chat: Chat; selected: boolean }): ReactN
   );
 }
 
-function ChatLine({ chat, selected }: { chat: Chat; selected: boolean }): ReactNode {
+function ChatLine({ chat, selected, sortable = false }: { chat: Chat; selected: boolean; sortable?: boolean }): ReactNode {
   const [menuAt, setMenuAt] = useState<ContextMenuPoint | null>(null);
   const edit = useRenameEdit();
   const rename = useRenameChat(chat);
@@ -63,10 +64,13 @@ function ChatLine({ chat, selected }: { chat: Chat; selected: boolean }): ReactN
     await rename(name).finally(() => { setSaving(null); });
   };
   const { items, dialogs } = useChatActions(chat, selected, () => { edit.set(titleOf(chat)); });
+  const row = (
+    <LineRow title={saving ?? titleOf(chat)} trailing={<Trailing chat={chat} selected={selected} />} selected={selected || menuAt !== null} href={routeHash({ kind: 'chat', id: chat.id })} onContextMenu={setMenuAt}
+      rename={save === undefined ? undefined : { edit, label: 'Rename this chat', onRename: save }} />
+  );
   return (
     <>
-      <LineRow title={saving ?? titleOf(chat)} trailing={<Trailing chat={chat} selected={selected} />} selected={selected || menuAt !== null} href={routeHash({ kind: 'chat', id: chat.id })} onContextMenu={setMenuAt}
-        rename={save === undefined ? undefined : { edit, label: 'Rename this chat', onRename: save }} />
+      {sortable ? <PinItem id={chat.id} onHold={setMenuAt}>{row}</PinItem> : row}
       {menuAt === null ? null : <PointMenu at={menuAt} items={items} onClose={() => { setMenuAt(null); }} />}
       {dialogs}
     </>
@@ -82,6 +86,13 @@ function SectionFrame({ label, children }: { label: ReactNode; children: ReactNo
   );
 }
 
+function SectionRows({ id, chats, selected, collapsed }: { id: ChatSection; chats: Chat[]; selected: string | null; collapsed: boolean }): ReactNode {
+  if (collapsed) return null;
+  const sortable = id === 'pinned' && chats.length > 1;
+  const rows = chats.map((chat) => <ChatLine key={chat.id} chat={chat} selected={chat.id === selected} sortable={sortable} />);
+  return sortable ? <PinList ids={chats.map((chat) => chat.id)}>{rows}</PinList> : rows;
+}
+
 function Section({ id, label, chats, selected }: { id: ChatSection; label: string; chats: Chat[]; selected: string | null }): ReactNode {
   const collapsed = useCollapsedSections().has(id);
   const [hovered, hover] = useHover();
@@ -90,7 +101,7 @@ function Section({ id, label, chats, selected }: { id: ChatSection; label: strin
     <View onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
       <SectionHead label={label} pinned={id === 'pinned'} collapsed={collapsed} count={chats.length} unread={chats.filter((chat) => chat.activity === 'unread').length}
         sectionHovered={hovered} onToggle={() => { toggleChatSection(id); }} />
-      {collapsed ? null : chats.map((chat) => <ChatLine key={chat.id} chat={chat} selected={chat.id === selected} />)}
+      <SectionRows id={id} chats={chats} selected={selected} collapsed={collapsed} />
     </View>
   );
 }

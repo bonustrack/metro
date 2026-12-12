@@ -12,6 +12,7 @@ import {
   pinsOf,
   replyOf,
   setMembers,
+  orderPins,
   setPinned,
   touchChat,
   updateChat,
@@ -89,6 +90,21 @@ export async function pinChat(deps: ChatsDeps, caller: Caller, rawId: string, pi
   const open = await openChat(deps, caller, rawId);
   await setPinned(deps.db(), caller.session.userId, open.row.id, pinned, deps.now());
   return { pinned };
+}
+
+const PINS_MAX = 200;
+
+function pinOrderOf(raw: unknown): string[] {
+  const list: unknown = isRecord(raw) ? raw.chats : undefined;
+  const ids = Array.isArray(list) && list.length <= PINS_MAX ? list.map(parseId) : null;
+  if (ids === null || ids.some((id) => id === null) || new Set(ids).size !== ids.length) throw new ApiError(`chats must be at most ${String(PINS_MAX)} pinned chat ids, in their new order`, 400);
+  return ids.filter((id): id is string => id !== null);
+}
+
+export async function orderPinnedChats(deps: ChatsDeps, caller: Caller, raw: unknown): Promise<{ chats: string[] }> {
+  const order = pinOrderOf(raw);
+  await orderPins(deps.db(), caller.session.userId, order);
+  return { chats: order };
 }
 
 const contextOf = async (deps: ChatsDeps, caller: Caller, open: OpenChat) => ({

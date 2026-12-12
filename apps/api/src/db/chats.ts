@@ -74,13 +74,16 @@ const memberOf = (user: string) =>
 const pinnedBy = (user: string) =>
   sql<boolean>`exists (select 1 from ${chatPins} where ${chatPins.chat} = ${chats.id} and ${chatPins.userId} = ${user})`;
 
+const pinPlace = (user: string) =>
+  sql`(select ${chatPins.position} from ${chatPins} where ${chatPins.chat} = ${chats.id} and ${chatPins.userId} = ${user}) asc nulls last`;
+
 export async function visibleChats(db: Database, owner: string, user: string): Promise<ChatRow[]> {
   return db
     .select(chatColumns)
     .from(chats)
     .innerJoin(agents, and(eq(agents.id, chats.agent), eq(agents.owner, chats.owner)))
     .where(and(eq(chats.owner, owner), or(eq(chats.createdBy, user), eq(chats.shared, 'organization'), memberOf(user))))
-    .orderBy(desc(pinnedBy(user)), desc(chats.updatedAt), asc(chats.id))
+    .orderBy(desc(pinnedBy(user)), pinPlace(user), desc(chats.updatedAt), asc(chats.id))
     .limit(CHATS_LISTED_MAX);
 }
 
@@ -113,7 +116,14 @@ export async function setPinned(db: Database, user: string, chat: string, pinned
     await db.delete(chatPins).where(and(eq(chatPins.userId, user), eq(chatPins.chat, chat)));
     return;
   }
-  await db.insert(chatPins).values({ userId: user, chat, pinnedAt: now }).onConflictDoNothing();
+  const [top] = await db.select({ first: sql<number | null>`min(${chatPins.position})` }).from(chatPins).where(eq(chatPins.userId, user));
+  await db.insert(chatPins).values({ userId: user, chat, pinnedAt: now, position: (top?.first ?? 0) - 1 }).onConflictDoNothing();
+}
+
+export async function orderPins(db: Database, user: string, order: readonly string[]): Promise<void> {
+  await db.transaction(async (tx) => {
+    for (const [position, chat] of order.entries()) await tx.update(chatPins).set({ position }).where(and(eq(chatPins.userId, user), eq(chatPins.chat, chat)));
+  });
 }
 
 export async function insertChat(db: Database, chat: ChatRow, first: MessageRow, members: readonly string[]): Promise<void> {
