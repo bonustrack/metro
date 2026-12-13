@@ -1,5 +1,5 @@
 import { APPROVAL_PROPERTY } from './approval-rules.js';
-import { FORWARD_META, MCP_CALLS_MAX, MCP_FIND_DEFAULT, MCP_FIND_MAX, MEMORY_TOOL, SESSIONS_TOOL, SKILL_ARGUMENTS_MAX, SKILL_FILE_TOOL, SKILL_TOOL, TOOL_CALL, TOOL_CALL_EXAMPLE, TOOL_SEARCH } from './mcp-server-protocol.js';
+import { FORWARD_META, MCP_CALLS_MAX, MCP_FIND_DEFAULT, MCP_FIND_MAX, MEMORY_TOOL, SESSIONS_TOOL, SKILL_ARGUMENTS_MAX, SKILL_FILE_TOOL, SKILL_SAVE_TEXT_MAX, SKILL_SAVE_TOOL, SKILL_TOOL, TOOL_CALL, TOOL_CALL_EXAMPLE, TOOL_SEARCH } from './mcp-server-protocol.js';
 
 export interface McpServerTool {
   name: string;
@@ -200,6 +200,7 @@ const SKILL_WORDS = {
     none: 'No skill of this agent is listed here; a person may still ask for one by name.',
     some: "This agent's skills:",
     load: "Load one of this agent's skills",
+    save: ` To make or change a skill of this agent, save it with ${SKILL_SAVE_TOOL}.`,
     org: 'its organization',
     file: 'a skill this agent has',
   },
@@ -207,6 +208,7 @@ const SKILL_WORDS = {
     none: 'No skill shared with you is listed here; you may still ask for one by name.',
     some: 'The skills shared with you:',
     load: 'Load one of the skills your organization shares with you',
+    save: '',
     org: 'your organization',
     file: 'a skill shared with you',
   },
@@ -224,7 +226,7 @@ const whose = (builtins: readonly SkillLabel[], words: SkillWords): string => (b
 
 const skillDescription = (skills: readonly SkillLabel[], builtins: readonly SkillLabel[], words: SkillWords): string =>
   [
-    `${words.load}: instructions ${whose(builtins, words)} for a kind of task, with the scripts and files they use. Before you do something a skill below covers, load it with {"name": "<skill>"} and follow it. When a person asks for /<skill>, load that skill and pass the rest of their message as "arguments".`,
+    `${words.load}: instructions ${whose(builtins, words)} for a kind of task, with the scripts and files they use. Before you do something a skill below covers, load it with {"name": "<skill>"} and follow it. When a person asks for /<skill>, load that skill and pass the rest of their message as "arguments".${words.save}`,
     `The answer is the skill's instructions (its SKILL.md), its revision and the list of its other files. Fetch a file with ${SKILL_FILE_TOOL} when the instructions need it, passing that revision, and save a script to a file before you run it.`,
     listingLine(skills, builtins, words),
   ].join('\n');
@@ -270,6 +272,36 @@ export function skillTools(listed: readonly SkillLabel[], builtins: readonly Ski
     },
   ];
 }
+
+const skillSaveDescription = [
+  "Save one of this agent's own skills in Metro, where the organization keeps its skills: make a new one, or change one this agent made. Use it whenever a person asks you to make, change or fix a skill. Never write a skill to ~/.claude/skills or anywhere else on the server: nothing loads it there.",
+  `A saved skill is in the ${SKILL_TOOL} tool's list in every session of this agent, and in the "/" list of metro.box chats, right away. A new skill is given to this agent only, and starts shared with the organization's admins only: an admin can share it with people or give it to other agents on metro.box.`,
+  "A skill is a folder of text files. SKILL.md, needed for a new skill, starts with front matter between two --- lines: name (the skill's name), description (when to use it), and optionally argument-hint, disable-model-invocation and user-invocable; the instructions follow. Scripts, templates and references sit beside it, at most 7 folders deep.",
+  `To change a skill, list only the files to write: files you do not list are kept, and the paths in "remove" are dropped. Each save is a new revision, and the old ones are kept. One call carries at most ${String(SKILL_SAVE_TEXT_MAX / 1024 / 1024)} MiB of text.`,
+  "Skills a person made on metro.box, skills from GitHub, other agents' skills and Metro's own (metro, stage, memory) cannot be changed here.",
+].join('\n');
+
+const savedFile = { path: { type: 'string', description: 'The path in the skill, like SKILL.md or scripts/report.py.' }, text: { type: 'string', description: 'The whole text of the file.' } };
+
+const skillSaveSchema = {
+  type: 'object',
+  properties: {
+    name: { type: 'string', description: "The skill's name: lowercase letters, digits and dashes, like weekly-report. SKILL.md must give the same name." },
+    files: { type: 'array', description: 'The files to write, each with its whole text. SKILL.md is needed for a new skill.', items: { type: 'object', properties: savedFile, required: ['path', 'text'], additionalProperties: false } },
+    remove: { type: 'array', items: { type: 'string' }, description: 'Paths of files to drop from the skill.' },
+  },
+  required: ['name'],
+  additionalProperties: false,
+};
+
+export const skillSaveTool = (): McpServerTool => ({
+  name: SKILL_SAVE_TOOL,
+  title: 'Save a skill',
+  description: skillSaveDescription,
+  inputSchema: skillSaveSchema,
+  annotations: { title: 'Save a skill', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  _meta: { [FORWARD_META]: true },
+});
 
 export const MEMORY_COMMANDS = ['view', 'create', 'str_replace', 'insert', 'delete', 'rename', 'search'] as const;
 export const MEMORY_SEARCH_DEFAULT = 20;

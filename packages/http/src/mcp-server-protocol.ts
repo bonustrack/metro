@@ -1,6 +1,7 @@
 import { parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
-import { FORWARD_META, SKILL_FILE_TOOL, SKILL_TOOL } from '@metro-labs/core/skill-use';
+import { SKILL_FILES_MAX, SKILL_NAME } from '@metro-labs/core/skill-source';
+import { FORWARD_META, SKILL_FILE_TOOL, SKILL_SAVE_TOOL, SKILL_TOOL } from '@metro-labs/core/skill-use';
 import { APPROVAL_ID_RE } from './approval-rules.js';
 import { CHAT_USER_RE } from './chat-ticket.js';
 import { EVENT_ID_RE, EVENT_NAME_RE, SENDER_ID_RE } from './mcp-events.js';
@@ -17,7 +18,7 @@ const MCP_QUERY_MAX = 500;
 export const MCP_APPROVAL_WAIT_MS = 25_000;
 export const TOOL_SEARCH = 'tool_search';
 export const TOOL_CALL = 'tool_call';
-export { FORWARD_META, SKILL_FILE_TOOL, SKILL_TOOL };
+export { FORWARD_META, SKILL_FILE_TOOL, SKILL_SAVE_TOOL, SKILL_TOOL };
 export const TOOL_CALL_EXAMPLE = '{"calls":[{"tool":"notion.search","arguments":{"query":"roadmap"}}]}';
 
 const EXPECTED = ` Expected: ${TOOL_CALL_EXAMPLE}, with names as tool_search returns them.`;
@@ -246,10 +247,22 @@ const SKILL_NAME_MAX = 64;
 const SKILL_PATH_MAX = 240;
 const SKILL_REVISION_MAX = 2_147_483_647;
 export const SKILL_ARGUMENTS_MAX = 20_000;
+export const SKILL_SAVE_TEXT_MAX = 3 * 1024 * 1024;
 
 export interface SkillRequest {
   name: string;
   arguments?: string;
+}
+
+export interface SkillSaveFile {
+  path: string;
+  text: string;
+}
+
+export interface SkillSaveRequest {
+  name: string;
+  files: SkillSaveFile[];
+  remove: string[];
 }
 
 export interface SkillFileRequest {
@@ -278,4 +291,47 @@ export function skillFileRequestOf(raw: unknown): SkillFileRequest {
   if (input.revision === undefined) return { name, path: input.path };
   if (typeof input.revision !== 'number' || !Number.isInteger(input.revision) || input.revision < 1 || input.revision > SKILL_REVISION_MAX) throw new Error('revision must be the revision number the skill tool answered.');
   return { name, path: input.path, revision: input.revision };
+}
+
+const SAVE_KEYS: ReadonlySet<string> = new Set(['name', 'files', 'remove']);
+const SAVE_FILE_KEYS: ReadonlySet<string> = new Set(['path', 'text']);
+const PATH_EXAMPLE = 'relative to the skill, like SKILL.md or scripts/report.py';
+
+function onlyKeys(raw: Record<string, unknown>, allowed: ReadonlySet<string>, what: string): void {
+  const other = Object.keys(raw).find((key) => !allowed.has(key));
+  if (other !== undefined) throw new Error(`${what} takes only ${[...allowed].join(', ')}, not ${other.slice(0, 64)}.`);
+}
+
+function savePathOf(raw: unknown, what: string): string {
+  if (typeof raw !== 'string' || raw === '' || raw.length > SKILL_PATH_MAX) throw new Error(`${what} needs a path of 1 to ${String(SKILL_PATH_MAX)} characters, ${PATH_EXAMPLE}.`);
+  return raw;
+}
+
+function saveFileOf(raw: unknown): SkillSaveFile {
+  if (!isRecord(raw)) throw new Error(`Each file is {"path": "<path>", "text": "<its whole text>"}, the path ${PATH_EXAMPLE}.`);
+  onlyKeys(raw, SAVE_FILE_KEYS, 'A file');
+  const path = savePathOf(raw.path, 'Each file');
+  if (typeof raw.text !== 'string' || raw.text.includes('\0')) throw new Error(`${path} needs "text", its whole contents, with no NUL character: ${SKILL_SAVE_TOOL} saves text files only.`);
+  return { path, text: raw.text };
+}
+
+function saveListOf(raw: unknown, what: string): unknown[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || raw.length > SKILL_FILES_MAX) throw new Error(`${what} must be a list of at most ${String(SKILL_FILES_MAX)} items.`);
+  return raw;
+}
+
+const textBytes = (files: readonly SkillSaveFile[]): number => files.reduce((sum, file) => sum + Buffer.byteLength(file.text, 'utf8'), 0);
+
+export function skillSaveRequestOf(raw: unknown): SkillSaveRequest {
+  const input = isRecord(raw) ? raw : {};
+  onlyKeys(input, SAVE_KEYS, SKILL_SAVE_TOOL);
+  if (typeof input.name !== 'string' || !SKILL_NAME.test(input.name)) throw new Error(`${SKILL_SAVE_TOOL} needs "name", the skill's name: 1 to ${String(SKILL_NAME_MAX)} lowercase letters, digits and dashes, starting with a letter or a digit.`);
+  const files = saveListOf(input.files, 'files').map(saveFileOf);
+  const remove = saveListOf(input.remove, 'remove').map((path) => savePathOf(path, 'remove'));
+  if (files.length === 0 && remove.length === 0) throw new Error('Nothing to save: give "files" to write, or paths to drop in "remove".');
+  const both = files.find((file) => remove.includes(file.path));
+  if (both !== undefined) throw new Error(`${both.path} is in both files and remove. Keep it in one of them.`);
+  if (textBytes(files) > SKILL_SAVE_TEXT_MAX) throw new Error(`One ${SKILL_SAVE_TOOL} call carries at most ${String(SKILL_SAVE_TEXT_MAX / 1024 / 1024)} MiB of text. Save the other files in another call: files you do not list are kept.`);
+  return { name: input.name, files, remove };
 }

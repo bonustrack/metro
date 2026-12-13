@@ -7,13 +7,13 @@ import { GitHubFailure, GitHubReader, type GitHubSnapshot } from '@metro-labs/ht
 import { failureText } from '@metro-labs/connectors/db/errors';
 import { openSecret } from '@metro-labs/connectors/secrets';
 import type { Database } from '../db/client.js';
-import { dropUnnamedBlobs, lockSkills } from '../db/skill-blobs.js';
+import { dropUnnamedBlobs } from '../db/skill-blobs.js';
+import { insertSkill, lockSkills, skillNamed, type SkillRecord } from '@metro-labs/connectors/db/skill-writes';
 import { finishSource, sourceSkillRows, type SourceRecord } from '../db/skill-sources.js';
 import { revisionFiles } from '@metro-labs/connectors/db/skills';
-import { deleteSkillRows, dropRevisions, insertSkill, skillNamed, type SkillRecord } from '../db/skills.js';
-import type { FileInput } from './files.js';
+import { deleteSkillRows, dropRevisions } from '../db/skills.js';
 import { limitsOf, sealKey, type SkillsDeps } from './model.js';
-import { commitRevision, draftOf, sameFiles, type Draft, type Writer } from './revise.js';
+import { commitRevision, draftOf, sameFiles, type Draft, type FileInput, type Writer } from '@metro-labs/connectors/skill-save';
 
 export const SYNC_EVERY_MS = 10 * 60_000;
 export const SYNC_CLAIM_MS = 5 * 60_000;

@@ -1,6 +1,7 @@
 import { log } from '@metro-labs/core/log';
 import { failureText, isNotMigrated } from '@metro-labs/connectors/db/errors';
-import { lockSkills, sweepBlobs, sweepOwners } from '../db/skill-blobs.js';
+import { lockSkills } from '@metro-labs/connectors/db/skill-writes';
+import { sweepBlobs, sweepOwners } from '../db/skill-blobs.js';
 import { claimDueSources } from '../db/skill-sources.js';
 import type { SkillsDeps } from './model.js';
 import { SYNC_CLAIM_MS, syncSource } from './sync.js';

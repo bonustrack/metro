@@ -10,7 +10,7 @@ import { addRemoteAgent, AT, keyFor, listed, ok, setUpMemory, type RpcAnswer } f
 
 const BOX = 'agent000001';
 const REMOTE = 'remote00001';
-const CONNECTOR_TOOLS = ['tool_search', 'tool_call', 'list_connectors', 'skill', 'skill_file'];
+const CONNECTOR_TOOLS = ['tool_search', 'tool_call', 'list_connectors', 'skill', 'skill_file', 'skill_save'];
 const SKILLS = join(import.meta.dir, '..', '..', '..', 'packages', 'cli', 'skills');
 const bodyOf = (file: string): string => readFileSync(join(SKILLS, file), 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '').trim();
 const initialize = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'cursor', version: '1' } } };
@@ -57,7 +57,7 @@ afterAll(async () => {
 describe('who gets the memory tool', () => {
   test("a box's own token always gets it after the connector tools, always loaded and marked for a box to forward", async () => {
     const tools = await listed(app, box.token);
-    expect(tools.map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors', 'memory']);
+    expect(tools.map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors', 'skill_save', 'memory']);
     const memory = tools.at(-1);
     expect(memory?._meta).toEqual({ 'anthropic/alwaysLoad': true, 'anthropic/maxResultSizeChars': 60_000, 'box.metro/forward': true });
     expect(memory?.annotations).toEqual({ title: 'Memory', readOnlyHint: false, destructiveHint: false, openWorldHint: false });
@@ -72,7 +72,7 @@ describe('who gets the memory tool', () => {
     const { key } = await addRemoteAgent(held.db, REMOTE, ['connectors']);
     expect((await listed(app, key)).map((tool) => tool.name)).toEqual(CONNECTOR_TOOLS);
     expect(await instructions(key)).toBe(KEY_INSTRUCTIONS);
-    expect(await toolError(key, 'memory')).toBe('Unknown tool: memory. This server has tool_search, tool_call and list_connectors, and skill and skill_file for an agent with skills.');
+    expect(await toolError(key, 'memory')).toBe('Unknown tool: memory. This server has tool_search, tool_call, list_connectors and skill_save, and skill and skill_file for an agent with skills.');
   });
 
   test('a key with memory only gets the memory tool and nothing else, with a short memory sentence', async () => {

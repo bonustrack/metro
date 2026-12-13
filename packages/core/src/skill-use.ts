@@ -2,6 +2,7 @@ import { isRecord } from './is-record.js';
 
 export const SKILL_TOOL = 'skill';
 export const SKILL_FILE_TOOL = 'skill_file';
+export const SKILL_SAVE_TOOL = 'skill_save';
 export const SKILL_THREAD_META = 'box.metro/thread';
 export const SKILL_BY_META = 'box.metro/by';
 export const FORWARD_META = 'box.metro/forward';

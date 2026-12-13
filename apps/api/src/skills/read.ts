@@ -1,10 +1,10 @@
 import { parseId } from '@metro-labs/core/ids';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { Database } from '../db/client.js';
-import { skillsUsage } from '../db/skill-blobs.js';
+import { skillAgentIds, skillsUsage, type SkillRecord } from '@metro-labs/connectors/db/skill-writes';
 import { agentSkills as assignedSkills, openSkillBlob, revisionFiles, type FileRow } from '@metro-labs/connectors/db/skills';
 import { fileType, textOf } from '@metro-labs/connectors/skill-files';
-import { listSkillRows, ownedAgents, revisionOf, revisionsOf, skillAgentIds, skillOf, type RevisionRow, type SkillRecord } from '../db/skills.js';
+import { listSkillRows, ownedAgents, revisionOf, revisionsOf, skillOf, type RevisionRow } from '../db/skills.js';
 import { accessOf, maySkill } from '../roles/access.js';
 import { mayBeText } from './files.js';
 import { limitsOf, noSkill, sealKey, skillId, skillRow, type Caller, type SkillRow, type SkillsDeps } from './model.js';

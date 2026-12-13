@@ -7,13 +7,14 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { readBodyBytes } from '@metro-labs/http/api-http';
 import { sealBytes } from '@metro-labs/connectors/secrets';
 import type { Database } from '../db/client.js';
-import { blobSizes, dropUnnamedBlobs, lockSkills, touchBlob } from '../db/skill-blobs.js';
+import { agentLoads, blobSizes, insertSkill, lockSkills, skillAgentIds, skillNamed, type SkillRecord } from '@metro-labs/connectors/db/skill-writes';
+import { dropUnnamedBlobs, touchBlob } from '../db/skill-blobs.js';
 import { openSkillBlob, revisionFiles } from '@metro-labs/connectors/db/skills';
-import { agentLoads, deleteSkillRows, insertSkill, ownedAgents, setSkillAgentRows, skillAgentIds, skillNamed, skillOf, type SkillRecord } from '../db/skills.js';
-import { filesInput, sha256Of, starterSkill, type FileInput } from './files.js';
+import { deleteSkillRows, ownedAgents, setSkillAgentRows, skillOf } from '../db/skills.js';
+import { filesInput, starterSkill } from './files.js';
 import { admin, limitsOf, noSkill, readOnly, sealKey, type Caller, type SkillRow, type SkillsDeps } from './model.js';
 import { foundSkill, skillView } from './read.js';
-import { addBlobs, checked, checkLoads, commitRevision, draftOf, type Writer } from './revise.js';
+import { addBlobs, checked, checkLoads, commitRevision, draftOf, sha256Of, type FileInput, type Writer } from '@metro-labs/connectors/skill-save';
 
 const AGENTS_MAX = 1000;
 

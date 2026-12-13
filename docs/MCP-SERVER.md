@@ -126,6 +126,13 @@ read-only and defined once in `packages/http/src/mcp-server-tools.ts` (`skillToo
   `docs/SKILLS-OVER-MCP.md` (2026-12-05): the daemon lists them only while this server does,
   and writes `box.metro/thread` and `box.metro/by` itself.
 
+### `skill_save` (2026-12-13, `docs/SKILLS-OVER-MCP.md`, Saving a skill)
+
+A box's own token and an access key with `connectors` also get `skill_save`: the agent makes a skill
+given to itself only, or changes one it made, with the checks and limits of a page save
+(`docs/ORG-SKILLS.md`, Agents save their own skills). Marked `box.metro/forward`, so boxes forward it;
+a box reads the tool list again after a save that worked. Never for a member's own key.
+
 ## Permissions and approvals
 
 Allow / Ask / Block per connector, for Read, Write and each tool, at the organization and

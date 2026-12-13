@@ -65,7 +65,7 @@ describe("Metro's own skills", () => {
   });
 
   test('a box that does not say it takes them (beta.355 and older) sees only its organization skills, as before', async () => {
-    expect((await listed(box.token)).map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors', 'memory']);
+    expect((await listed(box.token)).map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors', 'skill_save', 'memory']);
     const refused = await called(box.token, 'skill', { name: 'stage' });
     expect(refused.error?.message).toStartWith('Unknown tool: skill.');
     await addSkill(held.db, { id: 'skill000001', name: 'report', files: [{ path: 'SKILL.md', bytes: manifest('report') }], agents: [BOX] });
@@ -77,7 +77,7 @@ describe("Metro's own skills", () => {
 
   test('a box that says it takes them always gets the skill tool, with stage and memory first in its list', async () => {
     const tools = await listed(box.token, NEW_BOX);
-    expect(tools.map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors', 'skill', 'skill_file', 'memory']);
+    expect(tools.map((tool) => tool.name)).toEqual(['tool_search', 'tool_call', 'list_connectors', 'skill', 'skill_file', 'skill_save', 'memory']);
     expect(tools[3]?.description).toContain("This agent's skills: stage and memory are Metro's own, read only.\nstage: How to use Stage channels");
     expect(tools[3]?.description).toContain('\nmemory: How this agent keeps its long-term memory');
     await addSkill(held.db, { id: 'skill000001', name: 'report', files: [{ path: 'SKILL.md', bytes: manifest('report') }], agents: [BOX] });

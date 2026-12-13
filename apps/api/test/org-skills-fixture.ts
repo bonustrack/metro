@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { sql } from 'drizzle-orm';
 import { handleSkillsApiRequest, type SkillsApiDeps } from '../src/skills/api.ts';
-import type { SkillLimits } from '../src/skills/model.ts';
+import type { SkillLimits } from '@metro-labs/connectors/skill-save';
 import { bearer, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { shareWithEveryone } from './everyone-fixture.ts';
 import { addAgent, testDb, type TestDb } from './pglite-db.ts';

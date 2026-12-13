@@ -1,7 +1,7 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { METRO_VERSION } from '@metro-labs/core/version';
-import { mcpCallsOf, mcpFindRequestOf, MEMORY_METHOD, MEMORY_TOOL, RULES_METHOD, SESSIONS_TOOL } from '@metro-labs/http/mcp-server-protocol';
+import { mcpCallsOf, mcpFindRequestOf, MEMORY_METHOD, MEMORY_TOOL, RULES_METHOD, SESSIONS_TOOL, SKILL_SAVE_TOOL } from '@metro-labs/http/mcp-server-protocol';
 import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
 import { isMemberIdentity } from '@metro-labs/connectors/db/member-tokens';
 import { callTools } from './call.js';
@@ -15,9 +15,10 @@ import type { BuiltinSkill } from './builtin-skills.js';
 import { runMemoryTool } from './memory.js';
 import { memorySection } from './memory-section.js';
 import { runSessionsTool } from './sessions.js';
+import { runSkillSave } from './skill-save.js';
 import { agentSkillTools, runSkillTool, SKILL_TOOLS } from './skills.js';
 import { errorResult, type ToolResult } from './tool-result.js';
-import { mcpServerTools, memoryTool, type McpServerTool } from '@metro-labs/http/mcp-server-tools';
+import { mcpServerTools, memoryTool, skillSaveTool, type McpServerTool } from '@metro-labs/http/mcp-server-tools';
 import { approvalPlace, instructionsFor, mayUseConnectors, mayUseMemory, TOOL_CALL, TOOL_SEARCH } from './tools.js';
 
 const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -78,7 +79,7 @@ const CONNECTOR_TOOLS = new Set([TOOL_SEARCH, TOOL_CALL, LIST_CONNECTORS]);
 const MEMORY_SKILL = 'memory';
 
 function unknownTool(ctx: RpcContext, name: string): RpcError {
-  const held = mayUseConnectors(ctx.identity) ? `This server has tool_search, tool_call and list_connectors, and skill and skill_file ${isMemberIdentity(ctx.identity) ? 'when skills are shared with you' : 'for an agent with skills'}.` : 'This access key may use only the memory tool.';
+  const held = mayUseConnectors(ctx.identity) ? `This server has ${isMemberIdentity(ctx.identity) ? 'tool_search, tool_call and list_connectors, and skill and skill_file when skills are shared with you' : `tool_search, tool_call, list_connectors and ${SKILL_SAVE_TOOL}, and skill and skill_file for an agent with skills`}.` : 'This access key may use only the memory tool.';
   return new RpcError(-32602, `Unknown tool: ${name.slice(0, 64)}. ${held}`);
 }
 
@@ -100,14 +101,21 @@ async function skillCall(ctx: RpcContext, name: string, params: Record<string, u
 
 type Runner = (params: Record<string, unknown>) => Promise<ToolResult>;
 
+function connectorRunner(ctx: RpcContext, name: string): Runner | null {
+  const { identity } = ctx;
+  if (SKILL_TOOLS.has(name)) return (params) => skillCall(ctx, name, params);
+  if (CONNECTOR_TOOLS.has(name)) return (params) => runTool(ctx, name, params);
+  if (name === SKILL_SAVE_TOOL && !isMemberIdentity(identity)) return (params) => runSkillSave(ctx.deps, identity, params);
+  return null;
+}
+
 function runnerOf(ctx: RpcContext, name: string): Runner {
   const { identity } = ctx;
   if (name === SESSIONS_TOOL && !isMemberIdentity(identity) && !isTokenIdentity(identity)) return (params) => runSessionsTool(ctx.deps, identity, params);
   if (name === MEMORY_TOOL && mayUseMemory(ctx.identity)) return async (params) => runMemoryTool(ctx.deps, ctx.identity, params, await turnOf(ctx, params));
-  if (!mayUseConnectors(ctx.identity)) throw unknownTool(ctx, name);
-  if (SKILL_TOOLS.has(name)) return (params) => skillCall(ctx, name, params);
-  if (CONNECTOR_TOOLS.has(name)) return (params) => runTool(ctx, name, params);
-  throw unknownTool(ctx, name);
+  const runner = mayUseConnectors(ctx.identity) ? connectorRunner(ctx, name) : null;
+  if (runner === null) throw unknownTool(ctx, name);
+  return runner;
 }
 
 async function toolCall(ctx: RpcContext, params: Record<string, unknown>): Promise<ToolResult> {
@@ -124,7 +132,8 @@ async function toolCall(ctx: RpcContext, params: Record<string, unknown>): Promi
 
 async function connectorTools(ctx: RpcContext): Promise<McpServerTool[]> {
   const [connectors, skills] = await Promise.all([agentConnectors(ctx.deps, ctx.identity), agentSkillTools(ctx.deps, ctx.identity, builtinSkills(ctx))]);
-  return [...mcpServerTools(labelsOf(connectors), approvalPlace(ctx.identity)), listConnectorsTool(isMemberIdentity(ctx.identity)), ...skills];
+  const own = isMemberIdentity(ctx.identity) ? [] : [skillSaveTool()];
+  return [...mcpServerTools(labelsOf(connectors), approvalPlace(ctx.identity)), listConnectorsTool(isMemberIdentity(ctx.identity)), ...skills, ...own];
 }
 
 async function toolList(ctx: RpcContext): Promise<McpServerTool[]> {
