@@ -213,6 +213,43 @@ stay in `apps/api`. Worker transcripts are not read: their results are in the pa
    `agent-session.json` as a source and the page's box readers go; `CLAUDE.md` and `docs/CHATS.md`
    say where sessions live.
 
+### The main session keeps only its last part on the server (step 7, plan, 2026-12-13)
+
+Less, 2026-12-13: "We should never have session in servers, it should go straight to Metro db, metro
+db is single source of truth." Claude Code writes the running session to a file and resumes only from
+a file (the Agent SDK 0.3.287's `sessionStore` still writes locally, is alpha, and drops a batch after
+3 failed tries), so the most a server can hold is a working copy of what the session needs. Today the
+runner's main session stays whole while it runs (step 5's option A): Emma's is 25 GB, since
+2026-10-05.
+
+What Claude Code needs is small: resuming a file over 5 MiB, it keeps only what follows the last
+compact boundary (measured on 2.1.287, above). So:
+
+1. **Fetch from the boundary.** When the runner starts and Metro holds its main session above
+   5 MiB, the box writes only Metro's bytes from the 256 KiB chunk that holds the last compact
+   boundary (`compact_at`), not the whole file, and keeps that chunk number in Metro's own folder
+   (`<agents dir>/session-offsets.json`, never in the agent's home).
+2. **Save with the offset.** The watcher maps the local chunk `j` to Metro's chunk `j + offset`, so
+   Metro's copy stays whole and api.metro.box changes nothing. The cleanup (step 5) treats such a
+   file like any other.
+3. **Trim while it runs.** After each compaction, between turns, the runner ends its session and
+   resumes it at once, which fetches again from the new boundary. The server then holds at most
+   one compaction's worth (a few MB; the runner compacts at 80k to 120k tokens). A compaction
+   already writes the prompt cache again, so the restart costs about nothing more.
+4. **The whole file leaves.** The old whole file is removed once Metro holds it byte for byte, as
+   for every other file.
+
+**Experiment first (7a, a few cents of model use):** cutting at a chunk start leaves part of a line
+before the boundary. On a copy of Tony's main session in a scratch folder, resume once from the whole
+file and once from the cut file with `claude -p --resume` on the cheapest model, and compare what the
+model gets (the answer's input tokens and the first message after the boundary). If the cut line
+breaks the resume, cut at the boundary line instead and keep the head of that chunk in Metro's folder
+so the saved chunks still line up.
+
+**Steps:** 7a the experiment; 7b one box release (fetch from the boundary, the offset map, the trim
+after a compaction, tests); Tony first, then every box. On Emma, her 25 GB file leaves the server
+once Metro holds it whole (#581) and the runner restarts on 7b.
+
 ## Open points
 
 - **Postgres size**: about 0.4 to 1.2 GB of files per agent today, 5 to 10 times less once
