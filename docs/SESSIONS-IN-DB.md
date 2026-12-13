@@ -180,6 +180,15 @@ fetches them signed), not from the project folder, since the folder holds only w
    (`POST /mcp/sessions/stage` from the runner and from each chat, `docs/rules/SDK-RUNNER.md`),
    which only fills in files the box lacks and restores a lost `agent-session.json`, and removes
    nothing; then the removal after a run and of the files already saved; then the memory routine.
+   **The current main session stays on the box while it is the runner's** (Less, 2026-12-13: Emma's
+   is 25.3 GB, and fetching it at every restart would take minutes; revisit once resuming from the
+   last compact boundary is tested). The removal (`apps/daemon/src/sessions/prune.ts`) runs every 5
+   minutes once nothing waits to be saved, and removes a file only when its session is not in use
+   (not the runner's main session, no live chat process), it has not changed for 10 minutes, Metro
+   holds it with the same size and every chunk's SHA-256 matches the whole file read just before,
+   or Metro marked it deleted, and its size and time did not move in between; 256 MiB are read a
+   pass at most, with a pause between reads; a folder goes only once empty (`rmdir`); nothing is
+   removed while the runner's state cannot be read.
 6. **Cleanup** once every box runs step 5: the box's session routes, `chat-sessions.json`,
    `agent-session.json` as a source and the page's box readers go; `CLAUDE.md` and `docs/CHATS.md`
    say where sessions live.

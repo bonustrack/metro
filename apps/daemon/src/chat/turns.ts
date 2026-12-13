@@ -54,6 +54,8 @@ export class ChatTurns {
 
   readonly liveCount = (): number => this.procs.size;
 
+  readonly liveChats = (): string[] => [...this.procs.keys()];
+
   readonly workingCount = (): number => [...this.procs.values()].filter((proc) => this.live.working(proc.chat)).length;
 
   async closeAll(note: string, waitMs: number): Promise<void> {
