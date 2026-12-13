@@ -31,9 +31,14 @@ export function useStickToBottom(change: unknown): void {
     const note = (): void => {
       stick.current = nearBottom();
     };
+    const grown = new ResizeObserver(() => {
+      if (stick.current) window.scrollTo({ top: document.documentElement.scrollHeight });
+    });
     window.addEventListener('scroll', note, { passive: true });
+    grown.observe(document.body);
     return () => {
       window.removeEventListener('scroll', note);
+      grown.disconnect();
     };
   }, []);
   useEffect(() => {

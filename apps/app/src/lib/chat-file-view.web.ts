@@ -21,6 +21,8 @@ export function useBlobUri(blob: Blob | undefined): string | null | undefined {
   return shown !== null && shown.blob === blob ? shown.uri : undefined;
 }
 
+export const useFileUri = (...[blob]: [Blob | undefined, ChatFile]): string | null | undefined => useBlobUri(blob);
+
 export function saveChatFile(blob: Blob, file: ChatFile): Promise<void> {
   const uri = URL.createObjectURL(blob);
   const link = document.createElement('a');

@@ -3,7 +3,7 @@ import { CHAT_FILE_MAX, type ChatFile } from '@metro-labs/core/chat';
 import { ForbiddenError, HttpError } from '@metro-labs/client/api/client';
 import type { TurnView } from '@metro-labs/client/api/chat-turns';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
-import { addPicked, fileInputOf, fileLine, filesAllowed, isInlineImage, pairFiles, pickedFile, sizeWords, type PickedFile } from '../src/lib/chat-files.ts';
+import { addPicked, clockWords, fileInputOf, fileLine, filesAllowed, isInlineImage, mediaKind, pairFiles, pickedFile, sizeWords, type PickedFile } from '../src/lib/chat-files.ts';
 import { rememberSend } from '../src/lib/chat-sends.ts';
 import { replyHolds, TurnWatch, type LiveTurn, type TurnApi } from '../src/lib/chat-turn.ts';
 import { holdFiles, previewOf, uploadAll, uploadStateOf, uploadsOf, uploadsRunning } from '../src/lib/chat-uploads.ts';
@@ -43,6 +43,23 @@ describe('choosing files for a message', () => {
     expect(sizeWords(12_800)).toBe('13 KB');
     expect(sizeWords(3_500_000)).toBe('3.3 MB');
     expect(sizeWords(CHAT_FILE_MAX)).toBe('20 MB');
+  });
+
+  test('a video or an audio file is known by its type, else by its name', () => {
+    expect(mediaKind({ name: 'clip.mp4', type: 'video/mp4' })).toBe('video');
+    expect(mediaKind({ name: 'voice', type: 'audio/mpeg' })).toBe('audio');
+    expect(mediaKind({ name: 'Clip.MOV', type: 'application/octet-stream' })).toBe('video');
+    expect(mediaKind({ name: 'solo.flac', type: 'application/octet-stream' })).toBe('audio');
+    expect(mediaKind({ name: 'notes.pdf', type: 'application/pdf' })).toBeNull();
+    expect(mediaKind({ name: 'mp4', type: '' })).toBeNull();
+  });
+
+  test('a playing time reads as a clock', () => {
+    expect(clockWords(0)).toBe('0:00');
+    expect(clockWords(2_940)).toBe('0:02');
+    expect(clockWords(192_000)).toBe('3:12');
+    expect(clockWords(3_725_000)).toBe('1:02:05');
+    expect(clockWords(Number.NaN)).toBe('0:00');
   });
 
   test('a file card says its kind from the name, else the type, then its size, like Stage', () => {

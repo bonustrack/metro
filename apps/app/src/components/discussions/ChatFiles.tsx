@@ -1,40 +1,31 @@
-import { createContext, Fragment, type ReactNode, useContext, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Card } from '@stage-labs/kit/react-native/card';
 import { Column } from '@stage-labs/kit/react-native/column';
-import { Image } from '@stage-labs/kit/react-native/image';
+import { getImageSize, Image } from '@stage-labs/kit/react-native/image';
 import { Modal } from '@stage-labs/kit/react-native/modal';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette, useKitScheme, type KitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ChatFile } from '@metro-labs/core/chat';
-import { fetchChatFile } from '@metro-labs/client/api/chat-files';
-import { ForbiddenError, NotFoundError } from '@metro-labs/client/api/client';
-import { viewTicket } from '@metro-labs/client/api/chats';
+import { NotFoundError } from '@metro-labs/client/api/client';
 import { Icon } from '../Icon.js';
 import { Spinner } from '../Spinner.js';
 import { RoundButton } from '../ui/RoundButton.js';
+import { AudioFile, VideoFile } from './ChatMedia.js';
+import { goneWords, NOT_SENT, useFileBlob, useFileSave } from './chat-file-read.js';
 import { ICON_SIZE } from '../ui/sizes.js';
-import { fileLine, isInlineImage } from '../../lib/chat-files.js';
-import { saveChatFile, useBlobUri } from '../../lib/chat-file-view.js';
+import { fileLine, isInlineImage, mediaKind } from '../../lib/chat-files.js';
+import { useBlobUri } from '../../lib/chat-file-view.js';
 import { previewOf, uploadStateOf, useUploads, type UploadState } from '../../lib/chat-uploads.js';
 import { logError } from '../../lib/log.js';
-import { orgKey, queryError } from '../../lib/queries.js';
 import { shapeColor } from '../../lib/theme.js';
-
-export interface FileSource {
-  host: string | null;
-  chat: string;
-  ticket: string;
-}
-
-export const ChatFileContext = createContext<FileSource>({ host: null, chat: '', ticket: '' });
 
 const THUMB_WIDTH = 240;
 const THUMB_HEIGHT = 180;
+const IMAGE_MAX = 400;
 const FILE_CARD_WIDTH = 320;
 const FILE_TILE = 44;
 const VIEW_PAD = 48;
@@ -43,7 +34,8 @@ const BACKDROP_ALPHA = 0.92;
 const WAITING_OPACITY = 0.5;
 
 const styles = StyleSheet.create({
-  thumb: { width: THUMB_WIDTH, maxWidth: '100%', height: THUMB_HEIGHT, borderRadius: 10, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  thumb: { maxWidth: '100%', borderRadius: 10, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  unsized: { width: THUMB_WIDTH, height: THUMB_HEIGHT },
   fill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   center: { alignItems: 'center', justifyContent: 'center' },
   waiting: { opacity: WAITING_OPACITY },
@@ -51,41 +43,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.85 },
   close: { position: 'absolute' },
 });
-
-const NOT_SENT = 'Not sent.';
-
-function goneWords(settled: boolean, state: UploadState | null): string {
-  if (state === 'unsent') return NOT_SENT;
-  return settled ? "No longer on the agent's server." : "Not on the agent's server yet.";
-}
-
-async function readFile(source: FileSource, file: string, ticket: () => string, first = false): Promise<Blob> {
-  if (source.host === null) throw new Error('This agent has no server.');
-  try {
-    return await fetchChatFile(source.host, source.chat, file, ticket(), first);
-  } catch (err) {
-    if (!(err instanceof ForbiddenError)) throw err;
-    return fetchChatFile(source.host, source.chat, file, await viewTicket(source.chat), first);
-  }
-}
-
-function useTicket(): { source: FileSource; ticket: () => string } {
-  const source = useContext(ChatFileContext);
-  const current = useRef(source.ticket);
-  current.current = source.ticket;
-  return { source, ticket: () => current.current };
-}
-
-function useFileBlob(file: ChatFile, wanted: boolean, settled: boolean): UseQueryResult<Blob> {
-  const { source, ticket } = useTicket();
-  return useQuery({
-    queryKey: orgKey('chat-file', source.host ?? '', source.chat, file.id, settled ? 'settled' : 'open'),
-    queryFn: () => readFile(source, file.id, ticket),
-    enabled: wanted,
-    staleTime: Infinity,
-    retry: (count, err) => !(err instanceof NotFoundError) && count < 2,
-  });
-}
 
 function UploadMark({ state }: { state: UploadState | null }): ReactNode {
   const palette = useKitPalette();
@@ -127,8 +84,36 @@ function useImageUri(file: ChatFile, settled: boolean): ShownImage {
   return { uri: fetched ?? null, failure, retry };
 }
 
-const thumbFrame = (palette: KitPalette, loaded: boolean, state: UploadState | null): ViewStyle =>
-  StyleSheet.flatten([styles.thumb, loaded ? null : { backgroundColor: shapeColor(palette) }, state === 'waiting' ? styles.waiting : null]);
+interface Measured {
+  uri: string;
+  ratio: number | null;
+}
+
+function useImageRatio(uri: string | null): number | null | undefined {
+  const [measured, setMeasured] = useState<Measured | null>(null);
+  useEffect(() => {
+    if (uri === null) return undefined;
+    let live = true;
+    getImageSize(uri)
+      .then((size) => {
+        if (live) setMeasured({ uri, ratio: size.width > 0 && size.height > 0 ? size.width / size.height : null });
+      })
+      .catch((err: unknown) => {
+        logError('chat image size')(err);
+        if (live) setMeasured({ uri, ratio: null });
+      });
+    return () => {
+      live = false;
+    };
+  }, [uri]);
+  return measured !== null && measured.uri === uri ? measured.ratio : undefined;
+}
+
+const sized = (ratio: number | null | undefined): ViewStyle =>
+  typeof ratio === 'number' ? { width: Math.round(Math.min(IMAGE_MAX, IMAGE_MAX * ratio)), aspectRatio: ratio } : styles.unsized;
+
+const thumbFrame = (palette: KitPalette, loaded: boolean, state: UploadState | null, ratio?: number | null): ViewStyle =>
+  StyleSheet.flatten([styles.thumb, sized(ratio), loaded ? null : { backgroundColor: shapeColor(palette) }, state === 'waiting' ? styles.waiting : null]);
 
 interface BrokenProps {
   file: ChatFile;
@@ -157,12 +142,13 @@ function ImageFile({ file, state, settled }: { file: ChatFile; state: UploadStat
   const { uri, failure, retry } = useImageUri(file, settled);
   const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState(false);
+  const ratio = useImageRatio(uri);
   if (failure !== null) return <BrokenImage file={file} failure={failure} settled={settled} state={state} onRetry={retry} />;
-  const frame = thumbFrame(palette, loaded, state);
+  const frame = thumbFrame(palette, loaded, state, ratio);
   return (
     <Fragment>
       <Pressable accessibilityRole="button" accessibilityLabel={`Open ${file.name}`} disabled={uri === null || !loaded} onPress={() => { setOpen(true); }} style={frame}>
-        {uri === null ? null : <Image url={uri} description={file.name} fit="cover" style={styles.fill} onLoad={() => { setLoaded(true); }} />}
+        {uri === null || ratio === undefined ? null : <Image url={uri} description={file.name} fit="cover" style={styles.fill} onLoad={() => { setLoaded(true); }} />}
         <UploadMark state={state} />
       </Pressable>
       {open && uri !== null ? <Viewer uri={uri} name={file.name} onClose={() => { setOpen(false); }} /> : null}
@@ -187,19 +173,9 @@ function FileTile({ busy, state }: { busy: boolean; state: UploadState | null })
 function FileChip({ file, state, settled }: { file: ChatFile; state: UploadState | null; settled: boolean }): ReactNode {
   const palette = useKitPalette();
   const scheme = useKitScheme();
-  const { source, ticket } = useTicket();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { ready, busy, problem, save } = useFileSave(file, settled, state);
   const uploading = state === 'waiting' || state === 'sending' || state === 'failed';
-  const save = (): void => {
-    setBusy(true);
-    setProblem(null);
-    readFile(source, file.id, ticket, true)
-      .then((blob) => saveChatFile(blob, file))
-      .catch((err: unknown) => { setProblem(err instanceof NotFoundError ? goneWords(settled, state) : queryError(err, 'The file could not be opened.')); })
-      .finally(() => { setBusy(false); });
-  };
-  const off = busy || uploading || source.host === null;
+  const off = busy || uploading || !ready;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Download ${file.name}`} disabled={off} onPress={save} style={({ pressed }) => [styles.fileCard, state === 'waiting' ? styles.waiting : null, pressed ? styles.pressed : null]}>
       <Card dark={scheme === 'dark'} background={palette.bg} padding={12}>
@@ -216,7 +192,11 @@ function FileChip({ file, state, settled }: { file: ChatFile; state: UploadState
 }
 
 export function FileView({ file, state = null, settled = true }: { file: ChatFile; state?: UploadState | null; settled?: boolean }): ReactNode {
-  return isInlineImage(file.type) ? <ImageFile file={file} state={state} settled={settled} /> : <FileChip file={file} state={state} settled={settled} />;
+  if (isInlineImage(file.type)) return <ImageFile file={file} state={state} settled={settled} />;
+  const kind = state === null ? mediaKind(file) : null;
+  if (kind === 'video') return <VideoFile file={file} settled={settled} />;
+  if (kind === 'audio') return <AudioFile file={file} settled={settled} />;
+  return <FileChip file={file} state={state} settled={settled} />;
 }
 
 export function MessageFiles({ message, files, settled }: { message: string; files: readonly ChatFile[]; settled: boolean }): ReactNode {
@@ -228,3 +208,5 @@ export function MessageFiles({ message, files, settled }: { message: string; fil
     </Row>
   );
 }
+
+export { ChatFileContext } from './chat-file-read.js';

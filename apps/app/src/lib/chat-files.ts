@@ -29,6 +29,30 @@ let picks = 0;
 
 export const isInlineImage = (type: string): boolean => INLINE_IMAGE_TYPES.has(type.toLowerCase());
 
+export type MediaKind = 'video' | 'audio';
+
+const VIDEO_NAMES = new Set(['mp4', 'm4v', 'mov', 'webm']);
+const AUDIO_NAMES = new Set(['mp3', 'm4a', 'aac', 'wav', 'ogg', 'oga', 'opus', 'flac']);
+
+const extensionOf = (name: string): string => (name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '');
+
+export function mediaKind(file: { name: string; type: string }): MediaKind | null {
+  const type = file.type.toLowerCase();
+  if (type.startsWith('video/')) return 'video';
+  if (type.startsWith('audio/')) return 'audio';
+  const extension = extensionOf(file.name);
+  if (VIDEO_NAMES.has(extension)) return 'video';
+  return AUDIO_NAMES.has(extension) ? 'audio' : null;
+}
+
+export function clockWords(ms: number): string {
+  const total = Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 1000) : 0;
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = String(total % 60).padStart(2, '0');
+  return hours > 0 ? `${String(hours)}:${String(minutes).padStart(2, '0')}:${seconds}` : `${String(minutes)}:${seconds}`;
+}
+
 export function pickedFile(raw: RawPick): PickedFile {
   picks += 1;
   const type = fileTypeOf(raw.type);

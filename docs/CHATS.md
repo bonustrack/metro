@@ -741,11 +741,30 @@ in one reply; that batching is gone for boxes with the live session.
   (and which pasted files are taken); a file the agent shares is fetched only to draw its thumbnail
   when it is such an image, and nothing downloads or opens without a tap.
 - **Showing files**: under the text in a person's bubble, and where a `file` part comes in a reply.
-  An image (`INLINE_IMAGE_TYPES`) is a 240 by 180 thumbnail read from the box with the chat's view
+  An image (`INLINE_IMAGE_TYPES`) keeps its own shape, like Stage's (Less, 2026-12-13: a square
+  picture was cropped to a rectangle): it is measured once read (`useImageRatio`, the kit's
+  `getImageSize`) and its frame takes that ratio, 400 px wide or high at most; until then, and when it
+  cannot be measured, the frame is the 240 by 180 placeholder. On the web a chat at its bottom follows
+  when a picture or a video changes the page's height (`ResizeObserver` in `lib/chat-scroll.web.ts`).
+  It is read from the box with the chat's view
   ticket (`GET /api/chat/files/<chat>/<file>`, renewed once on a 403), from a blob url on the web
   and a data URI on a phone, a placeholder of that size until it has loaded; a tap opens it full
-  size. Any other file is Stage's file card (Less, 2026-12-12: the kit `Card`, 320 px wide, a 44 px raised tile with the file icon, the name in `xs` semibold and "ZIP · 134 KB" under it, `fileLine` in `lib/chat-files.ts`, no download arrow; the whole card is the button) that downloads on the web and opens the share sheet on
-  a phone (`lib/chat-file-view.ts`). A 404 says "No longer on the agent's server.", or "Not on the
+  size. Any other file is Stage's file card (Less, 2026-12-12: the kit `Card`, 320 px wide, a 44 px raised tile with the file icon, the name in `xs` semibold and "ZIP · 134 KB" under it, `fileLine` in `lib/chat-files.ts`, no download arrow; the whole card is the button) that downloads on the web and **saves directly on an Android phone** (Less, 2026-12-13: "it
+  proposes sharing the file, this is wrong"; `lib/chat-file-view.ts`): the first time an alert explains
+  it and Android's folder picker opens once (Android 11 and later refuses the Download folder itself,
+  so the alert suggests a folder inside it), the folder is kept (`metro.files.folder`, with Android's
+  persisted access), and every later file is written there at once with a "Saved <name>" toast; a
+  folder that is gone or no longer allowed is asked again. No new native module: the current dev
+  client has no `expo-intent-launcher` or `expo-media-library`. iOS keeps the share sheet, which is
+  where Save to Files lives. **A video or an audio file plays in the chat** (`ChatMedia.tsx`; by type
+  `video/…`, `audio/…`, or by extension, since the box only types `.mp3` and `.mp4`: `mediaKind` in
+  `lib/chat-files.ts`; a file still uploading stays a file card): nothing is fetched until Play is
+  pressed, then the file is read once with the chat ticket (to the cache folder on a phone, a blob
+  address on the web, `useFileUri`). A video is the kit's `Video` (native controls, full screen, the
+  frame takes the video's own shape, 400 px high at most) with its name, "MP4 · 17 MB" and a Download
+  button under it; an audio file is Stage's audio card (the file tile, the name, "3:12 · MP3 · 6.5
+  MB", Download, then Play or Pause, a seek bar, `SeekBar.tsx`, and the time), played with the kit's
+  `useAudioPlayback`, and starts at once when loaded. A 404 says "No longer on the agent's server.", or "Not on the
   agent's server yet." while the message has no reply.
 - **Model and effort** (2026-12-10, Less: "merge the model choice and effort choice from the composer
   together", then, after a large modal he found too big, design A of four compact prototypes inspired

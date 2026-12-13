@@ -7,6 +7,8 @@ import { IconLock } from '@central-icons-react-native/round-outlined-radius-1-st
 import { IconPin } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPin';
 import { IconThumbtack } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconThumbtack';
 import { IconAgents } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconAgents';
+import { IconAudio } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconAudio';
+import { IconCloudDownload } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCloudDownload';
 import { IconChevronBottom } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronBottom';
 import { IconTrashCan } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconTrashCan';
 import { IconChatBubbles } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChatBubbles';
@@ -140,6 +142,8 @@ const ICONS = {
   pin: IconPin,
   thumbtack: IconThumbtack,
   agents: IconAgents,
+  audio: IconAudio,
+  download: IconCloudDownload,
   chevronBottom: IconChevronBottom,
   trash: IconTrashCan,
   chats: IconChatBubbles,
