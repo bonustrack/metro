@@ -161,7 +161,7 @@ describe('saving session files', () => {
       { path: MAIN, size: 4, chunks: [chunk(0, Buffer.from('abc'))] },
       { path: MAIN, size: 3, chunks: [{ seq: 1, data: 'YWJj' }] },
       { path: MAIN, size: 3, chunks: [{ seq: 0, data: 'YW Jj' }] },
-      { path: MAIN, size: 2 * 1024 * 1024 * 1024 },
+      { path: MAIN, size: 5 * 1024 * 1024 * 1024 },
       { path: MAIN, kind: 'chat', chat: 'not a chat id', size: 0 },
       { path: MAIN, kind: 'boss', size: 0 },
       { path: `${SESSION}/tool-results/out.txt`, size: 2, chunks: [chunk(0, Buffer.from('ok'))] },
