@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo } from 'react';
+import { memo, type ReactNode, useCallback, useMemo } from 'react';
 import { Text, View } from 'react-native';
 import RNMarkdown, { type ASTNode, type RenderRules } from 'react-native-markdown-display';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
@@ -71,21 +71,21 @@ function imageAsLink(styles: Record<string, object>): RenderRules {
   };
 }
 
-export function MarkdownBlock({ text, size = FONT_SIZE.lg, lineHeight = 23, resolveLink, color, linkImages = false }: MarkdownBlockProps): ReactNode {
+export const MarkdownBlock = memo(function MarkdownBlock({ text, size = FONT_SIZE.lg, lineHeight = 23, resolveLink, color, linkImages = false }: MarkdownBlockProps): ReactNode {
   const styles = useStyles(size, lineHeight, color);
   const rules = useMemo(() => (linkImages ? { ...tableRules, ...imageAsLink(styles) } : tableRules), [linkImages, styles]);
+  const onLinkPress = useCallback(
+    (url: string): boolean => {
+      const inApp = resolveLink?.(url) ?? null;
+      if (inApp !== null) goHash(inApp);
+      else openExternal(url);
+      return false;
+    },
+    [resolveLink],
+  );
   return (
-    <RNMarkdown
-      style={styles}
-      rules={rules}
-      onLinkPress={(url) => {
-        const inApp = resolveLink?.(url) ?? null;
-        if (inApp !== null) goHash(inApp);
-        else openExternal(url);
-        return false;
-      }}
-    >
+    <RNMarkdown style={styles} rules={rules} onLinkPress={onLinkPress}>
       {text}
     </RNMarkdown>
   );
-}
+});

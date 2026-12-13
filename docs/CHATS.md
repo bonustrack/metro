@@ -592,7 +592,9 @@ in one reply; that batching is gone for boxes with the live session.
   placeholder (`ChatControls` with `scope="new"`, given the home's own model and effort instead of a chat's). While the page loads a chat or the agents, the main pane shows one spinner in
   the middle of the screen, never skeleton rows.
 - The page re-reads an open chat from api.metro.box every 10 s, only while its tab is visible, so what
-  others (or the same person in another window) write shows up. The long poll to the box is cut
+  others (or the same person in another window) write shows up. Each read brings a new view
+  ticket, so the ticket reaches the rows as a getter and a read that changed no message re-renders
+  none of them (`docs/rules/APP.md`, Speed). The long poll to the box is cut
   after 40 s and retried, and an expired view ticket is renewed. A message the page adds to its copy
   of the chat (or a chat it adds to the list) first cancels the read in flight, so an older answer
   never wipes it.

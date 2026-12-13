@@ -39,6 +39,10 @@ export function pendingPost(messages: readonly ChatMessage[], post: LivePost | n
 
 export const keptPost = (previous: LivePost | null, view: LiveView): LivePost | null => view.post ?? previous;
 
+const sameView = (shown: LiveView, next: LiveView): boolean => shown.seq === next.seq && shown.alive === next.alive && JSON.stringify(shown) === JSON.stringify(next);
+
+export const keptView = (shown: LiveView | null, next: LiveView): LiveView => (shown !== null && sameView(shown, next) ? shown : next);
+
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function bounded(signal: AbortSignal, run: (signal: AbortSignal) => Promise<LiveView>): Promise<LiveView> {
@@ -81,10 +85,11 @@ export function useChatLive(host: string | null, chat: string, ticket: string, e
           const next = await bounded(control.signal, (signal) => pollLive(host, current.current, last?.seq ?? -1, signal));
           if (shouldReread(last, next)) refreshChat(client, chat).then(() => refreshChats(client)).catch(logError('chat live'));
           setStop((asked) => (asked !== null && asked.busy && stopDone(asked, next) ? { ...asked, busy: false } : asked));
-          last = next;
-          shown.current = next;
-          setView(next);
-          setPost((previous) => keptPost(previous, next));
+          const kept = keptView(last, next);
+          last = kept;
+          shown.current = kept;
+          setView(kept);
+          setPost((previous) => keptPost(previous, kept));
         } catch {
           if (!control.signal.aborted) await pause(RETRY_MS);
         }

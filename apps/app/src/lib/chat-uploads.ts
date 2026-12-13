@@ -49,12 +49,14 @@ export const uploadsOf = (message: string): Uploads | null => held.get(message) 
 
 export const uploadStateOf = (uploads: Uploads | null, file: string): UploadState | null => uploads?.get(file)?.state ?? null;
 
+const subscribe = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+};
+
 export function useUploads(message: string): Uploads | null {
   return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
+    subscribe,
     () => uploadsOf(message),
   );
 }

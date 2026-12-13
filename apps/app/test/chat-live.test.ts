@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { LiveView } from '@metro-labs/client/api/chat-turns';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
-import { keptPost, liveAllowed, pendingPost, shouldReread } from '../src/lib/chat-live.ts';
+import { keptPost, keptView, liveAllowed, pendingPost, shouldReread } from '../src/lib/chat-live.ts';
 
 const view = (extra: Partial<LiveView> = {}): LiveView => ({ seq: 1, alive: true, workers: [], post: null, ...extra });
 const post = { id: 'post0000001', parts: [{ type: 'text' as const, text: 'Moved 42 rows.' }], done: true, state: 'done' as const, delivery: 'pending' as const };
@@ -17,6 +17,18 @@ describe('the live session of a chat on the page', () => {
     expect(pendingPost([stored('post0000001')], saved)).toBeNull();
     const next = { ...post, id: 'post0000002' };
     expect(keptPost(saved, view({ seq: 3, post: next }))).toEqual(next);
+  });
+
+  test('a poll that changed nothing keeps the shown view, so the chat does not render again', () => {
+    const shown = view({ seq: 4, workers: [{ id: 'w1', worker: 'agent1', steps: 2, now: 'Reads the file', since: 10 }] });
+    expect(keptView(shown, view({ seq: 4, workers: [{ id: 'w1', worker: 'agent1', steps: 2, now: 'Reads the file', since: 10 }] }))).toBe(shown);
+    const moved = view({ seq: 5 });
+    expect(keptView(shown, moved)).toBe(moved);
+    const ended = view({ seq: 4, alive: false });
+    expect(keptView(shown, ended)).toBe(ended);
+    const restarted = view({ seq: 4, workers: [{ id: 'w2', worker: 'agent2', steps: 1, now: 'Another session', since: 20 }] });
+    expect(keptView(shown, restarted)).toBe(restarted);
+    expect(keptView(null, shown)).toBe(shown);
   });
 
   test('is asked only of a live box new enough, and an unknown version never hides it', () => {

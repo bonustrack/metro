@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import type { ChatFile } from '@metro-labs/core/chat';
 import { fetchChatFile } from '@metro-labs/client/api/chat-files';
@@ -11,10 +11,10 @@ import { orgKey, queryError } from '../../lib/queries.js';
 export interface FileSource {
   host: string | null;
   chat: string;
-  ticket: string;
+  ticket: () => string;
 }
 
-export const ChatFileContext = createContext<FileSource>({ host: null, chat: '', ticket: '' });
+export const ChatFileContext = createContext<FileSource>({ host: null, chat: '', ticket: () => '' });
 
 export const NOT_SENT = 'Not sent.';
 
@@ -23,28 +23,21 @@ export function goneWords(settled: boolean, state: UploadState | null): string {
   return settled ? "No longer on the agent's server." : "Not on the agent's server yet.";
 }
 
-async function readFile(source: FileSource, file: string, ticket: () => string, first = false): Promise<Blob> {
+async function readFile(source: FileSource, file: string, first = false): Promise<Blob> {
   if (source.host === null) throw new Error('This agent has no server.');
   try {
-    return await fetchChatFile(source.host, source.chat, file, ticket(), first);
+    return await fetchChatFile(source.host, source.chat, file, source.ticket(), first);
   } catch (err) {
     if (!(err instanceof ForbiddenError)) throw err;
     return fetchChatFile(source.host, source.chat, file, await viewTicket(source.chat), first);
   }
 }
 
-function useTicket(): { source: FileSource; ticket: () => string } {
-  const source = useContext(ChatFileContext);
-  const current = useRef(source.ticket);
-  current.current = source.ticket;
-  return { source, ticket: () => current.current };
-}
-
 export function useFileBlob(file: ChatFile, wanted: boolean, settled: boolean): UseQueryResult<Blob> {
-  const { source, ticket } = useTicket();
+  const source = useContext(ChatFileContext);
   return useQuery({
     queryKey: orgKey('chat-file', source.host ?? '', source.chat, file.id, settled ? 'settled' : 'open'),
-    queryFn: () => readFile(source, file.id, ticket),
+    queryFn: () => readFile(source, file.id),
     enabled: wanted,
     staleTime: Infinity,
     retry: (count, err) => !(err instanceof NotFoundError) && count < 2,
@@ -62,13 +55,13 @@ export interface FileSave {
 }
 
 export function useFileSave(file: ChatFile, settled: boolean, state: UploadState | null): FileSave {
-  const { source, ticket } = useTicket();
+  const source = useContext(ChatFileContext);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const save = (): void => {
     setBusy(true);
     setProblem(null);
-    readFile(source, file.id, ticket, true)
+    readFile(source, file.id, true)
       .then((blob) => saveChatFile(blob, file))
       .catch((err: unknown) => { setProblem(fileProblem(err, settled, state)); })
       .finally(() => { setBusy(false); });

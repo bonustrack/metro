@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { KeyboardAvoidingView, StyleSheet } from 'react-native';
+import { KeyboardAvoidingView, StyleSheet, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
@@ -32,7 +32,7 @@ const FILL_VIEWPORT = webOnly({ minHeight: '100vh' });
 const FULL_PANE = webOnly({ height: '100dvh', maxHeight: '100dvh' });
 const BELOW_TOP_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BAR)}px)` });
 
-const styles = StyleSheet.create({ fill: { flex: 1 } });
+const styles = StyleSheet.create({ fill: { flex: 1 }, away: { display: 'none' } });
 
 interface AppShellProps {
   selection: Selection;
@@ -128,8 +128,7 @@ function PhonePane({ selection, onLock, list }: Pick<AppShellProps, 'selection' 
   );
 }
 
-function PhoneShell({ selection, onLock, list, dock = false, bare = false, children }: AppShellProps): ReactNode {
-  if (isPhonePane(selection) && !bare) return <PhonePane selection={selection} onLock={onLock} list={list} />;
+function PhoneDetail({ selection, dock, children }: { selection: Selection; dock: boolean; children: ReactNode }): ReactNode {
   if (dock && !WEB && selection.kind === 'chat')
     return (
       <KeyboardAvoidingView behavior="padding" style={styles.fill}>
@@ -142,6 +141,23 @@ function PhoneShell({ selection, onLock, list, dock = false, bare = false, child
         <PhonePage selection={selection} dock={dock}>{children}</PhonePage>
       </PageScroll>
     </Column>
+  );
+}
+
+const keepsPane = (list: ReactNode): boolean => !WEB && list !== null && list !== undefined;
+
+function PhoneShell({ selection, onLock, list, dock = false, bare = false, children }: AppShellProps): ReactNode {
+  const shown = isPhonePane(selection) && !bare;
+  if (WEB && shown) return <PhonePane selection={selection} onLock={onLock} list={list} />;
+  return (
+    <>
+      {shown || keepsPane(list) ? (
+        <View key="pane" style={shown ? styles.fill : styles.away}>
+          <PhonePane selection={selection} onLock={onLock} list={list} />
+        </View>
+      ) : null}
+      {shown ? null : <PhoneDetail key="detail" selection={selection} dock={dock}>{children}</PhoneDetail>}
+    </>
   );
 }
 

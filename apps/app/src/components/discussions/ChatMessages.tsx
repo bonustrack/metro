@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useState } from 'react';
+import { memo, type ReactElement, type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -196,12 +196,12 @@ interface RowProps {
   onAnswer: Answer;
 }
 
-function MessageRow({ message, people, me, agent, answered, onAnswer }: RowProps): ReactNode {
+const MessageRow = memo(function MessageRow({ message, people, me, agent, answered, onAnswer }: RowProps): ReactNode {
   if (message.role === 'event') return <EventLine words={eventWords(message, people, me, agent.name)} />;
   if (message.role !== 'user') return <StoredReply message={message} agent={agent} onAnswer={onAnswer} />;
   if (me !== null && message.author === me) return <OwnMessage message={message} answered={answered} />;
   return <UserMessage message={message} author={personOf(people, message.author)} answered={answered} />;
-}
+});
 
 interface ThreadProps {
   messages: ChatMessage[];
@@ -209,7 +209,7 @@ interface ThreadProps {
   people: ChatPerson[];
   me: string | null;
   agent: AgentFace;
-  live: ReactNode;
+  live: ReactElement | null;
   liveAfter: string | null;
   onAnswer: Answer;
 }
@@ -225,19 +225,20 @@ function DayLine({ at }: { at: number }): ReactNode {
   );
 }
 
-export function Thread({ messages, keyOf, people, me, agent, live, liveAfter, onAnswer }: ThreadProps): ReactNode {
+const placedAfter = (messages: readonly ChatMessage[], liveAfter: string | null): string | null => (liveAfter !== null && messages.some((m) => m.id === liveAfter) ? liveAfter : null);
+
+export function threadRows({ messages, keyOf, people, me, agent, live, liveAfter, onAnswer }: ThreadProps): ReactElement[] {
   const answered = answeredIds(messages);
   const breaks = dayBreaks(messages);
-  const placed = liveAfter !== null && messages.some((m) => m.id === liveAfter);
-  const liveRow = <Fragment key="live">{live}</Fragment>;
-  const rows: ReactNode[] = [];
+  const after = placedAfter(messages, liveAfter);
+  const rows: ReactElement[] = [];
   for (const message of messages) {
     const key = keyOf(message.id);
     if (breaks.has(message.id)) rows.push(<DayLine key={`day:${key}`} at={message.at} />);
     rows.push(<MessageRow key={key} message={message} people={people} me={me} agent={agent} answered={answered.has(message.id)} onAnswer={onAnswer} />);
-    if (placed && message.id === liveAfter) rows.push(liveRow);
+    if (live !== null && message.id === after) rows.push(live);
   }
-  if (!placed) rows.push(liveRow);
+  if (live !== null && after === null) rows.push(live);
   return rows;
 }
 

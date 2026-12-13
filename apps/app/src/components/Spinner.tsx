@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactElement } from 'react';
 import { Animated, Easing } from 'react-native';
 import { Circle, Defs, G, LinearGradient, Path, Rect, Stop, Svg } from 'react-native-svg';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { NATIVE_DRIVER } from '../lib/style.js';
 
 const SPIN_DURATION_MS = 500;
 const SIZE = 24;
@@ -17,7 +18,7 @@ export function Spinner(): ReactElement {
         toValue: 1,
         duration: SPIN_DURATION_MS,
         easing: Easing.linear,
-        useNativeDriver: false,
+        useNativeDriver: NATIVE_DRIVER,
       }),
     );
     loop.start();

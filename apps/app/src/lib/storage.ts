@@ -25,15 +25,19 @@ function persisted(seed: Record<string, string>): KeyValue {
   };
 }
 
-async function readAll(): Promise<Record<string, string>> {
+type Pairs = readonly (readonly [string, string | null])[];
+
+async function readOpen(): Promise<Pairs> {
   const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith(PREFIX) && !SECRET.has(key));
-  const pairs = await AsyncStorage.multiGet(keys);
+  return AsyncStorage.multiGet(keys);
+}
+
+const readSecret = (): Promise<Pairs> => Promise.all([...SECRET].map(async (key) => [key, await getItemAsync(SECURE_KEY(key))] as const));
+
+async function readAll(): Promise<Record<string, string>> {
+  const [open, secret] = await Promise.all([readOpen(), readSecret()]);
   const seed: Record<string, string> = {};
-  for (const [key, value] of pairs) if (value !== null) seed[key] = value;
-  for (const key of SECRET) {
-    const value = await getItemAsync(SECURE_KEY(key));
-    if (value !== null) seed[key] = value;
-  }
+  for (const [key, value] of [...open, ...secret]) if (value !== null) seed[key] = value;
   return seed;
 }
 

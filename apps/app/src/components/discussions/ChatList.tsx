@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { memo, type ReactNode, useState } from 'react';
 import { View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -54,7 +54,7 @@ function Trailing({ chat, selected }: { chat: Chat; selected: boolean }): ReactN
   );
 }
 
-function ChatLine({ chat, selected, sortable = false }: { chat: Chat; selected: boolean; sortable?: boolean }): ReactNode {
+const ChatLine = memo(function ChatLine({ chat, selected, sortable = false }: { chat: Chat; selected: boolean; sortable?: boolean }): ReactNode {
   const [menuAt, setMenuAt] = useState<ContextMenuPoint | null>(null);
   const edit = useRenameEdit();
   const rename = useRenameChat(chat);
@@ -75,7 +75,7 @@ function ChatLine({ chat, selected, sortable = false }: { chat: Chat; selected: 
       {dialogs}
     </>
   );
-}
+});
 
 function SectionFrame({ label, children }: { label: ReactNode; children: ReactNode }): ReactNode {
   return (

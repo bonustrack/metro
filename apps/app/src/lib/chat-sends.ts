@@ -39,12 +39,14 @@ export function leaveForWatch(message: string, send: Send): void {
 
 export const leftForWatch = (message: string): boolean => forWatch.has(message);
 
+const subscribe = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+};
+
 export function useSendsVersion(): number {
   return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
+    subscribe,
     () => version,
   );
 }

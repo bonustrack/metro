@@ -3,9 +3,10 @@ import type { NativeScrollEvent, NativeSyntheticEvent, ScrollView } from 'react-
 
 const NEAR_BOTTOM = 200;
 const AWAY = 400;
+const HOLD = { minIndexForVisible: 0 } as const;
 
 const listeners = new Set<() => void>();
-let scroller: ScrollView | null = null;
+let toEnd: (() => void) | null = null;
 let fromBottom = 0;
 let stuck = true;
 
@@ -22,29 +23,53 @@ const subscribe = (listener: () => void): (() => void) => {
 
 const readAway = (): boolean => fromBottom > AWAY;
 
-export function holdChatScroller(view: ScrollView | null): void {
-  scroller = view;
+const readHold = (): typeof HOLD | undefined => (stuck ? undefined : HOLD);
+
+function hold(end: (() => void) | null): void {
+  toEnd = end;
   fromBottom = 0;
   stuck = true;
   notify();
 }
 
-export function noteChatScroll(event: NativeSyntheticEvent<NativeScrollEvent>): void {
-  const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-  fromBottom = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+function note(distance: number): void {
+  fromBottom = distance;
   stuck = fromBottom <= NEAR_BOTTOM;
   notify();
 }
 
+export function holdChatScroller(view: ScrollView | null): void {
+  hold(view === null ? null : () => { view.scrollToEnd({ animated: false }); });
+}
+
+interface Feed {
+  scrollToOffset: (to: { offset: number; animated: boolean }) => void;
+}
+
+export function holdChatFeed(list: Feed | null): void {
+  hold(list === null ? null : () => { list.scrollToOffset({ offset: 0, animated: false }); });
+}
+
+export function noteChatScroll(event: NativeSyntheticEvent<NativeScrollEvent>): void {
+  const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+  note(contentSize.height - (contentOffset.y + layoutMeasurement.height));
+}
+
+export function noteFeedScroll(event: NativeSyntheticEvent<NativeScrollEvent>): void {
+  note(event.nativeEvent.contentOffset.y);
+}
+
 export function followChatEnd(): void {
-  if (stuck) scroller?.scrollToEnd({ animated: false });
+  if (stuck) toEnd?.();
 }
 
 export const useAwayFromBottom = (): boolean => useSyncExternalStore(subscribe, readAway, readAway);
 
+export const useFeedHold = (): typeof HOLD | undefined => useSyncExternalStore(subscribe, readHold, readHold);
+
 export function scrollChatToBottom(): void {
   stuck = true;
-  scroller?.scrollToEnd({ animated: false });
+  toEnd?.();
 }
 
 export function useStickToBottom(change: unknown): void {

@@ -99,10 +99,10 @@ jobs:
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
           echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
           echo "preview_url=https://bundler.metro.box/$(node -e "process.stdout.write(process.argv[1].split('/').map(encodeURIComponent).join('/'))" "$RAW_BRANCH")" >> "$GITHUB_OUTPUT"
-          bunx expo export --platform android --no-minify --no-bytecode --output-dir dist-update
-          BUNDLE="$(find dist-update -name '*.js' | grep -E '/_expo/static/js/android/' | head -n1)"
-          [ -n "$BUNDLE" ] || { echo "::error::expo export produced no Android bundle"; exit 1; }
-          node --check "$BUNDLE"
+          bunx expo export --platform android --output-dir dist-update
+          BUNDLE="$(find dist-update -name '*.hbc' | grep -E '/_expo/static/js/android/' | head -n1)"
+          [ -n "$BUNDLE" ] || { echo "::error::expo export produced no Hermes bytecode bundle for Android"; exit 1; }
+          [ "$(head -c 8 "$BUNDLE" | xxd -p)" = "c61fbc03c103191f" ] || { echo "::error::the Android bundle is not Hermes bytecode"; exit 1; }
           bunx eas-cli@20.1.0 channel:create "$BRANCH" --non-interactive > /dev/null 2>&1 || true
           bunx eas-cli@20.1.0 update --branch "$BRANCH" --platform android --skip-bundler --input-dir dist-update \
             --message "${RAW_BRANCH}@${SHORT_SHA} (${{ github.sha }})" --non-interactive --json > eas-update.json

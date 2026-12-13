@@ -32,4 +32,11 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return resolve(context, moduleName, platform);
 };
 
+const expoTransformOptions = config.transformer.getTransformOptions;
+
+config.transformer.getTransformOptions = async (entryPoints, options, getDependenciesOf) => {
+  const base = await expoTransformOptions(entryPoints, options, getDependenciesOf);
+  return { ...base, transform: { ...base.transform, inlineRequires: options.platform !== 'web' } };
+};
+
 module.exports = config;

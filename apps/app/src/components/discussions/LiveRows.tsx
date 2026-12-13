@@ -54,7 +54,7 @@ function LiveNote({ live, since, last, count, stopError, onRetry }: NoteProps): 
   return kind === 'tryAgain' ? <TryAgain live={live} count={count} onRetry={onRetry} /> : null;
 }
 
-export function LiveReplyRow({ agent, talk, people }: { agent: AgentFace; talk: Conversation; people: ChatPerson[] }): ReactNode {
+export function LiveReplyRow({ agent, talk, people, onAnswer }: { agent: AgentFace; talk: Conversation; people: ChatPerson[]; onAnswer: Answer }): ReactNode {
   const { reply, last, actions } = talk;
   return (
     <ApprovalAnswererContext.Provider value={onlyAnswerer(talk.asker, activeAccount()?.user.id ?? null, people, talk.status)}>
@@ -67,7 +67,7 @@ export function LiveReplyRow({ agent, talk, people }: { agent: AgentFace; talk: 
         state={reply.live.state}
         error={reply.live.error}
         note={<LiveNote live={reply.live} since={talk.liveSince} last={last} count={talk.resends} stopError={reply.stopError} onRetry={actions.retry} />}
-        onAnswer={actions.answer}
+        onAnswer={onAnswer}
       />
     </ApprovalAnswererContext.Provider>
   );

@@ -55,7 +55,7 @@ function useSteps(worker: ChatWorker): StepsRead {
   const working = worker.state === 'working';
   const read = useQuery({
     queryKey: ['chat-worker', host, chat, worker.agent, working],
-    queryFn: () => fetchWorkerParts(host ?? '', worker.agent ?? '', ticket),
+    queryFn: () => fetchWorkerParts(host ?? '', worker.agent ?? '', ticket()),
     enabled: allowed,
     refetchInterval: working ? STEPS_POLL_MS : false,
     placeholderData: keepPreviousData,

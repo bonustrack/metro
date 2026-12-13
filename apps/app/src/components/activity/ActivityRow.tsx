@@ -16,7 +16,7 @@ import { SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { callerFace, OWN_ACCESS_WORDS, peopleById, type CallerFace } from '../../lib/activity-callers.js';
 import { activityLabel, agoWords, outcomeWords, timingWords } from '../../lib/activity-words.js';
-import { SHRINK } from '../../lib/style.js';
+import { NATIVE_DRIVER, SHRINK } from '../../lib/style.js';
 
 const DOT = 8;
 const ENTER_MS = 260;
@@ -54,7 +54,7 @@ function useEntrance(fresh: boolean): Animated.Value {
   const shown = useRef(new Animated.Value(fresh ? 0 : 1)).current;
   useEffect(() => {
     if (!fresh) return;
-    Animated.timing(shown, { toValue: 1, duration: ENTER_MS, useNativeDriver: false }).start();
+    Animated.timing(shown, { toValue: 1, duration: ENTER_MS, useNativeDriver: NATIVE_DRIVER }).start();
   }, [fresh, shown]);
   return shown;
 }

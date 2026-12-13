@@ -13,6 +13,7 @@ export const FULL_WIDTH: ViewStyle = { alignSelf: 'stretch' };
 export const CENTER_SELF: ViewStyle = { alignSelf: 'center' };
 
 export const WEB = Platform.OS === 'web';
+export const NATIVE_DRIVER = !WEB;
 
 type WebStyle = Record<string, string | number | undefined>;
 

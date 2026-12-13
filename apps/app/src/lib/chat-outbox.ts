@@ -131,12 +131,14 @@ export async function sendOutgoing(chat: string, message: ChatMessage, picked: r
   }
 }
 
+const subscribe = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+};
+
 export function useOutgoing(chat: string): readonly Outgoing[] {
   return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
+    subscribe,
     () => outgoingOf(chat),
   );
 }

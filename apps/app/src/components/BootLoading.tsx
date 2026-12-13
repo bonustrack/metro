@@ -4,6 +4,7 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { LOGO_ASPECT, MetroLogo } from './MetroLogo.js';
 import { useLoadingVisible } from './Loading.js';
+import { NATIVE_DRIVER } from '../lib/style.js';
 
 const LOGO_WIDTH = 64;
 const LOGO_SIZE = Math.round(LOGO_WIDTH / LOGO_ASPECT);
@@ -13,7 +14,7 @@ export function usePulse(): Animated.Value {
   const value = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     const step = (toValue: number): Animated.CompositeAnimation =>
-      Animated.timing(value, { toValue, duration: HALF_MS, easing: Easing.inOut(Easing.ease), useNativeDriver: false });
+      Animated.timing(value, { toValue, duration: HALF_MS, easing: Easing.inOut(Easing.ease), useNativeDriver: NATIVE_DRIVER });
     const loop = Animated.loop(Animated.sequence([step(0.35), step(1)]));
     loop.start();
     return () => {
