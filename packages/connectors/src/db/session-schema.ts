@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { bigint, index, integer, pgTable, primaryKey, text, uniqueIndex, type AnyPgColumn } from 'drizzle-orm/pg-core';
-import { agents, organizations } from '@metro-labs/connectors/db/schema';
+import { agents, organizations } from './schema.js';
 
 export type SessionKind = 'main' | 'chat' | 'other' | 'worker' | 'file';
 

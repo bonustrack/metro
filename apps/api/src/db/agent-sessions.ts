@@ -1,31 +1,12 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { fileColumns, sessionFileAt, type ChunkRow, type SessionFileRow } from '@metro-labs/connectors/db/session-reads';
 import type { Database } from './client.js';
 import { agentLedgers, agentSessions, agents, chats, sessionChunks, type SessionKind } from './schema.js';
-
-export interface SessionFileRow {
-  id: string;
-  owner: string;
-  agent: string;
-  session: string;
-  kind: SessionKind;
-  chat: string | null;
-  parent: string | null;
-  path: string;
-  size: number;
-  compactAt: number | null;
-  deletedAt: number | null;
-}
 
 export interface ChunkHash {
   session: string;
   seq: number;
   sha256: string;
-}
-
-export interface ChunkRow {
-  seq: number;
-  bytes: number;
-  body: string;
 }
 
 export interface NewChunk {
@@ -49,31 +30,8 @@ export interface FileChange {
   title?: string | null;
 }
 
-const fileColumns = {
-  id: agentSessions.id,
-  owner: agentSessions.owner,
-  agent: agentSessions.agent,
-  session: agentSessions.session,
-  kind: agentSessions.kind,
-  chat: agentSessions.chat,
-  parent: agentSessions.parent,
-  path: agentSessions.path,
-  size: agentSessions.size,
-  compactAt: agentSessions.compactAt,
-  deletedAt: agentSessions.deletedAt,
-};
-
-export async function sessionFilesAt(db: Database, agent: string, paths: readonly string[]): Promise<SessionFileRow[]> {
-  if (paths.length === 0) return [];
-  return db.select(fileColumns).from(agentSessions).where(and(eq(agentSessions.agent, agent), inArray(agentSessions.path, [...paths])));
-}
-
 export async function sessionFilesOf(db: Database, agent: string, session: string): Promise<SessionFileRow[]> {
   return db.select(fileColumns).from(agentSessions).where(and(eq(agentSessions.agent, agent), eq(agentSessions.session, session))).orderBy(asc(agentSessions.path));
-}
-
-export async function sessionFileAt(db: Database, agent: string, path: string): Promise<SessionFileRow | null> {
-  return (await sessionFilesAt(db, agent, [path]))[0] ?? null;
 }
 
 export async function addSessionFile(db: Database, row: Omit<SessionFileRow, 'size' | 'compactAt' | 'deletedAt'> & { at: number }): Promise<SessionFileRow> {
@@ -189,14 +147,6 @@ export async function listedSessions(db: Database, owner: string, agent: string)
     .from(agentSessions)
     .where(and(eq(agentSessions.agent, agent), eq(agentSessions.owner, owner), inArray(agentSessions.kind, TOP_KINDS), isNull(agentSessions.deletedAt), isNull(agentSessions.parent)))
     .orderBy(desc(sql`coalesce(${agentSessions.lastAt}, ${agentSessions.updatedAt})`), asc(agentSessions.id));
-}
-
-export async function readChunksUpTo(db: Database, id: string, from: number, to: number): Promise<ChunkRow[]> {
-  return db
-    .select({ seq: sessionChunks.seq, bytes: sessionChunks.bytes, body: sessionChunks.body })
-    .from(sessionChunks)
-    .where(and(eq(sessionChunks.session, id), gte(sessionChunks.seq, from), lte(sessionChunks.seq, to)))
-    .orderBy(asc(sessionChunks.seq));
 }
 
 export async function untimedSessions(db: Database, limit: number): Promise<(SessionFileRow & { updatedAt: number })[]> {

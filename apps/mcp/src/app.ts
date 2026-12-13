@@ -78,6 +78,7 @@ export function mcpDeps(setup: AppSetup): McpDeps {
   const subscriptions = subscriptionStore(setup.db);
   return {
     key: setup.key,
+    db: setup.db,
     publicHost: setup.publicHost,
     tokens: tokenStore(setup.db, now),
     oauth: oauthDeps(setup, now),

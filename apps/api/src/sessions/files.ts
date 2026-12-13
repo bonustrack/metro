@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto';
-import { gunzipSync, gzipSync } from 'node:zlib';
 import { parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { ApiError } from '@metro-labs/http/api-error';
-import { openBytes, openSecret, sealBytes, sealSecret } from '@metro-labs/connectors/secrets';
+import { openSecret, sealSecret } from '@metro-labs/connectors/secrets';
 import type { SessionKind } from '../db/schema.js';
 import { SESSION_CHUNK_BYTES as CHUNK_BYTES, chunkCount, sessionPath, type SessionPath } from '@metro-labs/core/session-paths';
 
@@ -116,15 +115,6 @@ export function pathsOf(raw: unknown): SessionPath[] {
     return at;
   });
 }
-
-const chunkId = (row: string, seq: number): string => `${row}/${String(seq)}`;
-
-export const sealChunk = (key: Buffer, agent: string, row: string, seq: number, plain: Buffer): string => sealBytes(key, agent, chunkId(row, seq), gzipSync(plain), 'session');
-
-export const openChunk = (key: Buffer, agent: string, row: string, seq: number, body: string): Buffer =>
-  gunzipSync(openBytes(key, agent, chunkId(row, seq), body, 'session'), { maxOutputLength: CHUNK_BYTES });
-
-export const sealTitle = (key: Buffer, agent: string, row: string, title: string): string => sealSecret(key, agent, `${row}/title`, title, 'session');
 
 export const sealLedger = (key: Buffer, agent: string, ledger: Record<string, unknown>): string => sealSecret(key, agent, 'ledger', ledger, 'session');
 

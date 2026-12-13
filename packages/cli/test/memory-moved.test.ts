@@ -1,11 +1,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { memoryRoutine, type MemoryPaths } from '../src/memory.ts';
-import { KEY_VAR, MEMORY_TOOL_NAME, memoryCaller, memoryListed, memorySetUp, routineArgs, routineEnv, routineMcpConfig, type Called, type MemoryCall } from '../src/memory-moved.ts';
+import { KEY_VAR, MEMORY_TOOL_NAME, SESSIONS_TOOL_NAME, memoryCaller, memoryListed, memorySetUp, routineArgs, routineEnv, routineMcpConfig, type Called, type MemoryCall } from '../src/memory-moved.ts';
 import { finishedWorkstreams, settleThroughMetro } from '../src/memory-workstreams.ts';
 
 const KEY = `mk_${'k'.repeat(43)}`;
@@ -17,10 +17,13 @@ let answer: { status: number; body: unknown } = { status: 200, body: { moved: tr
 const seen: { path: string; authorization: string; body: string }[] = [];
 let skillRefused = false;
 let memoryServed = true;
+const ACTIVE = { session: 'b1f0c2d4-1111-4222-8333-444455556666', kind: 'main', title: 'Plan the week', lastAt: '2026-12-01T12:00:00.000Z', startedAt: '2026-11-01T08:00:00.000Z', bytes: 4096 };
+let listed: unknown[] | 'refused' = [ACTIVE];
 
 function rpcAnswer(rpc: { id: number; method: string; params?: { name?: string } }): Record<string, unknown> {
   if (rpc.method === 'tools/list') return { tools: memoryServed ? [{ name: 'memory', inputSchema: { type: 'object' } }] : [] };
   const name = rpc.params?.name ?? '';
+  if (name === 'sessions') return listed === 'refused' ? { content: [{ type: 'text', text: 'Error: only the daily memory routine reads sessions.' }], isError: true } : { content: [{ type: 'text', text: `${String(listed.length)} sessions` }], structuredContent: { sessions: listed } };
   const isError = name === 'skill' && skillRefused;
   return { content: [{ type: 'text', text: isError ? 'mcp.metro.box is unavailable, try again.' : `did ${name}` }], ...(isError ? { isError: true } : {}) };
 }
@@ -52,6 +55,7 @@ beforeEach(() => {
   seen.length = 0;
   skillRefused = false;
   memoryServed = true;
+  listed = [ACTIVE];
 });
 
 afterEach(() => {
@@ -134,12 +138,13 @@ function fakeMemory(notes: Map<string, string>, page = 1_000): { call: MemoryCal
 const note = (status: string): string => `---\nname: x\nmetadata:\n  status: ${status}\n---\n# X\n`;
 
 describe('the run of the routine', () => {
-  test('has the memory tool only: no Write, no Edit, no shell, and the key never in its arguments', () => {
+  test('has the memory and sessions tools only: no file tool, no shell, and the key never in its arguments', () => {
     const args = routineArgs('go', 'http://127.0.0.1:8420', 'Be kind.');
-    expect(args[args.indexOf('--tools') + 1]).toBe('Read,Glob,Grep');
+    expect(args[args.indexOf('--tools') + 1]).toBe('');
     const allowed = args.slice(args.indexOf('--allowedTools') + 1, args.indexOf('--mcp-config'));
-    expect(allowed).toEqual(['Read', 'Glob', 'Grep', 'mcp__metro__memory']);
+    expect(allowed).toEqual(['mcp__metro__memory', 'mcp__metro__sessions']);
     expect(MEMORY_TOOL_NAME).toBe('mcp__metro__memory');
+    expect(SESSIONS_TOOL_NAME).toBe('mcp__metro__sessions');
     expect(args.join(' ')).not.toMatch(/Bash|Write|Edit\(|WebFetch|Agent|memory_|mk_/);
     expect(args).toContain('--strict-mcp-config');
     expect(args).toContain('--disable-slash-commands');
@@ -184,6 +189,7 @@ describe('the run of the routine', () => {
     expect(seen.at(-1)).toMatchObject({ path: '/mcp/memory', authorization: `Bearer ${KEY}` });
     expect(JSON.parse(seen.at(-1)?.body ?? '{}')).toMatchObject({ jsonrpc: '2.0', method: 'tools/call', params: { name: 'memory', arguments: { command: 'view', path: '/memories' } } });
     expect((await memoryCaller('http://127.0.0.1:1', KEY)('memory', {})).ok).toBe(false);
+    expect(await call('sessions', { action: 'list', since: '2026-12-01T00:00:00Z' })).toEqual({ ok: true, text: '1 sessions', structured: { sessions: [ACTIVE] } });
   });
 
   async function runWith(agent: Record<string, unknown>, at: string): Promise<{ code: number; lock: boolean }> {
@@ -193,11 +199,7 @@ describe('the run of the routine', () => {
     const before = process.env.METRO_AGENTS_DIR;
     process.env.METRO_AGENTS_DIR = agents;
     try {
-      const paths: MemoryPaths = { claude: join(dir, 'claude'), state: join(dir, 'state.json'), lock: join(dir, 'routine.lock') };
-      const transcript = join(paths.claude, 'projects', '-home-agent', 'a.jsonl');
-      mkdirSync(join(transcript, '..'), { recursive: true });
-      writeFileSync(transcript, '{}\n');
-      utimesSync(transcript, new Date('2026-12-01T12:00:00Z'), new Date('2026-12-01T12:00:00Z'));
+      const paths: MemoryPaths = { state: join(dir, 'state.json'), lock: join(dir, 'routine.lock') };
       const code = await memoryRoutine(paths, new Date('2026-12-02T00:00:00Z'), at);
       return { code, lock: existsSync(paths.lock) };
     } finally {
@@ -226,7 +228,7 @@ describe('the run of the routine', () => {
     }
   });
 
-  test('skips while the daemon lists no memory tool, so the window of transcripts is kept for the next run', async () => {
+  test('skips while the daemon lists no memory tool, so the window of sessions is kept for the next run', async () => {
     answer = { status: 200, body: { moved: true, dir: null } };
     memoryServed = false;
     expect(await runWith(WITH_KEY, base)).toEqual({ code: 0, lock: false });
@@ -238,9 +240,28 @@ describe('the run of the routine', () => {
     answer = { status: 200, body: { moved: true, dir: null } };
     skillRefused = true;
     expect(await runWith(WITH_KEY, base)).toEqual({ code: 0, lock: false });
-    const load = seen.find((ask) => ask.path === '/mcp/memory' && ask.body.includes('tools/call'));
-    expect(JSON.parse(load?.body ?? '{}')).toMatchObject({ method: 'tools/call', params: { name: 'skill', arguments: { name: 'memory' } } });
-    expect(load?.authorization).toBe(`Bearer ${KEY}`);
+    const calls = seen.filter((ask) => ask.path === '/mcp/memory' && ask.body.includes('tools/call')).map((ask) => JSON.parse(ask.body) as Record<string, unknown>);
+    expect(calls.map((call) => call.params)).toEqual([{ name: 'sessions', arguments: { action: 'list', since: '2026-12-01T00:00:00.000Z' } }, { name: 'skill', arguments: { name: 'memory' } }]);
+    expect(seen.every((ask) => ask.authorization === `Bearer ${KEY}`)).toBe(true);
+    expect(existsSync(join(dir, 'state.json'))).toBe(false);
+  });
+
+  test('asks Metro which sessions were active since the last run, and stops without loading the skill when none was', async () => {
+    answer = { status: 200, body: { moved: true, dir: null } };
+    for (const none of [[], [{ ...ACTIVE, session: '../../etc/passwd' }, { ...ACTIVE, kind: 'worker' }, { ...ACTIVE, lastAt: 'yesterday' }, { ...ACTIVE, bytes: -1 }]]) {
+      listed = none;
+      seen.length = 0;
+      expect(await runWith(WITH_KEY, base)).toEqual({ code: 0, lock: false });
+      expect(seen.filter((ask) => ask.body.includes('"skill"'))).toEqual([]);
+      expect(existsSync(join(dir, 'state.json'))).toBe(false);
+    }
+  });
+
+  test('stops, and keeps the window for the next run, when Metro refuses the list', async () => {
+    answer = { status: 200, body: { moved: true, dir: null } };
+    listed = 'refused';
+    expect(await runWith(WITH_KEY, base)).toEqual({ code: 0, lock: false });
+    expect(seen.filter((ask) => ask.body.includes('"skill"'))).toEqual([]);
     expect(existsSync(join(dir, 'state.json'))).toBe(false);
   });
 });

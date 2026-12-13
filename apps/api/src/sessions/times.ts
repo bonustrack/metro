@@ -1,9 +1,10 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import { chunkCount } from '@metro-labs/core/session-paths';
 import type { Database } from '../db/client.js';
-import { readChunksUpTo, setSessionTimes, untimedSessions } from '../db/agent-sessions.js';
-import { openChunk } from './files.js';
-import { firstTimeIn, lastTimeIn } from './reading.js';
+import { readChunksUpTo } from '@metro-labs/connectors/db/session-reads';
+import { firstTimeIn, lastTimeIn } from '@metro-labs/connectors/session-reading';
+import { openChunk } from '@metro-labs/connectors/session-seal';
+import { setSessionTimes, untimedSessions } from '../db/agent-sessions.js';
 
 const EVERY_MS = 60_000;
 const PER_PASS = 50;

@@ -1,7 +1,7 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { METRO_VERSION } from '@metro-labs/core/version';
-import { mcpCallsOf, mcpFindRequestOf, MEMORY_METHOD, MEMORY_TOOL, RULES_METHOD } from '@metro-labs/http/mcp-server-protocol';
+import { mcpCallsOf, mcpFindRequestOf, MEMORY_METHOD, MEMORY_TOOL, RULES_METHOD, SESSIONS_TOOL } from '@metro-labs/http/mcp-server-protocol';
 import { isTokenIdentity } from '@metro-labs/connectors/db/agent-tokens';
 import { isMemberIdentity } from '@metro-labs/connectors/db/member-tokens';
 import { callTools } from './call.js';
@@ -14,6 +14,7 @@ import { LIST_CONNECTORS, listConnectors, listConnectorsTool, listRequestOf } fr
 import type { BuiltinSkill } from './builtin-skills.js';
 import { runMemoryTool } from './memory.js';
 import { memorySection } from './memory-section.js';
+import { runSessionsTool } from './sessions.js';
 import { agentSkillTools, runSkillTool, SKILL_TOOLS } from './skills.js';
 import { errorResult, type ToolResult } from './tool-result.js';
 import { mcpServerTools, memoryTool, type McpServerTool } from '@metro-labs/http/mcp-server-tools';
@@ -100,6 +101,8 @@ async function skillCall(ctx: RpcContext, name: string, params: Record<string, u
 type Runner = (params: Record<string, unknown>) => Promise<ToolResult>;
 
 function runnerOf(ctx: RpcContext, name: string): Runner {
+  const { identity } = ctx;
+  if (name === SESSIONS_TOOL && !isMemberIdentity(identity) && !isTokenIdentity(identity)) return (params) => runSessionsTool(ctx.deps, identity, params);
   if (name === MEMORY_TOOL && mayUseMemory(ctx.identity)) return async (params) => runMemoryTool(ctx.deps, ctx.identity, params, await turnOf(ctx, params));
   if (!mayUseConnectors(ctx.identity)) throw unknownTool(ctx, name);
   if (SKILL_TOOLS.has(name)) return (params) => skillCall(ctx, name, params);

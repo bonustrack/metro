@@ -9,6 +9,7 @@ import type { CatalogueDeps } from '@metro-labs/connectors/catalogue-auth';
 import type { EventStore } from '@metro-labs/connectors/db/connector-events';
 import type { SubscriptionStore } from '@metro-labs/connectors/db/connector-subscriptions';
 import type { ApprovalStore } from '@metro-labs/connectors/db/mcp-approvals';
+import type { Database } from '@metro-labs/connectors/db/database';
 import type { ApprovalPush } from './approval-push.js';
 import type { Builtins } from './builtin-skills.js';
 import type { CallRecorder } from './call-log.js';
@@ -30,6 +31,7 @@ export interface PeopleAccess {
 
 export interface McpDeps {
   key: Buffer;
+  db: () => Database;
   publicHost: string;
   tokens: TokenStore;
   oauth: OauthDeps;
