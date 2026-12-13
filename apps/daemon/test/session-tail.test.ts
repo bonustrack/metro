@@ -244,6 +244,22 @@ describe('trimming the main session when the runner starts', () => {
     expect(existsSync(recordFile())).toBe(false);
   });
 
+  test('while Metro still lacks a chunk to drop, the file is not even read, so a start waits for nothing', async () => {
+    const { bytes, compactAt } = session();
+    const metro = new Metro();
+    metro.hold(MAIN, bytes, compactAt);
+    metro.files.get(MAIN)?.chunks.delete(15);
+    onDisk(MAIN, bytes);
+    mainLedger();
+    const deps = diskStage(dir, metro, offsets);
+    let streams = 0;
+    const counted = { ...deps, stream: (path: string) => { streams += 1; return deps.stream(path); } };
+    await stageMain(counted);
+    expect(streams).toBe(0);
+    expect(readFileSync(local(MAIN)).equals(bytes)).toBe(true);
+    expect(existsSync(recordFile())).toBe(false);
+  });
+
   test('a further cut starts from the earlier one and leaves a plain record', async () => {
     const { bytes, compactAt } = session();
     const metro = new Metro();

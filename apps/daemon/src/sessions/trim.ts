@@ -139,8 +139,15 @@ async function cutAndSwap(deps: TrimDeps, plan: Plan, deadline: number): Promise
   return null;
 }
 
+function holdsEvery(metro: Map<number, string>, plan: Plan): boolean {
+  for (let seq = plan.from; seq < plan.to; seq += 1) if (!metro.has(seq)) return false;
+  return true;
+}
+
 async function attempt(deps: TrimDeps, file: KnownFile, plan: Plan, deadline: number): Promise<string | null> {
-  if (!(await holdsPrefix(deps, plan, new Map(file.chunks), deadline))) return deps.now() > deadline ? 'late' : 'different';
+  const metro = new Map(file.chunks);
+  if (!holdsEvery(metro, plan)) return 'not saved yet';
+  if (!(await holdsPrefix(deps, plan, metro, deadline))) return deps.now() > deadline ? 'late' : 'different';
   return cutAndSwap(deps, plan, deadline);
 }
 
