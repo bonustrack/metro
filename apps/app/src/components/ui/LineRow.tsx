@@ -27,13 +27,14 @@ interface LineRowProps {
   title: string;
   trailing?: ReactNode;
   selected?: boolean;
+  muted?: boolean;
   bleed?: boolean;
   href: string;
   onContextMenu?: (point: ContextMenuPoint) => void;
   rename?: LineRename;
 }
 
-export function LineRow({ title, trailing, selected = false, bleed = false, href, onContextMenu, rename }: LineRowProps): ReactNode {
+export function LineRow({ title, trailing, selected = false, muted = false, bleed = false, href, onContextMenu, rename }: LineRowProps): ReactNode {
   const palette = useKitPalette();
   const frame = StyleSheet.flatten([styles.line, bleed ? styles.bleed : null, selected ? { backgroundColor: palette.border } : null]);
   if (rename !== undefined && rename.edit.draft !== null)
@@ -47,7 +48,7 @@ export function LineRow({ title, trailing, selected = false, bleed = false, href
     );
   return (
     <RouteLink to={href} label={title} style={frame} onContextMenu={onContextMenu}>
-      <Text size="md" numberOfLines={1} style={SHRINK}>{title}</Text>
+      <Text size="md" color={muted ? 'secondary' : undefined} numberOfLines={1} style={SHRINK}>{title}</Text>
       <Column weight={1} />
       {trailing}
     </RouteLink>

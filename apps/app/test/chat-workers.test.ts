@@ -3,7 +3,7 @@ import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { configurePlatform, memoryKeyValue } from '@metro-labs/client/platform';
-import { chatWorkers, latestWorkerParts, stepsAllowed } from '../src/lib/chat-workers.ts';
+import { chatWorkers, shownWorkers, latestWorkerParts, stepsAllowed, subWorkers, workerPathOf } from '../src/lib/chat-workers.ts';
 import { chatSidebarWidth, createPaneWidth, listPaneWidth } from '../src/lib/pane-width.ts';
 
 const agent = (id: string, input: Record<string, unknown> | string, extra: Partial<ToolPart> = {}): ToolPart => ({
@@ -71,6 +71,20 @@ describe('the workers of a chat', () => {
     const running = [{ id: 't1', worker: 'w1', steps: 3, now: 'Bash ls', since: 1_000 }];
     expect(chatWorkers([started], [], false, running).map((w) => [w.state, w.progress, w.since])).toEqual([['working', '3 steps · Bash ls', 1_000]]);
     expect(chatWorkers([started], [], false).map((w) => [w.state, w.since])).toEqual([['stopped', null]]);
+    const HOUR = 60 * 60_000;
+    const [ended] = chatWorkers([started], [], false);
+    expect(ended?.ended).toBe(started.at);
+    expect(chatWorkers([started], [], false, running)[0]?.ended).toBeNull();
+    const done = { ...reply('m9', [agent('t8', { description: 'Earlier' }, { result: 'Moved.', ok: true })]), at: started.at - 2 * HOUR };
+    const all = chatWorkers([done, started], [agent('t7', { description: 'Now' }, {})], true, [], started.at + 5_000);
+    expect(shownWorkers(all, started.at + 5_000).map((w) => [w.id, w.state])).toEqual([['t7', 'working'], ['t1', 'stopped']]);
+    expect(shownWorkers(all, started.at + HOUR + 1).map((w) => w.id)).toEqual(['t7']);
+    const [parent] = chatWorkers([started], [], false, running);
+    const steps = [{ type: 'text' as const, text: 'Splitting the work.' }, agent('s1', { description: 'Check the logs', prompt: 'Read them.' }, { worker: 'w9' }), agent('s2', { description: 'Count rows' }, { result: '42 rows.', ok: true }), { type: 'tool' as const, id: 'b1', name: 'Bash', input: '', result: 'ok', ok: true }];
+    const own = parent === undefined ? [] : subWorkers(steps, parent);
+    expect(own.map((w) => [w.id, w.title, w.state, w.agent, w.task])).toEqual([['s1', 'Check the logs', 'working', 'w9', 'Read them.'], ['s2', 'Count rows', 'done', null, null]]);
+    expect(ended === undefined ? [] : subWorkers(steps, ended).map((w) => w.state)).toEqual(['stopped', 'done']);
+    expect([workerPathOf(undefined), workerPathOf('t1'), workerPathOf('t1/s1')]).toEqual([[], ['t1'], ['t1', 's1']]);
     const older = [{ id: 't1', worker: 'w1', steps: 3, now: 'Bash ls', since: null }];
     expect(chatWorkers([started], [], false, older).map((w) => [w.state, w.since])).toEqual([['working', started.at]]);
     const fresh = chatWorkers([], [agent('t9', { description: 'Read' }, {})], true, [], 9_000, 4_000);

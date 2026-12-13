@@ -577,8 +577,7 @@ in one reply; that batching is gone for boxes with the live session.
   after a 250 ms hold, and a hold without moving opens the chat's menu; on the web the browser's own
   dragging of a link is switched off, `stopLinkDrag` in `lib/link-drag.ts`, since every chat row is a
   link and the browser's link drag took the gesture), each chat one line like Stage's and claude.ai's: the title, the
-  working or unread dot, and the time (`listTime`: the hour today, the weekday this week, else the
-  date), 42 px rows, no picture; the organization's own address `#/<org>` is a new chat (the list on a phone),
+  working or unread dot, and how long ago it changed, in one short unit that counts live (`shortAgo`, `Ago`: 37s, 2m, 10h, 4d, 2mo, 1y; Less, 2026-12-14; until then the hour today, the weekday this week, else the date), 42 px rows, no picture; the organization's own address `#/<org>` is a new chat (the list on a phone),
   so switching organizations lands there (`#/<org>/chat`, the address before 2026-11-27, still
   opens it), `#/<org>/chat/new/<agent>` starts one with an agent picked, `#/<org>/chat/<id>` is one
   chat. The agents list is `#/<org>/agents`. `chat` and `agents` are reserved slugs.
@@ -595,7 +594,22 @@ in one reply; that batching is gone for boxes with the live session.
   the middle of the screen, never skeleton rows. **A chat that loads already has its right sidebar** when the
   person keeps it open on a wide screen (Less, 2026-12-13; `Opening` in `ChatPage.tsx`,
   `ChatSidebarSkeleton`): the same frame at the same width with the Members heading and placeholder
-  rows, so nothing moves when the chat arrives.
+  rows, so nothing moves when the chat arrives. **What the chats list already knows is shown at once**
+  (the same day; `ChatOpening.tsx`): the title, the Hide details button and the chat's menu, and the
+  agent's picture once the agents are read (a round placeholder until then, never a guessed picture).
+  **The composer is there too, and it takes typing while the chat loads**: sending waits (`locked`),
+  the draft is kept as usual, and the field keeps its focus when the loaded chat takes over
+  (`useFocusHandover` in `lib/composer-focus.ts`). For the same reason a composer that waits for the
+  agent's status (`locked`) no longer disables its field; only a chat that cannot be written in
+  (`blocked`) did; since the same day that one takes typing too, and its reason ("The agent's server is offline.") is a line above the composer, never its placeholder. Only sending waits.
+- **The web draws the newest 30 rows of a chat and adds 30 earlier ones while the person scrolls up**
+  (Less, 2026-12-14: "we should not load all the messages … add some scrolling pagination";
+  `ChatFeed.web.tsx`, `lib/chat-feed-window.ts`). The first shown row is held by its key, so a new
+  message never takes a row away, and the scroll position is set again after each batch, so what is on
+  screen does not move. A row that is not drawn fetches none of its pictures or files. The chat is
+  still read whole (500 messages and 4 MiB at most), so the reply logic, the workers and the read marks
+  see every message; the phone's list was already windowed (`ChatFeed.tsx`). The feed is keyed by the
+  chat, so opening another chat starts again at its newest rows.
 - The page re-reads an open chat from api.metro.box every 10 s, only while its tab is visible, so what
   others (or the same person in another window) write shows up. Each read brings a new view
   ticket, so the ticket reaches the rows as a getter and a read that changed no message re-renders
@@ -693,7 +707,18 @@ in one reply; that batching is gone for boxes with the live session.
   its final row), and a worker the live session lists reads Working (see Reply now, post later). **A
   working worker shows the time it has spent, never a clock time** (Less, 2026-12-13), in the sidebar's
   Workers row and on its page: from the box's `since`, else from the reply that started it, else from
-  the message being answered (`chatWorkers`); only with none of them does the row keep the time. A part
+  the message being answered (`chatWorkers`); only with none of them does the row show how long ago it
+  started. **A worker that ended in the last hour stays in the sidebar's Workers** (Less, 2026-12-14;
+  `shownWorkers`): after the running ones, newest first, with a gray title, how long ago it ended, and instead of the dot
+  a green check when it is done, a red cross when it was stopped or a red warning mark when it failed; no Stop. **Every duration in a chat is short**
+  (`tookWords`: 9s, 2m 3s, 1h 2m, 1d 3h): a tool call, a running reply, a worker, the time a reply took.
+  **A worker's own workers** (Less, 2026-12-14; `subWorkers`, `WorkerPath.tsx`): on a worker's page the
+  sidebar lists the workers that worker started (the `Agent` and `Task` steps of its own conversation)
+  instead of the chat's, and each opens its own page, `…/worker/<tool id>/<tool id>` (four levels at
+  most), with the worker above as the one who gave the task and a back button to it. Its steps show
+  when the step names its worker id, which the box reads from the transcript's `toolUseResult.agentId`
+  (`workerParts`, from the box version after beta.365); without it the page shows the task and the
+  report only. A part
   whose result is only Claude Code's background launch note (`Async agent launched successfully.`,
   saved by a box before 2026-12-03) has no result on the page (`workerPart` in `lib/chat-words.ts`), so
   it reads Working while its reply runs and Stopped after, never Done. Each opens its own page, `#/<org>/chat/<id>/worker/<tool id>`,

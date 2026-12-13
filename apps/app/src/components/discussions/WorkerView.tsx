@@ -1,12 +1,10 @@
 import { Fragment, type ReactNode, useContext } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ChatPart } from '@metro-labs/core/chat';
-import { fetchWorkerParts } from '@metro-labs/client/api/chat-turns';
 import { Icon } from '../Icon.js';
 import { Skeleton } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
@@ -15,9 +13,10 @@ import { AgentReply, CARD_LEAD, PARTS_GAP, type AgentFace } from './ChatMessages
 import { ChatFileContext } from './ChatFiles.js';
 import { DockFrame } from './Composer.js';
 import { ToolRowSkeleton } from './ChatParts.js';
+import { useSteps, type StepsRead } from './WorkerPath.js';
 import type { WorkerStopState } from '../../lib/chat-live.js';
 import { useBoxStatus } from '../../lib/chat-queries.js';
-import { stepsAllowed, stopsAllWorkers, WORKER_WORDS, type ChatWorker } from '../../lib/chat-workers.js';
+import { stopsAllWorkers, WORKER_WORDS, type ChatWorker } from '../../lib/chat-workers.js';
 import { go } from '../../lib/nav.js';
 import { queryError } from '../../lib/queries.js';
 
@@ -30,7 +29,6 @@ function WorkerFace(): ReactNode {
   );
 }
 
-const STEPS_POLL_MS = 3_000;
 const PENDING_STEPS = [
   { tool: 36, summary: '100%' },
   { tool: 44, summary: 152 },
@@ -40,30 +38,6 @@ const PENDING_STEPS = [
 const TASK_TOO_LONG = 'The task is too long to show here.';
 
 const noAnswer = (): Promise<void> => Promise.reject(new Error('A worker asks nothing here.'));
-
-interface StepsRead {
-  pending: boolean;
-  parts: ChatPart[] | undefined;
-  error: Error | null;
-}
-
-function useSteps(worker: ChatWorker): StepsRead {
-  const { host, chat, ticket } = useContext(ChatFileContext);
-  const status = useBoxStatus(host);
-  const reachable = host !== null && worker.agent !== null;
-  const allowed = reachable && stepsAllowed(status);
-  const working = worker.state === 'working';
-  const read = useQuery({
-    queryKey: ['chat-worker', host, chat, worker.agent, working],
-    queryFn: () => fetchWorkerParts(host ?? '', worker.agent ?? '', ticket()),
-    enabled: allowed,
-    refetchInterval: working ? STEPS_POLL_MS : false,
-    placeholderData: keepPreviousData,
-    retry: false,
-  });
-  const pending = reachable && (status === undefined || (allowed && read.data === undefined && read.error === null));
-  return { pending, parts: read.data, error: read.error };
-}
 
 function StepsSkeleton(): ReactNode {
   return (
@@ -139,13 +113,22 @@ export function WorkerDock({ worker, stop }: { worker: ChatWorker | undefined; s
   return <StopDock worker={worker} stop={stop} all={all} />;
 }
 
-export function WorkerView({ chat, worker, agent }: { chat: string; worker: ChatWorker | undefined; agent: AgentFace }): ReactNode {
+interface WorkerViewProps {
+  chat: string;
+  worker: ChatWorker | undefined;
+  agent: AgentFace;
+  parent: ChatWorker | null;
+}
+
+const giverOf = (agent: AgentFace, parent: ChatWorker | null): AgentFace => (parent === null ? agent : { name: parent.title, seed: parent.id, avatar: null });
+
+export function WorkerView({ chat, worker, agent, parent }: WorkerViewProps): ReactNode {
   if (worker === undefined)
     return <StateBlock icon="agents" title="This worker is not here" text="It may belong to a reply that was not saved." action={{ label: 'Back to the chat', onPress: () => { go({ kind: 'chat', id: chat }); } }} />;
   const task: ChatPart[] = worker.task === null ? [] : [{ type: 'text', text: worker.task }];
   return (
     <Fragment>
-      <AgentReply agent={agent} at={worker.at} label="gave this task" parts={task} live={false} settled state={null} error={null}
+      <AgentReply agent={giverOf(agent, parent)} face={parent === null ? undefined : <WorkerFace />} at={parent === null ? worker.at : undefined} label="gave this task" parts={task} live={false} settled state={null} error={null}
         note={worker.task === null ? <Text size="lg" color="secondary">{TASK_TOO_LONG}</Text> : undefined} onAnswer={noAnswer} />
       <WorkerReply worker={worker} />
     </Fragment>

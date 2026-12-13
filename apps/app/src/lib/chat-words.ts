@@ -95,13 +95,16 @@ export function eventWords(message: Pick<ChatMessage, 'author' | 'event'>, peopl
   return message.event === null ? `${who} changed the chat.` : `${who} renamed the chat to “${message.event.title}”.`;
 }
 
-const DAY_MS = 86_400_000;
-const WEEK_DAYS = 6;
 
-export function listTime(at: number, now = Date.now()): string {
-  const when = new Date(at);
-  if (when.toDateString() === new Date(now).toDateString()) return when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-  return now - at < WEEK_DAYS * DAY_MS ? when.toLocaleDateString([], { weekday: 'short' }) : when.toLocaleDateString([], { month: 'short', day: 'numeric' });
+const AGO_STEPS: readonly (readonly [number, string])[] = [[60, 's'], [60, 'm'], [24, 'h'], [30, 'd'], [12, 'mo']];
+
+export function shortAgo(at: number, now = Date.now()): string {
+  let left = Math.max(0, Math.floor((now - at) / 1000));
+  for (const [size, unit] of AGO_STEPS) {
+    if (left < size) return `${String(left)}${unit}`;
+    left = Math.floor(left / size);
+  }
+  return `${String(left)}y`;
 }
 
 export const timeOf = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -120,10 +123,11 @@ export function dayWords(at: number, now = Date.now()): string {
 
 export function tookWords(ms: number): string {
   const seconds = Math.max(1, Math.round(ms / 1000));
-  if (seconds < 60) return `${String(seconds)} s`;
+  if (seconds < 60) return `${String(seconds)}s`;
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${String(minutes)} min ${String(seconds % 60)} s`;
-  return `${String(Math.floor(minutes / 60))} h ${String(minutes % 60)} min`;
+  if (minutes < 60) return `${String(minutes)}m ${String(seconds % 60)}s`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${String(hours)}h ${String(minutes % 60)}m` : `${String(Math.floor(hours / 24))}d ${String(hours % 24)}h`;
 }
 
 export const replyText = (parts: readonly ChatPart[]): string =>

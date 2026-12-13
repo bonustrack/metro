@@ -5,7 +5,7 @@ import { side } from '../ui/edges.js';
 import { CHAT_BAR_PAD, CHAT_TOP_BAR, PANE_GUTTER } from '../ui/sizes.js';
 import { WEB, webOnly } from '../../lib/style.js';
 import { BarPortal, BarSlot, type BarNode } from './BarSlot.js';
-import { PaneToggle } from './PaneToggle.js';
+import { ClosedPaneToggle } from './PaneToggle.js';
 
 export interface BarSlots {
   title: BarNode | null;
@@ -25,20 +25,20 @@ function Bar({ onTitle, onAction }: { onTitle: (node: BarNode | null) => void; o
   const palette = useKitPalette();
   return (
     <Row align="center" gap={10} minHeight={CHAT_TOP_BAR} padding={{ x: PANE_GUTTER, y: CHAT_BAR_PAD }} background={palette.bg} border={{ bottom: side(palette.border) }} style={STICKY}>
-      <PaneToggle />
+      <ClosedPaneToggle />
       <BarSlot grow onSlot={onTitle} />
       <BarSlot onSlot={onAction} />
     </Row>
   );
 }
 
-export function TopBarFrame({ children }: { children: ReactNode }): ReactNode {
+export function TopBarFrame({ hidden = false, children }: { hidden?: boolean; children: ReactNode }): ReactNode {
   const [title, setTitle] = useState<BarNode | null>(null);
   const [action, setAction] = useState<BarNode | null>(null);
   const slots = useMemo(() => ({ title, action }), [title, action]);
   return (
-    <BarContext.Provider value={WEB ? slots : null}>
-      <Bar onTitle={setTitle} onAction={setAction} />
+    <BarContext.Provider value={WEB && !hidden ? slots : null}>
+      {hidden ? null : <Bar onTitle={setTitle} onAction={setAction} />}
       {children}
     </BarContext.Provider>
   );

@@ -15,6 +15,7 @@ export interface ChatWorker {
   progress: string;
   at: number;
   since: number | null;
+  ended: number | null;
   result: string | null;
   agent: string | null;
 }
@@ -45,7 +46,13 @@ function stateOf(part: ToolPart, live: boolean): WorkerState {
   return live ? 'working' : 'stopped';
 }
 
-function workerOf(part: ToolPart, live: boolean, at: number, since: number | null): ChatWorker {
+interface Times {
+  at: number;
+  since: number | null;
+  ended: number | null;
+}
+
+function workerOf(part: ToolPart, live: boolean, { at, since, ended }: Times): ChatWorker {
   const state = stateOf(part, live);
   const title = oneLine(inputField(part.input, 'description') ?? '');
   return {
@@ -56,6 +63,7 @@ function workerOf(part: ToolPart, live: boolean, at: number, since: number | nul
     progress: state === 'working' ? progressLine(part) : stepWords(part.steps),
     at,
     since: state === 'working' ? since : null,
+    ended: state === 'working' ? null : ended,
     result: part.result,
     agent: part.worker ?? null,
   };
@@ -74,20 +82,47 @@ export function runningPart(part: ToolPart, running: LiveWorker | undefined): To
   return { ...part, result: null, ok: null, ...(running.steps === null ? {} : { steps: running.steps }), ...(running.now === null ? {} : { now: running.now }) };
 }
 
-function startedAt(messages: readonly ChatMessage[]): Map<string, number> {
+function partTimes(messages: readonly ChatMessage[]): { started: Map<string, number>; ended: Map<string, number> } {
   const started = new Map<string, number>();
-  for (const message of messages) for (const part of message.reply?.parts ?? []) if (part.type === 'tool' && !started.has(part.id)) started.set(part.id, message.at);
-  return started;
+  const ended = new Map<string, number>();
+  for (const message of messages) {
+    for (const part of message.reply?.parts ?? []) {
+      if (part.type !== 'tool') continue;
+      if (!started.has(part.id)) started.set(part.id, message.at);
+      ended.set(part.id, message.at);
+    }
+  }
+  return { started, ended };
 }
 
 export function chatWorkers(messages: readonly ChatMessage[], liveParts: readonly ChatPart[], live: boolean, running: readonly LiveWorker[] = [], now = Date.now(), asked: number | null = null): ChatWorker[] {
   const going = new Map(running.map((worker) => [worker.id, worker]));
   const inReply = new Set(liveParts.flatMap((part) => (part.type === 'tool' ? [part.id] : [])));
-  const started = startedAt(messages);
+  const { started, ended } = partTimes(messages);
   return [...latestWorkerParts(messages, liveParts).values()].map((part) => {
     const run = going.get(part.id);
-    return workerOf(workerPart(runningPart(part, run)), run !== undefined || (live && inReply.has(part.id)), started.get(part.id) ?? now, run?.since ?? started.get(part.id) ?? asked);
+    const begun = started.get(part.id);
+    const times = { at: begun ?? now, since: run?.since ?? begun ?? asked, ended: ended.get(part.id) ?? null };
+    return workerOf(workerPart(runningPart(part, run)), run !== undefined || (live && inReply.has(part.id)), times);
   });
+}
+
+export function subWorkers(parts: readonly ChatPart[], parent: ChatWorker): ChatWorker[] {
+  const live = parent.state === 'working';
+  const own = parts.filter((part): part is ToolPart => part.type === 'tool' && isSubagent(part.name));
+  return own.map((part) => workerOf(workerPart(part), live, { at: parent.at, since: null, ended: null }));
+}
+
+export const workerPathOf = (worker: string | undefined): string[] => (worker === undefined ? [] : worker.split('/'));
+
+export const RECENT_WORKER_MS = 60 * 60_000;
+
+const endedLately = (worker: ChatWorker, now: number): boolean => worker.ended !== null && now - worker.ended <= RECENT_WORKER_MS;
+
+export function shownWorkers(workers: readonly ChatWorker[], now: number): ChatWorker[] {
+  const running = workers.filter((worker) => worker.state === 'working');
+  const lately = workers.filter((worker) => worker.state !== 'working' && endedLately(worker, now)).sort((a, b) => (b.ended ?? 0) - (a.ended ?? 0));
+  return [...running, ...lately];
 }
 
 export const WORKER_WORDS: Record<WorkerState, string> = { working: 'Working', done: 'Done', failed: 'Failed', stopped: 'Stopped before it finished' };

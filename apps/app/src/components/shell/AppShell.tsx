@@ -60,15 +60,20 @@ function Sidebar({ selection, onLock, list, bare = false }: Pick<AppShellProps, 
   );
 }
 
+const isMainPage = (selection: Selection): boolean => selection.kind === 'chat-home' || selection.kind === 'chat-new';
+
+const dockFill = (dock: boolean, barless: boolean): typeof FILL_VIEWPORT | undefined => (dock ? (barless ? FILL_VIEWPORT : BELOW_TOP_BAR) : undefined);
+
 function DesktopShell({ selection, onLock, list, fluid = false, dock = false, bare, children }: AppShellProps): ReactNode {
   const open = useListPaneOpen();
+  const barless = open && isMainPage(selection);
   return (
     <Row weight={1} align="start">
       {open ? <Sidebar selection={selection} onLock={onLock} list={list} bare={bare} /> : null}
       <Column weight={1} minWidth={0}>
-        <TopBarFrame>
+        <TopBarFrame hidden={barless}>
           <PageScroll>
-            <Column width="100%" maxWidth={fluid || dock || !open ? undefined : DETAIL_MAX} gap={24} padding={dock ? undefined : { x: PAGE_PAD, top: PAGE_TOP, bottom: DETAIL_BOTTOM }} style={dock ? BELOW_TOP_BAR : undefined}>
+            <Column width="100%" maxWidth={fluid || dock || !open ? undefined : DETAIL_MAX} gap={24} padding={dock ? undefined : { x: PAGE_PAD, top: PAGE_TOP, bottom: DETAIL_BOTTOM }} style={dockFill(dock, barless)}>
               {children}
             </Column>
           </PageScroll>

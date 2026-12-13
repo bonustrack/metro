@@ -14,6 +14,7 @@ import { PANE_GUTTER } from '../ui/sizes.js';
 import { NavRow } from '../ui/NavRow.js';
 import { ListPane } from '../shell/ListPane.js';
 import { ActivityDot } from './ActivityDot.js';
+import { Ago } from './Ago.js';
 import { useChatActions, useRenameChat } from './ChatMenu.js';
 import { useRenameEdit } from '../ui/InlineRename.js';
 import { useHover } from '../ui/hover.js';
@@ -22,7 +23,6 @@ import { PinItem, PinList } from './PinDrag.js';
 import { useChatsQuery } from '../../lib/chat-queries.js';
 import { openJump } from '../../lib/jump-store.js';
 import { toggleChatSection, useCollapsedSections, type ChatSection } from '../../lib/chat-sections.js';
-import { listTime } from '../../lib/chat-words.js';
 import { queryError } from '../../lib/queries.js';
 
 export type ChatNav = 'new-chat' | 'scheduled' | null;
@@ -49,7 +49,7 @@ function Trailing({ chat, selected }: { chat: Chat; selected: boolean }): ReactN
   const activity = selected && chat.activity === 'unread' ? null : chat.activity;
   return (
     <Row align="center" gap={8}>
-      <Text size="3xs" color="secondary">{listTime(chat.updatedAt)}</Text>
+      <Ago at={chat.updatedAt} />
       {activity === null ? null : <ActivityDot activity={activity} />}
     </Row>
   );

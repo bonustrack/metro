@@ -81,7 +81,7 @@ const ACCESS_PATH = new RegExp(`^#?/access(?:/approvals/(${APPROVAL}))?$`);
 const CHAT_HOME_PATH = /^#?\/chat$/;
 const CHAT_NEW_PATH = new RegExp(`^#?/chat/new(?:/(${ID}))?$`);
 const WORKER = '[A-Za-z0-9_.:-]{1,128}';
-const CHAT_PATH = new RegExp(`^#?/chat/(${ID})(?:/worker/(${WORKER}))?$`);
+const CHAT_PATH = new RegExp(`^#?/chat/(${ID})(?:/worker/(${WORKER}(?:/${WORKER}){0,3}))?$`);
 
 const EXACT: [RegExp, Selection][] = [
   [ROOT_PATH, { kind: 'chat-home' }],

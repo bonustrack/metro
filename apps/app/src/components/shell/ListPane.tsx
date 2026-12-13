@@ -8,14 +8,18 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon } from '../Icon.js';
 import { LOGO_ASPECT, MetroLogo } from '../MetroLogo.js';
 import { RouteLink } from '../RouteLink.js';
+import { side } from '../ui/edges.js';
 import { useHover } from '../ui/hover.js';
 import { roundFrame, roundHover } from '../ui/RoundButton.js';
 import { CHAT_TOP_BAR, ICON_SIZE, PANE_GUTTER, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
+import { PaneToggle } from './PaneToggle.js';
 import { bottomTip, hideRailTip } from './RailTip.js';
 import { openJump } from '../../lib/jump-store.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
 
-const styles = StyleSheet.create({ scroll: { flex: 1 }, content: { paddingBottom: 24 } });
+const HEAD_GAP = 20;
+
+const styles = StyleSheet.create({ scroll: { flex: 1 }, content: { paddingTop: HEAD_GAP, paddingBottom: 24 } });
 
 const SELF_SCROLL = StyleSheet.flatten([styles.scroll, styles.content, webOnly({ overflowY: 'auto', minHeight: 0 })]);
 
@@ -88,15 +92,17 @@ interface ListPaneProps {
 }
 
 export function ListPane({ title, action, back, home, search = true, children }: ListPaneProps): ReactNode {
+  const palette = useKitPalette();
   return (
     <Column weight={1} minHeight={0}>
-      <Row height={CHAT_TOP_BAR} align="center" justify="spaceBetween" gap={10} padding={{ x: PANE_GUTTER, bottom: 1 }}>
+      <Row height={CHAT_TOP_BAR} align="center" justify="spaceBetween" gap={10} padding={{ x: PANE_GUTTER }} border={{ bottom: side(palette.border) }}>
         <Row align="center" gap={6} minWidth={0} style={SHRINK}>
           <Heading title={title} back={back} home={home} />
         </Row>
         <Row align="center" gap={10}>
           {search ? <JumpButton /> : null}
           {action}
+          <PaneToggle />
         </Row>
       </Row>
       <PaneScroll>{children}</PaneScroll>

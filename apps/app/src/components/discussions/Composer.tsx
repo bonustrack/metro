@@ -20,6 +20,7 @@ import { composerAction } from '../../lib/chat-order.js';
 import { sendDraft, type Draft } from '../../lib/chat-outbox.js';
 import { NO_RECALL, recallStep, type Recall, type RecallKey } from '../../lib/chat-recall.js';
 import { pickChatFiles, releasePicked, usePastedFiles, type PickSource } from '../../lib/chat-pick.js';
+import { useFocusHandover } from '../../lib/composer-focus.js';
 import { useKeyboardShown } from '../../lib/keyboard-shown.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { queryError } from '../../lib/queries.js';
@@ -29,6 +30,7 @@ const DOCKED = webOnly({ position: 'sticky', bottom: 0, zIndex: 3 });
 const TEXT_CURSOR = webOnly({ cursor: 'text' });
 const LINE = CHAT_LINE;
 const FIELD_X = 8;
+const BLOCKED_X = FIELD_X + 10;
 const FIELD = { autoCapitalize: 'sentences', autoCorrect: true } as const;
 const STOP = 14;
 const BAR = 40;
@@ -130,7 +132,6 @@ interface FieldProps {
   text: string;
   setText: (text: string) => void;
   placeholder: string;
-  disabled: boolean;
   autoFocus: boolean;
   history: readonly string[];
   onEnter: () => void;
@@ -138,7 +139,7 @@ interface FieldProps {
   menu: SkillMenu;
 }
 
-function Field({ rows, text, setText, placeholder, disabled, autoFocus, history, onEnter, input, menu }: FieldProps): ReactNode {
+function Field({ rows, text, setText, placeholder, autoFocus, history, onEnter, input, menu }: FieldProps): ReactNode {
   const tall = LINE * rows + 2 * INLINE_PAD;
   const palette = useKitPalette();
   const [placed, setPlaced] = useState(false);
@@ -181,7 +182,6 @@ function Field({ rows, text, setText, placeholder, disabled, autoFocus, history,
           minHeight={tall}
           maxHeight={210}
           maxLength={CHAT_TEXT_MAX}
-          disabled={disabled}
           autoFocus={autoFocus}
           onKeyPress={keys}
           selection={menu.selection}
@@ -248,7 +248,14 @@ const filledDraft = (text: string, files: readonly PickedFile[]): boolean => tex
 
 const sendable = (filled: boolean, busy: boolean, props: ComposerProps): boolean => filled && !busy && !props.waiting && props.locked !== true && props.blocked === null;
 
-const fieldOf = (props: ComposerProps): { placeholder: string; disabled: boolean } => ({ placeholder: props.blocked ?? props.placeholder, disabled: props.locked === true || props.blocked !== null });
+function Blocked({ why }: { why: string | null }): ReactNode {
+  if (why === null) return null;
+  return (
+    <Column padding={{ x: BLOCKED_X, bottom: 8 }}>
+      <Text size="sm" color="secondary">{why}</Text>
+    </Column>
+  );
+}
 
 interface ComposerFiles {
   files: PickedFile[];
@@ -341,22 +348,23 @@ export function Composer(props: ComposerProps): ReactNode {
   });
   const filled = filledDraft(text, files);
   const ready = sendable(filled, sending.busy, props);
-  const field = fieldOf(props);
   const send = (): void => {
     if (!ready) return;
     sending.start({ text, files }, () => onSend(text.trim(), files));
   };
   const buttons = props.pending === true ? <AttachPlaceholder /> : attach ? <AttachButtons disabled={sending.busy} onPick={picked.pick} /> : null;
   const input = useRef<TextInput | null>(null);
+  useFocusHandover(input);
   const menu = useSkillMenu(props.skillsOf ?? null, text, setText, input);
   return (
     <Frame docked={docked}>
+      <Blocked why={props.blocked} />
       <SkillMenuAnchor menu={menu}>
         <Box
           notes={<Notes refused={picked.refused} failed={sending.failed} />}
           under={<Under buttons={buttons} aside={props.aside} footer={props.footer} />}
           floating={docked}
-          field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={field.placeholder} disabled={field.disabled} autoFocus={props.autoFocus === true && !narrow} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}
+          field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={props.placeholder} autoFocus={props.autoFocus === true && !narrow} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}
           action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
           chips={<PickedChips files={files} onRemove={picked.remove} />}
           onFocus={() => { input.current?.focus(); }}

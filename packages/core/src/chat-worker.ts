@@ -1,4 +1,4 @@
-import { CHAT_PARTS_MAX, chatName, clip, PART_TEXT_MAX, TOOL_TEXT_MAX, type ChatPart, type ToolPart } from './chat.js';
+import { CHAT_PARTS_MAX, chatName, clip, PART_TEXT_MAX, TOOL_TEXT_MAX, WORKER_ID_RE, type ChatPart, type ToolPart } from './chat.js';
 import { isRecord } from './is-record.js';
 
 export const HANDBACK = 'SubagentHandback';
@@ -34,11 +34,16 @@ function assistantParts(blocks: Record<string, unknown>[], parts: ChatPart[], to
   }
 }
 
-function toolResults(blocks: Record<string, unknown>[], parts: ChatPart[], tools: Map<string, number>): void {
-  for (const block of blocks) {
+function startedWorker(line: Record<string, unknown>): { worker: string } | Record<string, never> {
+  const id = isRecord(line.toolUseResult) ? line.toolUseResult.agentId : undefined;
+  return typeof id === 'string' && WORKER_ID_RE.test(id) ? { worker: id } : {};
+}
+
+function toolResults(line: Record<string, unknown>, parts: ChatPart[], tools: Map<string, number>): void {
+  for (const block of blocksOf(line.message)) {
     const n = block.type === 'tool_result' && typeof block.tool_use_id === 'string' ? tools.get(block.tool_use_id) : undefined;
     const part: ChatPart | undefined = n === undefined ? undefined : parts[n];
-    if (n !== undefined && part?.type === 'tool') parts[n] = { ...part, result: resultText(block.content), ok: block.is_error !== true } satisfies ToolPart;
+    if (n !== undefined && part?.type === 'tool') parts[n] = { ...part, result: resultText(block.content), ok: block.is_error !== true, ...startedWorker(line) } satisfies ToolPart;
   }
 }
 
@@ -47,7 +52,7 @@ export function workerParts(lines: readonly Record<string, unknown>[]): ChatPart
   const tools = new Map<string, number>();
   for (const line of lines) {
     if (line.type === 'assistant') assistantParts(blocksOf(line.message), parts, tools);
-    else if (line.type === 'user') toolResults(blocksOf(line.message), parts, tools);
+    else if (line.type === 'user') toolResults(line, parts, tools);
   }
   return parts.slice(-CHAT_PARTS_MAX);
 }

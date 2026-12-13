@@ -18,7 +18,7 @@ import { Actions } from '../ui/Actions.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { AVATAR_SIZE, CHAT_WIDTH, ICON_SIZE, PAGE_PAD, PHONE_PAD } from '../ui/sizes.js';
 import { StateBlock } from '../ui/StateBlock.js';
-import { CenteredSpinner } from './ChatPage.js';
+import { CenteredSpinner } from './ChatTop.js';
 import { Composer } from './Composer.js';
 import { ChatControls } from './ComposerControls.js';
 import { controlStyles } from './ModelName.js';

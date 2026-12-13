@@ -16,10 +16,11 @@ import { LineRow } from '../ui/LineRow.js';
 import { Skeleton, SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
 import { AVATAR_SIZE, CHAT_TOP_BAR, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { ActivityDot, ElapsedWords } from './ActivityDot.js';
+import { Ago } from './Ago.js';
 import type { AgentFace } from './ChatMessages.js';
 import { stopLabel, useStopsAll, type WorkerStop } from './WorkerView.js';
-import { listTime } from '../../lib/chat-words.js';
-import type { ChatWorker } from '../../lib/chat-workers.js';
+import { useWorkerAt, type WorkerAt } from './WorkerPath.js';
+import { shownWorkers, type ChatWorker, type WorkerState } from '../../lib/chat-workers.js';
 import { chatSidebarWidth } from '../../lib/pane-width.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
 
@@ -82,29 +83,71 @@ function useStopItems(worker: ChatWorker, stop: WorkerStop | null): MenuItem[] {
   return [{ label: stopLabel(all), icon: 'close', danger: true, onSelect: () => { stop.ask(worker.id, all); } }];
 }
 
-function WorkerRow({ chat, worker, current, stop }: { chat: string; worker: ChatWorker; current: boolean; stop: WorkerStop | null }): ReactNode {
-  const [menuAt, setMenuAt] = useState<ContextMenuPoint | null>(null);
-  const items = useStopItems(worker, stop);
-  const trailing = (
+const ENDED_ICON: Record<Exclude<WorkerState, 'working'>, IconName> = { done: 'check', failed: 'exclamationCircle', stopped: 'close' };
+
+function WorkerTime({ worker }: { worker: ChatWorker }): ReactNode {
+  if (worker.state !== 'working') return <Ago at={worker.ended ?? worker.at} />;
+  return worker.since === null ? <Ago at={worker.at} /> : <ElapsedWords since={worker.since} />;
+}
+
+function WorkerMark({ worker, timed }: { worker: ChatWorker; timed: boolean }): ReactNode {
+  const palette = useKitPalette();
+  if (worker.state !== 'working') {
+    return (
+      <Row align="center" gap={8}>
+        {timed ? <WorkerTime worker={worker} /> : null}
+        <Icon name={ENDED_ICON[worker.state]} size={ICON_SIZE.sm} color={worker.state === 'done' ? palette.success : palette.danger} />
+      </Row>
+    );
+  }
+  return (
     <Row align="center" gap={8}>
-      {worker.since === null ? <Text size="3xs" color="secondary">{listTime(worker.at)}</Text> : <ElapsedWords since={worker.since} />}
+      {timed ? <WorkerTime worker={worker} /> : null}
       <ActivityDot activity="working" />
     </Row>
   );
+}
+
+interface WorkerRowProps {
+  chat: string;
+  worker: ChatWorker;
+  current: boolean;
+  stop: WorkerStop | null;
+  under?: string;
+}
+
+function WorkerRow({ chat, worker, current, stop, under }: WorkerRowProps): ReactNode {
+  const [menuAt, setMenuAt] = useState<ContextMenuPoint | null>(null);
+  const stops = useStopItems(worker, stop);
+  const items = worker.state === 'working' && under === undefined ? stops : [];
+  const trailing = <WorkerMark worker={worker} timed={under === undefined} />;
+  const path = under === undefined ? worker.id : `${under}/${worker.id}`;
   return (
     <>
-      <LineRow bleed title={worker.title} trailing={trailing} selected={current || menuAt !== null} href={routeHash({ kind: 'chat', id: chat, worker: worker.id })} onContextMenu={items.length === 0 ? undefined : setMenuAt} />
+      <LineRow bleed title={worker.title} muted={worker.state !== 'working'} trailing={trailing} selected={current || menuAt !== null} href={routeHash({ kind: 'chat', id: chat, worker: path })} onContextMenu={items.length === 0 ? undefined : setMenuAt} />
       {menuAt === null ? null : <PointMenu at={menuAt} items={items} onClose={() => { setMenuAt(null); }} />}
     </>
   );
 }
 
-function Workers({ chat, workers, current, stop }: { chat: string; workers: ChatWorker[]; current: string | null; stop: WorkerStop | null }): ReactNode {
-  const running = workers.filter((worker) => worker.state === 'working');
-  if (running.length === 0) return null;
+function SubWorkers({ chat, at }: { chat: string; at: WorkerAt }): ReactNode {
+  if (at.subs.length === 0) return null;
+  const under = at.path.join('/');
   return (
-    <Section icon="agents" label="Workers" count={running.length}>
-      <Column>{running.map((worker) => <WorkerRow key={worker.id} chat={chat} worker={worker} current={worker.id === current} stop={stop} />)}</Column>
+    <Section icon="agents" label="Workers" count={at.subs.length}>
+      <Column>{at.subs.map((worker) => <WorkerRow key={worker.id} chat={chat} worker={worker} current={false} stop={null} under={under} />)}</Column>
+    </Section>
+  );
+}
+
+function Workers({ chat, workers, current, stop }: { chat: string; workers: ChatWorker[]; current: string | null; stop: WorkerStop | null }): ReactNode {
+  const at = useWorkerAt();
+  const shown = shownWorkers(workers, Date.now());
+  if (at.path.length > 0) return <SubWorkers chat={chat} at={at} />;
+  if (shown.length === 0) return null;
+  return (
+    <Section icon="agents" label="Workers" count={shown.length}>
+      <Column>{shown.map((worker) => <WorkerRow key={worker.id} chat={chat} worker={worker} current={worker.id === current} stop={stop} />)}</Column>
     </Section>
   );
 }

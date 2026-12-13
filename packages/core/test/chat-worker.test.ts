@@ -33,6 +33,16 @@ describe("a worker's own conversation as chat parts", () => {
     expect(parts).toEqual([{ type: 'text', text: 'Soft rain,\nthirsty leaves.' }]);
   });
 
+  test('a worker that starts its own worker names it on the step, so that worker can be read too', () => {
+    const parts = workerParts([
+      assistant({ type: 'tool_use', id: 'toolu_a', name: 'Agent', input: { description: 'Check the logs' } }),
+      { ...user({ type: 'tool_result', tool_use_id: 'toolu_a', content: 'Async agent launched successfully.' }), toolUseResult: { agentId: 'a6838a97b2e28dc45', isAsync: true } },
+      assistant({ type: 'tool_use', id: 'toolu_b', name: 'Bash', input: {} }),
+      { ...user({ type: 'tool_result', tool_use_id: 'toolu_b', content: 'ok' }), toolUseResult: { agentId: '../../etc' } },
+    ]);
+    expect(parts.map((part) => (part.type === 'tool' ? [part.id, part.worker] : null))).toEqual([['toolu_a', 'a6838a97b2e28dc45'], ['toolu_b', undefined]]);
+  });
+
   test('a running tool has no result yet, a stray result is ignored, odd lines are skipped', () => {
     const parts = workerParts([
       { type: 'summary', summary: 'x' },

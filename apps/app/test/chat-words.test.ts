@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { approvalOf } from '@metro-labs/client/api/approvals';
 import { toOrgConnector } from '@metro-labs/client/api/org-connectors';
 import { approvalOfCall, chatApprovalTitle, connectorCall, waitingApprovals } from '../src/lib/chat-connectors.ts';
-import { approvalAnswer, callFields, dayWords, decidedWords, eventWords, greetingOf, imageLink, replyText, sameDay, sharedWords, timeOf, tookWords, toolLabel } from '../src/lib/chat-words.ts';
+import { approvalAnswer, callFields, dayWords, decidedWords, eventWords, greetingOf, imageLink, replyText, sameDay, sharedWords, shortAgo, timeOf, tookWords, toolLabel } from '../src/lib/chat-words.ts';
 
 describe('chat words', () => {
   test('a message shows only its 24-hour time, like Stage, and a day line names the day, like Discord', () => {
@@ -19,10 +19,22 @@ describe('chat words', () => {
   });
 
   test('a duration reads in seconds, minutes or hours', () => {
-    expect(tookWords(400)).toBe('1 s');
-    expect(tookWords(16_200)).toBe('16 s');
-    expect(tookWords(64_000)).toBe('1 min 4 s');
-    expect(tookWords(3_720_000)).toBe('1 h 2 min');
+    expect(tookWords(400)).toBe('1s');
+    expect(tookWords(16_200)).toBe('16s');
+    expect(tookWords(64_000)).toBe('1m 4s');
+    expect(tookWords(3_720_000)).toBe('1h 2m');
+    expect(tookWords(97_200_000)).toBe('1d 3h');
+  });
+
+  test('a time ago is one short unit: seconds, minutes, hours, days, months, years', () => {
+    const now = Date.parse('2026-12-14T12:00:00Z');
+    const ago = (seconds: number): string => shortAgo(now - seconds * 1000, now);
+    expect([ago(0), ago(3), ago(59)]).toEqual(['0s', '3s', '59s']);
+    expect([ago(60), ago(125), ago(3_599)]).toEqual(['1m', '2m', '59m']);
+    expect([ago(3_600), ago(86_399)]).toEqual(['1h', '23h']);
+    expect([ago(86_400), ago(29 * 86_400)]).toEqual(['1d', '29d']);
+    expect([ago(30 * 86_400), ago(359 * 86_400), ago(360 * 86_400), ago(800 * 86_400)]).toEqual(['1mo', '11mo', '1y', '2y']);
+    expect(shortAgo(now + 5_000, now)).toBe('0s');
   });
 
   test('the home greets by first name and the time of day', () => {
