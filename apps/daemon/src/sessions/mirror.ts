@@ -43,7 +43,13 @@ export interface SaveOutcome {
   refused?: string;
 }
 
+export interface OffsetBook {
+  mark: (path: string) => string;
+  decide: (path: string, size: number, read: (start: number, length: number) => Buffer) => number | null;
+}
+
 export interface MirrorDeps {
+  offsets: OffsetBook;
   list: () => ListedFile[];
   read: (path: string, start: number, length: number) => Buffer;
   known: (paths: string[]) => Promise<KnownFile[]>;
@@ -60,6 +66,9 @@ interface FileState {
   chat: string | null;
   deleted: boolean;
   refused: boolean;
+  held: boolean;
+  offset: number;
+  mark: string;
   seenSize: number;
   seenMtime: number;
   todo: Set<number>;
@@ -90,12 +99,27 @@ const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest
 
 const range = (from: number, to: number): number[] => Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
 
-function compactIn(bytes: Buffer, start: number): number | null {
+function compactIn(bytes: Buffer, start: number, fileStart: boolean): number | null {
   const at = bytes.lastIndexOf(COMPACT_MARK);
   if (at < 0) return null;
   const line = bytes.lastIndexOf('\n', at);
   if (line >= 0) return start + line + 1;
-  return start === 0 ? 0 : null;
+  return fileStart ? 0 : null;
+}
+
+export function shifted(known: KnownFile, offset: number): KnownFile {
+  if (offset === 0) return known;
+  const start = offset * CHUNK;
+  const compactAt = known.compactAt !== null && known.compactAt >= start ? known.compactAt - start : null;
+  const chunks = known.chunks.flatMap(([seq, hash]): [number, string][] => (seq >= offset ? [[seq - offset, hash]] : []));
+  return { ...known, size: Math.max(0, known.size - start), compactAt, chunks };
+}
+
+function inMetro(sent: SentFile, offset: number): SentFile {
+  if (offset === 0) return sent;
+  const start = offset * CHUNK;
+  const { compactAt, ...rest } = sent;
+  return { ...rest, size: sent.size + start, ...(compactAt === undefined ? {} : { compactAt: compactAt + start }), chunks: sent.chunks.map((chunk) => ({ seq: chunk.seq + offset, data: chunk.data })) };
 }
 
 export class SessionMirror {
@@ -114,15 +138,26 @@ export class SessionMirror {
   }
 
   private async learn(listed: ListedFile[]): Promise<void> {
-    const unknown = listed.filter((file) => !this.files.has(file.path)).map((file) => file.path).slice(0, PATHS_PER_ASK);
+    for (const file of listed) {
+      const state = this.files.get(file.path);
+      if (state !== undefined && state.mark !== this.deps.offsets.mark(file.path)) this.files.delete(file.path);
+    }
+    const unknown = listed.filter((file) => !this.files.has(file.path)).slice(0, PATHS_PER_ASK);
     if (unknown.length === 0) return;
-    const known = new Map((await this.deps.known(unknown)).map((file) => [file.path, file]));
-    for (const path of unknown) this.files.set(path, stateOf(known.get(path)));
+    const known = new Map((await this.deps.known(unknown.map((file) => file.path))).map((file) => [file.path, file]));
+    for (const file of unknown) this.files.set(file.path, this.stateFor(file, known.get(file.path)));
+  }
+
+  private stateFor(file: ListedFile, known: KnownFile | undefined): FileState {
+    const offset = this.deps.offsets.decide(file.path, file.size, (start, length) => this.deps.read(file.path, start, length));
+    const mark = this.deps.offsets.mark(file.path);
+    if (offset === null) return { ...stateOf(), held: true, mark };
+    return { ...stateOf(known === undefined ? undefined : shifted(known, offset)), offset, mark };
   }
 
   private plan(file: ListedFile): void {
     const state = this.files.get(file.path);
-    if (state === undefined || state.deleted || (file.size === state.seenSize && file.mtimeMs === state.seenMtime)) return;
+    if (state === undefined || resting(state, file)) return;
     const before = lastSeen(state);
     Object.assign(state, { seenSize: file.size, seenMtime: file.mtimeMs, refused: false });
     const count = chunkCount(file.size);
@@ -144,14 +179,14 @@ export class SessionMirror {
 
   private pendingOf(file: ListedFile, budget: { bytes: number; reads: number }): Pending | null {
     const state = this.files.get(file.path);
-    if (state === undefined || state.deleted || state.refused) return null;
+    if (state === undefined || state.deleted || state.refused || state.held) return null;
     const hashes = new Map<number, string>();
     const sent: SentFile = { path: file.path, size: file.size, chunks: [] };
     const read = this.readTodo(file, state, budget, sent, hashes);
     if (read === 'shrank') return null;
     const at = sessionPath(file.path);
     if (at?.kind === 'top') this.describe(at.session, state, sent);
-    return this.worthSending(state, sent) ? { file, sent, hashes } : null;
+    return this.worthSending(state, sent) ? { file, sent: inMetro(sent, state.offset), hashes } : null;
   }
 
   private worthSending(state: FileState, sent: SentFile): boolean {
@@ -205,9 +240,9 @@ export class SessionMirror {
   }
 
   private noteContent(state: FileState, sent: SentFile, seq: number, data: Buffer): void {
-    const compact = compactIn(data, seq * CHUNK);
+    const compact = compactIn(data, seq * CHUNK, state.offset === 0);
     if (compact !== null && compact > (state.compactAt ?? -1)) state.compactAt = compact;
-    if (seq !== 0 || sessionPath(sent.path)?.kind !== 'top') return;
+    if (seq !== 0 || state.offset !== 0 || sessionPath(sent.path)?.kind !== 'top') return;
     const title = this.deps.titleOf(data);
     if (title !== null) sent.title = title;
   }
@@ -232,7 +267,7 @@ export class SessionMirror {
       if (state === undefined || outcome === undefined) continue;
       if (outcome.deleted === true) Object.assign(state, { deleted: true, todo: new Set<number>(), verify: null });
       else if (outcome.refused !== undefined) Object.assign(state, { refused: true, todo: new Set<number>(), verify: null });
-      else if (typeof outcome.size === 'number') this.saved(state, pending, outcome.size);
+      else if (typeof outcome.size === 'number') this.saved(state, pending, outcome.size - state.offset * CHUNK);
       result.refused += outcome.refused === undefined ? 0 : 1;
       if (typeof outcome.size !== 'number') continue;
       result.files += 1;
@@ -269,6 +304,9 @@ function stateOf(known: KnownFile = NOTHING_KNOWN): FileState {
     chat: known.chat,
     deleted: known.deleted,
     refused: false,
+    held: false,
+    offset: 0,
+    mark: '',
     seenSize: -1,
     seenMtime: -1,
     todo: new Set<number>(),
@@ -276,6 +314,8 @@ function stateOf(known: KnownFile = NOTHING_KNOWN): FileState {
     local: new Map(),
   };
 }
+
+const resting = (state: FileState, file: ListedFile): boolean => state.deleted || state.held || (file.size === state.seenSize && file.mtimeMs === state.seenMtime);
 
 const lastSeen = (state: FileState): number => (state.refused ? -1 : state.seenSize);
 

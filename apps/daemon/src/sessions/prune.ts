@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { SESSION_CHUNK_BYTES as CHUNK, chunkCount, sessionPath } from '@metro-labs/core/session-paths';
-import type { KnownFile, ListedFile } from './mirror.js';
+import { shifted, type KnownFile, type ListedFile, type OffsetBook } from './mirror.js';
 
 export const QUIET_MS = 10 * 60_000;
 const HASHED_PER_PASS = 256 * 1024 * 1024;
@@ -9,6 +9,7 @@ const READ_BYTES = 16 * CHUNK;
 const PATHS_PER_ASK = 256;
 
 export interface PruneDeps {
+  offsets: OffsetBook & { drop: (path: string) => void };
   root: () => string;
   list: () => ListedFile[];
   known: (paths: string[]) => Promise<KnownFile[]>;
@@ -42,7 +43,7 @@ async function sameBytes(deps: PruneDeps, file: ListedFile, known: KnownFile): P
   return true;
 }
 
-const holds = (known: KnownFile, file: ListedFile): boolean => known.size === file.size && known.chunks.length === chunkCount(file.size);
+const holds = (known: KnownFile, file: ListedFile, offset: number): boolean => known.size === offset * CHUNK + file.size && known.chunks.length === chunkCount(known.size);
 
 function candidates(deps: PruneDeps): ListedFile[] {
   const busy = deps.inUse();
@@ -56,9 +57,10 @@ function candidates(deps: PruneDeps): ListedFile[] {
 async function proven(deps: PruneDeps, file: ListedFile, k: KnownFile | undefined, budget: { bytes: number }): Promise<boolean> {
   if (k === undefined) return false;
   if (k.deleted) return true;
-  if (!holds(k, file) || file.size > budget.bytes) return false;
+  const offset = deps.offsets.decide(file.path, file.size, (start, length) => deps.read(file.path, start, length));
+  if (offset === null || !holds(k, file, offset) || file.size > budget.bytes) return false;
   budget.bytes -= file.size;
-  return sameBytes(deps, file, k);
+  return sameBytes(deps, file, shifted(k, offset));
 }
 
 async function provenIn(deps: PruneDeps, files: ListedFile[]): Promise<ListedFile[]> {
@@ -92,6 +94,7 @@ export async function prune(deps: PruneDeps): Promise<Pruned> {
   });
   const root = deps.root();
   deps.remove(sure.map((file) => join(root, file.path)));
+  for (const file of sure) deps.offsets.drop(file.path);
   deps.removeEmptyDirs(emptiedDirs(root, sure));
   return { removed: sure.length, bytes: sure.reduce((sum, file) => sum + file.size, 0) };
 }

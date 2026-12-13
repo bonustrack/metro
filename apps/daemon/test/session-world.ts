@@ -1,0 +1,180 @@
+import { createHash } from 'node:crypto';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { SESSION_CHUNK_BYTES as CHUNK, chunkCount } from '@metro-labs/core/session-paths';
+import { readRange } from '../src/agent-user/agent-fs.ts';
+import { cutHomeFile, replaceHomeFile } from '../src/agent-user/home-fs.ts';
+import { SessionMirror, type KnownFile, type SaveOutcome, type SentFile, type TopKind } from '../src/sessions/mirror.ts';
+import type { SessionOffsets } from '../src/sessions/offsets.ts';
+import type { StageDeps } from '../src/sessions/stage.ts';
+import { listProject } from '../src/sessions/start.ts';
+
+export const sha = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
+
+export class Box {
+  files = new Map<string, { bytes: Buffer; mtimeMs: number }>();
+  reads = 0;
+  private clock = 1;
+
+  write(path: string, bytes: Buffer): void {
+    this.files.set(path, { bytes, mtimeMs: (this.clock += 1) });
+  }
+
+  list() {
+    return [...this.files].map(([path, f]) => ({ path, size: f.bytes.length, mtimeMs: f.mtimeMs }));
+  }
+
+  read(path: string, start: number, length: number): Buffer {
+    this.reads += 1;
+    return Buffer.from(this.files.get(path)?.bytes.subarray(start, start + length) ?? Buffer.alloc(0));
+  }
+}
+
+interface Kept {
+  size: number;
+  chunks: Map<number, Buffer>;
+  kind: string;
+  chat: string | null;
+  compactAt: number | null;
+  title?: string;
+}
+
+export class Metro {
+  files = new Map<string, Kept>();
+  deleted = new Set<string>();
+  refuse = new Set<string>();
+  saves: SentFile[][] = [];
+  failNext = false;
+  corrupt: { path: string; seq: number } | null = null;
+
+  hold(path: string, bytes: Buffer, compactAt: number | null = null, kind = 'main'): void {
+    const chunks = new Map(Array.from({ length: chunkCount(bytes.length) }, (_, seq): [number, Buffer] => [seq, Buffer.from(bytes.subarray(seq * CHUNK, (seq + 1) * CHUNK))]));
+    this.files.set(path, { size: bytes.length, chunks, kind, chat: null, compactAt });
+  }
+
+  known(paths: string[]): KnownFile[] {
+    return paths.flatMap((path) => {
+      const f = this.files.get(path);
+      if (f === undefined) return [];
+      return [{ path, size: f.size, compactAt: f.compactAt, deleted: this.deleted.has(path), kind: f.kind, chat: f.chat, chunks: [...f.chunks].sort((a, b) => a[0] - b[0]).map(([seq, b]): [number, string] => [seq, sha(b)]) }];
+    });
+  }
+
+  save(files: SentFile[]): SaveOutcome[] {
+    if (this.failNext) {
+      this.failNext = false;
+      throw new Error('api.metro.box is unavailable');
+    }
+    this.saves.push(files);
+    return files.map((file) => {
+      if (this.deleted.has(file.path)) return { path: file.path, deleted: true };
+      if (this.refuse.has(file.path)) return { path: file.path, refused: 'over the limit' };
+      const kept = this.files.get(file.path) ?? { size: 0, chunks: new Map<number, Buffer>(), kind: 'other', chat: null, compactAt: null };
+      for (const c of file.chunks) kept.chunks.set(c.seq, Buffer.from(c.data, 'base64'));
+      for (const seq of [...kept.chunks.keys()]) if (seq >= chunkCount(file.size)) kept.chunks.delete(seq);
+      kept.size = file.size;
+      if (file.kind !== undefined) Object.assign(kept, { kind: file.kind, chat: file.chat ?? null });
+      kept.compactAt = file.compactAt ?? null;
+      if (file.title !== undefined) kept.title = file.title;
+      this.files.set(file.path, kept);
+      return { path: file.path, size: file.size };
+    });
+  }
+
+  chunksFrom(path: string, from: number): { seq: number; data: Buffer }[] {
+    const f = this.files.get(path);
+    if (f === undefined) return [];
+    return Array.from({ length: Math.max(0, Math.min(16, chunkCount(f.size) - from)) }, (_, i) => {
+      const seq = from + i;
+      const data = Buffer.from(f.chunks.get(seq) ?? Buffer.alloc(0));
+      if (this.corrupt?.path === path && this.corrupt.seq === seq) data[0] = (data[0] ?? 0) ^ 0xff;
+      return { seq, data };
+    });
+  }
+
+  bytesOf(path: string): Buffer {
+    const f = this.files.get(path);
+    if (f === undefined) return Buffer.alloc(0);
+    return Buffer.concat(Array.from({ length: chunkCount(f.size) }, (_, seq) => f.chunks.get(seq) ?? Buffer.alloc(0)));
+  }
+
+  sentSeqs(path: string, save = this.saves.length - 1): number[] {
+    return (this.saves[save] ?? []).filter((f) => f.path === path).flatMap((f) => f.chunks.map((c) => c.seq));
+  }
+}
+
+export interface MirrorPlace {
+  offsets: SessionOffsets;
+  list: () => { path: string; size: number; mtimeMs: number }[];
+  read: (path: string, start: number, length: number) => Buffer;
+  kinds?: Record<string, { kind: TopKind; chat: string | null }>;
+}
+
+export function mirrorOf(metro: Metro, place: MirrorPlace): SessionMirror {
+  return new SessionMirror({
+    offsets: place.offsets,
+    list: place.list,
+    read: place.read,
+    known: (paths) => Promise.resolve(metro.known(paths)),
+    save: (files) => {
+      try {
+        return Promise.resolve(metro.save(files));
+      } catch (err) {
+        return Promise.reject(err as Error);
+      }
+    },
+    kindOf: (session) => place.kinds?.[session] ?? { kind: 'other', chat: null },
+    titleOf: (head) => (head.toString('utf8').startsWith('{"type":"user"') ? 'first prompt' : null),
+  });
+}
+
+export const diskPlace = (root: string, offsets: SessionOffsets): MirrorPlace => ({
+  offsets,
+  list: () => listProject(root),
+  read: (path, start, length) => readRange(join(root, path), start, length),
+});
+
+export async function settle(mirror: SessionMirror): Promise<number> {
+  let ticks = 0;
+  while ((await mirror.tick()).files > 0) ticks += 1;
+  return ticks;
+}
+
+export function diskStage(dir: string, metro: Metro, offsets: SessionOffsets, now = () => Date.now()): StageDeps {
+  return {
+    root: () => join(dir, 'project'),
+    offsets,
+    ledgerPath: () => join(dir, '.metro', 'agent-session.json'),
+    files: (session) => Promise.resolve(metro.known([...metro.files.keys()].filter((p) => p.startsWith(session)))),
+    chunks: (path, from) => Promise.resolve(metro.chunksFrom(path, from)),
+    ledger: () => Promise.resolve(null),
+    exists: (path) => existsSync(path),
+    readText: (path) => readFileSync(path, 'utf8'),
+    writeFile: async (path, source) => {
+      mkdirSync(dirname(path), { recursive: true });
+      const tmp = `${path}.metro-test`;
+      try {
+        await pipeline(source, createWriteStream(tmp));
+        writeFileSync(path, readFileSync(tmp));
+      } finally {
+        rmSync(tmp, { force: true });
+      }
+    },
+    writeText: (path, text) => {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, text);
+    },
+    stat: (path) => (existsSync(path) ? { size: statSync(path).size, mtimeMs: statSync(path).mtimeMs } : null),
+    read: (path, start, length) => readRange(path, start, length),
+    stream: (path) => createReadStream(path),
+    cut: (path, from, size) => cutHomeFile(path, from, size, null),
+    replace: (temp, path) => {
+      replaceHomeFile(temp, path, null);
+    },
+    discard: (temp) => {
+      rmSync(temp, { force: true });
+    },
+    now,
+  };
+}

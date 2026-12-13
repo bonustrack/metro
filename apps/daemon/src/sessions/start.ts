@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
-import { existsSync, listTree, readFileSync, readRange } from '../agent-user/agent-fs.js';
-import { receiveHomeFile, removeEmptyHomeDirs, removeHomeFiles, writeHomeText } from '../agent-user/home-fs.js';
+import { createReadStream, existsSync, listTree, readFileSync, readRange, statSync } from '../agent-user/agent-fs.js';
+import { cutHomeFile, receiveHomeFile, removeEmptyHomeDirs, removeHome, removeHomeFiles, replaceHomeFile, writeHomeText } from '../agent-user/home-fs.js';
 import type { AgentKey } from '../connectors/agent-key.js';
 import { agentKeyMissing, MetroApiRefusal, type MetroApi } from '../connectors/metro-api.js';
 import { promptTitle } from '@metro-labs/core/transcript';
@@ -10,6 +10,7 @@ import type { StageDeps } from './stage.js';
 import { prune, type PruneDeps } from './prune.js';
 import { LedgerWatch } from './ledger.js';
 import { SessionMirror, type ListedFile, type TopKind } from './mirror.js';
+import type { SessionOffsets } from './offsets.js';
 
 const TREE_DEPTH = 3;
 const BUSY_MS = 2_000;
@@ -21,6 +22,7 @@ const FAILURE_FIRST_MS = 10_000;
 const FAILURE_LONGEST_MS = 5 * 60_000;
 
 export interface SessionSavingDeps {
+  offsets: SessionOffsets;
   key: () => AgentKey | null;
   api: MetroApi;
   root: () => string;
@@ -62,6 +64,7 @@ export class SessionSaving {
   constructor(private readonly deps: SessionSavingDeps) {
     this.ledger = new LedgerWatch(deps.ledgerPath);
     this.mirror = new SessionMirror({
+      offsets: deps.offsets,
       list: () => listProject(deps.root()),
       read: (path, start, length) => readRange(join(deps.root(), path), start, length),
       known: (paths) => knownFiles(deps.api, this.key(), paths),
@@ -70,6 +73,7 @@ export class SessionSaving {
       titleOf: (head) => promptTitle(head.toString('utf8')),
     });
     this.pruning = {
+      offsets: deps.offsets,
       root: deps.root,
       list: () => listProject(deps.root()),
       known: (paths) => knownFiles(deps.api, this.key(), paths),
@@ -117,13 +121,13 @@ export class SessionSaving {
   private async pass(): Promise<number> {
     if (this.deps.key() === null) return UNENROLLED_MS;
     await this.ledger.sync((ledger) => saveLedger(this.deps.api, this.key(), ledger));
-    const done = await this.mirror.tick();
+    const done = await this.deps.offsets.hold(() => this.mirror.tick());
     if (this.off) log.info({}, 'sessions: saving sessions to Metro is switched on for this agent');
     this.off = false;
     this.failures = 0;
     if (done.files > 0 || done.refused > 0) log.info({ files: done.files, chunks: done.chunks, bytes: done.bytes, refused: done.refused }, 'sessions: session files saved to Metro');
     if (done.files > 0) return BUSY_MS;
-    await this.pruneNow();
+    await this.deps.offsets.hold(() => this.pruneNow());
     return IDLE_MS;
   }
 
@@ -162,7 +166,17 @@ export function stopSessionSaving(): void {
   shared = null;
 }
 
-export function stageDeps(deps: Pick<SessionSavingDeps, 'key' | 'api' | 'root' | 'ledgerPath'>): StageDeps {
+function statOf(path: string): { size: number; mtimeMs: number } | null {
+  try {
+    const stat = statSync(path);
+    return stat.isFile() ? { size: stat.size, mtimeMs: stat.mtimeMs } : null;
+  } catch (err) {
+    if ((err as { code?: unknown }).code === 'ENOENT') return null;
+    throw err;
+  }
+}
+
+export function stageDeps(deps: Pick<SessionSavingDeps, 'offsets' | 'key' | 'api' | 'root' | 'ledgerPath'>): StageDeps {
   const key = (): AgentKey => {
     const found = deps.key();
     if (found === null) throw new Error('this box has no agent key yet, so Metro cannot give it a session');
@@ -170,6 +184,7 @@ export function stageDeps(deps: Pick<SessionSavingDeps, 'key' | 'api' | 'root' |
   };
   return {
     root: deps.root,
+    offsets: deps.offsets,
     ledgerPath: deps.ledgerPath,
     files: (session) => sessionFiles(deps.api, key(), session),
     chunks: (path, from) => fileChunks(deps.api, key(), path, from),
@@ -180,5 +195,16 @@ export function stageDeps(deps: Pick<SessionSavingDeps, 'key' | 'api' | 'root' |
     writeText: (path, text) => {
       writeHomeText(path, text, 0o600);
     },
+    stat: statOf,
+    read: readRange,
+    stream: createReadStream,
+    cut: (path, from, size) => cutHomeFile(path, from, size),
+    replace: (temp, path) => {
+      replaceHomeFile(temp, path);
+    },
+    discard: (temp) => {
+      removeHome(temp);
+    },
+    now: () => Date.now(),
   };
 }
