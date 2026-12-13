@@ -246,7 +246,15 @@ model gets (the answer's input tokens and the first message after the boundary).
 breaks the resume, cut at the boundary line instead and keep the head of that chunk in Metro's folder
 so the saved chunks still line up.
 
-**Steps:** 7a the experiment; 7b one box release (fetch from the boundary, the offset map, the trim
+**7a done (2026-12-13, on Tony, Claude Code 2.1.287, no model called):** a scratch copy of his main
+session (5,590,793 bytes, 5 compactions, the last at byte 5,311,314) was resumed with `claude -p
+--resume` against a local stand-in for the model API that only recorded the request, once from the
+whole file and once from the file cut at the start of chunk 20 (byte 5,242,880, 347,913 bytes, its
+first line broken). Both requests were identical: 140 messages, 100,333 characters, the same system
+prompt and tools. Claude Code skips the broken line, and the conversation it rebuilds starts at the
+last compact boundary either way, so the cut at a chunk start works and no head bytes need keeping.
+
+**Steps:** 7a the experiment (done); 7b one box release (fetch from the boundary, the offset map, the trim
 after a compaction, tests); Tony first, then every box. On Emma, her 25 GB file leaves the server
 once Metro holds it whole (#581) and the runner restarts on 7b.
 
