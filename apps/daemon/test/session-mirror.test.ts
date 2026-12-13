@@ -214,6 +214,18 @@ describe('what Metro answers', () => {
     expect(metro.saves.at(-1)?.map((f) => f.path)).toEqual([other]);
   });
 
+  test('a file Metro refused is sent whole once it changes, not only from where it was when refused', async () => {
+    const { box, metro, mirror } = setup();
+    metro.refuse.add(MAIN);
+    box.write(MAIN, randomBytes(10 * CHUNK + 5));
+    const m = mirror();
+    expect(await m.tick()).toMatchObject({ refused: 1 });
+    metro.refuse.clear();
+    box.write(MAIN, Buffer.concat([box.files.get(MAIN)?.bytes ?? Buffer.alloc(0), randomBytes(3 * CHUNK)]));
+    await settle(m);
+    expect(metro.bytesOf(MAIN).equals(box.files.get(MAIN)?.bytes ?? Buffer.alloc(0))).toBe(true);
+  });
+
   test('a session that becomes a chat is told to Metro without sending its bytes again', async () => {
     const kinds: Record<string, { kind: TopKind; chat: string | null }> = {};
     const { box, metro, mirror } = setup(kinds);
