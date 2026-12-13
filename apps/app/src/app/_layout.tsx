@@ -16,6 +16,7 @@ import { stopLinkDrag } from '../lib/link-drag.js';
 import { prepareStorage } from '../lib/storage.js';
 import { logError } from '../lib/log.js';
 import { checkDevClient } from '../lib/dev-client.js';
+import { followAppUpdates } from '../lib/app-update.js';
 
 const FONTS = { 'Calibre-Medium': calibreMedium, 'Calibre-Semibold': calibreSemibold };
 
@@ -40,6 +41,7 @@ export default function RootLayout(): ReactNode {
       });
   }, []);
   const ready = (fonts || fontError !== null) && stored;
+  useEffect(() => followAppUpdates(), []);
   useEffect(() => {
     if (!ready) return;
     hideAsync().catch(logError('splash'));

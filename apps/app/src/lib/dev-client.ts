@@ -8,8 +8,8 @@ export const MAIN_RUNTIME_URL = `${RELEASE}/metro-dev-client.json`;
 export const DEV_CLIENT_APK = `${RELEASE}/metro-dev-client.apk`;
 const MAIN_BRANCH = 'main';
 
-export const OLD_DEV_CLIENT_TITLE = 'New dev client';
-export const OLD_DEV_CLIENT_TEXT = 'Main now needs a newer Metro dev client, so this one shows an older version of the app. Install the new one, then open the app again.';
+export const OLD_DEV_CLIENT_TITLE = 'New version of the app';
+export const OLD_DEV_CLIENT_TEXT = 'Metro now needs a newer app on this phone, so this one shows an older version. Install the new one, then open the app again.';
 
 function install(): void {
   Linking.openURL(DEV_CLIENT_APK).catch(logError('dev-client.install'));

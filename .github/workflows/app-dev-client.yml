@@ -1,16 +1,24 @@
 name: App dev client APK
 
-# Android dev-client build of apps/app (EAS `development` profile), keyed by
-# the native runtime (the Expo fingerprint, the app's runtimeVersion), the way
-# Stage's dev-client.yml works. A dev APK loads every JS preview of its
-# runtime (app-preview.yml), so each runtime is built once.
+# Android build of apps/app, keyed by the native runtime (the Expo
+# fingerprint, the app's runtimeVersion), so each runtime is built once.
+#
+# Since 2026-12-13 main's APK is a RELEASE build (EAS `preview` profile,
+# channel `main`): a debug build runs the app several times slower. It starts
+# from its own bundle, downloads main's newest EAS Update (app-preview.yml) in
+# the background and runs it at the next start. It keeps the old file names
+# (metro-dev-client*.apk, metro-dev-client.json) and the same signing key, so
+# it installs over the dev client people already have. A pull request, or a
+# manual run with `debug`, builds the debug dev client instead (EAS
+# `development` profile, metro-debug-client-<sha7>.apk), the only build that
+# opens a branch preview from bundler.metro.box.
 #
 # A push to main, or to a pull request, resolves the runtime. When no APK on
 # the `app-dev-client` release was built for it, EAS builds one; a push that
 # changes only JS builds nothing. Pushes to main also point the rolling
 # metro-dev-client.apk at main's runtime and name that runtime in
-# metro-dev-client.json, which the app reads to tell a person on an older dev
-# client to install the new one (apps/app/src/lib/dev-client.ts). A manual run with `rebuild` builds
+# metro-dev-client.json, which the app reads to tell a person on an older
+# app to install the new one (apps/app/src/lib/dev-client.ts). A manual run with `rebuild` builds
 # the runtime's APK again, for a change the runtime does not see: the Firebase
 # file (GOOGLE_SERVICES_JSON on EAS) is left out of the fingerprint, so adding
 # it needs this (docs/PHONE-NOTIFICATIONS.md).
@@ -37,6 +45,10 @@ on:
         description: Build this runtime's APK again even when one exists (after the Firebase file was added on EAS)
         type: boolean
         default: false
+      debug:
+        description: Build the debug dev client (for branch previews) instead of the release app
+        type: boolean
+        default: false
 
 concurrency:
   group: app-dev-client-${{ github.ref }}
@@ -55,7 +67,10 @@ jobs:
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       PACKAGE: box.metro.dev
-      ROLLING: ${{ github.event_name == 'push' || inputs.publish_rolling }}
+      SIGNER: c0505606162fae7f195f3a07afcf331bff726a53821d2af157ccc5619f8385ce
+      PROFILE: ${{ (github.event_name == 'pull_request' || inputs.debug == true) && 'development' || 'preview' }}
+      PREFIX: ${{ (github.event_name == 'pull_request' || inputs.debug == true) && 'metro-debug-client' || 'metro-dev-client' }}
+      ROLLING: ${{ inputs.debug != true && (github.event_name == 'push' || inputs.publish_rolling) }}
       REBUILD: ${{ inputs.rebuild == true }}
       SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -65,7 +80,7 @@ jobs:
           if [ -z "$EXPO_TOKEN" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
             {
-              echo "## Dev-client APK"
+              echo "## App APK"
               echo ""
               echo "No build: add an \`EXPO_TOKEN\` secret to this repository (Settings, Secrets and variables, Actions)."
             } >> "$GITHUB_STEP_SUMMARY"
@@ -118,28 +133,28 @@ jobs:
         run: |
           set -euo pipefail
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
-            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "Metro dev client" --notes "Android dev-client APKs of apps/app, one per native runtime."
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "Metro app" --notes "Android APKs of apps/app, one per native runtime."
           RUNTIME="$(bunx expo-updates runtimeversion:resolve --platform android | jq -re .runtimeVersion)"
           ASSETS="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq '[.assets[] | {name, digest}]')"
-          BUILT="$(eas build:list --platform android --build-profile development --runtime-version "$RUNTIME" \
+          BUILT="$(eas build:list --platform android --build-profile "$PROFILE" --runtime-version "$RUNTIME" \
             --status finished --limit 50 --json --non-interactive | jq -r '.[].gitCommitHash // empty')"
           digest() { jq -r --arg name "$1" '.[] | select(.name == $name) | .digest // "none"' <<< "$ASSETS"; }
           ROLLING_DIGEST="$(digest metro-dev-client.apk)"
           APK=""
           ROLLING_CURRENT=false
           for COMMIT in "$SHA" $BUILT; do
-            NAME="metro-dev-client-${COMMIT::7}.apk"
+            NAME="${PREFIX}-${COMMIT::7}.apk"
             DIGEST="$(digest "$NAME")"
             [ -n "$DIGEST" ] || continue
             [ -n "$APK" ] || APK="$NAME"
             if [ "$DIGEST" != none ] && [ "$DIGEST" = "$ROLLING_DIGEST" ]; then ROLLING_CURRENT=true; fi
           done
           BUILD=false
-          if [ -z "$APK" ] || [ "$REBUILD" = true ]; then BUILD=true; APK="metro-dev-client-${SHA::7}.apk"; ROLLING_CURRENT=false; fi
+          if [ -z "$APK" ] || [ "$REBUILD" = true ]; then BUILD=true; APK="${PREFIX}-${SHA::7}.apk"; ROLLING_CURRENT=false; fi
           PUBLISH_ROLLING=false
           if [ "$ROLLING" = true ] && [ "$ROLLING_CURRENT" = false ]; then PUBLISH_ROLLING=true; fi
           URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$APK"
-          echo "Runtime $RUNTIME, APK $APK, build $BUILD, rolling $PUBLISH_ROLLING"
+          echo "Runtime $RUNTIME, profile $PROFILE, APK $APK, build $BUILD, rolling $PUBLISH_ROLLING"
           {
             echo "runtime=$RUNTIME"
             echo "apk=$APK"
@@ -149,20 +164,20 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           if [ "$BUILD" = false ]; then
             {
-              echo "## Dev-client APK - \`${SHA::7}\`"
+              echo "## App APK - \`${SHA::7}\`"
               echo ""
-              echo "Runtime \`$RUNTIME\` already has its APK, no new build: [Download APK]($URL)"
+              echo "Runtime \`$RUNTIME\` already has its APK ($PROFILE), no new build: [Download APK]($URL)"
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Build the dev-client APK on EAS
+      - name: Build the APK on EAS
         if: steps.token.outputs.ready == 'true' && steps.asset.outputs.build == 'true'
         working-directory: apps/app
         env:
           APK: ${{ steps.asset.outputs.apk }}
         run: |
           set -euo pipefail
-          eas build -p android --profile development --non-interactive --json --wait > "$RUNNER_TEMP/eas-build.json"
+          eas build -p android --profile "$PROFILE" --non-interactive --json --wait > "$RUNNER_TEMP/eas-build.json"
           cat "$RUNNER_TEMP/eas-build.json"
           URL=$(jq -r '.[0].artifacts.buildUrl // .[0].artifacts.applicationArchiveUrl // empty' "$RUNNER_TEMP/eas-build.json")
           [ -n "$URL" ] || { echo "::error::No Android artifact URL from EAS"; exit 1; }
@@ -178,7 +193,7 @@ jobs:
           set -euo pipefail
           VERSION_CODE=$(jq -r '.[0].appBuildVersion // empty' "$RUNNER_TEMP/eas-build.json")
           [ -n "$VERSION_CODE" ] || { echo "::error::EAS output has no versionCode"; exit 1; }
-          bun scripts/app/verify-apk.mjs "$APK" --package "$PACKAGE" --commit "$SHA" --version-code "$VERSION_CODE" --runtime "$RUNTIME"
+          bun scripts/app/verify-apk.mjs "$APK" --package "$PACKAGE" --commit "$SHA" --version-code "$VERSION_CODE" --runtime "$RUNTIME" --cert "$SIGNER"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
       - name: Publish the APK on the release
@@ -193,11 +208,11 @@ jobs:
           gh release upload "$RELEASE_TAG" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
           curl -fsSIL -o /dev/null "$APK_URL"
           {
-            echo "## Dev-client APK - \`${SHA::7}\`"
+            echo "## App APK - \`${SHA::7}\`"
             echo ""
             echo "[Download APK]($APK_URL) (open on the phone, then install)"
             echo ""
-            echo "Runtime \`$RUNTIME\`, versionCode ${{ steps.verify.outputs.version_code }}."
+            echo "Runtime \`$RUNTIME\`, profile $PROFILE, versionCode ${{ steps.verify.outputs.version_code }}."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Point the rolling APK at this runtime's APK

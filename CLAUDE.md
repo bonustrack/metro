@@ -427,7 +427,7 @@ Bun workspaces, `bun@1.4.0` minimum (Bun 1.3.9 leaks the upstream socket of an a
 - **Enrollment is automatic from the page** (`lib/auto-enroll.ts`): only for an organization admin and only when the box answers `sync.enrolled` exactly `false`.
 - **A sign-in tab opens synchronously on the click** on the web (`inNewTab`); a `window.open` after an `await` is popup-blocked.
 - **`public/favicon.ico` must stay**, next to the two SVG icons.
-- Dev client and previews follow Stage (`app-dev-client.yml`, `app-preview.yml`, `apps/bundler`).
+- The phone app is a release build that follows `main` (`app-dev-client.yml`, `app-preview.yml`; `docs/rules/APP.md`).
 
 ## Deploy and operations
 

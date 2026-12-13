@@ -124,10 +124,10 @@ jobs:
             echo ""
             if [ '${{ steps.native.outputs.native }}' = 'true' ]; then
               echo "> [!WARNING]"
-              echo "> This push changed the native runtime. A new dev-client APK is needed (App dev client APK workflow)."
+              echo "> This push changed the native runtime. A new APK is needed (App dev client APK workflow builds it)."
               echo ""
             fi
-            echo "Open on the phone that has the Metro dev client (the latest preview of this branch): $PREVIEW_URL"
+            echo "The Metro app follows main by itself. A branch opens only in the debug dev client (the latest preview of this branch): $PREVIEW_URL"
             echo ""
             echo "This commit only:"
             echo ""

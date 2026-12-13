@@ -44,7 +44,7 @@ const config = {
     : {
         updates: {
           enabled: true,
-          checkAutomatically: 'NEVER',
+          checkAutomatically: 'ON_LOAD',
           fallbackToCacheTimeout: 0,
           url: `https://u.expo.dev/${EAS_PROJECT_ID}`,
         },
