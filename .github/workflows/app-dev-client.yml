@@ -3,15 +3,17 @@ name: App dev client APK
 # Android build of apps/app, keyed by the native runtime (the Expo
 # fingerprint, the app's runtimeVersion), so each runtime is built once.
 #
-# Since 2026-12-13 main's APK is a RELEASE build (EAS `preview` profile,
-# channel `main`): a debug build runs the app several times slower. It starts
-# from its own bundle, downloads main's newest EAS Update (app-preview.yml) in
-# the background and runs it at the next start. It keeps the old file names
-# (metro-dev-client*.apk, metro-dev-client.json) and the same signing key, so
-# it installs over the dev client people already have. A pull request, or a
-# manual run with `debug`, builds the debug dev client instead (EAS
-# `development` profile, metro-debug-client-<sha7>.apk), the only build that
-# opens a branch preview from bundler.metro.box.
+# Two apps are built, and both can be on one phone (2026-12-13):
+# - Metro, the app (EAS `preview` profile, a RELEASE build, channel `main`,
+#   id box.metro, scheme metro, metro*.apk): a debug build runs the app
+#   several times slower. It starts from its own bundle, downloads main's
+#   newest EAS Update (app-preview.yml) in the background and runs it at the
+#   next start.
+# - Metro Dev, the dev client (EAS `development` profile, a debug build, id
+#   box.metro.dev, scheme metro-dev, metro-dev-client*.apk, the same signing
+#   key as before so it installs over the one people have): the only build
+#   that opens a branch preview from bundler.metro.box.
+# A pull request builds only the dev client.
 #
 # A push to main, or to a pull request, resolves the runtime. When no APK on
 # the `app-dev-client` release was built for it, EAS builds one; a push that
@@ -38,15 +40,11 @@ on:
   workflow_dispatch:
     inputs:
       publish_rolling:
-        description: Also point the rolling metro-dev-client.apk at this runtime's APK
+        description: Also point the rolling metro.apk and metro-dev-client.apk at this runtime's APKs
         type: boolean
         default: false
       rebuild:
-        description: Build this runtime's APK again even when one exists (after the Firebase file was added on EAS)
-        type: boolean
-        default: false
-      debug:
-        description: Build the debug dev client (for branch previews) instead of the release app
+        description: Build this runtime's APKs again even when they exist (after the Firebase file was added on EAS)
         type: boolean
         default: false
 
@@ -64,20 +62,35 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: preview
+            prefix: metro
+            package: box.metro
+            signer: ''
+          - profile: development
+            prefix: metro-dev-client
+            package: box.metro.dev
+            signer: c0505606162fae7f195f3a07afcf331bff726a53821d2af157ccc5619f8385ce
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      PACKAGE: box.metro.dev
-      SIGNER: c0505606162fae7f195f3a07afcf331bff726a53821d2af157ccc5619f8385ce
-      PROFILE: ${{ (github.event_name == 'pull_request' || inputs.debug == true) && 'development' || 'preview' }}
-      PREFIX: ${{ (github.event_name == 'pull_request' || inputs.debug == true) && 'metro-debug-client' || 'metro-dev-client' }}
-      ROLLING: ${{ inputs.debug != true && (github.event_name == 'push' || inputs.publish_rolling) }}
+      PACKAGE: ${{ matrix.package }}
+      SIGNER: ${{ matrix.signer }}
+      PROFILE: ${{ matrix.profile }}
+      PREFIX: ${{ matrix.prefix }}
+      ROLLING: ${{ github.event_name == 'push' || inputs.publish_rolling }}
       REBUILD: ${{ inputs.rebuild == true }}
       SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Check the Expo token
         id: token
         run: |
-          if [ -z "$EXPO_TOKEN" ]; then
+          if [ '${{ github.event_name }}' = pull_request ] && [ "$PROFILE" = preview ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "A pull request builds only the dev client." >> "$GITHUB_STEP_SUMMARY"
+          elif [ -z "$EXPO_TOKEN" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
             {
               echo "## App APK"
@@ -139,7 +152,7 @@ jobs:
           BUILT="$(eas build:list --platform android --build-profile "$PROFILE" --runtime-version "$RUNTIME" \
             --status finished --limit 50 --json --non-interactive | jq -r '.[].gitCommitHash // empty')"
           digest() { jq -r --arg name "$1" '.[] | select(.name == $name) | .digest // "none"' <<< "$ASSETS"; }
-          ROLLING_DIGEST="$(digest metro-dev-client.apk)"
+          ROLLING_DIGEST="$(digest "$PREFIX.apk")"
           APK=""
           ROLLING_CURRENT=false
           for COMMIT in "$SHA" $BUILT; do
@@ -193,7 +206,7 @@ jobs:
           set -euo pipefail
           VERSION_CODE=$(jq -r '.[0].appBuildVersion // empty' "$RUNNER_TEMP/eas-build.json")
           [ -n "$VERSION_CODE" ] || { echo "::error::EAS output has no versionCode"; exit 1; }
-          bun scripts/app/verify-apk.mjs "$APK" --package "$PACKAGE" --commit "$SHA" --version-code "$VERSION_CODE" --runtime "$RUNTIME" --cert "$SIGNER"
+          bun scripts/app/verify-apk.mjs "$APK" --package "$PACKAGE" --commit "$SHA" --version-code "$VERSION_CODE" --runtime "$RUNTIME" ${SIGNER:+--cert "$SIGNER"}
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
       - name: Publish the APK on the release
@@ -224,15 +237,15 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$BUILD" = true ]; then
-            cp "$APK" metro-dev-client.apk
+            cp "$APK" "$PREFIX.apk"
           else
-            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$APK" --output metro-dev-client.apk
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$APK" --output "$PREFIX.apk"
           fi
-          gh release upload "$RELEASE_TAG" metro-dev-client.apk --clobber --repo "$GITHUB_REPOSITORY"
-          echo "Rolling metro-dev-client.apk is now $APK." >> "$GITHUB_STEP_SUMMARY"
+          gh release upload "$RELEASE_TAG" "$PREFIX.apk" --clobber --repo "$GITHUB_REPOSITORY"
+          echo "Rolling $PREFIX.apk is now $APK." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Name main's runtime for the dev client
-        if: steps.token.outputs.ready == 'true' && github.event_name == 'push'
+        if: steps.token.outputs.ready == 'true' && github.event_name == 'push' && matrix.profile == 'development'
         env:
           GH_TOKEN: ${{ github.token }}
           APK: ${{ steps.asset.outputs.apk }}

@@ -18,6 +18,20 @@ function nativePatches() {
     .map(({ name, contents }) => ({ type: 'contents', id: `nativePatch:${name}`, contents, reasons: ['nativePatch'] }));
 }
 
+const APP = { name: 'Metro', id: 'box.metro', scheme: 'metro' };
+const DEV_CLIENT = { id: 'box.metro.dev', scheme: 'metro-dev' };
+
+function asApp(config) {
+  if (config.android?.package !== DEV_CLIENT.id) return;
+  config.name = APP.name;
+  config.scheme = APP.scheme;
+  config.android.package = APP.id;
+  if (config.ios?.bundleIdentifier === DEV_CLIENT.id) config.ios.bundleIdentifier = APP.id;
+  for (const filter of config.android.intentFilters ?? []) {
+    for (const data of filter.data ?? []) if (data.scheme === DEV_CLIENT.scheme) data.scheme = APP.scheme;
+  }
+}
+
 module.exports = {
   ignorePaths: [`${STORE}/**`, ...(googleServices === '' ? [] : [path.relative(__dirname, path.resolve(__dirname, googleServices))])],
   extraSources: nativePatches(),
@@ -29,6 +43,7 @@ module.exports = {
     delete config.extra?.gitHash;
     delete config.extra?.commitTime;
     delete config.extra?.buildProfile;
+    asApp(config);
     return JSON.stringify(config);
   },
 };

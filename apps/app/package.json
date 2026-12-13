@@ -25,6 +25,7 @@
     "@xterm/xterm": "^6.0.0",
     "ethereum-blockies-base64": "^1.0.2",
     "expo": "57.0.25",
+    "expo-application": "57.0.3",
     "expo-build-properties": "57.0.22",
     "expo-clipboard": "57.0.2",
     "expo-constants": "57.0.19",

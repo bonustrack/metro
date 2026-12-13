@@ -14,5 +14,5 @@ if (!group || !projectId) {
 }
 
 const manifest = `https://u.expo.dev/${projectId}/group/${group}`;
-console.log(`deeplink=metro://expo-development-client/?url=${encodeURIComponent(manifest)}`);
+console.log(`deeplink=metro-dev://expo-development-client/?url=${encodeURIComponent(manifest)}`);
 console.log(`manifest=${manifest}`);

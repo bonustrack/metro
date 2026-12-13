@@ -91,7 +91,7 @@
           '<h1>Invalid preview link</h1><p class="error">Missing or malformed manifest URL (?u=…).</p>';
       } else {
         const deeplink =
-          'metro://expo-development-client/?url=' + encodeURIComponent(manifest);
+          'metro-dev://expo-development-client/?url=' + encodeURIComponent(manifest);
         const qr =
           'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' +
           encodeURIComponent(deeplink);

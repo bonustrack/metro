@@ -23,6 +23,9 @@
       "autoIncrement": true,
       "distribution": "internal",
       "channel": "main",
+      "env": {
+        "APP_VARIANT": "prod"
+      },
       "android": {
         "buildType": "apk",
         "gradleCommand": ":app:assembleRelease -PreactNativeArchitectures=arm64-v8a"

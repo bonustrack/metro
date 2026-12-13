@@ -17,12 +17,13 @@ mock.module('react-native', () => ({
   Linking: { openURL: (url) => { opened.push(url); return Promise.resolve(); } },
 }));
 mock.module('expo-updates', () => ({ runtimeVersion: scene.runtime, manifest: scene.manifest }));
+mock.module('expo-application', () => ({ applicationId: scene.app }));
 globalThis.fetch = (url) => {
   fetched.push(String(url));
   return Promise.resolve(new Response(JSON.stringify(scene.published), { status: scene.status }));
 };
 
-const { checkDevClient, DEV_CLIENT_APK, MAIN_RUNTIME_URL, OLD_DEV_CLIENT_TITLE, OLD_DEV_CLIENT_TEXT } = await import('./src/lib/dev-client.js');
+const { checkDevClient, APP_APK, DEV_CLIENT_APK, MAIN_RUNTIME_URL, OLD_DEV_CLIENT_TITLE, OLD_DEV_CLIENT_TEXT } = await import('./src/lib/dev-client.js');
 const failure = await checkDevClient().then(() => null, (err) => err.message);
 
 assert.equal(failure, scene.failure);
@@ -35,11 +36,13 @@ if (!scene.alerts) {
   assert.equal(alerts[0].text, OLD_DEV_CLIENT_TEXT);
   assert.deepEqual(alerts[0].buttons.map((button) => button.text), ['Later', 'Install']);
   alerts[0].buttons[1].onPress();
-  assert.deepEqual(opened, [DEV_CLIENT_APK]);
+  assert.deepEqual(opened, [scene.app === 'box.metro.dev' ? DEV_CLIENT_APK : APP_APK]);
+  assert.notEqual(APP_APK, DEV_CLIENT_APK);
 }
 `;
 
 interface Scene {
+  app: string;
   platform: string;
   runtime: string | null;
   manifest: object;
@@ -51,10 +54,11 @@ interface Scene {
 }
 
 const MAIN = { metadata: { branchName: 'main', updateGroup: 'group' } };
-const base: Scene = { platform: 'android', runtime: 'runtime-old', manifest: MAIN, published: { runtime: 'runtime-new', apk: 'metro-dev-client-1234567.apk' }, status: 200, reads: true, alerts: false, failure: null };
+const base: Scene = { app: 'box.metro', platform: 'android', runtime: 'runtime-old', manifest: MAIN, published: { runtime: 'runtime-new', apk: 'metro-dev-client-1234567.apk' }, status: 200, reads: true, alerts: false, failure: null };
 
 const scenes: Record<string, Partial<Scene>> = {
-  'an older dev client on main is told to install the new one': { alerts: true },
+  'an older app on main is told to install the new one': { alerts: true },
+  'an older dev client on main is sent to the dev client file, never to the app': { app: 'box.metro.dev', alerts: true },
   'a dev client on main\'s runtime is not': { runtime: 'runtime-new' },
   'a branch preview is never compared with main': { manifest: { metadata: { branchName: 'feat_2fx', updateGroup: 'group' } }, reads: false },
   'an update without a branch, like an embedded one, is left alone': { manifest: {}, reads: false },

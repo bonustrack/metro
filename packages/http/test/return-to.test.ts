@@ -10,6 +10,9 @@ describe('where a sign-in may return', () => {
     expect(validateReturnTo('http://localhost:8081/', {})).toBe(true);
     expect(validateReturnTo('http://127.0.0.1:19006/', {})).toBe(true);
     expect(isAppReturn('metro://auth')).toBe(true);
+    expect(isAppReturn('metro-dev://auth')).toBe(true);
+    expect(isAppReturn('metro-dev://auth/x')).toBe(false);
+    expect(isAppReturn('metro-debug://auth')).toBe(false);
     expect(validateReturnTo('http://metro.box/', {})).toBe(false);
     expect(validateReturnTo('https://metro.box:8443/', {})).toBe(false);
     expect(validateReturnTo('https://user@metro.box/', {})).toBe(false);

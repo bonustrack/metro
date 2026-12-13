@@ -23,8 +23,8 @@ const EAS_PROJECT_ID = '51aa82e1-6457-4e12-a9c2-30def4397e20';
 const IS_PROD = process.env.APP_VARIANT === 'prod';
 
 const variant = IS_PROD
-  ? { name: 'Metro', id: 'box.metro' }
-  : { name: 'Metro Dev', id: 'box.metro.dev' };
+  ? { name: 'Metro', id: 'box.metro', scheme: 'metro' }
+  : { name: 'Metro Dev', id: 'box.metro.dev', scheme: 'metro-dev' };
 
 const BACKGROUND = '#0e0f10';
 
@@ -33,7 +33,7 @@ const GOOGLE_SERVICES_JSON = (process.env.GOOGLE_SERVICES_JSON || '').trim();
 const config = {
   name: variant.name,
   slug: 'metro-app',
-  scheme: 'metro',
+  scheme: variant.scheme,
   version: '0.1.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
@@ -68,7 +68,7 @@ const config = {
     intentFilters: [
       {
         action: 'VIEW',
-        data: [{ scheme: 'metro' }],
+        data: [{ scheme: variant.scheme }],
         category: ['BROWSABLE', 'DEFAULT'],
       },
     ],
