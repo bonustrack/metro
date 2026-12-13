@@ -1,11 +1,14 @@
 import { newId } from '@metro-labs/core/ids';
 import { SKILL_MD, skillDocument } from '@metro-labs/core/skill-check';
 import type { SkillThread, SkillUseBy } from '@metro-labs/core/skill-use';
+import type { SkillSaveRequest } from '@metro-labs/http/mcp-server-protocol';
 import type { Database } from '@metro-labs/connectors/db/database';
 import { recordSkillUse } from '@metro-labs/connectors/db/skill-uses';
 import type { MemberIdentity } from '@metro-labs/connectors/db/member-tokens';
 import { agentSkills, memberSkills, openSkillBlob, revisionFiles, type AgentSkill, type FileRow } from '@metro-labs/connectors/db/skills';
 import { textOf } from '@metro-labs/connectors/skill-files';
+import { SKILL_LIMITS, type SkillLimits } from '@metro-labs/connectors/skill-save';
+import { saveOwnSkill, type SavedSkill, type SkillSaver } from './own-skills.js';
 import { quietWrites } from './quiet-writes.js';
 
 export interface SkillDoc {
@@ -37,7 +40,12 @@ export class SkillStore {
   constructor(
     private readonly db: () => Database,
     private readonly key: Buffer,
+    private readonly limits: SkillLimits = SKILL_LIMITS,
   ) {}
+
+  save(who: SkillSaver, request: SkillSaveRequest, now: number): Promise<SavedSkill> {
+    return saveOwnSkill({ db: this.db(), key: this.key, limits: this.limits, who, now }, request);
+  }
 
   assigned(owner: string, agent: string): Promise<AgentSkill[]> {
     return agentSkills(this.db(), owner, agent);

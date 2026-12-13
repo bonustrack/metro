@@ -17,8 +17,8 @@ Postgres and given to agents like connectors. This is the "Skills" part of
 - **A skill is given per agent**, to zero, one or many, like a connector. A new agent has none.
 - **Existing skills move automatically.** Each box's own skills and its GitHub source are imported
   into the organization, given to that agent only, then the box copies are removed.
-- **Agents do not write skills in this refactor.** Later, a Metro tool lets an agent save a skill
-  given to itself only (`docs/HOSTED-AGENTS.md`).
+- **Agents did not write skills in this refactor.** Since 2026-12-13 an agent saves its own skills
+  with the `skill_save` tool (see Agents save their own skills).
 - **Metro's own skills (`metro`, `stage`, `memory`) keep shipping with Metro**, read-only on the
   page; those three names are reserved.
 
@@ -42,7 +42,8 @@ core:
 ## Data (api.metro.box, one migration)
 
 - `skills`: `id`, `owner`, `name` (unique per owner), `description` (from the front matter,
-  plain), `origin` (`page`, `github`, `import`), `source` (the GitHub source id when `github`),
+  plain), `origin` (`page`, `github`, `import`; since 2026-12-13 `import` means made by an agent,
+  see Agents save their own skills), `source` (the GitHub source id when `github`),
   `revision` (current number), `created_by`, `created_at`, `updated_at`.
 - `skill_files`: `skill` (cascade), `revision`, `path`, `sha256`, `size`, `executable`. One row
   per file per revision; a revision is the set of its rows. Nothing is deleted when a skill
@@ -359,9 +360,55 @@ Labs was deleted (Less: "Build a copy ... like connectors have, all at once").
    syncs, an admin gives its skills to the agent, and only then may step 3 remove the box sync.
    Andy's box source was removed on 2026-12-02, the last one, with every box on beta.347.
 
+## Agents save their own skills (2026-12-13)
+
+Less asked for it on 2026-12-13: an agent asked in a session to make or change a skill wrote it into
+`~/.claude/skills` on its server, which nothing reads since Claude Code's own skills went off
+(2026-12-05, `docs/SKILLS-OVER-MCP.md`), so the skill was missing from its other sessions and from
+the "/" list of metro.box chats.
+
+**Decisions (Less, 2026-12-13):**
+
+1. **A save takes effect at once, whoever asked the agent.** There is no approval step.
+2. **An agent makes new skills, given to itself only, and changes only the skills it made.** Skills a
+   person made on the page (or copied from another organization), skills from a GitHub source,
+   other agents' skills and Metro's reserved names (`metro`, `stage`, `memory`) are refused with a
+   sentence saying why.
+3. **The checks and limits are a page save's**: `checkSkill` (`@metro-labs/core/skill-check`), the
+   file, skill, agent and organization limits, every revision kept, contents sealed the same way.
+
+**What was built:**
+
+- **The tool**: `skill_save` on mcp.metro.box (`docs/SKILLS-OVER-MCP.md`, Saving a skill), marked
+  `box.metro/forward`, so every box forwards it with no box release. `{name, files: [{path, text}],
+  remove?}`: text files only; on a change, the files listed are written, the files not listed are
+  kept and the paths in `remove` are dropped.
+- **Who made it** is recorded like the one-time import from a box: the skill has `origin = 'import'`
+  and the agent id in `created_by`, its `skill_agents` row names the agent in `created_by`, and each
+  revision's `created_by` is null, as for a GitHub sync. So `import` now means made by an agent, moved
+  from its box or saved with `skill_save`, and an agent may change exactly the skills whose origin is
+  `import` and whose `created_by` is its own id, while they are still given to it (a skill an admin took
+  away from it is refused). A skill its box moved in on 2026-12-02 is therefore its own too. No
+  migration: the `origin` check already allowed `import`. The page still labels these rows "Moved from
+  an agent".
+- **Given to that agent only**: a new skill gets one `skill_agents` row, the agent's, within the
+  agent's 64 skills and 32 MiB. Like any new item it starts allowed for admins only
+  (`docs/ROLES-AND-ACCESS.md`, decision 3), so in a metro.box chat a member who is not an admin sees it
+  in "/" and may use it once an admin allows it. An admin edits, gives, takes away or deletes it on the
+  page like any skill.
+- **One copy of the write code**: what a page save and an agent save share moved from `apps/api` to
+  `@metro-labs/connectors`: `skill-save` (the draft, the checks, the limits, the revision) and
+  `db/skill-writes` (the lock, blobs, skill and revision rows, agent loads, `giveSkill`). The page's
+  behaviour did not change. The rules of an agent save are `apps/mcp/src/own-skills.ts`.
+- **The box**: after a forwarded `skill_save` that worked, the daemon reads mcp.metro.box's tool list
+  again before it answers, so the `skill` tool's description names the new skill in every live
+  session at once (`notifications/tools/list_changed`). A box from before this release forwards the
+  tool too (the forward mark) and sees the new skill within 5 minutes. The chat's "/" list reads
+  api.metro.box (`GET /api/agents/<id>/skills`, read again when the menu opens and its copy is older
+  than a minute, `SKILLS_STALE_MS`), so it needs nothing.
+
 ## Not covered here
 
-- Agents writing skills (later, `docs/HOSTED-AGENTS.md`).
 - Skills on computers and the agent host (`docs/HOSTED-AGENTS.md`).
 - Editing a binary file in the page (it is replaced by uploading a new one).
 - Storing contents anywhere but Postgres.

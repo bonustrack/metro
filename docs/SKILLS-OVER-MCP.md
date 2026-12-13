@@ -71,6 +71,8 @@ Two tools on mcp.metro.box, beside `tool_search` and `tool_call`, defined once i
   executor.sh): when the skill changed since, the answer is a tool error asking to load it
   again, so a model never mixes files of two revisions.
 
+A third tool, **`skill_save`**, lets an agent save its own skills (2026-12-13, see Saving a skill).
+
 **Discovery.** The `skill` description lists the agent's skills, one line each,
 `<name>: <description>`, the way `tool_search` names the agent's connectors. Budget about 8,000
 characters (Claude Code gives its own skill listing ~1% of the context); past it, descriptions
@@ -398,6 +400,68 @@ Every live box ran beta.356 (checked 2026-12-06), so nothing called the old path
   `GET /api/claude/skills` and shows its Server group as an error with Retry until it is reloaded.
 - **Not done**: `chat-skill-load.ts` still opens its own short MCP session with the daemon; moving it
   into the daemon's own session stays a possible follow-up.
+
+## Saving a skill: `skill_save` (2026-12-13)
+
+Less's decisions and the data are in `docs/ORG-SKILLS.md`, Agents save their own skills. On
+mcp.metro.box:
+
+- **Who gets it**: every agent identity that may use connectors: a box's own token and an access key
+  with `connectors`, of an agent with or without a server, listed after `skill` and `skill_file` (or
+  after `list_connectors` when those are not listed) and before `memory`, even for an agent with no
+  skill yet. Never a member's own key (not listed, and a call is the JSON-RPC unknown tool error), and
+  never a key with `memory` only.
+- **The definition** (`skillSaveTool` in `@metro-labs/http/mcp-server-tools`): a write that is not
+  destructive (`readOnlyHint: false`, `destructiveHint: false`), `_meta: {"box.metro/forward": true}`,
+  a fixed description of about 1,300 characters (under Claude Code's default 2,048 cut) saying that a
+  saved skill is in the `skill` tool's list in every session and in the chats' "/" list right away,
+  and never to write a skill to `~/.claude/skills`. Not always loaded: tool search finds it, and the
+  `skill` tool's description (always loaded) ends its first paragraph with "To make or change a skill
+  of this agent, save it with skill_save." for an agent (never for a member's key).
+- **The input** (`skillSaveRequestOf` in `@metro-labs/http/mcp-server-protocol`, checked before
+  anything is read): `name` (the `SKILL_NAME` shape), `files` (at most 512 `{path, text}`, path 1 to
+  240 characters, text with no NUL), `remove` (at most 512 paths); no other key, at the top or in a
+  file; something to write or remove; a path never in both; at most 3 MiB of text in one call
+  (`SKILL_SAVE_TEXT_MAX`, below mcp.metro.box's 4 MiB body), since files not listed are kept and a big
+  skill can be saved in several calls. Text only: a file is stored as its UTF-8 bytes.
+- **The save** (`own-skills.ts`, through `SkillStore.save`): the name is checked (`checkSkillName`,
+  so `metro`, `stage` and `memory` are refused), then the skill of that name in the organization:
+  - none: a new skill from the files (`SKILL.md` among them, else the check refuses it; `remove`
+    alone answers that no such skill exists yet), `origin = 'import'`, `created_by` the agent,
+    revision 1 with `created_by` null, and one `skill_agents` row for the agent (`created_by` the
+    agent), within the agent's 64 skills and 32 MiB, all in one transaction under the organization's
+    skill lock;
+  - one the agent made (origin `import`, `created_by` its id) and still has: the previous revision's
+    files not listed and not removed are kept by their SHA-256, the listed ones written (a rewritten
+    path keeps its executable mark), and `commitRevision` makes the next revision, or none when the
+    files are the same; the skill's id and revision are read again under the lock, and a change in
+    between answers to call again;
+  - otherwise a tool error: from GitHub ("changes only in its repository"), made by a person on
+    metro.box ("only an admin can change it, on the Skills page"), another agent's, or its own but taken
+    away by an admin; each ends "Save yours under another name."
+
+  The checks, the limits (5 MiB a file, `SKILL.md` 256 KiB, 512 files, 32 MiB a skill, the agent's 64
+  skills and 32 MiB, the organization's 24 MiB with every revision) and the sealing are a page save's
+  (`@metro-labs/connectors/skill-save`). A failed check is a tool error with the check's own sentence.
+- **The answer**: one text block (`Saved the new skill <name>, revision 1, given to this agent only.`
+  with the note that a new skill is shared with admins only until an admin shares it, or `Saved the
+  skill <name>, revision <n>.`, or that nothing changed, then where it is listed, then its files with
+  their bytes) and `structuredContent` `{name, revision, created, changed, message, files: [{path,
+  size}]}`, which holds the sentence too since Claude Code shows the model only `structuredContent`.
+- **The log**: one info line per save, `mcp: a skill was saved` or `mcp: a skill save was refused`,
+  with the agent, the skill name, the revision (null when refused), the number of files the call
+  wrote and the outcome (`created`, `changed`, `unchanged`, `refused`). Never a path's contents.
+- **The box** (`apps/daemon/src/mcp/forward-tools.ts`): `skill_save` is forwarded like any marked tool
+  (group `write`, `UNGATED`, no `approval` field, `box.metro/thread` and the chat's askers in `_meta`,
+  which a save ignores). After a call that answered without `isError`, the daemon reads the tool list
+  again (`refreshConnectorTools`) before it answers, so the new or changed skill is in the `skill`
+  tool's description and every live session is told (`notifications/tools/list_changed`). A box from
+  before this release forwards the tool too and catches up at its 5-minute read.
+- **Not done**: a chat's askers do not restrict a save (decision 1: whoever asked). The page still
+  labels an agent's skill "Moved from an agent" (the `import` origin's words).
+
+Tests: `apps/mcp/test/skill-save.test.ts`, `skill-save-refusals.test.ts`,
+`apps/daemon/test/mcp-server-skill-save.test.ts`, `packages/http/test/mcp-server-skills.test.ts`.
 
 ## api.metro.box
 

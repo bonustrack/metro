@@ -1,14 +1,26 @@
+import { createHash } from 'node:crypto';
 import { checkSkill, SKILL_MD, SkillCheckError, type SkillMetadata } from '@metro-labs/core/skill-check';
 import { ApiError } from '@metro-labs/http/api-error';
-import { sealBytes } from '@metro-labs/connectors/secrets';
-import { openSkillBlob, revisionFiles, type FileRow } from '@metro-labs/connectors/db/skills';
-import type { Database } from '../db/client.js';
-import { blobSizes, saveBlobs, skillsUsage, type SealedBlob } from '../db/skill-blobs.js';
-import { agentLoads, insertRevision, skillAgentIds, type AgentLoad, type SkillRecord } from '../db/skills.js';
-import { sha256Of, type FileInput } from './files.js';
-import type { SkillLimits } from './model.js';
+import type { Database } from './db/database.js';
+import { agentLoads, blobSizes, insertRevision, saveBlobs, skillAgentIds, skillsUsage, type AgentLoad, type SealedBlob, type SkillRecord } from './db/skill-writes.js';
+import { openSkillBlob, revisionFiles, type FileRow } from './db/skills.js';
+import { sealBytes } from './secrets.js';
 
 const MIB = 1024 * 1024;
+
+export const SKILLS_USAGE_MAX = 24 * MIB;
+const AGENT_SKILLS_MAX = 64;
+const AGENT_SKILL_BYTES_MAX = 32 * MIB;
+
+export interface SkillLimits {
+  usage: number;
+  agentSkills: number;
+  agentBytes: number;
+}
+
+export const SKILL_LIMITS: SkillLimits = { usage: SKILLS_USAGE_MAX, agentSkills: AGENT_SKILLS_MAX, agentBytes: AGENT_SKILL_BYTES_MAX };
+
+export type FileInput = { path: string; executable: boolean | null } & ({ bytes: Buffer } | { keep: string });
 
 export interface Draft {
   description: string;
@@ -22,6 +34,8 @@ export interface Writer {
   now: number;
   limits: SkillLimits;
 }
+
+export const sha256Of = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 const sizeOf = (files: readonly FileRow[]): number => files.reduce((sum, file) => sum + file.size, 0);
 

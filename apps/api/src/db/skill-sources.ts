@@ -1,7 +1,7 @@
 import { and, asc, count, eq, inArray, lte } from 'drizzle-orm';
+import type { SkillRecord } from '@metro-labs/connectors/db/skill-writes';
 import type { Database } from './client.js';
 import { skillSources, skills } from './schema.js';
-import type { SkillRecord } from './skills.js';
 
 export type SourceRecord = typeof skillSources.$inferSelect;
 export type SourceStatus = SourceRecord['status'];

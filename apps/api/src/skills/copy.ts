@@ -5,12 +5,12 @@ import { SKILL_MD } from '@metro-labs/core/skill-check';
 import { ApiError } from '@metro-labs/http/api-error';
 import { sealBytes } from '@metro-labs/connectors/secrets';
 import type { Database } from '../db/client.js';
-import { blobSizes, lockSkills, skillsUsage, type SealedBlob } from '../db/skill-blobs.js';
+import { blobSizes, insertSkill, lockSkills, skillsUsage, type SealedBlob, type SkillRecord } from '@metro-labs/connectors/db/skill-writes';
 import { openSkillBlob, revisionFiles, type FileRow } from '@metro-labs/connectors/db/skills';
-import { insertSkill, listSkillRows, type SkillRecord } from '../db/skills.js';
+import { listSkillRows } from '../db/skills.js';
 import { copyDestination, requireAdminOfBoth, type CopyMemberships } from '../organization-copy.js';
 import { admin, limitsOf, sealKey, type Caller, type SkillsDeps } from './model.js';
-import { checked, commitRevision, type Writer } from './revise.js';
+import { checked, commitRevision, type Writer } from '@metro-labs/connectors/skill-save';
 
 export const COPY_SKILLS_MAX = 200;
 

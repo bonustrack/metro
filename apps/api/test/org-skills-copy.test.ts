@@ -4,7 +4,7 @@ import { newId } from '@metro-labs/core/ids';
 import { openBytes } from '@metro-labs/connectors/secrets';
 import { copyOrganizations } from '../src/organization-copy.ts';
 import { COPY_SKILLS_MAX } from '../src/skills/copy.ts';
-import { SKILLS_USAGE_MAX } from '../src/skills/model.ts';
+import { SKILLS_USAGE_MAX } from '@metro-labs/connectors/skill-save';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS } from './pglite-db.ts';
 import { ADMIN, AGENT, field, manifest, MEMBER, sha256, startSkills, TOKEN, type Answer, type SkillsTest } from './org-skills-fixture.ts';

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { MCP_DESCRIPTION_MAX, skillUseOf } from '@metro-labs/core/skill-use';
 import { skillFileRequestOf, skillRequestOf } from '../src/mcp-server-protocol.ts';
-import { SKILL_LISTING_MAX, skillListing, skillTools } from '../src/mcp-server-tools.ts';
+import { SKILL_LISTING_MAX, skillListing, skillSaveTool, skillTools } from '../src/mcp-server-tools.ts';
 
 const skill = (i: number, description: string): { name: string; description: string } => ({ name: `skill-number-${String(i).padStart(2, '0')}`, description });
 
@@ -28,6 +28,23 @@ describe('the two skill tools', () => {
     expect(description).toEndWith("This agent's skills: stage and memory are Metro's own, read only.\nstage: Stage channels.\nmemory: Long-term memory.\nreport: Write the weekly report.");
     expect(skillTools([], builtins)[0]?.description).toContain("This agent's skills: stage and memory are Metro's own, read only.\nstage: Stage channels.");
     expect(skillTools([{ name: 'report', description: 'x' }])[0]?.description).toStartWith("Load one of this agent's skills: instructions its organization wrote on metro.box for a kind of task");
+  });
+});
+
+describe('skill_save', () => {
+  test('writes without destroying, is marked for every box to forward, and its description fits 2,048 characters', () => {
+    const tool = skillSaveTool();
+    expect(tool.name).toBe('skill_save');
+    expect(tool._meta).toEqual({ 'box.metro/forward': true });
+    expect(tool.annotations).toEqual({ title: 'Save a skill', readOnlyHint: false, destructiveHint: false, openWorldHint: false });
+    expect(tool.description.length).toBeLessThan(2048);
+    expect(tool.description).toContain('in every session of this agent, and in the "/" list of metro.box chats, right away');
+    expect(tool.inputSchema).toMatchObject({ required: ['name'], additionalProperties: false, properties: { files: { items: { required: ['path', 'text'], additionalProperties: false } } } });
+  });
+
+  test("the skill tool points an agent to it, never a person's key", () => {
+    expect(skillTools([])[0]?.description).toContain('To make or change a skill of this agent, save it with skill_save.');
+    expect(skillTools([], [], true)[0]?.description).not.toContain('skill_save');
   });
 });
 

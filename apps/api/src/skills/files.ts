@@ -1,16 +1,12 @@
-import { createHash } from 'node:crypto';
 import { isRecord } from '@metro-labs/core/is-record';
 import { ORG_SKILL_FILE_MAX, SKILL_MD_MAX } from '@metro-labs/core/skill-check';
 import { SKILL_FILES_MAX, SKILL_HASH } from '@metro-labs/core/skill-source';
 import { ApiError } from '@metro-labs/http/api-error';
-
-export type FileInput = { path: string; executable: boolean | null } & ({ bytes: Buffer } | { keep: string });
+import type { FileInput } from '@metro-labs/connectors/skill-save';
 
 const PATH_MAX = 240;
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const TEXT_TYPES = new Set(['application/json', 'application/yaml', 'application/xml', 'application/toml', 'application/sql', 'application/x-sh', 'image/svg+xml', 'application/octet-stream']);
-
-export const sha256Of = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 export const mayBeText = (type: string, size: number): boolean => size <= SKILL_MD_MAX && (type.startsWith('text/') || TEXT_TYPES.has(type));
 

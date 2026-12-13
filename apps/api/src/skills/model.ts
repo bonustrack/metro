@@ -1,18 +1,10 @@
 import { parseId } from '@metro-labs/core/ids';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { Session } from '@metro-labs/http/user-token';
+import type { SkillOrigin } from '@metro-labs/connectors/db/skill-writes';
+import { SKILL_LIMITS, type SkillLimits } from '@metro-labs/connectors/skill-save';
 import type { Database } from '../db/client.js';
-import type { SkillListRow, SkillOrigin } from '../db/skills.js';
-
-export const SKILLS_USAGE_MAX = 24 * 1024 * 1024;
-export const AGENT_SKILLS_MAX = 64;
-export const AGENT_SKILL_BYTES_MAX = 32 * 1024 * 1024;
-
-export interface SkillLimits {
-  usage: number;
-  agentSkills: number;
-  agentBytes: number;
-}
+import type { SkillListRow } from '../db/skills.js';
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -42,7 +34,7 @@ export interface SkillRow {
   agents: string[];
 }
 
-export const limitsOf = (deps: Pick<SkillsDeps, 'limits'>): SkillLimits => ({ usage: SKILLS_USAGE_MAX, agentSkills: AGENT_SKILLS_MAX, agentBytes: AGENT_SKILL_BYTES_MAX, ...deps.limits });
+export const limitsOf = (deps: Pick<SkillsDeps, 'limits'>): SkillLimits => ({ ...SKILL_LIMITS, ...deps.limits });
 
 export function sealKey(deps: Pick<SkillsDeps, 'seal'>): Buffer {
   const key = deps.seal();

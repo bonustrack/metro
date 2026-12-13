@@ -1,8 +1,9 @@
-import { SKILL_THREAD_META, skillUseOf, type SkillThread } from '@metro-labs/core/skill-use';
+import { errMsg, log } from '@metro-labs/core/log';
+import { SKILL_SAVE_TOOL, SKILL_THREAD_META, skillUseOf, type SkillThread } from '@metro-labs/core/skill-use';
 import { chatCallMeta, MEMORY_TOOL, MEMORY_WRITER_META } from '@metro-labs/http/mcp-server-protocol';
 import { agentMemory } from '../agent-memory/agent-memory.js';
 import { OLD_MEMORY_LEFT } from '../agent-memory/old-memory.js';
-import { callConnectorTool, errorResult, type ConnectorResult } from '../mcp-server/connector-tools.js';
+import { callConnectorTool, errorResult, refreshConnectorTools, type ConnectorResult } from '../mcp-server/connector-tools.js';
 
 export const OLD_MEMORY_TOOLS: ReadonlySet<string> = new Set(['memory_write', 'memory_edit', 'memory_delete', 'memory_move']);
 
@@ -27,7 +28,17 @@ function metaOf(meta: ForwardMeta): Record<string, unknown> | null {
   return Object.keys(marks).length === 0 ? null : marks;
 }
 
-export function forwardCall(name: string, args: Record<string, unknown>, meta: ForwardMeta): Promise<ConnectorResult> {
-  if (name === MEMORY_TOOL && agentMemory()?.held() === true) return Promise.resolve(errorResult(OLD_MEMORY_LEFT));
-  return callConnectorTool(name, args, {}, metaOf(meta));
+async function refreshAfterSave(): Promise<void> {
+  try {
+    await refreshConnectorTools();
+  } catch (err) {
+    log.warn({ err: errMsg(err) }, 'mcp-server: the skill list could not be read again after a skill was saved');
+  }
+}
+
+export async function forwardCall(name: string, args: Record<string, unknown>, meta: ForwardMeta): Promise<ConnectorResult> {
+  if (name === MEMORY_TOOL && agentMemory()?.held() === true) return errorResult(OLD_MEMORY_LEFT);
+  const result = await callConnectorTool(name, args, {}, metaOf(meta));
+  if (name === SKILL_SAVE_TOOL && result.isError !== true) await refreshAfterSave();
+  return result;
 }
