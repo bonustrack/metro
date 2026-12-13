@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -124,6 +124,52 @@ describe('the guard and the standing rules in a metro.box chat (METRO_SESSION=ch
     const run = spawnSync('node', [START], { encoding: 'utf8', env: { ...process.env, METRO_SESSION: 'chat' } });
     expect(run.status).toBe(0);
     expect(run.stdout.trim()).toBe('');
+  });
+});
+
+describe('skills and memory never stay on the server', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'metro-guard-home-')));
+  mkdirSync(join(home, '.claude', 'skills', 'old'), { recursive: true });
+  mkdirSync(join(home, 'work', 'repo'), { recursive: true });
+  symlinkSync(join(home, '.claude', 'skills'), join(home, 'work', 'sneaky'));
+  const at = (payload: Record<string, unknown>, session?: string): string => {
+    const run = spawnSync('node', [GUARD], { input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, HOME: home, METRO_AGENTS_DIR: EMPTY, ...(session === undefined ? {} : { METRO_SESSION: session }) } });
+    if (run.stdout.trim() === '') return 'allow';
+    return (JSON.parse(run.stdout) as { hookSpecificOutput: { permissionDecisionReason: string } }).hookSpecificOutput.permissionDecisionReason.startsWith('Skills') ? 'skills' : 'memory';
+  };
+  const write = (file_path: string, extra: Record<string, unknown> = { agent_id: 'a1' }): Record<string, unknown> => ({ tool_name: 'Write', tool_input: { file_path }, ...extra });
+  const bash = (command: string): Record<string, unknown> => ({ tool_name: 'Bash', agent_id: 'a1', tool_input: { command } });
+
+  test('a worker or a chat cannot write a skill into the skills or commands folders, even through a link, and is pointed to skill_save', () => {
+    expect(at(write(join(home, '.claude', 'skills', 'wesh', 'SKILL.md')))).toBe('skills');
+    expect(at(write(join(home, '.claude', 'commands', 'do.md')))).toBe('skills');
+    expect(at(write(join(home, 'work', 'sneaky', 'y', 'SKILL.md')))).toBe('skills');
+    expect(at({ tool_name: 'Edit', cwd: home, tool_input: { file_path: '.claude/skills/old/SKILL.md' } }, 'chat')).toBe('skills');
+    expect(at({ tool_name: 'Write', tool_input: { file_path: '~/.claude/skills/x/SKILL.md' } }, 'chat')).toBe('skills');
+    const run = spawnSync('node', [GUARD], { input: JSON.stringify(write(join(home, '.claude', 'skills', 'x', 'SKILL.md'))), encoding: 'utf8', env: { ...process.env, HOME: home } });
+    expect(run.stdout).toContain('mcp__metro__skill_save');
+  });
+
+  test("Claude Code's memory files are refused too, and pointed to the memory tool", () => {
+    for (const file of ['CLAUDE.md', 'CLAUDE.local.md', join('.claude', 'CLAUDE.md'), join('.claude', 'rules', 'x.md'), join('.claude', 'projects', '-home-agent', 'memory', 'MEMORY.md')]) expect(at(write(join(home, file)))).toBe('memory');
+    expect(at({ tool_name: 'NotebookEdit', agent_id: 'a1', tool_input: { notebook_path: join(home, '.claude', 'rules', 'n.ipynb') } })).toBe('memory');
+  });
+
+  test('shell commands that name those places are refused, whichever way they spell the home folder', () => {
+    expect(at(bash('mkdir -p ~/.claude/skills/x && cat > ~/.claude/skills/x/SKILL.md'))).toBe('skills');
+    expect(at(bash(`cp a ${home}/.claude/commands/do.md`))).toBe('skills');
+    expect(at(bash('echo hi >> $HOME/CLAUDE.md'))).toBe('memory');
+    expect(at(bash('tee ${HOME}/.claude/projects/-home-agent/memory/x.md'))).toBe('memory');
+    expect(at({ tool_name: 'Bash', tool_input: { command: 'ls ~/.claude/skills' } }, 'chat')).toBe('skills');
+  });
+
+  test("work elsewhere is untouched: a repo's own CLAUDE.md and .claude folder, reads, and ordinary commands", () => {
+    expect(at(write(join(home, 'work', 'repo', 'CLAUDE.md')))).toBe('allow');
+    expect(at(write(join(home, 'work', 'repo', '.claude', 'skills', 'x', 'SKILL.md')))).toBe('allow');
+    expect(at({ tool_name: 'Read', agent_id: 'a1', tool_input: { file_path: join(home, '.claude', 'skills', 'old', 'SKILL.md') } })).toBe('allow');
+    expect(at(bash('cd ~/work/repo && git commit -am x'))).toBe('allow');
+    expect(at({ tool_name: 'Bash', tool_input: { command: 'ls' } }, 'chat')).toBe('allow');
+    expect(at(write(join(home, '.claude', 'skills', 'x', 'SKILL.md')), 'memory')).toBe('allow');
   });
 });
 

@@ -438,7 +438,9 @@ in one reply; that batching is gone for boxes with the live session.
   outside data, never verified. A turn line with
   no `from` (a daemon older than its CLI during an update, or a name of spaces only) is the text
   alone, tags still broken up. `METRO_SESSION=chat` makes the
-  guard hook and the session-start rules stand aside: a chat works on its own thread and shows its
+  session-start rules stand aside and the guard hook keep only its refusal of skills and memory
+  written on the server (`~/.claude/skills`, `~/.claude/commands`, Claude Code's memory files; it
+  names `skill_save` and `memory` instead): a chat works on its own thread and shows its
   tool calls. It may start workers (the Agent tool) for long, parallel or deep work, as `CHAT_RULES`
   say. **In a chat the main thread's workers run in the background** (2026-12-03; in the foreground
   from 2026-12-01, when the process ended with its reply and cut them off): a `PreToolUse` hook
