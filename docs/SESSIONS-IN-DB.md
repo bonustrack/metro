@@ -89,7 +89,7 @@ organization's server, and the tables move with the organization's data.
 - **Moving an agent to another organization** (decided while building step 2, 2026-12-12, to match
   what a move already does): its chat sessions go with its chats, which a move deletes; its other
   sessions and its ledger go with it, like its memory and its history, by changing `owner` only.
-- **Limits**: 4 GiB a file (1 GiB until 2026-12-13, when one agent's main session was found past it), 16 GiB and 50,000 files an agent; a file past a limit is refused with
+- **Limits**: 32 GiB a file and 64 GiB an agent (1 GiB and 16 GiB until 2026-12-13, when Emma's main session, running since 2026-10-05, was found at 25.3 GB), 50,000 files an agent; a file past a limit is refused with
   its reason, the others in the same request are kept.
 
 ### Saving as Claude Code writes

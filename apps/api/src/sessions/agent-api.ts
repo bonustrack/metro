@@ -175,7 +175,7 @@ async function saveFile(s: Saving, file: FileSave): Promise<{ outcome: FileOutco
   const row = await rowFor(s, file);
   if (row.owner !== s.identity.owner) throw new Refused('this file belongs to another organization');
   if (row.deletedAt !== null || (await chatGone(s, row, file))) return deleted;
-  if (s.totals.bytes - row.size + file.size > AGENT_BYTES_MAX) throw new Refused('this agent already keeps 16 GiB of sessions');
+  if (s.totals.bytes - row.size + file.size > AGENT_BYTES_MAX) throw new Refused('this agent already keeps 64 GiB of sessions');
   const written = await writeFile(s, row, file);
   s.totals.bytes += file.size - row.size;
   return { outcome: { path: file.at.path, size: file.size }, written };
