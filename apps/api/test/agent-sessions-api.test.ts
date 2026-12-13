@@ -162,7 +162,7 @@ describe('saving session files', () => {
       { path: MAIN, size: 3, chunks: [{ seq: 1, data: 'YWJj' }] },
       { path: MAIN, size: 3, chunks: [{ seq: 0, data: 'YW Jj' }] },
       { path: MAIN, size: 2 * 1024 * 1024 * 1024 },
-      { path: MAIN, kind: 'chat', chat: 'chat0000001', size: 0 },
+      { path: MAIN, kind: 'chat', chat: 'not a chat id', size: 0 },
       { path: MAIN, kind: 'boss', size: 0 },
       { path: `${SESSION}/tool-results/out.txt`, size: 2, chunks: [chunk(0, Buffer.from('ok'))] },
     ];
@@ -215,6 +215,26 @@ describe('the switch', () => {
     expect(await hashes(ours, { paths: [MAIN] })).toEqual([]);
     expect((await save(theirs, [{ path: MAIN, size: 1, chunks: [chunk(0, Buffer.from('b'))] }])).status).toBe(200);
     expect(await rowsOf(sql`SELECT agent FROM agent_sessions`)).toEqual([{ agent: OTHER_AGENT }]);
+  });
+});
+
+describe("chats that are gone or not this agent's", () => {
+  test("a session of a chat that no longer exists is marked deleted with its workers, and another agent's chat is refused", async () => {
+    const gone = 'chatGONE001';
+    const res = await save(ours, [
+      { path: MAIN, kind: 'chat', chat: gone, size: 2, chunks: [chunk(0, Buffer.from('hi'))] },
+      { path: WORKER, size: 2, chunks: [chunk(0, Buffer.from('yo'))] },
+    ]);
+    expect(res.body).toEqual({ files: [{ path: MAIN, deleted: true }, { path: WORKER, deleted: true }] });
+    expect(await rowsOf(sql`SELECT path, size, deleted_at IS NOT NULL AS deleted FROM agent_sessions ORDER BY path`)).toEqual([
+      { path: MAIN, size: 0, deleted: true },
+      { path: WORKER, size: 0, deleted: true },
+    ]);
+    expect(await rowsOf(sql`SELECT session FROM session_chunks`)).toEqual([]);
+    await held.db.execute(sql`INSERT INTO chats (id, owner, agent, created_by, title, created_at, updated_at) VALUES ('chatOTHER01', ${TEST_OWNER}, ${OTHER_AGENT}, ${ALICE}, 'v1.t', 1, 1)`);
+    const other = 'd4d4d4d4-4444-4444-8444-444455556666';
+    const refused = await save(ours, [{ path: `${other}.jsonl`, kind: 'chat', chat: 'chatOTHER01', size: 2, chunks: [chunk(0, Buffer.from('hi'))] }]);
+    expect(refused.body).toEqual({ files: [{ path: `${other}.jsonl`, refused: 'no such chat for this agent' }] });
   });
 });
 

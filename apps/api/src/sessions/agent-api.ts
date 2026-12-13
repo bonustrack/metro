@@ -14,6 +14,7 @@ import {
   changeSessionFile,
   chunkHashes,
   dropChunksFrom,
+  dropSession,
   keepLedger,
   ledgerOf,
   putChunk,
@@ -76,8 +77,10 @@ interface Saving {
   identity: AgentKeyRow;
   now: number;
   totals: { bytes: number; files: number };
-  chats: Map<string, boolean>;
+  chats: Map<string, ChatState>;
 }
+
+type ChatState = 'own' | 'other' | 'gone';
 
 interface FileOutcome {
   path: string;
@@ -94,13 +97,13 @@ function keyOf(deps: AgentSessionsDeps): Buffer {
   return key;
 }
 
-async function ownChat(s: Saving, chat: string): Promise<boolean> {
+async function chatState(s: Saving, chat: string): Promise<ChatState> {
   const known = s.chats.get(chat);
   if (known !== undefined) return known;
   const found = await chatOf(s.db, s.identity.owner, chat);
-  const own = found?.agent === s.identity.agent;
-  s.chats.set(chat, own);
-  return own;
+  const state: ChatState = found === null ? 'gone' : found.agent === s.identity.agent ? 'own' : 'other';
+  s.chats.set(chat, state);
+  return state;
 }
 
 async function newRow(s: Saving, row: Pick<SessionFileRow, 'session' | 'kind' | 'chat' | 'parent' | 'path'>): Promise<SessionFileRow> {
@@ -156,11 +159,22 @@ async function writeFile(s: Saving, row: SessionFileRow, file: FileSave): Promis
   });
 }
 
+async function chatGone(s: Saving, row: SessionFileRow, file: FileSave): Promise<boolean> {
+  const chat = file.chat ?? row.chat;
+  if (chat === null) return false;
+  const state = await chatState(s, chat);
+  if (state === 'other') throw new Refused('no such chat for this agent');
+  if (state === 'own') return false;
+  await dropSession(s.db, s.identity.agent, row.session, s.now);
+  return true;
+}
+
 async function saveFile(s: Saving, file: FileSave): Promise<{ outcome: FileOutcome; written: number }> {
-  if (file.chat !== null && !(await ownChat(s, file.chat))) throw new Refused('no such chat for this agent');
+  const deleted = { outcome: { path: file.at.path, deleted: true as const }, written: 0 };
+  if (file.chat !== null && (await chatState(s, file.chat)) === 'other') throw new Refused('no such chat for this agent');
   const row = await rowFor(s, file);
   if (row.owner !== s.identity.owner) throw new Refused('this file belongs to another organization');
-  if (row.deletedAt !== null) return { outcome: { path: file.at.path, deleted: true }, written: 0 };
+  if (row.deletedAt !== null || (await chatGone(s, row, file))) return deleted;
   if (s.totals.bytes - row.size + file.size > AGENT_BYTES_MAX) throw new Refused('this agent already keeps 16 GiB of sessions');
   const written = await writeFile(s, row, file);
   s.totals.bytes += file.size - row.size;
@@ -177,6 +191,12 @@ async function saveOne(s: Saving, raw: unknown): Promise<{ outcome: FileOutcome;
   }
 }
 
+function reasonsOf(outcomes: FileOutcome[]): { reasons?: Record<string, number> } {
+  const reasons: Record<string, number> = {};
+  for (const o of outcomes) if (o.refused !== undefined) reasons[o.refused] = (reasons[o.refused] ?? 0) + 1;
+  return Object.keys(reasons).length === 0 ? {} : { reasons };
+}
+
 async function saveFiles(deps: AgentSessionsDeps, identity: AgentKeyRow, body: unknown): Promise<{ files: FileOutcome[] }> {
   const files = isRecord(body) ? body.files : undefined;
   if (!Array.isArray(files) || files.length === 0 || files.length > FILES_PER_SAVE_MAX) throw new ApiError(`files must be a list of 1 to ${String(FILES_PER_SAVE_MAX)}`, 400);
@@ -190,7 +210,7 @@ async function saveFiles(deps: AgentSessionsDeps, identity: AgentKeyRow, body: u
     outcomes.push(done.outcome);
     written += done.written;
   }
-  log.info({ agent: identity.agent, files: files.length, refused: outcomes.filter((o) => o.refused !== undefined).length, chunks: written }, 'sessions: session files saved');
+  log.info({ agent: identity.agent, files: files.length, refused: outcomes.filter((o) => o.refused !== undefined).length, deleted: outcomes.filter((o) => o.deleted === true).length, chunks: written, ...reasonsOf(outcomes) }, 'sessions: session files saved');
   return { files: outcomes };
 }
 
