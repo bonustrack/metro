@@ -45,9 +45,10 @@ export async function chatFileRequest(host: string, chat: string, file: string, 
   return { url, headers: { authorization: `Bearer ${token}`, [CHAT_TICKET_HEADER]: ticket } };
 }
 
-export function fetchChatFile(host: string, chat: string, file: string, ticket: string, first = false): Promise<Blob> {
+export function fetchChatFile(host: string, chat: string, file: string, ticket: string, first = false, signal?: AbortSignal): Promise<Blob> {
   return queuedChatFile(first, async () => {
-    const res = await callRaw({ method: 'GET', base: filesUrl(host, chat, file), headers: { [CHAT_TICKET_HEADER]: ticket } });
+    signal?.throwIfAborted();
+    const res = await callRaw({ method: 'GET', base: filesUrl(host, chat, file), headers: { [CHAT_TICKET_HEADER]: ticket }, signal });
     return res.blob();
   });
 }

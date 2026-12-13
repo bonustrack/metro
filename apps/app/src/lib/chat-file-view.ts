@@ -68,8 +68,9 @@ async function download(host: string, chat: string, file: ChatFile, ticket: stri
   }
 }
 
-export function fetchHeld(host: string, chat: string, file: ChatFile, ticket: string, first: boolean): Promise<Held> {
+export function fetchHeld(host: string, chat: string, file: ChatFile, ticket: string, first: boolean, signal?: AbortSignal): Promise<Held> {
   return queuedChatFile(first, async () => {
+    signal?.throwIfAborted();
     const folder = new Directory(Paths.cache, 'chat-files', file.id);
     folder.create({ intermediates: true, idempotent: true });
     const saved = new File(folder, file.name);

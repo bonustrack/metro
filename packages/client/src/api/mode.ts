@@ -19,11 +19,11 @@ export function toMode(body: unknown): ModeInfo | null {
   };
 }
 
-export async function fetchMode(base = daemonBase()): Promise<ModeInfo> {
+export async function fetchMode(base = daemonBase(), signal?: AbortSignal): Promise<ModeInfo> {
   refuseNoServer(base);
   let res: Response;
   try {
-    res = await fetch(`${base}/api/mode`);
+    res = await fetch(`${base}/api/mode`, { signal });
   } catch {
     throw new Error(
       `Metro did not answer at ${daemonHost(base)}. Is it running, and can you reach it?`,

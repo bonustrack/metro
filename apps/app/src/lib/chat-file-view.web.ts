@@ -11,7 +11,7 @@ interface Shown {
 
 const KEEP_LINK_MS = 60_000;
 
-export const fetchHeld = (host: string, chat: string, file: ChatFile, ticket: string, first: boolean): Promise<Held> => fetchChatFile(host, chat, file.id, ticket, first);
+export const fetchHeld = (host: string, chat: string, file: ChatFile, ticket: string, first: boolean, signal?: AbortSignal): Promise<Held> => fetchChatFile(host, chat, file.id, ticket, first, signal);
 
 export function useHeldUri(blob: Held | undefined): string | null | undefined {
   const [shown, setShown] = useState<Shown | null>(null);
