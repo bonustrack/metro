@@ -13,7 +13,7 @@ once. Connectors are now two tools of the metro MCP server.
 
 | Piece | Applied by | Where it lands |
 | --- | --- | --- |
-| Orchestrator-only guard on the main thread | the daemon, at boot: a `PreToolUse` hook running the CLI's `hooks/guard.mjs` | `~/.claude/settings.json`, so every Claude Code session of the agent |
+| Orchestrator-only guard on the main thread, and no skill or memory written on the server (every session and worker but the memory routine: writes into `~/.claude/skills`, `~/.claude/commands`, `CLAUDE.md` at home or in `~/.claude`, `~/.claude/rules` and Claude Code's memory folders are refused, naming `skill_save` and `memory`) | the daemon, at boot: a `PreToolUse` hook running the CLI's `hooks/guard.mjs` | `~/.claude/settings.json`, so every Claude Code session of the agent |
 | Standing rules | `metro agent`, at every start, from the daemon's `GET /mcp/rules` (mcp.metro.box's text, else the CLI's `skills/METRO.md`) | the session's system prompt; a Claude Code started by hand as the agent gets the CLI's copy from a `SessionStart` hook (`hooks/session-start.mjs`) in `~/.claude/settings.json` |
 | The `stage` and `memory` skills | mcp.metro.box, from the CLI's `skills/STAGE.md` and `skills/MEMORY.md` | loaded with the metro tool `skill` when the agent needs one, shown read only on the agent's Skills page |
 | The daily memory routine | the daemon, at boot, switchable on the Harness page | the agent's crontab, shown as `memory-routine` on the Scheduled page |
