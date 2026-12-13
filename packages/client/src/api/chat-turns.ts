@@ -86,6 +86,7 @@ export interface LiveWorker {
   steps: number | null;
   now: string | null;
   since: number | null;
+  tokens: number | null;
 }
 
 export interface LivePost {
@@ -111,7 +112,7 @@ const sinceOf = (value: unknown): number | null => (typeof value === 'number' &&
 
 const liveWorkerOf = (value: unknown): LiveWorker | null =>
   isRecord(value) && typeof value.id === 'string'
-    ? { id: value.id, worker: filled(value.worker), steps: typeof value.steps === 'number' ? value.steps : null, now: filled(value.now), since: sinceOf(value.since) }
+    ? { id: value.id, worker: filled(value.worker), steps: typeof value.steps === 'number' ? value.steps : null, now: filled(value.now), since: sinceOf(value.since), tokens: sinceOf(value.tokens) }
     : null;
 
 const livePostOf = (value: unknown): LivePost | null =>

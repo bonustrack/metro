@@ -718,7 +718,21 @@ in one reply; that batching is gone for boxes with the live session.
   most), with the worker above as the one who gave the task and a back button to it. Its steps show
   when the step names its worker id, which the box reads from the transcript's `toolUseResult.agentId`
   (`workerParts`, from the box version after beta.365); without it the page shows the task and the
-  report only. A part
+  report only.
+  **Tokens** (Less, 2026-12-14: "show the total amount of token used in right sidebar … in worker chat
+  page … only that worker (and sub) usage"): the sidebar's Usage section shows one number, the chat's
+  total, or on a worker's page that worker's. The runner counts them and nothing reads a transcript:
+  a worker's count is the SDK's `usage.total_tokens` of its task (`task_progress`, `task_notification`)
+  plus that of every task started under it, followed through the `Agent` and `Task` calls its own
+  messages make (`WorkBook.spend` in `sdk-runner/src/chat-work.ts`; a resumed worker's new task adds to
+  the same row), kept on the tool part as `tokens` and sent live with the workers; a reply's count is
+  its turn's `usage` on the SDK result (input, cache write, cache read and output, summed;
+  `tokensIn`), carried on the `done` line, kept by the box's `Turn` and saved in the reply as
+  `tokens`. The page adds the replies and the latest row of each worker (`chatTokens`), and shows
+  nothing when there is no count, never a zero: **counting starts with the box release after
+  beta.367**, so an older reply or box has none. Not yet checked on a real run: whether the SDK's
+  count for a worker already holds its own workers' tokens, and whether a turn's usage holds its
+  workers'; if either does, the total counts them twice. A part
   whose result is only Claude Code's background launch note (`Async agent launched successfully.`,
   saved by a box before 2026-12-03) has no result on the page (`workerPart` in `lib/chat-words.ts`), so
   it reads Working while its reply runs and Stopped after, never Done. Each opens its own page, `#/<org>/chat/<id>/worker/<tool id>`,

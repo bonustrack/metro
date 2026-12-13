@@ -1,5 +1,6 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { CHAT_ERROR_MAX, clip, type ReplyState, type ToolPart, type TurnEvent } from '@metro-labs/core/chat';
+import { isRecord } from '@metro-labs/core/is-record';
 import { ChatParts, type ToolHooks } from './chat-parts.js';
 import { uuidsOf } from './session-watch.js';
 
@@ -22,6 +23,17 @@ export interface Outcome {
   error: string | null;
 }
 
+const USAGE_KEYS = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'] as const;
+
+export function tokensIn(result: Extract<SDKMessage, { type: 'result' }>): number {
+  const usage: unknown = result.usage;
+  if (!isRecord(usage)) return 0;
+  return USAGE_KEYS.reduce((sum, key) => {
+    const count = usage[key];
+    return typeof count === 'number' && Number.isInteger(count) && count > 0 ? sum + count : sum;
+  }, 0);
+}
+
 type Result = Extract<SDKMessage, { type: 'result' }>;
 
 export function outcomeOf(result: Result): Outcome {
@@ -38,6 +50,7 @@ export class Reply {
   nudged = false;
   stopping = false;
   ended = false;
+  tokens = 0;
   asks = 0;
   private announced = false;
   private asked: string[];
@@ -76,6 +89,6 @@ export class Reply {
     if (this.ended) return;
     this.ended = true;
     this.parts.close();
-    if (this.kind === 'turn' || this.announced) this.out({ t: 'done', ...outcome, r: this.id });
+    if (this.kind === 'turn' || this.announced) this.out({ t: 'done', ...outcome, ...(this.tokens > 0 ? { tokens: this.tokens } : {}), r: this.id });
   }
 }

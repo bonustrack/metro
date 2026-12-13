@@ -23,6 +23,7 @@ export class Turn {
   private events: TurnEvent[] = [];
   private base = 0;
   private result: { state: ReplyState; error: string | null } | null = null;
+  private tokens: number | undefined = undefined;
   private readonly waiters = new Set<() => void>();
   private readonly covered: string[];
   endedAt: number | null = null;
@@ -75,7 +76,7 @@ export class Turn {
   apply(event: TurnEvent, now: number): void {
     if (this.result !== null) return;
     if (event.t === 'done') {
-      this.finish(event.state, event.error, now);
+      this.finish(event.state, event.error, now, event.tokens);
       return;
     }
     this.parts = applyTurnEvent(this.parts, event);
@@ -88,9 +89,10 @@ export class Turn {
     this.wake();
   }
 
-  finish(state: ReplyState, error: string | null, now: number): void {
+  finish(state: ReplyState, error: string | null, now: number, tokens?: number): void {
     if (this.result !== null) return;
     this.result = { state, error };
+    this.tokens = tokens;
     this.endedAt = now;
     this.events.push({ t: 'done', state, error });
     this.wake();
@@ -109,7 +111,7 @@ export class Turn {
   }
 
   reply(): ChatReply {
-    return { parts: this.parts.map(settledPart), state: this.result?.state ?? 'error', error: this.result?.error ?? null, ms: Math.max(0, (this.endedAt ?? this.startedAt) - this.startedAt) };
+    return { parts: this.parts.map(settledPart), state: this.result?.state ?? 'error', error: this.result?.error ?? null, ms: Math.max(0, (this.endedAt ?? this.startedAt) - this.startedAt), ...(this.tokens === undefined ? {} : { tokens: this.tokens }) };
   }
 
   view(after: number): TurnView {

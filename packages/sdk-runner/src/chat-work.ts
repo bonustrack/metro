@@ -15,7 +15,12 @@ export interface LiveWorker {
   worker?: string;
   steps?: number;
   now?: string;
+  tokens?: number;
 }
+
+type TaskSpend = Extract<System, { subtype: 'task_progress' | 'task_notification' }>;
+
+const NEST_MAX = 8;
 
 export interface WorkerEnd {
   task: string;
@@ -39,6 +44,9 @@ function reportIn(message: unknown): string | null {
   return typeof report === 'string' ? clip(report, TOOL_TEXT_MAX) : null;
 }
 
+const startedIn = (message: unknown): string[] =>
+  blocksOf(message).flatMap((block) => (block.type === 'tool_use' && typeof block.id === 'string' && typeof block.name === 'string' && WORKER_TOOLS.has(block.name) ? [block.id] : []));
+
 function stepsIn(message: unknown): { count: number; last: string | null } {
   const calls = blocksOf(message).filter((block) => block.type === 'tool_use' && typeof block.name === 'string' && block.name !== HANDBACK);
   const last = calls.at(-1);
@@ -52,6 +60,8 @@ export class WorkBook implements ToolHooks {
   private readonly reports = new Map<string, string>();
   private readonly background = new Set<string>();
   private readonly live = new Set<string>();
+  private readonly spent = new Map<string, number>();
+  private readonly startedBy = new Map<string, string>();
 
   constructor(private readonly changed: () => void = () => undefined) {}
 
@@ -80,7 +90,7 @@ export class WorkBook implements ToolHooks {
     const rows: LiveWorker[] = [];
     for (const tool of this.background) {
       const part = this.partOf(tool);
-      if (part !== null) rows.push({ id: part.id, ...(part.worker === undefined ? {} : { worker: part.worker }), ...(part.steps === undefined ? {} : { steps: part.steps }), ...(part.now === undefined ? {} : { now: part.now }) });
+      if (part !== null) rows.push({ id: part.id, ...(part.worker === undefined ? {} : { worker: part.worker }), ...(part.steps === undefined ? {} : { steps: part.steps }), ...(part.now === undefined ? {} : { now: part.now }), ...(part.tokens === undefined ? {} : { tokens: part.tokens }) });
     }
     return rows;
   }
@@ -109,8 +119,46 @@ export class WorkBook implements ToolHooks {
     if (message.subtype === 'task_started') this.started(message);
     else if (message.subtype === 'task_updated' && message.patch.is_backgrounded === true) this.backgrounded(this.workerOf(message.task_id));
     else if (message.subtype === 'background_tasks_changed') this.level(message.tasks);
+    else if (message.subtype === 'task_progress') this.spend(message);
     else if (message.subtype === 'task_notification') return this.ended(message);
     return null;
+  }
+
+  private placedAbove(tool: string | undefined): string | null {
+    let at = tool;
+    for (let depth = 0; at !== undefined && depth < NEST_MAX; depth += 1) {
+      const placed = this.placedFor(at);
+      if (placed !== null) return placed;
+      at = this.startedBy.get(at);
+    }
+    return null;
+  }
+
+  private toolOf(task: string): string | undefined {
+    return this.workerTools.get(task) ?? this.taskTools.get(task);
+  }
+
+  private spentUnder(placed: string): number {
+    let total = 0;
+    for (const [task, own] of this.spent) if (this.placedAbove(this.toolOf(task)) === placed) total += own;
+    return total;
+  }
+
+  private noteSpend(message: TaskSpend): boolean {
+    const tokens = message.usage?.total_tokens;
+    if (typeof tokens !== 'number' || !Number.isInteger(tokens) || tokens <= 0) return false;
+    if (message.tool_use_id !== undefined && !this.taskTools.has(message.task_id)) this.taskTools.set(message.task_id, message.tool_use_id);
+    this.spent.set(message.task_id, tokens);
+    return true;
+  }
+
+  private spend(message: TaskSpend): void {
+    if (!this.noteSpend(message)) return;
+    const placed = this.placedAbove(this.toolOf(message.task_id));
+    const total = placed === null ? 0 : this.spentUnder(placed);
+    if (placed === null || this.partOf(placed)?.tokens === total) return;
+    this.update(placed, (part) => ({ ...part, tokens: total }));
+    if (this.background.has(placed)) this.changed();
   }
 
   private level(tasks: Extract<System, { subtype: 'background_tasks_changed' }>['tasks']): void {
@@ -163,6 +211,7 @@ export class WorkBook implements ToolHooks {
   }
 
   private subagent(parent: string, message: unknown): void {
+    for (const started of startedIn(message)) this.startedBy.set(started, parent);
     const tool = this.placedFor(parent);
     if (tool === null) return;
     const report = reportIn(message);
@@ -178,6 +227,7 @@ export class WorkBook implements ToolHooks {
   }
 
   private ended(message: TaskEnd): WorkerEnd | null {
+    this.spend(message);
     this.live.delete(message.task_id);
     const tool = this.endedTool(message);
     if (tool === undefined || !this.background.delete(tool)) return { task: message.task_id, revised: null };

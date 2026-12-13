@@ -137,6 +137,24 @@ function harness(timing: Record<string, number> = {}, first = 'Move the tracker 
 }
 
 describe('a chat session replies at once and posts what its workers bring later', () => {
+  test('a reply carries the tokens its turn used, every kind of token counted once, and none when the SDK gives no count', async () => {
+    const h = harness();
+    const s = await h.ready();
+    const usage = { input_tokens: 120, cache_creation_input_tokens: 30, cache_read_input_tokens: 4_000, output_tokens: 50, service_tier: 'standard', odd: -9 };
+    s.send(state('running'), lifecycle(s.uuid(0)), text('Hello.'), result([s.uuid(0)], { usage }), state('idle'));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    expect(h.done('m1')).toMatchObject({ state: 'done', error: null, tokens: 4_200 });
+    h.session.end();
+    await h.running;
+    const bare = harness();
+    const quiet = await bare.ready();
+    quiet.turn(0, text('Hello.'));
+    await until(() => bare.done('m1') !== undefined, 'the reply');
+    expect(bare.done('m1')).not.toHaveProperty('tokens');
+    bare.session.end();
+    await bare.running;
+  });
+
   test('the reply ends as soon as the person is answered, the worker keeps running, and its result comes later as a post', async () => {
     const h = harness();
     const s = await h.ready();

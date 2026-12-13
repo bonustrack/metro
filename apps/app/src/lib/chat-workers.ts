@@ -16,6 +16,7 @@ export interface ChatWorker {
   at: number;
   since: number | null;
   ended: number | null;
+  tokens: number | null;
   result: string | null;
   agent: string | null;
 }
@@ -64,6 +65,7 @@ function workerOf(part: ToolPart, live: boolean, { at, since, ended }: Times): C
     at,
     since: state === 'working' ? since : null,
     ended: state === 'working' ? null : ended,
+    tokens: part.tokens ?? null,
     result: part.result,
     agent: part.worker ?? null,
   };
@@ -79,7 +81,7 @@ export function latestWorkerParts(messages: readonly ChatMessage[], liveParts: r
 
 export function runningPart(part: ToolPart, running: LiveWorker | undefined): ToolPart {
   if (running === undefined) return part;
-  return { ...part, result: null, ok: null, ...(running.steps === null ? {} : { steps: running.steps }), ...(running.now === null ? {} : { now: running.now }) };
+  return { ...part, result: null, ok: null, ...(running.steps === null ? {} : { steps: running.steps }), ...(running.now === null ? {} : { now: running.now }), ...(typeof running.tokens === 'number' ? { tokens: running.tokens } : {}) };
 }
 
 function partTimes(messages: readonly ChatMessage[]): { started: Map<string, number>; ended: Map<string, number> } {
@@ -114,6 +116,19 @@ export function subWorkers(parts: readonly ChatPart[], parent: ChatWorker): Chat
 }
 
 export const workerPathOf = (worker: string | undefined): string[] => (worker === undefined ? [] : worker.split('/'));
+
+const sum = (counts: readonly (number | null | undefined)[]): number => counts.reduce<number>((total, count) => total + (count ?? 0), 0);
+
+export function chatTokens(messages: readonly ChatMessage[], workers: readonly ChatWorker[]): number | null {
+  const total = sum(messages.map((message) => message.reply?.tokens)) + sum(workers.map((worker) => worker.tokens));
+  return total > 0 ? total : null;
+}
+
+export function tokenWords(tokens: number): string {
+  if (tokens < 1_000) return String(tokens);
+  if (tokens < 1_000_000) return `${(tokens / 1_000).toFixed(tokens < 100_000 ? 1 : 0)}k`;
+  return `${(tokens / 1_000_000).toFixed(tokens < 100_000_000 ? 1 : 0)}M`;
+}
 
 export const RECENT_WORKER_MS = 60 * 60_000;
 

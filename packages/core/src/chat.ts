@@ -38,6 +38,7 @@ export interface ToolPart {
   steps?: number;
   now?: string;
   worker?: string;
+  tokens?: number;
 }
 
 export interface ApprovalPart {
@@ -67,12 +68,13 @@ export interface ChatReply {
   state: ReplyState;
   error: string | null;
   ms?: number;
+  tokens?: number;
 }
 
 export type TurnEvent =
   | { t: 'part'; n: number; part: ChatPart }
   | { t: 'delta'; n: number; d: string }
-  | { t: 'done'; state: ReplyState; error: string | null };
+  | { t: 'done'; state: ReplyState; error: string | null; tokens?: number };
 
 const REPLY_STATES: ReadonlySet<string> = new Set(['done', 'error', 'stopped']);
 const APPROVAL_STATES: ReadonlySet<string> = new Set(['waiting', 'allowed', 'denied']);
@@ -129,10 +131,14 @@ function textPartOf(raw: Record<string, unknown>): TextPart | null {
   return text === null ? null : { type: 'text', text };
 }
 
-function progressOf(raw: Record<string, unknown>): Pick<ToolPart, 'steps' | 'now'> {
+export const TOKENS_MAX = 1_000_000_000_000;
+
+export const tokensOf = (raw: unknown): { tokens: number } | Record<string, never> => (typeof raw === 'number' && Number.isInteger(raw) && raw > 0 && raw <= TOKENS_MAX ? { tokens: raw } : {});
+
+function progressOf(raw: Record<string, unknown>): Pick<ToolPart, 'steps' | 'now' | 'tokens'> {
   const steps = typeof raw.steps === 'number' && Number.isInteger(raw.steps) && raw.steps > 0 && raw.steps <= 100_000 ? raw.steps : undefined;
   const now = str(raw.now, STEP_TEXT_MAX) ?? undefined;
-  return { ...(steps === undefined ? {} : { steps }), ...(now === undefined || now === '' ? {} : { now }) };
+  return { ...(steps === undefined ? {} : { steps }), ...(now === undefined || now === '' ? {} : { now }), ...tokensOf(raw.tokens) };
 }
 
 function toolPartOf(raw: Record<string, unknown>): ToolPart | null {
@@ -204,7 +210,7 @@ export function chatReplyOf(raw: unknown): ChatReply | null {
   const parts = raw.parts.map(chatPartOf);
   if (state === null || parts.some((part) => part === null)) return null;
   const ms = typeof raw.ms === 'number' && Number.isInteger(raw.ms) && raw.ms >= 0 ? { ms: raw.ms } : {};
-  return { parts: parts.filter((part): part is ChatPart => part !== null), state, error: str(raw.error, CHAT_ERROR_MAX), ...ms };
+  return { parts: parts.filter((part): part is ChatPart => part !== null), state, error: str(raw.error, CHAT_ERROR_MAX), ...ms, ...tokensOf(raw.tokens) };
 }
 
 function withDelta(part: ChatPart | undefined, d: string): ChatPart | null {
@@ -227,7 +233,7 @@ const partEventOf = (raw: Record<string, unknown>, n: number): TurnEvent => ({ t
 
 function doneEventOf(raw: Record<string, unknown>): TurnEvent | null {
   const state = replyStateOf(raw.state);
-  return state === null ? null : { t: 'done', state, error: str(raw.error, CHAT_ERROR_MAX) };
+  return state === null ? null : { t: 'done', state, error: str(raw.error, CHAT_ERROR_MAX), ...tokensOf(raw.tokens) };
 }
 
 export function turnEventOf(raw: unknown): TurnEvent | null {

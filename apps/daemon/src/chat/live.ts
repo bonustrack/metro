@@ -1,4 +1,4 @@
-import { chatName, clip, STEP_TEXT_MAX, WORKER_ID_RE, type ChatPart, type ReplyState } from '@metro-labs/core/chat';
+import { chatName, clip, STEP_TEXT_MAX, tokensOf, WORKER_ID_RE, type ChatPart, type ReplyState } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { Delivery, Turn } from './turn.js';
 
@@ -12,6 +12,7 @@ export interface LiveWorker {
   steps?: number;
   now?: string;
   since?: number;
+  tokens?: number;
 }
 
 export interface LivePost {
@@ -45,7 +46,7 @@ const nowOf = (raw: unknown): Pick<LiveWorker, 'now'> => (typeof raw === 'string
 
 function workerOf(raw: unknown): LiveWorker | null {
   if (!isRecord(raw) || typeof raw.id !== 'string' || raw.id === '') return null;
-  return { id: chatName(raw.id), ...workerIdOf(raw.worker), ...stepsOf(raw.steps), ...nowOf(raw.now) };
+  return { id: chatName(raw.id), ...workerIdOf(raw.worker), ...stepsOf(raw.steps), ...nowOf(raw.now), ...tokensOf(raw.tokens) };
 }
 
 export const workersOf = (raw: unknown): LiveWorker[] =>

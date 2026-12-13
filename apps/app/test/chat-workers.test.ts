@@ -3,7 +3,7 @@ import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { configurePlatform, memoryKeyValue } from '@metro-labs/client/platform';
-import { chatWorkers, shownWorkers, latestWorkerParts, stepsAllowed, subWorkers, workerPathOf } from '../src/lib/chat-workers.ts';
+import { chatTokens, chatWorkers, shownWorkers, latestWorkerParts, stepsAllowed, subWorkers, tokenWords, workerPathOf } from '../src/lib/chat-workers.ts';
 import { chatSidebarWidth, createPaneWidth, listPaneWidth } from '../src/lib/pane-width.ts';
 
 const agent = (id: string, input: Record<string, unknown> | string, extra: Partial<ToolPart> = {}): ToolPart => ({
@@ -85,6 +85,14 @@ describe('the workers of a chat', () => {
     expect(own.map((w) => [w.id, w.title, w.state, w.agent, w.task])).toEqual([['s1', 'Check the logs', 'working', 'w9', 'Read them.'], ['s2', 'Count rows', 'done', null, null]]);
     expect(ended === undefined ? [] : subWorkers(steps, ended).map((w) => w.state)).toEqual(['stopped', 'done']);
     expect([workerPathOf(undefined), workerPathOf('t1'), workerPathOf('t1/s1')]).toEqual([[], ['t1'], ['t1', 's1']]);
+    const counted = reply('c1', [agent('t5', { description: 'Counted' }, { result: 'ok', ok: true, tokens: 2_350 })]);
+    const spent = { ...counted, reply: counted.reply === null ? null : { ...counted.reply, tokens: 12_000 } };
+    const live = [{ id: 't1', worker: 'w1', steps: 3, now: 'Bash ls', since: 1_000, tokens: 800 }];
+    const both = chatWorkers([started, spent], [], false, live);
+    expect(both.map((w) => [w.id, w.tokens])).toEqual([['t1', 800], ['t5', 2_350]]);
+    expect(chatTokens([started, spent], both)).toBe(15_150);
+    expect(chatTokens([started], chatWorkers([started], [], false))).toBeNull();
+    expect([tokenWords(950), tokenWords(12_400), tokenWords(150_900), tokenWords(1_240_000), tokenWords(215_000_000)]).toEqual(['950', '12.4k', '151k', '1.2M', '215M']);
     const older = [{ id: 't1', worker: 'w1', steps: 3, now: 'Bash ls', since: null }];
     expect(chatWorkers([started], [], false, older).map((w) => [w.state, w.since])).toEqual([['working', started.at]]);
     const fresh = chatWorkers([], [agent('t9', { description: 'Read' }, {})], true, [], 9_000, 4_000);

@@ -183,6 +183,34 @@ describe('subagents and effort in a web chat', () => {
     expect(parts.parts.map((part) => (part.type === 'tool' ? [part.result, part.ok] : null))).toEqual([['Moved 42 rows.', true], ['b failed: rate limited', false], [null, null], [null, null]]);
   });
 
+  test("a worker's tokens are the SDK's count for its task plus those of the workers it started, and they follow a resumed task", () => {
+    const { parts } = collect();
+    const task = (subtype: string, fields: Record<string, unknown>): SDKMessage => ({ type: 'system', subtype, ...fields, uuid: 'u', session_id: 's' }) as never;
+    const usage = (total: number): Record<string, unknown> => ({ usage: { total_tokens: total, tool_uses: 1, duration_ms: 10 } });
+    const inner = (parent: string, content: unknown[]): SDKMessage => ({ type: 'assistant', message: { id: `m-${parent}`, content }, parent_tool_use_id: parent, uuid: 'u', session_id: 's' }) as never;
+    const tokens = (): (number | undefined)[] => parts.parts.map((part) => (part.type === 'tool' ? part.tokens : undefined));
+    parts.take(assistant('m1', ['a', 'b'].map((id) => ({ type: 'tool_use', id: `tool_${id}`, name: 'Agent', input: { description: id } }))));
+    parts.take(task('task_started', { task_id: 'wa', tool_use_id: 'tool_a', description: 'a', is_backgrounded: true }));
+    parts.take(task('task_started', { task_id: 'wb', tool_use_id: 'tool_b', description: 'b', is_backgrounded: true }));
+    parts.take(task('task_progress', { task_id: 'wa', tool_use_id: 'tool_a', description: 'a', ...usage(1_200) }));
+    expect(tokens()).toEqual([1_200, undefined]);
+    parts.take(inner('tool_a', [{ type: 'tool_use', id: 'sub_1', name: 'Agent', input: { description: 'sub' } }]));
+    parts.take(task('task_started', { task_id: 'ws', tool_use_id: 'sub_1', description: 'sub' }));
+    parts.take(task('task_progress', { task_id: 'ws', tool_use_id: 'sub_1', description: 'sub', ...usage(300) }));
+    parts.take(inner('sub_1', [{ type: 'tool_use', id: 'sub_2', name: 'Task', input: {} }]));
+    parts.take(task('task_started', { task_id: 'wt', tool_use_id: 'sub_2', description: 'deeper' }));
+    parts.take(task('task_notification', { task_id: 'wt', tool_use_id: 'sub_2', status: 'completed', output_file: '', summary: 'ok', ...usage(50) }));
+    parts.take(task('task_progress', { task_id: 'wa', tool_use_id: 'tool_a', description: 'a', ...usage(2_000) }));
+    expect(tokens()).toEqual([2_350, undefined]);
+    parts.take(task('task_progress', { task_id: 'wb', description: 'b', ...usage(40) }));
+    parts.take(task('task_progress', { task_id: 'stray', tool_use_id: 'nobody', description: 'x', ...usage(9_999) }));
+    parts.take(task('task_progress', { task_id: 'wb', description: 'b', usage: { total_tokens: -5, tool_uses: 0, duration_ms: 0 } }));
+    expect(tokens()).toEqual([2_350, 40]);
+    parts.take(task('task_notification', { task_id: 'wa', tool_use_id: 'tool_a', status: 'completed', output_file: '', summary: 'a done', ...usage(2_500) }));
+    expect(tokens()).toEqual([2_850, 40]);
+    expect(chatPartOf(parts.parts[0])).toEqual(parts.parts[0] ?? null);
+  });
+
   test('Claude Code\'s "No response requested." never shows as a reply, while a short "No" still does', () => {
     const { parts, events } = collect();
     const block = (index: number, ...chunks: string[]): void => {

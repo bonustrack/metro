@@ -208,10 +208,11 @@ describe('a chat turn on the box', () => {
     child.stdout.write(`${JSON.stringify({ t: 'part', n: 0, part: { type: 'text', text: 'x'.repeat(2 * 1024 * 1024) } })}\n`);
     child.say({ t: 'part', n: 0, part: { type: 'tool', id: 'call|1', name: 'bad name', input: '' } });
     child.say({ t: 'part', n: 1, part: { type: 'text', text: 'a\u2028b\u2029c' } });
-    child.say({ t: 'done', state: 'done', error: null });
+    child.say({ t: 'done', state: 'done', error: null, tokens: 48_200 });
     child.exit(0);
     await tick(40);
     expect(turn.reply().parts).toEqual([{ type: 'text', text: '' }, { type: 'text', text: 'a\u2028b\u2029c' }]);
+    expect(turn.reply().tokens).toBe(48_200);
   });
 });
 

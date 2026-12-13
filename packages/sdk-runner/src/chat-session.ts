@@ -8,7 +8,7 @@ import { ChatAskers } from './chat-askers.js';
 import { TurnInput } from './chat-input.js';
 import { ChatHeaders, type ChatChoice } from './chat-headers.js';
 import type { SessionLine } from './chat-lines.js';
-import { covers, NO_ANSWER, outcomeOf, Reply, type Outcome } from './chat-reply.js';
+import { covers, NO_ANSWER, outcomeOf, Reply, tokensIn, type Outcome } from './chat-reply.js';
 import { turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
 import { personLoader, skillLoader, type SkillLoader } from './chat-skill-load.js';
 import { chatOptions, kept } from './chat-turn.js';
@@ -253,6 +253,8 @@ export class ChatSession {
     const claimed = this.claimed;
     this.claimed = null;
     const ours = asking !== null && (claimed === asking || covers(result, asking.uuid));
+    const spender = ours ? asking : claimed;
+    if (spender !== null) spender.tokens += tokensIn(result);
     if (claimed !== null && claimed !== asking && claimed === this.post) this.closePost(outcomeOf(result));
     if (ours) this.answered(asking, outcomeOf(result));
     this.next();

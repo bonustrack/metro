@@ -98,6 +98,13 @@ describe('chat shapes', () => {
     for (const steps of [0, -1, 1.5, '3', 200_000]) expect(chatPartOf({ ...tool, steps })).toEqual(tool);
     expect((chatPartOf({ ...tool, now: 'x'.repeat(500) }) as { now?: string }).now).toHaveLength(200);
     expect(chatPartOf({ ...tool, now: '' })).toEqual(tool);
+    expect(chatPartOf({ ...tool, tokens: 2_350 })).toEqual({ ...tool, tokens: 2_350 });
+    for (const tokens of [0, -1, 1.5, '3', 2e12]) expect(chatPartOf({ ...tool, tokens })).toEqual(tool);
+    const reply = { parts: [{ type: 'text', text: 'hi' }], state: 'done', error: null };
+    expect(chatReplyOf({ ...reply, ms: 5, tokens: 12_000 })).toEqual({ ...reply, ms: 5, tokens: 12_000 });
+    expect(chatReplyOf({ ...reply, tokens: 'many' })).toEqual(reply);
+    expect(turnEventOf({ t: 'done', state: 'done', error: null, tokens: 7 })).toEqual({ t: 'done', state: 'done', error: null, tokens: 7 });
+    expect(turnEventOf({ t: 'done', state: 'done', error: null, tokens: -7 })).toEqual({ t: 'done', state: 'done', error: null });
   });
 });
 

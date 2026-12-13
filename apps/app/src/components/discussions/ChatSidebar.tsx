@@ -20,13 +20,14 @@ import { Ago } from './Ago.js';
 import type { AgentFace } from './ChatMessages.js';
 import { stopLabel, useStopsAll, type WorkerStop } from './WorkerView.js';
 import { useWorkerAt, type WorkerAt } from './WorkerPath.js';
-import { shownWorkers, type ChatWorker, type WorkerState } from '../../lib/chat-workers.js';
+import { shownWorkers, tokenWords, type ChatWorker, type WorkerState } from '../../lib/chat-workers.js';
 import { chatSidebarWidth } from '../../lib/pane-width.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
 
 const PINNED = webOnly({ position: 'sticky', top: CHAT_TOP_BAR, height: `calc(100vh - ${String(CHAT_TOP_BAR)}px)`, zIndex: 2 });
 const SCROLL = webOnly({ overflowY: 'auto', minHeight: 0 });
 const MEMBER_ROW = 44;
+const USAGE_ROW = 28;
 
 const styles = StyleSheet.create({
   caps: { textTransform: 'uppercase', letterSpacing: 1 },
@@ -152,6 +153,20 @@ function Workers({ chat, workers, current, stop }: { chat: string; workers: Chat
   );
 }
 
+function Usage({ tokens }: { tokens: number | null }): ReactNode {
+  const at = useWorkerAt();
+  const shown = at.path.length > 0 ? (at.current?.tokens ?? null) : tokens;
+  if (shown === null) return null;
+  return (
+    <Section icon="gauge" label="Usage">
+      <Row align="center" justify="spaceBetween" height={USAGE_ROW}>
+        <Text size="sm" color="secondary">Tokens</Text>
+        <Text size="sm" accessibilityLabel={`${String(shown)} tokens`}>{tokenWords(shown)}</Text>
+      </Row>
+    </Section>
+  );
+}
+
 export interface SidebarProps {
   chat: Chat;
   people: ChatPerson[];
@@ -159,13 +174,15 @@ export interface SidebarProps {
   workers: ChatWorker[];
   current: string | null;
   stop: WorkerStop | null;
+  tokens: number | null;
 }
 
-export function SidebarBody({ chat, people, agent, workers, current, stop }: SidebarProps): ReactNode {
+export function SidebarBody({ chat, people, agent, workers, current, stop, tokens }: SidebarProps): ReactNode {
   return (
     <Column gap={28} padding={{ x: PANE_GUTTER, y: 24 }}>
       <Members chat={chat} people={people} agent={agent} />
       <Workers chat={chat.id} workers={workers} current={current} stop={stop} />
+      <Usage tokens={tokens} />
     </Column>
   );
 }
