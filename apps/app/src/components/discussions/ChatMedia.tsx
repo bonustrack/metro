@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useAudioPlayback } from '@stage-labs/kit/react-native/audio-player';
 import { Card } from '@stage-labs/kit/react-native/card';
@@ -34,6 +34,29 @@ const styles = StyleSheet.create({
   play: { width: PLAY, height: PLAY, borderRadius: PLAY / 2, alignItems: 'center', justifyContent: 'center' },
 });
 
+const watchers = new Set<() => void>();
+let active: string | null = null;
+
+function activate(id: string | null): void {
+  active = id;
+  for (const watcher of watchers) watcher();
+}
+
+const watch = (watcher: () => void): (() => void) => {
+  watchers.add(watcher);
+  return () => {
+    watchers.delete(watcher);
+  };
+};
+
+function useActive(id: string): boolean {
+  const on = useSyncExternalStore(watch, () => active === id, () => false);
+  useEffect(() => () => {
+    if (active === id) activate(null);
+  }, [id]);
+  return on;
+}
+
 interface Loaded {
   uri: string | null;
   loading: boolean;
@@ -41,15 +64,20 @@ interface Loaded {
   load: () => void;
 }
 
+function problemOf(failure: Error | null, uri: string | null | undefined, settled: boolean): string | null {
+  if (failure !== null) return fileProblem(failure, settled, null);
+  return uri === null ? UNREAD : null;
+}
+
 function useLoaded(file: ChatFile, settled: boolean): Loaded {
-  const [wanted, setWanted] = useState(false);
+  const wanted = useActive(file.id);
   const read = useFileBlob(file, wanted, settled);
-  const uri = useFileUri(read.data, file);
-  const failed = read.error !== null && read.data === undefined;
-  const problem = failed ? fileProblem(read.error, settled, null) : uri === null ? UNREAD : null;
+  const uri = useFileUri(wanted ? read.data : undefined, file);
+  const failure = wanted && read.data === undefined ? read.error : null;
+  const problem = problemOf(failure, uri, settled);
   const load = (): void => {
-    if (!wanted) setWanted(true);
-    else if (failed) read.refetch().catch(logError('chat media'));
+    if (!wanted) activate(file.id);
+    else if (failure !== null) read.refetch().catch(logError('chat media'));
   };
   return { uri: uri ?? null, loading: wanted && problem === null && typeof uri !== 'string', problem, load };
 }
