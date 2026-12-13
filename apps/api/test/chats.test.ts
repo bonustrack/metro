@@ -313,6 +313,27 @@ describe('the agent’s reply', () => {
     expect(await listed()).toBeNull();
   });
 
+  test('a read that names what the page already has gets only a fresh ticket until something changes', async () => {
+    const { chat, message } = await start();
+    const first = await api('GET', `/api/chats/${chat}?events=1`);
+    const rev = field<string>(first.body, 'rev');
+    expect(rev).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const same = await api('GET', `/api/chats/${chat}?events=1&known=${rev}`);
+    expect(same.status).toBe(200);
+    expect(Object.keys(same.body).sort()).toEqual(['rev', 'same', 'ticket']);
+    expect(same.body.same).toBe(true);
+    expect(same.body.rev).toBe(rev);
+    expect(typeof same.body.ticket).toBe('string');
+    expect((await api('GET', `/api/chats/${chat}?events=1&known=${rev}`, undefined, BOB)).status).toBe(404);
+    expect((await reply(ours, chat, message)).status).toBe(200);
+    const moved = await api('GET', `/api/chats/${chat}?events=1&known=${rev}`);
+    expect(moved.body.same).toBeUndefined();
+    expect(field<unknown[]>(moved.body, 'messages')).toHaveLength(2);
+    expect(field<string>(moved.body, 'rev')).not.toBe(rev);
+    const wrong = await api('GET', `/api/chats/${chat}?events=1&known=nope`);
+    expect(field<unknown[]>(wrong.body, 'messages')).toHaveLength(2);
+  });
+
   test('a message carries up to five files: ids from metro.box, sealed with the message, signed into the send ticket and the retry ticket', async () => {
     const created = await api('POST', '/api/chats', { agent: AGENT, text: '', files: [{ name: 'Quarterly plan.pdf', type: 'application/pdf', size: 1200 }] });
     expect(created.status).toBe(200);

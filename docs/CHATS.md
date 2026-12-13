@@ -590,11 +590,20 @@ in one reply; that batching is gone for boxes with the live session.
   people in the same small style (the same picker as Share; they join with the first message,
   `members` on `POST /api/chats`), and on the right the one Model and effort button with the chat's words and
   placeholder (`ChatControls` with `scope="new"`, given the home's own model and effort instead of a chat's). While the page loads a chat or the agents, the main pane shows one spinner in
-  the middle of the screen, never skeleton rows.
+  the middle of the screen, never skeleton rows. **A chat that loads already has its right sidebar** when the
+  person keeps it open on a wide screen (Less, 2026-12-13; `Opening` in `ChatPage.tsx`,
+  `ChatSidebarSkeleton`): the same frame at the same width with the Members heading and placeholder
+  rows, so nothing moves when the chat arrives.
 - The page re-reads an open chat from api.metro.box every 10 s, only while its tab is visible, so what
   others (or the same person in another window) write shows up. Each read brings a new view
   ticket, so the ticket reaches the rows as a getter and a read that changed no message re-renders
-  none of them (`docs/rules/APP.md`, Speed). The long poll to the box is cut
+  none of them (`docs/rules/APP.md`, Speed). **A read names what the page already has** (2026-12-13):
+  the answer carries `rev`, the SHA-256 of the chat, its messages and its people; the page sends it
+  back as `?known=<rev>`, and when nothing changed api.metro.box answers only
+  `{same: true, rev, ticket}`, so the page keeps its messages and takes the new ticket. The read is
+  still made in full on the server, so read marks and access checks are unchanged; a page that changed
+  its own copy (a sent message, a rename) drops its `rev` and asks for everything; an older api
+  ignores `known`. The long poll to the box is cut
   after 40 s and retried, and an expired view ticket is renewed. A message the page adds to its copy
   of the chat (or a chat it adds to the list) first cancels the read in flight, so an older answer
   never wipes it.
@@ -679,7 +688,10 @@ in one reply; that batching is gone for boxes with the live session.
   replies, and of the reply that runs, is a worker, in order: its title (the input's `description`,
   else "Worker"; read from the part even when the input was cut at 4,000 characters), Working, Done,
   Failed or Stopped, and its steps. The latest part of each worker across the chat wins (a post carries
-  its final row), and a worker the live session lists reads Working (see Reply now, post later). A part
+  its final row), and a worker the live session lists reads Working (see Reply now, post later). **A
+  working worker shows the time it has spent, never a clock time** (Less, 2026-12-13), in the sidebar's
+  Workers row and on its page: from the box's `since`, else from the reply that started it, else from
+  the message being answered (`chatWorkers`); only with none of them does the row keep the time. A part
   whose result is only Claude Code's background launch note (`Async agent launched successfully.`,
   saved by a box before 2026-12-03) has no result on the page (`workerPart` in `lib/chat-words.ts`), so
   it reads Working while its reply runs and Stopped after, never Done. Each opens its own page, `#/<org>/chat/<id>/worker/<tool id>`,
@@ -750,7 +762,10 @@ in one reply; that batching is gone for boxes with the live session.
   when a picture or a video changes the page's height (`ResizeObserver` in `lib/chat-scroll.web.ts`).
   It is read from the box with the chat's view
   ticket (`GET /api/chat/files/<chat>/<file>`, renewed once on a 403), from a blob url on the web
-  and a data URI on a phone, a placeholder of that size until it has loaded; a tap opens it full
+  and, on a phone, from a file the app downloads straight into its cache (2026-12-13:
+  `File.downloadFileAsync` into `chat-files/<file id>/<name>`, written as `.part` first, kept and used
+  again while its size matches, two at a time like the web; until then every picture, sound and video
+  went through a base64 string on the JavaScript thread; `fetchHeld` in `lib/chat-file-view.ts`), a placeholder of that size until it has loaded; a tap opens it full
   size. Any other file is Stage's file card (Less, 2026-12-12: the kit `Card`, 320 px wide, a 44 px raised tile with the file icon, the name in `xs` semibold and "ZIP · 134 KB" under it, `fileLine` in `lib/chat-files.ts`, no download arrow; the whole card is the button) that downloads on the web and **saves directly on an Android phone** (Less, 2026-12-13: "it
   proposes sharing the file, this is wrong"; `lib/chat-file-view.ts`): the first time an alert explains
   it and Android's folder picker opens once (Android 11 and later refuses the Download folder itself,

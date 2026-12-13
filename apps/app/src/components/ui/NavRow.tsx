@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { StyleSheet } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
@@ -17,18 +17,25 @@ interface NavRowProps {
   icon: IconName;
   selected?: boolean;
   trailing?: ReactNode;
-  href: string;
+  href?: string;
+  onPress?: () => void;
 }
 
-export function NavRow({ title, icon, selected = false, trailing, href }: NavRowProps): ReactNode {
+export function NavRow({ title, icon, selected = false, trailing, href, onPress }: NavRowProps): ReactNode {
   const palette = useKitPalette();
   const frame = StyleSheet.flatten([styles.row, selected ? { backgroundColor: palette.border } : null]);
-  return (
-    <RouteLink to={href} label={title} style={frame}>
+  const face = (
+    <>
       <Icon name={icon} size={ICON_SIZE.md} color={palette.text} />
       <Text size="md" numberOfLines={1} style={SHRINK}>{title}</Text>
       <Column weight={1} />
       {trailing}
-    </RouteLink>
+    </>
+  );
+  if (href !== undefined) return <RouteLink to={href} label={title} style={frame}>{face}</RouteLink>;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={frame}>
+      {face}
+    </Pressable>
   );
 }

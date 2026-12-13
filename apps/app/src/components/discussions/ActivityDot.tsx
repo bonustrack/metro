@@ -47,6 +47,11 @@ function useElapsed(since: number | null): number | null {
   return since === null ? null : Math.max(0, now - since);
 }
 
+export function ElapsedWords({ since }: { since: number }): ReactNode {
+  const elapsed = useElapsed(since);
+  return <Text size="3xs" color="secondary">{tookWords(elapsed ?? 0)}</Text>;
+}
+
 export function LiveMark({ since }: { since: number | null }): ReactNode {
   const elapsed = useElapsed(since);
   return (

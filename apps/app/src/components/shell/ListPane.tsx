@@ -6,11 +6,11 @@ import { List } from '@stage-labs/kit/react-native/list';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon } from '../Icon.js';
-import { MetroLogo } from '../MetroLogo.js';
+import { LOGO_ASPECT, MetroLogo } from '../MetroLogo.js';
 import { RouteLink } from '../RouteLink.js';
 import { useHover } from '../ui/hover.js';
 import { roundFrame, roundHover } from '../ui/RoundButton.js';
-import { ICON_SIZE, PANE_GUTTER, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
+import { CHAT_TOP_BAR, ICON_SIZE, PANE_GUTTER, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import { bottomTip, hideRailTip } from './RailTip.js';
 import { openJump } from '../../lib/jump-store.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
@@ -20,7 +20,8 @@ const styles = StyleSheet.create({ scroll: { flex: 1 }, content: { paddingBottom
 const SELF_SCROLL = StyleSheet.flatten([styles.scroll, styles.content, webOnly({ overflowY: 'auto', minHeight: 0 })]);
 
 const BACK_PULL = (ROUND_BUTTON_SIZE - ICON_SIZE.lg) / 2;
-const LOGO = 24;
+const LOGO_MAX = 24;
+const LOGO = LOGO_MAX / LOGO_ASPECT;
 
 export interface PaneLink {
   label: string;
@@ -82,18 +83,19 @@ interface ListPaneProps {
   action?: ReactNode;
   back?: PaneLink;
   home?: PaneLink;
+  search?: boolean;
   children: ReactNode;
 }
 
-export function ListPane({ title, action, back, home, children }: ListPaneProps): ReactNode {
+export function ListPane({ title, action, back, home, search = true, children }: ListPaneProps): ReactNode {
   return (
     <Column weight={1} minHeight={0}>
-      <Row height={80} align="center" justify="spaceBetween" gap={10} padding={{ x: PANE_GUTTER }}>
+      <Row height={CHAT_TOP_BAR} align="center" justify="spaceBetween" gap={10} padding={{ x: PANE_GUTTER, bottom: 1 }}>
         <Row align="center" gap={6} minWidth={0} style={SHRINK}>
           <Heading title={title} back={back} home={home} />
         </Row>
         <Row align="center" gap={10}>
-          <JumpButton />
+          {search ? <JumpButton /> : null}
           {action}
         </Row>
       </Row>

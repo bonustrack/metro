@@ -145,8 +145,8 @@ function useUnanswered(messages: readonly ChatMessage[]): Unanswered {
   return { run, target, later, attempt, pass, restart };
 }
 
-const workersOf = (page: ChatPage, watched: boolean, turn: LiveTurn, live: ChatLive): ChatWorker[] =>
-  chatWorkers(page.messages, watched ? turn.parts : [], watched && replyGoing(turn), live.view?.workers ?? []);
+const workersOf = (page: ChatPage, watched: boolean, turn: LiveTurn, live: ChatLive, asked: number | null): ChatWorker[] =>
+  chatWorkers(page.messages, watched ? turn.parts : [], watched && replyGoing(turn), live.view?.workers ?? [], Date.now(), asked);
 
 export function useConversation(page: ChatPage, server: Server | undefined): Conversation {
   const host = hostOf(server);
@@ -163,6 +163,7 @@ export function useConversation(page: ChatPage, server: Server | undefined): Con
   useEffect(() => { settleOutgoing(page.chat.id, page.messages); }, [page.chat.id, page.messages]);
   const ordered = threadOrder(page.messages);
   const live = useChatLive(host, page.chat.id, page.ticket, liveAllowed(status));
+  const asked = target?.at ?? null;
   return {
     host,
     asker: target?.author ?? null,
@@ -173,9 +174,9 @@ export function useConversation(page: ChatPage, server: Server | undefined): Con
     last: later.length === 0,
     resends: target === null ? 0 : retryList(run, target, queue).length,
     liveAfter: liveAnchor(ordered, reply.live.answers, guess),
-    liveSince: target?.at ?? null,
+    liveSince: asked,
     actions,
-    workers: workersOf(page, watched, reply.live, live),
+    workers: workersOf(page, watched, reply.live, live, asked),
     shown: outboxView(ordered, outgoing),
     live,
     post: pendingPost(page.messages, live.post),

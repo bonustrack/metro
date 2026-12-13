@@ -1,5 +1,6 @@
-import { baseFromSegment } from '../auth/daemon.js';
-import { call, callRaw } from './client.js';
+import { baseFromSegment, refuseNoServer } from '../auth/daemon.js';
+import { accessToken, refreshAccount } from './auth.js';
+import { AuthError, call, callRaw } from './client.js';
 
 export type ChatFileBody = Blob | ArrayBuffer;
 
@@ -15,7 +16,7 @@ const DOWNLOADS_AT_ONCE = 2;
 const waiting: (() => void)[] = [];
 let running = 0;
 
-async function inTurn<T>(first: boolean, work: () => Promise<T>): Promise<T> {
+export async function queuedChatFile<T>(first: boolean, work: () => Promise<T>): Promise<T> {
   if (running < DOWNLOADS_AT_ONCE) running += 1;
   else
     await new Promise<void>((resolve) => {
@@ -31,8 +32,21 @@ async function inTurn<T>(first: boolean, work: () => Promise<T>): Promise<T> {
   }
 }
 
+export interface ChatFileRequest {
+  url: string;
+  headers: Record<string, string>;
+}
+
+export async function chatFileRequest(host: string, chat: string, file: string, ticket: string, fresh = false): Promise<ChatFileRequest> {
+  const url = filesUrl(host, chat, file);
+  refuseNoServer(url);
+  const token = fresh ? ((await refreshAccount())?.accessToken ?? null) : await accessToken();
+  if (token === null) throw new AuthError('not signed in');
+  return { url, headers: { authorization: `Bearer ${token}`, [CHAT_TICKET_HEADER]: ticket } };
+}
+
 export function fetchChatFile(host: string, chat: string, file: string, ticket: string, first = false): Promise<Blob> {
-  return inTurn(first, async () => {
+  return queuedChatFile(first, async () => {
     const res = await callRaw({ method: 'GET', base: filesUrl(host, chat, file), headers: { [CHAT_TICKET_HEADER]: ticket } });
     return res.blob();
   });

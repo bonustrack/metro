@@ -15,10 +15,10 @@ import { Icon } from '../Icon.js';
 import { Spinner } from '../Spinner.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { AudioFile, VideoFile } from './ChatMedia.js';
-import { goneWords, NOT_SENT, useFileBlob, useFileSave } from './chat-file-read.js';
+import { goneWords, NOT_SENT, useFileHeld, useFileSave } from './chat-file-read.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { fileLine, isInlineImage, mediaKind } from '../../lib/chat-files.js';
-import { useBlobUri } from '../../lib/chat-file-view.js';
+import { useHeldUri } from '../../lib/chat-file-view.js';
 import { previewOf, uploadStateOf, useUploads, type UploadState } from '../../lib/chat-uploads.js';
 import { logError } from '../../lib/log.js';
 import { shapeColor } from '../../lib/theme.js';
@@ -76,8 +76,8 @@ interface ShownImage {
 
 function useImageUri(file: ChatFile, settled: boolean): ShownImage {
   const local = previewOf(file.id);
-  const read = useFileBlob(file, local === null, settled);
-  const fetched = useBlobUri(read.data);
+  const read = useFileHeld(file, local === null, settled);
+  const fetched = useHeldUri(read.data);
   const retry = (): void => { read.refetch().catch(logError('chat image')); };
   if (local !== null) return { uri: local, failure: null, retry };
   const failure = read.error ?? (fetched === null ? new Error('The image could not be read.') : null);

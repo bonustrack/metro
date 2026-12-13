@@ -1,10 +1,9 @@
 import { createContext, useContext, useState } from 'react';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import type { ChatFile } from '@metro-labs/core/chat';
-import { fetchChatFile } from '@metro-labs/client/api/chat-files';
 import { ForbiddenError, NotFoundError } from '@metro-labs/client/api/client';
 import { viewTicket } from '@metro-labs/client/api/chats';
-import { saveChatFile } from '../../lib/chat-file-view.js';
+import { fetchHeld, saveHeld, type Held } from '../../lib/chat-file-view.js';
 import type { UploadState } from '../../lib/chat-uploads.js';
 import { orgKey, queryError } from '../../lib/queries.js';
 
@@ -23,21 +22,21 @@ export function goneWords(settled: boolean, state: UploadState | null): string {
   return settled ? "No longer on the agent's server." : "Not on the agent's server yet.";
 }
 
-async function readFile(source: FileSource, file: string, first = false): Promise<Blob> {
+async function readFile(source: FileSource, file: ChatFile, first = false): Promise<Held> {
   if (source.host === null) throw new Error('This agent has no server.');
   try {
-    return await fetchChatFile(source.host, source.chat, file, source.ticket(), first);
+    return await fetchHeld(source.host, source.chat, file, source.ticket(), first);
   } catch (err) {
     if (!(err instanceof ForbiddenError)) throw err;
-    return fetchChatFile(source.host, source.chat, file, await viewTicket(source.chat), first);
+    return fetchHeld(source.host, source.chat, file, await viewTicket(source.chat), first);
   }
 }
 
-export function useFileBlob(file: ChatFile, wanted: boolean, settled: boolean): UseQueryResult<Blob> {
+export function useFileHeld(file: ChatFile, wanted: boolean, settled: boolean): UseQueryResult<Held> {
   const source = useContext(ChatFileContext);
   return useQuery({
     queryKey: orgKey('chat-file', source.host ?? '', source.chat, file.id, settled ? 'settled' : 'open'),
-    queryFn: () => readFile(source, file.id),
+    queryFn: () => readFile(source, file),
     enabled: wanted,
     staleTime: Infinity,
     retry: (count, err) => !(err instanceof NotFoundError) && count < 2,
@@ -61,8 +60,8 @@ export function useFileSave(file: ChatFile, settled: boolean, state: UploadState
   const save = (): void => {
     setBusy(true);
     setProblem(null);
-    readFile(source, file.id, true)
-      .then((blob) => saveChatFile(blob, file))
+    readFile(source, file, true)
+      .then((held) => saveHeld(held, file))
       .catch((err: unknown) => { setProblem(fileProblem(err, settled, state)); })
       .finally(() => { setBusy(false); });
   };

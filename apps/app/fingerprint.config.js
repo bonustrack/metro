@@ -43,6 +43,7 @@ module.exports = {
     delete config.extra?.gitHash;
     delete config.extra?.commitTime;
     delete config.extra?.buildProfile;
+    delete config.experiments;
     asApp(config);
     return JSON.stringify(config);
   },

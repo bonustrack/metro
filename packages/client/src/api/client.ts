@@ -88,6 +88,13 @@ function failure(res: Response, body: unknown): Error | null {
   return res.ok ? null : new HttpError(errorText(body, res.status), res.status);
 }
 
+export function statusError(status: number): Error {
+  const text = `Metro returned ${String(status)}.`;
+  if (status === 401) return new AuthError('not authorized', true);
+  if (status === 403) return new ForbiddenError(text);
+  return status === 404 ? new NotFoundError(text) : new HttpError(text, status);
+}
+
 async function answered(init: CallInit): Promise<Response> {
   const url = `${init.base ?? agentsUrl()}${init.path ?? ''}`;
   init.checkAccount?.();

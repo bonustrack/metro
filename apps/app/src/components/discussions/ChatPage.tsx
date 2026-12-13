@@ -23,7 +23,7 @@ import { activeAccount } from '@metro-labs/client/auth/account';
 import { ChatMenu, useRenameChat } from './ChatMenu.js';
 import { InlineRename, useRenameEdit, type RenameEdit } from '../ui/InlineRename.js';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
-import { ChatSidebar, SidebarBody, type SidebarProps } from './ChatSidebar.js';
+import { ChatSidebar, ChatSidebarSkeleton, SidebarBody, type SidebarProps } from './ChatSidebar.js';
 import { WorkerStatesContext, type Answer, type WorkerStates } from './ChatParts.js';
 import { LivePostRow, LiveReplyRow } from './LiveRows.js';
 import { WorkerDock, WorkerView, type WorkerStop } from './WorkerView.js';
@@ -327,6 +327,27 @@ function Unopened({ children }: { children: ReactNode }): ReactNode {
   );
 }
 
+function Opening(): ReactNode {
+  const bar = useBar();
+  const narrow = useIsNarrow();
+  const [sideOpen] = useSideOpen(narrow, '');
+  return (
+    <Column weight={1} style={bar === null ? FILL : BELOW_BAR}>
+      {bar === null ? (
+        <Row align="center" padding={{ x: GUTTER, y: CHAT_BAR_PAD }} minHeight={CHAT_TOP_BAR}>
+          <ChatsBack />
+        </Row>
+      ) : null}
+      <Row weight={1} align={WEB ? 'start' : 'stretch'}>
+        <Column weight={1} minWidth={0} style={BELOW_BAR}>
+          <CenteredSpinner />
+        </Column>
+        {!narrow && sideOpen ? <ChatSidebarSkeleton /> : null}
+      </Row>
+    </Column>
+  );
+}
+
 function ChatFailure({ error, onRetry }: { error: Error; onRetry: () => unknown }): ReactNode {
   return (
     <Column weight={1} align="center" justify="center" padding={{ x: PHONE_PAD }} style={useFill()}>
@@ -345,6 +366,6 @@ export function ChatPage({ id, worker }: { id: string; worker?: string }): React
   useDocumentTitle(data?.chat.title ?? 'Chat');
   if (error instanceof NotFoundError || (error !== null && data === undefined)) return <Unopened><ChatFailure error={error} onRetry={refetch} /></Unopened>;
   if (serversError !== null && servers === undefined) return <Unopened><ChatFailure error={serversError} onRetry={refetchServers} /></Unopened>;
-  if (data === undefined || servers === undefined) return <Unopened><CenteredSpinner /></Unopened>;
+  if (data === undefined || servers === undefined) return <Opening />;
   return <Conversation page={data} server={servers.find((s) => s.id === data.chat.agent)} worker={worker} />;
 }

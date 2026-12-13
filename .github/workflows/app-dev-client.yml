@@ -69,7 +69,7 @@ jobs:
           - profile: preview
             prefix: metro
             package: box.metro
-            signer: ''
+            signer: e06971ed6e151abe6d716f501dc28125d6b91ce9a8c109483bd74c3f91a3e1b1
           - profile: development
             prefix: metro-dev-client
             package: box.metro.dev

@@ -30,7 +30,7 @@ export function useChatsQuery(): UseQueryResult<Chat[]> {
 export function useChatQuery(id: string): UseQueryResult<ChatPage> {
   const client = useQueryClient();
   const key = chatKey(id);
-  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), () => fetchChat(id, focusManager.isFocused())).then((page) => noteActivity(client, page)), staleTime: 5_000, refetchInterval: CHAT_POLL_MS });
+  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), () => fetchChat(id, focusManager.isFocused(), client.getQueryData<ChatPage>(key))).then((page) => noteActivity(client, page)), staleTime: 5_000, refetchInterval: CHAT_POLL_MS });
 }
 
 async function rewrite<T>(client: QueryClient, key: string[], change: (now: T) => T): Promise<void> {
@@ -49,11 +49,11 @@ export async function noteActivity(client: QueryClient, page: ChatPage): Promise
 
 export async function putChat(client: QueryClient, chat: Chat): Promise<void> {
   await rewrite<Chat[]>(client, chatsKey(), (list) => (list.some((c) => c.id === chat.id) ? list.map((c) => (c.id === chat.id ? chat : c)) : [chat, ...list]));
-  await rewrite<ChatPage>(client, chatKey(chat.id), (page) => ({ ...page, chat }));
+  await rewrite<ChatPage>(client, chatKey(chat.id), (page) => ({ ...page, chat, rev: null }));
 }
 
 export const addMessage = (client: QueryClient, id: string, message: ChatMessage): Promise<void> =>
-  rewrite<ChatPage>(client, chatKey(id), (page) => (page.messages.some((m) => m.id === message.id) ? page : { ...page, messages: [...page.messages, message] }));
+  rewrite<ChatPage>(client, chatKey(id), (page) => (page.messages.some((m) => m.id === message.id) ? page : { ...page, messages: [...page.messages, message], rev: null }));
 
 export async function dropChat(client: QueryClient, id: string): Promise<void> {
   await rewrite<Chat[]>(client, chatsKey(), (list) => list.filter((c) => c.id !== id));

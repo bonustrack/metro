@@ -11,10 +11,10 @@ import type { ChatFile } from '@metro-labs/core/chat';
 import { Icon, type IconName } from '../Icon.js';
 import { Spinner } from '../Spinner.js';
 import { ICON_SIZE } from '../ui/sizes.js';
-import { fileProblem, useFileBlob, useFileSave, type FileSave } from './chat-file-read.js';
+import { fileProblem, useFileHeld, useFileSave, type FileSave } from './chat-file-read.js';
 import { SeekBar } from './SeekBar.js';
 import { clockWords, fileLine } from '../../lib/chat-files.js';
-import { useFileUri } from '../../lib/chat-file-view.js';
+import { usePlayUri } from '../../lib/chat-file-view.js';
 import { logError } from '../../lib/log.js';
 
 const CARD_WIDTH = 320;
@@ -71,8 +71,8 @@ function problemOf(failure: Error | null, uri: string | null | undefined, settle
 
 function useLoaded(file: ChatFile, settled: boolean): Loaded {
   const wanted = useActive(file.id);
-  const read = useFileBlob(file, wanted, settled);
-  const uri = useFileUri(wanted ? read.data : undefined, file);
+  const read = useFileHeld(file, wanted, settled);
+  const uri = usePlayUri(wanted ? read.data : undefined, file);
   const failure = wanted && read.data === undefined ? read.error : null;
   const problem = problemOf(failure, uri, settled);
   const load = (): void => {

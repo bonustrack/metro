@@ -13,8 +13,9 @@ import { Icon, type IconName } from '../Icon.js';
 import { PaneResizeHandle } from '../shell/PaneResizeHandle.js';
 import { side } from '../ui/edges.js';
 import { LineRow } from '../ui/LineRow.js';
+import { Skeleton, SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
 import { AVATAR_SIZE, CHAT_TOP_BAR, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
-import { ActivityDot } from './ActivityDot.js';
+import { ActivityDot, ElapsedWords } from './ActivityDot.js';
 import type { AgentFace } from './ChatMessages.js';
 import { stopLabel, useStopsAll, type WorkerStop } from './WorkerView.js';
 import { listTime } from '../../lib/chat-words.js';
@@ -86,7 +87,7 @@ function WorkerRow({ chat, worker, current, stop }: { chat: string; worker: Chat
   const items = useStopItems(worker, stop);
   const trailing = (
     <Row align="center" gap={8}>
-      <Text size="3xs" color="secondary">{listTime(worker.at)}</Text>
+      {worker.since === null ? <Text size="3xs" color="secondary">{listTime(worker.at)}</Text> : <ElapsedWords since={worker.since} />}
       <ActivityDot activity="working" />
     </Row>
   );
@@ -126,15 +127,48 @@ export function SidebarBody({ chat, people, agent, workers, current, stop }: Sid
   );
 }
 
-export function ChatSidebar(props: SidebarProps): ReactNode {
+function SidebarFrame({ children }: { children: ReactNode }): ReactNode {
   const palette = useKitPalette();
   const width = chatSidebarWidth.use();
   return (
     <Column width={width} border={{ left: side(palette.border) }} background={palette.bg} style={PINNED}>
       <Column weight={1} style={SCROLL}>
-        <SidebarBody {...props} />
+        {children}
       </Column>
       <PaneResizeHandle pane={chatSidebarWidth} edge="left" />
     </Column>
+  );
+}
+
+export function ChatSidebar(props: SidebarProps): ReactNode {
+  return (
+    <SidebarFrame>
+      <SidebarBody {...props} />
+    </SidebarFrame>
+  );
+}
+
+const MEMBERS_PENDING = [72, 44] as const;
+
+function MemberPending({ name }: { name: number }): ReactNode {
+  return (
+    <Row align="center" gap={12} height={MEMBER_ROW}>
+      <SkeletonBlock width={AVATAR_SIZE.chat} height={AVATAR_SIZE.chat} radius={AVATAR_SIZE.chat / 2} />
+      <SkeletonText size="sm" width={name} />
+    </Row>
+  );
+}
+
+export function ChatSidebarSkeleton(): ReactNode {
+  return (
+    <SidebarFrame>
+      <Column padding={{ x: PANE_GUTTER, y: 24 }}>
+        <Section icon="users" label="Members">
+          <Skeleton>
+            <Column>{MEMBERS_PENDING.map((name) => <MemberPending key={name} name={name} />)}</Column>
+          </Skeleton>
+        </Section>
+      </Column>
+    </SidebarFrame>
   );
 }

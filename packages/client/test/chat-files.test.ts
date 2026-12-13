@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { clearAccount } from '../src/auth/account.ts';
 import { NotFoundError } from '../src/api/client.js';
-import { fetchChatFile, uploadChatFile } from '../src/api/chat-files.js';
-import { postChatMessage, startChat, toChatMessage } from '../src/api/chats.js';
+import { chatFileRequest, fetchChatFile, uploadChatFile } from '../src/api/chat-files.js';
+import { fetchChat, postChatMessage, startChat, toChatMessage } from '../src/api/chats.js';
 import { installTestAccount } from './account-fixture.js';
 
 const realFetch = globalThis.fetch;
@@ -37,6 +37,44 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.fetch = realFetch;
   clearAccount();
+});
+
+describe('reading a chat again', () => {
+  const REV = 'r'.repeat(43);
+  const page = { chat: { id: 'chat0000001', title: 'Plan' }, messages: [MESSAGE], people: [{ id: 'user_1', name: 'Ana' }], ticket: 'view.one', rev: REV };
+
+  test('names the revision it holds, and keeps its own messages when the answer is that nothing changed', async () => {
+    serve(() => json(page));
+    const first = await fetchChat('chat0000001');
+    expect(first.rev).toBe(REV);
+    expect(seen[0]?.url.endsWith('/api/chats/chat0000001?events=1')).toBe(true);
+    serve(() => json({ same: true, rev: REV, ticket: 'view.two' }));
+    const again = await fetchChat('chat0000001', false, first);
+    expect(seen[0]?.url.endsWith(`/api/chats/chat0000001?events=1&seen=0&known=${REV}`)).toBe(true);
+    expect(again.messages).toBe(first.messages);
+    expect(again.people).toBe(first.people);
+    expect(again.chat).toBe(first.chat);
+    expect(again.ticket).toBe('view.two');
+  });
+
+  test('an older api that sends no revision, or a page changed here, asks for the whole chat', async () => {
+    serve(() => json({ ...page, rev: undefined }));
+    const old = await fetchChat('chat0000001');
+    expect(old.rev).toBeNull();
+    await fetchChat('chat0000001', true, old);
+    expect(seen[1]?.url.includes('known')).toBe(false);
+    serve(() => json({ same: true, rev: REV, ticket: 'view.two' }));
+    await expect(fetchChat('chat0000001')).rejects.toThrow();
+  });
+});
+
+describe('a file request handed to the phone', () => {
+  test('carries the box address, the sign-in and the view ticket in headers, never in the url', async () => {
+    const request = await chatFileRequest('emma.ts.net', 'chat0000001', 'fileAAAAAAA', 'view.ticket.sig');
+    expect(request.url).toBe('https://emma.ts.net/api/chat/files/chat0000001/fileAAAAAAA');
+    expect(request.headers['x-metro-chat-ticket']).toBe('view.ticket.sig');
+    expect(request.headers.authorization?.startsWith('Bearer ')).toBe(true);
+  });
 });
 
 describe('the bytes of a chat file go to the box, never through a url', () => {

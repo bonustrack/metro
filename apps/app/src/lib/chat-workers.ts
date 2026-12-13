@@ -80,13 +80,13 @@ function startedAt(messages: readonly ChatMessage[]): Map<string, number> {
   return started;
 }
 
-export function chatWorkers(messages: readonly ChatMessage[], liveParts: readonly ChatPart[], live: boolean, running: readonly LiveWorker[] = [], now = Date.now()): ChatWorker[] {
+export function chatWorkers(messages: readonly ChatMessage[], liveParts: readonly ChatPart[], live: boolean, running: readonly LiveWorker[] = [], now = Date.now(), asked: number | null = null): ChatWorker[] {
   const going = new Map(running.map((worker) => [worker.id, worker]));
   const inReply = new Set(liveParts.flatMap((part) => (part.type === 'tool' ? [part.id] : [])));
   const started = startedAt(messages);
   return [...latestWorkerParts(messages, liveParts).values()].map((part) => {
     const run = going.get(part.id);
-    return workerOf(workerPart(runningPart(part, run)), run !== undefined || (live && inReply.has(part.id)), started.get(part.id) ?? now, run?.since ?? null);
+    return workerOf(workerPart(runningPart(part, run)), run !== undefined || (live && inReply.has(part.id)), started.get(part.id) ?? now, run?.since ?? started.get(part.id) ?? asked);
   });
 }
 

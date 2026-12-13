@@ -39,6 +39,7 @@ const config = {
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
   runtimeVersion: { policy: 'fingerprint' },
+  experiments: { reactCompiler: true },
   ...(EAS_PROJECT_ID === ''
     ? {}
     : {

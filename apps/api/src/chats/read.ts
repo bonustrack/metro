@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { CHAT_FILES_MAX, CHAT_TEXT_MAX, chatFileOf, chatTitleOf, type ChatFile } from '@metro-labs/core/chat';
 import { newId, parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
@@ -209,4 +210,23 @@ export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, s
     people,
     ticket: viewTicket(keys, ctx, deps.now()),
   };
+}
+
+export interface SameChat {
+  same: true;
+  rev: string;
+  ticket: string;
+}
+
+export type ChatRead = (ChatPage & { rev: string }) | SameChat;
+
+const KNOWN = /[?&]known=([A-Za-z0-9_-]{43})(?:&|$)/;
+
+export const knownRev = (url: string): string | null => KNOWN.exec(url)?.[1] ?? null;
+
+const revOf = (page: ChatPage): string => createHash('sha256').update(JSON.stringify([page.chat, page.messages, page.people])).digest('base64url');
+
+export function sinceKnown(page: ChatPage, known: string | null): ChatRead {
+  const rev = revOf(page);
+  return rev === known ? { same: true, rev, ticket: page.ticket } : { ...page, rev };
 }

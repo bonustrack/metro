@@ -49,6 +49,7 @@ export interface ChatPage {
   messages: ChatMessage[];
   people: ChatPerson[];
   ticket: string;
+  rev: string | null;
 }
 
 interface SentMessage {
@@ -118,15 +119,28 @@ export async function startChat(agent: string, text: string, members: readonly s
   return { chat: toChat(body.chat), message: toChatMessage(body.message), ticket: ticketOf(body) };
 }
 
-export async function fetchChat(id: string, seen = true): Promise<ChatPage> {
-  const body = await call({ method: 'GET', base: `${chatsUrl()}/${id}?events=1${seen ? '' : '&seen=0'}` });
+const REV = /^[A-Za-z0-9_-]{43}$/;
+
+const revOf = (value: unknown): string | null => (typeof value === 'string' && REV.test(value) ? value : null);
+
+function toChatPage(body: unknown): ChatPage {
   if (!isRecord(body) || !Array.isArray(body.messages) || !Array.isArray(body.people)) throw unexpected();
   return {
     chat: toChat(body.chat),
     messages: body.messages.map(toChatMessage),
     people: body.people.map(toPerson).filter((p): p is ChatPerson => p !== null),
     ticket: ticketOf(body),
+    rev: revOf(body.rev),
   };
+}
+
+const readQuery = (seen: boolean, rev: string | null): string => `?events=1${seen ? '' : '&seen=0'}${rev === null ? '' : `&known=${rev}`}`;
+
+const nothingNew = (body: unknown): boolean => isRecord(body) && body.same === true;
+
+export async function fetchChat(id: string, seen = true, known?: ChatPage): Promise<ChatPage> {
+  const body = await call({ method: 'GET', base: `${chatsUrl()}/${id}${readQuery(seen, known?.rev ?? null)}` });
+  return known !== undefined && nothingNew(body) ? { ...known, ticket: ticketOf(body) } : toChatPage(body);
 }
 
 interface ChatChange {

@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
 import type { KeySource } from '@metro-labs/http/user-token';
 import { callerOf } from '../server-route.js';
-import { createChat, listChats, readChat, type Caller, type ChatsDeps } from './read.js';
+import { createChat, knownRev, listChats, readChat, sinceKnown, type Caller, type ChatsDeps } from './read.js';
 import { changeChat, orderPinnedChats, pinChat, postMessage, removeChat, retryTicket, watchTicket } from './write.js';
 
 const BODY_MAX = 128 * 1024;
@@ -32,7 +32,7 @@ const ROUTES: Route[] = [
   {
     path: new RegExp(`^/api/chats/${ID}$`),
     methods: {
-      GET: (deps, caller, [id = ''], req) => readChat(deps, caller, id, !/[?&]seen=0(?:&|$)/.test(req.url ?? ''), /[?&]events=1(?:&|$)/.test(req.url ?? '')),
+      GET: async (deps, caller, [id = ''], req) => sinceKnown(await readChat(deps, caller, id, !/[?&]seen=0(?:&|$)/.test(req.url ?? ''), /[?&]events=1(?:&|$)/.test(req.url ?? '')), knownRev(req.url ?? '')),
       PATCH: async (deps, caller, [id = ''], req) => changeChat(deps, caller, id, await body(req)),
       DELETE: (deps, caller, [id = '']) => removeChat(deps, caller, id),
     },

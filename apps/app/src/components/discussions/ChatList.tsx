@@ -20,6 +20,7 @@ import { useHover } from '../ui/hover.js';
 import { SectionHead } from './ChatSectionHead.js';
 import { PinItem, PinList } from './PinDrag.js';
 import { useChatsQuery } from '../../lib/chat-queries.js';
+import { openJump } from '../../lib/jump-store.js';
 import { toggleChatSection, useCollapsedSections, type ChatSection } from '../../lib/chat-sections.js';
 import { listTime } from '../../lib/chat-words.js';
 import { queryError } from '../../lib/queries.js';
@@ -141,10 +142,11 @@ function Body({ selected }: { selected: string | null }): ReactNode {
 
 export function ChatList({ selected = null, nav = null }: { selected?: string | null; nav?: ChatNav }): ReactNode {
   return (
-    <ListPane title="Chats" home={{ label: 'Metro', to: routeHash({ kind: 'chat-home' }) }}>
+    <ListPane title="Chats" home={{ label: 'Metro', to: routeHash({ kind: 'chat-home' }) }} search={false}>
       <Column gap={SECTION_GAP}>
         <Column>
           <NavRow title="New chat" icon="compose" selected={nav === 'new-chat'} href={NEW_CHAT} />
+          <NavRow title="Search" icon="search" onPress={openJump} />
           <NavRow title="Scheduled" icon="clock" selected={nav === 'scheduled'} href={SCHEDULED} />
         </Column>
         <Body selected={selected} />

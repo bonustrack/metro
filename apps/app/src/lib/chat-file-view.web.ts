@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { ChatFile } from '@metro-labs/core/chat';
+import { fetchChatFile } from '@metro-labs/client/api/chat-files';
+
+export type Held = Blob;
 
 interface Shown {
   blob: Blob;
@@ -8,7 +11,9 @@ interface Shown {
 
 const KEEP_LINK_MS = 60_000;
 
-export function useBlobUri(blob: Blob | undefined): string | null | undefined {
+export const fetchHeld = (host: string, chat: string, file: ChatFile, ticket: string, first: boolean): Promise<Held> => fetchChatFile(host, chat, file.id, ticket, first);
+
+export function useHeldUri(blob: Held | undefined): string | null | undefined {
   const [shown, setShown] = useState<Shown | null>(null);
   useEffect(() => {
     if (blob === undefined) return undefined;
@@ -21,7 +26,7 @@ export function useBlobUri(blob: Blob | undefined): string | null | undefined {
   return shown !== null && shown.blob === blob ? shown.uri : undefined;
 }
 
-export const useFileUri = (...[blob]: [Blob | undefined, ChatFile]): string | null | undefined => useBlobUri(blob);
+export const usePlayUri = (...[held]: [Held | undefined, ChatFile]): string | null | undefined => useHeldUri(held);
 
 export function saveChatFile(blob: Blob, file: ChatFile): Promise<void> {
   const uri = URL.createObjectURL(blob);
@@ -36,3 +41,5 @@ export function saveChatFile(blob: Blob, file: ChatFile): Promise<void> {
   }, KEEP_LINK_MS);
   return Promise.resolve();
 }
+
+export const saveHeld = saveChatFile;

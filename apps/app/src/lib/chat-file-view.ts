@@ -1,15 +1,11 @@
-import { useEffect, useState } from 'react';
 import { Alert, Platform, ToastAndroid } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import { shareAsync } from 'expo-sharing';
 import type { ChatFile } from '@metro-labs/core/chat';
+import { chatFileRequest, queuedChatFile } from '@metro-labs/client/api/chat-files';
+import { AuthError, statusError } from '@metro-labs/client/api/client';
 import { readItem, writeItem } from '@metro-labs/client/platform';
 import { logError } from './log.js';
-
-interface Shown {
-  blob: Blob;
-  uri: string | null;
-}
 
 const UNREAD = 'The file could not be read.';
 const FOLDER_KEY = 'metro.files.folder';
@@ -33,30 +29,6 @@ const base64Of = async (blob: Blob): Promise<string> => {
   return data.slice(data.indexOf(',') + 1);
 };
 
-function useShown(blob: Blob | undefined, read: (blob: Blob) => Promise<string>): string | null | undefined {
-  const [shown, setShown] = useState<Shown | null>(null);
-  useEffect(() => {
-    if (blob === undefined) return undefined;
-    let live = true;
-    read(blob)
-      .then((uri) => {
-        if (live) setShown({ blob, uri });
-      })
-      .catch((err: unknown) => {
-        logError('chat file')(err);
-        if (live) setShown({ blob, uri: null });
-      });
-    return () => {
-      live = false;
-    };
-  }, [blob, read]);
-  return shown !== null && shown.blob === blob ? shown.uri : undefined;
-}
-
-export function useBlobUri(blob: Blob | undefined): string | null | undefined {
-  return useShown(blob, dataUriOf);
-}
-
 async function cached(blob: Blob, file: ChatFile): Promise<File> {
   const folder = new Directory(Paths.cache, 'chat-files', file.id);
   folder.create({ intermediates: true, idempotent: true });
@@ -67,20 +39,52 @@ async function cached(blob: Blob, file: ChatFile): Promise<File> {
   return saved;
 }
 
-const cachedUris = new WeakMap<Blob, Promise<string>>();
-
-function cachedUri(blob: Blob, file: ChatFile): Promise<string> {
-  const known = cachedUris.get(blob);
-  if (known !== undefined) return known;
-  const made = cached(blob, file).then((saved) => saved.uri);
-  cachedUris.set(blob, made);
-  return made;
+export interface Held {
+  uri: string;
 }
 
-export function useFileUri(blob: Blob | undefined, file: ChatFile): string | null | undefined {
-  const [read] = useState(() => (one: Blob) => cachedUri(one, file));
-  return useShown(blob, read);
+const STATUS = /status(?: code)?:? ?(\d{3})/i;
+
+function downloadFailure(err: unknown): Error {
+  const status = STATUS.exec(err instanceof Error ? err.message : '')?.[1];
+  return status === undefined ? new Error('Failed to reach Metro.') : statusError(Number(status));
 }
+
+async function downloadOnce(host: string, chat: string, file: ChatFile, ticket: string, part: File, fresh: boolean): Promise<void> {
+  const request = await chatFileRequest(host, chat, file.id, ticket, fresh);
+  try {
+    await File.downloadFileAsync(request.url, part, { headers: request.headers, idempotent: true });
+  } catch (err) {
+    throw downloadFailure(err);
+  }
+}
+
+async function download(host: string, chat: string, file: ChatFile, ticket: string, part: File): Promise<void> {
+  try {
+    await downloadOnce(host, chat, file, ticket, part, false);
+  } catch (err) {
+    if (!(err instanceof AuthError) || !err.refused) throw err;
+    await downloadOnce(host, chat, file, ticket, part, true);
+  }
+}
+
+export function fetchHeld(host: string, chat: string, file: ChatFile, ticket: string, first: boolean): Promise<Held> {
+  return queuedChatFile(first, async () => {
+    const folder = new Directory(Paths.cache, 'chat-files', file.id);
+    folder.create({ intermediates: true, idempotent: true });
+    const saved = new File(folder, file.name);
+    if (saved.exists && saved.size === file.size) return { uri: saved.uri };
+    const part = new File(folder, `${file.name}.part`);
+    await download(host, chat, file, ticket, part);
+    if (saved.exists) saved.delete();
+    await part.move(saved);
+    return { uri: saved.uri };
+  });
+}
+
+export const useHeldUri = (held: Held | undefined): string | null | undefined => held?.uri;
+
+export const usePlayUri = (...[held]: [Held | undefined, ChatFile]): string | null | undefined => held?.uri;
 
 const explained = (): Promise<boolean> =>
   new Promise((resolve) => {
@@ -125,6 +129,35 @@ async function saveOnAndroid(blob: Blob, file: ChatFile): Promise<void> {
   if (writeIntoKnown(data, file)) return;
   const folder = await pickedFolder();
   if (folder !== null) writeInto(folder, data, file);
+}
+
+function bytesIntoKnown(bytes: Uint8Array, file: ChatFile): boolean {
+  const known = readItem(FOLDER_KEY);
+  if (known === null) return false;
+  try {
+    bytesInto(new Directory(known), bytes, file);
+    return true;
+  } catch (err) {
+    logError('chat file folder')(err);
+    writeItem(FOLDER_KEY, null);
+    return false;
+  }
+}
+
+function bytesInto(folder: Directory, bytes: Uint8Array, file: ChatFile): void {
+  folder.createFile(file.name, file.type === '' ? null : file.type).write(bytes);
+  ToastAndroid.show(`Saved ${file.name}`, ToastAndroid.SHORT);
+}
+
+export async function saveHeld(held: Held, file: ChatFile): Promise<void> {
+  if (Platform.OS !== 'android') {
+    await shareAsync(held.uri, { mimeType: file.type, dialogTitle: file.name });
+    return;
+  }
+  const bytes = await new File(held.uri).bytes();
+  if (bytesIntoKnown(bytes, file)) return;
+  const folder = await pickedFolder();
+  if (folder !== null) bytesInto(folder, bytes, file);
 }
 
 export async function saveChatFile(blob: Blob, file: ChatFile): Promise<void> {
