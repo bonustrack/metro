@@ -176,7 +176,10 @@ fetches them signed), not from the project folder, since the folder holds only w
 5. **Box release, part 2: nothing stays.** Fetch before a run, remove after it, remove the files
    saved in step 3 once their hashes match, the ledger and the chat map read from Metro, the memory
    routine reading Metro, the compact boundary resume and Claude Code's other folders checked.
-   Checked on Tony first, then every box.
+   Checked on Tony first, then every box. Built in parts: first the fetch before a run
+   (`POST /mcp/sessions/stage` from the runner and from each chat, `docs/rules/SDK-RUNNER.md`),
+   which only fills in files the box lacks and restores a lost `agent-session.json`, and removes
+   nothing; then the removal after a run and of the files already saved; then the memory routine.
 6. **Cleanup** once every box runs step 5: the box's session routes, `chat-sessions.json`,
    `agent-session.json` as a source and the page's box readers go; `CLAUDE.md` and `docs/CHATS.md`
    say where sessions live.

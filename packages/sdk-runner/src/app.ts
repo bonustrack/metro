@@ -10,6 +10,7 @@ import { Runner, runnerOptions } from './runner.js';
 import { sessionMemory } from './memory.js';
 import { sessionRules } from './session-rules.js';
 import { SessionStore } from './session-store.js';
+import { stageForRun } from './stage.js';
 import { claimRunner } from './singleton.js';
 import { metroTools, type MetroTools } from './tool-proxy.js';
 
@@ -30,6 +31,7 @@ export interface AppHooks {
 }
 
 async function connected(cfg: RunnerConfig, hooks: AppHooks, release: () => Promise<void>): Promise<RunningAgent> {
+  await stageForRun(cfg, { main: true }, hooks.fetch);
   const store = new SessionStore(cfg.statePath, cfg.claudeDir, cfg.cwd);
   let tools: MetroTools | null = null;
   const automationStore = new AutomationStore(join(dirname(cfg.statePath), 'automation'));

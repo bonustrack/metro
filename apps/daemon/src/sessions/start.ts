@@ -1,10 +1,12 @@
 import { join } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
-import { listTree, readRange } from '../agent-user/agent-fs.js';
+import { existsSync, listTree, readFileSync, readRange } from '../agent-user/agent-fs.js';
+import { receiveHomeFile, writeHomeText } from '../agent-user/home-fs.js';
 import type { AgentKey } from '../connectors/agent-key.js';
 import { agentKeyMissing, MetroApiRefusal, type MetroApi } from '../connectors/metro-api.js';
 import { promptTitle } from '@metro-labs/core/transcript';
-import { knownFiles, saveFiles, saveLedger } from './client.js';
+import { fileChunks, knownFiles, readLedger, saveFiles, saveLedger, sessionFiles } from './client.js';
+import type { StageDeps } from './stage.js';
 import { LedgerWatch } from './ledger.js';
 import { SessionMirror, type ListedFile, type TopKind } from './mirror.js';
 
@@ -28,9 +30,11 @@ class NoKey extends Error {}
 
 const sessionsOff = (err: unknown): boolean => err instanceof MetroApiRefusal && err.upstreamStatus === 409 && err.code === 'sessions_off';
 
+const writing = (path: string): boolean => /\.metro-[^/]*$/.test(path);
+
 export function listProject(root: string): ListedFile[] {
   try {
-    return listTree(root, TREE_DEPTH);
+    return listTree(root, TREE_DEPTH).filter((file) => !writing(file.path));
   } catch (err) {
     if ((err as { code?: unknown }).code === 'ENOENT') return [];
     throw err;
@@ -128,4 +132,25 @@ export function startSessionSaving(deps: SessionSavingDeps): SessionSaving {
 export function stopSessionSaving(): void {
   shared?.stop();
   shared = null;
+}
+
+export function stageDeps(deps: Pick<SessionSavingDeps, 'key' | 'api' | 'root' | 'ledgerPath'>): StageDeps {
+  const key = (): AgentKey => {
+    const found = deps.key();
+    if (found === null) throw new Error('this box has no agent key yet, so Metro cannot give it a session');
+    return found;
+  };
+  return {
+    root: deps.root,
+    ledgerPath: deps.ledgerPath,
+    files: (session) => sessionFiles(deps.api, key(), session),
+    chunks: (path, from) => fileChunks(deps.api, key(), path, from),
+    ledger: () => readLedger(deps.api, key()),
+    exists: (path) => existsSync(path),
+    readText: (path) => readFileSync(path, 'utf8'),
+    writeFile: (path, source) => receiveHomeFile(path, source, 0o600),
+    writeText: (path, text) => {
+      writeHomeText(path, text, 0o600);
+    },
+  };
 }
