@@ -340,6 +340,11 @@ function replan(state: FileState, known: number, local: boolean, size: number): 
   }
   addRange(state, chunkCount(known) - 1, count);
   if (anchor !== null) state.verify = anchor;
+  if (!local) addHoles(state, chunkCount(known) - 1);
+}
+
+function addHoles(state: FileState, below: number): void {
+  for (let seq = 0; seq < below; seq += 1) if (state.hashes[seq] === undefined) state.todo.add(seq);
 }
 
 function compareAll(state: FileState, count: number): void {

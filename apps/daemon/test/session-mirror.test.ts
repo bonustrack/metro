@@ -149,6 +149,16 @@ describe('what Metro answers', () => {
     expect(metro.bytesOf(MAIN).equals(box.files.get(MAIN)?.bytes ?? Buffer.alloc(0))).toBe(true);
   });
 
+  test('pieces Metro lacks below the size it holds are sent on a fresh start, and only those', async () => {
+    const { box, metro, mirror } = setup();
+    const bytes = randomBytes(10 * CHUNK + 9);
+    box.write(MAIN, bytes);
+    metro.files.set(MAIN, { size: bytes.length, chunks: new Map([7, 8, 9, 10].map((seq) => [seq, bytes.subarray(seq * CHUNK, (seq + 1) * CHUNK)])), kind: 'other', chat: null, compactAt: null });
+    await settle(mirror());
+    expect(metro.bytesOf(MAIN).equals(bytes)).toBe(true);
+    expect(metro.saves.flatMap((files) => files.flatMap((f) => f.chunks.map((c) => c.seq))).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+
   test('a session that becomes a chat is told to Metro without sending its bytes again', async () => {
     const kinds: Record<string, { kind: TopKind; chat: string | null }> = {};
     const { box, metro, mirror } = setup(kinds);
