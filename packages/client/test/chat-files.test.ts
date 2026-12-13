@@ -136,6 +136,32 @@ describe('chat files are read two at a time', () => {
   });
 });
 
+describe('a download nobody wants any more', () => {
+  test('is cancelled with the signal the page gives, mid-way or before it starts, and frees its place', async () => {
+    let signals: (AbortSignal | null)[] = [];
+    globalThis.fetch = ((_url: string, init?: RequestInit) => {
+      signals.push(init?.signal ?? null);
+      return new Promise<Response>((resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => { reject(init.signal?.reason as Error); });
+        if (init?.signal === undefined || init.signal === null) resolve(new Response('x'));
+      });
+    }) as unknown as typeof fetch;
+    const leaving = new AbortController();
+    const running = fetchChatFile('metro-x.ts.net', 'chat0000001', 'fileAAAAAAA', 'view.t', false, leaving.signal);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(signals).toHaveLength(1);
+    leaving.abort();
+    expect(await running.then(() => 'done', () => 'cancelled')).toBe('cancelled');
+    signals = [];
+    const gone = new AbortController();
+    gone.abort();
+    expect(await fetchChatFile('metro-x.ts.net', 'chat0000001', 'fileAAAAAAA', 'view.t', false, gone.signal).then(() => 'done', () => 'cancelled')).toBe('cancelled');
+    expect(signals).toHaveLength(0);
+    serve(() => new Response('ok'));
+    expect(await (await fetchChatFile('metro-x.ts.net', 'chat0000001', 'fileAAAAAAA', 'view.t')).text()).toBe('ok');
+  });
+});
+
 describe('a message names its files to metro.box', () => {
   test('only the name, type and size of each file are posted, and nothing when there is none', async () => {
     serve(() => json({ chat: { id: 'chat0000001' }, message: MESSAGE, ticket: 't' }));

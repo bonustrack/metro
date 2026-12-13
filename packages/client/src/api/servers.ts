@@ -158,16 +158,18 @@ export function duringUpdate(base: string, status: ServerStatus, now = Date.now(
 }
 
 function probeOnce(base: string): Promise<ServerStatus | null> {
-  const probe = fetchMode(base).then(
-    (mode): ServerStatus => ({ state: mode.stopped ? 'stopped' : 'live', version: mode.version, owner: mode.owner }),
-    () => null,
-  );
-  const late = new Promise<null>((resolve) => {
-    setTimeout(() => {
-      resolve(null);
-    }, PROBE_MS);
-  });
-  return Promise.race([probe, late]);
+  const stop = new AbortController();
+  const late = setTimeout(() => {
+    stop.abort();
+  }, PROBE_MS);
+  return fetchMode(base, stop.signal)
+    .then(
+      (mode): ServerStatus => ({ state: mode.stopped ? 'stopped' : 'live', version: mode.version, owner: mode.owner }),
+      () => null,
+    )
+    .finally(() => {
+      clearTimeout(late);
+    });
 }
 
 export async function probeServer(host: string): Promise<ServerStatus> {
