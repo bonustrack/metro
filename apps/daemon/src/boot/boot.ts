@@ -91,6 +91,7 @@ import { rowNames, stopRowNames, watchRowNames } from '../connectors/row-names.j
 import { saveChatSession } from '../sessions/client.js';
 import { stageDeps, startSessionSaving, stopSessionSaving } from '../sessions/start.js';
 import { stageMain, stageSession } from '../sessions/stage.js';
+import { SessionOffsets } from '../sessions/offsets.js';
 import { handleSessionsEndpoint } from '../mcp/sessions-endpoint.js';
 import { isCallEvent, leaveCallsForShutdown, onCallEvent, sweepLeftoverCalls } from '../voice/calls.js';
 
@@ -246,6 +247,7 @@ async function main(): Promise<void> {
 }
 
 const sessionPlaces = {
+  offsets: new SessionOffsets(() => join(agentsDir(), 'session-offsets.json')),
   key: () => readAgentKey(),
   api: METRO_API,
   root: () => join(claudeDir(), 'projects', agentHome().replace(/[^A-Za-z0-9]/g, '-')),

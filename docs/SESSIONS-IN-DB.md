@@ -255,8 +255,53 @@ prompt and tools. Claude Code skips the broken line, and the conversation it reb
 last compact boundary either way, so the cut at a chunk start works and no head bytes need keeping.
 
 **Steps:** 7a the experiment (done); 7b one box release (fetch from the boundary, the offset map, the trim
-after a compaction, tests); Tony first, then every box. On Emma, her 25 GB file leaves the server
-once Metro holds it whole (#581) and the runner restarts on 7b.
+when the runner starts, tests; built 2026-12-14, below); 7c the restart after each compaction (point 3
+above, not built yet). Tony first, then every box. On Emma, her 25 GB file leaves the server once
+Metro holds it whole (#581) and the runner restarts on 7b.
+
+**7b built (2026-12-14, not yet run on a box):**
+
+- **The record** (`sessions/offsets.ts`, `SessionOffsets`): `<agents dir>/session-offsets.json`,
+  `{version: 1, files: {<path>: {chunk, head, bytes, previous?}}}`, written whole and atomically,
+  0600, in Metro's own folder (the agent view copies only its allow-list, so never this file). Only a
+  transcript (`<session>.jsonl`) can have one. A record that cannot be read holds every transcript
+  (not saved, trimmed or removed) with one warning, and is never rewritten.
+- **The watcher and the cleanup** (`mirror.ts`, `prune.ts`): a file with offset `k` sends local
+  chunk `j` as Metro's chunk `j + k`, its size as `k * 256 KiB` plus the local size and a compact
+  boundary found locally shifted the same way; Metro's size, chunk hashes and boundary are shifted
+  back when the watcher learns the file, and it learns it again whenever the record changes. A
+  trimmed file never sends a title (its first line is cut), and a boundary mark in its cut first
+  line is not reported. The cleanup proves local chunk `j` against Metro's `j + k`, needs Metro to
+  hold every chunk from 0, and drops the record with the file. A file with no record works as
+  before.
+- **Which offset a file has**, decided when the watcher or the cleanup first sees it (a crash
+  between the record and the rename): trimmed when its first `bytes` hash to `head` or it is shorter
+  than the cut; the file it was cut from when its bytes at the cut hash to `head` (the record then
+  goes back to `previous`, or is dropped); anything else is held, never sent or removed, with one
+  warning (a chunk number and a size, never a path).
+- **Fetch from the boundary** (`stage.ts`): for `{"main": true}`, a main session file the box does
+  not have, which Metro holds above 5 MiB with a `compact_at`, is written from chunk
+  `floor(compact_at / 256 KiB)`, each chunk checked as before. Workers, tool results and chats come
+  whole. Below 5 MiB it comes whole, as the plan's point 1 said.
+- **The trim when the runner starts** (`trim.ts`): in the same call, when the main file is on the box
+  at offset `c` and Metro's boundary gives `k > c`, the local chunks `[0, k - c)` are read as one
+  stream as the agent (one `cat`, with a pause between pieces) and each is compared with Metro's
+  `[c, k)`; only if all match, the rest is copied to a temporary file as the agent (`cutHomeFile`,
+  `tail -c +N`, its size checked, never through a link), the file is checked unchanged, the record is
+  written, and the temporary file is renamed over it as the agent (`replaceHomeFile`). Anything else
+  keeps the file and logs one line with counts and a reason. It gives up after 8 minutes
+  (`TRIM_WITHIN_MS`), under the runner's 10-minute wait, so Claude Code never starts on a file being
+  cut. Nothing logs a path or a line.
+
+Where it differs from the plan above: the record carries `bytes` (the length `head` covers, since a
+trimmed file shorter than one chunk grows inside its first chunk, which would change a whole-chunk
+hash) and `previous` while a cut is made on top of an earlier one (so a crash before the rename is
+told apart from the earlier cut; it is written away right after the rename). A fetched file's record
+is written before the file is renamed into place (the fetch makes its temporary file and renames it
+in one step), which the same decision covers. The watcher's pass, the cleanup and the main session's
+fetch and trim hold the record one at a time (`SessionOffsets.hold`), so the watcher never reads a
+file while it is cut. Reading Emma's 25 GB at a disk's 125 MB/s takes about 3.5 minutes once; a
+disk too slow to do it within 8 minutes keeps the file and tries again at the next start.
 
 ## Open points
 

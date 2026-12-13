@@ -11,7 +11,9 @@ import { SESSION_CHUNK_BYTES as CHUNK, chunkCount } from '@metro-labs/core/sessi
 import { setKeyMap } from '../src/agents/keys.ts';
 import { handleSessionsEndpoint, SESSIONS_STAGE } from '../src/mcp/sessions-endpoint.ts';
 import type { KnownFile } from '../src/sessions/mirror.ts';
+import { SessionOffsets } from '../src/sessions/offsets.ts';
 import { stageMain, stageSession, type StageDeps } from '../src/sessions/stage.ts';
+import { diskStage, Metro } from './session-world.ts';
 
 const S = 'b1f0c2d4-1111-4222-8333-444455556666';
 const KEY = `mk_${'s'.repeat(43)}`;
@@ -30,6 +32,7 @@ function known(path: string): KnownFile {
 
 function deps(): StageDeps {
   return {
+    ...diskStage(dir, new Metro(), new SessionOffsets(() => join(dir, 'session-offsets.json'))),
     root: () => join(dir, 'project'),
     ledgerPath: () => join(dir, '.metro', 'agent-session.json'),
     files: (session) => Promise.resolve([...metro.keys()].filter((p) => p.startsWith(session)).map(known)),

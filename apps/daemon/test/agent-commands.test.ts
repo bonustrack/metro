@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { AgentOutputTooLarge, AgentTimeout, runAs } from '../src/agent-user/agent-async.ts';
 import { agentStatOf, direntsOf, realPathOf, streamAsAgent } from '../src/agent-user/agent-fs.ts';
 import { shAsSync } from '../src/agent-user/agent-sync.ts';
-import { copyIntoHome, moveHome, receiveHomeFile, removeHome, removeHomeFiles, sweepHome, writeHomeText } from '../src/agent-user/home-fs.ts';
+import { copyIntoHome, cutHomeFile, moveHome, receiveHomeFile, removeHome, removeHomeFiles, replaceHomeFile, sweepHome, writeHomeText } from '../src/agent-user/home-fs.ts';
 import { placePythonCommand } from '../src/agent-user/python-command.ts';
 import type { AgentUser } from '../src/agent-user/user.ts';
 
@@ -68,6 +68,25 @@ describe("the daemon's own commands as the agent never run a program the agent p
     expect(await copyIntoHome(join(home, 'in', 'big.jsonl'), join(home, 'out', 'copy.jsonl'), home, 1024, agent)).toBe(8);
     expect(readFileSync(join(home, 'out', 'copy.jsonl'), 'utf8')).toBe('{"a":1}\n');
     expect(await sweepHome(join(home, 'out'), 60, 60, agent)).toBe(0);
+    expect(ran()).toEqual([]);
+  });
+
+  test('cutting the start off a file and putting the rest in its place, never through a link', async () => {
+    const file = join(home, 'project', 'main.jsonl');
+    mkdirSync(join(home, 'project'));
+    writeFileSync(file, 'abcdefghij');
+    const temp = await cutHomeFile(file, 4, 6, agent);
+    expect(readFileSync(temp, 'utf8')).toBe('efghij');
+    replaceHomeFile(temp, file, agent);
+    expect(readFileSync(file, 'utf8')).toBe('efghij');
+    await expect(cutHomeFile(file, 2, 3, agent)).rejects.toThrow('could not be copied');
+    symlinkSync(file, join(home, 'project', 'link.jsonl'));
+    await expect(cutHomeFile(join(home, 'project', 'link.jsonl'), 0, 6, agent)).rejects.toThrow('could not be copied');
+    writeFileSync(join(home, 'project', 'next'), 'x');
+    expect(() => {
+      replaceHomeFile(join(home, 'project', 'next'), join(home, 'project', 'link.jsonl'), agent);
+    }).toThrow();
+    expect(readdirSync(join(home, 'project')).sort()).toEqual(['link.jsonl', 'main.jsonl', 'next']);
     expect(ran()).toEqual([]);
   });
 

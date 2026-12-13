@@ -1,7 +1,11 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import { createHash, randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { SESSION_CHUNK_BYTES as CHUNK, chunkCount } from '@metro-labs/core/session-paths';
 import type { KnownFile, ListedFile } from '../src/sessions/mirror.ts';
+import { SessionOffsets } from '../src/sessions/offsets.ts';
 import { prune, QUIET_MS, type PruneDeps } from '../src/sessions/prune.ts';
 
 const MAIN = 'a1a1a1a1-1111-4111-8111-111111111111';
@@ -16,8 +20,15 @@ interface World {
   busy: Set<string>;
   removed: string[];
   dirs: string[];
+  offsets: SessionOffsets;
   touchDuring?: string;
 }
+
+const made: string[] = [];
+
+afterEach(() => {
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 
 function known(world: World, path: string): KnownFile | null {
   const m = world.metro.get(path);
@@ -29,6 +40,7 @@ function known(world: World, path: string): KnownFile | null {
 function deps(world: World): PruneDeps {
   let reads = 0;
   return {
+    offsets: world.offsets,
     root: () => '/root',
     list: (): ListedFile[] => [...world.disk].map(([path, f]) => ({ path, size: f.bytes.length, mtimeMs: f.mtimeMs })),
     known: (paths) => Promise.resolve(paths.flatMap((p) => known(world, p) ?? [])),
@@ -57,7 +69,9 @@ function deps(world: World): PruneDeps {
 const quiet = NOW - QUIET_MS - 1;
 
 function world(): World {
-  return { disk: new Map(), metro: new Map(), busy: new Set([MAIN]), removed: [], dirs: [] };
+  const dir = mkdtempSync(join(tmpdir(), 'metro-prune-'));
+  made.push(dir);
+  return { disk: new Map(), metro: new Map(), busy: new Set([MAIN]), removed: [], dirs: [], offsets: new SessionOffsets(() => join(dir, 'session-offsets.json')) };
 }
 
 function both(w: World, path: string, bytes: Buffer, mtimeMs = quiet): void {
@@ -117,5 +131,34 @@ describe("removing the box's copy of a session", () => {
     w.touchDuring = `${OLD}.jsonl`;
     expect(await prune(deps(w))).toEqual({ removed: 0, bytes: 0 });
     expect(w.disk.has(`${OLD}.jsonl`)).toBe(true);
+  });
+
+  test('a trimmed file is proven against the chunks of Metro it starts at, and its record goes with it', async () => {
+    const w = world();
+    const whole = randomBytes(6 * CHUNK + 100);
+    const tail = whole.subarray(4 * CHUNK);
+    w.metro.set(`${OLD}.jsonl`, { bytes: whole });
+    w.disk.set(`${OLD}.jsonl`, { bytes: tail, mtimeMs: quiet });
+    w.offsets.set(`${OLD}.jsonl`, { chunk: 4, head: sha(tail.subarray(0, CHUNK)), bytes: CHUNK });
+    expect(await prune(deps(w))).toEqual({ removed: 1, bytes: tail.length });
+    expect(w.offsets.get(`${OLD}.jsonl`)).toBeNull();
+  });
+
+  test('a trimmed file stays when one byte differs in Metro, Metro lacks a chunk before it, or its record fits nothing', async () => {
+    const w = world();
+    const whole = randomBytes(6 * CHUNK + 100);
+    const changed = Buffer.from(whole);
+    changed[5 * CHUNK + 1] = (changed[5 * CHUNK + 1] ?? 0) ^ 1;
+    const record = { chunk: 4, head: sha(whole.subarray(4 * CHUNK, 5 * CHUNK)), bytes: CHUNK };
+    for (const [id, metro] of [[OLD, { bytes: changed }], [CHAT, { bytes: whole, drop: 1 }]] as const) {
+      w.metro.set(`${id}.jsonl`, metro);
+      w.disk.set(`${id}.jsonl`, { bytes: whole.subarray(4 * CHUNK), mtimeMs: quiet });
+      w.offsets.set(`${id}.jsonl`, record);
+    }
+    const other = 'd4d4d4d4-4444-4444-8444-444444444444.jsonl';
+    both(w, other, randomBytes(6 * CHUNK));
+    w.offsets.set(other, record);
+    expect(await prune(deps(w))).toEqual({ removed: 0, bytes: 0 });
+    expect([w.offsets.get(`${OLD}.jsonl`), w.offsets.get(other)]).toEqual([record, record]);
   });
 });

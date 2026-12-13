@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createWriteStream, mkdirSync, renameSync, rmdirSync, rmSync, utimesSync } from 'node:fs';
+import { createReadStream, createWriteStream, lstatSync, mkdirSync, renameSync, rmdirSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -13,7 +13,9 @@ const WRITE_LIMITS: RunLimits = { timeoutMs: 30_000, outputMax: 64 * 1024 };
 const RECEIVE_IDLE_MS = 60_000;
 const COPY_LIMITS: RunLimits = { timeoutMs: 120_000, outputMax: 64 };
 const SWEEP_LIMITS: RunLimits = { timeoutMs: 120_000, outputMax: 4 * 1024 * 1024 };
+const CUT_LIMITS: RunLimits = { timeoutMs: 300_000, outputMax: 4096 };
 const SIZE_RE = /^\d{1,15}$/;
+const TEMP_RE = /^\.metro-[A-Za-z0-9]{6}$/;
 
 const WRITE = [
   'set -e',
@@ -191,4 +193,49 @@ const SWEEP = [
 export async function sweepHome(dir: string, olderMinutes: number, emptyMinutes: number, user = agentUser()): Promise<number> {
   const ran = await shRun(user, SWEEP, [dir, String(olderMinutes), String(emptyMinutes)], SWEEP_LIMITS, 'old files could not be removed as the agent');
   return ran.stdout.toString('utf8').split('\n').filter((line) => line !== '').length;
+}
+
+const CUT = [
+  'set -e',
+  'if [ ! -f "$1" ] || [ -L "$1" ]; then exit 3; fi',
+  'tmp=$(mktemp -- "$1.metro-XXXXXX")',
+  'trap \'rm -f -- "$tmp"\' EXIT',
+  'tail -c +"$(($2 + 1))" -- "$1" > "$tmp"',
+  'size=$(wc -c < "$tmp" | tr -d " ")',
+  '[ "$size" -eq "$3" ]',
+  'chmod 600 "$tmp"',
+  'trap - EXIT',
+  'printf "%s" "$tmp"',
+].join('\n');
+
+const REPLACE = ['set -e', 'if [ ! -f "$1" ] || [ -L "$1" ] || [ ! -f "$2" ] || [ -L "$2" ]; then exit 3; fi', 'mv -f -- "$1" "$2"'].join('\n');
+
+async function cutHere(path: string, from: number, size: number, refusal: string): Promise<string> {
+  if (!lstatSync(path).isFile()) throw new Error(refusal);
+  const temp = `${path}.metro-${String(process.pid)}.cut`;
+  try {
+    await pipeline(createReadStream(path, { start: from }), createWriteStream(temp, { mode: 0o600 }));
+    if (statSync(temp).size !== size) throw new Error(refusal);
+    return temp;
+  } catch (err) {
+    rmSync(temp, { force: true });
+    throw err;
+  }
+}
+
+export async function cutHomeFile(path: string, from: number, size: number, user = agentUser()): Promise<string> {
+  const refusal = 'the end of the file could not be copied as the agent';
+  if (user === null) return cutHere(path, from, size, refusal);
+  const temp = (await shRun(user, CUT, [path, String(from), String(size)], CUT_LIMITS, refusal)).stdout.toString('utf8');
+  if (!temp.startsWith(path) || !TEMP_RE.test(temp.slice(path.length))) throw new Error(refusal);
+  return temp;
+}
+
+export function replaceHomeFile(temp: string, path: string, user = agentUser()): void {
+  if (user !== null) {
+    runAs(user, REPLACE, [temp, path]);
+    return;
+  }
+  if (!lstatSync(temp).isFile() || !lstatSync(path).isFile()) throw new Error('the file could not be replaced');
+  renameSync(temp, path);
 }
