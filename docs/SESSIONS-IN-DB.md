@@ -184,7 +184,7 @@ stay in `apps/api`. Worker transcripts are not read: their results are in the pa
    reach every box while only Tony saves, and one change stops every box if Postgres grows too fast.
    The box's watcher (`apps/daemon/src/sessions/`) lists the agent's project folder as the agent
    every 5 seconds (2 while it sends), compares what changed with the hashes Metro holds and with
-   its own last read, and sends at most 4 MiB a request; the runner's ledger is read the same way
+   its own last read, and sends at most 4 MiB a request (a file Metro refused, for its size for example, is planned again from what Metro holds once it changes, never only from where it was when refused: Emma's 25 GB main session, refused before #577, had sent only its new pieces since); the runner's ledger is read the same way
    and sent when its text changes; a chat's new session goes to `chats.session` when the chat
    starts it.
 4. **The page reads Metro**: Sessions, Transcript, chat tool calls, worker views, export and import,

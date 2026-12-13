@@ -123,7 +123,7 @@ export class SessionMirror {
   private plan(file: ListedFile): void {
     const state = this.files.get(file.path);
     if (state === undefined || state.deleted || (file.size === state.seenSize && file.mtimeMs === state.seenMtime)) return;
-    const before = state.seenSize;
+    const before = lastSeen(state);
     Object.assign(state, { seenSize: file.size, seenMtime: file.mtimeMs, refused: false });
     const count = chunkCount(file.size);
     for (const seq of state.todo) if (seq >= count) state.todo.delete(seq);
@@ -276,6 +276,8 @@ function stateOf(known: KnownFile = NOTHING_KNOWN): FileState {
     local: new Map(),
   };
 }
+
+const lastSeen = (state: FileState): number => (state.refused ? -1 : state.seenSize);
 
 function addRange(state: FileState, from: number, to: number): void {
   for (const seq of range(from, to)) state.todo.add(seq);
