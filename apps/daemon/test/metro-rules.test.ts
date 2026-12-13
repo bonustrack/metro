@@ -211,15 +211,19 @@ describe('the memory section from mcp.metro.box', () => {
 });
 
 describe('the memory routine endpoint and the memory tool', () => {
-  test('lists only memory while mcp.metro.box marks it, forwards it as the routine with no thread, and refuses any other tool', async () => {
+  test('lists memory and sessions while mcp.metro.box marks memory, forwards both as the routine with no thread, and refuses any other tool', async () => {
     await withServer(async () => {
       answer = (method) => (method === 'tools/list' ? { result: { tools: [...mcpServerTools(null), memoryTool()] } } : { result: { content: [{ type: 'text', text: 'Successfully renamed /memories/a.md to /memories/b.md' }] } });
       await refreshConnectorTools(fakeDeps);
       const list = await routine(1, 'tools/list');
-      expect((list.result.tools as { name: string }[]).map((tool) => tool.name)).toEqual(['memory']);
+      expect((list.result.tools as { name: string }[]).map((tool) => tool.name)).toEqual(['memory', 'sessions']);
       const renamed = await routine(2, 'tools/call', { name: 'memory', arguments: { command: 'rename', old_path: '/memories/a.md', new_path: '/memories/b.md' }, _meta: { 'box.metro/thread': 'main' } });
       expect(renamed.result).toEqual({ content: [{ type: 'text', text: 'Successfully renamed /memories/a.md to /memories/b.md' }] });
       expect(seen.at(-1)?.params).toEqual({ name: 'memory', arguments: { command: 'rename', old_path: '/memories/a.md', new_path: '/memories/b.md' }, _meta: { 'box.metro/writer': 'routine' } });
+      answer = (method) => (method === 'tools/list' ? { result: { tools: [...mcpServerTools(null), memoryTool()] } } : { result: { content: [{ type: 'text', text: '1 sessions active' }], structuredContent: { sessions: [{ session: 'b1f0c2d4-1111-4222-8333-444455556666' }] } } });
+      const listed = await routine(7, 'tools/call', { name: 'sessions', arguments: { action: 'list', since: '2026-12-12T00:00:00Z' } });
+      expect(listed.result).toEqual({ content: [{ type: 'text', text: '1 sessions active' }], structuredContent: { sessions: [{ session: 'b1f0c2d4-1111-4222-8333-444455556666' }] } });
+      expect(seen.at(-1)?.params).toEqual({ name: 'sessions', arguments: { action: 'list', since: '2026-12-12T00:00:00Z' }, _meta: { 'box.metro/writer': 'routine' } });
       const before = seen.length;
       expect((await routine(3, 'tools/call', { name: 'send', arguments: { line: 'x', text: 'y' } })).result).toMatchObject({ isError: true, content: [{ text: 'unknown tool: send' }] });
       expect((await routine(4, 'tools/call', { name: 'memory_write', arguments: { path: 'a.md', text: 'x' } })).result).toMatchObject({ isError: true, content: [{ text: OLD_MEMORY_TOOL }] });
@@ -228,6 +232,7 @@ describe('the memory routine endpoint and the memory tool', () => {
       await refreshConnectorTools(fakeDeps);
       expect((await routine(5, 'tools/list')).result).toEqual({ tools: [] });
       expect((await routine(6, 'tools/call', { name: 'memory', arguments: { command: 'view', path: '/memories' } })).result).toMatchObject({ isError: true, content: [{ text: 'unknown tool: memory' }] });
+      expect((await routine(8, 'tools/call', { name: 'sessions', arguments: { action: 'list', since: '2026-12-12T00:00:00Z' } })).result).toMatchObject({ isError: true, content: [{ text: 'unknown tool: sessions' }] });
     });
   });
 

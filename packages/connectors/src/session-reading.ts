@@ -33,7 +33,17 @@ function linesIn(bytes: Buffer, start: number, whole: boolean): { lines: Line[];
   return { lines, first: start + cut };
 }
 
-function entriesOf(lines: Line[]): { start: number; entry: TranscriptEntry }[] {
+export interface PlacedEntry {
+  start: number;
+  entry: TranscriptEntry;
+}
+
+export interface EntriesBefore {
+  found: PlacedEntry[];
+  from: number;
+}
+
+function entriesOf(lines: Line[]): PlacedEntry[] {
   return lines.flatMap((line) => {
     const parsed = parseLines(line.text)[0];
     const entry = parsed === undefined ? null : entryOf(parsed);
@@ -41,9 +51,9 @@ function entriesOf(lines: Line[]): { start: number; entry: TranscriptEntry }[] {
   });
 }
 
-export async function transcriptBefore(chunkAt: ChunkAt, size: number, before: number): Promise<TranscriptSlice> {
+export async function entriesBefore(chunkAt: ChunkAt, size: number, before: number): Promise<EntriesBefore> {
   const end = Math.min(before, size);
-  if (end <= 0) return { entries: [], before: null };
+  if (end <= 0) return { found: [], from: 0 };
   const last = chunkCount(end) - 1;
   const parts: Buffer[] = [];
   for (let first = last; ; first -= 1) {
@@ -51,11 +61,16 @@ export async function transcriptBefore(chunkAt: ChunkAt, size: number, before: n
     const bytes = Buffer.concat(parts).subarray(0, end - first * CHUNK);
     const { lines, first: from } = linesIn(bytes, first * CHUNK, first === 0);
     const found = entriesOf(lines);
-    if (found.length >= TRANSCRIPT_PAGE || first === 0 || last - first + 1 >= WINDOW_CHUNKS) return sliceOf(found, from < end ? from : first * CHUNK);
+    if (found.length >= TRANSCRIPT_PAGE || first === 0 || last - first + 1 >= WINDOW_CHUNKS) return { found, from: from < end ? from : first * CHUNK };
   }
 }
 
-function sliceOf(found: { start: number; entry: TranscriptEntry }[], from: number): TranscriptSlice {
+export async function transcriptBefore(chunkAt: ChunkAt, size: number, before: number): Promise<TranscriptSlice> {
+  const { found, from } = await entriesBefore(chunkAt, size, before);
+  return sliceOf(found, from);
+}
+
+function sliceOf(found: PlacedEntry[], from: number): TranscriptSlice {
   const kept = found.slice(-TRANSCRIPT_PAGE);
   const cursor = found.length > TRANSCRIPT_PAGE ? (kept[0]?.start ?? from) : from;
   return { entries: kept.map((k) => k.entry), before: cursor > 0 ? cursor : null };

@@ -7,14 +7,15 @@ import { chunkCount, sessionIdOf } from '@metro-labs/core/session-paths';
 import { ApiError } from '@metro-labs/http/api-error';
 import { apiFailure, cors, sendJson } from '@metro-labs/http/api-http';
 import type { KeySource } from '@metro-labs/http/user-token';
-import { openSecret } from '@metro-labs/connectors/secrets';
+import { readChunksUpTo, sessionFileAt, type SessionFileRow } from '@metro-labs/connectors/db/session-reads';
+import { tailLines, toolCallIn, transcriptBefore, type ChunkAt } from '@metro-labs/connectors/session-reading';
+import { openChunk, openTitle } from '@metro-labs/connectors/session-seal';
 import { callerOf } from '../server-route.js';
 import type { Database } from '../db/client.js';
 import { chatOf, membersOf } from '../db/chats.js';
 import { canSee } from '../chats/model.js';
-import { agentInOrganization, chunkHashes, dropSession, listedSessions, readChunksUpTo, sessionFileAt, workersOf, type SessionFileRow } from '../db/agent-sessions.js';
-import { notSetUp, openChunk } from './files.js';
-import { tailLines, toolCallIn, transcriptBefore, type ChunkAt } from './reading.js';
+import { agentInOrganization, chunkHashes, dropSession, listedSessions, workersOf } from '../db/agent-sessions.js';
+import { notSetUp } from './files.js';
 
 const ID = '([A-Za-z0-9_-]{11})';
 const SESSION = '([A-Za-z0-9-]{8,64})';
@@ -89,7 +90,7 @@ async function listSessions(deps: SessionPagesDeps, caller: Caller, rawAgent: st
   const sessions = rows.map((row) => ({
     id: row.session,
     kind: row.kind,
-    title: row.title === null || key === null ? 'Untitled session' : String(openSecret(key, agent, `${row.id}/title`, row.title, 'session')),
+    title: row.title === null || key === null ? 'Untitled session' : openTitle(key, agent, row.id, row.title),
     startedAt: iso(row.startedAt),
     lastAt: iso(row.lastAt ?? row.updatedAt),
     bytes: row.size,

@@ -5,10 +5,13 @@ const CALL_MS = 120_000;
 export const KEY_VAR = 'METRO_MEMORY_KEY';
 export const MEMORY_TOOL = 'memory';
 export const MEMORY_TOOL_NAME = `mcp__metro__${MEMORY_TOOL}`;
+export const SESSIONS_TOOL = 'sessions';
+export const SESSIONS_TOOL_NAME = `mcp__metro__${SESSIONS_TOOL}`;
 
 export interface Called {
   ok: boolean;
   text: string;
+  structured?: Record<string, unknown>;
 }
 
 export type MemoryCall = (tool: string, args: Record<string, unknown>) => Promise<Called>;
@@ -61,7 +64,8 @@ export function memoryCaller(base: string, key: string): MemoryCall {
       const { ok, status, body } = await routineRpc(base, key, id, 'tools/call', { name: tool, arguments: args }, CALL_MS);
       const result = record(body.result);
       if (!ok || body.error !== undefined) return { ok: false, text: `Metro answered ${String(status)}` };
-      return { ok: result.isError !== true, text: textOf(result) };
+      const structured = result.structuredContent;
+      return { ok: result.isError !== true, text: textOf(result), ...(typeof structured === 'object' && structured !== null ? { structured: record(structured) } : {}) };
     } catch (err) {
       return { ok: false, text: err instanceof Error ? err.message : String(err) };
     }
@@ -78,12 +82,10 @@ export function routineArgs(prompt: string, base: string, appended: string | nul
     '--permission-mode',
     'dontAsk',
     '--tools',
-    'Read,Glob,Grep',
+    '',
     '--allowedTools',
-    'Read',
-    'Glob',
-    'Grep',
     MEMORY_TOOL_NAME,
+    SESSIONS_TOOL_NAME,
     '--mcp-config',
     routineMcpConfig(base),
     '--strict-mcp-config',

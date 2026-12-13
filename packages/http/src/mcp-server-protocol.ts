@@ -31,6 +31,7 @@ export const MEMORY_TOOL_SIGNAL = 'tool';
 export const MEMORY_TOOL = 'memory';
 export const MEMORY_METHOD = 'metro/memory';
 export const MEMORY_WRITER_META = 'box.metro/writer';
+export const SESSIONS_TOOL = 'sessions';
 export const MCP_CHAT_META = 'box.metro/chat';
 export const MCP_APPROVALS_META = 'box.metro/approvals';
 export const CHAT_ASKERS_MAX = 20;

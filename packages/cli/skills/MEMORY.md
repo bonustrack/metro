@@ -82,10 +82,10 @@ Related: [[slug]], [[slug]]
 
 ## The daily routine
 
-The scheduled run has no chat tools, no shell, no network and no subagents. It reads the transcripts as files (Read, Glob, Grep), and it reads and changes memory only with the `memory` tool. Keep it short: find notes with `search`, view parts of long notes with `view_range` and never whole large ones, and touch only the notes that change.
+The scheduled run has no chat tools, no shell, no network and no subagents. It reads the conversations since the last run the way its prompt says, and it reads and changes memory only with the `memory` tool. Keep it short: find notes with `search`, view parts of long notes with `view_range` and never whole large ones, and touch only the notes that change.
 
 1. View `/memories/MEMORY.md`, and `/memories/README.md` if there is one, to see what already exists.
-2. Read what happened since the last run. That is the Claude Code transcripts the prompt lists: `.jsonl` files, one JSON object per line. Grep them for the owner's messages, inbound channel messages and your own replies and results. Skip tool noise.
+2. Read what happened since the last run: the conversations the prompt lists, read the way it says. Look for the owner's messages, inbound channel messages and your own replies and results. Skip tool noise.
 3. File what lasts:
    - New people and organizations get a note. Known ones get a dated bullet.
    - Facts, preferences and decisions go into `knowledge/`.

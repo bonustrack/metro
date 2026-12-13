@@ -145,8 +145,28 @@ organization's server, and the tables move with the organization's data.
 
 ### The memory routine
 
-`metro memory` reads the week's changed sessions from Metro through the daemon (a local route that
-fetches them signed), not from the project folder, since the folder holds only what runs.
+`metro memory` reads the sessions from Metro, never from the box's folder (Less, 2026-12-13: "Can
+the routine read session from the db?", then "We should never have session in servers"). It has no
+file tool at all (`--tools ""`), only `memory` and `sessions`, both through the daemon's
+`/mcp/memory`, which marks every call `box.metro/writer: routine`. mcp.metro.box serves `sessions`
+only to a box's own token and only for such a call (`apps/mcp/src/sessions.ts`), and lists it
+nowhere, so no daemon forwards it to the agent's own session (a person in one chat could otherwise
+ask the agent to read another person's chat):
+
+- `list {since}`: the top sessions (main, chat, other) whose last activity
+  (`coalesce(last_at, updated_at)`) is at or after `since`, most recent first, 200 at most, with
+  kind, title, times and size. The CLI asks it before anything else and skips without tokens when
+  nothing was active or Metro cannot answer; the prompt names each session by id, kind, last
+  activity and size, never by title.
+- `read {session, before?}`: the transcript newest first by byte offset, as on the page
+  (`entriesBefore` in `@metro-labs/connectors/session-reading`), 50 entries or 50,000 characters a
+  page, each entry cut at 4,000 characters, tool inputs at 300 and results at 600; the answer ends
+  with the `before` of the older messages. A part whose chunks are not all in Metro yet answers an
+  error, never misplaced bytes.
+
+The reading code (the session tables, the reads, the sealing of chunks and titles, the transcript
+reader) lives in `@metro-labs/connectors` so api.metro.box and mcp.metro.box share one copy; writes
+stay in `apps/api`. Worker transcripts are not read: their results are in the parent's.
 
 ## Steps
 

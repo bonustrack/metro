@@ -7,7 +7,8 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { SKILL_TOOL, skillUseMeta } from '@metro-labs/core/skill-use';
 import { ApiError } from '@metro-labs/http/api-error';
 import { readBodyBytes } from '@metro-labs/http/api-http';
-import { MEMORY_TOOL } from '@metro-labs/http/mcp-server-protocol';
+import { MEMORY_TOOL, SESSIONS_TOOL } from '@metro-labs/http/mcp-server-protocol';
+import { sessionsTool } from '@metro-labs/http/mcp-server-tools';
 import { agentMemory } from '../agent-memory/agent-memory.js';
 import { callConnectorTool, errorResult, forwardedTool, type ConnectorResult } from '../mcp-server/connector-tools.js';
 import { servedMemory } from '../mcp-server/rules.js';
@@ -29,11 +30,13 @@ const ROUTINE_USE = skillUseMeta({ thread: null, by: 'model' });
 const textOf = (result: ConnectorResult): string =>
   result.content.flatMap((block) => (isRecord(block) && block.type === 'text' && typeof block.text === 'string' ? [block.text] : [])).join('\n\n');
 
-const answered = (result: ConnectorResult): CallToolResult => ({ content: [{ type: 'text', text: textOf(result) }], ...(result.isError === true ? { isError: true } : {}) });
+const structuredOf = (result: ConnectorResult): { structuredContent?: Record<string, unknown> } => (isRecord(result.structuredContent) ? { structuredContent: result.structuredContent } : {});
+
+const answered = (result: ConnectorResult): CallToolResult => ({ content: [{ type: 'text', text: textOf(result) }], ...structuredOf(result), ...(result.isError === true ? { isError: true } : {}) });
 
 function routineCall(name: string, args: Record<string, unknown>): Promise<ConnectorResult> {
   if (name === SKILL_TOOL) return callConnectorTool(SKILL_TOOL, args, {}, ROUTINE_USE);
-  if (name === MEMORY_TOOL && forwardedTool(MEMORY_TOOL) !== undefined) return forwardCall(MEMORY_TOOL, args, { thread: null, routine: true });
+  if ((name === MEMORY_TOOL || name === SESSIONS_TOOL) && forwardedTool(MEMORY_TOOL) !== undefined) return forwardCall(name, args, { thread: null, routine: true });
   return Promise.resolve(errorResult(OLD_MEMORY_TOOLS.has(name) ? OLD_MEMORY_TOOL : `unknown tool: ${name}`));
 }
 
@@ -41,7 +44,7 @@ function routineServer(): Server {
   const server = new Server({ name: 'metro', version: '0.1.0' }, { capabilities: { tools: {} } });
   server.setRequestHandler(ListToolsRequestSchema, () => {
     const memory = forwardedTool(MEMORY_TOOL);
-    return { tools: memory === undefined ? [] : [memory] };
+    return { tools: memory === undefined ? [] : [memory, sessionsTool()] };
   });
   server.setRequestHandler(CallToolRequestSchema, async (request): Promise<CallToolResult> => answered(await routineCall(request.params.name, request.params.arguments ?? {})));
   return server;

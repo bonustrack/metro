@@ -8,7 +8,7 @@ export * from '@metro-labs/connectors/db/skill-schema';
 export * from '@metro-labs/connectors/db/memory-schema';
 export * from '@metro-labs/connectors/db/role-schema';
 export * from '@metro-labs/connectors/db/member-schema';
-export * from './session-schema.js';
+export * from '@metro-labs/connectors/db/session-schema';
 
 export const awsConnections = pgTable(
   'aws_connections',

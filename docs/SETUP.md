@@ -106,17 +106,18 @@ only, served by mcp.metro.box like `stage`.
 
 Twice a day, at 00:00 and 12:00, the agent's crontab runs `~/.metro/bin/memory-routine`, a
 launcher the daemon writes, which runs `metro memory`. The job is always named `memory-routine`.
-That command checks the Claude Code transcripts. When none changed since its
-last successful run, it stops and uses no tokens. It also stops while Metro has not set up the
-agent's memory. Otherwise it loads Metro's `memory` skill with the `skill` tool through the daemon (a failed load
+That command stops while Metro has not set up the agent's memory, then asks Metro for the
+sessions active since its last successful run (the `sessions` tool). When there are none, or Metro
+cannot answer, it stops and uses no tokens. Otherwise it loads Metro's `memory` skill with the `skill` tool through the daemon (a failed load
 skips the run with the reason), then runs Claude Code once, headless (`claude -p`, the Claude Code
 bundled with the Agent SDK, Claude Code's own skills off), on the box's model route, with the box's
 system prompt and the skill in its prompt. Claude Code follows the skill and files the day into memory, then
 writes or adds to the daily note and, when it is missing, last week's weekly note. That run's only
-MCP server is the daemon's `/mcp/memory`, with the four memory tools and nothing else, and it runs
+MCP server is the daemon's `/mcp/memory`, with the `memory` and `sessions` tools and nothing else, and it runs
 with `METRO_SESSION=memory`, so metro's hooks stand aside and it never takes
 the chat session's place. It saves no transcript.
-Its other tools are Read, Glob and Grep (`--permission-mode dontAsk`): no shell, no network, no
+It reads the sessions from Metro with `sessions`, never from disk: it has no built-in tool at all
+(`--tools ""`, `--permission-mode dontAsk`), so no file access, no shell, no network, no
 subagents. After a good run, the routine moves the workstream notes marked `completed`, `parked`
 or `abandoned` to `workstreams/completed/` and fixes their lines in `MEMORY.md`, through the
 memory tools. It reads at most the last two

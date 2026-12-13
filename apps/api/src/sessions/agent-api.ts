@@ -19,12 +19,12 @@ import {
   ledgerOf,
   putChunk,
   readChunks,
-  sessionFileAt,
-  sessionFilesAt,
   sessionFilesOf,
   type FileChange,
-  type SessionFileRow,
 } from '../db/agent-sessions.js';
+import { sessionFileAt, sessionFilesAt, type SessionFileRow } from '@metro-labs/connectors/db/session-reads';
+import { openChunk, sealChunk, sealTitle } from '@metro-labs/connectors/session-seal';
+import { firstTimeIn, lastTimeIn } from '@metro-labs/connectors/session-reading';
 import {
   AGENT_BYTES_MAX,
   AGENT_FILES_MAX,
@@ -32,17 +32,13 @@ import {
   fileSaveOf,
   ledgerOfBody,
   notSetUp,
-  openChunk,
   openLedger,
   pathsOf,
   readRangeOf,
-  sealChunk,
   sealLedger,
-  sealTitle,
   sha256Of,
   type FileSave,
 } from './files.js';
-import { firstTimeIn, lastTimeIn } from './reading.js';
 import { SESSION_CHUNK_BYTES as CHUNK_BYTES, chunkCount, sessionIdOf } from '@metro-labs/core/session-paths';
 
 const BODY_MAX = 6 * 1024 * 1024;
