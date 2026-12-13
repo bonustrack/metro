@@ -231,7 +231,7 @@ async function main(): Promise<void> {
   });
   watchConnectorEvents({ owner: localOwner, take: connectorEventTaker(emit, liveEvents, soleAgent) });
   watchConnectorTools();
-  startSessionSaving({ ...sessionPlaces, chatOf: (session) => chatSessions.chatOf(session) });
+  startSessionSaving({ ...sessionPlaces, chatOf: (session) => chatSessions.chatOf(session), liveSessions: () => chatTurns.liveChats().flatMap((chat) => chatSessions.of(chat) ?? []) });
   startCloudWatchPublisher();
   announceLocalEndpoint();
   tunnel?.start();

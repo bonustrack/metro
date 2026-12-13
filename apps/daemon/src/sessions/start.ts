@@ -1,12 +1,13 @@
 import { join } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
 import { existsSync, listTree, readFileSync, readRange } from '../agent-user/agent-fs.js';
-import { receiveHomeFile, writeHomeText } from '../agent-user/home-fs.js';
+import { receiveHomeFile, removeEmptyHomeDirs, removeHomeFiles, writeHomeText } from '../agent-user/home-fs.js';
 import type { AgentKey } from '../connectors/agent-key.js';
 import { agentKeyMissing, MetroApiRefusal, type MetroApi } from '../connectors/metro-api.js';
 import { promptTitle } from '@metro-labs/core/transcript';
 import { fileChunks, knownFiles, readLedger, saveFiles, saveLedger, sessionFiles } from './client.js';
 import type { StageDeps } from './stage.js';
+import { prune, type PruneDeps } from './prune.js';
 import { LedgerWatch } from './ledger.js';
 import { SessionMirror, type ListedFile, type TopKind } from './mirror.js';
 
@@ -14,6 +15,7 @@ const TREE_DEPTH = 3;
 const BUSY_MS = 2_000;
 const IDLE_MS = 5_000;
 const OFF_MS = 15 * 60_000;
+const PRUNE_EVERY_MS = 5 * 60_000;
 const UNENROLLED_MS = 5 * 60_000;
 const FAILURE_FIRST_MS = 10_000;
 const FAILURE_LONGEST_MS = 5 * 60_000;
@@ -24,6 +26,7 @@ export interface SessionSavingDeps {
   root: () => string;
   ledgerPath: () => string;
   chatOf: (session: string) => string | null;
+  liveSessions: () => string[];
 }
 
 class NoKey extends Error {}
@@ -53,6 +56,8 @@ export class SessionSaving {
   private off = false;
   private readonly ledger: LedgerWatch;
   private readonly mirror: SessionMirror;
+  private readonly pruning: PruneDeps;
+  private prunedAt = 0;
 
   constructor(private readonly deps: SessionSavingDeps) {
     this.ledger = new LedgerWatch(deps.ledgerPath);
@@ -64,6 +69,20 @@ export class SessionSaving {
       kindOf: (session) => kindOf(session, this.ledger.mainSession(), deps.chatOf),
       titleOf: (head) => promptTitle(head.toString('utf8')),
     });
+    this.pruning = {
+      root: deps.root,
+      list: () => listProject(deps.root()),
+      known: (paths) => knownFiles(deps.api, this.key(), paths),
+      read: (path, start, length) => readRange(join(deps.root(), path), start, length),
+      remove: (paths) => {
+        removeHomeFiles(paths);
+      },
+      removeEmptyDirs: (dirs) => {
+        removeEmptyHomeDirs(dirs);
+      },
+      inUse: () => new Set([this.ledger.mainSession(), ...deps.liveSessions()].filter((id): id is string => id !== null)),
+      now: () => Date.now(),
+    };
   }
 
   start(): void {
@@ -103,7 +122,16 @@ export class SessionSaving {
     this.off = false;
     this.failures = 0;
     if (done.files > 0 || done.refused > 0) log.info({ files: done.files, chunks: done.chunks, bytes: done.bytes, refused: done.refused }, 'sessions: session files saved to Metro');
-    return done.files > 0 ? BUSY_MS : IDLE_MS;
+    if (done.files > 0) return BUSY_MS;
+    await this.pruneNow();
+    return IDLE_MS;
+  }
+
+  private async pruneNow(): Promise<void> {
+    if (Date.now() - this.prunedAt < PRUNE_EVERY_MS || this.ledger.mainSession() === null) return;
+    this.prunedAt = Date.now();
+    const pruned = await prune(this.pruning);
+    if (pruned.removed > 0) log.info({ ...pruned }, 'sessions: files Metro holds byte for byte were removed from this server');
   }
 
   private afterFailure(err: unknown): number {

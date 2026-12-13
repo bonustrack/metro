@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createWriteStream, mkdirSync, renameSync, rmSync, utimesSync } from 'node:fs';
+import { createWriteStream, mkdirSync, renameSync, rmdirSync, rmSync, utimesSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -59,6 +59,21 @@ export function removeHomeFiles(paths: readonly string[], user = agentUser()): v
     return;
   }
   for (const path of paths) rmSync(path, { force: true });
+}
+
+export function removeEmptyHomeDirs(dirs: readonly string[], user = agentUser()): void {
+  if (dirs.length === 0) return;
+  if (user !== null) {
+    runAs(user, 'for d in "$@"; do rmdir -- "$d" 2>/dev/null || true; done', [...dirs]);
+    return;
+  }
+  for (const dir of dirs) {
+    try {
+      rmdirSync(dir);
+    } catch {
+      continue;
+    }
+  }
 }
 
 export function moveHome(from: string, to: string, user = agentUser()): void {
