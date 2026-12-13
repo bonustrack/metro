@@ -10,8 +10,8 @@ import { SESSION_CHUNK_BYTES as CHUNK_BYTES, chunkCount, sessionPath, type Sessi
 export const READ_CHUNKS_MAX = 16;
 export const FILES_PER_SAVE_MAX = 64;
 export const PATHS_PER_ASK_MAX = 256;
-export const FILE_BYTES_MAX = 4 * 1024 * 1024 * 1024;
-export const AGENT_BYTES_MAX = 16 * 1024 * 1024 * 1024;
+export const FILE_BYTES_MAX = 32 * 1024 * 1024 * 1024;
+export const AGENT_BYTES_MAX = 64 * 1024 * 1024 * 1024;
 export const AGENT_FILES_MAX = 50_000;
 export const LEDGER_BYTES_MAX = 512 * 1024;
 const TITLE_MAX = 200;
@@ -91,7 +91,7 @@ export function fileSaveOf(raw: unknown): FileSave {
   const input = isRecord(raw) ? raw : {};
   const at = sessionPath(input.path);
   if (at === null) throw new ApiError('path is not a session file', 400);
-  if (!isCount(input.size, FILE_BYTES_MAX)) throw new ApiError('size must be a whole number of bytes, 4 GiB at most', 400);
+  if (!isCount(input.size, FILE_BYTES_MAX)) throw new ApiError('size must be a whole number of bytes, 32 GiB at most', 400);
   const kind = topKindOf(input.kind, at);
   const compactAt = isCount(input.compactAt, input.size - 1) && at.kind === 'top' ? input.compactAt : null;
   return { at, kind, chat: chatFieldOf(input.chat, kind), size: input.size, compactAt, title: at.kind === 'top' ? titleOf(input.title) : undefined, chunks: chunksOf(input.chunks, input.size) };
