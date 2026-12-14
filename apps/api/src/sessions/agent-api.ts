@@ -213,7 +213,12 @@ async function askedRows(db: Database, identity: AgentKeyRow, body: unknown): Pr
 async function fileHashes(deps: AgentSessionsDeps, identity: AgentKeyRow, body: unknown): Promise<{ files: Record<string, unknown>[] }> {
   const db = deps.db();
   const rows = await askedRows(db, identity, body);
-  const hashes = await chunkHashes(db, rows.filter((row) => row.deletedAt === null).map((row) => row.id));
+  const hashes = new Map<string, [number, string][]>();
+  for (const hash of await chunkHashes(db, rows.filter((row) => row.deletedAt === null).map((row) => row.id))) {
+    const list = hashes.get(hash.session) ?? [];
+    list.push([hash.seq, hash.sha256]);
+    hashes.set(hash.session, list);
+  }
   return {
     files: rows.map((row) => ({
       path: row.path,
@@ -222,7 +227,7 @@ async function fileHashes(deps: AgentSessionsDeps, identity: AgentKeyRow, body: 
       size: row.size,
       compactAt: row.compactAt,
       deleted: row.deletedAt !== null,
-      chunks: hashes.filter((hash) => hash.session === row.id).map((hash) => [hash.seq, hash.sha256]),
+      chunks: hashes.get(row.id) ?? [],
     })),
   };
 }

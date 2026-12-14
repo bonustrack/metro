@@ -14,7 +14,7 @@ import { callerOf } from '../server-route.js';
 import type { Database } from '../db/client.js';
 import { chatOf, membersOf, type ChatRow } from '../db/chats.js';
 import { canSee } from '../chats/model.js';
-import { agentInOrganization, chatSessionOf, chunkHashes, dropSession, listedSessions, workersOf } from '../db/agent-sessions.js';
+import { agentInOrganization, chatSessionOf, dropSession, listedSessions, storedChunks, workersOf } from '../db/agent-sessions.js';
 import { notSetUp } from './files.js';
 
 const ID = '([A-Za-z0-9_-]{11})';
@@ -162,7 +162,7 @@ async function streamRaw(req: IncomingMessage, res: ServerResponse, deps: Sessio
   if (!caller.admin) throw adminsOnly();
   const o = await opened(deps, caller, agent, session);
   const count = chunkCount(o.row.size);
-  if ((await chunkHashes(o.db, [o.row.id])).length !== count) throw new ApiError('This session is still being saved to Metro. Try again in a few minutes.', 409);
+  if ((await storedChunks(o.db, o.row.id)).count !== count) throw new ApiError('This session is still being saved to Metro. Try again in a few minutes.', 409);
   res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...cors(req) });
   const read = chunksOf(o);
   for (let from = 0; from < count; from += RAW_BATCH) {

@@ -1,7 +1,7 @@
 import { SESSION_CHUNK_BYTES as CHUNK_BYTES } from '@metro-labs/core/session-paths';
 import { sealChunk } from '@metro-labs/connectors/session-seal';
 import type { Database } from '../db/client.js';
-import { chunkHashes, putChunk } from '../db/agent-sessions.js';
+import { heldHashes, putChunk } from '../db/agent-sessions.js';
 import { sha256Of, type SentChunk } from './files.js';
 
 export interface ChunkPlace {
@@ -12,7 +12,7 @@ export interface ChunkPlace {
 }
 
 export async function putChunks(tx: Database, place: ChunkPlace, chunks: readonly SentChunk[]): Promise<number> {
-  const kept = new Map((await chunkHashes(tx, [place.row])).map((hash) => [hash.seq, hash.sha256]));
+  const kept = await heldHashes(tx, place.row, chunks.map((chunk) => chunk.seq));
   let written = 0;
   for (const chunk of chunks) {
     const sha256 = sha256Of(chunk.data);
