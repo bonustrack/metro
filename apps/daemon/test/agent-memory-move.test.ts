@@ -41,7 +41,6 @@ describe('a new box gets its memory on Metro', () => {
     expect(memory.moved()).toBe(true);
     expect(told).toBe(1);
     expect(record(b)).toMatchObject({ version: 1, moved: true, folder: null });
-    expect(memory.project()).toBe(b.project);
     expect(memory.oldFolder()).toBeNull();
     await memory.care();
     expect(api.imports()).toHaveLength(1);

@@ -334,7 +334,8 @@ the memory on the box went:
 
 - **The box's memory routes**: `GET /api/claude/memory`, `GET`, `PUT`, `DELETE /api/claude/memory/<note>`
   (404 for a read, 405 for a write now) and the `hasMemory` flag of `GET /api/claude/projects`.
-  `memoryMoved` stays on the agent's home project, for the restore of an older `.metro` file.
+  `memoryMoved` stays on the agent's home project, for the restore of an older `.metro` file (until
+  2026-12-14, when `GET /api/claude/projects` went too: step 6, part C of `docs/SESSIONS-IN-DB.md`).
 - **The move of the old auto-memory folder**: `agent-memory/old-folder.ts`, `routine-lock.ts`, most of
   `move.ts`, the session switch (`claude/session-switch.ts`, `switchStep`, the owed start) and the session
   hold (`claude/session-hold.ts`, `MEMORY_MOVING`, the chat 503 `CHAT_HELD`), and the agent-side reader

@@ -799,7 +799,8 @@ in one reply; that batching is gone for boxes with the live session.
   an id, every 3 s while it works and once more when it ends, whether the box is up or not; a 404
   reads as no steps yet (the box saves a working session every 2 s), and then, as when nothing comes,
   it shows the worker's progress and its result from the reply; any other failed read says so under
-  it. The box's `POST /api/chat/workers/<worker id>` with a chat ticket is no longer called. The worker's report becomes its own text (`SubagentHandback` is not a step), and
+  it. The box's `POST /api/chat/workers/<worker id>` with a chat ticket is gone (part C2): it answers
+  404 like any unknown route, and the box reads no worker file for the page. The worker's report becomes its own text (`SubagentHandback` is not a step), and
   Markdown on the worker page never loads an image, as in replies. A worker row in a reply opens that
   page too; a worker's own nested workers stay plain rows.
 - A connector call (`tool_call`) shows the connector's logo and name (the client's `connectorOfKey`
