@@ -68,8 +68,8 @@ PlanetScale Postgres, Frankfurt (eu-central-1)
 
 - **Size**: today's agents use about 1 GB of RAM each (2 vCPU each; Emma has 15 GB and 4 vCPU, and
   uses about 2), plus 6 to 50 GB of disk each and 268 GB for Emma. With 3 GB per sandbox (6 for
-  Emma) and 6 GB for the services, 64 GB leaves room for peaks. Recommended `a16_ram64` with a
-  600 GB perf1 volume and one IPv4: about EUR 110 a month now, 228 from 2027. Today Fly and the
+  Emma) and 6 GB for the services, 64 GB leaves room for peaks. `a16_ram64` with a 600 GB perf1
+  volume and one IPv4: about EUR 110 a month now, 228 from 2027. Today Fly and the
   EC2 servers cost roughly USD 400 a month (an estimate from list prices). Resizing restarts every
   agent, so start with room.
 - **Ingress for the services**: Caddy on 443 routes by host name. api and mcp keep their DNS
@@ -91,32 +91,49 @@ PlanetScale Postgres, Frankfurt (eu-central-1)
 | `release_command` runs migrations | `deploy.sh` runs `db:migrate` in a one-off container first; a failure stops the deploy and the old containers keep serving |
 | Health checks and restarts | Docker health checks, `restart: always`, Caddy drops a failing container |
 | Fly secrets | One root-only env file per service on the server |
-| Fly OIDC token for AWS (`fly-oidc.ts`, `metro-identity.yaml`) | Needed only while agents remain on AWS (launch, resize, delete, CloudWatch charts): an IAM Roles Anywhere certificate, or an access key for that window. Both go with the last EC2 server |
+| Fly OIDC token for AWS (`fly-oidc.ts`, `metro-identity.yaml`) | Needed only while agents remain on AWS (launch, resize, delete, CloudWatch charts, connected accounts): a temporary access key that may only take on the `metro-api` role, deleted with the last EC2 server |
 | `FLY_MACHINE_ID` in the gateway | The container's host name |
 | `fly logs` | `docker logs` and journald on the server |
 
 ## The agent sandbox
 
-One image, built from what `apps/api/src/aws/user-data.ts` installs on an EC2 server today:
-Node 22, Bun 1.4, Tailscale, tmux, cron, sudo, git, Python, ffmpeg, the three users (root, metro,
-agent), the sudo rules and the root helper. No systemd: a small starter runs tailscaled
-(`--tun=userspace-networking`), cron, and `metro serve` as metro, and restarts `metro serve` when
-it exits (75 respawns, 76 parks, as today).
+Tested on 2026-12-14 with gVisor `release-20261207.4` on its systrap platform, nested in Docker
+Desktop on a Mac (no KVM). Node 22, Bun 1.4, tmux, git, Python, ffmpeg, cron and inotify work as
+they are. The rest needed these choices:
 
-What changes in the daemon is small and tolerant already, to check in the test:
-- `metro service install` and `systemctl` calls (`metro-user/install.ts`, `tailscale-guard.ts`)
-  are not used in a sandbox.
-- The memory scope of the Claude session (`session-scopes.ts`, `systemd-run`) gives way to the
-  sandbox's own limit.
-- CloudWatch sends nothing off EC2, so the Server page has no charts for a moved agent until host
-  metrics replace them.
+- **systemd runs as the sandbox's first process**, so `metro service install`, the root helper, its
+  units and the agent's timers work unchanged. It needs runsc's `--in-sandbox-cgroup=v2` (with the
+  default every unit fails with `status=219/CGROUP`) and `systemd-sysctl` masked.
+- **sudo needs `--allow-suid`**; without it sudo refuses (`effective uid is not 0`).
+- **Tailscale runs with `--tun=userspace-networking`**: gVisor refuses the TUN flag Tailscale asks
+  for (`IFF_VNET_HDR`). The daemon's hardening only adds a line to `/etc/default/tailscaled`, so the
+  setting stays. Funnel in this mode, with a real login, is checked in step 3.
+- **iptables-legacy with `--net-raw`** for the guard that keeps the agent away from the metadata
+  service (iptables-nft fails inside gVisor). The host also drops the sandboxes' traffic to
+  `169.254.169.254`, since OpenStack serves its metadata there too.
+- **Memory is capped from outside**, on the whole sandbox (memory and swap set to the same value):
+  a limit set inside, like the Claude session's `MemoryMax`, is recorded but not enforced. So when
+  an agent runs out of memory, its whole sandbox restarts, not only Claude's session.
+- **About 75 MB** of memory for an idle sandbox running systemd.
+
+One image, built from what `apps/api/src/aws/user-data.ts` installs on an EC2 server today (Node
+22, Bun, Tailscale, tmux, cron, sudo, git, Python, ffmpeg, the users `metro` and `agent`), plus
+systemd. Each agent is one container of it with runsc's flags above, and its state in folders on
+the data volume mounted at `/var/lib/metro`, `/home/agent`, `/var/lib/tailscale`,
+`/var/spool/cron` and `/etc/systemd/system`. A container made again from a newer image runs
+`metro service install` once at boot, which writes the helper and the sudo rules again.
+
+CloudWatch sends nothing off EC2, so the Server page has no charts for a moved agent until host
+metrics replace them. The image itself is built and booted in step 3: the Mac's Docker disk was
+too small to build it on 2026-12-14.
 
 ## Steps
 
 1. **Less orders the server**: finish the Infomaniak Public Cloud order (it stopped at phone
    verification on 2026-12-12), ask for quota level 2, then make the VM, volume and IPv4 with the
    commands I write (OpenStack CLI on his Mac). Nothing is bought before he does it.
-2. **Set up the server**: Docker, gVisor, Caddy, Tailscale, firewall.
+2. **Set up the server**: Docker, gVisor, Caddy, Tailscale, firewall
+   (`deploy/infomaniak/README.md`).
 3. **Test gVisor with a new test agent**, never a live one: the daemon starts, Claude Code runs a
    turn with workers, the Funnel address answers from outside, the terminal, an upload, a
    Telegram bot channel, the memory routine from cron, ffmpeg. Go or no-go for the agents.
@@ -138,15 +155,17 @@ What changes in the daemon is small and tolerant already, to check in the test:
 
 - **One server**: if it fails, every agent and every service stops. Infomaniak live-migrates VMs;
   the volume snapshot and the image rebuild a server in about an hour.
-- **gVisor unknowns** (Bun, tmux, Tailscale Funnel in userspace): step 3 tests them before any
-  live agent moves.
+- **gVisor unknowns**: Bun, tmux, systemd and sudo work (see The agent sandbox); Tailscale
+  Funnel in userspace mode with a real login is checked in step 3 before any live agent moves.
 - **2027 prices** triple the server above 8 GB; still below today's bill.
 - **21 ms per query** from Geneva: a request with many queries in a row stays slower than in
   `iad` before 2026-12-14; batching the queries of a session save is a later fix.
 
-## Open decisions
+## Decided after review (Less, 2026-12-14)
 
-- Server size: 64 GB (recommended) or 32 GB.
-- After the move, what metro.box offers instead of Launch on AWS and connected AWS accounts:
-  agents launched as sandboxes on the Infomaniak server (recommended), or keep AWS for customers
-  who want their own account.
+- **Server size: `a16_ram64`** (16 vCPU, 64 GB) with a 600 GB perf1 volume.
+- **New agents are sandboxes on the Infomaniak server.** Launch on AWS, its CloudWatch charts and
+  connected AWS accounts go once the last agent has left AWS.
+- **AWS access off Fly: a temporary access key** on the server, allowed only to take on Metro's
+  existing AWS role (`metro-api`), which keeps reaching connected accounts as today. Less makes it;
+  it is deleted with the last EC2 server.
