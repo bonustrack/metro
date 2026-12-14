@@ -1,7 +1,7 @@
 import { isClaudeToken } from '@metro-labs/core/claude-token';
 import { filled, isRecord, str } from '../read.js';
 import { daemonBase } from '../auth/daemon.js';
-import { call, callRaw, HttpError } from './client.js';
+import { call, callRaw } from './client.js';
 
 export interface ClaudeProject {
   id: string;
@@ -30,12 +30,6 @@ export interface TranscriptEntry {
   at: string | null;
   role: 'user' | 'assistant';
   blocks: Block[];
-}
-
-export interface TranscriptPage {
-  entries: TranscriptEntry[];
-  total: number;
-  next: number | null;
 }
 
 const base = (): string => `${daemonBase()}/api/claude`;
@@ -98,31 +92,6 @@ export async function fetchMemoryProject(): Promise<string | null> {
   return filled(body.memoryProject) ?? list(body.projects, toProject).find((project) => project.memoryMoved)?.id ?? null;
 }
 
-export async function fetchClaudeSessions(project: string): Promise<ClaudeSession[]> {
-  const body = await call({ base: base(), path: `/sessions?project=${encodeURIComponent(project)}`, method: 'GET' });
-  if (!isRecord(body)) throw unexpected();
-  return list(body.sessions, toSession);
-}
-
-export async function fetchTranscript(
-  project: string,
-  id: string,
-  offset: number,
-  limit: number,
-): Promise<TranscriptPage> {
-  const body = await call({
-    base: base(),
-    path: `/sessions/${id}?project=${encodeURIComponent(project)}&offset=${String(offset)}&limit=${String(limit)}`,
-    method: 'GET',
-  });
-  if (!isRecord(body)) throw unexpected();
-  return {
-    entries: list(body.entries, toEntry),
-    total: num(body.total),
-    next: typeof body.next === 'number' ? body.next : null,
-  };
-}
-
 export interface ToolCall {
   name: string;
   input: string;
@@ -144,23 +113,6 @@ export function toToolCall(v: unknown): ToolCall | null {
   };
 }
 
-const UPDATE_FOR_CALLS = 'Update Metro on this box to see tool calls here.';
-
-export async function fetchToolCall(session: string, toolUse: string): Promise<ToolCall | null> {
-  const body = await call({ base: base(), path: `/sessions/${encodeURIComponent(session)}?tool=${encodeURIComponent(toolUse)}`, method: 'GET' }).catch((err: unknown) => {
-    throw err instanceof HttpError && err.status === 400 && err.message.includes('project is required') ? new Error(UPDATE_FOR_CALLS) : err;
-  });
-  if (!isRecord(body) || !('call' in body)) throw new Error(UPDATE_FOR_CALLS);
-  return toToolCall(body.call);
-}
-
-export async function fetchSessionFile(project: string, id: string): Promise<string> {
-  const res = await callRaw({ base: base(), path: `/sessions/${id}?project=${encodeURIComponent(project)}&raw=1`, method: 'GET' });
-  if (!(res.headers.get('content-type') ?? '').includes('text/plain'))
-    throw new Error('Update Metro on this box from the Server page to open session files.');
-  return res.text();
-}
-
 export async function saveSessionFile(project: string, id: string, text: string): Promise<void> {
   await callRaw({
     base: base(),
@@ -168,14 +120,6 @@ export async function saveSessionFile(project: string, id: string, text: string)
     method: 'PUT',
     headers: { 'content-type': 'text/plain; charset=utf-8' },
     body: text,
-  });
-}
-
-export async function deleteClaudeSession(project: string, id: string): Promise<void> {
-  await call({
-    base: base(),
-    path: `/sessions/${id}?project=${encodeURIComponent(project)}`,
-    method: 'DELETE',
   });
 }
 
@@ -238,12 +182,4 @@ export async function claudeCall(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path
     method,
     ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
   });
-}
-
-export function pickHomeProject(projects: ClaudeProject[]): string | null {
-  let best: ClaudeProject | null = null;
-  for (const project of projects) {
-    if (best === null || (project.lastActiveAt ?? '') > (best.lastActiveAt ?? '')) best = project;
-  }
-  return best?.id ?? null;
 }

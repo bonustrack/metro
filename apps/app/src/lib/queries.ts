@@ -12,13 +12,7 @@ import {
 import { daemonBase } from '@metro-labs/client/auth/daemon';
 import { carryForward, flattenAccounts, type AccountGroup } from '@metro-labs/client/api/accounts';
 import { AuthError, StoppedError, fetchSession, fetchStations, type StationsView } from '@metro-labs/client/api/client';
-import {
-  fetchClaudeProjects,
-  fetchClaudeSettings,
-  deleteClaudeSession,
-  type ClaudeProject,
-  type ClaudeSettingsFile,
-} from '@metro-labs/client/api/claude';
+import { fetchClaudeSettings, type ClaudeSettingsFile } from '@metro-labs/client/api/claude';
 import { fetchClaudeSession, fetchClaudeSetup, type ClaudeSessionStatus, type ClaudeSetup } from '@metro-labs/client/api/claude-box';
 import { fetchMode, type ModeInfo } from '@metro-labs/client/api/mode';
 import { fetchOrganization, type Organization } from '@metro-labs/client/api/organization';
@@ -54,11 +48,8 @@ type BoxName =
   | 'claude-session'
   | 'claude-setup'
   | 'claude-account'
-  | 'claude-projects'
-  | 'claude-sessions'
   | 'claude-settings'
   | 'claude-skill'
-  | 'tool-call'
   | 'model'
   | 'mode'
   | 'session'
@@ -303,14 +294,6 @@ export function stationsPoll(view: StationsView | undefined): number | false {
   const accounts = flattenAccounts(view.groups);
   if (accounts.some((a) => a.row.status?.state === 'connecting')) return LIVE_MS;
   return accounts.some((a) => view.reportsStatus.includes(a.station)) ? CHANNEL_POLL_MS : false;
-}
-
-export const useClaudeProjectsQuery = (): UseQueryResult<ClaudeProject[]> =>
-  useBoxQuery('claude-projects', fetchClaudeProjects, { refetchInterval: LIVE_MS });
-
-export async function removeClaudeSession(client: QueryClient, project: string, id: string): Promise<void> {
-  await deleteClaudeSession(project, id);
-  refreshQuietly(client, [['claude-sessions', project], 'claude-projects']);
 }
 
 export const useClaudeSettingsQuery = (): UseQueryResult<ClaudeSettingsFile[]> =>
