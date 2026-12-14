@@ -48,6 +48,7 @@ export interface SessionDeps {
   model?: () => ModelSetup;
   now?: () => number;
   version?: string;
+  cut?: { wanted: (idle: string | null, now: number) => boolean };
 }
 
 export interface SessionStatus {
@@ -321,8 +322,15 @@ async function situation(deps: SessionDeps, r: Resolved): Promise<Situation> {
   return startedVersion(r.agents) === r.version ? 'running' : 'stale';
 }
 
+function cutWanted(deps: SessionDeps, r: Resolved): boolean {
+  if (deps.cut === undefined) return false;
+  const activity = readAgentActivity(sessionHome(deps));
+  return deps.cut.wanted(sdkAlive(activity) && !agentBusy(activity) ? activity.sessionId : null, r.now);
+}
+
 async function leftAlone(deps: SessionDeps, r: Resolved, found: Situation): Promise<Ensured | null> {
-  if (found === 'running' || (found === 'absent' && (await sessionLive(deps)))) return 'running';
+  if (found === 'running') return cutWanted(deps, r) ? null : 'running';
+  if (found === 'absent' && (await sessionLive(deps))) return 'running';
   if (found === 'stale' && waitsForWork(deps, r)) return 'waiting';
   return null;
 }
@@ -335,12 +343,10 @@ async function ensure(deps: SessionDeps): Promise<Ensured> {
   if (alone !== null) return alone;
   const held = await holdsBack(deps, r.now);
   if (held !== null) return held;
-  if (found === 'stale') {
-    log.info({ was: startedVersion(r.agents), now: r.version }, 'claude-session: restarting the session an older metro started, so the new hooks and flags load');
-    await stop(deps, false);
-  }
+  if (found === 'stale') log.info({ was: startedVersion(r.agents), now: r.version }, 'claude-session: restarting the session an older metro started, so the new hooks and flags load');
+  if (found !== 'absent') await stop(deps, false);
   await start(deps);
-  return found === 'stale' ? 'restarted' : 'started';
+  return found === 'absent' ? 'started' : 'restarted';
 }
 
 export const ensureSession = (deps: SessionDeps = {}): Promise<Ensured> => serial(() => ensure(deps));

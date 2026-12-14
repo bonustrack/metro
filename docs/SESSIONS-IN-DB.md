@@ -256,7 +256,7 @@ last compact boundary either way, so the cut at a chunk start works and no head 
 
 **Steps:** 7a the experiment (done); 7b one box release (fetch from the boundary, the offset map, the trim
 when the runner starts, tests; built 2026-12-14, below); 7c the restart after each compaction (point 3
-above, not built yet). Tony first, then every box. On Emma, her 25 GB file leaves the server once
+above, built 2026-12-14, below). Tony first, then every box. On Emma, her 25 GB file leaves the server once
 Metro holds it whole (#581) and the runner restarts on 7b.
 
 **7b built (2026-12-14, not yet run on a box):**
@@ -302,6 +302,20 @@ in one step), which the same decision covers. The watcher's pass, the cleanup an
 fetch and trim hold the record one at a time (`SessionOffsets.hold`), so the watcher never reads a
 file while it is cut. Reading Emma's 25 GB at a disk's 125 MB/s takes about 3.5 minutes once; a
 disk too slow to do it within 8 minutes keeps the file and tries again at the next start.
+
+**7c built (2026-12-14, the daemon, not the runner):** the session watcher (`claude/session.ts`, every
+15 s) restarts a running session the way it restarts one after an update, when `CutRestart`
+(`sessions/cut-restart.ts`) asks for it. It asks only when all of these hold: the runner is alive and
+idle (`agentBusy` false: no worker, turn, compaction, approval, queued message or live call) for 2
+minutes in a row; the session it holds is the ledger's main session; the watcher's last pass left
+nothing of that file to send (`SessionMirror.settled`: nothing waits, Metro's size is the size last
+seen, the file is not held, refused or deleted); Metro holds it above 5 MiB with a boundary at least 4
+chunks (1 MiB) past the file's offset, and every chunk before the boundary (`cutDue` in `trim.ts`).
+It asks once per boundary and once an hour at most, so a cut that fails (a slow disk, a chunk that
+differs) never loops; a daemon restart forgets both. The cut itself is 7b's trim when the runner
+starts, which checks every byte again. Nothing is cut while the agent works: the restart waits, and
+the next compaction moves the boundary. The runner is not changed: Claude Code resumes from the file
+like after any restart.
 
 ## Open points
 

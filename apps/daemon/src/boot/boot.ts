@@ -89,7 +89,8 @@ import { readAgentKey } from '../connectors/agent-key.js';
 import { METRO_API } from '../connectors/metro-api.js';
 import { rowNames, stopRowNames, watchRowNames } from '../connectors/row-names.js';
 import { saveChatSession } from '../sessions/client.js';
-import { stageDeps, startSessionSaving, stopSessionSaving } from '../sessions/start.js';
+import { mainCut, stageDeps, startSessionSaving, stopSessionSaving } from '../sessions/start.js';
+import { CutRestart } from '../sessions/cut-restart.js';
 import { stageMain, stageSession } from '../sessions/stage.js';
 import { SessionOffsets } from '../sessions/offsets.js';
 import { handleSessionsEndpoint } from '../mcp/sessions-endpoint.js';
@@ -288,7 +289,7 @@ async function startClaude(): Promise<void> {
   tryClaudeSetup();
   tryMemoryJob(memoryRoutine());
   if (agentUser === 'ready') await prepareAgentRunner();
-  watchSession();
+  watchSession({ cut: new CutRestart(mainCut) });
 }
 
 function watchAgentMemory(): void {
