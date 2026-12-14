@@ -137,6 +137,15 @@ export class SessionMirror {
     return this.apply(batch, outcomes);
   }
 
+  settled(path: string): { file: KnownFile; offset: number } | null {
+    const state = this.files.get(path);
+    if (state === undefined || !allSaved(state)) return null;
+    const start = state.offset * CHUNK;
+    const chunks = state.hashes.flatMap((hash, seq): [number, string][] => [[seq + state.offset, hash]]);
+    const compactAt = state.compactAt === null ? null : state.compactAt + start;
+    return { offset: state.offset, file: { path, size: state.size + start, compactAt, deleted: false, kind: state.kind, chat: state.chat, chunks } };
+  }
+
   private async learn(listed: ListedFile[]): Promise<void> {
     for (const file of listed) {
       const state = this.files.get(file.path);
@@ -318,6 +327,8 @@ function stateOf(known: KnownFile = NOTHING_KNOWN): FileState {
 const resting = (state: FileState, file: ListedFile): boolean => state.deleted || state.held || (file.size === state.seenSize && file.mtimeMs === state.seenMtime);
 
 const lastSeen = (state: FileState): number => (state.refused ? -1 : state.seenSize);
+
+const allSaved = (state: FileState): boolean => !state.held && !state.deleted && !state.refused && state.todo.size === 0 && state.seenSize === state.size;
 
 function addRange(state: FileState, from: number, to: number): void {
   for (const seq of range(from, to)) state.todo.add(seq);

@@ -8,6 +8,7 @@ import type { Head, SessionOffsets } from './offsets.js';
 
 const TAIL_ABOVE = 5 * 1024 * 1024;
 export const TRIM_WITHIN_MS = 8 * 60_000;
+export const CUT_MIN_CHUNKS = 4;
 
 export interface TrimDeps {
   root: () => string;
@@ -139,14 +140,19 @@ async function cutAndSwap(deps: TrimDeps, plan: Plan, deadline: number): Promise
   return null;
 }
 
-function holdsEvery(metro: Map<number, string>, plan: Plan): boolean {
-  for (let seq = plan.from; seq < plan.to; seq += 1) if (!metro.has(seq)) return false;
+function holdsEvery(metro: Map<number, string>, from: number, to: number): boolean {
+  for (let seq = from; seq < to; seq += 1) if (!metro.has(seq)) return false;
   return true;
+}
+
+export function cutDue(file: KnownFile, offset: number): number {
+  const to = tailChunk(file);
+  return to - offset >= CUT_MIN_CHUNKS && holdsEvery(new Map(file.chunks), offset, to) ? to : 0;
 }
 
 async function attempt(deps: TrimDeps, file: KnownFile, plan: Plan, deadline: number): Promise<string | null> {
   const metro = new Map(file.chunks);
-  if (!holdsEvery(metro, plan)) return 'not saved yet';
+  if (!holdsEvery(metro, plan.from, plan.to)) return 'not saved yet';
   if (!(await holdsPrefix(deps, plan, metro, deadline))) return deps.now() > deadline ? 'late' : 'different';
   return cutAndSwap(deps, plan, deadline);
 }

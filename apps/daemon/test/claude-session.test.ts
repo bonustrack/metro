@@ -148,6 +148,28 @@ describe('starting the session', () => {
     expect(await ensureSession(deps({ version: '0.1.0-beta.107' }))).toBe('running');
   });
 
+  test('a running session is restarted when the cut asks for it, and the cut learns the idle session only from a live idle runner', async () => {
+    agent();
+    const asked: (string | null)[] = [];
+    let want = false;
+    const cut = { wanted: (idle: string | null) => { asked.push(idle); return want; } };
+    const t = Date.now() - 60 * UPDATE_WAIT_MS;
+    expect((await startSession(deps({ cut, now: () => t }))).running).toBe(true);
+    expect(await ensureSession(deps({ cut, now: () => t + 120_000 }))).toBe('running');
+    activity(DEAD_PID, { ...IDLE, sessionId: 'b1f0c2d4-1111-4222-8333-444455556666' });
+    want = true;
+    expect(await ensureSession(deps({ cut, now: () => t + 240_000 }))).toBe('restarted');
+    expect(asked).toEqual([null, null]);
+    expect(recorded().filter((c) => c.startsWith('kill-session'))).toHaveLength(1);
+    expect(recorded().filter((c) => c.startsWith('new-session'))).toHaveLength(2);
+    activity(process.pid, { ...IDLE, sessionId: 'b1f0c2d4-1111-4222-8333-444455556666' });
+    want = false;
+    expect(await ensureSession(deps({ cut, now: () => t + 360_000 }))).toBe('running');
+    activity(process.pid, { ...IDLE, workers: 1, sessionId: 'b1f0c2d4-1111-4222-8333-444455556666' });
+    expect(await ensureSession(deps({ cut, now: () => t + 480_000 }))).toBe('running');
+    expect(asked.slice(2)).toEqual(['b1f0c2d4-1111-4222-8333-444455556666', null]);
+  });
+
   test('an update waits while a worker runs, then restarts the session once the runner is done', async () => {
     agent();
     const t = Date.now() - 50 * UPDATE_WAIT_MS;

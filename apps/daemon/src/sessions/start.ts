@@ -11,6 +11,8 @@ import { prune, type PruneDeps } from './prune.js';
 import { LedgerWatch } from './ledger.js';
 import { SessionMirror, type ListedFile, type TopKind } from './mirror.js';
 import type { SessionOffsets } from './offsets.js';
+import type { MainCut } from './cut-restart.js';
+import { cutDue } from './trim.js';
 
 const TREE_DEPTH = 3;
 const BUSY_MS = 2_000;
@@ -93,6 +95,14 @@ export class SessionSaving {
     this.schedule(IDLE_MS);
   }
 
+  mainCut(): MainCut | null {
+    const session = this.ledger.mainSession();
+    const settled = session === null ? null : this.mirror.settled(`${session}.jsonl`);
+    if (session === null || settled === null) return null;
+    const chunk = cutDue(settled.file, settled.offset);
+    return chunk === 0 ? null : { session, chunk, chunks: chunk - settled.offset };
+  }
+
   stop(): void {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
@@ -160,6 +170,8 @@ export function startSessionSaving(deps: SessionSavingDeps): SessionSaving {
   shared.start();
   return shared;
 }
+
+export const mainCut = (): MainCut | null => shared?.mainCut() ?? null;
 
 export function stopSessionSaving(): void {
   shared?.stop();
