@@ -58,6 +58,15 @@ export async function chunkHashes(db: Database, ids: readonly string[]): Promise
     .orderBy(asc(sessionChunks.session), asc(sessionChunks.seq));
 }
 
+export async function heldHashes(db: Database, id: string, seqs: readonly number[]): Promise<Map<number, string>> {
+  if (seqs.length === 0) return new Map();
+  const rows = await db
+    .select({ seq: sessionChunks.seq, sha256: sessionChunks.sha256 })
+    .from(sessionChunks)
+    .where(and(eq(sessionChunks.session, id), inArray(sessionChunks.seq, [...seqs])));
+  return new Map(rows.map((row) => [row.seq, row.sha256]));
+}
+
 export async function putChunk(db: Database, chunk: NewChunk): Promise<void> {
   await db
     .insert(sessionChunks)

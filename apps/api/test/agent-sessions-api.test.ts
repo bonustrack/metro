@@ -153,6 +153,23 @@ describe('saving session files', () => {
     ]);
   });
 
+  test('several files asked at once each get only their own chunks, in order, and a save into a long file keeps every chunk it did not send', async () => {
+    const main = randomBytes(3 * CHUNK_BYTES);
+    const worker = randomBytes(CHUNK_BYTES + 1);
+    const part = (bytes: Buffer, seq: number) => chunk(seq, bytes.subarray(seq * CHUNK_BYTES, (seq + 1) * CHUNK_BYTES));
+    await save(ours, [
+      { path: MAIN, size: main.length, chunks: [part(main, 2), part(main, 0)] },
+      { path: WORKER, size: worker.length, chunks: [part(worker, 1), part(worker, 0)] },
+    ]);
+    await save(ours, [{ path: MAIN, size: main.length, chunks: [part(main, 1)] }]);
+    const hashesOf = (bytes: Buffer, count: number) => Array.from({ length: count }, (_, seq) => [seq, sha(bytes.subarray(seq * CHUNK_BYTES, (seq + 1) * CHUNK_BYTES))]);
+    expect((await hashes(ours, { paths: [WORKER, MAIN] })).map((f) => [f.path, f.chunks]).sort()).toEqual([
+      [MAIN, hashesOf(main, 3)],
+      [WORKER, hashesOf(worker, 2)],
+    ]);
+    expect(await readAll(ours, MAIN)).toEqual(main);
+  });
+
   test('one bad file is refused with its reason while the others in the request are kept', async () => {
     const files = [
       { path: '../etc/passwd', size: 1 },
