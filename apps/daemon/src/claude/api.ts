@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { errMsg, log } from '@metro-labs/core/log';
-import { apiFailure, apiSession, requireAdmin, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
+import { apiFailure, apiSession, requireAdmin, cors, readJsonBody, sendJson, type ApiSession } from '@metro-labs/http/api-http';
 import { ApiError } from '@metro-labs/http/api-error';
 import { isRecord } from '@metro-labs/core/is-record';
 import { listClaudeSettings, SETTINGS_MAX, writeClaudeSettings } from './settings.js';
@@ -15,79 +15,24 @@ import {
   stopSession,
   type SessionDeps,
 } from './session.js';
-import { receiveSessionFile, sessionFilePath } from './session-files.js';
-import { readToolCall } from './tool-call.js';
-import { createReadStream } from '../agent-user/agent-fs.js';
-import { pipeline } from 'node:stream/promises';
-import { claudeDir, deleteClaudeSession, listClaudeProjects, listClaudeSessions, memoryProject, readTranscript } from './files.js';
+import { receiveSessionFile } from './session-files.js';
+import { claudeDir, listClaudeProjects, memoryProject } from './files.js';
 
 const PREFIX = '/api/claude';
 const BODY_MAX = SETTINGS_MAX + 4096;
 const WRITABLE = new Set(['GET', 'DELETE', 'PUT', 'POST']);
-const PAGE = 100;
-const PAGE_MAX = 500;
 
 export interface ClaudeApiDeps extends SetupApiDeps {
   dir?: () => string;
-  hidden?: (session: string) => boolean;
 }
-
-
-function optionalProject(query: URLSearchParams): string | null {
-  const project = query.get('project');
-  return project === null || project === '' ? null : project;
-}
-
-function projectOf(query: URLSearchParams): string {
-  const project = query.get('project');
-  if (project === null || project === '') throw new ApiError('project is required', 400);
-  return project;
-}
-
-function pageOf(query: URLSearchParams): { offset: number; limit: number } {
-  const offset = Math.max(0, Math.floor(Number(query.get('offset') ?? '0')) || 0);
-  const limit = Math.min(PAGE_MAX, Math.max(1, Math.floor(Number(query.get('limit') ?? String(PAGE))) || PAGE));
-  return { offset, limit };
-}
-
-type Handler = (query: URLSearchParams, dir: string, item: string) => unknown;
-
-type Listing = (query: URLSearchParams, dir: string, hidden: (id: string) => boolean) => unknown;
-
-const LISTINGS: Record<string, Listing> = {
-  projects: (_query, dir, hidden) => ({ projects: listClaudeProjects(dir, hidden), memoryProject: memoryProject() }),
-  sessions: (query, dir, hidden) => ({ sessions: listClaudeSessions(projectOf(query), dir, hidden) }),
-};
-
-const SHOWN = (): boolean => false;
-
-const COLLECTIONS: Record<string, Handler> = {
-  settings: (_query, dir) => ({ files: listClaudeSettings(dir) }),
-};
-
-const ITEMS: Record<string, Handler> = {
-  sessions: async (query, dir, id) => {
-    const tool = query.get('tool');
-    if (tool !== null) return { call: await readToolCall(optionalProject(query), id, tool, dir) };
-    const { offset, limit } = pageOf(query);
-    return readTranscript(projectOf(query), id, offset, limit, dir);
-  },
-};
 
 const parts = (path: string): string[] => path.slice(PREFIX.length + 1).split('/').filter(Boolean);
-
-function refuseHidden(path: string, deps: ClaudeApiDeps): void {
-  const [head, item] = parts(path);
-  if (head === 'sessions' && item !== undefined && deps.hidden?.(item) === true) throw new ApiError('no such session', 404);
-}
-
 
 const seenIn = (body: Record<string, unknown>): string | null | undefined =>
   'seenAt' in body ? (typeof body.seenAt === 'string' ? body.seenAt : null) : undefined;
 
-async function writeAnswer(req: IncomingMessage, path: string, dir: string): Promise<unknown> {
-  const [head = '', item = ''] = parts(path);
-  if (head !== 'settings' || item === '') throw new ApiError('method not allowed', 405);
+async function writeAnswer(req: IncomingMessage, item: string, dir: string): Promise<unknown> {
+  if (item === '') throw new ApiError('method not allowed', 405);
   const body = await readJsonBody(req, BODY_MAX);
   if (!isRecord(body) || typeof body.text !== 'string') throw new ApiError('text is required', 400);
   return writeClaudeSettings(item, body.text, seenIn(body), dir);
@@ -96,6 +41,9 @@ async function writeAnswer(req: IncomingMessage, path: string, dir: string): Pro
 const ADMIN_ONLY = /^\/api\/claude\/(session|setup)(\/|$)/;
 const SESSION = 'session';
 const SETUP = 'setup';
+const SETTINGS = 'settings';
+const PROJECTS = 'projects';
+const SESSIONS = 'sessions';
 
 async function sessionCommand(body: Record<string, unknown>, session: SessionDeps): Promise<unknown> {
   if (body.action === 'start') {
@@ -125,68 +73,59 @@ async function sessionAnswer(req: IncomingMessage, deps: ClaudeApiDeps): Promise
   return sessionCommand(body, session);
 }
 
-function removed(rest: string[], query: URLSearchParams, dir: string): unknown {
-  const [head = '', item = ''] = rest;
-  if (rest.length !== 2 || head !== 'sessions') throw new ApiError('method not allowed', 405);
-  deleteClaudeSession(projectOf(query), item, dir);
-  return { deleted: item };
-}
-
-function answer(method: string, path: string, query: URLSearchParams, dir: string): unknown {
-  const rest = parts(path);
-  const [head = '', item = ''] = rest;
-  if (method === 'DELETE') return removed(rest, query, dir);
-  if (method !== 'GET') throw new ApiError('method not allowed', 405);
-  const handler = rest.length === 1 ? COLLECTIONS[head] : rest.length === 2 ? ITEMS[head] : undefined;
-  if (handler === undefined) throw new ApiError('no such route', 404);
-  return handler(query, dir, item);
-}
-
 const SINGLETONS: Record<string, (req: IncomingMessage, deps: ClaudeApiDeps) => Promise<unknown>> = {
   [SESSION]: sessionAnswer,
   [SETUP]: setupAnswer,
 };
 
-function fileAnswer(req: IncomingMessage, path: string, search: string, dir: string): unknown {
-  if (req.method === 'PUT') return writeAnswer(req, path, dir);
-  return answer(req.method ?? 'GET', path, new URLSearchParams(search), dir);
+interface Asked {
+  req: IncomingMessage;
+  rest: string[];
+  query: URLSearchParams;
+  dir: string;
+  session: ApiSession;
 }
 
-function routed(req: IncomingMessage, path: string, search: string, deps: ClaudeApiDeps): unknown {
-  const dir = (deps.dir ?? claudeDir)();
-  const [head = '', item = ''] = parts(path);
-  if (item === '') return collection(req, head, search, dir, deps);
-  return fileAnswer(req, path, search, dir);
+function settingsAnswer({ req, rest, dir }: Asked): unknown {
+  const [, item = ''] = rest;
+  if (req.method === 'PUT') return writeAnswer(req, item, dir);
+  if (req.method !== 'GET') throw new ApiError('method not allowed', 405);
+  if (item !== '') throw new ApiError('no such route', 404);
+  return { files: listClaudeSettings(dir) };
 }
 
-function collection(req: IncomingMessage, head: string, search: string, dir: string, deps: ClaudeApiDeps): unknown {
+function projectsAnswer({ req, rest, dir }: Asked): unknown {
+  if (rest.length !== 1) throw new ApiError('no such route', 404);
+  if (req.method !== 'GET') throw new ApiError('method not allowed', 405);
+  return { projects: listClaudeProjects(dir), memoryProject: memoryProject() };
+}
+
+function sessionFileAnswer({ req, rest, query, dir, session }: Asked): Promise<unknown> {
+  const [, item = ''] = rest;
+  if (req.method !== 'PUT' || rest.length !== 2) throw new ApiError('no such route', 404);
+  requireAdmin(session);
+  if ((req.headers['content-type'] ?? '').includes('json')) throw new ApiError('send the session file as text/plain', 415);
+  const project = query.get('project');
+  if (project === null || project === '') throw new ApiError('project is required', 400);
+  return receiveSessionFile(project, item, req, dir);
+}
+
+const FILES: Record<string, (asked: Asked) => unknown> = {
+  [SETTINGS]: settingsAnswer,
+  [PROJECTS]: projectsAnswer,
+  [SESSIONS]: sessionFileAnswer,
+};
+
+function routed(req: IncomingMessage, url: { path: string; search: string }, deps: ClaudeApiDeps, session: ApiSession): unknown {
+  const rest = parts(url.path);
+  const [head = '', item = ''] = rest;
   const single = SINGLETONS[head];
-  if (single !== undefined) return single(req, deps);
-  const listing = req.method === 'GET' ? LISTINGS[head] : undefined;
-  if (listing !== undefined) return listing(new URLSearchParams(search), dir, deps.hidden ?? SHOWN);
-  return fileAnswer(req, `${PREFIX}/${head}`, search, dir);
-}
-
-const TEXT = 'text/plain; charset=utf-8';
-
-async function streamed(req: IncomingMessage, res: ServerResponse, path: string, search: string, dir: string): Promise<boolean> {
-  const [head = '', item = ''] = parts(path);
-  if (head !== 'sessions' || item === '') return false;
-  const query = new URLSearchParams(search);
-  if (req.method === 'GET' && query.get('raw') === '1') {
-    const file = sessionFilePath(projectOf(query), item, dir);
-    res.writeHead(200, { 'content-type': TEXT, 'cache-control': 'no-store', ...cors(req) });
-    await pipeline(createReadStream(file), res).catch(() => {
-      res.destroy();
-    });
-    return true;
-  }
-  if (req.method === 'PUT') {
-    if ((req.headers['content-type'] ?? '').includes('json')) throw new ApiError('send the session file as text/plain', 415);
-    sendJson(req, res, 200, await receiveSessionFile(projectOf(query), item, req, dir));
-    return true;
-  }
-  return false;
+  const files = FILES[head];
+  if (files !== undefined) return files({ req, rest, query: new URLSearchParams(url.search), dir: (deps.dir ?? claudeDir)(), session });
+  if (single === undefined) throw new ApiError('no such route', 404);
+  if (item === '') return single(req, deps);
+  if (req.method !== 'GET') throw new ApiError('method not allowed', 405);
+  throw new ApiError('no such route', 404);
 }
 
 export function handleClaudeRequest(
@@ -213,9 +152,7 @@ export function handleClaudeRequest(
         return;
       }
       if (req.method !== 'GET' && ADMIN_ONLY.test(path.replace(/\/{2,}/g, '/'))) requireAdmin(session);
-      refuseHidden(path, deps);
-      if (await streamed(req, res, path, search, (deps.dir ?? claudeDir)())) return;
-      sendJson(req, res, 200, await routed(req, path, search, deps));
+      sendJson(req, res, 200, await routed(req, { path, search }, deps, session));
     })
     .catch((err: unknown) => {
       if (err instanceof ApiError) apiFailure(req, res, err, 'claude-api');

@@ -6,12 +6,12 @@ import type { ShareInput } from './files.js';
 import type { WorkersChanged } from './live.js';
 import type { ChatPids, ChatSignal } from './process.js';
 import type { RenameChat } from './rename.js';
-import type { ChatSessions } from './sessions.js';
+import type { ChatSessionMap } from './sessions.js';
 
 export interface ChatRunnerDeps extends DeliveryDeps {
   spawn: () => ChildProcessWithoutNullStreams;
   signal: (child: ChildProcessWithoutNullStreams, pids: ChatPids | null, signal: ChatSignal) => void;
-  sessions: ChatSessions;
+  sessions: ChatSessionMap;
   share?: (input: ShareInput) => Promise<ChatFile>;
   rename?: RenameChat;
   asked?: NoteAsked;

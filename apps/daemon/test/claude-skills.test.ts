@@ -44,13 +44,13 @@ describe('the skills of this machine are no longer served', () => {
   test('the listing, its sync, the editor and the GitHub source are gone, and the folder is left as it is', async () => {
     for (const role of ['admin', 'member'] as const) {
       expect((await call('GET', '/api/claude/skills', role)).status).toBe(404);
-      expect((await call('POST', '/api/claude/skills/sync', role)).status).toBe(405);
+      expect((await call('POST', '/api/claude/skills/sync', role)).status).toBe(404);
     }
     expect((await call('GET', '/api/claude/skills/user:morning')).status).toBe(404);
-    expect((await call('PUT', '/api/claude/skills/user:morning', 'admin', { text: 'new' })).status).toBe(405);
-    expect((await call('POST', '/api/claude/skills', 'admin', { name: 'ship-it' })).status).toBe(405);
-    expect((await call('DELETE', '/api/claude/skills/user:morning')).status).toBe(405);
-    for (const method of ['GET', 'PUT', 'POST', 'DELETE']) expect((await call(method, '/api/claude/skill-source')).status).toBe(method === 'GET' ? 404 : 405);
+    expect((await call('PUT', '/api/claude/skills/user:morning', 'admin', { text: 'new' })).status).toBe(404);
+    expect((await call('POST', '/api/claude/skills', 'admin', { name: 'ship-it' })).status).toBe(404);
+    expect((await call('DELETE', '/api/claude/skills/user:morning')).status).toBe(404);
+    for (const method of ['GET', 'PUT', 'POST', 'DELETE']) expect((await call(method, '/api/claude/skill-source')).status).toBe(404);
     expect(readdirSync(join(dir, 'skills'))).toEqual(['morning']);
     expect(readFileSync(join(dir, 'skills', 'morning', 'SKILL.md'), 'utf8')).toBe(SKILL);
   });

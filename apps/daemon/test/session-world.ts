@@ -124,7 +124,7 @@ export function mirrorOf(metro: Metro, place: MirrorPlace): SessionMirror {
         return Promise.reject(err as Error);
       }
     },
-    kindOf: (session) => place.kinds?.[session] ?? { kind: 'other', chat: null },
+    kindOf: (session) => place.kinds?.[session] ?? null,
     titleOf: (head) => (head.toString('utf8').startsWith('{"type":"user"') ? 'first prompt' : null),
   });
 }

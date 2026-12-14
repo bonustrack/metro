@@ -100,8 +100,8 @@ describe('a box owned by an organization', () => {
     }
     expect((await post('/api/claude/setup', bearer({ org_id: ORG, role: 'admin' }), {})).status).toBe(400);
     expect((await get('/api/claude/version', bearer({ org_id: ORG, role: 'admin' }))).status).toBe(404);
-    expect((await post('/api/claude/version', bearer({ org_id: ORG, role: 'admin' }), {})).status).toBe(405);
-    expect((await post('/api/claude/login', bearer({ org_id: ORG, role: 'admin' }), {})).status).toBe(405);
+    expect((await post('/api/claude/version', bearer({ org_id: ORG, role: 'admin' }), {})).status).toBe(404);
+    expect((await post('/api/claude/login', bearer({ org_id: ORG, role: 'admin' }), {})).status).toBe(404);
     expect((await get('/api/claude/login/abc', bearer({ org_id: ORG, role: 'admin' }))).status).toBe(404);
     expect((await get('/api/claude/setup', bearer({ org_id: ORG, role: 'member' }))).status).toBe(200);
     expect((await get('/api/claude/skills', bearer({ org_id: ORG, role: 'member' }))).status).toBe(404);

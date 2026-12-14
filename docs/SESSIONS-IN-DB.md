@@ -219,8 +219,34 @@ stay in `apps/api`. Worker transcripts are not read: their results are in the pa
    file through it (`PUT /api/claude/sessions/<id>`), since Metro has no route to write one;
    `GET /api/claude/projects` names the folder for that write and the memory folder for notes from
    an older `.metro` file; and a chat's worker steps (`/api/chat/workers/<worker>` with the chat
-   ticket), since the page does not know a chat's session id. Part B (the box's routes) keeps those
-   or replaces them first.
+   ticket), since the page does not know a chat's session id. Part B (the box's routes, below) keeps those
+   three and removes the rest.
+
+**6, part B built (2026-12-14, a box release):**
+
+- **The box serves no session**: `GET /api/claude/sessions` (the list), the transcript pages, the raw
+  download (`?raw=1`), `DELETE /api/claude/sessions/<id>` and the tool call view (`?tool=`) answer 404
+  like any unknown route, and their readers (`listClaudeSessions`, `readTranscript`,
+  `deleteClaudeSession`, `claude/tool-call.ts`, `sessionFilePath`) are gone, with the `hidden` list.
+  Three box routes stay because the page still calls them after part A: `GET /api/claude/projects`
+  (the import's target folder and the old memory notes), `PUT /api/claude/sessions/<id>?project=` with
+  a text/plain body (the `.metro` import; Metro has no write route yet), now admin only since nothing
+  hides a chat's transcript from it any more, and `POST /api/chat/workers/<id>` (a chat worker's steps;
+  the page has no chat session id to read them from Metro).
+- **A chat's session comes from Metro** (`chats.session`): the daemon reads it before a chat's first
+  turn since boot and keeps only an in-memory map of what it read or saved (`ChatSessions`, for the
+  watcher's kinds and the cleanup's sessions in use). A read that fails refuses the message (503),
+  never a fresh session in place of the old one; a new session is saved at once, and again before the
+  chat's next message if that failed.
+- **`chat-sessions.json` is moved once** (`chat/sessions-move.ts`): each entry is read from Metro and
+  saved when Metro has none (a chat Metro no longer has is dropped), one chat every 2 s, then the file
+  is removed (a regular file only); a failure keeps it for the next start.
+- **The watcher never downgrades a kind**: a session the daemon knows neither as the ledger's main
+  nor as a chat's keeps the kind and chat Metro holds (`other` when Metro has none), so a restart, an
+  empty map or an unreadable ledger never turns a chat's transcript into `other`. A former main
+  session now keeps `main` instead of becoming `other`.
+- `agent-session.json` stays the runner's working copy: the daemon sends it to Metro and `stage`
+  restores it when missing; no route serves it to the page.
 
 ### The main session keeps only its last part on the server (step 7, plan, 2026-12-13)
 

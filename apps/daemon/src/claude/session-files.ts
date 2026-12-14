@@ -1,4 +1,4 @@
-import { existsSync, statSync } from '../agent-user/agent-fs.js';
+import { statSync } from '../agent-user/agent-fs.js';
 import { Transform, type Readable } from 'node:stream';
 import { moveHome, receiveHomeFile, removeHome } from '../agent-user/home-fs.js';
 import { join } from 'node:path';
@@ -16,13 +16,6 @@ export interface SessionFile {
 
 const transcriptPath = (project: string, session: string, dir: string): string =>
   join(dir, 'projects', safeName(project, PROJECT_RE, 'Claude project id'), `${safeName(session, SESSION_RE, 'session id')}.jsonl`);
-
-export function sessionFilePath(project: string, session: string, dir = claudeDir()): string {
-  const path = transcriptPath(project, session, dir);
-  if (!existsSync(path)) throw new ApiError('no such session', 404);
-  if (statSync(path).size > SESSION_FILE_MAX) throw new ApiError(`a session file is at most ${String(SESSION_FILE_MAX)} bytes`, 400);
-  return path;
-}
 
 const HEAD_BYTES = 64 * 1024;
 

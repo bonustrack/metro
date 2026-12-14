@@ -57,6 +57,7 @@ import type { ChatApiDeps } from '../chat/api.js';
 import { ChatFiles, startChatFileReaper } from '../chat/files.js';
 import { ChatGate } from '../chat/tickets.js';
 import { ChatSessions } from '../chat/sessions.js';
+import { moveOldChatSessions } from '../chat/sessions-move.js';
 import { ChatTurns } from '../chat/turns.js';
 import { WorkersReport } from '../chat/workers-report.js';
 import { signalChatTurn, spawnChatTurn } from '../claude/chat-process.js';
@@ -88,7 +89,7 @@ import { removeModelLeftovers } from '../gateway/model-leftovers.js';
 import { readAgentKey } from '../connectors/agent-key.js';
 import { METRO_API } from '../connectors/metro-api.js';
 import { rowNames, stopRowNames, watchRowNames } from '../connectors/row-names.js';
-import { saveChatSession } from '../sessions/client.js';
+import { chatSessionStore } from '../sessions/client.js';
 import { mainCut, stageDeps, startSessionSaving, stopSessionSaving } from '../sessions/start.js';
 import { CutRestart } from '../sessions/cut-restart.js';
 import { stageMain, stageSession } from '../sessions/stage.js';
@@ -149,7 +150,7 @@ async function syncStations(station: StationName): Promise<void> {
   }
 }
 
-const chatSessions = new ChatSessions(agentsDir(), noteChatSession);
+const chatSessions = new ChatSessions(chatSessionStore(METRO_API, () => readAgentKey()));
 const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHome() ?? homedir(), 'chat-files')));
 
 const chatWorkers = new WorkersReport((chat, running) => postChatWorkers(chat, running));
@@ -188,7 +189,7 @@ function sessionApis(setLiveEvents: (on: boolean) => void, chat: ChatApiDeps): S
       liveEvents: setLiveEvents,
     });
   const rules = { packageFile: join(skillsDir(cliPackageDir()), 'METRO.md') };
-  return { ...apis, claudeApi: { ...apis.claudeApi, hidden: (session) => chatSessions.hides(session) }, chatApi: chat, agentEndpoints: (req, res) => handleMemoryEndpoint(req, res) || handleRulesEndpoint(req, res, rules) || handleSessionsEndpoint(req, res, stagingRoutes) };
+  return { ...apis, chatApi: chat, agentEndpoints: (req, res) => handleMemoryEndpoint(req, res) || handleRulesEndpoint(req, res, rules) || handleSessionsEndpoint(req, res, stagingRoutes) };
 }
 
 
@@ -209,6 +210,9 @@ async function main(): Promise<void> {
   sweepLeftoverCalls();
   const models = startOrgModels({ owner: localOwner, key: () => readAgentKey(), api: METRO_API });
   watchRowNames({ owner: localOwner, key: () => readAgentKey(), api: METRO_API });
+  moveOldChatSessions(agentsDir(), chatSessions).catch((err: unknown) => {
+    log.warn({ err: errMsg(err) }, 'chat: the old chat sessions file could not be moved to Metro');
+  });
   const metroMcp = await createMetroMcp({ liveEvents: liveEvents(), publish: emit });
   watchModelChanges(models, metroMcp.switchModel);
   webhookServer = await startWebhookServer(
@@ -262,14 +266,6 @@ const stagingRoutes = {
 
 function agentHome(): string {
   return claudeHome() ?? homedir();
-}
-
-function noteChatSession(chat: string, session: string): void {
-  const key = readAgentKey();
-  if (key === null) return;
-  saveChatSession(METRO_API, key, chat, session).catch((err: unknown) => {
-    log.warn({ err: errMsg(err) }, 'sessions: the chat session could not be kept in Metro');
-  });
 }
 
 async function startClaude(): Promise<void> {

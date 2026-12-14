@@ -187,7 +187,12 @@ export class ChatTurns {
     log.info({ chat: input.chat, turn: input.id }, 'chat: a message went to the agent session of its chat');
   }
 
+  ready(chat: string): Promise<void> {
+    return this.deps.sessions.load(chat);
+  }
+
   private launch(input: TurnInput, more: readonly TurnInput[] = []): void {
+    const resume = this.deps.sessions.resumeOf(input.chat);
     const proc = new ChatProcess(input.chat, this.deps.spawn(), {
       line: (from, text) => { this.line(from, text); },
       gone: (from) => { this.gone(from); },
@@ -197,7 +202,7 @@ export class ChatTurns {
     this.procs.set(input.chat, proc);
     this.live.alive(input.chat, true);
     this.track(proc, input);
-    proc.send(turnLine(input, this.deps.sessions.of(input.chat)));
+    proc.send(turnLine(input, resume));
     for (const next of more) this.hand(proc, next);
     proc.later(this.deps.liveMaxMs ?? LIVE_MAX_MS, () => { proc.end(LIVE_NOTE); });
     log.info({ chat: input.chat, turn: input.id, live: this.procs.size, running: this.runningCount() }, 'chat: an agent session started for a chat');

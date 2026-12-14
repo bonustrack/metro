@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { ChatSessions } from '../src/chat/sessions.ts';
+import type { ChatSessionMap } from '../src/chat/sessions.ts';
 import type { SavedPost, SavedReply } from '../src/chat/delivery.ts';
 import type { Turn } from '../src/chat/turn.ts';
 import { ChatTurns, type ChatPids, type ChatRunnerDeps, type ChatSignal } from '../src/chat/turns.ts';
@@ -39,6 +39,22 @@ export class FakeChild extends EventEmitter {
   }
 }
 
+export class KeptSessions implements ChatSessionMap {
+  readonly kept = new Map<string, string>();
+
+  load(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  resumeOf(chat: string): string | null {
+    return this.kept.get(chat) ?? null;
+  }
+
+  keep(chat: string, session: string): void {
+    this.kept.set(chat, session);
+  }
+}
+
 export const tick = (ms = 20): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function until(check: () => boolean, ms = 5000): Promise<void> {
@@ -58,6 +74,7 @@ export interface Rig {
   dir: string;
   fail: { posts: number; followUps: number; refused: boolean; gone: boolean };
   clock: { at: number };
+  sessions: KeptSessions;
 }
 
 export function rig(over: Partial<ChatRunnerDeps> = {}): Rig {
@@ -68,6 +85,7 @@ export function rig(over: Partial<ChatRunnerDeps> = {}): Rig {
   const signals: Rig['signals'] = [];
   const fail = { posts: 0, followUps: 0, refused: false, gone: false };
   const clock = { at: Date.now() };
+  const sessions = new KeptSessions();
   const turns = new ChatTurns({
     spawn: () => {
       const child = new FakeChild();
@@ -77,7 +95,7 @@ export function rig(over: Partial<ChatRunnerDeps> = {}): Rig {
     signal: (_child, pids, signal) => {
       signals.push({ signal, pids });
     },
-    sessions: new ChatSessions(dir),
+    sessions,
     post: (saved) => {
       if (fail.posts > 0) {
         fail.posts -= 1;
@@ -104,7 +122,7 @@ export function rig(over: Partial<ChatRunnerDeps> = {}): Rig {
     graceMs: 30,
     ...over,
   });
-  return { turns, children, posted, followed, signals, dir, fail, clock };
+  return { turns, children, posted, followed, signals, dir, fail, clock, sessions };
 }
 
 export const ALICE = { name: 'Alice', email: 'alice@example.com' };

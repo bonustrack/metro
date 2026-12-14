@@ -1,97 +1,139 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { parseId } from '@metro-labs/core/ids';
-import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
-import { writeSecure } from '@metro-labs/core/secure-fs';
+import { sessionIdOf } from '@metro-labs/core/session-paths';
+import { ApiError } from '@metro-labs/http/api-error';
 
-const FILE = 'chat-sessions.json';
-const KEPT_MAX = 2_000;
-const SESSION_RE = /^[A-Za-z0-9-]{8,64}$/;
+const READ_FAILED = "Metro could not read this chat's session from api.metro.box. Try again.";
+const UNREAD = "Metro has not read this chat's session from api.metro.box yet, so the agent did not start this reply. Send the message again.";
 
-interface Kept {
-  sessions: Map<string, string>;
-  hidden: Set<string>;
-  readable: boolean;
+export interface ChatSessionStore {
+  read: (chat: string) => Promise<string | null>;
+  save: (chat: string, session: string) => Promise<void>;
+  gone: (err: unknown) => boolean;
 }
 
-const sessionOf = (value: unknown): string | null => (typeof value === 'string' && SESSION_RE.test(value) ? value : null);
-
-function parsed(raw: unknown): Kept | null {
-  if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.sessions) || (raw.hidden !== undefined && !Array.isArray(raw.hidden))) return null;
-  const sessions = new Map<string, string>();
-  for (const [chat, value] of Object.entries(raw.sessions)) {
-    const session = sessionOf(value);
-    if (parseId(chat) !== null && session !== null) sessions.set(chat, session);
-  }
-  const listed = Array.isArray(raw.hidden) ? raw.hidden : [];
-  const hidden = new Set([...sessions.values(), ...listed.map(sessionOf).filter((id): id is string => id !== null)].map((id) => id.toLowerCase()));
-  return { sessions, hidden, readable: true };
+export interface ChatSessionMap {
+  load: (chat: string) => Promise<void>;
+  resumeOf: (chat: string) => string | null;
+  keep: (chat: string, session: string) => void;
 }
 
-const empty = (readable: boolean): Kept => ({ sessions: new Map(), hidden: new Set(), readable });
+export interface CarryCounts {
+  moved: number;
+  gone: number;
+  failed: number;
+}
 
-export class ChatSessions {
-  private kept: Kept | null = null;
+type Carried = keyof CarryCounts;
 
-  constructor(
-    private readonly dir: string,
-    private readonly onKept: (chat: string, session: string) => void = () => undefined,
-  ) {}
+export class ChatSessions implements ChatSessionMap {
+  private readonly known = new Map<string, string | null>();
+  private readonly reads = new Map<string, Promise<void>>();
+  private readonly unsaved = new Set<string>();
+  private readonly saving = new Set<string>();
+  private carried = new Map<string, string>();
 
-  private get path(): string {
-    return join(this.dir, FILE);
-  }
+  constructor(private readonly store: ChatSessionStore) {}
 
-  private load(): Kept {
-    if (this.kept !== null) return this.kept;
-    this.kept = this.read();
-    return this.kept;
-  }
-
-  private read(): Kept {
-    if (!existsSync(this.path)) return empty(true);
-    try {
-      const kept = parsed(JSON.parse(readFileSync(this.path, 'utf8')));
-      if (kept !== null) return kept;
-    } catch (err) {
-      log.error({ err: errMsg(err) }, 'chat: the chat sessions file cannot be read');
+  async load(chat: string): Promise<void> {
+    if (this.known.has(chat)) {
+      this.retrySave(chat);
+      return;
     }
-    log.error({ path: this.path }, 'chat: the chat sessions file is unreadable, so every transcript stays off the Sessions page and the file is left as it is until it is fixed or removed');
-    return empty(false);
+    try {
+      await this.readOnce(chat);
+    } catch (err) {
+      log.warn({ err: errMsg(err), chat }, "chat: Metro could not read this chat's session from api.metro.box, so nothing runs on it, never a new session in its place");
+      throw new ApiError(READ_FAILED, 503);
+    }
   }
 
-  hides(session: string): boolean {
-    const kept = this.load();
-    return !kept.readable || kept.hidden.has(session.toLowerCase());
+  resumeOf(chat: string): string | null {
+    const session = this.known.get(chat);
+    if (session === undefined) throw new ApiError(UNREAD, 503);
+    return session;
   }
 
   of(chat: string): string | null {
-    return this.load().sessions.get(chat) ?? null;
+    return this.known.get(chat) ?? null;
   }
 
   chatOf(session: string): string | null {
-    for (const [chat, kept] of this.load().sessions) if (kept === session) return chat;
+    for (const [chat, kept] of this.known) if (kept === session) return chat;
     return null;
   }
 
   keep(chat: string, session: string): void {
-    if (sessionOf(session) === null) return;
-    const kept = this.load();
-    kept.hidden.add(session.toLowerCase());
-    if (kept.sessions.get(chat) === session) return;
-    kept.sessions.delete(chat);
-    kept.sessions.set(chat, session);
-    this.onKept(chat, session);
-    while (kept.sessions.size > KEPT_MAX) kept.sessions.delete(kept.sessions.keys().next().value ?? '');
-    if (kept.readable) this.save(kept);
+    if (sessionIdOf(session) === null || this.known.get(chat) === session) return;
+    this.known.set(chat, session);
+    this.unsaved.add(chat);
+    this.retrySave(chat);
   }
 
-  private save(kept: Kept): void {
-    try {
-      writeSecure(this.path, `${JSON.stringify({ version: 1, sessions: Object.fromEntries(kept.sessions), hidden: [...kept.hidden] })}\n`);
-    } catch (err) {
-      log.warn({ err: errMsg(err) }, 'chat: the chat session could not be kept, the next message starts a new one');
+  carry(entries: ReadonlyMap<string, string>): void {
+    this.carried = new Map(entries);
+  }
+
+  dropCarried(): void {
+    this.carried.clear();
+  }
+
+  async confirmCarried(pause: () => Promise<void>): Promise<CarryCounts> {
+    const counts: CarryCounts = { moved: 0, gone: 0, failed: 0 };
+    for (const chat of [...this.carried.keys()]) {
+      const asked = !this.known.has(chat) || this.unsaved.has(chat);
+      const done = await this.confirmOne(chat);
+      counts[done] += 1;
+      if (done === 'failed') break;
+      if (asked) await pause();
     }
+    return counts;
+  }
+
+  private async confirmOne(chat: string): Promise<Carried> {
+    try {
+      if (!this.known.has(chat)) await this.readOnce(chat);
+      const session = this.known.get(chat);
+      if (this.unsaved.has(chat) && session !== undefined && session !== null) await this.saveNow(chat, session);
+      return 'moved';
+    } catch (err) {
+      return this.store.gone(err) ? 'gone' : 'failed';
+    }
+  }
+
+  private async readOnce(chat: string): Promise<void> {
+    const reading = this.reads.get(chat) ?? this.read(chat);
+    this.reads.set(chat, reading);
+    try {
+      await reading;
+    } finally {
+      this.reads.delete(chat);
+    }
+  }
+
+  private async read(chat: string): Promise<void> {
+    const metro = await this.store.read(chat);
+    const carried = metro === null ? this.carried.get(chat) : undefined;
+    if (carried !== undefined) await this.store.save(chat, carried);
+    if (!this.known.has(chat)) this.known.set(chat, metro ?? carried ?? null);
+  }
+
+  private async saveNow(chat: string, session: string): Promise<void> {
+    await this.store.save(chat, session);
+    if (this.known.get(chat) === session) this.unsaved.delete(chat);
+  }
+
+  private retrySave(chat: string): void {
+    const session = this.known.get(chat);
+    if (!this.unsaved.has(chat) || this.saving.has(chat) || session === undefined || session === null) return;
+    this.saving.add(chat);
+    this.saveNow(chat, session).then(
+      () => {
+        this.saving.delete(chat);
+      },
+      (err: unknown) => {
+        this.saving.delete(chat);
+        log.warn({ err: errMsg(err), chat }, 'chat: the session of this chat could not be kept in Metro, so Metro tries again before its next message');
+      },
+    );
   }
 }

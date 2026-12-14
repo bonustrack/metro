@@ -54,7 +54,7 @@ export interface MirrorDeps {
   read: (path: string, start: number, length: number) => Buffer;
   known: (paths: string[]) => Promise<KnownFile[]>;
   save: (files: SentFile[]) => Promise<SaveOutcome[]>;
-  kindOf: (session: string) => { kind: TopKind; chat: string | null };
+  kindOf: (session: string) => { kind: TopKind; chat: string | null } | null;
   titleOf: (head: Buffer) => string | null;
 }
 
@@ -257,7 +257,7 @@ export class SessionMirror {
   }
 
   private describe(session: string, state: FileState, sent: SentFile): void {
-    const { kind, chat } = this.deps.kindOf(session);
+    const { kind, chat } = this.deps.kindOf(session) ?? heldKind(state);
     sent.kind = kind;
     if (chat !== null) sent.chat = chat;
     if (state.compactAt !== null && state.compactAt < sent.size) sent.compactAt = state.compactAt;
@@ -298,6 +298,14 @@ export class SessionMirror {
       state.chat = pending.sent.chat ?? null;
     }
   }
+}
+
+const TOP_KINDS: ReadonlySet<string> = new Set<TopKind>(['main', 'chat', 'other']);
+
+const isTopKind = (kind: string): kind is TopKind => TOP_KINDS.has(kind);
+
+function heldKind(state: FileState): { kind: TopKind; chat: string | null } {
+  return isTopKind(state.kind) ? { kind: state.kind, chat: state.chat } : { kind: 'other', chat: null };
 }
 
 const NOTHING_KNOWN: KnownFile = { path: '', size: 0, compactAt: null, deleted: false, kind: '', chat: null, chunks: [] };
