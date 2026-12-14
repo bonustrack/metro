@@ -5,7 +5,8 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import type { ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { personName, type Chat, type ChatPerson } from '@metro-labs/client/api/chats';
+import { personName, type Chat, type ChatPerson, type ChatSpend } from '@metro-labs/client/api/chats';
+import { dollarsWords } from '@metro-labs/client/api/gateway-usage';
 import { routeHash } from '@metro-labs/client/route';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { PointMenu, type MenuItem } from '../Dropdown.js';
@@ -20,7 +21,7 @@ import { Ago } from './Ago.js';
 import type { AgentFace } from './ChatMessages.js';
 import { stopLabel, useStopsAll, type WorkerStop } from './WorkerView.js';
 import { useWorkerAt, type WorkerAt } from './WorkerPath.js';
-import { shownWorkers, tokenWords, type ChatWorker } from '../../lib/chat-workers.js';
+import { shownWorkers, tokenWords, workerSpend, type ChatWorker } from '../../lib/chat-workers.js';
 import { chatSidebarWidth } from '../../lib/pane-width.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
 
@@ -150,16 +151,30 @@ function Workers({ chat, workers, current, stop }: { chat: string; workers: Chat
   );
 }
 
-function Usage({ tokens }: { tokens: number | null }): ReactNode {
+function UsageRow({ label, words, spoken }: { label: string; words: string; spoken: string }): ReactNode {
+  return (
+    <Row align="center" justify="spaceBetween" height={USAGE_ROW}>
+      <Text size="sm" color="secondary">{label}</Text>
+      <Text size="sm" accessibilityLabel={spoken}>{words}</Text>
+    </Row>
+  );
+}
+
+function useUsage(tokens: number | null, spend: ChatSpend | null): { shown: number | null; spent: number | null } {
   const at = useWorkerAt();
-  const shown = at.path.length > 0 ? at.tokens : tokens;
-  if (shown === null) return null;
+  if (at.path.length === 0) return { shown: tokens, spent: spend?.micros ?? null };
+  return { shown: at.tokens, spent: workerSpend(spend, at.current?.agent ?? null) };
+}
+
+function Usage({ tokens, spend }: { tokens: number | null; spend: ChatSpend | null }): ReactNode {
+  const { shown, spent } = useUsage(tokens, spend);
+  if (shown === null && spent === null) return null;
   return (
     <Section icon="gauge" label="Usage">
-      <Row align="center" justify="spaceBetween" height={USAGE_ROW}>
-        <Text size="sm" color="secondary">Tokens</Text>
-        <Text size="sm" accessibilityLabel={`${String(shown)} tokens`}>{tokenWords(shown)}</Text>
-      </Row>
+      <Column>
+        {shown === null ? null : <UsageRow label="Tokens" words={tokenWords(shown)} spoken={`${String(shown)} tokens`} />}
+        {spent === null ? null : <UsageRow label="Spent" words={dollarsWords(spent)} spoken={`${dollarsWords(spent)} spent`} />}
+      </Column>
     </Section>
   );
 }
@@ -172,14 +187,15 @@ export interface SidebarProps {
   current: string | null;
   stop: WorkerStop | null;
   tokens: number | null;
+  spend: ChatSpend | null;
 }
 
-export function SidebarBody({ chat, people, agent, workers, current, stop, tokens }: SidebarProps): ReactNode {
+export function SidebarBody({ chat, people, agent, workers, current, stop, tokens, spend }: SidebarProps): ReactNode {
   return (
     <Column gap={28} padding={{ x: PANE_GUTTER, y: 24 }}>
       <Members chat={chat} people={people} agent={agent} />
       <Workers chat={chat.id} workers={workers} current={current} stop={stop} />
-      <Usage tokens={tokens} />
+      <Usage tokens={tokens} spend={spend} />
     </Column>
   );
 }

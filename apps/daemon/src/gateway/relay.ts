@@ -47,17 +47,18 @@ const keyOf = (req: IncomingMessage): string => {
   return (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? '';
 };
 
-function chatUsers(req: IncomingMessage, deps: RelayDeps): Record<string, string> {
+function chatHeaders(req: IncomingMessage, deps: RelayDeps): Record<string, string> {
   const raw = req.headers[CHAT_MCP_HEADER];
   const chat = parseId(Array.isArray(raw) ? raw[0] : raw);
-  const users = chat === null ? [] : (deps.chatAskers?.(chat) ?? []);
-  return users.length === 0 ? {} : { [CHAT_USERS_HEADER]: users.join(',') };
+  if (chat === null) return {};
+  const users = deps.chatAskers?.(chat) ?? [];
+  return { [CHAT_MCP_HEADER]: chat, ...(users.length === 0 ? {} : { [CHAT_USERS_HEADER]: users.join(',') }) };
 }
 
 function upstreamHeaders(req: IncomingMessage, token: string, deps: RelayDeps): Record<string, string> {
   const headers = forwardedHeaders(req);
   for (const name of DROPPED) Reflect.deleteProperty(headers, name);
-  return { ...headers, ...chatUsers(req, deps), authorization: `Bearer ${token}` };
+  return { ...headers, ...chatHeaders(req, deps), authorization: `Bearer ${token}` };
 }
 
 function targetOf(deps: RelayDeps): { url: string; token: string } | string {

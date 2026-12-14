@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { CHAT_FILES_MAX, CHAT_TEXT_MAX, chatFileOf, chatTitleOf, type ChatFile } from '@metro-labs/core/chat';
 import { newId, parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
+import { errMsg, log } from '@metro-labs/core/log';
+import { chatSpend } from '@metro-labs/connectors/db/model-calls';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { ChatSigner } from '@metro-labs/http/chat-ticket';
 import type { Session } from '@metro-labs/http/user-token';
@@ -182,11 +184,29 @@ export async function createChat(deps: ChatsDeps, caller: Caller, body: unknown)
   return { chat: chatView(keys, row, caller.session, members, false, 'working'), message: messageView(keys, caller.owner, first), ticket: sendTicket(keys, ctx, messageId, input, now) };
 }
 
+export interface ChatSpend {
+  micros: number;
+  workers: { id: string; parent: string | null; micros: number }[];
+}
+
 export interface ChatPage {
   chat: ChatView;
   messages: MessageView[];
   people: Person[];
   ticket: string;
+  spend: ChatSpend | null;
+}
+
+async function spendOf(deps: ChatsDeps, row: ChatRow): Promise<ChatSpend | null> {
+  try {
+    const rows = await chatSpend(deps.db(), row.owner, row.agent, row.id);
+    if (rows.length === 0) return null;
+    const workers = rows.flatMap((one) => (one.worker === null ? [] : [{ id: one.worker, parent: one.parent, micros: one.micros }]));
+    return { micros: rows.reduce((sum, one) => sum + one.micros, 0), workers };
+  } catch (err) {
+    log.warn({ err: errMsg(err) }, 'chats: what a chat spent could not be read, so the chat shows without it');
+    return null;
+  }
 }
 
 async function readUpTo(deps: ChatsDeps, caller: Caller, chat: string, newest: MessageRow | undefined): Promise<number> {
@@ -197,7 +217,7 @@ async function readUpTo(deps: ChatsDeps, caller: Caller, chat: string, newest: M
 
 export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, seen = true, events = false): Promise<ChatPage> {
   const { row, members, keys } = await openChat(deps, caller, rawId);
-  const [all, pins] = await Promise.all([messagesOf(deps.db(), row.id), pinsOf(deps.db(), caller.session.userId, [row.id])]);
+  const [all, pins, spend] = await Promise.all([messagesOf(deps.db(), row.id), pinsOf(deps.db(), caller.session.userId, [row.id]), spendOf(deps, row)]);
   const rows = events ? all : all.filter((m) => m.role !== 'event');
   const authors = rows.flatMap((m) => (m.author === null ? [] : [m.author]));
   const people = await peopleOf(deps.db(), [row.createdBy, ...members, ...authors, caller.session.userId]);
@@ -209,6 +229,7 @@ export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, s
     messages: withAnswers(rows).map((m) => messageView(keys, row.owner, m)),
     people,
     ticket: viewTicket(keys, ctx, deps.now()),
+    spend,
   };
 }
 
@@ -224,7 +245,7 @@ const KNOWN = /[?&]known=([A-Za-z0-9_-]{43})(?:&|$)/;
 
 export const knownRev = (url: string): string | null => KNOWN.exec(url)?.[1] ?? null;
 
-const revOf = (page: ChatPage): string => createHash('sha256').update(JSON.stringify([page.chat, page.messages, page.people])).digest('base64url');
+const revOf = (page: ChatPage): string => createHash('sha256').update(JSON.stringify([page.chat, page.messages, page.people, page.spend])).digest('base64url');
 
 export function sinceKnown(page: ChatPage, known: string | null): ChatRead {
   const rev = revOf(page);

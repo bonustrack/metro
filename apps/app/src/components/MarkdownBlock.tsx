@@ -45,17 +45,17 @@ function useStyles(size: number, lineHeight: number, color: string | undefined):
   const fg = color ?? palette.text;
   return useMemo(() => {
     const base = markdownStyles({ fg, dark, link: palette.link, fontSize: size, lineHeight });
-    base.code_inline = { ...base.code_inline, fontFamily: fontName.sans, fontSize: size };
+    base.code_inline = { ...base.code_inline, fontFamily: fontName.sans, fontSize: size, backgroundColor: palette.border };
     for (const key of HEADINGS) base[key] = { ...base[key], color: palette.link };
     base.body = { ...base.body, fontFamily: fontName.sans, marginBottom: -BLOCK_GAP };
     base.link = { ...base.link, color: palette.link, textDecorationLine: 'underline' };
     const code = {
-      frame: pick(base.fence, FRAME_KEYS),
+      frame: { ...pick(base.fence, FRAME_KEYS), backgroundColor: palette.border, borderColor: palette.border },
       words: { fontFamily: fontName.sans, fontSize: size, lineHeight, color: fg, padding: CODE_PAD, paddingRight: COPY_ROOM },
       copy: { position: 'absolute', top: 0, right: 0, width: COPY_ROOM, height: lineHeight + CODE_PAD * 2, alignItems: 'center', justifyContent: 'center' },
     };
     return { styles: base, code };
-  }, [fg, palette.link, dark, size, lineHeight]);
+  }, [fg, palette.link, palette.border, dark, size, lineHeight]);
 }
 
 function CodeBlock({ text, code }: { text: string; code: CodeStyle }): ReactNode {

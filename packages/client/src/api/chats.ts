@@ -44,12 +44,37 @@ export interface ChatPerson {
   picture: string | null;
 }
 
+export interface WorkerSpend {
+  id: string;
+  parent: string | null;
+  micros: number;
+}
+
+export interface ChatSpend {
+  micros: number;
+  workers: WorkerSpend[];
+}
+
 export interface ChatPage {
   chat: Chat;
   messages: ChatMessage[];
   people: ChatPerson[];
   ticket: string;
   rev: string | null;
+  spend: ChatSpend | null;
+}
+
+const microsOf = (value: unknown): number => (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0);
+
+function toWorkerSpend(value: unknown): WorkerSpend | null {
+  if (!isRecord(value) || typeof value.id !== 'string') return null;
+  return { id: value.id, parent: typeof value.parent === 'string' ? value.parent : null, micros: microsOf(value.micros) };
+}
+
+function toChatSpend(value: unknown): ChatSpend | null {
+  if (!isRecord(value) || microsOf(value.micros) === 0) return null;
+  const workers = Array.isArray(value.workers) ? value.workers.map(toWorkerSpend).filter((one): one is WorkerSpend => one !== null) : [];
+  return { micros: microsOf(value.micros), workers };
 }
 
 interface SentMessage {
@@ -131,6 +156,7 @@ function toChatPage(body: unknown): ChatPage {
     people: body.people.map(toPerson).filter((p): p is ChatPerson => p !== null),
     ticket: ticketOf(body),
     rev: revOf(body.rev),
+    spend: toChatSpend(body.spend),
   };
 }
 

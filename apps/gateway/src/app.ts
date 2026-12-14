@@ -2,13 +2,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import { METRO_VERSION } from '@metro-labs/core/version';
-import type { NewModelCall } from '@metro-labs/connectors/db/model-calls';
+import type { CallTags, NewModelCall } from '@metro-labs/connectors/db/model-calls';
 import type { AttemptCall } from '@metro-labs/inference/attempts';
 import type { CodexDeps } from '@metro-labs/inference/codex';
 import type { GeminiDeps } from '@metro-labs/inference/gemini';
 import { answerModels, type ModelDeps } from '@metro-labs/inference/gateway';
 import type { Connection, ModelSetup } from '@metro-labs/inference/model-config';
 import { callerScope, dropCredentials, keyOf, type Caller, type CallerOf } from './callers.js';
+import { callTags } from './call-tags.js';
 import { guardChatPick, type AskersMayPick } from './chat-askers.js';
 import { costMicros, type RoutewayPrices } from './prices.js';
 import type { CallLog } from './recorder.js';
@@ -45,7 +46,7 @@ function sendError(res: ServerResponse, status: number, type: string, message: s
   sendJson(res, status, { type: 'error', error: { type, message } });
 }
 
-function rowOf(caller: Caller, call: AttemptCall, setup: ModelSetup, deps: GatewayAppDeps): NewModelCall {
+function rowOf(caller: Caller, call: AttemptCall, setup: ModelSetup, deps: GatewayAppDeps, tags: CallTags): NewModelCall {
   const conn = setup.connections.find((held) => held.id === call.connection);
   return {
     id: newId(),
@@ -72,10 +73,11 @@ function rowOf(caller: Caller, call: AttemptCall, setup: ModelSetup, deps: Gatew
     firstTokenMs: call.firstTokenMs,
     at: call.at,
     effort: call.effort,
+    ...tags,
   };
 }
 
-function noRouteRow(caller: Caller, at: number): NewModelCall {
+function noRouteRow(caller: Caller, at: number, tags: CallTags): NewModelCall {
   return {
     id: newId(),
     owner: caller.owner,
@@ -101,6 +103,7 @@ function noRouteRow(caller: Caller, at: number): NewModelCall {
     firstTokenMs: null,
     at,
     effort: null,
+    ...tags,
   };
 }
 
@@ -123,17 +126,18 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
   }
   dropCredentials(req);
   await guardChatPick(req, caller, deps.askersMayPick);
+  const tags = callTags(req, caller);
   const setup = await deps.setups.of(caller);
   let attempts = 0;
   const onCall = (call: AttemptCall): void => {
     attempts += 1;
     noteCall(caller, call);
     deps.windows.seen(caller.owner, call.connection);
-    deps.calls.add(rowOf(caller, call, setup, deps));
+    deps.calls.add(rowOf(caller, call, setup, deps, tags));
   };
   if (path === MESSAGES)
     res.once('close', () => {
-      if (attempts === 0 && res.statusCode === 503) deps.calls.add(noRouteRow(caller, deps.now()));
+      if (attempts === 0 && res.statusCode === 503) deps.calls.add(noRouteRow(caller, deps.now(), tags));
     });
   const { codex, gemini, ...bases } = deps.upstreams ?? {};
   const refresh = (conn: Connection): Promise<Connection | null> => deps.setups.refresh(caller, conn);

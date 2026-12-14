@@ -1,6 +1,6 @@
 import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
 import type { LiveWorker } from '@metro-labs/client/api/chat-turns';
-import type { ChatMessage } from '@metro-labs/client/api/chats';
+import type { ChatMessage, ChatSpend } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import { isSubagent, oneLine, parsedInput, progressLine, stepWords, workerPart } from './chat-words.js';
@@ -134,6 +134,21 @@ export function workerTokens(chain: readonly ChatWorker[], subs: readonly ChatWo
 export function chatTokens(messages: readonly ChatMessage[], workers: readonly ChatWorker[]): number | null {
   const total = sum(messages.map((message) => message.reply?.tokens)) + sum(workers.map((worker) => worker.tokens));
   return total > 0 ? total : null;
+}
+
+export function workerSpend(spend: ChatSpend | null, agent: string | null): number | null {
+  if (spend === null || agent === null) return null;
+  const under = new Set([agent]);
+  for (let grown = true; grown; ) {
+    grown = false;
+    for (const one of spend.workers) {
+      if (one.parent === null || !under.has(one.parent) || under.has(one.id)) continue;
+      under.add(one.id);
+      grown = true;
+    }
+  }
+  const micros = sum(spend.workers.filter((one) => under.has(one.id)).map((one) => one.micros));
+  return micros > 0 ? micros : null;
 }
 
 export function tokenWords(tokens: number): string {

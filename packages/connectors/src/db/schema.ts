@@ -319,11 +319,15 @@ export const modelCalls = pgTable(
     firstTokenMs: integer('first_token_ms'),
     at: bigint('at', { mode: 'number' }).notNull(),
     effort: text('effort'),
+    chat: text('chat'),
+    worker: text('worker'),
+    parent: text('parent'),
   },
   (t) => [
     index('model_calls_owner_at_idx').on(t.owner, t.at.desc(), t.id.desc()),
     index('model_calls_owner_agent_at_idx').on(t.owner, t.agent, t.at.desc()),
     index('model_calls_owner_connection_at_idx').on(t.owner, t.connection, t.at.desc()),
+    index('model_calls_chat_idx').on(t.owner, t.chat).where(sql`${t.chat} IS NOT NULL`),
   ],
 );
 

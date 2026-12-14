@@ -3,7 +3,7 @@ import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { configurePlatform, memoryKeyValue } from '@metro-labs/client/platform';
-import { chatTokens, chatWorkers, shownWorkers, latestWorkerParts, stepsAllowed, subWorkers, tokenWords, workerPathOf, workerTokens } from '../src/lib/chat-workers.ts';
+import { chatTokens, chatWorkers, shownWorkers, latestWorkerParts, stepsAllowed, subWorkers, tokenWords, workerPathOf, workerSpend, workerTokens } from '../src/lib/chat-workers.ts';
 import { chatSidebarWidth, createPaneWidth, listPaneWidth } from '../src/lib/pane-width.ts';
 
 const agent = (id: string, input: Record<string, unknown> | string, extra: Partial<ToolPart> = {}): ToolPart => ({
@@ -120,6 +120,17 @@ describe('the workers of a chat', () => {
     expect(workerTokens([{ ...parent, under: { s1: 12_000 } }, first], [])).toBe(12_000);
     expect(workerTokens([{ ...parent, under: { other: 1 } }, { ...first, tokens: null }], [])).toBeNull();
     expect(workerTokens([], [])).toBeNull();
+  });
+
+  test('a worker spent what its own calls cost plus those of every worker under it, at any depth', () => {
+    const spend = { micros: 5_000, workers: [{ id: 'a', parent: null, micros: 1_000 }, { id: 'c', parent: 'b', micros: 30 }, { id: 'b', parent: 'a', micros: 200 }, { id: 'z', parent: null, micros: 700 }, { id: 'loop', parent: 'loop', micros: 9 }] };
+    expect(workerSpend(spend, 'a')).toBe(1_230);
+    expect(workerSpend(spend, 'b')).toBe(230);
+    expect(workerSpend(spend, 'c')).toBe(30);
+    expect(workerSpend(spend, 'z')).toBe(700);
+    expect(workerSpend(spend, 'nobody')).toBeNull();
+    expect(workerSpend(spend, null)).toBeNull();
+    expect(workerSpend(null, 'a')).toBeNull();
   });
 
   test('worker steps are asked only of a live box on beta.345 or later', () => {

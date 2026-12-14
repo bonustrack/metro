@@ -86,13 +86,13 @@ describe('the box relays its model requests to gateway.metro.box', () => {
     expect(up?.headers['anthropic-beta']).toBe('oauth-2025-04-20');
   });
 
-  test('a request of a metro.box chat goes up with the people its session works for; the agent session and a client never set them', async () => {
+  test('a request of a metro.box chat goes up with its chat id and the people its session works for; the agent session and a client never set them', async () => {
     await ask('/v1/messages', { 'x-metro-chat': 'chat0000001', 'x-metro-chat-users': 'user_01FORGED', 'x-metro-model': 'connAAAAAAA/gpt-6.3' });
     await ask('/v1/messages', { 'x-metro-chat-users': 'user_01FORGED' });
     await ask('/v1/messages', { 'x-metro-chat': 'chat0000002' });
     await ask('/v1/messages', { 'x-metro-chat': '../etc' });
     expect(seen.map((up) => up.headers['x-metro-chat-users'] ?? null)).toEqual(['user_01ALICE,user_01BOB', null, null, null]);
-    for (const up of seen) expect(up.headers['x-metro-chat']).toBeUndefined();
+    expect(seen.map((up) => up.headers['x-metro-chat'] ?? null)).toEqual(['chat0000001', null, 'chat0000002', null]);
     expect(seen[0]?.headers['x-metro-model']).toBe('connAAAAAAA/gpt-6.3');
   });
 

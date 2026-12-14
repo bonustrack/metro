@@ -752,7 +752,22 @@ in one reply; that batching is gone for boxes with the live session.
   there): the page reads the report, the worker id and the count from it (`handback`, `workerPart` in
   `lib/chat-words.ts`), so the sub-worker's page loads its own steps and shows its report, never the
   frame. A worker's steps are kept while they load only for the same worker (the steps of the worker
-  above showed on a sub-worker's page), and a report equal to the last step's text shows once. A part
+  above showed on a sub-worker's page), and a report equal to the last step's text shows once.
+  **Spent, in dollars** (Less, 2026-12-14: "show usage spending in $ (for the model not using
+  subscribtion)"): the Usage section has a second row, Spent, the real price of the chat's model
+  calls, or on a worker's page that worker's with every worker under it. The price is the gateway's
+  own (`model_calls.cost_micros`, null for a subscription, so such a chat shows no amount), and
+  each call is recorded with its chat and worker: the chat's Claude Code already sends `x-metro-chat`
+  with every model request, the box relay now passes a valid id on to gateway.metro.box (it dropped
+  it before; `chatHeaders` in `gateway/relay.ts`), and the gateway reads it only from a box
+  (`callTags` in `apps/gateway/src/call-tags.ts`, never from an access key, and never sends it
+  upstream) with Claude Code's own `x-claude-code-agent-id` and `x-claude-code-parent-agent-id`
+  (`model_calls.chat`, `worker`, `parent`, migration `0059`, with the partial index `(owner, chat)`).
+  The chat read answers `spend: {micros, workers: [{id, parent, micros}]}` or null (`chatSpend` in
+  `@metro-labs/connectors/db/model-calls`, by owner, agent and chat, 500 workers at most; a failed
+  read only logs and the chat shows without it; it is part of the read's `rev`), and the page adds a
+  worker's own amount and those of the workers whose `parent` chain reaches it (`workerSpend`).
+  **Counting starts with that release**: an older box names no chat, so its chats show no amount. A part
   whose result is only Claude Code's background launch note (`Async agent launched successfully.`,
   saved by a box before 2026-12-03) has no result on the page (`workerPart` in `lib/chat-words.ts`), so
   it reads Working while its reply runs and Stopped after, never Done. Each opens its own page, `#/<org>/chat/<id>/worker/<tool id>`,

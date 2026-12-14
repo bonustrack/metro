@@ -1,4 +1,4 @@
-import { and, eq, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, notInArray, sql } from 'drizzle-orm';
 import type { Database } from './database.js';
 import { callerName } from './member-names.js';
 import { modelCalls, modelWindows } from './schema.js';
@@ -6,6 +6,10 @@ import { modelCalls, modelWindows } from './schema.js';
 type ModelCallRow = typeof modelCalls.$inferSelect;
 
 export type NewModelCall = Omit<ModelCallRow, 'agentName'>;
+
+export type CallTags = Pick<ModelCallRow, 'chat' | 'worker' | 'parent'>;
+
+export const NO_TAGS: CallTags = { chat: null, worker: null, parent: null };
 
 export type ModelWindowRow = typeof modelWindows.$inferSelect;
 
@@ -37,4 +41,24 @@ export async function saveModelWindows(db: Database, owner: string, connection: 
 
 export async function modelWindowsOf(db: Database, owner: string): Promise<ModelWindowRow[]> {
   return db.select().from(modelWindows).where(eq(modelWindows.owner, owner));
+}
+
+export interface ChatSpendRow {
+  worker: string | null;
+  parent: string | null;
+  micros: number;
+}
+
+export const CHAT_SPEND_ROWS = 500;
+
+export async function chatSpend(db: Database, owner: string, agent: string, chat: string): Promise<ChatSpendRow[]> {
+  const micros = sql<number>`coalesce(sum(${modelCalls.costMicros}), 0)`.mapWith(Number);
+  const rows = await db
+    .select({ worker: modelCalls.worker, parent: sql<string | null>`max(${modelCalls.parent})`, micros })
+    .from(modelCalls)
+    .where(and(eq(modelCalls.owner, owner), eq(modelCalls.chat, chat), eq(modelCalls.agent, agent)))
+    .groupBy(modelCalls.worker)
+    .orderBy(desc(micros))
+    .limit(CHAT_SPEND_ROWS);
+  return rows.filter((row) => row.micros > 0);
 }

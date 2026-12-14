@@ -196,7 +196,7 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   const main = worker === undefined ? null : <WorkerBody chat={chat.id} live={watched ? reply.live : null} agent={agent} />;
   const rows = worker === undefined ? feedRows(page, talk, agent, answers) : null;
   const dock = worker === undefined ? <Dock chat={chat.id} agentId={chat.agent} agent={agent} talk={talk} gate={chatGate(server, status)} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={workerStop(talk)} />;
-  const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, stop: workerStop(talk), tokens: chatTokens(page.messages, workers) };
+  const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, stop: workerStop(talk), tokens: chatTokens(page.messages, workers), spend: page.spend };
   return (
     <ChatContexts page={page} talk={talk}>
       <WorkerScope workers={workers} worker={worker}>

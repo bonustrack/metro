@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { modelWindowsOf, recordModelCalls, saveModelWindows, type NewModelCall } from '@metro-labs/connectors/db/model-calls';
+import { chatSpend, modelWindowsOf, recordModelCalls, saveModelWindows, type NewModelCall } from '@metro-labs/connectors/db/model-calls';
 import { modelCalls } from '../src/db/schema.ts';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, addRemoteAgent, PGLITE_START_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -59,6 +59,28 @@ describe('model calls', () => {
       [REMOTE, 'Dashboard', 'key', 'tok00000001'],
     ]);
     expect(rows[0]).toMatchObject({ cacheReadTokens: 56_000, cacheWrite1hTokens: 789, costMicros: 4_321, firstTokenMs: 700 });
+  });
+
+  test("a chat's spend is the price of its calls, for the main thread and for each worker with the worker above it", async () => {
+    const chat = 'chat0000001';
+    await recordModelCalls(held.db, [
+      call({ chat, costMicros: 1_000 }),
+      call({ chat, costMicros: 500 }),
+      call({ chat, worker: 'w1', lane: 'workers', costMicros: 2_000 }),
+      call({ chat, worker: 'w2', parent: 'w1', lane: 'workers', costMicros: 300 }),
+      call({ chat, worker: 'w2', parent: 'w1', lane: 'workers', costMicros: 400 }),
+      call({ chat, worker: 'w3', lane: 'workers', costMicros: null }),
+      call({ chat: 'chat0000002', costMicros: 9_000 }),
+      call({ chat, owner: TEST_STRANGER, costMicros: 9_000 }),
+      call({ chat, agent: REMOTE, origin: 'key', token: 'tok00000001', kind: 'external', costMicros: 9_000 }),
+      call({ costMicros: 9_000 }),
+    ]);
+    expect(await chatSpend(held.db, TEST_OWNER, BOX, chat)).toEqual([
+      { worker: 'w1', parent: null, micros: 2_000 },
+      { worker: null, parent: null, micros: 1_500 },
+      { worker: 'w2', parent: 'w1', micros: 700 },
+    ]);
+    expect(await chatSpend(held.db, TEST_OWNER, BOX, 'chat0000009')).toEqual([]);
   });
 
   test('the database refuses a key call without its key, a box call with one, and an unknown lane', async () => {
