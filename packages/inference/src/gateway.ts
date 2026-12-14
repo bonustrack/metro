@@ -47,7 +47,8 @@ import { currentAttempt, type OnCall } from './attempts.js';
 import { measured } from './measure.js';
 import { NAMED_MODELS } from './named.js';
 import { modelsBody, notReady, routeLabel, type Connection, type ModelSetup, type Provider, type Route } from './model-config.js';
-import { takeChatPick } from './chat-pick.js';
+import { refusePick, takeChatPick } from './chat-pick.js';
+import { namedAsk } from './model-line.js';
 import { planOf } from './plan.js';
 import { codexMessages, forgetCacheRefusals, type CodexDeps } from './codex.js';
 import { geminiMessages, type GeminiDeps } from './gemini.js';
@@ -323,12 +324,13 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, path: string,
   const sent = fitToolSearch(req, parsed);
   const plan = planOf(req, sent, setup, requestedModel(sent), deps, pick);
   const { lane, kind, routes } = plan;
-  const ask: Request = { path, lane, kind, raw, parsed, sent, body: shapedFor(req, sent, setup, kind), setup };
+  const asked: Request = { path, lane, kind, raw, parsed, sent, body: shapedFor(req, sent, setup, kind), setup };
   for (const [at, route] of routes.entries()) {
+    const ask = namedAsk(asked, requestedModel(sent), routeLabel(route), (said) => shapedFor(req, said, setup, kind));
     const next = routes[at + 1];
     const mark = holdMark();
     if (path === MESSAGES) noteChoice(plan.head, route, lane, Date.now(), plan.scope);
-    if (next === undefined) {
+    if (next === undefined && !plan.picked) {
       await measured(res, ask, route, at, deps.onCall, (out) => attempt(req, out, ask, route, deps));
       answeredBy(path, route, res, mark);
       return;
@@ -337,6 +339,10 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, path: string,
     const refusal = await measured(held.res, ask, route, at, deps.onCall, (out) => heldAttempt(req, { res: out, refusal: held.refusal }, ask, route, deps));
     if (refusal === null) {
       answeredBy(path, route, res, mark);
+      return;
+    }
+    if (next === undefined) {
+      refusePick(res, route, refusal);
       return;
     }
     noteRefused(route, refusal.status, refusal.headers, next);

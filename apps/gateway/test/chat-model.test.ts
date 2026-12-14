@@ -25,12 +25,15 @@ interface Seen {
 }
 
 const seen: Seen[] = [];
+const told: string[] = [];
 
 function answer(req: IncomingMessage, res: ServerResponse): void {
   const chunks: Buffer[] = [];
   req.on('data', (c: Buffer) => chunks.push(c));
   req.on('end', () => {
-    const model = String((JSON.parse(Buffer.concat(chunks).toString('utf8')) as { model?: unknown }).model);
+    const sent = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { model?: unknown; system?: unknown };
+    const model = String(sent.model);
+    if (typeof sent.system === 'string') told.push(sent.system);
     seen.push({ model, key: req.headers['x-api-key'], picked: req.headers['x-metro-model'] });
     if (model === BUSY) {
       res.writeHead(429, { 'content-type': 'application/json', 'retry-after': '30' });
@@ -64,6 +67,7 @@ beforeEach(async () => {
   resetGatewayState();
   await held.client.exec('TRUNCATE "model_calls", "model_routes", "model_connections", "agent_tokens", "agent_keys", "agents" CASCADE');
   seen.length = 0;
+  told.length = 0;
   boxToken = await addBox(held.db, BOX);
   await addRemote(held.db, REMOTE);
   await addConnection(held.db, ROUTED, 'anthropic', { kind: 'key', apiKey: 'sk-ant-routed' });
@@ -123,25 +127,41 @@ describe('a model picked for one chat', () => {
     ]);
   });
 
-  test("hands a refused request to the route's own models, and skips the pick while it rests", async () => {
-    await (await ask({ 'x-metro-model': `${PICKED}/${BUSY}` })).text();
-    await (await ask({ 'x-metro-model': `${PICKED}/${BUSY}` })).text();
-    expect(seen.map((s) => [s.model, s.key])).toEqual([
-      [BUSY, 'sk-ant-picked'],
-      ['claude-sonnet-5-5', 'sk-ant-routed'],
-      ['claude-sonnet-5-5', 'sk-ant-routed'],
-    ]);
-    expect(await rows()).toEqual([
-      [PICKED, BUSY, 0, 'rate_limited'],
-      [ROUTED, 'claude-sonnet-5-5', 0, 'ok'],
-      [ROUTED, 'claude-sonnet-5-5', 1, 'ok'],
-    ]);
+  test('a pick that is refused answers an error naming the account and the message box, is tried again next time, and no other model answers', async () => {
+    const first = await errorOf(await ask({ 'x-metro-model': `${PICKED}/${BUSY}` }));
+    const again = await errorOf(await ask({ 'x-metro-model': `${PICKED}/${BUSY}` }));
+    expect(first[0]).toBe(400);
+    expect(first[1]).toStartWith('metro gateway: ');
+    expect(first[1]).toContain('is at its limit for now. Try again later, or pick another model under the message box');
+    expect(first[1]).toContain(`(${BUSY} answered 429). No other model answered in its place.`);
+    expect(again).toEqual(first);
+    expect(seen.map((s) => [s.model, s.key])).toEqual([[BUSY, 'sk-ant-picked'], [BUSY, 'sk-ant-picked']]);
+    expect(await rows()).toEqual([[PICKED, BUSY, 0, 'rate_limited'], [PICKED, BUSY, 0, 'rate_limited']]);
   });
 
-  test("an account of the route that cannot answer now leaves the request to the route's own models", async () => {
-    const res = await ask({ 'x-metro-model': `${SIGNED_OUT}/claude-opus-5-5` });
-    expect(res.status).toBe(200);
-    expect(seen.map((s) => [s.model, s.key])).toEqual([['claude-sonnet-5-5', 'sk-ant-routed']]);
+  test("an account of the route that cannot answer now gives the chat an error, and its workers stay on the route's worker models", async () => {
+    const [status, message] = await errorOf(await ask({ 'x-metro-model': `${SIGNED_OUT}/claude-opus-5-5` }));
+    expect(status).toBe(400);
+    expect(message).toStartWith('metro gateway: the model picked for this chat cannot answer now (Signed out: ');
+    expect(message).toEndWith('Pick another model under the message box. No other model answered in its place.');
+    expect(seen).toEqual([]);
+    expect((await ask({ 'x-metro-model': `${SIGNED_OUT}/claude-opus-5-5`, 'x-claude-code-agent-id': 'a0248f42' })).status).toBe(200);
+    expect(seen.map((s) => [s.model, s.key])).toEqual([['claude-haiku-5-5', 'sk-ant-workers']]);
+  });
+
+  test('tells the session the model that answers, in the line Claude Code writes about its model', async () => {
+    const send = (headers: Record<string, string>): Promise<Response> =>
+      fetch(`${app.base}/v1/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', authorization: `Bearer ${boxToken}`, ...headers },
+        body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 64, system: 'Rules.\nYou are powered by the model claude-sonnet-5-5.', messages: [{ role: 'user', content: 'hi' }] }),
+      });
+    await (await send({ 'x-metro-model': `${PICKED}/claude-opus-5-9` })).text();
+    await (await send({})).text();
+    expect(told[0]).toStartWith('Rules.\nYou are powered by the model ');
+    expect(told[0]).toContain('claude-opus-5-9');
+    expect(told[0]).not.toContain('claude-sonnet-5-5');
+    expect(told[1]).toBe('Rules.\nYou are powered by the model claude-sonnet-5-5.');
   });
 
   test("an account the route does not use, one of another organization, an unknown one and a malformed pick are refused with a 400 and reach no provider", async () => {

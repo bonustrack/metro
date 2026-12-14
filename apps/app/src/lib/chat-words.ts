@@ -33,6 +33,19 @@ const SUBAGENT_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task']);
 
 export const isSubagent = (name: string): boolean => SUBAGENT_TOOLS.has(name);
 
+const API_MESSAGE = /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/;
+
+export function errorWords(error: string): string {
+  const quoted = API_MESSAGE.exec(error)?.[1];
+  if (quoted === undefined) return error;
+  try {
+    const message: unknown = JSON.parse(`"${quoted}"`);
+    return typeof message === 'string' && message.trim() !== '' ? message.replace(/^metro gateway: /, '') : error;
+  } catch {
+    return error;
+  }
+}
+
 const LAUNCH_NOTE = 'Async agent launched successfully.';
 
 const HANDBACK_HEAD = '[Subagent hand-back]';

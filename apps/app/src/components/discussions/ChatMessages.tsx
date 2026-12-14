@@ -14,7 +14,7 @@ import { MessageFiles } from './ChatFiles.js';
 import { PartView, type Answer } from './ChatParts.js';
 import { isOutgoing } from '../../lib/chat-outbox.js';
 import { answeredIds, dayBreaks } from '../../lib/chat-order.js';
-import { dayWords, eventWords, personOf, replyText, timeOf, tookWords } from '../../lib/chat-words.js';
+import { dayWords, errorWords, eventWords, personOf, replyText, timeOf, tookWords } from '../../lib/chat-words.js';
 import { useHover } from '../ui/hover.js';
 import { AVATAR_SIZE, MESSAGE_LINE } from '../ui/sizes.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
@@ -93,7 +93,7 @@ function ReplyEnd({ state, error }: { state: ReplyState | null; error: string | 
   return (
     <Column gap={4}>
       <Text size="sm" color={state === 'error' ? 'danger' : 'secondary'}>{words}</Text>
-      {technical && error !== null ? <Text size="xs" color="secondary" selectable>{error}</Text> : null}
+      {technical && error !== null ? <Text size="xs" color="secondary" selectable>{errorWords(error)}</Text> : null}
     </Column>
   );
 }

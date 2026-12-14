@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { approvalOf } from '@metro-labs/client/api/approvals';
 import { toOrgConnector } from '@metro-labs/client/api/org-connectors';
 import { approvalOfCall, chatApprovalTitle, connectorCall, waitingApprovals } from '../src/lib/chat-connectors.ts';
-import { approvalAnswer, callFields, dayWords, decidedWords, eventWords, greetingOf, imageLink, replyText, sameDay, sharedWords, shortAgo, timeOf, tookWords, toolLabel } from '../src/lib/chat-words.ts';
+import { errorWords, approvalAnswer, callFields, dayWords, decidedWords, eventWords, greetingOf, imageLink, replyText, sameDay, sharedWords, shortAgo, timeOf, tookWords, toolLabel } from '../src/lib/chat-words.ts';
 
 describe('chat words', () => {
   test('a message shows only its 24-hour time, like Stage, and a day line names the day, like Discord', () => {
@@ -16,6 +16,14 @@ describe('chat words', () => {
     expect([older.includes('27'), older.includes('2026')]).toEqual([true, false]);
     expect(dayWords(new Date(2025, 10, 27, 12, 0).getTime(), now)).toContain('2025');
     expect([sameDay(new Date(2026, 11, 1, 0, 0).getTime(), new Date(2026, 11, 1, 23, 59).getTime()), sameDay(new Date(2026, 11, 1, 23, 59).getTime(), new Date(2026, 11, 2, 0, 0).getTime())]).toEqual([true, false]);
+  });
+
+  test("a failed reply shows the provider's or the gateway's own sentence, not the raw answer", () => {
+    const raw = 'API Error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"metro gateway: Routeway has no credit left. Add credit to that account, or pick another model under the message box (glm answered 402). No other model answered in its place."},"request_id":"req_1"}';
+    expect(errorWords(raw)).toBe('Routeway has no credit left. Add credit to that account, or pick another model under the message box (glm answered 402). No other model answered in its place.');
+    expect(errorWords('API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded \\"now\\""}}')).toBe('Overloaded "now"');
+    expect(errorWords('The agent stopped: out of memory')).toBe('The agent stopped: out of memory');
+    expect(errorWords('API Error: 400 {"error":{"message":"cut off he')).toBe('API Error: 400 {"error":{"message":"cut off he');
   });
 
   test('a duration reads in seconds, minutes or hours', () => {

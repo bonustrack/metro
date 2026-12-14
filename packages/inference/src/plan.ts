@@ -2,7 +2,7 @@ import type { IncomingMessage } from 'node:http';
 import type { ChatModel } from '@metro-labs/core/chat';
 import { pickedRoute } from './chat-pick.js';
 import { helperRequest, requestKind, type RequestKind } from './effort.js';
-import { chainOf, ledBy, routesToTry, type Lane } from './fallback.js';
+import { chainOf, routesToTry, type Lane } from './fallback.js';
 import { GatewayError } from './forward.js';
 import { helperSetup, pinnedRoute, resolveRoute, type ModelSetup, type Route } from './model-config.js';
 import { namedChoice, WORKERS, type Chosen } from './named.js';
@@ -19,6 +19,7 @@ export interface Plan {
   head: Route;
   routes: Route[];
   scope: string;
+  picked: boolean;
 }
 
 export interface PlanDeps {
@@ -40,9 +41,7 @@ const kindOf = (req: IncomingMessage, sent: Record<string, unknown>, named: bool
 const forWorkers = (req: IncomingMessage, sent: Record<string, unknown>, named: boolean, requested: string): boolean => (named ? requested === WORKERS : helperRequest(req, sent));
 
 function leadOf(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string, named: boolean, pick: ChatModel | null): Route | null {
-  if (pick === null) return null;
-  const picked = pickedRoute(pick, setup, requested);
-  return forWorkers(req, sent, named, requested) ? null : picked;
+  return pick === null ? null : pickedRoute(pick, setup, requested, !forWorkers(req, sent, named, requested));
 }
 
 export function planOf(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string, deps: PlanDeps, pick: ChatModel | null): Plan {
@@ -55,7 +54,8 @@ export function planOf(req: IncomingMessage, sent: Record<string, unknown>, setu
     lane,
     kind: kindOf(req, sent, named !== null, requested),
     head: picked ?? primary,
-    routes: routesToTry(picked === null ? own : ledBy(picked, own)),
+    routes: picked === null ? routesToTry(own) : [picked],
     scope: picked === null ? scope : `${scope}\nchat`,
+    picked: picked !== null,
   };
 }

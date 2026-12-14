@@ -83,8 +83,6 @@ const unique = (routes: Route[]): Route[] => routes.filter((route, at) => routes
 export const chainOf = (primary: Route, setup: ModelSetup, requested: string): Route[] =>
   unique([primary, ...setup.fallbacks.flatMap((f) => fallbackRoute(setup, f, requested) ?? [])]);
 
-export const ledBy = (first: Route, chain: Route[]): Route[] => unique([first, ...chain]);
-
 export function routesToTry(chain: Route[], now = Date.now()): Route[] {
   const open = chain.filter((route) => holdOf(route, now) === null);
   return open.length > 0 ? open : chain.slice(0, 1);
@@ -122,6 +120,11 @@ export function noteRefused(route: Route, status: number, headers: Headers, next
   const held = rest(route, coolUntil(headers, now), signedOut ? 'token refused, sign in again' : `answered ${String(status)}`);
   const why = signedOut ? 'gateway: Anthropic refused the Claude subscription, so the request goes to the next fallback model' : 'gateway: the model hit its limit, so the request goes to the next fallback model';
   log.warn({ from: routeLabel(route), to: next === undefined ? null : routeLabel(next), status, until: iso(held.until) }, why);
+}
+
+export function notePickRefused(route: Route, status: number, headers: Headers, now = Date.now()): void {
+  const held = rest(route, coolUntil(headers, now), `answered ${String(status)}`);
+  log.warn({ model: routeLabel(route), connection: route.connection.label, status, until: iso(held.until) }, 'gateway: the model picked for a chat could not answer, so the chat gets an error and no other model answers');
 }
 
 export function noteOverLimit(route: Route, resetAt: number | null, now = Date.now()): void {

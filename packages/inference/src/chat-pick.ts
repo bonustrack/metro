@@ -1,8 +1,8 @@
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { CHAT_MODEL_HEADER, chatModelFromText, type ChatModel } from '@metro-labs/core/chat';
 import { log } from '@metro-labs/core/log';
-import { fallbackModel } from './fallback.js';
-import { GatewayError } from './forward.js';
+import { fallbackModel, notePickRefused } from './fallback.js';
+import { GatewayError, sendError, type Refusal } from './forward.js';
 import { connectionOf, notReady, type ModelSetup, type Route } from './model-config.js';
 
 const MALFORMED = `metro gateway: ${CHAT_MODEL_HEADER} must name an account and a model as <account id>/<model id>.`;
@@ -23,12 +23,31 @@ export function takeChatPick(req: IncomingMessage): ChatModel | null {
   return pick;
 }
 
-export function pickedRoute(pick: ChatModel, setup: ModelSetup, requested: string): Route | null {
+const notNow = (label: string, reason: string): string =>
+  `metro gateway: the model picked for this chat cannot answer now (${label}: ${reason}). Pick another model under the message box. No other model answered in its place.`;
+
+export function pickedRoute(pick: ChatModel, setup: ModelSetup, requested: string, mainThread: boolean): Route | null {
   const connection = connectionOf(setup, pick.connection);
   if (connection === null) throw new GatewayError(400, 'invalid_request_error', NOT_OURS);
+  if (!mainThread) return null;
   const route = { connection, model: fallbackModel(requested, connection, pick.model) };
   const reason = notReady(route);
   if (reason === null) return route;
-  log.info({ connection: connection.label, reason }, "gateway: the model picked for this chat cannot answer now, so the route's own models answer");
-  return null;
+  log.info({ connection: connection.label, reason }, 'gateway: the model picked for this chat cannot answer now, so the chat gets an error and no other model answers');
+  throw new GatewayError(400, 'invalid_request_error', notNow(connection.label, reason));
+}
+
+const REFUSED: Record<number, string> = {
+  401: 'refused its sign-in. Sign in to that account again on the Gateway page',
+  402: 'has no credit left. Add credit to that account',
+};
+
+function pickRefusal(route: Route, status: number): string {
+  const what = REFUSED[status] ?? 'is at its limit for now. Try again later';
+  return `metro gateway: ${route.connection.label} ${what}, or pick another model under the message box (${route.model} answered ${String(status)}). No other model answered in its place.`;
+}
+
+export function refusePick(res: ServerResponse, route: Route, refusal: Refusal): void {
+  notePickRefused(route, refusal.status, refusal.headers);
+  sendError(res, 400, 'invalid_request_error', pickRefusal(route, refusal.status));
 }
