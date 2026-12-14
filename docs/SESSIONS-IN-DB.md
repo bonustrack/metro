@@ -241,10 +241,10 @@ stay in `apps/api`. Worker transcripts are not read: their results are in the pa
 - **`chat-sessions.json` is moved once** (`chat/sessions-move.ts`): each entry is read from Metro and
   saved when Metro has none (a chat Metro no longer has is dropped), one chat every 2 s, then the file
   is removed (a regular file only); a failure keeps it for the next start.
-- **The watcher never downgrades a kind**: a session the daemon knows neither as the ledger's main
-  nor as a chat's keeps the kind and chat Metro holds (`other` when Metro has none), so a restart, an
-  empty map or an unreadable ledger never turns a chat's transcript into `other`. A former main
-  session now keeps `main` instead of becoming `other`.
+- **The watcher never turns a chat's transcript into `other`**: a session the daemon knows neither
+  as the ledger's main nor as a chat's keeps the chat Metro holds when Metro holds it as a chat's, so
+  a restart or an empty map changes nothing; any other such session is `other`, as before (a former
+  main session included).
 - `agent-session.json` stays the runner's working copy: the daemon sends it to Metro and `stage`
   restores it when missing; no route serves it to the page.
 

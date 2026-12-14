@@ -2,7 +2,7 @@
 
 ## 2026-12-14: The box keeps no session list, chat map or transcript reader
 
-Step 6, part B of `docs/SESSIONS-IN-DB.md`, after part A moved the page to Metro only. The box's `/api/claude/sessions` list, transcript pages, raw download, delete and tool call view, and the `hidden` list that kept a chat's transcript off them, are gone (404); `/api/claude/projects`, the `.metro` import's session `PUT` (now admin only) and the chat worker steps stay while the page still calls them. A chat's session is read from Metro's `chats.session` before its first turn since boot, a failed read refuses the message instead of starting a fresh session, and `<agents dir>/chat-sessions.json` is moved to Metro once, then removed. The session watcher keeps the kind Metro holds for a session it does not know, so a restart never turns a chat's transcript into `other`.
+Step 6, part B of `docs/SESSIONS-IN-DB.md`, after part A moved the page to Metro only. The box's `/api/claude/sessions` list, transcript pages, raw download, delete and tool call view, and the `hidden` list that kept a chat's transcript off them, are gone (404); `/api/claude/projects`, the `.metro` import's session `PUT` (now admin only) and the chat worker steps stay while the page still calls them. A chat's session is read from Metro's `chats.session` before its first turn since boot, a failed read refuses the message instead of starting a fresh session, and `<agents dir>/chat-sessions.json` is moved to Metro once, then removed. The session watcher keeps a chat's kind Metro holds for a session it does not know, so a restart never turns a chat's transcript into `other`.
 
 ## 2026-12-10: The model and the effort are one control, a compact menu with one Effort row
 

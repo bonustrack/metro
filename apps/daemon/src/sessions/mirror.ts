@@ -300,12 +300,8 @@ export class SessionMirror {
   }
 }
 
-const TOP_KINDS: ReadonlySet<string> = new Set<TopKind>(['main', 'chat', 'other']);
-
-const isTopKind = (kind: string): kind is TopKind => TOP_KINDS.has(kind);
-
 function heldKind(state: FileState): { kind: TopKind; chat: string | null } {
-  return isTopKind(state.kind) ? { kind: state.kind, chat: state.chat } : { kind: 'other', chat: null };
+  return state.kind === 'chat' && state.chat !== null ? { kind: 'chat', chat: state.chat } : { kind: 'other', chat: null };
 }
 
 const NOTHING_KNOWN: KnownFile = { path: '', size: 0, compactAt: null, deleted: false, kind: '', chat: null, chunks: [] };

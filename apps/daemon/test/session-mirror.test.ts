@@ -189,6 +189,18 @@ describe('what Metro answers', () => {
     expect(metro.files.get(`${OTHER}.jsonl`)).toMatchObject({ kind: 'other', chat: null });
   });
 
+  test('a session Metro holds as main that is no longer the main session becomes other once it changes, as before', async () => {
+    const { box, metro, mirror } = setup();
+    const bytes = Buffer.from('{"type":"user"}\n');
+    box.write(MAIN, bytes);
+    metro.files.set(MAIN, { size: bytes.length, chunks: new Map([[0, bytes]]), kind: 'main', chat: null, compactAt: null });
+    const m = mirror();
+    await m.tick();
+    box.write(MAIN, Buffer.concat([bytes, Buffer.from('{"type":"assistant"}\n')]));
+    await settle(m);
+    expect(metro.files.get(MAIN)).toMatchObject({ kind: 'other', chat: null });
+  });
+
   test('only session paths are listed, and the last compact boundary is reported', async () => {
     const { box, metro, mirror } = setup();
     box.write('notes.txt', Buffer.from('not a session'));
