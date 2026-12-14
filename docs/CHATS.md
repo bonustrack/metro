@@ -739,7 +739,20 @@ in one reply; that batching is gone for boxes with the live session.
   its output and holds only its own calls, so adding the workers under it counts nothing twice, and
   a turn's `usage` is the main thread only, so workers are not in a reply. beta.368 alone counted a
   reply as the sum of every call's whole input and output, which made a reply with a few calls look
-  far bigger than a worker with many; a reply saved by a box on beta.368 keeps that number. A part
+  far bigger than a worker with many; a reply saved by a box on beta.368 keeps that number.
+  **Every worker has a count, at any depth** (Less, 2026-12-14: "track any worker usage, regardless of
+  the level"): the runner also keeps, on the top worker's part, `under: {<tool id>: tokens}`, the count
+  of each worker below it with everything under that one (`WorkBook.spentUnder`, 200 entries at most,
+  `underOf` in core; sent live with the workers), and a sub-worker's page shows `under[<its tool
+  id>]` (`workerTokens` in `lib/chat-workers.ts`). Without it (a box before that release) the page
+  falls back to what Claude Code wrote in the sub-worker's result, its own count plus those of the
+  workers listed on its page. **A worker started by a worker answers with Claude Code's hand-back
+  text** (`[Subagent hand-back] … The report follows:`, the report indented, then `agentId: <id> (use
+  SendMessage …)` and `<usage>subagent_tokens: N …</usage>`; its `toolUseResult` carries no agent id
+  there): the page reads the report, the worker id and the count from it (`handback`, `workerPart` in
+  `lib/chat-words.ts`), so the sub-worker's page loads its own steps and shows its report, never the
+  frame. A worker's steps are kept while they load only for the same worker (the steps of the worker
+  above showed on a sub-worker's page), and a report equal to the last step's text shows once. A part
   whose result is only Claude Code's background launch note (`Async agent launched successfully.`,
   saved by a box before 2026-12-03) has no result on the page (`workerPart` in `lib/chat-words.ts`), so
   it reads Working while its reply runs and Stopped after, never Done. Each opens its own page, `#/<org>/chat/<id>/worker/<tool id>`,

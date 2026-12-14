@@ -1,11 +1,12 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { clip, STEP_TEXT_MAX, TOOL_TEXT_MAX, WORKER_ID_RE, type ToolPart } from '@metro-labs/core/chat';
+import { chatName, clip, STEP_TEXT_MAX, TOOL_TEXT_MAX, UNDER_MAX, WORKER_ID_RE, type ToolPart } from '@metro-labs/core/chat';
 import { blocksOf, HANDBACK } from '@metro-labs/core/chat-worker';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { ChatParts, ToolHooks } from './chat-parts.js';
 
 const WORK_TYPES: ReadonlySet<string> = new Set(['local_agent', 'local_workflow', 'remote_agent', 'mcp_task']);
 const WORKER_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task']);
+const STARTING_TOOLS: ReadonlySet<string> = new Set([...WORKER_TOOLS, 'SendMessage']);
 
 type System = Extract<SDKMessage, { type: 'system' }>;
 type TaskEnd = Extract<System, { subtype: 'task_notification' }>;
@@ -16,6 +17,7 @@ export interface LiveWorker {
   steps?: number;
   now?: string;
   tokens?: number;
+  under?: Record<string, number>;
 }
 
 type TaskSpend = Extract<System, { subtype: 'task_progress' | 'task_notification' }>;
@@ -45,7 +47,7 @@ function reportIn(message: unknown): string | null {
 }
 
 const startedIn = (message: unknown): string[] =>
-  blocksOf(message).flatMap((block) => (block.type === 'tool_use' && typeof block.id === 'string' && typeof block.name === 'string' && WORKER_TOOLS.has(block.name) ? [block.id] : []));
+  blocksOf(message).flatMap((block) => (block.type === 'tool_use' && typeof block.id === 'string' && typeof block.name === 'string' && STARTING_TOOLS.has(block.name) ? [block.id] : []));
 
 function stepsIn(message: unknown): { count: number; last: string | null } {
   const calls = blocksOf(message).filter((block) => block.type === 'tool_use' && typeof block.name === 'string' && block.name !== HANDBACK);
@@ -90,7 +92,7 @@ export class WorkBook implements ToolHooks {
     const rows: LiveWorker[] = [];
     for (const tool of this.background) {
       const part = this.partOf(tool);
-      if (part !== null) rows.push({ id: part.id, ...(part.worker === undefined ? {} : { worker: part.worker }), ...(part.steps === undefined ? {} : { steps: part.steps }), ...(part.now === undefined ? {} : { now: part.now }), ...(part.tokens === undefined ? {} : { tokens: part.tokens }) });
+      if (part !== null) rows.push({ id: part.id, ...(part.worker === undefined ? {} : { worker: part.worker }), ...(part.steps === undefined ? {} : { steps: part.steps }), ...(part.now === undefined ? {} : { now: part.now }), ...(part.tokens === undefined ? {} : { tokens: part.tokens }), ...(part.under === undefined ? {} : { under: part.under }) });
     }
     return rows;
   }
@@ -124,11 +126,13 @@ export class WorkBook implements ToolHooks {
     return null;
   }
 
-  private placedAbove(tool: string | undefined): string | null {
+  private above(tool: string | undefined): { placed: string; below: string[] } | null {
+    const below: string[] = [];
     let at = tool;
     for (let depth = 0; at !== undefined && depth < NEST_MAX; depth += 1) {
       const placed = this.placedFor(at);
-      if (placed !== null) return placed;
+      if (placed !== null) return { placed, below };
+      below.push(chatName(at));
       at = this.startedBy.get(at);
     }
     return null;
@@ -138,10 +142,16 @@ export class WorkBook implements ToolHooks {
     return this.workerTools.get(task) ?? this.taskTools.get(task);
   }
 
-  private spentUnder(placed: string): number {
-    let total = 0;
-    for (const [task, own] of this.spent) if (this.placedAbove(this.toolOf(task)) === placed) total += own;
-    return total;
+  private spentUnder(placed: string): { tokens: number; under: Record<string, number> } {
+    let tokens = 0;
+    const under = new Map<string, number>();
+    for (const [task, own] of this.spent) {
+      const path = this.above(this.toolOf(task));
+      if (path?.placed !== placed) continue;
+      tokens += own;
+      for (const tool of path.below) under.set(tool, (under.get(tool) ?? 0) + own);
+    }
+    return { tokens, under: Object.fromEntries([...under].slice(0, UNDER_MAX)) };
   }
 
   private noteSpend(message: TaskSpend): boolean {
@@ -154,10 +164,11 @@ export class WorkBook implements ToolHooks {
 
   private spend(message: TaskSpend): void {
     if (!this.noteSpend(message)) return;
-    const placed = this.placedAbove(this.toolOf(message.task_id));
-    const total = placed === null ? 0 : this.spentUnder(placed);
-    if (placed === null || this.partOf(placed)?.tokens === total) return;
-    this.update(placed, (part) => ({ ...part, tokens: total }));
+    const placed = this.above(this.toolOf(message.task_id))?.placed;
+    if (placed === undefined) return;
+    const { tokens, under } = this.spentUnder(placed);
+    if (this.partOf(placed)?.tokens === tokens) return;
+    this.update(placed, (part) => ({ ...part, tokens, ...(Object.keys(under).length === 0 ? {} : { under }) }));
     if (this.background.has(placed)) this.changed();
   }
 

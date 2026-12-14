@@ -100,6 +100,8 @@ describe('chat shapes', () => {
     expect(chatPartOf({ ...tool, now: '' })).toEqual(tool);
     expect(chatPartOf({ ...tool, tokens: 2_350 })).toEqual({ ...tool, tokens: 2_350 });
     for (const tokens of [0, -1, 1.5, '3', 2e12]) expect(chatPartOf({ ...tool, tokens })).toEqual(tool);
+    expect(chatPartOf({ ...tool, tokens: 9, under: { sub_1: 350, 'bad id': 4, sub_2: -1, sub_3: 50 } })).toEqual({ ...tool, tokens: 9, under: { sub_1: 350, sub_3: 50 } });
+    for (const under of [null, 'x', [], {}, { sub: 0 }]) expect(chatPartOf({ ...tool, under })).toEqual(tool);
     const reply = { parts: [{ type: 'text', text: 'hi' }], state: 'done', error: null };
     expect(chatReplyOf({ ...reply, ms: 5, tokens: 12_000 })).toEqual({ ...reply, ms: 5, tokens: 12_000 });
     expect(chatReplyOf({ ...reply, tokens: 'many' })).toEqual(reply);

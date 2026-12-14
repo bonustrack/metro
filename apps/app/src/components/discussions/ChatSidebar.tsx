@@ -15,12 +15,12 @@ import { side } from '../ui/edges.js';
 import { LineRow } from '../ui/LineRow.js';
 import { Skeleton, SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
 import { AVATAR_SIZE, CHAT_TOP_BAR, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
-import { ActivityDot, ElapsedWords } from './ActivityDot.js';
+import { ActivityDot, ElapsedWords, EndedMark } from './ActivityDot.js';
 import { Ago } from './Ago.js';
 import type { AgentFace } from './ChatMessages.js';
 import { stopLabel, useStopsAll, type WorkerStop } from './WorkerView.js';
 import { useWorkerAt, type WorkerAt } from './WorkerPath.js';
-import { shownWorkers, tokenWords, type ChatWorker, type WorkerState } from '../../lib/chat-workers.js';
+import { shownWorkers, tokenWords, type ChatWorker } from '../../lib/chat-workers.js';
 import { chatSidebarWidth } from '../../lib/pane-width.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
 
@@ -84,20 +84,17 @@ function useStopItems(worker: ChatWorker, stop: WorkerStop | null): MenuItem[] {
   return [{ label: stopLabel(all), icon: 'close', danger: true, onSelect: () => { stop.ask(worker.id, all); } }];
 }
 
-const ENDED_ICON: Record<Exclude<WorkerState, 'working'>, IconName> = { done: 'check', failed: 'exclamationCircle', stopped: 'close' };
-
 function WorkerTime({ worker }: { worker: ChatWorker }): ReactNode {
   if (worker.state !== 'working') return <Ago at={worker.ended ?? worker.at} />;
   return worker.since === null ? <Ago at={worker.at} /> : <ElapsedWords since={worker.since} />;
 }
 
 function WorkerMark({ worker, timed }: { worker: ChatWorker; timed: boolean }): ReactNode {
-  const palette = useKitPalette();
   if (worker.state !== 'working') {
     return (
       <Row align="center" gap={8}>
         {timed ? <WorkerTime worker={worker} /> : null}
-        <Icon name={ENDED_ICON[worker.state]} size={ICON_SIZE.sm} color={worker.state === 'done' ? palette.success : palette.danger} />
+        <EndedMark state={worker.state} />
       </Row>
     );
   }
@@ -155,7 +152,7 @@ function Workers({ chat, workers, current, stop }: { chat: string; workers: Chat
 
 function Usage({ tokens }: { tokens: number | null }): ReactNode {
   const at = useWorkerAt();
-  const shown = at.path.length > 0 ? (at.current?.tokens ?? null) : tokens;
+  const shown = at.path.length > 0 ? at.tokens : tokens;
   if (shown === null) return null;
   return (
     <Section icon="gauge" label="Usage">

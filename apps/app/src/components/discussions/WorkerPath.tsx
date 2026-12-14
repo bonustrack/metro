@@ -1,10 +1,10 @@
 import { createContext, type ReactNode, useContext } from 'react';
-import { keepPreviousData, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { ChatPart } from '@metro-labs/core/chat';
 import { fetchWorkerParts } from '@metro-labs/client/api/chat-turns';
 import { ChatFileContext } from './ChatFiles.js';
 import { useBoxStatus } from '../../lib/chat-queries.js';
-import { stepsAllowed, subWorkers, workerPathOf, type ChatWorker } from '../../lib/chat-workers.js';
+import { stepsAllowed, subWorkers, workerPathOf, workerTokens, type ChatWorker } from '../../lib/chat-workers.js';
 
 const STEPS_POLL_MS = 3_000;
 
@@ -31,7 +31,7 @@ function stepsQuery(source: StepsSource, worker: ChatWorker) {
     queryFn: () => fetchWorkerParts(source.host ?? '', worker.agent ?? '', source.ticket()),
     enabled: source.allowed && worker.agent !== null,
     refetchInterval: working ? STEPS_POLL_MS : (false as const),
-    placeholderData: keepPreviousData,
+    placeholderData: (kept: ChatPart[] | undefined, before: { queryKey: readonly unknown[] } | undefined) => (before?.queryKey[3] === worker.agent ? kept : undefined),
     retry: false,
   };
 }
@@ -57,9 +57,10 @@ export interface WorkerAt {
   parent: ChatWorker | null;
   pending: boolean;
   subs: ChatWorker[];
+  tokens: number | null;
 }
 
-const NOWHERE: WorkerAt = { path: [], current: undefined, parent: null, pending: false, subs: [] };
+const NOWHERE: WorkerAt = { path: [], current: undefined, parent: null, pending: false, subs: [], tokens: null };
 
 const WorkerAtContext = createContext<WorkerAt>(NOWHERE);
 
@@ -91,7 +92,8 @@ function useWorkerPath(workers: readonly ChatWorker[], worker: string | undefine
   const read = reads.at(-1);
   if (deepest === undefined || read === undefined) return { ...NOWHERE, path };
   if (chain.length < path.length) return { ...NOWHERE, path, pending: waiting(source, deepest, read) };
-  return { path, current: deepest, parent: chain.at(-2) ?? null, pending: false, subs: subWorkers(read.data ?? [], deepest) };
+  const subs = subWorkers(read.data ?? [], deepest);
+  return { path, current: deepest, parent: chain.at(-2) ?? null, pending: false, subs, tokens: workerTokens(chain, subs) };
 }
 
 export function WorkerScope({ workers, worker, children }: { workers: readonly ChatWorker[]; worker: string | undefined; children: ReactNode }): ReactNode {

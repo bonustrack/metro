@@ -39,6 +39,7 @@ export interface ToolPart {
   now?: string;
   worker?: string;
   tokens?: number;
+  under?: Record<string, number>;
 }
 
 export interface ApprovalPart {
@@ -135,10 +136,18 @@ export const TOKENS_MAX = 1_000_000_000_000;
 
 export const tokensOf = (raw: unknown): { tokens: number } | Record<string, never> => (typeof raw === 'number' && Number.isInteger(raw) && raw > 0 && raw <= TOKENS_MAX ? { tokens: raw } : {});
 
-function progressOf(raw: Record<string, unknown>): Pick<ToolPart, 'steps' | 'now' | 'tokens'> {
+export const UNDER_MAX = 200;
+
+export function underOf(raw: unknown): { under: Record<string, number> } | Record<string, never> {
+  if (!isRecord(raw)) return {};
+  const kept = Object.entries(raw).filter(([id, count]) => NAME_RE.test(id) && 'tokens' in tokensOf(count)).slice(0, UNDER_MAX);
+  return kept.length === 0 ? {} : { under: Object.fromEntries(kept.map(([id, count]) => [id, Number(count)])) };
+}
+
+function progressOf(raw: Record<string, unknown>): Pick<ToolPart, 'steps' | 'now' | 'tokens' | 'under'> {
   const steps = typeof raw.steps === 'number' && Number.isInteger(raw.steps) && raw.steps > 0 && raw.steps <= 100_000 ? raw.steps : undefined;
   const now = str(raw.now, STEP_TEXT_MAX) ?? undefined;
-  return { ...(steps === undefined ? {} : { steps }), ...(now === undefined || now === '' ? {} : { now }), ...tokensOf(raw.tokens) };
+  return { ...(steps === undefined ? {} : { steps }), ...(now === undefined || now === '' ? {} : { now }), ...tokensOf(raw.tokens), ...underOf(raw.under) };
 }
 
 function toolPartOf(raw: Record<string, unknown>): ToolPart | null {

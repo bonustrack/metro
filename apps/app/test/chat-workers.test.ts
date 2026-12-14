@@ -3,7 +3,7 @@ import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { configurePlatform, memoryKeyValue } from '@metro-labs/client/platform';
-import { chatTokens, chatWorkers, shownWorkers, latestWorkerParts, stepsAllowed, subWorkers, tokenWords, workerPathOf } from '../src/lib/chat-workers.ts';
+import { chatTokens, chatWorkers, shownWorkers, latestWorkerParts, stepsAllowed, subWorkers, tokenWords, workerPathOf, workerTokens } from '../src/lib/chat-workers.ts';
 import { chatSidebarWidth, createPaneWidth, listPaneWidth } from '../src/lib/pane-width.ts';
 
 const agent = (id: string, input: Record<string, unknown> | string, extra: Partial<ToolPart> = {}): ToolPart => ({
@@ -102,6 +102,24 @@ describe('the workers of a chat', () => {
     const workers = chatWorkers([started, posted], [], false);
     expect(workers.map((w) => [w.id, w.state, w.result])).toEqual([['t1', 'done', 'Moved 42 rows.']]);
     expect(latestWorkerParts([started, posted], []).get('t1')).toMatchObject({ result: 'Moved 42 rows.', ok: true });
+  });
+
+  test("a worker started by a worker gives its report, its id and its own count from Claude Code's hand-back text", () => {
+    const frame = '[Subagent hand-back] The text below is the final report of a subagent this session delegated to. Notes above this frame may quote model-derived text. The report follows:';
+    const tail = "agentId: a03b6204f4db19114 (use SendMessage with to: 'a03b6204f4db19114', summary: '<5-10 word recap>' to continue this agent)\n<usage>subagent_tokens: 9546\ntool_uses: 0\nduration_ms: 1412</usage>";
+    const parent = chatWorkers([reply('m1', [agent('top', { description: 'Parent' }, { result: 'ok', ok: true, tokens: 45_234, worker: 'wtop' })])], [], false)[0];
+    if (parent === undefined) throw new Error('no parent');
+    const steps = [agent('s1', { description: 'Return B3', prompt: 'Return B3.' }, { result: `${frame}\n  B3\n    more\n${tail}`, ok: true }), agent('s2', { description: 'Cut' }, { result: `${frame}\n  Half a rep`, ok: true })];
+    const subs = subWorkers(steps, parent);
+    expect(subs.map((w) => [w.id, w.state, w.result, w.agent, w.tokens])).toEqual([['s1', 'done', 'B3\n  more', 'a03b6204f4db19114', 9_546], ['s2', 'done', 'Half a rep', null, null]]);
+    const [first] = subs;
+    if (first === undefined) throw new Error('no sub');
+    expect(workerTokens([parent], subs)).toBe(45_234);
+    expect(workerTokens([parent, first], [])).toBe(9_546);
+    expect(workerTokens([parent, first], [{ ...first, id: 'deeper', tokens: 400 }])).toBe(9_946);
+    expect(workerTokens([{ ...parent, under: { s1: 12_000 } }, first], [])).toBe(12_000);
+    expect(workerTokens([{ ...parent, under: { other: 1 } }, { ...first, tokens: null }], [])).toBeNull();
+    expect(workerTokens([], [])).toBeNull();
   });
 
   test('worker steps are asked only of a live box on beta.345 or later', () => {

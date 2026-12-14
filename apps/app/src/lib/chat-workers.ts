@@ -17,6 +17,7 @@ export interface ChatWorker {
   since: number | null;
   ended: number | null;
   tokens: number | null;
+  under: Record<string, number> | null;
   result: string | null;
   agent: string | null;
 }
@@ -66,6 +67,7 @@ function workerOf(part: ToolPart, live: boolean, { at, since, ended }: Times): C
     since: state === 'working' ? since : null,
     ended: state === 'working' ? null : ended,
     tokens: part.tokens ?? null,
+    under: part.under ?? null,
     result: part.result,
     agent: part.worker ?? null,
   };
@@ -81,7 +83,7 @@ export function latestWorkerParts(messages: readonly ChatMessage[], liveParts: r
 
 export function runningPart(part: ToolPart, running: LiveWorker | undefined): ToolPart {
   if (running === undefined) return part;
-  return { ...part, result: null, ok: null, ...(running.steps === null ? {} : { steps: running.steps }), ...(running.now === null ? {} : { now: running.now }), ...(typeof running.tokens === 'number' ? { tokens: running.tokens } : {}) };
+  return { ...part, result: null, ok: null, ...(running.steps === null ? {} : { steps: running.steps }), ...(running.now === null ? {} : { now: running.now }), ...(typeof running.tokens === 'number' ? { tokens: running.tokens } : {}), ...(running.under === undefined ? {} : { under: running.under }) };
 }
 
 function partTimes(messages: readonly ChatMessage[]): { started: Map<string, number>; ended: Map<string, number> } {
@@ -118,6 +120,16 @@ export function subWorkers(parts: readonly ChatPart[], parent: ChatWorker): Chat
 export const workerPathOf = (worker: string | undefined): string[] => (worker === undefined ? [] : worker.split('/'));
 
 const sum = (counts: readonly (number | null | undefined)[]): number => counts.reduce<number>((total, count) => total + (count ?? 0), 0);
+
+export function workerTokens(chain: readonly ChatWorker[], subs: readonly ChatWorker[]): number | null {
+  const [top] = chain;
+  const worker = chain.at(-1);
+  if (top === undefined || worker === undefined) return null;
+  if (chain.length === 1) return top.tokens;
+  if (top.under !== null && Object.hasOwn(top.under, worker.id)) return top.under[worker.id] ?? null;
+  const seen = sum([worker.tokens, ...subs.map((sub) => sub.tokens)]);
+  return seen > 0 ? seen : null;
+}
 
 export function chatTokens(messages: readonly ChatMessage[], workers: readonly ChatWorker[]): number | null {
   const total = sum(messages.map((message) => message.reply?.tokens)) + sum(workers.map((worker) => worker.tokens));

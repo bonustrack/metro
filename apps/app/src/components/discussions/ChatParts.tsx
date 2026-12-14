@@ -16,7 +16,7 @@ import { ICON_SIZE, MESSAGE_LINE } from '../ui/sizes.js';
 import { MarkdownBlock } from '../MarkdownBlock.js';
 import { ConnectorFavicon, ConnectorFaviconSkeleton } from '../ConnectorFavicon.js';
 import { Everything } from '../home/ApprovalCard.js';
-import { RunningFor } from './ActivityDot.js';
+import { EndedMark, RunningFor } from './ActivityDot.js';
 import { ChatFileContext, FileView } from './ChatFiles.js';
 import { ChatBoxContext, ServerApproval } from './ServerApproval.js';
 import { connectorCall, waitingApprovals } from '../../lib/chat-connectors.js';
@@ -48,12 +48,11 @@ interface PartState {
 }
 
 function ToolStatus({ part, live, settled, since }: { part: ToolPart; since: number | null } & PartState): ReactNode {
-  const palette = useKitPalette();
   if (part.ok === null) {
     if (live) return <RunningFor since={since} size={ICON_SIZE.sm} />;
-    return settled ? <Icon name="close" size={ICON_SIZE.sm} color={palette.sub} /> : null;
+    return settled ? <EndedMark state="stopped" /> : null;
   }
-  return <Icon name={part.ok ? 'check' : 'exclamationCircle'} size={ICON_SIZE.sm} color={part.ok ? palette.sub : palette.danger} />;
+  return <EndedMark state={part.ok ? 'done' : 'failed'} />;
 }
 
 function Detail({ label, text }: { label: string; text: string }): ReactNode {

@@ -1,5 +1,5 @@
 import { approvalFields } from '@metro-labs/core/approval-fields';
-import type { ApprovalPart, ApprovalState, ChatPart, ToolPart } from '@metro-labs/core/chat';
+import { WORKER_ID_RE, type ApprovalPart, type ApprovalState, type ChatPart, type ToolPart } from '@metro-labs/core/chat';
 import type { Chat, ChatMessage, ChatPerson } from '@metro-labs/client/api/chats';
 import { isRecord } from '@metro-labs/client/read';
 
@@ -35,8 +35,53 @@ export const isSubagent = (name: string): boolean => SUBAGENT_TOOLS.has(name);
 
 const LAUNCH_NOTE = 'Async agent launched successfully.';
 
-export const workerPart = (part: ToolPart): ToolPart =>
-  isSubagent(part.name) && part.result?.startsWith(LAUNCH_NOTE) === true ? { ...part, result: null, ok: null } : part;
+const HANDBACK_HEAD = '[Subagent hand-back]';
+const REPORT_MARK = 'The report follows:';
+const AGENT_LINE = /\nagentId: (\S+) \(use SendMessage/;
+const USAGE_LINE = /\n<usage>subagent_tokens: (\d+)/;
+
+export interface Handback {
+  report: string;
+  worker: string | null;
+  tokens: number | null;
+}
+
+function unindented(text: string): string {
+  const lines = text.replace(/^\n+|\s+$/g, '').split('\n');
+  const depth = Math.min(...lines.filter((line) => line.trim() !== '').map((line) => line.length - line.trimStart().length));
+  return Number.isFinite(depth) ? lines.map((line) => line.slice(depth)).join('\n') : '';
+}
+
+const firstGroup = (re: RegExp, text: string): string => re.exec(text)?.[1] ?? '';
+
+const cutAt = (re: RegExp, text: string): number => re.exec(text)?.index ?? text.length;
+
+function counted(digits: string): number | null {
+  const count = Number(digits);
+  return Number.isSafeInteger(count) && count > 0 ? count : null;
+}
+
+export function handback(result: string): Handback | null {
+  const from = result.startsWith(HANDBACK_HEAD) ? result.indexOf(REPORT_MARK) : -1;
+  if (from < 0) return null;
+  const body = result.slice(from + REPORT_MARK.length);
+  const worker = firstGroup(AGENT_LINE, body);
+  const report = unindented(body.slice(0, Math.min(cutAt(AGENT_LINE, body), cutAt(USAGE_LINE, body))));
+  return { report, worker: WORKER_ID_RE.test(worker) ? worker : null, tokens: counted(firstGroup(USAGE_LINE, body)) };
+}
+
+function handedBack(part: ToolPart, back: Handback): ToolPart {
+  const worker = part.worker ?? back.worker ?? undefined;
+  const tokens = part.tokens ?? back.tokens ?? undefined;
+  return { ...part, result: back.report, ...(worker === undefined ? {} : { worker }), ...(tokens === undefined ? {} : { tokens }) };
+}
+
+export function workerPart(part: ToolPart): ToolPart {
+  if (!isSubagent(part.name) || part.result === null) return part;
+  if (part.result.startsWith(LAUNCH_NOTE)) return { ...part, result: null, ok: null };
+  const back = handback(part.result);
+  return back === null ? part : handedBack(part, back);
+}
 
 export interface SubagentRow {
   title: string;

@@ -1,5 +1,5 @@
-import { memo, type ReactElement, type ReactNode, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { memo, type ReactElement, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -7,6 +7,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ChatPart, ReplyState } from '@metro-labs/core/chat';
 import { personName, type ChatMessage, type ChatPerson } from '@metro-labs/client/api/chats';
 import { AgentAvatar } from '../AgentAvatar.js';
+import { CopyMark } from '../CopyMark.js';
 import { LiveMark } from './ActivityDot.js';
 import { EventLine } from './EventLine.js';
 import { MessageFiles } from './ChatFiles.js';
@@ -14,12 +15,8 @@ import { PartView, type Answer } from './ChatParts.js';
 import { isOutgoing } from '../../lib/chat-outbox.js';
 import { answeredIds, dayBreaks } from '../../lib/chat-order.js';
 import { dayWords, eventWords, personOf, replyText, timeOf, tookWords } from '../../lib/chat-words.js';
-import { copyText } from '../../lib/clipboard.js';
-import { logError } from '../../lib/log.js';
-import { Icon } from '../Icon.js';
-import { topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
-import { AVATAR_SIZE, ICON_SIZE, MESSAGE_LINE } from '../ui/sizes.js';
+import { AVATAR_SIZE, MESSAGE_LINE } from '../ui/sizes.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
 import { WEB } from '../../lib/style.js';
 
@@ -101,30 +98,11 @@ function ReplyEnd({ state, error }: { state: ReplyState | null; error: string | 
   );
 }
 
-function CopyReply({ text }: { text: string }): ReactNode {
-  const palette = useKitPalette();
-  const [copied, setCopied] = useState(false);
-  const copy = (): void => {
-    copyText(text)
-      .then((done) => {
-        setCopied(done);
-        setTimeout(() => { setCopied(false); }, 1_500);
-      })
-      .catch(logError('chat copy'));
-  };
-  const tip = topTip(copied ? 'Copied' : 'Copy');
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={copied ? 'Copied' : 'Copy reply'} hitSlop={8} onPress={copy} onHoverIn={tip.onHoverIn} onHoverOut={tip.onHoverOut}>
-      <Icon name={copied ? 'check' : 'copy'} size={ICON_SIZE.sm} color={palette.sub} />
-    </Pressable>
-  );
-}
-
 function ReplyFooter({ text, took }: { text: string; took: number | null }): ReactNode {
   if (text === '' && took === null) return null;
   return (
     <Row align="center" gap={14}>
-      {text === '' ? null : <CopyReply text={text} />}
+      {text === '' ? null : <CopyMark text={text} label="Copy reply" />}
       {took === null ? null : <Text size="xs" color="secondary">{tookWords(took)}</Text>}
     </Row>
   );

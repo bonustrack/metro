@@ -6,9 +6,20 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ChatActivity } from '@metro-labs/client/api/chats';
 import { usePulse } from '../BootLoading.js';
+import { Icon, type IconName } from '../Icon.js';
+import { ICON_SIZE } from '../ui/sizes.js';
 import { tookWords } from '../../lib/chat-words.js';
 
 const DOT = 8;
+
+export type Ended = 'done' | 'failed' | 'stopped';
+
+const ENDED_ICON: Record<Ended, IconName> = { done: 'check', failed: 'exclamationCircle', stopped: 'close' };
+
+export function EndedMark({ state }: { state: Ended }): ReactNode {
+  const palette = useKitPalette();
+  return <Icon name={ENDED_ICON[state]} size={ICON_SIZE.sm} color={state === 'done' ? palette.success : palette.danger} />;
+}
 const TICK_MS = 1000;
 
 function WorkingDot(): ReactNode {

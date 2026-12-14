@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useCallback, useMemo } from 'react';
+import { memo, type ReactNode, useCallback, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import RNMarkdown, { type ASTNode, type RenderRules } from 'react-native-markdown-display';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
@@ -7,6 +7,8 @@ import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { imageLink } from '../lib/chat-words.js';
 import { openExternal } from '../lib/open.js';
 import { goHash } from '../lib/nav.js';
+import { WEB } from '../lib/style.js';
+import { CopyMark } from './CopyMark.js';
 
 interface MarkdownBlockProps {
   text: string;
@@ -17,23 +19,58 @@ interface MarkdownBlockProps {
   linkImages?: boolean;
 }
 
-const CODE_KEYS = ['code_inline', 'code_block', 'fence'] as const;
 const BLOCK_GAP = 8;
 const HEADINGS = ['heading1', 'heading2', 'heading3', 'heading4', 'heading5', 'heading6'] as const;
 
-function useStyles(size: number, lineHeight: number, color: string | undefined): Record<string, object> {
+const FRAME_KEYS = ['backgroundColor', 'borderWidth', 'borderColor', 'borderRadius', 'marginTop', 'marginBottom'];
+const CODE_PAD = 10;
+const COPY_ROOM = 36;
+
+interface CodeStyle {
+  frame: object;
+  words: object;
+  copy: object;
+}
+
+interface Styles {
+  styles: Record<string, object>;
+  code: CodeStyle;
+}
+
+const pick = (style: object | undefined, keys: readonly string[]): Record<string, unknown> => Object.fromEntries(Object.entries(style ?? {}).filter(([key]) => keys.includes(key)));
+
+function useStyles(size: number, lineHeight: number, color: string | undefined): Styles {
   const palette = useKitPalette();
   const dark = useKitScheme() === 'dark';
   const fg = color ?? palette.text;
   return useMemo(() => {
     const base = markdownStyles({ fg, dark, link: palette.link, fontSize: size, lineHeight });
-    for (const key of CODE_KEYS) base[key] = { ...base[key], fontFamily: fontName.sans };
-    base.code_inline = { ...base.code_inline, fontSize: size };
+    base.code_inline = { ...base.code_inline, fontFamily: fontName.sans, fontSize: size };
     for (const key of HEADINGS) base[key] = { ...base[key], color: palette.link };
     base.body = { ...base.body, fontFamily: fontName.sans, marginBottom: -BLOCK_GAP };
     base.link = { ...base.link, color: palette.link, textDecorationLine: 'underline' };
-    return base;
+    const code = {
+      frame: pick(base.fence, FRAME_KEYS),
+      words: { fontFamily: fontName.sans, fontSize: size, lineHeight, color: fg, padding: CODE_PAD, paddingRight: COPY_ROOM },
+      copy: { position: 'absolute', top: 0, right: 0, width: COPY_ROOM, height: lineHeight + CODE_PAD * 2, alignItems: 'center', justifyContent: 'center' },
+    };
+    return { styles: base, code };
   }, [fg, palette.link, dark, size, lineHeight]);
+}
+
+function CodeBlock({ text, code }: { text: string; code: CodeStyle }): ReactNode {
+  const [over, setOver] = useState(false);
+  return (
+    <View style={code.frame} onPointerEnter={() => { setOver(true); }} onPointerLeave={() => { setOver(false); }}>
+      <Text selectable style={code.words}>{text}</Text>
+      {WEB && !over ? null : <View style={code.copy}><CopyMark text={text} label="Copy text" /></View>}
+    </View>
+  );
+}
+
+function codeRules(code: CodeStyle): RenderRules {
+  const block = (node: ASTNode): ReactNode => <CodeBlock key={node.key} text={node.content.replace(/\n$/, '')} code={code} />;
+  return { fence: block, code_block: block };
 }
 
 const attribute = (node: ASTNode, name: string): string => {
@@ -72,8 +109,8 @@ function imageAsLink(styles: Record<string, object>): RenderRules {
 }
 
 export const MarkdownBlock = memo(function MarkdownBlock({ text, size = FONT_SIZE.lg, lineHeight = 23, resolveLink, color, linkImages = false }: MarkdownBlockProps): ReactNode {
-  const styles = useStyles(size, lineHeight, color);
-  const rules = useMemo(() => (linkImages ? { ...tableRules, ...imageAsLink(styles) } : tableRules), [linkImages, styles]);
+  const { styles, code } = useStyles(size, lineHeight, color);
+  const rules = useMemo(() => ({ ...tableRules, ...codeRules(code), ...(linkImages ? imageAsLink(styles) : {}) }), [linkImages, styles, code]);
   const onLinkPress = useCallback(
     (url: string): boolean => {
       const inApp = resolveLink?.(url) ?? null;

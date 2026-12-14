@@ -55,8 +55,10 @@ function outcomeWords(worker: ChatWorker): string | null {
   return worker.result.trim() === '' ? 'It finished without a report.' : null;
 }
 
-function reportParts(worker: ChatWorker): ChatPart[] {
-  return worker.state !== 'working' && worker.result !== null && worker.result.trim() !== '' ? [{ type: 'text', text: worker.result }] : [];
+function reportParts(worker: ChatWorker, steps: readonly ChatPart[]): ChatPart[] {
+  const report = worker.state === 'working' ? '' : (worker.result ?? '').trim();
+  const last = steps.at(-1);
+  return report === '' || (last?.type === 'text' && last.text.trim() === report) ? [] : [{ type: 'text', text: report }];
 }
 
 function stepsNote(worker: ChatWorker, read: StepsRead, steps: readonly ChatPart[]): ReactNode {
@@ -73,7 +75,7 @@ function WorkerReply({ worker }: { worker: ChatWorker }): ReactNode {
   const label = [WORKER_WORDS[worker.state], working ? '' : worker.progress].filter((piece) => piece !== '').join(' · ');
   const face: AgentFace = { name: worker.title, seed: worker.id, avatar: null };
   return (
-    <AgentReply agent={face} face={<WorkerFace />} label={label} since={worker.since} parts={[...steps, ...reportParts(worker)]} live={working} settled={!working} state={null} error={null}
+    <AgentReply agent={face} face={<WorkerFace />} label={label} since={worker.since} parts={[...steps, ...reportParts(worker, steps)]} live={working} settled={!working} state={null} error={null}
       note={stepsNote(worker, read, steps)} onAnswer={noAnswer} />
   );
 }
