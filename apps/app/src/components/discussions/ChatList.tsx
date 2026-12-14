@@ -142,7 +142,7 @@ function Body({ selected }: { selected: string | null }): ReactNode {
 
 export function ChatList({ selected = null, nav = null }: { selected?: string | null; nav?: ChatNav }): ReactNode {
   return (
-    <ListPane title="Chats" home={{ label: 'Metro', to: routeHash({ kind: 'chat-home' }) }} search={false}>
+    <ListPane title="Chats" home={{ label: 'Metro', to: routeHash({ kind: 'chat-home' }) }}>
       <Column gap={SECTION_GAP}>
         <Column>
           <NavRow title="New chat" icon="compose" selected={nav === 'new-chat'} href={NEW_CHAT} />

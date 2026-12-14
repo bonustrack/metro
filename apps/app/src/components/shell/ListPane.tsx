@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { List } from '@stage-labs/kit/react-native/list';
@@ -9,12 +9,9 @@ import { Icon } from '../Icon.js';
 import { LOGO_ASPECT, MetroLogo } from '../MetroLogo.js';
 import { RouteLink } from '../RouteLink.js';
 import { side } from '../ui/edges.js';
-import { useHover } from '../ui/hover.js';
 import { roundFrame, roundHover } from '../ui/RoundButton.js';
 import { CHAT_TOP_BAR, ICON_SIZE, PANE_GUTTER, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import { PaneToggle } from './PaneToggle.js';
-import { bottomTip, hideRailTip } from './RailTip.js';
-import { openJump } from '../../lib/jump-store.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
 
 const HEAD_GAP = 20;
@@ -50,20 +47,6 @@ function BackButton({ back }: { back: PaneLink }): ReactNode {
   );
 }
 
-function JumpButton(): ReactNode {
-  const palette = useKitPalette();
-  const [hovered, hover] = useHover();
-  const tip = bottomTip('Jump', '⌘K');
-  const frame = StyleSheet.flatten([roundFrame(palette), hovered ? roundHover(palette) : null]);
-  return (
-    <Pressable
-      accessibilityRole="button" accessibilityLabel="Jump" onPress={() => { hideRailTip(); openJump(); }} style={frame}
-      onHoverIn={(event) => { hover.onHoverIn(); tip.onHoverIn(event); }} onHoverOut={() => { hover.onHoverOut(); tip.onHoverOut(); }}>
-      <Icon name="search" size={ICON_SIZE.md} color={palette.link} />
-    </Pressable>
-  );
-}
-
 function Heading({ title, back, home }: { title: string; back?: PaneLink; home?: PaneLink }): ReactNode {
   const palette = useKitPalette();
   if (home !== undefined)
@@ -87,11 +70,10 @@ interface ListPaneProps {
   action?: ReactNode;
   back?: PaneLink;
   home?: PaneLink;
-  search?: boolean;
   children: ReactNode;
 }
 
-export function ListPane({ title, action, back, home, search = true, children }: ListPaneProps): ReactNode {
+export function ListPane({ title, action, back, home, children }: ListPaneProps): ReactNode {
   const palette = useKitPalette();
   return (
     <Column weight={1} minHeight={0}>
@@ -100,7 +82,6 @@ export function ListPane({ title, action, back, home, search = true, children }:
           <Heading title={title} back={back} home={home} />
         </Row>
         <Row align="center" gap={10}>
-          {search ? <JumpButton /> : null}
           {action}
           <PaneToggle />
         </Row>
