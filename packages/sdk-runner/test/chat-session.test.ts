@@ -137,13 +137,22 @@ function harness(timing: Record<string, number> = {}, first = 'Move the tracker 
 }
 
 describe('a chat session replies at once and posts what its workers bring later', () => {
-  test('a reply carries the tokens its turn used, every kind of token counted once, and none when the SDK gives no count', async () => {
+  test("a reply's tokens are its last model call's input plus all it wrote, the way the SDK counts a worker, and none when the SDK gives no count", async () => {
     const h = harness();
     const s = await h.ready();
-    const usage = { input_tokens: 120, cache_creation_input_tokens: 30, cache_read_input_tokens: 4_000, output_tokens: 50, service_tier: 'standard', odd: -9 };
-    s.send(state('running'), lifecycle(s.uuid(0)), text('Hello.'), result([s.uuid(0)], { usage }), state('idle'));
+    const call = (usage: Record<string, number>, parent: string | null = null): SDKMessage => ({ type: 'stream_event', event: { type: 'message_start', message: { usage } }, parent_tool_use_id: parent, ...ids }) as never;
+    const late = (usage: Record<string, number>): SDKMessage => ({ type: 'stream_event', event: { type: 'message_delta', usage }, parent_tool_use_id: null, ...ids }) as never;
+    const usage = { input_tokens: 9_999, cache_creation_input_tokens: 9_999, cache_read_input_tokens: 9_999, output_tokens: 50, service_tier: 'standard', odd: -9 };
+    const first = [call({ input_tokens: 120, cache_creation_input_tokens: 30, cache_read_input_tokens: 4_000 }), text('One.'), call({ input_tokens: 90_000 }, 'tool_w')];
+    const last = [call({ input_tokens: 0 }), late({ input_tokens: 200, cache_read_input_tokens: 5_000, output_tokens: 7 }), text('Hello.')];
+    s.send(state('running'), lifecycle(s.uuid(0)), ...first, ...last, result([s.uuid(0)], { usage }), state('idle'));
     await until(() => h.done('m1') !== undefined, 'the reply');
-    expect(h.done('m1')).toMatchObject({ state: 'done', error: null, tokens: 4_200 });
+    expect(h.done('m1')).toMatchObject({ state: 'done', error: null, tokens: 5_250 });
+    h.session.turn(ask('m2', 'Again.'));
+    await until(() => s.inputs.length === 2, 'the second message');
+    s.turn(1, text('Hi.'));
+    await until(() => h.done('m2') !== undefined, 'the second reply');
+    expect(h.done('m2')).not.toHaveProperty('tokens');
     h.session.end();
     await h.running;
     const bare = harness();

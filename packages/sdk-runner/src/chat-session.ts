@@ -8,7 +8,7 @@ import { ChatAskers } from './chat-askers.js';
 import { TurnInput } from './chat-input.js';
 import { ChatHeaders, type ChatChoice } from './chat-headers.js';
 import type { SessionLine } from './chat-lines.js';
-import { covers, NO_ANSWER, outcomeOf, Reply, tokensIn, type Outcome } from './chat-reply.js';
+import { CallMeter, covers, NO_ANSWER, outcomeOf, Reply, writtenIn, type Outcome } from './chat-reply.js';
 import { turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
 import { personLoader, skillLoader, type SkillLoader } from './chat-skill-load.js';
 import { chatOptions, kept } from './chat-turn.js';
@@ -48,6 +48,7 @@ export class ChatSession {
   private readonly book: WorkBook;
   private readonly askers: ChatAskers;
   private readonly timers: SessionTimers;
+  private readonly calls = new CallMeter();
   private readonly waiting = new Map<string, Waiting>();
   private readonly pending: TurnRequest[] = [];
   private session: Query | null = null;
@@ -234,6 +235,7 @@ export class ChatSession {
 
   private frame(message: SDKMessage): void {
     this.turnStarted();
+    this.calls.observe(message);
     const asking = this.asking;
     if (asking !== null && this.claimed !== asking && covers(message, asking.uuid)) this.claim(asking);
     if (this.claimed === null) this.claim(this.openPost());
@@ -254,7 +256,8 @@ export class ChatSession {
     this.claimed = null;
     const ours = asking !== null && (claimed === asking || covers(result, asking.uuid));
     const spender = ours ? asking : claimed;
-    if (spender !== null) spender.tokens += tokensIn(result);
+    const lastCall = this.calls.take();
+    if (spender !== null) spender.spend(lastCall, writtenIn(result));
     if (claimed !== null && claimed !== asking && claimed === this.post) this.closePost(outcomeOf(result));
     if (ours) this.answered(asking, outcomeOf(result));
     this.next();

@@ -2,7 +2,7 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { CHAT_ERROR_MAX, clip, type ReplyState, type ToolPart, type TurnEvent } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 import { ChatParts, type ToolHooks } from './chat-parts.js';
-import { uuidsOf } from './session-watch.js';
+import { contextOf, streamedUsage, uuidsOf } from './session-watch.js';
 
 const FAILED = 'The agent could not finish this reply.';
 export const NO_ANSWER = 'The agent did not answer this message. Send it again.';
@@ -23,15 +23,34 @@ export interface Outcome {
   error: string | null;
 }
 
-const USAGE_KEYS = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'] as const;
+export class CallMeter {
+  private usage: Record<string, unknown> = {};
+  private last = 0;
 
-export function tokensIn(result: Extract<SDKMessage, { type: 'result' }>): number {
+  observe(message: SDKMessage): void {
+    if (message.type === 'assistant') this.last = contextOf(message.message.usage) || this.last;
+    else if (message.type === 'stream_event') this.stream({ ...message.event });
+  }
+
+  take(): number {
+    const size = this.last;
+    this.last = 0;
+    this.usage = {};
+    return size;
+  }
+
+  private stream(event: Record<string, unknown>): void {
+    const usage = streamedUsage(this.usage, event);
+    if (usage === null) return;
+    this.usage = usage;
+    this.last = contextOf(usage) || this.last;
+  }
+}
+
+export function writtenIn(result: Extract<SDKMessage, { type: 'result' }>): number {
   const usage: unknown = result.usage;
-  if (!isRecord(usage)) return 0;
-  return USAGE_KEYS.reduce((sum, key) => {
-    const count = usage[key];
-    return typeof count === 'number' && Number.isInteger(count) && count > 0 ? sum + count : sum;
-  }, 0);
+  const count = isRecord(usage) ? usage.output_tokens : 0;
+  return typeof count === 'number' && Number.isInteger(count) && count > 0 ? count : 0;
 }
 
 type Result = Extract<SDKMessage, { type: 'result' }>;
@@ -50,8 +69,9 @@ export class Reply {
   nudged = false;
   stopping = false;
   ended = false;
-  tokens = 0;
   asks = 0;
+  private lastCall = 0;
+  private written = 0;
   private announced = false;
   private asked: string[];
 
@@ -61,6 +81,15 @@ export class Reply {
       this.touch();
       out({ ...event, r: id });
     }, hooks, id);
+  }
+
+  get tokens(): number {
+    return this.lastCall + this.written;
+  }
+
+  spend(lastCall: number, written: number): void {
+    if (lastCall > 0) this.lastCall = lastCall;
+    this.written += written;
   }
 
   get owners(): readonly string[] {

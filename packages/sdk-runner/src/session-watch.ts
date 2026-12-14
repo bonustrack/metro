@@ -15,9 +15,14 @@ export const completedCommand = (m: Record<string, unknown>): string | null =>
 
 const num = (value: unknown): number => (typeof value === 'number' ? value : 0);
 
-function contextOf(usage: unknown): number {
+export function contextOf(usage: unknown): number {
   if (!isRecord(usage)) return 0;
   return num(usage.input_tokens) + num(usage.cache_read_input_tokens) + num(usage.cache_creation_input_tokens);
+}
+
+export function streamedUsage(now: Record<string, unknown>, event: Record<string, unknown>): Record<string, unknown> | null {
+  if (event.type === 'message_start' && isRecord(event.message)) return isRecord(event.message.usage) ? event.message.usage : {};
+  return event.type === 'message_delta' && isRecord(event.usage) ? { ...now, ...event.usage } : null;
 }
 
 function toolResultIds(message: unknown): string[] {
@@ -109,12 +114,10 @@ export class SessionWatch {
   }
 
   private stream(event: Record<string, unknown>): void {
-    if (event.type === 'message_start' && isRecord(event.message)) {
-      this.streamUsage = isRecord(event.message.usage) ? event.message.usage : {};
-    } else if (event.type === 'message_delta' && isRecord(event.usage)) {
-      this.streamUsage = { ...this.streamUsage, ...event.usage };
-    } else return;
-    this.lastContext = contextOf(this.streamUsage) || this.lastContext;
+    const usage = streamedUsage(this.streamUsage, event);
+    if (usage === null) return;
+    this.streamUsage = usage;
+    this.lastContext = contextOf(usage) || this.lastContext;
   }
 
   private assistant(message: Record<string, unknown>): void {

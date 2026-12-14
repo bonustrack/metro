@@ -725,14 +725,21 @@ in one reply; that batching is gone for boxes with the live session.
   a worker's count is the SDK's `usage.total_tokens` of its task (`task_progress`, `task_notification`)
   plus that of every task started under it, followed through the `Agent` and `Task` calls its own
   messages make (`WorkBook.spend` in `sdk-runner/src/chat-work.ts`; a resumed worker's new task adds to
-  the same row), kept on the tool part as `tokens` and sent live with the workers; a reply's count is
-  its turn's `usage` on the SDK result (input, cache write, cache read and output, summed;
-  `tokensIn`), carried on the `done` line, kept by the box's `Turn` and saved in the reply as
-  `tokens`. The page adds the replies and the latest row of each worker (`chatTokens`), and shows
-  nothing when there is no count, never a zero: **counting starts with the box release after
-  beta.367**, so an older reply or box has none. Not yet checked on a real run: whether the SDK's
-  count for a worker already holds its own workers' tokens, and whether a turn's usage holds its
-  workers'; if either does, the total counts them twice. A part
+  the same row), kept on the tool part as `tokens` and sent live with the workers; a reply's count
+  follows the same rule as the SDK's count for a worker, **the input of its last model call (input,
+  cache write and cache read) plus everything it wrote** (`CallMeter` reads the main thread's stream
+  and assistant usage, since a Codex route gives the input only at the end of a call; `writtenIn` is
+  the turn's `output_tokens` on the SDK result; `Reply.spend`), carried on the `done` line, kept by
+  the box's `Turn` and saved in the reply as `tokens`. The page adds the replies and the latest row
+  of each worker (`chatTokens`), and shows nothing when there is no count, never a zero: **counting
+  starts with the box release after beta.367**, so an older reply or box has none. **It is a size,
+  not a bill**: the gateway's usage adds the whole input of every model call, so it is several times
+  larger, and nothing here can match it for a worker (the runner sees no usage of a worker's calls).
+  Read in Claude Code 2.1.287 (2026-12-14): a worker's `total_tokens` is its last call's input plus
+  its output and holds only its own calls, so adding the workers under it counts nothing twice, and
+  a turn's `usage` is the main thread only, so workers are not in a reply. beta.368 alone counted a
+  reply as the sum of every call's whole input and output, which made a reply with a few calls look
+  far bigger than a worker with many; a reply saved by a box on beta.368 keeps that number. A part
   whose result is only Claude Code's background launch note (`Async agent launched successfully.`,
   saved by a box before 2026-12-03) has no result on the page (`workerPart` in `lib/chat-words.ts`), so
   it reads Working while its reply runs and Stopped after, never Done. Each opens its own page, `#/<org>/chat/<id>/worker/<tool id>`,
