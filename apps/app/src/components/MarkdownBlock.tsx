@@ -1,12 +1,11 @@
-import { memo, type ReactNode, useCallback, useMemo, useState } from 'react';
+import { memo, type ReactNode, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import RNMarkdown, { type ASTNode, type RenderRules } from 'react-native-markdown-display';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { markdownStyles } from '@stage-labs/kit/markdown-styles';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { imageLink } from '../lib/chat-words.js';
-import { openExternal } from '../lib/open.js';
-import { goHash } from '../lib/nav.js';
+import { outLinkProps, pageLinkProps } from '../lib/link-props.js';
 import { WEB } from '../lib/style.js';
 import { CopyMark } from './CopyMark.js';
 
@@ -14,7 +13,7 @@ interface MarkdownBlockProps {
   text: string;
   size?: number;
   lineHeight?: number;
-  resolveLink?: (href: string) => string | null;
+  resolveLink?: ResolveLink;
   color?: string;
   linkImages?: boolean;
 }
@@ -100,8 +99,24 @@ function imageAsLink(styles: Record<string, object>): RenderRules {
       const { text, href } = imageLink(attribute(node, 'src'), attribute(node, 'alt'));
       if (href === null) return <Text key={node.key} style={styles.body}>{text}</Text>;
       return (
-        <Text key={node.key} style={[styles.body, styles.link]} accessibilityRole="link" onPress={() => { openExternal(href); }}>
+        <Text key={node.key} style={[styles.body, styles.link]} accessibilityRole="link" {...outLinkProps(href)}>
           {text}
+        </Text>
+      );
+    },
+  };
+}
+
+type ResolveLink = (href: string) => string | null;
+
+function linkRules(resolveLink: ResolveLink | undefined): RenderRules {
+  return {
+    link: (node: ASTNode, children: ReactNode[], _parent: ASTNode[], styles: Record<string, object>) => {
+      const href = attribute(node, 'href');
+      const inApp = resolveLink?.(href) ?? null;
+      return (
+        <Text key={node.key} style={styles.link} accessibilityRole="link" {...(inApp === null ? outLinkProps(href) : pageLinkProps(inApp))}>
+          {children}
         </Text>
       );
     },
@@ -110,18 +125,9 @@ function imageAsLink(styles: Record<string, object>): RenderRules {
 
 export const MarkdownBlock = memo(function MarkdownBlock({ text, size = FONT_SIZE.lg, lineHeight = 23, resolveLink, color, linkImages = false }: MarkdownBlockProps): ReactNode {
   const { styles, code } = useStyles(size, lineHeight, color);
-  const rules = useMemo(() => ({ ...tableRules, ...codeRules(code), ...(linkImages ? imageAsLink(styles) : {}) }), [linkImages, styles, code]);
-  const onLinkPress = useCallback(
-    (url: string): boolean => {
-      const inApp = resolveLink?.(url) ?? null;
-      if (inApp !== null) goHash(inApp);
-      else openExternal(url);
-      return false;
-    },
-    [resolveLink],
-  );
+  const rules = useMemo(() => ({ ...tableRules, ...codeRules(code), ...linkRules(resolveLink), ...(linkImages ? imageAsLink(styles) : {}) }), [linkImages, styles, code, resolveLink]);
   return (
-    <RNMarkdown style={styles} rules={rules} onLinkPress={onLinkPress}>
+    <RNMarkdown style={styles} rules={rules}>
       {text}
     </RNMarkdown>
   );

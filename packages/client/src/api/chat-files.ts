@@ -45,9 +45,13 @@ export async function chatFileRequest(host: string, chat: string, file: string, 
   return { url, headers: { authorization: `Bearer ${token}`, [CHAT_TICKET_HEADER]: ticket } };
 }
 
+export function refuseCancelled(signal: AbortSignal | undefined): void {
+  if (signal?.aborted === true) throw Object.assign(new Error('The request was cancelled.'), { name: 'AbortError' });
+}
+
 export function fetchChatFile(host: string, chat: string, file: string, ticket: string, first = false, signal?: AbortSignal): Promise<Blob> {
   return queuedChatFile(first, async () => {
-    signal?.throwIfAborted();
+    refuseCancelled(signal);
     const res = await callRaw({ method: 'GET', base: filesUrl(host, chat, file), headers: { [CHAT_TICKET_HEADER]: ticket }, signal });
     return res.blob();
   });

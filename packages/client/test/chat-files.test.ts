@@ -162,6 +162,27 @@ describe('a download nobody wants any more', () => {
   });
 });
 
+describe('a download on the phone', () => {
+  const phoneSignal = (): AbortController => {
+    const controller = new AbortController();
+    Object.defineProperty(controller.signal, 'throwIfAborted', { value: undefined });
+    return controller;
+  };
+
+  test('works with a signal that has no throwIfAborted, and is still cancelled by it', async () => {
+    serve(() => new Response('ok'));
+    const wanted = phoneSignal();
+    expect(wanted.signal.throwIfAborted).toBeUndefined();
+    expect(await (await fetchChatFile('metro-x.ts.net', 'chat0000001', 'fileAAAAAAA', 'view.t', false, wanted.signal)).text()).toBe('ok');
+    const gone = phoneSignal();
+    gone.abort();
+    const failure = await fetchChatFile('metro-x.ts.net', 'chat0000001', 'fileAAAAAAA', 'view.t', false, gone.signal).then(() => null, (err: unknown) => err);
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).name).toBe('AbortError');
+    expect(seen).toHaveLength(1);
+  });
+});
+
 describe('a message names its files to metro.box', () => {
   test('only the name, type and size of each file are posted, and nothing when there is none', async () => {
     serve(() => json({ chat: { id: 'chat0000001' }, message: MESSAGE, ticket: 't' }));

@@ -4,7 +4,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { type TextSizeToken } from '@stage-labs/kit/react-native/text';
 import { type TextStyle } from 'react-native';
 import { pathOfHash } from '../lib/location.js';
-import { openExternal } from '../lib/open.js';
+import { outLinkProps } from '../lib/link-props.js';
 
 const UNDERLINE: TextStyle = { textDecorationLine: 'underline' };
 
@@ -25,17 +25,14 @@ export function TextLink({ children, size = 'md', to, url, onPress }: TextLinkPr
         </Text>
       </Link>
     );
+  if (url !== undefined)
+    return (
+      <Text size={size} color="link" style={UNDERLINE} accessibilityRole="link" {...outLinkProps(url)}>
+        {children}
+      </Text>
+    );
   return (
-    <Text
-      size={size}
-      color="link"
-      style={UNDERLINE}
-      accessibilityRole="link"
-      onPress={() => {
-        if (url !== undefined) openExternal(url);
-        onPress?.();
-      }}
-    >
+    <Text size={size} color="link" style={UNDERLINE} accessibilityRole="link" onPress={onPress}>
       {children}
     </Text>
   );

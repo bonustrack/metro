@@ -2,7 +2,7 @@ import { Alert, Platform, ToastAndroid } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import { shareAsync } from 'expo-sharing';
 import type { ChatFile } from '@metro-labs/core/chat';
-import { chatFileRequest, queuedChatFile } from '@metro-labs/client/api/chat-files';
+import { chatFileRequest, queuedChatFile, refuseCancelled } from '@metro-labs/client/api/chat-files';
 import { AuthError, statusError } from '@metro-labs/client/api/client';
 import { readItem, writeItem } from '@metro-labs/client/platform';
 import { logError } from './log.js';
@@ -70,7 +70,7 @@ async function download(host: string, chat: string, file: ChatFile, ticket: stri
 
 export function fetchHeld(host: string, chat: string, file: ChatFile, ticket: string, first: boolean, signal?: AbortSignal): Promise<Held> {
   return queuedChatFile(first, async () => {
-    signal?.throwIfAborted();
+    refuseCancelled(signal);
     const folder = new Directory(Paths.cache, 'chat-files', file.id);
     folder.create({ intermediates: true, idempotent: true });
     const saved = new File(folder, file.name);

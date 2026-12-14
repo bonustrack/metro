@@ -31,7 +31,7 @@ const TEXT_CURSOR = webOnly({ cursor: 'text' });
 const LINE = CHAT_LINE;
 const FIELD_X = 8;
 const BLOCKED_X = FIELD_X + 10;
-const FIELD = { autoCapitalize: 'sentences', autoCorrect: true } as const;
+const FIELD = { autoCapitalize: 'sentences', autoCorrect: true, ...(WEB ? { rows: 1 } : null) } as const;
 const STOP = 14;
 const BAR = 40;
 const UNDER_ROW = 38;
@@ -170,7 +170,6 @@ function Field({ rows, text, setText, placeholder, autoFocus, history, onEnter, 
           variant="longText"
           appearance="plain"
           autoGrow
-          rows={1}
           fontSize={FONT_SIZE.md}
           fontFamily={fontName.sans}
           color={palette.link}

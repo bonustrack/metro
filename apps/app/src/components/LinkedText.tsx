@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { type HintLink } from '@metro-labs/client/api/attach';
-import { openExternal } from '../lib/open.js';
+import { outLinkProps } from '../lib/link-props.js';
 
 const UNDERLINE = { textDecorationLine: 'underline' } as const;
 
@@ -28,9 +28,7 @@ export function LinkedText({ text, links }: { text: string; links: HintLink[] })
             color="link"
             style={UNDERLINE}
             accessibilityRole="link"
-            onPress={() => {
-              openExternal(link.href);
-            }}
+            {...outLinkProps(link.href)}
           >
             {part}
           </Text>
