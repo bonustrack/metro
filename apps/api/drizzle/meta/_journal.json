@@ -414,6 +414,13 @@
       "when": 1797955200000,
       "tag": "0058_session_times",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798041600000,
+      "tag": "0059_model_call_chat",
+      "breakpoints": true
     }
   ]
 }
