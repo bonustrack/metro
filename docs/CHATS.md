@@ -790,16 +790,16 @@ in one reply; that batching is gone for boxes with the live session.
   report as reply text. **Every mark of a worker is the workers icon** (`agents`, IconAgents): the
   chat sidebar's Workers heading, a worker's card, the `SendMessage` and `ListAgents` cards and the
   worker's face.
-  The steps come from the box: `POST /api/chat/workers/<worker id> {ticket}` (any ticket of the
-  chat) reads `agent-<worker id>.jsonl` under the folder of the chat's session as Metro holds it (read
-  once per boot, 503 when Metro cannot answer) only
-  (`<claude dir>/projects/*/<session>/subagents/`, as the agent, the last 2 MB; `readWorkerParts` in
-  `claude/worker-files.ts`, `workerParts` in `@metro-labs/core/chat-worker`), so a ticket never reads
-  another chat's worker; 404 when the chat has no session there or the file is gone, 400 for an id
-  that is not one. The page asks only a live box on `0.1.0-beta.345` or later (`stepsAllowed`), for a
-  worker with an id, with a 15 s timeout, once more when the worker ends; otherwise, or when the box
-  has nothing, it shows the worker's progress and its result from the reply, and a failed read says
-  so under it. The worker's report becomes its own text (`SubagentHandback` is not a step), and
+  The steps come from Metro (2026-12-14, step 6, part C of `docs/SESSIONS-IN-DB.md`):
+  `GET <api>/api/chats/<chat>/workers/<worker id>` (whoever may read the chat, and admins) reads
+  `agent-<worker id>.jsonl` in the folder of the chat's session (`chats.session`) as the box saved it
+  to Metro, the last 2 MiB (`workerParts` in `@metro-labs/core/chat-worker`), and only a worker of
+  that chat's own session, so a chat never reads another chat's worker; 404 when the chat has no
+  session yet, Metro does not hold that worker, or the id is not one. The page asks for a worker with
+  an id, every 3 s while it works and once more when it ends, whether the box is up or not; a 404
+  reads as no steps yet (the box saves a working session every 2 s), and then, as when nothing comes,
+  it shows the worker's progress and its result from the reply; any other failed read says so under
+  it. The box's `POST /api/chat/workers/<worker id>` with a chat ticket is no longer called. The worker's report becomes its own text (`SubagentHandback` is not a step), and
   Markdown on the worker page never loads an image, as in replies. A worker row in a reply opens that
   page too; a worker's own nested workers stay plain rows.
 - A connector call (`tool_call`) shows the connector's logo and name (the client's `connectorOfKey`

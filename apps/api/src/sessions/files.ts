@@ -58,7 +58,7 @@ function chunkOf(raw: unknown, size: number): SentChunk {
   return { seq, data };
 }
 
-function chunksOf(raw: unknown, size: number): SentChunk[] {
+export function chunksOf(raw: unknown, size: number): SentChunk[] {
   if (raw === undefined) return [];
   if (!Array.isArray(raw) || raw.length > READ_CHUNKS_MAX) throw new ApiError(`chunks must be a list of at most ${String(READ_CHUNKS_MAX)}`, 400);
   const chunks = raw.map((chunk) => chunkOf(chunk, size));

@@ -12,9 +12,9 @@ import { tailLines, toolCallIn, transcriptBefore, type ChunkAt } from '@metro-la
 import { openChunk, openTitle } from '@metro-labs/connectors/session-seal';
 import { callerOf } from '../server-route.js';
 import type { Database } from '../db/client.js';
-import { chatOf, membersOf } from '../db/chats.js';
+import { chatOf, membersOf, type ChatRow } from '../db/chats.js';
 import { canSee } from '../chats/model.js';
-import { agentInOrganization, chunkHashes, dropSession, listedSessions, workersOf } from '../db/agent-sessions.js';
+import { agentInOrganization, chatSessionOf, chunkHashes, dropSession, listedSessions, workersOf } from '../db/agent-sessions.js';
 import { notSetUp } from './files.js';
 
 const ID = '([A-Za-z0-9_-]{11})';
@@ -30,7 +30,7 @@ export interface SessionPagesDeps {
   saves: (agent: string) => boolean;
 }
 
-interface Caller {
+export interface Caller {
   userId: string;
   admin: boolean;
   owner: string;
@@ -46,24 +46,26 @@ interface Opened {
 const noSession = (): ApiError => new ApiError('no such session', 404);
 const adminsOnly = (): ApiError => new ApiError("Only an admin of the organization can read this agent's sessions.", 403);
 
-function keyOf(deps: SessionPagesDeps): Buffer {
+export function keyOf(deps: SessionPagesDeps): Buffer {
   const key = deps.seal();
   if (key === null) throw notSetUp();
   return key;
 }
 
-async function ownAgent(db: Database, caller: Caller, raw: string): Promise<string> {
+export async function ownAgent(db: Database, caller: Caller, raw: string): Promise<string> {
   const agent = parseId(raw);
   if (agent === null || !(await agentInOrganization(db, caller.owner, agent))) throw new ApiError('no such agent', 404);
   return agent;
 }
 
+const mayReadChat = async (db: Database, caller: Caller, chat: ChatRow): Promise<boolean> =>
+  caller.admin || canSee(chat, caller.userId, (await membersOf(db, [chat.id])).get(chat.id) ?? []);
+
 async function mayRead(db: Database, caller: Caller, row: SessionFileRow): Promise<boolean> {
   if (caller.admin) return true;
   if (row.chat === null) return false;
   const chat = await chatOf(db, caller.owner, row.chat);
-  if (chat === null) return false;
-  return canSee(chat, caller.userId, (await membersOf(db, [chat.id])).get(chat.id) ?? []);
+  return chat !== null && (await mayReadChat(db, caller, chat));
 }
 
 async function opened(deps: SessionPagesDeps, caller: Caller, rawAgent: string, rawSession: string, path?: (session: string) => string): Promise<Opened> {
@@ -122,10 +124,30 @@ async function toolCall(deps: SessionPagesDeps, caller: Caller, [agent = '', ses
   return { call };
 }
 
+const workerAnswer = async (o: Opened): Promise<Record<string, unknown>> => ({ parts: workerParts(await tailLines(chunksOf(o), o.row.size)) });
+
 async function worker(deps: SessionPagesDeps, caller: Caller, [agent = '', session = '', id = '']: string[]): Promise<Record<string, unknown>> {
   if (!WORKER_ID_RE.test(id)) throw new ApiError('no such worker', 404);
-  const o = await opened(deps, caller, agent, session, (s) => `${s}/subagents/agent-${id}.jsonl`);
-  return { parts: workerParts(await tailLines(chunksOf(o), o.row.size)) };
+  return workerAnswer(await opened(deps, caller, agent, session, (s) => `${s}/subagents/agent-${id}.jsonl`));
+}
+
+const noChatWorker = (): ApiError => new ApiError("Metro does not hold this worker's steps.", 404);
+
+async function readableChat(db: Database, caller: Caller, raw: string): Promise<ChatRow> {
+  const id = parseId(raw);
+  const chat = id === null ? null : await chatOf(db, caller.owner, id);
+  if (chat === null || !(await mayReadChat(db, caller, chat))) throw new ApiError('no such chat', 404);
+  return chat;
+}
+
+async function chatWorker(deps: SessionPagesDeps, caller: Caller, [rawChat = '', id = '']: string[]): Promise<Record<string, unknown>> {
+  if (!WORKER_ID_RE.test(id)) throw noChatWorker();
+  const db = deps.db();
+  const chat = await readableChat(db, caller, rawChat);
+  const session = await chatSessionOf(db, chat.id);
+  const row = session === null ? null : await sessionFileAt(db, chat.agent, `${session}/subagents/agent-${id}.jsonl`);
+  if (row?.owner !== caller.owner || row.deletedAt !== null || row.chat !== chat.id) throw noChatWorker();
+  return workerAnswer({ db, key: keyOf(deps), agent: chat.agent, row });
 }
 
 async function remove(deps: SessionPagesDeps, caller: Caller, [agent = '', session = '']: string[]): Promise<Record<string, unknown>> {
@@ -164,9 +186,10 @@ const ROUTES: Entry[] = [
   { path: new RegExp(`${BASE}/${SESSION}/workers/([^/]{1,64})$`), method: 'GET', kind: 'json', run: worker },
   { path: new RegExp(`${BASE}/${SESSION}/raw$`), method: 'GET', kind: 'stream', run: streamRaw },
   { path: new RegExp(`${BASE}/${SESSION}$`), method: 'DELETE', kind: 'json', run: remove },
+  { path: new RegExp(`^/api/chats/${ID}/workers/([^/]{1,64})$`), method: 'GET', kind: 'json', run: chatWorker },
 ];
 
-async function callerFrom(req: IncomingMessage, keys: KeySource): Promise<Caller> {
+export async function callerFrom(req: IncomingMessage, keys: KeySource): Promise<Caller> {
   const { session, owner } = await callerOf(req, keys);
   return { userId: session.userId, admin: session.role === 'admin', owner };
 }

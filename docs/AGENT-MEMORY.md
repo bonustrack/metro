@@ -381,10 +381,12 @@ agent moved to another organization keeps its copy and `moved`, as before.
 - **Export** reads the agent's live notes from api.metro.box (`gatherAgentMemory`, one read per note) and
   packs them under the project `metro` (`AGENT_NOTES`), never the box, so it works while the box is down.
 - **Restore** writes through api.metro.box as before. Notes under `metro` are the agent's; for a file
-  exported before (notes under Claude project ids) the box names its home project in `memoryProject` on
-  `GET /api/claude/projects`, folder or not (`fetchMemoryProject`; an older box's `memoryMoved` project
-  still counts). When the box or api.metro.box does not answer, the notes it concerns are named as not
-  imported with the reason and the rest of the import stands.
+  exported before (notes under Claude project ids) the agent's own are those of its home project,
+  `-home-agent` on every box (`AGENT_HOME`; until 2026-12-14 the page asked the box with
+  `fetchMemoryProject` on `GET /api/claude/projects`, which named that same folder, step 6, part C of
+  `docs/SESSIONS-IN-DB.md`), and another project's notes are named as not imported. When
+  api.metro.box does not answer, every note is named as not imported with the reason and the rest of
+  the import stands.
 - **A full sync wipes the copy only when api.metro.box says so**: one unreadable entry of
   `memory-copy.json` drops only that entry (and reads the copy again in full). A full answer with no
   notes is authoritative when it says `moved: true` with the empty set's hash (every note was deleted,

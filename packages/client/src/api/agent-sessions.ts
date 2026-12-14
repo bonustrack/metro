@@ -1,6 +1,6 @@
 import { isRecord } from '../read.js';
 import { builtInDaemon } from '../auth/daemon.js';
-import { callRaw } from './client.js';
+import { callRaw, JSON_HEADERS } from './client.js';
 import { orgCall, orgInit } from './org-connectors.js';
 import { list, toEntry, toSession, toToolCall, type ClaudeSession, type ToolCall, type TranscriptEntry } from './claude.js';
 
@@ -43,4 +43,14 @@ export async function fetchSessionRaw(agent: string, session: string): Promise<s
 
 export async function deleteAgentSession(agent: string, session: string): Promise<void> {
   await orgCall({ method: 'DELETE', base: sessionsBase(agent), path: `/${encodeURIComponent(session)}` });
+}
+
+export interface SessionPiece {
+  chunks: { seq: number; data: string }[];
+  size?: number;
+}
+
+export async function sendSessionPiece(agent: string, session: string, piece: SessionPiece): Promise<string | null> {
+  const body = await orgCall({ method: 'POST', base: sessionsBase(agent), path: `/${encodeURIComponent(session)}/import`, headers: JSON_HEADERS, body: JSON.stringify(piece) });
+  return isRecord(body) && typeof body.skipped === 'string' ? body.skipped : null;
 }

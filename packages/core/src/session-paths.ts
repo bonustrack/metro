@@ -27,3 +27,13 @@ export function sessionPath(value: unknown): SessionPath | null {
 export const sessionIdOf = (value: unknown): string | null => (typeof value === 'string' && SESSION_ID_RE.test(value) ? value : null);
 
 export const chunkCount = (size: number): number => Math.ceil(size / SESSION_CHUNK_BYTES);
+
+const COMPACT_MARK = '"subtype":"compact_boundary"';
+
+export function compactBoundaryIn(bytes: Buffer, start: number, fileStart: boolean): number | null {
+  const at = bytes.lastIndexOf(COMPACT_MARK);
+  if (at < 0) return null;
+  const line = bytes.lastIndexOf('\n', at);
+  if (line >= 0) return start + line + 1;
+  return fileStart ? 0 : null;
+}

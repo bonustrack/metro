@@ -22,16 +22,18 @@ const SECRET = { autoCapitalize: 'none', autoCorrect: false, spellCheck: false, 
 const APPEND = 'Adds what is missing. Nothing already here is replaced.';
 const OVERWRITE = 'Replaces what matches. The rest stays.';
 const ORG_SKILLS = "Added to the organization's skills and given to this agent. A skill the organization already has with the same files is given as it is.";
-const ADMIN_ONLY = 'Only an admin of the organization can import skills.';
+const ADMIN_ONLY: Partial<Record<Section, string>> = { skills: 'Only an admin of the organization can import skills.', sessions: 'Only an admin of the organization can import sessions.' };
 
 const ignore = (): void => undefined;
 
+const closed = (section: Section, home: SkillHome): boolean => !home.admin && ADMIN_ONLY[section] !== undefined;
+
 function sectionNote(section: Section, home: SkillHome): string | undefined {
-  if (section !== 'skills') return undefined;
-  return home.admin ? ORG_SKILLS : ADMIN_ONLY;
+  if (closed(section, home)) return ADMIN_ONLY[section];
+  return section === 'skills' ? ORG_SKILLS : undefined;
 }
 
-const openable = (payload: Payload, home: SkillHome): Section[] => sectionsIn(payload).filter((section) => section !== 'skills' || home.admin);
+const openable = (payload: Payload, home: SkillHome): Section[] => sectionsIn(payload).filter((section) => !closed(section, home));
 
 function landed(result: Applied): string {
   const parts = [
@@ -59,7 +61,7 @@ function Options({ payload, home, picked, mode, busy, onToggle, onMode }: Option
     <Column gap={16}>
       <Group label={`From ${from}`}>
         {sectionsIn(payload).map((section) => (
-          <Item key={section} title={SECTION_LABELS[section]} subtitle={sectionNote(section, home)} value={String(countOf(payload, section))} trailing={<CheckBox displayStyle="switch" name={`Import ${SECTION_LABELS[section]}`} value={picked.has(section)} disabled={busy || (section === 'skills' && !home.admin)} onChange={() => { onToggle(section); }} />} />
+          <Item key={section} title={SECTION_LABELS[section]} subtitle={sectionNote(section, home)} value={String(countOf(payload, section))} trailing={<CheckBox displayStyle="switch" name={`Import ${SECTION_LABELS[section]}`} value={picked.has(section)} disabled={busy || closed(section, home)} onChange={() => { onToggle(section); }} />} />
         ))}
       </Group>
       <Column gap={8}>

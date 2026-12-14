@@ -1,9 +1,9 @@
 import { isRecord, recordOf } from '../read.js';
-import { fetchClaudeProjects, fetchMemoryProject, saveSessionFile } from '../api/claude.js';
 import { fetchAgentSessions, fetchSessionRaw } from '../api/agent-sessions.js';
 import { fetchBundle, restoreBundle } from '../api/bundle.js';
 import { applyOrgSkills, gatherOrgSkills, type RefusedSkill } from './org-skills.js';
-import { gatherAgentMemory, landAgentMemory, type RefusedNote } from './agent-memory.js';
+import { AGENT_HOME, gatherAgentMemory, landAgentMemory, type RefusedNote } from './agent-memory.js';
+import { importSession } from './session-import.js';
 import type { PackedChannel, PackedSession, Payload, Section } from './pack.js';
 
 export type Mode = 'append' | 'overwrite';
@@ -33,13 +33,12 @@ function channelsOf(stations: unknown[]): PackedChannel[] {
 }
 
 const SESSION_BYTES_MAX = 512 * 1024 * 1024;
-const AGENT_PROJECT = '-home-agent';
 
 async function gatherSessions(agent: string, leftOut: string[]): Promise<PackedSession[]> {
   const out: PackedSession[] = [];
   for (const session of (await fetchAgentSessions(agent)).sessions) {
     if (session.bytes > SESSION_BYTES_MAX) leftOut.push(session.title === '' ? session.id : session.title);
-    else out.push({ project: AGENT_PROJECT, id: session.id, text: await fetchSessionRaw(agent, session.id) });
+    else out.push({ project: AGENT_HOME, id: session.id, text: await fetchSessionRaw(agent, session.id) });
   }
   return out;
 }
@@ -92,25 +91,17 @@ async function applyStations(
   return { channels: channels.length };
 }
 
-const targetProject = (file: { project: string }, projects: Set<string>, fallback: string): string =>
-  projects.has(file.project) || fallback === '' ? file.project : fallback;
-
 async function keptIds(agent: string, mode: Mode): Promise<Set<string>> {
   if (mode !== 'append') return new Set();
-  return new Set((await fetchAgentSessions(agent)).sessions.map((session) => session.id));
+  return new Set((await fetchAgentSessions(agent)).sessions.filter((session) => session.bytes > 0).map((session) => session.id));
 }
 
 async function applySessions(files: PackedSession[], mode: Mode, agent: string): Promise<{ written: number; skipped: number }> {
   if (files.length === 0) return { written: 0, skipped: 0 };
-  const known = (await fetchClaudeProjects()).map((project) => project.id);
-  const projects = new Set(known);
   const kept = await keptIds(agent, mode);
   let written = 0;
   for (const file of files) {
-    const project = targetProject(file, projects, known[0] ?? '');
-    if (project === '' || kept.has(file.id)) continue;
-    await saveSessionFile(project, file.id, file.text);
-    written += 1;
+    if (!kept.has(file.id) && (await importSession(agent, file.id, file.text))) written += 1;
   }
   return { written, skipped: files.length - written };
 }
@@ -124,7 +115,7 @@ export async function applyPayload(
 ): Promise<Applied> {
   const stations = await applyStations(payload, sections, mode, agent);
   const skills = await applyOrgSkills(home.agent, picked(sections, 'skills', payload.skills), home.admin);
-  const memory = await landAgentMemory(home.agent, picked(sections, 'memory', payload.memory), mode, fetchMemoryProject);
+  const memory = await landAgentMemory(home.agent, picked(sections, 'memory', payload.memory), mode);
   const sessions = await applySessions(picked(sections, 'sessions', payload.sessions), mode, home.agent);
   return {
     ...stations,

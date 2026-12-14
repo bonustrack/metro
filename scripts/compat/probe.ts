@@ -134,12 +134,6 @@ const first = settings?.[0];
 if (first !== undefined)
   await ok('saveClaudeSettings', () => claude.saveClaudeSettings(first.id, first.text === '' ? '{}' : first.text, first.modifiedAt));
 
-const project = '-compat';
-const sid = '11111111-2222-3333-4444-555555555555';
-const line = { type: 'user', cwd: '/compat', message: { role: 'user', content: 'hi' }, uuid: 'u1', timestamp: '2026-09-01T00:00:00Z' };
-await ok('saveSessionFile', () => claude.saveSessionFile(project, sid, `${JSON.stringify(line)}\n`));
-await ok('fetchClaudeProjects', () => claude.fetchClaudeProjects());
-
 await ok('fetchApprovals', () => approvals.fetchApprovals());
 await refused('decideApproval on an id nobody asked', /no such approval/, () => approvals.decideApproval('zzzzz', 'deny'));
 
@@ -173,10 +167,8 @@ await refused('restoreBundle foreign agent', /already|agent/i, () =>
 );
 const skillHome = { agent, admin: true };
 const gathered = await ok('gatherPayload', () => transfer.gatherPayload({ id: agent, name: '' }, new Set<Section>(['channels']), new Date().toISOString(), skillHome));
-const boxSections = new Set<Section>(['channels', 'sessions']);
-const sessions = [{ project, id: sid, text: `${JSON.stringify(line)}\n` }];
 if (gathered !== undefined)
-  await ok('applyPayload', () => transfer.applyPayload({ ...gathered.payload, sessions }, boxSections, 'overwrite', { id: agent, name: '' }, skillHome));
+  await ok('applyPayload', () => transfer.applyPayload(gathered.payload, new Set<Section>(['channels']), 'overwrite', { id: agent, name: '' }, skillHome));
 
 await ok('detachAccount', () => attach.detachAccount(agent, 'threema', account));
 

@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
-import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { configurePlatform, memoryKeyValue } from '@metro-labs/client/platform';
-import { chatTokens, chatWorkers, shownWorkers, latestWorkerParts, stepsAllowed, subWorkers, tokenWords, workerPathOf, workerSpend, workerTokens } from '../src/lib/chat-workers.ts';
+import { chatTokens, chatWorkers, shownWorkers, latestWorkerParts, subWorkers, tokenWords, workerPathOf, workerSpend, workerTokens } from '../src/lib/chat-workers.ts';
 import { chatSidebarWidth, createPaneWidth, listPaneWidth } from '../src/lib/pane-width.ts';
 
 const agent = (id: string, input: Record<string, unknown> | string, extra: Partial<ToolPart> = {}): ToolPart => ({
@@ -131,14 +130,6 @@ describe('the workers of a chat', () => {
     expect(workerSpend(spend, 'nobody')).toBeNull();
     expect(workerSpend(spend, null)).toBeNull();
     expect(workerSpend(null, 'a')).toBeNull();
-  });
-
-  test('worker steps are asked only of a live box on beta.345 or later', () => {
-    const status = (extra: Partial<ServerStatus>): ServerStatus => ({ state: 'live', version: '0.1.0-beta.345', owner: null, ...extra });
-    expect(stepsAllowed(status({}))).toBe(true);
-    expect(stepsAllowed(status({ version: '0.1.0-beta.344' }))).toBe(false);
-    expect(stepsAllowed(status({ state: 'offline' }))).toBe(false);
-    expect(stepsAllowed(undefined)).toBe(false);
   });
 });
 

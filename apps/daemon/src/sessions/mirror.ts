@@ -1,12 +1,11 @@
 import { createHash } from 'node:crypto';
-import { SESSION_CHUNK_BYTES as CHUNK, chunkCount, sessionPath } from '@metro-labs/core/session-paths';
+import { SESSION_CHUNK_BYTES as CHUNK, chunkCount, compactBoundaryIn, sessionPath } from '@metro-labs/core/session-paths';
 
 export const REQUEST_BYTES = 4 * 1024 * 1024;
 const CHUNKS_PER_FILE = 16;
 const FILES_PER_REQUEST = 64;
 const PATHS_PER_ASK = 256;
 const READS_PER_TICK = 4;
-const COMPACT_MARK = '"subtype":"compact_boundary"';
 
 export type TopKind = 'main' | 'chat' | 'other';
 
@@ -98,14 +97,6 @@ export interface TickResult {
 const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
 
 const range = (from: number, to: number): number[] => Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
-
-function compactIn(bytes: Buffer, start: number, fileStart: boolean): number | null {
-  const at = bytes.lastIndexOf(COMPACT_MARK);
-  if (at < 0) return null;
-  const line = bytes.lastIndexOf('\n', at);
-  if (line >= 0) return start + line + 1;
-  return fileStart ? 0 : null;
-}
 
 export function shifted(known: KnownFile, offset: number): KnownFile {
   if (offset === 0) return known;
@@ -249,7 +240,7 @@ export class SessionMirror {
   }
 
   private noteContent(state: FileState, sent: SentFile, seq: number, data: Buffer): void {
-    const compact = compactIn(data, seq * CHUNK, state.offset === 0);
+    const compact = compactBoundaryIn(data, seq * CHUNK, state.offset === 0);
     if (compact !== null && compact > (state.compactAt ?? -1)) state.compactAt = compact;
     if (seq !== 0 || state.offset !== 0 || sessionPath(sent.path)?.kind !== 'top') return;
     const title = this.deps.titleOf(data);

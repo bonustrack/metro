@@ -3,7 +3,7 @@ import { Transform, type Readable } from 'node:stream';
 import { moveHome, receiveHomeFile, removeHome } from '../agent-user/home-fs.js';
 import { join } from 'node:path';
 import { ApiError } from '@metro-labs/http/api-error';
-import { isRecord } from '@metro-labs/core/is-record';
+import { firstLineIsJson } from '@metro-labs/core/transcript';
 import { claudeDir, PROJECT_RE, safeName, SESSION_RE } from './files.js';
 
 const SESSION_FILE_MAX = 512 * 1024 * 1024;
@@ -55,14 +55,4 @@ export async function receiveSessionFile(project: string, session: string, body:
   }
   moveHome(tmp, path);
   return { id: safeName(session, SESSION_RE, 'session id'), bytes: statSync(path).size };
-}
-
-function firstLineIsJson(text: string): boolean {
-  const first = text.split('\n').find((line) => line.trim() !== '');
-  if (first === undefined) return false;
-  try {
-    return isRecord(JSON.parse(first));
-  } catch {
-    return false;
-  }
 }
