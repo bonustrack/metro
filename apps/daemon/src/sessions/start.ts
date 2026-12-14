@@ -48,10 +48,10 @@ export function listProject(root: string): ListedFile[] {
   }
 }
 
-export function kindOf(session: string, main: string | null, chatOf: (session: string) => string | null): { kind: TopKind; chat: string | null } {
+export function kindOf(session: string, main: string | null, chatOf: (session: string) => string | null): { kind: TopKind; chat: string | null } | null {
   if (session === main) return { kind: 'main', chat: null };
   const chat = chatOf(session);
-  return chat === null ? { kind: 'other', chat: null } : { kind: 'chat', chat };
+  return chat === null ? null : { kind: 'chat', chat };
 }
 
 export class SessionSaving {

@@ -143,15 +143,25 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   is dropped and logged by its size, never buffered whole, and U+2028 inside a line stays text. A
   part the daemon cannot read still holds its index as an empty text part (`turnEventOf`), so the
   parts after it are not lost.
-- The SDK session id of each chat is kept in `<agents dir>/chat-sessions.json` (2,000 chats), so the
-  next message resumes it. A session whose transcript is gone from the box (deleted, or a new box)
-  is not resumed: the chat goes on in a fresh session instead of failing on every message.
-- **A chat's transcript never shows on the agent's Sessions page**: the box's `/api/claude/sessions`
-  routes leave out, and answer 404 for, every session a chat ever used (`hidden` in
-  `ClaudeApiDeps`, checked on the path's parts as the router reads them, so `//`, a trailing `/`,
-  `raw=1`, `tool=`, PUT and DELETE are all covered, and case-insensitive). The file keeps that list
-  (`hidden`) apart from the 2,000 chats it can resume and never drops from it. **An unreadable file
-  hides every transcript** and is never written over until it is fixed or removed.
+- **The SDK session id of each chat lives in Metro**, in `chats.session` (2026-12-14, step 6 of
+  `docs/SESSIONS-IN-DB.md`; `chat/sessions.ts`), so the next message resumes it on this box or on a
+  new one. Before a chat's first turn since the daemon started, the box reads it with the signed
+  `POST /api/agents/chats/session/read` and keeps it in memory (no file, no cap: only the chats used
+  since boot); a chat that starts a new session saves it at once with `POST /api/agents/chats/session`,
+  and one that failed is saved again before the chat's next message. **A read that fails refuses the
+  message** (503, `Metro could not read this chat's session from api.metro.box. Try again.`, before the
+  ticket is spent, so the same message can be sent again): it never starts a fresh session in place of
+  the one Metro holds. A session Metro does not hold whole is not resumed (`stage`, then `kept`): the
+  chat goes on in a fresh session instead of failing on every message.
+- **The old `<agents dir>/chat-sessions.json` is moved to Metro once** (`chat/sessions-move.ts`, at
+  boot, in the background, one chat every 2 s so it never spends the agent's signed requests): for
+  each entry Metro is read, an entry Metro has none for is saved, a chat Metro no longer has (404) is
+  dropped, and once every entry is confirmed the file is removed (a regular file only, `lstat`, never
+  through a link). Until then a chat whose session Metro lacks resumes the file's entry and saves it.
+  Any failure keeps the file for the next start, with one warning that counts, never names. Its
+  `hidden` list went with the box's session listings: **the box lists no session and serves no
+  transcript** (`/api/claude/sessions…` answers 404, except the `.metro` import's admin-only `PUT`);
+  the page reads them from api.metro.box, where a chat's sessions go only to the chat's readers.
 - **An approval a chat causes waits on metro.box only**: the chat's MCP client sends `x-metro-chat: 1`
   and always gets a side session, never the agent's slot, whatever the runner is doing. A channel Ask
   it makes and a connector approval its `tool_call` causes are listed on `GET /api/approvals` but
@@ -781,7 +791,8 @@ in one reply; that batching is gone for boxes with the live session.
   chat sidebar's Workers heading, a worker's card, the `SendMessage` and `ListAgents` cards and the
   worker's face.
   The steps come from the box: `POST /api/chat/workers/<worker id> {ticket}` (any ticket of the
-  chat) reads `agent-<worker id>.jsonl` under the chat's current session folder only
+  chat) reads `agent-<worker id>.jsonl` under the folder of the chat's session as Metro holds it (read
+  once per boot, 503 when Metro cannot answer) only
   (`<claude dir>/projects/*/<session>/subagents/`, as the agent, the last 2 MB; `readWorkerParts` in
   `claude/worker-files.ts`, `workerParts` in `@metro-labs/core/chat-worker`), so a ticket never reads
   another chat's worker; 404 when the chat has no session there or the file is gone, 400 for an id

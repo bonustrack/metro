@@ -13,6 +13,7 @@ import { Box, Metro, mirrorOf, settle } from './session-world.ts';
 
 const S = 'b1f0c2d4-1111-4222-8333-444455556666';
 const MAIN = `${S}.jsonl`;
+const OTHER = 'c2f0c2d4-1111-4222-8333-444455556666';
 const sessionDirs: string[] = [];
 
 afterEach(() => {
@@ -171,6 +172,35 @@ describe('what Metro answers', () => {
     expect((await m.tick()).files).toBe(0);
   });
 
+  test('a session the daemon does not know keeps the kind and chat Metro holds, so a restart never makes a chat session other', async () => {
+    const { box, metro, mirror } = setup();
+    const bytes = Buffer.from('{"type":"user"}\n');
+    box.write(MAIN, bytes);
+    metro.files.set(MAIN, { size: bytes.length, chunks: new Map([[0, bytes]]), kind: 'chat', chat: 'chat0000001', compactAt: null });
+    const m = mirror();
+    expect((await m.tick()).files).toBe(0);
+    box.write(MAIN, Buffer.concat([bytes, Buffer.from('{"type":"assistant"}\n')]));
+    expect((await m.tick()).files).toBe(1);
+    expect(metro.saves.at(-1)?.[0]).toMatchObject({ path: MAIN, kind: 'chat', chat: 'chat0000001' });
+    expect(metro.files.get(MAIN)).toMatchObject({ kind: 'chat', chat: 'chat0000001' });
+    const fresh = Buffer.from('{"type":"user"}\n');
+    box.write(`${OTHER}.jsonl`, fresh);
+    await settle(m);
+    expect(metro.files.get(`${OTHER}.jsonl`)).toMatchObject({ kind: 'other', chat: null });
+  });
+
+  test('a session Metro holds as main that is no longer the main session becomes other once it changes, as before', async () => {
+    const { box, metro, mirror } = setup();
+    const bytes = Buffer.from('{"type":"user"}\n');
+    box.write(MAIN, bytes);
+    metro.files.set(MAIN, { size: bytes.length, chunks: new Map([[0, bytes]]), kind: 'main', chat: null, compactAt: null });
+    const m = mirror();
+    await m.tick();
+    box.write(MAIN, Buffer.concat([bytes, Buffer.from('{"type":"assistant"}\n')]));
+    await settle(m);
+    expect(metro.files.get(MAIN)).toMatchObject({ kind: 'other', chat: null });
+  });
+
   test('only session paths are listed, and the last compact boundary is reported', async () => {
     const { box, metro, mirror } = setup();
     box.write('notes.txt', Buffer.from('not a session'));
@@ -185,11 +215,11 @@ describe('what Metro answers', () => {
 });
 
 describe('the parts around the mirror', () => {
-  test('the main session, a chat session and any other are told apart', () => {
+  test('the main session and a chat session are told apart, and any other session is not known', () => {
     const chats = new Map([['chat-session', 'chat0000001']]);
     expect(kindOf('main-session', 'main-session', (s) => chats.get(s) ?? null)).toEqual({ kind: 'main', chat: null });
     expect(kindOf('chat-session', 'main-session', (s) => chats.get(s) ?? null)).toEqual({ kind: 'chat', chat: 'chat0000001' });
-    expect(kindOf('old-session', null, (s) => chats.get(s) ?? null)).toEqual({ kind: 'other', chat: null });
+    expect(kindOf('old-session', null, (s) => chats.get(s) ?? null)).toBeNull();
   });
 
   test('the ledger is sent once per change, never when unreadable', async () => {

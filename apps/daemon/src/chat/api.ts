@@ -21,7 +21,7 @@ export interface ChatApiDeps {
   gate: ChatGate;
   turns: ChatTurns;
   files: ChatFiles;
-  sessions: ChatSessions;
+  sessions: Pick<ChatSessions, 'load' | 'of'>;
   workers: (session: string, worker: string) => ChatPart[] | null;
   waitMs?: number;
 }
@@ -42,6 +42,7 @@ async function start(req: IncomingMessage, deps: ChatApiDeps): Promise<{ turn: s
   if (typeof text !== 'string' || text.length > CHAT_TEXT_MAX) throw new ApiError(NO_TEXT, 400);
   const ticket = await deps.gate.send(field(body, 'ticket'), session.userId, text);
   if (text.trim() === '' && ticket.files.length === 0) throw new ApiError(NO_TEXT, 400);
+  await deps.turns.ready(ticket.chat);
   const { files, missing } = deps.files.ready(ticket.chat, ticket.message, ticket.files);
   const { queued } = deps.gate.spend(ticket, () => deps.turns.start({ id: ticket.message, chat: ticket.chat, author: ticket.author, prompt: text, from: { name: ticket.name, email: ticket.email, ...(ticket.admin ? { admin: true } : {}) }, files, missing, effort: effortOf(body), model: chatModelOf(field(body, 'model')) }));
   return { turn: ticket.message, ...(queued ? { queued: true as const } : {}) };
@@ -84,6 +85,7 @@ async function workerSteps(req: IncomingMessage, deps: ChatApiDeps, worker: stri
   const body = await readJsonBody(req, BODY_MAX);
   const ticket = await deps.gate.check(field(body, 'ticket'), session.userId);
   if (!WORKER_ID_RE.test(worker)) throw new ApiError('that is not a worker id', 400);
+  await deps.sessions.load(ticket.chat);
   const kept = deps.sessions.of(ticket.chat);
   const parts = kept === null ? null : deps.workers(kept, worker);
   if (parts === null) throw new ApiError('This worker is not on this server.', 404);

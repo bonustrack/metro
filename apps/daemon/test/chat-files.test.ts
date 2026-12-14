@@ -43,7 +43,7 @@ beforeAll(async () => {
     if (who === 'Bearer alice') return Promise.resolve({ subject: OWNER, userId: ALICE, sessionId: 's', role: 'member' });
     return Promise.resolve(who === 'Bearer bob' ? { subject: OWNER, userId: 'user_01BOB', sessionId: 's', role: 'member' } : null);
   });
-  const deps: ChatApiDeps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now() }), turns: made.turns, files, sessions: new ChatSessions(made.dir), workers: () => null, waitMs: 200 };
+  const deps: ChatApiDeps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now() }), turns: made.turns, files, sessions: new ChatSessions({ read: () => Promise.resolve(null), save: () => Promise.resolve(), gone: () => false }), workers: () => null, waitMs: 200 };
   server = createServer((req, res) => {
     if (!handleChatRequest(req, res, deps) && !handleChatFileRequest(req, res, deps)) res.writeHead(404).end();
   });

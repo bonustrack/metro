@@ -52,7 +52,7 @@ describe('the chat routes', () => {
   const asked: [string, string[]][] = [];
   const made = rig({ asked: (toolUse, users) => { asked.push([toolUse, users]); } });
   const claude = mkdtempSync(join(tmpdir(), 'metro-workers-'));
-  const sessions = new ChatSessions(mkdtempSync(join(tmpdir(), 'metro-chat-sessions-')));
+  const sessions = new ChatSessions({ read: () => Promise.resolve(null), save: () => Promise.resolve(), gone: () => false });
 
   beforeAll(async () => {
     const users: Record<string, string> = { 'Bearer alice': ALICE, 'Bearer bob': 'user_01BOB' };

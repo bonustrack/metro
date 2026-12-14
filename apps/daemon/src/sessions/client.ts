@@ -1,6 +1,8 @@
 import { isRecord } from '@metro-labs/core/is-record';
+import { sessionIdOf } from '@metro-labs/core/session-paths';
+import { ApiError } from '@metro-labs/http/api-error';
 import type { AgentKey } from '../connectors/agent-key.js';
-import { agentCall, type MetroApi } from '../connectors/metro-api.js';
+import { agentCall, MetroApiRefusal, type MetroApi } from '../connectors/metro-api.js';
 import type { KnownFile, SaveOutcome, SentFile } from './mirror.js';
 
 const SAVE_TIMEOUT_MS = 60_000;
@@ -51,6 +53,27 @@ export async function saveLedger(api: MetroApi, key: AgentKey, ledger: Record<st
 
 export async function saveChatSession(api: MetroApi, key: AgentKey, chat: string, session: string): Promise<void> {
   await agentCall(api, key, '/api/agents/chats/session', { chat, session });
+}
+
+export async function readChatSession(api: MetroApi, key: AgentKey, chat: string): Promise<string | null> {
+  const answer = await agentCall(api, key, '/api/agents/chats/session/read', { chat });
+  if (answer.session === null) return null;
+  const session = sessionIdOf(answer.session);
+  if (session === null) throw new ApiError('api.metro.box sent a chat session Metro cannot read.', 503);
+  return session;
+}
+
+export function chatSessionStore(api: MetroApi, key: () => AgentKey | null): { read: (chat: string) => Promise<string | null>; save: (chat: string, session: string) => Promise<void>; gone: (err: unknown) => boolean } {
+  const signer = (): AgentKey => {
+    const found = key();
+    if (found === null) throw new Error('this box has no agent key yet, so Metro cannot read or keep the session of a chat');
+    return found;
+  };
+  return {
+    read: (chat) => readChatSession(api, signer(), chat),
+    save: (chat, session) => saveChatSession(api, signer(), chat, session),
+    gone: (err) => err instanceof MetroApiRefusal && err.upstreamStatus === 404,
+  };
 }
 
 export async function sessionFiles(api: MetroApi, key: AgentKey, session: string): Promise<KnownFile[]> {

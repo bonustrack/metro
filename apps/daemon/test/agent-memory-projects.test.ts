@@ -78,8 +78,8 @@ describe("the box's Claude projects once Metro keeps the memory", () => {
     const tea = encodeURIComponent('knowledge/facts/tea.md');
     expect((await call('GET', `/api/claude/memory?project=${b.project}`)).status).toBe(404);
     expect((await call('GET', `/api/claude/memory/${tea}?project=${b.project}`)).status).toBe(404);
-    expect((await call('PUT', `/api/claude/memory/new.md?project=other`, { text: '# New\n' })).status).toBe(405);
-    expect((await call('DELETE', `/api/claude/memory/${tea}?project=${b.project}`)).status).toBe(405);
+    expect((await call('PUT', `/api/claude/memory/new.md?project=other`, { text: '# New\n' })).status).toBe(404);
+    expect((await call('DELETE', `/api/claude/memory/${tea}?project=${b.project}`)).status).toBe(404);
     expect(readdirSync(join(claude, 'projects', 'other', 'memory'))).toEqual([]);
   });
 });

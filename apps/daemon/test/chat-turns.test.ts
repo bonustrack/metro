@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { rmSync } from 'node:fs';
 import { ApiError } from '@metro-labs/http/api-error';
 import { RUNNING_MAX } from '../src/chat/turns.ts';
 import { NOT_ASKER } from '../src/chat/askers.ts';
@@ -85,7 +84,7 @@ describe('a chat turn on the box', () => {
     expect(turn.view(0).events.map((e) => e.t)).toEqual(['part', 'delta', 'done']);
     expect(made.posted).toEqual([{ chat: 'chat0000001', message: 'msg00000001', answers: ['msg00000001'], reply: { parts: [{ type: 'text', text: 'Hi Alice' }], state: 'done', error: null, ms: expect.any(Number) } }]);
     expect(turn.view(0).delivery).toBe('saved');
-    expect(JSON.parse(readFileSync(join(made.dir, 'chat-sessions.json'), 'utf8'))).toEqual({ version: 1, sessions: { chat0000001: 'a7fb5be2-f586-40cd-a384-7121b757f759' }, hidden: ['a7fb5be2-f586-40cd-a384-7121b757f759'] });
+    expect(made.sessions.kept.get('chat0000001')).toBe('a7fb5be2-f586-40cd-a384-7121b757f759');
     start(made, 2);
     await tick();
     expect(only(made.children, 1).sent[0]).toEqual({ t: 'turn', id: 'msg00000002', prompt: 'prompt 2', from: { name: 'Alice', email: 'alice@example.com' }, chat: 'chat0000001', resume: 'a7fb5be2-f586-40cd-a384-7121b757f759' });
