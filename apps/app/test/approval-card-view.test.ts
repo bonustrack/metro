@@ -189,7 +189,7 @@ const routed = toModelSettings({ route: 'c1', model: '', ready: true, reason: nu
 const none = toModelSettings({ route: '', model: '', ready: false, reason: 'Choose a model first.', connections: [] });
 const READING = { data: undefined, error: null };
 const known = (data) => ({ data, error: null });
-const settled = () => ({ model: known(routed), projects: known([{ sessions: 2 }]), mode: known({ version: '0.1.0-beta.360' }), org: known({}), wrote: [] });
+const settled = () => ({ model: known(routed), sessions: known({ saving: true, sessions: [{ id: 'a' }, { id: 'b' }] }), mode: known({ version: '0.1.0-beta.360' }), org: known({}), wrote: [] });
 let reads = settled();
 const send = approvalsApi.approvalOf({ id: 'abcde', tool: 'mcp__metro__send', preview: '{"line":"metro://telegram-bot/t1/42","text":"Hi"}', line: 'metro://telegram-bot/t1/42', requestedAt: new Date().toISOString() });
 const row = { id: 't1', allowlist: ['alice'], approvers: [], enabled: true, policy: { write: 'ask' }, status: null, forward: null, fields: [] };
@@ -217,9 +217,13 @@ mock.module('./src/lib/auto-enroll.js', () => ({ useLinkWords: () => null }));
 mock.module('./src/lib/outdated-provider.js', () => ({ useOutdatedProvider: () => null, outdatedLine: () => null }));
 mock.module('./src/lib/model-queries.js', () => ({ useModelQuery: () => reads.model, useOrgModelsQuery: () => reads.org }));
 mock.module('./src/lib/media.js', () => ({ useIsNarrow: () => narrow }));
+mock.module('./src/lib/session-source.js', () => ({
+  useConversations: () => { asked.push('agent-sessions'); return reads.sessions; },
+  conversationCount: (data) => (data?.saving === true ? data.sessions.length : undefined),
+}));
 mock.module('./src/lib/queries.js', () => ({
   queryError: (_err, fallback) => fallback,
-  useBoxQuery: (key) => { asked.push(key); return reads.projects; },
+  useBoxQuery: (key) => { asked.push(key); return READING; },
   useClaudeSessionQuery: () => { asked.push('claude-session'); return { data: { running: true, legacyRunner: false, activity: null }, error: null }; },
   useModeQuery: () => reads.mode,
   useServersQuery: () => ({ data: [{ id: EMMA, kind: 'box', host: 'metro-emma.ts.net', name: 'Emma', avatar: null, slug: 'emma' }], error: null }),
@@ -237,7 +241,7 @@ const SECTIONS = ['gateway of ' + EMMA, 'connectors of ' + EMMA];
 let page = home({ data: undefined, error: null });
 assert.deepEqual(page.context, { agentId: '', groups: [], tools: {}, pending: true }, 'a channel card waits only while the channels load');
 assert.deepEqual(page.shown, ['approval', 'now pending', ...SECTIONS, 'glance rail pending'], 'while the channels load, the sections of the loaded page in its order');
-assert.deepEqual(page.asked, ['claude-projects', 'claude-session'], 'the reads Right now and the checklist wait for start with the channels read, not after it');
+assert.deepEqual(page.asked, ['agent-sessions', 'claude-session'], 'the reads Right now and the checklist wait for start with the channels read, not after it');
 assert.deepEqual(home({ data: undefined, error: null }, false).shown, ['approval', 'now pending', ...SECTIONS, 'glance pending'], 'on a phone too, the facts last');
 
 page = home({ data: view, error: null });
@@ -246,7 +250,7 @@ assert.deepEqual(page.shown, ['approval', 'now', 'setup', ...SECTIONS, 'glance r
 assert.deepEqual(home({ data: view, error: null }, false).shown, ['approval', 'now', 'setup', ...SECTIONS, 'glance']);
 assert.equal(home({ data: view, error: new Error('a later read failed') }).context.pending, false, 'a later failed read keeps what was read');
 
-for (const more of [{ model: READING }, { projects: READING }, { mode: READING }, { org: READING }])
+for (const more of [{ model: READING }, { sessions: READING }, { mode: READING }, { org: READING }])
   assert.deepEqual(home({ data: view, error: null }, true, more).shown, ['approval', 'now pending', 'setup waiting', ...SECTIONS, 'glance rail'], 'Right now holds its place and the checklist waits until every read the setup is built from answered');
 assert.deepEqual(home({ data: view, error: null }, true, { model: known(none) }).shown, ['approval', 'setup open', ...SECTIONS, 'glance rail'], 'then an open setup with nothing at work shows the checklist alone, once');
 assert.deepEqual(home({ data: view, error: null }, true, { model: { data: undefined, error: new Error('Failed to reach the agent.') } }).shown, ['approval', 'now', 'setup', ...SECTIONS, 'glance rail'], 'a failed read leaves its step out and never holds them');

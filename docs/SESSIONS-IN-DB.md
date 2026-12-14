@@ -211,7 +211,16 @@ stay in `apps/api`. Worker transcripts are not read: their results are in the pa
    removed while the runner's state cannot be read.
 6. **Cleanup** once every box runs step 5: the box's session routes, `chat-sessions.json`,
    `agent-session.json` as a source and the page's box readers go; `CLAUDE.md` and `docs/CHATS.md`
-   say where sessions live.
+   say where sessions live. Built in parts, the page first, since it ships before the boxes update.
+   **6, part A built** (2026-12-14, page only): every agent saves (`METRO_SESSIONS_AGENTS='*'`), so
+   metro.box reads sessions only from Metro (Conversations, a transcript, Recent conversations, a
+   tool call, Delete session, Say hello and the export); `saving: false` shows one sentence, never
+   the box (`docs/rules/APP.md`). Three page calls still reach a box: an import writes a session
+   file through it (`PUT /api/claude/sessions/<id>`), since Metro has no route to write one;
+   `GET /api/claude/projects` names the folder for that write and the memory folder for notes from
+   an older `.metro` file; and a chat's worker steps (`/api/chat/workers/<worker>` with the chat
+   ticket), since the page does not know a chat's session id. Part B (the box's routes) keeps those
+   or replaces them first.
 
 ### The main session keeps only its last part on the server (step 7, plan, 2026-12-13)
 

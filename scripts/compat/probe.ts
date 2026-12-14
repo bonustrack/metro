@@ -139,9 +139,6 @@ const sid = '11111111-2222-3333-4444-555555555555';
 const line = { type: 'user', cwd: '/compat', message: { role: 'user', content: 'hi' }, uuid: 'u1', timestamp: '2026-09-01T00:00:00Z' };
 await ok('saveSessionFile', () => claude.saveSessionFile(project, sid, `${JSON.stringify(line)}\n`));
 await ok('fetchClaudeProjects', () => claude.fetchClaudeProjects());
-await ok('fetchClaudeSessions', () => claude.fetchClaudeSessions(project));
-await ok('fetchTranscript', () => claude.fetchTranscript(project, sid, 0, 20));
-await ok('fetchSessionFile', () => claude.fetchSessionFile(project, sid));
 
 await ok('fetchApprovals', () => approvals.fetchApprovals());
 await refused('decideApproval on an id nobody asked', /no such approval/, () => approvals.decideApproval('zzzzz', 'deny'));
@@ -174,13 +171,13 @@ await ok('restoreBundle', () => bundle.restoreBundle({ version: 1, mode: 'append
 await refused('restoreBundle foreign agent', /already|agent/i, () =>
   bundle.restoreBundle({ version: 1, mode: 'append', agent: { id: 'zzzzzzzzzzz', name: '', stations: [] } }),
 );
-const boxSections = new Set<Section>(['channels', 'sessions']);
 const skillHome = { agent, admin: true };
-const gathered = await ok('gatherPayload', () => transfer.gatherPayload({ id: agent, name: '' }, boxSections, new Date().toISOString(), skillHome));
+const gathered = await ok('gatherPayload', () => transfer.gatherPayload({ id: agent, name: '' }, new Set<Section>(['channels']), new Date().toISOString(), skillHome));
+const boxSections = new Set<Section>(['channels', 'sessions']);
+const sessions = [{ project, id: sid, text: `${JSON.stringify(line)}\n` }];
 if (gathered !== undefined)
-  await ok('applyPayload', () => transfer.applyPayload(gathered.payload, boxSections, 'overwrite', { id: agent, name: '' }, skillHome));
+  await ok('applyPayload', () => transfer.applyPayload({ ...gathered.payload, sessions }, boxSections, 'overwrite', { id: agent, name: '' }, skillHome));
 
-await ok('deleteClaudeSession', () => claude.deleteClaudeSession(project, sid));
 await ok('detachAccount', () => attach.detachAccount(agent, 'threema', account));
 
 const hasVoice = (await fetch(`http://${host}/api/voice`, { method: 'DELETE' })).status === 405;

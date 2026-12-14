@@ -12,8 +12,7 @@ import { ErrorState } from '../ui/ErrorState.js';
 import { Group } from '../ui/Group.js';
 import { Skeleton, SkeletonBlock } from '../ui/Skeleton.js';
 import { queryError } from '../../lib/queries.js';
-import { useHomeProject } from '../../lib/agent-hooks.js';
-import { useSessionList } from '../../lib/session-source.js';
+import { NOT_SAVED, sessionTarget, useSessionList } from '../../lib/session-source.js';
 
 const SHOWN = 5;
 const POLL_MS = 30_000;
@@ -30,7 +29,7 @@ const newest = (sessions: ClaudeSession[]): ClaudeSession[] => [...sessions].sor
 
 function ShowAll({ project }: { project: string }): ReactNode {
   return (
-    <RouteLink to={routeHash({ kind: 'sessions', project, claudeProject: null, id: null })} label="Show all conversations">
+    <RouteLink to={routeHash(sessionTarget(project, null))} label="Show all conversations">
       <Text size="xs">Show all</Text>
     </RouteLink>
   );
@@ -54,32 +53,26 @@ function RecentSkeleton({ project }: { project: string }): ReactNode {
   );
 }
 
-function Recent({ project, claudeProject }: { project: string; claudeProject: string }): ReactNode {
+function Quiet({ note }: { note: string }): ReactNode {
+  return (
+    <Group label={LABEL} note={note}>
+      {null}
+    </Group>
+  );
+}
+
+function Rows({ project, sessions }: { project: string; sessions: ClaudeSession[] }): ReactNode {
   const palette = useKitPalette();
-  const { source, data, error, refetch } = useSessionList(claudeProject, POLL_MS);
-  if (source === 'admins') return null;
-  if (data === undefined && error !== null)
-    return (
-      <Group label={LABEL}>
-        <ErrorState title="Could not list the conversations" text={queryError(error, 'The agent did not answer.')} onRetry={refetch} />
-      </Group>
-    );
-  if (data === undefined) return <RecentSkeleton project={project} />;
-  if (data.length === 0)
-    return (
-      <Group label={LABEL} note="No conversation yet.">
-        {null}
-      </Group>
-    );
+  if (sessions.length === 0) return <Quiet note="No conversation yet." />;
   return (
     <RecentGroup project={project}>
-      {newest(data).map((session) => (
+      {newest(sessions).map((session) => (
         <Item
           key={session.id}
           title={sessionTitle(session)}
           leading={<Icon name="chat" size={MARK} color={palette.text} />}
           value={session.lastAt === null ? undefined : whenLabel(session.lastAt)}
-          href={routeHash({ kind: 'sessions', project, claudeProject, id: session.id })}
+          href={routeHash(sessionTarget(project, session.id))}
           chevron={false}
         />
       ))}
@@ -88,9 +81,14 @@ function Recent({ project, claudeProject }: { project: string; claudeProject: st
 }
 
 export function RecentConversations({ project }: { project: string }): ReactNode {
-  const home = useHomeProject();
-  if (home.failed === true) return null;
-  if (home.loading) return <RecentSkeleton project={project} />;
-  if (home.project === null) return null;
-  return <Recent project={project} claudeProject={home.project} />;
+  const { source, data, error, refetch } = useSessionList(POLL_MS);
+  if (source === 'none' || source === 'admins') return null;
+  if (source === 'off') return <Quiet note={NOT_SAVED} />;
+  if (data !== undefined) return <Rows project={project} sessions={data} />;
+  if (error === null) return <RecentSkeleton project={project} />;
+  return (
+    <Group label={LABEL}>
+      <ErrorState title="Could not list the conversations" text={queryError(error, 'Metro did not answer.')} onRetry={refetch} />
+    </Group>
+  );
 }

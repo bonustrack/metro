@@ -1,6 +1,7 @@
 import { isRecord } from '../read.js';
 import { builtInDaemon } from '../auth/daemon.js';
-import { orgCall } from './org-connectors.js';
+import { callRaw } from './client.js';
+import { orgCall, orgInit } from './org-connectors.js';
 import { list, toEntry, toSession, toToolCall, type ClaudeSession, type ToolCall, type TranscriptEntry } from './claude.js';
 
 export interface AgentSessions {
@@ -33,6 +34,11 @@ export async function fetchSessionPage(agent: string, session: string, before: n
 export async function fetchSessionToolCall(agent: string, session: string, toolUse: string): Promise<ToolCall | null> {
   const body = await orgCall({ method: 'GET', base: sessionsBase(agent), path: `/${encodeURIComponent(session)}/tools/${encodeURIComponent(toolUse)}` });
   return isRecord(body) ? toToolCall(body.call) : null;
+}
+
+export async function fetchSessionRaw(agent: string, session: string): Promise<string> {
+  const res = await callRaw(orgInit({ method: 'GET', base: sessionsBase(agent), path: `/${encodeURIComponent(session)}/raw` }));
+  return res.text();
 }
 
 export async function deleteAgentSession(agent: string, session: string): Promise<void> {

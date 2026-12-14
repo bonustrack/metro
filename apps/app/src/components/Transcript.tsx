@@ -1,29 +1,23 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { BLOCK_RADIUS_DEFAULT, FONT_SIZE } from '@stage-labs/kit/tokens';
-import { Button } from '@stage-labs/kit/react-native/button';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { ConnectorFaviconSkeleton } from './ConnectorFavicon.js';
 import { MarkdownBlock } from './MarkdownBlock.js';
 import { StationIcon } from './StationIcon.js';
 import { parseChannelMessage } from './channel-message.js';
-import { atBottom, keepOffset, toBottom } from './chat-scroll.js';
-import { pollTranscript } from './transcript-poll.js';
-import { fetchTranscript, type Block, type TranscriptEntry } from '@metro-labs/client/api/claude';
+import type { Block, TranscriptEntry } from '@metro-labs/client/api/claude';
 import { whenLabel } from '@metro-labs/client/api/when';
-import { queryError } from '../lib/queries.js';
 import { Disclosure, DisclosureSkeleton } from './ui/Disclosure.js';
-import { ErrorState } from './ui/ErrorState.js';
 import { Skeleton, SkeletonText, type SkeletonWidth } from './ui/Skeleton.js';
 import { MESSAGE_LINE } from './ui/sizes.js';
 import { allSides } from './ui/edges.js';
 import { NO_SHRINK } from '../lib/style.js';
 import { useTechnicalDetails } from '../lib/technical.js';
 
-const PAGE = 20;
 const BUBBLE_WIDTH = '85%';
 const SENDER_ICON = 16;
 const TEXT_SIZE = 'lg';
@@ -184,111 +178,5 @@ export function TranscriptSkeleton(): ReactNode {
         </Footer>
       </Turns>
     </Skeleton>
-  );
-}
-
-interface TranscriptProps {
-  project: string;
-  id: string;
-}
-
-export function Transcript({ project, id }: TranscriptProps): ReactNode {
-  const [entries, setEntries] = useState<TranscriptEntry[] | null>(null);
-  const [from, setFrom] = useState(0);
-  const [total, setTotal] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const seen = useRef(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    setEntries(null);
-    setError(null);
-    fetchTranscript(project, id, 0, 1)
-      .then(async (probe) => {
-        const start = Math.max(0, probe.total - PAGE);
-        const page = await fetchTranscript(project, id, start, PAGE);
-        if (cancelled) return;
-        setEntries(page.entries);
-        setFrom(start);
-        setTotal(page.total);
-        seen.current = page.next ?? page.total;
-        toBottom();
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(queryError(err, 'Could not read the session.'));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [project, id, attempt]);
-
-  useEffect(() => {
-    if (entries === null) return;
-    return pollTranscript(
-      seen.current,
-      (offset) => fetchTranscript(project, id, offset, PAGE),
-      (page) => {
-        setError(null);
-        setTotal(page.total);
-        seen.current = page.next ?? page.total;
-        if (page.entries.length === 0) return;
-        const follow = atBottom();
-        setEntries((prev) => [...(prev ?? []), ...page.entries]);
-        if (follow) toBottom();
-      },
-      (err) => { setError(queryError(err, 'Could not refresh the session.')); },
-    );
-  }, [project, id, entries === null]);
-
-  const earlier = (): void => {
-    if (busy || from === 0) return;
-    setBusy(true);
-    const start = Math.max(0, from - PAGE);
-    const restore = keepOffset();
-    fetchTranscript(project, id, start, from - start)
-      .then((page) => {
-        setEntries((prev) => [...page.entries, ...(prev ?? [])]);
-        setFrom(start);
-        restore();
-      })
-      .catch((err: unknown) => {
-        setError(queryError(err, 'Could not read earlier turns.'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
-  };
-
-  if (entries === null)
-    return error === null ? <TranscriptSkeleton /> : <ErrorState title="Could not read the conversation" text={error} onRetry={() => { setAttempt((n) => n + 1); }} />;
-  return (
-    <Column>
-      {error === null ? null : <Text size="xs" color="danger">{error}</Text>}
-      <Turns>
-        {from > 0 ? (
-          <Row justify="center" padding={{ bottom: 8 }}>
-            <Button
-              size="md"
-              color="secondary"
-              loading={busy}
-              label={`Show earlier (${String(from)} more)`}
-              onPress={earlier}
-            />
-          </Row>
-        ) : null}
-        {entries.length === 0 ? (
-          <Text size="md" color="secondary">Nothing in this session yet.</Text>
-        ) : (
-          entries.map((e) => <Entry key={e.uuid} entry={e} />)
-        )}
-        <Footer>
-          <Text size="md" color="secondary">
-            {String(total)} turn{total === 1 ? '' : 's'}{LIVE_NOTE}
-          </Text>
-        </Footer>
-      </Turns>
-    </Column>
   );
 }

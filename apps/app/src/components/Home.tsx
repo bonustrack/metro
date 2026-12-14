@@ -1,7 +1,6 @@
 import { type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
-import { fetchClaudeProjects } from '@metro-labs/client/api/claude';
 import { chatApprovals, type AccountGroup } from '@metro-labs/client/api/accounts';
 import { serverLabel } from '@metro-labs/client/api/servers';
 import type { StationsView } from '@metro-labs/client/api/client';
@@ -23,7 +22,8 @@ import { settledSetup, type Setup } from '../lib/setup-steps.js';
 import { useBoxApprovals } from '../lib/agent-status.js';
 import { useLinkWords } from '../lib/auto-enroll.js';
 import { outdatedLine, useOutdatedProvider } from '../lib/outdated-provider.js';
-import { queryError, useBoxQuery, useClaudeSessionQuery, useModeQuery, useServersQuery, useStationsQuery } from '../lib/queries.js';
+import { queryError, useClaudeSessionQuery, useModeQuery, useServersQuery, useStationsQuery } from '../lib/queries.js';
+import { conversationCount, useConversations } from '../lib/session-source.js';
 import { useModelQuery, useOrgModelsQuery } from '../lib/model-queries.js';
 import { useDocumentTitle } from '../lib/title.js';
 import { useIsNarrow } from '../lib/media.js';
@@ -40,14 +40,13 @@ function useAgentName(fallback: string | undefined): { name: string; serverId: s
 
 function useSettledSteps(name: string, project: string, stations: UseQueryResult<StationsView>): Setup | undefined {
   const model = useModelQuery();
-  const projects = useBoxQuery('claude-projects', fetchClaudeProjects, { staleTime: 60_000, retry: false });
+  const sessions = useConversations();
   const mode = useModeQuery();
   const org = useOrgModelsQuery();
   const outdated = useOutdatedProvider();
   const link = useLinkWords(model.data?.sync)?.line ?? (outdated === null ? null : outdatedLine(outdated));
-  const conversations = projects.data?.reduce((sum, one) => sum + one.sessions, 0);
-  const input = { name, project, model: model.data, groups: stations.data?.groups, conversations, link, chatApprovals: chatApprovals(mode.data?.version) };
-  return settledSetup(input, [stations, model, projects, mode, org]);
+  const input = { name, project, model: model.data, groups: stations.data?.groups, conversations: conversationCount(sessions.data), link, chatApprovals: chatApprovals(mode.data?.version) };
+  return settledSetup(input, [stations, model, sessions, mode, org]);
 }
 
 function useSetup(name: string, project: string, stations: UseQueryResult<StationsView>): Setup | undefined {

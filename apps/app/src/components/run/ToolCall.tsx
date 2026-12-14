@@ -4,11 +4,12 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Badge } from '@stage-labs/kit/react-native/badge';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { fetchToolCall, type ToolCall } from '@metro-labs/client/api/claude';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import type { ToolCall } from '@metro-labs/client/api/claude';
 import { fetchSessionToolCall } from '@metro-labs/client/api/agent-sessions';
 import { HttpError } from '@metro-labs/client/api/client';
-import { useAgentSessions } from '../../lib/session-source.js';
-import { useBoxQuery } from '../../lib/queries.js';
+import { ADMINS_ONLY, NOT_SAVED, useAgentSessions, type SessionSource } from '../../lib/session-source.js';
+import { orgKey, queryError } from '../../lib/queries.js';
 import { shapeColor } from '../../lib/theme.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { LogBlock, LogBlockSkeleton } from '../ui/LogBlock.js';
@@ -60,18 +61,26 @@ const missingAsNull = (err: unknown): null => {
   throw err;
 };
 
-function readCall(agent: string | null, session: string, toolUse: string): Promise<ToolCall | null> {
-  if (agent === null) return fetchToolCall(session, toolUse);
-  return fetchSessionToolCall(agent, session, toolUse).catch(missingAsNull);
+const CLOSED: Partial<Record<SessionSource, string>> = { admins: ADMINS_ONLY, off: NOT_SAVED };
+
+const waiting = (call: ToolCall | null | undefined): boolean => call !== undefined && call !== null && call.result === null;
+
+function useToolCall(agent: string | null, source: SessionSource, session: string, toolUse: string): UseQueryResult<ToolCall | null> {
+  return useQuery({
+    queryKey: orgKey('session-tool-call', agent ?? 'none', session, toolUse),
+    queryFn: () => fetchSessionToolCall(agent ?? '', session, toolUse).catch(missingAsNull),
+    enabled: source === 'metro',
+    refetchInterval: (state) => (waiting(state.state.data) ? WAIT_MS : false),
+  });
 }
 
 export function ToolCallDetails({ session, toolUse }: { session: string; toolUse: string }): ReactNode {
-  const { agent, source } = useAgentSessions();
-  const metro = source === 'metro' ? agent : null;
-  const query = useBoxQuery(['tool-call', metro === null ? 'box' : 'metro', session, toolUse], () => readCall(metro, session, toolUse), {
-    enabled: source !== 'pending',
-    refetchInterval: (state) => (state.state.data !== undefined && state.state.data !== null && state.state.data.result === null ? WAIT_MS : false),
-  });
+  const { agent, query: list, source } = useAgentSessions();
+  const query = useToolCall(agent, source, session, toolUse);
+  const closed = CLOSED[source];
+  if (source === 'none') return null;
+  if (closed !== undefined) return <Text size="md" color="secondary">{closed}</Text>;
+  if (source === 'failed') return <ErrorState title="Could not load this tool call" text={queryError(list.error, 'Metro did not answer.')} onRetry={() => list.refetch()} />;
   if (query.isPending) return <CallSkeleton />;
   if (query.isError) return <ErrorState title="Could not load this tool call" text={query.error.message} onRetry={() => query.refetch()} />;
   if (query.data === null) return <Text size="md" color="secondary">This call is not in the session's transcript any more.</Text>;
