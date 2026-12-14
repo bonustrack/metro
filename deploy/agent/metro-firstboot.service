@@ -1,0 +1,12 @@
+[Unit]
+Description=Install metro's service and root side when this sandbox lacks them
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/metro-firstboot
+
+[Install]
+WantedBy=multi-user.target

@@ -124,8 +124,9 @@ the data volume mounted at `/var/lib/metro`, `/home/agent`, `/var/lib/tailscale`
 `metro service install` once at boot, which writes the helper and the sudo rules again.
 
 CloudWatch sends nothing off EC2, so the Server page has no charts for a moved agent until host
-metrics replace them. The image itself is built and booted in step 3: the Mac's Docker disk was
-too small to build it on 2026-12-14.
+metrics replace them. The image and the script that runs one are in `deploy/agent/`, the server's
+setup in `deploy/infomaniak/host-setup.sh`; the image is built and booted in step 3 (the Mac's
+Docker disk was too small to build it on 2026-12-14).
 
 ## Steps
 
