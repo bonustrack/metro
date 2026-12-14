@@ -1,0 +1,84 @@
+name: metro
+
+x-service: &service
+  restart: always
+  stop_grace_period: 20s
+  networks: [metro]
+  logging:
+    driver: journald
+    options:
+      tag: "{{.Name}}"
+
+x-api: &api
+  <<: *service
+  image: ${REGISTRY:-ghcr.io/bonustrack}/metro-api:${TAG:?TAG names the image tag to run}
+  env_file: /etc/metro/api.env
+  mem_limit: 2g
+  healthcheck:
+    test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:8420/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 45s
+
+x-mcp: &mcp
+  <<: *service
+  image: ${REGISTRY:-ghcr.io/bonustrack}/metro-mcp:${TAG:?TAG names the image tag to run}
+  env_file: /etc/metro/mcp.env
+  mem_limit: 512m
+  healthcheck:
+    test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:8430/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 30s
+
+x-gateway: &gateway
+  <<: *service
+  image: ${REGISTRY:-ghcr.io/bonustrack}/metro-gateway:${TAG:?TAG names the image tag to run}
+  env_file: /etc/metro/gateway.env
+  mem_limit: 2g
+  healthcheck:
+    test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:8440/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 30s
+
+services:
+  migrate:
+    <<: *api
+    restart: "no"
+    profiles: [migrate]
+    healthcheck:
+      disable: true
+    command: ["bun", "--filter", "@metro-labs/api", "db:migrate"]
+
+  api-a: *api
+  api-b: *api
+  mcp-a: *mcp
+  mcp-b: *mcp
+  gateway-a: *gateway
+  gateway-b: *gateway
+
+  caddy:
+    <<: *service
+    image: caddy:2.10
+    mem_limit: 256m
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    env_file: /etc/metro/caddy.env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /etc/metro/origin:/etc/caddy/origin:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+networks:
+  metro: {}
+
+volumes:
+  caddy-data: {}
+  caddy-config: {}

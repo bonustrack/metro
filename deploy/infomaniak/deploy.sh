@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+tag=${1:?usage: deploy.sh <image tag>}
+[[ $tag =~ ^[A-Za-z0-9_.-]{1,128}$ ]] || { echo "deploy: the tag does not look right" >&2; exit 2; }
+cd "$(dirname "$0")"
+export TAG=$tag
+
+healthy() {
+  local id state
+  id=$(docker compose ps -q "$1")
+  for _ in $(seq 1 90); do
+    state=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$id" 2>/dev/null || echo missing)
+    [ "$state" = healthy ] && return 0
+    sleep 2
+  done
+  echo "deploy: $1 is not healthy after 3 minutes, stopping here; the other copy keeps serving" >&2
+  return 1
+}
+
+docker compose pull --quiet api-a mcp-a gateway-a migrate
+echo "deploy: migrating the database with $tag"
+docker compose --profile migrate run --rm migrate
+for service in api mcp gateway; do
+  for copy in a b; do
+    docker compose up -d --no-deps "$service-$copy"
+    healthy "$service-$copy"
+  done
+done
+docker compose up -d --no-deps caddy
+docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+echo "deploy: $tag is live"
