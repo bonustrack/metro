@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { clearAccount } from '../src/auth/account.js';
 import { configurePlatform, memoryKeyValue } from '../src/platform.js';
-import { AGENT_NOTES, gatherAgentMemory, landAgentMemory, NOT_SET_UP, refusedNotesWords } from '../src/export/agent-memory.js';
+import { AGENT_HOME, AGENT_NOTES, gatherAgentMemory, landAgentMemory, NOT_SET_UP, refusedNotesWords } from '../src/export/agent-memory.js';
 import { installTestAccount } from './account-fixture.js';
 
 const AGENT = 'emma0000001';
@@ -75,10 +75,8 @@ function serve(): void {
   }) as unknown as typeof fetch;
 }
 
-const HOME = '-home-agent';
+const HOME = AGENT_HOME;
 const file = (name: string, text: string, project = AGENT_NOTES): { project: string; name: string; text: string } => ({ project, name, text });
-const noHome = (): Promise<string | null> => Promise.reject(new Error('the box was asked'));
-const home = (): Promise<string | null> => Promise.resolve(HOME);
 
 describe('exporting the memory of an agent', () => {
   test("reads every live note from api.metro.box, never the box, under Metro's own mark", async () => {
@@ -101,7 +99,7 @@ describe('restoring memory into an agent', () => {
   test('append adds only what is missing, through api.metro.box, never through the box', async () => {
     notes = [{ id: 'n0000000001', path: 'MEMORY.md', revision: 3, deleted: false }];
     serve();
-    const landed = await landAgentMemory(AGENT, [file('MEMORY.md', 'index'), file('people/ada.md', 'Ada')], 'append', noHome);
+    const landed = await landAgentMemory(AGENT, [file('MEMORY.md', 'index'), file('people/ada.md', 'Ada')], 'append');
     expect(landed).toEqual({ written: 1, skipped: 1, refused: [] });
     expect(seen.every((s) => s.path.startsWith(`/api/agents/${AGENT}/memory`))).toBe(true);
     expect(seen.at(-1)).toMatchObject({ method: 'POST', body: { path: 'people/ada.md', text: 'Ada' } });
@@ -110,7 +108,7 @@ describe('restoring memory into an agent', () => {
   test('overwrite replaces a note at its current revision, makes the missing ones, and counts what Metro refuses', async () => {
     notes = [{ id: 'n0000000001', path: 'MEMORY.md', revision: 3, deleted: false }, { id: 'n0000000002', path: 'gone.md', revision: 2, deleted: true }];
     serve();
-    const landed = await landAgentMemory(AGENT, [file('MEMORY.md', 'new index'), file('gone.md', 'back'), file('../x.md', 'no'), file('big.md', 'x'.repeat(30))], 'overwrite', noHome);
+    const landed = await landAgentMemory(AGENT, [file('MEMORY.md', 'new index'), file('gone.md', 'back'), file('../x.md', 'no'), file('big.md', 'x'.repeat(30))], 'overwrite');
     expect(landed.written).toBe(2);
     expect(landed.refused).toEqual([
       { path: '../x.md', reason: 'A note path is up to 5 folders and a file name ending in .md.' },
@@ -121,44 +119,32 @@ describe('restoring memory into an agent', () => {
     expect(refusedNotesWords([])).toBeNull();
   });
 
-  test("an older file: only the project the box names as the agent's lands; another project's notes are named as not imported, never mixed in", async () => {
+  test("an older file: only the agent's home project lands, without asking the box; another project's notes are named as not imported, never mixed in", async () => {
     notes = [{ id: 'n0000000001', path: 'MEMORY.md', revision: 3, deleted: false }];
     serve();
-    const landed = await landAgentMemory(AGENT, [file('MEMORY.md', 'the agent index', HOME), file('MEMORY.md', 'a worker project index', '-home-agent-work'), file('notes.md', 'work notes', '-home-agent-work')], 'overwrite', home);
+    const landed = await landAgentMemory(AGENT, [file('MEMORY.md', 'the agent index', HOME), file('MEMORY.md', 'a worker project index', '-home-agent-work'), file('notes.md', 'work notes', '-home-agent-work')], 'overwrite');
     expect(landed.written).toBe(1);
     expect(seen.filter((s) => s.method !== 'GET').map((s) => s.body?.text)).toEqual(['the agent index']);
     expect(landed.refused.map((r) => r.path)).toEqual(['MEMORY.md', 'notes.md']);
     expect(landed.refused[0]?.reason).toContain('another Claude project (-home-agent-work)');
-    serve();
-    const unknown = await landAgentMemory(AGENT, [file('MEMORY.md', 'x', HOME)], 'overwrite', () => Promise.resolve(null));
-    expect(unknown).toEqual({ written: 0, skipped: 0, refused: [{ path: 'MEMORY.md', reason: "The agent's server did not say which memory moved to Metro, so nothing was imported." }] });
-    expect(seen.map((s) => s.method)).toEqual(['GET']);
-  });
-
-  test("an older file on a box that does not answer: Metro's own notes land, the others are named with the reason, nothing throws", async () => {
-    notes = [];
-    serve();
-    const silent = (): Promise<string | null> => Promise.reject(new Error('Metro could not reach the server.'));
-    const landed = await landAgentMemory(AGENT, [file('MEMORY.md', 'index'), file('people/ada.md', 'Ada', HOME)], 'overwrite', silent);
-    expect(landed.written).toBe(1);
-    expect(landed.refused).toEqual([{ path: 'people/ada.md', reason: "The agent's server did not answer (Metro could not reach the server), so Metro could not tell whether this note is the agent's and did not import it." }]);
+    expect(seen.every((s) => s.path.startsWith(`/api/agents/${AGENT}/memory`))).toBe(true);
   });
 
   test('api.metro.box not answering refuses every note with the reason instead of failing the import', async () => {
     serve();
     globalThis.fetch = (() => Promise.reject(new TypeError('fetch failed'))) as unknown as typeof fetch;
-    const landed = await landAgentMemory(AGENT, [file('MEMORY.md', 'index')], 'overwrite', noHome);
+    const landed = await landAgentMemory(AGENT, [file('MEMORY.md', 'index')], 'overwrite');
     expect(landed.written).toBe(0);
     expect(landed.refused[0]?.reason).toMatch(/^Metro did not answer \(.+\), so no note was imported\.$/);
   });
 
-  test('an agent whose memory Metro has not set up yet gets nothing, with one plain reason per note, and the box is never asked', async () => {
+  test('an agent whose memory Metro has not set up yet gets nothing, with one plain reason per note', async () => {
     notes = [];
     serve();
     moved = false;
-    const landed = await landAgentMemory(AGENT, [file('MEMORY.md', 'index'), file('a.md', 'a', HOME)], 'overwrite', noHome);
+    const landed = await landAgentMemory(AGENT, [file('MEMORY.md', 'index'), file('a.md', 'a', HOME)], 'overwrite');
     expect(landed).toEqual({ written: 0, skipped: 0, refused: [{ path: 'MEMORY.md', reason: NOT_SET_UP }, { path: 'a.md', reason: NOT_SET_UP }] });
     expect(seen.map((s) => s.method)).toEqual(['GET']);
-    expect(await landAgentMemory(AGENT, [], 'overwrite', noHome)).toEqual({ written: 0, skipped: 0, refused: [] });
+    expect(await landAgentMemory(AGENT, [], 'overwrite')).toEqual({ written: 0, skipped: 0, refused: [] });
   });
 });

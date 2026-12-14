@@ -1,15 +1,7 @@
 import { isClaudeToken } from '@metro-labs/core/claude-token';
 import { filled, isRecord, str } from '../read.js';
 import { daemonBase } from '../auth/daemon.js';
-import { call, callRaw } from './client.js';
-
-export interface ClaudeProject {
-  id: string;
-  cwd: string | null;
-  sessions: number;
-  lastActiveAt: string | null;
-  memoryMoved: boolean;
-}
+import { call } from './client.js';
 
 export interface ClaudeSession {
   id: string;
@@ -35,17 +27,6 @@ export interface TranscriptEntry {
 const base = (): string => `${daemonBase()}/api/claude`;
 const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
 const unexpected = (): Error => new Error('Metro returned an unexpected response.');
-
-function toProject(v: unknown): ClaudeProject | null {
-  if (!isRecord(v) || typeof v.id !== 'string') return null;
-  return {
-    id: v.id,
-    cwd: filled(v.cwd),
-    sessions: num(v.sessions),
-    lastActiveAt: filled(v.lastActiveAt),
-    memoryMoved: v.memoryMoved === true,
-  };
-}
 
 export function toSession(v: unknown): ClaudeSession | null {
   if (!isRecord(v) || typeof v.id !== 'string') return null;
@@ -80,18 +61,6 @@ export function toEntry(v: unknown): TranscriptEntry | null {
 export const list = <T>(v: unknown, make: (x: unknown) => T | null): T[] =>
   Array.isArray(v) ? v.map(make).filter((x): x is T => x !== null) : [];
 
-export async function fetchClaudeProjects(): Promise<ClaudeProject[]> {
-  const body = await call({ base: base(), path: '/projects', method: 'GET' });
-  if (!isRecord(body)) throw unexpected();
-  return list(body.projects, toProject);
-}
-
-export async function fetchMemoryProject(): Promise<string | null> {
-  const body = await call({ base: base(), path: '/projects', method: 'GET' });
-  if (!isRecord(body)) throw unexpected();
-  return filled(body.memoryProject) ?? list(body.projects, toProject).find((project) => project.memoryMoved)?.id ?? null;
-}
-
 export interface ToolCall {
   name: string;
   input: string;
@@ -111,16 +80,6 @@ export function toToolCall(v: unknown): ToolCall | null {
     calledAt: filled(v.calledAt),
     answeredAt: filled(v.answeredAt),
   };
-}
-
-export async function saveSessionFile(project: string, id: string, text: string): Promise<void> {
-  await callRaw({
-    base: base(),
-    path: `/sessions/${id}?project=${encodeURIComponent(project)}`,
-    method: 'PUT',
-    headers: { 'content-type': 'text/plain; charset=utf-8' },
-    body: text,
-  });
 }
 
 const SCOPES = ['user', 'project', 'local'] as const;

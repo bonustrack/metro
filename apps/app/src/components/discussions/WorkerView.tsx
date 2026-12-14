@@ -63,7 +63,7 @@ function reportParts(worker: ChatWorker, steps: readonly ChatPart[]): ChatPart[]
 
 function stepsNote(worker: ChatWorker, read: StepsRead, steps: readonly ChatPart[]): ReactNode {
   if (read.pending) return <StepsSkeleton />;
-  const lines = [steps.length === 0 && worker.state === 'working' ? worker.progress : null, outcomeWords(worker), read.error === null ? null : `Its steps could not be read. ${queryError(read.error, 'The agent did not answer.')}`];
+  const lines = [steps.length === 0 && worker.state === 'working' ? worker.progress : null, outcomeWords(worker), read.error === null ? null : `Its steps could not be read. ${queryError(read.error, 'Metro did not answer.')}`];
   const shown = lines.filter((line): line is string => line !== null && line !== '');
   return shown.length === 0 ? undefined : <Text size="lg" color="secondary">{shown.join(' ')}</Text>;
 }

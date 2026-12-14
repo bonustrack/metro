@@ -1,4 +1,4 @@
-import { chatEventOf, chatFileOf, chatReplyOf, type ChatEvent, type ChatFile, type ChatReply } from '@metro-labs/core/chat';
+import { chatEventOf, chatFileOf, chatPartOf, chatReplyOf, type ChatEvent, type ChatFile, type ChatPart, type ChatReply } from '@metro-labs/core/chat';
 import { builtInDaemon } from '../auth/daemon.js';
 import { filled, isRecord, str } from '../read.js';
 import { call, JSON_HEADERS } from './client.js';
@@ -204,6 +204,12 @@ export async function retryTicket(id: string, message: string): Promise<string> 
 
 export async function viewTicket(id: string): Promise<string> {
   return ticketOf(await call({ method: 'POST', base: `${chatsUrl()}/${id}/ticket` }));
+}
+
+export async function fetchWorkerParts(chat: string, worker: string): Promise<ChatPart[]> {
+  const body = await call({ method: 'GET', base: `${chatsUrl()}/${chat}/workers/${encodeURIComponent(worker)}` });
+  if (!isRecord(body) || !Array.isArray(body.parts)) throw unexpected();
+  return body.parts.map(chatPartOf).filter((p): p is ChatPart => p !== null);
 }
 
 export const personName = (person: ChatPerson | undefined): string => person?.name ?? person?.email ?? 'A member';

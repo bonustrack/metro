@@ -1,37 +1,36 @@
 import { createContext, type ReactNode, useContext } from 'react';
 import { useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { ChatPart } from '@metro-labs/core/chat';
-import { fetchWorkerParts } from '@metro-labs/client/api/chat-turns';
+import { NotFoundError } from '@metro-labs/client/api/client';
+import { fetchWorkerParts } from '@metro-labs/client/api/chats';
 import { ChatFileContext } from './ChatFiles.js';
-import { useBoxStatus } from '../../lib/chat-queries.js';
-import { stepsAllowed, subWorkers, workerPathOf, workerTokens, type ChatWorker } from '../../lib/chat-workers.js';
+import { subWorkers, workerPathOf, workerTokens, type ChatWorker } from '../../lib/chat-workers.js';
 
 const STEPS_POLL_MS = 3_000;
 
 interface StepsSource {
-  host: string | null;
   chat: string;
-  ticket: () => string;
-  known: boolean;
-  allowed: boolean;
 }
 
 function useStepsSource(): StepsSource {
-  const { host, chat, ticket } = useContext(ChatFileContext);
-  const status = useBoxStatus(host);
-  return { host, chat, ticket, known: status !== undefined, allowed: host !== null && stepsAllowed(status) };
+  return { chat: useContext(ChatFileContext).chat };
 }
 
-const stepsKey = (source: StepsSource, worker: ChatWorker, working: boolean): unknown[] => ['chat-worker', source.host, source.chat, worker.agent, working];
+const stepsKey = (source: StepsSource, worker: ChatWorker, working: boolean): unknown[] => ['chat-worker', source.chat, worker.agent, working];
+
+const noStepsYet = (err: unknown): ChatPart[] => {
+  if (err instanceof NotFoundError) return [];
+  throw err;
+};
 
 function stepsQuery(source: StepsSource, worker: ChatWorker) {
   const working = worker.state === 'working';
   return {
     queryKey: stepsKey(source, worker, working),
-    queryFn: () => fetchWorkerParts(source.host ?? '', worker.agent ?? '', source.ticket()),
-    enabled: source.allowed && worker.agent !== null,
+    queryFn: () => fetchWorkerParts(source.chat, worker.agent ?? '').catch(noStepsYet),
+    enabled: source.chat !== '' && worker.agent !== null,
     refetchInterval: working ? STEPS_POLL_MS : (false as const),
-    placeholderData: (kept: ChatPart[] | undefined, before: { queryKey: readonly unknown[] } | undefined) => (before?.queryKey[3] === worker.agent ? kept : undefined),
+    placeholderData: (kept: ChatPart[] | undefined, before: { queryKey: readonly unknown[] } | undefined) => (before?.queryKey[2] === worker.agent ? kept : undefined),
     retry: false,
   };
 }
@@ -43,7 +42,7 @@ export interface StepsRead {
 }
 
 const waiting = (source: StepsSource, worker: ChatWorker, read: { data: unknown; error: unknown }): boolean =>
-  source.host !== null && worker.agent !== null && (!source.known || (source.allowed && read.data === undefined && read.error === null));
+  source.chat !== '' && worker.agent !== null && read.data === undefined && read.error === null;
 
 export function useSteps(worker: ChatWorker): StepsRead {
   const source = useStepsSource();

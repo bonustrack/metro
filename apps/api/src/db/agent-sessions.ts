@@ -23,8 +23,8 @@ export interface FileChange {
   size: number;
   compactAt: number | null;
   updatedAt: number;
-  startedAt?: number;
-  lastAt?: number;
+  startedAt?: number | null;
+  lastAt?: number | null;
   kind?: SessionKind;
   chat?: string | null;
   title?: string | null;
@@ -63,6 +63,14 @@ export async function putChunk(db: Database, chunk: NewChunk): Promise<void> {
     .insert(sessionChunks)
     .values(chunk)
     .onConflictDoUpdate({ target: [sessionChunks.session, sessionChunks.seq], set: { start: chunk.start, bytes: chunk.bytes, sha256: chunk.sha256, body: chunk.body, at: chunk.at } });
+}
+
+export async function storedChunks(db: Database, id: string): Promise<{ count: number; bytes: number }> {
+  const rows = await db
+    .select({ count: sql<string>`count(*)`, bytes: sql<string>`coalesce(sum(${sessionChunks.bytes}), 0)` })
+    .from(sessionChunks)
+    .where(eq(sessionChunks.session, id));
+  return { count: Number(rows[0]?.count ?? 0), bytes: Number(rows[0]?.bytes ?? 0) };
 }
 
 export async function dropChunksFrom(db: Database, id: string, seq: number): Promise<void> {

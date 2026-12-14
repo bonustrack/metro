@@ -248,6 +248,33 @@ stay in `apps/api`. Worker transcripts are not read: their results are in the pa
 - `agent-session.json` stays the runner's working copy: the daemon sends it to Metro and `stage`
   restores it when missing; no route serves it to the page.
 
+**6, part C1 built (2026-12-14, api.metro.box and the page; boxes on beta.374 keep their routes):**
+
+- **An import writes into Metro** (`POST /api/agents/<id>/sessions/<session>/import`, admins,
+  `docs/rules/HTTP-API.md`): the page encodes the session's text once and sends it in pieces of 16
+  whole 256 KiB chunks (4 MiB, under Cloudflare's 100 MB body limit; a session in an export is 512 MiB
+  at most), and the last piece carries `size`. Pieces may come in any order and more than once; the
+  last one sets the size only when every chunk is there, so a session is never shown cut. The chunk
+  writes, the sealing and the limits are the box's save (`sessions/chunks.ts`). The title (first
+  prompt) and the last compact boundary are worked out by api.metro.box from the chunks with the
+  box's own code, moved to core for both (`promptTitle`, `compactBoundaryIn`). An imported session is
+  kind `other`; one Metro deleted, or holds as the agent's main session or a chat's, is answered
+  `skipped` and counted as left alone. Append skips the ids Metro lists with bytes (a session half
+  imported before is sent again); overwrite replaces an `other` session. Every session of the file goes
+  to the agent, whatever Claude project it named. The page asks for sessions only from an admin, like
+  skills.
+- **A chat's worker steps come from Metro** (`GET /api/chats/<chat>/workers/<worker>`, whoever may
+  read the chat): api.metro.box resolves `chats.session`, and the parsing is the one both already
+  shared (`workerParts` in `@metro-labs/core/chat-worker`, the last 2 MiB). The page no longer needs a
+  live box or a box version for them; a worker Metro does not hold yet (the box saves every 2 s while
+  it works) shows no steps rather than an error.
+- **The memory of an older `.metro` file**: `fetchMemoryProject` asked the box which Claude project was
+  the agent's home (`~/.claude/projects/<home>`), so an older file's notes of that project landed as
+  the agent's memory and other projects' were refused. Every box's agent home is `/home/agent`, which
+  the box named `-home-agent`, so the page now uses that name (`AGENT_HOME`) and asks nothing.
+- So no page call reaches `GET /api/claude/projects`, `PUT /api/claude/sessions/<id>` or
+  `POST /api/chat/workers/<worker>` any more; part C2 removes them from the box.
+
 ### The main session keeps only its last part on the server (step 7, plan, 2026-12-13)
 
 Less, 2026-12-13: "We should never have session in servers, it should go straight to Metro db, metro

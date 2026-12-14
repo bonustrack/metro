@@ -17,13 +17,12 @@ import {
   dropSession,
   keepLedger,
   ledgerOf,
-  putChunk,
   readChunks,
   sessionFilesOf,
   type FileChange,
 } from '../db/agent-sessions.js';
 import { sessionFileAt, sessionFilesAt, type SessionFileRow } from '@metro-labs/connectors/db/session-reads';
-import { openChunk, sealChunk, sealTitle } from '@metro-labs/connectors/session-seal';
+import { openChunk, sealTitle } from '@metro-labs/connectors/session-seal';
 import { firstTimeIn, lastTimeIn } from '@metro-labs/connectors/session-reading';
 import {
   AGENT_BYTES_MAX,
@@ -36,10 +35,10 @@ import {
   pathsOf,
   readRangeOf,
   sealLedger,
-  sha256Of,
   type FileSave,
 } from './files.js';
-import { SESSION_CHUNK_BYTES as CHUNK_BYTES, chunkCount, sessionIdOf } from '@metro-labs/core/session-paths';
+import { putChunks } from './chunks.js';
+import { chunkCount, sessionIdOf } from '@metro-labs/core/session-paths';
 
 const BODY_MAX = 6 * 1024 * 1024;
 
@@ -141,14 +140,7 @@ function timesOf(file: FileSave): Pick<FileChange, 'startedAt' | 'lastAt'> {
 
 async function writeFile(s: Saving, row: SessionFileRow, file: FileSave): Promise<number> {
   return s.db.transaction(async (tx) => {
-    const kept = new Map((await chunkHashes(tx, [row.id])).map((hash) => [hash.seq, hash.sha256]));
-    let written = 0;
-    for (const chunk of file.chunks) {
-      const sha256 = sha256Of(chunk.data);
-      if (kept.get(chunk.seq) === sha256) continue;
-      await putChunk(tx, { session: row.id, seq: chunk.seq, start: chunk.seq * CHUNK_BYTES, bytes: chunk.data.length, sha256, body: sealChunk(s.key, s.identity.agent, row.id, chunk.seq, chunk.data), at: s.now });
-      written += 1;
-    }
+    const written = await putChunks(tx, { key: s.key, agent: s.identity.agent, row: row.id, now: s.now }, file.chunks);
     await dropChunksFrom(tx, row.id, chunkCount(file.size));
     await changeSessionFile(tx, row.id, changeOf(s, row, file));
     return written;

@@ -87,7 +87,8 @@ import { randomBytes } from 'node:crypto';
 import { handleChatsApiRequest, type ChatsApiDeps } from './chats/api.js';
 import { handleAgentChatsRequest, type AgentChatsDeps } from './chats/agent-api.js';
 import { handleAgentSessionsRequest, sessionSavers, type AgentSessionsDeps } from './sessions/agent-api.js';
-import { handleSessionPagesRequest } from './sessions/page-api.js';
+import { handleSessionImportRequest } from './sessions/import-api.js';
+import { handleSessionPagesRequest, type SessionPagesDeps } from './sessions/page-api.js';
 import { startSessionTimes } from './sessions/times.js';
 import { handleSkillsApiRequest, type SkillsApiDeps } from './skills/api.js';
 import { startSkillsLoop } from './skills/loop.js';
@@ -263,6 +264,8 @@ const agentSessionsApi: AgentSessionsDeps = {
   auth: enrollmentApi.auth,
 };
 
+const sessionPagesApi: SessionPagesDeps = { keys, db: getDb, seal: () => connectorsSetup.key, now: () => Date.now(), saves: agentSessionsApi.saves };
+
 const skillsApi: SkillsApiDeps = {
   keys,
   organizations: (userId) => copyOrganizations(directory, userId),
@@ -330,7 +333,8 @@ const HANDLERS: ((req: IncomingMessage, res: ServerResponse) => boolean)[] = [
   (req, res) => handleAgentModelsRequest(req, res, agentModelsApi),
   (req, res) => handleAgentChatsRequest(req, res, agentChatsApi),
   (req, res) => handleAgentSessionsRequest(req, res, agentSessionsApi),
-  (req, res) => handleSessionPagesRequest(req, res, { keys, db: getDb, seal: () => connectorsSetup.key, now: () => Date.now(), saves: agentSessionsApi.saves }),
+  (req, res) => handleSessionImportRequest(req, res, sessionPagesApi),
+  (req, res) => handleSessionPagesRequest(req, res, sessionPagesApi),
   (req, res) => handleChatsApiRequest(req, res, chatsApi),
   (req, res) => handleSkillsApiRequest(req, res, skillsApi),
   (req, res) => handleAgentMemoryRequest(req, res, agentMemoryApi),

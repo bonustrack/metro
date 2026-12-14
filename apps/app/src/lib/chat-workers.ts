@@ -22,10 +22,6 @@ export interface ChatWorker {
   agent: string | null;
 }
 
-const WORKER_STEPS_SINCE = '0.1.0-beta.345';
-
-export const stepsAllowed = (status: ServerStatus | undefined): boolean => status !== undefined && status.state === 'live' && !olderThan(status.version, WORKER_STEPS_SINCE);
-
 const ONE_WORKER_STOP_SINCE = '0.1.0-beta.362';
 
 export const stopsAllWorkers = (status: ServerStatus): boolean => olderThan(status.version, ONE_WORKER_STOP_SINCE);
