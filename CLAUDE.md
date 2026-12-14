@@ -432,7 +432,7 @@ Bun workspaces, `bun@1.4.0` minimum (Bun 1.3.9 leaks the upstream socket of an a
 
 ## Deploy and operations
 
-- **Merging to `main` auto-deploys `apps/api` to Fly** (app `metro`, region `iad`, no volume). Do not merge unfinished work. Land via PR (squash merge). `DATABASE_URL` is the one required secret, plus the sign-in secrets (`METRO_AUTH_SIGNING_KEY`, the Google and Microsoft OAuth clients, `OPERATOR_USER_ID`) and the launcher's AWS and Tailscale secrets.
+- **Merging to `main` auto-deploys `apps/api` to Fly** (app `metro`, `fra` since 2026-12-14, Postgres in us-east, no volume). Do not merge unfinished work. Land via PR (squash merge). `DATABASE_URL` is the one required secret, plus the sign-in secrets (`METRO_AUTH_SIGNING_KEY`, the Google and Microsoft OAuth clients, `OPERATOR_USER_ID`) and the launcher's AWS and Tailscale secrets.
 - **Merging to `main` deploys mcp.metro.box** when it touches `apps/mcp`, `packages/connectors`, `packages/http`, `packages/core`, `bun.lock` or the workflow (`.github/workflows/mcp.yml`: the connectors and mcp tests, then `flyctl deploy . --config apps/mcp/fly.toml --dockerfile apps/mcp/Dockerfile` with `FLY_API_TOKEN`; also `workflow_dispatch`). It runs no migration, so a change that needs a new column ships its migration in an api deploy first.
 - The app deploys to Netlify as the Expo web export (the root `netlify.toml`); merging to `main` switches metro.box.
 - Boxes run `metro serve` under systemd (`metro service install`). `systemctl stop metro` keeps it stopped; `metro stop` alone is restarted by the service. The unit runs as `User=metro` (see Three users on every box); SSH in as root and look in `/var/lib/metro/.metro`.

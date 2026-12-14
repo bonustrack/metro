@@ -9,7 +9,7 @@
 # Change `app` to your own unique name (or run `fly launch` to generate one).
 
 app = "metro"
-primary_region = "iad"
+primary_region = "fra"
 
 [build]
   dockerfile = "Dockerfile"

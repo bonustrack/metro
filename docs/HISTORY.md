@@ -1,5 +1,9 @@
 # Metro history
 
+## 2026-12-14: api.metro.box froze, then moved to a bigger machine in Frankfurt
+
+From 08:04 UTC, api.metro.box (one shared-cpu-1x machine, 1 GB, `iad`) stopped answering for minutes at a time, even `/health`, which touches no database, while every agent updated to beta.375 and reloaded its sessions from Metro on top of Emma's 25 GB catch-up upload. It was scaled by hand to performance-1x with 2 GB (health back to about 0.4 s), then, at Less's request, moved to Frankfurt (`fra`) by cloning the machine and removing the `iad` one. Postgres stays in PlanetScale us-east for now (Less: "We keep planetscale for now in current region"), so every database call crosses the Atlantic (about 90 ms); mcp.metro.box and gateway.metro.box stay in `iad`. The cause of the freezes was not found yet.
+
 ## 2026-12-14: The box keeps no session list, chat map or transcript reader
 
 Step 6, part B of `docs/SESSIONS-IN-DB.md`, after part A moved the page to Metro only. The box's `/api/claude/sessions` list, transcript pages, raw download, delete and tool call view, and the `hidden` list that kept a chat's transcript off them, are gone (404); `/api/claude/projects`, the `.metro` import's session `PUT` (now admin only) and the chat worker steps stay while the page still calls them. A chat's session is read from Metro's `chats.session` before its first turn since boot, a failed read refuses the message instead of starting a fresh session, and `<agents dir>/chat-sessions.json` is moved to Metro once, then removed. The session watcher keeps a chat's kind Metro holds for a session it does not know, so a restart never turns a chat's transcript into `other`.
