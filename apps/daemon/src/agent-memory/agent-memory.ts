@@ -38,14 +38,6 @@ export class AgentMemory {
     return this.move.held();
   }
 
-  project(): string | null {
-    return this.move.project();
-  }
-
-  homeProject(): string {
-    return this.move.home;
-  }
-
   oldFolder(): string | null {
     return this.moved() ? this.move.folder() : null;
   }

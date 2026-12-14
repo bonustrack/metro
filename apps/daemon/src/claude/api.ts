@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { errMsg, log } from '@metro-labs/core/log';
-import { apiFailure, apiSession, requireAdmin, cors, readJsonBody, sendJson, type ApiSession } from '@metro-labs/http/api-http';
+import { apiFailure, apiSession, requireAdmin, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
 import { ApiError } from '@metro-labs/http/api-error';
 import { isRecord } from '@metro-labs/core/is-record';
 import { listClaudeSettings, SETTINGS_MAX, writeClaudeSettings } from './settings.js';
@@ -15,8 +15,7 @@ import {
   stopSession,
   type SessionDeps,
 } from './session.js';
-import { receiveSessionFile } from './session-files.js';
-import { claudeDir, listClaudeProjects, memoryProject } from './files.js';
+import { claudeDir } from './files.js';
 
 const PREFIX = '/api/claude';
 const BODY_MAX = SETTINGS_MAX + 4096;
@@ -42,8 +41,6 @@ const ADMIN_ONLY = /^\/api\/claude\/(session|setup)(\/|$)/;
 const SESSION = 'session';
 const SETUP = 'setup';
 const SETTINGS = 'settings';
-const PROJECTS = 'projects';
-const SESSIONS = 'sessions';
 
 async function sessionCommand(body: Record<string, unknown>, session: SessionDeps): Promise<unknown> {
   if (body.action === 'start') {
@@ -78,15 +75,7 @@ const SINGLETONS: Record<string, (req: IncomingMessage, deps: ClaudeApiDeps) => 
   [SETUP]: setupAnswer,
 };
 
-interface Asked {
-  req: IncomingMessage;
-  rest: string[];
-  query: URLSearchParams;
-  dir: string;
-  session: ApiSession;
-}
-
-function settingsAnswer({ req, rest, dir }: Asked): unknown {
+function settingsAnswer(req: IncomingMessage, rest: string[], dir: string): unknown {
   const [, item = ''] = rest;
   if (req.method === 'PUT') return writeAnswer(req, item, dir);
   if (req.method !== 'GET') throw new ApiError('method not allowed', 405);
@@ -94,34 +83,11 @@ function settingsAnswer({ req, rest, dir }: Asked): unknown {
   return { files: listClaudeSettings(dir) };
 }
 
-function projectsAnswer({ req, rest, dir }: Asked): unknown {
-  if (rest.length !== 1) throw new ApiError('no such route', 404);
-  if (req.method !== 'GET') throw new ApiError('method not allowed', 405);
-  return { projects: listClaudeProjects(dir), memoryProject: memoryProject() };
-}
-
-function sessionFileAnswer({ req, rest, query, dir, session }: Asked): Promise<unknown> {
-  const [, item = ''] = rest;
-  if (req.method !== 'PUT' || rest.length !== 2) throw new ApiError('no such route', 404);
-  requireAdmin(session);
-  if ((req.headers['content-type'] ?? '').includes('json')) throw new ApiError('send the session file as text/plain', 415);
-  const project = query.get('project');
-  if (project === null || project === '') throw new ApiError('project is required', 400);
-  return receiveSessionFile(project, item, req, dir);
-}
-
-const FILES: Record<string, (asked: Asked) => unknown> = {
-  [SETTINGS]: settingsAnswer,
-  [PROJECTS]: projectsAnswer,
-  [SESSIONS]: sessionFileAnswer,
-};
-
-function routed(req: IncomingMessage, url: { path: string; search: string }, deps: ClaudeApiDeps, session: ApiSession): unknown {
-  const rest = parts(url.path);
+function routed(req: IncomingMessage, path: string, deps: ClaudeApiDeps): unknown {
+  const rest = parts(path);
   const [head = '', item = ''] = rest;
   const single = SINGLETONS[head];
-  const files = FILES[head];
-  if (files !== undefined) return files({ req, rest, query: new URLSearchParams(url.search), dir: (deps.dir ?? claudeDir)(), session });
+  if (head === SETTINGS) return settingsAnswer(req, rest, (deps.dir ?? claudeDir)());
   if (single === undefined) throw new ApiError('no such route', 404);
   if (item === '') return single(req, deps);
   if (req.method !== 'GET') throw new ApiError('method not allowed', 405);
@@ -133,7 +99,7 @@ export function handleClaudeRequest(
   res: ServerResponse,
   deps: ClaudeApiDeps,
 ): boolean {
-  const [path = '', search = ''] = (req.url ?? '').split('?');
+  const [path = ''] = (req.url ?? '').split('?');
   if (path !== PREFIX && !path.startsWith(`${PREFIX}/`)) return false;
   if (req.method === 'OPTIONS') {
     res.writeHead(204, cors(req)).end();
@@ -152,7 +118,7 @@ export function handleClaudeRequest(
         return;
       }
       if (req.method !== 'GET' && ADMIN_ONLY.test(path.replace(/\/{2,}/g, '/'))) requireAdmin(session);
-      sendJson(req, res, 200, await routed(req, { path, search }, deps, session));
+      sendJson(req, res, 200, await routed(req, path, deps));
     })
     .catch((err: unknown) => {
       if (err instanceof ApiError) apiFailure(req, res, err, 'claude-api');

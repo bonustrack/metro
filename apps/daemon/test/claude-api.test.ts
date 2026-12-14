@@ -51,11 +51,12 @@ const REMOVED = [
   `/api/claude/sessions/${SESSION}?project=${PROJECT}&limit=2`,
   `/api/claude/sessions/${SESSION}?project=${PROJECT}&tool=toolu_1`,
   `/api/claude//sessions//${SESSION}/?project=${PROJECT}&raw=1`,
+  '/api/claude/projects',
   '/api/claude/nope',
   '/api/claude',
 ];
 
-describe('the box serves no session listing, transcript or tool call: Metro is their one source', () => {
+describe('the box serves no session listing, transcript, tool call, project or session write: Metro is their one source', () => {
   test('every removed route answers 404 for a read or a delete, like any unknown route, and reads nothing out', async () => {
     for (const path of REMOVED) {
       for (const method of ['GET', 'DELETE']) {
@@ -69,32 +70,17 @@ describe('the box serves no session listing, transcript or tool call: Metro is t
     expect(existsSync(join(dir, 'projects', PROJECT, SESSION))).toBe(true);
   });
 
-  test('projects stay, for the import and the old memory notes: one per directory, with the real cwd', async () => {
-    const { projects } = (await (await call('GET', '/api/claude/projects')).json()) as { projects: Record<string, unknown>[] };
-    expect(projects.map((p) => p.id)).toEqual([PROJECT, 'other']);
-    expect(projects[0]).toMatchObject({ cwd: '/home/me/proj', sessions: 1 });
-    expect(projects[1]).toMatchObject({ cwd: null, sessions: 0, lastActiveAt: null });
-  });
-
-  test("a session file still streams in as plain text from an admin, for the import of another box's conversation", async () => {
+  test('an import no longer writes a session file on the box: the PUT answers 404 and writes nothing', async () => {
     const moved = '22222222-2222-4333-8444-555555555555';
-    expect((await call('PUT', `/api/claude/sessions/${moved}?project=-root`, RAW, 'member')).status).toBe(403);
-    const written = await call('PUT', `/api/claude/sessions/${moved}?project=-root`, RAW);
-    expect(written.status).toBe(200);
-    expect(await written.json()).toMatchObject({ id: moved, bytes: Buffer.byteLength(RAW) });
-    expect(readFileSync(join(dir, 'projects', '-root', `${moved}.jsonl`), 'utf8')).toBe(RAW);
-    expect((await call('PUT', `/api/claude/sessions/${moved}?project=-root`, 'not json lines\n')).status).toBe(400);
-    expect(readFileSync(join(dir, 'projects', '-root', `${moved}.jsonl`), 'utf8')).toBe(RAW);
-    expect((await call('PUT', `/api/claude/sessions/${moved}?project=-root`, JSON.stringify({ text: RAW }), 'admin', 'application/json')).status).toBe(415);
-    expect((await call('PUT', `/api/claude/sessions/..%2Fescape?project=-root`, RAW)).status).toBe(400);
-    expect((await call('PUT', `/api/claude/sessions/${moved}`, RAW)).status).toBe(400);
+    for (const role of ['admin', 'member'] as const) expect((await call('PUT', `/api/claude/sessions/${moved}?project=-root`, RAW, role)).status).toBe(404);
+    expect((await call('PUT', '/api/claude/projects', RAW)).status).toBe(404);
+    expect(existsSync(join(dir, 'projects', '-root'))).toBe(false);
   });
 
-  test('no sign-in gets 401, a preflight 204, and a write to the projects 405', async () => {
+  test('no sign-in gets 401, a preflight 204, and a method the box never takes 405', async () => {
     expect((await fetch(`${base}/api/claude/projects`)).status).toBe(401);
     expect((await fetch(`${base}/api/claude/sessions/${SESSION}`, { method: 'DELETE' })).status).toBe(401);
     expect((await fetch(`${base}/api/claude/projects`, { method: 'OPTIONS' })).status).toBe(204);
-    expect((await call('POST', '/api/claude/projects')).status).toBe(405);
     expect((await call('PATCH', '/api/claude/projects')).status).toBe(405);
   });
 });

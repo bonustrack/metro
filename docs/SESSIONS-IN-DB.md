@@ -275,6 +275,17 @@ stay in `apps/api`. Worker transcripts are not read: their results are in the pa
 - So no page call reaches `GET /api/claude/projects`, `PUT /api/claude/sessions/<id>` or
   `POST /api/chat/workers/<worker>` any more; part C2 removes them from the box.
 
+**6, part C2 built (2026-12-14, a box release, after C1's page and api are live):**
+
+- **The box serves no session route at all**: `GET /api/claude/projects`, `PUT
+  /api/claude/sessions/<id>` and `POST /api/chat/workers/<worker>` answer 404 like any unknown route.
+  Their readers and writers are gone (`claude/session-files.ts`, `claude/worker-files.ts`,
+  `memoryProject`, `safeName`, the `memoryMoved` mark, the memory's `project()` and `homeProject()`),
+  and the chat API no longer takes the chat sessions or a worker reader. `listClaudeProjects` stays:
+  Settings lists each project's own settings files with it.
+- `/api/claude/…` keeps `session`, `session/snapshot`, `setup` and `settings`. The compat probe calls
+  none of the removed routes (C1 dropped them).
+
 ### The main session keeps only its last part on the server (step 7, plan, 2026-12-13)
 
 Less, 2026-12-13: "We should never have session in servers, it should go straight to Metro db, metro

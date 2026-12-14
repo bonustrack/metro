@@ -54,7 +54,7 @@ export class MemoryMove {
   private confirmed: string | null = null;
   private failure: string | null = null;
   private holding: string | null = null;
-  readonly home: string;
+  private readonly home: string;
 
   constructor(private readonly deps: MoveDeps) {
     this.record = readMoveRecord(deps.agents);
@@ -71,10 +71,6 @@ export class MemoryMove {
 
   held(): boolean {
     return !this.record.moved && this.holding !== null;
-  }
-
-  project(): string | null {
-    return this.record.moved ? this.home : null;
   }
 
   folder(): string | null {

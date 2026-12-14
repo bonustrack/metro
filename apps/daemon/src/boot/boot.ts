@@ -49,7 +49,6 @@ import { startAgentMemory, stopAgentMemory } from '../agent-memory/agent-memory.
 import { oldCopyHome } from '../agent-memory/old-copy.js';
 import { handleMemoryEndpoint } from '../mcp/memory-endpoint.js';
 import { handleRulesEndpoint } from '../mcp/rules-endpoint.js';
-import { readWorkerParts } from '../claude/worker-files.js';
 import { applyLocalOwner } from './local-owner.js';
 import { installBearerSessions } from '../routes/bearer.js';
 import type { KeySource } from '@metro-labs/http/user-token';
@@ -161,8 +160,6 @@ function chatApi(keys: KeySource): ChatApiDeps {
     gate: new ChatGate({ keys, owner: localOwner, server: () => enrolledServer(), now: () => Date.now() }),
     turns: chatTurns,
     files: chatFiles,
-    sessions: chatSessions,
-    workers: (session, worker) => readWorkerParts(session, worker),
   };
 }
 

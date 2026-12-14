@@ -191,7 +191,7 @@ describe('a chat turn and the session Metro holds', () => {
 
   beforeAll(async () => {
     setBearerSessions(() => Promise.resolve({ subject: OWNER, userId: ALICE, sessionId: 's', role: 'member' }));
-    const deps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now() }), turns: made.turns, files: new ChatFiles(() => made.dir), sessions: chatSessions, workers: (session: string, worker: string) => (session === S3 && worker === 'a765887d700d56a5e' ? [{ type: 'text' as const, text: 'Done here.' }] : null), waitMs: 200 };
+    const deps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now() }), turns: made.turns, files: new ChatFiles(() => made.dir), waitMs: 200 };
     server = createServer((req, res) => {
       if (!handleChatRequest(req, res, deps)) res.writeHead(404).end();
     });
@@ -228,16 +228,5 @@ describe('a chat turn and the session Metro holds', () => {
     expect((await send(ticket)).status).toBe(200);
     await tick();
     expect(made.children[1]?.sent[0]).toMatchObject({ t: 'turn', id: 'msg00000002', chat: OTHER, resume: null });
-  });
-
-  test("a worker's steps are read from the chat's session that Metro holds, even before the chat ran since the start", async () => {
-    metro.sessions.set('chat0000004', S3);
-    const view = ticketOf({ chat: 'chat0000004', act: 'view', message: null, digest: null });
-    const read = await fetch(`${base}/api/chat/workers/a765887d700d56a5e`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer alice' }, body: JSON.stringify({ ticket: view }) });
-    expect(await read.json()).toEqual({ parts: [{ type: 'text', text: 'Done here.' }] });
-    metro.failReads = 1;
-    const later = ticketOf({ chat: 'chat0000005', act: 'view', message: null, digest: null });
-    const refused = await fetch(`${base}/api/chat/workers/a765887d700d56a5e`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer alice' }, body: JSON.stringify({ ticket: later }) });
-    expect(refused.status).toBe(503);
   });
 });

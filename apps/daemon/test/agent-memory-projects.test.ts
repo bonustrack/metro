@@ -12,7 +12,6 @@ const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
 
 let b: MemoryBox;
 let claude = '';
-let served = '';
 let server: Server;
 let base = '';
 
@@ -39,9 +38,8 @@ beforeAll(async () => {
   api.imported = { imported: 1, refused: [] };
   const memory = startAgentMemory(memoryDeps(b, api), 3_600_000);
   await waitFor(() => memory.moved());
-  served = claude;
   server = createServer((req, res) => {
-    if (handleClaudeRequest(req, res, { dir: () => served })) return;
+    if (handleClaudeRequest(req, res, { dir: () => claude })) return;
     res.writeHead(404).end();
   });
   await listen();
@@ -56,22 +54,9 @@ afterAll(() => {
 const call = async (method: string, path: string, body?: unknown): Promise<Response> =>
   fetch(`${base}${path}`, { method, headers: { authorization: await auth(OWNER), 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 
-describe("the box's Claude projects once Metro keeps the memory", () => {
-  test("name the agent's home project as the one whose memory Metro keeps, so a restore of an older file knows which notes are the agent's", async () => {
-    const { projects } = (await (await call('GET', '/api/claude/projects')).json()) as { projects: Record<string, unknown>[] };
-    expect(projects.find((p) => p.id === b.project)).toMatchObject({ memoryMoved: true });
-    expect(projects.find((p) => p.id === 'other')?.memoryMoved).toBeUndefined();
-    expect(projects.every((p) => !('hasMemory' in p))).toBe(true);
-  });
-
-  test("name the agent's home project even before any transcript made its folder, so a restore on a new box lands the agent's notes", async () => {
-    served = join(b.dir, 'fresh-claude');
-    mkdirSync(served, { recursive: true });
-    try {
-      expect(await (await call('GET', '/api/claude/projects')).json()).toEqual({ projects: [], memoryProject: b.project });
-    } finally {
-      served = claude;
-    }
+describe("the box's Claude routes once Metro keeps the memory", () => {
+  test("name no project: the page knows the agent's home project for an older file by itself", async () => {
+    expect((await call('GET', '/api/claude/projects')).status).toBe(404);
   });
 
   test('have no memory routes: nothing lists, reads, writes or deletes a note on the box', async () => {
