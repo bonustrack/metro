@@ -9,9 +9,13 @@ import { useHover } from '../ui/hover.js';
 import { ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 
 const CHEVRON = 14;
+const HEAD_TOP = 4;
+const HEAD_BOTTOM = 8;
+const TITLE_LINE = 17;
+const HEAD_HEIGHT = HEAD_TOP + TITLE_LINE + HEAD_BOTTOM;
 
 const styles = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: PANE_GUTTER, paddingTop: 4, paddingBottom: 8 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 6, height: HEAD_HEIGHT, paddingHorizontal: PANE_GUTTER, paddingTop: HEAD_TOP, paddingBottom: HEAD_BOTTOM },
   pressed: { opacity: 0.7 },
   caps: { letterSpacing: 1, textTransform: 'uppercase' },
   hidden: { opacity: 0 },
@@ -27,9 +31,9 @@ interface SectionHeadProps {
   onToggle: () => void;
 }
 
-const arrowShown = (collapsed: boolean, sectionHovered: boolean, hovered: boolean): boolean => Platform.OS !== 'web' || collapsed || sectionHovered || hovered;
+export const arrowShown = (collapsed: boolean, sectionHovered: boolean, hovered: boolean): boolean => Platform.OS !== 'web' || collapsed || sectionHovered || hovered;
 
-function Chevron({ collapsed, shown, color }: { collapsed: boolean; shown: boolean; color: string }): ReactNode {
+export function SectionChevron({ collapsed, shown, color }: { collapsed: boolean; shown: boolean; color: string }): ReactNode {
   return (
     <View style={shown ? undefined : styles.hidden}>
       <Icon name={collapsed ? 'chevronRight' : 'chevronBottom'} size={CHEVRON} color={color} />
@@ -46,7 +50,7 @@ export function SectionHead({ label, pinned, collapsed, count, unread, sectionHo
       onHoverIn={hover.onHoverIn} onHoverOut={hover.onHoverOut} style={({ pressed }) => [styles.head, pressed ? styles.pressed : null]}>
       {pinned ? <Icon name="thumbtack" size={ICON_SIZE.sm} color={color} /> : null}
       <Text size="2xs" color={hovered ? 'link' : 'secondary'} style={styles.caps}>{label}</Text>
-      <Chevron collapsed={collapsed} shown={arrowShown(collapsed, sectionHovered, hovered)} color={color} />
+      <SectionChevron collapsed={collapsed} shown={arrowShown(collapsed, sectionHovered, hovered)} color={color} />
       <Column weight={1} />
       {collapsed && unread > 0 ? <CountPill count={unread} /> : null}
     </Pressable>

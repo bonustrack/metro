@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -12,15 +12,19 @@ import { AgentAvatar } from '../AgentAvatar.js';
 import { PointMenu, type MenuItem } from '../Dropdown.js';
 import { Icon, type IconName } from '../Icon.js';
 import { PaneResizeHandle } from '../shell/PaneResizeHandle.js';
+import { CountPill } from '../ui/CountPill.js';
 import { side } from '../ui/edges.js';
+import { useHover } from '../ui/hover.js';
 import { LineRow } from '../ui/LineRow.js';
 import { Skeleton, SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
 import { AVATAR_SIZE, CHAT_TOP_BAR, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { ActivityDot, ElapsedWords, EndedMark } from './ActivityDot.js';
 import { Ago } from './Ago.js';
 import type { AgentFace } from './ChatMessages.js';
+import { arrowShown, SectionChevron } from './ChatSectionHead.js';
 import { stopLabel, useStopsAll, type WorkerStop } from './WorkerView.js';
 import { useWorkerAt, type WorkerAt } from './WorkerPath.js';
+import { toggleChatSection, useCollapsedSections, type ChatSection } from '../../lib/chat-sections.js';
 import { shownWorkers, tokenWords, workerSpend, type ChatWorker } from '../../lib/chat-workers.js';
 import { chatSidebarWidth } from '../../lib/pane-width.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
@@ -29,26 +33,33 @@ const PINNED = webOnly({ position: 'sticky', top: CHAT_TOP_BAR, height: `calc(10
 const SCROLL = webOnly({ overflowY: 'auto', minHeight: 0 });
 const MEMBER_ROW = 44;
 const USAGE_ROW = 28;
+const SECTION_HEAD = 20;
 
 const styles = StyleSheet.create({
   caps: { textTransform: 'uppercase', letterSpacing: 1 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8, height: SECTION_HEAD },
+  pressed: { opacity: 0.7 },
 });
 
-function Section({ icon, label, count, children }: { icon: IconName; label: string; count?: number; children: ReactNode }): ReactNode {
+function Section({ id, icon, label, count, children }: { id: ChatSection; icon: IconName; label: string; count?: number; children: ReactNode }): ReactNode {
   const palette = useKitPalette();
+  const collapsed = useCollapsedSections().has(id);
+  const [over, section] = useHover();
+  const [hovered, hover] = useHover();
+  const color = hovered ? palette.link : palette.sub;
   return (
-    <Column gap={10}>
-      <Row align="center" gap={8}>
-        <Icon name={icon} size={ICON_SIZE.sm} color={palette.sub} />
-        <Text size="2xs" color="secondary" style={styles.caps}>{label}</Text>
-        {count === undefined ? null : (
-          <Column radius={999} padding={{ x: 7, y: 1 }} background={palette.border}>
-            <Text size="3xs" color="secondary">{String(count)}</Text>
-          </Column>
-        )}
-      </Row>
-      {children}
-    </Column>
+    <View onPointerEnter={section.onHoverIn} onPointerLeave={section.onHoverOut}>
+      <Column gap={10}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: !collapsed }} accessibilityLabel={label} onPress={() => { toggleChatSection(id); }}
+          onHoverIn={hover.onHoverIn} onHoverOut={hover.onHoverOut} style={({ pressed }) => [styles.head, pressed ? styles.pressed : null]}>
+          <Icon name={icon} size={ICON_SIZE.sm} color={color} />
+          <Text size="2xs" color={hovered ? 'link' : 'secondary'} style={styles.caps}>{label}</Text>
+          {count === undefined ? null : <CountPill count={count} soft />}
+          <SectionChevron collapsed={collapsed} shown={arrowShown(collapsed, over, hovered)} color={color} />
+        </Pressable>
+        {collapsed ? null : children}
+      </Column>
+    </View>
   );
 }
 
@@ -66,7 +77,7 @@ function Member({ seed, picture, name, owner }: { seed: string; picture: string 
 function Members({ chat, people, agent }: { chat: Chat; people: ChatPerson[]; agent: AgentFace }): ReactNode {
   const ids = [chat.createdBy, ...chat.members.filter((id) => id !== chat.createdBy)];
   return (
-    <Section icon="users" label="Members" count={ids.length + 1}>
+    <Section id="members" icon="users" label="Members" count={ids.length + 1}>
       <Column>
         <Member seed={agent.seed} picture={agent.avatar} name={agent.name} owner={false} />
         {ids.map((id) => {
@@ -133,7 +144,7 @@ function SubWorkers({ chat, at }: { chat: string; at: WorkerAt }): ReactNode {
   if (at.subs.length === 0) return null;
   const under = at.path.join('/');
   return (
-    <Section icon="agents" label="Workers" count={at.subs.length}>
+    <Section id="workers" icon="agents" label="Workers" count={at.subs.length}>
       <Column>{at.subs.map((worker) => <WorkerRow key={worker.id} chat={chat} worker={worker} current={false} stop={null} under={under} />)}</Column>
     </Section>
   );
@@ -145,7 +156,7 @@ function Workers({ chat, workers, current, stop }: { chat: string; workers: Chat
   if (at.path.length > 0) return <SubWorkers chat={chat} at={at} />;
   if (shown.length === 0) return null;
   return (
-    <Section icon="agents" label="Workers" count={shown.length}>
+    <Section id="workers" icon="agents" label="Workers" count={shown.length}>
       <Column>{shown.map((worker) => <WorkerRow key={worker.id} chat={chat} worker={worker} current={worker.id === current} stop={stop} />)}</Column>
     </Section>
   );
@@ -170,7 +181,7 @@ function Usage({ tokens, spend }: { tokens: number | null; spend: ChatSpend | nu
   const { shown, spent } = useUsage(tokens, spend);
   if (shown === null && spent === null) return null;
   return (
-    <Section icon="gauge" label="Usage">
+    <Section id="usage" icon="gauge" label="Usage">
       <Column>
         {shown === null ? null : <UsageRow label="Tokens" words={tokenWords(shown)} spoken={`${String(shown)} tokens`} />}
         {spent === null ? null : <UsageRow label="Spent" words={dollarsWords(spent)} spoken={`${dollarsWords(spent)} spent`} />}
@@ -236,7 +247,7 @@ export function ChatSidebarSkeleton(): ReactNode {
   return (
     <SidebarFrame>
       <Column padding={{ x: PANE_GUTTER, y: 24 }}>
-        <Section icon="users" label="Members">
+        <Section id="members" icon="users" label="Members">
           <Skeleton>
             <Column>{MEMBERS_PENDING.map((name) => <MemberPending key={name} name={name} />)}</Column>
           </Skeleton>

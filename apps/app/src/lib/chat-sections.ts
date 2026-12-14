@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import { readItem, writeItem } from '@metro-labs/client/platform';
 
-export type ChatSection = 'pinned' | 'recent';
+export type ChatSection = 'pinned' | 'recent' | 'members' | 'workers' | 'usage';
 
 const KEY = 'metro.chats.collapsed';
-const SECTIONS: readonly ChatSection[] = ['pinned', 'recent'];
+const SECTIONS: readonly ChatSection[] = ['pinned', 'recent', 'members', 'workers', 'usage'];
 const listeners = new Set<() => void>();
 let collapsed: ReadonlySet<ChatSection> | null = null;
 

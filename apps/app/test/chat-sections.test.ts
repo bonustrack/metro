@@ -7,5 +7,6 @@ describe('collapsed chat list sections', () => {
     expect([...parseCollapsed('recent')]).toEqual(['recent']);
     expect([...parseCollapsed('recent,pinned')]).toEqual(['pinned', 'recent']);
     expect([...parseCollapsed('pinned,archived,')]).toEqual(['pinned']);
+    expect([...parseCollapsed('usage,workers,bogus,members')]).toEqual(['members', 'workers', 'usage']);
   });
 });
