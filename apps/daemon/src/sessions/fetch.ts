@@ -74,7 +74,7 @@ export class ChunkFetch<W extends Wanted = Wanted> {
       if (!this.got.has(want.file.path)) asks.push({ path: want.file.path, from: want.from });
     }
     const answer = await this.fetch(asks);
-    const taken = answer.findIndex((file, i) => file.path !== asks[i]?.path);
+    const taken = answer.findIndex((file, i) => file.path !== asks[i]?.path || (i > 0 && !file.gone && file.chunks.length === 0));
     const listed = taken < 0 ? answer : answer.slice(0, taken);
     listed.forEach((file, i) => {
       this.got.set(file.path, { chunks: file.chunks, gone: file.gone, last: i === listed.length - 1 });

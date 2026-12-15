@@ -1,4 +1,5 @@
 import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
+import { errMsg, log } from '@metro-labs/core/log';
 import { sessionFilesAt, type SessionFileRow } from '@metro-labs/connectors/db/session-reads';
 import { openChunk } from '@metro-labs/connectors/session-seal';
 import { SESSION_CHUNK_BYTES as CHUNK_BYTES, chunkCount } from '@metro-labs/core/session-paths';
@@ -12,7 +13,7 @@ interface Planned {
   to: number;
 }
 
-type FileAnswer = { path: string; missing: true } | { path: string; size: number; deleted: boolean; chunks: { seq: number; data: string }[] };
+type FileAnswer = { path: string; missing: true } | { path: string; unreadable: true } | { path: string; size: number; deleted: boolean; chunks: { seq: number; data: string }[] };
 
 const chunkBytes = (size: number, seq: number): number => Math.min(CHUNK_BYTES, size - seq * CHUNK_BYTES);
 
@@ -39,6 +40,7 @@ function planOf(asks: ReadAsk[], rows: Map<string, SessionFileRow>): Planned[] {
       continue;
     }
     const to = lastChunk(row, ask.from, budget);
+    if (to === ask.from && to < chunkCount(row.size)) break;
     plan.push({ ask, row, to });
     if (to < chunkCount(row.size)) break;
   }
@@ -49,8 +51,13 @@ function answerOf(key: Buffer, agent: string, planned: Planned, chunks: Map<stri
   const { ask, row } = planned;
   if (row === null) return { path: ask.path, missing: true };
   if (row.deletedAt !== null) return { path: ask.path, size: 0, deleted: true, chunks: [] };
-  const opened = (chunks.get(row.id) ?? []).map((chunk) => ({ seq: chunk.seq, data: openChunk(key, agent, row.id, chunk.seq, chunk.body).toString('base64') }));
-  return { path: ask.path, size: row.size, deleted: false, chunks: opened };
+  try {
+    const opened = (chunks.get(row.id) ?? []).map((chunk) => ({ seq: chunk.seq, data: openChunk(key, agent, row.id, chunk.seq, chunk.body).toString('base64') }));
+    return { path: ask.path, size: row.size, deleted: false, chunks: opened };
+  } catch (err) {
+    log.warn({ err: errMsg(err), agent, session: row.id }, 'sessions: a chunk of a session file could not be opened, so the file was left out of the answer');
+    return { path: ask.path, unreadable: true };
+  }
 }
 
 export async function readSessionFiles(db: Database, key: Buffer, identity: AgentKeyRow, body: unknown): Promise<{ files: FileAnswer[] }> {

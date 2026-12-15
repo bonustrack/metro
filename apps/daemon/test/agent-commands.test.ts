@@ -200,6 +200,21 @@ describe('a copy that stops is cut and fails, never ends as if it were whole', (
     expect(ran()).toEqual([]);
   });
 
+  test('two writers of one new file at once: one keeps its own whole bytes, the other is refused, no temporary file is left', async () => {
+    async function* slow(text: string): AsyncGenerator<Buffer> {
+      for (const part of [text.slice(0, 3), text.slice(3)]) {
+        yield Buffer.from(part);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    }
+    const target = join(home, 'race', 'file.jsonl');
+    const texts = ['aaaaaa', 'bbbbbb'];
+    const results = await Promise.allSettled(texts.map((text) => receiveNewHomeFile(target, Readable.from(slow(text)), 6, 0o600, null)));
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(readFileSync(target, 'utf8')).toBe(texts[results.findIndex((result) => result.status === 'fulfilled')] ?? '');
+    expect(readdirSync(join(target, '..'))).toEqual(['file.jsonl']);
+  });
+
   test('an upload that stops arriving is refused, and the writer is stopped before it could keep a cut file', async () => {
     const stalled = new Readable({ read: () => undefined });
     stalled.push('half of it');

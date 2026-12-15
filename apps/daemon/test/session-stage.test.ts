@@ -116,6 +116,21 @@ describe('many files a request', () => {
   });
 });
 
+describe('a file the budget had no room for', () => {
+  for (const listsEmpty of [false, true])
+    test(`is asked for again and written whole${listsEmpty ? ', also when the answer lists it with no chunk' : ''}`, async () => {
+      const first = randomBytes(5 * 1024 * 1024 - 100);
+      const second = randomBytes(1000);
+      metro.listsEmpty = listsEmpty;
+      metro.hold(`${S}/tool-results/a.txt`, first);
+      metro.hold(`${S}/tool-results/b.txt`, second);
+      expect(await stageSession(deps(), S)).toEqual({ files: 2, bytes: first.length + second.length, incomplete: 0 });
+      expect(metro.fetches).toBe(2);
+      expect(readFileSync(local(`${S}/tool-results/a.txt`)).equals(first)).toBe(true);
+      expect(readFileSync(local(`${S}/tool-results/b.txt`)).equals(second)).toBe(true);
+    });
+});
+
 describe('an api.metro.box without the batched read', () => {
   test('a 404 on the batched read falls back to one file a request, and the files still arrive whole', async () => {
     const paths: string[] = [];
@@ -141,6 +156,19 @@ describe('an api.metro.box without the batched read', () => {
     expect(first.map((f) => f.path)).toEqual([`${S}/tool-results/a.txt`]);
     expect(first[0]?.chunks[0]?.data.equals(held.get(`${S}/tool-results/a.txt`) ?? Buffer.alloc(0))).toBe(true);
     expect(second[0]?.chunks[0]?.data.equals(held.get(`${S}/tool-results/b.txt`) ?? Buffer.alloc(0))).toBe(true);
+  });
+
+  test('a file Metro could not open comes back as not given, and only that file', async () => {
+    const bytes = randomBytes(30);
+    const api = {
+      base: 'https://api.test',
+      now: () => Date.now(),
+      fetch: () => Promise.resolve(Response.json({ files: [{ path: `${S}/tool-results/a.txt`, unreadable: true }, { path: `${S}/tool-results/b.txt`, size: 30, deleted: false, chunks: [{ seq: 0, data: bytes.toString('base64') }] }] })),
+    };
+    const key = newAgentKey();
+    const answer = await fileReader(api, () => key)([{ path: `${S}/tool-results/a.txt`, from: 0 }, { path: `${S}/tool-results/b.txt`, from: 0 }]);
+    expect(answer.map((file) => file.gone)).toEqual([true, false]);
+    expect(answer[1]?.chunks[0]?.data.equals(bytes)).toBe(true);
   });
 });
 

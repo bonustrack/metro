@@ -25,7 +25,7 @@ let host = '';
 let ours: SignedAgent;
 let theirs: SignedAgent;
 
-type Answer = { path: string; missing?: true; size?: number; deleted?: boolean; chunks?: { seq: number; data: string }[] }[];
+type Answer = { path: string; missing?: true; unreadable?: true; size?: number; deleted?: boolean; chunks?: { seq: number; data: string }[] }[];
 
 const call = async (agent: SignedAgent, path: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> }> => {
   const res = await agentCall({ base, host } as never, agent, path, body, START);
@@ -112,6 +112,29 @@ describe('reading many session files in one request', () => {
     expect(answer[0]).toEqual({ path: `${S}/tool-results/theirs.txt`, missing: true });
     expect(answer[1]).toEqual({ path: `${S}/tool-results/gone.txt`, size: 0, deleted: true, chunks: [] });
     expect(bytesOf(answer[2]).equals(kept)).toBe(true);
+  });
+
+  test('a later file the budget has no room left for is not listed with no chunk, so the box asks for it again', async () => {
+    const first = randomBytes(READ_BYTES_MAX - 100);
+    const second = randomBytes(1000);
+    await hold(`${S}.jsonl`, randomBytes(10), 'main');
+    await hold(`${S}/tool-results/a.txt`, first);
+    await hold(`${S}/tool-results/b.txt`, second);
+    const answer = await read([{ path: `${S}/tool-results/a.txt` }, { path: `${S}/tool-results/b.txt` }]);
+    expect(answer.map((file) => file.path)).toEqual([`${S}/tool-results/a.txt`]);
+    expect(bytesOf(answer[0]).equals(first)).toBe(true);
+    expect(bytesOf((await read([{ path: `${S}/tool-results/b.txt` }]))[0]).equals(second)).toBe(true);
+  });
+
+  test('a chunk that will not open leaves out only its file, named unreadable, and the others still come', async () => {
+    const good = randomBytes(64);
+    await hold(`${S}.jsonl`, randomBytes(10), 'main');
+    await hold(`${S}/tool-results/bad.txt`, randomBytes(64));
+    await hold(`${S}/tool-results/good.txt`, good);
+    await held.db.execute(sql`UPDATE session_chunks SET body = 'v1.broken' WHERE session = (SELECT id FROM agent_sessions WHERE path = ${`${S}/tool-results/bad.txt`})`);
+    const answer = await read([{ path: `${S}/tool-results/bad.txt` }, { path: `${S}/tool-results/good.txt` }]);
+    expect(answer[0]).toEqual({ path: `${S}/tool-results/bad.txt`, unreadable: true });
+    expect(bytesOf(answer[1]).equals(good)).toBe(true);
   });
 
   test('a request that is not a list of 1 to 256 session files, or asks one twice, is refused whole', async () => {

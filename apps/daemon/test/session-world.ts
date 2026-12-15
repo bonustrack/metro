@@ -48,6 +48,7 @@ export class Metro {
   failNext = false;
   corrupt: { path: string; seq: number } | null = null;
   fetches = 0;
+  listsEmpty = false;
 
   hold(path: string, bytes: Buffer, compactAt: number | null = null, kind = 'main'): void {
     const chunks = new Map(Array.from({ length: chunkCount(bytes.length) }, (_, seq): [number, Buffer] => [seq, Buffer.from(bytes.subarray(seq * CHUNK, (seq + 1) * CHUNK))]));
@@ -93,7 +94,9 @@ export class Metro {
         out.push({ path: ask.path, gone: true, chunks: [] });
         continue;
       }
+      const taken = left.taken;
       const { chunks, cut } = this.slice(ask.path, f, ask.from, left);
+      if (cut && taken === left.taken && !this.listsEmpty) break;
       out.push({ path: ask.path, gone: false, chunks });
       if (cut) break;
     }

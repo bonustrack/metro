@@ -401,7 +401,8 @@ per 5 minutes, shared with mcp.metro.box) and held the agent for 3 minutes.
 - **api.metro.box answers many files at once** (`POST /api/agents/sessions/read-files`,
   `docs/rules/HTTP-API.md`): up to 256 files in the order asked, whole small files and chunks of
   several files, until 5 MiB of chunks; only the last file can stop short, and the box asks again
-  from there.
+  from there. A later file with no room left is not listed, and a file with a chunk that does not
+  open is named `unreadable` instead of failing the whole request.
 - **The box fetches through it** (`sessions/fetch.ts`, `ChunkFetch`): it asks for the file it
   writes next and every file after it, keeps what came for the later files (one answer at most in
   memory) and streams a file larger than an answer over several requests. Every chunk is still

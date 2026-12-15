@@ -89,7 +89,7 @@ const chunksOf = (value: unknown): FetchedChunk[] =>
 
 function fetchedOf(value: unknown): FetchedFile | null {
   if (!isRecord(value) || typeof value.path !== 'string') return null;
-  return { path: value.path, gone: value.missing === true || value.deleted === true, chunks: chunksOf(value.chunks) };
+  return { path: value.path, gone: value.missing === true || value.deleted === true || value.unreadable === true, chunks: chunksOf(value.chunks) };
 }
 
 async function readOne(api: MetroApi, key: AgentKey, ask: FileAsk): Promise<FetchedFile> {

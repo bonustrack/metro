@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { createReadStream, createWriteStream, linkSync, lstatSync, mkdirSync, renameSync, rmdirSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
@@ -165,9 +166,9 @@ export async function receiveNewHomeFile(path: string, source: Readable, size: n
     return;
   }
   mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.metro-${String(process.pid)}.part`;
+  const tmp = `${path}.metro-${randomBytes(6).toString('hex')}`;
   try {
-    await pipeline(source, createWriteStream(tmp, { mode }));
+    await pipeline(source, createWriteStream(tmp, { mode, flags: 'wx' }));
     if (statSync(tmp).size !== size) throw new Error(`the file came to another size than the ${String(size)} bytes expected, so it was not kept`);
     linkSync(tmp, path);
   } finally {
