@@ -44,4 +44,11 @@ describe('the scheduled jobs of a box', () => {
     expect((await call('POST', 'admin', { id: 'timer:nope.timer' })).status).toBe(400);
     expect((await call('POST', 'admin', { id: 'timer:nope.timer', action: 'run' })).status).toBe(404);
   });
+
+  test('Delete is for admins, names a job and only removes a listed one', async () => {
+    expect((await call('POST', 'member', { id: 'cron-agent:0000000000000000', action: 'delete' })).status).toBe(403);
+    expect((await call('POST', 'admin', { action: 'delete' })).status).toBe(400);
+    expect((await call('POST', 'admin', { id: 'cron-agent:0000000000000000', action: 'remove' })).status).toBe(400);
+    expect((await call('POST', 'admin', { id: 'cron-agent:0000000000000000', action: 'delete' })).status).toBe(404);
+  });
 });

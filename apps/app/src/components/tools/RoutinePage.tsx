@@ -1,10 +1,12 @@
 import { type ReactNode, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
-import { useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Button } from '@stage-labs/kit/react-native/button';
+import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
-import { fetchScheduleDetail, runSchedule, type JobDetail } from '@metro-labs/client/api/schedules';
+import { deleteSchedule, fetchScheduleDetail, runSchedule, type JobDetail, type Schedules } from '@metro-labs/client/api/schedules';
+import { DeleteMenu } from '../DeleteMenu.js';
 import { Group, Groups } from '../ui/Group.js';
 import { Item, ItemSkeleton } from '../ui/Item.js';
 import { LogBlock } from '../ui/LogBlock.js';
@@ -13,7 +15,9 @@ import { Skeleton, SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
 import { PHONE_PAD, READABLE_WIDTH } from '../ui/sizes.js';
 import { AgentDeepPage } from '../agent/AgentDeepPage.js';
 import { ErrorState } from '../ui/ErrorState.js';
-import { queryError, refresh, useBoxQuery } from '../../lib/queries.js';
+import { useAgentName } from '../../lib/agent-hooks.js';
+import { go } from '../../lib/nav.js';
+import { boxKey, queryError, refresh, useBoxQuery } from '../../lib/queries.js';
 import { routineTitle, scheduleWords } from '../../lib/routine-words.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
 import { useDocumentTitle } from '../../lib/title.js';
@@ -24,7 +28,13 @@ const RUNS = 'Runs';
 const DETAILS = { label: 'Details', schedule: 'Schedule', runsAs: 'Runs as', where: 'Where', command: 'Command' } as const;
 const PENDING = { title: 143, crumb: 114, schedule: 119, runTimes: 71, runTimesNote: 503, scheduleValue: 134, runsAs: 41, where: 142 } as const;
 
-function useRun(id: string): { busy: boolean; error: string | null; run: () => void } {
+interface Running {
+  busy: boolean;
+  error: string | null;
+  run: () => void;
+}
+
+function useRun(id: string): Running {
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +151,41 @@ function headOf(job: JobDetail | undefined, pending: boolean): Head {
   return { title, heading: title, subtitle: job === undefined ? undefined : scheduleWords(job.schedule), trail: [{ label: title }] };
 }
 
+async function removeRoutine(client: QueryClient, project: string, id: string): Promise<void> {
+  await deleteSchedule(id);
+  client.setQueryData<Schedules>(boxKey('schedules'), (now) => (now === undefined ? undefined : { ...now, jobs: now.jobs.filter((job) => job.id !== id) }));
+  go({ kind: 'scheduled', project });
+  client.removeQueries({ queryKey: boxKey(['schedule', id]) });
+  await client.refetchQueries({ queryKey: boxKey('schedules') });
+}
+
+function RoutineMenu({ project, job }: { project: string; job: JobDetail }): ReactNode {
+  const client = useQueryClient();
+  const agent = useAgentName();
+  const name = routineTitle(job.name);
+  return (
+    <DeleteMenu
+      label={`Actions for ${name}`}
+      item="Delete"
+      action="Delete routine"
+      title="Delete this routine?"
+      name={name}
+      lines={[`${agent} stops doing this at its set times. This cannot be undone.`, "Its script and its past output stay on the agent's server."]}
+      failure="Could not delete this routine."
+      run={() => removeRoutine(client, project, job.id)}
+    />
+  );
+}
+
+function RoutineActions({ project, job, running, pending }: { project: string; job: JobDetail | undefined; running: Running; pending: boolean }): ReactNode {
+  return (
+    <Row gap={12} align="center">
+      <Button size="md" color="secondary" label="Run now" loading={running.busy} disabled={running.busy || pending} onPress={running.run} />
+      {job?.removable === true ? <RoutineMenu project={project} job={job} /> : null}
+    </Row>
+  );
+}
+
 export function RoutinePage({ project, id }: { project: string; id: string }): ReactNode {
   const running = useRun(id);
   const detail = useBoxQuery(['schedule', id], () => fetchScheduleDetail(id), { staleTime: 5_000, refetchInterval: 15_000, retry: false });
@@ -154,7 +199,7 @@ export function RoutinePage({ project, id }: { project: string; id: string }): R
       trail={head.trail}
       title={head.heading}
       subtitle={head.subtitle}
-      action={detail.data === undefined && !pending ? undefined : <Button size="md" color="secondary" label="Run now" loading={running.busy} disabled={running.busy || pending} onPress={running.run} />}
+      action={detail.data === undefined && !pending ? undefined : <RoutineActions project={project} job={detail.data} running={running} pending={pending} />}
     >
       {detail.data === undefined ? (
         pending ? <RoutineSkeleton /> : <ErrorState title="Could not read that routine" text={queryError(detail.error, 'The agent did not answer.')} onRetry={detail.refetch} />

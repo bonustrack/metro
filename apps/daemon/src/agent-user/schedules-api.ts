@@ -3,6 +3,7 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { bodyField, readJsonBody, sessionRoute } from '@metro-labs/http/api-http';
 import { listSchedules } from './schedules.js';
 import { runNow, scheduleDetail } from './schedule-detail.js';
+import { removeJob } from './schedule-remove.js';
 import { agentUser } from './user.js';
 
 const PATH = '/api/schedules';
@@ -18,8 +19,11 @@ async function answer(req: IncomingMessage): Promise<unknown> {
   const body = await readJsonBody(req);
   const id = bodyField(body, 'id');
   if (typeof id !== 'string' || id === '') throw new ApiError('id is required', 400);
-  if (bodyField(body, 'action') !== 'run') throw new ApiError('action must be run', 400);
-  return { job: runNow(id, user) };
+  const action = bodyField(body, 'action');
+  if (action === 'run') return { job: runNow(id, user) };
+  if (action !== 'delete') throw new ApiError('action must be run or delete', 400);
+  removeJob(id, user);
+  return { deleted: true };
 }
 
 export function handleSchedulesRequest(req: IncomingMessage, res: ServerResponse): boolean {

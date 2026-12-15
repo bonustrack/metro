@@ -12,6 +12,7 @@ export interface ScheduledJob {
   next: string | null;
   last: string | null;
   lastResult: string | null;
+  removable: boolean;
 }
 
 const KINDS = new Set(['timer', 'cron-agent']);
@@ -28,6 +29,7 @@ function toJob(raw: unknown): ScheduledJob | null {
     next: filled(raw.next),
     last: filled(raw.last),
     lastResult: filled(raw.lastResult),
+    removable: raw.removable === true,
   };
 }
 
@@ -64,13 +66,13 @@ export async function fetchScheduleDetail(id: string): Promise<JobDetail> {
   return toDetail(await call({ method: 'GET', base: `${daemonBase()}/api/schedules`, path: `?id=${encodeURIComponent(id)}` }));
 }
 
+const act = (id: string, action: 'run' | 'delete'): Promise<unknown> =>
+  call({ method: 'POST', base: `${daemonBase()}/api/schedules`, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, action }) });
+
 export async function runSchedule(id: string): Promise<JobDetail> {
-  return toDetail(
-    await call({
-      method: 'POST',
-      base: `${daemonBase()}/api/schedules`,
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id, action: 'run' }),
-    }),
-  );
+  return toDetail(await act(id, 'run'));
+}
+
+export async function deleteSchedule(id: string): Promise<void> {
+  await act(id, 'delete');
 }

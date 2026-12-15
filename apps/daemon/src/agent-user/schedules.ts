@@ -7,6 +7,7 @@ import { helperRun, type RunResult } from './unit-files.js';
 
 const UNIT_DIR = '/etc/systemd/system';
 const OWN_UNITS = /^metro(-claude-\d+)?\.(service|scope)$/;
+const METRO_JOB = 'memory-routine';
 
 type JobKind = 'timer' | 'cron-agent';
 
@@ -20,6 +21,7 @@ export interface ScheduledJob {
   next: string | null;
   last: string | null;
   lastResult: string | null;
+  removable: boolean;
 }
 
 export interface Runner {
@@ -85,6 +87,7 @@ function timerJob(runner: Runner, t: Record<string, unknown>): ScheduledJob | nu
     next: stamp(t.next),
     last: stamp(t.last),
     lastResult: svc.Result ?? null,
+    removable: false,
   };
 }
 
@@ -113,6 +116,10 @@ export function parseCronLine(line: string): CronLine | null {
 
 const lineId = (kind: JobKind, line: string): string => `${kind}:${createHash('sha256').update(line.trim()).digest('hex').slice(0, 16)}`;
 
+const cronName = (command: string): string => command.split(/\s+/)[0]?.split('/').pop() ?? 'cron';
+
+export const cronJobId = (line: string): string | null => (parseCronLine(line) === null ? null : lineId('cron-agent', line));
+
 function crontabOf(runner: Runner, user: string): string[] {
   const out = runner.run('crontab', ['-l', '-u', user]);
   return out.status === 0 ? out.stdout.split('\n') : [];
@@ -122,16 +129,18 @@ function cronJobs(runner: Runner, user: string, kind: JobKind): ScheduledJob[] {
   return crontabOf(runner, user).flatMap((line): ScheduledJob[] => {
     const parsed = parseCronLine(line);
     if (parsed === null) return [];
+    const name = cronName(parsed.command);
     return [{
       id: lineId(kind, line),
       kind,
-      name: parsed.command.split(/\s+/)[0]?.split('/').pop() ?? 'cron',
+      name,
       schedule: parsed.schedule,
       command: parsed.command,
       runsAs: user,
       next: null,
       last: null,
       lastResult: null,
+      removable: name !== METRO_JOB,
     }];
   });
 }
