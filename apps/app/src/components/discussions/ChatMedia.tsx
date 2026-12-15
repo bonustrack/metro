@@ -6,15 +6,16 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
-import { Video, type VideoSize } from '@stage-labs/kit/react-native/video';
+import type { VideoSize } from '@stage-labs/kit/react-native/video';
 import type { ChatFile } from '@metro-labs/core/chat';
 import { Icon, type IconName } from '../Icon.js';
 import { Spinner } from '../Spinner.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { fileProblem, useFileHeld, useFileSave, type FileSave } from './chat-file-read.js';
+import { ChatVideo } from './ChatVideo.js';
 import { SeekBar } from './SeekBar.js';
 import { clockWords, fileLine } from '../../lib/chat-files.js';
-import { usePlayUri } from '../../lib/chat-file-view.js';
+import { usePlayUri, type Held } from '../../lib/chat-file-view.js';
 import { logError } from '../../lib/log.js';
 import { rememberVideoShape, videoShape } from '../../lib/video-shape.js';
 
@@ -31,7 +32,6 @@ const styles = StyleSheet.create({
   card: { width: CARD_WIDTH, maxWidth: '100%' },
   slot: { width: SLOT, height: SLOT, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.7 },
-  unseen: { position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' },
 });
 
 const watchers = new Set<() => void>();
@@ -58,6 +58,7 @@ function useActive(id: string): boolean {
 }
 
 interface Loaded {
+  held: Held | undefined;
   uri: string | null;
   loading: boolean;
   problem: string | null;
@@ -73,14 +74,15 @@ function useLoaded(file: ChatFile, settled: boolean, always = false): Loaded {
   const active = useActive(file.id);
   const wanted = always || active;
   const read = useFileHeld(file, wanted, settled);
-  const uri = usePlayUri(wanted ? read.data : undefined, file);
+  const held = wanted ? read.data : undefined;
+  const uri = usePlayUri(held, file);
   const failure = wanted && read.data === undefined ? read.error : null;
   const problem = problemOf(failure, uri, settled);
   const load = (): void => {
     if (!wanted) activate(file.id);
     else if (failure !== null) read.refetch().catch(logError('chat media'));
   };
-  return { uri: uri ?? null, loading: wanted && problem === null && typeof uri !== 'string', problem, load };
+  return { held, uri: uri ?? null, loading: wanted && problem === null && typeof uri !== 'string', problem, load };
 }
 
 function IconPress({ icon, label, color, busy = false, disabled = false, onPress }: { icon: IconName; label: string; color: string; busy?: boolean; disabled?: boolean; onPress: () => void }): ReactNode {
@@ -223,11 +225,7 @@ export function VideoFile({ file, settled }: { file: ChatFile; settled: boolean 
   return (
     <Column gap={8} width="100%" maxWidth={shown ? Math.round(Math.min(WIDE_MAX, MEDIA_MAX * ratio)) : CARD_WIDTH}>
       {shown ? null : <VideoCard file={file} problem={media.problem} onRetry={media.load} />}
-      {media.uri === null ? null : (
-        <View style={shown ? null : styles.unseen}>
-          <Video url={media.uri} aspectRatio={ratio ?? WIDE} fit="contain" onVideoSize={onVideoSize} accessibility={{ label: file.name }} />
-        </View>
-      )}
+      {media.uri === null || media.held === undefined ? null : <ChatVideo file={file} held={media.held} uri={media.uri} ratio={ratio} shown={shown} onVideoSize={onVideoSize} />}
       {shown ? <Caption file={file} line={fileLine(file)} problem={saving.problem} saving={saving} /> : null}
     </Column>
   );

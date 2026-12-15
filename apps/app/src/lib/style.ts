@@ -12,6 +12,8 @@ export const FULL_WIDTH: ViewStyle = { alignSelf: 'stretch' };
 
 export const CENTER_SELF: ViewStyle = { alignSelf: 'center' };
 
+export const UNSEEN: ViewStyle = { position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' };
+
 export const WEB = Platform.OS === 'web';
 export const NATIVE_DRIVER = !WEB;
 

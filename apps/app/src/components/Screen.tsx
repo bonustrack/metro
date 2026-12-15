@@ -14,6 +14,7 @@ import { Login } from './Login.js';
 import { LegalPage } from './legal/LegalPage.js';
 import { OrganizationSetup } from './OrganizationSetup.js';
 import { UnlockedPage } from './UnlockedPage.js';
+import { VideoStage } from './discussions/VideoStage.js';
 import { OrganizationGate } from './gates.js';
 import { clearSignedIn, dropStaleQueries, makeQueryClient } from '../lib/queries.js';
 import { followAppState } from '../lib/app-focus.js';
@@ -100,6 +101,7 @@ function MetroApp({ selection }: { selection: Selection }): ReactNode {
       {phase === 'unlocked' ? (
         <OrganizationGate selection={selection} onLock={signOut}>
           <UnlockedPage selection={selection} onLock={signOut} />
+          <VideoStage />
         </OrganizationGate>
       ) : null}
     </QueryClientProvider>

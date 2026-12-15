@@ -915,7 +915,26 @@ in one reply; that batching is gone for boxes with the live session.
   and only from a tap** (2026-12-13, Less: opening a chat played every audio file already read, since
   the read stays in the query cache; `useActive` in `ChatMedia.tsx`): pressing Play makes that file the
   active one, the one before goes back to its idle card and stops, and leaving the chat clears it. A
-  video never starts by itself: it plays only from its own controls. A 404 says "No longer on the agent's server.", or "Not on the
+  video never starts by itself: it plays only from its own controls. **A video that plays keeps
+  playing when its message leaves the page, in a small floating frame** (Less, 2026-12-16: "like in
+  Youtube", framed, dragged and resized "like on X"; web only, a phone keeps the kit player inline,
+  `ChatVideo.tsx`). **It is one video element that moves, never a second player**: a first version
+  started a second player at the same second and the sound was heard twice (Less, the same day), and
+  the web player keeps no position once its element is gone. So on the web every chat video is drawn
+  by `VideoStage.web.tsx`, mounted in `Screen.tsx` beside the signed-in page, through a portal into a
+  node the stage owns (`lib/video-stage.ts`); the message only holds a place (`ChatVideo.web.tsx`)
+  and the node is appended into it. When the place goes while the video plays (a layout effect's
+  cleanup, so before React removes it), the node moves into the floating frame in the same task, which
+  keeps it playing; a paused video goes away with its message. When its message is on the page again
+  the node moves back. The stage makes its own link to the file it already holds, so nothing is read
+  again and the link outlives the message. One floats at a time. It closes from Close, at the end of
+  the video, when another video starts, and at sign-out. **The frame** is the video alone with round
+  corners, Close over its top left corner and Back to the chat over its top right. It starts at the
+  bottom right, 320 px on its long side, above the composer on a chat page. A drag on the picture
+  moves it (a press without a move plays or pauses; the bottom 56 px stay the browser's own controls),
+  a drag on a corner resizes it in the video's shape with the opposite corner fixed, from 200 px on
+  its long side up to the window, and it never leaves the window (`lib/floating-box.ts`). The place
+  the person gave it is kept until the page is reloaded. A 404 says "No longer on the agent's server.", or "Not on the
   agent's server yet." while the message has no reply.
 - **Model and effort** (2026-12-10, Less: "merge the model choice and effort choice from the composer
   together", then, after a large modal he found too big, design A of four compact prototypes inspired
