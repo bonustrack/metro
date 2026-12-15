@@ -21,14 +21,16 @@ describe('asking the daemon to fetch a session before it resumes', () => {
     expect(seen[0]?.init.body).toBe('{"main":true}');
   });
 
-  test('a refusal, an older daemon or a network failure never stops the session from starting', async () => {
-    await expect(stageForRun(cfg, { session: 's1-000000' }, () => Promise.resolve(new Response('', { status: 404 })))).resolves.toBeUndefined();
-    await expect(stageForRun(cfg, { session: 's1-000000' }, () => Promise.resolve(new Response('', { status: 503 })))).resolves.toBeUndefined();
-    await expect(stageForRun(cfg, { session: 's1-000000' }, () => Promise.reject(new TypeError('fetch failed')))).resolves.toBeUndefined();
+  test('an older daemon without the route counts as fetched; a failure or no answer is told, never thrown', async () => {
+    await expect(stageForRun(cfg, { session: 's1-000000' }, () => Promise.resolve(new Response('', { status: 404 })))).resolves.toBe('ok');
+    await expect(stageForRun(cfg, { session: 's1-000000' }, () => Promise.resolve(new Response('', { status: 503 })))).resolves.toBe('failed');
+    await expect(stageForRun(cfg, { session: 's1-000000' }, () => Promise.reject(new TypeError('fetch failed')))).resolves.toBe('failed');
   });
 
   test('a chat with no session to resume asks for nothing', async () => {
-    await expect(stageChat(cfg, null)).resolves.toBeUndefined();
+    let asked = 0;
+    await expect(stageChat(cfg, null, () => { asked += 1; return Promise.resolve(new Response('{}')); })).resolves.toBe('ok');
+    expect(asked).toBe(0);
   });
 });
 

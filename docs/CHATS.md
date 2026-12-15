@@ -154,7 +154,10 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   message** (503, `Metro could not read this chat's session from api.metro.box. Try again.`, before the
   ticket is spent, so the same message can be sent again): it never starts a fresh session in place of
   the one Metro holds. A session Metro does not hold whole is not resumed (`stage`, then `kept`): the
-  chat goes on in a fresh session instead of failing on every message.
+  chat goes on in a fresh session instead of failing on every message. **A stage that fails refuses
+  the message** when the transcript is not on the box (2026-12-16, `chat-session.ts`): Metro
+  unreachable must never start a fresh session in place of the one it holds, so the reply ends with
+  an error asking to send it again.
 - **The old `<agents dir>/chat-sessions.json` is moved to Metro once** (`chat/sessions-move.ts`, at
   boot, in the background, one chat every 2 s so it never spends the agent's signed requests): for
   each entry Metro is read, an entry Metro has none for is saved, a chat Metro no longer has (404) is

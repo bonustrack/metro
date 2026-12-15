@@ -21,28 +21,40 @@ const WORKER_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 type StageConfig = Pick<RunnerConfig, 'mcpUrl' | 'key'>;
 
+export type Staged = 'ok' | 'failed';
+
+const OLDER_DAEMON: ReadonlySet<number> = new Set([404, 405]);
+
 export const stageUrl = (mcpUrl: string): string => `${mcpUrl.replace(/\/+$/, '')}/sessions/stage`;
 
-async function askMetro(cfg: StageConfig, ask: StageAsk, fetcher: Fetcher, waitMs: number): Promise<void> {
+async function askMetro(cfg: StageConfig, ask: StageAsk, fetcher: Fetcher, waitMs: number): Promise<number> {
   const res = await fetcher(stageUrl(cfg.mcpUrl), {
     method: 'POST',
     headers: { authorization: `Bearer ${cfg.key}`, 'content-type': 'application/json' },
     body: JSON.stringify(ask),
     signal: AbortSignal.timeout(waitMs),
   });
-  if (!res.ok) throw new Error(`Metro answered ${String(res.status)}`);
+  return res.status;
 }
 
-export async function stageForRun(cfg: StageConfig, ask: StageAsk, fetcher: Fetcher = fetch): Promise<void> {
+function answered(status: number): void {
+  if (status < 200 || status > 299) throw new Error(`Metro answered ${String(status)}`);
+}
+
+export async function stageForRun(cfg: StageConfig, ask: StageAsk, fetcher: Fetcher = fetch): Promise<Staged> {
+  let status = 0;
   try {
-    await askMetro(cfg, ask, fetcher, STAGE_WAIT_MS);
+    status = await askMetro(cfg, ask, fetcher, STAGE_WAIT_MS);
+    answered(status);
+    return 'ok';
   } catch (err) {
     log.warn({ err: errMsg(err) }, 'sdk-runner: the session could not be fetched from Metro, so it starts from what is on this server');
+    return OLDER_DAEMON.has(status) ? 'ok' : 'failed';
   }
 }
 
-export const stageChat = (cfg: StageConfig, resume: string | null): Promise<void> =>
-  resume === null ? Promise.resolve() : stageForRun(cfg, { session: resume });
+export const stageChat = (cfg: StageConfig, resume: string | null, fetcher: Fetcher = fetch): Promise<Staged> =>
+  resume === null ? Promise.resolve('ok') : stageForRun(cfg, { session: resume }, fetcher);
 
 const projectDir = (cfg: Places): string => join(cfg.claudeDir, 'projects', projectFolder(cfg.cwd));
 
@@ -73,7 +85,7 @@ export function needHook(cfg: StageConfig & Places, fetcher: Fetcher = fetch): H
         const ask = fileNeeded(cfg, input);
         if (ask === null) return {};
         try {
-          await askMetro(cfg, ask, fetcher, NEED_WAIT_MS);
+          answered(await askMetro(cfg, ask, fetcher, NEED_WAIT_MS));
         } catch (err) {
           log.warn({ err: errMsg(err) }, 'sdk-runner: a file of the session could not be fetched from Metro before the tool ran');
         }
