@@ -3,7 +3,8 @@
 Metro's services leave Fly.io and its agents leave AWS. Everything runs on one Infomaniak server in
 Switzerland, and the database stays on PlanetScale, moved to Frankfurt. This plan replaces the
 hosting parts of `docs/HOSTED-SESSIONS.md` (one server and one database per organization) and of
-`docs/HOSTED-AGENTS.md`. Nothing here is built yet.
+`docs/HOSTED-AGENTS.md`. The database move is done (2026-12-15, see Steps); the server is not
+running yet.
 
 ## Decisions (Less, 2026-12-14)
 
@@ -16,7 +17,7 @@ hosting parts of `docs/HOSTED-SESSIONS.md` (one server and one database per orga
   Facts). Anthropic runs claude.ai code "in a gVisor container on isolated infrastructure".
 - **The database stays on PlanetScale and moves to Frankfurt** (Less: "Frankfurt for db is
   acceptable"), ahead of the rest (`docs/DATABASE-FRANKFURT.md`). Only the server has to be in
-  Switzerland.
+  Switzerland. Done on 2026-12-15.
 - **Every agent moves, Stage Labs first**, one agent at a time: Tony, Alice, Chen, Emma, then
   Anderra's Andy and Suzy, then MCI's Lisa and Rosa.
 
@@ -25,7 +26,8 @@ hosting parts of `docs/HOSTED-SESSIONS.md` (one server and one database per orga
 On 2026-12-14 api.metro.box moved from Fly `iad` to `fra` while the database stayed in AWS
 us-east-1, so every query crosses the Atlantic (about 90 ms). Emma's session upload went from one
 4 MB save every 3 s to one every 10 s (7 to 9 s per save, measured on her server). From Geneva,
-Frankfurt is about 21 ms away.
+Frankfurt is about 21 ms away. Since 2026-12-15 the database is in Frankfurt and api, mcp and
+gateway run in Fly `fra`, the same region, until the Geneva server takes over.
 
 ## Facts this plan rests on (read 2026-12-14)
 
@@ -134,8 +136,9 @@ Docker disk was too small to build it on 2026-12-14).
 
 ## Steps
 
-1. **Less orders the server**: finish the Infomaniak Public Cloud order (it stopped at phone
-   verification on 2026-12-12), ask for quota level 2, then make the VM, volume and IPv4 with the
+1. **Less orders the server**: finish the Infomaniak Public Cloud order (`c-8683880`; it waits
+   on Infomaniak's ID check, refused on 2026-12-15 because the account still carried the name
+   Stage Labs; Less put his own name on it the same day and redoes the check), ask for quota level 2, then make the VM, volume and IPv4 with the
    commands I write (OpenStack CLI on his Mac). Nothing is bought before he does it.
 2. **Set up the server**: Docker, gVisor, Caddy, Tailscale, firewall
    (`deploy/infomaniak/README.md`).
@@ -145,8 +148,8 @@ Docker disk was too small to build it on 2026-12-14).
 4. **Run the services in Geneva beside Fly**, on test host names, against today's database. No
    traffic moves.
 5. **Switch the services, one window**: api, mcp and gateway's DNS points to Geneva. The database
-   moves to PlanetScale Frankfurt before that, on its own (`docs/DATABASE-FRANKFURT.md`, Less's
-   call on 2026-12-15), so this window changes only where the services run. Fly stays scaled to zero for a week as the way back, then goes.
+   already moved to PlanetScale Frankfurt, on its own (`docs/DATABASE-FRANKFURT.md`, done on
+   2026-12-15 at 17:54 UTC), so this window changes only where the services run. Fly stays scaled to zero for a week as the way back, then goes.
 6. **Move the agents one at a time**, Tony first: stop the EC2 server (`systemctl stop metro`,
    then tailscaled), copy `/var/lib/metro`, `/home/agent` and `/var/lib/tailscale` to the server
    over Tailscale, start its sandbox, check it, keep the EC2 instance stopped for a week. **Never
@@ -164,7 +167,8 @@ Docker disk was too small to build it on 2026-12-14).
   Funnel in userspace mode with a real login is checked in step 3 before any live agent moves.
 - **2027 prices** triple the server above 8 GB; still below today's bill.
 - **21 ms per query** from Geneva: a request with many queries in a row stays slower than in
-  `iad` before 2026-12-14; batching the queries of a session save is a later fix.
+  `iad` before 2026-12-14, and slower than today's Fly `fra`, in the database's own region;
+  batching the queries of a session save is a later fix.
 
 ## Decided after review (Less, 2026-12-14)
 
