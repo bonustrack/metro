@@ -13,7 +13,11 @@ const NEED_HOOK_SECONDS = 360;
 
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
-export type StageAsk = { main: true } | { session: string } | { session: string; workers: true } | { session: string; worker: string } | { session: string; path: string };
+export type StageAsk = { main: true } | { session: string } | { session: string; worker: string } | { session: string; path: string };
+
+type Places = Pick<RunnerConfig, 'claudeDir' | 'cwd'>;
+
+const WORKER_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 type StageConfig = Pick<RunnerConfig, 'mcpUrl' | 'key'>;
 
@@ -40,22 +44,27 @@ export async function stageForRun(cfg: StageConfig, ask: StageAsk, fetcher: Fetc
 export const stageChat = (cfg: StageConfig, resume: string | null): Promise<void> =>
   resume === null ? Promise.resolve() : stageForRun(cfg, { session: resume });
 
-function readNeed(cfg: Pick<RunnerConfig, 'claudeDir' | 'cwd'>, input: Record<string, unknown>): StageAsk | null {
+const projectDir = (cfg: Places): string => join(cfg.claudeDir, 'projects', projectFolder(cfg.cwd));
+
+function readNeed(cfg: Places, input: Record<string, unknown>): StageAsk | null {
   if (typeof input.file_path !== 'string' || !isAbsolute(input.file_path)) return null;
   const path = resolve(input.file_path);
-  const at = sessionPath(relative(join(cfg.claudeDir, 'projects', projectFolder(cfg.cwd)), path));
+  const at = sessionPath(relative(projectDir(cfg), path));
   return at === null || at.kind === 'top' || existsSync(path) ? null : { session: at.session, path: at.path };
 }
 
-export function fileNeeded(cfg: Pick<RunnerConfig, 'claudeDir' | 'cwd'>, input: HookInput): StageAsk | null {
-  if (input.hook_event_name !== 'PreToolUse' || !isRecord(input.tool_input)) return null;
-  if (input.tool_name === 'Read') return readNeed(cfg, input.tool_input);
-  if (input.tool_name !== 'SendMessage') return null;
-  const to = input.tool_input.to;
-  return typeof to === 'string' ? { session: input.session_id, worker: to } : { session: input.session_id, workers: true };
+function workerNeed(cfg: Places, session: string, to: unknown): StageAsk | null {
+  if (typeof to !== 'string' || !WORKER_RE.test(to)) return null;
+  return existsSync(join(projectDir(cfg), session, 'subagents', `agent-${to}.jsonl`)) ? null : { session, worker: to };
 }
 
-export function needHook(cfg: StageConfig & Pick<RunnerConfig, 'claudeDir' | 'cwd'>, fetcher: Fetcher = fetch): HookCallbackMatcher {
+export function fileNeeded(cfg: Places, input: HookInput): StageAsk | null {
+  if (input.hook_event_name !== 'PreToolUse' || !isRecord(input.tool_input)) return null;
+  if (input.tool_name === 'Read') return readNeed(cfg, input.tool_input);
+  return input.tool_name === 'SendMessage' ? workerNeed(cfg, input.session_id, input.tool_input.to) : null;
+}
+
+export function needHook(cfg: StageConfig & Places, fetcher: Fetcher = fetch): HookCallbackMatcher {
   return {
     matcher: 'SendMessage|Read',
     timeout: NEED_HOOK_SECONDS,

@@ -434,19 +434,24 @@ read only when a tool reads the path the transcript names.
   queue a session, metadata first, then worker transcripts, then tool results, 256 files or 5 MiB a
   request, one request every 2 s at most for the whole box, so the 759 files of 1 GB take about
   205 requests over about 7 minutes, and never more than 150 in any 5 minutes, well inside the
-  agent key's signed requests. A busy Metro pauses that queue (10 s doubling to 5 minutes, 8 times at most); a
-  refusal or a file Metro does not hold whole is skipped and logged. A file that appeared on the box
-  meanwhile is never fetched over. A chat session's queue stops when its chat no longer runs, and
-  its next run lists the rest again; the main session's queue runs to the end. A daemon restart
-  forgets the queues: the next need lists the session again, and the rest waits for its next run.
+  agent key's signed requests. A 429 pauses every queue (10 s doubling to 5 minutes) and drops
+  nothing. A 5xx or no answer pauses only that session's queue the same way and puts the failed
+  batch at its end, so other sessions, and the session's other files, go on; after 8 failures in a
+  row only that batch is left for the session's next run. A refusal drops only its batch, and a file
+  Metro does not hold whole or cannot open (`unreadable`) is skipped and counted. A file that
+  appeared on the box meanwhile is never fetched over. A chat session's queue stops when its chat
+  no longer runs, and its next run lists the rest again; the main session's queue runs to the end.
+  A daemon restart forgets the queues: the next need of a running session lists it again, and the
+  rest waits for its next run.
 - **A tool that needs a file before it came waits for it** (`needHook` in the runner's `stage.ts`):
-  `SendMessage` asks for its worker's two files (every worker file when `to` is a name the daemon
-  cannot map), a `Read` of a missing file in a session folder asks for that file. The daemon puts
-  those files first and answers once none of them still waits, after 5 minutes at most; then the
-  tool runs. So a worker is never resumed before its transcript is there, unless Metro could not
-  give it in 5 minutes: then `SendMessage` fails with Claude Code's own error and the file still
-  arrives, nothing is lost. A tool result read another way (Bash, Grep) before it arrived is not
-  found, and is there a moment later.
+  a `SendMessage` to a worker id whose transcript is not on the box asks for that worker's two
+  files; a running worker, a name or no target asks for nothing. A `Read` of a missing file in a
+  session folder asks for that file. The daemon puts those files first and answers once none of
+  them still waits (at once when none is queued), after 5 minutes at most; then the tool runs. A
+  session that does not run is never fetched for a need. So a worker is never resumed before its
+  transcript is there, unless Metro could not give it in 5 minutes: then `SendMessage` fails with
+  Claude Code's own error and the file still arrives, nothing is lost. A tool result read another
+  way (Bash, Grep) before it arrived is not found, and is there a moment later.
 - Requests before the reply of that chat: about 205 after the batched read, now 1 for the list
   and 1 a 5 MiB of transcript (the transcript of a chat, kept whole, is a few MiB).
 

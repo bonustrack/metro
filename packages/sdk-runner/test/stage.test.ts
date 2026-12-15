@@ -45,15 +45,19 @@ describe('a file a tool needs before Metro gave it back', () => {
     rmSync(claudeDir, { recursive: true, force: true });
   });
 
-  test('a message to a worker asks for that worker, and a Read of a missing session file asks for that file', () => {
+  test('a message to a worker whose transcript is missing asks for that worker, and a Read of a missing session file asks for that file', () => {
     expect(fileNeeded(places, pre('SendMessage', { to: 'a1b2', message: 'go on' }))).toEqual({ session: S, worker: 'a1b2' });
-    expect(fileNeeded(places, pre('SendMessage', { message: 'go on' }))).toEqual({ session: S, workers: true });
     expect(fileNeeded(places, pre('Read', { file_path: join(project, S, 'tool-results', 'r1.txt') }))).toEqual({ session: S, path: `${S}/tool-results/r1.txt` });
   });
 
-  test('a file already there, the transcript, a path outside the project or another tool asks for nothing', () => {
+  test('a running worker, a name, no target, a file already there, the transcript, a path outside the project or another tool asks for nothing', () => {
     mkdirSync(join(project, S, 'tool-results'), { recursive: true });
+    mkdirSync(join(project, S, 'subagents'), { recursive: true });
     writeFileSync(join(project, S, 'tool-results', 'here.txt'), 'x');
+    writeFileSync(join(project, S, 'subagents', 'agent-running1.jsonl'), '{}');
+    expect(fileNeeded(places, pre('SendMessage', { to: 'running1', message: 'go on' }))).toBeNull();
+    expect(fileNeeded(places, pre('SendMessage', { to: 'Ada Lovelace', message: 'go on' }))).toBeNull();
+    expect(fileNeeded(places, pre('SendMessage', { message: 'go on' }))).toBeNull();
     expect(fileNeeded(places, pre('Read', { file_path: join(project, S, 'tool-results', 'here.txt') }))).toBeNull();
     expect(fileNeeded(places, pre('Read', { file_path: join(project, `${S}.jsonl`) }))).toBeNull();
     expect(fileNeeded(places, pre('Read', { file_path: join(project, '..', 'other', S, 'tool-results', 'r1.txt') }))).toBeNull();

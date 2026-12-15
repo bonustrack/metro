@@ -21,8 +21,7 @@ type Ask = { main: true } | { session: string } | { session: string; need: Need 
 const WORKER_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 function needOf(body: Record<string, unknown>, session: string): Need | null | undefined {
-  if (body.workers === true) return { workers: true };
-  if (typeof body.worker === 'string') return WORKER_RE.test(body.worker) ? { worker: body.worker } : { workers: true };
+  if (body.worker !== undefined) return typeof body.worker === 'string' && WORKER_RE.test(body.worker) ? { worker: body.worker } : null;
   if (body.path === undefined) return undefined;
   const at = sessionPath(body.path);
   return at !== null && at.session === session && at.kind !== 'top' ? { path: at.path } : null;
@@ -65,7 +64,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, deps: SessionsEn
   }
   const want = asked(await readBodyBytes(req, BODY_MAX));
   if (want === null) {
-    json(res, 400, { error: 'send {"main": true}, {"session": "<session id>"}, or that with "workers": true, "worker": "<agent id or name>" or "path": "<a file of that session>"' });
+    json(res, 400, { error: 'send {"main": true}, {"session": "<session id>"}, or that with "worker": "<agent id>" or "path": "<a file of that session>"' });
     return;
   }
   json(res, 200, await answerOf(deps, want));

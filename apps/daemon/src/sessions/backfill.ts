@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
-import { SESSION_CHUNK_BYTES as CHUNK, sessionPath } from '@metro-labs/core/session-paths';
-import { transientFailure } from './client.js';
+import { SESSION_CHUNK_BYTES as CHUNK } from '@metro-labs/core/session-paths';
+import { rateLimited, transientFailure } from './client.js';
 import type { FetchFiles } from './fetch.js';
 import { fetchWanted, type StageDeps, type StageWant } from './stage.js';
 
@@ -12,13 +12,15 @@ const RETRY_FIRST_MS = 10_000;
 const RETRY_LONGEST_MS = 5 * 60_000;
 const RETRIES_MAX = 8;
 const NEED_WAIT_MS = 5 * 60_000;
+const DONE_MAX = 1_000;
 
-export type Need = { workers: true } | { worker: string } | { path: string };
+export type Need = { worker: string } | { path: string };
 
 export interface BackfillOptions {
   inUse: () => readonly string[];
   paceMs?: number;
   wait?: (ms: number) => Promise<void>;
+  after?: (ms: number, wake: () => void) => void;
   now?: () => number;
 }
 
@@ -27,6 +29,7 @@ interface Queue {
   items: StageWant[];
   keep: boolean;
   failures: number;
+  retryAt: number;
   files: number;
   bytes: number;
   incomplete: number;
@@ -52,7 +55,11 @@ const sleep = (ms: number): Promise<void> =>
     setTimeout(resolve, ms).unref();
   });
 
-const isWorkerFile = (path: string): boolean => path.includes('/subagents/') && sessionPath(path) !== null;
+const timer = (ms: number, wake: () => void): void => {
+  setTimeout(wake, ms).unref();
+};
+
+const backoff = (failures: number): number => Math.min(RETRY_FIRST_MS * 2 ** (failures - 1), RETRY_LONGEST_MS);
 
 const workerFiles = (session: string, worker: string): string[] => [`${session}/subagents/agent-${worker}.jsonl`, `${session}/subagents/agent-${worker}.meta.json`];
 
@@ -78,6 +85,9 @@ export class Backfill {
   private running = false;
   private stopped = false;
   private lastAsk = 0;
+  private busy = 0;
+  private pausedUntil = 0;
+  private wakeAt: number | null = null;
 
   constructor(private readonly options: BackfillOptions) {}
 
@@ -87,11 +97,11 @@ export class Backfill {
     const seen = new Set([...(queue?.items.map((want) => want.file.path) ?? []), ...(this.flying?.session === session ? this.flying.paths : [])]);
     const fresh = wanted.filter((want) => !seen.has(want.file.path));
     if (queue === undefined && fresh.length === 0) {
-      this.done.add(session);
+      this.remember(session);
       return;
     }
     this.done.delete(session);
-    if (queue === undefined) this.queues.set(session, { deps, items: fresh, keep, failures: 0, files: 0, bytes: 0, incomplete: 0, dropped: 0 });
+    if (queue === undefined) this.queues.set(session, { deps, items: fresh, keep, failures: 0, retryAt: 0, files: 0, bytes: 0, incomplete: 0, dropped: 0 });
     else Object.assign(queue, { deps, items: [...queue.items, ...fresh], keep: queue.keep || keep });
     this.run();
   }
@@ -100,33 +110,29 @@ export class Backfill {
     return this.done.has(session) || this.queues.has(session) || this.flying?.session === session;
   }
 
+  live(session: string): boolean {
+    return this.options.inUse().includes(session);
+  }
+
   pending(session: string, match: Match): boolean {
     return (this.queues.get(session)?.items.some((want) => match(want.file.path)) ?? false) || (this.flying?.session === session && [...this.flying.paths].some(match));
   }
 
-  matcher(session: string, need: Need): Match {
-    if ('path' in need) return (path) => path === need.path;
-    if ('workers' in need) return isWorkerFile;
-    const own = workerFiles(session, need.worker);
-    const queue = this.queues.get(session);
-    const known = this.pending(session, (path) => own.includes(path)) || (queue !== undefined && queue.deps.exists(join(queue.deps.root(), own[0] ?? '')));
-    return known ? (path) => own.includes(path) : isWorkerFile;
-  }
-
   need(session: string, need: Need, timeoutMs = NEED_WAIT_MS): Promise<boolean> {
-    const match = this.matcher(session, need);
+    const own = 'path' in need ? [need.path] : workerFiles(session, need.worker);
+    const match: Match = (path) => own.includes(path);
     if (!this.pending(session, match)) return Promise.resolve(true);
     this.first(session, match);
     return new Promise((resolve) => {
-      const timer = setTimeout(() => {
+      const waiting = setTimeout(() => {
         waiter.done(false);
       }, timeoutMs);
-      timer.unref();
+      waiting.unref();
       const waiter: Waiter = {
         session,
         match,
         done: (ready) => {
-          clearTimeout(timer);
+          clearTimeout(waiting);
           this.waiters.delete(waiter);
           resolve(ready);
         },
@@ -141,6 +147,19 @@ export class Backfill {
     for (const waiter of [...this.waiters]) waiter.done(false);
   }
 
+  private now(): number {
+    return (this.options.now ?? Date.now)();
+  }
+
+  private remember(session: string): void {
+    this.done.delete(session);
+    this.done.add(session);
+    for (const oldest of this.done) {
+      if (this.done.size <= DONE_MAX) break;
+      this.done.delete(oldest);
+    }
+  }
+
   private first(session: string, match: Match): void {
     const queue = this.queues.get(session);
     if (queue === undefined) return;
@@ -152,7 +171,7 @@ export class Backfill {
   }
 
   private run(): void {
-    if (this.running) return;
+    if (this.running || this.stopped) return;
     this.running = true;
     this.drain().catch((err: unknown) => {
       log.warn({ err: errMsg(err) }, "sessions: fetching a session's other files from Metro stopped");
@@ -161,27 +180,49 @@ export class Backfill {
 
   private async drain(): Promise<void> {
     try {
-      for (let batch = this.next(); batch !== null; batch = this.next()) await this.fetch(batch);
+      for (let next = this.next(); next !== null; next = this.next()) {
+        if (typeof next === 'number') {
+          this.wake(next);
+          return;
+        }
+        await this.fetch(next);
+      }
     } finally {
       this.running = false;
       this.settle();
     }
   }
 
-  private next(): Batch | null {
+  private next(): Batch | number | null {
+    const now = this.now();
+    if (this.pausedUntil > now && this.queues.size > 0) return this.pausedUntil;
     const live = new Set(this.options.inUse());
+    let soonest: number | null = null;
     for (const [session, queue] of this.queues) {
-      const wanted = queue.keep || live.has(session) ? takeBatch(queue) : [];
-      if (wanted.length > 0) return { session, queue, wanted };
-      this.finish(session, queue);
+      if (!queue.keep && !live.has(session)) this.finish(session, queue);
+      else if (queue.retryAt > now) soonest = Math.min(soonest ?? queue.retryAt, queue.retryAt);
+      else {
+        const wanted = takeBatch(queue);
+        if (wanted.length > 0) return { session, queue, wanted };
+        this.finish(session, queue);
+      }
     }
-    return null;
+    return soonest;
+  }
+
+  private wake(at: number): void {
+    if (this.wakeAt !== null && this.wakeAt <= at) return;
+    this.wakeAt = at;
+    (this.options.after ?? timer)(Math.max(0, at - this.now()), () => {
+      if (this.wakeAt === at) this.wakeAt = null;
+      this.run();
+    });
   }
 
   private finish(session: string, queue: Queue): void {
     this.queues.delete(session);
     const left = queue.items.length + queue.dropped;
-    if (left === 0) this.done.add(session);
+    if (left === 0) this.remember(session);
     if (queue.files > 0 || queue.incomplete > 0 || left > 0) log.info({ files: queue.files, bytes: queue.bytes, incomplete: queue.incomplete, left }, left === 0 ? "sessions: a running session's other files were fetched from Metro" : 'sessions: a session stopped before its other files were fetched from Metro, so the rest waits for its next run');
     this.settle();
   }
@@ -191,36 +232,42 @@ export class Backfill {
     this.flying = { session: batch.session, paths: new Set(batch.wanted.map((want) => want.file.path)) };
     try {
       const staged = await fetchWanted({ ...queue.deps, fetch: this.paced(queue.deps.fetch) }, batch.wanted);
+      this.busy = 0;
       Object.assign(queue, { failures: 0, files: queue.files + staged.files, bytes: queue.bytes + staged.bytes, incomplete: queue.incomplete + staged.incomplete });
     } catch (err) {
-      await this.failed(batch, err);
+      this.failed(batch, err);
     } finally {
       this.flying = null;
       this.settle();
     }
   }
 
-  private async failed(batch: Batch, err: unknown): Promise<void> {
+  private failed(batch: Batch, err: unknown): void {
     const { queue } = batch;
-    queue.failures += 1;
-    if (!transientFailure(err) || queue.failures > RETRIES_MAX) {
-      log.warn({ err: errMsg(err), files: batch.wanted.length, failures: queue.failures }, "sessions: some of a session's other files could not be fetched from Metro");
-      const given = queue.failures > RETRIES_MAX ? queue.items.splice(0).length : 0;
-      queue.dropped += batch.wanted.length + given;
+    if (rateLimited(err)) {
+      this.busy += 1;
+      queue.items.unshift(...batch.wanted);
+      this.pausedUntil = this.now() + backoff(this.busy);
+      log.warn({ err: errMsg(err), waitMs: backoff(this.busy) }, 'sessions: Metro asked this server to slow down, so fetching session files pauses');
       return;
     }
-    queue.items.unshift(...batch.wanted);
-    const pause = Math.min(RETRY_FIRST_MS * 2 ** (queue.failures - 1), RETRY_LONGEST_MS);
-    log.warn({ err: errMsg(err), failures: queue.failures, waitMs: pause }, "sessions: Metro could not give a session's other files, trying again");
-    await (this.options.wait ?? sleep)(pause);
+    queue.failures += 1;
+    if (!transientFailure(err) || queue.failures > RETRIES_MAX) {
+      log.warn({ err: errMsg(err), files: batch.wanted.length, failures: queue.failures }, "sessions: some of a session's other files could not be fetched from Metro, so they wait for its next run");
+      queue.dropped += batch.wanted.length;
+      queue.failures = 0;
+      return;
+    }
+    queue.items.push(...batch.wanted);
+    queue.retryAt = this.now() + backoff(queue.failures);
+    log.warn({ err: errMsg(err), failures: queue.failures, waitMs: backoff(queue.failures) }, "sessions: Metro could not give a session's other files, trying again");
   }
 
   private paced(fetch: FetchFiles): FetchFiles {
     return async (asks) => {
-      const now = this.options.now ?? Date.now;
-      const wait = this.lastAsk + (this.options.paceMs ?? PACE_MS) - now();
+      const wait = this.lastAsk + (this.options.paceMs ?? PACE_MS) - this.now();
       if (wait > 0) await (this.options.wait ?? sleep)(wait);
-      this.lastAsk = now();
+      this.lastAsk = this.now();
       return fetch(asks);
     };
   }

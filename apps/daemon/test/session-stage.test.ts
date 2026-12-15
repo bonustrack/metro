@@ -14,7 +14,7 @@ import { MetroApiRefusal } from '../src/connectors/metro-api.ts';
 import { fileReader } from '../src/sessions/client.ts';
 import { SessionOffsets } from '../src/sessions/offsets.ts';
 import type { Need } from '../src/sessions/backfill.ts';
-import { stageMain, stageSession, type StageDeps } from '../src/sessions/stage.ts';
+import { fetchWanted, stageMain, stageSession, type StageDeps } from '../src/sessions/stage.ts';
 import { diskStage, Metro, type DiskStage } from './session-world.ts';
 
 const S = 'b1f0c2d4-1111-4222-8333-444455556666';
@@ -146,7 +146,8 @@ describe('a file the budget had no room for', () => {
       metro.listsEmpty = listsEmpty;
       metro.hold(`${S}/tool-results/a.txt`, first);
       metro.hold(`${S}/tool-results/b.txt`, second);
-      expect(await stageSession(deps(), S)).toEqual({ files: 2, bytes: first.length + second.length, incomplete: 0 });
+      const wanted = metro.known([`${S}/tool-results/a.txt`, `${S}/tool-results/b.txt`]).map((file) => ({ file, from: 0, main: false }));
+      expect(await fetchWanted(deps(), wanted)).toEqual({ files: 2, bytes: first.length + second.length, incomplete: 0, later: 0 });
       expect(metro.fetches).toBe(2);
       expect(readFileSync(local(`${S}/tool-results/a.txt`)).equals(first)).toBe(true);
       expect(readFileSync(local(`${S}/tool-results/b.txt`)).equals(second)).toBe(true);
@@ -232,15 +233,15 @@ describe('the endpoint a runner calls', () => {
     expect(asked).toEqual([S, 'main']);
   });
 
-  test('a file a tool needs is asked by its session: every worker, one worker, or one file of that session', async () => {
-    expect(await (await post({ session: S, workers: true })).json()).toEqual({ ready: true });
+  test('a file a tool needs is asked by its session: one worker by its id, or one file of that session', async () => {
     expect(await (await post({ session: S, worker: 'a1b2' })).json()).toEqual({ ready: true });
-    expect(await (await post({ session: S, worker: 'Ada Lovelace' })).json()).toEqual({ ready: true });
     expect(await (await post({ session: S, path: `${S}/tool-results/r1.txt` })).json()).toEqual({ ready: true });
+    expect((await post({ session: S, worker: 'Ada Lovelace' })).status).toBe(400);
+    expect((await post({ session: S, worker: 7 })).status).toBe(400);
     expect((await post({ session: S, path: `other-session-0001/tool-results/r1.txt` })).status).toBe(400);
     expect((await post({ session: S, path: `${S}.jsonl` })).status).toBe(400);
     expect((await post({ session: S, path: '../../etc/passwd' })).status).toBe(400);
-    expect(needs).toEqual([[S, { workers: true }], [S, { worker: 'a1b2' }], [S, { workers: true }], [S, { path: `${S}/tool-results/r1.txt` }]]);
+    expect(needs).toEqual([[S, { worker: 'a1b2' }], [S, { path: `${S}/tool-results/r1.txt` }]]);
     expect(asked).toEqual([]);
   });
 

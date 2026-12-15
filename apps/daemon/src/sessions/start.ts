@@ -209,7 +209,10 @@ export function stagingOf(places: StagePlaces, backfill: Backfill): Staging {
     main: () => stageMain(fresh()),
     session: (id) => stageSession(fresh(), id),
     need: async (id, need) => {
-      if (!backfill.knows(id)) await stageSession(fresh(), id);
+      if (!backfill.knows(id)) {
+        if (!backfill.live(id)) return false;
+        await stageSession(fresh(), id);
+      }
       return backfill.need(id, need);
     },
   };

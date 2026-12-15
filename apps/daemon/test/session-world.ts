@@ -199,7 +199,9 @@ export function diskStage(dir: string, metro: Metro, offsets: SessionOffsets, no
     },
     now,
     later: (_session, wanted) => {
-      runs.push(fetchWanted(deps, wanted));
+      const run = fetchWanted(deps, wanted);
+      run.catch(() => undefined);
+      runs.push(run);
     },
     wait: () => Promise.resolve(),
     settled: async () => {
