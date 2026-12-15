@@ -1,5 +1,5 @@
 import { errMsg, log } from '@metro-labs/core/log';
-import { AwsError, type AwsCredentials } from './ec2.js';
+import { AwsError, type AwsCredentials, type AwsKeys } from './ec2.js';
 import { assumeRole, assumeRoleWithWebIdentity, type RoleKeys } from './sts.js';
 import { flyOidcToken, STS_AUDIENCE } from './fly-oidc.js';
 
@@ -49,7 +49,7 @@ export class RoleCache {
 }
 
 interface AccessDeps {
-  webIdentity: (roleArn: string) => Promise<RoleKeys>;
+  ownRole: (roleArn: string) => Promise<RoleKeys>;
   assume: (base: AwsCredentials, roleArn: string, externalId: string, sessionName: string) => Promise<RoleKeys>;
   now: () => number;
 }
@@ -62,7 +62,7 @@ export interface Access {
 
 export function createAccess(deps: AccessDeps): Access {
   const cache = new RoleCache(deps.now);
-  const metroRole = (roleArn: string): AwsCredentials => () => cache.get(`metro ${roleArn}`, () => deps.webIdentity(roleArn));
+  const metroRole = (roleArn: string): AwsCredentials => () => cache.get(`metro ${roleArn}`, () => deps.ownRole(roleArn));
   const reach = (metro: MetroAws, account: AwsAccount | null): AwsCredentials => {
     if (account === null) return metro.credentials;
     const { role } = metro;
@@ -81,8 +81,24 @@ export function createAccess(deps: AccessDeps): Access {
   };
 }
 
+const SESSION = 'metro-api';
+
+export function roleKeyOf(env: NodeJS.ProcessEnv): AwsKeys | null {
+  const accessKeyId = (env.METRO_AWS_ROLE_KEY_ID ?? '').trim();
+  const secretAccessKey = (env.METRO_AWS_ROLE_KEY_SECRET ?? '').trim();
+  return accessKeyId === '' || secretAccessKey === '' ? null : { accessKeyId, secretAccessKey };
+}
+
+export function ownRoleWith(key: AwsKeys | null, deps: Pick<AccessDeps, 'assume'> & { fly: (roleArn: string) => Promise<RoleKeys> }): (roleArn: string) => Promise<RoleKeys> {
+  return key === null ? deps.fly : (roleArn) => deps.assume(key, roleArn, SESSION, SESSION);
+}
+
+const roleKey = roleKeyOf(process.env);
+
+export const roleKeyInUse = roleKey !== null;
+
 export const access = createAccess({
-  webIdentity: async (roleArn) => assumeRoleWithWebIdentity(roleArn, await flyOidcToken(STS_AUDIENCE), 'metro-api'),
+  ownRole: ownRoleWith(roleKey, { assume: assumeRole, fly: async (roleArn) => assumeRoleWithWebIdentity(roleArn, await flyOidcToken(STS_AUDIENCE), SESSION) }),
   assume: assumeRole,
   now: () => Date.now(),
 });

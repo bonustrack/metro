@@ -64,7 +64,12 @@ One stack in Metro's own AWS account sets it up,
 `apps/api/cloudformation/metro-identity.yaml`: the Fly identity provider, the
 role `metro-api` with the same permissions as the IAM user's policy below, plus
 `sts:AssumeRole` on any account's `metro-access` role and `s3:PutObject` on the
-template bucket, and that bucket (public read on `metro-access-*.yaml` only).
+template bucket, and that bucket (public read on `metro-access-*.yaml` only). It also
+makes the user `metro-api-key`, whose only right is to take `metro-api`: off Fly
+(`docs/INFOMANIAK.md`), api.metro.box takes the role with that user's access key, set as
+`METRO_AWS_ROLE_KEY_ID` and `METRO_AWS_ROLE_KEY_SECRET` (IAM, Users, `metro-api-key`,
+Security credentials, Create access key). The stack never makes the key, so it never shows
+in CloudFormation, and the key is deleted with the last EC2 server.
 In AWS CloudShell, region us-east-1, signed in to Metro's account:
 
 ```

@@ -35,7 +35,7 @@ const facts = (instanceId: string, tags: Record<string, string>): InstanceFacts 
 const keyOf = async (credentials: AwsCredentials): Promise<string> => (await keysOf(credentials)).accessKeyId;
 
 const access = createAccess({
-  webIdentity: () => Promise.resolve({ accessKeyId: 'ASIAMETRO', secretAccessKey: 's', sessionToken: 't', expiresAt: HOUR }),
+  ownRole: () => Promise.resolve({ accessKeyId: 'ASIAMETRO', secretAccessKey: 's', sessionToken: 't', expiresAt: HOUR }),
   assume: (_base, roleArn, externalId) => {
     calls.push(`assume ${roleArn} ${externalId}`);
     if (refuseAssume) return Promise.reject(new AwsError('AccessDenied', 'not authorized to perform sts:AssumeRole', 'sts:AssumeRole'));

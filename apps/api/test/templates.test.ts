@@ -34,11 +34,16 @@ describe('the CloudFormation templates', () => {
     expect(at(ACCESS, 'Outputs', 'RoleArn', 'Value')).toEqual({ 'Fn::GetAtt': ['MetroAccess', 'Arn'] });
   });
 
-  test("metro-api is taken only by the Fly app's own token", () => {
-    const trust = at(IDENTITY, 'Resources', 'MetroRole', 'Properties', 'AssumeRolePolicyDocument', 'Statement', 0) as Doc;
-    expect(trust.Action).toBe('sts:AssumeRoleWithWebIdentity');
-    expect(trust.Condition).toEqual({ StringEquals: { 'oidc.fly.io/stage-labs:aud': 'sts.amazonaws.com' }, StringLike: { 'oidc.fly.io/stage-labs:sub': 'stage-labs:metro:*' } });
+  test("metro-api is taken only by the Fly app's own token or by the key user, who can do nothing else", () => {
+    const trust = at(IDENTITY, 'Resources', 'MetroRole', 'Properties', 'AssumeRolePolicyDocument', 'Statement') as Doc[];
+    expect(trust).toHaveLength(2);
+    expect(trust[0]?.Action).toBe('sts:AssumeRoleWithWebIdentity');
+    expect(trust[0]?.Condition).toEqual({ StringEquals: { 'oidc.fly.io/stage-labs:aud': 'sts.amazonaws.com' }, StringLike: { 'oidc.fly.io/stage-labs:sub': 'stage-labs:metro:*' } });
+    expect(trust[1]).toEqual({ Effect: 'Allow', Principal: { AWS: { 'Fn::GetAtt': ['RoleKeyUser', 'Arn'] } }, Action: 'sts:AssumeRole' });
     expect(at(IDENTITY, 'Resources', 'FlyProvider', 'Properties', 'Url')).toBe('https://oidc.fly.io/stage-labs');
+    expect(at(IDENTITY, 'Resources', 'RoleKeyUser', 'Properties', 'Policies', 0, 'PolicyDocument', 'Statement')).toEqual([
+      { Effect: 'Allow', Action: 'sts:AssumeRole', Resource: { 'Fn::Sub': 'arn:aws:iam::${AWS::AccountId}:role/metro-api' } },
+    ]);
   });
 
   test('the link fills in exactly the parameters the template asks for, URL-encoded', () => {

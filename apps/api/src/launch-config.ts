@@ -1,7 +1,7 @@
 import { log } from '@metro-labs/core/log';
 import type { AwsKeys } from './aws/ec2.js';
 import type { TailscaleClient } from './aws/tailscale-key.js';
-import { access, type MetroAws } from './aws/access.js';
+import { access, roleKeyInUse, type MetroAws } from './aws/access.js';
 import { ROLE_ARN_RE } from './aws/sts.js';
 
 export interface LaunchConfig extends MetroAws {
@@ -57,7 +57,7 @@ function announceIdentity(config: LaunchConfig): void {
     log.info({ role: config.role }, config.role === null ? 'aws: metro signs in with its access key' : 'aws: metro signs in to its own account with its access key until that key is unset, and to connected accounts with its role');
     return;
   }
-  log.info({ role: config.role }, 'aws: metro signs in with its role through Fly, no access key');
+  log.info({ role: config.role }, roleKeyInUse ? 'aws: metro takes its role with its role key (METRO_AWS_ROLE_KEY_ID), not through Fly' : 'aws: metro signs in with its role through Fly, no access key');
 }
 
 export function announceLaunchConfig(result: ConfigResult, env: NodeJS.ProcessEnv = process.env): void {
