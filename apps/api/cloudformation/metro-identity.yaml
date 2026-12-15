@@ -1,9 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
   Metro's own AWS identity, run once in Metro's own AWS account. api.metro.box on Fly takes
-  the role metro-api with a short-lived Fly token instead of an access key. The role manages
-  the servers in this account, may take the metro-access role of a connected account, and
-  writes the template those accounts use into a public bucket.
+  the role metro-api with a short-lived Fly token instead of an access key; off Fly it takes
+  the same role with the key of the user metro-api-key, which may do nothing else. The role
+  manages the servers in this account, may take the metro-access role of a connected account,
+  and writes the template those accounts use into a public bucket.
 Resources:
   FlyProvider:
     Type: AWS::IAM::OIDCProvider
@@ -37,11 +38,24 @@ Resources:
             Action: s3:GetObject
             Resource:
               Fn::Sub: 'arn:aws:s3:::${TemplateBucket}/metro-access-*.yaml'
+  RoleKeyUser:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: metro-api-key
+      Policies:
+        - PolicyName: take-metro-api
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: sts:AssumeRole
+                Resource:
+                  Fn::Sub: 'arn:aws:iam::${AWS::AccountId}:role/metro-api'
   MetroRole:
     Type: AWS::IAM::Role
     Properties:
       RoleName: metro-api
-      Description: Taken by api.metro.box on Fly (app metro) with a Fly token. No access key.
+      Description: Taken by api.metro.box with a Fly token, or off Fly with the key of metro-api-key.
       MaxSessionDuration: 3600
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
@@ -55,6 +69,11 @@ Resources:
                 oidc.fly.io/stage-labs:aud: sts.amazonaws.com
               StringLike:
                 oidc.fly.io/stage-labs:sub: 'stage-labs:metro:*'
+          - Effect: Allow
+            Principal:
+              AWS:
+                Fn::GetAtt: [RoleKeyUser, Arn]
+            Action: sts:AssumeRole
       Policies:
         - PolicyName: metro-api
           PolicyDocument:

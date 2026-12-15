@@ -91,7 +91,7 @@ PlanetScale Postgres, Frankfurt (eu-central-1)
 | `release_command` runs migrations | `deploy.sh` runs `db:migrate` in a one-off container first; a failure stops the deploy and the old containers keep serving |
 | Health checks and restarts | Docker health checks, `restart: always`, Caddy drops a failing container |
 | Fly secrets | One root-only env file per service on the server |
-| Fly OIDC token for AWS (`fly-oidc.ts`, `metro-identity.yaml`) | Needed only while agents remain on AWS (launch, resize, delete, CloudWatch charts, connected accounts): a temporary access key that may only take on the `metro-api` role, deleted with the last EC2 server |
+| Fly OIDC token for AWS (`fly-oidc.ts`, `metro-identity.yaml`) | Needed only while agents remain on AWS (launch, resize, delete, CloudWatch charts, connected accounts): the key of the user `metro-api-key`, which may only take the `metro-api` role, set as `METRO_AWS_ROLE_KEY_ID` and `METRO_AWS_ROLE_KEY_SECRET`; deleted with the last EC2 server |
 | `FLY_MACHINE_ID` in the gateway | The container's host name |
 | `fly logs` | `docker logs` and journald on the server |
 

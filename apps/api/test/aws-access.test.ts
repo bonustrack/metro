@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { createAccess, REFRESH_MARGIN_MS, RoleCache, type AwsAccount, type MetroAws } from '../src/aws/access.ts';
+import { createAccess, ownRoleWith, REFRESH_MARGIN_MS, roleKeyOf, RoleCache, type AwsAccount, type MetroAws } from '../src/aws/access.ts';
 import { AwsError, keysOf, type AwsCredentials } from '../src/aws/ec2.ts';
 import type { RoleKeys } from '../src/aws/sts.ts';
 
@@ -64,7 +64,7 @@ describe("Metro reaches an account through its own role and the organization's e
     const assumed: string[] = [];
     const web: string[] = [];
     const access = createAccess({
-      webIdentity: (roleArn) => {
+      ownRole: (roleArn) => {
         web.push(roleArn);
         return Promise.resolve(keys('WEB', HOUR));
       },
@@ -98,5 +98,47 @@ describe("Metro reaches an account through its own role and the organization's e
     const { metro, access, assumed } = setup();
     await expect(keysOf(access.reach(metro(null), ACCOUNT))).rejects.toMatchObject({ code: 'NoRole' });
     expect(assumed).toEqual([]);
+  });
+});
+
+describe('off Fly, Metro takes its own role with a key that may only do that', () => {
+  const KEY = { accessKeyId: 'AKIAROLEKEY', secretAccessKey: 'secret' };
+
+  test('the key is read only when both halves are set, trimmed', () => {
+    expect(roleKeyOf({ METRO_AWS_ROLE_KEY_ID: ' AKIAROLEKEY ', METRO_AWS_ROLE_KEY_SECRET: 'secret\n' })).toEqual(KEY);
+    expect(roleKeyOf({ METRO_AWS_ROLE_KEY_ID: 'AKIAROLEKEY' })).toBeNull();
+    expect(roleKeyOf({ METRO_AWS_ROLE_KEY_SECRET: 'secret' })).toBeNull();
+    expect(roleKeyOf({ METRO_AWS_ROLE_KEY_ID: ' ', METRO_AWS_ROLE_KEY_SECRET: 'secret' })).toBeNull();
+    expect(roleKeyOf({})).toBeNull();
+  });
+
+  test('without the key the role comes from Fly, with it from the key, and Fly is never asked', async () => {
+    const calls: string[] = [];
+    const deps = {
+      assume: async (base: AwsCredentials, roleArn: string, externalId: string, sessionName: string) => {
+        calls.push(`assume ${(await keysOf(base)).accessKeyId} ${roleArn} ${externalId} ${sessionName}`);
+        return keys('KEYED', HOUR);
+      },
+      fly: (roleArn: string) => {
+        calls.push(`fly ${roleArn}`);
+        return Promise.resolve(keys('FLY', HOUR));
+      },
+    };
+    expect((await ownRoleWith(null, deps)(METRO_ROLE)).accessKeyId).toBe('ASIAFLY');
+    expect((await ownRoleWith(KEY, deps)(METRO_ROLE)).accessKeyId).toBe('ASIAKEYED');
+    expect(calls).toEqual([`fly ${METRO_ROLE}`, `assume AKIAROLEKEY ${METRO_ROLE} metro-api metro-api`]);
+  });
+
+  test('a connected account is still reached through the role, which the key took first', async () => {
+    const assumed: string[] = [];
+    const assume = async (base: AwsCredentials, roleArn: string, externalId: string, sessionName: string): Promise<RoleKeys> => {
+      const { accessKeyId } = await keysOf(base);
+      assumed.push(`${accessKeyId} ${roleArn} ${externalId} ${sessionName}`);
+      return keys(accessKeyId === 'AKIAROLEKEY' ? 'ROLE' : 'CONN', HOUR);
+    };
+    const fly = (): Promise<RoleKeys> => Promise.reject(new Error('Fly is not here'));
+    const access = createAccess({ ownRole: ownRoleWith(KEY, { assume, fly }), assume, now: () => 0 });
+    expect(await keysOf(access.reach({ credentials: access.metroRole(METRO_ROLE), role: METRO_ROLE }, ACCOUNT))).toMatchObject({ accessKeyId: 'ASIACONN' });
+    expect(assumed).toEqual([`AKIAROLEKEY ${METRO_ROLE} metro-api metro-api`, `ASIAROLE ${ACCOUNT.roleArn} ${ACCOUNT.externalId} metro-conn0000001`]);
   });
 });
