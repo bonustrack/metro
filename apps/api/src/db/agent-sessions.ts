@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { fileColumns, sessionFileAt, type ChunkRow, type SessionFileRow } from '@metro-labs/connectors/db/session-reads';
 import type { Database } from './client.js';
 import { agentLedgers, agentSessions, agents, chats, sessionChunks, type SessionKind } from './schema.js';
@@ -93,6 +93,21 @@ export async function readChunks(db: Database, id: string, from: number, count: 
     .where(and(eq(sessionChunks.session, id), gte(sessionChunks.seq, from)))
     .orderBy(asc(sessionChunks.seq))
     .limit(count);
+}
+
+export interface ChunkRange {
+  id: string;
+  from: number;
+  to: number;
+}
+
+export async function readChunkRanges(db: Database, ranges: readonly ChunkRange[]): Promise<(ChunkRow & { session: string })[]> {
+  if (ranges.length === 0) return [];
+  return db
+    .select({ session: sessionChunks.session, seq: sessionChunks.seq, bytes: sessionChunks.bytes, body: sessionChunks.body })
+    .from(sessionChunks)
+    .where(or(...ranges.map((range) => and(eq(sessionChunks.session, range.id), gte(sessionChunks.seq, range.from), lt(sessionChunks.seq, range.to)))))
+    .orderBy(asc(sessionChunks.session), asc(sessionChunks.seq));
 }
 
 export async function agentSessionTotals(db: Database, agent: string): Promise<{ bytes: number; files: number }> {

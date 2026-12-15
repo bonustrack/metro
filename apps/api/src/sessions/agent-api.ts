@@ -38,6 +38,7 @@ import {
   type FileSave,
 } from './files.js';
 import { putChunks } from './chunks.js';
+import { readSessionFiles } from './read-files.js';
 import { chunkCount, sessionIdOf } from '@metro-labs/core/session-paths';
 
 const BODY_MAX = 6 * 1024 * 1024;
@@ -243,6 +244,10 @@ async function readFile(deps: AgentSessionsDeps, identity: AgentKeyRow, body: un
   return { path, size: row.size, deleted: false, chunks };
 }
 
+function readFiles(deps: AgentSessionsDeps, identity: AgentKeyRow, body: unknown): Promise<Record<string, unknown>> {
+  return readSessionFiles(deps.db(), keyOf(deps), identity, body);
+}
+
 async function saveLedger(deps: AgentSessionsDeps, identity: AgentKeyRow, body: unknown): Promise<{ kept: true }> {
   const ledger = ledgerOfBody(body);
   refuseOff(deps, identity);
@@ -260,6 +265,7 @@ const ROUTES: Record<string, (deps: AgentSessionsDeps, identity: AgentKeyRow, bo
   '/api/agents/sessions/save': saveFiles,
   '/api/agents/sessions/hashes': fileHashes,
   '/api/agents/sessions/read': readFile,
+  '/api/agents/sessions/read-files': readFiles,
   '/api/agents/sessions/ledger': saveLedger,
   '/api/agents/sessions/ledger/read': readLedger,
 };

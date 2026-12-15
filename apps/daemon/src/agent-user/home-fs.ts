@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createReadStream, createWriteStream, lstatSync, mkdirSync, renameSync, rmdirSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { createReadStream, createWriteStream, linkSync, lstatSync, mkdirSync, renameSync, rmdirSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -27,6 +27,17 @@ const WRITE = [
   'if [ -n "$3" ]; then touch -d "@$3" -- "$tmp"; fi',
   'mv -f -- "$tmp" "$1"',
   'trap - EXIT',
+].join('\n');
+
+const WRITE_NEW = [
+  'set -e',
+  'mkdir -p -- "$(dirname -- "$1")"',
+  'tmp=$(mktemp -- "$1.metro-XXXXXX")',
+  'trap \'rm -f -- "$tmp"\' EXIT',
+  'cat > "$tmp"',
+  'chmod -- "$2" "$tmp"',
+  '[ "$(wc -c < "$tmp" | tr -d " ")" = "$3" ]',
+  'ln -- "$tmp" "$1"',
 ].join('\n');
 
 const octal = (mode: number): string => mode.toString(8);
@@ -99,8 +110,8 @@ function exitOf(child: ChildProcess): Promise<Error | null> {
   });
 }
 
-async function receiveAs(user: AgentUser, path: string, source: Readable, mode: number, idleMs: number): Promise<void> {
-  const [file, argv] = asUser(user, SH, ['-c', WRITE, 'metro', path, octal(mode), '']);
+async function receiveAs(user: AgentUser, script: string, args: string[], source: Readable, idleMs: number): Promise<void> {
+  const [file, argv] = asUser(user, SH, ['-c', script, 'metro', ...args]);
   const child = spawn(file, argv, { stdio: ['pipe', 'ignore', 'pipe'], cwd: '/' });
   const ran = exitOf(child);
   const ticker = new Transform({
@@ -134,7 +145,7 @@ async function receiveAs(user: AgentUser, path: string, source: Readable, mode: 
 
 export async function receiveHomeFile(path: string, source: Readable, mode = 0o600, user = agentUser(), idleMs = RECEIVE_IDLE_MS): Promise<void> {
   if (user !== null) {
-    await receiveAs(user, path, source, mode, idleMs);
+    await receiveAs(user, WRITE, [path, octal(mode), ''], source, idleMs);
     return;
   }
   mkdirSync(dirname(path), { recursive: true });
@@ -145,6 +156,22 @@ export async function receiveHomeFile(path: string, source: Readable, mode = 0o6
   } catch (err) {
     rmSync(tmp, { force: true });
     throw err;
+  }
+}
+
+export async function receiveNewHomeFile(path: string, source: Readable, size: number, mode = 0o600, user = agentUser(), idleMs = RECEIVE_IDLE_MS): Promise<void> {
+  if (user !== null) {
+    await receiveAs(user, WRITE_NEW, [path, octal(mode), String(size)], source, idleMs);
+    return;
+  }
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = `${path}.metro-${String(process.pid)}.part`;
+  try {
+    await pipeline(source, createWriteStream(tmp, { mode }));
+    if (statSync(tmp).size !== size) throw new Error(`the file came to another size than the ${String(size)} bytes expected, so it was not kept`);
+    linkSync(tmp, path);
+  } finally {
+    rmSync(tmp, { force: true });
   }
 }
 

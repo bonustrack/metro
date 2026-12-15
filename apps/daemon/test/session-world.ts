@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { pipeline } from 'node:stream/promises';
 import { SESSION_CHUNK_BYTES as CHUNK, chunkCount } from '@metro-labs/core/session-paths';
 import { readRange } from '../src/agent-user/agent-fs.ts';
-import { cutHomeFile, replaceHomeFile } from '../src/agent-user/home-fs.ts';
+import { cutHomeFile, receiveNewHomeFile, replaceHomeFile } from '../src/agent-user/home-fs.ts';
+import type { FetchedFile, FileAsk } from '../src/sessions/fetch.ts';
 import { SessionMirror, type KnownFile, type SaveOutcome, type SentFile, type TopKind } from '../src/sessions/mirror.ts';
 import type { SessionOffsets } from '../src/sessions/offsets.ts';
 import type { StageDeps } from '../src/sessions/stage.ts';
@@ -47,6 +47,7 @@ export class Metro {
   saves: SentFile[][] = [];
   failNext = false;
   corrupt: { path: string; seq: number } | null = null;
+  fetches = 0;
 
   hold(path: string, bytes: Buffer, compactAt: number | null = null, kind = 'main'): void {
     const chunks = new Map(Array.from({ length: chunkCount(bytes.length) }, (_, seq): [number, Buffer] => [seq, Buffer.from(bytes.subarray(seq * CHUNK, (seq + 1) * CHUNK))]));
@@ -82,15 +83,37 @@ export class Metro {
     });
   }
 
-  chunksFrom(path: string, from: number): { seq: number; data: Buffer }[] {
-    const f = this.files.get(path);
-    if (f === undefined) return [];
-    return Array.from({ length: Math.max(0, Math.min(16, chunkCount(f.size) - from)) }, (_, i) => {
-      const seq = from + i;
-      const data = Buffer.from(f.chunks.get(seq) ?? Buffer.alloc(0));
+  readFiles(asks: FileAsk[], budget = 5 * 1024 * 1024): FetchedFile[] {
+    this.fetches += 1;
+    const out: FetchedFile[] = [];
+    const left = { bytes: budget, taken: 0 };
+    for (const ask of asks) {
+      const f = this.files.get(ask.path);
+      if (f === undefined || this.deleted.has(ask.path)) {
+        out.push({ path: ask.path, gone: true, chunks: [] });
+        continue;
+      }
+      const { chunks, cut } = this.slice(ask.path, f, ask.from, left);
+      out.push({ path: ask.path, gone: false, chunks });
+      if (cut) break;
+    }
+    return out;
+  }
+
+  private slice(path: string, f: Kept, from: number, left: { bytes: number; taken: number }): { chunks: { seq: number; data: Buffer }[]; cut: boolean } {
+    const chunks: { seq: number; data: Buffer }[] = [];
+    for (let seq = from; seq < chunkCount(f.size); seq += 1) {
+      const size = Math.min(CHUNK, f.size - seq * CHUNK);
+      if (size > left.bytes && left.taken > 0) return { chunks, cut: true };
+      left.bytes -= size;
+      left.taken += 1;
+      const kept = f.chunks.get(seq);
+      if (kept === undefined) continue;
+      const data = Buffer.from(kept);
       if (this.corrupt?.path === path && this.corrupt.seq === seq) data[0] = (data[0] ?? 0) ^ 0xff;
-      return { seq, data };
-    });
+      chunks.push({ seq, data });
+    }
+    return { chunks, cut: false };
   }
 
   bytesOf(path: string): Buffer {
@@ -147,20 +170,11 @@ export function diskStage(dir: string, metro: Metro, offsets: SessionOffsets, no
     offsets,
     ledgerPath: () => join(dir, '.metro', 'agent-session.json'),
     files: (session) => Promise.resolve(metro.known([...metro.files.keys()].filter((p) => p.startsWith(session)))),
-    chunks: (path, from) => Promise.resolve(metro.chunksFrom(path, from)),
+    fetch: (asks) => Promise.resolve(metro.readFiles(asks)),
     ledger: () => Promise.resolve(null),
     exists: (path) => existsSync(path),
     readText: (path) => readFileSync(path, 'utf8'),
-    writeFile: async (path, source) => {
-      mkdirSync(dirname(path), { recursive: true });
-      const tmp = `${path}.metro-test`;
-      try {
-        await pipeline(source, createWriteStream(tmp));
-        writeFileSync(path, readFileSync(tmp));
-      } finally {
-        rmSync(tmp, { force: true });
-      }
-    },
+    writeFile: (path, source, size) => receiveNewHomeFile(path, source, size, 0o600, null),
     writeText: (path, text) => {
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, text);

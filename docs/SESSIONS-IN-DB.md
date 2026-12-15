@@ -390,6 +390,31 @@ starts, which checks every byte again. Nothing is cut while the agent works: the
 the next compaction moves the boundary. The runner is not changed: Claude Code resumes from the file
 like after any restart.
 
+### Many files a request (2026-12-16)
+
+Measured on Emma (beta.376, 2026-12-15): a metro.box chat's files leave the box after 10 quiet
+minutes (`QUIET_MS` in `prune.ts`), and the next message fetched them all before the reply started,
+one `read` request per file (one per 4 MiB of a larger one): 759 files (1 GB) for one chat, and 713
+files pruned at 19:57 and fetched again from 20:09, which spent the agent key's signed requests (600
+per 5 minutes, shared with mcp.metro.box) and held the agent for 3 minutes.
+
+- **api.metro.box answers many files at once** (`POST /api/agents/sessions/read-files`,
+  `docs/rules/HTTP-API.md`): up to 256 files in the order asked, whole small files and chunks of
+  several files, until 5 MiB of chunks; only the last file can stop short, and the box asks again
+  from there.
+- **The box fetches through it** (`sessions/fetch.ts`, `ChunkFetch`): it asks for the file it
+  writes next and every file after it, keeps what came for the later files (one answer at most in
+  memory) and streams a file larger than an answer over several requests. Every chunk is still
+  checked against the SHA-256 from `hashes`. An api without the route (a 404, 400 or 405) is read one
+  file a request with `read` for the rest of that fetch.
+- **A file is kept only whole, and never over another one** (`receiveNewHomeFile`): the temporary
+  file is linked into place only when its size is the size expected, and `ln` refuses a name already
+  taken. Before, a fetch that broke off half way (a chunk missing or not matching its hash) ended the
+  agent's `cat` all the same, and its `mv -f` put the cut file in place.
+- Requests for the 759 files of 1 GB: before, one a file and one more per 4 MiB of a larger file, so
+  at least 759 and about 1,000; now about 205 (1 GB at 5 MiB an answer), and only 3 when the files
+  are small (256 files a request).
+
 ## Open points
 
 - **Postgres size**: about 0.4 to 1.2 GB of files per agent today, 5 to 10 times less once

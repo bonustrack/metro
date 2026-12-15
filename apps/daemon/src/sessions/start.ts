@@ -1,11 +1,11 @@
 import { join } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
 import { createReadStream, existsSync, listTree, readFileSync, readRange, statSync } from '../agent-user/agent-fs.js';
-import { cutHomeFile, receiveHomeFile, removeEmptyHomeDirs, removeHome, removeHomeFiles, replaceHomeFile, writeHomeText } from '../agent-user/home-fs.js';
+import { cutHomeFile, receiveNewHomeFile, removeEmptyHomeDirs, removeHome, removeHomeFiles, replaceHomeFile, writeHomeText } from '../agent-user/home-fs.js';
 import type { AgentKey } from '../connectors/agent-key.js';
 import { agentKeyMissing, MetroApiRefusal, type MetroApi } from '../connectors/metro-api.js';
 import { promptTitle } from '@metro-labs/core/transcript';
-import { fileChunks, knownFiles, readLedger, saveFiles, saveLedger, sessionFiles } from './client.js';
+import { fileReader, knownFiles, readLedger, saveFiles, saveLedger, sessionFiles } from './client.js';
 import type { StageDeps } from './stage.js';
 import { prune, type PruneDeps } from './prune.js';
 import { LedgerWatch } from './ledger.js';
@@ -199,11 +199,11 @@ export function stageDeps(deps: Pick<SessionSavingDeps, 'offsets' | 'key' | 'api
     offsets: deps.offsets,
     ledgerPath: deps.ledgerPath,
     files: (session) => sessionFiles(deps.api, key(), session),
-    chunks: (path, from) => fileChunks(deps.api, key(), path, from),
+    fetch: fileReader(deps.api, key),
     ledger: () => readLedger(deps.api, key()),
     exists: (path) => existsSync(path),
     readText: (path) => readFileSync(path, 'utf8'),
-    writeFile: (path, source) => receiveHomeFile(path, source, 0o600),
+    writeFile: (path, source, size) => receiveNewHomeFile(path, source, size),
     writeText: (path, text) => {
       writeHomeText(path, text, 0o600);
     },
