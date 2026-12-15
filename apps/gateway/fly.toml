@@ -9,7 +9,7 @@
 # cut with a 524 (docs/GATEWAY-SERVER.md).
 
 app = "metro-gateway"
-primary_region = "iad"
+primary_region = "fra"
 kill_signal = "SIGTERM"
 kill_timeout = "30s"
 

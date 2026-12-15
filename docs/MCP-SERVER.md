@@ -432,7 +432,7 @@ to the agent's box through `POST /v1/inbox`. The whole design is in `docs/CONNEC
 
 ## Deploy
 
-- Fly app `metro-mcp`, region `iad`, two machines, `mcp.metro.box`.
+- Fly app `metro-mcp`, region `fra` (`iad` until 2026-12-15, moved with the database), two machines, `mcp.metro.box`.
 - Secrets: `DATABASE_URL`, `METRO_CONNECTORS_KEY` (the same values as api.metro.box), and
   nothing for phone notifications (`docs/PHONE-NOTIFICATIONS.md`).
 - Deployed by `.github/workflows/mcp.yml` on pushes to `main` that touch `apps/mcp/**`,

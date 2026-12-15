@@ -1,5 +1,23 @@
 # Moving the database to PlanetScale Frankfurt (runbook, 2026-12-15)
 
+**Done on 2026-12-15 at 17:54 UTC.** The database is `metro` (PlanetScale, `eu-central-1`, PS-10);
+the old one was renamed `metro-us` and left read-only. What differed from the plan below:
+
+- The replication role was made in PlanetScale's console (a user-defined role with `postgres` and
+  `REPLICATION`), since a role made by Connect cannot create roles. The subscription made its own
+  slot (`failover = true`), and the publication lists the 54 tables by name.
+- The subscription connects with `sslmode=verify-full sslrootcert=system`. postgres.js (`db:migrate`
+  and the apps) refuses `sslrootcert` in a URL (`42704 unrecognized configuration parameter`), so
+  the apps' address carries `sslmode=verify-full` only.
+- The first copy filled the new database's 10 GB disk and Postgres restarted; storage autoscaling
+  grew it to 150 GB. Pausing (`DISABLE`, end the table sync worker, `VACUUM`) and resuming worked.
+- The switch made the old database read-only with `ALTER ROLE <table owner> SET
+  default_transaction_read_only = on` (the replication role, through `SET ROLE`), ended the apps'
+  sessions, waited for the last change, compared the row counts of 52 tables (the two largest
+  skipped), set the sequences 1,000 past the old values, dropped the subscription and gave the
+  three apps the new address: about one minute without saves. mcp and gateway then moved to `fra`
+  with `fly scale count 2 --region fra` and `fly scale count 0 --region iad`.
+
 Metro's Postgres is on PlanetScale in AWS us-east-1, and since 2026-12-14 api.metro.box runs in
 Frankfurt, so every query crosses the Atlantic (about 90 ms; Emma's session saves went from about
 1 s to 7 to 9 s). Less decided on 2026-12-15 to move the database to PlanetScale's Frankfurt

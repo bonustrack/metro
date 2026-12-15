@@ -7,7 +7,7 @@
 # no migration (they run from apps/api's release_command only), so there is no release_command.
 
 app = "metro-mcp"
-primary_region = "iad"
+primary_region = "fra"
 
 [build]
   dockerfile = "Dockerfile"
