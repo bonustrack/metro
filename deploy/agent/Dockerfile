@@ -19,7 +19,8 @@ RUN apt-get update \
 RUN useradd --system --create-home --home-dir /var/lib/metro --shell /usr/sbin/nologin --groups systemd-journal metro \
     && chmod 711 /var/lib/metro \
     && useradd --create-home --shell /bin/bash agent \
-    && printf 'FLAGS="--tun=userspace-networking"\n' > /etc/default/tailscaled
+    && grep -q '^FLAGS=' /etc/default/tailscaled \
+    && sed -i 's/^FLAGS=.*/FLAGS="--tun=userspace-networking"/' /etc/default/tailscaled
 
 COPY metro-firstboot.sh /usr/local/sbin/metro-firstboot
 COPY metro-firstboot.service /etc/systemd/system/metro-firstboot.service

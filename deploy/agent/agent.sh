@@ -34,6 +34,10 @@ fi
 node=${3:-}; memory=${4:-}
 [[ $node =~ ^metro-[a-z0-9-]{1,40}$ ]] || { echo "agent: the node name looks like metro-abc123" >&2; exit 2; }
 [[ $memory =~ ^[0-9]+[mg]$ ]] || { echo "agent: the memory looks like 3g or 512m" >&2; exit 2; }
+if [ "$(docker inspect -f '{{.State.Running}}' "agent-$name" 2>/dev/null)" = true ]; then
+  echo "agent: agent-$name is running; stop it first (docker stop -t 60 agent-$name), then start it again" >&2
+  exit 1
+fi
 
 fresh=no
 [ -d "$home" ] || fresh=yes
@@ -43,7 +47,7 @@ seed units /etc/systemd/system
 seed cron /var/spool/cron
 [ "$fresh" = no ] || own
 
-docker rm -f "agent-$name" >/dev/null 2>&1 || true
+docker rm "agent-$name" >/dev/null 2>&1 || true
 docker run -d \
   --name "agent-$name" \
   --hostname "$node" \

@@ -115,6 +115,9 @@ they are. The rest needed these choices:
   a limit set inside, like the Claude session's `MemoryMax`, is recorded but not enforced. So when
   an agent runs out of memory, its whole sandbox restarts, not only Claude's session.
 - **About 75 MB** of memory for an idle sandbox running systemd.
+- **To check on the server**: the local test gave systemd a writable `/sys/fs/cgroup`, while Docker
+  mounts it read-only for a container that is not privileged. Step 3 checks that systemd starts in
+  `agent.sh`'s container before anything else.
 
 One image, built from what `apps/api/src/aws/user-data.ts` installs on an EC2 server today (Node
 22, Bun, Tailscale, tmux, cron, sudo, git, Python, ffmpeg, the users `metro` and `agent`), plus
