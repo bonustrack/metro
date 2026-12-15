@@ -51,7 +51,9 @@ process and what an EC2 server gets from `apps/api/src/aws/user-data.ts`. `deplo
 runs one as root on the server: `agent.sh start <name> <node name> <memory>` makes
 `/srv/agents/<name>/{metro,agent,tailscale,cron,units}`, mounted at `/var/lib/metro`,
 `/home/agent`, `/var/lib/tailscale`, `/var/spool/cron` and `/etc/systemd/system`, and starts the
-container `agent-<name>` in gVisor with that memory cap. At boot, `metro-firstboot` runs
+container `agent-<name>` in gVisor with that memory cap; it refuses while that container runs, so a
+live agent is never recreated by mistake (`docker stop -t 60 agent-<name>` first, which also takes
+a newer image). At boot, `metro-firstboot` runs
 `metro service install` when the service or the root side is missing (a first start, or a
 container made again from a newer image).
 
