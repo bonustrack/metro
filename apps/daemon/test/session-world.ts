@@ -7,7 +7,7 @@ import { cutHomeFile, receiveNewHomeFile, replaceHomeFile } from '../src/agent-u
 import type { FetchedFile, FileAsk } from '../src/sessions/fetch.ts';
 import { SessionMirror, type KnownFile, type SaveOutcome, type SentFile, type TopKind } from '../src/sessions/mirror.ts';
 import type { SessionOffsets } from '../src/sessions/offsets.ts';
-import type { StageDeps } from '../src/sessions/stage.ts';
+import { fetchWanted, type StageDeps } from '../src/sessions/stage.ts';
 import { listProject } from '../src/sessions/start.ts';
 
 export const sha = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
@@ -167,8 +167,13 @@ export async function settle(mirror: SessionMirror): Promise<number> {
   return ticks;
 }
 
-export function diskStage(dir: string, metro: Metro, offsets: SessionOffsets, now = () => Date.now()): StageDeps {
-  return {
+export interface DiskStage extends StageDeps {
+  settled: () => Promise<void>;
+}
+
+export function diskStage(dir: string, metro: Metro, offsets: SessionOffsets, now = () => Date.now()): DiskStage {
+  const runs: Promise<unknown>[] = [];
+  const deps: DiskStage = {
     root: () => join(dir, 'project'),
     offsets,
     ledgerPath: () => join(dir, '.metro', 'agent-session.json'),
@@ -193,5 +198,15 @@ export function diskStage(dir: string, metro: Metro, offsets: SessionOffsets, no
       rmSync(temp, { force: true });
     },
     now,
+    later: (_session, wanted) => {
+      const run = fetchWanted(deps, wanted);
+      run.catch(() => undefined);
+      runs.push(run);
+    },
+    wait: () => Promise.resolve(),
+    settled: async () => {
+      await Promise.all(runs);
+    },
   };
+  return deps;
 }

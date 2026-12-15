@@ -9,10 +9,13 @@ import { SESSION_CHUNK_BYTES as CHUNK } from '@metro-labs/core/session-paths';
 import { setKeyMap } from '../src/agents/keys.ts';
 import { newAgentKey } from '../src/connectors/agent-key.ts';
 import { handleSessionsEndpoint, SESSIONS_STAGE } from '../src/mcp/sessions-endpoint.ts';
+import { ApiError } from '@metro-labs/http/api-error';
+import { MetroApiRefusal } from '../src/connectors/metro-api.ts';
 import { fileReader } from '../src/sessions/client.ts';
 import { SessionOffsets } from '../src/sessions/offsets.ts';
-import { stageMain, stageSession, type StageDeps } from '../src/sessions/stage.ts';
-import { diskStage, Metro } from './session-world.ts';
+import type { Need } from '../src/sessions/backfill.ts';
+import { fetchWanted, stageMain, stageSession, type StageDeps } from '../src/sessions/stage.ts';
+import { diskStage, Metro, type DiskStage } from './session-world.ts';
 
 const S = 'b1f0c2d4-1111-4222-8333-444455556666';
 const KEY = `mk_${'s'.repeat(43)}`;
@@ -21,7 +24,7 @@ let dir: string;
 let metro: Metro;
 let ledger: Record<string, unknown> | null;
 
-function deps(): StageDeps {
+function deps(): DiskStage {
   return { ...diskStage(dir, metro, new SessionOffsets(() => join(dir, 'session-offsets.json'))), ledger: () => Promise.resolve(ledger) };
 }
 
@@ -38,15 +41,17 @@ afterEach(() => {
 });
 
 describe('fetching a session from Metro before it runs', () => {
-  test('a missing session and its workers are written byte for byte, after every chunk matched its hash', async () => {
+  test('only the transcript is written before the run; its workers follow, each byte for byte after every chunk matched its hash', async () => {
     const main = randomBytes(3 * CHUNK + 17);
     const worker = randomBytes(100);
     metro.hold(`${S}.jsonl`, main);
     metro.hold(`${S}/subagents/agent-a1.jsonl`, worker);
     metro.hold(`${S}/tool-results/gone.txt`, Buffer.from('x'));
     metro.deleted.add(`${S}/tool-results/gone.txt`);
-    expect(await stageSession(deps(), S)).toEqual({ files: 2, bytes: main.length + worker.length, incomplete: 0 });
+    const staging = deps();
+    expect(await stageSession(staging, S)).toEqual({ files: 1, bytes: main.length, incomplete: 0, later: 1 });
     expect(readFileSync(local(`${S}.jsonl`)).equals(main)).toBe(true);
+    await staging.settled();
     expect(readFileSync(local(`${S}/subagents/agent-a1.jsonl`)).equals(worker)).toBe(true);
     expect(existsSync(local(`${S}/tool-results/gone.txt`))).toBe(false);
   });
@@ -55,7 +60,7 @@ describe('fetching a session from Metro before it runs', () => {
     mkdirSync(join(dir, 'project'), { recursive: true });
     writeFileSync(local(`${S}.jsonl`), 'newer on the box');
     metro.hold(`${S}.jsonl`, Buffer.from('older in Metro'));
-    expect(await stageSession(deps(), S)).toEqual({ files: 0, bytes: 0, incomplete: 0 });
+    expect(await stageSession(deps(), S)).toEqual({ files: 0, bytes: 0, incomplete: 0, later: 0 });
     expect(readFileSync(local(`${S}.jsonl`), 'utf8')).toBe('newer on the box');
   });
 
@@ -64,7 +69,9 @@ describe('fetching a session from Metro before it runs', () => {
     metro.files.get(`${S}.jsonl`)?.chunks.delete(1);
     metro.hold(`${S}/subagents/agent-a1.jsonl`, randomBytes(2 * CHUNK));
     metro.corrupt = { path: `${S}/subagents/agent-a1.jsonl`, seq: 1 };
-    expect(await stageSession(deps(), S)).toEqual({ files: 0, bytes: 0, incomplete: 2 });
+    const staging = deps();
+    expect(await stageSession(staging, S)).toEqual({ files: 0, bytes: 0, incomplete: 1, later: 1 });
+    await staging.settled();
     expect(existsSync(local(`${S}.jsonl`))).toBe(false);
     expect(existsSync(local(`${S}/subagents/agent-a1.jsonl`))).toBe(false);
     expect(readdirSync(join(dir, 'project', S, 'subagents')).filter((n) => n.includes('.metro-'))).toEqual([]);
@@ -82,37 +89,52 @@ describe('fetching a session from Metro before it runs', () => {
   });
 
   test('no state anywhere starts fresh with nothing fetched', async () => {
-    expect(await stageMain(deps())).toEqual({ files: 0, bytes: 0, incomplete: 0 });
+    expect(await stageMain(deps())).toEqual({ files: 0, bytes: 0, incomplete: 0, later: 0 });
+  });
+
+  test('the files left for later go metadata first, then worker transcripts, then tool results', async () => {
+    metro.hold(`${S}.jsonl`, randomBytes(10));
+    metro.hold(`${S}/tool-results/r1.txt`, randomBytes(10));
+    metro.hold(`${S}/subagents/agent-a1.jsonl`, randomBytes(10));
+    metro.hold(`${S}/subagents/agent-a1.meta.json`, randomBytes(10));
+    const left: string[][] = [];
+    await stageSession({ ...deps(), later: (_session, wanted) => { left.push(wanted.map((want) => want.file.path)); } }, S);
+    expect(left).toEqual([[`${S}/subagents/agent-a1.meta.json`, `${S}/subagents/agent-a1.jsonl`, `${S}/tool-results/r1.txt`]]);
   });
 });
 
-describe('many files a request', () => {
-  test('hundreds of small files come in a couple of requests, not one each', async () => {
-    const files = Array.from({ length: 700 }, (_, i) => [`${S}/tool-results/r${String(i)}.txt`, randomBytes(500 + i)] as const);
-    metro.hold(`${S}.jsonl`, randomBytes(3 * CHUNK));
-    for (const [path, bytes] of files) metro.hold(path, bytes);
-    expect(await stageSession(deps(), S)).toMatchObject({ files: 701, incomplete: 0 });
-    expect(metro.fetches).toBe(3);
-    for (const [path, bytes] of files) expect(readFileSync(local(path)).equals(bytes)).toBe(true);
+describe('Metro busy before a run', () => {
+  const busy = (status: number): Error => new MetroApiRefusal('busy', status, null);
+
+  test('a 429, a 5xx or no answer is tried again with a growing pause, and the run gets its transcript', async () => {
+    const bytes = randomBytes(40);
+    metro.hold(`${S}.jsonl`, bytes);
+    const failures = [busy(429), new ApiError('api.metro.box is unavailable', 503), busy(502)];
+    const pauses: number[] = [];
+    const staging = deps();
+    const flaky: StageDeps = {
+      ...staging,
+      fetch: (asks) => {
+        const failure = failures.shift();
+        return failure === undefined ? staging.fetch(asks) : Promise.reject(failure);
+      },
+      wait: (ms) => { pauses.push(ms); return Promise.resolve(); },
+    };
+    expect(await stageSession(flaky, S)).toMatchObject({ files: 1 });
+    expect(pauses).toEqual([2_000, 4_000, 8_000]);
+    expect(readFileSync(local(`${S}.jsonl`)).equals(bytes)).toBe(true);
   });
 
-  test('a file larger than one answer streams over several requests, and the small files after it ride along', async () => {
-    const big = randomBytes(12 * 1024 * 1024 + 9);
-    metro.hold(`${S}.jsonl`, big);
-    metro.hold(`${S}/subagents/agent-a1.meta.json`, Buffer.from('{"agentType":"worker"}'));
-    metro.hold(`${S}/subagents/agent-a1.jsonl`, randomBytes(2 * CHUNK));
-    expect(await stageSession(deps(), S)).toMatchObject({ files: 3, incomplete: 0 });
-    expect(metro.fetches).toBe(3);
-    expect(readFileSync(local(`${S}.jsonl`)).equals(big)).toBe(true);
-  });
-
-  test('a missing chunk in one file makes only that file incomplete; the files around it are written', async () => {
-    metro.hold(`${S}/tool-results/a.txt`, randomBytes(10));
-    metro.hold(`${S}/tool-results/b.txt`, randomBytes(2 * CHUNK));
-    metro.hold(`${S}/tool-results/c.txt`, randomBytes(10));
-    metro.corrupt = { path: `${S}/tool-results/b.txt`, seq: 1 };
-    expect(await stageSession(deps(), S)).toEqual({ files: 2, bytes: 20, incomplete: 1 });
-    expect([existsSync(local(`${S}/tool-results/a.txt`)), existsSync(local(`${S}/tool-results/b.txt`)), existsSync(local(`${S}/tool-results/c.txt`))]).toEqual([true, false, true]);
+  test('a refusal is not tried again, and no time left ends the tries', async () => {
+    metro.hold(`${S}.jsonl`, randomBytes(40));
+    let asked = 0;
+    const refused: StageDeps = { ...deps(), files: () => { asked += 1; return Promise.reject(busy(403)); } };
+    await expect(stageSession(refused, S)).rejects.toThrow('busy');
+    expect(asked).toBe(1);
+    let clock = 0;
+    const late: StageDeps = { ...deps(), now: () => (clock += 3 * 60_000), files: () => { asked += 1; return Promise.reject(busy(503)); } };
+    await expect(stageSession(late, S)).rejects.toThrow('busy');
+    expect(asked).toBeLessThan(6);
   });
 });
 
@@ -124,7 +146,8 @@ describe('a file the budget had no room for', () => {
       metro.listsEmpty = listsEmpty;
       metro.hold(`${S}/tool-results/a.txt`, first);
       metro.hold(`${S}/tool-results/b.txt`, second);
-      expect(await stageSession(deps(), S)).toEqual({ files: 2, bytes: first.length + second.length, incomplete: 0 });
+      const wanted = metro.known([`${S}/tool-results/a.txt`, `${S}/tool-results/b.txt`]).map((file) => ({ file, from: 0, main: false }));
+      expect(await fetchWanted(deps(), wanted)).toEqual({ files: 2, bytes: first.length + second.length, incomplete: 0, later: 0 });
       expect(metro.fetches).toBe(2);
       expect(readFileSync(local(`${S}/tool-results/a.txt`)).equals(first)).toBe(true);
       expect(readFileSync(local(`${S}/tool-results/b.txt`)).equals(second)).toBe(true);
@@ -176,12 +199,18 @@ describe('the endpoint a runner calls', () => {
   let server: Server;
   let url = '';
   const asked: string[] = [];
+  const needs: unknown[] = [];
 
   beforeEach(async () => {
     setKeyMap([{ key: KEY, agentId: 'agent000001' }]);
     asked.length = 0;
+    needs.length = 0;
     server = createServer((req, res) => {
-      const routes = { main: () => { asked.push('main'); return Promise.resolve({ files: 0, bytes: 0, incomplete: 0 }); }, session: (id: string) => { asked.push(id); return Promise.resolve({ files: 1, bytes: 5, incomplete: 0 }); } };
+      const routes = {
+        main: () => { asked.push('main'); return Promise.resolve({ files: 0, bytes: 0, incomplete: 0, later: 0 }); },
+        session: (id: string) => { asked.push(id); return Promise.resolve({ files: 1, bytes: 5, incomplete: 0, later: 2 }); },
+        need: (id: string, need: Need) => { needs.push([id, need]); return Promise.resolve(true); },
+      };
       if (!handleSessionsEndpoint(req, res, routes)) res.writeHead(404).end();
     });
     await new Promise<void>((resolve) => server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve));
@@ -199,9 +228,21 @@ describe('the endpoint a runner calls', () => {
     expect((await fetch(url, { headers: { authorization: `Bearer ${KEY}` } })).status).toBe(405);
     expect((await post({ session: '../etc' })).status).toBe(400);
     expect((await post({})).status).toBe(400);
-    expect(await (await post({ session: S })).json()).toEqual({ files: 1, bytes: 5, incomplete: 0 });
+    expect(await (await post({ session: S })).json()).toEqual({ files: 1, bytes: 5, incomplete: 0, later: 2 });
     expect((await post({ main: true })).status).toBe(200);
     expect(asked).toEqual([S, 'main']);
+  });
+
+  test('a file a tool needs is asked by its session: one worker by its id, or one file of that session', async () => {
+    expect(await (await post({ session: S, worker: 'a1b2' })).json()).toEqual({ ready: true });
+    expect(await (await post({ session: S, path: `${S}/tool-results/r1.txt` })).json()).toEqual({ ready: true });
+    expect((await post({ session: S, worker: 'Ada Lovelace' })).status).toBe(400);
+    expect((await post({ session: S, worker: 7 })).status).toBe(400);
+    expect((await post({ session: S, path: `other-session-0001/tool-results/r1.txt` })).status).toBe(400);
+    expect((await post({ session: S, path: `${S}.jsonl` })).status).toBe(400);
+    expect((await post({ session: S, path: '../../etc/passwd' })).status).toBe(400);
+    expect(needs).toEqual([[S, { worker: 'a1b2' }], [S, { path: `${S}/tool-results/r1.txt` }]]);
+    expect(asked).toEqual([]);
   });
 
   test('a request that came through the public address is refused like a wrong key', async () => {
