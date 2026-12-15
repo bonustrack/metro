@@ -1,5 +1,9 @@
 # Metro history
 
+## 2026-12-15: one row lock held the database at 100% CPU
+
+PlanetScale's dashboard for `bonustrack/metro` (plan PS-5, AWS us-east-1, Postgres 18.7, 38 GiB) showed CPU at 100% and memory at 106%, and one query took 97.67% of the database's time over 24 hours: `select id from agent_nonce_guard ... for update`, run 80,213 times. Every signed agent request, on the api and on mcp.metro.box, locked that single row and kept it across about eight queries (delete the expired nonces, look for a replay, three counts, insert, commit). Since api.metro.box moved to Frankfurt on 2026-12-14, each of those queries crossed the Atlantic, so one request held the lock for about 0.7 s and every agent's requests queued behind it: Emma's session saves took 7 to 9 s. Now a request locks only its own agent key and does the rest in one statement (`docs/rules/HTTP-API.md`); a replay and the per-key budget stay exact, the per-organization and total budgets became approximate. The database move to Frankfurt (`docs/DATABASE-FRANKFURT.md`) still follows.
+
 ## 2026-12-14: api.metro.box froze, then moved to a bigger machine in Frankfurt
 
 From 08:04 UTC, api.metro.box (one shared-cpu-1x machine, 1 GB, `iad`) stopped answering for minutes at a time, even `/health`, which touches no database, while every agent updated to beta.375 and reloaded its sessions from Metro on top of Emma's 25 GB catch-up upload. It was scaled by hand to performance-1x with 2 GB (health back to about 0.4 s), then, at Less's request, moved to Frankfurt (`fra`) by cloning the machine and removing the `iad` one. Postgres stays in PlanetScale us-east for now (Less: "We keep planetscale for now in current region"), so every database call crosses the Atlantic (about 90 ms); mcp.metro.box and gateway.metro.box stay in `iad`.
