@@ -15,7 +15,7 @@ import { chatOptions, kept } from './chat-turn.js';
 import { SessionTimers, type SessionTiming } from './chat-timers.js';
 import { WorkBook, type WorkerEnd } from './chat-work.js';
 import type { RunnerConfig } from './config.js';
-import { stageChat } from './stage.js';
+import { stageChat, type Staged } from './stage.js';
 import { sessionMemory } from './memory.js';
 import { allowedOnly, type OpenSession } from './runner.js';
 import { startedCommand } from './session-watch.js';
@@ -24,6 +24,7 @@ import { chatServer, type SharedFile } from './share-file.js';
 
 const NUDGE = "Metro: your last turn ended without an answer to the person's chat message above. Answer them now, here.";
 const ENDED_EARLY = 'The agent stopped before it finished this reply.';
+const NO_SESSION = "Metro could not give back this chat's earlier messages right now, so this message was not answered. Send it again in a moment.";
 const DENIED = 'The person in this chat did not approve this.';
 const APPROVAL_WAIT_MS = 30 * 60_000;
 
@@ -64,7 +65,7 @@ export class ChatSession {
   private headers: ChatHeaders | null = null;
   private load: SkillLoader = () => Promise.resolve(null);
 
-  constructor(private readonly out: (line: SessionLine) => void, private readonly open: OpenSession = query, timing?: Partial<SessionTiming>, private readonly loader?: SkillLoader, private readonly memory: (cfg: RunnerConfig) => Promise<string> = sessionMemory, private readonly stage: (cfg: RunnerConfig, resume: string | null) => Promise<void> = stageChat) {
+  constructor(private readonly out: (line: SessionLine) => void, private readonly open: OpenSession = query, timing?: Partial<SessionTiming>, private readonly loader?: SkillLoader, private readonly memory: (cfg: RunnerConfig) => Promise<string> = sessionMemory, private readonly stage: (cfg: RunnerConfig, resume: string | null) => Promise<Staged> = stageChat) {
     this.book = new WorkBook(() => { this.workersChanged(); });
     this.askers = new ChatAskers(() => (this.claimed ?? this.asking)?.owners ?? [], (line) => { this.out(line); });
     this.timers = new SessionTimers(timing, { quiet: () => { this.quietCheck(); }, overtime: (task, note) => { this.overtime(task, note); } });
@@ -76,12 +77,18 @@ export class ChatSession {
     this.asking = first;
     this.headers = new ChatHeaders(process.env.ANTHROPIC_CUSTOM_HEADERS, request);
     this.load = this.loader ?? skillLoader(cfg.mcpUrl, cfg.key);
-    const [memory] = await Promise.all([this.memory(cfg), this.stage(cfg, request.resume)]);
+    const [memory, staged] = await Promise.all([this.memory(cfg), this.stage(cfg, request.resume)]);
     if (this.closed || first.stopping) {
       this.shutdown(ENDED_EARLY);
       return;
     }
-    const options = chatOptions(cfg, kept(cfg.claudeDir, cfg.cwd, request.resume), this.canUseTool, this.headers.env(process.env), chatServer(this.share, homedir(), (title) => { this.out({ t: 'title', title }); }), live, live ? this.askers : null, memory);
+    const resume = kept(cfg.claudeDir, cfg.cwd, request.resume);
+    if (request.resume !== null && resume === null && staged === 'failed') {
+      log.warn({}, "chat: Metro could not give back the chat's session, so the message was refused rather than answered in a fresh session");
+      this.shutdown(NO_SESSION);
+      return;
+    }
+    const options = chatOptions(cfg, resume, this.canUseTool, this.headers.env(process.env), chatServer(this.share, homedir(), (title) => { this.out({ t: 'title', title }); }), live, live ? this.askers : null, memory);
     const session = this.open({ prompt: this.input, options });
     this.session = session;
     session.applyFlagSettings(allowedOnly(cfg.model)).catch((err: unknown) => {
