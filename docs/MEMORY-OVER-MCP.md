@@ -17,7 +17,7 @@ repo); the main ones are under Sources.
 - **Reads are never counted, and they need a copy on disk.** Workers read
   `/var/lib/metro/memory/notes` with `Read`, `Grep` and `Glob`, kept current by
   `agent-memory/copy.ts`, a manifest, a staging folder and a sync every minute, each a signed
-  request (`MemoryApi` spaces them by a second: they share the 600 signed requests per 5 minutes).
+  request (`MemoryApi` spaces them by a second: they share the 3,000 signed requests per 5 minutes).
 - **Four tools in a shape no model was trained on** (`memory_write`, `memory_edit`, `memory_delete`,
   `memory_move`), while Claude models know Anthropic's memory tool: `view`, `create`, `str_replace`,
   `insert`, `delete` and `rename` over `/memories` (research).
@@ -264,7 +264,7 @@ Also in that release:
   repeated while the old path is found. Still no Bash and no other metro tool.
 
 **What does not change**: the MCP token and the agent key (memory calls use the token the daemon
-already holds, so they stop spending the 600 signed requests per 5 minutes, and with the copy gone
+already holds, so they stop spending the 3,000 signed requests per 5 minutes, and with the copy gone
 its signed sync every minute stops too); `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and
 `autoMemoryEnabled: false`; the routine's cron block and times, with no Bash and no other metro
 tool; `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH`;
@@ -393,7 +393,7 @@ become one collection named after it.
   note over 100 kB (Managed Agents' cap) or `MEMORY.md` over 200 lines or 25,000 characters works
   and says to split or shorten it. A 4 MiB JSON-RPC body holds a 1 MiB note unless it is mostly
   escaped characters.
-- **Rate limits**: the 600 signed requests per 5 minutes cover signed agent requests only, and
+- **Rate limits**: the 3,000 signed requests per 5 minutes cover signed agent requests only, and
   mcp.metro.box limits nothing on bearer calls. New, per agent and machine (so twice that at most
   with two machines): 120 writes and 600 reads a minute to start, then a tool error saying to wait
   a minute; plus the search bounds above.

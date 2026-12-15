@@ -197,7 +197,7 @@ the page's restore.
   the notes it did not see and removes every file Metro did not write. At the first sync after a
   boot the disk is compared with the manifest and read in full when they differ. Any failure,
   `agent_key_missing` included, keeps the copy; an answer with `moved: false` touches nothing.
-  Requests are spaced by a second (`MemoryApi`), so memory never spends the agent's 600 signed
+  Requests are spaced by a second (`MemoryApi`), so memory never spends the agent's 3,000 signed
   requests per 5 minutes that chat replies and the other loops share.
 - **The memory tools** (`mcp/memory-tools.ts`, the change logic in `agent-memory/changes.ts`):
   `memory_write {path, text}` (a new note, or the whole text of a note; the daemon sends the

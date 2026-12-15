@@ -1,5 +1,9 @@
 # Metro history
 
+## 2026-12-15: an agent may send 3,000 signed requests per 5 minutes, not 600
+
+At 20:12 UTC Emma's server spent its 600 signed requests for 5 minutes, and for about 3 minutes api.metro.box and mcp.metro.box refused all of them: 4 chat messages could not load their session, one chat reply needed 4 tries, and session saves and the approval check waited. The cause: a chat's session files leave the server after 10 quiet minutes (713 files of one chat at 19:57), and the next message in that chat fetches every file back before the reply runs, one request per file and more per extra 4 MiB (759 files, 1 GB, at 17:24 the same day). The limit (`AGENT_NONCE_LIMITS.perKey`, one count shared by both services) went to 3,000, so a busy agent is not cut off while the real fixes come: fetch only what a reply needs, and many files per request.
+
 ## 2026-12-15: one row lock held the database at 100% CPU
 
 PlanetScale's dashboard for `bonustrack/metro` (plan PS-5, AWS us-east-1, Postgres 18.7, 38 GiB) showed CPU at 100% and memory at 106%, and one query took 97.67% of the database's time over 24 hours: `select id from agent_nonce_guard ... for update`, run 80,213 times. Every signed agent request, on the api and on mcp.metro.box, locked that single row and kept it across about eight queries (delete the expired nonces, look for a replay, three counts, insert, commit). Since api.metro.box moved to Frankfurt on 2026-12-14, each of those queries crossed the Atlantic, so one request held the lock for about 0.7 s and every agent's requests queued behind it: Emma's session saves took 7 to 9 s. Now a request locks only its own agent key and does the rest in one statement (`docs/rules/HTTP-API.md`); a replay and the per-key budget stay exact, the per-organization and total budgets became approximate. The database move to Frankfurt (`docs/DATABASE-FRANKFURT.md`) still follows.

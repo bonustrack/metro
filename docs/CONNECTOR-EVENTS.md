@@ -242,7 +242,7 @@ A connector event is its own kind of bus event, like a metro notice, not a stati
   connector line reaches nobody. A train can never emit on such a line.
 - `McpEventLink` (`mcp-server/event-link.ts`) polls `/v1/inbox` once the agent is enrolled,
   **never more than once a second**, so a backlog cannot spend the agent's signed request
-  budget (600 per 5 minutes, shared with the approval relay). A server without the route (404)
+  budget (3,000 per 5 minutes, shared with the approval relay). A server without the route (404)
   is asked again every 5 minutes, quietly. It shares its loop helpers with the approval relay
   (`mcp-server/loop.ts`).
 - An event sent twice is shown once: `emit` already drops a repeated message id on a line.
