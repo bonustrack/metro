@@ -7,7 +7,7 @@ import { Readable } from 'node:stream';
 import { AgentOutputTooLarge, AgentTimeout, runAs } from '../src/agent-user/agent-async.ts';
 import { agentStatOf, direntsOf, realPathOf, streamAsAgent } from '../src/agent-user/agent-fs.ts';
 import { shAsSync } from '../src/agent-user/agent-sync.ts';
-import { copyIntoHome, cutHomeFile, moveHome, receiveHomeFile, removeHome, removeHomeFiles, replaceHomeFile, sweepHome, writeHomeText } from '../src/agent-user/home-fs.ts';
+import { copyIntoHome, cutHomeFile, moveHome, receiveHomeFile, receiveNewHomeFile, removeHome, removeHomeFiles, replaceHomeFile, sweepHome, writeHomeText } from '../src/agent-user/home-fs.ts';
 import { placePythonCommand } from '../src/agent-user/python-command.ts';
 import type { AgentUser } from '../src/agent-user/user.ts';
 
@@ -177,6 +177,42 @@ describe('a copy that stops is cut and fails, never ends as if it were whole', (
     } finally {
       writer.kill('SIGKILL');
     }
+  });
+
+  test('a fetched file is kept only whole and never over a file already there, as the agent or not', async () => {
+    async function* halfway(): AsyncGenerator<Buffer> {
+      yield Buffer.from('the first part ');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      throw new Error('a chunk did not match its hash');
+    }
+    for (const user of [agent, null]) {
+      const target = join(home, user === null ? 'plain' : 'as-agent', 'file.jsonl');
+      await expect(receiveNewHomeFile(target, Readable.from(halfway()), 40, 0o600, user)).rejects.toThrow();
+      expect(existsSync(target)).toBe(false);
+      await expect(receiveNewHomeFile(target, Readable.from([Buffer.from('short')]), 40, 0o600, user)).rejects.toThrow();
+      expect(existsSync(target)).toBe(false);
+      await receiveNewHomeFile(target, Readable.from([Buffer.from('whole')]), 5, 0o600, user);
+      expect(readFileSync(target, 'utf8')).toBe('whole');
+      await expect(receiveNewHomeFile(target, Readable.from([Buffer.from('other')]), 5, 0o600, user)).rejects.toThrow();
+      expect(readFileSync(target, 'utf8')).toBe('whole');
+      expect(readdirSync(join(target, '..'))).toEqual(['file.jsonl']);
+    }
+    expect(ran()).toEqual([]);
+  });
+
+  test('two writers of one new file at once: one keeps its own whole bytes, the other is refused, no temporary file is left', async () => {
+    async function* slow(text: string): AsyncGenerator<Buffer> {
+      for (const part of [text.slice(0, 3), text.slice(3)]) {
+        yield Buffer.from(part);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    }
+    const target = join(home, 'race', 'file.jsonl');
+    const texts = ['aaaaaa', 'bbbbbb'];
+    const results = await Promise.allSettled(texts.map((text) => receiveNewHomeFile(target, Readable.from(slow(text)), 6, 0o600, null)));
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(readFileSync(target, 'utf8')).toBe(texts[results.findIndex((result) => result.status === 'fulfilled')] ?? '');
+    expect(readdirSync(join(target, '..'))).toEqual(['file.jsonl']);
   });
 
   test('an upload that stops arriving is refused, and the writer is stopped before it could keep a cut file', async () => {

@@ -1,78 +1,35 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { pipeline } from 'node:stream/promises';
-import { createWriteStream } from 'node:fs';
-import { SESSION_CHUNK_BYTES as CHUNK, chunkCount } from '@metro-labs/core/session-paths';
+import { join } from 'node:path';
+import { SESSION_CHUNK_BYTES as CHUNK } from '@metro-labs/core/session-paths';
 import { setKeyMap } from '../src/agents/keys.ts';
+import { newAgentKey } from '../src/connectors/agent-key.ts';
 import { handleSessionsEndpoint, SESSIONS_STAGE } from '../src/mcp/sessions-endpoint.ts';
-import type { KnownFile } from '../src/sessions/mirror.ts';
+import { fileReader } from '../src/sessions/client.ts';
 import { SessionOffsets } from '../src/sessions/offsets.ts';
 import { stageMain, stageSession, type StageDeps } from '../src/sessions/stage.ts';
 import { diskStage, Metro } from './session-world.ts';
 
 const S = 'b1f0c2d4-1111-4222-8333-444455556666';
 const KEY = `mk_${'s'.repeat(43)}`;
-const sha = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
 
 let dir: string;
-let metro: Map<string, { bytes: Buffer; deleted?: boolean; drop?: number; corrupt?: number }>;
+let metro: Metro;
 let ledger: Record<string, unknown> | null;
 
-function known(path: string): KnownFile {
-  const f = metro.get(path);
-  const bytes = f?.bytes ?? Buffer.alloc(0);
-  const chunks = Array.from({ length: chunkCount(bytes.length) }, (_, seq): [number, string] => [seq, sha(bytes.subarray(seq * CHUNK, (seq + 1) * CHUNK))]).filter(([seq]) => seq !== f?.drop);
-  return { path, size: bytes.length, compactAt: null, deleted: f?.deleted === true, kind: 'main', chat: null, chunks };
-}
-
 function deps(): StageDeps {
-  return {
-    ...diskStage(dir, new Metro(), new SessionOffsets(() => join(dir, 'session-offsets.json'))),
-    root: () => join(dir, 'project'),
-    ledgerPath: () => join(dir, '.metro', 'agent-session.json'),
-    files: (session) => Promise.resolve([...metro.keys()].filter((p) => p.startsWith(session)).map(known)),
-    chunks: (path, from) => {
-      const f = metro.get(path);
-      const bytes = f?.bytes ?? Buffer.alloc(0);
-      return Promise.resolve(
-        Array.from({ length: Math.max(0, Math.min(16, chunkCount(bytes.length) - from)) }, (_, i) => {
-          const seq = from + i;
-          const data = Buffer.from(bytes.subarray(seq * CHUNK, (seq + 1) * CHUNK));
-          if (seq === f?.corrupt) data[0] = (data[0] ?? 0) ^ 0xff;
-          return { seq, data };
-        }),
-      );
-    },
-    ledger: () => Promise.resolve(ledger),
-    exists: (path) => existsSync(path),
-    readText: (path) => readFileSync(path, 'utf8'),
-    writeFile: async (path, source) => {
-      mkdirSync(dirname(path), { recursive: true });
-      const tmp = `${path}.metro-test`;
-      try {
-        await pipeline(source, createWriteStream(tmp));
-        writeFileSync(path, readFileSync(tmp));
-      } finally {
-        rmSync(tmp, { force: true });
-      }
-    },
-    writeText: (path, text) => {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, text);
-    },
-  };
+  return { ...diskStage(dir, metro, new SessionOffsets(() => join(dir, 'session-offsets.json'))), ledger: () => Promise.resolve(ledger) };
 }
 
 const local = (path: string): string => join(dir, 'project', path);
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'metro-stage-'));
-  metro = new Map();
+  metro = new Metro();
   ledger = null;
 });
 
@@ -84,9 +41,10 @@ describe('fetching a session from Metro before it runs', () => {
   test('a missing session and its workers are written byte for byte, after every chunk matched its hash', async () => {
     const main = randomBytes(3 * CHUNK + 17);
     const worker = randomBytes(100);
-    metro.set(`${S}.jsonl`, { bytes: main });
-    metro.set(`${S}/subagents/agent-a1.jsonl`, { bytes: worker });
-    metro.set(`${S}/tool-results/gone.txt`, { bytes: Buffer.from('x'), deleted: true });
+    metro.hold(`${S}.jsonl`, main);
+    metro.hold(`${S}/subagents/agent-a1.jsonl`, worker);
+    metro.hold(`${S}/tool-results/gone.txt`, Buffer.from('x'));
+    metro.deleted.add(`${S}/tool-results/gone.txt`);
     expect(await stageSession(deps(), S)).toEqual({ files: 2, bytes: main.length + worker.length, incomplete: 0 });
     expect(readFileSync(local(`${S}.jsonl`)).equals(main)).toBe(true);
     expect(readFileSync(local(`${S}/subagents/agent-a1.jsonl`)).equals(worker)).toBe(true);
@@ -96,14 +54,16 @@ describe('fetching a session from Metro before it runs', () => {
   test("a file already on the box is never overwritten, even when Metro's copy differs", async () => {
     mkdirSync(join(dir, 'project'), { recursive: true });
     writeFileSync(local(`${S}.jsonl`), 'newer on the box');
-    metro.set(`${S}.jsonl`, { bytes: Buffer.from('older in Metro') });
+    metro.hold(`${S}.jsonl`, Buffer.from('older in Metro'));
     expect(await stageSession(deps(), S)).toEqual({ files: 0, bytes: 0, incomplete: 0 });
     expect(readFileSync(local(`${S}.jsonl`), 'utf8')).toBe('newer on the box');
   });
 
   test('a file Metro does not hold whole, or whose bytes do not match, is not written at all', async () => {
-    metro.set(`${S}.jsonl`, { bytes: randomBytes(2 * CHUNK + 1), drop: 1 });
-    metro.set(`${S}/subagents/agent-a1.jsonl`, { bytes: randomBytes(2 * CHUNK), corrupt: 1 });
+    metro.hold(`${S}.jsonl`, randomBytes(2 * CHUNK + 1));
+    metro.files.get(`${S}.jsonl`)?.chunks.delete(1);
+    metro.hold(`${S}/subagents/agent-a1.jsonl`, randomBytes(2 * CHUNK));
+    metro.corrupt = { path: `${S}/subagents/agent-a1.jsonl`, seq: 1 };
     expect(await stageSession(deps(), S)).toEqual({ files: 0, bytes: 0, incomplete: 2 });
     expect(existsSync(local(`${S}.jsonl`))).toBe(false);
     expect(existsSync(local(`${S}/subagents/agent-a1.jsonl`))).toBe(false);
@@ -111,7 +71,7 @@ describe('fetching a session from Metro before it runs', () => {
   });
 
   test("the runner's state comes back from Metro only when the box lost it, and names the session to fetch", async () => {
-    metro.set(`${S}.jsonl`, { bytes: Buffer.from('{"type":"user"}\n') });
+    metro.hold(`${S}.jsonl`, Buffer.from('{"type":"user"}\n'));
     ledger = { sessionId: S, unanswered: [] };
     expect(await stageMain(deps())).toMatchObject({ files: 1 });
     expect(JSON.parse(readFileSync(join(dir, '.metro', 'agent-session.json'), 'utf8'))).toEqual(ledger);
@@ -123,6 +83,92 @@ describe('fetching a session from Metro before it runs', () => {
 
   test('no state anywhere starts fresh with nothing fetched', async () => {
     expect(await stageMain(deps())).toEqual({ files: 0, bytes: 0, incomplete: 0 });
+  });
+});
+
+describe('many files a request', () => {
+  test('hundreds of small files come in a couple of requests, not one each', async () => {
+    const files = Array.from({ length: 700 }, (_, i) => [`${S}/tool-results/r${String(i)}.txt`, randomBytes(500 + i)] as const);
+    metro.hold(`${S}.jsonl`, randomBytes(3 * CHUNK));
+    for (const [path, bytes] of files) metro.hold(path, bytes);
+    expect(await stageSession(deps(), S)).toMatchObject({ files: 701, incomplete: 0 });
+    expect(metro.fetches).toBe(3);
+    for (const [path, bytes] of files) expect(readFileSync(local(path)).equals(bytes)).toBe(true);
+  });
+
+  test('a file larger than one answer streams over several requests, and the small files after it ride along', async () => {
+    const big = randomBytes(12 * 1024 * 1024 + 9);
+    metro.hold(`${S}.jsonl`, big);
+    metro.hold(`${S}/subagents/agent-a1.meta.json`, Buffer.from('{"agentType":"worker"}'));
+    metro.hold(`${S}/subagents/agent-a1.jsonl`, randomBytes(2 * CHUNK));
+    expect(await stageSession(deps(), S)).toMatchObject({ files: 3, incomplete: 0 });
+    expect(metro.fetches).toBe(3);
+    expect(readFileSync(local(`${S}.jsonl`)).equals(big)).toBe(true);
+  });
+
+  test('a missing chunk in one file makes only that file incomplete; the files around it are written', async () => {
+    metro.hold(`${S}/tool-results/a.txt`, randomBytes(10));
+    metro.hold(`${S}/tool-results/b.txt`, randomBytes(2 * CHUNK));
+    metro.hold(`${S}/tool-results/c.txt`, randomBytes(10));
+    metro.corrupt = { path: `${S}/tool-results/b.txt`, seq: 1 };
+    expect(await stageSession(deps(), S)).toEqual({ files: 2, bytes: 20, incomplete: 1 });
+    expect([existsSync(local(`${S}/tool-results/a.txt`)), existsSync(local(`${S}/tool-results/b.txt`)), existsSync(local(`${S}/tool-results/c.txt`))]).toEqual([true, false, true]);
+  });
+});
+
+describe('a file the budget had no room for', () => {
+  for (const listsEmpty of [false, true])
+    test(`is asked for again and written whole${listsEmpty ? ', also when the answer lists it with no chunk' : ''}`, async () => {
+      const first = randomBytes(5 * 1024 * 1024 - 100);
+      const second = randomBytes(1000);
+      metro.listsEmpty = listsEmpty;
+      metro.hold(`${S}/tool-results/a.txt`, first);
+      metro.hold(`${S}/tool-results/b.txt`, second);
+      expect(await stageSession(deps(), S)).toEqual({ files: 2, bytes: first.length + second.length, incomplete: 0 });
+      expect(metro.fetches).toBe(2);
+      expect(readFileSync(local(`${S}/tool-results/a.txt`)).equals(first)).toBe(true);
+      expect(readFileSync(local(`${S}/tool-results/b.txt`)).equals(second)).toBe(true);
+    });
+});
+
+describe('an api.metro.box without the batched read', () => {
+  test('a 404 on the batched read falls back to one file a request, and the files still arrive whole', async () => {
+    const paths: string[] = [];
+    const held = new Map([[`${S}/tool-results/a.txt`, randomBytes(40)], [`${S}/tool-results/b.txt`, randomBytes(50)]]);
+    const api = {
+      base: 'https://api.test',
+      now: () => Date.now(),
+      fetch: (url: string, init: RequestInit) => {
+        const path = new URL(url).pathname;
+        paths.push(path);
+        if (path !== '/api/agents/sessions/read') return Promise.resolve(new Response('', { status: 404 }));
+        const asked = JSON.parse(String(init.body)) as { path: string };
+        const bytes = held.get(asked.path) ?? Buffer.alloc(0);
+        return Promise.resolve(Response.json({ path: asked.path, size: bytes.length, deleted: false, chunks: [{ seq: 0, data: bytes.toString('base64') }] }));
+      },
+    };
+    const key = newAgentKey();
+    const read = fileReader(api, () => key);
+    const asks = [...held.keys()].map((path) => ({ path, from: 0 }));
+    const first = await read(asks);
+    const second = await read(asks.slice(1));
+    expect(paths).toEqual(['/api/agents/sessions/read-files', '/api/agents/sessions/read', '/api/agents/sessions/read']);
+    expect(first.map((f) => f.path)).toEqual([`${S}/tool-results/a.txt`]);
+    expect(first[0]?.chunks[0]?.data.equals(held.get(`${S}/tool-results/a.txt`) ?? Buffer.alloc(0))).toBe(true);
+    expect(second[0]?.chunks[0]?.data.equals(held.get(`${S}/tool-results/b.txt`) ?? Buffer.alloc(0))).toBe(true);
+  });
+
+  test('a file Metro could not open comes back as not given, and only that file', async () => {
+    const bytes = randomBytes(30);
+    const api = {
+      base: 'https://api.test',
+      now: () => Date.now(),
+      fetch: () => Promise.resolve(Response.json({ files: [{ path: `${S}/tool-results/a.txt`, unreadable: true }, { path: `${S}/tool-results/b.txt`, size: 30, deleted: false, chunks: [{ seq: 0, data: bytes.toString('base64') }] }] })),
+    };
+    const key = newAgentKey();
+    const answer = await fileReader(api, () => key)([{ path: `${S}/tool-results/a.txt`, from: 0 }, { path: `${S}/tool-results/b.txt`, from: 0 }]);
+    expect(answer.map((file) => file.gone)).toEqual([true, false]);
+    expect(answer[1]?.chunks[0]?.data.equals(bytes)).toBe(true);
   });
 });
 

@@ -1,20 +1,20 @@
-import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import { SESSION_CHUNK_BYTES as CHUNK, chunkCount, sessionPath } from '@metro-labs/core/session-paths';
+import { ChunkFetch, type FetchFiles, type Wanted } from './fetch.js';
 import type { KnownFile } from './mirror.js';
 import { tailChunk, trimMain, TRIM_WITHIN_MS, type TrimDeps } from './trim.js';
 
 export interface StageDeps extends TrimDeps {
   ledgerPath: () => string;
   files: (session: string) => Promise<KnownFile[]>;
-  chunks: (path: string, from: number) => Promise<{ seq: number; data: Buffer }[]>;
+  fetch: FetchFiles;
   ledger: () => Promise<Record<string, unknown> | null>;
   exists: (path: string) => boolean;
   readText: (path: string) => string;
-  writeFile: (path: string, source: Readable) => Promise<void>;
+  writeFile: (path: string, source: Readable, size: number) => Promise<void>;
   writeText: (path: string, text: string) => void;
 }
 
@@ -24,34 +24,15 @@ export interface Staged {
   incomplete: number;
 }
 
-const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
-
-interface Fetching {
-  incomplete: boolean;
-}
-
 interface Main {
   deadline: number;
 }
 
-const EMPTY: Staged = { files: 0, bytes: 0, incomplete: 0 };
-
-async function* verifiedChunks(deps: StageDeps, file: KnownFile, fetching: Fetching, from: number): AsyncGenerator<Buffer> {
-  const hashes = new Map(file.chunks);
-  const count = chunkCount(file.size);
-  for (let next = from; next < count; ) {
-    const got = await deps.chunks(file.path, next);
-    for (const chunk of got) {
-      if (chunk.seq !== next || hashes.get(chunk.seq) !== sha(chunk.data)) break;
-      next += 1;
-      yield chunk.data;
-    }
-    if (next < count && (got.length === 0 || got.at(-1)?.seq !== next - 1)) {
-      fetching.incomplete = true;
-      throw new Error('a chunk in Metro is missing or does not match its hash');
-    }
-  }
+interface StageWant extends Wanted {
+  main: boolean;
 }
+
+const EMPTY: Staged = { files: 0, bytes: 0, incomplete: 0 };
 
 function record(deps: StageDeps, file: KnownFile, from: number): void {
   const head = new Map(file.chunks).get(from);
@@ -59,35 +40,46 @@ function record(deps: StageDeps, file: KnownFile, from: number): void {
   else deps.offsets.set(file.path, { chunk: from, head, bytes: Math.min(CHUNK, file.size - from * CHUNK) });
 }
 
-async function stageFile(deps: StageDeps, file: KnownFile, from: number, main: boolean): Promise<'staged' | 'incomplete'> {
-  if (file.chunks.length !== chunkCount(file.size)) return 'incomplete';
-  if (main) record(deps, file, from);
-  const fetching: Fetching = { incomplete: false };
+async function stageFile(deps: StageDeps, fetching: ChunkFetch<StageWant>, index: number): Promise<number | 'incomplete' | null> {
+  const want = fetching.wanted[index];
+  if (want === undefined) return null;
+  const { file, from } = want;
+  const path = join(deps.root(), file.path);
+  const size = file.size - from * CHUNK;
+  if (want.main) record(deps, file, from);
   try {
-    await deps.writeFile(join(deps.root(), file.path), Readable.from(verifiedChunks(deps, file, fetching, from)));
-    return 'staged';
+    await deps.writeFile(path, Readable.from(fetching.chunks(index)), size);
+    return size;
   } catch (err) {
-    if (from > 0 && !deps.exists(join(deps.root(), file.path))) deps.offsets.drop(file.path);
-    if (fetching.incomplete) return 'incomplete';
+    if (from > 0 && !deps.exists(path)) deps.offsets.drop(file.path);
+    if (fetching.incomplete.has(file.path)) return 'incomplete';
+    if (deps.exists(path)) return null;
     throw err;
   }
 }
 
-async function stageOne(deps: StageDeps, file: KnownFile, main: Main | null): Promise<number | 'incomplete' | null> {
+async function wantOf(deps: StageDeps, file: KnownFile, main: Main | null): Promise<StageWant | 'incomplete' | null> {
   if (file.deleted || file.size === 0) return null;
   const top = sessionPath(file.path)?.kind === 'top' ? main : null;
   if (deps.exists(join(deps.root(), file.path))) {
     if (top !== null) await trimMain(deps, file, top.deadline);
     return null;
   }
-  const from = top === null ? 0 : tailChunk(file);
-  return (await stageFile(deps, file, from, top !== null)) === 'incomplete' ? 'incomplete' : file.size - from * CHUNK;
+  if (file.chunks.length !== chunkCount(file.size)) return 'incomplete';
+  return { file, from: top === null ? 0 : tailChunk(file), main: top !== null };
 }
 
 export async function stageSession(deps: StageDeps, session: string, main: Main | null = null): Promise<Staged> {
   const staged: Staged = { ...EMPTY };
+  const wanted: StageWant[] = [];
   for (const file of await deps.files(session)) {
-    const done = await stageOne(deps, file, main);
+    const want = await wantOf(deps, file, main);
+    if (want === 'incomplete') staged.incomplete += 1;
+    else if (want !== null) wanted.push(want);
+  }
+  const fetching = new ChunkFetch(deps.fetch, wanted);
+  for (let index = 0; index < wanted.length; index += 1) {
+    const done = await stageFile(deps, fetching, index);
     if (done === 'incomplete') staged.incomplete += 1;
     else if (done !== null) {
       staged.files += 1;

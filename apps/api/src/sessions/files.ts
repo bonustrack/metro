@@ -7,6 +7,8 @@ import type { SessionKind } from '../db/schema.js';
 import { SESSION_CHUNK_BYTES as CHUNK_BYTES, chunkCount, sessionPath, type SessionPath } from '@metro-labs/core/session-paths';
 
 export const READ_CHUNKS_MAX = 16;
+export const READ_FILES_MAX = 256;
+export const READ_BYTES_MAX = 5 * 1024 * 1024;
 export const FILES_PER_SAVE_MAX = 64;
 export const PATHS_PER_ASK_MAX = 256;
 export const FILE_BYTES_MAX = 32 * 1024 * 1024 * 1024;
@@ -105,6 +107,28 @@ export function readRangeOf(body: unknown): { path: string; from: number; count:
   if (!isCount(from, Number.MAX_SAFE_INTEGER)) throw new ApiError('from must be a chunk number', 400);
   if (!isCount(count, READ_CHUNKS_MAX) || count === 0) throw new ApiError(`count must be 1 to ${String(READ_CHUNKS_MAX)}`, 400);
   return { path: at.path, from, count };
+}
+
+export interface ReadAsk {
+  path: string;
+  from: number;
+}
+
+function readAskOf(raw: unknown): ReadAsk {
+  const input = isRecord(raw) ? raw : {};
+  const at = sessionPath(input.path);
+  const from = input.from ?? 0;
+  if (at === null) throw new ApiError('a path is not a session file', 400);
+  if (!isCount(from, Number.MAX_SAFE_INTEGER)) throw new ApiError('from must be a chunk number', 400);
+  return { path: at.path, from };
+}
+
+export function readAsksOf(body: unknown): ReadAsk[] {
+  const files = isRecord(body) ? body.files : undefined;
+  if (!Array.isArray(files) || files.length === 0 || files.length > READ_FILES_MAX) throw new ApiError(`files must be a list of 1 to ${String(READ_FILES_MAX)}`, 400);
+  const asks = files.map(readAskOf);
+  if (new Set(asks.map((ask) => ask.path)).size !== asks.length) throw new ApiError('a file is asked twice', 400);
+  return asks;
 }
 
 export function pathsOf(raw: unknown): SessionPath[] {

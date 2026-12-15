@@ -1,14 +1,17 @@
 import { isRecord } from '@metro-labs/core/is-record';
+import { log } from '@metro-labs/core/log';
 import { sessionIdOf } from '@metro-labs/core/session-paths';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { AgentKey } from '../connectors/agent-key.js';
 import { agentCall, MetroApiRefusal, type MetroApi } from '../connectors/metro-api.js';
+import type { FetchedChunk, FetchedFile, FetchFiles, FileAsk } from './fetch.js';
 import type { KnownFile, SaveOutcome, SentFile } from './mirror.js';
 
 const SAVE_TIMEOUT_MS = 60_000;
 const HASHES_ANSWER_MAX = 16 * 1024 * 1024;
 const SAVE_ANSWER_MAX = 256 * 1024;
 const READ_ANSWER_MAX = 8 * 1024 * 1024;
+const READ_FILES_ANSWER_MAX = 12 * 1024 * 1024;
 const LEDGER_ANSWER_MAX = 1024 * 1024;
 
 const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
@@ -81,9 +84,47 @@ export async function sessionFiles(api: MetroApi, key: AgentKey, session: string
   return listOf(answer.files).map(knownOf).filter((file): file is KnownFile => file !== null);
 }
 
-export async function fileChunks(api: MetroApi, key: AgentKey, path: string, from: number): Promise<{ seq: number; data: Buffer }[]> {
-  const answer = await agentCall(api, key, '/api/agents/sessions/read', { path, from }, { timeoutMs: SAVE_TIMEOUT_MS, answerMax: READ_ANSWER_MAX });
-  return listOf(answer.chunks).flatMap((chunk) => (isRecord(chunk) && typeof chunk.seq === 'number' && typeof chunk.data === 'string' ? [{ seq: chunk.seq, data: Buffer.from(chunk.data, 'base64') }] : []));
+const chunksOf = (value: unknown): FetchedChunk[] =>
+  listOf(value).flatMap((chunk) => (isRecord(chunk) && typeof chunk.seq === 'number' && typeof chunk.data === 'string' ? [{ seq: chunk.seq, data: Buffer.from(chunk.data, 'base64') }] : []));
+
+function fetchedOf(value: unknown): FetchedFile | null {
+  if (!isRecord(value) || typeof value.path !== 'string') return null;
+  return { path: value.path, gone: value.missing === true || value.deleted === true || value.unreadable === true, chunks: chunksOf(value.chunks) };
+}
+
+async function readOne(api: MetroApi, key: AgentKey, ask: FileAsk): Promise<FetchedFile> {
+  try {
+    const answer = await agentCall(api, key, '/api/agents/sessions/read', { path: ask.path, from: ask.from }, { timeoutMs: SAVE_TIMEOUT_MS, answerMax: READ_ANSWER_MAX });
+    return { path: ask.path, gone: answer.deleted === true, chunks: chunksOf(answer.chunks) };
+  } catch (err) {
+    if (err instanceof MetroApiRefusal && err.upstreamStatus === 404) return { path: ask.path, gone: true, chunks: [] };
+    throw err;
+  }
+}
+
+async function readMany(api: MetroApi, key: AgentKey, asks: FileAsk[]): Promise<FetchedFile[]> {
+  const answer = await agentCall(api, key, '/api/agents/sessions/read-files', { files: asks }, { timeoutMs: SAVE_TIMEOUT_MS, answerMax: READ_FILES_ANSWER_MAX });
+  return listOf(answer.files).map(fetchedOf).filter((file): file is FetchedFile => file !== null);
+}
+
+const olderApi = (err: unknown): boolean => err instanceof MetroApiRefusal && (err.upstreamStatus === 400 || err.upstreamStatus === 404 || err.upstreamStatus === 405);
+
+export function fileReader(api: MetroApi, key: () => AgentKey): FetchFiles {
+  let older = false;
+  return async (asks) => {
+    const first = asks[0];
+    if (first === undefined) return [];
+    if (!older) {
+      try {
+        return await readMany(api, key(), asks);
+      } catch (err) {
+        if (!olderApi(err)) throw err;
+        older = true;
+        log.info({}, 'sessions: api.metro.box reads one session file a request, so this fetch asks for each file on its own');
+      }
+    }
+    return [await readOne(api, key(), first)];
+  };
 }
 
 export async function readLedger(api: MetroApi, key: AgentKey): Promise<Record<string, unknown> | null> {
