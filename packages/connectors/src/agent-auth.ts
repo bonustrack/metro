@@ -25,7 +25,7 @@ export interface NonceLimits {
   perKey: number;
 }
 
-export const AGENT_NONCE_LIMITS: NonceLimits = { total: 200_000, perOwner: 20_000, perKey: 600 };
+export const AGENT_NONCE_LIMITS: NonceLimits = { total: 200_000, perOwner: 20_000, perKey: 3_000 };
 
 interface Seen {
   keyId: string;

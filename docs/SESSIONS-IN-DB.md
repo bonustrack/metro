@@ -101,7 +101,7 @@ organization's server, and the tables move with the organization's data.
   compared chunk by chunk with Metro's hashes, and only the chunks that differ are sent again.
 - **One signed request carries many chunks**: `POST /api/agents/sessions/chunks` (`MetroAgent`), up
   to 4 MiB of body. A chunk already saved with the same bytes (same row, `seq` and hash) is a no-op, so a retry or
-  a replay changes nothing. The pace stays inside the agent's 600 signed requests per 5 minutes,
+  a replay changes nothing. The pace stays inside the agent's 3,000 signed requests per 5 minutes,
   which the approval relay and the inbox share; step 2 checks whether this route needs its own
   budget.
 - **The runner and chats tell Metro which session they use**: the runner hands its ledger to the
