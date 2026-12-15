@@ -5,7 +5,7 @@ import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { keptPost, keptView, liveAllowed, pendingPost, shouldReread } from '../src/lib/chat-live.ts';
 
 const view = (extra: Partial<LiveView> = {}): LiveView => ({ seq: 1, alive: true, workers: [], post: null, ...extra });
-const post = { id: 'post0000001', parts: [{ type: 'text' as const, text: 'Moved 42 rows.' }], done: true, state: 'done' as const, delivery: 'pending' as const };
+const post = { id: 'post0000001', parts: [{ type: 'text' as const, text: 'Moved 42 rows.' }], done: true, state: 'done' as const, delivery: 'pending' as const, since: null };
 const stored = (id: string): ChatMessage => ({ id, seq: 3, role: 'assistant', author: null, replyTo: null, answeredBy: null, at: 1, text: null, files: [], reply: { parts: [], state: 'done', error: null } });
 
 describe('the live session of a chat on the page', () => {

@@ -1,4 +1,4 @@
-import { chatEventOf, chatFileOf, chatPartOf, chatReplyOf, type ChatEvent, type ChatFile, type ChatPart, type ChatReply } from '@metro-labs/core/chat';
+import { chatEventOf, chatFileOf, chatPartOf, chatReplyOf, chatSentModelOf, type ChatEvent, type ChatFile, type ChatPart, type ChatReply, type SentModel } from '@metro-labs/core/chat';
 import { builtInDaemon } from '../auth/daemon.js';
 import { filled, isRecord, str } from '../read.js';
 import { call, JSON_HEADERS } from './client.js';
@@ -31,6 +31,7 @@ export interface ChatMessage {
   at: number;
   text: string | null;
   files: ChatFile[];
+  model: SentModel | null;
   reply: ChatReply | null;
   event: ChatEvent | null;
 }
@@ -109,13 +110,13 @@ export function toChat(value: unknown): Chat {
 
 const UNREADABLE_REPLY: ChatReply = { parts: [], state: 'error', error: 'This reply could not be read.' };
 
-type MessageBody = Pick<ChatMessage, 'answeredBy' | 'text' | 'files' | 'reply' | 'event'>;
+type MessageBody = Pick<ChatMessage, 'answeredBy' | 'text' | 'files' | 'model' | 'reply' | 'event'>;
 
 function bodyOf(role: ChatMessage['role'], value: Record<string, unknown>): MessageBody {
-  const none = { answeredBy: null, text: null, files: [], reply: null, event: null };
+  const none = { answeredBy: null, text: null, files: [], model: null, reply: null, event: null };
   if (role === 'assistant') return { ...none, reply: chatReplyOf(value.reply) ?? UNREADABLE_REPLY };
   if (role === 'event') return { ...none, event: chatEventOf(value.event) };
-  return { ...none, answeredBy: filled(value.answeredBy), text: typeof value.text === 'string' ? value.text : null, files: filesOf(value.files) };
+  return { ...none, answeredBy: filled(value.answeredBy), text: typeof value.text === 'string' ? value.text : null, files: filesOf(value.files), model: chatSentModelOf(value.model) };
 }
 
 export function toChatMessage(value: unknown): ChatMessage {
@@ -138,8 +139,18 @@ export async function fetchChats(): Promise<Chat[]> {
   return body.chats.map(toChat);
 }
 
-export async function startChat(agent: string, text: string, members: readonly string[] = [], files: readonly ChatFileInput[] = []): Promise<SentMessage & { chat: Chat }> {
-  const body = await call({ method: 'POST', base: chatsUrl(), headers: JSON_HEADERS, body: JSON.stringify({ agent, text, ...(members.length === 0 ? {} : { members }), ...fileInputs(files) }) });
+const modelInput = (model: SentModel | null): { model?: SentModel } => (model === null ? {} : { model });
+
+export interface StartInput {
+  agent: string;
+  text: string;
+  members?: readonly string[];
+  files?: readonly ChatFileInput[];
+  model?: SentModel | null;
+}
+
+export async function startChat({ agent, text, members = [], files = [], model = null }: StartInput): Promise<SentMessage & { chat: Chat }> {
+  const body = await call({ method: 'POST', base: chatsUrl(), headers: JSON_HEADERS, body: JSON.stringify({ agent, text, ...(members.length === 0 ? {} : { members }), ...fileInputs(files), ...modelInput(model) }) });
   if (!isRecord(body)) throw unexpected();
   return { chat: toChat(body.chat), message: toChatMessage(body.message), ticket: ticketOf(body) };
 }
@@ -192,8 +203,8 @@ export async function orderPinnedChats(ids: readonly string[]): Promise<void> {
   await call({ method: 'PUT', base: `${chatsUrl()}/pins`, headers: JSON_HEADERS, body: JSON.stringify({ chats: ids }) });
 }
 
-export async function postChatMessage(id: string, text: string, files: readonly ChatFileInput[] = []): Promise<SentMessage> {
-  const body = await call({ method: 'POST', base: `${chatsUrl()}/${id}/messages`, headers: JSON_HEADERS, body: JSON.stringify({ text, ...fileInputs(files) }) });
+export async function postChatMessage(id: string, text: string, files: readonly ChatFileInput[] = [], model: SentModel | null = null): Promise<SentMessage> {
+  const body = await call({ method: 'POST', base: `${chatsUrl()}/${id}/messages`, headers: JSON_HEADERS, body: JSON.stringify({ text, ...fileInputs(files), ...modelInput(model) }) });
   if (!isRecord(body)) throw unexpected();
   return { message: toChatMessage(body.message), ticket: ticketOf(body) };
 }

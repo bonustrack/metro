@@ -14,6 +14,7 @@
     "test": "bun test test/"
   },
   "dependencies": {
+    "@central-icons-react-native/round-filled-radius-1-stroke-2": "1.2.1",
     "@central-icons-react-native/round-outlined-radius-1-stroke-2": "1.2.1",
     "@metro-labs/client": "workspace:*",
     "@metro-labs/core": "workspace:*",

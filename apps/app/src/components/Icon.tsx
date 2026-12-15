@@ -30,6 +30,8 @@ import { IconChip } from '@central-icons-react-native/round-outlined-radius-1-st
 import { IconCircleBanSign } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCircleBanSign';
 import { IconCircleCheck } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCircleCheck';
 import { IconClock } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconClock';
+import { IconPause as IconPauseFilled } from '@central-icons-react-native/round-filled-radius-1-stroke-2/IconPause';
+import { IconPlay as IconPlayFilled } from '@central-icons-react-native/round-filled-radius-1-stroke-2/IconPlay';
 import { IconPause } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPause';
 import { IconPlay } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPlay';
 import { IconQuestionmarkCircle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconQuestionmarkCircle';
@@ -99,8 +101,10 @@ const ICONS = {
   cog: IconSettingsGear2,
   clock: IconClock,
   pause: IconPause,
+  pauseFilled: IconPauseFilled,
   plug: IconPlugin1,
   play: IconPlay,
+  playFilled: IconPlayFilled,
   question: IconQuestionmarkCircle,
   robot: IconRobot,
   desktop: IconImac,

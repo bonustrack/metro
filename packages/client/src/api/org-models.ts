@@ -3,9 +3,10 @@ import { activeAccount } from '../auth/account.js';
 import { builtInDaemon } from '../auth/daemon.js';
 import { signInReturnUrl } from '../platform.js';
 import { orgCall } from './org-connectors.js';
-import { toConnection, type ConnectionRow, type Provider } from './model.js';
+import { EFFORT_DEFAULTS } from '@metro-labs/core/effort';
+import { toConnection, type ConnectionRow, type ModelSettings, type Provider } from './model.js';
 import { toModelOptions, type ModelOption } from './model-options.js';
-import { toRoute, type ModelRoute } from './model-route.js';
+import { routeSteps, toRoute, type ModelRoute, type RouteStep } from './model-route.js';
 
 export interface OrgModelConnection extends ConnectionRow {
   createdAt: string;
@@ -73,6 +74,28 @@ export function toOrgModels(body: unknown): OrgModels {
     default: toRoute(body.default),
     agents: routesOf(body.agents),
     admin: typeof body.admin === 'boolean' ? body.admin : activeAccount()?.role === 'admin',
+  };
+}
+
+export function agentModelSettings(org: OrgModels, agent: string): ModelSettings {
+  const own = org.agents[agent];
+  const route = own ?? org.default;
+  const named = new Set(routeSteps(route).map((step) => step.connection));
+  const connections = org.connections.filter((c) => named.has(c.id));
+  const resolved = (step: RouteStep): RouteStep => (step.model === '' ? { ...step, model: connections.find((c) => c.id === step.connection)?.model ?? '' } : step);
+  const helpers = route?.helpers ?? null;
+  return {
+    route: route === null ? null : { primary: resolved(route.primary), fallbacks: route.fallbacks },
+    helpers: helpers === null ? null : { route: { primary: resolved(helpers.primary), fallbacks: helpers.fallbacks }, chain: [] },
+    effort: route === null ? null : { ...EFFORT_DEFAULTS, ...route.effort },
+    source: own !== undefined ? 'agent' : route === null ? null : 'organization',
+    sync: null,
+    ready: route !== null,
+    reason: null,
+    lastServed: null,
+    usage: {},
+    connections,
+    chain: [],
   };
 }
 

@@ -22,6 +22,7 @@ export interface LivePost {
   done: boolean;
   state: ReplyState | null;
   delivery: Delivery;
+  since: number;
 }
 
 export interface LiveView {
@@ -56,7 +57,7 @@ export const workersOf = (raw: unknown): LiveWorker[] =>
 const postOf = (turn: Turn | null): LivePost | null => {
   if (turn === null) return null;
   const view = turn.view(Number.MAX_SAFE_INTEGER);
-  return { id: turn.id, parts: view.parts ?? [], done: view.done, state: view.state, delivery: view.delivery };
+  return { id: turn.id, parts: view.parts ?? [], done: view.done, state: view.state, delivery: view.delivery, since: turn.startedAt };
 };
 
 export type WorkersChanged = (chat: string, running: boolean) => void;

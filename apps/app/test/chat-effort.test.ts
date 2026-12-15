@@ -17,12 +17,12 @@ beforeEach(() => {
 });
 
 describe('the effort picker', () => {
-  test('shows only for a live box on beta.344 or later; an unknown version never hides it', () => {
-    expect(effortAllowed(undefined)).toBe(false);
+  test('shows whatever the box does; only a box known to be older than beta.344 hides it', () => {
+    expect(effortAllowed(undefined)).toBe(true);
     expect(effortAllowed(status({}))).toBe(true);
     expect(effortAllowed(status({ version: null }))).toBe(true);
     expect(effortAllowed(status({ version: '0.1.0-beta.343' }))).toBe(false);
-    expect(effortAllowed(status({ state: 'offline' }))).toBe(false);
+    expect(effortAllowed(status({ state: 'offline', version: null }))).toBe(true);
     expect(effortFor(status({ version: '0.1.0-beta.343' }), 'max')).toBeNull();
     expect(effortFor(status({}), 'max')).toBe('max');
   });

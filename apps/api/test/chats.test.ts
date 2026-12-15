@@ -353,6 +353,25 @@ describe('the agent’s reply', () => {
     expect(field<{ name: string; type: string }[]>(posted.body.message, 'files')[0]).toMatchObject({ name: '.. .. etc x.png', type: 'image/png' });
   });
 
+  test('a message keeps the model it was sent with, sealed with it, and a bad one is left out', async () => {
+    const astra = { id: 'gpt-6.3-astra', name: 'GPT-6.3-Astra' };
+    const created = await api('POST', '/api/chats', { agent: AGENT, text: 'Hello', model: { ...astra, name: ' GPT-6.3-Astra ' } });
+    expect(field<unknown>(created.body.message, 'model')).toEqual(astra);
+    expect(JSON.stringify((await held.client.query('SELECT body FROM chat_messages')).rows).toLowerCase()).not.toContain('astra');
+    const chat = field<string>(created.body.chat, 'id');
+    expect((await reply(ours, chat, field<string>(created.body.message, 'id'))).status).toBe(200);
+    const opus = { id: 'claude-opus-5-5', name: 'Claude Opus 5.5' };
+    const next = await api('POST', `/api/chats/${chat}/messages`, { text: 'Again', model: opus });
+    expect((await reply(ours, chat, field<string>(next.body.message, 'id'))).status).toBe(200);
+    for (const model of [{ id: 'x', name: 'x'.repeat(200) }, 'GPT-6.3-Astra', { id: 'two words', name: 'GPT' }]) {
+      const plain = await api('POST', `/api/chats/${chat}/messages`, { text: 'No model', model });
+      expect(plain.status).toBe(200);
+      expect((await reply(ours, chat, field<string>(plain.body.message, 'id'))).status).toBe(200);
+    }
+    const read = await api('GET', `/api/chats/${chat}`);
+    expect((read.body.messages as { role: string; model?: unknown }[]).filter((one) => one.role === 'user').map((one) => one.model)).toEqual([astra, opus, null, null, null]);
+  });
+
   test('files are refused when they are too many, too big, nameless or not a list, and a message needs text or a file', async () => {
     const one = { name: 'a.txt', type: 'text/plain', size: 1 };
     for (const files of [Array.from({ length: 6 }, () => one), [{ ...one, size: 20 * 1024 * 1024 + 1 }], [{ ...one, name: '  ' }], 'a.txt', [{ ...one, size: -1 }]])

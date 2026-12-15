@@ -82,7 +82,10 @@ describe('the workers of a chat', () => {
     const steps = [{ type: 'text' as const, text: 'Splitting the work.' }, agent('s1', { description: 'Check the logs', prompt: 'Read them.' }, { worker: 'w9' }), agent('s2', { description: 'Count rows' }, { result: '42 rows.', ok: true }), { type: 'tool' as const, id: 'b1', name: 'Bash', input: '', result: 'ok', ok: true }];
     const own = parent === undefined ? [] : subWorkers(steps, parent);
     expect(own.map((w) => [w.id, w.title, w.state, w.agent, w.task])).toEqual([['s1', 'Check the logs', 'working', 'w9', 'Read them.'], ['s2', 'Count rows', 'done', null, null]]);
-    expect(ended === undefined ? [] : subWorkers(steps, ended).map((w) => w.state)).toEqual(['stopped', 'done']);
+    expect(own.map((w) => w.since)).toEqual([null, null]);
+    const timed = steps.map((step) => (step.type === 'tool' ? { ...step, since: 7_000 } : step));
+    expect(parent === undefined ? [] : subWorkers(timed, parent).map((w) => w.since)).toEqual([7_000, null]);
+    expect(ended === undefined ? [] : subWorkers(steps, ended).map((w) => [w.state, w.since])).toEqual([['stopped', null], ['done', null]]);
     expect([workerPathOf(undefined), workerPathOf('t1'), workerPathOf('t1/s1')]).toEqual([[], ['t1'], ['t1', 's1']]);
     const counted = reply('c1', [agent('t5', { description: 'Counted' }, { result: 'ok', ok: true, tokens: 2_350 })]);
     const spent = { ...counted, reply: counted.reply === null ? null : { ...counted.reply, tokens: 12_000 } };

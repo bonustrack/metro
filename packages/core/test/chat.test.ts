@@ -1,11 +1,19 @@
 import { describe, expect, test } from 'bun:test';
-import { applyTurnEvent, CHAT_FILE_MAX, chatFileOf, chatFilesOf, chatLine, chatName, chatPartOf, chatReplyOf, chatTitleOf, fileNameOf, fileTypeOf, fitReply, turnEventOf, type ChatPart } from '../src/chat.ts';
+import { applyTurnEvent, CHAT_FILE_MAX, chatFileOf, chatSentModelOf, chatFilesOf, chatLine, chatName, chatPartOf, chatReplyOf, chatTitleOf, fileNameOf, fileTypeOf, fitReply, turnEventOf, type ChatPart } from '../src/chat.ts';
 
 describe('chat shapes', () => {
   test('a title is the first words of the message, on one line', () => {
     expect(chatTitleOf('  Plan the\n offsite  ')).toBe('Plan the offsite');
     expect(chatTitleOf('')).toBe('New chat');
     expect(chatTitleOf('x'.repeat(200))).toHaveLength(80);
+  });
+
+  test('the model a message was sent with is its id and one short line of text for its name, or nothing', () => {
+    expect(chatSentModelOf({ id: 'gpt-6.3-astra', name: '  GPT-6.3\n Astra ', extra: 1 })).toEqual({ id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra' });
+    expect(chatSentModelOf({ id: 'qwen3', name: 'Qwen3 通义 (preview)\u2028v2' })).toEqual({ id: 'qwen3', name: 'Qwen3 通义 (preview) v2' });
+    for (const name of [undefined, null, 7, '', '   ', 'x'.repeat(129), 'GPT\u0000', 'Claude\u202Eevil', 'a\u200Bb', 'x\u2066y', 'bell\u0007']) expect(chatSentModelOf({ id: 'gpt-6', name })).toBeNull();
+    for (const id of [undefined, 7, '', 'two words', 'x'.repeat(257), 'tab\tid', 'é']) expect(chatSentModelOf({ id, name: 'GPT' })).toBeNull();
+    for (const bad of [undefined, null, 'GPT-6.3-Astra', ['gpt', 'GPT']]) expect(chatSentModelOf(bad)).toBeNull();
   });
 
   test('a reply is read strictly: an unknown part or state makes it unreadable', () => {

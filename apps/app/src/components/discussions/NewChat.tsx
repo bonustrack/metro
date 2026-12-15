@@ -21,7 +21,8 @@ import { StateBlock } from '../ui/StateBlock.js';
 import { CenteredSpinner } from './ChatTop.js';
 import { Composer } from './Composer.js';
 import { ChatControls } from './ComposerControls.js';
-import { controlStyles } from './ModelName.js';
+import { useSentModel } from './ModelPicker.js';
+import { controlStyles, type ModelSource } from './ModelName.js';
 import { keepModel, modelFor, type ModelChoice } from '../../lib/chat-choice.js';
 import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.js';
 import { PeoplePicker, togglePicked } from './PeoplePicker.js';
@@ -137,9 +138,8 @@ function StartBox({ server, status, aside, footer, onSend }: StartBoxProps): Rea
       waiting={false}
       locked={gate.kind === 'wait'}
       blocked={gate.kind === 'closed' ? gate.why : null}
-      pending={status === undefined}
       rows={HOME_ROWS}
-      attach={gate.kind === 'open' && filesAllowed(status)}
+      attach={filesAllowed(status)}
       autoFocus={WEB}
       keepUntilSent
       skillsOf={server === undefined ? null : skillsSourceOf(server.id, gate)}
@@ -150,6 +150,8 @@ function StartBox({ server, status, aside, footer, onSend }: StartBoxProps): Rea
   );
 }
 
+const sourceOf = (server: BoxServer | undefined): ModelSource => ({ agent: server?.id ?? '', host: server?.host ?? null });
+
 function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undefined }): ReactNode {
   const client = useQueryClient();
   const me = activeAccount()?.user;
@@ -159,12 +161,13 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
   const [effort, setEffort] = useState<EffortChoice>(null);
   const [model, setModel] = useState<ModelChoice>(null);
   const server = boxes.find((b) => b.id === picked);
-  const host = server?.host ?? null;
-  const status = useBoxStatus(host);
+  const source = sourceOf(server);
+  const status = useBoxStatus(source.host);
+  const sentWith = useSentModel(source, modelFor(status, model));
   const toggle = (id: string): void => { setInvited((now) => togglePicked(now, id)); };
   const send = async (text: string, files: PickedFile[]): Promise<void> => {
     if (server === undefined) throw new Error('Choose an agent first.');
-    const started = await startChat(server.id, text, [...invited], files.map(fileInputOf));
+    const started = await startChat({ agent: server.id, text, members: [...invited], files: files.map(fileInputOf), model: sentWith });
     writeItem(LAST_AGENT, server.id);
     keepEffort(started.chat.id, effortFor(status, effort));
     keepModel(started.chat.id, modelFor(status, model));
@@ -181,7 +184,7 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
           server={server}
           status={status}
           aside={<PeopleButton invited={invited} onPress={() => { setAdding(true); }} />}
-          footer={<ChatControls host={host} status={status} effort={effort} onEffort={setEffort} model={model} onModel={setModel} scope="new" />}
+          footer={<ChatControls agent={picked} host={source.host} status={status} effort={effort} onEffort={setEffort} model={model} onModel={setModel} scope="new" />}
           onSend={send}
         />
       </Column>

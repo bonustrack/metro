@@ -87,6 +87,7 @@ export interface LivePost {
   done: boolean;
   state: ReplyState | null;
   delivery: Delivery;
+  since: number | null;
 }
 
 export interface LiveView {
@@ -109,7 +110,7 @@ const liveWorkerOf = (value: unknown): LiveWorker | null =>
 
 const livePostOf = (value: unknown): LivePost | null =>
   isRecord(value) && typeof value.id === 'string'
-    ? { id: value.id, parts: partsOf(value.parts), done: value.done === true, state: replyStateOf(value.state), delivery: deliveryOf(value.delivery) }
+    ? { id: value.id, parts: partsOf(value.parts), done: value.done === true, state: replyStateOf(value.state), delivery: deliveryOf(value.delivery), since: sinceOf(value.since) }
     : null;
 
 export function toLiveView(value: unknown): LiveView {

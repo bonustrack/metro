@@ -4,16 +4,19 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { FONT_SIZE } from '@stage-labs/kit/tokens';
 import type { ChatPart, ReplyState } from '@metro-labs/core/chat';
 import { personName, type ChatMessage, type ChatPerson } from '@metro-labs/client/api/chats';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { CopyMark } from '../CopyMark.js';
+import { MarkdownBlock } from '../MarkdownBlock.js';
 import { LiveMark } from './ActivityDot.js';
 import { EventLine } from './EventLine.js';
 import { MessageFiles } from './ChatFiles.js';
 import { PartView, type Answer } from './ChatParts.js';
+import { MessageMenu } from './MessageMenu.js';
 import { isOutgoing } from '../../lib/chat-outbox.js';
-import { answeredIds, dayBreaks } from '../../lib/chat-order.js';
+import { answeredIds, dayBreaks, modelSwitches } from '../../lib/chat-order.js';
 import { dayWords, errorWords, eventWords, personOf, replyText, timeOf, tookWords } from '../../lib/chat-words.js';
 import { useHover } from '../ui/hover.js';
 import { AVATAR_SIZE, MESSAGE_LINE } from '../ui/sizes.js';
@@ -28,14 +31,15 @@ export interface AgentFace {
 
 const SENDING_OPACITY = 0.5;
 const FOOTER_ROOM = 28;
+const FOOTER_TOP = 6;
+const FOOTER_BELOW = 8;
 
 const styles = StyleSheet.create({
   sending: { opacity: SENDING_OPACITY, pointerEvents: 'none' },
   hidden: { opacity: 0, pointerEvents: 'none' },
-  text: { lineHeight: MESSAGE_LINE },
   own: { maxWidth: '85%', alignSelf: 'flex-end' },
-  footer: { position: 'absolute', left: 0, top: '100%', paddingTop: 8 },
-  footerZone: { paddingBottom: FOOTER_ROOM, marginBottom: -FOOTER_ROOM },
+  footer: { position: 'absolute', left: 0, top: '100%', paddingTop: FOOTER_TOP },
+  footerZone: { paddingBottom: FOOTER_ROOM, marginBottom: FOOTER_BELOW - FOOTER_ROOM },
 });
 
 const HOVER_ONLY = WEB && typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover)').matches;
@@ -46,41 +50,44 @@ interface UserMessageProps {
   answered: boolean;
 }
 
-function MessageText({ text }: { text: string | null }): ReactNode {
+function MessageText({ text, codeBackground }: { text: string | null; codeBackground?: string }): ReactNode {
+  const palette = useKitPalette();
   if (text === null) return <Text size="lg" color="secondary">This message could not be read.</Text>;
-  return text === '' ? null : <Text size="lg" selectable style={styles.text}>{text}</Text>;
+  return text.trim() === '' ? null : <MarkdownBlock text={text} size={FONT_SIZE.lg} lineHeight={MESSAGE_LINE} color={palette.link} linkImages codeBackground={codeBackground} />;
 }
 
 function OwnMessage({ message, answered }: Omit<UserMessageProps, 'author'>): ReactNode {
   const palette = useKitPalette();
   const sending = isOutgoing(message.id);
   return (
-    <View style={styles.own}>
+    <MessageMenu text={message.text} style={styles.own}>
       <Column radius="lg" gap={8} padding={{ x: 16, y: 10 }} background={palette.border} style={sending ? styles.sending : undefined}>
         <Column gap={2}>
           <Text size="3xs" color="secondary">{sending ? 'Sending' : timeOf(message.at)}</Text>
-          <MessageText text={message.text} />
+          <MessageText text={message.text} codeBackground={palette.bg} />
         </Column>
         <MessageFiles message={message.id} files={message.files} settled={answered} />
       </Column>
-    </View>
+    </MessageMenu>
   );
 }
 
 function UserMessage({ message, author, answered }: UserMessageProps): ReactNode {
   const sending = isOutgoing(message.id);
   return (
-    <Row align="start" gap={10}>
-      <AgentAvatar seed={author?.id ?? 'member'} src={author?.picture ?? null} size={AVATAR_SIZE.row} />
-      <Column weight={1} minWidth={0} gap={2} style={sending ? styles.sending : undefined}>
-        <Row align="center" gap={8}>
-          <Text size="sm" fontWeight="semibold" numberOfLines={1}>{personName(author)}</Text>
-          <Text size="3xs" color="secondary">{sending ? 'Sending' : timeOf(message.at)}</Text>
-        </Row>
-        <MessageText text={message.text} />
-        <MessageFiles message={message.id} files={message.files} settled={answered} />
-      </Column>
-    </Row>
+    <MessageMenu text={message.text}>
+      <Row align="start" gap={10}>
+        <AgentAvatar seed={author?.id ?? 'member'} src={author?.picture ?? null} size={AVATAR_SIZE.row} />
+        <Column weight={1} minWidth={0} gap={2} style={sending ? styles.sending : undefined}>
+          <Row align="center" gap={8}>
+            <Text size="sm" fontWeight="semibold" numberOfLines={1}>{personName(author)}</Text>
+            <Text size="3xs" color="secondary">{sending ? 'Sending' : timeOf(message.at)}</Text>
+          </Row>
+          <MessageText text={message.text} />
+          <MessageFiles message={message.id} files={message.files} settled={answered} />
+        </Column>
+      </Row>
+    </MessageMenu>
   );
 }
 
@@ -208,11 +215,14 @@ const placedAfter = (messages: readonly ChatMessage[], liveAfter: string | null)
 export function threadRows({ messages, keyOf, people, me, agent, live, liveAfter, onAnswer }: ThreadProps): ReactElement[] {
   const answered = answeredIds(messages);
   const breaks = dayBreaks(messages);
+  const switches = modelSwitches(messages);
   const after = placedAfter(messages, liveAfter);
   const rows: ReactElement[] = [];
   for (const message of messages) {
     const key = keyOf(message.id);
     if (breaks.has(message.id)) rows.push(<DayLine key={`day:${key}`} at={message.at} />);
+    const model = switches.get(message.id);
+    if (model !== undefined) rows.push(<EventLine key={`model:${key}`} words={`Model switched to ${model}.`} />);
     rows.push(<MessageRow key={key} message={message} people={people} me={me} agent={agent} answered={answered.has(message.id)} onAnswer={onAnswer} />);
     if (live !== null && message.id === after) rows.push(live);
   }
@@ -222,6 +232,11 @@ export function threadRows({ messages, keyOf, people, me, agent, live, liveAfter
 
 function StoredReply({ message, agent, onAnswer }: { message: ChatMessage; agent: AgentFace; onAnswer: Answer }): ReactNode {
   const parts = message.reply?.parts ?? [];
-  const footer = <ReplyFooter text={replyText(parts)} took={message.reply?.ms ?? null} />;
-  return <AgentReply agent={agent} at={message.at} parts={parts} live={false} settled state={message.reply?.state ?? null} error={message.reply?.error ?? null} footer={footer} onAnswer={onAnswer} />;
+  const text = replyText(parts);
+  const footer = <ReplyFooter text={text} took={message.reply?.ms ?? null} />;
+  return (
+    <MessageMenu text={text}>
+      <AgentReply agent={agent} at={message.at} parts={parts} live={false} settled state={message.reply?.state ?? null} error={message.reply?.error ?? null} footer={footer} onAnswer={onAnswer} />
+    </MessageMenu>
+  );
 }

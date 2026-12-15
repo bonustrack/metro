@@ -16,6 +16,7 @@ interface MarkdownBlockProps {
   resolveLink?: ResolveLink;
   color?: string;
   linkImages?: boolean;
+  codeBackground?: string;
 }
 
 const BLOCK_GAP = 8;
@@ -38,23 +39,24 @@ interface Styles {
 
 const pick = (style: object | undefined, keys: readonly string[]): Record<string, unknown> => Object.fromEntries(Object.entries(style ?? {}).filter(([key]) => keys.includes(key)));
 
-function useStyles(size: number, lineHeight: number, color: string | undefined): Styles {
+function useStyles(size: number, lineHeight: number, color: string | undefined, codeBackground: string | undefined): Styles {
   const palette = useKitPalette();
+  const behind = codeBackground ?? palette.border;
   const dark = useKitScheme() === 'dark';
   const fg = color ?? palette.text;
   return useMemo(() => {
     const base = markdownStyles({ fg, dark, link: palette.link, fontSize: size, lineHeight });
-    base.code_inline = { ...base.code_inline, fontFamily: fontName.sans, fontSize: size, backgroundColor: palette.border };
+    base.code_inline = { ...base.code_inline, fontFamily: fontName.sans, fontSize: size, backgroundColor: behind };
     for (const key of HEADINGS) base[key] = { ...base[key], color: palette.link };
     base.body = { ...base.body, fontFamily: fontName.sans, marginBottom: -BLOCK_GAP };
     base.link = { ...base.link, color: palette.link, textDecorationLine: 'underline' };
     const code = {
-      frame: { ...pick(base.fence, FRAME_KEYS), backgroundColor: palette.border, borderColor: palette.border },
+      frame: { ...pick(base.fence, FRAME_KEYS), backgroundColor: behind, borderColor: behind },
       words: { fontFamily: fontName.sans, fontSize: size, lineHeight, color: fg, padding: CODE_PAD, paddingRight: COPY_ROOM },
       copy: { position: 'absolute', top: 0, right: 0, width: COPY_ROOM, height: lineHeight + CODE_PAD * 2, alignItems: 'center', justifyContent: 'center' },
     };
     return { styles: base, code };
-  }, [fg, palette.link, palette.border, dark, size, lineHeight]);
+  }, [fg, palette.link, behind, dark, size, lineHeight]);
 }
 
 function CodeBlock({ text, code }: { text: string; code: CodeStyle }): ReactNode {
@@ -123,8 +125,8 @@ function linkRules(resolveLink: ResolveLink | undefined): RenderRules {
   };
 }
 
-export const MarkdownBlock = memo(function MarkdownBlock({ text, size = FONT_SIZE.lg, lineHeight = 23, resolveLink, color, linkImages = false }: MarkdownBlockProps): ReactNode {
-  const { styles, code } = useStyles(size, lineHeight, color);
+export const MarkdownBlock = memo(function MarkdownBlock({ text, size = FONT_SIZE.lg, lineHeight = 23, resolveLink, color, linkImages = false, codeBackground }: MarkdownBlockProps): ReactNode {
+  const { styles, code } = useStyles(size, lineHeight, color, codeBackground);
   const rules = useMemo(() => ({ ...tableRules, ...codeRules(code), ...linkRules(resolveLink), ...(linkImages ? imageAsLink(styles) : {}) }), [linkImages, styles, code, resolveLink]);
   return (
     <RNMarkdown style={styles} rules={rules}>

@@ -10,9 +10,12 @@ import type { AgentFace } from './ChatMessages.js';
 import { ChatSidebarSkeleton } from './ChatSidebar.js';
 import { BELOW_BAR, CenteredSpinner, ChatsBack, FILL, GUTTER, TopBar, faceOf, useSideOpen } from './ChatTop.js';
 import { Composer } from './Composer.js';
-import { ChoicePlaceholder } from './ModelName.js';
+import { ChatControls } from './ComposerControls.js';
+import { useChatModelChoice } from '../../lib/chat-choice.js';
 import { draftOf, keepDraft } from '../../lib/chat-drafts.js';
-import { useChatsQuery } from '../../lib/chat-queries.js';
+import { useChatEffort } from '../../lib/chat-effort.js';
+import { filesAllowed } from '../../lib/chat-files.js';
+import { useBoxStatus, useChatsQuery } from '../../lib/chat-queries.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { WEB } from '../../lib/style.js';
 
@@ -29,20 +32,34 @@ const listedFace = (servers: Server[] | undefined, chat: Chat): AgentFace | null
 
 const notYet = (): Promise<void> => Promise.reject(new Error('The chat is still loading.'));
 
-function OpeningDock({ chat, agent }: { chat: string; agent: AgentFace | null }): ReactNode {
+interface Listed {
+  chat: Chat;
+  agent: AgentFace | null;
+  servers: Server[] | undefined;
+}
+
+const hostOf = (listed: Listed | null): string | null => listed?.servers?.find((s) => s.id === listed.chat.agent)?.host ?? null;
+
+function OpeningDock({ chat, listed }: { chat: string; listed: Listed | null }): ReactNode {
+  const agent = listed?.agent ?? null;
+  const host = hostOf(listed);
   const me = activeAccount()?.user.id ?? null;
+  const [effort, pickEffort] = useChatEffort(chat);
+  const [model, pickModel] = useChatModelChoice(chat);
+  const status = useBoxStatus(host);
   return (
     <Composer
-      placeholder={agent === null ? 'Message' : `Message ${agent.name}`}
+      placeholder={agent === null ? 'Ask' : `Ask ${agent.name}`}
       waiting={false}
       locked
       blocked={null}
       docked
       pending
+      attach={filesAllowed(status)}
       autoFocus={WEB}
       draft={{ read: () => draftOf(me, chat), keep: (text) => { keepDraft(me, chat, text); } }}
       onSend={notYet}
-      footer={<ChoicePlaceholder />}
+      footer={<ChatControls agent={listed?.chat.agent ?? null} host={host} status={status} effort={effort} onEffort={pickEffort} model={model} onModel={pickModel} />}
     />
   );
 }
@@ -53,14 +70,9 @@ interface OpeningProps {
   servers: Server[] | undefined;
 }
 
-interface Listed {
-  chat: Chat;
-  agent: AgentFace | null;
-}
-
 function useListed({ id, worker, servers }: OpeningProps): Listed | null {
   const chat = useChatsQuery().data?.find((one) => one.id === id);
-  return chat === undefined || worker !== undefined ? null : { chat, agent: listedFace(servers, chat) };
+  return chat === undefined || worker !== undefined ? null : { chat, agent: listedFace(servers, chat), servers };
 }
 
 function OpeningTop({ listed, sideOpen, onSide }: { listed: Listed | null; sideOpen: boolean; onSide: () => void }): ReactNode {
@@ -74,14 +86,13 @@ export function ChatOpening(props: OpeningProps): ReactNode {
   const narrow = useIsNarrow();
   const [sideOpen, toggleSide] = useSideOpen(narrow, worker ?? '');
   const listed = useListed(props);
-  const agent = listed?.agent ?? null;
   return (
     <Column weight={1} style={bar === null ? FILL : BELOW_BAR}>
       <OpeningTop listed={listed} sideOpen={sideOpen} onSide={toggleSide} />
       <Row weight={1} align={WEB ? 'start' : 'stretch'}>
         <Column weight={1} minWidth={0} style={BELOW_BAR}>
           <CenteredSpinner />
-          {worker === undefined ? <OpeningDock chat={id} agent={agent} /> : null}
+          {worker === undefined ? <OpeningDock chat={id} listed={listed} /> : null}
         </Column>
         {!narrow && sideOpen ? <ChatSidebarSkeleton /> : null}
       </Row>

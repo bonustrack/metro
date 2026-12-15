@@ -3,6 +3,20 @@ import { matchModels, type ModelOption } from './model-options.js';
 
 export const providerInfo = (p: Provider | undefined): ProviderInfo | undefined => PROVIDERS.find((x) => x.id === p);
 
+const MAKERS: readonly [RegExp, string][] = [
+  [/claude|anthropic/, 'https://anthropic.com'],
+  [/gpt|openai|codex|chatgpt/, 'https://openai.com'],
+  [/gemini|google/, 'https://gemini.google.com'],
+  [/grok|x-ai/, 'https://x.ai'],
+  [/mistral/, 'https://mistral.ai'],
+  [/qwen/, 'https://qwen.ai'],
+];
+
+export function modelSite(model: string, provider: Provider | undefined): string | null {
+  const id = model.toLowerCase();
+  return MAKERS.find(([maker]) => maker.test(id))?.[1] ?? providerInfo(provider)?.site ?? null;
+}
+
 export const providerLabel = (p: Provider): string => providerInfo(p)?.label ?? p;
 
 export const DEFAULT_MODEL = 'The model Claude Code asks for';

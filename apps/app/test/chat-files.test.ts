@@ -80,14 +80,14 @@ describe('choosing files for a message', () => {
 describe('which boxes take files', () => {
   const status = (extra: Partial<ServerStatus>): ServerStatus => ({ state: 'live', version: '0.1.0-beta.343', owner: null, ...extra });
 
-  test('attach shows only for a live box on beta.343 or later; an unknown version never hides it', () => {
-    expect(filesAllowed(undefined)).toBe(false);
+  test('attach shows at once and whatever the box does; only a box known to be older than beta.343 hides it', () => {
+    expect(filesAllowed(undefined)).toBe(true);
     expect(filesAllowed(status({}))).toBe(true);
     expect(filesAllowed(status({ version: '0.1.0-beta.350' }))).toBe(true);
     expect(filesAllowed(status({ version: '0.1.0-beta.342' }))).toBe(false);
     expect(filesAllowed(status({ version: null }))).toBe(true);
-    expect(filesAllowed(status({ state: 'offline' }))).toBe(false);
-    expect(filesAllowed(status({ state: 'updating' }))).toBe(false);
+    expect(filesAllowed(status({ state: 'offline', version: null }))).toBe(true);
+    expect(filesAllowed(status({ state: 'updating' }))).toBe(true);
   });
 });
 

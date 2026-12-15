@@ -11,7 +11,7 @@ import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { CHAT_TEXT_MAX } from '@metro-labs/core/chat';
 import { Icon } from '../Icon.js';
 import { CHAT_LINE, CHAT_WIDTH, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
-import { AttachButtons, AttachPlaceholder, PickedChips } from './ComposerFiles.js';
+import { AttachButton, PickedChips } from './ComposerFiles.js';
 import { JumpToLatest } from './JumpToLatest.js';
 import type { SkillSource } from '@metro-labs/client/api/chat-skills';
 import { SkillMenuAnchor, useSkillMenu, type SkillMenu } from './ComposerSkills.js';
@@ -19,7 +19,7 @@ import { addPicked, type PickedFile } from '../../lib/chat-files.js';
 import { composerAction } from '../../lib/chat-order.js';
 import { sendDraft, type Draft } from '../../lib/chat-outbox.js';
 import { NO_RECALL, recallStep, type Recall, type RecallKey } from '../../lib/chat-recall.js';
-import { pickChatFiles, releasePicked, usePastedFiles, type PickSource } from '../../lib/chat-pick.js';
+import { pickChatFiles, releasePicked, usePastedFiles } from '../../lib/chat-pick.js';
 import { useFocusHandover } from '../../lib/composer-focus.js';
 import { useKeyboardShown } from '../../lib/keyboard-shown.js';
 import { useIsNarrow } from '../../lib/media.js';
@@ -30,7 +30,6 @@ const DOCKED = webOnly({ position: 'sticky', bottom: 0, zIndex: 3 });
 const TEXT_CURSOR = webOnly({ cursor: 'text' });
 const LINE = CHAT_LINE;
 const FIELD_X = 8;
-const BLOCKED_X = FIELD_X + 10;
 const FIELD = { autoCapitalize: 'sentences', autoCorrect: true, ...(WEB ? { rows: 1 } : null) } as const;
 const STOP = 14;
 const BAR = 40;
@@ -110,7 +109,6 @@ function Action({ filled, ready, busy, onSend, onStop, stopping, sendFirst }: Ac
   const palette = useKitPalette();
   const shown = composerAction(onStop !== undefined, filled, sendFirst);
   if (shown === 'stop') return <Button variant="primary" size="md" uniform pill accessibilityLabel="Stop" disabled={stopping} onPress={onStop} icon={<StopSquare />} />;
-  if (shown === 'none') return null;
   return (
     <Button
       variant="primary"
@@ -231,10 +229,11 @@ function Under({ buttons, aside, footer }: { buttons: ReactNode; aside: ReactNod
   );
 }
 
-function Notes({ refused, failed }: { refused: string | null; failed: string | null }): ReactNode {
-  if (refused === null && failed === null) return null;
+function Notes({ blocked, refused, failed }: { blocked: string | null; refused: string | null; failed: string | null }): ReactNode {
+  if (blocked === null && refused === null && failed === null) return null;
   return (
     <Column gap={6} padding={{ x: FIELD_X, top: 4 }}>
+      {blocked === null ? null : <Text size="sm" color="secondary">{blocked}</Text>}
       {refused === null ? null : <Text size="sm" color="danger">{refused}</Text>}
       {failed === null ? null : <Text size="sm" color="danger">{failed}</Text>}
     </Column>
@@ -243,23 +242,16 @@ function Notes({ refused, failed }: { refused: string | null; failed: string | n
 
 const NO_HISTORY: readonly string[] = [];
 
+const WAIT = (): void => undefined;
+
 const filledDraft = (text: string, files: readonly PickedFile[]): boolean => text.trim() !== '' || files.length > 0;
 
 const sendable = (filled: boolean, busy: boolean, props: ComposerProps): boolean => filled && !busy && !props.waiting && props.locked !== true && props.blocked === null;
 
-function Blocked({ why }: { why: string | null }): ReactNode {
-  if (why === null) return null;
-  return (
-    <Column padding={{ x: BLOCKED_X, bottom: 8 }}>
-      <Text size="sm" color="secondary">{why}</Text>
-    </Column>
-  );
-}
-
 interface ComposerFiles {
   files: PickedFile[];
   refused: string | null;
-  pick: (source: PickSource) => void;
+  pick: () => void;
   remove: (key: string) => void;
   put: (files: PickedFile[]) => void;
 }
@@ -275,8 +267,8 @@ function useComposerFiles(attach: boolean): ComposerFiles {
     setRefused(added.refused);
   };
   usePastedFiles(attach, add);
-  const pick = (source: PickSource): void => {
-    pickChatFiles(source)
+  const pick = (): void => {
+    pickChatFiles()
       .then(add)
       .catch((err: unknown) => { setRefused(queryError(err, 'The files could not be read.')); });
   };
@@ -329,6 +321,11 @@ function useSending(keep: boolean, current: () => Draft, put: (draft: Draft) => 
   return { busy, failed, start };
 }
 
+function attachOf(props: ComposerProps, busy: boolean, pick: () => void): ReactNode {
+  if (props.attach !== true) return null;
+  return <AttachButton disabled={busy} onPick={props.pending === true ? WAIT : pick} />;
+}
+
 export function Composer(props: ComposerProps): ReactNode {
   const { docked = false, attach = false, onSend } = props;
   const narrow = useIsNarrow();
@@ -337,7 +334,7 @@ export function Composer(props: ComposerProps): ReactNode {
     setShown(next);
     props.draft?.keep(next);
   };
-  const picked = useComposerFiles(attach);
+  const picked = useComposerFiles(attach && props.pending !== true);
   const files = attach ? picked.files : [];
   const latest = useRef<Draft>({ text, files });
   latest.current = { text, files };
@@ -351,16 +348,15 @@ export function Composer(props: ComposerProps): ReactNode {
     if (!ready) return;
     sending.start({ text, files }, () => onSend(text.trim(), files));
   };
-  const buttons = props.pending === true ? <AttachPlaceholder /> : attach ? <AttachButtons disabled={sending.busy} onPick={picked.pick} /> : null;
+  const buttons = attachOf(props, sending.busy, picked.pick);
   const input = useRef<TextInput | null>(null);
   useFocusHandover(input);
   const menu = useSkillMenu(props.skillsOf ?? null, text, setText, input);
   return (
     <Frame docked={docked}>
-      <Blocked why={props.blocked} />
       <SkillMenuAnchor menu={menu}>
         <Box
-          notes={<Notes refused={picked.refused} failed={sending.failed} />}
+          notes={<Notes blocked={props.blocked} refused={picked.refused} failed={sending.failed} />}
           under={<Under buttons={buttons} aside={props.aside} footer={props.footer} />}
           floating={docked}
           field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={props.placeholder} autoFocus={props.autoFocus === true && !narrow} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}

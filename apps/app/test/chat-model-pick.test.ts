@@ -59,12 +59,12 @@ describe('the model picked for a chat', () => {
     }
   });
 
-  test('can be picked only on a live box from beta.353, and an unknown version never hides it', () => {
-    expect(modelAllowed(undefined)).toBe(false);
+  test('can be picked whatever the box does; only a box known to be older than beta.353 takes no pick', () => {
+    expect(modelAllowed(undefined)).toBe(true);
     expect(modelAllowed(status({}))).toBe(true);
     expect(modelAllowed(status({ version: null }))).toBe(true);
     expect(modelAllowed(status({ version: '0.1.0-beta.352' }))).toBe(false);
-    expect(modelAllowed(status({ state: 'offline' }))).toBe(false);
+    expect(modelAllowed(status({ state: 'offline', version: null }))).toBe(true);
     expect(modelFor(status({ version: '0.1.0-beta.352' }), PICK)).toBeNull();
     expect(modelFor(status({}), PICK)).toEqual(PICK);
   });
@@ -268,9 +268,9 @@ describe('the model menu', () => {
 });
 
 describe('the choice rules', () => {
-  test('the box decides what the button can do, and an unknown version never hides a feature', () => {
-    expect(choiceMode(undefined)).toBe('pending');
-    expect(choiceMode(status({ state: 'offline' }))).toBe('none');
+  test('the button works whatever the box does: only a box known to be older limits it', () => {
+    expect(choiceMode(undefined)).toBe('full');
+    expect(choiceMode(status({ state: 'offline', version: null }))).toBe('full');
     expect(choiceMode(status({ version: '0.1.0-beta.343' }))).toBe('name');
     expect(choiceMode(status({ version: '0.1.0-beta.344' }))).toBe('effort');
     expect(choiceMode(status({ version: '0.1.0-beta.352' }))).toBe('effort');

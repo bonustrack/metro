@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { CHAT_FILES_MAX, CHAT_TEXT_MAX, chatFileOf, chatTitleOf, type ChatFile } from '@metro-labs/core/chat';
+import { CHAT_FILES_MAX, CHAT_TEXT_MAX, chatFileOf, chatSentModelOf, chatTitleOf, type ChatFile, type SentModel } from '@metro-labs/core/chat';
 import { newId, parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
@@ -81,6 +81,7 @@ export async function openChat(deps: ChatsDeps, caller: Caller, rawId: string): 
 export interface MessageInput {
   text: string;
   files: ChatFile[];
+  model: SentModel | null;
 }
 
 function newFilesOf(value: unknown): ChatFile[] {
@@ -98,10 +99,10 @@ export function messageInputOf(body: unknown): MessageInput {
   const text = isRecord(body) && typeof body.text === 'string' ? body.text.trim() : '';
   if (text === '' && files.length === 0) throw new ApiError('text must not be empty', 400);
   if (text.length > CHAT_TEXT_MAX) throw new ApiError(`text must be at most ${String(CHAT_TEXT_MAX)} characters`, 400);
-  return { text, files };
+  return { text, files, model: chatSentModelOf(isRecord(body) ? body.model : null) };
 }
 
-export const bodyOf = (input: MessageInput): Record<string, unknown> => (input.files.length === 0 ? { text: input.text } : { text: input.text, files: input.files });
+export const bodyOf = (input: MessageInput): Record<string, unknown> => ({ text: input.text, ...(input.files.length === 0 ? {} : { files: input.files }), ...(input.model === null ? {} : { model: input.model }) });
 
 export async function validMembers(deps: ChatsDeps, owner: string, creator: string, value: unknown, kept: readonly string[] = []): Promise<string[]> {
   if (!Array.isArray(value) || value.length > CHAT_MEMBERS_MAX || !value.every((user): user is string => typeof user === 'string')) throw new ApiError(`members must be a list of at most ${String(CHAT_MEMBERS_MAX)} user ids`, 400);

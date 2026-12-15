@@ -70,6 +70,6 @@ export function useChatEffort(chat: string): [EffortChoice, (effort: EffortChoic
   return [kept.chat === chat ? kept.effort : effortOf(chat), pick];
 }
 
-export const effortAllowed = (status: ServerStatus | undefined): boolean => status !== undefined && status.state === 'live' && !olderThan(status.version, CHAT_EFFORT_SINCE);
+export const effortAllowed = (status: ServerStatus | undefined): boolean => !olderThan(status?.version ?? null, CHAT_EFFORT_SINCE);
 
 export const effortFor = (status: ServerStatus | undefined, effort: EffortChoice): EffortChoice => (effortAllowed(status) ? effort : null);

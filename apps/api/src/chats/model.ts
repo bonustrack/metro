@@ -1,4 +1,4 @@
-import { chatEventOf, chatFilesOf, chatReplyOf, type ChatEvent, type ChatFile, type ChatReply } from '@metro-labs/core/chat';
+import { chatEventOf, chatFilesOf, chatReplyOf, chatSentModelOf, type ChatEvent, type ChatFile, type ChatReply, type SentModel } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
@@ -33,6 +33,7 @@ export interface MessageView {
   at: number;
   text: string | null;
   files: ChatFile[];
+  model?: SentModel | null;
   reply: ChatReply | null;
   event?: ChatEvent | null;
 }
@@ -85,10 +86,15 @@ function openBody(keys: ChatKeys, owner: string, row: MessageRow): unknown {
 
 const UNREADABLE: ChatReply = { parts: [], state: 'error', error: 'This reply could not be read.' };
 
+function userBody(body: unknown): Pick<MessageView, 'text' | 'files' | 'model'> {
+  if (!isRecord(body)) return { text: null, files: [], model: null };
+  return { text: typeof body.text === 'string' ? body.text : null, files: chatFilesOf(body.files) ?? [], model: chatSentModelOf(body.model) };
+}
+
 export function messageView(keys: ChatKeys, owner: string, row: MessageRow): MessageView {
   const body = openBody(keys, owner, row);
   const base = { id: row.id, seq: row.seq, role: row.role, author: row.author, replyTo: row.replyTo, answeredBy: row.role === 'user' ? row.answeredBy : null, at: row.at };
-  if (row.role === 'user') return { ...base, text: isRecord(body) && typeof body.text === 'string' ? body.text : null, files: (isRecord(body) ? chatFilesOf(body.files) : null) ?? [], reply: null };
+  if (row.role === 'user') return { ...base, ...userBody(body), reply: null };
   if (row.role === 'event') return { ...base, text: null, files: [], reply: null, event: chatEventOf(body) };
   return { ...base, text: null, files: [], reply: chatReplyOf(body) ?? UNREADABLE };
 }

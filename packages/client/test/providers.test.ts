@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { toModelSettings, usesKey, type ConnectionRow } from '../src/api/model.js';
-import { connectionDetail, pickRows, providerLabel, routedConnection, routedUsage, typedRow } from '../src/api/providers.js';
+import { connectionDetail, modelSite, pickRows, providerLabel, routedConnection, routedUsage, typedRow } from '../src/api/providers.js';
 
 const row = (over: Partial<ConnectionRow> & { id: string; provider: ConnectionRow['provider'] }): ConnectionRow => ({
   label: over.provider,
@@ -76,5 +76,18 @@ describe('the model picker of one connection', () => {
     expect(typedRow({ models, connection: bedrock, query: ' eu.anthropic.claude-haiku ', current: '' })).toMatchObject({ id: 'eu.anthropic.claude-haiku', connection: 'cn-bed', label: 'AWS', current: false });
     expect(typedRow({ models, connection: bedrock, query: 'eu.anthropic.claude-opus-4-6', current: '' })).toBeNull();
     expect(typedRow({ models, connection: bedrock, query: '', current: '' })).toBeNull();
+  });
+
+  test('a model shows its maker\'s logo, whatever account serves it, else the provider\'s', () => {
+    expect(modelSite('gpt-6.3-astra', 'codex')).toBe('https://openai.com');
+    expect(modelSite('anthropic/claude-opus-5.5', 'openrouter')).toBe('https://anthropic.com');
+    expect(modelSite('eu.anthropic.claude-opus-4-6', 'bedrock')).toBe('https://anthropic.com');
+    expect(modelSite('google/gemini-3-pro', 'routeway')).toBe('https://gemini.google.com');
+    expect(modelSite('x-ai/grok-5', 'openrouter')).toBe('https://x.ai');
+    expect(modelSite('Qwen/qwen-free', 'openrouter')).toBe('https://qwen.ai');
+    expect(modelSite('mistralai/mistral-large', 'openrouter')).toBe('https://mistral.ai');
+    expect(modelSite('deepseek/deepseek-r2', 'openrouter')).toBe('https://openrouter.ai');
+    expect(modelSite('', 'anthropic')).toBe('https://anthropic.com');
+    expect(modelSite('some-model', undefined)).toBeNull();
   });
 });

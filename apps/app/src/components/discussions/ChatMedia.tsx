@@ -144,7 +144,7 @@ function AudioControls({ uri, name, onLength }: { uri: string; name: string; onL
   const shown = scrub === null ? position : scrub * duration;
   return (
     <Row align="center" gap={12}>
-      <IconPress icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} color={palette.link} onPress={() => { toggle().catch(logError('chat audio')); }} />
+      <IconPress icon={playing ? 'pauseFilled' : 'playFilled'} label={playing ? 'Pause' : 'Play'} color={palette.link} onPress={() => { toggle().catch(logError('chat audio')); }} />
       <SeekBar progress={duration > 0 ? Math.min(1, shown / duration) : 0} enabled={duration > 0} label={`Seek ${name}`} onScrub={setScrub} onSeek={seek} />
       <Text size="2xs" color="secondary" numberOfLines={1}>{duration > 0 ? `${clockWords(shown)} / ${clockWords(duration)}` : clockWords(shown)}</Text>
     </Row>
@@ -156,7 +156,7 @@ function AudioIdle({ name, loading, onPlay }: { name: string; loading: boolean; 
   const nothing = useCallback(() => undefined, []);
   return (
     <Row align="center" gap={12}>
-      <IconPress icon="play" label={`Play ${name}`} color={palette.link} busy={loading} onPress={onPlay} />
+      <IconPress icon="playFilled" label={`Play ${name}`} color={palette.link} busy={loading} onPress={onPlay} />
       <SeekBar progress={0} enabled={false} label={`Seek ${name}`} onScrub={nothing} onSeek={nothing} />
       <Text size="2xs" color="secondary" numberOfLines={1}>{clockWords(0)}</Text>
     </Row>

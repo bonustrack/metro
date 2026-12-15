@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
+import type { SentModel } from '@metro-labs/core/chat';
 import { pairFiles, type PickedFile } from './chat-files.js';
 import { forgetPreviews, keepPreviews } from './chat-uploads.js';
 
@@ -35,7 +36,7 @@ export const outgoingOf = (chat: string): readonly Outgoing[] => outbox.get(chat
 
 export const rowKeyOf = (id: string): string => rowKeys.get(id) ?? id;
 
-export function outgoingMessage(author: string | null, text: string, files: readonly PickedFile[], at: number): ChatMessage {
+export function outgoingMessage(author: string | null, text: string, files: readonly PickedFile[], at: number, model: SentModel | null = null): ChatMessage {
   made += 1;
   const id = `${TMP}${String(made)}`;
   return {
@@ -48,6 +49,7 @@ export function outgoingMessage(author: string | null, text: string, files: read
     at,
     text,
     files: files.map((file, index) => ({ id: `${id}_${String(index)}`, name: file.name, type: file.type, size: file.size })),
+    model,
     reply: null,
     event: null,
   };

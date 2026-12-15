@@ -40,6 +40,7 @@ export interface ToolPart {
   worker?: string;
   tokens?: number;
   under?: Record<string, number>;
+  since?: number;
 }
 
 export interface ApprovalPart {
@@ -91,6 +92,18 @@ export type ChatEffort = (typeof CHAT_EFFORTS)[number];
 export const isChatEffort = (value: unknown): value is ChatEffort => typeof value === 'string' && (CHAT_EFFORTS as readonly string[]).includes(value);
 
 export const CHAT_MODEL_HEADER = 'x-metro-model';
+const CHAT_MODEL_NAME_MAX = 128;
+
+function modelNameOf(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const name = raw.replace(/\s+/g, ' ').trim();
+  return name === '' || name.length > CHAT_MODEL_NAME_MAX || /[\p{Cc}\p{Cf}]/u.test(name) ? null : name;
+}
+
+export interface SentModel {
+  id: string;
+  name: string;
+}
 export const CHAT_USERS_HEADER = 'x-metro-chat-users';
 const SHORT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 const MODEL_ID_RE = /^[\x21-\x7e]{1,256}$/;
@@ -104,6 +117,11 @@ const modelPick = (connection: unknown, model: unknown): ChatModel | null =>
   typeof connection === 'string' && typeof model === 'string' && SHORT_ID_RE.test(connection) && MODEL_ID_RE.test(model) ? { connection, model } : null;
 
 export const chatModelOf = (raw: unknown): ChatModel | null => (isRecord(raw) ? modelPick(raw.connection, raw.model) : null);
+
+export function chatSentModelOf(raw: unknown): SentModel | null {
+  const name = isRecord(raw) ? modelNameOf(raw.name) : null;
+  return isRecord(raw) && name !== null && typeof raw.id === 'string' && MODEL_ID_RE.test(raw.id) ? { id: raw.id, name } : null;
+}
 
 export const chatModelText = (pick: ChatModel): string => `${pick.connection}/${pick.model}`;
 
@@ -150,6 +168,8 @@ function progressOf(raw: Record<string, unknown>): Pick<ToolPart, 'steps' | 'now
   return { ...(steps === undefined ? {} : { steps }), ...(now === undefined || now === '' ? {} : { now }), ...tokensOf(raw.tokens), ...underOf(raw.under) };
 }
 
+const startOf = (raw: unknown): Pick<ToolPart, 'since'> => (typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0 ? { since: raw } : {});
+
 function toolPartOf(raw: Record<string, unknown>): ToolPart | null {
   const id = matching(raw.id, NAME_RE);
   const name = matching(raw.name, NAME_RE);
@@ -158,7 +178,7 @@ function toolPartOf(raw: Record<string, unknown>): ToolPart | null {
   const result = str(raw.result, TOOL_TEXT_MAX);
   const ok = typeof raw.ok === 'boolean' ? raw.ok : null;
   const worker = matching(raw.worker, WORKER_ID_RE);
-  return { type: 'tool', id, name, input, result, ok, ...progressOf(raw), ...(worker === null ? {} : { worker }) };
+  return { type: 'tool', id, name, input, result, ok, ...progressOf(raw), ...(worker === null ? {} : { worker }), ...startOf(raw.since) };
 }
 
 function approvalPartOf(raw: Record<string, unknown>): ApprovalPart | null {

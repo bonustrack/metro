@@ -110,7 +110,7 @@ export function chatWorkers(messages: readonly ChatMessage[], liveParts: readonl
 export function subWorkers(parts: readonly ChatPart[], parent: ChatWorker): ChatWorker[] {
   const live = parent.state === 'working';
   const own = parts.filter((part): part is ToolPart => part.type === 'tool' && isSubagent(part.name));
-  return own.map((part) => workerOf(workerPart(part), live, { at: parent.at, since: null, ended: null }));
+  return own.map((part) => workerOf(workerPart(part), live, { at: parent.at, since: part.since ?? null, ended: null }));
 }
 
 export const workerPathOf = (worker: string | undefined): string[] => (worker === undefined ? [] : worker.split('/'));

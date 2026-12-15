@@ -109,4 +109,4 @@ export function pairFiles(sent: readonly ChatFile[], picked: readonly PickedFile
   });
 }
 
-export const filesAllowed = (status: ServerStatus | undefined): boolean => status !== undefined && status.state === 'live' && !olderThan(status.version, CHAT_FILES_SINCE);
+export const filesAllowed = (status: ServerStatus | undefined): boolean => !olderThan(status?.version ?? null, CHAT_FILES_SINCE);

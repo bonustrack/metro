@@ -18,7 +18,7 @@ export function JumpToLatest(): ReactNode {
   const frame = StyleSheet.flatten([styles.jump, { backgroundColor: palette.border }]);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Scroll to the latest message" onPress={scrollChatToBottom} style={frame}>
-      <Icon name="arrowDown" size={ARROW} color={palette.text} />
+      <Icon name="arrowDown" size={ARROW} color={palette.link} />
     </Pressable>
   );
 }

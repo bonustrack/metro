@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Platform, StyleSheet, View, type TextInput, type ViewStyle } from 'react-native';
-import type { UseQueryResult } from '@tanstack/react-query';
 import { DROPDOWN_MENU, DropdownMenu, DropdownMenuSeparator } from '@stage-labs/kit/react-native/menu';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -10,7 +9,7 @@ import { isRecord } from '@metro-labs/client/read';
 import type { MenuSide } from '../Dropdown.js';
 import { ChoiceList, type RowActions } from './ChoiceList.js';
 import { EffortBack, EffortLevels, EffortRow, LockedModel, ROW_PAD, SearchRow, type Search } from './MenuParts.js';
-import { readFailed } from './ModelName.js';
+import type { SettingsRead } from './ModelName.js';
 import { sameModel, type ChoiceScope, type ModelChoice } from '../../lib/chat-choice.js';
 import type { EffortChoice } from '../../lib/chat-effort.js';
 import type { ChatModelView } from '../../lib/chat-model.js';
@@ -38,9 +37,10 @@ const styles = StyleSheet.create({
 });
 
 export interface ChoiceFacts {
-  read: UseQueryResult<ModelSettings>;
+  read: SettingsRead;
   shown: ChatModelView;
   live: ModelChoice;
+  logo: string | null;
   routeName: string | null;
   zdr: ZdrCover;
   main: EffortLevel | null;
@@ -210,7 +210,7 @@ function ZdrLine({ scope, cover }: { scope: ChoiceScope; cover: ZdrCover }): Rea
   );
 }
 
-const searchable = (read: UseQueryResult<ModelSettings>, menu: Menu | null): boolean => (menu === null ? read.data === undefined && !readFailed(read) : !menu.noAccount);
+const searchable = (read: SettingsRead, menu: Menu | null): boolean => (menu === null ? read.data === undefined && !read.failed : !menu.noAccount);
 
 function Models({ props, browse, view, levels, actions }: BodyProps): ReactNode {
   const { facts, effort } = props;

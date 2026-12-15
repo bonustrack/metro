@@ -1,7 +1,7 @@
 import { Fragment, type ReactElement, type ReactNode, useMemo } from 'react';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
-import type { ChatPart } from '@metro-labs/core/chat';
+import type { ChatPart, SentModel } from '@metro-labs/core/chat';
 import type { LiveWorker } from '@metro-labs/client/api/chat-turns';
 import { NotFoundError } from '@metro-labs/client/api/client';
 import type { ChatPage as Page } from '@metro-labs/client/api/chats';
@@ -27,10 +27,11 @@ import { FeedColumn } from './FeedColumn.js';
 import { useBar } from '../shell/TopBar.js';
 import { Composer } from './Composer.js';
 import { ChatControls } from './ComposerControls.js';
+import { useSentModel } from './ModelPicker.js';
 import { filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { useConversation, type Conversation } from '../../lib/chat-conversation.js';
 import { chatGate, skillsSourceOf, useChatQuery, type ChatGate } from '../../lib/chat-queries.js';
-import { useChatModelChoice, useChoiceWait, workRuns } from '../../lib/chat-choice.js';
+import { modelFor, useChatModelChoice } from '../../lib/chat-choice.js';
 import { useChatEffort } from '../../lib/chat-effort.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
 import { useStable } from '../../lib/use-stable.js';
@@ -51,7 +52,7 @@ interface DockProps {
   agent: AgentFace;
   talk: Conversation;
   gate: ChatGate;
-  onSend: (text: string, files: PickedFile[]) => Promise<void>;
+  onSend: (text: string, files: PickedFile[], model: SentModel | null) => Promise<void>;
 }
 
 function Dock({ chat, agentId, agent, talk, gate, onSend }: DockProps): ReactNode {
@@ -60,25 +61,24 @@ function Dock({ chat, agentId, agent, talk, gate, onSend }: DockProps): ReactNod
   const { waiting, stoppable } = dockState(reply.live, watched, queue);
   const [effort, pickEffort] = useChatEffort(chat);
   const [model, pickModel] = useChatModelChoice(chat);
-  const wait = useChoiceWait(workRuns(talk.live.view, talk.post));
+  const sentWith = useSentModel({ agent: agentId, host: talk.host }, modelFor(status, model));
   return (
     <Composer
-      placeholder={`Message ${agent.name}`}
+      placeholder={`Ask ${agent.name}`}
       waiting={waiting}
       locked={gate.kind === 'wait'}
       blocked={gate.kind === 'closed' ? gate.why : null}
       docked
-      pending={status === undefined}
       autoFocus={WEB}
-      attach={gate.kind === 'open' && filesAllowed(status)}
+      attach={filesAllowed(status)}
       history={ownTexts(talk.shown.messages, me)}
       draft={{ read: () => draftOf(me, chat), keep: (text) => { keepDraft(me, chat, text); } }}
       skillsOf={skillsSourceOf(agentId, gate)}
-      onSend={onSend}
+      onSend={(text, files) => onSend(text, files, sentWith)}
       onStop={stoppable ? reply.stop : undefined}
       stopping={reply.stopping}
       sendWhileAnswering={queue}
-      footer={<ChatControls host={talk.host} status={status} effort={effort} onEffort={(next) => { wait.changed(); pickEffort(next); }} model={model} onModel={(next) => { wait.changed(); pickModel(next); }} note={wait.note} />}
+      footer={<ChatControls agent={agentId} host={talk.host} status={status} effort={effort} onEffort={pickEffort} model={model} onModel={pickModel} />}
     />
   );
 }

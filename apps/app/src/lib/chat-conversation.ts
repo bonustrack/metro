@@ -8,6 +8,7 @@ import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { baseFromSegment } from '@metro-labs/client/auth/daemon';
 import { refreshApprovals } from './agent-status.js';
+import type { SentModel } from '@metro-labs/core/chat';
 import type { PickedFile } from './chat-files.js';
 import { useHandOver } from './chat-handover.js';
 import { firstAnchor, liveAnchor, pendingRun, queueAllowed, retryList, threadOrder } from './chat-order.js';
@@ -22,7 +23,7 @@ import { logError } from './log.js';
 import { queryError } from './queries.js';
 
 export interface ChatActions {
-  send: (text: string, files?: readonly PickedFile[]) => Promise<void>;
+  send: (text: string, files?: readonly PickedFile[], model?: SentModel | null) => Promise<void>;
   decide: (approval: string, allow: boolean) => Promise<string>;
   answer: (approval: string, allow: boolean) => Promise<void>;
   answerPost: (approval: string, allow: boolean) => Promise<void>;
@@ -43,10 +44,10 @@ function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, l
   const client = useQueryClient();
   const { chat } = page;
   const { target, run, queue } = waiting;
-  const send = async (text: string, files: readonly PickedFile[] = []): Promise<void> => {
+  const send = async (text: string, files: readonly PickedFile[] = [], model: SentModel | null = null): Promise<void> => {
     if (host === null) throw new Error('This agent cannot chat yet.');
-    const shown = outgoingMessage(activeAccount()?.user.id ?? null, text, files, Date.now());
-    await sendOutgoing(chat.id, shown, files, () => sendChatMessage(client, chat.id, text, files));
+    const shown = outgoingMessage(activeAccount()?.user.id ?? null, text, files, Date.now(), model);
+    await sendOutgoing(chat.id, shown, files, () => sendChatMessage(client, chat.id, text, files, model));
   };
   const decide = async (approval: string, allow: boolean): Promise<string> => {
     if (host === null) throw new Error('This agent cannot chat yet.');

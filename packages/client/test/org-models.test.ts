@@ -3,6 +3,7 @@ import { clearAccount } from '../src/auth/account.js';
 import { configurePlatform, memoryKeyValue } from '../src/platform.js';
 import {
   addOrgModel,
+  agentModelSettings,
   beginOrgCodexDevice,
   beginOrgCodexLogin,
   beginOrgGeminiLogin,
@@ -195,5 +196,23 @@ describe('the organization models client', () => {
     expect(readOpenRouterReturn('#/organization/models?openrouter_error=Access%20denied&x=1')).toEqual({ result: { kind: 'error', error: 'Access denied' }, hash: '#/organization/models?x=1' });
     expect(readOpenRouterReturn('#/organization/models')).toEqual({ result: null, hash: '#/organization/models' });
     expect(readOpenRouterReturn('#/agent/model?openrouter=x')).toEqual({ result: null, hash: '#/agent/model?openrouter=x' });
+  });
+
+  test('an agent\'s models are read from the organization: its own route or the default, only the accounts that route names', () => {
+    const org = toOrgModels({ ...LIST, default: { primary: { connection: 'cdx00000001', model: '' }, fallbacks: [], helpers: { primary: { connection: 'orA00000001', model: 'x/y' }, fallbacks: [] }, effort: { main: 'high' } } });
+    const shared = agentModelSettings(org, 'agentB00001');
+    expect(shared.source).toBe('organization');
+    expect(shared.route).toEqual({ primary: { connection: 'cdx00000001', model: 'gpt-6-astra' }, fallbacks: [] });
+    expect(shared.helpers?.route.primary).toEqual({ connection: 'orA00000001', model: 'x/y' });
+    expect(shared.effort).toEqual({ main: 'high', helpers: 'max' });
+    expect(shared.connections.map((c) => c.id)).toEqual(['orA00000001', 'cdx00000001']);
+    const own = agentModelSettings(org, 'agentA00001');
+    expect(own.source).toBe('agent');
+    expect(own.route?.primary.model).toBe('anthropic/claude-opus-5.5');
+    expect(own.helpers).toBeNull();
+    expect(own.effort).toEqual({ main: 'low', helpers: 'max' });
+    expect(own.connections.map((c) => c.id)).toEqual(['orA00000001']);
+    const none = agentModelSettings(toOrgModels({ connections: LIST.connections, default: null, agents: {} }), 'agentA00001');
+    expect([none.route, none.effort, none.source, none.ready, none.connections]).toEqual([null, null, null, false, []]);
   });
 });

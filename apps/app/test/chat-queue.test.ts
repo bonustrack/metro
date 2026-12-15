@@ -5,13 +5,13 @@ import type { TurnView } from '@metro-labs/client/api/chat-turns';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { handQueued, inOrder } from '../src/lib/chat-handover.ts';
-import { composerAction, dayBreaks, firstAnchor, liveAnchor, pendingRun, queueAllowed, retryList, threadOrder } from '../src/lib/chat-order.ts';
+import { composerAction, dayBreaks, firstAnchor, liveAnchor, modelSwitches, pendingRun, queueAllowed, retryList, threadOrder } from '../src/lib/chat-order.ts';
 import { outboxView, outgoingMessage, outgoingOf, sendOutgoing } from '../src/lib/chat-outbox.ts';
 import { hasSend, leftForWatch, rememberSend, takeSend } from '../src/lib/chat-sends.ts';
 import { dockState, noteKind, replyEnded, TurnWatch, type LiveTurn, type TurnApi } from '../src/lib/chat-turn.ts';
 import { holdFiles, uploadStateOf, uploadsOf } from '../src/lib/chat-uploads.ts';
 
-const asked = (id: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({ id, seq: 0, role: 'user', author: 'ann', replyTo: null, answeredBy: null, at: 1, text: id, files: [], reply: null, ...extra });
+const asked = (id: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({ id, seq: 0, role: 'user', author: 'ann', replyTo: null, answeredBy: null, at: 1, text: id, files: [], model: null, reply: null, ...extra });
 const reply = (id: string, replyTo: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({ id, seq: 0, role: 'assistant', author: null, replyTo, answeredBy: null, at: 1, text: null, files: [], reply: { parts: [], state: 'done', error: null }, ...extra });
 const seq = (messages: ChatMessage[]): ChatMessage[] => messages.map((m, i) => ({ ...m, seq: i + 1 }));
 const ids = (messages: readonly ChatMessage[]): string[] => messages.map((m) => m.id);
@@ -36,12 +36,22 @@ describe('which boxes take a message while the agent answers', () => {
   });
 });
 
+describe('a model switch in the feed', () => {
+  test('is named above the first message sent with another model, and a message with no model changes nothing', () => {
+    const gpt = { id: 'gpt-6', name: 'GPT' };
+    const claude = { id: 'claude-5', name: 'Claude' };
+    const feed = [asked('a', { model: gpt }), reply('r1', 'a'), asked('b', { model: { id: 'gpt-6', name: 'gpt-6' } }), asked('c'), asked('d', { model: claude }), asked('e', { model: claude }), asked('f', { model: gpt })];
+    expect([...modelSwitches(feed)]).toEqual([['d', 'Claude'], ['f', 'GPT']]);
+    expect(modelSwitches([asked('a'), asked('b', { model: gpt })]).size).toBe(0);
+  });
+});
+
 describe('the composer while the agent answers', () => {
   test('a newer box shows Send when there is something to send and Stop when the field is empty', () => {
     expect(composerAction(true, true, true)).toBe('send');
     expect(composerAction(true, false, true)).toBe('stop');
     expect(composerAction(false, true, true)).toBe('send');
-    expect(composerAction(false, false, true)).toBe('none');
+    expect(composerAction(false, false, true)).toBe('send');
   });
 
   test('an older box keeps Stop while the agent answers, whatever is typed, and holds Send until the reply is saved', () => {

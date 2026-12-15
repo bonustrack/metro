@@ -5,6 +5,7 @@ import type { SkillSource } from '@metro-labs/client/api/chat-skills';
 import { fetchChat, fetchChats, postChatMessage, type Chat, type ChatMessage, type ChatPage } from '@metro-labs/client/api/chats';
 import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
+import type { SentModel } from '@metro-labs/core/chat';
 import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
 import { rememberSend } from './chat-sends.js';
 import { holdFiles } from './chat-uploads.js';
@@ -82,8 +83,8 @@ export function holdSent(message: ChatMessage, ticket: string, text: string, pic
   rememberSend(message.id, ticket, text, message.files);
 }
 
-export async function sendChatMessage(client: QueryClient, id: string, text: string, picked: readonly PickedFile[] = []): Promise<ChatMessage> {
-  const sent = await postChatMessage(id, text, picked.map(fileInputOf)).catch((err: unknown) => {
+export async function sendChatMessage(client: QueryClient, id: string, text: string, picked: readonly PickedFile[] = [], model: SentModel | null = null): Promise<ChatMessage> {
+  const sent = await postChatMessage(id, text, picked.map(fileInputOf), model).catch((err: unknown) => {
     if (err instanceof HttpError && err.status === 409) refreshChat(client, id).catch(logError('chat refresh'));
     throw err;
   });

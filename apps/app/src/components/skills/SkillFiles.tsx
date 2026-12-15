@@ -8,7 +8,7 @@ import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { FileMark } from './SkillMark.js';
 import type { SkillEdit } from './skill-edit.js';
-import { pickChatFiles, releasePicked } from '../../lib/chat-pick.js';
+import { pickFiles, releasePicked } from '../../lib/chat-pick.js';
 import { saveChatFile } from '../../lib/chat-file-view.js';
 import { logError } from '../../lib/log.js';
 import { queryError } from '../../lib/queries.js';
@@ -95,7 +95,7 @@ const newFile = (picked: { name: string; size: number; body: () => Promise<Blob 
 function useAdd(props: FilesProps): { refused: string | null; add: () => void } {
   const [refused, setRefused] = useState<string | null>(null);
   const add = (): void => {
-    pickChatFiles('files')
+    pickFiles()
       .then((picked) => {
         if (picked.length === 0) return;
         const added = addFiles(props.edit.draft, props.detail.files, picked.map(newFile));

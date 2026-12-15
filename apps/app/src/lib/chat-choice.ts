@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { chatModelOf, type ChatModel } from '@metro-labs/core/chat';
-import type { LivePost, LiveView, TurnChoice } from '@metro-labs/client/api/chat-turns';
+import type { TurnChoice } from '@metro-labs/client/api/chat-turns';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import { readItem, writeItem } from '@metro-labs/client/platform';
@@ -38,15 +38,13 @@ export function useChatModelChoice(chat: string): [ModelChoice, (pick: ModelChoi
   return [kept.chat === chat ? kept.pick : modelOf(chat), choose];
 }
 
-export const modelAllowed = (status: ServerStatus | undefined): boolean => status !== undefined && status.state === 'live' && !olderThan(status.version, CHAT_MODEL_SINCE);
+export const modelAllowed = (status: ServerStatus | undefined): boolean => !olderThan(status?.version ?? null, CHAT_MODEL_SINCE);
 
 export const modelFor = (status: ServerStatus | undefined, pick: ModelChoice): ModelChoice => (modelAllowed(status) ? pick : null);
 
-export type ChoiceMode = 'pending' | 'none' | 'name' | 'effort' | 'full';
+export type ChoiceMode = 'name' | 'effort' | 'full';
 
 export function choiceMode(status: ServerStatus | undefined): ChoiceMode {
-  if (status === undefined) return 'pending';
-  if (status.state !== 'live') return 'none';
   if (modelAllowed(status)) return 'full';
   return effortAllowed(status) ? 'effort' : 'name';
 }
@@ -66,16 +64,4 @@ export function chatChoiceOf(chat: string): TurnChoice {
   const effort = effortOf(chat);
   const model = modelOf(chat);
   return { ...(effort === null ? {} : { effort }), ...(model === null ? {} : { model }) };
-}
-
-const CHOICE_WAITS = 'Work still runs in this chat, so the new model and effort apply once it ends.';
-
-export const workRuns = (view: LiveView | null, post: LivePost | null): boolean => (view?.workers.length ?? 0) > 0 || (post !== null && !post.done);
-
-export function useChoiceWait(busy: boolean): { note: string | null; changed: () => void } {
-  const [changed, setChanged] = useState(false);
-  useEffect(() => {
-    if (!busy) setChanged(false);
-  }, [busy]);
-  return { note: busy && changed ? CHOICE_WAITS : null, changed: () => { if (busy) setChanged(true); } };
 }

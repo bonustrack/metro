@@ -23,13 +23,20 @@ function blockText(block: Record<string, unknown>): string | null {
 const isStep = (block: Record<string, unknown>): block is Record<string, unknown> & { id: string; name: string } =>
   block.type === 'tool_use' && block.name !== HANDBACK && typeof block.id === 'string' && typeof block.name === 'string';
 
-function assistantParts(blocks: Record<string, unknown>[], parts: ChatPart[], tools: Map<string, number>): void {
-  for (const block of blocks) {
+const WORKER_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task']);
+
+function startedAt(line: Record<string, unknown>, tool: string): Pick<ToolPart, 'since'> {
+  const at = WORKER_TOOLS.has(tool) && typeof line.timestamp === 'string' ? Date.parse(line.timestamp) : Number.NaN;
+  return Number.isSafeInteger(at) && at > 0 ? { since: at } : {};
+}
+
+function assistantParts(line: Record<string, unknown>, parts: ChatPart[], tools: Map<string, number>): void {
+  for (const block of blocksOf(line.message)) {
     const text = blockText(block);
     if (text !== null) parts.push({ type: 'text', text });
     else if (isStep(block)) {
       tools.set(block.id, parts.length);
-      parts.push({ type: 'tool', id: chatName(block.id), name: chatName(block.name), input: inputText(block.input), result: null, ok: null });
+      parts.push({ type: 'tool', id: chatName(block.id), name: chatName(block.name), input: inputText(block.input), result: null, ok: null, ...startedAt(line, block.name) });
     }
   }
 }
@@ -51,7 +58,7 @@ export function workerParts(lines: readonly Record<string, unknown>[]): ChatPart
   const parts: ChatPart[] = [];
   const tools = new Map<string, number>();
   for (const line of lines) {
-    if (line.type === 'assistant') assistantParts(blocksOf(line.message), parts, tools);
+    if (line.type === 'assistant') assistantParts(line, parts, tools);
     else if (line.type === 'user') toolResults(line, parts, tools);
   }
   return parts.slice(-CHAT_PARTS_MAX);

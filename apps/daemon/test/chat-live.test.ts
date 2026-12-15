@@ -86,7 +86,9 @@ describe('a chat answers at once, keeps its workers running and posts their resu
     child.say({ t: 'part', r: POST, n: 0, part: { type: 'text', text: 'The worker moved 42 rows.' } });
     await until(() => made.turns.find(POST) !== undefined);
     await tick(10);
-    expect((await made.turns.watchLive(CHAT, -1, 10)).post).toMatchObject({ id: POST, parts: [{ type: 'text', text: 'The worker moved 42 rows.' }], done: false });
+    const shown = (await made.turns.watchLive(CHAT, -1, 10)).post;
+    expect(shown).toMatchObject({ id: POST, parts: [{ type: 'text', text: 'The worker moved 42 rows.' }], done: false });
+    expect(shown?.since).toBeGreaterThan(0);
     child.say({ t: 'done', r: POST, state: 'done', error: null });
     await tick(30);
     expect(made.followed).toEqual([{ chat: CHAT, id: POST, after: 'msg00000001', reply: expect.objectContaining({ parts: [{ type: 'text', text: 'The worker moved 42 rows.' }], state: 'done' }) }]);

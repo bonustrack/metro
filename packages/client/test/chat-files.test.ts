@@ -187,7 +187,7 @@ describe('a message names its files to metro.box', () => {
   test('only the name, type and size of each file are posted, and nothing when there is none', async () => {
     serve(() => json({ chat: { id: 'chat0000001' }, message: MESSAGE, ticket: 't' }));
     const loose = { name: 'plan.pdf', type: 'application/pdf', size: 3, preview: 'blob:x', key: 'pick-1' };
-    const started = await startChat('agentEmma01', '', [], [loose]);
+    const started = await startChat({ agent: 'agentEmma01', text: '', files: [loose] });
     expect(JSON.parse(String(seen[0]?.body))).toEqual({ agent: 'agentEmma01', text: '', files: [{ name: 'plan.pdf', type: 'application/pdf', size: 3 }] });
     expect(started.message.files).toEqual(MESSAGE.files);
     await postChatMessage('chat0000001', 'hi');

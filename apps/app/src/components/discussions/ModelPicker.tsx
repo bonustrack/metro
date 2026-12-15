@@ -1,4 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { chatSentModelOf, type SentModel } from '@metro-labs/core/chat';
+import type { ModelSettings } from '@metro-labs/client/api/model';
+import { modelSite } from '@metro-labs/client/api/providers';
 import { View } from 'react-native';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
@@ -6,33 +9,51 @@ import { Dropdown, type MenuSide } from '../Dropdown.js';
 import { Icon } from '../Icon.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { ModelMenu, type ChoiceFacts } from './ModelMenu.js';
-import { ChoicePlaceholder, ModelName, PlaceholderLines, choiceStyles, listSettled, readFailed, useModelRead, useRouteModel } from './ModelName.js';
+import { ChoicePlaceholder, ModelLogo, ModelName, PlaceholderLines, choiceStyles, listSettled, useModelRead, useRouteModel, type ModelSource } from './ModelName.js';
 import { choiceLabel, type ChoiceScope, type ModelChoice } from '../../lib/chat-choice.js';
 import { effortLabel, effortShort, mainEffortOf, type EffortChoice } from '../../lib/chat-effort.js';
-import { pickedModelView, shownModel, type PickedView } from '../../lib/chat-model.js';
+import { mainModelOf, pickedModelView, shownModel, type PickedView } from '../../lib/chat-model.js';
 import { zdrCaveat, zdrCover, zdrTip } from '../../lib/chat-zdr.js';
 import { useModelListQuery } from '../../lib/model-queries.js';
 import { NO_SHRINK } from '../../lib/style.js';
 import { hoverColor } from '../../lib/theme.js';
 
-function usePicked(host: string, pick: ModelChoice): PickedView | null {
-  const read = useModelRead(host);
+function usePicked(source: ModelSource, pick: ModelChoice): PickedView | null {
+  const read = useModelRead(source);
   const list = useModelListQuery(pick?.connection ?? null);
   if (pick === null) return null;
-  return pickedModelView({ pick, connections: read.data?.connections, failed: readFailed(read), options: list.data, optionsSettled: listSettled(list) });
+  return pickedModelView({ pick, connections: read.data?.connections, failed: read.failed, options: list.data, optionsSettled: listSettled(list) });
 }
 
-function useChoiceFacts(host: string, pick: ModelChoice, onModel: (pick: ModelChoice) => void): ChoiceFacts {
-  const read = useModelRead(host);
-  const route = useRouteModel(host);
-  const picked = usePicked(host, pick);
+const routeId = (settings: ModelSettings | undefined): string | null => (settings === undefined ? null : mainModelOf(settings)?.model ?? null);
+
+export function useSentModel(source: ModelSource, pick: ModelChoice): SentModel | null {
+  const read = useModelRead(source);
+  const route = useRouteModel(source);
+  const picked = usePicked(source, pick);
+  const shown = picked === null ? route : shownModel(route, picked);
+  const id = picked?.kind === 'shown' && pick !== null ? pick.model : routeId(read.data);
+  return chatSentModelOf(shown.kind === 'shown' ? { id, name: shown.label } : null);
+}
+
+function logoOf(settings: ModelSettings | undefined, live: ModelChoice): string | null {
+  if (settings === undefined) return null;
+  if (live !== null) return modelSite(live.model, settings.connections.find((c) => c.id === live.connection)?.provider);
+  const main = mainModelOf(settings);
+  return main === null ? null : modelSite(main.model, main.connection?.provider);
+}
+
+function useChoiceFacts(source: ModelSource, pick: ModelChoice, onModel: (pick: ModelChoice) => void): ChoiceFacts {
+  const read = useModelRead(source);
+  const route = useRouteModel(source);
+  const picked = usePicked(source, pick);
   const gone = picked?.kind === 'gone';
   useEffect(() => {
     if (gone) onModel(null);
   }, [gone, onModel]);
   const live = picked?.kind === 'shown' ? pick : null;
   const shown = picked === null ? route : shownModel(route, picked);
-  return { read, shown, live, routeName: route.kind === 'shown' ? route.label : null, zdr: zdrCover(read.data, live), main: mainEffortOf(read.data) };
+  return { read, shown, live, logo: logoOf(read.data, live), routeName: route.kind === 'shown' ? route.label : null, zdr: zdrCover(read.data, live), main: mainEffortOf(read.data) };
 }
 
 function useRevealed(pending: boolean): boolean {
@@ -49,6 +70,7 @@ function FaceWords({ facts, effort, lit }: { facts: ChoiceFacts; effort: EffortC
     <>
       {facts.shown.kind === 'shown' ? (
         <>
+          <ModelLogo site={facts.logo} name={facts.shown.label} />
           <ModelName view={facts.shown} tip={zdrTip(facts.zdr)} lit={lit} />
           <Text size="xs" color="secondary" style={NO_SHRINK}>·</Text>
         </>
@@ -71,7 +93,7 @@ function Face({ facts, effort, lit }: { facts: ChoiceFacts; effort: EffortChoice
 }
 
 interface PickerProps {
-  host: string;
+  source: ModelSource;
   mode: 'effort' | 'full';
   scope: ChoiceScope;
   pick: ModelChoice;
@@ -80,10 +102,10 @@ interface PickerProps {
   onEffort: (effort: EffortChoice) => void;
 }
 
-export function ModelPicker({ host, mode, scope, pick, onModel, effort, onEffort }: PickerProps): ReactNode {
+export function ModelPicker({ source, mode, scope, pick, onModel, effort, onEffort }: PickerProps): ReactNode {
   const palette = useKitPalette();
   const shownPick = mode === 'full' ? pick : null;
-  const facts = useChoiceFacts(host, shownPick, onModel);
+  const facts = useChoiceFacts(source, shownPick, onModel);
   const revealed = useRevealed(facts.shown.kind === 'pending');
   if (!revealed) return <ChoicePlaceholder />;
   const lit = { backgroundColor: hoverColor(palette) };

@@ -150,6 +150,8 @@ function SubWorkers({ chat, at }: { chat: string; at: WorkerAt }): ReactNode {
   );
 }
 
+const WORKERS_SHOWN = 5;
+
 function Workers({ chat, workers, current, stop }: { chat: string; workers: ChatWorker[]; current: string | null; stop: WorkerStop | null }): ReactNode {
   const at = useWorkerAt();
   const shown = shownWorkers(workers, Date.now());
@@ -157,7 +159,7 @@ function Workers({ chat, workers, current, stop }: { chat: string; workers: Chat
   if (shown.length === 0) return null;
   return (
     <Section id="workers" icon="agents" label="Workers" count={shown.length}>
-      <Column>{shown.map((worker) => <WorkerRow key={worker.id} chat={chat} worker={worker} current={worker.id === current} stop={stop} />)}</Column>
+      <Column>{shown.slice(0, WORKERS_SHOWN).map((worker) => <WorkerRow key={worker.id} chat={chat} worker={worker} current={worker.id === current} stop={stop} />)}</Column>
     </Section>
   );
 }

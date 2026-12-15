@@ -74,5 +74,5 @@ export function LiveReplyRow({ agent, talk, people, onAnswer }: { agent: AgentFa
 }
 
 export function LivePostRow({ agent, post, onAnswer }: { agent: AgentFace; post: LivePost; onAnswer: Answer }): ReactNode {
-  return <AgentReply agent={agent} parts={post.parts} live={!post.done} settled={post.done} state={post.state} error={null} onAnswer={onAnswer} />;
+  return <AgentReply agent={agent} since={post.since} parts={post.parts} live={!post.done} settled={post.done} state={post.state} error={null} onAnswer={onAnswer} />;
 }

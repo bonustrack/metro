@@ -1,16 +1,13 @@
 import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
-import type { UseQueryResult } from '@tanstack/react-query';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
-import type { ModelSettings } from '@metro-labs/client/api/model';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { ChoiceRow, ROW_PAD, RowTag, rowHeight } from './MenuParts.js';
-import { ZdrBadge, readFailed } from './ModelName.js';
+import { ZdrBadge, type SettingsRead } from './ModelName.js';
 import { accountName, type Account, type MenuGroup, type MenuRow, type ModelMenu } from '../../lib/chat-model-menu.js';
 import { ZDR_SHORT, noMatchLine } from '../../lib/chat-zdr.js';
-import { logError } from '../../lib/log.js';
 import type { ListRead } from '../../lib/model-lists.js';
 import { NO_SHRINK, SHRINK } from '../../lib/style.js';
 
@@ -143,15 +140,15 @@ function Groups({ menu, state, actions, maxHeight }: { menu: ModelMenu; state: L
 }
 
 interface ChoiceListProps {
-  read: UseQueryResult<ModelSettings>;
+  read: SettingsRead;
   state: ListState;
   actions: RowActions;
   maxHeight: number;
 }
 
 export function ChoiceList({ read, state, actions, maxHeight }: ChoiceListProps): ReactNode {
-  if (read.data === undefined && !readFailed(read)) return <Placeholders count={3} tall={actions.tall} />;
-  if (read.data === undefined) return <Failed text="Could not read this agent's models." onRetry={() => { read.refetch().catch(logError('model read')); }} />;
+  if (read.data === undefined && !read.failed) return <Placeholders count={3} tall={actions.tall} />;
+  if (read.data === undefined) return <Failed text="Could not read this agent's models." onRetry={read.retry} />;
   const menu = state.menu;
   if (menu === null) return <Line text="No model is set up for this agent yet." />;
   if (menu.noAccount) return <Line text="No account of this agent's Gateway route is signed in." />;

@@ -7,12 +7,9 @@ const CHAT_QUEUE_SINCE = '0.1.0-beta.349';
 
 export const queueAllowed = (status: ServerStatus | undefined): boolean => status !== undefined && status.state === 'live' && !olderThan(status.version, CHAT_QUEUE_SINCE);
 
-type ComposerAction = 'stop' | 'send' | 'none';
+type ComposerAction = 'stop' | 'send';
 
-export function composerAction(stoppable: boolean, filled: boolean, sendWhileAnswering: boolean): ComposerAction {
-  if (stoppable && !(sendWhileAnswering && filled)) return 'stop';
-  return filled ? 'send' : 'none';
-}
+export const composerAction = (stoppable: boolean, filled: boolean, sendWhileAnswering: boolean): ComposerAction => (stoppable && !(sendWhileAnswering && filled) ? 'stop' : 'send');
 
 export function answeredIds(messages: readonly ChatMessage[]): Set<string> {
   const ids = new Set<string>();
@@ -68,6 +65,17 @@ export function liveAnchor(messages: readonly ChatMessage[], answers: readonly s
   let anchor: string | null = null;
   for (const message of messages) if (answered.has(message.id)) anchor = message.id;
   return anchor ?? guess;
+}
+
+export function modelSwitches(messages: readonly ChatMessage[]): Map<string, string> {
+  const switches = new Map<string, string>();
+  let last: string | null = null;
+  for (const message of messages) {
+    if (message.role !== 'user' || message.model === null) continue;
+    if (last !== null && last !== message.model.id) switches.set(message.id, message.model.name);
+    last = message.model.id;
+  }
+  return switches;
 }
 
 export function dayBreaks(messages: readonly ChatMessage[]): Set<string> {

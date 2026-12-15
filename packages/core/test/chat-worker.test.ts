@@ -43,6 +43,17 @@ describe("a worker's own conversation as chat parts", () => {
     expect(parts.map((part) => (part.type === 'tool' ? [part.id, part.worker] : null))).toEqual([['toolu_a', 'a6838a97b2e28dc45'], ['toolu_b', undefined]]);
   });
 
+  test('a worker started by a worker carries when it started, from the line of the session, and no other step does', () => {
+    const at = '2026-12-16T01:02:03.000Z';
+    const parts = workerParts([
+      { ...assistant({ type: 'tool_use', id: 'toolu_a', name: 'Agent', input: {} }, { type: 'tool_use', id: 'toolu_b', name: 'Bash', input: {} }), timestamp: at },
+      { ...assistant({ type: 'tool_use', id: 'toolu_c', name: 'Task', input: {} }), timestamp: 'soon' },
+      assistant({ type: 'tool_use', id: 'toolu_d', name: 'Agent', input: {} }),
+    ]);
+    expect(parts.map((part) => (part.type === 'tool' ? part.since : null))).toEqual([Date.parse(at), undefined, undefined, undefined]);
+    expect(parts.map(chatPartOf)).toEqual(parts);
+  });
+
   test('a running tool has no result yet, a stray result is ignored, odd lines are skipped', () => {
     const parts = workerParts([
       { type: 'summary', summary: 'x' },

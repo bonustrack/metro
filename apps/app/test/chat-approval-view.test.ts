@@ -38,6 +38,7 @@ mock.module('./src/components/home/ApprovalCard.js', () => ({ Everything: none }
 mock.module('./src/components/ui/Skeleton.js', () => ({ SkeletonBlock: shape, SkeletonText: shape }));
 mock.module('./src/components/discussions/ActivityDot.js', () => ({ ActivityDot: none, EndedMark: none, LiveMark: none, RunningFor: none }));
 mock.module('./src/components/discussions/EventLine.js', () => ({ EventLine: none }));
+mock.module('./src/components/discussions/MessageMenu.js', () => ({ MessageMenu: wrap }));
 mock.module('./src/components/discussions/ChatFiles.js', () => ({ ChatFileContext: createContext({ host: null, chat: '', ticket: () => '' }), FileView: none, MessageFiles: none }));
 mock.module('./src/components/discussions/ServerApproval.js', () => ({ ChatBoxContext: createContext({ host: null, agent: '', live: false }), ServerApproval: none }));
 mock.module('./src/lib/org-connector-queries.js', () => ({ useOrgConnectorsQuery: () => ({ data: undefined, error: null }) }));
@@ -64,7 +65,7 @@ const talk = (status, asker) => ({
   actions: { retry: () => Promise.resolve(), answer: () => Promise.resolve() },
 });
 const reply = (status, asker = SAM.id) => draw(createElement(LiveReplyRow, { agent: AGENT, talk: talk(status, asker), people: [SAM, ANA], onAnswer: () => Promise.resolve() }));
-const post = () => draw(createElement(LivePostRow, { agent: AGENT, post: { id: 'post0000001', parts: [WAITING], done: false, state: null, delivery: 'pending' }, onAnswer: () => Promise.resolve() }));
+const post = () => draw(createElement(LivePostRow, { agent: AGENT, post: { id: 'post0000001', parts: [WAITING], done: false, state: null, delivery: 'pending', since: null }, onAnswer: () => Promise.resolve() }));
 `;
 
 const cardCheck = `${fixture}
