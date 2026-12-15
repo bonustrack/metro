@@ -125,7 +125,7 @@ describe('subagents and effort in a web chat', () => {
     expect(await inForeground(pre('not an object'), 't', { signal })).toEqual({});
     expect(await inForeground({ hook_event_name: 'PostToolUse' } as never, 't', { signal })).toEqual({});
     const hooks = chatOptions(runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/'), null, () => Promise.resolve({ behavior: 'deny', message: 'no' })).hooks?.PreToolUse ?? [];
-    expect(hooks.map((h) => [h.matcher, h.hooks.includes(inForeground)])).toEqual([['Agent|Task', true]]);
+    expect(hooks.map((h) => [h.matcher, h.hooks.includes(inForeground)])).toEqual([['Agent|Task', true], ['SendMessage|Read', false]]);
   });
 
   test("a worker's row shows the report it handed back, not the harness note the model reads", () => {

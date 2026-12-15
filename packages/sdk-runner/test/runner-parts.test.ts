@@ -219,7 +219,8 @@ describe('organization skills come from the metro server, never from disk', () =
     const chat = chatOptions(cfg, null, allow, {});
     for (const options of [runner, chat]) expect(options.additionalDirectories ?? []).not.toContain(join(cfg.claudeDir, 'metro-skills'));
     expect(runner.additionalDirectories).toBeUndefined();
-    expect(runner.hooks?.PreToolUse).toEqual([threads]);
+    expect(runner.hooks?.PreToolUse?.[0]).toEqual(threads);
+    expect(runner.hooks?.PreToolUse?.map((entry) => entry.matcher)).toEqual(['mcp__metro__.*', 'SendMessage|Read']);
   });
 
   test('Claude Code keeps tool descriptions up to 10,000 characters, so the skill list is not cut at 2,048, unless the box chose a value', () => {

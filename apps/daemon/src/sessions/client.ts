@@ -107,6 +107,9 @@ async function readMany(api: MetroApi, key: AgentKey, asks: FileAsk[]): Promise<
   return listOf(answer.files).map(fetchedOf).filter((file): file is FetchedFile => file !== null);
 }
 
+export const transientFailure = (err: unknown): boolean =>
+  err instanceof MetroApiRefusal ? err.upstreamStatus === 429 || err.upstreamStatus >= 500 : err instanceof ApiError && err.status === 503;
+
 const olderApi = (err: unknown): boolean => err instanceof MetroApiRefusal && (err.upstreamStatus === 400 || err.upstreamStatus === 404 || err.upstreamStatus === 405);
 
 export function fileReader(api: MetroApi, key: () => AgentKey): FetchFiles {

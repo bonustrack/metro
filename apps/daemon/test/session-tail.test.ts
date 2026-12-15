@@ -176,7 +176,9 @@ describe('fetching the main session from its last compact boundary', () => {
     metro.hold(MAIN, bytes, compactAt);
     metro.hold(WORKER, worker, null, 'worker');
     mainLedger();
-    expect(await stageMain(diskStage(dir, metro, offsets))).toEqual({ files: 2, bytes: bytes.length - 21 * CHUNK + worker.length, incomplete: 0 });
+    const deps = diskStage(dir, metro, offsets);
+    expect(await stageMain(deps)).toEqual({ files: 1, bytes: bytes.length - 21 * CHUNK, incomplete: 0, later: 1 });
+    await deps.settled();
     expect(readFileSync(local(MAIN)).equals(bytes.subarray(21 * CHUNK))).toBe(true);
     expect(readFileSync(local(WORKER)).equals(worker)).toBe(true);
     expect(offsets.get(MAIN)).toEqual(headAt(bytes, 21));
@@ -188,7 +190,7 @@ describe('fetching the main session from its last compact boundary', () => {
     metro.hold(MAIN, bytes, compactAt);
     metro.corrupt = { path: MAIN, seq: 22 };
     mainLedger();
-    expect(await stageMain(diskStage(dir, metro, offsets))).toEqual({ files: 0, bytes: 0, incomplete: 1 });
+    expect(await stageMain(diskStage(dir, metro, offsets))).toEqual({ files: 0, bytes: 0, incomplete: 1, later: 0 });
     expect(existsSync(local(MAIN))).toBe(false);
     expect(offsets.get(MAIN)).toBeNull();
     expect(readdirSync(join(dir, 'project')).filter((name) => name.includes('.metro-'))).toEqual([]);
@@ -218,7 +220,7 @@ describe('trimming the main session when the runner starts', () => {
     metro.hold(MAIN, bytes, compactAt);
     onDisk(MAIN, ahead);
     mainLedger();
-    expect(await stageMain(diskStage(dir, metro, offsets))).toEqual({ files: 0, bytes: 0, incomplete: 0 });
+    expect(await stageMain(diskStage(dir, metro, offsets))).toEqual({ files: 0, bytes: 0, incomplete: 0, later: 0 });
     expect(readFileSync(local(MAIN)).equals(ahead.subarray(21 * CHUNK))).toBe(true);
     expect(offsets.get(MAIN)).toEqual(headAt(ahead, 21));
     const mtime = statSync(local(MAIN)).mtimeMs;

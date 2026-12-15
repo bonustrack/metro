@@ -19,6 +19,7 @@ import { debugFailure, failureSummary, SessionError, StartupDiagnostics } from '
 import { appended, AUTO_MEMORY_OFF } from './memory.js';
 import { rulesSection } from './session-rules.js';
 import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF } from './skills-off.js';
+import { needHook } from './stage.js';
 
 const STARTUP_WAIT = 'CLAUDE_CODE_MCP_STARTUP_WAIT_MS';
 export const DESCRIPTION_LIMIT = { CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH: String(MCP_DESCRIPTION_MAX) };
@@ -53,7 +54,7 @@ export function runnerOptions(cfg: RunnerConfig, tools: MetroTools, canUseTool: 
     mcpServers: { [METRO_SERVER]: tools.config },
     disallowedTools: [...SKILL_TOOL_OFF],
     ...NATIVE_SKILLS_OFF,
-    hooks: { PreToolUse: [tools.threads] },
+    hooks: { PreToolUse: [tools.threads, needHook(cfg)] },
     permissionMode: cfg.permissionMode,
     allowDangerouslySkipPermissions: cfg.permissionMode === 'bypassPermissions',
     canUseTool,

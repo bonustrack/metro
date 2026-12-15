@@ -6,7 +6,8 @@ import type { AgentKey } from '../connectors/agent-key.js';
 import { agentKeyMissing, MetroApiRefusal, type MetroApi } from '../connectors/metro-api.js';
 import { promptTitle } from '@metro-labs/core/transcript';
 import { fileReader, knownFiles, readLedger, saveFiles, saveLedger, sessionFiles } from './client.js';
-import type { StageDeps } from './stage.js';
+import type { Backfill, Need } from './backfill.js';
+import { stageMain, stageSession, type StageDeps, type Staged } from './stage.js';
 import { prune, type PruneDeps } from './prune.js';
 import { LedgerWatch } from './ledger.js';
 import { SessionMirror, type ListedFile, type TopKind } from './mirror.js';
@@ -86,13 +87,17 @@ export class SessionSaving {
       removeEmptyDirs: (dirs) => {
         removeEmptyHomeDirs(dirs);
       },
-      inUse: () => new Set([this.ledger.mainSession(), ...deps.liveSessions()].filter((id): id is string => id !== null)),
+      inUse: () => this.inUse(),
       now: () => Date.now(),
     };
   }
 
   start(): void {
     this.schedule(IDLE_MS);
+  }
+
+  inUse(): Set<string> {
+    return new Set([this.ledger.mainSession(), ...this.deps.liveSessions()].filter((id): id is string => id !== null));
   }
 
   mainCut(): MainCut | null {
@@ -173,6 +178,8 @@ export function startSessionSaving(deps: SessionSavingDeps): SessionSaving {
 
 export const mainCut = (): MainCut | null => shared?.mainCut() ?? null;
 
+export const sessionsInUse = (): string[] => [...(shared?.inUse() ?? [])];
+
 export function stopSessionSaving(): void {
   shared?.stop();
   shared = null;
@@ -188,13 +195,33 @@ function statOf(path: string): { size: number; mtimeMs: number } | null {
   }
 }
 
-export function stageDeps(deps: Pick<SessionSavingDeps, 'offsets' | 'key' | 'api' | 'root' | 'ledgerPath'>): StageDeps {
+type StagePlaces = Pick<SessionSavingDeps, 'offsets' | 'key' | 'api' | 'root' | 'ledgerPath'>;
+
+export interface Staging {
+  main: () => Promise<Staged>;
+  session: (id: string) => Promise<Staged>;
+  need: (id: string, need: Need) => Promise<boolean>;
+}
+
+export function stagingOf(places: StagePlaces, backfill: Backfill): Staging {
+  const fresh = (): StageDeps => stageDeps(places, backfill);
+  return {
+    main: () => stageMain(fresh()),
+    session: (id) => stageSession(fresh(), id),
+    need: async (id, need) => {
+      if (!backfill.knows(id)) await stageSession(fresh(), id);
+      return backfill.need(id, need);
+    },
+  };
+}
+
+export function stageDeps(deps: StagePlaces, backfill: Pick<Backfill, 'add'>): StageDeps {
   const key = (): AgentKey => {
     const found = deps.key();
     if (found === null) throw new Error('this box has no agent key yet, so Metro cannot give it a session');
     return found;
   };
-  return {
+  const staging: StageDeps = {
     root: deps.root,
     offsets: deps.offsets,
     ledgerPath: deps.ledgerPath,
@@ -218,5 +245,13 @@ export function stageDeps(deps: Pick<SessionSavingDeps, 'offsets' | 'key' | 'api
       removeHome(temp);
     },
     now: () => Date.now(),
+    later: (session, wanted, keep) => {
+      backfill.add(session, staging, wanted, keep);
+    },
+    wait: (ms) =>
+      new Promise((resolve) => {
+        setTimeout(resolve, ms);
+      }),
   };
+  return staging;
 }

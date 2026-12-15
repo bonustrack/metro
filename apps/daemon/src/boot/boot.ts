@@ -89,9 +89,9 @@ import { readAgentKey } from '../connectors/agent-key.js';
 import { METRO_API } from '../connectors/metro-api.js';
 import { rowNames, stopRowNames, watchRowNames } from '../connectors/row-names.js';
 import { chatSessionStore } from '../sessions/client.js';
-import { mainCut, stageDeps, startSessionSaving, stopSessionSaving } from '../sessions/start.js';
+import { mainCut, sessionsInUse, stagingOf, startSessionSaving, stopSessionSaving } from '../sessions/start.js';
+import { Backfill } from '../sessions/backfill.js';
 import { CutRestart } from '../sessions/cut-restart.js';
-import { stageMain, stageSession } from '../sessions/stage.js';
 import { SessionOffsets } from '../sessions/offsets.js';
 import { handleSessionsEndpoint } from '../mcp/sessions-endpoint.js';
 import { isCallEvent, leaveCallsForShutdown, onCallEvent, sweepLeftoverCalls } from '../voice/calls.js';
@@ -256,10 +256,8 @@ const sessionPlaces = {
   ledgerPath: () => join(agentHome(), '.metro', 'agent-session.json'),
 };
 
-const stagingRoutes = {
-  main: () => stageMain(stageDeps(sessionPlaces)),
-  session: (id: string) => stageSession(stageDeps(sessionPlaces), id),
-};
+const backfill = new Backfill({ inUse: sessionsInUse });
+const stagingRoutes = stagingOf(sessionPlaces, backfill);
 
 function agentHome(): string {
   return claudeHome() ?? homedir();
@@ -327,6 +325,7 @@ async function shutdown(): Promise<void> {
   stopAgentMemory();
   stopRowNames();
   stopSessionSaving();
+  backfill.stop();
   unwatchSession();
   tunnel?.stop();
   if (webhookServer) {
