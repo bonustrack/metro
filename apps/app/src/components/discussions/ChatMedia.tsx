@@ -16,6 +16,7 @@ import { SeekBar } from './SeekBar.js';
 import { clockWords, fileLine } from '../../lib/chat-files.js';
 import { usePlayUri } from '../../lib/chat-file-view.js';
 import { logError } from '../../lib/log.js';
+import { rememberVideoShape, videoShape } from '../../lib/video-shape.js';
 
 const CARD_WIDTH = 320;
 const TILE = 44;
@@ -23,15 +24,14 @@ const SLOT = 24;
 const MEDIA_MAX = 400;
 const WIDE_MAX = 480;
 const WIDE = 16 / 9;
-const PLAY = 48;
+const SIZE_WAIT_MS = 4000;
 const UNREAD = 'The file could not be read.';
 
 const styles = StyleSheet.create({
   card: { width: CARD_WIDTH, maxWidth: '100%' },
   slot: { width: SLOT, height: SLOT, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.7 },
-  frame: { width: '100%', borderRadius: 12, borderWidth: 1, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  play: { width: PLAY, height: PLAY, borderRadius: PLAY / 2, alignItems: 'center', justifyContent: 'center' },
+  unseen: { position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' },
 });
 
 const watchers = new Set<() => void>();
@@ -69,8 +69,9 @@ function problemOf(failure: Error | null, uri: string | null | undefined, settle
   return uri === null ? UNREAD : null;
 }
 
-function useLoaded(file: ChatFile, settled: boolean): Loaded {
-  const wanted = useActive(file.id);
+function useLoaded(file: ChatFile, settled: boolean, always = false): Loaded {
+  const active = useActive(file.id);
+  const wanted = always || active;
   const read = useFileHeld(file, wanted, settled);
   const uri = usePlayUri(wanted ? read.data : undefined, file);
   const failure = wanted && read.data === undefined ? read.error : null;
@@ -101,24 +102,30 @@ function Download({ file, saving }: { file: ChatFile; saving: FileSave }): React
   return <IconPress icon="download" label={`Download ${file.name}`} color={palette.sub} busy={saving.busy} disabled={!saving.ready} onPress={saving.save} />;
 }
 
+function Words({ file, line, problem }: { file: ChatFile; line: string; problem: string | null }): ReactNode {
+  return (
+    <Column weight={1} minWidth={0} gap={2}>
+      <Text size="xs" fontWeight="semibold" numberOfLines={1}>{file.name}</Text>
+      <Text size="2xs" color={problem === null ? 'secondary' : 'danger'} numberOfLines={2}>{problem ?? line}</Text>
+    </Column>
+  );
+}
+
 function Caption({ file, line, problem, saving, leading }: { file: ChatFile; line: string; problem: string | null; saving: FileSave; leading?: ReactNode }): ReactNode {
   return (
     <Row align="center" gap={12}>
       {leading}
-      <Column weight={1} minWidth={0} gap={2}>
-        <Text size="xs" fontWeight="semibold" numberOfLines={1}>{file.name}</Text>
-        <Text size="2xs" color={problem === null ? 'secondary' : 'danger'} numberOfLines={2}>{problem ?? line}</Text>
-      </Column>
+      <Words file={file} line={line} problem={problem} />
       <Download file={file} saving={saving} />
     </Row>
   );
 }
 
-function Tile({ icon }: { icon: IconName }): ReactNode {
+function Tile({ icon, busy = false }: { icon: IconName; busy?: boolean }): ReactNode {
   const palette = useKitPalette();
   return (
     <Column width={TILE} height={TILE} radius="md" align="center" justify="center" surface="raised">
-      <Icon name={icon} size={ICON_SIZE.lg} color={palette.link} />
+      {busy ? <Spinner /> : <Icon name={icon} size={ICON_SIZE.lg} color={icon === 'exclamationCircle' ? palette.danger : palette.link} />}
     </Column>
   );
 }
@@ -175,27 +182,53 @@ export function AudioFile({ file, settled }: { file: ChatFile; settled: boolean 
   );
 }
 
-function VideoIdle({ name, loading, onPlay }: { name: string; loading: boolean; onPlay: () => void }): ReactNode {
+function VideoCard({ file, problem, onRetry }: { file: ChatFile; problem: string | null; onRetry: () => void }): ReactNode {
   const palette = useKitPalette();
-  const frame = StyleSheet.flatten([styles.frame, { aspectRatio: WIDE, borderColor: palette.border, backgroundColor: palette.inputBg }]);
-  const play = StyleSheet.flatten([styles.play, { backgroundColor: palette.border }]);
+  const scheme = useKitScheme();
+  const loading = problem === null;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Play ${name}`} disabled={loading} onPress={onPlay} style={({ pressed }) => [frame, pressed ? styles.pressed : null]}>
-      <View style={play}>{loading ? <Spinner /> : <Icon name="play" size={ICON_SIZE.lg} color={palette.link} />}</View>
+    <Pressable accessibilityRole="button" accessibilityLabel={loading ? `Loading ${file.name}` : `Load ${file.name} again`} disabled={loading} onPress={onRetry} style={({ pressed }) => [styles.card, pressed ? styles.pressed : null]}>
+      <Card dark={scheme === 'dark'} background={palette.bg} padding={12}>
+        <Row align="center" gap={12}>
+          <Tile icon="exclamationCircle" busy={loading} />
+          <Words file={file} line={fileLine(file)} problem={problem} />
+        </Row>
+      </Card>
     </Pressable>
   );
 }
 
+function useVideoShape(file: string, uri: string | null): [number | null, (size: VideoSize) => void] {
+  const [ratio, setRatio] = useState(() => videoShape(file));
+  useEffect(() => {
+    if (uri === null) return undefined;
+    const timer = setTimeout(() => { setRatio((now) => now ?? WIDE); }, SIZE_WAIT_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [uri]);
+  const onVideoSize = useCallback((size: VideoSize) => {
+    const next = size.width / size.height;
+    rememberVideoShape(file, next);
+    setRatio(next);
+  }, [file]);
+  return [ratio, onVideoSize];
+}
+
 export function VideoFile({ file, settled }: { file: ChatFile; settled: boolean }): ReactNode {
-  const media = useLoaded(file, settled);
+  const media = useLoaded(file, settled, true);
   const saving = useFileSave(file, settled, null);
-  const [ratio, setRatio] = useState(WIDE);
-  const onVideoSize = useCallback((size: VideoSize) => { setRatio(size.width / size.height); }, []);
-  const shown = media.uri === null ? WIDE : ratio;
+  const [ratio, onVideoSize] = useVideoShape(file.id, media.uri);
+  const shown = media.uri !== null && ratio !== null;
   return (
-    <Column gap={8} width="100%" maxWidth={Math.round(Math.min(WIDE_MAX, MEDIA_MAX * shown))}>
-      {media.uri === null ? <VideoIdle name={file.name} loading={media.loading} onPlay={media.load} /> : <Video url={media.uri} aspectRatio={ratio} fit="contain" onVideoSize={onVideoSize} accessibility={{ label: file.name }} />}
-      <Caption file={file} line={fileLine(file)} problem={saving.problem ?? media.problem} saving={saving} />
+    <Column gap={8} width="100%" maxWidth={shown ? Math.round(Math.min(WIDE_MAX, MEDIA_MAX * ratio)) : CARD_WIDTH}>
+      {shown ? null : <VideoCard file={file} problem={media.problem} onRetry={media.load} />}
+      {media.uri === null ? null : (
+        <View style={shown ? null : styles.unseen}>
+          <Video url={media.uri} aspectRatio={ratio ?? WIDE} fit="contain" onVideoSize={onVideoSize} accessibility={{ label: file.name }} />
+        </View>
+      )}
+      {shown ? <Caption file={file} line={fileLine(file)} problem={saving.problem} saving={saving} /> : null}
     </Column>
   );
 }

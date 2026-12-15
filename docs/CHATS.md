@@ -863,16 +863,26 @@ in one reply; that batching is gone for boxes with the live session.
   client has no `expo-intent-launcher` or `expo-media-library`. iOS keeps the share sheet, which is
   where Save to Files lives. **A video or an audio file plays in the chat** (`ChatMedia.tsx`; by type
   `video/…`, `audio/…`, or by extension, since the box only types `.mp3` and `.mp4`: `mediaKind` in
-  `lib/chat-files.ts`; a file still uploading stays a file card): nothing is fetched until Play is
-  pressed, then the file is read once with the chat ticket (to the cache folder on a phone, a blob
-  address on the web, `useFileUri`). A video is the kit's `Video` (native controls, full screen, the
-  frame takes the video's own shape, 400 px high at most) with its name, "MP4 · 17 MB" and a Download
-  button under it; an audio file is Stage's audio card (the file tile, the name, "3:12 · MP3 · 6.5
+  `lib/chat-files.ts`; a file still uploading stays a file card). **A video is read with its message, like an image**
+  (Less, 2026-12-15, who chose it over a picture made on the agent's server, knowing each video is
+  read again when a chat opens on the web; until then nothing was read before Play, so the feed
+  showed an empty 16:9 box, one click loaded the file and a second played it): the file is read once
+  with the chat ticket (to the cache folder on a phone, a blob address on the web), two files at a
+  time like images. While it is read it is the file card of a file being sent (the 44 px tile with a
+  spinner, the name, "MP4 · 19 MB"; a read that failed shows the alert mark and the reason in red,
+  and a tap reads again), then the kit's `Video` (native controls, full screen, paused on its first
+  frame, so one click plays) with its name, "MP4 · 17 MB" and a Download button under it. **The
+  player only shows once the video's own shape is known** (400 px high at most), so the feed never
+  shows a video in another shape: the player first measures out of sight (`unseen` in
+  `ChatMedia.tsx`; after 4 s without a size it shows at 16:9), and the app keeps the shape of the
+  last 200 videos it showed on the device (`lib/video-shape.ts`, `metro.video.shapes`), so a video
+  seen before is drawn at once. An audio file is read only when Play is pressed; it is Stage's audio card (the file tile, the name, "3:12 · MP3 · 6.5
   MB", Download, then Play or Pause, a seek bar, `SeekBar.tsx`, and the time), played with the kit's
-  `useAudioPlayback`, and starts at once when loaded. **Only one video or audio file is open at a time,
+  `useAudioPlayback`, and starts at once when loaded. **Only one audio file is open at a time,
   and only from a tap** (2026-12-13, Less: opening a chat played every audio file already read, since
   the read stays in the query cache; `useActive` in `ChatMedia.tsx`): pressing Play makes that file the
-  active one, the one before goes back to its idle card and stops, and leaving the chat clears it. A 404 says "No longer on the agent's server.", or "Not on the
+  active one, the one before goes back to its idle card and stops, and leaving the chat clears it. A
+  video never starts by itself: it plays only from its own controls. A 404 says "No longer on the agent's server.", or "Not on the
   agent's server yet." while the message has no reply.
 - **Model and effort** (2026-12-10, Less: "merge the model choice and effort choice from the composer
   together", then, after a large modal he found too big, design A of four compact prototypes inspired
