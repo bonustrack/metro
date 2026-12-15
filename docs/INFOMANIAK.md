@@ -15,7 +15,8 @@ hosting parts of `docs/HOSTED-SESSIONS.md` (one server and one database per orga
 - **gVisor, not microVMs**: Firecracker needs `/dev/kvm`, which Infomaniak VMs do not give (see
   Facts). Anthropic runs claude.ai code "in a gVisor container on isolated infrastructure".
 - **The database stays on PlanetScale and moves to Frankfurt** (Less: "Frankfurt for db is
-  acceptable"). Only the server has to be in Switzerland.
+  acceptable"), ahead of the rest (`docs/DATABASE-FRANKFURT.md`). Only the server has to be in
+  Switzerland.
 - **Every agent moves, Stage Labs first**, one agent at a time: Tony, Alice, Chen, Emma, then
   Anderra's Andy and Suzy, then MCI's Lisa and Rosa.
 
@@ -140,9 +141,9 @@ Docker disk was too small to build it on 2026-12-14).
    Telegram bot channel, the memory routine from cron, ffmpeg. Go or no-go for the agents.
 4. **Run the services in Geneva beside Fly**, on test host names, against today's database. No
    traffic moves.
-5. **Switch the services, one window**: Less copies the database to a PlanetScale branch in
-   Frankfurt; the services' `DATABASE_URL` points there, and api, mcp and gateway's DNS points to
-   Geneva. Fly stays scaled to zero for a week as the way back, then goes.
+5. **Switch the services, one window**: api, mcp and gateway's DNS points to Geneva. The database
+   moves to PlanetScale Frankfurt before that, on its own (`docs/DATABASE-FRANKFURT.md`, Less's
+   call on 2026-12-15), so this window changes only where the services run. Fly stays scaled to zero for a week as the way back, then goes.
 6. **Move the agents one at a time**, Tony first: stop the EC2 server (`systemctl stop metro`,
    then tailscaled), copy `/var/lib/metro`, `/home/agent` and `/var/lib/tailscale` to the server
    over Tailscale, start its sandbox, check it, keep the EC2 instance stopped for a week. **Never
