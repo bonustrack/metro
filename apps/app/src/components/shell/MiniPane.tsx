@@ -11,7 +11,7 @@ import { side } from '../ui/edges.js';
 import { useHover } from '../ui/hover.js';
 import { roundFrame, roundHover } from '../ui/RoundButton.js';
 import { LINE_ROW } from '../ui/LineRow.js';
-import { CHAT_TOP_BAR, ICON_SIZE, PANE_GUTTER, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
+import { AVATAR_SIZE, CHAT_TOP_BAR, ICON_SIZE, PANE_GUTTER, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import { AccountSwitch } from './OrgSwitch.js';
 import { hideRailTip, sideTip } from './RailTip.js';
 import { openJump } from '../../lib/jump-store.js';
@@ -20,7 +20,8 @@ import { webOnly } from '../../lib/style.js';
 
 const LOGO_MAX = 24;
 const LOGO = LOGO_MAX / LOGO_ASPECT;
-const MINI_WIDTH = LOGO_MAX + 2 * PANE_GUTTER;
+const BORDER = 1;
+const MINI_WIDTH = AVATAR_SIZE.pane + 2 * PANE_GUTTER + BORDER;
 const TOP_GAP = 20;
 const LOGO_LEFT = PANE_GUTTER - (ROUND_BUTTON_SIZE - LOGO_MAX) / 2;
 const ICON_LEFT = PANE_GUTTER - (ROUND_BUTTON_SIZE - ICON_SIZE.md) / 2;
