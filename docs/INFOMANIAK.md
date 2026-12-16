@@ -245,7 +245,17 @@ again at gateway.threema.ch.
    beta, the image and `agent.sh` without Tailscale, Caddy and the loopback ports, the
    `*.agents.metro.box` record, `metro-update`, public SSH with keys; then `metro-gvatest` is made
    again without Tailscale and the step 3 checks run once more at its new address. Then Tailscale
-   leaves the server.
+   leaves the server. Done on 2026-12-16: `--public-url` shipped in beta.379
+   (#611), the `*.agents.metro.box` record and public SSH (keys only) were added, and
+   `metro-gvatest` was made again from the new image at https://metro-gvatest.agents.metro.box,
+   behind a temporary Caddy (`agent-caddy`, agent sites only, until the origin certificate is on
+   the server; it is stopped before step 5's Caddy starts). Its row was pointed there by SQL. A
+   metro.box chat ran a worker, a Telegram bot sent a file back, the terminal worked, the agent
+   key is refused through Caddy and its port is closed from outside. One thing found: a sandbox
+   switched in place from Tailscale keeps its old `metro.service`, since `metro service install`
+   never rewrites an existing unit, so it went before the first boot ran again. A moved agent
+   starts with no unit, so this applies to `metro-gvatest` only. Then the server logged out of the
+   tailnet and Tailscale was uninstalled; SSH is the public address with keys only.
 5. **Run the services in Geneva beside Fly**, on test host names, against today's database. No
    traffic moves.
 6. **Switch the services, one window**: api, mcp and gateway's DNS points to Geneva. The database
