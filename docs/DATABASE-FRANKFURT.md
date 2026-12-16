@@ -1,7 +1,8 @@
 # Moving the database to PlanetScale Frankfurt (runbook, 2026-12-15)
 
 **Done on 2026-12-15 at 17:54 UTC.** The database is `metro` (PlanetScale, `eu-central-1`, PS-10);
-the old one was renamed `metro-us` and left read-only. What differed from the plan below:
+the old one was renamed `metro-us`, left read-only, and deleted on 2026-12-16 at 06:07 UTC (see step 6).
+What differed from the plan below:
 
 - The replication role was made in PlanetScale's console (a user-defined role with `postgres` and
   `REPLICATION`), since a role made by Connect cannot create roles. The subscription made its own
@@ -152,6 +153,13 @@ session of that role is read-only too, and refuses the `ALTER ROLE` alone). Afte
 land in Frankfurt only, and going back would lose them.
 
 ## 6. A week later
+
+**Done early, on 2026-12-16 at 06:07 UTC**, the day after the switch: two full backups of `metro`
+had finished (the manual `after-frankfurt-switch`, kept 7 days, and the daily automatic one),
+`verify.sh` showed every one of metro-us's 54 tables with the row counts it had just after the
+switch (no write in 12 hours) and nothing of Metro's connected to it, so metro-us was deleted
+whole, with its own backups, instead of the cleanup below; its replication slot was already gone
+(0 slots in `verify.sh`).
 
 On the old database, in one session: `SET default_transaction_read_only = off;` (its role stays
 read-only there), `DROP PUBLICATION metro_frankfurt;`, `DROP ROLE metro_replicator;`, check
