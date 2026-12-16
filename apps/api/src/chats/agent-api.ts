@@ -15,15 +15,19 @@ import { chatSessionOf, setChatSession } from '../db/agent-sessions.js';
 import { sessionIdOf } from '@metro-labs/core/session-paths';
 import { chatTitleOf, noteRename } from './write.js';
 import { keysOf, type ChatsDeps } from './read.js';
+import { saveChatTags, tagsChangeOf } from './tags.js';
+import { tagOptions, tagsOfChat } from '../db/chat-tags.js';
 
 const PATH = '/api/agents/chats/reply';
 const POST_PATH = '/api/agents/chats/post';
 const TITLE_PATH = '/api/agents/chats/title';
 const WORKERS_PATH = '/api/agents/chats/workers';
+const TAGS_PATH = '/api/agents/chats/tags';
 const SESSION_PATH = '/api/agents/chats/session';
 const SESSION_READ_PATH = '/api/agents/chats/session/read';
 export const WORKERS_HOLD_MS = 15 * 60_000;
 export const RENAMES_PER_HOUR = 10;
+export const TAG_CHANGES_PER_HOUR = 30;
 const BODY_MAX = 640 * 1024;
 const HOUR_MS = 60 * 60_000;
 const POST_WINDOW_MS = 12 * HOUR_MS;
@@ -31,6 +35,7 @@ export const POSTS_PER_HOUR = 120;
 const TAKEN = 'that message id is already taken';
 const TOO_OLD = 'this chat has no recent message the agent could follow up';
 const TOO_MANY = `the agent already posted ${String(POSTS_PER_HOUR)} messages in this chat in the last hour`;
+const TOO_MANY_TAG_CHANGES = `the agent already changed this chat ${String(TAG_CHANGES_PER_HOUR)} times in the last hour`;
 const TOO_MANY_RENAMES = `the agent already renamed this chat ${String(RENAMES_PER_HOUR)} times in the last hour`;
 
 export type AgentChatsDeps = ChatsDeps & AgentRequestDeps;
@@ -170,6 +175,18 @@ async function agentChat(db: Database, identity: AgentKeyRow, body: unknown): Pr
   return { chat: found, input };
 }
 
+async function saveTags(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown): Promise<Record<string, unknown>> {
+  const db = deps.db();
+  const { chat } = await agentChat(db, identity, body);
+  const change = tagsChangeOf(body);
+  const now = deps.now();
+  if (Object.keys(change).length === 0) return { tags: await tagsOfChat(db, chat.id), options: await tagOptions(db, chat.owner), changed: false };
+  if ((await agentRenamesSince(db, chat.id, now - HOUR_MS)) >= TAG_CHANGES_PER_HOUR) throw new PostLimit(TOO_MANY_TAG_CHANGES, 'tag_limit');
+  const answer = await saveChatTags(db, keysOf(deps), chat, change, null, now);
+  if (answer.changed) log.info({ chat: chat.id, agent: identity.agent }, 'chats: an agent changed the project, status or labels of a chat');
+  return { ...answer };
+}
+
 async function saveSession(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown): Promise<{ session: string | null }> {
   const db = deps.db();
   const { chat, input } = await agentChat(db, identity, body);
@@ -185,7 +202,7 @@ async function readSession(deps: AgentChatsDeps, identity: AgentKeyRow, body: un
   return { session: await chatSessionOf(db, chat.id) };
 }
 
-const SAVES: Record<string, (deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown) => Promise<Record<string, unknown>>> = { [PATH]: saveReply, [POST_PATH]: savePost, [TITLE_PATH]: saveTitle, [WORKERS_PATH]: saveWorkers, [SESSION_PATH]: saveSession, [SESSION_READ_PATH]: readSession };
+const SAVES: Record<string, (deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown) => Promise<Record<string, unknown>>> = { [PATH]: saveReply, [POST_PATH]: savePost, [TITLE_PATH]: saveTitle, [WORKERS_PATH]: saveWorkers, [TAGS_PATH]: saveTags, [SESSION_PATH]: saveSession, [SESSION_READ_PATH]: readSession };
 
 export function handleAgentChatsRequest(req: IncomingMessage, res: ServerResponse, deps: AgentChatsDeps): boolean {
   const path = (req.url ?? '').split('?')[0] ?? '';

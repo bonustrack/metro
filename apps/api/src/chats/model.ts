@@ -1,5 +1,6 @@
 import { chatEventOf, chatFilesOf, chatReplyOf, chatSentModelOf, type ChatEvent, type ChatFile, type ChatReply, type SentModel } from '@metro-labs/core/chat';
 import { chatMentionsOf, type ChatMention } from '@metro-labs/core/chat-mentions';
+import type { ChatTags } from '@metro-labs/core/chat-tags';
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
@@ -20,6 +21,7 @@ export interface ChatView {
   pinned: boolean;
   manage: boolean;
   activity: ChatActivity;
+  tags: ChatTags;
   createdAt: number;
   updatedAt: number;
 }
@@ -105,7 +107,7 @@ export function messageView(keys: ChatKeys, owner: string, row: MessageRow): Mes
   return { ...base, role: row.role, text: null, files: [], reply: chatReplyOf(body) ?? UNREADABLE };
 }
 
-export function chatView(keys: ChatKeys, row: ChatRow, session: Session, members: readonly string[], pinned: boolean, activity: ChatActivity): ChatView {
+export function chatView(keys: ChatKeys, row: ChatRow, session: Session, members: readonly string[], pinned: boolean, activity: ChatActivity, tags: ChatTags): ChatView {
   return {
     id: row.id,
     agent: row.agent,
@@ -116,6 +118,7 @@ export function chatView(keys: ChatKeys, row: ChatRow, session: Session, members
     pinned,
     manage: canManage(row, session),
     activity,
+    tags,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

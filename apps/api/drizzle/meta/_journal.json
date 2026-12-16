@@ -442,6 +442,13 @@
       "when": 1798300800000,
       "tag": "0062_chat_places",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798387200000,
+      "tag": "0063_chat_tags",
+      "breakpoints": true
     }
   ]
 }

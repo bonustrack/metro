@@ -314,6 +314,57 @@ Less: when someone renames a chat, the chat says so, and the agent can rename th
   `POST /api/agents/chats/title` (`chat/rename.ts`, `postChatTitle`), and a refusal is only logged.
   A daemon older than its CLI ignores the line. 10 agent renames per chat per hour.
 
+## Project, status and labels (2026-12-17)
+
+Less: "in similar way and exactly same design than stage.box we should have the ability to add
+label(s) to a channel, and a Status ... available and editable by agent", "stored at the
+organization level, everyone in the org share same statuses and labels", "We should also have
+Project (again similar than stage.box)".
+
+- **A chat has one project, one status and up to 16 labels** (`ChatTags` in
+  `@metro-labs/core/chat-tags`, on every chat the api answers as `tags`; a chat from an older api
+  has none). **The names belong to the organization**: `chat_tags` holds one row per name and kind
+  (`project`, `status`, `label`), unique whatever the case, and a chat points at them
+  (`chats.project`, `chats.status`, `chat_labels`). A name is one line of 24 characters at most
+  (`cleanChatTag`), 200 names per kind per organization (409 beyond). Names are plain text, not
+  sealed: they are shared by the whole organization, like its agents' names. A name nobody uses
+  stays in the list; nothing renames or deletes one yet.
+- **Every organization starts with four statuses, each with an emoji** (Less, 2026-12-17:
+  "It should be To-do", "an emoji on the default names"; `DEFAULT_CHAT_STATUSES`: "🎯 To-do",
+  "🚧 In progress", "🔍 In review", "✅ Done"). They are not rows: `tagOptions` lists them first
+  (`withDefaultStatuses`, the stored spelling when the organization has one), and the row is made
+  when a chat first uses one. Projects and labels start empty. **A name typed without its emoji
+  finds the name that has one** (`knownTag`: the same name whatever the case, else a name equal
+  once its leading emoji is left out), in the picker and on the api, so "done" from a person or
+  the agent sets "✅ Done" and never makes a second name.
+- **Anyone who can open the chat changes them** (`PUT /api/chats/<id>/tags`, `chats/tags.ts`): the
+  body holds only the fields to change (`project` and `status` a name or null, `labels` the full
+  new list), a name the organization does not have yet is created, and the answer is
+  `{tags, options, changed}`. `GET /api/chat-tags` lists the organization's names
+  (`{projects, statuses, labels}`, oldest first, the default statuses ahead).
+- **A change leaves one line in the chat**: an `event` message whose body is
+  `{kind: 'tags', project?: {from, to}, status?: {from, to}, labels?: {added, removed}}`
+  (`tagsEventOf`, `chatTagsEventOf`), only for what really changed. The page says "Alice set the
+  project to “Metro”.", "Emma changed the status to “Done”.", "You added the labels “bug” and “ui”
+  and removed the label “old”." (`tagsWords` in `lib/chat-tags.ts`).
+- **The page** (`discussions/ChatTags.tsx`, the look and the picker of Stage's channel sidebar):
+  Project, Status and Labels are three sections of the chat sidebar, after Members. The heading
+  opens the picker (a pencil shows on hover); the picker is a "Search or create" field and the
+  organization's names in the organization's order (statuses: the defaults first, in their order;
+  only labels show the chat's own first), with a `Create "name"` row for a name nobody has.
+  Project and status save on the pick and picking the current one clears it; labels save once,
+  when the picker closes. Enter picks the typed name or creates it. The change shows at once and
+  goes back with one red line when metro.box refuses it. The sections do not fold.
+- **The agent reads and changes them with `chat_tags {project?, status?, labels?}`**, a tool of
+  the chat session's own server next to `rename_chat` (`sdk-runner/src/chat-tags-tool.ts`, allowed
+  without a prompt, only in a live chat session). No field reads; the answer lists what the chat
+  has and the names the organization uses, each quoted. The tool writes `{t: 'tags', id, change}`
+  to the box and waits 40 s at most; the daemon makes the signed `POST /api/agents/chats/tags` for
+  the chat of that process (`chat/tags.ts`, `postChatTags`) and writes the answer, or metro.box's
+  refusal in its own words, back on the process's input as `{t: 'tags', id, …}`. A daemon older
+  than its CLI ignores the line, so the tool says metro.box did not answer. 30 agent changes per
+  chat per hour, counted with its renames (429, `code: 'tag_limit'`); a read is never limited.
+
 ## Reply now, post later (2026-12-03)
 
 Less chose this after Emma's chat lost a worker (`docs/HISTORY.md`): the agent answers the person at
@@ -693,7 +744,8 @@ in one reply; that batching is gone for boxes with the live session.
   the middle of the screen, never skeleton rows. **A chat that loads already has its right sidebar** when the
   person keeps it open on a wide screen (Less, 2026-12-13; `Opening` in `ChatPage.tsx`,
   `ChatSidebarSkeleton`): the same frame at the same width with the Members heading and placeholder
-  rows, so nothing moves when the chat arrives. **What the chats list already knows is shown at once**
+  rows, then the Project, Status and Labels headings with one placeholder line each, so nothing
+  moves when the chat arrives. **What the chats list already knows is shown at once**
   (the same day; `ChatOpening.tsx`): the title, the Hide details button and the chat's menu, and the
   agent's picture once the agents are read (a round placeholder until then, never a guessed picture).
   **The composer is there too, and it takes typing while the chat loads**: sending waits (`locked`),

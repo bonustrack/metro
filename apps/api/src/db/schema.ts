@@ -99,8 +99,33 @@ export const chats = pgTable(
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
     workersUntil: bigint('workers_until', { mode: 'number' }),
     session: text('session'),
+    project: text('project'),
+    status: text('status'),
   },
   (t) => [index('chats_owner_updated_idx').on(t.owner, t.updatedAt.desc(), t.id), index('chats_agent_idx').on(t.agent)],
+);
+
+export const chatTags = pgTable(
+  'chat_tags',
+  {
+    id: text('id').primaryKey(),
+    owner: text('owner').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<'project' | 'status' | 'label'>().notNull(),
+    name: text('name').notNull(),
+    createdBy: text('created_by'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [uniqueIndex('chat_tags_name_idx').on(t.owner, t.kind, sql`lower(${t.name})`)],
+);
+
+export const chatLabels = pgTable(
+  'chat_labels',
+  {
+    chat: text('chat').notNull().references(() => chats.id, { onDelete: 'cascade' }),
+    tag: text('tag').notNull().references(() => chatTags.id, { onDelete: 'cascade' }),
+    addedAt: bigint('added_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.chat, t.tag] }), index('chat_labels_tag_idx').on(t.tag)],
 );
 
 export const chatMembers = pgTable(

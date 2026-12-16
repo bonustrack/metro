@@ -19,6 +19,7 @@
     "./chat": "./src/chat.ts",
     "./chat-worker": "./src/chat-worker.ts",
     "./chat-mentions": "./src/chat-mentions.ts",
+    "./chat-tags": "./src/chat-tags.ts",
     "./approval-fields": "./src/approval-fields.ts",
     "./secure-fs": "./src/secure-fs.ts",
     "./skill-source": "./src/skill-source.ts",

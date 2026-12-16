@@ -1,5 +1,6 @@
 import { chatEventOf, chatFileOf, chatPartOf, chatReplyOf, chatSentModelOf, type ChatEvent, type ChatFile, type ChatPart, type ChatReply, type SentModel } from '@metro-labs/core/chat';
 import { chatMentionsOf, type ChatMention } from '@metro-labs/core/chat-mentions';
+import { chatTagsOf, type ChatTags } from '@metro-labs/core/chat-tags';
 import { builtInDaemon } from '../auth/daemon.js';
 import { filled, isRecord, str } from '../read.js';
 import { call, JSON_HEADERS } from './client.js';
@@ -18,6 +19,7 @@ export interface Chat {
   pinned: boolean;
   manage: boolean;
   activity: ChatActivity;
+  tags: ChatTags;
   createdAt: number;
   updatedAt: number;
 }
@@ -139,6 +141,7 @@ export function toChat(value: unknown): Chat {
     pinned: value.pinned === true,
     manage: value.manage === true,
     activity: value.activity === 'working' || value.activity === 'unread' ? value.activity : null,
+    tags: chatTagsOf(value.tags),
     createdAt: num(value.createdAt),
     updatedAt: num(value.updatedAt),
   };

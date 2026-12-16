@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Platform, StyleSheet, View, type TextInput, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type TextInput, type ViewStyle } from 'react-native';
 import { DROPDOWN_MENU, DropdownMenu, DropdownMenuSeparator } from '@stage-labs/kit/react-native/menu';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import type { ModelSettings } from '@metro-labs/client/api/model';
 import type { EffortLevel } from '@metro-labs/client/api/model-route';
-import { isRecord } from '@metro-labs/client/read';
 import type { MenuSide } from '../Dropdown.js';
 import { ChoiceList, type RowActions } from './ChoiceList.js';
-import { EffortBack, EffortLevels, EffortRow, LockedModel, ROW_PAD, SearchRow, type Search } from './MenuParts.js';
+import { EffortBack, EffortLevels, EffortRow, LockedModel, ROW_PAD, SearchRow, useFieldFocus, type Search } from './MenuParts.js';
 import type { SettingsRead } from './ModelName.js';
 import { sameModel, type ChoiceScope, type ModelChoice } from '../../lib/chat-choice.js';
 import type { EffortChoice } from '../../lib/chat-effort.js';
@@ -52,27 +51,6 @@ interface Browse extends Search {
   menu: Menu | null;
   lists: ReadonlyMap<string, ListRead>;
   move: (at: number, reveal: boolean) => void;
-}
-
-interface Focusable {
-  focus: (options: { preventScroll: boolean }) => void;
-}
-
-const focusable = (node: unknown): node is Focusable => isRecord(node) && typeof node.focus === 'function';
-
-function useFieldFocus(field: RefObject<TextInput | null>): void {
-  const touch = useIsTouch();
-  useEffect(() => {
-    if (touch || Platform.OS !== 'web' || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined;
-    const back = (): void => {
-      const node: unknown = field.current;
-      if (focusable(node)) node.focus({ preventScroll: true });
-    };
-    window.addEventListener('click', back, true);
-    return () => {
-      window.removeEventListener('click', back, true);
-    };
-  }, [field, touch]);
 }
 
 interface Cursor {

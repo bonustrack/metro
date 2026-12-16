@@ -2,10 +2,12 @@ import { focusManager, useQuery, useQueryClient, type QueryClient, type UseQuery
 import { forOrganization } from '@metro-labs/client/auth/org-route';
 import { HttpError } from '@metro-labs/client/api/client';
 import type { SkillSource } from '@metro-labs/client/api/chat-skills';
+import { fetchChatTagOptions, saveChatTags } from '@metro-labs/client/api/chat-tags';
 import { fetchChat, fetchChats, postChatMessage, type Chat, type ChatMessage, type ChatPage, type ChatPlace } from '@metro-labs/client/api/chats';
 import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import type { SentModel } from '@metro-labs/core/chat';
+import type { ChatTagOptions, ChatTags, ChatTagsChange } from '@metro-labs/core/chat-tags';
 import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
 import { rememberSend } from './chat-sends.js';
 import { holdFiles } from './chat-uploads.js';
@@ -20,6 +22,7 @@ const CHAT_POLL_MS = 10_000;
 
 const chatsKey = (): string[] => orgKey('chats');
 const chatKey = (id: string): string[] => orgKey('chat', id);
+const tagOptionsKey = (): string[] => orgKey('chat-tags');
 
 const orgOf = (key: string[]): string | null => (key[1] === undefined || key[1] === 'none' ? null : key[1]);
 
@@ -66,6 +69,30 @@ export async function dropChat(client: QueryClient, id: string): Promise<void> {
 export const refreshChat = (client: QueryClient, id: string): Promise<void> => client.invalidateQueries({ queryKey: chatKey(id) });
 
 export const refreshChats = (client: QueryClient): Promise<void> => client.invalidateQueries({ queryKey: chatsKey() });
+
+export function useTagOptionsQuery(): UseQueryResult<ChatTagOptions> {
+  const key = tagOptionsKey();
+  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), fetchChatTagOptions), staleTime: 30_000 });
+}
+
+async function putTags(client: QueryClient, id: string, tags: ChatTags): Promise<void> {
+  await rewrite<Chat[]>(client, chatsKey(), (list) => list.map((c) => (c.id === id ? { ...c, tags } : c)));
+  await rewrite<ChatPage>(client, chatKey(id), (page) => ({ ...page, chat: { ...page.chat, tags }, rev: null }));
+}
+
+export async function changeChatTags(client: QueryClient, chat: Pick<Chat, 'id' | 'tags'>, change: ChatTagsChange): Promise<void> {
+  const key = tagOptionsKey();
+  await putTags(client, chat.id, { ...chat.tags, ...change });
+  try {
+    const saved = await saveChatTags(chat.id, change);
+    client.setQueryData<ChatTagOptions>(key, saved.options);
+    await putTags(client, chat.id, saved.tags);
+  } catch (err) {
+    await putTags(client, chat.id, chat.tags);
+    throw err;
+  }
+  refreshChat(client, chat.id).catch(logError('chat refresh'));
+}
 
 export function withPinOrder(list: readonly Chat[], order: readonly string[]): Chat[] {
   const rank = new Map(order.map((id, index) => [id, index]));

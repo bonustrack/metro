@@ -48,6 +48,7 @@ const COUNTS = {
   agents: 0,
   memberships: 2,
   chats: 1,
+  chat_tags: 1,
   skill_sources: 1,
   skills: 1,
   skill_blobs: 1,

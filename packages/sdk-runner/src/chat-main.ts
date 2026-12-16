@@ -56,6 +56,9 @@ const CONTROLS: Record<string, (live: ChatSession, input: Record<string, unknown
   answer: (live, input) => {
     if (typeof input.id === 'string' && typeof input.allow === 'boolean') live.answer(input.id, input.allow);
   },
+  tags: (live, input) => {
+    if (typeof input.id === 'string') live.tags.answer(input.id, input);
+  },
 };
 
 function control(input: Record<string, unknown> | null): void {

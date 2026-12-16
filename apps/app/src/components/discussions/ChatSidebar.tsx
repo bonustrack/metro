@@ -25,6 +25,7 @@ import { ActivityDot, ElapsedWords, EndedMark } from './ActivityDot.js';
 import { Ago } from './Ago.js';
 import type { AgentFace } from './ChatMessages.js';
 import { arrowShown, SectionChevron } from './ChatSectionHead.js';
+import { ChatTagSections, ChatTagsSkeleton } from './ChatTags.js';
 import { ModelLogo } from './ModelLogo.js';
 import { stopLabel, useStopsAll, type WorkerStop } from './WorkerView.js';
 import { useWorkerAt, type WorkerAt } from './WorkerPath.js';
@@ -72,7 +73,7 @@ function Member({ seed, picture, name, owner }: { seed: string; picture: string 
   const palette = useKitPalette();
   return (
     <Row align="center" gap={12} height={MEMBER_ROW}>
-      <AgentAvatar seed={seed} src={picture} size={AVATAR_SIZE.chat} />
+      <AgentAvatar seed={seed} src={picture} size={AVATAR_SIZE.row} />
       <Text size="sm" numberOfLines={1} style={SHRINK}>{name}</Text>
       {owner ? <Icon name="crown" size={ICON_SIZE.sm} color={palette.sub} /> : null}
     </Row>
@@ -263,6 +264,7 @@ export function SidebarBody({ chat, people, agent, workers, current, stop, token
   return (
     <Column gap={28} padding={{ x: PANE_GUTTER, y: 24 }}>
       <Members chat={chat} people={people} agent={agent} />
+      <ChatTagSections chat={chat} />
       <Workers chat={chat.id} workers={workers} current={current} stop={stop} />
       <Usage tokens={tokens} spend={spend} models={models} names={names} />
     </Column>
@@ -295,7 +297,7 @@ const MEMBERS_PENDING = [72, 44] as const;
 function MemberPending({ name }: { name: number }): ReactNode {
   return (
     <Row align="center" gap={12} height={MEMBER_ROW}>
-      <SkeletonBlock width={AVATAR_SIZE.chat} height={AVATAR_SIZE.chat} radius={AVATAR_SIZE.chat / 2} />
+      <SkeletonBlock width={AVATAR_SIZE.row} height={AVATAR_SIZE.row} radius={AVATAR_SIZE.row / 2} />
       <SkeletonText size="sm" width={name} />
     </Row>
   );
@@ -304,12 +306,13 @@ function MemberPending({ name }: { name: number }): ReactNode {
 export function ChatSidebarSkeleton(): ReactNode {
   return (
     <SidebarFrame>
-      <Column padding={{ x: PANE_GUTTER, y: 24 }}>
+      <Column gap={28} padding={{ x: PANE_GUTTER, y: 24 }}>
         <Section id="members" icon="users" label="Members">
           <Skeleton>
             <Column>{MEMBERS_PENDING.map((name) => <MemberPending key={name} name={name} />)}</Column>
           </Skeleton>
         </Section>
+        <ChatTagsSkeleton />
       </Column>
     </SidebarFrame>
   );

@@ -1,0 +1,211 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { generateKeyPairSync, randomBytes, randomInt } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import { AgentAuth } from '@metro-labs/connectors/agent-auth';
+import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
+import { agentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
+import { CHAT_LABELS_MAX, CHAT_TAGS_PER_KIND_MAX, DEFAULT_CHAT_STATUSES } from '@metro-labs/core/chat-tags';
+import { handleAgentChatsRequest, TAG_CHANGES_PER_HOUR, type AgentChatsDeps } from '../src/chats/agent-api.ts';
+import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
+import { accountId } from '../src/db/account-ids.ts';
+import { bearer, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
+import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
+
+const ALICE = 'user_01ALICE';
+const BOB = 'user_01BOB';
+const DAVE = 'user_01DAVE';
+const AGENT = 'agent000001';
+const OTHER_AGENT = 'agent000002';
+
+let held: TestDb;
+let server: Server;
+let base = '';
+let host = '';
+let now = Date.parse('2026-12-17T09:00:00.000Z');
+let ours: SignedAgent;
+let theirs: SignedAgent;
+const seal = randomBytes(32);
+const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const signer = { kid: 'chat-key', privateKey: pair.privateKey };
+
+interface Answer {
+  status: number;
+  body: Record<string, unknown>;
+}
+
+async function api(method: string, path: string, body?: unknown, who = ALICE, org = TEST_OWNER): Promise<Answer> {
+  const headers: Record<string, string> = { authorization: await bearer({ sub: who, org_id: org, role: 'member' }) };
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  const res = await fetch(`${base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
+async function start(who = ALICE): Promise<string> {
+  const res = await api('POST', '/api/chats', { agent: AGENT, text: 'Hello' }, who);
+  expect(res.status).toBe(200);
+  return (res.body.chat as { id: string }).id;
+}
+
+function tag(chat: string, change: unknown, who = ALICE, org = TEST_OWNER): Promise<Answer> {
+  now += 1000;
+  return api('PUT', `/api/chats/${chat}/tags`, change, who, org);
+}
+
+const tagsOf = async (chat: string, who = ALICE): Promise<unknown> => ((await api('GET', `/api/chats/${chat}`, undefined, who)).body.chat as { tags: unknown }).tags;
+
+const lines = async (chat: string): Promise<{ author: string | null; event?: unknown }[]> =>
+  ((await api('GET', `/api/chats/${chat}?events=1`)).body.messages as { role: string; author: string | null; event?: unknown }[]).filter((m) => m.role === 'event');
+
+async function asAgent(agent: SignedAgent, body: unknown): Promise<Answer> {
+  now += 1000;
+  const res = await agentCall({ base, host } as never, agent, '/api/agents/chats/tags', body, now);
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
+beforeAll(async () => {
+  held = await testDb();
+  const keys = await testKeys();
+  const chats: ChatsApiDeps = { keys, db: () => held.db, seal: () => seal, signer: () => signer, now: () => now };
+  const agents: AgentChatsDeps = { ...chats, identities: agentKeyStore(() => held.db), nonces: agentNonceStore(() => held.db, () => now), auth: new AgentAuth('', () => now) };
+  server = createServer((req, res) => {
+    if (!handleAgentChatsRequest(req, res, agents) && !handleChatsApiRequest(req, res, chats)) res.writeHead(404).end();
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
+  });
+  host = `127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  base = `http://${host}`;
+  agents.auth = new AgentAuth(host, () => now);
+}, PGLITE_START_MS);
+
+beforeEach(async () => {
+  now = Date.parse('2026-12-17T09:00:00.000Z');
+  await held.reset();
+  await held.client.exec('TRUNCATE chat_tags, chats CASCADE');
+  for (const org of [TEST_OWNER, TEST_STRANGER]) await held.db.execute(sql`INSERT INTO organizations (id, slug, created_at, updated_at) VALUES (${org}, ${org.toLowerCase()}, 'now', 'now')`);
+  for (const [user, name, org] of [[ALICE, 'Alice', TEST_OWNER], [BOB, 'Bob', TEST_OWNER], [DAVE, 'Dave', TEST_STRANGER]]) {
+    await held.db.execute(sql`INSERT INTO users (id, name, email, updated_at) VALUES (${user}, ${name}, ${`${String(name).toLowerCase()}@example.com`}, 'now')`);
+    await held.db.execute(sql`INSERT INTO memberships (id, organization, user_id, role, created_at, updated_at) VALUES (${accountId('om')}, ${org}, ${user}, 'member', 0, 0)`);
+  }
+  ours = await enrolled(held.db, AGENT, TEST_OWNER);
+  theirs = await enrolled(held.db, OTHER_AGENT, TEST_OWNER);
+}, PGLITE_STEP_MS);
+
+afterAll(async () => {
+  server.close();
+  await held.close();
+});
+
+describe('the project, the status and the labels of a chat', () => {
+  test('a new chat has none, and a save keeps what it names and leaves the rest', async () => {
+    const chat = await start();
+    expect(await tagsOf(chat)).toEqual({ project: null, status: null, labels: [] });
+    expect((await tag(chat, { project: 'Website', labels: ['bug', 'urgent'] })).body).toMatchObject({ tags: { project: 'Website', status: null, labels: ['bug', 'urgent'] }, changed: true });
+    expect((await tag(chat, { status: '  On   hold ' })).body.tags).toEqual({ project: 'Website', status: 'On hold', labels: ['bug', 'urgent'] });
+    expect((await tag(chat, { project: null, labels: ['urgent', 'design'] })).body.tags).toEqual({ project: null, status: 'On hold', labels: ['urgent', 'design'] });
+    expect(await tagsOf(chat)).toEqual({ project: null, status: 'On hold', labels: ['urgent', 'design'] });
+    const listed = (await api('GET', '/api/chats')).body.chats as { id: string; tags: unknown }[];
+    expect(listed.find((one) => one.id === chat)?.tags).toEqual({ project: null, status: 'On hold', labels: ['urgent', 'design'] });
+  });
+
+  test('the names belong to the organization: everyone gets the same lists, another organization gets none', async () => {
+    const chat = await start();
+    await tag(chat, { project: 'Website', status: 'Todo', labels: ['bug'] });
+    const other = await start(BOB);
+    expect((await tag(other, { project: 'WEBSITE', status: 'Closed', labels: ['Bug', 'idea'] }, BOB)).body).toMatchObject({
+      tags: { project: 'Website', status: 'Closed', labels: ['bug', 'idea'] },
+      options: { projects: ['Website'], statuses: [...DEFAULT_CHAT_STATUSES, 'Todo', 'Closed'], labels: ['bug', 'idea'] },
+    });
+    expect((await api('GET', '/api/chat-tags', undefined, BOB)).body).toEqual({ projects: ['Website'], statuses: [...DEFAULT_CHAT_STATUSES, 'Todo', 'Closed'], labels: ['bug', 'idea'] });
+    expect((await api('GET', '/api/chat-tags', undefined, DAVE, TEST_STRANGER)).body).toEqual({ projects: [], statuses: [...DEFAULT_CHAT_STATUSES], labels: [] });
+    await tag(chat, { project: null, status: null, labels: [] });
+    expect((await api('GET', '/api/chat-tags')).body).toEqual({ projects: ['Website'], statuses: [...DEFAULT_CHAT_STATUSES, 'Todo', 'Closed'], labels: ['bug', 'idea'] });
+  });
+
+  test('every organization starts with the default statuses, and a name typed without its emoji finds the one that has it', async () => {
+    const chat = await start();
+    expect(DEFAULT_CHAT_STATUSES).toEqual(['🎯 To-do', '🚧 In progress', '🔍 In review', '✅ Done']);
+    expect((await tag(chat, { status: 'done', labels: ['Bug'] })).body).toMatchObject({ tags: { status: '✅ Done', labels: ['Bug'] }, options: { statuses: [...DEFAULT_CHAT_STATUSES] } });
+    expect((await tag(chat, { status: '🚧 in progress', labels: ['🐛 Bug'] })).body.tags).toEqual({ project: null, status: '🚧 In progress', labels: ['🐛 Bug'] });
+    const last = (await tag(chat, { labels: ['bug', 'Bug'] })).body as { tags: { labels: string[] }; options: { statuses: string[]; labels: string[] } };
+    expect(last.tags.labels).toEqual(['Bug']);
+    expect(last.options.statuses).toEqual([...DEFAULT_CHAT_STATUSES]);
+    expect([...last.options.labels].sort()).toEqual(['Bug', '🐛 Bug']);
+  });
+
+  test('anyone who can open the chat changes them, nobody else', async () => {
+    const chat = await start();
+    expect((await tag(chat, { status: 'Done' }, BOB)).status).toBe(404);
+    await api('PATCH', `/api/chats/${chat}`, { members: [BOB] });
+    expect((await tag(chat, { status: 'Done' }, BOB)).status).toBe(200);
+    expect((await tag(chat, { status: 'Done' }, DAVE, TEST_STRANGER)).status).toBe(404);
+    expect(await tagsOf(chat, BOB)).toMatchObject({ status: '✅ Done' });
+  });
+
+  test('a change leaves one line saying what moved, and a save that changes nothing leaves none', async () => {
+    const chat = await start();
+    await tag(chat, { project: 'Website', status: 'Todo', labels: ['bug'] });
+    await tag(chat, { project: 'website', status: 'Todo', labels: ['BUG'] });
+    await tag(chat, { status: 'Done', labels: ['idea'] });
+    await tag(chat, { project: null });
+    expect(await lines(chat)).toEqual([
+      expect.objectContaining({ author: ALICE, event: { kind: 'tags', project: { from: null, to: 'Website' }, status: { from: null, to: 'Todo' }, labels: { added: ['bug'], removed: [] } } }),
+      expect.objectContaining({ author: ALICE, event: { kind: 'tags', status: { from: 'Todo', to: '✅ Done' }, labels: { added: ['idea'], removed: ['bug'] } } }),
+      expect.objectContaining({ author: ALICE, event: { kind: 'tags', project: { from: 'Website', to: null } } }),
+    ]);
+  });
+
+  test('refuses what is not a name, too many labels, and a name past the limit of the organization', async () => {
+    const chat = await start();
+    for (const bad of [{ project: 7 }, { status: ['Done'] }, { labels: 'bug' }, { labels: ['ok', ''] }, { labels: Array.from({ length: CHAT_LABELS_MAX + 1 }, (_, at) => `label ${String(at)}`) }, 'Done']) {
+      expect((await tag(chat, bad)).status).toBe(400);
+    }
+    expect((await tag(chat, { status: 'x'.repeat(40) })).body.tags).toMatchObject({ status: 'x'.repeat(24) });
+    await held.db.execute(sql`INSERT INTO chat_tags (id, owner, kind, name, created_at) SELECT 'tag' || lpad(n::text, 8, '0'), ${TEST_OWNER}, 'project', 'Project ' || n::text, 0 FROM generate_series(1, ${CHAT_TAGS_PER_KIND_MAX}) AS n`);
+    expect((await tag(chat, { project: 'One more' })).status).toBe(409);
+    expect((await tag(chat, { project: 'project 7' })).body.tags).toMatchObject({ project: 'Project 7' });
+  });
+
+  test('deleting the chat keeps the names, and the tags never leave with another chat', async () => {
+    const chat = await start();
+    const other = await start();
+    await tag(chat, { project: 'Website', labels: ['bug'] });
+    await tag(other, { project: 'Website', labels: ['bug'] });
+    expect((await api('DELETE', `/api/chats/${chat}`)).status).toBe(200);
+    expect(await tagsOf(other)).toEqual({ project: 'Website', status: null, labels: ['bug'] });
+    expect((await api('GET', '/api/chat-tags')).body).toMatchObject({ projects: ['Website'], labels: ['bug'] });
+  });
+});
+
+describe('the agent reads and changes them', () => {
+  test('a call with no field reads, a call with fields changes and leaves a line with no author', async () => {
+    const chat = await start();
+    await tag(chat, { status: 'Todo' });
+    expect((await asAgent(ours, { chat })).body).toEqual({ tags: { project: null, status: 'Todo', labels: [] }, options: { projects: [], statuses: [...DEFAULT_CHAT_STATUSES, 'Todo'], labels: [] }, changed: false });
+    expect((await asAgent(ours, { chat, status: 'Done', labels: ['bug'] })).body).toMatchObject({ tags: { status: '✅ Done', labels: ['bug'] }, options: { statuses: [...DEFAULT_CHAT_STATUSES, 'Todo'], labels: ['bug'] }, changed: true });
+    expect((await lines(chat)).at(-1)).toMatchObject({ author: null, event: { kind: 'tags', status: { from: 'Todo', to: '✅ Done' } } });
+    expect(await tagsOf(chat)).toEqual({ project: null, status: '✅ Done', labels: ['bug'] });
+  });
+
+  test('only the chat’s own agent, and a bad field is refused', async () => {
+    const chat = await start();
+    expect((await asAgent(theirs, { chat, status: 'Done' })).status).toBe(404);
+    expect((await asAgent(ours, { chat: 'nochat00001', status: 'Done' })).status).toBe(404);
+    expect((await asAgent(ours, { chat, labels: 'bug' })).status).toBe(400);
+    expect((await asAgent(ours, { status: 'Done' })).status).toBe(400);
+    expect(await tagsOf(chat)).toEqual({ project: null, status: null, labels: [] });
+  });
+
+  test('stops after too many changes in an hour, and still reads', async () => {
+    const chat = await start();
+    for (let at = 0; at < TAG_CHANGES_PER_HOUR; at += 1) expect((await asAgent(ours, { chat, status: `Step ${String(at)}` })).status).toBe(200);
+    const refused = await asAgent(ours, { chat, status: 'One more' });
+    expect([refused.status, refused.body.code]).toEqual([429, 'tag_limit']);
+    expect((await asAgent(ours, { chat })).body).toMatchObject({ tags: { status: `Step ${String(TAG_CHANGES_PER_HOUR - 1)}` } });
+    now += 61 * 60_000;
+    expect((await asAgent(ours, { chat, status: 'One more' })).status).toBe(200);
+  });
+});

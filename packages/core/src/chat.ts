@@ -1,4 +1,5 @@
 import { isRecord } from './is-record.js';
+import { chatTagsEventOf, type ChatTagsEvent } from './chat-tags.js';
 
 export const CHAT_TEXT_MAX = 20_000;
 export const CHAT_TITLE_MAX = 80;
@@ -305,7 +306,8 @@ export function fitReply(reply: ChatReply, max = REPLY_BYTES_MAX): ChatReply {
 export type ChatEvent =
   | { kind: 'renamed'; title: string }
   | { kind: 'members'; added: string[]; removed: string[] }
-  | { kind: 'shared'; shared: 'private' | 'organization' };
+  | { kind: 'shared'; shared: 'private' | 'organization' }
+  | ChatTagsEvent;
 
 const EVENT_PEOPLE_MAX = 50;
 const USER_ID_MAX = 100;
@@ -333,6 +335,7 @@ export function chatEventOf(raw: unknown): ChatEvent | null {
   if (!isRecord(raw)) return null;
   if (raw.kind === 'renamed') return renamedOf(raw);
   if (raw.kind === 'members') return membersOf(raw);
+  if (raw.kind === 'tags') return chatTagsEventOf(raw);
   if (raw.kind === 'shared' && (raw.shared === 'private' || raw.shared === 'organization')) return { kind: 'shared', shared: raw.shared };
   return null;
 }

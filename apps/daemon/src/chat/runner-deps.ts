@@ -6,6 +6,7 @@ import type { ShareInput } from './files.js';
 import type { WorkersChanged } from './live.js';
 import type { ChatPids, ChatSignal } from './process.js';
 import type { RenameChat } from './rename.js';
+import type { ChatTagsCall } from './tags.js';
 import type { ChatSessionMap } from './sessions.js';
 
 export interface ChatRunnerDeps extends DeliveryDeps {
@@ -14,6 +15,7 @@ export interface ChatRunnerDeps extends DeliveryDeps {
   sessions: ChatSessionMap;
   share?: (input: ShareInput) => Promise<ChatFile>;
   rename?: RenameChat;
+  tags?: ChatTagsCall;
   asked?: NoteAsked;
   workers?: WorkersChanged;
   graceMs?: number;

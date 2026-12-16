@@ -5,6 +5,7 @@ import { CHAT_ERROR_MAX, clip } from '@metro-labs/core/chat';
 import { approvalId, newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ChatAskers } from './chat-askers.js';
+import { TagAsks } from './chat-tags-tool.js';
 import { TurnInput } from './chat-input.js';
 import { ChatHeaders, type ChatChoice } from './chat-headers.js';
 import type { SessionLine } from './chat-lines.js';
@@ -48,6 +49,7 @@ const ownOutput = (message: SDKMessage): boolean => OUTPUT.has(message.type) && 
 export class ChatSession {
   private readonly book: WorkBook;
   private readonly askers: ChatAskers;
+  readonly tags: TagAsks;
   private readonly timers: SessionTimers;
   private readonly calls = new CallMeter();
   private readonly waiting = new Map<string, Waiting>();
@@ -68,6 +70,7 @@ export class ChatSession {
   constructor(private readonly out: (line: SessionLine) => void, private readonly open: OpenSession = query, timing?: Partial<SessionTiming>, private readonly loader?: SkillLoader, private readonly memory: (cfg: RunnerConfig) => Promise<string> = sessionMemory, private readonly stage: (cfg: RunnerConfig, resume: string | null) => Promise<Staged> = stageChat) {
     this.book = new WorkBook(() => { this.workersChanged(); });
     this.askers = new ChatAskers(() => (this.claimed ?? this.asking)?.owners ?? [], (line) => { this.out(line); });
+    this.tags = new TagAsks((line) => { this.out(line); });
     this.timers = new SessionTimers(timing, { quiet: () => { this.quietCheck(); }, overtime: (task, note) => { this.overtime(task, note); } });
   }
 
@@ -88,7 +91,7 @@ export class ChatSession {
       this.shutdown(NO_SESSION);
       return;
     }
-    const options = chatOptions(cfg, resume, this.canUseTool, this.headers.env(process.env), chatServer(this.share, homedir(), (title) => { this.out({ t: 'title', title }); }), live, live ? this.askers : null, memory);
+    const options = chatOptions(cfg, resume, this.canUseTool, this.headers.env(process.env), chatServer(this.share, homedir(), (title) => { this.out({ t: 'title', title }); }, undefined, this.tags.when(live)), live, live ? this.askers : null, memory);
     const session = this.open({ prompt: this.input, options });
     this.session = session;
     session.applyFlagSettings(allowedOnly(cfg.model)).catch((err: unknown) => {

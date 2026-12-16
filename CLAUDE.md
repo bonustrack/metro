@@ -337,6 +337,7 @@ Bun workspaces, `bun@1.4.0` minimum (Bun 1.3.9 leaks the upstream socket of an a
 - **api.metro.box decides who reads and writes; the box only checks a chat ticket** (`@metro-labs/http/chat-ticket`: RS256 with the sign-in key, `typ: metro-chat`, never a sign-in token): send (2 min, bound to the message, the SHA-256 of its text, the bearer's user, the enrolled server and `.owner`, used once) or view (15 min). Refusals are 403, never 401.
 - **Titles and messages are sealed** with `METRO_CONNECTORS_KEY` (`metro-chat/v1`); the box saves each reply with a `MetroAgent` signed `POST /api/agents/chats/reply`. A chat is private to its starter and the members they add, or open to the whole organization, never public; only the starter or an admin changes or deletes it; a pin is per person.
 - Live replies stay in the box's memory only (long poll, 10 minutes after the end); approvals of a chat wait in the chat, never on the agent's Home; a lost session is not resumed.
+- **A chat has a project, a status and labels whose names belong to the organization** (`chat_tags`, plain text, 2026-12-17): anyone who can open the chat changes them, each change leaves one line in the chat, and the agent uses `chat_tags` in the chat session.
 
 ### Monitor transport
 

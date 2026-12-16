@@ -9,6 +9,7 @@ import { IconPin } from '@central-icons-react-native/round-outlined-radius-1-str
 import { IconThumbtack } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconThumbtack';
 import { IconAgents } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconAgents';
 import { IconAudio } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconAudio';
+import { IconCloud } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCloud';
 import { IconCloudDownload } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCloudDownload';
 import { IconChevronBottom } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronBottom';
 import { IconTrashCan } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconTrashCan';
@@ -40,6 +41,8 @@ import { IconDotGrid1x3Horizontal } from '@central-icons-react-native/round-outl
 import { IconExclamationCircle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconExclamationCircle';
 import { IconFileText } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFileText';
 import { IconFolder1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFolder1';
+import { IconTag } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconTag';
+import { IconCircleDashed } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCircleDashed';
 import { IconGrid } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconGrid';
 import { IconGroup1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconGroup1';
 import { IconHand5Finger } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconHand5Finger';
@@ -101,6 +104,7 @@ const ICONS = {
   chip: IconChip,
   cog: IconSettingsGear2,
   clock: IconClock,
+  cloud: IconCloud,
   pause: IconPause,
   pauseFilled: IconPauseFilled,
   plug: IconPlugin1,
@@ -113,6 +117,8 @@ const ICONS = {
   dotsHorizontal: IconDotGrid1x3Horizontal,
   exclamationCircle: IconExclamationCircle,
   folder: IconFolder1,
+  tag: IconTag,
+  circleDashed: IconCircleDashed,
   hand: IconHand5Finger,
   home: IconHome,
   key: IconKey2,

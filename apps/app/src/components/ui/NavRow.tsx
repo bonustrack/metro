@@ -26,7 +26,7 @@ export function NavRow({ title, icon, selected = false, trailing, href, onPress 
   const frame = StyleSheet.flatten([styles.row, selected ? { backgroundColor: palette.border } : null]);
   const face = (
     <>
-      <Icon name={icon} size={ICON_SIZE.md} color={palette.text} />
+      <Icon name={icon} size={ICON_SIZE.md} color={selected ? palette.link : palette.text} />
       <Text size="md" numberOfLines={1} style={SHRINK}>{title}</Text>
       <Column weight={1} />
       {trailing}

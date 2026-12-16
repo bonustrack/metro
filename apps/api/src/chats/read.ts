@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { CHAT_FILES_MAX, CHAT_TEXT_MAX, chatFileOf, chatSentModelOf, chatTitleOf, type ChatFile, type SentModel } from '@metro-labs/core/chat';
 import { mentionsIn, type ChatMention } from '@metro-labs/core/chat-mentions';
+import { NO_CHAT_TAGS } from '@metro-labs/core/chat-tags';
 import { newId, parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
@@ -8,6 +9,7 @@ import { chatModels, chatSpend, type ChatModelRow } from '@metro-labs/connectors
 import { ApiError } from '@metro-labs/http/api-error';
 import type { ChatSigner } from '@metro-labs/http/chat-ticket';
 import type { Session } from '@metro-labs/http/user-token';
+import { tagsOfChat, tagsOfChats } from '../db/chat-tags.js';
 import type { Database } from '../db/client.js';
 import {
   CHAT_MEMBERS_MAX,
@@ -164,8 +166,8 @@ export async function listChats(deps: ChatsDeps, caller: Caller): Promise<{ chat
   const keys = keysOf(deps);
   const rows = await visibleChats(deps.db(), caller.owner, caller.session.userId);
   const ids = rows.map((row) => row.id);
-  const [members, pins, activities] = await Promise.all([membersOf(deps.db(), ids), pinsOf(deps.db(), caller.session.userId, ids), activitiesOf(deps, caller.session.userId, rows)]);
-  return { chats: rows.map((row) => chatView(keys, row, caller.session, members.get(row.id) ?? [], pins.has(row.id), activities.get(row.id) ?? null)) };
+  const [members, pins, activities, tags] = await Promise.all([membersOf(deps.db(), ids), pinsOf(deps.db(), caller.session.userId, ids), activitiesOf(deps, caller.session.userId, rows), tagsOfChats(deps.db(), ids)]);
+  return { chats: rows.map((row) => chatView(keys, row, caller.session, members.get(row.id) ?? [], pins.has(row.id), activities.get(row.id) ?? null, tags.get(row.id) ?? NO_CHAT_TAGS)) };
 }
 
 async function boxAgent(deps: ChatsDeps, owner: string, body: unknown): Promise<string> {
@@ -191,7 +193,7 @@ export async function createChat(deps: ChatsDeps, caller: Caller, body: unknown)
   const sender = await callerSender(deps, caller);
   await insertChat(deps.db(), row, first, members);
   const ctx = { chat: row, session: caller.session, ...sender, admin: isAdmin(caller), group: members.length > 0 };
-  return { chat: chatView(keys, row, caller.session, members, false, 'working'), message: messageView(keys, caller.owner, first), ticket: sendTicket(keys, ctx, messageId, input, now) };
+  return { chat: chatView(keys, row, caller.session, members, false, 'working', NO_CHAT_TAGS), message: messageView(keys, caller.owner, first), ticket: sendTicket(keys, ctx, messageId, input, now) };
 }
 
 export interface ChatSpend {
@@ -238,7 +240,7 @@ async function readUpTo(deps: ChatsDeps, caller: Caller, chat: string, newest: M
 
 export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, seen = true, events = false): Promise<ChatPage> {
   const { row, members, keys } = await openChat(deps, caller, rawId);
-  const [all, pins, spend, models, place] = await Promise.all([messagesOf(deps.db(), row.id), pinsOf(deps.db(), caller.session.userId, [row.id]), spendOf(deps, row), modelsOf(deps, row), placeOf(deps.db(), row.id, caller.session.userId)]);
+  const [all, pins, spend, models, place, tags] = await Promise.all([messagesOf(deps.db(), row.id), pinsOf(deps.db(), caller.session.userId, [row.id]), spendOf(deps, row), modelsOf(deps, row), placeOf(deps.db(), row.id, caller.session.userId), tagsOfChat(deps.db(), row.id)]);
   const rows = events ? all : all.filter((m) => m.role !== 'event');
   const authors = rows.flatMap((m) => (m.author === null ? [] : [m.author]));
   const messages = withAnswers(rows).map((m) => messageView(keys, row.owner, m));
@@ -247,7 +249,7 @@ export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, s
   const ctx = { chat: row, session: caller.session, ...senderOf(me), admin: isAdmin(caller), group: isGroup(row, members) };
   const read = await readUpTo(deps, caller, row.id, seen ? rows.at(-1) : undefined);
   return {
-    chat: chatView(keys, row, caller.session, members, pins.has(row.id), activityOf(lastOf(rows), read, deps.now(), row)),
+    chat: chatView(keys, row, caller.session, members, pins.has(row.id), activityOf(lastOf(rows), read, deps.now(), row), tags),
     messages,
     people,
     ticket: viewTicket(keys, ctx, deps.now()),

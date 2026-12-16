@@ -2,6 +2,7 @@ import { approvalFields } from '@metro-labs/core/approval-fields';
 import { WORKER_ID_RE, type ApprovalPart, type ApprovalState, type ChatPart, type ToolPart } from '@metro-labs/core/chat';
 import type { Chat, ChatMessage, ChatPerson } from '@metro-labs/client/api/chats';
 import { isRecord } from '@metro-labs/client/read';
+import { tagsWords } from './chat-tags.js';
 
 const SUMMARY_MAX = 120;
 const SUMMARY_KEYS = ['command', 'file_path', 'path', 'url', 'pattern', 'query', 'description', 'prompt', 'tool', 'text', 'name'];
@@ -176,6 +177,7 @@ export function eventWords(message: Pick<ChatMessage, 'author' | 'event'>, peopl
   if (event === null) return `${who} changed the chat.`;
   if (event.kind === 'renamed') return `${who} renamed the chat to “${event.title}”.`;
   if (event.kind === 'members') return memberWords(who, namedPeople(event.added, people, me), namedPeople(event.removed, people, me));
+  if (event.kind === 'tags') return tagsWords(who, event);
   return event.shared === 'organization' ? `${who} opened the chat to everyone in the organization.` : `${who} made the chat private.`;
 }
 

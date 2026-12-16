@@ -24,6 +24,7 @@ import {
   type ChatShared,
 } from '../db/chats.js';
 import { dropChatSessions } from '../db/agent-sessions.js';
+import { tagsOfChat } from '../db/chat-tags.js';
 import type { Database } from '../db/client.js';
 import { canManage, chatView, isGroup, messageView, openTitle, sealBody, sealTitle, senderOf, sendTicket, viewTicket, type ChatKeys, type ChatView, type MessageView } from './model.js';
 import { contextBefore, mentionable } from './mentions.js';
@@ -47,7 +48,7 @@ export function chatTitleOf(value: unknown): string {
 
 const titleOf = (value: unknown): string | undefined => (value === undefined ? undefined : chatTitleOf(value));
 
-async function noteEvent(db: Database, keys: ChatKeys, chat: ChatRow, event: ChatEvent, author: string | null, at: number): Promise<void> {
+export async function noteEvent(db: Database, keys: ChatKeys, chat: ChatRow, event: ChatEvent, author: string | null, at: number): Promise<void> {
   const id = newId();
   const body = sealBody(keys, chat.owner, chat.id, id, event);
   await appendMessage(db, { id, chat: chat.id, role: 'event', author, replyTo: null, answeredBy: null, body, at }).catch((err: unknown) => {
@@ -93,7 +94,7 @@ export async function changeChat(deps: ChatsDeps, caller: Caller, rawId: string,
   const row = { ...open.row, ...sealed, ...(shared === undefined ? {} : { shared }) };
   const pinned = (await pinsOf(deps.db(), caller.session.userId, [row.id])).has(row.id);
   const activity = (await activitiesOf(deps, caller.session.userId, [row])).get(row.id) ?? null;
-  return { chat: chatView(open.keys, row, caller.session, members ?? open.members, pinned, activity) };
+  return { chat: chatView(open.keys, row, caller.session, members ?? open.members, pinned, activity, await tagsOfChat(deps.db(), row.id)) };
 }
 
 export async function removeChat(deps: ChatsDeps, caller: Caller, rawId: string): Promise<{ deleted: boolean }> {

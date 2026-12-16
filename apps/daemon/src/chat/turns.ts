@@ -6,7 +6,7 @@ import { deliverReply, inOrder } from './delivery.js';
 import { applyShare } from './share-line.js';
 import { ChatLive, workersOf, type LiveView } from './live.js';
 import { ChatPosts } from './posts.js';
-import { renameFromLine } from './rename.js';
+import { fieldLine, isFieldLine } from './tags.js';
 import { mayAnswer, noteAsked, NOT_ASKER, workingFor } from './askers.js';
 import { ChatProcess, pidsOf } from './process.js';
 import { ChatQueues, turnLine, type TurnInput } from './queue.js';
@@ -274,7 +274,7 @@ export class ChatTurns {
     if (value.t === 'pid') proc.pids = pidsOf(value) ?? proc.pids;
     else if (value.t === 'session' && typeof value.id === 'string') this.deps.sessions.keep(proc.chat, value.id);
     else if (value.t === 'call' || value.t === 'ask') noteAsked(proc, value, this.deps.asked);
-    else if (value.t === 'title') renameFromLine(proc.chat, value.title, this.deps.rename);
+    else if (isFieldLine(value)) fieldLine(proc, value, this.deps);
     else proc.queued(() => this.apply(proc, value));
   }
 

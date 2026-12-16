@@ -107,6 +107,7 @@ interface DropdownProps {
   shrink?: boolean;
   onHoverIn?: (event: { currentTarget: unknown }) => void;
   onHoverOut?: () => void;
+  onClose?: () => void;
   children?: ReactNode | ((lit: boolean) => ReactNode);
 }
 
@@ -136,7 +137,7 @@ function useTrigger(at: Placement | null, sheet: boolean, custom: boolean): Trig
   return { press, opened, lit: hovered || (opened && custom), hover };
 }
 
-export function Dropdown({ items = [], menu, label, align = 'end', matchWidth = false, button, style, hoverStyle, shrink = false, onHoverIn, onHoverOut, children }: DropdownProps): ReactNode {
+export function Dropdown({ items = [], menu, label, align = 'end', matchWidth = false, button, style, hoverStyle, shrink = false, onHoverIn, onHoverOut, onClose, children }: DropdownProps): ReactNode {
   const narrow = useIsNarrow();
   const viewport = useWindowDimensions();
   const trigger = useRef<View>(null);
@@ -146,6 +147,7 @@ export function Dropdown({ items = [], menu, label, align = 'end', matchWidth = 
   const close = (): void => {
     setAt(null);
     setSheet(false);
+    onClose?.();
   };
   const open = (): void => {
     if (narrow) {

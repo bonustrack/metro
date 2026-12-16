@@ -1,6 +1,7 @@
 import type { AskLine, CallLine } from './chat-askers.js';
 import type { Revision, Tagged } from './chat-reply.js';
 import type { LiveWorker } from './chat-work.js';
+import type { TagsLine } from './chat-tags-tool.js';
 import type { SharedFile } from './share-file.js';
 
 export type SessionLine =
@@ -8,6 +9,7 @@ export type SessionLine =
   | { t: 'post'; r: string }
   | { t: 'session'; id: string }
   | { t: 'title'; title: string }
+  | TagsLine
   | ({ t: 'share'; r: string; n: number } & SharedFile)
   | Revision
   | { t: 'workers'; workers: LiveWorker[] }

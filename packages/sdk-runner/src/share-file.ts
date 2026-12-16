@@ -4,11 +4,13 @@ import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance } from '@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { CHAT_FILE_MAX, fileNameOf } from '@metro-labs/core/chat';
+import { chatTagsTool, type AskTags } from './chat-tags-tool.js';
 import { renameChatTool } from './rename-chat.js';
 
 export const CHAT_SERVER = 'chat';
 export const SHARE_TOOL = `mcp__${CHAT_SERVER}__share_file`;
 export const RENAME_TOOL = `mcp__${CHAT_SERVER}__rename_chat`;
+export const TAGS_TOOL = `mcp__${CHAT_SERVER}__chat_tags`;
 
 const DESCRIPTION =
   'Send a file or an image from this machine to the people in this metro.box chat. It shows in your reply, where they can open or download it. Give the path of a regular file you can read, 20 MB at most. Name it with name when the file name is not the one people should see.';
@@ -97,7 +99,7 @@ export function shareAnswer(args: { path: string; name?: string }, share: (file:
   return said(`Shared ${name}.`);
 }
 
-export function chatServer(share: (file: SharedFile) => boolean, home: string, rename: (title: string) => void = () => undefined, cwd: () => string = () => process.cwd()): McpSdkServerConfigWithInstance {
+export function chatServer(share: (file: SharedFile) => boolean, home: string, rename: (title: string) => void = () => undefined, cwd: () => string = () => process.cwd(), tags: AskTags | null = null): McpSdkServerConfigWithInstance {
   const shareFile = tool(
     'share_file',
     DESCRIPTION,
@@ -111,5 +113,5 @@ export function chatServer(share: (file: SharedFile) => boolean, home: string, r
         .catch(() => said('That file could not be shared.', true)),
     { annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false } },
   );
-  return createSdkMcpServer({ name: CHAT_SERVER, version: '0.1.0', alwaysLoad: true, tools: [shareFile, renameChatTool(rename)] });
+  return createSdkMcpServer({ name: CHAT_SERVER, version: '0.1.0', alwaysLoad: true, tools: [shareFile, renameChatTool(rename), ...(tags === null ? [] : [chatTagsTool(tags)])] });
 }
