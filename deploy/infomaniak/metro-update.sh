@@ -18,7 +18,8 @@ work=$(mktemp -d)
 files=$(docker create "$registry/metro-api:$commit")
 trap 'docker rm "$files" >/dev/null; rm -rf "$work"' EXIT
 docker cp "$files:/app/deploy/infomaniak/." "$work/"
-install -m 644 "$work/compose.yml" "$work/Caddyfile" "$dir/"
+install -m 644 "$work/compose.yml" "$dir/"
+cat "$work/Caddyfile" >"$dir/Caddyfile"
 install -m 755 "$work/deploy.sh" "$dir/"
 echo "$commit" >"$dir/.commit"
 echo "metro-update: deploying $commit; a failure is not retried, run deploy.sh by hand or push a fix"

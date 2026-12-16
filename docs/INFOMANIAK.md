@@ -257,7 +257,15 @@ again at gateway.threema.ch.
    starts with no unit, so this applies to `metro-gvatest` only. Then the server logged out of the
    tailnet and Tailscale was uninstalled; SSH is the public address with keys only.
 5. **Run the services in Geneva beside Fly**, on test host names, against today's database. No
-   traffic moves.
+   traffic moves. Started on 2026-12-16: `metro-update` deployed `92badeac` at
+   `api-gva.metro.box` (through Cloudflare), `mcp-gva.metro.box` and `gateway-gva.metro.box`, and
+   each answered `/health`. Two things found: the services listened on their containers' loopback,
+   since `fly.toml`'s `[env]` is not in the env files (#614); Caddy served the origin certificate
+   to mcp and gateway instead of getting Let's Encrypt ones, and never saw a new `Caddyfile` (both
+   fixed in the deploy files). Then the database refused connections (53300): PlanetScale's
+   `max_connections` is 25, 3 of them kept for its superuser, Fly holds up to 20 (four per copy)
+   and Geneva added 20 more. Fly's gateway logged one failed request. The Geneva services were
+   stopped within minutes and stay stopped until the connections are solved.
 6. **Switch the services, one window**: api, mcp and gateway's DNS points to Geneva. The database
    already moved to PlanetScale Frankfurt, on its own (`docs/DATABASE-FRANKFURT.md`, done on
    2026-12-15 at 17:54 UTC), so this window changes only where the services run. Fly stays scaled to zero for a week as the way back, then goes.
