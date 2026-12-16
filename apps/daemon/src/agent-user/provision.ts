@@ -30,7 +30,7 @@ function ensureUser(): AgentUser | null {
   const user = agentUser();
   if (user !== null) {
     run(user, 'chmod', ['711', user.home]);
-    run(user, SH, ['-c', 'test ! -d "$1" || chmod go-w "$1"', 'sh', join(user.home, '.metro')]);
+    run(user, SH, ['-c', 'mkdir -p "$1" && chmod go-w "$1"', 'sh', join(user.home, '.metro')]);
   }
   return user;
 }
