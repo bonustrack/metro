@@ -53,7 +53,7 @@ docker run -d \
   --name "agent-$name" \
   --hostname "$node" \
   --runtime runsc-agent \
-  --cap-add SYS_ADMIN \
+  --cap-add SYS_ADMIN --cap-add NET_ADMIN \
   --network agents \
   --restart always \
   --memory "$memory" --memory-swap "$memory" \

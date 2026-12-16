@@ -23,12 +23,11 @@ RUN useradd --system --create-home --home-dir /var/lib/metro --shell /usr/sbin/n
     && sed -i 's/^FLAGS=.*/FLAGS="--tun=userspace-networking"/' /etc/default/tailscaled
 
 COPY metro-firstboot.sh /usr/local/sbin/metro-firstboot
-COPY metro-init.sh /usr/local/sbin/metro-init
 COPY metro-firstboot.service /etc/systemd/system/metro-firstboot.service
 
-RUN chmod 755 /usr/local/sbin/metro-firstboot /usr/local/sbin/metro-init \
+RUN chmod 755 /usr/local/sbin/metro-firstboot \
     && systemctl mask systemd-sysctl.service getty.target console-getty.service systemd-udevd.service \
     && systemctl enable tailscaled.service cron.service metro-firstboot.service
 
 STOPSIGNAL SIGRTMIN+3
-CMD ["/usr/local/sbin/metro-init"]
+CMD ["/bin/sh", "-c", "mount -o remount,rw /sys/fs/cgroup || echo 'agent: /sys/fs/cgroup stays read-only, so systemd will stop' >&2; exec /sbin/init"]

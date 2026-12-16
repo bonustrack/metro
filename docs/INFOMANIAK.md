@@ -4,7 +4,7 @@ Metro's services leave Fly.io and its agents leave AWS. Everything runs on one I
 Switzerland, and the database stays on PlanetScale, moved to Frankfurt. This plan replaces the
 hosting parts of `docs/HOSTED-SESSIONS.md` (one server and one database per organization) and of
 `docs/HOSTED-AGENTS.md`. The database move is done (2026-12-15, see Steps); the server runs since
-2026-12-16, with no service or agent on it yet.
+2026-12-16, with no service on it yet and one test agent (`metro-gvatest`, enrolled with Stage Labs).
 
 ## Decisions (Less, 2026-12-14)
 
@@ -112,9 +112,12 @@ they are. The rest needed these choices:
 - **Tailscale runs with `--tun=userspace-networking`**: gVisor refuses the TUN flag Tailscale asks
   for (`IFF_VNET_HDR`). The daemon's hardening only adds a line to `/etc/default/tailscaled`, so the
   setting stays. Funnel in this mode, with a real login, is checked in step 3.
-- **iptables-legacy with `--net-raw`** for the guard that keeps the agent away from the metadata
-  service (iptables-nft fails inside gVisor). The host also drops the sandboxes' traffic to
-  `169.254.169.254`, since OpenStack serves its metadata there too.
+- **iptables-legacy with `--net-raw` and `CAP_NET_ADMIN`** for the guard that keeps the agent away
+  from the metadata service (iptables-nft fails inside gVisor; without the capability every table
+  is missing and `metro service install` stops at `metro-imds.service`, checked on the server on
+  2026-12-16). Like `CAP_SYS_ADMIN`, it acts on the sandbox's own network stack only. The host
+  also drops the sandboxes' traffic to `169.254.169.254`, since OpenStack serves its metadata there
+  too.
 - **Memory is capped from outside**, on the whole sandbox (memory and swap set to the same value):
   a limit set inside, like the Claude session's `MemoryMax`, is recorded but not enforced. So when
   an agent runs out of memory, its whole sandbox restarts, not only Claude's session.
@@ -127,8 +130,8 @@ they are. The rest needed these choices:
 - **systemd needs a writable `/sys/fs/cgroup`**, which Docker mounts read-only for a container that
   is not privileged: systemd stopped at once with status 255 (`mkdir /sys/fs/cgroup/init.scope`:
   read-only file system; checked on the server on 2026-12-16, the Mac test had it writable). So the
-  sandbox gets `CAP_SYS_ADMIN` and starts with `metro-init`, which remounts it writable and runs
-  systemd. In gVisor that capability acts on the sandbox's own kernel only, never the host's;
+  sandbox gets `CAP_SYS_ADMIN`, and the image remounts it writable before it runs systemd. In
+  gVisor that capability acts on the sandbox's own kernel only, never the host's;
   `--privileged` also worked but would hand the sandbox the host's devices.
 
 One image, built from what `apps/api/src/aws/user-data.ts` installs on an EC2 server today (Node
@@ -151,8 +154,9 @@ Docker disk was too small to build it on 2026-12-14).
    group `metro-host`, key pair `less-mac`. Quota level 2 is still to ask for: level 1's 64 GB are
    all in use.
 2. **Set up the server** (`deploy/infomaniak/README.md`): `host-setup.sh` ran on 2026-12-16
-   (`/srv` on the volume, Docker, gVisor, the metadata guard, Tailscale installed). Left: Tailscale
-   up with `tag:metro-host`, then public SSH closed.
+   (`/srv` on the volume, Docker, gVisor, the metadata guard, Tailscale installed). The same day the
+   server joined the tailnet as `metro` with `tag:metro-host` (the policy gained `tag:metro-host`,
+   `tag:ci` and their SSH rules) and public SSH was closed in the security group.
 3. **Test gVisor with a new test agent**, never a live one: the daemon starts, Claude Code runs a
    turn with workers, the Funnel address answers from outside, the terminal, an upload, a
    Telegram bot channel, the memory routine from cron, ffmpeg. Go or no-go for the agents.
