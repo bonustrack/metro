@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { NativeScrollEvent, NativeSyntheticEvent, ScrollView } from 'react-native';
+import type { FeedPlace } from './chat-place.js';
 
 const NEAR_BOTTOM = 200;
 const AWAY = 400;
@@ -59,6 +60,10 @@ export function noteFeedScroll(event: NativeSyntheticEvent<NativeScrollEvent>): 
   note(event.nativeEvent.contentOffset.y);
 }
 
+export function leaveChatEnd(): void {
+  note(AWAY + 1);
+}
+
 export function followChatEnd(): void {
   if (stuck) toEnd?.();
 }
@@ -72,8 +77,8 @@ export function scrollChatToBottom(): void {
   note(0);
 }
 
-export function useStickToBottom(view: string, change: unknown): void {
+export const useStickToBottom: (view: string, change: unknown, feed?: FeedPlace | null) => void = (view, change) => {
   useEffect(() => {
     followChatEnd();
   }, [view, change]);
-}
+};

@@ -55,6 +55,19 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   503. Ids, times, roles and who wrote are kept in clear.
 - A chat is deleted with its agent (cascade) and when its agent moves to another organization
   (`dropAgentChats` in the move's transaction, `chats_agent_idx`). Nothing is deleted by time.
+- **Where a person reads a chat follows them to every device** (2026-12-16, Less: "it should be in
+  sync across all devices"). `chat_reads.place` and `place_part` (`0062_chat_places`) hold the message
+  at the top of that person's screen and how far into it the top edge is, in thousandths, or null at
+  the end; pixels cannot be shared between a phone and a desktop. `PUT /api/chats/<id>/place` saves it
+  (only a message of that chat), every read answers it, also the `same` answer, and it is not part of
+  `rev`. The page (`lib/use-feed-place.ts`, rules in `lib/chat-place.ts`) saves one second after the
+  person stops scrolling and when they leave, opens a chat there, and follows a place another device
+  saved when the next read brings it, unless its own save is still on its way. A place it applied or
+  wrote itself, or one within 2% of the same message, is never written again, so two open devices do
+  not answer each other. The web scrolls the document to the row (`chat-scroll.web.ts`, each row has an
+  id); the phone list goes to the row's index until it has measured it, then to its offset
+  (`lib/chat-feed-placer.ts`, cell frames from the list's `CellRendererComponent`). A worker's page
+  keeps its position on the web only, in that tab.
 - `chat_reads` (`0036_chat_reads`: chat, user, `seen_seq`, cascading with the chat) keeps how far each
   person has read each chat: reading a chat page moves it to its newest message (never back), but
   not a read the page makes while it is not in front (`?seen=0`: a hidden tab, or the phone app in

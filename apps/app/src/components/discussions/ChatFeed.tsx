@@ -1,7 +1,9 @@
-import { type ReactElement, type ReactNode, useMemo } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { createContext, type ReactElement, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { FlatList, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { FEED_GUTTER, FEED_MAX, FEED_TOP, LAST_MESSAGE_ROOM, MESSAGE_GAP } from './FeedColumn.js';
-import { holdChatFeed, noteFeedScroll, useFeedHold } from '../../lib/chat-scroll.js';
+import { FeedPlacer } from '../../lib/chat-feed-placer.js';
+import type { FeedPlace } from '../../lib/chat-place.js';
+import { holdChatFeed, leaveChatEnd, noteFeedScroll, scrollChatToBottom, useFeedHold } from '../../lib/chat-scroll.js';
 
 const SCROLL_EVENTS_MS = 64;
 const FIRST_ROWS = 6;
@@ -22,30 +24,88 @@ function Gap(): ReactNode {
   return <View style={styles.gap} />;
 }
 
-export function ChatFeed({ rows }: { chat: string; rows: readonly ReactElement[] }): ReactNode {
+const PlacerContext = createContext<FeedPlacer | null>(null);
+
+interface CellProps {
+  cellKey: string;
+  children: ReactNode;
+  style: StyleProp<ViewStyle>;
+  onLayout?: (event: LayoutChangeEvent) => void;
+}
+
+function Cell({ cellKey, children, style, onLayout }: CellProps): ReactNode {
+  const placer = useContext(PlacerContext);
+  const laidOut = useCallback((event: LayoutChangeEvent) => {
+    placer?.frame(cellKey, event.nativeEvent.layout);
+    onLayout?.(event);
+  }, [placer, cellKey, onLayout]);
+  useEffect(() => () => { placer?.frame(cellKey, null); }, [placer, cellKey]);
+  return (
+    <View style={style} onLayout={laidOut}>
+      {children}
+    </View>
+  );
+}
+
+type Scrolled = NativeSyntheticEvent<NativeScrollEvent>;
+
+function useFeedPlacer(rows: readonly ReactElement[], place: FeedPlace): FeedPlacer {
+  const [placer] = useState(() => new FeedPlacer());
+  placer.keys = useMemo(() => rows.map(keyOf), [rows]);
+  placer.place = place;
+  const { turn } = place.reach;
+  useEffect(() => {
+    const { row } = placer.place?.reach ?? { row: null };
+    if (row !== null) leaveChatEnd();
+    else if (turn > 0) scrollChatToBottom();
+    placer.reach(row);
+    return () => { placer.stop(); };
+  }, [placer, turn]);
+  return placer;
+}
+
+export function ChatFeed({ rows, place }: { rows: readonly ReactElement[]; place: FeedPlace }): ReactNode {
   const newestFirst = useMemo(() => [...rows].reverse(), [rows]);
   const positionHold = useFeedHold();
+  const placer = useFeedPlacer(newestFirst, place);
+  const hold = useCallback((list: FlatList<ReactElement> | null) => {
+    holdChatFeed(list);
+    placer.list = list;
+  }, [placer]);
+  const sized = useCallback((event: LayoutChangeEvent) => { placer.sized(event.nativeEvent.layout.height); }, [placer]);
+  const dragged = useCallback(() => { placer.stop(); }, [placer]);
+  const rested = useCallback((event: Scrolled) => {
+    noteFeedScroll(event);
+    placer.rested(event.nativeEvent.contentOffset.y);
+  }, [placer]);
+  const missed = useCallback((info: { index: number; averageItemLength: number }) => { placer.missed(info); }, [placer]);
   return (
-    <FlatList
-      ref={holdChatFeed}
-      data={newestFirst}
-      renderItem={drawRow}
-      keyExtractor={keyOf}
-      inverted
-      style={styles.fill}
-      contentContainerStyle={styles.content}
-      ItemSeparatorComponent={Gap}
-      initialNumToRender={FIRST_ROWS}
-      maxToRenderPerBatch={BATCH_ROWS}
-      windowSize={WINDOW_SCREENS}
-      maintainVisibleContentPosition={positionHold}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="interactive"
-      showsVerticalScrollIndicator={false}
-      onScroll={noteFeedScroll}
-      onScrollEndDrag={noteFeedScroll}
-      onMomentumScrollEnd={noteFeedScroll}
-      scrollEventThrottle={SCROLL_EVENTS_MS}
-    />
+    <PlacerContext.Provider value={placer}>
+      <FlatList
+        ref={hold}
+        data={newestFirst}
+        renderItem={drawRow}
+        keyExtractor={keyOf}
+        inverted
+        style={styles.fill}
+        contentContainerStyle={styles.content}
+        ItemSeparatorComponent={Gap}
+        CellRendererComponent={Cell}
+        initialNumToRender={FIRST_ROWS}
+        maxToRenderPerBatch={BATCH_ROWS}
+        windowSize={WINDOW_SCREENS}
+        maintainVisibleContentPosition={positionHold}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        showsVerticalScrollIndicator={false}
+        onLayout={sized}
+        onScroll={noteFeedScroll}
+        onScrollBeginDrag={dragged}
+        onScrollEndDrag={rested}
+        onMomentumScrollEnd={rested}
+        onScrollToIndexFailed={missed}
+        scrollEventThrottle={SCROLL_EVENTS_MS}
+      />
+    </PlacerContext.Provider>
   );
 }

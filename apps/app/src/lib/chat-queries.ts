@@ -2,7 +2,7 @@ import { focusManager, useQuery, useQueryClient, type QueryClient, type UseQuery
 import { forOrganization } from '@metro-labs/client/auth/org-route';
 import { HttpError } from '@metro-labs/client/api/client';
 import type { SkillSource } from '@metro-labs/client/api/chat-skills';
-import { fetchChat, fetchChats, postChatMessage, type Chat, type ChatMessage, type ChatPage } from '@metro-labs/client/api/chats';
+import { fetchChat, fetchChats, postChatMessage, type Chat, type ChatMessage, type ChatPage, type ChatPlace } from '@metro-labs/client/api/chats';
 import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import type { SentModel } from '@metro-labs/core/chat';
@@ -52,6 +52,8 @@ export async function putChat(client: QueryClient, chat: Chat): Promise<void> {
   await rewrite<Chat[]>(client, chatsKey(), (list) => (list.some((c) => c.id === chat.id) ? list.map((c) => (c.id === chat.id ? chat : c)) : [chat, ...list]));
   await rewrite<ChatPage>(client, chatKey(chat.id), (page) => ({ ...page, chat, rev: null }));
 }
+
+export const putChatPlace = (client: QueryClient, id: string, place: ChatPlace | null): Promise<void> => rewrite<ChatPage>(client, chatKey(id), (page) => ({ ...page, place }));
 
 export const addMessage = (client: QueryClient, id: string, message: ChatMessage): Promise<void> =>
   rewrite<ChatPage>(client, chatKey(id), (page) => (page.messages.some((m) => m.id === message.id) ? page : { ...page, messages: [...page.messages, message], rev: null }));
