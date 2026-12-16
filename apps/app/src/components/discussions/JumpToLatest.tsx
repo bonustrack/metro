@@ -6,9 +6,10 @@ import { scrollChatToBottom, useAwayFromBottom } from '../../lib/chat-scroll.js'
 
 const SIZE = 36;
 const ARROW = 18;
+const GAP = 10;
 
 const styles = StyleSheet.create({
-  jump: { position: 'absolute', alignSelf: 'center', bottom: '100%', marginBottom: 10, zIndex: 3, width: SIZE, height: SIZE, borderRadius: SIZE / 2, alignItems: 'center', justifyContent: 'center' },
+  jump: { position: 'absolute', alignSelf: 'center', top: -(SIZE + GAP), zIndex: 3, width: SIZE, height: SIZE, borderRadius: SIZE / 2, alignItems: 'center', justifyContent: 'center' },
 });
 
 export function JumpToLatest(): ReactNode {
