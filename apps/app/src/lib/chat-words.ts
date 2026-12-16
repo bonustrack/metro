@@ -148,9 +148,35 @@ function eventAuthor(message: Pick<ChatMessage, 'author'>, people: readonly Chat
   return person?.name ?? person?.email ?? 'Someone';
 }
 
+const NAMES_SHOWN = 3;
+
+export function namesWords(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  if (names.length > NAMES_SHOWN) return `${names.slice(0, NAMES_SHOWN - 1).join(', ')} and ${String(names.length - NAMES_SHOWN + 1)} others`;
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
+}
+
+function namedPeople(ids: readonly string[], people: readonly ChatPerson[], me: string | null): string {
+  const names = ids.map((id) => {
+    if (id === me) return 'you';
+    const person = personOf(people, id);
+    return person?.name ?? person?.email ?? 'someone';
+  });
+  return namesWords(names);
+}
+
+function memberWords(who: string, added: string, removed: string): string {
+  if (added !== '' && removed !== '') return `${who} added ${added} and removed ${removed}.`;
+  return added === '' ? `${who} removed ${removed}.` : `${who} added ${added}.`;
+}
+
 export function eventWords(message: Pick<ChatMessage, 'author' | 'event'>, people: readonly ChatPerson[], me: string | null, agent: string): string {
   const who = eventAuthor(message, people, me, agent);
-  return message.event === null ? `${who} changed the chat.` : `${who} renamed the chat to “${message.event.title}”.`;
+  const event = message.event;
+  if (event === null) return `${who} changed the chat.`;
+  if (event.kind === 'renamed') return `${who} renamed the chat to “${event.title}”.`;
+  if (event.kind === 'members') return memberWords(who, namedPeople(event.added, people, me), namedPeople(event.removed, people, me));
+  return event.shared === 'organization' ? `${who} opened the chat to everyone in the organization.` : `${who} made the chat private.`;
 }
 
 

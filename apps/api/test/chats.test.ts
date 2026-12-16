@@ -107,6 +107,41 @@ describe('people in a chat', () => {
   });
 });
 
+describe('a line in the chat for who was added and removed', () => {
+  const lines = async (chat: string, who = ALICE): Promise<{ role: string; author: string | null; event?: unknown }[]> =>
+    ((await api('GET', `/api/chats/${chat}?events=1`, undefined, who)).body.messages as { role: string; author: string | null; event?: unknown }[]).filter((m) => m.role === 'event');
+
+  test('names the people added and removed and who did it, and a save that changes nobody leaves no line', async () => {
+    const { chat } = await start('Hello');
+    await api('PATCH', `/api/chats/${chat}`, { members: [BOB] });
+    await api('PATCH', `/api/chats/${chat}`, { members: [BOB] });
+    await api('PATCH', `/api/chats/${chat}`, { members: [CAROL] });
+    await api('PATCH', `/api/chats/${chat}`, { title: 'Hello' });
+    expect(await lines(chat)).toMatchObject([
+      { author: ALICE, event: { kind: 'members', added: [BOB], removed: [] } },
+      { author: ALICE, event: { kind: 'members', added: [CAROL], removed: [BOB] } },
+    ]);
+    expect((await api('GET', `/api/chats/${chat}`)).body.messages).toHaveLength(1);
+  });
+
+  test('a person who was removed keeps their name on the line', async () => {
+    const { chat } = await start('Hello');
+    await api('PATCH', `/api/chats/${chat}`, { members: [BOB] });
+    await api('PATCH', `/api/chats/${chat}`, { members: [] });
+    const page = await api('GET', `/api/chats/${chat}?events=1`);
+    expect(field<string[]>(page.body.chat, 'members')).toEqual([]);
+    expect((page.body.people as { id: string }[]).map((p) => p.id).sort()).toEqual([ALICE, BOB]);
+  });
+
+  test('opening the chat to the organization and making it private again each leave a line', async () => {
+    const { chat } = await start('Hello');
+    await api('PATCH', `/api/chats/${chat}`, { shared: 'organization' });
+    await api('PATCH', `/api/chats/${chat}`, { shared: 'organization' });
+    await api('PATCH', `/api/chats/${chat}`, { shared: 'private' });
+    expect((await lines(chat)).map((m) => m.event)).toEqual([{ kind: 'shared', shared: 'organization' }, { kind: 'shared', shared: 'private' }]);
+  });
+});
+
 describe('starting a chat', () => {
   test('keeps the title and every message sealed, and hands a send ticket bound to that message and its text', async () => {
     const { chat, message, ticket } = await start('Plan the offsite in Zurich');
@@ -529,7 +564,7 @@ describe('messages sent while the agent answers', () => {
     await api('PATCH', `/api/chats/${chat}`, { members: [BOB] });
     const both = await Promise.all([api('POST', `/api/chats/${chat}/messages`, { text: 'first' }), api('POST', `/api/chats/${chat}/messages`, { text: 'second' }, BOB)]);
     expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
-    expect((await held.client.query(`SELECT count(*)::int AS n FROM chat_messages WHERE chat = '${chat}'`)).rows).toEqual([{ n: 21 }]);
+    expect((await held.client.query(`SELECT count(*)::int AS n FROM chat_messages WHERE chat = '${chat}' AND role <> 'event'`)).rows).toEqual([{ n: 21 }]);
     const refused = await api('POST', `/api/chats/${chat}/messages`, { text: 'one more' });
     expect(refused).toEqual({ status: 409, body: { error: '21 messages already wait for the agent in this chat. Wait for its reply, or use Try again on one of them.' } });
     expect((await reply(ours, chat, message)).status).toBe(200);

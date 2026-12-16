@@ -146,6 +146,8 @@ function lastOf(rows: readonly MessageRow[]): LastMessage | undefined {
   return { role: last.role, seq: last.seq, at: last.at, waiting: answered ? null : asked.at };
 }
 
+const namedIn = (messages: readonly MessageView[]): string[] => messages.flatMap((m) => (m.event?.kind === 'members' ? [...m.event.added, ...m.event.removed] : []));
+
 function withAnswers(rows: readonly MessageRow[]): MessageRow[] {
   const replies = new Map(rows.flatMap((m) => (m.role === 'assistant' && m.replyTo !== null ? [[m.replyTo, m.id] as const] : [])));
   return rows.map((m) => (m.role === 'user' && m.answeredBy === null ? { ...m, answeredBy: replies.get(m.id) ?? null } : m));
@@ -239,13 +241,14 @@ export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, s
   const [all, pins, spend, models, place] = await Promise.all([messagesOf(deps.db(), row.id), pinsOf(deps.db(), caller.session.userId, [row.id]), spendOf(deps, row), modelsOf(deps, row), placeOf(deps.db(), row.id, caller.session.userId)]);
   const rows = events ? all : all.filter((m) => m.role !== 'event');
   const authors = rows.flatMap((m) => (m.author === null ? [] : [m.author]));
-  const people = await peopleOf(deps.db(), [row.createdBy, ...members, ...authors, caller.session.userId]);
+  const messages = withAnswers(rows).map((m) => messageView(keys, row.owner, m));
+  const people = await peopleOf(deps.db(), [row.createdBy, ...members, ...authors, ...namedIn(messages), caller.session.userId]);
   const me = people.find((person) => person.id === caller.session.userId);
   const ctx = { chat: row, session: caller.session, ...senderOf(me), admin: isAdmin(caller), group: isGroup(row, members) };
   const read = await readUpTo(deps, caller, row.id, seen ? rows.at(-1) : undefined);
   return {
     chat: chatView(keys, row, caller.session, members, pins.has(row.id), activityOf(lastOf(rows), read, deps.now(), row)),
-    messages: withAnswers(rows).map((m) => messageView(keys, row.owner, m)),
+    messages,
     people,
     ticket: viewTicket(keys, ctx, deps.now()),
     spend,

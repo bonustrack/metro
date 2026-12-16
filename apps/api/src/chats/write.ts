@@ -1,4 +1,4 @@
-import { CHAT_TITLE_MAX } from '@metro-labs/core/chat';
+import { CHAT_TITLE_MAX, type ChatEvent } from '@metro-labs/core/chat';
 import { isAside, mentionsIn } from '@metro-labs/core/chat-mentions';
 import { newId, parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
@@ -47,16 +47,34 @@ export function chatTitleOf(value: unknown): string {
 
 const titleOf = (value: unknown): string | undefined => (value === undefined ? undefined : chatTitleOf(value));
 
-export async function noteRename(db: Database, keys: ChatKeys, chat: ChatRow, title: string, author: string | null, at: number): Promise<void> {
+async function noteEvent(db: Database, keys: ChatKeys, chat: ChatRow, event: ChatEvent, author: string | null, at: number): Promise<void> {
   const id = newId();
-  const body = sealBody(keys, chat.owner, chat.id, id, { kind: 'renamed', title });
+  const body = sealBody(keys, chat.owner, chat.id, id, event);
   await appendMessage(db, { id, chat: chat.id, role: 'event', author, replyTo: null, answeredBy: null, body, at }).catch((err: unknown) => {
-    log.warn({ chat: chat.id, err: errMsg(err) }, 'chats: the rename line could not be kept');
+    log.warn({ chat: chat.id, kind: event.kind, err: errMsg(err) }, 'chats: the line saying what changed could not be kept');
   });
 }
 
-async function renamedBy(db: Database, open: OpenChat, title: string | undefined, author: string, at: number): Promise<void> {
-  if (title !== undefined && title !== openTitle(open.keys, open.row)) await noteRename(db, open.keys, open.row, title, author, at);
+export const noteRename = (db: Database, keys: ChatKeys, chat: ChatRow, title: string, author: string | null, at: number): Promise<void> => noteEvent(db, keys, chat, { kind: 'renamed', title }, author, at);
+
+interface ChatChange {
+  title: string | undefined;
+  shared: ChatShared | undefined;
+  members: readonly string[] | undefined;
+}
+
+function changesOf(open: OpenChat, { title, shared, members }: ChatChange): ChatEvent[] {
+  const events: ChatEvent[] = [];
+  if (title !== undefined && title !== openTitle(open.keys, open.row)) events.push({ kind: 'renamed', title });
+  const added = (members ?? open.members).filter((user) => !open.members.includes(user));
+  const removed = members === undefined ? [] : open.members.filter((user) => !members.includes(user));
+  if (added.length + removed.length > 0) events.push({ kind: 'members', added, removed });
+  if (shared !== undefined && shared !== open.row.shared) events.push({ kind: 'shared', shared });
+  return events;
+}
+
+async function noteChanges(db: Database, open: OpenChat, change: ChatChange, author: string, at: number): Promise<void> {
+  for (const event of changesOf(open, change)) await noteEvent(db, open.keys, open.row, event, author, at);
 }
 
 export async function changeChat(deps: ChatsDeps, caller: Caller, rawId: string, body: unknown): Promise<{ chat: ChatView }> {
@@ -69,8 +87,8 @@ export async function changeChat(deps: ChatsDeps, caller: Caller, rawId: string,
   const now = deps.now();
   const sealed = title === undefined ? {} : { title: sealTitle(open.keys, caller.owner, open.row.id, title) };
   await updateChat(deps.db(), open.row.id, { ...sealed, ...(shared === undefined ? {} : { shared }) });
-  await renamedBy(deps.db(), open, title, caller.session.userId, now);
   if (members !== undefined) await setMembers(deps.db(), open.row.id, members, caller.session.userId, now);
+  await noteChanges(deps.db(), open, { title, shared, members }, caller.session.userId, now);
   log.info({ chat: open.row.id, by: caller.session.userId, shared, members: members?.length, renamed: title !== undefined }, 'chats: a chat changed');
   const row = { ...open.row, ...sealed, ...(shared === undefined ? {} : { shared }) };
   const pinned = (await pinsOf(deps.db(), caller.session.userId, [row.id])).has(row.id);

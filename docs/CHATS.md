@@ -292,6 +292,18 @@ Less: when someone renames a chat, the chat says so, and the agent can rename th
   `chats/write.ts`; a failure to keep the line is logged and never fails the rename). The page draws
   it as one centered line, "Alice renamed the chat to “Tracker move”.", "You …" for the reader and
   the agent's name for the agent (`eventWords`, `EventLine.tsx`).
+- **A change of people or of who can open the chat leaves a line too** (Less, 2026-12-16: "we
+  should see when someone join or leave ... get removed added by someone"): the same `event`
+  message, written by `changeChat` for what really changed (`changesOf` in `chats/write.ts`), with
+  the body `{kind: 'members', added, removed}` (user ids, never both empty) or
+  `{kind: 'shared', shared}`. A save that changes nobody leaves no line. The page says "Alice added
+  Bob and Carol.", "Alice removed Bob.", "Alice added you and removed Bob.", "Alice opened the chat
+  to everyone in the organization." and "Alice made the chat private." (`eventWords`; three names
+  at most, then "and N others"). **A removed person keeps their name on the line**: the chat read
+  adds everyone a `members` line names to `people` (`namedIn` in `chats/read.ts`); the Members list
+  still shows only `chat.members`. A page that does not know a kind reads it as null and says
+  "Alice changed the chat." Nobody can leave a chat by themselves and starting a chat with people
+  leaves no line.
 - **Only a page that asks gets them** (`GET /api/chats/<id>?events=1`): a tab loaded before this
   change would read an unknown role as a person's message. Events never count for the list's
   `activity` (the newest message skips them, so a rename never hides an unread reply) and never for

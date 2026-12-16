@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { approvalOf } from '@metro-labs/client/api/approvals';
 import { toOrgConnector } from '@metro-labs/client/api/org-connectors';
 import { approvalOfCall, chatApprovalTitle, connectorCall, waitingApprovals } from '../src/lib/chat-connectors.ts';
-import { errorWords, approvalAnswer, callFields, dayWords, decidedWords, eventWords, greetingOf, imageLink, replyText, sameDay, sharedWords, shortAgo, timeOf, tookWords, toolLabel } from '../src/lib/chat-words.ts';
+import { errorWords, approvalAnswer, callFields, dayWords, decidedWords, eventWords, greetingOf, imageLink, namesWords, replyText, sameDay, sharedWords, shortAgo, timeOf, tookWords, toolLabel } from '../src/lib/chat-words.ts';
 
 describe('chat words', () => {
   test('a message shows only its 24-hour time, like Stage, and a day line names the day, like Discord', () => {
@@ -159,6 +159,21 @@ describe('a rename line in the chat', () => {
     expect(eventWords({ author: 'user_bob', event: renamed }, people, 'user_me', 'Emma')).toBe('bob@example.com renamed the chat to “Tracker move”.');
     expect(eventWords({ author: 'user_me', event: renamed }, people, 'user_me', 'Emma')).toBe('You renamed the chat to “Tracker move”.');
     expect(eventWords({ author: null, event: renamed }, people, 'user_me', 'Emma')).toBe('Emma renamed the chat to “Tracker move”.');
+  });
+
+  test('names who was added and removed, you included, and shortens a long list', () => {
+    const members = (added: string[], removed: string[]): { kind: 'members'; added: string[]; removed: string[] } => ({ kind: 'members', added, removed });
+    expect(eventWords({ author: 'user_me', event: members(['user_alice'], []) }, people, 'user_me', 'Emma')).toBe('You added Alice.');
+    expect(eventWords({ author: 'user_alice', event: members(['user_me', 'user_bob'], []) }, people, 'user_me', 'Emma')).toBe('Alice added you and bob@example.com.');
+    expect(eventWords({ author: 'user_alice', event: members([], ['user_gone']) }, people, 'user_me', 'Emma')).toBe('Alice removed someone.');
+    expect(eventWords({ author: 'user_me', event: members(['user_alice'], ['user_bob']) }, people, 'user_me', 'Emma')).toBe('You added Alice and removed bob@example.com.');
+    expect(namesWords(['A', 'B', 'C'])).toBe('A, B and C');
+    expect(namesWords(['A', 'B', 'C', 'D', 'E'])).toBe('A, B and 3 others');
+  });
+
+  test('says when the chat is opened to the organization or made private', () => {
+    expect(eventWords({ author: 'user_alice', event: { kind: 'shared', shared: 'organization' } }, people, 'user_me', 'Emma')).toBe('Alice opened the chat to everyone in the organization.');
+    expect(eventWords({ author: 'user_me', event: { kind: 'shared', shared: 'private' } }, people, 'user_me', 'Emma')).toBe('You made the chat private.');
   });
 
   test('says the chat changed when the line cannot be read', () => {
