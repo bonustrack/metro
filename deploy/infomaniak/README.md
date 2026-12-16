@@ -12,8 +12,10 @@ gateway.metro.box.
   labelled with it.
 - `Caddyfile`: api.metro.box through Cloudflare's proxy, with a Cloudflare origin certificate,
   accepted only from Cloudflare's addresses; mcp.metro.box and gateway.metro.box DNS only, as
-  today, with certificates Caddy gets from Let's Encrypt. Each address goes to its two ports and
-  skips one whose `/health` fails. Each agent's site file (`/etc/metro/agents/<name>.caddy`,
+  today, with certificates Caddy gets from Let's Encrypt (`auto_https ignore_loaded_certs`: the
+  origin certificate also covers `*.metro.box`, and without it Caddy serves that certificate,
+  which only Cloudflare trusts, to these two). Each address goes to its two ports and skips one
+  whose `/health` fails. Each agent's site file (`/etc/metro/agents/<name>.caddy`,
   written by `agent.sh`) is imported, so `https://<node>.agents.metro.box` reaches that agent with
   a Let's Encrypt certificate.
 - `deploy.sh <tag>`: pulls the images, runs the migrations once (a failure stops here and
@@ -25,8 +27,10 @@ gateway.metro.box.
 - `metro-update.sh` (`/usr/local/sbin/metro-update`, run every minute as `deploy` by
   `metro-update.timer`): when `metro-api:latest` names a new commit and all three images of that
   commit are pushed, takes `compose.yml`, `Caddyfile` and `deploy.sh` out of that api image and
-  runs `deploy.sh <commit>`. It records the commit first, so a failed deploy is not retried; a
-  rollback is `deploy.sh <older commit>` as `deploy`.
+  runs `deploy.sh <commit>`. The `Caddyfile` is written in place: Caddy's container mounts that
+  one file, and a new file put in its place stays unseen until the container is made again. It
+  records the commit first, so a failed deploy is not retried; a rollback is
+  `deploy.sh <older commit>` as `deploy`.
 
 ## Setting up the server once
 

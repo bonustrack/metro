@@ -1,3 +1,7 @@
+{
+	auto_https ignore_loaded_certs
+}
+
 (upstream) {
 	lb_policy round_robin
 	lb_try_duration 10s
