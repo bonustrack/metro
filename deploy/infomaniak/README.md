@@ -4,19 +4,22 @@ How Metro's three services run on the Infomaniak server (plan: `docs/INFOMANIAK.
 here is live until the switch; Fly still serves api.metro.box, mcp.metro.box and
 gateway.metro.box.
 
-- `compose.yml`: two copies of each service, each on a port of the host's loopback, and Caddy in
-  front on the host's network. The images are built from the same Dockerfiles Fly uses
+- `compose.yml`: two copies of mcp and gateway, as on Fly, and two slots for api, of which only
+  one runs, as api keeps enrollment tickets and the agent requests it has seen in its own memory
+  (one machine on Fly too). Each is on a port of the host's loopback, with Caddy in front on the
+  host's network. The images are built from the same Dockerfiles Fly uses
   (`Dockerfile`, `apps/mcp/Dockerfile`, `apps/gateway/Dockerfile`), tagged with the commit and
   labelled with it.
 - `Caddyfile`: api.metro.box through Cloudflare's proxy, with a Cloudflare origin certificate,
   accepted only from Cloudflare's addresses; mcp.metro.box and gateway.metro.box DNS only, as
-  today, with certificates Caddy gets from Let's Encrypt. Each address goes to its two copies and
-  skips a copy whose `/health` fails. Each agent's site file (`/etc/metro/agents/<name>.caddy`,
+  today, with certificates Caddy gets from Let's Encrypt. Each address goes to its two ports and
+  skips one whose `/health` fails. Each agent's site file (`/etc/metro/agents/<name>.caddy`,
   written by `agent.sh`) is imported, so `https://<node>.agents.metro.box` reaches that agent with
   a Let's Encrypt certificate.
 - `deploy.sh <tag>`: pulls the images, runs the migrations once (a failure stops here and
-  nothing restarts), then replaces each copy in turn and waits until it is healthy, so one copy
-  always serves.
+  nothing restarts), then starts api in its free slot, waits until it is healthy and 10 seconds
+  more for Caddy to see it, and removes the old one; then replaces each copy of mcp and gateway in
+  turn the same way, so something always serves.
 - `.github/workflows/infomaniak.yml`: run by hand until the switch. Builds the images and pushes
   them to GHCR, which serves them to anyone, so nothing logs in. It never reaches the server.
 - `metro-update.sh` (`/usr/local/sbin/metro-update`, run every minute as `deploy` by

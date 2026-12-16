@@ -14,14 +14,26 @@ healthy() {
     [ "$state" = healthy ] && return 0
     sleep 2
   done
-  echo "deploy: $1 is not healthy after 3 minutes, stopping here; the other copy keeps serving" >&2
+  echo "deploy: $1 is not healthy after 3 minutes, stopping here; the copy before it keeps serving" >&2
   return 1
+}
+
+running() { [ -n "$(docker compose ps -q --status running "$1")" ]; }
+
+swap_api() {
+  local new=api-a old=api-b
+  if running api-a; then new=api-b old=api-a; fi
+  docker compose up -d --no-deps "$new"
+  healthy "$new"
+  sleep 10
+  docker compose rm -sf "$old"
 }
 
 docker compose pull --quiet api-a mcp-a gateway-a migrate
 echo "deploy: migrating the database with $tag"
 docker compose --profile migrate run --rm migrate
-for service in api mcp gateway; do
+swap_api
+for service in mcp gateway; do
   for copy in a b; do
     docker compose up -d --no-deps "$service-$copy"
     healthy "$service-$copy"
