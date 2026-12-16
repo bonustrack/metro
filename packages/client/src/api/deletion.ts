@@ -67,12 +67,12 @@ export async function fetchDeletion(serverId: string, scope: DeletionScope): Pro
   return toDeletionView(await call({ method: 'GET', base: deletionUrl(serverId, scope) }));
 }
 
-export async function deleteServer(serverId: string, view: Deletable, typed: string, scope: DeletionScope): Promise<void> {
+export async function deleteServer(serverId: string, view: Deletable, scope: DeletionScope): Promise<void> {
   await call({
     method: 'POST',
     base: deletionUrl(serverId, scope),
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name: typed.trim(), instanceId: view.instanceId, state: view.state, volumeIds: view.volumes.map((v) => v.volumeId) }),
+    body: JSON.stringify({ name: view.name, instanceId: view.instanceId, state: view.state, volumeIds: view.volumes.map((v) => v.volumeId) }),
   });
 }
 

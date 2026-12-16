@@ -162,7 +162,7 @@ export function ConnectorSettings({ connector, admin }: { connector: OrgConnecto
       <AdminGroups connector={connector} admin={admin} remove={removing.show} />
       {technical ? <ConnectorFacts connector={connector} /> : null}
       <Modals connector={connector} open={open} onClose={() => { setOpen(null); }} />
-      <ConfirmDialog confirming={removing} title={`Remove ${connector.name}?`} lines={[`${connector.name} and its sign-in are removed, and every agent loses its tools at once.`]} action="Remove connector" name={connector.name} />
+      <ConfirmDialog confirming={removing} title={`Remove ${connector.name}?`} lines={[`${connector.name} and its sign-in are removed, and every agent loses its tools at once.`]} action="Remove connector" />
     </Groups>
   );
 }

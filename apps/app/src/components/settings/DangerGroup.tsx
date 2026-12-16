@@ -61,7 +61,6 @@ function MoveRow({ server, targets }: { server: Server; targets: OrganizationRow
         open={open}
         title={`Move ${name}?`}
         lines={['Only members of the organization you pick can open it after.']}
-        confirmWord={name}
         confirmLabel={`Move ${name}`}
         busy={busy}
         blocked={target === null}
@@ -95,7 +94,7 @@ const keepsRunning = (server: Server): string => (server.instanceId === null ? '
 
 export function RemoveDialog({ server, confirming }: { server: Server; confirming: ReturnType<typeof useConfirm> }): ReactNode {
   const name = serverLabel(server);
-  return <ConfirmDialog confirming={confirming} title={`Remove ${name} from Metro?`} lines={[`${name} leaves your list. ${keepsRunning(server)} Nothing on it is deleted.`]} action="Remove from Metro" word={name} />;
+  return <ConfirmDialog confirming={confirming} title={`Remove ${name} from Metro?`} lines={[`${name} leaves your list. ${keepsRunning(server)} Nothing on it is deleted.`]} action="Remove from Metro" />;
 }
 
 function RemoveRow({ server }: { server: Server }): ReactNode {

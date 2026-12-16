@@ -44,7 +44,7 @@ const SUMMARY_WRAP_PENDING = ['100%', '100%', '48%'] as const;
 
 type MenuProps = Pick<ChannelProps, 'project' | 'agentId' | 'found'> & { onPairAgain: (() => void) | null };
 
-const deleteLabels = { action: 'Delete channel', title: 'Delete channel', failure: 'Could not delete the channel.' };
+const deleteLabels = { action: 'Delete channel', failure: 'Could not delete the channel.' };
 
 function toolByTool(rule: string | undefined): boolean {
   if (rule === undefined) return false;
@@ -79,9 +79,8 @@ function Menu({ onPairAgain, ...props }: MenuProps): ReactNode {
       label="Channel actions"
       items={[...open, ...pair]}
       action={deleteLabels.action}
-      title={deleteLabels.title}
+      title={`Delete ${channelTitle(props.found)}?`}
       lines={detachLines(station)}
-      word={id}
       failure={deleteLabels.failure}
       run={detach.run}
       onDone={detach.onDone}
@@ -179,7 +178,7 @@ function Unsupported({ project, agentId, found }: Pick<ChannelProps, 'project' |
         text={unsupportedNote(station)}
         action={row.id === null ? undefined : { label: deleteLabels.action, onPress: confirming.show }}
       />
-      {row.id === null ? null : <ConfirmDialog confirming={confirming} title={deleteLabels.title} lines={detachLines(station)} action={deleteLabels.action} word={row.id} />}
+      {row.id === null ? null : <ConfirmDialog confirming={confirming} title={`Delete ${channelTitle(found)}?`} lines={detachLines(station)} action={deleteLabels.action} />}
     </AgentDeepPage>
   );
 }

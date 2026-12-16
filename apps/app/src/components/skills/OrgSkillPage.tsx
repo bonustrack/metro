@@ -62,9 +62,8 @@ function DeleteSkill({ detail, edit }: { detail: SkillDetail; edit: SkillEdit })
       items={items}
       item="Delete"
       action="Delete skill"
-      title="Delete skill"
+      title={`Delete ${skill.name}?`}
       lines={['This removes the skill, its files and every revision from the organization.', 'Agents that have it stop loading it at their next sync.']}
-      name={skill.name}
       failure="Could not delete that skill."
       run={async () => {
         await deleteOrgSkill(skill.id);

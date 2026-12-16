@@ -133,9 +133,8 @@ function GrowableStorage({ serverId, view }: { serverId: string; view: Growable 
       {picked === null ? null : (
         <ConfirmModal
           open
-          title={`Grow the disk to ${String(picked)} GB`}
+          title={`Grow the disk to ${String(picked)} GB?`}
           lines={confirmLines(view, picked)}
-          confirmWord="grow"
           confirmLabel="Grow"
           busy={grow.busy}
           error={grow.error}

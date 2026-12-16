@@ -78,7 +78,7 @@ function rowItems(row: DraftRow, props: FilesProps, download: Download): MenuIte
   return [
     ...(opensAsText(row) ? [{ label: 'Open in the editor', onSelect: () => { edit.setOpen(row.path); } }] : []),
     ...(stored === null ? [] : [{ label: 'Download', onSelect: () => { download.run(stored); } }]),
-    ...(editable && row.path !== SKILL_MD ? [{ label: 'Remove', danger: true, separated: true, onSelect: () => { edit.change(removeFile(edit.draft, row.path, detail.files)); } }] : []),
+    ...(editable && row.path !== SKILL_MD ? [{ label: 'Remove', icon: 'trash' as const, danger: true, separated: true, onSelect: () => { edit.change(removeFile(edit.draft, row.path, detail.files)); } }] : []),
   ];
 }
 

@@ -87,8 +87,7 @@ export function NoteActions({ place, note, taken, edit }: NoteActionsProps): Rea
         label={`Actions for ${title}`}
         items={[{ label: 'Move', onSelect: () => { setMoving(true); } }]}
         action="Delete note"
-        title="Delete this note?"
-        name={title}
+        title={`Delete ${title}?`}
         lines={[`“${title}” ${placeWords(place).leaves}. Its versions are kept, so an admin can bring it back.`]}
         failure="Could not delete the note."
         run={async () => {

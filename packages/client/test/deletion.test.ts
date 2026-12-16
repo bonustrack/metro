@@ -89,13 +89,13 @@ describe('the confirm', () => {
     globalThis.fetch = realFetch;
   });
 
-  test('sends the typed name with the instance id, the state and the disk ids the dialog showed', async () => {
+  test('sends the name with the instance id, the state and the disk ids the dialog showed', async () => {
     const sent: { url: string; body: unknown }[] = [];
     globalThis.fetch = ((url: string, init?: RequestInit) => {
       sent.push({ url, body: JSON.parse(String(init?.body)) });
       return Promise.resolve(new Response(JSON.stringify({ deleted: true }), { status: 200, headers: { 'content-type': 'application/json' } }));
     }) as typeof fetch;
-    await deleteServer('srv00000001', { ...view(), entryOnly: true, state: 'not-found', volumes: [] }, ' throwaway-47 ', 'admin');
+    await deleteServer('srv00000001', { ...view(), entryOnly: true, state: 'not-found', volumes: [] }, 'admin');
     expect(sent).toEqual([
       { url: expect.stringContaining('/api/admin/servers/srv00000001/deletion') as unknown as string, body: { name: 'throwaway-47', instanceId: 'i-0b0c0000000000001', state: 'not-found', volumeIds: [] } },
     ]);

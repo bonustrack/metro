@@ -25,7 +25,7 @@ export function SessionMenu({ agent, id, title, onDeleted }: SessionMenuProps): 
         },
       ]}
       action="Delete session"
-      title="Delete this session?"
+      title={`Delete ${title}?`}
       lines={[`“${title}” and everything Claude did in it are deleted from Metro, and the agent's server stops saving it.`]}
       failure="Could not delete the session."
       run={() => removeMetroSession(client, agent, id)}

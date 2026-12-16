@@ -215,7 +215,7 @@ assert.deepEqual(navs, [{ kind: 'org-memory-note-new', id: STORE }]);
 list = answered({ notes: [note('a.md')], usage: null });
 render();
 action();
-assert.deepEqual([deletes.length, menus.length, deletes[0].title], [1, 0, 'Delete this collection?']);
+assert.deepEqual([deletes.length, menus.length, deletes[0].title], [1, 0, 'Delete Team handbook?']);
 `;
 
 const ownCheck = `${fixture}

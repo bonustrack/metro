@@ -48,8 +48,8 @@ function OwnKeyRow({ item, now }: { item: MemberKey; now: number }): ReactNode {
   }, 'Could not revoke the key.');
   return (
     <>
-      <KeyItem item={item} now={now} actions={[{ label: 'Revoke', danger: true, onSelect: revoking.show }]} />
-      <ConfirmDialog confirming={revoking} title={`Revoke ${item.label}?`} lines={['Anything that uses this key loses your access at once. This cannot be undone.']} action="Revoke key" name={item.label} />
+      <KeyItem item={item} now={now} actions={[{ label: 'Revoke', icon: 'trash', danger: true, onSelect: revoking.show }]} />
+      <ConfirmDialog confirming={revoking} title={`Revoke ${item.label}?`} lines={['Anything that uses this key loses your access at once. This cannot be undone.']} action="Revoke key" />
     </>
   );
 }

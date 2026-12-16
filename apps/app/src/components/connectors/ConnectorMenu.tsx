@@ -17,12 +17,12 @@ export function ConnectorMenu({ connector, admin }: { connector: OrgConnector; a
   }, 'Could not remove the connector.', () => { go({ kind: 'org-connectors' }); });
   const items: MenuItem[] = [
     ...(orgConnectorSignedOut(connector) ? [] : [{ label: 'Refresh tools list', onSelect: () => { tools.refetch().catch(logError('org-connector-tools')); } }]),
-    ...(admin ? [{ label: 'Remove', danger: true, onSelect: removing.show }] : []),
+    ...(admin ? [{ label: 'Remove', icon: 'trash' as const, danger: true, onSelect: removing.show }] : []),
   ];
   return (
     <>
       <KebabMenu items={items} label={`More for ${connector.name}`} />
-      <ConfirmDialog confirming={removing} title={`Remove ${connector.name}?`} lines={[`${connector.name} and its sign-in are removed, and every agent loses its tools at once.`]} action="Remove connector" name={connector.name} />
+      <ConfirmDialog confirming={removing} title={`Remove ${connector.name}?`} lines={[`${connector.name} and its sign-in are removed, and every agent loses its tools at once.`]} action="Remove connector" />
     </>
   );
 }

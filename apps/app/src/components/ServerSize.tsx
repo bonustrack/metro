@@ -157,9 +157,8 @@ function ResizableSize({ serverId, view }: { serverId: string; view: Resizable }
       {picked === null ? null : (
         <ConfirmModal
           open
-          title={`Resize to ${picked.type}`}
+          title={`Resize to ${picked.type}?`}
           lines={confirmLines(view, picked)}
-          confirmWord="resize"
           confirmLabel="Resize"
           busy={resize.busy}
           error={resize.error}

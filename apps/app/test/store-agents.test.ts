@@ -45,7 +45,7 @@ assert.deepEqual([items[0].title, items[0].subtitle, items[0].chevron, items[0].
 assert.ok(texts.includes('Tony'));
 assert.equal(controls.length, 3);
 assert.deepEqual(controls.map((control) => control.value), ['allow', 'ask', 'ask']);
-assert.deepEqual(removes.map((remove) => remove.title), ["Remove “Emma's memory” from Tony?"]);
+assert.deepEqual(removes.map((remove) => remove.title), ["Remove Emma's memory from Tony?"]);
 assert.deepEqual(items.slice(1).map((item) => [item.title, item.subtitle]), [['Ann', 'Has 8 collections besides its own, the most an agent can have'], ['Zed', undefined]]);
 assert.deepEqual(buttons.map((button) => [button.label, button.disabled]), [['Add', true], ['Add', false]]);
 render(emmas, false, [emmas, ...full]);

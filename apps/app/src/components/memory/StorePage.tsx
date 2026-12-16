@@ -71,8 +71,7 @@ function StoreMenu({ store, onEdit }: { store: MemoryStore; onEdit: () => void }
       items={items}
       item="Delete"
       action="Delete collection"
-      title="Delete this collection?"
-      name={store.name}
+      title={`Delete ${store.name}?`}
       lines={deleteStoreLines(store)}
       failure="Could not delete this collection."
       run={async () => {

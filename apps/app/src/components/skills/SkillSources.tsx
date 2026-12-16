@@ -61,7 +61,7 @@ function SourceMenu({ source, onChange, onRemove }: { source: SkillSource; onCha
   const items: MenuItem[] = [
     { label: 'Change branch, folder or token', onSelect: onChange },
     ...(url === null ? [] : [{ label: 'Open on GitHub', onSelect: () => { openExternal(url); } }]),
-    { label: 'Remove', danger: true, separated: true, onSelect: onRemove },
+    { label: 'Remove', icon: 'trash', danger: true, separated: true, onSelect: onRemove },
   ];
   return <KebabMenu label={`Actions for ${source.repository}`} items={items} ghost />;
 }
@@ -82,7 +82,7 @@ function SourceGroup({ source, admin }: { source: SkillSource; admin: boolean })
       <Item title={LAST_SYNC} subtitle={sync.busy ? READING_GITHUB : state.text} subtitleTone={state.bad && !sync.busy ? 'danger' : 'secondary'}
         trailing={admin ? <Button size="sm" color="secondary" label="Sync now" loading={sync.busy} disabled={sync.busy} onPress={sync.run} /> : undefined} />
       {source.problem === null ? null : <Item title="Problem" subtitle={source.problem} subtitleTone="danger" />}
-      <ConfirmDialog confirming={removing} title="Remove source" action="Remove source" word={source.repository}
+      <ConfirmDialog confirming={removing} title={`Remove ${source.repository}?`} action="Remove source"
         lines={['Its skills leave the organization and every agent that has them. The token is forgotten now.', 'Revoke the token at GitHub yourself if nothing else uses it.']} />
       {changing ? <ChangeSourceModal source={source} onClose={() => { setChanging(false); }} /> : null}
     </Group>

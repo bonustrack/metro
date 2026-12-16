@@ -90,7 +90,7 @@ function AddModal({ role, members, onClose }: { role: OrgRole; members: readonly
 function RoleMenu({ role, onRename }: { role: OrgRole; onRename: () => void }): ReactNode {
   const client = useQueryClient();
   return (
-    <DeleteMenu label="Role menu" items={[{ label: 'Rename', icon: 'pencil', onSelect: onRename }]} item="Delete role" action="Delete" title={`Delete the role “${role.name}”?`} name={role.name}
+    <DeleteMenu label="Role menu" items={[{ label: 'Rename', icon: 'pencil', onSelect: onRename }]} item="Delete role" action="Delete" title={`Delete the role ${role.name}?`}
       lines={deleteRoleLines(role)} failure="Could not delete the role."
       run={() => deleteRole(role.id)}
       onDone={() => {

@@ -50,7 +50,7 @@ function RoleMenu({ member, self, onError }: { member: Member; self: boolean; on
   const items: MenuItem[] = [
     ...(['admin', 'member'] as const).map((role): MenuItem => ({ label: ROLE_WORD[role], selected: member.role === role, onSelect: () => { if (member.role !== role) run(setMemberRole(member.membershipId, role)); } })),
     ...(ownAccess ? [{ label: 'Keys', icon: 'key' as const, separated: true, onSelect: () => { setKeys(true); } }] : []),
-    ...(self ? [] : [{ label: 'Remove from the organization', danger: true, onSelect: () => { run(removeMember(member.membershipId)); } }]),
+    ...(self ? [] : [{ label: 'Remove from the organization', icon: 'trash' as const, danger: true, onSelect: () => { run(removeMember(member.membershipId)); } }]),
   ];
   return (
     <>

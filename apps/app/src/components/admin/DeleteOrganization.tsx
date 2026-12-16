@@ -63,7 +63,7 @@ function Ready({ id, view }: { id: string; view: OrganizationDeletion }): ReactN
           ? <Item title={`Delete ${name}`} subtitle="Removes it and everything above" danger chevron={false} onPress={deleting.show} />
           : <Item title={`Delete ${name}`} subtitle={view.reason ?? STUCK} chevron={false} />}
       </Group>
-      <ConfirmDialog confirming={deleting} title={`Delete ${name}?`} lines={deleteLines(name)} action={LABEL} name={name} />
+      <ConfirmDialog confirming={deleting} title={`Delete ${name}?`} lines={deleteLines(name)} action={LABEL} />
     </>
   );
 }

@@ -65,7 +65,7 @@ function agentMenuItems(row: AdminAgent, actions: AgentActions, latest: string |
   const open: MenuItem[] = row.href === null ? [] : [{ label: `Open ${row.name}`, icon: 'arrowRight', onSelect: () => { goHash(row.href ?? ''); } }];
   const update: MenuItem[] = canUpdate(row) && latest !== null ? [{ label: `Update to ${shortVersion(latest)}`, icon: 'update', onSelect: () => { actions.update(row).catch(logError('update agent')); } }] : [];
   const restart: MenuItem[] = row.member && row.state === 'online' ? [{ label: 'Restart', icon: 'refresh', onSelect: () => { actions.ask({ kind: 'restart', row }); } }] : [];
-  return [...open, ...update, ...restart, { label: `Delete ${row.name}`, danger: true, onSelect: () => { actions.ask({ kind: 'delete', row }); } }];
+  return [...open, ...update, ...restart, { label: `Delete ${row.name}`, icon: 'trash', danger: true, onSelect: () => { actions.ask({ kind: 'delete', row }); } }];
 }
 
 export function AgentMenu({ row, actions, latest }: { row: AdminAgent; actions: AgentActions; latest: string | null }): ReactNode {

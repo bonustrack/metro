@@ -88,7 +88,7 @@ interface RowProps {
 function Remove({ item, name, subject }: RowProps): ReactNode {
   const client = useQueryClient();
   return (
-    <DeleteMenu ghost label={`Actions for ${subject.title}`} item="Remove" action="Remove" title={`Remove ${subject.title}?`} name={subject.title} lines={removeGrantLines(subject, itemWords(item.kind, name))}
+    <DeleteMenu ghost label={`Actions for ${subject.title}`} item="Remove" action="Remove" title={`Remove ${subject.title}?`} lines={removeGrantLines(subject, itemWords(item.kind, name))}
       failure={`Could not remove ${subject.title}.`}
       run={async () => { keepGrants(client, item, await deleteGrant(item, subject.id)); }} />
   );

@@ -28,7 +28,7 @@ function menuOf(person: Person, busy: boolean, onRemove: () => void): MenuItem[]
   const link = person.link;
   return [
     ...(link === null ? [] : [{ label: `Open a chat with ${person.title}`, icon: 'chat' as const, onSelect: () => { openExternal(link); } }]),
-    { label: 'Remove', danger: true, onSelect: () => { if (!busy) onRemove(); } },
+    { label: 'Remove', icon: 'trash', danger: true, onSelect: () => { if (!busy) onRemove(); } },
   ];
 }
 

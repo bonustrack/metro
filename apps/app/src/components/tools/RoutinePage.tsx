@@ -168,8 +168,7 @@ function RoutineMenu({ project, job }: { project: string; job: JobDetail }): Rea
       label={`Actions for ${name}`}
       item="Delete"
       action="Delete routine"
-      title="Delete this routine?"
-      name={name}
+      title={`Delete ${name}?`}
       lines={[`${agent} stops doing this at its set times. This cannot be undone.`, "Its script and its past output stay on the agent's server."]}
       failure="Could not delete this routine."
       run={() => removeRoutine(client, project, job.id)}

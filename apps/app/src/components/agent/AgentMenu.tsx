@@ -22,7 +22,7 @@ export function AgentMenu({ server }: { server: Server }): ReactNode {
     ...(pausing.shown && admin ? [{ label: pausing.paused ? 'Resume messages' : 'Pause messages', icon: pausing.paused ? ('play' as const) : ('pause' as const), onSelect: () => { pausing.toggle(!pausing.paused); } }] : []),
     ...machineItem(server),
     ...(exportable ? [{ label: 'Backup', icon: 'folder' as const, onSelect: () => { go({ kind: 'backup', project: server.id }); } }] : []),
-    { label: 'Remove from Metro', danger: true, onSelect: removing.show },
+    { label: 'Remove from Metro', icon: 'trash', danger: true, onSelect: removing.show },
   ];
   return (
     <>

@@ -43,12 +43,12 @@ function RemoteMenu({ server }: { server: RemoteServer }): ReactNode {
   const admin = activeAccount()?.role === 'admin';
   const items: MenuItem[] = [
     { label: 'Edit profile', icon: 'user', onSelect: () => { go({ kind: 'agent-profile', project: server.id }); } },
-    ...(admin ? [{ label: `Delete ${name}`, danger: true, onSelect: deleting.show }] : []),
+    ...(admin ? [{ label: `Delete ${name}`, icon: 'trash' as const, danger: true, onSelect: deleting.show }] : []),
   ];
   return (
     <>
       <KebabMenu items={items} label={`Actions for ${name}`} />
-      <ConfirmDialog confirming={deleting} title={`Delete ${name}?`} lines={['Its access keys stop working at once and its connectors leave it. Its past connector calls stay in the activity.']} action="Delete agent" name={name} />
+      <ConfirmDialog confirming={deleting} title={`Delete ${name}?`} lines={['Its access keys stop working at once and its connectors leave it. Its past connector calls stay in the activity.']} action="Delete agent" />
     </>
   );
 }

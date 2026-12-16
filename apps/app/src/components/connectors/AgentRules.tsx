@@ -205,7 +205,7 @@ export function AgentRules({ connector, agentId, name, admin, box, onRemoved }: 
       {name === null ? <EventsSkeleton connector={connector} agentId={agentId} admin={admin} /> : <ConnectorEvents connector={connector} agentId={agentId} name={name} admin={admin} box={box} />}
       <ToolExplorer connector={connector} scope={{ policy: held.policy, organization: connector.policy }} editable={admin} save={save} />
       {admin ? <Danger connector={connector} agentId={agentId} name={name} onRemove={removing.show} /> : null}
-      {name === null ? null : <ConfirmDialog confirming={removing} title={`Remove ${connector.name} from ${name}?`} lines={[`${name} loses the ${connector.name} tools at once. You can add it again later.`]} action="Remove" word={name} />}
+      {name === null ? null : <ConfirmDialog confirming={removing} title={`Remove ${connector.name} from ${name}?`} lines={[`${name} loses the ${connector.name} tools at once. You can add it again later.`]} action="Remove" />}
     </Groups>
   );
 }

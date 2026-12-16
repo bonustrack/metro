@@ -102,8 +102,7 @@ function Remove({ store, row, name }: { store: MemoryStore; row: StoreAgent; nam
       label={`Actions for ${name}`}
       item={`Remove from ${name}`}
       action="Remove"
-      title={`Remove “${store.name}” from ${name}?`}
-      name={name}
+      title={`Remove ${store.name} from ${name}?`}
       lines={removeLines(name, store.name)}
       failure={`Could not remove it from ${name}.`}
       run={async () => {

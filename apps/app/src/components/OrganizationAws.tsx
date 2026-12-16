@@ -49,7 +49,7 @@ function ConnectionRow({ connection, admin }: { connection: AwsConnection; admin
   const technical = useTechnicalDetails();
   const name = `AWS account ${connection.accountId}`;
   const menu = admin ? (
-    <DeleteMenu label={name} action="Disconnect" title={`Disconnect ${name}?`} word={connection.accountId} failure="Could not disconnect the account."
+    <DeleteMenu label={name} action="Disconnect" title={`Disconnect ${name}?`} failure="Could not disconnect the account."
       lines={['Metro stops reading this account, and its servers lose their charts, size and storage here. To remove the role, delete the metro-access stack in AWS.']}
       run={async () => { await disconnectAws(connection.id); await refreshAws(client); }} />
   ) : undefined;

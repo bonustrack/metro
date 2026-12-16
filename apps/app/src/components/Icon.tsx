@@ -1,5 +1,6 @@
 import { type ReactElement } from 'react';
 import { IconArrowDown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowDown';
+import { IconArrowBoxRight } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowBoxRight';
 import { IconPencil } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPencil';
 import { IconEditBig } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconEditBig';
 import { IconHammer } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconHammer';
@@ -143,6 +144,7 @@ const ICONS = {
   compose: IconEditBig,
   tool: IconHammer,
   lock: IconLock,
+  logout: IconArrowBoxRight,
   pin: IconPin,
   thumbtack: IconThumbtack,
   agents: IconAgents,

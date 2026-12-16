@@ -2,7 +2,6 @@ import { type ReactNode, useState } from 'react';
 import { ConfirmModal } from './ConfirmModal.js';
 import { KebabMenu } from './KebabMenu.js';
 import { type MenuItem } from './Dropdown.js';
-import { DELETE_WORD } from './confirm.js';
 import { queryError } from '../lib/queries.js';
 
 interface Confirming {
@@ -54,17 +53,14 @@ interface ConfirmDialogProps {
   title: string;
   lines: string[];
   action: string;
-  name?: string;
-  word?: string;
 }
 
-export function ConfirmDialog({ confirming, title, lines, action, name, word = name ?? DELETE_WORD }: ConfirmDialogProps): ReactNode {
+export function ConfirmDialog({ confirming, title, lines, action }: ConfirmDialogProps): ReactNode {
   return (
     <ConfirmModal
       open={confirming.open}
       title={title}
       lines={lines}
-      confirmWord={word}
       confirmLabel={action}
       busy={confirming.busy}
       error={confirming.error}

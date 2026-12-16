@@ -36,7 +36,7 @@ function KeyRows({ member, onRevoke }: { member: Member; onRevoke: (key: MemberK
   return (
     <Column>
       {data.map((item) => (
-        <KeyItem key={item.id} item={item} now={now} actions={[{ label: 'Revoke', danger: true, onSelect: () => { onRevoke(item); } }]} />
+        <KeyItem key={item.id} item={item} now={now} actions={[{ label: 'Revoke', icon: 'trash', danger: true, onSelect: () => { onRevoke(item); } }]} />
       ))}
     </Column>
   );
@@ -68,7 +68,7 @@ export function MemberKeys({ member, onClose }: { member: Member; onClose: () =>
           <Actions main={{ label: 'Done', onPress: onClose }} />
         </Column>
       </Modal>
-      <ConfirmDialog confirming={confirming} title={`Revoke ${revoking?.label ?? 'this key'}?`} lines={[`Anything that uses this key loses ${name}'s access at once. This cannot be undone.`]} action="Revoke key" name={revoking?.label} />
+      <ConfirmDialog confirming={confirming} title={`Revoke ${revoking?.label ?? 'this key'}?`} lines={[`Anything that uses this key loses ${name}'s access at once. This cannot be undone.`]} action="Revoke key" />
     </>
   );
 }

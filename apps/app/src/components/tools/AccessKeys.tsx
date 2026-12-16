@@ -33,8 +33,8 @@ function KeyRow({ agent, item, admin, now }: { agent: string; item: AgentKey; ad
   const [changing, setChanging] = useState(false);
   return (
     <>
-      <KeyItem item={item} now={now} actions={admin ? [{ label: 'Change access', onSelect: () => { setChanging(true); } }, { label: 'Revoke', danger: true, onSelect: revoking.show }] : []} />
-      <ConfirmDialog confirming={revoking} title={`Revoke ${item.label}?`} lines={['Anything that uses this key loses its access at once. This cannot be undone.']} action="Revoke key" name={item.label} />
+      <KeyItem item={item} now={now} actions={admin ? [{ label: 'Change access', onSelect: () => { setChanging(true); } }, { label: 'Revoke', icon: 'trash' as const, danger: true, onSelect: revoking.show }] : []} />
+      <ConfirmDialog confirming={revoking} title={`Revoke ${item.label}?`} lines={['Anything that uses this key loses its access at once. This cannot be undone.']} action="Revoke key" />
       <ChangeScopes key={changing ? 'open' : 'closed'} agent={agent} item={item} open={changing} onClose={() => { setChanging(false); }} />
     </>
   );

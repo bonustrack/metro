@@ -33,11 +33,11 @@ export function DeleteDialog({ id, label, scope, onDeleted, onClose }: DeleteDia
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ready = readyOf(preview.data);
-  const run = (typed: string): void => {
+  const run = (): void => {
     if (ready === null) return;
     setBusy(true);
     setError(null);
-    deleteServer(id, ready, typed, scope)
+    deleteServer(id, ready, scope)
       .then(onDeleted)
       .catch((err: unknown) => {
         setError(queryError(err, 'Could not delete the server.'));
@@ -50,7 +50,6 @@ export function DeleteDialog({ id, label, scope, onDeleted, onClose }: DeleteDia
       open
       title={`Delete ${label}?`}
       lines={readError === null ? linesOf(preview.data) : []}
-      confirmWord={ready?.name ?? label}
       confirmLabel={ready?.entryOnly === true ? 'Remove agent' : 'Delete server'}
       busy={busy}
       blocked={ready === null}

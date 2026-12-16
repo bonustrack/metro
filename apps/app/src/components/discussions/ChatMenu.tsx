@@ -113,7 +113,7 @@ export function useChatActions(chat: Chat, current: boolean, onRename: () => voi
   const dialogs = (
     <>
       {open === 'share' ? <ShareModal chat={chat} open onClose={close} /> : null}
-      {removal.open ? <ConfirmDialog confirming={removal} title="Delete this chat?" lines={['Every message in it is deleted for everyone who can open it.']} action="Delete" /> : null}
+      {removal.open ? <ConfirmDialog confirming={removal} title={chat.title === '' ? 'Delete this chat?' : `Delete ${chat.title}?`} lines={['Every message in it is deleted for everyone who can open it.']} action="Delete" /> : null}
     </>
   );
   return { items, dialogs };

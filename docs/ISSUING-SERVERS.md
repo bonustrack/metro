@@ -518,7 +518,7 @@ running.
 The Settings tab of the machine page of a box Metro launched has a Storage section: the root disk's
 size, its type and the AWS price per month. An admin of the organization picks
 a bigger size (16 to 2048 GB, up to what AWS allows for the disk type, 64 TiB
-for gp3) and types `grow` to confirm. The dialog says the change cannot be
+for gp3) and confirms in a dialog. The dialog says the change cannot be
 undone: AWS never shrinks a disk.
 
 The api reads the instance and its root disk by their exact ids and checks

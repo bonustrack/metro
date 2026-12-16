@@ -150,7 +150,7 @@ export function backupMenu(at: number, last: boolean, actions: RouteActions): Me
     ...(at === 0 ? [] : [{ label: 'Move up', icon: 'arrowUp' as const, onSelect: () => { actions.move(at, -1); } }]),
     ...(last ? [] : [{ label: 'Move down', icon: 'arrowDown' as const, onSelect: () => { actions.move(at, 1); } }]),
     { label: 'Make it the main model', onSelect: () => { actions.promote(at); } },
-    { label: 'Remove', danger: true, onSelect: () => { actions.remove(at); } },
+    { label: 'Remove', icon: 'trash', danger: true, onSelect: () => { actions.remove(at); } },
   ];
 }
 

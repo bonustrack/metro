@@ -10,6 +10,6 @@ export function accountItems(onLock: () => void, organizations: MenuItem[], sche
     ...(ownAccess ? [{ label: 'Your access', icon: 'key' as const, onSelect: () => { go({ kind: 'access' }); } }] : []),
     { ...schemeSwitch(scheme), onSelect: toggleScheme },
     ...organizations.map((item, index) => ({ ...item, separated: index === 0 })),
-    { label: 'Log out', danger: true, onSelect: onLock },
+    { label: 'Log out', icon: 'logout', danger: true, onSelect: onLock },
   ];
 }
