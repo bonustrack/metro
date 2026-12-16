@@ -542,7 +542,7 @@ describe('a message that starts with /', () => {
 });
 
 describe('the model or effort picked for a message', () => {
-  test('switches the session headers before a later message only while nothing runs, so a worker keeps the choice it started with', async () => {
+  test('switches the session headers before each later message whose choice differs, also while a worker still runs', async () => {
     const base = process.env.ANTHROPIC_CUSTOM_HEADERS;
     process.env.ANTHROPIC_CUSTOM_HEADERS = 'x-metro-key: mk_x';
     const pick = { connection: 'connAAAAAAA', model: 'gpt-6.3' };
@@ -565,6 +565,7 @@ describe('the model or effort picked for a message', () => {
       await until(() => s.inputs.length === 4, 'the fourth message');
       expect(s.headers).toEqual([
         [1, { ANTHROPIC_CUSTOM_HEADERS: 'x-metro-key: mk_x\nx-metro-model: connAAAAAAA/gpt-6.3' }],
+        [2, { ANTHROPIC_CUSTOM_HEADERS: 'x-metro-key: mk_x' }],
         [3, { ANTHROPIC_CUSTOM_HEADERS: 'x-metro-key: mk_x\nx-metro-effort: high' }],
       ]);
       expect(process.env.ANTHROPIC_CUSTOM_HEADERS).toBe('x-metro-key: mk_x');

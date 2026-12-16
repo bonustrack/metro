@@ -14,7 +14,7 @@ export interface ScriptedUpstream {
   close(): void;
 }
 
-type Block = { type: 'text'; text: string } | { type: 'tool_use'; name: string; input: Record<string, unknown> };
+export type Block = { type: 'text'; text: string } | { type: 'tool_use'; name: string; input: Record<string, unknown> };
 
 const WORKER_TASK = 'WORKER-TASK';
 const LINE_RE = /line=\\"(metro:\/\/[^"\\]+)\\"/g;
@@ -38,7 +38,7 @@ function answerFor(body: Record<string, unknown>, model: string, lines: string[]
   return { worker, blocks: [{ type: 'text', text: 'ok' }] };
 }
 
-function stream(res: ServerResponse, model: string, blocks: Block[]): void {
+export function stream(res: ServerResponse, model: string, blocks: Block[]): void {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
   const write = (event: string, data: Record<string, unknown>): void => {
     res.write(`event: ${event}\ndata: ${JSON.stringify({ type: event, ...data })}\n\n`);

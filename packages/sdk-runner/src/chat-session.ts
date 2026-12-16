@@ -305,10 +305,7 @@ export class ChatSession {
 
   private switched(choice: ChatChoice): Promise<void> {
     const session = this.session;
-    if (session === null || this.headers === null || !this.headers.differs(choice)) return Promise.resolve();
-    if (this.book.running.length === 0 && this.post === null && this.waiting.size === 0) return this.headers.follow(session, choice);
-    log.info('chat: work still runs in this chat, so the model and effort picked for this message wait until it ends');
-    return Promise.resolve();
+    return session === null || this.headers === null ? Promise.resolve() : this.headers.follow(session, choice);
   }
 
   private turnReply(id: string): Reply {
