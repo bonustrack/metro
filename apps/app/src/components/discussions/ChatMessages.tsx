@@ -135,7 +135,6 @@ interface ReplyProps {
   face?: ReactNode;
   label?: string;
   onAnswer: Answer;
-  openRuns?: boolean;
 }
 
 export const CARD_LEAD = 6;
@@ -156,7 +155,7 @@ function ReplyHead({ agent, at, label }: Pick<ReplyProps, 'agent' | 'at' | 'labe
   );
 }
 
-export function AgentReply({ agent, at, since = null, parts, live, settled, state, error, note, footer, face, label, onAnswer, openRuns }: ReplyProps): ReactNode {
+export function AgentReply({ agent, at, since = null, parts, live, settled, state, error, note, footer, face, label, onAnswer }: ReplyProps): ReactNode {
   const [hovered, hover] = useHover();
   return (
     <View style={footer === undefined ? undefined : styles.footerZone} onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
@@ -165,7 +164,7 @@ export function AgentReply({ agent, at, since = null, parts, live, settled, stat
         <Column weight={1} minWidth={0} gap={2}>
           <ReplyHead agent={agent} at={at} label={label} />
           <Column gap={PARTS_GAP} padding={{ top: leadsWithCard(parts) ? CARD_LEAD : 0 }}>
-            <ReplyParts parts={parts} live={live} settled={settled} onAnswer={onAnswer} openRuns={openRuns} />
+            <ReplyParts parts={parts} live={live} settled={settled} onAnswer={onAnswer} />
             {live ? <LiveMark since={since} /> : null}
             <ReplyEnd state={settled ? state : null} error={error} />
             {note}

@@ -101,13 +101,13 @@ const runCheck = `${fixture}
 const step = (id, name, input, ok) => ({ type: 'tool', id, name, input: JSON.stringify(input), result: ok === null ? null : 'out', ok });
 const RUN = [step('a', 'Bash', { command: 'ls' }, true), step('b', 'Read', { file_path: '/x' }, false), step('c', 'Bash', { command: 'make' }, null)];
 const CALL = step('d', 'mcp__metro__tool_call', { calls: [{ tool: 'notion.search', arguments: { query: 'plan' } }] }, true);
-const run = (parts, state, openRuns = false) => draw(createElement(ReplyParts, { parts, ...state, openRuns, onAnswer: () => Promise.resolve() }));
+const run = (parts, state) => draw(createElement(ReplyParts, { parts, ...state, onAnswer: () => Promise.resolve() }));
 const HEAD = ['Ran 2 commands, read 1 file', '· 1 failed'];
 assert.deepEqual(run(RUN, ENDED).texts, HEAD);
 assert.deepEqual(run(RUN, LIVE).texts, [...HEAD, 'Ran', 'make']);
-assert.deepEqual(run(RUN, ENDED, true).texts, [...HEAD, 'Ran', 'ls', 'Read', '/x', 'Ran', 'make']);
-assert.deepEqual(run([RUN[0], { type: 'text', text: 'Then' }, RUN[1]], ENDED).texts, ['Bash', 'ls', 'Read', '/x']);
-assert.deepEqual(run([RUN[0]], LIVE).texts, ['Bash', 'ls']);
+assert.deepEqual(run([RUN[0], { type: 'text', text: 'Then' }, RUN[1]], ENDED).texts, ['Ran 1 command', 'Read 1 file', '· 1 failed']);
+assert.deepEqual(run([RUN[0]], LIVE).texts, ['Ran 1 command']);
+assert.deepEqual(run([RUN[2]], LIVE).texts, ['Ran 1 command', 'Ran', 'make']);
 const named = run([RUN[0], CALL], ENDED);
 assert.deepEqual([named.texts, named.answer[2]], [[], 1]);
 `;

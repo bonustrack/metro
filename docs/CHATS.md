@@ -238,8 +238,9 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   migration. A message with no model (every message from before, an id that is not a model id, a
   name that is not text, is longer than 128 characters or holds a control or hidden direction
   character) makes no line, and neither does the first named message of a chat. It is what the person saw, not a
-  record of what ran: a message sent while workers still run is answered by the earlier model
-  until that work ends.
+  record of what ran: on an agent's server older than the release of 2026-12-16 a message sent
+  while workers still ran was answered by the earlier model until that work ended (Less, the same
+  day, on Emma: he switched model with a worker running and the old model went on answering).
 
 ## Tool calls in a row (2026-12-16)
 
@@ -258,11 +259,14 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   Edited, Searched the files, Searched the web, Opened, Looked up tools, Loaded) and its command,
   file or query; a connector call keeps its logo, its name and its tool. Only a failed, stopped or
   running step has a mark. A click on a step shows its input and its result.
-- **Never folded**: a single call (it stays the boxed row), a worker (its row opens the worker's
+- **A single call folds too** (Less, 2026-12-16: "Tool call should be consistent, here we have 2
+  styles"; until then it stayed the boxed row): it is a run of one, `Ran 1 command`.
+- **Never folded**: a worker (its row opens the worker's
   page), an approval card, a file, a connector call whose approval card shows under it
   (`waitingApprovals`), and text between two calls, which ends a run. A blank text part does not.
-- **A worker's page draws its runs open** (`openRuns` on `AgentReply`), since that page is where the
-  steps are read; the line still closes them.
+- **A worker's page folds its steps the same way, closed** (Less, 2026-12-16: "tool calls UX should
+  be the same in worker and normal main chat", "by default it should be collapsed"). Until then
+  that page drew its runs open.
 
 ## Rename lines (2026-12-09)
 
@@ -584,14 +588,18 @@ in one reply; that batching is gone for boxes with the live session.
   characters without a space); anything else is dropped. The turn line carries both, and the chat
   process puts `x-metro-effort: <level>` and `x-metro-model: <connection>/<model>` in
   `ANTHROPIC_CUSTOM_HEADERS` after the agent key (`ChatHeaders` in `chat-headers.ts`). That variable
-  belongs to the whole Claude Code process, workers included, so **it changes only while nothing
-  runs**: at start, and before a later message whose choice differs when no worker, post or
-  approval is running (`applyFlagSettings({env: {ANTHROPIC_CUSTOM_HEADERS}})`); a message sent while
-  work runs goes in with the choice the session has, and the new one applies to the first message
-  after the work ends (or to the next session). Checked on 2026-12-04 with the Claude Code of SDK
-  0.3.287 and a scripted model: a worker started on a pick and effort keeps them after a later
-  message with neither, and a message once nothing runs switches them, the agent key kept every
-  time. gateway.metro.box runs the main thread at the effort and on the picked model, ahead of the
+  belongs to the whole Claude Code process, workers included, and **it changes before every later
+  message whose choice differs** (`applyFlagSettings({env: {ANTHROPIC_CUSTOM_HEADERS}})`), also
+  while a worker runs or waits on an approval (Less, 2026-12-16): a message is handed to the
+  session only while the main thread is idle, so a change is never inside a reply, and
+  gateway.metro.box uses a chat's model and effort for the main thread only, so a worker that
+  carries the new headers keeps the route's worker models and effort. Until that day it changed
+  only while nothing ran (no worker, no post, no waiting approval), so a message sent while work
+  ran was answered by the earlier model, with nothing saying so. Checked on 2026-12-16 with the
+  Claude Code of SDK 0.3.287 and a scripted model (`bun scripts/sdk-runner/chat-switch.ts
+  request|approval`, outside the gate, no cost): with a worker's request in flight, and with a
+  worker waiting on an approval, the change is accepted, the next message goes out with the new
+  headers, the worker's later requests carry them too, and the worker ends as completed. gateway.metro.box runs the main thread at the effort and on the picked model, ahead of the
   route's own chain; workers keep the route's worker models and effort (see docs/rules/MODELS.md).
   No choice means the route. The agent's own session, its channels and routines never carry them:
   they are other processes.
@@ -847,11 +855,12 @@ in one reply; that batching is gone for boxes with the live session.
   **Usage per model** (Less, 2026-12-16: "we should show the model(s) and provider(s) used", "I
   dont know for a worker which model is used", then "the model should take 1 line, and we should
   show usage for each model. Combine usage and model on a new section", "It should also include sub
-  workers (even on multiple levels)"): the sidebar's Usage section is one line per model and
-  provider: the logo, the name, the provider in grey after it (cut first when the row is narrow),
-  and on the right the tokens that model read and wrote, with the price after a dot when its calls
-  were priced (`1.2M · $0.84`, `usageWords`); the model with the most tokens first, and a Total
-  line when there are two models or more. There is no separate Models section and no Tokens and
+  workers (even on multiple levels)"): the sidebar's Usage section is one row of two lines per
+  model and provider (Less, the same day: one line cut the names, "we can use 2 line per model, but
+  we should not change model logo size"): the logo at its usual size, the name alone on the first
+  line, and under it in grey the provider, then the tokens that model read and wrote, with the
+  price after a dot when its calls were priced (`Codex · 1.2M · $0.84`, `usageWords`); the model
+  with the most tokens first, and a Total line when there are two models or more. There is no separate Models section and no Tokens and
   Spent rows any more, except as the fallback for a chat with no recorded model (the old two rows).
   The chat's page sums every thread, so every worker at any depth; a worker's page sums that
   worker and every worker whose `parent` chain reaches it (`chatModelsUsed`, `workerModelsUsed` in

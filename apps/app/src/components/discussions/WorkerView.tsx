@@ -6,13 +6,13 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ChatPart } from '@metro-labs/core/chat';
 import { Icon } from '../Icon.js';
-import { Skeleton } from '../ui/Skeleton.js';
+import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { AgentReply, CARD_LEAD, PARTS_GAP, type AgentFace } from './ChatMessages.js';
 import { ChatFileContext } from './ChatFiles.js';
 import { DockFrame } from './Composer.js';
-import { ToolRowSkeleton } from './ChatParts.js';
+import { ToolRunSkeleton } from './ChatParts.js';
 import { useSteps, type StepsRead } from './WorkerPath.js';
 import type { WorkerStopState } from '../../lib/chat-live.js';
 import { useBoxStatus } from '../../lib/chat-queries.js';
@@ -29,11 +29,7 @@ function WorkerFace(): ReactNode {
   );
 }
 
-const PENDING_STEPS = [
-  { tool: 36, summary: '100%' },
-  { tool: 44, summary: 152 },
-  { tool: 32, summary: '100%' },
-] as const;
+const PENDING_REPORT = ['100%', '100%', 152] as const;
 
 const TASK_TOO_LONG = 'The task is too long to show here.';
 
@@ -43,7 +39,8 @@ function StepsSkeleton(): ReactNode {
   return (
     <Skeleton>
       <Column gap={PARTS_GAP} padding={{ top: CARD_LEAD }}>
-        {PENDING_STEPS.map((step) => <ToolRowSkeleton key={step.tool} tool={step.tool} summary={step.summary} />)}
+        <ToolRunSkeleton />
+        {PENDING_REPORT.map((width, at) => <SkeletonText key={String(at)} size="lg" width={width} />)}
       </Column>
     </Skeleton>
   );
@@ -76,7 +73,7 @@ function WorkerReply({ worker }: { worker: ChatWorker }): ReactNode {
   const face: AgentFace = { name: worker.title, seed: worker.id, avatar: null };
   return (
     <AgentReply agent={face} face={<WorkerFace />} label={label} since={worker.since} parts={[...steps, ...reportParts(worker, steps)]} live={working} settled={!working} state={null} error={null}
-      note={stepsNote(worker, read, steps)} onAnswer={noAnswer} openRuns />
+      note={stepsNote(worker, read, steps)} onAnswer={noAnswer} />
   );
 }
 

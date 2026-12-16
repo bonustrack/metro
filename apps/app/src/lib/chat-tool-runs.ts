@@ -17,10 +17,7 @@ export function replyItems(parts: readonly ChatPart[]): ReplyItem[] {
     else if (last?.kind === 'run') last.steps.push(part);
     else items.push({ kind: 'run', steps: [part], at });
   });
-  return items.map((item) => {
-    const [only] = item.kind === 'run' ? item.steps : [];
-    return item.kind === 'run' && item.steps.length === 1 && only !== undefined ? { kind: 'part', part: only, at: item.at } : item;
-  });
+  return items;
 }
 
 interface StepKind {

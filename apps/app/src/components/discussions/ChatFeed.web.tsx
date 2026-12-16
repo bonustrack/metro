@@ -1,6 +1,7 @@
 import { type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FeedColumn } from './FeedColumn.js';
 import { earlierFirst, newestFirst, shownFrom } from '../../lib/chat-feed-window.js';
+import { keptScroll } from '../../lib/chat-scroll-kept.js';
 
 const NEAR_TOP = 800;
 
@@ -9,9 +10,14 @@ interface Held {
   top: number;
 }
 
-export function ChatFeed({ rows }: { rows: readonly ReactElement[] }): ReactNode {
-  const [first, setFirst] = useState<string | null>(() => newestFirst(rows));
+const firstShown = new Map<string, string | null>();
+
+const openingFirst = (chat: string, rows: readonly ReactElement[]): string | null => (keptScroll(chat) === null ? null : firstShown.get(chat)) ?? newestFirst(rows);
+
+export function ChatFeed({ chat, rows }: { chat: string; rows: readonly ReactElement[] }): ReactNode {
+  const [first, setFirst] = useState<string | null>(() => openingFirst(chat, rows));
   const from = shownFrom(rows, first);
+  firstShown.set(chat, first);
   const held = useRef<Held | null>(null);
   const latest = useRef({ rows, from });
   latest.current = { rows, from };

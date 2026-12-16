@@ -22,7 +22,7 @@ function Gap(): ReactNode {
   return <View style={styles.gap} />;
 }
 
-export function ChatFeed({ rows }: { rows: readonly ReactElement[] }): ReactNode {
+export function ChatFeed({ rows }: { chat: string; rows: readonly ReactElement[] }): ReactNode {
   const newestFirst = useMemo(() => [...rows].reverse(), [rows]);
   const positionHold = useFeedHold();
   return (

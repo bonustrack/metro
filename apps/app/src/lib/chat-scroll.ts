@@ -72,8 +72,8 @@ export function scrollChatToBottom(): void {
   note(0);
 }
 
-export function useStickToBottom(change: unknown): void {
+export function useStickToBottom(view: string, change: unknown): void {
   useEffect(() => {
     followChatEnd();
-  }, [change]);
+  }, [view, change]);
 }

@@ -34,6 +34,7 @@ import { chatGate, skillsSourceOf, useChatQuery, type ChatGate } from '../../lib
 import { modelFor, useChatModelChoice } from '../../lib/chat-choice.js';
 import { useChatEffort } from '../../lib/chat-effort.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
+import { chatView } from '../../lib/chat-scroll-kept.js';
 import { useStable } from '../../lib/use-stable.js';
 import { chatTokens, latestWorkerParts, modelNames, modelProviders } from '../../lib/chat-workers.js';
 import { dockState, replyGoing, type LiveTurn } from '../../lib/chat-turn.js';
@@ -138,7 +139,7 @@ interface LayoutProps {
 }
 
 function Feed({ chat, main, rows }: Pick<LayoutProps, 'main' | 'rows'> & { chat: string }): ReactNode {
-  if (rows !== null) return <ChatFeed key={chat} rows={rows} />;
+  if (rows !== null) return <ChatFeed key={chat} chat={chat} rows={rows} />;
   return (
     <ChatScroll follow>
       <FeedColumn>{main}</FeedColumn>
@@ -208,7 +209,7 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   const answers = { reply: useStable(actions.answer), post: useStable(actions.answerPost) };
   const narrow = useIsNarrow();
   const [sideOpen, toggleSide] = useSideOpen(narrow, worker ?? '');
-  useStickToBottom(`${worker ?? ''}:${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}:${String(shownLength(talk.post?.parts ?? []))}`);
+  useStickToBottom(chatView(chat.id, worker), `${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}:${String(shownLength(talk.post?.parts ?? []))}`);
   const top = <TopBar chat={chat} agent={agent} worker={worker !== undefined} sideOpen={sideOpen} onSide={toggleSide} />;
   const main = worker === undefined ? null : <WorkerBody chat={chat.id} live={watched ? reply.live : null} agent={agent} />;
   const rows = worker === undefined ? feedRows(page, talk, agent, answers) : null;

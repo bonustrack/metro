@@ -16,18 +16,18 @@ describe('tool runs in a reply', () => {
     expect(shape([])).toEqual([]);
   });
 
-  test('a single call stays as it is', () => {
-    expect(shape([text('First'), tool('Bash'), text('Then')])).toEqual(['text@0', 'tool@1', 'text@2']);
-    expect(shape([tool('Bash')])).toEqual(['tool@0']);
+  test('a single call folds like a run, so every tool call draws the same way', () => {
+    expect(shape([text('First'), tool('Bash'), text('Then')])).toEqual(['text@0', 'run:1@1', 'text@2']);
+    expect(shape([tool('Bash')])).toEqual(['run:1@0']);
   });
 
   test('a worker, an approval card, a file and a call that waits for an approval are never folded', () => {
     const waiting = connector('notion', { result: 'needs_approval: https://metro.box/#/stage/emma/approvals/abcde' });
     const approval: ChatPart = { type: 'approval', id: 'abcde', tool: 'Bash', input: '{}', state: 'waiting' };
-    expect(shape([tool('Bash'), tool('Agent'), tool('Bash'), tool('Read')])).toEqual(['tool@0', 'tool@1', 'run:2@2']);
-    expect(shape([tool('Bash'), tool('Read'), tool('Task'), tool('Bash')])).toEqual(['run:2@0', 'tool@2', 'tool@3']);
+    expect(shape([tool('Bash'), tool('Agent'), tool('Bash'), tool('Read')])).toEqual(['run:1@0', 'tool@1', 'run:2@2']);
+    expect(shape([tool('Bash'), tool('Read'), tool('Task'), tool('Bash')])).toEqual(['run:2@0', 'tool@2', 'run:1@3']);
     expect(shape([tool('Bash'), tool('Read'), approval, tool('Bash'), tool('Read')])).toEqual(['run:2@0', 'approval@2', 'run:2@3']);
-    expect(replyItems([tool('Bash'), waiting, tool('Read')]).map((item) => item.kind)).toEqual(['part', 'part', 'part']);
+    expect(replyItems([tool('Bash'), waiting, tool('Read')]).map((item) => item.kind)).toEqual(['run', 'part', 'run']);
   });
 
   test('a run says what was done, in the order it first happened, and how many failed', () => {

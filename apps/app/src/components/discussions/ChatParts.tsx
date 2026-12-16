@@ -1,5 +1,5 @@
 import { createContext, memo, type ReactNode, useContext, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -37,8 +37,6 @@ const ANSWER_WIDTH = 200;
 const WORKER_TOOLS: ReadonlySet<string> = new Set(['SendMessage', 'ListAgents']);
 
 const toolIcon = (name: string): IconName => (WORKER_TOOLS.has(name) ? 'agents' : 'tool');
-
-const styles = StyleSheet.create({ icon: { width: ICON_SIZE.sm, height: ICON_SIZE.sm } });
 
 export const ApprovalAnswererContext = createContext<string | null | undefined>(null);
 
@@ -140,23 +138,15 @@ function ToolHead({ face, part, state, since, chevron }: { face: ToolFace; part:
   );
 }
 
-function TrailingSlots(): ReactNode {
-  return (
-    <>
-      <View style={styles.icon} />
-      <View style={styles.icon} />
-    </>
-  );
-}
+const RUN_INDENT = ICON_SIZE.sm + 8;
+const RUN_PENDING = 220;
 
-export function ToolRowSkeleton({ tool, summary }: { tool: SkeletonWidth; summary: SkeletonWidth }): ReactNode {
+export function ToolRunSkeleton(): ReactNode {
   return (
-    <ToolBox>
-      <HeadFrame leading={<SkeletonBlock width={ICON_SIZE.sm} height={ICON_SIZE.sm} radius={TOOL_ICON_RADIUS} />} trailing={<TrailingSlots />}>
-        <NamePending width={tool} />
-        <SkeletonText size="md" width={summary} />
-      </HeadFrame>
-    </ToolBox>
+    <Row align="center" gap={8}>
+      <SkeletonBlock width={ICON_SIZE.sm} height={ICON_SIZE.sm} radius={TOOL_ICON_RADIUS} />
+      <SkeletonText size="md" width={RUN_PENDING} />
+    </Row>
   );
 }
 
@@ -267,8 +257,6 @@ const PartView = memo(function PartView({ part, live, settled, onAnswer, linkWor
   return <ApprovalCard part={part} live={live} settled={settled} onAnswer={onAnswer} />;
 });
 
-const RUN_INDENT = ICON_SIZE.sm + 8;
-const RUN_PENDING = 220;
 
 function StepLine({ part, live, settled }: { part: ToolPart } & PartState): ReactNode {
   const [open, setOpen] = useState(false);
@@ -303,9 +291,9 @@ function useRunWords(steps: readonly ToolPart[]): string | null {
   return runWords(steps, (key) => (connectors === undefined ? undefined : connectorOfKey(connectors, agent, key))?.name ?? key);
 }
 
-function ToolRun({ steps, live, settled, startOpen }: { steps: readonly ToolPart[]; startOpen: boolean } & PartState): ReactNode {
+function ToolRun({ steps, live, settled }: { steps: readonly ToolPart[] } & PartState): ReactNode {
   const palette = useKitPalette();
-  const [open, setOpen] = useState(startOpen);
+  const [open, setOpen] = useState(false);
   const [hovered, hover] = useHover();
   const words = useRunWords(steps);
   const failed = failedWords(steps);
@@ -333,14 +321,13 @@ function ToolRun({ steps, live, settled, startOpen }: { steps: readonly ToolPart
 interface PartsProps extends PartState {
   parts: readonly ChatPart[];
   onAnswer: Answer;
-  openRuns?: boolean;
 }
 
-export function ReplyParts({ parts, live, settled, onAnswer, openRuns = false }: PartsProps): ReactNode {
+export function ReplyParts({ parts, live, settled, onAnswer }: PartsProps): ReactNode {
   const items = useMemo(() => replyItems(parts), [parts]);
   return items.map((item) =>
     item.kind === 'run' ? (
-      <ToolRun key={`run-${String(item.at)}`} steps={item.steps} live={live} settled={settled} startOpen={openRuns} />
+      <ToolRun key={`run-${String(item.at)}`} steps={item.steps} live={live} settled={settled} />
     ) : (
       <PartView key={`${item.part.type}-${String(item.at)}`} part={item.part} live={live} settled={settled} onAnswer={onAnswer} />
     ),

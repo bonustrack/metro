@@ -30,12 +30,13 @@ import { useWorkerAt, type WorkerAt } from './WorkerPath.js';
 import { toggleChatSection, useCollapsedSections, type ChatSection } from '../../lib/chat-sections.js';
 import { chatModelsUsed, shownWorkers, tokenWords, usageWords, workerModelsUsed, workerSpend, type ChatWorker, type ModelUsed } from '../../lib/chat-workers.js';
 import { chatSidebarWidth } from '../../lib/pane-width.js';
-import { NO_SHRINK, SHRINK, webOnly } from '../../lib/style.js';
+import { SHRINK, webOnly } from '../../lib/style.js';
 
 const PINNED = webOnly({ position: 'sticky', top: CHAT_TOP_BAR, height: `calc(100vh - ${String(CHAT_TOP_BAR)}px)`, zIndex: 2 });
 const SCROLL = webOnly({ overflowY: 'auto', minHeight: 0 });
 const MEMBER_ROW = 44;
 const USAGE_ROW = 28;
+const MODEL_ROW_PAD = 6;
 const SECTION_HEAD = 20;
 
 const styles = StyleSheet.create({
@@ -171,16 +172,14 @@ function ModelRow({ used, name }: { used: ModelUsed; name: string }): ReactNode 
   const known = PROVIDERS.find((one) => one.id === used.provider);
   const provider = known?.label ?? used.provider;
   const words = used.tokens > 0 || used.micros > 0 ? usageWords(used.tokens, used.micros) : null;
+  const under = [provider, words].filter((piece): piece is string => piece !== null);
   return (
-    <Row align="center" justify="spaceBetween" gap={12} height={USAGE_ROW} accessible accessibilityLabel={[provider === null ? name : `${name}, through ${provider}`, ...(words === null ? [] : [words])].join(', ')}>
-      <Row align="center" gap={8} style={SHRINK}>
-        <ModelLogo site={modelSite(used.model, known?.id)} name={name} />
-        <Text size="sm" numberOfLines={1} style={SHRINK}>
-          {name}
-          {provider === null ? null : <Text size="sm" color="secondary">{` ${provider}`}</Text>}
-        </Text>
-      </Row>
-      {words === null ? null : <Text size="sm" style={NO_SHRINK}>{words}</Text>}
+    <Row align="center" gap={8} padding={{ y: MODEL_ROW_PAD }} accessible accessibilityLabel={[provider === null ? name : `${name}, through ${provider}`, ...(words === null ? [] : [words])].join(', ')}>
+      <ModelLogo site={modelSite(used.model, known?.id)} name={name} />
+      <Column style={SHRINK}>
+        <Text size="sm" numberOfLines={1}>{name}</Text>
+        {under.length === 0 ? null : <Text size="sm" color="secondary" numberOfLines={1}>{under.join(' · ')}</Text>}
+      </Column>
     </Row>
   );
 }
