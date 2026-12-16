@@ -35,6 +35,7 @@ COPY apps/api ./apps/api
 COPY packages/core ./packages/core
 COPY packages/http ./packages/http
 COPY packages/connectors ./packages/connectors
+COPY deploy/infomaniak/compose.yml deploy/infomaniak/Caddyfile deploy/infomaniak/deploy.sh ./deploy/infomaniak/
 
 # METRO_HTTP_HOST=0.0.0.0 so the platform proxy can reach the app.
 ENV METRO_HTTP_HOST=0.0.0.0 \

@@ -65,8 +65,12 @@ id deploy >/dev/null 2>&1 || useradd --create-home --shell /bin/bash --groups do
 install -d -o deploy -g deploy -m 755 /srv/metro
 install -d -o root -g root -m 700 /srv/agents
 install -d -o root -g deploy -m 750 /etc/metro /etc/metro/origin
+install -d -o root -g root -m 755 /etc/metro/agents
 
-echo "host-setup: Tailscale"
-command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh
+echo "host-setup: the updater, off until the services are set up (README, step 7)"
+here=$(cd "$(dirname "$0")" && pwd)
+install -m 755 "$here/metro-update.sh" /usr/local/sbin/metro-update
+install -m 644 "$here/metro-update.service" "$here/metro-update.timer" /etc/systemd/system/
+systemctl daemon-reload
 
-echo "host-setup: done. Next, as root: tailscale up --ssh --advertise-tags=tag:metro-host"
+echo "host-setup: done. SSH takes keys only, as Ubuntu's cloud image sets it"
