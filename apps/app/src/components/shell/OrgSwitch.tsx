@@ -11,12 +11,10 @@ import { useOrganizationMenu } from '../OrganizationSwitcher.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 import { useHasOwnAccess } from '../../lib/access-queries.js';
 
-export const ACCOUNT_COMPACT_PAD = 4;
-
 const styles = StyleSheet.create({
   account: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: 12 },
   avatar: { top: 2 },
-  compact: { padding: ACCOUNT_COMPACT_PAD, borderRadius: 12 },
+  compact: { padding: 4, borderRadius: 12 },
 });
 
 const noop = (): void => undefined;

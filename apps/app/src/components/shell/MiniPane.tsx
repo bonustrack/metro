@@ -12,7 +12,7 @@ import { useHover } from '../ui/hover.js';
 import { roundFrame, roundHover } from '../ui/RoundButton.js';
 import { LINE_ROW } from '../ui/LineRow.js';
 import { CHAT_TOP_BAR, ICON_SIZE, PANE_GUTTER, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
-import { ACCOUNT_COMPACT_PAD, AccountSwitch } from './OrgSwitch.js';
+import { AccountSwitch } from './OrgSwitch.js';
 import { hideRailTip, sideTip } from './RailTip.js';
 import { openJump } from '../../lib/jump-store.js';
 import { toggleListPane } from '../../lib/list-pane-open.js';
@@ -24,7 +24,6 @@ const MINI_WIDTH = LOGO_MAX + 2 * PANE_GUTTER;
 const TOP_GAP = 20;
 const LOGO_LEFT = PANE_GUTTER - (ROUND_BUTTON_SIZE - LOGO_MAX) / 2;
 const ICON_LEFT = PANE_GUTTER - (ROUND_BUTTON_SIZE - ICON_SIZE.md) / 2;
-const ACCOUNT_LEFT = PANE_GUTTER - ACCOUNT_COMPACT_PAD;
 const STICKY = webOnly({ position: 'sticky', top: 0, height: '100vh', zIndex: 2 });
 
 const NEW_CHAT = routeHash({ kind: 'chat-new' });
@@ -93,7 +92,7 @@ export function MiniPane({ selection, onLock }: { selection: Selection; onLock: 
           <MiniLink label="Scheduled" icon="clock" to={SCHEDULED} selected={selection.kind === 'org-scheduled'} />
         </NavCell>
       </Column>
-      <Column height={CHAT_TOP_BAR} justify="center" align="start" padding={{ left: ACCOUNT_LEFT }} border={{ top: side(palette.border) }}>
+      <Column height={CHAT_TOP_BAR} justify="center" align="center" border={{ top: side(palette.border) }}>
         <AccountSwitch onLock={onLock} compact />
       </Column>
     </Column>
