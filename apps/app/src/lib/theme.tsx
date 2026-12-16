@@ -67,6 +67,14 @@ export function useSeriesColors(): readonly string[] {
   return useMemo(() => SERIES_TOKENS.map((token) => chartPrimitiveColor(token, scheme) ?? palette.link), [scheme, palette]);
 }
 
+const MENTION_TOKENS: Record<Scheme, string> = { dark: 'blue-300', light: 'blue-500' };
+
+export function useMentionColor(): string {
+  const scheme = useKitScheme();
+  const palette = useKitPalette();
+  return chartPrimitiveColor(MENTION_TOKENS[scheme], scheme) ?? palette.link;
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }): ReactNode {
   const scheme = useScheme();
   const palette = useMemo(() => buildPalette(scheme), [scheme]);

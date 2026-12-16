@@ -3,6 +3,7 @@ import { Platform, Pressable, View, type GestureResponderEvent, type StyleProp, 
 import type { ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
 import { PointMenu, type MenuItem } from '../Dropdown.js';
 import { copyText } from '../../lib/clipboard.js';
+import { lightHaptic } from '../../lib/haptic.js';
 import { logError } from '../../lib/log.js';
 import { browserMenuWins, noteSelection, selectionAtPress } from '../../lib/message-menu.js';
 
@@ -35,7 +36,10 @@ function rightClick(open: Open): { onPointerDown: () => void; onContextMenu: (ev
 function Frame({ open, style, children }: { open: Open | undefined; style?: StyleProp<ViewStyle>; children: ReactNode }): ReactNode {
   if (open === undefined) return <View style={style}>{children}</View>;
   if (WEB) return <View style={style} {...rightClick(open)}>{children}</View>;
-  const hold = (event: GestureResponderEvent): void => { open({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY }); };
+  const hold = (event: GestureResponderEvent): void => {
+    lightHaptic();
+    open({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
+  };
   return <Pressable accessible={false} onLongPress={hold} style={style}>{children}</Pressable>;
 }
 

@@ -8,10 +8,11 @@ import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-
 import { fetchModel, type ModelSettings } from '@metro-labs/client/api/model';
 import { agentModelSettings } from '@metro-labs/client/api/org-models';
 import { baseFromSegment } from '@metro-labs/client/auth/daemon';
-import { ConnectorFavicon, ConnectorFaviconSkeleton } from '../ConnectorFavicon.js';
+import { ConnectorFaviconSkeleton } from '../ConnectorFavicon.js';
 import { PassiveTip } from '../Tip.js';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
+import { MODEL_LOGO } from './ModelLogo.js';
 import { choiceLabel } from '../../lib/chat-choice.js';
 import { chatModelView, mainModelOf, type ChatModelView } from '../../lib/chat-model.js';
 import { ZDR_NOTE, zdrCaveat, zdrCover, zdrTip } from '../../lib/chat-zdr.js';
@@ -23,7 +24,6 @@ import { NO_SHRINK, SHRINK } from '../../lib/style.js';
 export const controlStyles = StyleSheet.create({ control: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, flexShrink: 1, minWidth: 0 } });
 
 export const CHOICE_HEIGHT = 32;
-const LOGO = 18;
 const MODEL_MAX = 220;
 const NAME_PLACEHOLDER = { wide: 120, stacked: 80 } as const;
 const EFFORT_PLACEHOLDER = { wide: 36, stacked: 28 } as const;
@@ -80,15 +80,6 @@ export function useRouteModel(source: ModelSource): ChatModelView {
   return chatModelView({ settings: read.data, failed: read.failed, options: options.data, optionsSettled: listSettled(options) });
 }
 
-export function ModelLogo({ site, name }: { site: string | null; name: string }): ReactNode {
-  if (site === null) return null;
-  return (
-    <View style={NO_SHRINK}>
-      <ConnectorFavicon name={name} url={site} size={LOGO} />
-    </View>
-  );
-}
-
 export function ModelName({ view, tip, lit = false }: { view: ShownModel; tip: string; lit?: boolean }): ReactNode {
   return (
     <Fragment>
@@ -106,7 +97,7 @@ export function PlaceholderLines({ effort = true }: { effort?: boolean }): React
   const size = useIsStacked() ? 'stacked' : 'wide';
   return (
     <Fragment>
-      {effort ? <ConnectorFaviconSkeleton size={LOGO} /> : null}
+      {effort ? <ConnectorFaviconSkeleton size={MODEL_LOGO} /> : null}
       <SkeletonText size="xs" width={NAME_PLACEHOLDER[size]} />
       {effort ? (
         <Fragment>

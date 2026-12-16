@@ -3,14 +3,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { HttpError } from '@metro-labs/client/api/client';
 import { decideApproval } from '@metro-labs/client/api/approvals';
 import { answerLive, answerTurn, type LivePost } from '@metro-labs/client/api/chat-turns';
-import { retryTicket, type ChatMessage, type ChatPage } from '@metro-labs/client/api/chats';
+import { retrySend, type ChatMessage, type ChatPage } from '@metro-labs/client/api/chats';
 import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { baseFromSegment } from '@metro-labs/client/auth/daemon';
 import { refreshApprovals } from './agent-status.js';
 import type { SentModel } from '@metro-labs/core/chat';
 import type { PickedFile } from './chat-files.js';
-import { useHandOver } from './chat-handover.js';
+import { handAside, TURN_API, useHandOver } from './chat-handover.js';
 import { firstAnchor, liveAnchor, pendingRun, queueAllowed, retryList, threadOrder } from './chat-order.js';
 import { outboxView, outgoingMessage, sendOutgoing, settleOutgoing, useOutgoing, type OutboxView } from './chat-outbox.js';
 import { refreshChat, sendChatMessage, useBoxStatus } from './chat-queries.js';
@@ -47,7 +47,11 @@ function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, l
   const send = async (text: string, files: readonly PickedFile[] = [], model: SentModel | null = null): Promise<void> => {
     if (host === null) throw new Error('This agent cannot chat yet.');
     const shown = outgoingMessage(activeAccount()?.user.id ?? null, text, files, Date.now(), model);
-    await sendOutgoing(chat.id, shown, files, () => sendChatMessage(client, chat.id, text, files, model));
+    await sendOutgoing(chat.id, shown, files, async () => {
+      const sent = await sendChatMessage(client, chat.id, text, files, model);
+      if (sent.aside === true) handAside({ api: TURN_API, host, chat: chat.id, message: sent.id }).catch(logError('chat files'));
+      return sent;
+    });
   };
   const decide = async (approval: string, allow: boolean): Promise<string> => {
     if (host === null) throw new Error('This agent cannot chat yet.');
@@ -70,7 +74,8 @@ function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, l
   };
   const resend = async (message: ChatMessage): Promise<void> => {
     try {
-      rememberSend(message.id, await retryTicket(chat.id, message.id), message.text ?? '', message.files);
+      const { ticket, context } = await retrySend(chat.id, message.id);
+      rememberSend(message.id, ticket, message.text ?? '', message.files, context);
     } catch (err) {
       if (err instanceof HttpError && err.status === 409) await refreshChat(client, chat.id);
       throw err;

@@ -1,7 +1,8 @@
 import { CHAT_QUEUE_MAX, chatModelOf, isChatEffort, type ChatEffort, type ChatModel, type ChatSender } from '@metro-labs/core/chat';
+import { chatAsidesOf, type ChatAside } from '@metro-labs/core/chat-mentions';
 import { parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
-import { chatMessageText, skillLoadText } from './channel-text.js';
+import { asideText, chatMessageText, skillLoadText } from './channel-text.js';
 import { missingFilesOf, turnFilesOf, userContent, type MissingFile, type TurnFile, type UserContent } from './chat-files.js';
 import type { SkillLoader } from './chat-skill-load.js';
 import { skillCallOf } from './chat-skills.js';
@@ -11,6 +12,7 @@ interface ChatInput {
   from: ChatSender | null;
   files: TurnFile[];
   missing: MissingFile[];
+  asides: ChatAside[];
 }
 
 export interface ChatRequest {
@@ -40,7 +42,7 @@ function inputOf(raw: unknown): ChatInput | null {
   const files = turnFilesOf(raw.files);
   const missing = missingFilesOf(raw.missing);
   if (raw.prompt.trim() === '' && files.length === 0 && missing.length === 0) return null;
-  return { prompt: raw.prompt, from: senderOf(raw.from), files, missing };
+  return { prompt: raw.prompt, from: senderOf(raw.from), files, missing, asides: chatAsidesOf(raw.asides) };
 }
 
 const inputsOf = (line: Record<string, unknown>): ChatInput[] =>
@@ -57,8 +59,9 @@ export function requestOf(line: Record<string, unknown> | null): ChatRequest | n
 
 const withCommand = (content: UserContent, command: string): UserContent => [...(typeof content === 'string' ? [{ type: 'text' as const, text: content }] : content), { type: 'text', text: command }];
 
-export const requestContent = (request: ChatRequest): UserContent =>
-  userContent(request.messages.map((m) => chatMessageText(m.from, m.prompt, m.files, m.missing)).join('\n\n'), request.messages.flatMap((m) => m.files));
+const messageText = (m: ChatInput): string[] => [...m.asides.map(asideText), chatMessageText(m.from, m.prompt, m.files, m.missing)];
+
+export const requestContent = (request: ChatRequest): UserContent => userContent(request.messages.flatMap(messageText).join('\n\n'), request.messages.flatMap((m) => m.files));
 
 export async function turnContent(request: ChatRequest, load: SkillLoader): Promise<UserContent> {
   const content = requestContent(request);

@@ -40,7 +40,9 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   migration `0041_chat_answered_by`, the reply that answers a user message, see Reply now, post later);
   an assistant message with no `reply_to` is a post the agent made by itself (`0043_chat_posts`); an
   `event` message (`0053_chat_events`) is a line about the chat itself, see Rename lines.
-- A person's message body is `{text, files?, model?}` (`model` is `{id, name}`: the id and the name
+  An `aside` message (`0060_chat_asides`) is a person's message said to another person, which the
+  agent does not answer, see Mentions and words between people.
+- A person's message body is `{text, files?, model?, mentions?}` (`model` is `{id, name}`: the id and the name
   of the model the composer showed when it was sent, `chatSentModelOf` in core, sealed with the
   body, see The model switch line): `files` describes up to 5 files of at most 20 MB
   (`ChatFile` in `@metro-labs/core/chat`: an id metro.box gives, a cleaned name, a MIME type, a
@@ -102,7 +104,8 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   - **send** (2 minutes): also the message id, the SHA-256 of its text and, when the message has
     files, `files` (each file's id, name, type and size, so the box takes exactly those bytes); a
     send ticket with files lives 15 minutes, so the uploads have time. A ticket string is at most
-    8,192 characters. The box refuses another
+    8,192 characters. `ctx` (optional) is the SHA-256 of what people said to each other before
+    the message, see Mentions and words between people. The box refuses another
     text, another person (the bearer's `sub` must match), another agent (its enrolled server id),
     another organization (`.owner`), and a ticket already used (`jti` kept until it expires).
   - **view** (2 minutes): reading a live reply, stopping it, answering its approvals. The page gets
@@ -219,8 +222,15 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
 - **The feed says when the model changed** (Less): above the first message sent with another model (another model id, never another name: two
   people can see different names for one model, and a member who cannot read the model list sees
   its id),
-  one thin line like a rename line, "Model switched to <name>." (`modelSwitches` in
-  `lib/chat-order.ts`, `EventLine`). A change is always between two messages, never inside a reply:
+  one thin line with the model before, an arrow and the model after, each with its logo and its
+  name at the size of the composer's model button (Less, 2026-12-16; `modelSwitches` in
+  `lib/chat-order.ts`, `ModelSwitchLine.tsx`; read aloud as "Model switched from <name> to
+  <name>."). The logo is the model maker's when the page knows it, else the provider's, as in the
+  composer (`modelSite`): the provider is the one sent with the message (`provider` on the sent
+  model, optional, a short lowercase id), else, for an older message, the one that answered that
+  model in this chat (`modelProviders`), else the provider of the organization's connection whose
+  own model list holds that id (`useListedProvider`, asked only for a model nothing else places;
+  the logo's room is kept while it loads, so the name never moves). A change is always between two messages, never inside a reply:
   the box applies a choice only before it hands a message to the session.
 - The id and the name are the ones the composer showed when the message was sent (`useSentModel` in
   `ModelPicker.tsx`: the pick, else the route's own model), sent with the message (`model` on
@@ -230,6 +240,29 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   character) makes no line, and neither does the first named message of a chat. It is what the person saw, not a
   record of what ran: a message sent while workers still run is answered by the earlier model
   until that work ends.
+
+## Tool calls in a row (2026-12-16)
+
+- **Two or more tool calls with nothing between them draw as one line** (Less chose "Closed" after
+  a run ends and "Current step only" while it runs; `replyItems` in `lib/chat-tool-runs.ts`,
+  `ReplyParts`, `ToolRun` and `StepLine` in `ChatParts.tsx`). The line has no box: a chevron and
+  what was done, in the order it first happened (`runWords`: "Searched the web 2 times, ran 7
+  commands, wrote 1 file", "Used Notion 3 times" with the connector's name, "Loaded 2 skills"),
+  then `· 1 failed` when a step failed, which is never cut. While the names of the organization's
+  connectors load, a run that holds a connector call shows a placeholder, never the connector key.
+- **Closed by default in a chat.** While the reply is live, the step still running shows under the
+  line (the last one, `currentStep`), with the pulsing mark and, only when the step carries its own
+  start (`since`, worker steps today), how long it has run. A main thread step carries no start, so
+  it shows no time: the page never counts from when it first saw the step.
+- **Opened, it is a plain list**: one line per step, what it did (`stepVerb`: Ran, Read, Wrote,
+  Edited, Searched the files, Searched the web, Opened, Looked up tools, Loaded) and its command,
+  file or query; a connector call keeps its logo, its name and its tool. Only a failed, stopped or
+  running step has a mark. A click on a step shows its input and its result.
+- **Never folded**: a single call (it stays the boxed row), a worker (its row opens the worker's
+  page), an approval card, a file, a connector call whose approval card shows under it
+  (`waitingApprovals`), and text between two calls, which ends a run. A blank text part does not.
+- **A worker's page draws its runs open** (`openRuns` on `AgentReply`), since that page is where the
+  steps are read; the line still closes them.
 
 ## Rename lines (2026-12-09)
 
@@ -811,6 +844,26 @@ in one reply; that batching is gone for boxes with the live session.
   `@metro-labs/connectors/db/model-calls`, by owner, agent and chat, 500 workers at most; a failed
   read only logs and the chat shows without it; it is part of the read's `rev`), and the page adds a
   worker's own amount and those of the workers whose `parent` chain reaches it (`workerSpend`).
+  **Usage per model** (Less, 2026-12-16: "we should show the model(s) and provider(s) used", "I
+  dont know for a worker which model is used", then "the model should take 1 line, and we should
+  show usage for each model. Combine usage and model on a new section", "It should also include sub
+  workers (even on multiple levels)"): the sidebar's Usage section is one line per model and
+  provider: the logo, the name, the provider in grey after it (cut first when the row is narrow),
+  and on the right the tokens that model read and wrote, with the price after a dot when its calls
+  were priced (`1.2M · $0.84`, `usageWords`); the model with the most tokens first, and a Total
+  line when there are two models or more. There is no separate Models section and no Tokens and
+  Spent rows any more, except as the fallback for a chat with no recorded model (the old two rows).
+  The chat's page sums every thread, so every worker at any depth; a worker's page sums that
+  worker and every worker whose `parent` chain reaches it (`chatModelsUsed`, `workerModelsUsed` in
+  `lib/chat-workers.ts`). The chat read answers
+  `models: [{worker, parent, provider, model, calls, tokens, micros}]` (`chatModels` in
+  `@metro-labs/connectors/db/model-calls`: the calls of that chat that answered, `outcome = 'ok'`,
+  so a model that only failed is not listed, grouped by worker, provider and model, 500 rows at
+  most; `tokens` is input, output, cache reads and cache writes together, `micros` the summed
+  `cost_micros`, 0 for a subscription; a failed read only logs and answers none; part of the read's
+  `rev`). The name is the one the composer showed when a message was sent with that model
+  (`modelNames`), else the model id. It needs calls recorded with their chat, so an older chat
+  shows the old two rows.
   **Counting starts with that release**: an older box names no chat, so its chats show no amount. A part
   whose result is only Claude Code's background launch note (`Async agent launched successfully.`,
   saved by a box before 2026-12-03) has no result on the page (`workerPart` in `lib/chat-words.ts`), so
@@ -1115,6 +1168,51 @@ in one reply; that batching is gone for boxes with the live session.
   keeps being reported, a new one when it comes back), so it survives a page reload; a box without
   it shows the dot alone, never a guessed time. The worker's page shows the same dot and time before
   its progress line. Pressing it opens the worker's page (see Workers) instead of the tool detail.
+
+## Mentions and words between people (2026-12-16)
+
+- **A person is mentioned by typing `@` and their name**, like on Stage. The text keeps `@Name`
+  as written; nothing else is stored in the text. One rule finds the mentions, shared by the page,
+  api.metro.box and the tests (`@metro-labs/core/chat-mentions`, `mentionSpans`): an `@` at the
+  start of the text or after a space, followed by a known name (letter case ignored, the longest
+  name first), and then anything but a letter, a digit or `_`.
+- **api.metro.box decides who is mentioned, never the page** (`chats/mentions.ts`, `mentionable`):
+  the chat's agent (by the name of its row, so an agent with no name cannot be mentioned) and the
+  people who can see the chat (its starter and members, or every member of the organization when
+  the chat is shared with it, 2,000 at most), never the writer. The mentions it found are kept in
+  the sealed body as `mentions: [{id, name}]` (20 at most) and answered with the message.
+- **A message that starts with a mention of a person, and mentions the agent nowhere, is said to
+  that person: the agent does not answer it** (`isAside`). It is kept with `role = 'aside'`
+  (`0060_chat_asides`), so everything that counts a person's message to the agent (the places
+  waiting, the chat's `working` state, `markAnswered`, a new send ticket, the agent's reply) leaves
+  it alone: Try again and a reply to it are 404. The first message of a new chat is never one. The
+  page reads it as `{role: 'user', aside: true}`; the wire also says `answeredBy: <its own id>`, so
+  a page loaded before this never shows it as waiting.
+- **The page hands such a message to nobody**: no turn starts and no reply shows under it
+  (`pendingRun` skips it). Its files still go to the agent's server with the send ticket
+  (`handAside` in `lib/chat-handover.ts`), so the other people can open them. That ticket cannot
+  start a reply on any box, old or new: api.metro.box signs it over another text than the message's
+  (`postMessage`), and a box refuses a text that is not the one signed.
+- **The agent reads those messages with the next message a person writes to it.** When
+  api.metro.box makes a send ticket (a new message, or Try again), it gathers the messages said to
+  other people since the previous person's message to the agent (`contextBefore`: the newest 8,
+  each text cut to 2,000 characters, 24 KB in all, a file as a `[file: name]` line) and answers them
+  as `context`, a JSON string of `[{name, email, text}]`, whose SHA-256 is the ticket's `ctx` claim.
+  The page sends `context` to the box with the turn; the box takes it only when its digest is the
+  ticket's (`asidesOf` in `chat/api.ts`; anything else is dropped with a warning and the message
+  goes alone), and the turn line carries `asides`. `metro chat` puts each one before the message as
+  `<chat-message from="…" email="…" aside="true" verified="true">` (`asideText`), with the same
+  escaping as a message, and `CHAT_RULES` says not to answer or act on it. A box older than this
+  ignores `context`, so its agent sees only the messages written to it.
+- **On the page** (`discussions/ComposerMentions.tsx`, `lib/mention-menu.ts`): typing `@` at the
+  start of the field or after a space opens the kit's `DropdownMenu` above the composer, 260 px
+  wide, with up to 6 people (picture and name), the agent first; names that start with what was
+  typed come before names that only contain it. Up and Down move (and wrap), Enter or Tab picks,
+  Escape closes, a click picks without taking the focus from the field. A pick writes `@Name` and
+  a space. A new chat's composer has no such menu (nobody else is in the chat yet). In a message a
+  mention is the name in blue (`useMentionColor`: the kit's `blue-300` on dark, `blue-500` on
+  light), with no underline and no link; `mentionMarkdown` marks it, and never inside code. A
+  message still being sent is coloured from the people the page knows.
 
 ## What private does not cover
 

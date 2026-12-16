@@ -31,11 +31,13 @@ export interface ChatTicketClaims {
   digest: string | null;
   files: ChatFile[];
   group: boolean;
+  context?: string | null;
 }
 
 export interface ChatTicket extends ChatTicketClaims {
   id: string;
   author: string;
+  context: string | null;
   expiresAt: number;
 }
 
@@ -49,6 +51,13 @@ export const textDigest = (text: string): string => createHash('sha256').update(
 const b64 = (value: unknown): string => Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
 
 const ticketLife = (act: ChatAct, files: boolean): number => (act === 'view' ? VIEW_TICKET_S : files ? FILES_TICKET_S : SEND_TICKET_S);
+
+const messageClaims = ({ message, digest, files, context = null }: ChatTicketClaims): Record<string, unknown> => ({
+  ...(message === null ? {} : { msg: message }),
+  ...(digest === null ? {} : { sha: digest }),
+  ...(files.length === 0 ? {} : { files }),
+  ...(context === null ? {} : { ctx: context }),
+});
 
 export function signChatTicket(signer: ChatSigner, claims: ChatTicketClaims, now = Date.now()): string {
   const iat = Math.floor(now / 1000);
@@ -67,9 +76,7 @@ export function signChatTicket(signer: ChatSigner, claims: ChatTicketClaims, now
     ...(claims.email === null ? {} : { email: claims.email }),
     ...(claims.admin ? { admin: true } : {}),
     act: claims.act,
-    ...(claims.message === null ? {} : { msg: claims.message }),
-    ...(claims.digest === null ? {} : { sha: claims.digest }),
-    ...(claims.files.length === 0 ? {} : { files: claims.files }),
+    ...messageClaims(claims),
     group: claims.group,
     iat,
     exp: iat + ttl,
@@ -104,12 +111,14 @@ const emailOf = (value: unknown): string | null => (typeof value === 'string' &&
 
 const actOf = (value: unknown): ChatAct | null => (value === 'send' || value === 'view' ? value : null);
 
-function messageFacts(claims: Record<string, unknown>, act: ChatAct): { message: string | null; digest: string | null; files: ChatFile[] } | null {
-  if (act === 'view') return { message: null, digest: null, files: [] };
+const DIGEST_RE = /^[A-Za-z0-9_-]{43}$/;
+
+function messageFacts(claims: Record<string, unknown>, act: ChatAct): Pick<ChatTicket, 'message' | 'digest' | 'files' | 'context'> | null {
+  if (act === 'view') return { message: null, digest: null, files: [], context: null };
   const message = text(claims.msg, ID_RE);
-  const digest = text(claims.sha, /^[A-Za-z0-9_-]{43}$/);
+  const digest = text(claims.sha, DIGEST_RE);
   const files = chatFilesOf(claims.files);
-  return message === null || digest === null || files === null ? null : { message, digest, files };
+  return message === null || digest === null || files === null ? null : { message, digest, files, context: text(claims.ctx, DIGEST_RE) };
 }
 
 function ids(claims: Record<string, unknown>): Pick<ChatTicket, 'organization' | 'agent' | 'chat' | 'user' | 'id'> | null {

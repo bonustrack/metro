@@ -6,6 +6,8 @@ import { markdownStyles } from '@stage-labs/kit/markdown-styles';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { imageLink } from '../lib/chat-words.js';
 import { outLinkProps, pageLinkProps } from '../lib/link-props.js';
+import { MENTION_HREF } from '../lib/mention-menu.js';
+import { useMentionColor } from '../lib/theme.js';
 import { WEB } from '../lib/style.js';
 import { CopyMark } from './CopyMark.js';
 
@@ -111,10 +113,13 @@ function imageAsLink(styles: Record<string, object>): RenderRules {
 
 type ResolveLink = (href: string) => string | null;
 
-function linkRules(resolveLink: ResolveLink | undefined): RenderRules {
+const plainText = (node: ASTNode): string => node.children.map((child) => child.content).join('');
+
+function linkRules(resolveLink: ResolveLink | undefined, mention: object): RenderRules {
   return {
     link: (node: ASTNode, children: ReactNode[], _parent: ASTNode[], styles: Record<string, object>) => {
       const href = attribute(node, 'href');
+      if (href.startsWith(MENTION_HREF)) return <Text key={node.key} style={mention}>{plainText(node)}</Text>;
       const inApp = resolveLink?.(href) ?? null;
       return (
         <Text key={node.key} style={styles.link} accessibilityRole="link" {...(inApp === null ? outLinkProps(href) : pageLinkProps(inApp))}>
@@ -127,7 +132,8 @@ function linkRules(resolveLink: ResolveLink | undefined): RenderRules {
 
 export const MarkdownBlock = memo(function MarkdownBlock({ text, size = FONT_SIZE.lg, lineHeight = 23, resolveLink, color, linkImages = false, codeBackground }: MarkdownBlockProps): ReactNode {
   const { styles, code } = useStyles(size, lineHeight, color, codeBackground);
-  const rules = useMemo(() => ({ ...tableRules, ...codeRules(code), ...linkRules(resolveLink), ...(linkImages ? imageAsLink(styles) : {}) }), [linkImages, styles, code, resolveLink]);
+  const mentionColor = useMentionColor();
+  const rules = useMemo(() => ({ ...tableRules, ...codeRules(code), ...linkRules(resolveLink, { color: mentionColor }), ...(linkImages ? imageAsLink(styles) : {}) }), [linkImages, styles, code, resolveLink, mentionColor]);
   return (
     <RNMarkdown style={styles} rules={rules}>
       {text}

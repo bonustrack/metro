@@ -51,6 +51,31 @@ export interface ChatSpendRow {
 
 export const CHAT_SPEND_ROWS = 500;
 
+export interface ChatModelRow {
+  worker: string | null;
+  parent: string | null;
+  provider: string | null;
+  model: string;
+  calls: number;
+  tokens: number;
+  micros: number;
+}
+
+export const CHAT_MODEL_ROWS = 500;
+
+export async function chatModels(db: Database, owner: string, agent: string, chat: string): Promise<ChatModelRow[]> {
+  const calls = sql<number>`count(*)`.mapWith(Number);
+  const tokens = sql<number>`coalesce(sum(${modelCalls.inputTokens} + ${modelCalls.outputTokens} + ${modelCalls.cacheReadTokens} + ${modelCalls.cacheWrite5mTokens} + ${modelCalls.cacheWrite1hTokens}), 0)`.mapWith(Number);
+  const micros = sql<number>`coalesce(sum(${modelCalls.costMicros}), 0)`.mapWith(Number);
+  return db
+    .select({ worker: modelCalls.worker, parent: sql<string | null>`max(${modelCalls.parent})`, provider: modelCalls.provider, model: modelCalls.model, calls, tokens, micros })
+    .from(modelCalls)
+    .where(and(eq(modelCalls.owner, owner), eq(modelCalls.chat, chat), eq(modelCalls.agent, agent), eq(modelCalls.outcome, 'ok')))
+    .groupBy(modelCalls.worker, modelCalls.provider, modelCalls.model)
+    .orderBy(desc(calls), modelCalls.model, modelCalls.provider, sql`${modelCalls.worker} nulls first`)
+    .limit(CHAT_MODEL_ROWS);
+}
+
 export async function chatSpend(db: Database, owner: string, agent: string, chat: string): Promise<ChatSpendRow[]> {
   const micros = sql<number>`coalesce(sum(${modelCalls.costMicros}), 0)`.mapWith(Number);
   const rows = await db

@@ -1,6 +1,7 @@
 import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
 import type { LiveWorker } from '@metro-labs/client/api/chat-turns';
-import type { ChatMessage, ChatSpend } from '@metro-labs/client/api/chats';
+import type { ChatMessage, ChatModelUse, ChatSpend } from '@metro-labs/client/api/chats';
+import { dollarsWords } from '@metro-labs/client/api/gateway-usage';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import { isSubagent, oneLine, parsedInput, progressLine, stepWords, workerPart } from './chat-words.js';
@@ -132,19 +133,64 @@ export function chatTokens(messages: readonly ChatMessage[], workers: readonly C
   return total > 0 ? total : null;
 }
 
-export function workerSpend(spend: ChatSpend | null, agent: string | null): number | null {
-  if (spend === null || agent === null) return null;
+function underOf(agent: string, links: readonly { id: string | null; parent: string | null }[]): Set<string> {
   const under = new Set([agent]);
   for (let grown = true; grown; ) {
     grown = false;
-    for (const one of spend.workers) {
-      if (one.parent === null || !under.has(one.parent) || under.has(one.id)) continue;
+    for (const one of links) {
+      if (one.id === null || one.parent === null || !under.has(one.parent) || under.has(one.id)) continue;
       under.add(one.id);
       grown = true;
     }
   }
+  return under;
+}
+
+export function workerSpend(spend: ChatSpend | null, agent: string | null): number | null {
+  if (spend === null || agent === null) return null;
+  const under = underOf(agent, spend.workers);
   const micros = sum(spend.workers.filter((one) => under.has(one.id)).map((one) => one.micros));
   return micros > 0 ? micros : null;
+}
+
+export interface ModelUsed {
+  model: string;
+  provider: string | null;
+  calls: number;
+  tokens: number;
+  micros: number;
+}
+
+function gathered(uses: readonly ChatModelUse[]): ModelUsed[] {
+  const found = new Map<string, ModelUsed>();
+  for (const { model, provider, calls, tokens, micros } of uses) {
+    const key = `${provider ?? ''}\n${model}`;
+    const had = found.get(key);
+    found.set(key, { model, provider, calls: (had?.calls ?? 0) + calls, tokens: (had?.tokens ?? 0) + tokens, micros: (had?.micros ?? 0) + micros });
+  }
+  return [...found.values()].sort((a, b) => b.tokens - a.tokens || b.calls - a.calls || a.model.localeCompare(b.model));
+}
+
+export const chatModelsUsed = (uses: readonly ChatModelUse[]): ModelUsed[] => gathered(uses);
+
+export function workerModelsUsed(uses: readonly ChatModelUse[], agent: string | null): ModelUsed[] {
+  if (agent === null) return [];
+  const under = underOf(agent, uses.map((one) => ({ id: one.worker, parent: one.parent })));
+  return gathered(uses.filter((one) => one.worker !== null && under.has(one.worker)));
+}
+
+export const usageWords = (tokens: number, micros: number): string => (micros > 0 ? `${tokenWords(tokens)} · ${dollarsWords(micros)}` : tokenWords(tokens));
+
+export function modelProviders(uses: readonly ChatModelUse[]): Map<string, string> {
+  const providers = new Map<string, string>();
+  for (const { model, provider } of gathered(uses)) if (provider !== null && !providers.has(model)) providers.set(model, provider);
+  return providers;
+}
+
+export function modelNames(messages: readonly ChatMessage[]): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const message of messages) if (message.role === 'user' && message.model !== null) names.set(message.model.id, message.model.name);
+  return names;
 }
 
 export function tokenWords(tokens: number): string {

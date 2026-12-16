@@ -2,6 +2,7 @@ import { type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { Link } from 'expo-router';
 import { contextMenuProps, type ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
+import { lightHaptic } from '../lib/haptic.js';
 import { pathOfHash } from '../lib/location.js';
 import { useHover } from './ui/hover.js';
 
@@ -23,7 +24,12 @@ type LinkPressProps = PressableProps & { onClick?: PressableProps['onPress'] };
 
 function holdProps(open: ((point: ContextMenuPoint) => void) | undefined): Pick<PressableProps, 'onLongPress'> {
   if (Platform.OS === 'web' || open === undefined) return {};
-  return { onLongPress: (event) => { open({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY }); } };
+  return {
+    onLongPress: (event) => {
+      lightHaptic();
+      open({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
+    },
+  };
 }
 
 function LinkPress({ onClick, onPress, ...props }: LinkPressProps): ReactNode {

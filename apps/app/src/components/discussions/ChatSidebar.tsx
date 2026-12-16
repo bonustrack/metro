@@ -5,8 +5,10 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import type { ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { personName, type Chat, type ChatPerson, type ChatSpend } from '@metro-labs/client/api/chats';
+import { personName, type Chat, type ChatModelUse, type ChatPerson, type ChatSpend } from '@metro-labs/client/api/chats';
 import { dollarsWords } from '@metro-labs/client/api/gateway-usage';
+import { PROVIDERS } from '@metro-labs/client/api/model';
+import { modelSite } from '@metro-labs/client/api/providers';
 import { routeHash } from '@metro-labs/client/route';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { PointMenu, type MenuItem } from '../Dropdown.js';
@@ -22,12 +24,13 @@ import { ActivityDot, ElapsedWords, EndedMark } from './ActivityDot.js';
 import { Ago } from './Ago.js';
 import type { AgentFace } from './ChatMessages.js';
 import { arrowShown, SectionChevron } from './ChatSectionHead.js';
+import { ModelLogo } from './ModelLogo.js';
 import { stopLabel, useStopsAll, type WorkerStop } from './WorkerView.js';
 import { useWorkerAt, type WorkerAt } from './WorkerPath.js';
 import { toggleChatSection, useCollapsedSections, type ChatSection } from '../../lib/chat-sections.js';
-import { shownWorkers, tokenWords, workerSpend, type ChatWorker } from '../../lib/chat-workers.js';
+import { chatModelsUsed, shownWorkers, tokenWords, usageWords, workerModelsUsed, workerSpend, type ChatWorker, type ModelUsed } from '../../lib/chat-workers.js';
 import { chatSidebarWidth } from '../../lib/pane-width.js';
-import { SHRINK, webOnly } from '../../lib/style.js';
+import { NO_SHRINK, SHRINK, webOnly } from '../../lib/style.js';
 
 const PINNED = webOnly({ position: 'sticky', top: CHAT_TOP_BAR, height: `calc(100vh - ${String(CHAT_TOP_BAR)}px)`, zIndex: 2 });
 const SCROLL = webOnly({ overflowY: 'auto', minHeight: 0 });
@@ -164,6 +167,24 @@ function Workers({ chat, workers, current, stop }: { chat: string; workers: Chat
   );
 }
 
+function ModelRow({ used, name }: { used: ModelUsed; name: string }): ReactNode {
+  const known = PROVIDERS.find((one) => one.id === used.provider);
+  const provider = known?.label ?? used.provider;
+  const words = used.tokens > 0 || used.micros > 0 ? usageWords(used.tokens, used.micros) : null;
+  return (
+    <Row align="center" justify="spaceBetween" gap={12} height={USAGE_ROW} accessible accessibilityLabel={[provider === null ? name : `${name}, through ${provider}`, ...(words === null ? [] : [words])].join(', ')}>
+      <Row align="center" gap={8} style={SHRINK}>
+        <ModelLogo site={modelSite(used.model, known?.id)} name={name} />
+        <Text size="sm" numberOfLines={1} style={SHRINK}>
+          {name}
+          {provider === null ? null : <Text size="sm" color="secondary">{` ${provider}`}</Text>}
+        </Text>
+      </Row>
+      {words === null ? null : <Text size="sm" style={NO_SHRINK}>{words}</Text>}
+    </Row>
+  );
+}
+
 function UsageRow({ label, words, spoken }: { label: string; words: string; spoken: string }): ReactNode {
   return (
     <Row align="center" justify="spaceBetween" height={USAGE_ROW}>
@@ -173,14 +194,33 @@ function UsageRow({ label, words, spoken }: { label: string; words: string; spok
   );
 }
 
-function useUsage(tokens: number | null, spend: ChatSpend | null): { shown: number | null; spent: number | null } {
+function ModelUsage({ used, names }: { used: readonly ModelUsed[]; names: ReadonlyMap<string, string> }): ReactNode {
+  const total = usageWords(used.reduce((sum, one) => sum + one.tokens, 0), used.reduce((sum, one) => sum + one.micros, 0));
+  return (
+    <Section id="usage" icon="gauge" label="Usage">
+      <Column>
+        {used.map((one) => <ModelRow key={`${one.provider ?? ''}/${one.model}`} used={one} name={names.get(one.model) ?? one.model} />)}
+        {used.length > 1 ? <UsageRow label="Total" words={total} spoken={`${total} in total`} /> : null}
+      </Column>
+    </Section>
+  );
+}
+
+interface UsageProps {
+  tokens: number | null;
+  spend: ChatSpend | null;
+  models: readonly ChatModelUse[];
+  names: ReadonlyMap<string, string>;
+}
+
+function usePlainUsage(tokens: number | null, spend: ChatSpend | null): { shown: number | null; spent: number | null } {
   const at = useWorkerAt();
   if (at.path.length === 0) return { shown: tokens, spent: spend?.micros ?? null };
   return { shown: at.tokens, spent: workerSpend(spend, at.current?.agent ?? null) };
 }
 
-function Usage({ tokens, spend }: { tokens: number | null; spend: ChatSpend | null }): ReactNode {
-  const { shown, spent } = useUsage(tokens, spend);
+function PlainUsage({ tokens, spend }: Pick<UsageProps, 'tokens' | 'spend'>): ReactNode {
+  const { shown, spent } = usePlainUsage(tokens, spend);
   if (shown === null && spent === null) return null;
   return (
     <Section id="usage" icon="gauge" label="Usage">
@@ -192,6 +232,12 @@ function Usage({ tokens, spend }: { tokens: number | null; spend: ChatSpend | nu
   );
 }
 
+function Usage({ tokens, spend, models, names }: UsageProps): ReactNode {
+  const at = useWorkerAt();
+  const used = at.path.length === 0 ? chatModelsUsed(models) : workerModelsUsed(models, at.current?.agent ?? null);
+  return used.length > 0 ? <ModelUsage used={used} names={names} /> : <PlainUsage tokens={tokens} spend={spend} />;
+}
+
 export interface SidebarProps {
   chat: Chat;
   people: ChatPerson[];
@@ -201,14 +247,16 @@ export interface SidebarProps {
   stop: WorkerStop | null;
   tokens: number | null;
   spend: ChatSpend | null;
+  models: readonly ChatModelUse[];
+  names: ReadonlyMap<string, string>;
 }
 
-export function SidebarBody({ chat, people, agent, workers, current, stop, tokens, spend }: SidebarProps): ReactNode {
+export function SidebarBody({ chat, people, agent, workers, current, stop, tokens, spend, models, names }: SidebarProps): ReactNode {
   return (
     <Column gap={28} padding={{ x: PANE_GUTTER, y: 24 }}>
       <Members chat={chat} people={people} agent={agent} />
       <Workers chat={chat.id} workers={workers} current={current} stop={stop} />
-      <Usage tokens={tokens} spend={spend} />
+      <Usage tokens={tokens} spend={spend} models={models} names={names} />
     </Column>
   );
 }

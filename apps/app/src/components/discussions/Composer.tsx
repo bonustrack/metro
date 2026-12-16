@@ -14,7 +14,9 @@ import { CHAT_LINE, CHAT_WIDTH, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { AttachButton, PickedChips } from './ComposerFiles.js';
 import { JumpToLatest } from './JumpToLatest.js';
 import type { SkillSource } from '@metro-labs/client/api/chat-skills';
-import { SkillMenuAnchor, useSkillMenu, type SkillMenu } from './ComposerSkills.js';
+import { MentionMenuView, useComposerMenus, type FieldMenu } from './ComposerMentions.js';
+import { SkillMenuAnchor } from './ComposerSkills.js';
+import type { MentionChoice } from '../../lib/mention-menu.js';
 import { addPicked, type PickedFile } from '../../lib/chat-files.js';
 import { composerAction } from '../../lib/chat-order.js';
 import { sendDraft, type Draft } from '../../lib/chat-outbox.js';
@@ -61,6 +63,7 @@ interface ComposerProps {
   history?: readonly string[];
   draft?: { read: () => string; keep: (text: string) => void };
   skillsOf?: SkillSource | null;
+  mentionsOf?: readonly MentionChoice[] | null;
 }
 
 const plainEnter = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean => {
@@ -134,7 +137,7 @@ interface FieldProps {
   history: readonly string[];
   onEnter: () => void;
   input: RefObject<TextInput | null>;
-  menu: SkillMenu;
+  menu: FieldMenu;
 }
 
 function Field({ rows, text, setText, placeholder, autoFocus, history, onEnter, input, menu }: FieldProps): ReactNode {
@@ -351,10 +354,11 @@ export function Composer(props: ComposerProps): ReactNode {
   const buttons = attachOf(props, sending.busy, picked.pick);
   const input = useRef<TextInput | null>(null);
   useFocusHandover(input);
-  const menu = useSkillMenu(props.skillsOf ?? null, text, setText, input);
+  const { skills, mentions, field: menu } = useComposerMenus(props, text, setText, input);
   return (
     <Frame docked={docked}>
-      <SkillMenuAnchor menu={menu}>
+      <SkillMenuAnchor menu={skills}>
+        <MentionMenuView menu={mentions} />
         <Box
           notes={<Notes blocked={props.blocked} refused={picked.refused} failed={sending.failed} />}
           under={<Under buttons={buttons} aside={props.aside} footer={props.footer} />}

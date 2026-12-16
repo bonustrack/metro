@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { chatSpend, modelWindowsOf, recordModelCalls, saveModelWindows, type NewModelCall } from '@metro-labs/connectors/db/model-calls';
+import { chatModels, chatSpend, modelWindowsOf, recordModelCalls, saveModelWindows, type NewModelCall } from '@metro-labs/connectors/db/model-calls';
 import { modelCalls } from '../src/db/schema.ts';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, addRemoteAgent, PGLITE_START_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -81,6 +81,29 @@ describe('model calls', () => {
       { worker: 'w2', parent: 'w1', micros: 700 },
     ]);
     expect(await chatSpend(held.db, TEST_OWNER, BOX, 'chat0000009')).toEqual([]);
+  });
+
+  test('the models a chat used are the ones that answered, per thread and worker, with the provider, the tokens and the cost, most used first', async () => {
+    const chat = 'chat0000003';
+    const gpt = { provider: 'codex', model: 'gpt-6.3-astra', costMicros: null };
+    await recordModelCalls(held.db, [
+      call({ chat }),
+      call({ chat }),
+      call({ chat, ...gpt }),
+      call({ chat, worker: 'w1', lane: 'workers', ...gpt }),
+      call({ chat, worker: 'w2', parent: 'w1', lane: 'workers', provider: 'openrouter', model: 'z-ai/glm-5.3' }),
+      call({ chat, worker: 'w1', lane: 'workers', provider: 'routeway', model: 'never-answered', outcome: 'provider_error', status: 503 }),
+      call({ chat: 'chat0000002', model: 'another-chat' }),
+      call({ chat, owner: TEST_STRANGER, model: 'another-organization' }),
+      call({ chat, agent: REMOTE, origin: 'key', token: 'tok00000001', kind: 'external', model: 'another-agent' }),
+    ]);
+    expect(await chatModels(held.db, TEST_OWNER, BOX, chat)).toEqual([
+      { worker: null, parent: null, provider: 'anthropic', model: 'claude-sonnet-5-5', calls: 2, tokens: 113_670, micros: 8_642 },
+      { worker: null, parent: null, provider: 'codex', model: 'gpt-6.3-astra', calls: 1, tokens: 56_835, micros: 0 },
+      { worker: 'w1', parent: null, provider: 'codex', model: 'gpt-6.3-astra', calls: 1, tokens: 56_835, micros: 0 },
+      { worker: 'w2', parent: 'w1', provider: 'openrouter', model: 'z-ai/glm-5.3', calls: 1, tokens: 56_835, micros: 4_321 },
+    ]);
+    expect(await chatModels(held.db, TEST_OWNER, BOX, 'chat0000009')).toEqual([]);
   });
 
   test('the database refuses a key call without its key, a box call with one, and an unknown lane', async () => {

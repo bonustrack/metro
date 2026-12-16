@@ -1,4 +1,4 @@
-import { memo, type ReactElement, type ReactNode } from 'react';
+import { memo, type ReactElement, type ReactNode, useContext } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -12,11 +12,14 @@ import { CopyMark } from '../CopyMark.js';
 import { MarkdownBlock } from '../MarkdownBlock.js';
 import { LiveMark } from './ActivityDot.js';
 import { EventLine } from './EventLine.js';
+import { ModelSwitchLine, type ModelProviders } from './ModelSwitchLine.js';
 import { MessageFiles } from './ChatFiles.js';
-import { PartView, type Answer } from './ChatParts.js';
+import { ReplyParts, type Answer } from './ChatParts.js';
 import { MessageMenu } from './MessageMenu.js';
 import { isOutgoing } from '../../lib/chat-outbox.js';
 import { answeredIds, dayBreaks, modelSwitches } from '../../lib/chat-order.js';
+import { mentionMarkdown } from '../../lib/mention-menu.js';
+import { MentionPeopleContext } from '../../lib/mention-people.js';
 import { dayWords, errorWords, eventWords, personOf, replyText, timeOf, tookWords } from '../../lib/chat-words.js';
 import { useHover } from '../ui/hover.js';
 import { AVATAR_SIZE, MESSAGE_LINE } from '../ui/sizes.js';
@@ -50,10 +53,13 @@ interface UserMessageProps {
   answered: boolean;
 }
 
-function MessageText({ text, codeBackground }: { text: string | null; codeBackground?: string }): ReactNode {
+function MessageText({ message, codeBackground }: { message: ChatMessage; codeBackground?: string }): ReactNode {
   const palette = useKitPalette();
+  const people = useContext(MentionPeopleContext);
+  const { text } = message;
   if (text === null) return <Text size="lg" color="secondary">This message could not be read.</Text>;
-  return text.trim() === '' ? null : <MarkdownBlock text={text} size={FONT_SIZE.lg} lineHeight={MESSAGE_LINE} color={palette.link} linkImages codeBackground={codeBackground} />;
+  if (text.trim() === '') return null;
+  return <MarkdownBlock text={mentionMarkdown(text, message.mentions ?? people)} size={FONT_SIZE.lg} lineHeight={MESSAGE_LINE} color={palette.link} linkImages codeBackground={codeBackground} />;
 }
 
 function OwnMessage({ message, answered }: Omit<UserMessageProps, 'author'>): ReactNode {
@@ -64,7 +70,7 @@ function OwnMessage({ message, answered }: Omit<UserMessageProps, 'author'>): Re
       <Column radius="lg" gap={8} padding={{ x: 16, y: 10 }} background={palette.border} style={sending ? styles.sending : undefined}>
         <Column gap={2}>
           <Text size="3xs" color="secondary">{sending ? 'Sending' : timeOf(message.at)}</Text>
-          <MessageText text={message.text} codeBackground={palette.bg} />
+          <MessageText message={message} codeBackground={palette.bg} />
         </Column>
         <MessageFiles message={message.id} files={message.files} settled={answered} />
       </Column>
@@ -83,7 +89,7 @@ function UserMessage({ message, author, answered }: UserMessageProps): ReactNode
             <Text size="sm" fontWeight="semibold" numberOfLines={1}>{personName(author)}</Text>
             <Text size="3xs" color="secondary">{sending ? 'Sending' : timeOf(message.at)}</Text>
           </Row>
-          <MessageText text={message.text} />
+          <MessageText message={message} />
           <MessageFiles message={message.id} files={message.files} settled={answered} />
         </Column>
       </Row>
@@ -129,6 +135,7 @@ interface ReplyProps {
   face?: ReactNode;
   label?: string;
   onAnswer: Answer;
+  openRuns?: boolean;
 }
 
 export const CARD_LEAD = 6;
@@ -149,7 +156,7 @@ function ReplyHead({ agent, at, label }: Pick<ReplyProps, 'agent' | 'at' | 'labe
   );
 }
 
-export function AgentReply({ agent, at, since = null, parts, live, settled, state, error, note, footer, face, label, onAnswer }: ReplyProps): ReactNode {
+export function AgentReply({ agent, at, since = null, parts, live, settled, state, error, note, footer, face, label, onAnswer, openRuns }: ReplyProps): ReactNode {
   const [hovered, hover] = useHover();
   return (
     <View style={footer === undefined ? undefined : styles.footerZone} onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
@@ -158,9 +165,7 @@ export function AgentReply({ agent, at, since = null, parts, live, settled, stat
         <Column weight={1} minWidth={0} gap={2}>
           <ReplyHead agent={agent} at={at} label={label} />
           <Column gap={PARTS_GAP} padding={{ top: leadsWithCard(parts) ? CARD_LEAD : 0 }}>
-            {parts.map((part, index) => (
-              <PartView key={`${part.type}-${String(index)}`} part={part} live={live} settled={settled} onAnswer={onAnswer} />
-            ))}
+            <ReplyParts parts={parts} live={live} settled={settled} onAnswer={onAnswer} openRuns={openRuns} />
             {live ? <LiveMark since={since} /> : null}
             <ReplyEnd state={settled ? state : null} error={error} />
             {note}
@@ -197,6 +202,7 @@ interface ThreadProps {
   live: ReactElement | null;
   liveAfter: string | null;
   onAnswer: Answer;
+  providers: ModelProviders;
 }
 
 function DayLine({ at }: { at: number }): ReactNode {
@@ -212,7 +218,7 @@ function DayLine({ at }: { at: number }): ReactNode {
 
 const placedAfter = (messages: readonly ChatMessage[], liveAfter: string | null): string | null => (liveAfter !== null && messages.some((m) => m.id === liveAfter) ? liveAfter : null);
 
-export function threadRows({ messages, keyOf, people, me, agent, live, liveAfter, onAnswer }: ThreadProps): ReactElement[] {
+export function threadRows({ messages, keyOf, people, me, agent, live, liveAfter, onAnswer, providers }: ThreadProps): ReactElement[] {
   const answered = answeredIds(messages);
   const breaks = dayBreaks(messages);
   const switches = modelSwitches(messages);
@@ -222,7 +228,7 @@ export function threadRows({ messages, keyOf, people, me, agent, live, liveAfter
     const key = keyOf(message.id);
     if (breaks.has(message.id)) rows.push(<DayLine key={`day:${key}`} at={message.at} />);
     const model = switches.get(message.id);
-    if (model !== undefined) rows.push(<EventLine key={`model:${key}`} words={`Model switched to ${model}.`} />);
+    if (model !== undefined) rows.push(<ModelSwitchLine key={`model:${key}`} from={model.from} to={model.to} providers={providers} />);
     rows.push(<MessageRow key={key} message={message} people={people} me={me} agent={agent} answered={answered.has(message.id)} onAnswer={onAnswer} />);
     if (live !== null && message.id === after) rows.push(live);
   }

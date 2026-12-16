@@ -1,4 +1,5 @@
 import type { ChatSender } from '@metro-labs/core/chat';
+import type { ChatAside } from '@metro-labs/core/chat-mentions';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { MissingFile, TurnFile } from './chat-files.js';
 
@@ -35,14 +36,18 @@ const fileLine = (file: TurnFile): string => `[file: ${described(file)} at ${att
 
 const missingLine = (file: MissingFile): string => `[file not received: ${described(file)}]`;
 
+function tagged(from: { name: string; email: string | null }, mark: string, body: string): string {
+  const email = from.email === null ? '' : ` email="${attr(from.email)}"`;
+  return `<chat-message from="${attr(from.name)}"${email}${mark} verified="true">\n${body}\n</chat-message>`;
+}
+
 export function chatMessageText(from: ChatSender | null, text: string, files: readonly TurnFile[] = [], missing: readonly MissingFile[] = []): string {
   const lines = [...files.map(fileLine), ...missing.map(missingLine)];
   const body = [...(text.trim() === '' && lines.length > 0 ? [] : [unwrapped(text)]), ...lines].join('\n');
-  if (from === null) return body;
-  const email = from.email === null ? '' : ` email="${attr(from.email)}"`;
-  const role = from.admin === true ? ' role="admin"' : '';
-  return `<chat-message from="${attr(from.name)}"${email}${role} verified="true">\n${body}\n</chat-message>`;
+  return from === null ? body : tagged(from, from.admin === true ? ' role="admin"' : '', body);
 }
+
+export const asideText = (aside: ChatAside): string => tagged(aside, ' aside="true"', unwrapped(aside.text));
 
 export interface ChannelEvent {
   content: string;

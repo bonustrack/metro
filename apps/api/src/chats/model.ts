@@ -1,11 +1,12 @@
 import { chatEventOf, chatFilesOf, chatReplyOf, chatSentModelOf, type ChatEvent, type ChatFile, type ChatReply, type SentModel } from '@metro-labs/core/chat';
+import { chatMentionsOf, type ChatMention } from '@metro-labs/core/chat-mentions';
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { signChatTicket, textDigest, type ChatSigner } from '@metro-labs/http/chat-ticket';
 import type { Session } from '@metro-labs/http/user-token';
 import { openSecret, sealSecret } from '@metro-labs/connectors/secrets';
-import type { ChatRow, ChatShared, MessageRow } from '../db/chats.js';
+import type { ChatRow, ChatShared, MessageRow, Person } from '../db/chats.js';
 
 export type ChatActivity = 'working' | 'unread' | null;
 
@@ -26,7 +27,7 @@ export interface ChatView {
 export interface MessageView {
   id: string;
   seq: number;
-  role: MessageRow['role'];
+  role: Exclude<MessageRow['role'], 'aside'>;
   author: string | null;
   replyTo: string | null;
   answeredBy: string | null;
@@ -34,6 +35,8 @@ export interface MessageView {
   text: string | null;
   files: ChatFile[];
   model?: SentModel | null;
+  mentions?: ChatMention[];
+  aside?: true;
   reply: ChatReply | null;
   event?: ChatEvent | null;
 }
@@ -50,6 +53,8 @@ export function chatKeysOf(seal: Buffer | null, signer: ChatSigner | null): Chat
   if (signer === null) throw notSetUp('METRO_AUTH_SIGNING_KEY');
   return { seal, signer };
 }
+
+export const senderOf = (person: Person | undefined): { name: string; email: string | null } => ({ name: person?.name ?? person?.email ?? 'A member', email: person?.email ?? null });
 
 export const canSee = (chat: ChatRow, user: string, members: readonly string[]): boolean =>
   chat.createdBy === user || chat.shared === 'organization' || members.includes(user);
@@ -86,17 +91,18 @@ function openBody(keys: ChatKeys, owner: string, row: MessageRow): unknown {
 
 const UNREADABLE: ChatReply = { parts: [], state: 'error', error: 'This reply could not be read.' };
 
-function userBody(body: unknown): Pick<MessageView, 'text' | 'files' | 'model'> {
-  if (!isRecord(body)) return { text: null, files: [], model: null };
-  return { text: typeof body.text === 'string' ? body.text : null, files: chatFilesOf(body.files) ?? [], model: chatSentModelOf(body.model) };
+function userBody(body: unknown): Pick<MessageView, 'text' | 'files' | 'model' | 'mentions'> {
+  if (!isRecord(body)) return { text: null, files: [], model: null, mentions: [] };
+  return { text: typeof body.text === 'string' ? body.text : null, files: chatFilesOf(body.files) ?? [], model: chatSentModelOf(body.model), mentions: chatMentionsOf(body.mentions) };
 }
 
 export function messageView(keys: ChatKeys, owner: string, row: MessageRow): MessageView {
   const body = openBody(keys, owner, row);
-  const base = { id: row.id, seq: row.seq, role: row.role, author: row.author, replyTo: row.replyTo, answeredBy: row.role === 'user' ? row.answeredBy : null, at: row.at };
-  if (row.role === 'user') return { ...base, ...userBody(body), reply: null };
-  if (row.role === 'event') return { ...base, text: null, files: [], reply: null, event: chatEventOf(body) };
-  return { ...base, text: null, files: [], reply: chatReplyOf(body) ?? UNREADABLE };
+  const base = { id: row.id, seq: row.seq, author: row.author, replyTo: row.replyTo, answeredBy: null, at: row.at };
+  if (row.role === 'aside') return { ...base, role: 'user', answeredBy: row.id, ...userBody(body), aside: true, reply: null };
+  if (row.role === 'user') return { ...base, role: row.role, answeredBy: row.answeredBy, ...userBody(body), reply: null };
+  if (row.role === 'event') return { ...base, role: row.role, text: null, files: [], reply: null, event: chatEventOf(body) };
+  return { ...base, role: row.role, text: null, files: [], reply: chatReplyOf(body) ?? UNREADABLE };
 }
 
 export function chatView(keys: ChatKeys, row: ChatRow, session: Session, members: readonly string[], pinned: boolean, activity: ChatActivity): ChatView {
@@ -140,5 +146,5 @@ const claimsOf = (ctx: TicketContext) => ({
 export const viewTicket = (keys: ChatKeys, ctx: TicketContext, now: number): string =>
   signChatTicket(keys.signer, { ...claimsOf(ctx), act: 'view', message: null, digest: null, files: [] }, now);
 
-export const sendTicket = (keys: ChatKeys, ctx: TicketContext, message: string, input: { text: string; files: ChatFile[] }, now: number): string =>
-  signChatTicket(keys.signer, { ...claimsOf(ctx), act: 'send', message, digest: textDigest(input.text), files: input.files }, now);
+export const sendTicket = (keys: ChatKeys, ctx: TicketContext, message: string, input: { text: string; files: ChatFile[] }, now: number, context: string | null = null): string =>
+  signChatTicket(keys.signer, { ...claimsOf(ctx), act: 'send', message, digest: textDigest(input.text), files: input.files, context: context === null ? null : textDigest(context) }, now);

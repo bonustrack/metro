@@ -1,4 +1,5 @@
 import { CHAT_QUEUE_MAX, type ChatEffort, type ChatModel, type ChatSender } from '@metro-labs/core/chat';
+import type { ChatAside } from '@metro-labs/core/chat-mentions';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { MissingFile, TurnFile } from './files.js';
 
@@ -10,17 +11,19 @@ export interface TurnInput {
   from: ChatSender;
   files?: TurnFile[];
   missing?: MissingFile[];
+  asides?: ChatAside[];
   effort?: ChatEffort | null;
   model?: ChatModel | null;
 }
 
 const FULL = `The agent already has ${String(CHAT_QUEUE_MAX)} messages waiting in this chat. Wait for its reply, or stop it.`;
 
-const messageOf = ({ prompt, from, files = [], missing = [] }: TurnInput): Record<string, unknown> => ({
+const messageOf = ({ prompt, from, files = [], missing = [], asides = [] }: TurnInput): Record<string, unknown> => ({
   prompt,
   from,
   ...(files.length === 0 ? {} : { files }),
   ...(missing.length === 0 ? {} : { missing }),
+  ...(asides.length === 0 ? {} : { asides }),
 });
 
 const choiceOf = ({ effort, model }: TurnInput): Record<string, unknown> => ({

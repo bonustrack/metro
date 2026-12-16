@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { CHAT_QUEUE_MAX } from '@metro-labs/core/chat';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import type { Database } from './client.js';
@@ -9,6 +9,7 @@ const CHAT_MESSAGES_MAX = 500;
 const PAGE_BYTES_MAX = 4 * 1024 * 1024;
 export const CHATS_PER_PERSON_MAX = 5_000;
 export const CHAT_MEMBERS_MAX = 50;
+const ORGANIZATION_PEOPLE_MAX = 2_000;
 const SEQ_TRIES = 4;
 export const WAITING_MAX = CHAT_QUEUE_MAX + 1;
 
@@ -49,6 +50,7 @@ interface ChatAgent {
   id: string;
   host: string | null;
   kind: string;
+  name: string | null;
 }
 
 const chatColumns = {
@@ -64,7 +66,7 @@ const chatColumns = {
 };
 
 export async function chatAgentOf(db: Database, owner: string, agent: string): Promise<ChatAgent | null> {
-  const rows = await db.select({ id: agents.id, host: agents.host, kind: agents.kind }).from(agents).where(and(eq(agents.id, agent), eq(agents.owner, owner))).limit(1);
+  const rows = await db.select({ id: agents.id, host: agents.host, kind: agents.kind, name: agents.name }).from(agents).where(and(eq(agents.id, agent), eq(agents.owner, owner))).limit(1);
   return rows[0] ?? null;
 }
 
@@ -212,6 +214,11 @@ export async function replyOf(db: Database, chat: string, message: string): Prom
   return rows[0] ?? null;
 }
 
+export async function asidesBefore(db: Database, chat: string, seq: number, max: number): Promise<MessageRow[]> {
+  const asked = sql`coalesce((select max("m"."seq") from "chat_messages" as "m" where "m"."chat" = ${chat} and "m"."role" = 'user' and "m"."seq" < ${seq}), 0)`;
+  return db.select(messageColumns).from(chatMessages).where(and(eq(chatMessages.chat, chat), eq(chatMessages.role, 'aside'), lt(chatMessages.seq, seq), gt(chatMessages.seq, asked))).orderBy(desc(chatMessages.seq)).limit(max);
+}
+
 export async function userMessagesAmong(db: Database, chat: string, ids: readonly string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
   const rows = await db.select({ id: chatMessages.id }).from(chatMessages).where(and(eq(chatMessages.chat, chat), eq(chatMessages.role, 'user'), inArray(chatMessages.id, [...ids])));
@@ -342,6 +349,16 @@ export async function markSeen(db: Database, chat: string, user: string, seq: nu
 export async function peopleOf(db: Database, ids: readonly string[]): Promise<Person[]> {
   if (ids.length === 0) return [];
   return db.select({ id: users.id, name: users.name, email: users.email, picture: sql<string | null>`coalesce(${users.avatar}, ${users.picture})` }).from(users).where(inArray(users.id, [...new Set(ids)])).orderBy(asc(users.id));
+}
+
+export async function organizationPeople(db: Database, owner: string): Promise<Person[]> {
+  return db
+    .select({ id: users.id, name: users.name, email: users.email, picture: sql<string | null>`coalesce(${users.avatar}, ${users.picture})` })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(eq(memberships.organization, owner))
+    .orderBy(asc(users.id))
+    .limit(ORGANIZATION_PEOPLE_MAX);
 }
 
 export async function adminsAmong(db: Database, owner: string, ids: readonly string[]): Promise<Set<string>> {

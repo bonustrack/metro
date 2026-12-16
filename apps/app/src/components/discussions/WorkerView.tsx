@@ -76,7 +76,7 @@ function WorkerReply({ worker }: { worker: ChatWorker }): ReactNode {
   const face: AgentFace = { name: worker.title, seed: worker.id, avatar: null };
   return (
     <AgentReply agent={face} face={<WorkerFace />} label={label} since={worker.since} parts={[...steps, ...reportParts(worker, steps)]} live={working} settled={!working} state={null} error={null}
-      note={stepsNote(worker, read, steps)} onAnswer={noAnswer} />
+      note={stepsNote(worker, read, steps)} onAnswer={noAnswer} openRuns />
   );
 }
 

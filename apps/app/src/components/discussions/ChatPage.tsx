@@ -35,10 +35,12 @@ import { modelFor, useChatModelChoice } from '../../lib/chat-choice.js';
 import { useChatEffort } from '../../lib/chat-effort.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
 import { useStable } from '../../lib/use-stable.js';
-import { chatTokens, latestWorkerParts } from '../../lib/chat-workers.js';
+import { chatTokens, latestWorkerParts, modelNames, modelProviders } from '../../lib/chat-workers.js';
 import { dockState, replyGoing, type LiveTurn } from '../../lib/chat-turn.js';
+import { mentionChoices, type MentionChoice } from '../../lib/mention-menu.js';
+import { MentionPeopleContext } from '../../lib/mention-people.js';
 import { go } from '../../lib/nav.js';
-import { queryError, useServersQuery } from '../../lib/queries.js';
+import { queryError, useOrganizationQuery, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { WEB } from '../../lib/style.js';
 import { useIsNarrow } from '../../lib/media.js';
@@ -52,10 +54,11 @@ interface DockProps {
   agent: AgentFace;
   talk: Conversation;
   gate: ChatGate;
+  people: readonly MentionChoice[];
   onSend: (text: string, files: PickedFile[], model: SentModel | null) => Promise<void>;
 }
 
-function Dock({ chat, agentId, agent, talk, gate, onSend }: DockProps): ReactNode {
+function Dock({ chat, agentId, agent, talk, gate, people, onSend }: DockProps): ReactNode {
   const me = activeAccount()?.user.id ?? null;
   const { reply, watched, queue, status } = talk;
   const { waiting, stoppable } = dockState(reply.live, watched, queue);
@@ -74,6 +77,7 @@ function Dock({ chat, agentId, agent, talk, gate, onSend }: DockProps): ReactNod
       history={ownTexts(talk.shown.messages, me)}
       draft={{ read: () => draftOf(me, chat), keep: (text) => { keepDraft(me, chat, text); } }}
       skillsOf={skillsSourceOf(agentId, gate)}
+      mentionsOf={people}
       onSend={(text, files) => onSend(text, files, sentWith)}
       onStop={stoppable ? reply.stop : undefined}
       stopping={reply.stopping}
@@ -105,7 +109,7 @@ interface Answers {
 function feedRows(page: Page, talk: Conversation, agent: AgentFace, answers: Answers): ReactElement[] {
   const { shown, watched, post } = talk;
   const live = watched ? <LiveReplyRow key="live" agent={agent} talk={talk} people={page.people} onAnswer={answers.reply} /> : null;
-  const rows = threadRows({ messages: shown.messages, keyOf: shown.keyOf, people: page.people, me: activeAccount()?.user.id ?? null, agent, live, liveAfter: talk.liveAfter, onAnswer: answers.reply });
+  const rows = threadRows({ messages: shown.messages, keyOf: shown.keyOf, people: page.people, me: activeAccount()?.user.id ?? null, agent, live, liveAfter: talk.liveAfter, onAnswer: answers.reply, providers: modelProviders(page.models) });
   return post === null ? rows : [...rows, <LivePostRow key="post" agent={agent} post={post} onAnswer={answers.post} />];
 }
 
@@ -165,7 +169,17 @@ function ChatLayout({ narrow, sideOpen, top, main, rows, dock, sidebar }: Layout
   );
 }
 
-function ChatContexts({ page, talk, children }: { page: Page; talk: Conversation; children: ReactNode }): ReactNode {
+function useMentionPeople(page: Page, server: Server | undefined, agent: AgentFace): MentionChoice[] {
+  const { data } = useOrganizationQuery();
+  const { chat, people } = page;
+  const name = server?.name ?? null;
+  return useMemo(() => {
+    const organization = data === undefined ? null : data.members.map((member) => ({ id: member.userId, name: member.name, email: member.email, picture: member.picture }));
+    return mentionChoices({ chat, people, organization, agent: { name, seed: agent.seed, avatar: agent.avatar }, me: activeAccount()?.user.id ?? null });
+  }, [chat, people, data, name, agent]);
+}
+
+function ChatContexts({ page, talk, mentions, children }: { page: Page; talk: Conversation; mentions: readonly MentionChoice[]; children: ReactNode }): ReactNode {
   const { host } = talk;
   const { id, agent } = page.chat;
   const decide = useStable(talk.actions.decide);
@@ -177,7 +191,9 @@ function ChatContexts({ page, talk, children }: { page: Page; talk: Conversation
   return (
     <ChatBoxContext.Provider value={box}>
       <ChatFileContext.Provider value={files}>
-        <WorkerStatesContext.Provider value={states}>{children}</WorkerStatesContext.Provider>
+        <WorkerStatesContext.Provider value={states}>
+          <MentionPeopleContext.Provider value={mentions}>{children}</MentionPeopleContext.Provider>
+        </WorkerStatesContext.Provider>
       </ChatFileContext.Provider>
     </ChatBoxContext.Provider>
   );
@@ -188,6 +204,7 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   const talk = useConversation(page, server);
   const { status, reply, watched, actions, workers, shown } = talk;
   const agent = useMemo(() => faceOf(server, chat.agent), [server, chat.agent]);
+  const mentions = useMentionPeople(page, server, agent);
   const answers = { reply: useStable(actions.answer), post: useStable(actions.answerPost) };
   const narrow = useIsNarrow();
   const [sideOpen, toggleSide] = useSideOpen(narrow, worker ?? '');
@@ -195,10 +212,10 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   const top = <TopBar chat={chat} agent={agent} worker={worker !== undefined} sideOpen={sideOpen} onSide={toggleSide} />;
   const main = worker === undefined ? null : <WorkerBody chat={chat.id} live={watched ? reply.live : null} agent={agent} />;
   const rows = worker === undefined ? feedRows(page, talk, agent, answers) : null;
-  const dock = worker === undefined ? <Dock chat={chat.id} agentId={chat.agent} agent={agent} talk={talk} gate={chatGate(server, status)} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={workerStop(talk)} />;
-  const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, stop: workerStop(talk), tokens: chatTokens(page.messages, workers), spend: page.spend };
+  const dock = worker === undefined ? <Dock chat={chat.id} agentId={chat.agent} agent={agent} talk={talk} gate={chatGate(server, status)} people={mentions} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={workerStop(talk)} />;
+  const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, stop: workerStop(talk), tokens: chatTokens(page.messages, workers), spend: page.spend, models: page.models, names: modelNames(page.messages) };
   return (
-    <ChatContexts page={page} talk={talk}>
+    <ChatContexts page={page} talk={talk} mentions={mentions}>
       <WorkerScope workers={workers} worker={worker}>
         <ChatLayout narrow={narrow} sideOpen={sideOpen} top={top} main={main} rows={rows} dock={dock} sidebar={sidebar} />
       </WorkerScope>

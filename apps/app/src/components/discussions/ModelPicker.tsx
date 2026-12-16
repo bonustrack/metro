@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { chatSentModelOf, type SentModel } from '@metro-labs/core/chat';
-import type { ModelSettings } from '@metro-labs/client/api/model';
+import type { ModelSettings, Provider } from '@metro-labs/client/api/model';
 import { modelSite } from '@metro-labs/client/api/providers';
 import { View } from 'react-native';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -9,7 +9,8 @@ import { Dropdown, type MenuSide } from '../Dropdown.js';
 import { Icon } from '../Icon.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { ModelMenu, type ChoiceFacts } from './ModelMenu.js';
-import { ChoicePlaceholder, ModelLogo, ModelName, PlaceholderLines, choiceStyles, listSettled, useModelRead, useRouteModel, type ModelSource } from './ModelName.js';
+import { ModelLogo } from './ModelLogo.js';
+import { ChoicePlaceholder, ModelName, PlaceholderLines, choiceStyles, listSettled, useModelRead, useRouteModel, type ModelSource } from './ModelName.js';
 import { choiceLabel, type ChoiceScope, type ModelChoice } from '../../lib/chat-choice.js';
 import { effortLabel, effortShort, mainEffortOf, type EffortChoice } from '../../lib/chat-effort.js';
 import { mainModelOf, pickedModelView, shownModel, type PickedView } from '../../lib/chat-model.js';
@@ -27,20 +28,25 @@ function usePicked(source: ModelSource, pick: ModelChoice): PickedView | null {
 
 const routeId = (settings: ModelSettings | undefined): string | null => (settings === undefined ? null : mainModelOf(settings)?.model ?? null);
 
+function providerOf(settings: ModelSettings | undefined, live: ModelChoice): Provider | undefined {
+  if (settings === undefined) return undefined;
+  return live === null ? mainModelOf(settings)?.connection?.provider : settings.connections.find((c) => c.id === live.connection)?.provider;
+}
+
 export function useSentModel(source: ModelSource, pick: ModelChoice): SentModel | null {
   const read = useModelRead(source);
   const route = useRouteModel(source);
   const picked = usePicked(source, pick);
   const shown = picked === null ? route : shownModel(route, picked);
-  const id = picked?.kind === 'shown' && pick !== null ? pick.model : routeId(read.data);
-  return chatSentModelOf(shown.kind === 'shown' ? { id, name: shown.label } : null);
+  const live = picked?.kind === 'shown' ? pick : null;
+  const id = live === null ? routeId(read.data) : live.model;
+  return chatSentModelOf(shown.kind === 'shown' ? { id, name: shown.label, provider: providerOf(read.data, live) } : null);
 }
 
 function logoOf(settings: ModelSettings | undefined, live: ModelChoice): string | null {
   if (settings === undefined) return null;
-  if (live !== null) return modelSite(live.model, settings.connections.find((c) => c.id === live.connection)?.provider);
-  const main = mainModelOf(settings);
-  return main === null ? null : modelSite(main.model, main.connection?.provider);
+  const model = live === null ? mainModelOf(settings)?.model : live.model;
+  return model === undefined ? null : modelSite(model, providerOf(settings, live));
 }
 
 function useChoiceFacts(source: ModelSource, pick: ModelChoice, onModel: (pick: ModelChoice) => void): ChoiceFacts {

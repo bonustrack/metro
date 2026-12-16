@@ -1,0 +1,98 @@
+import { mentionNameOf, mentionSpans, type ChatMention } from '@metro-labs/core/chat-mentions';
+import type { Chat, ChatPerson } from '@metro-labs/client/api/chats';
+import type { Inserted, Span } from './skill-menu.js';
+
+export interface MentionChoice extends ChatMention {
+  seed: string;
+  picture: string | null;
+}
+
+export interface MentionQuery {
+  range: Span;
+  typed: string;
+}
+
+export const MENTION_ROWS = 6;
+export const MENTION_HREF = 'mention:';
+
+const TRIGGER = /(^|\s)@(\S*)$/;
+const WORD_BREAK = /[\s._@-]+/;
+const CODE = /```[\s\S]*?(?:```|$)|`[^`\n]*`/g;
+const SPECIAL = /[\\`*_{}[\]()#+\-.!|<>~]/g;
+
+export function mentionQuery(text: string, caret: number): MentionQuery | null {
+  const at = Math.min(Math.max(caret, 0), text.length);
+  const typed = TRIGGER.exec(text.slice(0, at))?.[2];
+  return typed === undefined ? null : { range: { start: at - typed.length - 1, end: at }, typed };
+}
+
+export const mentionKey = (query: MentionQuery | null): string => (query === null ? '' : `${String(query.range.start)}:${query.typed}`);
+
+function tier(name: string, wanted: string): number {
+  const lower = name.toLowerCase();
+  if (lower.split(WORD_BREAK).some((word) => word.startsWith(wanted))) return 0;
+  return lower.includes(wanted) ? 1 : -1;
+}
+
+export function matchPeople(people: readonly MentionChoice[], typed: string, limit = MENTION_ROWS): MentionChoice[] {
+  const wanted = typed.toLowerCase();
+  if (wanted === '') return people.slice(0, limit);
+  const tiers: MentionChoice[][] = [[], []];
+  for (const person of people) tiers[tier(person.name, wanted)]?.push(person);
+  return tiers.flat().slice(0, limit);
+}
+
+export function insertMention(text: string, range: Span, name: string): Inserted {
+  const head = `${text.slice(0, range.start)}@${name}`;
+  const tail = text.slice(range.end);
+  return { text: `${head}${tail.startsWith(' ') ? '' : ' '}${tail}`, caret: head.length + 1 };
+}
+
+export function activeMention(matches: readonly MentionChoice[], key: string, active: { key: string; id: string }): number {
+  if (active.key !== key) return 0;
+  return Math.max(0, matches.findIndex((person) => person.id === active.id));
+}
+
+function codeSpans(text: string): Span[] {
+  return [...text.matchAll(CODE)].map((found) => ({ start: found.index, end: found.index + found[0].length }));
+}
+
+export function mentionMarkdown(text: string, mentions: readonly ChatMention[]): string {
+  if (mentions.length === 0) return text;
+  const code = codeSpans(text);
+  const spans = mentionSpans(text, mentions).filter((span) => !code.some((block) => span.start >= block.start && span.start < block.end));
+  let out = '';
+  let at = 0;
+  for (const span of spans) {
+    out += `${text.slice(at, span.start)}[@${text.slice(span.start + 1, span.end).replace(SPECIAL, '\\$&')}](${MENTION_HREF}${span.id})`;
+    at = span.end;
+  }
+  return out + text.slice(at);
+}
+
+interface Named {
+  id: string;
+  name: string | null;
+  email: string | null;
+  picture: string | null;
+}
+
+export interface MentionSources {
+  chat: Pick<Chat, 'agent' | 'createdBy' | 'shared' | 'members'>;
+  people: readonly ChatPerson[];
+  organization: readonly Named[] | null;
+  agent: { name: string | null; seed: string; avatar: string | null };
+  me: string | null;
+}
+
+const choiceOf = (person: Named, seed = person.id): MentionChoice[] => {
+  const name = mentionNameOf(person);
+  return name === null ? [] : [{ id: person.id, name, seed, picture: person.picture }];
+};
+
+export function mentionChoices({ chat, people, organization, agent, me }: MentionSources): MentionChoice[] {
+  const inChat = new Set([chat.createdBy, ...chat.members]);
+  const known = chat.shared === 'organization' ? (organization ?? people) : people.filter((person) => inChat.has(person.id));
+  const others = known.filter((person) => person.id !== me).flatMap((person) => choiceOf(person));
+  return [...choiceOf({ id: chat.agent, name: agent.name, email: null, picture: agent.avatar }, agent.seed), ...others];
+}

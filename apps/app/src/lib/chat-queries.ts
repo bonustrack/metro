@@ -78,9 +78,9 @@ export async function showSent(client: QueryClient, id: string, message: ChatMes
   refreshChat(client, id).catch(logError('chat refresh'));
 }
 
-export function holdSent(message: ChatMessage, ticket: string, text: string, picked: readonly PickedFile[]): void {
+export function holdSent(message: ChatMessage, ticket: string, text: string, picked: readonly PickedFile[], context: string | null = null): void {
   holdFiles(message.id, pairFiles(message.files, picked));
-  rememberSend(message.id, ticket, text, message.files);
+  rememberSend(message.id, ticket, text, message.files, context);
 }
 
 export async function sendChatMessage(client: QueryClient, id: string, text: string, picked: readonly PickedFile[] = [], model: SentModel | null = null): Promise<ChatMessage> {
@@ -88,7 +88,7 @@ export async function sendChatMessage(client: QueryClient, id: string, text: str
     if (err instanceof HttpError && err.status === 409) refreshChat(client, id).catch(logError('chat refresh'));
     throw err;
   });
-  holdSent(sent.message, sent.ticket, text, picked);
+  holdSent(sent.message, sent.ticket, text, picked, sent.context);
   await showSent(client, id, sent.message);
   refreshChats(client).catch(logError('chat list'));
   return sent.message;

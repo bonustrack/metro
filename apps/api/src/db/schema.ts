@@ -125,7 +125,7 @@ export const chatPins = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.chat] }), index('chat_pins_chat_idx').on(t.chat)],
 );
 
-export type ChatRole = 'user' | 'assistant' | 'event';
+export type ChatRole = 'user' | 'assistant' | 'event' | 'aside';
 
 export const chatMessages = pgTable(
   'chat_messages',

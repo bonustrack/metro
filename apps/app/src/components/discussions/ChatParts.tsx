@@ -1,4 +1,4 @@
-import { createContext, memo, type ReactNode, useContext, useState } from 'react';
+import { createContext, memo, type ReactNode, useContext, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
@@ -10,6 +10,7 @@ import type { LiveWorker } from '@metro-labs/client/api/chat-turns';
 import { connectorOfKey } from '@metro-labs/client/api/connector-key';
 import { Icon, type IconName } from '../Icon.js';
 import { allSides } from '../ui/edges.js';
+import { useHover } from '../ui/hover.js';
 import { SkeletonBlock, SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
 import { FONT_SIZE } from '@stage-labs/kit/tokens';
 import { ICON_SIZE, MESSAGE_LINE } from '../ui/sizes.js';
@@ -21,6 +22,7 @@ import { ChatFileContext, FileView } from './ChatFiles.js';
 import { ChatBoxContext, ServerApproval } from './ServerApproval.js';
 import { connectorCall, waitingApprovals } from '../../lib/chat-connectors.js';
 import { useOrgConnectorsQuery } from '../../lib/org-connector-queries.js';
+import { currentStep, failedWords, namesConnector, replyItems, runWords, stepVerb } from '../../lib/chat-tool-runs.js';
 import { approvalAnswer, callFields, isSubagent, prettyInput, subagentRow, toolLabel, toolSummary, workerPart, type SentAnswer } from '../../lib/chat-words.js';
 import { runningPart } from '../../lib/chat-workers.js';
 import { go } from '../../lib/nav.js';
@@ -257,10 +259,90 @@ function WorkerToolRow({ part, live, settled, linkWorkers }: { part: ToolPart; l
   return <ToolRow part={workerPart(shown)} live={live || running !== undefined} settled={settled} since={running?.since ?? null} linkWorkers={linkWorkers} />;
 }
 
-export const PartView = memo(function PartView({ part, live, settled, onAnswer, linkWorkers = true }: { part: ChatPart; onAnswer: Answer; linkWorkers?: boolean } & PartState): ReactNode {
+const PartView = memo(function PartView({ part, live, settled, onAnswer, linkWorkers = true }: { part: ChatPart; onAnswer: Answer; linkWorkers?: boolean } & PartState): ReactNode {
   const palette = useKitPalette();
   if (part.type === 'text') return part.text.trim() === '' ? null : <MarkdownBlock text={part.text} size={FONT_SIZE.lg} lineHeight={MESSAGE_LINE} color={palette.link} linkImages />;
   if (part.type === 'tool') return <WorkerToolRow part={part} live={live} settled={settled} linkWorkers={linkWorkers} />;
   if (part.type === 'file') return <FileView file={part.file} />;
   return <ApprovalCard part={part} live={live} settled={settled} onAnswer={onAnswer} />;
 });
+
+const RUN_INDENT = ICON_SIZE.sm + 8;
+const RUN_PENDING = 220;
+
+function StepLine({ part, live, settled }: { part: ToolPart } & PartState): ReactNode {
+  const [open, setOpen] = useState(false);
+  const face = useToolFace(part, live);
+  const call = face.connector !== null;
+  return (
+    <Column gap={10}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => { setOpen((v) => !v); }}>
+        <Row align="center" gap={10}>
+          {call ? <Column style={NO_SHRINK}>{face.leading}</Column> : null}
+          {face.connector}
+          <Text size="md" style={NO_SHRINK} numberOfLines={1}>{call ? face.tool : stepVerb(part)}</Text>
+          <Text size="md" color="secondary" numberOfLines={1} style={SHRINK}>{face.summary}</Text>
+          <Column weight={1} />
+          {part.ok === true ? null : (
+            <Row style={NO_SHRINK}>
+              <ToolStatus part={part} live={live} settled={settled} since={part.since ?? null} />
+            </Row>
+          )}
+        </Row>
+      </Pressable>
+      {open ? <ToolDetail part={part} /> : null}
+    </Column>
+  );
+}
+
+function useRunWords(steps: readonly ToolPart[]): string | null {
+  const { agent } = useContext(ChatBoxContext);
+  const read = useOrgConnectorsQuery();
+  if (namesConnector(steps) && read.data === undefined && read.error === null) return null;
+  const connectors = read.data?.connectors;
+  return runWords(steps, (key) => (connectors === undefined ? undefined : connectorOfKey(connectors, agent, key))?.name ?? key);
+}
+
+function ToolRun({ steps, live, settled, startOpen }: { steps: readonly ToolPart[]; startOpen: boolean } & PartState): ReactNode {
+  const palette = useKitPalette();
+  const [open, setOpen] = useState(startOpen);
+  const [hovered, hover] = useHover();
+  const words = useRunWords(steps);
+  const failed = failedWords(steps);
+  const current = currentStep(steps, live);
+  const tone = hovered ? 'link' : 'secondary';
+  const shown = open ? steps : current === undefined ? [] : [current];
+  return (
+    <Column gap={8}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => { setOpen((v) => !v); }} onHoverIn={hover.onHoverIn} onHoverOut={hover.onHoverOut}>
+        <Row align="center" gap={8}>
+          <Icon name={open ? 'chevronDown' : 'chevronRight'} size={ICON_SIZE.sm} color={hovered ? palette.link : palette.sub} />
+          {words === null ? <SkeletonText size="md" width={RUN_PENDING} /> : <Text size="md" color={tone} numberOfLines={1} style={SHRINK}>{words}</Text>}
+          {failed === null ? null : <Text size="md" color={tone} numberOfLines={1} style={NO_SHRINK}>{`· ${failed}`}</Text>}
+        </Row>
+      </Pressable>
+      {shown.length === 0 ? null : (
+        <Column gap={8} padding={{ left: RUN_INDENT }}>
+          {shown.map((part) => <StepLine key={part.id} part={part} live={live} settled={settled} />)}
+        </Column>
+      )}
+    </Column>
+  );
+}
+
+interface PartsProps extends PartState {
+  parts: readonly ChatPart[];
+  onAnswer: Answer;
+  openRuns?: boolean;
+}
+
+export function ReplyParts({ parts, live, settled, onAnswer, openRuns = false }: PartsProps): ReactNode {
+  const items = useMemo(() => replyItems(parts), [parts]);
+  return items.map((item) =>
+    item.kind === 'run' ? (
+      <ToolRun key={`run-${String(item.at)}`} steps={item.steps} live={live} settled={settled} startOpen={openRuns} />
+    ) : (
+      <PartView key={`${item.part.type}-${String(item.at)}`} part={item.part} live={live} settled={settled} onAnswer={onAnswer} />
+    ),
+  );
+}

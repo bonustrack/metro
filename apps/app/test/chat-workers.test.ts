@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import { configurePlatform, memoryKeyValue } from '@metro-labs/client/platform';
-import { chatTokens, chatWorkers, shownWorkers, latestWorkerParts, subWorkers, tokenWords, workerPathOf, workerSpend, workerTokens } from '../src/lib/chat-workers.ts';
+import { chatModelsUsed, chatTokens, chatWorkers, modelNames, modelProviders, shownWorkers, latestWorkerParts, subWorkers, tokenWords, usageWords, workerModelsUsed, workerPathOf, workerSpend, workerTokens } from '../src/lib/chat-workers.ts';
 import { chatSidebarWidth, createPaneWidth, listPaneWidth } from '../src/lib/pane-width.ts';
 
 const agent = (id: string, input: Record<string, unknown> | string, extra: Partial<ToolPart> = {}): ToolPart => ({
@@ -133,6 +133,35 @@ describe('the workers of a chat', () => {
     expect(workerSpend(spend, 'nobody')).toBeNull();
     expect(workerSpend(spend, null)).toBeNull();
     expect(workerSpend(null, 'a')).toBeNull();
+  });
+
+  test('the models of a chat are every model that answered in it with its tokens and cost, and those of a worker its own and those of every worker under it, at any depth', () => {
+    const use = (worker: string | null, parent: string | null, provider: string | null, model: string, calls: number, tokens = calls * 100, micros = 0) => ({ worker, parent, provider, model, calls, tokens, micros });
+    const uses = [use(null, null, 'codex', 'gpt', 5), use('a', null, 'codex', 'gpt', 2, 200, 30), use('a', null, 'openrouter', 'gpt', 1), use('b', 'a', 'routeway', 'glm', 9, 900, 40), use('c', 'b', 'routeway', 'glm', 3, 300, 5), use('z', null, null, 'claude', 1)];
+    expect(chatModelsUsed(uses)).toEqual([
+      { model: 'glm', provider: 'routeway', calls: 12, tokens: 1_200, micros: 45 },
+      { model: 'gpt', provider: 'codex', calls: 7, tokens: 700, micros: 30 },
+      { model: 'claude', provider: null, calls: 1, tokens: 100, micros: 0 },
+      { model: 'gpt', provider: 'openrouter', calls: 1, tokens: 100, micros: 0 },
+    ]);
+    expect(workerModelsUsed(uses, 'a')).toEqual([
+      { model: 'glm', provider: 'routeway', calls: 12, tokens: 1_200, micros: 45 },
+      { model: 'gpt', provider: 'codex', calls: 2, tokens: 200, micros: 30 },
+      { model: 'gpt', provider: 'openrouter', calls: 1, tokens: 100, micros: 0 },
+    ]);
+    expect(workerModelsUsed(uses, 'b')).toEqual([{ model: 'glm', provider: 'routeway', calls: 12, tokens: 1_200, micros: 45 }]);
+    expect(workerModelsUsed(uses, 'c')).toEqual([{ model: 'glm', provider: 'routeway', calls: 3, tokens: 300, micros: 5 }]);
+    expect(workerModelsUsed(uses, 'nobody')).toEqual([]);
+    expect(workerModelsUsed(uses, null)).toEqual([]);
+    expect(chatModelsUsed([])).toEqual([]);
+    expect([...modelProviders(uses)]).toEqual([['glm', 'routeway'], ['gpt', 'codex']]);
+    expect(usageWords(1_234_567, 840_000)).toBe('1.2M · $0.84');
+    expect(usageWords(950, 0)).toBe('950');
+  });
+
+  test('a model is named as the composer named it when a message was sent with it', () => {
+    const asked = (id: string, model: { id: string; name: string } | null): ChatMessage => ({ id, seq: 1, role: 'user', author: 'ann', replyTo: null, answeredBy: null, at: 1, text: id, files: [], model, reply: null });
+    expect([...modelNames([asked('m1', { id: 'gpt', name: 'GPT' }), asked('m2', null), asked('m3', { id: 'glm', name: 'GLM 5.3' }), reply('r1', [])])]).toEqual([['gpt', 'GPT'], ['glm', 'GLM 5.3']]);
   });
 });
 

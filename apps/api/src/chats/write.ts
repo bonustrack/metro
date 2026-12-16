@@ -1,4 +1,5 @@
 import { CHAT_TITLE_MAX } from '@metro-labs/core/chat';
+import { isAside, mentionsIn } from '@metro-labs/core/chat-mentions';
 import { newId, parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
@@ -22,8 +23,9 @@ import {
 } from '../db/chats.js';
 import { dropChatSessions } from '../db/agent-sessions.js';
 import type { Database } from '../db/client.js';
-import { canManage, chatView, isGroup, messageView, openTitle, sealBody, sealTitle, sendTicket, viewTicket, type ChatKeys, type ChatView, type MessageView } from './model.js';
-import { activitiesOf, callerSender, isAdmin, senderOf, validMembers, openChat, bodyOf, messageInputOf, type Caller, type ChatsDeps, type OpenChat } from './read.js';
+import { canManage, chatView, isGroup, messageView, openTitle, sealBody, sealTitle, senderOf, sendTicket, viewTicket, type ChatKeys, type ChatView, type MessageView } from './model.js';
+import { contextBefore, mentionable } from './mentions.js';
+import { activitiesOf, callerSender, isAdmin, validMembers, openChat, bodyOf, messageInputOf, type Caller, type ChatsDeps, type OpenChat } from './read.js';
 
 function managed(open: OpenChat, caller: Caller): void {
   if (!canManage(open.row, caller.session)) throw new ApiError('Only the person who started this chat or an admin can change it.', 403);
@@ -115,19 +117,32 @@ const contextOf = async (deps: ChatsDeps, caller: Caller, open: OpenChat) => ({
   group: isGroup(open.row, open.members),
 });
 
-export async function postMessage(deps: ChatsDeps, caller: Caller, rawId: string, body: unknown): Promise<{ message: MessageView; ticket: string }> {
+interface Sent {
+  message: MessageView;
+  ticket: string;
+  context?: string;
+}
+
+const withContext = (context: string | null): { context?: string } => (context === null ? {} : { context });
+
+export async function postMessage(deps: ChatsDeps, caller: Caller, rawId: string, body: unknown): Promise<Sent> {
   const open = await openChat(deps, caller, rawId);
   const input = messageInputOf(body);
+  const people = await mentionable(deps.db(), open.row, open.members, caller.session.userId);
+  const aside = isAside(input.text, people, open.row.agent);
   const now = deps.now();
   const id = newId();
-  const row = { id, chat: open.row.id, role: 'user' as const, author: caller.session.userId, replyTo: null, answeredBy: null, body: sealBody(open.keys, caller.owner, open.row.id, id, bodyOf(input)), at: now };
+  const sealed = sealBody(open.keys, caller.owner, open.row.id, id, bodyOf(input, mentionsIn(input.text, people)));
+  const row = { id, chat: open.row.id, role: aside ? ('aside' as const) : ('user' as const), author: caller.session.userId, replyTo: null, answeredBy: null, body: sealed, at: now };
   const seq = await appendMessage(deps.db(), row);
   if (seq === null) throw new ApiError(`${String(WAITING_MAX)} messages already wait for the agent in this chat. Wait for its reply, or use Try again on one of them.`, 409);
   const ctx = await contextOf(deps, caller, open);
-  return { message: messageView(open.keys, caller.owner, { ...row, seq }), ticket: sendTicket(open.keys, ctx, id, input, now) };
+  const context = aside ? null : await contextBefore(deps.db(), open, seq);
+  const sent = aside ? { ...input, text: `\u0000aside:${id}` } : input;
+  return { message: messageView(open.keys, caller.owner, { ...row, seq }), ticket: sendTicket(open.keys, ctx, id, sent, now, context), ...withContext(context) };
 }
 
-export async function retryTicket(deps: ChatsDeps, caller: Caller, rawId: string, rawMessage: string): Promise<{ ticket: string }> {
+export async function retryTicket(deps: ChatsDeps, caller: Caller, rawId: string, rawMessage: string): Promise<{ ticket: string; context?: string }> {
   const open = await openChat(deps, caller, rawId);
   const id = parseId(rawMessage);
   const message = id === null ? null : await messageOf(deps.db(), open.row.id, id);
@@ -139,7 +154,8 @@ export async function retryTicket(deps: ChatsDeps, caller: Caller, rawId: string
   await touchChat(deps.db(), open.row.id, deps.now());
   const admins = await adminsAmong(deps.db(), caller.owner, author === undefined ? [] : [author.id]);
   const ctx = { chat: open.row, session: caller.session, author: message.author, ...senderOf(author), admin: author !== undefined && admins.has(author.id), group: isGroup(open.row, open.members) };
-  return { ticket: sendTicket(open.keys, ctx, message.id, { text, files }, deps.now()) };
+  const context = await contextBefore(deps.db(), open, message.seq);
+  return { ticket: sendTicket(open.keys, ctx, message.id, { text, files }, deps.now(), context), ...withContext(context) };
 }
 
 export async function watchTicket(deps: ChatsDeps, caller: Caller, rawId: string): Promise<{ ticket: string }> {

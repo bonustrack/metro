@@ -44,7 +44,7 @@ mock.module('./src/components/discussions/ServerApproval.js', () => ({ ChatBoxCo
 mock.module('./src/lib/org-connector-queries.js', () => ({ useOrgConnectorsQuery: () => ({ data: undefined, error: null }) }));
 mock.module('./src/lib/clipboard.js', () => ({ copyText: () => Promise.resolve(true) }));
 mock.module('./src/lib/nav.js', () => ({ go: none }));
-const { ApprovalAnswererContext, PartView } = await import('./src/components/discussions/ChatParts.tsx');
+const { ApprovalAnswererContext, ReplyParts } = await import('./src/components/discussions/ChatParts.tsx');
 const { LivePostRow, LiveReplyRow } = await import('./src/components/discussions/LiveRows.tsx');
 const draw = (element) => {
   texts = []; buttons = []; skeletons = [];
@@ -55,7 +55,7 @@ const BUTTONS = [['Approve', 'Deny'], [], 0];
 const SENTENCE = [[], [ONLY_SAM], 0];
 const PLACEHOLDER = [[], [], 1];
 const QUIET = [[], [], 0];
-const part = (one, state) => createElement(PartView, { part: one, ...state, onAnswer: () => Promise.resolve() });
+const part = (one, state) => createElement(ReplyParts, { parts: [one], ...state, onAnswer: () => Promise.resolve() });
 const bare = (one, state) => draw(part(one, state));
 const within = (only, one, state) => draw(createElement(ApprovalAnswererContext.Provider, { value: only }, part(one, state)));
 const box = (version, state = 'live') => ({ state, version, owner: null });
@@ -97,6 +97,21 @@ assert.deepEqual(reply(box('0.1.0-beta.360')).answer, BUTTONS);
 assert.deepEqual(post().answer, BUTTONS);
 `;
 
+const runCheck = `${fixture}
+const step = (id, name, input, ok) => ({ type: 'tool', id, name, input: JSON.stringify(input), result: ok === null ? null : 'out', ok });
+const RUN = [step('a', 'Bash', { command: 'ls' }, true), step('b', 'Read', { file_path: '/x' }, false), step('c', 'Bash', { command: 'make' }, null)];
+const CALL = step('d', 'mcp__metro__tool_call', { calls: [{ tool: 'notion.search', arguments: { query: 'plan' } }] }, true);
+const run = (parts, state, openRuns = false) => draw(createElement(ReplyParts, { parts, ...state, openRuns, onAnswer: () => Promise.resolve() }));
+const HEAD = ['Ran 2 commands, read 1 file', '· 1 failed'];
+assert.deepEqual(run(RUN, ENDED).texts, HEAD);
+assert.deepEqual(run(RUN, LIVE).texts, [...HEAD, 'Ran', 'make']);
+assert.deepEqual(run(RUN, ENDED, true).texts, [...HEAD, 'Ran', 'ls', 'Read', '/x', 'Ran', 'make']);
+assert.deepEqual(run([RUN[0], { type: 'text', text: 'Then' }, RUN[1]], ENDED).texts, ['Bash', 'ls', 'Read', '/x']);
+assert.deepEqual(run([RUN[0]], LIVE).texts, ['Bash', 'ls']);
+const named = run([RUN[0], CALL], ENDED);
+assert.deepEqual([named.texts, named.answer[2]], [[], 1]);
+`;
+
 function verify(program: string): void {
   const result = Bun.spawnSync([process.execPath, '--eval', program], { cwd, stdout: 'pipe', stderr: 'pipe', timeout: 10_000 });
   expect(result.stderr.toString()).toBe('');
@@ -110,5 +125,9 @@ describe('the approval card in a chat', () => {
 
   test('the live reply follows who asked, the box version and its loading; a post keeps Approve and Deny for everyone', () => {
     verify(rowsCheck);
+  });
+
+  test('tool calls in a row draw as one line that opens, with only the running step under it while the reply is live', () => {
+    verify(runCheck);
   });
 });

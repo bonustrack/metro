@@ -1,3 +1,4 @@
+import type { SentModel } from '@metro-labs/core/chat';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
@@ -22,7 +23,7 @@ export function answeredIds(messages: readonly ChatMessage[]): Set<string> {
 
 export function pendingRun(messages: readonly ChatMessage[]): ChatMessage[] {
   const answered = answeredIds(messages);
-  const asked = messages.filter((message) => message.role === 'user');
+  const asked = messages.filter((message) => message.role === 'user' && message.aside !== true);
   let last = -1;
   asked.forEach((message, index) => {
     if (answered.has(message.id)) last = index;
@@ -67,13 +68,18 @@ export function liveAnchor(messages: readonly ChatMessage[], answers: readonly s
   return anchor ?? guess;
 }
 
-export function modelSwitches(messages: readonly ChatMessage[]): Map<string, string> {
-  const switches = new Map<string, string>();
-  let last: string | null = null;
+export interface ModelSwitch {
+  from: SentModel;
+  to: SentModel;
+}
+
+export function modelSwitches(messages: readonly ChatMessage[]): Map<string, ModelSwitch> {
+  const switches = new Map<string, ModelSwitch>();
+  let last: SentModel | null = null;
   for (const message of messages) {
     if (message.role !== 'user' || message.model === null) continue;
-    if (last !== null && last !== message.model.id) switches.set(message.id, message.model.name);
-    last = message.model.id;
+    if (last !== null && last.id !== message.model.id) switches.set(message.id, { from: last, to: message.model });
+    last = message.model;
   }
   return switches;
 }

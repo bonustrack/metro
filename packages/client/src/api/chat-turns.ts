@@ -53,8 +53,8 @@ export function toTurnView(value: unknown): TurnView {
 const post = (host: string, path: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> =>
   call({ method: 'POST', base: `${turnsUrl(host)}${path}`, headers: JSON_HEADERS, body: JSON.stringify(body), ...(signal === undefined ? {} : { signal }) });
 
-export async function sendTurn(host: string, ticket: string, text: string, choice: TurnChoice = {}): Promise<TurnStart> {
-  const body = await post(host, '', { ticket, text, ...choice });
+export async function sendTurn(host: string, ticket: string, text: string, choice: TurnChoice = {}, context: string | null = null): Promise<TurnStart> {
+  const body = await post(host, '', { ticket, text, ...choice, ...(context === null ? {} : { context }) });
   if (!isRecord(body) || typeof body.turn !== 'string') throw unexpected();
   return { turn: body.turn, queued: body.queued === true };
 }

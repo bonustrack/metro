@@ -4,7 +4,7 @@ import type { Chat, ChatMessage, ChatPerson } from '@metro-labs/client/api/chats
 import { isRecord } from '@metro-labs/client/read';
 
 const SUMMARY_MAX = 120;
-const SUMMARY_KEYS = ['command', 'file_path', 'path', 'url', 'pattern', 'query', 'description', 'prompt', 'tool', 'text'];
+const SUMMARY_KEYS = ['command', 'file_path', 'path', 'url', 'pattern', 'query', 'description', 'prompt', 'tool', 'text', 'name'];
 
 export const toolLabel = (name: string): string => name.replace(/^mcp__(?:metro|chat)__/, '').replace(/^mcp__/, '');
 

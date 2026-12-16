@@ -78,7 +78,7 @@ export async function uploadFiles(opts: HandOptions, send: Send): Promise<{ tick
 
 export async function startTurn(opts: HandOptions, send: Send, ticket: string): Promise<TurnStart> {
   const choice = opts.choice?.() ?? {};
-  const start = (current: string): Promise<TurnStart> => opts.api.send(opts.host, current, send.text, choice);
+  const start = (current: string): Promise<TurnStart> => opts.api.send(opts.host, current, send.text, choice, send.context ?? null);
   if (send.files.length === 0) return start(ticket);
   return (await renewing(opts, ticket, start)).value;
 }
@@ -99,6 +99,15 @@ async function handNow(opts: HandOptions): Promise<void> {
 }
 
 export const handQueued = (opts: HandOptions): Promise<void> => inOrder(opts.chat, () => handNow(opts));
+
+async function filesOnly(opts: HandOptions): Promise<void> {
+  const send = takeSend(opts.message);
+  if (send === null || send.files.length === 0) return;
+  const { lost } = await uploadFiles(opts, send);
+  settleUploads(opts.message, send.files, lost);
+}
+
+export const handAside = (opts: HandOptions): Promise<void> => inOrder(opts.chat, () => filesOnly(opts));
 
 export function useHandOver(on: boolean, host: string | null, chat: string, later: readonly string[]): void {
   const version = useSendsVersion();

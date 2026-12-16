@@ -88,12 +88,11 @@ function AnchoredPanel({ at, onClose, scroll = true, children }: { at: Placement
 
 export function PointMenu({ at, items, onClose }: { at: ContextMenuPoint | null; items: MenuItem[]; onClose: () => void }): ReactNode {
   const viewport = useWindowDimensions();
+  const touch = useIsTouch();
+  const body = <MenuItems items={items} onClose={onClose} />;
+  if (touch) return <DropdownMenuSheet open={at !== null} onClose={onClose}>{body}</DropdownMenuSheet>;
   const place = at === null ? null : placement({ ...at, width: 0, height: 0 }, 'start', viewport, 0);
-  return (
-    <AnchoredPanel at={place} onClose={onClose}>
-      <MenuItems items={items} onClose={onClose} />
-    </AnchoredPanel>
-  );
+  return <AnchoredPanel at={place} onClose={onClose}>{body}</AnchoredPanel>;
 }
 
 interface DropdownProps {

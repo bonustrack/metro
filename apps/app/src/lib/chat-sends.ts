@@ -5,6 +5,7 @@ export interface Send {
   ticket: string;
   text: string;
   files: readonly ChatFile[];
+  context?: string | null;
 }
 
 const waiting = new Map<string, Send>();
@@ -20,8 +21,8 @@ function keep(message: string, send: Send, watchOnly: boolean): void {
   for (const listener of listeners) listener();
 }
 
-export function rememberSend(message: string, ticket: string, text: string, files: readonly ChatFile[] = []): void {
-  keep(message, { ticket, text, files }, false);
+export function rememberSend(message: string, ticket: string, text: string, files: readonly ChatFile[] = [], context: string | null = null): void {
+  keep(message, { ticket, text, files, context }, false);
 }
 
 export function takeSend(message: string): Send | null {

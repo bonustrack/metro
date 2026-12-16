@@ -6,6 +6,7 @@ import { sql } from 'drizzle-orm';
 import { AgentAuth } from '@metro-labs/connectors/agent-auth';
 import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
 import { agentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
+import { recordModelCalls } from '@metro-labs/connectors/db/model-calls';
 import { textDigest, verifyChatTicket } from '@metro-labs/http/chat-ticket';
 import { handleAgentChatsRequest, type AgentChatsDeps } from '../src/chats/agent-api.ts';
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
@@ -332,6 +333,18 @@ describe('the agent’s reply', () => {
     expect(field<string>(moved.body, 'rev')).not.toBe(rev);
     const wrong = await api('GET', `/api/chats/${chat}?events=1&known=nope`);
     expect(field<unknown[]>(wrong.body, 'messages')).toHaveLength(2);
+  });
+
+  test('a chat page names the models that answered in it, and a new model changes what the page has', async () => {
+    const { chat } = await start();
+    const first = await api('GET', `/api/chats/${chat}?events=1`);
+    expect(first.body.models).toEqual([]);
+    const call = { owner: TEST_OWNER, agent: AGENT, userId: null, origin: 'box', token: null, lane: 'workers', kind: 'subagent', connection: 'conn0000001', provider: 'codex', model: 'gpt-6.3-astra', attempt: 0, outcome: 'ok', status: 200, inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, costMicros: null, ms: 5, firstTokenMs: 1, at: now, effort: null, chat, worker: 'w1', parent: null };
+    await recordModelCalls(held.db, [{ ...call, id: 'call0000001' }, { ...call, id: 'call0000002' }, { ...call, id: 'call0000003', chat: null }]);
+    const moved = await api('GET', `/api/chats/${chat}?events=1&known=${field<string>(first.body, 'rev')}`);
+    expect(moved.body.same).toBeUndefined();
+    expect(moved.body.models).toEqual([{ worker: 'w1', parent: null, provider: 'codex', model: 'gpt-6.3-astra', calls: 2, tokens: 4, micros: 0 }]);
+    expect(moved.body.spend).toBeNull();
   });
 
   test('a message carries up to five files: ids from metro.box, sealed with the message, signed into the send ticket and the retry ticket', async () => {

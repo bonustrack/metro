@@ -92,7 +92,7 @@ class FakeSession {
 }
 
 const cfg = runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/');
-const ask = (id: string, prompt = 'Move the tracker please') => ({ id, chat: null, messages: [{ prompt, from: { name: 'Less', email: 'less@example.com' }, files: [], missing: [] }], resume: null, effort: null, model: null });
+const ask = (id: string, prompt = 'Move the tracker please') => ({ id, chat: null, messages: [{ prompt, from: { name: 'Less', email: 'less@example.com' }, files: [], missing: [], asides: [] }], resume: null, effort: null, model: null });
 
 async function until(check: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 300; i += 1) {
@@ -464,7 +464,7 @@ describe('a connector call is tied to the person whose message it works for', ()
     await h.before(CONNECTOR_CALL, 'call_m1');
     s.send(started('w1', 'tool_w'), level(['w1', 'local_agent']), toolResult('tool_w', LAUNCHED), text('Started.'), result([s.uuid(0)]), state('idle'));
     await until(() => h.done('m1') !== undefined, 'the first reply');
-    h.session.turn({ ...ask('m2', 'Send my draft'), messages: [{ prompt: 'Send my draft', from: { name: 'Bob', email: 'bob@example.com' }, files: [], missing: [] }] });
+    h.session.turn({ ...ask('m2', 'Send my draft'), messages: [{ prompt: 'Send my draft', from: { name: 'Bob', email: 'bob@example.com' }, files: [], missing: [], asides: [] }] });
     await until(() => s.inputs.length === 2, 'the second message');
     s.send(state('running'), lifecycle(s.uuid(1)), text('On it.'));
     await until(() => h.said('m2') === 'On it.', 'the second turn');

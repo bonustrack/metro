@@ -103,6 +103,7 @@ function modelNameOf(raw: unknown): string | null {
 export interface SentModel {
   id: string;
   name: string;
+  provider?: string;
 }
 export const CHAT_USERS_HEADER = 'x-metro-chat-users';
 const SHORT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
@@ -118,9 +119,13 @@ const modelPick = (connection: unknown, model: unknown): ChatModel | null =>
 
 export const chatModelOf = (raw: unknown): ChatModel | null => (isRecord(raw) ? modelPick(raw.connection, raw.model) : null);
 
+const PROVIDER_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
+
+const sentProvider = (raw: unknown): { provider?: string } => (typeof raw === 'string' && PROVIDER_ID_RE.test(raw) ? { provider: raw } : {});
+
 export function chatSentModelOf(raw: unknown): SentModel | null {
   const name = isRecord(raw) ? modelNameOf(raw.name) : null;
-  return isRecord(raw) && name !== null && typeof raw.id === 'string' && MODEL_ID_RE.test(raw.id) ? { id: raw.id, name } : null;
+  return isRecord(raw) && name !== null && typeof raw.id === 'string' && MODEL_ID_RE.test(raw.id) ? { id: raw.id, name, ...sentProvider(raw.provider) } : null;
 }
 
 export const chatModelText = (pick: ChatModel): string => `${pick.connection}/${pick.model}`;

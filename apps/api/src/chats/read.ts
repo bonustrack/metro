@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { CHAT_FILES_MAX, CHAT_TEXT_MAX, chatFileOf, chatSentModelOf, chatTitleOf, type ChatFile, type SentModel } from '@metro-labs/core/chat';
+import { mentionsIn, type ChatMention } from '@metro-labs/core/chat-mentions';
 import { newId, parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
-import { chatSpend } from '@metro-labs/connectors/db/model-calls';
+import { chatModels, chatSpend, type ChatModelRow } from '@metro-labs/connectors/db/model-calls';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { ChatSigner } from '@metro-labs/http/chat-ticket';
 import type { Session } from '@metro-labs/http/user-token';
@@ -29,6 +30,7 @@ import {
   type MessageRow,
   type Person,
 } from '../db/chats.js';
+import { mentionable } from './mentions.js';
 import {
   canSee,
   chatKeysOf,
@@ -37,6 +39,7 @@ import {
   messageView,
   sealBody,
   sealTitle,
+  senderOf,
   sendTicket,
   viewTicket,
   type ChatActivity,
@@ -102,7 +105,12 @@ export function messageInputOf(body: unknown): MessageInput {
   return { text, files, model: chatSentModelOf(isRecord(body) ? body.model : null) };
 }
 
-export const bodyOf = (input: MessageInput): Record<string, unknown> => ({ text: input.text, ...(input.files.length === 0 ? {} : { files: input.files }), ...(input.model === null ? {} : { model: input.model }) });
+export const bodyOf = (input: MessageInput, mentions: readonly ChatMention[] = []): Record<string, unknown> => ({
+  text: input.text,
+  ...(input.files.length === 0 ? {} : { files: input.files }),
+  ...(input.model === null ? {} : { model: input.model }),
+  ...(mentions.length === 0 ? {} : { mentions }),
+});
 
 export async function validMembers(deps: ChatsDeps, owner: string, creator: string, value: unknown, kept: readonly string[] = []): Promise<string[]> {
   if (!Array.isArray(value) || value.length > CHAT_MEMBERS_MAX || !value.every((user): user is string => typeof user === 'string')) throw new ApiError(`members must be a list of at most ${String(CHAT_MEMBERS_MAX)} user ids`, 400);
@@ -112,11 +120,7 @@ export async function validMembers(deps: ChatsDeps, owner: string, creator: stri
   return wanted.filter((user) => known.has(user));
 }
 
-export const nameOf = (person: Person | undefined): string => person?.name ?? person?.email ?? 'A member';
-
 export const isAdmin = (caller: Caller): boolean => caller.session.role === 'admin';
-
-export const senderOf = (person: Person | undefined): { name: string; email: string | null } => ({ name: nameOf(person), email: person?.email ?? null });
 
 export async function callerSender(deps: ChatsDeps, caller: Caller): Promise<{ name: string; email: string | null }> {
   const [person] = await peopleOf(deps.db(), [caller.session.userId]);
@@ -177,8 +181,9 @@ export async function createChat(deps: ChatsDeps, caller: Caller, body: unknown)
   const id = newId();
   const messageId = newId();
   const row: ChatRow = { id, owner: caller.owner, agent, createdBy: caller.session.userId, title: sealTitle(keys, caller.owner, id, chatTitleOf(input.text === '' ? (input.files[0]?.name ?? '') : input.text)), shared: 'private', createdAt: now, updatedAt: now, workersUntil: null };
-  const first = { id: messageId, chat: id, seq: 1, role: 'user' as const, author: caller.session.userId, replyTo: null, answeredBy: null, body: sealBody(keys, caller.owner, id, messageId, bodyOf(input)), at: now };
   const members = await validMembers(deps, caller.owner, caller.session.userId, isRecord(body) && body.members !== undefined ? body.members : []);
+  const mentions = mentionsIn(input.text, await mentionable(deps.db(), row, members, caller.session.userId));
+  const first = { id: messageId, chat: id, seq: 1, role: 'user' as const, author: caller.session.userId, replyTo: null, answeredBy: null, body: sealBody(keys, caller.owner, id, messageId, bodyOf(input, mentions)), at: now };
   const sender = await callerSender(deps, caller);
   await insertChat(deps.db(), row, first, members);
   const ctx = { chat: row, session: caller.session, ...sender, admin: isAdmin(caller), group: members.length > 0 };
@@ -196,6 +201,16 @@ export interface ChatPage {
   people: Person[];
   ticket: string;
   spend: ChatSpend | null;
+  models: ChatModelRow[];
+}
+
+async function modelsOf(deps: ChatsDeps, row: ChatRow): Promise<ChatModelRow[]> {
+  try {
+    return await chatModels(deps.db(), row.owner, row.agent, row.id);
+  } catch (err) {
+    log.warn({ err: errMsg(err) }, 'chats: the models a chat used could not be read, so the chat shows without them');
+    return [];
+  }
 }
 
 async function spendOf(deps: ChatsDeps, row: ChatRow): Promise<ChatSpend | null> {
@@ -218,7 +233,7 @@ async function readUpTo(deps: ChatsDeps, caller: Caller, chat: string, newest: M
 
 export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, seen = true, events = false): Promise<ChatPage> {
   const { row, members, keys } = await openChat(deps, caller, rawId);
-  const [all, pins, spend] = await Promise.all([messagesOf(deps.db(), row.id), pinsOf(deps.db(), caller.session.userId, [row.id]), spendOf(deps, row)]);
+  const [all, pins, spend, models] = await Promise.all([messagesOf(deps.db(), row.id), pinsOf(deps.db(), caller.session.userId, [row.id]), spendOf(deps, row), modelsOf(deps, row)]);
   const rows = events ? all : all.filter((m) => m.role !== 'event');
   const authors = rows.flatMap((m) => (m.author === null ? [] : [m.author]));
   const people = await peopleOf(deps.db(), [row.createdBy, ...members, ...authors, caller.session.userId]);
@@ -231,6 +246,7 @@ export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, s
     people,
     ticket: viewTicket(keys, ctx, deps.now()),
     spend,
+    models,
   };
 }
 
@@ -246,7 +262,7 @@ const KNOWN = /[?&]known=([A-Za-z0-9_-]{43})(?:&|$)/;
 
 export const knownRev = (url: string): string | null => KNOWN.exec(url)?.[1] ?? null;
 
-const revOf = (page: ChatPage): string => createHash('sha256').update(JSON.stringify([page.chat, page.messages, page.people, page.spend])).digest('base64url');
+const revOf = (page: ChatPage): string => createHash('sha256').update(JSON.stringify([page.chat, page.messages, page.people, page.spend, page.models])).digest('base64url');
 
 export function sinceKnown(page: ChatPage, known: string | null): ChatRead {
   const rev = revOf(page);

@@ -101,6 +101,14 @@ describe('chat tickets', () => {
     expect(await verifyChatTicket(signChatTicket(signer, claims({ message: null }), NOW), keys, NOW)).toBeNull();
   });
 
+  test('a send ticket can carry the digest of what was said to other people before its message, and a view ticket never does', async () => {
+    const context = textDigest('[{"name":"Bob","text":"@Carol look"}]');
+    expect((await verifyChatTicket(signChatTicket(signer, claims({ context }), NOW), keys, NOW))?.context).toBe(context);
+    expect((await verifyChatTicket(signChatTicket(signer, claims(), NOW), keys, NOW))?.context).toBeNull();
+    expect((await verifyChatTicket(signChatTicket(signer, claims({ context: 'not a digest' }), NOW), keys, NOW))?.context).toBeNull();
+    expect((await verifyChatTicket(signChatTicket(signer, claims({ act: 'view', message: null, digest: null, context }), NOW), keys, NOW))?.context).toBeNull();
+  });
+
   test('a chat ticket never passes as a sign-in token, and a sign-in token never passes as a chat ticket', async () => {
     const issuer = await fakeIssuer();
     const jwks = { keyFor: (kid: string) => Promise.resolve(kid === issuer.kid ? pair.publicKey : null) };

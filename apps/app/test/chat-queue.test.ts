@@ -37,11 +37,11 @@ describe('which boxes take a message while the agent answers', () => {
 });
 
 describe('a model switch in the feed', () => {
-  test('is named above the first message sent with another model, and a message with no model changes nothing', () => {
+  test('names the model before and the model after, above the first message sent with another model, and a message with no model changes nothing', () => {
     const gpt = { id: 'gpt-6', name: 'GPT' };
     const claude = { id: 'claude-5', name: 'Claude' };
     const feed = [asked('a', { model: gpt }), reply('r1', 'a'), asked('b', { model: { id: 'gpt-6', name: 'gpt-6' } }), asked('c'), asked('d', { model: claude }), asked('e', { model: claude }), asked('f', { model: gpt })];
-    expect([...modelSwitches(feed)]).toEqual([['d', 'Claude'], ['f', 'GPT']]);
+    expect([...modelSwitches(feed)]).toEqual([['d', { from: { id: 'gpt-6', name: 'gpt-6' }, to: claude }], ['f', { from: claude, to: gpt }]]);
     expect(modelSwitches([asked('a'), asked('b', { model: gpt })]).size).toBe(0);
   });
 });
@@ -84,6 +84,12 @@ describe('the order of a chat with messages that waited', () => {
   test('every reply sits under the last message it answers, and the messages that waited keep their order above it', () => {
     expect(ids(threadOrder(answered))).toEqual(['m1', 'r1', 'm2', 'm3', 'r23', 'm4']);
     expect(ids(pendingRun(answered))).toEqual(['m4']);
+  });
+
+  test('a message said to another person waits for no reply', () => {
+    const said = seq([asked('m1'), reply('r1', 'm1'), asked('a1', { aside: true }), asked('m2'), asked('a2', { aside: true })]);
+    expect(ids(threadOrder(said))).toEqual(['m1', 'r1', 'a1', 'm2', 'a2']);
+    expect(ids(pendingRun(said))).toEqual(['m2']);
   });
 
   test('replies saved before answeredBy existed still sit under the message they name', () => {

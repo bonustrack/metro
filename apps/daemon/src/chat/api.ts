@@ -1,9 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { CHAT_TEXT_MAX, chatModelOf, isChatEffort, type ChatEffort } from '@metro-labs/core/chat';
+import { asidesOfContext, type ChatAside } from '@metro-labs/core/chat-mentions';
 import { isRecord } from '@metro-labs/core/is-record';
+import { log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { APPROVAL_ID_RE } from '@metro-labs/http/approval-rules';
 import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
+import { textDigest, type ChatTicket } from '@metro-labs/http/chat-ticket';
 import type { ChatFiles } from './files.js';
 import { chatCaller, type ChatGate } from './tickets.js';
 import type { LiveView } from './live.js';
@@ -31,6 +34,14 @@ const effortOf = (body: unknown): ChatEffort | null => {
   return isChatEffort(effort) ? effort : null;
 };
 
+function asidesOf(body: unknown, ticket: ChatTicket): ChatAside[] {
+  const context = field(body, 'context');
+  if (context === undefined || context === null) return [];
+  if (typeof context === 'string' && ticket.context !== null && textDigest(context) === ticket.context) return asidesOfContext(context);
+  log.warn({ chat: ticket.chat, turn: ticket.message }, 'chat: what was said before this message is not what metro.box signed, so the agent gets the message alone');
+  return [];
+}
+
 async function start(req: IncomingMessage, deps: ChatApiDeps): Promise<{ turn: string; queued?: true }> {
   const session = await chatCaller(req);
   const body = await readJsonBody(req, BODY_MAX);
@@ -40,7 +51,7 @@ async function start(req: IncomingMessage, deps: ChatApiDeps): Promise<{ turn: s
   if (text.trim() === '' && ticket.files.length === 0) throw new ApiError(NO_TEXT, 400);
   await deps.turns.ready(ticket.chat);
   const { files, missing } = deps.files.ready(ticket.chat, ticket.message, ticket.files);
-  const { queued } = deps.gate.spend(ticket, () => deps.turns.start({ id: ticket.message, chat: ticket.chat, author: ticket.author, prompt: text, from: { name: ticket.name, email: ticket.email, ...(ticket.admin ? { admin: true } : {}) }, files, missing, effort: effortOf(body), model: chatModelOf(field(body, 'model')) }));
+  const { queued } = deps.gate.spend(ticket, () => deps.turns.start({ id: ticket.message, chat: ticket.chat, author: ticket.author, prompt: text, from: { name: ticket.name, email: ticket.email, ...(ticket.admin ? { admin: true } : {}) }, files, missing, asides: asidesOf(body, ticket), effort: effortOf(body), model: chatModelOf(field(body, 'model')) }));
   return { turn: ticket.message, ...(queued ? { queued: true as const } : {}) };
 }
 

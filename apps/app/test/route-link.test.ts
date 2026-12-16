@@ -26,7 +26,7 @@ function Link({ href, onPress, children }) {
   const slot = platform === 'web' ? { onPress, onClick: linkTo } : { onPress: linkTo };
   return cloneElement(children, { href: '/#' + href, role: 'link', ...slot });
 }
-mock.module('react-native', () => ({ Platform: { OS: platform }, Pressable, StyleSheet: { flatten: (style) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean)) } }));
+mock.module('react-native', () => ({ Platform: { OS: platform }, Pressable, Vibration: { vibrate: () => undefined }, StyleSheet: { flatten: (style) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean)) } }));
 mock.module('expo-router', () => ({ Link, router: { push: () => undefined, replace: () => undefined } }));
 mock.module('expo/fetch', () => ({ fetch: globalThis.fetch }));
 

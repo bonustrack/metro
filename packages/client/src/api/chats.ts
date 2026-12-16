@@ -1,4 +1,5 @@
 import { chatEventOf, chatFileOf, chatPartOf, chatReplyOf, chatSentModelOf, type ChatEvent, type ChatFile, type ChatPart, type ChatReply, type SentModel } from '@metro-labs/core/chat';
+import { chatMentionsOf, type ChatMention } from '@metro-labs/core/chat-mentions';
 import { builtInDaemon } from '../auth/daemon.js';
 import { filled, isRecord, str } from '../read.js';
 import { call, JSON_HEADERS } from './client.js';
@@ -32,6 +33,8 @@ export interface ChatMessage {
   text: string | null;
   files: ChatFile[];
   model: SentModel | null;
+  mentions?: ChatMention[];
+  aside?: boolean;
   reply: ChatReply | null;
   event: ChatEvent | null;
 }
@@ -56,6 +59,16 @@ export interface ChatSpend {
   workers: WorkerSpend[];
 }
 
+export interface ChatModelUse {
+  worker: string | null;
+  parent: string | null;
+  provider: string | null;
+  model: string;
+  calls: number;
+  tokens: number;
+  micros: number;
+}
+
 export interface ChatPage {
   chat: Chat;
   messages: ChatMessage[];
@@ -63,6 +76,7 @@ export interface ChatPage {
   ticket: string;
   rev: string | null;
   spend: ChatSpend | null;
+  models: ChatModelUse[];
 }
 
 const microsOf = (value: unknown): number => (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0);
@@ -78,9 +92,20 @@ function toChatSpend(value: unknown): ChatSpend | null {
   return { micros: microsOf(value.micros), workers };
 }
 
+const MODEL_USES_MAX = 500;
+
+function toModelUse(value: unknown): ChatModelUse | null {
+  if (!isRecord(value) || typeof value.model !== 'string' || value.model === '') return null;
+  return { worker: filled(value.worker), parent: filled(value.parent), provider: filled(value.provider), model: value.model, calls: microsOf(value.calls), tokens: microsOf(value.tokens), micros: microsOf(value.micros) };
+}
+
+const toModelUses = (value: unknown): ChatModelUse[] =>
+  (Array.isArray(value) ? value.slice(0, MODEL_USES_MAX) : []).map(toModelUse).filter((one): one is ChatModelUse => one !== null);
+
 interface SentMessage {
   message: ChatMessage;
   ticket: string;
+  context: string | null;
 }
 
 const chatsUrl = (): string => `${builtInDaemon()}/api/chats`;
@@ -110,13 +135,15 @@ export function toChat(value: unknown): Chat {
 
 const UNREADABLE_REPLY: ChatReply = { parts: [], state: 'error', error: 'This reply could not be read.' };
 
-type MessageBody = Pick<ChatMessage, 'answeredBy' | 'text' | 'files' | 'model' | 'reply' | 'event'>;
+type MessageBody = Pick<ChatMessage, 'answeredBy' | 'text' | 'files' | 'model' | 'mentions' | 'aside' | 'reply' | 'event'>;
 
 function bodyOf(role: ChatMessage['role'], value: Record<string, unknown>): MessageBody {
   const none = { answeredBy: null, text: null, files: [], model: null, reply: null, event: null };
   if (role === 'assistant') return { ...none, reply: chatReplyOf(value.reply) ?? UNREADABLE_REPLY };
   if (role === 'event') return { ...none, event: chatEventOf(value.event) };
-  return { ...none, answeredBy: filled(value.answeredBy), text: typeof value.text === 'string' ? value.text : null, files: filesOf(value.files), model: chatSentModelOf(value.model) };
+  const aside = value.aside === true;
+  const answeredBy = aside ? null : filled(value.answeredBy);
+  return { ...none, answeredBy, text: typeof value.text === 'string' ? value.text : null, files: filesOf(value.files), model: chatSentModelOf(value.model), mentions: chatMentionsOf(value.mentions), aside };
 }
 
 export function toChatMessage(value: unknown): ChatMessage {
@@ -132,6 +159,8 @@ const ticketOf = (body: unknown): string => {
   if (!isRecord(body) || typeof body.ticket !== 'string') throw unexpected();
   return body.ticket;
 };
+
+const contextOf = (body: unknown): string | null => (isRecord(body) && typeof body.context === 'string' ? body.context : null);
 
 export async function fetchChats(): Promise<Chat[]> {
   const body = await call({ method: 'GET', base: chatsUrl() });
@@ -152,7 +181,7 @@ export interface StartInput {
 export async function startChat({ agent, text, members = [], files = [], model = null }: StartInput): Promise<SentMessage & { chat: Chat }> {
   const body = await call({ method: 'POST', base: chatsUrl(), headers: JSON_HEADERS, body: JSON.stringify({ agent, text, ...(members.length === 0 ? {} : { members }), ...fileInputs(files), ...modelInput(model) }) });
   if (!isRecord(body)) throw unexpected();
-  return { chat: toChat(body.chat), message: toChatMessage(body.message), ticket: ticketOf(body) };
+  return { chat: toChat(body.chat), message: toChatMessage(body.message), ticket: ticketOf(body), context: null };
 }
 
 const REV = /^[A-Za-z0-9_-]{43}$/;
@@ -168,6 +197,7 @@ function toChatPage(body: unknown): ChatPage {
     ticket: ticketOf(body),
     rev: revOf(body.rev),
     spend: toChatSpend(body.spend),
+    models: toModelUses(body.models),
   };
 }
 
@@ -206,12 +236,15 @@ export async function orderPinnedChats(ids: readonly string[]): Promise<void> {
 export async function postChatMessage(id: string, text: string, files: readonly ChatFileInput[] = [], model: SentModel | null = null): Promise<SentMessage> {
   const body = await call({ method: 'POST', base: `${chatsUrl()}/${id}/messages`, headers: JSON_HEADERS, body: JSON.stringify({ text, ...fileInputs(files), ...modelInput(model) }) });
   if (!isRecord(body)) throw unexpected();
-  return { message: toChatMessage(body.message), ticket: ticketOf(body) };
+  return { message: toChatMessage(body.message), ticket: ticketOf(body), context: contextOf(body) };
 }
 
-export async function retryTicket(id: string, message: string): Promise<string> {
-  return ticketOf(await call({ method: 'POST', base: `${chatsUrl()}/${id}/messages/${message}/ticket` }));
+export async function retrySend(id: string, message: string): Promise<{ ticket: string; context: string | null }> {
+  const body = await call({ method: 'POST', base: `${chatsUrl()}/${id}/messages/${message}/ticket` });
+  return { ticket: ticketOf(body), context: contextOf(body) };
 }
+
+export const retryTicket = async (id: string, message: string): Promise<string> => (await retrySend(id, message)).ticket;
 
 export async function viewTicket(id: string): Promise<string> {
   return ticketOf(await call({ method: 'POST', base: `${chatsUrl()}/${id}/ticket` }));
