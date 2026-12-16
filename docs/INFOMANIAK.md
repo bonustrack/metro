@@ -265,10 +265,15 @@ again at gateway.threema.ch.
    fixed in the deploy files). Then the database refused connections (53300): PlanetScale's
    `max_connections` is 25, 3 of them kept for its superuser, Fly holds up to 20 (four per copy)
    and Geneva added 20 more. Fly's gateway logged one failed request. The Geneva services were
-   stopped within minutes and stay stopped until the connections are solved.
+   stopped within minutes. Then every service, Fly's included, moved to PlanetScale's PgBouncer
+   (port 6432, `docs/rules/DATABASE.md`), and Geneva ran again beside Fly with 11 of the 25
+   connections in use. A tool list through `mcp-gva` and a model call through `gateway-gva` worked
+   with the test agent's token, with no warning in any log. Done on 2026-12-16.
 6. **Switch the services, one window**: api, mcp and gateway's DNS points to Geneva. The database
    already moved to PlanetScale Frankfurt, on its own (`docs/DATABASE-FRANKFURT.md`, done on
-   2026-12-15 at 17:54 UTC), so this window changes only where the services run. Fly stays scaled to zero for a week as the way back, then goes.
+   2026-12-15 at 17:54 UTC), so this window changes only where the services run. The database
+   password changes in the same window: the Geneva env files get the new one, and Fly's three apps
+   get it staged (`fly secrets set --stage`), so the way back still works. Fly stays scaled to zero for a week as the way back, then goes.
 7. **Move the agents one at a time**, Tony first:
    1. Stop the agent on EC2 (`systemctl stop metro`); its Tailscale stays up for the copy.
    2. Copy `/var/lib/metro` and `/home/agent` from EC2 straight to the server over SSH, with a key
