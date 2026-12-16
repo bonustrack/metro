@@ -1,12 +1,7 @@
-name: Deploy to Infomaniak
+name: Images for Infomaniak
 
 on:
   workflow_dispatch:
-    inputs:
-      deploy:
-        description: 'Also deploy the images to the Infomaniak server (otherwise only build and push them)'
-        type: boolean
-        default: false
 
 concurrency:
   group: deploy-infomaniak
@@ -48,25 +43,7 @@ jobs:
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64
           push: true
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           tags: |
             ghcr.io/bonustrack/metro-${{ matrix.name }}:${{ github.sha }}
             ghcr.io/bonustrack/metro-${{ matrix.name }}:latest
-
-  deploy:
-    if: github.ref == 'refs/heads/main' && inputs.deploy
-    needs: images
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: tailscale/github-action@v3
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: tag:ci
-      - name: Deploy
-        env:
-          HOST: ${{ vars.INFOMANIAK_HOST }}
-        run: |
-          test -n "$HOST"
-          scp -o StrictHostKeyChecking=accept-new deploy/infomaniak/compose.yml deploy/infomaniak/Caddyfile deploy/infomaniak/deploy.sh "deploy@$HOST:/srv/metro/"
-          ssh -o StrictHostKeyChecking=accept-new "deploy@$HOST" "bash /srv/metro/deploy.sh ${{ github.sha }}"

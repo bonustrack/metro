@@ -54,25 +54,40 @@ services:
       disable: true
     command: ["bun", "--filter", "@metro-labs/api", "db:migrate"]
 
-  api-a: *api
-  api-b: *api
-  mcp-a: *mcp
-  mcp-b: *mcp
-  gateway-a: *gateway
-  gateway-b: *gateway
+  api-a:
+    <<: *api
+    ports: ["127.0.0.1:18420:8420"]
+  api-b:
+    <<: *api
+    ports: ["127.0.0.1:18421:8420"]
+  mcp-a:
+    <<: *mcp
+    ports: ["127.0.0.1:18430:8430"]
+  mcp-b:
+    <<: *mcp
+    ports: ["127.0.0.1:18431:8430"]
+  gateway-a:
+    <<: *gateway
+    ports: ["127.0.0.1:18440:8440"]
+  gateway-b:
+    <<: *gateway
+    ports: ["127.0.0.1:18441:8440"]
 
   caddy:
-    <<: *service
     image: caddy:2.10
+    restart: always
+    stop_grace_period: 20s
+    network_mode: host
     mem_limit: 256m
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+    logging:
+      driver: journald
+      options:
+        tag: "{{.Name}}"
     env_file: /etc/metro/caddy.env
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - /etc/metro/origin:/etc/caddy/origin:ro
+      - /etc/metro/agents:/etc/caddy/agents:ro
       - caddy-data:/data
       - caddy-config:/config
 

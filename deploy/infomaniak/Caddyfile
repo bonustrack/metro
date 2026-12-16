@@ -16,19 +16,21 @@
 	tls /etc/caddy/origin/cert.pem /etc/caddy/origin/key.pem
 	@outside not remote_ip {$CLOUDFLARE_RANGES}
 	abort @outside
-	reverse_proxy api-a:8420 api-b:8420 {
+	reverse_proxy 127.0.0.1:18420 127.0.0.1:18421 {
 		import upstream
 	}
 }
 
 {$MCP_HOST:mcp.metro.box} {
-	reverse_proxy mcp-a:8430 mcp-b:8430 {
+	reverse_proxy 127.0.0.1:18430 127.0.0.1:18431 {
 		import upstream
 	}
 }
 
 {$GATEWAY_HOST:gateway.metro.box} {
-	reverse_proxy gateway-a:8440 gateway-b:8440 {
+	reverse_proxy 127.0.0.1:18440 127.0.0.1:18441 {
 		import upstream
 	}
 }
+
+import /etc/caddy/agents/*.caddy
