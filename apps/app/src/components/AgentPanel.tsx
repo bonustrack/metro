@@ -4,13 +4,11 @@ import { Home } from './Home.js';
 import { RunPage } from './RunPage.js';
 import { Memory } from './Memory.js';
 import { Sessions } from './Sessions.js';
-import { ServerDetails } from './settings/ServerDetails.js';
 import { AgentSettings } from './settings/SettingsHome.js';
 import { ModelRoutePage } from './settings/ModelRoutePage.js';
 import { ClaudeSettings } from './ClaudeSettings.js';
 import { ChannelPage } from './chats/ChannelPage.js';
 import { ChatsPage } from './chats/ChatsPage.js';
-import { Files } from './Files.js';
 import { VoicePage } from './VoicePage.js';
 import { RoutinePage } from './tools/RoutinePage.js';
 import { ScheduledPage } from './tools/ScheduledPage.js';
@@ -19,7 +17,6 @@ import { AgentConnectorPage } from './connectors/AgentConnectorPage.js';
 import { AgentDeepPage } from './agent/AgentDeepPage.js';
 import { BoxApprovalPage } from './approval/BoxApprovalPage.js';
 import { AddChatPage } from './AddChatPage.js';
-import { LaunchLogPage } from './LaunchLogPage.js';
 import { BackupPage } from './settings/BackupPage.js';
 import { ProfilePage } from './settings/ProfilePage.js';
 import { AgentSkillsRoute } from './skills/AgentSkillsRoute.js';
@@ -34,7 +31,6 @@ function toolsPage(project: string, selection: Selection): ReactNode {
 function claudeRoutes(project: string, selection: Selection): ReactNode {
   if (selection.kind === 'sessions') return <Sessions project={project} id={selection.id} />;
   if (selection.kind === 'memory') return <Memory project={project} file={selection.file} />;
-  if (selection.kind === 'files') return <Files project={project} path={selection.path} />;
   if (selection.kind === 'scheduled-job') return <RoutinePage project={project} id={selection.id} />;
   if (selection.kind === 'skills') return <AgentSkillsRoute />;
   return null;
@@ -42,7 +38,6 @@ function claudeRoutes(project: string, selection: Selection): ReactNode {
 
 function settingsPage(project: string, selection: Selection): ReactNode {
   if (selection.kind === 'model') return <ModelRoutePage project={project} />;
-  if (selection.kind === 'server') return <ServerDetails />;
   if (selection.kind === 'claude') return <ClaudeSettings project={project} />;
   return null;
 }
@@ -60,7 +55,6 @@ function replacedDialog(project: string, selection: Selection): ReactNode {
   if (selection.kind === 'add-chat') return <AddChatPage project={project} station={selection.station} />;
   if (selection.kind === 'backup') return <BackupPage project={project} />;
   if (selection.kind === 'agent-profile') return <ProfilePage project={project} />;
-  if (selection.kind === 'launch-log') return <LaunchLogPage project={project} />;
   return null;
 }
 

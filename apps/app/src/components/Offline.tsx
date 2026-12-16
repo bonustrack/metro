@@ -5,12 +5,11 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { boxesOf, serverLabel, type BoxServer } from '@metro-labs/client/api/servers';
 import { currentServer } from '@metro-labs/client/auth/daemon';
+import { routeHash } from '@metro-labs/client/route';
 import { type Selection } from '@metro-labs/client/selection';
-import { DeleteServerSection } from './DeleteServer.js';
 import { Icon } from './Icon.js';
-import { ServerResources } from './ServerResources.js';
-import { ServerSizeSection } from './ServerSize.js';
-import { ServerStorageSection } from './ServerStorage.js';
+import { Group } from './ui/Group.js';
+import { Item } from './ui/Item.js';
 import { StateBlock } from './ui/StateBlock.js';
 import { shortVersion } from '../lib/agent-line.js';
 import { useLatestUsageQuery, useServerStatus, useServersQuery } from '../lib/queries.js';
@@ -18,9 +17,10 @@ import { useTechnicalDetails } from '../lib/technical.js';
 import { useBootingState } from '../lib/use-launch.js';
 import { LOCAL_NETWORK_BLOCKED } from '../lib/local-network-state.js';
 import { useLocalNetworkBlocked } from '../lib/local-network.js';
+import { machineAt, machineName } from '../lib/machines.js';
 import { go } from '../lib/nav.js';
 
-const OFFLINE_PAGES: Selection['kind'][] = ['agent-settings', 'settings', 'launch-log'];
+const OFFLINE_PAGES: Selection['kind'][] = ['agent-settings', 'settings'];
 
 export const worksOffline = (kind: Selection['kind']): boolean => OFFLINE_PAGES.includes(kind);
 
@@ -60,22 +60,20 @@ function GettingReady({ server, state }: { server: BoxServer; state: string }): 
   const step = state === 'running' ? 'Installing Metro' : 'Starting the server';
   return (
     <StateBlock spinner title={`${serverLabel(server)} is getting ready`} text={`${step}. You can close this page.`}
-      action={{ label: 'See progress', onPress: () => { go({ kind: 'launch-log', project: server.id }); } }} />
+      action={{ label: 'See progress', onPress: () => { go(machineAt(server.id, 'launch-log')); } }} />
   );
 }
 
-function ServerSections({ server }: { server: BoxServer }): ReactNode {
+function MachineLink({ server }: { server: BoxServer }): ReactNode {
+  if (!server.machine) return null;
   return (
-    <Column gap={24}>
-      <ServerResources server={server} />
-      <ServerSizeSection serverId={server.id} launchedOnly />
-      <ServerStorageSection serverId={server.id} launchedOnly />
-      <DeleteServerSection server={server} />
-    </Column>
+    <Group label="Machine">
+      <Item title={machineName(server)} subtitle="Its usage, size, storage and launch log" href={routeHash(machineAt(server.id))} />
+    </Group>
   );
 }
 
-function OfflineState({ server, name, onRetry }: { server: BoxServer | undefined; name: string; onRetry: () => void }): ReactNode {
+function OfflineState({ server, name, onRetry, link = true }: { server: BoxServer | undefined; name: string; onRetry: () => void; link?: boolean }): ReactNode {
   const technical = useTechnicalDetails();
   const blocked = useLocalNetworkBlocked();
   const checks = useChecks(server, blocked);
@@ -87,12 +85,12 @@ function OfflineState({ server, name, onRetry }: { server: BoxServer | undefined
         action={{ label: 'Try again', primary: true, onPress: onRetry }}>
         <Checks checks={checks} />
       </StateBlock>
-      {server === undefined ? null : <ServerSections server={server} />}
+      {server === undefined || !link ? null : <MachineLink server={server} />}
     </Column>
   );
 }
 
-function KnownServer({ server, onRetry }: { server: BoxServer; onRetry: () => void }): ReactNode {
+function KnownServer({ server, onRetry, link }: { server: BoxServer; onRetry: () => void; link?: boolean }): ReactNode {
   const status = useServerStatus(server.host).data;
   const booting = useBootingState(server, status !== undefined && status.state !== 'live');
   const name = serverLabel(server);
@@ -101,7 +99,11 @@ function KnownServer({ server, onRetry }: { server: BoxServer; onRetry: () => vo
     const target = status.updatingTo === undefined ? '' : `To ${shortVersion(status.updatingTo)}. `;
     return <StateBlock spinner title={`${name} is updating`} text={`${target}Back in about a minute.`} />;
   }
-  return <OfflineState server={server} name={name} onRetry={onRetry} />;
+  return <OfflineState server={server} name={name} onRetry={onRetry} link={link} />;
+}
+
+export function MachineDown({ server, onRetry }: { server: BoxServer; onRetry: () => void }): ReactNode {
+  return <KnownServer server={server} onRetry={onRetry} link={false} />;
 }
 
 export function OfflinePanel({ onRetry }: { onRetry: () => void }): ReactNode {

@@ -7,7 +7,7 @@ import type { ClaudeSessionStatus } from '@metro-labs/client/api/claude-box';
 import { toMachine } from '@metro-labs/client/api/machine';
 import { toModelSettings } from '@metro-labs/client/api/model';
 import { approvalAsk, approvalTitle, approvalWhere, namedConnector, othersLine, remoteConnector, ruleLine, toolsSource } from '../src/lib/approval-note.ts';
-import { chatsGlance, modelGlance, serverGlance, uptimeGlance, uptimeWords, versionGlance } from '../src/lib/glance.ts';
+import { chatsGlance, modelGlance, serverGlance, uptimeWords } from '../src/lib/glance.ts';
 import { rightNow, runSummary, sinceLabel } from '../src/lib/right-now.ts';
 
 type Activity = NonNullable<ClaudeSessionStatus['activity']>;
@@ -41,35 +41,31 @@ mock.module('./src/components/ui/Layout.js', () => ({
   Fact: (props) => { rows.push(line(props.label, [props.value, props.detail])); return null; },
   FactSkeleton: (props) => { holds.push([props.label, props.detailText, props.detailSample]); rows.push(line(props.label, ['pending'])); return null; },
 }));
-mock.module('./src/lib/metro-release.js', () => ({ useMetroRelease: () => reads.release }));
 mock.module('./src/lib/outdated-provider.js', () => ({ useOutdatedProvider: () => reads.outdated ?? null, outdatedLine: (info) => 'Update Metro to use ' + info.label + '.' }));
 mock.module('./src/lib/model-queries.js', () => ({ useModelQuery: () => reads.model, useOrgModelsQuery: () => reads.org }));
-mock.module('./src/lib/queries.js', () => ({ useMachineQuery: () => reads.machine, useModeQuery: () => reads.mode, useLatestUsageQuery: () => reads.usage, useSizeQuery: () => reads.size }));
+mock.module('./src/lib/queries.js', () => ({ useMachineQuery: () => reads.machine, useModeQuery: () => reads.mode, useLatestUsageQuery: () => reads.usage, useSizeQuery: () => reads.size, useServersQuery: () => known(reads.servers ?? [BOX]) }));
+const BOX = { kind: 'box', id: 'agntEmma001', host: 'metro-emma.ts.net', machine: true };
 const { AtAGlance } = await import('./src/components/home/Glance.tsx');
 const glance = (groups, more, rail = true) => {
   rows = []; holds = []; reads = more;
   renderToStaticMarkup(createElement(AtAGlance, { project: 'emma', serverId: 'agntEmma001', groups, name: 'Emma', rail }));
   return rows;
 };
-const TITLES = ['Gateway', 'Metro version', 'Server', 'Up for', 'Channels'];
-const loading = { model: READING, mode: READING, machine: READING, usage: READING, size: READING, release: READING, org: READING };
+const TITLES = ['Gateway', 'Machine', 'Channels'];
+const loading = { model: READING, mode: READING, machine: READING, usage: READING, size: READING, org: READING };
 assert.deepEqual(glance(undefined, loading), TITLES.map((title) => title + ': pending'), 'every row holds its place while its read loads');
-assert.deepEqual(holds, [['Gateway', undefined, 'Claude subscription · 62% this week'], ['Metro version', undefined, 'Up to date'], ['Server', undefined, 'Zurich · 2 CPUs · 4 GB'], ['Up for', 'Since the last restart', undefined], ['Channels', undefined, 'Telegram bot, WhatsApp']], 'a pending fact keeps a caption known before the data and samples the rest');
+assert.deepEqual(holds, [['Gateway', undefined, 'Claude subscription · 62% this week'], ['Machine', undefined, 'Zurich · 2 CPUs · 4 GB'], ['Channels', undefined, 'Telegram bot, WhatsApp']], 'a pending fact keeps a caption known before the data and samples the rest');
 assert.deepEqual(glance(undefined, loading, false), TITLES.map((title) => title + ': pending'), 'on a phone too');
-assert.deepEqual(holds, [['Gateway', undefined, 'Claude subscription · 62% this week'], ['Metro version', undefined, 'Up to date'], ['Server', undefined, 'Zurich · 2 CPUs · 4 GB'], ['Up for', 'Since the last restart', false], ['Channels', undefined, 'Telegram bot, WhatsApp']], 'a pending row keeps a caption known before the data and samples the rest');
-const boxDown = { model: FAILED, mode: FAILED, machine: FAILED, usage: known({}), size: known(null), release: known({ latest: '0.1.0-beta.360' }), org: known({}) };
+assert.deepEqual(holds, [['Gateway', undefined, 'Claude subscription · 62% this week'], ['Machine', undefined, 'Zurich · 2 CPUs · 4 GB'], ['Channels', undefined, 'Telegram bot, WhatsApp']], 'a pending row keeps a caption known before the data and samples the rest');
+const boxDown = { model: FAILED, mode: FAILED, machine: FAILED, usage: known({}), size: known(null), org: known({}) };
 assert.deepEqual(glance(null, boxDown), TITLES.map((title) => title + ': Unknown'), 'a failed read ends its row on Unknown, never a placeholder left up or Online');
 assert.deepEqual(glance(null, boxDown, false), TITLES.map((title) => title + ': Unknown'), 'on a phone too');
 const up = { ...boxDown, machine: known(toMachine({ hostname: 'emma', uptimeSeconds: 3 * 86_400, disk: null })) };
-assert.deepEqual(glance(groupAccounts({ 'telegram-bot': [{ id: 't1' }] }), up).slice(2), ['Server: Up 3 days', 'Up for: 3 days / Since the last restart', 'Channels: 1 of 1 on / Telegram bot · anyone can write'], 'the rows whose reads answered say what they read');
+assert.deepEqual(glance(groupAccounts({ 'telegram-bot': [{ id: 't1' }] }), up).slice(1), ['Machine: Up 3 days', 'Channels: 1 of 1 on / Telegram bot · anyone can write'], 'the rows whose reads answered say what they read');
 
 const answered = { ...up, mode: known({ version: '0.1.0-beta.311' }) };
-const version = (release, rail) => glance(undefined, { ...answered, release }, rail)[1];
-for (const rail of [true, false]) {
-  assert.equal(version(READING, rail), 'Metro version: pending');
-  assert.equal(version(known({ latest: '0.1.0-beta.360' }), rail), 'Metro version: beta.311 / Update to beta.360');
-  assert.equal(version(FAILED, rail), 'Metro version: beta.311 / Update check failed', 'a failed release check says so, never Up to date');
-}
+for (const servers of [[{ ...BOX, machine: false }], [{ kind: 'remote', id: 'agntEmma001' }], []])
+  assert.deepEqual(glance(null, { ...up, servers }).map((row) => row.split(':')[0]), ['Gateway', 'Channels'], 'no Machine row for a machine this member cannot see, or an agent without one');
 
 const connections = [{ id: 'c1', provider: 'routeway', label: 'Routeway', subscription: false }];
 const ready = toModelSettings({ route: 'c1', model: 'claude-sonnet-5-5', ready: true, reason: null, source: 'agent', connections });
@@ -166,18 +162,10 @@ describe('At a glance on Home', () => {
   test('the server line shows where it runs and how big it is when known', () => {
     const machine = toMachine({ hostname: 'emma', uptimeSeconds: 3 * 86_400, disk: null });
     expect(serverGlance(machine, { cpu: 12, memory: 40, disk: 20 }, 'Zurich · 2 CPUs · 8 GB')).toEqual({ subtitle: 'Zurich · 2 CPUs · 8 GB', value: 'All good', tone: 'success' });
-    expect(uptimeGlance(machine)).toEqual({ subtitle: 'Since the last restart', value: '3 days' });
-    expect(uptimeGlance(undefined)).toBeUndefined();
   });
 
   test('each fact holds its place while its read loads and says Unknown when the read failed, the channels included', () => {
     verify(glanceRows);
-  });
-
-  test('the Metro version says when an update is ready', () => {
-    expect(versionGlance('0.1.0-beta.311', '0.1.0-beta.312')).toEqual({ subtitle: 'Update to beta.312', value: 'beta.311' });
-    expect(versionGlance('0.1.0-beta.312', '0.1.0-beta.312')).toEqual({ subtitle: 'Up to date', value: 'beta.312' });
-    expect(versionGlance(null, '0.1.0-beta.312')).toBeUndefined();
   });
 });
 

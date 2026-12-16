@@ -3,6 +3,7 @@ import { storedServerId } from './auth/daemon.js';
 import { RESERVED_SEGMENTS } from './auth/org-segment.js';
 import { noteRoutedOrganization, organizationSegment, splitOrganization } from './auth/org-route.js';
 import { agentSegment } from './auth/agent-route.js';
+import { machinePath, machineSelection, pathSegmentsOf } from './machine-route.js';
 
 const HOST = '[A-Za-z0-9][A-Za-z0-9._-]*(?::[0-9]{1,5})?';
 const ID = '[A-Za-z0-9_-]{11}';
@@ -121,8 +122,10 @@ function exactSelection(hash: string): Selection | null {
   const exact = EXACT.find(([re]) => re.test(hash))?.[1];
   if (exact !== undefined) return { ...exact };
   const path = hash.split('?')[0] ?? '';
-  return adminSelection(path) ?? activitySelection(path) ?? ownSelection(path) ?? chatSelection(path) ?? skillSelection(path) ?? memoryStoreSelection(path) ?? organizationSelection(path);
+  return adminSelection(path) ?? activitySelection(path) ?? ownSelection(path) ?? chatSelection(path) ?? sectionSelection(path) ?? organizationSelection(path);
 }
+
+const sectionSelection = (path: string): Selection | null => skillSelection(path) ?? memoryStoreSelection(path) ?? machineSelection(path);
 
 function skillSelection(path: string): Selection | null {
   const [, id, revision] = ORG_SKILL_PATH.exec(path) ?? [];
@@ -192,7 +195,7 @@ function orgModelSelection(path: string): Selection | null {
 const SCOPED: [RegExp, (project: string, a: string, b: string) => Selection][] = [
   [HOME_PATH, (project) => ({ kind: 'home', project })],
   [APPROVAL_PATH, (project, id) => ({ kind: 'approval', project, id })],
-  [SERVER_PATH, (project) => ({ kind: 'server', project })],
+  [SERVER_PATH, (project) => ({ kind: 'machine', id: project })],
   [RUN_PATH, (project, view, id) => runSelection(project, view, id)],
   [AGENT_SETTINGS_PATH, (project) => ({ kind: 'agent-settings', project })],
   [TERMINAL_PATH, (project) => ({ kind: 'terminal', project })],
@@ -209,12 +212,12 @@ const SCOPED: [RegExp, (project: string, a: string, b: string) => Selection][] =
   [TOOLS_PATH, (project) => ({ kind: 'tools', project })],
   [CONNECTOR_PATH, (project, connector) => ({ kind: 'tools', project, connector })],
   [SESSIONS_PATH, (project, cp, id) => ({ kind: 'sessions', project, claudeProject: cp === '' ? null : cp, id: id === '' ? null : id })],
-  [FILES_PATH, (project, path) => ({ kind: 'files', project, path: pathSegmentsOf(path) })],
+  [FILES_PATH, (project, path) => ({ kind: 'machine', id: project, tab: 'files', path: pathSegmentsOf(path) })],
   [MEMORY_PATH, (project, cp, file) => ({ kind: 'memory', project, claudeProject: cp === '' ? null : cp, file: file === '' ? null : file })],
   [ADD_CHAT_PATH, (project, station) => (station === '' ? { kind: 'add-chat', project } : { kind: 'add-chat', project, station })],
   [BACKUP_PATH, (project) => ({ kind: 'backup', project })],
   [PROFILE_PATH, (project) => ({ kind: 'agent-profile', project })],
-  [LAUNCH_LOG_PATH, (project) => ({ kind: 'launch-log', project })],
+  [LAUNCH_LOG_PATH, (project) => ({ kind: 'machine', id: project, tab: 'launch-log' })],
   [SKILLS_GITHUB_PATH, (project) => ({ kind: 'skills', project })],
   [ACCESS_KEYS_PATH, (project) => ({ kind: 'access-keys', project })],
   [AGENT_ACTIVITY_PATH, (project) => ({ kind: 'agent-activity', project })],
@@ -245,14 +248,6 @@ function ruleOf(raw: string): string {
 }
 
 const ruleSegment = (rule: string): string => (rule.startsWith(EXCEPTION) ? `${EXCEPTION}${encodeURIComponent(rule.slice(EXCEPTION.length))}` : rule);
-
-function pathSegmentsOf(raw: string): string {
-  try {
-    return raw.split('/').filter((part) => part !== '').map(decodeURIComponent).join('/');
-  } catch {
-    return '';
-  }
-}
 
 const GLOBAL: Partial<Record<Selection['kind'], string>> = {
   settings: '#/settings',
@@ -328,7 +323,6 @@ const SUFFIX: Record<string, (s: Selection) => string> = {
   home: () => '',
   approval: (s) => (s.kind === 'approval' ? `/approvals/${s.id}` : ''),
   run: runSuffix,
-  server: () => '/server',
   'agent-settings': () => '/settings',
   terminal: () => '/terminal',
   model: () => '/model',
@@ -344,7 +338,6 @@ const SUFFIX: Record<string, (s: Selection) => string> = {
     s.kind === 'sessions'
       ? `/sessions${s.claudeProject === null ? '' : `/${s.claudeProject}`}${s.id === null ? '' : `/${s.id}`}`
       : '',
-  files: (s) => (s.kind === 'files' && s.path !== '' ? `/files/${s.path.split('/').map(encodeURIComponent).join('/')}` : '/files'),
   memory: (s) =>
     s.kind === 'memory'
       ? `/memory${s.claudeProject === null ? '' : `/${s.claudeProject}`}${s.file === null ? '' : `/${s.file}`}`
@@ -352,7 +345,6 @@ const SUFFIX: Record<string, (s: Selection) => string> = {
   'add-chat': (s) => (s.kind === 'add-chat' && s.station !== undefined ? `/chats/add/${s.station}` : '/chats/add'),
   backup: () => '/backup',
   'agent-profile': () => '/profile',
-  'launch-log': () => '/launch-log',
   'access-keys': () => '/keys',
   'agent-activity': () => '/activity',
 };
@@ -374,7 +366,7 @@ function memoryStorePath(selection: Selection): string | null {
   return `memory/collections/${selection.id}${selection.file === null ? '' : `/notes/${selection.file}`}`;
 }
 
-const sectionItemPath = (selection: Selection): string | null => skillPath(selection) ?? memoryStorePath(selection) ?? (selection.kind === 'access-approval' ? `access/approvals/${selection.id}` : null);
+const sectionItemPath = (selection: Selection): string | null => skillPath(selection) ?? memoryStorePath(selection) ?? machinePath(selection) ?? (selection.kind === 'access-approval' ? `access/approvals/${selection.id}` : null);
 
 function orgItemPath(selection: Selection): string | null {
   if (selection.kind === 'activity') return selection.agent === undefined ? 'activity' : `activity/${selection.agent}`;

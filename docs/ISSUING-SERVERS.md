@@ -131,7 +131,7 @@ AWS accounts, Connect AWS (`apps/api/src/aws-connections.ts`):
    and only then saves it (`aws_connections`).
 
 A server of the organization that Metro did not launch (added by its address)
-is then linked to its instance on its Server page, AWS, Find servers: Metro lists
+is then linked to its instance on its machine's Settings tab, AWS, Find servers: Metro lists
 the running instances of every connected account (those tagged with the
 server's node first), and on a pick it checks that the instance carries no
 other box's tags and writes `metro=<node>` and `metro:agent=<agent id>` on it.
@@ -391,7 +391,7 @@ answered with an instance id.
 
 ## Usage charts (CloudWatch)
 
-The Server page's Usage section reads AWS CloudWatch through api.metro.box, so
+The machine page's Insights tab reads AWS CloudWatch through api.metro.box, so
 the charts keep working while a box is down and show gaps where there is no
 data. CPU, CPU credits (burstable sizes only) and the status checks come from
 EC2's own metrics (`AWS/EC2`, every 5 minutes, free). Memory and disk come from
@@ -462,7 +462,7 @@ further than this.
 
 ## Deleting a box
 
-The Server page of a box Metro launched has a Delete button, for an admin of
+The machine page of a box Metro launched has a Delete row in its Settings tab, for an admin of
 the organization. The dialog reads AWS first and lists exactly what goes: the
 instance id and type, and each disk attached to it with its id and size. It
 asks for the agent's name to be typed, and sends those ids back with it.
@@ -515,7 +515,7 @@ running.
 
 ## Growing the disk of a box
 
-The Server page of a box Metro launched has a Storage section: the root disk's
+The Settings tab of the machine page of a box Metro launched has a Storage section: the root disk's
 size, its type and the AWS price per month. An admin of the organization picks
 a bigger size (16 to 2048 GB, up to what AWS allows for the disk type, 64 TiB
 for gp3) and types `grow` to confirm. The dialog says the change cannot be
@@ -542,7 +542,7 @@ space after its next restart.
 
 ## Changing the size of a box
 
-The Server page of a box Metro launched shows its size (vCPUs, memory, the AWS
+The Settings tab of the machine page of a box Metro launched shows its size (vCPUs, memory, the AWS
 price) and, for an admin of the organization, the other sizes of the same kind
 of processor: `t4g` and `m7g` on ARM, `t3` and `m7i` on x86, from 4 GB up,
 only those AWS offers in the box's region. A resize stops the instance, changes

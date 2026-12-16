@@ -9,7 +9,7 @@ export function KebabMenu({ items, label, ghost = false }: { items: MenuItem[]; 
   const palette = useKitPalette();
   return (
     <Dropdown items={items} label={label} style={roundFrame(palette, ghost)} hoverStyle={roundHover(palette, ghost)}>
-      <Icon name="dotsHorizontal" size={ICON_SIZE.md} color={ghost ? palette.sub : palette.link} />
+      {(lit) => <Icon name="dotsHorizontal" size={ICON_SIZE.md} color={ghost && !lit ? palette.sub : palette.link} />}
     </Dropdown>
   );
 }

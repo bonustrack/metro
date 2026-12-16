@@ -4,9 +4,9 @@ import { JSON_HEADERS, NotFoundError } from './client.js';
 import { orgCall } from './org-connectors.js';
 import { policyOf, type ToolPolicy } from './policy.js';
 
-export type GrantKind = 'connector' | 'skill' | 'memory' | 'gateway';
+export type GrantKind = 'connector' | 'skill' | 'memory' | 'machine' | 'gateway';
 
-export type GrantItem = { kind: 'connector' | 'skill' | 'memory'; id: string } | { kind: 'gateway' };
+export type GrantItem = { kind: 'connector' | 'skill' | 'memory' | 'machine'; id: string } | { kind: 'gateway' };
 
 export type GrantSubjectKind = 'role' | 'member';
 

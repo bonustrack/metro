@@ -12,7 +12,7 @@ interface Problems {
 const NO_PROBLEMS: Problems = { trouble: null, alert: null };
 
 export function healthFix(state: string | undefined, session: ClaudeSessionStatus | undefined, project: string, { trouble, alert }: Problems = NO_PROBLEMS): Selection | undefined {
-  if (state === 'stopped') return { kind: 'server', project };
+  if (state === 'stopped') return { kind: 'machine', id: project };
   if (state !== 'live') return undefined;
   if (session !== undefined && !session.running) return { kind: 'claude', project };
   if (alert !== null) return alertTarget(project);

@@ -6,7 +6,6 @@ import { Item } from '../ui/Item.js';
 import { useClaudeSetupQuery, useStationsQuery } from '../../lib/queries.js';
 import { modeName, promptKind } from '../../lib/settings-values.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
-import { openTerminal } from '../../lib/open-terminal.js';
 
 function SetupRow({ href }: { href: string }): ReactNode {
   const technical = useTechnicalDetails();
@@ -22,13 +21,6 @@ export function AdvancedGroup({ server, project }: { server: Server; project: st
     <Group label="Advanced">
       <Item title="Right now" subtitle={`What ${name} and its workers are doing, on Home`} href={routeHash({ kind: 'run', project })} />
       <SetupRow href={routeHash({ kind: 'claude', project })} />
-      <Item
-        title="Terminal"
-        subtitle={`A shell on the server, as ${name}`}
-        onPress={() => {
-          openTerminal(project);
-        }}
-      />
       {agent === undefined ? null : <Item title="Backup" subtitle="Export or import a .metro file" href={routeHash({ kind: 'backup', project })} />}
     </Group>
   );

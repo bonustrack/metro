@@ -3,7 +3,7 @@ import type { Selection } from '@metro-labs/client/selection';
 
 type Kind = Selection['kind'];
 
-export type ShellSectionId = 'agents' | 'chats' | 'connectors' | 'skills' | 'memory' | 'models' | 'organization';
+export type ShellSectionId = 'agents' | 'machines' | 'chats' | 'connectors' | 'skills' | 'memory' | 'models' | 'organization';
 
 export interface ShellSection {
   id: ShellSectionId;
@@ -14,6 +14,7 @@ export interface ShellSection {
 export const SHELL_SECTIONS: readonly ShellSection[] = [
   { id: 'chats', label: 'Chats', target: { kind: 'chat-home' } },
   { id: 'agents', label: 'Agents', target: { kind: 'servers' } },
+  { id: 'machines', label: 'Machines', target: { kind: 'machines' } },
   { id: 'connectors', label: 'Connectors', target: { kind: 'org-connectors' } },
   { id: 'skills', label: 'Skills', target: { kind: 'org-skills' } },
   { id: 'memory', label: 'Memory', target: { kind: 'org-memory' } },
@@ -28,6 +29,8 @@ export const settingsHome = (narrow: boolean): Selection => (narrow ? { ...MENU 
 const SECTION_OF: Partial<Record<Kind, ShellSectionId>> = {
   servers: 'agents',
   menu: 'agents',
+  machines: 'machines',
+  machine: 'machines',
   none: 'chats',
   activity: 'connectors',
   'org-connectors': 'connectors',
@@ -65,7 +68,7 @@ const ADMIN_KINDS = new Set<Kind>(['admin', 'admin-users', 'admin-organizations'
 
 export const isAdminSelection = (s: Selection): s is AdminSelection => ADMIN_KINDS.has(s.kind);
 
-const SECTION_ROOTS = new Set<Kind>(['servers', 'org-connectors', 'org-skills', 'org-memory', 'org-models', 'organization', 'members']);
+const SECTION_ROOTS = new Set<Kind>(['servers', 'machines', 'org-connectors', 'org-skills', 'org-memory', 'org-models', 'organization', 'members']);
 
 const PHONE_PANES = new Set<Kind>(['none', 'chat-home', 'menu']);
 
@@ -85,6 +88,7 @@ const BACK_TO: Partial<Record<Kind, Selection>> = {
   'org-model-add': { kind: 'org-models' },
   'org-skill': { kind: 'org-skills' },
   'org-skill-sources': { kind: 'org-skills' },
+  machine: { kind: 'machines' },
   'chat-new': { kind: 'chat-home' },
   'org-scheduled': { kind: 'chat-home' },
   settings: MENU,

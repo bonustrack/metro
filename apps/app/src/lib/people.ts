@@ -105,7 +105,7 @@ export function splitPeople(grants: readonly Grant[], roles: readonly OrgRole[],
   return { granted: grants.map((grant) => grantedSubject(grant, roles, members)).sort(bySubject), without };
 }
 
-export const GRANT_GROUPS: Record<GrantKind, readonly PermissionGroup[]> = { connector: ['read', 'write'], memory: ['read', 'write', 'delete'], skill: [], gateway: [] };
+export const GRANT_GROUPS: Record<GrantKind, readonly PermissionGroup[]> = { connector: ['read', 'write'], memory: ['read', 'write', 'delete'], skill: [], gateway: [], machine: [] };
 
 const toolGroup = (group: PermissionGroup): ToolGroup => (group === 'read' ? 'read' : 'write');
 

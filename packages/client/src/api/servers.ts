@@ -18,6 +18,7 @@ interface AgentRow {
 export interface BoxServer extends AgentRow {
   kind: 'box';
   host: string;
+  machine: boolean;
 }
 
 export interface RemoteServer extends AgentRow {
@@ -66,7 +67,7 @@ export function toServer(value: unknown): Server {
   const row = agentRowOf({ ...value, id: value.id });
   if (value.kind === 'remote') return { ...row, kind: 'remote', host: null };
   if (typeof value.host !== 'string') throw unexpected();
-  return { ...row, kind: 'box', host: value.host };
+  return { ...row, kind: 'box', host: value.host, machine: value.machine !== false };
 }
 
 export const serverLabel = (server: Server): string => server.name ?? server.host ?? 'Agent';

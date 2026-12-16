@@ -40,7 +40,6 @@ const CHATS: AgentPage[] = [
 
 const MEMORY: AgentPage[] = [
   { label: 'Notes', kinds: ['memory'], target: notes },
-  { label: 'Files', kinds: ['files'], target: (project) => ({ kind: 'files', project, path: '' }) },
   { label: 'Skills', kinds: ['skills'], target: (project) => ({ kind: 'skills', project }) },
 ];
 
@@ -57,10 +56,8 @@ const SETTINGS: AgentPage[] = [
   { label: 'Settings', kinds: ['agent-settings'], target: settings },
   { label: 'Gateway', kinds: ['model'], target: (project) => ({ kind: 'model', project }), deep: true },
   { label: 'Agent SDK setup', kinds: ['claude'], target: (project) => ({ kind: 'claude', project }), deep: true },
-  { label: 'Server', kinds: ['server'], target: (project) => ({ kind: 'server', project }), deep: true },
   { label: 'Profile', kinds: ['agent-profile'], target: (project) => ({ kind: 'agent-profile', project }), deep: true },
   { label: 'Backup', kinds: ['backup'], target: (project) => ({ kind: 'backup', project }), deep: true },
-  { label: 'Launch log', kinds: ['launch-log'], target: (project) => ({ kind: 'launch-log', project }), deep: true },
   { label: 'Terminal', kinds: ['terminal'], target: (project) => ({ kind: 'terminal', project }), newTab: true, deep: true },
 ];
 

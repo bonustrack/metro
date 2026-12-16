@@ -1,5 +1,7 @@
 export type ConnectorTab = 'agents' | 'settings';
 
+export type MachineTab = 'insights' | 'files' | 'access' | 'settings' | 'launch-log';
+
 export type Selection =
   | { kind: 'none' }
   | { kind: 'servers' }
@@ -17,6 +19,8 @@ export type Selection =
   | { kind: 'members' }
   | { kind: 'organization' }
   | { kind: 'menu' }
+  | { kind: 'machines' }
+  | { kind: 'machine'; id: string; tab?: MachineTab; path?: string }
   | { kind: 'org-connectors' }
   | { kind: 'org-connector'; id: string; tab?: ConnectorTab; agent?: string }
   | { kind: 'org-connector-new' }
@@ -48,7 +52,6 @@ export type Selection =
   | { kind: 'approval'; project: string; id: string }
   | { kind: 'run'; project: string; view?: RunView; id?: string }
   | { kind: 'agent-settings'; project: string }
-  | { kind: 'server'; project: string }
   | { kind: 'terminal'; project: string }
   | { kind: 'model'; project: string }
   | { kind: 'chats'; project: string }
@@ -60,12 +63,10 @@ export type Selection =
   | { kind: 'skills'; project: string }
   | { kind: 'scheduled'; project: string }
   | { kind: 'scheduled-job'; project: string; id: string }
-  | { kind: 'files'; project: string; path: string }
   | { kind: 'voice'; project: string }
   | { kind: 'add-chat'; project: string; station?: string }
   | { kind: 'backup'; project: string }
   | { kind: 'agent-profile'; project: string }
-  | { kind: 'launch-log'; project: string }
   | { kind: 'access-keys'; project: string }
   | { kind: 'agent-activity'; project: string };
 

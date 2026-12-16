@@ -42,9 +42,9 @@ describe('public legal pages', () => {
       rememberAgents([{ id: 'aB3-_xYz9Qw', slug }]);
       expect(namedSegment('org_01OTHEROWNER000', slug)).toBe('org_01OTHEROWNER000');
       expect(routeHash({ kind: 'chat-home' })).toBe(`#/${account.organization}`);
-      const selection = { kind: 'server', project: 'aB3-_xYz9Qw' } as const;
+      const selection = { kind: 'model', project: 'aB3-_xYz9Qw' } as const;
       const hash = routeHash(selection);
-      expect(hash).toBe(`#/${account.organization}/aB3-_xYz9Qw/server`);
+      expect(hash).toBe(`#/${account.organization}/aB3-_xYz9Qw/model`);
       expect(routeSelection(hash)).toEqual(selection);
       noteRoutedOrganization(null);
     }

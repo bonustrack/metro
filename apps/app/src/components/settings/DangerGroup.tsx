@@ -7,7 +7,6 @@ import { activeAccount } from '@metro-labs/client/auth/account';
 import { enterOrganization } from '@metro-labs/client/auth/org-route';
 import { ConfirmModal } from '../ConfirmModal.js';
 import { ConfirmDialog, useConfirm } from '../DeleteMenu.js';
-import { canDeleteServer, DeleteServerRow } from '../DeleteServer.js';
 import { Icon } from '../Icon.js';
 import { Group, Rows } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
@@ -115,7 +114,6 @@ export function DangerGroup({ server }: { server: Server }): ReactNode {
     <Group label="Danger">
       {targets.length === 0 ? null : <MoveRow server={server} targets={targets} />}
       <RemoveRow server={server} />
-      {canDeleteServer(server) ? <DeleteServerRow server={server} /> : null}
     </Group>
   );
 }

@@ -4,20 +4,13 @@ import { diskLabel, systemLabel, uptimeLabel, type Machine } from '@metro-labs/c
 import { type BoxServer } from '@metro-labs/client/api/servers';
 import { whenLabel } from '@metro-labs/client/api/when';
 import { activeAccount } from '@metro-labs/client/auth/account';
-import { Group, Groups } from '../ui/Group.js';
+import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
-import { ServerAwsSection } from '../ServerAws.js';
-import { ServerResources } from '../ServerResources.js';
-import { ServerSizeSection } from '../ServerSize.js';
-import { ServerStorageSection } from '../ServerStorage.js';
 import { Fact, FactSkeleton } from './rows.js';
-import { useCurrentServer } from './SettingsHome.js';
-import { queryError, useClaudeSessionQuery, useLatestUsageQuery, useMachineQuery, useServerStatus } from '../../lib/queries.js';
+import { queryError, useClaudeSessionQuery, useLatestUsageQuery, useServerStatus } from '../../lib/queries.js';
 import { healthValue } from '../../lib/settings-values.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
-import { useDocumentTitle } from '../../lib/title.js';
 
 const HEALTH = { label: 'Health', title: 'Right now' } as const;
 const FACTS = { address: 'Web address', name: 'Name', uptime: 'Running for', disk: 'Disk', owner: 'Owner' } as const;
@@ -46,7 +39,7 @@ function HealthValueSkeleton(): ReactNode {
   return <SkeletonText size="md" width={PENDING.health} />;
 }
 
-function Health({ server }: { server: BoxServer }): ReactNode {
+export function MachineHealth({ server }: { server: BoxServer }): ReactNode {
   const status = useServerStatus(server.host);
   const session = useClaudeSessionQuery();
   const latest = useLatestUsageQuery();
@@ -73,7 +66,7 @@ function MachineSkeleton(): ReactNode {
   );
 }
 
-function MachineGroup({ machine, error, retry }: { machine: Machine | undefined; error: Error | null; retry: () => unknown }): ReactNode {
+export function MachineFacts({ machine, error, retry }: { machine: Machine | undefined; error: Error | null; retry: () => unknown }): ReactNode {
   if (machine === undefined)
     return (
       <Group label="Machine">
@@ -98,9 +91,11 @@ function MachineGroup({ machine, error, retry }: { machine: Machine | undefined;
   );
 }
 
-function Details({ machine, server }: { machine: Machine | undefined; server: BoxServer }): ReactNode {
+export function MachineDetails({ machine, server }: { machine: Machine | undefined; server: BoxServer }): ReactNode {
   return (
     <Group label="Details">
+      <Fact label="Host" value={server.host} copy />
+      {server.instanceId === null ? null : <Fact label="Instance" value={server.instanceId} copy />}
       <Fact label="Agent id" value={server.id} copy />
       <Fact label="Added" value={server.addedAt === '' ? 'Unknown' : whenLabel(server.addedAt)} />
       {machine === undefined ? null : (
@@ -117,31 +112,12 @@ function Details({ machine, server }: { machine: Machine | undefined; server: Bo
   );
 }
 
-function HealthSkeleton(): ReactNode {
+export function MachineHealthSkeleton(): ReactNode {
   return (
     <Skeleton>
       <Group label={HEALTH.label}>
         <Item title={HEALTH.title} subtitlePending trailing={<HealthValueSkeleton />} />
       </Group>
     </Skeleton>
-  );
-}
-
-export function ServerDetails(): ReactNode {
-  const { server } = useCurrentServer();
-  const machine = useMachineQuery();
-  const technical = useTechnicalDetails();
-  useDocumentTitle('Server');
-  if (server === undefined) return <HealthSkeleton />;
-  return (
-    <Groups>
-      <Health server={server} />
-      <ServerResources server={server} />
-      <ServerSizeSection serverId={server.id} />
-      <ServerStorageSection serverId={server.id} />
-      <ServerAwsSection server={server} />
-      <MachineGroup machine={machine.data} error={machine.error} retry={machine.refetch} />
-      {technical ? <Details machine={machine.data} server={server} /> : null}
-    </Groups>
   );
 }

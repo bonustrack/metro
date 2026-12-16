@@ -18,7 +18,7 @@ import { useTechnicalDetails } from '../lib/technical.js';
 import { useDocumentTitle } from '../lib/title.js';
 
 interface FilesProps {
-  project: string;
+  machine: string;
   path: string;
 }
 
@@ -49,10 +49,10 @@ const FILES_PENDING: readonly EntryPending[] = [
 ];
 const TEXT_PENDING = ['64%', '88%', '72%', '40%', '92%', '80%', '56%', '24%'] as const;
 
-function crumbsOf(project: string, root: string, path: string): Crumb[] {
+function crumbsOf(machine: string, root: string, path: string): Crumb[] {
   const parts = pathSegments(path);
   return [root, ...parts].map((label, at) => {
-    const target: Selection = { kind: 'files', project, path: parts.slice(0, at).join('/') };
+    const target: Selection = { kind: 'machine', id: machine, tab: 'files', path: parts.slice(0, at).join('/') };
     return { label, href: routeHash(target) };
   });
 }
@@ -64,26 +64,26 @@ const detailOf = (entry: FileEntry): string => {
   return when === '' ? sizeLabel(entry.bytes) : `${sizeLabel(entry.bytes)} · ${when}`;
 };
 
-function EntryGroup({ label, project, answer, entries, note }: { label: string; project: string; answer: FolderAnswer; entries: FileEntry[]; note?: string }): ReactNode {
+function EntryGroup({ label, machine, answer, entries, note }: { label: string; machine: string; answer: FolderAnswer; entries: FileEntry[]; note?: string }): ReactNode {
   if (entries.length === 0) return null;
   const parent = answer.path.replace(/^\/+|\/+$/g, '');
   return (
     <Group label={label} note={note}>
       {entries.map((entry) => (
-        <EntryRow key={entry.name} name={entry.name} detail={detailOf(entry)} folder={entry.kind === 'folder'} href={routeHash({ kind: 'files', project, path: joinPath(parent, entry.name) })} />
+        <EntryRow key={entry.name} name={entry.name} detail={detailOf(entry)} folder={entry.kind === 'folder'} href={routeHash({ kind: 'machine', id: machine, tab: 'files', path: joinPath(parent, entry.name) })} />
       ))}
     </Group>
   );
 }
 
-function FolderList({ project, answer }: { project: string; answer: FolderAnswer }): ReactNode {
+function FolderList({ machine, answer }: { machine: string; answer: FolderAnswer }): ReactNode {
   if (answer.entries.length === 0) return <StateBlock icon="folder" title="Empty folder" text="Nothing in here yet." />;
   const more = answer.more ? 'Only the first 2,000 entries are shown.' : undefined;
   const files = answer.entries.filter((entry) => entry.kind !== 'folder');
   return (
     <Groups>
-      <EntryGroup label={FOLDERS} project={project} answer={answer} entries={answer.entries.filter((entry) => entry.kind === 'folder')} note={files.length === 0 ? more : undefined} />
-      <EntryGroup label={FILES} project={project} answer={answer} entries={files} note={more} />
+      <EntryGroup label={FOLDERS} machine={machine} answer={answer} entries={answer.entries.filter((entry) => entry.kind === 'folder')} note={files.length === 0 ? more : undefined} />
+      <EntryGroup label={FILES} machine={machine} answer={answer} entries={files} note={more} />
     </Groups>
   );
 }
@@ -160,8 +160,8 @@ function Page({ path, crumbs, children }: { path: string; crumbs: Crumb[]; child
   );
 }
 
-function FilesSkeleton({ project, path }: FilesProps): ReactNode {
-  const crumbs = crumbsOf(project, ROOT, path).map((crumb, at): PendingCrumb => (at === 0 ? { ...crumb, pending: ROOT_PENDING } : crumb));
+function FilesSkeleton({ machine, path }: FilesProps): ReactNode {
+  const crumbs = crumbsOf(machine, ROOT, path).map((crumb, at): PendingCrumb => (at === 0 ? { ...crumb, pending: ROOT_PENDING } : crumb));
   return (
     <Page path={path} crumbs={crumbs}>
       {FILE_NAME.test(path) ? <FileSkeleton path={path} /> : <FolderSkeleton />}
@@ -169,15 +169,15 @@ function FilesSkeleton({ project, path }: FilesProps): ReactNode {
   );
 }
 
-export function Files({ project, path }: FilesProps): ReactNode {
+export function Files({ machine, path }: FilesProps): ReactNode {
   const technical = useTechnicalDetails();
   const query = useBoxQuery(['agent-files', path], () => fetchAgentPath(path), { staleTime: 5_000, retry: false });
   useDocumentTitle('Files');
   if (query.data === undefined && query.error !== null) return <ErrorState title="Could not read that folder" text={queryError(query.error, 'The agent did not answer.')} onRetry={query.refetch} />;
-  if (query.data === undefined) return <FilesSkeleton project={project} path={path} />;
+  if (query.data === undefined) return <FilesSkeleton machine={machine} path={path} />;
   return (
-    <Page path={path} crumbs={crumbsOf(project, technical && query.data.root !== '' ? query.data.root : ROOT, path)}>
-      {query.data.kind === 'folder' ? <FolderList project={project} answer={query.data} /> : <FileView answer={query.data} />}
+    <Page path={path} crumbs={crumbsOf(machine, technical && query.data.root !== '' ? query.data.root : ROOT, path)}>
+      {query.data.kind === 'folder' ? <FolderList machine={machine} answer={query.data} /> : <FileView answer={query.data} />}
     </Page>
   );
 }

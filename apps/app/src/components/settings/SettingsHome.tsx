@@ -1,5 +1,4 @@
 import { type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { boxesOf, type BoxServer } from '@metro-labs/client/api/servers';
 import { currentServer } from '@metro-labs/client/auth/daemon';
@@ -12,7 +11,7 @@ import { AdvancedGroup } from './AdvancedGroup.js';
 import { DangerGroup } from './DangerGroup.js';
 import { ModelGroup, ModelGroupSkeleton } from './ModelGroup.js';
 import { ProfileGroup } from './ProfileGroup.js';
-import { ServerGroup } from './ServerGroup.js';
+import { HEALTH_PENDING, MACHINE_HINT, MachineGroup } from './MachineGroup.js';
 import { TechnicalGroup } from './TechnicalGroup.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
 import { SHRINK } from '../../lib/style.js';
@@ -21,16 +20,7 @@ import { useDocumentTitle } from '../../lib/title.js';
 
 const NAME_GAP = 10;
 const SWITCH = { width: 44, height: 26 } as const;
-const CHECK_BUTTON = { width: 142, height: 32 } as const;
-const PENDING = { name: 36, pause: 117, pauseNote: 126, health: 59, version: 99 } as const;
-const AWS_ROWS = [
-  { title: 30, subtitle: 67, value: 98, chevron: true },
-  { title: 53, subtitle: 20, value: 122, chevron: true },
-  { title: 45, subtitle: 81, value: 46, chevron: false },
-] as const;
-
-const styles = StyleSheet.create({ button: { alignSelf: 'flex-start' } });
-
+const PENDING = { name: 36, pause: 117, pauseNote: 126, machine: 110 } as const;
 export function useCurrentServer(): { server: BoxServer | undefined; error: Error | null; retry: () => void } {
   const servers = useServersQuery();
   const here = currentServer();
@@ -61,25 +51,10 @@ function ProfileSkeleton(): ReactNode {
   );
 }
 
-function VersionSkeleton(): ReactNode {
+function MachineSkeleton(): ReactNode {
   return (
-    <>
-      <SkeletonText size="md" width={PENDING.version} />
-      <View style={styles.button}>
-        <SkeletonBlock width={CHECK_BUTTON.width} height={CHECK_BUTTON.height} radius={CHECK_BUTTON.height / 2} />
-      </View>
-    </>
-  );
-}
-
-function ServerSkeleton(): ReactNode {
-  return (
-    <Group label="Server">
-      <Item title="Health" subtitlePending trailing={<SkeletonText size="md" width={PENDING.health} />} chevron />
-      {AWS_ROWS.map((row) => <ItemSkeleton key={row.title} title={row.title} subtitle={row.subtitle} value={row.value} chevron={row.chevron} />)}
-      <Item title="Metro version" subtitlePending trailing={<VersionSkeleton />} />
-      <Item title="Restart" subtitle="Back in about a minute" chevron />
-      <Item title="Stop" subtitle="Off until you start it" chevron />
+    <Group label="Machine">
+      <ItemSkeleton title={PENDING.machine} subtitleText={MACHINE_HINT} value={HEALTH_PENDING} chevron />
     </Group>
   );
 }
@@ -90,7 +65,7 @@ function SettingsSkeleton(): ReactNode {
       <Groups>
         <ModelGroupSkeleton />
         <ProfileSkeleton />
-        <ServerSkeleton />
+        <MachineSkeleton />
       </Groups>
     </Skeleton>
   );
@@ -108,7 +83,7 @@ export function AgentSettings({ project }: { project: string }): ReactNode {
     <Groups>
       <ModelGroup project={project} />
       <ProfileGroup server={server} />
-      <ServerGroup server={server} project={project} />
+      <MachineGroup server={server} />
       {technical ? <TechnicalGroup server={server} /> : null}
       <AdvancedGroup server={server} project={project} />
       <DangerGroup server={server} />

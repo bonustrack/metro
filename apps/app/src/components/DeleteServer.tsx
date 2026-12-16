@@ -72,7 +72,7 @@ export function DeleteServerDialog({ server, onClose }: { server: Server; onClos
       scope="organization"
       onDeleted={async () => {
         await refreshServers(client);
-        go({ kind: 'servers' });
+        go({ kind: 'machines' });
       }}
       onClose={onClose}
     />

@@ -5,10 +5,8 @@ import type { Machine } from '@metro-labs/client/api/machine';
 import type { ModelSettings } from '@metro-labs/client/api/model';
 import { limitingWindow, modelWindows, usageModel } from '@metro-labs/client/api/model-usage';
 import { providerLabel, routedConnection, routedUsage } from '@metro-labs/client/api/providers';
-import { olderThan } from '@metro-labs/client/api/version';
 import type { Tone } from './tone.js';
 import { modelReady } from './setup-steps.js';
-import { shortVersion } from './settings-values.js';
 
 export interface Glance {
   subtitle: string;
@@ -84,17 +82,4 @@ export function serverGlance(machine: Machine | undefined, usage: LatestUsage | 
   if (worst === null) return { subtitle, value: null };
   if (worst[1] >= WARN) return { subtitle, value: `${worst[0]} ${String(Math.round(worst[1]))}%`, tone: 'danger' };
   return { subtitle, value: 'All good', tone: 'success' };
-}
-
-export function versionGlance(version: string | null | undefined, latest: string | null | undefined): Glance | undefined {
-  if (version === undefined || version === null) return undefined;
-  const behind = latest !== undefined && latest !== null && olderThan(version, latest);
-  return { subtitle: behind ? `Update to ${shortVersion(latest)}` : 'Up to date', value: shortVersion(version) };
-}
-
-export const UPTIME_CAPTION = 'Since the last restart';
-
-export function uptimeGlance(machine: Machine | undefined): Glance | undefined {
-  if (machine === undefined) return undefined;
-  return { subtitle: UPTIME_CAPTION, value: uptimeWords(machine.uptimeSeconds) };
 }

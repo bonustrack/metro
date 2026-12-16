@@ -4,16 +4,12 @@ import { Button } from '@stage-labs/kit/react-native/button';
 import { fetchBootView, type BootView } from '@metro-labs/client/api/launch';
 import { whenLabel } from '@metro-labs/client/api/when';
 import { type Server } from '@metro-labs/client/api/servers';
-import { currentServer } from '@metro-labs/client/auth/daemon';
-import { AgentDeepPage } from './agent/AgentDeepPage.js';
 import { ErrorState } from './ui/ErrorState.js';
 import { Wide } from './ui/Layout.js';
 import { LogBlock, LogBlockSkeleton } from './ui/LogBlock.js';
 import { Skeleton, SkeletonText, type SkeletonWidth } from './ui/Skeleton.js';
 import { StateBlock } from './ui/StateBlock.js';
 import { useIsNarrow } from '../lib/media.js';
-import { useServersQuery } from '../lib/queries.js';
-import { useDocumentTitle } from '../lib/title.js';
 
 const NOT_ISSUED = 'Metro did not issue this server, so there is no instance to read.';
 const SUMMARY_PENDING = 694;
@@ -104,16 +100,8 @@ function Body({ server, log }: { server: Server | undefined; log: BootLog }): Re
   );
 }
 
-export function LaunchLogPage({ project }: { project: string }): ReactNode {
-  const servers = useServersQuery();
-  const here = currentServer();
-  const server = servers.data?.find((s) => s.id === here?.id);
+export function useLaunchLog(server: Server | undefined): { subtitle: ReactNode; action: ReactNode; body: ReactNode } {
   const log = useBootLog(server);
-  useDocumentTitle('Launch log');
-  const refresh = server?.instanceId === null || server === undefined ? undefined : <Button size="md" color="secondary" label="Refresh" loading={log.busy} disabled={log.busy} onPress={log.refresh} />;
-  return (
-    <AgentDeepPage project={project} tab="settings" trail={[{ label: 'Launch log' }]} title="Launch log" subtitle={subtitleOf(server, log)} action={refresh}>
-      <Body server={server} log={log} />
-    </AgentDeepPage>
-  );
+  const action = server?.instanceId === null || server === undefined ? undefined : <Button size="md" color="secondary" label="Refresh" loading={log.busy} disabled={log.busy} onPress={log.refresh} />;
+  return { subtitle: subtitleOf(server, log), action, body: <Body server={server} log={log} /> };
 }

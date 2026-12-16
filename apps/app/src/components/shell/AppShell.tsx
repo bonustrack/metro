@@ -54,7 +54,7 @@ function Sidebar({ selection, onLock, list, bare = false }: Pick<AppShellProps, 
       <Column weight={1} minHeight={0}>
         {bare ? null : pane}
       </Column>
-      <PaneFooter settings={section !== 'chats'} onLock={onLock} />
+      <PaneFooter onLock={onLock} />
       <PaneResizeHandle pane={listPaneWidth} edge="right" />
     </Column>
   );
@@ -127,7 +127,7 @@ function PhonePane({ selection, onLock, list }: Pick<AppShellProps, 'selection' 
       <Column weight={1} minHeight={0}>
         {menu ? <SettingsPane section={null} admin={false} /> : list}
       </Column>
-      <PaneFooter settings={menu} onLock={onLock} />
+      <PaneFooter onLock={onLock} />
       <RailTipLayer />
     </Column>
   );

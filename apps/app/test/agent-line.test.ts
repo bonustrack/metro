@@ -96,7 +96,7 @@ describe('the one line under an agent in the list', () => {
 
 describe('the status under the agent name in its header', () => {
   test('a stopped or blocked agent links to the page that fixes it', () => {
-    expect(healthFix('stopped', undefined, 'emma')).toEqual({ kind: 'server', project: 'emma' });
+    expect(healthFix('stopped', undefined, 'emma')).toEqual({ kind: 'machine', id: 'emma' });
     expect(healthFix('live', session({ running: false, blocked: 'no model' }), 'emma')).toEqual({ kind: 'claude', project: 'emma' });
     expect(healthFix('live', session({}), 'emma')).toBeUndefined();
     expect(healthFix('offline', undefined, 'emma')).toBeUndefined();

@@ -10,6 +10,8 @@ import { AddConnectorPage } from './connectors/AddConnectorPage.js';
 import { Settings } from './Settings.js';
 import { ServerGate } from './gates.js';
 import { AgentList } from './agents/AgentList.js';
+import { MachineList } from './machines/MachineList.js';
+import { MachinePage } from './machines/MachinePage.js';
 import { ActivityPage } from './activity/ActivityHome.js';
 import { Jump } from './jump/Jump.js';
 import { LaunchFlow } from './launch/LaunchFlow.js';
@@ -97,6 +99,11 @@ function connectorsPage(selection: Selection): ReactNode {
   return selection.kind === 'org-connector' ? <OrgConnectorPage id={selection.id} tab={selection.tab} agent={selection.agent} /> : null;
 }
 
+function machinesPage(selection: Selection): ReactNode {
+  if (selection.kind === 'machines') return <MachineList />;
+  return selection.kind === 'machine' ? <MachinePage key={selection.id} id={selection.id} tab={selection.tab} path={selection.path} /> : null;
+}
+
 function organizationHome(selection: Selection, narrow: boolean): ReactNode {
   if (selection.kind === 'org-role') return <RolePage id={selection.id} />;
   if (selection.kind === 'settings') return <Settings />;
@@ -106,7 +113,7 @@ function organizationHome(selection: Selection, narrow: boolean): ReactNode {
 }
 
 function organizationPage({ selection, narrow }: PageProps): ReactNode {
-  return chatPage(selection) ?? skillsPage(selection) ?? memoryPage(selection) ?? connectorsPage(selection) ?? modelsPage(selection, narrow) ?? organizationHome(selection, narrow);
+  return chatPage(selection) ?? skillsPage(selection) ?? memoryPage(selection) ?? connectorsPage(selection) ?? machinesPage(selection) ?? modelsPage(selection, narrow) ?? organizationHome(selection, narrow);
 }
 
 function SectionPage(props: PageProps): ReactNode {

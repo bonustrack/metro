@@ -12,6 +12,7 @@ import { useServerStatuses, useServersQuery } from '../../lib/queries.js';
 import { REMOTE_TABS, type RemoteTabId } from '../../lib/remote-tabs.js';
 import { SHELL_SECTIONS } from '../../lib/shell-sections.js';
 import { mayAddAgent } from '../../lib/launch-steps.js';
+import { machineAt, machineName, machinesOf } from '../../lib/machines.js';
 import { activeAccount } from '@metro-labs/client/auth/account';
 
 export type JumpAction =
@@ -93,11 +94,13 @@ export function useJumpEntries(): JumpItem[] {
     const sub = subOf(server, stateOf.get(server.id)?.state);
     return { key: `agent:${server.id}`, group: 'agents', crumbs: [serverLabel(server)], words: [server.slug ?? ''], idle: true, payload: { icon: null, server, sub, action: { kind: 'go', target: { kind: 'home', project: server.id } } } };
   });
+  const machinePages = machinesOf(servers).map((server): JumpItem => ({ key: `machine:${server.id}`, group: 'pages', crumbs: ['Machines', machineName(server)], words: [serverLabel(server), 'server'], payload: go(machineAt(server.id), 'server') }));
   const connectorPages = connectors.map((connector): JumpItem => ({ key: `connector:${connector.id}`, group: 'pages', crumbs: ['Connectors', connectorLabel(connector, connectors)], payload: go({ kind: 'org-connector', id: connector.id }, 'plug') }));
   return [
     ...agents,
     ...sectionEntries(mayAddAgent(activeAccount()?.role)),
     ...servers.flatMap(pagesOf),
+    ...machinePages,
     ...connectorPages,
     ...boxes.flatMap((server) => actionsOf(server, stateOf.get(server.id), latest)),
   ];

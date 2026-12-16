@@ -17,7 +17,6 @@ const AGENT_PAGES: [string, AgentTabId, string | null][] = [
   ['/voice', 'chats', 'Voice calls'],
   ['/sessions', 'chats', 'Conversations'],
   ['/memory', 'memory', 'Notes'],
-  ['/files', 'memory', 'Files'],
   ['/skills', 'memory', 'Skills'],
   ['/skill/user%3Ax', 'memory', 'Skills'],
   ['/tools', 'tools', 'Connectors'],
@@ -26,7 +25,6 @@ const AGENT_PAGES: [string, AgentTabId, string | null][] = [
   ['/settings', 'settings', 'Settings'],
   ['/model', 'settings', 'Gateway'],
   ['/harness', 'settings', 'Agent SDK setup'],
-  ['/server', 'settings', 'Server'],
   ['/terminal', 'settings', 'Terminal'],
   ['/run', 'home', 'Right now'],
   ['/run/event/e04bd134128bfb68', 'home', 'Right now'],
@@ -36,7 +34,6 @@ const AGENT_PAGES: [string, AgentTabId, string | null][] = [
   ['/skills/github', 'memory', 'Skills'],
   ['/profile', 'settings', 'Profile'],
   ['/backup', 'settings', 'Backup'],
-  ['/launch-log', 'settings', 'Launch log'],
 ];
 
 describe('every page of an agent has a place under one of its six tabs', () => {
@@ -85,7 +82,7 @@ describe('every page of an agent has a place under one of its six tabs', () => {
 
   test('each tab shows one page switch at most, and only Memory has more than one page', () => {
     const shown = Object.fromEntries(AGENT_TABS.map((tab) => [tab.id, shallowPages(tab).map((page) => page.label)]));
-    expect(shown).toEqual({ home: [], chats: ['Channels'], memory: ['Notes', 'Files', 'Skills'], tools: ['Connectors'], scheduled: ['Scheduled'], settings: ['Settings'] });
+    expect(shown).toEqual({ home: [], chats: ['Channels'], memory: ['Notes', 'Skills'], tools: ['Connectors'], scheduled: ['Scheduled'], settings: ['Settings'] });
   });
 
   test('deeper pages open with crumbs and a title instead of the agent header', () => {
@@ -97,13 +94,11 @@ describe('every page of an agent has a place under one of its six tabs', () => {
       { kind: 'scheduled-job', project: AGENT, id: 'cron-agent:1' },
       { kind: 'model', project: AGENT },
       { kind: 'claude', project: AGENT },
-      { kind: 'server', project: AGENT },
       { kind: 'run', project: AGENT },
       { kind: 'run', project: AGENT, view: 'worker', id: 'task-1' },
       { kind: 'approval', project: AGENT, id: 'abcde' },
       { kind: 'backup', project: AGENT },
       { kind: 'agent-profile', project: AGENT },
-      { kind: 'launch-log', project: AGENT },
       { kind: 'add-chat', project: AGENT },
       { kind: 'tools', project: AGENT, connector: AGENT },
     ];
@@ -142,7 +137,7 @@ describe('the shell knows its section and what a phone shows', () => {
       expect(isPhonePane(pane)).toBe(true);
       expect(phoneBackOf(pane)).toBeNull();
     }
-    const roots: Selection[] = [{ kind: 'servers' }, { kind: 'org-connectors' }, { kind: 'org-skills' }, { kind: 'org-memory' }, { kind: 'org-models' }, { kind: 'organization' }];
+    const roots: Selection[] = [{ kind: 'servers' }, { kind: 'machines' }, { kind: 'org-connectors' }, { kind: 'org-skills' }, { kind: 'org-memory' }, { kind: 'org-models' }, { kind: 'organization' }];
     for (const root of roots) {
       expect(isPhonePane(root)).toBe(false);
       expect(phoneBackOf(root)).toEqual({ kind: 'menu' });
@@ -224,14 +219,14 @@ describe('setup flows and an approval open full screen, like the launch', () => 
 
 describe('the organization skills are a section of their own', () => {
   test('Skills comes right after Connectors, and every skill page belongs to it', () => {
-    expect(SHELL_SECTIONS.map((section) => section.id)).toEqual(['chats', 'agents', 'connectors', 'skills', 'memory', 'models', 'organization']);
+    expect(SHELL_SECTIONS.map((section) => section.id)).toEqual(['chats', 'agents', 'machines', 'connectors', 'skills', 'memory', 'models', 'organization']);
     const pages: Selection[] = [{ kind: 'org-skills' }, { kind: 'org-skill', id: AGENT }, { kind: 'org-skill-revision', id: AGENT, revision: 2 }, { kind: 'org-skill-sources' }, { kind: 'org-skill-source-new' }, { kind: 'org-skills-copy' }];
     for (const page of pages) expect(shellSectionOf(page)).toBe('skills');
     expect(shellSectionOf({ kind: 'skills', project: AGENT })).toBe('agents');
   });
 
   test('the Settings list holds every section but Chats, Skills and Memory included', () => {
-    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(['agents', 'connectors', 'skills', 'memory', 'models', 'organization']);
+    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(['agents', 'machines', 'connectors', 'skills', 'memory', 'models', 'organization']);
     expect(phoneBackLabel({ kind: 'org-skills' }, [])).toBe('Skills');
     expect(phoneBackLabel({ kind: 'org-memory' }, [])).toBe('Memory');
   });
@@ -252,5 +247,28 @@ describe('the organization skills are a section of their own', () => {
     expect(isFocusPage({ kind: 'org-skill-source-new' })).toBe(true);
     expect(isFocusPage({ kind: 'org-skills-copy' })).toBe(true);
     for (const page of [{ kind: 'org-skills' }, { kind: 'org-skill', id: AGENT }, { kind: 'org-skill-sources' }] as const) expect(isFocusPage(page)).toBe(false);
+  });
+});
+
+describe('machines are a section of their own', () => {
+  test('the list and every tab of a machine belong to Machines, and a phone goes back to the list', () => {
+    const pages: Selection[] = [{ kind: 'machines' }, { kind: 'machine', id: AGENT }, { kind: 'machine', id: AGENT, tab: 'insights' }, { kind: 'machine', id: AGENT, tab: 'files', path: 'work/a.md' }, { kind: 'machine', id: AGENT, tab: 'access' }];
+    for (const page of pages) {
+      expect(shellSectionOf(page)).toBe('machines');
+      expect(isFocusPage(page)).toBe(false);
+      expect(routeSelection(routeHash(page))).toEqual(page);
+    }
+    expect(phoneBackOf({ kind: 'machine', id: AGENT, tab: 'settings' })).toEqual({ kind: 'machines' });
+    expect(phoneBackLabel({ kind: 'machines' }, [])).toBe('Machines');
+  });
+
+  test('the server pages an agent used to have open its machine, and none is an agent page any more', () => {
+    for (const [old, tab] of [['/server', undefined], ['/launch-log', 'launch-log']] as const) {
+      const selection = routeSelection(`#/${AGENT}${old}`);
+      expect(selection).toEqual({ kind: 'machine', id: AGENT, ...(tab === undefined ? {} : { tab }) });
+      expect(agentPageOf(selection.kind)).toBeUndefined();
+    }
+    expect(routeSelection(`#/${AGENT}/files/work/my%20notes`)).toEqual({ kind: 'machine', id: AGENT, tab: 'files', path: 'work/my notes' });
+    expect(agentTabOf(routeSelection(`#/${AGENT}/terminal`).kind).id).toBe('settings');
   });
 });

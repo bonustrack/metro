@@ -47,7 +47,10 @@ describe('an agent without a server in the agent list', () => {
     expect(agentSeed(remote)).toBe(AGENT);
     expect(serverLabel(remote)).toBe('Laptop');
     const box = toServer({ id: 'box00000001', host: 'suzy.ts.net', name: null });
-    expect(box).toMatchObject({ kind: 'box', host: 'suzy.ts.net' });
+    expect(box).toMatchObject({ kind: 'box', host: 'suzy.ts.net', machine: true });
+    expect(toServer({ id: 'box00000001', host: 'suzy.ts.net', machine: false })).toMatchObject({ machine: false });
+    expect(toServer({ id: 'box00000001', host: 'suzy.ts.net', machine: 'no' })).toMatchObject({ machine: true });
+    expect(remote).not.toHaveProperty('machine');
     expect(agentSeed(box)).toBe('suzy.ts.net');
     expect(boxesOf([remote, box]).map((one) => one.id)).toEqual(['box00000001']);
     expect(() => toServer({ id: 'box00000002', host: null })).toThrow('unexpected response');

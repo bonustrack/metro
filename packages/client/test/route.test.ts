@@ -46,9 +46,7 @@ describe('the first segment is the daemon', () => {
         { kind: 'memory', project, claudeProject: '-Users-less-Cursor-bonustrack-metro', file: 'project_cli_redesign.md' },
         { kind: 'memory', project, claudeProject: '-root', file: 'entities/people/less.md' },
         { kind: 'memory', project, claudeProject: '-root', file: 'entities/people' },
-        { kind: 'files', project, path: '' },
         { kind: 'voice', project },
-        { kind: 'files', project, path: 'work/my notes/a#b.md' },
       ];
       for (const selection of cases) expect(routeSelection(routeHash(selection))).toEqual(selection);
     }
@@ -85,10 +83,10 @@ describe('the first segment is the daemon', () => {
     expect(routeHash({ kind: 'servers' })).toBe('#/agents');
     expect(routeSelection('#/aB3-_xYz9Qw')).toEqual({ kind: 'home', project: 'aB3-_xYz9Qw' });
     expect(routeSelection('#/aB3-_xYz9Qw/channels')).toEqual({ kind: 'chats', project: 'aB3-_xYz9Qw' });
-    expect(routeSelection('#/aB3-_xYz9Qw/server')).toEqual({ kind: 'server', project: 'aB3-_xYz9Qw' });
+    expect(routeSelection('#/aB3-_xYz9Qw/model')).toEqual({ kind: 'model', project: 'aB3-_xYz9Qw' });
     expect(routeSelection('#/aB3-_xYz9Qw/settings')).toEqual({ kind: 'agent-settings', project: 'aB3-_xYz9Qw' });
     expect(routeHash({ kind: 'agent-settings', project: 'aB3-_xYz9Qw' })).toBe('#/aB3-_xYz9Qw/settings');
-    expect(routeHash({ kind: 'server', project: 'aB3-_xYz9Qw' })).toBe('#/aB3-_xYz9Qw/server');
+    expect(routeHash({ kind: 'model', project: 'aB3-_xYz9Qw' })).toBe('#/aB3-_xYz9Qw/model');
     expect(routeSelection('#/aB3-_xYz9Qw/terminal')).toEqual({ kind: 'terminal', project: 'aB3-_xYz9Qw' });
     expect(routeHash({ kind: 'terminal', project: 'aB3-_xYz9Qw' })).toBe('#/aB3-_xYz9Qw/terminal');
     expect(routeHash({ kind: 'tools', project: 'aB3-_xYz9Qw' })).toBe('#/aB3-_xYz9Qw/tools');
@@ -106,7 +104,7 @@ describe('the first segment is the daemon', () => {
       expect(splitOrganization(`#/${organization}/run`)).toEqual({ organization, rest: '#/run' });
       expect(routeSelection(`#/${organization}/run`)).toEqual({ kind: 'home', project: 'run' });
       expect(routeSelection(`#/${organization}/run/run`)).toEqual({ kind: 'run', project: 'run' });
-      expect(routeSelection(`#/${organization}/run/server`)).toEqual({ kind: 'server', project: 'run' });
+      expect(routeSelection(`#/${organization}/run/model`)).toEqual({ kind: 'model', project: 'run' });
       expect(routedSegment(`#/${organization}/run/run`)).toBe('run');
     }
     const selection: Selection = { kind: 'run', project: 'run' };
@@ -252,7 +250,6 @@ describe('pages that replaced dialogs have their own addresses', () => {
       { kind: 'add-chat', project: agent, station: 'telegram-bot' },
       { kind: 'backup', project: agent },
       { kind: 'agent-profile', project: agent },
-      { kind: 'launch-log', project: agent },
       { kind: 'access-keys', project: agent },
       { kind: 'agent-activity', project: agent },
       { kind: 'run', project: agent, view: 'session' },
@@ -335,18 +332,18 @@ describe('the organization rides in front of every scoped route', () => {
   test('an organization id is split off the hash and remembered; a host or an agent id is not', () => {
     expect(splitOrganization('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/members')).toEqual({ organization: 'org_01ABCDEFGHIJKLMNOPQRSTUVWX', rest: '#/members' });
     expect(splitOrganization('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX')).toEqual({ organization: 'org_01ABCDEFGHIJKLMNOPQRSTUVWX', rest: '#/' });
-    expect(splitOrganization('#/aB3-_xYz9Qw/server')).toEqual({ organization: null, rest: '#/aB3-_xYz9Qw/server' });
+    expect(splitOrganization('#/aB3-_xYz9Qw/model')).toEqual({ organization: null, rest: '#/aB3-_xYz9Qw/model' });
     expect(splitOrganization('#/x.tail1234.ts.net')).toEqual({ organization: null, rest: '#/x.tail1234.ts.net' });
     expect(routeSelection('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/members')).toEqual({ kind: 'members' });
     expect(routedOrganization()).toBe('org_01ABCDEFGHIJKLMNOPQRSTUVWX');
     expect(routeSelection('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/aB3-_xYz9Qw/channels')).toEqual({ kind: 'chats', project: 'aB3-_xYz9Qw' });
     expect(routeSelection('#/settings')).toEqual({ kind: 'settings' });
     expect(routedOrganization()).toBeNull();
-    expect(routedDaemon('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/aB3-_xYz9Qw/server')).toBeNull();
-    expect(routedSegment('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/aB3-_xYz9Qw/server')).toBe('aB3-_xYz9Qw');
+    expect(routedDaemon('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/aB3-_xYz9Qw/model')).toBeNull();
+    expect(routedSegment('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/aB3-_xYz9Qw/model')).toBe('aB3-_xYz9Qw');
     expect(routedDaemon('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX')).toBeNull();
     expect(routedDaemon('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/x.tail1234.ts.net')).toBe('https://x.tail1234.ts.net');
-    expect(routedDaemon('#/stage-labs/tony/server')).toBeNull();
+    expect(routedDaemon('#/stage-labs/tony/model')).toBeNull();
     expect(routedDaemon('#/stage-labs/tony')).toBeNull();
     expect(routedDaemon('#/stage-labs/127.0.0.1:8420')).toBe('http://127.0.0.1:8420');
   });
@@ -357,7 +354,7 @@ describe('the organization rides in front of every scoped route', () => {
     expect(routeHash({ kind: 'servers' })).toBe('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/agents');
     expect(routeHash({ kind: 'members' })).toBe('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/members');
     expect(routeHash({ kind: 'launch' })).toBe('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/launch');
-    expect(routeHash({ kind: 'server', project: 'aB3-_xYz9Qw' })).toBe('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/aB3-_xYz9Qw/server');
+    expect(routeHash({ kind: 'model', project: 'aB3-_xYz9Qw' })).toBe('#/org_01ABCDEFGHIJKLMNOPQRSTUVWX/aB3-_xYz9Qw/model');
     expect(routeHash({ kind: 'settings' })).toBe('#/settings');
     routeSelection('#/settings');
     installTestAccount();
@@ -370,8 +367,8 @@ describe('the organization rides in front of every scoped route', () => {
     expect(splitOrganization('#/stage-labs/members')).toEqual({ organization: 'stage-labs', rest: '#/members' });
     expect(splitOrganization('#/members')).toEqual({ organization: null, rest: '#/members' });
     expect(splitOrganization('#/settings')).toEqual({ organization: null, rest: '#/settings' });
-    expect(splitOrganization('#/aB3-_xYz9Qw/server')).toEqual({ organization: null, rest: '#/aB3-_xYz9Qw/server' });
-    expect(routeSelection('#/stage-labs/aB3-_xYz9Qw/server')).toEqual({ kind: 'server', project: 'aB3-_xYz9Qw' });
+    expect(splitOrganization('#/aB3-_xYz9Qw/model')).toEqual({ organization: null, rest: '#/aB3-_xYz9Qw/model' });
+    expect(routeSelection('#/stage-labs/aB3-_xYz9Qw/model')).toEqual({ kind: 'model', project: 'aB3-_xYz9Qw' });
     storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
     expect(routeHash({ kind: 'members' })).toBe('#/stage-labs/members');
     routeSelection(`#/${TEST_ORGANIZATION}/members`);
@@ -384,11 +381,11 @@ describe('the organization rides in front of every scoped route', () => {
   test('an agent with a known slug is addressed by it, and an unknown id or a slug passes through as given', () => {
     storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
     rememberAgents([{ id: 'aB3-_xYz9Qw', slug: 'tony' }, { id: 'zz9-_xYz9Qw', slug: null }]);
-    expect(routeHash({ kind: 'server', project: 'aB3-_xYz9Qw' })).toBe('#/stage-labs/tony/server');
+    expect(routeHash({ kind: 'model', project: 'aB3-_xYz9Qw' })).toBe('#/stage-labs/tony/model');
     expect(routeHash({ kind: 'home', project: 'zz9-_xYz9Qw' })).toBe('#/stage-labs/zz9-_xYz9Qw');
     expect(routeSelection('#/stage-labs/tony/channels')).toEqual({ kind: 'chats', project: 'tony' });
     forgetAgents();
-    expect(routeHash({ kind: 'server', project: 'aB3-_xYz9Qw' })).toBe('#/stage-labs/aB3-_xYz9Qw/server');
+    expect(routeHash({ kind: 'model', project: 'aB3-_xYz9Qw' })).toBe('#/stage-labs/aB3-_xYz9Qw/model');
     routeSelection('#/settings');
   });
 });
@@ -627,5 +624,43 @@ describe('an address into another of my organizations', () => {
     clearAccount();
     expect(readItem('metro.organizations')).toBeNull();
     expect(splitOrganization('#/anderra/skills')).toEqual({ organization: null, rest: '#/anderra/skills' });
+  });
+});
+
+describe('machines have addresses of their own', () => {
+  const machine = 'aB3-_xYz9Qw';
+
+  test('the list, a machine and each of its tabs round-trip', () => {
+    installTestAccount();
+    const cases: Selection[] = [
+      { kind: 'machines' },
+      { kind: 'machine', id: machine },
+      { kind: 'machine', id: machine, tab: 'insights' },
+      { kind: 'machine', id: machine, tab: 'access' },
+      { kind: 'machine', id: machine, tab: 'settings' },
+      { kind: 'machine', id: machine, tab: 'launch-log' },
+      { kind: 'machine', id: machine, tab: 'files', path: '' },
+      { kind: 'machine', id: machine, tab: 'files', path: 'work/my notes/a#b.md' },
+    ];
+    for (const selection of cases) expect(routeSelection(routeHash(selection))).toEqual(selection);
+    expect(routeHash({ kind: 'machine', id: machine, tab: 'files', path: 'work/my notes/a#b.md' })).toBe(`#/${TEST_ORGANIZATION}/machines/${machine}/files/work/my%20notes/a%23b.md`);
+    expect(routeHash({ kind: 'machines' })).toBe(`#/${TEST_ORGANIZATION}/machines`);
+  });
+
+  test('machines is never an agent, and an unknown tab or a bad id opens nothing of a machine', () => {
+    installTestAccount();
+    expect(routeSelection(`#/${TEST_ORGANIZATION}/machines/settings`)).toEqual({ kind: 'machine', id: 'settings' });
+    for (const bad of [`machines/${machine}/unknown`, `machines/${machine}/insights/more`, 'machines/a', 'machines/a%2Fb', 'machines/'])
+      expect(routeSelection(`#/${TEST_ORGANIZATION}/${bad}`)).toEqual({ kind: 'none' });
+    expect(routeSelection(`#/${TEST_ORGANIZATION}/machines/${machine}/files/%E0%A4%A`)).toEqual({ kind: 'machine', id: machine, tab: 'files', path: '' });
+  });
+
+  test("an agent's old server, files and launch log addresses open its machine", () => {
+    installTestAccount();
+    expect(routeSelection(`#/${TEST_ORGANIZATION}/emma/server`)).toEqual({ kind: 'machine', id: 'emma' });
+    expect(routeSelection(`#/${TEST_ORGANIZATION}/emma/launch-log`)).toEqual({ kind: 'machine', id: 'emma', tab: 'launch-log' });
+    expect(routeSelection(`#/${TEST_ORGANIZATION}/emma/files`)).toEqual({ kind: 'machine', id: 'emma', tab: 'files', path: '' });
+    expect(routeSelection(`#/${TEST_ORGANIZATION}/emma/files/work/my%20notes`)).toEqual({ kind: 'machine', id: 'emma', tab: 'files', path: 'work/my notes' });
+    expect(routedSegment(`#/${TEST_ORGANIZATION}/machines/${machine}`)).toBeNull();
   });
 });
