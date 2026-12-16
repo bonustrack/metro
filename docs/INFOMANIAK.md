@@ -20,6 +20,10 @@ hosting parts of `docs/HOSTED-SESSIONS.md` (one server and one database per orga
   Switzerland. Done on 2026-12-15.
 - **Every agent moves, Stage Labs first**, one agent at a time: Tony, Alice, Chen, Emma, then
   Anderra's Andy and Suzy, then MCI's Lisa and Rosa.
+- **No Tailscale on the Geneva server** (Less, 2026-12-16: "would be great if we could simplify"):
+  agents get their address from the server's own Caddy, the server updates itself, SSH uses keys.
+  The agents still on EC2 keep Tailscale until they move; after the last one, Metro has no
+  Tailscale at all. See Without Tailscale.
 
 ## Why now
 
@@ -56,15 +60,15 @@ gateway run in Fly `fra`, the same region, until the Geneva server takes over.
 ## The shape
 
 ```
-Cloudflare DNS (api proxied, gateway DNS only)           Tailscale Funnel (each agent's address)
-            |                                                          |
-   Infomaniak, Geneva: one VM, Ubuntu 24.04, Docker                    |
-   - Caddy on 443, routing by host name                                |
-   - api x2, mcp x2, gateway x2: plain containers, our own code        |
-   - one gVisor (runsc) container per agent  <--------------------------
-       inside: tailscaled (userspace), cron, `metro serve` as metro,
-       Claude Code as agent, the root helper; its data on the host volume
-   - a data volume: /srv/agents/<agent>/{metro,agent,tailscale}
+Cloudflare DNS: api proxied; mcp, gateway and *.agents.metro.box DNS only
+            |
+   Infomaniak, Geneva: one VM, Ubuntu 24.04, Docker
+   - Caddy on 443 (the host's network), routing by host name
+   - api x2, mcp x2, gateway x2: plain containers, our own code, ports on the host's loopback
+   - one gVisor (runsc) container per agent, its daemon's port on the host's loopback
+       inside: cron, `metro serve` as metro, Claude Code as agent, the root helper
+   - a data volume: /srv/agents/<agent>/{metro,agent,cron,units}
+   - a timer that pulls new images and deploys them
             |
 PlanetScale Postgres, Frankfurt (eu-central-1)
 ```
@@ -79,11 +83,12 @@ PlanetScale Postgres, Frankfurt (eu-central-1)
 - **Ingress for the services**: Caddy on 443 routes by host name. api and mcp keep their DNS
   setting of today (api through Cloudflare's proxy, with a Cloudflare origin certificate, and Caddy
   accepts it only from Cloudflare's ranges). gateway.metro.box stays DNS only, so Caddy holds a
-  Let's Encrypt certificate for it and answers anyone, as Fly does today. SSH only over
-  Tailscale. Two containers per service behind Caddy, so a deploy restarts one at a time (today
-  one api machine leaves an 8 s gap at every deploy).
-- **Agents keep their address**: the sandbox carries the box's Tailscale state, so its node name,
-  Funnel address and agent key stay the same, and metro.box needs no change to reach it.
+  Let's Encrypt certificate for it and answers anyone, as Fly does today. SSH with keys only.
+  Two containers per service behind Caddy, so a deploy restarts one at a time (today one api
+  machine leaves an 8 s gap at every deploy).
+- **Agents get a new address when they move**: `https://<node>.agents.metro.box` (for example
+  `metro-vutmn2.agents.metro.box`) instead of `<node>.tail17c4f8.ts.net`. The node name, the agent
+  key, the enrollment and every chat link stay the same (links use slugs, not addresses).
 - **Backups**: a daily snapshot of the data volume to Infomaniak S3 in the other data centre.
   Sessions and memory already live in Metro's database.
 
@@ -91,7 +96,7 @@ PlanetScale Postgres, Frankfurt (eu-central-1)
 
 | Fly today | On Infomaniak |
 | --- | --- |
-| Merge to main deploys api (and mcp, gateway) | One GitHub workflow: build the three images, push to GHCR, join the tailnet with an ephemeral key, run `deploy.sh` on the server |
+| Merge to main deploys api (and mcp, gateway) | One GitHub workflow builds the images and pushes them to GHCR; the server sees the new `latest` within a minute and runs `deploy.sh` itself (see Without Tailscale) |
 | `release_command` runs migrations | `deploy.sh` runs `db:migrate` in a one-off container first; a failure stops the deploy and the old containers keep serving |
 | Health checks and restarts | Docker health checks, `restart: always`, Caddy drops a failing container |
 | Fly secrets | One root-only env file per service on the server |
@@ -109,9 +114,9 @@ they are. The rest needed these choices:
   units and the agent's timers work unchanged. It needs runsc's `--in-sandbox-cgroup=v2` (with the
   default every unit fails with `status=219/CGROUP`) and `systemd-sysctl` masked.
 - **sudo needs `--allow-suid`**; without it sudo refuses (`effective uid is not 0`).
-- **Tailscale runs with `--tun=userspace-networking`**: gVisor refuses the TUN flag Tailscale asks
-  for (`IFF_VNET_HDR`). The daemon's hardening only adds a line to `/etc/default/tailscaled`, so the
-  setting stays. Funnel in this mode, with a real login, is checked in step 3.
+- **Tailscale ran with `--tun=userspace-networking`** in the 2026-12-16 test (gVisor refuses the TUN
+  flag Tailscale asks for, `IFF_VNET_HDR`), and Funnel worked in that mode. Without Tailscale the
+  sandbox needs neither.
 - **iptables-legacy with `--net-raw` and `CAP_NET_ADMIN`** for the guard that keeps the agent away
   from the metadata service (iptables-nft fails inside gVisor; without the capability every table
   is missing and `metro service install` stops at `metro-imds.service`, checked on the server on
@@ -135,16 +140,87 @@ they are. The rest needed these choices:
   `--privileged` also worked but would hand the sandbox the host's devices.
 
 One image, built from what `apps/api/src/aws/user-data.ts` installs on an EC2 server today (Node
-22, Bun, Tailscale, tmux, cron, sudo, git, Python, ffmpeg, the users `metro` and `agent`), plus
-systemd. Each agent is one container of it with runsc's flags above, and its state in folders on
-the data volume mounted at `/var/lib/metro`, `/home/agent`, `/var/lib/tailscale`,
-`/var/spool/cron` and `/etc/systemd/system`. A container made again from a newer image runs
-`metro service install` once at boot, which writes the helper and the sudo rules again.
+22, Bun, tmux, cron, sudo, git, Python, ffmpeg, the users `metro` and `agent`), plus systemd, and
+no Tailscale. Each agent is one container of it with runsc's flags above, and its state in folders
+on the data volume mounted at `/var/lib/metro`, `/home/agent`, `/var/spool/cron` and
+`/etc/systemd/system`. A container made again from a newer image runs `metro service install`
+once at boot, which writes the helper and the sudo rules again.
 
 CloudWatch sends nothing off EC2, so the Server page has no charts for a moved agent until host
 metrics replace them. The image and the script that runs one are in `deploy/agent/`, the server's
 setup in `deploy/infomaniak/host-setup.sh`; the image is built and booted in step 3 (the Mac's
 Docker disk was too small to build it on 2026-12-14).
+
+## Without Tailscale (plan, 2026-12-16)
+
+Tailscale does four jobs for Metro today. On the Geneva server each one has a simpler answer:
+
+| Tailscale today | On the Geneva server |
+| --- | --- |
+| Each agent's public address (Funnel) | The server's Caddy serves each agent at `https://<node>.agents.metro.box` |
+| GitHub deploys over Tailscale SSH (`tag:ci`) | The server pulls new images itself; GitHub never reaches the server |
+| Less's SSH (`tag:metro-host`, check mode) | Plain SSH with the `less-mac` key; Horizon's console if the key is lost |
+| The AWS launcher adds servers to the tailnet | New agents are sandboxes on the server (already decided); the launcher goes with the last EC2 agent |
+
+**Addresses and certificates.** One DNS only record in Cloudflare, `*.agents.metro.box` to the
+server's IPv4 (no AAAA until the security group lets IPv6 in). Caddy gets a Let's Encrypt
+certificate for each agent's name, as for gateway.metro.box, so TLS ends on our server, never at
+Cloudflare: like Funnel today, where TLS ends on the box. The names sit under `agents.metro.box`
+so one wildcard record covers every agent without catching any other `metro.box` name. They stay
+DNS only: Cloudflare's free certificate covers only one level under `metro.box`, and its proxy
+would end TLS at Cloudflare. Let's Encrypt allows 50 new certificates a week for `metro.box`, far
+above our needs.
+
+**How Caddy reaches an agent.** Caddy runs on the host's network, and every container publishes
+its port on the host's loopback only: api, mcp and gateway on fixed ports, each agent on its own
+port (`agent.sh` picks one and keeps it in `/srv/agents/<agent>/port`). A sandbox cannot reach the
+host's loopback, and the `agents` network keeps sandboxes apart, as today. `agent.sh` writes one
+site file per agent, `/etc/metro/agents/<agent>.caddy`:
+`<node>.agents.metro.box { reverse_proxy 127.0.0.1:<port> { flush_interval -1 } }`, which the
+Caddyfile imports, and reloads Caddy.
+
+**The daemon without Funnel** (a CLI change, so a beta): `metro serve --public-url <url>` and
+`metro service install --public-url <url>` need no Tailscale. The daemon then listens on the
+sandbox's own network, not only on 127.0.0.1 (the existing `METRO_HTTP_HOST`), and names itself
+with that url in upload commands, attachment links and the Threema callback (the existing
+`METRO_PUBLIC_URL`, `publicBaseUrl` in `files/attach-serve.ts`). `metro service install` skips
+the Tailscale hardening in that mode. **The agent key stays refused from outside**: Caddy always
+sets `x-forwarded-for` and `x-forwarded-host`, so `cameThroughProxy` refuses the key exactly as it
+does behind Funnel. The page and the api need no change: neither treats a `ts.net` address
+specially, and an agent is added by opening `https://metro.box/#/<its address>`, as for
+`metro-gvatest` on 2026-12-16. `agent.sh` hands the address to the sandbox, and its first boot
+passes it to `metro service install`.
+
+**Deploys pull, never push.** The GitHub workflow only builds the images and pushes them to GHCR
+(by hand until step 5, then on every push to `main`). The images are public (all four pulled
+without a login on 2026-12-16), so the server needs no registry login and GitHub holds no secret
+for the server. On the server, `metro-update.timer` runs every minute as `deploy`: when the digest
+of `ghcr.io/bonustrack/metro-api:latest` changed, it reads the commit from the image's label, takes
+`compose.yml`, `Caddyfile` and `deploy.sh` out of that api image (they ship inside it, so they
+always match the images), and runs `deploy.sh <commit>`. It never tries the same commit twice by
+itself, so a broken deploy is not retried every minute; a rollback is `deploy.sh <older commit>`
+over SSH. Checking the images' GitHub build attestation before a deploy is a later step.
+
+**SSH.** The security group opens TCP 22 again, to everyone, and only keys get in (password and
+root login are off in Ubuntu's cloud image; checked when it opens). Once SSH works from the Mac,
+Tailscale leaves the server: `tailscale logout`, the package removed, and `tag:metro-host`,
+`tag:ci` and their SSH rules taken out of the tailnet policy.
+
+**What changes in the code.** `packages/cli` (`--public-url` for `serve` and `service install`, no
+Tailscale lookup in that mode), `deploy/agent` (no Tailscale in the image, the port, the site file,
+the address at first boot), `deploy/infomaniak` (compose with loopback ports and Caddy on the
+host's network, the Caddyfile's import, `metro-update` and its timer in `host-setup.sh`, no
+Tailscale), `apps/api`'s Dockerfile (ships the deploy files), the workflow (no deploy job), the
+README and this file. After the last EC2 agent: the Funnel code (`net/tunnel.ts`, the Tailscale
+checks in `serve.ts`, `tailscale-guard.ts`), the launcher's Tailscale keys
+(`METRO_TAILSCALE_CLIENT_ID`, `METRO_TAILSCALE_CLIENT_SECRET`, `METRO_LAUNCH_TAILNET`) and the
+CLAUDE.md rule "One public address per box: Tailscale Funnel".
+
+**Still open.** Voice calls use WebRTC on UDP ports 40000 to 40100, which a sandbox does not get
+today (with or without Tailscale): each agent would need its own UDP range and a security group
+rule, if an agent that takes calls moves. A Threema channel's callback url names the agent's
+address (Andy's `*ANDY555`): after the move, its channel page shows the new url, which is pasted
+again at gateway.threema.ch.
 
 ## Steps
 
@@ -156,30 +232,50 @@ Docker disk was too small to build it on 2026-12-14).
 2. **Set up the server** (`deploy/infomaniak/README.md`): `host-setup.sh` ran on 2026-12-16
    (`/srv` on the volume, Docker, gVisor, the metadata guard, Tailscale installed). The same day the
    server joined the tailnet as `metro` with `tag:metro-host` (the policy gained `tag:metro-host`,
-   `tag:ci` and their SSH rules) and public SSH was closed in the security group.
-3. **Test gVisor with a new test agent**, never a live one: the daemon starts, Claude Code runs a
-   turn with workers, the Funnel address answers from outside, the terminal, an upload, a
-   Telegram bot channel, the memory routine from cron, ffmpeg. Go or no-go for the agents.
-4. **Run the services in Geneva beside Fly**, on test host names, against today's database. No
+   `tag:ci` and their SSH rules) and public SSH was closed in the security group. The secrets of
+   the three Fly apps were copied into `/etc/metro/*.env` (names and lengths checked, no value
+   shown).
+3. **Test gVisor with a new test agent**, never a live one. Done on 2026-12-16 with
+   `metro-gvatest` (beta.377, still with Tailscale): the daemon starts, a metro.box chat ran a
+   worker, the Funnel address answered from outside, the terminal, a Telegram bot both ways, a
+   file sent back (`hello.txt`), the memory routine as cron runs it, ffmpeg. One bug found: on a
+   new server the session stopped right after each start until the daemon restarted, since the
+   agent's `.metro` folder was group-writable (fixed in #610). Go for the agents.
+4. **Drop Tailscale on the server** (see Without Tailscale): the daemon's `--public-url` in a
+   beta, the image and `agent.sh` without Tailscale, Caddy and the loopback ports, the
+   `*.agents.metro.box` record, `metro-update`, public SSH with keys; then `metro-gvatest` is made
+   again without Tailscale and the step 3 checks run once more at its new address. Then Tailscale
+   leaves the server.
+5. **Run the services in Geneva beside Fly**, on test host names, against today's database. No
    traffic moves.
-5. **Switch the services, one window**: api, mcp and gateway's DNS points to Geneva. The database
+6. **Switch the services, one window**: api, mcp and gateway's DNS points to Geneva. The database
    already moved to PlanetScale Frankfurt, on its own (`docs/DATABASE-FRANKFURT.md`, done on
    2026-12-15 at 17:54 UTC), so this window changes only where the services run. Fly stays scaled to zero for a week as the way back, then goes.
-6. **Move the agents one at a time**, Tony first: stop the EC2 server (`systemctl stop metro`,
-   then tailscaled), copy `/var/lib/metro`, `/home/agent` and `/var/lib/tailscale` to the server
-   over Tailscale, start its sandbox, check it, keep the EC2 instance stopped for a week. **Never
-   run both at once**: XMTP and WhatsApp allow one writer, and two copies of a Tailscale node
-   collide. Then the instance is terminated in the AWS console and its row's instance id cleared,
-   since Delete on metro.box would remove the agent too.
-7. **Clean up**: the Fly apps, `fly.toml` files and Fly workflows, `fly-oidc.ts`; after the last
-   agent, the AWS launcher, its charts and the AWS access.
+7. **Move the agents one at a time**, Tony first:
+   1. Stop the agent on EC2 (`systemctl stop metro`); its Tailscale stays up for the copy.
+   2. Copy `/var/lib/metro` and `/home/agent` from EC2 straight to the server over SSH, with a key
+      made for that move and removed after it. Not `/var/lib/tailscale`.
+   3. `agent.sh start <name> <node> <memory>`: it answers at `https://<node>.agents.metro.box`.
+   4. Less points the agent's row at the new address and clears its AWS columns in one SQL
+      statement (`host`, `instance_id`, `launch_region`, `aws_connection`), so metro.box reaches
+      the new address and Delete never touches AWS. Seven moves do not justify a new route.
+   5. Check it: its page, a chat, its channels; paste a Threema callback again (see Without
+      Tailscale).
+   6. Keep the EC2 instance stopped for a week, then terminate it and remove its tailnet node.
+   **Never run both at once**: XMTP and WhatsApp allow one writer.
+8. **Clean up**: the Fly apps, `fly.toml` files and Fly workflows, `fly-oidc.ts`; after the last
+   agent, the AWS launcher, its charts, the AWS access, the Funnel code and the tailnet.
 
 ## Risks
 
 - **One server**: if it fails, every agent and every service stops. Infomaniak live-migrates VMs;
   the volume snapshot and the image rebuild a server in about an hour.
-- **gVisor unknowns**: Bun, tmux, systemd and sudo work (see The agent sandbox); Tailscale
-  Funnel in userspace mode with a real login is checked in step 3 before any live agent moves.
+- **gVisor unknowns**: Bun, tmux, systemd, sudo, a chat with workers and channels work (see The
+  agent sandbox and step 3). A published port into a gVisor sandbox is checked in step 4.
+- **SSH open to the internet**: key only, so scans cannot get in, but they will fill the log. The
+  key lives on Less's Mac; Horizon's console is the way in without it.
+- **New addresses**: a person or a service that saved an agent's old `ts.net` address (a webhook,
+  a Threema callback) has to take the new one; chat and approval links are unaffected.
 - **2027 prices** triple the server above 8 GB; still below today's bill.
 - **21 ms per query** from Geneva: a request with many queries in a row stays slower than in
   `iad` before 2026-12-14, and slower than today's Fly `fra`, in the database's own region;
