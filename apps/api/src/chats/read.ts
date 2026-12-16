@@ -23,8 +23,10 @@ import {
   messagesOf,
   peopleOf,
   pinsOf,
+  placeOf,
   seenOf,
   visibleChats,
+  type ChatPlace,
   type ChatRow,
   type LastMessage,
   type MessageRow,
@@ -202,6 +204,7 @@ export interface ChatPage {
   ticket: string;
   spend: ChatSpend | null;
   models: ChatModelRow[];
+  place: ChatPlace | null;
 }
 
 async function modelsOf(deps: ChatsDeps, row: ChatRow): Promise<ChatModelRow[]> {
@@ -233,7 +236,7 @@ async function readUpTo(deps: ChatsDeps, caller: Caller, chat: string, newest: M
 
 export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, seen = true, events = false): Promise<ChatPage> {
   const { row, members, keys } = await openChat(deps, caller, rawId);
-  const [all, pins, spend, models] = await Promise.all([messagesOf(deps.db(), row.id), pinsOf(deps.db(), caller.session.userId, [row.id]), spendOf(deps, row), modelsOf(deps, row)]);
+  const [all, pins, spend, models, place] = await Promise.all([messagesOf(deps.db(), row.id), pinsOf(deps.db(), caller.session.userId, [row.id]), spendOf(deps, row), modelsOf(deps, row), placeOf(deps.db(), row.id, caller.session.userId)]);
   const rows = events ? all : all.filter((m) => m.role !== 'event');
   const authors = rows.flatMap((m) => (m.author === null ? [] : [m.author]));
   const people = await peopleOf(deps.db(), [row.createdBy, ...members, ...authors, caller.session.userId]);
@@ -247,6 +250,7 @@ export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, s
     ticket: viewTicket(keys, ctx, deps.now()),
     spend,
     models,
+    place,
   };
 }
 
@@ -254,6 +258,7 @@ export interface SameChat {
   same: true;
   rev: string;
   ticket: string;
+  place: ChatPlace | null;
 }
 
 export type ChatRead = (ChatPage & { rev: string }) | SameChat;
@@ -266,5 +271,5 @@ const revOf = (page: ChatPage): string => createHash('sha256').update(JSON.strin
 
 export function sinceKnown(page: ChatPage, known: string | null): ChatRead {
   const rev = revOf(page);
-  return rev === known ? { same: true, rev, ticket: page.ticket } : { ...page, rev };
+  return rev === known ? { same: true, rev, ticket: page.ticket, place: page.place } : { ...page, rev };
 }

@@ -435,6 +435,13 @@
       "when": 1798214400000,
       "tag": "0061_machine_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1798300800000,
+      "tag": "0062_chat_places",
+      "breakpoints": true
     }
   ]
 }

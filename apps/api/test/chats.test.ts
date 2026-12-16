@@ -314,6 +314,28 @@ describe('the agent’s reply', () => {
     expect(await listed()).toBeNull();
   });
 
+  test('where a person reads a chat is theirs alone, comes with every read without changing the revision, and names only a message of that chat', async () => {
+    const { chat, message } = await start();
+    const other = await start('Another chat');
+    const place = async (who = ALICE): Promise<unknown> => (await api('GET', `/api/chats/${chat}`, undefined, who)).body.place;
+    const put = (body: unknown, who = ALICE): Promise<{ status: number; body: Record<string, unknown> }> => api('PUT', `/api/chats/${chat}/place`, body, who);
+    expect(await place()).toBeNull();
+    expect((await put({ message }, BOB)).status).toBe(404);
+    expect((await api('PATCH', `/api/chats/${chat}`, { shared: 'organization' })).status).toBe(200);
+    const rev = field<string>((await api('GET', `/api/chats/${chat}?events=1`)).body, 'rev');
+    expect((await put({ message, part: 250 })).body).toEqual({ place: { message, part: 250 } });
+    expect(await place()).toEqual({ message, part: 250 });
+    expect(await place(BOB)).toBeNull();
+    expect((await put({ message }, BOB)).status).toBe(200);
+    expect(await place(BOB)).toEqual({ message, part: 0 });
+    expect((await api('GET', `/api/chats/${chat}?events=1&known=${rev}`)).body).toMatchObject({ same: true, rev, place: { message, part: 250 } });
+    for (const bad of [{}, { message: 'nope' }, { message, part: 1001 }, { message, part: -1 }, { message, part: 0.5 }, { message, part: '1' }, { message: other.message }]) expect((await put(bad)).status).toBe(400);
+    expect(await place()).toEqual({ message, part: 250 });
+    expect((await put({ message: null })).body).toEqual({ place: null });
+    expect(await place()).toBeNull();
+    expect(await place(BOB)).toEqual({ message, part: 0 });
+  });
+
   test('a read that names what the page already has gets only a fresh ticket until something changes', async () => {
     const { chat, message } = await start();
     const first = await api('GET', `/api/chats/${chat}?events=1`);
@@ -321,7 +343,7 @@ describe('the agent’s reply', () => {
     expect(rev).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const same = await api('GET', `/api/chats/${chat}?events=1&known=${rev}`);
     expect(same.status).toBe(200);
-    expect(Object.keys(same.body).sort()).toEqual(['rev', 'same', 'ticket']);
+    expect(Object.keys(same.body).sort()).toEqual(['place', 'rev', 'same', 'ticket']);
     expect(same.body.same).toBe(true);
     expect(same.body.rev).toBe(rev);
     expect(typeof same.body.ticket).toBe('string');

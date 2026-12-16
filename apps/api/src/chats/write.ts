@@ -15,9 +15,11 @@ import {
   setMembers,
   orderPins,
   setPinned,
+  setPlace,
   touchChat,
   updateChat,
   WAITING_MAX,
+  type ChatPlace,
   type ChatRow,
   type ChatShared,
 } from '../db/chats.js';
@@ -92,6 +94,25 @@ export async function pinChat(deps: ChatsDeps, caller: Caller, rawId: string, pi
   const open = await openChat(deps, caller, rawId);
   await setPinned(deps.db(), caller.session.userId, open.row.id, pinned, deps.now());
   return { pinned };
+}
+
+const PLACE_PARTS = 1000;
+
+function placeIn(raw: unknown): ChatPlace | null {
+  const message = isRecord(raw) ? raw.message : undefined;
+  const part = isRecord(raw) && raw.part !== undefined ? raw.part : 0;
+  if (message === null) return null;
+  const id = parseId(message);
+  if (id === null || typeof part !== 'number' || !Number.isInteger(part) || part < 0 || part > PLACE_PARTS) throw new ApiError(`a place is {message: null}, or a message id of this chat with a part from 0 to ${String(PLACE_PARTS)}`, 400);
+  return { message: id, part };
+}
+
+export async function placeChat(deps: ChatsDeps, caller: Caller, rawId: string, raw: unknown): Promise<{ place: ChatPlace | null }> {
+  const open = await openChat(deps, caller, rawId);
+  const place = placeIn(raw);
+  if (place !== null && (await messageOf(deps.db(), open.row.id, place.message)) === null) throw new ApiError('that message is not in this chat', 400);
+  await setPlace(deps.db(), open.row.id, caller.session.userId, place);
+  return { place };
 }
 
 const PINS_MAX = 200;
