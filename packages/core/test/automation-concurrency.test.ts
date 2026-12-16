@@ -23,7 +23,7 @@ describe('automation cross-process atomicity', () => {
     const start = Date.now() + 400;
     const results = await Promise.all(Array.from({ length: 12 }, (_, index) => submitChild(root, 'hourly', NOW, `prompt ${index}`, start)));
     expect(results.filter((result) => result.code === 0)).toHaveLength(1);
-    expect(results.filter((result) => result.code === 2 && result.output === 'conflict')).toHaveLength(11);
+    expect(results.filter((result) => result.code !== 0).map((result) => `${String(result.code)} ${result.output}`)).toEqual(Array.from({ length: 11 }, () => '2 conflict'));
     expect(store.requests()).toHaveLength(1);
   }, 20_000);
 
@@ -33,7 +33,7 @@ describe('automation cross-process atomicity', () => {
     const start = Date.now() + 400;
     const results = await Promise.all(Array.from({ length: 12 }, (_, index) => submitChild(root, `extra-${index}`, NOW, 'prompt', start)));
     expect(results.filter((result) => result.code === 0)).toHaveLength(2);
-    expect(results.filter((result) => result.code === 2 && result.output === 'full')).toHaveLength(10);
+    expect(results.filter((result) => result.code !== 0).map((result) => `${String(result.code)} ${result.output}`)).toEqual(Array.from({ length: 10 }, () => '2 full'));
     expect(store.requests()).toHaveLength(512);
     expect(() => store.submit('overflow', NOW, 'prompt')).toThrow('full');
     expect(store.submit('routine-0', NOW, 'prompt').routine).toBe('routine-0');
