@@ -8,7 +8,7 @@ import { acquireLock, STATE_DIR, trainsDir } from './paths.js';
 import { installCrashGuard, markDaemonReady } from './crash-guard.js';
 import { METRO_VERSION } from '@metro-labs/core/version';
 import { funnelDriver, Tunnel, tunnelWanted } from '../net/tunnel.js';
-import { webhookPort } from '../files/attach-serve.js';
+import { publicBaseUrl, webhookPort } from '../files/attach-serve.js';
 import {
   localConnectHint,
   publicConnectHint,
@@ -134,9 +134,9 @@ setTrainCallBackend((train, action, args) =>
 );
 
 function announceLocalEndpoint(): void {
-  process.stderr.write(
-    `\n${tunnel === null ? localConnectHint(webhookPort(), localOwner()) : tunnelPendingHint()}`,
-  );
+  const given = tunnel === null ? publicBaseUrl() : null;
+  const hint = given === null ? localConnectHint(webhookPort(), localOwner()) : publicConnectHint(given, localOwner());
+  process.stderr.write(`\n${tunnel === null ? hint : tunnelPendingHint()}`);
 }
 
 async function syncStations(station: StationName): Promise<void> {
