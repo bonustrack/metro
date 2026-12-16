@@ -124,9 +124,12 @@ they are. The rest needed these choices:
   our own, like `agents`, Docker answers names at `127.0.0.11` through a redirect gVisor's network
   stack never sees, so every name failed (checked on the server on 2026-12-16; plain addresses and
   the default bridge worked).
-- **To check on the server**: the local test gave systemd a writable `/sys/fs/cgroup`, while Docker
-  mounts it read-only for a container that is not privileged. Step 3 checks that systemd starts in
-  `agent.sh`'s container before anything else.
+- **systemd needs a writable `/sys/fs/cgroup`**, which Docker mounts read-only for a container that
+  is not privileged: systemd stopped at once with status 255 (`mkdir /sys/fs/cgroup/init.scope`:
+  read-only file system; checked on the server on 2026-12-16, the Mac test had it writable). So the
+  sandbox gets `CAP_SYS_ADMIN` and starts with `metro-init`, which remounts it writable and runs
+  systemd. In gVisor that capability acts on the sandbox's own kernel only, never the host's;
+  `--privileged` also worked but would hand the sandbox the host's devices.
 
 One image, built from what `apps/api/src/aws/user-data.ts` installs on an EC2 server today (Node
 22, Bun, Tailscale, tmux, cron, sudo, git, Python, ffmpeg, the users `metro` and `agent`), plus
