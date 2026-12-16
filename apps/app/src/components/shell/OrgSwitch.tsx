@@ -11,10 +11,12 @@ import { useOrganizationMenu } from '../OrganizationSwitcher.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 import { useHasOwnAccess } from '../../lib/access-queries.js';
 
+export const ACCOUNT_COMPACT_PAD = 4;
+
 const styles = StyleSheet.create({
   account: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: 12 },
   avatar: { top: 2 },
-  compact: { padding: 4, borderRadius: 12 },
+  compact: { padding: ACCOUNT_COMPACT_PAD, borderRadius: 12 },
 });
 
 const noop = (): void => undefined;
@@ -45,7 +47,7 @@ export function AccountSwitch({ onLock, compact = false }: { onLock: () => void;
   return (
     <>
       <Dropdown items={accountItems(onLock, menu.items, scheme, ownAccess)} label="Account and organization" align="start" matchWidth={!compact} style={compact ? styles.compact : styles.account}>
-        <View style={compact ? undefined : styles.avatar}>
+        <View style={styles.avatar}>
           <AgentAvatar seed={seed} src={src} size={AVATAR_SIZE.pane} />
         </View>
         {compact ? null : <Names name={name} organization={menu.name} />}

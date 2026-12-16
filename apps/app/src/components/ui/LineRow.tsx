@@ -11,8 +11,10 @@ import { SkeletonText, type SkeletonWidth } from './Skeleton.js';
 import { PANE_GUTTER } from './sizes.js';
 import { SHRINK } from '../../lib/style.js';
 
+export const LINE_ROW = 42;
+
 const styles = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: PANE_GUTTER, minHeight: 42 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: PANE_GUTTER, minHeight: LINE_ROW },
   bleed: { marginHorizontal: -PANE_GUTTER },
   input: { flex: 1, fontFamily: fontName.sans, fontSize: FONT_SIZE.md },
 });
