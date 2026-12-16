@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import fs, { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, type Stats } from 'node:fs';
+import fs, { closeSync, constants, fstatSync, mkdirSync, openSync, type Stats } from 'node:fs';
 import { dirname, join, parse, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AutomationError } from './automation-types.js';
@@ -33,7 +33,7 @@ function hasCode(error: unknown, code: string): boolean {
 
 function metadata(path: string): Stats | null {
   try {
-    return lstatSync(path);
+    return fs.lstatSync(path);
   } catch (error) {
     if (hasCode(error, 'ENOENT')) return null;
     throw error;
@@ -95,7 +95,7 @@ function checkFile(info: Stats, singleLink = false): void {
 function companions(path: string): void {
   for (const suffix of ['-journal', '-wal', '-shm']) {
     const info = metadata(`${path}${suffix}`);
-    if (info !== null) checkFile(info, true);
+    if (info !== null && info.nlink > 0) checkFile(info, true);
   }
 }
 
@@ -144,7 +144,7 @@ function transaction<T>(db: DatabaseSync, action: (database: DatabaseSync) => T)
     db.exec('COMMIT');
     return result;
   } catch (error) {
-    db.exec('ROLLBACK');
+    if (db.isTransaction) db.exec('ROLLBACK');
     throw error;
   }
 }

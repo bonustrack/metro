@@ -120,3 +120,19 @@ describe('chat shapes', () => {
   });
 });
 
+
+describe('a line saying what changed in a chat', () => {
+  test('reads a rename, a change of people and a change of who can open it', async () => {
+    const { chatEventOf } = await import('../src/chat.ts');
+    expect(chatEventOf({ kind: 'renamed', title: '  Tracker   move ' })).toEqual({ kind: 'renamed', title: 'Tracker move' });
+    expect(chatEventOf({ kind: 'members', added: ['user_a'], removed: [] })).toEqual({ kind: 'members', added: ['user_a'], removed: [] });
+    expect(chatEventOf({ kind: 'shared', shared: 'organization' })).toEqual({ kind: 'shared', shared: 'organization' });
+  });
+
+  test('reads nothing from a line it does not know or that is malformed', async () => {
+    const { chatEventOf } = await import('../src/chat.ts');
+    for (const raw of [null, {}, { kind: 'left' }, { kind: 'renamed', title: '' }, { kind: 'members', added: [], removed: [] }, { kind: 'members', added: [7], removed: [] }, { kind: 'members', added: ['a'] }, { kind: 'members', added: Array.from({ length: 51 }, () => 'a'), removed: [] }, { kind: 'shared', shared: 'public' }]) {
+      expect(chatEventOf(raw)).toBeNull();
+    }
+  });
+});

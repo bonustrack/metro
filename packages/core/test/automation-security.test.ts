@@ -48,6 +48,24 @@ describe('automation private storage boundary', () => {
     }
   });
 
+  test('refuses a SQLite companion that has a second name, and reads one caught while it is being removed as absent', () => {
+    const { root, store } = fixture();
+    const saved = store.submit('hourly', NOW, 'prompt');
+    const journal = join(root, 'automation.sqlite-journal');
+    const lstat = fs.lstatSync;
+    let links = 2;
+    const seen = spyOn(fs, 'lstatSync').mockImplementation((path) => Object.assign(lstat(path === journal ? join(root, 'automation.sqlite') : path), path === journal ? { nlink: links } : {}));
+    try {
+      expect(() => store.requests()).toThrow('private');
+      expect(() => store.submit('other', NOW, 'prompt')).toThrow('private');
+      links = 0;
+      expect(store.requests()).toEqual([saved]);
+      expect(store.submit('other', NOW, 'prompt').routine).toBe('other');
+    } finally {
+      seen.mockRestore();
+    }
+  });
+
   test('rejects nonregular or loose-permission database files', () => {
     const first = fixture();
     mkdirSync(join(first.root, 'automation.sqlite'), { recursive: true, mode: 0o700 });

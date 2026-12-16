@@ -12,15 +12,17 @@ import { holdUntilStart, type HoldInfo } from './hold.js';
 const SCRUBBED = new Set(['DATABASE_URL']);
 const PORT_FLAG = /^--port=(.*)$/;
 const OWNER_FLAG = /^--owner=(.*)$/;
+const PUBLIC_URL_FLAG = /^--public-url=(.*)$/;
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
-const USAGE = 'usage: metro serve [--port <n>] [--owner <organization id>]';
+const USAGE = 'usage: metro serve [--port <n>] [--owner <organization id>] [--public-url https://<address>]';
 const TUNNEL_FLAG = /^--(no-)?tunnel(=.*)?$/;
 const TAILSCALE_APP = '/Applications/Tailscale.app/Contents/MacOS/Tailscale';
 
 interface ServeOptions {
   runtime: PreparedRuntime;
   port: number;
-  tailscaleBin: string;
+  tailscaleBin: string | null;
+  publicUrl: string | null;
   owner: string | null;
 }
 
@@ -28,6 +30,7 @@ export interface ServeArgs {
   port: number;
   owner: string | null;
   ignoredOwner?: string;
+  publicUrl: string | null;
 }
 
 function portOf(raw: string | undefined): number {
@@ -46,13 +49,35 @@ function ownerOf(raw: string | undefined): Pick<ServeArgs, 'owner' | 'ignoredOwn
   throw new Error(`'${raw ?? ''}' is not an organization id (org_…) — ${USAGE}`);
 }
 
+function publicUrlOf(raw: string | undefined): string {
+  const text = raw ?? '';
+  const url = URL.canParse(text) ? new URL(text) : null;
+  if (url?.protocol !== 'https:' || url.href !== `${url.origin}/`)
+    throw new Error(`'${text}' is not an https address with nothing after the host name: ${USAGE}`);
+  return url.origin;
+}
+
+function readPublicUrl(argv: string[], i: number): { url: string; used: number } | null {
+  const arg = argv[i] ?? '';
+  const inline = PUBLIC_URL_FLAG.exec(arg);
+  if (inline) return { url: publicUrlOf(inline[1]), used: 0 };
+  return arg === '--public-url' ? { url: publicUrlOf(argv[i + 1]), used: 1 } : null;
+}
+
 export function parseServeArgs(argv: string[]): ServeArgs {
   let port = localPort();
   let owner: Pick<ServeArgs, 'owner' | 'ignoredOwner'> = { owner: null };
+  let publicUrl: string | null = null;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i] ?? '';
     if (TUNNEL_FLAG.test(arg))
-      throw new Error('--tunnel is gone: metro serve always publishes through Tailscale Funnel — ' + USAGE);
+      throw new Error('--tunnel is gone: metro serve publishes through Tailscale Funnel, or at --public-url: ' + USAGE);
+    const given = readPublicUrl(argv, i);
+    if (given !== null) {
+      publicUrl = given.url;
+      i += given.used;
+      continue;
+    }
     const inlineOwner = OWNER_FLAG.exec(arg);
     if (inlineOwner) {
       owner = ownerOf(inlineOwner[1]);
@@ -75,7 +100,7 @@ export function parseServeArgs(argv: string[]): ServeArgs {
     }
     throw new Error(`unknown argument '${arg}' — ${USAGE}`);
   }
-  return { port, ...owner };
+  return { port, ...owner, publicUrl };
 }
 
 export function requireOwner(args: Pick<ServeArgs, 'owner' | 'ignoredOwner'>, dir = agentsDir()): void {
@@ -101,10 +126,12 @@ function readOwner(dir = agentsDir()): string | null {
   }
 }
 
-function holdInfo(port: number, owner: string | null, tailscaleBin: string | null): HoldInfo {
+const listenHost = (publicUrl: string | null): string => process.env.METRO_HTTP_HOST ?? (publicUrl === null ? '127.0.0.1' : '0.0.0.0');
+
+function holdInfo(port: number, owner: string | null, tailscaleBin: string | null, publicUrl: string | null): HoldInfo {
   return {
     port,
-    host: process.env.METRO_HTTP_HOST ?? '127.0.0.1',
+    host: listenHost(publicUrl),
     owner: owner ?? readOwner(),
     version: currentVersion(),
     funnel: tailscaleBin,
@@ -159,13 +186,12 @@ export function servePlan(opts: ServeOptions): DaemonPlan {
       METRO_VERSION: currentVersion(),
       METRO_CLI_BIN: process.argv[1] ?? '',
       METRO_WEBHOOK_PORT: String(opts.port),
-      METRO_HTTP_HOST: process.env.METRO_HTTP_HOST ?? '127.0.0.1',
+      METRO_HTTP_HOST: listenHost(opts.publicUrl),
       METRO_TRAINS_DIR: opts.runtime.trains,
       METRO_RUNTIME_STORE: opts.runtime.dir,
       METRO_RUNTIME_MANIFEST: opts.runtime.manifest,
       METRO_STATE_DIR: process.env.METRO_STATE_DIR ?? serveStateDir(),
-      METRO_TUNNEL: 'tailscale',
-      METRO_TAILSCALE_BIN: opts.tailscaleBin,
+      ...(opts.tailscaleBin === null ? { METRO_PUBLIC_URL: opts.publicUrl ?? '' } : { METRO_TUNNEL: 'tailscale', METRO_TAILSCALE_BIN: opts.tailscaleBin }),
       ...(opts.owner === null ? {} : { METRO_OWNER: opts.owner }),
     },
   };
@@ -181,13 +207,12 @@ export function serve(argv: string[]): Promise<number> {
         'Stop it first: metro stop',
     );
   requireOwner(args);
-  const tailscaleBin = findTailscale();
-  const node = ensureNodeName(tailscaleBin);
-  process.stderr.write(
-    `Starting a metro daemon of your own on http://127.0.0.1:${String(port)}, published as ${node} on your tailnet\n`,
-  );
+  const { publicUrl } = args;
+  const tailscaleBin = publicUrl === null ? findTailscale() : null;
+  const published = tailscaleBin === null ? `at ${publicUrl ?? ''}` : `as ${ensureNodeName(tailscaleBin)} on your tailnet`;
+  process.stderr.write(`Starting a metro daemon of your own on port ${String(port)}, published ${published}\n`);
   return spawnPlan(
-    () => servePlan({ runtime: prepareRuntime(), port, owner, tailscaleBin }),
-    () => holdUntilStart(holdInfo(port, owner, tailscaleBin)),
+    () => servePlan({ runtime: prepareRuntime(), port, owner, tailscaleBin, publicUrl }),
+    () => holdUntilStart(holdInfo(port, owner, tailscaleBin, publicUrl)),
   );
 }

@@ -1,23 +1,24 @@
 import { type ReactElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { FeedColumn } from './FeedColumn.js';
-import { earlierFirst, newestFirst, shownFrom } from '../../lib/chat-feed-window.js';
-import { keptScroll } from '../../lib/chat-scroll-kept.js';
+import { earlierFirst, firstFor, newestFirst, shownFrom } from '../../lib/chat-feed-window.js';
+import { rowId, type FeedPlace } from '../../lib/chat-place.js';
 
 const NEAR_TOP = 800;
+
+const styles = StyleSheet.create({ row: { display: 'contents' } });
 
 interface Held {
   height: number;
   top: number;
 }
 
-const firstShown = new Map<string, string | null>();
-
-const openingFirst = (chat: string, rows: readonly ReactElement[]): string | null => (keptScroll(chat) === null ? null : firstShown.get(chat)) ?? newestFirst(rows);
-
-export function ChatFeed({ chat, rows }: { chat: string; rows: readonly ReactElement[] }): ReactNode {
-  const [first, setFirst] = useState<string | null>(() => openingFirst(chat, rows));
-  const from = shownFrom(rows, first);
-  firstShown.set(chat, first);
+export function ChatFeed({ rows, place }: { rows: readonly ReactElement[]; place: FeedPlace }): ReactNode {
+  const reach = place.reach.row?.key ?? null;
+  const [first, setFirst] = useState<string | null>(() => firstFor(rows, newestFirst(rows), reach));
+  const wanted = firstFor(rows, first, reach);
+  if (wanted !== first) setFirst(wanted);
+  const from = shownFrom(rows, wanted);
   const held = useRef<Held | null>(null);
   const latest = useRef({ rows, from });
   latest.current = { rows, from };
@@ -41,5 +42,13 @@ export function ChatFeed({ chat, rows }: { chat: string; rows: readonly ReactEle
       window.removeEventListener('scroll', showEarlier);
     };
   }, [showEarlier, from]);
-  return <FeedColumn>{rows.slice(from)}</FeedColumn>;
+  return (
+    <FeedColumn>
+      {rows.slice(from).map((row) => (
+        <View key={row.key} nativeID={rowId(row.key ?? '')} style={styles.row}>
+          {row}
+        </View>
+      ))}
+    </FeedColumn>
+  );
 }

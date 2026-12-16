@@ -346,6 +346,21 @@ export async function markSeen(db: Database, chat: string, user: string, seq: nu
     .onConflictDoUpdate({ target: [chatReads.chat, chatReads.userId], set: { seenSeq: seq }, setWhere: sql`${chatReads.seenSeq} < ${seq}` });
 }
 
+export interface ChatPlace {
+  message: string;
+  part: number;
+}
+
+export async function placeOf(db: Database, chat: string, user: string): Promise<ChatPlace | null> {
+  const [row] = await db.select({ message: chatReads.place, part: chatReads.placePart }).from(chatReads).where(and(eq(chatReads.chat, chat), eq(chatReads.userId, user)));
+  return row === undefined || row.message === null ? null : { message: row.message, part: row.part };
+}
+
+export async function setPlace(db: Database, chat: string, user: string, place: ChatPlace | null): Promise<void> {
+  const set = { place: place?.message ?? null, placePart: place?.part ?? 0 };
+  await db.insert(chatReads).values({ chat, userId: user, seenSeq: 0, ...set }).onConflictDoUpdate({ target: [chatReads.chat, chatReads.userId], set });
+}
+
 export async function peopleOf(db: Database, ids: readonly string[]): Promise<Person[]> {
   if (ids.length === 0) return [];
   return db.select({ id: users.id, name: users.name, email: users.email, picture: sql<string | null>`coalesce(${users.avatar}, ${users.picture})` }).from(users).where(inArray(users.id, [...new Set(ids)])).orderBy(asc(users.id));

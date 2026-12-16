@@ -1,10 +1,20 @@
 import { useSyncExternalStore } from 'react';
 
-interface RailTipState {
+export interface RailTipState {
   label: string;
   shortcut?: string;
   x: number;
   y: number;
+  beside?: boolean;
+}
+
+const EDGE = 8;
+
+export function edgeShift(x: number, width: number, screen: number): number {
+  if (width + 2 * EDGE >= screen) return screen / 2 - x;
+  const over = x + width / 2 - (screen - EDGE);
+  if (over > 0) return -over;
+  return Math.max(0, EDGE - (x - width / 2));
 }
 
 let current: RailTipState | null = null;

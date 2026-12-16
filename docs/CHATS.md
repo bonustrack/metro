@@ -55,6 +55,19 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   503. Ids, times, roles and who wrote are kept in clear.
 - A chat is deleted with its agent (cascade) and when its agent moves to another organization
   (`dropAgentChats` in the move's transaction, `chats_agent_idx`). Nothing is deleted by time.
+- **Where a person reads a chat follows them to every device** (2026-12-16, Less: "it should be in
+  sync across all devices"). `chat_reads.place` and `place_part` (`0062_chat_places`) hold the message
+  at the top of that person's screen and how far into it the top edge is, in thousandths, or null at
+  the end; pixels cannot be shared between a phone and a desktop. `PUT /api/chats/<id>/place` saves it
+  (only a message of that chat), every read answers it, also the `same` answer, and it is not part of
+  `rev`. The page (`lib/use-feed-place.ts`, rules in `lib/chat-place.ts`) saves one second after the
+  person stops scrolling and when they leave, opens a chat there, and follows a place another device
+  saved when the next read brings it, unless its own save is still on its way. A place it applied or
+  wrote itself, or one within 2% of the same message, is never written again, so two open devices do
+  not answer each other. The web scrolls the document to the row (`chat-scroll.web.ts`, each row has an
+  id); the phone list goes to the row's index until it has measured it, then to its offset
+  (`lib/chat-feed-placer.ts`, cell frames from the list's `CellRendererComponent`). A worker's page
+  keeps its position on the web only, in that tab.
 - `chat_reads` (`0036_chat_reads`: chat, user, `seen_seq`, cascading with the chat) keeps how far each
   person has read each chat: reading a chat page moves it to its newest message (never back), but
   not a read the page makes while it is not in front (`?seen=0`: a hidden tab, or the phone app in
@@ -279,6 +292,18 @@ Less: when someone renames a chat, the chat says so, and the agent can rename th
   `chats/write.ts`; a failure to keep the line is logged and never fails the rename). The page draws
   it as one centered line, "Alice renamed the chat to “Tracker move”.", "You …" for the reader and
   the agent's name for the agent (`eventWords`, `EventLine.tsx`).
+- **A change of people or of who can open the chat leaves a line too** (Less, 2026-12-16: "we
+  should see when someone join or leave ... get removed added by someone"): the same `event`
+  message, written by `changeChat` for what really changed (`changesOf` in `chats/write.ts`), with
+  the body `{kind: 'members', added, removed}` (user ids, never both empty) or
+  `{kind: 'shared', shared}`. A save that changes nobody leaves no line. The page says "Alice added
+  Bob and Carol.", "Alice removed Bob.", "Alice added you and removed Bob.", "Alice opened the chat
+  to everyone in the organization." and "Alice made the chat private." (`eventWords`; three names
+  at most, then "and N others"). **A removed person keeps their name on the line**: the chat read
+  adds everyone a `members` line names to `people` (`namedIn` in `chats/read.ts`); the Members list
+  still shows only `chat.members`. A page that does not know a kind reads it as null and says
+  "Alice changed the chat." Nobody can leave a chat by themselves and starting a chat with people
+  leaves no line.
 - **Only a page that asks gets them** (`GET /api/chats/<id>?events=1`): a tab loaded before this
   change would read an unknown role as a person's message. Events never count for the list's
   `activity` (the newest message skips them, so a rename never hides an unread reply) and never for
@@ -855,13 +880,15 @@ in one reply; that batching is gone for boxes with the live session.
   **Usage per model** (Less, 2026-12-16: "we should show the model(s) and provider(s) used", "I
   dont know for a worker which model is used", then "the model should take 1 line, and we should
   show usage for each model. Combine usage and model on a new section", "It should also include sub
-  workers (even on multiple levels)"): the sidebar's Usage section is one row of two lines per
-  model and provider (Less, the same day: one line cut the names, "we can use 2 line per model, but
-  we should not change model logo size"): the logo at its usual size, the name alone on the first
-  line, and under it in grey the provider, then the tokens that model read and wrote, with the
-  price after a dot when its calls were priced (`Codex · 1.2M · $0.84`, `usageWords`); the model
-  with the most tokens first, and a Total line when there are two models or more. There is no separate Models section and no Tokens and
-  Spent rows any more, except as the fallback for a chat with no recorded model (the old two rows).
+  workers (even on multiple levels)"): the sidebar's Usage section is three rows (Less,
+  2026-12-16: "show 3 lines, Model(s) Tokens and Fee", "on the model line you show only the logo,
+  but show the model on tooltip"; before that it was one row of two lines per model): Models (Model
+  for one), the logo of each model and provider at its usual size, the one with the most tokens
+  first, each with a tooltip of the name, the provider and the tokens that model read and wrote,
+  with the price after a dot when its calls were priced (`GPT · Codex · 1.2M · $0.84`,
+  `usageWords`; a model with no logo shows its name); Tokens, the sum; and Cost, the sum in
+  dollars, only when something was priced. A chat with no recorded model keeps two rows, Tokens
+  and Cost.
   The chat's page sums every thread, so every worker at any depth; a worker's page sums that
   worker and every worker whose `parent` chain reaches it (`chatModelsUsed`, `workerModelsUsed` in
   `lib/chat-workers.ts`). The chat read answers

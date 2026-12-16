@@ -69,6 +69,16 @@ export interface ChatModelUse {
   micros: number;
 }
 
+export interface ChatPlace {
+  message: string;
+  part: number;
+}
+
+function placeOf(body: unknown): ChatPlace | null {
+  const place: unknown = isRecord(body) ? body.place : null;
+  return isRecord(place) && typeof place.message === 'string' && typeof place.part === 'number' ? { message: place.message, part: place.part } : null;
+}
+
 export interface ChatPage {
   chat: Chat;
   messages: ChatMessage[];
@@ -77,6 +87,7 @@ export interface ChatPage {
   rev: string | null;
   spend: ChatSpend | null;
   models: ChatModelUse[];
+  place: ChatPlace | null;
 }
 
 const microsOf = (value: unknown): number => (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0);
@@ -198,6 +209,7 @@ function toChatPage(body: unknown): ChatPage {
     rev: revOf(body.rev),
     spend: toChatSpend(body.spend),
     models: toModelUses(body.models),
+    place: placeOf(body),
   };
 }
 
@@ -207,7 +219,11 @@ const nothingNew = (body: unknown): boolean => isRecord(body) && body.same === t
 
 export async function fetchChat(id: string, seen = true, known?: ChatPage): Promise<ChatPage> {
   const body = await call({ method: 'GET', base: `${chatsUrl()}/${id}${readQuery(seen, known?.rev ?? null)}` });
-  return known !== undefined && nothingNew(body) ? { ...known, ticket: ticketOf(body) } : toChatPage(body);
+  return known !== undefined && nothingNew(body) ? { ...known, ticket: ticketOf(body), place: placeOf(body) } : toChatPage(body);
+}
+
+export async function saveChatPlace(id: string, place: ChatPlace | null): Promise<void> {
+  await call({ method: 'PUT', base: `${chatsUrl()}/${id}/place`, headers: JSON_HEADERS, body: JSON.stringify(place ?? { message: null }) });
 }
 
 interface ChatChange {

@@ -8,6 +8,8 @@ import { AutomationStore } from '../src/automation-store.js';
 
 export const NOW = 1_800_000_000_000;
 export const DAY = 24 * 60 * 60 * 1000;
+const APPLE_SQLITE_FILE_MOVED = 6922;
+const APPLE_SQLITE_RETRIES = 5;
 const directories: string[] = [];
 const source = fileURLToPath(new URL('../src/automation-store.ts', import.meta.url));
 
@@ -34,10 +36,19 @@ export function database(root: string, action: (db: DatabaseSync) => void): void
 export function submitChild(root: string, routine: string, slot: number, prompt: string, startAt = Date.now()): Promise<{ code: number | null; output: string }> {
   const text = `import {AutomationStore} from ${JSON.stringify(source)};
 await new Promise(r => setTimeout(r, Math.max(0, ${startAt} - Date.now())));
+const store = new AutomationStore(${JSON.stringify(root)}, () => ${NOW});
+const submit = (tries) => {
+  try {
+    return store.submit(${JSON.stringify(routine)}, ${slot}, ${JSON.stringify(prompt)});
+  } catch(e) {
+    if (tries === 0 || e.cause?.errcode !== ${APPLE_SQLITE_FILE_MOVED}) throw e;
+    return submit(tries - 1);
+  }
+};
 try {
-  const r = new AutomationStore(${JSON.stringify(root)}, () => ${NOW}).submit(${JSON.stringify(routine)}, ${slot}, ${JSON.stringify(prompt)});
+  const r = submit(${APPLE_SQLITE_RETRIES});
   process.stdout.write(JSON.stringify({uuid:r.uuid,prompt:r.prompt}));
-} catch(e) { process.stdout.write(e.code || 'unknown'); process.exitCode=2; }`;
+} catch(e) { process.stdout.write([e.code || 'unknown', e.cause?.message].filter(Boolean).join(': ')); process.exitCode=2; }`;
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['--eval', text], { stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';

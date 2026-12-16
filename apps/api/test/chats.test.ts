@@ -107,6 +107,41 @@ describe('people in a chat', () => {
   });
 });
 
+describe('a line in the chat for who was added and removed', () => {
+  const lines = async (chat: string, who = ALICE): Promise<{ role: string; author: string | null; event?: unknown }[]> =>
+    ((await api('GET', `/api/chats/${chat}?events=1`, undefined, who)).body.messages as { role: string; author: string | null; event?: unknown }[]).filter((m) => m.role === 'event');
+
+  test('names the people added and removed and who did it, and a save that changes nobody leaves no line', async () => {
+    const { chat } = await start('Hello');
+    await api('PATCH', `/api/chats/${chat}`, { members: [BOB] });
+    await api('PATCH', `/api/chats/${chat}`, { members: [BOB] });
+    await api('PATCH', `/api/chats/${chat}`, { members: [CAROL] });
+    await api('PATCH', `/api/chats/${chat}`, { title: 'Hello' });
+    expect(await lines(chat)).toMatchObject([
+      { author: ALICE, event: { kind: 'members', added: [BOB], removed: [] } },
+      { author: ALICE, event: { kind: 'members', added: [CAROL], removed: [BOB] } },
+    ]);
+    expect((await api('GET', `/api/chats/${chat}`)).body.messages).toHaveLength(1);
+  });
+
+  test('a person who was removed keeps their name on the line', async () => {
+    const { chat } = await start('Hello');
+    await api('PATCH', `/api/chats/${chat}`, { members: [BOB] });
+    await api('PATCH', `/api/chats/${chat}`, { members: [] });
+    const page = await api('GET', `/api/chats/${chat}?events=1`);
+    expect(field<string[]>(page.body.chat, 'members')).toEqual([]);
+    expect((page.body.people as { id: string }[]).map((p) => p.id).sort()).toEqual([ALICE, BOB]);
+  });
+
+  test('opening the chat to the organization and making it private again each leave a line', async () => {
+    const { chat } = await start('Hello');
+    await api('PATCH', `/api/chats/${chat}`, { shared: 'organization' });
+    await api('PATCH', `/api/chats/${chat}`, { shared: 'organization' });
+    await api('PATCH', `/api/chats/${chat}`, { shared: 'private' });
+    expect((await lines(chat)).map((m) => m.event)).toEqual([{ kind: 'shared', shared: 'organization' }, { kind: 'shared', shared: 'private' }]);
+  });
+});
+
 describe('starting a chat', () => {
   test('keeps the title and every message sealed, and hands a send ticket bound to that message and its text', async () => {
     const { chat, message, ticket } = await start('Plan the offsite in Zurich');
@@ -314,6 +349,28 @@ describe('the agent’s reply', () => {
     expect(await listed()).toBeNull();
   });
 
+  test('where a person reads a chat is theirs alone, comes with every read without changing the revision, and names only a message of that chat', async () => {
+    const { chat, message } = await start();
+    const other = await start('Another chat');
+    const place = async (who = ALICE): Promise<unknown> => (await api('GET', `/api/chats/${chat}`, undefined, who)).body.place;
+    const put = (body: unknown, who = ALICE): Promise<{ status: number; body: Record<string, unknown> }> => api('PUT', `/api/chats/${chat}/place`, body, who);
+    expect(await place()).toBeNull();
+    expect((await put({ message }, BOB)).status).toBe(404);
+    expect((await api('PATCH', `/api/chats/${chat}`, { shared: 'organization' })).status).toBe(200);
+    const rev = field<string>((await api('GET', `/api/chats/${chat}?events=1`)).body, 'rev');
+    expect((await put({ message, part: 250 })).body).toEqual({ place: { message, part: 250 } });
+    expect(await place()).toEqual({ message, part: 250 });
+    expect(await place(BOB)).toBeNull();
+    expect((await put({ message }, BOB)).status).toBe(200);
+    expect(await place(BOB)).toEqual({ message, part: 0 });
+    expect((await api('GET', `/api/chats/${chat}?events=1&known=${rev}`)).body).toMatchObject({ same: true, rev, place: { message, part: 250 } });
+    for (const bad of [{}, { message: 'nope' }, { message, part: 1001 }, { message, part: -1 }, { message, part: 0.5 }, { message, part: '1' }, { message: other.message }]) expect((await put(bad)).status).toBe(400);
+    expect(await place()).toEqual({ message, part: 250 });
+    expect((await put({ message: null })).body).toEqual({ place: null });
+    expect(await place()).toBeNull();
+    expect(await place(BOB)).toEqual({ message, part: 0 });
+  });
+
   test('a read that names what the page already has gets only a fresh ticket until something changes', async () => {
     const { chat, message } = await start();
     const first = await api('GET', `/api/chats/${chat}?events=1`);
@@ -321,7 +378,7 @@ describe('the agent’s reply', () => {
     expect(rev).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const same = await api('GET', `/api/chats/${chat}?events=1&known=${rev}`);
     expect(same.status).toBe(200);
-    expect(Object.keys(same.body).sort()).toEqual(['rev', 'same', 'ticket']);
+    expect(Object.keys(same.body).sort()).toEqual(['place', 'rev', 'same', 'ticket']);
     expect(same.body.same).toBe(true);
     expect(same.body.rev).toBe(rev);
     expect(typeof same.body.ticket).toBe('string');
@@ -507,7 +564,7 @@ describe('messages sent while the agent answers', () => {
     await api('PATCH', `/api/chats/${chat}`, { members: [BOB] });
     const both = await Promise.all([api('POST', `/api/chats/${chat}/messages`, { text: 'first' }), api('POST', `/api/chats/${chat}/messages`, { text: 'second' }, BOB)]);
     expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
-    expect((await held.client.query(`SELECT count(*)::int AS n FROM chat_messages WHERE chat = '${chat}'`)).rows).toEqual([{ n: 21 }]);
+    expect((await held.client.query(`SELECT count(*)::int AS n FROM chat_messages WHERE chat = '${chat}' AND role <> 'event'`)).rows).toEqual([{ n: 21 }]);
     const refused = await api('POST', `/api/chats/${chat}/messages`, { text: 'one more' });
     expect(refused).toEqual({ status: 409, body: { error: '21 messages already wait for the agent in this chat. Wait for its reply, or use Try again on one of them.' } });
     expect((await reply(ours, chat, message)).status).toBe(200);

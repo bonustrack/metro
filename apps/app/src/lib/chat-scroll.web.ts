@@ -1,9 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { CHAT_TOP_BAR } from '../components/ui/sizes.js';
+import { lineIn, rowAtLine, rowId, type FeedPlace, type RowPlace } from './chat-place.js';
 import { keepScroll, keptScroll } from './chat-scroll-kept.js';
 
 const NEAR_BOTTOM = 200;
 const AWAY = 400;
 const RESTORE_MS = 1500;
+const REPORT_MS = 200;
+const ROWS = `[id^="${rowId('')}"]`;
 const INPUTS = ['wheel', 'touchmove', 'keydown'] as const;
 
 const height = (): number => document.documentElement.scrollHeight;
@@ -29,28 +33,54 @@ export function scrollChatToBottom(): void {
   window.scrollTo({ top: height() });
 }
 
+type Target = number | RowPlace;
+
 interface Place {
   stick: boolean;
   top: number;
-  target: number | null;
+  target: Target | null;
   until: number;
+  report: ReturnType<typeof setTimeout> | undefined;
 }
 
-function restoring(place: Place): number | null {
+interface Feed {
+  current: FeedPlace | null;
+}
+
+function restoring(place: Place): Target | null {
   if (place.target !== null && Date.now() > place.until) place.target = null;
   return place.target;
 }
 
-function settle(place: Place): void {
-  const target = restoring(place);
-  if (target !== null) window.scrollTo({ top: target });
+function rowTop(row: RowPlace): number | null {
+  const box = document.getElementById(rowId(row.key))?.firstElementChild?.getBoundingClientRect();
+  return box === undefined ? null : lineIn({ top: box.top + window.scrollY, height: box.height }, row.part) - CHAT_TOP_BAR;
 }
 
-function watch(place: Place): () => void {
+function settle(place: Place): void {
+  const target = restoring(place);
+  const top = target === null || typeof target === 'number' ? target : rowTop(target);
+  if (top !== null) window.scrollTo({ top });
+}
+
+function rowAtTop(marks: ReadonlyMap<string, string>): RowPlace | null {
+  const boxes = [...document.querySelectorAll(ROWS)].flatMap((row) => {
+    const box = row.firstElementChild?.getBoundingClientRect();
+    return box === undefined ? [] : [{ key: row.id.slice(rowId('').length), top: box.top, height: box.height }];
+  });
+  return rowAtLine(boxes, CHAT_TOP_BAR, (key) => marks.has(key));
+}
+
+function watch(place: Place, feed: Feed): () => void {
+  const report = (): void => {
+    if (restoring(place) === null) feed.current?.note(place.stick ? null : rowAtTop(feed.current.marks));
+  };
   const note = (): void => {
     if (restoring(place) !== null) return;
     place.stick = nearBottom();
     place.top = window.scrollY;
+    clearTimeout(place.report);
+    place.report = setTimeout(report, REPORT_MS);
   };
   const letGo = (): void => {
     place.target = null;
@@ -63,27 +93,32 @@ function watch(place: Place): () => void {
   for (const input of INPUTS) window.addEventListener(input, letGo, { passive: true });
   grown.observe(document.body);
   return () => {
+    clearTimeout(place.report);
     window.removeEventListener('scroll', note);
     for (const input of INPUTS) window.removeEventListener(input, letGo);
     grown.disconnect();
   };
 }
 
-export function useStickToBottom(view: string, change: unknown): void {
-  const place = useRef<Place>({ stick: true, top: 0, target: null, until: 0 }).current;
-  useEffect(() => watch(place), [place]);
+export function useStickToBottom(view: string, change: unknown, feed: FeedPlace | null = null): void {
+  const place = useRef<Place>({ stick: true, top: 0, target: null, until: 0, report: undefined }).current;
+  const latest = useRef(feed);
+  latest.current = feed;
+  useEffect(() => watch(place, latest), [place]);
+  const turn = feed?.reach.turn ?? null;
   useLayoutEffect(() => {
-    const saved = keptScroll(view);
-    place.stick = saved === null;
-    place.top = saved ?? 0;
-    place.target = saved;
+    const synced = latest.current;
+    const target = synced === null ? keptScroll(view) : synced.reach.row;
+    place.stick = target === null;
+    place.top = typeof target === 'number' ? target : 0;
+    place.target = target;
     place.until = Date.now() + RESTORE_MS;
-    if (saved === null) scrollChatToBottom();
+    if (target === null) scrollChatToBottom();
     else settle(place);
     return () => {
-      keepScroll(view, place.stick ? null : place.top);
+      if (synced === null) keepScroll(view, place.stick ? null : place.top);
     };
-  }, [view, place]);
+  }, [view, turn, place]);
   useEffect(() => {
     if (place.stick && restoring(place) === null) scrollChatToBottom();
   }, [change, place]);

@@ -179,6 +179,21 @@ describe('metro service install, uninstall and status', () => {
     expect(inline.files.get('/etc/systemd/system/metro.service')).toContain('dist/cli.js serve --port 8430\n');
   });
 
+  test('install --public-url carries the address into the unit and tells the preflight, and a bad one touches nothing', async () => {
+    const urls: (string | null)[] = [];
+    const f = fake(linuxRoot, {
+      preflight: ({ publicUrl }) => {
+        urls.push(publicUrl);
+      },
+    });
+    expect(await service(['install', '--owner', 'org_01M2TNE064H99ECTG4X228Y6B6', '--public-url', 'https://metro-abc123.agents.metro.box', '--user', 'metro'], f.deps)).toBe(0);
+    expect(urls).toEqual(['https://metro-abc123.agents.metro.box']);
+    expect(f.files.get('/etc/systemd/system/metro.service')).toContain('dist/cli.js serve --owner org_01M2TNE064H99ECTG4X228Y6B6 --public-url https://metro-abc123.agents.metro.box\n');
+    const bad = fake(linuxRoot);
+    expect(() => service(['install', '--public-url', 'http://metro-abc123.agents.metro.box', '--user', 'metro'], bad.deps)).toThrow(/not an https address/);
+    expect([...bad.ran, ...bad.files.keys()]).toEqual([]);
+  });
+
   test('install --user refuses another name or a missing user before touching anything', () => {
     const other = fake(linuxRoot);
     expect(() => service(['install', '--user', 'bob'], other.deps)).toThrow(/pass --user metro/);

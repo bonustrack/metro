@@ -20,4 +20,15 @@ export function topTip(label: string, shortcut?: string): TipHandlers {
   };
 }
 
+export function sideTip(label: string): TipHandlers {
+  return {
+    onHoverIn: (event) => {
+      if (!isElement(event.currentTarget)) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      showRailTip({ label, x: rect.right + GAP, y: rect.top + rect.height / 2, beside: true });
+    },
+    onHoverOut: hideRailTip,
+  };
+}
+
 export { hideRailTip };

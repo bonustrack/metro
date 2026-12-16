@@ -302,13 +302,37 @@ export function fitReply(reply: ChatReply, max = REPLY_BYTES_MAX): ChatReply {
   return { ...fitted, parts: fitted.parts.map((part) => (part.type === 'text' ? { ...part, text: clip(part.text, max / 8) } : part)) };
 }
 
-export interface ChatEvent {
-  kind: 'renamed';
-  title: string;
+export type ChatEvent =
+  | { kind: 'renamed'; title: string }
+  | { kind: 'members'; added: string[]; removed: string[] }
+  | { kind: 'shared'; shared: 'private' | 'organization' };
+
+const EVENT_PEOPLE_MAX = 50;
+const USER_ID_MAX = 100;
+
+function peopleIn(raw: unknown): string[] | null {
+  if (!Array.isArray(raw) || raw.length > EVENT_PEOPLE_MAX) return null;
+  const ids = raw.filter((id): id is string => typeof id === 'string' && id !== '' && id.length <= USER_ID_MAX);
+  return ids.length === raw.length ? ids : null;
+}
+
+function renamedOf(raw: Record<string, unknown>): ChatEvent | null {
+  if (typeof raw.title !== 'string') return null;
+  const title = raw.title.replace(/\s+/g, ' ').trim();
+  return title === '' || title.length > CHAT_TITLE_MAX ? null : { kind: 'renamed', title };
+}
+
+function membersOf(raw: Record<string, unknown>): ChatEvent | null {
+  const added = peopleIn(raw.added);
+  const removed = peopleIn(raw.removed);
+  if (added === null || removed === null || added.length + removed.length === 0) return null;
+  return { kind: 'members', added, removed };
 }
 
 export function chatEventOf(raw: unknown): ChatEvent | null {
-  if (!isRecord(raw) || raw.kind !== 'renamed' || typeof raw.title !== 'string') return null;
-  const title = raw.title.replace(/\s+/g, ' ').trim();
-  return title === '' || title.length > CHAT_TITLE_MAX ? null : { kind: 'renamed', title };
+  if (!isRecord(raw)) return null;
+  if (raw.kind === 'renamed') return renamedOf(raw);
+  if (raw.kind === 'members') return membersOf(raw);
+  if (raw.kind === 'shared' && (raw.shared === 'private' || raw.shared === 'organization')) return { kind: 'shared', shared: raw.shared };
+  return null;
 }

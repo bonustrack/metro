@@ -35,6 +35,8 @@ import { modelFor, useChatModelChoice } from '../../lib/chat-choice.js';
 import { useChatEffort } from '../../lib/chat-effort.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
 import { chatView } from '../../lib/chat-scroll-kept.js';
+import type { FeedPlace } from '../../lib/chat-place.js';
+import { useFeedPlace } from '../../lib/use-feed-place.js';
 import { useStable } from '../../lib/use-stable.js';
 import { chatTokens, latestWorkerParts, modelNames, modelProviders } from '../../lib/chat-workers.js';
 import { dockState, replyGoing, type LiveTurn } from '../../lib/chat-turn.js';
@@ -134,12 +136,13 @@ interface LayoutProps {
   top: ReactNode;
   main: ReactNode;
   rows: ReactElement[] | null;
+  place: FeedPlace;
   dock: ReactNode;
   sidebar: SidebarProps;
 }
 
-function Feed({ chat, main, rows }: Pick<LayoutProps, 'main' | 'rows'> & { chat: string }): ReactNode {
-  if (rows !== null) return <ChatFeed key={chat} chat={chat} rows={rows} />;
+function Feed({ chat, main, rows, place }: Pick<LayoutProps, 'main' | 'rows' | 'place'> & { chat: string }): ReactNode {
+  if (rows !== null) return <ChatFeed key={chat} rows={rows} place={place} />;
   return (
     <ChatScroll follow>
       <FeedColumn>{main}</FeedColumn>
@@ -147,7 +150,7 @@ function Feed({ chat, main, rows }: Pick<LayoutProps, 'main' | 'rows'> & { chat:
   );
 }
 
-function ChatLayout({ narrow, sideOpen, top, main, rows, dock, sidebar }: LayoutProps): ReactNode {
+function ChatLayout({ narrow, sideOpen, top, main, rows, place, dock, sidebar }: LayoutProps): ReactNode {
   return (
     <Column weight={1} style={useFill()}>
       {top}
@@ -159,7 +162,7 @@ function ChatLayout({ narrow, sideOpen, top, main, rows, dock, sidebar }: Layout
             </ChatScroll>
           ) : (
             <Fragment>
-              <Feed chat={sidebar.chat.id} main={main} rows={rows} />
+              <Feed chat={sidebar.chat.id} main={main} rows={rows} place={place} />
               {dock}
             </Fragment>
           )}
@@ -209,7 +212,8 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   const answers = { reply: useStable(actions.answer), post: useStable(actions.answerPost) };
   const narrow = useIsNarrow();
   const [sideOpen, toggleSide] = useSideOpen(narrow, worker ?? '');
-  useStickToBottom(chatView(chat.id, worker), `${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}:${String(shownLength(talk.post?.parts ?? []))}`);
+  const place = useFeedPlace(chat.id, page.place, page.messages, shown.keyOf);
+  useStickToBottom(chatView(chat.id, worker), `${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}:${String(shownLength(talk.post?.parts ?? []))}`, worker === undefined ? place : null);
   const top = <TopBar chat={chat} agent={agent} worker={worker !== undefined} sideOpen={sideOpen} onSide={toggleSide} />;
   const main = worker === undefined ? null : <WorkerBody chat={chat.id} live={watched ? reply.live : null} agent={agent} />;
   const rows = worker === undefined ? feedRows(page, talk, agent, answers) : null;
@@ -218,7 +222,7 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   return (
     <ChatContexts page={page} talk={talk} mentions={mentions}>
       <WorkerScope workers={workers} worker={worker}>
-        <ChatLayout narrow={narrow} sideOpen={sideOpen} top={top} main={main} rows={rows} dock={dock} sidebar={sidebar} />
+        <ChatLayout narrow={narrow} sideOpen={sideOpen} top={top} main={main} rows={rows} place={place} dock={dock} sidebar={sidebar} />
       </WorkerScope>
     </ChatContexts>
   );

@@ -5,7 +5,6 @@ import { side } from '../ui/edges.js';
 import { CHAT_BAR_PAD, CHAT_TOP_BAR, PANE_GUTTER } from '../ui/sizes.js';
 import { WEB, webOnly } from '../../lib/style.js';
 import { BarPortal, BarSlot, type BarNode } from './BarSlot.js';
-import { ClosedPaneToggle } from './PaneToggle.js';
 
 export interface BarSlots {
   title: BarNode | null;
@@ -25,7 +24,6 @@ function Bar({ onTitle, onAction }: { onTitle: (node: BarNode | null) => void; o
   const palette = useKitPalette();
   return (
     <Row align="center" gap={10} minHeight={CHAT_TOP_BAR} padding={{ x: PANE_GUTTER, y: CHAT_BAR_PAD }} background={palette.bg} border={{ bottom: side(palette.border) }} style={STICKY}>
-      <ClosedPaneToggle />
       <BarSlot grow onSlot={onTitle} />
       <BarSlot onSlot={onAction} />
     </Row>
