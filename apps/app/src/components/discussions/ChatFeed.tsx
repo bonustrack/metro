@@ -43,6 +43,8 @@ export function ChatFeed({ rows }: { rows: readonly ReactElement[] }): ReactNode
       keyboardDismissMode="interactive"
       showsVerticalScrollIndicator={false}
       onScroll={noteFeedScroll}
+      onScrollEndDrag={noteFeedScroll}
+      onMomentumScrollEnd={noteFeedScroll}
       scrollEventThrottle={SCROLL_EVENTS_MS}
     />
   );

@@ -21,7 +21,7 @@ const subscribe = (listener: () => void): (() => void) => {
   };
 };
 
-const readAway = (): boolean => fromBottom > AWAY;
+export const awayFromBottom = (): boolean => fromBottom > AWAY;
 
 const readHold = (): typeof HOLD | undefined => (stuck ? undefined : HOLD);
 
@@ -63,13 +63,13 @@ export function followChatEnd(): void {
   if (stuck) toEnd?.();
 }
 
-export const useAwayFromBottom = (): boolean => useSyncExternalStore(subscribe, readAway, readAway);
+export const useAwayFromBottom = (): boolean => useSyncExternalStore(subscribe, awayFromBottom, awayFromBottom);
 
 export const useFeedHold = (): typeof HOLD | undefined => useSyncExternalStore(subscribe, readHold, readHold);
 
 export function scrollChatToBottom(): void {
-  stuck = true;
   toEnd?.();
+  note(0);
 }
 
 export function useStickToBottom(change: unknown): void {

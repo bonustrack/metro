@@ -15,7 +15,7 @@ export function ChatScroll({ follow, children }: { follow: boolean; children: Re
       </List>
     );
   return (
-    <List ref={holdChatScroller} style={styles.fill} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" onScroll={noteChatScroll} scrollEventThrottle={SCROLL_EVENTS_MS}
+    <List ref={holdChatScroller} style={styles.fill} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" onScroll={noteChatScroll} onScrollEndDrag={noteChatScroll} onMomentumScrollEnd={noteChatScroll} scrollEventThrottle={SCROLL_EVENTS_MS}
       onContentSizeChange={followChatEnd} onLayout={followChatEnd}>
       {children}
     </List>
