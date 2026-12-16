@@ -1,10 +1,11 @@
+import { RESERVED_SEGMENTS } from '@metro-labs/core/route-segments';
 import { ApiError } from '@metro-labs/http/api-error';
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
 const SLUG_MAX = 32;
 const SLUG_MIN = 3;
 
-const RESERVED_SLUGS = new Set(['docs', 'settings', 'connect', 'launch', 'activity', 'access', 'login', 'signup', 'waitlist', 'auth', 'members', 'organization', 'api', 'admin', 'metro', 'new', 'connector', 'connectors', 'chat', 'agents', 'skills', 'memory', 'terms-of-use', 'privacy-policy']);
+const RESERVED_SLUGS = RESERVED_SEGMENTS;
 
 export function slugify(name: string): string {
   const base = name

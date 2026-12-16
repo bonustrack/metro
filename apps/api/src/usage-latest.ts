@@ -8,6 +8,8 @@ import type { LinkedRow } from './db/usage.js';
 import { readLatest, type Latest } from './aws/latest.js';
 import type { MetricsCore } from './usage.js';
 import { callerOf } from './server-route.js';
+import type { AccessReader } from './roles/access.js';
+import { shownMachines } from './roles/machine.js';
 
 const PATH_RE = /^\/api\/servers\/usage\/?$/;
 const CACHE_MS = 60_000;
@@ -15,6 +17,7 @@ const CACHE_MS = 60_000;
 export interface LatestApiDeps extends MetricsCore {
   rows: (owner: string) => Promise<LinkedRow[]>;
   keys: KeySource;
+  access: AccessReader;
 }
 
 type Answer = Record<string, Latest>;
@@ -77,8 +80,8 @@ function cached(deps: LatestApiDeps, owner: string): Promise<Answer> {
 }
 
 async function route(req: IncomingMessage, res: ServerResponse, deps: LatestApiDeps): Promise<void> {
-  const { owner } = await callerOf(req, deps.keys);
-  sendJson(req, res, 200, { servers: await cached(deps, owner) });
+  const { session, owner } = await callerOf(req, deps.keys);
+  sendJson(req, res, 200, { servers: await shownMachines(deps.access, session, await cached(deps, owner)) });
 }
 
 export function handleLatestApiRequest(req: IncomingMessage, res: ServerResponse, deps: LatestApiDeps): boolean {

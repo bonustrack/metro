@@ -13,6 +13,7 @@ import type { ConfigResult } from '../src/launch-config.ts';
 import type { DeletionRow } from '../src/db/servers.ts';
 import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { memoryAws, type MemoryAws } from './aws-store-fake.ts';
+import { OPEN_GATE } from './machine-open.ts';
 
 const METRO_ROLE = 'arn:aws:iam::787391402827:role/metro-api';
 const ROLE = 'arn:aws:iam::111122223333:role/metro-access';
@@ -97,6 +98,7 @@ const linkDeps: ServerLinkDeps = {
     },
   },
   keys: awsDeps.keys,
+  gate: OPEN_GATE,
 };
 
 let server: Server;

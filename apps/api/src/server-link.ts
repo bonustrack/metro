@@ -11,6 +11,7 @@ import { REGION_RE, type AwsCredentials } from './aws/ec2.js';
 import { INSTANCE_ID_RE, nodeIn, tagMismatch, type InstanceFacts } from './aws/teardown.js';
 import { fromAws } from './size.js';
 import { handleServerRoute } from './server-route.js';
+import type { MachineGate } from './roles/machine.js';
 
 const PATH_RE = /^\/api\/servers\/([^/]+)\/link\/?$/;
 const OFF = 'This Metro deployment has no AWS account, so it cannot link a server to one.';
@@ -27,6 +28,7 @@ export interface ServerLinkDeps {
   access: Access;
   aws: LinkAws;
   keys: KeySource;
+  gate: MachineGate;
 }
 
 interface Wanted {
@@ -96,6 +98,7 @@ export function handleServerLinkRequest(req: IncomingMessage, res: ServerRespons
     path: PATH_RE,
     label: 'link-api',
     keys: deps.keys,
+    gate: deps.gate,
     read: (owner, id) => view(deps, owner, id),
     write: (session, owner, id, body) => change(deps, session, owner, id, body),
   });

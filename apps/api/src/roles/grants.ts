@@ -14,6 +14,7 @@ const NOT_FOUND: Record<GrantItem['kind'], string> = {
   connector: 'no such connector',
   skill: 'no such skill',
   memory: 'no such memory collection',
+  machine: 'no such machine',
   gateway: 'no such gateway',
 };
 
@@ -23,7 +24,7 @@ export interface GrantView {
   createdAt: number;
 }
 
-export const itemOf = (kind: string, id: string): GrantItem => (kind === 'connector' || kind === 'skill' || kind === 'memory' ? { kind, id } : { kind: 'gateway' });
+export const itemOf = (kind: string, id: string): GrantItem => (kind === 'connector' || kind === 'skill' || kind === 'memory' || kind === 'machine' ? { kind, id } : { kind: 'gateway' });
 
 const withPolicy = (item: GrantItem): boolean => item.kind === 'connector' || item.kind === 'memory';
 

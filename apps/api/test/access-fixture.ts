@@ -44,7 +44,7 @@ export interface Shared {
   hidden: string;
 }
 
-export async function shareFour(db: Database, owner: string, people: People, kind: 'connector' | 'skill' | 'memory', ids: Shared): Promise<void> {
+export async function shareFour(db: Database, owner: string, people: People, kind: 'connector' | 'skill' | 'memory' | 'machine', ids: Shared): Promise<void> {
   await grant(db, owner, { kind, id: ids.open }, people.everyone);
   await grant(db, owner, { kind, id: ids.role }, people.sales);
   await grant(db, owner, { kind, id: ids.own }, people.direct);

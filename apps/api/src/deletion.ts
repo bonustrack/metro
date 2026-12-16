@@ -10,6 +10,7 @@ import { access } from './aws/access.js';
 import { DeletionRefused, isEntryOnly, planDeletion, runDeletion, type Confirmed, type DeletionAws, type Outcome, type Owned, type Plan } from './aws/deletion.js';
 import { fromAws } from './size.js';
 import { handleServerRoute } from './server-route.js';
+import type { MachineGate } from './roles/machine.js';
 
 const PATH_RE = /^\/api\/servers\/([^/]+)\/deletion\/?$/;
 const OFF = 'This Metro deployment has no AWS account, so it cannot delete a server.';
@@ -25,6 +26,7 @@ export interface DeletionCore {
 export interface DeletionApiDeps extends DeletionCore {
   lookup: (owner: string, id: string) => Promise<DeletionRow>;
   keys: KeySource;
+  gate: MachineGate;
 }
 
 interface Resolved {
@@ -130,6 +132,7 @@ export function handleDeletionApiRequest(req: IncomingMessage, res: ServerRespon
     path: PATH_RE,
     label: 'deletion-api',
     keys: deps.keys,
+    gate: deps.gate,
     read: async (owner, id) => deletionView(deps, await deps.lookup(owner, id)),
     write: (session, owner, id, body) => remove(deps, session, owner, id, body),
     refused: noteRefusal,

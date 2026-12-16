@@ -10,6 +10,7 @@ import type { DeletionRow } from '../src/db/servers.js';
 import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { BOX, BOX_DISK, HOST, instance, volume } from './deletion-fake.ts';
 import { fakeDisks, fakeGrowAws, modification, type FakeDisks } from './grow-fake.ts';
+import { OPEN_GATE } from './machine-open.ts';
 
 const CONFIG: ConfigResult = {
   ok: true,
@@ -45,6 +46,7 @@ const deps: StorageApiDeps = {
   },
   resizing: () => resizing,
   keys: new JwksKeys('http://127.0.0.1:1/nowhere'),
+  gate: OPEN_GATE,
 };
 
 let server: Server;

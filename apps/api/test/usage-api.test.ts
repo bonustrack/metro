@@ -10,6 +10,7 @@ import type { InstanceFacts } from '../src/aws/teardown.js';
 import type { UsageRow } from '../src/db/usage.js';
 import type { ConfigResult } from '../src/launch-config.js';
 import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { OPEN_GATE } from './machine-open.ts';
 
 const CONFIG: ConfigResult = {
   ok: true,
@@ -89,6 +90,7 @@ const deps: UsageApiDeps = {
     return owner === TEST_OWNER && row !== undefined ? Promise.resolve(row) : Promise.reject(new ApiError('no such server', 404));
   },
   keys: new JwksKeys('http://127.0.0.1:1/nowhere'),
+  gate: OPEN_GATE,
 };
 
 let server: Server;

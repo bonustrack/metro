@@ -11,6 +11,7 @@ import type { DeletionRow } from '../src/db/servers.js';
 import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { BOX, BOX_DISK, HOST, OTHER, fakeAccount, fakeDeletionAws, instance, otherServer, type FakeAccount } from './deletion-fake.ts';
 import { CHANGED_SINCE_DIALOG, ENTRY_ONLY, LONG_AGO, STILL_REFUSED, confirmOf } from './deletion-cases.ts';
+import { OPEN_GATE } from './machine-open.ts';
 
 const CONFIG: ConfigResult = {
   ok: true,
@@ -47,6 +48,7 @@ const deps: DeletionApiDeps = {
   resizing: () => busy,
   aws: fakeDeletionAws(account),
   keys: new JwksKeys('http://127.0.0.1:1/nowhere'),
+  gate: OPEN_GATE,
 };
 
 let server: Server;

@@ -1,6 +1,6 @@
 import { bigint, boolean, index, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import { memoryStores } from './memory-schema.js';
-import { connectors, organizations } from './schema.js';
+import { agents, connectors, organizations } from './schema.js';
 import { skills } from './skill-schema.js';
 
 export type BuiltinRole = 'everyone';
@@ -38,6 +38,7 @@ export const itemGrants = pgTable(
     connector: text('connector').references(() => connectors.id, { onDelete: 'cascade' }),
     skill: text('skill').references(() => skills.id, { onDelete: 'cascade' }),
     store: text('store').references(() => memoryStores.id, { onDelete: 'cascade' }),
+    machine: text('machine').references(() => agents.id, { onDelete: 'cascade' }),
     gateway: boolean('gateway').notNull().default(false),
     role: text('role').references(() => roles.id, { onDelete: 'cascade' }),
     member: text('member'),

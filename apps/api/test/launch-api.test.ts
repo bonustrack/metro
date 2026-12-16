@@ -8,6 +8,7 @@ import type { ConfigResult, LaunchConfig } from '../src/launch-config.js';
 import { ApiError } from '@metro-labs/http/api-error';
 import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { JwksKeys } from '@metro-labs/http/user-token';
+import { OPEN_GATE } from './machine-open.ts';
 
 const OWNER = TEST_OWNER;
 const WALLET = 'org_01BOXOWNER0000000';
@@ -62,6 +63,7 @@ const deps: LaunchApiDeps = {
       : Promise.reject(new ApiError('no such server', 404)),
   now: () => now,
   keys: new JwksKeys('http://127.0.0.1:1/nowhere'),
+  gate: OPEN_GATE,
 };
 
 let server: Server;

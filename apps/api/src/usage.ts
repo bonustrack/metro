@@ -11,6 +11,7 @@ import { getMetricData, listMetrics } from './aws/cloudwatch.js';
 import { describeInstanceFacts, type InstanceFacts } from './aws/teardown.js';
 import { access } from './aws/access.js';
 import { callerOf } from './server-route.js';
+import type { MachineGate } from './roles/machine.js';
 import { readUsage, USAGE_RANGES, type Usage, type UsageAws, type UsageRange } from './aws/usage.js';
 
 const PATH_RE = /^\/api\/servers\/([^/]+)\/usage\/?$/;
@@ -46,6 +47,7 @@ export interface MetricsCore {
 export interface UsageApiDeps extends MetricsCore {
   lookup: (owner: string, id: string) => Promise<UsageRow>;
   keys: KeySource;
+  gate: MachineGate;
 }
 
 const roleNotes = new Map<string, { at: number; note: Promise<string> }>();
@@ -113,7 +115,8 @@ const rangeOf = (url: string): UsageRange => {
 };
 
 async function route(req: IncomingMessage, res: ServerResponse, deps: UsageApiDeps, id: string): Promise<void> {
-  const { owner } = await callerOf(req, deps.keys);
+  const { session, owner } = await callerOf(req, deps.keys);
+  await deps.gate(session, id);
   const range = rangeOf(req.url ?? '');
   sendJson(req, res, 200, await view(deps, await deps.lookup(owner, id), range));
 }

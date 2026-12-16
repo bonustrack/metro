@@ -428,6 +428,13 @@
       "when": 1798128000000,
       "tag": "0060_chat_asides",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798214400000,
+      "tag": "0061_machine_grants",
+      "breakpoints": true
     }
   ]
 }

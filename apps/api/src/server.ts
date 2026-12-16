@@ -95,6 +95,7 @@ import { startSkillsLoop } from './skills/loop.js';
 import { handleMemoryApiRequest, type MemoryApiDeps } from './memory/api.js';
 import { handleRolesApiRequest, type RolesApiDeps } from './roles/api.js';
 import { accessReader } from './roles/access.js';
+import { machineGate } from './roles/machine.js';
 import { handleAgentMemoryRequest, type AgentMemoryDeps } from './memory/agent-api.js';
 import { moveAgentMemory } from './memory/move.js';
 
@@ -130,8 +131,10 @@ const adminApi: AdminApiDeps = {
   deletion: { ...deletionCore, lookup: deletionRowById, remove: deleteServerRow },
   organizationDeletion: organizationDeletionStore(getDb),
 };
-const usageApi: UsageApiDeps = { ...metricsCore, lookup: usageRowForOwner, keys };
-const latestApi: LatestApiDeps = { ...metricsCore, rows: usageRowsForOwner, keys };
+const machineAccess = accessReader(getDb);
+const gate = machineGate(machineAccess);
+const usageApi: UsageApiDeps = { ...metricsCore, lookup: usageRowForOwner, keys, gate };
+const latestApi: LatestApiDeps = { ...metricsCore, rows: usageRowsForOwner, keys, access: machineAccess };
 const serversApi: ServersApiDeps = {
   list: listServersForOwner,
   add: addServerForOwner,
@@ -141,6 +144,7 @@ const serversApi: ServersApiDeps = {
   avatar: setAvatarForOwner,
   move: (session, id, body) => moveServerForOwner(session, id, body, directory, (tx, agent, from, to) => moveAgentMemory(tx, connectorsSetup.key, agent, from, to)),
   keys,
+  access: machineAccess,
 };
 const launchApi: LaunchApiDeps = {
   config: () => readLaunchConfig(),
@@ -152,6 +156,7 @@ const launchApi: LaunchApiDeps = {
   lookup: launchForOwner,
   now: () => Date.now(),
   keys,
+  gate,
 };
 
 const sizeApi: SizeApiDeps = {
@@ -161,6 +166,7 @@ const sizeApi: SizeApiDeps = {
   sizes: { types: describeInstanceTypes, price: hourlyPrice, now: () => Date.now() },
   growing,
   keys,
+  gate,
 };
 
 const storageApi: StorageApiDeps = {
@@ -170,9 +176,10 @@ const storageApi: StorageApiDeps = {
   price: gbMonthPrice,
   resizing,
   keys,
+  gate,
 };
 
-const deletionApi: DeletionApiDeps = { ...deletionCore, lookup: deletionRowForOwner, remove: (owner, id) => deleteServerRow(ownerOf(owner), id), keys };
+const deletionApi: DeletionApiDeps = { ...deletionCore, lookup: deletionRowForOwner, remove: (owner, id) => deleteServerRow(ownerOf(owner), id), keys, gate };
 
 const awsApi: AwsConnectionsDeps = {
   config: () => readLaunchConfig(),
@@ -300,6 +307,7 @@ const linkApi: ServerLinkDeps = {
   access,
   aws: { describe: describeInstanceFacts, tag: tagInstance },
   keys,
+  gate,
 };
 
 function handleHealth(req: IncomingMessage, res: ServerResponse): boolean {

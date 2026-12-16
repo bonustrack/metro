@@ -9,6 +9,7 @@ import type { Metric, Point } from '../src/aws/cloudwatch.js';
 import type { LinkedRow } from '../src/db/usage.js';
 import type { ConfigResult } from '../src/launch-config.js';
 import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { OPEN_ACCESS } from './machine-open.ts';
 
 const CONFIG: ConfigResult = {
   ok: true,
@@ -59,6 +60,7 @@ const deps: LatestApiDeps = {
   now: () => now,
   rows: (owner) => Promise.resolve(ROWS[owner] ?? []),
   keys: new JwksKeys('http://127.0.0.1:1/nowhere'),
+  access: OPEN_ACCESS,
 };
 
 let server: Server;

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { handleServersApiRequest, type ServersApiDeps } from '../src/servers.js';
+import { OPEN_ACCESS } from './machine-open.ts';
 import { parseServerHost, parseServerName, type ServerEntry } from '../src/server-types.js';
 import { ApiError } from '@metro-labs/http/api-error';
 import { parseAvatar } from '../src/avatar.js';
@@ -67,6 +68,7 @@ const deps: ServersApiDeps = {
     const { owner: _o, ...entry } = held;
     return Promise.resolve(entry);
   },
+  access: OPEN_ACCESS,
 };
 
 let server: Server;

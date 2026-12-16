@@ -1,9 +1,9 @@
 import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
 import { newId } from '@metro-labs/core/ids';
 import type { Database } from './client.js';
-import { connectors, itemGrants, memoryStores, roles, skills } from './schema.js';
+import { agents, connectors, itemGrants, memoryStores, roles, skills } from './schema.js';
 
-export type GrantItem = { kind: 'connector' | 'skill' | 'memory'; id: string } | { kind: 'gateway' };
+export type GrantItem = { kind: 'connector' | 'skill' | 'memory' | 'machine'; id: string } | { kind: 'gateway' };
 
 export interface GrantSubject {
   kind: 'role' | 'member';
@@ -25,23 +25,26 @@ export interface GrantChange {
   now: number;
 }
 
+const ITEM_COLUMN = { connector: itemGrants.connector, skill: itemGrants.skill, memory: itemGrants.store, machine: itemGrants.machine } as const;
+
 function itemWhere(owner: string, item: GrantItem): SQL | undefined {
   if (item.kind === 'gateway') return and(eq(itemGrants.owner, owner), eq(itemGrants.gateway, true));
-  const column = item.kind === 'connector' ? itemGrants.connector : item.kind === 'skill' ? itemGrants.skill : itemGrants.store;
-  return and(eq(itemGrants.owner, owner), eq(column, item.id));
+  return and(eq(itemGrants.owner, owner), eq(ITEM_COLUMN[item.kind], item.id));
 }
 
 const subjectWhere = (subject: GrantSubject): SQL => (subject.kind === 'role' ? eq(itemGrants.role, subject.id) : eq(itemGrants.member, subject.id));
 
-const itemColumns = (item: GrantItem): Pick<typeof itemGrants.$inferInsert, 'connector' | 'skill' | 'store' | 'gateway'> => ({
+const itemColumns = (item: GrantItem): Pick<typeof itemGrants.$inferInsert, 'connector' | 'skill' | 'store' | 'machine' | 'gateway'> => ({
   connector: item.kind === 'connector' ? item.id : null,
   skill: item.kind === 'skill' ? item.id : null,
   store: item.kind === 'memory' ? item.id : null,
+  machine: item.kind === 'machine' ? item.id : null,
   gateway: item.kind === 'gateway',
 });
 
 export async function itemIn(db: Database, owner: string, item: GrantItem): Promise<boolean> {
   if (item.kind === 'gateway') return true;
+  if (item.kind === 'machine') return (await db.select({ id: agents.id }).from(agents).where(and(eq(agents.owner, owner), eq(agents.id, item.id), eq(agents.kind, 'box')))).length > 0;
   const table = item.kind === 'connector' ? connectors : item.kind === 'skill' ? skills : memoryStores;
   const rows = await db.select({ id: table.id }).from(table).where(and(eq(table.owner, owner), eq(table.id, item.id)));
   return rows.length > 0;

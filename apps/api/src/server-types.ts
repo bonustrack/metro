@@ -15,6 +15,8 @@ export interface ServerEntry {
   awsConnection: string | null;
 }
 
+export type ListedServer = ServerEntry & { machine?: boolean };
+
 const HOST_RE = /^[a-z0-9][a-z0-9.-]*(?::\d{1,5})?$/;
 const HOST_MAX = 253;
 const NAME_MAX = 40;

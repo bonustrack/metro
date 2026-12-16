@@ -8,6 +8,7 @@ import type { ServerLaunch } from './db/servers.js';
 import { AWS_REFUSED, AwsError, type InstanceState } from './aws/ec2.js';
 import { catalogFor, type Catalog, type SizeDeps } from './aws/sizes.js';
 import { handleServerRoute } from './server-route.js';
+import type { MachineGate } from './roles/machine.js';
 import { access } from './aws/access.js';
 import { explain, jobRunning, newJob, runResize, type Ec2Target, type ResizeAws, type ResizeJob } from './aws/resize.js';
 
@@ -25,6 +26,7 @@ export interface SizeApiDeps {
   sizes: SizeDeps;
   growing: (region: string, instanceId: string) => boolean;
   keys: KeySource;
+  gate: MachineGate;
 }
 
 const jobs = new Map<string, ResizeJob>();
@@ -153,6 +155,7 @@ export function handleSizeApiRequest(req: IncomingMessage, res: ServerResponse, 
     path: PATH_RE,
     label: 'size-api',
     keys: deps.keys,
+    gate: deps.gate,
     read: (owner, id) => overview(deps, owner, id),
     write: (session, owner, id, body) => resize(deps, session, owner, id, body),
   });

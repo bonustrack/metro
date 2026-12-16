@@ -4,10 +4,11 @@ import { log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
 import type { Session, KeySource } from '@metro-labs/http/user-token';
-import { ADD_AGENT_ADMIN, type ServerEntry } from './server-types.js';
+import { ADD_AGENT_ADMIN, type ListedServer, type ServerEntry } from './server-types.js';
 import { parseId } from '@metro-labs/core/ids';
 import { AVATAR_BODY_MAX } from './avatar.js';
 import { callerOf } from './server-route.js';
+import { mayMachine, type AccessReader } from './roles/access.js';
 
 const PREFIX = '/api/servers';
 
@@ -20,6 +21,7 @@ export interface ServersApiDeps {
   avatar: (subject: string, id: string, body: unknown) => Promise<ServerEntry>;
   move: (session: Session, id: string, body: unknown) => Promise<ServerEntry>;
   keys: KeySource;
+  access: AccessReader;
 }
 
 type Known = { kind: 'index' } | { kind: 'server'; id: string } | { kind: 'avatar'; id: string } | { kind: 'move'; id: string };
@@ -50,15 +52,16 @@ async function added(deps: ServersApiDeps, session: Session, body: unknown): Pro
   return isRemote(body) ? deps.addRemote(owner, body) : deps.add(owner, body);
 }
 
-async function listed(deps: ServersApiDeps, owner: string): Promise<{ servers: ServerEntry[] }> {
-  return { servers: await deps.list(owner) };
+async function listed(deps: ServersApiDeps, session: Session): Promise<{ servers: ListedServer[] }> {
+  const [rows, mine] = await Promise.all([deps.list(session.organization ?? ''), deps.access(session)]);
+  return { servers: rows.map((row) => (row.kind === 'box' ? { ...row, machine: mayMachine(mine, row.id) } : row)) };
 }
 
 async function answer(req: IncomingMessage, deps: ServersApiDeps, session: Session, tgt: Known): Promise<unknown> {
   const owner = session.organization ?? '';
   if (tgt.kind === 'move') return deps.move(session, tgt.id, await readJsonBody(req));
   if (tgt.kind === 'index')
-    return req.method === 'GET' ? listed(deps, owner) : added(deps, session, await readJsonBody(req));
+    return req.method === 'GET' ? listed(deps, session) : added(deps, session, await readJsonBody(req));
   if (tgt.kind === 'avatar') return deps.avatar(owner, tgt.id, await readJsonBody(req, AVATAR_BODY_MAX));
   return req.method === 'DELETE' ? deps.remove(session, tgt.id) : deps.rename(owner, tgt.id, await readJsonBody(req));
 }

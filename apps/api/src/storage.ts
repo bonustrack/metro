@@ -23,6 +23,7 @@ import {
 } from './aws/grow.js';
 import { fromAws } from './size.js';
 import { handleServerRoute } from './server-route.js';
+import type { MachineGate } from './roles/machine.js';
 import { access } from './aws/access.js';
 
 const PATH_RE = /^\/api\/servers\/([^/]+)\/storage\/?$/;
@@ -39,6 +40,7 @@ export interface StorageApiDeps {
   price: (credentials: AwsCredentials, region: string, volumeType: string) => Promise<number | null>;
   resizing: (region: string, instanceId: string) => boolean;
   keys: KeySource;
+  gate: MachineGate;
 }
 
 interface Resolved {
@@ -181,6 +183,7 @@ export function handleStorageApiRequest(req: IncomingMessage, res: ServerRespons
     path: PATH_RE,
     label: 'storage-api',
     keys: deps.keys,
+    gate: deps.gate,
     read: (owner, id) => overview(deps, owner, id),
     write: (session, owner, id, body) => grow(deps, session, owner, id, body),
   });

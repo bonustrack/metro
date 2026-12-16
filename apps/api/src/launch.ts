@@ -13,6 +13,7 @@ import { TailscaleError, type TailscaleClient } from './aws/tailscale-key.js';
 import type { LaunchRecord, ServerLaunch } from './db/servers.js';
 import { ADD_AGENT_ADMIN, type ServerEntry } from './server-types.js';
 import { callerOf } from './server-route.js';
+import type { MachineGate } from './roles/machine.js';
 
 const PREFIX = '/api/launch';
 const IN_FLIGHT_MS = 60_000;
@@ -28,6 +29,7 @@ export interface LaunchApiDeps {
   lookup: (subject: string, id: string) => Promise<ServerLaunch>;
   now: () => number;
   keys: KeySource;
+  gate: MachineGate;
 }
 
 type Target =
@@ -171,6 +173,7 @@ async function answer(
     launching(session);
     return issue(deps, subject, await readJsonBody(req));
   }
+  if (tgt.kind === 'boot') await deps.gate(session, tgt.id);
   const config = allowed(deps);
   const launch = await deps.lookup(subject, tgt.id);
   const credentials = access.reach(config, launch.account);

@@ -9,6 +9,7 @@ import { AwsError } from '../src/aws/ec2.js';
 import type { ConfigResult } from '../src/launch-config.js';
 import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { fakeAws, fakeBox, type FakeBox } from './ec2-fake.ts';
+import { OPEN_GATE } from './machine-open.ts';
 
 const CONFIG: ConfigResult = {
   ok: true,
@@ -45,6 +46,7 @@ const deps: SizeApiDeps = {
   },
   growing: () => diskGrowing,
   keys: new JwksKeys('http://127.0.0.1:1/nowhere'),
+  gate: OPEN_GATE,
 };
 
 let server: Server;

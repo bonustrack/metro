@@ -7,6 +7,7 @@ import { handleJwksRequest, mintAccessToken, readSigningKeys, thumbprint, type A
 import { handleServersApiRequest, type ServersApiDeps } from '../src/servers.ts';
 import type { ServerEntry } from '../src/server-types.ts';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { OPEN_ACCESS } from './machine-open.ts';
 
 const pem = (bits = 2048): string => generateKeyPairSync('rsa', { modulusLength: bits }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
 const CURRENT = pem();
@@ -33,6 +34,7 @@ beforeAll(async () => {
     move: refuse,
     avatar: refuse,
     keys: authKeys,
+    access: OPEN_ACCESS,
   };
   server = createServer((req, res) => {
     if (handleJwksRequest(req, res, authKeys)) return;
