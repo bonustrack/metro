@@ -47,7 +47,9 @@ gateway.metro.box.
 3. **DNS** in Cloudflare, DNS only: `*.agents.metro.box` to the server's IPv4.
 4. **Secrets** in `/etc/metro/api.env`, `mcp.env`, `gateway.env` (owner root, group deploy, mode
    640): the names listed by `fly secrets list` for the apps `metro`, `metro-mcp` and
-   `metro-gateway`. Less sets the values; they never go through a chat or the repository.
+   `metro-gateway`, with `DATABASE_URL` on port 6432, PlanetScale's PgBouncer
+   (`docs/rules/DATABASE.md`). Less sets the values; they never go through a chat or the
+   repository.
 5. **`/etc/metro/caddy.env`**: `CLOUDFLARE_RANGES` with every range of
    https://www.cloudflare.com/ips-v4 and https://www.cloudflare.com/ips-v6, separated by spaces.
    `API_HOST`, `MCP_HOST` and `GATEWAY_HOST` only while testing under other names.
