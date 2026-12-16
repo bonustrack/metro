@@ -3,8 +3,8 @@
 Metro's services leave Fly.io and its agents leave AWS. Everything runs on one Infomaniak server in
 Switzerland, and the database stays on PlanetScale, moved to Frankfurt. This plan replaces the
 hosting parts of `docs/HOSTED-SESSIONS.md` (one server and one database per organization) and of
-`docs/HOSTED-AGENTS.md`. The database move is done (2026-12-15, see Steps); the server is not
-running yet.
+`docs/HOSTED-AGENTS.md`. The database move is done (2026-12-15, see Steps); the server runs since
+2026-12-16, with no service or agent on it yet.
 
 ## Decisions (Less, 2026-12-14)
 
@@ -71,8 +71,9 @@ PlanetScale Postgres, Frankfurt (eu-central-1)
 
 - **Size**: today's agents use about 1 GB of RAM each (2 vCPU each; Emma has 15 GB and 4 vCPU, and
   uses about 2), plus 6 to 50 GB of disk each and 268 GB for Emma. With 3 GB per sandbox (6 for
-  Emma) and 6 GB for the services, 64 GB leaves room for peaks. `a16_ram64` with a 600 GB perf1
-  volume and one IPv4: about EUR 110 a month now, 228 from 2027. Today Fly and the
+  Emma) and 6 GB for the services, 64 GB leaves room for peaks. `a16_ram64_disk50_perf1` (its own
+  50 GB system disk) with a 600 GB perf1 volume and one IPv4: EUR 114 a month before VAT now
+  (62.84, 48.18, 3.00), 232 from 2027 (the server alone goes to 180.69). Today Fly and the
   EC2 servers cost roughly USD 400 a month (an estimate from list prices). Resizing restarts every
   agent, so start with room.
 - **Ingress for the services**: Caddy on 443 routes by host name. api and mcp keep their DNS
@@ -118,6 +119,11 @@ they are. The rest needed these choices:
   a limit set inside, like the Claude session's `MemoryMax`, is recorded but not enforced. So when
   an agent runs out of memory, its whole sandbox restarts, not only Claude's session.
 - **About 75 MB** of memory for an idle sandbox running systemd.
+- **The sandbox gets the server's own DNS servers** (`agent.sh` copies
+  `/run/systemd/resolve/resolv.conf` and mounts it at `/etc/resolv.conf`): on a Docker network of
+  our own, like `agents`, Docker answers names at `127.0.0.11` through a redirect gVisor's network
+  stack never sees, so every name failed (checked on the server on 2026-12-16; plain addresses and
+  the default bridge worked).
 - **To check on the server**: the local test gave systemd a writable `/sys/fs/cgroup`, while Docker
   mounts it read-only for a container that is not privileged. Step 3 checks that systemd starts in
   `agent.sh`'s container before anything else.
@@ -136,12 +142,14 @@ Docker disk was too small to build it on 2026-12-14).
 
 ## Steps
 
-1. **Less orders the server**: finish the Infomaniak Public Cloud order (`c-8683880`; it waits
-   on Infomaniak's ID check, refused on 2026-12-15 because the account still carried the name
-   Stage Labs; Less put his own name on it the same day and redoes the check), ask for quota level 2, then make the VM, volume and IPv4 with the
-   commands I write (OpenStack CLI on his Mac). Nothing is bought before he does it.
-2. **Set up the server**: Docker, gVisor, Caddy, Tailscale, firewall
-   (`deploy/infomaniak/README.md`).
+1. **Less orders the server**. Done on 2026-12-16 in Horizon (https://api.pub2.infomaniak.cloud/horizon,
+   project `PCP-WLTN3WB`, region `dc3-a`): instance `metro` (`a16-ram64-disk50-perf1`, Ubuntu
+   24.04, zone `dc3-a-09`, its address on `ext-net1`), volume `metro-data` (600 GB perf1), security
+   group `metro-host`, key pair `less-mac`. Quota level 2 is still to ask for: level 1's 64 GB are
+   all in use.
+2. **Set up the server** (`deploy/infomaniak/README.md`): `host-setup.sh` ran on 2026-12-16
+   (`/srv` on the volume, Docker, gVisor, the metadata guard, Tailscale installed). Left: Tailscale
+   up with `tag:metro-host`, then public SSH closed.
 3. **Test gVisor with a new test agent**, never a live one: the daemon starts, Claude Code runs a
    turn with workers, the Funnel address answers from outside, the terminal, an upload, a
    Telegram bot channel, the memory routine from cron, ffmpeg. Go or no-go for the agents.

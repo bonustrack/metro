@@ -46,6 +46,7 @@ for dir in metro agent tailscale cron units; do install -d "$home/$dir"; done
 seed units /etc/systemd/system
 seed cron /var/spool/cron
 [ "$fresh" = no ] || own
+install -m 644 /run/systemd/resolve/resolv.conf "$home/resolv.conf"
 
 docker rm "agent-$name" >/dev/null 2>&1 || true
 docker run -d \
@@ -61,5 +62,6 @@ docker run -d \
   -v "$home/tailscale:/var/lib/tailscale" \
   -v "$home/cron:/var/spool/cron" \
   -v "$home/units:/etc/systemd/system" \
+  -v "$home/resolv.conf:/etc/resolv.conf:ro" \
   "$image" >/dev/null
 echo "agent: agent-$name runs $image with $memory"
