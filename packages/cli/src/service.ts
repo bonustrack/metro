@@ -9,7 +9,7 @@ import { findBun } from './runtime.js';
 import { findTailscale, parseServeArgs, requireOwner, type ServeArgs } from './serve.js';
 import { currentVersion } from './version.js';
 
-const USAGE = 'usage: metro service install [--port <n>] [--owner <organization id>] [--user metro] | uninstall | status | root-upgrade <version> (root only)';
+const USAGE = 'usage: metro service install [--port <n>] [--owner <organization id>] [--public-url https://<address>] [--user metro] | uninstall | status | root-upgrade <version> (root only)';
 const SERVICE = 'metro';
 const LABEL = 'box.metro.serve';
 const CARRIED = /^(METRO_.*|XDG_CACHE_HOME|PATH|HOME)$/;
@@ -371,7 +371,7 @@ function realDeps(): ServiceDeps {
     preflight: (args, agents) => {
       requireOwner(args, agents);
       findBun();
-      findTailscale();
+      if (args.publicUrl === null) findTailscale();
     },
     mkdir: (dir) => {
       mkdirSync(dir, { recursive: true });
