@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -14,6 +14,7 @@ import { AgentAvatar } from '../AgentAvatar.js';
 import { PointMenu, type MenuItem } from '../Dropdown.js';
 import { Icon, type IconName } from '../Icon.js';
 import { PaneResizeHandle } from '../shell/PaneResizeHandle.js';
+import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { CountPill } from '../ui/CountPill.js';
 import { side } from '../ui/edges.js';
 import { useHover } from '../ui/hover.js';
@@ -36,7 +37,7 @@ const PINNED = webOnly({ position: 'sticky', top: CHAT_TOP_BAR, height: `calc(10
 const SCROLL = webOnly({ overflowY: 'auto', minHeight: 0 });
 const MEMBER_ROW = 44;
 const USAGE_ROW = 28;
-const MODEL_ROW_PAD = 6;
+const MODEL_GAP = 8;
 const SECTION_HEAD = 20;
 
 const styles = StyleSheet.create({
@@ -168,19 +169,20 @@ function Workers({ chat, workers, current, stop }: { chat: string; workers: Chat
   );
 }
 
-function ModelRow({ used, name }: { used: ModelUsed; name: string }): ReactNode {
+const nameOf = (used: ModelUsed, names: ReadonlyMap<string, string>): string => names.get(used.model) ?? used.model;
+
+function ModelMark({ used, name }: { used: ModelUsed; name: string }): ReactNode {
   const known = PROVIDERS.find((one) => one.id === used.provider);
   const provider = known?.label ?? used.provider;
   const words = used.tokens > 0 || used.micros > 0 ? usageWords(used.tokens, used.micros) : null;
-  const under = [provider, words].filter((piece): piece is string => piece !== null);
+  const said = [name, provider, words].filter((piece): piece is string => piece !== null);
+  const site = modelSite(used.model, known?.id);
+  const tip = topTip(said.join(' · '));
+  useEffect(() => hideRailTip, []);
   return (
-    <Row align="center" gap={8} padding={{ y: MODEL_ROW_PAD }} accessible accessibilityLabel={[provider === null ? name : `${name}, through ${provider}`, ...(words === null ? [] : [words])].join(', ')}>
-      <ModelLogo site={modelSite(used.model, known?.id)} name={name} />
-      <Column style={SHRINK}>
-        <Text size="sm" numberOfLines={1}>{name}</Text>
-        {under.length === 0 ? null : <Text size="sm" color="secondary" numberOfLines={1}>{under.join(' · ')}</Text>}
-      </Column>
-    </Row>
+    <Pressable accessible accessibilityLabel={said.join(', ')} onHoverIn={tip.onHoverIn} onHoverOut={tip.onHoverOut}>
+      {site === null ? <Text size="sm" numberOfLines={1}>{name}</Text> : <ModelLogo site={site} name={name} />}
+    </Pressable>
   );
 }
 
@@ -194,12 +196,19 @@ function UsageRow({ label, words, spoken }: { label: string; words: string; spok
 }
 
 function ModelUsage({ used, names }: { used: readonly ModelUsed[]; names: ReadonlyMap<string, string> }): ReactNode {
-  const total = usageWords(used.reduce((sum, one) => sum + one.tokens, 0), used.reduce((sum, one) => sum + one.micros, 0));
+  const tokens = used.reduce((sum, one) => sum + one.tokens, 0);
+  const micros = used.reduce((sum, one) => sum + one.micros, 0);
   return (
     <Section id="usage" icon="gauge" label="Usage">
       <Column>
-        {used.map((one) => <ModelRow key={`${one.provider ?? ''}/${one.model}`} used={one} name={names.get(one.model) ?? one.model} />)}
-        {used.length > 1 ? <UsageRow label="Total" words={total} spoken={`${total} in total`} /> : null}
+        <Row align="center" justify="spaceBetween" gap={12} minHeight={USAGE_ROW}>
+          <Text size="sm" color="secondary">{used.length > 1 ? 'Models' : 'Model'}</Text>
+          <Row align="center" justify="end" gap={MODEL_GAP} wrap style={SHRINK}>
+            {used.map((one) => <ModelMark key={`${one.provider ?? ''}/${one.model}`} used={one} name={nameOf(one, names)} />)}
+          </Row>
+        </Row>
+        <UsageRow label="Tokens" words={tokenWords(tokens)} spoken={`${String(tokens)} tokens`} />
+        {micros > 0 ? <UsageRow label="Cost" words={dollarsWords(micros)} spoken={`${dollarsWords(micros)} spent`} /> : null}
       </Column>
     </Section>
   );
@@ -225,7 +234,7 @@ function PlainUsage({ tokens, spend }: Pick<UsageProps, 'tokens' | 'spend'>): Re
     <Section id="usage" icon="gauge" label="Usage">
       <Column>
         {shown === null ? null : <UsageRow label="Tokens" words={tokenWords(shown)} spoken={`${String(shown)} tokens`} />}
-        {spent === null ? null : <UsageRow label="Spent" words={dollarsWords(spent)} spoken={`${dollarsWords(spent)} spent`} />}
+        {spent === null ? null : <UsageRow label="Cost" words={dollarsWords(spent)} spoken={`${dollarsWords(spent)} spent`} />}
       </Column>
     </Section>
   );

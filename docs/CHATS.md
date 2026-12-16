@@ -868,13 +868,15 @@ in one reply; that batching is gone for boxes with the live session.
   **Usage per model** (Less, 2026-12-16: "we should show the model(s) and provider(s) used", "I
   dont know for a worker which model is used", then "the model should take 1 line, and we should
   show usage for each model. Combine usage and model on a new section", "It should also include sub
-  workers (even on multiple levels)"): the sidebar's Usage section is one row of two lines per
-  model and provider (Less, the same day: one line cut the names, "we can use 2 line per model, but
-  we should not change model logo size"): the logo at its usual size, the name alone on the first
-  line, and under it in grey the provider, then the tokens that model read and wrote, with the
-  price after a dot when its calls were priced (`Codex · 1.2M · $0.84`, `usageWords`); the model
-  with the most tokens first, and a Total line when there are two models or more. There is no separate Models section and no Tokens and
-  Spent rows any more, except as the fallback for a chat with no recorded model (the old two rows).
+  workers (even on multiple levels)"): the sidebar's Usage section is three rows (Less,
+  2026-12-16: "show 3 lines, Model(s) Tokens and Fee", "on the model line you show only the logo,
+  but show the model on tooltip"; before that it was one row of two lines per model): Models (Model
+  for one), the logo of each model and provider at its usual size, the one with the most tokens
+  first, each with a tooltip of the name, the provider and the tokens that model read and wrote,
+  with the price after a dot when its calls were priced (`GPT · Codex · 1.2M · $0.84`,
+  `usageWords`; a model with no logo shows its name); Tokens, the sum; and Cost, the sum in
+  dollars, only when something was priced. A chat with no recorded model keeps two rows, Tokens
+  and Cost.
   The chat's page sums every thread, so every worker at any depth; a worker's page sums that
   worker and every worker whose `parent` chain reaches it (`chatModelsUsed`, `workerModelsUsed` in
   `lib/chat-workers.ts`). The chat read answers
