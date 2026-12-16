@@ -41,7 +41,7 @@ gateway.metro.box.
 4. **Secrets** in `/etc/metro/api.env`, `mcp.env`, `gateway.env` (owner root, group deploy, mode
    640): the names listed by `fly secrets list` for the apps `metro`, `metro-mcp` and
    `metro-gateway`. Less sets the values; they never go through a chat or the repository.
-5. **`/etc/metro/caddy.env`**: `ACME_EMAIL`, and `CLOUDFLARE_RANGES` with every range of
+5. **`/etc/metro/caddy.env`**: `CLOUDFLARE_RANGES` with every range of
    https://www.cloudflare.com/ips-v4 and https://www.cloudflare.com/ips-v6, separated by spaces.
    `API_HOST`, `MCP_HOST` and `GATEWAY_HOST` only while testing under other names.
 6. **`/etc/metro/origin/cert.pem` and `key.pem`**: a Cloudflare origin certificate for
