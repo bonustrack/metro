@@ -5,7 +5,7 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import type { ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
 import type { Chat } from '@metro-labs/client/api/chats';
-import { NO_TAG_OPTIONS, type ChatGroupBy, type ChatTagOptions } from '@metro-labs/core/chat-tags';
+import { NO_CHAT_LIST_VIEW, NO_TAG_OPTIONS, type ChatListView, type ChatTagOptions } from '@metro-labs/core/chat-tags';
 import { routeHash } from '@metro-labs/client/route';
 import { PointMenu } from '../Dropdown.js';
 import { ErrorState } from '../ui/ErrorState.js';
@@ -19,7 +19,7 @@ import { Ago } from './Ago.js';
 import { useChatActions, useRenameChat } from './ChatMenu.js';
 import { useRenameEdit } from '../ui/InlineRename.js';
 import { useHover } from '../ui/hover.js';
-import { GroupByButton } from './ChatGroupBy.js';
+import { ViewButton } from './ChatViewMenu.js';
 import { SectionHead } from './ChatSectionHead.js';
 import { PinItem, PinList } from './PinDrag.js';
 import { chatListSections, type ChatListSection } from '../../lib/chat-groups.js';
@@ -105,24 +105,23 @@ function Section({ section, selected, first }: { section: ChatListSection; selec
   return (
     <View onPointerEnter={hover.onHoverIn} onPointerMove={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
       <SectionHead label={section.label} pinned={section.id === 'pinned'} collapsed={collapsed} count={section.chats.length} unread={section.chats.filter((chat) => chat.activity === 'unread').length}
-        sectionHovered={hovered} onToggle={() => { toggleChatSection(section.id); }} action={touch && !first ? null : <GroupByButton shown={touch || hovered} onClose={hover.onHoverOut} />} />
+        sectionHovered={hovered} onToggle={() => { toggleChatSection(section.id); }} action={touch && !first ? null : <ViewButton shown={touch || hovered} onClose={hover.onHoverOut} />} />
       <SectionRows section={section} selected={selected} collapsed={collapsed} />
     </View>
   );
 }
 
-interface ListView {
-  groupBy: ChatGroupBy;
+interface ListView extends ChatListView {
   options: ChatTagOptions;
 }
 
 function useListView(): ListView | null {
   const view = useChatViewQuery();
   const options = useTagOptionsQuery();
-  if (view.data === undefined) return view.isError ? { groupBy: null, options: NO_TAG_OPTIONS } : null;
-  if (view.data.groupBy === null) return { groupBy: null, options: NO_TAG_OPTIONS };
-  if (options.data === undefined) return options.isError ? { groupBy: view.data.groupBy, options: NO_TAG_OPTIONS } : null;
-  return { groupBy: view.data.groupBy, options: options.data };
+  if (view.data === undefined) return view.isError ? { ...NO_CHAT_LIST_VIEW, options: NO_TAG_OPTIONS } : null;
+  if (view.data.groupBy === null && view.data.sort.by !== 'status') return { ...view.data, options: NO_TAG_OPTIONS };
+  if (options.data === undefined) return options.isError ? { ...view.data, options: NO_TAG_OPTIONS } : null;
+  return { ...view.data, options: options.data };
 }
 
 function ChatsSkeleton(): ReactNode {
@@ -153,7 +152,7 @@ function Body({ selected }: { selected: string | null }): ReactNode {
     );
   return (
     <Column gap={SECTION_GAP}>
-      {chatListSections(data, view.groupBy, view.options).map((section, at) => <Section key={section.id} section={section} selected={selected} first={at === 0} />)}
+      {chatListSections(data, view.groupBy, view.options, view.sort).map((section, at) => <Section key={section.id} section={section} selected={selected} first={at === 0} />)}
     </Column>
   );
 }

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, index, integer, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
-import type { ChatFieldKind, ChatPriority } from '@metro-labs/core/chat-tags';
+import type { ChatFieldKind, ChatPriority, ChatSortBy, ChatSortDirection } from '@metro-labs/core/chat-tags';
 import type { RunState } from '@metro-labs/core/routine';
 import { agents, organizations } from '@metro-labs/connectors/db/schema';
 import { users } from '@metro-labs/connectors/db/member-schema';
@@ -140,6 +140,8 @@ export const chatViews = pgTable(
     owner: text('owner').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
     userId: text('user_id').notNull(),
     groupBy: text('group_by').$type<ChatFieldKind>(),
+    sortBy: text('sort_by').$type<ChatSortBy>(),
+    sortDir: text('sort_dir').$type<ChatSortDirection>(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.owner, t.userId] })],

@@ -535,12 +535,22 @@ Project (again similar than stage.box)".
   chat per hour, counted with its renames (429, `code: 'tag_limit'`); a read is never limited.
 - **Each person groups their chat list by project, label, status or priority** (Less, 2026-12-17,
   priority 2026-12-18, like
-  Stage's Group by; `discussions/ChatGroupBy.tsx`, `lib/chat-groups.ts`). A filter icon shows at
+  Stage's Group by; `discussions/ChatViewMenu.tsx`, `lib/chat-groups.ts`). A filter icon shows at
   the right end of a section head on mouse over (on a touch screen, on the first section only) and
-  opens a menu: Group by, then Project, Label, Status, Priority and No grouping, a check on the
-  current one.
+  opens a menu with two rows, `Group by: <choice>` and `Sort by: <choice>`, each opening its own
+  page with a View row to go back: Group by lists Project, Label, Status, Priority and No
+  grouping, a check on the current one, and a pick closes the menu.
+  **Each person also sorts their chat list** (2026-12-18, like Stage's Sort by, `lib/chat-sort.ts`):
+  Status, Created, Updated or Priority, Ascending or Descending, and a pick keeps the menu open.
+  Updated, newest first, is the default and the order the api already gives. The sort orders the
+  chats inside Recent or inside each group; pinned chats keep their own order. A chat with no
+  status or no priority is last both ways; statuses follow the organization's list, then other
+  names by name; priority descending goes from Urgent to Low; chats that tie keep the newest
+  update first.
   **The choice is kept per person and organization on metro.box** (`chat_views`,
-  `GET`/`PUT /api/chats/view`, `{view: {groupBy}}`, `project`, `status`, `priority`, `label` or null), so it is
+  `GET`/`PUT /api/chats/view`, `{view: {groupBy, sort: {by, direction}}}`; `groupBy` is `project`, `status`,
+  `priority`, `label` or null; a `PUT` without `sort` keeps the stored one, so an older page still
+  saves, and an answer without `sort` reads as the default, so the page works with an older api), so it is
   the same on every device; the page reads it again every 5 minutes and when the window gets the
   focus. Pinned stays the first section. The other chats make one section per name, in the
   organization's order (a name the list does not hold after them, by name; priorities from Urgent

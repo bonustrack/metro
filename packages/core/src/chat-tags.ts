@@ -49,15 +49,36 @@ export const DEFAULT_CHAT_STATUSES: readonly string[] = ['🎯 To-do', '🚧 In 
 
 export type ChatGroupBy = ChatFieldKind | null;
 
-export interface ChatListView {
-  groupBy: ChatGroupBy;
+export const CHAT_SORT_KEYS = ['status', 'created', 'updated', 'priority'] as const;
+export type ChatSortBy = (typeof CHAT_SORT_KEYS)[number];
+
+export const CHAT_SORT_DIRECTIONS = ['asc', 'desc'] as const;
+export type ChatSortDirection = (typeof CHAT_SORT_DIRECTIONS)[number];
+
+export interface ChatSort {
+  by: ChatSortBy;
+  direction: ChatSortDirection;
 }
 
-export const NO_CHAT_LIST_VIEW: ChatListView = { groupBy: null };
+export const DEFAULT_CHAT_SORT: ChatSort = { by: 'updated', direction: 'desc' };
+
+export function chatSortOf(raw: unknown): ChatSort | null {
+  if (!isRecord(raw)) return null;
+  const by = CHAT_SORT_KEYS.find((key) => key === raw.by);
+  const direction = CHAT_SORT_DIRECTIONS.find((known) => known === raw.direction);
+  return by === undefined || direction === undefined ? null : { by, direction };
+}
+
+export interface ChatListView {
+  groupBy: ChatGroupBy;
+  sort: ChatSort;
+}
+
+export const NO_CHAT_LIST_VIEW: ChatListView = { groupBy: null, sort: DEFAULT_CHAT_SORT };
 
 export const isChatGroupBy = (raw: unknown): raw is ChatGroupBy => raw === null || CHAT_FIELD_KINDS.some((kind) => kind === raw);
 
-export const chatListViewOf = (raw: unknown): ChatListView => (isRecord(raw) && isChatGroupBy(raw.groupBy) ? { groupBy: raw.groupBy } : NO_CHAT_LIST_VIEW);
+export const chatListViewOf = (raw: unknown): ChatListView => (isRecord(raw) && isChatGroupBy(raw.groupBy) ? { groupBy: raw.groupBy, sort: chatSortOf(raw.sort) ?? DEFAULT_CHAT_SORT } : NO_CHAT_LIST_VIEW);
 
 export const NO_CHAT_TAGS: ChatTags = { project: null, status: null, priority: null, labels: [] };
 export const NO_TAG_OPTIONS: ChatTagOptions = { projects: [], statuses: [], labels: [] };

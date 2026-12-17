@@ -1,5 +1,6 @@
 import type { Chat } from '@metro-labs/client/api/chats';
-import { hasTag, tagKey, uniqueTags, type ChatFieldKind, type ChatGroupBy, type ChatTagOptions } from '@metro-labs/core/chat-tags';
+import { DEFAULT_CHAT_SORT, hasTag, tagKey, uniqueTags, type ChatFieldKind, type ChatGroupBy, type ChatSort, type ChatTagOptions } from '@metro-labs/core/chat-tags';
+import { sortChats } from './chat-sort.js';
 import { pickedOf, tagNames } from './chat-tags.js';
 
 export const GROUP_BY_CHOICES: readonly ChatFieldKind[] = ['project', 'label', 'status', 'priority'];
@@ -31,7 +32,8 @@ function groupsOf(chats: Chat[], by: ChatGroupBy, options: ChatTagOptions): Chat
   return [...named, { id: groupKeyOf(by, null), label: NO_GROUP_TITLES[by], chats: chats.filter((chat) => pickedOf(chat.tags, by).length === 0) }];
 }
 
-export function chatListSections(chats: readonly Chat[], by: ChatGroupBy, options: ChatTagOptions): ChatListSection[] {
-  const sections: ChatListSection[] = [{ id: 'pinned', label: 'Pinned', chats: chats.filter((chat) => chat.pinned) }, ...groupsOf(chats.filter((chat) => !chat.pinned), by, options)];
+export function chatListSections(chats: readonly Chat[], by: ChatGroupBy, options: ChatTagOptions, sort: ChatSort = DEFAULT_CHAT_SORT): ChatListSection[] {
+  const loose = sortChats(chats.filter((chat) => !chat.pinned), sort, options);
+  const sections: ChatListSection[] = [{ id: 'pinned', label: 'Pinned', chats: chats.filter((chat) => chat.pinned) }, ...groupsOf(loose, by, options)];
   return sections.filter((section) => section.chats.length > 0);
 }

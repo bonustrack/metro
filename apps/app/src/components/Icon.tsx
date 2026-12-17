@@ -82,8 +82,10 @@ import { IconGauge } from '@central-icons-react-native/round-outlined-radius-1-s
 import { IconEyeOpen } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconEyeOpen';
 import { IconGlobe } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconGlobe';
 import { IconAt } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconAt';
-import { IconLayoutLeft } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLayoutLeft';
-import { IconLayoutRight } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLayoutRight';
+import { IconSidebarSimpleLeftWide } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSidebarSimpleLeftWide';
+import { IconSidebarSimpleRightWide } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSidebarSimpleRightWide';
+import { IconLayersThree } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLayersThree';
+import { IconCalendar1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCalendar1';
 import { IconCrown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrown';
 import { IconMagicBook } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMagicBook';
 import { Glyph, type CentralIcon } from '@stage-labs/kit/react-native/glyph';
@@ -170,8 +172,10 @@ const ICONS = {
   file: IconFileBend,
   image: IconImages1,
   gauge: IconGauge,
-  sidebar: IconLayoutRight,
-  sidebarLeft: IconLayoutLeft,
+  sidebar: IconSidebarSimpleRightWide,
+  sidebarLeft: IconSidebarSimpleLeftWide,
+  layers: IconLayersThree,
+  calendar: IconCalendar1,
   crown: IconCrown,
   eye: IconEyeOpen,
   globe: IconGlobe,
