@@ -145,7 +145,8 @@ Bun, tmux, cron, sudo, git, Python, ffmpeg, the users `metro` and `agent`), plus
 Tailscale. It also has pip and the 59 Python libraries (`requests`, `yaml`, `boto3`, `cryptography`,
 `jinja2`, `twisted`, …) that Ubuntu's server image had on every EC2 server and the minimal image
 lacks: Lisa's scripts stopped on a missing `typing_extensions`, then `requests`, after her move
-(2026-12-17). Each agent is one container of it with runsc's flags above, and its state in folders
+(2026-12-17). It also has what was installed by hand on an old server: `poppler-utils` (Pat,
+Andy, Lisa), `opus-tools` and `libatomic1` (Lisa), `pocketsphinx` with its Python module (Alice). Each agent is one container of it with runsc's flags above, and its state in folders
 on the data volume mounted at `/var/lib/metro`, `/home/agent`, `/var/spool/cron` and
 `/etc/systemd/system`. A container made again from a newer image runs `metro service install` once
 at boot, which writes the helper and the sudo rules again.

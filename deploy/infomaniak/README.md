@@ -58,7 +58,8 @@ apps are kept scaled to zero for a week as the way back.
 `deploy/agent/Dockerfile` is one agent's whole server: Ubuntu 24.04 with systemd as its first
 process and what an EC2 server gets from `apps/api/src/aws/user-data.ts`, plus pip and the Python
 libraries Ubuntu's server image had on every EC2 server (not its own tools: apt, apport, netplan,
-launchpad, dbus, systemd). `deploy/agent/agent.sh`
+launchpad, dbus, systemd), and the tools installed by hand on one (`poppler-utils`, `opus-tools`,
+`pocketsphinx`, `libatomic1`). `deploy/agent/agent.sh`
 (installed as `/usr/local/sbin/metro-agent`, copied by hand when it changes) runs one as root on the server: `agent.sh start <name> <node name> <memory>` makes
 `/srv/agents/<name>/{metro,agent,cron,units}` (adding what the image has there and they lack,
 never replacing a file), mounted at `/var/lib/metro`, `/home/agent`,
