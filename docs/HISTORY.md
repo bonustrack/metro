@@ -1,5 +1,12 @@
 # Metro history
 
+## 2026-12-17: compactions at 67k and an hour of cache nobody read
+
+Less, after Rosa's OpenRouter credit ran out a day after a top-up: "we are not optimized at all for token spending". Over the 7 days to 2026-12-17, $110 of priced model calls (Rosa $89, Andy $12, Emma $9), and 65% of Rosa's went to one-hour cache writes. Two causes, both read from `model_calls` (token counts only):
+
+- **Every session compacted at 67k.** #435 (2026-11-16) set `CLAUDE_CODE_AUTO_COMPACT_WINDOW=200k`. Claude Code 2.1.287 reads that variable with `parseInt` (its settings file understands `k`, the environment does not), so it got 200, raised it to its 100k floor and compacted at 100k less 20k of output and 13k of margin. Before that week, 1 to 3 compactions a week at 82k to 98k; after it, 37 to 135 a week at a median of 67k, on every model. Compactions and the rewrite after each cost about 40% of the week. The value is now `200000`, pinned by a test that reads it the way Claude Code does.
+- **Workers wrote their messages to a one-hour cache** (2 times the input price) that they read again within seconds: over 1,509 worker calls, half came 6 s after the previous one, 99% within 137 s, and one fell between 5 minutes and an hour. A compaction's messages are never read again. The gateway now drops the `ttl` on those message blocks (five minutes, 1.25 times), keeps the hour on tools and system, which every worker shares, and on every main-thread block: there the hour still pays, since a chat often waits more than five minutes. Estimated together: about 30% of the week's spend.
+
 ## 2026-12-15: an agent may send 3,000 signed requests per 5 minutes, not 600
 
 At 20:12 UTC Emma's server spent its 600 signed requests for 5 minutes, and for about 3 minutes api.metro.box and mcp.metro.box refused all of them: 4 chat messages could not load their session, one chat reply needed 4 tries, and session saves and the approval check waited. The cause: a chat's session files leave the server after 10 quiet minutes (713 files of one chat at 19:57), and the next message in that chat fetches every file back before the reply runs, one request per file and more per extra 4 MiB (759 files, 1 GB, at 17:24 the same day). The limit (`AGENT_NONCE_LIMITS.perKey`, one count shared by both services) went to 3,000, so a busy agent is not cut off while the real fixes come: fetch only what a reply needs, and many files per request.
