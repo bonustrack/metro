@@ -330,6 +330,7 @@ export async function moveAgentRows(tx: Database, id: string, from: string, to: 
       instanceId: sql`case when ${agents.awsConnection} is null then ${agents.instanceId} end`,
       launchRegion: sql`case when ${agents.awsConnection} is null then ${agents.launchRegion} end`,
       awsConnection: null,
+      memoryRoutineAt: null,
     })
     .where(and(eq(agents.id, id), eq(agents.owner, from)))
     .returning(columns);

@@ -30,6 +30,7 @@ export const agents = pgTable(
     avatar: text('avatar'),
     slug: text('slug'),
     awsConnection: text('aws_connection'),
+    memoryRoutineAt: text('memory_routine_at'),
   },
   (t) => [uniqueIndex('agents_owner_host_idx').on(t.owner, t.host), uniqueIndex('agents_owner_slug_idx').on(t.owner, t.slug)],
 );

@@ -359,10 +359,11 @@ guest who writes, below).
 - **The feed says when the model changed** (Less): above the first message sent with another model (another model id, never another name: two
   people can see different names for one model, and a member who cannot read the model list sees
   its id),
-  one thin line with the model before, an arrow and the model after, each with its logo and its
-  name at the size of the composer's model button (Less, 2026-12-16; `modelSwitches` in
-  `lib/chat-order.ts`, `ModelSwitchLine.tsx`; read aloud as "Model switched from <name> to
-  <name>."). The logo is the model maker's when the page knows it, else the provider's, as in the
+  one line drawn like a field change (Less, 2026-12-18: the picture and name of the person whose
+  message changed it, the time, then in gray "changed the model from <logo> <name> to <logo>
+  <name>"; it was a centered line with an arrow and no author until then; `modelSwitches` in
+  `lib/chat-order.ts`, `ModelSwitchLine.tsx`, drawn with `EventLine`; read aloud as "<person>
+  changed the model from <name> to <name>"). The logo is the model maker's when the page knows it, else the provider's, as in the
   composer (`modelSite`): the provider is the one sent with the message (`provider` on the sent
   model, optional, a short lowercase id), else, for an older message, the one that answered that
   model in this chat (`modelProviders`), else the provider of the organization's connection whose
@@ -523,8 +524,13 @@ Project (again similar than stage.box)".
   shows no mark for someone who writes. **A public chat shows a globe after its title in the top
   bar** with the tooltip "Public: anyone with the link can read this chat", not a line in the
   sidebar. Rows are 36 px for a 24 px picture (the 12 px gap of stage.box's 44 and 32).
-- **The agent reads and changes them with `chat_tags {project?, status?, priority?, labels?}`**
-  (the priority on a server that runs a release after beta.382), a tool of
+- **The agent reads them and changes the status, the priority and the labels with
+  `chat_tags {status?, priority?, labels?}`** (the priority on a server that runs a release after
+  beta.382). **It never changes the project or the members** (Less, 2026-12-18): the tool has no
+  `project` field since the release after beta.382, and api.metro.box refuses an agent's call that
+  names `project` whole (403, `An agent cannot change the project of a chat. A person sets it on
+  metro.box.`), so an older server's tool gets that sentence; the chat session has no tool for
+  members. It is a tool of
   the chat session's own server next to `rename_chat` (`sdk-runner/src/chat-tags-tool.ts`, allowed
   without a prompt, only in a live chat session). No field reads; the answer lists what the chat
   has and the names the organization uses, each quoted. The tool writes `{t: 'tags', id, change}`
@@ -1558,6 +1564,17 @@ needed: a run is an ordinary chat turn, started the way the page starts one.
   the routes (404) reads as no routine, so the page still lists the servers' routines.
   An agent's Scheduled tab lists that agent's routines too, with a New routine button
   (`#/<org>/scheduled/new/<agent id>` opens the form with that agent chosen).
+- **The Memory routine** (2026-12-18, `routines/memory.ts`, `db/memory-routines.ts`): the same
+  30 second timer first makes one routine named Memory for every agent with a server that never
+  had one (`agents.memory_routine_at` is null; set in the same transaction as the insert, so two
+  api processes never make two), every day at 00:mm UTC (the minute comes from the agent id, so
+  the agents do not all start together), made for the organization's oldest admin; an
+  organization with no admin waits for one. It is an ordinary routine: its message
+  (`MEMORY_PROMPT`) asks the agent to call the `memory_routine` tool of the chat session and to
+  answer what it reported, and to answer only that the server needs an update when it has no such
+  tool. Anyone who may manage it changes, pauses or deletes it; **a deleted one is never made
+  again**, and an agent moved to another organization gets a new one there (the move clears the
+  mark and drops the old routines). What the tool runs on the server: `docs/rules/BOX-USERS.md`.
 
 ## What private does not cover
 

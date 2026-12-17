@@ -53,9 +53,9 @@ function refusal(run: () => void): number {
 }
 
 describe('deleting a scheduled job from the page', () => {
-  test("only the agent's own cron jobs can be deleted, never a timer or Metro's memory routine", () => {
+  test("only the agent's own cron jobs can be deleted, never a timer", () => {
     const jobs = listSchedules(AGENT, box(TABLE).runner);
-    expect(jobs.map((job) => `${job.name} ${String(job.removable)}`)).toEqual(['memory-daily false', 'wesh-new-drop true', 'priority-briefing true', 'memory-routine false']);
+    expect(jobs.map((job) => `${job.name} ${String(job.removable)}`)).toEqual(['memory-daily false', 'wesh-new-drop true', 'priority-briefing true', 'memory-routine true']);
   });
 
   test('the job goes and every other line of the crontab stays as it was', () => {
@@ -71,10 +71,9 @@ describe('deleting a scheduled job from the page', () => {
     expect(at.lines()).toEqual(['SHELL=/bin/bash']);
   });
 
-  test('a timer, the memory routine and a job that is not there are refused, and nothing is written', () => {
+  test('a timer and a job that is not there are refused, and nothing is written', () => {
     const at = box(TABLE);
     expect(refusal(() => { removeJob(idOf(at, 'memory-daily'), AGENT, at.runner); })).toBe(409);
-    expect(refusal(() => { removeJob(idOf(at, 'memory-routine'), AGENT, at.runner); })).toBe(409);
     expect(refusal(() => { removeJob('cron-agent:0000000000000000', AGENT, at.runner); })).toBe(404);
     expect(refusal(() => { removeJob(idOf(at, 'wesh-new-drop'), null, at.runner); })).toBe(404);
     expect(at.writes()).toBe(0);

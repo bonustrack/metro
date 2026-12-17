@@ -10,7 +10,7 @@ import { chatOptions } from '../src/chat-turn.ts';
 import type { SessionLine } from '../src/chat-lines.ts';
 import { ChatSession } from '../src/chat-session.ts';
 import { runnerConfig } from '../src/config.ts';
-import { chatServer, checkShare, RENAME_TOOL, SHARE_TOOL, shareAnswer, TAGS_TOOL, typeOfName, type SharedFile } from '../src/share-file.ts';
+import { chatServer, checkShare, MEMORY_ROUTINE_TOOL, RENAME_TOOL, SHARE_TOOL, shareAnswer, TAGS_TOOL, typeOfName, type SharedFile } from '../src/share-file.ts';
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'metro-chat-files-')));
 const outside = realpathSync(mkdtempSync(join(tmpdir(), 'metro-chat-outside-')));
@@ -164,9 +164,10 @@ describe('share_file', () => {
     expect(server).toMatchObject({ type: 'sdk', name: 'chat' });
     const options = chatOptions(cfg, null, () => Promise.resolve({ behavior: 'deny', message: 'no' }), {}, server);
     expect(Object.keys(options.mcpServers ?? {})).toEqual(['metro', 'chat']);
-    expect(options.allowedTools).toEqual([SHARE_TOOL, RENAME_TOOL, TAGS_TOOL]);
+    expect(options.allowedTools).toEqual([SHARE_TOOL, RENAME_TOOL, TAGS_TOOL, MEMORY_ROUTINE_TOOL]);
     expect(SHARE_TOOL).toBe('mcp__chat__share_file');
     expect(RENAME_TOOL).toBe('mcp__chat__rename_chat');
     expect(TAGS_TOOL).toBe('mcp__chat__chat_tags');
+    expect(MEMORY_ROUTINE_TOOL).toBe('mcp__chat__memory_routine');
   });
 });

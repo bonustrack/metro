@@ -6,12 +6,10 @@ import { PROVIDERS, type Provider } from '@metro-labs/client/api/model';
 import { modelSite } from '@metro-labs/client/api/providers';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
-import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { Icon } from '../Icon.js';
-import { ICON_SIZE } from '../ui/sizes.js';
+import { EventLine } from './EventLine.js';
 import { MODEL_LOGO, ModelLogo } from './ModelLogo.js';
 import { listQuery, useOrgModelsQuery } from '../../lib/model-queries.js';
-import { NO_SHRINK, SHRINK } from '../../lib/style.js';
+import { SHRINK } from '../../lib/style.js';
 
 export type ModelProviders = ReadonlyMap<string, string>;
 
@@ -37,20 +35,34 @@ function Side({ model, providers }: { model: SentModel; providers: ModelProvider
   return (
     <Row align="center" gap={6} style={SHRINK}>
       {listed.pending ? <View style={styles.logo} /> : <ModelLogo site={modelSite(model.id, known ?? listed.provider)} name={model.name} />}
-      <Text size="xs" numberOfLines={1} style={SHRINK}>{model.name}</Text>
+      <Text size="lg" color="secondary" numberOfLines={1} style={SHRINK}>{model.name}</Text>
     </Row>
   );
 }
 
-export function ModelSwitchLine({ from, to, providers }: { from: SentModel; to: SentModel; providers: ModelProviders }): ReactNode {
-  const palette = useKitPalette();
+export interface SwitchAuthor {
+  seed: string;
+  picture: string | null;
+  name: string;
+}
+
+interface SwitchProps {
+  from: SentModel;
+  to: SentModel;
+  providers: ModelProviders;
+  author: SwitchAuthor;
+  time: string;
+}
+
+export function ModelSwitchLine({ from, to, providers, author, time }: SwitchProps): ReactNode {
   return (
-    <Row accessible accessibilityLabel={`Model switched from ${from.name} to ${to.name}.`} justify="center" align="center" gap={8} padding={{ x: 12 }}>
-      <Side model={from} providers={providers} />
-      <Row style={NO_SHRINK}>
-        <Icon name="arrowRight" size={ICON_SIZE.sm} color={palette.sub} />
+    <EventLine {...author} time={time} words={`changed the model from ${from.name} to ${to.name}`}>
+      <Row align="center" gap={6} wrap>
+        <Text size="lg" color="secondary">changed the model from</Text>
+        <Side model={from} providers={providers} />
+        <Text size="lg" color="secondary">to</Text>
+        <Side model={to} providers={providers} />
       </Row>
-      <Side model={to} providers={providers} />
-    </Row>
+    </EventLine>
   );
 }

@@ -1,5 +1,8 @@
 # Metro history
 
+## 2026-12-18: the memory routine is a routine on metro.box
+
+Less, looking at an agent's Scheduled tab with three kinds of rows (the memory switch, the server's jobs, the routines made on metro.box): "We should have a native scheduled task for memory, that is removable but appear directly with new agent", then "It should appear as a normal Scheduled task" and "should be deletable". So api.metro.box now makes one ordinary routine named Memory for every agent with a server, once, and the server's cron block is gone. The run that reads every conversation keeps its limits (only the memory and the sessions, no shell): the routine's chat turn only starts it, through a new `memory_routine` tool of the chat session, and reports what it printed. A plain chat turn could not do the work itself, since a chat session has no `sessions` tool, and giving one a shell over every transcript was the thing the old design refused. The other server jobs were not moved: Less first asked to move them all, then said the two timers on Tony could simply be removed, so nothing but memory moved.
 ## 2026-12-18: npm publishes without a token
 
 beta.383 stopped at "Check the npm token is live": npm answered 401 to `NPM_TOKEN`, which had published beta.382 three hours before. It was the token made after the same 401 on 2026-09-18, and npm keeps a write token 90 days at most. Less chose trusted publishing over a new token: npmjs.com trusts `publish-cli.yml` of `bonustrack/metro` through GitHub's OIDC token, so nothing expires. The workflow installs npm 11.5.1 or later and no longer reads `NPM_TOKEN`. The provenance is the same SLSA statement signed for `publish-cli.yml@refs/heads/main`, so the root helper's check (`root-release.ts`) is unchanged.

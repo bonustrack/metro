@@ -11,11 +11,13 @@ import { handleAgentChatsRequest, type AgentChatsDeps } from '../src/chats/agent
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
 import { accountId } from '../src/db/account-ids.ts';
 import { pruneRuns } from '../src/db/routines.ts';
+import { moveAgentRows } from '../src/db/servers.ts';
 import { handleRoutinesRequest } from '../src/routines/api.ts';
+import { addMemoryRoutines, MEMORY_PROMPT, memoryRule } from '../src/routines/memory.ts';
 import { runDue, type RoutinesDeps } from '../src/routines/runs.ts';
 import { bearer, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
-import { addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
+import { addAgent, addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 
 const ALICE = 'user_01ALICE';
 const BOB = 'user_01BOB';
@@ -23,6 +25,7 @@ const CAROL = 'user_01CAROL';
 const DAVE = 'user_01DAVE';
 const AGENT = 'agent000001';
 const REMOTE = 'agent000009';
+const OTHER = 'agent000002';
 const DAILY = { every: 'day', hour: 9, minute: 30, zone: 'Europe/Zurich' };
 const START = Date.parse('2026-12-17T07:00:00.000Z');
 
@@ -291,5 +294,49 @@ describe('a run', () => {
     const id = await add();
     await held.db.execute(sql`INSERT INTO routines (id, owner, agent, created_by, title, prompt, rule, created_at, updated_at) SELECT 'rt' || lpad(n::text, 9, '0'), owner, agent, created_by, title, prompt, rule, 0, 0 FROM routines, generate_series(1, 99) AS n WHERE id = ${id}`);
     expect((await api('POST', '/api/routines', { agent: AGENT, title: 'T', prompt: 'P', rule: DAILY })).status).toBe(409);
+  });
+});
+
+describe('the memory routine', () => {
+  const asAdmin = (method: string, path: string, body?: unknown): Promise<Answer> => api(method, path, body, CAROL, TEST_OWNER, 'admin');
+
+  test('every agent with a server gets one, once, made for the oldest admin, and it runs like any routine', async () => {
+    await held.db.execute(sql`INSERT INTO memberships (id, organization, user_id, role, created_at, updated_at) VALUES (${accountId('om')}, ${TEST_OWNER}, ${DAVE}, 'admin', 5, 5)`);
+    expect(await addMemoryRoutines(deps)).toBe(1);
+    expect(await addMemoryRoutines(deps)).toBe(0);
+    const [made, ...rest] = await listed();
+    expect(rest).toEqual([]);
+    const rule = memoryRule(AGENT);
+    expect(rule).toMatchObject({ every: 'day', hour: 0, zone: 'UTC' });
+    const next = Date.parse('2026-12-18T00:00:00.000Z') + rule.minute * 60_000;
+    expect((await page(made?.id ?? '')).routine).toMatchObject({ title: 'Memory', prompt: MEMORY_PROMPT, agent: AGENT, rule, enabled: true, manage: false, by: { id: CAROL, name: 'Carol' }, nextAt: next });
+    now = next + 1_000;
+    expect(await runDue(deps)).toBe(1);
+    expect(calls.map((call) => call.text)).toEqual([MEMORY_PROMPT]);
+    expect(calls[0]?.ticket).toMatchObject({ sub: CAROL });
+  });
+
+  test('a deleted one is not made again, and a paused or changed one stays as the admin left it', async () => {
+    await addMemoryRoutines(deps);
+    const [made] = await listed();
+    expect((await asAdmin('PATCH', `/api/routines/${made?.id ?? ''}`, { enabled: false, title: 'Memory, weekly' })).body).toMatchObject({ routine: { enabled: false, title: 'Memory, weekly' } });
+    expect(await addMemoryRoutines(deps)).toBe(0);
+    expect(await listed()).toEqual([expect.objectContaining({ title: 'Memory, weekly' })]);
+    expect((await asAdmin('DELETE', `/api/routines/${made?.id ?? ''}`)).body).toEqual({ deleted: true });
+    expect(await addMemoryRoutines(deps)).toBe(0);
+    expect(await listed()).toEqual([]);
+  });
+
+  test('an organization with no admin waits for one, and a moved agent gets a new one where it lands', async () => {
+    await addAgent(held.db, OTHER, TEST_STRANGER);
+    expect(await addMemoryRoutines(deps)).toBe(1);
+    expect(await listed(DAVE, TEST_STRANGER)).toEqual([]);
+    await held.db.transaction((tx) => moveAgentRows(tx, AGENT, TEST_OWNER, TEST_STRANGER, () => Promise.resolve()));
+    expect(await listed()).toEqual([]);
+    expect(await addMemoryRoutines(deps)).toBe(0);
+    await held.db.execute(sql`UPDATE memberships SET role = 'admin' WHERE user_id = ${DAVE}`);
+    expect(await addMemoryRoutines(deps)).toBe(2);
+    expect((await listed(DAVE, TEST_STRANGER)).map((routine) => routine.title)).toEqual(['Memory', 'Memory']);
+    expect((await held.client.query('SELECT id FROM agents WHERE memory_routine_at IS NULL ORDER BY id')).rows).toEqual([{ id: REMOTE }]);
   });
 });

@@ -12,7 +12,7 @@ import { CopyMark } from '../CopyMark.js';
 import { MarkdownBlock } from '../MarkdownBlock.js';
 import { LiveMark } from './ActivityDot.js';
 import { EventLine } from './EventLine.js';
-import { ModelSwitchLine, type ModelProviders } from './ModelSwitchLine.js';
+import { ModelSwitchLine, type ModelProviders, type SwitchAuthor } from './ModelSwitchLine.js';
 import { MessageFiles } from './ChatFiles.js';
 import { ReplyParts, type Answer } from './ChatParts.js';
 import { MessageMenu } from './MessageMenu.js';
@@ -185,10 +185,14 @@ interface RowProps {
   onAnswer: Answer;
 }
 
-function ChatEvent({ message, people, me, agent }: Pick<RowProps, 'message' | 'people' | 'me' | 'agent'>): ReactNode {
+function faceOf(message: ChatMessage, people: ChatPerson[], agent: AgentFace): SwitchAuthor {
+  if (message.author === null) return { seed: agent.seed, picture: agent.avatar, name: agent.name };
   const author = personOf(people, message.author);
-  const face = message.author === null ? { seed: agent.seed, picture: agent.avatar, name: agent.name } : { seed: author?.id ?? 'member', picture: author?.picture ?? null, name: personName(author) };
-  return <EventLine {...face} time={timeOf(message.at)} words={eventWords(message.event, people, me)} />;
+  return { seed: author?.id ?? 'member', picture: author?.picture ?? null, name: personName(author) };
+}
+
+function ChatEvent({ message, people, me, agent }: Pick<RowProps, 'message' | 'people' | 'me' | 'agent'>): ReactNode {
+  return <EventLine {...faceOf(message, people, agent)} time={timeOf(message.at)} words={eventWords(message.event, people, me)} />;
 }
 
 const MessageRow = memo(function MessageRow({ message, people, me, agent, answered, onAnswer }: RowProps): ReactNode {
@@ -233,7 +237,7 @@ export function threadRows({ messages, keyOf, people, me, agent, live, liveAfter
     const key = keyOf(message.id);
     if (breaks.has(message.id)) rows.push(<DayLine key={`day:${key}`} at={message.at} />);
     const model = switches.get(message.id);
-    if (model !== undefined) rows.push(<ModelSwitchLine key={`model:${key}`} from={model.from} to={model.to} providers={providers} />);
+    if (model !== undefined) rows.push(<ModelSwitchLine key={`model:${key}`} from={model.from} to={model.to} providers={providers} author={faceOf(message, people, agent)} time={timeOf(message.at)} />);
     rows.push(<MessageRow key={key} message={message} people={people} me={me} agent={agent} answered={answered.has(message.id)} onAnswer={onAnswer} />);
     if (live !== null && message.id === after) rows.push(live);
   }

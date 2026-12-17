@@ -11,9 +11,10 @@ interface EventLineProps {
   name: string;
   time: string;
   words: string;
+  children?: ReactNode;
 }
 
-export function EventLine({ seed, picture, name, time, words }: EventLineProps): ReactNode {
+export function EventLine({ seed, picture, name, time, words, children }: EventLineProps): ReactNode {
   return (
     <Row align="start" gap={10} accessible accessibilityLabel={`${name} ${words}`}>
       <AgentAvatar seed={seed} src={picture} size={AVATAR_SIZE.row} />
@@ -22,7 +23,7 @@ export function EventLine({ seed, picture, name, time, words }: EventLineProps):
           <Text size="sm" fontWeight="semibold" numberOfLines={1}>{name}</Text>
           <Text size="3xs" color="secondary">{time}</Text>
         </Row>
-        <Text size="lg" color="secondary">{words}</Text>
+        {children ?? <Text size="lg" color="secondary">{words}</Text>}
       </Column>
     </Row>
   );

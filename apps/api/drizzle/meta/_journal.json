@@ -484,6 +484,13 @@
       "when": 1798670000000,
       "tag": "0068_chat_view_sort",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1798680000000,
+      "tag": "0069_memory_routine",
+      "breakpoints": true
     }
   ]
 }

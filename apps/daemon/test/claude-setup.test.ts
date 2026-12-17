@@ -90,8 +90,6 @@ describe('the Claude Code setup a metro box gets', () => {
       permissionMode: 'auto',
       systemPrompt: '',
       liveEvents: true,
-      memoryRoutine: true,
-      memoryJob: expect.any(Object),
       guard: true,
       worker: true,
       metroSkills: 'mcp',
@@ -324,19 +322,14 @@ describe('live messages to the session', () => {
   });
 });
 
-describe('the daily memory routine switch', () => {
+describe('the retired memory routine switch', () => {
   let server: Server;
   let base = '';
-  let told: boolean[] = [];
   beforeEach(async () => {
-    told = [];
     server = createServer((req, res) => {
       const ok = handleClaudeRequest(req, res, {
         setup: deps(),
         session: { tmux: join(dir, 'no-tmux-here'), home: join(dir, 'home'), agents: join(dir, 'agents') },
-        memoryJob: (on) => {
-          told.push(on);
-        },
       });
       if (!ok) res.writeHead(404).end();
     });
@@ -356,16 +349,13 @@ describe('the daily memory routine switch', () => {
     });
   const state = (): Record<string, unknown> => JSON.parse(readFileSync(join(dir, 'agents', 'claude-setup.json'), 'utf8')) as Record<string, unknown>;
 
-  test('is on until switched off, is kept with the setup, sets the job up again at once, and a non-boolean is refused', async () => {
-    expect(((await (await call('GET')).json()) as { memoryRoutine: boolean }).memoryRoutine).toBe(true);
-    const off = (await (await call('POST', { memoryRoutine: false })).json()) as { memoryRoutine: boolean; liveEvents: boolean };
-    expect(off).toMatchObject({ memoryRoutine: false, liveEvents: true });
-    expect(state().memoryRoutine).toBe(false);
-    expect(told).toEqual([false]);
-    const on = (await (await call('POST', { memoryRoutine: true })).json()) as { memoryRoutine: boolean };
-    expect(on.memoryRoutine).toBe(true);
-    expect(told).toEqual([false, true]);
+  test('is gone from the setup, and an older page that still flips it is answered without a change', async () => {
+    expect(await (await call('GET')).json()).not.toHaveProperty('memoryRoutine');
+    const flipped = await call('POST', { memoryRoutine: false });
+    expect(flipped.status).toBe(200);
+    expect(await flipped.json()).not.toHaveProperty('memoryRoutine');
+    expect(existsSync(join(dir, 'agents', 'claude-setup.json')) ? state() : {}).not.toHaveProperty('memoryRoutine');
     expect((await call('POST', { memoryRoutine: 'off' })).status).toBe(400);
-    expect(told).toEqual([false, true]);
+    expect((await call('POST', {})).status).toBe(400);
   });
 });

@@ -8,7 +8,6 @@ import { writeAtomic } from '@metro-labs/core/secure-fs';
 import { agentsDir } from '../agents/files.js';
 import { writeHomeText } from '../agent-user/home-fs.js';
 import { claudeDir } from './files.js';
-import { memoryJobStatus, type MemoryJob } from './memory-routine.js';
 import { cliPackageDir, hooksDir } from './cli-files.js';
 import { hasMetroGuard, withMetroHooks } from './hooks.js';
 import { readSetupState, writeSetupState } from './setup-state.js';
@@ -66,8 +65,6 @@ export interface SetupStatus {
   permissionMode: PermissionMode;
   systemPrompt: string;
   liveEvents: boolean;
-  memoryRoutine: boolean;
-  memoryJob: MemoryJob;
   guard: boolean;
   worker: boolean;
   metroSkills: 'mcp';
@@ -100,12 +97,6 @@ export const liveEvents = (agents = agentsDir()): boolean => readSetupState(agen
 
 export function setLiveEvents(on: boolean, agents = agentsDir()): void {
   writeSetupState(agents, { liveEvents: on });
-}
-
-export const memoryRoutine = (agents = agentsDir()): boolean => readSetupState(agents).memoryRoutine !== false;
-
-export function setMemoryRoutine(on: boolean, agents = agentsDir()): void {
-  writeSetupState(agents, { memoryRoutine: on });
 }
 
 const promptPath = (agents: string): string => join(agents, SYSTEM_PROMPT_FILE);
@@ -235,8 +226,6 @@ export function claudeSetupStatus(deps: SetupDeps = {}): SetupStatus {
     permissionMode: permissionMode(agents),
     systemPrompt: systemPrompt(agents),
     liveEvents: liveEvents(agents),
-    memoryRoutine: memoryRoutine(agents),
-    memoryJob: memoryJobStatus(),
     guard: hasMetroGuard(settings),
     worker: existsSync(workerPath(dir)),
     metroSkills: 'mcp',

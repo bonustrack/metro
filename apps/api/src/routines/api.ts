@@ -14,9 +14,10 @@ import type { ChatKeys } from '../chats/model.js';
 import { chatAgentOf, peopleOf } from '../db/chats.js';
 import { deleteRoutine, insertRoutine, lastRunsOf, routineCount, routineOf, routinesOf, runsOf, updateRoutine, type RoutineChange, type RoutinePause, type RoutineRow, type RunRow } from '../db/routines.js';
 import { callerOf } from '../server-route.js';
-import { openField, ruleOf, sealField, startRun, type RoutinesDeps } from './runs.js';
+import { addMemoryRoutines } from './memory.js';
+import { openField, ruleOf, runDue, sealField, startLoop, startRun, type RoutinesDeps } from './runs.js';
 
-export { startRoutines } from './runs.js';
+export const startRoutines = (deps: RoutinesDeps): (() => void) => startLoop(deps, [addMemoryRoutines, runDue]);
 
 const BODY_MAX = 128 * 1024;
 const ID = '([A-Za-z0-9_-]{11})';

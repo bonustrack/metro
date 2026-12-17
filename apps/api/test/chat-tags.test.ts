@@ -275,6 +275,18 @@ describe('the agent reads and changes them', () => {
     expect(await tagsOf(chat)).toEqual({ project: null, status: null, priority: null, labels: [] });
   });
 
+  test('the agent never changes the project: a call that names it is refused whole, and a person still sets it', async () => {
+    const chat = await start();
+    await tag(chat, { project: 'Website' });
+    for (const project of ['Metro', 'website', null]) {
+      const refused = await asAgent(ours, { chat, project, status: 'Done' });
+      expect([refused.status, refused.body.error]).toEqual([403, 'An agent cannot change the project of a chat. A person sets it on metro.box.']);
+    }
+    expect(await tagsOf(chat)).toEqual({ project: 'Website', status: null, priority: null, labels: [] });
+    expect((await asAgent(ours, { chat, status: 'Done', priority: 'High', labels: ['bug'] })).body).toMatchObject({ tags: { project: 'Website', status: '✅ Done', priority: 'High', labels: ['bug'] }, changed: true });
+    expect((await asAgent(ours, { chat })).body).toMatchObject({ tags: { project: 'Website' }, changed: false });
+  });
+
   test('stops after too many changes in an hour, and still reads', async () => {
     const chat = await start();
     for (let at = 0; at < TAG_CHANGES_PER_HOUR; at += 1) expect((await asAgent(ours, { chat, status: `Step ${String(at)}` })).status).toBe(200);

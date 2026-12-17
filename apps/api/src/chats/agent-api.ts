@@ -24,6 +24,7 @@ const POST_PATH = '/api/agents/chats/post';
 const TITLE_PATH = '/api/agents/chats/title';
 const WORKERS_PATH = '/api/agents/chats/workers';
 const TAGS_PATH = '/api/agents/chats/tags';
+const NO_AGENT_PROJECT = 'An agent cannot change the project of a chat. A person sets it on metro.box.';
 const SESSION_PATH = '/api/agents/chats/session';
 const SESSION_READ_PATH = '/api/agents/chats/session/read';
 export const WORKERS_HOLD_MS = 15 * 60_000;
@@ -181,11 +182,12 @@ async function saveTags(deps: AgentChatsDeps, identity: AgentKeyRow, body: unkno
   const db = deps.db();
   const { chat } = await agentChat(db, identity, body);
   const change = tagsChangeOf(body);
+  if (change.project !== undefined) throw new ApiError(NO_AGENT_PROJECT, 403);
   const now = deps.now();
   if (Object.keys(change).length === 0) return { tags: await tagsOfChat(db, chat.id), options: await tagOptions(db, chat.owner), changed: false };
   if ((await agentRenamesSince(db, chat.id, now - HOUR_MS)) >= TAG_CHANGES_PER_HOUR) throw new PostLimit(TOO_MANY_TAG_CHANGES, 'tag_limit');
   const answer = await saveChatTags(db, keysOf(deps), chat, change, null, now);
-  if (answer.changed) log.info({ chat: chat.id, agent: identity.agent }, 'chats: an agent changed the project, status, priority or labels of a chat');
+  if (answer.changed) log.info({ chat: chat.id, agent: identity.agent }, 'chats: an agent changed the status, priority or labels of a chat');
   return { ...answer };
 }
 

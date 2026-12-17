@@ -7,7 +7,6 @@ import { helperRun, type RunResult } from './unit-files.js';
 
 const UNIT_DIR = '/etc/systemd/system';
 const OWN_UNITS = /^metro(-claude-\d+)?\.(service|scope)$/;
-const METRO_JOB = 'memory-routine';
 
 type JobKind = 'timer' | 'cron-agent';
 
@@ -129,18 +128,17 @@ function cronJobs(runner: Runner, user: string, kind: JobKind): ScheduledJob[] {
   return crontabOf(runner, user).flatMap((line): ScheduledJob[] => {
     const parsed = parseCronLine(line);
     if (parsed === null) return [];
-    const name = cronName(parsed.command);
     return [{
       id: lineId(kind, line),
       kind,
-      name,
+      name: cronName(parsed.command),
       schedule: parsed.schedule,
       command: parsed.command,
       runsAs: user,
       next: null,
       last: null,
       lastResult: null,
-      removable: name !== METRO_JOB,
+      removable: true,
     }];
   });
 }

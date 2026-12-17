@@ -3,7 +3,7 @@ name: memory
 description: How this agent keeps its long-term memory in the Instinct layout (people, organizations, facts, preferences, decisions, conversation digests, daily and weekly timelines, active and completed work), the note format and rules, and the daily routine that files each day into it. Use when saving or looking something up in memory, and when the daily memory routine runs.
 ---
 
-Your memory is a set of Markdown notes, found with search, the index and links, not a database. The layout follows Instinct (https://supermemory.ai/blog/reverse-engineering-instinct-memory/). On an agent with a server, a scheduled run (the `memory-routine` job on the Scheduled page) files what happened into it twice a day, at 00:00 and 12:00 UTC, with this skill. You can use the same rules any time you save something.
+Your memory is a set of Markdown notes, found with search, the index and links, not a database. The layout follows Instinct (https://supermemory.ai/blog/reverse-engineering-instinct-memory/). On an agent with a server, a scheduled run (the Memory routine on metro.box's Scheduled page, once a day unless the organization changed it) files what happened into it with this skill. You can use the same rules any time you save something.
 
 **Where it is.** Metro keeps it, on metro.box. Read and change it only with Metro's `memory` tool (`mcp__metro__memory` in Claude Code); there is no copy on disk to read or edit, so never use Read, Grep, Write, Edit or the shell for memory:
 

@@ -39,8 +39,8 @@ import { tryPythonCommand } from '../agent-user/python-command.js';
 import { blockImds } from '../metro-user/imds.js';
 import { followRelease } from '../metro-user/root-follow.js';
 import { sessionOnThisVersion, unwatchSession, watchSession } from '../claude/session.js';
-import { liveEvents, memoryRoutine, tryClaudeSetup } from '../claude/setup.js';
-import { tryMemoryJob } from '../claude/memory-routine.js';
+import { liveEvents, tryClaudeSetup } from '../claude/setup.js';
+import { tryMemoryRun } from '../claude/memory-routine.js';
 import { removeGitHubSkillsLeftovers } from '../claude/github-leftovers.js';
 import { removeSkillsLeftovers } from '../claude/skills-leftovers.js';
 import { claudeDir } from '../claude/files.js';
@@ -278,7 +278,7 @@ async function startClaude(): Promise<void> {
   }
   watchAgentMemory();
   tryClaudeSetup();
-  tryMemoryJob(memoryRoutine());
+  tryMemoryRun();
   if (agentUser === 'ready') await prepareAgentRunner();
   watchSession({ cut: new CutRestart(mainCut) });
 }
@@ -296,7 +296,6 @@ function watchAgentMemory(): void {
     onMoved: () => {
       announceToolList();
       tryClaudeSetup();
-      tryMemoryJob(memoryRoutine());
     },
   });
 }

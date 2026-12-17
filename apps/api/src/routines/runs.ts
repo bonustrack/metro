@@ -166,20 +166,25 @@ export async function runDue(deps: RoutinesDeps): Promise<number> {
   return due.length;
 }
 
-export function startRoutines(deps: RoutinesDeps): () => void {
+type Step = (deps: RoutinesDeps) => Promise<unknown>;
+
+async function pass(deps: RoutinesDeps, steps: readonly Step[]): Promise<void> {
+  for (const step of steps) {
+    await step(deps).catch((err: unknown) => {
+      log.warn({ err: errMsg(err) }, 'routines: a pass over the routines failed');
+    });
+  }
+}
+
+export function startLoop(deps: RoutinesDeps, steps: readonly Step[]): () => void {
   let busy = false;
   const tick = (): void => {
     if (busy) return;
     busy = true;
-    runDue(deps).then(
-      () => {
-        busy = false;
-      },
-      (err: unknown) => {
-        busy = false;
-        log.warn({ err: errMsg(err) }, 'routines: the due routines could not be read');
-      },
-    );
+    const free = (): void => {
+      busy = false;
+    };
+    pass(deps, steps).then(free, free);
   };
   const timer = setInterval(tick, TICK_MS);
   timer.unref();

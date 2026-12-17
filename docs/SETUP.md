@@ -16,7 +16,7 @@ once. Connectors are now two tools of the metro MCP server.
 | Orchestrator-only guard on the main thread, and no skill or memory written on the server (every session and worker but the memory routine: writes into `~/.claude/skills`, `~/.claude/commands`, `CLAUDE.md` at home or in `~/.claude`, `~/.claude/rules` and Claude Code's memory folders are refused, naming `skill_save` and `memory`) | the daemon, at boot: a `PreToolUse` hook running the CLI's `hooks/guard.mjs` | `~/.claude/settings.json`, so every Claude Code session of the agent |
 | Standing rules | `metro agent`, at every start, from the daemon's `GET /mcp/rules` (mcp.metro.box's text, else the CLI's `skills/METRO.md`) | the session's system prompt; a Claude Code started by hand as the agent gets the CLI's copy from a `SessionStart` hook (`hooks/session-start.mjs`) in `~/.claude/settings.json` |
 | The `stage` and `memory` skills | mcp.metro.box, from the CLI's `skills/STAGE.md` and `skills/MEMORY.md` | loaded with the metro tool `skill` when the agent needs one, shown read only on the agent's Skills page |
-| The daily memory routine | the daemon, at boot, switchable on the Harness page | the agent's crontab, shown as `memory-routine` on the Scheduled page |
+| The memory routine | api.metro.box, once per agent with a server (deletable like any routine) | a routine named Memory on metro.box's Scheduled page; the daemon writes its launcher `~/.metro/bin/memory-routine` at boot |
 | The `worker` subagent | the daemon, at boot | `~/.claude/agents/worker.md` |
 | Privacy settings | the daemon, at boot, switchable on the Harness page | `~/.claude/settings.json` |
 | Transcript retention (kept 36500 days) | the daemon, at boot, privacy on or off | `~/.claude/settings.json` |
@@ -104,8 +104,13 @@ secrets, nothing from WhatsApp or Telegram feeds, never delete or rewrite a note
 rules win, an index under 200 lines) and the routine. It is one of Metro's own skills, read
 only, served by mcp.metro.box like `stage`.
 
-Twice a day, at 00:00 and 12:00, the agent's crontab runs `~/.metro/bin/memory-routine`, a
-launcher the daemon writes, which runs `metro memory`. The job is always named `memory-routine`.
+Once a day (00:mm UTC unless someone changed it), the Memory routine on metro.box's Scheduled
+page sends the agent a message that asks it to call the `memory_routine` tool of its chat
+session. The tool runs `~/.metro/bin/memory-routine`, a launcher the daemon writes, which runs
+`metro memory`, waits for it and answers what it printed, so each run shows in the routine's
+history like a chat. Metro makes that routine once for every agent with a server; it can be
+changed, paused or deleted like any routine, and a deleted one is not made again. Until
+2026-12-18 the agent's crontab ran the launcher twice a day; boot removes that cron block.
 That command stops while Metro has not set up the agent's memory, then asks Metro for the
 sessions active since its last successful run (the `sessions` tool). When there are none, or Metro
 cannot answer, it stops and uses no tokens. Otherwise it loads Metro's `memory` skill with the `skill` tool through the daemon (a failed load
@@ -121,17 +126,8 @@ It reads the sessions from Metro with `sessions`, never from disk: it has no bui
 subagents. After a good run, the routine moves the workstream notes marked `completed`, `parked`
 or `abandoned` to `workstreams/completed/` and fixes their lines in `MEMORY.md`, through the
 memory tools. It reads at most the last two
-days. A lock keeps one run at a time, and a run is stopped after 50 minutes. Its output goes
-to `~/.metro/memory-routine.log`, which the Scheduled page shows, with Run now. The time is the
-box's own clock, which is UTC on a box Metro launched.
-
-The switch is **Daily memory** on the Harness page (`memoryRoutine` in `claude-setup.json`, on
-unless switched off). Off removes the cron line. A box keeps one memory job: an agent cron job
-with `memory` in its name, like an older `memory-upkeep`, is replaced by `memory-routine` and
-stays in the crontab as a `# replaced by memory-routine: ` comment, which Off turns back into
-the job. A cron line with `memory` only further in its command (run through a shell, a lock or
-`claude -p`) and a timer with `memory` in its name or command are kept instead, and the default
-job is not added, so memory is never kept twice. The Harness page names that job.
+days. A lock keeps one run at a time, and a run is stopped after 50 minutes. Its output is the
+answer of the tool, shown in the run's chat on metro.box.
 
 ### Local scheduled work in the Agent SDK session
 
