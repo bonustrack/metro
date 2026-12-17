@@ -14,7 +14,7 @@ import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { SideSection } from './ChatSideSection.js';
 import { EditPen, PickerFrame, PickerList, PickLoading, PickNote, PickRow, RowText } from './PickerParts.js';
 import { changeChatTags, useTagOptionsQuery } from '../../lib/chat-queries.js';
-import { pickedOf, sameTags, TAG_FIELDS, TAG_SECTIONS, tagChange, tagNames, tagSearch, toggledTag, type TagSearch } from '../../lib/chat-tags.js';
+import { pickedOf, sameTags, TAG_FIELDS, tagChange, tagNames, tagSearch, toggledTag, type TagSearch } from '../../lib/chat-tags.js';
 import { logError } from '../../lib/log.js';
 import { queryError } from '../../lib/queries.js';
 
@@ -177,7 +177,7 @@ function useTagEdit(chat: Chat, kind: ChatFieldKind): Edit {
   };
 }
 
-function TagSection({ chat, kind }: { chat: Chat; kind: ChatFieldKind }): ReactNode {
+function TagSection({ chat, kind, corner }: { chat: Chat; kind: ChatFieldKind; corner: boolean }): ReactNode {
   const field = TAG_FIELDS[kind];
   const edit = useTagEdit(chat, kind);
   const [width, setWidth] = useState(0);
@@ -190,7 +190,7 @@ function TagSection({ chat, kind }: { chat: Chat; kind: ChatFieldKind }): ReactN
   return (
     <View onLayout={(event) => { setWidth(event.nativeEvent.layout.width); }}>
       <Column gap={10}>
-        <SideSection id={field.list} icon={TAG_ICONS[kind]} label={field.label} count={kind === 'label' && edit.shown.length > 0 ? edit.shown.length : undefined} action={chat.access === 'read' ? undefined : pen}>
+        <SideSection id={field.list} icon={TAG_ICONS[kind]} label={field.label} count={kind === 'label' && edit.shown.length > 0 ? edit.shown.length : undefined} action={chat.access === 'read' ? undefined : pen} corner={corner}>
           <Values kind={kind} picked={edit.shown} />
         </SideSection>
         {edit.error === null ? null : <Text size="xs" color="danger">{edit.error}</Text>}
@@ -199,12 +199,12 @@ function TagSection({ chat, kind }: { chat: Chat; kind: ChatFieldKind }): ReactN
   );
 }
 
-export function ChatTagSections({ chat }: { chat: Chat }): ReactNode {
-  return TAG_SECTIONS.map((kind) => <TagSection key={kind} chat={chat} kind={kind} />);
+export function ChatTagSections({ chat, kinds, corner }: { chat: Chat; kinds: readonly ChatFieldKind[]; corner: boolean }): ReactNode {
+  return kinds.map((kind, at) => <TagSection key={kind} chat={chat} kind={kind} corner={corner && at === 0} />);
 }
 
-export function ChatTagsSkeleton(): ReactNode {
-  return TAG_SECTIONS.map((kind) => (
+export function ChatTagsSkeleton({ kinds }: { kinds: readonly ChatFieldKind[] }): ReactNode {
+  return kinds.map((kind) => (
     <SideSection key={kind} id={TAG_FIELDS[kind].list} icon={TAG_ICONS[kind]} label={TAG_FIELDS[kind].label}>
       <Skeleton>
         <SkeletonText size="sm" width={PENDING[kind]} />

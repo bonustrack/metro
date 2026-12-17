@@ -38,7 +38,7 @@ import { WEB } from '../../lib/style.js';
 
 const LAST_AGENT = 'metro.chat.agent';
 const HOME_ROWS = 2;
-const LIFT = 160;
+const EDGE = 40;
 
 const CHIP_PAD = 6;
 const CHIP_HEIGHT = AVATAR_SIZE.row + 2 * CHIP_PAD;
@@ -164,7 +164,7 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
 function Centered({ children }: { children: ReactNode }): ReactNode {
   const pad = useIsNarrow() ? PHONE_PAD : PAGE_PAD;
   return (
-    <Column weight={1} align="center" justify="center" padding={{ x: pad, top: 40, bottom: LIFT }}>
+    <Column weight={1} align="center" justify="center" padding={{ x: pad, y: EDGE }}>
       <Column width="100%" maxWidth={CHAT_WIDTH}>
         {children}
       </Column>

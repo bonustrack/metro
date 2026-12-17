@@ -26,9 +26,6 @@ const MINI_WIDTH = 2 * PANE_AXIS + BORDER;
 const TOP_GAP = 20;
 const STICKY = webOnly({ position: 'sticky', top: 0, height: '100vh', zIndex: 2 });
 
-const NEW_CHAT = routeHash({ kind: 'chat-new' });
-const SCHEDULED = routeHash({ kind: 'org-scheduled' });
-
 function OpenPane({ shown }: { shown: boolean }): ReactNode {
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
@@ -83,13 +80,13 @@ export function MiniPane({ selection, onLock }: { selection: Selection; onLock: 
       </Column>
       <Column weight={1} minHeight={0} align="center" padding={{ top: TOP_GAP }}>
         <NavCell>
-          <MiniLink label="New chat" icon="compose" to={NEW_CHAT} selected={selection.kind === 'chat-new' || selection.kind === 'chat-home'} />
+          <MiniLink label="New chat" icon="compose" to={routeHash({ kind: 'chat-new' })} selected={selection.kind === 'chat-new' || selection.kind === 'chat-home'} />
         </NavCell>
         <NavCell>
           <MiniSearch />
         </NavCell>
         <NavCell>
-          <MiniLink label="Scheduled" icon="clock" to={SCHEDULED} selected={isScheduled(selection)} />
+          <MiniLink label="Scheduled" icon="clock" to={routeHash({ kind: 'org-scheduled' })} selected={isScheduled(selection)} />
         </NavCell>
       </Column>
       <Column height={CHAT_TOP_BAR} justify="center" align="center" border={{ top: side(palette.border) }}>

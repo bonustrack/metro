@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -14,6 +14,7 @@ import { PointMenu, type MenuItem } from '../Dropdown.js';
 import { PaneResizeHandle } from '../shell/PaneResizeHandle.js';
 import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { side } from '../ui/edges.js';
+import { useHover } from '../ui/hover.js';
 import { LineRow } from '../ui/LineRow.js';
 import { Skeleton, SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
 import { AVATAR_SIZE, CHAT_TOP_BAR, PANE_GUTTER } from '../ui/sizes.js';
@@ -21,11 +22,13 @@ import { ActivityDot, ElapsedWords, EndedMark } from './ActivityDot.js';
 import { Ago } from './Ago.js';
 import { ChatMembers, MEMBER_ROW } from './ChatMembers.js';
 import type { AgentFace } from './ChatMessages.js';
+import { SIDE_BODY_TOP, SideFilter } from './ChatSideFilter.js';
 import { SideSection } from './ChatSideSection.js';
 import { ChatTagSections, ChatTagsSkeleton } from './ChatTags.js';
 import { ModelLogo } from './ModelLogo.js';
 import { stopLabel, useStopsAll, type WorkerStop } from './WorkerView.js';
 import { useWorkerAt, type WorkerAt } from './WorkerPath.js';
+import { tagSectionsShown, useSideView } from '../../lib/chat-side-view.js';
 import { chatModelsUsed, shownWorkers, tokenWords, usageWords, workerModelsUsed, workerSpend, type ChatWorker, type ModelUsed } from '../../lib/chat-workers.js';
 import { chatSidebarWidth } from '../../lib/pane-width.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
@@ -33,7 +36,9 @@ import { SHRINK, webOnly } from '../../lib/style.js';
 const PINNED = webOnly({ position: 'sticky', top: CHAT_TOP_BAR, height: `calc(100vh - ${String(CHAT_TOP_BAR)}px)`, zIndex: 2 });
 const SCROLL = webOnly({ overflowY: 'auto', minHeight: 0 });
 const USAGE_ROW = 28;
+const USAGE_GAP = 10;
 const MODEL_GAP = 8;
+const SIDE_GAP = 28;
 
 function useStopItems(worker: ChatWorker, stop: WorkerStop | null): MenuItem[] {
   const all = useStopsAll();
@@ -128,7 +133,7 @@ function ModelMark({ used, name }: { used: ModelUsed; name: string }): ReactNode
 
 function UsageRow({ label, words, spoken }: { label: string; words: string; spoken: string }): ReactNode {
   return (
-    <Row align="center" justify="spaceBetween" height={USAGE_ROW}>
+    <Row align="center" gap={USAGE_GAP} height={USAGE_ROW}>
       <Text size="sm" color="secondary">{label}</Text>
       <Text size="sm" accessibilityLabel={spoken}>{words}</Text>
     </Row>
@@ -141,9 +146,9 @@ function ModelUsage({ used, names }: { used: readonly ModelUsed[]; names: Readon
   return (
     <SideSection id="usage" icon="gauge" label="Usage">
       <Column>
-        <Row align="center" justify="spaceBetween" gap={12} minHeight={USAGE_ROW}>
+        <Row align="center" gap={USAGE_GAP} minHeight={USAGE_ROW}>
           <Text size="sm" color="secondary">{used.length > 1 ? 'Models' : 'Model'}</Text>
-          <Row align="center" justify="end" gap={MODEL_GAP} wrap style={SHRINK}>
+          <Row align="center" gap={MODEL_GAP} wrap style={SHRINK}>
             {used.map((one) => <ModelMark key={`${one.provider ?? ''}/${one.model}`} used={one} name={nameOf(one, names)} />)}
           </Row>
         </Row>
@@ -200,13 +205,19 @@ export interface SidebarProps {
 }
 
 export function SidebarBody({ chat, people, agent, workers, current, stop, tokens, spend, models, names }: SidebarProps): ReactNode {
+  const view = useSideView();
+  const [over, hover] = useHover();
+  const members = !view.hidden.has('members');
   return (
-    <Column gap={28} padding={{ x: PANE_GUTTER, y: 24 }}>
-      <ChatMembers chat={chat} people={people} agent={agent} />
-      <ChatTagSections chat={chat} />
-      <Workers chat={chat.id} workers={workers} current={current} stop={stop} />
-      <Usage tokens={tokens} spend={spend} models={models} names={names} />
-    </Column>
+    <View onPointerEnter={hover.onHoverIn} onPointerMove={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
+      <SideFilter over={over} onClose={hover.onHoverOut} />
+      <Column gap={SIDE_GAP} padding={{ x: PANE_GUTTER, y: SIDE_BODY_TOP }}>
+        {members ? <ChatMembers chat={chat} people={people} agent={agent} corner /> : null}
+        <ChatTagSections chat={chat} kinds={tagSectionsShown(view, chat.tags)} corner={!members} />
+        {view.hidden.has('workers') ? null : <Workers chat={chat.id} workers={workers} current={current} stop={stop} />}
+        {view.hidden.has('usage') ? null : <Usage tokens={tokens} spend={spend} models={models} names={names} />}
+      </Column>
+    </View>
   );
 }
 
@@ -243,15 +254,18 @@ function MemberPending({ name }: { name: number }): ReactNode {
 }
 
 export function ChatSidebarSkeleton(): ReactNode {
+  const view = useSideView();
   return (
     <SidebarFrame>
-      <Column gap={28} padding={{ x: PANE_GUTTER, y: 24 }}>
-        <SideSection id="members" icon="users" label="Members">
-          <Skeleton>
-            <Column>{MEMBERS_PENDING.map((name) => <MemberPending key={name} name={name} />)}</Column>
-          </Skeleton>
-        </SideSection>
-        <ChatTagsSkeleton />
+      <Column gap={SIDE_GAP} padding={{ x: PANE_GUTTER, y: SIDE_BODY_TOP }}>
+        {view.hidden.has('members') ? null : (
+          <SideSection id="members" icon="users" label="Members">
+            <Skeleton>
+              <Column>{MEMBERS_PENDING.map((name) => <MemberPending key={name} name={name} />)}</Column>
+            </Skeleton>
+          </SideSection>
+        )}
+        <ChatTagsSkeleton kinds={tagSectionsShown(view, null)} />
       </Column>
     </SidebarFrame>
   );

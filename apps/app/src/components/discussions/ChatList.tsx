@@ -31,9 +31,6 @@ import { queryError } from '../../lib/queries.js';
 
 export type ChatNav = 'new-chat' | 'scheduled' | null;
 
-const NEW_CHAT = routeHash({ kind: 'chat-new' });
-const SCHEDULED = routeHash({ kind: 'org-scheduled' });
-
 const SECTION_GAP = 20;
 const LABEL_PENDING = 52;
 const ROWS_PENDING = [
@@ -162,9 +159,9 @@ export function ChatList({ selected = null, nav = null }: { selected?: string | 
     <ListPane title="Chats" home={{ label: 'Metro', to: routeHash({ kind: 'chat-home' }) }}>
       <Column gap={SECTION_GAP}>
         <Column>
-          <NavRow title="New chat" icon="compose" selected={nav === 'new-chat'} href={NEW_CHAT} />
+          <NavRow title="New chat" icon="compose" selected={nav === 'new-chat'} href={routeHash({ kind: 'chat-new' })} />
           <NavRow title="Search" icon="search" onPress={openJump} />
-          <NavRow title="Scheduled" icon="clock" selected={nav === 'scheduled'} href={SCHEDULED} />
+          <NavRow title="Scheduled" icon="clock" selected={nav === 'scheduled'} href={routeHash({ kind: 'org-scheduled' })} />
         </Column>
         <Body selected={selected} />
       </Column>

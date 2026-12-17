@@ -502,6 +502,20 @@ Project (again similar than stage.box)".
   section and shows a chevron; what is folded stays in the browser (`metro.chats.collapsed`:
   `members`, `projects`, `statuses`, `priority`, `labels`, `workers`, `usage`). An edit pencil sits beside the
   heading, never inside it, so folding and editing are two buttons.
+- **A section of the chat sidebar shows only when it has something, and the person picks the
+  sections** (Less, 2026-12-18: "by default, show only section that are not empty", "add a filter
+  Icon here … similar than on left sidebar, where I can enable or disable some section to appear.
+  But also if it should appear even empty (by default its should be no)"; `lib/chat-side-view.ts`,
+  `discussions/ChatSideFilter.tsx`): a Project, Status, Priority or Labels section with nothing
+  picked is not drawn (Workers and Usage already drew nothing when empty). A filter icon at the top
+  right of the sidebar, on the line of the first heading and shown while the pointer is on the
+  sidebar (always on touch), opens a menu of the seven sections, each switched on or off, and
+  Show empty sections, off by default; the menu stays open between two choices. The choice stays in
+  the browser (`metro.chat.side`: the hidden sections, then `empty`), like what is folded. **With
+  empty sections hidden, the pencil that sets a first status, priority, project or label is hidden
+  with its section**: Show empty sections brings them back. The first section's heading leaves room
+  for the icon, so its pencil sits beside it. The loading sidebar draws only the sections that are
+  sure to show: Members, and the four others only when empty sections show.
 - **Members are changed from the sidebar** (Less, 2026-12-17, like Stage's member list;
   `discussions/ChatMembers.tsx`, `lib/chat-members.ts`): the person who started a private chat, or
   an admin (`chat.manage`), gets a pencil on the Members heading. It opens the same picker as
@@ -948,7 +962,9 @@ in one reply; that batching is gone for boxes with the live session.
   "make the agent selection a bit nicer, with their name"; the chosen one filled and bold, the
   others grey and lit on mouse over, a long name cut; the last one used is remembered; a + for a
   new agent, admins only, named in the shell's tooltip, `topTip`), then one composer
-  centred on the screen (740 px like a chat's, two rows to start, "Ask <agent>"). Since 2026-12-04
+  centred on the screen (740 px like a chat's, two rows to start, "Ask <agent>"; the whole block
+  is in the middle of the page's height since 2026-12-18, Less: "better centered vertically",
+  it sat 60 px above it). Since 2026-12-04
   (Less: "everything the same on a page") it is the chat's composer: the same box with the send
   button inside on the right, the same `/` skills list (of the agent picked there, following the
   pick), the same focus on open, and the same row under it: the + button (no Add
@@ -1155,7 +1171,8 @@ in one reply; that batching is gone for boxes with the live session.
   with the price after a dot when its calls were priced (`GPT · Codex · 1.2M · $0.84`,
   `usageWords`; a model with no logo shows its name); Tokens, the sum; and Cost, the sum in
   dollars, only when something was priced. A chat with no recorded model keeps two rows, Tokens
-  and Cost.
+  and Cost. **Each value comes right after its label, on the left** (Less, 2026-12-18: "align
+  everything to left", "next to label, not aligned like a column together"), 10 px apart.
   The chat's page sums every thread, so every worker at any depth; a worker's page sums that
   worker and every worker whose `parent` chain reaches it (`chatModelsUsed`, `workerModelsUsed` in
   `lib/chat-workers.ts`). The chat read answers

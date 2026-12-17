@@ -31,12 +31,12 @@ const styles = StyleSheet.create({
   caps: { letterSpacing: 1, textTransform: 'uppercase' },
 });
 
-function MenuIcon({ name }: { name: IconName }): ReactNode {
+export function MenuIcon({ name }: { name: IconName }): ReactNode {
   const palette = useKitPalette();
   return <Icon name={name} size={DROPDOWN_MENU.icon} color={palette.link} />;
 }
 
-function Heading({ text }: { text: string }): ReactNode {
+export function MenuHeading({ text }: { text: string }): ReactNode {
   return (
     <Column padding={{ x: DROPDOWN_MENU.itemPadX, top: DROPDOWN_MENU.itemPadY + 2, bottom: 2 }}>
       <Text size="2xs" color="secondary" style={styles.caps}>{text}</Text>
@@ -67,7 +67,7 @@ function Back({ onPress }: { onPress: () => void }): ReactNode {
 function GroupingPage({ view, onPick }: { view: ChatListView; onPick: (next: ChatListView) => void }): ReactNode {
   return (
     <>
-      <Heading text="Group by" />
+      <MenuHeading text="Group by" />
       {GROUP_BY_CHOICES.map((kind) => (
         <DropdownMenuItem key={kind} label={GROUP_BY_LABELS[kind]} icon={<MenuIcon name={TAG_ICONS[kind]} />} selected={view.groupBy === kind} onPress={() => { onPick({ ...view, groupBy: kind }); }} />
       ))}
@@ -80,12 +80,12 @@ function SortingPage({ view, onPick }: { view: ChatListView; onPick: (next: Chat
   const { sort } = view;
   return (
     <>
-      <Heading text="Sort by" />
+      <MenuHeading text="Sort by" />
       {CHAT_SORT_KEYS.map((by) => (
         <DropdownMenuItem key={by} label={SORT_LABELS[by]} icon={<MenuIcon name={SORT_ICONS[by]} />} selected={sort.by === by} onPress={() => { onPick({ ...view, sort: { ...sort, by } }); }} />
       ))}
       <DropdownMenuSeparator />
-      <Heading text="Direction" />
+      <MenuHeading text="Direction" />
       {CHAT_SORT_DIRECTIONS.map((direction) => (
         <DropdownMenuItem key={direction} label={DIRECTION_LABELS[direction]} icon={<MenuIcon name={DIRECTION_ICONS[direction]} />} selected={sort.direction === direction}
           onPress={() => { onPick({ ...view, sort: { ...sort, direction } }); }} />

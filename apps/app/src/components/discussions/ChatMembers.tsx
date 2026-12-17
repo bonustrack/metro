@@ -51,7 +51,7 @@ function Member({ face, name, marks = [] }: { face: ReactNode; name: string; mar
   );
 }
 
-export function ChatMembers({ chat, people, agent }: { chat: Chat; people: ChatPerson[]; agent: AgentFace }): ReactNode {
+export function ChatMembers({ chat, people, agent, corner }: { chat: Chat; people: ChatPerson[]; agent: AgentFace; corner: boolean }): ReactNode {
   const edit = useShareEdit(chat);
   const organization = useOrganizationQuery().data;
   const [width, setWidth] = useState(0);
@@ -65,7 +65,7 @@ export function ChatMembers({ chat, people, agent }: { chat: Chat; people: ChatP
   return (
     <View onLayout={(event) => { setWidth(event.nativeEvent.layout.width); }}>
       <Column gap={10}>
-        <SideSection id="members" icon="users" label="Members" count={members.length + 2 + guests.length} action={chat.manage ? pen : undefined}>
+        <SideSection id="members" icon="users" label="Members" count={members.length + 2 + guests.length} action={chat.manage ? pen : undefined} corner={corner}>
           <Column>
             <Member face={face(agent.seed, agent.avatar)} name={agent.name} />
             <Member face={face(chat.createdBy, personOf(chat.createdBy)?.picture)} name={personName(personOf(chat.createdBy))} marks={[OWNER]} />
