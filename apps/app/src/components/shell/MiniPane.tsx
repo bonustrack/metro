@@ -11,7 +11,7 @@ import { side } from '../ui/edges.js';
 import { useHover } from '../ui/hover.js';
 import { roundFrame, roundHover } from '../ui/RoundButton.js';
 import { LINE_ROW } from '../ui/LineRow.js';
-import { AVATAR_SIZE, CHAT_TOP_BAR, ICON_SIZE, PANE_GUTTER, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
+import { CHAT_TOP_BAR, ICON_SIZE, PANE_AXIS } from '../ui/sizes.js';
 import { AccountSwitch } from './OrgSwitch.js';
 import { hideRailTip, sideTip } from './RailTip.js';
 import { openJump } from '../../lib/jump-store.js';
@@ -21,10 +21,8 @@ import { webOnly } from '../../lib/style.js';
 const LOGO_MAX = 24;
 const LOGO = LOGO_MAX / LOGO_ASPECT;
 const BORDER = 1;
-const MINI_WIDTH = AVATAR_SIZE.pane + 2 * PANE_GUTTER + BORDER;
+const MINI_WIDTH = 2 * PANE_AXIS + BORDER;
 const TOP_GAP = 20;
-const LOGO_LEFT = PANE_GUTTER - (ROUND_BUTTON_SIZE - LOGO_MAX) / 2;
-const ICON_LEFT = PANE_GUTTER - (ROUND_BUTTON_SIZE - ICON_SIZE.md) / 2;
 const STICKY = webOnly({ position: 'sticky', top: 0, height: '100vh', zIndex: 2 });
 
 const NEW_CHAT = routeHash({ kind: 'chat-new' });
@@ -79,10 +77,10 @@ export function MiniPane({ selection, onLock }: { selection: Selection; onLock: 
   const [over, strip] = useHover();
   return (
     <Column width={MINI_WIDTH} border={{ right: side(palette.border) }} background={palette.bg} style={STICKY} onPointerEnter={strip.onHoverIn} onPointerLeave={strip.onHoverOut}>
-      <Column height={CHAT_TOP_BAR} justify="center" padding={{ left: LOGO_LEFT }} border={{ bottom: side(palette.border) }}>
+      <Column height={CHAT_TOP_BAR} justify="center" align="center" border={{ bottom: side(palette.border) }}>
         <OpenPane shown={over} />
       </Column>
-      <Column weight={1} minHeight={0} padding={{ top: TOP_GAP, left: ICON_LEFT }}>
+      <Column weight={1} minHeight={0} align="center" padding={{ top: TOP_GAP }}>
         <NavCell>
           <MiniLink label="New chat" icon="compose" to={NEW_CHAT} selected={selection.kind === 'chat-new' || selection.kind === 'chat-home'} />
         </NavCell>

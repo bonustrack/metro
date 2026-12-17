@@ -22,16 +22,19 @@ import { CenteredSpinner } from './ChatTop.js';
 import { Composer } from './Composer.js';
 import { ChatControls } from './ComposerControls.js';
 import { useSentModel } from './ModelPicker.js';
+import { NewChatProject } from './NewChatProject.js';
 import { controlStyles, type ModelSource } from './ModelName.js';
 import { keepModel, modelFor, type ModelChoice } from '../../lib/chat-choice.js';
 import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.js';
 import { PeoplePicker, togglePicked } from './PeoplePicker.js';
 import { fileInputOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
-import { chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus } from '../../lib/chat-queries.js';
+import { changeChatTags, chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus } from '../../lib/chat-queries.js';
 import { greetingOf } from '../../lib/chat-words.js';
 import { mayAddAgent } from '../../lib/launch-steps.js';
+import { logError } from '../../lib/log.js';
 import { useIsNarrow, useIsStacked } from '../../lib/media.js';
 import { go } from '../../lib/nav.js';
+import { keepProject, lastProject } from '../../lib/new-chat-project.js';
 import { queryError, useOrganizationQuery, useServersQuery } from '../../lib/queries.js';
 import { hoverColor } from '../../lib/theme.js';
 import { useDocumentTitle } from '../../lib/title.js';
@@ -160,6 +163,7 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
   const [adding, setAdding] = useState(false);
   const [effort, setEffort] = useState<EffortChoice>(null);
   const [model, setModel] = useState<ModelChoice>(null);
+  const [project, setProject] = useState<string | null>(lastProject);
   const server = boxes.find((b) => b.id === picked);
   const source = sourceOf(server);
   const status = useBoxStatus(source.host);
@@ -167,12 +171,13 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
   const toggle = (id: string): void => { setInvited((now) => togglePicked(now, id)); };
   const send = async (text: string, files: PickedFile[]): Promise<void> => {
     if (server === undefined) throw new Error('Choose an agent first.');
-    const started = await startChat({ agent: server.id, text, members: [...invited], files: files.map(fileInputOf), model: sentWith });
+    const started = await startChat({ agent: server.id, text, members: [...invited], files: files.map(fileInputOf), model: sentWith, project });
     writeItem(LAST_AGENT, server.id);
     keepEffort(started.chat.id, effortFor(status, effort));
     keepModel(started.chat.id, modelFor(status, model));
     holdSent(started.message, started.ticket, text, files);
     await putChat(client, started.chat);
+    if (project !== null && started.chat.tags.project === null) changeChatTags(client, started.chat, { project }).catch(logError('new chat project'));
     go({ kind: 'chat', id: started.chat.id });
   };
   return (
@@ -187,6 +192,7 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
           footer={<ChatControls agent={picked} host={source.host} status={status} effort={effort} onEffort={setEffort} model={model} onModel={setModel} scope="new" />}
           onSend={send}
         />
+        <NewChatProject value={project} onChange={(next) => { setProject(next); keepProject(next); }} />
       </Column>
       <Modal title="Add people" open={adding} onClose={() => { setAdding(false); }}>
         <Column gap={16}>

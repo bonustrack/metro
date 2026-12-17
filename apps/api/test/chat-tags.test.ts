@@ -111,6 +111,22 @@ describe('the project, the status and the labels of a chat', () => {
     expect(listed.find((one) => one.id === chat)?.tags).toEqual({ project: null, status: 'On hold', labels: ['urgent', 'design'] });
   });
 
+  test('a chat can start in a project: a known name keeps its spelling, a new one joins the list, and no line is left', async () => {
+    const first = await api('POST', '/api/chats', { agent: AGENT, text: 'Hello', project: ' Website ' });
+    expect(first.status).toBe(200);
+    expect((first.body.chat as { tags: unknown }).tags).toEqual({ project: 'Website', status: null, labels: [] });
+    const chat = (first.body.chat as { id: string }).id;
+    expect(await tagsOf(chat)).toEqual({ project: 'Website', status: null, labels: [] });
+    expect(await lines(chat)).toEqual([]);
+    const second = await api('POST', '/api/chats', { agent: AGENT, text: 'Hello', project: 'WEBSITE' }, BOB);
+    expect((second.body.chat as { tags: unknown }).tags).toEqual({ project: 'Website', status: null, labels: [] });
+    expect((await api('GET', '/api/chat-tags')).body).toMatchObject({ projects: ['Website'] });
+    const none = await api('POST', '/api/chats', { agent: AGENT, text: 'Hello', project: null });
+    expect((none.body.chat as { tags: unknown }).tags).toEqual({ project: null, status: null, labels: [] });
+    for (const project of [7, ['Website'], { name: 'Website' }]) expect((await api('POST', '/api/chats', { agent: AGENT, text: 'Hello', project })).status).toBe(400);
+    expect(((await api('GET', '/api/chats')).body.chats as unknown[]).length).toBe(2);
+  });
+
   test('the names belong to the organization: everyone gets the same lists, another organization gets none', async () => {
     const chat = await start();
     await tag(chat, { project: 'Website', status: 'Todo', labels: ['bug'] });

@@ -190,10 +190,11 @@ export interface StartInput {
   members?: readonly string[];
   files?: readonly ChatFileInput[];
   model?: SentModel | null;
+  project?: string | null;
 }
 
-export async function startChat({ agent, text, members = [], files = [], model = null }: StartInput): Promise<SentMessage & { chat: Chat }> {
-  const body = await call({ method: 'POST', base: chatsUrl(), headers: JSON_HEADERS, body: JSON.stringify({ agent, text, ...(members.length === 0 ? {} : { members }), ...fileInputs(files), ...modelInput(model) }) });
+export async function startChat({ agent, text, members = [], files = [], model = null, project = null }: StartInput): Promise<SentMessage & { chat: Chat }> {
+  const body = await call({ method: 'POST', base: chatsUrl(), headers: JSON_HEADERS, body: JSON.stringify({ agent, text, ...(members.length === 0 ? {} : { members }), ...fileInputs(files), ...modelInput(model), ...(project === null ? {} : { project }) }) });
   if (!isRecord(body)) throw unexpected();
   return { chat: toChat(body.chat), message: toChatMessage(body.message), ticket: ticketOf(body), context: null };
 }

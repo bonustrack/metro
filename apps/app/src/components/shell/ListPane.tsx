@@ -10,19 +10,19 @@ import { LOGO_ASPECT, MetroLogo } from '../MetroLogo.js';
 import { RouteLink } from '../RouteLink.js';
 import { side } from '../ui/edges.js';
 import { roundFrame, roundHover } from '../ui/RoundButton.js';
-import { CHAT_TOP_BAR, ICON_SIZE, PANE_GUTTER, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
+import { CHAT_TOP_BAR, ICON_SIZE, PANE_AXIS, PANE_GUTTER, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import { PaneToggle } from './PaneToggle.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
 
 const HEAD_GAP = 20;
 
-const styles = StyleSheet.create({ scroll: { flex: 1 }, content: { paddingTop: HEAD_GAP, paddingBottom: 24 } });
-
-const SELF_SCROLL = StyleSheet.flatten([styles.scroll, styles.content, webOnly({ overflowY: 'auto', minHeight: 0 })]);
-
 const BACK_PULL = (ROUND_BUTTON_SIZE - ICON_SIZE.lg) / 2;
 const LOGO_MAX = 24;
 const LOGO = LOGO_MAX / LOGO_ASPECT;
+
+const styles = StyleSheet.create({ scroll: { flex: 1 }, content: { paddingTop: HEAD_GAP, paddingBottom: 24 }, logo: { marginLeft: PANE_AXIS - PANE_GUTTER - LOGO_MAX / 2 } });
+
+const SELF_SCROLL = StyleSheet.flatten([styles.scroll, styles.content, webOnly({ overflowY: 'auto', minHeight: 0 })]);
 
 export interface PaneLink {
   label: string;
@@ -51,7 +51,7 @@ function Heading({ title, back, home }: { title: string; back?: PaneLink; home?:
   const palette = useKitPalette();
   if (home !== undefined)
     return (
-      <RouteLink to={home.to} label={home.label}>
+      <RouteLink to={home.to} label={home.label} style={styles.logo}>
         <MetroLogo size={LOGO} color={palette.link} />
       </RouteLink>
     );

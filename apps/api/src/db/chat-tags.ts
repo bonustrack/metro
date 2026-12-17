@@ -72,6 +72,11 @@ async function tagFor(db: Database, scope: TagScope, kind: ChatTagKind, name: st
   return made;
 }
 
+export async function projectTag(db: Database, owner: string, name: string, by: string, now: number): Promise<string> {
+  const known = knownTag((await tagOptions(db, owner)).projects, name);
+  return tagFor(db, { owner, by, now }, 'project', known ?? name);
+}
+
 const oneFor = (db: Database, scope: TagScope, kind: ChatTagKind, name: string | null): Promise<string | null> => (name === null ? Promise.resolve(null) : tagFor(db, scope, kind, name));
 
 async function setLabels(db: Database, scope: TagScope, chat: string, names: readonly string[]): Promise<void> {

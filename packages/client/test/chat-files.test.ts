@@ -190,6 +190,10 @@ describe('a message names its files to metro.box', () => {
     const started = await startChat({ agent: 'agentEmma01', text: '', files: [loose] });
     expect(JSON.parse(String(seen[0]?.body))).toEqual({ agent: 'agentEmma01', text: '', files: [{ name: 'plan.pdf', type: 'application/pdf', size: 3 }] });
     expect(started.message.files).toEqual(MESSAGE.files);
+    await startChat({ agent: 'agentEmma01', text: 'hi', project: 'Website' });
+    expect(JSON.parse(String(seen.at(-1)?.body))).toEqual({ agent: 'agentEmma01', text: 'hi', project: 'Website' });
+    await startChat({ agent: 'agentEmma01', text: 'hi', project: null });
+    expect(JSON.parse(String(seen.at(-1)?.body))).toEqual({ agent: 'agentEmma01', text: 'hi' });
     await postChatMessage('chat0000001', 'hi');
     expect(JSON.parse(String(seen.at(-1)?.body))).toEqual({ text: 'hi' });
     await postChatMessage('chat0000001', '', [loose]);

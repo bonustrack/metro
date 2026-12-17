@@ -8,6 +8,7 @@ describe('collapsed chat list sections', () => {
     expect([...parseCollapsed('recent,pinned')]).toEqual(['pinned', 'recent']);
     expect([...parseCollapsed('pinned,archived,')]).toEqual(['pinned']);
     expect([...parseCollapsed('usage,workers,bogus,members')]).toEqual(['members', 'workers', 'usage']);
+    expect([...parseCollapsed('labels,project,statuses,projects')]).toEqual(['projects', 'statuses', 'labels']);
   });
 
   test('a folded group is kept by what it groups and its name, and nothing else is', () => {

@@ -7,7 +7,7 @@ import { Icon } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
 import { roundFrame, roundHover } from '../ui/RoundButton.js';
 import { side } from '../ui/edges.js';
-import { CHAT_TOP_BAR, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
+import { AVATAR_SIZE, CHAT_TOP_BAR, ICON_SIZE, PANE_AXIS, PANE_GUTTER } from '../ui/sizes.js';
 import { AccountSwitch } from './OrgSwitch.js';
 import { hideRailTip, topTip } from './RailTip.js';
 import { useIsNarrow } from '../../lib/media.js';
@@ -28,7 +28,7 @@ function SettingsLink(): ReactNode {
 export function PaneFooter({ onLock }: { onLock: () => void }): ReactNode {
   const palette = useKitPalette();
   return (
-    <Row height={CHAT_TOP_BAR} align="center" gap={4} padding={{ left: PANE_GUTTER - ACCOUNT_PAD, right: PANE_GUTTER }} border={{ top: side(palette.border) }}>
+    <Row height={CHAT_TOP_BAR} align="center" gap={4} padding={{ left: PANE_AXIS - AVATAR_SIZE.pane / 2 - ACCOUNT_PAD, right: PANE_GUTTER }} border={{ top: side(palette.border) }}>
       <Column weight={1} minWidth={0}>
         <AccountSwitch onLock={onLock} />
       </Column>

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { CHAT_FILES_MAX, CHAT_TEXT_MAX, chatFileOf, chatSentModelOf, chatTitleOf, type ChatFile, type SentModel } from '@metro-labs/core/chat';
 import { mentionsIn, type ChatMention } from '@metro-labs/core/chat-mentions';
-import { NO_CHAT_TAGS } from '@metro-labs/core/chat-tags';
+import { CHAT_TAG_MAX, chatTagsChangeOf, NO_CHAT_TAGS } from '@metro-labs/core/chat-tags';
 import { newId, parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
@@ -9,7 +9,7 @@ import { chatModels, chatSpend, type ChatModelRow } from '@metro-labs/connectors
 import { ApiError } from '@metro-labs/http/api-error';
 import type { ChatSigner } from '@metro-labs/http/chat-ticket';
 import type { Session } from '@metro-labs/http/user-token';
-import { tagsOfChat, tagsOfChats } from '../db/chat-tags.js';
+import { projectTag, TagLimit, tagsOfChat, tagsOfChats } from '../db/chat-tags.js';
 import type { Database } from '../db/client.js';
 import {
   CHAT_MEMBERS_MAX,
@@ -178,6 +178,19 @@ async function boxAgent(deps: ChatsDeps, owner: string, body: unknown): Promise<
   return row.id;
 }
 
+async function projectAtStart(deps: ChatsDeps, caller: Caller, body: unknown): Promise<string | null> {
+  if (!isRecord(body) || body.project === undefined) return null;
+  const change = chatTagsChangeOf({ project: body.project });
+  if (change === null) throw new ApiError(`project is a name of at most ${String(CHAT_TAG_MAX)} characters or null`, 400);
+  if (typeof change.project !== 'string') return null;
+  try {
+    return await projectTag(deps.db(), caller.owner, change.project, caller.session.userId, deps.now());
+  } catch (err) {
+    if (err instanceof TagLimit) throw new ApiError(`${err.message}. Use one of them.`, 409);
+    throw err;
+  }
+}
+
 export async function createChat(deps: ChatsDeps, caller: Caller, body: unknown): Promise<{ chat: ChatView; message: MessageView; ticket: string }> {
   const keys = keysOf(deps);
   const input = messageInputOf(body);
@@ -191,9 +204,11 @@ export async function createChat(deps: ChatsDeps, caller: Caller, body: unknown)
   const mentions = mentionsIn(input.text, await mentionable(deps.db(), row, members, caller.session.userId));
   const first = { id: messageId, chat: id, seq: 1, role: 'user' as const, author: caller.session.userId, replyTo: null, answeredBy: null, body: sealBody(keys, caller.owner, id, messageId, bodyOf(input, mentions)), at: now };
   const sender = await callerSender(deps, caller);
-  await insertChat(deps.db(), row, first, members);
+  const project = await projectAtStart(deps, caller, body);
+  await insertChat(deps.db(), row, first, members, project);
+  const tags = project === null ? NO_CHAT_TAGS : await tagsOfChat(deps.db(), id);
   const ctx = { chat: row, session: caller.session, ...sender, admin: isAdmin(caller), group: members.length > 0 };
-  return { chat: chatView(keys, row, caller.session, members, false, 'working', NO_CHAT_TAGS), message: messageView(keys, caller.owner, first), ticket: sendTicket(keys, ctx, messageId, input, now) };
+  return { chat: chatView(keys, row, caller.session, members, false, 'working', tags), message: messageView(keys, caller.owner, first), ticket: sendTicket(keys, ctx, messageId, input, now) };
 }
 
 export interface ChatSpend {

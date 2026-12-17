@@ -348,13 +348,28 @@ Project (again similar than stage.box)".
   project to “Metro”.", "Emma changed the status to “Done”.", "You added the labels “bug” and “ui”
   and removed the label “old”." (`tagsWords` in `lib/chat-tags.ts`).
 - **The page** (`discussions/ChatTags.tsx`, the look and the picker of Stage's channel sidebar):
-  Project, Status and Labels are three sections of the chat sidebar, after Members. The heading
-  opens the picker (a pencil shows on hover); the picker is a "Search or create" field and the
+  Project, Status and Labels are three sections of the chat sidebar, after Members. The pencil at
+  the right end of the heading (shown on hover) opens the picker; the picker is a "Search or
+  create" field and the
   organization's names in the organization's order (statuses: the defaults first, in their order;
   only labels show the chat's own first), with a `Create "name"` row for a name nobody has.
   Project and status save on the pick and picking the current one clears it; labels save once,
   when the picker closes. Enter picks the typed name or creates it. The change shows at once and
-  goes back with one red line when metro.box refuses it. The sections do not fold.
+  goes back with one red line when metro.box refuses it.
+- **Every section of the chat sidebar folds** (Less, 2026-12-17; `discussions/ChatSideSection.tsx`,
+  `SideSection`): Members, Project, Status, Labels, Workers and Usage. The heading folds the
+  section and shows a chevron; what is folded stays in the browser (`metro.chats.collapsed`:
+  `members`, `projects`, `statuses`, `labels`, `workers`, `usage`). An edit pencil sits beside the
+  heading, never inside it, so folding and editing are two buttons.
+- **Members are changed from the sidebar** (Less, 2026-12-17, like Stage's member list;
+  `discussions/ChatMembers.tsx`, `lib/chat-members.ts`): the person who started a private chat, or
+  an admin (`chat.manage`), gets a pencil on the Members heading. It opens the same picker as
+  labels: "Search members" (name or email), the organization's people with their picture, the ones
+  already in the chat first, a check on each member; the starter is never listed. The picks show at
+  once and are saved once, when the picker closes, with the chat menu's own
+  `PATCH /api/chats/<id> {members}`; a refusal puts the list back with one red line. A chat open to
+  the whole organization has no pencil, since everyone can already open it. The chat menu's Share
+  dialog stays, for the choice between private and the organization.
 - **The agent reads and changes them with `chat_tags {project?, status?, labels?}`**, a tool of
   the chat session's own server next to `rename_chat` (`sdk-runner/src/chat-tags-tool.ts`, allowed
   without a prompt, only in a live chat session). No field reads; the answer lists what the chat
@@ -745,6 +760,17 @@ in one reply; that batching is gone for boxes with the live session.
   so switching organizations lands there (`#/<org>/chat`, the address before 2026-11-27, still
   opens it), `#/<org>/chat/new/<agent>` starts one with an agent picked, `#/<org>/chat/<id>` is one
   chat. The agents list is `#/<org>/agents`. `chat` and `agents` are reserved slugs.
+- **A new chat can start in a project** (Less, 2026-12-17, Stage's new chat project selector;
+  `discussions/NewChatProject.tsx`, `lib/new-chat-project.ts`): under the composer of the chats
+  home, a pill reads "Project" in gray, or the project's name, with a small chevron. It opens the
+  labels' picker, 300 px wide: "Search or create", the organization's projects with a check on the
+  chosen one (picking it again clears it), `Create "name"`, and a Clear project row under a
+  separator when one is chosen. The choice is remembered in the browser per organization
+  (`metro.chat.project:<org>`), like the last agent, and goes with the chat's first message
+  (`POST /api/chats {…, project}`): the name is found or created before the chat is, so a refusal
+  (the 200 names, a bad name) starts no chat, and no "set the project" line is left in the chat.
+  An api that ignores the field answers a chat with no project, and the page then sets it with
+  `PUT /api/chats/<id>/tags`.
 - The chats home (`#/<org>`, wide screen) is the new chat: a greeting by first name and time of day,
   then a row of the agents' pictures (32 px; the chosen one ringed, the others dimmed, each named in
   the shell's tooltip, `topTip`; the last one used is remembered; a + for a new agent, admins only), then one composer
