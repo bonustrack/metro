@@ -1,6 +1,7 @@
 # One agent's whole server, run in gVisor with systemd as its first process
 # (docs/INFOMANIAK.md, The agent sandbox). It carries what apps/api/src/aws/user-data.ts
-# installs on an EC2 server, and the Python libraries Ubuntu's server image has there (with pip);
+# installs on an EC2 server, the Python libraries Ubuntu's server image has there (with pip),
+# and the tools installed by hand on one (PDF, Opus and speech tools);
 # the agent's state lives in folders the host mounts.
 FROM ubuntu:24.04
 
@@ -9,6 +10,7 @@ ENV DEBIAN_FRONTEND=noninteractive container=docker
 RUN apt-get update \
     && apt-get install -y --no-install-recommends systemd systemd-sysv dbus cron curl ca-certificates \
        git tmux unzip sudo iptables python3 ffmpeg gnupg iproute2 \
+       poppler-utils opus-tools pocketsphinx pocketsphinx-en-us python3-pocketsphinx libatomic1 \
        python3-attr python3-automat python3-babel python3-bcrypt python3-blinker python3-boto3 \
        python3-botocore python3-certifi python3-cffi-backend python3-chardet python3-click \
        python3-colorama python3-configobj python3-constantly python3-cryptography python3-dateutil \
