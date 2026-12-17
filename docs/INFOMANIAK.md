@@ -310,8 +310,11 @@ again at gateway.threema.ch.
    daemons were restarted from their machine pages (06:54 to 06:56) and moved at once; nothing was
    lost, since approvals and events wait in the database. The signed requests each agent makes
    (`agent_nonces`) showed which boxes had stopped polling. **After moving a name a box keeps a
-   connection to, restart the boxes' daemons before the old servers go.** Still to do: the new
-   database password, which goes in the same way (Geneva's env files, Fly's staged).
+   connection to, restart the boxes' daemons before the old servers go.** The database password
+   was rotated at 07:27: Less reset the default role's credentials in PlanetScale and typed the new
+   password into `metro-db-password` on the server (a hidden prompt that rewrites the three env
+   files and restarts the services), then staged it on Fly's three apps; requests failed for under
+   a minute.
    **The way back**: the three records as written down, the Fly apps scaled back (api 1, mcp 2,
    gateway 2), Fly's GitHub deploys of `metro` on again. Fly stays scaled to zero for a week as the way back, then goes.
 7. **Move the agents one at a time**, Tony first:
