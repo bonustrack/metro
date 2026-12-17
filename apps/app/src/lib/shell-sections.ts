@@ -57,6 +57,8 @@ const SECTION_OF: Partial<Record<Kind, ShellSectionId>> = {
   'chat-home': 'chats',
   'chat-new': 'chats',
   'org-scheduled': 'chats',
+  'org-routine': 'chats',
+  'org-routine-new': 'chats',
   chat: 'chats',
   organization: 'organization',
   members: 'organization',
@@ -79,6 +81,10 @@ export function shellSectionOf(selection: Selection): ShellSectionId | null {
   return SECTION_OF[selection.kind] ?? null;
 }
 
+const SCHEDULED = new Set<Kind>(['org-scheduled', 'org-routine', 'org-routine-new']);
+
+export const isScheduled = (selection: Selection): boolean => SCHEDULED.has(selection.kind);
+
 export const isPhonePane = (selection: Selection): boolean => PHONE_PANES.has(selection.kind);
 
 const BACK_TO: Partial<Record<Kind, Selection>> = {
@@ -91,6 +97,8 @@ const BACK_TO: Partial<Record<Kind, Selection>> = {
   machine: { kind: 'machines' },
   'chat-new': { kind: 'chat-home' },
   'org-scheduled': { kind: 'chat-home' },
+  'org-routine': { kind: 'org-scheduled' },
+  'org-routine-new': { kind: 'org-scheduled' },
   settings: MENU,
   access: MENU,
 };

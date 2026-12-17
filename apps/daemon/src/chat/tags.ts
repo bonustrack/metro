@@ -19,7 +19,7 @@ export function tagsFromLine(proc: Asking, value: Record<string, unknown>, call:
   if (id === null) return;
   const change = chatTagsChangeOf(value.change);
   if (call === undefined || change === null) {
-    proc.send({ t: 'tags', id, error: call === undefined ? NOT_SET_UP : 'The project, status or labels were not valid.' });
+    proc.send({ t: 'tags', id, error: call === undefined ? NOT_SET_UP : 'The project, status, priority or labels were not valid.' });
     return;
   }
   call(proc.chat, change)

@@ -35,6 +35,7 @@ export interface AccessClaims {
   sid: string;
   org_id?: string;
   role?: 'admin' | 'member';
+  use?: 'run';
 }
 
 export function thumbprint(publicKey: KeyObject): string {
@@ -99,7 +100,8 @@ export function mintAccessToken(keys: AuthKeys, claims: AccessClaims, now = Date
   const iat = Math.floor(now / 1000);
   const organization = claims.org_id === undefined ? {} : { org_id: claims.org_id, role: claims.role };
   const head = b64({ alg: 'RS256', typ: 'JWT', kid: signer.kid });
-  const body = b64({ iss: METRO_ISSUER, sub: claims.sub, sid: claims.sid, ...organization, iat, exp: iat + ACCESS_TTL_S });
+  const use = claims.use === undefined ? {} : { use: claims.use };
+  const body = b64({ iss: METRO_ISSUER, sub: claims.sub, sid: claims.sid, ...organization, ...use, iat, exp: iat + ACCESS_TTL_S });
   const signature = createSign('RSA-SHA256').update(`${head}.${body}`).sign(signer.privateKey).toString('base64url');
   return `${head}.${body}.${signature}`;
 }

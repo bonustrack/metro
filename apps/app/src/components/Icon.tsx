@@ -43,6 +43,7 @@ import { IconExclamationCircle } from '@central-icons-react-native/round-outline
 import { IconFileText } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFileText';
 import { IconFolder1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFolder1';
 import { IconTag } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconTag';
+import { IconFlag1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlag1';
 import { IconCircleDashed } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCircleDashed';
 import { IconGrid } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconGrid';
 import { IconGroup1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconGroup1';
@@ -123,6 +124,7 @@ const ICONS = {
   exclamationCircle: IconExclamationCircle,
   folder: IconFolder1,
   tag: IconTag,
+  flag: IconFlag1,
   circleDashed: IconCircleDashed,
   hand: IconHand5Finger,
   home: IconHome,

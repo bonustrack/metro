@@ -60,9 +60,8 @@ import { handleRemoteAgentsRequest, type RemoteAgentsApiDeps } from './agents/re
 import { handleAgentAlertsRequest, type AgentAlertsDeps } from './agents/alerts-api.js';
 import { handleOauthGrantsRequest } from './agents/oauth-grants-api.js';
 import { handlePushDevicesRequest, type PushDevicesDeps } from './push-devices.js';
-import { dropPushTokens, pushTokensOf } from './db/push-devices.js';
-import { PushSender } from './push/sender.js';
-import { startPushOutbox } from './push/outbox.js';
+import { startPhonePush } from './push/start.js';
+import { handleRoutinesRequest, routinesDeps, startRoutines } from './routines/api.js';
 import { EnrollTickets, OwnerTickets } from './agents/tickets.js';
 import { announceConnectorsSetup, readConnectorsSetup } from '@metro-labs/connectors/setup';
 import { handleConnectorsApiRequest, type ConnectorsApiDeps } from './connectors/api.js';
@@ -255,6 +254,8 @@ const chatsApi: ChatsApiDeps = {
   now: () => Date.now(),
 };
 
+const routinesApi = routinesDeps(chatsApi, authKeys);
+
 const agentChatsApi: AgentChatsDeps = {
   ...chatsApi,
   identities: enrollmentApi.store,
@@ -346,6 +347,7 @@ const HANDLERS: ((req: IncomingMessage, res: ServerResponse) => boolean)[] = [
   (req, res) => handleSessionPagesRequest(req, res, sessionPagesApi),
   (req, res) => handleSharedChatsRequest(req, res, chatsApi),
   (req, res) => handleChatsApiRequest(req, res, chatsApi),
+  (req, res) => handleRoutinesRequest(req, res, routinesApi),
   (req, res) => handleSkillsApiRequest(req, res, skillsApi),
   (req, res) => handleAgentMemoryRequest(req, res, agentMemoryApi),
   (req, res) => handleMemoryApiRequest(req, res, memoryApi),
@@ -374,19 +376,6 @@ const server = createServer((req, res) => {
   }
 });
 
-function startPhonePush(): void {
-  const accessToken = filled(process.env.EXPO_ACCESS_TOKEN);
-  const sender = new PushSender({
-    fetch: (url, init) => fetch(url, init),
-    accessToken,
-    members: async (owner) => (await directory.listMembers(owner)).map((member) => member.userId),
-    devices: { tokensOf: (users) => pushTokensOf(getDb(), users), drop: (tokens) => dropPushTokens(getDb(), tokens) },
-    now: () => Date.now(),
-  });
-  startPushOutbox({ db: getDb, sender, now: () => Date.now() });
-  log.info({ expoAccessToken: accessToken !== null }, 'api: phone notifications are on');
-}
-
 server.listen(PORT, HOST, () => {
   announceLaunchConfig(readLaunchConfig());
   announceConnectorsSetup(connectorsSetup);
@@ -394,7 +383,8 @@ server.listen(PORT, HOST, () => {
   announceAccounts(configuredProviders(providers), authKeys.signer !== null);
   announceStateKey(stateKey);
   log.info({ host: HOST, port: PORT, version: METRO_VERSION }, 'api ready');
-  startPhonePush();
+  startPhonePush(getDb, async (owner) => (await directory.listMembers(owner)).map((member) => member.userId));
+  startRoutines(routinesApi);
   startSkillsLoop(skillsApi);
   startSessionTimes({ db: getDb, seal: () => connectorsSetup.key });
 });

@@ -469,13 +469,21 @@ Project (again similar than stage.box)".
   finds the name that has one** (`knownTag`: the same name whatever the case, else a name equal
   once its leading emoji is left out), in the picker and on the api, so "done" from a person or
   the agent sets "✅ Done" and never makes a second name.
+- **A chat also has a priority, exactly like stage.box** (Less, 2026-12-18; `CHAT_PRIORITIES`):
+  Urgent, High, Medium, Low, or none. It is a fixed list, not a name of the organization: nobody
+  adds one, and it is kept on the chat itself (`chats.priority`, checked, migration `0066`), so
+  `GET /api/chat-tags` does not list it. `tags.priority` is one of the four words or null (a chat
+  from an older api has none); a save takes the word whatever its case and refuses any other value
+  (400). On the page it is the section Priority, with a flag, between Status and Labels ("No
+  priority yet"); its picker is the four rows with no search field, a pick saves at once and
+  picking the current one clears it. The change line says "set the priority to “High”".
 - **Anyone who can open the chat changes them** (`PUT /api/chats/<id>/tags`, `chats/tags.ts`): the
-  body holds only the fields to change (`project` and `status` a name or null, `labels` the full
-  new list), a name the organization does not have yet is created, and the answer is
+  body holds only the fields to change (`project` and `status` a name or null, `priority` one of
+  the four words or null, `labels` the full new list), a name the organization does not have yet is created, and the answer is
   `{tags, options, changed}`. `GET /api/chat-tags` lists the organization's names
   (`{projects, statuses, labels}`, oldest first, the default statuses ahead).
 - **A change leaves one line in the chat**: an `event` message whose body is
-  `{kind: 'tags', project?: {from, to}, status?: {from, to}, labels?: {added, removed}}`
+  `{kind: 'tags', project?: {from, to}, status?: {from, to}, priority?: {from, to}, labels?: {added, removed}}`
   (`tagsEventOf`, `chatTagsEventOf`), only for what really changed. Under the name of who did it the
   page says "set the project to “Metro” • set the status to “Done”", "added the labels “bug” and
   “ui” • removed the label “old”" (`tagsClauses` in `lib/chat-tags.ts`).
@@ -491,7 +499,7 @@ Project (again similar than stage.box)".
 - **Every section of the chat sidebar folds** (Less, 2026-12-17; `discussions/ChatSideSection.tsx`,
   `SideSection`): Members, Project, Status, Labels, Workers and Usage. The heading folds the
   section and shows a chevron; what is folded stays in the browser (`metro.chats.collapsed`:
-  `members`, `projects`, `statuses`, `labels`, `workers`, `usage`). An edit pencil sits beside the
+  `members`, `projects`, `statuses`, `priority`, `labels`, `workers`, `usage`). An edit pencil sits beside the
   heading, never inside it, so folding and editing are two buttons.
 - **Members are changed from the sidebar** (Less, 2026-12-17, like Stage's member list;
   `discussions/ChatMembers.tsx`, `lib/chat-members.ts`): the person who started a private chat, or
@@ -515,7 +523,8 @@ Project (again similar than stage.box)".
   shows no mark for someone who writes. **A public chat shows a globe after its title in the top
   bar** with the tooltip "Public: anyone with the link can read this chat", not a line in the
   sidebar. Rows are 36 px for a 24 px picture (the 12 px gap of stage.box's 44 and 32).
-- **The agent reads and changes them with `chat_tags {project?, status?, labels?}`**, a tool of
+- **The agent reads and changes them with `chat_tags {project?, status?, priority?, labels?}`**
+  (the priority on a server that runs a release after beta.382), a tool of
   the chat session's own server next to `rename_chat` (`sdk-runner/src/chat-tags-tool.ts`, allowed
   without a prompt, only in a live chat session). No field reads; the answer lists what the chat
   has and the names the organization uses, each quoted. The tool writes `{t: 'tags', id, change}`
@@ -524,16 +533,18 @@ Project (again similar than stage.box)".
   refusal in its own words, back on the process's input as `{t: 'tags', id, …}`. A daemon older
   than its CLI ignores the line, so the tool says metro.box did not answer. 30 agent changes per
   chat per hour, counted with its renames (429, `code: 'tag_limit'`); a read is never limited.
-- **Each person groups their chat list by project, label or status** (Less, 2026-12-17, like
+- **Each person groups their chat list by project, label, status or priority** (Less, 2026-12-17,
+  priority 2026-12-18, like
   Stage's Group by; `discussions/ChatGroupBy.tsx`, `lib/chat-groups.ts`). A filter icon shows at
   the right end of a section head on mouse over (on a touch screen, on the first section only) and
-  opens a menu: Group by, then Project, Label, Status and No grouping, a check on the current one.
+  opens a menu: Group by, then Project, Label, Status, Priority and No grouping, a check on the
+  current one.
   **The choice is kept per person and organization on metro.box** (`chat_views`,
-  `GET`/`PUT /api/chats/view`, `{view: {groupBy}}`, `project`, `status`, `label` or null), so it is
+  `GET`/`PUT /api/chats/view`, `{view: {groupBy}}`, `project`, `status`, `priority`, `label` or null), so it is
   the same on every device; the page reads it again every 5 minutes and when the window gets the
   focus. Pinned stays the first section. The other chats make one section per name, in the
-  organization's order (a name the list does not hold after them, by name), then No project, No
-  label or No status; a chat with two labels is in both. A group folds like Pinned and Recent, and
+  organization's order (a name the list does not hold after them, by name; priorities from Urgent
+  to Low), then No project, No label, No status or No priority; a chat with two labels is in both. A group folds like Pinned and Recent, and
   what is folded stays in the browser (`group:<kind>:<name>`, 200 at most). The list keeps its
   skeleton until the chats, the choice and, when grouping, the organization's names are known, so
   no section moves after it shows; an api without the route, or a failed read, means no grouping.
@@ -1031,7 +1042,8 @@ in one reply; that batching is gone for boxes with the live session.
   under a right click before the menu event).
   On the phone app a long press opens the same menu, on a message and on every row that has a
   right-click menu (`holdProps` in `RouteLink.tsx`: the chat list, a worker row). The chat page has a compact sticky top bar across
-  the middle pane (the agent's picture and the title, then the sidebar button and the menu), and the
+  the middle pane (the title, then the sidebar button and the menu; no agent picture since
+  2026-12-18, Less: "remove the avatar in topnav", and the shared chat page's bar has none either), and the
   thread starts with the agent's picture (64 px) and the title.
 - **The sidebar** (`ChatSidebar.tsx`, Less, 2026-12-01, like Stage's member list): on a wide screen,
   on the right of a chat, open by default and closed with the top bar's button (remembered in this
@@ -1488,6 +1500,52 @@ in one reply; that batching is gone for boxes with the live session.
   mention is the name in blue (`useMentionColor`: the kit's `blue-300` on dark, `blue-500` on
   light), with no underline and no link; `mentionMarkdown` marks it, and never inside code. A
   message still being sent is coloured from the people the page knows.
+
+## Routines made on metro.box (2026-12-18)
+
+A person adds a routine on the Scheduled page: an agent, a name, what the agent does (a message), and
+when (every hour, day, week or month, with a time and a time zone). **api.metro.box keeps the
+schedule and starts each run** (Less, 2026-12-18: "metro.box starts it"), so no server release was
+needed: a run is an ordinary chat turn, started the way the page starts one.
+
+- **Storage** (`0067_routines`): `routines` (title and prompt sealed like chat text, the rule as
+  JSON, `enabled`, `paused`, `next_at`) and `routine_runs` (one row per run, keyed by the run's
+  chat). The rule and its next time are `@metro-labs/core/routine` (`routineRuleOf`, `nextRun`,
+  wall clock times in the rule's time zone, the day of a month is 1 to 28).
+- **A run** (`apps/api/src/routines/runs.ts`): a timer every 30 seconds claims the due routines
+  (20 at most, `for update skip locked`, so two copies of the api never run one twice), moves each
+  `next_at` forward first, then for each one makes a chat (made by the routine's maker, open to the
+  whole organization to read, titled like the routine), puts the prompt in as the first message,
+  and calls the agent's server: `POST https://<host>/api/chat/turns` with a send ticket and a
+  10 minute sign-in token, both made for the maker. **A run acts only with the maker's rights**:
+  the ticket says whether the maker is an admin today, nothing is stored, and a maker who left the
+  organization pauses the routine (`paused: maker_left`); an agent with no server pauses it too
+  (`no_server`). **The token is marked `use: run` and opens nothing else**
+  (`RUN_TOKEN_USE` in `@metro-labs/http/user-token`): `verifyToken` and `bearerSession` refuse a
+  token with a `use` claim unless the caller takes runs, so api.metro.box and every other service
+  refuse it; a box takes it only on `POST /api/chat/turns` (`startsTurn` in `routes/bearer.ts`),
+  and it always carries the role `member`. A server older than that check ignores the claim, so
+  there the token is an ordinary member token for its 10 minutes. The call goes through the safe egress (https, public addresses only, 20 s).
+  Plain http to `localhost:<port>` exists only behind `METRO_LOCAL_AGENTS=1`, for a local stack,
+  and the api warns at boot when it is on.
+- **The state of a run**: `starting`, then `running` once the server took the turn, then the state
+  of the agent's reply (`done`, `error`, `stopped`), written when the box saves the reply to the
+  first message (`saveReply`). A server that refused or did not answer makes the run `failed`,
+  with fixed words and an error reply in the chat. A run still `starting` after 10 minutes or
+  `running` after 130 reads as failed. A missed time is not caught up: after an outage the routine
+  runs once, then follows its schedule.
+- **Who**: every member sees the organization's routines and reads their runs; only the maker or
+  an admin changes, pauses, runs or deletes one. 100 routines per organization, the last 200 runs
+  of each are kept, and Run now waits a minute after the last run.
+- **A run's chat shows only in the routine's history**: `visibleChats` and `chatsStartedBy` leave
+  out every chat that has a `routine_runs` row. It opens at `#/<org>/chat/<id>` like any chat, and
+  the maker can go on writing in it. Deleting a routine deletes its run chats.
+- **Routes**: `GET`, `POST /api/routines`; `GET`, `PATCH`, `DELETE /api/routines/<id>`;
+  `POST /api/routines/<id>/run`.
+- **The page**: `components/scheduled/` (`OrgScheduled` lists these with the routines each server
+  keeps, `EditRoutine.tsx` is the new and edit form, `KeptRoutinePage.tsx` the routine with its
+  runs), at `#/<org>/scheduled/new`, `#/<org>/scheduled/<id>` and `…/<id>/edit`. An api without
+  the routes (404) reads as no routine, so the page still lists the servers' routines.
 
 ## What private does not cover
 

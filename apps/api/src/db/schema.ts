@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, index, integer, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import type { ChatFieldKind, ChatPriority } from '@metro-labs/core/chat-tags';
+import type { RunState } from '@metro-labs/core/routine';
 import { agents, organizations } from '@metro-labs/connectors/db/schema';
 import { users } from '@metro-labs/connectors/db/member-schema';
 import { roles } from '@metro-labs/connectors/db/role-schema';
@@ -102,6 +104,7 @@ export const chats = pgTable(
     session: text('session'),
     project: text('project'),
     status: text('status'),
+    priority: text('priority').$type<ChatPriority>(),
     public: boolean('public').notNull().default(false),
     orgAccess: text('org_access').$type<'read' | 'write'>().notNull().default('write'),
   },
@@ -136,7 +139,7 @@ export const chatViews = pgTable(
   {
     owner: text('owner').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
     userId: text('user_id').notNull(),
-    groupBy: text('group_by').$type<'project' | 'status' | 'label'>(),
+    groupBy: text('group_by').$type<ChatFieldKind>(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.owner, t.userId] })],
@@ -213,3 +216,35 @@ export const skillImports = pgTable('skill_imports', {
   answer: text('answer').notNull(),
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
 });
+
+export const routines = pgTable(
+  'routines',
+  {
+    id: text('id').primaryKey(),
+    owner: text('owner').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+    agent: text('agent').notNull().references(() => agents.id, { onDelete: 'cascade' }),
+    createdBy: text('created_by').notNull(),
+    title: text('title').notNull(),
+    prompt: text('prompt').notNull(),
+    rule: text('rule').notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+    paused: text('paused').$type<'maker_left' | 'no_server'>(),
+    nextAt: bigint('next_at', { mode: 'number' }),
+    lastAt: bigint('last_at', { mode: 'number' }),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [index('routines_owner_idx').on(t.owner, t.createdAt), index('routines_due_idx').on(t.nextAt).where(sql`${t.enabled}`), index('routines_agent_idx').on(t.agent)],
+);
+
+export const routineRuns = pgTable(
+  'routine_runs',
+  {
+    chat: text('chat').primaryKey().references(() => chats.id, { onDelete: 'cascade' }),
+    routine: text('routine').notNull().references(() => routines.id, { onDelete: 'cascade' }),
+    at: bigint('at', { mode: 'number' }).notNull(),
+    state: text('state').$type<RunState>().notNull(),
+    error: text('error'),
+  },
+  (t) => [index('routine_runs_routine_idx').on(t.routine, t.at.desc())],
+);

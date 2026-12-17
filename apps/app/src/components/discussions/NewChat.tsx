@@ -50,7 +50,7 @@ const chipStyles = StyleSheet.create({
   name: { flexShrink: 1, minWidth: 0, maxWidth: NAME_MAX },
 });
 
-function AgentChoice({ box, picked, onPick }: { box: BoxServer; picked: boolean; onPick: (id: string) => void }): ReactNode {
+export function AgentChoice({ box, picked, onPick }: { box: BoxServer; picked: boolean; onPick: (id: string) => void }): ReactNode {
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
   const lit = picked || hovered;

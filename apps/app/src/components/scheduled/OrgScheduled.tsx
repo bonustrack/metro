@@ -8,6 +8,7 @@ import { fetchSchedules, type Schedules } from '@metro-labs/client/api/schedules
 import { baseFromSegment } from '@metro-labs/client/auth/daemon';
 import { Controls, FilterMenu, SearchBox, type FilterOption } from '../admin/Table.js';
 import { TabRoot } from '../shell/TabRoot.js';
+import { RoundButton } from '../ui/RoundButton.js';
 import { TextLink } from '../TextLink.js';
 import { MEMORY_JOB } from '../tools/Routines.js';
 import { ErrorState } from '../ui/ErrorState.js';
@@ -17,6 +18,8 @@ import { RoutineCards, RoutineCardsSkeleton, RoutineTable, RoutineTableSkeleton,
 import { nextSort, type SortState } from '../../lib/admin-table.js';
 import { logError } from '../../lib/log.js';
 import { useIsNarrow } from '../../lib/media.js';
+import { KEPT_NOTE, withKept } from '../../lib/metro-routines.js';
+import { go } from '../../lib/nav.js';
 import {
   DEFAULT_SORT,
   NO_ROUTINE_FILTERS,
@@ -35,6 +38,7 @@ import {
   type StatusFilter,
 } from '../../lib/org-routines.js';
 import { queryError, useServersQuery, useServerStatuses } from '../../lib/queries.js';
+import { useRoutinesQuery } from '../../lib/routine-queries.js';
 import { SHRINK } from '../../lib/style.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { useNow } from '../../lib/use-now.js';
@@ -45,6 +49,7 @@ const STATUS_OPTIONS: FilterOption<StatusFilter>[] = [
   { label: 'All', value: 'all' },
   { label: STATUS_WORD.active, value: 'active' },
   { label: STATUS_WORD.failed, value: 'failed' },
+  { label: STATUS_WORD.paused, value: 'paused' },
   { label: STATUS_WORD.idle, value: 'idle' },
 ];
 
@@ -66,6 +71,10 @@ function errorOf(read: UseQueryResult<Schedules> | undefined): string | null {
   if (read === undefined || read.data !== undefined || read.error === null) return null;
   return queryError(read.error, 'The agent did not answer.');
 }
+
+const addRoutine = (): void => {
+  go({ kind: 'org-routine-new' });
+};
 
 function useBoxReads(boxes: BoxServer[]): { reads: BoxRead[]; retry: (agentId: string) => void } {
   const statuses = useServerStatuses(boxes.map((box) => box.host));
@@ -147,16 +156,21 @@ function RoutineList({ rows, now, sort, onSort }: RoutineSortProps & { rows: Org
 
 function NoRoutine({ notes, onRetry }: { notes: ServerNote[]; onRetry: (agentId: string) => void }): ReactNode {
   if (notes.length > 0) return <Notes notes={notes} onRetry={onRetry} />;
-  return <StateBlock icon="clock" title="No routine yet" text="Ask an agent in a chat to add one." />;
+  return <StateBlock icon="clock" title="No routine yet" text="Add one here, or ask an agent in a chat to add one." action={{ label: 'New routine', primary: true, onPress: addRoutine }} />;
 }
 
 function Routines({ boxes, listed }: { boxes: BoxServer[]; listed: boolean }): ReactNode {
   const now = useNow(TICK_MS);
-  const { reads, retry } = useBoxReads(boxes);
+  const boxReads = useBoxReads(boxes);
+  const kept = useRoutinesQuery();
+  const retry = (agentId: string): void => {
+    if (agentId === KEPT_NOTE) kept.refetch().catch(logError('routines'));
+    else boxReads.retry(agentId);
+  };
   const [chosen, setFilters] = useState<RoutineFilters>(NO_ROUTINE_FILTERS);
   const [sort, setSort] = useState<SortState<RoutineSortKey>>(DEFAULT_SORT);
   const onSort = (key: RoutineSortKey): void => { setSort(nextSort(sort, key, ROUTINE_SORT_START)); };
-  const board = routineBoard(reads, MEMORY_JOB);
+  const board = withKept(routineBoard(boxReads.reads, MEMORY_JOB), { routines: kept.data, error: kept.error === null ? null : queryError(kept.error, 'metro.box did not answer.') }, boxes);
   const revealed = useRevealed(boxes.map((box) => box.id).join(), listed && !board.pending);
   const filters: RoutineFilters = { ...chosen, agent: boxes.some((box) => box.id === chosen.agent) ? chosen.agent : null };
   const bar = <FiltersBar boxes={boxes} filters={filters} onChange={setFilters} />;
@@ -188,7 +202,7 @@ function Body(): ReactNode {
 export function OrgScheduled(): ReactNode {
   useDocumentTitle('Scheduled');
   return (
-    <TabRoot title="Scheduled">
+    <TabRoot title="Scheduled" action={<RoundButton label="New routine" icon="plus" onPress={addRoutine} />}>
       <Body />
     </TabRoot>
   );

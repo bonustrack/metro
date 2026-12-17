@@ -46,6 +46,8 @@ export type Selection =
   | { kind: 'access-approval'; id: string }
   | { kind: 'chat-home' }
   | { kind: 'org-scheduled' }
+  | { kind: 'org-routine-new' }
+  | { kind: 'org-routine'; id: string; edit?: true }
   | { kind: 'chat-new'; agent?: string }
   | { kind: 'chat'; id: string; worker?: string }
   | { kind: 'shared-chat'; id: string }

@@ -1,27 +1,37 @@
-import { cleanChatTag, hasTag, knownTag, tagKey, uniqueTags, type ChatTagKind, type ChatTagOptions, type ChatTags, type ChatTagsChange, type ChatTagsEvent, type TagMove } from '@metro-labs/core/chat-tags';
+import { CHAT_FIELD_KINDS, CHAT_PRIORITIES, chatPriorityOf, cleanChatTag, hasTag, knownTag, tagKey, uniqueTags, type ChatFieldKind, type ChatTagOptions, type ChatTags, type ChatTagsChange, type ChatTagsEvent, type TagMove } from '@metro-labs/core/chat-tags';
 
 export interface TagField {
   label: string;
   noun: string;
   empty: string;
-  list: keyof ChatTagOptions;
+  list: keyof ChatTagOptions | 'priority';
 }
 
-export const TAG_FIELDS: Record<ChatTagKind, TagField> = {
+export const TAG_FIELDS: Record<ChatFieldKind, TagField> = {
   project: { label: 'Project', noun: 'project', empty: 'No project yet', list: 'projects' },
   status: { label: 'Status', noun: 'status', empty: 'No status yet', list: 'statuses' },
+  priority: { label: 'Priority', noun: 'priority', empty: 'No priority yet', list: 'priority' },
   label: { label: 'Labels', noun: 'label', empty: 'No labels yet', list: 'labels' },
 };
 
-export const TAG_SECTIONS: readonly ChatTagKind[] = ['project', 'status', 'label'];
+export const TAG_SECTIONS: readonly ChatFieldKind[] = CHAT_FIELD_KINDS;
 
-export const pickedOf = (tags: ChatTags, kind: ChatTagKind): string[] => {
+export function tagNames(options: ChatTagOptions, kind: ChatFieldKind): readonly string[] {
+  const list = TAG_FIELDS[kind].list;
+  return list === 'priority' ? CHAT_PRIORITIES : options[list];
+}
+
+export const pickedOf = (tags: ChatTags, kind: ChatFieldKind): string[] => {
   if (kind === 'label') return tags.labels;
   const value = tags[kind];
   return value === null ? [] : [value];
 };
 
-export const tagChange = (kind: ChatTagKind, picked: readonly string[]): ChatTagsChange => (kind === 'label' ? { labels: [...picked] } : { [kind]: picked[0] ?? null });
+export function tagChange(kind: ChatFieldKind, picked: readonly string[]): ChatTagsChange {
+  if (kind === 'label') return { labels: [...picked] };
+  if (kind === 'priority') return { priority: chatPriorityOf(picked[0]) };
+  return { [kind]: picked[0] ?? null };
+}
 
 export const toggledTag = (picked: readonly string[], name: string): string[] => (hasTag(picked, name) ? picked.filter((one) => tagKey(one) !== tagKey(name)) : [...picked, name]);
 
@@ -57,6 +67,7 @@ const labelWords = (verb: string, names: readonly string[]): string[] => (names.
 export const tagsClauses = (event: ChatTagsEvent): string[] => [
   ...moveWords('project', event.project),
   ...moveWords('status', event.status),
+  ...moveWords('priority', event.priority),
   ...labelWords('added', event.labels?.added ?? []),
   ...labelWords('removed', event.labels?.removed ?? []),
 ];

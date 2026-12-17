@@ -77,7 +77,7 @@ function useListed({ id, worker, servers }: OpeningProps): Listed | null {
 
 function OpeningTop({ listed, sideOpen, onSide }: { listed: Listed | null; sideOpen: boolean; onSide: () => void }): ReactNode {
   if (listed === null) return <BareTop />;
-  return <TopBar chat={listed.chat} agent={listed.agent} worker={false} sideOpen={sideOpen} onSide={onSide} />;
+  return <TopBar chat={listed.chat} worker={false} sideOpen={sideOpen} onSide={onSide} />;
 }
 
 export function ChatOpening(props: OpeningProps): ReactNode {

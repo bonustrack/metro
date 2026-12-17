@@ -9,6 +9,7 @@ import { connectionJoin, externalIdJoin, placedColumns, placementOf } from './aw
 import { leaveOrganization } from '@metro-labs/connectors/db/agent-keys';
 import { ensureOwnCollection } from '@metro-labs/connectors/db/memory-stores';
 import { dropAgentChats } from './chats.js';
+import { dropAgentRoutines } from './routines.js';
 import { carryAgentSessions } from './agent-sessions.js';
 import { dropAgentSkills } from './skills.js';
 import type { AwsAccount } from '../aws/access.js';
@@ -336,6 +337,7 @@ export async function moveAgentRows(tx: Database, id: string, from: string, to: 
     await leaveOrganization(tx, id);
     await carryAgentSessions(tx, id, to);
     await dropAgentChats(tx, id);
+    await dropAgentRoutines(tx, id);
     await dropAgentSkills(tx, id);
     await carryHistory(tx, id, from, to);
     await carry(tx, id, from, to);

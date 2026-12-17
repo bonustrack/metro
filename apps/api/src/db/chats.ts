@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sq
 import { CHAT_QUEUE_MAX } from '@metro-labs/core/chat';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import type { Database } from './client.js';
-import { agents, chatMembers, chatMessages, chatPins, chatReads, chatRoles, chats, memberships, roleMembers, users, type ChatRole } from './schema.js';
+import { agents, chatMembers, chatMessages, chatPins, chatReads, chatRoles, chats, memberships, roleMembers, routineRuns, users, type ChatRole } from './schema.js';
 
 export const CHATS_LISTED_MAX = 200;
 const CHAT_MESSAGES_MAX = 500;
@@ -86,12 +86,14 @@ const pinnedBy = (user: string) =>
 const pinPlace = (user: string) =>
   sql`(select ${chatPins.position} from ${chatPins} where ${chatPins.chat} = ${chats.id} and ${chatPins.userId} = ${user}) asc nulls last`;
 
+const notARun = sql`not exists (select 1 from ${routineRuns} where ${routineRuns.chat} = ${chats.id})`;
+
 export async function visibleChats(db: Database, owner: string, user: string): Promise<ChatRow[]> {
   return db
     .select(chatColumns)
     .from(chats)
     .innerJoin(agents, and(eq(agents.id, chats.agent), eq(agents.owner, chats.owner)))
-    .where(and(eq(chats.owner, owner), or(eq(chats.createdBy, user), eq(chats.shared, 'organization'), memberOf(user), viaRole(user))))
+    .where(and(eq(chats.owner, owner), notARun, or(eq(chats.createdBy, user), eq(chats.shared, 'organization'), memberOf(user), viaRole(user))))
     .orderBy(desc(pinnedBy(user)), pinPlace(user), desc(chats.updatedAt), asc(chats.id))
     .limit(CHATS_LISTED_MAX);
 }
@@ -202,7 +204,7 @@ export async function messagesOf(db: Database, chat: string): Promise<MessageRow
 }
 
 export async function chatsStartedBy(db: Database, owner: string, user: string): Promise<number> {
-  const rows = await db.select({ count: sql<number>`count(*)::int` }).from(chats).where(and(eq(chats.owner, owner), eq(chats.createdBy, user)));
+  const rows = await db.select({ count: sql<number>`count(*)::int` }).from(chats).where(and(eq(chats.owner, owner), eq(chats.createdBy, user), notARun));
   return rows[0]?.count ?? 0;
 }
 

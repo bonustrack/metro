@@ -11,7 +11,7 @@ function proc(): { chat: string; sent: Record<string, unknown>[]; send: (value: 
   return { chat: 'chat0000001', sent, send: (value) => { sent.push(value); } };
 }
 
-const ANSWER = { tags: { project: 'Metro', status: null, labels: ['bug'] }, options: { projects: ['Metro'], statuses: [], labels: ['bug'] }, changed: true, extra: 'dropped' };
+const ANSWER = { tags: { project: 'Metro', status: null, priority: null, labels: ['bug'] }, options: { projects: ['Metro'], statuses: [], labels: ['bug'] }, changed: true, extra: 'dropped' };
 
 describe('a tags line from the chat session', () => {
   test('asks metro.box for that chat with a clean change and sends the answer back with the same id', async () => {

@@ -6,6 +6,7 @@ import { markdownStyles } from '@stage-labs/kit/markdown-styles';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { imageLink } from '../lib/chat-words.js';
 import { outLinkProps, pageLinkProps } from '../lib/link-props.js';
+import { linkingMarkdown } from '../lib/markdown-links.js';
 import { MENTION_HREF } from '../lib/mention-menu.js';
 import { useMentionColor } from '../lib/theme.js';
 import { WEB } from '../lib/style.js';
@@ -21,6 +22,7 @@ interface MarkdownBlockProps {
   codeBackground?: string;
 }
 
+const PARSER = linkingMarkdown();
 const BLOCK_GAP = 8;
 const HEADINGS = ['heading1', 'heading2', 'heading3', 'heading4', 'heading5', 'heading6'] as const;
 
@@ -135,7 +137,7 @@ export const MarkdownBlock = memo(function MarkdownBlock({ text, size = FONT_SIZ
   const mentionColor = useMentionColor();
   const rules = useMemo(() => ({ ...tableRules, ...codeRules(code), ...linkRules(resolveLink, { color: mentionColor }), ...(linkImages ? imageAsLink(styles) : {}) }), [linkImages, styles, code, resolveLink, mentionColor]);
   return (
-    <RNMarkdown style={styles} rules={rules}>
+    <RNMarkdown style={styles} rules={rules} markdownit={PARSER}>
       {text}
     </RNMarkdown>
   );

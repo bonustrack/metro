@@ -4,6 +4,7 @@ import { RESERVED_SEGMENTS } from './auth/org-segment.js';
 import { noteRoutedOrganization, organizationSegment, splitOrganization } from './auth/org-route.js';
 import { agentSegment } from './auth/agent-route.js';
 import { machinePath, machineSelection, pathSegmentsOf } from './machine-route.js';
+import { routinePath, routineSelection } from './routine-route.js';
 
 const HOST = '[A-Za-z0-9][A-Za-z0-9._-]*(?::[0-9]{1,5})?';
 const ID = '[A-Za-z0-9_-]{11}';
@@ -125,7 +126,7 @@ function exactSelection(hash: string): Selection | null {
   return adminSelection(path) ?? activitySelection(path) ?? ownSelection(path) ?? chatSelection(path) ?? sectionSelection(path) ?? organizationSelection(path);
 }
 
-const sectionSelection = (path: string): Selection | null => skillSelection(path) ?? memoryStoreSelection(path) ?? machineSelection(path);
+const sectionSelection = (path: string): Selection | null => skillSelection(path) ?? memoryStoreSelection(path) ?? machineSelection(path) ?? routineSelection(path);
 
 function skillSelection(path: string): Selection | null {
   const [, id, revision] = ORG_SKILL_PATH.exec(path) ?? [];
@@ -373,7 +374,7 @@ function memoryStorePath(selection: Selection): string | null {
   return `memory/collections/${selection.id}${selection.file === null ? '' : `/notes/${selection.file}`}`;
 }
 
-const sectionItemPath = (selection: Selection): string | null => skillPath(selection) ?? memoryStorePath(selection) ?? machinePath(selection) ?? (selection.kind === 'access-approval' ? `access/approvals/${selection.id}` : null);
+const sectionItemPath = (selection: Selection): string | null => skillPath(selection) ?? memoryStorePath(selection) ?? machinePath(selection) ?? routinePath(selection) ?? (selection.kind === 'access-approval' ? `access/approvals/${selection.id}` : null);
 
 function orgItemPath(selection: Selection): string | null {
   if (selection.kind === 'activity') return selection.agent === undefined ? 'activity' : `activity/${selection.agent}`;

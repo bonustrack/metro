@@ -100,6 +100,14 @@ describe('the signing keys of api.metro.box', () => {
     expect(Object.keys(claimsOf(bare)).sort()).toEqual(['exp', 'iat', 'iss', 'sid', 'sub']);
   });
 
+  test('a token made for a routine run says so, and api.metro.box itself refuses it', async () => {
+    const now = Date.now();
+    const run = mintAccessToken(authKeys, { sub: USER, sid: 'routine_abc', org_id: TEST_OWNER, role: 'member', use: 'run' }, now);
+    expect(claimsOf(run)).toMatchObject({ sub: USER, sid: 'routine_abc', org_id: TEST_OWNER, role: 'member', use: 'run' });
+    expect(await verifyToken(run, authKeys, now)).toBeNull();
+    expect(await verifyToken(run, authKeys, now, true)).toMatchObject({ userId: USER, organization: TEST_OWNER, role: 'member' });
+  });
+
   test('minting refuses without a signer and refuses claims outside the contract', () => {
     expect(() => mintAccessToken(readSigningKeys({}), { sub: USER, sid: 's' })).toThrow('METRO_AUTH_SIGNING_KEY');
     expect(() => mintAccessToken(authKeys, { sub: 'user_01ABC', sid: 's' })).toThrow('user id');

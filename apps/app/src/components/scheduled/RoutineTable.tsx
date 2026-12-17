@@ -15,7 +15,7 @@ import { SHRINK } from '../../lib/style.js';
 const COLUMNS: RoutineColumn[] = ['routine', 'agent', 'last', 'next', 'status'];
 const FLEX: Record<RoutineColumn, number> = { routine: 2.4, agent: 1.5, last: 1.2, next: 1.2, status: 1.2 };
 const LABEL: Record<RoutineColumn, string> = { routine: 'Routine', agent: 'Agent', last: 'Last run', next: 'Next run', status: 'Status' };
-const STATUS_DOT: Record<RoutineStatus, DotColor> = { failed: 'danger', active: 'success', idle: 'grey' };
+const STATUS_DOT: Record<RoutineStatus, DotColor> = { failed: 'danger', active: 'success', paused: 'grey', idle: 'grey' };
 const PENDING_ROWS = [
   { title: 132, schedule: 118, agent: 44, last: 52, next: 44, status: 40 },
   { title: 96, schedule: 140, agent: 60, last: 60, next: 52, status: 40 },

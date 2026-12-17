@@ -6,9 +6,9 @@ import { matchesQuery, sortRows, timeOf as stampOf, type SortDir, type SortState
 import { routineTitle, scheduleWords } from './routine-words.js';
 import { timeOf } from './when-words.js';
 
-export type RoutineStatus = 'failed' | 'active' | 'idle';
+export type RoutineStatus = 'failed' | 'active' | 'paused' | 'idle';
 
-export const STATUS_WORD: Record<RoutineStatus, string> = { failed: 'Failed', active: 'Active', idle: 'Not scheduled' };
+export const STATUS_WORD: Record<RoutineStatus, string> = { failed: 'Failed', active: 'Active', paused: 'Paused', idle: 'Not scheduled' };
 
 const NO_TIME = '—';
 
@@ -41,7 +41,7 @@ export interface ServerNote {
   text: string;
 }
 
-interface RoutineBoard {
+export interface RoutineBoard {
   pending: boolean;
   rows: OrgRoutine[];
   notes: ServerNote[];
@@ -101,10 +101,12 @@ export function summaryParts(rows: readonly OrgRoutine[]): SummaryPart[] {
   const count = (status: RoutineStatus): number => rows.filter((row) => row.status === status).length;
   const failed = count('failed');
   const idle = count('idle');
+  const paused = count('paused');
   return [
     { text: `${String(rows.length)} ${rows.length === 1 ? 'routine' : 'routines'}`, danger: false },
     { text: `${String(count('active'))} active`, danger: false },
     ...(failed === 0 ? [] : [{ text: `${String(failed)} failed`, danger: true }]),
+    ...(paused === 0 ? [] : [{ text: `${String(paused)} paused`, danger: false }]),
     ...(idle === 0 ? [] : [{ text: `${String(idle)} not scheduled`, danger: false }]),
   ];
 }
@@ -138,7 +140,7 @@ export const ROUTINE_SORT_START: Record<RoutineSortKey, SortDir> = { default: 'a
 
 export const DEFAULT_SORT: SortState<RoutineSortKey> = { key: 'default', dir: 'asc' };
 
-const URGENCY: Record<RoutineStatus, number> = { failed: 2, active: 1, idle: 0 };
+const URGENCY: Record<RoutineStatus, number> = { failed: 3, active: 2, paused: 1, idle: 0 };
 
 const SORT_VALUE: Record<RoutineColumn, (row: OrgRoutine) => SortValue> = {
   routine: (row) => row.title,

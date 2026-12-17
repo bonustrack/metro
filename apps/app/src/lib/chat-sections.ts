@@ -2,15 +2,15 @@ import { useSyncExternalStore } from 'react';
 import { readItem, writeItem } from '@metro-labs/client/platform';
 import type { GroupSectionKey } from './chat-groups.js';
 
-type FixedSection = 'pinned' | 'recent' | 'members' | 'workers' | 'usage' | 'projects' | 'statuses' | 'labels';
+type FixedSection = 'pinned' | 'recent' | 'members' | 'workers' | 'usage' | 'projects' | 'statuses' | 'priority' | 'labels';
 
 export type ChatSection = FixedSection | GroupSectionKey;
 
 const KEY = 'metro.chats.collapsed';
-const SECTIONS: readonly FixedSection[] = ['pinned', 'recent', 'members', 'workers', 'usage', 'projects', 'statuses', 'labels'];
+const SECTIONS: readonly FixedSection[] = ['pinned', 'recent', 'members', 'workers', 'usage', 'projects', 'statuses', 'priority', 'labels'];
 const GROUPS_MAX = 200;
 
-const isGroup = (key: string): key is GroupSectionKey => /^group:(?:project|status|label):[^,]{0,300}$/.test(key);
+const isGroup = (key: string): key is GroupSectionKey => /^group:(?:project|status|priority|label):[^,]{0,300}$/.test(key);
 
 const listeners = new Set<() => void>();
 let collapsed: ReadonlySet<ChatSection> | null = null;

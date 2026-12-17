@@ -7,19 +7,19 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { Chat } from '@metro-labs/client/api/chats';
-import { CHAT_LABELS_MAX, hasTag, tagKey, type ChatTagKind } from '@metro-labs/core/chat-tags';
+import { CHAT_LABELS_MAX, CHAT_PRIORITIES, hasTag, tagKey, type ChatFieldKind, type ChatTagKind } from '@metro-labs/core/chat-tags';
 import type { MenuSide } from '../Dropdown.js';
 import { Icon, type IconName } from '../Icon.js';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { SideSection } from './ChatSideSection.js';
-import { EditPen, PickerFrame, PickLoading, PickNote, PickRow, RowText } from './PickerParts.js';
+import { EditPen, PickerFrame, PickerList, PickLoading, PickNote, PickRow, RowText } from './PickerParts.js';
 import { changeChatTags, useTagOptionsQuery } from '../../lib/chat-queries.js';
-import { pickedOf, sameTags, TAG_FIELDS, TAG_SECTIONS, tagChange, tagSearch, toggledTag, type TagSearch } from '../../lib/chat-tags.js';
+import { pickedOf, sameTags, TAG_FIELDS, TAG_SECTIONS, tagChange, tagNames, tagSearch, toggledTag, type TagSearch } from '../../lib/chat-tags.js';
 import { logError } from '../../lib/log.js';
 import { queryError } from '../../lib/queries.js';
 
-export const TAG_ICONS: Record<ChatTagKind, IconName> = { project: 'folder', status: 'circleDashed', label: 'tag' };
-const PENDING: Record<ChatTagKind, number> = { project: 96, status: 64, label: 120 };
+export const TAG_ICONS: Record<ChatFieldKind, IconName> = { project: 'folder', status: 'circleDashed', priority: 'flag', label: 'tag' };
+const PENDING: Record<ChatFieldKind, number> = { project: 96, status: 64, priority: 64, label: 120 };
 const CREATE_ICON = 14;
 
 const styles = StyleSheet.create({
@@ -89,7 +89,7 @@ function TagMenu({ kind, draft, side, room, width, onPick }: TagMenuProps): Reac
   const [query, setQuery] = useState('');
   const [lead] = useState(() => (kind === 'label' ? [...draft] : []));
   const [capped, setCapped] = useState(false);
-  const found = tagSearch(query, [...lead, ...(options.data?.[field.list] ?? [])], draft);
+  const found = tagSearch(query, [...lead, ...(options.data === undefined ? [] : tagNames(options.data, kind))], draft);
   const unread = options.data === undefined;
   const pick = (name: string): void => {
     const full = kind === 'label' && !hasTag(draft, name) && draft.length >= CHAT_LABELS_MAX;
@@ -110,7 +110,19 @@ function TagMenu({ kind, draft, side, room, width, onPick }: TagMenuProps): Reac
   );
 }
 
-function Values({ kind, picked }: { kind: ChatTagKind; picked: readonly string[] }): ReactNode {
+function PriorityMenu({ draft, side, room, width, onPick }: Omit<TagMenuProps, 'kind'>): ReactNode {
+  return (
+    <PickerList side={side} room={room} width={width}>
+      {CHAT_PRIORITIES.map((name) => (
+        <PickRow key={name} label={name} checked={hasTag(draft, name)} role="radio" onPress={() => { onPick(name); }}>
+          <RowText text={name} />
+        </PickRow>
+      ))}
+    </PickerList>
+  );
+}
+
+function Values({ kind, picked }: { kind: ChatFieldKind; picked: readonly string[] }): ReactNode {
   if (picked.length === 0) return <Text size="sm" color="secondary">{TAG_FIELDS[kind].empty}</Text>;
   if (kind !== 'label') return <Text size="sm" numberOfLines={1}>{picked[0]}</Text>;
   return (
@@ -127,7 +139,7 @@ interface Edit {
   closed: () => void;
 }
 
-function useTagEdit(chat: Chat, kind: ChatTagKind): Edit {
+function useTagEdit(chat: Chat, kind: ChatFieldKind): Edit {
   const client = useQueryClient();
   const picked = pickedOf(chat.tags, kind);
   const draft = useRef<string[] | null>(null);
@@ -165,12 +177,15 @@ function useTagEdit(chat: Chat, kind: ChatTagKind): Edit {
   };
 }
 
-function TagSection({ chat, kind }: { chat: Chat; kind: ChatTagKind }): ReactNode {
+function TagSection({ chat, kind }: { chat: Chat; kind: ChatFieldKind }): ReactNode {
   const field = TAG_FIELDS[kind];
   const edit = useTagEdit(chat, kind);
   const [width, setWidth] = useState(0);
   useTagOptionsQuery();
-  const menu = (close: () => void, room: number, side: MenuSide): ReactNode => <TagMenu kind={kind} draft={edit.shown} side={side} room={room} width={width} onPick={(name) => { edit.pick(name, close); }} />;
+  const menu = (close: () => void, room: number, side: MenuSide): ReactNode => {
+    const pick = (name: string): void => { edit.pick(name, close); };
+    return kind === 'priority' ? <PriorityMenu draft={edit.shown} side={side} room={room} width={width} onPick={pick} /> : <TagMenu kind={kind} draft={edit.shown} side={side} room={room} width={width} onPick={pick} />;
+  };
   const pen = (over: boolean, left: () => void): ReactNode => <EditPen label={`Edit ${field.noun}`} over={over} menu={menu} onClose={() => { left(); edit.closed(); }} />;
   return (
     <View onLayout={(event) => { setWidth(event.nativeEvent.layout.width); }}>

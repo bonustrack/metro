@@ -102,27 +102,27 @@ afterAll(async () => {
 describe('the project, the status and the labels of a chat', () => {
   test('a new chat has none, and a save keeps what it names and leaves the rest', async () => {
     const chat = await start();
-    expect(await tagsOf(chat)).toEqual({ project: null, status: null, labels: [] });
+    expect(await tagsOf(chat)).toEqual({ project: null, status: null, priority: null, labels: [] });
     expect((await tag(chat, { project: 'Website', labels: ['bug', 'urgent'] })).body).toMatchObject({ tags: { project: 'Website', status: null, labels: ['bug', 'urgent'] }, changed: true });
-    expect((await tag(chat, { status: '  On   hold ' })).body.tags).toEqual({ project: 'Website', status: 'On hold', labels: ['bug', 'urgent'] });
-    expect((await tag(chat, { project: null, labels: ['urgent', 'design'] })).body.tags).toEqual({ project: null, status: 'On hold', labels: ['urgent', 'design'] });
-    expect(await tagsOf(chat)).toEqual({ project: null, status: 'On hold', labels: ['urgent', 'design'] });
+    expect((await tag(chat, { status: '  On   hold ' })).body.tags).toEqual({ project: 'Website', status: 'On hold', priority: null, labels: ['bug', 'urgent'] });
+    expect((await tag(chat, { project: null, labels: ['urgent', 'design'] })).body.tags).toEqual({ project: null, status: 'On hold', priority: null, labels: ['urgent', 'design'] });
+    expect(await tagsOf(chat)).toEqual({ project: null, status: 'On hold', priority: null, labels: ['urgent', 'design'] });
     const listed = (await api('GET', '/api/chats')).body.chats as { id: string; tags: unknown }[];
-    expect(listed.find((one) => one.id === chat)?.tags).toEqual({ project: null, status: 'On hold', labels: ['urgent', 'design'] });
+    expect(listed.find((one) => one.id === chat)?.tags).toEqual({ project: null, status: 'On hold', priority: null, labels: ['urgent', 'design'] });
   });
 
   test('a chat can start in a project: a known name keeps its spelling, a new one joins the list, and no line is left', async () => {
     const first = await api('POST', '/api/chats', { agent: AGENT, text: 'Hello', project: ' Website ' });
     expect(first.status).toBe(200);
-    expect((first.body.chat as { tags: unknown }).tags).toEqual({ project: 'Website', status: null, labels: [] });
+    expect((first.body.chat as { tags: unknown }).tags).toEqual({ project: 'Website', status: null, priority: null, labels: [] });
     const chat = (first.body.chat as { id: string }).id;
-    expect(await tagsOf(chat)).toEqual({ project: 'Website', status: null, labels: [] });
+    expect(await tagsOf(chat)).toEqual({ project: 'Website', status: null, priority: null, labels: [] });
     expect(await lines(chat)).toEqual([]);
     const second = await api('POST', '/api/chats', { agent: AGENT, text: 'Hello', project: 'WEBSITE' }, BOB);
-    expect((second.body.chat as { tags: unknown }).tags).toEqual({ project: 'Website', status: null, labels: [] });
+    expect((second.body.chat as { tags: unknown }).tags).toEqual({ project: 'Website', status: null, priority: null, labels: [] });
     expect((await api('GET', '/api/chat-tags')).body).toMatchObject({ projects: ['Website'] });
     const none = await api('POST', '/api/chats', { agent: AGENT, text: 'Hello', project: null });
-    expect((none.body.chat as { tags: unknown }).tags).toEqual({ project: null, status: null, labels: [] });
+    expect((none.body.chat as { tags: unknown }).tags).toEqual({ project: null, status: null, priority: null, labels: [] });
     for (const project of [7, ['Website'], { name: 'Website' }]) expect((await api('POST', '/api/chats', { agent: AGENT, text: 'Hello', project })).status).toBe(400);
     expect(((await api('GET', '/api/chats')).body.chats as unknown[]).length).toBe(2);
   });
@@ -145,7 +145,7 @@ describe('the project, the status and the labels of a chat', () => {
     const chat = await start();
     expect(DEFAULT_CHAT_STATUSES).toEqual(['🎯 To-do', '🚧 In progress', '🔍 In review', '✅ Done']);
     expect((await tag(chat, { status: 'done', labels: ['Bug'] })).body).toMatchObject({ tags: { status: '✅ Done', labels: ['Bug'] }, options: { statuses: [...DEFAULT_CHAT_STATUSES] } });
-    expect((await tag(chat, { status: '🚧 in progress', labels: ['🐛 Bug'] })).body.tags).toEqual({ project: null, status: '🚧 In progress', labels: ['🐛 Bug'] });
+    expect((await tag(chat, { status: '🚧 in progress', labels: ['🐛 Bug'] })).body.tags).toEqual({ project: null, status: '🚧 In progress', priority: null, labels: ['🐛 Bug'] });
     const last = (await tag(chat, { labels: ['bug', 'Bug'] })).body as { tags: { labels: string[] }; options: { statuses: string[]; labels: string[] } };
     expect(last.tags.labels).toEqual(['Bug']);
     expect(last.options.statuses).toEqual([...DEFAULT_CHAT_STATUSES]);
@@ -174,6 +174,36 @@ describe('the project, the status and the labels of a chat', () => {
     ]);
   });
 
+  test('the priority is one of four fixed words, whatever the case, and a change leaves a line', async () => {
+    const chat = await start();
+    expect((await tag(chat, { priority: 'High' })).body).toMatchObject({ tags: { project: null, status: null, priority: 'High', labels: [] }, changed: true });
+    expect((await tag(chat, { priority: ' urgent ' })).body.tags).toMatchObject({ priority: 'Urgent' });
+    expect((await tag(chat, { priority: 'URGENT' })).body).toMatchObject({ tags: { priority: 'Urgent' }, changed: false });
+    expect((await tag(chat, { status: 'Done' })).body.tags).toMatchObject({ status: '✅ Done', priority: 'Urgent' });
+    const listed = (await api('GET', '/api/chats')).body.chats as { id: string; tags: unknown }[];
+    expect(listed.find((one) => one.id === chat)?.tags).toEqual({ project: null, status: '✅ Done', priority: 'Urgent', labels: [] });
+    expect((await tag(chat, { priority: null })).body.tags).toMatchObject({ status: '✅ Done', priority: null });
+    for (const bad of [{ priority: 'Critical' }, { priority: '' }, { priority: 1 }, { priority: ['High'] }]) expect((await tag(chat, bad)).status).toBe(400);
+    expect(await tagsOf(chat)).toEqual({ project: null, status: '✅ Done', priority: null, labels: [] });
+    expect((await lines(chat)).map((line) => line.event)).toEqual([
+      { kind: 'tags', priority: { from: null, to: 'High' } },
+      { kind: 'tags', priority: { from: 'High', to: 'Urgent' } },
+      { kind: 'tags', status: { from: null, to: '✅ Done' } },
+      { kind: 'tags', priority: { from: 'Urgent', to: null } },
+    ]);
+    expect((await api('GET', '/api/chat-tags')).body).toEqual({ projects: [], statuses: [...DEFAULT_CHAT_STATUSES], labels: [] });
+    await expect(held.client.exec(`UPDATE chats SET priority = 'Critical' WHERE id = '${chat}'`)).rejects.toThrow();
+  });
+
+  test('a chat with only a priority is read with it, and the agent of the chat can set it', async () => {
+    const chat = await start();
+    await tag(chat, { priority: 'Low' });
+    expect(await tagsOf(chat)).toEqual({ project: null, status: null, priority: 'Low', labels: [] });
+    expect((await asAgent(ours, { chat, priority: 'medium' })).body).toMatchObject({ tags: { priority: 'Medium' }, changed: true });
+    expect((await asAgent(ours, { chat, priority: 'Soon' })).status).toBe(400);
+    expect(await tagsOf(chat)).toMatchObject({ priority: 'Medium' });
+  });
+
   test('refuses what is not a name, too many labels, and a name past the limit of the organization', async () => {
     const chat = await start();
     for (const bad of [{ project: 7 }, { status: ['Done'] }, { labels: 'bug' }, { labels: ['ok', ''] }, { labels: Array.from({ length: CHAT_LABELS_MAX + 1 }, (_, at) => `label ${String(at)}`) }, 'Done']) {
@@ -191,19 +221,21 @@ describe('the project, the status and the labels of a chat', () => {
     await tag(chat, { project: 'Website', labels: ['bug'] });
     await tag(other, { project: 'Website', labels: ['bug'] });
     expect((await api('DELETE', `/api/chats/${chat}`)).status).toBe(200);
-    expect(await tagsOf(other)).toEqual({ project: 'Website', status: null, labels: ['bug'] });
+    expect(await tagsOf(other)).toEqual({ project: 'Website', status: null, priority: null, labels: ['bug'] });
     expect((await api('GET', '/api/chat-tags')).body).toMatchObject({ projects: ['Website'], labels: ['bug'] });
   });
 });
 
 describe('how a person groups their chat list', () => {
-  test('it is kept per person and per organization, and only the three fields or nothing are accepted', async () => {
+  test('it is kept per person and per organization, and only the four fields or nothing are accepted', async () => {
     expect((await api('GET', '/api/chats/view')).body).toEqual({ view: { groupBy: null } });
     expect((await api('PUT', '/api/chats/view', { groupBy: 'status' })).body).toEqual({ view: { groupBy: 'status' } });
     expect((await api('GET', '/api/chats/view')).body).toEqual({ view: { groupBy: 'status' } });
     expect((await api('GET', '/api/chats/view', undefined, BOB)).body).toEqual({ view: { groupBy: null } });
     expect((await api('GET', '/api/chats/view', undefined, DAVE, TEST_STRANGER)).body).toEqual({ view: { groupBy: null } });
     expect((await api('PUT', '/api/chats/view', { groupBy: 'label' })).body).toEqual({ view: { groupBy: 'label' } });
+    expect((await api('PUT', '/api/chats/view', { groupBy: 'priority' })).body).toEqual({ view: { groupBy: 'priority' } });
+    expect((await api('GET', '/api/chats/view')).body).toEqual({ view: { groupBy: 'priority' } });
     expect((await api('PUT', '/api/chats/view', { groupBy: null })).body).toEqual({ view: { groupBy: null } });
     for (const bad of [{ groupBy: 'agent' }, { groupBy: 7 }, {}, 'status', null]) expect((await api('PUT', '/api/chats/view', bad)).status).toBe(400);
     expect((await api('GET', '/api/chats/view')).body).toEqual({ view: { groupBy: null } });
@@ -214,10 +246,10 @@ describe('the agent reads and changes them', () => {
   test('a call with no field reads, a call with fields changes and leaves a line with no author', async () => {
     const chat = await start();
     await tag(chat, { status: 'Todo' });
-    expect((await asAgent(ours, { chat })).body).toEqual({ tags: { project: null, status: 'Todo', labels: [] }, options: { projects: [], statuses: [...DEFAULT_CHAT_STATUSES, 'Todo'], labels: [] }, changed: false });
+    expect((await asAgent(ours, { chat })).body).toEqual({ tags: { project: null, status: 'Todo', priority: null, labels: [] }, options: { projects: [], statuses: [...DEFAULT_CHAT_STATUSES, 'Todo'], labels: [] }, changed: false });
     expect((await asAgent(ours, { chat, status: 'Done', labels: ['bug'] })).body).toMatchObject({ tags: { status: '✅ Done', labels: ['bug'] }, options: { statuses: [...DEFAULT_CHAT_STATUSES, 'Todo'], labels: ['bug'] }, changed: true });
     expect((await lines(chat)).at(-1)).toMatchObject({ author: null, event: { kind: 'tags', status: { from: 'Todo', to: '✅ Done' } } });
-    expect(await tagsOf(chat)).toEqual({ project: null, status: '✅ Done', labels: ['bug'] });
+    expect(await tagsOf(chat)).toEqual({ project: null, status: '✅ Done', priority: null, labels: ['bug'] });
   });
 
   test('only the chat’s own agent, and a bad field is refused', async () => {
@@ -226,7 +258,7 @@ describe('the agent reads and changes them', () => {
     expect((await asAgent(ours, { chat: 'nochat00001', status: 'Done' })).status).toBe(404);
     expect((await asAgent(ours, { chat, labels: 'bug' })).status).toBe(400);
     expect((await asAgent(ours, { status: 'Done' })).status).toBe(400);
-    expect(await tagsOf(chat)).toEqual({ project: null, status: null, labels: [] });
+    expect(await tagsOf(chat)).toEqual({ project: null, status: null, priority: null, labels: [] });
   });
 
   test('stops after too many changes in an hour, and still reads', async () => {

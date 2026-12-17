@@ -8,11 +8,10 @@ import { NotFoundError } from '@metro-labs/client/api/client';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { location } from '@metro-labs/client/platform';
 import { routeHash } from '@metro-labs/client/route';
-import { AgentAvatar } from '../AgentAvatar.js';
 import { BootLoading } from '../BootLoading.js';
 import { side } from '../ui/edges.js';
 import { ErrorState } from '../ui/ErrorState.js';
-import { AVATAR_SIZE, CHAT_BAR_PAD, PHONE_PAD } from '../ui/sizes.js';
+import { CHAT_BAR_PAD, PHONE_PAD } from '../ui/sizes.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { ChatFeed } from './ChatFeed.js';
 import { threadRows, type AgentFace } from './ChatMessages.js';
@@ -33,12 +32,11 @@ const sameKey = (id: string): string => id;
 
 const faceOf = (page: SharedChat): AgentFace => ({ name: page.sharedAgent.name ?? 'Agent', seed: page.sharedAgent.id, avatar: page.sharedAgent.avatar });
 
-function Top({ page, agent }: { page: SharedChat; agent: AgentFace }): ReactNode {
+function Top({ page }: { page: SharedChat }): ReactNode {
   const palette = useKitPalette();
   return (
     <Column background={palette.bg} border={{ bottom: side(palette.border) }} style={TOP_BAR}>
       <Row align="center" gap={10} padding={{ x: GUTTER, y: CHAT_BAR_PAD }}>
-        <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />
         <Text size="xl" numberOfLines={1} style={SHRINK}>{page.chat.title === '' ? 'Chat' : page.chat.title}</Text>
         <Column weight={1} />
         {page.organization === null ? null : <Text size="sm" color="secondary" numberOfLines={1} style={SHRINK}>{`Shared by ${page.organization}`}</Text>}
@@ -50,7 +48,7 @@ function Top({ page, agent }: { page: SharedChat; agent: AgentFace }): ReactNode
 function Opened({ page }: { page: SharedChat }): ReactNode {
   const agent = useMemo(() => faceOf(page), [page]);
   const { host } = page.sharedAgent;
-  if (page.viewer === 'guest' && page.chat.access === 'write' && host !== null) return <SharedConversation page={page} host={host} agent={agent} top={<Top page={page} agent={agent} />} place={NO_PLACE} />;
+  if (page.viewer === 'guest' && page.chat.access === 'write' && host !== null) return <SharedConversation page={page} host={host} agent={agent} top={<Top page={page} />} place={NO_PLACE} />;
   return <Reading page={page} agent={agent} />;
 }
 
@@ -61,7 +59,7 @@ function Reading({ page, agent }: { page: SharedChat; agent: AgentFace }): React
   return (
     <ChatBoxContext.Provider value={OUTSIDE}>
       <Column weight={1} style={FILL}>
-        <Top page={page} agent={agent} />
+        <Top page={page} />
         <Column weight={1} minWidth={0} style={BELOW_BAR}>
           <ChatFeed key={page.chat.id} rows={rows} place={NO_PLACE} />
           <Column background={palette.bg} border={{ top: side(palette.border) }} padding={{ x: GUTTER, y: 12 }} align="center" style={NOTE_BAR}>

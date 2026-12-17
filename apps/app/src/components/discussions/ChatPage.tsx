@@ -221,7 +221,7 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   const [sideOpen, toggleSide] = useSideOpen(narrow, worker ?? '');
   const place = useFeedPlace(chat.id, page.place, page.messages, shown.keyOf);
   useStickToBottom(chatView(chat.id, worker), `${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}:${String(shownLength(talk.post?.parts ?? []))}`, worker === undefined ? place : null);
-  const top = <TopBar chat={chat} agent={agent} worker={worker !== undefined} sideOpen={sideOpen} onSide={toggleSide} />;
+  const top = <TopBar chat={chat} worker={worker !== undefined} sideOpen={sideOpen} onSide={toggleSide} />;
   const main = worker === undefined ? null : <WorkerBody chat={chat.id} live={watched ? reply.live : null} agent={agent} />;
   const rows = worker === undefined ? feedRows(page, talk, agent, answers) : null;
   const dock = worker === undefined ? <Dock chat={chat.id} agentId={chat.agent} agent={agent} talk={talk} gate={gateOf(chat, server, status)} people={mentions} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={workerStop(talk)} />;

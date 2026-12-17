@@ -85,6 +85,18 @@ export function PickLoading(): ReactNode {
   );
 }
 
+interface PickerListProps {
+  side: MenuSide;
+  room: number;
+  width: number;
+  children: ReactNode;
+}
+
+export function PickerList({ side, room, width, children }: PickerListProps): ReactNode {
+  const frame = side === 'sheet' ? styles.sheet : { width: Math.min(Math.max(width, MENU_MIN), MENU_MAX), maxHeight: Math.max(room - 2 * DROPDOWN_MENU.padY, 0) };
+  return <View style={frame}>{children}</View>;
+}
+
 interface PickerFrameProps {
   name: string;
   placeholder: string;
@@ -103,18 +115,16 @@ export function PickerFrame({ name, placeholder, query, onQuery, onSubmit, side,
   const input = useRef<TextInput>(null);
   const touch = useIsTouch();
   useFieldFocus(input);
-  const sheet = side === 'sheet';
-  const frame = sheet ? styles.sheet : { width: Math.min(Math.max(width, MENU_MIN), MENU_MAX), maxHeight: Math.max(room - 2 * DROPDOWN_MENU.padY, 0) };
   return (
-    <View style={frame}>
-      <TextField ref={input} appearance="filled" name={name} value={query} placeholder={placeholder} autoFocus={!touch && !sheet} onChangeText={onQuery} onSubmit={onSubmit}
+    <PickerList side={side} room={room} width={width}>
+      <TextField ref={input} appearance="filled" name={name} value={query} placeholder={placeholder} autoFocus={!touch && side !== 'sheet'} onChangeText={onQuery} onSubmit={onSubmit}
         leading={<Icon name="search" size={SEARCH_ICON} color={palette.sub} />} inputProps={SEARCH_PROPS} />
       <DropdownMenuSeparator />
       <ScrollView style={styles.list} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
         {children}
       </ScrollView>
       {footer}
-    </View>
+    </PickerList>
   );
 }
 

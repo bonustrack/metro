@@ -4,7 +4,7 @@ import { NO_TAG_OPTIONS, type ChatTagOptions, type ChatTags } from '@metro-labs/
 import { chatListSections } from '../src/lib/chat-groups.ts';
 import { parseCollapsed } from '../src/lib/chat-sections.ts';
 
-const chat = (id: string, tags: Partial<ChatTags> = {}, pinned = false): Chat => ({ id, pinned, tags: { project: null, status: null, labels: [], ...tags } }) as Chat;
+const chat = (id: string, tags: Partial<ChatTags> = {}, pinned = false): Chat => ({ id, pinned, tags: { project: null, status: null, priority: null, labels: [], ...tags } }) as Chat;
 
 const OPTIONS: ChatTagOptions = { projects: ['Metro', 'Stage'], statuses: ['To-do', 'Done'], labels: ['bug', 'ui'] };
 
@@ -25,6 +25,17 @@ describe('the sections of the chat list', () => {
       ['group:status:done', 'Done', ['a', 'd']],
       ['group:status:', 'No status', ['b']],
     ]);
+  });
+
+  test('priority groups go from Urgent to Low whatever the organization lists, with no priority last', () => {
+    const chats = [chat('a', { priority: 'Low' }), chat('b'), chat('c', { priority: 'Urgent' }), chat('d', { priority: 'Low' }), chat('e', { priority: 'High' })];
+    expect(shape(chats, 'priority')).toEqual([
+      ['group:priority:urgent', 'Urgent', ['c']],
+      ['group:priority:high', 'High', ['e']],
+      ['group:priority:low', 'Low', ['a', 'd']],
+      ['group:priority:', 'No priority', ['b']],
+    ]);
+    expect([...parseCollapsed('priority,group:priority:urgent,group:other:x')]).toEqual(['priority', 'group:priority:urgent']);
   });
 
   test('a pinned chat stays in Pinned, and a chat with two labels is in both groups', () => {

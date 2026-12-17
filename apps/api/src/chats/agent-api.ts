@@ -12,6 +12,7 @@ import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import { agentRenamesSince, appendMessage, appendPost, chatOf, messageOf, replaceReply, replyOf, setWorkersUntil, updateChat, userMessagesAmong, type ChatRow, type MessageRow } from '../db/chats.js';
 import { openTitle, sealBody, sealTitle } from './model.js';
 import { chatSessionOf, setChatSession } from '../db/agent-sessions.js';
+import { setRunState } from '../db/routines.js';
 import { sessionIdOf } from '@metro-labs/core/session-paths';
 import { chatTitleOf, noteRename } from './write.js';
 import { keysOf, type ChatsDeps } from './read.js';
@@ -79,6 +80,7 @@ async function saveReply(deps: AgentChatsDeps, identity: AgentKeyRow, body: unkn
   const sealed = sealBody(keys, chat.owner, chat.id, id, reply);
   if (kept === null) await appendMessage(db, { id, chat: chat.id, role: 'assistant', author: null, replyTo: asked.id, answeredBy: null, body: sealed, at: now }, answers);
   else await replaceReply(db, chat.id, id, sealed, answers);
+  if (asked.seq === 1) await setRunState(db, chat.id, reply.state);
   log.info({ chat: chat.id, agent: identity.agent, state: reply.state, parts: reply.parts.length, answers: answers.length }, 'chats: an agent reply was kept');
   return { id };
 }
@@ -183,7 +185,7 @@ async function saveTags(deps: AgentChatsDeps, identity: AgentKeyRow, body: unkno
   if (Object.keys(change).length === 0) return { tags: await tagsOfChat(db, chat.id), options: await tagOptions(db, chat.owner), changed: false };
   if ((await agentRenamesSince(db, chat.id, now - HOUR_MS)) >= TAG_CHANGES_PER_HOUR) throw new PostLimit(TOO_MANY_TAG_CHANGES, 'tag_limit');
   const answer = await saveChatTags(db, keysOf(deps), chat, change, null, now);
-  if (answer.changed) log.info({ chat: chat.id, agent: identity.agent }, 'chats: an agent changed the project, status or labels of a chat');
+  if (answer.changed) log.info({ chat: chat.id, agent: identity.agent }, 'chats: an agent changed the project, status, priority or labels of a chat');
   return { ...answer };
 }
 

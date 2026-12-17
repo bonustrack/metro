@@ -4,7 +4,7 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { chatViewOf, setChatView } from '../db/chat-views.js';
 import type { Caller, ChatsDeps } from './read.js';
 
-const INVALID = 'groupBy is project, status, label or null';
+const INVALID = 'groupBy is project, status, priority, label or null';
 
 export const readChatView = async (deps: ChatsDeps, caller: Caller): Promise<{ view: ChatListView }> => ({ view: await chatViewOf(deps.db(), caller.owner, caller.session.userId) });
 

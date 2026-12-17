@@ -16,6 +16,7 @@ import { AccountSwitch } from './OrgSwitch.js';
 import { hideRailTip, sideTip } from './RailTip.js';
 import { openJump } from '../../lib/jump-store.js';
 import { toggleListPane } from '../../lib/list-pane-open.js';
+import { isScheduled } from '../../lib/shell-sections.js';
 import { webOnly } from '../../lib/style.js';
 
 const LOGO_MAX = 24;
@@ -88,7 +89,7 @@ export function MiniPane({ selection, onLock }: { selection: Selection; onLock: 
           <MiniSearch />
         </NavCell>
         <NavCell>
-          <MiniLink label="Scheduled" icon="clock" to={SCHEDULED} selected={selection.kind === 'org-scheduled'} />
+          <MiniLink label="Scheduled" icon="clock" to={SCHEDULED} selected={isScheduled(selection)} />
         </NavCell>
       </Column>
       <Column height={CHAT_TOP_BAR} justify="center" align="center" border={{ top: side(palette.border) }}>

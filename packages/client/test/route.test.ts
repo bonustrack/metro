@@ -515,6 +515,23 @@ describe('the organization Scheduled page has its own address', () => {
     expect(routeSelection('#/scheduled')).toEqual({ kind: 'org-scheduled' });
     expect(routeHash({ kind: 'org-scheduled' })).toBe(`#/${TEST_ORGANIZATION}/scheduled`);
   });
+
+  test('a routine Metro keeps has its page, its edit page and the new page under Scheduled', () => {
+    storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
+    const pages: [Selection, string][] = [
+      [{ kind: 'org-routine-new' }, '#/stage-labs/scheduled/new'],
+      [{ kind: 'org-routine', id: 'rtn00000001' }, '#/stage-labs/scheduled/rtn00000001'],
+      [{ kind: 'org-routine', id: 'rtn00000001', edit: true }, '#/stage-labs/scheduled/rtn00000001/edit'],
+    ];
+    for (const [selection, hash] of pages) {
+      expect(routeHash(selection)).toBe(hash);
+      expect(routeSelection(hash)).toEqual(selection);
+    }
+    expect(routeSelection('#/stage-labs/scheduled/short')).toEqual({ kind: 'none' });
+    expect(routeSelection('#/stage-labs/scheduled/rtn00000001/other')).toEqual({ kind: 'none' });
+    expect(routeSelection('#/stage-labs/emma/scheduled/rtn00000001')).toEqual({ kind: 'scheduled-job', project: 'emma', id: 'rtn00000001' });
+    routeSelection('#/settings');
+  });
 });
 
 describe('the organization skills have their own addresses', () => {

@@ -1,12 +1,12 @@
 import type { Chat } from '@metro-labs/client/api/chats';
-import { hasTag, tagKey, uniqueTags, type ChatGroupBy, type ChatTagKind, type ChatTagOptions } from '@metro-labs/core/chat-tags';
-import { pickedOf, TAG_FIELDS } from './chat-tags.js';
+import { hasTag, tagKey, uniqueTags, type ChatFieldKind, type ChatGroupBy, type ChatTagOptions } from '@metro-labs/core/chat-tags';
+import { pickedOf, tagNames } from './chat-tags.js';
 
-export const GROUP_BY_CHOICES: readonly ChatTagKind[] = ['project', 'label', 'status'];
+export const GROUP_BY_CHOICES: readonly ChatFieldKind[] = ['project', 'label', 'status', 'priority'];
 
-export const GROUP_BY_LABELS: Record<ChatTagKind, string> = { project: 'Project', label: 'Label', status: 'Status' };
+export const GROUP_BY_LABELS: Record<ChatFieldKind, string> = { project: 'Project', label: 'Label', status: 'Status', priority: 'Priority' };
 
-const NO_GROUP_TITLES: Record<ChatTagKind, string> = { project: 'No project', label: 'No label', status: 'No status' };
+const NO_GROUP_TITLES: Record<ChatFieldKind, string> = { project: 'No project', label: 'No label', status: 'No status', priority: 'No priority' };
 
 export type GroupSectionKey = `group:${string}`;
 
@@ -16,10 +16,10 @@ export interface ChatListSection {
   chats: Chat[];
 }
 
-const groupKeyOf = (by: ChatTagKind, name: string | null): GroupSectionKey => `group:${by}:${name === null ? '' : encodeURIComponent(tagKey(name))}`;
+const groupKeyOf = (by: ChatFieldKind, name: string | null): GroupSectionKey => `group:${by}:${name === null ? '' : encodeURIComponent(tagKey(name))}`;
 
-function namesInOrder(chats: readonly Chat[], by: ChatTagKind, options: ChatTagOptions): string[] {
-  const listed = options[TAG_FIELDS[by].list];
+function namesInOrder(chats: readonly Chat[], by: ChatFieldKind, options: ChatTagOptions): string[] {
+  const listed = tagNames(options, by);
   const used = uniqueTags(chats.flatMap((chat) => pickedOf(chat.tags, by)));
   const extra = used.filter((name) => !hasTag(listed, name)).sort((a, b) => a.localeCompare(b));
   return [...listed.filter((name) => hasTag(used, name)), ...extra];

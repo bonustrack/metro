@@ -1,14 +1,15 @@
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { CHAT_LABELS_MAX, CHAT_TAG_MAX, chatTagOptionsOf, chatTagsChangeOf, chatTagsOf, type ChatTagsChange } from '@metro-labs/core/chat-tags';
+import { CHAT_LABELS_MAX, CHAT_PRIORITIES, CHAT_TAG_MAX, chatTagOptionsOf, chatTagsChangeOf, chatTagsOf, type ChatTagsChange } from '@metro-labs/core/chat-tags';
 import { isRecord } from '@metro-labs/core/is-record';
 
-const DESCRIPTION = `Read or change the project, the status and the labels of this metro.box chat. Everyone in the chat sees them in its sidebar, and a line in the chat says what you changed. Call it with no field to read them. The answer lists what the chat has now and the names the organization already uses: use one of those names when it fits, and make a new one only when none does. A name is one line of ${String(CHAT_TAG_MAX)} characters at most, and a chat has ${String(CHAT_LABELS_MAX)} labels at most.`;
+const PRIORITIES = CHAT_PRIORITIES.join(', ');
+const DESCRIPTION = `Read or change the project, the status, the priority and the labels of this metro.box chat. Everyone in the chat sees them in its sidebar, and a line in the chat says what you changed. Call it with no field to read them. The answer lists what the chat has now and the names the organization already uses: use one of those names when it fits, and make a new one only when none does. A name is one line of ${String(CHAT_TAG_MAX)} characters at most, and a chat has ${String(CHAT_LABELS_MAX)} labels at most. The priority is not a name: it is one of ${PRIORITIES}.`;
 
 const WAIT_MS = 40_000;
 const NO_ANSWER = 'metro.box did not answer in time, so nothing is known to have changed.';
-const INVALID = `project and status are a name of ${String(CHAT_TAG_MAX)} characters at most or null, and labels a list of ${String(CHAT_LABELS_MAX)} names at most.`;
+const INVALID = `project and status are a name of ${String(CHAT_TAG_MAX)} characters at most or null, priority is ${PRIORITIES} or null, and labels a list of ${String(CHAT_LABELS_MAX)} names at most.`;
 
 export interface TagsLine {
   t: 'tags';
@@ -60,6 +61,7 @@ function answerText(answer: Record<string, unknown>, changing: boolean): string 
     'This chat now has:',
     `Project: ${named(tags.project === null ? [] : [tags.project])}`,
     `Status: ${named(tags.status === null ? [] : [tags.status])}`,
+    `Priority: ${named(tags.priority === null ? [] : [tags.priority])}`,
     `Labels: ${named(tags.labels)}`,
     'Names the organization already uses:',
     `Projects: ${named(options.projects)}`,
@@ -85,6 +87,7 @@ export const chatTagsTool = (ask: AskTags) =>
     {
       project: z.string().nullable().optional().describe(`The project this chat belongs to. ${NAME}`),
       status: z.string().nullable().optional().describe(`The status of this chat, for example where the work stands. ${NAME}`),
+      priority: z.enum(CHAT_PRIORITIES).nullable().optional().describe('How urgent this chat is. null removes it.'),
       labels: z.array(z.string()).optional().describe('The full list of labels this chat should have. It replaces the labels the chat has now, so include the ones to keep; an empty list removes them all.'),
     },
     (args) => tagsAnswer(args, ask).catch(() => said(NO_ANSWER, true)),

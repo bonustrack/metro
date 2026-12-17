@@ -24,12 +24,14 @@ import { AppConnectPage } from './AppConnectPage.js';
 import { Groups } from './ui/Group.js';
 import { AppShell } from './shell/AppShell.js';
 import { TabRoot } from './shell/TabRoot.js';
-import { isAdminSelection, shellSectionOf } from '../lib/shell-sections.js';
+import { isAdminSelection, isScheduled, shellSectionOf } from '../lib/shell-sections.js';
 import { isFocusPage } from '../lib/focus-pages.js';
 import { useIsNarrow } from '../lib/media.js';
 import { OrgUsagePage } from './models/OrgUsagePage.js';
 import { usePhoneNotifications } from '../lib/phone-push.js';
 import { ChatList, type ChatNav } from './discussions/ChatList.js';
+import { EditRoutinePage, NewRoutinePage } from './scheduled/EditRoutine.js';
+import { KeptRoutinePage } from './scheduled/KeptRoutinePage.js';
 import { OrgScheduled } from './scheduled/OrgScheduled.js';
 import { ChatPage } from './discussions/ChatPage.js';
 import { NewChat } from './discussions/NewChat.js';
@@ -74,9 +76,15 @@ function modelsPage(selection: Selection, narrow: boolean): ReactNode {
 const docked = (selection: Selection, narrow: boolean): boolean =>
   selection.kind === 'chat' || selection.kind === 'chat-new' || (selection.kind === 'chat-home' && !narrow);
 
+function scheduledPage(selection: Selection): ReactNode {
+  if (selection.kind === 'org-scheduled') return <OrgScheduled />;
+  if (selection.kind === 'org-routine-new') return <NewRoutinePage />;
+  if (selection.kind !== 'org-routine') return null;
+  return selection.edit === true ? <EditRoutinePage key={selection.id} id={selection.id} /> : <KeptRoutinePage key={selection.id} id={selection.id} />;
+}
+
 function chatPage(selection: Selection): ReactNode {
   if (selection.kind === 'chat-home') return <NewChat />;
-  if (selection.kind === 'org-scheduled') return <OrgScheduled />;
   if (selection.kind === 'chat-new') return <NewChat agent={selection.agent} />;
   return selection.kind === 'chat' ? <ChatPage key={selection.id} id={selection.id} worker={selection.worker} /> : null;
 }
@@ -113,7 +121,7 @@ function organizationHome(selection: Selection, narrow: boolean): ReactNode {
 }
 
 function organizationPage({ selection, narrow }: PageProps): ReactNode {
-  return chatPage(selection) ?? skillsPage(selection) ?? memoryPage(selection) ?? connectorsPage(selection) ?? machinesPage(selection) ?? modelsPage(selection, narrow) ?? organizationHome(selection, narrow);
+  return chatPage(selection) ?? scheduledPage(selection) ?? skillsPage(selection) ?? memoryPage(selection) ?? connectorsPage(selection) ?? machinesPage(selection) ?? modelsPage(selection, narrow) ?? organizationHome(selection, narrow);
 }
 
 function SectionPage(props: PageProps): ReactNode {
@@ -126,7 +134,7 @@ function SectionPage(props: PageProps): ReactNode {
 }
 
 function chatNav(selection: Selection, narrow: boolean): ChatNav {
-  if (selection.kind === 'org-scheduled') return 'scheduled';
+  if (isScheduled(selection)) return 'scheduled';
   return selection.kind === 'chat-new' || (selection.kind === 'chat-home' && !narrow) ? 'new-chat' : null;
 }
 

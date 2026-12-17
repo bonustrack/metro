@@ -38,9 +38,13 @@ export function removeOldKeyCache(dir: string): boolean {
   }
 }
 
+const RUN_ROUTE = '/api/chat/turns';
+
+const startsTurn = (req: Parameters<typeof bearerSession>[0]): boolean => req.method === 'POST' && (req.url ?? '').split('?')[0] === RUN_ROUTE;
+
 export function bearerSessionsFor(owner: () => string | null, keys: KeySource): (req: Parameters<typeof bearerSession>[0]) => Promise<ApiSession | null> {
   return async (req) => {
-    const session = await bearerSession(req, keys);
+    const session = await bearerSession(req, keys, startsTurn(req));
     if (session === null) return null;
     const held = owner();
     if (held === null || session.organization === null || session.organization !== held)

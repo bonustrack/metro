@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNotNull, notInArray, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { CHAT_TAGS_PER_KIND_MAX, knownTag, NO_CHAT_TAGS, uniqueTags, withDefaultStatuses, type ChatTagKind, type ChatTagOptions, type ChatTags, type ChatTagsChange } from '@metro-labs/core/chat-tags';
+import { CHAT_TAGS_PER_KIND_MAX, knownTag, NO_CHAT_TAGS, uniqueTags, withDefaultStatuses, type ChatPriority, type ChatTagKind, type ChatTagOptions, type ChatTags, type ChatTagsChange } from '@metro-labs/core/chat-tags';
 import { newId } from '@metro-labs/core/ids';
 import type { Database } from './client.js';
 import { chatLabels, chatTags, chats } from './schema.js';
@@ -27,11 +27,11 @@ export async function tagsOfChats(db: Database, ids: readonly string[]): Promise
   const status = alias(chatTags, 'status_tag');
   const [singles, labels] = await Promise.all([
     db
-      .select({ chat: chats.id, project: project.name, status: status.name })
+      .select({ chat: chats.id, project: project.name, status: status.name, priority: chats.priority })
       .from(chats)
       .leftJoin(project, eq(project.id, chats.project))
       .leftJoin(status, eq(status.id, chats.status))
-      .where(and(inArray(chats.id, [...ids]), or(isNotNull(chats.project), isNotNull(chats.status)))),
+      .where(and(inArray(chats.id, [...ids]), or(isNotNull(chats.project), isNotNull(chats.status), isNotNull(chats.priority)))),
     db
       .select({ chat: chatLabels.chat, name: chatTags.name })
       .from(chatLabels)
@@ -39,7 +39,7 @@ export async function tagsOfChats(db: Database, ids: readonly string[]): Promise
       .where(inArray(chatLabels.chat, [...ids]))
       .orderBy(asc(chatLabels.addedAt), asc(chatTags.name)),
   ]);
-  for (const row of singles) found.set(row.chat, { project: row.project, status: row.status, labels: [] });
+  for (const row of singles) found.set(row.chat, { project: row.project, status: row.status, priority: row.priority, labels: [] });
   for (const row of labels) {
     const tags = found.get(row.chat) ?? { ...NO_CHAT_TAGS, labels: [] };
     tags.labels.push(row.name);
@@ -92,9 +92,10 @@ export async function setChatTags(db: Database, chat: { id: string; owner: strin
     const before = await tagsOfChat(tx, chat.id);
     const names = await tagOptions(tx, chat.owner);
     const named = (kind: ChatTagKind, name: string | null): string | null => (name === null ? null : (knownTag(names[LISTS[kind]], name) ?? name));
-    const set: { project?: string | null; status?: string | null } = {};
+    const set: { project?: string | null; status?: string | null; priority?: ChatPriority | null } = {};
     if (change.project !== undefined) set.project = await oneFor(tx, scope, 'project', named('project', change.project));
     if (change.status !== undefined) set.status = await oneFor(tx, scope, 'status', named('status', change.status));
+    if (change.priority !== undefined) set.priority = change.priority;
     if (Object.keys(set).length > 0) await tx.update(chats).set(set).where(eq(chats.id, chat.id));
     if (change.labels !== undefined) await setLabels(tx, scope, chat.id, uniqueTags(change.labels.map((label) => named('label', label) ?? label)));
     return { before, after: await tagsOfChat(tx, chat.id) };

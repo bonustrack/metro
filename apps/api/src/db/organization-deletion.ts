@@ -13,6 +13,7 @@ import {
   chats,
   chatTags,
   chatViews,
+  routines,
   connectorEvents,
   connectorSubscriptions,
   connectors,
@@ -45,7 +46,7 @@ export const REFUSED_WHILE_HELD: PgColumn = agents.owner;
 
 export const CLEARED: PgColumn = users.lastOrganization;
 
-export const CASCADED: readonly PgColumn[] = [memberships.organization, chats.owner, chatTags.owner, chatViews.owner, skillSources.owner, skills.owner, skillBlobs.owner, memoryNotes.owner, memoryImports.owner, memoryReads.owner, memoryStores.owner, roles.owner, itemGrants.owner, memberTokens.owner, agentSessions.owner, agentLedgers.owner];
+export const CASCADED: readonly PgColumn[] = [memberships.organization, chats.owner, chatTags.owner, chatViews.owner, routines.owner, skillSources.owner, skills.owner, skillBlobs.owner, memoryNotes.owner, memoryImports.owner, memoryReads.owner, memoryStores.owner, roles.owner, itemGrants.owner, memberTokens.owner, agentSessions.owner, agentLedgers.owner];
 
 export const DELETED: readonly PgColumn[] = [
   connectors.owner,

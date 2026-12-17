@@ -84,6 +84,19 @@ describe('only Metro\'s own issuer', () => {
     expect(await verifyToken(metro.mint(sessionClaims({ org_id: undefined, role: undefined })), keys)).toMatchObject({ organization: null, role: null });
   });
 
+  test('a token made for a routine run is refused unless the caller takes runs, and any other use is refused always', async () => {
+    const keys = both();
+    const run = metro.mint(sessionClaims({ use: 'run' }));
+    expect(await verifyToken(run, keys)).toBeNull();
+    expect(await verifyToken(run, keys, Date.now(), true)).toMatchObject({ userId: 'user_01ABC', organization: 'org_01BONUSTRACK' });
+    for (const use of ['other', '', null, 1, true, ['run']]) {
+      const odd = metro.mint(sessionClaims({ use }));
+      expect(await verifyToken(odd, keys)).toBeNull();
+      expect(await verifyToken(odd, keys, Date.now(), true)).toBeNull();
+    }
+    expect(await verifyToken(metro.mint(sessionClaims()), keys, Date.now(), true)).not.toBeNull();
+  });
+
   test('a token from another issuer is refused, even checked against that issuer\'s own keys, and so is a token signed by another set', async () => {
     const keys = both();
     expect(await verifyToken(foreign.mint(sessionClaims()), new JwksKeys(foreign.url))).toBeNull();

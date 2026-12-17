@@ -9,7 +9,6 @@ import type { Chat } from '@metro-labs/client/api/chats';
 import { agentSeed, serverLabel, type Server } from '@metro-labs/client/api/servers';
 import { readItem, writeItem } from '@metro-labs/client/platform';
 import { routeHash } from '@metro-labs/client/route';
-import { AgentAvatar } from '../AgentAvatar.js';
 import { Icon } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
 import { Spinner } from '../Spinner.js';
@@ -18,8 +17,7 @@ import { InBar, useBar } from '../shell/TopBar.js';
 import { side } from '../ui/edges.js';
 import { InlineRename, useRenameEdit, type RenameEdit } from '../ui/InlineRename.js';
 import { RoundButton } from '../ui/RoundButton.js';
-import { Skeleton, SkeletonBlock } from '../ui/Skeleton.js';
-import { AVATAR_SIZE, CHAT_BAR_PAD, CHAT_TOP_BAR, ICON_SIZE } from '../ui/sizes.js';
+import { CHAT_BAR_PAD, CHAT_TOP_BAR, ICON_SIZE } from '../ui/sizes.js';
 import type { AgentFace } from './ChatMessages.js';
 import { ChatMenu, useRenameChat } from './ChatMenu.js';
 import { FEED_GUTTER } from './FeedColumn.js';
@@ -63,7 +61,6 @@ export function useSideOpen(narrow: boolean, page: string): [boolean, () => void
 
 interface TopBarProps {
   chat: Chat;
-  agent: AgentFace | null;
   worker: boolean;
   sideOpen: boolean;
   onSide: () => void;
@@ -102,15 +99,6 @@ function PublicMark(): ReactNode {
   );
 }
 
-function Face({ agent }: { agent: AgentFace | null }): ReactNode {
-  if (agent !== null) return <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />;
-  return (
-    <Skeleton>
-      <SkeletonBlock width={AVATAR_SIZE.row} height={AVATAR_SIZE.row} radius={AVATAR_SIZE.row / 2} />
-    </Skeleton>
-  );
-}
-
 function WorkerHead({ chat }: { chat: string }): ReactNode {
   const at = useWorkerAt();
   const up = at.path.slice(0, -1);
@@ -125,22 +113,21 @@ function WorkerHead({ chat }: { chat: string }): ReactNode {
   );
 }
 
-function ChatHead({ chat, agent, edit }: { chat: Chat; agent: AgentFace | null; edit: RenameEdit }): ReactNode {
+function ChatHead({ chat, edit }: { chat: Chat; edit: RenameEdit }): ReactNode {
   return (
     <>
       <ChatsBack />
-      <Face agent={agent} />
       <ChatTitle chat={chat} edit={edit} />
       {chat.public ? <PublicMark /> : null}
     </>
   );
 }
 
-export function TopBar({ chat, agent, worker, sideOpen, onSide }: TopBarProps): ReactNode {
+export function TopBar({ chat, worker, sideOpen, onSide }: TopBarProps): ReactNode {
   const palette = useKitPalette();
   const edit = useRenameEdit();
   const bar = useBar();
-  const title = worker ? <WorkerHead chat={chat.id} /> : <ChatHead chat={chat} agent={agent} edit={edit} />;
+  const title = worker ? <WorkerHead chat={chat.id} /> : <ChatHead chat={chat} edit={edit} />;
   const actions = (
     <>
       <RoundButton ghost label={sideOpen ? 'Hide details' : 'Show details'} icon="sidebar" onPress={onSide} />

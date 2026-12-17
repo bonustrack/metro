@@ -127,7 +127,12 @@ function jsonPart(text: string): Record<string, unknown> | null {
 const str = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
-function sessionOf(claims: Record<string, unknown>, now: number): Session | null {
+export const RUN_TOKEN_USE = 'run';
+
+const usable = (use: unknown, runs: boolean): boolean => use === undefined || (runs && use === RUN_TOKEN_USE);
+
+function sessionOf(claims: Record<string, unknown>, now: number, runs: boolean): Session | null {
+  if (!usable(claims.use, runs)) return null;
   const exp = num(claims.exp);
   const userId = str(claims.sub);
   const sessionId = str(claims.sid);
@@ -161,12 +166,12 @@ function parseToken(token: string, now: number): Parts | null {
   return { signed: `${head}.${body}`, claims, signature: b64url(sig), kid };
 }
 
-export async function verifyToken(token: string, keys: KeySource, now = Date.now()): Promise<Session | null> {
+export async function verifyToken(token: string, keys: KeySource, now = Date.now(), runs = false): Promise<Session | null> {
   const parts = parseToken(token, now);
   if (parts === null) return null;
   const key = await keys.keyFor(parts.kid, now).catch(() => null);
   if (key === null || !verify('sha256', Buffer.from(parts.signed), key, parts.signature)) return null;
-  return sessionOf(parts.claims, now);
+  return sessionOf(parts.claims, now, runs);
 }
 
 export function bearerToken(req: IncomingMessage): string | null {
@@ -175,7 +180,7 @@ export function bearerToken(req: IncomingMessage): string | null {
   return scheme?.toLowerCase() === 'bearer' && token?.includes('.') === true ? token : null;
 }
 
-export async function bearerSession(req: IncomingMessage, keys: KeySource): Promise<Session | null> {
+export async function bearerSession(req: IncomingMessage, keys: KeySource, runs = false): Promise<Session | null> {
   const token = bearerToken(req);
-  return token === null ? null : verifyToken(token, keys);
+  return token === null ? null : verifyToken(token, keys, Date.now(), runs);
 }

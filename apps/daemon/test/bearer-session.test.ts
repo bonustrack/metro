@@ -82,6 +82,21 @@ describe('a box owned by an organization', () => {
     expect(await as({ org_id: ORG, role: 'admin', sub: 'user_01SOMEADMIN0000000000000' })).toEqual({ subject: ORG, userId: 'user_01SOMEADMIN0000000000000', sessionId: 'session_01XYZ', role: 'admin' });
   });
 
+  test('a token made for a routine run only starts a chat turn: every other route and method refuses it', async () => {
+    setLocalOwner(ORG, dir);
+    const sessions = bearerSessionsFor(() => localOwner(dir), boxSigningKeys(dir, envOf()));
+    const run = bearer({ org_id: ORG, role: 'member', use: 'run' });
+    const ask = (method: string, url: string, headers = run): Promise<unknown> => sessions({ method, url, headers } as unknown as IncomingMessage);
+    expect(await ask('POST', '/api/chat/turns')).toMatchObject({ subject: ORG, role: 'member' });
+    expect(await ask('POST', '/api/chat/turns?x=1')).toMatchObject({ subject: ORG });
+    for (const [method, url] of [['GET', '/api/chat/turns'], ['POST', '/api/chat/turns/abc/answer'], ['POST', '/api/chat/turns/'], ['GET', '/api/session'], ['POST', '/api/stop'], ['GET', '/api/agents'], ['POST', '/API/chat/turns']] as const)
+      expect(await ask(method, url)).toBeNull();
+    expect(await ask('POST', '/api/chat/turns', bearer({ org_id: ORG, role: 'member', use: 'other' }))).toBeNull();
+    expect((await get('/api/session', run)).status).toBe(401);
+    expect((await post('/api/stop', run)).status).toBe(401);
+    expect(await ask('GET', '/api/session', bearer({ org_id: ORG, role: 'member' }))).toMatchObject({ subject: ORG });
+  });
+
   test('stop needs the admin role: a member is 403, an admin goes through', async () => {
     setLocalOwner(ORG, dir);
     const refused = await post('/api/stop', bearer({ org_id: ORG, role: 'member' }));
