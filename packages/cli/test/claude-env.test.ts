@@ -99,10 +99,15 @@ describe("Claude Code's prompt for a shell -c script that runs rm", () => {
 });
 
 describe("Claude Code's auto-compact window", () => {
-  test('is 200k, so a worker on a 1M-token model compacts by then instead of growing to 400k, unless the user chose a value', () => {
-    expect(compactWindowEnv({ HOME: '/h' })).toEqual({ HOME: '/h', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200k' });
+  test('is 200,000, so a worker on a 1M-token model compacts by then instead of growing to 400k, unless the user chose a value', () => {
+    expect(compactWindowEnv({ HOME: '/h' })).toEqual({ HOME: '/h', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' });
     const chosen = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: 'auto' };
     expect(compactWindowEnv(chosen)).toBe(chosen);
+  });
+
+  test('is a plain number, since Claude Code reads it with parseInt: 200k was 200, raised to its 100k floor, so every session compacted at 67k', () => {
+    const window = compactWindowEnv({}).CLAUDE_CODE_AUTO_COMPACT_WINDOW ?? '';
+    expect(Number.parseInt(window, 10)).toBe(200_000);
   });
 });
 

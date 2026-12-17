@@ -45,6 +45,7 @@ import {
 } from './effort.js';
 import { currentAttempt, type OnCall } from './attempts.js';
 import { measured } from './measure.js';
+import { withoutMessageTtl } from './cache-ttl.js';
 import { NAMED_MODELS } from './named.js';
 import { modelsBody, notReady, routeLabel, type Connection, type ModelSetup, type Provider, type Route } from './model-config.js';
 import { refusePick, takeChatPick } from './chat-pick.js';
@@ -259,9 +260,12 @@ async function toGemini(req: IncomingMessage, res: ServerResponse, ask: Request,
 
 const TRANSLATED: Partial<Record<Provider, typeof toCodex>> = { codex: toCodex, gemini: toGemini };
 
+const SHORT_CACHE: ReadonlySet<RequestKind> = new Set(['subagent', 'compact']);
+
 function shapedFor(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, kind: RequestKind): Record<string, unknown> {
   const effort = plannedEffort(req, sent, setup.effort, kind);
-  return effort === null ? sent : withEffort(sent, effort);
+  const shaped = effort === null ? sent : withEffort(sent, effort);
+  return SHORT_CACHE.has(kind) ? withoutMessageTtl(shaped) : shaped;
 }
 
 const bytesOf = (raw: Buffer, parsed: Record<string, unknown>, sent: Record<string, unknown>): Buffer => (sent === parsed ? raw : Buffer.from(JSON.stringify(sent)));

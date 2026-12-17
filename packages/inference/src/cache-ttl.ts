@@ -22,22 +22,15 @@ function plainMessage(message: unknown): unknown {
   return content === message.content ? message : { ...message, content };
 }
 
+export function withoutMessageTtl(body: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(body.messages)) return body;
+  const listed: unknown[] = body.messages;
+  const messages = listed.map(plainMessage);
+  return messages.some((message, at) => message !== listed[at]) ? { ...body, messages } : body;
+}
+
 export function withoutCacheTtl(body: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...body };
-  let changed = false;
-  for (const key of ['tools', 'system']) {
-    const plain = plainList(body[key]);
-    if (plain === body[key]) continue;
-    out[key] = plain;
-    changed = true;
-  }
-  if (Array.isArray(body.messages)) {
-    const listed: unknown[] = body.messages;
-    const messages = listed.map(plainMessage);
-    if (messages.some((message, at) => message !== listed[at])) {
-      out.messages = messages;
-      changed = true;
-    }
-  }
-  return changed ? out : body;
+  const out = withoutMessageTtl(body);
+  const lists = ['tools', 'system'].filter((key) => plainList(body[key]) !== body[key]);
+  return lists.length === 0 ? out : { ...out, ...Object.fromEntries(lists.map((key) => [key, plainList(body[key])])) };
 }
