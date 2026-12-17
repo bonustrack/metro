@@ -273,7 +273,28 @@ again at gateway.threema.ch.
    already moved to PlanetScale Frankfurt, on its own (`docs/DATABASE-FRANKFURT.md`, done on
    2026-12-15 at 17:54 UTC), so this window changes only where the services run. The database
    password changes in the same window: the Geneva env files get the new one, and Fly's three apps
-   get it staged (`fly secrets set --stage`), so the way back still works. Fly stays scaled to zero for a week as the way back, then goes.
+   get it staged (`fly secrets set --stage`), so the way back still works. The order (2026-12-17):
+   1. Fly stops deploying: Fly's GitHub app no longer deploys the app `metro` (Fly dashboard),
+      `mcp.yml` and `gateway.yml` deploy to Fly only by hand, and every push to `main` builds the
+      Geneva images (`infomaniak.yml`).
+   2. `metro-update.timer` is enabled, and Geneva runs the commit that made step 1.
+   3. The three DNS records are written down for the way back: `mcp.metro.box` and
+      `gateway.metro.box` are DNS only, CNAME `metro-mcp.fly.dev` and `metro-gateway.fly.dev`,
+      TTL 300; `api.metro.box` is proxied.
+   4. `API_HOST` leaves `/etc/metro/caddy.env` and Caddy is made again, so it serves
+      api.metro.box with the origin certificate; then `api.metro.box` becomes A
+      `195.15.202.75`, proxied. Cloudflare switches at once.
+   5. `mcp.metro.box` and `gateway.metro.box` become A `195.15.202.75`, DNS only; then `MCP_HOST`
+      and `GATEWAY_HOST` leave `caddy.env` and Caddy is made again, and gets their Let's Encrypt
+      certificates in under a minute (Let's Encrypt must see the new address first, so this order
+      cannot be reversed). A client that reaches the server before that sees a TLS error and tries
+      again.
+   6. Checks: the three `/health`, a tool list and a model call through the real names, sign-in
+      on metro.box, Geneva's logs, Fly's traffic going down.
+   7. Once Fly serves nothing (boxes keep connections open, so an hour at least), Less scales its
+      three apps to zero.
+   **The way back**: the three records as written down, the Fly apps scaled back (api 1, mcp 2,
+   gateway 2), Fly's GitHub deploys of `metro` on again. Fly stays scaled to zero for a week as the way back, then goes.
 7. **Move the agents one at a time**, Tony first:
    1. Stop the agent on EC2 (`systemctl stop metro`); its Tailscale stays up for the copy.
    2. Copy `/var/lib/metro` and `/home/agent` from EC2 straight to the server over SSH, with a key

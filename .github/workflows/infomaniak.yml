@@ -1,6 +1,8 @@
 name: Images for Infomaniak
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
