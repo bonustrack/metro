@@ -8,7 +8,7 @@ export DEBIAN_FRONTEND=noninteractive
 
 echo "host-setup: packages"
 apt-get -o DPkg::Lock::Timeout=600 update -y
-apt-get -o DPkg::Lock::Timeout=600 install -y ca-certificates curl gnupg iptables jq
+apt-get -o DPkg::Lock::Timeout=600 install -y ca-certificates curl gnupg iptables jq restic
 
 echo "host-setup: data volume at /srv"
 if ! blkid "$disk" >/dev/null 2>&1; then mkfs.ext4 -q -L metro-data "$disk"; fi
@@ -71,6 +71,11 @@ echo "host-setup: the updater, off until the services are set up (README, step 7
 here=$(cd "$(dirname "$0")" && pwd)
 install -m 755 "$here/metro-update.sh" /usr/local/sbin/metro-update
 install -m 644 "$here/metro-update.service" "$here/metro-update.timer" /etc/systemd/system/
+
+echo "host-setup: the nightly backup, off until metro-backup-setup (README)"
+install -m 755 "$here/metro-backup.sh" /usr/local/sbin/metro-backup
+install -m 755 "$here/metro-backup-setup.sh" /usr/local/sbin/metro-backup-setup
+install -m 644 "$here/metro-backup.service" "$here/metro-backup.timer" /etc/systemd/system/
 systemctl daemon-reload
 
 echo "host-setup: done. SSH takes keys only, as Ubuntu's cloud image sets it"

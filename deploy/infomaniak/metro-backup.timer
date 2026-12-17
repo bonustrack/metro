@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up the server to Swiss Backup every night
+
+[Timer]
+OnCalendar=*-*-* 01:30:00 UTC
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
