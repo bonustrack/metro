@@ -207,7 +207,7 @@ function Box({ field, action, chips, notes, under, floating, onFocus }: BoxProps
   const lifted = floating ? webOnly({ boxShadow: `0 8px 28px ${palette.bg}` }) : undefined;
   return (
     <Pressable accessible={false} onPress={onFocus} style={TEXT_CURSOR}>
-      <Column radius="lg" gap={2} padding={{ x: 10, top: 8, bottom: 8 }} background={palette.border} style={lifted}>
+      <Column radius="sm" gap={2} padding={{ x: 10, top: 8, bottom: 8 }} background={palette.border} style={lifted}>
         {notes}
         {chips}
         <Row>{field}</Row>
