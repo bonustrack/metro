@@ -401,6 +401,13 @@ guest who writes, below).
 - **Never folded**: a worker (its row opens the worker's
   page), an approval card, a file, a connector call whose approval card shows under it
   (`waitingApprovals`), and text between two calls, which ends a run. A blank text part does not.
+- **A worker's row is a line too, with no box** (Less, 2026-12-17: "We should have consistent style
+  for tool calls", then "Lines everywhere"; `ToolRow` in `ChatParts.tsx`; until then it was a
+  bordered row): the worker icon where a run has its chevron, its name and, while it works, its
+  steps and current step, grey like a run and lit on mouse over, then its time and mark at the
+  right end. A click opens the worker's page. A row that does not open a page (a connector call
+  waiting for its approval, a worker's own worker) has the run's chevron and unfolds its input and
+  result under it. Only an approval that needs an answer is still a card.
 - **A worker's page folds its steps the same way, closed** (Less, 2026-12-16: "tool calls UX should
   be the same in worker and normal main chat", "by default it should be collapsed"). Until then
   that page drew its runs open.

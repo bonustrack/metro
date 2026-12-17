@@ -105,45 +105,6 @@ function useToolFace(part: ToolPart, live: boolean): ToolFace {
   return { leading, tool, summary, connector: <Text size="md" fontWeight="semibold" style={NO_SHRINK} numberOfLines={1}>{connector?.name ?? call.key}</Text> };
 }
 
-function ToolBox({ children }: { children: ReactNode }): ReactNode {
-  const palette = useKitPalette();
-  return (
-    <Column radius={10} border={allSides(palette.border)} padding={{ x: 12, y: 8 }} gap={10}>
-      {children}
-    </Column>
-  );
-}
-
-function HeadFrame({ leading, trailing, children }: { leading: ReactNode; trailing: ReactNode; children: ReactNode }): ReactNode {
-  return (
-    <Row align="center" gap={10}>
-      <Column style={NO_SHRINK}>{leading}</Column>
-      {children}
-      <Column weight={1} />
-      <Row align="center" gap={10} style={NO_SHRINK}>
-        {trailing}
-      </Row>
-    </Row>
-  );
-}
-
-function ToolHead({ face, part, state, since, chevron }: { face: ToolFace; part: ToolPart; state: PartState; since: number | null; chevron: 'chevronDown' | 'chevronRight' }): ReactNode {
-  const palette = useKitPalette();
-  const trailing = (
-    <>
-      <ToolStatus part={part} live={state.live} settled={state.settled} since={since} />
-      <Icon name={chevron} size={ICON_SIZE.sm} color={palette.sub} />
-    </>
-  );
-  return (
-    <HeadFrame leading={face.leading} trailing={trailing}>
-      {face.connector}
-      <Text size="md" fontWeight="semibold" style={face.prose === true ? SHRINK : NO_SHRINK} numberOfLines={1}>{face.tool}</Text>
-      <Text size="md" color="secondary" numberOfLines={1} style={SHRINK}>{face.summary}</Text>
-    </HeadFrame>
-  );
-}
-
 const RUN_INDENT = ICON_SIZE.sm + 8;
 const RUN_PENDING = 220;
 
@@ -171,21 +132,42 @@ function useWorkerLink(face: ToolFace, part: ToolPart, linkWorkers: boolean): ((
   return () => { go({ kind: 'chat', id: chat, worker: part.id }); };
 }
 
+function ToolLine({ face, lead, lit, children }: { face: ToolFace; lead: ReactNode; lit: boolean; children: ReactNode }): ReactNode {
+  return (
+    <Row align="center" gap={8}>
+      <Column style={NO_SHRINK}>{lead}</Column>
+      {face.connector === null ? null : <Column style={NO_SHRINK}>{face.leading}</Column>}
+      {face.connector}
+      <Text size="md" color={lit ? 'link' : 'secondary'} style={face.prose === true ? SHRINK : NO_SHRINK} numberOfLines={1}>{face.tool}</Text>
+      <Text size="md" color="secondary" numberOfLines={1} style={SHRINK}>{face.summary}</Text>
+      <Column weight={1} />
+      <Row align="center" style={NO_SHRINK}>
+        {children}
+      </Row>
+    </Row>
+  );
+}
+
 function ToolRow({ part, live, settled, since, linkWorkers }: { part: ToolPart; since: number | null; linkWorkers: boolean } & PartState): ReactNode {
+  const palette = useKitPalette();
   const [open, setOpen] = useState(false);
+  const [hovered, hover] = useHover();
   const face = useToolFace(part, live);
   const link = useWorkerLink(face, part, linkWorkers);
-  const worker = link !== null;
-  const press = link ?? ((): void => { setOpen((v) => !v); });
-  const shown = open && !worker;
+  const shown = open && link === null;
+  const chevron = <Icon name={shown ? 'chevronDown' : 'chevronRight'} size={ICON_SIZE.sm} color={hovered ? palette.link : palette.sub} />;
   return (
     <Column gap={10}>
-      <ToolBox>
-        <Pressable accessibilityRole={worker ? 'link' : 'button'} accessibilityState={worker ? undefined : { expanded: open }} onPress={press}>
-          <ToolHead face={face} part={part} state={{ live, settled }} since={since} chevron={shown ? 'chevronDown' : 'chevronRight'} />
-        </Pressable>
-        {shown ? <ToolDetail part={part} /> : null}
-      </ToolBox>
+      <Pressable accessibilityRole={link === null ? 'button' : 'link'} accessibilityState={link === null ? { expanded: open } : undefined} onPress={link ?? ((): void => { setOpen((v) => !v); })} onHoverIn={hover.onHoverIn} onHoverOut={hover.onHoverOut}>
+        <ToolLine face={face} lead={link === null ? chevron : face.leading} lit={hovered}>
+          <ToolStatus part={part} live={live} settled={settled} since={since} />
+        </ToolLine>
+      </Pressable>
+      {shown ? (
+        <Column padding={{ left: RUN_INDENT }}>
+          <ToolDetail part={part} />
+        </Column>
+      ) : null}
       {waitingApprovals(part.name, part.result).map((id) => <ServerApproval key={id} id={id} call={part.input} />)}
     </Column>
   );
