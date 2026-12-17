@@ -9,6 +9,10 @@ export function go(target: Selection): void {
   router.push(pathOf(target));
 }
 
+export function goInstead(target: Selection): void {
+  router.replace(pathOf(target));
+}
+
 export function goHash(hash: string): void {
   router.push(pathOfHash(hash));
 }

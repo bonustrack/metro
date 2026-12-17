@@ -1,12 +1,13 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
+import { NO_CHAT_LIST_VIEW } from '@metro-labs/core/chat-tags';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { startChat } from '@metro-labs/client/api/chats';
 import { agentSeed, boxesOf, serverLabel, type BoxServer, type ServerStatus } from '@metro-labs/client/api/servers';
-import { readItem, writeItem } from '@metro-labs/client/platform';
+import { activeAccount } from '@metro-labs/client/auth/account';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { useHover } from '../ui/hover.js';
 import { ErrorState } from '../ui/ErrorState.js';
@@ -22,17 +23,17 @@ import type { ModelSource } from './ModelName.js';
 import { keepModel, modelFor, type ModelChoice } from '../../lib/chat-choice.js';
 import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.js';
 import { fileInputOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
-import { changeChatTags, chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus } from '../../lib/chat-queries.js';
+import { changeChatTags, changeChatView, chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus, useChatsQuery, useChatViewQuery } from '../../lib/chat-queries.js';
 import { logError } from '../../lib/log.js';
 import { useIsNarrow } from '../../lib/media.js';
-import { go } from '../../lib/nav.js';
+import { go, goInstead } from '../../lib/nav.js';
+import { agentUsage, arrangeAgents, inOrder, keepAgent, lastAgent } from '../../lib/new-chat-agents.js';
 import { keepProject, lastProject } from '../../lib/new-chat-project.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
 import { hoverColor } from '../../lib/theme.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { WEB } from '../../lib/style.js';
 
-const LAST_AGENT = 'metro.chat.agent';
 const HOME_ROWS = 2;
 const EDGE = 40;
 
@@ -60,7 +61,7 @@ export function AgentChoice({ box, picked, onPick }: { box: BoxServer; picked: b
 }
 
 const firstAgent = (boxes: BoxServer[], initial: string | undefined): string | null =>
-  [initial, readItem(LAST_AGENT)].find((id) => boxes.some((b) => b.id === id)) ?? boxes[0]?.id ?? null;
+  [initial, lastAgent()].find((id) => boxes.some((b) => b.id === id)) ?? boxes[0]?.id ?? null;
 
 const askWords = (server: BoxServer | undefined): string => (server === undefined ? 'Choose an agent above' : `Ask ${serverLabel(server)}`);
 
@@ -98,6 +99,8 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
   const [effort, setEffort] = useState<EffortChoice>(null);
   const [model, setModel] = useState<ModelChoice>(null);
   const [project, setProject] = useState<string | null>(lastProject);
+  const [order, setOrder] = useState<string[]>(() => boxes.map((b) => b.id));
+  const view = useChatViewQuery().data ?? NO_CHAT_LIST_VIEW;
   const server = boxes.find((b) => b.id === picked);
   const source = sourceOf(server);
   const status = useBoxStatus(source.host);
@@ -105,7 +108,7 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
   const send = async (text: string, files: PickedFile[]): Promise<void> => {
     if (server === undefined) throw new Error('Choose an agent first.');
     const started = await startChat({ agent: server.id, text, files: files.map(fileInputOf), model: sentWith, project });
-    writeItem(LAST_AGENT, server.id);
+    keepAgent(server.id);
     keepEffort(started.chat.id, effortFor(status, effort));
     keepModel(started.chat.id, modelFor(status, model));
     holdSent(started.message, started.ticket, text, files);
@@ -113,10 +116,18 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
     if (project !== null && started.chat.tags.project === null) changeChatTags(client, started.chat, { project }).catch(logError('new chat project'));
     go({ kind: 'chat', id: started.chat.id });
   };
+  const pick = (id: string): void => {
+    setPicked(id);
+    keepAgent(id);
+  };
+  const reorder = (next: string[]): void => {
+    setOrder(next);
+    changeChatView(client, { ...view, agents: next }).catch(logError('agent order'));
+  };
   return (
     <Column gap={12}>
       <Column>
-        <AgentTabs boxes={boxes} picked={server?.id ?? null} onPick={setPicked} />
+        <AgentTabs boxes={inOrder(boxes, order)} picked={server?.id ?? null} onPick={pick} onOrder={reorder} />
         <StartBox
           server={server}
           status={status}
@@ -140,17 +151,34 @@ function Centered({ children }: { children: ReactNode }): ReactNode {
   );
 }
 
-export function NewChat({ agent }: { agent?: string }): ReactNode {
+function useHomeAddress(moved: boolean): void {
+  const narrow = useIsNarrow();
+  const home = moved && !narrow;
+  useEffect(() => {
+    if (home) goInstead({ kind: 'chat-home' });
+  }, [home]);
+}
+
+function Arranged({ boxes, initial }: { boxes: BoxServer[]; initial: string | undefined }): ReactNode {
+  const view = useChatViewQuery();
+  const chats = useChatsQuery();
+  if (view.isPending || chats.isPending) return <CenteredSpinner />;
+  const me = activeAccount()?.user.id ?? null;
+  return (
+    <Centered>
+      <Start boxes={arrangeAgents(boxes, view.data?.agents ?? [], agentUsage(chats.data ?? [], me))} initial={initial} />
+    </Centered>
+  );
+}
+
+export function NewChat({ agent, moved = false }: { agent?: string; moved?: boolean }): ReactNode {
   const { data, error, refetch } = useServersQuery();
+  useHomeAddress(moved);
   useDocumentTitle('Chats');
   if (error !== null && data === undefined) return <ErrorState title="Could not read the agents" text={queryError(error, 'metro.box did not answer.')} onRetry={refetch} />;
   const boxes = data === undefined ? null : boxesOf(data);
   if (boxes?.length === 0)
     return <StateBlock icon="chat" title="No agent can chat yet" text="Chats run on an agent's server. Launch an agent with a server first." action={{ label: 'Open the agents', onPress: () => { go({ kind: 'servers' }); } }} />;
   if (boxes === null) return <CenteredSpinner />;
-  return (
-    <Centered>
-      <Start boxes={boxes} initial={agent} />
-    </Centered>
-  );
+  return <Arranged boxes={boxes} initial={agent} />;
 }

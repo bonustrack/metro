@@ -229,7 +229,7 @@ describe('the project, the status and the labels of a chat', () => {
 
 describe('how a person groups their chat list', () => {
   test('it is kept per person and per organization, and only the four fields or nothing are accepted', async () => {
-    const view = (groupBy: string | null, sort = UPDATED): unknown => ({ view: { groupBy, sort } });
+    const view = (groupBy: string | null, sort = UPDATED): unknown => ({ view: { groupBy, sort, agents: [] } });
     expect((await api('GET', '/api/chats/view')).body).toEqual(view(null));
     expect((await api('PUT', '/api/chats/view', { groupBy: 'status' })).body).toEqual(view('status'));
     expect((await api('GET', '/api/chats/view')).body).toEqual(view('status'));
@@ -245,14 +245,25 @@ describe('how a person groups their chat list', () => {
 
   test('the sort is kept with the view, and a save without it leaves it as it was', async () => {
     const urgent = { by: 'priority', direction: 'asc' };
-    expect((await api('PUT', '/api/chats/view', { groupBy: 'status', sort: urgent })).body).toEqual({ view: { groupBy: 'status', sort: urgent } });
-    expect((await api('PUT', '/api/chats/view', { groupBy: 'label' })).body).toEqual({ view: { groupBy: 'label', sort: urgent } });
-    expect((await api('GET', '/api/chats/view')).body).toEqual({ view: { groupBy: 'label', sort: urgent } });
-    expect((await api('GET', '/api/chats/view', undefined, BOB)).body).toEqual({ view: { groupBy: null, sort: UPDATED } });
+    expect((await api('PUT', '/api/chats/view', { groupBy: 'status', sort: urgent })).body).toEqual({ view: { groupBy: 'status', sort: urgent, agents: [] } });
+    expect((await api('PUT', '/api/chats/view', { groupBy: 'label' })).body).toEqual({ view: { groupBy: 'label', sort: urgent, agents: [] } });
+    expect((await api('GET', '/api/chats/view')).body).toEqual({ view: { groupBy: 'label', sort: urgent, agents: [] } });
+    expect((await api('GET', '/api/chats/view', undefined, BOB)).body).toEqual({ view: { groupBy: null, sort: UPDATED, agents: [] } });
     for (const sort of [{ by: 'agent', direction: 'asc' }, { by: 'status' }, { by: 'status', direction: 'up' }, 'status', null, 7])
       expect((await api('PUT', '/api/chats/view', { groupBy: null, sort })).status).toBe(400);
-    expect((await api('GET', '/api/chats/view')).body).toEqual({ view: { groupBy: 'label', sort: urgent } });
-    expect((await api('PUT', '/api/chats/view', { groupBy: null, sort: UPDATED })).body).toEqual({ view: { groupBy: null, sort: UPDATED } });
+    expect((await api('GET', '/api/chats/view')).body).toEqual({ view: { groupBy: 'label', sort: urgent, agents: [] } });
+    expect((await api('PUT', '/api/chats/view', { groupBy: null, sort: UPDATED })).body).toEqual({ view: { groupBy: null, sort: UPDATED, agents: [] } });
+  });
+
+  test('the order of the agents is kept with the view, per person, and a save without it leaves it as it was', async () => {
+    const order = ['agentBBBBBB', 'agentAAAAAA'];
+    expect((await api('PUT', '/api/chats/view', { groupBy: null, agents: order })).body).toEqual({ view: { groupBy: null, sort: UPDATED, agents: order } });
+    expect((await api('PUT', '/api/chats/view', { groupBy: 'status' })).body).toEqual({ view: { groupBy: 'status', sort: UPDATED, agents: order } });
+    expect((await api('GET', '/api/chats/view', undefined, BOB)).body).toEqual({ view: { groupBy: null, sort: UPDATED, agents: [] } });
+    const many = Array.from({ length: 201 }, (_, at) => `agent${String(at)}`);
+    for (const agents of [['a', 'a'], ['not an id'], [7], 'agentAAAAAA', null, many]) expect((await api('PUT', '/api/chats/view', { groupBy: null, agents })).status).toBe(400);
+    expect((await api('GET', '/api/chats/view')).body).toEqual({ view: { groupBy: 'status', sort: UPDATED, agents: order } });
+    expect((await api('PUT', '/api/chats/view', { groupBy: null, agents: [] })).body).toEqual({ view: { groupBy: null, sort: UPDATED, agents: [] } });
   });
 });
 

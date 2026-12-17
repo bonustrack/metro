@@ -72,13 +72,25 @@ export function chatSortOf(raw: unknown): ChatSort | null {
 export interface ChatListView {
   groupBy: ChatGroupBy;
   sort: ChatSort;
+  agents: string[];
 }
 
-export const NO_CHAT_LIST_VIEW: ChatListView = { groupBy: null, sort: DEFAULT_CHAT_SORT };
+export const NO_CHAT_LIST_VIEW: ChatListView = { groupBy: null, sort: DEFAULT_CHAT_SORT, agents: [] };
+
+export const AGENT_ORDER_MAX = 200;
+
+const AGENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function agentOrderOf(raw: unknown): string[] | null {
+  if (!Array.isArray(raw) || raw.length > AGENT_ORDER_MAX) return null;
+  const ids = raw.filter((id): id is string => typeof id === 'string' && AGENT_ID.test(id));
+  return ids.length === raw.length && new Set(ids).size === ids.length ? ids : null;
+}
 
 export const isChatGroupBy = (raw: unknown): raw is ChatGroupBy => raw === null || CHAT_FIELD_KINDS.some((kind) => kind === raw);
 
-export const chatListViewOf = (raw: unknown): ChatListView => (isRecord(raw) && isChatGroupBy(raw.groupBy) ? { groupBy: raw.groupBy, sort: chatSortOf(raw.sort) ?? DEFAULT_CHAT_SORT } : NO_CHAT_LIST_VIEW);
+export const chatListViewOf = (raw: unknown): ChatListView =>
+  isRecord(raw) && isChatGroupBy(raw.groupBy) ? { groupBy: raw.groupBy, sort: chatSortOf(raw.sort) ?? DEFAULT_CHAT_SORT, agents: agentOrderOf(raw.agents) ?? [] } : NO_CHAT_LIST_VIEW;
 
 export const NO_CHAT_TAGS: ChatTags = { project: null, status: null, priority: null, labels: [] };
 export const NO_TAG_OPTIONS: ChatTagOptions = { projects: [], statuses: [], labels: [] };

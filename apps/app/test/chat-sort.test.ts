@@ -60,9 +60,11 @@ describe('the order of the chat list', () => {
 
 describe('a view read from metro.box', () => {
   test('an answer without a sort, or with one that is not known, reads as updated, newest first', () => {
-    expect(chatListViewOf({ groupBy: 'status' })).toEqual({ groupBy: 'status', sort: DEFAULT_CHAT_SORT });
-    expect(chatListViewOf({ groupBy: null, sort: { by: 'agent', direction: 'asc' } })).toEqual({ groupBy: null, sort: DEFAULT_CHAT_SORT });
-    expect(chatListViewOf({ groupBy: 'label', sort: { by: 'priority', direction: 'asc' } })).toEqual({ groupBy: 'label', sort: { by: 'priority', direction: 'asc' } });
+    expect(chatListViewOf({ groupBy: 'status' })).toEqual({ groupBy: 'status', sort: DEFAULT_CHAT_SORT, agents: [] });
+    expect(chatListViewOf({ groupBy: null, sort: { by: 'agent', direction: 'asc' } })).toEqual({ groupBy: null, sort: DEFAULT_CHAT_SORT, agents: [] });
+    expect(chatListViewOf({ groupBy: 'label', sort: { by: 'priority', direction: 'asc' } })).toEqual({ groupBy: 'label', sort: { by: 'priority', direction: 'asc' }, agents: [] });
+    expect(chatListViewOf({ groupBy: null, agents: ['emma0000001', 'tony0000001'] }).agents).toEqual(['emma0000001', 'tony0000001']);
+    for (const agents of [['a', 'a'], ['not an id'], 'emma0000001', [7]]) expect(chatListViewOf({ groupBy: null, agents }).agents).toEqual([]);
     for (const bad of [null, 'status', {}, { by: 'status' }, { by: 'status', direction: 'up' }]) expect(chatSortOf(bad)).toBeNull();
   });
 });

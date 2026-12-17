@@ -80,7 +80,7 @@ export function MiniPane({ selection, onLock }: { selection: Selection; onLock: 
       </Column>
       <Column weight={1} minHeight={0} align="center" padding={{ top: TOP_GAP }}>
         <NavCell>
-          <MiniLink label="New chat" icon="compose" to={routeHash({ kind: 'chat-new' })} selected={selection.kind === 'chat-new' || selection.kind === 'chat-home'} />
+          <MiniLink label="New chat" icon="compose" to={routeHash({ kind: 'chat-home' })} selected={selection.kind === 'chat-new' || selection.kind === 'chat-home'} />
         </NavCell>
         <NavCell>
           <MiniSearch />

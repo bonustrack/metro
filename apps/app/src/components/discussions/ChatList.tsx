@@ -26,7 +26,7 @@ import { chatListSections, type ChatListSection } from '../../lib/chat-groups.js
 import { useChatsQuery, useChatViewQuery, useTagOptionsQuery } from '../../lib/chat-queries.js';
 import { openJump } from '../../lib/jump-store.js';
 import { toggleChatSection, useCollapsedSections } from '../../lib/chat-sections.js';
-import { useIsTouch } from '../../lib/media.js';
+import { useIsNarrow, useIsTouch } from '../../lib/media.js';
 import { queryError } from '../../lib/queries.js';
 
 export type ChatNav = 'new-chat' | 'scheduled' | null;
@@ -155,11 +155,12 @@ function Body({ selected }: { selected: string | null }): ReactNode {
 }
 
 export function ChatList({ selected = null, nav = null }: { selected?: string | null; nav?: ChatNav }): ReactNode {
+  const narrow = useIsNarrow();
   return (
     <ListPane title="Chats" home={{ label: 'Metro', to: routeHash({ kind: 'chat-home' }) }}>
       <Column gap={SECTION_GAP}>
         <Column>
-          <NavRow title="New chat" icon="compose" selected={nav === 'new-chat'} href={routeHash({ kind: 'chat-new' })} />
+          <NavRow title="New chat" icon="compose" selected={nav === 'new-chat'} href={routeHash({ kind: narrow ? 'chat-new' : 'chat-home' })} />
           <NavRow title="Search" icon="search" onPress={openJump} />
           <NavRow title="Scheduled" icon="clock" selected={nav === 'scheduled'} href={routeHash({ kind: 'org-scheduled' })} />
         </Column>

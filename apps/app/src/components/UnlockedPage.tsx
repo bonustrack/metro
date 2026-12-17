@@ -85,7 +85,7 @@ function scheduledPage(selection: Selection): ReactNode {
 
 function chatPage(selection: Selection): ReactNode {
   if (selection.kind === 'chat-home') return <NewChat />;
-  if (selection.kind === 'chat-new') return <NewChat agent={selection.agent} />;
+  if (selection.kind === 'chat-new') return <NewChat agent={selection.agent} moved={selection.agent === undefined} />;
   return selection.kind === 'chat' ? <ChatPage key={selection.id} id={selection.id} worker={selection.worker} /> : null;
 }
 

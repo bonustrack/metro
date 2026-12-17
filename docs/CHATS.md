@@ -949,7 +949,10 @@ in one reply; that batching is gone for boxes with the live session.
   link and the browser's link drag took the gesture), each chat one line like Stage's and claude.ai's: the title, the
   working or unread dot, and how long ago it changed, in one short unit that counts live (`shortAgo`, `Ago`: 37s, 2m, 10h, 4d, 2mo, 1y; Less, 2026-12-14; until then the hour today, the weekday this week, else the date), 42 px rows, no picture; the organization's own address `#/<org>` is a new chat (the list on a phone),
   so switching organizations lands there (`#/<org>/chat`, the address before 2026-11-27, still
-  opens it), `#/<org>/chat/new/<agent>` starts one with an agent picked, `#/<org>/chat/<id>` is one
+  opens it). **On a wide screen a new chat is always at `#/<org>`** (Less, 2026-12-18: "the route
+  should always be like `/#/stage` not `/#/stage/chat/new`"): New chat links there, and
+  `#/<org>/chat/new` is replaced by it (`goInstead`); a phone keeps `#/<org>/chat/new`, since its
+  `#/<org>` is the list. `#/<org>/chat/new/<agent>` starts one with an agent picked, `#/<org>/chat/<id>` is one
   chat. The agents list is `#/<org>/agents`. `chat` and `agents` are reserved slugs.
 - **A new chat can start in a project** (Less, 2026-12-17, Stage's new chat project selector;
   `discussions/NewChatProject.tsx`, `lib/new-chat-project.ts`): under the composer of the chats
@@ -975,7 +978,18 @@ in one reply; that batching is gone for boxes with the live session.
   (16 px in: the corner, then the tab's curve; Less, the same day: "the tab should start after the
   composer border radius", a first tab flush on the corner left a notch), so the composer keeps
   its four corners; the other tabs have no background; a row too long for the page
-  scrolls sideways, it never wraps. The routine form keeps the chips (`AgentChoice`). Then one composer
+  scrolls sideways, it never wraps. The routine form keeps the chips (`AgentChoice`).
+  **The tabs are in the person's own order** (Less, 2026-12-18: "it should be possible to reorder
+  that list with drag drop (order is persistent for user cross device, but user level not org
+  level)", "by default it should be sorted by usage"; `lib/new-chat-agents.ts`): a tab is dragged
+  to its place (the kit's sortable, like the pinned chats) and the order is saved with the person's
+  chat list view (`agents` on `GET`, `PUT /api/chats/view`, one row per person and organization, so
+  every device of that person has it and nobody else does); an agent the order does not name comes
+  after, and with no saved order the agents the person started the most chats with come first
+  (`agentUsage`, from the chats list). The page waits for the view and the chats before it draws
+  the tabs, and the order is then fixed until the page is opened again, so a tab never moves by
+  itself. **The tab picked last is remembered** in the browser, per organization
+  (`metro.chat.agent:<org id>`, written at each pick, not only when a chat starts). Then one composer
   centred on the screen (740 px like a chat's, two rows to start, "Ask <agent>"; the whole block
   is in the middle of the page's height since 2026-12-18, Less: "better centered vertically",
   it sat 60 px above it). Since 2026-12-04
