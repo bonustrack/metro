@@ -21,8 +21,6 @@ import { logError } from '../../lib/log.js';
 import { useConnectionModelsQuery, useOrgModelsQuery } from '../../lib/model-queries.js';
 import { NO_SHRINK, SHRINK } from '../../lib/style.js';
 
-export const controlStyles = StyleSheet.create({ control: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, flexShrink: 1, minWidth: 0 } });
-
 export const CHOICE_HEIGHT = 32;
 const MODEL_MAX = 220;
 const NAME_PLACEHOLDER = { wide: 120, stacked: 80 } as const;

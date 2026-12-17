@@ -51,7 +51,6 @@ interface ComposerProps {
   docked?: boolean;
   pending?: boolean;
   footer?: ReactNode;
-  aside?: ReactNode;
   autoFocus?: boolean;
   rows?: number;
   attach?: boolean;
@@ -221,11 +220,10 @@ function Box({ field, action, chips, notes, under, floating, onFocus }: BoxProps
   );
 }
 
-function Under({ buttons, aside, footer }: { buttons: ReactNode; aside: ReactNode; footer: ReactNode }): ReactNode {
+function Under({ buttons, footer }: { buttons: ReactNode; footer: ReactNode }): ReactNode {
   return (
     <>
       {buttons}
-      {aside}
       <Column weight={1} />
       {footer}
     </>
@@ -361,7 +359,7 @@ export function Composer(props: ComposerProps): ReactNode {
         <MentionMenuView menu={mentions} />
         <Box
           notes={<Notes blocked={props.blocked} refused={picked.refused} failed={sending.failed} />}
-          under={<Under buttons={buttons} aside={props.aside} footer={props.footer} />}
+          under={<Under buttons={buttons} footer={props.footer} />}
           floating={docked}
           field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={props.placeholder} autoFocus={props.autoFocus === true && !narrow} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}
           action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}

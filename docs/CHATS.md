@@ -924,9 +924,9 @@ in one reply; that batching is gone for boxes with the live session.
   centred on the screen (740 px like a chat's, two rows to start, "Ask <agent>"). Since 2026-12-04
   (Less: "everything the same on a page") it is the chat's composer: the same box with the send
   button inside on the right, the same `/` skills list (of the agent picked there, following the
-  pick), the same focus on open, and the same row under it: the + button, then Add
-  people in the same small style (the same picker as Share; they join with the first message,
-  `members` on `POST /api/chats`), and on the right the one Model and effort button with the chat's words and
+  pick), the same focus on open, and the same row under it: the + button (no Add
+  people there since 2026-12-17, Less: "Remove Add people also from the composer on homepage"; people
+  are added in the chat, from its sidebar or Share) and, on the right, the one Model and effort button with the chat's words and
   placeholder (`ChatControls` with `scope="new"`, given the home's own model and effort instead of a chat's). While the page loads a chat or the agents, the main pane shows one spinner in
   the middle of the screen, never skeleton rows. **A chat that loads already has its right sidebar** when the
   person keeps it open on a wide screen (Less, 2026-12-13; `Opening` in `ChatPage.tsx`,
