@@ -175,8 +175,7 @@ export class ChatTurns {
     const turn = new Turn(input.id, input.chat, this.deps.now(), [input.id]);
     this.turns.set(input.id, turn);
     proc.turns.set(input.id, turn);
-    proc.authors.set(input.id, input.author);
-    proc.lastAsked = input.id;
+    proc.wrote(input.id, input.author, input.from.guest === true);
     this.caps.set(input.id, setTimeout(() => { this.halt(proc, turn); }, this.deps.turnMaxMs ?? TURN_MAX_MS));
     return turn;
   }

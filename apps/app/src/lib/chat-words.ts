@@ -2,7 +2,7 @@ import { approvalFields } from '@metro-labs/core/approval-fields';
 import { WORKER_ID_RE, type ApprovalPart, type ApprovalState, type ChatPart, type ToolPart } from '@metro-labs/core/chat';
 import type { Chat, ChatMessage, ChatPerson } from '@metro-labs/client/api/chats';
 import { isRecord } from '@metro-labs/client/read';
-import { tagsWords } from './chat-tags.js';
+import { tagsClauses } from './chat-tags.js';
 
 const SUMMARY_MAX = 120;
 const SUMMARY_KEYS = ['command', 'file_path', 'path', 'url', 'pattern', 'query', 'description', 'prompt', 'tool', 'text', 'name'];
@@ -142,13 +142,6 @@ export function sharedWords(chat: Pick<Chat, 'shared' | 'members' | 'createdBy'>
 
 export const personOf = (people: readonly ChatPerson[], id: string | null): ChatPerson | undefined => (id === null ? undefined : people.find((p) => p.id === id));
 
-function eventAuthor(message: Pick<ChatMessage, 'author'>, people: readonly ChatPerson[], me: string | null, agent: string): string {
-  if (message.author === null) return agent;
-  if (message.author === me) return 'You';
-  const person = personOf(people, message.author);
-  return person?.name ?? person?.email ?? 'Someone';
-}
-
 const NAMES_SHOWN = 3;
 
 export function namesWords(names: readonly string[]): string {
@@ -166,19 +159,31 @@ function namedPeople(ids: readonly string[], people: readonly ChatPerson[], me: 
   return namesWords(names);
 }
 
-function memberWords(who: string, added: string, removed: string): string {
-  if (added !== '' && removed !== '') return `${who} added ${added} and removed ${removed}.`;
-  return added === '' ? `${who} removed ${removed}.` : `${who} added ${added}.`;
+const PUBLIC_WORDS = { on: 'made the chat public: anyone with the link can read it', off: 'switched the public link off' } as const;
+
+const clause = (verb: string, names: string, tail = ''): string[] => (names === '' ? [] : [`${verb} ${names}${tail}`]);
+
+const roleNames = (names: readonly string[]): string => (names.length === 0 ? '' : `the ${names.length === 1 ? 'role' : 'roles'} ${namesWords(names)}`);
+
+function sharedClause(event: { shared: 'private' | 'organization'; access?: 'read' }): string {
+  if (event.shared === 'private') return 'made the chat private';
+  return event.access === 'read' ? 'let everyone in the organization read the chat' : 'opened the chat to everyone in the organization';
 }
 
-export function eventWords(message: Pick<ChatMessage, 'author' | 'event'>, people: readonly ChatPerson[], me: string | null, agent: string): string {
-  const who = eventAuthor(message, people, me, agent);
-  const event = message.event;
-  if (event === null) return `${who} changed the chat.`;
-  if (event.kind === 'renamed') return `${who} renamed the chat to “${event.title}”.`;
-  if (event.kind === 'members') return memberWords(who, namedPeople(event.added, people, me), namedPeople(event.removed, people, me));
-  if (event.kind === 'tags') return tagsWords(who, event);
-  return event.shared === 'organization' ? `${who} opened the chat to everyone in the organization.` : `${who} made the chat private.`;
+function eventClauses(event: NonNullable<ChatMessage['event']>, people: readonly ChatPerson[], me: string | null): string[] {
+  const named = (ids: readonly string[]): string => namedPeople(ids, people, me);
+  if (event.kind === 'renamed') return [`renamed the chat to “${event.title}”`];
+  if (event.kind === 'members') return [...clause('added', named(event.added)), ...clause('removed', named(event.removed))];
+  if (event.kind === 'tags') return tagsClauses(event);
+  if (event.kind === 'public') return [PUBLIC_WORDS[event.on ? 'on' : 'off']];
+  if (event.kind === 'access') return [...clause('set', named(event.readers), ' to read only'), ...clause('let', named(event.writers), ' write')];
+  if (event.kind === 'roles') return [...clause('let', roleNames(event.writers), ' write'), ...clause('let', roleNames(event.readers), ' read'), ...clause('removed', roleNames(event.removed))];
+  return [sharedClause(event)];
+}
+
+export function eventWords(event: ChatMessage['event'], people: readonly ChatPerson[], me: string | null): string {
+  const clauses = event === null ? [] : eventClauses(event, people, me);
+  return clauses.length === 0 ? 'changed the chat' : clauses.join(' • ');
 }
 
 

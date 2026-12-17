@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, exists, inArray, or, sql, type SQL } from 'drizzle-orm';
-import { log } from '@metro-labs/core/log';
+import { boolean, pgTable, text } from 'drizzle-orm/pg-core';
+import { errMsg, log } from '@metro-labs/core/log';
 import { APPROVAL_AUDIENCE_MAX } from '@metro-labs/http/mcp-server-protocol';
 import type { Database } from './database.js';
-import { gatewayGranted, grantReaches } from './member-access.js';
+import { everyoneReaches, gatewayGranted, grantReaches } from './member-access.js';
 import { memberships } from './member-schema.js';
 import { itemGrants } from './role-schema.js';
 
@@ -18,8 +19,11 @@ export type GrantItem = { connector: string } | { store: string };
 
 interface Seats {
   missing: boolean;
-  restricting: string[];
+  restricting: (string | null)[];
 }
+
+const chatSeats = pgTable('chat_members', { chat: text('chat').notNull(), userId: text('user_id').notNull(), access: text('access').notNull(), guest: boolean('guest').notNull() });
+const chatOwners = pgTable('chats', { id: text('id').primaryKey(), owner: text('owner').notNull() });
 
 interface GrantRow {
   connector: string | null;
@@ -34,12 +38,32 @@ const ONE = { one: sql`1` };
 
 const GRANT_COLUMNS = { connector: itemGrants.connector, skill: itemGrants.skill, store: itemGrants.store, policy: itemGrants.policy };
 
+async function writingGuests(db: Database, owner: string, users: readonly string[]): Promise<Set<string>> {
+  if (users.length === 0) return new Set();
+  try {
+    const rows = await db
+      .selectDistinct({ user: chatSeats.userId })
+      .from(chatSeats)
+      .innerJoin(chatOwners, eq(chatOwners.id, chatSeats.chat))
+      .where(and(eq(chatOwners.owner, owner), eq(chatSeats.guest, true), eq(chatSeats.access, 'write'), inArray(chatSeats.userId, [...users])));
+    return new Set(rows.map((row) => row.user));
+  } catch (err) {
+    log.warn({ owner, err: errMsg(err) }, 'access: the guests who write in chats could not be read, so someone outside the organization gets nothing');
+    return new Set();
+  }
+}
+
 async function seatsOf(db: Database, owner: string, users: readonly string[]): Promise<Seats> {
   const asked = [...new Set(users)];
   const rows = await db.select({ id: memberships.id, user: memberships.userId, role: memberships.role }).from(memberships).where(and(eq(memberships.organization, owner), inArray(memberships.userId, asked)));
   const found = new Set(rows.map((row) => row.user));
-  return { missing: asked.some((user) => !found.has(user)), restricting: rows.filter((row) => row.role !== 'admin').map((row) => row.id) };
+  const outside = asked.filter((user) => !found.has(user));
+  const guests = await writingGuests(db, owner, outside);
+  const restricting: (string | null)[] = rows.filter((row) => row.role !== 'admin').map((row) => row.id);
+  return { missing: outside.some((user) => !guests.has(user)), restricting: outside.length > 0 ? [...restricting, null] : restricting };
 }
+
+const reachOf = (db: Database, owner: string, seat: string | null): SQL => (seat === null ? everyoneReaches(db, owner) : grantReaches(db, owner, seat));
 
 function itemsOf(rows: readonly GrantRow[], pick: (row: GrantRow) => string | null): Map<string, (string | null)[]> {
   const out = new Map<string, (string | null)[]>();
@@ -63,7 +87,7 @@ export async function askerAccess(db: Database, owner: string, users: readonly s
   const seats = await seatsOf(db, owner, users);
   if (seats.missing) return NOTHING;
   if (seats.restricting.length === 0) return null;
-  const grants = await Promise.all(seats.restricting.map((seat) => db.select(GRANT_COLUMNS).from(itemGrants).where(grantReaches(db, owner, seat))));
+  const grants = await Promise.all(seats.restricting.map((seat) => db.select(GRANT_COLUMNS).from(itemGrants).where(reachOf(db, owner, seat))));
   return {
     connectors: heldByAll(grants, (row) => row.connector),
     skills: new Set(heldByAll(grants, (row) => row.skill).keys()),

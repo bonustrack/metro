@@ -26,6 +26,11 @@ describe('the turn line metro chat reads', () => {
       expect(requestOf({ t: 'turn', prompt: 'Hi', model })?.model).toBeNull();
   });
 
+  test('a sender marked guest stays a guest and is never read as an admin', () => {
+    expect(requestOf({ t: 'turn', prompt: 'Hi', from: { name: 'Gina', email: 'gina@outside.example', guest: true, admin: true } })?.messages[0]?.from).toEqual({ name: 'Gina', email: 'gina@outside.example', guest: true });
+    expect(requestOf({ t: 'turn', prompt: 'Hi', from: { name: 'Bob', email: null, guest: 'yes' } })?.messages[0]?.from).toEqual({ name: 'Bob', email: null });
+  });
+
   test('messages sent while the agent answered reach it as one message, each with its own author and files, in order', () => {
     const request = requestOf({
       t: 'turn',

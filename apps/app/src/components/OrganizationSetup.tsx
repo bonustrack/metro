@@ -11,6 +11,7 @@ import { PageTitle } from './PageTitle.js';
 import { createOrganization } from '@metro-labs/client/api/auth';
 import { allSides } from './ui/edges.js';
 import { PageScroll } from './PageScroll.js';
+import { SharedWithYou } from './discussions/SharedWithYou.js';
 
 const CARD_WIDTH = 400;
 const NAME_MIN = 2;
@@ -41,7 +42,8 @@ export function OrganizationSetup({ onDone, onLock }: { onDone: () => void; onLo
   return (
     <PageScroll>
     <Row justify="center" align="center" weight={1} padding={24}>
-      <Column gap={20} width="100%" maxWidth={CARD_WIDTH} padding={24} radius={BLOCK_RADIUS_DEFAULT} border={allSides(palette.border)}>
+      <Column gap={24} width="100%" maxWidth={CARD_WIDTH}>
+      <Column gap={20} padding={24} radius={BLOCK_RADIUS_DEFAULT} border={allSides(palette.border)}>
         <Row justify="center">
           <MetroLogo size={48} color={palette.link} />
         </Row>
@@ -61,6 +63,8 @@ export function OrganizationSetup({ onDone, onLock }: { onDone: () => void; onLo
             {error}
           </Text>
         )}
+      </Column>
+      <SharedWithYou />
       </Column>
     </Row>
     </PageScroll>

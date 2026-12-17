@@ -175,7 +175,7 @@ function TagSection({ chat, kind }: { chat: Chat; kind: ChatTagKind }): ReactNod
   return (
     <View onLayout={(event) => { setWidth(event.nativeEvent.layout.width); }}>
       <Column gap={10}>
-        <SideSection id={field.list} icon={TAG_ICONS[kind]} label={field.label} count={kind === 'label' && edit.shown.length > 0 ? edit.shown.length : undefined} action={pen}>
+        <SideSection id={field.list} icon={TAG_ICONS[kind]} label={field.label} count={kind === 'label' && edit.shown.length > 0 ? edit.shown.length : undefined} action={chat.access === 'read' ? undefined : pen}>
           <Values kind={kind} picked={edit.shown} />
         </SideSection>
         {edit.error === null ? null : <Text size="xs" color="danger">{edit.error}</Text>}

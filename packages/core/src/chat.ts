@@ -22,6 +22,7 @@ export interface ChatSender {
   name: string;
   email: string | null;
   admin?: boolean;
+  guest?: boolean;
 }
 
 interface TextPart {
@@ -306,7 +307,10 @@ export function fitReply(reply: ChatReply, max = REPLY_BYTES_MAX): ChatReply {
 export type ChatEvent =
   | { kind: 'renamed'; title: string }
   | { kind: 'members'; added: string[]; removed: string[] }
-  | { kind: 'shared'; shared: 'private' | 'organization' }
+  | { kind: 'shared'; shared: 'private' | 'organization'; access?: 'read' }
+  | { kind: 'public'; on: boolean }
+  | { kind: 'access'; readers: string[]; writers: string[] }
+  | { kind: 'roles'; readers: string[]; writers: string[]; removed: string[] }
   | ChatTagsEvent;
 
 const EVENT_PEOPLE_MAX = 50;
@@ -331,11 +335,38 @@ function membersOf(raw: Record<string, unknown>): ChatEvent | null {
   return { kind: 'members', added, removed };
 }
 
+function accessOf(raw: Record<string, unknown>): ChatEvent | null {
+  const readers = peopleIn(raw.readers);
+  const writers = peopleIn(raw.writers);
+  if (readers === null || writers === null || readers.length + writers.length === 0) return null;
+  return { kind: 'access', readers, writers };
+}
+
+function rolesOf(raw: Record<string, unknown>): ChatEvent | null {
+  const readers = peopleIn(raw.readers);
+  const writers = peopleIn(raw.writers);
+  const removed = peopleIn(raw.removed);
+  if (readers === null || writers === null || removed === null || readers.length + writers.length + removed.length === 0) return null;
+  return { kind: 'roles', readers, writers, removed };
+}
+
+function sharedOf(raw: Record<string, unknown>): ChatEvent | null {
+  if (raw.shared === 'private') return { kind: 'shared', shared: 'private' };
+  if (raw.shared !== 'organization') return null;
+  return { kind: 'shared', shared: 'organization', ...(raw.access === 'read' ? { access: 'read' as const } : {}) };
+}
+
+function sharingOf(raw: Record<string, unknown>): ChatEvent | null {
+  if (raw.kind === 'shared') return sharedOf(raw);
+  if (raw.kind === 'public' && typeof raw.on === 'boolean') return { kind: 'public', on: raw.on };
+  if (raw.kind === 'roles') return rolesOf(raw);
+  return raw.kind === 'access' ? accessOf(raw) : null;
+}
+
 export function chatEventOf(raw: unknown): ChatEvent | null {
   if (!isRecord(raw)) return null;
   if (raw.kind === 'renamed') return renamedOf(raw);
   if (raw.kind === 'members') return membersOf(raw);
   if (raw.kind === 'tags') return chatTagsEventOf(raw);
-  if (raw.kind === 'shared' && (raw.shared === 'private' || raw.shared === 'organization')) return { kind: 'shared', shared: raw.shared };
-  return null;
+  return sharingOf(raw);
 }

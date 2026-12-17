@@ -8,8 +8,12 @@ import { memberTokens } from './schema.js';
 
 const ONE = { one: sql`1` };
 
+const toEveryone = (db: Database, owner: string): SQL => exists(db.select(ONE).from(roles).where(and(eq(roles.id, itemGrants.role), eq(roles.owner, owner), eq(roles.builtin, 'everyone'))));
+
+export const everyoneReaches = (db: Database, owner: string): SQL => and(eq(itemGrants.owner, owner), toEveryone(db, owner)) ?? sql`false`;
+
 export function grantReaches(db: Database, owner: string, membership: string | SQLWrapper): SQL {
-  const everyone = exists(db.select(ONE).from(roles).where(and(eq(roles.id, itemGrants.role), eq(roles.owner, owner), eq(roles.builtin, 'everyone'))));
+  const everyone = toEveryone(db, owner);
   const inRole = exists(
     db
       .select(ONE)
@@ -37,8 +41,9 @@ export function grantPolicyOf(text: string | null): ConnectorPolicy {
   }
 }
 
-export async function gatewayGranted(db: Database, owner: string, membership: string): Promise<boolean> {
-  const rows = await db.select(ONE).from(itemGrants).where(and(eq(itemGrants.gateway, true), grantReaches(db, owner, membership))).limit(1);
+export async function gatewayGranted(db: Database, owner: string, membership: string | null): Promise<boolean> {
+  const reaches = membership === null ? everyoneReaches(db, owner) : grantReaches(db, owner, membership);
+  const rows = await db.select(ONE).from(itemGrants).where(and(eq(itemGrants.gateway, true), reaches)).limit(1);
   return rows.length > 0;
 }
 

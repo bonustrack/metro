@@ -6,7 +6,9 @@ Owner's decisions, asked before the build:
 - **Each chat is its own Claude Code session** on the agent's server (same home, memory, skills and
   connectors as the agent), resumed when someone writes again. It does not see the agent's chat
   networks, and they do not see it. Text streams and tool calls show as they happen.
-- **"Accessible for anyone" means anyone in the organization.** Nothing is ever public.
+- **"Accessible for anyone" means anyone in the organization.** Since 2026-12-17 an admin can also
+  share one chat outside it, with a guest by email or a public link (see Read only, guests and the
+  public link). Nothing else is ever public.
 - **Any member can start a chat** with any agent that has a server. The person who started a chat,
   or an organization admin, renames, shares and deletes it.
 
@@ -94,13 +96,134 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
 ## Who sees what
 
 - A chat is visible to its starter, the people they added (members of the organization only, 50 at
-  most) and, when `shared` is `organization`, every member. Everyone who sees a chat can write in
-  it and pin it. Only the starter or an admin of the organization changes it (title, sharing,
+  most) and, when `shared` is `organization`, every member. Everyone who sees a chat can pin it,
+  and writes in it unless they were added as read only (next section). Only the starter or an admin of the organization changes it (title, sharing,
   people) or deletes it, and an admin only sees the private chats of others it was added to.
   A person who left the organization never blocks a change of people or sharing: the next change
   drops them from the chat, while adding anyone outside the organization is still a 400.
 - Every read checks the token's organization; a chat of another organization, or one not shared
   with you, is a 404, never a 403 (no existence oracle).
+
+## Read only, guests and the public link (2026-12-17)
+
+Less: "share a chat to any email (without adding the member to the org)", "just as read only or read
+and write", "make a chat public, but this is only read only access never write for public", "we need
+to make sure everything is secure". A guest who writes needs a box on beta.381 or later (see A
+guest who writes, below).
+
+- **Access per person** (`chat_members.access`, `read` or `write`, migration `0065`): a person
+  added to a private chat reads only or also writes. `PATCH /api/chats/<id> {members, readers}`
+  sets both (`readers` is the part of `members` that only reads); `members` alone keeps who reads
+  only, so an older page changes nothing. The starter always writes, and so does everyone in a chat
+  open to the whole organization. A read-only person sends no message, stops nothing, answers no
+  approval and changes no project, status or label (`writable` in `chats/read.ts`, 403 `You can
+  read this chat, not write in it.`), and **gets no ticket** (`ticket: ''`), so their page never
+  reaches the agent's server: no live reply and no files for them until step 2. A change of access
+  leaves one line in the chat (`{kind: 'access', readers, writers}`).
+- **Only an admin of the organization shares a chat outside it** (`canShareOutside`; a `guests` or
+  `public` field from anyone else is a 403, even from the chat's starter). The chat answers
+  `share: true` to an admin only, and only then the Share dialog offers an email address and the
+  public link.
+- **Access can be mixed, and the highest one counts** (Less: "link is public but only 1 role and 2
+  member and 1 external user can edit"). A person's access is the highest of: the organization's
+  (`chats.org_access`, `read` or `write`, which counts only while `shared` is `organization`;
+  `PATCH … {shared, orgAccess}`), their own seat, and the seat of every role they hold
+  (`chat_roles`, `PATCH … {roles: [{id, access}]}`, 20 at most, `CHAT_ROLES_MAX`). The starter
+  always writes. A role must be a role of the organization and not the built-in Everyone (use the
+  organization's access); a deleted role, or a person who leaves it, loses the access at once
+  (`reachIn` in `db/chat-seats.ts`, read on every request). Seats stay when the organization gets
+  access, so taking it back restores nobody by surprise and removes nobody. Each change leaves one
+  line in the chat (`{kind: 'roles', readers, writers, removed}` with role names, `{kind: 'shared',
+  shared, access?}`). Outsiders never see a role. A page that sends no `roles` or `orgAccess`
+  changes neither, and the chat answers `roles` only from an api that knows them (`roleSharing` on
+  the page, which hides roles and the organization's Can read otherwise).
+- **A guest is a `chat_members` row with `guest = true`** (20 per chat, `CHAT_GUESTS_MAX`), added
+  by email (`PATCH … {guests: [{email, access}]}`, `chats/sharing.ts`). The address gets a user row
+  the way a new member's does (`userForEmail`), so only a sign-in that proves that exact address
+  (Google or Microsoft, `linkIdentity`) becomes that guest. Metro sends no email: the admin sends
+  the link. An address already in the organization is refused (add them as a member instead). The
+  guest's name and picture are hidden from the chat until they sign in after being added.
+- **A guest never gets a token of the organization.** They sign in with no organization (`letIn`
+  lets in someone who is a guest somewhere, checked again at every refresh, so a removed guest is
+  out at the next one), and every organization route still answers them 401. They read through
+  `GET /api/shared/chats/<id>` only, which looks up their own guest seat on that one chat. A guest
+  who is an admin of another organization is still only a guest here. Their page has no email of
+  anyone, no cost, no models, no project, status or label, no line about what changed (those name
+  members and labels), no member or guest list (`people` holds only who wrote, who is mentioned and
+  the guest) and, for a guest who only reads, no ticket and no address of the agent's server;
+  reading writes nothing to the database. Giving a guest an organization token with a new role was rejected: an older box reads
+  an unknown role as a member.
+- **The public link** (`chats.public`, `PATCH … {public}`): `GET /api/shared/chats/<id>` with no
+  sign-in answers the messages, the tool calls with their inputs and results (Less: "Everything")
+  and the names and pictures of the people who wrote, never an email, a member, a guest, a cost or
+  a label. **Nothing is ever written through it**: the only routes that take a body under
+  `/api/shared` need a sign-in and a guest seat that writes, and answer everyone else 401 or 404. The page is
+  kept 3 seconds in memory per chat (500 chats at most) so many readers cost one read, and
+  `chats.public` is read again on every request, so switching it off closes the link at once. A
+  chat that is not public and a chat that does not exist answer the same 404. Signed-out reads are
+  capped at 100 a second for the whole process (`OPEN_READS_PER_SECOND`, a 429 past it), counted
+  before any database read, so a flood of made-up addresses cannot use up the database's 25
+  connections; a signed-in read is never counted.
+- **One address for both**: `https://metro.box/#/c/<chat id>` (`sharedChatHash`; `c` cannot be an
+  organization slug). The page (`discussions/SharedChatPage.tsx`, drawn from the app root before
+  the login and the organization gate) shows the messages with one line under them saying why
+  nobody writes there (a guest who writes gets a composer instead, see below), asks a signed-out
+  person to sign in when the chat is not public, and sends a
+  member who can open the chat to it inside their organization (`{member: true}`). It reads no
+  organization API: connector names, models, files and approvals are off (`outside` on
+  `ChatBoxContext`). A guest with no organization also finds their chats under the Name your
+  organization card (`GET /api/shared/chats`).
+- **A guest who writes** (Less, 2026-12-17: "Yes I want it"; a guest seat with `access = 'write'`,
+  set in the Share dialog like any level). What it opens, and nothing more:
+  - **Three routes on api.metro.box**, for a signed-in caller with a guest seat that writes on
+    that chat (anyone else 404, signed out 401): `POST /api/shared/chats/<id>/messages`,
+    `POST /api/shared/chats/<id>/messages/<message>/ticket` (Try again, **only on the guest's own
+    message**, 403 otherwise) and `POST /api/shared/chats/<id>/ticket` (a view ticket). They run
+    the members' own code (`postMessage`, `retryTicket`, `watchTicket`) with a guest caller.
+    `GET /api/shared/chats/<id>` then also answers a view ticket and the agent's server address
+    (`agent.host`), which a guest who only reads never gets.
+  - **A guest sends text only**: files are a 400 (`A guest sends text only, no files.`), the model
+    choice is dropped, no mention is resolved (a guest gets no list of people) and a guest's
+    message is never an aside between people.
+  - **The ticket says who it is** (`@metro-labs/http/chat-ticket`): `guest` (the holder is a
+    guest) and `aguest` (the message's author is a guest, which differs when a member presses Try
+    again on a guest's message). A guest ticket is never `admin`.
+  - **The box lets a guest in only with a guest ticket** (`ChatGate.caller` and `check` in
+    `chat/tickets.ts`): a bearer of another organization, or of none, is still the 403 of
+    `installBearerSessions`, and only the chat routes then ask the `outsider` seam (boot:
+    `bearerSession` without the organization check) who signed in; that caller passes only when
+    the ticket carries `guest`, and every other check of a ticket (organization, server, chat,
+    bearer's user, text, single use) still applies. A box before beta.381 answers a guest 403.
+  - **A guest never answers an approval** (403 `Only a member of the organization answers an
+    approval.` on both answer routes) and cannot reach `/api/approvals`. A permission prompt asked
+    for a guest's message has no asker (`proc.outsiders`, `noteAsk` in `chat/askers.ts`), so any
+    member with a ticket of the chat answers it; the page shows a guest "Only a member of the
+    organization can answer this." and shows members the buttons (`onlyAnswerer`). **A connector
+    or channel Ask caused by a guest's message can be approved by nobody** (it belongs to its
+    asker, who cannot reach the box's approvals) and expires: a member asks the agent for it
+    themselves.
+  - **The effort and model headers of a guest ticket are dropped** on the box (`start` in
+    `chat/api.ts`), and the sender reaches `metro chat` as `{name, email, guest: true}`: the
+    message's tag says `role="guest"` and the chat rules tell the agent what a guest is (an
+    outsider invited to this chat only, never shown anything else of the organization, never an
+    approver).
+  - **What the agent may use for a guest's message is the built-in Everyone role** (Less: the
+    same as a member). On mcp.metro.box and gateway.metro.box an asker who is not a member counts
+    with Everyone's grants only when they hold a guest seat that writes in a chat of that
+    organization (`writingGuests` in `@metro-labs/connectors/db/asker-access`); any other
+    non-member still allows nothing, and a failed read of the seats allows nothing.
+  - **The page** (`SharedConversation.tsx`): the conversation with a composer, the live reply,
+    Stop and Try again; no files, no skills, no mentions, no model or effort control, no approval
+    buttons and no read of the box's approvals. The composer opens only when the box's open
+    `/api/mode` says beta.381 or later (`guestGate` in `lib/shared-chat.ts`); an older box shows
+    "The agent needs an update before a guest can write here. Tell the person who invited you.",
+    a box that does not answer "The agent cannot answer right now. Try again later.". The client
+    sends a guest's send, retry and ticket calls to `/api/shared/chats/<id>/…` (`chatUrl` in
+    `api/chats.ts`, filled by `fetchSharedChat`).
+  - **What a guest who writes can do**: drive the chat's own session on the agent's server, like
+    any member who writes, and spend the organization's model usage. Only an admin gives that.
+- **Not built**: live replies and files for people and guests who only read (a `watch` ticket
+  older boxes refuse), files from a guest, and a member approving a connector Ask made for a guest.
 
 ## Chat tickets (`@metro-labs/http/chat-ticket`)
 
@@ -110,7 +233,8 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   as a ticket.
 - Claims: organization, agent row id, chat, user, the sender's name and email (`email`, absent when
   unknown; a box drops a value that is not an address), `admin` (only when the sender is an admin of
-  the organization), `act`, a `jti`. A send ticket made by Try
+  the organization), `guest` and `aguest` (only for a guest of the chat, see A guest who writes),
+  `act`, a `jti`. A send ticket made by Try
   again carries the author's name and email, not those of who pressed it, and the author's user id
   as `author` (2026-12-04; absent when it is the user, and a box reads a ticket without it as the
   user's), which ties the message's connector approvals to that person.
@@ -290,15 +414,16 @@ Less: when someone renames a chat, the chat says so, and the agent can rename th
   `{kind: 'renamed', title}` (`ChatEvent`, `chatEventOf` in `@metro-labs/core/chat`). A person's
   rename (`PATCH /api/chats/<id>`) keeps one only when the title really changes (`noteRename` in
   `chats/write.ts`; a failure to keep the line is logged and never fails the rename). The page draws
-  it as one centered line, "Alice renamed the chat to “Tracker move”.", "You …" for the reader and
-  the agent's name for the agent (`eventWords`, `EventLine.tsx`).
+  it like stage.box draws an update: a message row with the picture, the name and the time of who
+  did it (the agent's for the agent), and under them the words in grey without a subject,
+  "renamed the chat to “Tracker move”" (`eventWords`, `EventLine.tsx`; Less, 2026-12-17).
 - **A change of people or of who can open the chat leaves a line too** (Less, 2026-12-16: "we
   should see when someone join or leave ... get removed added by someone"): the same `event`
   message, written by `changeChat` for what really changed (`changesOf` in `chats/write.ts`), with
   the body `{kind: 'members', added, removed}` (user ids, never both empty) or
-  `{kind: 'shared', shared}`. A save that changes nobody leaves no line. The page says "Alice added
-  Bob and Carol.", "Alice removed Bob.", "Alice added you and removed Bob.", "Alice opened the chat
-  to everyone in the organization." and "Alice made the chat private." (`eventWords`; three names
+  `{kind: 'shared', shared}`. A save that changes nobody leaves no line. Under Alice's name the page says "added
+  Bob and Carol", "removed Bob", "added you • removed Bob", "opened the chat
+  to everyone in the organization" and "made the chat private" (`eventWords`; three names
   at most, then "and N others"). **A removed person keeps their name on the line**: the chat read
   adds everyone a `members` line names to `people` (`namedIn` in `chats/read.ts`); the Members list
   still shows only `chat.members`. A page that does not know a kind reads it as null and says
@@ -344,9 +469,9 @@ Project (again similar than stage.box)".
   (`{projects, statuses, labels}`, oldest first, the default statuses ahead).
 - **A change leaves one line in the chat**: an `event` message whose body is
   `{kind: 'tags', project?: {from, to}, status?: {from, to}, labels?: {added, removed}}`
-  (`tagsEventOf`, `chatTagsEventOf`), only for what really changed. The page says "Alice set the
-  project to “Metro”.", "Emma changed the status to “Done”.", "You added the labels “bug” and “ui”
-  and removed the label “old”." (`tagsWords` in `lib/chat-tags.ts`).
+  (`tagsEventOf`, `chatTagsEventOf`), only for what really changed. Under the name of who did it the
+  page says "set the project to “Metro” • set the status to “Done”", "added the labels “bug” and
+  “ui” • removed the label “old”" (`tagsClauses` in `lib/chat-tags.ts`).
 - **The page** (`discussions/ChatTags.tsx`, the look and the picker of Stage's channel sidebar):
   Project, Status and Labels are three sections of the chat sidebar, after Members. The pencil at
   the right end of the heading (shown on hover) opens the picker; the picker is a "Search or
@@ -364,12 +489,25 @@ Project (again similar than stage.box)".
 - **Members are changed from the sidebar** (Less, 2026-12-17, like Stage's member list;
   `discussions/ChatMembers.tsx`, `lib/chat-members.ts`): the person who started a private chat, or
   an admin (`chat.manage`), gets a pencil on the Members heading. It opens the same picker as
-  labels: "Search members" (name or email), the organization's people with their picture, the ones
-  already in the chat first, a check on each member; the starter is never listed. The picks show at
-  once and are saved once, when the picker closes, with the chat menu's own
-  `PATCH /api/chats/<id> {members}`; a refusal puts the list back with one red line. A chat open to
-  the whole organization has no pencil, since everyone can already open it. The chat menu's Share
-  dialog stays, for the choice between private and the organization.
+  labels, and the Share dialog's field opens the same one (`discussions/SharePicker.tsx`,
+  `shareMatches` in `lib/chat-share.ts`): one search over the organization's people (name or
+  email), its roles and, for an admin, a full email address from outside; each row is a picture or
+  an icon and a name, with a check; who is already in the chat comes first; the starter is never
+  listed. The picks show at once and are saved once, when the picker closes, with the chat menu's
+  own `PATCH /api/chats/<id>` (`draftChange`: only `members`, `roles` or `guests` that changed; a
+  new seat writes, a new guest reads); a refusal puts the list back with one red line. A chat open to
+  the whole organization keeps its pencil, since seats still say who writes when the organization
+  only reads. **The chat menu has one Share entry and one dialog, shaped like Notion's**
+  (`discussions/ChatSharing.tsx`, logic in `lib/chat-share.ts`): one field that finds a member, a
+  role or, for an admin, a full email address from outside; People with access (the owner, then
+  members, roles and guests, each with a menu Can write, Can read, Remove); General access (Everyone in the organization: No access, Can read, Can write; for
+  an admin, Anyone with the link: No access or Can read, never write); Copy link. **Every change
+  saves at once**, there is no Save button, and the controls are still while one is being saved.
+  The sidebar list marks people with an icon after the name and a tooltip, like stage.box (crown
+  owner, eye can read, at sign guest), lists the roles and the organization's access as rows, and
+  shows no mark for someone who writes. **A public chat shows a globe after its title in the top
+  bar** with the tooltip "Public: anyone with the link can read this chat", not a line in the
+  sidebar. Rows are 36 px for a 24 px picture (the 12 px gap of stage.box's 44 and 32).
 - **The agent reads and changes them with `chat_tags {project?, status?, labels?}`**, a tool of
   the chat session's own server next to `rename_chat` (`sdk-runner/src/chat-tags-tool.ts`, allowed
   without a prompt, only in a live chat session). No field reads; the answer lists what the chat
@@ -1348,6 +1486,8 @@ A chat runs as the agent, with the agent's tools, on the agent's box. Its transc
 agent's home: an admin with the Terminal or Files can read it, the agent can read it when someone asks
 it to in another conversation, and the daily memory routine may file facts from it into the agent's
 memory, which members can read. Private means other members do not see the chat on metro.box. A
+chat an admin made public, or shared with a guest, shows every message and every tool result in it
+to those readers, and a guest who writes makes the agent work on its server like a member does. A
 connector or channel approval the chat's work asks for is the asker's only (since 2026-12-04), but
 in a shared chat the tool row with its arguments and the approval link stays visible to every chat
 member (see the turn on the box above).

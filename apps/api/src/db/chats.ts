@@ -2,9 +2,9 @@ import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sq
 import { CHAT_QUEUE_MAX } from '@metro-labs/core/chat';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import type { Database } from './client.js';
-import { agents, chatMembers, chatMessages, chatPins, chatReads, chats, memberships, users, type ChatRole } from './schema.js';
+import { agents, chatMembers, chatMessages, chatPins, chatReads, chatRoles, chats, memberships, roleMembers, users, type ChatRole } from './schema.js';
 
-const CHATS_LISTED_MAX = 200;
+export const CHATS_LISTED_MAX = 200;
 const CHAT_MESSAGES_MAX = 500;
 const PAGE_BYTES_MAX = 4 * 1024 * 1024;
 export const CHATS_PER_PERSON_MAX = 5_000;
@@ -14,7 +14,6 @@ const SEQ_TRIES = 4;
 export const WAITING_MAX = CHAT_QUEUE_MAX + 1;
 
 export type ChatShared = 'private' | 'organization';
-
 export interface ChatRow {
   id: string;
   owner: string;
@@ -22,6 +21,8 @@ export interface ChatRow {
   createdBy: string;
   title: string;
   shared: ChatShared;
+  orgAccess: 'read' | 'write';
+  public: boolean;
   createdAt: number;
   updatedAt: number;
   workersUntil: number | null;
@@ -51,27 +52,33 @@ interface ChatAgent {
   host: string | null;
   kind: string;
   name: string | null;
+  avatar: string | null;
 }
 
-const chatColumns = {
+export const chatColumns = {
   id: chats.id,
   owner: chats.owner,
   agent: chats.agent,
   createdBy: chats.createdBy,
   title: chats.title,
   shared: chats.shared,
+  orgAccess: chats.orgAccess,
+  public: chats.public,
   createdAt: chats.createdAt,
   updatedAt: chats.updatedAt,
   workersUntil: chats.workersUntil,
 };
 
 export async function chatAgentOf(db: Database, owner: string, agent: string): Promise<ChatAgent | null> {
-  const rows = await db.select({ id: agents.id, host: agents.host, kind: agents.kind, name: agents.name }).from(agents).where(and(eq(agents.id, agent), eq(agents.owner, owner))).limit(1);
+  const rows = await db.select({ id: agents.id, host: agents.host, kind: agents.kind, name: agents.name, avatar: agents.avatar }).from(agents).where(and(eq(agents.id, agent), eq(agents.owner, owner))).limit(1);
   return rows[0] ?? null;
 }
 
 const memberOf = (user: string) =>
   sql`exists (select 1 from ${chatMembers} where ${chatMembers.chat} = ${chats.id} and ${chatMembers.userId} = ${user})`;
+
+const viaRole = (user: string) =>
+  sql`exists (select 1 from ${chatRoles} join ${roleMembers} on ${roleMembers.role} = ${chatRoles.role} join ${memberships} on ${memberships.id} = ${roleMembers.membership} where ${chatRoles.chat} = ${chats.id} and ${memberships.userId} = ${user} and ${memberships.organization} = ${chats.owner})`;
 
 const pinnedBy = (user: string) =>
   sql<boolean>`exists (select 1 from ${chatPins} where ${chatPins.chat} = ${chats.id} and ${chatPins.userId} = ${user})`;
@@ -84,7 +91,7 @@ export async function visibleChats(db: Database, owner: string, user: string): P
     .select(chatColumns)
     .from(chats)
     .innerJoin(agents, and(eq(agents.id, chats.agent), eq(agents.owner, chats.owner)))
-    .where(and(eq(chats.owner, owner), or(eq(chats.createdBy, user), eq(chats.shared, 'organization'), memberOf(user))))
+    .where(and(eq(chats.owner, owner), or(eq(chats.createdBy, user), eq(chats.shared, 'organization'), memberOf(user), viaRole(user))))
     .orderBy(desc(pinnedBy(user)), pinPlace(user), desc(chats.updatedAt), asc(chats.id))
     .limit(CHATS_LISTED_MAX);
 }
@@ -99,12 +106,14 @@ export async function chatOf(db: Database, owner: string, id: string): Promise<C
   return rows[0] ?? null;
 }
 
-export async function membersOf(db: Database, ids: readonly string[]): Promise<Map<string, string[]>> {
-  const out = new Map<string, string[]>();
-  if (ids.length === 0) return out;
-  const rows = await db.select({ chat: chatMembers.chat, user: chatMembers.userId }).from(chatMembers).where(inArray(chatMembers.chat, [...ids])).orderBy(asc(chatMembers.addedAt), asc(chatMembers.userId));
-  for (const row of rows) out.set(row.chat, [...(out.get(row.chat) ?? []), row.user]);
-  return out;
+export async function chatById(db: Database, id: string): Promise<ChatRow | null> {
+  const rows = await db
+    .select(chatColumns)
+    .from(chats)
+    .innerJoin(agents, and(eq(agents.id, chats.agent), eq(agents.owner, chats.owner)))
+    .where(eq(chats.id, id))
+    .limit(1);
+  return rows[0] ?? null;
 }
 
 export async function pinsOf(db: Database, user: string, ids: readonly string[]): Promise<Set<string>> {
@@ -136,16 +145,9 @@ export async function insertChat(db: Database, chat: ChatRow, first: MessageRow,
   });
 }
 
-export async function updateChat(db: Database, id: string, set: Partial<Pick<ChatRow, 'title' | 'shared'>>): Promise<void> {
+export async function updateChat(db: Database, id: string, set: Partial<Pick<ChatRow, 'title' | 'shared' | 'orgAccess' | 'public'>>): Promise<void> {
   if (Object.keys(set).length === 0) return;
   await db.update(chats).set(set).where(eq(chats.id, id));
-}
-
-export async function setMembers(db: Database, chat: string, list: readonly string[], by: string, now: number): Promise<void> {
-  await db.transaction(async (tx) => {
-    await tx.delete(chatMembers).where(eq(chatMembers.chat, chat));
-    if (list.length > 0) await tx.insert(chatMembers).values(list.map((userId) => ({ chat, userId, addedBy: by, addedAt: now })));
-  });
 }
 
 export async function setWorkersUntil(db: Database, id: string, until: number | null): Promise<void> {

@@ -5,7 +5,7 @@ import { setChatTags, tagOptions, TagLimit } from '../db/chat-tags.js';
 import type { ChatRow } from '../db/chats.js';
 import type { Database } from '../db/client.js';
 import type { ChatKeys } from './model.js';
-import { openChat, type Caller, type ChatsDeps } from './read.js';
+import { openChat, writable, type Caller, type ChatsDeps } from './read.js';
 import { noteEvent } from './write.js';
 
 const INVALID = `project and status are a name of at most ${String(CHAT_TAG_MAX)} characters or null, and labels a list of at most ${String(CHAT_LABELS_MAX)} names`;
@@ -38,6 +38,7 @@ export const listChatTags = (deps: ChatsDeps, caller: Caller): Promise<ChatTagOp
 
 export async function changeChatTags(deps: ChatsDeps, caller: Caller, rawId: string, body: unknown): Promise<TagsAnswer> {
   const open = await openChat(deps, caller, rawId);
+  writable(open);
   const answer = await saveChatTags(deps.db(), open.keys, open.row, tagsChangeOf(body), caller.session.userId, deps.now());
   if (answer.changed) log.info({ chat: open.row.id, by: caller.session.userId }, 'chats: the project, status or labels of a chat changed');
   return answer;

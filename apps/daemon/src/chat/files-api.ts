@@ -7,7 +7,6 @@ import { apiFailure, cors, sendJson } from '@metro-labs/http/api-http';
 import { createReadStream } from '../agent-user/agent-fs.js';
 import type { ChatApiDeps } from './api.js';
 import type { StoredFile } from './files.js';
-import { chatCaller } from './tickets.js';
 
 const PREFIX = '/api/chat/files/';
 const FILE = /^\/api\/chat\/files\/([A-Za-z0-9_-]{11})\/([A-Za-z0-9_-]{11})$/;
@@ -33,8 +32,7 @@ function declaredLength(req: IncomingMessage): number | null {
 }
 
 async function upload(req: IncomingMessage, deps: ChatApiDeps, message: string, id: string): Promise<{ file: string; size: number }> {
-  const session = await chatCaller(req);
-  const { ticket, file } = await deps.gate.fileOf(ticketOf(req), session.userId, message, id);
+  const { ticket, file } = await deps.gate.fileOf(ticketOf(req), await deps.gate.caller(req), message, id);
   if (deps.turns.chatOf(message) !== null) throw new ApiError('This message was already sent to the agent.', 409);
   const declared = declaredLength(req);
   if (declared !== null && declared !== file.size) throw new ApiError('This file is not the size metro.box said it would be.', 400);
@@ -58,8 +56,7 @@ function fileHeaders(req: IncomingMessage, file: StoredFile): Record<string, str
 }
 
 async function serve(req: IncomingMessage, res: ServerResponse, deps: ChatApiDeps, chat: string, id: string): Promise<void> {
-  const session = await chatCaller(req);
-  const ticket = await deps.gate.check(ticketOf(req), session.userId);
+  const ticket = await deps.gate.check(ticketOf(req), await deps.gate.caller(req));
   const file = ticket.chat === chat ? deps.files.find(chat, id) : null;
   if (file === null) throw notFound();
   res.writeHead(200, fileHeaders(req, file));

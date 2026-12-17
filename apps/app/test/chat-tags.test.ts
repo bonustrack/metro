@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { chatTagsEventOf, chatTagsOf, cleanChatTag } from '@metro-labs/core/chat-tags';
-import { pickedOf, sameTags, tagChange, tagSearch, tagsWords, toggledTag } from '../src/lib/chat-tags.ts';
+import { pickedOf, sameTags, tagChange, tagSearch, tagsClauses, toggledTag } from '../src/lib/chat-tags.ts';
 import { eventWords } from '../src/lib/chat-words.ts';
 
 describe('chat project, status and labels', () => {
@@ -43,20 +43,18 @@ describe('chat project, status and labels', () => {
     expect(tagSearch('done', ['🎯 To-do', '✅ Done'], [])).toEqual({ shown: ['✅ Done'], typed: 'done', exact: '✅ Done', creatable: false });
   });
 
-  test('a change reads as one sentence in the chat', () => {
-    expect(tagsWords('You', { kind: 'tags', project: { from: null, to: 'Metro' } })).toBe('You set the project to “Metro”.');
-    expect(tagsWords('Emma', { kind: 'tags', status: { from: 'Doing', to: 'Done' } })).toBe('Emma changed the status to “Done”.');
-    expect(tagsWords('Alice', { kind: 'tags', project: { from: 'Metro', to: null } })).toBe('Alice removed the project “Metro”.');
-    expect(tagsWords('You', { kind: 'tags', labels: { added: ['bug'], removed: [] } })).toBe('You added the label “bug”.');
-    expect(tagsWords('You', { kind: 'tags', labels: { added: ['bug', 'ui', 'p1'], removed: ['old'] } })).toBe('You added the labels “bug”, “ui” and “p1” and removed the label “old”.');
-    expect(tagsWords('Emma', { kind: 'tags', project: { from: null, to: 'Metro' }, status: { from: null, to: 'Doing' }, labels: { added: ['bug'], removed: [] } }))
-      .toBe('Emma set the project to “Metro”, set the status to “Doing” and added the label “bug”.');
+  test('a change reads as short clauses in the chat', () => {
+    expect(tagsClauses({ kind: 'tags', project: { from: null, to: 'Metro' } })).toEqual(['set the project to “Metro”']);
+    expect(tagsClauses({ kind: 'tags', status: { from: 'Doing', to: 'Done' } })).toEqual(['changed the status to “Done”']);
+    expect(tagsClauses({ kind: 'tags', project: { from: 'Metro', to: null } })).toEqual(['removed the project “Metro”']);
+    expect(tagsClauses({ kind: 'tags', labels: { added: ['bug'], removed: [] } })).toEqual(['added the label “bug”']);
+    expect(tagsClauses({ kind: 'tags', labels: { added: ['bug', 'ui', 'p1'], removed: ['old'] } })).toEqual(['added the labels “bug”, “ui” and “p1”', 'removed the label “old”']);
+    expect(tagsClauses({ kind: 'tags' })).toEqual([]);
   });
 
-  test('the chat line names who changed it, the agent included', () => {
-    const event = chatTagsEventOf({ kind: 'tags', status: { from: null, to: 'Done' } });
-    expect(eventWords({ author: null, event }, [], 'user_me', 'Emma')).toBe('Emma set the status to “Done”.');
-    expect(eventWords({ author: 'user_me', event }, [], 'user_me', 'Emma')).toBe('You set the status to “Done”.');
+  test('the chat line joins every change of one save', () => {
+    const event = chatTagsEventOf({ kind: 'tags', project: { from: null, to: 'Metro' }, status: { from: null, to: 'Done' } });
+    expect(eventWords(event, [], 'user_me')).toBe('set the project to “Metro” • set the status to “Done”');
     expect(chatTagsEventOf({ kind: 'tags' })).toBeNull();
     expect(chatTagsEventOf({ kind: 'tags', status: { from: 'Done', to: 'done' } })).toBeNull();
   });

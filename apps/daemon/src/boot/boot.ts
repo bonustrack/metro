@@ -51,7 +51,7 @@ import { handleMemoryEndpoint } from '../mcp/memory-endpoint.js';
 import { handleRulesEndpoint } from '../mcp/rules-endpoint.js';
 import { applyLocalOwner } from './local-owner.js';
 import { installBearerSessions } from '../routes/bearer.js';
-import type { KeySource } from '@metro-labs/http/user-token';
+import { bearerSession, type KeySource } from '@metro-labs/http/user-token';
 import type { ChatApiDeps } from '../chat/api.js';
 import { ChatFiles, startChatFileReaper } from '../chat/files.js';
 import { ChatGate } from '../chat/tickets.js';
@@ -157,7 +157,7 @@ const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalCh
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {
-    gate: new ChatGate({ keys, owner: localOwner, server: () => enrolledServer(), now: () => Date.now() }),
+    gate: new ChatGate({ keys, owner: localOwner, server: () => enrolledServer(), now: () => Date.now(), outsider: async (req) => (await bearerSession(req, keys))?.userId ?? null }),
     turns: chatTurns,
     files: chatFiles,
   };

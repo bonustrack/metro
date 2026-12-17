@@ -10,7 +10,7 @@ import { parseAccountName } from '../users.js';
 import { AVATAR_BODY_MAX, parseAvatar, type OrganizationAvatars } from '../avatar.js';
 import { isOperator, mayCreateOrganization, stillIn } from './operator.js';
 import { ORGANIZATION_NAME_RE } from './directory.js';
-import { checkRefresh, endSession, renewSession, type AccountDeps, type Tokens } from './metro-tokens.js';
+import { checkRefresh, endSession, guestOf, renewSession, type AccountDeps, type Tokens } from './metro-tokens.js';
 
 export interface AuthApiDeps extends AccountDeps {
   keys: KeySource;
@@ -54,7 +54,7 @@ export async function refresh(req: IncomingMessage, deps: AuthApiDeps): Promise<
   const organization = stringOf(bodyField(body, 'organization'));
   if (refreshToken === '') throw new ApiError('refreshToken is required', 400);
   const fresh = await renewSession(deps, { refreshToken, ...(organization === '' ? {} : { organization }) });
-  if (!(await stillIn(deps.users, fresh))) throw new ApiError('this account is not on Metro any more', 401);
+  if (!(await stillIn(deps.users, { ...fresh, guest: guestOf(deps, fresh.user.id) }))) throw new ApiError('this account is not on Metro any more', 401);
   return tokensPayload(fresh, deps);
 }
 

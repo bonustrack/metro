@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { swipeLeaves } from '../src/lib/swipe-back.js';
+import { swipeLeaves, workerBack } from '../src/lib/swipe-back.js';
 
 describe('the swipe back on a chat page', () => {
   test('leaves after a fifth of the width, or after a quick flick', () => {
@@ -13,5 +13,13 @@ describe('the swipe back on a chat page', () => {
     expect(swipeLeaves(-200, -900, 400)).toBe(false);
     expect(swipeLeaves(10, 2000, 400)).toBe(false);
     expect(swipeLeaves(0, 0, 0)).toBe(false);
+  });
+});
+
+describe('the swipe back on a worker page', () => {
+  test('goes to the chat from a worker, and to the worker above from a worker of a worker', () => {
+    expect(workerBack('chat0000001', 'a1')).toEqual({ kind: 'chat', id: 'chat0000001' });
+    expect(workerBack('chat0000001', 'a1/b2')).toEqual({ kind: 'chat', id: 'chat0000001', worker: 'a1' });
+    expect(workerBack('chat0000001', 'a1/b2/c3')).toEqual({ kind: 'chat', id: 'chat0000001', worker: 'a1/b2' });
   });
 });

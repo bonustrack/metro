@@ -1,10 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { MCP_PATHS, mcpApprovalsOf, type McpApproval } from '@metro-labs/http/mcp-server-protocol';
 import { createAgentToken } from '@metro-labs/connectors/db/agent-tokens';
 import { memberships } from '@metro-labs/connectors/db/member-schema';
 import { connectorAgents, pushOutbox } from '@metro-labs/connectors/db/schema';
-import { addConnector, assign, enrollAgent, headerSecret, OWNER, PGLITE_START_MS, rewrite, rpc, signed, startApp, testDb, texts, type CallAnswer, type TestAgent, type TestApp, type TestDb } from './helpers.ts';
+import { addConnector, assign, enrollAgent, headerSecret, OWNER, PGLITE_START_MS, rewrite, rpc, signed, startApp, STRANGER, testDb, texts, type CallAnswer, type TestAgent, type TestApp, type TestDb } from './helpers.ts';
 import { BOSS, grant, PLAIN, SALES, SEATS, seedPeople, toEveryone, toMember, toSales } from './member-fixture.ts';
 import { startVendor, type FakeVendor } from './vendor.ts';
 
@@ -101,6 +101,36 @@ describe('a chat call uses only what every person it answers is allowed', () => 
     for (const users of [[PLAIN], [GONE], [BOSS, GONE]]) expect(await listedIn(chatMeta(users))).toEqual([]);
     expect(await run('notion.search', chatMeta([GONE]))).toContain('not_found: No connector named "notion" is available to this agent in this chat. This agent may use no connector in this chat');
     expect(vendor.calls).toEqual([]);
+  });
+
+  test('a guest who writes in a chat of the organization uses what Everyone was granted, and nothing once they only read or left the chat', async () => {
+    const GUEST = 'user_01OUTSIDEGUEST';
+    const chat = async (id: string, owner: string): Promise<void> => {
+      await held.db.execute(sql`INSERT INTO chats (id, owner, agent, created_by, title, created_at, updated_at) VALUES (${id}, ${owner}, ${agent.row.agent}, ${BOSS}, 'sealed', 0, 0)`);
+    };
+    const seat = async (id: string, access: string, guest: boolean): Promise<void> => {
+      await held.db.execute(sql`INSERT INTO chat_members (chat, user_id, added_by, added_at, access, guest) VALUES (${id}, ${GUEST}, ${BOSS}, 0, ${access}, ${guest}) ON CONFLICT (chat, user_id) DO UPDATE SET access = ${access}, guest = ${guest}`);
+    };
+    await chat('chat0000001', OWNER);
+    expect(await listedIn(chatMeta([GUEST]))).toEqual([]);
+    await seat('chat0000001', 'read', true);
+    expect(await listedIn(chatMeta([GUEST]))).toEqual([]);
+    await seat('chat0000001', 'write', false);
+    expect(await listedIn(chatMeta([GUEST]))).toEqual([]);
+    await seat('chat0000001', 'write', true);
+    expect(await listedIn(chatMeta([GUEST]))).toEqual(['notion']);
+    expect(await run('notion.search', chatMeta([GUEST]))).toContain('[1] notion.search');
+    expect(await run('linear.search', chatMeta([GUEST]))).toContain('not_found: No connector named "linear" is available to this agent in this chat.');
+    expect(await found('select:linear.search,notion.search,hidden.search', chatMeta([GUEST]))).toEqual(['notion.search']);
+    for (const users of [[SALES, GUEST], [BOSS, GUEST], [GUEST, PLAIN]]) expect(await listedIn(chatMeta(users))).toEqual(['notion']);
+    expect(await listedIn(chatMeta([GUEST, GONE]))).toEqual([]);
+    expect(await run('notion.update_page', chatMeta([GUEST]), { page_id: 'p1' })).toContain('needs_approval');
+    await held.db.execute(sql`DELETE FROM chat_members WHERE user_id = ${GUEST}`);
+    expect(await listedIn(chatMeta([GUEST]))).toEqual([]);
+    await held.db.execute(sql`INSERT INTO organizations (id, slug, created_at, updated_at) VALUES (${STRANGER}, 'stranger', 'now', 'now') ON CONFLICT DO NOTHING`);
+    await held.db.execute(sql`UPDATE chats SET owner = ${STRANGER} WHERE id = 'chat0000001'`);
+    await seat('chat0000001', 'write', true);
+    expect(await listedIn(chatMeta([GUEST]))).toEqual([]);
   });
 
   test("the policy is the askers' strictest, then the agent's, then the connector's own: an asker's Ask beats the agent's Allow", async () => {

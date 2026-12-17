@@ -18,6 +18,7 @@ import { TopBarFrame } from './TopBar.js';
 import { isAdminSelection, isPhonePane, phoneBackLabel, phoneBackOf, shellSectionOf } from '../../lib/shell-sections.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { go } from '../../lib/nav.js';
+import { workerBack } from '../../lib/swipe-back.js';
 import { useServersQuery } from '../../lib/queries.js';
 import { side } from '../ui/edges.js';
 import { CHAT_TOP_BAR, PAGE_PAD, PAGE_TOP, PHONE_PAD, WIDE_WIDTH } from '../ui/sizes.js';
@@ -146,7 +147,10 @@ function PhoneChat({ selection, peeks, children }: { selection: Selection; peeks
       <PhonePage selection={selection} dock fill>{children}</PhonePage>
     </KeyboardAvoidingView>
   );
-  return peeks && selection.kind === 'chat' ? <SwipeBack page={selection.id} onBack={backToChats}>{page}</SwipeBack> : page;
+  if (selection.kind !== 'chat') return page;
+  const { id, worker } = selection;
+  if (worker !== undefined) return <SwipeBack page={`${id}/${worker}`} onBack={() => { go(workerBack(id, worker)); }}>{page}</SwipeBack>;
+  return peeks ? <SwipeBack page={id} onBack={backToChats}>{page}</SwipeBack> : page;
 }
 
 function PhoneDetail({ selection, dock, peeks, children }: { selection: Selection; dock: boolean; peeks: boolean; children: ReactNode }): ReactNode {

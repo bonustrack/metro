@@ -20,7 +20,7 @@ function peopleOf(proc: ChatProcess, of: unknown): string[] {
 function noteAsk(proc: ChatProcess, id: unknown, of: unknown): void {
   if (typeof id !== 'string' || !APPROVAL_ID_RE.test(id)) return;
   proc.asks.delete(id);
-  proc.asks.set(id, peopleOf(proc, of));
+  proc.asks.set(id, peopleOf(proc, of).filter((user) => !proc.outsiders.has(user)));
   while (proc.asks.size > ASKS_MAX) proc.asks.delete(proc.asks.keys().next().value ?? id);
 }
 

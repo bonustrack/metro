@@ -8,6 +8,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ApprovalPart, ChatPart, ToolPart } from '@metro-labs/core/chat';
 import type { LiveWorker } from '@metro-labs/client/api/chat-turns';
 import { connectorOfKey } from '@metro-labs/client/api/connector-key';
+import type { OrgConnector } from '@metro-labs/client/api/org-connectors';
 import { Icon, type IconName } from '../Icon.js';
 import { allSides } from '../ui/edges.js';
 import { useHover } from '../ui/hover.js';
@@ -83,18 +84,23 @@ interface ToolFace {
   prose?: boolean;
 }
 
+function useConnectorNames(): { agent: string; pending: boolean; connectors: OrgConnector[] | undefined } {
+  const { agent, outside } = useContext(ChatBoxContext);
+  const read = useOrgConnectorsQuery(undefined, outside !== true);
+  return { agent, pending: outside !== true && read.data === undefined && read.error === null, connectors: read.data?.connectors };
+}
+
 function useToolFace(part: ToolPart, live: boolean): ToolFace {
   const palette = useKitPalette();
-  const { agent } = useContext(ChatBoxContext);
-  const read = useOrgConnectorsQuery();
+  const { agent, pending, connectors } = useConnectorNames();
   const subagent = subagentRow(part, live);
   if (subagent !== null) return { leading: <Icon name="agents" size={ICON_SIZE.sm} color={palette.sub} />, tool: subagent.title, summary: subagent.line, connector: null, prose: true };
   const call = connectorCall(part.name, part.input);
   if (call === null) return { leading: <Icon name={toolIcon(part.name)} size={ICON_SIZE.sm} color={palette.sub} />, tool: toolLabel(part.name), summary: toolSummary(part.input), connector: null };
   const tool = `${call.tool}${call.more > 0 ? ` +${String(call.more)}` : ''}`;
   const summary = toolSummary(call.arguments);
-  if (read.data === undefined && read.error === null) return { leading: <ConnectorFaviconSkeleton size={LOGO} />, tool, summary, connector: <NamePending width={NAME_PENDING} /> };
-  const connector = read.data === undefined ? undefined : connectorOfKey(read.data.connectors, agent, call.key);
+  if (pending) return { leading: <ConnectorFaviconSkeleton size={LOGO} />, tool, summary, connector: <NamePending width={NAME_PENDING} /> };
+  const connector = connectors === undefined ? undefined : connectorOfKey(connectors, agent, call.key);
   const leading = connector === undefined ? <Icon name="plug" size={ICON_SIZE.sm} color={palette.sub} /> : <ConnectorFavicon name={connector.name} url={connector.url} size={LOGO} />;
   return { leading, tool, summary, connector: <Text size="md" fontWeight="semibold" style={NO_SHRINK} numberOfLines={1}>{connector?.name ?? call.key}</Text> };
 }
@@ -284,10 +290,8 @@ function StepLine({ part, live, settled }: { part: ToolPart } & PartState): Reac
 }
 
 function useRunWords(steps: readonly ToolPart[]): string | null {
-  const { agent } = useContext(ChatBoxContext);
-  const read = useOrgConnectorsQuery();
-  if (namesConnector(steps) && read.data === undefined && read.error === null) return null;
-  const connectors = read.data?.connectors;
+  const { agent, pending, connectors } = useConnectorNames();
+  if (namesConnector(steps) && pending) return null;
   return runWords(steps, (key) => (connectors === undefined ? undefined : connectorOfKey(connectors, agent, key))?.name ?? key);
 }
 

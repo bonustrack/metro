@@ -32,12 +32,16 @@ export interface ChatTicketClaims {
   files: ChatFile[];
   group: boolean;
   context?: string | null;
+  guest?: boolean;
+  authorGuest?: boolean;
 }
 
 export interface ChatTicket extends ChatTicketClaims {
   id: string;
   author: string;
   context: string | null;
+  guest: boolean;
+  authorGuest: boolean;
   expiresAt: number;
 }
 
@@ -51,6 +55,11 @@ export const textDigest = (text: string): string => createHash('sha256').update(
 const b64 = (value: unknown): string => Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
 
 const ticketLife = (act: ChatAct, files: boolean): number => (act === 'view' ? VIEW_TICKET_S : files ? FILES_TICKET_S : SEND_TICKET_S);
+
+const guestClaims = ({ guest = false, authorGuest = guest }: ChatTicketClaims): Record<string, unknown> => ({
+  ...(guest ? { guest: true } : {}),
+  ...(authorGuest ? { aguest: true } : {}),
+});
 
 const messageClaims = ({ message, digest, files, context = null }: ChatTicketClaims): Record<string, unknown> => ({
   ...(message === null ? {} : { msg: message }),
@@ -75,6 +84,7 @@ export function signChatTicket(signer: ChatSigner, claims: ChatTicketClaims, now
     name: claims.name.slice(0, NAME_MAX),
     ...(claims.email === null ? {} : { email: claims.email }),
     ...(claims.admin ? { admin: true } : {}),
+    ...guestClaims(claims),
     act: claims.act,
     ...messageClaims(claims),
     group: claims.group,
@@ -140,7 +150,8 @@ function chatTicketOf(claims: Record<string, unknown>, now: number): ChatTicket 
   const facts = messageFacts(claims, act);
   if (expiresAt === null || facts === null) return null;
   const name = typeof claims.name === 'string' ? claims.name.slice(0, NAME_MAX) : '';
-  return { ...who, ...facts, act, author: text(claims.author, CHAT_USER_RE) ?? who.user, name, email: emailOf(claims.email), admin: claims.admin === true, group: claims.group === true, expiresAt };
+  const guest = claims.guest === true;
+  return { ...who, ...facts, act, author: text(claims.author, CHAT_USER_RE) ?? who.user, name, email: emailOf(claims.email), admin: claims.admin === true && !guest, group: claims.group === true, guest, authorGuest: claims.aguest === true, expiresAt };
 }
 
 interface TicketParts {

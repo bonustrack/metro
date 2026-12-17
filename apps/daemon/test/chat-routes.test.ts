@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { generateKeyPairSync, randomInt } from 'node:crypto';
 import { rmSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { ApiError } from '@metro-labs/http/api-error';
 import { setBearerSessions } from '@metro-labs/http/api-http';
 import { signChatTicket, textDigest, type ChatTicketClaims } from '@metro-labs/http/chat-ticket';
@@ -13,6 +13,7 @@ import { only, rig, tick } from './chat-rig.ts';
 const OWNER = 'org_01TESTOWNER000000';
 const AGENT = 'agent000001';
 const ALICE = 'user_01ALICE';
+const GINA = 'user_01GINA';
 const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const signer = { kid: 'key-1', privateKey: pair.privateKey };
 const keys = { keyFor: (kid: string) => Promise.resolve(kid === 'key-1' ? pair.publicKey : null) };
@@ -25,20 +26,31 @@ describe('the chat ticket gate', () => {
 
   test('a ticket for this box, this person and this text is spent once, when its turn starts', async () => {
     const token = ticketOf();
-    const ticket = await gate.send(token, ALICE, 'Hello');
+    const ticket = await gate.send(token, { userId: ALICE }, 'Hello');
     expect(ticket).toMatchObject({ message: 'msg00000001', chat: 'chat0000001' });
     expect(() => gate.spend(ticket, () => { throw new ApiError('The agent is still answering in this chat.', 409); })).toThrow('still answering');
     expect(gate.spend(ticket, () => 'started')).toBe('started');
-    const again = await gate.send(token, ALICE, 'Hello');
+    const again = await gate.send(token, { userId: ALICE }, 'Hello');
     expect(() => gate.spend(again, () => 'twice')).toThrow('already sent');
   });
 
   test('another text, person, agent or organization is refused', async () => {
-    await expect(gate.send(ticketOf(), ALICE, 'Something else')).rejects.toThrow('does not send');
-    await expect(gate.send(ticketOf(), 'user_01BOB', 'Hello')).rejects.toThrow('someone else');
-    await expect(gate.send(ticketOf({ agent: 'agent000002' }), ALICE, 'Hello')).rejects.toThrow('another agent');
-    await expect(gate.send(ticketOf({ organization: 'org_01TESTSTRANGER00' }), ALICE, 'Hello')).rejects.toThrow('another organization');
-    await expect(gate.send(ticketOf({ act: 'view', message: null, digest: null }), ALICE, 'Hello')).rejects.toThrow('does not send');
+    await expect(gate.send(ticketOf(), { userId: ALICE }, 'Something else')).rejects.toThrow('does not send');
+    await expect(gate.send(ticketOf(), { userId: 'user_01BOB' }, 'Hello')).rejects.toThrow('someone else');
+    await expect(gate.send(ticketOf({ agent: 'agent000002' }), { userId: ALICE }, 'Hello')).rejects.toThrow('another agent');
+    await expect(gate.send(ticketOf({ organization: 'org_01TESTSTRANGER00' }), { userId: ALICE }, 'Hello')).rejects.toThrow('another organization');
+    await expect(gate.send(ticketOf({ act: 'view', message: null, digest: null }), { userId: ALICE }, 'Hello')).rejects.toThrow('does not send');
+  });
+
+  test('someone outside the organization passes only with a ticket that says guest, made for them, and is never an admin', async () => {
+    const gina = { userId: GINA, outside: new ApiError('this machine belongs to another organization', 403) };
+    await expect(gate.check(ticketOf({ user: GINA }), gina)).rejects.toThrow('another organization');
+    await expect(gate.check(ticketOf({ user: GINA, authorGuest: true }), gina)).rejects.toThrow('another organization');
+    await expect(gate.check(ticketOf({ guest: true }), gina)).rejects.toThrow('someone else');
+    await expect(gate.check(ticketOf({ user: GINA, guest: true, organization: 'org_01TESTSTRANGER00' }), gina)).rejects.toThrow('another organization');
+    expect(await gate.check(ticketOf({ user: GINA, guest: true, admin: true }), gina)).toMatchObject({ user: GINA, guest: true, authorGuest: true, admin: false });
+    expect(await gate.check(ticketOf({ author: GINA, authorGuest: true }), { userId: ALICE })).toMatchObject({ user: ALICE, author: GINA, guest: false, authorGuest: true });
+    expect(await gate.check(ticketOf(), { userId: ALICE })).toMatchObject({ guest: false, authorGuest: false });
   });
 });
 
@@ -50,11 +62,14 @@ describe('the chat routes', () => {
 
   beforeAll(async () => {
     const users: Record<string, string> = { 'Bearer alice': ALICE, 'Bearer bob': 'user_01BOB' };
+    const others: Record<string, string> = { 'Bearer gina': GINA, 'Bearer dave': 'user_01DAVE' };
     setBearerSessions((req) => {
       const userId = users[req.headers.authorization ?? ''];
+      if (others[req.headers.authorization ?? ''] !== undefined) return Promise.reject(new ApiError('this machine belongs to another organization', 403));
       return Promise.resolve(userId === undefined ? null : { subject: OWNER, userId, sessionId: 's', role: 'member' });
     });
-    const deps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now() }), turns: made.turns, files: new ChatFiles(() => made.dir), waitMs: 200 };
+    const outsider = (req: IncomingMessage): Promise<string | null> => Promise.resolve(others[req.headers.authorization ?? ''] ?? null);
+    const deps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now(), outsider }), turns: made.turns, files: new ChatFiles(() => made.dir), waitMs: 200 };
     server = createServer((req, res) => {
       if (!handleChatRequest(req, res, deps)) res.writeHead(404).end();
     });
@@ -227,5 +242,50 @@ describe('the chat routes', () => {
     expect((await post('/api/chat/turns', { ticket: odd, text: 'Hello', model: { connection: 'connAAAAAAA', model: 'x\nx-metro-key: stolen' } })).status).toBe(200);
     await tick();
     expect(made.children.at(-1)?.sent[0]).not.toHaveProperty('model');
+  });
+
+  test('a guest of the chat writes with a guest ticket, reaches metro chat marked as a guest, and never answers an approval', async () => {
+    const guest = (over: Partial<ChatTicketClaims> = {}): string => ticketOf({ user: GINA, name: 'Gina', email: 'gina@outside.example', guest: true, chat: 'chat0000020', message: 'msg00000020', ...over });
+    const view = guest({ act: 'view', message: null, digest: null });
+    const refused = await post('/api/chat/turns', { ticket: guest({ guest: false }), text: 'Hello' }, 'gina');
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: 'this machine belongs to another organization' });
+    expect((await post('/api/chat/turns', { ticket: guest(), text: 'Hello' }, 'dave')).status).toBe(403);
+    expect((await post('/api/chat/turns', { ticket: guest(), text: 'Hello' }, null)).status).toBe(401);
+    expect((await post('/api/chat/turns', { ticket: guest(), text: 'Hello' }, 'mallory')).status).toBe(401);
+    expect((await post('/api/chat/live', { ticket: ticketOf({ act: 'view', message: null, digest: null, user: 'user_01DAVE' }) }, 'dave')).status).toBe(403);
+    const before = made.children.length;
+    const started = await post('/api/chat/turns', { ticket: guest(), text: 'Hello', effort: 'high', model: { connection: 'connAAAAAAA', model: 'gpt-5.2' } }, 'gina');
+    expect(started.status).toBe(200);
+    await tick();
+    expect(made.children.length).toBe(before + 1);
+    const line = made.children.at(-1)?.sent[0];
+    expect(line).toMatchObject({ t: 'turn', id: 'msg00000020', from: { name: 'Gina', email: 'gina@outside.example', guest: true } });
+    expect(line).not.toHaveProperty('effort');
+    expect(line).not.toHaveProperty('model');
+    expect((await post('/api/chat/turns/msg00000020/events', { ticket: view, after: Number.MAX_SAFE_INTEGER }, 'gina')).status).toBe(200);
+    made.children.at(-1)?.say({ t: 'ask', id: 'ghijk', of: ['msg00000020'] });
+    await tick();
+    for (const path of ['/api/chat/turns/msg00000020/answer', '/api/chat/live/answer']) {
+      const answer = await post(path, { ticket: view, approval: 'ghijk', allow: true }, 'gina');
+      expect(answer.status).toBe(403);
+      expect(await answer.json()).toEqual({ error: 'Only a member of the organization answers an approval.' });
+    }
+    expect(made.children.at(-1)?.sent.some((sent) => sent.t === 'answer')).toBe(false);
+    const member = ticketOf({ act: 'view', message: null, digest: null, chat: 'chat0000020' });
+    expect((await post('/api/chat/turns/msg00000020/answer', { ticket: member, approval: 'ghijk', allow: false })).status).toBe(200);
+    expect(made.children.at(-1)?.sent.at(-1)).toEqual({ t: 'answer', id: 'ghijk', allow: false });
+    expect((await post('/api/chat/turns/msg00000020/stop', { ticket: view }, 'gina')).status).toBe(200);
+    made.children.at(-1)?.exit(0);
+    await tick(40);
+  });
+
+  test('a member who sends a guest’s message again still reaches metro chat with the guest mark, never the admin one', async () => {
+    const again = ticketOf({ chat: 'chat0000021', message: 'msg00000021', author: GINA, name: 'Gina', email: 'gina@outside.example', admin: true, authorGuest: true });
+    expect((await post('/api/chat/turns', { ticket: again, text: 'Hello' })).status).toBe(200);
+    await tick();
+    expect(made.children.at(-1)?.sent[0]?.from).toEqual({ name: 'Gina', email: 'gina@outside.example', guest: true });
+    made.children.at(-1)?.exit(0);
+    await tick(40);
   });
 });

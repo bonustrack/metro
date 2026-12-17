@@ -54,8 +54,9 @@ function moveWords(noun: string, move: TagMove | undefined): string[] {
 
 const labelWords = (verb: string, names: readonly string[]): string[] => (names.length === 0 ? [] : [`${verb} the ${names.length === 1 ? 'label' : 'labels'} ${quoted(names)}`]);
 
-export function tagsWords(who: string, event: ChatTagsEvent): string {
-  const pieces = [...moveWords('project', event.project), ...moveWords('status', event.status), ...labelWords('added', event.labels?.added ?? []), ...labelWords('removed', event.labels?.removed ?? [])];
-  if (pieces.length === 0) return `${who} changed the chat.`;
-  return `${who} ${pieces.length === 1 ? (pieces[0] ?? '') : `${pieces.slice(0, -1).join(', ')} and ${pieces.at(-1) ?? ''}`}.`;
-}
+export const tagsClauses = (event: ChatTagsEvent): string[] => [
+  ...moveWords('project', event.project),
+  ...moveWords('status', event.status),
+  ...labelWords('added', event.labels?.added ?? []),
+  ...labelWords('removed', event.labels?.removed ?? []),
+];

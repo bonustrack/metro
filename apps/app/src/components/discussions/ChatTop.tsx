@@ -13,6 +13,7 @@ import { AgentAvatar } from '../AgentAvatar.js';
 import { Icon } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
 import { Spinner } from '../Spinner.js';
+import { PassiveTip } from '../Tip.js';
 import { InBar, useBar } from '../shell/TopBar.js';
 import { side } from '../ui/edges.js';
 import { InlineRename, useRenameEdit, type RenameEdit } from '../ui/InlineRename.js';
@@ -25,6 +26,7 @@ import { FEED_GUTTER } from './FeedColumn.js';
 import { useWorkerAt } from './WorkerPath.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { go } from '../../lib/nav.js';
+import { workerBack } from '../../lib/swipe-back.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
 
 export const faceOf = (server: Server | undefined, fallback: string): AgentFace => ({
@@ -35,7 +37,7 @@ export const faceOf = (server: Server | undefined, fallback: string): AgentFace 
 
 export const GUTTER = FEED_GUTTER;
 
-const TOP_BAR = webOnly({ position: 'sticky', top: 0, zIndex: 3 });
+export const TOP_BAR = webOnly({ position: 'sticky', top: 0, zIndex: 3 });
 const TITLE_INPUT = { flex: 1, fontFamily: fontName.sans, fontSize: FONT_SIZE.xl } as const;
 export const FILL = webOnly({ minHeight: '100vh' });
 export const BELOW_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BAR)}px)` });
@@ -87,6 +89,19 @@ function ChatTitle({ chat, edit }: { chat: Chat; edit: RenameEdit }): ReactNode 
   );
 }
 
+const PUBLIC = 'Public: anyone with the link can read this chat';
+
+function PublicMark(): ReactNode {
+  const palette = useKitPalette();
+  return (
+    <PassiveTip label={PUBLIC} below>
+      <Row accessible accessibilityRole="image" accessibilityLabel={PUBLIC}>
+        <Icon name="globe" size={ICON_SIZE.md} color={palette.sub} />
+      </Row>
+    </PassiveTip>
+  );
+}
+
 function Face({ agent }: { agent: AgentFace | null }): ReactNode {
   if (agent !== null) return <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />;
   return (
@@ -100,7 +115,7 @@ function WorkerHead({ chat }: { chat: string }): ReactNode {
   const at = useWorkerAt();
   const up = at.path.slice(0, -1);
   const back = (): void => {
-    go(up.length === 0 ? { kind: 'chat', id: chat } : { kind: 'chat', id: chat, worker: up.join('/') });
+    go(workerBack(chat, at.path.join('/')));
   };
   return (
     <>
@@ -116,6 +131,7 @@ function ChatHead({ chat, agent, edit }: { chat: Chat; agent: AgentFace | null; 
       <ChatsBack />
       <Face agent={agent} />
       <ChatTitle chat={chat} edit={edit} />
+      {chat.public ? <PublicMark /> : null}
     </>
   );
 }

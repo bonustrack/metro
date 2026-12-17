@@ -3,11 +3,25 @@ import { chatMentionsOf, type ChatMention } from '@metro-labs/core/chat-mentions
 import { chatTagsOf, type ChatTags } from '@metro-labs/core/chat-tags';
 import { builtInDaemon } from '../auth/daemon.js';
 import { filled, isRecord, str } from '../read.js';
-import { call, JSON_HEADERS } from './client.js';
+import { call, callOpen, JSON_HEADERS } from './client.js';
 
 export type ChatShared = 'private' | 'organization';
 
 export type ChatActivity = 'working' | 'unread' | null;
+
+export type ChatAccess = 'read' | 'write';
+
+export interface ChatGuest {
+  id: string;
+  email: string;
+  access: ChatAccess;
+}
+
+export interface ChatRoleSeat {
+  id: string;
+  name: string;
+  access: ChatAccess;
+}
 
 export interface Chat {
   id: string;
@@ -15,9 +29,17 @@ export interface Chat {
   title: string;
   createdBy: string;
   shared: ChatShared;
+  orgAccess: ChatAccess;
+  public: boolean;
+  access: ChatAccess;
   members: string[];
+  readers: string[];
+  roles: ChatRoleSeat[];
+  roleSharing: boolean;
+  guests: ChatGuest[];
   pinned: boolean;
   manage: boolean;
+  share: boolean;
   activity: ChatActivity;
   tags: ChatTags;
   createdAt: number;
@@ -129,6 +151,18 @@ const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filt
 const filesOf = (value: unknown): ChatFile[] => (Array.isArray(value) ? value.map(chatFileOf).filter((f): f is ChatFile => f !== null) : []);
 const fileInputs = (files: readonly ChatFileInput[]): { files?: ChatFileInput[] } => (files.length === 0 ? {} : { files: files.map(({ name, type, size }) => ({ name, type, size })) });
 
+const accessOf = (value: unknown): ChatAccess => (value === 'read' ? 'read' : 'write');
+
+const toGuest = (value: unknown): ChatGuest | null =>
+  isRecord(value) && typeof value.id === 'string' && typeof value.email === 'string' ? { id: value.id, email: value.email, access: accessOf(value.access) } : null;
+
+const toRoleSeat = (value: unknown): ChatRoleSeat | null =>
+  isRecord(value) && typeof value.id === 'string' && typeof value.name === 'string' ? { id: value.id, name: value.name, access: accessOf(value.access) } : null;
+
+const roleSeatsOf = (value: unknown): ChatRoleSeat[] => (Array.isArray(value) ? value.map(toRoleSeat).filter((seat): seat is ChatRoleSeat => seat !== null) : []);
+
+const guestsOf = (value: unknown): ChatGuest[] => (Array.isArray(value) ? value.map(toGuest).filter((guest): guest is ChatGuest => guest !== null) : []);
+
 export function toChat(value: unknown): Chat {
   if (!isRecord(value) || typeof value.id !== 'string') throw unexpected();
   return {
@@ -137,9 +171,17 @@ export function toChat(value: unknown): Chat {
     title: str(value.title),
     createdBy: str(value.createdBy),
     shared: value.shared === 'organization' ? 'organization' : 'private',
+    orgAccess: accessOf(value.orgAccess),
+    public: value.public === true,
+    access: accessOf(value.access),
     members: strings(value.members),
+    readers: strings(value.readers),
+    roles: roleSeatsOf(value.roles),
+    roleSharing: Array.isArray(value.roles),
+    guests: guestsOf(value.guests),
     pinned: value.pinned === true,
     manage: value.manage === true,
+    share: value.share === true,
     activity: value.activity === 'working' || value.activity === 'unread' ? value.activity : null,
     tags: chatTagsOf(value.tags),
     createdAt: num(value.createdAt),
@@ -230,15 +272,83 @@ export async function saveChatPlace(id: string, place: ChatPlace | null): Promis
   await call({ method: 'PUT', base: `${chatsUrl()}/${id}/place`, headers: JSON_HEADERS, body: JSON.stringify(place ?? { message: null }) });
 }
 
-interface ChatChange {
+export type GuestInput = Pick<ChatGuest, 'email' | 'access'>;
+
+export interface ChatChange {
   title?: string;
   shared?: ChatShared;
   members?: string[];
+  readers?: string[];
+  roles?: Pick<ChatRoleSeat, 'id' | 'access'>[];
+  orgAccess?: ChatAccess;
+  guests?: GuestInput[];
+  public?: boolean;
 }
 
 export async function changeChat(id: string, change: ChatChange): Promise<Chat> {
   const body = await call({ method: 'PATCH', base: `${chatsUrl()}/${id}`, headers: JSON_HEADERS, body: JSON.stringify(change) });
   return toChat(isRecord(body) ? body.chat : null);
+}
+
+export interface SharedAgent {
+  id: string;
+  name: string | null;
+  avatar: string | null;
+  host: string | null;
+}
+
+export interface SharedChat extends ChatPage {
+  viewer: 'guest' | 'public';
+  organization: string | null;
+  sharedAgent: SharedAgent;
+}
+
+export interface SharedChatRow {
+  id: string;
+  title: string;
+  access: ChatAccess;
+  organization: string | null;
+  agent: SharedAgent;
+  updatedAt: number;
+}
+
+const sharedUrl = (): string => `${builtInDaemon()}/api/shared/chats`;
+
+const asGuest = new Set<string>();
+
+const chatUrl = (id: string): string => `${asGuest.has(id) ? sharedUrl() : chatsUrl()}/${id}`;
+
+function noteGuest(id: string, guest: boolean): void {
+  if (guest) asGuest.add(id);
+  else asGuest.delete(id);
+}
+
+const toSharedAgent = (value: unknown): SharedAgent =>
+  isRecord(value) ? { id: str(value.id), name: filled(value.name), avatar: filled(value.avatar), host: filled(value.host) } : { id: '', name: null, avatar: null, host: null };
+
+const sharedFacts = (body: unknown): Pick<SharedChat, 'viewer' | 'organization' | 'sharedAgent'> => {
+  const facts = isRecord(body) ? body : {};
+  return { viewer: facts.viewer === 'guest' ? 'guest' : 'public', organization: filled(facts.organization), sharedAgent: toSharedAgent(facts.agent) };
+};
+
+export async function fetchSharedChat(id: string, signedIn: boolean, known?: SharedChat): Promise<SharedChat | 'member'> {
+  const init = { method: 'GET' as const, base: `${sharedUrl()}/${id}${readQuery(true, known?.rev ?? null)}` };
+  const body = await (signedIn ? call(init) : callOpen(init));
+  noteGuest(id, isRecord(body) && body.viewer === 'guest');
+  if (isRecord(body) && body.member === true) return 'member';
+  if (known !== undefined && nothingNew(body)) {
+    noteGuest(id, known.viewer === 'guest');
+    return { ...known, ticket: ticketOf(body) };
+  }
+  return { ...toChatPage(body), ...sharedFacts(body) };
+}
+
+export async function fetchSharedChats(): Promise<SharedChatRow[]> {
+  const body = await call({ method: 'GET', base: sharedUrl() });
+  if (!isRecord(body) || !Array.isArray(body.chats)) throw unexpected();
+  return body.chats.flatMap((row: unknown) =>
+    isRecord(row) && typeof row.id === 'string' ? [{ id: row.id, title: str(row.title), access: accessOf(row.access), organization: filled(row.organization), agent: toSharedAgent(row.agent), updatedAt: num(row.updatedAt) }] : [],
+  );
 }
 
 export async function deleteChat(id: string): Promise<void> {
@@ -254,20 +364,20 @@ export async function orderPinnedChats(ids: readonly string[]): Promise<void> {
 }
 
 export async function postChatMessage(id: string, text: string, files: readonly ChatFileInput[] = [], model: SentModel | null = null): Promise<SentMessage> {
-  const body = await call({ method: 'POST', base: `${chatsUrl()}/${id}/messages`, headers: JSON_HEADERS, body: JSON.stringify({ text, ...fileInputs(files), ...modelInput(model) }) });
+  const body = await call({ method: 'POST', base: `${chatUrl(id)}/messages`, headers: JSON_HEADERS, body: JSON.stringify({ text, ...fileInputs(files), ...modelInput(model) }) });
   if (!isRecord(body)) throw unexpected();
   return { message: toChatMessage(body.message), ticket: ticketOf(body), context: contextOf(body) };
 }
 
 export async function retrySend(id: string, message: string): Promise<{ ticket: string; context: string | null }> {
-  const body = await call({ method: 'POST', base: `${chatsUrl()}/${id}/messages/${message}/ticket` });
+  const body = await call({ method: 'POST', base: `${chatUrl(id)}/messages/${message}/ticket` });
   return { ticket: ticketOf(body), context: contextOf(body) };
 }
 
 export const retryTicket = async (id: string, message: string): Promise<string> => (await retrySend(id, message)).ticket;
 
 export async function viewTicket(id: string): Promise<string> {
-  return ticketOf(await call({ method: 'POST', base: `${chatsUrl()}/${id}/ticket` }));
+  return ticketOf(await call({ method: 'POST', base: `${chatUrl(id)}/ticket` }));
 }
 
 export async function fetchWorkerParts(chat: string, worker: string): Promise<ChatPart[]> {

@@ -194,6 +194,10 @@ describe('the first segment is the daemon', () => {
       expect(routeHash(selection)).toBe(hash);
     }
     expect(routeSelection('#/stage-labs/chat/not-an-id').kind).toBe('none');
+    expect(routeSelection('#/c/aB3-_xYz9Qw')).toEqual({ kind: 'shared-chat', id: 'aB3-_xYz9Qw' });
+    expect(routeSelection('#/c/aB3-_xYz9Qw?x=1')).toEqual({ kind: 'shared-chat', id: 'aB3-_xYz9Qw' });
+    expect(routeHash({ kind: 'shared-chat', id: 'aB3-_xYz9Qw' })).toBe('#/c/aB3-_xYz9Qw');
+    for (const bad of ['#/c', '#/c/', '#/c/short', '#/c/aB3-_xYz9Qw/more', '#/c/aB3-_xYz9Qw9', '#/c/aB3%2F_xYz9Q']) expect(routeSelection(bad).kind).not.toBe('shared-chat');
     for (const bad of ['', 'a b', 'a/', 'a//b', 'a/b/c/d/e', 'a%20b', 'x'.repeat(129)]) expect(routeSelection(`#/stage-labs/chat/aB3-_xYz9Qw/worker/${bad}`).kind).toBe('none');
     expect(routeSelection('#/stage-labs/chat/aB3-_xYz9Qw/worker/toolu_1/toolu_2')).toEqual({ kind: 'chat', id: 'aB3-_xYz9Qw', worker: 'toolu_1/toolu_2' });
     expect(routeHash({ kind: 'chat', id: 'aB3-_xYz9Qw', worker: 'toolu_1/toolu_2' })).toEndWith('/chat/aB3-_xYz9Qw/worker/toolu_1/toolu_2');

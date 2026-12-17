@@ -41,10 +41,15 @@ function tagged(from: { name: string; email: string | null }, mark: string, body
   return `<chat-message from="${attr(from.name)}"${email}${mark} verified="true">\n${body}\n</chat-message>`;
 }
 
+function roleMark(from: ChatSender): string {
+  if (from.guest === true) return ' role="guest"';
+  return from.admin === true ? ' role="admin"' : '';
+}
+
 export function chatMessageText(from: ChatSender | null, text: string, files: readonly TurnFile[] = [], missing: readonly MissingFile[] = []): string {
   const lines = [...files.map(fileLine), ...missing.map(missingLine)];
   const body = [...(text.trim() === '' && lines.length > 0 ? [] : [unwrapped(text)]), ...lines].join('\n');
-  return from === null ? body : tagged(from, from.admin === true ? ' role="admin"' : '', body);
+  return from === null ? body : tagged(from, roleMark(from), body);
 }
 
 export const asideText = (aside: ChatAside): string => tagged(aside, ' aside="true"', unwrapped(aside.text));

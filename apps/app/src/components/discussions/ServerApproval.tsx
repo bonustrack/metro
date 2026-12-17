@@ -20,6 +20,7 @@ interface ChatBox {
   host: string | null;
   agent: string;
   live: boolean;
+  outside?: boolean;
   decide: (approval: string, allow: boolean) => Promise<string>;
 }
 
@@ -47,7 +48,7 @@ export function ServerApproval({ id, call }: { id: string; call: string }): Reac
   const box = useContext(ChatBoxContext);
   const read = listedApproval(useApprovalLists(box.host === null ? [] : [box.host], [box.live])[0], box.live, id);
   const listed = read !== null && approvalOfCall(read, call) ? read : null;
-  const connectors = useOrgConnectorsQuery();
+  const connectors = useOrgConnectorsQuery(undefined, box.outside !== true);
   const [answered, setAnswered] = useState<Answered | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);

@@ -34,6 +34,7 @@ export class ChatProcess {
   readonly turns = new Map<string, Turn>();
   readonly revisable = new Map<string, Turn>();
   readonly authors = new Map<string, string>();
+  readonly outsiders = new Set<string>();
   readonly asks = new Map<string, string[]>();
   pids: ChatPids | null = null;
   lastAsked = '';
@@ -50,6 +51,12 @@ export class ChatProcess {
 
   constructor(readonly chat: string, readonly child: ChildProcessWithoutNullStreams, private readonly hooks: ProcessHooks, private readonly grace: number) {
     this.wire();
+  }
+
+  wrote(message: string, author: string, guest: boolean): void {
+    this.authors.set(message, author);
+    if (guest) this.outsiders.add(author);
+    this.lastAsked = message;
   }
 
   get open(): boolean {

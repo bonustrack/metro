@@ -1,5 +1,6 @@
 import { clip } from '@metro-labs/core/chat';
 import { ASIDE_TEXT_MAX, CHAT_ASIDES_MAX, mentionNameOf, type ChatAside, type ChatMention } from '@metro-labs/core/chat-mentions';
+import { roleUsers, type RoleSeat } from '../db/chat-seats.js';
 import { asidesBefore, chatAgentOf, organizationPeople, peopleOf, type ChatRow, type Person } from '../db/chats.js';
 import type { Database } from '../db/client.js';
 import { messageView, senderOf, type ChatKeys } from './model.js';
@@ -11,10 +12,11 @@ const named = (id: string, person: { name: string | null; email: string | null }
   return name === null ? [] : [{ id, name }];
 };
 
-export async function mentionable(db: Database, chat: Pick<ChatRow, 'owner' | 'agent' | 'createdBy' | 'shared'>, members: readonly string[], author: string): Promise<ChatMention[]> {
+export async function mentionable(db: Database, chat: Pick<ChatRow, 'owner' | 'agent' | 'createdBy' | 'shared'>, members: readonly string[], author: string, roles: readonly RoleSeat[] = []): Promise<ChatMention[]> {
+  const inRoles = (): Promise<string[]> => roleUsers(db, chat.owner, roles.map((seat) => seat.role));
   const [agent, people] = await Promise.all([
     chatAgentOf(db, chat.owner, chat.agent),
-    chat.shared === 'organization' ? organizationPeople(db, chat.owner) : peopleOf(db, [chat.createdBy, ...members]),
+    chat.shared === 'organization' ? organizationPeople(db, chat.owner) : inRoles().then((users) => peopleOf(db, [chat.createdBy, ...members, ...users])),
   ]);
   const others = people.filter((person) => person.id !== author).flatMap((person) => named(person.id, person));
   return [...(agent === null ? [] : named(agent.id, { name: agent.name, email: null })), ...others];

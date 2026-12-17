@@ -127,11 +127,17 @@ describe('a line saying what changed in a chat', () => {
     expect(chatEventOf({ kind: 'renamed', title: '  Tracker   move ' })).toEqual({ kind: 'renamed', title: 'Tracker move' });
     expect(chatEventOf({ kind: 'members', added: ['user_a'], removed: [] })).toEqual({ kind: 'members', added: ['user_a'], removed: [] });
     expect(chatEventOf({ kind: 'shared', shared: 'organization' })).toEqual({ kind: 'shared', shared: 'organization' });
+    expect(chatEventOf({ kind: 'public', on: true })).toEqual({ kind: 'public', on: true });
+    expect(chatEventOf({ kind: 'access', readers: ['user_a'], writers: [] })).toEqual({ kind: 'access', readers: ['user_a'], writers: [] });
+    expect(chatEventOf({ kind: 'shared', shared: 'organization', access: 'read' })).toEqual({ kind: 'shared', shared: 'organization', access: 'read' });
+    expect(chatEventOf({ kind: 'shared', shared: 'organization', access: 'write' })).toEqual({ kind: 'shared', shared: 'organization' });
+    expect(chatEventOf({ kind: 'shared', shared: 'private', access: 'read' })).toEqual({ kind: 'shared', shared: 'private' });
+    expect(chatEventOf({ kind: 'roles', readers: ['Sales'], writers: [], removed: ['Ops'] })).toEqual({ kind: 'roles', readers: ['Sales'], writers: [], removed: ['Ops'] });
   });
 
   test('reads nothing from a line it does not know or that is malformed', async () => {
     const { chatEventOf } = await import('../src/chat.ts');
-    for (const raw of [null, {}, { kind: 'left' }, { kind: 'renamed', title: '' }, { kind: 'members', added: [], removed: [] }, { kind: 'members', added: [7], removed: [] }, { kind: 'members', added: ['a'] }, { kind: 'members', added: Array.from({ length: 51 }, () => 'a'), removed: [] }, { kind: 'shared', shared: 'public' }]) {
+    for (const raw of [null, {}, { kind: 'left' }, { kind: 'renamed', title: '' }, { kind: 'members', added: [], removed: [] }, { kind: 'members', added: [7], removed: [] }, { kind: 'members', added: ['a'] }, { kind: 'members', added: Array.from({ length: 51 }, () => 'a'), removed: [] }, { kind: 'shared', shared: 'public' }, { kind: 'public', on: 'yes' }, { kind: 'public' }, { kind: 'access', readers: [], writers: [] }, { kind: 'access', readers: ['a'] }, { kind: 'access', readers: [7], writers: [] }, { kind: 'roles', readers: [], writers: [], removed: [] }, { kind: 'roles', readers: ['Sales'], writers: [] }, { kind: 'roles', readers: [7], writers: [], removed: [] }]) {
       expect(chatEventOf(raw)).toBeNull();
     }
   });

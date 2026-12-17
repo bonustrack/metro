@@ -48,7 +48,14 @@ function MembersSkeleton(): ReactNode {
   );
 }
 
-export function PeoplePicker({ owner, picked, toggle }: { owner: string; picked: ReadonlySet<string>; toggle: (id: string) => void }): ReactNode {
+interface PickerProps {
+  owner: string;
+  picked: ReadonlySet<string>;
+  toggle: (id: string) => void;
+  trailing?: (id: string) => ReactNode;
+}
+
+export function PeoplePicker({ owner, picked, toggle, trailing }: PickerProps): ReactNode {
   const palette = useKitPalette();
   const { data, error, refetch } = useOrganizationQuery();
   if (error !== null) return <ErrorState title="Could not read the members" text={queryError(error, 'metro.box did not answer.')} onRetry={refetch} />;
@@ -57,12 +64,20 @@ export function PeoplePicker({ owner, picked, toggle }: { owner: string; picked:
   if (others.length === 0) return <Text size="sm" color="secondary">Nobody else is in this organization yet.</Text>;
   return (
     <MemberList>
-      {others.map((member) => (
-        <Pressable key={member.userId} accessibilityRole="checkbox" accessibilityState={{ checked: picked.has(member.userId) }} onPress={() => { toggle(member.userId); }}>
-          <MemberLine face={<AgentAvatar seed={member.userId} src={member.picture} size={AVATAR_SIZE.row} />} name={<Text size="md" numberOfLines={1} style={SHRINK}>{member.name ?? member.email ?? 'A member'}</Text>}
-            mark={<Icon name={picked.has(member.userId) ? 'checkCircle' : 'plus'} size={ICON_SIZE.md} color={picked.has(member.userId) ? palette.link : palette.sub} />} />
-        </Pressable>
-      ))}
+      {others.map((member) => {
+        const on = picked.has(member.userId);
+        return (
+          <Row key={member.userId} align="center" gap={4}>
+            <Column weight={1} minWidth={0}>
+              <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => { toggle(member.userId); }}>
+                <MemberLine face={<AgentAvatar seed={member.userId} src={member.picture} size={AVATAR_SIZE.row} />} name={<Text size="md" numberOfLines={1} style={SHRINK}>{member.name ?? member.email ?? 'A member'}</Text>}
+                  mark={<Icon name={on ? 'checkCircle' : 'plus'} size={ICON_SIZE.md} color={on ? palette.link : palette.sub} />} />
+              </Pressable>
+            </Column>
+            {on ? trailing?.(member.userId) : null}
+          </Row>
+        );
+      })}
     </MemberList>
   );
 }

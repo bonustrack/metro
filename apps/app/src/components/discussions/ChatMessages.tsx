@@ -185,8 +185,14 @@ interface RowProps {
   onAnswer: Answer;
 }
 
+function ChatEvent({ message, people, me, agent }: Pick<RowProps, 'message' | 'people' | 'me' | 'agent'>): ReactNode {
+  const author = personOf(people, message.author);
+  const face = message.author === null ? { seed: agent.seed, picture: agent.avatar, name: agent.name } : { seed: author?.id ?? 'member', picture: author?.picture ?? null, name: personName(author) };
+  return <EventLine {...face} time={timeOf(message.at)} words={eventWords(message.event, people, me)} />;
+}
+
 const MessageRow = memo(function MessageRow({ message, people, me, agent, answered, onAnswer }: RowProps): ReactNode {
-  if (message.role === 'event') return <EventLine words={eventWords(message, people, me, agent.name)} />;
+  if (message.role === 'event') return <ChatEvent message={message} people={people} me={me} agent={agent} />;
   if (message.role !== 'user') return <StoredReply message={message} agent={agent} onAnswer={onAnswer} />;
   if (me !== null && message.author === me) return <OwnMessage message={message} answered={answered} />;
   return <UserMessage message={message} author={personOf(people, message.author)} answered={answered} />;

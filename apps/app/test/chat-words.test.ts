@@ -151,32 +151,38 @@ describe('what a chat shows', () => {
   });
 });
 
-describe('a rename line in the chat', () => {
+describe('an update line in the chat', () => {
   const people = [{ id: 'user_alice', name: 'Alice', email: 'alice@example.com', picture: null }, { id: 'user_bob', name: null, email: 'bob@example.com', picture: null }];
-  const renamed = { kind: 'renamed' as const, title: 'Tracker move' };
-  test('names who renamed it: you, a person, the agent', () => {
-    expect(eventWords({ author: 'user_alice', event: renamed }, people, 'user_me', 'Emma')).toBe('Alice renamed the chat to “Tracker move”.');
-    expect(eventWords({ author: 'user_bob', event: renamed }, people, 'user_me', 'Emma')).toBe('bob@example.com renamed the chat to “Tracker move”.');
-    expect(eventWords({ author: 'user_me', event: renamed }, people, 'user_me', 'Emma')).toBe('You renamed the chat to “Tracker move”.');
-    expect(eventWords({ author: null, event: renamed }, people, 'user_me', 'Emma')).toBe('Emma renamed the chat to “Tracker move”.');
+  const words = (event: Parameters<typeof eventWords>[0]): string => eventWords(event, people, 'user_me');
+  test('says what changed without the name, which the row shows beside the picture', () => {
+    expect(words({ kind: 'renamed', title: 'Tracker move' })).toBe('renamed the chat to “Tracker move”');
   });
 
   test('names who was added and removed, you included, and shortens a long list', () => {
     const members = (added: string[], removed: string[]): { kind: 'members'; added: string[]; removed: string[] } => ({ kind: 'members', added, removed });
-    expect(eventWords({ author: 'user_me', event: members(['user_alice'], []) }, people, 'user_me', 'Emma')).toBe('You added Alice.');
-    expect(eventWords({ author: 'user_alice', event: members(['user_me', 'user_bob'], []) }, people, 'user_me', 'Emma')).toBe('Alice added you and bob@example.com.');
-    expect(eventWords({ author: 'user_alice', event: members([], ['user_gone']) }, people, 'user_me', 'Emma')).toBe('Alice removed someone.');
-    expect(eventWords({ author: 'user_me', event: members(['user_alice'], ['user_bob']) }, people, 'user_me', 'Emma')).toBe('You added Alice and removed bob@example.com.');
+    expect(words(members(['user_alice'], []))).toBe('added Alice');
+    expect(words(members(['user_me', 'user_bob'], []))).toBe('added you and bob@example.com');
+    expect(words(members([], ['user_gone']))).toBe('removed someone');
+    expect(words(members(['user_alice'], ['user_bob']))).toBe('added Alice • removed bob@example.com');
     expect(namesWords(['A', 'B', 'C'])).toBe('A, B and C');
     expect(namesWords(['A', 'B', 'C', 'D', 'E'])).toBe('A, B and 3 others');
   });
 
-  test('says when the chat is opened to the organization or made private', () => {
-    expect(eventWords({ author: 'user_alice', event: { kind: 'shared', shared: 'organization' } }, people, 'user_me', 'Emma')).toBe('Alice opened the chat to everyone in the organization.');
-    expect(eventWords({ author: 'user_me', event: { kind: 'shared', shared: 'private' } }, people, 'user_me', 'Emma')).toBe('You made the chat private.');
+  test('says who the chat is open to and who reads or writes', () => {
+    expect(words({ kind: 'shared', shared: 'organization' })).toBe('opened the chat to everyone in the organization');
+    expect(words({ kind: 'shared', shared: 'organization', access: 'read' })).toBe('let everyone in the organization read the chat');
+    expect(words({ kind: 'shared', shared: 'private' })).toBe('made the chat private');
+    expect(words({ kind: 'public', on: true })).toBe('made the chat public: anyone with the link can read it');
+    expect(words({ kind: 'public', on: false })).toBe('switched the public link off');
+    expect(words({ kind: 'access', readers: ['user_bob'], writers: [] })).toBe('set bob@example.com to read only');
+    expect(words({ kind: 'access', readers: [], writers: ['user_me'] })).toBe('let you write');
+    expect(words({ kind: 'access', readers: ['user_alice'], writers: ['user_bob'] })).toBe('set Alice to read only • let bob@example.com write');
+    expect(words({ kind: 'roles', readers: ['Sales'], writers: [], removed: [] })).toBe('let the role Sales read');
+    expect(words({ kind: 'roles', readers: [], writers: ['Sales', 'Design'], removed: ['Ops'] })).toBe('let the roles Sales and Design write • removed the role Ops');
   });
 
-  test('says the chat changed when the line cannot be read', () => {
-    expect(eventWords({ author: null, event: null }, people, null, 'Emma')).toBe('Emma changed the chat.');
+  test('says the chat changed when the line cannot be read or holds nothing', () => {
+    expect(words(null)).toBe('changed the chat');
+    expect(words({ kind: 'members', added: [], removed: [] })).toBe('changed the chat');
   });
 });

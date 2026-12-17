@@ -106,15 +106,22 @@ export function makeQueryClient(onAuthError: () => void): QueryClient {
 }
 
 const ORGANIZATIONS = 'organizations';
+const SHARED_CHAT = 'shared-chat';
 
 export function dropStaleQueries(client: QueryClient): () => void {
   return subscribeAccountScope(() => {
-    client.cancelQueries({ predicate: (query) => query.queryKey[0] !== ORGANIZATIONS && query.queryKey[0] !== SIGN_IN_OPTIONS }).catch(logError('cancel stale queries'));
+    client.cancelQueries({ predicate: (query) => query.queryKey[0] !== ORGANIZATIONS && query.queryKey[0] !== SIGN_IN_OPTIONS && query.queryKey[0] !== SHARED_CHAT }).catch(logError('cancel stale queries'));
   });
 }
 
+export const sharedChatKey = (id: string, user: string | null): string[] => [SHARED_CHAT, id, user ?? ''];
+
+export const sharedChatKeys = (id: string): string[] => [SHARED_CHAT, id];
+
+const readSignedOut = (key: readonly unknown[]): boolean => key[0] === SIGN_IN_OPTIONS || (key[0] === SHARED_CHAT && key[2] === '');
+
 export function clearSignedIn(client: QueryClient): void {
-  client.removeQueries({ predicate: (query) => query.queryKey[0] !== SIGN_IN_OPTIONS });
+  client.removeQueries({ predicate: (query) => !readSignedOut(query.queryKey) });
   client.getMutationCache().clear();
 }
 

@@ -4,7 +4,7 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import type { ChatPart, SentModel } from '@metro-labs/core/chat';
 import type { LiveWorker } from '@metro-labs/client/api/chat-turns';
 import { NotFoundError } from '@metro-labs/client/api/client';
-import type { ChatPage as Page } from '@metro-labs/client/api/chats';
+import type { Chat, ChatPage as Page } from '@metro-labs/client/api/chats';
 import type { Server } from '@metro-labs/client/api/servers';
 import { ErrorState } from '../ui/ErrorState.js';
 import { StateBlock } from '../ui/StateBlock.js';
@@ -51,6 +51,8 @@ import { CHAT_BAR_PAD, CHAT_TOP_BAR, PHONE_PAD } from '../ui/sizes.js';
 
 const shownLength = (parts: readonly ChatPart[]): number => parts.reduce((n, part) => n + (part.type === 'text' ? part.text.length : 100), 0);
 
+const READ_ONLY: ChatGate = { kind: 'closed', why: 'You can read this chat. Only people with write access send messages.' };
+
 interface DockProps {
   chat: string;
   agentId: string;
@@ -76,16 +78,16 @@ function Dock({ chat, agentId, agent, talk, gate, people, onSend }: DockProps): 
       blocked={gate.kind === 'closed' ? gate.why : null}
       docked
       autoFocus={WEB}
-      attach={filesAllowed(status)}
+      attach={gate !== READ_ONLY && filesAllowed(status)}
       history={ownTexts(talk.shown.messages, me)}
       draft={{ read: () => draftOf(me, chat), keep: (text) => { keepDraft(me, chat, text); } }}
-      skillsOf={skillsSourceOf(agentId, gate)}
+      skillsOf={gate === READ_ONLY ? null : skillsSourceOf(agentId, gate)}
       mentionsOf={people}
       onSend={(text, files) => onSend(text, files, sentWith)}
       onStop={stoppable ? reply.stop : undefined}
       stopping={reply.stopping}
       sendWhileAnswering={queue}
-      footer={<ChatControls agent={agentId} host={talk.host} status={status} effort={effort} onEffort={pickEffort} model={model} onModel={pickModel} />}
+      footer={gate === READ_ONLY ? undefined : <ChatControls agent={agentId} host={talk.host} status={status} effort={effort} onEffort={pickEffort} model={model} onModel={pickModel} />}
     />
   );
 }
@@ -109,9 +111,10 @@ interface Answers {
   post: Answer;
 }
 
-function feedRows(page: Page, talk: Conversation, agent: AgentFace, answers: Answers): ReactElement[] {
+export function feedRows(page: Page, talk: Conversation, agent: AgentFace, answers: Answers, outside = false): ReactElement[] {
   const { shown, watched, post } = talk;
-  const live = watched ? <LiveReplyRow key="live" agent={agent} talk={talk} people={page.people} onAnswer={answers.reply} /> : null;
+  const guests = page.chat.guests.map((guest) => guest.id);
+  const live = watched ? <LiveReplyRow key="live" agent={agent} talk={talk} people={page.people} guests={guests} outside={outside} onAnswer={answers.reply} /> : null;
   const rows = threadRows({ messages: shown.messages, keyOf: shown.keyOf, people: page.people, me: activeAccount()?.user.id ?? null, agent, live, liveAfter: talk.liveAfter, onAnswer: answers.reply, providers: modelProviders(page.models) });
   return post === null ? rows : [...rows, <LivePostRow key="post" agent={agent} post={post} onAnswer={answers.post} />];
 }
@@ -119,7 +122,7 @@ function feedRows(page: Page, talk: Conversation, agent: AgentFace, answers: Ans
 const NO_PARTS: ChatPart[] = [];
 const NO_WORKERS: LiveWorker[] = [];
 
-function useWorkerStates(page: Page, talk: Conversation): WorkerStates {
+export function useWorkerStates(page: Page, talk: Conversation): WorkerStates {
   const running = talk.live.view?.workers ?? NO_WORKERS;
   const parts = talk.watched ? talk.reply.live.parts : NO_PARTS;
   return useMemo(() => ({ parts: latestWorkerParts(page.messages, parts), running: new Map(running.map((w) => [w.id, w])) }), [page.messages, parts, running]);
@@ -203,9 +206,13 @@ function ChatContexts({ page, talk, mentions, children }: { page: Page; talk: Co
   );
 }
 
+const hostOf = (chat: Chat, server: Server | undefined): string | null => (chat.access !== 'read' && server?.kind === 'box' ? server.host : null);
+
+const gateOf = (chat: Chat, server: Server | undefined, status: Conversation['status']): ChatGate => (chat.access === 'read' ? READ_ONLY : chatGate(server, status));
+
 function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   const { chat } = page;
-  const talk = useConversation(page, server);
+  const talk = useConversation(page, hostOf(chat, server));
   const { status, reply, watched, actions, workers, shown } = talk;
   const agent = useMemo(() => faceOf(server, chat.agent), [server, chat.agent]);
   const mentions = useMentionPeople(page, server, agent);
@@ -217,7 +224,7 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   const top = <TopBar chat={chat} agent={agent} worker={worker !== undefined} sideOpen={sideOpen} onSide={toggleSide} />;
   const main = worker === undefined ? null : <WorkerBody chat={chat.id} live={watched ? reply.live : null} agent={agent} />;
   const rows = worker === undefined ? feedRows(page, talk, agent, answers) : null;
-  const dock = worker === undefined ? <Dock chat={chat.id} agentId={chat.agent} agent={agent} talk={talk} gate={chatGate(server, status)} people={mentions} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={workerStop(talk)} />;
+  const dock = worker === undefined ? <Dock chat={chat.id} agentId={chat.agent} agent={agent} talk={talk} gate={gateOf(chat, server, status)} people={mentions} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={workerStop(talk)} />;
   const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, stop: workerStop(talk), tokens: chatTokens(page.messages, workers), spend: page.spend, models: page.models, names: modelNames(page.messages) };
   return (
     <ChatContexts page={page} talk={talk} mentions={mentions}>

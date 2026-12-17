@@ -8,7 +8,7 @@ import { activeAccount } from '@metro-labs/client/auth/account';
 import { LiveMark } from './ActivityDot.js';
 import { AgentReply, type AgentFace } from './ChatMessages.js';
 import { ApprovalAnswererContext, type Answer } from './ChatParts.js';
-import { onlyAnswerer } from '../../lib/chat-askers.js';
+import { GUEST_ANSWERS, onlyAnswerer } from '../../lib/chat-askers.js';
 import type { Conversation } from '../../lib/chat-conversation.js';
 import { noteKind, replyGoing, type LiveTurn } from '../../lib/chat-turn.js';
 import { queryError } from '../../lib/queries.js';
@@ -54,10 +54,19 @@ function LiveNote({ live, since, last, count, stopError, onRetry }: NoteProps): 
   return kind === 'tryAgain' ? <TryAgain live={live} count={count} onRetry={onRetry} /> : null;
 }
 
-export function LiveReplyRow({ agent, talk, people, onAnswer }: { agent: AgentFace; talk: Conversation; people: ChatPerson[]; onAnswer: Answer }): ReactNode {
+interface LiveReplyProps {
+  agent: AgentFace;
+  talk: Conversation;
+  people: ChatPerson[];
+  guests: readonly string[];
+  outside: boolean;
+  onAnswer: Answer;
+}
+
+export function LiveReplyRow({ agent, talk, people, guests, outside, onAnswer }: LiveReplyProps): ReactNode {
   const { reply, last, actions } = talk;
   return (
-    <ApprovalAnswererContext.Provider value={onlyAnswerer(talk.asker, activeAccount()?.user.id ?? null, people, talk.status)}>
+    <ApprovalAnswererContext.Provider value={outside ? GUEST_ANSWERS : onlyAnswerer(talk.asker, activeAccount()?.user.id ?? null, people, talk.status, guests)}>
       <AgentReply
         agent={agent}
         since={talk.liveSince}

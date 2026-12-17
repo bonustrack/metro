@@ -12,8 +12,9 @@ import { tailLines, toolCallIn, transcriptBefore, type ChunkAt } from '@metro-la
 import { openChunk, openTitle } from '@metro-labs/connectors/session-seal';
 import { callerOf } from '../server-route.js';
 import type { Database } from '../db/client.js';
-import { chatOf, membersOf, type ChatRow } from '../db/chats.js';
-import { canSee } from '../chats/model.js';
+import { reachIn } from '../db/chat-seats.js';
+import { chatOf, type ChatRow } from '../db/chats.js';
+import { memberAccess } from '../chats/model.js';
 import { agentInOrganization, chatSessionOf, dropSession, listedSessions, storedChunks, workersOf } from '../db/agent-sessions.js';
 import { notSetUp } from './files.js';
 
@@ -59,7 +60,7 @@ export async function ownAgent(db: Database, caller: Caller, raw: string): Promi
 }
 
 const mayReadChat = async (db: Database, caller: Caller, chat: ChatRow): Promise<boolean> =>
-  caller.admin || canSee(chat, caller.userId, (await membersOf(db, [chat.id])).get(chat.id) ?? []);
+  caller.admin || memberAccess(chat, caller.userId, await reachIn(db, chat.owner, chat.id, caller.userId)) !== null;
 
 async function mayRead(db: Database, caller: Caller, row: SessionFileRow): Promise<boolean> {
   if (caller.admin) return true;

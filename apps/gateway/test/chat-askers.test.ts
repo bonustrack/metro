@@ -113,6 +113,18 @@ describe('the model picked for a chat and the people it answers', () => {
     expect(await ask(chat([PLAIN]))).toBe('claude-opus-5-9');
   });
 
+  test('a guest who writes in a chat counts as Everyone: no pick without a gateway shared with Everyone, and never as a member', async () => {
+    const guest = 'user_01OUTSIDEGUEST';
+    await held.client.query("INSERT INTO chats (id, owner, agent, created_by, title, created_at, updated_at) VALUES ('chat0000001', $1, $2, $3, 'sealed', 0, 0)", [OWNER, BOX, BOSS]);
+    await held.client.query("INSERT INTO chat_members (chat, user_id, added_by, added_at, access, guest) VALUES ('chat0000001', $1, $2, 0, 'write', true)", [guest, BOSS]);
+    expect(await ask(chat([guest]))).toBe('claude-sonnet-5-5');
+    expect(await ask(chat([GATED, guest]))).toBe('claude-sonnet-5-5');
+    await held.db.insert(itemGrants).values({ id: 'granteveryo', owner: OWNER, gateway: true, role: EVERYONE, createdAt: AT });
+    expect(await ask(chat([guest]))).toBe('claude-opus-5-9');
+    await held.client.query("UPDATE chat_members SET access = 'read' WHERE user_id = $1", [guest]);
+    expect(await ask(chat([guest]))).toBe('claude-sonnet-5-5');
+  });
+
   test('an empty or malformed list names nobody, and the list never reaches the provider', async () => {
     for (const value of ['', ' , ', `${PLAIN},../x`]) expect(await ask({ ...PICK, 'x-metro-chat-users': value })).toBe('claude-opus-5-9');
     expect(seen.every((one) => one.users === undefined)).toBe(true);

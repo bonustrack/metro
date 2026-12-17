@@ -283,6 +283,7 @@ const ORGANIZATION_PAGES: Partial<Record<Selection['kind'], string>> = {
 };
 
 function adminHash(selection: Selection): string | undefined {
+  if (selection.kind === 'shared-chat') return sharedChatHash(selection.id);
   if (selection.kind === 'admin-user') return `#/admin/users/${selection.id}`;
   return selection.kind === 'admin-organization' ? `#/admin/organizations/${selection.id}` : undefined;
 }
@@ -294,7 +295,13 @@ function organizationPrefix(): string {
 
 const home = (prefix: string): string => (prefix === '#/' ? '#/' : prefix.slice(0, -1));
 
+const SHARED_CHAT_PATH = new RegExp(`^#?/c/(${ID})(?:\\?.*)?$`);
+
+export const sharedChatHash = (id: string): string => `#/c/${id}`;
+
 export function routeSelection(fullHash: string): Selection {
+  const shared = SHARED_CHAT_PATH.exec(fullHash)?.[1];
+  if (shared !== undefined) return { kind: 'shared-chat', id: shared };
   const { organization, rest } = splitOrganization(fullHash);
   noteRoutedOrganization(organization);
   return plainSelection(rest);

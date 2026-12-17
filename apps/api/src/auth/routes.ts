@@ -11,7 +11,7 @@ import { linkIdentity } from '../db/identities.js';
 import type { UserLogin } from '../users.js';
 import { admit, type Arrival, type Intent, type Refusal } from './operator.js';
 import { createOrg, logout, mePayload, organizationsOf, refresh, switchOrg, tokensPayload, updateAccount, type AuthApiDeps } from './account-routes.js';
-import { landingOrganization, startSession, userLoginOf, type Placement, type Tokens } from './metro-tokens.js';
+import { guestOf, landingOrganization, startSession, userLoginOf, type Placement, type Tokens } from './metro-tokens.js';
 import { openState, sealState, stateKeyOr } from './state-seal.js';
 import { authorizeUrl, newAttempt, providerOf, providerProof, type Attempt } from './oauth.js';
 import { isProviderId, SignInRefused, type Proof, type ProviderId } from './providers.js';
@@ -162,7 +162,7 @@ async function metroAdmitted(deps: AuthApiDeps, arrival: MetroArrival): Promise<
   if (record === null) throw new SignInRefused('failed', 'the user row is missing');
   const user = arrivalOf(record, arrival.proof);
   const place: Placement | null = await landingOrganization(deps, arrival.user);
-  return admitted(deps, { user, organization: place?.id ?? null }, arrival.intent, arrival.now, () => startSession(deps, user, arrival.method, place), arrival.challenge);
+  return admitted(deps, { user, organization: place?.id ?? null, guest: guestOf(deps, arrival.user) }, arrival.intent, arrival.now, () => startSession(deps, user, arrival.method, place), arrival.challenge);
 }
 
 function linkRefusal(err: unknown): never {

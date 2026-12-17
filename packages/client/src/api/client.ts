@@ -117,6 +117,16 @@ export async function call(init: CallInit): Promise<unknown> {
   return body;
 }
 
+export async function callOpen(init: Pick<CallInit, 'method' | 'base' | 'path' | 'signal'>): Promise<unknown> {
+  const res = await fetch(`${init.base ?? agentsUrl()}${init.path ?? ''}`, { method: init.method, signal: init.signal }).catch(() => {
+    throw new Error('Failed to reach Metro.');
+  });
+  const body: unknown = await res.json().catch(() => null);
+  const failed = failure(res, body);
+  if (failed !== null) throw failed;
+  return body;
+}
+
 export async function callBearer(init: CallInit, token: string): Promise<unknown> {
   const res = await sendBearer(`${init.base ?? agentsUrl()}${init.path ?? ''}`, { ...init, redirect: 'error' }, token);
   const body: unknown = await res.json().catch(() => null);

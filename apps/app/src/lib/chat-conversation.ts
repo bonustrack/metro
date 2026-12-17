@@ -4,7 +4,7 @@ import { HttpError } from '@metro-labs/client/api/client';
 import { decideApproval } from '@metro-labs/client/api/approvals';
 import { answerLive, answerTurn, type LivePost } from '@metro-labs/client/api/chat-turns';
 import { retrySend, type ChatMessage, type ChatPage } from '@metro-labs/client/api/chats';
-import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
+import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { baseFromSegment } from '@metro-labs/client/auth/daemon';
 import { refreshApprovals } from './agent-status.js';
@@ -35,8 +35,6 @@ interface Waiting {
   run: readonly ChatMessage[];
   queue: boolean;
 }
-
-const hostOf = (server: Server | undefined): string | null => (server?.kind === 'box' ? server.host : null);
 
 const pendingOf = (message: ChatMessage | null): Pending | null => (message === null ? null : { id: message.id, at: message.at });
 
@@ -154,8 +152,7 @@ function useUnanswered(messages: readonly ChatMessage[]): Unanswered {
 const workersOf = (page: ChatPage, watched: boolean, turn: LiveTurn, live: ChatLive, asked: number | null): ChatWorker[] =>
   chatWorkers(page.messages, watched ? turn.parts : [], watched && replyGoing(turn), live.view?.workers ?? [], Date.now(), asked);
 
-export function useConversation(page: ChatPage, server: Server | undefined): Conversation {
-  const host = hostOf(server);
+export function useConversation(page: ChatPage, host: string | null): Conversation {
   const status = useBoxStatus(host);
   const queue = queueAllowed(status);
   const { run, target, later, attempt, pass, restart } = useUnanswered(page.messages);

@@ -9,6 +9,11 @@ describe('reading the chat answers', () => {
     expect(toChatMessage({ id: 'm1', role: 'user', text: 'hi', model: { id: 'gpt-6.3-astra', name: ' GPT-6.3-Astra ' } }).model).toEqual({ id: 'gpt-6.3-astra', name: 'GPT-6.3-Astra' });
     const none = [{ id: 'm1', role: 'user', text: 'hi' }, { id: 'm2', role: 'assistant', model: { id: 'x', name: 'x' } }, { id: 'm3', role: 'user', text: 'hi', model: 'GPT-6.3-Astra' }];
     expect(none.map((one) => toChatMessage(one).model)).toEqual([null, null, null]);
+    expect(toChat({ id: 'c1' })).toMatchObject({ public: false, access: 'write', readers: [], guests: [], share: false });
+    expect(toChat({ id: 'c1' })).toMatchObject({ orgAccess: 'write', roles: [], roleSharing: false });
+    expect(toChat({ id: 'c1', orgAccess: 'read', roles: [{ id: 'r1', name: 'Sales', access: 'read' }, { id: 'r2' }, 'r3'] })).toMatchObject({ orgAccess: 'read', roleSharing: true, roles: [{ id: 'r1', name: 'Sales', access: 'read' }] });
+    expect(toChat({ id: 'c1', public: 'yes', access: 'admin', readers: ['u1', 2], guests: [{ id: 'g1', email: 'g@x.example', access: 'read' }, { id: 'g2' }, 'g3'], share: 1 })).toMatchObject({ public: false, access: 'write', readers: ['u1'], share: false });
+    expect(toChat({ id: 'c1', public: true, access: 'read', share: true, guests: [{ id: 'g1', email: 'g@x.example', access: 'read' }] })).toMatchObject({ public: true, access: 'read', share: true, guests: [{ id: 'g1', email: 'g@x.example', access: 'read' }] });
     expect(toChat({ id: 'c1', activity: 'working' }).activity).toBe('working');
     expect(toChat({ id: 'c1', activity: 'unread' }).activity).toBe('unread');
     for (const activity of [undefined, null, 'busy', 1]) expect(toChat({ id: 'c1', activity }).activity).toBeNull();

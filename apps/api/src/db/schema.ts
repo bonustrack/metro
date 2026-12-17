@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
-import { bigint, index, integer, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { bigint, boolean, index, integer, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import { agents, organizations } from '@metro-labs/connectors/db/schema';
 import { users } from '@metro-labs/connectors/db/member-schema';
+import { roles } from '@metro-labs/connectors/db/role-schema';
 
 export * from '@metro-labs/connectors/db/schema';
 export * from '@metro-labs/connectors/db/skill-schema';
@@ -101,6 +102,8 @@ export const chats = pgTable(
     session: text('session'),
     project: text('project'),
     status: text('status'),
+    public: boolean('public').notNull().default(false),
+    orgAccess: text('org_access').$type<'read' | 'write'>().notNull().default('write'),
   },
   (t) => [index('chats_owner_updated_idx').on(t.owner, t.updatedAt.desc(), t.id), index('chats_agent_idx').on(t.agent)],
 );
@@ -146,8 +149,22 @@ export const chatMembers = pgTable(
     userId: text('user_id').notNull(),
     addedBy: text('added_by').notNull(),
     addedAt: bigint('added_at', { mode: 'number' }).notNull(),
+    access: text('access').$type<'read' | 'write'>().notNull().default('write'),
+    guest: boolean('guest').notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.chat, t.userId] }), index('chat_members_user_idx').on(t.userId)],
+);
+
+export const chatRoles = pgTable(
+  'chat_roles',
+  {
+    chat: text('chat').notNull().references(() => chats.id, { onDelete: 'cascade' }),
+    role: text('role').notNull().references(() => roles.id, { onDelete: 'cascade' }),
+    access: text('access').$type<'read' | 'write'>().notNull().default('write'),
+    addedBy: text('added_by').notNull(),
+    addedAt: bigint('added_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.chat, t.role] }), index('chat_roles_role_idx').on(t.role)],
 );
 
 export const chatPins = pgTable(

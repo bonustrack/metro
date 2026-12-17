@@ -85,6 +85,7 @@ import { ListCache } from './models/list-cache.js';
 import { OPENROUTER_CALLBACK } from './models/openrouter-login.js';
 import { randomBytes } from 'node:crypto';
 import { handleChatsApiRequest, type ChatsApiDeps } from './chats/api.js';
+import { handleSharedChatsRequest } from './chats/shared.js';
 import { handleAgentChatsRequest, type AgentChatsDeps } from './chats/agent-api.js';
 import { handleAgentSessionsRequest, sessionSavers, type AgentSessionsDeps } from './sessions/agent-api.js';
 import { handleSessionImportRequest } from './sessions/import-api.js';
@@ -343,6 +344,7 @@ const HANDLERS: ((req: IncomingMessage, res: ServerResponse) => boolean)[] = [
   (req, res) => handleAgentSessionsRequest(req, res, agentSessionsApi),
   (req, res) => handleSessionImportRequest(req, res, sessionPagesApi),
   (req, res) => handleSessionPagesRequest(req, res, sessionPagesApi),
+  (req, res) => handleSharedChatsRequest(req, res, chatsApi),
   (req, res) => handleChatsApiRequest(req, res, chatsApi),
   (req, res) => handleSkillsApiRequest(req, res, skillsApi),
   (req, res) => handleAgentMemoryRequest(req, res, agentMemoryApi),

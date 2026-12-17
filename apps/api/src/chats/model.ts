@@ -7,6 +7,7 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { signChatTicket, textDigest, type ChatSigner } from '@metro-labs/http/chat-ticket';
 import type { Session } from '@metro-labs/http/user-token';
 import { openSecret, sealSecret } from '@metro-labs/connectors/secrets';
+import type { ChatAccess, ChatSeat, Reach, RoleSeat } from '../db/chat-seats.js';
 import type { ChatRow, ChatShared, MessageRow, Person } from '../db/chats.js';
 
 export type ChatActivity = 'working' | 'unread' | null;
@@ -17,13 +18,38 @@ export interface ChatView {
   title: string;
   createdBy: string;
   shared: ChatShared;
+  orgAccess: ChatAccess;
+  public: boolean;
+  access: ChatAccess;
   members: string[];
+  readers: string[];
+  roles: ChatRoleView[];
+  guests: ChatGuest[];
   pinned: boolean;
   manage: boolean;
+  share: boolean;
   activity: ChatActivity;
   tags: ChatTags;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface ChatRoleView {
+  id: string;
+  name: string;
+  access: ChatAccess;
+}
+
+export interface ChatGuest {
+  id: string;
+  email: string;
+  access: ChatAccess;
+}
+
+export interface Viewer {
+  session: Session;
+  access: ChatAccess;
+  guest: boolean;
 }
 
 export interface MessageView {
@@ -58,12 +84,20 @@ export function chatKeysOf(seal: Buffer | null, signer: ChatSigner | null): Chat
 
 export const senderOf = (person: Person | undefined): { name: string; email: string | null } => ({ name: person?.name ?? person?.email ?? 'A member', email: person?.email ?? null });
 
-export const canSee = (chat: ChatRow, user: string, members: readonly string[]): boolean =>
-  chat.createdBy === user || chat.shared === 'organization' || members.includes(user);
+export const highest = (all: readonly (ChatAccess | null | undefined)[]): ChatAccess | null => (all.includes('write') ? 'write' : all.includes('read') ? 'read' : null);
+
+export const memberAccess = (chat: ChatRow, user: string, { seats, roles, held }: Reach): ChatAccess | null =>
+  chat.createdBy === user
+    ? 'write'
+    : highest([chat.shared === 'organization' ? chat.orgAccess : null, seats.find((seat) => seat.user === user)?.access, ...roles.filter((seat) => held.has(seat.role)).map((seat) => seat.access)]);
+
+export const guestAccess = (user: string, seats: readonly ChatSeat[]): ChatAccess | null => seats.find((seat) => seat.guest && seat.user === user)?.access ?? null;
 
 export const canManage = (chat: ChatRow, session: Session): boolean => chat.createdBy === session.userId || session.role === 'admin';
 
-export const isGroup = (chat: ChatRow, members: readonly string[]): boolean => chat.shared === 'organization' || members.some((user) => user !== chat.createdBy);
+export const canShareOutside = (session: Session): boolean => session.role === 'admin';
+
+export const isGroup = (chat: ChatRow, members: readonly string[], roles: readonly RoleSeat[] = []): boolean => chat.shared === 'organization' || roles.length > 0 || members.some((user) => user !== chat.createdBy);
 
 export const sealTitle = (keys: ChatKeys, owner: string, chat: string, title: string): string => sealSecret(keys.seal, owner, `${chat}/title`, title, 'chat');
 
@@ -107,16 +141,34 @@ export function messageView(keys: ChatKeys, owner: string, row: MessageRow): Mes
   return { ...base, role: row.role, text: null, files: [], reply: chatReplyOf(body) ?? UNREADABLE };
 }
 
-export function chatView(keys: ChatKeys, row: ChatRow, session: Session, members: readonly string[], pinned: boolean, activity: ChatActivity, tags: ChatTags): ChatView {
+export interface ChatFacts {
+  seats: readonly ChatSeat[];
+  roles: readonly RoleSeat[];
+  emails: ReadonlyMap<string, string>;
+  pinned: boolean;
+  activity: ChatActivity;
+  tags: ChatTags;
+}
+
+export function chatView(keys: ChatKeys, row: ChatRow, viewer: Viewer, { seats, roles, emails, pinned, activity, tags }: ChatFacts): ChatView {
+  const inside = seats.filter((seat) => !seat.guest);
+  const member = !viewer.guest;
   return {
     id: row.id,
     agent: row.agent,
     title: openTitle(keys, row),
     createdBy: row.createdBy,
-    shared: row.shared,
-    members: [...members],
+    shared: member ? row.shared : 'private',
+    orgAccess: member ? row.orgAccess : 'write',
+    public: row.public,
+    access: viewer.access,
+    members: member ? inside.map((seat) => seat.user) : [],
+    readers: member ? inside.filter((seat) => seat.access === 'read').map((seat) => seat.user) : [],
+    roles: member ? roles.map((seat) => ({ id: seat.role, name: seat.name, access: seat.access })) : [],
+    guests: member ? seats.filter((seat) => seat.guest).map((seat) => ({ id: seat.user, email: emails.get(seat.user) ?? '', access: seat.access })) : [],
     pinned,
-    manage: canManage(row, session),
+    manage: member && canManage(row, viewer.session),
+    share: member && canShareOutside(viewer.session),
     activity,
     tags,
     createdAt: row.createdAt,
@@ -132,6 +184,8 @@ interface TicketContext {
   email: string | null;
   admin: boolean;
   group: boolean;
+  guest?: boolean;
+  authorGuest?: boolean;
 }
 
 const claimsOf = (ctx: TicketContext) => ({
@@ -144,6 +198,8 @@ const claimsOf = (ctx: TicketContext) => ({
   email: ctx.email,
   admin: ctx.admin,
   group: ctx.group,
+  ...(ctx.guest === true ? { guest: true } : {}),
+  ...((ctx.authorGuest ?? ctx.guest) === true ? { authorGuest: true } : {}),
 });
 
 export const viewTicket = (keys: ChatKeys, ctx: TicketContext, now: number): string =>

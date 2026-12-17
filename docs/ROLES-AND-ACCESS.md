@@ -365,7 +365,10 @@ askers are, and the agent's own session holds the agent's whole access (see Secu
 - **One access read per call** (`askerAccess` in `@metro-labs/connectors/db/asker-access`):
   the askers' memberships in the identity's organization, then one `item_grants` read per
   asker who is not an admin (`grantReaches`, now also taking a column). An asker who is not
-  a member allows nothing; askers who are all admins restrict nothing (`null`, the agent's
+  a member allows nothing, **unless they are a guest who writes in a chat of that organization**
+  (a `chat_members` row with `guest` and `access = 'write'`, `writingGuests`, 2026-12-17,
+  `docs/CHATS.md`), who counts with the grants of the built-in Everyone role only; a failed read
+  of the guest seats allows nothing; askers who are all admins restrict nothing (`null`, the agent's
   own access). Otherwise it answers, for connectors and collections, only the items every
   restricting asker has a grant on, each with every asker's grant policies, and for skills
   their ids. Nothing is cached.

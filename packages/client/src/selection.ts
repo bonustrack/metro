@@ -48,6 +48,7 @@ export type Selection =
   | { kind: 'org-scheduled' }
   | { kind: 'chat-new'; agent?: string }
   | { kind: 'chat'; id: string; worker?: string }
+  | { kind: 'shared-chat'; id: string }
   | { kind: 'home'; project: string }
   | { kind: 'approval'; project: string; id: string }
   | { kind: 'run'; project: string; view?: RunView; id?: string }

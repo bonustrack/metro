@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { CHAT_FILES_MAX, CHAT_TEXT_MAX, chatFileOf, chatSentModelOf, chatTitleOf, type ChatFile, type SentModel } from '@metro-labs/core/chat';
 import { mentionsIn, type ChatMention } from '@metro-labs/core/chat-mentions';
-import { CHAT_TAG_MAX, chatTagsChangeOf, NO_CHAT_TAGS } from '@metro-labs/core/chat-tags';
+import { CHAT_TAG_MAX, chatTagsChangeOf, NO_CHAT_TAGS, type ChatTags } from '@metro-labs/core/chat-tags';
 import { newId, parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
@@ -12,6 +12,17 @@ import type { Session } from '@metro-labs/http/user-token';
 import { projectTag, TagLimit, tagsOfChat, tagsOfChats } from '../db/chat-tags.js';
 import type { Database } from '../db/client.js';
 import {
+  emailsOf,
+  reachIn,
+  rolesHeld,
+  roleSeatsOf,
+  seatsOf,
+  signedInSince,
+  type ChatAccess,
+  type ChatSeat,
+  type RoleSeat,
+} from '../db/chat-seats.js';
+import {
   CHAT_MEMBERS_MAX,
   CHATS_PER_PERSON_MAX,
   chatAgentOf,
@@ -21,7 +32,6 @@ import {
   lastMessagesOf,
   markSeen,
   membersAmong,
-  membersOf,
   messagesOf,
   peopleOf,
   pinsOf,
@@ -36,10 +46,11 @@ import {
 } from '../db/chats.js';
 import { mentionable } from './mentions.js';
 import {
-  canSee,
   chatKeysOf,
   chatView,
+  guestAccess,
   isGroup,
+  memberAccess,
   messageView,
   sealBody,
   sealTitle,
@@ -50,6 +61,7 @@ import {
   type ChatKeys,
   type ChatView,
   type MessageView,
+  type Viewer,
 } from './model.js';
 
 export interface ChatsDeps {
@@ -62,13 +74,23 @@ export interface ChatsDeps {
 export interface Caller {
   session: Session;
   owner: string;
+  guest?: true;
 }
 
 export interface OpenChat {
   row: ChatRow;
   members: string[];
+  seats: ChatSeat[];
+  roles: RoleSeat[];
+  access: ChatAccess;
   keys: ChatKeys;
 }
+
+export const viewerOf = (caller: Caller, access: ChatAccess): Viewer => ({ session: caller.session, access, guest: caller.guest === true });
+
+export const insideOf = (seats: readonly ChatSeat[]): string[] => seats.filter((seat) => !seat.guest).map((seat) => seat.user);
+
+export const guestEmails = (deps: ChatsDeps, seats: readonly ChatSeat[]): Promise<Map<string, string>> => emailsOf(deps.db(), seats.filter((seat) => seat.guest).map((seat) => seat.user));
 
 export const keysOf = (deps: ChatsDeps): ChatKeys => chatKeysOf(deps.seal(), deps.signer());
 
@@ -80,9 +102,14 @@ export async function openChat(deps: ChatsDeps, caller: Caller, rawId: string): 
   const keys = keysOf(deps);
   const row = await chatOf(deps.db(), caller.owner, id);
   if (row === null) throw NOT_FOUND();
-  const members = (await membersOf(deps.db(), [row.id])).get(row.id) ?? [];
-  if (!canSee(row, caller.session.userId, members)) throw NOT_FOUND();
-  return { row, members, keys };
+  const reach = await reachIn(deps.db(), row.owner, row.id, caller.session.userId);
+  const access = caller.guest === true ? guestAccess(caller.session.userId, reach.seats) : memberAccess(row, caller.session.userId, reach);
+  if (access === null) throw NOT_FOUND();
+  return { row, members: insideOf(reach.seats), seats: reach.seats, roles: reach.roles, access, keys };
+}
+
+export function writable(open: OpenChat): void {
+  if (open.access !== 'write') throw new ApiError('You can read this chat, not write in it.', 403);
 }
 
 export interface MessageInput {
@@ -124,7 +151,7 @@ export async function validMembers(deps: ChatsDeps, owner: string, creator: stri
   return wanted.filter((user) => known.has(user));
 }
 
-export const isAdmin = (caller: Caller): boolean => caller.session.role === 'admin';
+export const isAdmin = (caller: Caller): boolean => caller.guest !== true && caller.session.role === 'admin';
 
 export async function callerSender(deps: ChatsDeps, caller: Caller): Promise<{ name: string; email: string | null }> {
   const [person] = await peopleOf(deps.db(), [caller.session.userId]);
@@ -140,7 +167,7 @@ export function activityOf(last: LastMessage | undefined, seen: number, now: num
   return last.role === 'assistant' && last.seq > seen ? 'unread' : null;
 }
 
-function lastOf(rows: readonly MessageRow[]): LastMessage | undefined {
+export function lastOf(rows: readonly MessageRow[]): LastMessage | undefined {
   const last = rows.findLast((m) => m.role !== 'event');
   if (last === undefined) return undefined;
   const asked = rows.findLast((m) => m.role === 'user');
@@ -166,8 +193,15 @@ export async function listChats(deps: ChatsDeps, caller: Caller): Promise<{ chat
   const keys = keysOf(deps);
   const rows = await visibleChats(deps.db(), caller.owner, caller.session.userId);
   const ids = rows.map((row) => row.id);
-  const [members, pins, activities, tags] = await Promise.all([membersOf(deps.db(), ids), pinsOf(deps.db(), caller.session.userId, ids), activitiesOf(deps, caller.session.userId, rows), tagsOfChats(deps.db(), ids)]);
-  return { chats: rows.map((row) => chatView(keys, row, caller.session, members.get(row.id) ?? [], pins.has(row.id), activities.get(row.id) ?? null, tags.get(row.id) ?? NO_CHAT_TAGS)) };
+  const user = caller.session.userId;
+  const [seats, roles, held, pins, activities, tags] = await Promise.all([seatsOf(deps.db(), ids), roleSeatsOf(deps.db(), ids), rolesHeld(deps.db(), caller.owner, user), pinsOf(deps.db(), user, ids), activitiesOf(deps, user, rows), tagsOfChats(deps.db(), ids)]);
+  const emails = await guestEmails(deps, [...seats.values()].flat());
+  const viewOf = (row: ChatRow): ChatView => {
+    const reach = { seats: seats.get(row.id) ?? [], roles: roles.get(row.id) ?? [], held };
+    const viewer = viewerOf(caller, memberAccess(row, user, reach) ?? 'read');
+    return chatView(keys, row, viewer, { ...reach, emails, pinned: pins.has(row.id), activity: activities.get(row.id) ?? null, tags: tags.get(row.id) ?? NO_CHAT_TAGS });
+  };
+  return { chats: rows.map(viewOf) };
 }
 
 async function boxAgent(deps: ChatsDeps, owner: string, body: unknown): Promise<string> {
@@ -199,7 +233,7 @@ export async function createChat(deps: ChatsDeps, caller: Caller, body: unknown)
   const now = deps.now();
   const id = newId();
   const messageId = newId();
-  const row: ChatRow = { id, owner: caller.owner, agent, createdBy: caller.session.userId, title: sealTitle(keys, caller.owner, id, chatTitleOf(input.text === '' ? (input.files[0]?.name ?? '') : input.text)), shared: 'private', createdAt: now, updatedAt: now, workersUntil: null };
+  const row: ChatRow = { id, owner: caller.owner, agent, createdBy: caller.session.userId, title: sealTitle(keys, caller.owner, id, chatTitleOf(input.text === '' ? (input.files[0]?.name ?? '') : input.text)), shared: 'private', orgAccess: 'write', public: false, createdAt: now, updatedAt: now, workersUntil: null };
   const members = await validMembers(deps, caller.owner, caller.session.userId, isRecord(body) && body.members !== undefined ? body.members : []);
   const mentions = mentionsIn(input.text, await mentionable(deps.db(), row, members, caller.session.userId));
   const first = { id: messageId, chat: id, seq: 1, role: 'user' as const, author: caller.session.userId, replyTo: null, answeredBy: null, body: sealBody(keys, caller.owner, id, messageId, bodyOf(input, mentions)), at: now };
@@ -208,7 +242,8 @@ export async function createChat(deps: ChatsDeps, caller: Caller, body: unknown)
   await insertChat(deps.db(), row, first, members, project);
   const tags = project === null ? NO_CHAT_TAGS : await tagsOfChat(deps.db(), id);
   const ctx = { chat: row, session: caller.session, ...sender, admin: isAdmin(caller), group: members.length > 0 };
-  return { chat: chatView(keys, row, caller.session, members, false, 'working', tags), message: messageView(keys, caller.owner, first), ticket: sendTicket(keys, ctx, messageId, input, now) };
+  const seats = members.map((user) => ({ user, access: 'write' as const, guest: false, addedAt: now }));
+  return { chat: chatView(keys, row, viewerOf(caller, 'write'), { seats, roles: [], emails: new Map(), pinned: false, activity: 'working', tags }), message: messageView(keys, caller.owner, first), ticket: sendTicket(keys, ctx, messageId, input, now) };
 }
 
 export interface ChatSpend {
@@ -253,21 +288,47 @@ async function readUpTo(deps: ChatsDeps, caller: Caller, chat: string, newest: M
   return newest.seq;
 }
 
+export async function chatPeople(deps: ChatsDeps, row: ChatRow, seats: readonly ChatSeat[], messages: readonly MessageView[], extra: readonly string[] = []): Promise<Person[]> {
+  const authors = messages.flatMap((m) => (m.author === null ? [] : [m.author]));
+  const guests = seats.filter((seat) => seat.guest);
+  const [people, arrived] = await Promise.all([peopleOf(deps.db(), [row.createdBy, ...seats.map((seat) => seat.user), ...authors, ...namedIn(messages), ...extra]), signedInSince(deps.db(), guests)]);
+  const waiting = new Set(guests.filter((seat) => !arrived.has(seat.user) && !authors.includes(seat.user)).map((seat) => seat.user));
+  return people.map((person) => (waiting.has(person.id) ? { ...person, name: null, picture: null } : person));
+}
+
+export const withoutEmails = (people: readonly Person[]): Person[] => people.map((person) => ({ ...person, email: null }));
+
+export function chatMessages(keys: ChatKeys, row: ChatRow, all: readonly MessageRow[], events: boolean): { rows: MessageRow[]; messages: MessageView[] } {
+  const rows = events ? [...all] : all.filter((m) => m.role !== 'event');
+  return { rows, messages: withAnswers(rows).map((m) => messageView(keys, row.owner, m)) };
+}
+
+async function insideFacts(deps: ChatsDeps, row: ChatRow, guest: boolean): Promise<Pick<ChatPage, 'spend' | 'models'> & { tags: ChatTags }> {
+  if (guest) return { spend: null, models: [], tags: NO_CHAT_TAGS };
+  const [spend, models, tags] = await Promise.all([spendOf(deps, row), modelsOf(deps, row), tagsOfChat(deps.db(), row.id)]);
+  return { spend, models, tags };
+}
+
 export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, seen = true, events = false): Promise<ChatPage> {
-  const { row, members, keys } = await openChat(deps, caller, rawId);
-  const [all, pins, spend, models, place, tags] = await Promise.all([messagesOf(deps.db(), row.id), pinsOf(deps.db(), caller.session.userId, [row.id]), spendOf(deps, row), modelsOf(deps, row), placeOf(deps.db(), row.id, caller.session.userId), tagsOfChat(deps.db(), row.id)]);
-  const rows = events ? all : all.filter((m) => m.role !== 'event');
-  const authors = rows.flatMap((m) => (m.author === null ? [] : [m.author]));
-  const messages = withAnswers(rows).map((m) => messageView(keys, row.owner, m));
-  const people = await peopleOf(deps.db(), [row.createdBy, ...members, ...authors, ...namedIn(messages), caller.session.userId]);
+  const { row, seats, roles, access, keys } = await openChat(deps, caller, rawId);
+  const guest = caller.guest === true;
+  const [all, pins, { spend, models, tags }, place, emails] = await Promise.all([
+    messagesOf(deps.db(), row.id),
+    pinsOf(deps.db(), caller.session.userId, [row.id]),
+    insideFacts(deps, row, guest),
+    placeOf(deps.db(), row.id, caller.session.userId),
+    guestEmails(deps, seats),
+  ]);
+  const { rows, messages } = chatMessages(keys, row, all, events);
+  const people = await chatPeople(deps, row, guest ? [] : seats, messages, [caller.session.userId]);
   const me = people.find((person) => person.id === caller.session.userId);
-  const ctx = { chat: row, session: caller.session, ...senderOf(me), admin: isAdmin(caller), group: isGroup(row, members) };
+  const ctx = { chat: row, session: caller.session, ...senderOf(me), admin: isAdmin(caller), group: isGroup(row, seats.map((seat) => seat.user), roles), guest };
   const read = await readUpTo(deps, caller, row.id, seen ? rows.at(-1) : undefined);
   return {
-    chat: chatView(keys, row, caller.session, members, pins.has(row.id), activityOf(lastOf(rows), read, deps.now(), row), tags),
+    chat: chatView(keys, row, viewerOf(caller, access), { seats, roles, emails, pinned: pins.has(row.id), activity: activityOf(lastOf(rows), read, deps.now(), row), tags }),
     messages,
-    people,
-    ticket: viewTicket(keys, ctx, deps.now()),
+    people: guest ? withoutEmails(people) : people,
+    ticket: access === 'write' ? viewTicket(keys, ctx, deps.now()) : '',
     spend,
     models,
     place,

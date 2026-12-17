@@ -14,6 +14,7 @@ import { Login } from './Login.js';
 import { LegalPage } from './legal/LegalPage.js';
 import { OrganizationSetup } from './OrganizationSetup.js';
 import { UnlockedPage } from './UnlockedPage.js';
+import { SharedChatPage } from './discussions/SharedChatPage.js';
 import { VideoStage } from './discussions/VideoStage.js';
 import { OrganizationGate } from './gates.js';
 import { clearSignedIn, dropStaleQueries, makeQueryClient } from '../lib/queries.js';
@@ -83,16 +84,24 @@ function MetroApp({ selection }: { selection: Selection }): ReactNode {
     leaveLogin();
     setPhase('unlocked');
   };
+  const shared = selection.kind === 'shared-chat' ? selection.id : null;
   const [client] = useState(() => makeQueryClient(lock));
   useEffect(() => dropStaleQueries(client), [client]);
   useEffect(followAppState, []);
   useEffect(() => {
     if (phase === 'login') {
       clearSignedIn(client);
+      if (shared !== null) return;
       goToLogin();
       noteTitle(loginTitle());
     } else if (phase === 'unlocked' && atLogin()) leaveLogin();
-  }, [phase, client, selection]);
+  }, [phase, client, selection, shared]);
+  if (shared !== null && phase !== 'loading')
+    return (
+      <QueryClientProvider client={client}>
+        <SharedChatPage id={shared} signedIn={phase !== 'login'} onSignOut={lock} />
+      </QueryClientProvider>
+    );
   return (
     <QueryClientProvider client={client}>
       {phase === 'loading' ? <BootLoading /> : null}

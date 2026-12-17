@@ -12,7 +12,7 @@ import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
 import { rememberSend } from './chat-sends.js';
 import { holdFiles } from './chat-uploads.js';
 import { logError } from './log.js';
-import { orgKey, useServerStatuses } from './queries.js';
+import { orgKey, sharedChatKeys, useServerStatuses } from './queries.js';
 
 const CHAT_SINCE = '0.1.0-beta.341';
 
@@ -68,7 +68,9 @@ export async function dropChat(client: QueryClient, id: string): Promise<void> {
   client.removeQueries({ queryKey: chatKey(id) });
 }
 
-export const refreshChat = (client: QueryClient, id: string): Promise<void> => client.invalidateQueries({ queryKey: chatKey(id) });
+export async function refreshChat(client: QueryClient, id: string): Promise<void> {
+  await Promise.all([client.invalidateQueries({ queryKey: chatKey(id) }), client.invalidateQueries({ queryKey: sharedChatKeys(id) })]);
+}
 
 export const refreshChats = (client: QueryClient): Promise<void> => client.invalidateQueries({ queryKey: chatsKey() });
 

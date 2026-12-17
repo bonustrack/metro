@@ -21,6 +21,12 @@ describe('who may answer a permission prompt in a chat', () => {
     expect(onlyAnswerer(SAM.id, ANA.id, [SAM, ANA], live('0.1.0-beta.358'))).toBeNull();
   });
 
+  test('a guest never answers, so a prompt for a guest’s message shows the buttons to the members', () => {
+    expect(onlyAnswerer('user_01GINA', SAM.id, [SAM], live('0.1.0-beta.381'), ['user_01GINA'])).toBeNull();
+    expect(onlyAnswerer('user_01GINA', SAM.id, [SAM], undefined, ['user_01GINA'])).toBeNull();
+    expect(onlyAnswerer(ANA.id, SAM.id, [SAM, ANA], live('0.1.0-beta.381'), ['user_01GINA'])).toBe('Only ana@acme.test can answer this.');
+  });
+
   test('anyone else waits while the box version loads, and a box with no known version gets the sentence', () => {
     expect(onlyAnswerer(SAM.id, ANA.id, [SAM, ANA], undefined)).toBeUndefined();
     expect(onlyAnswerer(SAM.id, SAM.id, [SAM, ANA], undefined)).toBeNull();

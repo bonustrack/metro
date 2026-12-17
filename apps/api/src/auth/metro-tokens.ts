@@ -1,6 +1,7 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { createSession, revokeSession, rotateSession, usableSession, type NewSessionMethod } from '../db/auth-sessions.js';
+import { isGuestSomewhere } from '../db/chat-seats.js';
 import type { Database } from '../db/client.js';
 import type { UserLogin, UserStore } from '../users.js';
 import type { Directory } from './directory.js';
@@ -56,6 +57,8 @@ function mint(deps: AccountDeps, held: Held, place: Placement | null): Tokens {
   const accessToken = mintAccessToken(signingOf(deps), { sub: held.user.id, sid: held.sessionId, ...organization }, nowOf(deps));
   return { accessToken, refreshToken: held.refreshToken, organization: place?.id ?? null, user: held.user };
 }
+
+export const guestOf = (deps: Pick<AccountDeps, 'db'>, user: string) => async (): Promise<boolean> => deps.db !== undefined && (await isGuestSomewhere(deps.db(), user));
 
 export const landingOrganization = (deps: AccountDeps, user: string): Promise<Placement | null> => deps.directory.landingOrganization(user);
 

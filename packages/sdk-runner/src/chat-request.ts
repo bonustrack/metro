@@ -34,7 +34,9 @@ const short = (value: unknown): string | null => (typeof value === 'string' && v
 
 function senderOf(value: unknown): ChatSender | null {
   const name = isRecord(value) ? short(value.name) : null;
-  return name === null || !isRecord(value) ? null : { name, email: short(value.email), ...(value.admin === true ? { admin: true } : {}) };
+  if (name === null || !isRecord(value)) return null;
+  if (value.guest === true) return { name, email: short(value.email), guest: true };
+  return { name, email: short(value.email), ...(value.admin === true ? { admin: true } : {}) };
 }
 
 function inputOf(raw: unknown): ChatInput | null {

@@ -41,6 +41,15 @@ describe('chat tickets', () => {
     expect(await verifyChatTicket(signChatTicket(signer, claims({ author: '../bob' }), NOW), keys, NOW)).toMatchObject({ author: 'user_01ALICE' });
   });
 
+  test('a ticket says when it was made for a guest of the chat, or for a message a guest wrote, and a guest is never an admin', async () => {
+    const read = async (over: Partial<ChatTicketClaims>): Promise<unknown> => verifyChatTicket(signChatTicket(signer, claims(over), NOW), keys, NOW);
+    expect(await read({})).toMatchObject({ guest: false, authorGuest: false });
+    expect(await read({ guest: true })).toMatchObject({ guest: true, authorGuest: true });
+    expect(await read({ guest: true, admin: true })).toMatchObject({ guest: true, admin: false });
+    expect(await read({ author: 'user_01GINA', authorGuest: true, admin: true })).toMatchObject({ guest: false, authorGuest: true, author: 'user_01GINA', admin: true });
+    expect(await read({ guest: true, authorGuest: false })).toMatchObject({ guest: true, authorGuest: false });
+  });
+
   test('a view ticket lives 2 minutes and carries no message, so a person removed from a chat loses its live reply quickly', async () => {
     const ticket = signChatTicket(signer, claims({ act: 'view', message: null, digest: null }), NOW);
     expect(await verifyChatTicket(ticket, keys, NOW + 110_000)).toMatchObject({ act: 'view', message: null, expiresAt: NOW + 120_000 });
