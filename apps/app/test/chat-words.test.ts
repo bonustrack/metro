@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { approvalOf } from '@metro-labs/client/api/approvals';
 import { toOrgConnector } from '@metro-labs/client/api/org-connectors';
 import { approvalOfCall, chatApprovalTitle, connectorCall, waitingApprovals } from '../src/lib/chat-connectors.ts';
-import { errorWords, approvalAnswer, callFields, dayWords, decidedWords, eventWords, greetingOf, imageLink, namesWords, replyText, sameDay, sharedWords, shortAgo, timeOf, tookWords, toolLabel } from '../src/lib/chat-words.ts';
+import { errorWords, approvalAnswer, callFields, dayWords, decidedWords, eventWords, imageLink, namesWords, replyText, sameDay, sharedWords, shortAgo, timeOf, tookWords, toolLabel } from '../src/lib/chat-words.ts';
 
 describe('chat words', () => {
   test('a message shows only its 24-hour time, like Stage, and a day line names the day, like Discord', () => {
@@ -43,12 +43,6 @@ describe('chat words', () => {
     expect([ago(86_400), ago(29 * 86_400)]).toEqual(['1d', '29d']);
     expect([ago(30 * 86_400), ago(359 * 86_400), ago(360 * 86_400), ago(800 * 86_400)]).toEqual(['1mo', '11mo', '1y', '2y']);
     expect(shortAgo(now + 5_000, now)).toBe('0s');
-  });
-
-  test('the home greets by first name and the time of day', () => {
-    expect(greetingOf(new Date(2026, 10, 27, 8, 0), 'Tony Stark')).toBe('Good morning, Tony');
-    expect(greetingOf(new Date(2026, 10, 27, 14, 0), null)).toBe('Good afternoon');
-    expect(greetingOf(new Date(2026, 10, 27, 23, 0), '  ')).toBe('Good evening');
   });
 
   test('a tool row shows the short name of metro’s and the chat’s own tools, and other servers keep theirs', () => {

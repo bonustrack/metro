@@ -224,13 +224,6 @@ export function tookWords(ms: number): string {
 export const replyText = (parts: readonly ChatPart[]): string =>
   parts.flatMap((part) => (part.type === 'text' && part.text.trim() !== '' ? [part.text.trim()] : [])).join('\n\n');
 
-export function greetingOf(now: Date, name: string | null): string {
-  const hour = now.getHours();
-  const part = hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening';
-  const first = name?.trim().split(/\s+/)[0] ?? '';
-  return first === '' ? part : `${part}, ${first}`;
-}
-
 const WEB_ADDRESS = /^https?:\/\/\S+$/i;
 
 export function imageLink(src: string, alt: string): { text: string; href: string | null } {

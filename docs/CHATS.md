@@ -916,9 +916,11 @@ in one reply; that batching is gone for boxes with the live session.
   (the 200 names, a bad name) starts no chat, and no "set the project" line is left in the chat.
   An api that ignores the field answers a chat with no project, and the page then sets it with
   `PUT /api/chats/<id>/tags`.
-- The chats home (`#/<org>`, wide screen) is the new chat: a greeting by first name and time of day,
-  then a row of the agents' pictures (32 px; the chosen one ringed, the others dimmed, each named in
-  the shell's tooltip, `topTip`; the last one used is remembered; a + for a new agent, admins only), then one composer
+- The chats home (`#/<org>`, wide screen) is the new chat, with no greeting (Less, 2026-12-17: "Remove this, its ugly"):
+  a row of the agents, each a chip with its picture (24 px) and its name (Less, the same day:
+  "make the agent selection a bit nicer, with their name"; the chosen one filled and bold, the
+  others grey and lit on mouse over, a long name cut; the last one used is remembered; a + for a
+  new agent, admins only, named in the shell's tooltip, `topTip`), then one composer
   centred on the screen (740 px like a chat's, two rows to start, "Ask <agent>"). Since 2026-12-04
   (Less: "everything the same on a page") it is the chat's composer: the same box with the send
   button inside on the right, the same `/` skills list (of the agent picked there, following the

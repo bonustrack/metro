@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -29,7 +29,6 @@ import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.
 import { PeoplePicker, togglePicked } from './PeoplePicker.js';
 import { fileInputOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { changeChatTags, chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus } from '../../lib/chat-queries.js';
-import { greetingOf } from '../../lib/chat-words.js';
 import { mayAddAgent } from '../../lib/launch-steps.js';
 import { logError } from '../../lib/log.js';
 import { useIsNarrow, useIsStacked } from '../../lib/media.js';
@@ -44,22 +43,35 @@ const LAST_AGENT = 'metro.chat.agent';
 const HOME_ROWS = 2;
 const LIFT = 160;
 
-const styles = StyleSheet.create({ greeting: { fontSize: 36, lineHeight: 44, textAlign: 'center' } });
+const CHIP_PAD = 6;
+const CHIP_HEIGHT = AVATAR_SIZE.row + 2 * CHIP_PAD;
+const NAME_MAX = 180;
 
-const RING = 2;
-
-const faceStyles = StyleSheet.create({
-  face: { padding: RING, borderRadius: AVATAR_SIZE.chat, borderWidth: RING, borderColor: 'transparent' },
-  dim: { opacity: 0.5 },
-  add: { width: AVATAR_SIZE.chat, height: AVATAR_SIZE.chat, borderRadius: AVATAR_SIZE.chat / 2, alignItems: 'center', justifyContent: 'center' },
+const chipStyles = StyleSheet.create({
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 8, height: CHIP_HEIGHT, paddingLeft: CHIP_PAD, paddingRight: 12, borderRadius: 10, maxWidth: '100%' },
+  add: { width: CHIP_HEIGHT, height: CHIP_HEIGHT, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  name: { flexShrink: 1, minWidth: 0, maxWidth: NAME_MAX },
 });
 
 function AgentChoice({ box, picked, onPick }: { box: BoxServer; picked: boolean; onPick: (id: string) => void }): ReactNode {
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
-  const frame = StyleSheet.flatten([faceStyles.face, picked ? { borderColor: palette.link } : null, picked || hovered ? null : faceStyles.dim]);
+  const lit = picked || hovered;
+  const frame = StyleSheet.flatten([chipStyles.chip, picked ? { backgroundColor: palette.inputBg } : hovered ? { backgroundColor: hoverColor(palette) } : null]);
   const name = serverLabel(box);
-  const tip = topTip(name);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: picked }} onPress={() => { onPick(box.id); }} style={frame} {...hover}>
+      <AgentAvatar seed={agentSeed(box)} src={box.avatar} size={AVATAR_SIZE.row} />
+      <Text size="md" color={lit ? 'link' : 'secondary'} fontWeight={picked ? 'semibold' : undefined} numberOfLines={1} style={chipStyles.name}>{name}</Text>
+    </Pressable>
+  );
+}
+
+function AddAgent(): ReactNode {
+  const palette = useKitPalette();
+  const [hovered, hover] = useHover();
+  const tip = topTip('New agent');
+  const frame = StyleSheet.flatten([chipStyles.add, hovered ? { backgroundColor: hoverColor(palette) } : null]);
   const enter = (event: { currentTarget: unknown }): void => {
     hover.onHoverIn();
     tip.onHoverIn(event);
@@ -69,28 +81,15 @@ function AgentChoice({ box, picked, onPick }: { box: BoxServer; picked: boolean;
     hideRailTip();
   };
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: picked }} onPress={() => { onPick(box.id); }} onHoverIn={enter} onHoverOut={leave} style={frame}>
-      <AgentAvatar seed={agentSeed(box)} src={box.avatar} size={AVATAR_SIZE.chat} />
-    </Pressable>
-  );
-}
-
-function AddAgent(): ReactNode {
-  const palette = useKitPalette();
-  const [hovered, hover] = useHover();
-  const disc = StyleSheet.flatten([faceStyles.add, { backgroundColor: hovered ? palette.inputBg : palette.border }]);
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel="New agent" onPress={() => { go({ kind: 'launch' }); }} style={faceStyles.face} {...hover}>
-      <View style={disc}>
-        <Icon name="plus" size={ICON_SIZE.md} color={palette.link} />
-      </View>
+    <Pressable accessibilityRole="button" accessibilityLabel="New agent" onPress={() => { hideRailTip(); go({ kind: 'launch' }); }} onHoverIn={enter} onHoverOut={leave} style={frame}>
+      <Icon name="plus" size={ICON_SIZE.md} color={hovered ? palette.link : palette.sub} />
     </Pressable>
   );
 }
 
 function AgentRow({ boxes, picked, onPick }: { boxes: BoxServer[]; picked: string | null; onPick: (id: string) => void }): ReactNode {
   return (
-    <Row align="center" wrap>
+    <Row align="center" wrap gap={4}>
       {boxes.map((box) => <AgentChoice key={box.id} box={box} picked={box.id === picked} onPick={onPick} />)}
       {mayAddAgent(activeAccount()?.role) ? <AddAgent /> : null}
     </Row>
@@ -182,7 +181,6 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
   };
   return (
     <Column gap={28}>
-      <Text accessibilityRole="header" fontWeight="semibold" style={styles.greeting}>{greetingOf(new Date(), me?.name ?? null)}</Text>
       <Column gap={12}>
         <AgentRow boxes={boxes} picked={server?.id ?? null} onPick={setPicked} />
         <StartBox
