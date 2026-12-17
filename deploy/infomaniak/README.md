@@ -36,7 +36,8 @@ apps are kept scaled to zero for a week as the way back.
    one public IPv4, and a security group that lets in only TCP 80 and 443, UDP 443, and TCP 22
    (SSH takes keys only).
 2. **`host-setup.sh <volume device>`** as root: formats and mounts the volume at `/srv` (Docker's
-   data lives there too), installs Docker and gVisor (`runsc` from gVisor's apt repository),
+   data lives there too), installs Docker and gVisor (`runsc` from gVisor's apt repository, which
+   Ubuntu's automatic updates also follow: a new release applies to each agent at its next start),
    registers the `runsc-agent` runtime with the flags the sandbox needs, sets Docker's MTU to the
    host's, drops every container's traffic to `169.254.169.254`, makes the `agents` network
    (containers on it cannot reach each other), the `deploy` user and the folders, and installs
