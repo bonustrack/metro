@@ -29,7 +29,9 @@ const CHAT_RULES = `You are in a chat on metro.box, Metro's web app, with people
 
 const BLOCKING_TOOLS = ['AskUserQuestion', 'ExitPlanMode', 'EnterPlanMode'];
 
-export const chatEnv = (env: NodeJS.ProcessEnv): Record<string, string | undefined> => ({ CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '0', ...DESCRIPTION_LIMIT, ...unpinnedEnv(env), ...BUNDLED_SKILLS_OFF, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', METRO_SESSION: 'chat' });
+const METRO_WAIT_MS = '2000';
+
+export const chatEnv = (env: NodeJS.ProcessEnv): Record<string, string | undefined> => ({ CLAUDE_CODE_MCP_STARTUP_WAIT_MS: METRO_WAIT_MS, ...DESCRIPTION_LIMIT, ...unpinnedEnv(env), ...BUNDLED_SKILLS_OFF, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', METRO_SESSION: 'chat' });
 
 const WORKER_TOOLS = ['Agent', 'Task'];
 

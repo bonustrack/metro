@@ -98,6 +98,11 @@ describe('the chat turn reads the SDK stream into parts', () => {
     expect(env.CLAUDE_CODE_SUBAGENT_MODEL).toBeUndefined();
   });
 
+  test("the chat's first call waits for metro's tools, which come over HTTP, instead of leaving without them", () => {
+    expect(chatEnv({}).CLAUDE_CODE_MCP_STARTUP_WAIT_MS).toBe('2000');
+    expect(chatEnv({ CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '500' }).CLAUDE_CODE_MCP_STARTUP_WAIT_MS).toBe('500');
+  });
+
   test('a chat resumes its session only while its transcript is still on the box', () => {
     const dir = mkdtempSync(join(tmpdir(), 'metro-chat-claude-'));
     try {
