@@ -75,16 +75,21 @@ function threadKey(req: IncomingMessage, caller: string, model: string): string 
 }
 
 export const CACHE_OPTIONS = { mode: 'implicit', ttl: '12h' } as const;
-const CACHE_FIELD = 'prompt_cache_options';
-const cacheRefused = new Set<string>();
+const CACHE_FIELDS = ['prompt_cache_options', 'prompt_cache_breakpoint'] as const;
+type CacheField = (typeof CACHE_FIELDS)[number];
+const cacheRefused = new Map<string, Set<CacheField>>();
 
 export function forgetCacheRefusals(): void {
   cacheRefused.clear();
 }
 
-function send(call: Call, access: CodexAccess, cacheOptions: boolean): Promise<Response> {
-  const translated = toResponsesRequest(call.body, call.model, { promptCacheKey: call.threadKey, names: call.names, unaskedEffort: call.unaskedEffort });
-  const request = cacheOptions ? { ...translated, [CACHE_FIELD]: CACHE_OPTIONS } : translated;
+const cacheFieldsOf = (conn: Connection, access: CodexAccess): CacheField[] =>
+  access.method === 'chatgpt' ? CACHE_FIELDS.filter((field) => cacheRefused.get(conn.id)?.has(field) !== true) : [];
+
+function send(call: Call, access: CodexAccess, fields: readonly CacheField[]): Promise<Response> {
+  const breakpoints = fields.includes('prompt_cache_breakpoint');
+  const translated = toResponsesRequest(call.body, call.model, { promptCacheKey: call.threadKey, names: call.names, unaskedEffort: call.unaskedEffort, breakpoints });
+  const request = fields.includes('prompt_cache_options') ? { ...translated, prompt_cache_options: CACHE_OPTIONS } : translated;
   currentAttempt()?.effortSent(translated.reasoning.effort);
   return (call.deps.fetchImpl ?? fetch)(`${baseFor(access, call.deps)}/responses`, {
     method: 'POST',
@@ -95,15 +100,15 @@ function send(call: Call, access: CodexAccess, cacheOptions: boolean): Promise<R
   });
 }
 
-async function sendWithCache(call: Call, conn: Connection, access: CodexAccess): Promise<Response> {
-  const cacheOptions = access.method === 'chatgpt' && !cacheRefused.has(conn.id);
-  const upstream = await send(call, access, cacheOptions);
-  if (!cacheOptions || upstream.status !== 400) return upstream;
+async function sendWithCache(call: Call, conn: Connection, access: CodexAccess, fields = cacheFieldsOf(conn, access)): Promise<Response> {
+  const upstream = await send(call, access, fields);
+  if (fields.length === 0 || upstream.status !== 400) return upstream;
   const text = await upstream.text();
-  if (!text.includes(CACHE_FIELD)) return new Response(text, { status: upstream.status, headers: upstream.headers });
-  cacheRefused.add(conn.id);
-  log.warn({ connection: conn.label, message: upstreamMessage(text, 'OpenAI answered 400') }, `gateway: OpenAI refused ${CACHE_FIELD} on this connection; its requests go without it`);
-  return send(call, access, false);
+  const refused = fields.find((field) => text.includes(field));
+  if (refused === undefined) return new Response(text, { status: upstream.status, headers: upstream.headers });
+  cacheRefused.set(conn.id, new Set([...(cacheRefused.get(conn.id) ?? []), refused]));
+  log.warn({ connection: conn.label, message: upstreamMessage(text, 'OpenAI answered 400') }, `gateway: OpenAI refused ${refused} on this connection; its requests go without it`);
+  return sendWithCache(call, conn, access, fields.filter((field) => field !== refused));
 }
 
 const LIMITED = 429;

@@ -611,6 +611,7 @@ describe('the Codex route', () => {
     expect(String(last?.headers['user-agent'])).toMatch(/^codex_cli_rs\/\d+\.\d+\.\d+ \(.+\) metro$/);
     expect((JSON.parse(last?.body ?? '{}') as { model: string; prompt_cache_key: string })).toMatchObject({ model: 'gpt-5.4', prompt_cache_key: 'sess-2' });
     expect((JSON.parse(last?.body ?? '{}') as Record<string, unknown>).prompt_cache_options).toBeUndefined();
+    expect(last?.body).not.toContain('prompt_cache_breakpoint');
     await (await post('/gateway/v1/messages', message('gpt-5.4', true), { 'x-claude-code-session-id': 'sess-2', 'x-claude-code-agent-id': 'a1b2c3' })).text();
     const worker = codexBackend.seen.at(-1);
     const workerKey = (JSON.parse(worker?.body ?? '{}') as { prompt_cache_key: string }).prompt_cache_key;
