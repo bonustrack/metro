@@ -72,7 +72,7 @@ const CORE_DISPATCH: Record<
   get_profile: dispatchGetProfile,
 };
 
-export const toolList = (): { tools: PublishedTool[] } => ({ tools: listedTools() });
+export const toolList = (chat = false): { tools: PublishedTool[] } => ({ tools: listedTools(chat) });
 
 let schemaSignature: { version: string; value: string } | undefined;
 
@@ -287,7 +287,7 @@ export function registerToolHandlers(
 ): void {
   server.setRequestHandler(ListToolsRequestSchema, () => {
     notice?.markCurrent();
-    return toolList();
+    return toolList(hooks.chat === true);
   });
   server.setRequestHandler(
     CallToolRequestSchema,

@@ -38,6 +38,20 @@ const toolsList = (sessionId: string | undefined, chat = true): Promise<Response
     body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
   });
 
+interface ListedTool {
+  name: string;
+  _meta?: Record<string, unknown>;
+}
+
+const toolsOf = async (res: Response): Promise<ListedTool[]> => {
+  const text = await res.text();
+  const json = text.startsWith('{') ? text : (text.split('\n').find((line) => line.startsWith('data: ')) ?? '').slice('data: '.length);
+  const body = JSON.parse(json) as { result: { tools: ListedTool[] } };
+  return body.result.tools;
+};
+
+const loadedOf = (tools: ListedTool[]): string[] => tools.filter((tool) => tool._meta?.['anthropic/alwaysLoad'] === true).map((tool) => tool.name).sort();
+
 const chatGet = (sessionId: string): Promise<Response> => fetch(url, { method: 'GET', headers: { accept: 'text/event-stream', 'mcp-session-id': sessionId, [CHAT_MCP_HEADER]: '1' } });
 
 const msg = (text: string): MetroEvent =>
@@ -98,5 +112,14 @@ describe('the MCP client of a metro.box chat', () => {
     await waitFor(() => stream.raw().includes(text));
     expect(stream.ended()).toBe(false);
     await stream.stop();
+  }, 30000);
+
+  test('gets the channel tools loaded only on demand, since a chat answers in plain text, while the agent session keeps them loaded', async () => {
+    const agent = await initSession(url, RUNNER);
+    const chatTools = await toolsOf(await toolsList(await chatInit()));
+    const agentTools = await toolsOf(await fetch(url, { method: 'POST', headers: { ...HEADERS, 'mcp-session-id': agent }, body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list' }) }));
+    expect(chatTools.map((tool) => tool.name).sort()).toEqual(agentTools.map((tool) => tool.name).sort());
+    expect(loadedOf(agentTools)).toEqual(['react', 'reply', 'send', 'tool_call', 'tool_search', 'typing']);
+    expect(loadedOf(chatTools)).toEqual(['tool_call', 'tool_search']);
   }, 30000);
 });

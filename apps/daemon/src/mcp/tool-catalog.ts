@@ -86,8 +86,8 @@ const published = (def: ToolDef, loaded: boolean): PublishedTool => ({
   ...(loaded ? { _meta: ALWAYS_LOAD } : {}),
 });
 
-export const listedTools = (): PublishedTool[] => [
-  ...LOCAL_DEFS.map((def) => published(def, ALWAYS_LOADED.has(def.name))),
+export const listedTools = (chat = false): PublishedTool[] => [
+  ...LOCAL_DEFS.map((def) => published(def, !chat && ALWAYS_LOADED.has(def.name))),
   ...connectorTools().map((tool) => (BOX_LOADED.has(tool.name) ? { ...tool, _meta: ALWAYS_LOAD } : tool)),
 ];
 
