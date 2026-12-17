@@ -302,8 +302,16 @@ again at gateway.threema.ch.
    token, 401 without a key, metro.box's pages, no warning in Geneva's logs. One thing found: a box
    keeps its open connections to Fly after the DNS change, so Emma kept calling Fly's mcp and
    gateway until her daemon was restarted from her machine page at 06:23; from 06:24 Fly served
-   nothing. Still to do: Fly scaled to zero (sub-step 7) and the new database password, which
-   goes in the same way (Geneva's env files, Fly's staged).
+   nothing. Fly's three apps were scaled to zero at 06:47, after a 9-minute check of the database
+   pooler from Geneva (162 queries, no error). Then a second thing was found: the long polls of six
+   boxes (the approval relay and the event inbox of Alice, Tony, Andy, Pat, Lisa and Rosa) had
+   stayed on Fly, which logs nothing for them, and Fly's edge, with no machine left, answered them
+   with an error but kept their connections open, so they never looked up the new address. Their
+   daemons were restarted from their machine pages (06:54 to 06:56) and moved at once; nothing was
+   lost, since approvals and events wait in the database. The signed requests each agent makes
+   (`agent_nonces`) showed which boxes had stopped polling. **After moving a name a box keeps a
+   connection to, restart the boxes' daemons before the old servers go.** Still to do: the new
+   database password, which goes in the same way (Geneva's env files, Fly's staged).
    **The way back**: the three records as written down, the Fly apps scaled back (api 1, mcp 2,
    gateway 2), Fly's GitHub deploys of `metro` on again. Fly stays scaled to zero for a week as the way back, then goes.
 7. **Move the agents one at a time**, Tony first:
