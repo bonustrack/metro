@@ -1,8 +1,8 @@
 # api, mcp and gateway on the Infomaniak server
 
-How Metro's three services run on the Infomaniak server (plan: `docs/INFOMANIAK.md`). Nothing
-here is live until the switch; Fly still serves api.metro.box, mcp.metro.box and
-gateway.metro.box.
+How Metro's three services run on the Infomaniak server (plan: `docs/INFOMANIAK.md`). They serve
+api.metro.box, mcp.metro.box and gateway.metro.box since the switch (step 6 of the plan); Fly's
+apps are kept scaled to zero for a week as the way back.
 
 - `compose.yml`: two copies of mcp and gateway, as on Fly, and two slots for api, of which only
   one runs, as api keeps enrollment tickets and the agent requests it has seen in its own memory
@@ -22,7 +22,7 @@ gateway.metro.box.
   nothing restarts), then starts api in its free slot, waits until it is healthy and 10 seconds
   more for Caddy to see it, and removes the old one; then replaces each copy of mcp and gateway in
   turn the same way, so something always serves.
-- `.github/workflows/infomaniak.yml`: run by hand until the switch. Builds the images and pushes
+- `.github/workflows/infomaniak.yml`: runs on every push to `main`. Builds the images and pushes
   them to GHCR, which serves them to anyone, so nothing logs in. It never reaches the server.
 - `metro-update.sh` (`/usr/local/sbin/metro-update`, run every minute as `deploy` by
   `metro-update.timer`): when `metro-api:latest` names a new commit and all three images of that

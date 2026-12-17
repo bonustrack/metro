@@ -1,16 +1,6 @@
 name: Deploy mcp.metro.box
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'apps/mcp/**'
-      - 'packages/connectors/**'
-      - 'packages/http/**'
-      - 'packages/core/**'
-      - 'packages/cli/skills/**'
-      - 'bun.lock'
-      - '.github/workflows/mcp.yml'
   workflow_dispatch:
 
 concurrency:
