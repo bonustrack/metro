@@ -1,6 +1,6 @@
 # mcp.metro.box
 
-`apps/mcp` (package `@metro-labs/mcp`, Fly app `metro-mcp`, `https://mcp.metro.box`)
+`apps/mcp` (package `@metro-labs/mcp`, on the Geneva server, `https://mcp.metro.box`)
 is the one MCP endpoint for every agent's connectors, reached through the agent's daemon, or
 directly with an access key of any agent, for example by an agent that has no server (see Access keys and agents without a server). It is its own app with its own
 deploy, so a change to api.metro.box, the page or the daemon never redeploys it. Later it
@@ -432,7 +432,7 @@ to the agent's box through `POST /v1/inbox`. The whole design is in `docs/CONNEC
 
 ## Deploy
 
-- Fly app `metro-mcp`, region `fra` (`iad` until 2026-12-15, moved with the database), two machines, `mcp.metro.box`.
+- Two copies on the Geneva server since 2026-12-17 (`mcp-a`, `mcp-b` in `deploy/infomaniak/compose.yml`, deployed with api and gateway, `docs/INFOMANIAK.md`), `mcp.metro.box`. Before, Fly app `metro-mcp`, region `fra` (`iad` until 2026-12-15, moved with the database), two machines; `mcp.yml` deploys there only by hand.
 - Secrets: `DATABASE_URL`, `METRO_CONNECTORS_KEY` (the same values as api.metro.box), and
   nothing for phone notifications (`docs/PHONE-NOTIFICATIONS.md`).
 - Deployed by `.github/workflows/mcp.yml` on pushes to `main` that touch `apps/mcp/**`,

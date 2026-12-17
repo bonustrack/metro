@@ -293,6 +293,17 @@ again at gateway.threema.ch.
       on metro.box, Geneva's logs, Fly's traffic going down.
    7. Once Fly serves nothing (boxes keep connections open, so an hour at least), Less scales its
       three apps to zero.
+   Done on 2026-12-17 (UTC): Fly stopped deploying (#617), `metro-update.timer` deployed
+   `c24ca2ba`, `api.metro.box` became A `195.15.202.75` at 06:07, and `mcp.metro.box` and
+   `gateway.metro.box` became CNAME `mcp-gva.metro.box` and `gateway-gva.metro.box` (DNS only) at
+   about 06:17 and 06:19, rather than A records, so the server's address is written in one place.
+   Caddy got their Let's Encrypt certificates within a minute. The checks passed: the three
+   `/health`, a tool list and a model call (3 s) through the real names with the test agent's
+   token, 401 without a key, metro.box's pages, no warning in Geneva's logs. One thing found: a box
+   keeps its open connections to Fly after the DNS change, so Emma kept calling Fly's mcp and
+   gateway until her daemon was restarted from her machine page at 06:23; from 06:24 Fly served
+   nothing. Still to do: Fly scaled to zero (sub-step 7) and the new database password, which
+   goes in the same way (Geneva's env files, Fly's staged).
    **The way back**: the three records as written down, the Fly apps scaled back (api 1, mcp 2,
    gateway 2), Fly's GitHub deploys of `metro` on again. Fly stays scaled to zero for a week as the way back, then goes.
 7. **Move the agents one at a time**, Tony first:
@@ -307,7 +318,9 @@ again at gateway.threema.ch.
       Tailscale).
    6. Keep the EC2 instance stopped for a week, then terminate it and remove its tailnet node.
    **Never run both at once**: XMTP and WhatsApp allow one writer.
-8. **Clean up**: the Fly apps, `fly.toml` files and Fly workflows, `fly-oidc.ts`; after the last
+8. **Clean up**: the Fly apps, `fly.toml` files and Fly workflows, `fly-oidc.ts`, the test names
+   (`mcp.metro.box` and `gateway.metro.box` become A `195.15.202.75` before `mcp-gva` and
+   `gateway-gva` go, and `api-gva` goes); after the last
    agent, the AWS launcher, its charts, the AWS access, the Funnel code and the tailnet.
 
 ## Risks

@@ -85,5 +85,6 @@ Moving an agent from EC2 (one at a time, never both running; `docs/INFOMANIAK.md
 
 ## At the switch
 
-The workflow gains `push: branches: [main]`, and the Fly workflows (`mcp.yml`,
-`gateway.yml`) and the `fly.toml` files go, after the week Fly stays scaled to zero.
+Done on 2026-12-17 (`docs/INFOMANIAK.md`, step 6): the workflow builds on every push to `main`,
+Fly's GitHub deploys of `metro` are off, and the Fly workflows (`mcp.yml`, `gateway.yml`) run only
+by hand. They and the `fly.toml` files go after the week Fly stays scaled to zero.
