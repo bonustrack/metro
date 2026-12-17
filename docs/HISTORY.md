@@ -1,5 +1,9 @@
 # Metro history
 
+## 2026-12-18: npm publishes without a token
+
+beta.383 stopped at "Check the npm token is live": npm answered 401 to `NPM_TOKEN`, which had published beta.382 three hours before. It was the token made after the same 401 on 2026-09-18, and npm keeps a write token 90 days at most. Less chose trusted publishing over a new token: npmjs.com trusts `publish-cli.yml` of `bonustrack/metro` through GitHub's OIDC token, so nothing expires. The workflow installs npm 11.5.1 or later and no longer reads `NPM_TOKEN`. The provenance is the same SLSA statement signed for `publish-cli.yml@refs/heads/main`, so the root helper's check (`root-release.ts`) is unchanged.
+
 ## 2026-12-18: 7,300 tokens of tools no agent ever called
 
 Less asked why "How are you??" in a metro.box chat with Emma showed 21.9k tokens. It was one model call: 22,430 tokens of prompt, none from the cache, and 17 written; the sidebar shows the last call's prompt plus what was written. Every new chat pays that setup: the test agent (no memory, no skills) starts at 16k, Emma at 22.5k (her memory section and 12 skills). Measured on the bundled Claude Code 2.1.287 against a local endpoint that kept only sizes: its own instructions are 5,700 characters and its 10 tools 41,700, of which `Workflow` alone is 22,300, `ScheduleWakeup` 4,900 and `ReportFindings` 2,200. No session of any of the seven agents had ever called them. They are off in the runner and in chats (`UNUSED_TOOLS_OFF`): 7,300 tokens less on every main-thread and chat call, about 108 million prompt tokens over the 14,810 main-thread calls of the two weeks before. Workers never had them.
