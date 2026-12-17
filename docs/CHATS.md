@@ -968,8 +968,10 @@ in one reply; that batching is gone for boxes with the live session.
   should look clean and touch the composer, like real tab folder design, same border radius than
   composer", "same bg color for the active one"; `discussions/NewChatTabs.tsx`): the chosen tab has
   the composer's colour and its 8 px corners at the top, sits on the composer with no gap, and
-  curves into it on each side (`Curve`); under the first tab the composer's top left corner is
-  square (`tabbed` on `Composer`); the other tabs have no background; a row too long for the page
+  curves into it on each side (`Curve`); **the row starts after the composer's round corner**
+  (16 px in: the corner, then the tab's curve; Less, the same day: "the tab should start after the
+  composer border radius", a first tab flush on the corner left a notch), so the composer keeps
+  its four corners; the other tabs have no background; a row too long for the page
   scrolls sideways, it never wraps. The routine form keeps the chips (`AgentChoice`). Then one composer
   centred on the screen (740 px like a chat's, two rows to start, "Ask <agent>"; the whole block
   is in the middle of the page's height since 2026-12-18, Less: "better centered vertically",

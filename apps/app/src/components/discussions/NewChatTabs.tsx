@@ -19,7 +19,7 @@ const NAME_MAX = 180;
 
 const styles = StyleSheet.create({
   row: { flexGrow: 0 },
-  tabs: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: TAB_RADIUS },
+  tabs: { flexDirection: 'row', alignItems: 'flex-end', paddingLeft: 2 * TAB_RADIUS, paddingRight: TAB_RADIUS },
   tab: { flexDirection: 'row', alignItems: 'center', gap: 8, height: TAB_HEIGHT, paddingLeft: 10, paddingRight: 14, borderTopLeftRadius: TAB_RADIUS, borderTopRightRadius: TAB_RADIUS },
   name: { flexShrink: 1, minWidth: 0, maxWidth: NAME_MAX },
   add: { width: TAB_HEIGHT, height: TAB_HEIGHT, alignItems: 'center', justifyContent: 'center' },
@@ -42,14 +42,14 @@ function Curve({ side }: { side: 'before' | 'after' }): ReactNode {
   );
 }
 
-function AgentTab({ box, picked, first, onPick }: { box: BoxServer; picked: boolean; first: boolean; onPick: (id: string) => void }): ReactNode {
+function AgentTab({ box, picked, onPick }: { box: BoxServer; picked: boolean; onPick: (id: string) => void }): ReactNode {
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
   const frame = StyleSheet.flatten([styles.tab, picked ? { backgroundColor: palette.border } : null]);
   const name = serverLabel(box);
   return (
     <Pressable accessibilityRole="tab" accessibilityLabel={name} accessibilityState={{ selected: picked }} onPress={() => { onPick(box.id); }} style={frame} {...hover}>
-      {picked && !first ? <Curve side="before" /> : null}
+      {picked ? <Curve side="before" /> : null}
       <AgentAvatar seed={agentSeed(box)} src={box.avatar} size={AVATAR_SIZE.row} />
       <Text size="md" color={picked || hovered ? 'link' : 'secondary'} fontWeight={picked ? 'semibold' : undefined} numberOfLines={1} style={styles.name}>{name}</Text>
       {picked ? <Curve side="after" /> : null}
@@ -79,7 +79,7 @@ function AddAgent(): ReactNode {
 export function AgentTabs({ boxes, picked, onPick }: { boxes: BoxServer[]; picked: string | null; onPick: (id: string) => void }): ReactNode {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" accessibilityRole="tablist" style={styles.row} contentContainerStyle={styles.tabs}>
-      {boxes.map((box, at) => <AgentTab key={box.id} box={box} picked={box.id === picked} first={at === 0} onPick={onPick} />)}
+      {boxes.map((box) => <AgentTab key={box.id} box={box} picked={box.id === picked} onPick={onPick} />)}
       {mayAddAgent(activeAccount()?.role) ? <AddAgent /> : null}
     </ScrollView>
   );

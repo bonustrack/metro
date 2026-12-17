@@ -67,12 +67,11 @@ const askWords = (server: BoxServer | undefined): string => (server === undefine
 interface StartBoxProps {
   server: BoxServer | undefined;
   status: ServerStatus | undefined;
-  tabbed: boolean;
   footer: ReactNode;
   onSend: (text: string, files: PickedFile[]) => Promise<void>;
 }
 
-function StartBox({ server, status, tabbed, footer, onSend }: StartBoxProps): ReactNode {
+function StartBox({ server, status, footer, onSend }: StartBoxProps): ReactNode {
   const gate = chatGate(server, status);
   return (
     <Composer
@@ -84,7 +83,6 @@ function StartBox({ server, status, tabbed, footer, onSend }: StartBoxProps): Re
       attach={filesAllowed(status)}
       autoFocus={WEB}
       keepUntilSent
-      tabbed={tabbed}
       skillsOf={server === undefined ? null : skillsSourceOf(server.id, gate)}
       footer={footer}
       onSend={onSend}
@@ -122,7 +120,6 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
         <StartBox
           server={server}
           status={status}
-          tabbed={server !== undefined && server.id === boxes[0]?.id}
           footer={<ChatControls agent={picked} host={source.host} status={status} effort={effort} onEffort={setEffort} model={model} onModel={setModel} scope="new" />}
           onSend={send}
         />
