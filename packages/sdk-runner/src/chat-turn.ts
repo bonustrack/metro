@@ -9,7 +9,7 @@ import { projectFolder } from './session-store.js';
 import { CHAT_SERVER, RENAME_TOOL, SHARE_TOOL, TAGS_TOOL } from './share-file.js';
 import { appended, AUTO_MEMORY_OFF } from './memory.js';
 import { METRO_TOOLS, STARTERS, type ChatAskers } from './chat-askers.js';
-import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF } from './skills-off.js';
+import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF, UNUSED_TOOLS_OFF } from './skills-off.js';
 import { needHook } from './stage.js';
 
 const CHAT_RULES = `You are talking with members of your organization in a chat on metro.box, Metro's web app. This chat is its own session, separate from your chat networks.
@@ -66,7 +66,7 @@ export function chatOptions(cfg: RunnerConfig, resume: string | null, canUseTool
     settingSources: ['user', 'project', 'local'],
     systemPrompt: { type: 'preset', preset: 'claude_code', append: appended([cfg.prompt, memory, CHAT_RULES]) },
     ...chatServers(cfg, chat),
-    disallowedTools: [...BLOCKING_TOOLS, ...SKILL_TOOL_OFF],
+    disallowedTools: [...BLOCKING_TOOLS, ...SKILL_TOOL_OFF, ...UNUSED_TOOLS_OFF],
     ...NATIVE_SKILLS_OFF,
     permissionMode: cfg.permissionMode,
     allowDangerouslySkipPermissions: cfg.permissionMode === 'bypassPermissions',
