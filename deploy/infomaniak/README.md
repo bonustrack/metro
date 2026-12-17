@@ -10,11 +10,8 @@ apps are kept scaled to zero for a week as the way back.
   host's network. The images are built from the same Dockerfiles Fly uses
   (`Dockerfile`, `apps/mcp/Dockerfile`, `apps/gateway/Dockerfile`), tagged with the commit and
   labelled with it.
-- `Caddyfile`: api.metro.box through Cloudflare's proxy, with a Cloudflare origin certificate,
-  accepted only from Cloudflare's addresses; mcp.metro.box and gateway.metro.box DNS only, as
-  today, with certificates Caddy gets from Let's Encrypt (`auto_https ignore_loaded_certs`: the
-  origin certificate also covers `*.metro.box`, and without it Caddy serves that certificate,
-  which only Cloudflare trusts, to these two). Each address goes to its two ports and skips one
+- `Caddyfile`: api.metro.box, mcp.metro.box and gateway.metro.box, all DNS only, with
+  certificates Caddy gets from Let's Encrypt. Each address goes to its two ports and skips one
   whose `/health` fails. Each agent's site file (`/etc/metro/agents/<name>.caddy`,
   written by `agent.sh`) is imported, so `https://<node>.agents.metro.box` reaches that agent with
   a Let's Encrypt certificate.
@@ -50,12 +47,11 @@ apps are kept scaled to zero for a week as the way back.
    `metro-gateway`, with `DATABASE_URL` on port 6432, PlanetScale's PgBouncer
    (`docs/rules/DATABASE.md`). Less sets the values; they never go through a chat or the
    repository.
-5. **`/etc/metro/caddy.env`**: `CLOUDFLARE_RANGES` with every range of
-   https://www.cloudflare.com/ips-v4 and https://www.cloudflare.com/ips-v6, separated by spaces.
-   `API_HOST`, `MCP_HOST` and `GATEWAY_HOST` only while testing under other names.
-6. **`/etc/metro/origin/cert.pem` and `key.pem`**: a Cloudflare origin certificate for
-   `metro.box` and `*.metro.box` (Cloudflare, SSL/TLS, Origin Server).
-7. **The updater**: `systemctl enable --now metro-update.timer`, once the steps above are done.
+5. **`/etc/metro/caddy.env`**: `API_HOST`, `MCP_HOST` and `GATEWAY_HOST` only while testing
+   under other names; otherwise empty, but it must exist. `/etc/metro/origin` is mounted and may
+   stay empty: the Cloudflare origin certificate and `CLOUDFLARE_RANGES` the api used until
+   2026-12-17 are kept on the Geneva server only as the way back (`docs/INFOMANIAK.md`, step 6).
+6. **The updater**: `systemctl enable --now metro-update.timer`, once the steps above are done.
 
 ## Agents
 
