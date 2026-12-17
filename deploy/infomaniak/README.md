@@ -57,8 +57,9 @@ apps are kept scaled to zero for a week as the way back.
 
 `deploy/agent/Dockerfile` is one agent's whole server: Ubuntu 24.04 with systemd as its first
 process and what an EC2 server gets from `apps/api/src/aws/user-data.ts`. `deploy/agent/agent.sh`
-runs one as root on the server: `agent.sh start <name> <node name> <memory>` makes
-`/srv/agents/<name>/{metro,agent,cron,units}`, mounted at `/var/lib/metro`, `/home/agent`,
+(installed as `/usr/local/sbin/metro-agent`, copied by hand when it changes) runs one as root on the server: `agent.sh start <name> <node name> <memory>` makes
+`/srv/agents/<name>/{metro,agent,cron,units}` (adding what the image has there and they lack,
+never replacing a file), mounted at `/var/lib/metro`, `/home/agent`,
 `/var/spool/cron` and `/etc/systemd/system`, and starts the container `agent-<name>` in gVisor
 with that memory cap; it refuses while that container runs, so a live agent is never recreated by
 mistake (`docker stop -t 60 agent-<name>` first, which also takes a newer image). It keeps the
@@ -68,16 +69,31 @@ its Caddy site file and reloads Caddy. At boot, `metro-firstboot` runs
 `metro service install --public-url <that address>` when the service or the root side is missing
 (a first start, or a container made again from a newer image).
 
-Moving an agent from EC2 (one at a time, never both running; `docs/INFOMANIAK.md`, step 7):
-1. On the EC2 server: `systemctl stop metro`. Tailscale stays up for the copy.
-2. Copy `/var/lib/metro`, `/home/agent` and `/var/spool/cron` to
-   `/srv/agents/<name>/{metro,agent,cron}` straight over SSH (`rsync -aHAX`, as root on both
-   sides, with a key made for this move and removed after it). Not `/var/lib/tailscale`.
-3. `agent.sh own <name>`, then `agent.sh start <name> <its node name> <memory>`.
-4. Less points the agent's row at `<its node name>.agents.metro.box` and clears its AWS columns.
-5. Check: `/api/mode` answers at the new address, a chat message gets a reply, the memory routine
-   and scheduled jobs are listed, a Threema callback is pasted again. Keep the EC2 instance
-   stopped for a week, then terminate it in the AWS console.
+Moving an agent from EC2 (one at a time, never both running; `docs/INFOMANIAK.md`, step 7) with
+`deploy/agent/move-out.sh`, run as root on the EC2 server from `/root/metro-move`:
+1. `move-out.sh key < <the server's pinned host key lines>` makes a key for this move and prints
+   the line to append to the server's `~ubuntu/.ssh/authorized_keys` (`from="<EC2 address>",restrict`).
+   On the server: `install -d -m 700 /srv/agents/<name>`.
+2. `move-out.sh copy ubuntu@<server>:/srv/agents/<name>` while the agent still runs, so the final
+   copy is short. It copies `/var/lib/metro` and `/home/agent` without Metro's `node_modules` and
+   `/var/lib/metro/.bun` (an EC2 server may be ARM; the stores install their own for this machine),
+   the agent's crontab, the agent's systemd jobs (each timer whose service runs as the agent, its
+   service, drop-ins, `OnFailure` units and timer link, into `units/`), and a spare copy of
+   `/root`, `/home/ubuntu`, `/etc`, `/usr/local` and `/var/spool/cron` in `from-ec2/`, read by
+   no one. Not `/var/lib/tailscale`.
+3. `move-out.sh stop` refuses while the agent works, else stops and disables `metro`, the
+   session's scopes, the agent's timers and cron, and ends the agent's processes. Tailscale stays
+   up. Then `move-out.sh copy …` again, and `move-out.sh verify …`, which compares every file by
+   checksum and must answer 0 differences.
+4. On the server: `agent.sh own <name>` (gives the files to the sandbox's users and removes the
+   stores' `runtime.json` and `runner.json`, so they copy Metro's own modules again), then
+   `agent.sh start <name> <its node name> <memory>`, which adds the image's units next to the
+   agent's jobs.
+5. Less points the agent's row at `<its node name>.agents.metro.box` and clears its AWS columns.
+6. Check: `/api/mode` answers at the new address, a chat message gets a reply, the memory routine
+   and scheduled jobs are listed, a Threema callback is pasted again. Remove the key's line from
+   `authorized_keys` and `/root/metro-move` on EC2. Keep the EC2 instance stopped for a week,
+   then terminate it in the AWS console. Programs the agent built for ARM need building again.
 
 ## Backups
 

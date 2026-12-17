@@ -20,13 +20,15 @@ home=/srv/agents/$name
 ids() { docker run --rm --entrypoint id "$image" -u "$1" | tr -d '\n'; printf ':'; docker run --rm --entrypoint id "$image" -g "$1"; }
 
 seed() {
-  [ -n "$(ls -A "$home/$1")" ] || docker run --rm --entrypoint tar "$image" -C "$2" -c . | tar -C "$home/$1" -x
+  docker run --rm --entrypoint tar "$image" -C "$2" -c . | tar -C "$home/$1" -x --skip-old-files
 }
 
 own() {
   chown -R "$(ids metro)" "$home/metro"
   chown -R "$(ids agent)" "$home/agent"
   chmod 711 "$home/metro" "$home/agent"
+  [ ! -f "$home/cron/crontabs/agent" ] || chown "$(ids agent | cut -d: -f1)" "$home/cron/crontabs/agent"
+  rm -f "$home/metro/.metro/runtime/runtime.json" "$home/agent/.metro/sdk-runner/runner.json"
 }
 
 port_of() {

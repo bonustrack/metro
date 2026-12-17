@@ -326,18 +326,26 @@ again at gateway.threema.ch.
    certificate it already held and accepts anyone, and the record became A `195.15.202.75`, DNS
    only. The way back: revert that change to the `Caddyfile` (the origin certificate and
    `CLOUDFLARE_RANGES` stay in `/etc/metro` until 2026-12-24), then proxy the record again.
-7. **Move the agents one at a time**, Tony first:
-   1. Stop the agent on EC2 (`systemctl stop metro`); its Tailscale stays up for the copy.
-   2. Copy `/var/lib/metro` and `/home/agent` from EC2 straight to the server over SSH, with a key
-      made for that move and removed after it. Not `/var/lib/tailscale`.
-   3. `agent.sh start <name> <node> <memory>`: it answers at `https://<node>.agents.metro.box`.
-   4. Less points the agent's row at the new address and clears its AWS columns in one SQL
+7. **Move the agents one at a time**, Tony first (done 2026-12-17), with `deploy/agent/move-out.sh`
+   (steps in `deploy/infomaniak/README.md`, Agents):
+   1. Copy while the agent runs, then stop it on EC2 (`move-out.sh stop`: refuses while it works;
+      its Tailscale stays up), copy again and verify by checksum: 0 differences. The copy goes
+      straight to the server over SSH, with a key made for that move and removed after it: the
+      two homes without Metro's `node_modules`, the agent's crontab and systemd jobs, and a spare
+      copy of the rest in `from-ec2/`. Not `/var/lib/tailscale`.
+   2. `agent.sh own <name>`, then `agent.sh start <name> <node> <memory>`: it answers at
+      `https://<node>.agents.metro.box`.
+   3. Less points the agent's row at the new address and clears its AWS columns in one SQL
       statement (`host`, `instance_id`, `launch_region`, `aws_connection`), so metro.box reaches
       the new address and Delete never touches AWS. Seven moves do not justify a new route.
-   5. Check it: its page, a chat, its channels; paste a Threema callback again (see Without
+   4. Check it: its page, a chat, its channels; paste a Threema callback again (see Without
       Tailscale).
-   6. Keep the EC2 instance stopped for a week, then terminate it and remove its tailnet node.
-   **Never run both at once**: XMTP and WhatsApp allow one writer.
+   5. Keep the EC2 instance stopped for a week, then terminate it and remove its tailnet node.
+   **Never run both at once**: XMTP and WhatsApp allow one writer. Tony's move found what the
+   script now does: the stores' `runtime.json` and `runner.json` kept them from copying Metro's
+   modules once `node_modules` was left out (the daemon and the session restarted in a loop until
+   both were removed), the agent's two timers had to be copied by hand, and the stop script ended
+   early when no agent process was left.
 8. **Clean up**: the Fly apps, `fly.toml` files and Fly workflows, `fly-oidc.ts`, the test names
    (`mcp.metro.box` and `gateway.metro.box` become A `195.15.202.75` before `mcp-gva` and
    `gateway-gva` go, and `api-gva` goes); after the last
