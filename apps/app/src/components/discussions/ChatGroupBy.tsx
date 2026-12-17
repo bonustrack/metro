@@ -17,8 +17,9 @@ import { logError } from '../../lib/log.js';
 const MENU_WIDTH = 200;
 
 const styles = StyleSheet.create({
-  button: { alignSelf: 'stretch', justifyContent: 'center', paddingLeft: 8, paddingRight: PANE_GUTTER },
-  hidden: { opacity: 0 },
+  button: { alignSelf: 'stretch', justifyContent: 'center', paddingRight: PANE_GUTTER },
+  shown: { paddingLeft: 8 },
+  hidden: { display: 'none' },
   menu: { minWidth: MENU_WIDTH },
   caps: { letterSpacing: 1, textTransform: 'uppercase' },
 });
@@ -49,7 +50,7 @@ export function GroupByButton({ shown, onClose }: { shown: boolean; onClose: () 
   return (
     <Dropdown label="Group chats by" align="start" style={styles.button} onClose={onClose} menu={(close) => <GroupByMenu groupBy={groupBy} onPick={(next) => { pick(next, close); }} />}>
       {(lit: boolean) => (
-        <View style={shown || lit ? undefined : styles.hidden}>
+        <View style={shown || lit ? styles.shown : styles.hidden}>
           <Icon name="filter" size={ICON_SIZE.sm} color={lit ? palette.link : palette.sub} />
         </View>
       )}
