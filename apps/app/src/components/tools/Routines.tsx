@@ -1,19 +1,27 @@
 import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Button } from '@stage-labs/kit/react-native/button';
 import { CheckBox } from '@stage-labs/kit/react-native/check-box';
+import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { setClaudeMemoryRoutine, type ClaudeSetup, type MemoryJob } from '@metro-labs/client/api/claude-box';
+import type { Routine } from '@metro-labs/client/api/routines';
 import { type ScheduledJob, type Schedules } from '@metro-labs/client/api/schedules';
 import { whenLabel } from '@metro-labs/client/api/when';
+import { currentServer } from '@metro-labs/client/auth/daemon';
 import { routeHash } from '@metro-labs/client/route';
+import { Icon } from '../Icon.js';
 import { Group } from '../ui/Group.js';
+import { ICON_SIZE } from '../ui/sizes.js';
 import { Item, ItemSkeleton } from '../ui/Item.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Skeleton, SkeletonBlock } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { technicalLine } from '../../lib/agent-line.js';
 import { useAgentName } from '../../lib/agent-hooks.js';
+import { runFailed, scheduleOf } from '../../lib/metro-routines.js';
 import { go } from '../../lib/nav.js';
 import { queryError, refresh, useClaudeSetupQuery, useSchedulesQuery } from '../../lib/queries.js';
+import { useRoutinesQuery } from '../../lib/routine-queries.js';
 import { routineTitle, scheduleWords } from '../../lib/routine-words.js';
 import { useTechnicalDetails } from '../../lib/technical.js';
 import { timeOf } from '../../lib/when-words.js';
@@ -21,6 +29,7 @@ import { timeOf } from '../../lib/when-words.js';
 export const MEMORY_JOB = 'memory-routine';
 const MEMORY_SCHEDULE = '0 0,12 * * *';
 const SWITCH = { width: 44, height: 26 } as const;
+const KEPT_FAILED = 'Could not read the routines made on metro.box.';
 const PENDING = {
   memory: { title: 113, subtitle: 184 },
   routine: { title: 129, subtitle: 119, detail: 416, value: 51 },
@@ -47,6 +56,35 @@ export function RoutineRow({ job, project, agentUser }: { job: ScheduledJob; pro
       href={routeHash({ kind: 'scheduled-job', project, id: job.id })}
     />
   );
+}
+
+function keptLast(routine: Routine): { value?: string; failed: boolean } {
+  const at = routine.last?.at ?? routine.lastAt;
+  const failed = runFailed(routine.last);
+  if (at === null) return { failed };
+  const when = whenLabel(new Date(at).toISOString());
+  return { value: failed ? `Failed ${when}` : when, failed };
+}
+
+function KeptRow({ routine }: { routine: Routine }): ReactNode {
+  const last = keptLast(routine);
+  return (
+    <Item
+      title={routine.title}
+      subtitle={`${scheduleOf(routine.rule)}${routine.enabled ? '' : ' · Paused'}`}
+      value={last.value}
+      valueTone={last.failed ? 'danger' : undefined}
+      href={routeHash({ kind: 'org-routine', id: routine.id })}
+    />
+  );
+}
+
+function AddRoutine({ agent }: { agent: string | undefined }): ReactNode {
+  const palette = useKitPalette();
+  const open = (): void => {
+    go(agent === undefined ? { kind: 'org-routine-new' } : { kind: 'org-routine-new', agent });
+  };
+  return <Button size="sm" color="secondary" label="New routine" icon={<Icon name="plus" size={ICON_SIZE.sm} color={palette.link} />} onPress={open} />;
 }
 
 function memoryLine(job: MemoryJob | null, schedule: string): string {
@@ -103,7 +141,7 @@ function NoRoutine(): ReactNode {
   return <StateBlock icon="clock" title="No routine yet" text={`Try asking ${name}: “every morning at 8, send me a summary”.`} />;
 }
 
-function JobRows({ project, schedules, setup }: { project: string; schedules: Schedules; setup: ClaudeSetup | undefined }): ReactNode {
+function JobRows({ project, schedules, setup, alone }: { project: string; schedules: Schedules; setup: ClaudeSetup | undefined; alone: boolean }): ReactNode {
   const memoryOn = setup?.memoryRoutine ?? null;
   const routine = schedules.jobs.find((job) => job.name === MEMORY_JOB);
   const jobs = schedules.jobs.filter((job) => memoryOn === null || job !== routine);
@@ -111,25 +149,45 @@ function JobRows({ project, schedules, setup }: { project: string; schedules: Sc
     <>
       {memoryOn === null ? null : <MemoryRow on={memoryOn} job={setup?.memoryJob ?? null} routine={routine} project={project} />}
       {jobs.map((job) => <RoutineRow key={job.id} job={job} project={project} agentUser={schedules.agentUser ?? 'agent'} />)}
-      {jobs.length === 0 && memoryOn === null ? <NoRoutine /> : null}
+      {alone && jobs.length === 0 && memoryOn === null ? <NoRoutine /> : null}
     </>
   );
 }
 
-function Jobs({ project }: { project: string }): ReactNode {
+function Jobs({ project, kept }: { project: string; kept: Routine[] | null }): ReactNode {
   const schedules = useSchedulesQuery();
   const setup = useClaudeSetupQuery();
+  if (kept === null) return <RoutinesSkeleton />;
+  const rows = kept.map((routine) => <KeptRow key={routine.id} routine={routine} />);
   if (schedules.data === undefined && schedules.error !== null)
-    return <ErrorState title="Could not read the routines" text={queryError(schedules.error, 'The agent did not answer.')} onRetry={schedules.refetch} />;
+    return (
+      <>
+        {rows}
+        <ErrorState title="Could not read the routines on the server" text={queryError(schedules.error, 'The agent did not answer.')} onRetry={schedules.refetch} />
+      </>
+    );
   if (schedules.data === undefined || (setup.data === undefined && setup.error === null)) return <RoutinesSkeleton />;
-  return <JobRows project={project} schedules={schedules.data} setup={setup.data} />;
+  return (
+    <>
+      {rows}
+      <JobRows project={project} schedules={schedules.data} setup={setup.data} alone={kept.length === 0} />
+    </>
+  );
+}
+
+function useKept(agent: string | undefined): { kept: Routine[] | null; error: string | null } {
+  const read = useRoutinesQuery();
+  if (read.data === undefined) return read.error === null ? { kept: null, error: null } : { kept: [], error: KEPT_FAILED };
+  return { kept: (read.data ?? []).filter((routine) => routine.agent === agent), error: null };
 }
 
 export function Routines({ project }: { project: string }): ReactNode {
   const name = useAgentName();
+  const agent = currentServer()?.id;
+  const { kept, error } = useKept(agent);
   return (
-    <Group label="Routines" note={`Work ${name} does on its own at set times. To add one, ask in chat.`}>
-      <Jobs project={project} />
+    <Group label="Routines" note={`Work ${name} does on its own at set times. Add one here, or ask in chat.`} action={<AddRoutine agent={agent} />} error={error}>
+      <Jobs project={project} kept={kept} />
     </Group>
   );
 }

@@ -520,6 +520,7 @@ describe('the organization Scheduled page has its own address', () => {
     storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
     const pages: [Selection, string][] = [
       [{ kind: 'org-routine-new' }, '#/stage-labs/scheduled/new'],
+      [{ kind: 'org-routine-new', agent: 'agent000001' }, '#/stage-labs/scheduled/new/agent000001'],
       [{ kind: 'org-routine', id: 'rtn00000001' }, '#/stage-labs/scheduled/rtn00000001'],
       [{ kind: 'org-routine', id: 'rtn00000001', edit: true }, '#/stage-labs/scheduled/rtn00000001/edit'],
     ];

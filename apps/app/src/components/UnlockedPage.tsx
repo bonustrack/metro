@@ -78,7 +78,7 @@ const docked = (selection: Selection, narrow: boolean): boolean =>
 
 function scheduledPage(selection: Selection): ReactNode {
   if (selection.kind === 'org-scheduled') return <OrgScheduled />;
-  if (selection.kind === 'org-routine-new') return <NewRoutinePage />;
+  if (selection.kind === 'org-routine-new') return <NewRoutinePage agent={selection.agent} />;
   if (selection.kind !== 'org-routine') return null;
   return selection.edit === true ? <EditRoutinePage key={selection.id} id={selection.id} /> : <KeptRoutinePage key={selection.id} id={selection.id} />;
 }

@@ -1546,6 +1546,8 @@ needed: a run is an ordinary chat turn, started the way the page starts one.
   keeps, `EditRoutine.tsx` is the new and edit form, `KeptRoutinePage.tsx` the routine with its
   runs), at `#/<org>/scheduled/new`, `#/<org>/scheduled/<id>` and `…/<id>/edit`. An api without
   the routes (404) reads as no routine, so the page still lists the servers' routines.
+  An agent's Scheduled tab lists that agent's routines too, with a New routine button
+  (`#/<org>/scheduled/new/<agent id>` opens the form with that agent chosen).
 
 ## What private does not cover
 

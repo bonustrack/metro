@@ -83,20 +83,20 @@ function createFrom(draft: RoutineDraft): Promise<RoutinePage> | string {
   return typeof input === 'string' ? input : createRoutine(input);
 }
 
-function NewBody(): ReactNode {
+function NewBody({ agent }: { agent: string | undefined }): ReactNode {
   const servers = useServersQuery();
   if (servers.data === undefined)
     return servers.error === null ? <RowsSkeleton {...FIELDS_PENDING} /> : <ErrorState title="Could not load the agents" text={queryError(servers.error, 'metro.box did not answer.')} onRetry={servers.refetch} />;
   const boxes = boxesOf(servers.data);
   if (boxes.length === 0)
     return <StateBlock icon="clock" title="No agent can run a routine yet" text="A routine runs on an agent's server. Add an agent with a server first." action={{ label: 'Back to Scheduled', onPress: () => { go(LIST); } }} />;
-  return <FormPage start={draftOf(null, boxes[0]?.id ?? null, deviceZone())} boxes={boxes} label="Add routine" busyLabel="Adding…" back={LIST} failure="Could not add the routine." save={createFrom} />;
+  return <FormPage start={draftOf(null, (boxes.find((box) => box.id === agent) ?? boxes[0])?.id ?? null, deviceZone())} boxes={boxes} label="Add routine" busyLabel="Adding…" back={LIST} failure="Could not add the routine." save={createFrom} />;
 }
 
-export function NewRoutinePage(): ReactNode {
+export function NewRoutinePage({ agent }: { agent?: string | undefined }): ReactNode {
   return (
     <Frame trail={[{ label: 'New routine' }]} title="New routine" subtitle="The agent does this by itself at the times you set. Each run is a chat you can open.">
-      <NewBody />
+      <NewBody agent={agent} />
     </Frame>
   );
 }
