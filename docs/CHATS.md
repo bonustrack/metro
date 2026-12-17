@@ -783,7 +783,8 @@ in one reply; that batching is gone for boxes with the live session.
   group. Its stdin and stdout are the protocol above; logs go to stderr.
 - The session: `claude_code` preset plus the Harness system prompt and `CHAT_RULES`, the agent's
   settings, skills and memory, the `metro` MCP server over HTTP (a side session of the daemon:
-  tools only), the Gateway page's model and only that one (`applyFlagSettings`, as the runner), the
+  tools only, with `CHAT_MCP_INSTRUCTIONS` instead of `MCP_INSTRUCTIONS`, since no channel message
+  reaches a chat, and `react`, `typing`, `send` and `reply` loaded on demand), the Gateway page's model and only that one (`applyFlagSettings`, as the runner), the
   agent's permission mode, `AskUserQuestion` and the plan tools off. Every message reaches the agent
   as `<chat-message from="<name>" email="<address>" verified="true">` (`chatMessageText` in
   `sdk-runner/src/channel-text.ts`): the box passes the ticket's sender in the turn line (`from`),

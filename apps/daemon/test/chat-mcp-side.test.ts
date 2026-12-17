@@ -6,6 +6,7 @@ import { publishEvent, type MetroEvent } from '@metro-labs/core/events';
 import { asLine } from '@metro-labs/core/lines';
 import { setKeyMap } from '../src/agents/keys.ts';
 import { setAgentMap } from '../src/agents/map.ts';
+import { CHAT_MCP_INSTRUCTIONS, MCP_INSTRUCTIONS } from '../src/mcp/instructions.ts';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { initSession, openGet, RUNNER } from './mcp-probe.ts';
 import { settle, waitFor } from './wait.ts';
@@ -51,6 +52,17 @@ const toolsOf = async (res: Response): Promise<ListedTool[]> => {
 };
 
 const loadedOf = (tools: ListedTool[]): string[] => tools.filter((tool) => tool._meta?.['anthropic/alwaysLoad'] === true).map((tool) => tool.name).sort();
+
+const instructionsOf = async (headers: Record<string, string>, client = 'claude-code'): Promise<string> => {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { ...HEADERS, ...headers },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: client, version: '0.0.0' } } }),
+  });
+  const text = await res.text();
+  const json = text.startsWith('{') ? text : (text.split('\n').find((line) => line.startsWith('data: ')) ?? '').slice('data: '.length);
+  return (JSON.parse(json) as { result: { instructions: string } }).result.instructions;
+};
 
 const chatGet = (sessionId: string): Promise<Response> => fetch(url, { method: 'GET', headers: { accept: 'text/event-stream', 'mcp-session-id': sessionId, [CHAT_MCP_HEADER]: '1' } });
 
@@ -121,5 +133,14 @@ describe('the MCP client of a metro.box chat', () => {
     expect(chatTools.map((tool) => tool.name).sort()).toEqual(agentTools.map((tool) => tool.name).sort());
     expect(loadedOf(agentTools)).toEqual(['react', 'reply', 'send', 'tool_call', 'tool_search', 'typing']);
     expect(loadedOf(chatTools)).toEqual(['tool_call', 'tool_search']);
+  }, 30000);
+
+  test('gets short instructions of its own, since no channel message ever reaches a chat, while the runner and any other client keep the full ones', async () => {
+    expect(await instructionsOf({ [CHAT_MCP_HEADER]: '1' })).toBe(CHAT_MCP_INSTRUCTIONS);
+    expect(await instructionsOf({}, 'metro-sdk-runner')).toBe(MCP_INSTRUCTIONS);
+    expect(await instructionsOf({})).toBe(MCP_INSTRUCTIONS);
+    expect(CHAT_MCP_INSTRUCTIONS.length).toBeLessThan(MCP_INSTRUCTIONS.length / 2);
+    expect(CHAT_MCP_INSTRUCTIONS).not.toContain('from a worker');
+    expect(CHAT_MCP_INSTRUCTIONS).toContain('Never work around a denial.');
   }, 30000);
 });
