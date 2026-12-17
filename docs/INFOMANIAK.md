@@ -293,6 +293,28 @@ again at gateway.threema.ch.
       on metro.box, Geneva's logs, Fly's traffic going down.
    7. Once Fly serves nothing (boxes keep connections open, so an hour at least), Less scales its
       three apps to zero.
+   Done on 2026-12-17 (UTC): Fly stopped deploying (#617), `metro-update.timer` deployed
+   `c24ca2ba`, `api.metro.box` became A `195.15.202.75` at 06:07, and `mcp.metro.box` and
+   `gateway.metro.box` became CNAME `mcp-gva.metro.box` and `gateway-gva.metro.box` (DNS only) at
+   about 06:17 and 06:19, rather than A records, so the server's address is written in one place.
+   Caddy got their Let's Encrypt certificates within a minute. The checks passed: the three
+   `/health`, a tool list and a model call (3 s) through the real names with the test agent's
+   token, 401 without a key, metro.box's pages, no warning in Geneva's logs. One thing found: a box
+   keeps its open connections to Fly after the DNS change, so Emma kept calling Fly's mcp and
+   gateway until her daemon was restarted from her machine page at 06:23; from 06:24 Fly served
+   nothing. Fly's three apps were scaled to zero at 06:47, after a 9-minute check of the database
+   pooler from Geneva (162 queries, no error). Then a second thing was found: the long polls of six
+   boxes (the approval relay and the event inbox of Alice, Tony, Andy, Pat, Lisa and Rosa) had
+   stayed on Fly, which logs nothing for them, and Fly's edge, with no machine left, answered them
+   with an error but kept their connections open, so they never looked up the new address. Their
+   daemons were restarted from their machine pages (06:54 to 06:56) and moved at once; nothing was
+   lost, since approvals and events wait in the database. The signed requests each agent makes
+   (`agent_nonces`) showed which boxes had stopped polling. **After moving a name a box keeps a
+   connection to, restart the boxes' daemons before the old servers go.** The database password
+   was rotated at 07:27: Less reset the default role's credentials in PlanetScale and typed the new
+   password into `metro-db-password` on the server (a hidden prompt that rewrites the three env
+   files and restarts the services), then staged it on Fly's three apps; requests failed for under
+   a minute.
    **The way back**: the three records as written down, the Fly apps scaled back (api 1, mcp 2,
    gateway 2), Fly's GitHub deploys of `metro` on again. Fly stays scaled to zero for a week as the way back, then goes.
 7. **Move the agents one at a time**, Tony first:
@@ -307,7 +329,9 @@ again at gateway.threema.ch.
       Tailscale).
    6. Keep the EC2 instance stopped for a week, then terminate it and remove its tailnet node.
    **Never run both at once**: XMTP and WhatsApp allow one writer.
-8. **Clean up**: the Fly apps, `fly.toml` files and Fly workflows, `fly-oidc.ts`; after the last
+8. **Clean up**: the Fly apps, `fly.toml` files and Fly workflows, `fly-oidc.ts`, the test names
+   (`mcp.metro.box` and `gateway.metro.box` become A `195.15.202.75` before `mcp-gva` and
+   `gateway-gva` go, and `api-gva` goes); after the last
    agent, the AWS launcher, its charts, the AWS access, the Funnel code and the tailnet.
 
 ## Risks
