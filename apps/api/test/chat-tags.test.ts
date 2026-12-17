@@ -180,6 +180,20 @@ describe('the project, the status and the labels of a chat', () => {
   });
 });
 
+describe('how a person groups their chat list', () => {
+  test('it is kept per person and per organization, and only the three fields or nothing are accepted', async () => {
+    expect((await api('GET', '/api/chats/view')).body).toEqual({ view: { groupBy: null } });
+    expect((await api('PUT', '/api/chats/view', { groupBy: 'status' })).body).toEqual({ view: { groupBy: 'status' } });
+    expect((await api('GET', '/api/chats/view')).body).toEqual({ view: { groupBy: 'status' } });
+    expect((await api('GET', '/api/chats/view', undefined, BOB)).body).toEqual({ view: { groupBy: null } });
+    expect((await api('GET', '/api/chats/view', undefined, DAVE, TEST_STRANGER)).body).toEqual({ view: { groupBy: null } });
+    expect((await api('PUT', '/api/chats/view', { groupBy: 'label' })).body).toEqual({ view: { groupBy: 'label' } });
+    expect((await api('PUT', '/api/chats/view', { groupBy: null })).body).toEqual({ view: { groupBy: null } });
+    for (const bad of [{ groupBy: 'agent' }, { groupBy: 7 }, {}, 'status', null]) expect((await api('PUT', '/api/chats/view', bad)).status).toBe(400);
+    expect((await api('GET', '/api/chats/view')).body).toEqual({ view: { groupBy: null } });
+  });
+});
+
 describe('the agent reads and changes them', () => {
   test('a call with no field reads, a call with fields changes and leaves a line with no author', async () => {
     const chat = await start();

@@ -1,4 +1,4 @@
-import { chatTagOptionsOf, chatTagsOf, type ChatTagOptions, type ChatTags, type ChatTagsChange } from '@metro-labs/core/chat-tags';
+import { chatListViewOf, chatTagOptionsOf, chatTagsOf, type ChatListView, type ChatTagOptions, type ChatTags, type ChatTagsChange } from '@metro-labs/core/chat-tags';
 import { builtInDaemon } from '../auth/daemon.js';
 import { isRecord } from '../read.js';
 import { call, JSON_HEADERS } from './client.js';
@@ -16,4 +16,14 @@ export async function saveChatTags(chat: string, change: ChatTagsChange): Promis
   const body = await call({ method: 'PUT', base: `${builtInDaemon()}/api/chats/${chat}/tags`, headers: JSON_HEADERS, body: JSON.stringify(change) });
   if (!isRecord(body) || !isRecord(body.tags)) throw new Error('metro.box returned an unexpected answer.');
   return { tags: chatTagsOf(body.tags), options: chatTagOptionsOf(body.options) };
+}
+
+const viewOf = (body: unknown): ChatListView => chatListViewOf(isRecord(body) ? body.view : null);
+
+export async function fetchChatView(): Promise<ChatListView> {
+  return viewOf(await call({ method: 'GET', base: `${builtInDaemon()}/api/chats/view` }));
+}
+
+export async function saveChatView(view: ChatListView): Promise<ChatListView> {
+  return viewOf(await call({ method: 'PUT', base: `${builtInDaemon()}/api/chats/view`, headers: JSON_HEADERS, body: JSON.stringify(view) }));
 }

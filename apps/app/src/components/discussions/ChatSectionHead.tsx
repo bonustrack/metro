@@ -15,7 +15,10 @@ const TITLE_LINE = 17;
 const HEAD_HEIGHT = HEAD_TOP + TITLE_LINE + HEAD_BOTTOM;
 
 const styles = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', gap: 6, height: HEAD_HEIGHT, paddingHorizontal: PANE_GUTTER, paddingTop: HEAD_TOP, paddingBottom: HEAD_BOTTOM },
+  bar: { flexDirection: 'row', alignItems: 'stretch', height: HEAD_HEIGHT },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 6, flexGrow: 1, flexShrink: 1, minWidth: 0, paddingLeft: PANE_GUTTER, paddingTop: HEAD_TOP, paddingBottom: HEAD_BOTTOM },
+  alone: { paddingRight: PANE_GUTTER },
+  action: { paddingTop: HEAD_TOP, paddingBottom: HEAD_BOTTOM },
   pressed: { opacity: 0.7 },
   caps: { letterSpacing: 1, textTransform: 'uppercase' },
   hidden: { opacity: 0 },
@@ -29,6 +32,7 @@ interface SectionHeadProps {
   unread: number;
   sectionHovered: boolean;
   onToggle: () => void;
+  action?: ReactNode;
 }
 
 export const arrowShown = (collapsed: boolean, sectionHovered: boolean, hovered: boolean): boolean => Platform.OS !== 'web' || collapsed || sectionHovered || hovered;
@@ -41,18 +45,21 @@ export function SectionChevron({ collapsed, shown, color }: { collapsed: boolean
   );
 }
 
-export function SectionHead({ label, pinned, collapsed, count, unread, sectionHovered, onToggle }: SectionHeadProps): ReactNode {
+export function SectionHead({ label, pinned, collapsed, count, unread, sectionHovered, onToggle, action = null }: SectionHeadProps): ReactNode {
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
   const color = hovered ? palette.link : palette.sub;
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: !collapsed }} accessibilityLabel={`${label}, ${String(count)} ${count === 1 ? 'chat' : 'chats'}`} onPress={onToggle}
-      onHoverIn={hover.onHoverIn} onHoverOut={hover.onHoverOut} style={({ pressed }) => [styles.head, pressed ? styles.pressed : null]}>
-      {pinned ? <Icon name="thumbtack" size={ICON_SIZE.sm} color={color} /> : null}
-      <Text size="2xs" color={hovered ? 'link' : 'secondary'} style={styles.caps}>{label}</Text>
-      <SectionChevron collapsed={collapsed} shown={arrowShown(collapsed, sectionHovered, hovered)} color={color} />
-      <Column weight={1} />
-      {collapsed && unread > 0 ? <CountPill count={unread} /> : null}
-    </Pressable>
+    <View style={styles.bar}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: !collapsed }} accessibilityLabel={`${label}, ${String(count)} ${count === 1 ? 'chat' : 'chats'}`} onPress={onToggle}
+        onHoverIn={hover.onHoverIn} onHoverOut={hover.onHoverOut} style={({ pressed }) => [styles.head, action === null ? styles.alone : null, pressed ? styles.pressed : null]}>
+        {pinned ? <Icon name="thumbtack" size={ICON_SIZE.sm} color={color} /> : null}
+        <Text size="2xs" color={hovered ? 'link' : 'secondary'} numberOfLines={1} style={styles.caps}>{label}</Text>
+        <SectionChevron collapsed={collapsed} shown={arrowShown(collapsed, sectionHovered, hovered)} color={color} />
+        <Column weight={1} />
+        {collapsed && unread > 0 ? <CountPill count={unread} /> : null}
+      </Pressable>
+      {action === null ? null : <View style={styles.action}>{action}</View>}
+    </View>
   );
 }

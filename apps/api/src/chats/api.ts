@@ -4,6 +4,7 @@ import type { KeySource } from '@metro-labs/http/user-token';
 import { callerOf } from '../server-route.js';
 import { createChat, knownRev, listChats, readChat, sinceKnown, type Caller, type ChatsDeps } from './read.js';
 import { changeChatTags, listChatTags } from './tags.js';
+import { readChatView, saveChatView } from './view.js';
 import { changeChat, orderPinnedChats, pinChat, placeChat, postMessage, removeChat, retryTicket, watchTicket } from './write.js';
 
 const BODY_MAX = 128 * 1024;
@@ -41,6 +42,13 @@ const ROUTES: Route[] = [
   {
     path: /^\/api\/chats\/pins$/,
     methods: { PUT: async (deps, caller, _p, req) => orderPinnedChats(deps, caller, await body(req)) },
+  },
+  {
+    path: /^\/api\/chats\/view$/,
+    methods: {
+      GET: (deps, caller) => readChatView(deps, caller),
+      PUT: async (deps, caller, _p, req) => saveChatView(deps, caller, await body(req)),
+    },
   },
   {
     path: new RegExp(`^/api/chats/${ID}/pin$`),

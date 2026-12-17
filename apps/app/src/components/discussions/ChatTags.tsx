@@ -25,7 +25,7 @@ import { useIsTouch } from '../../lib/media.js';
 import { queryError } from '../../lib/queries.js';
 import { GROW, SHRINK } from '../../lib/style.js';
 
-const ICONS: Record<ChatTagKind, IconName> = { project: 'folder', status: 'circleDashed', label: 'tag' };
+export const TAG_ICONS: Record<ChatTagKind, IconName> = { project: 'folder', status: 'circleDashed', label: 'tag' };
 const PENDING: Record<ChatTagKind, number> = { project: 96, status: 64, label: 120 };
 const SECTION_HEAD = 20;
 const PICK_ROW = 40;
@@ -200,7 +200,7 @@ function Head({ kind, count, lit, pen }: { kind: ChatTagKind; count: number; lit
   const color = lit ? palette.link : palette.sub;
   return (
     <>
-      <Icon name={ICONS[kind]} size={ICON_SIZE.sm} color={color} />
+      <Icon name={TAG_ICONS[kind]} size={ICON_SIZE.sm} color={color} />
       <Text size="2xs" color={lit ? 'link' : 'secondary'} style={styles.caps}>{TAG_FIELDS[kind].label}</Text>
       {count > 0 ? <CountPill count={count} soft /> : null}
       <View style={GROW} />

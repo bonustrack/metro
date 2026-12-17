@@ -39,6 +39,18 @@ export interface ChatTagsEvent {
 
 export const DEFAULT_CHAT_STATUSES: readonly string[] = ['🎯 To-do', '🚧 In progress', '🔍 In review', '✅ Done'];
 
+export type ChatGroupBy = ChatTagKind | null;
+
+export interface ChatListView {
+  groupBy: ChatGroupBy;
+}
+
+export const NO_CHAT_LIST_VIEW: ChatListView = { groupBy: null };
+
+export const isChatGroupBy = (raw: unknown): raw is ChatGroupBy => raw === null || CHAT_TAG_KINDS.some((kind) => kind === raw);
+
+export const chatListViewOf = (raw: unknown): ChatListView => (isRecord(raw) && isChatGroupBy(raw.groupBy) ? { groupBy: raw.groupBy } : NO_CHAT_LIST_VIEW);
+
 export const NO_CHAT_TAGS: ChatTags = { project: null, status: null, labels: [] };
 export const NO_TAG_OPTIONS: ChatTagOptions = { projects: [], statuses: [], labels: [] };
 

@@ -9,4 +9,14 @@ describe('collapsed chat list sections', () => {
     expect([...parseCollapsed('pinned,archived,')]).toEqual(['pinned']);
     expect([...parseCollapsed('usage,workers,bogus,members')]).toEqual(['members', 'workers', 'usage']);
   });
+
+  test('a folded group is kept by what it groups and its name, and nothing else is', () => {
+    expect([...parseCollapsed('group:label:bug,recent,group:project:')]).toEqual(['recent', 'group:label:bug', 'group:project:']);
+    expect([...parseCollapsed('group:agent:x,group:,group:status')]).toEqual([]);
+    expect([...parseCollapsed(`group:label:${'x'.repeat(301)}`)]).toEqual([]);
+    const many = Array.from({ length: 250 }, (_, at) => `group:label:${String(at)}`);
+    const kept = [...parseCollapsed(many.join(','))];
+    expect(kept).toHaveLength(200);
+    expect(kept.at(-1)).toBe('group:label:249');
+  });
 });

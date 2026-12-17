@@ -9,6 +9,7 @@ import { IconPin } from '@central-icons-react-native/round-outlined-radius-1-str
 import { IconThumbtack } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconThumbtack';
 import { IconAgents } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconAgents';
 import { IconAudio } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconAudio';
+import { IconFilter2 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFilter2';
 import { IconCloud } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCloud';
 import { IconCloudDownload } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCloudDownload';
 import { IconChevronBottom } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronBottom';
@@ -105,6 +106,7 @@ const ICONS = {
   cog: IconSettingsGear2,
   clock: IconClock,
   cloud: IconCloud,
+  filter: IconFilter2,
   pause: IconPause,
   pauseFilled: IconPauseFilled,
   plug: IconPlugin1,

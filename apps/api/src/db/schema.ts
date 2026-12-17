@@ -128,6 +128,17 @@ export const chatLabels = pgTable(
   (t) => [primaryKey({ columns: [t.chat, t.tag] }), index('chat_labels_tag_idx').on(t.tag)],
 );
 
+export const chatViews = pgTable(
+  'chat_views',
+  {
+    owner: text('owner').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull(),
+    groupBy: text('group_by').$type<'project' | 'status' | 'label'>(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.owner, t.userId] })],
+);
+
 export const chatMembers = pgTable(
   'chat_members',
   {

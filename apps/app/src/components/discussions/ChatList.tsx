@@ -5,6 +5,7 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import type { ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
 import type { Chat } from '@metro-labs/client/api/chats';
+import { NO_TAG_OPTIONS, type ChatGroupBy, type ChatTagOptions } from '@metro-labs/core/chat-tags';
 import { routeHash } from '@metro-labs/client/route';
 import { PointMenu } from '../Dropdown.js';
 import { ErrorState } from '../ui/ErrorState.js';
@@ -18,11 +19,14 @@ import { Ago } from './Ago.js';
 import { useChatActions, useRenameChat } from './ChatMenu.js';
 import { useRenameEdit } from '../ui/InlineRename.js';
 import { useHover } from '../ui/hover.js';
+import { GroupByButton } from './ChatGroupBy.js';
 import { SectionHead } from './ChatSectionHead.js';
 import { PinItem, PinList } from './PinDrag.js';
-import { useChatsQuery } from '../../lib/chat-queries.js';
+import { chatListSections, type ChatListSection } from '../../lib/chat-groups.js';
+import { useChatsQuery, useChatViewQuery, useTagOptionsQuery } from '../../lib/chat-queries.js';
 import { openJump } from '../../lib/jump-store.js';
-import { toggleChatSection, useCollapsedSections, type ChatSection } from '../../lib/chat-sections.js';
+import { toggleChatSection, useCollapsedSections } from '../../lib/chat-sections.js';
+import { useIsTouch } from '../../lib/media.js';
 import { queryError } from '../../lib/queries.js';
 
 export type ChatNav = 'new-chat' | 'scheduled' | null;
@@ -87,24 +91,38 @@ function SectionFrame({ label, children }: { label: ReactNode; children: ReactNo
   );
 }
 
-function SectionRows({ id, chats, selected, collapsed }: { id: ChatSection; chats: Chat[]; selected: string | null; collapsed: boolean }): ReactNode {
+function SectionRows({ section, selected, collapsed }: { section: ChatListSection; selected: string | null; collapsed: boolean }): ReactNode {
   if (collapsed) return null;
-  const sortable = id === 'pinned' && chats.length > 1;
-  const rows = chats.map((chat) => <ChatLine key={chat.id} chat={chat} selected={chat.id === selected} sortable={sortable} />);
-  return sortable ? <PinList ids={chats.map((chat) => chat.id)}>{rows}</PinList> : rows;
+  const sortable = section.id === 'pinned' && section.chats.length > 1;
+  const rows = section.chats.map((chat) => <ChatLine key={chat.id} chat={chat} selected={chat.id === selected} sortable={sortable} />);
+  return sortable ? <PinList ids={section.chats.map((chat) => chat.id)}>{rows}</PinList> : rows;
 }
 
-function Section({ id, label, chats, selected }: { id: ChatSection; label: string; chats: Chat[]; selected: string | null }): ReactNode {
-  const collapsed = useCollapsedSections().has(id);
+function Section({ section, selected, first }: { section: ChatListSection; selected: string | null; first: boolean }): ReactNode {
+  const collapsed = useCollapsedSections().has(section.id);
+  const touch = useIsTouch();
   const [hovered, hover] = useHover();
-  if (chats.length === 0) return null;
   return (
-    <View onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
-      <SectionHead label={label} pinned={id === 'pinned'} collapsed={collapsed} count={chats.length} unread={chats.filter((chat) => chat.activity === 'unread').length}
-        sectionHovered={hovered} onToggle={() => { toggleChatSection(id); }} />
-      <SectionRows id={id} chats={chats} selected={selected} collapsed={collapsed} />
+    <View onPointerEnter={hover.onHoverIn} onPointerMove={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
+      <SectionHead label={section.label} pinned={section.id === 'pinned'} collapsed={collapsed} count={section.chats.length} unread={section.chats.filter((chat) => chat.activity === 'unread').length}
+        sectionHovered={hovered} onToggle={() => { toggleChatSection(section.id); }} action={touch && !first ? null : <GroupByButton shown={touch || hovered} onClose={hover.onHoverOut} />} />
+      <SectionRows section={section} selected={selected} collapsed={collapsed} />
     </View>
   );
+}
+
+interface ListView {
+  groupBy: ChatGroupBy;
+  options: ChatTagOptions;
+}
+
+function useListView(): ListView | null {
+  const view = useChatViewQuery();
+  const options = useTagOptionsQuery();
+  if (view.data === undefined) return view.isError ? { groupBy: null, options: NO_TAG_OPTIONS } : null;
+  if (view.data.groupBy === null) return { groupBy: null, options: NO_TAG_OPTIONS };
+  if (options.data === undefined) return options.isError ? { groupBy: view.data.groupBy, options: NO_TAG_OPTIONS } : null;
+  return { groupBy: view.data.groupBy, options: options.data };
 }
 
 function ChatsSkeleton(): ReactNode {
@@ -119,13 +137,14 @@ function ChatsSkeleton(): ReactNode {
 
 function Body({ selected }: { selected: string | null }): ReactNode {
   const { data, error, refetch } = useChatsQuery();
+  const view = useListView();
   if (error !== null && data === undefined)
     return (
       <Column padding={{ x: PANE_GUTTER, top: 12 }}>
         <ErrorState title="Could not load the chats" text={queryError(error, 'metro.box did not answer.')} onRetry={refetch} />
       </Column>
     );
-  if (data === undefined) return <ChatsSkeleton />;
+  if (data === undefined || view === null) return <ChatsSkeleton />;
   if (data.length === 0)
     return (
       <Column padding={{ x: PANE_GUTTER, top: 4 }}>
@@ -134,8 +153,7 @@ function Body({ selected }: { selected: string | null }): ReactNode {
     );
   return (
     <Column gap={SECTION_GAP}>
-      <Section id="pinned" label="Pinned" chats={data.filter((c) => c.pinned)} selected={selected} />
-      <Section id="recent" label="Recent" chats={data.filter((c) => !c.pinned)} selected={selected} />
+      {chatListSections(data, view.groupBy, view.options).map((section, at) => <Section key={section.id} section={section} selected={selected} first={at === 0} />)}
     </Column>
   );
 }

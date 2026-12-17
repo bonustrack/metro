@@ -364,6 +364,20 @@ Project (again similar than stage.box)".
   refusal in its own words, back on the process's input as `{t: 'tags', id, …}`. A daemon older
   than its CLI ignores the line, so the tool says metro.box did not answer. 30 agent changes per
   chat per hour, counted with its renames (429, `code: 'tag_limit'`); a read is never limited.
+- **Each person groups their chat list by project, label or status** (Less, 2026-12-17, like
+  Stage's Group by; `discussions/ChatGroupBy.tsx`, `lib/chat-groups.ts`). A filter icon shows at
+  the right end of a section head on mouse over (on a touch screen, on the first section only) and
+  opens a menu: Group by, then Project, Label, Status and No grouping, a check on the current one.
+  **The choice is kept per person and organization on metro.box** (`chat_views`,
+  `GET`/`PUT /api/chats/view`, `{view: {groupBy}}`, `project`, `status`, `label` or null), so it is
+  the same on every device; the page reads it again every 5 minutes and when the window gets the
+  focus. Pinned stays the first section. The other chats make one section per name, in the
+  organization's order (a name the list does not hold after them, by name), then No project, No
+  label or No status; a chat with two labels is in both. A group folds like Pinned and Recent, and
+  what is folded stays in the browser (`group:<kind>:<name>`, 200 at most). The list keeps its
+  skeleton until the chats, the choice and, when grouping, the organization's names are known, so
+  no section moves after it shows; an api without the route, or a failed read, means no grouping.
+  The pick shows at once and goes back if metro.box refuses it.
 
 ## Reply now, post later (2026-12-03)
 

@@ -2,12 +2,12 @@ import { focusManager, useQuery, useQueryClient, type QueryClient, type UseQuery
 import { forOrganization } from '@metro-labs/client/auth/org-route';
 import { HttpError } from '@metro-labs/client/api/client';
 import type { SkillSource } from '@metro-labs/client/api/chat-skills';
-import { fetchChatTagOptions, saveChatTags } from '@metro-labs/client/api/chat-tags';
+import { fetchChatTagOptions, fetchChatView, saveChatTags, saveChatView } from '@metro-labs/client/api/chat-tags';
 import { fetchChat, fetchChats, postChatMessage, type Chat, type ChatMessage, type ChatPage, type ChatPlace } from '@metro-labs/client/api/chats';
 import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import type { SentModel } from '@metro-labs/core/chat';
-import type { ChatTagOptions, ChatTags, ChatTagsChange } from '@metro-labs/core/chat-tags';
+import type { ChatListView, ChatTagOptions, ChatTags, ChatTagsChange } from '@metro-labs/core/chat-tags';
 import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
 import { rememberSend } from './chat-sends.js';
 import { holdFiles } from './chat-uploads.js';
@@ -19,10 +19,12 @@ const CHAT_SINCE = '0.1.0-beta.341';
 const LIST_POLL_MS = 30_000;
 const WORKING_POLL_MS = 10_000;
 const CHAT_POLL_MS = 10_000;
+const VIEW_POLL_MS = 5 * 60_000;
 
 const chatsKey = (): string[] => orgKey('chats');
 const chatKey = (id: string): string[] => orgKey('chat', id);
 const tagOptionsKey = (): string[] => orgKey('chat-tags');
+const chatViewKey = (): string[] => orgKey('chat-view');
 
 const orgOf = (key: string[]): string | null => (key[1] === undefined || key[1] === 'none' ? null : key[1]);
 
@@ -92,6 +94,24 @@ export async function changeChatTags(client: QueryClient, chat: Pick<Chat, 'id' 
     throw err;
   }
   refreshChat(client, chat.id).catch(logError('chat refresh'));
+}
+
+export function useChatViewQuery(): UseQueryResult<ChatListView> {
+  const key = chatViewKey();
+  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), fetchChatView), staleTime: 30_000, retry: false, refetchOnWindowFocus: true, refetchInterval: VIEW_POLL_MS });
+}
+
+export async function changeChatView(client: QueryClient, view: ChatListView): Promise<void> {
+  const key = chatViewKey();
+  await client.cancelQueries({ queryKey: key });
+  const before = client.getQueryData<ChatListView>(key);
+  client.setQueryData<ChatListView>(key, view);
+  try {
+    client.setQueryData<ChatListView>(key, await saveChatView(view));
+  } catch (err) {
+    client.setQueryData(key, before);
+    throw err;
+  }
 }
 
 export function withPinOrder(list: readonly Chat[], order: readonly string[]): Chat[] {

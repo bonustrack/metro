@@ -49,6 +49,7 @@ const COUNTS = {
   memberships: 2,
   chats: 1,
   chat_tags: 1,
+  chat_views: 1,
   skill_sources: 1,
   skills: 1,
   skill_blobs: 1,
