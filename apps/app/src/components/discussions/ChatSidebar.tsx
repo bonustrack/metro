@@ -104,7 +104,7 @@ const WORKERS_SHOWN = 5;
 
 function Workers({ chat, workers, current, stop }: { chat: string; workers: ChatWorker[]; current: string | null; stop: WorkerStop | null }): ReactNode {
   const at = useWorkerAt();
-  const shown = shownWorkers(workers, Date.now());
+  const shown = shownWorkers(workers);
   if (at.path.length > 0) return <SubWorkers chat={chat} at={at} />;
   if (shown.length === 0) return null;
   return (

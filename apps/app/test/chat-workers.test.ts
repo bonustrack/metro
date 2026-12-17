@@ -76,8 +76,7 @@ describe('the workers of a chat', () => {
     expect(chatWorkers([started], [], false, running)[0]?.ended).toBeNull();
     const done = { ...reply('m9', [agent('t8', { description: 'Earlier' }, { result: 'Moved.', ok: true })]), at: started.at - 2 * HOUR };
     const all = chatWorkers([done, started], [agent('t7', { description: 'Now' }, {})], true, [], started.at + 5_000);
-    expect(shownWorkers(all, started.at + 5_000).map((w) => [w.id, w.state])).toEqual([['t7', 'working'], ['t1', 'stopped']]);
-    expect(shownWorkers(all, started.at + HOUR + 1).map((w) => w.id)).toEqual(['t7']);
+    expect(shownWorkers(all).map((w) => [w.id, w.state])).toEqual([['t7', 'working'], ['t1', 'stopped'], ['t8', 'done']]);
     const [parent] = chatWorkers([started], [], false, running);
     const steps = [{ type: 'text' as const, text: 'Splitting the work.' }, agent('s1', { description: 'Check the logs', prompt: 'Read them.' }, { worker: 'w9' }), agent('s2', { description: 'Count rows' }, { result: '42 rows.', ok: true }), { type: 'tool' as const, id: 'b1', name: 'Bash', input: '', result: 'ok', ok: true }];
     const own = parent === undefined ? [] : subWorkers(steps, parent);

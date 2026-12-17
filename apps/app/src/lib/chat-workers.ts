@@ -199,14 +199,10 @@ export function tokenWords(tokens: number): string {
   return `${(tokens / 1_000_000).toFixed(tokens < 100_000_000 ? 1 : 0)}M`;
 }
 
-export const RECENT_WORKER_MS = 60 * 60_000;
-
-const endedLately = (worker: ChatWorker, now: number): boolean => worker.ended !== null && now - worker.ended <= RECENT_WORKER_MS;
-
-export function shownWorkers(workers: readonly ChatWorker[], now: number): ChatWorker[] {
+export function shownWorkers(workers: readonly ChatWorker[]): ChatWorker[] {
   const running = workers.filter((worker) => worker.state === 'working');
-  const lately = workers.filter((worker) => worker.state !== 'working' && endedLately(worker, now)).sort((a, b) => (b.ended ?? 0) - (a.ended ?? 0));
-  return [...running, ...lately];
+  const ended = workers.filter((worker) => worker.state !== 'working').sort((a, b) => (b.ended ?? 0) - (a.ended ?? 0));
+  return [...running, ...ended];
 }
 
 export const WORKER_WORDS: Record<WorkerState, string> = { working: 'Working', done: 'Done', failed: 'Failed', stopped: 'Stopped before it finished' };

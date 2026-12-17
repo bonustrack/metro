@@ -510,7 +510,9 @@ Project (again similar than stage.box)".
   picked is not drawn (Workers and Usage already drew nothing when empty). A filter icon at the top
   right of the sidebar, on the line of the first heading and shown while the pointer is on the
   sidebar (always on touch), opens a menu of the seven sections, each switched on or off, and
-  Show empty sections, off by default; the menu stays open between two choices. The choice stays in
+  Show empty sections, off by default; the menu stays open between two choices. **A right click on
+  a section's heading (a long press on the phone) offers Hide section**, the same as switching it
+  off in that menu (Less, the same day; `SideSection`). The choice stays in
   the browser (`metro.chat.side`: the hidden sections, then `empty`), like what is folded. **With
   empty sections hidden, the pencil that sets a first status, priority, project or label is hidden
   with its section**: Show empty sections brings them back. The first section's heading leaves room
@@ -958,10 +960,17 @@ in one reply; that batching is gone for boxes with the live session.
   An api that ignores the field answers a chat with no project, and the page then sets it with
   `PUT /api/chats/<id>/tags`.
 - The chats home (`#/<org>`, wide screen) is the new chat, with no greeting (Less, 2026-12-17: "Remove this, its ugly"):
-  a row of the agents, each a chip with its picture (24 px) and its name (Less, the same day:
-  "make the agent selection a bit nicer, with their name"; the chosen one filled and bold, the
+  a row of the agents, each with its picture (24 px) and its name (Less, the same day:
+  "make the agent selection a bit nicer, with their name"; the chosen one bold, the
   others grey and lit on mouse over, a long name cut; the last one used is remembered; a + for a
-  new agent, admins only, named in the shell's tooltip, `topTip`), then one composer
+  new agent, admins only, named in the shell's tooltip, `topTip`). **The agents are the tabs of the
+  composer, drawn like folder tabs** (Less, 2026-12-18: "these should be tabs for the composer, it
+  should look clean and touch the composer, like real tab folder design, same border radius than
+  composer", "same bg color for the active one"; `discussions/NewChatTabs.tsx`): the chosen tab has
+  the composer's colour and its 8 px corners at the top, sits on the composer with no gap, and
+  curves into it on each side (`Curve`); under the first tab the composer's top left corner is
+  square (`tabbed` on `Composer`); the other tabs have no background; a row too long for the page
+  scrolls sideways, it never wraps. The routine form keeps the chips (`AgentChoice`). Then one composer
   centred on the screen (740 px like a chat's, two rows to start, "Ask <agent>"; the whole block
   is in the middle of the page's height since 2026-12-18, Less: "better centered vertically",
   it sat 60 px above it). Since 2026-12-04
@@ -1101,7 +1110,7 @@ in one reply; that batching is gone for boxes with the live session.
   the message being answered (`chatWorkers`); only with none of them does the row show how long ago it
   started. A worker started by a worker counts from the time of the session line that started it
   (`since` on the step, `startedAt` in core's `chat-worker.ts`, read on api.metro.box; Less,
-  2026-12-16: its page showed the dot with no time). **A worker that ended in the last hour stays in the sidebar's Workers** (Less, 2026-12-14;
+  2026-12-16: its page showed the dot with no time). **A worker that ended stays in the sidebar's Workers, however long ago** (Less, 2026-12-18: "we should not hide workers if they are older than 1h"; it left after an hour from 2026-12-14;
   `shownWorkers`): after the running ones, newest first, with a gray title, how long ago it ended, and instead of the dot
   a green check when it is done, a red cross when it was stopped or a red warning mark when it failed; no Stop. **The sidebar lists 5 workers at most** (Less, 2026-12-16; `WORKERS_SHOWN`): the running ones first, then the latest ended, and the count next to Workers stays the full number. **Every duration in a chat is short**
   (`tookWords`: 9s, 2m 3s, 1h 2m, 1d 3h): a tool call, a running reply, a worker, the time a reply took.

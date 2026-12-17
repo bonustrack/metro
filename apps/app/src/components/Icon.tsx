@@ -80,6 +80,7 @@ import { IconFileBend } from '@central-icons-react-native/round-outlined-radius-
 import { IconImages1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconImages1';
 import { IconGauge } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconGauge';
 import { IconEyeOpen } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconEyeOpen';
+import { IconEyeSlash } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconEyeSlash';
 import { IconGlobe } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconGlobe';
 import { IconAt } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconAt';
 import { IconSidebarSimpleLeftWide } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSidebarSimpleLeftWide';
@@ -178,6 +179,7 @@ const ICONS = {
   calendar: IconCalendar1,
   crown: IconCrown,
   eye: IconEyeOpen,
+  eyeSlash: IconEyeSlash,
   globe: IconGlobe,
   at: IconAt,
 };

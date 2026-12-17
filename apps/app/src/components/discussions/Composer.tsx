@@ -41,6 +41,7 @@ const INLINE_PAD = (BAR - LINE) / 2;
 const styles = StyleSheet.create({
   stop: { width: STOP, height: STOP, borderRadius: 3 },
   slot: { width: BAR, height: BAR, alignItems: 'center', justifyContent: 'center' },
+  tabbed: { borderTopLeftRadius: 0 },
 });
 
 interface ComposerProps {
@@ -55,6 +56,7 @@ interface ComposerProps {
   rows?: number;
   attach?: boolean;
   keepUntilSent?: boolean;
+  tabbed?: boolean;
   onSend: (text: string, files: PickedFile[]) => Promise<void>;
   onStop?: () => void;
   stopping?: boolean;
@@ -199,15 +201,16 @@ interface BoxProps {
   notes: ReactNode;
   under: ReactNode;
   floating: boolean;
+  tabbed: boolean;
   onFocus: () => void;
 }
 
-function Box({ field, action, chips, notes, under, floating, onFocus }: BoxProps): ReactNode {
+function Box({ field, action, chips, notes, under, floating, tabbed, onFocus }: BoxProps): ReactNode {
   const palette = useKitPalette();
   const lifted = floating ? webOnly({ boxShadow: `0 8px 28px ${palette.bg}` }) : undefined;
   return (
     <Pressable accessible={false} onPress={onFocus} style={TEXT_CURSOR}>
-      <Column radius="sm" gap={2} padding={{ x: 10, top: 8, bottom: 8 }} background={palette.border} style={lifted}>
+      <Column radius="sm" gap={2} padding={{ x: 10, top: 8, bottom: 8 }} background={palette.border} style={[lifted, tabbed ? styles.tabbed : null]}>
         {notes}
         {chips}
         <Row>{field}</Row>
@@ -361,6 +364,7 @@ export function Composer(props: ComposerProps): ReactNode {
           notes={<Notes blocked={props.blocked} refused={picked.refused} failed={sending.failed} />}
           under={<Under buttons={buttons} footer={props.footer} />}
           floating={docked}
+          tabbed={props.tabbed === true}
           field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={props.placeholder} autoFocus={props.autoFocus === true && !narrow} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}
           action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
           chips={<PickedChips files={files} onRemove={picked.remove} />}

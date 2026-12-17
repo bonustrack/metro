@@ -2,31 +2,27 @@ import { type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
-import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { startChat } from '@metro-labs/client/api/chats';
 import { agentSeed, boxesOf, serverLabel, type BoxServer, type ServerStatus } from '@metro-labs/client/api/servers';
-import { activeAccount } from '@metro-labs/client/auth/account';
 import { readItem, writeItem } from '@metro-labs/client/platform';
 import { AgentAvatar } from '../AgentAvatar.js';
-import { Icon } from '../Icon.js';
-import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
 import { ErrorState } from '../ui/ErrorState.js';
-import { AVATAR_SIZE, CHAT_WIDTH, ICON_SIZE, PAGE_PAD, PHONE_PAD } from '../ui/sizes.js';
+import { AVATAR_SIZE, CHAT_WIDTH, PAGE_PAD, PHONE_PAD } from '../ui/sizes.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { CenteredSpinner } from './ChatTop.js';
 import { Composer } from './Composer.js';
 import { ChatControls } from './ComposerControls.js';
 import { useSentModel } from './ModelPicker.js';
 import { NewChatProject } from './NewChatProject.js';
+import { AgentTabs } from './NewChatTabs.js';
 import type { ModelSource } from './ModelName.js';
 import { keepModel, modelFor, type ModelChoice } from '../../lib/chat-choice.js';
 import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.js';
 import { fileInputOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { changeChatTags, chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus } from '../../lib/chat-queries.js';
-import { mayAddAgent } from '../../lib/launch-steps.js';
 import { logError } from '../../lib/log.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { go } from '../../lib/nav.js';
@@ -46,7 +42,6 @@ const NAME_MAX = 180;
 
 const chipStyles = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 8, height: CHIP_HEIGHT, paddingLeft: CHIP_PAD, paddingRight: 12, borderRadius: 10, maxWidth: '100%' },
-  add: { width: CHIP_HEIGHT, height: CHIP_HEIGHT, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   name: { flexShrink: 1, minWidth: 0, maxWidth: NAME_MAX },
 });
 
@@ -64,35 +59,6 @@ export function AgentChoice({ box, picked, onPick }: { box: BoxServer; picked: b
   );
 }
 
-function AddAgent(): ReactNode {
-  const palette = useKitPalette();
-  const [hovered, hover] = useHover();
-  const tip = topTip('New agent');
-  const frame = StyleSheet.flatten([chipStyles.add, hovered ? { backgroundColor: hoverColor(palette) } : null]);
-  const enter = (event: { currentTarget: unknown }): void => {
-    hover.onHoverIn();
-    tip.onHoverIn(event);
-  };
-  const leave = (): void => {
-    hover.onHoverOut();
-    hideRailTip();
-  };
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel="New agent" onPress={() => { hideRailTip(); go({ kind: 'launch' }); }} onHoverIn={enter} onHoverOut={leave} style={frame}>
-      <Icon name="plus" size={ICON_SIZE.md} color={hovered ? palette.link : palette.sub} />
-    </Pressable>
-  );
-}
-
-function AgentRow({ boxes, picked, onPick }: { boxes: BoxServer[]; picked: string | null; onPick: (id: string) => void }): ReactNode {
-  return (
-    <Row align="center" wrap gap={4}>
-      {boxes.map((box) => <AgentChoice key={box.id} box={box} picked={box.id === picked} onPick={onPick} />)}
-      {mayAddAgent(activeAccount()?.role) ? <AddAgent /> : null}
-    </Row>
-  );
-}
-
 const firstAgent = (boxes: BoxServer[], initial: string | undefined): string | null =>
   [initial, readItem(LAST_AGENT)].find((id) => boxes.some((b) => b.id === id)) ?? boxes[0]?.id ?? null;
 
@@ -101,11 +67,12 @@ const askWords = (server: BoxServer | undefined): string => (server === undefine
 interface StartBoxProps {
   server: BoxServer | undefined;
   status: ServerStatus | undefined;
+  tabbed: boolean;
   footer: ReactNode;
   onSend: (text: string, files: PickedFile[]) => Promise<void>;
 }
 
-function StartBox({ server, status, footer, onSend }: StartBoxProps): ReactNode {
+function StartBox({ server, status, tabbed, footer, onSend }: StartBoxProps): ReactNode {
   const gate = chatGate(server, status);
   return (
     <Composer
@@ -117,6 +84,7 @@ function StartBox({ server, status, footer, onSend }: StartBoxProps): ReactNode 
       attach={filesAllowed(status)}
       autoFocus={WEB}
       keepUntilSent
+      tabbed={tabbed}
       skillsOf={server === undefined ? null : skillsSourceOf(server.id, gate)}
       footer={footer}
       onSend={onSend}
@@ -149,13 +117,16 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
   };
   return (
     <Column gap={12}>
-      <AgentRow boxes={boxes} picked={server?.id ?? null} onPick={setPicked} />
-      <StartBox
-        server={server}
-        status={status}
-        footer={<ChatControls agent={picked} host={source.host} status={status} effort={effort} onEffort={setEffort} model={model} onModel={setModel} scope="new" />}
-        onSend={send}
-      />
+      <Column>
+        <AgentTabs boxes={boxes} picked={server?.id ?? null} onPick={setPicked} />
+        <StartBox
+          server={server}
+          status={status}
+          tabbed={server !== undefined && server.id === boxes[0]?.id}
+          footer={<ChatControls agent={picked} host={source.host} status={status} effort={effort} onEffort={setEffort} model={model} onModel={setModel} scope="new" />}
+          onSend={send}
+        />
+      </Column>
       <NewChatProject value={project} onChange={(next) => { setProject(next); keepProject(next); }} />
     </Column>
   );
