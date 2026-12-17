@@ -83,6 +83,41 @@ Moving an agent from EC2 (one at a time, never both running; `docs/INFOMANIAK.md
    and scheduled jobs are listed, a Threema callback is pasted again. Keep the EC2 instance
    stopped for a week, then terminate it in the AWS console.
 
+## Backups
+
+Every night at about 02:30 Geneva time, `metro-backup.timer` runs `metro-backup`
+(`/usr/local/sbin`, as root): restic copies `/etc/metro` (the services' secrets and the origin
+certificate), `/srv/metro` and `/srv/agents` (every agent's whole server) to Swiss Backup, then
+keeps 7 daily and 4 weekly snapshots, prunes the rest and reads back 1% of the stored data to check
+it. Restic encrypts everything on the server before it leaves, so Swiss Backup holds nothing it can
+read. Swiss Backup is Infomaniak's backup product, outside the Public Cloud project, so the key on
+the server reaches only the backups (Less, 2026-12-17). The copy is taken while the agents run: a
+file written during the copy is saved as it was at that moment, and one that vanishes is skipped
+with a warning.
+
+Setting it up once (done on 2026-12-17): Less orders Swiss Backup with 1 TB and one Backup Cloud
+device, adds an S3 device named `metro` (Cloud storage, Add a device), opens it (the row's menu,
+Manage the device), clicks Generate new keys, and runs `sudo metro-backup-setup` on the server. It
+asks for the endpoint (`https://s3.swiss-backup02.infomaniak.com`), the two keys and a backup
+password of 20 characters or more (only the endpoint shows); checks them against Swiss Backup,
+makes the repository (`default/metro-geneva`) and keeps them in `/etc/metro-backup` (root only);
+then turns the timer on and starts the first backup. Restic keeps its cache in
+`/var/cache/metro-backup`. **The backup password lives only on the server and in Less's password
+manager: without it, the backups cannot be read.** The keys can be made again on the device's page
+at any time; run the setup again with the same password.
+
+Checking: `systemctl status metro-backup` and `journalctl -u metro-backup` for the last run,
+`sudo metro-backup restic snapshots` for what is kept. `sudo metro-backup restic <arguments>` runs
+any restic command against the backups.
+
+Restoring one agent: `docker stop -t 60 agent-<name>`, move `/srv/agents/<name>` aside (restic
+never deletes a file the snapshot does not have), then
+`sudo metro-backup restic restore latest --include /srv/agents/<name> --target /`, then
+`agent.sh start <name> <node name> <memory>`. On a new server: `host-setup.sh`, then
+`metro-backup-setup` with the same password, then restore `/etc/metro`, `/srv/metro` and
+`/srv/agents` the same way, start each agent and run `deploy.sh "$(cat /srv/metro/.commit)"` as
+`deploy`.
+
 ## At the switch
 
 Done on 2026-12-17 (`docs/INFOMANIAK.md`, step 6): the workflow builds on every push to `main`,

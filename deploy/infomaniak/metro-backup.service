@@ -1,0 +1,12 @@
+[Unit]
+Description=Back up the agents and the server's secrets to Swiss Backup
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/metro-backup
+Nice=10
+CPUWeight=20
+IOSchedulingClass=idle
+TimeoutStartSec=20h

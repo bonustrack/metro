@@ -89,8 +89,10 @@ PlanetScale Postgres, Frankfurt (eu-central-1)
 - **Agents get a new address when they move**: `https://<node>.agents.metro.box` (for example
   `metro-vutmn2.agents.metro.box`) instead of `<node>.tail17c4f8.ts.net`. The node name, the agent
   key, the enrollment and every chat link stay the same (links use slugs, not addresses).
-- **Backups**: a daily snapshot of the data volume to Infomaniak S3 in the other data centre.
-  Sessions and memory already live in Metro's database.
+- **Backups**: every night, restic copies the agents' folders, the services' files and their
+  secrets, encrypted on the server, to Swiss Backup, Infomaniak's backup product, outside the
+  Public Cloud project, so the key on the server reaches only the backups (Less, 2026-12-17;
+  `deploy/infomaniak/README.md`, Backups). Sessions and memory already live in Metro's database.
 
 ## What replaces Fly
 
@@ -337,7 +339,7 @@ again at gateway.threema.ch.
 ## Risks
 
 - **One server**: if it fails, every agent and every service stops. Infomaniak live-migrates VMs;
-  the volume snapshot and the image rebuild a server in about an hour.
+  the nightly backup and the images rebuild a server in about an hour.
 - **gVisor unknowns**: Bun, tmux, systemd, sudo, a chat with workers and channels work (see The
   agent sandbox and step 3). A published port into a gVisor sandbox is checked in step 4.
 - **SSH open to the internet**: key only, so scans cannot get in, but they will fill the log. The
