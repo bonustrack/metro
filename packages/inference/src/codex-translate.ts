@@ -18,6 +18,7 @@ interface TranslateOptions {
   promptCacheKey: string;
   names?: ToolNames;
   unaskedEffort?: string | null;
+  breakpoints?: boolean;
 }
 
 interface ResponsesRequest {
@@ -143,12 +144,33 @@ function assistantItems(content: unknown, names: ToolNames): Item[] {
   return out;
 }
 
-export function inputItems(messages: unknown, names = new ToolNames()): Item[] {
+const BREAKPOINT = { prompt_cache_breakpoint: { mode: 'explicit' } };
+
+function withBreakpoint(parts: Item[]): Item[] | null {
+  const last = parts.at(-1);
+  return last?.type === 'input_text' && stringOf(last.text) !== '' ? [...parts.slice(0, -1), { ...last, ...BREAKPOINT }] : null;
+}
+
+function breakpointAt(item: Item): Item {
+  if (item.type === 'function_call_output') {
+    const parts = withBreakpoint(typeof item.output === 'string' ? [{ type: 'input_text', text: item.output }] : Array.isArray(item.output) ? item.output.filter(isRecord) : []);
+    return parts === null ? item : { ...item, output: parts };
+  }
+  const parts = withBreakpoint(Array.isArray(item.content) ? item.content.filter(isRecord) : []);
+  return parts === null ? item : { ...item, content: parts };
+}
+
+function turnEnd(items: Item[]): Item[] {
+  const last = items.at(-1);
+  return last === undefined ? items : [...items.slice(0, -1), breakpointAt(last)];
+}
+
+export function inputItems(messages: unknown, names = new ToolNames(), breakpoints = false): Item[] {
   const out: Item[] = [];
   if (!Array.isArray(messages)) return out;
   for (const message of messages.filter(isRecord)) {
     if (message.role === 'assistant') out.push(...assistantItems(message.content, names));
-    else out.push(...userItems(message.content));
+    else out.push(...(breakpoints ? turnEnd(userItems(message.content)) : userItems(message.content)));
   }
   return out;
 }
@@ -198,7 +220,7 @@ export function toResponsesRequest(body: Item, model: string, opts: TranslateOpt
   return {
     model,
     ...(system === '' ? {} : { instructions: system }),
-    input: inputItems(body.messages, names),
+    input: inputItems(body.messages, names, opts.breakpoints === true),
     tools: toolItems(body.tools, names),
     tool_choice: toolChoiceOf(body.tool_choice, names),
     parallel_tool_calls: true,

@@ -79,8 +79,11 @@ beforeEach(() => {
   answer = () => ({ status: 200, text: '' });
 });
 
+const hello = (body: Body | undefined): unknown => (Array.isArray(body?.input) ? (body.input[0] as Body).content : undefined);
+const MARKED = [{ type: 'input_text', text: 'Hello', prompt_cache_breakpoint: { mode: 'explicit' } }];
+
 describe('the prompt cache on the official Continue with ChatGPT route', () => {
-  test('asks for implicit breakpoints kept 12 hours (the code sign-in route is checked in gateway.test.ts)', async () => {
+  test('asks for implicit breakpoints kept 12 hours (the code sign-in route, which gets neither field, is checked in gateway.test.ts)', async () => {
     expect((await ask()).status).toBe(200);
     expect(sent[0]?.prompt_cache_options).toEqual({ mode: 'implicit', ttl: '12h' });
   });
@@ -95,6 +98,32 @@ describe('the prompt cache on the official Continue with ChatGPT route', () => {
     expect((await ask()).status).toBe(200);
     expect(sent).toHaveLength(3);
     expect(sent[2]?.prompt_cache_options).toBeUndefined();
+  });
+
+  test('marks the end of each user turn with an explicit breakpoint, so the next request finds what this one wrote', async () => {
+    expect((await ask()).status).toBe(200);
+    expect(hello(sent[0])).toEqual(MARKED);
+  });
+
+  test('when OpenAI refuses the breakpoints, the request goes again without them but keeps the 12 hours, and the connection stops sending them', async () => {
+    answer = (body) => (JSON.stringify(body.input).includes('prompt_cache_breakpoint') ? { status: 400, text: refusal('input[0].content[0].prompt_cache_breakpoint') } : { status: 200, text: '' });
+    expect((await ask()).status).toBe(200);
+    expect(sent).toHaveLength(2);
+    expect(hello(sent[1])).toEqual([{ type: 'input_text', text: 'Hello' }]);
+    expect(sent[1]?.prompt_cache_options).toEqual({ mode: 'implicit', ttl: '12h' });
+    expect((await ask()).status).toBe(200);
+    expect(sent).toHaveLength(3);
+    expect(hello(sent[2])).toEqual([{ type: 'input_text', text: 'Hello' }]);
+    expect(sent[2]?.prompt_cache_options).toEqual({ mode: 'implicit', ttl: '12h' });
+  });
+
+  test('when OpenAI refuses both fields one after the other, the third try goes without either, and the answer still arrives', async () => {
+    answer = (body) =>
+      body.prompt_cache_options !== undefined ? { status: 400, text: refusal('prompt_cache_options') } : JSON.stringify(body.input).includes('prompt_cache_breakpoint') ? { status: 400, text: refusal('prompt_cache_breakpoint') } : { status: 200, text: '' };
+    expect((await ask()).status).toBe(200);
+    expect(sent).toHaveLength(3);
+    expect(sent[2]?.prompt_cache_options).toBeUndefined();
+    expect(hello(sent[2])).toEqual([{ type: 'input_text', text: 'Hello' }]);
   });
 
   test('another refusal is passed on as it came, and asked only once', async () => {

@@ -146,3 +146,48 @@ describe('what the translator smooths over', () => {
     expect(items[3]).toEqual({ type: 'function_call_output', call_id: 'call_4', output: note });
   });
 });
+
+describe('explicit prompt cache breakpoints, for the official Continue with ChatGPT route', () => {
+  const BP = { mode: 'explicit' };
+  const turns = [
+    { role: 'user', content: [{ type: 'text', text: 'look' }, { type: 'text', text: 'please', cache_control: { type: 'ephemeral' } }] },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'c1', name: 'Bash', input: { command: 'ls' } }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c1', content: 'a.txt' }] },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'c2', name: 'Read', input: {} }, { type: 'tool_use', id: 'c3', name: 'Read', input: {} }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c2', content: 'one' }, { type: 'tool_result', tool_use_id: 'c3', content: 'two' }, { type: 'text', text: '<system-reminder>' }] },
+  ];
+
+  test('mark the end of every user turn, where each earlier request ended and wrote its cache, and nothing else', () => {
+    expect(inputItems(turns, new ToolNames(), true)).toEqual([
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'look' }, { type: 'input_text', text: 'please', prompt_cache_breakpoint: BP }] },
+      { type: 'function_call', call_id: 'c1', name: 'Bash', arguments: '{"command":"ls"}' },
+      { type: 'function_call_output', call_id: 'c1', output: [{ type: 'input_text', text: 'a.txt', prompt_cache_breakpoint: BP }] },
+      { type: 'function_call', call_id: 'c2', name: 'Read', arguments: '{}' },
+      { type: 'function_call', call_id: 'c3', name: 'Read', arguments: '{}' },
+      { type: 'function_call_output', call_id: 'c2', output: 'one' },
+      { type: 'function_call_output', call_id: 'c3', output: 'two' },
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<system-reminder>', prompt_cache_breakpoint: BP }] },
+    ]);
+    expect(JSON.stringify(inputItems(turns))).not.toContain('prompt_cache_breakpoint');
+    expect(JSON.stringify(toResponsesRequest({ model: 'x', messages: turns }, 'gpt-6.3-astra', opts))).not.toContain('prompt_cache_breakpoint');
+  });
+
+  test('each request stays an exact prefix of the next one, so the breakpoint an earlier request wrote is found again', () => {
+    for (let n = 1; n < turns.length; n += 1) {
+      const before = toResponsesRequest({ model: 'x', messages: turns.slice(0, n) }, 'gpt-6.3-astra', { ...opts, breakpoints: true }).input;
+      const after = toResponsesRequest({ model: 'x', messages: turns.slice(0, n + 1) }, 'gpt-6.3-astra', { ...opts, breakpoints: true }).input;
+      expect(after.slice(0, before.length)).toEqual(before);
+    }
+  });
+
+  test('a turn that ends in an image, an empty result or nothing keeps its shape, since a breakpoint goes only on text', () => {
+    const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAA' } };
+    const odd = [
+      { role: 'user', content: [{ type: 'text', text: 'see' }, image] },
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'c1', name: 'Bash', input: {} }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c1', content: '' }] },
+      { role: 'user', content: [] },
+    ];
+    expect(inputItems(odd, new ToolNames(), true)).toEqual(inputItems(odd));
+  });
+});
