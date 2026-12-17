@@ -1,5 +1,11 @@
 # Metro history
 
+## 2026-12-18: 7,300 tokens of tools no agent ever called
+
+Less asked why "How are you??" in a metro.box chat with Emma showed 21.9k tokens. It was one model call: 22,430 tokens of prompt, none from the cache, and 17 written; the sidebar shows the last call's prompt plus what was written. Every new chat pays that setup: the test agent (no memory, no skills) starts at 16k, Emma at 22.5k (her memory section and 12 skills). Measured on the bundled Claude Code 2.1.287 against a local endpoint that kept only sizes: its own instructions are 5,700 characters and its 10 tools 41,700, of which `Workflow` alone is 22,300, `ScheduleWakeup` 4,900 and `ReportFindings` 2,200. No session of any of the seven agents had ever called them. They are off in the runner and in chats (`UNUSED_TOOLS_OFF`): 7,300 tokens less on every main-thread and chat call, about 108 million prompt tokens over the 14,810 main-thread calls of the two weeks before. Workers never had them.
+
+A cache shared by an agent's chat sessions was studied and left alone: new chats came a median 169 minutes apart (8 of 24 within an hour) and their first messages were 0.03% of all prompt tokens over 14 days, while the Codex route's key per session (`threadKey`) is what keeps the long sessions' hits high.
+
 ## 2026-12-17: compactions at 67k and an hour of cache nobody read
 
 Less, after Rosa's OpenRouter credit ran out a day after a top-up: "we are not optimized at all for token spending". Over the 7 days to 2026-12-17, $110 of priced model calls (Rosa $89, Andy $12, Emma $9), and 65% of Rosa's went to one-hour cache writes. Two causes, both read from `model_calls` (token counts only):

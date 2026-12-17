@@ -328,6 +328,7 @@ Bun workspaces, `bun@1.4.0` minimum (Bun 1.3.9 leaks the upstream socket of an a
 - **Restart and the ledger:** the session id and the chat messages pushed but not consumed live in `~/.metro/agent-session.json`; one runner per home (process lock). **A full ledger (200 rows) never ends the session.**
 - **Live activity** (`~/.metro/agent-status.json`): never prompts, thoughts, summaries or tool I/O; of a helper only its one-line `description`.
 - **Compaction:** at 80,000 tokens after a quiet minute, at once above 120,000; running workers never hold it back; never during a live call.
+- **`Workflow`, `ScheduleWakeup` and `ReportFindings` are off** in the runner and chats (`UNUSED_TOOLS_OFF`, 2026-12-18): 7,300 tokens of tools no agent called, on every main and chat call.
 - **The store:** the runner runs the Claude Code bundled with the pinned SDK. **One number moves both: `@anthropic-ai/claude-agent-sdk` in `packages/sdk-runner/package.json`.** One preparation at a time (`<store>/.prepare.lock`), and a lock is never left empty.
 - `bun run sdk-runner-check`, `sdk-runner-long`, `sdk-runner-model` and `sdk-runner-activity` are outside the gate and cost a few dollars.
 

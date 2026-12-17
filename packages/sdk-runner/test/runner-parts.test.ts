@@ -245,7 +245,14 @@ describe("Claude Code's own skills are off in the runner and in chats", () => {
       expect(options.env).toMatchObject({ CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '1' });
       expect(options.settingSources).toEqual(['user', 'project', 'local']);
     }
-    expect(chat.disallowedTools).toEqual(['AskUserQuestion', 'ExitPlanMode', 'EnterPlanMode', 'Skill']);
+    expect(chat.disallowedTools).toEqual(['AskUserQuestion', 'ExitPlanMode', 'EnterPlanMode', 'Skill', 'Workflow', 'ScheduleWakeup', 'ReportFindings']);
+  });
+
+  test('no Workflow, ScheduleWakeup or ReportFindings: 29,400 characters of tool text no agent ever called, sent with every main and chat call', () => {
+    const runner = runnerOptions(cfg, tools, allow, null, {});
+    const chat = chatOptions(cfg, null, allow, {});
+    for (const options of [runner, chat]) expect(options.disallowedTools).toEqual(expect.arrayContaining(['Workflow', 'ScheduleWakeup', 'ReportFindings']));
+    expect(runner.disallowedTools).toEqual(['Skill', 'Workflow', 'ScheduleWakeup', 'ReportFindings']);
   });
 
   test('the runner session is marked for the hooks, so the session-start hook leaves the rules to the system prompt', () => {
