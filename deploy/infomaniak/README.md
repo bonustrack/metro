@@ -70,7 +70,9 @@ agent's port in `/srv/agents/<name>/port` (from 20001 up, published on the host'
 hands the sandbox its address `https://<node>.agents.metro.box` (`/etc/metro-public-url`), writes
 its Caddy site file and reloads Caddy. At boot, `metro-firstboot` runs
 `metro service install --public-url <that address>` when the service or the root side is missing
-(a first start, or a container made again from a newer image).
+(a first start, or a container made again from a newer image). On a container made again, the
+service file is already there, so the daemon starts before the sudo rules exist and cannot start
+the agent's session; `metro-firstboot` then restarts it.
 
 Moving an agent from EC2 (one at a time, never both running; `docs/INFOMANIAK.md`, step 7) with
 `deploy/agent/move-out.sh`, run as root on the EC2 server from `/root/metro-move`:
