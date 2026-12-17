@@ -3,10 +3,11 @@ name: Publish @stage-labs/metro
 # Manually-triggered publish of packages/cli to npm, always under the `beta`
 # dist-tag. `latest` is deliberately left where it is.
 #
-# Prerequisite: an `NPM_TOKEN` repository secret holding an npm *automation*
-# token with publish rights to the @stage-labs scope. An automation token is
-# what satisfies npm's two-factor requirement; a classic or granular token
-# without "bypass 2FA" is refused with a 403 at the publish step.
+# npm trusted publishing: npmjs.com trusts this workflow file (bonustrack/metro,
+# publish-cli.yml) through GitHub's OIDC token, so there is no npm token to
+# expire. It needs npm 11.5.1 or later and `id-token: write`. Run it from main:
+# the root helper accepts only a provenance signed for this workflow on
+# refs/heads/main (packages/cli/src/root-release.ts).
 #
 # The published version is whatever is in packages/cli/package.json on the
 # branch you select, so bump it there before running. npm refuses to
@@ -39,6 +40,9 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
 
+      - name: npm 11.5.1 or later, which publishes with GitHub's OIDC token
+        run: npm install -g npm@^11.5.1
+
       - run: bun install --frozen-lockfile
 
       - name: Test
@@ -49,11 +53,6 @@ jobs:
         working-directory: packages/cli
         run: bun run build
 
-      - name: Check the npm token is live
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm whoami --registry=https://registry.npmjs.org
-
       - name: Show exactly what would be published
         working-directory: packages/cli
         run: npm publish --dry-run --tag beta --access public
@@ -61,6 +60,4 @@ jobs:
       - name: Publish
         if: ${{ !inputs.dry_run }}
         working-directory: packages/cli
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish --tag beta --access public --provenance
