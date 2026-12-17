@@ -140,12 +140,15 @@ they are. The rest needed these choices:
   gVisor that capability acts on the sandbox's own kernel only, never the host's;
   `--privileged` also worked but would hand the sandbox the host's devices.
 
-One image, built from what `apps/api/src/aws/user-data.ts` installs on an EC2 server today (Node
-22, Bun, tmux, cron, sudo, git, Python, ffmpeg, the users `metro` and `agent`), plus systemd, and
-no Tailscale. Each agent is one container of it with runsc's flags above, and its state in folders
+One image, built from what `apps/api/src/aws/user-data.ts` installs on an EC2 server today (Node 22,
+Bun, tmux, cron, sudo, git, Python, ffmpeg, the users `metro` and `agent`), plus systemd, and no
+Tailscale. It also has pip and the 59 Python libraries (`requests`, `yaml`, `boto3`, `cryptography`,
+`jinja2`, `twisted`, …) that Ubuntu's server image had on every EC2 server and the minimal image
+lacks: Lisa's scripts stopped on a missing `typing_extensions`, then `requests`, after her move
+(2026-12-17). Each agent is one container of it with runsc's flags above, and its state in folders
 on the data volume mounted at `/var/lib/metro`, `/home/agent`, `/var/spool/cron` and
-`/etc/systemd/system`. A container made again from a newer image runs `metro service install`
-once at boot, which writes the helper and the sudo rules again.
+`/etc/systemd/system`. A container made again from a newer image runs `metro service install` once
+at boot, which writes the helper and the sudo rules again.
 
 CloudWatch sends nothing off EC2, so the Server page has no charts for a moved agent until host
 metrics replace them. The image and the script that runs one are in `deploy/agent/`, the server's
