@@ -54,13 +54,13 @@ gateway run in Fly `fra`, the same region, until the Geneva server takes over.
   branch's region is fixed when it is made, so moving means a new branch in Frankfurt, a copy, and
   a switch. A plain dump stops writes for up to an hour; pgcopydb or WAL replication for minutes.
 - **Cloudflare** answers 524 after 125 s with no answer from the origin, on any plan and through a
-  Tunnel too. That is why gateway.metro.box is DNS only today (a quiet model stream would be cut);
-  api.metro.box goes through Cloudflare's proxy, and its long polls hold 25 s.
+  Tunnel too. That is why gateway.metro.box is DNS only (a quiet model stream would be cut).
+  api.metro.box went through Cloudflare's proxy until 2026-12-17 (see step 6).
 
 ## The shape
 
 ```
-Cloudflare DNS: api proxied; mcp, gateway and *.agents.metro.box DNS only
+Cloudflare DNS: api, mcp, gateway and *.agents.metro.box, all DNS only
             |
    Infomaniak, Geneva: one VM, Ubuntu 24.04, Docker
    - Caddy on 443 (the host's network), routing by host name
@@ -80,10 +80,9 @@ PlanetScale Postgres, Frankfurt (eu-central-1)
   (62.84, 48.18, 3.00), 232 from 2027 (the server alone goes to 180.69). Today Fly and the
   EC2 servers cost roughly USD 400 a month (an estimate from list prices). Resizing restarts every
   agent, so start with room.
-- **Ingress for the services**: Caddy on 443 routes by host name. api and mcp keep their DNS
-  setting of today (api through Cloudflare's proxy, with a Cloudflare origin certificate, and Caddy
-  accepts it only from Cloudflare's ranges). gateway.metro.box stays DNS only, so Caddy holds a
-  Let's Encrypt certificate for it and answers anyone, as Fly does today. SSH with keys only.
+- **Ingress for the services**: Caddy on 443 routes by host name. api, mcp and gateway are DNS
+  only, so Caddy holds a Let's Encrypt certificate for each and answers anyone (api went through
+  Cloudflare's proxy, with a Cloudflare origin certificate, until 2026-12-17; see step 6). SSH with keys only.
   Two containers per service behind Caddy, so a deploy restarts one at a time (today one api
   machine leaves an 8 s gap at every deploy).
 - **Agents get a new address when they move**: `https://<node>.agents.metro.box` (for example
@@ -319,6 +318,14 @@ again at gateway.threema.ch.
    a minute.
    **The way back**: the three records as written down, the Fly apps scaled back (api 1, mcp 2,
    gateway 2), Fly's GitHub deploys of `metro` on again. Fly stays scaled to zero for a week as the way back, then goes.
+   **api.metro.box left Cloudflare's proxy the same day.** From Less's network (Cloudflare's
+   Singapore edge), page calls stalled for 4 to 16 s at a time, every one of a page's calls
+   released at the same moment, and once even Cloudflare's own `/cdn-cgi/trace` took 7.5 s, while
+   the same calls straight to the server took about 0.2 s and the api answered each in under
+   250 ms. So the api is DNS only like mcp and gateway: Caddy serves it the Let's Encrypt
+   certificate it already held and accepts anyone, and the record became A `195.15.202.75`, DNS
+   only. The way back: revert that change to the `Caddyfile` (the origin certificate and
+   `CLOUDFLARE_RANGES` stay in `/etc/metro` until 2026-12-24), then proxy the record again.
 7. **Move the agents one at a time**, Tony first:
    1. Stop the agent on EC2 (`systemctl stop metro`); its Tailscale stays up for the copy.
    2. Copy `/var/lib/metro` and `/home/agent` from EC2 straight to the server over SSH, with a key
