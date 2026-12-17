@@ -149,7 +149,9 @@ lacks: Lisa's scripts stopped on a missing `typing_extensions`, then `requests`,
 Andy, Lisa), `opus-tools` and `libatomic1` (Lisa), `pocketsphinx` with its Python module (Alice). Each agent is one container of it with runsc's flags above, and its state in folders
 on the data volume mounted at `/var/lib/metro`, `/home/agent`, `/var/spool/cron` and
 `/etc/systemd/system`. A container made again from a newer image runs `metro service install` once
-at boot, which writes the helper and the sudo rules again.
+at boot, which writes the helper and the sudo rules again, then restarts the daemon: it started
+from the kept service file before those rules existed, so it could not start the agent's session
+(seen on all six rebuilds of 2026-12-18).
 
 CloudWatch sends nothing off EC2, so the Server page has no charts for a moved agent until host
 metrics replace them. The image and the script that runs one are in `deploy/agent/`, the server's

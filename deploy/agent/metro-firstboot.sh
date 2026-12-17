@@ -19,7 +19,14 @@ if [ ! -s "$url_file" ]; then
   exit 1
 fi
 
+had_service=no
+if [ -f /etc/systemd/system/metro.service ]; then had_service=yes; fi
+
 echo "metro-firstboot: installing metro's service and root side"
 "$metro" service install --owner "$(cat "$owner_file")" --public-url "$(cat "$url_file")" --user metro
 systemctl daemon-reload
 systemctl enable --now metro.service
+if [ "$had_service" = yes ]; then
+  echo "metro-firstboot: restarting metro, which started before its sudo rules existed"
+  systemctl restart metro.service
+fi
