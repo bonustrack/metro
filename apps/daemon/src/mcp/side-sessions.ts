@@ -3,7 +3,7 @@ import type { ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { errMsg } from '@metro-labs/core/log';
-import { MCP_INSTRUCTIONS } from './instructions.js';
+import { CHAT_MCP_INSTRUCTIONS, MCP_INSTRUCTIONS } from './instructions.js';
 import { registerToolHandlers } from './tool-dispatch.js';
 import { channelLog, sessionTransport } from './session.js';
 
@@ -70,7 +70,7 @@ export class SideSessions {
   private async create(id: string, adopted: boolean, chat: boolean): Promise<StreamableHTTPServerTransport> {
     this.sweep();
     await Promise.all(this.leastRecent(this.open.size - SIDE_MAX + 1).map((old) => this.drop(old)));
-    const server = new Server({ name: 'metro', version: '0.1.0' }, { capabilities: { tools: {} }, instructions: MCP_INSTRUCTIONS });
+    const server = new Server({ name: 'metro', version: '0.1.0' }, { capabilities: { tools: {} }, instructions: chat ? CHAT_MCP_INSTRUCTIONS : MCP_INSTRUCTIONS });
     registerToolHandlers(server, undefined, { onSent: this.onSent, chat });
     const transport = sessionTransport(id, undefined, adopted);
     await server.connect(transport);

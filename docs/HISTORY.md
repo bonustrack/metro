@@ -1,5 +1,9 @@
 # Metro history
 
+## 2026-12-18: A chat gets its own server instructions, and shorter rules
+
+After the channel tools went on demand (#629), a new chat with Emma read 14,160 tokens on its first call, against a median of 22,472 over the 14 days before. Less: "It still quite some usage", and chose to trim Metro's chat text. A chat's side session got the same server instructions as the runner, 1,953 characters about channel messages, `addressed`, `sender_verified`, approval links posted in chat and connector events, none of which reach a chat, and it told the agent to call connectors "from a worker", which the guard does not ask of a chat (`METRO_SESSION=chat` keeps only the skills folder refusal). A chat's side session now gets `CHAT_MCP_INSTRUCTIONS` (682 characters: the messaging tools post to networks, connectors through `tool_search` and `tool_call`, blocks and approvals); the runner and every other client keep `MCP_INSTRUCTIONS`. `CHAT_RULES` keep every rule in tighter words (4,341 characters to 3,614), and their line on `send`, `reply` and `react` moved into the chat's server instructions. About 2,000 characters, some 500 tokens, less on every chat call.
+
 ## 2026-12-18: The official Codex route marks a cache breakpoint at every user turn, as a second test
 
 Less asked whether more could be done for token spending. Over the 4 days before, the gateway's own numbers: Codex connections signed in with a code read 58 to 94% of their prompt from the cache (Emma 84%), while Lisa's two Continue with ChatGPT connections, on the same model (gpt-6.3-astra), read 10 to 13%: 390 million tokens sent without the cache, on her main thread (4%), her workers (14%) and her compactions (3%). Calls per minute were the same as Emma's, so OpenAI's routing limit of about 15 a minute per key was not it. Those calls reported no cache write at all, so the `prompt_cache_options` of 2026-11-17 did not take effect as hoped.
