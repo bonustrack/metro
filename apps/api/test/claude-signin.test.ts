@@ -31,6 +31,21 @@ printf '\\nOAuth error: Request failed with status code 400 Press Enter to retry
 read again
 exit 1`;
 
+const LONG_GOOD = `${'A1b2C3d4E5'.repeat(9)}#${'s9T8u7V6w5'.repeat(4)}`;
+
+const PASTE_AWARE = `process.stdin.setRawMode(true);
+process.stdout.write(${JSON.stringify(`${LINK}\nPaste code here if prompted > `)});
+let typed = '';
+process.stdin.on('data', (chunk) => {
+  const text = chunk.toString();
+  if (text !== '\\r') {
+    typed += text.split('\\r').join('');
+    return;
+  }
+  process.stdout.write(typed === ${JSON.stringify(LONG_GOOD)} ? ${JSON.stringify(`\n${TOKEN}\nStore this token securely.\n`)} : ${JSON.stringify('\nOAuth error: Request failed with status code 400\n')});
+});
+`;
+
 let dir = '';
 const fake = (name: string, body: string): string[] => {
   const path = join(dir, name);
@@ -43,6 +58,11 @@ const plain = (name: string, body: string): string[] => {
   writeFileSync(path, `#!/bin/sh\n${body}\n`);
   chmodSync(path, 0o755);
   return [path];
+};
+const pasteAware = (): string[] => {
+  const path = join(dir, 'paste-aware.ts');
+  writeFileSync(path, PASTE_AWARE);
+  return [process.execPath, path];
 };
 const homes = (): string[] => readdirSync(tmpdir()).filter((name) => name.startsWith('metro-claude-signin-'));
 
@@ -116,6 +136,13 @@ describe('a sign-in run', () => {
     expect(await run.answer(GOOD)).toBe(TOKEN);
     run.stop();
     expect(homes().length).toBe(before);
+  });
+
+  test('a long code is typed first and Enter pressed after, since Claude Code takes text that arrives with its Enter as a paste', async () => {
+    const run = startSignIn(pasteAware());
+    expect(await run.link).toBe(LINK);
+    expect(await run.answer(LONG_GOOD)).toBe(TOKEN);
+    run.stop();
   });
 
   test('a code Claude refuses, a stop, or a program that ends early is an error and never a token', async () => {
