@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import type { ChatFile } from '@metro-labs/core/chat';
 import { uploadChatFile, type ChatFileBody } from '@metro-labs/client/api/chat-files';
 import { ForbiddenError, HttpError } from '@metro-labs/client/api/client';
-import { pollTurn, sendTurn, stopTurn, type TurnChoice, type TurnStart } from '@metro-labs/client/api/chat-turns';
+import { pollTurn, sendTurn, stopTurn, streamTurn, type TurnChoice, type TurnStart } from '@metro-labs/client/api/chat-turns';
 import { retryTicket, viewTicket } from '@metro-labs/client/api/chats';
 import { chatChoiceOf } from './chat-choice.js';
 import { hasSend, leaveForWatch, leftForWatch, takeSend, useSendsVersion, type Send } from './chat-sends.js';
@@ -12,13 +12,14 @@ import { logError } from './log.js';
 export interface TurnApi {
   send: typeof sendTurn;
   poll: typeof pollTurn;
+  stream?: typeof streamTurn;
   stop: typeof stopTurn;
   renew: typeof viewTicket;
   upload: typeof uploadChatFile;
   resend: typeof retryTicket;
 }
 
-export const TURN_API: TurnApi = { send: sendTurn, poll: pollTurn, stop: stopTurn, renew: viewTicket, upload: uploadChatFile, resend: retryTicket };
+export const TURN_API: TurnApi = { send: sendTurn, poll: pollTurn, stream: streamTurn, stop: stopTurn, renew: viewTicket, upload: uploadChatFile, resend: retryTicket };
 
 export interface HandOptions {
   api: TurnApi;

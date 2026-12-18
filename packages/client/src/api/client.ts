@@ -80,13 +80,15 @@ async function sendBearer(url: string, init: CallInit, token: string): Promise<R
   }
 }
 
-function failure(res: Response, body: unknown): Error | null {
-  if (res.status === 401) return new AuthError('not authorized', true);
-  if (res.status === 403) return new ForbiddenError(errorText(body, res.status));
-  if (res.status === 503 && isRecord(body) && body.stopped === true) return new StoppedError(errorText(body, res.status));
-  if (res.status === 404) return new NotFoundError(errorText(body, res.status));
-  return res.ok ? null : new HttpError(errorText(body, res.status), res.status);
+export function answerError(status: number, body: unknown): Error {
+  if (status === 401) return new AuthError('not authorized', true);
+  if (status === 403) return new ForbiddenError(errorText(body, status));
+  if (status === 503 && isRecord(body) && body.stopped === true) return new StoppedError(errorText(body, status));
+  if (status === 404) return new NotFoundError(errorText(body, status));
+  return new HttpError(errorText(body, status), status);
 }
+
+const failure = (res: Response, body: unknown): Error | null => (res.ok ? null : answerError(res.status, body));
 
 export function statusError(status: number): Error {
   const text = `Metro returned ${String(status)}.`;

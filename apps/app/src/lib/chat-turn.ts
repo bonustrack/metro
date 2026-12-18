@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { applyTurnEvent, type ChatPart, type ReplyState } from '@metro-labs/core/chat';
 import { ForbiddenError, NotFoundError } from '@metro-labs/client/api/client';
-import type { Delivery, TurnChoice, TurnView } from '@metro-labs/client/api/chat-turns';
+import { streamRefused, type Delivery, type TurnChoice, type TurnView } from '@metro-labs/client/api/chat-turns';
 import { refreshChat, refreshChats, sendChatMessage } from './chat-queries.js';
 import { chatChoiceOf } from './chat-choice.js';
 import { busyChat, inOrder, startTurn, TURN_API, uploadFiles, type HandOptions, type TurnApi } from './chat-handover.js';
@@ -30,6 +30,7 @@ export interface LiveTurn {
 const IDLE_TURN: LiveTurn = { phase: 'idle', parts: [], state: null, error: null, delivery: 'pending', again: 'send', answers: [] };
 
 const RETRY_MS = 2_000;
+const SHORT_STREAM_MS = 5_000;
 const POLL_MS = 40_000;
 const RENEW_GAP_MS = 60_000;
 const STARTING_MS = 30_000;
@@ -70,6 +71,7 @@ interface WatchOptions {
   sentAt: number;
   ticket: () => string;
   choice?: () => TurnChoice;
+  streams?: () => boolean;
   onChange: (turn: LiveTurn) => void;
   onDone: (delivery: Delivery) => void;
   onStopFailed: (error: string) => void;
@@ -116,6 +118,7 @@ export class TurnWatch {
   private stopWanted = false;
   private stopSent = false;
   private lost: string[] = [];
+  private noStream = false;
 
   constructor(private readonly opts: WatchOptions) {}
 
@@ -249,13 +252,41 @@ export class TurnWatch {
     return !finished;
   }
 
+  private async poll(): Promise<boolean> {
+    return this.take(await bounded(this.opts.signal, (signal) => this.opts.api.poll(this.opts.host, this.opts.message, this.currentTicket(), this.after, signal)));
+  }
+
+  private async stream(read: NonNullable<TurnApi['stream']>): Promise<boolean> {
+    let going = true;
+    let opened = false;
+    let views = 0;
+    const since = Date.now();
+    try {
+      const onView = (view: TurnView): boolean => {
+        views += 1;
+        going = this.take(view);
+        return going;
+      };
+      await read(this.opts.host, this.opts.message, this.currentTicket(), this.after, this.opts.signal, { onOpen: () => { opened = true; }, onView });
+    } catch (err) {
+      if (opened || streamRefused(err)) throw err;
+      this.noStream = true;
+    }
+    if (going && opened && views === 0 && Date.now() - since < SHORT_STREAM_MS) await pause(RETRY_MS);
+    return going;
+  }
+
+  private next(): Promise<boolean> {
+    const read = this.opts.api.stream;
+    return read !== undefined && !this.noStream && this.opts.streams?.() === true ? this.stream(read) : this.poll();
+  }
+
   async run(): Promise<void> {
     if (!(await this.start())) return;
     let going = true;
     while (going && !this.opts.signal.aborted) {
       try {
-        const view = await bounded(this.opts.signal, (signal) => this.opts.api.poll(this.opts.host, this.opts.message, this.currentTicket(), this.after, signal));
-        going = this.take(view);
+        going = await this.next();
       } catch (err) {
         going = !this.opts.signal.aborted && (await this.refused(err));
       }
@@ -280,7 +311,7 @@ interface Shown {
   live: LiveTurn;
 }
 
-export function useLiveTurn(host: string | null, chat: string, pending: Pending | null, ticket: string, attempt: number): LiveReply {
+export function useLiveTurn(host: string | null, chat: string, pending: Pending | null, ticket: string, attempt: number, streams = false): LiveReply {
   const client = useQueryClient();
   const [shown, setShown] = useState<Shown | null>(null);
   const [stopping, setStopping] = useState(false);
@@ -288,6 +319,8 @@ export function useLiveTurn(host: string | null, chat: string, pending: Pending 
   const watch = useRef<TurnWatch | null>(null);
   const current = useRef(ticket);
   current.current = ticket;
+  const streaming = useRef(streams);
+  streaming.current = streams;
   const message = pending?.id ?? null;
   const at = pending?.at ?? 0;
   const key = `${host ?? ''}:${message ?? ''}:${String(at)}:${String(attempt)}`;
@@ -311,7 +344,7 @@ export function useLiveTurn(host: string | null, chat: string, pending: Pending 
       setStopError(error);
     };
     const onChange = (live: LiveTurn): void => { setShown({ key, live }); };
-    const created = new TurnWatch({ api: TURN_API, host, chat, message, sentAt: at, ticket: () => current.current, choice: () => chatChoiceOf(chat), onChange, onDone, onStopFailed, onStopped: reread, onDropped: reread, signal: control.signal });
+    const created = new TurnWatch({ api: TURN_API, host, chat, message, sentAt: at, ticket: () => current.current, choice: () => chatChoiceOf(chat), streams: () => streaming.current, onChange, onDone, onStopFailed, onStopped: reread, onDropped: reread, signal: control.signal });
     watch.current = created;
     created.run().catch(logError('chat turn'));
     return () => {

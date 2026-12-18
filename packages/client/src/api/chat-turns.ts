@@ -2,7 +2,8 @@ import { chatPartOf, replyStateOf, turnEventOf, underOf, type ChatEffort, type C
 import type { ChatDecision } from '@metro-labs/core/chat-question';
 import { baseFromSegment } from '../auth/daemon.js';
 import { filled, isRecord } from '../read.js';
-import { call, JSON_HEADERS } from './client.js';
+import { answerError, AuthError, call, callRaw, ForbiddenError, JSON_HEADERS, NotFoundError } from './client.js';
+import { readEventStream, type StreamMessage } from './event-stream.js';
 
 export type Delivery = 'pending' | 'saved' | 'failed';
 
@@ -62,6 +63,33 @@ export async function sendTurn(host: string, ticket: string, text: string, choic
 
 export async function pollTurn(host: string, turn: string, ticket: string, after: number, signal: AbortSignal): Promise<TurnView> {
   return toTurnView(await post(host, `/${turn}/events`, { ticket, after }, signal));
+}
+
+export const CHAT_STREAM_SINCE = '0.1.0-beta.390';
+
+const STREAM_IDLE_MS = 40_000;
+const STREAM_HEADERS: Readonly<Record<string, string>> = { ...JSON_HEADERS, accept: 'text/event-stream' };
+
+export const streamRefused = (err: unknown): boolean => err instanceof ForbiddenError || err instanceof NotFoundError || err instanceof AuthError;
+
+export interface StreamHandlers<T> {
+  onOpen?: () => void;
+  onView: (view: T) => boolean;
+}
+
+function viewOf<T>(message: StreamMessage, read: (value: unknown) => T): T {
+  const value: unknown = JSON.parse(message.data);
+  if (message.event !== 'failure') return read(value);
+  throw answerError(isRecord(value) && typeof value.status === 'number' ? value.status : 500, value);
+}
+
+function stream<T>(url: string, body: Record<string, unknown>, signal: AbortSignal, read: (value: unknown) => T, handlers: StreamHandlers<T>): Promise<void> {
+  const open = (opened: AbortSignal): Promise<Response> => callRaw({ method: 'POST', base: url, headers: STREAM_HEADERS, body: JSON.stringify(body), signal: opened });
+  return readEventStream(open, (message) => handlers.onView(viewOf(message, read)), { signal, idleMs: STREAM_IDLE_MS, ...(handlers.onOpen === undefined ? {} : { onOpen: handlers.onOpen }) });
+}
+
+export function streamTurn(host: string, turn: string, ticket: string, after: number, signal: AbortSignal, handlers: StreamHandlers<TurnView>): Promise<void> {
+  return stream(`${turnsUrl(host)}/${turn}/stream`, { ticket, after }, signal, toTurnView, handlers);
 }
 
 export async function stopTurn(host: string, turn: string, ticket: string): Promise<void> {
@@ -125,6 +153,10 @@ const livePost = (host: string, path: string, body: Record<string, unknown>, sig
 
 export async function pollLive(host: string, ticket: string, after: number, signal: AbortSignal): Promise<LiveView> {
   return toLiveView(await livePost(host, '', { ticket, after }, signal));
+}
+
+export function streamLive(host: string, ticket: string, after: number, signal: AbortSignal, handlers: StreamHandlers<LiveView>): Promise<void> {
+  return stream(`${liveUrl(host)}/stream`, { ticket, after }, signal, toLiveView, handlers);
 }
 
 export async function stopLiveWorkers(host: string, ticket: string, worker: string | null = null): Promise<boolean> {

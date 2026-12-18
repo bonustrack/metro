@@ -8,6 +8,7 @@
     "./cors": "./src/cors.ts",
     "./api-http": "./src/api-http.ts",
     "./api-error": "./src/api-error.ts",
+    "./event-stream": "./src/event-stream.ts",
     "./return-to": "./src/return-to.ts",
     "./mode-api": "./src/mode-api.ts",
     "./user-token": "./src/user-token.ts",
