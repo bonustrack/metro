@@ -7,7 +7,6 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import type { Chat } from '@metro-labs/client/api/chats';
 import { agentSeed, serverLabel, type Server } from '@metro-labs/client/api/servers';
-import { readItem, writeItem } from '@metro-labs/client/platform';
 import { routeHash } from '@metro-labs/client/route';
 import { Icon } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
@@ -23,6 +22,7 @@ import type { AgentFace } from './ChatMessages.js';
 import { ChatMenu, useRenameChat } from './ChatMenu.js';
 import { FEED_GUTTER } from './FeedColumn.js';
 import { useWorkerAt } from './WorkerPath.js';
+import { keepSideOpen, sideKeptOpen } from '../../lib/chat-side-view.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { go } from '../../lib/nav.js';
 import { workerBack } from '../../lib/swipe-back.js';
@@ -42,22 +42,21 @@ export const FILL = webOnly({ minHeight: '100vh' });
 export const BELOW_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BAR)}px)` });
 
 export const useFill = (): ViewStyle => (useBar() === null ? FILL : BELOW_BAR);
-const SIDE_KEY = 'metro.chat.side';
 const ACTION_GAP = 6;
 
 const detailsWords = (open: boolean): string => (open ? 'Hide details' : 'Show details');
 
-const titleOf = (chat: Chat): string => (chat.title === '' ? 'Chat' : chat.title);
+export const titleOf = (chat: Chat): string => (chat.title === '' ? 'Chat' : chat.title);
 
 export function useSideOpen(narrow: boolean, page: string): [boolean, () => void] {
-  const [wide, setWide] = useState(() => readItem(SIDE_KEY) !== 'closed');
+  const [wide, setWide] = useState(sideKeptOpen);
   const [phoneOn, setPhoneOn] = useState<string | null>(null);
   const toggle = (): void => {
     if (narrow) {
       setPhoneOn(phoneOn === page ? null : page);
       return;
     }
-    writeItem(SIDE_KEY, wide ? 'closed' : null);
+    keepSideOpen(!wide);
     setWide(!wide);
   };
   return [narrow ? phoneOn === page : wide, toggle];

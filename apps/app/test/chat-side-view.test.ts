@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { ChatTags } from '@metro-labs/core/chat-tags';
-import { parseSideView, sideViewWords, tagSectionsShown } from '../src/lib/chat-side-view.ts';
+import { configurePlatform, memoryKeyValue, readItem } from '@metro-labs/client/platform';
+import { keepSideOpen, parseSideView, sideKeptOpen, sideViewWords, tagSectionsShown, toggleSideEmpty, toggleSideSection } from '../src/lib/chat-side-view.ts';
 
 const NONE: ChatTags = { project: null, status: null, priority: null, labels: [] };
 
@@ -32,5 +33,28 @@ describe('the sections of the chat sidebar', () => {
   test('before the chat is read, only the sections that show empty are known', () => {
     expect(tagSectionsShown(parseSideView(null), null)).toEqual([]);
     expect(tagSectionsShown(parseSideView('empty,projects'), null)).toEqual(['status', 'priority', 'label']);
+  });
+
+  test('the closed sidebar and the hidden sections are kept apart, and neither overwrites the other', () => {
+    configurePlatform({ kv: memoryKeyValue({ 'metro.chat.side': 'closed' }) });
+    expect(parseSideView('closed')).toEqual(parseSideView(null));
+    expect(sideKeptOpen()).toBe(true);
+    toggleSideSection('usage');
+    expect(readItem('metro.chat.side')).toBe('usage');
+    expect(sideKeptOpen()).toBe(true);
+    keepSideOpen(false);
+    expect(readItem('metro.chat.side.closed')).toBe('closed');
+    expect(readItem('metro.chat.side')).toBe('usage');
+    expect(sideKeptOpen()).toBe(false);
+    toggleSideEmpty();
+    expect(readItem('metro.chat.side')).toBe('usage,empty');
+    expect(sideKeptOpen()).toBe(false);
+    toggleSideEmpty();
+    toggleSideSection('usage');
+    expect(readItem('metro.chat.side')).toBeNull();
+    expect(sideKeptOpen()).toBe(false);
+    keepSideOpen(true);
+    expect(readItem('metro.chat.side.closed')).toBeNull();
+    expect(sideKeptOpen()).toBe(true);
   });
 });

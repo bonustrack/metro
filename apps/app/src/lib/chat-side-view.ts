@@ -13,7 +13,14 @@ export interface SideView {
 }
 
 const KEY = 'metro.chat.side';
+const CLOSED_KEY = 'metro.chat.side.closed';
 const EMPTY = 'empty';
+
+export const sideKeptOpen = (): boolean => readItem(CLOSED_KEY) !== 'closed';
+
+export function keepSideOpen(open: boolean): void {
+  writeItem(CLOSED_KEY, open ? null : 'closed');
+}
 
 export const parseSideView = (stored: string | null): SideView => {
   const kept = (stored ?? '').split(',');
