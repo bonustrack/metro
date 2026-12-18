@@ -1,4 +1,5 @@
 import { chatPartOf, turnEventOf } from '@metro-labs/core/chat';
+import type { ChatDecision } from '@metro-labs/core/chat-question';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
@@ -145,16 +146,16 @@ export class ChatTurns {
     return true;
   }
 
-  answer(id: string, approval: string, allow: boolean, user: string): boolean {
+  answer(id: string, approval: string, decision: ChatDecision, user: string): boolean {
     const turn = this.find(id);
-    return turn !== undefined && this.answerLive(turn.chat, approval, allow, user);
+    return turn !== undefined && this.answerLive(turn.chat, approval, decision, user);
   }
 
-  answerLive(chat: string, approval: string, allow: boolean, user: string): boolean {
+  answerLive(chat: string, approval: string, decision: ChatDecision, user: string): boolean {
     const proc = this.procs.get(chat);
     if (proc === undefined || !proc.open) return false;
     if (!mayAnswer(proc, approval, user)) throw new ApiError(NOT_ASKER, 403);
-    proc.send({ t: 'answer', id: approval, allow });
+    proc.send({ t: 'answer', id: approval, ...decision });
     return true;
   }
 

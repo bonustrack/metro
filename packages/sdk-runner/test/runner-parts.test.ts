@@ -245,7 +245,9 @@ describe("Claude Code's own skills are off in the runner and in chats", () => {
       expect(options.env).toMatchObject({ CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '1' });
       expect(options.settingSources).toEqual(['user', 'project', 'local']);
     }
-    expect(chat.disallowedTools).toEqual(['AskUserQuestion', 'ExitPlanMode', 'EnterPlanMode', 'Skill', 'Workflow', 'ScheduleWakeup', 'ReportFindings']);
+    expect(chat.disallowedTools).toEqual(['ExitPlanMode', 'EnterPlanMode', 'AskUserQuestion', 'Skill', 'Workflow', 'ScheduleWakeup', 'ReportFindings']);
+    const live = chatOptions(cfg, tools.config, null, allow, {}, null, true);
+    expect(live.disallowedTools).toEqual(['ExitPlanMode', 'EnterPlanMode', 'Skill', 'Workflow', 'ScheduleWakeup', 'ReportFindings']);
   });
 
   test('no Workflow, ScheduleWakeup or ReportFindings: 29,400 characters of tool text no agent ever called, sent with every main and chat call', () => {

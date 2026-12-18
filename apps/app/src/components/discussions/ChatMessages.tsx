@@ -8,6 +8,7 @@ import { FONT_SIZE } from '@stage-labs/kit/tokens';
 import type { ChatPart, ReplyState } from '@metro-labs/core/chat';
 import { personName, type ChatMessage, type ChatPerson } from '@metro-labs/client/api/chats';
 import { AgentAvatar } from '../AgentAvatar.js';
+import { AgentMark } from './AgentClosed.js';
 import { CopyMark } from '../CopyMark.js';
 import { MarkdownBlock } from '../MarkdownBlock.js';
 import { LiveMark } from './ActivityDot.js';
@@ -160,7 +161,7 @@ export function AgentReply({ agent, at, since = null, parts, live, settled, stat
   return (
     <View style={footer === undefined ? undefined : styles.footerZone} onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
       <Row align="start" gap={10}>
-        {face ?? <AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} />}
+        {face ?? <AgentMark><AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} /></AgentMark>}
         <Column weight={1} minWidth={0} gap={2}>
           <ReplyHead agent={agent} at={at} label={label} />
           <Column gap={PARTS_GAP} padding={{ top: leadsWithCard(parts) ? CARD_LEAD : 0 }}>

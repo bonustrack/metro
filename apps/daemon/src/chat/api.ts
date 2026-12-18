@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { CHAT_TEXT_MAX, chatModelOf, isChatEffort, type ChatEffort, type ChatSender } from '@metro-labs/core/chat';
 import { asidesOfContext, type ChatAside } from '@metro-labs/core/chat-mentions';
+import { chatAnswersOf, type ChatDecision } from '@metro-labs/core/chat-question';
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
@@ -76,12 +77,15 @@ async function bodyOf(req: IncomingMessage, deps: ChatApiDeps, id: string): Prom
 
 const GUEST_ANSWER = 'Only a member of the organization answers an approval.';
 
-function decisionOf(body: unknown, ticket: ChatTicket): { approval: string; allow: boolean } {
+function decisionOf(body: unknown, ticket: ChatTicket): { approval: string; decision: ChatDecision } {
   const approval = field(body, 'approval');
   const allow = field(body, 'allow');
+  const given = field(body, 'answers');
   if (typeof approval !== 'string' || !APPROVAL_ID_RE.test(approval) || typeof allow !== 'boolean') throw new ApiError('approval and allow are required', 400);
   if (ticket.guest) throw new ApiError(GUEST_ANSWER, 403);
-  return { approval, allow };
+  const answers = given === undefined ? null : chatAnswersOf(given);
+  if (given !== undefined && answers === null) throw new ApiError('answers must give each question a short text', 400);
+  return { approval, decision: answers === null ? { allow } : { allow, answers } };
 }
 
 async function events(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<ChatTurnView> {
@@ -97,8 +101,8 @@ async function stop(req: IncomingMessage, deps: ChatApiDeps, id: string): Promis
 
 async function answer(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<{ answered: boolean }> {
   const { body, ticket } = await bodyOf(req, deps, id);
-  const { approval, allow } = decisionOf(body, ticket);
-  return { answered: deps.turns.answer(id, approval, allow, ticket.user) };
+  const { approval, decision } = decisionOf(body, ticket);
+  return { answered: deps.turns.answer(id, approval, decision, ticket.user) };
 }
 
 async function liveChat(req: IncomingMessage, deps: ChatApiDeps): Promise<Asked & { chat: string }> {
@@ -123,8 +127,8 @@ async function liveStop(req: IncomingMessage, deps: ChatApiDeps): Promise<{ stop
 
 async function liveAnswer(req: IncomingMessage, deps: ChatApiDeps): Promise<{ answered: boolean }> {
   const { chat, body, ticket } = await liveChat(req, deps);
-  const { approval, allow } = decisionOf(body, ticket);
-  return { answered: deps.turns.answerLive(chat, approval, allow, ticket.user) };
+  const { approval, decision } = decisionOf(body, ticket);
+  return { answered: deps.turns.answerLive(chat, approval, decision, ticket.user) };
 }
 
 const LIVE_HANDLERS: Record<string, Handler> = { '': liveView, stop: liveStop, answer: liveAnswer };

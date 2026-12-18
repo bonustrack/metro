@@ -29,19 +29,19 @@ describe('a chat permission prompt', () => {
     await tick();
     const refused = (approval: string, user: string): unknown => {
       try {
-        made.turns.answer(turn.id, approval, true, user);
+        made.turns.answer(turn.id, approval, { allow: true }, user);
         return null;
       } catch (err) {
         return err instanceof ApiError ? [err.status, err.message] : err;
       }
     };
     expect(refused('abcde', 'user_01BOB')).toEqual([403, NOT_ASKER]);
-    expect(made.turns.answerLive('chat0000001', 'bcdef', false, 'user_01BOB')).toBe(true);
-    expect(made.turns.answer(turn.id, 'abcde', true, ALICE_ID)).toBe(true);
+    expect(made.turns.answerLive('chat0000001', 'bcdef', { allow: false }, 'user_01BOB')).toBe(true);
+    expect(made.turns.answer(turn.id, 'abcde', { allow: true }, ALICE_ID)).toBe(true);
     for (const approval of ['cdefg', 'defgh', 'efghk']) expect(refused(approval, 'user_01CAROL')).toBeNull();
     await tick();
     expect(child.sent.filter((line) => line.t === 'answer').map((line) => line.id)).toEqual(['bcdef', 'abcde', 'cdefg', 'defgh', 'efghk']);
-    expect(made.turns.answerLive('chat0000002', 'abcde', true, ALICE_ID)).toBe(false);
+    expect(made.turns.answerLive('chat0000002', 'abcde', { allow: true }, ALICE_ID)).toBe(false);
   });
 });
 
@@ -112,7 +112,7 @@ describe('a chat turn on the box', () => {
     child.say({ t: 'ask', id: 'abcde', of: ['msg00000001'] });
     child.say({ t: 'part', n: 0, part: { type: 'approval', id: 'abcde', tool: 'Bash', input: '{}', state: 'waiting' } });
     await tick();
-    expect(made.turns.answer(turn.id, 'abcde', true, ALICE_ID)).toBe(true);
+    expect(made.turns.answer(turn.id, 'abcde', { allow: true }, ALICE_ID)).toBe(true);
     expect(made.turns.stop(turn.id)).toBe(true);
     await tick();
     expect(child.sent.slice(1)).toEqual([{ t: 'answer', id: 'abcde', allow: true }, { t: 'stop' }]);

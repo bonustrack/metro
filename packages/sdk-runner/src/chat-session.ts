@@ -4,7 +4,9 @@ import { query, type CanUseTool, type Query, type SDKMessage, type SDKUserMessag
 import { CHAT_ERROR_MAX, clip } from '@metro-labs/core/chat';
 import { approvalId, newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
+import type { ChatAnswers } from '@metro-labs/core/chat-question';
 import { ChatAskers } from './chat-askers.js';
+import { askResult, ChatAsks, DENIED, questionRefusal, type Answered } from './chat-asks.js';
 import { TagAsks } from './chat-tags-tool.js';
 import { TurnInput } from './chat-input.js';
 import { ChatHeaders, type ChatChoice } from './chat-headers.js';
@@ -26,19 +28,11 @@ import { chatServer, type SharedFile } from './share-file.js';
 const NUDGE = "Metro: your last turn ended without an answer to the person's chat message above. Answer them now, here.";
 const ENDED_EARLY = 'The agent stopped before it finished this reply.';
 const NO_SESSION = "Metro could not give back this chat's earlier messages right now, so this message was not answered. Send it again in a moment.";
-const DENIED = 'The person in this chat did not approve this.';
-const APPROVAL_WAIT_MS = 30 * 60_000;
 
 const unanswered = (tool: string): string => `Metro denied ${tool} for a worker of this chat: nobody answered in 30 minutes.`;
 
-type Decision = 'allow' | 'deny' | 'timeout';
 const DONE: Outcome = { state: 'done', error: null };
 const STOPPED: Outcome = { state: 'stopped', error: null };
-
-interface Waiting {
-  resolve: (allow: boolean) => void;
-  reply: Reply;
-}
 
 type Content = SDKUserMessage['message']['content'];
 
@@ -52,7 +46,7 @@ export class ChatSession {
   readonly tags: TagAsks;
   private readonly timers: SessionTimers;
   private readonly calls = new CallMeter();
-  private readonly waiting = new Map<string, Waiting>();
+  private readonly asks = new ChatAsks();
   private readonly pending: TurnRequest[] = [];
   private session: Query | null = null;
   private input: TurnInput | null = null;
@@ -125,8 +119,8 @@ export class ChatSession {
     this.timers.settle();
   }
 
-  answer(id: string, allow: boolean): void {
-    this.waiting.get(id)?.resolve(allow);
+  answer(id: string, allow: boolean, answers: ChatAnswers | null = null): void {
+    this.asks.answer(id, allow, answers);
   }
 
   stop(): void {
@@ -134,7 +128,7 @@ export class ChatSession {
     const reply = this.asking;
     if (reply === null || reply.stopping) return;
     reply.stopping = true;
-    for (const waiting of this.waiting.values()) if (waiting.reply === reply) waiting.resolve(false);
+    this.asks.deny(reply);
     if (this.claimed === reply || this.claimed === null) this.interrupt();
   }
 
@@ -185,6 +179,8 @@ export class ChatSession {
   }
 
   private readonly canUseTool: CanUseTool = async (tool, input, options) => {
+    const refusal = questionRefusal(tool, input, options.agentID);
+    if (refusal !== null) return { behavior: 'deny', message: refusal };
     const owners = options.agentID === undefined ? null : await this.askers.ownersOfAgent(options.agentID);
     const reply = this.askedIn(options.agentID);
     const id = approvalId();
@@ -192,28 +188,16 @@ export class ChatSession {
     const n = reply.parts.ask(id, tool, input);
     if (n === null || this.closed || reply.stopping) return { behavior: 'deny', message: DENIED };
     reply.asks += 1;
-    const decided = await this.decision(id, reply, options.signal);
+    const answered = await this.asks.wait(id, tool, input, reply, options.signal);
     reply.asks -= 1;
-    this.settleAsk(reply, n, decided, tool);
-    return decided === 'allow' && !options.signal.aborted ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: DENIED };
+    this.settleAsk(reply, n, answered, tool);
+    return askResult(tool, input, answered, options.signal.aborted);
   };
 
-  private settleAsk(reply: Reply, n: number, decided: Decision, tool: string): void {
-    reply.parts.answered(n, decided === 'allow' ? 'allowed' : 'denied');
-    if (decided === 'timeout' && reply.kind === 'post') reply.parts.note(unanswered(tool));
+  private settleAsk(reply: Reply, n: number, answered: Answered, tool: string): void {
+    reply.parts.answered(n, answered.decision === 'allow' ? 'allowed' : 'denied', answered.answers);
+    if (answered.decision === 'timeout' && reply.kind === 'post') reply.parts.note(unanswered(tool));
     this.timers.settle();
-  }
-
-  private decision(id: string, reply: Reply, signal: AbortSignal): Promise<Decision> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    return new Promise<Decision>((resolve) => {
-      this.waiting.set(id, { resolve: (allow) => { resolve(allow ? 'allow' : 'deny'); }, reply });
-      signal.addEventListener('abort', () => { resolve('deny'); }, { once: true });
-      timer = setTimeout(() => { resolve('timeout'); }, APPROVAL_WAIT_MS);
-    }).finally(() => {
-      this.waiting.delete(id);
-      clearTimeout(timer);
-    });
   }
 
   private take(message: SDKMessage): void {
@@ -364,7 +348,7 @@ export class ChatSession {
   }
 
   private quietCheck(): void {
-    if (this.closed || this.asking !== null || this.turning || this.pending.length > 0 || this.book.running.length > 0 || this.waiting.size > 0) return;
+    if (this.closed || this.asking !== null || this.turning || this.pending.length > 0 || this.book.running.length > 0 || this.asks.size > 0) return;
     this.closePost(DONE);
     if (this.post === null) this.out({ t: 'idle' });
   }
@@ -387,7 +371,7 @@ export class ChatSession {
     if (this.closed) return;
     this.closed = true;
     this.timers.clear();
-    for (const waiting of this.waiting.values()) waiting.resolve(false);
+    this.asks.deny();
     const asking = this.asking;
     this.asking = null;
     asking?.finish(asking.stopping || this.ending ? STOPPED : { state: 'error', error: failure });

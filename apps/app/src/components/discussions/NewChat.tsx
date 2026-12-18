@@ -25,7 +25,7 @@ import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.
 import { fileInputOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { changeChatTags, changeChatView, chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus, useChatsQuery, useChatViewQuery } from '../../lib/chat-queries.js';
 import { logError } from '../../lib/log.js';
-import { useIsNarrow } from '../../lib/media.js';
+import { useIsNarrow, useIsTouch } from '../../lib/media.js';
 import { go, goInstead } from '../../lib/nav.js';
 import { agentUsage, arrangeAgents, inOrder, keepAgent, lastAgent } from '../../lib/new-chat-agents.js';
 import { keepProject, lastProject } from '../../lib/new-chat-project.js';
@@ -74,12 +74,14 @@ interface StartBoxProps {
 
 function StartBox({ server, status, footer, onSend }: StartBoxProps): ReactNode {
   const gate = chatGate(server, status);
+  const touch = useIsTouch();
   return (
     <Composer
       placeholder={askWords(server)}
       waiting={false}
       locked={gate.kind === 'wait'}
       blocked={gate.kind === 'closed' ? gate.why : null}
+      blockedElsewhere={server !== undefined && !touch}
       rows={HOME_ROWS}
       attach={filesAllowed(status)}
       autoFocus={WEB}

@@ -1,5 +1,6 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { CHAT_PARTS_MAX, chatName, clip, PART_TEXT_MAX, type ApprovalState, type ChatPart, type ToolPart, type TurnEvent } from '@metro-labs/core/chat';
+import { QUESTION_TOOL, questionsOf, type ChatAnswers } from '@metro-labs/core/chat-question';
 import { blocksOf, inputText, resultText } from '@metro-labs/core/chat-worker';
 import { isRecord } from '@metro-labs/core/is-record';
 import { ChatText } from './chat-text.js';
@@ -71,6 +72,7 @@ export class ChatParts {
   }
 
   private addTool(id: string, name: string, input: string): void {
+    if (name === QUESTION_TOOL) return;
     const n = this.add({ type: 'tool', id: chatName(id), name: chatName(name), input, result: null, ok: null });
     if (n === null) return;
     this.tools.set(id, n);
@@ -138,11 +140,12 @@ export class ChatParts {
   }
 
   ask(id: string, tool: string, input: Record<string, unknown>): number | null {
-    return this.add({ type: 'approval', id, tool: chatName(tool), input: inputText(input), state: 'waiting' });
+    const questions = tool === QUESTION_TOOL ? questionsOf(input.questions) : null;
+    return this.add({ type: 'approval', id, tool: chatName(tool), input: inputText(input), state: 'waiting', ...(questions === null ? {} : { questions }) });
   }
 
-  answered(n: number, state: ApprovalState): void {
+  answered(n: number, state: ApprovalState, answers: ChatAnswers | null = null): void {
     const part = this.parts[n];
-    if (part?.type === 'approval') this.put(n, { ...part, state });
+    if (part?.type === 'approval') this.put(n, { ...part, state, ...(answers === null ? {} : { answers }) });
   }
 }

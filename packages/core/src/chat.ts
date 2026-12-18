@@ -1,4 +1,5 @@
 import { isRecord } from './is-record.js';
+import { askedFieldsOf, type ChatAnswers, type ChatQuestion } from './chat-question.js';
 import { chatTagsEventOf, type ChatTagsEvent } from './chat-tags.js';
 
 export const CHAT_TEXT_MAX = 20_000;
@@ -51,6 +52,8 @@ export interface ApprovalPart {
   tool: string;
   input: string;
   state: ApprovalState;
+  questions?: ChatQuestion[];
+  answers?: ChatAnswers;
 }
 
 export interface ChatFile {
@@ -193,7 +196,7 @@ function approvalPartOf(raw: Record<string, unknown>): ApprovalPart | null {
   const tool = matching(raw.tool, NAME_RE);
   const state = typeof raw.state === 'string' && APPROVAL_STATES.has(raw.state) ? (raw.state as ApprovalState) : null;
   if (id === null || tool === null || state === null) return null;
-  return { type: 'approval', id, tool, input: str(raw.input, TOOL_TEXT_MAX) ?? '', state };
+  return { type: 'approval', id, tool, input: str(raw.input, TOOL_TEXT_MAX) ?? '', state, ...askedFieldsOf(raw) };
 }
 
 const MIME_RE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,99}$/;

@@ -1,5 +1,6 @@
 import { createInterface } from 'node:readline';
 import { CHAT_QUEUE_MAX } from '@metro-labs/core/chat';
+import { chatAnswersOf } from '@metro-labs/core/chat-question';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { exitFlushed, writeOut } from './chat-out.js';
@@ -54,7 +55,7 @@ const CONTROLS: Record<string, (live: ChatSession, input: Record<string, unknown
   },
   end: (live, input) => { live.end(noteOf(input.note)); },
   answer: (live, input) => {
-    if (typeof input.id === 'string' && typeof input.allow === 'boolean') live.answer(input.id, input.allow);
+    if (typeof input.id === 'string' && typeof input.allow === 'boolean') live.answer(input.id, input.allow, chatAnswersOf(input.answers));
   },
   tags: (live, input) => {
     if (typeof input.id === 'string') live.tags.answer(input.id, input);

@@ -10,6 +10,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
 import { CHAT_TEXT_MAX } from '@metro-labs/core/chat';
 import { Icon } from '../Icon.js';
+import { topTip } from '../shell/RailTip.js';
 import { CHAT_LINE, CHAT_WIDTH, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { AttachButton, PickedChips } from './ComposerFiles.js';
 import { JumpToLatest } from './JumpToLatest.js';
@@ -48,9 +49,11 @@ interface ComposerProps {
   waiting: boolean;
   locked?: boolean;
   blocked: string | null;
+  blockedElsewhere?: boolean;
   docked?: boolean;
   pending?: boolean;
   footer?: ReactNode;
+  above?: ReactNode;
   autoFocus?: boolean;
   rows?: number;
   attach?: boolean;
@@ -193,6 +196,7 @@ function Field({ rows, text, setText, placeholder, autoFocus, history, onEnter, 
 }
 
 interface BoxProps {
+  hint: string | null;
   field: ReactNode;
   action: ReactNode;
   chips: ReactNode;
@@ -202,8 +206,9 @@ interface BoxProps {
   onFocus: () => void;
 }
 
-function Box({ field, action, chips, notes, under, floating, onFocus }: BoxProps): ReactNode {
+function Box({ hint, field, action, chips, notes, under, floating, onFocus }: BoxProps): ReactNode {
   const palette = useKitPalette();
+  const tip = hint === null ? null : topTip(hint);
   const lifted = floating ? webOnly({ boxShadow: `0 8px 28px ${palette.bg}` }) : undefined;
   return (
     <Pressable accessible={false} onPress={onFocus} style={TEXT_CURSOR}>
@@ -213,7 +218,7 @@ function Box({ field, action, chips, notes, under, floating, onFocus }: BoxProps
         <Row>{field}</Row>
         <Row align="center" gap={4} minHeight={UNDER_ROW}>
           {under}
-          <View style={styles.slot}>{action}</View>
+          <View style={styles.slot} onPointerEnter={tip?.onHoverIn} onPointerLeave={tip?.onHoverOut}>{action}</View>
         </Row>
       </Column>
     </Pressable>
@@ -246,6 +251,8 @@ const NO_HISTORY: readonly string[] = [];
 const WAIT = (): void => undefined;
 
 const filledDraft = (text: string, files: readonly PickedFile[]): boolean => text.trim() !== '' || files.length > 0;
+
+const blockWords = (props: ComposerProps): { note: string | null; hint: string | null } => (props.blockedElsewhere === true ? { note: null, hint: props.blocked } : { note: props.blocked, hint: null });
 
 const sendable = (filled: boolean, busy: boolean, props: ComposerProps): boolean => filled && !busy && !props.waiting && props.locked !== true && props.blocked === null;
 
@@ -289,7 +296,7 @@ export function DockFrame({ children }: { children: ReactNode }): ReactNode {
   return <Frame docked>{children}</Frame>;
 }
 
-function Frame({ docked, children }: { docked: boolean; children: ReactNode }): ReactNode {
+function Frame({ docked, above, children }: { docked: boolean; above?: ReactNode; children: ReactNode }): ReactNode {
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardShown();
   if (!docked) return children;
@@ -297,6 +304,7 @@ function Frame({ docked, children }: { docked: boolean; children: ReactNode }): 
     <Column style={DOCKED}>
       <Column width="100%" maxWidth={CHAT_WIDTH + 2 * PANE_GUTTER} padding={{ x: PANE_GUTTER, bottom: PANE_GUTTER + (keyboard ? 0 : insets.bottom) }} style={CENTER_SELF}>
         <JumpToLatest />
+        {above}
         {children}
       </Column>
     </Column>
@@ -344,6 +352,7 @@ export function Composer(props: ComposerProps): ReactNode {
     setText(draft.text);
     picked.put(draft.files);
   });
+  const block = blockWords(props);
   const filled = filledDraft(text, files);
   const ready = sendable(filled, sending.busy, props);
   const send = (): void => {
@@ -355,11 +364,12 @@ export function Composer(props: ComposerProps): ReactNode {
   useFocusHandover(input);
   const { skills, mentions, field: menu } = useComposerMenus(props, text, setText, input);
   return (
-    <Frame docked={docked}>
+    <Frame docked={docked} above={props.above}>
       <SkillMenuAnchor menu={skills}>
         <MentionMenuView menu={mentions} />
         <Box
-          notes={<Notes blocked={props.blocked} refused={picked.refused} failed={sending.failed} />}
+          hint={block.hint}
+          notes={<Notes blocked={block.note} refused={picked.refused} failed={sending.failed} />}
           under={<Under buttons={buttons} footer={props.footer} />}
           floating={docked}
           field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={props.placeholder} autoFocus={props.autoFocus === true && !narrow} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}

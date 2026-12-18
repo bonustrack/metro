@@ -7,10 +7,12 @@ import { movedItems, type SortMove } from '@stage-labs/kit/sortable';
 import { agentSeed, serverLabel, type BoxServer } from '@metro-labs/client/api/servers';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { AgentAvatar } from '../AgentAvatar.js';
+import { ClosedDot } from './AgentClosed.js';
 import { Icon } from '../Icon.js';
 import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
+import { chatGate, useBoxStatus } from '../../lib/chat-queries.js';
 import { mayAddAgent } from '../../lib/launch-steps.js';
 import { go } from '../../lib/nav.js';
 
@@ -46,15 +48,32 @@ function Curve({ side }: { side: 'before' | 'after' }): ReactNode {
   );
 }
 
+function useClosedWhy(box: BoxServer): string | null {
+  const gate = chatGate(box, useBoxStatus(box.host));
+  return gate.kind === 'closed' ? gate.why : null;
+}
+
 function AgentTab({ box, picked, onPick }: { box: BoxServer; picked: boolean; onPick: (id: string) => void }): ReactNode {
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
+  const why = useClosedWhy(box);
   const frame = StyleSheet.flatten([styles.tab, picked ? { backgroundColor: palette.border } : null]);
   const name = serverLabel(box);
+  const enter = (event: { currentTarget: unknown }): void => {
+    hover.onHoverIn();
+    if (why !== null) topTip(why).onHoverIn(event);
+  };
+  const leave = (): void => {
+    hover.onHoverOut();
+    hideRailTip();
+  };
   return (
-    <Pressable accessibilityRole="tab" accessibilityLabel={name} aria-selected={picked} onPress={() => { onPick(box.id); }} style={frame} {...hover}>
+    <Pressable accessibilityRole="tab" accessibilityLabel={name} accessibilityHint={why ?? undefined} aria-selected={picked} onPress={() => { hideRailTip(); onPick(box.id); }} onPressIn={hideRailTip} style={frame} onHoverIn={enter} onHoverOut={leave}>
       {picked ? <Curve side="before" /> : null}
-      <AgentAvatar seed={agentSeed(box)} src={box.avatar} size={AVATAR_SIZE.row} />
+      <View>
+        <AgentAvatar seed={agentSeed(box)} src={box.avatar} size={AVATAR_SIZE.row} />
+        {why === null ? null : <ClosedDot ring={picked ? palette.border : undefined} />}
+      </View>
       <Text size="md" color={picked || hovered ? 'link' : 'secondary'} fontWeight={picked ? 'semibold' : undefined} numberOfLines={1} style={styles.name}>{name}</Text>
       {picked ? <Curve side="after" /> : null}
     </Pressable>

@@ -199,7 +199,7 @@ describe('a chat answers at once, keeps its workers running and posts their resu
     child.say({ t: 'ask', id: 'abcde', of: ['msg00000001'] });
     await tick();
     expect(made.turns.stopWorkers(CHAT)).toBe(true);
-    expect(made.turns.answerLive(CHAT, 'abcde', true, ALICE_ID)).toBe(true);
+    expect(made.turns.answerLive(CHAT, 'abcde', { allow: true }, ALICE_ID)).toBe(true);
     expect(made.turns.stopWorkers('chat0000002')).toBe(false);
     await tick();
     expect(child.sent.slice(1)).toEqual([{ t: 'stop-workers' }, { t: 'answer', id: 'abcde', allow: true }]);
@@ -293,10 +293,10 @@ describe('a chat answers at once, keeps its workers running and posts their resu
     await tick(20);
     expect(pendingPrompts()).toEqual([]);
     expect(await answerPrompt('abcde', 'allow', 'page')).toBeUndefined();
-    expect(made.turns.answerLive('chat0000002', 'abcde', true, ALICE_ID)).toBe(false);
-    expect(() => made.turns.answerLive(CHAT, 'abcde', true, 'user_01BOB')).toThrow('Only the person this approval works for');
+    expect(made.turns.answerLive('chat0000002', 'abcde', { allow: true }, ALICE_ID)).toBe(false);
+    expect(() => made.turns.answerLive(CHAT, 'abcde', { allow: true }, 'user_01BOB')).toThrow('Only the person this approval works for');
     expect(child.sent.some((line) => line.t === 'answer')).toBe(false);
-    expect(made.turns.answerLive(CHAT, 'abcde', true, ALICE_ID)).toBe(true);
+    expect(made.turns.answerLive(CHAT, 'abcde', { allow: true }, ALICE_ID)).toBe(true);
     expect(child.sent.at(-1)).toEqual({ t: 'answer', id: 'abcde', allow: true });
   });
 

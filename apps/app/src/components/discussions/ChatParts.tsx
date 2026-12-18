@@ -6,6 +6,7 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { ApprovalPart, ChatPart, ToolPart } from '@metro-labs/core/chat';
+import type { ChatAnswers } from '@metro-labs/core/chat-question';
 import type { LiveWorker } from '@metro-labs/client/api/chat-turns';
 import { connectorOfKey } from '@metro-labs/client/api/connector-key';
 import type { OrgConnector } from '@metro-labs/client/api/org-connectors';
@@ -20,10 +21,12 @@ import { ConnectorFavicon, ConnectorFaviconSkeleton } from '../ConnectorFavicon.
 import { Everything } from '../home/ApprovalCard.js';
 import { EndedMark, RunningFor } from './ActivityDot.js';
 import { ChatFileContext, FileView } from './ChatFiles.js';
+import { QuestionAsked } from './QuestionAsked.js';
 import { ChatBoxContext, ServerApproval } from './ServerApproval.js';
 import { connectorCall, waitingApprovals } from '../../lib/chat-connectors.js';
 import { useOrgConnectorsQuery } from '../../lib/org-connector-queries.js';
 import { currentStep, failedWords, namesConnector, replyItems, runWords, stepVerb } from '../../lib/chat-tool-runs.js';
+import { isAsked } from '../../lib/chat-question.js';
 import { approvalAnswer, callFields, isSubagent, prettyInput, subagentRow, toolLabel, toolSummary, workerPart, type SentAnswer } from '../../lib/chat-words.js';
 import { runningPart } from '../../lib/chat-workers.js';
 import { go } from '../../lib/nav.js';
@@ -41,7 +44,7 @@ const toolIcon = (name: string): IconName => (WORKER_TOOLS.has(name) ? 'agents' 
 
 export const ApprovalAnswererContext = createContext<string | null | undefined>(null);
 
-export type Answer = (approval: string, allow: boolean) => Promise<void>;
+export type Answer = (approval: string, allow: boolean, answers?: ChatAnswers) => Promise<void>;
 
 interface PartState {
   live: boolean;
@@ -242,6 +245,7 @@ const PartView = memo(function PartView({ part, live, settled, onAnswer, linkWor
   if (part.type === 'text') return part.text.trim() === '' ? null : <MarkdownBlock text={part.text} size={FONT_SIZE.lg} lineHeight={MESSAGE_LINE} color={palette.link} linkImages />;
   if (part.type === 'tool') return <WorkerToolRow part={part} live={live} settled={settled} linkWorkers={linkWorkers} />;
   if (part.type === 'file') return <FileView file={part.file} />;
+  if (isAsked(part)) return <QuestionAsked part={part} live={live} settled={settled} />;
   return <ApprovalCard part={part} live={live} settled={settled} onAnswer={onAnswer} />;
 });
 

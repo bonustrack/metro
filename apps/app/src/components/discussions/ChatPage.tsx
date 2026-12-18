@@ -20,6 +20,7 @@ import { WorkerBody, WorkerStack, WorkerSwipe, useWorkerStacked } from './Worker
 import { WorkerScope } from './WorkerPath.js';
 import { ChatBoxContext } from './ServerApproval.js';
 import { ChatFileContext } from './ChatFiles.js';
+import { AgentClosedContext } from './AgentClosed.js';
 import { ChatFeed } from './ChatFeed.js';
 import { ChatOpening } from './ChatOpening.js';
 import { ChatScroll } from './ChatScroll.js';
@@ -27,6 +28,7 @@ import { BELOW_BAR, ChatsBack, FILL, GUTTER, TopBar, faceOf, useFill, useSideOpe
 import { FeedColumn } from './FeedColumn.js';
 import { useBar } from '../shell/TopBar.js';
 import { Composer } from './Composer.js';
+import { QuestionDock } from './QuestionCard.js';
 import { ChatControls } from './ComposerControls.js';
 import { useSentModel } from './ModelPicker.js';
 import { filesAllowed, type PickedFile } from '../../lib/chat-files.js';
@@ -47,7 +49,7 @@ import { go } from '../../lib/nav.js';
 import { queryError, useOrganizationQuery, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { WEB } from '../../lib/style.js';
-import { useIsNarrow } from '../../lib/media.js';
+import { useIsNarrow, useIsTouch } from '../../lib/media.js';
 import { CHAT_BAR_PAD, CHAT_TOP_BAR, PHONE_PAD } from '../ui/sizes.js';
 
 const shownLength = (parts: readonly ChatPart[]): number => parts.reduce((n, part) => n + (part.type === 'text' ? part.text.length : 100), 0);
@@ -61,15 +63,17 @@ interface DockProps {
   talk: Conversation;
   gate: ChatGate;
   people: readonly MentionChoice[];
+  above: ReactNode;
   onSend: (text: string, files: PickedFile[], model: SentModel | null) => Promise<void>;
 }
 
-function Dock({ chat, agentId, agent, talk, gate, people, onSend }: DockProps): ReactNode {
+function Dock({ chat, agentId, agent, talk, gate, people, above, onSend }: DockProps): ReactNode {
   const me = activeAccount()?.user.id ?? null;
   const { reply, watched, queue, status } = talk;
   const { waiting, stoppable } = dockState(reply.live, watched, queue);
   const [effort, pickEffort] = useChatEffort(chat);
   const [model, pickModel] = useChatModelChoice(chat);
+  const touch = useIsTouch();
   const sentWith = useSentModel({ agent: agentId, host: talk.host }, modelFor(status, model));
   return (
     <Composer
@@ -77,7 +81,9 @@ function Dock({ chat, agentId, agent, talk, gate, people, onSend }: DockProps): 
       waiting={waiting}
       locked={gate.kind === 'wait'}
       blocked={gate.kind === 'closed' ? gate.why : null}
+      blockedElsewhere={gate !== READ_ONLY && !touch}
       docked
+      above={above}
       autoFocus={WEB}
       attach={gate !== READ_ONLY && filesAllowed(status)}
       history={ownTexts(talk.shown.messages, me)}
@@ -181,7 +187,7 @@ function useMentionPeople(page: Page, server: Server | undefined, agent: AgentFa
   }, [chat, people, data, name, agent]);
 }
 
-function ChatContexts({ page, talk, mentions, children }: { page: Page; talk: Conversation; mentions: readonly MentionChoice[]; children: ReactNode }): ReactNode {
+function ChatContexts({ page, talk, mentions, closed, children }: { page: Page; talk: Conversation; mentions: readonly MentionChoice[]; closed: string | null; children: ReactNode }): ReactNode {
   const { host } = talk;
   const { id, agent } = page.chat;
   const decide = useStable(talk.actions.decide);
@@ -194,7 +200,9 @@ function ChatContexts({ page, talk, mentions, children }: { page: Page; talk: Co
     <ChatBoxContext.Provider value={box}>
       <ChatFileContext.Provider value={files}>
         <WorkerStatesContext.Provider value={states}>
-          <MentionPeopleContext.Provider value={mentions}>{children}</MentionPeopleContext.Provider>
+          <MentionPeopleContext.Provider value={mentions}>
+            <AgentClosedContext.Provider value={closed}>{children}</AgentClosedContext.Provider>
+          </MentionPeopleContext.Provider>
         </WorkerStatesContext.Provider>
       </ChatFileContext.Provider>
     </ChatBoxContext.Provider>
@@ -204,6 +212,8 @@ function ChatContexts({ page, talk, mentions, children }: { page: Page; talk: Co
 const hostOf = (chat: Chat, server: Server | undefined): string | null => (chat.access !== 'read' && server?.kind === 'box' ? server.host : null);
 
 const gateOf = (chat: Chat, server: Server | undefined, status: Conversation['status']): ChatGate => (chat.access === 'read' ? READ_ONLY : chatGate(server, status));
+
+const closedWhy = (gate: ChatGate): string | null => (gate.kind === 'closed' && gate !== READ_ONLY ? gate.why : null);
 
 function Conversation({ page, server, worker: asked }: ConversationProps): ReactNode {
   const { chat } = page;
@@ -223,7 +233,9 @@ function Conversation({ page, server, worker: asked }: ConversationProps): React
   const stop = workerStop(talk);
   const main = worker === undefined ? null : <WorkerBody chat={chat.id} live={live} agent={agent} />;
   const rows = worker === undefined ? feedRows(page, talk, agent, answers) : null;
-  const dock = worker === undefined ? <Dock chat={chat.id} agentId={chat.agent} agent={agent} talk={talk} gate={gateOf(chat, server, status)} people={mentions} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={stop} />;
+  const gate = gateOf(chat, server, status);
+  const question = <QuestionDock talk={talk} people={page.people} guests={page.chat.guests.map((guest) => guest.id)} onReply={answers.reply} onPost={answers.post} />;
+  const dock = worker === undefined ? <Dock chat={chat.id} agentId={chat.agent} agent={agent} talk={talk} gate={gate} people={mentions} above={question} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={stop} />;
   const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, stop, tokens: chatTokens(page.messages, workers), spend: page.spend, models: page.models, names: modelNames(page.messages) };
   const layout = (
     <WorkerScope workers={workers} worker={worker}>
@@ -231,7 +243,7 @@ function Conversation({ page, server, worker: asked }: ConversationProps): React
     </WorkerScope>
   );
   return (
-    <ChatContexts page={page} talk={talk} mentions={mentions}>
+    <ChatContexts page={page} talk={talk} mentions={mentions} closed={closedWhy(gate)}>
       <WorkerStack on={stacked} worker={asked} chat={chat} agent={agent} live={live} stop={stop} sidebar={sidebar}>{layout}</WorkerStack>
     </ChatContexts>
   );

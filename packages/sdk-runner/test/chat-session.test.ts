@@ -595,3 +595,80 @@ describe("Metro's tools in a chat", () => {
     expect(h.metro.closed).toBeGreaterThan(0);
   });
 });
+
+describe('a question the agent asks the person', () => {
+  type Asked = { behavior: string; message?: string; updatedInput?: Record<string, unknown> };
+  const QUESTION = { question: 'Tea or coffee?', header: 'Drink', options: [{ label: 'Tea', description: 'Hot' }, { label: 'Coffee', description: '' }], multiSelect: false };
+  const INPUT = { questions: [QUESTION] };
+  const canUse = (h: ReturnType<typeof harness>) => (h.session as unknown as { canUseTool: (tool: string, input: Record<string, unknown>, options: { signal: AbortSignal; agentID?: string }) => Promise<Asked> }).canUseTool;
+  const questionCall: SDKMessage = { type: 'assistant', message: { id: 'm-q', content: [{ type: 'tool_use', id: 'tool_q', name: 'AskUserQuestion', input: INPUT }] }, parent_tool_use_id: null, ...ids } as never;
+  const waitingIn = (h: ReturnType<typeof harness>, r: string): Extract<ChatPart, { type: 'approval' }> | undefined => h.parts(r).flatMap((part) => (part.type === 'approval' && part.state === 'waiting' ? [part] : [])).at(-1);
+
+  test('shows as a question in the reply, not as a tool call, and the answers go back keyed by the question text', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.send(state('running'), lifecycle(s.uuid(0)), text('One thing first.'), questionCall);
+    await until(() => h.said('m1') !== '', 'the first words');
+    const asked = canUse(h)('AskUserQuestion', INPUT, { signal: new AbortController().signal });
+    await until(() => waitingIn(h, 'm1') !== undefined, 'the question');
+    const part = waitingIn(h, 'm1');
+    expect(part).toMatchObject({ tool: 'AskUserQuestion', questions: [QUESTION] });
+    expect(h.out.find((line) => line.t === 'ask')).toMatchObject({ id: part?.id, of: ['m1'] });
+    h.session.answer(part?.id ?? '', true, { 'Tea or coffee?': 'Tea', 'Something else?': 'ignored' });
+    expect(await asked).toEqual({ behavior: 'allow', updatedInput: { questions: [QUESTION], answers: { 'Tea or coffee?': 'Tea' } } });
+    s.send(toolResult('tool_q', 'The user answered: "Tea or coffee?"="Tea".'), text('Tea it is.'), result([s.uuid(0)]), state('idle'));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    expect(h.parts('m1').some((one) => one.type === 'tool')).toBe(false);
+    expect(h.parts('m1').findLast((one) => one.type === 'approval')).toMatchObject({ state: 'allowed', questions: [QUESTION], answers: { 'Tea or coffee?': 'Tea' } });
+    h.session.end();
+    await h.running;
+  });
+
+  test('skipped, answered without every answer, or stopped: the tool is denied with words the agent can act on, and the part says not answered', async () => {
+    const h = harness();
+    await h.ready();
+    for (const [allow, answers] of [[false, null], [true, null], [true, { 'Another question?': 'Tea' }]] as const) {
+      const asked = canUse(h)('AskUserQuestion', INPUT, { signal: new AbortController().signal });
+      await until(() => waitingIn(h, 'm1') !== undefined, 'the question');
+      const id = waitingIn(h, 'm1')?.id ?? '';
+      h.session.answer(id, allow, answers);
+      expect(await asked).toEqual({ behavior: 'deny', message: expect.stringContaining('did not answer this question') });
+      expect(h.parts('m1').findLast((one) => one.type === 'approval' && one.id === id)).toMatchObject({ state: 'denied' });
+      expect(h.parts('m1').findLast((one) => one.type === 'approval' && one.id === id)).not.toHaveProperty('answers');
+    }
+    const stopped = canUse(h)('AskUserQuestion', INPUT, { signal: new AbortController().signal });
+    await until(() => waitingIn(h, 'm1') !== undefined, 'the last question');
+    h.session.stop();
+    expect((await stopped).behavior).toBe('deny');
+    h.session.end();
+    await h.running;
+  });
+
+  test('a worker never asks one, and a question Metro cannot show is refused at once: no part, nothing waits', async () => {
+    const h = harness();
+    await h.ready();
+    const fromWorker = await canUse(h)('AskUserQuestion', INPUT, { signal: new AbortController().signal, agentID: 'w1' });
+    expect(fromWorker).toEqual({ behavior: 'deny', message: expect.stringContaining('Only the main thread') });
+    for (const questions of [undefined, [], [QUESTION, QUESTION], [{ ...QUESTION, options: [QUESTION.options[0]] }], Array.from({ length: 5 }, (_, n) => ({ ...QUESTION, question: `Q${String(n)}?` }))]) {
+      expect(await canUse(h)('AskUserQuestion', { questions }, { signal: new AbortController().signal })).toEqual({ behavior: 'deny', message: expect.stringContaining('could not show this question') });
+    }
+    expect(h.out.some((line) => line.t === 'ask')).toBe(false);
+    expect(h.parts('m1')).toEqual([]);
+    expect(h.posts()).toEqual([]);
+    h.session.end();
+    await h.running;
+  });
+
+  test('answers sent to an ordinary approval change nothing: the tool runs with its own input', async () => {
+    const h = harness();
+    await h.ready();
+    const asked = canUse(h)('Write', { file_path: '/a' }, { signal: new AbortController().signal });
+    await until(() => waitingIn(h, 'm1') !== undefined, 'the approval');
+    expect(waitingIn(h, 'm1')).not.toHaveProperty('questions');
+    h.session.answer(waitingIn(h, 'm1')?.id ?? '', true, { 'Tea or coffee?': 'Tea' });
+    expect(await asked).toEqual({ behavior: 'allow', updatedInput: { file_path: '/a' } });
+    expect(h.parts('m1').findLast((one) => one.type === 'approval')).not.toHaveProperty('answers');
+    h.session.end();
+    await h.running;
+  });
+});

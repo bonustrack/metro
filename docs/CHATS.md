@@ -313,6 +313,29 @@ guest who writes, below).
   it makes and a connector approval its `tool_call` causes are listed on `GET /api/approvals` but
   posted in no chat network and never told to the agent's own session (see
   `docs/rules/TOOL-POLICIES.md`).
+- **The agent asks a person a question with Claude Code's own `AskUserQuestion`** (Less, 2026-12-18:
+  "same experience than claude code extension"; main thread of a live chat only). It is an approval
+  part that also carries `questions` (1 to 4, each with a text, a short header, 2 to 4 options and
+  whether several count; `@metro-labs/core/chat-question`, one parser for the runner, the daemon,
+  the api and the page) and, once answered, `answers` (question text to answer). So the asker rule,
+  the 30 minute wait, Stop and the saved reply are the approvals', and an older page or api reads it
+  as a plain approval. **The runner** (`chat-asks.ts`) refuses at once, with words the agent can act
+  on, a question from a worker and one Metro cannot show (not 1 to 4 different questions, not 2 to 4
+  different options, a text over its limit), never shows the tool call itself, and answers the SDK
+  with the tool's own input plus `answers` (measured 2026-12-18 on SDK 0.3.287: `canUseTool` gets
+  the tool in `auto` and in `bypassPermissions`, and the model then reads `The user answered: …`).
+  Answers count only when every question asked has one; a skip, missing answers, a stop or 30 quiet
+  minutes deny the tool with `The person did not answer this question…`. A session nobody watches
+  (`live` false) keeps the tool off. **`/answer` takes `{approval, allow, answers?}`**: the daemon
+  checks only the shape (1 to 4 entries, a short text each, 400 otherwise) and the asker; the runner
+  keeps only the answers to the questions it asked. A guest never answers one (the approval rule),
+  and `CHAT_RULES` tells the agent to ask a guest in plain text. **On the page** the waiting
+  question is a card above the composer (`QuestionCard.tsx`, logic in `lib/chat-question.ts`):
+  options as radios or checkboxes with their descriptions, Something else for a typed answer, one
+  tab per question when there are several, Back, Next and Submit, and a cross that skips. One
+  question with one choice answers at the first click. Whoever may not answer sees it read only with
+  the sentence that says who can. In the feed it is each question with its answer under it, or
+  `Waiting for an answer.`, `Not answered.`, `No answer was given.`.
 - **An approval a chat asks for is the asker's only** (Less, 2026-12-04; connector and channel
   alike): it is listed, answered and notified only for the person whose message the call works for,
   never for other members or admins (404 `no such approval`, as for an unknown id). `metro chat`
@@ -350,7 +373,8 @@ guest who writes, below).
 - `POST /api/chat/turns/<message>/events {ticket, after}` waits up to 25 s for something new and
   answers the events after `after`, or a snapshot of the parts when `after` is older than what is
   kept, or at once with a snapshot when `after` is past the newest event (the page's first read uses
-  that, see Reply now, post later). `/stop` and `/answer {approval, allow}` write to the process.
+  that, see Reply now, post later). `/stop` and `/answer {approval, allow, answers?}` write to the
+  process.
 - The reply that is saved is fitted to 400,000 UTF-8 bytes (tool output shrinks first), under the
   seal limit and the agent route's body limit. The daemon never logs a reply or the process's
   stderr, only its own `metro chat:` lines.

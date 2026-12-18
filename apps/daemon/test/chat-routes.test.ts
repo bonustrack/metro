@@ -166,6 +166,18 @@ describe('the chat routes', () => {
     expect(only(made.children).sent.slice(-2)).toEqual([{ t: 'answer', id: 'abcde', allow: false }, { t: 'stop-workers' }]);
   });
 
+  test("a question's answers go to the session with the answer, and answers that are not a short text per question are refused before anything is sent", async () => {
+    const view = ticketOf({ act: 'view', message: null, digest: null });
+    const answers = { 'Tea or coffee?': 'Tea', 'Which toppings?': 'Milk, a spoon of jam' };
+    expect(await (await post('/api/chat/live/answer', { ticket: view, approval: 'abcde', allow: true, answers })).json()).toEqual({ answered: true });
+    expect(only(made.children).sent.at(-1)).toEqual({ t: 'answer', id: 'abcde', allow: true, answers });
+    const sent = only(made.children).sent.length;
+    for (const bad of ['Tea', [], {}, { q: '' }, { q: 7 }, { q: 'x'.repeat(2_001) }, { a: '1', b: '2', c: '3', d: '4', e: '5' }, null]) {
+      expect((await post('/api/chat/live/answer', { ticket: view, approval: 'abcde', allow: true, answers: bad })).status).toBe(400);
+    }
+    expect(only(made.children).sent).toHaveLength(sent);
+  });
+
   test('an admin of the organization reaches metro chat marked as one, and a member is not marked', async () => {
     const admin = ticketOf({ chat: 'chat0000005', message: 'msg00000005', admin: true });
     expect((await post('/api/chat/turns', { ticket: admin, text: 'Hello' })).status).toBe(200);

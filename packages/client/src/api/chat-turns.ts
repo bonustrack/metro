@@ -1,4 +1,5 @@
 import { chatPartOf, replyStateOf, turnEventOf, underOf, type ChatEffort, type ChatModel, type ChatPart, type ReplyState, type TurnEvent } from '@metro-labs/core/chat';
+import type { ChatDecision } from '@metro-labs/core/chat-question';
 import { baseFromSegment } from '../auth/daemon.js';
 import { filled, isRecord } from '../read.js';
 import { call, JSON_HEADERS } from './client.js';
@@ -67,8 +68,8 @@ export async function stopTurn(host: string, turn: string, ticket: string): Prom
   await post(host, `/${turn}/stop`, { ticket });
 }
 
-export async function answerTurn(host: string, turn: string, ticket: string, approval: string, allow: boolean): Promise<void> {
-  await post(host, `/${turn}/answer`, { ticket, approval, allow });
+export async function answerTurn(host: string, turn: string, ticket: string, approval: string, decision: ChatDecision): Promise<void> {
+  await post(host, `/${turn}/answer`, { ticket, approval, ...decision });
 }
 
 export interface LiveWorker {
@@ -131,6 +132,6 @@ export async function stopLiveWorkers(host: string, ticket: string, worker: stri
   return isRecord(body) && body.stopping === true;
 }
 
-export async function answerLive(host: string, ticket: string, approval: string, allow: boolean): Promise<void> {
-  await livePost(host, '/answer', { ticket, approval, allow });
+export async function answerLive(host: string, ticket: string, approval: string, decision: ChatDecision): Promise<void> {
+  await livePost(host, '/answer', { ticket, approval, ...decision });
 }

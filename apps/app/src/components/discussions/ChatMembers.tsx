@@ -6,6 +6,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { personName, type Chat, type ChatAccess, type ChatPerson } from '@metro-labs/client/api/chats';
 import { AgentAvatar } from '../AgentAvatar.js';
+import { AgentMark } from './AgentClosed.js';
 import type { MenuSide } from '../Dropdown.js';
 import { Icon, type IconName } from '../Icon.js';
 import { hideRailTip, topTip } from '../shell/RailTip.js';
@@ -67,7 +68,7 @@ export function ChatMembers({ chat, people, agent, corner }: { chat: Chat; peopl
       <Column gap={10}>
         <SideSection id="members" icon="users" label="Members" count={members.length + 2 + guests.length} action={chat.manage ? pen : undefined} corner={corner}>
           <Column>
-            <Member face={face(agent.seed, agent.avatar)} name={agent.name} />
+            <Member face={<AgentMark>{face(agent.seed, agent.avatar)}</AgentMark>} name={agent.name} />
             <Member face={face(chat.createdBy, personOf(chat.createdBy)?.picture)} name={personName(personOf(chat.createdBy))} marks={[OWNER]} />
             {members.map((id) => <Member key={id} face={face(id, personOf(id)?.picture)} name={personName(personOf(id))} marks={[reads(chat.readers.includes(id) ? 'read' : 'write')]} />)}
             {guests.map((email) => {
