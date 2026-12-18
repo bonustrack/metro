@@ -743,12 +743,28 @@ describe('MCP tool search', () => {
     expect(anthropic.seen[1]?.headers['anthropic-beta']).toBe(FLAT_BETAS);
   });
 
-  test('before any search every route sees ToolSearch and the always-loaded tools only', async () => {
+  test('before any search every route sees ToolSearch and the always-loaded tools only, and nothing is added to the prompt', async () => {
+    const asSent = (body: string): { tools: { name: string }[]; system?: unknown; instructions?: unknown } => JSON.parse(body) as { tools: { name: string }[] };
+    const firstOnly = (body: string): void => {
+      expect(names(asSent(body).tools)).toEqual(['ToolSearch', 'mcp__probe__pinned']);
+      expect(body).not.toContain('defer_loading');
+      expect(body).not.toContain('DeferredToolPlaceholder');
+    };
     await post('/gateway/v1/messages', firstTurn('claude-sonnet-5'), { authorization: 'Bearer sk-ant-oat-login', 'anthropic-beta': TOOL_SEARCH_BETAS });
-    expect(names((JSON.parse(anthropic.seen[0]?.body ?? '{}') as { tools: { name: string }[] }).tools)).toEqual(['ToolSearch', 'mcp__probe__pinned']);
-    use(cfg, 'openrouter');
-    await post('/gateway/v1/messages', firstTurn('claude-sonnet-5'), { 'anthropic-beta': TOOL_SEARCH_BETAS });
-    expect(names((JSON.parse(openrouter.seen[0]?.body ?? '{}') as { tools: { name: string }[] }).tools)).toEqual(['ToolSearch', 'mcp__probe__pinned']);
+    firstOnly(anthropic.seen[0]?.body ?? '{}');
+    for (const provider of ['openrouter', 'bedrock'] as const) {
+      use(cfg, provider);
+      await post('/gateway/v1/messages', firstTurn(provider === 'bedrock' ? 'bedrock:eu.anthropic.claude-sonnet-5-5' : 'claude-sonnet-5'), { 'anthropic-beta': TOOL_SEARCH_BETAS });
+    }
+    for (const body of [openrouter.seen[0]?.body ?? '{}', bedrock.seen[0]?.body ?? '{}']) {
+      firstOnly(body);
+      expect(asSent(body).system).toEqual([{ type: 'text', text: 'attribution' }]);
+    }
+    use(cfg, 'codex');
+    await post('/gateway/v1/messages', firstTurn('codex:gpt-5.4'), { 'anthropic-beta': TOOL_SEARCH_BETAS });
+    const codex = codexBackend.seen[0]?.body ?? '{}';
+    firstOnly(codex);
+    expect(asSent(codex).instructions).toBe('attribution');
   });
 
   test('a request with nothing deferred reaches Anthropic byte for byte', async () => {
