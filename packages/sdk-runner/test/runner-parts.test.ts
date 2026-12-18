@@ -216,7 +216,7 @@ describe('organization skills come from the metro server, never from disk', () =
 
   test('neither the runner nor a chat adds the organization skill folder, and the runner hooks the skill tool to tell main from worker', () => {
     const runner = runnerOptions(cfg, tools, allow, null, {});
-    const chat = chatOptions(cfg, null, allow, {});
+    const chat = chatOptions(cfg, tools.config, null, allow, {});
     for (const options of [runner, chat]) expect(options.additionalDirectories ?? []).not.toContain(join(cfg.claudeDir, 'metro-skills'));
     expect(runner.additionalDirectories).toBeUndefined();
     expect(runner.hooks?.PreToolUse?.[0]).toEqual(threads);
@@ -238,7 +238,7 @@ describe("Claude Code's own skills are off in the runner and in chats", () => {
 
   test('no Skill tool, no skill folder loaded, no bundled skill, whatever the environment says', () => {
     const runner = runnerOptions(cfg, tools, allow, null, { CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '0' });
-    const chat = chatOptions(cfg, null, allow, { CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '0' });
+    const chat = chatOptions(cfg, tools.config, null, allow, { CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: '0' });
     for (const options of [runner, chat]) {
       expect(options.disallowedTools).toContain('Skill');
       expect(options.managedSettings).toEqual({ strictPluginOnlyCustomization: ['skills'] });
@@ -250,7 +250,7 @@ describe("Claude Code's own skills are off in the runner and in chats", () => {
 
   test('no Workflow, ScheduleWakeup or ReportFindings: 29,400 characters of tool text no agent ever called, sent with every main and chat call', () => {
     const runner = runnerOptions(cfg, tools, allow, null, {});
-    const chat = chatOptions(cfg, null, allow, {});
+    const chat = chatOptions(cfg, tools.config, null, allow, {});
     for (const options of [runner, chat]) expect(options.disallowedTools).toEqual(expect.arrayContaining(['Workflow', 'ScheduleWakeup', 'ReportFindings']));
     expect(runner.disallowedTools).toEqual(['Skill', 'Workflow', 'ScheduleWakeup', 'ReportFindings']);
   });

@@ -1,16 +1,16 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CanUseTool, HookCallback, HookJSONOutput, McpSdkServerConfigWithInstance, Options } from '@anthropic-ai/claude-agent-sdk';
-import { CHAT_MCP_HEADER } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { RunnerConfig } from './config.js';
-import { DESCRIPTION_LIMIT, unpinnedEnv } from './runner.js';
+import { DESCRIPTION_LIMIT, NO_STARTUP_WAIT, unpinnedEnv } from './runner.js';
 import { projectFolder } from './session-store.js';
 import { CHAT_SERVER, MEMORY_ROUTINE_TOOL, RENAME_TOOL, SHARE_TOOL, TAGS_TOOL } from './share-file.js';
 import { appended, AUTO_MEMORY_OFF } from './memory.js';
 import { METRO_TOOLS, STARTERS, type ChatAskers } from './chat-askers.js';
 import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF, UNUSED_TOOLS_OFF } from './skills-off.js';
 import { needHook } from './stage.js';
+import { METRO_SERVER } from './tool-proxy.js';
 
 const CHAT_RULES = `You are in a chat on metro.box, Metro's web app, with people of your organization: its own session, separate from your chat networks.
 - Answer here in Markdown; people see your text and tool calls as you work. Use your tools here. For long, parallel or deep work start workers (the Agent tool): here they run in the background, so say at once what you started and end your turn, never wait for them. A finished worker's result reaches you here, and what you write then is posted in this chat as a new message. A worker started inside a worker runs in its foreground.
@@ -29,9 +29,7 @@ const CHAT_RULES = `You are in a chat on metro.box, Metro's web app, with people
 
 const BLOCKING_TOOLS = ['AskUserQuestion', 'ExitPlanMode', 'EnterPlanMode'];
 
-const METRO_WAIT_MS = '2000';
-
-export const chatEnv = (env: NodeJS.ProcessEnv): Record<string, string | undefined> => ({ CLAUDE_CODE_MCP_STARTUP_WAIT_MS: METRO_WAIT_MS, ...DESCRIPTION_LIMIT, ...unpinnedEnv(env), ...BUNDLED_SKILLS_OFF, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', METRO_SESSION: 'chat' });
+export const chatEnv = (env: NodeJS.ProcessEnv): Record<string, string | undefined> => ({ ...NO_STARTUP_WAIT, ...DESCRIPTION_LIMIT, ...unpinnedEnv(env), ...BUNDLED_SKILLS_OFF, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', METRO_SESSION: 'chat' });
 
 const WORKER_TOOLS = ['Agent', 'Task'];
 
@@ -53,12 +51,11 @@ function workerOptions(cfg: RunnerConfig, live: boolean, askers: ChatAskers | nu
   };
 }
 
-function chatServers(cfg: RunnerConfig, chat: McpSdkServerConfigWithInstance | null): Pick<Options, 'mcpServers' | 'allowedTools'> {
-  const metro = { type: 'http' as const, url: cfg.mcpUrl, headers: { authorization: `Bearer ${cfg.key}`, [CHAT_MCP_HEADER]: '1' } };
-  return chat === null ? { mcpServers: { metro } } : { mcpServers: { metro, [CHAT_SERVER]: chat }, allowedTools: [SHARE_TOOL, RENAME_TOOL, TAGS_TOOL, MEMORY_ROUTINE_TOOL] };
+function chatServers(metro: McpSdkServerConfigWithInstance, chat: McpSdkServerConfigWithInstance | null): Pick<Options, 'mcpServers' | 'allowedTools'> {
+  return chat === null ? { mcpServers: { [METRO_SERVER]: metro } } : { mcpServers: { [METRO_SERVER]: metro, [CHAT_SERVER]: chat }, allowedTools: [SHARE_TOOL, RENAME_TOOL, TAGS_TOOL, MEMORY_ROUTINE_TOOL] };
 }
 
-export function chatOptions(cfg: RunnerConfig, resume: string | null, canUseTool: CanUseTool, env = process.env, chat: McpSdkServerConfigWithInstance | null = null, live = false, askers: ChatAskers | null = null, memory: string | null = null): Options {
+export function chatOptions(cfg: RunnerConfig, metro: McpSdkServerConfigWithInstance, resume: string | null, canUseTool: CanUseTool, env = process.env, chat: McpSdkServerConfigWithInstance | null = null, live = false, askers: ChatAskers | null = null, memory: string | null = null): Options {
   return {
     ...(cfg.model === null ? {} : { model: cfg.model }),
     cwd: cfg.cwd,
@@ -66,7 +63,7 @@ export function chatOptions(cfg: RunnerConfig, resume: string | null, canUseTool
     ...(cfg.claude === null ? {} : { pathToClaudeCodeExecutable: cfg.claude }),
     settingSources: ['user', 'project', 'local'],
     systemPrompt: { type: 'preset', preset: 'claude_code', append: appended([cfg.prompt, memory, CHAT_RULES]) },
-    ...chatServers(cfg, chat),
+    ...chatServers(metro, chat),
     disallowedTools: [...BLOCKING_TOOLS, ...SKILL_TOOL_OFF, ...UNUSED_TOOLS_OFF],
     ...NATIVE_SKILLS_OFF,
     permissionMode: cfg.permissionMode,

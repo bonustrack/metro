@@ -12,6 +12,7 @@ import type { SessionLine } from './chat-lines.js';
 import { CallMeter, covers, NO_ANSWER, outcomeOf, Reply, writtenIn, type Outcome } from './chat-reply.js';
 import { turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
 import { personLoader, skillLoader, type SkillLoader } from './chat-skill-load.js';
+import { chatMetro, type ChatMetro, type OpenMetro } from './chat-metro.js';
 import { chatOptions, kept } from './chat-turn.js';
 import { SessionTimers, type SessionTiming } from './chat-timers.js';
 import { WorkBook, type WorkerEnd } from './chat-work.js';
@@ -21,7 +22,6 @@ import { sessionMemory } from './memory.js';
 import { allowedOnly, type OpenSession } from './runner.js';
 import { startedCommand } from './session-watch.js';
 import { chatServer, type SharedFile } from './share-file.js';
-
 
 const NUDGE = "Metro: your last turn ended without an answer to the person's chat message above. Answer them now, here.";
 const ENDED_EARLY = 'The agent stopped before it finished this reply.';
@@ -65,9 +65,10 @@ export class ChatSession {
   private ending = false;
   private shownWorkers = '[]';
   private headers: ChatHeaders | null = null;
+  private metro: ChatMetro | null = null;
   private load: SkillLoader = () => Promise.resolve(null);
 
-  constructor(private readonly out: (line: SessionLine) => void, private readonly open: OpenSession = query, timing?: Partial<SessionTiming>, private readonly loader?: SkillLoader, private readonly memory: (cfg: RunnerConfig) => Promise<string> = sessionMemory, private readonly stage: (cfg: RunnerConfig, resume: string | null) => Promise<Staged> = stageChat) {
+  constructor(private readonly out: (line: SessionLine) => void, private readonly open: OpenSession = query, timing?: Partial<SessionTiming>, private readonly loader?: SkillLoader, private readonly memory: (cfg: RunnerConfig) => Promise<string> = sessionMemory, private readonly stage: (cfg: RunnerConfig, resume: string | null) => Promise<Staged> = stageChat, private readonly openMetro: OpenMetro = chatMetro) {
     this.book = new WorkBook(() => { this.workersChanged(); });
     this.askers = new ChatAskers(() => (this.claimed ?? this.asking)?.owners ?? [], (line) => { this.out(line); });
     this.tags = new TagAsks((line) => { this.out(line); });
@@ -80,7 +81,8 @@ export class ChatSession {
     this.asking = first;
     this.headers = new ChatHeaders(process.env.ANTHROPIC_CUSTOM_HEADERS, request);
     this.load = this.loader ?? skillLoader(cfg.mcpUrl, cfg.key);
-    const [memory, staged] = await Promise.all([this.memory(cfg), this.stage(cfg, request.resume)]);
+    const [memory, staged, metro] = await Promise.all([this.memory(cfg), this.stage(cfg, request.resume), this.openMetro(cfg)]);
+    this.metro = metro;
     if (this.closed || first.stopping) {
       this.shutdown(ENDED_EARLY);
       return;
@@ -91,7 +93,7 @@ export class ChatSession {
       this.shutdown(NO_SESSION);
       return;
     }
-    const options = chatOptions(cfg, resume, this.canUseTool, this.headers.env(process.env), chatServer(this.share, homedir(), (title) => { this.out({ t: 'title', title }); }, undefined, this.tags.when(live)), live, live ? this.askers : null, memory);
+    const options = chatOptions(cfg, metro.tools.config, resume, this.canUseTool, this.headers.env(process.env), chatServer(this.share, homedir(), (title) => { this.out({ t: 'title', title }); }, undefined, this.tags.when(live)), live, live ? this.askers : null, memory);
     const session = this.open({ prompt: this.input, options });
     this.session = session;
     session.applyFlagSettings(allowedOnly(cfg.model)).catch((err: unknown) => {
@@ -381,6 +383,7 @@ export class ChatSession {
   }
 
   private shutdown(failure: string): void {
+    this.metro?.close();
     if (this.closed) return;
     this.closed = true;
     this.timers.clear();

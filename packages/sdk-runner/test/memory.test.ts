@@ -47,7 +47,7 @@ describe("Claude Code's own auto memory is always off, and no memory folder is g
   });
 
   test('a chat on metro.box gets the same section', () => {
-    const options = chatOptions(runnerConfig(base, '/'), null, allow, {}, null, false, null, SECTION);
+    const options = chatOptions(runnerConfig(base, '/'), tools.config, null, allow, {}, null, false, null, SECTION);
     expect(options.env).toMatchObject({ CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', METRO_SESSION: 'chat' });
     expect(options.additionalDirectories).toBeUndefined();
     expect((options.systemPrompt as { append: string }).append.startsWith(`Be Emma.\n\n${SECTION}\n\n`)).toBe(true);

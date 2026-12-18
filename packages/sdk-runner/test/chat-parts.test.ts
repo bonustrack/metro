@@ -83,10 +83,11 @@ describe('the chat turn reads the SDK stream into parts', () => {
     expect(events.filter((e): e is Extract<TurnEvent, { t: 'part' }> => e.t === 'part').every((e) => chatPartOf(e.part) !== null)).toBe(true);
   });
 
-  test('the chat session reaches metro as a chat client, held to the Gateway page model', () => {
+  test("the chat session gets Metro's tools from the in-process metro server, held to the Gateway page model", () => {
     const cfg = runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', METRO_RUNNER_MODEL: 'claude-sonnet-5-5', HOME: '/home/agent' }, '/');
-    const options = chatOptions(cfg, null, () => Promise.resolve({ behavior: 'deny', message: 'no' }), {});
-    expect(options.mcpServers).toEqual({ metro: { type: 'http', url: 'http://127.0.0.1:8420/mcp', headers: { authorization: 'Bearer mk_x', 'x-metro-chat': '1' } } });
+    const metro = { type: 'sdk', name: 'metro', instance: null as never } as const;
+    const options = chatOptions(cfg, metro, null, () => Promise.resolve({ behavior: 'deny', message: 'no' }), {});
+    expect(options.mcpServers).toEqual({ metro });
     expect(options.model).toBe('claude-sonnet-5-5');
     expect(options.env).toMatchObject({ METRO_SESSION: 'chat' });
   });
@@ -98,8 +99,8 @@ describe('the chat turn reads the SDK stream into parts', () => {
     expect(env.CLAUDE_CODE_SUBAGENT_MODEL).toBeUndefined();
   });
 
-  test("the chat's first call waits for metro's tools, which come over HTTP, instead of leaving without them", () => {
-    expect(chatEnv({}).CLAUDE_CODE_MCP_STARTUP_WAIT_MS).toBe('2000');
+  test("the chat's first call waits for no server, since Metro's tools are in process, unless the box chose a wait", () => {
+    expect(chatEnv({}).CLAUDE_CODE_MCP_STARTUP_WAIT_MS).toBe('0');
     expect(chatEnv({ CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '500' }).CLAUDE_CODE_MCP_STARTUP_WAIT_MS).toBe('500');
   });
 
@@ -129,7 +130,7 @@ describe('subagents and effort in a web chat', () => {
     for (const other of ['TaskCreate', 'TaskUpdate', 'TaskList', 'TaskOutput', 'mcp__x__Agent', 'Bash']) expect(await inForeground(pre({ subject: 's' }, other), 't', { signal })).toEqual({});
     expect(await inForeground(pre('not an object'), 't', { signal })).toEqual({});
     expect(await inForeground({ hook_event_name: 'PostToolUse' } as never, 't', { signal })).toEqual({});
-    const hooks = chatOptions(runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/'), null, () => Promise.resolve({ behavior: 'deny', message: 'no' })).hooks?.PreToolUse ?? [];
+    const hooks = chatOptions(runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/'), { type: 'sdk', name: 'metro', instance: null as never }, null, () => Promise.resolve({ behavior: 'deny', message: 'no' })).hooks?.PreToolUse ?? [];
     expect(hooks.map((h) => [h.matcher, h.hooks.includes(inForeground)])).toEqual([['Agent|Task', true], ['SendMessage|Read', false]]);
   });
 

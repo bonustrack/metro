@@ -16,6 +16,7 @@ export interface MemoryCall {
   path: string;
   thread: unknown;
   writer: unknown;
+  chat: unknown;
   text: string;
 }
 
@@ -95,7 +96,7 @@ function toolCall(up: MemoryUpstream, now: () => number, params: Record<string, 
   const meta = (params._meta ?? {}) as Record<string, unknown>;
   if (params.name === 'skill') return args.name === 'memory' ? text(`Skill memory, one of Metro's own skills, from metro.box.\n\n${MEMORY_SKILL.body}`) : text('This agent has no skill of that name.', true);
   if (params.name !== 'memory') return text('No connector is set up for this agent.', true);
-  const call: MemoryCall = { t: now(), command: String(args.command), path: String(args.path ?? args.old_path ?? ''), thread: meta['box.metro/thread'], writer: meta['box.metro/writer'], text: JSON.stringify(args).slice(0, 300) };
+  const call: MemoryCall = { t: now(), command: String(args.command), path: String(args.path ?? args.old_path ?? ''), thread: meta['box.metro/thread'], writer: meta['box.metro/writer'], chat: meta['box.metro/chat'], text: JSON.stringify(args).slice(0, 300) };
   up.calls.push(call);
   try {
     return text(runMemory(up.notes, args));

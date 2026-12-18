@@ -4,8 +4,9 @@ const CONNECTOR_CALL = 'mcp__metro__tool_call';
 import type { ChatPart } from '@metro-labs/core/chat';
 import { singleReply, type SessionLine } from '../src/chat-lines.ts';
 import { ChatSession } from '../src/chat-session.ts';
+import type { ChatMetro } from '../src/chat-metro.ts';
 import type { SkillLoader } from '../src/chat-skill-load.ts';
-import { runnerConfig } from '../src/config.ts';
+import { runnerConfig, type RunnerConfig } from '../src/config.ts';
 import type { OpenSession } from '../src/runner.ts';
 
 const ids = { uuid: 'u', session_id: 's' };
@@ -92,6 +93,7 @@ class FakeSession {
 }
 
 const cfg = runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/');
+const METRO_CONFIG = { type: 'sdk', name: 'metro', instance: null as never } as const;
 const ask = (id: string, prompt = 'Move the tracker please') => ({ id, chat: null, messages: [{ prompt, from: { name: 'Less', email: 'less@example.com' }, files: [], missing: [], asides: [] }], resume: null, effort: null, model: null });
 
 async function until(check: () => boolean, what: string): Promise<void> {
@@ -120,7 +122,9 @@ function harness(timing: Record<string, number> = {}, first = 'Move the tracker 
     if (hook === undefined) throw new Error(`no hook for ${tool}`);
     return hook({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { prompt: 'p' }, tool_use_id: id, session_id: 's', transcript_path: '', cwd: '', ...(agent === undefined ? {} : { agent_id: agent }) } as never, id, { signal });
   };
-  const session = new ChatSession((line) => out.push(line), open, { quietMs: 20, noticeMs: 60, ...timing }, load, () => Promise.resolve('# Memory\nFrom Metro.'));
+  const metro = { closed: 0, cfg: null as RunnerConfig | null };
+  const link: ChatMetro = { tools: { config: METRO_CONFIG, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined }, close: () => { metro.closed += 1; } };
+  const session = new ChatSession((line) => out.push(line), open, { quietMs: 20, noticeMs: 60, ...timing }, load, () => Promise.resolve('# Memory\nFrom Metro.'), undefined, (given) => { metro.cfg = given; return Promise.resolve(link); });
   const running = session.run(cfg, ask('m1', first));
   const ready = async (): Promise<FakeSession> => {
     await until(() => fake !== null && fake.inputs.length > 0, 'the first message');
@@ -133,7 +137,7 @@ function harness(timing: Record<string, number> = {}, first = 'Move the tracker 
   const posts = (): string[] => out.flatMap((line) => (line.t === 'post' ? [line.r] : []));
   const idle = (): boolean => out.some((line) => line.t === 'idle');
   const asked = (id: string): string[] | undefined => out.flatMap((line) => (line.t === 'call' && line.id === id ? [line.of] : []))[0];
-  return { out, session, running, ready, done, said, parts, posts, idle, before, asked };
+  return { out, session, running, ready, done, said, parts, posts, idle, before, asked, metro, opened: () => opened };
 }
 
 describe('a chat session replies at once and posts what its workers bring later', () => {
@@ -575,5 +579,19 @@ describe('the model or effort picked for a message', () => {
       if (base === undefined) delete process.env.ANTHROPIC_CUSTOM_HEADERS;
       else process.env.ANTHROPIC_CUSTOM_HEADERS = base;
     }
+  });
+});
+
+describe("Metro's tools in a chat", () => {
+  test('come from an in-process server named metro, linked to the daemon before the session opens, and the link closes with the session', async () => {
+    const h = harness();
+    await h.ready();
+    expect(h.metro.cfg).toBe(cfg);
+    expect(h.opened()?.mcpServers?.metro).toBe(METRO_CONFIG);
+    expect(Object.keys(h.opened()?.mcpServers ?? {})).toEqual(['metro', 'chat']);
+    expect(h.metro.closed).toBe(0);
+    h.session.end();
+    await h.running;
+    expect(h.metro.closed).toBeGreaterThan(0);
   });
 });

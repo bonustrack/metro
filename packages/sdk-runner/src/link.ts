@@ -36,6 +36,13 @@ interface LinkEvents {
   lost(reason: string): void;
 }
 
+interface LinkClient {
+  name: string;
+  headers?: Record<string, string>;
+}
+
+const RUNNER: LinkClient = { name: 'metro-sdk-runner' };
+
 export interface Asker {
   ask(ask: PermissionAsk, signal: AbortSignal): Promise<Behavior>;
 }
@@ -48,8 +55,8 @@ export class MetroLink implements Asker {
     private readonly events: LinkEvents,
   ) {}
 
-  static async open(url: string, key: string, events: LinkEvents): Promise<MetroLink> {
-    const client = new Client({ name: 'metro-sdk-runner', version: '0.1.0' });
+  static async open(url: string, key: string, events: LinkEvents, as: LinkClient = RUNNER): Promise<MetroLink> {
+    const client = new Client({ name: as.name, version: '0.1.0' });
     const link = new MetroLink(client, events);
     client.fallbackNotificationHandler = (notification): Promise<void> => {
       link.notified(notification);
@@ -59,7 +66,7 @@ export class MetroLink implements Asker {
       link.failed(err);
     };
     const transport = new StreamableHTTPClientTransport(new URL(url), {
-      requestInit: { headers: { authorization: `Bearer ${key}` } },
+      requestInit: { headers: { authorization: `Bearer ${key}`, ...as.headers } },
       reconnectionOptions: RECONNECT,
     });
     await client.connect(transport);
