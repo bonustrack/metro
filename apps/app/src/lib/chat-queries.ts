@@ -3,7 +3,7 @@ import { forOrganization } from '@metro-labs/client/auth/org-route';
 import { HttpError } from '@metro-labs/client/api/client';
 import type { SkillSource } from '@metro-labs/client/api/chat-skills';
 import { fetchChatTagOptions, fetchChatView, saveChatTags, saveChatView } from '@metro-labs/client/api/chat-tags';
-import { fetchChat, fetchChats, markChatUnread, postChatMessage, type Chat, type ChatActivity, type ChatMessage, type ChatPage, type ChatPlace } from '@metro-labs/client/api/chats';
+import { changeChat, fetchChat, fetchChats, markChatUnread, postChatMessage, type Chat, type ChatActivity, type ChatChange, type ChatMessage, type ChatPage, type ChatPlace } from '@metro-labs/client/api/chats';
 import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import type { SentModel } from '@metro-labs/core/chat';
@@ -107,6 +107,11 @@ export async function refreshChat(client: QueryClient, id: string): Promise<void
 }
 
 export const refreshChats = (client: QueryClient): Promise<void> => client.invalidateQueries({ queryKey: chatsKey() });
+
+export async function saveChat(client: QueryClient, id: string, change: ChatChange): Promise<void> {
+  await putChat(client, await changeChat(id, change));
+  refreshChat(client, id).catch(logError('chat refresh'));
+}
 
 export async function refreshChatList(client: QueryClient): Promise<void> {
   await Promise.all([refreshChats(client), client.invalidateQueries({ queryKey: chatViewKey() })]);

@@ -61,14 +61,16 @@ export function keepEffort(chat: string, effort: EffortChoice): void {
   writeItem(`${KEY}${chat}`, effort);
 }
 
-export function useChatEffort(chat: string): [EffortChoice, (effort: EffortChoice) => void] {
-  const [kept, setKept] = useState(() => ({ chat, effort: effortOf(chat) }));
-  const pick = (effort: EffortChoice): void => {
-    keepEffort(chat, effort);
-    setKept({ chat, effort });
+export function useKeptChoice<T>(chat: string, read: (chat: string) => T, keep: (chat: string, value: T) => void): [T, (value: T) => void] {
+  const [kept, setKept] = useState(() => ({ chat, value: read(chat) }));
+  const pick = (value: T): void => {
+    keep(chat, value);
+    setKept({ chat, value });
   };
-  return [kept.chat === chat ? kept.effort : effortOf(chat), pick];
+  return [kept.chat === chat ? kept.value : read(chat), pick];
 }
+
+export const useChatEffort = (chat: string): [EffortChoice, (effort: EffortChoice) => void] => useKeptChoice(chat, effortOf, keepEffort);
 
 export const effortAllowed = (status: ServerStatus | undefined): boolean => !olderThan(status?.version ?? null, CHAT_EFFORT_SINCE);
 

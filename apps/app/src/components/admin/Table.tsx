@@ -9,7 +9,7 @@ import { Dropdown } from '../Dropdown.js';
 import { Icon } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
 import { side } from '../ui/edges.js';
-import { SkeletonBlock, SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
+import { Skeleton, SkeletonBlock, SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
 import { ICON_SIZE, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import type { SortState } from '../../lib/admin-table.js';
 import { hoverColor } from '../../lib/theme.js';
@@ -38,7 +38,7 @@ export function Table({ children }: { children: ReactNode }): ReactNode {
   return <View style={styles.table}>{children}</View>;
 }
 
-export function Cell({ flex, children }: { flex: number; children: ReactNode }): ReactNode {
+function Cell({ flex, children }: { flex: number; children: ReactNode }): ReactNode {
   return (
     <Column weight={flex} minWidth={0}>
       {children}
@@ -54,7 +54,7 @@ interface HeadProps<K extends string> {
   onSort: (column: K) => void;
 }
 
-export function HeadCell<K extends string>({ label, column, sort, flex, onSort }: HeadProps<K>): ReactNode {
+function HeadCell<K extends string>({ label, column, sort, flex, onSort }: HeadProps<K>): ReactNode {
   const palette = useKitPalette();
   const active = sort.key === column;
   return (
@@ -69,7 +69,7 @@ export function HeadCell<K extends string>({ label, column, sort, flex, onSort }
   );
 }
 
-export function HeadRow({ children }: { children: ReactNode }): ReactNode {
+function HeadRow({ children }: { children: ReactNode }): ReactNode {
   const palette = useKitPalette();
   return (
     <Row align="center" gap={16} padding={{ left: ROW_PAD, right: ROUND_BUTTON_SIZE + ROW_PAD, bottom: 10 }} border={{ bottom: side(palette.border) }}>
@@ -95,7 +95,7 @@ function RowFrame({ menu, children }: { menu?: ReactNode; children: ReactNode })
   );
 }
 
-export function TableRow({ href, label, menu, children }: TableRowProps): ReactNode {
+function TableRow({ href, label, menu, children }: TableRowProps): ReactNode {
   const palette = useKitPalette();
   const hover = { backgroundColor: hoverColor(palette) };
   return (
@@ -111,11 +111,74 @@ export function TableRow({ href, label, menu, children }: TableRowProps): ReactN
   );
 }
 
-export function TableRowSkeleton({ children }: { children: ReactNode }): ReactNode {
+function TableRowSkeleton({ children }: { children: ReactNode }): ReactNode {
   return (
     <RowFrame>
       <View style={styles.plain}>{children}</View>
     </RowFrame>
+  );
+}
+
+interface SortColumns<K extends string, C extends K> {
+  columns: C[];
+  labels: Record<C, string>;
+  flex: Record<C, number>;
+  sort: SortState<K>;
+  onSort: (key: K) => void;
+}
+
+interface RowLink {
+  key: string;
+  href: string | null;
+  label: string;
+  menu?: ReactNode;
+}
+
+function SortHead<K extends string, C extends K>({ columns, labels, flex, sort, onSort }: SortColumns<K, C>): ReactNode {
+  return (
+    <HeadRow>
+      {columns.map((key) => <HeadCell<K> key={key} label={labels[key]} column={key} sort={sort} flex={flex[key]} onSort={onSort} />)}
+    </HeadRow>
+  );
+}
+
+interface SortTableProps<K extends string, C extends K, R> {
+  head: SortColumns<K, C>;
+  rows: readonly R[];
+  link: (row: R) => RowLink;
+  cell: (key: C, row: R) => ReactNode;
+  empty?: ReactNode;
+}
+
+export function SortTable<K extends string, C extends K, R>({ head, rows, link, cell, empty }: SortTableProps<K, C, R>): ReactNode {
+  return (
+    <Table>
+      <SortHead {...head} />
+      {empty}
+      {rows.map((row) => {
+        const { key, href, label, menu } = link(row);
+        return (
+          <TableRow key={key} href={href} label={label} menu={menu}>
+            {head.columns.map((column) => <Cell key={column} flex={head.flex[column]}>{cell(column, row)}</Cell>)}
+          </TableRow>
+        );
+      })}
+    </Table>
+  );
+}
+
+export function SortTableSkeleton<K extends string, C extends K, P>({ head, rows, cell }: Omit<SortTableProps<K, C, P>, 'link' | 'empty'>): ReactNode {
+  return (
+    <Table>
+      <SortHead {...head} />
+      <Skeleton>
+        {rows.map((row, index) => (
+          <TableRowSkeleton key={index}>
+            {head.columns.map((column) => <Cell key={column} flex={head.flex[column]}>{cell(column, row)}</Cell>)}
+          </TableRowSkeleton>
+        ))}
+      </Skeleton>
+    </Table>
   );
 }
 

@@ -2,11 +2,11 @@ import { type ReactNode } from 'react';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { DotWord, DotWordSkeleton, type DotColor } from '../admin/Marks.js';
-import { Cell, HeadCell, HeadRow, IdentityFrame, NoMatch, Table, TableRow, TableRowSkeleton, TwoLines, TwoLinesSkeleton } from '../admin/Table.js';
+import { IdentityFrame, NoMatch, SortTable, SortTableSkeleton, Table, TwoLines, TwoLinesSkeleton } from '../admin/Table.js';
 import { Rows } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
-import { Skeleton, SkeletonBlock } from '../ui/Skeleton.js';
+import { SkeletonBlock } from '../ui/Skeleton.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 import type { SortState } from '../../lib/admin-table.js';
 import { STATUS_WORD, cardLine, lastRunWords, nextRunWords, type OrgRoutine, type RoutineColumn, type RoutineSortKey, type RoutineStatus } from '../../lib/org-routines.js';
@@ -64,51 +64,13 @@ function cellSkeleton(key: RoutineColumn, row: PendingRoutine): ReactNode {
   return <TwoLinesSkeleton top={key === 'last' ? row.last : row.next} />;
 }
 
-function RoutineHead({ sort, onSort }: RoutineSortProps): ReactNode {
-  return (
-    <HeadRow>
-      {COLUMNS.map((key) => (
-        <HeadCell key={key} label={LABEL[key]} column={key} sort={sort} flex={FLEX[key]} onSort={onSort} />
-      ))}
-    </HeadRow>
-  );
-}
-
 export function RoutineTable({ rows, now, sort, onSort }: RoutineSortProps & { rows: OrgRoutine[]; now: number }): ReactNode {
-  return (
-    <Table>
-      <RoutineHead sort={sort} onSort={onSort} />
-      {rows.length === 0 ? <NoMatch text={NO_MATCH} /> : null}
-      {rows.map((row) => (
-        <TableRow key={row.key} href={row.href} label={`Open ${row.title}`}>
-          {COLUMNS.map((key) => (
-            <Cell key={key} flex={FLEX[key]}>
-              {cellOf(key, row, now)}
-            </Cell>
-          ))}
-        </TableRow>
-      ))}
-    </Table>
-  );
+  return <SortTable head={{ columns: COLUMNS, labels: LABEL, flex: FLEX, sort, onSort }} rows={rows} empty={rows.length === 0 ? <NoMatch text={NO_MATCH} /> : null}
+    link={(row) => ({ key: row.key, href: row.href, label: `Open ${row.title}` })} cell={(key, row) => cellOf(key, row, now)} />;
 }
 
 export function RoutineTableSkeleton({ sort, onSort }: RoutineSortProps): ReactNode {
-  return (
-    <Table>
-      <RoutineHead sort={sort} onSort={onSort} />
-      <Skeleton>
-        {PENDING_ROWS.map((row, index) => (
-          <TableRowSkeleton key={index}>
-            {COLUMNS.map((key) => (
-              <Cell key={key} flex={FLEX[key]}>
-                {cellSkeleton(key, row)}
-              </Cell>
-            ))}
-          </TableRowSkeleton>
-        ))}
-      </Skeleton>
-    </Table>
-  );
+  return <SortTableSkeleton head={{ columns: COLUMNS, labels: LABEL, flex: FLEX, sort, onSort }} rows={PENDING_ROWS} cell={cellSkeleton} />;
 }
 
 export function RoutineCards({ rows, now }: { rows: OrgRoutine[]; now: number }): ReactNode {

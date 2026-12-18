@@ -1,12 +1,12 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { changeChat, deleteChat, pinChat, type Chat } from '@metro-labs/client/api/chats';
+import { deleteChat, pinChat, type Chat } from '@metro-labs/client/api/chats';
 import { ConfirmDialog, useConfirm } from '../DeleteMenu.js';
 import { type MenuItem } from '../Dropdown.js';
 import { KebabMenu } from '../KebabMenu.js';
 import { ShareModal } from './ChatSharing.js';
 import { MarkUnreadContext } from './MessageMenu.js';
-import { dropChat, leaveUnread, markChat, putChat, refreshChat, refreshChats } from '../../lib/chat-queries.js';
+import { dropChat, leaveUnread, markChat, putChat, refreshChats, saveChat } from '../../lib/chat-queries.js';
 import { logError } from '../../lib/log.js';
 import { go } from '../../lib/nav.js';
 import { useStable } from '../../lib/use-stable.js';
@@ -19,10 +19,7 @@ interface ChatActions {
 export function useRenameChat(chat: Chat): ((title: string) => Promise<void>) | undefined {
   const client = useQueryClient();
   if (!chat.manage) return undefined;
-  return async (title: string): Promise<void> => {
-    await putChat(client, await changeChat(chat.id, { title }));
-    refreshChat(client, chat.id).catch(logError('chat refresh'));
-  };
+  return (title: string): Promise<void> => saveChat(client, chat.id, { title });
 }
 
 export function useChatActions(chat: Chat, current: boolean, onRename: () => void): ChatActions {

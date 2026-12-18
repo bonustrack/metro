@@ -1,6 +1,5 @@
 import { type ReactNode, useEffect, useMemo } from 'react';
 import { Column } from '@stage-labs/kit/react-native/column';
-import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { SharedChat } from '@metro-labs/client/api/chats';
@@ -11,11 +10,11 @@ import { routeHash } from '@metro-labs/client/route';
 import { BootLoading } from '../BootLoading.js';
 import { side } from '../ui/edges.js';
 import { ErrorState } from '../ui/ErrorState.js';
-import { CHAT_BAR_PAD, PHONE_PAD } from '../ui/sizes.js';
+import { PHONE_PAD } from '../ui/sizes.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { ChatFeed } from './ChatFeed.js';
 import { threadRows, type AgentFace } from './ChatMessages.js';
-import { BELOW_BAR, FILL, GUTTER, TOP_BAR, titleOf } from './ChatTop.js';
+import { BELOW_BAR, FILL, GUTTER, TopFrame, titleOf } from './ChatTop.js';
 import { ChatBoxContext } from './ServerApproval.js';
 import { SharedConversation } from './SharedConversation.js';
 import type { FeedPlace } from '../../lib/chat-place.js';
@@ -33,16 +32,8 @@ const sameKey = (id: string): string => id;
 const faceOf = (page: SharedChat): AgentFace => ({ name: page.sharedAgent.name ?? 'Agent', seed: page.sharedAgent.id, avatar: page.sharedAgent.avatar });
 
 function Top({ page }: { page: SharedChat }): ReactNode {
-  const palette = useKitPalette();
-  return (
-    <Column background={palette.bg} border={{ bottom: side(palette.border) }} style={TOP_BAR}>
-      <Row align="center" gap={10} padding={{ x: GUTTER, y: CHAT_BAR_PAD }}>
-        <Text size="xl" numberOfLines={1} style={SHRINK}>{titleOf(page.chat)}</Text>
-        <Column weight={1} />
-        {page.organization === null ? null : <Text size="sm" color="secondary" numberOfLines={1} style={SHRINK}>{`Shared by ${page.organization}`}</Text>}
-      </Row>
-    </Column>
-  );
+  const shared = page.organization === null ? null : <Text size="sm" color="secondary" numberOfLines={1} style={SHRINK}>{`Shared by ${page.organization}`}</Text>;
+  return <TopFrame title={<Text size="xl" numberOfLines={1} style={SHRINK}>{titleOf(page.chat)}</Text>} action={shared} />;
 }
 
 function Opened({ page }: { page: SharedChat }): ReactNode {

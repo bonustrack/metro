@@ -9,12 +9,12 @@ import { ErrorState } from '../ui/ErrorState.js';
 import { Rows } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
-import { Skeleton, SkeletonBlock } from '../ui/Skeleton.js';
+import { SkeletonBlock } from '../ui/Skeleton.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 import { AdminHeader } from './AdminHeader.js';
 import { DotWord, DotWordSkeleton, USER_DOT, UserMark } from './Marks.js';
 import { Stats } from './Stats.js';
-import { Cell, Controls, FilterMenu, HeadCell, HeadRow, IdentityFrame, NoMatch, SearchBox, Table, TableRow, TableRowSkeleton, TwoLines, TwoLinesSkeleton, type FilterOption } from './Table.js';
+import { Controls, FilterMenu, IdentityFrame, NoMatch, SearchBox, SortTable, SortTableSkeleton, TwoLines, TwoLinesSkeleton, type FilterOption } from './Table.js';
 import { BlockDialog, UserMenu, useUserActions, type UserActions } from './UserActions.js';
 import { NO_USER_FILTERS, USER_SORT_START, USER_STATE_WORD, filterUsers, userCounts, userName, userSortValue, userState, userTie, type UserFilters, type UserSortKey, type UserState } from '../../lib/admin-people.js';
 import { useAdminUsers } from '../../lib/admin-queries.js';
@@ -94,40 +94,13 @@ interface ListProps extends SortProps {
   actions: UserActions;
 }
 
-function UserHead({ sort, onSort }: SortProps): ReactNode {
-  return (
-    <HeadRow>
-      {COLUMNS.map((key) => <HeadCell key={key} label={LABEL[key]} column={key} sort={sort} flex={FLEX[key]} onSort={onSort} />)}
-    </HeadRow>
-  );
-}
-
 function UserTable({ users, sort, onSort, now, actions }: ListProps): ReactNode {
-  return (
-    <Table>
-      <UserHead sort={sort} onSort={onSort} />
-      {users.map((user) => (
-        <TableRow key={user.id} href={userHref(user)} label={`Open ${userName(user)}`} menu={<UserMenu user={user} actions={actions} />}>
-          {COLUMNS.map((key) => <Cell key={key} flex={FLEX[key]}>{userCell(key, user, now)}</Cell>)}
-        </TableRow>
-      ))}
-    </Table>
-  );
+  return <SortTable head={{ columns: COLUMNS, labels: LABEL, flex: FLEX, sort, onSort }} rows={users} cell={(key, user) => userCell(key, user, now)}
+    link={(user) => ({ key: user.id, href: userHref(user), label: `Open ${userName(user)}`, menu: <UserMenu user={user} actions={actions} /> })} />;
 }
 
 function UserTableSkeleton({ sort, onSort }: SortProps): ReactNode {
-  return (
-    <Table>
-      <UserHead sort={sort} onSort={onSort} />
-      <Skeleton>
-        {PENDING_USERS.map((row, index) => (
-          <TableRowSkeleton key={index}>
-            {COLUMNS.map((key) => <Cell key={key} flex={FLEX[key]}>{userCellSkeleton(key, row)}</Cell>)}
-          </TableRowSkeleton>
-        ))}
-      </Skeleton>
-    </Table>
-  );
+  return <SortTableSkeleton head={{ columns: COLUMNS, labels: LABEL, flex: FLEX, sort, onSort }} rows={PENDING_USERS} cell={userCellSkeleton} />;
 }
 
 function UserCards({ users, now }: Pick<ListProps, 'users' | 'now'>): ReactNode {

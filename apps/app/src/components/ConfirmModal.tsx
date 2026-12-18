@@ -8,15 +8,16 @@ interface ConfirmModalProps {
   title: string;
   lines: string[];
   confirmLabel: string;
-  busy: boolean;
+  danger?: boolean;
+  busy?: boolean;
   blocked?: boolean;
-  error: string | null;
+  error?: string | null;
   children?: ReactNode;
   onClose: () => void;
   onConfirm: () => void;
 }
 
-export function ConfirmModal({ open, title, lines, confirmLabel, busy, blocked = false, error, children, onClose, onConfirm }: ConfirmModalProps): ReactNode {
+export function ConfirmModal({ open, title, lines, confirmLabel, danger = true, busy = false, blocked = false, error = null, children, onClose, onConfirm }: ConfirmModalProps): ReactNode {
   const confirm = (): void => {
     if (!blocked && !busy) onConfirm();
   };
@@ -27,7 +28,7 @@ export function ConfirmModal({ open, title, lines, confirmLabel, busy, blocked =
           <ModalText key={line}>{line}</ModalText>
         ))}
         {children}
-        <Actions error={error} cancel={{ onPress: onClose, disabled: busy }} main={{ label: confirmLabel, danger: true, busy, disabled: blocked, onPress: confirm }} />
+        <Actions error={error} cancel={{ onPress: onClose, disabled: busy }} main={{ label: confirmLabel, danger, busy, disabled: blocked, onPress: confirm }} />
       </Column>
     </Modal>
   );

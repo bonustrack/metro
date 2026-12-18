@@ -2,18 +2,18 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { changeChat, type Chat } from '@metro-labs/client/api/chats';
+import type { Chat } from '@metro-labs/client/api/chats';
 import { AgentAvatar } from '../AgentAvatar.js';
 import type { MenuSide } from '../Dropdown.js';
 import { Icon, type IconName } from '../Icon.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { PickerFrame, PickLoading, PickNote, PickRow, RowText } from './PickerParts.js';
-import { putChat, refreshChat } from '../../lib/chat-queries.js';
+import { saveChat } from '../../lib/chat-queries.js';
 import { draftChange, draftOf, shareMatches, toggledShare, type ShareDraft, type ShareMatch } from '../../lib/chat-share.js';
-import { logError } from '../../lib/log.js';
 import { useRolesQuery } from '../../lib/people-queries.js';
 import { queryError, useOrganizationQuery } from '../../lib/queries.js';
 import { NO_SHRINK } from '../../lib/style.js';
+import { useHeldDraft } from '../../lib/use-action.js';
 
 export interface ShareEdit {
   draft: ShareDraft;
@@ -25,40 +25,20 @@ export interface ShareEdit {
 
 export function useShareEdit(chat: Chat): ShareEdit {
   const client = useQueryClient();
-  const draft = useRef<ShareDraft | null>(null);
   const labels = useRef(new Map<string, string>());
-  const [held, setHeld] = useState<ShareDraft | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const save = (next: ShareDraft): void => {
+  const draft = useHeldDraft<ShareDraft>((next) => {
     const change = draftChange(chat, next);
-    if (change === null) {
-      setHeld(null);
-      return;
-    }
-    setError(null);
-    changeChat(chat.id, change)
-      .then(async (saved) => {
-        await putChat(client, saved);
-        refreshChat(client, chat.id).catch(logError('chat refresh'));
-      })
-      .catch((err: unknown) => { setError(queryError(err, 'The sharing was not saved.')); })
-      .then(() => { setHeld(draft.current); })
-      .catch(logError('chat sharing'));
-  };
+    return change === null ? null : saveChat(client, chat.id, change);
+  }, 'The sharing was not saved.', 'chat sharing');
   return {
-    draft: held ?? draftOf(chat),
+    draft: draft.held ?? draftOf(chat),
     label: (id) => labels.current.get(id),
-    error,
+    error: draft.error,
     toggle: (match) => {
       labels.current.set(match.id, match.label);
-      draft.current = toggledShare(held ?? draftOf(chat), match);
-      setHeld(draft.current);
+      draft.hold(toggledShare(draft.held ?? draftOf(chat), match));
     },
-    closed: () => {
-      const next = draft.current;
-      draft.current = null;
-      if (next !== null) save(next);
-    },
+    closed: draft.closed,
   };
 }
 

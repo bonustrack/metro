@@ -15,6 +15,7 @@ import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { CHAT_LINE, ICON_SIZE } from '../ui/sizes.js';
+import type { Answer } from './ChatParts.js';
 import { onlyAnswerer } from '../../lib/chat-askers.js';
 import type { Conversation } from '../../lib/chat-conversation.js';
 import { answerOf, answersAtOnce, answersOf, NO_PICK, pickLabel, pickOther, questionName, waitingQuestion, type AskedPart, type Picked } from '../../lib/chat-question.js';
@@ -41,7 +42,6 @@ const styles = StyleSheet.create({
   level: { marginTop: 0 },
 });
 
-type AnswerQuestion = (approval: string, allow: boolean, answers?: ChatAnswers) => Promise<void>;
 
 function Mark({ multi, on, level = false }: { multi: boolean; on: boolean; level?: boolean }): ReactNode {
   const palette = useKitPalette();
@@ -143,7 +143,7 @@ interface Asking {
   skip: () => void;
 }
 
-function useAsking(part: AskedPart, onAnswer: AnswerQuestion): Asking {
+function useAsking(part: AskedPart, onAnswer: Answer): Asking {
   const { questions } = part;
   const last = questions.length - 1;
   const [picks, setPicks] = useState<readonly Picked[]>(() => questions.map(() => NO_PICK));
@@ -220,7 +220,7 @@ function Foot({ questions, asking }: { questions: readonly ChatQuestion[]; askin
   );
 }
 
-export function QuestionCard({ part, only, onAnswer }: { part: AskedPart; only: string | null | undefined; onAnswer: AnswerQuestion }): ReactNode {
+export function QuestionCard({ part, only, onAnswer }: { part: AskedPart; only: string | null | undefined; onAnswer: Answer }): ReactNode {
   const palette = useKitPalette();
   const { height } = useWindowDimensions();
   const asking = useAsking(part, onAnswer);
@@ -255,8 +255,8 @@ interface QuestionDockProps {
   talk: Conversation;
   people: readonly ChatPerson[];
   guests: readonly string[];
-  onReply: AnswerQuestion;
-  onPost: AnswerQuestion;
+  onReply: Answer;
+  onPost: Answer;
 }
 
 export function QuestionDock({ talk, people, guests, onReply, onPost }: QuestionDockProps): ReactNode {

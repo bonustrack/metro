@@ -5,14 +5,14 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon } from '../Icon.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
-import { Skeleton, SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
+import { SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { AgentDialogs, canUpdate, useAgentActions } from './AgentActions.js';
-import { AGENT_FLEX, AgentCards, AgentHead, AgentTable, BarStack, PhoneTrailingFrame, useAgentColumns } from './AgentRows.js';
+import { AGENT_FLEX, AGENT_LABEL, AgentCards, AgentTable, BarStack, PhoneTrailingFrame, useAgentColumns } from './AgentRows.js';
 import { AdminHeader } from './AdminHeader.js';
 import { DotWordSkeleton } from './Marks.js';
 import { Stats, type Stat } from './Stats.js';
-import { Cell, Controls, FilterMenu, IdentityFrame, NoMatch, SearchBox, Table, TableRowSkeleton, ThinBarSkeleton, TwoLinesSkeleton, type FilterOption } from './Table.js';
+import { Controls, FilterMenu, IdentityFrame, NoMatch, SearchBox, SortTableSkeleton, ThinBarSkeleton, TwoLinesSkeleton, type FilterOption } from './Table.js';
 import {
   AGENT_SORT_START,
   NO_AGENT_FILTERS,
@@ -146,22 +146,7 @@ function agentCellSkeleton(key: AgentSortKey, row: PendingAgent): ReactNode {
 
 function AgentTableSkeleton({ sort, onSort }: SortProps): ReactNode {
   const columns = useAgentColumns();
-  return (
-    <Table>
-      <AgentHead columns={columns} sort={sort} onSort={onSort} />
-      <Skeleton>
-        {PENDING_ROWS.map((row, index) => (
-          <TableRowSkeleton key={index}>
-            {columns.map((key) => (
-              <Cell key={key} flex={AGENT_FLEX[key]}>
-                {agentCellSkeleton(key, row)}
-              </Cell>
-            ))}
-          </TableRowSkeleton>
-        ))}
-      </Skeleton>
-    </Table>
-  );
+  return <SortTableSkeleton head={{ columns, labels: AGENT_LABEL, flex: AGENT_FLEX, sort, onSort }} rows={PENDING_ROWS} cell={agentCellSkeleton} />;
 }
 
 function AgentCardsSkeleton(): ReactNode {

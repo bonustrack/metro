@@ -11,7 +11,7 @@ import type { UsageDays } from '@metro-labs/client/api/skill-usage';
 import { CallChart, CallChartSkeleton, type ChartUnits } from '../activity/CallChart.js';
 import { CallTiles } from '../activity/CallTiles.js';
 import { noteTitle } from '../memory-tree.js';
-import { Dimmed, UsageTitle } from '../skills/UsageParts.js';
+import { ChartFrame, Dimmed, UsageTitle } from '../skills/UsageParts.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
@@ -71,17 +71,6 @@ function ChartPair({ first, second }: { first: ReactNode; second: ReactNode }): 
       <Column weight={1} minWidth={0}>{first}</Column>
       <Column weight={1} minWidth={0}>{second}</Column>
     </Row>
-  );
-}
-
-function ChartFrame({ label, children }: { label: string; children: ReactNode }): ReactNode {
-  return (
-    <Column gap={8}>
-      <Text size="xs" color="secondary">
-        {label}
-      </Text>
-      {children}
-    </Column>
   );
 }
 

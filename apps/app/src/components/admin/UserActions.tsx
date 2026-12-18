@@ -2,9 +2,9 @@ import { type ReactNode, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { setUserStatus, type UserRow, type UserStatus } from '@metro-labs/client/api/admin';
 import { routeHash } from '@metro-labs/client/route';
+import { ConfirmModal } from '../ConfirmModal.js';
 import { type MenuItem } from '../Dropdown.js';
 import { KebabMenu } from '../KebabMenu.js';
-import { AskDialog } from '../settings/AskDialog.js';
 import { ADMIN_USERS_KEY } from '../../lib/admin-queries.js';
 import { userName } from '../../lib/admin-people.js';
 import { goHash } from '../../lib/nav.js';
@@ -65,7 +65,7 @@ export function BlockDialog({ actions }: { actions: UserActions }): ReactNode {
   const user = actions.blocking;
   if (user === null) return null;
   return (
-    <AskDialog open title={`Block ${userName(user)}?`} lines={[blockLine(user)]} action="Block" busy={actions.busy} error={actions.error}
+    <ConfirmModal open title={`Block ${userName(user)}?`} lines={[blockLine(user)]} confirmLabel="Block" danger={false} busy={actions.busy} error={actions.error}
       onClose={() => { actions.askBlock(null); }} onConfirm={() => { actions.block(user); }} />
   );
 }

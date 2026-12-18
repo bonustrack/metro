@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { toChat, type Chat } from '@metro-labs/client/api/chats';
 import type { Member } from '@metro-labs/client/api/organization';
 import type { OrgRole } from '@metro-labs/client/api/roles';
-import { draftChange, draftOf, guestSeat, memberSeat, orgChange, orgChoiceOf, roleNote, roleSeat, shareMatches, toggledShare, type ShareDraft } from '../src/lib/chat-share.ts';
+import { draftChange, draftOf, guestSeat, memberLabel, memberSeat, orgChange, orgChoiceOf, roleNote, roleSeat, shareMatches, toggledShare, type ShareDraft } from '../src/lib/chat-share.ts';
 
-const member = (userId: string, name: string | null, email: string): Member => ({ membershipId: `om_${userId}`, userId, name, email, picture: null, role: 'member' });
+const member = (userId: string, name: string | null, email: string | null): Member => ({ membershipId: `om_${userId}`, userId, name, email, picture: null, role: 'member' });
 const role = (id: string, name: string, members: string[] = [], builtin: 'everyone' | null = null): OrgRole => ({ id, name, builtin, members, createdAt: 1 });
 
 const members = [member('ann', 'Ann Owner', 'ann@acme.test'), member('bob', 'Bob', 'bob@acme.test'), member('carol', null, 'carol@acme.test'), member('dan', 'Dan', 'dan@acme.test')];
@@ -97,5 +97,11 @@ describe('what a change in the share dialog sends', () => {
     expect(orgChange('none')).toEqual({ shared: 'private' });
     expect(orgChange('read')).toEqual({ shared: 'organization', orgAccess: 'read' });
     expect(orgChange('write')).toEqual({ shared: 'organization', orgAccess: 'write' });
+  });
+});
+
+describe('naming a member', () => {
+  test('a person is shown by their name, else their email, else a plain word', () => {
+    expect([member('a', 'Ana', 'ana@example.com'), member('b', null, 'bob@example.com'), member('c', null, null)].map(memberLabel)).toEqual(['Ana', 'bob@example.com', 'A member']);
   });
 });

@@ -4,8 +4,8 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { setOrganizationAvatar } from '@metro-labs/client/api/organization';
 import { useImagePicker } from './AvatarPicker.js';
+import { ConfirmModal } from './ConfirmModal.js';
 import { useConfirm } from './DeleteMenu.js';
-import { AskDialog } from './settings/AskDialog.js';
 import { Item } from './ui/Item.js';
 import { OrgMark } from './ui/OrgMark.js';
 import { AVATAR_SIZE } from './ui/sizes.js';
@@ -47,7 +47,7 @@ export function OrganizationPicture({ name, avatar, admin }: { name: string; ava
         trailing={admin ? <PictureButtons shown={avatar !== null} busy={picker.busy || removing.busy} onPick={picker.pick} onRemove={removing.show} /> : undefined}
         chevron={false}
       />
-      <AskDialog open={removing.open} title="Remove the picture?" lines={REMOVE_LINES} action="Remove" busy={removing.busy} error={removing.error} onClose={removing.close} onConfirm={removing.confirm} />
+      <ConfirmModal open={removing.open} title="Remove the picture?" lines={REMOVE_LINES} confirmLabel="Remove" danger={false} busy={removing.busy} error={removing.error} onClose={removing.close} onConfirm={removing.confirm} />
     </>
   );
 }

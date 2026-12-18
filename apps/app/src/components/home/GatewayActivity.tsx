@@ -6,7 +6,7 @@ import { Group } from '../ui/Group.js';
 import { RouteLink } from '../RouteLink.js';
 import { CallSparkline, CallSparklineSkeleton } from '../activity/CallSparkline.js';
 import { Skeleton } from '../ui/Skeleton.js';
-import { Figure, FigureSkeleton, SectionLink } from './SectionParts.js';
+import { ActivityGroup, Figure, FigureSkeleton } from './SectionParts.js';
 import { countWords, failedAlarm, percentWords, rangeWords } from '../../lib/call-stats.js';
 import { chartTitle, secondsWords, usageMeasure, usageSummary } from '../../lib/gateway-usage.js';
 import { useGatewayUsage } from '../../lib/gateway-usage-query.js';
@@ -25,17 +25,9 @@ const styles = StyleSheet.create({
   week: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 24, paddingVertical: 14 },
 });
 
-function ActivityGroup({ href, children }: { href: string; children: ReactNode }): ReactNode {
-  return (
-    <Group label={LABEL} wide action={<SectionLink to={href} label="Show all" />}>
-      {children}
-    </Group>
-  );
-}
-
 function GatewayActivitySkeleton({ href }: { href: string }): ReactNode {
   return (
-    <ActivityGroup href={href}>
+    <ActivityGroup label={LABEL} href={href}>
       <Skeleton>
         <View style={styles.week}>
           {FIGURES_PENDING.map((figure) => (
@@ -65,7 +57,7 @@ export function GatewayActivity({ agent, href }: { agent: string; href: string }
   const measure = usageMeasure(usage);
   const values = usage.buckets.map((bucket) => (measure === 'spend' ? bucket.spendMicros : bucket.calls));
   return (
-    <ActivityGroup href={href}>
+    <ActivityGroup label={LABEL} href={href}>
       <RouteLink to={href} label={`${usageSummary(usage)}. Open the gateway usage of this agent.`} style={styles.week}>
         <Figure label={FIGURES.spend} value={dollarsWords(spendMicros)} />
         <Figure label={FIGURES.calls} value={countWords(calls)} />

@@ -2,7 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { awaitRestart, awaitStopped, restartDaemon, stopDaemon } from '@metro-labs/client/api/control';
 import { Item } from '../ui/Item.js';
-import { AskDialog } from './AskDialog.js';
+import { ConfirmModal } from '../ConfirmModal.js';
 import { queryError } from '../../lib/queries.js';
 
 type Phase = 'idle' | 'restarting' | 'restarted' | 'stopping';
@@ -80,21 +80,23 @@ const STOP_LINES = ['Your agent stops answering on every channel until you press
 export function PowerDialogs({ power, name }: { power: Power; name: string }): ReactNode {
   return (
     <>
-      <AskDialog
+      <ConfirmModal
         open={power.asking === 'restart'}
         title={`Restart ${name}?`}
         lines={RESTART_LINES}
-        action="Restart"
+        confirmLabel="Restart"
+        danger={false}
         busy={power.phase === 'restarting'}
         error={power.asking === 'restart' ? power.error : null}
         onClose={power.close}
         onConfirm={power.restart}
       />
-      <AskDialog
+      <ConfirmModal
         open={power.asking === 'stop'}
         title={`Stop ${name}?`}
         lines={STOP_LINES}
-        action="Stop"
+        confirmLabel="Stop"
+        danger={false}
         busy={power.phase === 'stopping'}
         error={power.asking === 'stop' ? power.error : null}
         onClose={power.close}

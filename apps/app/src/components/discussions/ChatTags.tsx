@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@stage-labs/kit/react-native/badge';
@@ -15,8 +15,8 @@ import { SideSection } from './ChatSideSection.js';
 import { EditPen, PickerFrame, PickerList, PickLoading, PickNote, PickRow, RowText } from './PickerParts.js';
 import { changeChatTags, useTagOptionsQuery } from '../../lib/chat-queries.js';
 import { pickedOf, sameTags, TAG_FIELDS, tagChange, tagNames, tagSearch, toggledTag, type TagSearch } from '../../lib/chat-tags.js';
-import { logError } from '../../lib/log.js';
 import { queryError } from '../../lib/queries.js';
+import { useHeldDraft } from '../../lib/use-action.js';
 
 export const TAG_ICONS: Record<ChatFieldKind, IconName> = { project: 'folder', status: 'circleDashed', priority: 'flag', label: 'tag' };
 const PENDING: Record<ChatFieldKind, number> = { project: 96, status: 64, priority: 64, label: 120 };
@@ -142,38 +142,19 @@ interface Edit {
 function useTagEdit(chat: Chat, kind: ChatFieldKind): Edit {
   const client = useQueryClient();
   const picked = pickedOf(chat.tags, kind);
-  const draft = useRef<string[] | null>(null);
-  const [held, setHeld] = useState<string[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const save = (next: string[]): void => {
-    if (sameTags(next, picked)) {
-      setHeld(null);
-      return;
-    }
-    setError(null);
-    setHeld(next);
-    changeChatTags(client, chat, tagChange(kind, next))
-      .catch((err: unknown) => { setError(queryError(err, `The ${TAG_FIELDS[kind].noun} was not saved.`)); })
-      .then(() => { setHeld(draft.current); })
-      .catch(logError('chat tags'));
-  };
+  const draft = useHeldDraft<string[]>((next) => (sameTags(next, picked) ? null : changeChatTags(client, chat, tagChange(kind, next))), `The ${TAG_FIELDS[kind].noun} was not saved.`, 'chat tags');
   return {
-    shown: held ?? picked,
-    error,
+    shown: draft.held ?? picked,
+    error: draft.error,
     pick: (name, close) => {
       if (kind === 'label') {
-        draft.current = toggledTag(held ?? picked, name);
-        setHeld(draft.current);
+        draft.hold(toggledTag(draft.held ?? picked, name));
         return;
       }
-      save(hasTag(picked, name) ? [] : [name]);
+      draft.save(hasTag(picked, name) ? [] : [name]);
       close();
     },
-    closed: () => {
-      const next = draft.current;
-      draft.current = null;
-      if (next !== null) save(next);
-    },
+    closed: draft.closed,
   };
 }
 

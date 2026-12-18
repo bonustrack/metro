@@ -3,7 +3,7 @@ import { Linking } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { signInOrgConnector, signOutOrgConnector, type OrgConnector } from '@metro-labs/client/api/org-connectors';
-import { AskDialog } from '../settings/AskDialog.js';
+import { ConfirmModal } from '../ConfirmModal.js';
 import { inNewTab } from '../sign-in-tab.js';
 import { logError } from '../../lib/log.js';
 import { refreshOrgConnectors } from '../../lib/org-connector-queries.js';
@@ -20,11 +20,12 @@ function Disconnect({ connector }: { connector: OrgConnector }): ReactNode {
   return (
     <>
       <Button color={hover ? 'danger' : 'secondary'} label={hover ? 'Disconnect' : 'Connected'} onHoverIn={() => { setHover(true); }} onHoverOut={() => { setHover(false); }} onPress={() => { setAsking(true); }} />
-      <AskDialog
+      <ConfirmModal
         open={asking}
         title={`Disconnect ${connector.name}?`}
         lines={[`Metro forgets this sign-in, and every agent loses its ${connector.name} tools until someone connects it again.`]}
-        action="Disconnect"
+        confirmLabel="Disconnect"
+        danger={false}
         busy={busy}
         error={error}
         onClose={() => { setAsking(false); }}

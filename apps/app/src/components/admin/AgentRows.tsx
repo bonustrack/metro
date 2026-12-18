@@ -13,7 +13,7 @@ import { Item } from '../ui/Item.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { AgentMenu, type AgentActions } from './AgentActions.js';
 import { AGENT_DOT, DotWord } from './Marks.js';
-import { Cell, HeadCell, HeadRow, IdentityFrame, Table, TableRow, ThinBar, TwoLines } from './Table.js';
+import { IdentityFrame, SortTable, ThinBar, TwoLines } from './Table.js';
 import { STATE_WORD, type AdminAgent, type AgentSortKey } from '../../lib/admin-agents.js';
 import { agoWords, type SortState } from '../../lib/admin-table.js';
 import { shortVersion } from '../../lib/agent-line.js';
@@ -22,7 +22,7 @@ import { listPaneWidth } from '../../lib/pane-width.js';
 import { SHRINK } from '../../lib/style.js';
 
 export const AGENT_FLEX: Record<AgentSortKey, number> = { name: 2.2, organization: 1.3, status: 1.2, model: 1.9, resources: 1.3, version: 1.3, seen: 1.1 };
-const LABEL: Record<AgentSortKey, string> = { name: 'Agent', organization: 'Organization', status: 'Status', model: 'Model', resources: 'CPU, memory', version: 'Metro', seen: 'Last seen' };
+export const AGENT_LABEL: Record<AgentSortKey, string> = { name: 'Agent', organization: 'Organization', status: 'Status', model: 'Model', resources: 'CPU, memory', version: 'Metro', seen: 'Last seen' };
 const SHELL_SIDE = 72 + 80;
 const DROP_RESOURCES = 880;
 const DROP_SEEN = 760;
@@ -136,38 +136,10 @@ interface TableProps {
   latest: string | null;
 }
 
-interface HeadProps {
-  columns: AgentSortKey[];
-  sort: SortState<AgentSortKey>;
-  onSort: (key: AgentSortKey) => void;
-}
-
-export function AgentHead({ columns, sort, onSort }: HeadProps): ReactNode {
-  return (
-    <HeadRow>
-      {columns.map((key) => (
-        <HeadCell key={key} label={LABEL[key]} column={key} sort={sort} flex={AGENT_FLEX[key]} onSort={onSort} />
-      ))}
-    </HeadRow>
-  );
-}
-
 export function AgentTable({ rows, sort, onSort, now, actions, latest }: TableProps): ReactNode {
   const columns = useAgentColumns();
-  return (
-    <Table>
-      <AgentHead columns={columns} sort={sort} onSort={onSort} />
-      {rows.map((row) => (
-        <TableRow key={row.key} href={row.href} label={`Open ${row.name}`} menu={<AgentMenu row={row} actions={actions} latest={latest} />}>
-          {columns.map((key) => (
-            <Cell key={key} flex={AGENT_FLEX[key]}>
-              {cellOf(key, row, now, actions.notes[row.key])}
-            </Cell>
-          ))}
-        </TableRow>
-      ))}
-    </Table>
-  );
+  return <SortTable head={{ columns, labels: AGENT_LABEL, flex: AGENT_FLEX, sort, onSort }} rows={rows} cell={(key, row) => cellOf(key, row, now, actions.notes[row.key])}
+    link={(row) => ({ key: row.key, href: row.href, label: `Open ${row.name}`, menu: <AgentMenu row={row} actions={actions} latest={latest} /> })} />;
 }
 
 function phoneDetail(row: AdminAgent): string | undefined {

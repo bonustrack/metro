@@ -576,7 +576,7 @@ Project (again similar than stage.box)".
   for the icon, so its pencil sits beside it. The loading sidebar draws only the sections that are
   sure to show: Members, and the four others only when empty sections show.
 - **Members are changed from the sidebar** (Less, 2026-12-17, like Stage's member list;
-  `discussions/ChatMembers.tsx`, `lib/chat-members.ts`): the person who started a private chat, or
+  `discussions/ChatMembers.tsx`, `memberLabel` in `lib/chat-share.ts`): the person who started a private chat, or
   an admin (`chat.manage`), gets a pencil on the Members heading. It opens the same picker as
   labels, and the Share dialog's field opens the same one (`discussions/SharePicker.tsx`,
   `shareMatches` in `lib/chat-share.ts`): one search over the organization's people (name or

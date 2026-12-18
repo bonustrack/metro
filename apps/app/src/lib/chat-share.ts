@@ -1,7 +1,6 @@
 import type { Chat, ChatAccess, ChatChange, ChatRoleSeat } from '@metro-labs/client/api/chats';
 import type { Member } from '@metro-labs/client/api/organization';
 import type { OrgRole } from '@metro-labs/client/api/roles';
-import { memberLabel } from './chat-members.js';
 import { cleanGuestEmail, guestInputs } from './shared-chat.js';
 
 interface Picked {
@@ -27,6 +26,8 @@ export interface ShareDraft {
 export type OrgChoice = 'none' | 'read' | 'write';
 
 export const ACCESS_WORDS: Record<ChatAccess, string> = { write: 'Can write', read: 'Can read' };
+
+export const memberLabel = (member: Pick<Member, 'name' | 'email'>): string => member.name ?? member.email ?? 'A member';
 
 const peopleCount = (count: number): string => (count === 1 ? '1 person' : `${String(count)} people`);
 

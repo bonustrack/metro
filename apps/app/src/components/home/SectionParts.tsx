@@ -4,6 +4,7 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { RouteLink } from '../RouteLink.js';
+import { Group } from '../ui/Group.js';
 import { SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
 import type { NowDot } from '../../lib/right-now.js';
 
@@ -20,6 +21,14 @@ export function SectionLink({ to, label }: { to: string; label: string }): React
     <RouteLink to={to} label={label}>
       <Text size="xs">{label}</Text>
     </RouteLink>
+  );
+}
+
+export function ActivityGroup({ label, href, children }: { label: string; href: string; children: ReactNode }): ReactNode {
+  return (
+    <Group label={label} wide action={<SectionLink to={href} label="Show all" />}>
+      {children}
+    </Group>
   );
 }
 

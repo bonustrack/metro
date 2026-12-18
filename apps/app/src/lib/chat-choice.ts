@@ -1,10 +1,9 @@
-import { useState } from 'react';
 import { chatModelOf, type ChatModel } from '@metro-labs/core/chat';
 import type { TurnChoice } from '@metro-labs/client/api/chat-turns';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import { readItem, writeItem } from '@metro-labs/client/platform';
-import { effortAllowed, effortOf } from './chat-effort.js';
+import { effortAllowed, effortOf, useKeptChoice } from './chat-effort.js';
 import type { ChatModelView } from './chat-model.js';
 
 const CHAT_MODEL_SINCE = '0.1.0-beta.353';
@@ -29,14 +28,7 @@ export function keepModel(chat: string, pick: ModelChoice): void {
   writeItem(`${KEY}${chat}`, pick === null ? null : JSON.stringify({ connection: pick.connection, model: pick.model }));
 }
 
-export function useChatModelChoice(chat: string): [ModelChoice, (pick: ModelChoice) => void] {
-  const [kept, setKept] = useState(() => ({ chat, pick: modelOf(chat) }));
-  const choose = (pick: ModelChoice): void => {
-    keepModel(chat, pick);
-    setKept({ chat, pick });
-  };
-  return [kept.chat === chat ? kept.pick : modelOf(chat), choose];
-}
+export const useChatModelChoice = (chat: string): [ModelChoice, (pick: ModelChoice) => void] => useKeptChoice(chat, modelOf, keepModel);
 
 export const modelAllowed = (status: ServerStatus | undefined): boolean => !olderThan(status?.version ?? null, CHAT_MODEL_SINCE);
 

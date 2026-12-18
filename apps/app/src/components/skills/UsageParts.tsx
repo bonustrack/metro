@@ -27,11 +27,11 @@ const AVATAR = AVATAR_SIZE.row;
 
 const styles = StyleSheet.create({ dim: { opacity: 0.5 } });
 
-function ChartFrame({ children }: { children: ReactNode }): ReactNode {
+export function ChartFrame({ label, children }: { label: string; children: ReactNode }): ReactNode {
   return (
     <Column gap={8}>
       <Text size="xs" color="secondary">
-        Uses per day
+        {label}
       </Text>
       {children}
     </Column>
@@ -43,7 +43,7 @@ export function UsesChart({ perDay, total, days }: { perDay: DayUses[]; total: n
   const colors = useSeriesColors();
   const series: StackSeries[] = [{ key: 'uses', label: 'Uses', url: null, color: colors[0] ?? palette.link, values: perDay.map((row) => row.uses), tip: false }];
   return (
-    <ChartFrame>
+    <ChartFrame label="Uses per day">
       <CallChart series={series} times={dayTimes(perDay)} bucketMs={DAY_BUCKET_MS} range={DAY_AXIS} summary={`${usesWords(total)} ${daysWords(days)}`} units={USE_UNITS} />
     </ChartFrame>
   );
@@ -51,7 +51,7 @@ export function UsesChart({ perDay, total, days }: { perDay: DayUses[]; total: n
 
 export function UsesChartSkeleton(): ReactNode {
   return (
-    <ChartFrame>
+    <ChartFrame label="Uses per day">
       <CallChartSkeleton />
     </ChartFrame>
   );

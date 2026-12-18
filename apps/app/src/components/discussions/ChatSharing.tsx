@@ -5,7 +5,7 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { changeChat, type Chat, type ChatAccess, type ChatChange } from '@metro-labs/client/api/chats';
+import type { Chat, ChatAccess, ChatChange } from '@metro-labs/client/api/chats';
 import type { Member } from '@metro-labs/client/api/organization';
 import type { OrgRole } from '@metro-labs/client/api/roles';
 import { AgentAvatar } from '../AgentAvatar.js';
@@ -15,9 +15,8 @@ import { Modal } from '../Modal.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { ACCESS_ICON } from './ChatMembers.js';
 import { ShareGlyph, SharePicker, useShareEdit } from './SharePicker.js';
-import { memberLabel } from '../../lib/chat-members.js';
-import { putChat, refreshChat } from '../../lib/chat-queries.js';
-import { ACCESS_WORDS, guestSeat, memberSeat, orgChange, orgChoiceOf, roleNote, roleSeat, type OrgChoice } from '../../lib/chat-share.js';
+import { saveChat } from '../../lib/chat-queries.js';
+import { ACCESS_WORDS, guestSeat, memberLabel, memberSeat, orgChange, orgChoiceOf, roleNote, roleSeat, type OrgChoice } from '../../lib/chat-share.js';
 import { copyText } from '../../lib/clipboard.js';
 import { logError } from '../../lib/log.js';
 import { useRolesQuery } from '../../lib/people-queries.js';
@@ -47,10 +46,7 @@ function useSaving(chat: Chat): Saving {
       setError(change);
       return;
     }
-    run(() => changeChat(chat.id, change).then(async (saved) => {
-      await putChat(client, saved);
-      refreshChat(client, chat.id).catch(logError('chat refresh'));
-    }), 'The sharing was not saved.');
+    run(() => saveChat(client, chat.id, change), 'The sharing was not saved.');
   };
   return { busy, error, save };
 }

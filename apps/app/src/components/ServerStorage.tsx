@@ -1,17 +1,15 @@
 import { type ReactNode, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { Spinner } from './Spinner.js';
 import { ErrorState } from './ui/ErrorState.js';
-import { Skeleton, SkeletonBlock } from './ui/Skeleton.js';
-import { Dropdown } from './Dropdown.js';
+import { Skeleton } from './ui/Skeleton.js';
 import { ConfirmModal } from './ConfirmModal.js';
 import { Group } from './ui/Group.js';
 import { Item } from './ui/Item.js';
-import { Control, Fact, FactSkeleton, NoteRow } from './settings/rows.js';
-import { orgKey, queryError, useStorageQuery } from '../lib/queries.js';
+import { Control, Fact, FactSkeleton, GroupNote, PickControl, PickSkeleton } from './settings/rows.js';
+import { queryError, useStorageQuery } from '../lib/queries.js';
 import { applying, diskText, growDisk, growRunning, growText, monthlyDisk, type GrowJob, type StorageView } from '@metro-labs/client/api/storage';
 import { activeAccount } from '@metro-labs/client/auth/account';
-import { useAction } from '../lib/use-action.js';
+import { useServerJob } from './ServerSize.js';
 
 type Growable = Extract<StorageView, { growable: true }>;
 
@@ -23,31 +21,6 @@ const MEMBER_NOTE = 'Only an admin of the organization can grow the disk.';
 const WAIT_NOTE = 'AWS is moving the server between states. Wait until it runs.';
 const DISK = 'Disk';
 const DISK_PENDING = 185;
-const PICK_WIDTH = 113;
-const PICK_HEIGHT = 32;
-
-interface Grow {
-  busy: boolean;
-  error: string | null;
-  run: (sizeGib: number, then: () => void) => void;
-  clear: () => void;
-}
-
-function useGrow(serverId: string): Grow {
-  const client = useQueryClient();
-  const { busy, error, setError, run: act } = useAction();
-  const run = (sizeGib: number, then: () => void): void => {
-    act(() => growDisk(serverId, sizeGib).then(async (view) => {
-      client.setQueryData(orgKey('storage', serverId), view);
-      then();
-      await client.invalidateQueries({ queryKey: orgKey('storage', serverId) });
-    }), 'Could not grow the disk.');
-  };
-  const clear = (): void => {
-    setError(null);
-  };
-  return { busy, error, run, clear };
-}
 
 function confirmLines(view: Growable, sizeGib: number): string[] {
   const price = view.gbMonthUsd === null ? [] : [`AWS bills about ${monthlyDisk(sizeGib, view.gbMonthUsd)} for it, ${monthlyDisk(view.sizeGib, view.gbMonthUsd)} now.`];
@@ -61,14 +34,6 @@ function confirmLines(view: Growable, sizeGib: number): string[] {
     ...price,
     'The next change waits until this one is done, which can take a few hours.',
   ];
-}
-
-function Notice({ text }: { text: string }): ReactNode {
-  return (
-    <Group label={TITLE}>
-      <NoteRow text={text} />
-    </Group>
-  );
 }
 
 function JobRow({ job }: { job: GrowJob }): ReactNode {
@@ -92,24 +57,11 @@ function Controls({ view, onPick }: { view: Growable; onPick: (sizeGib: number) 
   }
   if (view.state !== 'running' && view.state !== 'stopped') return <Control title={GROW_TITLE} note={WAIT_NOTE} />;
   if (view.options.length === 0) return <Control title={GROW_TITLE} note={NO_BIGGER} />;
-  return (
-    <Control title={GROW_TITLE} note={GROW_NOTE}>
-      <Dropdown
-        label="Disk sizes"
-        button={{ label: 'Choose a size', color: 'secondary', size: 'sm' }}
-        items={view.options.map((sizeGib) => ({
-          label: diskText(sizeGib, '', view.gbMonthUsd),
-          onSelect: () => {
-            onPick(sizeGib);
-          },
-        }))}
-      />
-    </Control>
-  );
+  return <PickControl title={GROW_TITLE} note={GROW_NOTE} label="Disk sizes" options={view.options} text={(sizeGib) => diskText(sizeGib, '', view.gbMonthUsd)} onPick={onPick} />;
 }
 
 function GrowableStorage({ serverId, view }: { serverId: string; view: Growable }): ReactNode {
-  const grow = useGrow(serverId);
+  const grow = useServerJob('storage', serverId, (sizeGib: number) => growDisk(serverId, sizeGib), 'Could not grow the disk.');
   const [picked, setPicked] = useState<number | null>(null);
   const close = (): void => {
     if (grow.busy) return;
@@ -142,18 +94,10 @@ function GrowableStorage({ serverId, view }: { serverId: string; view: Growable 
 }
 
 function StorageSkeleton(): ReactNode {
-  const control =
-    activeAccount()?.role === 'admin' ? (
-      <Control title={GROW_TITLE} note={GROW_NOTE}>
-        <SkeletonBlock width={PICK_WIDTH} height={PICK_HEIGHT} radius={PICK_HEIGHT / 2} />
-      </Control>
-    ) : (
-      <Control title={GROW_TITLE} note={MEMBER_NOTE} />
-    );
   return (
     <Skeleton>
       <FactSkeleton label={DISK} value={DISK_PENDING} long />
-      {control}
+      <PickSkeleton title={GROW_TITLE} note={GROW_NOTE} member={MEMBER_NOTE} />
     </Skeleton>
   );
 }
@@ -169,6 +113,6 @@ export function ServerStorageSection({ serverId, launchedOnly = false }: { serve
       </Group>
     );
   }
-  if (!storage.data.growable) return <Notice text={storage.data.reason} />;
+  if (!storage.data.growable) return <GroupNote label={TITLE} text={storage.data.reason} />;
   return <GrowableStorage serverId={serverId} view={storage.data} />;
 }

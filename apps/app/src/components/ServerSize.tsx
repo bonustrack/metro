@@ -3,12 +3,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Spinner } from './Spinner.js';
 import { ErrorState } from './ui/ErrorState.js';
-import { Skeleton, SkeletonBlock } from './ui/Skeleton.js';
-import { Dropdown } from './Dropdown.js';
+import { Skeleton } from './ui/Skeleton.js';
 import { ConfirmModal } from './ConfirmModal.js';
 import { Group } from './ui/Group.js';
 import { Item } from './ui/Item.js';
-import { Control, Fact, FactSkeleton, NoteRow } from './settings/rows.js';
+import { Control, Fact, FactSkeleton, GroupNote, PickControl, PickSkeleton } from './settings/rows.js';
 import { orgKey, queryError, useSizeQuery } from '../lib/queries.js';
 import { jobRunning, monthlyLabel, phaseText, resizeServer, sizeText, stateText, type ResizeJob, type ServerSize, type SizeView } from '@metro-labs/client/api/size';
 import { activeAccount } from '@metro-labs/client/auth/account';
@@ -30,25 +29,23 @@ const REGION = 'Region';
 const CURRENT_PENDING = 367;
 const STATE_PENDING = 59;
 const REGION_PENDING = 209;
-const PICK_WIDTH = 113;
-const PICK_HEIGHT = 32;
 
-interface Resize {
+export interface ServerJob<A> {
   busy: boolean;
   error: string | null;
-  run: (type: string, then: () => void) => void;
+  run: (arg: A, then: () => void) => void;
   clear: () => void;
 }
 
-function useResize(serverId: string): Resize {
+export function useServerJob<A>(kind: string, serverId: string, call: (arg: A) => Promise<unknown>, failure: string): ServerJob<A> {
   const client = useQueryClient();
   const { busy, error, setError, run: act } = useAction();
-  const run = (type: string, then: () => void): void => {
-    act(() => resizeServer(serverId, type).then(async (view) => {
-      client.setQueryData(orgKey('size', serverId), view);
+  const run = (arg: A, then: () => void): void => {
+    act(() => call(arg).then(async (view) => {
+      client.setQueryData(orgKey(kind, serverId), view);
       then();
-      await client.invalidateQueries({ queryKey: orgKey('size', serverId) });
-    }), 'Could not change the size.');
+      await client.invalidateQueries({ queryKey: orgKey(kind, serverId) });
+    }), failure);
   };
   const clear = (): void => {
     setError(null);
@@ -68,14 +65,6 @@ function confirmLines(view: Resizable, picked: ServerSize): string[] {
   ];
 }
 
-function Notice({ text }: { text: string }): ReactNode {
-  return (
-    <Group label={TITLE}>
-      <NoteRow text={text} />
-    </Group>
-  );
-}
-
 function JobRow({ job }: { job: ResizeJob }): ReactNode {
   const running = jobRunning(job);
   return (
@@ -88,7 +77,7 @@ function JobRow({ job }: { job: ResizeJob }): ReactNode {
   );
 }
 
-function StartRow({ view, resize }: { view: Resizable; resize: Resize }): ReactNode {
+function StartRow({ view, resize }: { view: Resizable; resize: ServerJob<string> }): ReactNode {
   return (
     <Control title="Start" note={STOPPED_NOTE} error={resize.error}>
       <Button
@@ -106,23 +95,10 @@ function StartRow({ view, resize }: { view: Resizable; resize: Resize }): ReactN
 
 function ChangeRow({ view, onPick }: { view: Resizable; onPick: (size: ServerSize) => void }): ReactNode {
   if (view.options.length === 0) return <Control title={CHANGE} note={NO_OTHER} />;
-  return (
-    <Control title={CHANGE} note={CHANGE_NOTE}>
-      <Dropdown
-        label="Sizes"
-        button={{ label: 'Choose a size', color: 'secondary', size: 'sm' }}
-        items={view.options.map((size) => ({
-          label: sizeText(size),
-          onSelect: () => {
-            onPick(size);
-          },
-        }))}
-      />
-    </Control>
-  );
+  return <PickControl title={CHANGE} note={CHANGE_NOTE} label="Sizes" options={view.options} text={sizeText} onPick={onPick} />;
 }
 
-function Controls({ view, resize, onPick }: { view: Resizable; resize: Resize; onPick: (size: ServerSize) => void }): ReactNode {
+function Controls({ view, resize, onPick }: { view: Resizable; resize: ServerJob<string>; onPick: (size: ServerSize) => void }): ReactNode {
   if (jobRunning(view.job)) return null;
   if (activeAccount()?.role !== 'admin') return <Control title={CHANGE} note={MEMBER_NOTE} />;
   if (view.state === 'stopped') return <StartRow view={view} resize={resize} />;
@@ -131,7 +107,7 @@ function Controls({ view, resize, onPick }: { view: Resizable; resize: Resize; o
 }
 
 function ResizableSize({ serverId, view }: { serverId: string; view: Resizable }): ReactNode {
-  const resize = useResize(serverId);
+  const resize = useServerJob('size', serverId, (type: string) => resizeServer(serverId, type), 'Could not change the size.');
   const [picked, setPicked] = useState<ServerSize | null>(null);
   const close = (): void => {
     if (resize.busy) return;
@@ -166,20 +142,12 @@ function ResizableSize({ serverId, view }: { serverId: string; view: Resizable }
 }
 
 function SizeSkeleton(): ReactNode {
-  const control =
-    activeAccount()?.role === 'admin' ? (
-      <Control title={CHANGE} note={CHANGE_NOTE}>
-        <SkeletonBlock width={PICK_WIDTH} height={PICK_HEIGHT} radius={PICK_HEIGHT / 2} />
-      </Control>
-    ) : (
-      <Control title={CHANGE} note={MEMBER_NOTE} />
-    );
   return (
     <Skeleton>
       <FactSkeleton label={CURRENT} value={CURRENT_PENDING} long />
       <FactSkeleton label={IN_AWS} value={STATE_PENDING} />
       <FactSkeleton label={REGION} value={REGION_PENDING} long />
-      {control}
+      <PickSkeleton title={CHANGE} note={CHANGE_NOTE} member={MEMBER_NOTE} />
     </Skeleton>
   );
 }
@@ -195,6 +163,6 @@ export function ServerSizeSection({ serverId, launchedOnly = false }: { serverId
       </Group>
     );
   }
-  if (!size.data.resizable) return <Notice text={size.data.reason} />;
+  if (!size.data.resizable) return <GroupNote label={TITLE} text={size.data.reason} />;
   return <ResizableSize serverId={serverId} view={size.data} />;
 }

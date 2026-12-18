@@ -3,8 +3,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@stage-labs/kit/react-native/button';
 import type { MemoryNoteDetail, MemoryVersion } from '@metro-labs/client/api/agent-memory';
 import type { Member } from '@metro-labs/client/api/organization';
+import { ConfirmModal } from '../ConfirmModal.js';
+import { useConfirm } from '../DeleteMenu.js';
 import { TextEditor, TextEditorSkeleton } from '../TextEditor.js';
-import { AskDialog } from '../settings/AskDialog.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
@@ -12,40 +13,18 @@ import { versionLine, versionTitle } from '../../lib/agent-memory.js';
 import { isShared, placeCalls, placeWords, type MemoryPlace } from '../../lib/memory-place.js';
 import { refreshMemory, useMemoryVersionQuery } from '../../lib/memory-queries.js';
 import { queryError } from '../../lib/queries.js';
-import { useAction } from '../../lib/use-action.js';
 
 const TEXT = 'Text';
 const TEXT_PENDING = [150, 420, 380, 460, 300, 410, 250, 440, 190];
 
-interface Restoring {
-  open: boolean;
-  busy: boolean;
-  error: string | null;
-  show: () => void;
-  close: () => void;
-  run: () => void;
-}
-
-function useRestore(place: MemoryPlace, id: string, revision: number, done: () => void): Restoring {
-  const client = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const { busy, error, setError, run: act } = useAction();
-  const run = (): void => {
-    act(() => placeCalls(place).restore(id, revision).then(() => refreshMemory(client)).then(() => {
-      setOpen(false);
-      done();
-    }), 'Could not bring this version back.');
-  };
-  return { open, busy, error, show: () => { setError(null); setOpen(true); }, close: () => { if (!busy) setOpen(false); }, run };
-}
-
 function Restore({ place, id, revision, done }: { place: MemoryPlace; id: string; revision: number; done: () => void }): ReactNode {
-  const restore = useRestore(place, id, revision, done);
+  const client = useQueryClient();
+  const restore = useConfirm(() => placeCalls(place).restore(id, revision).then(() => refreshMemory(client)), 'Could not bring this version back.', done);
   const lines = [`This saves the text of version ${String(revision)} as the newest version. Nothing is lost: the current one stays in the list.`];
   return (
     <>
       <Button size="md" color="secondary" label="Restore" onPress={restore.show} />
-      <AskDialog open={restore.open} title="Restore this version" lines={lines} action="Restore" busy={restore.busy} error={restore.error} onClose={restore.close} onConfirm={restore.run} />
+      <ConfirmModal open={restore.open} title="Restore this version" lines={lines} confirmLabel="Restore" danger={false} busy={restore.busy} error={restore.error} onClose={restore.close} onConfirm={restore.confirm} />
     </>
   );
 }

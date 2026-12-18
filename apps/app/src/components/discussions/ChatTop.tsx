@@ -36,7 +36,7 @@ export const faceOf = (server: Server | undefined, fallback: string): AgentFace 
 
 export const GUTTER = FEED_GUTTER;
 
-export const TOP_BAR = webOnly({ position: 'sticky', top: 0, zIndex: 3 });
+const TOP_BAR = webOnly({ position: 'sticky', top: 0, zIndex: 3 });
 const TITLE_INPUT = { flex: 1, fontFamily: fontName.sans, fontSize: FONT_SIZE.xl } as const;
 export const FILL = webOnly({ minHeight: '100vh' });
 export const BELOW_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BAR)}px)` });
@@ -126,8 +126,20 @@ function ChatHead({ chat, edit }: { chat: Chat; edit: RenameEdit }): ReactNode {
   );
 }
 
-export function TopBar({ chat, worker, sideOpen, onSide }: TopBarProps): ReactNode {
+export function TopFrame({ title, action }: { title: ReactNode; action: ReactNode }): ReactNode {
   const palette = useKitPalette();
+  return (
+    <Column background={palette.bg} border={{ bottom: side(palette.border) }} style={TOP_BAR}>
+      <Row align="center" gap={10} padding={{ x: GUTTER, y: CHAT_BAR_PAD }}>
+        {title}
+        <Column weight={1} />
+        {action}
+      </Row>
+    </Column>
+  );
+}
+
+export function TopBar({ chat, worker, sideOpen, onSide }: TopBarProps): ReactNode {
   const edit = useRenameEdit();
   const bar = useBar();
   const title = worker ? <WorkerHead chat={chat.id} /> : <ChatHead chat={chat} edit={edit} />;
@@ -138,15 +150,7 @@ export function TopBar({ chat, worker, sideOpen, onSide }: TopBarProps): ReactNo
     </Row>
   );
   if (bar !== null) return <InBar title={title} action={actions} />;
-  return (
-    <Column background={palette.bg} border={{ bottom: side(palette.border) }} style={TOP_BAR}>
-      <Row align="center" gap={10} padding={{ x: GUTTER, y: CHAT_BAR_PAD }}>
-        {title}
-        <Column weight={1} />
-        {actions}
-      </Row>
-    </Column>
-  );
+  return <TopFrame title={title} action={actions} />;
 }
 
 export function CenteredSpinner(): ReactNode {

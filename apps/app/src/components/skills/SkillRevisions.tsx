@@ -6,7 +6,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { restoreSkillRevision, type SkillDetail, type SkillFile, type SkillRevision, type SkillRow } from '@metro-labs/client/api/org-skills';
 import type { Member } from '@metro-labs/client/api/organization';
 import { routeHash } from '@metro-labs/client/route';
-import { AskDialog } from '../settings/AskDialog.js';
+import { ConfirmModal } from '../ConfirmModal.js';
 import { type MenuItem } from '../Dropdown.js';
 import { KebabMenu } from '../KebabMenu.js';
 import { TextEditor, TextEditorSkeleton } from '../TextEditor.js';
@@ -94,7 +94,7 @@ function Restore({ id, revision }: { id: string; revision: number }): ReactNode 
   return (
     <>
       <Button size="md" color="secondary" label="Restore" onPress={restore.show} />
-      <AskDialog open={restore.open} title="Restore this revision" lines={lines} action="Restore" busy={restore.busy} error={restore.error} onClose={restore.close} onConfirm={restore.run} />
+      <ConfirmModal open={restore.open} title="Restore this revision" lines={lines} confirmLabel="Restore" danger={false} busy={restore.busy} error={restore.error} onClose={restore.close} onConfirm={restore.run} />
     </>
   );
 }

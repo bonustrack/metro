@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { CHAT_FILE_MAX, type ChatFile } from '@metro-labs/core/chat';
 import { ForbiddenError, HttpError } from '@metro-labs/client/api/client';
-import type { TurnView } from '@metro-labs/client/api/chat-turns';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { addPicked, clockWords, fileInputOf, fileLine, filesAllowed, isInlineImage, mediaKind, pairFiles, pickedFile, sizeWords, type PickedFile } from '../src/lib/chat-files.ts';
 import { rememberSend } from '../src/lib/chat-sends.ts';
 import { replyHolds, TurnWatch, type LiveTurn, type TurnApi } from '../src/lib/chat-turn.ts';
 import { holdFiles, previewOf, uploadAll, uploadStateOf, uploadsOf, uploadsRunning } from '../src/lib/chat-uploads.ts';
+import { turnApi } from './chat-fixtures.ts';
 
 const pick = (name: string, size: number, type = 'application/pdf', preview: string | null = null): PickedFile =>
   pickedFile({ name, type, size, preview: () => preview, body: () => Promise.resolve(new Blob([name])) });
@@ -117,8 +117,6 @@ describe('uploading the files of a message', () => {
   });
 });
 
-const view = (extra: Partial<TurnView>): TurnView => ({ seq: 1, delivery: 'saved', events: [], parts: null, done: true, state: 'done', error: null, answers: null, queued: null, ...extra });
-
 interface Run {
   shown: LiveTurn[];
   calls: string[];
@@ -128,14 +126,13 @@ interface Run {
 function watchWith(api: Partial<TurnApi>, message: string): Run {
   const shown: LiveTurn[] = [];
   const calls: string[] = [];
-  const full: TurnApi = {
-    send: api.send ?? ((_host, ticket) => { calls.push(`send ${ticket}`); return Promise.resolve({ turn: 't', queued: false }); }),
-    poll: api.poll ?? (() => Promise.resolve(view({}))),
-    stop: () => Promise.resolve(),
+  const full = turnApi({
+    send: (_host, ticket) => { calls.push(`send ${ticket}`); return Promise.resolve({ turn: 't', queued: false }); },
     renew: () => Promise.resolve('view'),
-    upload: api.upload ?? ((_host, _message, file, ticket) => { calls.push(`put ${file} ${ticket}`); return Promise.resolve(); }),
-    resend: api.resend ?? (() => { calls.push('resend'); return Promise.resolve('fresh'); }),
-  };
+    upload: (_host, _message, file, ticket) => { calls.push(`put ${file} ${ticket}`); return Promise.resolve(); },
+    resend: () => { calls.push('resend'); return Promise.resolve('fresh'); },
+    ...api,
+  });
   const watch = new TurnWatch({ api: full, host: 'box.ts.net', chat: 'chat0000001', message, sentAt: Date.now(), ticket: () => 'view', onChange: (turn) => { shown.push(turn); }, onDone: () => undefined, onStopFailed: () => undefined, signal: new AbortController().signal });
   return { shown, calls, done: watch.run() };
 }

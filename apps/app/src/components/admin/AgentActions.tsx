@@ -5,7 +5,7 @@ import { updateAgentIn, type UpdateResult } from '@metro-labs/client/api/update'
 import { DeleteDialog } from '../DeleteServer.js';
 import { KebabMenu } from '../KebabMenu.js';
 import { type MenuItem } from '../Dropdown.js';
-import { AskDialog } from '../settings/AskDialog.js';
+import { ConfirmModal } from '../ConfirmModal.js';
 import type { AdminAgent } from '../../lib/admin-agents.js';
 import { ADMIN_AGENTS_KEY } from '../../lib/admin-queries.js';
 import { shortVersion } from '../../lib/agent-line.js';
@@ -76,7 +76,7 @@ const updateAllLines = (count: number): string[] => [`Each of the ${String(count
 
 function RestartDialog({ row, actions }: { row: AdminAgent; actions: AgentActions }): ReactNode {
   return (
-    <AskDialog open title={`Restart ${row.name}?`} lines={['Metro turns off and on again. The agent is back in about a minute.']} action="Restart"
+    <ConfirmModal open title={`Restart ${row.name}?`} lines={['Metro turns off and on again. The agent is back in about a minute.']} confirmLabel="Restart" danger={false}
       onClose={() => { actions.ask(null); }} onConfirm={() => { actions.restart(row); }} />
   );
 }
@@ -84,7 +84,7 @@ function RestartDialog({ row, actions }: { row: AdminAgent; actions: AgentAction
 function UpdateAllDialog({ rows, latest, actions }: { rows: AdminAgent[]; latest: string | null; actions: AgentActions }): ReactNode {
   const version = latest === null ? 'the newest version' : shortVersion(latest);
   return (
-    <AskDialog open title={`Update ${String(rows.length)} agents to ${version}?`} lines={updateAllLines(rows.length)} action="Update"
+    <ConfirmModal open title={`Update ${String(rows.length)} agents to ${version}?`} lines={updateAllLines(rows.length)} confirmLabel="Update" danger={false}
       onClose={() => { actions.ask(null); }} onConfirm={() => { actions.updateAll(rows); }} />
   );
 }

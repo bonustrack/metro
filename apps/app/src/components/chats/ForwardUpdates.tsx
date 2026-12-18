@@ -4,10 +4,10 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { clearForward, setForward } from '@metro-labs/client/api/forward';
 import { activeAccount } from '@metro-labs/client/auth/account';
+import { ConfirmModal } from '../ConfirmModal.js';
 import { CopyBlock } from '../CopyBlock.js';
 import { FormField } from '../FormField.js';
 import { Modal, ModalText } from '../Modal.js';
-import { AskDialog } from '../settings/AskDialog.js';
 import { Actions } from '../ui/Actions.js';
 import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
@@ -106,11 +106,12 @@ export function ForwardUpdates({ agentId, station, accountId, host, onSaved }: F
         )}
       </Group>
       {step === 'url' ? <UrlModal host={host} busy={busy} error={error} onClose={close} onSubmit={submit} /> : null}
-      <AskDialog
+      <ConfirmModal
         open={step === 'remove'}
         title="Stop forwarding"
         lines={[`Updates stop going to ${host ?? 'the webhook'}. Any still waiting are dropped.`]}
-        action="Stop forwarding"
+        confirmLabel="Stop forwarding"
+        danger={false}
         busy={busy}
         error={error}
         onClose={close}

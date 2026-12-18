@@ -8,7 +8,7 @@ import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { RouteLink } from '../RouteLink.js';
 import { ActivityRow, ActivityRowSkeletons } from '../activity/ActivityRow.js';
 import { CallSparkline, CallSparklineSkeleton } from '../activity/CallSparkline.js';
-import { Figure, FigureSkeleton, SectionLink } from './SectionParts.js';
+import { ActivityGroup, Figure, FigureSkeleton } from './SectionParts.js';
 import { LATEST_SHOWN, useFreshIds, useLatestActivity } from '../../lib/activity-feed.js';
 import { callsWords, countWords, failedAlarm, percentWords, rangeWords } from '../../lib/call-stats.js';
 import { useConnectorStats } from '../../lib/call-stats-query.js';
@@ -62,14 +62,6 @@ function Week({ agent, href }: { agent: string; href: string }): ReactNode {
   );
 }
 
-function ActivityGroup({ href, children }: { href: string; children: ReactNode }): ReactNode {
-  return (
-    <Group label={LABEL} wide action={<SectionLink to={href} label="Show all" />}>
-      {children}
-    </Group>
-  );
-}
-
 function useHasConnectors(agent: string): boolean | undefined {
   const connectors = useOrgConnectorsQuery().data?.connectors;
   return connectors?.some((connector) => connector.agents.some((row) => row.id === agent));
@@ -85,7 +77,7 @@ function NoCallsSkeleton(): ReactNode {
 
 function ConnectorActivitySkeleton({ href }: { href: string }): ReactNode {
   return (
-    <ActivityGroup href={href}>
+    <ActivityGroup label={LABEL} href={href}>
       <WeekSkeleton />
       <Skeleton>
         <ActivityRowSkeletons rows={LATEST_SHOWN} showAgent={false} />
@@ -112,7 +104,7 @@ export function ConnectorActivity({ agent }: { agent: string }): ReactNode {
       </Group>
     );
   return (
-    <ActivityGroup href={href}>
+    <ActivityGroup label={LABEL} href={href}>
       <Week agent={agent} href={href} />
       {calls.map((call) => (
         <ActivityRow key={call.id} call={call} fresh={fresh.has(call.id)} showAgent={false} />

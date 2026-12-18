@@ -7,8 +7,11 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { activeAccount } from '@metro-labs/client/auth/account';
+import { Dropdown } from '../Dropdown.js';
+import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
-import { SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
+import { SkeletonBlock, SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
 import { side } from '../ui/edges.js';
 import { copyText } from '../../lib/clipboard.js';
 import { useIsNarrow } from '../../lib/media.js';
@@ -16,6 +19,8 @@ import { openExternal } from '../../lib/open.js';
 import type { Tone } from '../../lib/tone.js';
 
 const COPY_ICON = 18;
+const PICK_WIDTH = 113;
+const PICK_HEIGHT = 32;
 const styles = StyleSheet.create({ copy: { padding: 4, marginRight: -4 } });
 
 function CopyButton({ value, label }: { value: string; label: string }): ReactNode {
@@ -104,6 +109,49 @@ export function Control({ title, note, noteTone = 'secondary', error = null, inl
     <ControlFrame text={<ControlText title={title} text={error ?? note} danger={error !== null} tone={noteTone} />} inline={inline}>
       {children}
     </ControlFrame>
+  );
+}
+
+interface PickControlProps<T> {
+  title: string;
+  note: string;
+  label: string;
+  options: readonly T[];
+  text: (option: T) => string;
+  onPick: (option: T) => void;
+}
+
+export function PickControl<T>({ title, note, label, options, text, onPick }: PickControlProps<T>): ReactNode {
+  return (
+    <Control title={title} note={note}>
+      <Dropdown
+        label={label}
+        button={{ label: 'Choose a size', color: 'secondary', size: 'sm' }}
+        items={options.map((option) => ({
+          label: text(option),
+          onSelect: () => {
+            onPick(option);
+          },
+        }))}
+      />
+    </Control>
+  );
+}
+
+export function PickSkeleton({ title, note, member }: { title: string; note: string; member: string }): ReactNode {
+  if (activeAccount()?.role !== 'admin') return <Control title={title} note={member} />;
+  return (
+    <Control title={title} note={note}>
+      <SkeletonBlock width={PICK_WIDTH} height={PICK_HEIGHT} radius={PICK_HEIGHT / 2} />
+    </Control>
+  );
+}
+
+export function GroupNote({ label, text }: { label: string; text: string }): ReactNode {
+  return (
+    <Group label={label}>
+      <NoteRow text={text} />
+    </Group>
   );
 }
 

@@ -10,12 +10,12 @@ import { Rows } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { markRadius } from '../ui/OrgMark.js';
 import { RowsSkeleton } from '../ui/RowsSkeleton.js';
-import { Skeleton, SkeletonBlock } from '../ui/Skeleton.js';
+import { SkeletonBlock } from '../ui/Skeleton.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 import { AdminHeader } from './AdminHeader.js';
 import { OrganizationMark } from './Marks.js';
 import { Stats, type Stat } from './Stats.js';
-import { Cell, Controls, HeadCell, HeadRow, IdentityFrame, NoMatch, SearchBox, Table, TableRow, TableRowSkeleton, TwoLines, TwoLinesSkeleton } from './Table.js';
+import { Controls, IdentityFrame, NoMatch, SearchBox, SortTable, SortTableSkeleton, TwoLines, TwoLinesSkeleton } from './Table.js';
 import {
   ORGANIZATION_SORT_START,
   filterOrganizations,
@@ -108,40 +108,13 @@ interface ListProps extends SortProps {
   now: number;
 }
 
-function OrganizationHead({ sort, onSort }: SortProps): ReactNode {
-  return (
-    <HeadRow>
-      {COLUMNS.map((key) => <HeadCell key={key} label={LABEL[key]} column={key} sort={sort} flex={FLEX[key]} onSort={onSort} />)}
-    </HeadRow>
-  );
-}
-
 function OrganizationTable({ rows, sort, onSort, now }: ListProps): ReactNode {
-  return (
-    <Table>
-      <OrganizationHead sort={sort} onSort={onSort} />
-      {rows.map((row) => (
-        <TableRow key={row.id} href={organizationHref(row)} label={`Open ${row.name}`} menu={<KebabMenu ghost label={`Actions for ${row.name}`} items={organizationMenu(row)} />}>
-          {COLUMNS.map((key) => <Cell key={key} flex={FLEX[key]}>{organizationCell(key, row, now)}</Cell>)}
-        </TableRow>
-      ))}
-    </Table>
-  );
+  return <SortTable head={{ columns: COLUMNS, labels: LABEL, flex: FLEX, sort, onSort }} rows={rows} cell={(key, row) => organizationCell(key, row, now)}
+    link={(row) => ({ key: row.id, href: organizationHref(row), label: `Open ${row.name}`, menu: <KebabMenu ghost label={`Actions for ${row.name}`} items={organizationMenu(row)} /> })} />;
 }
 
 function OrganizationTableSkeleton({ sort, onSort }: SortProps): ReactNode {
-  return (
-    <Table>
-      <OrganizationHead sort={sort} onSort={onSort} />
-      <Skeleton>
-        {PENDING_ORGANIZATIONS.map((row, index) => (
-          <TableRowSkeleton key={index}>
-            {COLUMNS.map((key) => <Cell key={key} flex={FLEX[key]}>{organizationCellSkeleton(key, row)}</Cell>)}
-          </TableRowSkeleton>
-        ))}
-      </Skeleton>
-    </Table>
-  );
+  return <SortTableSkeleton head={{ columns: COLUMNS, labels: LABEL, flex: FLEX, sort, onSort }} rows={PENDING_ORGANIZATIONS} cell={organizationCellSkeleton} />;
 }
 
 const phoneDetail = (row: AdminOrganization): string => [agentsLine(row), roleWord(row)].join(' · ');
