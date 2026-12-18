@@ -271,7 +271,9 @@ const ROUTES: Route[] = [
 
 async function answer(req: IncomingMessage, deps: RoutinesDeps, handler: Handler, params: string[]): Promise<unknown> {
   const caller = await callerOf(req, deps.keys);
-  return handler(deps, caller, params, req);
+  const result = await handler(deps, caller, params, req);
+  if (req.method !== 'GET') deps.live?.routines(caller.owner);
+  return result;
 }
 
 export function handleRoutinesRequest(req: IncomingMessage, res: ServerResponse, deps: RoutinesDeps): boolean {

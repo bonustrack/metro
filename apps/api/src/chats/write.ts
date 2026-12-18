@@ -172,6 +172,7 @@ export async function changeChat(deps: ChatsDeps, caller: Caller, rawId: string,
   const seats = [...seatsAfter(open.seats, false, asked.members, now).filter((seat) => !invited.some((guest) => guest.user === seat.user)), ...invited];
   const roles = asked.roles ?? open.roles;
   await noteChanges(deps.db(), open, { ...asked, seats, roles }, by, now);
+  deps.live?.chat(caller.owner, open.row.id, open);
   log.info({ chat: open.row.id, by, shared: asked.shared, orgAccess: asked.orgAccess, public: asked.open, members: asked.members?.length, guests: asked.guests?.length, roles: asked.roles?.length, renamed: asked.title !== undefined }, 'chats: a chat changed');
   const row = { ...open.row, ...set };
   const pinned = (await pinsOf(deps.db(), by, [row.id])).has(row.id);
@@ -187,6 +188,7 @@ export async function removeChat(deps: ChatsDeps, caller: Caller, rawId: string)
     const gone = await deleteChat(tx, open.row.id);
     return { deleted: gone, sessions: gone ? await dropChatSessions(tx, open.row.id, now) : 0 };
   });
+  deps.live?.chat(caller.owner, open.row.id, open);
   log.info({ chat: open.row.id, by: caller.session.userId, sessions }, 'chats: a chat was deleted');
   return { deleted };
 }
@@ -194,6 +196,7 @@ export async function removeChat(deps: ChatsDeps, caller: Caller, rawId: string)
 export async function pinChat(deps: ChatsDeps, caller: Caller, rawId: string, pinned: boolean): Promise<{ pinned: boolean }> {
   const open = await openChat(deps, caller, rawId);
   await setPinned(deps.db(), caller.session.userId, open.row.id, pinned, deps.now());
+  deps.live?.person(caller.owner, caller.session.userId);
   return { pinned };
 }
 
@@ -236,6 +239,7 @@ function pinOrderOf(raw: unknown): string[] {
 export async function orderPinnedChats(deps: ChatsDeps, caller: Caller, raw: unknown): Promise<{ chats: string[] }> {
   const order = pinOrderOf(raw);
   await orderPins(deps.db(), caller.session.userId, order);
+  deps.live?.person(caller.owner, caller.session.userId);
   return { chats: order };
 }
 
@@ -278,6 +282,7 @@ export async function postMessage(deps: ChatsDeps, caller: Caller, rawId: string
   const row = { id, chat: open.row.id, role: aside ? ('aside' as const) : ('user' as const), author: caller.session.userId, replyTo: null, answeredBy: null, body: sealed, at: now };
   const seq = await appendMessage(deps.db(), row);
   if (seq === null) throw new ApiError(`${String(WAITING_MAX)} messages already wait for the agent in this chat. Wait for its reply, or use Try again on one of them.`, 409);
+  deps.live?.chat(caller.owner, open.row.id);
   const ctx = await contextOf(deps, caller, open);
   const context = aside ? null : await contextBefore(deps.db(), open, seq);
   const sent = aside ? { ...input, text: `\u0000aside:${id}` } : input;

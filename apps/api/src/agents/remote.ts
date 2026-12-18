@@ -148,7 +148,7 @@ async function knownOf(deps: RemoteDeps, db: Database, owner: string, agent: str
   return { connectors: await assignedKeys(db, owner, agent), stores: await storeNames(db, owner, stores), key: stores.length === 0 ? null : sealKey(deps) };
 }
 
-function mayAnswer(access: Access, row: ApprovalRow): boolean {
+export function mayAnswer(access: Access, row: Pick<ApprovalRow, 'connector'>): boolean {
   const store = storeOfConnector(row.connector);
   return store === null ? mayConnector(access, row.connector) : mayStore(access, store);
 }

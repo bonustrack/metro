@@ -147,6 +147,8 @@ export async function startRun(deps: RoutinesDeps, routine: RoutineRow, now: num
   await pruneRuns(db, routine.id, ROUTINE_RUNS_KEPT, now).catch((err: unknown) => {
     log.warn({ routine: routine.id, err: errMsg(err) }, 'routines: old runs could not be removed');
   });
+  deps.live?.chat(routine.owner, run.chat);
+  deps.live?.routines(routine.owner);
   log.info({ routine: routine.id, chat: run.chat, started: error === null }, 'routines: a run was started');
   return { ...run, state: error === null ? 'running' : 'failed', error };
 }

@@ -45,6 +45,7 @@ import {
   type Person,
   type Seen,
 } from '../db/chats.js';
+import type { LiveNotices } from '../live/notices.js';
 import { mentionable } from './mentions.js';
 import {
   chatKeysOf,
@@ -70,6 +71,7 @@ export interface ChatsDeps {
   seal: () => Buffer | null;
   signer: () => ChatSigner | null;
   now: () => number;
+  live?: LiveNotices;
 }
 
 export interface Caller {
@@ -244,6 +246,7 @@ export async function createChat(deps: ChatsDeps, caller: Caller, body: unknown)
   const sender = await callerSender(deps, caller);
   const project = await projectAtStart(deps, caller, body);
   await insertChat(deps.db(), row, first, members, project);
+  deps.live?.chat(caller.owner, id);
   const tags = project === null ? NO_CHAT_TAGS : await tagsOfChat(deps.db(), id);
   const ctx = { chat: row, session: caller.session, ...sender, admin: isAdmin(caller), group: members.length > 0 };
   const seats = members.map((user) => ({ user, access: 'write' as const, guest: false, addedAt: now }));

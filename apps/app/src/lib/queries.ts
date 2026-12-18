@@ -134,6 +134,8 @@ export const orgKey = (...parts: string[]): string[] => ['org', currentOrganizat
 
 const serversKey = (): string[] => orgKey('servers');
 
+export const knownServer = (client: QueryClient, id: string): Server | undefined => client.getQueryData<Server[]>(serversKey())?.find((server) => server.id === id);
+
 export const organizationKey = (): string[] => orgKey('organization');
 
 export const useOrganizationQuery = (): UseQueryResult<Organization> =>

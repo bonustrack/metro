@@ -1,6 +1,7 @@
 import { useQuery, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { fetchAccessApprovals, fetchMemberKeys, fetchOwnAccess, type AccessApproval, type MemberKey, type OwnAccess } from '@metro-labs/client/api/access';
 import { accountScopeIdentity } from '@metro-labs/client/auth/account';
+import { useLivePoll } from './live-state.js';
 import { orgKey } from './queries.js';
 import { useSharedPoll } from './shared-poll.js';
 
@@ -22,7 +23,7 @@ export function useHasOwnAccess(): boolean {
 export const refreshOwnAccess = (client: QueryClient): Promise<void> => client.invalidateQueries({ queryKey: accessKey() });
 
 export function useAccessApprovals(): UseQueryResult<AccessApproval[] | null> {
-  useSharedPoll([approvalsKey()], APPROVALS_POLL_MS);
+  useSharedPoll([approvalsKey()], useLivePoll(APPROVALS_POLL_MS));
   return useQuery({ queryKey: approvalsKey(), queryFn: fetchAccessApprovals, staleTime: 15_000, retry: false });
 }
 

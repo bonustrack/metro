@@ -12,6 +12,7 @@ import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
 import { rememberSend } from './chat-sends.js';
 import { holdFiles } from './chat-uploads.js';
 import { keepUnread, keptUnread, releaseUnread } from './kept-unread.js';
+import { useLivePoll } from './live-state.js';
 import { logError } from './log.js';
 import { orgKey, sharedChatKeys, useServerStatuses } from './queries.js';
 
@@ -31,13 +32,16 @@ const orgOf = (key: string[]): string | null => (key[1] === undefined || key[1] 
 
 export function useChatsQuery(): UseQueryResult<Chat[]> {
   const key = chatsKey();
-  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), fetchChats), staleTime: 10_000, refetchInterval: (query) => (query.state.data?.some((chat) => chat.activity === 'working') === true ? WORKING_POLL_MS : LIST_POLL_MS) });
+  const working = useLivePoll(WORKING_POLL_MS);
+  const quiet = useLivePoll(LIST_POLL_MS);
+  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), fetchChats), staleTime: 10_000, refetchInterval: (query) => (query.state.data?.some((chat) => chat.activity === 'working') === true ? working : quiet) });
 }
 
 export function useChatQuery(id: string): UseQueryResult<ChatPage> {
   const client = useQueryClient();
   const key = chatKey(id);
-  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), () => fetchChat(id, focusManager.isFocused() && !keptUnread(id), client.getQueryData<ChatPage>(key))).then((page) => noteActivity(client, page)), staleTime: 5_000, refetchInterval: CHAT_POLL_MS, refetchOnMount: true });
+  const every = useLivePoll(CHAT_POLL_MS);
+  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), () => fetchChat(id, focusManager.isFocused() && !keptUnread(id), client.getQueryData<ChatPage>(key))).then((page) => noteActivity(client, page)), staleTime: 5_000, refetchInterval: every, refetchOnMount: true });
 }
 
 async function rewrite<T>(client: QueryClient, key: string[], change: (now: T) => T): Promise<void> {
@@ -103,6 +107,10 @@ export async function refreshChat(client: QueryClient, id: string): Promise<void
 }
 
 export const refreshChats = (client: QueryClient): Promise<void> => client.invalidateQueries({ queryKey: chatsKey() });
+
+export async function refreshChatList(client: QueryClient): Promise<void> {
+  await Promise.all([refreshChats(client), client.invalidateQueries({ queryKey: chatViewKey() })]);
+}
 
 export function useTagOptionsQuery(): UseQueryResult<ChatTagOptions> {
   const key = tagOptionsKey();

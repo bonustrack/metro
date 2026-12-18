@@ -29,6 +29,7 @@ import { isFocusPage } from '../lib/focus-pages.js';
 import { useIsNarrow } from '../lib/media.js';
 import { OrgUsagePage } from './models/OrgUsagePage.js';
 import { usePhoneNotifications } from '../lib/phone-push.js';
+import { useLiveUpdates } from '../lib/live-updates.js';
 import { ChatList, type ChatNav } from './discussions/ChatList.js';
 import { EditRoutinePage, NewRoutinePage } from './scheduled/EditRoutine.js';
 import { KeptRoutinePage } from './scheduled/KeptRoutinePage.js';
@@ -160,6 +161,7 @@ export function UnlockedPage({ selection: routed, onLock }: { selection: Selecti
   const selection = routed.kind === 'none' ? CHAT_HOME : routed;
   const narrow = useIsNarrow();
   usePhoneNotifications();
+  useLiveUpdates();
   if (isAdminSelection(selection)) return <AdminArea selection={selection} onLock={onLock} />;
   if (selection.kind === 'launch') return <LaunchFlow />;
   if (selection.kind === 'terminal') return <ServerGate selection={selection} onLock={onLock} />;

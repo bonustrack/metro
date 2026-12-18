@@ -19,6 +19,7 @@ export interface AuthApiDeps extends AccountDeps {
   agentsOf?: (organization: string) => Promise<ServerEntry[]>;
   publicBase?: (req: IncomingMessage) => string;
   stateKey?: Buffer | null;
+  signedOut?: (sessionId: string) => void;
 }
 
 export async function tokensPayload(t: Tokens, deps: AuthApiDeps): Promise<Record<string, unknown>> {
@@ -60,6 +61,7 @@ export async function refresh(req: IncomingMessage, deps: AuthApiDeps): Promise<
 
 export async function logout(session: Session, deps: AuthApiDeps): Promise<unknown> {
   if (await endSession(deps, session.sessionId)) log.info({ user: session.userId }, 'auth: signed out');
+  deps.signedOut?.(session.sessionId);
   return { ok: true };
 }
 

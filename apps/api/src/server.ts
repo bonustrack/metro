@@ -98,6 +98,7 @@ import { accessReader } from './roles/access.js';
 import { machineGate } from './roles/machine.js';
 import { handleAgentMemoryRequest, type AgentMemoryDeps } from './memory/agent-api.js';
 import { moveAgentMemory } from './memory/move.js';
+import { handleLiveRequest, liveService } from './live/api.js';
 
 const PORT = Number(process.env.METRO_WEBHOOK_PORT) || 8420;
 const HOST = process.env.METRO_HTTP_HOST ?? '127.0.0.1';
@@ -110,6 +111,7 @@ const keys = authKeys;
 const directory = metroDirectory(getDb);
 const connectorsSetup = readConnectorsSetup();
 const stateKey = stateKeyFrom(authKeys.signer?.privateKey ?? null, connectorsSetup.key);
+const live = liveService(getDb, () => Date.now());
 const authApi = {
   directory,
   db: getDb,
@@ -121,6 +123,9 @@ const authApi = {
   orgAvatars: dbOrganizations,
   users: dbUsers,
   agentsOf: listServersForOwner,
+  signedOut: (sessionId: string) => {
+    live.hub.endSession(sessionId);
+  },
 };
 const changing = (region: string, instanceId: string): boolean => resizing(region, instanceId) || growing(region, instanceId);
 const deletionCore = { config: () => readLaunchConfig(), resizing: changing, aws: LIVE_DELETION };
@@ -252,6 +257,7 @@ const chatsApi: ChatsApiDeps = {
   seal: () => connectorsSetup.key,
   signer: () => authKeys.signer,
   now: () => Date.now(),
+  live: live.hub,
 };
 
 const routinesApi = routinesDeps(chatsApi, authKeys);
@@ -329,6 +335,7 @@ const HANDLERS: ((req: IncomingMessage, res: ServerResponse) => boolean)[] = [
   (req, res) => handleIconRequest(req, res, icons),
   (req, res) => handleModeRequest(req, res, mode),
   (req, res) => handleAuthApiRequest(req, res, authApi),
+  (req, res) => handleLiveRequest(req, res, { keys, hub: live.hub }),
   (req, res) => handleAccessApiRequest(req, res, accessApi),
   (req, res) => handleMembersApiRequest(req, res, authApi),
   (req, res) => handleAdminApiRequest(req, res, adminApi),
@@ -387,4 +394,5 @@ server.listen(PORT, HOST, () => {
   startRoutines(routinesApi);
   startSkillsLoop(skillsApi);
   startSessionTimes({ db: getDb, seal: () => connectorsSetup.key });
+  live.start();
 });

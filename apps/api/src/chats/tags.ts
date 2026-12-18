@@ -40,6 +40,9 @@ export async function changeChatTags(deps: ChatsDeps, caller: Caller, rawId: str
   const open = await openChat(deps, caller, rawId);
   writable(open);
   const answer = await saveChatTags(deps.db(), open.keys, open.row, tagsChangeOf(body), caller.session.userId, deps.now());
-  if (answer.changed) log.info({ chat: open.row.id, by: caller.session.userId }, 'chats: the project, status, priority or labels of a chat changed');
+  if (answer.changed) {
+    deps.live?.chat(caller.owner, open.row.id);
+    log.info({ chat: open.row.id, by: caller.session.userId }, 'chats: the project, status, priority or labels of a chat changed');
+  }
   return answer;
 }
