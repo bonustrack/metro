@@ -22,6 +22,7 @@ interface ItemProps {
   title: string;
   subtitle?: ReactNode;
   subtitleTone?: Tone;
+  compact?: boolean;
   subtitlePending?: boolean | string;
   detail?: string;
   detailTone?: Tone;
@@ -39,7 +40,7 @@ interface ItemProps {
   label?: string;
 }
 
-type LinesProps = Pick<ItemProps, 'title' | 'subtitle' | 'subtitleTone' | 'subtitlePending' | 'detail' | 'detailTone' | 'detailLines' | 'detailPending' | 'danger'>;
+type LinesProps = Pick<ItemProps, 'title' | 'subtitle' | 'subtitleTone' | 'compact' | 'subtitlePending' | 'detail' | 'detailTone' | 'detailLines' | 'detailPending' | 'danger'>;
 
 function useRowFrame(selected: boolean): ViewStyle {
   const palette = useKitPalette();
@@ -59,12 +60,12 @@ function ChevronSlot({ icon }: { icon: boolean }): ReactNode {
   return <View style={styles.chevron}>{icon ? <Icon name="chevronRight" size={CHEVRON} color={palette.sub} /> : null}</View>;
 }
 
-function Subtitle({ subtitle, tone, pending }: { subtitle: ReactNode; tone: Tone; pending: boolean | string }): ReactNode {
-  if (typeof pending === 'string') return <SkeletonText size="xs" sample={pending} numberOfLines={2} />;
+function Subtitle({ subtitle, tone, lines = 2, pending }: { subtitle: ReactNode; tone: Tone; lines?: number; pending: boolean | string }): ReactNode {
+  if (typeof pending === 'string') return <SkeletonText size="xs" sample={pending} numberOfLines={lines} />;
   if (pending) return <SkeletonText size="xs" width={SUBTITLE_PENDING} />;
   if (subtitle === undefined) return null;
   return (
-    <Text size="xs" color={tone} numberOfLines={2}>
+    <Text size="xs" color={tone} numberOfLines={lines}>
       {subtitle}
     </Text>
   );
@@ -80,13 +81,13 @@ function Detail({ detail, tone, lines, pending }: { detail: string | undefined; 
   );
 }
 
-function Lines({ title, subtitle, subtitleTone = 'secondary', subtitlePending = false, detail, detailTone = 'secondary', detailLines = 1, detailPending, danger = false }: LinesProps): ReactNode {
+function Lines({ title, subtitle, subtitleTone = 'secondary', compact = false, subtitlePending = false, detail, detailTone = 'secondary', detailLines = 1, detailPending, danger = false }: LinesProps): ReactNode {
   return (
     <LinesFrame>
-      <Text size="md" color={danger ? 'danger' : undefined} numberOfLines={2}>
+      <Text size="md" color={danger ? 'danger' : undefined} numberOfLines={compact ? 1 : 2}>
         {title}
       </Text>
-      <Subtitle subtitle={subtitle} tone={subtitleTone} pending={subtitlePending} />
+      <Subtitle subtitle={subtitle} tone={subtitleTone} lines={compact ? 1 : 2} pending={subtitlePending} />
       <Detail detail={detail} tone={detailTone} lines={detailLines} pending={detailPending} />
     </LinesFrame>
   );
