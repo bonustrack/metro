@@ -1,3 +1,4 @@
+import { dropOldest } from '@metro-labs/core/bounded';
 import { sameCall, speechTarget, type CallNotice, type CallRoute, type CallSource } from '@metro-labs/core/call';
 import { log } from '@metro-labs/core/log';
 import type { Activity } from './activity.js';
@@ -67,10 +68,7 @@ export class RunnerCalls {
     const key = routeKey(route);
     if (this.seen.has(key)) return false;
     this.seen.add(key);
-    if (this.seen.size > GENERATIONS_MAX) {
-      const oldest = this.seen.values().next().value;
-      if (oldest !== undefined) this.seen.delete(oldest);
-    }
+    dropOldest(this.seen, GENERATIONS_MAX);
     this.end();
     this.active = { route, sources: new Set(), failures: new Set(), inputs: [], controller: new AbortController() };
     this.activity?.call('started');

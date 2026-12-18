@@ -1,30 +1,16 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, expect, test } from 'bun:test';
+import { existsSync, writeFileSync } from 'node:fs';
 import { createHistory, historyFiles } from '../src/history.ts';
 import { whatsappStation } from '../src/station.ts';
 import { tokenFiles } from '../src/token-store.ts';
 import { nameFiles } from '../src/names.ts';
+import { tokenDir } from './token-dir.ts';
 
 const JID = '123@g.us';
 const FILES = [historyFiles, tokenFiles, nameFiles];
 
 describe('WhatsApp history account cleanup', () => {
-  let dir: string;
-  let previous: string | undefined;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'metro-wa-history-cleanup-'));
-    previous = process.env.WHATSAPP_TOKEN_DIR;
-    process.env.WHATSAPP_TOKEN_DIR = dir;
-  });
-
-  afterEach(() => {
-    if (previous === undefined) delete process.env.WHATSAPP_TOKEN_DIR;
-    else process.env.WHATSAPP_TOKEN_DIR = previous;
-    rmSync(dir, { recursive: true, force: true });
-  });
+  tokenDir('metro-wa-history-cleanup-');
 
   function seed(account: string): void {
     const history = createHistory(account);

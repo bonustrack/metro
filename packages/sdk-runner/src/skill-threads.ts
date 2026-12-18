@@ -1,5 +1,6 @@
 import type { HookCallback, HookCallbackMatcher } from '@anthropic-ai/claude-agent-sdk';
 import type { CallToolRequest } from '@modelcontextprotocol/sdk/types.js';
+import { putNewest } from '@metro-labs/core/bounded';
 import { isRecord } from '@metro-labs/core/is-record';
 import { SKILL_THREAD_META, SKILL_TOOL, type SkillThread } from '@metro-labs/core/skill-use';
 
@@ -24,9 +25,7 @@ export class SkillThreads {
   };
 
   private note(toolUse: string, thread: SkillThread): void {
-    this.threads.delete(toolUse);
-    this.threads.set(toolUse, thread);
-    while (this.threads.size > KEPT_MAX) this.threads.delete(this.threads.keys().next().value ?? toolUse);
+    putNewest(this.threads, toolUse, thread, KEPT_MAX);
   }
 
   marked(params: CallParams): CallParams {

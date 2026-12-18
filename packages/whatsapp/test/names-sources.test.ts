@@ -1,13 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { jidNormalizedUser, makeEventBuffer, type WAMessage } from 'baileys';
 import { createHistory, type History } from '../src/history.ts';
 import { makeKeyCache } from '../src/keys.ts';
 import { idOf, makeNameBook, noteContact, type NameBook } from '../src/names.ts';
 import { baileysLogger } from '../src/logger.ts';
 import { bindMessages } from '../src/messages.ts';
+import { tokenDir } from './token-dir.ts';
 
 const SELF = '447700900111@s.whatsapp.net';
 const GROUP = '120363000000000001@g.us';
@@ -24,22 +22,11 @@ function message(id: string, over: Partial<WAMessage['key']>, name: Partial<Pick
 }
 
 describe('every place WhatsApp names a person', () => {
-  let dir: string;
-  let previous: string | undefined;
   let history: History;
 
+  tokenDir('metro-wa-names-', () => history.close());
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'metro-wa-names-'));
-    previous = process.env.WHATSAPP_TOKEN_DIR;
-    process.env.WHATSAPP_TOKEN_DIR = dir;
     history = createHistory('fixture');
-  });
-
-  afterEach(() => {
-    history.close();
-    if (previous === undefined) delete process.env.WHATSAPP_TOKEN_DIR;
-    else process.env.WHATSAPP_TOKEN_DIR = previous;
-    rmSync(dir, { recursive: true, force: true });
   });
 
   function bound(): { ev: ReturnType<typeof makeEventBuffer>; names: NameBook } {

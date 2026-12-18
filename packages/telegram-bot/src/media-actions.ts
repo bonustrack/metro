@@ -1,29 +1,5 @@
 import { tg, targetOf } from './accounts.js';
-import { selfUri } from '@metro-labs/core/stations/train-events';
-import { emit, mintId } from '@metro-labs/core/stations/station-runtime';
 import { appendFile } from '@metro-labs/core/stations/attachments';
-
-export function emitOutbound(
-  accountId: string,
-  line: string,
-  messageId: string,
-  text: string,
-  replyTo?: string,
-): void {
-  emit({
-    id: mintId(),
-    ts: new Date().toISOString(),
-    station: 'telegram-bot',
-    line,
-    from: selfUri(),
-    to: line,
-    message_id: messageId,
-    text,
-    reply_to: replyTo,
-    ...(replyTo ? { event: { type: 'reply', replyTo } } : {}),
-    payload: { account: accountId },
-  });
-}
 
 interface MediaArgs {
   line: string;

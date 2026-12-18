@@ -1,6 +1,6 @@
 import type { Conversation, DecodedMessage } from '@xmtp/node-sdk';
 import { lineOf } from './accounts.js';
-import { selfUri } from '@metro-labs/core/stations/train-events';
+import { outboundEvent } from '@metro-labs/core/stations/train-events';
 import { emit, mintId } from '@metro-labs/core/stations/station-runtime';
 import { rememberSent, rememberUid } from './wire.js';
 import { typedEnvelope, type EnvelopeCtx } from './emit-payloads.js';
@@ -50,19 +50,8 @@ export function emitOutbound(
   text: string,
   event?: StructuredEvent,
 ): void {
-  const uid = mintId();
-  rememberUid(uid, messageId);
+  const sent = outboundEvent('xmtp', accountId, line, messageId, { text, ...(event ? { event } : {}) });
+  rememberUid(sent.id, messageId);
   rememberSent(messageId);
-  emit({
-    id: uid,
-    ts: new Date().toISOString(),
-    station: 'xmtp',
-    line,
-    from: selfUri(),
-    to: line,
-    message_id: messageId,
-    text,
-    ...(event ? { event } : {}),
-    payload: { account: accountId },
-  });
+  emit(sent);
 }

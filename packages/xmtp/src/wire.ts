@@ -1,3 +1,5 @@
+import { dropOldest } from '@metro-labs/core/bounded';
+
 const UID_MAP_MAX = 5000;
 const uidToXmtp = new Map<string, string>();
 
@@ -6,12 +8,6 @@ export const inboxEthCache = new Map<string, string>();
 
 const SENT_MAX = 5000;
 const sentIds = new Set<string>();
-
-function dropOldest(held: Map<string, string> | Set<string>, max: number): void {
-  if (held.size <= max) return;
-  const oldest = held.keys().next().value;
-  if (oldest !== undefined) held.delete(oldest);
-}
 
 export function cacheInboxEth(inboxId: string, eth: string): void {
   inboxEthCache.set(inboxId, eth);

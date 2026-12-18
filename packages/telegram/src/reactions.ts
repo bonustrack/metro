@@ -1,5 +1,6 @@
 import type { tl } from '@mtcute/bun';
 import { getBarePeerId, getMarkedPeerId } from '@mtcute/bun';
+import { dropOldest } from '@metro-labs/core/bounded';
 import { errMsg } from '@metro-labs/core/log';
 import { emit } from '@metro-labs/core/stations/station-runtime';
 import { reactionEnvelope } from './format.js';
@@ -140,10 +141,7 @@ function handleUpdate(
   const prev = seenByKey.get(key) ?? { recent: [], counts: new Map() };
   const change = computeChange(update, prev, next, isPrivate);
   seenByKey.set(key, next);
-  if (seenByKey.size > SEEN_BY_KEY_MAX) {
-    const oldest = seenByKey.keys().next().value;
-    if (oldest !== undefined) seenByKey.delete(oldest);
-  }
+  dropOldest(seenByKey, SEEN_BY_KEY_MAX);
   if (change.added.length === 0 && change.removed.length === 0) return;
   emitDiff(
     { accountId: client.account.id, chatId, messageId: update.msgId, isPrivate },

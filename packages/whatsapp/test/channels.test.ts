@@ -1,31 +1,19 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, expect, test } from 'bun:test';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { makeEventBuffer, type GroupMetadata } from 'baileys';
 import { DIRECTORY_LIMIT } from '@metro-labs/core/stations/channel-directory';
 import { KnownChats, channelFiles } from '../src/channel-chats.js';
 import { WhatsAppChannels } from '../src/channels.js';
 import { baileysLogger } from '../src/logger.js';
 import { whatsappStation } from '../src/station.js';
+import { tokenDir } from './token-dir.ts';
 
 const DIRECT = '447700900001@s.whatsapp.net';
 const GROUP = '120363000000000001@g.us';
 const group = (id = GROUP, subject = 'Quiet group'): GroupMetadata => ({ id, subject, owner: undefined, participants: [] });
 const remote = (...groups: GroupMetadata[]) => () => Promise.resolve({ groupFetchAllParticipating: () => Promise.resolve(Object.fromEntries(groups.map((value) => [value.id, value]))) });
-let dir: string;
-let previous: string | undefined;
 
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'metro-wa-channels-'));
-  previous = process.env.WHATSAPP_TOKEN_DIR;
-  process.env.WHATSAPP_TOKEN_DIR = dir;
-});
-afterEach(() => {
-  if (previous === undefined) delete process.env.WHATSAPP_TOKEN_DIR;
-  else process.env.WHATSAPP_TOKEN_DIR = previous;
-  rmSync(dir, { recursive: true, force: true });
-});
+tokenDir('metro-wa-channels-');
 
 describe('WhatsApp channel metadata', () => {
   test('remote groups need no recent message or local roster and removed groups disappear', async () => {

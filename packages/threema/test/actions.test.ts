@@ -3,44 +3,18 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import nacl from 'tweetnacl';
-import { handleCall } from '../src/actions.ts';
 import { MAX_TEXT_BYTES } from '../src/outbound.ts';
 import { accounts, bootAccount } from '../src/accounts.ts';
-import { bytesToHex, callbackMac, open, seal } from '../src/crypto.ts';
-import { decode, encodeText, MSG_DELIVERY_RECEIPT, RECEIPT_ACK, RECEIPT_DECLINE } from '../src/messages.ts';
+import { bytesToHex, callbackMac, seal } from '../src/crypto.ts';
+import { encodeText, MSG_DELIVERY_RECEIPT, RECEIPT_ACK, RECEIPT_DECLINE } from '../src/messages.ts';
+import { SECRET, alice, call, capture, gateway, openedTo } from './fixture.ts';
 
-const gateway = nacl.box.keyPair();
-const alice = nacl.box.keyPair();
-const SECRET = 's3cret';
 const LINE = 'metro://threema/t0/ECHOECHO';
 const SENT_ID = '0123456789abcdef';
-
-interface Written {
-  responses: Record<string, unknown>[];
-  events: Record<string, unknown>[];
-}
-
-function capture(): { written: Written; restore: () => void } {
-  const written: Written = { responses: [], events: [] };
-  const orig = process.stdout.write.bind(process.stdout);
-  process.stdout.write = ((chunk: string | Uint8Array): boolean => {
-    for (const line of String(chunk).split('\n')) {
-      if (!line.trim()) continue;
-      const parsed = JSON.parse(line) as Record<string, unknown>;
-      if (parsed.op === 'response') written.responses.push(parsed);
-      else if (parsed.op !== 'log') written.events.push(parsed);
-    }
-    return true;
-  }) as typeof process.stdout.write;
-  return { written, restore: () => void (process.stdout.write = orig) };
-}
 
 let sends: URLSearchParams[];
 let realFetch: typeof fetch;
 let cap: ReturnType<typeof capture>;
-
-const call = (action: string, args: Record<string, unknown>): Promise<void> =>
-  handleCall({ op: 'call', id: 'c1', action, args });
 
 beforeEach(() => {
   process.env.THREEMA_GROUPS_DIR = mkdtempSync(join(tmpdir(), 'threema-groups-'));
@@ -78,13 +52,7 @@ afterEach(() => {
 });
 
 const opened = (form: URLSearchParams): string => {
-  const plain = open(
-    new Uint8Array(Buffer.from(form.get('box') ?? '', 'hex')),
-    new Uint8Array(Buffer.from(form.get('nonce') ?? '', 'hex')),
-    gateway.publicKey,
-    alice,
-  );
-  const decoded = decode(plain ?? new Uint8Array());
+  const decoded = openedTo(form);
   return decoded.kind === 'text' ? decoded.text : `<${decoded.kind}>`;
 };
 
@@ -96,12 +64,12 @@ describe('send', () => {
     const form = sends[0] ?? new URLSearchParams();
     expect([form.get('from'), form.get('to'), form.get('secret')]).toEqual(['*METRO01', 'ECHOECHO', SECRET]);
     expect(opened(form)).toBe('hello');
-    expect(cap.written.responses[0]).toEqual({
+    expect(cap.responses[0]).toEqual({
       op: 'response',
       id: 'c1',
       result: { messageId: SENT_ID, account: 't0' },
     });
-    expect(cap.written.events[0]).toMatchObject({
+    expect(cap.events[0]).toMatchObject({
       station: 'threema',
       line: LINE,
       message_id: SENT_ID,
@@ -112,7 +80,7 @@ describe('send', () => {
   test('a reply is a Threema quote of the replied message', async () => {
     await call('reply', { line: LINE, text: 'yes', replyTo: 'FEDCBA9876543210' });
     expect(opened(sends[0] ?? new URLSearchParams())).toBe('> quote #fedcba9876543210\n\nyes');
-    expect(cap.written.events[0]).toMatchObject({ reply_to: 'fedcba9876543210', text: 'yes' });
+    expect(cap.events[0]).toMatchObject({ reply_to: 'fedcba9876543210', text: 'yes' });
   });
 
   test('a lowercase recipient in the line still reaches the id', async () => {
@@ -126,9 +94,9 @@ describe('send', () => {
       [{ line: LINE, text: 'x', replyTo: '12' }, 'threema_bad_message_id'],
       [{ line: LINE, text: 'y'.repeat(MAX_TEXT_BYTES + 1) }, 'threema_message_too_long'],
     ] as const) {
-      cap.written.responses.length = 0;
+      cap.responses.length = 0;
       await call('send', { ...args });
-      expect(cap.written.responses[0]).toMatchObject({ errorInfo: { code } });
+      expect(cap.responses[0]).toMatchObject({ errorInfo: { code } });
     }
     expect(sends).toHaveLength(0);
     expect(accounts.get('t0')?.chats.list()).toEqual([]);
@@ -136,7 +104,7 @@ describe('send', () => {
 
   test('an unknown recipient is Threema refusal, named', async () => {
     await call('send', { line: 'metro://threema/t0/NOBODY01', text: 'x' });
-    expect(cap.written.responses[0]).toMatchObject({ errorInfo: { code: 'threema_unknown_id' } });
+    expect(cap.responses[0]).toMatchObject({ errorInfo: { code: 'threema_unknown_id' } });
     expect(accounts.get('t0')?.chats.list()).toEqual([]);
   });
 });
@@ -158,8 +126,8 @@ function inbound(plain: Uint8Array, over: Record<string, string> = {}): Record<s
 describe('callback', () => {
   test('a text from a known sender is decrypted and emitted on the sender line', async () => {
     await call('callback', inbound(encodeText('hi there')));
-    expect(cap.written.responses[0]).toEqual({ op: 'response', id: 'c1', result: { ok: true, kind: 'text' } });
-    expect(cap.written.events[0]).toMatchObject({
+    expect(cap.responses[0]).toEqual({ op: 'response', id: 'c1', result: { ok: true, kind: 'text' } });
+    expect(cap.events[0]).toMatchObject({
       station: 'threema',
       line: 'metro://threema/t0/ECHOECHO',
       from: 'metro://threema/t0/user/ECHOECHO',
@@ -170,14 +138,14 @@ describe('callback', () => {
       ts: '2023-11-14T22:13:20.000Z',
       payload: { account: 't0' },
     });
-    expect(cap.written.events[0]).not.toHaveProperty('reply_to');
+    expect(cap.events[0]).not.toHaveProperty('reply_to');
     expect(accounts.get('t0')?.chats.list()).toEqual([{ id: 'ECHOECHO', name: 'Alice' }]);
   });
 
   test('a quoted text is a reply, and a quote of our own message says so', async () => {
     await call('send', { line: LINE, text: 'question' });
     await call('callback', inbound(encodeText(`> quote #${SENT_ID}\n\nanswer`)));
-    expect(cap.written.events[1]).toMatchObject({
+    expect(cap.events[1]).toMatchObject({
       text: 'answer',
       reply_to: SENT_ID,
       reply_to_self: true,
@@ -191,11 +159,11 @@ describe('callback', () => {
     await call('callback', inbound(receipt(RECEIPT_ACK)));
     await call('callback', inbound(receipt(RECEIPT_DECLINE), { messageId: 'aaaaaaaaaaaaaaaa' }));
     await call('callback', inbound(receipt(0x01), { messageId: 'bbbbbbbbbbbbbbbb' }));
-    expect(cap.written.events.map((e) => [e.emoji, (e.event as { targetId?: string }).targetId])).toEqual([
+    expect(cap.events.map((e) => [e.emoji, (e.event as { targetId?: string }).targetId])).toEqual([
       ['👍', SENT_ID],
       ['👎', SENT_ID],
     ]);
-    expect(cap.written.responses.map((r) => (r.result as { kind: string }).kind)).toEqual([
+    expect(cap.responses.map((r) => (r.result as { kind: string }).kind)).toEqual([
       'reaction',
       'reaction',
       'receipt:1',
@@ -204,8 +172,8 @@ describe('callback', () => {
 
   test('a type the station does not carry is acknowledged and ignored', async () => {
     await call('callback', inbound(new Uint8Array([0x17, 0x7b, 0x7d])));
-    expect(cap.written.responses[0]).toMatchObject({ result: { ok: true, kind: 'ignored:0x17' } });
-    expect(cap.written.events).toHaveLength(0);
+    expect(cap.responses[0]).toMatchObject({ result: { ok: true, kind: 'ignored:0x17' } });
+    expect(cap.events).toHaveLength(0);
     expect(accounts.get('t0')?.chats.list()).toEqual([]);
   });
 
@@ -218,12 +186,12 @@ describe('callback', () => {
       [{ ...good, nonce: '' }, 'threema_bad_callback'],
       [{ ...good, account: 't9' }, undefined],
     ] as const) {
-      cap.written.responses.length = 0;
+      cap.responses.length = 0;
       await call('callback', { ...args });
-      if (code === undefined) expect(cap.written.responses[0]).toHaveProperty('error');
-      else expect(cap.written.responses[0]).toMatchObject({ errorInfo: { code } });
+      if (code === undefined) expect(cap.responses[0]).toHaveProperty('error');
+      else expect(cap.responses[0]).toMatchObject({ errorInfo: { code } });
     }
-    expect(cap.written.events).toHaveLength(0);
+    expect(cap.events).toHaveLength(0);
     expect(accounts.get('t0')?.chats.list()).toEqual([]);
   });
 
@@ -232,7 +200,7 @@ describe('callback', () => {
     const { nonce, box } = seal(encodeText('x'), eve.publicKey, alice);
     const fields = { from: 'ECHOECHO', to: '*METRO01', messageId: 'fedcba9876543210', date: '1', nonce: bytesToHex(nonce), box: bytesToHex(box) };
     await call('callback', { account: 't0', ...fields, mac: callbackMac(SECRET, fields) });
-    expect(cap.written.responses[0]).toMatchObject({ errorInfo: { code: 'threema_undecryptable' } });
+    expect(cap.responses[0]).toMatchObject({ errorInfo: { code: 'threema_undecryptable' } });
     expect(accounts.get('t0')?.chats.list()).toEqual([]);
   });
 });
@@ -240,24 +208,24 @@ describe('callback', () => {
 describe('listChannels', () => {
   test('the train exposes only metadata with no message replay', async () => {
     await call('callback', inbound(encodeText('body must not reach the directory')));
-    cap.written.responses.length = 0;
-    cap.written.events.length = 0;
+    cap.responses.length = 0;
+    cap.events.length = 0;
     await call('listChannels', { account: 't0' });
-    expect(cap.written.responses[0]).toMatchObject({
+    expect(cap.responses[0]).toMatchObject({
       result: {
         channels: [{ id: 'ECHOECHO', line: LINE, name: 'Alice', kind: 'direct' }],
         capability: { supported: true, complete: false, source: 'local' },
       },
     });
-    expect(JSON.stringify(cap.written.responses)).not.toContain('body must not reach the directory');
-    expect(cap.written.events).toHaveLength(0);
+    expect(JSON.stringify(cap.responses)).not.toContain('body must not reach the directory');
+    expect(cap.events).toHaveLength(0);
     expect(sends).toHaveLength(0);
   });
 
   test('the train refuses discovery without an explicit account', async () => {
     await call('listChannels', { line: LINE });
-    expect(cap.written.responses[0]).toMatchObject({ errorInfo: { code: 'bad_request' } });
-    expect(cap.written.events).toHaveLength(0);
+    expect(cap.responses[0]).toMatchObject({ errorInfo: { code: 'bad_request' } });
+    expect(cap.events).toHaveLength(0);
     expect(sends).toHaveLength(0);
   });
 });
@@ -265,7 +233,7 @@ describe('listChannels', () => {
 describe('accounts', () => {
   test('reports the gateway id as the handle plus the callback parts the daemon turns into a url', async () => {
     await call('accounts', {});
-    expect(cap.written.responses[0]).toEqual({
+    expect(cap.responses[0]).toEqual({
       op: 'response',
       id: 'c1',
       result: {

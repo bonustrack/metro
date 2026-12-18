@@ -1,30 +1,19 @@
-import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { expect, spyOn, test } from 'bun:test';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { makeEventBuffer } from 'baileys';
 import type { WAClient } from '../src/client-types.js';
 import { KnownChats, channelFiles } from '../src/channel-chats.js';
 import { WhatsAppChannels } from '../src/channels.js';
 import { baileysLogger } from '../src/logger.js';
 import { fixture, fixtureRuntime } from './client-fixture.js';
+import { tokenDir } from './token-dir.ts';
 
 const DIRECT = '789@lid';
 const START = 1_790_000_000_000;
 const clients: WAClient[] = [];
-let dir: string;
-let previous: string | undefined;
 
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'metro-wa-channel-regressions-'));
-  previous = process.env.WHATSAPP_TOKEN_DIR;
-  process.env.WHATSAPP_TOKEN_DIR = dir;
-});
-afterEach(async () => {
+tokenDir('metro-wa-channel-regressions-', async () => {
   for (const client of clients.splice(0)) await client.disconnect();
-  if (previous === undefined) delete process.env.WHATSAPP_TOKEN_DIR;
-  else process.env.WHATSAPP_TOKEN_DIR = previous;
-  rmSync(dir, { recursive: true, force: true });
 });
 
 const remote = () => Promise.resolve({ groupFetchAllParticipating: () => Promise.resolve({}) });

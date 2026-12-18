@@ -1,4 +1,5 @@
 import type { WAMessageKey, proto } from 'baileys';
+import { putNewest } from '@metro-labs/core/bounded';
 
 const MAX_TRACKED_SENDS = 256;
 
@@ -20,13 +21,7 @@ export function makeOutbox(max: number = MAX_TRACKED_SENDS): Outbox {
       const jid = key?.remoteJid;
       if (!id || !jid || !message || key?.fromMe !== true) return;
       const slot = slotOf(jid, id);
-      sent.delete(slot);
-      sent.set(slot, message);
-      while (sent.size > max) {
-        const oldest = sent.keys().next().value;
-        if (oldest === undefined) break;
-        sent.delete(oldest);
-      }
+      putNewest(sent, slot, message, max);
     },
     lookup(key) {
       const id = key.id;

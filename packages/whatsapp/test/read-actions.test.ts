@@ -1,27 +1,25 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { accounts } from '../src/accounts.ts';
 import { makeHandleCall } from '../src/actions.ts';
 import { createClient, type WAClient } from '../src/client.ts';
 import { createHistory, type History } from '../src/history.ts';
 import { whatsappStation } from '../src/station.ts';
+import { tokenDir } from './token-dir.ts';
 
 const JID = '123@g.us';
 const LINE = `metro://whatsapp/fixture/${JID}`;
 
 describe('WhatsApp read and roster handlers', () => {
-  let dir: string;
-  let previous: string | undefined;
   let history: History;
   let client: WAClient;
   let calls: { account: string; method: string; args: unknown[] }[];
 
+  tokenDir('metro-wa-read-actions-', async () => {
+    await client.disconnect();
+    history.close();
+    accounts.clear();
+  });
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'metro-wa-read-actions-'));
-    previous = process.env.WHATSAPP_TOKEN_DIR;
-    process.env.WHATSAPP_TOKEN_DIR = dir;
     const account = { id: 'fixture', phone: '111', credentials: { creds: {} } };
     accounts.set(account.id, account);
     accounts.set('other', { ...account, id: 'other' });
@@ -36,15 +34,6 @@ describe('WhatsApp read and roster handlers', () => {
       calls.push({ account: '', method: 'listMembers', args: [jid, limit] });
       return Promise.resolve({ members: [{ id: '123@lid' }], capability: { supported: true, complete: true, total: 1 } });
     };
-  });
-
-  afterEach(async () => {
-    await client.disconnect();
-    history.close();
-    accounts.clear();
-    if (previous === undefined) delete process.env.WHATSAPP_TOKEN_DIR;
-    else process.env.WHATSAPP_TOKEN_DIR = previous;
-    rmSync(dir, { recursive: true, force: true });
   });
 
   async function call(action: string, args: Record<string, unknown>): Promise<unknown> {

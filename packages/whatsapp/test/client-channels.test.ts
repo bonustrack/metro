@@ -1,27 +1,15 @@
-import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { expect, spyOn, test } from 'bun:test';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { WAClient } from '../src/client-types.js';
 import { accounts } from '../src/accounts.js';
 import { makeHandleCall } from '../src/actions.js';
 import { fixture } from './client-fixture.js';
+import { tokenDir } from './token-dir.ts';
 
 const clients: WAClient[] = [];
-let dir: string;
-let previous: string | undefined;
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'metro-wa-client-channels-'));
-  previous = process.env.WHATSAPP_TOKEN_DIR;
-  process.env.WHATSAPP_TOKEN_DIR = dir;
-});
-afterEach(async () => {
+tokenDir('metro-wa-client-channels-', async () => {
   for (const client of clients.splice(0)) await client.disconnect();
   accounts.clear();
-  if (previous === undefined) delete process.env.WHATSAPP_TOKEN_DIR;
-  else process.env.WHATSAPP_TOKEN_DIR = previous;
-  rmSync(dir, { recursive: true, force: true });
 });
 
 test('the connected client discovers groups and persisted chats without inbound replay or sends', async () => {

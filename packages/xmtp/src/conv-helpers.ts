@@ -1,6 +1,7 @@
 import { IdentifierKind } from '@xmtp/node-sdk';
 import { convOf, type Account } from './accounts.js';
 import { inboxEthCache, cacheInboxEth } from './wire.js';
+import { putNewest } from '@metro-labs/core/bounded';
 import { TrainError } from '@metro-labs/core/train-error';
 import type { MemberList, MetroMember } from '@metro-labs/core/stations/types';
 import { readAppData, readAppDataObject, type GroupLike } from './labels.js';
@@ -213,15 +214,6 @@ export async function applyMemberOp(
 const NAME_CACHE_MAX = 5000;
 const convNameCache = new Map<string, string>();
 
-function remember(convId: string, name: string): void {
-  convNameCache.delete(convId);
-  convNameCache.set(convId, name);
-  if (convNameCache.size > NAME_CACHE_MAX) {
-    const oldest = convNameCache.keys().next().value;
-    if (oldest !== undefined) convNameCache.delete(oldest);
-  }
-}
-
 async function readName(conv: unknown): Promise<string> {
   try {
     if (typeof (conv as { peerInboxId?: unknown }).peerInboxId === 'function')
@@ -241,10 +233,10 @@ export async function groupNameFor(
   const cached = convNameCache.get(convId);
   if (cached !== undefined) return cached;
   const name = await readName(conv);
-  remember(convId, name);
+  putNewest(convNameCache, convId, name, NAME_CACHE_MAX);
   return name;
 }
 
 export function warmGroupName(convId: string, name: string | undefined): void {
-  if (typeof name === 'string' && name) remember(convId, name);
+  if (typeof name === 'string' && name) putNewest(convNameCache, convId, name, NAME_CACHE_MAX);
 }

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { makeHandleCall } from '../src/actions.ts';
 import { accounts } from '../src/accounts.ts';
 import type { UserClient } from '../src/client.ts';
+import { captureTrain as captureResponses } from '../../core/test/train-capture.ts';
 
 const LINE = 'metro://telegram/default/12345';
 
@@ -64,17 +65,6 @@ function fakeClient(calls: Captured[]): UserClient {
     },
   };
   return { account: { id: 'default', session: 's' }, tg } as unknown as UserClient;
-}
-
-function captureResponses(): { responses: unknown[]; restore: () => void } {
-  const responses: unknown[] = [];
-  const orig = process.stdout.write.bind(process.stdout);
-  process.stdout.write = ((chunk: string | Uint8Array): boolean => {
-    const parsed = JSON.parse(String(chunk)) as { op?: string };
-    if (parsed.op === 'response') responses.push(parsed);
-    return true;
-  }) as typeof process.stdout.write;
-  return { responses, restore: () => void (process.stdout.write = orig) };
 }
 
 describe('telegram outbound handlers', () => {

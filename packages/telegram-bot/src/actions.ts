@@ -7,8 +7,9 @@ import {
   type TgChatMember,
 } from './members.js';
 import { makeStation, respond, type StationHandler } from '@metro-labs/core/stations/station-runtime';
+import { emitOutboundText } from '@metro-labs/core/stations/train-events';
 import { mediaKindOf } from './attachments.js';
-import { emitOutbound, MEDIA_METHOD_FIELD, sendMedia } from './media-actions.js';
+import { MEDIA_METHOD_FIELD, sendMedia } from './media-actions.js';
 import { readProfile, setProfile } from './profile.js';
 import { listChannels } from './channels.js';
 
@@ -101,7 +102,8 @@ async function sendAttachments(id: string, a: SendArgs): Promise<void> {
     const sent = await sendOneAttachment(a, att, caption);
     last = sent;
     delivered.push(sent.kind);
-    emitOutbound(
+    emitOutboundText(
+      'telegram-bot',
       sent.accountId,
       line,
       String(sent.message_id),
@@ -131,7 +133,7 @@ async function send(id: string, args: Record<string, unknown>): Promise<void> {
   if (topicId !== undefined) body.message_thread_id = topicId;
   if (replyTo) body.reply_parameters = { message_id: Number(replyTo) };
   const sent = await tg<{ message_id: number }>(accountId, 'sendMessage', body);
-  emitOutbound(accountId, line, String(sent.message_id), text, replyTo);
+  emitOutboundText('telegram-bot', accountId, line, String(sent.message_id), text, replyTo);
   respond(id, { result: { messageId: String(sent.message_id), account: accountId } });
 }
 

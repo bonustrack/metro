@@ -13,6 +13,14 @@ export function emitInbound(account: string, e: Fields, out: Out = emit): void {
   });
 }
 
+export function outboundEvent(station: string, account: string, line: string, messageId: string, fields: Fields): Fields & { id: string } {
+  return { id: mintId(), ts: new Date().toISOString(), station, line, from: selfUri(), to: line, message_id: messageId, ...fields, payload: { account } };
+}
+
+export function emitOutboundText(station: string, account: string, line: string, messageId: string, text: string, replyTo?: string): void {
+  emit(outboundEvent(station, account, line, messageId, { text, reply_to: replyTo, ...(replyTo ? { event: { type: 'reply', replyTo } } : {}) }));
+}
+
 export interface AttachmentAt {
   station: string;
   account: string;

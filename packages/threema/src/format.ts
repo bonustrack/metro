@@ -1,5 +1,5 @@
 import { emit, mintId } from '@metro-labs/core/stations/station-runtime';
-import { selfUri } from '@metro-labs/core/stations/train-events';
+import { outboundEvent } from '@metro-labs/core/stations/train-events';
 import { unquote } from './crypto.js';
 import { groupKey } from './groups.js';
 import { RECEIPT_ACK, RECEIPT_DECLINE, type GroupRef } from './messages.js';
@@ -118,34 +118,6 @@ export function receiptEnvelope(
   return emoji === undefined ? null : reactionEnvelope(accountId, m, emoji, targetId, false, room, 'receipt');
 }
 
-function emitOwn(accountId: string, line: string, messageId: string, fields: Record<string, unknown>): void {
-  emit({
-    id: mintId(),
-    ts: new Date().toISOString(),
-    station: 'threema',
-    line,
-    from: selfUri(),
-    to: line,
-    message_id: messageId,
-    ...fields,
-    payload: { account: accountId },
-  });
-}
-
-export function emitOutbound(
-  accountId: string,
-  line: string,
-  messageId: string,
-  text: string,
-  replyTo?: string,
-): void {
-  emitOwn(accountId, line, messageId, {
-    text,
-    reply_to: replyTo,
-    ...(replyTo ? { event: { type: 'reply', replyTo } } : {}),
-  });
-}
-
 export function emitOutboundReaction(
   accountId: string,
   line: string,
@@ -154,9 +126,9 @@ export function emitOutboundReaction(
   targetId: string,
   removed: boolean,
 ): void {
-  emitOwn(accountId, line, messageId, {
+  emit(outboundEvent('threema', accountId, line, messageId, {
     text: `[react ${emoji}${removed ? ' (removed)' : ''}]`,
     emoji,
     event: { type: 'react', emoji, targetId, ...(removed ? { removed: true } : {}) },
-  });
+  }));
 }

@@ -1,39 +1,13 @@
-import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { expect, test } from 'bun:test';
+import { readFileSync, rmSync, statSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import type { WAMessage } from 'baileys';
 import { createHistory, historyFiles, type History } from '../src/history.ts';
 import { HISTORY_LIMITS } from '../src/history-types.ts';
+import { NOW, historyFixture } from './token-dir.ts';
 
-const NOW = Date.parse('2026-10-05T12:00:00.000Z');
 const JID = '101@s.whatsapp.net';
 const OTHER = '202@s.whatsapp.net';
-let dir = '';
-let previous: string | undefined;
-let histories: History[] = [];
-
-beforeEach(() => {
-  setSystemTime(NOW);
-  previous = process.env.WHATSAPP_TOKEN_DIR;
-  dir = mkdtempSync(join(tmpdir(), 'wa-history-'));
-  process.env.WHATSAPP_TOKEN_DIR = dir;
-  histories = [];
-});
-
-afterEach(() => {
-  for (const history of histories) history.close();
-  rmSync(dir, { recursive: true, force: true });
-  if (previous === undefined) delete process.env.WHATSAPP_TOKEN_DIR;
-  else process.env.WHATSAPP_TOKEN_DIR = previous;
-  setSystemTime();
-});
-
-function open(account = 'one'): History {
-  const history = createHistory(account);
-  histories.push(history);
-  return history;
-}
+const { open, tokens } = historyFixture('wa-history-');
 
 function message(id: string, ago = 10, jid = JID, text = id): WAMessage {
   return { key: { remoteJid: jid, id, fromMe: false }, messageTimestamp: NOW / 1000 - ago, message: { conversation: text } };
@@ -162,8 +136,8 @@ test('only bounded text and attachment metadata are persisted, with secure atomi
   for (const secret of ['MEDIA_SECRET', 'THUMBNAIL_SECRET', 'QUOTED_SECRET', 'private.invalid', '/secret/path', 'mediaKey', 'quotedMessage']) expect(body).not.toContain(secret);
   expect(history.read(JID).messages[0]?.attachments).toEqual([{ kind: 'image', mime: 'image/jpeg', name: 'image.jpg', bytes: 123 }]);
   expect(statSync(file).mode & 0o777).toBe(0o600);
-  expect(statSync(dir).mode & 0o777).toBe(0o700);
-  expect(readdirSync(dir)).toEqual(['whatsapp-history-one.json']);
+  expect(statSync(tokens.dir).mode & 0o777).toBe(0o700);
+  expect(readdirSync(tokens.dir)).toEqual(['whatsapp-history-one.json']);
 });
 
 test('write failures are surfaced on flush and close and can be retried', () => {
@@ -172,7 +146,7 @@ test('write failures are surfaced on flush and close and can be retried', () => 
   const file = historyFiles.path('one');
   mkdirSync(file);
   expect(() => history.flush()).toThrow();
-  expect(readdirSync(dir)).toEqual(['whatsapp-history-one.json']);
+  expect(readdirSync(tokens.dir)).toEqual(['whatsapp-history-one.json']);
   expect(() => history.close()).toThrow();
   rmSync(file, { recursive: true });
   history.flush();

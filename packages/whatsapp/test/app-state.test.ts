@@ -1,7 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import {
   chatModificationToAppPatch, decodePatches, encodeSyncdPatch, makeEventBuffer,
   newLTHashState, processSyncAction, proto, type BaileysEventMap, type ChatModification, type ChatMutation, type WAMessage,
@@ -12,6 +9,7 @@ import { makeKeyCache } from '../src/keys.js';
 import { baileysLogger } from '../src/logger.js';
 import { bindMessages } from '../src/messages.js';
 import { makeNameBook } from '../src/names.js';
+import { tokenDir } from './token-dir.ts';
 
 const JID = '123@g.us';
 const SELF = '447700900111@s.whatsapp.net';
@@ -55,22 +53,11 @@ function apply(mutation: ChatMutation, ev: ReturnType<typeof makeEventBuffer>, i
 }
 
 describe('pinned Baileys authenticated app-state deletion', () => {
-  let dir: string;
-  let previous: string | undefined;
   let history: History;
 
+  tokenDir('metro-wa-app-state-', () => history.close());
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'metro-wa-app-state-'));
-    previous = process.env.WHATSAPP_TOKEN_DIR;
-    process.env.WHATSAPP_TOKEN_DIR = dir;
     history = createHistory('fixture');
-  });
-
-  afterEach(() => {
-    history.close();
-    if (previous === undefined) delete process.env.WHATSAPP_TOKEN_DIR;
-    else process.env.WHATSAPP_TOKEN_DIR = previous;
-    rmSync(dir, { recursive: true, force: true });
   });
 
   function fixture(): {

@@ -1,4 +1,5 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { putNewest } from '@metro-labs/core/bounded';
 import { isRecord } from '@metro-labs/core/is-record';
 import { runnerTaskDescription, runnerTaskModel, type RunnerEventKind, type RunnerTask, type RunnerTaskState } from '@metro-labs/core/runner-activity';
 
@@ -58,11 +59,7 @@ export class ActivityTasks {
     const id = this.taskFor(parent);
     const task = id === null ? undefined : this.tasks.get(id);
     if (task !== undefined) { Object.assign(task, fields); return; }
-    const known = this.pending.get(parent);
-    this.pending.delete(parent);
-    const oldest = this.pending.keys().next();
-    if (this.pending.size >= 200 && !oldest.done) this.pending.delete(oldest.value);
-    this.pending.set(parent, { ...known, ...fields });
+    putNewest(this.pending, parent, { ...this.pending.get(parent), ...fields }, 200);
   }
 
   private link(parent: string, id: string): void {

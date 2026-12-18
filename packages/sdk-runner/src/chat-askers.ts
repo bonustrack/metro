@@ -1,4 +1,5 @@
 import type { HookCallback, HookInput, HookJSONOutput, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { dropOldest, putNewest } from '@metro-labs/core/bounded';
 
 export const METRO_TOOLS = 'mcp__metro__.*';
 export const STARTERS = 'SendMessage|Bash';
@@ -86,7 +87,7 @@ export class ChatAskers {
   private toolOwned(tool: string, owners: readonly string[], main: boolean): void {
     this.keep(tool, owners);
     if (main) this.mainTools.add(tool);
-    while (this.mainTools.size > KEPT_MAX) this.mainTools.delete(this.mainTools.values().next().value ?? tool);
+    dropOldest(this.mainTools, KEPT_MAX);
   }
 
   async ownersOfAgent(agent: string): Promise<string[]> {
@@ -100,8 +101,6 @@ export class ChatAskers {
   }
 
   private keep(key: string, owners: readonly string[]): void {
-    this.owners.delete(key);
-    this.owners.set(key, [...new Set(owners)]);
-    if (this.owners.size > KEPT_MAX) this.owners.delete(this.owners.keys().next().value ?? key);
+    putNewest(this.owners, key, [...new Set(owners)], KEPT_MAX);
   }
 }

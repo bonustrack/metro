@@ -1,4 +1,5 @@
 import { jidNormalizedUser, type WASocket } from 'baileys';
+import { putNewest } from '@metro-labs/core/bounded';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg } from '@metro-labs/core/log';
 import { nonEmpty, type SenderProfile } from '@metro-labs/core/stations/sender-profile';
@@ -36,11 +37,7 @@ export class PictureMemory {
   }
 
   remember(jid: string): void {
-    this.none.delete(jid);
-    this.none.set(jid, this.now());
-    if (this.none.size <= NO_PICTURE_MAX) return;
-    const oldest = this.none.keys().next();
-    if (!oldest.done) this.none.delete(oldest.value);
+    putNewest(this.none, jid, this.now(), NO_PICTURE_MAX);
   }
 
   limited(): boolean {

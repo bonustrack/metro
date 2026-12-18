@@ -1,4 +1,5 @@
 import { readFileSync, statSync } from 'node:fs';
+import { putNewest } from '@metro-labs/core/bounded';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { writeSecure } from '@metro-labs/core/secure-fs';
@@ -82,12 +83,7 @@ export class KnownChats {
   }
 
   private put(row: StoredChat): void {
-    this.chats.delete(row.id);
-    this.chats.set(row.id, row);
-    if (this.chats.size > DIRECTORY_LIMIT) {
-      const oldest = this.chats.keys().next().value;
-      if (oldest !== undefined) this.chats.delete(oldest);
-    }
+    putNewest(this.chats, row.id, row, DIRECTORY_LIMIT);
   }
 
   private save(): void {

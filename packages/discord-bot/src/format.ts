@@ -1,5 +1,5 @@
 import { MessageFlags, type Message, type MessageReaction, type User } from 'discord.js';
-import { reportAttachment, selfUri } from '@metro-labs/core/stations/train-events';
+import { outboundEvent, reportAttachment } from '@metro-labs/core/stations/train-events';
 import { accounts, lineOf } from './accounts.js';
 import { emit, mintId } from '@metro-labs/core/stations/station-runtime';
 import { saveDiscordAttachment } from './attachments.js';
@@ -113,48 +113,16 @@ export function reactionEnvelope(
   };
 }
 
-function outbound(
-  accountId: string,
-  line: string,
-  messageId: string,
-  extra: object,
-): void {
-  emit({
-    id: mintId(),
-    ts: new Date().toISOString(),
-    station: 'discord-bot',
-    line,
-    from: selfUri(),
-    to: line,
-    message_id: messageId,
-    ...extra,
-    payload: { account: accountId },
-  });
-}
-
-export function emitOutbound(
-  accountId: string,
-  line: string,
-  messageId: string,
-  text: string,
-  replyTo?: string,
-): void {
-  outbound(accountId, line, messageId, {
-    text,
-    reply_to: replyTo,
-    ...(replyTo ? { event: { type: 'reply', replyTo } } : {}),
-  });
-}
 export function emitOutboundReact(
   accountId: string,
   line: string,
   messageId: string,
   emoji: string,
 ): void {
-  outbound(accountId, line, messageId, {
+  emit(outboundEvent('discord-bot', accountId, line, messageId, {
     emoji,
     event: { type: 'react', emoji, targetId: messageId },
-  });
+  }));
 }
 export function emitOutboundEdit(
   accountId: string,
@@ -162,8 +130,8 @@ export function emitOutboundEdit(
   messageId: string,
   text: string,
 ): void {
-  outbound(accountId, line, messageId, {
+  emit(outboundEvent('discord-bot', accountId, line, messageId, {
     text,
     event: { type: 'edit', targetId: messageId },
-  });
+  }));
 }

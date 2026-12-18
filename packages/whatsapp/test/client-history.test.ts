@@ -1,26 +1,14 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, expect, test } from 'bun:test';
 import { proto } from 'baileys';
 import { createClient, type WAClient } from '../src/client.js';
 import { createHistory } from '../src/history.js';
 import { CHAT, SELF, fixture } from './client-fixture.js';
+import { tokenDir } from './token-dir.ts';
 
 const clients: WAClient[] = [];
-let dir: string;
-let prior: string | undefined;
 
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'metro-wa-client-history-'));
-  prior = process.env.WHATSAPP_TOKEN_DIR;
-  process.env.WHATSAPP_TOKEN_DIR = dir;
-});
-afterEach(async () => {
+tokenDir('metro-wa-client-history-', async () => {
   for (const client of clients.splice(0)) await client.disconnect();
-  if (prior === undefined) delete process.env.WHATSAPP_TOKEN_DIR;
-  else process.env.WHATSAPP_TOKEN_DIR = prior;
-  rmSync(dir, { recursive: true, force: true });
 });
 
 describe('WhatsApp client local history integration', () => {

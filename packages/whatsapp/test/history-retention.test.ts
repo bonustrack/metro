@@ -1,38 +1,12 @@
-import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { expect, setSystemTime, test } from 'bun:test';
+import { readFileSync, statSync } from 'node:fs';
 import type { WAMessage } from 'baileys';
-import { createHistory, historyFiles, type History } from '../src/history.ts';
+import { historyFiles } from '../src/history.ts';
 import { HISTORY_AGE_MS, HISTORY_LIMITS } from '../src/history-types.ts';
+import { NOW, historyFixture } from './token-dir.ts';
 
-const NOW = Date.parse('2026-10-05T12:00:00.000Z');
 const JID = '101@s.whatsapp.net';
-let dir = '';
-let previous: string | undefined;
-let histories: History[] = [];
-
-beforeEach(() => {
-  setSystemTime(NOW);
-  previous = process.env.WHATSAPP_TOKEN_DIR;
-  dir = mkdtempSync(join(tmpdir(), 'wa-history-retention-'));
-  process.env.WHATSAPP_TOKEN_DIR = dir;
-  histories = [];
-});
-
-afterEach(() => {
-  for (const history of histories) history.close();
-  rmSync(dir, { recursive: true, force: true });
-  if (previous === undefined) delete process.env.WHATSAPP_TOKEN_DIR;
-  else process.env.WHATSAPP_TOKEN_DIR = previous;
-  setSystemTime();
-});
-
-function open(): History {
-  const history = createHistory('one');
-  histories.push(history);
-  return history;
-}
+const { open } = historyFixture('wa-history-retention-');
 
 function message(id: string, ago = 10, jid = JID, text = id): WAMessage {
   return { key: { remoteJid: jid, id, fromMe: false }, messageTimestamp: NOW / 1000 - ago, message: { conversation: text } };

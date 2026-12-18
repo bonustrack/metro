@@ -1,4 +1,5 @@
 import type { ChatUpdate, WASocket } from 'baileys';
+import { putNewest } from '@metro-labs/core/bounded';
 import { errMsg, log } from '@metro-labs/core/log';
 import { isGroupJid, isPrivateJid } from './parse.js';
 
@@ -30,12 +31,7 @@ export class SendExpiry {
     if (!next) return;
     const known = this.chats.get(chat.id);
     if (known && known.at > next.at) return;
-    this.chats.delete(chat.id);
-    this.chats.set(chat.id, next);
-    if (this.chats.size > MAX_CHATS) {
-      const oldest = this.chats.keys().next().value;
-      if (oldest !== undefined) this.chats.delete(oldest);
-    }
+    putNewest(this.chats, chat.id, next, MAX_CHATS);
   }
 
   bind(sock: WASocket, current: () => boolean): void {

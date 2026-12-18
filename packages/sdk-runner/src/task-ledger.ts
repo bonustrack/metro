@@ -1,3 +1,4 @@
+import { dropOldest } from '@metro-labs/core/bounded';
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import { runnerTaskDescription } from '@metro-labs/core/runner-activity';
@@ -221,9 +222,7 @@ export class TaskLedger {
       this.resolveOwners();
       this.save(this.snapshot());
     }
-    if (this.tools.size <= 400) return;
-    const oldest = this.tools.keys().next().value;
-    if (oldest !== undefined) this.tools.delete(oldest);
+    dropOldest(this.tools, 400);
   }
 
   private receipt(block: Record<string, unknown>, structured: unknown, now: number): void {

@@ -1,3 +1,5 @@
+import { dropOldest } from '../bounded.js';
+
 export interface SenderProfile {
   id: string;
   name?: string;
@@ -50,11 +52,7 @@ export function makeProfileCache<T>(lookup: (key: string) => Promise<T | null>, 
         return null;
       });
     cache.set(key, held);
-    while (cache.size > max) {
-      const oldest = cache.keys().next();
-      if (oldest.done) break;
-      cache.delete(oldest.value);
-    }
+    dropOldest(cache, max);
     return held;
   };
   return {

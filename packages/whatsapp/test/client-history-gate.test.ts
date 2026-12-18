@@ -1,29 +1,18 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { describe, expect, spyOn, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createClientHistory } from '../src/client-history.js';
 import { createHistory, historyFiles } from '../src/history.js';
 import { CHAT } from './client-fixture.js';
+import { tokenDir } from './token-dir.ts';
 
-let dir: string;
-let prior: string | undefined;
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'metro-wa-history-gate-'));
-  prior = process.env.WHATSAPP_TOKEN_DIR;
-  process.env.WHATSAPP_TOKEN_DIR = dir;
-});
-afterEach(() => {
-  if (prior === undefined) delete process.env.WHATSAPP_TOKEN_DIR;
-  else process.env.WHATSAPP_TOKEN_DIR = prior;
-  rmSync(dir, { recursive: true, force: true });
-});
+const tokens = tokenDir('metro-wa-history-gate-');
 
 describe('client history deletion capability gate', () => {
   test('missing patch leaves live receives, successful sends, edits, deletes and roster available', () => {
     const result = spawnSync(process.execPath, ['--no-env-file', join(import.meta.dir, 'client-unpatched-fixture.ts')], {
-      env: { PATH: process.env.PATH, HOME: dir, XDG_CONFIG_HOME: dir, WHATSAPP_TOKEN_DIR: dir, METRO_STATE_DIR: dir, NODE_OPTIONS: '--max-old-space-size=1500', BROWSER: 'none' },
+      env: { PATH: process.env.PATH, HOME: tokens.dir, XDG_CONFIG_HOME: tokens.dir, WHATSAPP_TOKEN_DIR: tokens.dir, METRO_STATE_DIR: tokens.dir, NODE_OPTIONS: '--max-old-space-size=1500', BROWSER: 'none' },
       timeout: 8000, encoding: 'utf8',
     });
     expect(result.status, result.stderr).toBe(0);

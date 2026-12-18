@@ -1,10 +1,12 @@
+import { dropOldest } from '@metro-labs/core/bounded';
 import { TrainError } from '@metro-labs/core/train-error';
 import { respond } from '@metro-labs/core/stations/station-runtime';
 import { publicKeyFor, targetOf, type Account, type Target } from './accounts.js';
 import { sendE2E } from './api.js';
 import { bytesToHex, quoted, seal } from './crypto.js';
 import { encodeFileFor, fileLabel, packFile, type OutgoingFile } from './files.js';
-import { emitOutbound, emitOutboundReaction } from './format.js';
+import { emitOutboundText } from '@metro-labs/core/stations/train-events';
+import { emitOutboundReaction } from './format.js';
 import { MESSAGE_ID_RE } from './ids.js';
 import {
   encodeGroupReaction,
@@ -24,11 +26,7 @@ const sentIds = new Set<string>();
 
 function noteSent(messageId: string): void {
   sentIds.add(messageId);
-  while (sentIds.size > SENT_MAX) {
-    const oldest = sentIds.values().next();
-    if (oldest.done) break;
-    sentIds.delete(oldest.value);
-  }
+  dropOldest(sentIds, SENT_MAX);
 }
 
 export const sentByUs = (messageId: string): boolean => sentIds.has(messageId);
@@ -136,7 +134,7 @@ export async function send(id: string, args: Args): Promise<void> {
     files.length === 0
       ? { ids: await fanOut(acct, target, encodeText(body), (g) => encodeGroupText(g, body)), labels: [] }
       : await sendFiles(acct, target, files, body === '' ? null : body);
-  emitOutbound(acct.cfg.id, a.line, sent.ids[0] ?? '', text === '' ? `[${sent.labels.join(', ')}]` : text, replyTo);
+  emitOutboundText('threema', acct.cfg.id, a.line, sent.ids[0] ?? '', text === '' ? `[${sent.labels.join(', ')}]` : text, replyTo);
   respond(id, { result: resultOf(acct, sent) });
 }
 

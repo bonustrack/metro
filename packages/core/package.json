@@ -8,6 +8,7 @@
     "./log": "./src/log.ts",
     "./events": "./src/events.ts",
     "./is-record": "./src/is-record.ts",
+    "./bounded": "./src/bounded.ts",
     "./favicon": "./src/favicon.ts",
     "./brands": "./src/brands.ts",
     "./connector-name": "./src/connector-name.ts",

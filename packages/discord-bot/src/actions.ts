@@ -5,7 +5,7 @@ import {
   rest,
   routeOf,
 } from './accounts.js';
-import { emitOutbound, emitOutboundEdit, emitOutboundReact } from './format.js';
+import { emitOutboundEdit, emitOutboundReact } from './format.js';
 import { messagingAliases } from '@metro-labs/core/stations/messaging-normalize';
 import {
   appendFiles,
@@ -13,6 +13,7 @@ import {
   type OutgoingFile,
 } from './send-files.js';
 import { makeStation, respond, type StationHandler } from '@metro-labs/core/stations/station-runtime';
+import { emitOutboundText } from '@metro-labs/core/stations/train-events';
 import { readProfile, setProfile } from './profile.js';
 import { discordMembers } from './members.js';
 import { listChannels } from './channels.js';
@@ -49,7 +50,7 @@ async function send(id: string, args: Record<string, unknown>): Promise<void> {
   if (replyTo) body.message_reference = { message_id: replyTo };
   const outgoing = outgoingFiles(args.attachments);
   const res = await sendMessage(accountId, channelId, body, outgoing);
-  emitOutbound(accountId, line, res.id, text ?? '', replyTo);
+  emitOutboundText('discord-bot', accountId, line, res.id, text ?? '', replyTo);
   respond(id, {
     result: {
       messageId: res.id,

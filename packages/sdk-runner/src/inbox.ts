@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { dropOldest } from '@metro-labs/core/bounded';
 import type { RunnerInput } from '@metro-labs/core/runner-activity';
 import { InputQueue } from './input-queue.js';
 import { InputTiming, type InputWatch } from './input-timing.js';
@@ -76,9 +77,7 @@ export class Inbox implements AsyncIterable<SDKUserMessage> {
 
   mark(uuid: string, kind: InputKind): void {
     this.kinds.set(uuid, kind);
-    if (this.kinds.size <= KINDS_MAX) return;
-    const oldest = this.kinds.keys().next().value;
-    if (oldest !== undefined) this.kinds.delete(oldest);
+    dropOldest(this.kinds, KINDS_MAX);
   }
 
   kindOf(uuid: string): InputKind | undefined { return this.kinds.get(uuid); }

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { putNewest } from '@metro-labs/core/bounded';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { writeSecure } from '@metro-labs/core/secure-fs';
@@ -115,12 +116,7 @@ export class ObservedChats {
   private note(entry: Metadata): void {
     const previous = this.entries.get(entry.id);
     const name = entry.name ?? previous?.name;
-    this.entries.delete(entry.id);
-    this.entries.set(entry.id, { id: entry.id, kind: entry.kind, ...(name ? { name } : {}) });
-    if (this.entries.size > DIRECTORY_LIMIT) {
-      const oldest = this.entries.keys().next().value;
-      if (oldest !== undefined) this.entries.delete(oldest);
-    }
+    putNewest(this.entries, entry.id, { id: entry.id, kind: entry.kind, ...(name ? { name } : {}) }, DIRECTORY_LIMIT);
     if (!previous || previous.name !== name || previous.kind !== entry.kind) this.changed();
   }
 

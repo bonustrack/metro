@@ -1,13 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { makeEventBuffer, type WAMessage } from 'baileys';
 import { createHistory, type History } from '../src/history.ts';
 import { makeKeyCache } from '../src/keys.ts';
 import { makeNameBook } from '../src/names.ts';
 import { baileysLogger } from '../src/logger.ts';
 import { bindMessages } from '../src/messages.ts';
+import { tokenDir } from './token-dir.ts';
 
 const JID = '123@g.us';
 const SELF = '447700900111@s.whatsapp.net';
@@ -23,22 +21,11 @@ function message(id: string, fromMe = false): WAMessage {
 }
 
 describe('WhatsApp message retention without historical replay', () => {
-  let dir: string;
-  let previous: string | undefined;
   let history: History;
 
+  tokenDir('metro-wa-events-', () => history.close());
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'metro-wa-events-'));
-    previous = process.env.WHATSAPP_TOKEN_DIR;
-    process.env.WHATSAPP_TOKEN_DIR = dir;
     history = createHistory('fixture');
-  });
-
-  afterEach(() => {
-    history.close();
-    if (previous === undefined) delete process.env.WHATSAPP_TOKEN_DIR;
-    else process.env.WHATSAPP_TOKEN_DIR = previous;
-    rmSync(dir, { recursive: true, force: true });
   });
 
   function fixture(): {

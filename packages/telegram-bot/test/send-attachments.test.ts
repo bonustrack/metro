@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleCall } from '../src/actions.ts';
 import { accounts } from '../src/accounts.ts';
+import { captureTrain as captureResponses } from '../../core/test/train-capture.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'metro-tg-'));
 const png = join(dir, 'a.png');
@@ -14,20 +15,6 @@ writeFileSync(pdf, '%PDF-1.4');
 writeFileSync(mp3, Buffer.from([0x49, 0x44, 0x33, 0x04]));
 
 const LINE = 'metro://telegram-bot/t0/-100123';
-
-function captureResponses(): { responses: unknown[]; restore: () => void } {
-  const responses: unknown[] = [];
-  const orig = process.stdout.write.bind(process.stdout);
-  process.stdout.write = ((chunk: string | Uint8Array): boolean => {
-    for (const line of String(chunk).split('\n')) {
-      if (!line.trim()) continue;
-      const parsed = JSON.parse(line) as { op?: string };
-      if (parsed.op === 'response') responses.push(parsed);
-    }
-    return true;
-  }) as typeof process.stdout.write;
-  return { responses, restore: () => void (process.stdout.write = orig) };
-}
 
 describe('telegram-bot reports one label per attachment it actually sent', () => {
   let methods: string[];

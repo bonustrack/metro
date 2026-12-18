@@ -3,6 +3,7 @@ import { makeHandleCall } from '../src/actions.ts';
 import { accounts } from '../src/accounts.ts';
 import { phoneNumberOf, senderLookup, type SenderFound } from '../src/resolve.ts';
 import type { WAClient } from '../src/client.ts';
+import { captureTrain as captureResponses } from '../../core/test/train-capture.ts';
 
 const LID = '209876543210987@lid';
 const PN = '41791234567@s.whatsapp.net';
@@ -16,17 +17,6 @@ function fakeClient(found: SenderFound, asked: string[]): WAClient {
       return Promise.resolve(found);
     },
   } as unknown as WAClient;
-}
-
-function captureResponses(): { responses: { result?: unknown; error?: string }[]; restore: () => void } {
-  const responses: { result?: unknown; error?: string }[] = [];
-  const orig = process.stdout.write.bind(process.stdout);
-  process.stdout.write = ((chunk: string | Uint8Array): boolean => {
-    const parsed = JSON.parse(String(chunk)) as { op?: string; result?: unknown; error?: string };
-    if (parsed.op === 'response') responses.push(parsed);
-    return true;
-  }) as typeof process.stdout.write;
-  return { responses, restore: () => void (process.stdout.write = orig) };
 }
 
 describe('reading a phone number the way a person writes one', () => {

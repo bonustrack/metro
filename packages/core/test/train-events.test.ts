@@ -4,6 +4,7 @@ import {
   attachmentFailedEvent,
   attachmentSavedEvent,
   emitInbound,
+  outboundEvent,
   reportAttachment,
   selfUri,
 } from '../src/stations/train-events.js';
@@ -40,6 +41,16 @@ describe('emitInbound', () => {
     const out: unknown[] = [];
     emitInbound('a1', { id: 'x', text: 'hi', payload: { contentType: 'text' } }, (e) => out.push(e));
     expect(out).toEqual([{ id: 'x', text: 'hi', payload: { contentType: 'text', account: 'a1' } }]);
+  });
+});
+
+describe('outboundEvent', () => {
+  test('is the echo of a message this train sent, with the station fields before the account', () => {
+    process.env.METRO_SELF_URI = 'metro://user/me';
+    const event = outboundEvent('threema', 't0', 'metro://threema/t0/ECHOECHO', 'm1', { text: 'hi', reply_to: undefined });
+    expect(Object.keys(event)).toEqual(['id', 'ts', 'station', 'line', 'from', 'to', 'message_id', 'text', 'reply_to', 'payload']);
+    expect(event).toMatchObject({ station: 'threema', line: 'metro://threema/t0/ECHOECHO', from: 'metro://user/me', to: 'metro://threema/t0/ECHOECHO', message_id: 'm1', text: 'hi', payload: { account: 't0' } });
+    expect(event.id).toMatch(/^msg_/);
   });
 });
 

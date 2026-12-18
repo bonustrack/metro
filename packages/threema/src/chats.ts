@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { putNewest } from '@metro-labs/core/bounded';
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import { accountFiles } from '@metro-labs/core/stations/account-files';
@@ -62,13 +63,7 @@ export class DirectStore {
     const previous = this.chats.get(id);
     const name = nameOf(rawName) ?? previous?.name;
     if (previous && name === previous.name) return;
-    this.chats.delete(id);
-    this.chats.set(id, { id, ...(name ? { name } : {}) });
-    while (this.chats.size > DIRECTORY_LIMIT) {
-      const oldest = this.chats.keys().next();
-      if (oldest.done) break;
-      this.chats.delete(oldest.value);
-    }
+    putNewest(this.chats, id, { id, ...(name ? { name } : {}) }, DIRECTORY_LIMIT);
     this.save();
   }
 
