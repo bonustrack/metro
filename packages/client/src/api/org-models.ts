@@ -170,6 +170,30 @@ export async function pollOrgCodexDevice(id: string): Promise<DevicePoll> {
   return { status: 'pending' };
 }
 
+export interface ClaudeLogin {
+  id: string;
+  url: string;
+}
+
+const CLAUDE_HOSTS = ['claude.com', 'claude.ai', 'anthropic.com'];
+
+function claudeAddress(value: unknown): string {
+  const url = httpsAddress(value);
+  const host = new URL(url).hostname;
+  if (!CLAUDE_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`))) throw new Error('Metro sent a sign-in address it will not open.');
+  return url;
+}
+
+export async function beginOrgClaudeLogin(connection = ''): Promise<ClaudeLogin> {
+  const body = recordOf(await send('POST', '/claude/login', withConnection(connection)));
+  if (typeof body.id !== 'string') throw unexpected();
+  return { id: body.id, url: claudeAddress(body.url) };
+}
+
+export async function finishOrgClaudeLogin(id: string, code: string): Promise<void> {
+  await send('POST', `/claude/login/${encodeURIComponent(id)}`, { code: code.trim() });
+}
+
 export async function beginOrgGeminiLogin(connection = '', project = ''): Promise<string> {
   const body = { ...withConnection(connection), ...(project.trim() === '' ? {} : { project: project.trim() }) };
   return authorizeOf(await send('POST', '/gemini/login', body), 'https://accounts.google.com');

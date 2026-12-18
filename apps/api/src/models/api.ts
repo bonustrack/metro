@@ -3,6 +3,7 @@ import { parseId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
+import { beginClaudeLogin, finishClaudeLogin } from './claude-login.js';
 import { beginCodexLogin, finishCodexLogin } from './codex-login.js';
 import { beginDevice, pollDevice } from './codex-device.js';
 import type { Caller, ModelsDeps } from './deps.js';
@@ -31,6 +32,8 @@ type Kind =
   | 'openrouter-callback'
   | 'gemini-login'
   | 'gemini-callback'
+  | 'claude-login'
+  | 'claude-finish'
   | 'connection'
   | 'models';
 
@@ -52,6 +55,8 @@ const METHODS: Record<Kind, string[]> = {
   'openrouter-callback': ['GET'],
   'gemini-login': ['POST'],
   'gemini-callback': ['POST'],
+  'claude-login': ['POST'],
+  'claude-finish': ['POST'],
   connection: ['PATCH', 'DELETE'],
   models: ['GET'],
 };
@@ -67,20 +72,24 @@ const NAMED: Record<string, Kind> = {
   'openrouter/callback': 'openrouter-callback',
   'gemini/login': 'gemini-login',
   'gemini/callback': 'gemini-callback',
+  'claude/login': 'claude-login',
 };
 
 const MEMBER_READS = new Set(['GET collection', 'GET models', 'GET usage', 'GET windows']);
 
 const CALLBACK_HEADERS = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' };
 
-function devicePoll(rest: string[]): Target | null {
-  const [first, second, ticket = ''] = rest;
-  return rest.length === 3 && first === 'codex' && second === 'device' && TICKET_RE.test(ticket) ? { kind: 'codex-poll', id: ticket } : null;
+const TICKETED: Record<string, Kind> = { 'codex/device': 'codex-poll', 'claude/login': 'claude-finish' };
+
+function ticketed(rest: string[]): Target | null {
+  const [first = '', second = '', ticket = ''] = rest;
+  const kind = TICKETED[`${first}/${second}`];
+  return rest.length === 3 && kind !== undefined && TICKET_RE.test(ticket) ? { kind, id: ticket } : null;
 }
 
 function byId(rest: string[]): Target | 'unknown' {
-  const poll = devicePoll(rest);
-  if (poll !== null) return poll;
+  const named = ticketed(rest);
+  if (named !== null) return named;
   const id = parseId(rest[0]);
   if (id === null) return 'unknown';
   if (rest.length === 1) return { kind: 'connection', id };
@@ -117,6 +126,8 @@ const ROUTES: Record<string, (c: Context) => Promise<unknown>> = {
   'POST openrouter-login': (c) => beginOpenRouter(c.deps, c.caller, c.body),
   'POST gemini-login': (c) => beginGeminiLogin(c.deps, c.caller, c.body),
   'POST gemini-callback': (c) => finishGeminiLogin(c.deps, c.caller, c.body),
+  'POST claude-login': (c) => beginClaudeLogin(c.deps, c.caller, c.body),
+  'POST claude-finish': (c) => finishClaudeLogin(c.deps, c.caller, c.id, c.body),
   'PATCH connection': (c) => patchModel(c.deps, c.caller, c.id, c.body),
   'DELETE connection': (c) => deleteModel(c.deps, c.caller, c.id),
   'GET models': (c) => listConnectionModels(c.deps, c.caller, c.id),

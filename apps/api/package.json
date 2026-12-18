@@ -21,6 +21,10 @@
     "drizzle-orm": "^0.44.0",
     "postgres": "^3.4.5"
   },
+  "optionalDependencies": {
+    "@anthropic-ai/claude-agent-sdk-darwin-arm64": "0.3.287",
+    "@anthropic-ai/claude-agent-sdk-linux-x64": "0.3.287"
+  },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "@stage-labs/config": "0.1.0-beta.5",
