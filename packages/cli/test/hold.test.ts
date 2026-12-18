@@ -136,7 +136,7 @@ describe('holding the port between stop and start', () => {
         lines.push(line);
       },
     });
-    await until(() => answers(base));
+    await until(async () => lines.length > 0 && (await answers(base)));
     expect(readFileSync(lockFile, 'utf8')).toBe(String(process.pid));
     expect(lines[0]).toContain(`Holding http://127.0.0.1:${String(port)} until Start`);
     expect((await fetch(`${base}/api/start`, { method: 'POST' })).status).toBe(200);
