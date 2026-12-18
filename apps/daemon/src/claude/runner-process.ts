@@ -63,7 +63,7 @@ export function agentBusy(activity: RunnerActivity | null): boolean {
 }
 
 export async function stopSdkRunner(home: string, cancelActive = false): Promise<boolean> {
-  const activity = readAgentActivity(home);
+  const activity = await readAgentActivity(home);
   if (!sdkAlive(activity)) return false;
   assertIdentity(activity);
   const signal = cancelActive && activity.cancelSignal === 'SIGUSR2' ? '-USR2' : '-TERM';

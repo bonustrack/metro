@@ -241,17 +241,17 @@ export const startSession = (deps: SessionDeps = {}): Promise<SessionStatus> => 
 
 export const stopSession = (deps: SessionDeps = {}, cancelActive = false): Promise<SessionStatus> => serial(() => stop(deps, cancelActive));
 
-export const runnerAlive = (deps: SessionDeps = {}): boolean => sdkAlive(readAgentActivity(sessionHome(deps)));
+export const runnerAlive = async (deps: SessionDeps = {}): Promise<boolean> => sdkAlive(await readAgentActivity(sessionHome(deps)));
 
-export const sessionLive = async (deps: SessionDeps = {}): Promise<boolean> => (await sessionRunning(deps)) || runnerAlive(deps);
+export const sessionLive = async (deps: SessionDeps = {}): Promise<boolean> => (await sessionRunning(deps)) || (await runnerAlive(deps));
 
 export async function sessionOnThisVersion(deps: SessionDeps = {}): Promise<boolean> {
   if (await sessionRunning(deps)) return startedVersion(deps.agents ?? agentsDir()) === (deps.version ?? METRO_VERSION);
-  return !runnerAlive(deps);
+  return !(await runnerAlive(deps));
 }
 
 export async function sessionSnapshot(deps: SessionDeps = {}): Promise<SessionSnapshot> {
-  const activity = readAgentActivity(sessionHome(deps));
+  const activity = await readAgentActivity(sessionHome(deps));
   return {
     running: sdkAlive(activity) || (await sessionRunning(deps)),
     activity,
@@ -281,14 +281,14 @@ function strike(now: number): boolean {
 
 export type Ensured = 'started' | 'restarted' | 'running' | 'waiting' | 'blocked' | 'off' | 'paused';
 
-function waitsForWork(deps: SessionDeps, r: Resolved): boolean {
+async function waitsForWork(deps: SessionDeps, r: Resolved): Promise<boolean> {
   if (memory.staleVersion !== r.version) {
     memory.staleVersion = r.version;
     memory.staleSince = r.now;
     memory.waitTold = false;
   }
   if (r.now - memory.staleSince >= UPDATE_WAIT_MS) return false;
-  if (!agentBusy(readAgentActivity(sessionHome(deps)))) return false;
+  if (!agentBusy(await readAgentActivity(sessionHome(deps)))) return false;
   if (!memory.waitTold) {
     memory.waitTold = true;
     log.info({ was: startedVersion(r.agents), now: r.version, waitHoursAtMost: UPDATE_WAIT_MS / 3_600_000 }, 'claude-session: the agent is working; the session restarts for the update once it is idle');
@@ -333,16 +333,16 @@ async function situation(deps: SessionDeps, r: Resolved): Promise<Situation> {
   return startedVersion(r.agents) === r.version || carriedOver(deps, r) ? 'running' : 'stale';
 }
 
-function cutWanted(deps: SessionDeps, r: Resolved): boolean {
+async function cutWanted(deps: SessionDeps, r: Resolved): Promise<boolean> {
   if (deps.cut === undefined) return false;
-  const activity = readAgentActivity(sessionHome(deps));
+  const activity = await readAgentActivity(sessionHome(deps));
   return deps.cut.wanted(sdkAlive(activity) && !agentBusy(activity) ? activity.sessionId : null, r.now);
 }
 
 async function leftAlone(deps: SessionDeps, r: Resolved, found: Situation): Promise<Ensured | null> {
-  if (found === 'running') return cutWanted(deps, r) ? null : 'running';
+  if (found === 'running') return (await cutWanted(deps, r)) ? null : 'running';
   if (found === 'absent' && (await sessionLive(deps))) return 'running';
-  if (found === 'stale' && waitsForWork(deps, r)) return 'waiting';
+  if (found === 'stale' && (await waitsForWork(deps, r))) return 'waiting';
   return null;
 }
 
