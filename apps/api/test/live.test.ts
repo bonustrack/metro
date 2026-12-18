@@ -135,15 +135,16 @@ describe('the live stream of a signed-in page', () => {
     expect(d.notices).toEqual([]);
   });
 
-  test('a pin or a new list view reaches only that person’s own pages', async () => {
+  test('a pin, an unread mark or a new list view reaches only that person’s own pages', async () => {
     const chat = String((((await call('POST', '/api/chats', bob, { agent: AGENT, text: 'Mine' })).chat) as { id: string }).id);
     const [b1, b2, a] = await Promise.all([bob, bob, alice].map(listen));
     await until(() => hub.count === 3);
     await call('PUT', `/api/chats/${chat}/pin`, bob);
+    await call('PUT', `/api/chats/${chat}/unread`, bob);
     await call('PUT', '/api/chats/view', bob, { groupBy: 'status' });
-    await until(() => b1.notices.length === 2 && b2.notices.length === 2);
+    await until(() => b1.notices.length === 3 && b2.notices.length === 3);
     await quiet();
-    expect(b1.notices).toEqual([{ t: 'chats' }, { t: 'chats' }]);
+    expect(b1.notices).toEqual([{ t: 'chats' }, { t: 'chats' }, { t: 'chats' }]);
     expect(a.notices).toEqual([]);
   });
 });

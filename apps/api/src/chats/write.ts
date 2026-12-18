@@ -205,6 +205,7 @@ export async function markChat(deps: ChatsDeps, caller: Caller, rawId: string, u
   const user = caller.session.userId;
   if (unread) await markUnread(deps.db(), row.id, user);
   else await markSeen(deps.db(), row.id, user, (await lastMessagesOf(deps.db(), [row.id])).get(row.id)?.seq ?? 0);
+  deps.live?.person(caller.owner, user);
   return { unread };
 }
 
