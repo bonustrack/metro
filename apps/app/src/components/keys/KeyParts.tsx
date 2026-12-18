@@ -15,8 +15,8 @@ import { Item, ItemSkeleton } from '../ui/Item.js';
 import { SkeletonBlock, type SkeletonWidth } from '../ui/Skeleton.js';
 import { ICON_SIZE, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import { claudeLabel, flipScope, keyLine, keyReady, type KeyWords } from '../../lib/key-words.js';
-import { queryError } from '../../lib/queries.js';
 import { GROW } from '../../lib/style.js';
+import { useAction } from '../../lib/use-action.js';
 
 interface ScopePickerProps {
   offered: readonly KeyScope[];
@@ -106,8 +106,7 @@ interface CreateKeyProps {
 export function CreateKeyModal({ title = 'Create an access key', open, offered, words, create, onClose, onCreated }: CreateKeyProps): ReactNode {
   const [label, setLabel] = useState('Claude Code');
   const [scopes, setScopes] = useState<KeyScope[]>(['connectors']);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, setError, run } = useAction();
   const ready = keyReady(label, scopes);
   const close = (): void => {
     if (busy) return;
@@ -116,12 +115,7 @@ export function CreateKeyModal({ title = 'Create an access key', open, offered, 
   };
   const submit = (): void => {
     if (!ready || busy) return;
-    setBusy(true);
-    setError(null);
-    create(label, scopes)
-      .then(onCreated)
-      .catch((err: unknown) => { setError(queryError(err, 'Could not create the key.')); })
-      .finally(() => { setBusy(false); });
+    run(() => create(label, scopes).then(onCreated), 'Could not create the key.');
   };
   return (
     <Modal title={title} open={open} onClose={close}>

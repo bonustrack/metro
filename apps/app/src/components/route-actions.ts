@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ModelRoute } from '@metro-labs/client/api/model-route';
 import { movedFallback, promotedFallback, removedFallback, type Slot } from '@metro-labs/client/api/route-edit';
-import { queryError } from '../lib/queries.js';
+import { useAction } from '../lib/use-action.js';
 
 export interface RouteActions {
   edit: (slot: Slot) => void;
@@ -20,20 +20,8 @@ export interface RouteControl {
 }
 
 export function useRouteControl(route: ModelRoute | null, save: (route: ModelRoute) => Promise<void>): RouteControl {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const [slot, setSlot] = useState<Slot | null>(null);
-  const run = (job: () => Promise<void>, fallback: string): void => {
-    setError(null);
-    setBusy(true);
-    job()
-      .catch((err: unknown) => {
-        setError(queryError(err, fallback));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
-  };
   const change = (next: (current: ModelRoute) => ModelRoute, fallback: string): void => {
     if (route !== null) run(() => save(next(route)), fallback);
   };

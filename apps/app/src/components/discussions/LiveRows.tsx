@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode } from 'react';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -11,19 +11,14 @@ import { ApprovalAnswererContext, type Answer } from './ChatParts.js';
 import { GUEST_ANSWERS, onlyAnswerer } from '../../lib/chat-askers.js';
 import type { Conversation } from '../../lib/chat-conversation.js';
 import { noteKind, replyGoing, type LiveTurn } from '../../lib/chat-turn.js';
-import { queryError } from '../../lib/queries.js';
+import { useAction } from '../../lib/use-action.js';
 
 const unanswered = (count: number): string => (count > 1 ? 'The agent has not answered these messages.' : 'The agent has not answered this message.');
 
 function TryAgain({ live, count, onRetry }: { live: LiveTurn; count: number; onRetry: () => Promise<void> }): ReactNode {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const { busy, error: failed, run } = useAction();
   const retry = (): void => {
-    setBusy(true);
-    setFailed(null);
-    onRetry()
-      .catch((err: unknown) => { setFailed(queryError(err, 'The agent could not be reached.')); })
-      .finally(() => { setBusy(false); });
+    run(onRetry, 'The agent could not be reached.');
   };
   return (
     <Column gap={10} align="start">

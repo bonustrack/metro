@@ -2,7 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { ConfirmModal } from './ConfirmModal.js';
 import { KebabMenu } from './KebabMenu.js';
 import { type MenuItem } from './Dropdown.js';
-import { queryError } from '../lib/queries.js';
+import { useAction } from '../lib/use-action.js';
 
 interface Confirming {
   open: boolean;
@@ -15,23 +15,13 @@ interface Confirming {
 
 export function useConfirm(run: () => Promise<void>, failure: string, onDone?: () => void): Confirming {
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, setError, run: act } = useAction();
   const confirm = (): void => {
     if (busy) return;
-    setBusy(true);
-    setError(null);
-    run()
-      .then(() => {
-        setOpen(false);
-        onDone?.();
-      })
-      .catch((err: unknown) => {
-        setError(queryError(err, failure));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    act(() => run().then(() => {
+      setOpen(false);
+      onDone?.();
+    }), failure);
   };
   return {
     open,

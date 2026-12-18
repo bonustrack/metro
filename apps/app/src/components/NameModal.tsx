@@ -4,7 +4,7 @@ import { FormField } from './FormField.js';
 import { Modal, ModalText } from './Modal.js';
 import { Actions } from './ui/Actions.js';
 import { GROW } from '../lib/style.js';
-import { queryError } from '../lib/queries.js';
+import { useAction } from '../lib/use-action.js';
 
 interface NameModalProps {
   title: string;
@@ -21,8 +21,7 @@ interface NameModalProps {
 
 export function NameModal({ title, action, placeholder, field = 'Name', text, initial = '', failure, open, onClose, onSubmit }: NameModalProps): ReactNode {
   const [name, setName] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, setError, run } = useAction();
 
   const close = (): void => {
     if (busy) return;
@@ -33,18 +32,9 @@ export function NameModal({ title, action, placeholder, field = 'Name', text, in
   const submit = (): void => {
     const trimmed = name.trim();
     if (trimmed === '' || busy) return;
-    setBusy(true);
-    setError(null);
-    onSubmit(trimmed)
-      .then(() => {
-        onClose();
-      })
-      .catch((err: unknown) => {
-        setError(queryError(err, failure));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    run(() => onSubmit(trimmed).then(() => {
+      onClose();
+    }), failure);
   };
 
   return (

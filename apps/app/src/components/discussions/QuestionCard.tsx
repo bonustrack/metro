@@ -19,9 +19,9 @@ import { onlyAnswerer } from '../../lib/chat-askers.js';
 import type { Conversation } from '../../lib/chat-conversation.js';
 import { answerOf, answersAtOnce, answersOf, NO_PICK, pickLabel, pickOther, questionName, waitingQuestion, type AskedPart, type Picked } from '../../lib/chat-question.js';
 import { replyGoing } from '../../lib/chat-turn.js';
-import { queryError } from '../../lib/queries.js';
 import { hoverColor } from '../../lib/theme.js';
 import { webOnly } from '../../lib/style.js';
+import { useAction } from '../../lib/use-action.js';
 
 const MARK = 16;
 const TICK = 12;
@@ -148,17 +148,11 @@ function useAsking(part: AskedPart, onAnswer: AnswerQuestion): Asking {
   const last = questions.length - 1;
   const [picks, setPicks] = useState<readonly Picked[]>(() => questions.map(() => NO_PICK));
   const [step, setStep] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const { busy, error: failed, run } = useAction();
   const [sent, setSent] = useState(false);
   const question = questions[step];
   const send = (allow: boolean, answers?: ChatAnswers): void => {
-    setBusy(true);
-    setFailed(null);
-    onAnswer(part.id, allow, answers)
-      .then(() => { setSent(true); })
-      .catch((err: unknown) => { setFailed(queryError(err, 'The answer did not reach the agent.')); })
-      .finally(() => { setBusy(false); });
+    run(() => onAnswer(part.id, allow, answers).then(() => { setSent(true); }), 'The answer did not reach the agent.');
   };
   const put = (next: Picked): readonly Picked[] => {
     const all = picks.map((pick, n) => (n === step ? next : pick));

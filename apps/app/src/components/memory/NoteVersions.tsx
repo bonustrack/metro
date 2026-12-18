@@ -12,6 +12,7 @@ import { versionLine, versionTitle } from '../../lib/agent-memory.js';
 import { isShared, placeCalls, placeWords, type MemoryPlace } from '../../lib/memory-place.js';
 import { refreshMemory, useMemoryVersionQuery } from '../../lib/memory-queries.js';
 import { queryError } from '../../lib/queries.js';
+import { useAction } from '../../lib/use-action.js';
 
 const TEXT = 'Text';
 const TEXT_PENDING = [150, 420, 380, 460, 300, 410, 250, 440, 190];
@@ -28,19 +29,12 @@ interface Restoring {
 function useRestore(place: MemoryPlace, id: string, revision: number, done: () => void): Restoring {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, setError, run: act } = useAction();
   const run = (): void => {
-    setBusy(true);
-    setError(null);
-    placeCalls(place).restore(id, revision)
-      .then(() => refreshMemory(client))
-      .then(() => {
-        setOpen(false);
-        done();
-      })
-      .catch((err: unknown) => { setError(queryError(err, 'Could not bring this version back.')); })
-      .finally(() => { setBusy(false); });
+    act(() => placeCalls(place).restore(id, revision).then(() => refreshMemory(client)).then(() => {
+      setOpen(false);
+      done();
+    }), 'Could not bring this version back.');
   };
   return { open, busy, error, show: () => { setError(null); setOpen(true); }, close: () => { if (!busy) setOpen(false); }, run };
 }

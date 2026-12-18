@@ -21,6 +21,7 @@ import { useDownload } from './SkillFiles.js';
 import { go } from '../../lib/nav.js';
 import { refreshSkills, useOrgSkillQuery, useSkillRevisionQuery } from '../../lib/org-skill-queries.js';
 import { queryError, useOrganizationQuery } from '../../lib/queries.js';
+import { useAction } from '../../lib/use-action.js';
 import { SKILL_MD } from '../../lib/skill-draft.js';
 import { revisionLine, storageWords } from '../../lib/skill-words.js';
 import { useDocumentTitle } from '../../lib/title.js';
@@ -80,16 +81,9 @@ export function SkillRevisions({ detail }: { detail: SkillDetail }): ReactNode {
 function useRestore(id: string, revision: number): { open: boolean; busy: boolean; error: string | null; show: () => void; close: () => void; run: () => void } {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, setError, run: act } = useAction();
   const run = (): void => {
-    setBusy(true);
-    setError(null);
-    restoreSkillRevision(id, revision)
-      .then(() => refreshSkills(client))
-      .then(() => { go({ kind: 'org-skill', id }); })
-      .catch((err: unknown) => { setError(queryError(err, 'Could not bring this revision back.')); })
-      .finally(() => { setBusy(false); });
+    act(() => restoreSkillRevision(id, revision).then(() => refreshSkills(client)).then(() => { go({ kind: 'org-skill', id }); }), 'Could not bring this revision back.');
   };
   return { open, busy, error, show: () => { setError(null); setOpen(true); }, close: () => { if (!busy) setOpen(false); }, run };
 }

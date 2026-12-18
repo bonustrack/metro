@@ -25,6 +25,7 @@ import { organizationKey, queryError, useOrganizationQuery } from '../lib/querie
 import { memberRoles, memberRolesLine } from '../lib/people.js';
 import { refreshGrants, rolesKey, useRolesQuery } from '../lib/people-queries.js';
 import { providerWords, useSignInOptions } from '../lib/sign-in-options.js';
+import { useAction } from '../lib/use-action.js';
 import { AVATAR_SIZE, ICON_SIZE } from './ui/sizes.js';
 
 const ADD_ROLES_NOTE = 'Admins launch agents, add connectors, change models and add members. Members check on agents and approve.';
@@ -129,22 +130,16 @@ function InviteModal({ words, onClose }: { words: InviteWords; onClose: () => vo
   const client = useQueryClient();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('member');
-  const [busy, setBusy] = useState(false);
+  const { busy, error, run } = useAction();
   const [sent, setSent] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const send = (): void => {
     if (busy || email.trim() === '') return;
-    setBusy(true);
     setSent(null);
-    setError(null);
-    inviteMember(email.trim(), role)
-      .then(async () => {
-        setSent(email.trim());
-        setEmail('');
-        await client.invalidateQueries({ queryKey: organizationKey() });
-      })
-      .catch((err: unknown) => { setError(queryError(err, words.failure)); })
-      .finally(() => { setBusy(false); });
+    run(() => inviteMember(email.trim(), role).then(async () => {
+      setSent(email.trim());
+      setEmail('');
+      await client.invalidateQueries({ queryKey: organizationKey() });
+    }), words.failure);
   };
   return (
     <Modal title={words.title} open onClose={onClose}>

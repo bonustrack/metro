@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -23,9 +23,10 @@ import { SkeletonText } from '../ui/Skeleton.js';
 import { useApprovalTitle, useNamedConnector } from '../../lib/approval-connector.js';
 import { accountRow, approvalWhere, othersLine, ruleLine, type NamedConnector } from '../../lib/approval-note.js';
 import { DECIDE_FAILED } from '../../lib/approval-page.js';
-import { queryError, refresh, useBoxQuery } from '../../lib/queries.js';
+import { refresh, useBoxQuery } from '../../lib/queries.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { SHRINK } from '../../lib/style.js';
+import { useAction } from '../../lib/use-action.js';
 
 const MARK = 24;
 const FILE_ICON = 20;
@@ -142,18 +143,9 @@ function useBoxDecide(id: string): Decide {
 }
 
 function useAnswer(decide: Decide): { busy: boolean; error: string | null; answer: (decision: Decision) => void } {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const answer = (decision: Decision): void => {
-    setBusy(true);
-    setError(null);
-    decide(decision)
-      .catch((err: unknown) => {
-        setError(queryError(err, DECIDE_FAILED));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    run(() => decide(decision), DECIDE_FAILED);
   };
   return { busy, error, answer };
 }

@@ -13,9 +13,9 @@ import { ButtonSkeleton } from './ConnectorSettings.js';
 import { ToolExplorer, ToolExplorerSkeleton } from './ToolExplorer.js';
 import { eventRows, eventSubtitle, stateWords } from '../../lib/connector-events.js';
 import { refreshOrgConnectors } from '../../lib/org-connector-queries.js';
-import { queryError } from '../../lib/queries.js';
 import { logError } from '../../lib/log.js';
 import { useIsNarrow } from '../../lib/media.js';
+import { useAction } from '../../lib/use-action.js';
 
 interface AgentRulesProps {
   connector: OrgConnector;
@@ -112,15 +112,9 @@ interface NamedProps {
 
 function NotAssigned({ connector, agentId, name, admin }: NamedProps): ReactNode {
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const add = (): void => {
-    setBusy(true);
-    setError(null);
-    assignOrgConnector(connector.id, agentId)
-      .then(() => refreshOrgConnectors(client))
-      .catch((err: unknown) => { setError(queryError(err, `Could not add ${connector.name}.`)); })
-      .finally(() => { setBusy(false); });
+    run(() => assignOrgConnector(connector.id, agentId).then(() => refreshOrgConnectors(client)), `Could not add ${connector.name}.`);
   };
   return (
     <StateBlock icon="plug" title={`${name} does not have ${connector.name}`} text={error ?? notHeldText(name, admin)}

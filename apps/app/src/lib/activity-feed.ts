@@ -1,10 +1,11 @@
-import { useEffect, useId, useReducer, useRef, useState } from 'react';
+import { useEffect, useId, useReducer, useRef } from 'react';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { accountScopeIdentity } from '@metro-labs/client/auth/account';
 import {
   ACTIVITY_LIVE_MAX, ACTIVITY_PAGE, emptyFeed, feedReducer, feedSince, fetchConnectorActivity, oldestCall, type ActivityCall,
 } from '@metro-labs/client/api/connector-activity';
 import { orgKey, queryError } from './queries.js';
+import { useAction } from './use-action.js';
 import { usePageAtTop } from './page-scroll.js';
 import { useSharedPoll } from './shared-poll.js';
 
@@ -27,16 +28,10 @@ export interface CallFilter {
 }
 
 function useEarlier(filter: CallFilter, oldest: ActivityCall | undefined, done: (calls: ActivityCall[] | null) => void): ActivityFeedView['earlier'] {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const load = (): void => {
     if (busy || oldest === undefined) return;
-    setBusy(true);
-    setError(null);
-    fetchConnectorActivity({ before: oldest, limit: ACTIVITY_PAGE, ...filter })
-      .then(done)
-      .catch((err: unknown) => { setError(queryError(err, 'Could not load earlier calls.')); })
-      .finally(() => { setBusy(false); });
+    run(() => fetchConnectorActivity({ before: oldest, limit: ACTIVITY_PAGE, ...filter }).then(done), 'Could not load earlier calls.');
   };
   return { busy, error, load };
 }

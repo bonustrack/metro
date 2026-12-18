@@ -15,6 +15,7 @@ import { Skeleton } from '../ui/Skeleton.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { AGENT_KEY_WORDS } from '../../lib/key-words.js';
 import { queryError } from '../../lib/queries.js';
+import { useAction } from '../../lib/use-action.js';
 import { refreshAgentKeys, useAgentKeysQuery } from '../../lib/remote-agents.js';
 import { useNow } from '../../lib/use-now.js';
 
@@ -43,22 +44,16 @@ function KeyRow({ agent, item, admin, now }: { agent: string; item: AgentKey; ad
 function ChangeScopes({ agent, item, open, onClose }: { agent: string; item: AgentKey; open: boolean; onClose: () => void }): ReactNode {
   const client = useQueryClient();
   const [scopes, setScopes] = useState<KeyScope[]>(item.scopes);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const close = (): void => {
     if (!busy) onClose();
   };
   const submit = (): void => {
     if (scopes.length === 0 || busy) return;
-    setBusy(true);
-    setError(null);
-    setAgentKeyScopes(agent, item.id, scopes)
-      .then(async () => {
-        await refreshAgentKeys(client, agent);
-        onClose();
-      })
-      .catch((err: unknown) => { setError(queryError(err, 'Could not change the key.')); })
-      .finally(() => { setBusy(false); });
+    run(() => setAgentKeyScopes(agent, item.id, scopes).then(async () => {
+      await refreshAgentKeys(client, agent);
+      onClose();
+    }), 'Could not change the key.');
   };
   return (
     <Modal title={`What ${item.label} can use`} open={open} onClose={close}>

@@ -6,7 +6,8 @@ import { Button } from '@stage-labs/kit/react-native/button';
 import { FormField } from './FormField.js';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { setClaudeSystemPrompt, type ClaudeSetup as Setup } from '@metro-labs/client/api/claude-box';
-import { queryError, refresh } from '../lib/queries.js';
+import { refresh } from '../lib/queries.js';
+import { useAction } from '../lib/use-action.js';
 import { GROW } from '../lib/style.js';
 
 const EDITOR = { minHeight: 160, lineHeight: 22 } as const;
@@ -16,23 +17,13 @@ const NOTE = 'Who your agent is and how it behaves. To save, let work finish and
 export function SystemPromptEditor({ setup }: { setup: Setup }): ReactNode {
   const client = useQueryClient();
   const [draft, setDraft] = useState(setup.systemPrompt);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   useEffect(() => {
     setDraft(setup.systemPrompt);
   }, [setup.systemPrompt]);
   const changed = draft.trim() !== setup.systemPrompt;
   const save = (): void => {
-    setBusy(true);
-    setError(null);
-    setClaudeSystemPrompt(draft)
-      .then(() => refresh(client, 'claude-setup'))
-      .catch((err: unknown) => {
-        setError(queryError(err, 'Could not save the system prompt.'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    run(() => setClaudeSystemPrompt(draft).then(() => refresh(client, 'claude-setup')), 'Could not save the system prompt.');
   };
   return (
     <Column gap={10}>

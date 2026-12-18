@@ -13,6 +13,7 @@ import { orgKey, queryError, useSizeQuery } from '../lib/queries.js';
 import { jobRunning, monthlyLabel, phaseText, resizeServer, sizeText, stateText, type ResizeJob, type ServerSize, type SizeView } from '@metro-labs/client/api/size';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { regionLabel } from '@metro-labs/client/aws/regions';
+import { useAction } from '../lib/use-action.js';
 
 type Resizable = Extract<SizeView, { resizable: true }>;
 
@@ -41,23 +42,13 @@ interface Resize {
 
 function useResize(serverId: string): Resize {
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, setError, run: act } = useAction();
   const run = (type: string, then: () => void): void => {
-    setBusy(true);
-    setError(null);
-    resizeServer(serverId, type)
-      .then(async (view) => {
-        client.setQueryData(orgKey('size', serverId), view);
-        then();
-        await client.invalidateQueries({ queryKey: orgKey('size', serverId) });
-      })
-      .catch((err: unknown) => {
-        setError(queryError(err, 'Could not change the size.'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    act(() => resizeServer(serverId, type).then(async (view) => {
+      client.setQueryData(orgKey('size', serverId), view);
+      then();
+      await client.invalidateQueries({ queryKey: orgKey('size', serverId) });
+    }), 'Could not change the size.');
   };
   const clear = (): void => {
     setError(null);

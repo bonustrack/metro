@@ -3,7 +3,7 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { FormField } from './FormField.js';
 import { Text } from '@stage-labs/kit/react-native/text';
-import { queryError } from '../lib/queries.js';
+import { useAction } from '../lib/use-action.js';
 
 export interface Saving {
   value: string;
@@ -27,26 +27,16 @@ const trimmed = (value: string): string => value.trim();
 
 export function useSave({ initial, clean = trimmed, valid, run, failure }: SaveJob): Saving {
   const [value, setValue] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run: act } = useAction();
   const [saved, setSaved] = useState(false);
   const next = clean(value);
   const ready = valid(next) && next !== initial;
   const save = (): void => {
     if (!ready || busy) return;
-    setBusy(true);
-    setError(null);
     setSaved(false);
-    run(next)
-      .then(() => {
-        setSaved(true);
-      })
-      .catch((err: unknown) => {
-        setError(queryError(err, failure));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    act(() => run(next).then(() => {
+      setSaved(true);
+    }), failure);
   };
   return { value, setValue, busy, error, saved, ready, save };
 }

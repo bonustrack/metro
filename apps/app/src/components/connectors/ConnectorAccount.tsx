@@ -14,23 +14,18 @@ import { TextLink } from '../TextLink.js';
 import { inNewTab } from '../sign-in-tab.js';
 import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
-import { queryError } from '../../lib/queries.js';
 import { refreshOrgConnectors } from '../../lib/org-connector-queries.js';
+import { useAction } from '../../lib/use-action.js';
 
 export function SignInModal({ connector, onClose }: { connector: OrgConnector; onClose: () => void }): ReactNode {
   const [advanced, setAdvanced] = useState(false);
   const [resource, setResource] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { busy, error, run } = useAction();
   const [link, setLink] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const start = (): void => {
     if (busy) return;
-    setBusy(true);
-    setError(null);
     setLink(null);
-    inNewTab(() => signInOrgConnector(connector.id, undefined, undefined, resource), (url) => url, setLink)
-      .catch((err: unknown) => { setError(queryError(err, 'Could not start the sign-in.')); })
-      .finally(() => { setBusy(false); });
+    run(() => inNewTab(() => signInOrgConnector(connector.id, undefined, undefined, resource), (url) => url, setLink), 'Could not start the sign-in.');
   };
   return (
     <Modal title={`Sign in to ${connector.name}`} open onClose={onClose}>
@@ -55,17 +50,10 @@ export function KeyModal({ connector, onClose }: { connector: OrgConnector; onCl
   const client = useQueryClient();
   const [header, setHeader] = useState(connector.header ?? '');
   const [value, setValue] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const save = (): void => {
     if (busy || value.trim() === '') return;
-    setBusy(true);
-    setError(null);
-    replaceOrgConnectorKey(connector.id, header, value)
-      .then(() => refreshOrgConnectors(client))
-      .then(onClose)
-      .catch((err: unknown) => { setError(queryError(err, 'Could not save the key.')); })
-      .finally(() => { setBusy(false); });
+    run(() => replaceOrgConnectorKey(connector.id, header, value).then(() => refreshOrgConnectors(client)).then(onClose), 'Could not save the key.');
   };
   return (
     <Modal title="Replace the key" open onClose={onClose}>

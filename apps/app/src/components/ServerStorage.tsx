@@ -11,6 +11,7 @@ import { Control, Fact, FactSkeleton, NoteRow } from './settings/rows.js';
 import { orgKey, queryError, useStorageQuery } from '../lib/queries.js';
 import { applying, diskText, growDisk, growRunning, growText, monthlyDisk, type GrowJob, type StorageView } from '@metro-labs/client/api/storage';
 import { activeAccount } from '@metro-labs/client/auth/account';
+import { useAction } from '../lib/use-action.js';
 
 type Growable = Extract<StorageView, { growable: true }>;
 
@@ -34,23 +35,13 @@ interface Grow {
 
 function useGrow(serverId: string): Grow {
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, setError, run: act } = useAction();
   const run = (sizeGib: number, then: () => void): void => {
-    setBusy(true);
-    setError(null);
-    growDisk(serverId, sizeGib)
-      .then(async (view) => {
-        client.setQueryData(orgKey('storage', serverId), view);
-        then();
-        await client.invalidateQueries({ queryKey: orgKey('storage', serverId) });
-      })
-      .catch((err: unknown) => {
-        setError(queryError(err, 'Could not grow the disk.'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    act(() => growDisk(serverId, sizeGib).then(async (view) => {
+      client.setQueryData(orgKey('storage', serverId), view);
+      then();
+      await client.invalidateQueries({ queryKey: orgKey('storage', serverId) });
+    }), 'Could not grow the disk.');
   };
   const clear = (): void => {
     setError(null);

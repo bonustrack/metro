@@ -19,7 +19,7 @@ import { connectorNaming, nameFromAddress } from '../../lib/connector-address.js
 import { logError } from '../../lib/log.js';
 import { goExternal } from '../../lib/open.js';
 import { refreshOrgConnectors } from '../../lib/org-connector-queries.js';
-import { queryError } from '../../lib/queries.js';
+import { useAction } from '../../lib/use-action.js';
 
 export interface Added {
   id: string;
@@ -98,26 +98,22 @@ function payload(url: string, mode: Mode, fields: Fields): NewOrgConnector {
 
 function useAdd(url: string, onAdded: (added: Added) => void): { busy: boolean; error: string | null; add: (mode: Mode, fields: Fields) => void } {
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const add = (mode: Mode, fields: Fields): void => {
     if (busy) return;
-    setBusy(true);
-    setError(null);
-    let blocked: string | null = null;
-    const begin = (): ReturnType<typeof addOrgConnector> => addOrgConnector(payload(url, mode, fields));
-    const request = mode === 'oauth' ? inNewTab(begin, (result) => (result.kind === 'oauth' ? result.authorizeUrl : null), (link) => { blocked = link; }) : begin();
-    request
-      .then(async (result) => {
+    run(() => {
+      let blocked: string | null = null;
+      const begin = (): ReturnType<typeof addOrgConnector> => addOrgConnector(payload(url, mode, fields));
+      const request = mode === 'oauth' ? inNewTab(begin, (result) => (result.kind === 'oauth' ? result.authorizeUrl : null), (link) => { blocked = link; }) : begin();
+      return request.then(async (result) => {
         await refreshOrgConnectors(client).catch(logError('org-connectors'));
         if (result.kind === 'oauth' && mode === 'key') {
           goExternal(result.authorizeUrl);
           return;
         }
         onAdded({ id: result.connector.id, name: result.connector.name, signingIn: result.kind === 'oauth', link: blocked });
-      })
-      .catch((err: unknown) => { setError(queryError(err, 'Could not add the connector.')); })
-      .finally(() => { setBusy(false); });
+      });
+    }, 'Could not add the connector.');
   };
   return { busy, error, add };
 }

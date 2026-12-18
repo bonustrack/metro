@@ -21,7 +21,8 @@ import { ACCESS_WORDS, guestSeat, memberSeat, orgChange, orgChoiceOf, roleNote, 
 import { copyText } from '../../lib/clipboard.js';
 import { logError } from '../../lib/log.js';
 import { useRolesQuery } from '../../lib/people-queries.js';
-import { queryError, useOrganizationQuery } from '../../lib/queries.js';
+import { useOrganizationQuery } from '../../lib/queries.js';
+import { useAction } from '../../lib/use-action.js';
 import { sharedLink } from '../../lib/shared-chat.js';
 import { providerWords, useSignInOptions } from '../../lib/sign-in-options.js';
 
@@ -40,22 +41,16 @@ interface Saving {
 
 function useSaving(chat: Chat): Saving {
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, setError, run } = useAction();
   const save = (change: ChatChange | string): void => {
     if (typeof change === 'string') {
       setError(change);
       return;
     }
-    setBusy(true);
-    setError(null);
-    changeChat(chat.id, change)
-      .then(async (saved) => {
-        await putChat(client, saved);
-        refreshChat(client, chat.id).catch(logError('chat refresh'));
-      })
-      .catch((err: unknown) => { setError(queryError(err, 'The sharing was not saved.')); })
-      .finally(() => { setBusy(false); });
+    run(() => changeChat(chat.id, change).then(async (saved) => {
+      await putChat(client, saved);
+      refreshChat(client, chat.id).catch(logError('chat refresh'));
+    }), 'The sharing was not saved.');
   };
   return { busy, error, save };
 }

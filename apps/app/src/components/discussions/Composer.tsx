@@ -28,6 +28,7 @@ import { useKeyboardShown } from '../../lib/keyboard-shown.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { queryError } from '../../lib/queries.js';
 import { CENTER_SELF, webOnly, WEB } from '../../lib/style.js';
+import { useAction } from '../../lib/use-action.js';
 
 const DOCKED = webOnly({ position: 'sticky', bottom: 0, zIndex: 3 });
 const TEXT_CURSOR = webOnly({ cursor: 'text' });
@@ -318,15 +319,10 @@ interface Sending {
 }
 
 function useSending(keep: boolean, current: () => Draft, put: (draft: Draft) => void): Sending {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const { busy, error: failed, run: act } = useAction();
   const start = (draft: Draft, run: () => Promise<void>): void => {
     if (!WEB) Keyboard.dismiss();
-    setBusy(true);
-    setFailed(null);
-    sendDraft({ keep, draft, current, put, run })
-      .catch((err: unknown) => { setFailed(queryError(err, 'The message was not sent.')); })
-      .finally(() => { setBusy(false); });
+    act(() => sendDraft({ keep, draft, current, put, run }), 'The message was not sent.');
   };
   return { busy, failed, start };
 }

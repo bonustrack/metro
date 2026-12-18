@@ -1,7 +1,7 @@
-import { useSyncExternalStore } from 'react';
 import type { ChatFieldKind, ChatTags } from '@metro-labs/core/chat-tags';
 import { readItem, writeItem } from '@metro-labs/client/platform';
 import { pickedOf, TAG_FIELDS, TAG_SECTIONS } from './chat-tags.js';
+import { createStore } from './store.js';
 
 export const SIDE_SECTIONS = ['members', 'projects', 'statuses', 'priority', 'labels', 'workers', 'usage'] as const;
 
@@ -35,37 +35,23 @@ export const sideViewWords = (view: SideView): string | null => {
 export const tagSectionsShown = (view: SideView, tags: ChatTags | null): ChatFieldKind[] =>
   TAG_SECTIONS.filter((kind) => !view.hidden.has(TAG_FIELDS[kind].list) && (view.empty || (tags !== null && pickedOf(tags, kind).length > 0)));
 
-const listeners = new Set<() => void>();
-let view: SideView | null = null;
-
-const read = (): SideView => {
-  view ??= parseSideView(readItem(KEY));
-  return view;
-};
-
-const subscribe = (listener: () => void): (() => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-
-function keep(next: SideView): void {
-  view = next;
-  writeItem(KEY, sideViewWords(next));
-  for (const listener of listeners) listener();
-}
+const side = createStore(
+  () => parseSideView(readItem(KEY)),
+  (next) => {
+    writeItem(KEY, sideViewWords(next));
+  },
+);
 
 export function toggleSideSection(section: SideSectionId): void {
-  const { hidden, empty } = read();
+  const { hidden, empty } = side.get();
   const next = new Set(hidden);
   if (!next.delete(section)) next.add(section);
-  keep({ hidden: next, empty });
+  side.set({ hidden: next, empty });
 }
 
 export function toggleSideEmpty(): void {
-  const { hidden, empty } = read();
-  keep({ hidden, empty: !empty });
+  const { hidden, empty } = side.get();
+  side.set({ hidden, empty: !empty });
 }
 
-export const useSideView = (): SideView => useSyncExternalStore(subscribe, read, read);
+export const useSideView = side.use;

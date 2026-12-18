@@ -9,6 +9,7 @@ import { GROW } from '../lib/style.js';
 import { accountName, claimAccountName } from '@metro-labs/client/api/attach';
 import { boxKey, queryError, useBoxQuery } from '../lib/queries.js';
 import { ErrorState } from './ui/ErrorState.js';
+import { useAction } from '../lib/use-action.js';
 
 const FIELD_WIDTH = 420;
 const SUFFIX = '.stage.base.eth';
@@ -20,21 +21,11 @@ const nameKey = (station: string, accountId: string): string[] => boxKey(['accou
 function ClaimName({ agentId, station, accountId }: { agentId: string; station: string; accountId: string }): ReactNode {
   const client = useQueryClient();
   const [label, setLabel] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const claim = (): void => {
-    setBusy(true);
-    setError(null);
-    claimAccountName(agentId, station, accountId, label.trim().toLowerCase())
-      .then((named) => {
-        client.setQueryData(nameKey(station, accountId), named);
-      })
-      .catch((err: unknown) => {
-        setError(queryError(err, 'Could not claim that name.'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    run(() => claimAccountName(agentId, station, accountId, label.trim().toLowerCase()).then((named) => {
+      client.setQueryData(nameKey(station, accountId), named);
+    }), 'Could not claim that name.');
   };
   return (
     <Column gap={8} maxWidth={FIELD_WIDTH}>

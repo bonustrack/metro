@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
@@ -23,6 +23,7 @@ import { PAUSE_WORDS, RUN_WORD, runFailed, scheduleLine } from '../../lib/metro-
 import { go } from '../../lib/nav.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
 import { dropRoutine, keepRoutine, useRoutineQuery } from '../../lib/routine-queries.js';
+import { useAction } from '../../lib/use-action.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { useNow } from '../../lib/use-now.js';
 import { timeOf } from '../../lib/when-words.js';
@@ -44,22 +45,12 @@ interface Acting {
 
 function useActing(): Acting {
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const act = (call: () => Promise<RoutinePage>, failure: string): void => {
     if (busy) return;
-    setBusy(true);
-    setError(null);
-    call()
-      .then((page) => {
-        keepRoutine(client, page);
-      })
-      .catch((err: unknown) => {
-        setError(queryError(err, failure));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    run(() => call().then((page) => {
+      keepRoutine(client, page);
+    }), failure);
   };
   return { busy, error, act };
 }

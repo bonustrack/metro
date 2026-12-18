@@ -13,8 +13,8 @@ import { ICON_SIZE } from '../ui/sizes.js';
 import { listedApproval, useApprovalLists } from '../../lib/agent-status.js';
 import { approvalOfCall, chatApprovalTitle } from '../../lib/chat-connectors.js';
 import { useOrgConnectorsQuery } from '../../lib/org-connector-queries.js';
-import { queryError } from '../../lib/queries.js';
 import { SHRINK } from '../../lib/style.js';
+import { useAction } from '../../lib/use-action.js';
 
 interface ChatBox {
   host: string | null;
@@ -50,19 +50,12 @@ export function ServerApproval({ id, call }: { id: string; call: string }): Reac
   const listed = read !== null && approvalOfCall(read, call) ? read : null;
   const connectors = useOrgConnectorsQuery(undefined, box.outside !== true);
   const [answered, setAnswered] = useState<Answered | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const { busy, error: failed, run } = useAction();
   const approval = answered?.approval ?? listed;
   const title = approval === null ? undefined : chatApprovalTitle(approval, connectors, box.agent);
   if (approval === null || title === undefined) return null;
   const answer = (allow: boolean): void => {
-    setBusy(true);
-    setFailed(null);
-    box
-      .decide(approval.id, allow)
-      .then((words) => { setAnswered({ approval, words }); })
-      .catch((err: unknown) => { setFailed(queryError(err, 'The answer did not reach the agent.')); })
-      .finally(() => { setBusy(false); });
+    run(() => box.decide(approval.id, allow).then((words) => { setAnswered({ approval, words }); }), 'The answer did not reach the agent.');
   };
   return (
     <Column radius={12} border={allSides(palette.border)} padding={14} gap={10} background={palette.inputBg}>

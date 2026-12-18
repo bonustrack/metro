@@ -12,8 +12,8 @@ import { Actions } from '../ui/Actions.js';
 import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { logError } from '../../lib/log.js';
-import { queryError } from '../../lib/queries.js';
 import { GROW } from '../../lib/style.js';
+import { useAction } from '../../lib/use-action.js';
 
 interface ForwardUpdatesProps {
   agentId: string;
@@ -59,8 +59,7 @@ function SecretModal({ secret, onClose }: { secret: string; onClose: () => void 
 
 export function ForwardUpdates({ agentId, station, accountId, host, onSaved }: ForwardUpdatesProps): ReactNode {
   const [step, setStep] = useState<Step>('idle');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, setError, run: act } = useAction();
   const [secret, setSecret] = useState<string | null>(null);
   const admin = activeAccount()?.role === 'admin';
   const open = (next: Step): void => {
@@ -71,20 +70,11 @@ export function ForwardUpdates({ agentId, station, accountId, host, onSaved }: F
     if (!busy) setStep('idle');
   };
   const run = (job: () => Promise<string | null>, failure: string): void => {
-    setBusy(true);
-    setError(null);
-    job()
-      .then(async (shown) => {
-        await onSaved().catch(logError('refresh after a forwarding change'));
-        setSecret(shown);
-        setStep('idle');
-      })
-      .catch((err: unknown) => {
-        setError(queryError(err, failure));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    act(() => job().then(async (shown) => {
+      await onSaved().catch(logError('refresh after a forwarding change'));
+      setSecret(shown);
+      setStep('idle');
+    }), failure);
   };
   const submit = (url: string): void => {
     run(async () => (await setForward(agentId, station, accountId, url)).secret, 'Could not set up forwarding.');

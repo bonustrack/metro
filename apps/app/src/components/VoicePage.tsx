@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -28,6 +28,7 @@ import {
 import { useDocumentTitle } from '../lib/title.js';
 import { useChatApprovals } from '../lib/chat-approvals.js';
 import { TextLink } from './TextLink.js';
+import { useAction } from '../lib/use-action.js';
 
 const INTRO =
   'Call your agent from Stage and talk live, with voice by ElevenLabs. The call goes into the agent’s own conversation, on the model of the Gateway page, with all its tools, and it knows the chat you call from.';
@@ -98,19 +99,9 @@ interface ChoiceSettingProps<T extends string> {
 }
 
 function ChoiceSetting<T extends string>({ title, note, value, options, patch, set }: ChoiceSettingProps<T>): ReactNode {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const pick = (next: T): void => {
-    setBusy(true);
-    setError(null);
-    saveVoice(patch(next))
-      .then(set)
-      .catch((err: unknown) => {
-        setError(queryError(err, 'Could not change it.'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    run(() => saveVoice(patch(next)).then(set), 'Could not change it.');
   };
   return (
     <Control title={title} note={note} error={error}>

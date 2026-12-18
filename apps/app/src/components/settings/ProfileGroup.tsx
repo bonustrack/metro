@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode } from 'react';
 import { routeHash } from '@metro-labs/client/route';
 import { useQueryClient } from '@tanstack/react-query';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -11,8 +11,9 @@ import { AgentAvatar } from '../AgentAvatar.js';
 import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { SwitchSkeleton } from '../ui/Skeleton.js';
-import { queryError, refresh, useClaudeSetupQuery } from '../../lib/queries.js';
+import { refresh, useClaudeSetupQuery } from '../../lib/queries.js';
 import { SHRINK } from '../../lib/style.js';
+import { useAction } from '../../lib/use-action.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 
 const PAUSE_TITLE = 'Pause messages';
@@ -30,20 +31,10 @@ interface Pausing {
 export function usePausing(): Pausing {
   const client = useQueryClient();
   const setup = useClaudeSetupQuery();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const live = setup.data?.liveEvents ?? null;
   const toggle = (paused: boolean): void => {
-    setBusy(true);
-    setError(null);
-    setClaudeLiveEvents(!paused)
-      .then(() => refresh(client, 'claude-setup'))
-      .catch((err: unknown) => {
-        setError(queryError(err, 'Could not change whether messages arrive.'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    run(() => setClaudeLiveEvents(!paused).then(() => refresh(client, 'claude-setup')), 'Could not change whether messages arrive.');
   };
   return { pending: setup.data === undefined && setup.error === null, shown: live !== null, paused: live === false, busy, error, toggle };
 }

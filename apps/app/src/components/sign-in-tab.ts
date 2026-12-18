@@ -2,8 +2,8 @@ import { useCallback, useState } from 'react';
 import { Platform } from 'react-native';
 import { openExternal } from '../lib/open.js';
 import { useQueryClient } from '@tanstack/react-query';
-import { queryError } from '../lib/queries.js';
 import { afterModelChange } from '../lib/model-queries.js';
+import { useAction } from '../lib/use-action.js';
 
 export async function inNewTab<T>(begin: () => Promise<T>, urlOf: (started: T) => string | null, blocked: (url: string) => void): Promise<T> {
   if (Platform.OS !== 'web') {
@@ -37,24 +37,14 @@ interface SignInTab<T> {
 }
 
 export function useSignInTab<T>(begin: () => Promise<T>, urlOf: (started: T) => string, fallback: string): SignInTab<T> {
-  const [starting, setStarting] = useState(false);
+  const { busy: starting, error, setError, run } = useAction();
   const [started, setStarted] = useState<T | null>(null);
   const [link, setLink] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const start = (): void => {
-    setStarting(true);
-    setError(null);
     setLink(null);
-    inNewTab(begin, urlOf, setLink)
-      .then((value) => {
-        setStarted(() => value);
-      })
-      .catch((err: unknown) => {
-        setError(queryError(err, fallback));
-      })
-      .finally(() => {
-        setStarting(false);
-      });
+    run(() => inNewTab(begin, urlOf, setLink).then((value) => {
+      setStarted(() => value);
+    }), fallback);
   };
   const settle = useCallback((message: string | null): void => {
     setStarted(null);
@@ -65,20 +55,9 @@ export function useSignInTab<T>(begin: () => Promise<T>, urlOf: (started: T) => 
 
 export function useModelAction(onDone?: () => void): { busy: boolean; error: string | null; run: (job: () => Promise<unknown>, fallback: string) => void } {
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run: act } = useAction();
   const run = (job: () => Promise<unknown>, fallback: string): void => {
-    setBusy(true);
-    setError(null);
-    job()
-      .then(() => afterModelChange(client))
-      .then(() => { onDone?.(); })
-      .catch((err: unknown) => {
-        setError(queryError(err, fallback));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    act(() => job().then(() => afterModelChange(client)).then(() => { onDone?.(); }), fallback);
   };
   return { busy, error, run };
 }

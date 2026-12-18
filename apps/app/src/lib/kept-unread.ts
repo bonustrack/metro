@@ -1,25 +1,11 @@
-import { useSyncExternalStore } from 'react';
+import { createStore } from './store.js';
 
-let kept: string | null = null;
-const watchers = new Set<() => void>();
+const kept = createStore<string | null>(() => null);
 
-function set(id: string | null): void {
-  if (kept === id) return;
-  kept = id;
-  for (const tell of watchers) tell();
-}
+export const keepUnread = (id: string): void => { kept.set(id); };
 
-function watch(tell: () => void): () => void {
-  watchers.add(tell);
-  return () => { watchers.delete(tell); };
-}
+export const releaseUnread = (id: string): void => { if (kept.get() === id) kept.set(null); };
 
-const get = (): string | null => kept;
+export const keptUnread = (id: string): boolean => kept.get() === id;
 
-export const keepUnread = (id: string): void => { set(id); };
-
-export const releaseUnread = (id: string): void => { if (kept === id) set(null); };
-
-export const keptUnread = (id: string): boolean => kept === id;
-
-export const useKeptUnread = (): string | null => useSyncExternalStore(watch, get, get);
+export const useKeptUnread = kept.use;

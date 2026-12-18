@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { CheckBox } from '@stage-labs/kit/react-native/check-box';
@@ -22,6 +22,7 @@ import { runFailed, scheduleOf } from '../../lib/metro-routines.js';
 import { go } from '../../lib/nav.js';
 import { queryError, refresh, useClaudeSetupQuery, useSchedulesQuery } from '../../lib/queries.js';
 import { useRoutinesQuery } from '../../lib/routine-queries.js';
+import { useAction } from '../../lib/use-action.js';
 import { routineTitle, scheduleWords } from '../../lib/routine-words.js';
 
 export const MEMORY_JOB = 'memory-routine';
@@ -92,19 +93,9 @@ function memoryLine(job: MemoryJob | null, schedule: string): string {
 
 function useMemorySwitch(): { busy: boolean; error: string | null; flip: (on: boolean) => void } {
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const flip = (on: boolean): void => {
-    setBusy(true);
-    setError(null);
-    setClaudeMemoryRoutine(on)
-      .then(() => Promise.all([refresh(client, 'claude-setup'), refresh(client, 'schedules')]))
-      .catch((err: unknown) => {
-        setError(queryError(err, 'Could not change the memory routine.'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    run(() => setClaudeMemoryRoutine(on).then(() => Promise.all([refresh(client, 'claude-setup'), refresh(client, 'schedules')])), 'Could not change the memory routine.');
   };
   return { busy, error, flip };
 }

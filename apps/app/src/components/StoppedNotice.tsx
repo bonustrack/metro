@@ -1,11 +1,12 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { awaitLive, startDaemon } from '@metro-labs/client/api/control';
 import { serverLabel } from '@metro-labs/client/api/servers';
 import { currentServer } from '@metro-labs/client/auth/daemon';
 import { StateBlock } from './ui/StateBlock.js';
-import { queryError, useServersQuery } from '../lib/queries.js';
+import { useServersQuery } from '../lib/queries.js';
+import { useAction } from '../lib/use-action.js';
 
 function useName(): string {
   const servers = useServersQuery();
@@ -17,23 +18,12 @@ function useName(): string {
 export function StoppedNotice({ onStarted }: { onStarted: () => void }): ReactNode {
   const client = useQueryClient();
   const name = useName();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const start = (): void => {
-    setBusy(true);
-    setError(null);
-    startDaemon()
-      .then(() => awaitLive())
-      .then(async () => {
-        await client.invalidateQueries();
-        onStarted();
-      })
-      .catch((err: unknown) => {
-        setError(queryError(err, 'Could not start Metro.'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    run(() => startDaemon().then(() => awaitLive()).then(async () => {
+      await client.invalidateQueries();
+      onStarted();
+    }), 'Could not start Metro.');
   };
   return (
     <StateBlock icon="pause" title={`${name} is stopped`} text="Metro is stopped on its server. It can start again from here."

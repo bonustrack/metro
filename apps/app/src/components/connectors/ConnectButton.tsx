@@ -7,22 +7,15 @@ import { AskDialog } from '../settings/AskDialog.js';
 import { inNewTab } from '../sign-in-tab.js';
 import { logError } from '../../lib/log.js';
 import { refreshOrgConnectors } from '../../lib/org-connector-queries.js';
-import { queryError } from '../../lib/queries.js';
+import { useAction } from '../../lib/use-action.js';
 
 function Disconnect({ connector }: { connector: OrgConnector }): ReactNode {
   const client = useQueryClient();
   const [hover, setHover] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const confirm = (): void => {
-    setBusy(true);
-    setError(null);
-    signOutOrgConnector(connector.id)
-      .then(() => refreshOrgConnectors(client))
-      .then(() => { setAsking(false); })
-      .catch((err: unknown) => { setError(queryError(err, 'Could not disconnect.')); })
-      .finally(() => { setBusy(false); });
+    run(() => signOutOrgConnector(connector.id).then(() => refreshOrgConnectors(client)).then(() => { setAsking(false); }), 'Could not disconnect.');
   };
   return (
     <>

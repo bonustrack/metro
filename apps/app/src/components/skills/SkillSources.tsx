@@ -23,6 +23,7 @@ import { go } from '../../lib/nav.js';
 import { openExternal } from '../../lib/open.js';
 import { refreshSkills, useSkillSourcesQuery } from '../../lib/org-skill-queries.js';
 import { queryError } from '../../lib/queries.js';
+import { useAction } from '../../lib/use-action.js';
 import { sourceLine, sourceState } from '../../lib/skill-words.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
@@ -43,15 +44,9 @@ const newSource = (): void => { go({ kind: 'org-skill-source-new' }); };
 
 function useSync(source: SkillSource): { busy: boolean; error: string | null; run: () => void } {
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run: act } = useAction();
   const run = (): void => {
-    setBusy(true);
-    setError(null);
-    syncSkillSource(source.id)
-      .then(() => refreshSkills(client))
-      .catch((err: unknown) => { setError(queryError(err, 'Could not sync this source.')); })
-      .finally(() => { setBusy(false); });
+    act(() => syncSkillSource(source.id).then(() => refreshSkills(client)), 'Could not sync this source.');
   };
   return { busy, error, run };
 }

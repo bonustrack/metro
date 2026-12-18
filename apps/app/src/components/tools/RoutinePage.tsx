@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
@@ -18,6 +18,7 @@ import { ErrorState } from '../ui/ErrorState.js';
 import { useAgentName } from '../../lib/agent-hooks.js';
 import { go } from '../../lib/nav.js';
 import { boxKey, queryError, refresh, useBoxQuery } from '../../lib/queries.js';
+import { useAction } from '../../lib/use-action.js';
 import { routineTitle, scheduleWords } from '../../lib/routine-words.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
@@ -34,19 +35,9 @@ interface Running {
 
 function useRun(id: string): Running {
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run: act } = useAction();
   const run = (): void => {
-    setBusy(true);
-    setError(null);
-    runSchedule(id)
-      .then(() => Promise.all([refresh(client, ['schedule', id]), refresh(client, 'schedules')]))
-      .catch((err: unknown) => {
-        setError(queryError(err, 'Could not start that routine.'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    act(() => runSchedule(id).then(() => Promise.all([refresh(client, ['schedule', id]), refresh(client, 'schedules')])), 'Could not start that routine.');
   };
   return { busy, error, run };
 }

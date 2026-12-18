@@ -18,6 +18,7 @@ import { saveClaudeSettings, type ClaudeSettingsFile } from '@metro-labs/client/
 import { queryError, refresh, useClaudeSettingsQuery } from '../lib/queries.js';
 import { whenLabel } from '@metro-labs/client/api/when';
 import { useDocumentTitle } from '../lib/title.js';
+import { useAction } from '../lib/use-action.js';
 
 const WHAT = 'Claude Code’s own settings files, for advanced changes. They apply at the next start.';
 const NO_FILE = 'Claude Code has left no settings file on this machine.';
@@ -163,27 +164,17 @@ function Actions({ busy, ready, changed, note, error, onSave, onFormat, onRevert
 
 function Editor({ file, draft, onEdit, onSaved }: EditorProps): ReactNode {
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
+  const { busy, error, run } = useAction();
   const [note, setNote] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const shown = draft ?? (file.exists ? file.text : EMPTY);
   const broken = useMemo(() => parseError(shown), [shown]);
   const save = (): void => {
-    setBusy(true);
-    setError(null);
     setNote(null);
-    saveClaudeSettings(file.id, shown, file.modifiedAt)
-      .then(async () => {
-        onSaved();
-        await refresh(client, 'claude-settings');
-        setNote('Saved. The next Claude Code session on this machine reads it.');
-      })
-      .catch((err: unknown) => {
-        setError(queryError(err, 'Could not save the settings.'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    run(() => saveClaudeSettings(file.id, shown, file.modifiedAt).then(async () => {
+      onSaved();
+      await refresh(client, 'claude-settings');
+      setNote('Saved. The next Claude Code session on this machine reads it.');
+    }), 'Could not save the settings.');
   };
   return (
     <EditorFrame>

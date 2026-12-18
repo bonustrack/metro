@@ -9,8 +9,8 @@ import { storeTarget } from '../../lib/memory-place.js';
 import { refreshMemory } from '../../lib/memory-queries.js';
 import { storeChange, storeFormProblem, type StoreForm } from '../../lib/memory-stores.js';
 import { go } from '../../lib/nav.js';
-import { queryError } from '../../lib/queries.js';
 import { GROW } from '../../lib/style.js';
+import { useAction } from '../../lib/use-action.js';
 
 const PLAIN_INPUT = { autoCapitalize: 'none', autoCorrect: false, autoComplete: 'off', spellCheck: false } as const;
 const NEW_TEXT = 'Name it after what the agents keep in it. You give it to agents next.';
@@ -22,16 +22,10 @@ interface Submit {
 }
 
 function useSubmit(onDone: () => void): Submit {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run: act } = useAction();
   const run = (job: () => Promise<void>): void => {
     if (busy) return;
-    setBusy(true);
-    setError(null);
-    job()
-      .then(onDone)
-      .catch((err: unknown) => { setError(queryError(err, 'Metro could not save it.')); })
-      .finally(() => { setBusy(false); });
+    act(() => job().then(onDone), 'Metro could not save it.');
   };
   return { busy, error, run };
 }
