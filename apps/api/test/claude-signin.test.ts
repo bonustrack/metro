@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ClaudeLogins, claudeProgram, plainText, signInLinkIn, startSignIn, tokenIn, type ClaudeSignIn } from '../src/models/claude-signin.ts';
+import { Screen } from '../src/models/claude-screen.ts';
+import { ClaudeLogins, claudeProgram, signInLinkIn, stageOf, startSignIn, tokenIn, type ClaudeSignIn } from '../src/models/claude-signin.ts';
 import type { Caller } from '../src/models/deps.ts';
 import { auth, bearer, request, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -25,7 +26,7 @@ read code
 ${body}
 `;
 
-const ANSWER = `if [ "$code" = "${GOOD}" ]; then printf '\\n${ESC}[33m${TOKEN}${ESC}[39m\\n'; exit 0; fi
+const ANSWER = `if [ "$code" = "${GOOD}" ]; then printf '\\n${ESC}[33m${TOKEN}${ESC}[39m\\nStore this token securely.\\n'; exit 0; fi
 printf '\\nOAuth error: Request failed with status code 400 Press Enter to retry.'
 read again
 exit 1`;
@@ -64,18 +65,44 @@ test('api.metro.box runs the Claude Code the boxes run: one SDK version in both 
   expect(claudeProgram()).toEndWith('/claude');
 });
 
-describe('reading what Claude Code prints', () => {
-  test('escapes go, a cursor step is a space, and only a Claude or Anthropic link counts', () => {
-    expect(plainText('\u001b[33mhi\u001b[1Cthere\u001b]8;;x\u0007!')).toBe('hi there!');
+const E = String.fromCharCode(27);
+const BEL = String.fromCharCode(7);
+
+const drawn = (...chunks: string[]): string => {
+  const screen = new Screen(200, 10);
+  for (const chunk of chunks) screen.write(chunk);
+  return screen.text();
+};
+
+describe('reading the screen Claude Code draws', () => {
+  test('column jumps leave blanks, a row is redrawn in place, and escapes leave no text', () => {
+    expect(drawn(`${E}[1mThis${E}[22m${E}[6Gwill${E}[11Gguide`)).toBe('This will guide');
+    expect(drawn(`see ${E}]8;;https://x${BEL}here${E}]8;;${BEL}!`)).toBe('see here!');
+    expect(drawn('old line here\r\n', `${E}[1A${E}[2G${E}[K`, 'k')).toBe('ok\n');
+    expect(drawn(`a${E}[`, '3Gb')).toBe('a b');
+    expect(drawn(`ab${E}7\r\nnext`, `${E}8c`)).toBe('abc\nnext');
+    expect(drawn(`${E}(Bx${E}[2J`, 'y')).toBe(' y');
+  });
+
+  test('only a Claude or Anthropic link counts', () => {
     expect(signInLinkIn('see https://evil.example/a then https://claude.com.evil.example/b')).toBeNull();
     expect(signInLinkIn(`go to ${LINK}.`)).toBe(LINK);
     expect(signInLinkIn('https://platform.claude.com/oauth/x')).toBe('https://platform.claude.com/oauth/x');
   });
 
-  test('a token counts only once it is whole', () => {
-    expect(tokenIn(TOKEN)).toBeNull();
-    expect(tokenIn(`${TOKEN}\n`)).toBe(TOKEN);
-    expect(tokenIn('sk-ant-oat01-short\n')).toBeNull();
+  test('a token counts only once the line after it is drawn, even when only the changed cells were redrawn', () => {
+    expect(tokenIn(`${TOKEN}\nStore this token securely.`)).toBe(TOKEN);
+    expect(tokenIn(`${TOKEN}\n`)).toBeNull();
+    expect(tokenIn(`Store this token\n${TOKEN}`)).toBeNull();
+    expect(tokenIn('sk-ant-oat01-short\nStore this token')).toBeNull();
+    const redrawn = drawn(`${TOKEN.slice(0, 20)}${'Z'.repeat(TOKEN.length - 20)}\r\n`, `${E}[1A${E}[21G${TOKEN.slice(20)}\r\n\r\n${E}[2mStore this token securely.${E}[22m`);
+    expect(tokenIn(redrawn)).toBe(TOKEN);
+  });
+
+  test('a sign-in that times out says how far Claude Code got, never what it showed', () => {
+    expect(stageOf('Long-lived authentication token created successfully!')).toBe('the token screen showed but its token was not read');
+    expect(stageOf('Processing authentication…')).toBe('Claude Code was still processing the code');
+    expect(stageOf('')).toBe('Claude Code showed nothing new after the code');
   });
 });
 

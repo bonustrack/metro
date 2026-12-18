@@ -5,19 +5,18 @@ import { join } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { Caller } from '../server-route.js';
+import { Screen } from './claude-screen.js';
 
 const COLS = 1000;
 const ROWS = 40;
-const RAW_MAX = 64_000;
 const LINK_WAIT_MS = 30_000;
 const TOKEN_WAIT_MS = 60_000;
 const DRAIN_MS = 500;
-const ESC = String.fromCharCode(27);
-const BEL = String.fromCharCode(7);
-const CSI = /^\[[0-?]*[ -/]*([@-~])/;
-const SHORT_ESCAPE = /^[()#%].|^./s;
 const URL_RE = /https:\/\/[^\s"'`<>]+/g;
-const TOKEN_RE = /(sk-ant-oat01-[A-Za-z0-9_-]{32,512})[^A-Za-z0-9_-]/;
+const TOKEN_RE = /sk-ant-oat01-[A-Za-z0-9_-]{32,512}(?![A-Za-z0-9_-])/;
+const STORE = 'Store this token';
+const PROCESSING = 'Processing authentication';
+const CREATED = 'token created successfully';
 const REFUSED_RE = /OAuth error/i;
 const LINK_HOSTS = ['claude.com', 'claude.ai', 'anthropic.com'];
 const TTL_MS = 10 * 60_000;
@@ -33,18 +32,6 @@ export interface ClaudeSignIn {
 
 export type StartSignIn = () => ClaudeSignIn;
 
-function plainPart(part: string): string {
-  if (part.startsWith('[')) return part.replace(CSI, (_all, final: string) => (final === 'C' ? ' ' : ''));
-  if (part.startsWith(']')) return part.includes(BEL) ? part.slice(part.indexOf(BEL) + 1) : '';
-  return part.replace(SHORT_ESCAPE, '');
-}
-
-export const plainText = (raw: string): string =>
-  raw
-    .split(ESC)
-    .map((part, index) => (index === 0 ? part : plainPart(part)))
-    .join('');
-
 function signInHost(url: string): boolean {
   try {
     const host = new URL(url).hostname;
@@ -56,7 +43,16 @@ function signInHost(url: string): boolean {
 
 export const signInLinkIn = (text: string): string | null => (text.match(URL_RE) ?? []).map((url) => url.replace(/[.,)]+$/, '')).find(signInHost) ?? null;
 
-export const tokenIn = (text: string): string | null => TOKEN_RE.exec(text)?.[1] ?? null;
+export function tokenIn(screen: string): string | null {
+  const found = TOKEN_RE.exec(screen);
+  return found !== null && screen.includes(STORE, found.index) ? found[0] : null;
+}
+
+export function stageOf(screen: string): string {
+  if (screen.includes(CREATED)) return 'the token screen showed but its token was not read';
+  if (screen.includes(PROCESSING)) return 'Claude Code was still processing the code';
+  return 'Claude Code showed nothing new after the code';
+}
 
 const PROGRAMS: Record<string, () => string> = {
   'linux-x64': () => require.resolve('@anthropic-ai/claude-agent-sdk-linux-x64/claude'),
@@ -72,13 +68,13 @@ export function claudeProgram(): string {
 interface Waiter {
   resolve: (value: string) => void;
   reject: (err: Error) => void;
-  find: (text: string) => string | null;
+  find: (screen: string) => string | null;
   timer: ReturnType<typeof setTimeout>;
 }
 
 class SignInRun implements ClaudeSignIn {
   readonly link: Promise<string>;
-  private raw = '';
+  private readonly screen = new Screen(COLS, ROWS);
   private exited = false;
   private stopped = false;
   private readonly waiters = new Set<Waiter>();
@@ -99,7 +95,7 @@ class SignInRun implements ClaudeSignIn {
       },
     });
     this.proc = this.spawn(command, empty);
-    this.link = this.wait(signInLinkIn, LINK_WAIT_MS, 'Claude Code offered no sign-in link');
+    this.link = this.wait(signInLinkIn, LINK_WAIT_MS, () => 'Claude Code offered no sign-in link');
     this.link.catch(() => undefined);
     this.proc.exited
       .then(() => {
@@ -116,8 +112,7 @@ class SignInRun implements ClaudeSignIn {
 
   answer(code: string): Promise<string> {
     if (this.exited || this.stopped) return Promise.reject(new Error('Claude Code ended the sign-in'));
-    this.raw = '';
-    const found = this.wait((text) => tokenIn(text) ?? (REFUSED_RE.test(text) ? '' : null), TOKEN_WAIT_MS, 'Claude Code printed no token');
+    const found = this.wait((screen) => tokenIn(screen) ?? (REFUSED_RE.test(screen) ? '' : null), TOKEN_WAIT_MS, () => `Claude Code printed no token: ${stageOf(this.screen.text())}`);
     this.terminal.write(Buffer.from(`${code}\r`, 'utf8'));
     return found.then((token) => {
       if (token === '') throw new Error('Claude refused the code');
@@ -129,7 +124,7 @@ class SignInRun implements ClaudeSignIn {
     if (this.stopped) return;
     this.stopped = true;
     this.fail('the sign-in was stopped');
-    this.raw = '';
+    this.screen.clear();
     if (!this.exited) this.proc.kill();
     this.terminal.close();
     try {
@@ -150,11 +145,11 @@ class SignInRun implements ClaudeSignIn {
     }
   }
 
-  private wait(find: (text: string) => string | null, ms: number, timeout: string): Promise<string> {
+  private wait(find: (screen: string) => string | null, ms: number, timeout: () => string): Promise<string> {
     return new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.waiters.delete(waiter);
-        reject(new Error(timeout));
+        reject(new Error(timeout()));
       }, ms);
       timer.unref();
       const waiter: Waiter = { resolve, reject, find, timer };
@@ -165,16 +160,15 @@ class SignInRun implements ClaudeSignIn {
 
   private note(chunk: string): void {
     if (this.stopped) return;
-    const next = this.raw + chunk;
-    this.raw = next.length > RAW_MAX ? next.slice(next.length - RAW_MAX) : next;
+    this.screen.write(chunk);
     this.check();
   }
 
   private check(): void {
     if (this.waiters.size === 0) return;
-    const text = plainText(this.raw);
+    const screen = this.screen.text();
     for (const waiter of this.waiters) {
-      const found = waiter.find(text);
+      const found = waiter.find(screen);
       if (found === null) continue;
       clearTimeout(waiter.timer);
       this.waiters.delete(waiter);
