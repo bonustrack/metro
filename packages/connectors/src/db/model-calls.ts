@@ -54,6 +54,7 @@ export const CHAT_SPEND_ROWS = 500;
 export interface ChatModelRow {
   worker: string | null;
   parent: string | null;
+  connection: string | null;
   provider: string | null;
   model: string;
   calls: number;
@@ -68,11 +69,11 @@ export async function chatModels(db: Database, owner: string, agent: string, cha
   const tokens = sql<number>`coalesce(sum(${modelCalls.inputTokens} + ${modelCalls.outputTokens} + ${modelCalls.cacheReadTokens} + ${modelCalls.cacheWrite5mTokens} + ${modelCalls.cacheWrite1hTokens}), 0)`.mapWith(Number);
   const micros = sql<number>`coalesce(sum(${modelCalls.costMicros}), 0)`.mapWith(Number);
   return db
-    .select({ worker: modelCalls.worker, parent: sql<string | null>`max(${modelCalls.parent})`, provider: modelCalls.provider, model: modelCalls.model, calls, tokens, micros })
+    .select({ worker: modelCalls.worker, parent: sql<string | null>`max(${modelCalls.parent})`, connection: modelCalls.connection, provider: modelCalls.provider, model: modelCalls.model, calls, tokens, micros })
     .from(modelCalls)
     .where(and(eq(modelCalls.owner, owner), eq(modelCalls.chat, chat), eq(modelCalls.agent, agent), eq(modelCalls.outcome, 'ok')))
-    .groupBy(modelCalls.worker, modelCalls.provider, modelCalls.model)
-    .orderBy(desc(calls), modelCalls.model, modelCalls.provider, sql`${modelCalls.worker} nulls first`)
+    .groupBy(modelCalls.worker, modelCalls.connection, modelCalls.provider, modelCalls.model)
+    .orderBy(desc(calls), modelCalls.model, modelCalls.provider, modelCalls.connection, sql`${modelCalls.worker} nulls first`)
     .limit(CHAT_MODEL_ROWS);
 }
 

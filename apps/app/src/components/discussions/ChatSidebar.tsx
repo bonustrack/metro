@@ -11,6 +11,7 @@ import { PROVIDERS } from '@metro-labs/client/api/model';
 import { modelSite } from '@metro-labs/client/api/providers';
 import { routeHash } from '@metro-labs/client/route';
 import { PointMenu, type MenuItem } from '../Dropdown.js';
+import { RouteLink } from '../RouteLink.js';
 import { PaneResizeHandle } from '../shell/PaneResizeHandle.js';
 import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { side } from '../ui/edges.js';
@@ -29,7 +30,7 @@ import { ModelLogo } from './ModelLogo.js';
 import { stopLabel, useStopsAll, type WorkerStop } from './WorkerView.js';
 import { useWorkerAt, type WorkerAt } from './WorkerPath.js';
 import { tagSectionsShown, useSideView } from '../../lib/chat-side-view.js';
-import { chatModelsUsed, shownWorkers, tokenWords, usageWords, workerModelsUsed, workerSpend, type ChatWorker, type ModelUsed } from '../../lib/chat-workers.js';
+import { chatModelsUsed, modelUsedKey, shownWorkers, tokenWords, usageWords, workerModelsUsed, workerSpend, type ChatWorker, type ModelUsed } from '../../lib/chat-workers.js';
 import { chatSidebarWidth } from '../../lib/pane-width.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
 
@@ -124,10 +125,19 @@ function ModelMark({ used, name }: { used: ModelUsed; name: string }): ReactNode
   const site = modelSite(used.model, known?.id);
   const tip = topTip(said.join(' · '));
   useEffect(() => hideRailTip, []);
+  const face = site === null ? <Text size="sm" numberOfLines={1}>{name}</Text> : <ModelLogo site={site} name={name} />;
+  const spoken = said.join(', ');
+  if (used.connection === null) {
+    return (
+      <Pressable accessible accessibilityLabel={spoken} onHoverIn={tip.onHoverIn} onHoverOut={tip.onHoverOut}>
+        {face}
+      </Pressable>
+    );
+  }
   return (
-    <Pressable accessible accessibilityLabel={said.join(', ')} onHoverIn={tip.onHoverIn} onHoverOut={tip.onHoverOut}>
-      {site === null ? <Text size="sm" numberOfLines={1}>{name}</Text> : <ModelLogo site={site} name={name} />}
-    </Pressable>
+    <RouteLink to={routeHash({ kind: 'org-model', id: used.connection })} label={spoken} onHoverIn={tip.onHoverIn} onHoverOut={tip.onHoverOut} onPress={() => { tip.onHoverOut(); }}>
+      {face}
+    </RouteLink>
   );
 }
 
@@ -149,7 +159,7 @@ function ModelUsage({ used, names }: { used: readonly ModelUsed[]; names: Readon
         <Row align="center" gap={USAGE_GAP} minHeight={USAGE_ROW}>
           <Text size="sm" color="secondary">{used.length > 1 ? 'Models' : 'Model'}</Text>
           <Row align="center" gap={MODEL_GAP} wrap style={SHRINK}>
-            {used.map((one) => <ModelMark key={`${one.provider ?? ''}/${one.model}`} used={one} name={nameOf(one, names)} />)}
+            {used.map((one) => <ModelMark key={modelUsedKey(one)} used={one} name={nameOf(one, names)} />)}
           </Row>
         </Row>
         <UsageRow label="Tokens" words={tokenWords(tokens)} spoken={`${String(tokens)} tokens`} />

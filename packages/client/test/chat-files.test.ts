@@ -66,6 +66,12 @@ describe('reading a chat again', () => {
     serve(() => json({ same: true, rev: REV, ticket: 'view.two' }));
     await expect(fetchChat('chat0000001')).rejects.toThrow();
   });
+
+  test('each model it used names the account it went through, and an older api that names none reads as no account', async () => {
+    const used = { worker: null, parent: null, provider: 'codex', model: 'gpt-6.3-astra', calls: 2, tokens: 40, micros: 0 };
+    serve(() => json({ ...page, models: [{ ...used, connection: 'conn0000001' }, used, { ...used, connection: '' }, { ...used, connection: 7 }] }));
+    expect((await fetchChat('chat0000001')).models.map((one) => one.connection)).toEqual(['conn0000001', null, null, null]);
+  });
 });
 
 describe('a file request handed to the phone', () => {
