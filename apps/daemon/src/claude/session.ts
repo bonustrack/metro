@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { RunnerActivity } from '@metro-labs/core/runner-activity';
 import { readAgentActivity } from './runner-activity.js';
-import { sdkAlive, stopSdkRunner } from './runner-process.js';
+import { agentBusy, sdkAlive, stopSdkRunner } from './runner-process.js';
 import { syncAgentView } from '../agent-user/view.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +14,7 @@ import { agentsDir, listAgentFiles } from '../agents/files.js';
 import { primaryRoute, setupNotReady, type ModelSetup } from '@metro-labs/inference/model-config';
 import { effectiveSetup } from '../gateway/effective.js';
 import { inSessionScope } from './memory.js';
+import { sessionFingerprint } from './session-fingerprint.js';
 import { runningAsRoot } from '../metro-user/privilege.js';
 import { AgentTimeout, runCommand, type RunLimits } from '../agent-user/agent-async.js';
 import { agentUser, agentUserMissing, agentViewDir, asAgent, asAgentSession, claudeHome, tmuxBin, tmuxMissing } from '../agent-user/user.js';
@@ -36,8 +37,6 @@ const TMUX_MS = 10_000;
 const LAUNCH_MS = 30_000;
 const TMUX_OUTPUT_MAX = 64 * 1024;
 export const UPDATE_WAIT_MS = 6 * 60 * 60_000;
-const BUSY_PHASES: ReadonlySet<string> = new Set(['working', 'compacting', 'approval']);
-const LIVE_CALL: ReadonlySet<string> = new Set(['started', 'accepted', 'queued', 'speaking']);
 
 export interface SessionDeps {
   tmux?: string;
@@ -49,6 +48,7 @@ export interface SessionDeps {
   now?: () => number;
   version?: string;
   cut?: { wanted: (idle: string | null, now: number) => boolean };
+  fingerprint?: (launch: readonly string[]) => string | null;
 }
 
 export interface SessionStatus {
@@ -75,9 +75,10 @@ interface Memory {
   staleVersion: string | null;
   staleSince: number;
   waitTold: boolean;
+  changedFor: string | null;
 }
 
-const memory: Memory = { lastStartedAt: null, lastError: null, strikes: 0, pausedUntil: 0, staleVersion: null, staleSince: 0, waitTold: false };
+const memory: Memory = { lastStartedAt: null, lastError: null, strikes: 0, pausedUntil: 0, staleVersion: null, staleSince: 0, waitTold: false, changedFor: null };
 
 const statePath = (agents: string): string => join(agents, STATE_FILE);
 
@@ -177,7 +178,7 @@ async function launchBlocked(deps: SessionDeps): Promise<string | null> {
   return credentialReady(deps);
 }
 
-function recordStart(deps: SessionDeps, now: number, run: { error?: Error; status: number | null; stderr: string }): void {
+function recordStart(deps: SessionDeps, now: number, run: { error?: Error; status: number | null; stderr: string }, loaded: string | null): void {
   memory.lastStartedAt = now;
   if (run.error !== undefined || run.status !== 0) {
     memory.lastError = run.error === undefined ? `tmux new-session exited ${String(run.status)}: ${run.stderr.trim()}` : errMsg(run.error);
@@ -185,8 +186,15 @@ function recordStart(deps: SessionDeps, now: number, run: { error?: Error; statu
     return;
   }
   memory.lastError = null;
-  writeState(deps.agents ?? agentsDir(), { version: deps.version ?? METRO_VERSION });
+  writeState(deps.agents ?? agentsDir(), { version: deps.version ?? METRO_VERSION, fingerprint: loaded });
 }
+
+function launchArgs(deps: SessionDeps): { command: string[]; tmux: string[] } {
+  const command = metroCli(['agent'], deps.metro);
+  return { command, tmux: ['new-session', '-d', '-s', SESSION_NAME, '-c', sessionHome(deps), '-x', '200', '-y', '50', ...command] };
+}
+
+const loadedNow = (deps: SessionDeps): string | null => (deps.fingerprint ?? sessionFingerprint)(inSessionScope(asAgentSession(tmuxOf(deps), launchArgs(deps).tmux)).flat());
 
 async function tmuxLaunch(deps: SessionDeps, args: string[]): Promise<[string, string[]]> {
   const launch = asAgentSession(tmuxOf(deps), args);
@@ -217,12 +225,10 @@ async function start(deps: SessionDeps): Promise<SessionStatus> {
   if (status.running) return status;
   if (status.blocked !== null) throw new ApiError(`Cannot start the session: ${status.blocked}`, 409);
   syncAgentView(undefined, deps.agents);
-  const home = sessionHome(deps);
-  const now = (deps.now ?? Date.now)();
-  const [command = 'metro', ...args] = metroCli(['agent'], deps.metro);
-  const tmuxArgs = ['new-session', '-d', '-s', SESSION_NAME, '-c', home, '-x', '200', '-y', '50', command, ...args];
-  recordStart(deps, now, await launched(deps, await tmuxLaunch(deps, tmuxArgs)));
-  if (memory.lastError === null) log.info({ home, command: [command, ...args].join(' ') }, 'claude-session: started the Agent SDK runner in tmux');
+  const { command, tmux } = launchArgs(deps);
+  const loaded = loadedNow(deps);
+  recordStart(deps, (deps.now ?? Date.now)(), await launched(deps, await tmuxLaunch(deps, tmux)), loaded);
+  if (memory.lastError === null) log.info({ home: sessionHome(deps), command: command.join(' ') }, 'claude-session: started the Agent SDK runner in tmux');
   return sessionStatus(deps);
 }
 
@@ -275,13 +281,6 @@ function strike(now: number): boolean {
 
 export type Ensured = 'started' | 'restarted' | 'running' | 'waiting' | 'blocked' | 'off' | 'paused';
 
-export function agentBusy(activity: RunnerActivity | null): boolean {
-  if (!sdkAlive(activity)) return false;
-  if (activity.workers > 0 || activity.pending > 0 || activity.approvals > 0) return true;
-  if (BUSY_PHASES.has(activity.mainPhase)) return true;
-  return activity.callState !== undefined && LIVE_CALL.has(activity.callState);
-}
-
 function waitsForWork(deps: SessionDeps, r: Resolved): boolean {
   if (memory.staleVersion !== r.version) {
     memory.staleVersion = r.version;
@@ -317,9 +316,21 @@ const resolved = (deps: SessionDeps): Resolved => ({
   version: deps.version ?? METRO_VERSION,
 });
 
+function carriedOver(deps: SessionDeps, r: Resolved): boolean {
+  const kept = readState(r.agents).fingerprint;
+  if (typeof kept !== 'string' || memory.changedFor === r.version) return false;
+  if (loadedNow(deps) !== kept) {
+    memory.changedFor = r.version;
+    return false;
+  }
+  log.info({ was: startedVersion(r.agents), now: r.version }, 'claude-session: this update changes nothing the session loaded, so it keeps running');
+  writeState(r.agents, { version: r.version });
+  return true;
+}
+
 async function situation(deps: SessionDeps, r: Resolved): Promise<Situation> {
   if (!(await sessionRunning(deps))) return 'absent';
-  return startedVersion(r.agents) === r.version ? 'running' : 'stale';
+  return startedVersion(r.agents) === r.version || carriedOver(deps, r) ? 'running' : 'stale';
 }
 
 function cutWanted(deps: SessionDeps, r: Resolved): boolean {
@@ -343,7 +354,7 @@ async function ensure(deps: SessionDeps): Promise<Ensured> {
   if (alone !== null) return alone;
   const held = await holdsBack(deps, r.now);
   if (held !== null) return held;
-  if (found === 'stale') log.info({ was: startedVersion(r.agents), now: r.version }, 'claude-session: restarting the session an older metro started, so the new hooks and flags load');
+  if (found === 'stale') log.info({ was: startedVersion(r.agents), now: r.version }, 'claude-session: restarting the session for the update, since what it loaded changed or is unknown');
   if (found !== 'absent') await stop(deps, false);
   await start(deps);
   return found === 'absent' ? 'started' : 'restarted';

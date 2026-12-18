@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleClaudeRequest } from '../src/claude/api.js';
 import type { RunnerActivity } from '@metro-labs/core/runner-activity';
-import { agentBusy, autostartEnabled, ensureSession, prepareRunnerStore, runnerAlive, sessionBlocked, sessionLive, setAutostart, startSession, stopSession, UPDATE_WAIT_MS, type SessionDeps } from '../src/claude/session.js';
+import { autostartEnabled, ensureSession, prepareRunnerStore, runnerAlive, sessionBlocked, sessionLive, setAutostart, startSession, stopSession, UPDATE_WAIT_MS, type SessionDeps } from '../src/claude/session.js';
 import { readAgentActivity } from '../src/claude/runner-activity.js';
+import { agentBusy } from '../src/claude/runner-process.js';
 import { auth } from './identity-helper.ts';
 import { emptySetup } from '@metro-labs/inference/model-config';
 import { makeConnection, setupOf } from '../../../packages/inference/test/model-fixture.ts';
@@ -53,6 +54,7 @@ const deps = (over: Partial<SessionDeps> = {}): SessionDeps => ({
   home: join(dir, 'home'),
   agents: join(dir, 'agents'),
   model: () => READY,
+  fingerprint: () => null,
   ...over,
 });
 
@@ -206,6 +208,48 @@ describe('starting the session', () => {
     expect(await ensureSession(deps({ version: '0.1.0-beta.226', now: () => t + 120_000 + UPDATE_WAIT_MS - 1 }))).toBe('waiting');
     activity(DEAD_PID, { ...IDLE, workers: 3 });
     expect(await ensureSession(deps({ version: '0.1.0-beta.227', now: () => t + 2 * UPDATE_WAIT_MS }))).toBe('restarted');
+  });
+
+  test('an update that changes nothing the session loaded leaves it running and moves it to the new version', async () => {
+    agent();
+    const t = Date.now() - 30 * UPDATE_WAIT_MS;
+    const same = (): string => 'a'.repeat(64);
+    expect(await ensureSession(deps({ version: '0.1.0-beta.301', now: () => t, fingerprint: same }))).toBe('started');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.302', now: () => t + 120_000, fingerprint: same }))).toBe('running');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.302', now: () => t + 240_000, fingerprint: same }))).toBe('running');
+    expect(recorded().filter((c) => c.startsWith('kill-session'))).toHaveLength(0);
+    expect(JSON.parse(readFileSync(join(dir, 'agents', 'claude-session.json'), 'utf8'))).toMatchObject({ version: '0.1.0-beta.302', fingerprint: same() });
+  });
+
+  test('an update that changes what the session loaded waits while the agent works, then restarts it once', async () => {
+    agent();
+    const t = Date.now() - 20 * UPDATE_WAIT_MS;
+    let reads = 0;
+    const changed = (): string => {
+      reads += 1;
+      return 'new';
+    };
+    expect(await ensureSession(deps({ version: '0.1.0-beta.311', now: () => t, fingerprint: () => 'old' }))).toBe('started');
+    activity(process.pid, { ...IDLE, phase: 'working', workers: 1 });
+    expect(await ensureSession(deps({ version: '0.1.0-beta.312', now: () => t + 120_000, fingerprint: changed }))).toBe('waiting');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.312', now: () => t + 240_000, fingerprint: changed }))).toBe('waiting');
+    expect(reads).toBe(1);
+    expect(recorded().filter((c) => c.startsWith('kill-session'))).toHaveLength(0);
+    activity(DEAD_PID, { ...IDLE, phase: 'stopped' });
+    expect(await ensureSession(deps({ version: '0.1.0-beta.312', now: () => t + 360_000, fingerprint: changed }))).toBe('restarted');
+    expect(recorded().filter((c) => c.startsWith('kill-session'))).toHaveLength(1);
+    expect(JSON.parse(readFileSync(join(dir, 'agents', 'claude-session.json'), 'utf8'))).toMatchObject({ version: '0.1.0-beta.312', fingerprint: 'new' });
+  });
+
+  test('an unknown fingerprint, from an older metro or one that could not be read, restarts after an update as before', async () => {
+    agent();
+    const t = Date.now() - 10 * UPDATE_WAIT_MS;
+    expect(await ensureSession(deps({ version: '0.1.0-beta.321', now: () => t, fingerprint: () => null }))).toBe('started');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.322', now: () => t + 120_000, fingerprint: () => 'kept' }))).toBe('restarted');
+    expect(await ensureSession(deps({ version: '0.1.0-beta.323', now: () => t + 240_000, fingerprint: () => null }))).toBe('restarted');
+    writeFileSync(join(dir, 'agents', 'claude-session.json'), JSON.stringify({ version: '0.1.0-beta.323' }));
+    expect(await ensureSession(deps({ version: '0.1.0-beta.324', now: () => t + 360_000, fingerprint: () => 'kept' }))).toBe('restarted');
+    expect(recorded().filter((c) => c.startsWith('kill-session'))).toHaveLength(3);
   });
 
   test('a box on a Claude login starts with no operator switch, and a model change never stops a running session', async () => {
