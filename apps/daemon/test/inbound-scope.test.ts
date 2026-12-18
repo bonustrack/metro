@@ -6,14 +6,13 @@
  * ring for the next one.
  */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
-import { randomUUID } from 'node:crypto';
 import { ChannelRelay } from '../src/channels/relay.ts';
 import { makeRelay, type Notif } from './relay-fixture.ts';
 import { settle } from './wait.ts';
 import { eventInScope } from '../src/agents/scope.ts';
-import { publishEvent, type MetroEvent } from '@metro-labs/core/events';
+import { publishEvent } from '@metro-labs/core/events';
 import { setAgentMap } from '../src/agents/map.ts';
-import { asLine } from '@metro-labs/core/lines';
+import { msgOn as inbound } from './mcp-probe.ts';
 
 const TONY = new Set(['agent000001']);
 const TONY_LINE = 'metro://whatsapp/a1-tony/111@lid';
@@ -38,19 +37,6 @@ function makeSession(stream: { attached: boolean }): {
     }),
   };
 }
-
-const inbound = (line: string, text: string): MetroEvent =>
-  ({
-    id: `id-${randomUUID()}`,
-    ts: new Date().toISOString(),
-    station: 'whatsapp',
-    line: asLine(line),
-    from: asLine(`${line}/sender`),
-    to: asLine(line),
-    text,
-    messageId: `m-${randomUUID()}`,
-    event: { type: 'msg' },
-  }) as unknown as MetroEvent;
 
 describe('inbound delivery is scoped to the agent', () => {
   test('a line whose account maps to no agent never arrives, the agent own line does', async () => {

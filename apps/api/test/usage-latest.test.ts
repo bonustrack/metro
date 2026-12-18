@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
 import { JwksKeys } from '@metro-labs/http/user-token';
 import { handleLatestApiRequest, resetLatestCache, type LatestApiDeps } from '../src/usage-latest.js';
 import { resetUsageState, type MetricsAws } from '../src/usage.js';
@@ -8,7 +7,7 @@ import { AwsError } from '../src/aws/ec2.js';
 import type { Metric, Point } from '../src/aws/cloudwatch.js';
 import type { LinkedRow } from '../src/db/usage.js';
 import type { ConfigResult } from '../src/launch-config.js';
-import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { auth, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { OPEN_ACCESS } from './machine-open.ts';
 
 const CONFIG: ConfigResult = {
@@ -68,14 +67,7 @@ let base = '';
 
 beforeAll(async () => {
   deps.keys = await testKeys();
-  server = createServer((req, res) => {
-    if (handleLatestApiRequest(req, res, deps)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleLatestApiRequest(req, res, deps)));
 });
 
 afterAll(() => {

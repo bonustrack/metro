@@ -1,12 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { listClaudeSettings } from '../src/claude/settings.ts';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleClaudeRequest } from '../src/claude/api.js';
 import { auth } from './identity-helper.ts';
+import { serveApi, type Served } from './serve.ts';
 
 const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
 const SESSION = '11111111-2222-4333-8444-555555555555';
@@ -15,7 +14,7 @@ let dir = '';
 let workspace = '';
 let bare = '';
 let project = '';
-let server: Server;
+let server: Served;
 let base = '';
 
 const transcript = (cwd: string): string =>
@@ -30,21 +29,12 @@ beforeAll(async () => {
   mkdirSync(join(dir, 'projects', bare.replace(/[/.]/g, '-')), { recursive: true });
   writeFileSync(join(dir, 'projects', project, `${SESSION}.jsonl`), transcript(workspace));
   writeFileSync(join(dir, 'projects', bare.replace(/[/.]/g, '-'), `${SESSION}.jsonl`), transcript(bare));
-  server = createServer((req, res) => {
-    const deps = {
-      dir: () => dir,
-    };
-    if (handleClaudeRequest(req, res, deps)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((done) => {
-    server.listen(0, '127.0.0.1', done);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  server = await serveApi((req, res) => handleClaudeRequest(req, res, { dir: () => dir }));
+  base = server.base;
 });
 
-afterAll(() => {
-  server.close();
+afterAll(async () => {
+  await server.close();
   for (const path of [dir, workspace, bare]) rmSync(path, { recursive: true, force: true });
 });
 

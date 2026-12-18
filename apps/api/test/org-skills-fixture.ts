@@ -1,9 +1,8 @@
-import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
+import { createHash, randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { handleSkillsApiRequest, type SkillsApiDeps } from '../src/skills/api.ts';
 import type { SkillLimits } from '@metro-labs/connectors/skill-save';
-import { bearer, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { bearer, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { shareWithEveryone } from './everyone-fixture.ts';
 import { addAgent, testDb, type TestDb } from './pglite-db.ts';
 
@@ -77,14 +76,7 @@ export async function startSkills(): Promise<SkillsTest> {
   const clock = { now: Date.parse('2026-12-02T09:00:00.000Z') };
   const seal = randomBytes(32);
   const deps: SkillsTest['deps'] = { keys: await testKeys(), organizations: () => Promise.resolve([]), db: () => held.db, seal: () => seal, fetch: (url, init) => github.fetch(url, init), now: () => clock.now, limits: {} };
-  const server: Server = createServer((req, res) => {
-    if (!handleSkillsApiRequest(req, res, deps)) res.writeHead(404).end();
-  });
-  const port = randomInt(10_000, 30_000);
-  await new Promise<void>((resolve) => {
-    server.listen(port, '127.0.0.1', resolve);
-  });
-  const base = `http://127.0.0.1:${String(port)}`;
+  const { server, base } = await serve((req, res) => handleSkillsApiRequest(req, res, deps));
   const shared = { all: true };
   const call: SkillsTest['call'] = async (method, path, body, who = ADMIN, org = TEST_OWNER, raw) => {
     if (shared.all && (ROLES[who] ?? 'member') === 'member') await shareWithEveryone(held.db, org);

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { IncomingMessage } from 'node:http';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +12,8 @@ import { servedMemory, servedRules } from '../src/mcp-server/rules.ts';
 import { OLD_MEMORY_TOOL } from '../src/mcp/forward-tools.ts';
 import { handleMemoryEndpoint } from '../src/mcp/memory-endpoint.ts';
 import { handleRulesEndpoint, metroRules, type RulesDeps } from '../src/mcp/rules-endpoint.ts';
+import { keepEnv } from './env.ts';
+import { serveApi, serveRpc, type Served } from './serve.ts';
 
 const TOKEN = `mcp_${'r'.repeat(43)}`;
 const KEY = `mk_${'q'.repeat(43)}`;
@@ -25,35 +27,12 @@ interface Seen {
 
 const seen: Seen[] = [];
 let answer: (method: string, params: Record<string, unknown>) => Record<string, unknown> = () => ({ result: { rules: RULES } });
-let mcp: Server;
+let mcp: Served;
 let mcpUrl = '';
-let daemon: Server;
+let daemon: Served;
 let base = '';
 let dir = '';
 let packageFile = '';
-
-const port = (): number => 10_000 + Math.floor(Math.random() * 20_000);
-
-async function listen(server: Server): Promise<string> {
-  for (;;) {
-    const at = port();
-    const bound = await new Promise<boolean>((resolve) => {
-      server.once('error', () => { resolve(false); });
-      server.listen(at, '127.0.0.1', () => { resolve(true); });
-    });
-    if (bound) return `http://127.0.0.1:${String(at)}`;
-  }
-}
-
-function fakeMcp(req: IncomingMessage, res: ServerResponse): void {
-  let raw = '';
-  req.on('data', (chunk: Buffer) => { raw += chunk.toString('utf8'); });
-  req.on('end', () => {
-    const body = JSON.parse(raw) as { id: number; method: string; params: Record<string, unknown> };
-    seen.push({ method: body.method, params: body.params, headers: req.headers });
-    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: body.id, ...answer(body.method, body.params) }));
-  });
-}
 
 const fakeDeps = { url: '', token: TOKEN, reregister: () => undefined };
 
@@ -61,15 +40,16 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'metro-rules-'));
   packageFile = join(dir, 'METRO.md');
   writeFileSync(packageFile, '---\nname: metro\ndescription: rules\n---\nThe copy in the package.\n');
-  mcp = createServer(fakeMcp);
-  mcpUrl = await listen(mcp);
+  mcp = await serveRpc((body, req) => {
+    seen.push({ method: body.method, params: body.params, headers: req.headers });
+    return answer(body.method, body.params);
+  });
+  mcpUrl = mcp.base;
   fakeDeps.url = mcpUrl;
   setKeyMap([{ key: KEY, agentId: 'agent000001' }]);
   const rules: RulesDeps = { packageFile, served: () => servedRules(fakeDeps) };
-  daemon = createServer((req, res) => {
-    if (!handleMemoryEndpoint(req, res) && !handleRulesEndpoint(req, res, rules)) res.writeHead(404).end();
-  });
-  base = await listen(daemon);
+  daemon = await serveApi((req, res) => handleMemoryEndpoint(req, res) || handleRulesEndpoint(req, res, rules));
+  base = daemon.base;
 });
 
 beforeEach(() => {
@@ -78,8 +58,8 @@ beforeEach(() => {
 });
 
 afterAll(async () => {
-  await new Promise<void>((resolve) => { mcp.close(() => { resolve(); }); });
-  await new Promise<void>((resolve) => { daemon.close(() => { resolve(); }); });
+  await mcp.close();
+  await daemon.close();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -127,7 +107,7 @@ describe('GET /mcp/rules on the daemon', () => {
 
 describe('the memory routine endpoint', () => {
   test('loads a skill through mcp.metro.box as the model, with no thread, and answers its text', async () => {
-    const saved = { dir: process.env.METRO_AGENTS_DIR, url: process.env.METRO_MCP_SERVER_URL };
+    const restoreEnv = keepEnv('METRO_AGENTS_DIR', 'METRO_MCP_SERVER_URL');
     process.env.METRO_AGENTS_DIR = dir;
     process.env.METRO_MCP_SERVER_URL = mcpUrl;
     writeFileSync(join(dir, 'mcp-token'), `${TOKEN}\n`);
@@ -149,10 +129,7 @@ describe('the memory routine endpoint', () => {
       });
       expect(((await refused.json()) as { result: { isError?: boolean } }).result.isError).toBe(true);
     } finally {
-      if (saved.dir === undefined) delete process.env.METRO_AGENTS_DIR;
-      else process.env.METRO_AGENTS_DIR = saved.dir;
-      if (saved.url === undefined) delete process.env.METRO_MCP_SERVER_URL;
-      else process.env.METRO_MCP_SERVER_URL = saved.url;
+      restoreEnv();
     }
   });
 });
@@ -160,17 +137,14 @@ describe('the memory routine endpoint', () => {
 const SECTION = '# Memory\nMetro keeps your long-term memory on metro.box.\n<memory-index>\n- [Tea](knowledge/facts/tea.md)\n</memory-index>';
 
 async function withServer<T>(run: () => Promise<T>): Promise<T> {
-  const saved = { dir: process.env.METRO_AGENTS_DIR, url: process.env.METRO_MCP_SERVER_URL };
+  const restoreEnv = keepEnv('METRO_AGENTS_DIR', 'METRO_MCP_SERVER_URL');
   process.env.METRO_AGENTS_DIR = dir;
   process.env.METRO_MCP_SERVER_URL = mcpUrl;
   writeFileSync(join(dir, 'mcp-token'), `${TOKEN}\n`);
   try {
     return await run();
   } finally {
-    if (saved.dir === undefined) delete process.env.METRO_AGENTS_DIR;
-    else process.env.METRO_AGENTS_DIR = saved.dir;
-    if (saved.url === undefined) delete process.env.METRO_MCP_SERVER_URL;
-    else process.env.METRO_MCP_SERVER_URL = saved.url;
+    restoreEnv();
   }
 }
 

@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
 import { JwksKeys } from '@metro-labs/http/user-token';
 import { handleAdminApiRequest, type AdminApiDeps } from '../src/admin.ts';
 import { namedOrganizations } from './directory-fake.ts';
@@ -10,6 +9,7 @@ import { memoryUsers } from './users-fake.ts';
 import { fakeIssuer, sessionClaims, type FakeIssuer } from '../../../packages/http/test/token-fixture.ts';
 import { fakeAccount, fakeDeletionAws } from './deletion-fake.ts';
 import { pngDataUrl } from './png-fixture.ts';
+import { serve } from './identity-helper.ts';
 
 let issuer: FakeIssuer;
 let server: Server;
@@ -40,13 +40,7 @@ beforeAll(async () => {
   await deps.users.setStatus('user_01ABC', 'approved');
   await deps.users.noteLogin({ id: 'user_02BOB', email: 'bob@stage.box', name: 'Bob', picture: null, createdAt: '2026-09-02T10:00:00.000Z' }, '2026-09-18T10:00:00.000Z');
   await deps.users.setStatus('user_02BOB', 'waitlist');
-  server = createServer((req, res) => {
-    if (!handleAdminApiRequest(req, res, deps)) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleAdminApiRequest(req, res, deps)));
 });
 
 afterAll(async () => {

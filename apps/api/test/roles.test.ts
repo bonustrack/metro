@@ -1,11 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { randomInt } from 'node:crypto';
+import type { Server } from 'node:http';
 import { handleRolesApiRequest, type RolesApiDeps } from '../src/roles/api.ts';
 import { sql } from 'drizzle-orm';
 import { connectors, memberships, memoryStores, skills, users } from '../src/db/schema.ts';
-import { bearer, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { bearer, request, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 
 const ADMIN = 'user_01ROLEADMIN';
@@ -45,13 +43,7 @@ let host = '';
 beforeAll(async () => {
   held = await testDb();
   const deps: RolesApiDeps = { keys: await testKeys(), db: () => held.db, now: () => AT };
-  server = createServer((req, res) => {
-    if (!handleRolesApiRequest(req, res, deps)) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  host = `127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, host } = await serve((req, res) => handleRolesApiRequest(req, res, deps)));
 }, PGLITE_START_MS);
 
 afterAll(async () => {
@@ -78,9 +70,7 @@ beforeEach(async () => {
 
 async function call(method: string, path: string, body?: unknown, who = ADMIN): Promise<Answer> {
   const org = who === STRANGER ? TEST_STRANGER : TEST_OWNER;
-  const headers: Record<string, string> = { authorization: await bearer({ sub: who, org_id: org, role: who === MEMBER ? 'member' : 'admin' }) };
-  if (body !== undefined) headers['content-type'] = 'application/json';
-  const res = await fetch(`http://${host}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await request(`http://${host}${path}`, method, await bearer({ sub: who, org_id: org, role: who === MEMBER ? 'member' : 'admin' }), body);
   const text = await res.text();
   return { status: res.status, body: text === '' ? {} : (JSON.parse(text) as Record<string, unknown>) };
 }

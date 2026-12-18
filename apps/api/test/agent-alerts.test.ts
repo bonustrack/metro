@@ -1,10 +1,8 @@
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { randomInt } from 'node:crypto';
+import type { Server } from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { recordModelCalls, type NewModelCall } from '@metro-labs/connectors/db/model-calls';
 import { handleAgentAlertsRequest } from '../src/agents/alerts-api.ts';
-import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { auth, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 
 const NOW = Date.parse('2026-12-09T15:30:00.000Z');
@@ -65,14 +63,7 @@ async function alerts(owner = TEST_OWNER, role: 'admin' | 'member' = 'admin'): P
 beforeAll(async () => {
   held = await testDb();
   const deps = { keys: await testKeys(), db: () => held.db, now: () => NOW };
-  server = createServer((req, res) => {
-    if (!handleAgentAlertsRequest(req, res, deps)) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleAgentAlertsRequest(req, res, deps)));
 }, PGLITE_START_MS);
 
 beforeEach(async () => {

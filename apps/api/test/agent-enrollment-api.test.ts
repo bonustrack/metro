@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, IncomingMessage, type Server } from 'node:http';
+import { IncomingMessage, type Server } from 'node:http';
 import { Socket } from 'node:net';
-import type { AddressInfo } from 'node:net';
 import { generateKeyPairSync, type KeyObject } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { agentKeyId, rawPublicKey, signAgentRequest } from '@metro-labs/http/agent-signature';
@@ -11,7 +10,7 @@ import { EnrollTickets } from '../src/agents/tickets.ts';
 import { agentKeyStore, leaveOrganization } from '@metro-labs/connectors/db/agent-keys';
 import { agentNames } from '@metro-labs/connectors/db/agent-names';
 import { agents, agentKeys, connectorAgents, connectors, organizations } from '../src/db/schema.ts';
-import { auth, bearer, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { auth, bearer, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { newAgentKey } from '../../daemon/src/connectors/agent-key.ts';
 import { agentCall } from '../../daemon/src/connectors/metro-api.ts';
@@ -80,14 +79,7 @@ beforeAll(async () => {
     auth: new AgentAuth('', () => now),
     now: () => now,
   };
-  server = createServer((req, res) => {
-    if (!handleEnrollmentRequest(req, res, deps)) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  host = `127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-  base = `http://${host}`;
+  ({ server, host, base } = await serve((req, res) => handleEnrollmentRequest(req, res, deps)));
 }, PGLITE_START_MS);
 
 beforeEach(async () => {

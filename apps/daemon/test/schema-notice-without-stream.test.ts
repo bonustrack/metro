@@ -1,11 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import { AddressInfo } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
 import { setAgentMap } from '../src/agents/map.ts';
 import { initSession } from './mcp-probe.ts';
+import { serve, type Served } from './serve.ts';
 
 const TOKEN = 'mk_test_agent_key';
 setKeyMap([{ key: TOKEN, agentId: 'agent000001' }]);
@@ -30,21 +29,20 @@ const sseFrames = (chunk: string): Record<string, unknown>[] => {
   return out;
 };
 
-let server: Server | undefined;
+let server: Served | undefined;
 let url = '';
 
 beforeAll(async () => {
   const handler = await createMetroMcp();
   handler.startInbound();
-  server = createServer((req, res) => {
+  server = await serve((req, res) => {
     void handler.httpHandler(req, res);
   });
-  await new Promise<void>((r) => server?.listen(0, '127.0.0.1', () => r()));
-  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp?token=${TOKEN}`;
+  url = `${server.base}/mcp?token=${TOKEN}`;
 });
 
 afterAll(async () => {
-  if (server) await new Promise<void>((r) => server?.close(() => r()));
+  await server?.close();
 });
 
 const post = async (

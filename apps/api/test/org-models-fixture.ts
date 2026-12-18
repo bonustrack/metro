@@ -1,6 +1,4 @@
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { generateKeyPairSync, randomBytes, randomInt, type KeyObject } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, type KeyObject } from 'node:crypto';
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
 import { agentKeyId, rawPublicKey, signAgentRequest } from '@metro-labs/http/agent-signature';
 import { AgentAuth } from '@metro-labs/connectors/agent-auth';
@@ -15,7 +13,7 @@ import { codexLogins, deviceLogins, geminiLogins, openrouterLogins, type ModelsD
 import { ListCache } from '../src/models/list-cache.ts';
 import { accessReader } from '../src/roles/access.ts';
 import type { Database } from '../src/db/client.ts';
-import { testKeys } from './identity-helper.ts';
+import { serve, testKeys } from './identity-helper.ts';
 import { addAgent } from './pglite-db.ts';
 
 export const CALLBACK = 'https://api.metro.box/api/models/openrouter/callback';
@@ -72,14 +70,6 @@ export function idToken(claims: Record<string, unknown>): string {
   return `${part({ alg: 'RS256' })}.${part(claims)}.signature`;
 }
 
-const listen = async (server: Server): Promise<string> => {
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  return `127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-};
-
 export async function startApi(db: () => Database, now: () => number, send: FetchLike): Promise<Api> {
   let key: Buffer | null = randomBytes(32);
   const store = orgModelStore(db);
@@ -90,13 +80,10 @@ export async function startApi(db: () => Database, now: () => number, send: Fetc
   const agents: AgentModelsDeps = {
     key: () => key, identities: agentKeyStore(db), nonces: agentNonceStore(db, now), auth: new AgentAuth('', now), store, delivery: modelDeliveryStore(db), fetch: send, now,
   };
-  const server = createServer((req, res) => {
-    if (!handleAgentModelsRequest(req, res, agents) && !handleModelsApiRequest(req, res, models)) res.writeHead(404).end();
-  });
-  const host = await listen(server);
+  const { server, host, base } = await serve((req, res) => handleAgentModelsRequest(req, res, agents) || handleModelsApiRequest(req, res, models));
   agents.auth = new AgentAuth(host, now);
   return {
-    base: `http://${host}`, host, models, agents,
+    base, host, models, agents,
     setKey: (next) => {
       key = next;
     },

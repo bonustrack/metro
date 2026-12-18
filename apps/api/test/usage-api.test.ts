@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
 import { ApiError } from '@metro-labs/http/api-error';
 import { JwksKeys } from '@metro-labs/http/user-token';
 import { handleUsageApiRequest, resetUsageState, type MetricsAws, type UsageApiDeps } from '../src/usage.js';
@@ -9,7 +8,7 @@ import type { Metric, Point } from '../src/aws/cloudwatch.js';
 import type { InstanceFacts } from '../src/aws/teardown.js';
 import type { UsageRow } from '../src/db/usage.js';
 import type { ConfigResult } from '../src/launch-config.js';
-import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { auth, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { OPEN_GATE } from './machine-open.ts';
 
 const CONFIG: ConfigResult = {
@@ -98,14 +97,7 @@ let base = '';
 
 beforeAll(async () => {
   deps.keys = await testKeys();
-  server = createServer((req, res) => {
-    if (handleUsageApiRequest(req, res, deps)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleUsageApiRequest(req, res, deps)));
 });
 
 afterAll(() => {

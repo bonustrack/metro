@@ -1,11 +1,9 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { TEST_OWNER } from './identity-helper.ts';
-import { addAgent, PGLITE_START_MS, testDb, type TestDb } from './pglite-db.ts';
+import { addAgent, MIGRATIONS, PGLITE_START_MS, testDb, type TestDb } from './pglite-db.ts';
 
-const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 const TAG = '0031_model_call_effort';
 const BOX = 'agent000001';
 const AT = Date.parse('2026-11-17T09:00:00.000Z');
@@ -26,7 +24,7 @@ afterAll(async () => {
 });
 
 test('0031 is journaled after 0030', () => {
-  const journal = JSON.parse(readFileSync(join(DIR, 'meta', '_journal.json'), 'utf8')) as { entries: { idx: number; when: number; tag: string }[] };
+  const journal = JSON.parse(readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8')) as { entries: { idx: number; when: number; tag: string }[] };
   const thirty = journal.entries.find((entry) => entry.idx === 30);
   const added = journal.entries.find((entry) => entry.idx === 31);
   expect(added).toMatchObject({ tag: TAG });

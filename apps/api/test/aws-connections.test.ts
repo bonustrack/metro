@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
 import { ApiError } from '@metro-labs/http/api-error';
 import { JwksKeys } from '@metro-labs/http/user-token';
 import { handleAwsConnectionsRequest, resetConnectionsState, type AwsConnectionsDeps } from '../src/aws-connections.ts';
@@ -11,7 +10,7 @@ import { templatesOf } from '../src/aws/templates.ts';
 import type { InstanceFacts } from '../src/aws/teardown.ts';
 import type { ConfigResult } from '../src/launch-config.ts';
 import type { DeletionRow } from '../src/db/servers.ts';
-import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { auth, request, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { memoryAws, type MemoryAws } from './aws-store-fake.ts';
 import { OPEN_GATE } from './machine-open.ts';
 
@@ -107,14 +106,7 @@ let base = '';
 beforeAll(async () => {
   awsDeps.keys = await testKeys();
   linkDeps.keys = awsDeps.keys;
-  server = createServer((req, res) => {
-    if (handleServerLinkRequest(req, res, linkDeps) || handleAwsConnectionsRequest(req, res, awsDeps)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleServerLinkRequest(req, res, linkDeps) || handleAwsConnectionsRequest(req, res, awsDeps)));
 });
 
 afterAll(() => {
@@ -138,11 +130,7 @@ beforeEach(() => {
 });
 
 async function call(method: string, path: string, who = TEST_OWNER, role: 'admin' | 'member' = 'admin', body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
-  const res = await fetch(`${base}${path}`, {
-    method,
-    headers: { authorization: await auth(who, role), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+  const res = await request(`${base}${path}`, method, await auth(who, role), body);
   return { status: res.status, json: (await res.json()) as Record<string, unknown> };
 }
 

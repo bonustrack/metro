@@ -1,13 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
 import { setAgentMap } from '../src/agents/map.ts';
-import { asLine } from '@metro-labs/core/lines';
-import { publishEvent, type MetroEvent } from '@metro-labs/core/events';
-import { initSession, openGet } from './mcp-probe.ts';
+import { publishEvent } from '@metro-labs/core/events';
+import { initSession, mcpHeaders, msgOn, openGet } from './mcp-probe.ts';
+import { serve, type Served } from './serve.ts';
 import { settle, waitFor } from './wait.ts';
 
 const TOKEN = 'mk_live_events';
@@ -17,34 +15,19 @@ const LINE = `metro://whatsapp/${ACCOUNT}/111@lid`;
 const QUIET_MS = 400;
 
 let mcp: Awaited<ReturnType<typeof createMetroMcp>> | undefined;
-let server: Server | undefined;
+let server: Served | undefined;
 let base = '';
 
 const url = (): string => `${base}/mcp?token=${TOKEN}`;
 
 const say = (text: string): void => {
-  publishEvent({
-    id: `id-${randomUUID()}`,
-    ts: new Date().toISOString(),
-    station: 'whatsapp',
-    line: asLine(LINE),
-    from: asLine(`${LINE}/sender`),
-    to: asLine(LINE),
-    text,
-    messageId: `m-${randomUUID()}`,
-    event: { type: 'msg' },
-  } as unknown as MetroEvent);
+  publishEvent(msgOn(LINE, text));
 };
 
 const rpc = async (sessionId: string, method: string, params?: Record<string, unknown>): Promise<{ status: number; body: string }> => {
   const res = await fetch(url(), {
     method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      accept: 'application/json, text/event-stream',
-      'mcp-protocol-version': '2025-06-18',
-      'mcp-session-id': sessionId,
-    },
+    headers: mcpHeaders(sessionId),
     body: JSON.stringify({ jsonrpc: '2.0', id: 2, method, ...(params === undefined ? {} : { params }) }),
   });
   return { status: res.status, body: await res.text() };
@@ -56,17 +39,16 @@ beforeAll(async () => {
   const handler = await createMetroMcp({ liveEvents: false });
   mcp = handler;
   handler.startInbound();
-  server = createServer((req, res) => {
+  server = await serve((req, res) => {
     handler.httpHandler(req, res).catch(() => undefined);
   });
-  await new Promise<void>((r) => server?.listen(0, '127.0.0.1', () => r()));
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  base = server.base;
 });
 
 afterAll(async () => {
   setKeyMap([]);
   setAgentMap({}, {});
-  if (server) await new Promise<void>((r) => server?.close(() => r()));
+  await server?.close();
 });
 
 describe('live messages switched off for the agent', () => {

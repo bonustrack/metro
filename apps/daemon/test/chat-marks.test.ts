@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { randomInt } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CHAT_MCP_HEADER } from '@metro-labs/core/chat';
@@ -10,6 +8,8 @@ import { setKeyMap } from '../src/agents/keys.ts';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { askedByChat, chatCallAnswered, forgetChatMarks, markChatCalls, serverPreview, sessionCallAnswered, setChatMarksFile } from '../src/mcp-server/chat-marks.ts';
 import { chatCallAskers, forgetChatCalls, noteChatCall, toolUseOf } from '../src/mcp-server/chat-askers.ts';
+import { mcpHeaders } from './mcp-probe.ts';
+import { serve, type Served } from './serve.ts';
 
 const TOKEN = 'mk_chat_marks';
 const CALL = { tool: 'gmail.send', arguments: { to: 'a@b.c', subject: 'Hi', body: 'x'.repeat(2_000) } };
@@ -17,7 +17,7 @@ const ASKED = { id: 'abcde', connector: 'gmail', tool: 'send', preview: previewO
 const ALICE = 'user_01ALICE';
 const BOB = 'user_01BOB';
 
-let server: Server | undefined;
+let server: Served | undefined;
 let url = '';
 let dir = '';
 
@@ -25,7 +25,7 @@ const toolCall = async (headers: Record<string, string>, toolUse?: string): Prom
   const meta = toolUse === undefined ? {} : { _meta: { 'claudecode/toolUseId': toolUse } };
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18', 'mcp-session-id': crypto.randomUUID(), ...headers },
+    headers: { ...mcpHeaders(crypto.randomUUID()), ...headers },
     body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'tool_call', arguments: { calls: [CALL] }, ...meta } }),
   });
   await res.text();
@@ -34,18 +34,16 @@ const toolCall = async (headers: Record<string, string>, toolUse?: string): Prom
 beforeAll(async () => {
   setKeyMap([{ key: TOKEN, agentId: 'agent000001' }]);
   const handler = await createMetroMcp();
-  server = createServer((req, res) => {
+  server = await serve((req, res) => {
     handler.httpHandler(req, res).catch(() => undefined);
   });
-  const port = randomInt(10_000, 30_000);
-  await new Promise<void>((r) => server?.listen(port, '127.0.0.1', () => r()));
-  url = `http://127.0.0.1:${String(port)}/mcp?token=${TOKEN}`;
+  url = `${server.base}/mcp?token=${TOKEN}`;
 });
 
 afterAll(async () => {
   setKeyMap([]);
   forgetChatMarks();
-  if (server) await new Promise<void>((r) => server?.close(() => r()));
+  await server?.close();
 });
 
 beforeEach(() => {

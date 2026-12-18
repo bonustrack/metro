@@ -1,33 +1,17 @@
 import { expect, test } from 'bun:test';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { generateKeyPairSync } from 'node:crypto';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
+import type { PGlite } from '@electric-sql/pglite';
 import { agentSignatureValid, rawPublicKey, readAgentProof, signAgentRequest } from '@metro-labs/http/agent-signature';
 import { newAgentKey } from '../../daemon/src/connectors/agent-key.ts';
 import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
 import type { Database } from '../src/db/client.ts';
-import * as schema from '../src/db/schema.ts';
-import { PGLITE_START_MS } from './pglite-db.ts';
+import { emptyDb, PGLITE_START_MS } from './pglite-db.ts';
 
-const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 const OWNER = 'org_01MIGRATIONTEST';
 const AT = '2026-10-09T00:00:00.000Z';
 const FIRST = newAgentKey();
 const SECOND = newAgentKey();
 const sealingKeyOf = (): string => rawPublicKey(generateKeyPairSync('x25519').publicKey);
-
-function phaseOne(dir: string): void {
-  cpSync(DIR, dir, { recursive: true });
-  const path = join(dir, 'meta', '_journal.json');
-  const journal = JSON.parse(readFileSync(path, 'utf8')) as { entries: { idx: number }[] };
-  journal.entries = journal.entries.filter((entry) => entry.idx <= 4);
-  writeFileSync(path, JSON.stringify(journal));
-}
 
 async function seed(client: PGlite): Promise<void> {
   for (const [id, key] of [['agent000001', FIRST], ['agent000002', SECOND]] as const) {
@@ -71,19 +55,16 @@ async function oldMoveAndCascade(client: PGlite): Promise<void> {
 }
 
 test('the deployed phase-one database upgrades without replacing keys, assignments, secrets or audit history', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'metro-agent-keys-migration-'));
-  const client = new PGlite();
-  const db = drizzle(client, { schema });
+  const { client, db, migrateTo } = emptyDb();
   try {
-    phaseOne(folder);
-    await migrate(db, { migrationsFolder: folder });
+    await migrateTo(4);
     await seed(client);
     const keys = await rows(client, 'box_keys');
     const assignments = await rows(client, 'connector_agents');
     const events = await rows(client, 'connector_events');
     const connectors = await rows(client, 'connectors');
     const journal = await rows(client, 'drizzle.__drizzle_migrations');
-    await migrate(db, { migrationsFolder: DIR });
+    await migrateTo();
     const upgraded = keys.map(({ sealing_key: _sealing, ...row }) => ({ ...row, mcp_token_hash: null }));
     expect(await rows(client, 'agent_keys')).toEqual(upgraded);
     expect(await rows(client, 'connector_agents')).toEqual(assignments.map((row) => ({ ...row, events: '[]', senders: '["*"]' })));
@@ -94,7 +75,7 @@ test('the deployed phase-one database upgrades without replacing keys, assignmen
     const relations = await client.query<{ relname: string; relkind: string }>("SELECT relname, relkind FROM pg_class WHERE relname IN ('agent_keys', 'box_keys') ORDER BY relname");
     expect(relations.rows).toEqual([{ relname: 'agent_keys', relkind: 'r' }]);
     const applied = await rows(client, 'drizzle.__drizzle_migrations');
-    await migrate(db, { migrationsFolder: DIR });
+    await migrateTo();
     expect(await rows(client, 'drizzle.__drizzle_migrations')).toEqual(applied);
     expect(await rows(client, 'agent_keys')).toEqual(upgraded);
     await constraints(client);
@@ -102,6 +83,5 @@ test('the deployed phase-one database upgrades without replacing keys, assignmen
     await oldMoveAndCascade(client);
   } finally {
     await client.close();
-    rmSync(folder, { recursive: true, force: true });
   }
 }, PGLITE_START_MS);

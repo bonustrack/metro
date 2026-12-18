@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { generateKeyPairSync, randomBytes, randomInt } from 'node:crypto';
+import type { Server } from 'node:http';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { AgentAuth } from '@metro-labs/connectors/agent-auth';
 import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
@@ -12,7 +11,7 @@ import { handleAgentChatsRequest, type AgentChatsDeps } from '../src/chats/agent
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
 import { accountId } from '../src/db/account-ids.ts';
 import { dropAgentChats } from '../src/db/chats.ts';
-import { bearer, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { bearer, request, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 
@@ -39,9 +38,7 @@ const ticketKeys = { keyFor: (kid: string) => Promise.resolve(kid === 'chat-key'
 const roles: Record<string, 'admin' | 'member'> = { [ALICE]: 'member', [BOB]: 'member', [CAROL]: 'admin' };
 
 async function api(method: string, path: string, body?: unknown, who = ALICE, org = TEST_OWNER): Promise<{ status: number; body: Record<string, unknown> }> {
-  const headers: Record<string, string> = { authorization: await bearer({ sub: who, org_id: org, role: roles[who] ?? 'member' }) };
-  if (body !== undefined) headers['content-type'] = 'application/json';
-  const res = await fetch(`${base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await request(`${base}${path}`, method, await bearer({ sub: who, org_id: org, role: roles[who] ?? 'member' }), body);
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
 
@@ -63,14 +60,7 @@ beforeAll(async () => {
   const keys = await testKeys();
   const chats: ChatsApiDeps = { keys, db: () => held.db, seal: () => seal, signer: () => signer, now: () => now };
   const agents: AgentChatsDeps = { ...chats, identities: agentKeyStore(() => held.db), nonces: agentNonceStore(() => held.db, () => now), auth: new AgentAuth('', () => now) };
-  server = createServer((req, res) => {
-    if (!handleAgentChatsRequest(req, res, agents) && !handleChatsApiRequest(req, res, chats)) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  host = `127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-  base = `http://${host}`;
+  ({ server, host, base } = await serve((req, res) => handleAgentChatsRequest(req, res, agents) || handleChatsApiRequest(req, res, chats)));
   agents.auth = new AgentAuth(host, () => now);
 }, PGLITE_START_MS);
 

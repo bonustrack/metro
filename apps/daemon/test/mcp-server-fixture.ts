@@ -1,5 +1,7 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { randomInt } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Server as McpServer } from '@modelcontextprotocol/sdk/server/index.js';
 import { readBodyBytes } from '@metro-labs/http/api-http';
 import { agentKeyId, agentSignatureValid, readAgentProof } from '@metro-labs/http/agent-signature';
 import type { McpApproval, McpConnectorEvent } from '@metro-labs/http/mcp-server-protocol';
@@ -7,6 +9,8 @@ import { McpEventLink, type EventTiming, type TakeEvent } from '../src/mcp-serve
 
 import { McpServerLink, type HoldApproval, type McpTiming } from '../src/mcp-server/link.ts';
 import { readAgentKey } from '../src/connectors/agent-key.ts';
+import { registerToolHandlers } from '../src/mcp/tool-dispatch.ts';
+import { serve, type Served } from './serve.ts';
 
 export const OWNER = 'org_01MCPOWNER0000000';
 export const AGENT = 'agent000001';
@@ -83,7 +87,7 @@ async function handle(fake: FakeMcpServer, req: IncomingMessage, res: ServerResp
 }
 
 export async function fakeMcpServer(): Promise<FakeMcpServer> {
-  const servers: Server[] = [];
+  const servers: Served[] = [];
   const fake: FakeMcpServer = {
     base: '',
     seen: [],
@@ -96,23 +100,18 @@ export async function fakeMcpServer(): Promise<FakeMcpServer> {
     holdMs: 50,
     close: async () => {
       for (const server of servers) {
-        server.closeAllConnections();
-        await new Promise<void>((r) => server.close(() => r()));
+        server.server.closeAllConnections();
+        await server.close();
       }
     },
   };
-  const server = createServer((req, res) => {
+  const server = await serve((req, res) => {
     handle(fake, req, res).catch(() => {
       if (!res.headersSent) res.writeHead(500).end();
     });
   });
-  const port = randomInt(10000, 30000);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', resolve);
-  });
   servers.push(server);
-  fake.base = `http://127.0.0.1:${String(port)}`;
+  fake.base = server.base;
   return fake;
 }
 
@@ -126,6 +125,15 @@ export const FAST_EVENTS: Partial<EventTiming> = { retryMs: 20, retryMaxMs: 160,
 
 export function eventLinkTo(fake: FakeMcpServer, dir: string, take: TakeEvent, timing: Partial<EventTiming> = FAST_EVENTS, owner = OWNER): McpEventLink {
   return new McpEventLink({ url: fake.base, owner: () => owner, key: () => readAgentKey(dir), take, timing });
+}
+
+export async function toolSession(chat = false): Promise<{ client: Client; close: () => Promise<void> }> {
+  const server = new McpServer({ name: 'metro-test', version: '0' }, { capabilities: { tools: {} } });
+  registerToolHandlers(server, undefined, { chat });
+  const client = new Client({ name: chat ? 'chat' : 'runner', version: '0' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(a), client.connect(b)]);
+  return { client, close: () => client.close() };
 }
 
 export const approval = (id: string, over: Partial<McpApproval> = {}): McpApproval => ({

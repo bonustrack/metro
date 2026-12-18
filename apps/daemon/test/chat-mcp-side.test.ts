@@ -1,24 +1,23 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { randomInt, randomUUID } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { CHAT_MCP_HEADER } from '@metro-labs/core/chat';
 import { publishEvent, type MetroEvent } from '@metro-labs/core/events';
-import { asLine } from '@metro-labs/core/lines';
 import { setKeyMap } from '../src/agents/keys.ts';
 import { setAgentMap } from '../src/agents/map.ts';
 import { CHAT_MCP_INSTRUCTIONS, MCP_INSTRUCTIONS } from '../src/mcp/instructions.ts';
 import { createMetroMcp } from '../src/mcp/index.ts';
-import { initSession, openGet, RUNNER } from './mcp-probe.ts';
+import { initSession, mcpHeaders, msgOn, openGet, RUNNER } from './mcp-probe.ts';
+import { serve, type Served } from './serve.ts';
 import { settle, waitFor } from './wait.ts';
 
 const TOKEN = 'mk_chat_side';
 const ACCOUNT = 'a1-chatside';
 const LINE = `metro://whatsapp/${ACCOUNT}/111@lid`;
 
-let server: Server | undefined;
+let server: Served | undefined;
 let url = '';
 
-const HEADERS = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18' };
+const HEADERS = mcpHeaders();
 
 const chatInit = async (): Promise<string> => {
   const res = await fetch(url, {
@@ -66,26 +65,23 @@ const instructionsOf = async (headers: Record<string, string>, client = 'claude-
 
 const chatGet = (sessionId: string): Promise<Response> => fetch(url, { method: 'GET', headers: { accept: 'text/event-stream', 'mcp-session-id': sessionId, [CHAT_MCP_HEADER]: '1' } });
 
-const msg = (text: string): MetroEvent =>
-  ({ id: `id-${randomUUID()}`, ts: new Date().toISOString(), station: 'whatsapp', line: asLine(LINE), from: asLine(`${LINE}/sender`), to: asLine(LINE), text, messageId: `m-${randomUUID()}`, event: { type: 'msg' } }) as unknown as MetroEvent;
+const msg = (text: string): MetroEvent => msgOn(LINE, text);
 
 beforeAll(async () => {
   setKeyMap([{ key: TOKEN, agentId: 'agent000001' }]);
   setAgentMap({ [`whatsapp/${ACCOUNT}`]: 'agent000001' }, { ['agent000001']: 'Tony' });
   const handler = await createMetroMcp();
   handler.startInbound();
-  server = createServer((req, res) => {
+  server = await serve((req, res) => {
     handler.httpHandler(req, res).catch(() => undefined);
   });
-  const port = randomInt(10_000, 30_000);
-  await new Promise<void>((r) => server?.listen(port, '127.0.0.1', () => r()));
-  url = `http://127.0.0.1:${String(port)}/mcp?token=${TOKEN}`;
+  url = `${server.base}/mcp?token=${TOKEN}`;
 });
 
 afterAll(async () => {
   setKeyMap([]);
   setAgentMap({}, {});
-  if (server) await new Promise<void>((r) => server?.close(() => r()));
+  await server?.close();
 });
 
 describe('the MCP client of a metro.box chat', () => {

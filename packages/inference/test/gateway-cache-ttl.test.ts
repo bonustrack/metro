@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { handleGatewayRequest, resetGatewayState } from '@metro-labs/inference/gateway';
+import { resetGatewayState } from '@metro-labs/inference/gateway';
 import type { ModelSetup } from '@metro-labs/inference/model-config';
+import { askGateway, closeServers, listen, readingServer, startGateway } from './gateway-fixture.ts';
 import { connectionId, makeConnection, setupOf } from './model-fixture.ts';
 import { COMPACTION_HINTS, HELPER_HEADERS } from './compaction-fixture.ts';
 
@@ -10,42 +9,20 @@ const HOUR = { type: 'ephemeral', ttl: '1h' };
 const BETAS = { 'anthropic-beta': 'extended-cache-ttl-2025-04-11' };
 
 const seen: string[] = [];
-let upstream: Server;
-let gateway: Server;
 let cfg: ModelSetup;
 let base = '';
-let upstreamBase = '';
-
-const listen = async (server: Server): Promise<string> => {
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  return `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-};
 
 beforeAll(async () => {
-  upstream = createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (c: Buffer) => chunks.push(c));
-    req.on('end', () => {
-      seen.push(Buffer.concat(chunks).toString('utf8'));
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end('{"id":"msg_1","type":"message"}');
-    });
+  const upstream = readingServer((_req, body, res) => {
+    seen.push(body);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end('{"id":"msg_1","type":"message"}');
   });
-  upstreamBase = await listen(upstream);
-  gateway = createServer((req, res) => {
-    const deps = { setup: () => cfg, identify: (key: string) => key === 'mk_ok', anthropicBase: upstreamBase, openrouterBase: upstreamBase };
-    if (handleGatewayRequest(req, res, deps)) return;
-    res.writeHead(404).end();
-  });
-  base = await listen(gateway);
+  const upstreamBase = await listen(upstream);
+  base = await startGateway({ setup: () => cfg, identify: (key: string) => key === 'mk_ok', anthropicBase: upstreamBase, openrouterBase: upstreamBase });
 });
 
-afterAll(() => {
-  upstream.close();
-  gateway.close();
-});
+afterAll(closeServers);
 
 const routeOf = (provider: 'anthropic' | 'openrouter', model: string): ModelSetup => ({
   ...setupOf(provider, [makeConnection(provider, { apiKey: 'sk-test' })]),
@@ -72,11 +49,7 @@ const turn = (): Record<string, unknown> => ({
 });
 
 const post = async (headers: Record<string, string>): Promise<Record<string, unknown>> => {
-  const res = await fetch(`${base}/gateway/v1/messages`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-metro-key': 'mk_ok', ...BETAS, ...headers },
-    body: JSON.stringify(turn()),
-  });
+  const res = await askGateway(base, turn(), { ...BETAS, ...headers });
   expect(res.status).toBe(200);
   return JSON.parse(seen.at(-1) ?? '{}') as Record<string, unknown>;
 };

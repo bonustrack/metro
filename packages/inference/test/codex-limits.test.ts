@@ -1,10 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
-import { randomInt } from 'node:crypto';
-import { createServer, type Server, type ServerResponse } from 'node:http';
-import { handleGatewayRequest, resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
+import type { ServerResponse } from 'node:http';
+import { resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
 import { holdOf } from '@metro-labs/inference/fallback';
 import { noteUsage } from '@metro-labs/inference/usage';
 import type { Connection, ModelSetup, Route } from '@metro-labs/inference/model-config';
+import { askGateway, closeServers, listen, readingServer, startGateway } from './gateway-fixture.ts';
 import { codexAccess, makeConnection } from './model-fixture.ts';
 
 const MODEL = 'gpt-6.2-astra';
@@ -21,21 +21,10 @@ const account = (n: number): Connection =>
     codex: codexAccess({ accessToken: `at-${String(n)}`, expiresAt: NOW + 24 * 60 * MINUTE }),
   });
 
-const servers: Server[] = [];
 const answers = new Map<string, Answer>();
 const seen: string[] = [];
 let base = '';
 let cfg: ModelSetup;
-
-async function listen(server: Server): Promise<string> {
-  const port = randomInt(10_000, 30_000);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', resolve);
-  });
-  servers.push(server);
-  return `http://127.0.0.1:${String(port)}`;
-}
 
 const answered = (n: string): Answer => (res) => {
   res.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -69,26 +58,17 @@ const failedInStream: Answer = (res) => {
 };
 
 beforeAll(async () => {
-  const upstream = createServer((req, res) => {
-    req.resume();
-    req.on('end', () => {
-      const n = String(req.headers.authorization ?? '').replace('Bearer at-', '');
-      seen.push(`codex ${n}`);
-      (answers.get(n) ?? answered(n))(res);
-    });
+  const upstream = readingServer((req, _body, res) => {
+    const n = String(req.headers.authorization ?? '').replace('Bearer at-', '');
+    seen.push(`codex ${n}`);
+    (answers.get(n) ?? answered(n))(res);
   });
   const at = await listen(upstream);
   const deps: GatewayDeps = { setup: () => cfg, identify: (key) => key === 'mk_ok', codex: { base: at, refresh: () => Promise.resolve(null) } };
-  base = await listen(
-    createServer((req, res) => {
-      if (!handleGatewayRequest(req, res, deps)) res.writeHead(404).end();
-    }),
-  );
+  base = await startGateway(deps);
 });
 
-afterAll(() => {
-  for (const server of servers) server.close();
-});
+afterAll(closeServers);
 
 const three = account(3);
 const four = account(4);
@@ -117,11 +97,7 @@ afterEach(() => {
 });
 
 async function ask(): Promise<{ status: number; text: string }> {
-  const res = await fetch(`${base}/gateway/v1/messages`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-metro-key': 'mk_ok', 'x-claude-code-session-id': 'sess-mci' },
-    body: JSON.stringify({ model: MODEL, max_tokens: 8, stream: true, messages: [{ role: 'user', content: 'hi' }] }),
-  });
+  const res = await askGateway(base, { model: MODEL, max_tokens: 8, stream: true, messages: [{ role: 'user', content: 'hi' }] }, { 'x-claude-code-session-id': 'sess-mci' });
   return { status: res.status, text: await res.text() };
 }
 

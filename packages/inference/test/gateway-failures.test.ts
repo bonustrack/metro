@@ -1,10 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { randomInt } from 'node:crypto';
-import { createServer, type Server, type ServerResponse } from 'node:http';
+import type { ServerResponse } from 'node:http';
 import { log } from '@metro-labs/core/log';
 import { encodeFrame } from '@metro-labs/inference/eventstream';
-import { handleGatewayRequest, resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
+import { resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
 import type { ModelSetup, Provider } from '@metro-labs/inference/model-config';
+import { askGateway, closeServers, listen, readingServer, startGateway } from './gateway-fixture.ts';
 import { codexAccess, connectionId, makeConnection } from './model-fixture.ts';
 
 const SECRET = 'the private plan for Tuesday';
@@ -12,21 +12,10 @@ const LONG = 'x'.repeat(500);
 
 type Answer = (res: ServerResponse) => void;
 
-const servers: Server[] = [];
 let answer: Answer = (res) => res.writeHead(500).end();
 let base = '';
 let cfg: ModelSetup;
 let warn: ReturnType<typeof spyOn<typeof log, 'warn'>>;
-
-async function listen(server: Server): Promise<string> {
-  const port = randomInt(10_000, 30_000);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', resolve);
-  });
-  servers.push(server);
-  return `http://127.0.0.1:${String(port)}`;
-}
 
 const sse = (res: ServerResponse, events: Record<string, unknown>[]): void => {
   res.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -48,19 +37,15 @@ const route = (provider: Provider, model: string): ModelSetup => ({ primary: { c
 const body = (stream = true): Record<string, unknown> => ({ model: 'gpt-6.1-sol', max_tokens: 8, stream, messages: [{ role: 'user', content: SECRET }] });
 
 async function ask(stream = true): Promise<string> {
-  const res = await fetch(`${base}/gateway/v1/messages`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-metro-key': 'mk_ok' }, body: JSON.stringify(body(stream)) });
-  return res.text();
+  return (await askGateway(base, body(stream))).text();
 }
 
 const warned = (what: string): Record<string, unknown>[] =>
   warn.mock.calls.filter((call) => call[1] === what).map((call) => call[0] as Record<string, unknown>);
 
 beforeAll(async () => {
-  const upstream = createServer((req, res) => {
-    req.resume();
-    req.on('end', () => {
-      answer(res);
-    });
+  const upstream = readingServer((_req, _body, res) => {
+    answer(res);
   });
   const at = await listen(upstream);
   const deps: GatewayDeps = {
@@ -71,16 +56,10 @@ beforeAll(async () => {
     routewayBase: at,
     codex: { base: at, refresh: () => Promise.resolve(null) },
   };
-  base = await listen(
-    createServer((req, res) => {
-      if (!handleGatewayRequest(req, res, deps)) res.writeHead(404).end();
-    }),
-  );
+  base = await startGateway(deps);
 });
 
-afterAll(() => {
-  for (const server of servers) server.close();
-});
+afterAll(closeServers);
 
 beforeEach(() => {
   resetGatewayState();

@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleClaudeRequest } from '../src/claude/api.js';
 import { claudeSetupStatus, ensureClaudeSetup, placeFile, PRIVACY_ENV, KEEP_SESSIONS_DAYS, setPrivacy, type SetupDeps } from '../src/claude/setup.js';
 import { auth } from './identity-helper.ts';
+import { serveApi, type Served } from './serve.ts';
 
 const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
 const CLI = join(import.meta.dir, '..', '..', '..', 'packages', 'cli');
@@ -24,6 +23,28 @@ const placeSkill = (name: string, text: string): void => {
   writeFileSync(skill(name), text);
 };
 const settings = (): Record<string, unknown> => JSON.parse(readFileSync(join(dir, 'claude', 'settings.json'), 'utf8')) as Record<string, unknown>;
+
+function setupApi(liveEvents?: (on: boolean) => void): (method: string, body?: unknown, authorization?: string) => Promise<Response> {
+  let server: Served;
+  beforeEach(async () => {
+    server = await serveApi((req, res) =>
+      handleClaudeRequest(req, res, {
+        setup: deps(),
+        session: { tmux: join(dir, 'no-tmux-here'), home: join(dir, 'home'), agents: join(dir, 'agents') },
+        ...(liveEvents === undefined ? {} : { liveEvents }),
+      }),
+    );
+  });
+  afterEach(async () => {
+    await server.close();
+  });
+  return async (method, body, authorization) =>
+    fetch(`${server.base}/api/claude/setup`, {
+      method,
+      headers: { authorization: authorization ?? (await auth(OWNER)), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+}
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'metro-claude-setup-'));
@@ -166,33 +187,7 @@ describe('the sessions Claude Code keeps', () => {
 });
 
 describe('the setup over the API', () => {
-  let server: Server;
-  let base = '';
-
-  beforeEach(async () => {
-    server = createServer((req, res) => {
-      const ok = handleClaudeRequest(req, res, {
-        setup: deps(),
-        session: { tmux: join(dir, 'no-tmux-here'), home: join(dir, 'home'), agents: join(dir, 'agents') },
-      });
-      if (!ok) res.writeHead(404).end();
-    });
-    await new Promise<void>((done) => {
-      server.listen(0, '127.0.0.1', done);
-    });
-    base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-  });
-
-  afterEach(() => {
-    server.close();
-  });
-
-  const call = async (method: string, body?: unknown, authorization?: string): Promise<Response> =>
-    fetch(`${base}/api/claude/setup`, {
-      method,
-      headers: { authorization: authorization ?? (await auth(OWNER)), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+  const call = setupApi();
 
   test('the owner reads the status and flips privacy, which rewrites the settings at once', async () => {
     expect((await (await call('GET')).json()) as unknown).toMatchObject({ privacy: true, worker: false, metroSkills: 'mcp', privacyApplied: false });
@@ -218,27 +213,7 @@ describe('the model allowlist metro used to write into settings.json', () => {
 });
 
 describe('the permission mode of the session', () => {
-  let server: Server;
-  let base = '';
-  beforeEach(async () => {
-    server = createServer((req, res) => {
-      const ok = handleClaudeRequest(req, res, { setup: deps(), session: { tmux: join(dir, 'no-tmux-here'), home: join(dir, 'home'), agents: join(dir, 'agents') } });
-      if (!ok) res.writeHead(404).end();
-    });
-    await new Promise<void>((done) => {
-      server.listen(0, '127.0.0.1', done);
-    });
-    base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-  });
-  afterEach(() => {
-    server.close();
-  });
-  const call = async (method: string, body?: unknown, authorization?: string): Promise<Response> =>
-    fetch(`${base}/api/claude/setup`, {
-      method,
-      headers: { authorization: authorization ?? (await auth(OWNER)), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+  const call = setupApi();
 
   test('is auto until flipped, keeps the other setup state, and is refused when not a mode', async () => {
     const before = (await (await call('GET')).json()) as { permissionMode: string };
@@ -275,35 +250,13 @@ describe('the permission mode of the session', () => {
 });
 
 describe('live messages to the session', () => {
-  let server: Server;
-  let base = '';
   let told: boolean[] = [];
-  beforeEach(async () => {
+  beforeEach(() => {
     told = [];
-    server = createServer((req, res) => {
-      const ok = handleClaudeRequest(req, res, {
-        setup: deps(),
-        session: { tmux: join(dir, 'no-tmux-here'), home: join(dir, 'home'), agents: join(dir, 'agents') },
-        liveEvents: (on) => {
-          told.push(on);
-        },
-      });
-      if (!ok) res.writeHead(404).end();
-    });
-    await new Promise<void>((done) => {
-      server.listen(0, '127.0.0.1', done);
-    });
-    base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
   });
-  afterEach(() => {
-    server.close();
+  const call = setupApi((on) => {
+    told.push(on);
   });
-  const call = async (method: string, body?: unknown, authorization?: string): Promise<Response> =>
-    fetch(`${base}/api/claude/setup`, {
-      method,
-      headers: { authorization: authorization ?? (await auth(OWNER)), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
   const state = (): Record<string, unknown> => JSON.parse(readFileSync(join(dir, 'agents', 'claude-setup.json'), 'utf8')) as Record<string, unknown>;
 
   test('are on until switched off, the switch is kept with the setup and reaches the daemon at once, and a non-boolean is refused', async () => {
@@ -323,30 +276,7 @@ describe('live messages to the session', () => {
 });
 
 describe('the retired memory routine switch', () => {
-  let server: Server;
-  let base = '';
-  beforeEach(async () => {
-    server = createServer((req, res) => {
-      const ok = handleClaudeRequest(req, res, {
-        setup: deps(),
-        session: { tmux: join(dir, 'no-tmux-here'), home: join(dir, 'home'), agents: join(dir, 'agents') },
-      });
-      if (!ok) res.writeHead(404).end();
-    });
-    await new Promise<void>((done) => {
-      server.listen(0, '127.0.0.1', done);
-    });
-    base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-  });
-  afterEach(() => {
-    server.close();
-  });
-  const call = async (method: string, body?: unknown, authorization?: string): Promise<Response> =>
-    fetch(`${base}/api/claude/setup`, {
-      method,
-      headers: { authorization: authorization ?? (await auth(OWNER)), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+  const call = setupApi();
   const state = (): Record<string, unknown> => JSON.parse(readFileSync(join(dir, 'agents', 'claude-setup.json'), 'utf8')) as Record<string, unknown>;
 
   test('is gone from the setup, and an older page that still flips it is answered without a change', async () => {

@@ -1,14 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { randomBytes, randomInt } from 'node:crypto';
+import type { Server } from 'node:http';
+import { randomBytes } from 'node:crypto';
 import { approvalStore } from '@metro-labs/connectors/db/mcp-approvals';
 import { recordCall, type NewMcpCall } from '@metro-labs/connectors/db/mcp-calls';
 import { sealApprovalPreview } from '@metro-labs/connectors/memory-seal';
 import { handleRemoteAgentsRequest } from '../src/agents/remote-api.ts';
 import { connectors, memoryStores } from '../src/db/schema.ts';
 import { asUser, BOSS, DIRECT, expectedFor, PLAIN, SALES, seedPeople, shareFour, sortedIds, type People, type Shared } from './access-fixture.ts';
-import { testKeys, TEST_OWNER } from './identity-helper.ts';
+import { serve, testKeys, TEST_OWNER } from './identity-helper.ts';
 import { addAgent, addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { startApi, type Api } from './org-connectors-fixture.ts';
 
@@ -40,13 +39,7 @@ beforeAll(async () => {
   held = await testDb();
   api = await startApi(() => held.db, () => NOW, () => Promise.reject(new Error('no vendor in this test')));
   const keys = await testKeys();
-  remote = createServer((req, res) => {
-    if (!handleRemoteAgentsRequest(req, res, { keys, db: () => held.db, now: () => NOW, seal: () => seal })) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    remote.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  remoteBase = `http://127.0.0.1:${String((remote.address() as AddressInfo).port)}`;
+  ({ server: remote, base: remoteBase } = await serve((req, res) => handleRemoteAgentsRequest(req, res, { keys, db: () => held.db, now: () => NOW, seal: () => seal })));
 }, PGLITE_START_MS);
 
 beforeEach(async () => {

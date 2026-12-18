@@ -1,12 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { randomInt } from 'node:crypto';
+import type { Server } from 'node:http';
 import { eq } from 'drizzle-orm';
 import { dropPushTokens, PUSH_DEVICES_MAX, pushTokensOf } from '../src/db/push-devices.ts';
 import { handlePushDevicesRequest } from '../src/push-devices.ts';
 import { pushDevices } from '../src/db/schema.ts';
-import { bearer, testKeys, TEST_OWNER } from './identity-helper.ts';
+import { bearer, serve, testKeys, TEST_OWNER } from './identity-helper.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 
 const NOW = Date.parse('2026-11-15T09:00:00.000Z');
@@ -31,13 +29,7 @@ const register = (n: number, who = ALICE): Promise<Response> => call('POST', { t
 beforeAll(async () => {
   held = await testDb();
   const keys = await testKeys();
-  server = createServer((req, res) => {
-    if (!handlePushDevicesRequest(req, res, { keys, db: () => held.db, now: () => now })) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handlePushDevicesRequest(req, res, { keys, db: () => held.db, now: () => now })));
 }, PGLITE_START_MS);
 
 beforeEach(async () => {

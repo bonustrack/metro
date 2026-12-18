@@ -1,11 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { randomInt } from 'node:crypto';
+import type { Server } from 'node:http';
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
 import { Favicons } from '@metro-labs/connectors/favicons';
 import type { ConnectorIcon } from '@metro-labs/core/brands';
 import { handleIconRequest } from '../src/icons.ts';
+import { serve } from './identity-helper.ts';
 
 const asked: string[] = [];
 const google: FetchLike = (input) => {
@@ -25,11 +24,7 @@ let base = '';
 
 beforeAll(async () => {
   const deps = { favicons: new Favicons(google, () => Date.now()), declared: (origin: string) => Promise.resolve(DECLARED[origin] ?? []), now: () => Date.now() };
-  server = createServer((req, res) => {
-    if (!handleIconRequest(req, res, deps)) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve));
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleIconRequest(req, res, deps)));
 });
 afterAll(() => {
   server.close();

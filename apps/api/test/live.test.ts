@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { generateKeyPairSync, randomBytes, randomInt } from 'node:crypto';
+import type { Server } from 'node:http';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { approvalStore } from '@metro-labs/connectors/db/mcp-approvals';
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
@@ -11,7 +10,7 @@ import { watchApprovals } from '../src/live/approvals.ts';
 import { handleLiveRequest } from '../src/live/api.ts';
 import { LiveHub } from '../src/live/hub.ts';
 import { chatReaders } from '../src/live/readers.ts';
-import { bearer, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { bearer, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { enrolled } from './org-models-fixture.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { LiveReader, quiet, until, type Who } from './live-reader.ts';
@@ -62,13 +61,7 @@ beforeAll(async () => {
   const keys = await testKeys();
   hub = new LiveHub({ readers: chatReaders(() => held.db), perPerson: 3, total: 6, beatMs: 40, gatherMs: 10 });
   const chats: ChatsApiDeps = { keys, db: () => held.db, seal: () => seal, signer: () => signer, now: () => Date.now(), live: hub };
-  server = createServer((req, res) => {
-    if (!handleLiveRequest(req, res, { keys, hub }) && !handleChatsApiRequest(req, res, chats)) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleLiveRequest(req, res, { keys, hub }) || handleChatsApiRequest(req, res, chats)));
 }, PGLITE_START_MS);
 
 beforeEach(async () => {

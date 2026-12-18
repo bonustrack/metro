@@ -1,12 +1,5 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { generateKeyPairSync, randomBytes, randomInt, type KeyObject } from 'node:crypto';
-import { PGlite } from '@electric-sql/pglite';
+import { generateKeyPairSync, randomBytes, type KeyObject } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
 import { agentKeyId, rawPublicKey, signAgentRequest } from '@metro-labs/http/agent-signature';
 import { agentKeyStore, type AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
@@ -17,48 +10,20 @@ import * as schema from '@metro-labs/connectors/db/schema';
 import { handleRequest, mcpDeps } from '../src/app.ts';
 import type { McpDeps } from '../src/deps.ts';
 import { tokenHashOf } from '@metro-labs/connectors/db/agent-tokens';
+import { listen, newToken, OWNER } from './db-fixture.ts';
 
-export const PGLITE_START_MS = 60_000;
-export const OWNER = 'org_01TESTOWNER000000';
+export { listen, newToken, OWNER, PGLITE_START_MS, testDb, type TestDb } from './db-fixture.ts';
 export const STRANGER = 'org_01TESTSTRANGER00';
 export const HOST = 'mcp.metro.box';
 export const APP_URL = 'https://metro.box';
 export const MASTER = randomBytes(32);
 export const VENDOR_ORIGIN = 'https://vendor.example.com';
 
-const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'api', 'drizzle');
-const TABLES = ['organizations', 'push_outbox', 'oauth_grants', 'model_calls', 'model_windows', 'mcp_calls', 'skill_uses', 'mcp_approvals', 'agent_nonces', 'agent_tokens', 'agent_keys', 'connector_agents', 'connectors', 'agents'];
-
-export interface TestDb {
-  db: Database;
-  client: PGlite;
-  reset: () => Promise<void>;
-  close: () => Promise<void>;
-}
-
-export async function testDb(): Promise<TestDb> {
-  const client = new PGlite();
-  const db = drizzle(client, { schema });
-  await migrate(db, { migrationsFolder: MIGRATIONS });
-  return {
-    db,
-    client,
-    reset: async () => {
-      await client.exec(`TRUNCATE ${TABLES.map((table) => `"${table}"`).join(', ')} CASCADE`);
-    },
-    close: async () => {
-      await client.close();
-    },
-  };
-}
-
 export interface TestAgent {
   signing: KeyObject;
   row: AgentKeyRow;
   token: string;
 }
-
-export const newToken = (): string => `mcp_${randomBytes(32).toString('base64url')}`;
 
 export async function enrollAgent(db: Database, agent: string, owner = OWNER): Promise<TestAgent> {
   const signing = generateKeyPairSync('ed25519');
@@ -88,32 +53,6 @@ export const headerSecret = (path = '/mcp', value = 'Bearer VENDOR_KEY'): Connec
 export function signed(agent: TestAgent, path: string, input: unknown, now = Date.now()): { body: string; headers: Record<string, string> } {
   const body = JSON.stringify(input);
   return { body, headers: { 'content-type': 'application/json', authorization: signAgentRequest({ method: 'POST', host: HOST, path, body: Buffer.from(body) }, agent.signing, agent.row.keyId, now) } };
-}
-
-type Handler = (req: IncomingMessage, res: ServerResponse) => void;
-
-const PORT_TRIES = 5;
-
-const portTaken = (err: unknown): boolean => err instanceof Error && 'code' in err && err.code === 'EADDRINUSE';
-
-async function bound(handler: Handler, tries = PORT_TRIES): Promise<Server> {
-  const server = createServer(handler);
-  try {
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-    });
-    return server;
-  } catch (err) {
-    if (tries <= 1 || !portTaken(err)) throw err;
-    return bound(handler, tries - 1);
-  }
-}
-
-export async function listen(handler: Handler): Promise<{ server: Server; base: string; close: () => Promise<void> }> {
-  const server = await bound(handler);
-  const base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-  return { server, base, close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }) };
 }
 
 export function rewrite(base: string): FetchLike {

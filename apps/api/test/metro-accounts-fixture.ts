@@ -1,6 +1,4 @@
 import { createHash, generateKeyPairSync } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { handleModeRequest } from '@metro-labs/http/mode-api';
 import { handleAdminApiRequest, type AdminApiDeps } from '../src/admin.ts';
 import { metroDirectory } from '../src/auth/directory.ts';
@@ -14,6 +12,7 @@ import { organizationDeletionStore } from '../src/db/organization-deletion.ts';
 import { memberships, organizations, users } from '../src/db/schema.ts';
 import { userStore } from '../src/db/users.ts';
 import { fakeAccount, fakeDeletionAws } from './deletion-fake.ts';
+import { serve } from './identity-helper.ts';
 import { fakeProviders, googleClaims, microsoftClaims, type FakeProviders } from './oauth-fake.ts';
 import { testDb, type TestDb } from './pglite-db.ts';
 
@@ -100,15 +99,9 @@ export async function harness(): Promise<Harness> {
 
     organizationDeletion: organizationDeletionStore(db),
   };
-  const server: Server = createServer((req, res) => {
-    if (handleModeRequest(req, res, () => ({ mode: 'hosted', owner: null, version: 'test', ...signInChoices(fake.providers) }))) return;
-    if (handleAuthApiRequest(req, res, deps) || handleMembersApiRequest(req, res, deps) || handleAdminApiRequest(req, res, deps)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  const { server, base: listening } = await serve((req, res) =>
+    handleModeRequest(req, res, () => ({ mode: 'hosted', owner: null, version: 'test', ...signInChoices(fake.providers) })) || handleAuthApiRequest(req, res, deps) || handleMembersApiRequest(req, res, deps) || handleAdminApiRequest(req, res, deps));
+  base = listening;
   const json: Harness['json'] = (method, path, body, bearer, headers = {}) =>
     fetch(`${base}${path}`, {
       method,

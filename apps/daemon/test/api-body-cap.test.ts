@@ -1,17 +1,16 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { createServer, request as httpRequest } from 'node:http';
-import type { IncomingMessage, Server, ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { request as httpRequest } from 'node:http';
 import { ApiError } from '@metro-labs/http/api-error';
 import { readJsonBody } from '@metro-labs/http/api-http';
+import { serve, type Served } from './serve.ts';
 
-let server: Server;
+let server: Served;
 let port = 0;
 
 const isApiError = (e: unknown): e is ApiError => e instanceof ApiError;
 
 beforeAll(async () => {
-  server = createServer((req: IncomingMessage, res: ServerResponse) => {
+  server = await serve((req, res) => {
     if (req.method === 'GET') {
       res.writeHead(200).end('{"probe":true}');
       return;
@@ -24,18 +23,11 @@ beforeAll(async () => {
         res.writeHead(isApiError(err) ? err.status : 500).end('{}');
       });
   });
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  port = (server.address() as AddressInfo).port;
+  port = Number(new URL(server.base).port);
 });
 
 afterAll(async () => {
-  await new Promise<void>((r) => {
-    server.close(() => {
-      r();
-    });
-  });
+  await server.close();
 });
 
 interface Sent {

@@ -1,6 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
 import { OwnerTickets } from '../src/agents/tickets.ts';
 import { handleConnectorsApiRequest, type ConnectorsApiDeps } from '../src/connectors/api.ts';
@@ -10,7 +9,7 @@ import { orgConnectorStore } from '@metro-labs/connectors/db/connectors';
 import { saveToolListing } from '@metro-labs/connectors/db/connector-tools';
 import { mcpCallStore } from '@metro-labs/connectors/db/mcp-calls';
 import { users } from '../src/db/schema.ts';
-import { testKeys } from './identity-helper.ts';
+import { listen, serve, testKeys } from './identity-helper.ts';
 import type { TestDb } from './pglite-db.ts';
 
 export const GOOD_KEY = 'Bearer good-vendor-key-fixture';
@@ -50,14 +49,6 @@ export interface Api {
   setKey: (key: Buffer | null) => void;
   close: () => Promise<void>;
 }
-
-const listen = async (server: Server): Promise<string> => {
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  return `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-};
 
 const closing = (server: Server): Promise<void> =>
   new Promise<void>((resolve) => {
@@ -151,7 +142,7 @@ export async function startVendor(): Promise<Vendor> {
       json(res, 500, { error: 'vendor fixture failed' });
     });
   });
-  local = await listen(server);
+  local = `http://${await listen(server)}`;
   vendor.close = () => closing(server);
   return vendor;
 }
@@ -173,10 +164,7 @@ export async function startApi(db: () => TestDb['db'], now: () => number, send: 
     handoffs: new OwnerTickets<Handoff>((handoff) => handoff.connector, { what: 'connector sign-ins', ttlMs: 5 * 60_000 }),
     now,
   };
-  const server = createServer((req, res) => {
-    if (!handleConnectorsApiRequest(req, res, deps)) res.writeHead(404).end();
-  });
-  const base = await listen(server);
+  const { server, base } = await serve((req, res) => handleConnectorsApiRequest(req, res, deps));
   return {
     base,
     deps,

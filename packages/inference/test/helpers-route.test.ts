@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { randomInt } from 'node:crypto';
-import { createServer, type Server, type ServerResponse } from 'node:http';
+import type { ServerResponse } from 'node:http';
 import { encodeFrame } from '@metro-labs/inference/eventstream';
 import type { AttemptCall } from '@metro-labs/inference/attempts';
-import { handleGatewayRequest, resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
+import { resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
 import { holdOf } from '@metro-labs/inference/fallback';
 import { runnerModel, type Chain, type ModelSetup, type Provider } from '@metro-labs/inference/model-config';
+import { askGateway, closeServers, listen, readingServer, startGateway } from './gateway-fixture.ts';
 import { codexAccess, connectionId, makeConnection } from './model-fixture.ts';
 import { COMPACTION_HINTS, HELPER_HEADERS, helperCompaction, helperTurn, mainCompaction } from './compaction-fixture.ts';
 
@@ -16,7 +16,6 @@ interface Seen {
 }
 
 interface Upstream {
-  server: Server;
   base: string;
   seen: Seen[];
   bodies: string[];
@@ -63,36 +62,21 @@ function answer(url: string, seen: Seen, res: ServerResponse): void {
   res.end();
 }
 
-async function listen(server: Server): Promise<string> {
-  const port = randomInt(10_000, 30_000);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', resolve);
-  });
-  return `http://127.0.0.1:${String(port)}`;
-}
-
 async function upstream(): Promise<Upstream> {
-  const held: Upstream = { server: createServer(), base: '', seen: [], bodies: [] };
-  held.server = createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => {
-      const text = Buffer.concat(chunks).toString('utf8');
+  const held: Upstream = { base: '', seen: [], bodies: [] };
+  held.base = await listen(
+    readingServer((req, text, res) => {
       const seen = seenOf(req.url ?? '', text);
       held.seen.push(seen);
       held.bodies.push(text);
       answer(req.url ?? '', seen, res);
-    });
-  });
-  held.base = await listen(held.server);
+    }),
+  );
   return held;
 }
 
 const PROVIDERS: Provider[] = ['anthropic', 'bedrock', 'openrouter', 'codex', 'routeway'];
 const upstreams = new Map<Provider, Upstream>();
-let gateway: Server;
-let named: Server;
 let base = '';
 let namedBase = '';
 let cfg: ModelSetup;
@@ -115,8 +99,7 @@ const seenBy = (provider: Provider): Seen[] => upstreams.get(provider)?.seen ?? 
 
 const turn = (model: string, effort = 'high'): Record<string, unknown> => ({ model, max_tokens: 8, stream: true, output_config: { effort }, messages: [{ role: 'user', content: 'hi' }] });
 
-const ask = (body: Record<string, unknown>, headers: Record<string, string> = {}, at = base): Promise<Response> =>
-  fetch(`${at}/gateway/v1/messages`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-metro-key': 'mk_ok', ...headers }, body: JSON.stringify(body) });
+const ask = (body: Record<string, unknown>, headers: Record<string, string> = {}, at = base): Promise<Response> => askGateway(at, body, headers);
 
 async function served(body: Record<string, unknown>, headers: Record<string, string> = {}, at = base): Promise<void> {
   const res = await ask(body, headers, at);
@@ -144,22 +127,11 @@ beforeAll(async () => {
     codex: { base: at('codex'), refresh: () => Promise.resolve(null) },
     onCall: (call) => calls.push(call),
   };
-  gateway = createServer((req, res) => {
-    if (!handleGatewayRequest(req, res, deps)) res.writeHead(404).end();
-  });
-  base = await listen(gateway);
-  const namedDeps: GatewayDeps = { ...deps, named: true };
-  named = createServer((req, res) => {
-    if (!handleGatewayRequest(req, res, namedDeps)) res.writeHead(404).end();
-  });
-  namedBase = await listen(named);
+  base = await startGateway(deps);
+  namedBase = await startGateway({ ...deps, named: true });
 });
 
-afterAll(() => {
-  for (const held of upstreams.values()) held.server.close();
-  gateway.close();
-  named.close();
-});
+afterAll(closeServers);
 
 beforeEach(() => {
   resetGatewayState();

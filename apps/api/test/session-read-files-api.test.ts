@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { randomBytes, randomInt } from 'node:crypto';
+import type { Server } from 'node:http';
+import { randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { AgentAuth } from '@metro-labs/connectors/agent-auth';
 import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
@@ -9,7 +8,7 @@ import { agentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
 import { SESSION_CHUNK_BYTES as CHUNK, chunkCount } from '@metro-labs/core/session-paths';
 import { handleAgentSessionsRequest, sessionSavers, type AgentSessionsDeps } from '../src/sessions/agent-api.ts';
 import { READ_BYTES_MAX, READ_FILES_MAX } from '../src/sessions/files.ts';
-import { TEST_OWNER } from './identity-helper.ts';
+import { serve, TEST_OWNER } from './identity-helper.ts';
 import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 
@@ -53,14 +52,7 @@ beforeAll(async () => {
   const signed = { identities: agentKeyStore(() => held.db), nonces: agentNonceStore(() => held.db, () => START), auth: new AgentAuth('', () => START) };
   const seal = randomBytes(32);
   const sessions: AgentSessionsDeps = { db: () => held.db, seal: () => seal, now: () => START, saves: sessionSavers('*'), ...signed };
-  server = createServer((req, res) => {
-    if (!handleAgentSessionsRequest(req, res, sessions)) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  host = `127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-  base = `http://${host}`;
+  ({ server, host, base } = await serve((req, res) => handleAgentSessionsRequest(req, res, sessions)));
   sessions.auth = new AgentAuth(host, () => START);
 }, PGLITE_START_MS);
 

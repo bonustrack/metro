@@ -1,12 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { handleControlRequest, type ControlApiDeps } from '../src/server/control.ts';
 import { auth, type Who } from './identity-helper.ts';
+import { serveApi, type Served } from './serve.ts';
 
 const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
 
-let server: Server;
+let server: Served;
 let base = '';
 let stops = 0;
 let restarts = 0;
@@ -23,22 +22,12 @@ const deps: ControlApiDeps = {
 };
 
 beforeAll(async () => {
-  server = createServer((req, res) => {
-    if (handleControlRequest(req, res, deps)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  server = await serveApi((req, res) => handleControlRequest(req, res, deps));
+  base = server.base;
 });
 
 afterAll(async () => {
-  await new Promise<void>((r) => {
-    server.close(() => {
-      r();
-    });
-  });
+  await server.close();
 });
 
 beforeEach(() => {

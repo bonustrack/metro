@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { handleGatewayRequest, resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
+import type { ServerResponse } from 'node:http';
+import { resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
 import { chainOf, chainStatus, holdOf, routesToTry } from '@metro-labs/inference/fallback';
 import { mergeUsage, noteUsage } from '@metro-labs/inference/usage';
 import { lastServed } from '@metro-labs/inference/served';
 import type { ModelSetup, Route } from '@metro-labs/inference/model-config';
 import { deliveredOf } from '@metro-labs/inference/delivered';
+import { askGateway, closeServers, listen, readingServer, startGateway } from './gateway-fixture.ts';
 import { conn, connectionId, makeConnection, setupOf } from './model-fixture.ts';
 
 const NOW = Date.parse('2026-10-03T23:00:00.000Z');
@@ -159,31 +159,24 @@ describe('back to the first model once its window resets', () => {
 });
 
 interface Fake {
-  server: Server;
   base: string;
   models: string[];
   answer: (model: string, res: ServerResponse) => void;
 }
 
 async function fake(answer: Fake['answer']): Promise<Fake> {
-  const box: Fake = { server: createServer(), base: '', models: [], answer };
-  box.server.on('request', (req: IncomingMessage, res: ServerResponse) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (c: Buffer) => chunks.push(c));
-    req.on('end', () => {
+  const box: Fake = { base: '', models: [], answer };
+  box.base = await listen(
+    readingServer((req, body, res) => {
       if (req.method === 'GET') {
         res.writeHead(200, { 'content-type': 'application/json' }).end('{"data":[]}');
         return;
       }
-      const model = String((JSON.parse(Buffer.concat(chunks).toString('utf8')) as { model?: unknown }).model);
+      const model = String((JSON.parse(body) as { model?: unknown }).model);
       box.models.push(model);
       box.answer(model, res);
-    });
-  });
-  await new Promise<void>((r) => {
-    box.server.listen(0, '127.0.0.1', r);
-  });
-  box.base = `http://127.0.0.1:${String((box.server.address() as AddressInfo).port)}`;
+    }),
+  );
   return box;
 }
 
@@ -204,7 +197,6 @@ const limited = (res: ServerResponse): void => {
 
 let anthropic: Fake;
 let openrouter: Fake;
-let gateway: Server;
 let base = '';
 let cfg: ModelSetup;
 let openrouterDown = false;
@@ -220,25 +212,13 @@ beforeAll(async () => {
     else stream(res, 'openrouter');
   });
   const deps: GatewayDeps = { setup: () => cfg, identify: (key) => key === 'mk_ok', anthropicBase: anthropic.base, openrouterBase: openrouter.base };
-  gateway = createServer((req, res) => {
-    if (!handleGatewayRequest(req, res, deps)) res.writeHead(404).end();
-  });
-  await new Promise<void>((r) => {
-    gateway.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((gateway.address() as AddressInfo).port)}`;
+  base = await startGateway(deps);
 });
 
-afterAll(() => {
-  for (const s of [anthropic.server, openrouter.server, gateway]) s.close();
-});
+afterAll(closeServers);
 
 const ask = (model: string): Promise<Response> =>
-  fetch(`${base}/gateway/v1/messages`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-metro-key': 'mk_ok', authorization: 'Bearer sk-ant-oat-login' },
-    body: JSON.stringify({ model, max_tokens: 8, stream: true, messages: [{ role: 'user', content: 'hi' }] }),
-  });
+  askGateway(base, { model, max_tokens: 8, stream: true, messages: [{ role: 'user', content: 'hi' }] }, { authorization: 'Bearer sk-ant-oat-login' });
 
 describe('a real limit answer moves the request to the next model', () => {
   beforeEach(() => {

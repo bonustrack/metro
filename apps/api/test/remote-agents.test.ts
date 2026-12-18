@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { randomBytes, randomInt } from 'node:crypto';
+import type { Server } from 'node:http';
+import { randomBytes } from 'node:crypto';
 import { eq, sql, type SQL } from 'drizzle-orm';
 import { AGENT_TOKENS_MAX, findAgentToken, tokenHashOf } from '@metro-labs/connectors/db/agent-tokens';
 import { agentKeyStore, leaveOrganization } from '@metro-labs/connectors/db/agent-keys';
@@ -12,7 +11,7 @@ import { sealApprovalPreview } from '@metro-labs/connectors/memory-seal';
 import { handleRemoteAgentsRequest } from '../src/agents/remote-api.ts';
 import { agents, agentTokens, connectorAgents, connectors, mcpApprovals, memoryStores } from '../src/db/schema.ts';
 import { newEnrolledAgent } from './connector-agent-fixture.ts';
-import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { auth, request, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { shareWithEveryone } from './everyone-fixture.ts';
 
@@ -32,9 +31,7 @@ interface TokenView { id: string; label: string; createdAt: number; lastUsedAt: 
 
 async function call(path: string, init: { method?: string; body?: unknown; who?: string; role?: 'admin' | 'member' } = {}): Promise<Response> {
   if (init.role === 'member') await shareWithEveryone(held.db, init.who ?? TEST_OWNER);
-  const headers: Record<string, string> = { authorization: await auth(init.who ?? TEST_OWNER, init.role ?? 'admin') };
-  if (init.body !== undefined) headers['content-type'] = 'application/json';
-  return fetch(`${base}${path}`, { method: init.method ?? 'GET', headers, ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }) });
+  return request(`${base}${path}`, init.method ?? 'GET', await auth(init.who ?? TEST_OWNER, init.role ?? 'admin'), init.body);
 }
 
 async function created(agent = REMOTE, label = 'Claude Code'): Promise<{ token: TokenView; key: string }> {
@@ -65,13 +62,7 @@ const askers = async (): Promise<[string, unknown][]> =>
 beforeAll(async () => {
   held = await testDb();
   const keys = await testKeys();
-  server = createServer((req, res) => {
-    if (!handleRemoteAgentsRequest(req, res, { keys, db: () => held.db, now: () => now, seal: () => seal })) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleRemoteAgentsRequest(req, res, { keys, db: () => held.db, now: () => now, seal: () => seal })));
 }, PGLITE_START_MS);
 
 beforeEach(async () => {

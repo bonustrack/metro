@@ -1,12 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { createPublicKey, generateKeyPairSync, randomInt } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { createPublicKey, generateKeyPairSync } from 'node:crypto';
+import type { Server } from 'node:http';
 import { METRO_ISSUER, verifyToken } from '@metro-labs/http/user-token';
 import { handleJwksRequest, mintAccessToken, readSigningKeys, thumbprint, type AuthKeys } from '../src/auth/signing-keys.ts';
 import { handleServersApiRequest, type ServersApiDeps } from '../src/servers.ts';
 import type { ServerEntry } from '../src/server-types.ts';
-import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { serve, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { OPEN_ACCESS } from './machine-open.ts';
 
 const pem = (bits = 2048): string => generateKeyPairSync('rsa', { modulusLength: bits }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
@@ -36,15 +35,7 @@ beforeAll(async () => {
     keys: authKeys,
     access: OPEN_ACCESS,
   };
-  server = createServer((req, res) => {
-    if (handleJwksRequest(req, res, authKeys)) return;
-    if (handleServersApiRequest(req, res, deps)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleJwksRequest(req, res, authKeys) || handleServersApiRequest(req, res, deps)));
 });
 
 afterAll(() => {

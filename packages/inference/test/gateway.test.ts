@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { handleGatewayRequest, resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
+import type { ServerResponse } from 'node:http';
+import { resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
 import { lastServed } from '@metro-labs/inference/served';
 import { codexVersion } from '@metro-labs/inference/codex-version';
 import { userAgent } from '@metro-labs/inference/codex';
 import { usageSeen } from '@metro-labs/inference/usage';
 import { encodeFrame } from '@metro-labs/inference/eventstream';
 import { emptySetup, type Connection, type ModelSetup } from '@metro-labs/inference/model-config';
+import { closeServers, listen, readingServer, startGateway } from './gateway-fixture.ts';
 import { codexAccess, conn, connectionId, makeConnection, setupOf, use } from './model-fixture.ts';
 import { afterSearch, firstTurn, secretFunction, TOOL_SEARCH_BETAS } from './tool-search-fixture.ts';
 
@@ -21,27 +21,20 @@ interface Seen {
 }
 
 interface Fake {
-  server: Server;
   base: string;
   seen: Seen[];
   answer: (req: Seen, res: ServerResponse) => void;
 }
 
 async function fake(answer: (req: Seen, res: ServerResponse) => void): Promise<Fake> {
-  const box: Fake = { server: createServer(), base: '', seen: [], answer };
-  box.server = createServer((req: IncomingMessage, res: ServerResponse) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (c: Buffer) => chunks.push(c));
-    req.on('end', () => {
-      const entry = { url: req.url ?? '', headers: req.headers, body: Buffer.concat(chunks).toString('utf8') };
+  const box: Fake = { base: '', seen: [], answer };
+  box.base = await listen(
+    readingServer((req, body, res) => {
+      const entry = { url: req.url ?? '', headers: req.headers, body };
       box.seen.push(entry);
       box.answer(entry, res);
-    });
-  });
-  await new Promise<void>((r) => {
-    box.server.listen(0, '127.0.0.1', r);
-  });
-  box.base = `http://127.0.0.1:${String((box.server.address() as AddressInfo).port)}`;
+    }),
+  );
   return box;
 }
 
@@ -79,7 +72,6 @@ const codexEvents = (): string[] => [
   JSON.stringify({ type: 'response.output_item.done', item: { id: 'fc_1', type: 'function_call', call_id: 'call_1', name: 'Bash', arguments: '{"command":"ls"}' } }),
   JSON.stringify({ type: 'response.completed', response: { id: 'resp_1', usage: { input_tokens: 120, output_tokens: 9, input_tokens_details: { cached_tokens: 100 } } } }),
 ];
-let gateway: Server;
 let base = '';
 let cfg: ModelSetup;
 
@@ -145,19 +137,12 @@ beforeAll(async () => {
     res.end('{"version":"0.158.2"}');
   });
   process.env.METRO_CODEX_REGISTRY = registry.base;
-  gateway = createServer((req, res) => {
-    if (handleGatewayRequest(req, res, deps)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((r) => {
-    gateway.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((gateway.address() as AddressInfo).port)}`;
+  base = await startGateway(deps);
 });
 
 afterAll(() => {
   delete process.env.METRO_CODEX_REGISTRY;
-  for (const s of [anthropic.server, bedrock.server, openrouter.server, codexBackend.server, registry.server, gateway]) s.close();
+  closeServers();
 });
 
 beforeEach(() => {

@@ -1,24 +1,8 @@
 import { expect, test } from 'bun:test';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
-import * as schema from '../src/db/schema.ts';
-import { PGLITE_START_MS } from './pglite-db.ts';
+import type { PGlite } from '@electric-sql/pglite';
+import { emptyDb, PGLITE_START_MS } from './pglite-db.ts';
 
-const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 const ORG = 'org_01MEMORY0000000';
-
-function through(dir: string, last: number): void {
-  cpSync(DIR, dir, { recursive: true });
-  const path = join(dir, 'meta', '_journal.json');
-  const journal = JSON.parse(readFileSync(path, 'utf8')) as { entries: { idx: number }[] };
-  journal.entries = journal.entries.filter((entry) => entry.idx <= last);
-  writeFileSync(path, JSON.stringify(journal));
-}
 
 const refused = async (client: PGlite, query: string): Promise<boolean> => client.query(query).then(() => false, () => true);
 
@@ -26,19 +10,14 @@ const note = (id: string, columns: string, values: string): string =>
   `INSERT INTO memory_notes (id, owner, ${columns}, path_hash, path, revision, size, seq, updated_at, updated_kind) VALUES ('${id}', '${ORG}', ${values}, 'v1.x', 1, 3, nextval('memory_notes_seq'), 1, 'agent')`;
 
 test('0048 adds stores given to agents, store notes with one owner each, and the writing agent of a version, leaving older rows as they were', async () => {
-  const before = mkdtempSync(join(tmpdir(), 'metro-memory-47-'));
-  const after = mkdtempSync(join(tmpdir(), 'metro-memory-48-'));
-  const client = new PGlite();
-  const db = drizzle(client, { schema });
+  const { client, migrateTo } = emptyDb();
   try {
-    through(before, 47);
-    through(after, 48);
-    await migrate(db, { migrationsFolder: before });
+    await migrateTo(47);
     await client.query("INSERT INTO organizations (id, slug, created_at, updated_at) VALUES ($1, 'memory', 'now', 'now')", [ORG]);
     await client.query("INSERT INTO agents (id, owner, kind, host, added_at, slug) VALUES ('agent000001', $1, 'box', 'box.example', 'now', 'box')", [ORG]);
     await client.query(note('note0000001', 'agent', "'agent000001', 'hash-a'"));
     await client.query("INSERT INTO memory_revisions (note, revision, content, size, sha256, created_at, kind, origin) VALUES ('note0000001', 1, 'v1.x', 3, 'x', 1, 'agent', 'box')");
-    await migrate(db, { migrationsFolder: after });
+    await migrateTo(48);
 
     expect((await client.query('SELECT agent, store FROM memory_notes')).rows).toEqual([{ agent: 'agent000001', store: null }]);
     expect((await client.query('SELECT agent FROM memory_revisions')).rows).toEqual([{ agent: null }]);
@@ -63,7 +42,5 @@ test('0048 adds stores given to agents, store notes with one owner each, and the
     expect((await client.query('SELECT 1 FROM memory_notes UNION ALL SELECT 1 FROM memory_revisions')).rows).toEqual([]);
   } finally {
     await client.close();
-    rmSync(before, { recursive: true, force: true });
-    rmSync(after, { recursive: true, force: true });
   }
 }, PGLITE_START_MS);

@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { randomUUID } from 'node:crypto';
 import { ChannelRelay } from '../src/channels/relay.ts';
 import { InboundRelay } from '../src/channels/inbound.ts';
 import { publishEvent, type MetroEvent } from '@metro-labs/core/events';
-import { asLine } from '@metro-labs/core/lines';
+import { msgOn } from './mcp-probe.ts';
 import { settle } from './wait.ts';
 
 interface Capture {
@@ -31,18 +30,7 @@ function makeRelay(cap: Capture): InboundRelay {
   });
 }
 
-const msg = (text: string): MetroEvent =>
-  ({
-    id: `id-${randomUUID()}`,
-    ts: new Date().toISOString(),
-    station: 'discord-bot',
-    line: asLine('metro://discord-bot/acc/chan1'),
-    from: asLine('metro://discord-bot/acc/sender1'),
-    to: asLine('metro://discord-bot/acc/chan1'),
-    text,
-    messageId: `m-${randomUUID()}`,
-    event: { type: 'msg' },
-  }) as unknown as MetroEvent;
+const msg = (text: string): MetroEvent => msgOn('metro://discord-bot/acc/chan1', text, 'metro://discord-bot/acc/sender1');
 
 describe('channel reconnect backfill', () => {
   test('an event whose delivery fails is replayed (not lost) on reconnect', async () => {

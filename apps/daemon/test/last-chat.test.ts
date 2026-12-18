@@ -1,12 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { publishEvent, type MetroEvent } from '@metro-labs/core/events';
-import { asLine } from '@metro-labs/core/lines';
+import { publishEvent } from '@metro-labs/core/events';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { forgetLastChat, lastChat, noteLastChat, removeOldOwnerChat, setLastChatFile } from '../src/channels/last-chat.ts';
 import { viewFiles } from '../src/agent-user/view.ts';
@@ -15,7 +11,8 @@ import { setAgentMap, setAllowlistMap, setDisabledAccounts } from '../src/agents
 import { setTrainCallBackend } from '../src/stations/train-call.ts';
 import { forgetAllPrompts, pendingPrompts } from '../src/approvals/pending.ts';
 import { setApprovalAgent } from '../src/approvals/link.ts';
-import { initSession, openGet, type GetStream } from './mcp-probe.ts';
+import { initSession, mcpHeaders, msgOn, openGet, type GetStream } from './mcp-probe.ts';
+import { serve, type Served } from './serve.ts';
 import { settle, waitFor } from './wait.ts';
 
 const AGENT = 'agent000001';
@@ -126,23 +123,13 @@ describe('the old owner chat file', () => {
 describe('a permission prompt after a restart', () => {
   let sends: Record<string, unknown>[] = [];
   let handler: Awaited<ReturnType<typeof createMetroMcp>> | undefined;
-  let server: Server | undefined;
+  let server: Served | undefined;
   let url = '';
   let sessionId = '';
   let stream: GetStream | undefined;
 
   const chat = async (line: string, text: string): Promise<void> => {
-    publishEvent({
-      id: `ev-${randomUUID()}`,
-      ts: new Date().toISOString(),
-      station: 'telegram-bot',
-      line: asLine(line),
-      from: asLine(SENDER),
-      to: asLine(line),
-      text,
-      messageId: `mm-${randomUUID()}`,
-      event: { type: 'msg' },
-    } as unknown as MetroEvent);
+    publishEvent(msgOn(line, text, SENDER));
     await waitFor(() => stream?.raw().includes(text) === true);
   };
 
@@ -159,7 +146,7 @@ describe('a permission prompt after a restart', () => {
   async function ask(requestId: string): Promise<string | undefined> {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-session-id': sessionId, 'mcp-protocol-version': '2025-06-18' },
+      headers: mcpHeaders(sessionId),
       body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/claude/channel/permission_request', params: { request_id: requestId, tool_name: 'Bash', description: 'Run a command', input_preview: '{"command":"ls"}' } }),
     });
     await res.body?.cancel();
@@ -174,16 +161,15 @@ describe('a permission prompt after a restart', () => {
     setKeyMap([{ key: TOKEN, agentId: AGENT }]);
     setAgentMap({ [`telegram-bot/${TG}`]: AGENT }, { [AGENT]: 'Andy' });
     setAllowlistMap({ [`telegram-bot/${TG}`]: ['111'] });
-    server = createServer((req, res) => {
+    server = await serve((req, res) => {
       handler?.httpHandler(req, res).catch(() => undefined);
     });
-    await new Promise<void>((r) => server?.listen(0, '127.0.0.1', () => r()));
-    url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/mcp?token=${TOKEN}`;
+    url = `${server.base}/mcp?token=${TOKEN}`;
   });
 
   afterAll(async () => {
     await stream?.stop();
-    if (server) await new Promise<void>((r) => server?.close(() => r()));
+    await server?.close();
     setKeyMap([]);
     setAgentMap({}, {});
     setAllowlistMap({});

@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleClaudeRequest } from '../src/claude/api.js';
@@ -10,6 +8,7 @@ import { autostartEnabled, ensureSession, prepareRunnerStore, runnerAlive, sessi
 import { readAgentActivity } from '../src/claude/runner-activity.js';
 import { agentBusy } from '../src/claude/runner-process.js';
 import { auth } from './identity-helper.ts';
+import { serveApi, type Served } from './serve.ts';
 import { emptySetup } from '@metro-labs/inference/model-config';
 import { makeConnection, setupOf } from '../../../packages/inference/test/model-fixture.ts';
 
@@ -340,24 +339,16 @@ describe('preparing the runner store', () => {
 });
 
 describe('the session over the API', () => {
-  let server: Server;
+  let server: Served;
   let base = '';
 
   beforeEach(async () => {
-    server = createServer((req, res) => {
-      const ok = handleClaudeRequest(req, res, {
-        session: deps(),
-      });
-      if (!ok) res.writeHead(404).end();
-    });
-    await new Promise<void>((done) => {
-      server.listen(0, '127.0.0.1', done);
-    });
-    base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+    server = await serveApi((req, res) => handleClaudeRequest(req, res, { session: deps() }));
+    base = server.base;
   });
 
-  afterEach(() => {
-    server.close();
+  afterEach(async () => {
+    await server.close();
   });
 
   const call = async (method: string, body?: unknown, who = OWNER): Promise<Response> =>

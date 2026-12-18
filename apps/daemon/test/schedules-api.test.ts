@@ -1,30 +1,19 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { handleSchedulesRequest } from '../src/agent-user/schedules-api.ts';
 import { auth } from './identity-helper.ts';
+import { serveApi, type Served } from './serve.ts';
 
 const OWNER = 'org_01SCHEDULESTEST00000';
-let server: Server;
+let server: Served;
 let base = '';
 
 beforeAll(async () => {
-  server = createServer((req, res) => {
-    if (handleSchedulesRequest(req, res)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  server = await serveApi((req, res) => handleSchedulesRequest(req, res));
+  base = server.base;
 });
 
 afterAll(async () => {
-  await new Promise<void>((r) => {
-    server.close(() => {
-      r();
-    });
-  });
+  await server.close();
 });
 
 const call = async (method: string, role: 'admin' | 'member', body?: unknown): Promise<Response> =>

@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { ServerResponse } from 'node:http';
 import type { AttemptCall } from '@metro-labs/inference/attempts';
-import { handleGatewayRequest, resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
+import { resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
 import type { ModelSetup } from '@metro-labs/inference/model-config';
+import { closeServers, listen, readingServer, startGateway } from './gateway-fixture.ts';
 import { connectionId, makeConnection, setupOf } from './model-fixture.ts';
 
 const CANARY = 'canary-7f3e1b9a-never-kept';
@@ -46,54 +46,31 @@ const costed = (res: ServerResponse): void => {
   res.end('event: message_delta\ndata: {"type":"message_delta","usage":{"input_tokens":7,"output_tokens":3,"cost":0.00123}}\n\nevent: message_stop\ndata: {"type":"message_stop"}\n\n');
 };
 
-interface Upstream {
-  server: Server;
-  base: string;
-}
+const upstream = (answer: (model: string, res: ServerResponse) => void): Promise<string> =>
+  listen(
+    readingServer((_req, body, res) => {
+      answer(String((JSON.parse(body) as { model?: unknown }).model), res);
+    }),
+  );
 
-async function upstream(answer: (model: string, res: ServerResponse) => void): Promise<Upstream> {
-  const server = createServer((req: IncomingMessage, res: ServerResponse) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (c: Buffer) => chunks.push(c));
-    req.on('end', () => {
-      answer(String((JSON.parse(Buffer.concat(chunks).toString('utf8')) as { model?: unknown }).model), res);
-    });
-  });
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  return { server, base: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}` };
-}
-
-let anthropic: Upstream;
-let openrouter: Upstream;
-let gateway: Server;
 let base = '';
 let cfg: ModelSetup;
 const calls: AttemptCall[] = [];
 
 beforeAll(async () => {
-  anthropic = await upstream((model, res) => {
+  const anthropicBase = await upstream((model, res) => {
     if (model === 'claude-limited') limited(res);
     else if (model === 'claude-broken') brokenStream(res);
     else usageStream(res);
   });
-  openrouter = await upstream((_model, res) => {
+  const openrouterBase = await upstream((_model, res) => {
     costed(res);
   });
-  const deps: GatewayDeps = { setup: () => cfg, identify: (key) => key === 'mk_ok', anthropicBase: anthropic.base, openrouterBase: openrouter.base, onCall: (call) => calls.push(call) };
-  gateway = createServer((req, res) => {
-    if (!handleGatewayRequest(req, res, deps)) res.writeHead(404).end();
-  });
-  await new Promise<void>((r) => {
-    gateway.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((gateway.address() as AddressInfo).port)}`;
+  const deps: GatewayDeps = { setup: () => cfg, identify: (key) => key === 'mk_ok', anthropicBase, openrouterBase, onCall: (call) => calls.push(call) };
+  base = await startGateway(deps);
 });
 
-afterAll(() => {
-  for (const s of [anthropic.server, openrouter.server, gateway]) s.close();
-});
+afterAll(closeServers);
 
 beforeEach(() => {
   resetGatewayState();

@@ -1,11 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { randomInt } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleClaudeRequest } from '../src/claude/api.js';
 import { auth } from './identity-helper.ts';
+import { serveApi, type Served } from './serve.ts';
 
 const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
 const PROJECT = '-home-me-proj';
@@ -18,7 +17,7 @@ const RAW =
   line({ type: 'ai-title', sessionId: SESSION, aiTitle: 'Blue sidebar' });
 
 let dir = '';
-let server: Server;
+let server: Served;
 let base = '';
 
 beforeAll(async () => {
@@ -26,18 +25,12 @@ beforeAll(async () => {
   mkdirSync(join(dir, 'projects', PROJECT, SESSION), { recursive: true });
   mkdirSync(join(dir, 'projects', 'other'), { recursive: true });
   writeFileSync(join(dir, 'projects', PROJECT, `${SESSION}.jsonl`), RAW);
-  server = createServer((req, res) => {
-    if (handleClaudeRequest(req, res, { dir: () => dir })) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((done) => {
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', done);
-  });
-  base = `http://127.0.0.1:${String((server.address() as { port: number }).port)}`;
+  server = await serveApi((req, res) => handleClaudeRequest(req, res, { dir: () => dir }));
+  base = server.base;
 });
 
-afterAll(() => {
-  server.close();
+afterAll(async () => {
+  await server.close();
   rmSync(dir, { recursive: true, force: true });
 });
 

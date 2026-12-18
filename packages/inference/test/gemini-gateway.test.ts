@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { randomInt } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
-import { handleGatewayRequest, resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
+import { resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
 import type { Connection, ModelSetup } from '@metro-labs/inference/model-config';
+import { askGateway, closeServers, listen, readingServer, startGateway } from './gateway-fixture.ts';
 import { connectionId, geminiAccess, makeConnection } from './model-fixture.ts';
 
 type Body = Record<string, unknown>;
@@ -22,7 +22,6 @@ interface Reply {
 
 const seen: Seen[] = [];
 const refreshes: string[] = [];
-const servers: Server[] = [];
 let bases: string[] = [];
 let base = '';
 let answer: (request: Seen) => Reply = () => ({ status: 200, text: '' });
@@ -38,26 +37,12 @@ const ok = (end?: string): Reply => ({ status: 200, text: stream(end), type: 'te
 
 const refusal = (status: number, error: Body): Reply => ({ status, text: JSON.stringify({ error }) });
 
-async function listen(server: Server): Promise<string> {
-  const port = randomInt(10_000, 30_000);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', resolve);
-  });
-  servers.push(server);
-  return `http://127.0.0.1:${String(port)}`;
-}
-
 const codeAssist = (host: Seen['host']): Server =>
-  createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => {
-      const request: Seen = { host, url: req.url ?? '', headers: req.headers, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) as Body };
-      seen.push(request);
-      const reply = answer(request);
-      res.writeHead(reply.status, { 'content-type': reply.type ?? 'application/json' }).end(reply.text);
-    });
+  readingServer((req, text, res) => {
+    const request: Seen = { host, url: req.url ?? '', headers: req.headers, body: JSON.parse(text) as Body };
+    seen.push(request);
+    const reply = answer(request);
+    res.writeHead(reply.status, { 'content-type': reply.type ?? 'application/json' }).end(reply.text);
   });
 
 const renew = (conn: Connection): Promise<Connection | null> => {
@@ -66,25 +51,17 @@ const renew = (conn: Connection): Promise<Connection | null> => {
 };
 
 async function ask(body: Body = {}): Promise<{ status: number; text: string }> {
-  const res = await fetch(`${base}/gateway/v1/messages`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-metro-key': 'mk_ok', 'x-claude-code-session-id': 'sess-1' },
-    body: JSON.stringify({ model: 'gemini:gemini-3-pro', max_tokens: 1000, stream: true, system: 'Be brief.', messages: [{ role: 'user', content: 'Hello' }], ...body }),
-  });
+  const res = await askGateway(base, { model: 'gemini:gemini-3-pro', max_tokens: 1000, stream: true, system: 'Be brief.', messages: [{ role: 'user', content: 'Hello' }], ...body }, { 'x-claude-code-session-id': 'sess-1' });
   return { status: res.status, text: await res.text() };
 }
 
 beforeAll(async () => {
   bases = [await listen(codeAssist('daily')), await listen(codeAssist('prod'))];
   const deps: GatewayDeps = { setup: () => setup, identify: (key) => key === 'mk_ok', gemini: { base: bases, refresh: renew } };
-  base = await listen(createServer((req, res) => {
-    if (!handleGatewayRequest(req, res, deps)) res.writeHead(404).end();
-  }));
+  base = await startGateway(deps);
 });
 
-afterAll(() => {
-  for (const server of servers) server.close();
-});
+afterAll(closeServers);
 
 beforeEach(() => {
   resetGatewayState();
@@ -173,10 +150,7 @@ describe('the Gemini route', () => {
     setup.fallbacks = [{ connection: connectionId('openrouter'), model: 'google/gemini-3-pro' }];
     answer = () => refusal(429, { message: 'Resource has been exhausted' });
     const deps: GatewayDeps = { setup: () => setup, identify: () => true, gemini: { base: bases, refresh: renew }, openrouterBase: openrouter };
-    const gateway = await listen(createServer((req, res) => {
-      if (!handleGatewayRequest(req, res, deps)) res.writeHead(404).end();
-    }));
-    const res = await fetch(`${gateway}/gateway/v1/messages`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-metro-key': 'k' }, body: JSON.stringify({ model: 'gemini:gemini-3-pro', max_tokens: 10, messages: [{ role: 'user', content: 'Hi' }] }) });
+    const res = await askGateway(await startGateway(deps), { model: 'gemini:gemini-3-pro', max_tokens: 10, messages: [{ role: 'user', content: 'Hi' }] }, { 'x-metro-key': 'k' });
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('from the backup');
   });

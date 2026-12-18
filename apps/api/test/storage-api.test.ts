@@ -1,13 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
 import { ApiError } from '@metro-labs/http/api-error';
 import { JwksKeys } from '@metro-labs/http/user-token';
 import { growing, handleStorageApiRequest, resetStorageState, type StorageApiDeps } from '../src/storage.js';
 import { AwsError } from '../src/aws/ec2.js';
 import type { ConfigResult } from '../src/launch-config.js';
 import type { DeletionRow } from '../src/db/servers.js';
-import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { auth, request, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { BOX, BOX_DISK, HOST, instance, volume } from './deletion-fake.ts';
 import { fakeDisks, fakeGrowAws, modification, type FakeDisks } from './grow-fake.ts';
 import { OPEN_GATE } from './machine-open.ts';
@@ -54,14 +53,7 @@ let base = '';
 
 beforeAll(async () => {
   deps.keys = await testKeys();
-  server = createServer((req, res) => {
-    if (handleStorageApiRequest(req, res, deps)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleStorageApiRequest(req, res, deps)));
 });
 
 afterAll(() => {
@@ -78,11 +70,7 @@ beforeEach(() => {
 });
 
 const call = async (method: string, path: string, body?: unknown, role: 'admin' | 'member' = 'admin', who = TEST_OWNER): Promise<Response> =>
-  fetch(`${base}${path}`, {
-    method,
-    headers: { authorization: await auth(who, role), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+  request(`${base}${path}`, method, await auth(who, role), body);
 
 const storagePath = (id = LAUNCHED): string => `/api/servers/${id}/storage`;
 const writes = (): string[] => disks.calls.filter((c) => !c.startsWith('Describe'));

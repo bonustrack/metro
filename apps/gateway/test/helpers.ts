@@ -1,12 +1,5 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { generateKeyPairSync, randomBytes, randomInt } from 'node:crypto';
-import { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
 import { agentKeyId, rawPublicKey } from '@metro-labs/http/agent-signature';
 import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
 import { askersMayUseGateway } from '@metro-labs/connectors/db/asker-access';
@@ -21,21 +14,11 @@ import { RoutewayPrices } from '../src/prices.ts';
 import { CallLog } from '../src/recorder.ts';
 import { Setups } from '../src/setups.ts';
 import { WindowSaver } from '../src/windows.ts';
+import { listen, newToken, OWNER } from '../../mcp/test/db-fixture.ts';
 
-export const PGLITE_START_MS = 60_000;
-export const OWNER = 'org_01TESTOWNER000000';
+export { listen, OWNER, PGLITE_START_MS, testDb } from '../../mcp/test/db-fixture.ts';
 export const MASTER = randomBytes(32);
 const AT = '2026-10-26T00:00:00.000Z';
-const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'api', 'drizzle');
-
-export async function testDb(): Promise<{ db: Database; client: PGlite }> {
-  const client = new PGlite();
-  const db = drizzle(client, { schema });
-  await migrate(db, { migrationsFolder: MIGRATIONS });
-  return { db, client };
-}
-
-export const newToken = (): string => `mcp_${randomBytes(32).toString('base64url')}`;
 
 export async function addBox(db: Database, agent: string): Promise<string> {
   const signing = generateKeyPairSync('ed25519');
@@ -70,15 +53,6 @@ export interface TestApp {
   close: () => Promise<void>;
 }
 
-export async function listen(handler: (req: IncomingMessage, res: ServerResponse) => void): Promise<{ server: Server; base: string }> {
-  const server = createServer(handler);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  return { server, base: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}` };
-}
-
 export async function startApp(db: Database, upstreams: Upstreams): Promise<TestApp> {
   const deps: GatewayAppDeps = {
     callerOf: callerLookup(() => db),
@@ -90,8 +64,8 @@ export async function startApp(db: Database, upstreams: Upstreams): Promise<Test
     now: Date.now,
     upstreams,
   };
-  const { server, base } = await listen((req, res) => {
+  const { base, close } = await listen((req, res) => {
     handleRequest(req, res, deps);
   });
-  return { base, deps, close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }) };
+  return { base, deps, close };
 }

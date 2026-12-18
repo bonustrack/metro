@@ -1,11 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { createServer, type Server as HttpServer } from 'node:http';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { log } from '@metro-labs/core/log';
 import { mcpServerTools, memoryTool, skillTools } from '@metro-labs/http/mcp-server-tools';
 import { startAgentMemory, stopAgentMemory } from '../src/agent-memory/agent-memory.ts';
@@ -14,8 +10,11 @@ import { forgetChatCalls, noteChatCall } from '../src/mcp-server/chat-askers.ts'
 import { connectorTools, FORWARD_MAX, forwardedGroup, refreshConnectorTools } from '../src/mcp-server/connector-tools.ts';
 import { OLD_MEMORY_TOOL } from '../src/mcp/forward-tools.ts';
 import { declaredGroup, ungated } from '../src/mcp/tool-catalog.ts';
-import { registerToolHandlers, toolList, toolSchemaSignature } from '../src/mcp/tool-dispatch.ts';
+import { toolList, toolSchemaSignature } from '../src/mcp/tool-dispatch.ts';
 import { FakeMemoryApi, memoryBox, memoryDeps } from './agent-memory-helper.ts';
+import { keepEnv } from './env.ts';
+import { toolSession as session } from './mcp-server-fixture.ts';
+import { serveRpc } from './serve.ts';
 
 const TOKEN = `mcp_${'f'.repeat(43)}`;
 const FORWARD = { 'box.metro/forward': true };
@@ -29,32 +28,16 @@ interface Fake {
 
 let fake: Fake;
 let agents = '';
-const saved = { dir: process.env.METRO_AGENTS_DIR, url: process.env.METRO_MCP_SERVER_URL };
+const restoreEnv = keepEnv('METRO_AGENTS_DIR', 'METRO_MCP_SERVER_URL');
 
 async function fakeServer(): Promise<Fake> {
   const made: Fake = { url: '', calls: [], tools: [], close: () => Promise.resolve() };
-  const http: HttpServer = createServer((req, res) => {
-    let raw = '';
-    req.on('data', (chunk: Buffer) => { raw += chunk.toString('utf8'); });
-    req.on('end', () => {
-      const body = JSON.parse(raw) as { id: number; method: string; params: Record<string, unknown> };
-      if (body.method === 'tools/call') made.calls.push(body.params);
-      const result = body.method === 'tools/list' ? { tools: made.tools } : { content: [{ type: 'text', text: "Here's the content of /memories/MEMORY.md (revision 3) with line numbers:" }] };
-      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: body.id, result }));
-    });
+  const http = await serveRpc((body) => {
+    if (body.method === 'tools/call') made.calls.push(body.params);
+    return { result: body.method === 'tools/list' ? { tools: made.tools } : { content: [{ type: 'text', text: "Here's the content of /memories/MEMORY.md (revision 3) with line numbers:" }] } };
   });
-  for (;;) {
-    const port = 10_000 + Math.floor(Math.random() * 20_000);
-    const bound = await new Promise<boolean>((resolve) => {
-      http.once('error', () => resolve(false));
-      http.listen(port, '127.0.0.1', () => resolve(true));
-    });
-    if (bound) {
-      made.url = `http://127.0.0.1:${String(port)}`;
-      break;
-    }
-  }
-  made.close = () => new Promise((resolve) => { http.close(() => resolve()); });
+  made.url = http.base;
+  made.close = http.close;
   return made;
 }
 
@@ -63,15 +46,6 @@ const listConnectors = { name: 'list_connectors', description: 'Lists connectors
 const served = (...extra: unknown[]): unknown[] => [...mcpServerTools([{ key: 'notion', name: 'Notion' }]), listConnectors, ...extra];
 const deps = (): { url: string; token: string } => ({ url: fake.url, token: TOKEN });
 const names = (): string[] => connectorTools().map((tool) => tool.name);
-
-async function session(chat: boolean): Promise<{ client: Client; close: () => Promise<void> }> {
-  const server = new Server({ name: 'metro-test', version: '0' }, { capabilities: { tools: {} } });
-  registerToolHandlers(server, undefined, { chat });
-  const client = new Client({ name: chat ? 'chat' : 'runner', version: '0' });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await Promise.all([server.connect(a), client.connect(b)]);
-  return { client, close: () => client.close() };
-}
 
 beforeAll(async () => {
   fake = await fakeServer();
@@ -96,10 +70,7 @@ afterAll(async () => {
   await refreshConnectorTools(deps());
   await fake.close();
   rmSync(agents, { recursive: true, force: true });
-  if (saved.dir === undefined) delete process.env.METRO_AGENTS_DIR;
-  else process.env.METRO_AGENTS_DIR = saved.dir;
-  if (saved.url === undefined) delete process.env.METRO_MCP_SERVER_URL;
-  else process.env.METRO_MCP_SERVER_URL = saved.url;
+  restoreEnv();
 });
 
 describe('tools mcp.metro.box marks for the box to forward', () => {

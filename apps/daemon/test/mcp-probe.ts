@@ -1,4 +1,29 @@
+import { randomUUID } from 'node:crypto';
+import type { MetroEvent } from '@metro-labs/core/events';
+import { asLine, Line } from '@metro-labs/core/lines';
+
 export const RUNNER = 'metro-sdk-runner';
+
+export const msgOn = (line: string, text: string, from = `${line}/sender`, extra: Record<string, unknown> = {}): MetroEvent =>
+  ({
+    id: `id-${randomUUID()}`,
+    ts: new Date().toISOString(),
+    station: Line.station(line) ?? '',
+    line: asLine(line),
+    from: asLine(from),
+    to: asLine(line),
+    text,
+    messageId: `m-${randomUUID()}`,
+    event: { type: 'msg' },
+    ...extra,
+  }) as unknown as MetroEvent;
+
+export const mcpHeaders = (sessionId?: string): Record<string, string> => ({
+  'content-type': 'application/json',
+  accept: 'application/json, text/event-stream',
+  'mcp-protocol-version': '2025-06-18',
+  ...(sessionId === undefined ? {} : { 'mcp-session-id': sessionId }),
+});
 
 export const postInitialize = (url: string, client = 'probe'): Promise<Response> =>
   fetch(url, {

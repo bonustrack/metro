@@ -1,17 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { setupOf } from '@metro-labs/inference/delivered';
 import { handleModelRequest, type ModelApiDeps } from '../src/gateway/model-api.ts';
 import type { OrgModels } from '../src/gateway/org-models.ts';
 import { auth } from './identity-helper.ts';
 import { deliveredRow, delivery, enrolledKey, fakeApi, keyCredential, orgModelsFor, type FakeApi } from './org-models-fixture.ts';
+import { serveApi, type Served } from './serve.ts';
 
 const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
 const CLAUDE_TOKEN = `sk-ant-oat01-${'f'.repeat(80)}`;
 const key = enrolledKey();
 
-let server: Server;
+let server: Served;
 let api: FakeApi;
 let models: OrgModels;
 let base = '';
@@ -19,18 +18,13 @@ let deps: ModelApiDeps = {};
 
 beforeAll(async () => {
   api = await fakeApi(key);
-  server = createServer((req, res) => {
-    if (!handleModelRequest(req, res, deps)) res.writeHead(404).end();
-  });
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  server = await serveApi((req, res) => handleModelRequest(req, res, deps));
+  base = server.base;
 });
 
 afterAll(async () => {
   await api.close();
-  server.close();
+  await server.close();
 });
 
 beforeEach(() => {

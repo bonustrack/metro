@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
 import { log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { JwksKeys } from '@metro-labs/http/user-token';
@@ -8,7 +7,7 @@ import { handleDeletionApiRequest, resetDeletionState, type DeletionApiDeps } fr
 import { AwsError } from '../src/aws/ec2.js';
 import type { ConfigResult } from '../src/launch-config.js';
 import type { DeletionRow } from '../src/db/servers.js';
-import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { auth, request, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { BOX, BOX_DISK, HOST, OTHER, fakeAccount, fakeDeletionAws, instance, otherServer, type FakeAccount } from './deletion-fake.ts';
 import { CHANGED_SINCE_DIALOG, ENTRY_ONLY, LONG_AGO, STILL_REFUSED, confirmOf } from './deletion-cases.ts';
 import { OPEN_GATE } from './machine-open.ts';
@@ -56,14 +55,7 @@ let base = '';
 
 beforeAll(async () => {
   deps.keys = await testKeys();
-  server = createServer((req, res) => {
-    if (handleDeletionApiRequest(req, res, deps)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleDeletionApiRequest(req, res, deps)));
 });
 
 afterAll(() => {
@@ -82,11 +74,7 @@ beforeEach(() => {
 });
 
 const call = async (method: string, path: string, body?: unknown, role: 'admin' | 'member' = 'admin', who = TEST_OWNER): Promise<Response> =>
-  fetch(`${base}${path}`, {
-    method,
-    headers: { authorization: await auth(who, role), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+  request(`${base}${path}`, method, await auth(who, role), body);
 
 const pathOf = (id = LAUNCHED): string => `/api/servers/${id}/deletion`;
 const CONFIRM = { name: 'throwaway-47', instanceId: BOX, state: 'running', volumeIds: [BOX_DISK] };

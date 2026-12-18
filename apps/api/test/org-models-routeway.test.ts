@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { eq } from 'drizzle-orm';
 import { openSecret } from '@metro-labs/connectors/secrets';
 import { modelConnections } from '../src/db/schema.ts';
-import { auth, TEST_OWNER } from './identity-helper.ts';
+import { auth, request, TEST_OWNER } from './identity-helper.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { json, provider, startApi, type Api, type Provider, type Reply } from './org-models-fixture.ts';
 import { sharedMember } from './everyone-fixture.ts';
@@ -27,11 +27,7 @@ interface View {
 
 const call = async (method: string, path: string, body?: unknown, authorization?: string): Promise<Response> => {
   now += 1;
-  return fetch(`${api.base}${path}`, {
-    method,
-    headers: { authorization: authorization ?? (await auth(TEST_OWNER)), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  return request(`${api.base}${path}`, method, authorization ?? (await auth(TEST_OWNER)), body);
 };
 
 const add = (body: Record<string, unknown> = {}): Promise<Response> => call('POST', '/api/models', { provider: 'routeway', apiKey: KEY, ...body });

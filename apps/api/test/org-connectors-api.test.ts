@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { eq } from 'drizzle-orm';
 import { openSecret } from '@metro-labs/connectors/secrets';
 import { connectorAgents, connectors } from '../src/db/schema.ts';
-import { auth, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { auth, request, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { addUser, GOOD_KEY, startApi, startVendor, type Api, type Vendor } from './org-connectors-fixture.ts';
 
@@ -18,11 +18,7 @@ let now = Date.parse('2026-10-11T05:00:00.000Z');
 
 const call = async (method: string, path: string, body?: unknown, authorization?: string): Promise<Response> => {
   now += 1;
-  return fetch(`${api.base}${path}`, {
-    method,
-    headers: { authorization: authorization ?? (await auth(TEST_OWNER)), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  return request(`${api.base}${path}`, method, authorization ?? (await auth(TEST_OWNER)), body);
 };
 
 const data = async <T>(res: Response): Promise<T> => (await res.json()) as T;

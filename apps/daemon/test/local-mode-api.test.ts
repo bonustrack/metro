@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { keepEnv } from './env.ts';
 import { auth, TEST_OWNER, type Who } from './identity-helper.ts';
+import { serveApi, type Served } from './serve.ts';
 import { handleModeRequest } from '@metro-labs/http/mode-api';
 import { handleSessionApis, type SessionApis } from '../src/routes/session-apis.js';
 import { setLocalOwner, ensureLocalAgent } from '../src/agents/file-admin.ts';
@@ -12,12 +12,9 @@ import { localSessionApis } from '../src/routes/local-mode.js';
 import { agentIdForKey, setKeyMap } from '../src/agents/keys.js';
 
 const OWNER = TEST_OWNER;
-const saved = {
-  dir: process.env.METRO_AGENTS_DIR,
-  port: process.env.METRO_WEBHOOK_PORT,
-};
+const restoreEnv = keepEnv('METRO_AGENTS_DIR', 'METRO_WEBHOOK_PORT');
 let dir = '';
-let server: Server;
+let server: Served;
 let base = '';
 const synced: string[] = [];
 
@@ -38,24 +35,14 @@ beforeAll(async () => {
     prepareAccount: (input) =>
       Promise.resolve({ config: { token: String(input.token) }, identity: { handle: '@bot' } }),
   });
-  server = createServer((req, res) => {
-    if (apis.mode && handleModeRequest(req, res, apis.mode)) return;
-    if (handleSessionApis(req, res, apis)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((done) => {
-    server.listen(0, '127.0.0.1', done);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  server = await serveApi((req, res) => (apis.mode !== undefined && handleModeRequest(req, res, apis.mode)) || handleSessionApis(req, res, apis));
+  base = server.base;
 });
 
-afterAll(() => {
-  server.close();
+afterAll(async () => {
+  await server.close();
   rmSync(dir, { recursive: true, force: true });
-  if (saved.dir === undefined) delete process.env.METRO_AGENTS_DIR;
-  else process.env.METRO_AGENTS_DIR = saved.dir;
-  if (saved.port === undefined) delete process.env.METRO_WEBHOOK_PORT;
-  else process.env.METRO_WEBHOOK_PORT = saved.port;
+  restoreEnv();
 });
 
 const J = { 'content-type': 'application/json' };

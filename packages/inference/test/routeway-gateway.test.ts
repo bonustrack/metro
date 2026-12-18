@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { randomInt } from 'node:crypto';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { handleGatewayRequest, resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
 import { BINDING_BETA } from '@metro-labs/inference/effort';
 import { resolveRoute, runnerModel, type ModelSetup } from '@metro-labs/inference/model-config';
+import { closeServers, listen, readingServer, startGateway } from './gateway-fixture.ts';
 import { connectionId, makeConnection, setupOf } from './model-fixture.ts';
 import { firstTurn, TOOL_SEARCH_BETAS } from './tool-search-fixture.ts';
 
@@ -17,7 +17,6 @@ interface Seen {
 }
 
 interface Upstream {
-  server: Server;
   base: string;
   seen: Seen[];
 }
@@ -52,32 +51,19 @@ function routewayAnswer(seen: Seen, res: ServerResponse): void {
 }
 
 async function upstream(answer: (seen: Seen, res: ServerResponse) => void): Promise<Upstream> {
-  const held: Upstream = { server: createServer(), base: '', seen: [] };
-  held.server = createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => {
-      const seen = { url: req.url ?? '', headers: req.headers, body: Buffer.concat(chunks).toString('utf8') };
+  const held: Upstream = { base: '', seen: [] };
+  held.base = await listen(
+    readingServer((req, body, res) => {
+      const seen = { url: req.url ?? '', headers: req.headers, body };
       held.seen.push(seen);
       answer(seen, res);
-    });
-  });
-  held.base = await listen(held.server);
+    }),
+  );
   return held;
-}
-
-async function listen(server: Server): Promise<string> {
-  const port = randomInt(10_000, 30_000);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', resolve);
-  });
-  return `http://127.0.0.1:${String(port)}`;
 }
 
 let routeway: Upstream;
 let anthropic: Upstream;
-let gateway: Server;
 let base = '';
 let cfg: ModelSetup;
 const deps: GatewayDeps = { setup: () => cfg, identify: (key) => key === 'mk_ok' };
@@ -89,15 +75,10 @@ beforeAll(async () => {
   });
   deps.routewayBase = routeway.base;
   deps.anthropicBase = anthropic.base;
-  gateway = createServer((req, res) => {
-    if (!handleGatewayRequest(req, res, deps)) res.writeHead(404).end();
-  });
-  base = await listen(gateway);
+  base = await startGateway(deps);
 });
 
-afterAll(() => {
-  for (const server of [routeway.server, anthropic.server, gateway]) server.close();
-});
+afterAll(closeServers);
 
 beforeEach(() => {
   resetGatewayState();

@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { createHash, generateKeyPairSync, randomBytes, randomInt } from 'node:crypto';
+import type { Server } from 'node:http';
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { AgentAuth } from '@metro-labs/connectors/agent-auth';
 import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
@@ -13,7 +12,7 @@ import { accountId } from '../src/db/account-ids.ts';
 import { carryAgentSessions } from '../src/db/agent-sessions.ts';
 import { handleAgentSessionsRequest, sessionSavers, type AgentSessionsDeps } from '../src/sessions/agent-api.ts';
 import { SESSION_CHUNK_BYTES as CHUNK_BYTES } from '@metro-labs/core/session-paths';
-import { bearer, testKeys, TEST_OWNER } from './identity-helper.ts';
+import { bearer, serve, testKeys, TEST_OWNER } from './identity-helper.ts';
 import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 
@@ -79,14 +78,7 @@ beforeAll(async () => {
   const signed = { identities: agentKeyStore(() => held.db), nonces: agentNonceStore(() => held.db, () => now), auth: new AgentAuth('', () => now) };
   const agentChats: AgentChatsDeps = { ...chats, ...signed };
   const sessions: AgentSessionsDeps = { db: () => held.db, seal, now: () => now, saves: (agent) => savers(agent), ...signed };
-  server = createServer((req, res) => {
-    if (!handleAgentSessionsRequest(req, res, sessions) && !handleAgentChatsRequest(req, res, agentChats) && !handleChatsApiRequest(req, res, chats)) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  host = `127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-  base = `http://${host}`;
+  ({ server, host, base } = await serve((req, res) => handleAgentSessionsRequest(req, res, sessions) || handleAgentChatsRequest(req, res, agentChats) || handleChatsApiRequest(req, res, chats)));
   const auth = new AgentAuth(host, () => now);
   agentChats.auth = auth;
   sessions.auth = auth;

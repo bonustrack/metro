@@ -1,28 +1,12 @@
 import { expect, test } from 'bun:test';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
-import * as schema from '../src/db/schema.ts';
-import { PGLITE_START_MS } from './pglite-db.ts';
+import type { PGlite } from '@electric-sql/pglite';
+import { emptyDb, PGLITE_START_MS } from './pglite-db.ts';
 
-const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 const ORG = 'org_01PEOPLE0000000';
 const AGENT = 'agent000001';
 const USER = 'user_01PEOPLE';
 const SEAT = 'om_00000000000000000000000001';
 const CHALLENGE = 'a'.repeat(43);
-
-function through(dir: string, last: number): void {
-  cpSync(DIR, dir, { recursive: true });
-  const path = join(dir, 'meta', '_journal.json');
-  const journal = JSON.parse(readFileSync(path, 'utf8')) as { entries: { idx: number }[] };
-  journal.entries = journal.entries.filter((entry) => entry.idx <= last);
-  writeFileSync(path, JSON.stringify(journal));
-}
 
 const refused = async (client: PGlite, query: string, params: unknown[] = []): Promise<boolean> => client.query(query, params).then(() => false, () => true);
 
@@ -33,12 +17,9 @@ const grant = (id: string, columns: string, values: string): string =>
   `INSERT INTO oauth_grants (id, client_id, client_name, redirect_uri, code_challenge, created_at, expires_at${columns}) VALUES ('${id}', 'client', 'Cursor', 'https://cursor.com/cb', '${CHALLENGE}', 1, 2${values})`;
 
 test('0052 lets the logs and approvals name a person instead of an agent, and adds member keys', async () => {
-  const before = mkdtempSync(join(tmpdir(), 'metro-people-51-'));
-  const client = new PGlite();
-  const db = drizzle(client, { schema });
+  const { client, migrateTo } = emptyDb();
   try {
-    through(before, 51);
-    await migrate(db, { migrationsFolder: before });
+    await migrateTo(51);
     await client.query("INSERT INTO organizations (id, slug, created_at, updated_at) VALUES ($1, 'people', 'now', 'now')", [ORG]);
     await client.query("INSERT INTO agents (id, owner, kind, host, name, added_at, slug) VALUES ($1, $2, 'box', 'tony.example', 'Tony', 'now', 'tony')", [AGENT, ORG]);
     await client.query('INSERT INTO users (id, updated_at) VALUES ($1, 1)', [USER]);
@@ -46,7 +27,7 @@ test('0052 lets the logs and approvals name a person instead of an agent, and ad
     await client.query(approval('bcdfg', 'agent'));
     await client.query("INSERT INTO mcp_calls (id, owner, agent, agent_name, connector, connector_key, connector_name, tool, outcome, ms, at) VALUES ('call0000001', $1, $2, 'Tony', 'conn0000001', 'tracker', 'Tracker', 'search', 'ok', 12, 1)", [ORG, AGENT]);
     await client.query(grant('grant000001', ', owner, agent, created_by, code_hash', `, '${ORG}', '${AGENT}', '${USER}', 'hash1'`));
-    await migrate(db, { migrationsFolder: DIR });
+    await migrateTo();
 
     expect(await refused(client, approval('hjkmn', 'user_id'))).toBe(false);
     expect(await refused(client, approval('pqrst', 'both'))).toBe(true);
@@ -71,6 +52,5 @@ test('0052 lets the logs and approvals name a person instead of an agent, and ad
     expect((await client.query('SELECT 1 FROM member_tokens UNION ALL SELECT 1 FROM oauth_grants WHERE membership IS NOT NULL')).rows).toEqual([]);
   } finally {
     await client.close();
-    rmSync(before, { recursive: true, force: true });
   }
 }, PGLITE_START_MS);

@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createServer, type IncomingMessage, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setBearerSessions } from '@metro-labs/http/api-http';
@@ -13,12 +12,13 @@ import { handleClaudeRequest } from '../src/claude/api.ts';
 import { bearerSessionsFor, boxSigningKeys, installBearerSessions, removeOldKeyCache } from '../src/routes/bearer.ts';
 import { localOwner, setLocalOwner } from '../src/agents/file-admin.ts';
 import { fakeIssuer, sessionClaims, type FakeIssuer } from '../../../packages/http/test/token-fixture.ts';
+import { serve, type Served } from './serve.ts';
 
 const ORG = 'org_01M2TNE064H99ECTG4X228Y6B6';
 let dir = '';
 let workos: FakeIssuer;
 let metro: FakeIssuer;
-let server: Server;
+let server: Served;
 let base = '';
 let stopped = 0;
 
@@ -28,22 +28,19 @@ beforeAll(async () => {
   metro = await fakeIssuer();
   writeFileSync(join(dir, '.jwks'), '{"keys":[]}');
   installBearerSessions(dir, () => localOwner(dir), envOf());
-  server = createServer((req, res) => {
+  server = await serve((req, res) => {
     if (handleSessionApiRequest(req, res)) return;
     if (handleControlRequest(req, res, { authorize: () => undefined, restart: () => undefined, stop: () => { stopped += 1; }, served: () => true })) return;
     if (handleClaudeRequest(req, res, { authorize: () => undefined, dir: () => dir })) return;
     if (handleOwnerRequest(req, res, { authorize: () => undefined, setOwner: (owner) => setLocalOwner(owner, dir) })) return;
     res.writeHead(404).end();
   });
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  base = server.base;
 });
 
 afterAll(async () => {
   setBearerSessions(null);
-  server.close();
+  await server.close();
   await workos.close();
   await metro.close();
   rmSync(dir, { recursive: true, force: true });

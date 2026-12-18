@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { handleGatewayRequest, resetGatewayState } from '@metro-labs/inference/gateway';
+import { resetGatewayState } from '@metro-labs/inference/gateway';
 import type { ModelSetup } from '@metro-labs/inference/model-config';
+import { askGateway, closeServers, listen, readingServer, startGateway } from './gateway-fixture.ts';
 import { connectionId, makeConnection, setupOf } from './model-fixture.ts';
 import { THINKING_OFF_REFUSAL } from './claude-models-fixture.ts';
 
@@ -14,54 +13,32 @@ interface Seen {
 }
 
 const seen: Seen[] = [];
-let anthropic: Server;
-let gateway: Server;
-let anthropicBase = '';
 let base = '';
 let cfg: ModelSetup;
 
-const listen = async (server: Server): Promise<string> => {
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  return `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-};
-
 beforeAll(async () => {
-  anthropic = createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (c: Buffer) => chunks.push(c));
-    req.on('end', () => {
-      const text = Buffer.concat(chunks).toString('utf8');
-      const body = text === '' ? {} : (JSON.parse(text) as Record<string, unknown>);
-      seen.push({ method: req.method ?? '', body });
-      const thinking = body.thinking as { type?: unknown } | undefined;
-      if (body.model === 'claude-sonnet-5-5' && body.temperature !== undefined) {
-        res.writeHead(400, { 'content-type': 'application/json' });
-        res.end('{"type":"error","error":{"type":"invalid_request_error","message":"temperature is not supported"}}');
-        return;
-      }
-      if (body.model === 'claude-sonnet-5-5' && thinking?.type === 'disabled') {
-        res.writeHead(400, { 'content-type': 'application/json' });
-        res.end(THINKING_OFF_REFUSAL);
-        return;
-      }
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ id: 'msg_1', type: 'message', model: body.model }));
-    });
+  const anthropic = readingServer((req, text, res) => {
+    const body = text === '' ? {} : (JSON.parse(text) as Record<string, unknown>);
+    seen.push({ method: req.method ?? '', body });
+    const thinking = body.thinking as { type?: unknown } | undefined;
+    if (body.model === 'claude-sonnet-5-5' && body.temperature !== undefined) {
+      res.writeHead(400, { 'content-type': 'application/json' });
+      res.end('{"type":"error","error":{"type":"invalid_request_error","message":"temperature is not supported"}}');
+      return;
+    }
+    if (body.model === 'claude-sonnet-5-5' && thinking?.type === 'disabled') {
+      res.writeHead(400, { 'content-type': 'application/json' });
+      res.end(THINKING_OFF_REFUSAL);
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ id: 'msg_1', type: 'message', model: body.model }));
   });
-  anthropicBase = await listen(anthropic);
-  gateway = createServer((req, res) => {
-    if (handleGatewayRequest(req, res, { setup: () => cfg, identify: (key) => key === 'mk_ok', anthropicBase })) return;
-    res.writeHead(404).end();
-  });
-  base = await listen(gateway);
+  const anthropicBase = await listen(anthropic);
+  base = await startGateway({ setup: () => cfg, identify: (key) => key === 'mk_ok', anthropicBase });
 });
 
-afterAll(() => {
-  anthropic.close();
-  gateway.close();
-});
+afterAll(closeServers);
 
 beforeEach(() => {
   resetGatewayState();
@@ -69,12 +46,7 @@ beforeEach(() => {
   cfg = { ...setupOf('anthropic', [makeConnection('anthropic', { claudeToken: CLAUDE_TOKEN })]), primary: { connection: connectionId('anthropic'), model: 'claude-sonnet-5-5' } };
 });
 
-const post = (body: Record<string, unknown>): Promise<Response> =>
-  fetch(`${base}/gateway/v1/messages`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-metro-key': 'mk_ok' },
-    body: JSON.stringify(body),
-  });
+const post = (body: Record<string, unknown>): Promise<Response> => askGateway(base, body);
 
 const turn = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({ model: 'claude-opus-5-5', max_tokens: 8, messages: [{ role: 'user', content: 'hi' }], ...extra });
 

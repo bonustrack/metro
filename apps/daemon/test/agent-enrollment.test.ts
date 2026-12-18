@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { generateKeyPairSync, randomBytes, randomInt, type KeyObject } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { generateKeyPairSync, randomBytes, type KeyObject } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -14,6 +14,7 @@ import { handleSessionApis } from '../src/routes/session-apis.ts';
 import { newAgentKey, readAgentKey, readPendingAgentKey, saveAgentKey } from '../src/connectors/agent-key.ts';
 import { viewFiles } from '../src/agent-user/view.ts';
 import { rowNames } from '../src/connectors/row-names.ts';
+import { serve, type Served } from './serve.ts';
 
 const OWNER = 'org_01AGENTOWNER00000';
 const SERVER = 'agent000001';
@@ -42,17 +43,12 @@ const issueTicket = (server = SERVER): string => {
 let reply: ((path: string) => { status: number; body: unknown } | null) | null = null;
 let beforeReply: ((path: string) => Promise<void>) | null = null;
 let loseEnrollmentAnswer = false;
-const servers: Server[] = [];
+const servers: Served[] = [];
 
 async function listen(handler: (req: IncomingMessage, res: ServerResponse) => void): Promise<string> {
-  const server = createServer(handler);
-  const port = randomInt(10000, 30000);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', resolve);
-  });
+  const server = await serve(handler);
   servers.push(server);
-  return `http://127.0.0.1:${String(port)}`;
+  return server.base;
 }
 
 function send(res: ServerResponse, status: number, body: unknown): void {
@@ -130,7 +126,7 @@ beforeEach(() => {
 
 afterAll(async () => {
   setBearerSessions(null);
-  for (const server of servers) await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
+  for (const server of servers) await server.close();
   await issuer.close();
   rmSync(root, { recursive: true, force: true });
 });

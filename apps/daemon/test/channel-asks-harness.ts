@@ -1,7 +1,5 @@
-import { createServer, type Server } from 'node:http';
-import { randomInt, randomUUID } from 'node:crypto';
-import { publishEvent, type MetroEvent } from '@metro-labs/core/events';
-import { asLine, Line } from '@metro-labs/core/lines';
+import { randomUUID } from 'node:crypto';
+import { publishEvent } from '@metro-labs/core/events';
 import { CHAT_MCP_HEADER } from '@metro-labs/core/chat';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { forgetChannelAsks } from '../src/mcp/channel-asks.ts';
@@ -16,7 +14,8 @@ import { bootDaemon, type Daemon } from './http-harness.ts';
 import { approvalIdIn } from './approval-id.ts';
 import { auth, authAs, TEST_OWNER } from './identity-helper.ts';
 import { noteChatCall } from '../src/mcp-server/chat-askers.ts';
-import { openGet, RUNNER, type GetStream } from './mcp-probe.ts';
+import { mcpHeaders, msgOn, openGet, postInitialize, RUNNER, type GetStream } from './mcp-probe.ts';
+import { serve, type Served } from './serve.ts';
 import { waitFor } from './wait.ts';
 
 export const AGENT = 'agent000001';
@@ -70,9 +69,19 @@ export const linkOf = (id: string): string => `https://metro.box/#/${ORG}/${ROW}
 export const noticeOf = (id: string, tool = 'send', station = 'telegram-bot'): string =>
   `Approval needed: Andy wants to run ${tool} on ${station}.\nApprove or deny it on metro.box: ${linkOf(id)}`;
 
+export async function approvalsCall(page: Daemon | undefined, method: string, path: string, body?: unknown, as?: string, role: 'admin' | 'member' = 'member'): Promise<PageAnswer> {
+  if (page === undefined) throw new Error('no page daemon');
+  const res = await fetch(`${page.base}/api/approvals${path}`, {
+    method,
+    headers: { authorization: as === undefined ? await auth(TEST_OWNER, role) : await authAs(TEST_OWNER, as, role), 'content-type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
 export class AsksHarness {
   calls: TrainCall[] = [];
-  private server: Server | undefined;
+  private server: Served | undefined;
   private page: Daemon | undefined;
   private stream: GetStream | undefined;
   private url = '';
@@ -91,24 +100,17 @@ export class AsksHarness {
     const handler = await createMetroMcp({ publish: makeEmit() });
     this.handler = handler;
     handler.startInbound();
-    const server = createServer((req, res) => {
+    this.server = await serve((req, res) => {
       handler.httpHandler(req, res).catch(() => undefined);
     });
-    this.server = server;
-    const port = randomInt(10000, 30000);
-    await new Promise<void>((done) => server.listen(port, '127.0.0.1', () => done()));
-    this.url = `http://127.0.0.1:${String(port)}/mcp?token=${this.token}`;
+    this.url = `${this.server.base}/mcp?token=${this.token}`;
     this.page = await bootDaemon({});
     await this.initialize();
   }
 
   async initialize(client = RUNNER): Promise<void> {
     await this.stream?.stop();
-    const res = await fetch(this.url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: client, version: '0.0.0' } } }),
-    });
+    const res = await postInitialize(this.url, client);
     const sessionId = res.headers.get('mcp-session-id');
     await res.body?.cancel();
     if (!sessionId) throw new Error('no session id from initialize');
@@ -135,8 +137,7 @@ export class AsksHarness {
   async stop(): Promise<void> {
     await this.stream?.stop();
     await this.page?.close();
-    const server = this.server;
-    if (server !== undefined) await new Promise<void>((done) => server.close(() => done()));
+    await this.server?.close();
     setKeyMap([]);
     setAgentMap({}, {});
     setAllowlistMap({});
@@ -156,27 +157,11 @@ export class AsksHarness {
   }
 
   chat(line: string, from: string, text: string, options: ChatOptions = {}): void {
-    publishEvent({
-      id: `ev-${randomUUID()}`,
-      ts: new Date().toISOString(),
-      station: Line.station(line) ?? '',
-      line: asLine(line),
-      from: asLine(from),
-      to: asLine(line),
-      text,
-      messageId: `mm-${randomUUID()}`,
-      event: { type: 'msg' },
-      ...(options.verified === undefined ? {} : { senderVerified: options.verified }),
-    } as unknown as MetroEvent);
+    publishEvent(msgOn(line, text, from, options.verified === undefined ? {} : { senderVerified: options.verified }));
   }
 
   private headers(): Record<string, string> {
-    return {
-      'content-type': 'application/json',
-      accept: 'application/json, text/event-stream',
-      'mcp-session-id': this.sessionId,
-      'mcp-protocol-version': '2025-06-18',
-    };
+    return mcpHeaders(this.sessionId);
   }
 
   async rpc(method: string, params: Record<string, unknown>, headers = this.headers()): Promise<Record<string, unknown>> {
@@ -217,14 +202,8 @@ export class AsksHarness {
     return this.sends().filter((call) => String(call.args.text).startsWith('Approval needed:'));
   }
 
-  async pageCall(method: string, path = '', body?: unknown, as?: string, role: 'admin' | 'member' = 'member'): Promise<PageAnswer> {
-    if (this.page === undefined) throw new Error('no page daemon');
-    const res = await fetch(`${this.page.base}/api/approvals${path}`, {
-      method,
-      headers: { authorization: as === undefined ? await auth(TEST_OWNER, role) : await authAs(TEST_OWNER, as, role), 'content-type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  pageCall(method: string, path = '', body?: unknown, as?: string, role: 'admin' | 'member' = 'member'): Promise<PageAnswer> {
+    return approvalsCall(this.page, method, path, body, as, role);
   }
 
   async listed(as?: string, role: 'admin' | 'member' = 'member'): Promise<PageApproval[]> {

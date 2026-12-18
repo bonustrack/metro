@@ -1,34 +1,21 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { randomUUID } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
 import { setAgentMap } from '../src/agents/map.ts';
-import { asLine } from '@metro-labs/core/lines';
 import { publishEvent, type MetroEvent } from '@metro-labs/core/events';
+import { mcpHeaders, msgOn } from './mcp-probe.ts';
+import { serve, type Served } from './serve.ts';
 import { settle, waitFor } from './wait.ts';
 
 const TOKEN = 'mk_storm_rosa';
 const LINE = 'metro://discord-bot/acc/chan1';
 const RECONNECT = { initialReconnectionDelay: 500, maxReconnectionDelay: 5_000, reconnectionDelayGrowFactor: 1.5, maxRetries: 900 };
 
-const chat = (text: string): MetroEvent =>
-  ({
-    id: `id-${randomUUID()}`,
-    ts: new Date().toISOString(),
-    station: 'discord-bot',
-    line: asLine(LINE),
-    from: asLine('metro://discord-bot/acc/sender1'),
-    to: asLine(LINE),
-    text,
-    messageId: `m-${randomUUID()}`,
-    event: { type: 'msg' },
-  }) as unknown as MetroEvent;
+const chat = (text: string): MetroEvent => msgOn(LINE, text, 'metro://discord-bot/acc/sender1');
 
-let server: Server | undefined;
+let server: Served | undefined;
 let url = '';
 
 beforeAll(async () => {
@@ -36,30 +23,19 @@ beforeAll(async () => {
   setAgentMap({ 'discord-bot/acc': 'agent000001' }, { ['agent000001']: 'Rosa' });
   const handler = await createMetroMcp();
   handler.startInbound();
-  server = createServer((req, res) => {
+  server = await serve((req, res) => {
     void handler.httpHandler(req, res);
   });
-  await new Promise<void>((r) => server?.listen(0, '127.0.0.1', () => r()));
-  url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/mcp?token=${TOKEN}`;
+  url = `${server.base}/mcp?token=${TOKEN}`;
 });
 
 afterAll(async () => {
   setKeyMap([]);
   setAgentMap({}, {});
-  if (server) await new Promise<void>((r) => server?.close(() => r()));
+  await server?.close();
 });
 
-const post = (body: unknown, sessionId?: string): Promise<Response> =>
-  fetch(url, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      accept: 'application/json, text/event-stream',
-      'mcp-protocol-version': '2025-06-18',
-      ...(sessionId === undefined ? {} : { 'mcp-session-id': sessionId }),
-    },
-    body: JSON.stringify(body),
-  });
+const post = (body: unknown, sessionId?: string): Promise<Response> => fetch(url, { method: 'POST', headers: mcpHeaders(sessionId), body: JSON.stringify(body) });
 
 async function scriptCall(n: number): Promise<number> {
   const init = await post({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'Python-urllib', version: '3.12' } } });

@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { generateKeyPairSync, randomInt } from 'node:crypto';
+import { generateKeyPairSync } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setBearerSessions } from '@metro-labs/http/api-http';
@@ -12,6 +11,7 @@ import { ChatSessions, type ChatSessionStore } from '../src/chat/sessions.ts';
 import { moveOldChatSessions, OLD_FILE } from '../src/chat/sessions-move.ts';
 import { ChatGate } from '../src/chat/tickets.ts';
 import { rig, tick } from './chat-rig.ts';
+import { serveApi, type Served } from './serve.ts';
 
 const CHAT = 'chat0000001';
 const OTHER = 'chat0000002';
@@ -186,23 +186,18 @@ describe('a chat turn and the session Metro holds', () => {
   const metro = new FakeMetro();
   const chatSessions = new ChatSessions(metro);
   const made = rig({ sessions: chatSessions });
-  let server: Server;
+  let server: Served;
   let base = '';
 
   beforeAll(async () => {
     setBearerSessions(() => Promise.resolve({ subject: OWNER, userId: ALICE, sessionId: 's', role: 'member' }));
     const deps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now() }), turns: made.turns, files: new ChatFiles(() => made.dir), waitMs: 200 };
-    server = createServer((req, res) => {
-      if (!handleChatRequest(req, res, deps)) res.writeHead(404).end();
-    });
-    await new Promise<void>((resolve) => {
-      server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-    });
-    base = `http://127.0.0.1:${String((server.address() as { port: number }).port)}`;
+    server = await serveApi((req, res) => handleChatRequest(req, res, deps));
+    base = server.base;
   });
 
-  afterAll(() => {
-    server.close();
+  afterAll(async () => {
+    await server.close();
     setBearerSessions(null);
     rmSync(made.dir, { recursive: true, force: true });
   });

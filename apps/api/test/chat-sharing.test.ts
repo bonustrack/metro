@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { generateKeyPairSync, randomBytes, randomInt } from 'node:crypto';
+import type { Server } from 'node:http';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { admit, stillIn } from '../src/auth/operator.ts';
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
@@ -9,7 +8,7 @@ import { handleSharedChatsRequest, OPEN_READS_PER_SECOND } from '../src/chats/sh
 import { accountId } from '../src/db/account-ids.ts';
 import { CHAT_GUESTS_MAX, isGuestSomewhere } from '../src/db/chat-seats.ts';
 import { userStore } from '../src/db/users.ts';
-import { bearer, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { bearer, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { enrolled } from './org-models-fixture.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 
@@ -94,13 +93,7 @@ beforeAll(async () => {
   held = await testDb();
   const keys = await testKeys();
   const chats: ChatsApiDeps = { keys, db: () => held.db, seal: () => seal, signer: () => signer, now: () => now };
-  server = createServer((req, res) => {
-    if (!handleSharedChatsRequest(req, res, chats) && !handleChatsApiRequest(req, res, chats)) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleSharedChatsRequest(req, res, chats) || handleChatsApiRequest(req, res, chats)));
 }, PGLITE_START_MS);
 
 beforeEach(async () => {

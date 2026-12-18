@@ -1,24 +1,8 @@
 import { expect, test } from 'bun:test';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
-import * as schema from '../src/db/schema.ts';
-import { PGLITE_START_MS } from './pglite-db.ts';
+import type { PGlite } from '@electric-sql/pglite';
+import { emptyDb, PGLITE_START_MS } from './pglite-db.ts';
 
-const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 const ORG = 'org_01MEMORY0000000';
-
-function through(dir: string, last: number): void {
-  cpSync(DIR, dir, { recursive: true });
-  const path = join(dir, 'meta', '_journal.json');
-  const journal = JSON.parse(readFileSync(path, 'utf8')) as { entries: { idx: number }[] };
-  journal.entries = journal.entries.filter((entry) => entry.idx <= last);
-  writeFileSync(path, JSON.stringify(journal));
-}
 
 const refused = async (client: PGlite, query: string): Promise<boolean> => client.query(query).then(() => false, () => true);
 
@@ -26,17 +10,12 @@ const note = (id: string, hash: string, extra = ''): string =>
   `INSERT INTO memory_notes (id, owner, agent, path_hash, path, revision, size, seq, updated_at, updated_kind${extra === '' ? '' : ', updated_by'}) VALUES ('${id}', '${ORG}', 'agent000001', '${hash}', 'v1.x', 1, 3, nextval('memory_notes_seq'), 1, ${extra === '' ? "'agent'" : `'person', '${extra}'`})`;
 
 test('0042 adds the memory tables: one note per path and agent, every version kept, rows that go with their agent', async () => {
-  const before = mkdtempSync(join(tmpdir(), 'metro-memory-41-'));
-  const after = mkdtempSync(join(tmpdir(), 'metro-memory-42-'));
-  const client = new PGlite();
-  const db = drizzle(client, { schema });
+  const { client, migrateTo } = emptyDb();
   try {
-    through(before, 41);
-    through(after, 42);
-    await migrate(db, { migrationsFolder: before });
+    await migrateTo(41);
     await client.query("INSERT INTO organizations (id, slug, created_at, updated_at) VALUES ($1, 'memory', 'now', 'now')", [ORG]);
     await client.query("INSERT INTO agents (id, owner, kind, host, added_at, slug) VALUES ('agent000001', $1, 'box', 'box.example', 'now', 'box')", [ORG]);
-    await migrate(db, { migrationsFolder: after });
+    await migrateTo(42);
 
     await client.query(note('note0000001', 'hash-a'));
     await client.query(note('note0000002', 'hash-b', 'user_01A'));
@@ -58,18 +37,13 @@ test('0042 adds the memory tables: one note per path and agent, every version ke
     expect((await client.query('SELECT 1 FROM memory_notes UNION ALL SELECT 1 FROM memory_revisions UNION ALL SELECT 1 FROM memory_imports')).rows).toEqual([]);
   } finally {
     await client.close();
-    rmSync(before, { recursive: true, force: true });
-    rmSync(after, { recursive: true, force: true });
   }
 }, PGLITE_START_MS);
 
 test('0046 records who wrote each version, counts reads and allows the memory scope, leaving every older row as it was', async () => {
-  const before = mkdtempSync(join(tmpdir(), 'metro-memory-45-'));
-  const client = new PGlite();
-  const db = drizzle(client, { schema });
+  const { client, migrateTo } = emptyDb();
   try {
-    through(before, 45);
-    await migrate(db, { migrationsFolder: before });
+    await migrateTo(45);
     await client.query("INSERT INTO organizations (id, slug, created_at, updated_at) VALUES ($1, 'memory', 'now', 'now')", [ORG]);
     await client.query("INSERT INTO agents (id, owner, kind, host, added_at, slug) VALUES ('agent000001', $1, 'box', 'box.example', 'now', 'box')", [ORG]);
     await client.query(note('note0000001', 'hash-a'));
@@ -79,7 +53,7 @@ test('0046 records who wrote each version, counts reads and allows the memory sc
     await client.query(token, ['tok00000001', ORG, '1'.repeat(43), '{connectors}']);
     await client.query(token, ['tok00000002', ORG, '2'.repeat(43), '{connectors,gateway}']);
     expect(await client.query(token, ['tok00000003', ORG, '3'.repeat(43), '{memory}']).then(() => false, () => true)).toBe(true);
-    await migrate(db, { migrationsFolder: DIR });
+    await migrateTo();
 
     expect((await client.query('SELECT revision, origin, token, thread FROM memory_revisions ORDER BY revision')).rows).toEqual([
       { revision: 1, origin: null, token: null, thread: null },
@@ -100,6 +74,5 @@ test('0046 records who wrote each version, counts reads and allows the memory sc
     expect((await client.query('SELECT 1 FROM memory_reads')).rows).toEqual([]);
   } finally {
     await client.close();
-    rmSync(before, { recursive: true, force: true });
   }
 }, PGLITE_START_MS);

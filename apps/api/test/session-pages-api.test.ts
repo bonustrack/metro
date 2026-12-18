@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { generateKeyPairSync, randomBytes, randomInt } from 'node:crypto';
+import type { Server } from 'node:http';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { SESSION_CHUNK_BYTES as CHUNK, chunkCount } from '@metro-labs/core/session-paths';
 import { entryOf, parseLines } from '@metro-labs/core/transcript';
@@ -13,7 +12,7 @@ import { accountId } from '../src/db/account-ids.ts';
 import { handleAgentSessionsRequest, sessionSavers, type AgentSessionsDeps } from '../src/sessions/agent-api.ts';
 import { handleSessionPagesRequest } from '../src/sessions/page-api.ts';
 import { fillSessionTimes } from '../src/sessions/times.ts';
-import { bearer, testKeys, TEST_OWNER } from './identity-helper.ts';
+import { bearer, serve, testKeys, TEST_OWNER } from './identity-helper.ts';
 import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 
@@ -79,12 +78,7 @@ beforeAll(async () => {
   const chats: ChatsApiDeps = { keys, db: () => held.db, seal: () => sealKey, signer: () => ({ kid: 'chat-key', privateKey: pair.privateKey }), now: () => Date.now() };
   const saving: AgentSessionsDeps = { db: () => held.db, seal: () => sealKey, now: () => Date.now(), saves: sessionSavers('*'), identities: agentKeyStore(() => held.db), nonces: agentNonceStore(() => held.db, () => Date.now()), auth: new AgentAuth('', () => Date.now()) };
   const pages = { keys, db: () => held.db, seal: () => sealKey, now: () => Date.now(), saves: sessionSavers('*') };
-  server = createServer((req, res) => {
-    if (!handleAgentSessionsRequest(req, res, saving) && !handleSessionPagesRequest(req, res, pages) && !handleChatsApiRequest(req, res, chats)) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve));
-  host = `127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-  base = `http://${host}`;
+  ({ server, host, base } = await serve((req, res) => handleAgentSessionsRequest(req, res, saving) || handleSessionPagesRequest(req, res, pages) || handleChatsApiRequest(req, res, chats)));
   saving.auth = new AgentAuth(host, () => Date.now());
 }, PGLITE_START_MS);
 

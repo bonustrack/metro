@@ -1,13 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
 import { handleServersApiRequest, type ServersApiDeps } from '../src/servers.js';
 import { OPEN_ACCESS } from './machine-open.ts';
 import { parseServerHost, parseServerName, type ServerEntry } from '../src/server-types.js';
 import { ApiError } from '@metro-labs/http/api-error';
 import { parseAvatar } from '../src/avatar.js';
 import { pngDataUrl } from './png-fixture.ts';
-import { auth, bearer, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { auth, bearer, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 
 let rows: (ServerEntry & { owner: string })[] = [];
 let counter = 0;
@@ -76,14 +75,7 @@ let base = '';
 
 beforeAll(async () => {
   deps.keys = await testKeys();
-  server = createServer((req, res) => {
-    if (handleServersApiRequest(req, res, deps)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleServersApiRequest(req, res, deps)));
 });
 
 afterAll(() => {

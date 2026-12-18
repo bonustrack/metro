@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
 import { eq, sql } from 'drizzle-orm';
 import { JwksKeys } from '@metro-labs/http/user-token';
 import { metroDirectory } from '../src/auth/directory.ts';
@@ -13,6 +12,7 @@ import { memoryUsers } from './users-fake.ts';
 import { pngDataUrl } from './png-fixture.ts';
 import { PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { fakeIssuer, sessionClaims, type FakeIssuer } from '../../../packages/http/test/token-fixture.ts';
+import { serve } from './identity-helper.ts';
 
 const ORG = 'org_01STAGELABS000';
 const OTHER = 'org_01OTHERORG0000';
@@ -28,14 +28,7 @@ beforeAll(async () => {
   issuer = await fakeIssuer();
   const store = organizationStore(() => held.db);
   const deps = { directory: metroDirectory(() => held.db), keys: new JwksKeys(issuer.url), slugs: store, orgAvatars: store, users: memoryUsers() };
-  server = createServer((req, res) => {
-    if (handleMembersApiRequest(req, res, deps) || handleAuthApiRequest(req, res, deps)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleMembersApiRequest(req, res, deps) || handleAuthApiRequest(req, res, deps)));
 }, PGLITE_START_MS);
 
 beforeEach(async () => {

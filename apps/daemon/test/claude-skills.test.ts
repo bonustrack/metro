@@ -1,17 +1,16 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleClaudeRequest } from '../src/claude/api.js';
 import { auth } from './identity-helper.ts';
+import { serveApi, type Served } from './serve.ts';
 
 const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
 const SKILL = ['---', 'name: morning', 'description: the morning routine', '---', '', 'Do the thing.', ''].join('\n');
 
 let dir = '';
-let server: Server;
+let server: Served;
 let base = '';
 
 const call = async (method: string, path: string, role: 'admin' | 'member' = 'admin', body?: unknown): Promise<Response> =>
@@ -25,18 +24,12 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'metro-claude-skills-'));
   mkdirSync(join(dir, 'skills', 'morning'), { recursive: true });
   writeFileSync(join(dir, 'skills', 'morning', 'SKILL.md'), SKILL);
-  server = createServer((req, res) => {
-    if (handleClaudeRequest(req, res, { dir: () => dir })) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((done) => {
-    server.listen(10000 + Math.floor(Math.random() * 19000), '127.0.0.1', done);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  server = await serveApi((req, res) => handleClaudeRequest(req, res, { dir: () => dir }));
+  base = server.base;
 });
 
 afterAll(async () => {
-  await new Promise<void>((done) => server.close(() => done()));
+  await server.close();
   rmSync(dir, { recursive: true, force: true });
 });
 

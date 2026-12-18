@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { generateKeyPairSync, randomInt } from 'node:crypto';
+import { generateKeyPairSync } from 'node:crypto';
 import { rmSync } from 'node:fs';
-import { createServer, type IncomingMessage, type Server } from 'node:http';
+import type { IncomingMessage } from 'node:http';
 import { ApiError } from '@metro-labs/http/api-error';
 import { setBearerSessions } from '@metro-labs/http/api-http';
 import { signChatTicket, textDigest, type ChatTicketClaims } from '@metro-labs/http/chat-ticket';
@@ -9,6 +9,7 @@ import { handleChatRequest } from '../src/chat/api.ts';
 import { ChatFiles } from '../src/chat/files.ts';
 import { ChatGate } from '../src/chat/tickets.ts';
 import { only, rig, tick } from './chat-rig.ts';
+import { serveApi, type Served } from './serve.ts';
 
 const OWNER = 'org_01TESTOWNER000000';
 const AGENT = 'agent000001';
@@ -55,7 +56,7 @@ describe('the chat ticket gate', () => {
 });
 
 describe('the chat routes', () => {
-  let server: Server;
+  let server: Served;
   let base = '';
   const asked: [string, string[]][] = [];
   const made = rig({ asked: (toolUse, users) => { asked.push([toolUse, users]); } });
@@ -70,17 +71,12 @@ describe('the chat routes', () => {
     });
     const outsider = (req: IncomingMessage): Promise<string | null> => Promise.resolve(others[req.headers.authorization ?? ''] ?? null);
     const deps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now(), outsider }), turns: made.turns, files: new ChatFiles(() => made.dir), waitMs: 200 };
-    server = createServer((req, res) => {
-      if (!handleChatRequest(req, res, deps)) res.writeHead(404).end();
-    });
-    await new Promise<void>((resolve) => {
-      server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-    });
-    base = `http://127.0.0.1:${String((server.address() as { port: number }).port)}`;
+    server = await serveApi((req, res) => handleChatRequest(req, res, deps));
+    base = server.base;
   });
 
-  afterAll(() => {
-    server.close();
+  afterAll(async () => {
+    await server.close();
     setBearerSessions(null);
     rmSync(made.dir, { recursive: true, force: true });
   });

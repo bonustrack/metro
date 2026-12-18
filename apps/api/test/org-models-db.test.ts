@@ -1,21 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { eq, sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
 import { leaveOrganization } from '@metro-labs/connectors/db/agent-keys';
 import { orgModelStore } from '@metro-labs/connectors/db/models';
 import { routeText } from '@metro-labs/connectors/model-route';
-import * as schema from '../src/db/schema.ts';
 import { agents, connectors, modelConnections, modelRoutes } from '../src/db/schema.ts';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
-import { addAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
+import { addAgent, emptyDb, MIGRATIONS, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 
-const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 const AT = '2026-10-15T00:00:00.000Z';
 
 let held: TestDb;
@@ -53,78 +46,61 @@ afterAll(async () => {
 });
 
 test('0014 is journaled after 0013 and only adds the three model tables to existing data', async () => {
-  const journal = JSON.parse(readFileSync(join(DIR, 'meta', '_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };
+  const journal = JSON.parse(readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };
   const entry = journal.entries.find((e) => e.idx === 14);
   expect(entry).toMatchObject({ tag: '0014_org_models' });
   expect(entry?.when ?? 0).toBeGreaterThan(journal.entries.find((e) => e.idx === 13)?.when ?? Infinity);
-  const folder = mkdtempSync(join(tmpdir(), 'metro-org-models-'));
-  const client = new PGlite();
-  const db = drizzle(client, { schema });
+  const { client, db, migrateTo } = emptyDb();
   try {
-    cpSync(DIR, folder, { recursive: true });
-    const path = join(folder, 'meta', '_journal.json');
-    writeFileSync(path, JSON.stringify({ ...journal, entries: journal.entries.filter((e) => e.idx <= 13) }));
-    await migrate(db, { migrationsFolder: folder });
+    await migrateTo(13);
     await db.execute(sql`INSERT INTO agents (id, owner, host, added_at) VALUES ('agent000001', ${TEST_OWNER}, 'a.ts.net', ${AT})`);
     await db.insert(connectors).values({ id: 'conn0000001', owner: TEST_OWNER, name: 'Linear', url: 'https://mcp.linear.app', auth: 'none', createdBy: 'user', createdAt: AT, updatedAt: AT });
-    writeFileSync(path, JSON.stringify({ ...journal, entries: journal.entries.filter((e) => e.idx <= 14) }));
-    await migrate(db, { migrationsFolder: folder });
+    await migrateTo(14);
     const tables = (await client.query<{ tablename: string }>("SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND tablename LIKE 'model_%' ORDER BY tablename")).rows.map((row) => row.tablename);
     expect(tables).toEqual(['model_connections', 'model_hosts', 'model_routes']);
     expect(await db.$count(connectors)).toBe(1);
     expect(await db.$count(agents)).toBe(1);
   } finally {
     await client.close();
-    rmSync(folder, { recursive: true, force: true });
   }
 }, PGLITE_START_MS);
 
 test('0016 is journaled after 0015 and lets Routeway in without touching the connections already stored', async () => {
-  const journal = JSON.parse(readFileSync(join(DIR, 'meta', '_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };
+  const journal = JSON.parse(readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };
   const entry = journal.entries.find((e) => e.idx === 16);
   expect(entry).toMatchObject({ tag: '0016_routeway_provider' });
   expect(entry?.when ?? 0).toBeGreaterThan(journal.entries.find((e) => e.idx === 15)?.when ?? Infinity);
-  const folder = mkdtempSync(join(tmpdir(), 'metro-routeway-'));
-  const client = new PGlite();
-  const db = drizzle(client, { schema });
+  const { client, db, migrateTo } = emptyDb();
   try {
-    cpSync(DIR, folder, { recursive: true });
-    writeFileSync(join(folder, 'meta', '_journal.json'), JSON.stringify({ ...journal, entries: journal.entries.filter((e) => e.idx <= 15) }));
-    await migrate(db, { migrationsFolder: folder });
+    await migrateTo(15);
     await db.insert(modelConnections).values(connection('conn0000001', TEST_OWNER, { secret: 'v1.sealed', revision: 3 }));
     await refused(() => db.insert(modelConnections).values(connection('conn0000002', TEST_OWNER, { provider: 'routeway' })));
-    await migrate(db, { migrationsFolder: DIR });
+    await migrateTo();
     await db.insert(modelConnections).values(connection('conn0000002', TEST_OWNER, { provider: 'routeway', label: 'Routeway' }));
     await refused(() => db.insert(modelConnections).values(connection('conn0000003', TEST_OWNER, { provider: 'mistral' })));
     const rows = await db.select().from(modelConnections).orderBy(modelConnections.id);
     expect(rows.map((row) => [row.id, row.provider, row.secret, row.revision])).toEqual([['conn0000001', 'openrouter', 'v1.sealed', 3], ['conn0000002', 'routeway', null, 1]]);
   } finally {
     await client.close();
-    rmSync(folder, { recursive: true, force: true });
   }
 }, PGLITE_START_MS);
 
 test('0040 is journaled after 0039 and lets Gemini in without touching the connections already stored', async () => {
-  const journal = JSON.parse(readFileSync(join(DIR, 'meta', '_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };
+  const journal = JSON.parse(readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8')) as { entries: { idx: number; tag: string; when: number }[] };
   const entry = journal.entries.find((e) => e.idx === 40);
   expect(entry).toMatchObject({ tag: '0040_gemini_provider' });
   expect(entry?.when ?? 0).toBeGreaterThan(journal.entries.find((e) => e.idx === 39)?.when ?? Infinity);
-  const folder = mkdtempSync(join(tmpdir(), 'metro-gemini-'));
-  const client = new PGlite();
-  const db = drizzle(client, { schema });
+  const { client, db, migrateTo } = emptyDb();
   try {
-    cpSync(DIR, folder, { recursive: true });
-    writeFileSync(join(folder, 'meta', '_journal.json'), JSON.stringify({ ...journal, entries: journal.entries.filter((e) => e.idx <= 39) }));
-    await migrate(db, { migrationsFolder: folder });
+    await migrateTo(39);
     await db.insert(modelConnections).values(connection('conn0000001', TEST_OWNER, { provider: 'routeway', secret: 'v1.sealed', revision: 3 }));
     await refused(() => db.insert(modelConnections).values(connection('conn0000002', TEST_OWNER, { provider: 'gemini' })));
-    await migrate(db, { migrationsFolder: DIR });
+    await migrateTo();
     await db.insert(modelConnections).values(connection('conn0000002', TEST_OWNER, { provider: 'gemini', label: 'Gemini (Google)' }));
     const rows = await db.select().from(modelConnections).orderBy(modelConnections.id);
     expect(rows.map((row) => [row.id, row.provider, row.secret, row.revision])).toEqual([['conn0000001', 'routeway', 'v1.sealed', 3], ['conn0000002', 'gemini', null, 1]]);
   } finally {
     await client.close();
-    rmSync(folder, { recursive: true, force: true });
   }
 }, PGLITE_START_MS);
 

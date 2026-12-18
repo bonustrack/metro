@@ -5,7 +5,7 @@ import { saveToolListing } from '@metro-labs/connectors/db/connector-tools';
 import type { AssignmentRow, ConnectorRow } from '@metro-labs/connectors/db/connectors';
 import { connectorAgents, connectors, connectorSubscriptions } from '../src/db/schema.ts';
 import { connectorView, type ConnectorView } from '../src/connectors/model.ts';
-import { auth, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { auth, request, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 import { startApi, type Api } from './org-connectors-fixture.ts';
 import { sharedMember } from './everyone-fixture.ts';
@@ -32,11 +32,7 @@ let serial = 0;
 type Agent = ConnectorView['agents'][number];
 
 const call = async (method: string, path: string, body?: unknown, authorization?: string): Promise<Response> =>
-  fetch(`${api.base}/api/connectors${path}`, {
-    method,
-    headers: { authorization: authorization ?? (await auth(TEST_OWNER)), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  request(`${api.base}/api/connectors${path}`, method, authorization ?? (await auth(TEST_OWNER)), body);
 
 const view = async (response: Response): Promise<ConnectorView> => {
   expect(response.status).toBe(200);

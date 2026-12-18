@@ -1,28 +1,12 @@
 import { expect, test } from 'bun:test';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
-import * as schema from '../src/db/schema.ts';
-import { PGLITE_START_MS } from './pglite-db.ts';
+import type { PGlite } from '@electric-sql/pglite';
+import { emptyDb, PGLITE_START_MS } from './pglite-db.ts';
 
-const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 const ORG = 'org_01READS00000000';
 const AGENT = 'agent000001';
 const USER = 'user_01READER';
 const NOTE = 'note0000001';
 const DAY = '2026-12-10';
-
-function through(dir: string, last: number): void {
-  cpSync(DIR, dir, { recursive: true });
-  const path = join(dir, 'meta', '_journal.json');
-  const journal = JSON.parse(readFileSync(path, 'utf8')) as { entries: { idx: number }[] };
-  journal.entries = journal.entries.filter((entry) => entry.idx <= last);
-  writeFileSync(path, JSON.stringify(journal));
-}
 
 const refused = async (client: PGlite, query: string, params: unknown[] = []): Promise<boolean> => client.query(query, params).then(() => false, () => true);
 
@@ -35,16 +19,13 @@ const PERSON_READ = `INSERT INTO memory_reads (owner, user_id, note, day, reads,
 const counts = async (client: PGlite): Promise<unknown[]> => (await client.query('SELECT agent, user_id, reads FROM memory_reads ORDER BY agent NULLS LAST')).rows;
 
 test("0054 lets a read be a person's, and the agent upsert of the running code keeps working", async () => {
-  const before = mkdtempSync(join(tmpdir(), 'metro-reads-53-'));
-  const client = new PGlite();
-  const db = drizzle(client, { schema });
+  const { client, migrateTo } = emptyDb();
   try {
-    through(before, 53);
-    await migrate(db, { migrationsFolder: before });
+    await migrateTo(53);
     await client.query("INSERT INTO organizations (id, slug, created_at, updated_at) VALUES ($1, 'reads', 'now', 'now')", [ORG]);
     await client.query("INSERT INTO agents (id, owner, kind, host, name, added_at, slug) VALUES ($1, $2, 'box', 'tony.example', 'Tony', 'now', 'tony')", [AGENT, ORG]);
     await client.query(AGENT_READ, [ORG, AGENT, NOTE, DAY]);
-    await migrate(db, { migrationsFolder: DIR });
+    await migrateTo();
 
     await client.query(AGENT_READ, [ORG, AGENT, NOTE, DAY]);
     await client.query(PERSON_READ, [ORG, USER, NOTE, DAY]);
@@ -62,6 +43,5 @@ test("0054 lets a read be a person's, and the agent upsert of the running code k
     expect(await counts(client)).toEqual([]);
   } finally {
     await client.close();
-    rmSync(before, { recursive: true, force: true });
   }
 }, PGLITE_START_MS);

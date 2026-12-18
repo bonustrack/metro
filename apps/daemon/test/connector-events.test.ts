@@ -1,6 +1,4 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import { randomInt } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +17,7 @@ import { makeEmit, trainEventToMetroEvent } from '../src/routes/http.ts';
 import { initSession, openGet, type GetStream } from './mcp-probe.ts';
 import { AGENT, eventLinkTo, fakeMcpServer, FAST_EVENTS, type FakeMcpServer } from './mcp-server-fixture.ts';
 import { makeRelay } from './relay-fixture.ts';
+import { serve, type Served } from './serve.ts';
 import { settle, waitFor } from './wait.ts';
 
 const KEY = 'mk_connector_events';
@@ -185,7 +184,7 @@ describe('a connector event is its own thing, not a chat', () => {
 });
 
 describe('from mcp.metro.box to the session', () => {
-  let mcpServer: Server | undefined;
+  let mcpServer: Served | undefined;
   let mcpUrl = '';
   let sessionId = '';
   let stream: GetStream | undefined;
@@ -205,12 +204,10 @@ describe('from mcp.metro.box to the session', () => {
     setAgentMap({ 'telegram-bot/tb000000001': AGENT }, { [AGENT]: 'Lisa' });
     handler = await createMetroMcp();
     handler.startInbound();
-    mcpServer = createServer((req, res) => {
+    mcpServer = await serve((req, res) => {
       handler.httpHandler(req, res).catch(() => undefined);
     });
-    const port = randomInt(10000, 30000);
-    await new Promise<void>((resolve) => mcpServer?.listen(port, '127.0.0.1', () => { resolve(); }));
-    mcpUrl = `http://127.0.0.1:${String(port)}/mcp?token=${KEY}`;
+    mcpUrl = `${mcpServer.base}/mcp?token=${KEY}`;
     sessionId = await initSession(mcpUrl);
     stream = await openGet(mcpUrl, sessionId);
     fake = await fakeMcpServer();
@@ -219,7 +216,7 @@ describe('from mcp.metro.box to the session', () => {
   afterAll(async () => {
     await stream?.stop();
     await fake.close();
-    if (mcpServer) await new Promise<void>((resolve) => mcpServer?.close(() => { resolve(); }));
+    await mcpServer?.close();
     setKeyMap([]);
     setAgentMap({}, {});
   });

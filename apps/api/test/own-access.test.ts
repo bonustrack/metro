@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { randomBytes, randomInt } from 'node:crypto';
+import type { Server } from 'node:http';
+import { randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { tokenHashOf } from '@metro-labs/connectors/db/agent-tokens';
 import { approvalStore } from '@metro-labs/connectors/db/mcp-approvals';
@@ -11,7 +10,7 @@ import { handleAccessApiRequest } from '../src/access/api.ts';
 import { handleOauthGrantsRequest } from '../src/agents/oauth-grants-api.ts';
 import { connectors, mcpApprovals, memberships, memberTokens, oauthGrants, users } from '../src/db/schema.ts';
 import { asUser, BOSS, DIRECT, grant, PLAIN, SALES, seedPeople, type People } from './access-fixture.ts';
-import { testKeys, TEST_OWNER } from './identity-helper.ts';
+import { request, serve, testKeys, TEST_OWNER } from './identity-helper.ts';
 import { addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 
 const NOW = Date.parse('2026-12-09T12:00:00.000Z');
@@ -25,8 +24,7 @@ let people: People;
 let seats: Record<string, string> = {};
 
 async function call(user: string, path: string, method = 'GET', body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
-  const headers: Record<string, string> = { authorization: await asUser(user, TEST_OWNER), ...(body === undefined ? {} : { 'content-type': 'application/json' }) };
-  const res = await fetch(`${base}${path}`, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const res = await request(`${base}${path}`, method, await asUser(user, TEST_OWNER), body);
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
 
@@ -42,13 +40,7 @@ beforeAll(async () => {
   held = await testDb();
   const keys = await testKeys();
   const deps = { keys, db: () => held.db, now: () => NOW, seal: () => randomBytes(32) };
-  server = createServer((req, res) => {
-    if (!handleAccessApiRequest(req, res, deps) && !handleOauthGrantsRequest(req, res, deps)) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleAccessApiRequest(req, res, deps) || handleOauthGrantsRequest(req, res, deps)));
 }, PGLITE_START_MS);
 
 beforeEach(async () => {

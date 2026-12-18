@@ -1,10 +1,10 @@
-import { randomInt } from 'node:crypto';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readBodyBytes } from '@metro-labs/http/api-http';
 import { agentSignatureValid, readAgentProof } from '@metro-labs/http/agent-signature';
 import { newAgentKey, type AgentKey } from '../src/connectors/agent-key.ts';
 import type { MetroApi } from '../src/connectors/metro-api.ts';
 import { OrgModels } from '../src/gateway/org-models.ts';
+import { serve } from './serve.ts';
 
 export const OWNER = 'org_01AGENTOWNER00000';
 export const AGENT = 'agent000001';
@@ -60,22 +60,13 @@ export async function fakeApi(key: AgentKey): Promise<FakeApi> {
     else if (path === '/api/agents/models') send(res, 200, api.delivery);
     else send(res, 404, { error: 'not found' });
   };
-  const server: Server = createServer((req, res) => {
+  const server = await serve((req, res) => {
     handle(req, res).catch(() => {
       send(res, 500, { error: 'fake api failed' });
     });
   });
-  const port = randomInt(10000, 30000);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', resolve);
-  });
-  api.base = `http://127.0.0.1:${String(port)}`;
-  api.close = () => new Promise<void>((resolve) => {
-    server.close(() => {
-      resolve();
-    });
-  });
+  api.base = server.base;
+  api.close = server.close;
   return api;
 }
 

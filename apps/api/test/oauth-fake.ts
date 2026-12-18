@@ -1,7 +1,7 @@
 import { createHash, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { googleProvider, microsoftProvider, type OAuthProviders, type ProviderId } from '../src/auth/providers.ts';
+import { listen } from './identity-helper.ts';
 
 export const GOOGLE_CLIENT = 'google-client.apps.example';
 export const MICROSOFT_CLIENT = '00000000-1111-2222-3333-444444444444';
@@ -75,10 +75,7 @@ export async function fakeProviders(redirectUri: () => string): Promise<FakeProv
         send(500, {});
       });
   });
-  await new Promise<void>((resolve) => {
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  const base = `http://${await listen(server)}`;
   const endpoints = (id: ProviderId): { authorize: string; token: string; jwks: string } => ({ authorize: `https://${id}.example/authorize`, token: `${base}/${id}/token`, jwks: `${base}/${id}/jwks` });
   let issuedCount = 0;
   return {

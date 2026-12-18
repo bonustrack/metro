@@ -1,13 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { randomInt } from 'node:crypto';
+import type { Server } from 'node:http';
 import { AGENT_TOKENS_MAX, createAgentToken } from '@metro-labs/connectors/db/agent-tokens';
 import { eq } from 'drizzle-orm';
 import { GRANT_REQUEST_MS, openGrant } from '@metro-labs/connectors/db/oauth-grants';
 import { oauthGrants } from '@metro-labs/connectors/db/schema';
 import { handleOauthGrantsRequest } from '../src/agents/oauth-grants-api.ts';
-import { auth, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { auth, request, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addRemoteAgent, PGLITE_START_MS, testDb, type TestDb } from './pglite-db.ts';
 
 const REMOTE = 'remote00001';
@@ -21,9 +19,7 @@ let base = '';
 let now = NOW;
 
 async function call(path: string, init: { method?: string; body?: unknown; who?: string; role?: 'admin' | 'member' } = {}): Promise<Response> {
-  const headers: Record<string, string> = { authorization: await auth(init.who ?? TEST_OWNER, init.role ?? 'admin') };
-  if (init.body !== undefined) headers['content-type'] = 'application/json';
-  return fetch(`${base}${path}`, { method: init.method ?? 'GET', headers, ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }) });
+  return request(`${base}${path}`, init.method ?? 'GET', await auth(init.who ?? TEST_OWNER, init.role ?? 'admin'), init.body);
 }
 
 const grant = (): Promise<string> => openGrant(held.db, { clientId: 'mc1.test.sig', clientName: 'Claude', redirectUri: REDIRECT, codeChallenge: 'c'.repeat(43), state: 'st-1' }, now);
@@ -31,13 +27,7 @@ const grant = (): Promise<string> => openGrant(held.db, { clientId: 'mc1.test.si
 beforeAll(async () => {
   held = await testDb();
   const keys = await testKeys();
-  server = createServer((req, res) => {
-    if (!handleOauthGrantsRequest(req, res, { keys, db: () => held.db, now: () => now })) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleOauthGrantsRequest(req, res, { keys, db: () => held.db, now: () => now })));
 }, PGLITE_START_MS);
 
 beforeEach(async () => {

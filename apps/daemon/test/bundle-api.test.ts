@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { localSessionApis } from '../src/routes/local-mode.ts';
@@ -10,11 +8,12 @@ import { agentIdForKey, setKeyMap } from '../src/agents/keys.ts';
 import { localAttachAccount, localCreateAgent, setLocalOwner } from '../src/agents/file-admin.ts';
 import { parseBundle } from '../src/agents/bundle.ts';
 import { auth, type Who } from './identity-helper.ts';
+import { serveApi, type Served } from './serve.ts';
 
 const OWNER = 'org_01TESTOWNER000000';
 const saved = { dir: process.env.METRO_AGENTS_DIR };
 let dir = '';
-let server: Server;
+let server: Served;
 let base = '';
 const synced: string[] = [];
 let tony = { id: '', key: '' };
@@ -41,22 +40,12 @@ beforeAll(async () => {
     capabilities: () => ({}),
     prepareAccount: (input) => Promise.resolve({ config: { token: String(input.token) }, identity: { handle: '@bot' } }),
   });
-  server = createServer((req, res) => {
-    if (handleSessionApis(req, res, apis)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  server = await serveApi((req, res) => handleSessionApis(req, res, apis));
+  base = server.base;
 });
 
 afterAll(async () => {
-  await new Promise<void>((r) => {
-    server.close(() => {
-      r();
-    });
-  });
+  await server.close();
   process.env.METRO_AGENTS_DIR = saved.dir;
   rmSync(dir, { recursive: true, force: true });
 });

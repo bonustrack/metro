@@ -1,9 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { randomInt } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
 import { encodeSignature } from '@metro-labs/inference/codex-translate';
-import { handleGatewayRequest, resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
+import { resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
 import type { ModelSetup } from '@metro-labs/inference/model-config';
+import { askGateway, closeServers, listen, readingServer, startGateway } from './gateway-fixture.ts';
 import { codexAccess, connectionId, makeConnection } from './model-fixture.ts';
 
 interface Sent {
@@ -12,7 +11,6 @@ interface Sent {
 
 const SESSION = '00aa40fe-af70-4e44-9868-2f81a5c380f6';
 const sent: Sent[] = [];
-const servers: Server[] = [];
 let base = '';
 
 const completed = [
@@ -20,16 +18,6 @@ const completed = [
   { type: 'response.output_item.done', item: { id: 'm', type: 'message', content: [{ type: 'output_text', text: 'ok' }] } },
   { type: 'response.completed', response: { id: 'r', usage: { input_tokens: 9, output_tokens: 1 } } },
 ];
-
-async function listen(server: Server): Promise<string> {
-  const port = randomInt(10_000, 30_000);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', resolve);
-  });
-  servers.push(server);
-  return `http://127.0.0.1:${String(port)}`;
-}
 
 const setup: ModelSetup = {
   primary: { connection: connectionId('codex'), model: 'gpt-6.1-sol' },
@@ -71,8 +59,7 @@ function helperTurn(steps: number, task = 'Check that the build passes.'): Recor
 }
 
 async function ask(body: Record<string, unknown>, headers: Record<string, string>): Promise<Sent> {
-  const res = await fetch(`${base}/gateway/v1/messages`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-metro-key': 'mk_ok', ...headers }, body: JSON.stringify(body) });
-  await res.text();
+  await (await askGateway(base, body, headers)).text();
   const last = sent.at(-1);
   if (last === undefined) throw new Error('nothing reached Codex');
   return last;
@@ -81,28 +68,18 @@ async function ask(body: Record<string, unknown>, headers: Record<string, string
 const helper = (agent: string): Record<string, string> => ({ 'x-claude-code-session-id': SESSION, 'x-claude-code-agent-id': agent });
 
 beforeAll(async () => {
-  const upstream = createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => {
-      sent.push({ body: JSON.parse(Buffer.concat(chunks).toString('utf8')) as Sent['body'] });
-      res.writeHead(200, { 'content-type': 'text/event-stream' });
-      for (const event of completed) res.write(`data: ${JSON.stringify(event)}\n\n`);
-      res.end();
-    });
+  const upstream = readingServer((_req, body, res) => {
+    sent.push({ body: JSON.parse(body) as Sent['body'] });
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    for (const event of completed) res.write(`data: ${JSON.stringify(event)}\n\n`);
+    res.end();
   });
   const at = await listen(upstream);
   const deps: GatewayDeps = { setup: () => setup, identify: (key) => key === 'mk_ok', codex: { base: at, refresh: () => Promise.resolve(null) } };
-  base = await listen(
-    createServer((req, res) => {
-      if (!handleGatewayRequest(req, res, deps)) res.writeHead(404).end();
-    }),
-  );
+  base = await startGateway(deps);
 });
 
-afterAll(() => {
-  for (const server of servers) server.close();
-});
+afterAll(closeServers);
 
 beforeEach(() => {
   resetGatewayState();

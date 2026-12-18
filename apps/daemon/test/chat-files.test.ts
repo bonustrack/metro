@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { generateKeyPairSync, randomInt } from 'node:crypto';
+import { generateKeyPairSync } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ChatFile } from '@metro-labs/core/chat';
@@ -13,6 +12,7 @@ import { handleChatFileRequest } from '../src/chat/files-api.ts';
 import { ChatGate } from '../src/chat/tickets.ts';
 import { ChatSessions } from '../src/chat/sessions.ts';
 import { only, rig, tick, until } from './chat-rig.ts';
+import { serveApi, type Served } from './serve.ts';
 
 const OWNER = 'org_01TESTOWNER000000';
 const AGENT = 'agent000001';
@@ -34,7 +34,7 @@ const home = mkdtempSync(join(tmpdir(), 'metro-chat-home-'));
 const root = join(home, 'chat-files');
 const files = new ChatFiles(() => root);
 const made = rig({ share: (input) => files.share(input) });
-let server: Server;
+let server: Served;
 let base = '';
 
 beforeAll(async () => {
@@ -44,17 +44,12 @@ beforeAll(async () => {
     return Promise.resolve(who === 'Bearer bob' ? { subject: OWNER, userId: 'user_01BOB', sessionId: 's', role: 'member' } : null);
   });
   const deps: ChatApiDeps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now() }), turns: made.turns, files, sessions: new ChatSessions({ read: () => Promise.resolve(null), save: () => Promise.resolve(), gone: () => false }), workers: () => null, waitMs: 200 };
-  server = createServer((req, res) => {
-    if (!handleChatRequest(req, res, deps) && !handleChatFileRequest(req, res, deps)) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  base = `http://127.0.0.1:${String((server.address() as { port: number }).port)}`;
+  server = await serveApi((req, res) => handleChatRequest(req, res, deps) || handleChatFileRequest(req, res, deps));
+  base = server.base;
 });
 
-afterAll(() => {
-  server.close();
+afterAll(async () => {
+  await server.close();
   setBearerSessions(null);
   rmSync(made.dir, { recursive: true, force: true });
   rmSync(home, { recursive: true, force: true });

@@ -15,7 +15,7 @@ import { moveAgentRows } from '../src/db/servers.ts';
 import { handleRoutinesRequest } from '../src/routines/api.ts';
 import { addMemoryRoutines, MEMORY_PROMPT, memoryRule } from '../src/routines/memory.ts';
 import { runDue, type RoutinesDeps } from '../src/routines/runs.ts';
-import { bearer, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { bearer, request, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
 import { addAgent, addRemoteAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 
@@ -56,9 +56,7 @@ interface Answer {
 }
 
 async function api(method: string, path: string, body?: unknown, who = ALICE, org = TEST_OWNER, role = 'member'): Promise<Answer> {
-  const headers: Record<string, string> = { authorization: await bearer({ sub: who, org_id: org, role }) };
-  if (body !== undefined) headers['content-type'] = 'application/json';
-  const res = await fetch(`${base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await request(`${base}${path}`, method, await bearer({ sub: who, org_id: org, role }), body);
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
 

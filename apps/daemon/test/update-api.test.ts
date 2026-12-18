@@ -1,18 +1,17 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleUpdateRequest, type UpdateApiDeps } from '../src/server/update.ts';
 import { auth, type Who } from './identity-helper.ts';
+import { serveApi, type Served } from './serve.ts';
 
 const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
 
 let dir = '';
 let bin = '';
 let restarts = 0;
-let server: Server;
+let server: Served;
 let base = '';
 
 function fakeCli(script: string): void {
@@ -33,22 +32,12 @@ const deps: UpdateApiDeps = {
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'metro-update-'));
   bin = join(dir, 'cli.mjs');
-  server = createServer((req, res) => {
-    if (handleUpdateRequest(req, res, deps)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  server = await serveApi((req, res) => handleUpdateRequest(req, res, deps));
+  base = server.base;
 });
 
 afterAll(async () => {
-  await new Promise<void>((r) => {
-    server.close(() => {
-      r();
-    });
-  });
+  await server.close();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -124,16 +113,9 @@ describe('updating metro from the page', () => {
 
   test('without a CLI path the daemon says it cannot update itself', async () => {
     const res = await fetch(`${base}/api/update`, { headers: { authorization: await auth(OWNER) } }).then(async (r) => {
-      const local = createServer((req, out) => {
-        if (handleUpdateRequest(req, out, { ...deps, cliBin: () => '' })) return;
-        out.writeHead(404).end();
-      });
-      await new Promise<void>((done) => {
-        local.listen(0, '127.0.0.1', done);
-      });
-      const port = (local.address() as AddressInfo).port;
-      const answer = await fetch(`http://127.0.0.1:${String(port)}/api/update`, { headers: { authorization: await auth(OWNER) } });
-      local.close();
+      const local = await serveApi((req, out) => handleUpdateRequest(req, out, { ...deps, cliBin: () => '' }));
+      const answer = await fetch(`${local.base}/api/update`, { headers: { authorization: await auth(OWNER) } });
+      await local.close();
       return r.ok ? answer : answer;
     });
     expect(res.status).toBe(400);

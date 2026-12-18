@@ -1,15 +1,7 @@
 import { expect, test } from 'bun:test';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
-import * as schema from '../src/db/schema.ts';
-import { PGLITE_START_MS } from './pglite-db.ts';
+import type { PGlite } from '@electric-sql/pglite';
+import { emptyDb, PGLITE_START_MS } from './pglite-db.ts';
 
-const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 const ORG = 'org_01SESSIONS000000';
 const AGENT = 'agent000001';
 const OTHER = 'agent000002';
@@ -17,14 +9,6 @@ const CHAT = 'chat0000001';
 const MAIN = 'sess0000001';
 const WORKER = 'sess0000002';
 const MEGA = 1_048_576;
-
-function through(dir: string, last: number): void {
-  cpSync(DIR, dir, { recursive: true });
-  const path = join(dir, 'meta', '_journal.json');
-  const journal = JSON.parse(readFileSync(path, 'utf8')) as { entries: { idx: number }[] };
-  journal.entries = journal.entries.filter((entry) => entry.idx <= last);
-  writeFileSync(path, JSON.stringify(journal));
-}
 
 const refused = async (client: PGlite, query: string, params: unknown[] = []): Promise<boolean> => client.query(query, params).then(() => false, () => true);
 
@@ -40,17 +24,14 @@ const chunk = (client: PGlite, id: string, seq: number, bytes: number) =>
 const count = async (client: PGlite, table: string): Promise<number> => Number((await client.query<{ n: string }>(`SELECT count(*) AS n FROM ${table}`)).rows[0]?.n);
 
 test('0056 keeps sessions, their chunks and the runner ledger, and a chat names its session', async () => {
-  const before = mkdtempSync(join(tmpdir(), 'metro-sessions-55-'));
-  const client = new PGlite();
-  const db = drizzle(client, { schema });
+  const { client, migrateTo } = emptyDb();
   try {
-    through(before, 55);
-    await migrate(db, { migrationsFolder: before });
+    await migrateTo(55);
     await client.query("INSERT INTO organizations (id, slug, created_at, updated_at) VALUES ($1, 'sessions', 'now', 'now')", [ORG]);
     await client.query("INSERT INTO agents (id, owner, kind, host, name, added_at, slug) VALUES ($1, $2, 'box', 'tony.example', 'Tony', 'now', 'tony')", [AGENT, ORG]);
     await client.query("INSERT INTO agents (id, owner, kind, host, name, added_at, slug) VALUES ($1, $2, 'box', 'andy.example', 'Andy', 'now', 'andy')", [OTHER, ORG]);
     await client.query("INSERT INTO chats (id, owner, agent, created_by, title, created_at, updated_at) VALUES ($1, $2, $3, 'user_01A', 'v1.title', 1, 1)", [CHAT, ORG, AGENT]);
-    await migrate(db, { migrationsFolder: DIR });
+    await migrateTo();
 
     expect((await client.query('SELECT session FROM chats WHERE id = $1', [CHAT])).rows).toEqual([{ session: null }]);
     await client.query("UPDATE chats SET session = 'b1f0c2d4-0000-4000-8000-000000000001' WHERE id = $1", [CHAT]);
@@ -96,6 +77,5 @@ test('0056 keeps sessions, their chunks and the runner ledger, and a chat names 
     expect(await count(client, 'agent_sessions')).toBe(0);
   } finally {
     await client.close();
-    rmSync(before, { recursive: true, force: true });
   }
 }, PGLITE_START_MS);

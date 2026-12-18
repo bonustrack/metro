@@ -2,11 +2,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from '
 import { log } from '@metro-labs/core/log';
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
 import { ApiError } from '@metro-labs/http/api-error';
-import { createServer, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { randomInt } from 'node:crypto';
+import type { ServerResponse } from 'node:http';
 import { listRemoteTools, toolTitleOf } from '@metro-labs/http/connector-tools';
 import { ConnectorVerifyError } from '@metro-labs/http/connector-url';
+import { serve, type Served } from './serve.ts';
 
 interface Seen {
   method: string;
@@ -14,7 +13,7 @@ interface Seen {
   headers: Record<string, string | string[] | undefined>;
 }
 
-let server: Server;
+let server: Served;
 let origin = '';
 let seen: Seen[] = [];
 let pages = 1;
@@ -27,7 +26,7 @@ const answer = (res: ServerResponse, id: number, result: unknown): void => {
 };
 
 beforeAll(async () => {
-  server = createServer((req, res) => {
+  server = await serve((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
     req.on('end', () => {
@@ -52,12 +51,11 @@ beforeAll(async () => {
       } else res.writeHead(405).end();
     });
   });
-  await new Promise<void>((r) => server.listen(randomInt(10_000, 30_000), '127.0.0.1', () => r()));
-  origin = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  origin = server.base;
 });
 
 afterAll(async () => {
-  await new Promise<void>((r) => server.close(() => r()));
+  await server.close();
 });
 
 beforeEach(() => {

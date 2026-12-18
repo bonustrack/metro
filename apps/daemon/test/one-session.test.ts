@@ -8,15 +8,13 @@
  * agent's stream.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
 import { setAgentMap } from '../src/agents/map.ts';
-import { asLine } from '@metro-labs/core/lines';
-import { publishEvent, type MetroEvent } from '@metro-labs/core/events';
-import { initSession, openGet, RUNNER } from './mcp-probe.ts';
+import { publishEvent } from '@metro-labs/core/events';
+import { initSession, mcpHeaders, msgOn as msg, openGet, RUNNER } from './mcp-probe.ts';
+import { serve, type Served } from './serve.ts';
 import { settle, waitFor } from './wait.ts';
 
 const TOKEN = 'mk_one_tony';
@@ -25,24 +23,11 @@ const STRAY_ACCOUNT = 'a9-unmapped';
 const LINE = `metro://whatsapp/${ACCOUNT}/111@lid`;
 const STRAY_LINE = `metro://whatsapp/${STRAY_ACCOUNT}/222@lid`;
 
-let server: Server | undefined;
+let server: Served | undefined;
 let base = '';
 let switchModel: (model: string | null) => boolean = () => false;
 
 const url = (): string => `${base}/mcp?token=${TOKEN}`;
-
-const msg = (line: string, text: string): MetroEvent =>
-  ({
-    id: `id-${randomUUID()}`,
-    ts: new Date().toISOString(),
-    station: 'whatsapp',
-    line: asLine(line),
-    from: asLine(`${line}/sender`),
-    to: asLine(line),
-    text,
-    messageId: `m-${randomUUID()}`,
-    event: { type: 'msg' },
-  }) as unknown as MetroEvent;
 
 beforeAll(async () => {
   setKeyMap([{ key: TOKEN, agentId: 'agent000001' }]);
@@ -50,30 +35,20 @@ beforeAll(async () => {
   const handler = await createMetroMcp();
   handler.startInbound();
   switchModel = handler.switchModel;
-  server = createServer((req, res) => {
+  server = await serve((req, res) => {
     void handler.httpHandler(req, res);
   });
-  await new Promise<void>((r) => server?.listen(0, '127.0.0.1', () => r()));
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  base = server.base;
 });
 
 afterAll(async () => {
   setKeyMap([]);
   setAgentMap({}, {});
-  if (server) await new Promise<void>((r) => server?.close(() => r()));
+  await server?.close();
 });
 
 const toolsList = (sessionId?: string): Promise<Response> =>
-  fetch(url(), {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      accept: 'application/json, text/event-stream',
-      'mcp-protocol-version': '2025-06-18',
-      ...(sessionId === undefined ? {} : { 'mcp-session-id': sessionId }),
-    },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
-  });
+  fetch(url(), { method: 'POST', headers: mcpHeaders(sessionId), body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) });
 
 describe('one session per box', () => {
   test('a second initialize supersedes the first and ends its stream', async () => {

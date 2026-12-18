@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { randomInt } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { gatewayUrl, handleGatewayRelay, type RelayDeps } from '../src/gateway/relay.ts';
+import { serve, serveApi, type Served } from './serve.ts';
 
 const TOKEN = `mcp_${'T'.repeat(43)}`;
 const AGENT_KEY = 'mk_ok';
@@ -17,23 +16,15 @@ interface Seen {
 
 const seen: Seen[] = [];
 let answer: (res: ServerResponse) => void = () => undefined;
-let upstream: Server;
+let upstream: Served;
 let upstreamBase = '';
-let box: Server;
+let box: Served;
 let boxBase = '';
 let token: string | null = TOKEN;
 let reregistered = 0;
 
-async function listen(server: Server): Promise<string> {
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  return `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-}
-
 beforeAll(async () => {
-  upstream = createServer((req, res) => {
+  upstream = await serve((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
     req.on('end', () => {
@@ -41,17 +32,15 @@ beforeAll(async () => {
       answer(res);
     });
   });
-  upstreamBase = await listen(upstream);
+  upstreamBase = upstream.base;
   const deps = (): RelayDeps => ({ url: upstreamBase, identify: (key) => key === AGENT_KEY, token: () => token, reregister: () => { reregistered += 1; }, chatAskers: (chat) => CHAT_ASKERS[chat] ?? [] });
-  box = createServer((req, res) => {
-    if (!handleGatewayRelay(req, res, deps())) res.writeHead(404).end();
-  });
-  boxBase = await listen(box);
+  box = await serveApi((req, res) => handleGatewayRelay(req, res, deps()));
+  boxBase = box.base;
 });
 
-afterAll(() => {
-  upstream.close();
-  box.close();
+afterAll(async () => {
+  await upstream.close();
+  await box.close();
 });
 
 beforeEach(() => {
@@ -132,31 +121,27 @@ describe('the box relays its model requests to gateway.metro.box', () => {
 
   test('with no gateway set, every model request is a 503 that says so, and nothing goes up', async () => {
     const off: RelayDeps = { url: null, identify: () => true, token: () => TOKEN, reregister: () => undefined };
-    const server = createServer((req, res) => {
-      if (!handleGatewayRelay(req, res, off)) res.writeHead(404).end();
-    });
-    const base = await listen(server);
+    const server = await serveApi((req, res) => handleGatewayRelay(req, res, off));
+    const base = server.base;
     try {
       const res = await fetch(`${base}/gateway/v1/messages`, { method: 'POST', headers: { 'x-metro-key': AGENT_KEY }, body: '{}' });
       expect(res.status).toBe(503);
       expect(await res.text()).toContain('no model gateway');
       expect(seen).toEqual([]);
     } finally {
-      server.close();
+      await server.close();
     }
   });
 
   test('a gateway that cannot be reached is a 502 Claude Code retries, and HEAD hello stays local', async () => {
     const down: RelayDeps = { url: 'http://127.0.0.1:1', identify: () => true, token: () => TOKEN, reregister: () => undefined };
-    const server = createServer((req, res) => {
-      if (!handleGatewayRelay(req, res, down)) res.writeHead(404).end();
-    });
-    const base = await listen(server);
+    const server = await serveApi((req, res) => handleGatewayRelay(req, res, down));
+    const base = server.base;
     try {
       expect((await fetch(`${base}/gateway/v1/messages`, { method: 'POST', headers: { 'x-metro-key': 'k' }, body: '{}' })).status).toBe(502);
       expect((await fetch(`${base}/gateway/api/hello`, { method: 'HEAD' })).status).toBe(200);
     } finally {
-      server.close();
+      await server.close();
     }
   });
 });

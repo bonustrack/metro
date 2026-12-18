@@ -1,6 +1,4 @@
-import { generateKeyPairSync, randomBytes, randomInt, type KeyObject } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { generateKeyPairSync, randomBytes, type KeyObject } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { agentKeyId, rawPublicKey, signAgentRequest } from '@metro-labs/http/agent-signature';
 import { AgentAuth } from '@metro-labs/connectors/agent-auth';
@@ -9,7 +7,7 @@ import { agentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
 import { handleAgentMemoryRequest, type AgentMemoryDeps } from '../src/memory/agent-api.ts';
 import { handleMemoryApiRequest } from '../src/memory/api.ts';
 import type { MemoryLimits } from '@metro-labs/connectors/memory-model';
-import { bearer, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { bearer, request, serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { ownCollections, shareWithEveryone } from './everyone-fixture.ts';
 import { addAgent, testDb, type TestDb } from './pglite-db.ts';
 
@@ -46,13 +44,6 @@ export interface MemoryTest {
   close: () => Promise<void>;
 }
 
-async function listen(server: Server): Promise<string> {
-  await new Promise<void>((resolve) => {
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  return `127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-}
-
 const parsed = async (res: Response): Promise<Answer> => {
   const text = await res.text();
   return { status: res.status, body: text === '' ? {} : (JSON.parse(text) as Record<string, unknown>) };
@@ -72,10 +63,7 @@ export async function startMemory(): Promise<MemoryTest> {
     nonces: agentNonceStore(() => held.db, () => clock.now),
     auth: new AgentAuth('', () => clock.now),
   };
-  const server = createServer((req, res) => {
-    if (!handleAgentMemoryRequest(req, res, deps) && !handleMemoryApiRequest(req, res, deps)) res.writeHead(404).end();
-  });
-  const host = await listen(server);
+  const { server, host } = await serve((req, res) => handleAgentMemoryRequest(req, res, deps) || handleMemoryApiRequest(req, res, deps));
   deps.auth = new AgentAuth(host, () => clock.now);
   let ours: Key | null = null;
   const enroll = async (agent: string, owner = TEST_OWNER): Promise<Key> => {
@@ -95,9 +83,7 @@ export async function startMemory(): Promise<MemoryTest> {
       await ownCollections(held.db, org, clock.now);
       await shareWithEveryone(held.db, org);
     }
-    const headers: Record<string, string> = { authorization: await bearer({ sub: who, org_id: org, role: ROLES[who] ?? 'member' }) };
-    if (body !== undefined) headers['content-type'] = 'application/json';
-    return parsed(await fetch(`http://${host}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }));
+    return parsed(await request(`http://${host}${path}`, method, await bearer({ sub: who, org_id: org, role: ROLES[who] ?? 'member' }), body));
   };
   const signed: MemoryTest['signed'] = async (name, body, signer = key()) => {
     const path = `/api/agents/memory/${name}`;

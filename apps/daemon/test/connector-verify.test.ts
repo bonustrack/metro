@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ConnectorVerifyError, parseConnectorUrl } from '@metro-labs/http/connector-url';
 import { verifyRemoteMcp, type ConnectorAuth } from '@metro-labs/http/connector-mcp';
+import { serve, type Served } from './serve.ts';
 
 const NONE: ConnectorAuth = { kind: 'none' };
 const BEARER: ConnectorAuth = {
@@ -20,7 +20,7 @@ interface Seen {
 
 type Reply = (req: IncomingMessage, res: ServerResponse, body: unknown) => void;
 
-let server: Server;
+let server: Served;
 let origin: string;
 let deadPort: number;
 let seen: Seen[] = [];
@@ -89,7 +89,7 @@ async function refusal(run: Promise<unknown>): Promise<ConnectorVerifyError> {
 }
 
 beforeAll(async () => {
-  server = createServer((req, res) => {
+  server = await serve((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
     req.on('end', () => {
@@ -109,17 +109,15 @@ beforeAll(async () => {
       reply(req, res, body);
     });
   });
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
-  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  origin = server.base;
 
-  const doomed = createServer(() => undefined);
-  await new Promise<void>((r) => doomed.listen(0, '127.0.0.1', () => r()));
-  deadPort = (doomed.address() as AddressInfo).port;
-  await new Promise<void>((r) => doomed.close(() => r()));
+  const doomed = await serve(() => undefined);
+  deadPort = Number(new URL(doomed.base).port);
+  await doomed.close();
 });
 
 afterAll(async () => {
-  await new Promise<void>((r) => server.close(() => r()));
+  await server.close();
 });
 
 beforeEach(() => {

@@ -1,6 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
 import { log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { JwksKeys } from '@metro-labs/http/user-token';
@@ -15,6 +14,7 @@ import { memoryUsers } from './users-fake.ts';
 import { fakeIssuer, sessionClaims, type FakeIssuer } from '../../../packages/http/test/token-fixture.ts';
 import { BOX, BOX_DISK, HOST, OTHER, OTHER_DISK, fakeAccount, fakeDeletionAws, instance, otherDisk, otherServer, volume, type FakeAccount } from './deletion-fake.ts';
 import { CHANGED_SINCE_DIALOG, ENTRY_ONLY, LONG_AGO, STILL_REFUSED, confirmOf } from './deletion-cases.ts';
+import { serve } from './identity-helper.ts';
 
 const OPERATOR_ORG = 'org_01STAGELABS00000';
 const CLIENT_ORG = 'org_01CLIENT00000000';
@@ -76,13 +76,7 @@ beforeAll(async () => {
   await deps.users.noteLogin({ id: OPERATOR, email: 'admin@stage.box', name: 'Stage Labs', picture: null, createdAt: '2026-09-01T10:00:00.000Z' }, '2026-09-29T10:00:00.000Z');
   await deps.users.noteLogin({ id: CLIENT_ADMIN, email: 'bob@client.example', name: 'Bob', picture: null, createdAt: '2026-09-02T10:00:00.000Z' }, '2026-09-29T10:00:00.000Z');
   await deps.users.setStatus(CLIENT_ADMIN, 'approved');
-  server = createServer((req, res) => {
-    if (!handleAdminApiRequest(req, res, deps)) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleAdminApiRequest(req, res, deps)));
 });
 
 afterAll(async () => {

@@ -1,39 +1,25 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { hostname } from 'node:os';
 import { handleMachineRequest, machineInfo } from '../src/server/machine.js';
+import { keepEnv } from './env.ts';
 import { auth } from './identity-helper.ts';
+import { serveApi, type Served } from './serve.ts';
 
 const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
-let server: Server;
+let server: Served;
 let base = '';
-const saved = { store: process.env.METRO_RUNTIME_STORE, pub: process.env.METRO_PUBLIC_URL };
+const restoreEnv = keepEnv('METRO_RUNTIME_STORE', 'METRO_PUBLIC_URL');
 
 beforeAll(async () => {
   process.env.METRO_RUNTIME_STORE = '/home/u/.metro/runtime';
   process.env.METRO_PUBLIC_URL = 'https://metro-abc123.tail1234.ts.net/';
-  server = createServer((req, res) => {
-    if (
-      handleMachineRequest(req, res, {
-        startedAt: '2026-09-05T20:00:00.000Z',
-      })
-    )
-      return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  server = await serveApi((req, res) => handleMachineRequest(req, res, { startedAt: '2026-09-05T20:00:00.000Z' }));
+  base = server.base;
 });
 
-afterAll(() => {
-  server.close();
-  if (saved.store === undefined) delete process.env.METRO_RUNTIME_STORE;
-  else process.env.METRO_RUNTIME_STORE = saved.store;
-  if (saved.pub === undefined) delete process.env.METRO_PUBLIC_URL;
-  else process.env.METRO_PUBLIC_URL = saved.pub;
+afterAll(async () => {
+  await server.close();
+  restoreEnv();
 });
 
 describe('what a daemon says about its machine', () => {

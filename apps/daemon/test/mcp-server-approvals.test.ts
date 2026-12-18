@@ -1,6 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,10 +17,11 @@ import { chatCallAnswered, forgetChatMarks, markChatCalls, setChatMarksFile } fr
 import { newAgentKey, saveAgentKey } from '../src/connectors/agent-key.ts';
 import { makeEmit } from '../src/routes/http.ts';
 import type { McpServerLink } from '../src/mcp-server/link.ts';
+import { approvalsCall, type PageAnswer } from './channel-asks-harness.ts';
 import { bootDaemon, type Daemon } from './http-harness.ts';
-import { auth, authAs, TEST_OWNER } from './identity-helper.ts';
-import { initSession, openGet, type GetStream } from './mcp-probe.ts';
+import { initSession, msgOn, openGet, type GetStream } from './mcp-probe.ts';
 import { AGENT, approval, fakeMcpServer, linkTo, type FakeMcpServer } from './mcp-server-fixture.ts';
+import { serve, type Served } from './serve.ts';
 import { settle, waitFor } from './wait.ts';
 
 const KEY = 'mk_mcp_server_approvals';
@@ -36,7 +36,7 @@ const noticeOf = (id: string, who = 'Andy'): string => `Approval needed: ${who} 
 const pointerOf = (id: string): string => `Approval ${id} is answered on metro.box, not in chat: ${linkOf(id)}`;
 
 let calls: { action: string; args: Record<string, unknown> }[] = [];
-let mcpServer: Server | undefined;
+let mcpServer: Served | undefined;
 let mcpUrl = '';
 let page: Daemon | undefined;
 let stream: GetStream | undefined;
@@ -46,32 +46,14 @@ let link: McpServerLink | undefined;
 let mcpLive: ((on: boolean) => void) | undefined;
 
 const chat = (line: string, from: string, text: string): void => {
-  publishEvent({
-    id: `ev-${randomUUID()}`,
-    ts: new Date().toISOString(),
-    station: 'telegram-bot',
-    line: asLine(line),
-    from: asLine(from),
-    to: asLine(line),
-    text,
-    messageId: `mm-${randomUUID()}`,
-    event: { type: 'msg' },
-  } as unknown as MetroEvent);
+  publishEvent(msgOn(line, text, from));
 };
 
 const sends = (): [unknown, unknown][] => calls.filter((c) => c.action === 'send').map((c) => [c.args.line, c.args.text]);
 const raw = (): string => stream?.raw() ?? '';
 const approvalsSeen = (): number => fake.seen.filter((s) => s.path === '/v1/approvals').length;
 
-async function pageCall(method: string, path: string, body?: unknown, as?: string): Promise<{ status: number; body: Record<string, unknown> }> {
-  if (page === undefined) throw new Error('no page daemon');
-  const res = await fetch(`${page.base}/api/approvals${path}`, {
-    method,
-    headers: { authorization: as === undefined ? await auth(TEST_OWNER, 'member') : await authAs(TEST_OWNER, as), 'content-type': 'application/json' },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
-}
+const pageCall = (method: string, path: string, body?: unknown, as?: string): Promise<PageAnswer> => approvalsCall(page, method, path, body, as);
 
 function startLink(): void {
   link = linkTo(fake, dir, holdServerApproval);
@@ -92,12 +74,10 @@ beforeAll(async () => {
   const handler = await createMetroMcp({ publish: makeEmit() });
   mcpLive = handler.setLiveEvents;
   handler.startInbound();
-  mcpServer = createServer((req, res) => {
+  mcpServer = await serve((req, res) => {
     handler.httpHandler(req, res).catch(() => undefined);
   });
-  const port = randomInt(10000, 30000);
-  await new Promise<void>((r) => mcpServer?.listen(port, '127.0.0.1', () => r()));
-  mcpUrl = `http://127.0.0.1:${String(port)}/mcp?token=${KEY}`;
+  mcpUrl = `${mcpServer.base}/mcp?token=${KEY}`;
   stream = await openGet(mcpUrl, await initSession(mcpUrl));
   page = await bootDaemon({});
   chat(LINE, OWNER_SENDER, 'hello agent');
@@ -109,7 +89,7 @@ afterAll(async () => {
   await stream?.stop();
   await page?.close();
   await fake.close();
-  if (mcpServer) await new Promise<void>((r) => mcpServer?.close(() => r()));
+  await mcpServer?.close();
   setKeyMap([]);
   setAgentMap({}, {});
   setAllowlistMap({});

@@ -1,12 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { publishEvent, type MetroEvent } from '@metro-labs/core/events';
-import { asLine } from '@metro-labs/core/lines';
+import { publishEvent } from '@metro-labs/core/events';
 import { createMetroMcp } from '../src/mcp/index.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
 import { setAgentMap, setAllowlistMap, setDisabledAccounts } from '../src/agents/map.ts';
@@ -17,9 +13,10 @@ import { expirePrompts, forgetAllPrompts, pendingPrompts } from '../src/approval
 import { approvalAgentOf, approvalLinkOf, setApprovalAgent } from '../src/approvals/link.ts';
 import { promptNotice } from '../src/mcp/permission-prompt.ts';
 import { MCP_INSTRUCTIONS } from '../src/mcp/instructions.ts';
+import { approvalsCall, type PageAnswer } from './channel-asks-harness.ts';
 import { bootDaemon, type Daemon } from './http-harness.ts';
-import { auth, TEST_OWNER } from './identity-helper.ts';
-import { initSession, openGet, type GetStream } from './mcp-probe.ts';
+import { initSession, mcpHeaders, msgOn, openGet, type GetStream } from './mcp-probe.ts';
+import { serve, type Served } from './serve.ts';
 import { settle, waitFor } from './wait.ts';
 
 const AGENT = 'agent000001';
@@ -46,33 +43,16 @@ interface TrainCall {
 
 let calls: TrainCall[] = [];
 let mcp: Awaited<ReturnType<typeof createMetroMcp>> | undefined;
-let mcpServer: Server | undefined;
+let mcpServer: Served | undefined;
 let mcpUrl = '';
 let page: Daemon | undefined;
 let stream: GetStream | undefined;
 let sessionId = '';
 
-const headers = (): Record<string, string> => ({
-  'content-type': 'application/json',
-  accept: 'application/json, text/event-stream',
-  'mcp-session-id': sessionId,
-  'mcp-protocol-version': '2025-06-18',
-});
+const headers = (): Record<string, string> => mcpHeaders(sessionId);
 
 const chat = (line: string, from: string, text: string, verified?: boolean, isPrivate?: boolean): void => {
-  publishEvent({
-    id: `ev-${randomUUID()}`,
-    ts: new Date().toISOString(),
-    station: 'telegram-bot',
-    line: asLine(line),
-    from: asLine(from),
-    to: asLine(line),
-    text,
-    messageId: `mm-${randomUUID()}`,
-    event: { type: 'msg' },
-    ...(verified === undefined ? {} : { senderVerified: verified }),
-    ...(isPrivate === undefined ? {} : { isPrivate }),
-  } as unknown as MetroEvent);
+  publishEvent(msgOn(line, text, from, { ...(verified === undefined ? {} : { senderVerified: verified }), ...(isPrivate === undefined ? {} : { isPrivate }) }));
 };
 
 const raw = (): string => stream?.raw() ?? '';
@@ -114,15 +94,7 @@ const answered = (requestId: string, behavior: string): boolean =>
 
 const sends = (): Record<string, unknown>[] => calls.filter((c) => c.action === 'send').map((c) => c.args);
 
-async function pageCall(method: string, path: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
-  if (page === undefined) throw new Error('no page daemon');
-  const res = await fetch(`${page.base}/api/approvals${path}`, {
-    method,
-    headers: { authorization: await auth(TEST_OWNER, 'member'), 'content-type': 'application/json' },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
-}
+const pageCall = (method: string, path: string, body?: unknown): Promise<PageAnswer> => approvalsCall(page, method, path, body);
 
 beforeAll(async () => {
   forgetAllPrompts();
@@ -133,11 +105,10 @@ beforeAll(async () => {
   const handler = await createMetroMcp();
   mcp = handler;
   handler.startInbound();
-  mcpServer = createServer((req, res) => {
+  mcpServer = await serve((req, res) => {
     handler.httpHandler(req, res).catch(() => undefined);
   });
-  await new Promise<void>((r) => mcpServer?.listen(0, '127.0.0.1', () => r()));
-  mcpUrl = `http://127.0.0.1:${String((mcpServer.address() as AddressInfo).port)}/mcp?token=${TOKEN}`;
+  mcpUrl = `${mcpServer.base}/mcp?token=${TOKEN}`;
   sessionId = await initSession(mcpUrl);
   stream = await openGet(mcpUrl, sessionId);
   page = await bootDaemon({});
@@ -147,7 +118,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await stream?.stop();
   await page?.close();
-  if (mcpServer) await new Promise<void>((r) => mcpServer?.close(() => r()));
+  await mcpServer?.close();
   setKeyMap([]);
   setAgentMap({}, {});
   setAllowlistMap({});

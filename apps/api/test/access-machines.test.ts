@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { randomInt } from 'node:crypto';
+import type { Server } from 'node:http';
 import { eq, sql } from 'drizzle-orm';
 import { leaveOrganization } from '@metro-labs/connectors/db/agent-keys';
 import type { Session } from '@metro-labs/http/user-token';
@@ -13,7 +11,7 @@ import { handleServersApiRequest, type ServersApiDeps } from '../src/servers.ts'
 import { agentKindOf, type ServerEntry } from '../src/server-types.ts';
 import { asUser, BOSS, DIRECT, expectedFor, PLAIN, SALES, seedPeople, shareFour, type People, type Shared } from './access-fixture.ts';
 import { everyoneRole } from './everyone-fixture.ts';
-import { testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
+import { serve, testKeys, TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, PGLITE_START_MS, PGLITE_STEP_MS, testDb, type TestDb } from './pglite-db.ts';
 
 const EVERYBODY = [BOSS, PLAIN, SALES, DIRECT];
@@ -45,14 +43,7 @@ beforeAll(async () => {
   held = await testDb();
   const keys = await testKeys();
   const servers: ServersApiDeps = { list: listed, add: refuse, addRemote: refuse, rename: refuse, remove: refuse, avatar: refuse, move: refuse, keys, access: accessReader(() => held.db) };
-  server = createServer((req, res) => {
-    if (handleRolesApiRequest(req, res, { keys, db: () => held.db, now: () => AT })) return;
-    if (!handleServersApiRequest(req, res, servers)) res.writeHead(404).end();
-  });
-  await new Promise<void>((resolve) => {
-    server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, base } = await serve((req, res) => handleRolesApiRequest(req, res, { keys, db: () => held.db, now: () => AT }) || handleServersApiRequest(req, res, servers)));
 }, PGLITE_START_MS);
 
 beforeEach(async () => {

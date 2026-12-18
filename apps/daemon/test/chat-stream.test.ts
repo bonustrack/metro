@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { generateKeyPairSync, randomInt } from 'node:crypto';
+import { generateKeyPairSync } from 'node:crypto';
 import { rmSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
 import { ApiError } from '@metro-labs/http/api-error';
 import { setBearerSessions } from '@metro-labs/http/api-http';
 import { signChatTicket, textDigest, type ChatTicketClaims } from '@metro-labs/http/chat-ticket';
@@ -10,6 +9,7 @@ import { ChatFiles } from '../src/chat/files.ts';
 import { ChatStreams } from '../src/chat/stream.ts';
 import { ChatGate } from '../src/chat/tickets.ts';
 import { only, rig, tick, until } from './chat-rig.ts';
+import { serve, serveApi, type Served } from './serve.ts';
 
 const OWNER = 'org_01TESTOWNER000000';
 const AGENT = 'agent000001';
@@ -80,7 +80,7 @@ class Reader {
 }
 
 describe('the chat streams', () => {
-  let server: Server;
+  let server: Served;
   let base = '';
   const made = rig();
   const clock = { at: Date.now() };
@@ -92,17 +92,12 @@ describe('the chat streams', () => {
       return Promise.resolve(req.headers.authorization === 'Bearer alice' ? { subject: OWNER, userId: ALICE, sessionId: 's', role: 'member' } : null);
     });
     const deps: ChatApiDeps = { gate: new ChatGate({ keys, owner: () => OWNER, server: () => AGENT, now: () => Date.now() }), turns: made.turns, files: new ChatFiles(() => made.dir), waitMs: 200, streams };
-    server = createServer((req, res) => {
-      if (!handleChatRequest(req, res, deps)) res.writeHead(404).end();
-    });
-    await new Promise<void>((resolve) => {
-      server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-    });
-    base = `http://127.0.0.1:${String((server.address() as { port: number }).port)}`;
+    server = await serveApi((req, res) => handleChatRequest(req, res, deps));
+    base = server.base;
   });
 
-  afterAll(() => {
-    server.close();
+  afterAll(async () => {
+    await server.close();
     setBearerSessions(null);
     rmSync(made.dir, { recursive: true, force: true });
   });
@@ -229,14 +224,11 @@ describe('the chat streams', () => {
       ended: () => false,
     });
     const failures = [new ApiError('The agent has no reply in progress for this message.', 404), new Error('boom')];
-    const local = createServer((req, res) => {
+    const local = await serve((req, res) => {
       const fail = failures.shift() ?? new Error('none left');
       streams.serve(req, res, feed(fail), { after: -1, expiresAt: Date.now() + 60_000 }).catch(() => undefined);
     });
-    await new Promise<void>((resolve) => {
-      local.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve);
-    });
-    const url = `http://127.0.0.1:${String((local.address() as { port: number }).port)}/`;
+    const url = `${local.base}/`;
     for (const want of [{ status: 404, error: 'The agent has no reply in progress for this message.' }, { status: 500, error: 'chat failed' }]) {
       const stream = new Reader(await fetch(url, { method: 'POST' }));
       await until(() => stream.ended);
@@ -246,6 +238,6 @@ describe('the chat streams', () => {
     }
     expect(reads).toBe(4);
     expect(streams.count).toBe(0);
-    local.close();
+    await local.close();
   });
 });

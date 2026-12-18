@@ -1,41 +1,30 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, statSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleVoiceRequest } from '../src/voice/api.ts';
 import { languageOf, parseVoice } from '../src/voice/store.ts';
 import { sttUrl } from '../src/voice/scribe.ts';
+import { keepEnv } from './env.ts';
 import { auth } from './identity-helper.ts';
+import { serveApi, type Served } from './serve.ts';
 
 const OWNER = 'org_01VOICETEST000000000';
-const saved = process.env.METRO_AGENTS_DIR;
+const restoreEnv = keepEnv('METRO_AGENTS_DIR');
 let dir = '';
-let server: Server;
+let server: Served;
 let base = '';
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'metro-voice-'));
   process.env.METRO_AGENTS_DIR = dir;
-  server = createServer((req, res) => {
-    if (handleVoiceRequest(req, res)) return;
-    res.writeHead(404).end();
-  });
-  await new Promise<void>((r) => {
-    server.listen(0, '127.0.0.1', r);
-  });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  server = await serveApi((req, res) => handleVoiceRequest(req, res));
+  base = server.base;
 });
 
 afterAll(async () => {
-  if (saved === undefined) delete process.env.METRO_AGENTS_DIR;
-  else process.env.METRO_AGENTS_DIR = saved;
-  await new Promise<void>((r) => {
-    server.close(() => {
-      r();
-    });
-  });
+  restoreEnv();
+  await server.close();
 });
 
 const call = async (method: string, role: 'admin' | 'member' | null, body?: unknown): Promise<Response> =>

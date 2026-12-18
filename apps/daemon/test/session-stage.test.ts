@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { randomBytes, randomInt } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +13,7 @@ import { fileReader } from '../src/sessions/client.ts';
 import { SessionOffsets } from '../src/sessions/offsets.ts';
 import type { Need } from '../src/sessions/backfill.ts';
 import { fetchWanted, stageMain, stageSession, type StageDeps } from '../src/sessions/stage.ts';
+import { serveApi, type Served } from './serve.ts';
 import { diskStage, Metro, type DiskStage } from './session-world.ts';
 
 const S = 'b1f0c2d4-1111-4222-8333-444455556666';
@@ -196,7 +195,7 @@ describe('an api.metro.box without the batched read', () => {
 });
 
 describe('the endpoint a runner calls', () => {
-  let server: Server;
+  let server: Served;
   let url = '';
   const asked: string[] = [];
   const needs: unknown[] = [];
@@ -205,20 +204,19 @@ describe('the endpoint a runner calls', () => {
     setKeyMap([{ key: KEY, agentId: 'agent000001' }]);
     asked.length = 0;
     needs.length = 0;
-    server = createServer((req, res) => {
+    server = await serveApi((req, res) => {
       const routes = {
         main: () => { asked.push('main'); return Promise.resolve({ files: 0, bytes: 0, incomplete: 0, later: 0 }); },
         session: (id: string) => { asked.push(id); return Promise.resolve({ files: 1, bytes: 5, incomplete: 0, later: 2 }); },
         need: (id: string, need: Need) => { needs.push([id, need]); return Promise.resolve(true); },
       };
-      if (!handleSessionsEndpoint(req, res, routes)) res.writeHead(404).end();
+      return handleSessionsEndpoint(req, res, routes);
     });
-    await new Promise<void>((resolve) => server.listen(randomInt(10_000, 30_000), '127.0.0.1', resolve));
-    url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}${SESSIONS_STAGE}`;
+    url = `${server.base}${SESSIONS_STAGE}`;
   });
 
-  afterEach(() => {
-    server.close();
+  afterEach(async () => {
+    await server.close();
   });
 
   const post = (body: unknown, key = KEY) => fetch(url, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });

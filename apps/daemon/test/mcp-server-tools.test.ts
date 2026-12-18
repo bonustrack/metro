@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +10,9 @@ import { createMetroMcp } from '../src/mcp/index.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
 import { setAgentMap } from '../src/agents/map.ts';
 import { MCP_INSTRUCTIONS } from '../src/mcp/instructions.ts';
+import { keepEnv } from './env.ts';
 import { initSession, openGet } from './mcp-probe.ts';
+import { serve, serveRpc } from './serve.ts';
 
 const TOKEN = `mcp_${'t'.repeat(43)}`;
 const KEY = 'mk_connector_tools_agent';
@@ -32,19 +33,6 @@ interface Fake {
   close: () => Promise<void>;
 }
 
-const port = (): number => 10_000 + Math.floor(Math.random() * 20_000);
-
-async function listen(server: Server): Promise<number> {
-  for (;;) {
-    const at = port();
-    const bound = await new Promise<boolean>((resolve) => {
-      server.once('error', () => resolve(false));
-      server.listen(at, '127.0.0.1', () => resolve(true));
-    });
-    if (bound) return at;
-  }
-}
-
 async function fakeServer(): Promise<Fake> {
   const fake: Fake = {
     url: '',
@@ -54,22 +42,16 @@ async function fakeServer(): Promise<Fake> {
     answer: () => ({ result: { content: [{ type: 'text', text: '[1] notion.search' }] } }),
     close: () => Promise.resolve(),
   };
-  const server = createServer((req: IncomingMessage, res: ServerResponse) => {
-    let raw = '';
-    req.on('data', (chunk: Buffer) => { raw += chunk.toString('utf8'); });
-    req.on('end', () => {
-      const body = JSON.parse(raw) as { id: number; method: string; params: Record<string, unknown> };
-      fake.seen.push({ authorization: req.headers.authorization ?? '', method: body.method, params: body.params });
-      if (fake.status !== 200) {
-        res.writeHead(fake.status).end('{}');
-        return;
-      }
-      const reply = body.method === 'tools/list' ? { result: { tools: fake.tools } } : fake.answer(body.params);
-      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: body.id, ...reply }));
-    });
+  const server = await serveRpc((body, req, res) => {
+    fake.seen.push({ authorization: req.headers.authorization ?? '', method: body.method, params: body.params });
+    if (fake.status !== 200) {
+      res.writeHead(fake.status).end('{}');
+      return null;
+    }
+    return body.method === 'tools/list' ? { result: { tools: fake.tools } } : fake.answer(body.params);
   });
-  fake.url = `http://127.0.0.1:${String(await listen(server))}`;
-  fake.close = () => new Promise((resolve) => { server.close(() => resolve()); });
+  fake.url = server.base;
+  fake.close = server.close;
   return fake;
 }
 
@@ -149,7 +131,7 @@ describe('tool_search and tool_call forwarded to mcp.metro.box', () => {
   });
 
   test('by default the token is Metro\'s own mcp-token and the url METRO_MCP_SERVER_URL; nothing of the call is logged', async () => {
-    const saved = { dir: process.env.METRO_AGENTS_DIR, url: process.env.METRO_MCP_SERVER_URL };
+    const restoreEnv = keepEnv('METRO_AGENTS_DIR', 'METRO_MCP_SERVER_URL');
     process.env.METRO_AGENTS_DIR = agents;
     process.env.METRO_MCP_SERVER_URL = fake.url;
     const logs = [spyOn(log, 'info'), spyOn(log, 'warn'), spyOn(log, 'debug')];
@@ -166,10 +148,7 @@ describe('tool_search and tool_call forwarded to mcp.metro.box', () => {
       for (const secret of [TOKEN, 'private words', 'secret result']) expect(logged).not.toContain(secret);
     } finally {
       for (const spy of logs) spy.mockRestore();
-      if (saved.dir === undefined) delete process.env.METRO_AGENTS_DIR;
-      else process.env.METRO_AGENTS_DIR = saved.dir;
-      if (saved.url === undefined) delete process.env.METRO_MCP_SERVER_URL;
-      else process.env.METRO_MCP_SERVER_URL = saved.url;
+      restoreEnv();
     }
   });
 });
@@ -209,10 +188,10 @@ describe('the descriptions come from mcp.metro.box', () => {
     setAgentMap({ 'discord-bot/acc': AGENT }, { [AGENT]: 'Tony' });
     const mcp = await createMetroMcp();
     mcp.startInbound();
-    const server = createServer((req, res) => {
+    const server = await serve((req, res) => {
       mcp.httpHandler(req, res).catch(() => res.writeHead(500).end());
     });
-    const url = `http://127.0.0.1:${String(await listen(server))}/mcp?token=${KEY}`;
+    const url = `${server.base}/mcp?token=${KEY}`;
     try {
       const sessionId = await initSession(url);
       const stream = await openGet(url, sessionId);
@@ -230,7 +209,7 @@ describe('the descriptions come from mcp.metro.box', () => {
       expect(body).toContain("This agent's connectors: linear.");
       expect(body).toContain('"name":"tool_call"');
     } finally {
-      await new Promise<void>((resolve) => { server.close(() => resolve()); });
+      await server.close();
       setAgentMap({}, {});
     }
   }, 15_000);

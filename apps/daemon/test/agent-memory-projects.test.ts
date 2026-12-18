@@ -1,33 +1,19 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
 import { startAgentMemory, stopAgentMemory } from '../src/agent-memory/agent-memory.ts';
 import { handleClaudeRequest } from '../src/claude/api.js';
 import { FakeMemoryApi, memoryBox, memoryDeps, type MemoryBox } from './agent-memory-helper.ts';
 import { auth } from './identity-helper.ts';
+import { serveApi, type Served } from './serve.ts';
 import { waitFor } from './wait.ts';
 
 const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
 
 let b: MemoryBox;
 let claude = '';
-let server: Server;
+let server: Served;
 let base = '';
-
-async function listen(): Promise<void> {
-  for (;;) {
-    const port = 10_000 + Math.floor(Math.random() * 20_000);
-    const bound = await new Promise<boolean>((resolve) => {
-      server.once('error', () => { resolve(false); });
-      server.listen(port, '127.0.0.1', () => { resolve(true); });
-    });
-    if (bound) {
-      base = `http://127.0.0.1:${String(port)}`;
-      return;
-    }
-  }
-}
 
 beforeAll(async () => {
   b = memoryBox();
@@ -38,16 +24,13 @@ beforeAll(async () => {
   api.imported = { imported: 1, refused: [] };
   const memory = startAgentMemory(memoryDeps(b, api), 3_600_000);
   await waitFor(() => memory.moved());
-  server = createServer((req, res) => {
-    if (handleClaudeRequest(req, res, { dir: () => claude })) return;
-    res.writeHead(404).end();
-  });
-  await listen();
+  server = await serveApi((req, res) => handleClaudeRequest(req, res, { dir: () => claude }));
+  base = server.base;
 });
 
-afterAll(() => {
+afterAll(async () => {
   stopAgentMemory();
-  server.close();
+  await server.close();
   rmSync(b.dir, { recursive: true, force: true });
 });
 
