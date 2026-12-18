@@ -180,17 +180,17 @@ describe('starting the session', () => {
     expect(recorded().filter((c) => c.startsWith('kill-session'))).toHaveLength(1);
   });
 
-  test('a worker, a turn, a compaction, a queued message, an approval or a live call keeps a live runner busy; an idle one is not', () => {
-    const live = (fields: Record<string, unknown>): RunnerActivity | null => {
+  test('a worker, a turn, a compaction, a queued message, an approval or a live call keeps a live runner busy; an idle one is not', async () => {
+    const live = (fields: Record<string, unknown>): Promise<RunnerActivity | null> => {
       activity(process.pid, { ...IDLE, ...fields });
       return readAgentActivity(join(dir, 'home'));
     };
     for (const busy of [{ workers: 1 }, { mainPhase: 'working' }, { mainPhase: 'compacting' }, { mainPhase: 'approval' }, { pending: 2 }, { approvals: 1 }, { callState: 'speaking' }])
-      expect(agentBusy(live(busy))).toBe(true);
-    expect(agentBusy(live({}))).toBe(false);
-    expect(agentBusy(live({ callState: 'ended' }))).toBe(false);
+      expect(agentBusy(await live(busy))).toBe(true);
+    expect(agentBusy(await live({}))).toBe(false);
+    expect(agentBusy(await live({ callState: 'ended' }))).toBe(false);
     activity(DEAD_PID, { ...IDLE, workers: 3 });
-    expect(agentBusy(readAgentActivity(join(dir, 'home')))).toBe(false);
+    expect(agentBusy(await readAgentActivity(join(dir, 'home')))).toBe(false);
     expect(agentBusy(null)).toBe(false);
   });
 
@@ -306,11 +306,11 @@ describe('whether the runner is up', () => {
     agent();
     await startSession(deps());
     expect(await sessionLive(deps())).toBe(true);
-    expect(runnerAlive(deps())).toBe(false);
+    expect(await runnerAlive(deps())).toBe(false);
     activity(process.pid);
-    expect(runnerAlive(deps())).toBe(true);
+    expect(await runnerAlive(deps())).toBe(true);
     activity(2 ** 22 + 7);
-    expect(runnerAlive(deps())).toBe(false);
+    expect(await runnerAlive(deps())).toBe(false);
   });
 });
 
