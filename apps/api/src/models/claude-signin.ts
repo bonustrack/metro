@@ -12,6 +12,7 @@ const ROWS = 40;
 const LINK_WAIT_MS = 30_000;
 const TOKEN_WAIT_MS = 60_000;
 const DRAIN_MS = 500;
+const ENTER_AFTER_MS = 500;
 const URL_RE = /https:\/\/[^\s"'`<>]+/g;
 const TOKEN_RE = /sk-ant-oat01-[A-Za-z0-9_-]{32,512}(?![A-Za-z0-9_-])/;
 const STORE = 'Store this token';
@@ -113,7 +114,10 @@ class SignInRun implements ClaudeSignIn {
   answer(code: string): Promise<string> {
     if (this.exited || this.stopped) return Promise.reject(new Error('Claude Code ended the sign-in'));
     const found = this.wait((screen) => tokenIn(screen) ?? (REFUSED_RE.test(screen) ? '' : null), TOKEN_WAIT_MS, () => `Claude Code printed no token: ${stageOf(this.screen.text())}`);
-    this.terminal.write(Buffer.from(`${code}\r`, 'utf8'));
+    this.terminal.write(Buffer.from(code, 'utf8'));
+    setTimeout(() => {
+      if (!this.stopped && !this.exited) this.terminal.write(Buffer.from('\r', 'utf8'));
+    }, ENTER_AFTER_MS).unref();
     return found.then((token) => {
       if (token === '') throw new Error('Claude refused the code');
       return token;
