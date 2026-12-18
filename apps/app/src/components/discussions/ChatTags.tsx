@@ -8,22 +8,26 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { Chat } from '@metro-labs/client/api/chats';
 import { CHAT_LABELS_MAX, CHAT_PRIORITIES, hasTag, tagKey, type ChatFieldKind, type ChatTagKind } from '@metro-labs/core/chat-tags';
-import type { MenuSide } from '../Dropdown.js';
+import { Dropdown, type MenuSide } from '../Dropdown.js';
 import { Icon, type IconName } from '../Icon.js';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { SideSection } from './ChatSideSection.js';
 import { EditPen, PickerFrame, PickerList, PickLoading, PickNote, PickRow, RowText } from './PickerParts.js';
 import { changeChatTags, useTagOptionsQuery } from '../../lib/chat-queries.js';
-import { pickedOf, sameTags, TAG_FIELDS, tagChange, tagNames, tagSearch, toggledTag, type TagSearch } from '../../lib/chat-tags.js';
+import { pickedOf, sameTags, TAG_FIELDS, tagChange, tagEditing, tagNames, tagSearch, toggledTag, type TagSearch } from '../../lib/chat-tags.js';
 import { queryError } from '../../lib/queries.js';
+import { hoverColor } from '../../lib/theme.js';
 import { useHeldDraft } from '../../lib/use-action.js';
 
 export const TAG_ICONS: Record<ChatFieldKind, IconName> = { project: 'folder', status: 'circleDashed', priority: 'flag', label: 'tag' };
 const PENDING: Record<ChatFieldKind, number> = { project: 96, status: 64, priority: 64, label: 120 };
 const CREATE_ICON = 14;
+const VALUE_BLEED_X = 6;
+const VALUE_BLEED_Y = 4;
 
 const styles = StyleSheet.create({
   chip: { height: 26, paddingLeft: 9, paddingRight: 9, gap: 4, maxWidth: '100%' },
+  value: { marginHorizontal: -VALUE_BLEED_X, marginVertical: -VALUE_BLEED_Y, paddingHorizontal: VALUE_BLEED_X, paddingVertical: VALUE_BLEED_Y, borderRadius: 8 },
 });
 
 function LabelChip({ label, background }: { label: string; background?: string }): ReactNode {
@@ -132,6 +136,18 @@ function Values({ kind, picked }: { kind: ChatFieldKind; picked: readonly string
   );
 }
 
+type TagPicker = (close: () => void, room: number, side: MenuSide) => ReactNode;
+
+function ValueButton({ label, menu, onClose, children }: { label: string; menu: TagPicker; onClose: () => void; children: ReactNode }): ReactNode {
+  const palette = useKitPalette();
+  const lit = { backgroundColor: hoverColor(palette) };
+  return (
+    <Dropdown label={label} align="start" menu={menu} style={styles.value} hoverStyle={lit} onClose={onClose}>
+      {children}
+    </Dropdown>
+  );
+}
+
 interface Edit {
   shown: readonly string[];
   error: string | null;
@@ -161,18 +177,21 @@ function useTagEdit(chat: Chat, kind: ChatFieldKind): Edit {
 function TagSection({ chat, kind, corner }: { chat: Chat; kind: ChatFieldKind; corner: boolean }): ReactNode {
   const field = TAG_FIELDS[kind];
   const edit = useTagEdit(chat, kind);
+  const editing = tagEditing(chat.access, kind, edit.shown);
   const [width, setWidth] = useState(0);
   useTagOptionsQuery();
-  const menu = (close: () => void, room: number, side: MenuSide): ReactNode => {
+  const menu: TagPicker = (close, room, side) => {
     const pick = (name: string): void => { edit.pick(name, close); };
     return kind === 'priority' ? <PriorityMenu draft={edit.shown} side={side} room={room} width={width} onPick={pick} /> : <TagMenu kind={kind} draft={edit.shown} side={side} room={room} width={width} onPick={pick} />;
   };
-  const pen = (over: boolean, left: () => void): ReactNode => <EditPen label={`Edit ${field.noun}`} over={over} menu={menu} onClose={() => { left(); edit.closed(); }} />;
+  const closed = (left: () => void) => (): void => { left(); edit.closed(); };
+  const values = <Values kind={kind} picked={edit.shown} />;
+  const pen = editing === null ? undefined : (over: boolean, left: () => void): ReactNode => <EditPen label={editing.pen} over={over} menu={menu} onClose={closed(left)} />;
   return (
     <View onLayout={(event) => { setWidth(event.nativeEvent.layout.width); }}>
       <Column gap={10}>
-        <SideSection id={field.list} icon={TAG_ICONS[kind]} label={field.label} count={kind === 'label' && edit.shown.length > 0 ? edit.shown.length : undefined} action={chat.access === 'read' ? undefined : pen} corner={corner}>
-          <Values kind={kind} picked={edit.shown} />
+        <SideSection id={field.list} icon={TAG_ICONS[kind]} label={field.label} count={kind === 'label' && edit.shown.length > 0 ? edit.shown.length : undefined} action={pen} corner={corner}>
+          {(left) => (editing === null ? values : <ValueButton label={editing.value} menu={menu} onClose={closed(left)}>{values}</ValueButton>)}
         </SideSection>
         {edit.error === null ? null : <Text size="xs" color="danger">{edit.error}</Text>}
       </Column>

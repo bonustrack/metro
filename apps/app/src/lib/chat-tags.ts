@@ -1,3 +1,4 @@
+import type { ChatAccess } from '@metro-labs/client/api/chats';
 import { CHAT_FIELD_KINDS, CHAT_PRIORITIES, chatPriorityOf, cleanChatTag, hasTag, knownTag, tagKey, uniqueTags, type ChatFieldKind, type ChatTagOptions, type ChatTags, type ChatTagsChange, type ChatTagsEvent, type TagMove } from '@metro-labs/core/chat-tags';
 
 export interface TagField {
@@ -15,6 +16,18 @@ export const TAG_FIELDS: Record<ChatFieldKind, TagField> = {
 };
 
 export const TAG_SECTIONS: readonly ChatFieldKind[] = CHAT_FIELD_KINDS;
+
+interface TagEditing {
+  pen: string;
+  value: string;
+}
+
+export function tagEditing(access: ChatAccess, kind: ChatFieldKind, picked: readonly string[]): TagEditing | null {
+  if (access === 'read') return null;
+  const noun = TAG_FIELDS[kind].noun;
+  const change = `Change the ${kind === 'label' ? 'labels' : noun}`;
+  return { pen: `Edit ${noun}`, value: picked.length === 0 ? change : `${change}, now ${picked.join(', ')}` };
+}
 
 export function tagNames(options: ChatTagOptions, kind: ChatFieldKind): readonly string[] {
   const list = TAG_FIELDS[kind].list;
