@@ -8,10 +8,12 @@ import { IMAGE_INLINE_MAX, imageTypeOf, missingFilesOf, turnFilesOf, userContent
 import { ChatParts } from '../src/chat-parts.ts';
 import { chatOptions } from '../src/chat-turn.ts';
 import type { SessionLine } from '../src/chat-lines.ts';
+import type { ChatMetro } from '../src/chat-metro.ts';
 import { ChatSession } from '../src/chat-session.ts';
 import { runnerConfig } from '../src/config.ts';
 import { chatServer, checkShare, MEMORY_ROUTINE_TOOL, RENAME_TOOL, SHARE_TOOL, shareAnswer, TAGS_TOOL, typeOfName, type SharedFile } from '../src/share-file.ts';
 
+const METRO_CONFIG = { type: 'sdk', name: 'metro', instance: null as never } as const;
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'metro-chat-files-')));
 const outside = realpathSync(mkdtempSync(join(tmpdir(), 'metro-chat-outside-')));
 
@@ -142,7 +144,8 @@ describe('share_file', () => {
     const out: SessionLine[] = [];
     let wake = (): void => undefined;
     const quiet = { [Symbol.asyncIterator]: async function* () { await new Promise<void>((resolve) => { wake = resolve; }); yield* []; }, applyFlagSettings: () => Promise.resolve(), close: () => { wake(); } };
-    const session = new ChatSession((o) => out.push(o), () => quiet as never, undefined, undefined, () => Promise.resolve(''));
+    const link: ChatMetro = { tools: { config: METRO_CONFIG, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined }, close: () => undefined };
+    const session = new ChatSession((o) => out.push(o), () => quiet as never, undefined, undefined, () => Promise.resolve(''), undefined, () => Promise.resolve(link));
     expect(session.share({ path: '/home/agent/a.png', name: 'a.png', type: 'image/png' })).toBe(false);
     const running = session.run(runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/'), { id: 'msg00000001', chat: null, messages: [{ prompt: 'hi', from: null, files: [], missing: [], asides: [] }], resume: null, effort: null, model: null });
     expect(session.share({ path: '/home/agent/a.png', name: 'a.png', type: 'image/png' })).toBe(true);
@@ -162,7 +165,7 @@ describe('share_file', () => {
     const cfg = runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/');
     const server = chatServer(() => true, home);
     expect(server).toMatchObject({ type: 'sdk', name: 'chat' });
-    const options = chatOptions(cfg, null, () => Promise.resolve({ behavior: 'deny', message: 'no' }), {}, server);
+    const options = chatOptions(cfg, METRO_CONFIG, null, () => Promise.resolve({ behavior: 'deny', message: 'no' }), {}, server);
     expect(Object.keys(options.mcpServers ?? {})).toEqual(['metro', 'chat']);
     expect(options.allowedTools).toEqual([SHARE_TOOL, RENAME_TOOL, TAGS_TOOL, MEMORY_ROUTINE_TOOL]);
     expect(SHARE_TOOL).toBe('mcp__chat__share_file');

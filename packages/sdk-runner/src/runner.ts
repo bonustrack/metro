@@ -21,7 +21,7 @@ import { rulesSection } from './session-rules.js';
 import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF, UNUSED_TOOLS_OFF } from './skills-off.js';
 import { needHook } from './stage.js';
 
-const STARTUP_WAIT = 'CLAUDE_CODE_MCP_STARTUP_WAIT_MS';
+export const NO_STARTUP_WAIT = { CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '0' };
 export const DESCRIPTION_LIMIT = { CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH: String(MCP_DESCRIPTION_MAX) };
 export const COMPACT_AT = 80_000;
 const URGENT_FACTOR = 1.5;
@@ -35,7 +35,7 @@ export function runnerEnv(env: NodeJS.ProcessEnv): Record<string, string | undef
   const unpinned = unpinnedEnv(env);
   const terminals = new Set((env.CLAUDE_CODE_TERMINAL_MCP_TOOLS ?? '').split(',').map((name) => name.trim()).filter(Boolean));
   terminals.add('mcp__metro__send');
-  return { [STARTUP_WAIT]: '0', ...DESCRIPTION_LIMIT, ...unpinned, ...BUNDLED_SKILLS_OFF, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_TERMINAL_MCP_TOOLS: [...terminals].join(','), METRO_SESSION: 'agent' };
+  return { ...NO_STARTUP_WAIT, ...DESCRIPTION_LIMIT, ...unpinned, ...BUNDLED_SKILLS_OFF, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_TERMINAL_MCP_TOOLS: [...terminals].join(','), METRO_SESSION: 'agent' };
 }
 
 export type ModelSettings = Parameters<Query['applyFlagSettings']>[0];

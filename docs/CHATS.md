@@ -307,8 +307,9 @@ guest who writes, below).
   `hidden` list went with the box's session listings: **the box lists no session and serves no
   transcript** (`/api/claude/sessions…` answers 404, except the `.metro` import's admin-only `PUT`);
   the page reads them from api.metro.box, where a chat's sessions go only to the chat's readers.
-- **An approval a chat causes waits on metro.box only**: the chat's MCP client sends `x-metro-chat: 1`
-  and always gets a side session, never the agent's slot, whatever the runner is doing. A channel Ask
+- **An approval a chat causes waits on metro.box only**: the chat's link to the daemon (its
+  in-process `metro` server's client, and the `/<skill>` loader's) sends `x-metro-chat: 1` and always
+  gets a side session, never the agent's slot, whatever the runner is doing. A channel Ask
   it makes and a connector approval its `tool_call` causes are listed on `GET /api/approvals` but
   posted in no chat network and never told to the agent's own session (see
   `docs/rules/TOOL-POLICIES.md`).
@@ -782,12 +783,20 @@ in one reply; that batching is gone for boxes with the live session.
   agent key, tool search, the hour of cache) and runs `chat-main.ts` with Bun in its own process
   group. Its stdin and stdout are the protocol above; logs go to stderr.
 - The session: `claude_code` preset plus the Harness system prompt and `CHAT_RULES`, the agent's
-  settings, skills and memory, the `metro` MCP server over HTTP (a side session of the daemon:
-  tools only, with `CHAT_MCP_INSTRUCTIONS` instead of `MCP_INSTRUCTIONS`, since no channel message
-  reaches a chat, and `react`, `typing`, `send` and `reply` loaded on demand; the first call waits
-  up to 2 s for it, `CLAUDE_CODE_MCP_STARTUP_WAIT_MS=2000` in `chatEnv`, or it leaves without
-  Metro's tools), the Gateway page's model and only that one (`applyFlagSettings`, as the runner), the
-  agent's permission mode, `AskUserQuestion` and the plan tools off. Every message reaches the agent
+  settings, skills and memory, Metro's tools from an in-process SDK MCP server named `metro`, the
+  runner's proxy (`metroTools` in `tool-proxy.ts`), whose `tools/list` and `tools/call` go to a side
+  session of the daemon (2026-12-18, `chat-metro.ts`: `MetroLink` with the agent key, client
+  `metro-chat` and `x-metro-chat: 1`, opened before the SDK session, beside the memory section and
+  the stage, and closed with it; a link that cannot open ends the reply as an error rather than
+  answering without Metro's tools). The side session serves tools only, with
+  `CHAT_MCP_INSTRUCTIONS` instead of `MCP_INSTRUCTIONS`, since no channel message reaches a chat,
+  and `react`, `typing`, `send` and `reply` loaded on demand; the proxy passes its instructions, the
+  tools with their annotations and `_meta`, every call's `_meta` (Claude Code's tool use id) and
+  every answer through as they are. Claude Code lists an in-process server's tools before the first
+  call, so the chat waits for no server (`CLAUDE_CODE_MCP_STARTUP_WAIT_MS=0`, as the runner; a value
+  the box set wins). The session also has the Gateway page's model and only that one
+  (`applyFlagSettings`, as the runner) and the agent's permission mode, with `AskUserQuestion` and
+  the plan tools off. Every message reaches the agent
   as `<chat-message from="<name>" email="<address>" verified="true">` (`chatMessageText` in
   `sdk-runner/src/channel-text.ts`): the box passes the ticket's sender in the turn line (`from`),
   the attributes are escaped like a channel's meta, and a `<chat-message` or `</chat-message` in the
