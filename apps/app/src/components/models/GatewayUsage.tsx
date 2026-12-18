@@ -49,6 +49,7 @@ const idle = (): void => undefined;
 interface Scope {
   agent: string | null;
   connection: string | null;
+  accounts?: boolean;
 }
 
 const breaksDown = (scope: Scope): boolean => scope.connection === null || scope.agent === null;
@@ -174,7 +175,7 @@ function Breakdown({ usage, scope, dim }: { usage: ModelUsage; scope: Scope; dim
   if (usage.totals.calls === 0 || (scope.connection !== null && (scope.agent !== null || usage.agents.length === 0))) return null;
   return (
     <BreakdownFrame dim={dim}>
-      {scope.connection === null ? <ByAccount usage={usage} /> : null}
+      {scope.connection === null && !scope.accounts ? <ByAccount usage={usage} /> : null}
       {scope.agent === null ? <ByAgent usage={usage} /> : null}
     </BreakdownFrame>
   );
@@ -185,7 +186,7 @@ function BreakdownSkeleton({ scope }: { scope: Scope }): ReactNode {
   const agents = AGENTS_PENDING.slice(0, scope.connection === null ? 3 : 2);
   return (
     <BreakdownFrame>
-      {scope.connection === null ? (
+      {scope.connection === null && !scope.accounts ? (
         <ByAccountGroup>
           {accounts.map((row) => <ItemSkeleton key={row.title} title={row.title} subtitle={row.subtitle} value={row.value} chevron />)}
         </ByAccountGroup>
@@ -228,29 +229,33 @@ function Pending({ scope }: { scope: Scope }): ReactNode {
   );
 }
 
+type AccountsOf = (usage: ModelUsage | null | undefined) => ReactNode;
+
 interface GatewayUsageProps {
   agent: string | null;
   connection?: string | null;
   label?: string;
-  after?: ReactNode;
+  accounts?: AccountsOf;
 }
 
-export function GatewayUsage({ agent, connection = null, label = 'Usage', after }: GatewayUsageProps): ReactNode {
+const accountsAfter = (accounts: AccountsOf | undefined, usage: ModelUsage | undefined, dim: boolean): ReactNode =>
+  accounts === undefined ? undefined : <Dimmed dim={dim}>{accounts(usage)}</Dimmed>;
+
+export function GatewayUsage({ agent, connection = null, label = 'Usage', accounts }: GatewayUsageProps): ReactNode {
   const [range, setRange] = useState<StatsRange>(DEFAULT_STATS_RANGE);
   const query = useGatewayUsage({ range, agent, connection });
   const usage = query.data;
   if (gatewayRefused(query.error)) return <GatewayNotShared />;
-  if (usage === null || (usage === undefined && query.error !== null)) return after ?? null;
-  const scope = { agent, connection };
-  const loaded = usage !== undefined;
-  return (
-    <UsageFrame title={<RangeTitle label={label} range={range} onRange={setRange} />} after={after}
-      top={loaded ? <Dimmed dim={query.isPlaceholderData}><Top usage={usage} /></Dimmed> : <Skeleton><TopSkeleton scope={scope} range={range} /></Skeleton>}
-      breakdown={loaded ? <Breakdown usage={usage} scope={scope} dim={query.isPlaceholderData} /> : <Pending scope={scope} />} />
-  );
+  if (usage === null || (usage === undefined && query.error !== null)) return accounts?.(null);
+  const scope = { agent, connection, accounts: accounts !== undefined };
+  const dim = query.isPlaceholderData;
+  const title = <RangeTitle label={label} range={range} onRange={setRange} />;
+  const after = accountsAfter(accounts, usage, dim);
+  if (usage === undefined) return <UsageFrame title={title} after={after} top={<Skeleton><TopSkeleton scope={scope} range={range} /></Skeleton>} breakdown={<Pending scope={scope} />} />;
+  return <UsageFrame title={title} after={after} top={<Dimmed dim={dim}><Top usage={usage} /></Dimmed>} breakdown={<Breakdown usage={usage} scope={scope} dim={dim} />} />;
 }
 
-export function GatewayUsageSkeleton({ agent, connection = null, label = 'Usage' }: Omit<GatewayUsageProps, 'after'>): ReactNode {
+export function GatewayUsageSkeleton({ agent, connection = null, label = 'Usage' }: Omit<GatewayUsageProps, 'accounts'>): ReactNode {
   const scope = { agent, connection };
   return (
     <UsageFrame title={<RangeTitle label={label} range={DEFAULT_STATS_RANGE} onRange={idle} disabled />} top={<TopSkeleton scope={scope} range={DEFAULT_STATS_RANGE} />}

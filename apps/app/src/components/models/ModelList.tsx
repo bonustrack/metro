@@ -2,6 +2,7 @@ import { type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { dollarsWords, type ConnectionUsage, type ModelUsage } from '@metro-labs/client/api/gateway-usage';
 import type { OrgModelConnection, OrgModels } from '@metro-labs/client/api/org-models';
 import { providerInfo } from '@metro-labs/client/api/providers';
 import { routeHash } from '@metro-labs/client/route';
@@ -19,7 +20,7 @@ import { GatewayUsage, USAGE_NOTE } from './GatewayUsage.js';
 import { TabRoot } from '../shell/TabRoot.js';
 import { routeUsers } from '../model-view.js';
 import { OpenRouterNote, useOpenRouterReturn } from './OpenRouterReturn.js';
-import { technicalLine } from '../../lib/agent-line.js';
+import { callWords, connectionName } from '../../lib/gateway-usage.js';
 import { accountLine, agentsWord } from '../../lib/model-words.js';
 import { useOrgModelsQuery } from '../../lib/model-queries.js';
 import { useConnectorScope } from '../../lib/org-connector-queries.js';
@@ -37,9 +38,9 @@ const USAGE_LINE = 'Spend and model calls through gateway.metro.box';
 const NO_ACCOUNT = 'No account yet. Add a Claude subscription, ChatGPT, Gemini, OpenRouter, Routeway, an Anthropic key or Amazon Bedrock.';
 const COUNT_PENDING = 60;
 const ACCOUNTS_PENDING = [
-  { title: 84, subtitle: 124, detail: 164 },
-  { title: 72, subtitle: 60, detail: 168 },
-  { title: 96, subtitle: 140, detail: 132 },
+  { title: 84, subtitle: 236, value: 40 },
+  { title: 72, subtitle: 184, value: 32 },
+  { title: 96, subtitle: 212, value: 48 },
 ] as const;
 
 function MarkFrame({ children }: { children: ReactNode }): ReactNode {
@@ -74,13 +75,19 @@ function useDefaultCount(list: OrgModels): AgentCount {
   return { count: null, pending: error === null };
 }
 
-function AccountRow({ connection }: { connection: OrgModelConnection }): ReactNode {
+const usedWords = (used: Pick<ConnectionUsage, 'calls' | 'unpriced'>): string => (used.unpriced > 0 ? `${callWords(used.calls)} · not all priced` : callWords(used.calls));
+
+function AccountRow({ connection, used }: { connection: OrgModelConnection; used?: ConnectionUsage }): ReactNode {
   const line = accountLine(connection);
-  const detail = technicalLine([connection.provider, connection.id]);
+  const subtitle = used === undefined || line.bad ? line.text : `${line.text} · ${usedWords(used)}`;
   return (
-    <Item title={connection.label} subtitle={line.text} subtitleTone={line.bad ? 'danger' : 'secondary'} detail={detail} leading={<AccountMark connection={connection} />}
-      href={routeHash({ kind: 'org-model', id: connection.id })} />
+    <Item title={connection.label} subtitle={subtitle} compact subtitleTone={line.bad ? 'danger' : 'secondary'} value={used === undefined ? undefined : dollarsWords(used.spendMicros)}
+      leading={<AccountMark connection={connection} />} href={routeHash({ kind: 'org-model', id: connection.id })} />
   );
+}
+
+function GoneAccountRow({ used }: { used: ConnectionUsage }): ReactNode {
+  return <Item title={connectionName(used)} subtitle={usedWords(used)} compact value={dollarsWords(used.spendMicros)} leading={<MarkFrame>{null}</MarkFrame>} chevron={false} />;
 }
 
 function UsageItem(): ReactNode {
@@ -122,15 +129,18 @@ function AccountsGroup({ note, children }: { note?: string; children: ReactNode 
   );
 }
 
-function Accounts({ list }: { list: OrgModels }): ReactNode {
+function Accounts({ list, usage = null }: { list: OrgModels; usage?: ModelUsage | null }): ReactNode {
+  const used = new Map((usage?.connections ?? []).filter((row) => row.calls > 0).map((row) => [row.connection, row]));
+  const gone = [...used.values()].filter((row) => !list.connections.some((c) => c.id === row.connection));
   return (
-    <AccountsGroup note={list.connections.length === 0 ? NO_ACCOUNT : undefined}>
-      {list.connections.map((c) => <AccountRow key={c.id} connection={c} />)}
+    <AccountsGroup note={list.connections.length === 0 && gone.length === 0 ? NO_ACCOUNT : undefined}>
+      {list.connections.map((c) => <AccountRow key={c.id} connection={c} used={used.get(c.id)} />)}
+      {gone.map((row) => <GoneAccountRow key={row.connection} used={row} />)}
     </AccountsGroup>
   );
 }
 
-function AccountsSkeleton(): ReactNode {
+function AccountsSkeleton({ values = false }: { values?: boolean }): ReactNode {
   const mark = (
     <MarkFrame>
       <ConnectorFaviconSkeleton size={ICON} />
@@ -138,7 +148,7 @@ function AccountsSkeleton(): ReactNode {
   );
   return (
     <AccountsGroup>
-      {ACCOUNTS_PENDING.map((row) => <ItemSkeleton key={row.title} title={row.title} subtitle={row.subtitle} detail={row.detail} leading={mark} chevron />)}
+      {ACCOUNTS_PENDING.map((row) => <ItemSkeleton key={row.title} title={row.title} subtitle={row.subtitle} value={values ? row.value : undefined} leading={mark} chevron />)}
     </AccountsGroup>
   );
 }
@@ -174,13 +184,13 @@ function Body(): ReactNode {
   );
 }
 
-function HomeAccounts(): ReactNode {
+function HomeAccounts({ usage }: { usage: ModelUsage | null | undefined }): ReactNode {
   const { list, failure } = useList();
   if (failure !== null) return failure;
-  if (list !== undefined) return <Accounts list={list} />;
+  if (list !== undefined && usage !== undefined) return <Accounts list={list} usage={usage} />;
   return (
     <Skeleton>
-      <AccountsSkeleton />
+      <AccountsSkeleton values />
     </Skeleton>
   );
 }
@@ -209,7 +219,7 @@ function HomeBody(): ReactNode {
   return (
     <>
       <OpenRouterNote back={back} />
-      <GatewayUsage agent={null} after={<HomeAccounts />} />
+      <GatewayUsage agent={null} accounts={(usage) => <HomeAccounts usage={usage} />} />
     </>
   );
 }
