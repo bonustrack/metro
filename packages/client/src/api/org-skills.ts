@@ -1,6 +1,6 @@
-import { filled, isRecord, recordOf, str } from '../read.js';
+import { filled, isRecord, nonNegative as count, positive as time, recordOf, str, unexpected } from '../read.js';
 import { builtInDaemon } from '../auth/daemon.js';
-import { callRaw, HttpError, JSON_HEADERS } from './client.js';
+import { callRaw, HttpError, json } from './client.js';
 import { orgCall, orgInit } from './org-connectors.js';
 
 export type SkillOrigin = 'page' | 'github' | 'import';
@@ -89,12 +89,9 @@ export interface CopiedSkills {
   skipped: SkippedSkill[];
 }
 
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 const base = (): string => `${builtInDaemon()}/api/skills`;
 const agentsBase = (): string => `${builtInDaemon()}/api/agents`;
 
-const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0);
-const time = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
 const revisionOf = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null);
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item !== '') : []);
 const originOf = (value: unknown): SkillOrigin => (value === 'github' || value === 'import' ? value : 'page');
@@ -157,8 +154,6 @@ export function toSkillRevision(body: unknown): SkillRevision {
   if (!isRecord(body) || revision === null) throw unexpected();
   return { revision, createdAt: time(body.createdAt), createdBy: filled(body.createdBy), files: files(body.files) };
 }
-
-const json = (body: unknown): { headers: Record<string, string>; body: string } => ({ headers: { ...JSON_HEADERS }, body: JSON.stringify(body) });
 
 const filePath = (path: string): string => path.split('/').map(encodeURIComponent).join('/');
 

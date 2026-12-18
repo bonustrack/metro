@@ -1,6 +1,6 @@
-import { filled, isRecord } from '../read.js';
+import { filled, isRecord, kept, unexpected, wholeCount as count } from '../read.js';
 import { builtInDaemon } from '../auth/daemon.js';
-import { NotFoundError } from './client.js';
+import { orNull } from './client.js';
 import { setCaller } from './connector-activity.js';
 import { orgCall } from './org-connectors.js';
 
@@ -59,8 +59,7 @@ export interface StatsQuery {
   connector?: string | null;
 }
 
-export const unexpected = (): Error => new Error('Metro returned an unexpected response.');
-export const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
+export { count, kept, unexpected };
 export const ms = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null);
 export const isRange = (value: unknown): value is StatsRange => STATS_RANGES.some((range) => range.value === value);
 
@@ -91,8 +90,6 @@ function totalsOf(value: unknown): StatsTotals {
   };
 }
 
-export const kept = <T>(rows: unknown, read: (value: unknown) => T | null): T[] => (Array.isArray(rows) ? rows.map(read).filter((row): row is T => row !== null) : []);
-
 export function toConnectorStats(value: unknown): ConnectorStats {
   if (!isRecord(value) || !isRange(value.range) || !Array.isArray(value.buckets)) throw unexpected();
   return {
@@ -111,13 +108,8 @@ function statsPath(query: StatsQuery): string {
   return `/activity/stats?${params.toString()}`;
 }
 
-export async function fetchConnectorStats(query: StatsQuery, signal?: AbortSignal): Promise<ConnectorStats | null> {
-  try {
-    return toConnectorStats(await orgCall({ method: 'GET', base: `${builtInDaemon()}/api/connectors`, path: statsPath(query), signal }));
-  } catch (err) {
-    if (err instanceof NotFoundError) return null;
-    throw err;
-  }
+export function fetchConnectorStats(query: StatsQuery, signal?: AbortSignal): Promise<ConnectorStats | null> {
+  return orNull(() => orgCall({ method: 'GET', base: `${builtInDaemon()}/api/connectors`, path: statsPath(query), signal }), toConnectorStats);
 }
 
 export const isFilterable = (connector: StatsConnector): boolean => connector.key !== '' && connector.key !== OTHER_CONNECTORS;

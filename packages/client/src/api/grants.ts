@@ -1,6 +1,6 @@
-import { isRecord } from '../read.js';
+import { isRecord, positive as timeOf, unexpected } from '../read.js';
 import { builtInDaemon } from '../auth/daemon.js';
-import { JSON_HEADERS, NotFoundError } from './client.js';
+import { JSON_HEADERS, orNull } from './client.js';
 import { orgCall } from './org-connectors.js';
 import { policyOf, type ToolPolicy } from './policy.js';
 
@@ -21,8 +21,6 @@ export interface Grant {
   createdAt: number | null;
 }
 
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
-
 export const takesPolicy = (kind: GrantKind): boolean => kind === 'connector' || kind === 'memory';
 
 export const grantPath = (item: GrantItem): string => (item.kind === 'gateway' ? '/gateway' : `/${item.kind}/${encodeURIComponent(item.id)}`);
@@ -30,8 +28,6 @@ export const grantPath = (item: GrantItem): string => (item.kind === 'gateway' ?
 const grantsBase = (item: GrantItem): string => `${builtInDaemon()}/api/grants${grantPath(item)}`;
 
 const subjectPath = (subject: string): string => `/${encodeURIComponent(subject)}`;
-
-const timeOf = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
 
 function toSubject(value: unknown): GrantSubject | null {
   if (!isRecord(value) || (value.kind !== 'role' && value.kind !== 'member') || typeof value.id !== 'string' || value.id === '') return null;
@@ -55,13 +51,8 @@ export function toGrants(body: unknown): Grant[] {
   });
 }
 
-export async function fetchGrants(item: GrantItem): Promise<Grant[] | null> {
-  try {
-    return toGrants(await orgCall({ method: 'GET', base: grantsBase(item) }));
-  } catch (err) {
-    if (err instanceof NotFoundError) return null;
-    throw err;
-  }
+export function fetchGrants(item: GrantItem): Promise<Grant[] | null> {
+  return orNull(() => orgCall({ method: 'GET', base: grantsBase(item) }), toGrants);
 }
 
 export async function putGrant(item: GrantItem, subject: string, policy?: ToolPolicy): Promise<Grant[]> {

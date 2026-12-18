@@ -1,4 +1,4 @@
-import { filled, isRecord, str } from '../read.js';
+import { filled, isRecord, str, strings, unexpected } from '../read.js';
 import { call } from './client.js';
 import { builtInDaemon } from '../auth/daemon.js';
 import { toServer, type Server } from './servers.js';
@@ -35,7 +35,6 @@ export interface Launched {
 }
 
 const launchUrl = (): string => `${builtInDaemon()}/api/launch`;
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 
 const STATES: StepState[] = ['pending', 'active', 'done', 'failed'];
 
@@ -48,7 +47,7 @@ function toStep(value: unknown): BootStep | null {
 export async function fetchLaunchOverview(): Promise<LaunchOverview> {
   const body = await call({ method: 'GET', base: launchUrl() });
   if (!isRecord(body)) throw unexpected();
-  const regions = Array.isArray(body.regions) ? body.regions.filter((r): r is string => typeof r === 'string') : [];
+  const regions = strings(body.regions);
   return { enabled: body.enabled === true, regions };
 }
 
@@ -77,6 +76,6 @@ export async function fetchBootView(serverId: string): Promise<BootView> {
   const body = await call({ method: 'GET', base: launchUrl(), path: `/${serverId}/boot` });
   if (!isRecord(body)) throw unexpected();
   const steps = Array.isArray(body.steps) ? body.steps.flatMap((s) => toStep(s) ?? []) : [];
-  const lines = Array.isArray(body.lines) ? body.lines.filter((l): l is string => typeof l === 'string') : [];
+  const lines = strings(body.lines);
   return { steps, failed: body.failed === true, finished: body.finished === true, lines, at: filled(body.at) };
 }

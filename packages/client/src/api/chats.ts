@@ -2,7 +2,7 @@ import { chatEventOf, chatFileOf, chatPartOf, chatReplyOf, chatSentModelOf, type
 import { chatMentionsOf, type ChatMention } from '@metro-labs/core/chat-mentions';
 import { chatTagsOf, type ChatTags } from '@metro-labs/core/chat-tags';
 import { builtInDaemon } from '../auth/daemon.js';
-import { filled, isRecord, str } from '../read.js';
+import { filled, isRecord, str, strings } from '../read.js';
 import { call, callOpen, JSON_HEADERS } from './client.js';
 
 export type ChatShared = 'private' | 'organization';
@@ -147,7 +147,6 @@ const chatsUrl = (): string => `${builtInDaemon()}/api/chats`;
 const unexpected = (): Error => new Error('metro.box returned an unexpected answer.');
 
 const num = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
-const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
 const filesOf = (value: unknown): ChatFile[] => (Array.isArray(value) ? value.map(chatFileOf).filter((f): f is ChatFile => f !== null) : []);
 const fileInputs = (files: readonly ChatFileInput[]): { files?: ChatFileInput[] } => (files.length === 0 ? {} : { files: files.map(({ name, type, size }) => ({ name, type, size })) });
 

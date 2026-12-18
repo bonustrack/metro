@@ -1,9 +1,7 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { clearAccount } from '../src/auth/account.js';
-import { configurePlatform, memoryKeyValue } from '../src/platform.js';
+import { describe, expect, test } from 'bun:test';
 import { addRoleMember, createRole, deleteRole, fetchRoles, isEveryone, removeRoleMember, renameRole, toRole, toRoles } from '../src/api/roles.js';
 import { deleteGrant, fetchGrants, grantPath, putGrant, takesPolicy, toGrant, toGrants } from '../src/api/grants.js';
-import { installTestAccount } from './account-fixture.js';
+import { calls, serve, signedIn } from './fetch-fixture.js';
 
 const API = 'https://api.metro.box/api';
 const EVERYONE = 'role_01JEVERYONE00000000000000A';
@@ -11,40 +9,11 @@ const SALES = 'role_01JSALES0000000000000000AB';
 const LESS = 'om_01JLESS00000000000000000AB';
 const ANN = 'om_01JANN000000000000000000AB';
 const CONNECTOR = 'c0nnect0r01';
-const realFetch = globalThis.fetch;
-
-interface Seen {
-  url: string;
-  method: string | undefined;
-  body: unknown;
-}
-
-let calls: Seen[] = [];
-
-function serve(body: unknown, status = 200): void {
-  calls = [];
-  globalThis.fetch = ((url: string, init?: RequestInit) => {
-    const raw = init?.body;
-    calls.push({ url, method: init?.method, body: typeof raw === 'string' ? JSON.parse(raw) : raw });
-    return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
-  }) as unknown as typeof fetch;
-}
 
 const EVERYONE_VIEW = { id: EVERYONE, name: 'Everyone', builtin: 'everyone', members: [], createdAt: 1_796_000_000_000 };
 const SALES_VIEW = { id: SALES, name: 'Sales', builtin: null, members: [LESS, ANN], createdAt: 1_796_000_000_001 };
 
-beforeAll(() => {
-  configurePlatform({ kv: memoryKeyValue() });
-  installTestAccount();
-});
-
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
-
-afterAll(() => {
-  clearAccount();
-});
+signedIn();
 
 describe('reading roles', () => {
   test('a role keeps what it can, Everyone never lists members, and a bad row is dropped', () => {

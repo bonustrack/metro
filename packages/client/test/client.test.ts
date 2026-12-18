@@ -1,6 +1,7 @@
 import { afterAll, beforeAll } from 'bun:test';
 import { clearAccount } from '../src/auth/account.js';
 import { installTestAccount } from './account-fixture.js';
+import { calls, serve } from './fetch-fixture.js';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { fetchSession, fetchStations, StoppedError, type AgentSummary } from '../src/api/client.js';
 import { flattenAccounts } from '../src/api/accounts.js';
@@ -18,26 +19,6 @@ const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
-
-interface Seen {
-  url: string;
-  method: string | undefined;
-}
-
-let calls: Seen[] = [];
-
-function serve(body: unknown, status = 200): void {
-  calls = [];
-  globalThis.fetch = ((url: string, init?: RequestInit) => {
-    calls.push({ url, method: init?.method });
-    return Promise.resolve(
-      new Response(JSON.stringify(body), {
-        status,
-        headers: { 'content-type': 'application/json' },
-      }),
-    );
-  }) as unknown as typeof fetch;
-}
 
 const dashboard = async (agents: unknown): Promise<AgentSummary | undefined> => {
   serve({ agents });

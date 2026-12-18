@@ -1,5 +1,6 @@
 import { isClaudeToken } from '@metro-labs/core/claude-token';
-import { filled, isRecord, str } from '../read.js';
+import type { Block, ToolCall, TranscriptEntry } from '@metro-labs/core/transcript';
+import { filled, isRecord, kept as list, str, unexpected } from '../read.js';
 import { daemonBase } from '../auth/daemon.js';
 import { call } from './client.js';
 
@@ -10,23 +11,11 @@ export interface ClaudeSession {
   bytes: number;
 }
 
-export type Block =
-  | { kind: 'text'; text: string }
-  | { kind: 'tool_use'; name: string; input: string }
-  | { kind: 'tool_result'; text: string; isError: boolean }
-  | { kind: 'thinking' }
-  | { kind: 'image' };
-
-export interface TranscriptEntry {
-  uuid: string;
-  at: string | null;
-  role: 'user' | 'assistant';
-  blocks: Block[];
-}
+export type { Block, ToolCall, TranscriptEntry };
+export { list };
 
 const base = (): string => `${daemonBase()}/api/claude`;
 const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 
 export function toSession(v: unknown): ClaudeSession | null {
   if (!isRecord(v) || typeof v.id !== 'string') return null;
@@ -56,18 +45,6 @@ export function toEntry(v: unknown): TranscriptEntry | null {
   if (!isRecord(v) || (v.role !== 'user' && v.role !== 'assistant')) return null;
   const blocks = Array.isArray(v.blocks) ? v.blocks.map(toBlock).filter((b): b is Block => b !== null) : [];
   return { uuid: filled(v.uuid) ?? '', at: filled(v.at), role: v.role, blocks };
-}
-
-export const list = <T>(v: unknown, make: (x: unknown) => T | null): T[] =>
-  Array.isArray(v) ? v.map(make).filter((x): x is T => x !== null) : [];
-
-export interface ToolCall {
-  name: string;
-  input: string;
-  result: string | null;
-  isError: boolean;
-  calledAt: string | null;
-  answeredAt: string | null;
 }
 
 export function toToolCall(v: unknown): ToolCall | null {

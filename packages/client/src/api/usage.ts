@@ -1,4 +1,4 @@
-import { filled, isRecord } from '../read.js';
+import { filled, isRecord, nonNegative as count } from '../read.js';
 
 export interface UsageWindow {
   label: string;
@@ -30,8 +30,6 @@ function toWindow(raw: unknown): UsageWindow | null {
   const used = typeof raw.used === 'number' && Number.isFinite(raw.used) ? Math.min(1, Math.max(0, raw.used)) : null;
   return { label: raw.label, used, resetAt: filled(raw.resetAt), detail: filled(raw.detail) };
 }
-
-const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0);
 
 function toTally(raw: unknown): Tally | null {
   if (!isRecord(raw) || typeof raw.since !== 'string') return null;

@@ -4,7 +4,7 @@ import { toolGroupsOf, type GroupedTool } from './policy.js';
 import { accessToken, refreshAccount } from './auth.js';
 import { groupAccounts, type AccountGroup } from './accounts.js';
 
-import { isRecord } from '../read.js';
+import { isRecord, strings as toStationList } from '../read.js';
 
 export class AuthError extends Error {
   constructor(
@@ -48,6 +48,8 @@ export interface StationsView {
 }
 
 export const JSON_HEADERS: Readonly<Record<string, string>> = { 'content-type': 'application/json' };
+
+export const json = (body: unknown): { headers: Record<string, string>; body: string } => ({ headers: { ...JSON_HEADERS }, body: JSON.stringify(body) });
 
 export const agentsUrl = (): string => `${daemonBase()}/api/agents`;
 const sessionUrl = (): string => `${daemonBase()}/api/session`;
@@ -119,6 +121,15 @@ export async function call(init: CallInit): Promise<unknown> {
   return body;
 }
 
+export async function orNull<T>(ask: () => Promise<unknown>, read: (body: unknown) => T): Promise<T | null> {
+  try {
+    return read(await ask());
+  } catch (err) {
+    if (err instanceof NotFoundError) return null;
+    throw err;
+  }
+}
+
 export async function callOpen(init: Pick<CallInit, 'method' | 'base' | 'path' | 'signal'>): Promise<unknown> {
   const res = await fetch(`${init.base ?? agentsUrl()}${init.path ?? ''}`, { method: init.method, signal: init.signal }).catch(() => {
     throw new Error('Failed to reach Metro.');
@@ -152,12 +163,6 @@ function toAgent(value: unknown): AgentSummary | undefined {
     id: typeof first.id === 'string' ? first.id : '',
     name: typeof first.name === 'string' ? first.name : '',
   };
-}
-
-function toStationList(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((s): s is string => typeof s === 'string')
-    : [];
 }
 
 function toCapabilities(value: unknown): Record<string, string[]> {

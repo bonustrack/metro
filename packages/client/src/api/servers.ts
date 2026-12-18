@@ -1,4 +1,4 @@
-import { filled, isRecord, pngAvatar } from '../read.js';
+import { filled, isRecord, pngAvatar, unexpected } from '../read.js';
 import { call } from './client.js';
 import { fetchMode } from './mode.js';
 import { baseFromSegment, builtInDaemon, daemonBase } from '../auth/daemon.js';
@@ -47,7 +47,6 @@ const PROBE_MS = 6_000;
 const UPDATE_KEY = 'metro.update:';
 const UPDATE_MS = 10 * 60_000;
 const listUrl = (): string => `${builtInDaemon()}/api/servers`;
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 
 
 function agentRowOf(value: Record<string, unknown> & { id: string }): AgentRow {

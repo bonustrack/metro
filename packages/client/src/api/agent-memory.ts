@@ -1,7 +1,7 @@
-import { filled, isRecord, recordOf } from '../read.js';
+import { filled, isRecord, kept as listOf, nonNegative as count, positive as time, recordOf, unexpected } from '../read.js';
 import { activeAccount } from '../auth/account.js';
 import { builtInDaemon } from '../auth/daemon.js';
-import { HttpError, JSON_HEADERS, NotFoundError } from './client.js';
+import { HttpError, json, NotFoundError } from './client.js';
 import { orgCall } from './org-connectors.js';
 
 export type MemoryKind = 'agent' | 'routine' | 'person' | 'import';
@@ -74,17 +74,12 @@ export const NOT_MOVED: AgentMemory = { moved: false, notes: [], usage: null, no
 
 export const NOT_SHARED: AgentMemory = { ...NOT_MOVED, hidden: true };
 
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 export const memoryBase = (agent: string): string => `${builtInDaemon()}/api/agents/${agent}/memory`;
-const json = (body: unknown): { headers: Record<string, string>; body: string } => ({ headers: { ...JSON_HEADERS }, body: JSON.stringify(body) });
 
-const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0);
-const time = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
 const revisionOf = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null);
 const kindOf = (value: unknown): MemoryKind => (value === 'routine' || value === 'person' || value === 'import' ? value : 'agent');
 const originOf = (value: unknown): MemoryOrigin | null => (value === 'box' || value === 'key' ? value : null);
 const threadOf = (value: unknown): MemoryThread | null => (value === 'main' || value === 'worker' || value === 'chat' ? value : null);
-const listOf = <T>(value: unknown, read: (item: unknown) => T | null): T[] => (Array.isArray(value) ? value.map(read).filter((item): item is T => item !== null) : []);
 
 export function toMemoryNote(value: unknown): MemoryNote | null {
   const revision = isRecord(value) ? revisionOf(value.revision) : null;

@@ -1,4 +1,4 @@
-import { isRecord, str } from '../read.js';
+import { isRecord, str, unexpected } from '../read.js';
 import { call } from './client.js';
 import { builtInDaemon } from '../auth/daemon.js';
 
@@ -10,7 +10,6 @@ export interface AppGrant {
 }
 
 const grantUrl = (id: string): string => `${builtInDaemon()}/api/oauth/grants/${encodeURIComponent(id)}`;
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 
 export async function fetchAppGrant(id: string): Promise<AppGrant> {
   const body = await call({ method: 'GET', base: grantUrl(id) });

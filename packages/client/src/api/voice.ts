@@ -1,6 +1,6 @@
 import { daemonBase } from '../auth/daemon.js';
 import { call } from './client.js';
-import { isRecord, str } from '../read.js';
+import { isRecord, str, strings } from '../read.js';
 
 export const VOICE_SINCE = '0.1.0-beta.237';
 export const ELEVENLABS_KEYS_URL = 'https://elevenlabs.io/app/settings/api-keys';
@@ -29,7 +29,7 @@ function toVoice(body: unknown): VoiceSettings {
   const defaults = isRecord(body.defaults) ? body.defaults : {};
   return {
     provider: str(body.provider),
-    providers: Array.isArray(body.providers) ? body.providers.filter((p): p is string => typeof p === 'string') : [],
+    providers: strings(body.providers),
     hasKey: body.hasKey === true,
     voiceId: str(body.voiceId),
     language: typeof body.language === 'string' ? body.language : null,

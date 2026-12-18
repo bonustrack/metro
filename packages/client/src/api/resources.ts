@@ -1,5 +1,5 @@
 import { filled, isRecord, str } from '../read.js';
-import { call, NotFoundError } from './client.js';
+import { call, orNull } from './client.js';
 import { builtInDaemon } from '../auth/daemon.js';
 
 export type ResourceRange = '1h' | '24h' | '7d';
@@ -77,13 +77,8 @@ export function toUsage(body: unknown, now = Date.now()): Usage {
   };
 }
 
-export async function fetchUsage(serverId: string, range: ResourceRange): Promise<Usage | null> {
-  try {
-    return toUsage(await call({ method: 'GET', base: `${builtInDaemon()}/api/servers/${serverId}/usage?range=${range}` }));
-  } catch (err) {
-    if (err instanceof NotFoundError) return null;
-    throw err;
-  }
+export function fetchUsage(serverId: string, range: ResourceRange): Promise<Usage | null> {
+  return orNull(() => call({ method: 'GET', base: `${builtInDaemon()}/api/servers/${serverId}/usage?range=${range}` }), toUsage);
 }
 
 export function segments(points: Point[], stepMs: number): Point[][] {

@@ -1,5 +1,5 @@
-import { filled, isRecord, str } from '../read.js';
-import { call, NotFoundError } from './client.js';
+import { filled, isRecord, positive as count, str } from '../read.js';
+import { call, orNull } from './client.js';
 import { builtInDaemon } from '../auth/daemon.js';
 
 export interface ServerSize {
@@ -27,7 +27,6 @@ const HOURS_A_MONTH = 730;
 const STATES: Record<string, string> = { running: 'Running', stopped: 'Stopped', pending: 'Starting', stopping: 'Stopping', 'shutting-down': 'Shutting down', terminated: 'Terminated' };
 
 const sizeUrl = (serverId: string): string => `${builtInDaemon()}/api/servers/${serverId}/size`;
-const count = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
 
 function toSize(value: unknown): ServerSize | null {
   if (!isRecord(value) || typeof value.type !== 'string' || value.type === '') return null;
@@ -56,13 +55,8 @@ export function toSizeView(body: unknown): SizeView {
   };
 }
 
-export async function fetchSize(serverId: string): Promise<SizeView | null> {
-  try {
-    return toSizeView(await call({ method: 'GET', base: sizeUrl(serverId) }));
-  } catch (err) {
-    if (err instanceof NotFoundError) return null;
-    throw err;
-  }
+export function fetchSize(serverId: string): Promise<SizeView | null> {
+  return orNull(() => call({ method: 'GET', base: sizeUrl(serverId) }), toSizeView);
 }
 
 export async function resizeServer(serverId: string, type: string): Promise<SizeView> {

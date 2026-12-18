@@ -1,4 +1,4 @@
-import { filled, isRecord } from '../read.js';
+import { filled, isRecord, kept, unexpected, wholeCount as count } from '../read.js';
 import { builtInDaemon } from '../auth/daemon.js';
 import { orgCall } from './org-connectors.js';
 
@@ -73,15 +73,12 @@ export interface SkillUsage extends UsageHead {
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const THREADS: readonly SkillThread[] = ['main', 'worker', 'chat'];
 
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 const base = (): string => `${builtInDaemon()}/api/skills`;
 
-const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
 const time = (value: unknown): string | null => (typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? value : null);
 const id = (value: unknown): string | null => filled(value);
 const daysOf = (value: unknown): UsageDays | null => (value === 7 || value === 30 ? value : null);
 const threadOf = (value: unknown): SkillThread | null => THREADS.find((thread) => thread === value) ?? null;
-const kept = <T>(rows: unknown, read: (value: unknown) => T | null): T[] => (Array.isArray(rows) ? rows.map(read).filter((row): row is T => row !== null) : []);
 
 function dayOf(value: unknown): DayUses | null {
   if (!isRecord(value) || typeof value.day !== 'string' || !DAY_RE.test(value.day)) return null;

@@ -1,4 +1,4 @@
-import { isRecord } from '../read.js';
+import { isRecord, unexpected } from '../read.js';
 import { builtInDaemon } from '../auth/daemon.js';
 import { callRaw, JSON_HEADERS } from './client.js';
 import { orgCall, orgInit } from './org-connectors.js';
@@ -16,7 +16,6 @@ export interface SessionPage {
 }
 
 const sessionsBase = (agent: string): string => `${builtInDaemon()}/api/agents/${encodeURIComponent(agent)}/sessions`;
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 
 export async function fetchAgentSessions(agent: string): Promise<AgentSessions> {
   const body = await orgCall({ method: 'GET', base: sessionsBase(agent) });

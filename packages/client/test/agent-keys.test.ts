@@ -1,19 +1,16 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { clearAccount } from '../src/auth/account.js';
+import { afterEach, describe, expect, test } from 'bun:test';
 import { baseFromSegment, daemonBase, NO_SERVER_BASE, NoServerError, setCurrentServer } from '../src/auth/daemon.js';
 import { fetchApprovals } from '../src/api/approvals.js';
 import { fetchMode } from '../src/api/mode.js';
 import { syncModel } from '../src/api/model.js';
-import { configurePlatform, memoryKeyValue } from '../src/platform.js';
 import { claudeCommand, createAgentKey, decideRemoteApproval, fetchAgentKeys, fetchRemoteApprovals, GATEWAY_URL, gatewaySnippet, MCP_URL, reachesMcp, setAgentKeyScopes } from '../src/api/agent-keys.js';
 import { approvalCard } from '../src/api/approval-card.js';
 import { agentSeed, boxesOf, fetchServers, serverLabel, toServer } from '../src/api/servers.js';
-import { installTestAccount } from './account-fixture.js';
+import { signedIn } from './fetch-fixture.js';
 
 const AGENT = 'aB3-_xYz9Qw';
 const BASE = `https://api.metro.box/api/agents/${AGENT}`;
 const SECRET = `mcp_${'A'.repeat(43)}`;
-const realFetch = globalThis.fetch;
 const NOW = Date.parse('2026-10-23T09:00:00.000Z');
 
 let sent: { url: string; method: string; body: string | null }[] = [];
@@ -26,18 +23,10 @@ function serve(body: unknown, status = 200): void {
   }) as unknown as typeof fetch;
 }
 
-beforeAll(() => {
-  configurePlatform({ kv: memoryKeyValue() });
-  installTestAccount();
-});
+signedIn();
 
 afterEach(() => {
-  globalThis.fetch = realFetch;
   setCurrentServer(null);
-});
-
-afterAll(() => {
-  clearAccount();
 });
 
 describe('an agent without a server in the agent list', () => {

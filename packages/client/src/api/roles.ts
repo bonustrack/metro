@@ -1,6 +1,6 @@
-import { isRecord, recordOf } from '../read.js';
+import { isRecord, positive as timeOf, recordOf, unexpected } from '../read.js';
 import { builtInDaemon } from '../auth/daemon.js';
-import { JSON_HEADERS, NotFoundError } from './client.js';
+import { json, orNull } from './client.js';
 import { orgCall } from './org-connectors.js';
 
 export type RoleBuiltin = 'everyone';
@@ -15,12 +15,8 @@ export interface OrgRole {
 
 export const ROLE_NAME_MAX = 64;
 
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 const rolesBase = (): string => `${builtInDaemon()}/api/roles`;
 const roleBase = (id: string): string => `${rolesBase()}/${encodeURIComponent(id)}`;
-const json = (body: unknown): { headers: Record<string, string>; body: string } => ({ headers: { ...JSON_HEADERS }, body: JSON.stringify(body) });
-
-const timeOf = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
 
 const membersOf = (value: unknown): string[] => (Array.isArray(value) ? [...new Set(value.filter((one): one is string => typeof one === 'string' && one !== ''))] : []);
 
@@ -41,13 +37,8 @@ function oneRole(body: unknown): OrgRole {
   return role;
 }
 
-export async function fetchRoles(): Promise<OrgRole[] | null> {
-  try {
-    return toRoles(await orgCall({ method: 'GET', base: rolesBase() }));
-  } catch (err) {
-    if (err instanceof NotFoundError) return null;
-    throw err;
-  }
+export function fetchRoles(): Promise<OrgRole[] | null> {
+  return orNull(() => orgCall({ method: 'GET', base: rolesBase() }), toRoles);
 }
 
 export const createRole = async (name: string): Promise<OrgRole> => oneRole(await orgCall({ method: 'POST', base: rolesBase(), ...json({ name: name.trim() }) }));

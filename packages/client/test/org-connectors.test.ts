@@ -1,6 +1,5 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { clearAccount } from '../src/auth/account.js';
-import { configurePlatform, location, memoryKeyValue, type Location } from '../src/platform.js';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { configurePlatform, location, type Location } from '../src/platform.js';
 import {
   addOrgConnector,
   signInOrgConnector,
@@ -14,44 +13,19 @@ import {
   toOrgConnector,
   unassignOrgConnector,
 } from '../src/api/org-connectors.js';
-import { installTestAccount } from './account-fixture.js';
+import { calls, serve, signedIn } from './fetch-fixture.js';
 
 const BASE = 'https://api.metro.box/api/connectors';
-const realFetch = globalThis.fetch;
 const realLocation = location();
-
-interface Seen {
-  url: string;
-  method: string | undefined;
-  body: unknown;
-}
-
-let calls: Seen[] = [];
-
-function serve(body: unknown, status = 200): void {
-  calls = [];
-  globalThis.fetch = ((url: string, init?: RequestInit) => {
-    calls.push({ url, method: init?.method, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
-    return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
-  }) as unknown as typeof fetch;
-}
 
 const ROW = { id: 'aB3-_xYz9Qw', name: 'Linear', url: 'https://mcp.linear.app/mcp', auth: 'oauth', header: null, signIn: 'disconnected', readOnly: true, agents: [{ id: 'zz9-_xYz9Qw', readOnly: true, assignedAt: '2026-10-11T05:00:00.000Z' }] };
 
 const NEW = { name: ' Linear ', url: 'https://mcp.linear.app/mcp', header: '', value: '', clientId: '', clientSecret: '' };
 
-beforeAll(() => {
-  configurePlatform({ kv: memoryKeyValue() });
-  installTestAccount();
-});
+signedIn();
 
 afterEach(() => {
-  globalThis.fetch = realFetch;
   configurePlatform({ location: realLocation });
-});
-
-afterAll(() => {
-  clearAccount();
 });
 
 describe('the organization connectors client', () => {
@@ -114,7 +88,7 @@ describe('the organization connectors client', () => {
   test('a new agent policy write fails closed against an older API without falling back to assignment', async () => {
     const path = `${BASE}/${ROW.id}/agents/zz9-_xYz9Qw`;
     let readOnly = true;
-    calls = [];
+    calls.length = 0;
     globalThis.fetch = ((url: string, init?: RequestInit) => {
       const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { readOnly?: boolean };
       calls.push({ url, method: init?.method, body });

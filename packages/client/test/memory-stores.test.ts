@@ -1,6 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { clearAccount } from '../src/auth/account.js';
-import { configurePlatform, memoryKeyValue } from '../src/platform.js';
+import { describe, expect, test } from 'bun:test';
 import { isStaleNote, toNoteList } from '../src/api/agent-memory.js';
 import {
   changeMemoryStore,
@@ -16,30 +14,12 @@ import {
   toMemoryStore,
   toMemoryStores,
 } from '../src/api/memory-stores.js';
-import { installTestAccount } from './account-fixture.js';
+import { calls, serve, signedIn } from './fetch-fixture.js';
 
 const API = 'https://api.metro.box/api';
 const STORE = 'st0re000001';
 const AGENT = 'emma0000001';
 const NOTE_ID = 'aB3-_xYz9Qw';
-const realFetch = globalThis.fetch;
-
-interface Seen {
-  url: string;
-  method: string | undefined;
-  body: unknown;
-}
-
-let calls: Seen[] = [];
-
-function serve(body: unknown, status = 200): void {
-  calls = [];
-  globalThis.fetch = ((url: string, init?: RequestInit) => {
-    const raw = init?.body;
-    calls.push({ url, method: init?.method, body: typeof raw === 'string' ? JSON.parse(raw) : raw });
-    return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
-  }) as unknown as typeof fetch;
-}
 
 const AGENT_ROW = { agent: AGENT, name: 'Emma', kind: 'box', policy: { write: 'ask', tools: { delete: 'deny' } } };
 const STORE_VIEW = {
@@ -56,18 +36,7 @@ const STORE_VIEW = {
 const NOTE = { id: NOTE_ID, path: 'people/less.md', size: 23, revision: 2, updatedAt: 1_796_000_000_000, updatedBy: null, updatedKind: 'agent', deleted: false };
 const USAGE = { notes: 1, notesLimit: 5000, bytes: 23, bytesLimit: 25_165_824, history: 0, historyLimit: 25_165_824 };
 
-beforeAll(() => {
-  configurePlatform({ kv: memoryKeyValue() });
-  installTestAccount();
-});
-
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
-
-afterAll(() => {
-  clearAccount();
-});
+signedIn();
 
 describe('reading memory collections', () => {
   test('a collection keeps what it can, reads its agents with their policy, and never trusts a shape', () => {

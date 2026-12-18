@@ -1,4 +1,4 @@
-import { isRecord, str } from '../read.js';
+import { isRecord, str, unexpected } from '../read.js';
 import { call } from './client.js';
 import { builtInDaemon } from '../auth/daemon.js';
 import { regionLabel } from '../aws/regions.js';
@@ -32,7 +32,6 @@ export type DeletionScope = 'organization' | 'admin';
 
 const NOT_FOUND = 'not-found';
 const NOT_LAUNCHED = 'not-launched';
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 const deletionUrl = (serverId: string, scope: DeletionScope): string => `${builtInDaemon()}/api/${scope === 'admin' ? 'admin/' : ''}servers/${serverId}/deletion`;
 
 const toOwner = (body: Record<string, unknown>): DeletionOwner | null =>

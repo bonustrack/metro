@@ -1,11 +1,8 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { clearAccount } from '../src/auth/account.js';
-import { configurePlatform, memoryKeyValue } from '../src/platform.js';
+import { describe, expect, test } from 'bun:test';
 import { AGENT_HOME, AGENT_NOTES, gatherAgentMemory, landAgentMemory, NOT_SET_UP, refusedNotesWords } from '../src/export/agent-memory.js';
-import { installTestAccount } from './account-fixture.js';
+import { signedIn } from './fetch-fixture.js';
 
 const AGENT = 'emma0000001';
-const realFetch = globalThis.fetch;
 
 interface Note {
   id: string;
@@ -50,18 +47,7 @@ function answer(method: string, path: string, body: Record<string, unknown> | nu
   return json(200, { note: wire(note) });
 }
 
-beforeAll(() => {
-  configurePlatform({ kv: memoryKeyValue() });
-  installTestAccount();
-});
-
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
-
-afterAll(() => {
-  clearAccount();
-});
+signedIn();
 
 function serve(): void {
   seen = [];

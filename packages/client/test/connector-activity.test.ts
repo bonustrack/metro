@@ -1,24 +1,11 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { clearAccount } from '../src/auth/account.js';
-import { configurePlatform, memoryKeyValue } from '../src/platform.js';
+import { describe, expect, test } from 'bun:test';
 import {
   ACTIVITY_LATE_MS, ACTIVITY_LIVE_MAX, ACTIVITY_PAGE, emptyFeed, feedReducer, feedSince, fetchConnectorActivity, oldestCall, OWN_ACCESS, toActivityCall, type ActivityCall, type ActivityFeed,
 } from '../src/api/connector-activity.js';
-import { installTestAccount } from './account-fixture.js';
+import { serve, signedIn, urls } from './fetch-fixture.js';
 
 const BASE = 'https://api.metro.box/api/connectors/activity';
-const realFetch = globalThis.fetch;
 const NOW = Date.parse('2026-10-22T09:00:00.000Z');
-
-let urls: string[] = [];
-
-function serve(body: unknown, status = 200): void {
-  urls = [];
-  globalThis.fetch = ((url: string) => {
-    urls.push(url);
-    return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
-  }) as unknown as typeof fetch;
-}
 
 const call = (id: string, at: number, patch: Partial<ActivityCall> = {}): ActivityCall => ({
   id, agent: 'aB3-_xYz9Qw', user: null, agentName: 'Emma', connector: 'cN3-_xYz9Qw', connectorKey: 'notion', connectorName: 'Notion', connectorUrl: 'https://mcp.notion.com', tool: 'search', toolTitle: null, outcome: 'ok', ms: 12, at, kind: 'call', ...patch,
@@ -28,18 +15,7 @@ const ids = (feed: ActivityFeed): string[] => feed.calls.map((one) => one.id);
 
 const run = (feed: ActivityFeed, ...actions: Parameters<typeof feedReducer>[1][]): ActivityFeed => actions.reduce(feedReducer, feed);
 
-beforeAll(() => {
-  configurePlatform({ kv: memoryKeyValue() });
-  installTestAccount();
-});
-
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
-
-afterAll(() => {
-  clearAccount();
-});
+signedIn();
 
 describe('reading the connector activity', () => {
   test('a row is read with safe defaults, and a row without an id, agent, tool or time is dropped', () => {
@@ -68,20 +44,20 @@ describe('reading the connector activity', () => {
   test('a page keeps the rows it can read, and before carries the time and id of the oldest call', async () => {
     serve({ calls: [call('one', NOW), { broken: true }] });
     expect(await fetchConnectorActivity({ limit: 50 })).toEqual([call('one', NOW)]);
-    expect(urls).toEqual([`${BASE}?limit=50`]);
+    expect(urls()).toEqual([`${BASE}?limit=50`]);
     serve({ calls: [] });
     await fetchConnectorActivity({ limit: 50, before: call('zZ9-_xYz9Qw', NOW - 1), agent: null });
-    expect(urls).toEqual([`${BASE}?limit=50&before=${String(NOW - 1)}%3AzZ9-_xYz9Qw`]);
+    expect(urls()).toEqual([`${BASE}?limit=50&before=${String(NOW - 1)}%3AzZ9-_xYz9Qw`]);
   });
 
   test('since, agent and connector reach the url', async () => {
     serve({ calls: [] });
     await fetchConnectorActivity({ limit: 200, since: NOW - 10_000.5, agent: 'aB3-_xYz9Qw' });
-    expect(urls).toEqual([`${BASE}?limit=200&since=${String(NOW - 10_001)}&agent=aB3-_xYz9Qw`]);
+    expect(urls()).toEqual([`${BASE}?limit=200&since=${String(NOW - 10_001)}&agent=aB3-_xYz9Qw`]);
     await fetchConnectorActivity({ limit: 10, agent: null, connector: 'cN3-_xYz9Qw' });
-    expect(urls.at(-1)).toBe(`${BASE}?limit=10&connector=cN3-_xYz9Qw`);
+    expect(urls().at(-1)).toBe(`${BASE}?limit=10&connector=cN3-_xYz9Qw`);
     await fetchConnectorActivity({ limit: 10, agent: OWN_ACCESS });
-    expect(urls.at(-1)).toBe(`${BASE}?limit=10&people=1`);
+    expect(urls().at(-1)).toBe(`${BASE}?limit=10&people=1`);
   });
 
   test('an api.metro.box without the route answers no activity rather than an error', async () => {

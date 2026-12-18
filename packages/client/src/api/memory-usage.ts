@@ -1,4 +1,4 @@
-import { filled, isRecord } from '../read.js';
+import { filled, isRecord, kept, positive as time, unexpected, wholeCount as count } from '../read.js';
 import { builtInDaemon } from '../auth/daemon.js';
 import { memoryBase } from './agent-memory.js';
 import { orgCall } from './org-connectors.js';
@@ -74,11 +74,6 @@ export interface OrgMemoryActivity {
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const QUIET: readonly QuietDays[] = [30, 60, 90];
-
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
-const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
-const time = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
-const kept = <T>(rows: unknown, read: (value: unknown) => T | null): T[] => (Array.isArray(rows) ? rows.map(read).filter((row): row is T => row !== null) : []);
 
 function dayOf(value: unknown): MemoryDay | null {
   if (!isRecord(value) || typeof value.day !== 'string' || !DAY_RE.test(value.day)) return null;

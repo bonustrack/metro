@@ -1,6 +1,6 @@
-import { filled, isRecord, recordOf, str } from '../read.js';
+import { filled, isRecord, positive as time, recordOf, str, unexpected } from '../read.js';
 import { builtInDaemon } from '../auth/daemon.js';
-import { JSON_HEADERS } from './client.js';
+import { json } from './client.js';
 import { orgCall } from './org-connectors.js';
 
 export type SkillSourceStatus = 'pending' | 'ok' | 'error';
@@ -33,10 +33,8 @@ export interface SkillSourceChange {
 const REPOSITORY = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const COMMIT = /^[a-f0-9]{40}$/;
 
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 const base = (): string => `${builtInDaemon()}/api/skill-sources`;
 const statusOf = (value: unknown): SkillSourceStatus => (value === 'ok' || value === 'error' ? value : 'pending');
-const time = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
 const count = (value: unknown): number => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0);
 
 export function toSkillSource(value: unknown): SkillSource | null {
@@ -59,8 +57,6 @@ function oneSource(body: unknown): SkillSource {
   if (source === null) throw unexpected();
   return source;
 }
-
-const json = (body: unknown): { headers: Record<string, string>; body: string } => ({ headers: { ...JSON_HEADERS }, body: JSON.stringify(body) });
 
 const trimmed = (value: string | undefined): string | undefined => (value === undefined ? undefined : value.trim());
 

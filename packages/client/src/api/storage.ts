@@ -1,5 +1,5 @@
-import { filled, isRecord, str } from '../read.js';
-import { call, NotFoundError } from './client.js';
+import { filled, isRecord, positive as price, str } from '../read.js';
+import { call, orNull } from './client.js';
 import { builtInDaemon } from '../auth/daemon.js';
 
 type GrowPhase = 'growing' | 'restarting' | 'done' | 'failed';
@@ -37,7 +37,6 @@ const APPLYING = ['modifying', 'optimizing'];
 
 const storageUrl = (serverId: string): string => `${builtInDaemon()}/api/servers/${serverId}/storage`;
 const whole = (value: unknown): number => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0);
-const price = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
 
 function toJob(value: unknown): GrowJob | null {
   if (!isRecord(value)) return null;
@@ -66,13 +65,8 @@ export function toStorageView(body: unknown): StorageView {
   };
 }
 
-export async function fetchStorage(serverId: string): Promise<StorageView | null> {
-  try {
-    return toStorageView(await call({ method: 'GET', base: storageUrl(serverId) }));
-  } catch (err) {
-    if (err instanceof NotFoundError) return null;
-    throw err;
-  }
+export function fetchStorage(serverId: string): Promise<StorageView | null> {
+  return orNull(() => call({ method: 'GET', base: storageUrl(serverId) }), toStorageView);
 }
 
 export async function growDisk(serverId: string, sizeGib: number): Promise<StorageView> {

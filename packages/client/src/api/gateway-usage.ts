@@ -1,7 +1,7 @@
 import { filled, isRecord, recordOf } from '../read.js';
 import type { Usage, UsageWindow } from './usage.js';
 import { builtInDaemon } from '../auth/daemon.js';
-import { NotFoundError } from './client.js';
+import { NotFoundError, orNull } from './client.js';
 import { count, isRange, kept, ms, unexpected, type StatsRange } from './connector-stats.js';
 import { orgCall } from './org-connectors.js';
 
@@ -127,13 +127,8 @@ function usagePath(query: UsageQuery): string {
   return `/usage?${params.toString()}`;
 }
 
-export async function fetchModelUsage(query: UsageQuery, signal?: AbortSignal): Promise<ModelUsage | null> {
-  try {
-    return toModelUsage(await orgCall({ method: 'GET', base: `${builtInDaemon()}/api/models`, path: usagePath(query), signal }));
-  } catch (err) {
-    if (err instanceof NotFoundError) return null;
-    throw err;
-  }
+export function fetchModelUsage(query: UsageQuery, signal?: AbortSignal): Promise<ModelUsage | null> {
+  return orNull(() => orgCall({ method: 'GET', base: `${builtInDaemon()}/api/models`, path: usagePath(query), signal }), toModelUsage);
 }
 
 export function dollarsWords(micros: number): string {

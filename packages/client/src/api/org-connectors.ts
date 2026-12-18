@@ -1,7 +1,7 @@
-import { filled, isRecord, recordOf, str } from '../read.js';
+import { filled, isRecord, recordOf, records, str, unexpected } from '../read.js';
 import { builtInDaemon } from '../auth/daemon.js';
 import { location, signInReturnUrl } from '../platform.js';
-import { call, type CallInit } from './client.js';
+import { call, JSON_HEADERS, type CallInit } from './client.js';
 import { accountIdentity, accountScopeIdentity, checkAccountIdentity } from '../auth/account.js';
 import { connectorToolsOf, type ConnectorTool } from './connectors.js';
 import { agentEventsOf, offeredEventsOf, type AgentEvents, type AgentEventsChange, type OfferedEvent } from './connector-events.js';
@@ -66,10 +66,8 @@ export interface CopiedOrgConnector {
 type OrgAddResult = { kind: 'added'; connector: OrgConnector } | { kind: 'oauth'; connector: OrgConnector; authorizeUrl: string };
 export type OrgConnectorReturn = { kind: 'handoff'; handoff: string } | { kind: 'error'; error: string };
 
-const JSON_HEADERS = { 'content-type': 'application/json' };
 const RETURN_PARAM = 'org_connector';
 const ERROR_PARAM = 'org_connector_error';
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 const base = (): string => `${builtInDaemon()}/api/connectors`;
 
 export function orgInit(init: CallInit): CallInit {
@@ -85,7 +83,6 @@ export function orgInit(init: CallInit): CallInit {
 export const orgCall = (init: CallInit): Promise<unknown> => call(orgInit(init));
 
 export const orgConnectorCallbackUrl = (): string => `${base()}/callback`;
-const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
 const authOf = (value: unknown): OrgConnectorAuth => (value === 'header' || value === 'oauth' ? value : 'none');
 const signInOf = (value: unknown): OrgConnector['signIn'] => (value === 'connected' || value === 'disconnected' ? value : null);
 const orgPolicyOf = (value: Record<string, unknown>): ToolPolicy => Object.hasOwn(value, 'policy') ? policyOf(value.policy) : value.readOnly === true ? { write: 'deny' } : {};

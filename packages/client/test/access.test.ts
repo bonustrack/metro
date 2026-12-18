@@ -1,6 +1,5 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { clearAccount, storeAccount } from '../src/auth/account.js';
-import { configurePlatform, memoryKeyValue } from '../src/platform.js';
+import { describe, expect, test } from 'bun:test';
+import { storeAccount } from '../src/auth/account.js';
 import { createMemberKey, decideAccessApproval, fetchAccessApprovals, fetchMemberKeys, fetchOwnAccess, offeredScopes, revokeMemberKey, revokeOwnKey, toOwnAccess } from '../src/api/access.js';
 import { answerAppGrant } from '../src/api/oauth-grants.js';
 import { approvalCard } from '../src/api/approval-card.js';
@@ -9,46 +8,18 @@ import { RESERVED_SEGMENTS, namedSegment } from '../src/auth/org-segment.js';
 import { noteRoutedOrganization, routedOrganization } from '../src/auth/org-route.js';
 import { routeHash, routeSelection } from '../src/route.js';
 import { installTestAccount } from './account-fixture.js';
+import { calls, serve, signedIn } from './fetch-fixture.js';
 
 const API = 'https://api.metro.box/api';
 const SECRET = `mcp_${'B'.repeat(43)}`;
 const MEMBERSHIP = 'om_01JANN000000000000000000AB';
 const CONNECTOR = 'c0nnect0r01';
 const ORG = 'org_01ABCDEFGHIJKLMNOPQRSTUVWX';
-const realFetch = globalThis.fetch;
-
-interface Seen {
-  url: string;
-  method: string | undefined;
-  body: unknown;
-}
-
-let calls: Seen[] = [];
-
-function serve(body: unknown, status = 200): void {
-  calls = [];
-  globalThis.fetch = ((url: string, init?: RequestInit) => {
-    const raw = init?.body;
-    calls.push({ url, method: init?.method, body: typeof raw === 'string' ? JSON.parse(raw) : raw });
-    return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
-  }) as unknown as typeof fetch;
-}
 
 const OLD_KEY = { id: 'key00000001', label: 'Laptop', scopes: ['connectors'], createdAt: 1_000, lastUsedAt: null, revokedAt: 5_000 };
 const NEW_KEY = { id: 'key00000002', label: 'Claude Code', scopes: ['memory', 'connectors', 'gateway', 'other'], createdAt: 2_000, lastUsedAt: 3_000, revokedAt: null };
 
-beforeAll(() => {
-  configurePlatform({ kv: memoryKeyValue() });
-  installTestAccount({ role: 'member' });
-});
-
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
-
-afterAll(() => {
-  clearAccount();
-});
+signedIn({ role: 'member' });
 
 describe('reading your own access', () => {
   test('keys come newest first with revoked ones kept, and a row it cannot read is dropped', () => {

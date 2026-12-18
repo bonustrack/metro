@@ -1,5 +1,5 @@
 import { call } from './client.js';
-import { isRecord } from '../read.js';
+import { isRecord, strings, unexpected } from '../read.js';
 import { daemonBase } from '../auth/daemon.js';
 import { readItem, writeItem } from '../platform.js';
 
@@ -24,12 +24,10 @@ export const pickSession = (base: string, sessions: string[]): string | null =>
 
 export const SESSION_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
 
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
-
 export async function terminalStatus(): Promise<TerminalStatus> {
   const body = await call({ method: 'GET', base: `${daemonBase()}/api/terminal` });
   if (!isRecord(body) || typeof body.available !== 'boolean') throw unexpected();
-  const sessions = Array.isArray(body.sessions) ? body.sessions.filter((s): s is string => typeof s === 'string') : [];
+  const sessions = strings(body.sessions);
   return { available: body.available, sessions };
 }
 

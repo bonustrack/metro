@@ -1,4 +1,4 @@
-import { isRecord } from '../read.js';
+import { finiteOrNull as reading, isRecord } from '../read.js';
 import { call } from './client.js';
 import { percentLabel } from './resources.js';
 import { builtInDaemon } from '../auth/daemon.js';
@@ -8,8 +8,6 @@ export interface LatestUsage {
   memory: number | null;
   disk: number | null;
 }
-
-const reading = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
 export function toLatestUsage(body: unknown): Record<string, LatestUsage> {
   if (!isRecord(body) || !isRecord(body.servers)) throw new Error('Metro returned an unexpected response.');

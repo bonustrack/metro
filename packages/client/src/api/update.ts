@@ -1,7 +1,7 @@
 import { baseFromSegment, daemonBase } from '../auth/daemon.js';
 import { call, callBearer } from './client.js';
 import { scopedOrganizationAccessToken } from './auth.js';
-import { isRecord } from '../read.js';
+import { isRecord, unexpected } from '../read.js';
 import { noteUpdate } from './servers.js';
 
 export interface UpdateCheck {
@@ -16,7 +16,6 @@ export interface UpdateResult {
 }
 
 const updateUrl = (base = daemonBase()): string => `${base}/api/update`;
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 
 export async function fetchUpdate(): Promise<UpdateCheck> {
   const body = await call({ method: 'GET', base: updateUrl() });

@@ -1,7 +1,8 @@
-import { isRecord, recordOf, str } from '../read.js';
+import { isRecord, recordOf, str, unexpected } from '../read.js';
 import { activeAccount } from '../auth/account.js';
 import { builtInDaemon } from '../auth/daemon.js';
 import { signInReturnUrl } from '../platform.js';
+import { JSON_HEADERS } from './client.js';
 import { orgCall } from './org-connectors.js';
 import { EFFORT_DEFAULTS } from '@metro-labs/core/effort';
 import { toConnection, type ConnectionRow, type ModelSettings, type Provider } from './model.js';
@@ -47,8 +48,6 @@ export interface DeviceLogin {
 
 type DevicePoll = { status: 'pending' } | { status: 'done' } | { status: 'failed'; error: string };
 
-const JSON_HEADERS = { 'content-type': 'application/json' };
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 const base = (): string => `${builtInDaemon()}/api/models`;
 const send = (method: 'POST' | 'PUT' | 'PATCH', path: string, body: Record<string, unknown>): Promise<unknown> =>
   orgCall({ method, base: base(), path, headers: JSON_HEADERS, body: JSON.stringify(body) });

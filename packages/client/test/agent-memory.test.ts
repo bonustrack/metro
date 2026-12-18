@@ -1,6 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { clearAccount } from '../src/auth/account.js';
-import { configurePlatform, memoryKeyValue } from '../src/platform.js';
+import { describe, expect, test } from 'bun:test';
 import {
   createMemoryNote,
   deleteMemoryNote,
@@ -20,44 +18,16 @@ import {
 } from '../src/api/agent-memory.js';
 import { fetchMemoryUsage, fetchOrgMemoryUsage, toMemoryUsage, toOrgMemoryUsage } from '../src/api/memory-usage.js';
 import { installTestAccount } from './account-fixture.js';
+import { calls, serve, signedIn } from './fetch-fixture.js';
 
 const API = 'https://api.metro.box/api';
 const AGENT = 'emma0000001';
 const ID = 'aB3-_xYz9Qw';
-const realFetch = globalThis.fetch;
-
-interface Seen {
-  url: string;
-  method: string | undefined;
-  body: unknown;
-}
-
-let calls: Seen[] = [];
-
-function serve(body: unknown, status = 200): void {
-  calls = [];
-  globalThis.fetch = ((url: string, init?: RequestInit) => {
-    const raw = init?.body;
-    calls.push({ url, method: init?.method, body: typeof raw === 'string' ? JSON.parse(raw) : raw });
-    return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
-  }) as unknown as typeof fetch;
-}
 
 const NOTE = { id: ID, path: 'people/less.md', size: 23, revision: 2, updatedAt: 1_796_000_000_000, updatedBy: 'user_01A', updatedKind: 'person', deleted: false };
 const USAGE = { notes: 2, notesLimit: 5000, bytes: 31, bytesLimit: 25_165_824, history: 8, historyLimit: 25_165_824 };
 
-beforeAll(() => {
-  configurePlatform({ kv: memoryKeyValue() });
-  installTestAccount();
-});
-
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
-
-afterAll(() => {
-  clearAccount();
-});
+signedIn();
 
 describe('reading agent memory', () => {
   test('a note keeps what it can and never trusts a shape', () => {

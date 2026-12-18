@@ -18,14 +18,13 @@ import {
   withAccountLock,
   type Account,
 } from '../auth/account.js';
-import { filled, isRecord, pngAvatar } from '../read.js';
+import { filled, isRecord, pngAvatar, unexpected } from '../read.js';
 import { rememberOrganizations } from '../auth/known-organizations.js';
 
 export type Provider = 'google' | 'microsoft';
 export const PROVIDERS: Provider[] = ['google', 'microsoft'];
 
 const authUrl = (path: string): string => `${builtInDaemon()}/api/auth${path}`;
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 
 class AuthResponseError extends Error {
   constructor(message: string, readonly status: number) { super(message); }

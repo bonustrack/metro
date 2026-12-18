@@ -1,5 +1,5 @@
-import { filled, isRecord, str } from '../read.js';
-import { call } from './client.js';
+import { filled, isRecord, records, str, unexpected } from '../read.js';
+import { call, JSON_HEADERS } from './client.js';
 import { builtInDaemon } from '../auth/daemon.js';
 
 export interface AwsConnection {
@@ -38,9 +38,6 @@ export type ServerLink =
 
 const awsUrl = (): string => `${builtInDaemon()}/api/aws`;
 const linkUrl = (serverId: string): string => `${builtInDaemon()}/api/servers/${serverId}/link`;
-const JSON_HEADERS = { 'content-type': 'application/json' };
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
-const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
 
 const toConnection = (value: Record<string, unknown>): AwsConnection => ({ id: str(value.id), accountId: str(value.accountId), roleArn: str(value.roleArn) });
 

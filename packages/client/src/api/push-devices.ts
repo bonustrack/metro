@@ -1,11 +1,10 @@
 import { builtInDaemon } from '../auth/daemon.js';
 import { isOrganizationId } from '../auth/org-segment.js';
 import { isApprovalId } from '../route.js';
-import { call } from './client.js';
+import { call, JSON_HEADERS } from './client.js';
 
 export type PushDevicePlatform = 'android' | 'ios';
 
-const JSON_HEADERS = { 'content-type': 'application/json' };
 const APPROVAL_LINK_RE = /^https:\/\/metro\.box\/#\/([^/]+)\/([A-Za-z0-9][A-Za-z0-9_-]{10}|access)\/approvals\/([^/]+)$/;
 
 const devicesUrl = (): string => `${builtInDaemon()}/api/push/devices`;

@@ -1,6 +1,6 @@
-import { filled, isRecord, recordOf, str } from '../read.js';
+import { filled, isRecord, nonNegative as count, recordOf, str, unexpected } from '../read.js';
 import { builtInDaemon } from '../auth/daemon.js';
-import { JSON_HEADERS, NotFoundError } from './client.js';
+import { json, orNull } from './client.js';
 import { noteCalls, toNoteList, type NoteCalls, type NoteList } from './agent-memory.js';
 import { orgCall } from './org-connectors.js';
 import { policyOf, type ToolPolicy } from './policy.js';
@@ -43,12 +43,8 @@ export const STORE_NAME_MAX = 64;
 export const STORE_DESCRIPTION_MAX = 500;
 export const STORES_PER_AGENT = 8;
 
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 const storesBase = (): string => `${builtInDaemon()}/api/memory/stores`;
 const storeBase = (id: string): string => `${storesBase()}/${id}`;
-const json = (body: unknown): { headers: Record<string, string>; body: string } => ({ headers: { ...JSON_HEADERS }, body: JSON.stringify(body) });
-
-const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0);
 
 function timeOf(value: unknown): number | null {
   const at = typeof value === 'string' ? Date.parse(value) : value;
@@ -90,13 +86,8 @@ export function toMemoryStores(body: unknown): MemoryStore[] {
   return body.stores.map(toMemoryStore).filter((store): store is MemoryStore => store !== null);
 }
 
-export async function fetchMemoryStores(): Promise<MemoryStore[] | null> {
-  try {
-    return toMemoryStores(await orgCall({ method: 'GET', base: storesBase() }));
-  } catch (err) {
-    if (err instanceof NotFoundError) return null;
-    throw err;
-  }
+export function fetchMemoryStores(): Promise<MemoryStore[] | null> {
+  return orNull(() => orgCall({ method: 'GET', base: storesBase() }), toMemoryStores);
 }
 
 export async function createMemoryStore(input: NewMemoryStore): Promise<MemoryStore> {

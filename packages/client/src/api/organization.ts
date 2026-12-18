@@ -1,5 +1,5 @@
-import { filled, isRecord } from '../read.js';
-import { call } from './client.js';
+import { filled, isRecord, unexpected } from '../read.js';
+import { call, json } from './client.js';
 import { builtInDaemon } from '../auth/daemon.js';
 
 export type Role = 'admin' | 'member';
@@ -23,7 +23,6 @@ export interface Organization {
 }
 
 const base = (): string => `${builtInDaemon()}/api/organization`;
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 const roleOf = (value: unknown): Role => (value === 'admin' ? 'admin' : 'member');
 
 function toMember(value: unknown): Member | null {
@@ -38,8 +37,6 @@ function toOrganization(body: unknown): Organization {
 }
 
 export const fetchOrganization = async (): Promise<Organization> => toOrganization(await call({ method: 'GET', base: base() }));
-
-const json = (body: unknown): { headers: Record<string, string>; body: string } => ({ headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
 export async function renameOrganization(name: string): Promise<void> {
   await call({ method: 'PUT', base: base(), ...json({ name }) });

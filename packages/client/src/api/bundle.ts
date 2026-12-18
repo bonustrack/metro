@@ -1,5 +1,5 @@
 import { call } from './client.js';
-import { isRecord } from '../read.js';
+import { isRecord, unexpected } from '../read.js';
 
 export interface AgentBundle {
   version: 1;
@@ -11,8 +11,6 @@ export interface RestoredAgent {
   name: string;
   stations: number;
 }
-
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 
 export async function fetchBundle(agentId: string): Promise<AgentBundle> {
   const body = await call({ method: 'GET', path: `/${agentId}/bundle` });

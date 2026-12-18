@@ -1,6 +1,6 @@
-import { filled, isRecord } from '../read.js';
+import { filled, finiteOrNull as number, isRecord, unexpected } from '../read.js';
 import { builtInDaemon } from '../auth/daemon.js';
-import { NotFoundError } from './client.js';
+import { orNull } from './client.js';
 import { orgCall } from './org-connectors.js';
 
 export interface ActivityCall {
@@ -53,9 +53,6 @@ export const ACTIVITY_PAGE = 50;
 export const ACTIVITY_LIVE_MAX = 200;
 export const ACTIVITY_LATE_MS = 10_000;
 
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
-const number = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
-
 function callerOf(value: Record<string, unknown>): Pick<ActivityCall, 'agent' | 'user'> | null {
   const agent = filled(value.agent);
   if (agent !== null) return { agent, user: null };
@@ -94,15 +91,11 @@ function activityPath(query: ActivityQuery): string {
   return `/activity?${params.toString()}`;
 }
 
-export async function fetchConnectorActivity(query: ActivityQuery, signal?: AbortSignal): Promise<ActivityCall[] | null> {
-  try {
-    const body = await orgCall({ method: 'GET', base: `${builtInDaemon()}/api/connectors`, path: activityPath(query), signal });
+export function fetchConnectorActivity(query: ActivityQuery, signal?: AbortSignal): Promise<ActivityCall[] | null> {
+  return orNull(() => orgCall({ method: 'GET', base: `${builtInDaemon()}/api/connectors`, path: activityPath(query), signal }), (body) => {
     if (!isRecord(body) || !Array.isArray(body.calls)) throw unexpected();
     return body.calls.map(toActivityCall).filter((call): call is ActivityCall => call !== null);
-  } catch (err) {
-    if (err instanceof NotFoundError) return null;
-    throw err;
-  }
+  });
 }
 
 const newerFirst = (a: ActivityCall, b: ActivityCall): number => (a.at !== b.at ? b.at - a.at : a.id < b.id ? 1 : a.id > b.id ? -1 : 0);

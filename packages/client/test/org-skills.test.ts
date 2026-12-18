@@ -1,6 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { clearAccount } from '../src/auth/account.js';
-import { configurePlatform, memoryKeyValue } from '../src/platform.js';
+import { describe, expect, test } from 'bun:test';
 import {
   copyOrgSkills,
   createOrgSkill,
@@ -22,10 +20,9 @@ import {
   uploadSkillBytes,
 } from '../src/api/org-skills.js';
 import { addSkillSource, changeOrgSkillSource, fetchSkillSources, removeSkillSource, sourceFileUrl, sourceUrl, syncSkillSource, toSkillSource } from '../src/api/org-skill-sources.js';
-import { installTestAccount } from './account-fixture.js';
+import { signedIn } from './fetch-fixture.js';
 
 const API = 'https://api.metro.box/api';
-const realFetch = globalThis.fetch;
 const ID = 'aB3-_xYz9Qw';
 const SHA = 'a'.repeat(64);
 
@@ -51,18 +48,7 @@ function serve(body: unknown, status = 200, type = 'application/json'): void {
 const ROW = { id: ID, name: 'write-as-less', description: 'Write like Less.', origin: 'page', source: null, revision: 3, size: 2048, updatedAt: 1_790_000_000_000, updatedBy: 'Less', agents: ['emma0000001', 4, ''] };
 const FILE = { path: 'SKILL.md', size: 120, sha256: SHA, executable: false, type: 'text/markdown', text: '---\nname: write-as-less\n---\n' };
 
-beforeAll(() => {
-  configurePlatform({ kv: memoryKeyValue() });
-  installTestAccount();
-});
-
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
-
-afterAll(() => {
-  clearAccount();
-});
+signedIn();
 
 describe('reading organization skills', () => {
   test('a skill row keeps what it can and never trusts a shape', () => {

@@ -1,13 +1,8 @@
 import { sha256 } from '@noble/hashes/sha2';
+import { toBase64Url as base64url } from '../export/bytes.js';
 import { randomBytes, readTabItem, writeTabItem } from '../platform.js';
 
 const VERIFIER_KEY = 'metro.signin.verifier';
-
-function base64url(bytes: Uint8Array): string {
-  let text = '';
-  for (const byte of bytes) text += String.fromCharCode(byte);
-  return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
 
 export const challengeOf = (verifier: string): string => base64url(sha256(new TextEncoder().encode(verifier)));
 

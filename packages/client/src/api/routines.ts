@@ -1,7 +1,7 @@
 import { RUN_STATES, routineRuleOf, type RoutineRule, type RunState } from '@metro-labs/core/routine';
 import { builtInDaemon } from '../auth/daemon.js';
-import { filled, isRecord, str } from '../read.js';
-import { call, JSON_HEADERS, NotFoundError } from './client.js';
+import { filled, finiteOrNull as time, isRecord, str } from '../read.js';
+import { call, JSON_HEADERS, orNull } from './client.js';
 
 export type RoutinePause = 'maker_left' | 'no_server';
 
@@ -44,8 +44,6 @@ export type RoutineChange = Partial<Omit<RoutineInput, 'agent'>> & { enabled?: b
 const UNEXPECTED = 'metro.box returned an unexpected answer.';
 const PAUSES: readonly unknown[] = ['maker_left', 'no_server'];
 
-const time = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
-
 function runOf(raw: unknown): RoutineRun | null {
   if (!isRecord(raw) || typeof raw.chat !== 'string') return null;
   const at = time(raw.at);
@@ -80,15 +78,11 @@ function pageOf(body: unknown): RoutinePage {
 
 const base = (): string => `${builtInDaemon()}/api/routines`;
 
-export async function fetchRoutines(): Promise<Routine[] | null> {
-  try {
-    const body = await call({ method: 'GET', base: base() });
+export function fetchRoutines(): Promise<Routine[] | null> {
+  return orNull(() => call({ method: 'GET', base: base() }), (body) => {
     if (!isRecord(body) || !Array.isArray(body.routines)) throw new Error(UNEXPECTED);
     return body.routines.map(routineOf).filter((routine): routine is Routine => routine !== null);
-  } catch (err) {
-    if (err instanceof NotFoundError) return null;
-    throw err;
-  }
+  });
 }
 
 export async function fetchRoutine(id: string): Promise<RoutinePage> {

@@ -1,37 +1,19 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { baseDomain, siteDomain } from '@metro-labs/core/favicon';
-import { clearAccount } from '../src/auth/account.js';
 import { setCurrentServer } from '../src/auth/daemon.js';
-import { configurePlatform, memoryKeyValue } from '../src/platform.js';
 import { carriesCodeAndState, providerTooNew, PROVIDERS, syncModel, toConnection, toModelSettings, toServed, usageOf } from '../src/api/model.js';
 import { contextLabel, matchModels, priceLabel, toModelOptions } from '../src/api/model-options.js';
 import { toRoute } from '../src/api/model-route.js';
-import { installTestAccount } from './account-fixture.js';
+import { calls, serve, signedIn } from './fetch-fixture.js';
 
-const realFetch = globalThis.fetch;
-let calls: { url: string; method: string | undefined }[] = [];
-
-function serve(body: unknown): void {
-  calls = [];
-  globalThis.fetch = ((url: string, init?: RequestInit) => {
-    calls.push({ url, method: init?.method });
-    return Promise.resolve(Response.json(body));
-  }) as unknown as typeof fetch;
-}
+signedIn();
 
 beforeAll(() => {
-  configurePlatform({ kv: memoryKeyValue() });
-  installTestAccount();
   setCurrentServer({ id: 'box00000001', host: 'box.example.ts.net' });
-});
-
-afterEach(() => {
-  globalThis.fetch = realFetch;
 });
 
 afterAll(() => {
   setCurrentServer(null);
-  clearAccount();
 });
 
 const READING = { at: '2026-10-15T10:00:00.000Z', windows: [{ label: 'Weekly', used: 0.5 }] };

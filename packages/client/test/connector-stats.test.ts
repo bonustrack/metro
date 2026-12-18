@@ -1,23 +1,10 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { clearAccount } from '../src/auth/account.js';
-import { configurePlatform, memoryKeyValue } from '../src/platform.js';
+import { describe, expect, test } from 'bun:test';
 import { fetchConnectorStats, isFilterable, OTHER_CONNECTORS, toConnectorStats } from '../src/api/connector-stats.js';
 import { OWN_ACCESS } from '../src/api/connector-activity.js';
-import { installTestAccount } from './account-fixture.js';
+import { serve, signedIn, urls } from './fetch-fixture.js';
 
 const BASE = 'https://api.metro.box/api/connectors/activity/stats';
-const realFetch = globalThis.fetch;
 const AT = Date.parse('2026-10-22T06:00:00.000Z');
-
-let urls: string[] = [];
-
-function serve(body: unknown, status = 200): void {
-  urls = [];
-  globalThis.fetch = ((url: string) => {
-    urls.push(url);
-    return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
-  }) as unknown as typeof fetch;
-}
 
 const ANSWER = {
   range: '7d',
@@ -27,18 +14,7 @@ const ANSWER = {
   totals: { total: 5, ok: 3, failed: 1, blocked: 1, denied: 0, waiting: 0, p50Ms: 120, p95Ms: 900 },
 };
 
-beforeAll(() => {
-  configurePlatform({ kv: memoryKeyValue() });
-  installTestAccount();
-});
-
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
-
-afterAll(() => {
-  clearAccount();
-});
+signedIn();
 
 describe('reading the connector call stats', () => {
   test('an answer is read as sent, with safe defaults for what is missing or broken', () => {
@@ -69,7 +45,7 @@ describe('reading the connector call stats', () => {
     await fetchConnectorStats({ range: '7d', agent: 'aB3-_xYz9Qw', connector: null });
     await fetchConnectorStats({ range: '24h', agent: null, connector: 'jira' });
     await fetchConnectorStats({ range: '7d', agent: OWN_ACCESS });
-    expect(urls).toEqual([`${BASE}?range=30d`, `${BASE}?range=7d&agent=aB3-_xYz9Qw`, `${BASE}?range=24h&connector=jira`, `${BASE}?range=7d&people=1`]);
+    expect(urls()).toEqual([`${BASE}?range=30d`, `${BASE}?range=7d&agent=aB3-_xYz9Qw`, `${BASE}?range=24h&connector=jira`, `${BASE}?range=7d&people=1`]);
   });
 
   test('an api.metro.box without the route answers no stats rather than an error', async () => {

@@ -1,6 +1,7 @@
 import { builtInDaemon } from '../auth/daemon.js';
-import { filled, isRecord, recordOf } from '../read.js';
+import { filled, finiteOrNull as time, isRecord, recordOf, unexpected } from '../read.js';
 import { approvalOf, type Approval, type Decision } from './approvals.js';
+import { JSON_HEADERS } from './client.js';
 import { orgCall } from './org-connectors.js';
 
 export const MCP_URL = 'https://mcp.metro.box';
@@ -31,11 +32,8 @@ export interface RemoteApproval {
   connectorUrl: string | null;
 }
 
-const JSON_HEADERS = { 'content-type': 'application/json' };
 const SECRET_RE = /^mcp_[A-Za-z0-9_-]{43}$/;
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 const base = (agent: string): string => `${builtInDaemon()}/api/agents/${encodeURIComponent(agent)}`;
-const time = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
 export function keyOf(value: unknown): AgentKey | null {
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.label !== 'string') return null;

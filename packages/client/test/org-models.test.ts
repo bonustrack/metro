@@ -1,6 +1,5 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { clearAccount } from '../src/auth/account.js';
-import { configurePlatform, memoryKeyValue } from '../src/platform.js';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { configurePlatform } from '../src/platform.js';
 import {
   addOrgModel,
   agentModelSettings,
@@ -21,25 +20,9 @@ import {
   updateOrgModel,
 } from '../src/api/org-models.js';
 import { installTestAccount } from './account-fixture.js';
+import { calls, serve, signedIn } from './fetch-fixture.js';
 
 const BASE = 'https://api.metro.box/api/models';
-const realFetch = globalThis.fetch;
-
-interface Seen {
-  url: string;
-  method: string | undefined;
-  body: unknown;
-}
-
-let calls: Seen[] = [];
-
-function serve(body: unknown, status = 200): void {
-  calls = [];
-  globalThis.fetch = ((url: string, init?: RequestInit) => {
-    calls.push({ url, method: init?.method, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
-    return Promise.resolve(Response.json(body, { status }));
-  }) as unknown as typeof fetch;
-}
 
 const ROUTE = { primary: { connection: 'orA00000001', model: 'openai/gpt-5.2' }, fallbacks: [{ connection: 'cdx00000001', model: 'gpt-6-astra' }] };
 const LIST = {
@@ -52,18 +35,10 @@ const LIST = {
   agents: { agentA00001: { primary: { connection: 'orA00000001', model: 'anthropic/claude-opus-5.5' }, fallbacks: [] }, broken00001: { fallbacks: [] } },
 };
 
-beforeAll(() => {
-  configurePlatform({ kv: memoryKeyValue() });
-  installTestAccount();
-});
+signedIn();
 
 afterEach(() => {
-  globalThis.fetch = realFetch;
   configurePlatform({ signInReturn: null });
-});
-
-afterAll(() => {
-  clearAccount();
 });
 
 describe('the organization models client', () => {

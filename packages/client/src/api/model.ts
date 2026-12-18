@@ -1,4 +1,4 @@
-import { filled, isRecord, str } from '../read.js';
+import { filled, isRecord, str, unexpected } from '../read.js';
 import { call } from './client.js';
 import { toUsage, untilLabel, type Usage } from './usage.js';
 import { daemonBase } from '../auth/daemon.js';
@@ -90,7 +90,6 @@ const KEY_PROVIDERS: Provider[] = ['anthropic', 'bedrock', 'openrouter', 'routew
 
 const PROVIDER_SINCE: Partial<Record<Provider, string>> = { routeway: '0.1.0-beta.312', gemini: '0.1.0-beta.347' };
 
-const unexpected = (): Error => new Error('Metro returned an unexpected response.');
 const isProvider = (value: unknown): value is Provider => PROVIDERS.some((p) => p.id === value);
 const methodOf = (value: unknown): CodexMethod | null => (value === 'chatgpt' || value === 'code' ? value : null);
 

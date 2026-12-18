@@ -2,7 +2,7 @@ import { baseFromSegment, builtInDaemon } from '../auth/daemon.js';
 import { accessToken, scopedOrganizationAccessToken } from './auth.js';
 import { callBearer } from './client.js';
 import { toLatestUsage, type LatestUsage } from './latest-usage.js';
-import { isRecord, pngAvatar, recordOf, str } from '../read.js';
+import { isRecord, pngAvatar, recordOf, records, str } from '../read.js';
 
 export async function fetchOperator(): Promise<boolean> {
   const bearer = await accessToken();
@@ -75,10 +75,7 @@ async function call(path: string, method = 'GET', body?: unknown): Promise<Recor
   return answer;
 }
 
-const rows = (answer: Record<string, unknown>, key: string): Record<string, unknown>[] => {
-  const list = answer[key];
-  return Array.isArray(list) ? list.filter(isRecord) : [];
-};
+const rows = (answer: Record<string, unknown>, key: string): Record<string, unknown>[] => records(answer[key]);
 
 export async function fetchUsers(): Promise<UserRow[]> {
   return rows(await call('/users'), 'users').flatMap((u) =>
