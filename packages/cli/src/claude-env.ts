@@ -8,16 +8,8 @@ import { localPort, localUrl } from './runtime.js';
 const KEY_HEADER = 'x-metro-key';
 const PROBE_MS = 3_000;
 const AUTH_STATUS_MS = 20_000;
-const RM_PROMPT_OFF = 'CLAUDE_CODE_DISABLE_INLINE_SHELL_RM_PROMPT';
 const OWN_CREDENTIALS = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'];
-const CACHE_TTLS = ['CLAUDE_CODE_PROMPT_CACHE_TTL', 'CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL'];
-const LONG_CACHE = '1h';
 const HINT_HEADERS = 'CLAUDE_CODE_GATEWAY_HINT_HEADERS';
-const COMPACT_WINDOW = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW';
-const WORKER_WINDOW = '200000';
-const DESCRIPTION_LENGTH = 'CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH';
-const SKILL_LIST_ROOM = '10000';
-const SHORT_PROMPT = 'CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT';
 
 export const AGENT_VIEW_OFF = 'CLAUDE_CODE_DISABLE_AGENT_VIEW';
 export const NO_UPDATES = { DISABLE_AUTOUPDATER: '1' } as const;
@@ -42,28 +34,18 @@ export function gatewayEnv(base: NodeJS.ProcessEnv, agentKey: string | null, por
   };
 }
 
-export const toolSearchEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
-  set(env, 'ENABLE_TOOL_SEARCH') ? env : { ...env, ENABLE_TOOL_SEARCH: 'true' };
+const unlessSet = (defaults: Readonly<Record<string, string>>) => (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
+  const missing = Object.entries(defaults).filter(([name]) => !set(env, name));
+  return missing.length === 0 ? env : { ...env, ...Object.fromEntries(missing) };
+};
 
-export function cacheTtlEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const missing = CACHE_TTLS.filter((name) => !set(env, name));
-  return missing.length === 0 ? env : { ...env, ...Object.fromEntries(missing.map((name) => [name, LONG_CACHE])) };
-}
-
-export const rmPromptEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
-  set(env, RM_PROMPT_OFF) ? env : { ...env, [RM_PROMPT_OFF]: '1' };
-
-export const compactWindowEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
-  set(env, COMPACT_WINDOW) ? env : { ...env, [COMPACT_WINDOW]: WORKER_WINDOW };
-
-export const descriptionLengthEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
-  set(env, DESCRIPTION_LENGTH) ? env : { ...env, [DESCRIPTION_LENGTH]: SKILL_LIST_ROOM };
-
-export const shortPromptEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
-  set(env, SHORT_PROMPT) ? env : { ...env, [SHORT_PROMPT]: '1' };
-
-export const keepInSession = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
-  set(env, AGENT_VIEW_OFF) ? env : { ...env, [AGENT_VIEW_OFF]: '1' };
+export const toolSearchEnv = unlessSet({ ENABLE_TOOL_SEARCH: 'true' });
+export const cacheTtlEnv = unlessSet({ CLAUDE_CODE_PROMPT_CACHE_TTL: '1h', CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: '1h' });
+export const rmPromptEnv = unlessSet({ CLAUDE_CODE_DISABLE_INLINE_SHELL_RM_PROMPT: '1' });
+export const compactWindowEnv = unlessSet({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' });
+export const descriptionLengthEnv = unlessSet({ CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH: '10000' });
+export const shortPromptEnv = unlessSet({ CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT: '1' });
+export const keepInSession = unlessSet({ [AGENT_VIEW_OFF]: '1' });
 
 export function credentialEnv(env: NodeJS.ProcessEnv, agentKey: string, signedIn: boolean): NodeJS.ProcessEnv {
   if (signedIn || OWN_CREDENTIALS.some((name) => set(env, name))) return env;
