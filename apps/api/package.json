@@ -22,8 +22,8 @@
     "postgres": "^3.4.5"
   },
   "optionalDependencies": {
-    "@anthropic-ai/claude-agent-sdk-darwin-arm64": "0.3.287",
-    "@anthropic-ai/claude-agent-sdk-linux-x64": "0.3.287"
+    "@anthropic-ai/claude-agent-sdk-darwin-arm64": "0.3.290",
+    "@anthropic-ai/claude-agent-sdk-linux-x64": "0.3.290"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
