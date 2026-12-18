@@ -3,10 +3,8 @@ import {
   resolveAccountId,
   type Die,
 } from '@metro-labs/core/stations/account-store';
+import { Line } from '@metro-labs/core/lines';
 import type { UserAccount } from './types.js';
-
-const isSignedInt = (s: string): boolean => /^-?\d+$/.test(s);
-const isTopic = (s: string): boolean => /^\d+$/.test(s);
 
 function validateAccount(a: UserAccount, die: Die): void {
   if (!a.session || typeof a.session !== 'string')
@@ -30,33 +28,8 @@ export function accountFor(args: { account?: string; line?: string }): string {
   return resolveAccountId(accounts, args, (line) => targetOf(line)?.accountId);
 }
 
-export function lineOf(
-  accountId: string,
-  chatId: number | string,
-  topicId?: number,
-): string {
-  const tail = topicId !== undefined ? `${chatId}/${topicId}` : `${chatId}`;
-  return `metro://telegram/${accountId}/${tail}`;
-}
+export const lineOf = (accountId: string, chatId: number | string, topicId?: number): string =>
+  Line.telegram('telegram', accountId, chatId, topicId);
 
-interface Target {
-  accountId: string;
-  chatId: number;
-  topicId?: number;
-}
-
-export function targetOf(line: string): Target | undefined {
-  const prefix = 'metro://telegram/';
-  if (!line.startsWith(prefix)) return undefined;
-  const path = line.slice(prefix.length).split('/').filter(Boolean);
-  const [accountId, ...rest] = path;
-  const [chatId, topicId] = rest;
-  if (accountId === undefined || chatId === undefined || rest.length > 2) return undefined;
-  if (!isSignedInt(chatId)) return undefined;
-  if (topicId !== undefined && !isTopic(topicId)) return undefined;
-  return {
-    accountId,
-    chatId: Number(chatId),
-    ...(topicId !== undefined ? { topicId: Number(topicId) } : {}),
-  };
-}
+export const targetOf = (line: string): { accountId: string; chatId: number; topicId?: number } | undefined =>
+  Line.parseTelegramUser(line) ?? undefined;

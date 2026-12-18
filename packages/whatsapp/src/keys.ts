@@ -1,3 +1,4 @@
+import { putNewest } from '@metro-labs/core/bounded';
 import { TrainError } from '@metro-labs/core/train-error';
 import type { WAMessageKey } from 'baileys';
 import { isGroupJid } from './parse.js';
@@ -18,14 +19,7 @@ export function makeKeyCache(max: number = MAX_TRACKED_KEYS): KeyCache {
       const id = key?.id;
       const jid = key?.remoteJid;
       if (!key || !id || !jid) return;
-      const slot = slotOf(jid, id);
-      seen.delete(slot);
-      seen.set(slot, key);
-      while (seen.size > max) {
-        const oldest = seen.keys().next().value;
-        if (oldest === undefined) break;
-        seen.delete(oldest);
-      }
+      putNewest(seen, slotOf(jid, id), key, max);
     },
     lookup(jid, id) {
       return seen.get(slotOf(jid, id));

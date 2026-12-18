@@ -27,11 +27,14 @@ const topicPart = (topicId: string | undefined): { topicId?: number } | null => 
   return isSnowflake(topicId) ? { topicId: Number(topicId) } : null;
 };
 
+type TelegramStation = 'telegram' | 'telegram-bot';
+
 function parseTelegramLine(
   line: Line | string,
+  station: TelegramStation,
 ): { accountId: string; chatId: number; topicId?: number } | null {
   const p = Line.parse(line);
-  if (p?.station !== 'telegram-bot') return null;
+  if (p?.station !== station) return null;
   const [accountId, chatId, topicId, ...extra] = p.path;
   if (accountId === undefined || chatId === undefined || extra.length > 0) return null;
   if (!isSignedInt(chatId)) return null;
@@ -41,6 +44,8 @@ function parseTelegramLine(
 
 export const Line = {
   webhook: (endpointId: string): Line => asLine(`${PREFIX}webhook/${endpointId}`),
+  telegram: (station: TelegramStation, accountId: string, chatId: number | string, topicId?: number): Line =>
+    asLine(`${PREFIX}${station}/${accountId}/${chatId}${topicId !== undefined ? `/${topicId}` : ''}`),
 
   parse(line: Line | string): { station: string; path: string[] } | null {
     if (!line.startsWith(PREFIX)) return null;
@@ -71,7 +76,12 @@ export const Line = {
   parseDiscord: (line: Line | string) =>
     parseAccountScoped(line, 'discord-bot', isSnowflake),
 
-  parseTelegram: parseTelegramLine,
+  parseTelegram: (line: Line | string) => parseTelegramLine(line, 'telegram-bot'),
+
+  parseTelegramUser: (line: Line | string) => parseTelegramLine(line, 'telegram'),
+
+  parseWhatsapp: (line: Line | string) =>
+    parseAccountScoped(line, 'whatsapp', (s) => s.includes('@')),
 
   parseThreema: (line: Line | string) =>
     parseAccountScoped(line, 'threema', isThreemaResource),

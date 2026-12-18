@@ -1,3 +1,4 @@
+import { putNewest } from '@metro-labs/core/bounded';
 import { TrainError } from '@metro-labs/core/train-error';
 import type { BinaryNode, WASocket } from 'baileys';
 
@@ -60,13 +61,7 @@ export function makeAckWatch(max: number = RECENT_MAX): AckWatch {
         waiter(ack);
         return ack;
       }
-      recent.delete(ack.messageId);
-      recent.set(ack.messageId, ack);
-      while (recent.size > max) {
-        const oldest = recent.keys().next().value;
-        if (oldest === undefined) break;
-        recent.delete(oldest);
-      }
+      putNewest(recent, ack.messageId, ack, max);
       return ack;
     },
     wait(messageId, timeoutMs) {

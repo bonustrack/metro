@@ -3,9 +3,8 @@ import {
   resolveAccountId,
   type Die,
 } from '@metro-labs/core/stations/account-store';
+import { Line } from '@metro-labs/core/lines';
 import type { WhatsAppAccount } from './types.js';
-
-const isJid = (s: string): boolean => s.includes('@');
 
 function validateAccount(a: WhatsAppAccount, die: Die): void {
   if (!a.phone || typeof a.phone !== 'string')
@@ -29,17 +28,7 @@ export function lineOf(accountId: string, jid: string): string {
   return `metro://whatsapp/${accountId}/${jid}`;
 }
 
-interface Target {
-  accountId: string;
-  jid: string;
-}
-
-export function targetOf(line: string): Target | undefined {
-  const prefix = 'metro://whatsapp/';
-  if (!line.startsWith(prefix)) return undefined;
-  const path = line.slice(prefix.length).split('/').filter(Boolean);
-  const [accountId, jid] = path;
-  if (path.length !== 2 || accountId === undefined || jid === undefined) return undefined;
-  if (!isJid(jid)) return undefined;
-  return { accountId, jid };
+export function targetOf(line: string): { accountId: string; jid: string } | undefined {
+  const p = Line.parseWhatsapp(line);
+  return p ? { accountId: p.accountId, jid: p.resource } : undefined;
 }

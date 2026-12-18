@@ -70,14 +70,8 @@ export function accountFor(args: { account?: string; line?: string }): string {
   );
 }
 
-export function lineOf(
-  accountId: string,
-  chatId: number | string,
-  topicId?: number,
-): string {
-  const tail = topicId !== undefined ? `${chatId}/${topicId}` : `${chatId}`;
-  return `metro://telegram-bot/${accountId}/${tail}`;
-}
+export const lineOf = (accountId: string, chatId: number | string, topicId?: number): string =>
+  Line.telegram('telegram-bot', accountId, chatId, topicId);
 
 export function targetOf(
   line: string,
