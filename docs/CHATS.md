@@ -19,7 +19,7 @@ page ──(1) POST /api/chats/<id>/messages ──> api.metro.box   stores the 
      <─────────── send ticket ──────────────                 answers a short signed ticket
 page ──(2) POST /api/chat/turns {ticket, text} ──> the box   checks the ticket offline,
                                                              runs `metro chat` as the agent
-page ──(3) POST /api/chat/turns/<msg>/events (long poll) ──> the box: parts as they come
+page ──(3) POST /api/chat/turns/<msg>/stream (SSE) ──> the box: parts as they come
 box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metro.box stores the reply sealed
 ```
 
@@ -375,6 +375,21 @@ guest who writes, below).
   kept, or at once with a snapshot when `after` is past the newest event (the page's first read uses
   that, see Reply now, post later). `/stop` and `/answer {approval, allow, answers?}` write to the
   process.
+- **The same reads as Server-Sent Events** (2026-12-18, `chat/stream.ts`, `ChatStreams`):
+  `POST /api/chat/turns/<message>/stream {ticket, after}` and `POST /api/chat/live/stream {ticket,
+  after}` check the bearer, the ticket and the chat exactly like `…/events` and `/api/chat/live`
+  (every refusal is a plain JSON answer with its status: 401 without a sign-in, 403 for a ticket, 404
+  for no reply, 429 when 100 streams are open on the box), then answer `text/event-stream`. **The
+  ticket goes in the body, never in the url**: a query string is logged, and Funnel strips it on an
+  upgrade. The stream runs the long poll's own wait in a loop (`watch` and `watchLive`, the same
+  40 ms gathering) and writes each view that changed as one event, `id: <seq>` then `data: <the same
+  JSON the long poll answers>`; a quiet 15 s sends the comment `: beat`, and `: open` comes at once.
+  A turn's stream ends after the view that is done and saved (or failed); both end when the ticket
+  expires, at least 25 s after they opened (as long as a long poll held a ticket), and when the page
+  goes. The page opens again with `after` set to the last id it read. An error once the stream runs is
+  one `event: failure` with `{status, error}`, which the page reads as that status. A write to a page
+  that left is dropped, never thrown (`openEventStream` in `@metro-labs/http/event-stream`). The long
+  poll routes stay for pages that do not stream.
 - The reply that is saved is fitted to 400,000 UTF-8 bytes (tool output shrinks first), under the
   seal limit and the agent route's body limit. The daemon never logs a reply or the process's
   stderr, only its own `metro chat:` lines.
@@ -689,7 +704,8 @@ in one reply; that batching is gone for boxes with the live session.
   `{seq, alive, workers: [{id, worker?, steps?, now?}], post: {id, parts, done, state, delivery,
   since} | null}` (`since` is when the post began, on the box's clock, so the dot of a live post
   shows its time; a box before it sends none and the dot stands alone) at once when `after` is not the current `seq`, else after a change or 25 s. The page keeps
-  one long poll per open chat: a worker in `workers` reads Working with its live steps, in the
+  one read per open chat (the stream `/api/chat/live/stream` on a box on `0.1.0-beta.390` or later,
+  else this long poll, see The live reply comes as a stream): a worker in `workers` reads Working with its live steps, in the
   sidebar and on its row in the reply that started it (`WorkerStatesContext`, the latest part of each
   worker across the chat wins); the post shows live at the end of the thread, and stays there until
   a read of the chat holds it, so it never blinks out; the chat is read again when the post is saved
@@ -1061,8 +1077,17 @@ in one reply; that batching is gone for boxes with the live session.
   `{same: true, rev, ticket}`, so the page keeps its messages and takes the new ticket. The read is
   still made in full on the server, so read marks and access checks are unchanged; a page that changed
   its own copy (a sent message, a rename) drops its `rev` and asks for everything; an older api
-  ignores `known`. The long poll to the box is cut
-  after 40 s and retried, and an expired view ticket is renewed. A message the page adds to its copy
+  ignores `known`. **The live reply comes as a stream** (2026-12-18, `CHAT_STREAM_SINCE`,
+  `0.1.0-beta.390`, `streamAllowed` in `lib/chat-live.ts`): on a live box of that version or later
+  the page reads `…/turns/<message>/stream` and `/api/chat/live/stream` with fetch streaming (the
+  browser's `fetch`, and on the phone `expo/fetch`, which Expo installs as the global `fetch` and
+  which streams a body; `readEventStream` in the client's `api/event-stream.ts`), so each change
+  shows one network trip after it happens instead of waiting for the next poll. A stream that cannot
+  be opened (not an event stream, a 429, no network) makes that reply, or that chat's live view, use
+  the long poll; a 403 renews the view ticket and a 404 means what it means for the long poll; a
+  stream that ends early opens again after its last id, after 2 s when it ended within 5 s with
+  nothing new; no byte for 40 s drops it as stalled. An older box, or one whose version is not known
+  yet, gets the long poll, which is cut after 40 s and retried; an expired view ticket is renewed. A message the page adds to its copy
   of the chat (or a chat it adds to the list) first cancels the read in flight, so an older answer
   never wipes it.
 - The page gates the composer on the box: no server, offline, stopped, updating, or older than

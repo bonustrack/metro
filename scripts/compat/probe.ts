@@ -22,6 +22,7 @@ import * as transfer from '../../packages/client/src/export/transfer.ts';
 import * as schedules from '../../packages/client/src/api/schedules.ts';
 import * as voice from '../../packages/client/src/api/voice.ts';
 import { getRunEvents, RUN_EVENTS_SINCE } from '../../packages/client/src/api/run-events.js';
+import { CHAT_STREAM_SINCE, streamLive, streamTurn } from '../../packages/client/src/api/chat-turns.ts';
 
 const need = (name: string): string => {
   const v = process.env[name];
@@ -136,6 +137,12 @@ if (first !== undefined)
 
 await ok('fetchApprovals', () => approvals.fetchApprovals());
 await refused('decideApproval on an id nobody asked', /no such approval/, () => approvals.decideApproval('zzzzz', 'deny'));
+
+if (!olderThan(daemonMode?.version ?? null, CHAT_STREAM_SINCE)) {
+  const quiet = { onView: () => false };
+  await refused('streamTurn refuses a stale chat ticket', /fresh ticket/, () => streamTurn(host, 'msg00000001', 'stale', 0, new AbortController().signal, quiet));
+  await refused('streamLive refuses a stale chat ticket', /fresh ticket/, () => streamLive(host, 'stale', -1, new AbortController().signal, quiet));
+}
 
 await ok('fetchModel', () => model.fetchModel());
 await ok('syncModel', () => model.syncModel());

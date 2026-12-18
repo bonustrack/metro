@@ -3,7 +3,7 @@ import { CHAT_TEXT_MAX, chatModelOf, isChatEffort, type ChatEffort, type ChatSen
 import { asidesOfContext, type ChatAside } from '@metro-labs/core/chat-mentions';
 import { chatAnswersOf, type ChatDecision } from '@metro-labs/core/chat-question';
 import { isRecord } from '@metro-labs/core/is-record';
-import { log } from '@metro-labs/core/log';
+import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { APPROVAL_ID_RE } from '@metro-labs/http/approval-rules';
 import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
@@ -11,11 +11,13 @@ import { textDigest, type ChatTicket } from '@metro-labs/http/chat-ticket';
 import type { ChatFiles } from './files.js';
 import type { ChatGate } from './tickets.js';
 import type { LiveView } from './live.js';
+import { ChatStreams, type Feed } from './stream.js';
 import type { ChatTurns, ChatTurnView } from './turns.js';
 
 const START = '/api/chat/turns';
 const TURN = /^\/api\/chat\/turns\/([^/]+)\/(events|stop|answer)$/;
 const LIVE = /^\/api\/chat\/live(?:\/(stop|answer))?$/;
+const STREAM = /^\/api\/chat\/(?:turns\/([^/]+)|live)\/stream$/;
 const WAIT_MS = 25_000;
 const BODY_MAX = 128 * 1024;
 
@@ -24,7 +26,10 @@ export interface ChatApiDeps {
   turns: ChatTurns;
   files: ChatFiles;
   waitMs?: number;
+  streams?: ChatStreams;
 }
+
+const STREAMS = new ChatStreams();
 
 const field = (body: unknown, key: string): unknown => (isRecord(body) ? body[key] : undefined);
 
@@ -88,10 +93,13 @@ function decisionOf(body: unknown, ticket: ChatTicket): { approval: string; deci
   return { approval, decision: answers === null ? { allow } : { allow, answers } };
 }
 
+const afterOf = (body: unknown, none: number): number => {
+  const raw = field(body, 'after');
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 ? raw : none;
+};
+
 async function events(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<ChatTurnView> {
-  const raw = field((await bodyOf(req, deps, id)).body, 'after');
-  const after = typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 ? raw : 0;
-  return deps.turns.watch(id, after, deps.waitMs ?? WAIT_MS);
+  return deps.turns.watch(id, afterOf((await bodyOf(req, deps, id)).body, 0), deps.waitMs ?? WAIT_MS);
 }
 
 async function stop(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<{ stopping: boolean }> {
@@ -114,9 +122,36 @@ async function liveChat(req: IncomingMessage, deps: ChatApiDeps): Promise<Asked 
 
 async function liveView(req: IncomingMessage, deps: ChatApiDeps): Promise<LiveView> {
   const { chat, body } = await liveChat(req, deps);
-  const raw = field(body, 'after');
-  const after = typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 ? raw : -1;
-  return deps.turns.watchLive(chat, after, deps.waitMs ?? WAIT_MS);
+  return deps.turns.watchLive(chat, afterOf(body, -1), deps.waitMs ?? WAIT_MS);
+}
+
+const turnKey = (view: ChatTurnView): string => JSON.stringify([view.seq, view.delivery, view.done, view.state, view.error, view.answers, view.queued]);
+
+type Stream = (req: IncomingMessage, res: ServerResponse, deps: ChatApiDeps) => Promise<void>;
+
+const turnStream = (id: string): Stream => async (req, res, deps) => {
+  const { body, ticket } = await bodyOf(req, deps, id);
+  const feed: Feed<ChatTurnView> = { read: (after, waitMs) => deps.turns.watch(id, after, waitMs), key: turnKey, ended: (view) => view.done && view.delivery !== 'pending' };
+  await (deps.streams ?? STREAMS).serve(req, res, feed, { after: afterOf(body, 0), expiresAt: ticket.expiresAt });
+};
+
+const liveStream: Stream = async (req, res, deps) => {
+  const { chat, body, ticket } = await liveChat(req, deps);
+  const feed: Feed<LiveView> = { read: (after, waitMs) => deps.turns.watchLive(chat, after, waitMs), key: (view) => String(view.seq), ended: () => false };
+  await (deps.streams ?? STREAMS).serve(req, res, feed, { after: afterOf(body, -1), expiresAt: ticket.expiresAt });
+};
+
+function streamOf(path: string): Stream | null {
+  const found = STREAM.exec(path);
+  if (found === null) return null;
+  return found[1] === undefined ? liveStream : turnStream(found[1]);
+}
+
+function serveStream(req: IncomingMessage, res: ServerResponse, deps: ChatApiDeps, stream: Stream): void {
+  stream(req, res, deps).catch((err: unknown) => {
+    if (res.headersSent) log.warn({ err: errMsg(err) }, 'chat: a live chat stream ended on an error');
+    else apiFailure(req, res, err, 'chat');
+  });
 }
 
 async function liveStop(req: IncomingMessage, deps: ChatApiDeps): Promise<{ stopping: boolean }> {
@@ -151,8 +186,10 @@ function handlerOf(path: string): Handler | null {
 }
 
 export function handleChatRequest(req: IncomingMessage, res: ServerResponse, deps: ChatApiDeps): boolean {
-  const handler = handlerOf((req.url ?? '').split('?')[0] ?? '');
-  if (handler === null) return false;
+  const path = (req.url ?? '').split('?')[0] ?? '';
+  const stream = streamOf(path);
+  const handler = stream === null ? handlerOf(path) : null;
+  if (stream === null && handler === null) return false;
   if (req.method === 'OPTIONS') {
     res.writeHead(204, cors(req)).end();
     return true;
@@ -161,6 +198,12 @@ export function handleChatRequest(req: IncomingMessage, res: ServerResponse, dep
     sendJson(req, res, 405, { error: 'method not allowed' });
     return true;
   }
+  if (stream !== null) serveStream(req, res, deps, stream);
+  else if (handler !== null) serveJson(req, res, deps, handler);
+  return true;
+}
+
+function serveJson(req: IncomingMessage, res: ServerResponse, deps: ChatApiDeps, handler: Handler): void {
   handler(req, deps)
     .then((result) => {
       sendJson(req, res, 200, result);
@@ -168,5 +211,4 @@ export function handleChatRequest(req: IncomingMessage, res: ServerResponse, dep
     .catch((err: unknown) => {
       apiFailure(req, res, err, 'chat');
     });
-  return true;
 }

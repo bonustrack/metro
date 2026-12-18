@@ -18,7 +18,7 @@ import { refreshChat, sendChatMessage, useBoxStatus } from './chat-queries.js';
 import { hasSend, holdGoOn, rememberSend } from './chat-sends.js';
 import { replyEnded, replyGoing, replyHolds, useLiveTurn, type LiveReply, type LiveTurn, type Pending } from './chat-turn.js';
 import { decidedWords } from './chat-words.js';
-import { liveAllowed, pendingPost, useChatLive, type ChatLive } from './chat-live.js';
+import { liveAllowed, pendingPost, streamAllowed, useChatLive, type ChatLive } from './chat-live.js';
 import { chatWorkers, type ChatWorker } from './chat-workers.js';
 import { logError } from './log.js';
 import { queryError } from './queries.js';
@@ -159,7 +159,8 @@ export function useConversation(page: ChatPage, host: string | null): Conversati
   const status = useBoxStatus(host);
   const queue = queueAllowed(status);
   const { run, target, later, attempt, pass, restart } = useUnanswered(page.messages);
-  const reply = useLiveTurn(host, page.chat.id, pendingOf(target), page.ticket, attempt);
+  const streams = streamAllowed(status);
+  const reply = useLiveTurn(host, page.chat.id, pendingOf(target), page.ticket, attempt, streams);
   useHandOver(queue, host, page.chat.id, later);
   usePassOn(target, later.length > 0, reply.live, pass);
   const guess = useFirstSeen(`${target?.id ?? ''}:${String(attempt)}`, firstAnchor(run, target, target !== null && hasSend(target.id)));
@@ -168,7 +169,7 @@ export function useConversation(page: ChatPage, host: string | null): Conversati
   const outgoing = useOutgoing(page.chat.id);
   useEffect(() => { settleOutgoing(page.chat.id, page.messages); }, [page.chat.id, page.messages]);
   const ordered = threadOrder(page.messages);
-  const live = useChatLive(host, page.chat.id, page.ticket, liveAllowed(status));
+  const live = useChatLive(host, page.chat.id, page.ticket, liveAllowed(status), streams);
   const asked = target?.at ?? null;
   return {
     host,
