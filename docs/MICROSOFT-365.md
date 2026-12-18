@@ -3,10 +3,10 @@
 Microsoft hosts one MCP server per Microsoft 365 workload, and a metro agent can hold each
 of them as a connector: the agent's Claude Code session then reads and sends mail, manages
 the calendar, and works with SharePoint and OneDrive files and lists as one Microsoft 365
-user. Nothing sits between the box and Microsoft; the sign-in is Microsoft Entra, the
-credential lives on the box, and the tenant's admin can allow or block every server from the
-Microsoft 365 admin center. Microsoft calls these the Work IQ MCP servers and lists them as a
-preview.
+user. The sign-in is Microsoft Entra, the credential is kept sealed by Metro's servers and
+never reaches the box (mcp.metro.box calls Microsoft), and the tenant's admin can allow or
+block every server from the Microsoft 365 admin center. Microsoft calls these the Work IQ
+MCP servers and lists them as a preview.
 
 | Server | URL (replace `<tenant id>`) |
 | --- | --- |
@@ -32,10 +32,9 @@ preview.
 1. In the Microsoft Entra admin center, open **App registrations** and choose **New
    registration**. Name it `Metro`, keep **Accounts in this organizational directory only**.
 2. Under **Authentication**, add a platform of type **Mobile and desktop applications** and
-   enter the box's callback address as a custom redirect URI:
-   `https://<box address>/api/connectors/callback`. The exact address is shown in metro's
-   **Add connector** form, next to the Client ID field, and on the Server page as the public
-   address. A box with no public address uses `http://127.0.0.1:8420/api/connectors/callback`.
+   enter Metro's callback address as a custom redirect URI:
+   `https://api.metro.box/api/connectors/callback`. The exact address is shown in metro's
+   **Add a connector** form, next to the Client ID field.
 3. Under **API permissions**, choose **Add a permission**, then **APIs my organization
    uses**, search for `WorkIQ`, and add the delegated permission for each server the agent
    should have, starting with **WorkIQ-MailServer** for mail. The permissions for the other
@@ -48,9 +47,9 @@ which is what Microsoft's own Claude Code sample uses. If you register it as a *
 instead, Entra will demand a client secret: create one under **Certificates & secrets** and
 paste it into metro's Client secret field along with the client ID.
 
-## Step 2: add the connectors in metro (the box owner)
+## Step 2: add the connectors in metro (an organization admin)
 
-1. Open the box on metro.box, go to **Connectors**, and choose **Add connector**.
+1. On metro.box, open **Connectors** in Settings and choose **Add a connector**.
 2. Name it (`Outlook`, say), paste the server URL from the table with the tenant ID filled
    in, leave the header fields empty, and paste the **Client ID** from step 1.
 3. Choose **Add**. metro sends you to Microsoft's sign-in: sign in as the agent's Microsoft 365
@@ -67,7 +66,7 @@ as a connector that needs signing in again.
 ## If something refuses
 
 - **"registers no clients on its own"** when adding: the Client ID field was left empty.
-- **AADSTS50011** on Microsoft's page: the redirect URI in the app does not match the box's
+- **AADSTS50011** on Microsoft's page: the redirect URI in the app does not match Metro's
   callback address character for character.
 - **AADSTS65001** or a consent error: admin consent for the WorkIQ permissions was not
   granted, or the server is blocked in the Microsoft 365 admin center under Agents and Tools.
