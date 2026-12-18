@@ -4,7 +4,8 @@ import type { LiveView, StreamHandlers, TurnView } from '@metro-labs/client/api/
 import { StreamUnavailableError } from '@metro-labs/client/api/event-stream';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { LiveFollow, streamAllowed } from '../src/lib/chat-live.ts';
-import { TurnWatch, type LiveTurn, type TurnApi } from '../src/lib/chat-turn.ts';
+import { TurnWatch, type LiveTurn } from '../src/lib/chat-turn.ts';
+import { turnApi } from './chat-fixtures.ts';
 
 const view = (extra: Partial<TurnView>): TurnView => ({ seq: 1, delivery: 'pending', events: [], parts: null, done: false, state: null, error: null, answers: ['msg00000001'], queued: [], ...extra });
 const text = (n: number, d: string): TurnView['events'][number] => ({ t: 'delta', n, d });
@@ -21,8 +22,7 @@ interface Run {
 function watch(streams: Opened[], polls: TurnView[], on = true): Run {
   const shown: LiveTurn[] = [];
   const asked: string[] = [];
-  const api: TurnApi = {
-    send: () => Promise.resolve({ turn: 't', queued: false }),
+  const api = turnApi({
     poll: (_host, _turn, ticket, after) => {
       asked.push(`poll ${ticket} ${String(after)}`);
       const next = polls.shift();
@@ -33,11 +33,7 @@ function watch(streams: Opened[], polls: TurnView[], on = true): Run {
       const next = streams.shift();
       return next === undefined ? Promise.reject(new Error('no stream left')) : next(handlers, ticket);
     },
-    stop: () => Promise.resolve(),
-    renew: () => Promise.resolve('fresh'),
-    upload: () => Promise.resolve(),
-    resend: () => Promise.resolve('resent'),
-  };
+  });
   const watcher = new TurnWatch({ api, host: 'box.ts.net', chat: 'chat0000001', message: 'msg00000001', sentAt: Date.now(), ticket: () => 'view', streams: () => on, onChange: (turn) => { shown.push(turn); }, onDone: () => undefined, onStopFailed: () => undefined, signal: new AbortController().signal });
   return { shown, asked, done: watcher.run() };
 }

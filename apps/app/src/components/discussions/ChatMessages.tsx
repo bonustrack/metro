@@ -24,7 +24,6 @@ import { MentionPeopleContext } from '../../lib/mention-people.js';
 import { dayWords, errorWords, eventWords, personOf, replyText, timeOf, tookWords } from '../../lib/chat-words.js';
 import { useHover } from '../ui/hover.js';
 import { AVATAR_SIZE, MESSAGE_LINE } from '../ui/sizes.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 import { WEB } from '../../lib/style.js';
 
 export interface AgentFace {
@@ -101,13 +100,12 @@ function UserMessage({ message, author, answered }: UserMessageProps): ReactNode
 const STATE_WORDS: Partial<Record<ReplyState, string>> = { stopped: 'Stopped.', error: 'The agent could not finish this reply.' };
 
 function ReplyEnd({ state, error }: { state: ReplyState | null; error: string | null }): ReactNode {
-  const technical = useTechnicalDetails();
   const words = state === null ? undefined : STATE_WORDS[state];
   if (words === undefined) return null;
   return (
     <Column gap={4}>
       <Text size="sm" color={state === 'error' ? 'danger' : 'secondary'}>{words}</Text>
-      {technical && error !== null ? <Text size="xs" color="secondary" selectable>{errorWords(error)}</Text> : null}
+      {error !== null ? <Text size="xs" color="secondary" selectable>{errorWords(error)}</Text> : null}
     </Column>
   );
 }

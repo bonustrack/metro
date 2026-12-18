@@ -7,7 +7,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { SEARCH_INPUT_PROPS, TextField } from '@stage-labs/kit/react-native/text-field';
 import { useKitPalette, type KitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Dropdown, type MenuSide } from '../Dropdown.js';
-import { Icon } from '../Icon.js';
+import { Icon, type IconName } from '../Icon.js';
 import { useHover } from '../ui/hover.js';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
@@ -130,19 +130,20 @@ export function PickerFrame({ name, placeholder, query, onQuery, onSubmit, side,
 
 interface EditPenProps {
   label: string;
+  icon?: IconName;
   over: boolean;
   menu: (close: () => void, room: number, side: MenuSide) => ReactNode;
   onClose: () => void;
 }
 
-export function EditPen({ label, over, menu, onClose }: EditPenProps): ReactNode {
+export function EditPen({ label, icon = 'pencil', over, menu, onClose }: EditPenProps): ReactNode {
   const palette = useKitPalette();
   const touch = useIsTouch();
   return (
     <Dropdown label={label} align="end" menu={menu} style={styles.pen} onClose={onClose}>
       {(lit: boolean) => (
         <View style={touch || over || lit ? undefined : styles.hidden}>
-          <Icon name="pencil" size={ICON_SIZE.sm} color={lit ? palette.link : palette.sub} />
+          <Icon name={icon} size={ICON_SIZE.sm} color={lit ? palette.link : palette.sub} />
         </View>
       )}
     </Dropdown>

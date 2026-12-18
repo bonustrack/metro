@@ -5,12 +5,10 @@ import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { useClaudeSetupQuery, useStationsQuery } from '../../lib/queries.js';
 import { modeName, promptKind } from '../../lib/settings-values.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 
 function SetupRow({ href }: { href: string }): ReactNode {
-  const technical = useTechnicalDetails();
   const setup = useClaudeSetupQuery().data;
-  const detail = technical && setup !== undefined ? `${modeName(setup.permissionMode)} · ${promptKind(setup.systemPrompt)}` : 'Permissions and system prompt';
+  const detail = setup !== undefined ? `${modeName(setup.permissionMode)} · ${promptKind(setup.systemPrompt)}` : 'Permissions and system prompt';
   return <Item title="Agent SDK setup" subtitle={detail} href={href} />;
 }
 

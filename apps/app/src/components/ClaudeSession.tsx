@@ -10,6 +10,7 @@ import { Item } from './ui/Item.js';
 import { Control } from './settings/rows.js';
 import { openTerminal } from '../lib/open-terminal.js';
 import { queryError, refresh, useClaudeSessionQuery } from '../lib/queries.js';
+import { useAction } from '../lib/use-action.js';
 
 const AUTOSTART = 'Starts the agent when the server starts. Stop turns this off, Start turns it back on.';
 const CLOCK_MS = 1_000;
@@ -18,19 +19,9 @@ type Send = (input: { action?: 'start' | 'stop'; autostart?: boolean }) => void;
 
 function useSend(): { send: Send; busy: boolean; error: string | null } {
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const send: Send = (input) => {
-    setBusy(true);
-    setError(null);
-    controlClaudeSession(input)
-      .then(() => refresh(client, 'claude-session'))
-      .catch((err: unknown) => {
-        setError(queryError(err, 'Could not change the agent session.'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    run(() => controlClaudeSession(input).then(() => refresh(client, 'claude-session')), 'Could not change the agent session.');
   };
   return { send, busy, error };
 }

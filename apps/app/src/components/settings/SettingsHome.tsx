@@ -15,7 +15,6 @@ import { HEALTH_PENDING, MACHINE_HINT, MachineGroup } from './MachineGroup.js';
 import { TechnicalGroup } from './TechnicalGroup.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
 import { SHRINK } from '../../lib/style.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
 const NAME_GAP = 10;
@@ -73,7 +72,6 @@ function SettingsSkeleton(): ReactNode {
 
 export function AgentSettings({ project }: { project: string }): ReactNode {
   const { server, error, retry } = useCurrentServer();
-  const technical = useTechnicalDetails();
   useDocumentTitle('Settings');
   if (server === undefined) {
     if (error === null) return <SettingsSkeleton />;
@@ -84,7 +82,7 @@ export function AgentSettings({ project }: { project: string }): ReactNode {
       <ModelGroup project={project} />
       <ProfileGroup server={server} />
       <MachineGroup server={server} />
-      {technical ? <TechnicalGroup server={server} /> : null}
+      <TechnicalGroup server={server} />
       <AdvancedGroup server={server} project={project} />
       <DangerGroup server={server} />
     </Groups>

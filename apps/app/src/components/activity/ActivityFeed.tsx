@@ -18,8 +18,6 @@ import { emptyCalls } from '../../lib/call-stats.js';
 import { useMembers } from '../../lib/members.js';
 import { scrollPageToTop } from '../../lib/page-scroll.js';
 import { useServersQuery } from '../../lib/queries.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
-import { useNow } from '../../lib/use-now.js';
 import { webOnly } from '../../lib/style.js';
 
 const styles = StyleSheet.create({
@@ -65,8 +63,6 @@ interface CallsProps {
 }
 
 function Calls({ feed, servers, members, fixed, empty }: CallsProps): ReactNode {
-  const now = useNow();
-  const technical = useTechnicalDetails();
   const fresh = useFreshIds(feed.calls, feed.loaded);
   const faceOf = useCallerFaces(servers, members);
   if (feed.calls.length === 0)
@@ -79,7 +75,7 @@ function Calls({ feed, servers, members, fixed, empty }: CallsProps): ReactNode 
     <Column>
       <Rows>
         {feed.calls.map((call) => (
-          <ActivityRow key={call.id} call={call} face={faceOf(call)} now={now} technical={technical} fresh={fresh.has(call.id)} showAgent={!fixed} />
+          <ActivityRow key={call.id} call={call} face={faceOf(call)} fresh={fresh.has(call.id)} showAgent={!fixed} />
         ))}
       </Rows>
       {feed.complete ? null : <Earlier earlier={feed.earlier} />}
@@ -88,11 +84,10 @@ function Calls({ feed, servers, members, fixed, empty }: CallsProps): ReactNode 
 }
 
 function FeedSkeleton({ showAgent }: { showAgent: boolean }): ReactNode {
-  const technical = useTechnicalDetails();
   return (
     <Skeleton>
       <Rows>
-        <ActivityRowSkeletons rows={ROWS_PENDING} showAgent={showAgent} technical={technical} />
+        <ActivityRowSkeletons rows={ROWS_PENDING} showAgent={showAgent} />
       </Rows>
     </Skeleton>
   );

@@ -1,26 +1,17 @@
-import { useSyncExternalStore } from 'react';
 import { readItem, writeItem } from '@metro-labs/client/platform';
+import { createStore } from './store.js';
 
 const KEY = 'metro.pane.list.closed';
-const listeners = new Set<() => void>();
-let open: boolean | null = null;
 
-const isOpen = (): boolean => {
-  open ??= readItem(KEY) !== 'closed';
-  return open;
-};
-
-const subscribe = (listener: () => void): (() => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
+const open = createStore(
+  () => readItem(KEY) !== 'closed',
+  (next) => {
+    writeItem(KEY, next ? null : 'closed');
+  },
+);
 
 export function toggleListPane(): void {
-  open = !isOpen();
-  writeItem(KEY, open ? null : 'closed');
-  for (const listener of listeners) listener();
+  open.set(!open.get());
 }
 
-export const useListPaneOpen = (): boolean => useSyncExternalStore(subscribe, isOpen, isOpen);
+export const useListPaneOpen = open.use;

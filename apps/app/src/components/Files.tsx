@@ -14,7 +14,6 @@ import { Skeleton, SkeletonText, type SkeletonWidth } from './ui/Skeleton.js';
 import { StateBlock } from './ui/StateBlock.js';
 import { useAgentName } from '../lib/agent-hooks.js';
 import { queryError, useBoxQuery } from '../lib/queries.js';
-import { useTechnicalDetails } from '../lib/technical.js';
 import { useDocumentTitle } from '../lib/title.js';
 
 interface FilesProps {
@@ -170,13 +169,12 @@ function FilesSkeleton({ machine, path }: FilesProps): ReactNode {
 }
 
 export function Files({ machine, path }: FilesProps): ReactNode {
-  const technical = useTechnicalDetails();
   const query = useBoxQuery(['agent-files', path], () => fetchAgentPath(path), { staleTime: 5_000, retry: false });
   useDocumentTitle('Files');
   if (query.data === undefined && query.error !== null) return <ErrorState title="Could not read that folder" text={queryError(query.error, 'The agent did not answer.')} onRetry={query.refetch} />;
   if (query.data === undefined) return <FilesSkeleton machine={machine} path={path} />;
   return (
-    <Page path={path} crumbs={crumbsOf(machine, technical && query.data.root !== '' ? query.data.root : ROOT, path)}>
+    <Page path={path} crumbs={crumbsOf(machine, query.data.root !== '' ? query.data.root : ROOT, path)}>
       {query.data.kind === 'folder' ? <FolderList machine={machine} answer={query.data} /> : <FileView answer={query.data} />}
     </Page>
   );

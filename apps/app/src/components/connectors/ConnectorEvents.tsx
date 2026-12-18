@@ -9,7 +9,6 @@ import { EventSenders } from './EventSenders.js';
 import { eventRows, eventSubtitle, eventsPollMs, noServerNote, stateWords, updateNote, waitsForUpdate, withEvent, type EventRow } from '../../lib/connector-events.js';
 import { refreshOrgConnectors, useOrgConnectorsPoll } from '../../lib/org-connector-queries.js';
 import { queryError, useServerStatuses } from '../../lib/queries.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 
 export interface AgentBox {
   remote: boolean;
@@ -74,10 +73,9 @@ interface RowProps {
 }
 
 function EventItem({ row, connector, shown, locked, probing, onToggle }: RowProps): ReactNode {
-  const technical = useTechnicalDetails();
   const words = shown === row.on ? stateWords(row, connector) : null;
   const toggle = probing ? <SwitchSkeleton /> : <CheckBox displayStyle="switch" value={shown} disabled={locked} name={`Receive ${row.title}`} onChange={onToggle} />;
-  return <Item title={row.title} subtitle={eventSubtitle(row, technical)} detail={words?.text} detailTone={words?.tone} detailLines={2} trailing={toggle} />;
+  return <Item title={row.title} subtitle={eventSubtitle(row)} detail={words?.text} detailTone={words?.tone} detailLines={2} trailing={toggle} />;
 }
 
 function noteOf(name: string, connector: string, admin: boolean, box: AgentBox | null): ReactNode {

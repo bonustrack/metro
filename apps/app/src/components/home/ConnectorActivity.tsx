@@ -13,8 +13,6 @@ import { LATEST_SHOWN, useFreshIds, useLatestActivity } from '../../lib/activity
 import { callsWords, countWords, failedAlarm, percentWords, rangeWords } from '../../lib/call-stats.js';
 import { useConnectorStats } from '../../lib/call-stats-query.js';
 import { useOrgConnectorsQuery } from '../../lib/org-connector-queries.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
-import { useNow } from '../../lib/use-now.js';
 
 const LABEL = 'Connector activity';
 const NO_CALLS = 'No connector calls yet.';
@@ -85,12 +83,12 @@ function NoCallsSkeleton(): ReactNode {
   );
 }
 
-function ConnectorActivitySkeleton({ href, technical }: { href: string; technical: boolean }): ReactNode {
+function ConnectorActivitySkeleton({ href }: { href: string }): ReactNode {
   return (
     <ActivityGroup href={href}>
       <WeekSkeleton />
       <Skeleton>
-        <ActivityRowSkeletons rows={LATEST_SHOWN} showAgent={false} technical={technical} />
+        <ActivityRowSkeletons rows={LATEST_SHOWN} showAgent={false} />
       </Skeleton>
     </ActivityGroup>
   );
@@ -99,14 +97,12 @@ function ConnectorActivitySkeleton({ href, technical }: { href: string; technica
 export function ConnectorActivity({ agent }: { agent: string }): ReactNode {
   const query = useLatestActivity({ agent, connector: null });
   const calls = query.data ?? null;
-  const now = useNow();
-  const technical = useTechnicalDetails();
   const fresh = useFreshIds(calls ?? [], calls !== null);
   const href = routeHash({ kind: 'activity', agent });
   const hasConnectors = useHasConnectors(agent);
   if (query.data === undefined) {
     if (query.error !== null) return null;
-    return hasConnectors === false ? <NoCallsSkeleton /> : <ConnectorActivitySkeleton href={href} technical={technical} />;
+    return hasConnectors === false ? <NoCallsSkeleton /> : <ConnectorActivitySkeleton href={href} />;
   }
   if (calls === null) return null;
   if (calls.length === 0)
@@ -119,7 +115,7 @@ export function ConnectorActivity({ agent }: { agent: string }): ReactNode {
     <ActivityGroup href={href}>
       <Week agent={agent} href={href} />
       {calls.map((call) => (
-        <ActivityRow key={call.id} call={call} now={now} technical={technical} fresh={fresh.has(call.id)} showAgent={false} />
+        <ActivityRow key={call.id} call={call} fresh={fresh.has(call.id)} showAgent={false} />
       ))}
     </ActivityGroup>
   );

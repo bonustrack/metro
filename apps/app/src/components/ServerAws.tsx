@@ -11,6 +11,7 @@ import { instanceLabel, linkServer, unlinkServer, type FoundInstance } from '@me
 import { refreshAws, useInstancesQuery, useServerLinkQuery } from '../lib/aws-queries.js';
 import type { BoxServer } from '@metro-labs/client/api/servers';
 import { activeAccount } from '@metro-labs/client/auth/account';
+import { useAction } from '../lib/use-action.js';
 
 const TITLE = 'AWS';
 const PICK_TITLE = 'Link to its AWS server';
@@ -27,21 +28,11 @@ interface Busy {
 
 function useBusy(): Busy {
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const action = useAction();
   const run = (job: () => Promise<unknown>, failure: string): void => {
-    setBusy(true);
-    setError(null);
-    job()
-      .then(() => refreshAws(client))
-      .catch((err: unknown) => {
-        setError(queryError(err, failure));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    action.run(() => job().then(() => refreshAws(client)), failure);
   };
-  return { busy, error, run };
+  return { busy: action.busy, error: action.error, run };
 }
 
 const Note = ({ text, danger = false }: { text: string; danger?: boolean }): ReactNode => <NoteRow text={text} danger={danger} />;

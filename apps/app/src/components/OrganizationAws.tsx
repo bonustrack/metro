@@ -23,7 +23,7 @@ import { StateBlock } from './ui/StateBlock.js';
 import { refreshAws, useAwsQuery } from '../lib/aws-queries.js';
 import { go } from '../lib/nav.js';
 import { queryError } from '../lib/queries.js';
-import { useTechnicalDetails } from '../lib/technical.js';
+import { useAction } from '../lib/use-action.js';
 
 const NOTE = 'See charts, size and storage of servers in your own AWS account. No access key: Metro uses a role made for this organization only.';
 const STEP_ONE = 'Opens AWS with the setup ready. Tick the IAM box and create the stack. In an AWS Organization, sign in to the member account first.';
@@ -46,14 +46,13 @@ const closeConnect = (): void => {
 
 function ConnectionRow({ connection, admin }: { connection: AwsConnection; admin: boolean }): ReactNode {
   const client = useQueryClient();
-  const technical = useTechnicalDetails();
   const name = `AWS account ${connection.accountId}`;
   const menu = admin ? (
     <DeleteMenu label={name} action="Disconnect" title={`Disconnect ${name}?`} failure="Could not disconnect the account."
       lines={['Metro stops reading this account, and its servers lose their charts, size and storage here. To remove the role, delete the metro-access stack in AWS.']}
       run={async () => { await disconnectAws(connection.id); await refreshAws(client); }} />
   ) : undefined;
-  return <Item title={name} subtitle={technical ? connection.roleArn : 'Connected'} trailing={menu} />;
+  return <Item title={name} subtitle={connection.roleArn} trailing={menu} />;
 }
 
 function StepOne({ action, children }: { action: ReactNode; children?: ReactNode }): ReactNode {
@@ -100,16 +99,9 @@ function ConnectSteps({ view }: { view: AwsOverview }): ReactNode {
   const client = useQueryClient();
   const tab = useSignInTab(startAwsLink, (begun) => begun.url, 'Could not make the AWS link.');
   const [role, setRole] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const save = (): void => {
-    setBusy(true);
-    setError(null);
-    connectAws(role.trim())
-      .then(() => refreshAws(client))
-      .then(closeConnect)
-      .catch((err: unknown) => { setError(queryError(err, 'Could not connect the account.')); })
-      .finally(() => { setBusy(false); });
+    run(() => connectAws(role.trim()).then(() => refreshAws(client)).then(closeConnect), 'Could not connect the account.');
   };
   const second = tab.started !== null || view.externalId !== null;
   const open = (

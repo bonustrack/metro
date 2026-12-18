@@ -1,29 +1,19 @@
-import { useSyncExternalStore } from 'react';
 import { readItem, writeItem } from '@metro-labs/client/platform';
+import { createStore } from './store.js';
 
 export type Scheme = 'light' | 'dark';
 
 const KEY = 'metro.scheme';
 
-let scheme: Scheme | null = null;
-const listeners = new Set<() => void>();
-
-function get(): Scheme {
-  scheme ??= readItem(KEY) === 'light' ? 'light' : 'dark';
-  return scheme;
-}
+const scheme = createStore<Scheme>(
+  () => (readItem(KEY) === 'light' ? 'light' : 'dark'),
+  (next) => {
+    writeItem(KEY, next);
+  },
+);
 
 export function toggleScheme(): void {
-  scheme = get() === 'dark' ? 'light' : 'dark';
-  writeItem(KEY, scheme);
-  for (const listener of listeners) listener();
+  scheme.set(scheme.get() === 'dark' ? 'light' : 'dark');
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-export const useScheme = (): Scheme => useSyncExternalStore(subscribe, get, get);
+export const useScheme = scheme.use;

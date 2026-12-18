@@ -12,17 +12,15 @@ import { useFreshIds, useLatestActivity, type CallFilter } from '../../lib/activ
 import { emptyCalls } from '../../lib/call-stats.js';
 import { useMembers } from '../../lib/members.js';
 import { queryError } from '../../lib/queries.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
-import { useNow } from '../../lib/use-now.js';
 
 const LABEL = 'Live activity';
 const ROWS_PENDING = 10;
 
-function LatestSkeleton({ technical, all }: { technical: boolean; all: ReactNode }): ReactNode {
+function LatestSkeleton({ all }: { all: ReactNode }): ReactNode {
   return (
     <Group label={LABEL} wide action={all}>
       <Skeleton>
-        <ActivityRowSkeletons rows={ROWS_PENDING} technical={technical} />
+        <ActivityRowSkeletons rows={ROWS_PENDING} />
       </Skeleton>
     </Group>
   );
@@ -31,8 +29,6 @@ function LatestSkeleton({ technical, all }: { technical: boolean; all: ReactNode
 export function LatestCalls({ filter, servers }: { filter: CallFilter; servers: Server[] }): ReactNode {
   const latest = useLatestActivity(filter);
   const members = useMembers();
-  const now = useNow();
-  const technical = useTechnicalDetails();
   const calls = latest.data ?? [];
   const loaded = latest.data !== undefined;
   const fresh = useFreshIds(calls, loaded);
@@ -44,7 +40,7 @@ export function LatestCalls({ filter, servers }: { filter: CallFilter; servers: 
         <ErrorState title="Could not read the activity" text={queryError(latest.error, 'Metro did not answer.')} onRetry={latest.refetch} />
       </Group>
     );
-  if (!loaded || members === null) return <LatestSkeleton technical={technical} all={all} />;
+  if (!loaded || members === null) return <LatestSkeleton all={all} />;
   if (calls.length === 0)
     return (
       <Group label={LABEL} wide>
@@ -56,7 +52,7 @@ export function LatestCalls({ filter, servers }: { filter: CallFilter; servers: 
   return (
     <Group label={LABEL} wide action={all}>
       {calls.map((call) => (
-        <ActivityRow key={call.id} call={call} face={faceOf(call)} now={now} technical={technical} fresh={fresh.has(call.id)} />
+        <ActivityRow key={call.id} call={call} face={faceOf(call)} fresh={fresh.has(call.id)} />
       ))}
     </Group>
   );

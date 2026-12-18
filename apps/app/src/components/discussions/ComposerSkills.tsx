@@ -7,7 +7,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { fetchChatSkills, type SkillChoice, type SkillSource } from '@metro-labs/client/api/chat-skills';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
-import { caretIn, insertSkill, menuAction, menuView, MENU_ROWS, queryKey, scrollFor, skillQuery, type Caret, type MenuAction, type MenuView, type Span } from '../../lib/skill-menu.js';
+import { caretIn, insertSkill, menuAction, menuView, MENU_ROWS, queryKey, scrollFor, skillQuery, type Caret, type MenuAction, type MenuView, type SkillQuery, type Span } from '../../lib/skill-menu.js';
 import { orgKey } from '../../lib/queries.js';
 import { NO_SHRINK, WEB } from '../../lib/style.js';
 
@@ -31,7 +31,7 @@ interface MouseDown {
   onMouseDown?: (event: { preventDefault: () => void }) => void;
 }
 
-const KEEP_FOCUS: MouseDown = WEB ? { onMouseDown: (event) => { event.preventDefault(); } } : {};
+export const KEEP_FOCUS: MouseDown = WEB ? { onMouseDown: (event) => { event.preventDefault(); } } : {};
 
 interface KeyEvent {
   key?: string;
@@ -44,7 +44,56 @@ export interface SkillMenu {
   selection: Span | undefined;
   onSelection: (range: Span) => void;
   onKey: (event: NativeSyntheticEvent<TextInputKeyPressEventData>) => boolean;
-  pick: (name: string) => void;
+  pick: (skill: SkillChoice) => void;
+}
+
+const SLASH = { read: skillQuery, keyOf: queryKey, insert: insertSkill };
+
+interface Typed extends Pick<SkillMenu, 'selection' | 'onSelection'> {
+  query: SkillQuery | null;
+  key: string;
+  closed: boolean;
+  lit: { key: string; id: string };
+  keys: <T extends { name: string }>(matches: T[], active: number, open: boolean, idOf: (choice: T) => string) => { pick: (choice: T) => void; onKey: SkillMenu['onKey'] };
+}
+
+export function useTyped(text: string, setText: (text: string) => void, input: RefObject<TextInput | null>, trigger: typeof SLASH, on: boolean): Typed {
+  const [caret, setCaret] = useState<Caret | null>(null);
+  const [placed, setPlaced] = useState<Span | undefined>(undefined);
+  const [lit, setLit] = useState({ key: '', id: '' });
+  const [dismissed, setDismissed] = useState<{ key: string; text: string } | null>(null);
+  const query = on ? trigger.read(text, caretIn(text, caret)) : null;
+  const key = trigger.keyOf(query);
+  const onSelection = (range: Span): void => {
+    setCaret({ at: range.end, text });
+    setPlaced(undefined);
+  };
+  const keys: Typed['keys'] = (matches, active, open, idOf) => {
+    const pick = (choice: { name: string }): void => {
+      if (query === null) return;
+      const next = trigger.insert(text, query.range, choice.name);
+      setText(next.text);
+      setCaret({ at: next.caret, text: next.text });
+      setPlaced({ start: next.caret, end: next.caret });
+      input.current?.focus();
+    };
+    const act = (action: MenuAction): void => {
+      const chosen = matches[action.kind === 'move' ? action.index : active];
+      if (action.kind === 'close') setDismissed({ key, text });
+      else if (action.kind === 'move') setLit({ key, id: chosen === undefined ? '' : idOf(chosen) });
+      else if (action.kind === 'pick' && chosen !== undefined) pick(chosen);
+    };
+    const onKey = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean => {
+      const native: KeyEvent = event.nativeEvent;
+      const action = WEB && open && native.isComposing !== true ? menuAction(native.key ?? '', native.shiftKey === true, matches.length, active) : null;
+      if (action === null) return false;
+      event.preventDefault();
+      act(action);
+      return true;
+    };
+    return { pick, onKey };
+  };
+  return { query, key, closed: dismissed?.key === key && dismissed.text === text, lit, selection: placed, onSelection, keys };
 }
 
 const useChatSkills = (source: SkillSource | null, wanted: boolean): UseQueryResult<SkillChoice[]> =>
@@ -57,44 +106,12 @@ const useChatSkills = (source: SkillSource | null, wanted: boolean): UseQueryRes
   });
 
 export function useSkillMenu(source: SkillSource | null, text: string, setText: (text: string) => void, input: RefObject<TextInput | null>): SkillMenu {
-  const [caret, setCaret] = useState<Caret | null>(null);
-  const [placed, setPlaced] = useState<Span | undefined>(undefined);
-  const [active, setActive] = useState({ key: '', name: '' });
-  const [dismissed, setDismissed] = useState<{ key: string; text: string } | null>(null);
-  const query = source === null ? null : skillQuery(text, caretIn(text, caret));
-  const key = queryKey(query);
-  const list = useChatSkills(source, query !== null);
-  const closed = dismissed?.key === key && dismissed.text === text;
-  const view = query === null || closed ? null : menuView(list, query, active);
+  const typed = useTyped(text, setText, input, SLASH, source !== null);
+  const list = useChatSkills(source, typed.query !== null);
+  const view = typed.query === null || typed.closed ? null : menuView(list, typed.query, { key: typed.lit.key, name: typed.lit.id });
   const matches = view?.kind === 'list' ? view.matches : [];
-  const index = view?.kind === 'list' ? view.active : 0;
-  const pick = (name: string): void => {
-    if (query === null) return;
-    const next = insertSkill(text, query.range, name);
-    setText(next.text);
-    setCaret({ at: next.caret, text: next.text });
-    setPlaced({ start: next.caret, end: next.caret });
-    input.current?.focus();
-  };
-  const act = (action: MenuAction): void => {
-    const chosen = matches[action.kind === 'move' ? action.index : index];
-    if (action.kind === 'close') setDismissed({ key, text });
-    else if (action.kind === 'move') setActive({ key, name: chosen?.name ?? '' });
-    else if (action.kind === 'pick' && chosen !== undefined) pick(chosen.name);
-  };
-  const onKey = (event: NativeSyntheticEvent<TextInputKeyPressEventData>): boolean => {
-    const native: KeyEvent = event.nativeEvent;
-    const action = WEB && view !== null && native.isComposing !== true ? menuAction(native.key ?? '', native.shiftKey === true, matches.length, index) : null;
-    if (action === null) return false;
-    event.preventDefault();
-    act(action);
-    return true;
-  };
-  const onSelection = (range: Span): void => {
-    setCaret({ at: range.end, text });
-    setPlaced(undefined);
-  };
-  return { view, selection: placed, onSelection, onKey, pick };
+  const active = view?.kind === 'list' ? view.active : 0;
+  return { view, selection: typed.selection, onSelection: typed.onSelection, ...typed.keys(matches, active, view !== null, (skill) => skill.name) };
 }
 
 function SkillLine({ children }: { children: ReactNode }): ReactNode {
@@ -130,10 +147,10 @@ function Failed(): ReactNode {
   );
 }
 
-function SkillRow({ skill, active, onPick }: { skill: SkillChoice; active: boolean; onPick: (name: string) => void }): ReactNode {
+function SkillRow({ skill, active, onPick }: { skill: SkillChoice; active: boolean; onPick: SkillMenu['pick'] }): ReactNode {
   const palette = useKitPalette();
   return (
-    <DropdownMenuItem label={`/${skill.name}`} highlighted={active} onPress={() => { onPick(skill.name); }}>
+    <DropdownMenuItem label={`/${skill.name}`} highlighted={active} onPress={() => { onPick(skill); }}>
       <SkillLine>
         <Text size="sm" color={palette.link} numberOfLines={1} style={styles.name}>{`/${skill.name}`}</Text>
         {skill.description === '' ? null : <Text size="sm" color="secondary" numberOfLines={1} style={styles.about}>{skill.description}</Text>}
@@ -142,7 +159,7 @@ function SkillRow({ skill, active, onPick }: { skill: SkillChoice; active: boole
   );
 }
 
-function SkillRows({ matches, active, onPick }: { matches: SkillChoice[]; active: number; onPick: (name: string) => void }): ReactNode {
+function SkillRows({ matches, active, onPick }: { matches: SkillChoice[]; active: number; onPick: SkillMenu['pick'] }): ReactNode {
   const scroller = useRef<ScrollView>(null);
   const offset = useRef(0);
   useEffect(() => {
@@ -163,7 +180,7 @@ function SkillRows({ matches, active, onPick }: { matches: SkillChoice[]; active
   );
 }
 
-function MenuBody({ view, onPick }: { view: MenuView; onPick: (name: string) => void }): ReactNode {
+function MenuBody({ view, onPick }: { view: MenuView; onPick: SkillMenu['pick'] }): ReactNode {
   if (view.kind === 'loading') return <Placeholder />;
   if (view.kind === 'failed') return <Failed />;
   return <SkillRows matches={view.matches} active={view.active} onPick={onPick} />;

@@ -12,7 +12,6 @@ import { side } from '../ui/edges.js';
 import { Item } from '../ui/Item.js';
 import { Group } from '../ui/Group.js';
 import { copyText } from '../../lib/clipboard.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 
 const ENDPOINT_NOTE = 'Anyone with this URL can post to the agent. Paste it only into the service.';
 const MASK = '•'.repeat(12);
@@ -65,9 +64,8 @@ export function ChannelSetup({ station, row, agentId }: { station: string; row: 
 }
 
 export function ChannelDetails({ station, row }: { station: string; row: AccountRow }): ReactNode {
-  const technical = useTechnicalDetails();
   const { details } = stationFields(row);
-  const ids = technical && row.id !== null;
+  const ids = row.id !== null;
   if (!ids && details.length === 0) return null;
   return (
     <Group label="Details">

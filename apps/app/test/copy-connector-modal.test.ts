@@ -39,7 +39,6 @@ mock.module('./src/components/ui/RoundButton.js', () => ({ RoundButton: () => nu
 mock.module('./src/components/DeleteMenu.js', () => ({ ConfirmDialog: () => null, useConfirm: () => ({ show: () => undefined }) }));
 mock.module('./src/components/NameModal.js', () => ({ NameModal: () => null }));
 mock.module('./src/components/connectors/ConnectorAccount.js', () => ({ ConnectorFacts: () => null, KeyModal: () => null, SignInModal: () => null }));
-mock.module('./src/lib/technical.js', () => ({ useTechnicalDetails: () => false }));
 mock.module('./src/lib/media.js', () => ({ useIsNarrow: () => false }));
 mock.module('./src/lib/nav.js', () => ({ go: () => assert.fail('Copy must not navigate') }));
 mock.module('./src/lib/clipboard.js', () => ({ copyText: () => Promise.resolve(true) }));

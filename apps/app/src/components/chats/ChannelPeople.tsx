@@ -13,7 +13,6 @@ import {
 import { useAgentName } from '../../lib/agent-hooks.js';
 import { useChatApprovals } from '../../lib/chat-approvals.js';
 import { queryError } from '../../lib/queries.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 
 type Report = (message: string | null) => void;
 
@@ -45,7 +44,6 @@ function whoNote(editing: boolean, empty: boolean, name: string, chat: boolean):
 }
 
 export function ChannelPeople({ agentId, station, accountId, handle, allowlist, approvers, onSaved }: ChannelPeopleProps): ReactNode {
-  const technical = useTechnicalDetails();
   const name = useAgentName();
   const chat = useChatApprovals();
   const entries = entriesOf(allowlist);
@@ -57,7 +55,7 @@ export function ChannelPeople({ agentId, station, accountId, handle, allowlist, 
   const [addError, setAddError] = useState<string | null>(null);
   const restricted = writersOf(allowlist) === 'some';
   const editing = restricted || restricting;
-  const people = peopleOf({ station, entries, approvers: chat ? approvers : null, cards, seen: [], technical });
+  const people = peopleOf({ station, entries, approvers: chat ? approvers : null, cards, seen: [], technical: true });
 
   const save = (next: string[], nextApprovers: string[], report: Report, after?: () => void): void => {
     setBusy(true);

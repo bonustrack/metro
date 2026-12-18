@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { createStore } from './store.js';
 
 export interface RailTipState {
   label: string;
@@ -18,31 +18,14 @@ export function edgeShift(x: number, width: number, screen: number): number {
   return Math.max(0, EDGE - (x - width / 2));
 }
 
-let current: RailTipState | null = null;
-const listeners = new Set<() => void>();
-
-const notify = (): void => {
-  for (const listener of listeners) listener();
-};
-
-const subscribe = (listener: () => void): (() => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-
-const read = (): RailTipState | null => current;
+const tip = createStore<RailTipState | null>(() => null);
 
 export function showRailTip(next: RailTipState): void {
-  current = next;
-  notify();
+  tip.set(next);
 }
 
 export function hideRailTip(): void {
-  if (current === null) return;
-  current = null;
-  notify();
+  tip.set(null);
 }
 
-export const useRailTip = (): RailTipState | null => useSyncExternalStore(subscribe, read, read);
+export const useRailTip = tip.use;

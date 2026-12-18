@@ -9,7 +9,6 @@ import { RunFiltersBar } from './FilterBar.js';
 import { RunTrends } from './Trends.js';
 import { DEFAULT_FILTERS, filterEntries, type EventBucket, type RunFilters } from './filters.js';
 import type { RunEntry } from './model.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 
 export function useTimeline(entries: RunEntry[], now: number, initialWorker: string) {
   const [filters, setFilters] = useState<RunFilters>(() => ({ ...DEFAULT_FILTERS, worker: initialWorker }));
@@ -39,7 +38,6 @@ interface Props {
 
 export function RunTimeline({ data, entries, notice, onSelect }: Props): ReactNode {
   const narrow = useWindowDimensions().width < 700;
-  const technical = useTechnicalDetails();
   const [charts, setCharts] = useState(false);
   return (
     <Column gap={16}>
@@ -49,7 +47,7 @@ export function RunTimeline({ data, entries, notice, onSelect }: Props): ReactNo
           <Badge label={String(data.filtered.length)} />
         </Row>
         <Row align="center" gap={12}>
-          <Text size="xs" color="secondary">{technical ? 'Newest first · UTC' : 'Newest first'}</Text>
+          <Text size="xs" color="secondary">Newest first · UTC</Text>
           <Text size="xs" onPress={() => { setCharts(!charts); }} accessibilityRole="button" accessibilityState={{ expanded: charts }}>{charts ? 'Hide charts' : 'Charts'}</Text>
         </Row>
       </Row>
@@ -57,7 +55,7 @@ export function RunTimeline({ data, entries, notice, onSelect }: Props): ReactNo
       <RunFiltersBar entries={entries} filters={data.filters} onChange={data.change} more={data.more} onMore={data.toggleMore} minute={data.bucket?.start ?? null} onReset={data.reset} narrow={narrow} />
       {charts && <RunTrends entries={data.rows} selected={data.bucket} onSelect={data.selectBucket} />}
       <RunActivity entries={data.filtered} onSelect={onSelect} limit={data.limit} onMore={data.loadMore} onReset={data.reset} />
-      <Text size="xs" color="secondary">{technical ? 'Partial history: the last 500 Metro events, 40 SDK events and recent failures.' : 'Only recent activity is kept.'}</Text>
+      <Text size="xs" color="secondary">Partial history: the last 500 Metro events, 40 SDK events and recent failures.</Text>
     </Column>
   );
 }

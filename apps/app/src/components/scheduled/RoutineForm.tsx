@@ -87,7 +87,7 @@ function Preview({ draft }: { draft: RoutineDraft }): ReactNode {
   const rule = ruleOfDraft(draft);
   if (typeof rule === 'string') return <Text size="xs" color="secondary">{`Times are in ${draft.zone.replace(/_/g, ' ')} time.`}</Text>;
   const next = nextRun(rule, Date.now());
-  return <Text size="xs" color="secondary">{next === null ? scheduleLine(rule) : `${scheduleLine(rule)}. Next run ${timeOf(new Date(next).toISOString(), false)}.`}</Text>;
+  return <Text size="xs" color="secondary">{next === null ? scheduleLine(rule) : `${scheduleLine(rule)}. Next run ${timeOf(new Date(next).toISOString())}.`}</Text>;
 }
 
 export function RoutineForm({ draft, boxes, disabled, onChange }: RoutineFormProps): ReactNode {

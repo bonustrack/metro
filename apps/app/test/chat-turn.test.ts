@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { ForbiddenError, HttpError, NotFoundError } from '@metro-labs/client/api/client';
-import type { TurnView } from '@metro-labs/client/api/chat-turns';
 import { approvalOf, type Approval } from '@metro-labs/client/api/approvals';
 import type { ChatMessage, ChatPage } from '@metro-labs/client/api/chats';
 import { toServer, type ServerStatus } from '@metro-labs/client/api/servers';
@@ -10,8 +9,7 @@ import { addMessage, chatGate, noteActivity, putChat, showSent } from '../src/li
 import { holdGoOn, rememberSend, takeGoOns } from '../src/lib/chat-sends.ts';
 import { replyGoing, replyHolds, TurnWatch, type LiveTurn, type TurnApi } from '../src/lib/chat-turn.ts';
 import { orgKey } from '../src/lib/queries.ts';
-
-const view = (extra: Partial<TurnView>): TurnView => ({ seq: 1, delivery: 'pending', events: [], parts: null, done: false, state: null, error: null, answers: null, queued: null, ...extra });
+import { turnApi, turnView as view } from './chat-fixtures.ts';
 
 interface Run {
   shown: LiveTurn[];
@@ -27,14 +25,7 @@ async function until(ready: () => boolean): Promise<void> {
 function watchWith(api: Partial<TurnApi>, message: string, sentAt = Date.now()): Run {
   const shown: LiveTurn[] = [];
   const calls: string[] = [];
-  const full: TurnApi = {
-    send: api.send ?? (() => Promise.resolve({ turn: 't', queued: false })),
-    poll: api.poll ?? (() => Promise.resolve(view({ done: true, state: 'done', delivery: 'saved' }))),
-    stop: api.stop ?? (() => { calls.push('stop'); return Promise.resolve(); }),
-    renew: api.renew ?? (() => Promise.resolve('fresh')),
-    upload: api.upload ?? (() => Promise.resolve()),
-    resend: api.resend ?? (() => Promise.resolve('resent')),
-  };
+  const full = turnApi({ stop: () => { calls.push('stop'); return Promise.resolve(); }, ...api });
   const watch = new TurnWatch({ api: full, host: 'box.ts.net', chat: 'chat0000001', message, sentAt, ticket: () => 'view', onChange: (turn) => { shown.push(turn); }, onDone: (delivery) => { calls.push(`done ${delivery}`); }, onStopFailed: () => { calls.push('stop failed'); }, signal: new AbortController().signal });
   return { shown, calls, watch, done: watch.run() };
 }

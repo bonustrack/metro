@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ChatFile } from '@metro-labs/core/chat';
 import { HttpError, NotFoundError } from '@metro-labs/client/api/client';
-import type { TurnView } from '@metro-labs/client/api/chat-turns';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { handQueued, inOrder } from '../src/lib/chat-handover.ts';
@@ -10,13 +9,13 @@ import { outboxView, outgoingMessage, outgoingOf, sendOutgoing } from '../src/li
 import { hasSend, leftForWatch, rememberSend, takeSend } from '../src/lib/chat-sends.ts';
 import { dockState, noteKind, replyEnded, TurnWatch, type LiveTurn, type TurnApi } from '../src/lib/chat-turn.ts';
 import { holdFiles, uploadStateOf, uploadsOf } from '../src/lib/chat-uploads.ts';
+import { turnApi, turnView as view } from './chat-fixtures.ts';
 
 const asked = (id: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({ id, seq: 0, role: 'user', author: 'ann', replyTo: null, answeredBy: null, at: 1, text: id, files: [], model: null, reply: null, ...extra });
 const reply = (id: string, replyTo: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({ id, seq: 0, role: 'assistant', author: null, replyTo, answeredBy: null, at: 1, text: null, files: [], reply: { parts: [], state: 'done', error: null }, ...extra });
 const seq = (messages: ChatMessage[]): ChatMessage[] => messages.map((m, i) => ({ ...m, seq: i + 1 }));
 const ids = (messages: readonly ChatMessage[]): string[] => messages.map((m) => m.id);
 const live = (extra: Partial<LiveTurn>): LiveTurn => ({ phase: 'live', parts: [], state: null, error: null, delivery: 'pending', again: 'send', answers: [], ...extra });
-const view = (extra: Partial<TurnView>): TurnView => ({ seq: 1, delivery: 'pending', events: [], parts: null, done: false, state: null, error: null, answers: null, queued: null, ...extra });
 
 function rows(messages: ChatMessage[], answers: string[], guess: string | null): string[] {
   const anchor = liveAnchor(messages, answers, guess);
@@ -204,14 +203,12 @@ interface Run {
 }
 
 function apiWith(api: Partial<TurnApi>, calls: string[]): TurnApi {
-  return {
-    send: api.send ?? ((_host, ticket) => { calls.push(`send ${ticket}`); return Promise.resolve({ turn: 't', queued: false }); }),
-    poll: api.poll ?? (() => Promise.resolve(view({ done: true, state: 'done', delivery: 'saved' }))),
-    stop: api.stop ?? ((_host, turn) => { calls.push(`stop ${turn}`); return Promise.resolve(); }),
-    renew: () => Promise.resolve('fresh'),
-    upload: api.upload ?? ((_host, _message, file) => { calls.push(`put ${file}`); return Promise.resolve(); }),
-    resend: () => Promise.resolve('resent'),
-  };
+  return turnApi({
+    send: (_host, ticket) => { calls.push(`send ${ticket}`); return Promise.resolve({ turn: 't', queued: false }); },
+    stop: (_host, turn) => { calls.push(`stop ${turn}`); return Promise.resolve(); },
+    upload: (_host, _message, file) => { calls.push(`put ${file}`); return Promise.resolve(); },
+    ...api,
+  });
 }
 
 function watchWith(api: Partial<TurnApi>, message: string, sentAt = Date.now()): Run {

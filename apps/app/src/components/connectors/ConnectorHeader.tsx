@@ -17,7 +17,6 @@ import { side } from '../ui/edges.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
 import { go } from '../../lib/nav.js';
 import { refreshOrgConnectors, useOrgConnectorToolsQuery } from '../../lib/org-connector-queries.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 import { optionTabs } from '../../lib/option-tabs.js';
 
 export type ConnectorTabId = 'tools' | 'agents' | 'settings';
@@ -39,18 +38,15 @@ const TOOLS_SAMPLE = 12;
 
 const toolCount = (count: number): string => `${String(count)} ${count === 1 ? 'tool' : 'tools'}`;
 
-const hostOf = (connector: OrgConnector, technical: boolean): string | null => (technical ? connectorHost(connector.url) : null);
-
 function SubtitleSkeleton({ status, host }: { status: string; host: string | null }): ReactNode {
   const sample = [status, toolCount(TOOLS_SAMPLE), host].filter((part) => part !== null).join(SEPARATOR);
   return <SkeletonText size="xs" sample={sample} numberOfLines={SUBTITLE_LINES} />;
 }
 
 function Subtitle({ connector }: { connector: OrgConnector }): ReactNode {
-  const technical = useTechnicalDetails();
   const tools = useOrgConnectorToolsQuery(connector);
   const status = orgConnectorStatus(connector);
-  const host = hostOf(connector, technical);
+  const host = connectorHost(connector.url);
   if (tools.isPending && tools.fetchStatus !== 'idle') return <SubtitleSkeleton status={status.text} host={host} />;
   const tone = status.bad ? 'danger' : connector.auth === 'oauth' ? 'success' : 'secondary';
   const rest = [tools.data === undefined ? null : toolCount(tools.data.length), host].filter((part) => part !== null);
@@ -113,20 +109,18 @@ export function ConnectorHeader({ connector, tab, action, admin }: { connector: 
 }
 
 function KnownHeaderSkeleton({ connector, ...frame }: FrameProps & { connector: OrgConnector }): ReactNode {
-  const technical = useTechnicalDetails();
   const crumbs = useSectionCrumbs('connectors', connector.name);
   return (
     <HeaderFrame {...frame} crumbs={crumbs} title={<EditableTitle value={connector.name} label={`Rename ${connector.name}`} />} leading={<Favicon connector={connector} />}
-      subtitle={<SubtitleSkeleton status={orgConnectorStatus(connector).text} host={hostOf(connector, technical)} />} />
+      subtitle={<SubtitleSkeleton status={orgConnectorStatus(connector).text} host={connectorHost(connector.url)} />} />
   );
 }
 
 export function ConnectorHeaderSkeleton({ connector, ...frame }: FrameProps & { connector?: OrgConnector | undefined }): ReactNode {
-  const technical = useTechnicalDetails();
   const crumbs = useSectionCrumbs('connectors', NAME_STAND_IN)?.map((crumb) => (crumb.href === undefined ? { ...crumb, pending: NAME_CRUMB_PENDING } : crumb));
   if (connector !== undefined) return <KnownHeaderSkeleton {...frame} connector={connector} />;
   return (
     <HeaderFrame {...frame} crumbs={crumbs} title={<EditableTitleSkeleton width={NAME_PENDING} />} leading={<ConnectorFaviconSkeleton size={AVATAR_SIZE.header} />}
-      subtitle={<SubtitleSkeleton status={STATUS_STAND_IN} host={technical ? HOST_STAND_IN : null} />} />
+      subtitle={<SubtitleSkeleton status={STATUS_STAND_IN} host={HOST_STAND_IN} />} />
   );
 }

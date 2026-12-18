@@ -9,8 +9,6 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { Dropdown } from '../Dropdown.js';
 import { DIMENSIONS, LABELS, filterCount, filterOptions, type Dimension, type RunFilters } from './filters.js';
 import { short, stamp, type RunEntry } from './model.js';
-import { entryTime } from './words.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 import { optionTabs } from '../../lib/option-tabs.js';
 
 const styles = StyleSheet.create({ search: { flex: 1, minWidth: 160 } });
@@ -35,13 +33,12 @@ function FilterMenu({ dimension, entries, filters, onChange }: Pick<Props, 'entr
   }))} />;
 }
 
-function activeLine(minute: number | null, count: number, technical: boolean): string {
-  const at = minute === null ? '' : `${technical ? stamp(minute) : entryTime(minute, false)} · `;
+function activeLine(minute: number | null, count: number): string {
+  const at = minute === null ? '' : `${stamp(minute)} · `;
   return `${at}${String(count)} active ${count === 1 ? 'filter' : 'filters'}`;
 }
 
 export function RunFiltersBar({ entries, filters, onChange, more, onMore, minute, onReset, narrow }: Props): ReactNode {
-  const technical = useTechnicalDetails();
   const count = filterCount(filters) + (minute === null ? 0 : 1);
   const menu = (dimension: Dimension): ReactNode => <FilterMenu key={dimension} dimension={dimension} entries={entries} filters={filters} onChange={onChange} />;
   return <Column gap={12} testID="run-filters">
@@ -63,7 +60,7 @@ export function RunFiltersBar({ entries, filters, onChange, more, onMore, minute
       <Text size="md" color="secondary">Filters combine. Messages are not linked to workers.</Text>
     </Column>}
     {count > 0 && <Row gap={12} align="center" wrap>
-      <Text size="md" color="secondary">{activeLine(minute, count, technical)}</Text>
+      <Text size="md" color="secondary">{activeLine(minute, count)}</Text>
       <Button color="secondary" label="Clear filters" onPress={onReset} />
     </Row>}
   </Column>;

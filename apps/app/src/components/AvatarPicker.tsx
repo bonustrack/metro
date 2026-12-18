@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { setServerAvatar, type Server } from '@metro-labs/client/api/servers';
 import { queryError, refreshServers } from '../lib/queries.js';
 import { pickAvatar } from '../lib/pick-avatar.js';
+import { useAction } from '../lib/use-action.js';
 
 export interface AvatarPicker {
   pick: () => void;
@@ -12,19 +12,9 @@ export interface AvatarPicker {
 }
 
 export function useImagePicker(store: (avatar: string | null) => Promise<unknown>): AvatarPicker {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, setError, run } = useAction();
   const save = (avatar: Promise<string | null>): void => {
-    setBusy(true);
-    setError(null);
-    avatar
-      .then((next) => store(next))
-      .catch((err: unknown) => {
-        setError(queryError(err, 'Could not save the avatar.'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    run(() => avatar.then((next) => store(next)), 'Could not save the avatar.');
   };
   return {
     pick: () => {

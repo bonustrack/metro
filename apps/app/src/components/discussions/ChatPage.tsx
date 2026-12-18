@@ -22,12 +22,11 @@ import { ChatBoxContext } from './ServerApproval.js';
 import { ChatFileContext } from './ChatFiles.js';
 import { AgentClosedContext } from './AgentClosed.js';
 import { ChatFeed } from './ChatFeed.js';
-import { ChatOpening } from './ChatOpening.js';
+import { BareTop, ChatOpening } from './ChatOpening.js';
 import { ChatScroll } from './ChatScroll.js';
 import { MarkUnread } from './ChatMenu.js';
-import { BELOW_BAR, ChatsBack, FILL, GUTTER, TopBar, faceOf, useFill, useSideOpen } from './ChatTop.js';
+import { BELOW_BAR, TopBar, faceOf, useFill, useSideOpen } from './ChatTop.js';
 import { FeedColumn } from './FeedColumn.js';
-import { useBar } from '../shell/TopBar.js';
 import { Composer } from './Composer.js';
 import { QuestionDock } from './QuestionCard.js';
 import { ChatControls } from './ComposerControls.js';
@@ -51,9 +50,9 @@ import { queryError, useOrganizationQuery, useServersQuery } from '../../lib/que
 import { useDocumentTitle } from '../../lib/title.js';
 import { WEB } from '../../lib/style.js';
 import { useIsNarrow, useIsTouch } from '../../lib/media.js';
-import { CHAT_BAR_PAD, CHAT_TOP_BAR, PHONE_PAD } from '../ui/sizes.js';
+import { PHONE_PAD } from '../ui/sizes.js';
 
-const shownLength = (parts: readonly ChatPart[]): number => parts.reduce((n, part) => n + (part.type === 'text' ? part.text.length : 100), 0);
+export const shownLength = (parts: readonly ChatPart[]): number => parts.reduce((n, part) => n + (part.type === 'text' ? part.text.length : 100), 0);
 
 const READ_ONLY: ChatGate = { kind: 'closed', why: 'You can read this chat. Only people with write access send messages.' };
 
@@ -251,14 +250,9 @@ function Conversation({ page, server, worker: asked }: ConversationProps): React
 }
 
 function Unopened({ children }: { children: ReactNode }): ReactNode {
-  const bar = useBar();
   return (
-    <Column weight={1} style={bar === null ? FILL : BELOW_BAR}>
-      {bar === null ? (
-        <Row align="center" padding={{ x: GUTTER, y: CHAT_BAR_PAD }} minHeight={CHAT_TOP_BAR}>
-          <ChatsBack />
-        </Row>
-      ) : null}
+    <Column weight={1} style={useFill()}>
+      <BareTop />
       {children}
     </Column>
   );

@@ -18,7 +18,6 @@ import { saveClaudeSettings, type ClaudeSettingsFile } from '@metro-labs/client/
 import { queryError, refresh, useClaudeSettingsQuery } from '../lib/queries.js';
 import { whenLabel } from '@metro-labs/client/api/when';
 import { useDocumentTitle } from '../lib/title.js';
-import { useTechnicalDetails } from '../lib/technical.js';
 
 const WHAT = 'Claude Code’s own settings files, for advanced changes. They apply at the next start.';
 const NO_FILE = 'Claude Code has left no settings file on this machine.';
@@ -111,15 +110,12 @@ function ActionsFrame({ children }: { children: ReactNode }): ReactNode {
 }
 
 function FileNote({ file }: { file: ClaudeSettingsFile }): ReactNode {
-  const technical = useTechnicalDetails();
   return (
     <NoteLines>
       <FieldLabel>{scopeLabel(file)}</FieldLabel>
-      {technical ? (
-        <Text size="md" color="secondary">
-          {file.path}
-        </Text>
-      ) : null}
+      <Text size="md" color="secondary">
+        {file.path}
+      </Text>
       <Text size="md" color="secondary">
         {file.modifiedAt === null ? 'No file yet. Saving writes one.' : `Last changed ${whenLabel(file.modifiedAt)}.`}
       </Text>

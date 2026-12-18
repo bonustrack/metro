@@ -23,8 +23,6 @@ import { go } from '../../lib/nav.js';
 import { queryError, refresh, useClaudeSetupQuery, useSchedulesQuery } from '../../lib/queries.js';
 import { useRoutinesQuery } from '../../lib/routine-queries.js';
 import { routineTitle, scheduleWords } from '../../lib/routine-words.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
-import { timeOf } from '../../lib/when-words.js';
 
 export const MEMORY_JOB = 'memory-routine';
 const MEMORY_SCHEDULE = '0 0,12 * * *';
@@ -42,15 +40,14 @@ function lastRun(job: ScheduledJob): { value?: string; failed: boolean } {
 }
 
 export function RoutineRow({ job, project, agentUser }: { job: ScheduledJob; project: string; agentUser: string }): ReactNode {
-  const technical = useTechnicalDetails();
   const last = lastRun(job);
   const other = job.runsAs !== agentUser ? ` · runs as ${job.runsAs}` : '';
-  const next = job.next === null ? null : `next ${timeOf(job.next, technical)}`;
+  const next = job.next === null ? null : `next ${new Date(job.next).toLocaleString()}`;
   return (
     <Item
       title={routineTitle(job.name)}
       subtitle={`${scheduleWords(job.schedule)}${other}`}
-      detail={technical ? technicalLine([job.schedule, next, job.command]) : undefined}
+      detail={technicalLine([job.schedule, next, job.command])}
       value={last.value}
       valueTone={last.failed ? 'danger' : undefined}
       href={routeHash({ kind: 'scheduled-job', project, id: job.id })}

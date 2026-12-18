@@ -15,7 +15,6 @@ import { userName, userState, type UserState } from '../../lib/admin-people.js';
 import { useAdminUsers } from '../../lib/admin-queries.js';
 import { agoWords, timeOf } from '../../lib/admin-table.js';
 import { queryError } from '../../lib/queries.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { useNow } from '../../lib/use-now.js';
 
@@ -50,14 +49,13 @@ function Approve({ user, actions }: { user: UserRow; actions: UserActions }): Re
 }
 
 function UserGroups({ user, actions, now }: { user: UserRow; actions: UserActions; now: number }): ReactNode {
-  const technical = useTechnicalDetails();
   const name = userName(user);
   return (
     <>
       <Group label="Status" error={actions.blocking === null ? actions.error : null}>
         <Item title={STATUS_TITLE[userState(user)]} subtitle={statusLine(user)} leading={<Dot color={USER_DOT[userState(user)]} />} />
       </Group>
-      <Group label="Sign-ins" note={technical ? `User id ${user.id}` : undefined}>
+      <Group label="Sign-ins" note={`User id ${user.id}`}>
         <Item title="Last sign-in" subtitle={exactDate(user.lastLoginAt)} value={agoWords(timeOf(user.lastLoginAt), now)} />
         <Item title="Signed up" subtitle={exactDate(user.createdAt)} value={agoWords(timeOf(user.createdAt), now)} />
       </Group>
@@ -86,7 +84,6 @@ function UserBody({ user }: { user: UserRow }): ReactNode {
 }
 
 export function UserPageSkeleton({ id }: { id: string }): ReactNode {
-  const technical = useTechnicalDetails();
   return (
     <Groups>
       <PageHeader title={<PageTitleSkeleton width={NAME_PENDING} />} subtitle={<SkeletonText size="xs" width={SUBTITLE_PENDING} />} crumbs={PENDING_CRUMBS}
@@ -96,7 +93,7 @@ export function UserPageSkeleton({ id }: { id: string }): ReactNode {
           <ItemSkeleton title={STATUS_PENDING.title} subtitle={STATUS_PENDING.subtitle} leading={<DotSkeleton />} />
         </Skeleton>
       </Group>
-      <Group label="Sign-ins" note={technical ? `User id ${id}` : undefined}>
+      <Group label="Sign-ins" note={`User id ${id}`}>
         <Item title="Last sign-in" subtitlePending trailing={<SkeletonText size="md" width={LAST_SIGN_IN_PENDING} />} />
         <Item title="Signed up" subtitlePending trailing={<SkeletonText size="md" width={SIGNED_UP_PENDING} />} />
       </Group>

@@ -10,13 +10,11 @@ import { MarkdownBlock } from './MarkdownBlock.js';
 import { StationIcon } from './StationIcon.js';
 import { parseChannelMessage } from './channel-message.js';
 import type { Block, TranscriptEntry } from '@metro-labs/client/api/claude';
-import { whenLabel } from '@metro-labs/client/api/when';
 import { Disclosure, DisclosureSkeleton } from './ui/Disclosure.js';
 import { Skeleton, SkeletonText, type SkeletonWidth } from './ui/Skeleton.js';
 import { MESSAGE_LINE } from './ui/sizes.js';
 import { allSides } from './ui/edges.js';
 import { NO_SHRINK } from '../lib/style.js';
-import { useTechnicalDetails } from '../lib/technical.js';
 
 const BUBBLE_WIDTH = '85%';
 const SENDER_ICON = 16;
@@ -103,10 +101,9 @@ function EntryFrame({ user, fill = false, head, children }: { user: boolean; fil
 }
 
 export function Entry({ entry }: { entry: TranscriptEntry }): ReactNode {
-  const technical = useTechnicalDetails();
   const user = entry.role === 'user';
   const sender = senderOf(entry);
-  const when = entry.at === null ? '' : ` · ${technical ? new Date(entry.at).toLocaleString() : whenLabel(entry.at)}`;
+  const when = entry.at === null ? '' : ` · ${new Date(entry.at).toLocaleString()}`;
   const head = (
     <>
       {sender.station === null ? null : <StationIcon station={sender.station} size={SENDER_ICON} />}

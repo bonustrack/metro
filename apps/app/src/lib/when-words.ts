@@ -16,4 +16,4 @@ export function untilLabel(iso: string, now = Date.now()): string {
   return new Date(at).toLocaleDateString();
 }
 
-export const timeOf = (iso: string, technical: boolean, now = Date.now()): string => (technical ? new Date(iso).toLocaleString() : Date.parse(iso) > now ? untilLabel(iso, now) : whenLabel(iso, now));
+export const timeOf = (iso: string, now = Date.now()): string => (Date.parse(iso) > now ? untilLabel(iso, now) : whenLabel(iso, now));

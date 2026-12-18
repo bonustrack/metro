@@ -303,7 +303,6 @@ mock.module('./src/lib/log.js', () => ({ logError: () => () => undefined }));
 mock.module('./src/lib/media.js', () => ({ useIsNarrow: () => narrow }));
 mock.module('./src/lib/nav.js', () => ({ go: () => undefined }));
 mock.module('./src/lib/org-connector-queries.js', () => ({ refreshOrgConnectors: () => Promise.resolve() }));
-mock.module('./src/lib/technical.js', () => ({ useTechnicalDetails: () => true }));
 const { ButtonSkeleton, ConnectorSettings, ConnectorSettingsSkeleton } = await import('./src/components/connectors/ConnectorSettings.tsx');
 const draw = (type, props) => {
   frames = []; columns = []; texts = []; groups = []; items = []; rows = []; blocks = []; bars = []; facts = []; copies = []; buttons = [];

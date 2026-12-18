@@ -185,7 +185,7 @@ export function lastRunWords(row: OrgRoutine, now: number): CellWords {
 }
 
 export function nextRunWords(row: OrgRoutine, now: number): CellWords {
-  return row.next === null ? { text: NO_TIME, tone: 'secondary' } : { text: timeOf(row.next, false, now) };
+  return row.next === null ? { text: NO_TIME, tone: 'secondary' } : { text: timeOf(row.next, now) };
 }
 
 export function cardLine(row: OrgRoutine, now: number): string {

@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react';
 import { readItem, writeItem } from '@metro-labs/client/platform';
+import { createStore } from './store.js';
 
 export interface PaneWidth {
   get: () => number;
@@ -16,30 +16,20 @@ interface PaneWidthOptions {
 }
 
 export function createPaneWidth({ key, initial, min, max }: PaneWidthOptions): PaneWidth {
-  const listeners = new Set<() => void>();
   const clamp = (value: number): number => Math.min(max, Math.max(min, Math.round(value)));
-  let width: number | null = null;
-  const get = (): number => {
-    if (width === null) {
+  const width = createStore(
+    () => {
       const kept = Number(readItem(key));
-      width = Number.isFinite(kept) && kept > 0 ? clamp(kept) : initial;
-    }
-    return width;
-  };
+      return Number.isFinite(kept) && kept > 0 ? clamp(kept) : initial;
+    },
+    (value) => {
+      writeItem(key, String(value));
+    },
+  );
   const set = (next: number): void => {
-    const value = clamp(next);
-    if (value === get()) return;
-    width = value;
-    writeItem(key, String(value));
-    for (const listener of listeners) listener();
+    width.set(clamp(next));
   };
-  const subscribe = (listener: () => void): (() => void) => {
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  };
-  return { get, set, reset: () => { set(initial); }, use: () => useSyncExternalStore(subscribe, get, get) };
+  return { get: width.get, set, reset: () => { set(initial); }, use: width.use };
 }
 
 export const listPaneWidth = createPaneWidth({ key: 'metro.pane.list', initial: 320, min: 280, max: 600 });

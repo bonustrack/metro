@@ -32,7 +32,6 @@ import { afterModelChange, useOrgModelsQuery } from '../../lib/model-queries.js'
 import { accountKind, accountLine, signInTitle, usesConnection } from '../../lib/model-words.js';
 import { useConnectorScope } from '../../lib/org-connector-queries.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { go } from '../../lib/nav.js';
 import { openExternal } from '../../lib/open.js';
@@ -191,7 +190,6 @@ function Unloaded({ id, error, refetch }: { id: string; error: Error | null; ref
 }
 
 function Body({ id }: { id: string }): ReactNode {
-  const technical = useTechnicalDetails();
   const { data, error, refetch } = useOrgModelsQuery();
   const connection = data?.connections.find((c) => c.id === id);
   useDocumentTitle(connection?.label ?? 'Account');
@@ -204,7 +202,7 @@ function Body({ id }: { id: string }): ReactNode {
       <GatewayUsage agent={null} connection={connection.id} />
       {data.admin ? <Manage connection={connection} /> : <MemberLine />}
       <UsedIn list={data} connection={connection} />
-      {technical ? <Facts connection={connection} /> : null}
+      <Facts connection={connection} />
     </Groups>
   );
 }

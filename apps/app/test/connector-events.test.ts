@@ -91,11 +91,9 @@ describe('an event row in words', () => {
     expect(stateWords(on('gone'), 'Tracker')).toEqual({ text: 'Tracker does not offer this any more. Turn it off.', tone: 'danger' });
   });
 
-  test('the subtitle is the description, with the raw name only with technical details', () => {
-    expect(eventSubtitle(on(null), false)).toBe('A new item was added.');
-    expect(eventSubtitle(on(null), true)).toBe('A new item was added. · item.created');
-    expect(eventSubtitle({ ...on(null), description: '' }, false)).toBeUndefined();
-    expect(eventSubtitle({ ...on(null), description: '' }, true)).toBe('item.created');
+  test('the subtitle is the description, then the raw name', () => {
+    expect(eventSubtitle(on(null))).toBe('A new item was added. · item.created');
+    expect(eventSubtitle({ ...on(null), description: '' })).toBe('item.created');
   });
 
   test('an agent without a server reads why in one sentence', () => {

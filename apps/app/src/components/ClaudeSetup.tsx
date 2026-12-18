@@ -1,17 +1,17 @@
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckBox } from '@stage-labs/kit/react-native/check-box';
 import { setClaudePermissionMode, setClaudePrivacy, type ClaudeSetup as Setup } from '@metro-labs/client/api/claude-box';
 import { routeHash } from '@metro-labs/client/route';
 import { queryError, refresh, useClaudeSetupQuery } from '../lib/queries.js';
 import { modeName, retentionWords } from '../lib/settings-values.js';
-import { useTechnicalDetails } from '../lib/technical.js';
 import { useChatApprovals } from '../lib/chat-approvals.js';
 import { SystemPromptEditor } from './SystemPrompt.js';
 import { Choice } from './Choice.js';
 import { Group } from './ui/Group.js';
 import { Item } from './ui/Item.js';
 import { Block, Control, NoteRow } from './settings/rows.js';
+import { useAction } from '../lib/use-action.js';
 
 const PRIVACY = 'No usage reports leave the server. Messages still reach the model.';
 const modeNote = (chat: boolean): string =>
@@ -26,21 +26,11 @@ interface Flip {
 
 function useFlip(failure: string): Flip {
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const action = useAction();
   const run = (job: () => Promise<unknown>): void => {
-    setBusy(true);
-    setError(null);
-    job()
-      .then(() => refresh(client, 'claude-setup'))
-      .catch((err: unknown) => {
-        setError(queryError(err, failure));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    action.run(() => job().then(() => refresh(client, 'claude-setup')), failure);
   };
-  return { busy, error, run };
+  return { busy: action.busy, error: action.error, run };
 }
 
 function missingOf(setup: Setup): string[] {
@@ -56,11 +46,10 @@ function Toggle({ title, note, on, flip, onChange }: { title: string; note: stri
 }
 
 function Approvals({ setup }: { setup: Setup }): ReactNode {
-  const technical = useTechnicalDetails();
   const note = modeNote(useChatApprovals());
   const mode = useFlip('Could not change how approvals work.');
   return (
-    <Control title="Approvals" note={technical ? `${note} Now: ${modeName(setup.permissionMode)}.` : note} error={mode.error}>
+    <Control title="Approvals" note={`${note} Now: ${modeName(setup.permissionMode)}.`} error={mode.error}>
       <Choice
         label="Approvals"
         value={setup.permissionMode === 'auto' ? 'auto' : 'bypass'}

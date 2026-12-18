@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
-import type { TurnChoice, TurnView } from '@metro-labs/client/api/chat-turns';
+import type { TurnChoice } from '@metro-labs/client/api/chat-turns';
 import { toConnection, type ConnectionRow } from '@metro-labs/client/api/model';
 import type { ModelOption } from '@metro-labs/client/api/model-options';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
@@ -9,8 +9,9 @@ import { keepEffort } from '../src/lib/chat-effort.ts';
 import { pickedModelView } from '../src/lib/chat-model.ts';
 import { accountName, choiceStep, cursorAt, modelMenu, rowChoice, type Account, type KeyState, type MenuInput, type MenuRow } from '../src/lib/chat-model-menu.ts';
 import { rememberSend } from '../src/lib/chat-sends.ts';
-import { TurnWatch, type TurnApi } from '../src/lib/chat-turn.ts';
+import { TurnWatch } from '../src/lib/chat-turn.ts';
 import type { ListRead } from '../src/lib/model-lists.ts';
+import { turnApi } from './chat-fixtures.ts';
 
 mock.module('react-native', () => ({ Platform: { OS: 'web' } }));
 const { TOGGLE, menuKey } = await import('../src/lib/menu-keys.ts');
@@ -75,15 +76,7 @@ describe('the model picked for a chat', () => {
     keepEffort('chatAAAAAAA', 'high');
     expect(chatChoiceOf('chatAAAAAAA')).toEqual({ effort: 'high', model: PICK });
     const sent: TurnChoice[] = [];
-    const done = (): TurnView => ({ seq: 1, delivery: 'saved', events: [], parts: null, done: true, state: 'done', error: null, answers: null, queued: null });
-    const api: TurnApi = {
-      send: (_host, _ticket, _text, choice) => { sent.push(choice ?? {}); return Promise.resolve({ turn: 't', queued: false }); },
-      poll: () => Promise.resolve(done()),
-      stop: () => Promise.resolve(),
-      renew: () => Promise.resolve('view'),
-      upload: () => Promise.resolve(),
-      resend: () => Promise.resolve('fresh'),
-    };
+    const api = turnApi({ send: (_host, _ticket, _text, choice) => { sent.push(choice ?? {}); return Promise.resolve({ turn: 't', queued: false }); } });
     rememberSend('msgModel001', 'send-ticket', 'hi');
     await new TurnWatch({ api, host: 'box.ts.net', chat: 'chatAAAAAAA', message: 'msgModel001', sentAt: Date.now(), ticket: () => 'view', choice: () => chatChoiceOf('chatAAAAAAA'), onChange: () => undefined, onDone: () => undefined, onStopFailed: () => undefined, signal: new AbortController().signal }).run();
     expect(sent).toEqual([{ effort: 'high', model: PICK }]);

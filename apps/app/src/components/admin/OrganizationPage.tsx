@@ -23,7 +23,6 @@ import { agoWords, sortRows } from '../../lib/admin-table.js';
 import { shortVersion } from '../../lib/agent-line.js';
 import { goHash } from '../../lib/nav.js';
 import { queryError } from '../../lib/queries.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { useNow } from '../../lib/use-now.js';
 
@@ -75,13 +74,12 @@ function PeopleGroup({ row }: { row: AdminOrganization }): ReactNode {
 
 function OrganizationBody({ row, agents }: { row: AdminOrganization; agents: AdminAgent[] }): ReactNode {
   const now = useNow(60_000);
-  const technical = useTechnicalDetails();
   const created = row.createdAt === null ? '' : ` · created ${agoWords(row.createdAt, now).toLowerCase()}`;
   return (
     <Groups>
       <PageHeader title={row.name} subtitle={`${addressOf(row)}${created}`} crumbs={detailCrumbs(ORGANIZATIONS_CRUMB, row.name)} leading={<OrganizationMark name={row.name} avatar={row.avatar} size={AVATAR_SIZE.header} />}
         action={row.member ? <Button color="secondary" label={`Switch to ${row.name}`} onPress={() => { goHash(homeOf(row)); }} /> : undefined} />
-      <Group label="Overview" note={technical ? `Organization id ${row.id}` : undefined}>
+      <Group label="Overview" note={`Organization id ${row.id}`}>
         <Item title="Agents" value={row.checking ? undefined : agentsLine(row)} trailing={row.checking ? <SkeletonText size="md" width={AGENTS_PENDING} /> : undefined} />
         <Item title="You" value={roleWord(row)} />
       </Group>
@@ -93,12 +91,11 @@ function OrganizationBody({ row, agents }: { row: AdminOrganization; agents: Adm
 }
 
 export function OrganizationPageSkeleton({ id }: { id: string }): ReactNode {
-  const technical = useTechnicalDetails();
   return (
     <Groups>
       <PageHeader title={<PageTitleSkeleton width={NAME_PENDING} />} subtitle={<SkeletonText size="xs" width={SUBTITLE_PENDING} />} crumbs={PENDING_CRUMBS}
         leading={<SkeletonBlock width={AVATAR_SIZE.header} height={AVATAR_SIZE.header} radius={markRadius(AVATAR_SIZE.header)} />} />
-      <Group label="Overview" note={technical ? `Organization id ${id}` : undefined}>
+      <Group label="Overview" note={`Organization id ${id}`}>
         <Item title="Agents" trailing={<SkeletonText size="md" width={AGENTS_PENDING} />} />
         <Item title="You" trailing={<SkeletonText size="md" width={ROLE_PENDING} />} />
       </Group>

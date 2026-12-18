@@ -14,9 +14,7 @@ import { StatusDot } from '../home/SectionParts.js';
 import { Group } from '../ui/Group.js';
 import { WORKER_FILTERS, WORKER_STATE, workerSelection, type WorkerFilter } from './worker-state.js';
 import { freshness, sessionView, type Activity, type Freshness } from './session.js';
-import { FRESHNESS_WORD, TASK_WORD } from './words.js';
 import type { NowDot } from '../../lib/right-now.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 import { useChatApprovals } from '../../lib/chat-approvals.js';
 
 const STATE_ICON = 20;
@@ -66,17 +64,15 @@ function countsNote({ activity, state, observed }: NotesInput): string | null {
   return `${state === 'Fresh' ? '' : 'At last report: '}${String(activity.pending)} queued · ${String(activity.workers)} workers · ${String(activity.approvals)} approvals`;
 }
 
-function notesOf(input: NotesInput, technical: boolean, chat: boolean): (string | null)[] {
+function notesOf(input: NotesInput, chat: boolean): (string | null)[] {
   const answer = (input.activity?.approvals ?? 0) > 0 ? (chat ? 'Answer on Home or in the chat.' : 'Answer on Home.') : null;
-  if (!technical) return [answer];
   return [countsNote(input), input.view === null || input.disconnected ? null : input.view.note, answer];
 }
 
 function MainNotes(input: NotesInput): ReactNode {
-  const technical = useTechnicalDetails();
   const chat = useChatApprovals();
   const { view } = input;
-  const notes = notesOf(input, technical, chat);
+  const notes = notesOf(input, chat);
   return (
     <>
       {notes.map((note) => (note === null ? null : <Text key={note} size="xs" color="secondary">{note}</Text>))}
@@ -89,25 +85,18 @@ function MainNotes(input: NotesInput): ReactNode {
   );
 }
 
-const MAIN_WORD: Record<Activity['mainPhase'], string> = {
-  starting: 'Starting', idle: 'Waiting for messages', working: 'Working', approval: 'Waiting for you', compacting: 'Making room in its memory', stopped: 'Stopped', error: 'Ran into a problem',
-};
-
-const mainWord = (activity: Activity | null | undefined): string => (activity === null || activity === undefined ? 'Running' : MAIN_WORD[activity.mainPhase]);
-
 function MainThread({ status, disconnected, view, state, observed, onSession }: Pick<Props, 'status' | 'disconnected' | 'onSession'> & { view: SessionView; state: Freshness; observed: boolean }): ReactNode {
-  const technical = useTechnicalDetails();
   const activity = status?.activity;
   const action = (
     <Row gap={10} align="center">
-      <Badge label={technical ? state : FRESHNESS_WORD[state]} color={state === 'Stale' || state === 'Disconnected' ? 'warning' : undefined} />
+      <Badge label={state} color={state === 'Stale' || state === 'Disconnected' ? 'warning' : undefined} />
       <Text size="xs" onPress={onSession} accessibilityRole="button">Details</Text>
     </Row>
   );
   return (
     <Column gap={10}>
       <Group wide label={sectionTitle(state)} action={action}>
-        <Item title={view === null ? unavailableNote(status, disconnected) : technical ? view.main : mainWord(activity)} subtitle={technical ? view?.tools : undefined} leading={<StatusDot tone={mainDot(activity, state)} />} />
+        <Item title={view === null ? unavailableNote(status, disconnected) : view.main} subtitle={view?.tools} leading={<StatusDot tone={mainDot(activity, state)} />} />
       </Group>
       <MainNotes activity={activity} view={view} state={state} observed={observed} disconnected={disconnected} />
     </Column>
@@ -150,7 +139,6 @@ function WorkerControls({ filter, expanded, count, onFilter, onExpand }: WorkerC
 }
 
 function CurrentWorkers({ workers, observed, onHelper }: Pick<Props, 'onHelper'> & { workers: Worker[]; observed: boolean }): ReactNode {
-  const technical = useTechnicalDetails();
   const [expanded, setExpanded] = useState(false);
   const [filter, setFilter] = useState<WorkerFilter>('all');
   const { matching, shown } = workerSelection(workers, filter, expanded);
@@ -160,7 +148,7 @@ function CurrentWorkers({ workers, observed, onHelper }: Pick<Props, 'onHelper'>
       <Group wide label={observed ? 'Workers' : 'Last reported workers'} action={<WorkerControls filter={filter} expanded={expanded} count={matching.length}
         onFilter={(value) => { setFilter(value); setExpanded(true); }} onExpand={() => { setExpanded(!expanded); }} />}>
         {shown.map((row) => (
-          <Item key={row.id} title={row.title} subtitle={technical ? `${row.stateLabel} · ${row.tools}` : TASK_WORD[row.status]} subtitleTone={row.danger ? 'danger' : 'secondary'} detail={technical ? row.progress : undefined}
+          <Item key={row.id} title={row.title} subtitle={`${row.stateLabel} · ${row.tools}`} subtitleTone={row.danger ? 'danger' : 'secondary'} detail={row.progress}
             leading={<StateMark row={row} />} onPress={() => { onHelper(row.id); }} label={`Details for worker ${row.id}`} />
         ))}
       </Group>

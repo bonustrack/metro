@@ -10,8 +10,8 @@ import { FieldLabel } from './FieldLabel.js';
 import { TextLink } from './TextLink.js';
 import { Actions } from './ui/Actions.js';
 import { GROW } from '../lib/style.js';
-import { queryError } from '../lib/queries.js';
 import { afterModelChange } from '../lib/model-queries.js';
+import { useAction } from '../lib/use-action.js';
 
 const PLAN_NOTE = 'Needs a Claude Pro or Max plan. The token lasts about a year, and every agent of the organization can use it.';
 const AGAIN_NOTE = 'Paste a new token to replace the one this account holds. The routes stay.';
@@ -22,17 +22,12 @@ const INPUT = { autoCapitalize: 'none', autoComplete: 'off', autoCorrect: false,
 
 function useSaveToken(connection: ConnectionRow | null, onDone: () => void): { busy: boolean; error: string | null; save: (token: string) => void } {
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const save = (token: string): void => {
-    setBusy(true);
-    setError(null);
-    const job = connection === null ? addOrgModel({ provider: 'anthropic', label: '', claudeToken: token }) : updateOrgModel(connection.id, { claudeToken: token });
-    job
-      .then(() => afterModelChange(client))
-      .then(onDone)
-      .catch((err: unknown) => { setError(queryError(err, 'Could not save the Claude subscription.')); })
-      .finally(() => { setBusy(false); });
+    run(() => {
+      const job = connection === null ? addOrgModel({ provider: 'anthropic', label: '', claudeToken: token }) : updateOrgModel(connection.id, { claudeToken: token });
+      return job.then(() => afterModelChange(client)).then(onDone);
+    }, 'Could not save the Claude subscription.');
   };
   return { busy, error, save };
 }

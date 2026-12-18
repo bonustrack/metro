@@ -105,7 +105,7 @@ function Controls({ page, acting }: { page: RoutinePage; acting: Acting }): Reac
 function nextWords(page: RoutinePage, now: number): string {
   const { routine } = page;
   if (!routine.enabled) return 'Paused';
-  return routine.nextAt === null ? 'Not planned' : timeOf(new Date(routine.nextAt).toISOString(), false, now);
+  return routine.nextAt === null ? 'Not planned' : timeOf(new Date(routine.nextAt).toISOString(), now);
 }
 
 function Details({ page, error }: { page: RoutinePage; error: string | null }): ReactNode {

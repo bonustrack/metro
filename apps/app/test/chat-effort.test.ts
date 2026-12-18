@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import type { ChatEffort } from '@metro-labs/core/chat';
 import { toModelSettings } from '@metro-labs/client/api/model';
-import type { TurnView } from '@metro-labs/client/api/chat-turns';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { configurePlatform, memoryKeyValue, writeItem } from '@metro-labs/client/platform';
 import { effortAllowed, effortFor, effortLabel, effortOf, effortRows, effortShort, effortStep, effortValue, keepEffort, mainEffortOf, type EffortChoice } from '../src/lib/chat-effort.ts';
 import { chatModelView } from '../src/lib/chat-model.ts';
 import { rememberSend } from '../src/lib/chat-sends.ts';
-import { TurnWatch, type TurnApi } from '../src/lib/chat-turn.ts';
+import { TurnWatch } from '../src/lib/chat-turn.ts';
 import { subagentRow } from '../src/lib/chat-words.ts';
+import { turnApi } from './chat-fixtures.ts';
 
 const status = (extra: Partial<ServerStatus>): ServerStatus => ({ state: 'live', version: '0.1.0-beta.344', owner: null, ...extra });
 
@@ -95,18 +95,9 @@ describe('the effort levels', () => {
   });
 });
 
-const done = (): TurnView => ({ seq: 1, delivery: 'saved', events: [], parts: null, done: true, state: 'done', error: null, answers: null, queued: null });
-
 async function startWith(message: string, effort: EffortChoice): Promise<(ChatEffort | undefined)[]> {
   const sent: (ChatEffort | undefined)[] = [];
-  const api: TurnApi = {
-    send: (_host, _ticket, _text, chosen) => { sent.push(chosen?.effort); return Promise.resolve({ turn: 't', queued: false }); },
-    poll: () => Promise.resolve(done()),
-    stop: () => Promise.resolve(),
-    renew: () => Promise.resolve('view'),
-    upload: () => Promise.resolve(),
-    resend: () => Promise.resolve('fresh'),
-  };
+  const api = turnApi({ send: (_host, _ticket, _text, chosen) => { sent.push(chosen?.effort); return Promise.resolve({ turn: 't', queued: false }); } });
   rememberSend(message, 'send-ticket', 'hi');
   await new TurnWatch({ api, host: 'box.ts.net', chat: 'chatAAAAAAA', message, sentAt: Date.now(), ticket: () => 'view', choice: () => (effort === null ? {} : { effort }), onChange: () => undefined, onDone: () => undefined, onStopFailed: () => undefined, signal: new AbortController().signal }).run();
   return sent;

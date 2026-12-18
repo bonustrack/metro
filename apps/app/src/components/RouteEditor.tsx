@@ -10,8 +10,8 @@ import { Readable } from './ui/Layout.js';
 import type { ConnectionRow } from '@metro-labs/client/api/model';
 import type { ModelRoute, RouteStep } from '@metro-labs/client/api/model-route';
 import { changesOf, draftOf, problemOf, routeAfter, slotTitle, withConnection, type RouteChange, type Slot } from '@metro-labs/client/api/route-edit';
-import { queryError } from '../lib/queries.js';
 import { useConnectionModelsQuery } from '../lib/model-queries.js';
+import { useAction } from '../lib/use-action.js';
 
 type Open = 'connection' | 'model';
 
@@ -59,19 +59,9 @@ function useNames(scope: RouteScope, slot: Slot, draft: RouteStep): (connection:
 }
 
 function useSave(scope: RouteScope, slot: Slot, draft: RouteStep, onClose: () => void): { busy: boolean; error: string | null; save: () => void } {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const save = (): void => {
-    setBusy(true);
-    setError(null);
-    scope.save(routeAfter(scope.route, slot, draft))
-      .then(onClose)
-      .catch((err: unknown) => {
-        setError(queryError(err, 'Could not save.'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    run(() => scope.save(routeAfter(scope.route, slot, draft)).then(onClose), 'Could not save.');
   };
   return { busy, error, save };
 }

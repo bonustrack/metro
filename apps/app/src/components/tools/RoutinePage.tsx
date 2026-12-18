@@ -19,9 +19,7 @@ import { useAgentName } from '../../lib/agent-hooks.js';
 import { go } from '../../lib/nav.js';
 import { boxKey, queryError, refresh, useBoxQuery } from '../../lib/queries.js';
 import { routineTitle, scheduleWords } from '../../lib/routine-words.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 import { useDocumentTitle } from '../../lib/title.js';
-import { timeOf } from '../../lib/when-words.js';
 
 const KIND: Record<JobDetail['kind'], string> = { timer: 'A systemd timer', 'cron-agent': 'The agent’s crontab' };
 const RUNS = 'Runs';
@@ -53,14 +51,13 @@ function useRun(id: string): Running {
   return { busy, error, run };
 }
 
-function resultWord(job: JobDetail, technical: boolean): string {
+function resultWord(job: JobDetail): string {
   if (job.lastResult === null) return 'Not known';
   if (job.lastResult === 'success') return 'Worked';
-  return technical ? `Failed (${job.lastResult})` : 'Failed';
+  return `Failed (${job.lastResult})`;
 }
 
 function Runs({ job, error }: { job: JobDetail; error: string | null }): ReactNode {
-  const technical = useTechnicalDetails();
   const failed = job.lastResult !== null && job.lastResult !== 'success';
   if (job.kind !== 'timer')
     return (
@@ -70,21 +67,20 @@ function Runs({ job, error }: { job: JobDetail; error: string | null }): ReactNo
     );
   return (
     <Group label={RUNS} error={error}>
-      <Item title="Next run" value={job.next === null ? 'Not planned' : timeOf(job.next, technical)} />
-      <Item title="Last run" value={job.last === null ? 'Not known' : timeOf(job.last, technical)} />
-      <Item title="Last result" value={resultWord(job, technical)} valueTone={failed ? 'danger' : undefined} />
+      <Item title="Next run" value={job.next === null ? 'Not planned' : new Date(job.next).toLocaleString()} />
+      <Item title="Last run" value={job.last === null ? 'Not known' : new Date(job.last).toLocaleString()} />
+      <Item title="Last result" value={resultWord(job)} valueTone={failed ? 'danger' : undefined} />
     </Group>
   );
 }
 
 function Details({ job }: { job: JobDetail }): ReactNode {
-  const technical = useTechnicalDetails();
   return (
     <Group label={DETAILS.label}>
-      <Item title={DETAILS.schedule} subtitle={technical ? job.schedule : undefined} value={scheduleWords(job.schedule)} />
+      <Item title={DETAILS.schedule} subtitle={job.schedule} value={scheduleWords(job.schedule)} />
       <Item title={DETAILS.runsAs} value={job.runsAs} />
-      {technical ? <Item title={DETAILS.where} value={KIND[job.kind]} /> : null}
-      {technical ? <Item title={DETAILS.command} subtitle={job.command} /> : null}
+      <Item title={DETAILS.where} value={KIND[job.kind]} />
+      <Item title={DETAILS.command} subtitle={job.command} />
     </Group>
   );
 }
@@ -98,14 +94,13 @@ function Block({ label, note, text, empty }: { label: string; note: string | nul
 }
 
 function Routine({ job, error }: { job: JobDetail; error: string | null }): ReactNode {
-  const technical = useTechnicalDetails();
   return (
     <>
       <Runs job={job} error={error} />
       <Details job={job} />
-      {job.script === null ? null : <Block label="What it does" note={technical ? job.script.path : null} text={job.script.text} empty="The script is empty." />}
-      <Block label="Recent output" note={technical ? job.logSource : null} text={job.logs} empty={job.logSource === null ? 'This routine writes no log Metro can find.' : 'Nothing written yet.'} />
-      {technical ? <Block label="Definition" note={null} text={job.definition} empty="Nothing to show." /> : null}
+      {job.script === null ? null : <Block label="What it does" note={job.script.path} text={job.script.text} empty="The script is empty." />}
+      <Block label="Recent output" note={job.logSource} text={job.logs} empty={job.logSource === null ? 'This routine writes no log Metro can find.' : 'Nothing written yet.'} />
+      <Block label="Definition" note={null} text={job.definition} empty="Nothing to show." />
     </>
   );
 }

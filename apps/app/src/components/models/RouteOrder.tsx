@@ -7,7 +7,6 @@ import { RouteEditor, type RouteScope } from '../RouteEditor.js';
 import type { RouteActions, RouteControl } from '../route-actions.js';
 import { NoteRow } from '../settings/rows.js';
 import { AddRow, ModelRow, ModelRowSkeleton, backupMenu } from './RouteRows.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 
 export interface RouteEdit {
   control: RouteControl;
@@ -41,24 +40,22 @@ const backupNote = (who: string): string => `${who} moves on when a model passes
 const actionsOf = (edit: RouteEdit | undefined): RouteActions | undefined => (edit === undefined || edit.control.busy ? undefined : edit.control.actions);
 
 function MainRow({ item, edit }: { item: ModelOrderItem | undefined; edit: RouteEdit | undefined }): ReactNode {
-  const technical = useTechnicalDetails();
   const actions = actionsOf(edit);
   const choose = (): void => {
     edit?.control.actions.edit({ kind: 'primary' });
   };
-  if (item !== undefined) return <ModelRow item={item} technical={technical} onPress={actions === undefined ? undefined : choose} />;
+  if (item !== undefined) return <ModelRow item={item} onPress={actions === undefined ? undefined : choose} />;
   if (edit === undefined) return <Item title="No model yet" />;
   return <AddRow label="Choose a model" disabled={edit.control.busy} onPress={choose} />;
 }
 
 function Backups({ items, who, edit, label }: { items: ModelOrderItem[]; who: string; edit: RouteEdit | undefined; label: string }): ReactNode {
-  const technical = useTechnicalDetails();
   const actions = actionsOf(edit);
   if (items.length === 0 && edit === undefined) return null;
   return (
     <Group label={label} note={backupNote(who)}>
       {items.map((item, at) => (
-        <ModelRow key={rowKey(item)} item={item} technical={technical} menu={actions === undefined ? undefined : backupMenu(at, at === items.length - 1, actions)} />
+        <ModelRow key={rowKey(item)} item={item} menu={actions === undefined ? undefined : backupMenu(at, at === items.length - 1, actions)} />
       ))}
       {edit === undefined ? null : (
         <AddRow label={ADD_BACKUP} disabled={edit.control.busy || !canAddFallback(edit.scope.route)} onPress={() => { edit.control.actions.edit({ kind: 'new' }); }} />

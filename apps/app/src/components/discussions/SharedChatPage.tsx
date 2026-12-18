@@ -15,7 +15,7 @@ import { CHAT_BAR_PAD, PHONE_PAD } from '../ui/sizes.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { ChatFeed } from './ChatFeed.js';
 import { threadRows, type AgentFace } from './ChatMessages.js';
-import { BELOW_BAR, FILL, GUTTER, TOP_BAR } from './ChatTop.js';
+import { BELOW_BAR, FILL, GUTTER, TOP_BAR, titleOf } from './ChatTop.js';
 import { ChatBoxContext } from './ServerApproval.js';
 import { SharedConversation } from './SharedConversation.js';
 import type { FeedPlace } from '../../lib/chat-place.js';
@@ -37,7 +37,7 @@ function Top({ page }: { page: SharedChat }): ReactNode {
   return (
     <Column background={palette.bg} border={{ bottom: side(palette.border) }} style={TOP_BAR}>
       <Row align="center" gap={10} padding={{ x: GUTTER, y: CHAT_BAR_PAD }}>
-        <Text size="xl" numberOfLines={1} style={SHRINK}>{page.chat.title === '' ? 'Chat' : page.chat.title}</Text>
+        <Text size="xl" numberOfLines={1} style={SHRINK}>{titleOf(page.chat)}</Text>
         <Column weight={1} />
         {page.organization === null ? null : <Text size="sm" color="secondary" numberOfLines={1} style={SHRINK}>{`Shared by ${page.organization}`}</Text>}
       </Row>
@@ -92,7 +92,7 @@ function Centered({ children }: { children: ReactNode }): ReactNode {
 export function SharedChatPage({ id, signedIn, onSignOut }: { id: string; signedIn: boolean; onSignOut: () => void }): ReactNode {
   const { data, error, refetch } = useSharedChatQuery(id, signedIn);
   const member = data === 'member';
-  useDocumentTitle(data === undefined || data === 'member' || data.chat.title === '' ? 'Chat' : data.chat.title);
+  useDocumentTitle(data === undefined || data === 'member' ? 'Chat' : titleOf(data.chat));
   useEffect(() => {
     if (member) location().replace(routeHash({ kind: 'chat', id }));
   }, [member, id]);

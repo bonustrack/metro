@@ -15,7 +15,7 @@ import { RouteLink } from '../RouteLink.js';
 import { SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { callerFace, OWN_ACCESS_WORDS, peopleById, type CallerFace } from '../../lib/activity-callers.js';
-import { activityLabel, agoWords, outcomeWords, timingWords } from '../../lib/activity-words.js';
+import { activityLabel, outcomeWords, timingWords } from '../../lib/activity-words.js';
 import { NATIVE_DRIVER, SHRINK } from '../../lib/style.js';
 
 const DOT = 8;
@@ -36,8 +36,6 @@ const styles = StyleSheet.create({
 interface RowProps {
   call: ActivityCall;
   face?: CallerFace | undefined;
-  now: number;
-  technical: boolean;
   fresh: boolean;
   showAgent?: boolean;
 }
@@ -118,17 +116,17 @@ function RawName({ call }: { call: ActivityCall }): ReactNode {
   );
 }
 
-function What({ call, technical }: { call: ActivityCall; technical: boolean }): ReactNode {
+function What({ call }: { call: ActivityCall }): ReactNode {
   const connector = connectorOf(call);
   const text = (
     <Text size="xs" color="secondary" numberOfLines={1} style={SHRINK}>
       {`${connector} · ${activityLabel(call)}`}
     </Text>
   );
-  return <WhatFrame icon={<ConnectorFavicon name={connector} url={call.connectorUrl ?? ''} size={ICON_SIZE.sm} />} text={text} raw={technical ? <RawName call={call} /> : null} />;
+  return <WhatFrame icon={<ConnectorFavicon name={connector} url={call.connectorUrl ?? ''} size={ICON_SIZE.sm} />} text={text} raw={<RawName call={call} />} />;
 }
 
-function CallerLines({ call, face, technical }: { call: ActivityCall; face: CallerFace; technical: boolean }): ReactNode {
+function CallerLines({ call, face }: { call: ActivityCall; face: CallerFace }): ReactNode {
   return (
     <>
       <AgentAvatar seed={face.seed} src={face.src} size={AVATAR_SIZE.list} />
@@ -143,13 +141,13 @@ function CallerLines({ call, face, technical }: { call: ActivityCall; face: Call
             </Text>
           ) : null}
         </Row>
-        <What call={call} technical={technical} />
+        <What call={call} />
       </Lines>
     </>
   );
 }
 
-function ConnectorLines({ call, technical }: { call: ActivityCall; technical: boolean }): ReactNode {
+function ConnectorLines({ call }: { call: ActivityCall }): ReactNode {
   const connector = connectorOf(call);
   return (
     <>
@@ -158,27 +156,26 @@ function ConnectorLines({ call, technical }: { call: ActivityCall; technical: bo
         <Text size="md" numberOfLines={1}>
           {`${connector} · ${activityLabel(call)}`}
         </Text>
-        {technical ? <RawName call={call} /> : null}
+        <RawName call={call} />
       </Lines>
     </>
   );
 }
 
-export function ActivityRow({ call, face, now, technical, fresh, showAgent = true }: RowProps): ReactNode {
+export function ActivityRow({ call, face, fresh, showAgent = true }: RowProps): ReactNode {
   const shown = useEntrance(fresh);
   const frame = useRowFrame();
   const caller = showAgent ? face : undefined;
   const server = caller?.server;
   const motion = { opacity: shown, transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [ENTER_FROM, 0] }) }] };
-  const when = technical ? new Date(call.at).toLocaleString() : agoWords(call.at, now);
   const timing = (
     <Text size="xs" color="secondary" numberOfLines={1}>
-      {timingWords(call, when)}
+      {timingWords(call, new Date(call.at).toLocaleString())}
     </Text>
   );
   const body = (
     <>
-      {caller === undefined ? <ConnectorLines call={call} technical={technical} /> : <CallerLines call={call} face={caller} technical={technical} />}
+      {caller === undefined ? <ConnectorLines call={call} /> : <CallerLines call={call} face={caller} />}
       <End outcome={<Outcome call={call} />} timing={timing} />
     </>
   );
@@ -197,10 +194,10 @@ export function ActivityRow({ call, face, now, technical, fresh, showAgent = tru
 
 const spread = (base: number, index: number, factors: readonly number[]): number => Math.round(base * (factors[index % factors.length] ?? 1));
 
-function RowSkeleton({ index, showAgent, technical }: { index: number; showAgent: boolean; technical: boolean }): ReactNode {
+function RowSkeleton({ index, showAgent }: { index: number; showAgent: boolean }): ReactNode {
   const frame = useRowFrame();
   const what = spread(PENDING.what, index, SPREAD);
-  const raw = technical ? <SkeletonText size="xs" width={spread(PENDING.raw, index + 2, SPREAD)} /> : null;
+  const raw = <SkeletonText size="xs" width={spread(PENDING.raw, index + 2, SPREAD)} />;
   return (
     <View style={frame}>
       {showAgent ? (
@@ -225,6 +222,6 @@ function RowSkeleton({ index, showAgent, technical }: { index: number; showAgent
   );
 }
 
-export function ActivityRowSkeletons({ rows, showAgent = true, technical }: { rows: number; showAgent?: boolean; technical: boolean }): ReactNode {
-  return Array.from({ length: rows }, (_, index) => <RowSkeleton key={index} index={index} showAgent={showAgent} technical={technical} />);
+export function ActivityRowSkeletons({ rows, showAgent = true }: { rows: number; showAgent?: boolean }): ReactNode {
+  return Array.from({ length: rows }, (_, index) => <RowSkeleton key={index} index={index} showAgent={showAgent} />);
 }

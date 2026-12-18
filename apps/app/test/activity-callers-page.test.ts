@@ -47,7 +47,6 @@ mock.module('./src/components/ui/Skeleton.js', () => ({ Skeleton: keep(() => ske
 mock.module('./src/components/ui/Group.js', () => ({ Group: wrap, Rows: wrap }));
 mock.module('./src/lib/activity-feed.js', () => ({ useActivityFeed: () => useStep(feeds), useLatestActivity: () => useStep(latests), useFreshIds: () => new Set() }));
 mock.module('./src/lib/queries.js', () => ({ useOrganizationQuery: () => useStep(organizations), useServersQuery: () => ({ data: [EMMA], error: null }), queryError: (err) => err.message }));
-mock.module('./src/lib/technical.js', () => ({ useTechnicalDetails: () => false }));
 mock.module('./src/lib/page-scroll.js', () => ({ scrollPageToTop: () => undefined }));
 const { ActivityFeed } = await import('./src/components/activity/ActivityFeed.tsx');
 const { LatestCalls } = await import('./src/components/activity/LatestCalls.tsx');

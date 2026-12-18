@@ -20,7 +20,6 @@ import { logError } from '../../lib/log.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { go } from '../../lib/nav.js';
 import { refreshOrgConnectors } from '../../lib/org-connector-queries.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 
 type Open = 'sign-in' | 'key' | 'rename' | null;
 
@@ -148,7 +147,6 @@ function Modals({ connector, open, onClose }: { connector: OrgConnector; open: O
 
 export function ConnectorSettings({ connector, admin }: { connector: OrgConnector; admin: boolean }): ReactNode {
   const client = useQueryClient();
-  const technical = useTechnicalDetails();
   const [open, setOpen] = useState<Open>(null);
   const removing = useConfirm(async () => {
     await deleteOrgConnector(connector.id);
@@ -160,7 +158,7 @@ export function ConnectorSettings({ connector, admin }: { connector: OrgConnecto
       <SignInGroup connector={connector} admin={admin} onOpen={setOpen} />
       <NameGroup connector={connector} admin={admin} onPress={admin ? () => { setOpen('rename'); } : undefined} />
       <AdminGroups connector={connector} admin={admin} remove={removing.show} />
-      {technical ? <ConnectorFacts connector={connector} /> : null}
+      <ConnectorFacts connector={connector} />
       <Modals connector={connector} open={open} onClose={() => { setOpen(null); }} />
       <ConfirmDialog confirming={removing} title={`Remove ${connector.name}?`} lines={[`${connector.name} and its sign-in are removed, and every agent loses its tools at once.`]} action="Remove connector" />
     </Groups>
@@ -185,7 +183,6 @@ function SignInSkeleton({ connector, admin }: { connector: OrgConnector; admin: 
 const settled = (connector: OrgConnector): OrgConnector => ({ ...connector, verifiedAt: null, clientId: null });
 
 function KnownSkeleton({ connector, admin }: { connector: OrgConnector; admin: boolean }): ReactNode {
-  const technical = useTechnicalDetails();
   return (
     <Skeleton>
       <Groups>
@@ -193,7 +190,7 @@ function KnownSkeleton({ connector, admin }: { connector: OrgConnector; admin: b
         <SignInSkeleton connector={connector} admin={admin} />
         <NameGroup connector={connector} admin={admin} />
         <AdminGroups connector={connector} admin={admin} />
-        {technical ? <ConnectorFacts connector={settled(connector)} /> : null}
+        <ConnectorFacts connector={settled(connector)} />
       </Groups>
     </Skeleton>
   );

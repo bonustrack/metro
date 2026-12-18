@@ -13,7 +13,6 @@ import { Item } from './ui/Item.js';
 import { StateBlock } from './ui/StateBlock.js';
 import { shortVersion } from '../lib/agent-line.js';
 import { useLatestUsageQuery, useServerStatus, useServersQuery } from '../lib/queries.js';
-import { useTechnicalDetails } from '../lib/technical.js';
 import { useBootingState } from '../lib/use-launch.js';
 import { LOCAL_NETWORK_BLOCKED } from '../lib/local-network-state.js';
 import { useLocalNetworkBlocked } from '../lib/local-network.js';
@@ -74,11 +73,10 @@ function MachineLink({ server }: { server: BoxServer }): ReactNode {
 }
 
 function OfflineState({ server, name, onRetry, link = true }: { server: BoxServer | undefined; name: string; onRetry: () => void; link?: boolean }): ReactNode {
-  const technical = useTechnicalDetails();
   const blocked = useLocalNetworkBlocked();
   const checks = useChecks(server, blocked);
   const host = currentServer()?.host;
-  const answer = technical && host !== undefined ? `Metro does not answer at ${host}.` : 'Metro does not answer.';
+  const answer = host !== undefined ? `Metro does not answer at ${host}.` : 'Metro does not answer.';
   return (
     <Column gap={40}>
       <StateBlock icon="server" danger title={`${name} is offline`} text={blocked ? `${answer} ${LOCAL_NETWORK_BLOCKED}` : answer}

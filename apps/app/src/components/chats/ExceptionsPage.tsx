@@ -15,7 +15,6 @@ import { useSaveRule, type SaveRule } from './use-save-rule.js';
 import { toolRules, toolTarget, type ToolRule } from '../../lib/channel-rules.js';
 import { GROUP_WORD } from '../../lib/permission-words.js';
 import { toolLabel } from '../../lib/tool-labels.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
 const GROUPS: readonly ToolGroup[] = ['read', 'write'];
@@ -26,19 +25,18 @@ const TOOLS_PENDING: Record<ToolGroup, readonly { title: number; subtitle: numbe
   write: [{ title: 99, subtitle: 134 }, { title: 38, subtitle: 141 }, { title: 45, subtitle: 147 }, { title: 137, subtitle: 181 }],
 };
 
-function subtitleOf(rule: ToolRule, group: ToolGroup, technical: boolean): string {
-  const parts = [rule.own ? 'Own rule' : `Same as ${GROUP_WORD[group]}`, rule.listed ? '' : 'Saved for a tool not listed now', technical ? rule.tool.name : ''];
+function subtitleOf(rule: ToolRule, group: ToolGroup): string {
+  const parts = [rule.own ? 'Own rule' : `Same as ${GROUP_WORD[group]}`, rule.listed ? '' : 'Saved for a tool not listed now', rule.tool.name];
   return parts.filter((part) => part !== '').join(' · ');
 }
 
 function ToolRow({ rule, group, saving }: { rule: ToolRule; group: ToolGroup; saving: SaveRule }): ReactNode {
-  const technical = useTechnicalDetails();
   const title = toolLabel(rule.tool.name);
   const target = toolTarget(rule.tool.name);
   return (
     <Item
       title={title}
-      subtitle={subtitleOf(rule, group, technical)}
+      subtitle={subtitleOf(rule, group)}
       chevron={false}
       trailing={
         <Row align="center" gap={4}>

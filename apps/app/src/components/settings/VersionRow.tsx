@@ -3,7 +3,6 @@ import { Button } from '@stage-labs/kit/react-native/button';
 import { Item } from '../ui/Item.js';
 import { updateOffered, useMetroUpdate, versionFacts, type MetroUpdate } from '../MetroVersion.js';
 import { shortVersion } from '../../lib/settings-values.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 
 type Facts = ReturnType<typeof versionFacts>;
 
@@ -26,11 +25,10 @@ function CheckButton({ u }: { u: MetroUpdate }): ReactNode {
 
 export function VersionRow(): ReactNode {
   const u = useMetroUpdate();
-  const technical = useTechnicalDetails();
   const facts = versionFacts(u);
   const offered = updateOffered(facts, u);
   const note = noteOf(u, facts, offered);
-  const version = technical ? (facts.version ?? 'Unknown') : shortVersion(facts.version);
+  const version = facts.version ?? 'Unknown';
   const trailing = offered || u.busy ? <UpdateButton u={u} /> : <CheckButton u={u} />;
   const detail = u.check.isError ? 'Could not check the installed package version.' : undefined;
   return <Item title="Metro version" subtitle={note.text} subtitleTone={note.danger ? 'danger' : 'secondary'} detail={detail} value={version} trailing={trailing} chevron={false} />;

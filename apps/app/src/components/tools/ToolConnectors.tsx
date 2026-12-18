@@ -19,7 +19,6 @@ import { effectiveRule } from '../../lib/connector-summary.js';
 import { toolRulesText } from '../../lib/rule-sentence.js';
 import { go } from '../../lib/nav.js';
 import { queryError } from '../../lib/queries.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { NotShared } from '../people/NotShared.js';
 
@@ -46,7 +45,6 @@ function RuleLine({ connector }: { connector: OrgConnector }): ReactNode {
 }
 
 function ConnectorRow({ connector, peers, admin, project }: { connector: OrgConnector; peers: OrgConnector[]; admin: boolean; project: string }): ReactNode {
-  const technical = useTechnicalDetails();
   const signedOut = orgConnectorStatus(connector).bad;
   const outLine = admin ? 'Signed out. Sign in again on Connectors.' : 'Signed out. Ask an admin.';
   return (
@@ -54,7 +52,7 @@ function ConnectorRow({ connector, peers, admin, project }: { connector: OrgConn
       title={connectorLabel(connector, peers)}
       subtitle={signedOut ? outLine : <RuleLine connector={connector} />}
       subtitleTone={signedOut ? 'danger' : 'secondary'}
-      detail={technical ? technicalLine([connectorHost(connector.url), connector.id]) : undefined}
+      detail={technicalLine([connectorHost(connector.url), connector.id])}
       leading={<ConnectorFavicon name={connector.name} url={connector.url} size={ICON_SIZE.lg} radius={FAVICON_RADIUS} />}
       href={routeHash({ kind: 'tools', project, connector: connector.id })}
     />

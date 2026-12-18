@@ -21,7 +21,6 @@ import { AVATAR_SIZE } from '../ui/sizes.js';
 import { machineAt, machineName } from '../../lib/machines.js';
 import { openTerminal } from '../../lib/open-terminal.js';
 import { useMachineQuery, useServerStatus } from '../../lib/queries.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 
 const ADMINS_FILES = 'Only an admin of the organization can browse the files of a machine.';
 const ADMINS_ACCESS = 'Only an admin of the organization sets who can see a machine.';
@@ -49,12 +48,11 @@ function MetroGroup({ server }: { server: BoxServer }): ReactNode {
 
 function Live({ server }: { server: BoxServer }): ReactNode {
   const machine = useMachineQuery();
-  const technical = useTechnicalDetails();
   return (
     <>
       <MetroGroup server={server} />
       <MachineFacts machine={machine.data} error={machine.error} retry={machine.refetch} />
-      {technical ? <MachineDetails machine={machine.data} server={server} /> : null}
+      <MachineDetails machine={machine.data} server={server} />
     </>
   );
 }

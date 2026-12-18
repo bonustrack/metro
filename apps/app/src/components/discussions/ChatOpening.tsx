@@ -8,7 +8,7 @@ import { useBar } from '../shell/TopBar.js';
 import { CHAT_BAR_PAD, CHAT_TOP_BAR } from '../ui/sizes.js';
 import type { AgentFace } from './ChatMessages.js';
 import { ChatSidebarSkeleton } from './ChatSidebar.js';
-import { BELOW_BAR, CenteredSpinner, ChatsBack, FILL, GUTTER, TopBar, faceOf, useSideOpen } from './ChatTop.js';
+import { BELOW_BAR, CenteredSpinner, ChatsBack, GUTTER, TopBar, faceOf, useFill, useSideOpen } from './ChatTop.js';
 import { Composer } from './Composer.js';
 import { ChatControls } from './ComposerControls.js';
 import { useChatModelChoice } from '../../lib/chat-choice.js';
@@ -19,7 +19,7 @@ import { useBoxStatus, useChatsQuery } from '../../lib/chat-queries.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { WEB } from '../../lib/style.js';
 
-function BareTop(): ReactNode {
+export function BareTop(): ReactNode {
   if (useBar() !== null) return null;
   return (
     <Row align="center" padding={{ x: GUTTER, y: CHAT_BAR_PAD }} minHeight={CHAT_TOP_BAR}>
@@ -82,12 +82,11 @@ function OpeningTop({ listed, sideOpen, onSide }: { listed: Listed | null; sideO
 
 export function ChatOpening(props: OpeningProps): ReactNode {
   const { id, worker } = props;
-  const bar = useBar();
   const narrow = useIsNarrow();
   const [sideOpen, toggleSide] = useSideOpen(narrow, worker ?? '');
   const listed = useListed(props);
   return (
-    <Column weight={1} style={bar === null ? FILL : BELOW_BAR}>
+    <Column weight={1} style={useFill()}>
       <OpeningTop listed={listed} sideOpen={sideOpen} onSide={toggleSide} />
       <Row weight={1} align={WEB ? 'start' : 'stretch'}>
         <Column weight={1} minWidth={0} style={BELOW_BAR}>

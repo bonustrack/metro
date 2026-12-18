@@ -27,7 +27,6 @@ const SkeletonText = () => null;
 mock.module('./src/components/ui/Skeleton.js', () => ({ Skeleton: wrap, SkeletonText, SkeletonBlock: (props) => { skeletons.push(props); return null; }, SwitchSkeleton }));
 mock.module('./src/lib/org-connector-queries.js', () => ({ refreshOrgConnectors: () => Promise.resolve(), useOrgConnectorsPoll: (every) => { polls.push(every); } }));
 mock.module('./src/lib/queries.js', () => ({ queryError: (err) => err.message, useServerStatuses: () => [] }));
-mock.module('./src/lib/technical.js', () => ({ useTechnicalDetails: () => false }));
 const { ConnectorEvents } = await import('./src/components/connectors/ConnectorEvents.tsx');
 const OFFERED = [{ name: 'item.created', title: 'Item created', description: 'A new item was added.', sender: true }, { name: 'item.updated', title: 'Item updated', description: '', sender: false }];
 const tracker = (agent, more = {}) => api.toOrgConnector({ id: 'connTrack01', name: 'Tracker', url: 'https://tracker.example', auth: 'header', events: OFFERED, agents: [{ id: LISA, senders: ['*'], ...agent }], ...more });
@@ -46,7 +45,7 @@ render(active);
 assert.deepEqual(groups.map((group) => group.label), ['Events', 'Who can write']);
 assert.equal(groups[0].note, 'Lisa is told when one of these happens in Tracker.');
 assert.deepEqual(titles(), ['Item created', 'Item updated', 'Only these people', 'Anyone']);
-assert.equal(items[0].subtitle, 'A new item was added.');
+assert.equal(items[0].subtitle, 'A new item was added. · item.created');
 assert.equal(items[0].detail, 'Receiving');
 assert.equal(items[1].detail, undefined);
 assert.deepEqual(switches.map((one) => [one.displayStyle, one.value, one.disabled, one.name]), [['switch', true, false, 'Receive Item created'], ['switch', false, false, 'Receive Item updated']]);
@@ -99,7 +98,7 @@ assert.deepEqual(polls, [null]);
 
 render(tracker(on), { box: null });
 assert.deepEqual([groups.map((group) => group.label), titles(), switches.length, polls], [['Events', 'Who can write', 'People'], ['Item created', 'Item updated', 'Only these people', 'Anyone', 'Add a person'], 0, [null]]);
-assert.deepEqual(items.slice(0, 2).map((item) => [item.subtitle, item.detail, item.trailing.type]), [['A new item was added.', 'Receiving', SwitchSkeleton], [undefined, undefined, SwitchSkeleton]]);
+assert.deepEqual(items.slice(0, 2).map((item) => [item.subtitle, item.detail, item.trailing.type]), [['A new item was added. · item.created', 'Receiving', SwitchSkeleton], ['item.updated', undefined, SwitchSkeleton]]);
 assert.deepEqual(skeletons, ['switch', 'switch']);
 assert.deepEqual([groups[0].note.type, groups[0].note.props], [SkeletonText, { size: 'xs', sample: 'Lisa is told when one of these happens in Tracker.' }]);
 render(tracker(on), { box: null, admin: false });
@@ -127,7 +126,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 const api = await import('@metro-labs/client/api/org-connectors');
 const LISA = 'agntLisa001';
-let narrow = false, technical = false;
+let narrow = false;
 let groups = [], items = [], rows = [], wrappers = [], explorers = [], waits = [], pills = [], bars = [], events = [], states = [], policies = [], trees = [];
 const wrap = ({ children }) => createElement('div', null, children);
 const ToolExplorer = (props) => { explorers.push(props); return null; };
@@ -148,7 +147,6 @@ mock.module('./src/lib/org-connector-queries.js', () => ({ refreshOrgConnectors:
 mock.module('./src/lib/queries.js', () => ({ queryError: (err) => err.message }));
 mock.module('./src/lib/log.js', () => ({ logError: () => () => undefined }));
 mock.module('./src/lib/media.js', () => ({ useIsNarrow: () => narrow }));
-mock.module('./src/lib/technical.js', () => ({ useTechnicalDetails: () => technical }));
 const { AgentRules, AgentSubtitleSkeleton, ResetRulesSkeleton, RulesSkeleton } = await import('./src/components/connectors/AgentRules.tsx');
 const draw = (type, props) => {
   groups = []; items = []; rows = []; wrappers = []; explorers = []; waits = []; pills = []; bars = []; events = []; states = []; trees = [];
@@ -171,8 +169,8 @@ assert.deepEqual(states, [['StateBlockSkeleton', { icon: 'plug', title: 236, sam
 skeleton(held);
 assert.deepEqual([groups.map((group) => group.label), groups[0].note.type === SkeletonText, groups[0].note.props], [['Events', 'Danger'], true, { size: 'xs', sample: 'Agent is told when one of these happens in Tracker.' }]);
 assert.deepEqual(items.map((item) => [item.title, item.subtitle, item.detail, item.detailTone, item.detailLines, item.trailing.type === SwitchSkeleton]), [
-  ['Item created', 'A new item was added.', 'Receiving', 'secondary', 2, true],
-  ['Item updated', undefined, undefined, undefined, 2, true],
+  ['Item created', 'A new item was added. · item.created', 'Receiving', 'secondary', 2, true],
+  ['Item updated', 'item.updated', undefined, undefined, 2, true],
 ]);
 assert.deepEqual(explorers.map((explorer) => [explorer.connector, explorer.scope, explorer.editable, typeof explorer.save]), [[held, { policy: held.agents[0].policy, organization: held.policy }, true, 'function']]);
 assert.deepEqual([rows, wrappers.length, events.length, states.length, pills.length, waits.length, explorerAt()], [[REMOVE], 2, 0, 0, 0, 0, [[4, 1]]]);
@@ -192,10 +190,8 @@ skeleton(tracker(on, { events: undefined }));
 assert.deepEqual([groups.map((group) => group.label), wrappers.length, explorers.length], [['Danger'], 1, 1]);
 skeleton(tracker({ events: ['item.updated'] }));
 assert.deepEqual(items.map((item) => item.detail), [undefined, 'Setting up: Metro is asking Tracker to send these.']);
-technical = true;
 skeleton(held);
 assert.deepEqual(items.map((item) => item.subtitle), ['A new item was added. · item.created', 'item.updated']);
-technical = false;
 
 for (const [connector, wide, wanted] of [[held, true, [RESET]], [held, false, []], [tracker(null), true, []], [tracker({ policy: {} }), true, [RESET]], [undefined, true, [RESET]], [undefined, false, []]]) {
   narrow = !wide;

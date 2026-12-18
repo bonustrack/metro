@@ -16,7 +16,6 @@ import { refreshOrgConnectors } from '../../lib/org-connector-queries.js';
 import { queryError } from '../../lib/queries.js';
 import { logError } from '../../lib/log.js';
 import { useIsNarrow } from '../../lib/media.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 
 interface AgentRulesProps {
   connector: OrgConnector;
@@ -136,7 +135,6 @@ interface PendingProps {
 }
 
 function EventsSkeleton({ connector, agentId, admin }: PendingProps): ReactNode {
-  const technical = useTechnicalDetails();
   const rows = eventRows(connector, agentId);
   if (rows.length === 0) return null;
   return (
@@ -144,7 +142,7 @@ function EventsSkeleton({ connector, agentId, admin }: PendingProps): ReactNode 
       <Group label="Events" note={<SkeletonText size="xs" sample={eventsNote(NAME_STAND_IN, connector.name, admin)} />}>
         {rows.map((row) => {
           const words = stateWords(row, connector.name);
-          return <Item key={row.name} title={row.title} subtitle={eventSubtitle(row, technical)} detail={words?.text} detailTone={words?.tone} detailLines={EVENT_DETAIL_LINES} trailing={<SwitchSkeleton />} />;
+          return <Item key={row.name} title={row.title} subtitle={eventSubtitle(row)} detail={words?.text} detailTone={words?.tone} detailLines={EVENT_DETAIL_LINES} trailing={<SwitchSkeleton />} />;
         })}
       </Group>
     </Skeleton>

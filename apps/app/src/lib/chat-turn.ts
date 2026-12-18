@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { applyTurnEvent, type ChatPart, type ReplyState } from '@metro-labs/core/chat';
 import { ForbiddenError, NotFoundError } from '@metro-labs/client/api/client';
-import { streamRefused, type Delivery, type TurnChoice, type TurnView } from '@metro-labs/client/api/chat-turns';
+import type { Delivery, StreamHandlers, TurnChoice, TurnView } from '@metro-labs/client/api/chat-turns';
 import { refreshChat, refreshChats, sendChatMessage } from './chat-queries.js';
 import { chatChoiceOf } from './chat-choice.js';
 import { busyChat, inOrder, startTurn, TURN_API, uploadFiles, type HandOptions, type TurnApi } from './chat-handover.js';
+import { bounded, pause, streamed } from './chat-live.js';
 import { takeGoOns, takeSend, type Send } from './chat-sends.js';
 import { settleUploads, uploadsRunning } from './chat-uploads.js';
 import { logError } from './log.js';
@@ -30,8 +31,6 @@ export interface LiveTurn {
 const IDLE_TURN: LiveTurn = { phase: 'idle', parts: [], state: null, error: null, delivery: 'pending', again: 'send', answers: [] };
 
 const RETRY_MS = 2_000;
-const SHORT_STREAM_MS = 5_000;
-const POLL_MS = 40_000;
 const RENEW_GAP_MS = 60_000;
 const STARTING_MS = 30_000;
 const FAILURES_MAX = 5;
@@ -78,21 +77,6 @@ interface WatchOptions {
   onStopped?: () => void;
   onDropped?: () => void;
   signal: AbortSignal;
-}
-
-const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function bounded<T>(signal: AbortSignal, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const control = new AbortController();
-  const stop = (): void => { control.abort(); };
-  const timer = setTimeout(stop, POLL_MS);
-  signal.addEventListener('abort', stop, { once: true });
-  try {
-    return await run(control.signal);
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener('abort', stop);
-  }
 }
 
 function filesFailed(err: unknown): string {
@@ -256,24 +240,9 @@ export class TurnWatch {
     return this.take(await bounded(this.opts.signal, (signal) => this.opts.api.poll(this.opts.host, this.opts.message, this.currentTicket(), this.after, signal)));
   }
 
-  private async stream(read: NonNullable<TurnApi['stream']>): Promise<boolean> {
-    let going = true;
-    let opened = false;
-    let views = 0;
-    const since = Date.now();
-    try {
-      const onView = (view: TurnView): boolean => {
-        views += 1;
-        going = this.take(view);
-        return going;
-      };
-      await read(this.opts.host, this.opts.message, this.currentTicket(), this.after, this.opts.signal, { onOpen: () => { opened = true; }, onView });
-    } catch (err) {
-      if (opened || streamRefused(err)) throw err;
-      this.noStream = true;
-    }
-    if (going && opened && views === 0 && Date.now() - since < SHORT_STREAM_MS) await pause(RETRY_MS);
-    return going;
+  private stream(read: NonNullable<TurnApi['stream']>): Promise<boolean> {
+    const open = (handlers: StreamHandlers<TurnView>): Promise<void> => read(this.opts.host, this.opts.message, this.currentTicket(), this.after, this.opts.signal, handlers);
+    return streamed({ open, take: (view) => this.take(view), retryMs: RETRY_MS, noStream: () => { this.noStream = true; } });
   }
 
   private next(): Promise<boolean> {

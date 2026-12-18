@@ -57,11 +57,6 @@ press({ to: '#/anderra/organization/connectors', onPress: (event) => { seen.push
 assert.deepEqual(seen, ['own']);
 assert.deepEqual(routed, ['/anderra/organization/connectors']);
 
-pressables.length = 0;
-renderToStaticMarkup(createElement(RouteLink, { to: '#/anderra', label: 'Agents', disabled: true }, 'Agents'));
-assert.equal(pressables[0].disabled, true);
-assert.equal(pressables[0].href, undefined);
-
 const points = [];
 pressables.length = 0;
 renderToStaticMarkup(createElement(RouteLink, { to: '#/anderra', label: 'Chat', onContextMenu: (point) => { points.push(point); } }, 'Chat'));

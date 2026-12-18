@@ -17,6 +17,7 @@ import { ListPane } from '../shell/ListPane.js';
 import { ActivityDot } from './ActivityDot.js';
 import { Ago } from './Ago.js';
 import { useChatActions, useRenameChat } from './ChatMenu.js';
+import { titleOf } from './ChatTop.js';
 import { useRenameEdit } from '../ui/InlineRename.js';
 import { useHover } from '../ui/hover.js';
 import { ViewButton } from './ChatViewMenu.js';
@@ -44,8 +45,6 @@ const ROWS_PENDING = [
   { title: 184, time: 20 },
   { title: 148, time: 22 },
 ] as const;
-
-const titleOf = (chat: Chat): string => (chat.title === '' ? 'Chat' : chat.title);
 
 function Trailing({ chat, selected }: { chat: Chat; selected: boolean }): ReactNode {
   const kept = useKeptUnread() === chat.id;

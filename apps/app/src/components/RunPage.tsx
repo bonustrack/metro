@@ -22,9 +22,7 @@ import { AgentDeepPage } from './agent/AgentDeepPage.js';
 import { Readable, Wide } from './ui/Layout.js';
 import { RoundButton } from './ui/RoundButton.js';
 import { FACTS_WIDTH, WIDE_WIDTH } from './ui/sizes.js';
-import { useTechnicalDetails } from '../lib/technical.js';
 import { rightNow, runSummary } from '../lib/right-now.js';
-import { entryTime } from './run/words.js';
 import { RunCurrent } from './run/Current.js';
 import { DETAIL_TITLE, RunDetail } from './run/Details.js';
 import { selectedModel } from './run/SessionDetails.js';
@@ -40,12 +38,11 @@ const STICKY = webOnly({ position: 'sticky', top: 24 });
 function FeedNotice({ unsupported, pending, error, updatedAt, catchingUp }: {
   unsupported: boolean; pending: boolean; error: Error | null; updatedAt: number; catchingUp: boolean;
 }): ReactNode {
-  const technical = useTechnicalDetails();
-  const checked = technical ? stamp(updatedAt) : entryTime(updatedAt, false);
+  const checked = stamp(updatedAt);
   if (unsupported) return <Text size="xs" color="secondary">Update Metro to {RUN_EVENTS_SINCE} or later to see messages here.</Text>;
   if (error !== null) return <Text size="xs" color="danger">Messages are not updating. {queryError(error, 'Could not read recent events.')}{updatedAt > 0 && !runAccessDenied(error) ? ` Last updated ${checked}.` : ''}</Text>;
   if (pending) return <Text size="xs" color="secondary">Loading…</Text>;
-  return <Text size="xs" color="secondary">{catchingUp ? 'Catching up…' : technical ? `Metro feed checked ${checked}. Polled every 5 seconds.` : `Updated ${checked}.`}</Text>;
+  return <Text size="xs" color="secondary">{catchingUp ? 'Catching up…' : `Metro feed checked ${checked}. Polled every 5 seconds.`}</Text>;
 }
 
 function combinedEntries(feed: RetainedRunFeed | undefined, status: ClaudeSessionStatus | undefined, agent: AgentSummary | undefined, now: number, disconnected: boolean): RunEntry[] {
@@ -98,10 +95,8 @@ interface AgentState {
 }
 
 function RunFacts({ agent, data, agentError, agentPending }: AgentState & { data: RunSources }): ReactNode {
-  const technical = useTechnicalDetails();
-  if (!technical && agent !== undefined) return null;
   return <Column gap={10}>
-    {technical && <Text size="xs" color="secondary">{agent?.name ?? 'Agent'} · Selected model: {selectedModel(data.settings)} · {snapshotLabel(data.status)} · {data.state}</Text>}
+    <Text size="xs" color="secondary">{agent?.name ?? 'Agent'} · Selected model: {selectedModel(data.settings)} · {snapshotLabel(data.status)} · {data.state}</Text>
     {agent === undefined && <AgentNotice error={agentError} pending={agentPending} />}
   </Column>;
 }

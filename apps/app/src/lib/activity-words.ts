@@ -1,5 +1,4 @@
 import type { ActivityCall } from '@metro-labs/client/api/connector-activity';
-import { whenLabel } from '@metro-labs/client/api/when';
 import { connectorToolLabel, eventLabel } from './tool-labels.js';
 import type { DotTone } from './tone.js';
 
@@ -54,11 +53,4 @@ export function durationWords(ms: number): string {
   const minutes = Math.floor(ms / MINUTE);
   const seconds = Math.round((ms - minutes * MINUTE) / SECOND);
   return seconds === 0 ? `${String(minutes)} min` : `${String(minutes)} min ${String(seconds)} s`;
-}
-
-export function agoWords(at: number, now: number): string {
-  const ago = now - at;
-  if (ago < 2 * SECOND) return 'just now';
-  if (ago < MINUTE) return `${String(Math.floor(ago / SECOND))} s ago`;
-  return whenLabel(new Date(at).toISOString(), now);
 }

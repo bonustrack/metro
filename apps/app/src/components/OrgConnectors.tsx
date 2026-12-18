@@ -22,7 +22,6 @@ import { useIsNarrow } from '../lib/media.js';
 import { queryError } from '../lib/queries.js';
 import { CONNECTORS_TABS } from '../lib/section-tabs.js';
 import { useConnectorScope, useOrgConnectorsQuery } from '../lib/org-connector-queries.js';
-import { useTechnicalDetails } from '../lib/technical.js';
 import { useDocumentTitle } from '../lib/title.js';
 import { go } from '../lib/nav.js';
 import { NotShared } from './people/NotShared.js';
@@ -38,9 +37,8 @@ const ROWS_PENDING = [
 ] as const;
 
 function ConnectorRow({ connector, peers }: { connector: OrgConnector; peers: OrgConnector[] }): ReactNode {
-  const technical = useTechnicalDetails();
   const status = orgConnectorStatus(connector);
-  const detail = technical ? technicalLine([connectorHost(connector.url), connector.id]) : undefined;
+  const detail = technicalLine([connectorHost(connector.url), connector.id]);
   return (
     <Item title={connectorLabel(connector, peers)} subtitle={connectorLine(connector)} subtitleTone={status.bad ? 'danger' : 'secondary'} detail={detail}
       leading={<ConnectorFavicon name={connector.name} url={connector.url} size={ICON} />} href={routeHash({ kind: 'org-connector', id: connector.id })} />

@@ -1,12 +1,11 @@
 import { type ReactNode, useMemo } from 'react';
 import { Column } from '@stage-labs/kit/react-native/column';
-import type { ChatPart } from '@metro-labs/core/chat';
 import type { SharedChat } from '@metro-labs/client/api/chats';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { ChatFeed } from './ChatFeed.js';
 import { ChatFileContext } from './ChatFiles.js';
 import type { AgentFace } from './ChatMessages.js';
-import { feedRows, useWorkerStates } from './ChatPage.js';
+import { feedRows, shownLength, useWorkerStates } from './ChatPage.js';
 import { ApprovalAnswererContext, WorkerStatesContext } from './ChatParts.js';
 import { BELOW_BAR, FILL } from './ChatTop.js';
 import { Composer } from './Composer.js';
@@ -25,8 +24,6 @@ import { useStable } from '../../lib/use-stable.js';
 
 const refuse = (): Promise<never> => Promise.reject(new Error(GUEST_ANSWERS));
 const NO_BOX = { host: null, agent: '', live: false, outside: true, decide: refuse };
-
-const shownLength = (parts: readonly ChatPart[]): number => parts.reduce((n, part) => n + (part.type === 'text' ? part.text.length : 100), 0);
 
 interface Props {
   page: SharedChat;

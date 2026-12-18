@@ -8,8 +8,6 @@ import { Tabs } from '@stage-labs/kit/react-native/tabs';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { clock, relatedEntries, stamp, type RunEntry } from './model.js';
-import { entryText, entryTime, statusWord } from './words.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 import { optionTabs } from '../../lib/option-tabs.js';
 import { ToolCallDetails } from './ToolCall.js';
 
@@ -36,7 +34,6 @@ function EntryMetadata({ entry }: { entry: RunEntry }): ReactNode {
 
 function EntryTrace({ entry, entries, onSelect }: Omit<Props, 'visible'>): ReactNode {
   const palette = useKitPalette();
-  const technical = useTechnicalDetails();
   const related = relatedEntries(entry, entries);
   const linked = related.length > 1;
   return <Column gap={12}>
@@ -44,9 +41,9 @@ function EntryTrace({ entry, entries, onSelect }: Omit<Props, 'visible'>): React
       ? 'Same task or tool call in this session.'
       : 'Messages and replies in the same chat. They do not show which worker answered.'}</Text>
     {!linked && <Text size="sm">No other linked event is retained.</Text>}
-    {related.map((row) => <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`Inspect ${row.title}, ${entryTime(row.at, technical)}`} onPress={() => { onSelect(row.id); }}>
+    {related.map((row) => <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`Inspect ${row.title}, ${clock(row.at)}`} onPress={() => { onSelect(row.id); }}>
       <Column gap={4} padding={{ y: 10 }} border={{ bottom: { width: 1, color: palette.border } }}>
-        <Row gap={8} wrap><Text size="md" color="secondary">{technical ? `${clock(row.at)} UTC` : entryTime(row.at, false)}</Text><Badge label={statusWord(row.status, technical)} /></Row>
+        <Row gap={8} wrap><Text size="md" color="secondary">{`${clock(row.at)} UTC`}</Text><Badge label={row.status} /></Row>
         <Text size="sm" fontWeight="semibold">{row.title}</Text><Text size="sm" numberOfLines={2}>{row.text}</Text>
       </Column>
     </Pressable>)}
@@ -60,17 +57,16 @@ function SessionNote({ entry }: { entry: RunEntry }): ReactNode {
 }
 
 export function RunInspector({ entry, entries, onSelect, visible }: Props): ReactNode {
-  const technical = useTechnicalDetails();
   const [tab, setTab] = useState('details');
   const [metadata, setMetadata] = useState(false);
   return <Column gap={16} testID="event-inspector">
-    <Column gap={6}><Row gap={8} wrap><Badge label={entry.kind} /><Badge label={statusWord(entry.status, technical)} color={entry.status === 'Failed' ? 'danger' : undefined} /></Row>
-      <Text fontWeight="semibold">{entry.title}</Text><Text size="md" color="secondary">{technical ? stamp(entry.at) : entryTime(entry.at, false)}</Text>
+    <Column gap={6}><Row gap={8} wrap><Badge label={entry.kind} /><Badge label={entry.status} color={entry.status === 'Failed' ? 'danger' : undefined} /></Row>
+      <Text fontWeight="semibold">{entry.title}</Text><Text size="md" color="secondary">{stamp(entry.at)}</Text>
       {!visible && <Text size="md" color="secondary">This event is outside the current filters.</Text>}
     </Column>
     <Tabs variant="underline" {...optionTabs([{ value: 'details', label: 'Details' }, { value: 'trace', label: 'Trace' }], tab, setTab)} />
     {tab === 'trace' ? <EntryTrace entry={entry} entries={entries} onSelect={onSelect} /> : <Column gap={16}>
-      <Text size="sm" selectable>{entryText(entry, technical)}</Text>
+      <Text size="sm" selectable>{entry.text}</Text>
       {entry.truncated && <Text size="md" color="secondary">This message is cut short. Open its conversation to read it all.</Text>}
       <SessionNote entry={entry} />
       <Button color="secondary" label={metadata ? 'Hide metadata' : 'Show metadata'} onPress={() => { setMetadata(!metadata); }} accessibilityState={{ expanded: metadata }} />

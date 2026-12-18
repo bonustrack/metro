@@ -25,6 +25,7 @@ import { afterModelChange, useOrgModelsQuery } from '../lib/model-queries.js';
 import { signInTitle } from '../lib/model-words.js';
 import { go } from '../lib/nav.js';
 import { GROW } from '../lib/style.js';
+import { useAction } from '../lib/use-action.js';
 
 const ZDR_NOTE = 'Only OpenRouter providers that keep no prompts. A model with no such provider stops answering.';
 const MEMBER_NOTE = 'Only an admin of the organization can change the accounts.';
@@ -45,20 +46,15 @@ function KeyHelp({ provider }: { provider: Provider }): ReactNode {
 
 function useSaveDraft(provider: Provider, row: ConnectionRow | null, onDone: () => void): { busy: boolean; error: string | null; save: (draft: KeyDraft) => void } {
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const save = (draft: KeyDraft): void => {
-    setBusy(true);
-    setError(null);
-    const label = draft.label.trim() === '' ? providerLabel(provider) : draft.label.trim();
-    const job = row === null
-      ? addOrgModel({ provider, label, apiKey: draft.key, ...(provider === 'bedrock' ? { region: draft.region.trim() } : {}) })
-      : updateOrgModel(row.id, connectionPatch(provider, draft, row));
-    job
-      .then(() => afterModelChange(client))
-      .then(onDone)
-      .catch((err: unknown) => { setError(queryError(err, 'Could not save.')); })
-      .finally(() => { setBusy(false); });
+    run(() => {
+      const label = draft.label.trim() === '' ? providerLabel(provider) : draft.label.trim();
+      const job = row === null
+        ? addOrgModel({ provider, label, apiKey: draft.key, ...(provider === 'bedrock' ? { region: draft.region.trim() } : {}) })
+        : updateOrgModel(row.id, connectionPatch(provider, draft, row));
+      return job.then(() => afterModelChange(client)).then(onDone);
+    }, 'Could not save.');
   };
   return { busy, error, save };
 }

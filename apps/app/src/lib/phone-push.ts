@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { requireOptionalNativeModule } from 'expo';
@@ -9,6 +9,7 @@ import { filled, recordOf } from '@metro-labs/client/read';
 import { forgetPushDevice, pushTokenMoved, readPushState, startPush, turnPushOff, turnPushOn, type PermissionAnswer, type PushContext, type PushNative, type PushState } from './push-state.js';
 import { goHash } from './nav.js';
 import { logError } from './log.js';
+import { createStore } from './store.js';
 
 type Notifications = typeof import('expo-notifications');
 type TapResponse = Awaited<ReturnType<Notifications['getLastNotificationResponseAsync']>>;
@@ -26,21 +27,9 @@ const ASK_AFTER_MS = 4000;
 const NATIVE_MODULES = ['ExpoPushTokenManager', 'ExpoNotificationPermissionsModule', 'ExpoNotificationsEmitter', 'ExpoNotificationChannelManager'];
 
 let loading: Promise<Notifications | null> | null = null;
-let shown: PushState | null = null;
 let startedFor: string | null = null;
-const listeners = new Set<() => void>();
-
-function show(next: PushState): void {
-  shown = next;
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
+const shown = createStore<PushState | null>(() => null);
+const show = shown.set;
 
 function setUp(module: Notifications): Notifications {
   module.setNotificationHandler({ handleNotification: () => Promise.resolve({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }) });
@@ -156,7 +145,7 @@ export function usePhoneNotifications(): void {
 }
 
 export function usePushSwitch(): PushSwitch {
-  const state = useSyncExternalStore(subscribe, () => shown);
+  const state = shown.use();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {

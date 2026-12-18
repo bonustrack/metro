@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { CHAT_STREAM_SINCE, pollLive, stopLiveWorkers, streamLive, streamRefused, type LivePost, type LiveView } from '@metro-labs/client/api/chat-turns';
+import { CHAT_STREAM_SINCE, pollLive, stopLiveWorkers, streamLive, streamRefused, type LivePost, type LiveView, type StreamHandlers } from '@metro-labs/client/api/chat-turns';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
@@ -46,9 +46,9 @@ const sameView = (shown: LiveView, next: LiveView): boolean => shown.seq === nex
 
 export const keptView = (shown: LiveView | null, next: LiveView): LiveView => (shown !== null && sameView(shown, next) ? shown : next);
 
-const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+export const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function bounded(signal: AbortSignal, run: (signal: AbortSignal) => Promise<LiveView>): Promise<LiveView> {
+export async function bounded<T>(signal: AbortSignal, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const control = new AbortController();
   const stop = (): void => { control.abort(); };
   const timer = setTimeout(stop, POLL_MS);
@@ -59,6 +59,33 @@ async function bounded(signal: AbortSignal, run: (signal: AbortSignal) => Promis
     clearTimeout(timer);
     signal.removeEventListener('abort', stop);
   }
+}
+
+interface StreamRead<T> {
+  open: (handlers: StreamHandlers<T>) => Promise<void>;
+  take: (view: T) => boolean;
+  retryMs: number;
+  noStream: () => void;
+}
+
+export async function streamed<T>({ open, take, retryMs, noStream }: StreamRead<T>): Promise<boolean> {
+  let going = true;
+  let opened = false;
+  let views = 0;
+  const since = Date.now();
+  const onView = (view: T): boolean => {
+    views += 1;
+    going = take(view);
+    return going;
+  };
+  try {
+    await open({ onOpen: () => { opened = true; }, onView });
+  } catch (err) {
+    if (opened || streamRefused(err)) throw err;
+    noStream();
+  }
+  if (going && opened && views === 0 && Date.now() - since < SHORT_STREAM_MS) await pause(retryMs);
+  return going;
 }
 
 export interface ChatLive {
@@ -89,28 +116,10 @@ export class LiveFollow {
     return true;
   }
 
-  private async stream(): Promise<void> {
-    const { host, ticket, signal } = this.reader;
-    let opened = false;
-    let views = 0;
-    const since = Date.now();
-    const onView = (next: LiveView): boolean => {
-      views += 1;
-      return this.take(next);
-    };
-    try {
-      await this.reader.stream(host, ticket(), this.last?.seq ?? -1, signal, { onOpen: () => { opened = true; }, onView });
-    } catch (err) {
-      if (opened || streamRefused(err)) throw err;
-      this.noStream = true;
-    }
-    if (opened && views === 0 && Date.now() - since < SHORT_STREAM_MS) await pause(RETRY_MS);
-  }
-
   private async once(): Promise<void> {
     const { host, ticket, signal } = this.reader;
     if (!this.noStream && this.reader.streams()) {
-      await this.stream();
+      await streamed<LiveView>({ open: (handlers) => this.reader.stream(host, ticket(), this.last?.seq ?? -1, signal, handlers), take: (next) => this.take(next), retryMs: RETRY_MS, noStream: () => { this.noStream = true; } });
       return;
     }
     this.take(await bounded(signal, (bound) => this.reader.poll(host, ticket(), this.last?.seq ?? -1, bound)));

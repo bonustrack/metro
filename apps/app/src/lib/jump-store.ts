@@ -1,27 +1,11 @@
-import { useSyncExternalStore } from 'react';
+import { createStore } from './store.js';
 
-let open = false;
-const listeners = new Set<() => void>();
+const open = createStore(() => false);
 
-function set(next: boolean): void {
-  if (open === next) return;
-  open = next;
-  for (const listener of listeners) listener();
-}
+export const openJump = (): void => { open.set(true); };
 
-export const openJump = (): void => { set(true); };
+export const closeJump = (): void => { open.set(false); };
 
-export const closeJump = (): void => { set(false); };
+export const toggleJump = (): void => { open.set(!open.get()); };
 
-export const toggleJump = (): void => { set(!open); };
-
-const isOpen = (): boolean => open;
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-export const useJumpOpen = (): boolean => useSyncExternalStore(subscribe, isOpen, isOpen);
+export const useJumpOpen = open.use;

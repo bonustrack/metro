@@ -14,7 +14,6 @@ import { useLinkWords, type LinkWords } from '../../lib/auto-enroll.js';
 import { useModelQuery } from '../../lib/model-queries.js';
 import { queryError } from '../../lib/queries.js';
 import { routeSummary, weekUsage } from '../../lib/settings-values.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 import type { Tone } from '../../lib/tone.js';
 import { useNow } from '../../lib/use-now.js';
 
@@ -35,13 +34,12 @@ function subtitleOf(settings: ModelSettings, link: LinkWords | null, plain: stri
 }
 
 function RouteItem({ settings, href }: { settings: ModelSettings; href: string }): ReactNode {
-  const technical = useTechnicalDetails();
   const now = useNow(60_000);
   const conn = routedConnection(settings);
   const model = settings.route === null ? '' : usageModel(settings, settings.route.primary);
   const link = useLinkWords(settings.sync);
   const steps = routeSummary(settings.route, (connection, name) => (name !== '' ? name : usageModel(settings, { connection, model: name }) || (settings.connections.find((c) => c.id === connection)?.label ?? 'a model')));
-  const plain = conn === undefined ? undefined : technical ? `${conn.id} · ${steps}` : steps;
+  const plain = conn === undefined ? undefined : `${conn.id} · ${steps}`;
   const usage = conn === undefined ? null : weekUsage(routedUsage(settings), conn.provider, model, now);
   const logo = conn === undefined ? undefined : <ProviderLogo provider={providerInfo(conn.provider)} size={ICON_SIZE.lg} />;
   const line = subtitleOf(settings, link, plain);

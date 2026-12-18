@@ -78,7 +78,7 @@ function Status({ item }: { item: ModelOrderItem }): ReactNode {
   );
 }
 
-function Lines({ item, name, usage, technical, narrow }: { item: ModelOrderItem; name: string; usage: Usage; technical: boolean; narrow: boolean }): ReactNode {
+function Lines({ item, name, usage, narrow }: { item: ModelOrderItem; name: string; usage: Usage; narrow: boolean }): ReactNode {
   return (
     <Column weight={1} minWidth={0} gap={2}>
       <Text size="md" numberOfLines={1}>
@@ -91,7 +91,7 @@ function Lines({ item, name, usage, technical, narrow }: { item: ModelOrderItem;
         </Text>
       )}
       {narrow && usage.bar !== null ? <UsageBar used={usage.bar.used} blocked={usage.bar.blocked} /> : null}
-      {technical && item.connection !== undefined ? (
+      {item.connection !== undefined ? (
         <Text size="xs" color="secondary" numberOfLines={1}>
           {`${item.connection.id} · ${item.model === '' ? 'default model' : item.model}`}
         </Text>
@@ -102,12 +102,11 @@ function Lines({ item, name, usage, technical, narrow }: { item: ModelOrderItem;
 
 interface ModelRowProps {
   item: ModelOrderItem;
-  technical: boolean;
   onPress?: () => void;
   menu?: MenuItem[];
 }
 
-export function ModelRow({ item, technical, onPress, menu }: ModelRowProps): ReactNode {
+export function ModelRow({ item, onPress, menu }: ModelRowProps): ReactNode {
   const palette = useKitPalette();
   const narrow = useIsNarrow();
   const name = useModelName(item.connection, item.model);
@@ -116,7 +115,7 @@ export function ModelRow({ item, technical, onPress, menu }: ModelRowProps): Rea
   const body = (
     <>
       <ProviderLogo provider={providerInfo(item.connection?.provider)} size={LOGO} />
-      <Lines item={item} name={name} usage={usage} technical={technical} narrow={narrow} />
+      <Lines item={item} name={name} usage={usage} narrow={narrow} />
       {narrow || usage.bar === null ? null : (
         <View style={SHRINK}>
           <UsageBar used={usage.bar.used} blocked={usage.bar.blocked} />

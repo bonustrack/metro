@@ -107,12 +107,14 @@ async function pickedFolder(): Promise<Directory | null> {
   }
 }
 
-function writeInto(folder: Directory, data: string, file: ChatFile): void {
-  folder.createFile(file.name, file.type === '' ? null : file.type).write(data, BASE64);
+function writeInto(folder: Directory, data: string | Uint8Array, file: ChatFile): void {
+  const made = folder.createFile(file.name, file.type === '' ? null : file.type);
+  if (typeof data === 'string') made.write(data, BASE64);
+  else made.write(data);
   ToastAndroid.show(`Saved ${file.name}`, ToastAndroid.SHORT);
 }
 
-function writeIntoKnown(data: string, file: ChatFile): boolean {
+function writeIntoKnown(data: string | Uint8Array, file: ChatFile): boolean {
   const known = readItem(FOLDER_KEY);
   if (known === null) return false;
   try {
@@ -125,29 +127,10 @@ function writeIntoKnown(data: string, file: ChatFile): boolean {
   }
 }
 
-async function saveOnAndroid(blob: Blob, file: ChatFile): Promise<void> {
-  const data = await base64Of(blob);
+async function saveOnAndroid(data: string | Uint8Array, file: ChatFile): Promise<void> {
   if (writeIntoKnown(data, file)) return;
   const folder = await pickedFolder();
   if (folder !== null) writeInto(folder, data, file);
-}
-
-function bytesIntoKnown(bytes: Uint8Array, file: ChatFile): boolean {
-  const known = readItem(FOLDER_KEY);
-  if (known === null) return false;
-  try {
-    bytesInto(new Directory(known), bytes, file);
-    return true;
-  } catch (err) {
-    logError('chat file folder')(err);
-    writeItem(FOLDER_KEY, null);
-    return false;
-  }
-}
-
-function bytesInto(folder: Directory, bytes: Uint8Array, file: ChatFile): void {
-  folder.createFile(file.name, file.type === '' ? null : file.type).write(bytes);
-  ToastAndroid.show(`Saved ${file.name}`, ToastAndroid.SHORT);
 }
 
 export async function saveHeld(held: Held, file: ChatFile): Promise<void> {
@@ -155,15 +138,12 @@ export async function saveHeld(held: Held, file: ChatFile): Promise<void> {
     await shareAsync(held.uri, { mimeType: file.type, dialogTitle: file.name });
     return;
   }
-  const bytes = await new File(held.uri).bytes();
-  if (bytesIntoKnown(bytes, file)) return;
-  const folder = await pickedFolder();
-  if (folder !== null) bytesInto(folder, bytes, file);
+  await saveOnAndroid(await new File(held.uri).bytes(), file);
 }
 
 export async function saveChatFile(blob: Blob, file: ChatFile): Promise<void> {
   if (Platform.OS === 'android') {
-    await saveOnAndroid(blob, file);
+    await saveOnAndroid(await base64Of(blob), file);
     return;
   }
   const saved = await cached(blob, file);

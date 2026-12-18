@@ -23,9 +23,7 @@ import { ANSWER_IDLE, approvalPageState, DECIDE_FAILED, GONE_WORDS, resultWords,
 import { logError } from '../../lib/log.js';
 import { go } from '../../lib/nav.js';
 import { queryError } from '../../lib/queries.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 import { useDocumentTitle } from '../../lib/title.js';
-import { timeOf } from '../../lib/when-words.js';
 
 const BUTTON_HEIGHT = 48;
 const PENDING = {
@@ -128,15 +126,14 @@ function FactSkeleton({ name, width }: { name: FactName; width: number }): React
 }
 
 function Facts({ shown, card }: { shown: ApprovalShown; card: ApprovalCard }): ReactNode {
-  const technical = useTechnicalDetails();
   const asked = shown.approval.requestedAt;
   const by = shown.approval.requestedBy;
   return (
     <Group>
       <Place shown={shown} card={card} />
-      {asked === '' ? null : <Fact name="asked" title={timeOf(asked, technical)} />}
+      {asked === '' ? null : <Fact name="asked" title={new Date(asked).toLocaleString()} />}
       {by === null ? null : <Fact name="by" title={by} />}
-      {technical ? <Fact name="tool" title={shown.approval.name} /> : null}
+      <Fact name="tool" title={shown.approval.name} />
     </Group>
   );
 }
@@ -199,7 +196,6 @@ function Quiet({ text }: { text: string }): ReactNode {
 }
 
 function Details({ approval, card }: { approval: Approval; card: ApprovalCard }): ReactNode {
-  const technical = useTechnicalDetails();
   const raw = approval.request.trim();
   if (card.everything.length === 0)
     return (
@@ -214,7 +210,7 @@ function Details({ approval, card }: { approval: Approval; card: ApprovalCard })
           <Field key={`${String(index)}:${field.label}`} label={field.label} value={field.value} />
         ))}
       </Group>
-      {technical && raw !== '' ? (
+      {raw !== '' ? (
         <Group label="As Metro received it">
           <LogBlock text={approval.request} maxHeight={null} />
         </Group>

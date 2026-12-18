@@ -112,7 +112,6 @@ const reads = { approvals: { data: undefined, error: null }, stations: { data: u
 let toolLists = [];
 let headers = [], items = [], itemSkeletons = [], groups = [], groupSkeletons = [], buttons = [], states = [], errors = [], skeletons = [], textSkeletons = [], blocks = [], logs = [], logSkeletons = [], closes = [], avatars = [];
 const decided = [], remoteDecided = [], fetched = [], refreshed = [], boxReads = [], went = [];
-let technical = false;
 const wrap = ({ children }) => createElement('div', null, children);
 const flat = (children) => (Array.isArray(children) ? children.join('') : String(children ?? ''));
 const Mark = () => null;
@@ -146,7 +145,6 @@ mock.module('./src/lib/org-connector-queries.js', () => ({
 }));
 mock.module('./src/lib/log.js', () => ({ logError: () => () => undefined }));
 mock.module('./src/lib/nav.js', () => ({ go: (target) => { went.push(target); } }));
-mock.module('./src/lib/technical.js', () => ({ useTechnicalDetails: () => technical }));
 const servers = [{ id: EMMA, kind: 'box', host: 'metro-emma.ts.net', name: 'Emma', avatar: null, slug: 'emma' }, { id: LAPTOP, kind: 'remote', host: null, name: 'Laptop', avatar: null, slug: null }];
 mock.module('./src/lib/queries.js', () => ({
   useServersQuery: () => ({ data: servers }),
@@ -173,6 +171,7 @@ const placeholders = () => ({ skeletons: skeletons.length, texts: pendingTexts()
 const NONE = { skeletons: 0, texts: [], facts: [], groups: 0, logs: 0, blocks: 0 };
 const LOADING = { skeletons: 1, texts: ['2xl', 'xs', 'md', 'xs', 'md'], facts: [['mark', null, 60], ['clock', 'Asked', null], ['processor', 'Tool', null]], groups: 2, logs: 1, blocks: 2 };
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const when = (ago) => new Date(NOW - ago).toLocaleString();
 `;
 
 const boxCheck = `${fixture}
@@ -194,27 +193,20 @@ reads.approvals = { data: [asked('fghij', 30_000), asked('abcde', 120_000)], err
 html = box();
 assert.deepEqual(headers, ['Send a message']);
 assert.equal(closes.length, 1);
-assert.deepEqual(facts(), [['Asked', '2 min ago']]);
+assert.deepEqual(facts(), [['Asked', when(120_000)], ['Tool', 'mcp__metro__send']]);
 assert.deepEqual(placeholders(), { ...NONE, skeletons: 1, facts: [['mark of telegram-bot', 'Channel', null]] }, 'one placeholder row for the channel while the channels load, marked as loading, with its real mark and label, and nothing else waits');
 assert.equal(skeletons[0].children.props.subtitleText, 'Channel', 'the loading region is the place row itself');
-assert.deepEqual(groups, [undefined, 'Everything in this call']);
+assert.deepEqual(groups, [undefined, 'Everything in this call', 'As Metro received it']);
 assert.ok(html.includes('Wire 5000 EUR to the account below. IBAN CH93 0076 2011 6238 5295 7, reference MARCH-OFFER, before Friday noon, and confirm by mail.'));
 assert.ok(html.includes('/tmp/offer.pdf'));
 assert.deepEqual(buttons.map((one) => [one.label, one.disabled, one.size]), [['Deny', false, 'lg'], ['Approve', false, 'lg']]);
 
 reads.stations = { data: { groups: [] }, error: null };
 box();
-assert.deepEqual(facts(), [['Channel', 'Telegram bot · t1'], ['Asked', '2 min ago']]);
+assert.deepEqual(facts(), [['Channel', 'Telegram bot · t1'], ['Asked', when(120_000)], ['Tool', 'mcp__metro__send']]);
 assert.deepEqual(placeholders(), NONE, 'no placeholder left once the channels answer');
-assert.deepEqual(logs, []);
-
-technical = true;
-box();
-assert.deepEqual(facts().map(([label]) => label), ['Channel', 'Asked', 'Tool']);
-assert.equal(items[2].title, 'mcp__metro__send');
 assert.equal(logs.length, 1);
 assert.ok(logs[0].text.includes('MARCH-OFFER'));
-technical = false;
 
 assert.deepEqual([decided, fetched, went], [[], [], []]);
 box();
@@ -236,21 +228,21 @@ assert.deepEqual(went, [{ kind: 'home', project: 'emma' }, { kind: 'home', proje
 reads.approvals = { data: [approvalsApi.approvalOf({ id: 'abcde', tool: 'Bash', preview: 'rm -rf /tmp/build && ls', line: null, requestedAt: '' })], error: null };
 box();
 assert.deepEqual(headers, ['Bash']);
-assert.deepEqual(facts(), []);
+assert.deepEqual(facts(), [['Tool', 'Bash']]);
 assert.deepEqual([groups, logs.map((one) => [one.text, one.maxHeight])], [[undefined, 'Details'], [['rm -rf /tmp/build && ls', null]]]);
 
 const drafted = (extra) => approvalsApi.approvalOf({ id: 'abcde', tool: 'gmail-fabien-bonustrack-co.create_draft', preview: '{"to":"wan@mcigroup.ch"}', line: null, requestedAt: new Date(NOW - 60_000).toISOString(), ...extra });
 reads.approvals = { data: [drafted({ requestedBy: 'access key "Claude Code"' })], error: null };
 html = box();
 assert.deepEqual([headers, pendingTexts(), toolLists], [[], ['2xl'], [null]], 'a placeholder title, never one made from the tool name, while the connectors load');
-assert.deepEqual([facts(), placeholders()], [[['Asked', '1 min ago'], ['Asked by', 'access key "Claude Code"']], { ...NONE, skeletons: 1, texts: ['2xl'], facts: [['mark of gmail-fabien-bonustrack-co', 'Connector', null]] }], 'only the title and the place row wait for the connectors, the place row marked as loading, with its own mark and label');
+assert.deepEqual([facts(), placeholders()], [[['Asked', when(60_000)], ['Asked by', 'access key "Claude Code"'], ['Tool', 'gmail-fabien-bonustrack-co.create_draft']], { ...NONE, skeletons: 1, texts: ['2xl'], facts: [['mark of gmail-fabien-bonustrack-co', 'Connector', null]] }], 'only the title and the place row wait for the connectors, the place row marked as loading, with its own mark and label');
 assert.ok(!html.includes('gmail-fabien-bonustrack-co'), 'never the key while the connectors load');
 
 const gmail = { id: 'conn0000002', name: 'Gmail fabien@bonustrack.co', url: 'https://mcp.gmail.piston.box/', agents: [{ id: EMMA }] };
 reads.connectors = { data: { connectors: [gmail, { id: 'conn0000001', name: 'Gmail', url: 'https://other.example.com', agents: [{ id: LAPTOP }] }], admin: true }, error: null };
 html = box();
 assert.deepEqual([headers, pendingTexts(), toolLists], [[], ['2xl'], [{ id: 'conn0000002', verifiedAt: null }]], 'a placeholder title while its tools load');
-assert.deepEqual([facts(), placeholders()], [[['Connector', 'Gmail fabien@bonustrack.co'], ['Asked', '1 min ago'], ['Asked by', 'access key "Claude Code"']], { ...NONE, texts: ['2xl'] }], 'only the title waits for the tools');
+assert.deepEqual([facts(), placeholders()], [[['Connector', 'Gmail fabien@bonustrack.co'], ['Asked', when(60_000)], ['Asked by', 'access key "Claude Code"'], ['Tool', 'gmail-fabien-bonustrack-co.create_draft']], { ...NONE, texts: ['2xl'] }], 'only the title waits for the tools');
 assert.deepEqual(marks(), [{ name: 'Gmail fabien@bonustrack.co', url: 'https://mcp.gmail.piston.box/', id: 'conn0000002', verifiedAt: null }]);
 assert.ok(!html.includes('gmail-fabien-bonustrack-co'));
 reads.tools = { data: [{ name: 'send', title: 'Send mail' }, { name: 'create_draft', title: 'Write a draft' }], error: null };
@@ -289,7 +281,7 @@ assert.deepEqual([headers, placeholders(), toolLists], [[], { ...NONE, texts: ['
 reads.tools = { data: [{ name: 'create_page', title: 'Add a page' }], error: null };
 const html = laptop();
 assert.deepEqual(headers, ['Add a page']);
-assert.deepEqual(facts(), [['Connector', 'Notion'], ['Asked', '1 min ago']]);
+assert.deepEqual(facts(), [['Connector', 'Notion'], ['Asked', when(60_000)], ['Tool', 'notion.create_page']]);
 assert.deepEqual(marks(), [{ name: 'Notion', url: 'https://mcp.notion.com', id: 'conn0000001', verifiedAt: null }]);
 closes[0].onPress();
 assert.deepEqual(went.splice(0), [{ kind: 'home', project: LAPTOP }]);

@@ -24,7 +24,6 @@ import { accountLine, agentsWord } from '../../lib/model-words.js';
 import { useOrgModelsQuery } from '../../lib/model-queries.js';
 import { useConnectorScope } from '../../lib/org-connector-queries.js';
 import { queryError, useServersQuery } from '../../lib/queries.js';
-import { useTechnicalDetails } from '../../lib/technical.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { go } from '../../lib/nav.js';
 import { GatewayNotShared } from '../people/NotShared.js';
@@ -76,9 +75,8 @@ function useDefaultCount(list: OrgModels): AgentCount {
 }
 
 function AccountRow({ connection }: { connection: OrgModelConnection }): ReactNode {
-  const technical = useTechnicalDetails();
   const line = accountLine(connection);
-  const detail = technical ? technicalLine([connection.provider, connection.id]) : undefined;
+  const detail = technicalLine([connection.provider, connection.id]);
   return (
     <Item title={connection.label} subtitle={line.text} subtitleTone={line.bad ? 'danger' : 'secondary'} detail={detail} leading={<AccountMark connection={connection} />}
       href={routeHash({ kind: 'org-model', id: connection.id })} />

@@ -58,8 +58,8 @@ export function stateWords(row: EventRow, connector: string): StateWords | null 
   return { text: row.error ?? `Could not set this up with ${connector}.`, tone: 'danger' };
 }
 
-export function eventSubtitle(row: EventRow, technical: boolean): string | undefined {
-  const parts = [row.description, technical ? row.name : ''].filter((part) => part !== '');
+export function eventSubtitle(row: EventRow): string | undefined {
+  const parts = [row.description, row.name].filter((part) => part !== '');
   return parts.length === 0 ? undefined : parts.join(' · ');
 }
 

@@ -1,25 +1,11 @@
-import { useSyncExternalStore } from 'react';
+import { createStore } from './store.js';
 
 export const SAFETY_POLL_MS = 60_000;
 
-let live = false;
-const listeners = new Set<() => void>();
+const live = createStore(() => false);
 
-export function setLive(next: boolean): void {
-  if (live === next) return;
-  live = next;
-  for (const listener of listeners) listener();
-}
+export const setLive = live.set;
 
-const subscribe = (listener: () => void): (() => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-
-const current = (): boolean => live;
-
-export const useLive = (): boolean => useSyncExternalStore(subscribe, current, current);
+export const useLive = live.use;
 
 export const useLivePoll = (every: number): number => (useLive() ? Math.max(every, SAFETY_POLL_MS) : every);
