@@ -3,9 +3,9 @@ import type { McpConnectorEvent, McpSettled } from '@metro-labs/http/mcp-server-
 import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
 import { failureText, isNotMigrated } from '@metro-labs/connectors/db/errors';
 import type { McpDeps } from './deps.js';
-import { inboxWaiter, settleEvents, waitingEvents } from './events.js';
+import { settleEvents, waitingEvents } from './events.js';
 
-type InboxDeps = Pick<McpDeps, 'key' | 'store' | 'events' | 'calls' | 'waiters' | 'now' | 'inboxHoldMs' | 'inboxCheckMs'>;
+type InboxDeps = Pick<McpDeps, 'key' | 'store' | 'events' | 'calls' | 'inboxWatch' | 'now' | 'inboxHoldMs'>;
 
 let quiet = false;
 
@@ -26,8 +26,8 @@ async function quietly<T>(work: () => Promise<T>): Promise<T | null> {
 
 async function held(deps: InboxDeps, identity: AgentKeyRow, hold: AbortSignal, watching: boolean): Promise<McpConnectorEvent[]> {
   while (!hold.aborted) {
-    const notified = await deps.waiters.wait(inboxWaiter(identity.agent), watching ? deps.inboxCheckMs : deps.inboxHoldMs, hold);
-    const events = notified || watching ? await quietly(() => waitingEvents(deps, identity)) : null;
+    const woken = await deps.inboxWatch.wait(identity, hold, watching);
+    const events = woken ? await quietly(() => waitingEvents(deps, identity)) : null;
     if (events !== null && events.length > 0) return events;
   }
   return [];

@@ -374,6 +374,17 @@ limits and validators live in `packages/http/src/mcp-server-protocol.ts`.
 | `POST /v1/approvals` | `{}` | `{ approvals: [{ id, connector, connectorName?, tool, preview, requestedAt, origin?, keyLabel?, audience? }] }`, held up to 25 s while there is none. `origin` is `box` (the daemon's own session asked) or `key` (an access key asked, with its `keyLabel`, never the key); absent for a request recorded before `0020`. `audience` (step 5 of `docs/ROLES-AND-ACCESS.md`) names who may see and answer it: `null` for every member, else user ids (1,000 at most): the call's askers when a chat asked, else the members allowed the connector or collection and every admin |
 | `POST /v1/approvals/answer` | `{ id, decision: "allow" \| "deny" }` | `{ ok: true }`, 404 for an unknown or already answered id |
 
+While a request waits, mcp.metro.box does not read for it alone: each copy keeps one shared
+watch per long poll (`watch.ts`, 2026-12-18) that asks once a second, in one query for every box
+waiting on that copy (500 a query at most), which agents have an approval to deliver
+(`deliverable`) or an event to hand over (`dueAgents`), and wakes only those, which then read
+their own rows as before. A request or an event this copy records itself (an Ask from
+`tool_call`, an event its webhook accepted) wakes its box at once. A box that disconnects
+leaves the watch, and nothing is read while nobody waits. No LISTEN/NOTIFY (PgBouncer pools
+transactions). Measured with ten waiting boxes on PGlite: 20 queries a second for approvals
+became 1, 2 for events became 1; a row the other copy wrote arrives within about a second
+(approvals were already about one second, events up to 5 s), one this copy wrote at once.
+
 The daemon keeps one `/v1/approvals` request open at a time, merges what it receives into
 its pending approvals (chat prompt, page list, 24 h expiry), and sends each answer back.
 It tells its session the answer only when `origin` is not `key`; an unknown `origin` is

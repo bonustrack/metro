@@ -11,7 +11,7 @@ export type EventRow = typeof connectorEvents.$inferSelect;
 
 export type NewEvent = typeof connectorEvents.$inferInsert;
 
-interface EventAgent {
+export interface EventAgent {
   agent: string;
   owner: string;
 }
@@ -30,6 +30,7 @@ export interface EventStore {
   waiting: (identity: EventAgent) => Promise<number>;
   subscribed: (identity: EventAgent) => Promise<boolean>;
   due: (identity: EventAgent, now: number) => Promise<boolean>;
+  dueAgents: (agents: readonly EventAgent[], now: number) => Promise<EventAgent[]>;
   claim: (identity: EventAgent, now: number) => Promise<EventRow[]>;
   settle: (identity: EventAgent, ids: string[]) => Promise<SettledEvent[]>;
   connectorNames: (owner: string, agent: string) => Promise<{ id: string; name: string }[]>;
@@ -46,7 +47,17 @@ const SETTLED = {
 
 const waitingFor = (identity: EventAgent): SQL | undefined => and(eq(connectorEvents.agent, identity.agent), eq(connectorEvents.owner, identity.owner), isNotNull(connectorEvents.body));
 
-const dueFor = (identity: EventAgent, now: number): SQL | undefined => and(waitingFor(identity), or(isNull(connectorEvents.deliveredAt), lt(connectorEvents.deliveredAt, now - EVENT_REDELIVER_MS)));
+const undelivered = (now: number): SQL | undefined => or(isNull(connectorEvents.deliveredAt), lt(connectorEvents.deliveredAt, now - EVENT_REDELIVER_MS));
+
+const dueFor = (identity: EventAgent, now: number): SQL | undefined => and(waitingFor(identity), undelivered(now));
+
+async function dueAgents(db: Database, agents: readonly EventAgent[], now: number): Promise<EventAgent[]> {
+  if (agents.length === 0) return [];
+  return db
+    .selectDistinct({ agent: connectorEvents.agent, owner: connectorEvents.owner })
+    .from(connectorEvents)
+    .where(and(inArray(connectorEvents.agent, agents.map((one) => one.agent)), isNotNull(connectorEvents.body), undelivered(now)));
+}
 
 async function claim(db: Database, identity: EventAgent, now: number): Promise<EventRow[]> {
   const ids = db.select({ id: connectorEvents.id }).from(connectorEvents).where(dueFor(identity, now)).orderBy(asc(connectorEvents.seq)).limit(EVENTS_PER_POLL);
@@ -66,6 +77,7 @@ export function eventStore(db: () => Database): EventStore {
     subscribed: async (identity) =>
       (await db().select({ id: connectorSubscriptions.id }).from(connectorSubscriptions).where(and(eq(connectorSubscriptions.agent, identity.agent), eq(connectorSubscriptions.owner, identity.owner))).limit(1)).length > 0,
     due: async (identity, now) => (await db().select({ id: connectorEvents.id }).from(connectorEvents).where(dueFor(identity, now)).limit(1)).length > 0,
+    dueAgents: (agents, now) => dueAgents(db(), agents, now),
     claim: (identity, now) => claim(db(), identity, now),
     settle: async (identity, ids) => {
       if (ids.length === 0) return [];

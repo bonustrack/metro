@@ -29,7 +29,7 @@ beforeAll(async () => {
   agent = await enrollAgent(held.db, 'agent000001');
   await addConnector(held.db, 'conn0000001', 'Notion', headerSecret());
   await held.db.execute(sql`insert into connector_agents (connector, agent, policy, created_by, created_at) values ('conn0000001', 'agent000001', null, 'user_01TEST', '2026-11-10T00:00:00.000Z')`);
-  app = await startApp(held.db, rewrite(vendor.base), { inboxHoldMs: 150, inboxCheckMs: 50, approvalHoldMs: 100, approvalPollMs: 30 });
+  app = await startApp(held.db, rewrite(vendor.base), { inboxHoldMs: 150, approvalHoldMs: 100, tickMs: 30 });
 }, PGLITE_START_MS);
 
 afterAll(async () => {

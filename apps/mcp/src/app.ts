@@ -35,11 +35,8 @@ import { MemoryService } from './memory-store.js';
 import { SkillStore } from './skill-store.js';
 import { tokenStore } from './token.js';
 import { ToolLists } from './tool-lists.js';
-import { Waiters } from './waiters.js';
+import { Watch, WATCH_TICK_MS } from './watch.js';
 import { handleReceiverDocument, handleWebhookRequest } from './webhook.js';
-
-const APPROVAL_POLL_MS = 1000;
-const INBOX_CHECK_MS = 5000;
 
 interface AppSetup {
   key: Buffer;
@@ -49,6 +46,7 @@ interface AppSetup {
   fetch: FetchLike;
   callFetch: FetchLike;
   now?: () => number;
+  tickMs?: number;
 }
 
 function oauthDeps(setup: AppSetup, now: () => number): OauthDeps {
@@ -76,6 +74,9 @@ function oauthDeps(setup: AppSetup, now: () => number): OauthDeps {
 export function mcpDeps(setup: AppSetup): McpDeps {
   const now = setup.now ?? Date.now;
   const subscriptions = subscriptionStore(setup.db);
+  const approvals = approvalStore(setup.db);
+  const events = eventStore(setup.db);
+  const tickMs = setup.tickMs ?? WATCH_TICK_MS;
   return {
     key: setup.key,
     db: setup.db,
@@ -88,7 +89,7 @@ export function mcpDeps(setup: AppSetup): McpDeps {
     nonces: agentNonceStore(setup.db, now),
     auth: new AgentAuth(setup.publicHost, now),
     store: connectorDeliveryStore(setup.db),
-    approvals: approvalStore(setup.db),
+    approvals,
     push: approvalPush({ db: setup.db, appUrl: setup.appUrl, now }),
     people: {
       askers: (owner, users) => askerAccess(setup.db(), owner, users),
@@ -96,14 +97,15 @@ export function mcpDeps(setup: AppSetup): McpDeps {
       asked: (owner, agent, approvals) => askedAudiences(setup.db(), owner, agent, approvals),
     },
     subscriptions,
-    events: eventStore(setup.db),
+    events,
     receivers: new Receivers(setup.key, subscriptions, now),
     catalogue: { key: () => setup.key, store: orgConnectorStore(setup.db), fetch: setup.fetch, now },
     calls: callRecorder(setup.db),
     skills: new SkillStore(setup.db, setup.key),
     builtins: readBuiltins(),
     memory: new MemoryService(setup.db, setup.key, now),
-    waiters: new Waiters(),
+    approvalWatch: new Watch('approvals', (boxes, at) => approvals.deliverable(boxes, at), tickMs, now),
+    inboxWatch: new Watch('inbox', (boxes, at) => events.dueAgents(boxes, at), tickMs, now),
     toolLists: new ToolLists(setup.db, now),
     favicons: new Favicons(setup.fetch, now),
     refreshes: new Flights(),
@@ -112,9 +114,7 @@ export function mcpDeps(setup: AppSetup): McpDeps {
     now,
     listWaitMs: FIRST_LIST_WAIT_MS,
     approvalHoldMs: MCP_APPROVAL_WAIT_MS,
-    approvalPollMs: APPROVAL_POLL_MS,
     inboxHoldMs: MCP_INBOX_WAIT_MS,
-    inboxCheckMs: INBOX_CHECK_MS,
   };
 }
 

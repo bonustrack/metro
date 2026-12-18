@@ -126,8 +126,9 @@ export interface TestApp {
   close: () => Promise<void>;
 }
 
-export async function startApp(db: Database, fetchImpl: FetchLike, overrides: Partial<McpDeps> = {}): Promise<TestApp> {
-  const deps = { ...mcpDeps({ key: MASTER, db: () => db, publicHost: HOST, appUrl: APP_URL, fetch: fetchImpl, callFetch: fetchImpl, ...(overrides.now === undefined ? {} : { now: overrides.now }) }), ...overrides };
+export async function startApp(db: Database, fetchImpl: FetchLike, settings: Partial<McpDeps> & { tickMs?: number } = {}): Promise<TestApp> {
+  const { tickMs, ...overrides } = settings;
+  const deps = { ...mcpDeps({ key: MASTER, db: () => db, publicHost: HOST, appUrl: APP_URL, fetch: fetchImpl, callFetch: fetchImpl, ...(overrides.now === undefined ? {} : { now: overrides.now }), ...(tickMs === undefined ? {} : { tickMs }) }), ...overrides };
   const started = await listen((req, res) => {
     handleRequest(req, res, deps);
   });

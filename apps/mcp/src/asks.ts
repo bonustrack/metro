@@ -55,7 +55,7 @@ async function approvalLinks(deps: McpDeps, identity: McpIdentity): Promise<Link
 
 export async function askApproval(deps: McpDeps, identity: McpIdentity, request: ApprovalRequest, now: number): Promise<RequestedApproval & { link: string }> {
   const [asked, linkOf] = await Promise.all([requested(deps, identity, request, now), approvalLinks(deps, identity)]);
-  if (!isMemberIdentity(identity) && !asked.created) deps.waiters.notify(identity.agent);
+  if (!isMemberIdentity(identity) && !asked.created) deps.approvalWatch.notify(identity.agent);
   return { ...asked, link: linkOf(asked.id) };
 }
 
@@ -70,7 +70,7 @@ async function audienceOf(deps: McpDeps, owner: string, grant: GrantItem, askers
 
 export function announceAsk(deps: McpDeps, identity: McpIdentity, id: string, item: () => Promise<AskedItem>, grant: GrantItem, askers: string[] | null): void {
   const wake = (): void => {
-    if (!isMemberIdentity(identity)) deps.waiters.notify(identity.agent);
+    if (!isMemberIdentity(identity)) deps.approvalWatch.notify(identity.agent);
   };
   if (askers?.length === 0) {
     log.info({ ...callerTag(identity), approval: id }, 'push: a chat asked for this approval but Metro could not tell who, so no phone is notified');

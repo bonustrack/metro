@@ -228,9 +228,12 @@ agent's `tool_search` uses), the event name, `eventId`, `timestamp`, `data` as i
 
 - An event is sent again after a minute until it is settled, so a lost answer loses nothing.
 - **A quiet box costs almost nothing.** With no subscription for that agent the request makes
-  two small reads and is then only held. With one, mcp.metro.box reads again every 5 seconds
-  (for an event the other machine took) or at once when the webhook lands on the same machine,
-  and writes only when a row is there to hand over.
+  two small reads and is then only held. With one, it joins the copy's shared watch
+  (`watch.ts`, 2026-12-18): once a second one query asks which of the waiting agents have an
+  event to hand over (500 agents a query at most, `dueAgents`), and only those read and claim
+  their rows, so an event the other copy took arrives within about a second (it was up to 5
+  seconds, one read per waiting box). A webhook that lands on the same copy wakes its box at
+  once. Rows are written only to hand an event over.
 - An event whose connector the agent no longer has is dropped at hand-over.
 
 ## On the box (`apps/daemon`)

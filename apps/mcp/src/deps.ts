@@ -21,7 +21,7 @@ import type { Receivers } from './receivers.js';
 import type { SkillStore } from './skill-store.js';
 import type { TokenStore } from './token.js';
 import type { ToolLists } from './tool-lists.js';
-import type { Waiters } from './waiters.js';
+import type { Watch } from './watch.js';
 
 export interface PeopleAccess {
   askers: (owner: string, users: readonly string[]) => Promise<AskerAccess | null>;
@@ -52,7 +52,8 @@ export interface McpDeps {
   skills: SkillStore;
   builtins: Builtins;
   memory: MemoryService;
-  waiters: Waiters;
+  approvalWatch: Watch;
+  inboxWatch: Watch;
   toolLists: ToolLists;
   favicons: Favicons;
   refreshes: Flights<undefined>;
@@ -61,7 +62,5 @@ export interface McpDeps {
   now: () => number;
   listWaitMs: number;
   approvalHoldMs: number;
-  approvalPollMs: number;
   inboxHoldMs: number;
-  inboxCheckMs: number;
 }
