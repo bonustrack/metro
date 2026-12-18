@@ -98,12 +98,21 @@ describe('model calls', () => {
       call({ chat, agent: REMOTE, origin: 'key', token: 'tok00000001', kind: 'external', model: 'another-agent' }),
     ]);
     expect(await chatModels(held.db, TEST_OWNER, BOX, chat)).toEqual([
-      { worker: null, parent: null, provider: 'anthropic', model: 'claude-sonnet-5-5', calls: 2, tokens: 113_670, micros: 8_642 },
-      { worker: null, parent: null, provider: 'codex', model: 'gpt-6.3-astra', calls: 1, tokens: 56_835, micros: 0 },
-      { worker: 'w1', parent: null, provider: 'codex', model: 'gpt-6.3-astra', calls: 1, tokens: 56_835, micros: 0 },
-      { worker: 'w2', parent: 'w1', provider: 'openrouter', model: 'z-ai/glm-5.3', calls: 1, tokens: 56_835, micros: 4_321 },
+      { worker: null, parent: null, connection: 'conn0000001', provider: 'anthropic', model: 'claude-sonnet-5-5', calls: 2, tokens: 113_670, micros: 8_642 },
+      { worker: null, parent: null, connection: 'conn0000001', provider: 'codex', model: 'gpt-6.3-astra', calls: 1, tokens: 56_835, micros: 0 },
+      { worker: 'w1', parent: null, connection: 'conn0000001', provider: 'codex', model: 'gpt-6.3-astra', calls: 1, tokens: 56_835, micros: 0 },
+      { worker: 'w2', parent: 'w1', connection: 'conn0000001', provider: 'openrouter', model: 'z-ai/glm-5.3', calls: 1, tokens: 56_835, micros: 4_321 },
     ]);
     expect(await chatModels(held.db, TEST_OWNER, BOX, 'chat0000009')).toEqual([]);
+  });
+
+  test('the same model through two accounts of the same provider is two rows, each with its account', async () => {
+    const chat = 'chat0000004';
+    await recordModelCalls(held.db, [call({ chat }), call({ chat }), call({ chat, connection: 'conn0000002' })]);
+    expect((await chatModels(held.db, TEST_OWNER, BOX, chat)).map((row) => [row.connection, row.provider, row.model, row.calls])).toEqual([
+      ['conn0000001', 'anthropic', 'claude-sonnet-5-5', 2],
+      ['conn0000002', 'anthropic', 'claude-sonnet-5-5', 1],
+    ]);
   });
 
   test('the database refuses a key call without its key, a box call with one, and an unknown lane', async () => {

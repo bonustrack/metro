@@ -1295,16 +1295,22 @@ networks.
   for one), the logo of each model and provider at its usual size, the one with the most tokens
   first, each with a tooltip of the name, the provider and the tokens that model read and wrote,
   with the price after a dot when its calls were priced (`GPT · Codex · 1.2M · $0.84`,
-  `usageWords`; a model with no logo shows its name); Tokens, the sum; and Cost, the sum in
+  `usageWords`; a model with no logo shows its name). **A logo opens the page of the account its
+  calls went through** (Less, 2026-12-19), `#/<org>/organization/models/<connection id>` (`ModelAccount`,
+  where that account's usage windows and spend show): the same model through two accounts is two
+  logos, each with its own link (`gathered` in `lib/chat-workers.ts` keys by account, else by
+  provider, and model). A model an older api.metro.box named no account for keeps its tooltip and
+  opens nothing; an account removed since shows "This account is gone". Tokens, the sum; and Cost, the sum in
   dollars, only when something was priced. A chat with no recorded model keeps two rows, Tokens
   and Cost. **Each value comes right after its label, on the left** (Less, 2026-12-18: "align
   everything to left", "next to label, not aligned like a column together"), 10 px apart.
   The chat's page sums every thread, so every worker at any depth; a worker's page sums that
   worker and every worker whose `parent` chain reaches it (`chatModelsUsed`, `workerModelsUsed` in
   `lib/chat-workers.ts`). The chat read answers
-  `models: [{worker, parent, provider, model, calls, tokens, micros}]` (`chatModels` in
+  `models: [{worker, parent, connection, provider, model, calls, tokens, micros}]` (`chatModels` in
   `@metro-labs/connectors/db/model-calls`: the calls of that chat that answered, `outcome = 'ok'`,
-  so a model that only failed is not listed, grouped by worker, provider and model, 500 rows at
+  so a model that only failed is not listed, grouped by worker, account (`connection`, 2026-12-19),
+  provider and model, 500 rows at
   most; `tokens` is input, output, cache reads and cache writes together, `micros` the summed
   `cost_micros`, 0 for a subscription; a failed read only logs and answers none; part of the read's
   `rev`). The name is the one the composer showed when a message was sent with that model

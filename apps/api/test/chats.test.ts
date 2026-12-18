@@ -422,7 +422,7 @@ describe('the agent’s reply', () => {
     await recordModelCalls(held.db, [{ ...call, id: 'call0000001' }, { ...call, id: 'call0000002' }, { ...call, id: 'call0000003', chat: null }]);
     const moved = await api('GET', `/api/chats/${chat}?events=1&known=${field<string>(first.body, 'rev')}`);
     expect(moved.body.same).toBeUndefined();
-    expect(moved.body.models).toEqual([{ worker: 'w1', parent: null, provider: 'codex', model: 'gpt-6.3-astra', calls: 2, tokens: 4, micros: 0 }]);
+    expect(moved.body.models).toEqual([{ worker: 'w1', parent: null, connection: 'conn0000001', provider: 'codex', model: 'gpt-6.3-astra', calls: 2, tokens: 4, micros: 0 }]);
     expect(moved.body.spend).toBeNull();
   });
 

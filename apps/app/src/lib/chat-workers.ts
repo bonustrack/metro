@@ -156,17 +156,21 @@ export function workerSpend(spend: ChatSpend | null, agent: string | null): numb
 export interface ModelUsed {
   model: string;
   provider: string | null;
+  connection: string | null;
   calls: number;
   tokens: number;
   micros: number;
 }
 
+export const modelUsedKey = ({ connection, provider, model }: Pick<ModelUsed, 'connection' | 'provider' | 'model'>): string =>
+  `${connection === null ? `provider:${provider ?? ''}` : `connection:${connection}`}\n${model}`;
+
 function gathered(uses: readonly ChatModelUse[]): ModelUsed[] {
   const found = new Map<string, ModelUsed>();
-  for (const { model, provider, calls, tokens, micros } of uses) {
-    const key = `${provider ?? ''}\n${model}`;
+  for (const { model, provider, connection, calls, tokens, micros } of uses) {
+    const key = modelUsedKey({ connection, provider, model });
     const had = found.get(key);
-    found.set(key, { model, provider, calls: (had?.calls ?? 0) + calls, tokens: (had?.tokens ?? 0) + tokens, micros: (had?.micros ?? 0) + micros });
+    found.set(key, { model, provider, connection, calls: (had?.calls ?? 0) + calls, tokens: (had?.tokens ?? 0) + tokens, micros: (had?.micros ?? 0) + micros });
   }
   return [...found.values()].sort((a, b) => b.tokens - a.tokens || b.calls - a.calls || a.model.localeCompare(b.model));
 }

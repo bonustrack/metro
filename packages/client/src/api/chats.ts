@@ -86,6 +86,7 @@ export interface ChatSpend {
 export interface ChatModelUse {
   worker: string | null;
   parent: string | null;
+  connection: string | null;
   provider: string | null;
   model: string;
   calls: number;
@@ -131,7 +132,7 @@ const MODEL_USES_MAX = 500;
 
 function toModelUse(value: unknown): ChatModelUse | null {
   if (!isRecord(value) || typeof value.model !== 'string' || value.model === '') return null;
-  return { worker: filled(value.worker), parent: filled(value.parent), provider: filled(value.provider), model: value.model, calls: microsOf(value.calls), tokens: microsOf(value.tokens), micros: microsOf(value.micros) };
+  return { worker: filled(value.worker), parent: filled(value.parent), connection: filled(value.connection), provider: filled(value.provider), model: value.model, calls: microsOf(value.calls), tokens: microsOf(value.tokens), micros: microsOf(value.micros) };
 }
 
 const toModelUses = (value: unknown): ChatModelUse[] =>
