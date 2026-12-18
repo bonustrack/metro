@@ -192,6 +192,32 @@ describe('the chat streams', () => {
     await until(() => streams.count === 0);
   });
 
+  test("a follow-up taken by the chat's kept session streams its reply the same way, from the same process", async () => {
+    const chat = 'chat0000003';
+    expect((await post('/api/chat/turns', { ticket: ticketOf({ chat, message: 'msg00000003' }), text: 'Hello' })).status).toBe(200);
+    await tick();
+    const child = only(made.children, made.children.length - 1);
+    child.say({ t: 'took', r: 'msg00000003' });
+    child.say({ t: 'done', r: 'msg00000003', state: 'done', error: null });
+    child.say({ t: 'idle' });
+    await until(() => made.posted.some((saved) => saved.message === 'msg00000003'));
+    await tick(20);
+    const count = made.children.length;
+    expect((await post('/api/chat/turns', { ticket: ticketOf({ chat, message: 'msg00000004' }), text: 'Hello' })).status).toBe(200);
+    const stream = new Reader(await post('/api/chat/turns/msg00000004/stream', { ticket: viewTicket({ chat }), after: Number.MAX_SAFE_INTEGER }));
+    await until(() => stream.views().length === 1);
+    expect(made.children).toHaveLength(count);
+    expect(child.sent.map((line) => line.t)).toEqual(['turn', 'turn']);
+    child.say({ t: 'took', r: 'msg00000004' });
+    child.say({ t: 'part', r: 'msg00000004', n: 0, part: { type: 'text', text: 'Again' } });
+    await until(() => stream.views().length === 2);
+    expect(stream.views()[1]).toMatchObject({ events: [{ t: 'part', n: 0 }] });
+    child.say({ t: 'done', r: 'msg00000004', state: 'done', error: null });
+    await until(() => stream.ended);
+    expect(stream.views().at(-1)).toMatchObject({ done: true, state: 'done', delivery: 'saved' });
+    expect(streams.count).toBe(0);
+  });
+
   test('a reply that leaves the box mid-stream ends the stream with a failure event, and a broken read never kills the daemon', async () => {
     let reads = 0;
     const feed = (fail: Error) => ({

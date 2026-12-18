@@ -36,6 +36,7 @@ import { runningAsRoot } from '../metro-user/privilege.js';
 import { prepareAgentRunner, provisionAgentUser } from '../agent-user/provision.js';
 import { agentUserMissing, claudeHome } from '../agent-user/user.js';
 import { tryPythonCommand } from '../agent-user/python-command.js';
+import { viewStamp } from '../agent-user/view.js';
 import { blockImds } from '../metro-user/imds.js';
 import { followRelease } from '../metro-user/root-follow.js';
 import { sessionOnThisVersion, unwatchSession, watchSession } from '../claude/session.js';
@@ -153,7 +154,7 @@ const chatSessions = new ChatSessions(chatSessionStore(METRO_API, () => readAgen
 const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHome() ?? homedir(), 'chat-files')));
 
 const chatWorkers = new WorkersReport((chat, running) => postChatWorkers(chat, running));
-const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, now: () => Date.now() });
+const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {

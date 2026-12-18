@@ -429,6 +429,21 @@ describe('a chat session replies at once and posts what its workers bring later'
     await h.running;
   });
 
+  test('a session kept after it said idle takes the next message into the same conversation, and once ended it takes none', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, text('Here.'));
+    await until(() => h.idle(), 'idle');
+    expect(h.session.turn(ask('m2', 'And now?'))).toBe(true);
+    await until(() => s.inputs.length === 2, 'the second message');
+    s.turn(1, text('Now this.'));
+    await until(() => h.done('m2') !== undefined, 'the second reply');
+    expect(h.said('m2')).toBe('Now this.');
+    h.session.end();
+    await h.running;
+    expect(h.session.turn(ask('m3'))).toBe(false);
+  });
+
   test('ending with workers running posts the note and leaves no process behind', async () => {
     const h = harness();
     const s = await h.ready();

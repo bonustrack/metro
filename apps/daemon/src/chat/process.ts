@@ -89,6 +89,17 @@ export class ChatProcess {
     });
   }
 
+  halt(turn: Turn): void {
+    if (turn.done || this.exited) return;
+    this.stopping = turn.id;
+    this.send({ t: 'stop' });
+    this.later(this.grace, () => {
+      if (turn.done) return;
+      log.warn({ chat: this.chat, turn: turn.id }, 'chat: a stopped reply did not end, so its agent session is ended');
+      this.terminate();
+    });
+  }
+
   end(note: string | null = null): void {
     if (this.ending || this.exited) return;
     this.send({ t: 'end', ...(note === null ? {} : { note }) });

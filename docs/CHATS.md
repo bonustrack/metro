@@ -651,8 +651,38 @@ in one reply; that batching is gone for boxes with the live session.
   A message to a chat whose session is alive goes straight into it (`{turn, queued: true}` while
   another reply of that session runs), and **each message gets its own reply**, in order. The
   session lives while a reply runs, a worker runs, or a post is being written; then the runner says
-  `{t: 'idle'}`, the box writes `{t: 'end'}` and closes its stdin, and the next message starts a new
-  process that resumes the conversation.
+  `{t: 'idle'}`, and the box keeps it for the chat's next message (below) or writes `{t: 'end'}` and
+  closes its stdin, and the next message starts a new process that resumes the conversation.
+- **A quiet session is kept 10 minutes for the next message of the same person** (2026-12-18,
+  `chat/kept.ts`): starting `metro chat` cost 2.1 s (Emma, median of 512 replies) to 4.4 s (Rosa)
+  before the first model call, and a kept session skips it. At `idle` the box keeps the process
+  instead of ending it, and a message to that chat goes into it only when a new process would treat
+  it the same: the same author, the same sender (name, email, admin, guest), the same effort and
+  model choice as the last message the session took (`fitOf`), and the same files a new `metro chat`
+  reads (the agent view's `agent.json`, `model.json`, `claude-setup.json` and `system-prompt.md`,
+  `viewStamp` in `agent-user/view.ts`). Anything else ends the kept process and the message waits
+  for its exit, then starts a new one that resumes the conversation, as before: rights never pass
+  from one message to the next, and a model or effort never depends on `applyFlagSettings`
+  succeeding. Only a quiet session is checked: a session whose workers or post still run takes
+  every message, as before. A session is kept only when its runner says `{t: 'took', r}` for each
+  turn line it accepts (a `metro chat` older than this change never does, so it ends at idle as
+  before), and only while it has a whole reply's time (2 hours) left before its 8 hour cap. A message
+  handed to a session that says `took` and does not get it within 15 s ends with "The agent could not
+  start this reply." and the session gets SIGTERM, so a hung session never holds a message; a crash
+  ends its reply with the usual error, and the next message starts a new process. At most 2 kept
+  sessions per box (`KEPT_MAX`; one idle kept `metro chat` measured 260 to 360 MB with its Claude Code,
+  245 MB without the `metro chat` parent, on 2026-12-18), the one kept longest ago ends first; a kept
+  session counts among the 5 live sessions but gives its place to a new chat at once (it ends, and
+  no longer counts while it exits); one with no message for 10 minutes ends; all end with Metro.
+  Nothing is written down. A kept session keeps the memory section it read when it started, and
+  its transcript stays on the box while it lives (the session cleanup skips live chats). Its MCP side
+  session closes after 10 quiet minutes like any other and is adopted again at its next call. Its
+  reply streams like any other (the streams follow the message, not the process), and the update
+  fingerprint of 2026-12-18 reads neither `chat-main.ts` nor `chat-session.ts`, so the `took` line
+  restarts no agent session.
+  Measured with `scripts/sdk-runner/chat-follow-up.ts` (the daemon's `ChatTurns` running the real
+  `metro chat` against a local daemon and a scripted model, a follow-up 9 s after the reply): from
+  the follow-up to its first model request, a median of 494 ms on main and 16 ms with this change, on a Mac.
 - **Places**: at most 3 sessions answering a person at once per box (`RUNNING_MAX`, 429 `The agent
   is already answering 3 chats.` for a new chat), counting model work only: a session that only
   waits on its workers takes no place. At most 5 live sessions per box (`LIVE_MAX`, 429 `The agent
@@ -939,7 +969,8 @@ in one reply; that batching is gone for boxes with the live session.
   (`replaceReply` changes the body only). The runner reports the running workers (`{t: 'workers'}`, `local_agent`, `local_workflow`,
   `remote_agent` and `mcp_task` in Claude Code's `background_tasks_changed`, never a shell, a monitor
   or an ambient task) and says `{t: 'idle'}` 5 s after the last activity with nothing running (30 s
-  after a worker's notice, so its turn can start). **A worker's approval waits in a post, in the chat
+  after a worker's notice, so its turn can start), and `{t: 'took', r}` for each turn line it
+  accepts, the first included (2026-12-18, see the kept session above). **A worker's approval waits in a post, in the chat
   only**, answered through a ticket of that chat (`POST /api/chat/live/answer`) by the person whose
   message started the worker (below), never listed on the agent's Home, so a private chat stays
   private; one nobody answers in 30 minutes is denied with a
