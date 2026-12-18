@@ -79,7 +79,7 @@ describe('fetching a session from Metro before it runs', () => {
     const left: string[][] = [];
     const staging: StageDeps = {
       ...deps(),
-      exists: (path) => { checked.push(path); return existsSync(path); },
+      exists: (path) => { checked.push(path); return Promise.resolve(existsSync(path)); },
       later: (_session, wanted) => { left.push(wanted.map((want) => want.file.path)); },
     };
     expect(await stageSession(staging, S)).toEqual({ files: 0, bytes: 0, incomplete: 0, later: 1 });
@@ -87,13 +87,13 @@ describe('fetching a session from Metro before it runs', () => {
     expect(left).toEqual([[`${S}/tool-results/missing.txt`]]);
   });
 
-  test('a session folder that cannot be listed falls back to one check per file', () => {
+  test('a session folder that cannot be listed falls back to one check per file', async () => {
     mkdirSync(join(dir, 'project'), { recursive: true });
     writeFileSync(join(dir, 'project', S), 'a file where the folder should be');
     writeFileSync(local(`${S}.jsonl`), 'on the box');
-    const here = presentOf(join(dir, 'project'), S);
-    expect(here(local(`${S}.jsonl`))).toBe(true);
-    expect(here(local(`${S}/subagents/agent-a1.jsonl`))).toBe(false);
+    const here = await presentOf(join(dir, 'project'), S);
+    expect(await here(local(`${S}.jsonl`))).toBe(true);
+    expect(await here(local(`${S}/subagents/agent-a1.jsonl`))).toBe(false);
   });
 
   test('a file Metro does not hold whole, or whose bytes do not match, is not written at all', async () => {

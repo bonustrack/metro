@@ -3,9 +3,9 @@ import * as fs from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { PassThrough, type Readable } from 'node:stream';
 import { runningAsMetro } from '../metro-user/privilege.js';
-import { endProcess, idleWatch } from './agent-async.js';
+import { endProcess, idleWatch, runCommand, type AgentRun } from './agent-async.js';
 import { shAsSync } from './agent-sync.js';
-import { agentUser, asUser, type AgentUser } from './user.js';
+import { agentUser, asUser, SH, type AgentUser } from './user.js';
 
 export interface AgentStat {
   size: number;
@@ -103,11 +103,16 @@ function coded(message: string, code: string): Error {
   return err;
 }
 
-function asAgentSh(script: string, args: string[], failure = 'ENOENT', outputMax = MAX_OUTPUT): Buffer {
-  const run = shAsSync(agentUser(), script, args, { timeoutMs: READ_TIMEOUT_MS, outputMax });
+function answered(run: AgentRun, args: string[], failure: string): Buffer {
   if (run.status !== 0) throw coded(run.stderr || `no such file or directory, ${args[0] ?? ''}`, run.status === 66 ? 'ENOENT' : failure);
   return run.stdout;
 }
+
+const asAgentSh = (script: string, args: string[], failure = 'ENOENT', outputMax = MAX_OUTPUT): Buffer =>
+  answered(shAsSync(agentUser(), script, args, { timeoutMs: READ_TIMEOUT_MS, outputMax }), args, failure);
+
+const asAgentShAsync = async (script: string, args: string[], outputMax: number): Promise<Buffer> =>
+  answered(await runCommand(asUser(agentUser(), SH, ['-c', script, 'metro', ...args]), 'sh', { timeoutMs: READ_TIMEOUT_MS, outputMax }), args, 'ENOENT');
 
 const untrusted = (path: string): Error => coded(`the agent answered something Metro will not use for ${path}`, 'EIO');
 
@@ -120,19 +125,51 @@ function viaAgent<T>(native: () => T, fallback: () => T): T {
   }
 }
 
-export function existsSync(path: string): boolean {
+async function viaAgentAsync<T>(native: () => T, fallback: () => Promise<T>): Promise<T> {
+  try {
+    return native();
+  } catch (err) {
+    if (!refused(err)) throw err;
+    return fallback();
+  }
+}
+
+const EXISTS = 'test -e "$1"';
+
+function hereNative(path: string): 'yes' | 'no' | 'ask' {
   try {
     guardPath(path);
     fs.accessSync(path, fs.constants.F_OK);
-    return true;
+    return 'yes';
   } catch (err) {
-    if (!refused(err)) return false;
-    try {
-      asAgentSh('test -e "$1"', [path], 'ENOENT', LINE_MAX);
-      return true;
-    } catch {
-      return false;
-    }
+    return refused(err) ? 'ask' : 'no';
+  }
+}
+
+export function existsSync(path: string): boolean {
+  const here = hereNative(path);
+  if (here !== 'ask') return here === 'yes';
+  try {
+    asAgentSh(EXISTS, [path], 'ENOENT', LINE_MAX);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function existsAsync(path: string): Promise<boolean> {
+  const here = hereNative(path);
+  if (here !== 'ask') return here === 'yes';
+  return asAgentShAsync(EXISTS, [path], LINE_MAX).then(() => true, () => false);
+}
+
+export function changeMark(path: string): string | null {
+  try {
+    guardPath(path);
+    const stat = fs.statSync(path, { bigint: true });
+    return `${String(stat.ino)}:${String(stat.size)}:${String(stat.mtimeNs)}:${String(stat.ctimeNs)}`;
+  } catch (err) {
+    return codeOf(err) === 'ENOENT' ? 'absent' : null;
   }
 }
 
@@ -196,20 +233,25 @@ export function readFileSync(path: string, encoding: 'utf8'): string {
   );
 }
 
-export function readRange(path: string, start: number, length: number): Buffer {
-  return viaAgent(
-    () => {
-      const fd = openGuarded(path);
-      try {
-        const buffer = Buffer.alloc(length);
-        return buffer.subarray(0, fs.readSync(fd, buffer, 0, length, start));
-      } finally {
-        fs.closeSync(fd);
-      }
-    },
-    () => asAgentSh('tail -c +"$2" -- "$1" | head -c "$3"', [path, String(start + 1), String(length)], 'ENOENT', Math.max(length, 1)),
-  );
+function nativeRange(path: string, start: number, length: number): Buffer {
+  const fd = openGuarded(path);
+  try {
+    const buffer = Buffer.alloc(length);
+    return buffer.subarray(0, fs.readSync(fd, buffer, 0, length, start));
+  } finally {
+    fs.closeSync(fd);
+  }
 }
+
+const RANGE = 'tail -c +"$2" -- "$1" | head -c "$3"';
+
+const rangeArgs = (path: string, start: number, length: number): string[] => [path, String(start + 1), String(length)];
+
+export const readRange = (path: string, start: number, length: number): Buffer =>
+  viaAgent(() => nativeRange(path, start, length), () => asAgentSh(RANGE, rangeArgs(path, start, length), 'ENOENT', Math.max(length, 1)));
+
+export const readRangeAsync = (path: string, start: number, length: number): Promise<Buffer> =>
+  viaAgentAsync(() => nativeRange(path, start, length), () => asAgentShAsync(RANGE, rangeArgs(path, start, length), Math.max(length, 1)));
 
 export interface TreeFile {
   path: string;
@@ -240,17 +282,16 @@ export function treeOf(out: Buffer): TreeFile[] {
   return files;
 }
 
-export function listTree(root: string, depth: number): TreeFile[] {
-  return viaAgent(
+export const listTree = (root: string, depth: number): Promise<TreeFile[]> =>
+  viaAgentAsync(
     () => {
       guardPath(root);
       const out: TreeFile[] = [];
       nativeTree(root, '', depth, out);
       return out;
     },
-    () => treeOf(asAgentSh('find -H "$1" -mindepth 1 -maxdepth "$2" -type f -printf "%P\\0%s\\0%T@\\0"', [root, String(depth)], 'ENOENT', LISTING_MAX)),
+    async () => treeOf(await asAgentShAsync('find -H "$1" -mindepth 1 -maxdepth "$2" -type f -printf "%P\\0%s\\0%T@\\0"', [root, String(depth)], LISTING_MAX)),
   );
-}
 
 export function readdirNames(path: string): string[] {
   return readdirEntries(path).map((e) => e.name);

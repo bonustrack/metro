@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { SESSION_CHUNK_BYTES as CHUNK, chunkCount } from '@metro-labs/core/session-paths';
-import { readRange } from '../src/agent-user/agent-fs.ts';
+import { readRangeAsync } from '../src/agent-user/agent-fs.ts';
 import { cutHomeFile, receiveNewHomeFile, replaceHomeFile } from '../src/agent-user/home-fs.ts';
 import type { FetchedFile, FileAsk } from '../src/sessions/fetch.ts';
 import { SessionMirror, type KnownFile, type SaveOutcome, type SentFile, type TopKind } from '../src/sessions/mirror.ts';
@@ -22,12 +22,12 @@ export class Box {
   }
 
   list() {
-    return [...this.files].map(([path, f]) => ({ path, size: f.bytes.length, mtimeMs: f.mtimeMs }));
+    return Promise.resolve([...this.files].map(([path, f]) => ({ path, size: f.bytes.length, mtimeMs: f.mtimeMs })));
   }
 
-  read(path: string, start: number, length: number): Buffer {
+  read(path: string, start: number, length: number): Promise<Buffer> {
     this.reads += 1;
-    return Buffer.from(this.files.get(path)?.bytes.subarray(start, start + length) ?? Buffer.alloc(0));
+    return Promise.resolve(Buffer.from(this.files.get(path)?.bytes.subarray(start, start + length) ?? Buffer.alloc(0)));
   }
 }
 
@@ -132,8 +132,8 @@ export class Metro {
 
 export interface MirrorPlace {
   offsets: SessionOffsets;
-  list: () => { path: string; size: number; mtimeMs: number }[];
-  read: (path: string, start: number, length: number) => Buffer;
+  list: () => Promise<{ path: string; size: number; mtimeMs: number }[]>;
+  read: (path: string, start: number, length: number) => Promise<Buffer>;
   kinds?: Record<string, { kind: TopKind; chat: string | null }>;
 }
 
@@ -158,7 +158,7 @@ export function mirrorOf(metro: Metro, place: MirrorPlace): SessionMirror {
 export const diskPlace = (root: string, offsets: SessionOffsets): MirrorPlace => ({
   offsets,
   list: () => listProject(root),
-  read: (path, start, length) => readRange(join(root, path), start, length),
+  read: (path, start, length) => readRangeAsync(join(root, path), start, length),
 });
 
 export async function settle(mirror: SessionMirror): Promise<number> {
@@ -180,7 +180,7 @@ export function diskStage(dir: string, metro: Metro, offsets: SessionOffsets, no
     files: (session) => Promise.resolve(metro.known([...metro.files.keys()].filter((p) => p.startsWith(session)))),
     fetch: (asks) => Promise.resolve(metro.readFiles(asks)),
     ledger: () => Promise.resolve(null),
-    exists: (path) => existsSync(path),
+    exists: (path) => Promise.resolve(existsSync(path)),
     present: (session) => presentOf(join(dir, 'project'), session),
     readText: (path) => readFileSync(path, 'utf8'),
     writeFile: (path, source, size) => receiveNewHomeFile(path, source, size, 0o600, null),
@@ -189,7 +189,7 @@ export function diskStage(dir: string, metro: Metro, offsets: SessionOffsets, no
       writeFileSync(path, text);
     },
     stat: (path) => (existsSync(path) ? { size: statSync(path).size, mtimeMs: statSync(path).mtimeMs } : null),
-    read: (path, start, length) => readRange(path, start, length),
+    read: (path, start, length) => readRangeAsync(path, start, length),
     stream: (path) => createReadStream(path),
     cut: (path, from, size) => cutHomeFile(path, from, size, null),
     replace: (temp, path) => {

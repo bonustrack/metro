@@ -14,7 +14,7 @@ export interface TrimDeps {
   root: () => string;
   offsets: SessionOffsets;
   stat: (path: string) => { size: number; mtimeMs: number } | null;
-  read: (path: string, start: number, length: number) => Buffer;
+  read: (path: string, start: number, length: number) => Promise<Buffer>;
   stream: (path: string) => Readable;
   cut: (path: string, from: number, size: number) => Promise<string>;
   replace: (temp: string, path: string) => void;
@@ -71,13 +71,13 @@ class ChunkHashes {
   }
 }
 
-function planTrim(deps: TrimDeps, file: KnownFile): Plan | null {
+async function planTrim(deps: TrimDeps, file: KnownFile): Promise<Plan | null> {
   const to = tailChunk(file);
   if (to === 0) return null;
   const local = join(deps.root(), file.path);
   const seen = deps.stat(local);
   if (seen === null) return null;
-  const from = deps.offsets.decide(file.path, seen.size, (start, length) => deps.read(local, start, length));
+  const from = await deps.offsets.decide(file.path, seen.size, (start, length) => deps.read(local, start, length));
   if (from === null || to <= from) return null;
   const drop = (to - from) * CHUNK;
   return seen.size > drop ? { path: file.path, local, seen, from, to, drop } : null;
@@ -99,9 +99,9 @@ async function holdsPrefix(deps: TrimDeps, plan: Plan, metro: Map<number, string
   }
 }
 
-function headOf(deps: TrimDeps, plan: Plan): Head | null {
+async function headOf(deps: TrimDeps, plan: Plan): Promise<Head | null> {
   const length = Math.min(CHUNK, plan.seen.size - plan.drop);
-  const bytes = deps.read(plan.local, plan.drop, length);
+  const bytes = await deps.read(plan.local, plan.drop, length);
   return bytes.length === length ? { chunk: plan.to, head: sha(bytes), bytes: length } : null;
 }
 
@@ -128,7 +128,7 @@ function swap(deps: TrimDeps, plan: Plan, head: Head, temp: string): void {
 }
 
 async function cutAndSwap(deps: TrimDeps, plan: Plan, deadline: number): Promise<string | null> {
-  const head = headOf(deps, plan);
+  const head = await headOf(deps, plan);
   if (head === null) return 'changed';
   const temp = await deps.cut(plan.local, plan.drop, plan.seen.size - plan.drop);
   const late = deps.now() > deadline;
@@ -159,9 +159,9 @@ async function attempt(deps: TrimDeps, file: KnownFile, plan: Plan, deadline: nu
 
 const KEPT = 'sessions: the main session file was kept as it is on this server';
 
-function safePlan(deps: TrimDeps, file: KnownFile): Plan | null {
+async function safePlan(deps: TrimDeps, file: KnownFile): Promise<Plan | null> {
   try {
-    return planTrim(deps, file);
+    return await planTrim(deps, file);
   } catch (err) {
     log.warn({ reason: `failed: ${quiet(deps, join(deps.root(), file.path), err)}` }, KEPT);
     return null;
@@ -169,7 +169,7 @@ function safePlan(deps: TrimDeps, file: KnownFile): Plan | null {
 }
 
 export async function trimMain(deps: TrimDeps, file: KnownFile, deadline: number): Promise<boolean> {
-  const plan = safePlan(deps, file);
+  const plan = await safePlan(deps, file);
   if (plan === null) return false;
   const counts = { chunks: plan.to - plan.from, bytes: plan.drop, kept: plan.seen.size - plan.drop };
   const kept = await attempt(deps, file, plan, deadline).catch((err: unknown) => `failed: ${quiet(deps, plan.local, err)}`);

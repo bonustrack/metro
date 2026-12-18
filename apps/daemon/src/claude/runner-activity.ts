@@ -1,13 +1,22 @@
 import { join } from 'node:path';
 import { parseRunnerActivity, type RunnerActivity } from '@metro-labs/core/runner-activity';
-import { readRange } from '../agent-user/agent-fs.js';
+import { changeMark, readRange } from '../agent-user/agent-fs.js';
 
 const MAX_BYTES = 65_536;
 
+let kept: { path: string; mark: string; bytes: Buffer } | null = null;
+
+function statusBytes(path: string): Buffer {
+  const mark = changeMark(path);
+  if (mark !== null && kept?.path === path && kept.mark === mark) return kept.bytes;
+  const bytes = readRange(path, 0, MAX_BYTES + 1);
+  kept = mark === null ? null : { path, mark, bytes };
+  return bytes;
+}
+
 export function readAgentActivity(home: string): RunnerActivity | null {
   try {
-    const path = join(home, '.metro', 'agent-status.json');
-    const bytes = readRange(path, 0, MAX_BYTES + 1);
+    const bytes = statusBytes(join(home, '.metro', 'agent-status.json'));
     if (bytes.length > MAX_BYTES) return null;
     const raw: unknown = JSON.parse(bytes.toString('utf8'));
     return parseRunnerActivity(raw);

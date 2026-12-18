@@ -15,7 +15,7 @@ export interface Offset extends Head {
   previous?: Head;
 }
 
-export type ReadAt = (start: number, length: number) => Buffer;
+export type ReadAt = (start: number, length: number) => Promise<Buffer>;
 
 const HEAD_RE = /^[0-9a-f]{64}$/;
 
@@ -54,7 +54,7 @@ function parse(text: string): Map<string, Offset> | null {
   return files;
 }
 
-const headAt = (read: ReadAt, start: number, size: number, head: Head): boolean => size >= start + head.bytes && sha(read(start, head.bytes)) === head.head;
+const headAt = async (read: ReadAt, start: number, size: number, head: Head): Promise<boolean> => size >= start + head.bytes && sha(await read(start, head.bytes)) === head.head;
 
 export class SessionOffsets {
   private files: Map<string, Offset> | null | undefined;
@@ -95,7 +95,7 @@ export class SessionOffsets {
     this.save(next);
   }
 
-  decide(path: string, size: number, read: ReadAt): number | null {
+  async decide(path: string, size: number, read: ReadAt): Promise<number | null> {
     if (sessionPath(path)?.kind !== 'top') return 0;
     const files = this.loaded();
     if (files === null) return null;
@@ -103,11 +103,11 @@ export class SessionOffsets {
     return offset === undefined ? 0 : this.decideFor(path, offset, size, read);
   }
 
-  private decideFor(path: string, offset: Offset, size: number, read: ReadAt): number | null {
+  private async decideFor(path: string, offset: Offset, size: number, read: ReadAt): Promise<number | null> {
     const base = offset.previous?.chunk ?? 0;
     const cut = (offset.chunk - base) * CHUNK;
-    if (size < cut || headAt(read, 0, size, offset)) return offset.chunk;
-    if (headAt(read, cut, size, offset)) {
+    if (size < cut || (await headAt(read, 0, size, offset))) return offset.chunk;
+    if (await headAt(read, cut, size, offset)) {
       if (offset.previous === undefined) this.drop(path);
       else this.set(path, offset.previous);
       return base;

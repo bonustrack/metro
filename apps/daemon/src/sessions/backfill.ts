@@ -70,11 +70,16 @@ function takeBatch(queue: Queue): StageWant[] {
     const size = want.file.size - want.from * CHUNK;
     if (wanted.length > 0 && bytes + size > BATCH_BYTES) break;
     queue.items.shift();
-    if (queue.deps.exists(join(queue.deps.root(), want.file.path))) continue;
     wanted.push(want);
     bytes += size;
   }
   return wanted;
+}
+
+async function absent(deps: StageDeps, wanted: StageWant[]): Promise<StageWant[]> {
+  const missing: StageWant[] = [];
+  for (const want of wanted) if (!(await deps.exists(join(deps.root(), want.file.path)))) missing.push(want);
+  return missing;
 }
 
 export class Backfill {
@@ -231,7 +236,7 @@ export class Backfill {
     const { queue } = batch;
     this.flying = { session: batch.session, paths: new Set(batch.wanted.map((want) => want.file.path)) };
     try {
-      const staged = await fetchWanted({ ...queue.deps, fetch: this.paced(queue.deps.fetch) }, batch.wanted);
+      const staged = await fetchWanted({ ...queue.deps, fetch: this.paced(queue.deps.fetch) }, await absent(queue.deps, batch.wanted));
       this.busy = 0;
       Object.assign(queue, { failures: 0, files: queue.files + staged.files, bytes: queue.bytes + staged.bytes, incomplete: queue.incomplete + staged.incomplete });
     } catch (err) {
