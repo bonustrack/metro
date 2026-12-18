@@ -17,5 +17,6 @@ export async function saveChatView(deps: ChatsDeps, caller: Caller, body: unknow
   const agents = body.agents === undefined ? null : agentOrderOf(body.agents);
   if (body.agents !== undefined && agents === null) throw new ApiError(INVALID_AGENTS, 400);
   await setChatView(deps.db(), caller.owner, caller.session.userId, { groupBy: body.groupBy, sort, agents }, deps.now());
+  deps.live?.person(caller.owner, caller.session.userId);
   return readChatView(deps, caller);
 }

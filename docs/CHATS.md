@@ -82,8 +82,10 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   does not look busy forever (the box's 2-hour cap plus its 10 minutes of save retries); else `unread`
   when the newest message is a reply past what this person has read, else null. Reading a chat page also updates
   that chat's `activity` in the cached list at once. The list shows `working` as a gray dot that pulses in opacity only, and
-  `unread` as a still white dot (not for the chat open on screen); it re-reads every 10 s while a
-  chat is working, else every 30 s, and once more when an open chat's reply is saved.
+  `unread` as a still white dot (not for the chat open on screen); it re-reads as soon as the live
+  stream says a chat changed (see Live notices from api.metro.box), once more when an open chat's reply
+  is saved, and every minute as a safety net; with no live stream it re-reads every 10 s while a chat
+  is working, else every 30 s.
 - **A person can mark a chat as unread, and as read** (Less, 2026-12-18: "similar than on stage.box";
   `0071_chat_marked_unread` adds `chat_reads.unread`): `PUT /api/chats/<id>/unread` sets the mark for
   the caller alone and `DELETE` clears it and moves `seen_seq` to the newest message (`markChat` in
@@ -1083,8 +1085,10 @@ in one reply; that batching is gone for boxes with the live session.
   still read whole (500 messages and 4 MiB at most), so the reply logic, the workers and the read marks
   see every message; the phone's list was already windowed (`ChatFeed.tsx`). The feed is keyed by the
   chat, so opening another chat starts again at its newest rows.
-- The page re-reads an open chat from api.metro.box every 10 s, only while its tab is visible, so what
-  others (or the same person in another window) write shows up. Each read brings a new view
+- The page re-reads an open chat from api.metro.box as soon as the live stream says it changed (see
+  Live notices from api.metro.box), and every minute as a safety net; with no live stream, every 10 s.
+  Either way only while its tab is visible, so what others (or the same person in another window)
+  write shows up. Each read brings a new view
   ticket, so the ticket reaches the rows as a getter and a read that changed no message re-renders
   none of them (`docs/rules/APP.md`, Speed). **A read names what the page already has** (2026-12-13):
   the answer carries `rev`, the SHA-256 of the chat, its messages and its people; the page sends it
@@ -1693,6 +1697,61 @@ needed: a run is an ordinary chat turn, started the way the page starts one.
   tool. Anyone who may manage it changes, pauses or deletes it; **a deleted one is never made
   again**, and an agent moved to another organization gets a new one there (the move clears the
   mark and drops the old routines). What the tool runs on the server: `docs/rules/BOX-USERS.md`.
+
+## Live notices from api.metro.box (2026-12-18)
+
+The page used to learn about a change only from its timers: an open chat every 10 s, the chat list
+every 30 s, approvals every 30 s, routines every 15 to 30 s. Now each signed-in tab holds one
+Server-Sent Events stream from api.metro.box that says only what changed, never what it says, and the
+page re-reads exactly that at once (`apps/api/src/live/`, the client's `api/live.ts`, the page's
+`lib/live-updates.ts`).
+
+- **The route** is `GET /api/live` with the bearer in the `Authorization` header like every api route,
+  never a token in the address (the page reads it with fetch streaming, the same reader as the reply
+  stream, `readEventStream`). A run token (`use: run`) or a token with no organization is a 401. The
+  stream belongs to the organization of the token, so it follows the tab: a tab that switches
+  organization closes its stream and opens one with the new token (`subscribeAccountScope`), and its
+  queries are dropped as before (`dropStaleQueries`).
+- **The notices** are one JSON line each: `{t: 'chat', chat}` (that chat changed: a message, a reply
+  or a post the agent saved, a rename, a change of members or sharing, tags, workers starting or
+  stopping, a deletion, a new chat), `{t: 'chats'}` (the person's own pins, pin order or list view, sent
+  to that person's other pages only), `{t: 'approvals', agent}` (an approval of that agent was asked or
+  answered through mcp.metro.box), `{t: 'access'}` (a person's own access approval) and
+  `{t: 'routines'}` (a routine changed or a run started or ended; every member reads routines). A notice
+  never carries a title, a text, a name or a tool.
+- **Who is told**: a chat notice goes only to the people who can read that chat (`chatReaders` in
+  `live/readers.ts`, the same rule as `openChat`: its starter, a member, a role it is shared with, or
+  everyone when it is open to the organization; an admin is not told about a private chat they cannot
+  open). When access is taken away or the chat is deleted, the people who could read it just before
+  are told too (`changeChat` and `removeChat` pass the chat as it was), so their list drops it. A
+  person never learns that a chat they cannot read changed. An approval notice goes to the admins and
+  to the members who may answer that connector or memory collection (`mayAnswer`), an access notice to
+  the person who asked and the admins, as the lists themselves are filtered.
+- **Where changes come from**: api.metro.box runs one copy at a time, so the chat, tag, routine and
+  agent reply routes tell an in-memory hub (`LiveHub`) right after they write; chat notices are gathered
+  for 50 ms, so a burst is one read. Approvals are written by mcp.metro.box, another process, and
+  PgBouncer's transaction pooling rules out LISTEN/NOTIFY, so while at least one stream is open one
+  query a second reads the `mcp_approvals` rows of the organizations with an open stream that were
+  asked or answered in the last 15 s (`watchApprovals` in `live/approvals.ts`; a row is told once per
+  state). No stream open, no query.
+- **What a box holds is not covered**: the approvals the agent's own server keeps (Claude Code prompts
+  and channel approvals, `GET /api/approvals` on the box) are written by no service of Metro's, so the
+  page keeps polling them every 30 s. An approval mcp.metro.box asked for a box's agent re-reads that
+  box's list 2 s after the notice, once the box had the time to fetch it. A guest's or a public page
+  (`/api/shared/chats/<id>`) has no stream and keeps its poll.
+- **Limits**: 8 streams per person (counted across organizations) and 2,000 in all; past either, a
+  429 and the page keeps polling. A comment `: beat` every 15 s keeps proxies from closing a quiet
+  stream (the page drops a stream silent for 40 s). The stream ends when the access token expires (10
+  minutes), and at sign-out (`POST /api/auth/logout` closes every stream of that session); the page
+  opens the next one at once with a fresh token, within a second plus a random spread after a stream
+  that lived (so a deploy does not bring every page back in the same instant), and waits 2 s doubling
+  to a minute after one that failed. A 401 or a changed account stops it.
+- **Nothing is lost between two streams**: when a stream opens, the page re-reads every query the
+  stream covers whose answer is older than the moment it asked for that stream (`refreshMissed`), so a
+  change made during a reconnect, a deploy (the hub lives in memory, and two copies run for a moment
+  while one replaces the other) or a 429 still shows. The timers stay as a safety net: every minute
+  for the open chat, the chat list, approvals of agents without a server, access approvals and
+  routines while a stream is open (`useLivePoll`, `SAFETY_POLL_MS`), their old pace when none is.
 
 ## What private does not cover
 

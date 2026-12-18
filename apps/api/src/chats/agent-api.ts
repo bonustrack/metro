@@ -82,6 +82,8 @@ async function saveReply(deps: AgentChatsDeps, identity: AgentKeyRow, body: unkn
   if (kept === null) await appendMessage(db, { id, chat: chat.id, role: 'assistant', author: null, replyTo: asked.id, answeredBy: null, body: sealed, at: now }, answers);
   else await replaceReply(db, chat.id, id, sealed, answers);
   if (asked.seq === 1) await setRunState(db, chat.id, reply.state);
+  deps.live?.chat(chat.owner, chat.id);
+  if (asked.seq === 1) deps.live?.routines(chat.owner);
   log.info({ chat: chat.id, agent: identity.agent, state: reply.state, parts: reply.parts.length, answers: answers.length }, 'chats: an agent reply was kept');
   return { id };
 }
@@ -135,6 +137,7 @@ async function savePost(deps: AgentChatsDeps, identity: AgentKeyRow, body: unkno
   const sealed = sealBody(keysOf(deps), chat.owner, chat.id, id, reply);
   if (kept === null) await keepPost(db, { id, chat: chat.id, role: 'assistant', author: null, replyTo: null, answeredBy: null, body: sealed, at: now }, now);
   else await replaceReply(db, chat.id, id, sealed);
+  deps.live?.chat(chat.owner, chat.id);
   log.info({ chat: chat.id, agent: identity.agent, state: reply.state, parts: reply.parts.length }, 'chats: an agent post was kept');
   return { id };
 }
@@ -154,6 +157,7 @@ async function saveTitle(deps: AgentChatsDeps, identity: AgentKeyRow, body: unkn
   if ((await agentRenamesSince(db, chat.id, now - HOUR_MS)) >= RENAMES_PER_HOUR) throw new PostLimit(TOO_MANY_RENAMES, 'rename_limit');
   await updateChat(db, chat.id, { title: sealTitle(keys, chat.owner, chat.id, title) });
   await noteRename(db, keys, chat, title, null, now);
+  deps.live?.chat(chat.owner, chat.id);
   log.info({ chat: chat.id, agent: identity.agent }, 'chats: an agent renamed a chat');
   return { renamed: true };
 }
@@ -166,6 +170,7 @@ async function saveWorkers(deps: AgentChatsDeps, identity: AgentKeyRow, body: un
   const found = await chatOf(db, identity.owner, chatId);
   if (found?.agent !== identity.agent) throw new ApiError('no such chat for this agent', 404);
   await setWorkersUntil(db, found.id, input.running ? deps.now() + WORKERS_HOLD_MS : null);
+  deps.live?.chat(found.owner, found.id);
   return { running: input.running };
 }
 
@@ -187,7 +192,10 @@ async function saveTags(deps: AgentChatsDeps, identity: AgentKeyRow, body: unkno
   if (Object.keys(change).length === 0) return { tags: await tagsOfChat(db, chat.id), options: await tagOptions(db, chat.owner), changed: false };
   if ((await agentRenamesSince(db, chat.id, now - HOUR_MS)) >= TAG_CHANGES_PER_HOUR) throw new PostLimit(TOO_MANY_TAG_CHANGES, 'tag_limit');
   const answer = await saveChatTags(db, keysOf(deps), chat, change, null, now);
-  if (answer.changed) log.info({ chat: chat.id, agent: identity.agent }, 'chats: an agent changed the status, priority or labels of a chat');
+  if (answer.changed) {
+    deps.live?.chat(chat.owner, chat.id);
+    log.info({ chat: chat.id, agent: identity.agent }, 'chats: an agent changed the status, priority or labels of a chat');
+  }
   return { ...answer };
 }
 

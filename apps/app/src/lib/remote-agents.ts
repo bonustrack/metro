@@ -3,6 +3,7 @@ import { fetchAgentKeys, fetchRemoteApprovals, type AgentKey, type RemoteApprova
 import { accountScopeIdentity } from '@metro-labs/client/auth/account';
 import type { OrgConnector } from '@metro-labs/client/api/org-connectors';
 import { useOrgConnectorsQuery } from './org-connector-queries.js';
+import { useLivePoll } from './live-state.js';
 import { orgKey } from './queries.js';
 import { useSharedPoll } from './shared-poll.js';
 
@@ -20,12 +21,12 @@ const approvalsOptions = (agent: string): UseQueryOptions<RemoteApproval[], Erro
 });
 
 export function useRemoteApprovalLists(agents: string[]): UseQueryResult<RemoteApproval[]>[] {
-  useSharedPoll(agents.map(approvalsKey), APPROVALS_POLL_MS);
+  useSharedPoll(agents.map(approvalsKey), useLivePoll(APPROVALS_POLL_MS));
   return useQueries({ queries: agents.map(approvalsOptions) });
 }
 
 export function useRemoteApprovals(agent: string): UseQueryResult<RemoteApproval[]> {
-  useSharedPoll([approvalsKey(agent)], APPROVALS_POLL_MS);
+  useSharedPoll([approvalsKey(agent)], useLivePoll(APPROVALS_POLL_MS));
   return useQuery(approvalsOptions(agent));
 }
 
