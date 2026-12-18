@@ -87,7 +87,7 @@ export default defineConfig({
     },
     'packages/inference': {
       type: 'library',
-      knip: { project: ['src/**/*.ts'] },
+      knip: { entry: ['test/**/*.ts'], project: ['src/**/*.ts'] },
     },
     'packages/sdk-runner': {
       type: 'library',
@@ -98,31 +98,31 @@ export default defineConfig({
     },
     'packages/webhook': {
       type: 'library',
-      knip: { project: ['src/**/*.ts'] },
+      knip: { entry: ['test/**/*.ts'], project: ['src/**/*.ts'] },
     },
     'packages/discord-bot': {
       type: 'library',
-      knip: { project: ['src/**/*.ts'] },
+      knip: { entry: ['test/**/*.ts'], project: ['src/**/*.ts'] },
     },
     'packages/telegram-bot': {
       type: 'library',
-      knip: { project: ['src/**/*.ts'] },
+      knip: { entry: ['test/**/*.ts'], project: ['src/**/*.ts'] },
     },
     'packages/telegram': {
       type: 'library',
-      knip: { project: ['src/**/*.ts'] },
+      knip: { entry: ['test/**/*.ts'], project: ['src/**/*.ts'] },
     },
     'packages/threema': {
       type: 'library',
-      knip: { project: ['src/**/*.ts'] },
+      knip: { entry: ['test/**/*.ts'], project: ['src/**/*.ts'] },
     },
     'packages/whatsapp': {
       type: 'library',
-      knip: { project: ['src/**/*.ts'] },
+      knip: { entry: ['test/**/*.ts'], project: ['src/**/*.ts'] },
     },
     'packages/xmtp': {
       type: 'library',
-      knip: { project: ['src/**/*.ts'] },
+      knip: { entry: ['test/**/*.ts'], project: ['src/**/*.ts'] },
     },
   },
 });
