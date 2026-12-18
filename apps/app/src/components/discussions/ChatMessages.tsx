@@ -8,6 +8,7 @@ import { FONT_SIZE } from '@stage-labs/kit/tokens';
 import type { ChatPart, ReplyState } from '@metro-labs/core/chat';
 import { personName, type ChatMessage, type ChatPerson } from '@metro-labs/client/api/chats';
 import { AgentAvatar } from '../AgentAvatar.js';
+import { Icon } from '../Icon.js';
 import { AgentMark } from './AgentClosed.js';
 import { CopyMark } from '../CopyMark.js';
 import { MarkdownBlock } from '../MarkdownBlock.js';
@@ -21,10 +22,11 @@ import { isOutgoing } from '../../lib/chat-outbox.js';
 import { answeredIds, dayBreaks, modelSwitches } from '../../lib/chat-order.js';
 import { mentionMarkdown } from '../../lib/mention-menu.js';
 import { MentionPeopleContext } from '../../lib/mention-people.js';
-import { dayWords, errorWords, eventWords, personOf, replyText, timeOf, tookWords } from '../../lib/chat-words.js';
+import { dayWords, errorWords, eventWords, personOf, replyText, timeOf, tookWords, withoutError } from '../../lib/chat-words.js';
+import { allSides } from '../ui/edges.js';
 import { useHover } from '../ui/hover.js';
-import { AVATAR_SIZE, MESSAGE_LINE } from '../ui/sizes.js';
-import { WEB } from '../../lib/style.js';
+import { AVATAR_SIZE, ICON_SIZE, MESSAGE_LINE } from '../ui/sizes.js';
+import { SHRINK, WEB } from '../../lib/style.js';
 
 export interface AgentFace {
   name: string;
@@ -97,18 +99,35 @@ function UserMessage({ message, author, answered }: UserMessageProps): ReactNode
   );
 }
 
-const STATE_WORDS: Partial<Record<ReplyState, string>> = { stopped: 'Stopped.', error: 'The agent could not finish this reply.' };
+const FAILED = 'The agent could not finish this reply';
+
+function ReplyError({ error }: { error: string | null }): ReactNode {
+  const palette = useKitPalette();
+  const words = error === null ? '' : errorWords(error).trim();
+  const detail = words === '' || words.replace(/\.$/, '') === FAILED ? null : words;
+  return (
+    <Column radius={12} border={allSides(palette.border)} padding={14} gap={6} background={palette.inputBg}>
+      <Row align="center" gap={8}>
+        <Icon name="exclamationCircle" size={ICON_SIZE.sm} color={palette.danger} />
+        <Text size="md" fontWeight="semibold" color="danger" style={SHRINK}>{FAILED}</Text>
+      </Row>
+      {detail === null ? null : <Text size="sm" color="secondary" selectable>{detail}</Text>}
+    </Column>
+  );
+}
 
 function ReplyEnd({ state, error }: { state: ReplyState | null; error: string | null }): ReactNode {
-  const words = state === null ? undefined : STATE_WORDS[state];
-  if (words === undefined) return null;
+  if (state === 'error') return <ReplyError error={error} />;
+  if (state !== 'stopped') return null;
   return (
     <Column gap={4}>
-      <Text size="sm" color={state === 'error' ? 'danger' : 'secondary'}>{words}</Text>
+      <Text size="sm" color="secondary">Stopped.</Text>
       {error !== null ? <Text size="xs" color="secondary" selectable>{errorWords(error)}</Text> : null}
     </Column>
   );
 }
+
+const shownParts = (parts: readonly ChatPart[], settled: boolean, state: ReplyState | null, error: string | null): readonly ChatPart[] => (settled && state === 'error' ? withoutError(parts, error) : parts);
 
 function ReplyFooter({ text, took }: { text: string; took: number | null }): ReactNode {
   if (text === '' && took === null) return null;
@@ -163,7 +182,7 @@ export function AgentReply({ agent, at, since = null, parts, live, settled, stat
         <Column weight={1} minWidth={0} gap={2}>
           <ReplyHead agent={agent} at={at} label={label} />
           <Column gap={PARTS_GAP} padding={{ top: leadsWithCard(parts) ? CARD_LEAD : 0 }}>
-            <ReplyParts parts={parts} live={live} settled={settled} onAnswer={onAnswer} />
+            <ReplyParts parts={shownParts(parts, settled, state, error)} live={live} settled={settled} onAnswer={onAnswer} />
             {live ? <LiveMark since={since} /> : null}
             <ReplyEnd state={settled ? state : null} error={error} />
             {note}
@@ -244,13 +263,18 @@ export function threadRows({ messages, keyOf, people, me, agent, live, liveAfter
   return rows;
 }
 
+function storedOf(message: ChatMessage): { parts: ChatPart[]; state: ReplyState | null; error: string | null; ms: number | null } {
+  const reply = message.reply;
+  return { parts: reply?.parts ?? [], state: reply?.state ?? null, error: reply?.error ?? null, ms: reply?.ms ?? null };
+}
+
 function StoredReply({ message, agent, onAnswer }: { message: ChatMessage; agent: AgentFace; onAnswer: Answer }): ReactNode {
-  const parts = message.reply?.parts ?? [];
-  const text = replyText(parts);
-  const footer = <ReplyFooter text={text} took={message.reply?.ms ?? null} />;
+  const { parts, state, error, ms } = storedOf(message);
+  const text = replyText(shownParts(parts, true, state, error));
+  const footer = <ReplyFooter text={text} took={ms} />;
   return (
     <MessageMenu text={text}>
-      <AgentReply agent={agent} at={message.at} parts={parts} live={false} settled state={message.reply?.state ?? null} error={message.reply?.error ?? null} footer={footer} onAnswer={onAnswer} />
+      <AgentReply agent={agent} at={message.at} parts={parts} live={false} settled state={state} error={error} footer={footer} onAnswer={onAnswer} />
     </MessageMenu>
   );
 }

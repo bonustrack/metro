@@ -1183,10 +1183,16 @@ networks.
   row while it loads, one line only when api.metro.box does not answer, never an empty list.
   Claude Code's own commands are not offered. The chats home's composer has it too, with the skills
   of the agent picked there.
-- A failed reply says so in plain words ("The agent could not finish this reply."), and the error
-  shows under it for everyone (`errorWords` in `lib/chat-words.ts`: the message of an API error,
-  without the `metro gateway: ` prefix). There is no technical details switch since 2026-12-03:
-  `useTechnicalDetails` always answers true.
+- A failed reply ends in one framed error, like the approval card (an exclamation mark, "The agent
+  could not finish this reply" in red, the error under it for everyone; `ReplyError` in
+  `ChatMessages.tsx`; Less, 2026-12-19: "we should not repeat things, it should be framed as
+  error"). `errorWords` in `lib/chat-words.ts` gives the message of an API error without the
+  `metro gateway: ` prefix, and says in Metro's words when a model needs a newer Claude Code than
+  the agent's server runs (Claude Code's own sentence says to run `claude update`). Claude Code also
+  writes an API error as the reply's text, so a settled failed reply leaves out a text part that
+  only repeats its error (`withoutError`, also for Copy), and the error is not shown again when it
+  is the runner's own "The agent could not finish this reply.". There is no technical details
+  switch since 2026-12-03: `useTechnicalDetails` always answers true.
 - Each message shows only its time (24-hour, `3xs`, Stage's `bubbleTimestamp`; on the person's own message it is the first line inside the bubble, like Stage's, and reads Sending until the message is saved, so the bubble never changes size; Less, 2026-12-12), and a thin line names the day where the day changes and before the first message (Today, Yesterday, else the weekday and date, the year only when it is not this year), like Discord (2026-12-02). Under an agent reply: Copy (its text,
   never its tool calls) and how long the reply ran (`ms`, measured on the box from start to end and
   saved with the reply; older replies show none), 6 px under the reply, and a reply leaves 8 px more

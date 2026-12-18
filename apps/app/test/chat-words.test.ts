@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { approvalOf } from '@metro-labs/client/api/approvals';
 import { toOrgConnector } from '@metro-labs/client/api/org-connectors';
 import { approvalOfCall, chatApprovalTitle, connectorCall, waitingApprovals } from '../src/lib/chat-connectors.ts';
-import { errorWords, approvalAnswer, callFields, dayWords, decidedWords, eventWords, imageLink, namesWords, replyText, sameDay, sharedWords, shortAgo, timeOf, tookWords, toolLabel } from '../src/lib/chat-words.ts';
+import { errorWords, withoutError, approvalAnswer, callFields, dayWords, decidedWords, eventWords, imageLink, namesWords, replyText, sameDay, sharedWords, shortAgo, timeOf, tookWords, toolLabel } from '../src/lib/chat-words.ts';
 
 describe('chat words', () => {
   test('a message shows only its 24-hour time, like Stage, and a day line names the day, like Discord', () => {
@@ -24,6 +24,19 @@ describe('chat words', () => {
     expect(errorWords('API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded \\"now\\""}}')).toBe('Overloaded "now"');
     expect(errorWords('The agent stopped: out of memory')).toBe('The agent stopped: out of memory');
     expect(errorWords('API Error: 400 {"error":{"message":"cut off he')).toBe('API Error: 400 {"error":{"message":"cut off he');
+    expect(errorWords("API Error: 400 Claude Code 2.1.287 does not support this model; version 2.1.290 or newer is required. Run 'claude update', or update the Claude desktop app, then try again.")).toBe("This model needs Claude Code 2.1.290 or newer, and this agent's server runs 2.1.287. Pick another model under the message box until the server is updated.");
+  });
+
+  test('a failed reply drops the text that only repeats its error, so the error shows once', () => {
+    const error = 'API Error: 400 Claude Code 2.1.287 does not support this model; version 2.1.290 or newer is required.';
+    const tool = { type: 'tool', id: 't1', name: 'Read', input: '{}', result: null, ok: true } as const;
+    const parts = [{ type: 'text', text: 'Looking.' } as const, tool, { type: 'text', text: `${error}\n` } as const];
+    expect(withoutError(parts, error)).toEqual([parts[0], tool]);
+    expect(withoutError(parts, null)).toBe(parts);
+    expect(withoutError(parts, 'Something else')).toEqual(parts);
+    const long = `API Error: 400 ${'x'.repeat(600)}`;
+    expect(withoutError([{ type: 'text', text: long }], `${long.slice(0, 499)}…`)).toEqual([]);
+    expect(withoutError([{ type: 'text', text: 'Hi' }], '…')).toEqual([{ type: 'text', text: 'Hi' }]);
   });
 
   test('a duration reads in seconds, minutes or hours', () => {
