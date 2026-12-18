@@ -4,19 +4,14 @@ import { Group } from './ui/Group.js';
 import { Item } from './ui/Item.js';
 import { ConfirmModal } from './ConfirmModal.js';
 import { orgKey, queryError, refreshServers } from '../lib/queries.js';
-import { deleteServer, deletionLines, fetchDeletion, type Deletable, type DeletionScope, type DeletionView } from '@metro-labs/client/api/deletion';
+import { deleteServer, deletionLines, fetchDeletion, type Deletable, type DeletionScope } from '@metro-labs/client/api/deletion';
 import { serverLabel, type Server } from '@metro-labs/client/api/servers';
 import { go } from '../lib/nav.js';
 
 const NOTE = 'Removes the agent from Metro. The machine keeps running.';
 const READING = 'Reading this agent…';
 
-const readyOf = (view: DeletionView | undefined): Deletable | null => (view?.deletable === true ? view : null);
-
-const linesOf = (view: DeletionView | undefined): string[] => {
-  if (view === undefined) return [READING];
-  return view.deletable ? deletionLines(view) : [view.reason];
-};
+const linesOf = (view: Deletable | undefined): string[] => (view === undefined ? [READING] : deletionLines(view));
 
 interface DeleteDialogProps {
   id: string;
@@ -31,9 +26,9 @@ export function DeleteDialog({ id, label, scope, onDeleted, onClose }: DeleteDia
   const preview = useQuery({ queryKey: key, queryFn: () => fetchDeletion(id, scope), staleTime: 0, gcTime: 0, retry: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ready = readyOf(preview.data);
+  const ready = preview.data;
   const run = (): void => {
-    if (ready === null) return;
+    if (ready === undefined) return;
     setBusy(true);
     setError(null);
     deleteServer(id, ready, scope)
@@ -51,7 +46,7 @@ export function DeleteDialog({ id, label, scope, onDeleted, onClose }: DeleteDia
       lines={readError === null ? linesOf(preview.data) : []}
       confirmLabel="Delete agent"
       busy={busy}
-      blocked={ready === null}
+      blocked={ready === undefined}
       error={error ?? readError}
       onClose={() => {
         if (!busy) onClose();

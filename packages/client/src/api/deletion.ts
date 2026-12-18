@@ -8,12 +8,9 @@ interface DeletionOwner {
 }
 
 export interface Deletable {
-  deletable: true;
   name: string;
   owner: DeletionOwner | null;
 }
-
-export type DeletionView = { deletable: false; reason: string } | Deletable;
 
 export type DeletionScope = 'organization' | 'admin';
 
@@ -22,15 +19,12 @@ const deletionUrl = (serverId: string, scope: DeletionScope): string => `${built
 const toOwner = (body: Record<string, unknown>): DeletionOwner | null =>
   typeof body.owner === 'string' && body.owner !== '' ? { id: body.owner, name: typeof body.organizationName === 'string' ? body.organizationName : null } : null;
 
-export function toDeletionView(body: unknown): DeletionView {
-  if (!isRecord(body)) throw unexpected();
-  if (body.deletable !== true) return { deletable: false, reason: str(body.reason) };
-  const name = str(body.name);
-  if (name === '') throw unexpected();
-  return { deletable: true, name, owner: toOwner(body) };
+export function toDeletionView(body: unknown): Deletable {
+  if (!isRecord(body) || body.deletable !== true || str(body.name) === '') throw unexpected();
+  return { name: str(body.name), owner: toOwner(body) };
 }
 
-export async function fetchDeletion(serverId: string, scope: DeletionScope): Promise<DeletionView> {
+export async function fetchDeletion(serverId: string, scope: DeletionScope): Promise<Deletable> {
   return toDeletionView(await call({ method: 'GET', base: deletionUrl(serverId, scope) }));
 }
 

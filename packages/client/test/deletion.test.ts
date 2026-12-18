@@ -5,18 +5,16 @@ import { installTestAccount } from './account-fixture.js';
 
 const ANSWER = { deletable: true, name: 'throwaway-47', host: 'throwaway-47.agents.metro.box' };
 
-const view = (): Deletable => {
-  const read = toDeletionView(ANSWER);
-  if (!read.deletable) throw new Error('expected a deletable view');
-  return read;
-};
+const view = (): Deletable => toDeletionView(ANSWER);
 
 describe('what the delete dialog shows', () => {
-  test('an answer is read, a refusal keeps its reason, and an answer with no name is refused', () => {
-    expect(view()).toEqual({ deletable: true, name: 'throwaway-47', owner: null });
-    expect(toDeletionView({ ...ANSWER, instanceId: 'i-0b0c0000000000001', volumes: [] })).toEqual({ deletable: true, name: 'throwaway-47', owner: null });
-    expect(toDeletionView({ deletable: false, reason: 'not yours' })).toEqual({ deletable: false, reason: 'not yours' });
+  test('an answer is read, and an answer that is not deletable or has no name is refused', () => {
+    expect(view()).toEqual({ name: 'throwaway-47', owner: null });
+    expect(toDeletionView({ ...ANSWER, instanceId: 'i-0b0c0000000000001', volumes: [] })).toEqual({ name: 'throwaway-47', owner: null });
+    expect(() => toDeletionView({ deletable: false, reason: 'not yours' })).toThrow('unexpected');
+    expect(() => toDeletionView({ ...ANSWER, deletable: 'yes' })).toThrow('unexpected');
     expect(() => toDeletionView({ deletable: true })).toThrow('unexpected');
+    expect(() => toDeletionView({ deletable: true, name: 42 })).toThrow('unexpected');
     expect(() => toDeletionView(null)).toThrow('unexpected');
   });
 
@@ -26,7 +24,6 @@ describe('what the delete dialog shows', () => {
 
   test('the operator dialog names the organization the agent belongs to', () => {
     const owned = toDeletionView({ ...ANSWER, owner: 'org_01CLIENT00000000', organizationName: 'Anderra' });
-    if (!owned.deletable) throw new Error('expected a deletable view');
     expect(view().owner).toBeNull();
     expect(owned.owner).toEqual({ id: 'org_01CLIENT00000000', name: 'Anderra' });
     const lines = deletionLines(owned);
