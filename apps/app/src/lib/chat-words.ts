@@ -36,7 +36,11 @@ export const isSubagent = (name: string): boolean => SUBAGENT_TOOLS.has(name);
 
 const API_MESSAGE = /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/;
 
+const OLD_CLAUDE_CODE = /Claude Code (\d+\.\d+\.\d+) does not support this model; version (\d+\.\d+\.\d+) or newer is required/;
+
 export function errorWords(error: string): string {
+  const old = OLD_CLAUDE_CODE.exec(error);
+  if (old !== null) return `This model needs Claude Code ${old[2]} or newer, and this agent's server runs ${old[1]}. Pick another model under the message box until the server is updated.`;
   const quoted = API_MESSAGE.exec(error)?.[1];
   if (quoted === undefined) return error;
   try {
@@ -46,6 +50,14 @@ export function errorWords(error: string): string {
     return error;
   }
 }
+
+function repeatsError(text: string, error: string): boolean {
+  const said = text.trim();
+  const clipped = error.endsWith('…') ? error.slice(0, -1).trim() : null;
+  return said === error.trim() || (clipped !== null && clipped !== '' && said.startsWith(clipped));
+}
+
+export const withoutError = (parts: readonly ChatPart[], error: string | null): readonly ChatPart[] => (error === null ? parts : parts.filter((part) => part.type !== 'text' || !repeatsError(part.text, error)));
 
 const LAUNCH_NOTE = 'Async agent launched successfully.';
 
