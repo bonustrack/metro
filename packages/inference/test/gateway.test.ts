@@ -1,10 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import type { ServerResponse } from 'node:http';
 import { resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
-import { lastServed } from '@metro-labs/inference/served';
 import { codexVersion } from '@metro-labs/inference/codex-version';
 import { userAgent } from '@metro-labs/inference/codex';
-import { usageSeen } from '@metro-labs/inference/usage';
+import { usageOf } from '@metro-labs/inference/usage';
 import { encodeFrame } from '@metro-labs/inference/eventstream';
 import { emptySetup, type Connection, type ModelSetup } from '@metro-labs/inference/model-config';
 import { closeServers, listen, readingServer, startGateway } from './gateway-fixture.ts';
@@ -352,11 +351,11 @@ describe('the Anthropic route', () => {
       res.end('event: message_stop\ndata: {"type":"message_stop"}\n\n');
     };
     try {
-      expect(usageSeen()[connectionId('anthropic')]).toBeUndefined();
+      expect(usageOf(connectionId('anthropic'))).toBeUndefined();
       const res = await post('/gateway/v1/messages', message('claude-opus-4-8', true));
       expect(res.status).toBe(200);
       await res.text();
-      const seen = usageSeen()[connectionId('anthropic')];
+      const seen = usageOf(connectionId('anthropic'));
       expect(seen?.windows.map((w) => [w.label, w.used])).toEqual([
         ['5-hour window', 0.34],
         ['Weekly, all models', 0.61],
@@ -687,22 +686,6 @@ describe('what keeps a session alive through a bad hour', () => {
     use(cfg, 'codex');
     conn(cfg, 'codex').codex = null;
     expect((await post('/gateway/v1/messages', message('gpt-5.4'))).status).toBe(400);
-  });
-});
-
-describe('what the Gateway page can show about traffic', () => {
-  test('a served message is remembered with its route, a token count is not, and a reset forgets it', async () => {
-    expect(lastServed()).toBeNull();
-    await post('/gateway/v1/messages', message('claude-sonnet-5'));
-    expect(lastServed()).toMatchObject({ provider: 'anthropic', model: 'claude-sonnet-5' });
-    expect(Date.parse(lastServed()?.at ?? '')).toBeGreaterThan(0);
-    await post('/gateway/v1/messages', message('bedrock:eu.anthropic.claude-sonnet-4-6'));
-    expect(lastServed()).toMatchObject({ provider: 'bedrock', model: 'eu.anthropic.claude-sonnet-4-6' });
-    const before = lastServed();
-    await post('/gateway/v1/messages/count_tokens', message('claude-sonnet-5'));
-    expect(lastServed()).toEqual(before);
-    resetGatewayState();
-    expect(lastServed()).toBeNull();
   });
 });
 

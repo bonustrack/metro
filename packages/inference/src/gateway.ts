@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { errMsg, log } from '@metro-labs/core/log';
-import { cameThroughProxy } from '@metro-labs/http/api-http';
+import { cameThroughProxy, headerText } from '@metro-labs/http/api-http';
 import {
   bedrockBase,
   bedrockCount,
@@ -57,7 +57,6 @@ import { countTokens } from './subscription.js';
 import { OPENROUTER_BASE } from './openrouter.js';
 import { noteRoutewayRefusal, refusedWithPage, ROUTEWAY_BASE, routewayBody, routewayHeaders } from './routeway.js';
 import { isRecord } from '@metro-labs/core/is-record';
-import { forgetServed, noteServed } from './served.js';
 import { forgetUsage, noteUsageHeaders, UsageScanner } from './usage.js';
 import { fitToolSearch } from './tool-search.js';
 import { providerText, siteOf } from './failures.js';
@@ -91,7 +90,6 @@ const learned: Adaptations = freshAdaptations();
 const noRefresh = (): Promise<Connection | null> => Promise.resolve(null);
 
 export function resetGatewayState(): void {
-  forgetServed();
   forgetFallbackState();
   forgetUsage();
   forgetAdaptations(learned);
@@ -99,10 +97,7 @@ export function resetGatewayState(): void {
   forgetCacheRefusals();
 }
 
-const keyOf = (req: IncomingMessage): string => {
-  const raw = req.headers['x-metro-key'];
-  return (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? '';
-};
+const keyOf = (req: IncomingMessage): string => headerText(req, 'x-metro-key');
 
 function requestedModel(body: Record<string, unknown>): string {
   const model = body.model;
@@ -185,7 +180,7 @@ async function toAnthropic(req: IncomingMessage, res: ServerResponse, body: Shap
   await refusedSubscription(conn, upstream, watch);
   noteRefusal(conn.label, route.model, upstream);
   noteUsageHeaders('anthropic', conn.id, upstream.headers);
-  await pipeResponse(upstream, res, watch, { ownCredential: true, scanner: new UsageScanner(conn.id), site: siteOf(route) });
+  await pipeResponse(upstream, res, watch, { ownCredential: true, scanner: new UsageScanner(), site: siteOf(route) });
 }
 
 async function toRouteway(req: IncomingMessage, res: ServerResponse, body: Shaped, route: Route, deps: ModelDeps): Promise<void> {
@@ -198,7 +193,7 @@ async function toRouteway(req: IncomingMessage, res: ServerResponse, body: Shape
   noteRefusal(conn.label, route.model, upstream);
   await noteRoutewayRefusal(upstream);
   await refusedWithPage(upstream, watch);
-  await pipeResponse(upstream, res, watch, { keepalive: true, ownCredential: true, scanner: new UsageScanner(conn.id), site: siteOf(route) });
+  await pipeResponse(upstream, res, watch, { keepalive: true, ownCredential: true, scanner: new UsageScanner(), site: siteOf(route) });
 }
 
 async function toOpenRouter(req: IncomingMessage, res: ServerResponse, body: Record<string, unknown>, route: Route, deps: ModelDeps): Promise<void> {
@@ -224,7 +219,7 @@ async function toOpenRouter(req: IncomingMessage, res: ServerResponse, body: Rec
     redirect: 'manual',
   });
   noteRefusal(conn.label, route.model, upstream);
-  await pipeResponse(upstream, res, watch, { keepalive: true, ownCredential: true, scanner: new UsageScanner(conn.id), site: siteOf(route) });
+  await pipeResponse(upstream, res, watch, { keepalive: true, ownCredential: true, scanner: new UsageScanner(), site: siteOf(route) });
 }
 
 function openrouterBody(body: Record<string, unknown>, model: string, zdr: boolean): Record<string, unknown> {
@@ -287,7 +282,6 @@ async function attempt(req: IncomingMessage, res: ServerResponse, ask: Request, 
   log.info({ route: routeLabel(route), connection: conn.label, path }, 'gateway: routing');
   const reason = notReady(route);
   if (reason !== null) throw new GatewayError(400, 'invalid_request_error', reason);
-  if (path === MESSAGES) noteServed({ connection: conn.id, provider: conn.provider, model: route.model, at: new Date().toISOString() }, deps.scope);
   if (conn.provider === 'bedrock') {
     const up = { settings: conn, base: deps.bedrockBase ?? bedrockBase(conn.region), learned, watch: watchUpstream(res) };
     if (path === COUNT) await bedrockCount(req, res, body, route.model, up);

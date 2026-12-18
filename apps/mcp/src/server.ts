@@ -1,25 +1,17 @@
 import { createServer } from 'node:http';
-import { errMsg, log, logFatalSync } from '@metro-labs/core/log';
+import { errMsg, log } from '@metro-labs/core/log';
 import { METRO_VERSION } from '@metro-labs/core/version';
 import { egressFetch } from '@metro-labs/connectors/egress';
+import { configOrExit } from '@metro-labs/connectors/setup';
 import { handleRequest, mcpDeps } from './app.js';
-import { readMcpConfig, type McpConfig } from './config.js';
+import { readMcpConfig } from './config.js';
 import { connectDb } from './db.js';
 import { startMemoryUpkeep } from './memory-store.js';
 import { startApprovalPruning, startEventPruning } from './prune.js';
 import { startSubscriptions } from './subscriptions.js';
 import { VENDOR_CALL_MS } from './vendor.js';
 
-function configOrExit(): McpConfig {
-  try {
-    return readMcpConfig();
-  } catch (err) {
-    logFatalSync({ err: errMsg(err) }, 'mcp: refusing to start');
-    return process.exit(1);
-  }
-}
-
-const config = configOrExit();
+const config = configOrExit(readMcpConfig, 'mcp: refusing to start');
 const db = connectDb(config.databaseUrl);
 const deps = mcpDeps({
   key: config.key,

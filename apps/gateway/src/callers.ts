@@ -1,4 +1,5 @@
 import type { IncomingMessage } from 'node:http';
+import { headerText } from '@metro-labs/http/api-http';
 import { MCP_TOKEN_RE } from '@metro-labs/http/mcp-server-protocol';
 import { tokenHashOf } from '@metro-labs/connectors/db/agent-tokens';
 import { accessKeyLookup, boxByTokenHash, Touches } from '@metro-labs/connectors/db/bearers';
@@ -19,14 +20,9 @@ export type CallerOf = (token: string) => Promise<Caller | null>;
 const BEARER = 'Bearer ';
 const CREDENTIAL_HEADERS = ['x-api-key', 'authorization', 'x-metro-key'];
 
-function headerOf(req: IncomingMessage, name: string): string {
-  const raw = req.headers[name];
-  return (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? '';
-}
-
 export function keyOf(req: IncomingMessage): string | null {
-  const api = headerOf(req, 'x-api-key');
-  const auth = headerOf(req, 'authorization');
+  const api = headerText(req, 'x-api-key');
+  const auth = headerText(req, 'authorization');
   const token = api !== '' ? api : auth.startsWith(BEARER) ? auth.slice(BEARER.length).trim() : '';
   return MCP_TOKEN_RE.test(token) ? token : null;
 }

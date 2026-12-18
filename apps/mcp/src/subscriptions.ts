@@ -15,6 +15,7 @@ import { VendorRpcError } from './errors.js';
 import { recordEvent } from './events.js';
 import { EventsRefused, subscribeTo, unsubscribeFrom } from './events-client.js';
 import { withOrgCredential } from './org-credential.js';
+import { repeatNow } from './prune.js';
 import { sealWebhookSecret, webhookSecretOf } from './receivers.js';
 import { deadlineFetch } from './vendor.js';
 
@@ -209,10 +210,5 @@ export function startSubscriptions(deps: SubscribeDeps, everyMs = TICK_MS): () =
         running = false;
       });
   };
-  run();
-  const timer = setInterval(run, everyMs);
-  timer.unref();
-  return () => {
-    clearInterval(timer);
-  };
+  return repeatNow(run, everyMs);
 }

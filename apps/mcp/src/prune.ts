@@ -34,12 +34,7 @@ export async function pruneEventsOnce(deps: EventPruneDeps, db: () => Database):
   }
 }
 
-export function startEventPruning(deps: EventPruneDeps, db: () => Database, everyMs = PRUNE_EVERY_MS): () => void {
-  const run = (): void => {
-    pruneEventsOnce(deps, db).catch((err: unknown) => {
-      log.warn({ err: failureText(err) }, 'mcp: could not expire old connector events');
-    });
-  };
+export function repeatNow(run: () => void, everyMs: number): () => void {
   run();
   const timer = setInterval(run, everyMs);
   timer.unref();
@@ -48,16 +43,18 @@ export function startEventPruning(deps: EventPruneDeps, db: () => Database, ever
   };
 }
 
+export function startEventPruning(deps: EventPruneDeps, db: () => Database, everyMs = PRUNE_EVERY_MS): () => void {
+  return repeatNow(() => {
+    pruneEventsOnce(deps, db).catch((err: unknown) => {
+      log.warn({ err: failureText(err) }, 'mcp: could not expire old connector events');
+    });
+  }, everyMs);
+}
+
 export function startApprovalPruning(db: () => Database, now: () => number = Date.now, everyMs = PRUNE_EVERY_MS): () => void {
-  const run = (): void => {
+  return repeatNow(() => {
     pruneOnce(db, now).catch((err: unknown) => {
       log.warn({ err: errMsg(err) }, 'mcp: could not remove old approvals');
     });
-  };
-  run();
-  const timer = setInterval(run, everyMs);
-  timer.unref();
-  return () => {
-    clearInterval(timer);
-  };
+  }, everyMs);
 }

@@ -1,11 +1,12 @@
 import { createServer } from 'node:http';
-import { errMsg, log, logFatalSync } from '@metro-labs/core/log';
+import { errMsg, log } from '@metro-labs/core/log';
 import { METRO_VERSION } from '@metro-labs/core/version';
 import { askersMayUseGateway } from '@metro-labs/connectors/db/asker-access';
+import { configOrExit } from '@metro-labs/connectors/setup';
 import { quietProviderText } from '@metro-labs/inference/failures';
 import { handleRequest, type GatewayAppDeps } from './app.js';
 import { callerLookup } from './callers.js';
-import { readGatewayConfig, type GatewayConfig } from './config.js';
+import { readGatewayConfig } from './config.js';
 import { connectDb } from './db.js';
 import { RoutewayPrices } from './prices.js';
 import { CallLog } from './recorder.js';
@@ -13,17 +14,8 @@ import { Setups } from './setups.js';
 import { UsageProbes } from './usage-probes.js';
 import { WindowSaver } from './windows.js';
 
-function configOrExit(): GatewayConfig {
-  try {
-    return readGatewayConfig();
-  } catch (err) {
-    logFatalSync({ err: errMsg(err) }, 'gateway: refusing to start');
-    return process.exit(1);
-  }
-}
-
 quietProviderText();
-const config = configOrExit();
+const config = configOrExit(readGatewayConfig, 'gateway: refusing to start');
 const db = connectDb(config.databaseUrl);
 const windows = new WindowSaver(() => db);
 const usageProbes = new UsageProbes(windows);

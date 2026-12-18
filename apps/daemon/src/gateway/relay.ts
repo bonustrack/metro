@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { CHAT_MCP_HEADER, CHAT_USERS_HEADER } from '@metro-labs/core/chat';
 import { parseId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
-import { cameThroughProxy } from '@metro-labs/http/api-http';
+import { cameThroughProxy, headerText } from '@metro-labs/http/api-http';
 import { forwardedHeaders, pipeResponse, readBody, sendError, watchUpstream } from '@metro-labs/inference/forward';
 import { agentsDir } from '../agents/files.js';
 import { agentIdForKey } from '../agents/keys.js';
@@ -42,10 +42,7 @@ export function gatewayUrl(env: NodeJS.ProcessEnv = process.env): string | null 
   return null;
 }
 
-const keyOf = (req: IncomingMessage): string => {
-  const raw = req.headers['x-metro-key'];
-  return (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? '';
-};
+const keyOf = (req: IncomingMessage): string => headerText(req, 'x-metro-key');
 
 function chatHeaders(req: IncomingMessage, deps: RelayDeps): Record<string, string> {
   const raw = req.headers[CHAT_MCP_HEADER];

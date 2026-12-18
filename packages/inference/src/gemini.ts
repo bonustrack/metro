@@ -154,12 +154,12 @@ export async function geminiMessages(req: IncomingMessage, res: ServerResponse, 
     },
   );
   if (body.stream === true) {
-    await relayTranslated(upstream, res, watch, conn.id, translator, (raw) => {
+    await relayTranslated(upstream, res, watch, translator, (raw) => {
       const data = parseData(raw.data);
       return data === null ? '' : translator.push(data);
     });
     return;
   }
   const data = parseData(await upstream.text());
-  answerWhole(res, (data === null ? '' : translator.push(data)) + translator.close(), conn.id);
+  answerWhole(res, (data === null ? '' : translator.push(data)) + translator.close());
 }

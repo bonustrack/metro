@@ -2,6 +2,7 @@ import type { IncomingMessage } from 'node:http';
 import { CHAT_EFFORT_HEADER, isChatEffort } from '@metro-labs/core/chat';
 import { EFFORT_DEFAULTS, type RouteEffort } from '@metro-labs/core/effort';
 import { isRecord } from '@metro-labs/core/is-record';
+import { headerText } from '@metro-labs/http/api-http';
 
 export const BINDING_BETA = 'thinking-binding-controls-2026-08-01';
 
@@ -25,11 +26,6 @@ const effortOf = (body: Body): string => {
   return typeof effort === 'string' ? effort : '';
 };
 
-function header(req: IncomingMessage, name: string): string {
-  const raw = req.headers[name];
-  return (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? '';
-}
-
 function systemMarksSubagent(body: Body): boolean {
   const system = body.system;
   if (!Array.isArray(system)) return false;
@@ -51,16 +47,16 @@ function asksForSummary(body: Body): boolean {
   return textsOf(last?.content).some((text) => text.trimStart().startsWith(COMPACT_PROMPT));
 }
 
-export const agentIdOf = (req: IncomingMessage): string => header(req, SUBAGENT_HEADER);
+export const agentIdOf = (req: IncomingMessage): string => headerText(req, SUBAGENT_HEADER);
 
 export function chosenEffort(req: IncomingMessage, setting: RouteEffort = {}): RouteEffort {
-  const chosen = header(req, CHAT_EFFORT_HEADER);
+  const chosen = headerText(req, CHAT_EFFORT_HEADER);
   return isChatEffort(chosen) ? { ...setting, main: chosen } : setting;
 }
 
 export const helperRequest = (req: IncomingMessage, body: Body): boolean => agentIdOf(req) !== '' || systemMarksSubagent(body);
 
-export const compactionRequest = (req: IncomingMessage, body: Body): boolean => header(req, REQUEST_CLASS_HEADER) === COMPACTION_CLASS || asksForSummary(body);
+export const compactionRequest = (req: IncomingMessage, body: Body): boolean => headerText(req, REQUEST_CLASS_HEADER) === COMPACTION_CLASS || asksForSummary(body);
 
 export function requestKind(req: IncomingMessage, body: Body): RequestKind {
   if (compactionRequest(req, body)) return 'compact';

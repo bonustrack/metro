@@ -240,7 +240,7 @@ interface Relayed {
   idle: (message: string) => string;
 }
 
-export async function relayFrames(upstream: Response, res: ServerResponse, watch: Watch, key: string, relayed: Relayed): Promise<void> {
+export async function relayFrames(upstream: Response, res: ServerResponse, watch: Watch, relayed: Relayed): Promise<void> {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
   const body = upstream.body;
   if (body === null) {
@@ -248,7 +248,7 @@ export async function relayFrames(upstream: Response, res: ServerResponse, watch
     return;
   }
   const ping = setInterval(() => res.write(PING_FRAME), PING_MS);
-  const scanner = new UsageScanner(key);
+  const scanner = new UsageScanner();
   const emit = (frames: string): void => {
     if (frames === '') return;
     scanner.feed(frames);

@@ -196,9 +196,9 @@ function eventFrame(message: EventStreamMessage, site: FailureSite): string {
   return errorFrame(errorKind(500, errorType), text);
 }
 
-function relayStream(upstream: Response, res: ServerResponse, watch: Watch, key: string, site: FailureSite): Promise<void> {
+function relayStream(upstream: Response, res: ServerResponse, watch: Watch, site: FailureSite): Promise<void> {
   const decoder = new EventStreamDecoder();
-  return relayFrames(upstream, res, watch, key, {
+  return relayFrames(upstream, res, watch, {
     push: (chunk, emit) => {
       for (const message of decoder.push(Buffer.from(chunk))) emit(eventFrame(message, site));
     },
@@ -226,11 +226,11 @@ export async function bedrockMessages(
     return;
   }
   if (rewritten.stream) {
-    await relayStream(upstream, res, up.watch, up.settings.id, { connection: up.settings.label, model });
+    await relayStream(upstream, res, up.watch, { connection: up.settings.label, model });
     return;
   }
   const text = await upstream.text();
-  const scanner = new UsageScanner(up.settings.id);
+  const scanner = new UsageScanner();
   scanner.feed(text);
   scanner.done();
   res.writeHead(200, { 'content-type': 'application/json' });

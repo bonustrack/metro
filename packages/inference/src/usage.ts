@@ -8,26 +8,14 @@ export interface UsageWindow {
   detail: string | null;
 }
 
-interface Tally {
-  requests: number;
-  input: number;
-  output: number;
-  cached: number;
-  since: string;
-}
-
-export interface ProviderUsage {
+export interface Reported {
   windows: UsageWindow[];
   note: string | null;
   at: string;
-  tally: Tally | null;
 }
-
-export type Reported = Omit<ProviderUsage, 'tally'>;
 
 const latest = new Map<Key, Reported>();
 const stamps = new Map<Key, Map<string, number>>();
-const tallies = new Map<Key, Tally>();
 const probed = new Map<Key, number>();
 
 export const noteUsage = (key: Key, usage: Reported): void => {
@@ -51,16 +39,6 @@ export function mergeUsage(key: Key, usage: Reported): void {
   latest.set(key, { windows: [...kept, ...added], note: later ? usage.note : seen.note, at: later ? usage.at : seen.at });
 }
 
-export function usageSeen(): Record<Key, ProviderUsage> {
-  const out: Record<Key, ProviderUsage> = {};
-  for (const key of new Set<Key>([...latest.keys(), ...tallies.keys()])) {
-    const reported = latest.get(key);
-    const tally = tallies.get(key) ?? null;
-    out[key] = reported === undefined ? { windows: [], note: null, at: tally?.since ?? new Date().toISOString(), tally } : { ...reported, tally };
-  }
-  return out;
-}
-
 export const usageOf = (key: Key): Reported | undefined => latest.get(key);
 
 export const windowReadAt = (key: Key, label: string): number => stamps.get(key)?.get(label) ?? Date.parse(latest.get(key)?.at ?? '');
@@ -68,7 +46,6 @@ export const windowReadAt = (key: Key, label: string): number => stamps.get(key)
 export const forgetUsage = (): void => {
   latest.clear();
   stamps.clear();
-  tallies.clear();
   probed.clear();
 };
 
@@ -76,23 +53,6 @@ export function mayProbe(key: Key, now: number, every: number): boolean {
   if (now - (probed.get(key) ?? Number.NEGATIVE_INFINITY) < every) return false;
   probed.set(key, now);
   return true;
-}
-
-interface Counted {
-  input: number;
-  output: number;
-  cached: number;
-}
-
-export function tallyTokens(key: Key, counted: Counted, now = new Date()): void {
-  const so = tallies.get(key) ?? { requests: 0, input: 0, output: 0, cached: 0, since: now.toISOString() };
-  tallies.set(key, {
-    requests: so.requests + 1,
-    input: so.input + counted.input,
-    output: so.output + counted.output,
-    cached: so.cached + counted.cached,
-    since: so.since,
-  });
 }
 
 const TOKEN_FIELD = /"(input_tokens|output_tokens|cache_read_input_tokens|cache_creation_input_tokens|ephemeral_5m_input_tokens|ephemeral_1h_input_tokens|cost)"\s*:\s*(\d+(?:\.\d+)?)/g;
@@ -123,8 +83,6 @@ export class UsageScanner {
   private touched = false;
   private costed = false;
 
-  constructor(private readonly key: Key) {}
-
   private scan(text: string): void {
     for (const hit of text.matchAll(TOKEN_FIELD)) {
       const field = FIELDS[hit[1] ?? ''];
@@ -148,14 +106,13 @@ export class UsageScanner {
     this.carry = joined.slice(cut + 1);
   }
 
-  done(now = new Date()): void {
+  done(): void {
     if (this.carry !== '') this.scan(this.carry);
     this.carry = '';
     if (!this.touched) return;
     const { input, output, read, creation, write5m, write1h, cost } = this.max;
     const split = write5m + write1h;
     currentAttempt()?.counted({ input, output, cacheRead: read, cacheWrite5m: split > 0 ? write5m : creation, cacheWrite1h: write1h }, this.costed ? cost : null);
-    tallyTokens(this.key, { input, output, cached: read + creation }, now);
     this.touched = false;
   }
 }

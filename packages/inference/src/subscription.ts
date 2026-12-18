@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isRecord } from '@metro-labs/core/is-record';
+import { headerText } from '@metro-labs/http/api-http';
 import { assembleMessage, SseParser, type SseEvent } from './frames.js';
 import { relayFrames, type Watch } from './forward.js';
 import { UsageScanner } from './usage.js';
@@ -13,10 +14,7 @@ export function errorKind(status: number, invalid: readonly number[] = [400, 404
   return 'api_error';
 }
 
-export function sessionHeader(req: IncomingMessage): string {
-  const raw = req.headers['x-claude-code-session-id'];
-  return (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? '';
-}
+export const sessionHeader = (req: IncomingMessage): string => headerText(req, 'x-claude-code-session-id');
 
 interface Translator {
   readonly finished: boolean;
@@ -27,13 +25,12 @@ export function relayTranslated(
   upstream: Response,
   res: ServerResponse,
   watch: Watch,
-  key: string,
   translator: Translator,
   onEvent: (raw: SseEvent) => string,
 ): Promise<void> {
   const parser = new SseParser();
   const decoder = new TextDecoder();
-  return relayFrames(upstream, res, watch, key, {
+  return relayFrames(upstream, res, watch, {
     push: (chunk, emit) => {
       for (const raw of parser.push(decoder.decode(chunk, { stream: true }))) emit(onEvent(raw));
     },
@@ -42,8 +39,8 @@ export function relayTranslated(
   });
 }
 
-export function answerWhole(res: ServerResponse, frames: string, key: string): void {
-  const scanner = new UsageScanner(key);
+export function answerWhole(res: ServerResponse, frames: string): void {
+  const scanner = new UsageScanner();
   scanner.feed(frames);
   scanner.done();
   const message = assembleMessage(frames);

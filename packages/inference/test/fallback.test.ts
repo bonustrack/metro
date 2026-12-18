@@ -3,7 +3,6 @@ import type { ServerResponse } from 'node:http';
 import { resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
 import { chainOf, chainStatus, holdOf, routesToTry } from '@metro-labs/inference/fallback';
 import { mergeUsage, noteUsage } from '@metro-labs/inference/usage';
-import { lastServed } from '@metro-labs/inference/served';
 import type { ModelSetup, Route } from '@metro-labs/inference/model-config';
 import { deliveredOf } from '@metro-labs/inference/delivered';
 import { askGateway, closeServers, listen, readingServer, startGateway } from './gateway-fixture.ts';
@@ -234,7 +233,6 @@ describe('a real limit answer moves the request to the next model', () => {
     expect(await first.text()).toContain('"from":"openrouter"');
     expect(anthropic.models).toEqual(['claude-opus-5-5']);
     expect(openrouter.models).toEqual(['anthropic/claude-opus-5-5']);
-    expect(lastServed()?.provider).toBe('openrouter');
 
     const second = await ask('claude-opus-5-5');
     expect(await second.text()).toContain('"from":"openrouter"');

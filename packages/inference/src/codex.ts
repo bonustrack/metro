@@ -172,8 +172,8 @@ export async function codexMessages(req: IncomingMessage, res: ServerResponse, a
     const parsed = parseEvent(raw);
     return parsed === null ? '' : translator.push(parsed.event, parsed.data);
   };
-  if (body.stream === true) await relayTranslated(upstream, res, watch, conn.id, translator, onEvent);
-  else answerWhole(res, new SseParser().push(await upstream.text()).map(onEvent).join('') + translator.close(), conn.id);
+  if (body.stream === true) await relayTranslated(upstream, res, watch, translator, onEvent);
+  else answerWhole(res, new SseParser().push(await upstream.text()).map(onEvent).join('') + translator.close());
   const over = translator.overLimit;
   if (over !== null) noteOverLimit(route, over.resetAt);
 }

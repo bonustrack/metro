@@ -11,7 +11,7 @@ import type { SubscriptionRow } from '@metro-labs/connectors/db/connector-subscr
 import { failureText, isNotMigrated } from '@metro-labs/connectors/db/errors';
 import type { McpDeps } from './deps.js';
 import { receiveEvent, recordEvent } from './events.js';
-import { sendBody } from './mcp-http.js';
+import { sendBody } from './json.js';
 import { ACCESS_LOST, failedChange } from './subscriptions.js';
 
 interface Answer {

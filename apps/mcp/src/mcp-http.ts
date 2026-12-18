@@ -7,6 +7,7 @@ import { readBodyBytes } from '@metro-labs/http/api-http';
 import { BOX_SKILLS_HEADER, BOX_VERSION_HEADER, BUILTIN_SKILLS_SIGNAL } from '@metro-labs/http/mcp-server-protocol';
 import { tokenHashOf } from '@metro-labs/connectors/db/agent-tokens';
 import type { McpDeps } from './deps.js';
+import { parsedJson, sendBody } from './json.js';
 import { resourceMetadataUrl } from './oauth/routes.js';
 import { answerMessage, wantedBy, type BoxSignals } from './rpc.js';
 import { bearerToken, type Caller } from './token.js';
@@ -18,12 +19,6 @@ const VERSION_RE = /^[0-9A-Za-z.+-]{1,64}$/;
 const PATHS = new Set(['/', '/mcp']);
 
 type Body = Record<string, unknown> | Record<string, unknown>[];
-
-export function sendBody(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
-  if (res.headersSent) return;
-  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers });
-  res.end(JSON.stringify(body));
-}
 
 function unauthorized(req: IncomingMessage, res: ServerResponse, deps: McpDeps): void {
   const metadata = resourceMetadataUrl(deps.oauth.issuer, (req.url ?? '').split('?')[0] ?? '');
@@ -38,14 +33,6 @@ const headerOf = (req: IncomingMessage, name: string): string => {
 function boxSignals(req: IncomingMessage): BoxSignals {
   const version = headerOf(req, BOX_VERSION_HEADER);
   return { version: VERSION_RE.test(version) ? version : null, builtins: headerOf(req, BOX_SKILLS_HEADER) === BUILTIN_SKILLS_SIGNAL };
-}
-
-function parsedBody(bytes: Buffer): unknown {
-  try {
-    return JSON.parse(bytes.toString('utf8'));
-  } catch {
-    return undefined;
-  }
 }
 
 const initializes = (messages: unknown[]): boolean => messages.some((message) => isRecord(message) && message.method === 'initialize');
@@ -89,7 +76,7 @@ const declaredSmall = (req: IncomingMessage): boolean => {
   return Number.isInteger(length) && length <= EARLY_BODY_MAX;
 };
 
-const bodyOf = (read: BodyRead | null): unknown => (read !== null && 'bytes' in read ? parsedBody(read.bytes) : undefined);
+const bodyOf = (read: BodyRead | null): unknown => (read !== null && 'bytes' in read ? parsedJson(read.bytes.toString('utf8')) : undefined);
 
 async function serve(req: IncomingMessage, res: ServerResponse, deps: McpDeps): Promise<void> {
   const token = bearerToken(req.headers.authorization);
@@ -106,7 +93,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, deps: McpDeps): 
   }
   const read = early ?? (await bodyRead(req));
   if ('error' in read) throw read.error;
-  await answer(req, res, deps, caller, early === null ? parsedBody(read.bytes) : body);
+  await answer(req, res, deps, caller, early === null ? parsedJson(read.bytes.toString('utf8')) : body);
 }
 
 export function handleMcpRequest(req: IncomingMessage, res: ServerResponse, deps: McpDeps): boolean {

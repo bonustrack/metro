@@ -1,4 +1,4 @@
-import { log } from '@metro-labs/core/log';
+import { errMsg, log, logFatalSync } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { connectorsKeyOf } from './secrets.js';
 
@@ -13,6 +13,23 @@ export function readConnectorsSetup(env: NodeJS.ProcessEnv = process.env): Conne
   const key = connectorsKeyOf(text);
   if (key === null) return { key: null, note: 'METRO_CONNECTORS_KEY must be 32 bytes in base64 (openssl rand -base64 32), so no connector secret can be kept or delivered' };
   return { key, note: 'connector secrets are sealed with METRO_CONNECTORS_KEY' };
+}
+
+export function portOf(text: string | undefined, fallback: number): number {
+  const value = (text ?? '').trim();
+  if (value === '') return fallback;
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error('METRO_HTTP_PORT must be a port number from 1 to 65535.');
+  return port;
+}
+
+export function configOrExit<T>(read: () => T, refusal: string): T {
+  try {
+    return read();
+  } catch (err) {
+    logFatalSync({ err: errMsg(err) }, refusal);
+    return process.exit(1);
+  }
 }
 
 export function announceConnectorsSetup(setup: ConnectorsSetup): void {

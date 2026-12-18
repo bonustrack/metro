@@ -5,6 +5,7 @@ import { authHeaders, INITIALIZE, mcpPost } from '@metro-labs/http/connector-mcp
 import { ConnectorUnauthorized, refused } from '@metro-labs/http/connector-url';
 import type { VendorTarget } from './credential.js';
 import { VendorRpcError } from './errors.js';
+import { parsedJson } from './json.js';
 
 const VENDOR_INIT_MS = 15_000;
 export const VENDOR_CALL_MS = 60_000;
@@ -41,17 +42,9 @@ export function deadlineFetch(fetch: FetchLike, ms: number): FetchLike {
   return (url, init) => fetch(url, { ...init, signal: init?.signal === undefined || init.signal === null ? deadline : AbortSignal.any([deadline, init.signal]) });
 }
 
-function parsed(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
 export function messagesOf(text: string, contentType: string): unknown[] {
   if (!contentType.includes('text/event-stream')) {
-    const value = parsed(text);
+    const value = parsedJson(text);
     return Array.isArray(value) ? value : [value];
   }
   return text
@@ -59,7 +52,7 @@ export function messagesOf(text: string, contentType: string): unknown[] {
     .split('\n\n')
     .map((event) => event.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).replace(/^ /, '')).join('\n'))
     .filter((data) => data !== '')
-    .map(parsed);
+    .map(parsedJson);
 }
 
 function checkStatus(res: Response, target: VendorTarget): void {

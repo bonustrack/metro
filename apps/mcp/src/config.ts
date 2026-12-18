@@ -1,4 +1,4 @@
-import { readConnectorsSetup } from '@metro-labs/connectors/setup';
+import { portOf, readConnectorsSetup } from '@metro-labs/connectors/setup';
 import { appOriginOf } from '@metro-labs/http/approval-rules';
 
 export const DEFAULT_PORT = 8430;
@@ -11,14 +11,6 @@ export interface McpConfig {
   port: number;
   publicHost: string;
   appUrl: string;
-}
-
-function portOf(text: string | undefined): number {
-  const value = (text ?? '').trim();
-  if (value === '') return DEFAULT_PORT;
-  const port = Number(value);
-  if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error('METRO_HTTP_PORT must be a port number from 1 to 65535.');
-  return port;
 }
 
 function appUrlOf(text: string | undefined): string {
@@ -37,7 +29,7 @@ export function readMcpConfig(env: NodeJS.ProcessEnv = process.env): McpConfig {
     databaseUrl,
     key: setup.key,
     host: (env.METRO_HTTP_HOST ?? '').trim() || '127.0.0.1',
-    port: portOf(env.METRO_HTTP_PORT),
+    port: portOf(env.METRO_HTTP_PORT, DEFAULT_PORT),
     publicHost: publicHost === '' ? DEFAULT_PUBLIC_HOST : publicHost,
     appUrl: appUrlOf(env.METRO_APP_URL),
   };

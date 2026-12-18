@@ -1,16 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import {
-  anthropicUsage,
-  codexUsage,
-  forgetUsage,
-  mayProbe,
-  noteUsageHeaders,
-  openrouterUsage,
-  tallyTokens,
-  usageSeen,
-  UsageScanner,
-  windowLabel,
-} from '@metro-labs/inference/usage';
+import { Attempt, inAttempt, type AttemptCall } from '@metro-labs/inference/attempts';
+import { anthropicUsage, codexUsage, forgetUsage, mayProbe, noteUsageHeaders, openrouterUsage, usageOf, UsageScanner, windowLabel } from '@metro-labs/inference/usage';
+import { makeConnection } from './model-fixture.ts';
 
 const NOW = new Date('2026-09-17T10:00:00.000Z');
 const RESET = Math.floor(new Date('2026-09-17T12:30:00.000Z').getTime() / 1000);
@@ -139,10 +130,9 @@ describe('what the page is handed', () => {
     noteUsageHeaders('anthropic', 'cn-1', new Headers({ 'anthropic-ratelimit-unified-5h-utilization': '0.2' }), NOW);
     noteUsageHeaders('anthropic', 'cn-1', new Headers({}), new Date(NOW.getTime() + 1000));
     noteUsageHeaders('codex', 'cn-2', new Headers({ 'x-codex-primary-used-percent': '10', 'x-codex-primary-window-minutes': '300' }), NOW);
-    const seen = usageSeen();
-    expect(Object.keys(seen).sort()).toEqual(['cn-1', 'cn-2']);
-    expect(seen['cn-1']?.windows[0]?.used).toBe(0.2);
-    expect(seen['cn-1']?.at).toBe(NOW.toISOString());
+    expect(usageOf('cn-2')).toBeDefined();
+    expect(usageOf('cn-1')?.windows[0]?.used).toBe(0.2);
+    expect(usageOf('cn-1')?.at).toBe(NOW.toISOString());
   });
 
   test('a Codex credit balance shows only when the account holds credits', () => {
@@ -184,37 +174,37 @@ describe('counting tokens on every answer, whatever the provider', () => {
   const START = 'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":1200,"output_tokens":1,"cache_read_input_tokens":900,"cache_creation_input_tokens":0}}}\n\n';
   const DELTA = 'event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":340}}\n\n';
 
-  test('a streamed answer counts the input from message_start and the final output from message_delta, once', () => {
-    const scanner = new UsageScanner('anthropic');
-    scanner.feed(START);
-    scanner.feed(DELTA);
-    scanner.done(NOW);
-    expect(usageSeen()['anthropic']?.tally).toEqual({ requests: 1, input: 1200, output: 340, cached: 900, since: NOW.toISOString() });
+  const counted = async (...chunks: string[]): Promise<AttemptCall> => {
+    const attempt = new Attempt({ connection: makeConnection('anthropic'), model: 'claude-sonnet-5' }, 'main', 'main', 0);
+    await inAttempt(attempt, () => {
+      const scanner = new UsageScanner();
+      for (const chunk of chunks) scanner.feed(chunk);
+      scanner.done();
+      return Promise.resolve();
+    });
+    return attempt.call(200, false);
+  };
+
+  test('a streamed answer counts the input from message_start and the final output from message_delta, once', async () => {
+    expect((await counted(START, DELTA)).tokens).toEqual({ input: 1200, output: 340, cacheRead: 900, cacheWrite5m: 0, cacheWrite1h: 0 });
   });
 
-  test('a line split across chunks is still read whole', () => {
-    const scanner = new UsageScanner('openrouter');
+  test('a line split across chunks is still read whole', async () => {
     const whole = START + DELTA;
-    for (let i = 0; i < whole.length; i += 7) scanner.feed(whole.slice(i, i + 7));
-    scanner.done(NOW);
-    expect(usageSeen()['openrouter']?.tally).toMatchObject({ requests: 1, input: 1200, output: 340 });
+    const chunks: string[] = [];
+    for (let i = 0; i < whole.length; i += 7) chunks.push(whole.slice(i, i + 7));
+    expect((await counted(...chunks)).tokens).toMatchObject({ input: 1200, output: 340 });
   });
 
-  test('a whole JSON body with no newlines is read at the end', () => {
-    const scanner = new UsageScanner('bedrock');
-    scanner.feed('{"type":"message","usage":{"input_tokens":50,"output_tokens":7}}');
-    scanner.done(NOW);
-    expect(usageSeen()['bedrock']?.tally).toMatchObject({ requests: 1, input: 50, output: 7, cached: 0 });
+  test('a whole JSON body with no newlines is read at the end', async () => {
+    expect((await counted('{"type":"message","usage":{"input_tokens":50,"output_tokens":7}}')).tokens).toEqual({ input: 50, output: 7, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 });
   });
 
-  test('an answer with no usage in it counts nothing, and the totals add up across answers', () => {
-    const empty = new UsageScanner('codex');
-    empty.feed('event: ping\ndata: {"type":"ping"}\n\n');
-    empty.done(NOW);
-    expect(usageSeen()['codex']).toBeUndefined();
-    tallyTokens('codex', { input: 10, output: 2, cached: 0 }, NOW);
-    tallyTokens('codex', { input: 30, output: 5, cached: 8 }, new Date(NOW.getTime() + 60_000));
-    expect(usageSeen()['codex']?.tally).toEqual({ requests: 2, input: 40, output: 7, cached: 8, since: NOW.toISOString() });
-    expect(usageSeen()['codex']?.windows).toEqual([]);
+  test('an answer with no usage in it counts nothing, and each answer counts only its own tokens', async () => {
+    const empty = await counted('event: ping\ndata: {"type":"ping"}\n\n');
+    expect(empty.tokens).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 });
+    expect(empty.providerCost).toBeNull();
+    expect((await counted('{"usage":{"input_tokens":10,"output_tokens":2}}')).tokens).toMatchObject({ input: 10, output: 2, cacheRead: 0 });
+    expect((await counted('{"usage":{"input_tokens":30,"output_tokens":5,"cache_read_input_tokens":8}}')).tokens).toMatchObject({ input: 30, output: 5, cacheRead: 8 });
   });
 });

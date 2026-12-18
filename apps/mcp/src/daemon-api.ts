@@ -11,7 +11,7 @@ import { STORE_CONNECTOR_KEY, storeNames, storeOfConnector, storePreview } from 
 import { agentConnectors, type AgentConnector } from './catalog.js';
 import type { McpDeps } from './deps.js';
 import { inboxFor } from './inbox.js';
-import { sendBody } from './mcp-http.js';
+import { sendBody } from './json.js';
 
 const BODY_MAX = 16 * 1024;
 const ROUTES = new Set<string>(Object.values(MCP_PATHS));

@@ -1,5 +1,4 @@
 import { log } from '@metro-labs/core/log';
-import { lastServed } from './served.js';
 import { MODEL_SCOPE, PER_MINUTE, usageOf, windowReadAt, type UsageWindow } from './usage.js';
 import { bareModel, connectionOf, isSmallModel, notReady, primaryRoute, routeLabel, type Connection, type Fallback, type ModelSetup, type Route } from './model-config.js';
 
@@ -168,14 +167,6 @@ export interface ChainRow {
   active: boolean;
 }
 
-function primaryOf(setup: ModelSetup): Route | null {
-  const primary = primaryRoute(setup);
-  if (primary === null) return null;
-  const served = lastServed();
-  const model = primary.model !== '' ? primary.model : served?.connection === primary.connection.id ? served.model : '';
-  return { connection: primary.connection, model };
-}
-
 type Readiness = (route: Route) => string | null;
 
 function rowOf(route: Route, now: number, ready: Readiness): Omit<ChainRow, 'active'> {
@@ -185,7 +176,7 @@ function rowOf(route: Route, now: number, ready: Readiness): Omit<ChainRow, 'act
 }
 
 export function chainStatus(setup: ModelSetup, now = Date.now(), ready: Readiness = notReady): ChainRow[] {
-  const primary = primaryOf(setup);
+  const primary = primaryRoute(setup);
   if (primary === null) return [];
   const listed = setup.fallbacks.flatMap((f) => {
     const conn = connectionOf(setup, f.connection);

@@ -4,6 +4,7 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { readBodyBytes } from '@metro-labs/http/api-http';
 import { GRANT_SCOPES } from '@metro-labs/connectors/db/oauth-grants';
+import { parsedJson, sendBody } from '../json.js';
 import { clientFromRegistration, clientIdOf } from './clients.js';
 import { authorize, exchange, type OauthDeps, type TokenAnswer } from './flow.js';
 
@@ -17,9 +18,7 @@ const PATHS = new Set([RESOURCE_PATH, `${RESOURCE_PATH}/mcp`, SERVER_PATH, '/oau
 export const resourceMetadataUrl = (issuer: string, path: string): string => `${issuer}${RESOURCE_PATH}${path === '/mcp' ? '/mcp' : ''}`;
 
 function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
-  if (res.headersSent) return;
-  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...OPEN, ...headers });
-  res.end(JSON.stringify(body));
+  sendBody(res, status, body, { ...OPEN, ...headers });
 }
 
 const resourceMetadata = (issuer: string, path: string): Record<string, unknown> => ({
@@ -44,16 +43,8 @@ const serverMetadata = (issuer: string): Record<string, unknown> => ({
   token_endpoint_auth_methods_supported: ['none'],
 });
 
-function parsedJson(bytes: Buffer): unknown {
-  try {
-    return JSON.parse(bytes.toString('utf8'));
-  } catch {
-    return undefined;
-  }
-}
-
 async function register(req: IncomingMessage, res: ServerResponse, deps: OauthDeps): Promise<void> {
-  const client = clientFromRegistration(parsedJson(await readBodyBytes(req, BODY_MAX)), deps.now());
+  const client = clientFromRegistration(parsedJson((await readBodyBytes(req, BODY_MAX)).toString('utf8')), deps.now());
   if (typeof client === 'string') {
     send(res, 400, { error: 'invalid_redirect_uri', error_description: client });
     return;
@@ -73,7 +64,7 @@ async function register(req: IncomingMessage, res: ServerResponse, deps: OauthDe
 function formOf(bytes: Buffer, type: string): URLSearchParams {
   const text = bytes.toString('utf8');
   if (!type.includes('application/json')) return new URLSearchParams(text);
-  const value = parsedJson(bytes);
+  const value = parsedJson(text);
   const params = new URLSearchParams();
   if (isRecord(value)) for (const [name, field] of Object.entries(value)) if (typeof field === 'string') params.set(name, field);
   return params;

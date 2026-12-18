@@ -156,3 +156,8 @@ export function bodyField(body: unknown, key: string): unknown {
 }
 
 export const stringOf = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+export function headerText(req: IncomingMessage, name: string): string {
+  const raw = req.headers[name];
+  return (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? '';
+}
