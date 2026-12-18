@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { agentsDir } from './local.js';
@@ -6,7 +5,6 @@ import { currentVersion } from './version.js';
 import { serveLockedBy, serveStateDir } from './control.js';
 import { findBun, localPort, spawnPlan, type DaemonPlan } from './runtime.js';
 import { prepareRuntime, type PreparedRuntime } from './runtime-install.js';
-import { ensureNodeName } from './node-name.js';
 import { holdUntilStart, type HoldInfo } from './hold.js';
 
 const SCRUBBED = new Set(['DATABASE_URL']);
@@ -14,15 +12,12 @@ const PORT_FLAG = /^--port=(.*)$/;
 const OWNER_FLAG = /^--owner=(.*)$/;
 const PUBLIC_URL_FLAG = /^--public-url=(.*)$/;
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
-const USAGE = 'usage: metro serve [--port <n>] [--owner <organization id>] [--public-url https://<address>]';
-const TUNNEL_FLAG = /^--(no-)?tunnel(=.*)?$/;
-const TAILSCALE_APP = '/Applications/Tailscale.app/Contents/MacOS/Tailscale';
+const USAGE = 'usage: metro serve --public-url https://<address> [--port <n>] [--owner <organization id>]';
 
 interface ServeOptions {
   runtime: PreparedRuntime;
   port: number;
-  tailscaleBin: string | null;
-  publicUrl: string | null;
+  publicUrl: string;
   owner: string | null;
 }
 
@@ -70,8 +65,6 @@ export function parseServeArgs(argv: string[]): ServeArgs {
   let publicUrl: string | null = null;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i] ?? '';
-    if (TUNNEL_FLAG.test(arg))
-      throw new Error('--tunnel is gone: metro serve publishes through Tailscale Funnel, or at --public-url: ' + USAGE);
     const given = readPublicUrl(argv, i);
     if (given !== null) {
       publicUrl = given.url;
@@ -103,6 +96,14 @@ export function parseServeArgs(argv: string[]): ServeArgs {
   return { port, ...owner, publicUrl };
 }
 
+export function requirePublicUrl(args: Pick<ServeArgs, 'publicUrl'>): string {
+  if (args.publicUrl !== null) return args.publicUrl;
+  throw new Error(
+    '--public-url is required: pass the https address the reverse proxy in front of this machine serves it at, ' +
+      'for example  --public-url https://metro-abc123.agents.metro.box',
+  );
+}
+
 export function requireOwner(args: Pick<ServeArgs, 'owner' | 'ignoredOwner'>, dir = agentsDir()): void {
   if (args.ignoredOwner !== undefined) {
     process.stderr.write(`--owner ${args.ignoredOwner} is a wallet address, which metro ignores: the organization id in ${join(dir, '.owner')} decides who signs in\n`);
@@ -126,52 +127,17 @@ function readOwner(dir = agentsDir()): string | null {
   }
 }
 
-const listenHost = (publicUrl: string | null): string => process.env.METRO_HTTP_HOST ?? (publicUrl === null ? '127.0.0.1' : '0.0.0.0');
+const listenHost = (): string => process.env.METRO_HTTP_HOST ?? '0.0.0.0';
 
-function holdInfo(port: number, owner: string | null, tailscaleBin: string | null, publicUrl: string | null): HoldInfo {
+function holdInfo(port: number, owner: string | null): HoldInfo {
   return {
     port,
-    host: listenHost(publicUrl),
+    host: listenHost(),
     owner: owner ?? readOwner(),
     version: currentVersion(),
-    funnel: tailscaleBin,
     lockFile: join(process.env.METRO_STATE_DIR ?? serveStateDir(), '.tail-lock'),
   };
 }
-
-function tailscaleStatus(bin: string): { ok: true } | { ok: false; state: string } {
-  const run = spawnSync(bin, ['status', '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  if (run.error !== undefined || run.status !== 0) return { ok: false, state: 'not running' };
-  try {
-    const parsed = JSON.parse(run.stdout) as { BackendState?: unknown; Self?: { Online?: unknown } };
-    if (parsed.BackendState !== 'Running') return { ok: false, state: String(parsed.BackendState) };
-    if (parsed.Self?.Online === false) return { ok: false, state: 'Running, but not connected to the tailnet: the machine may have been removed from it' };
-    return { ok: true };
-  } catch {
-    return { ok: false, state: 'unreadable' };
-  }
-}
-
-export function findTailscale(candidates = ['tailscale', TAILSCALE_APP]): string {
-  const bin = candidates.find(
-    (c) => spawnSync(c, ['version'], { stdio: 'ignore' }).status === 0,
-  );
-  if (bin === undefined)
-    throw new Error(
-      'metro serve needs Tailscale on this machine: the daemon is published through Tailscale Funnel.\n' +
-        'macOS:  brew install --cask tailscale   (or the App Store app)\n' +
-        'Linux:  curl -fsSL https://tailscale.com/install.sh | sh\n' +
-        'Then sign the machine in:  tailscale up',
-    );
-  const status = tailscaleStatus(bin);
-  if (!status.ok)
-    throw new Error(
-      `Tailscale is installed but this machine is not connected (${status.state}). Sign it in first:  tailscale up\n` +
-        'Funnel also has to be enabled once on your tailnet: https://tailscale.com/kb/1223/funnel',
-    );
-  return bin;
-}
-
 
 export function servePlan(opts: ServeOptions): DaemonPlan {
   const env: NodeJS.ProcessEnv = Object.fromEntries(
@@ -186,12 +152,12 @@ export function servePlan(opts: ServeOptions): DaemonPlan {
       METRO_VERSION: currentVersion(),
       METRO_CLI_BIN: process.argv[1] ?? '',
       METRO_WEBHOOK_PORT: String(opts.port),
-      METRO_HTTP_HOST: listenHost(opts.publicUrl),
+      METRO_HTTP_HOST: listenHost(),
       METRO_TRAINS_DIR: opts.runtime.trains,
       METRO_RUNTIME_STORE: opts.runtime.dir,
       METRO_RUNTIME_MANIFEST: opts.runtime.manifest,
       METRO_STATE_DIR: process.env.METRO_STATE_DIR ?? serveStateDir(),
-      ...(opts.tailscaleBin === null ? { METRO_PUBLIC_URL: opts.publicUrl ?? '' } : { METRO_TUNNEL: 'tailscale', METRO_TAILSCALE_BIN: opts.tailscaleBin }),
+      METRO_PUBLIC_URL: opts.publicUrl,
       ...(opts.owner === null ? {} : { METRO_OWNER: opts.owner }),
     },
   };
@@ -200,6 +166,7 @@ export function servePlan(opts: ServeOptions): DaemonPlan {
 export function serve(argv: string[]): Promise<number> {
   const args = parseServeArgs(argv);
   const { port, owner } = args;
+  const publicUrl = requirePublicUrl(args);
   const running = serveLockedBy();
   if (running !== null)
     throw new Error(
@@ -207,12 +174,9 @@ export function serve(argv: string[]): Promise<number> {
         'Stop it first: metro stop',
     );
   requireOwner(args);
-  const { publicUrl } = args;
-  const tailscaleBin = publicUrl === null ? findTailscale() : null;
-  const published = tailscaleBin === null ? `at ${publicUrl ?? ''}` : `as ${ensureNodeName(tailscaleBin)} on your tailnet`;
-  process.stderr.write(`Starting a metro daemon of your own on port ${String(port)}, published ${published}\n`);
+  process.stderr.write(`Starting a metro daemon of your own on port ${String(port)}, published at ${publicUrl}\n`);
   return spawnPlan(
-    () => servePlan({ runtime: prepareRuntime(), port, owner, tailscaleBin, publicUrl }),
-    () => holdUntilStart(holdInfo(port, owner, tailscaleBin, publicUrl)),
+    () => servePlan({ runtime: prepareRuntime(), port, owner, publicUrl }),
+    () => holdUntilStart(holdInfo(port, owner)),
   );
 }

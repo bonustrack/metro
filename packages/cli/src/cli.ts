@@ -13,20 +13,21 @@ import { currentVersion } from './version.js';
 
 const USAGE = `metro: run your agent on this machine
 
-  metro serve [--port <n>] [--owner <organization id>]
+  metro serve --public-url https://<address> [--port <n>] [--owner <organization id>]
                   run the daemon: the agent, its channels and its connectors live in
-                  ~/.metro/agents here, and it is published through Tailscale Funnel at a
-                  permanent https://<machine>.<tailnet>.ts.net (Tailscale installed and
-                  signed in on this machine); the page at metro.box manages it through the
+                  ~/.metro/agents here, and it is published at the https address the
+                  reverse proxy in front of this machine serves, which --public-url names
+                  (required); the page at metro.box manages it through the
                   link it prints; --owner names the organization whose members may sign
                   in, needed on the first start only; Stop on the page parks the daemon and keeps the
                   address, so Start works from the page too
-  metro service install [--port <n>] [--owner <organization id>] [--user metro]
+  metro service install --public-url https://<address> [--port <n>] [--owner <organization id>] [--user metro]
                   run metro serve as a service (systemd on Linux, launchd on macOS): it
                   starts at boot and after a crash, so the page can stop, start and
                   restart it with no shell; on Linux, root passes --user metro so Metro
-                  runs as its own user and Claude Code as the user agent;
-                  metro service uninstall and status as well
+                  runs as its own user and Claude Code as the user agent, and on a
+                  machine that already has the service --user metro alone only updates
+                  the root side; metro service uninstall and status as well
   metro stop      stop metro on this machine, metro serve included
   metro tail [agent-id]
                   follow this machine's inbound events, one JSON line each

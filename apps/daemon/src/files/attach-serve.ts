@@ -13,7 +13,6 @@ import {
 import { attachmentOwner, recordAttachmentOwner } from './attach-owner.js';
 import { grantAllows, issueAttachmentGrant } from './attach-grant.js';
 import { errMsg, log } from '@metro-labs/core/log';
-import { currentTunnelUrl } from '../net/tunnel.js';
 
 export const webhookPort = (): number => Number(process.env.METRO_WEBHOOK_PORT) || 8420;
 
@@ -28,8 +27,7 @@ function authorized(req: IncomingMessage, name: string): boolean {
 
 export function publicBaseUrl(): string | null {
   const env = process.env.METRO_PUBLIC_URL?.trim();
-  if (env) return env.replace(/\/+$/, '');
-  return currentTunnelUrl();
+  return env ? env.replace(/\/+$/, '') : null;
 }
 
 export const loopbackBase = (): string => `http://127.0.0.1:${String(webhookPort())}`;

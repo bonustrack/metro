@@ -6,10 +6,10 @@ import { serveLockedBy } from './control.js';
 import { installRelease, type Trigger } from './root-release.js';
 import { realReleaseDeps } from './root-release-io.js';
 import { findBun } from './runtime.js';
-import { findTailscale, parseServeArgs, requireOwner, type ServeArgs } from './serve.js';
+import { parseServeArgs, requireOwner, requirePublicUrl, type ServeArgs } from './serve.js';
 import { currentVersion } from './version.js';
 
-const USAGE = 'usage: metro service install [--port <n>] [--owner <organization id>] [--public-url https://<address>] [--user metro] | uninstall | status | root-upgrade <version> (root only)';
+const USAGE = 'usage: metro service install --public-url https://<address> [--port <n>] [--owner <organization id>] [--user metro] | uninstall | status | root-upgrade <version> (root only)';
 const SERVICE = 'metro';
 const LABEL = 'box.metro.serve';
 const CARRIED = /^(METRO_.*|XDG_CACHE_HOME|PATH|HOME)$/;
@@ -85,7 +85,7 @@ function unitText(service: string[], target: string): string {
   return [
     '[Unit]',
     'Description=Metro daemon (metro serve)',
-    'After=network-online.target tailscaled.service',
+    'After=network-online.target',
     'Wants=network-online.target',
     '',
     '[Service]',
@@ -274,6 +274,7 @@ function install(argv: string[], deps: ServiceDeps): number | Promise<number> {
     );
     return 0;
   }
+  requirePublicUrl(args);
   deps.preflight(args, runAs === undefined ? undefined : join(runAs.home, '.metro', 'agents'));
   const pid = deps.running();
   if (pid !== null)
@@ -371,7 +372,6 @@ function realDeps(): ServiceDeps {
     preflight: (args, agents) => {
       requireOwner(args, agents);
       findBun();
-      if (args.publicUrl === null) findTailscale();
     },
     mkdir: (dir) => {
       mkdirSync(dir, { recursive: true });

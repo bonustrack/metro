@@ -1,10 +1,7 @@
-import { spawn, type ChildProcess } from 'node:child_process';
 import type { EventEmitter } from 'node:events';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
-const FUNNEL_RETRY_MS = 2_000;
-const FUNNEL_EXIT_WAIT_MS = 5_000;
 const LISTEN_ATTEMPTS = 10;
 const LISTEN_RETRY_MS = 500;
 const STOPPED = 503;
@@ -17,7 +14,6 @@ export interface HoldInfo {
   host: string;
   owner: string | null;
   version: string;
-  funnel: string | null;
   lockFile: string | null;
 }
 
@@ -86,67 +82,6 @@ export const holdServer = (info: HoldInfo, onStart: () => void): Server =>
     holdRequest(req, res, info, onStart);
   });
 
-const lastLine = (chunk: Buffer | string): string => String(chunk).trim().split('\n').at(-1) ?? '';
-
-class HeldFunnel {
-  private child: ChildProcess | null = null;
-  private closed = false;
-  private timer: NodeJS.Timeout | null = null;
-  private exits = 0;
-
-  constructor(
-    private readonly bin: string,
-    private readonly port: number,
-    private readonly log: (line: string) => void,
-  ) {}
-
-  start(): void {
-    if (this.closed) return;
-    const child = spawn(this.bin, ['funnel', String(this.port)], { stdio: ['ignore', 'pipe', 'pipe'] });
-    this.child = child;
-    let last = '';
-    const read = (chunk: Buffer | string): void => {
-      const line = lastLine(chunk);
-      if (line !== '') last = line;
-    };
-    child.stdout?.on('data', read);
-    child.stderr?.on('data', read);
-    child.on('error', (err) => {
-      this.child = null;
-      this.closed = true;
-      this.log(`funnel could not start (${err.message}); the loopback address is still held`);
-    });
-    child.on('exit', () => {
-      this.child = null;
-      if (this.closed) return;
-      this.exits += 1;
-      if (this.exits > 1) this.log(`funnel exited (${last}); retrying in ${String(FUNNEL_RETRY_MS / 1000)}s`);
-      this.timer = setTimeout(() => {
-        this.start();
-      }, FUNNEL_RETRY_MS);
-    });
-  }
-
-  async stop(): Promise<void> {
-    this.closed = true;
-    if (this.timer !== null) clearTimeout(this.timer);
-    const child = this.child;
-    this.child = null;
-    if (child === null) return;
-    if (child.exitCode !== null || child.signalCode !== null) return;
-    await new Promise<void>((resolve) => {
-      const kill = setTimeout(() => {
-        child.kill('SIGKILL');
-      }, FUNNEL_EXIT_WAIT_MS);
-      child.once('exit', () => {
-        clearTimeout(kill);
-        resolve();
-      });
-      child.kill('SIGINT');
-    });
-  }
-}
-
 async function listen(server: Server, info: HoldInfo): Promise<void> {
   for (let attempt = 1; ; attempt += 1) {
     try {
@@ -185,15 +120,8 @@ function releaseLock(lockFile: string): void {
   }
 }
 
-function armFunnel(info: HoldInfo, log: (line: string) => void, ending: HoldEnd | null): HeldFunnel | null {
-  if (info.funnel === null || ending !== null) return null;
-  const funnel = new HeldFunnel(info.funnel, info.port, log);
-  funnel.start();
-  return funnel;
-}
-
 export const holdBanner = (info: HoldInfo): string =>
-  `metro is stopped. Holding http://${info.host}:${String(info.port)}${info.funnel === null ? '' : ' and the Funnel address'} ` +
+  `metro is stopped. Holding http://${info.host}:${String(info.port)} ` +
   'until Start on the Server page; Ctrl-C or metro stop ends metro serve';
 
 export async function holdUntilStart(info: HoldInfo, deps: HoldDeps = {}): Promise<HoldEnd> {
@@ -221,12 +149,10 @@ export async function holdUntilStart(info: HoldInfo, deps: HoldDeps = {}): Promi
   signals.on('SIGTERM', onSignal);
   if (info.lockFile !== null) writeFileSync(info.lockFile, String(process.pid));
   await listen(server, info);
-  const funnel = armFunnel(info, log, ending);
   if (ending === null) log(holdBanner(info));
   const end = await ended;
   signals.off('SIGINT', onSignal);
   signals.off('SIGTERM', onSignal);
-  await funnel?.stop();
   await close(server);
   if (info.lockFile !== null) releaseLock(info.lockFile);
   return end;

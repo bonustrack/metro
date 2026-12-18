@@ -12,7 +12,7 @@ const restoreEnv = keepEnv('METRO_RUNTIME_STORE', 'METRO_PUBLIC_URL');
 
 beforeAll(async () => {
   process.env.METRO_RUNTIME_STORE = '/home/u/.metro/runtime';
-  process.env.METRO_PUBLIC_URL = 'https://metro-abc123.tail1234.ts.net/';
+  process.env.METRO_PUBLIC_URL = 'https://metro-abc123.agents.metro.box/';
   server = await serveApi((req, res) => handleMachineRequest(req, res, { startedAt: '2026-09-05T20:00:00.000Z' }));
   base = server.base;
 });
@@ -31,7 +31,7 @@ describe('what a daemon says about its machine', () => {
       hostname: hostname(),
       platform: process.platform,
       arch: process.arch,
-      publicUrl: 'https://metro-abc123.tail1234.ts.net',
+      publicUrl: 'https://metro-abc123.agents.metro.box',
       startedAt: '2026-09-05T20:00:00.000Z',
       runtimeStore: '/home/u/.metro/runtime',
     });

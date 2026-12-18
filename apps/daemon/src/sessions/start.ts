@@ -3,7 +3,7 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { createReadStream, existsAsync, listTree, readFileSync, readRangeAsync, statSync } from '../agent-user/agent-fs.js';
 import { cutHomeFile, receiveNewHomeFile, removeEmptyHomeDirs, removeHome, removeHomeFiles, replaceHomeFile, writeHomeText } from '../agent-user/home-fs.js';
 import type { AgentKey } from '../connectors/agent-key.js';
-import { agentKeyMissing, MetroApiRefusal, type MetroApi } from '../connectors/metro-api.js';
+import { agentKeyMissing, type MetroApi } from '../connectors/metro-api.js';
 import { promptTitle } from '@metro-labs/core/transcript';
 import { fileReader, knownFiles, readLedger, saveFiles, saveLedger, sessionFiles } from './client.js';
 import type { Backfill, Need } from './backfill.js';
@@ -18,7 +18,6 @@ import { cutDue } from './trim.js';
 const TREE_DEPTH = 3;
 const BUSY_MS = 2_000;
 const IDLE_MS = 5_000;
-const OFF_MS = 15 * 60_000;
 const PRUNE_EVERY_MS = 5 * 60_000;
 const UNENROLLED_MS = 5 * 60_000;
 const FAILURE_FIRST_MS = 10_000;
@@ -35,8 +34,6 @@ export interface SessionSavingDeps {
 }
 
 class NoKey extends Error {}
-
-const sessionsOff = (err: unknown): boolean => err instanceof MetroApiRefusal && err.upstreamStatus === 409 && err.code === 'sessions_off';
 
 const writing = (path: string): boolean => /\.metro-[^/]*$/.test(path);
 
@@ -69,7 +66,6 @@ export function kindOf(session: string, main: string | null, chatOf: (session: s
 export class SessionSaving {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
-  private off = false;
   private readonly ledger: LedgerWatch;
   private readonly mirror: SessionMirror;
   private readonly pruning: PruneDeps;
@@ -148,8 +144,6 @@ export class SessionSaving {
     if (this.deps.key() === null) return UNENROLLED_MS;
     await this.ledger.sync((ledger) => saveLedger(this.deps.api, this.key(), ledger));
     const done = await this.deps.offsets.hold(() => this.mirror.tick());
-    if (this.off) log.info({}, 'sessions: saving sessions to Metro is switched on for this agent');
-    this.off = false;
     this.failures = 0;
     if (done.files > 0 || done.refused > 0) log.info({ files: done.files, chunks: done.chunks, bytes: done.bytes, refused: done.refused }, 'sessions: session files saved to Metro');
     if (done.files > 0) return BUSY_MS;
@@ -166,11 +160,6 @@ export class SessionSaving {
 
   private afterFailure(err: unknown): number {
     if (err instanceof NoKey || agentKeyMissing(err)) return UNENROLLED_MS;
-    if (sessionsOff(err)) {
-      if (!this.off) log.info({}, 'sessions: saving sessions to Metro is not switched on for this agent yet, asking again in 15 minutes');
-      this.off = true;
-      return OFF_MS;
-    }
     this.failures += 1;
     const wait = Math.min(FAILURE_FIRST_MS * 2 ** (this.failures - 1), FAILURE_LONGEST_MS);
     log.warn({ err: errMsg(err), failures: this.failures, waitMs: wait }, 'sessions: saving sessions to Metro failed, trying again');

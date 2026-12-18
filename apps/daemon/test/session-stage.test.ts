@@ -277,7 +277,7 @@ describe('the endpoint a runner calls', () => {
   });
 
   test('a request that came through the public address is refused like a wrong key', async () => {
-    const res = await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${KEY}`, 'x-forwarded-for': '1.2.3.4', 'x-forwarded-host': 'metro-x.ts.net' }, body: '{"main":true}' });
+    const res = await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${KEY}`, 'x-forwarded-for': '1.2.3.4', 'x-forwarded-host': 'metro-x.agents.metro.box' }, body: '{"main":true}' });
     expect(res.status).toBe(401);
   });
 });

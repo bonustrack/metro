@@ -1,8 +1,8 @@
 # One agent's whole server, run in gVisor with systemd as its first process
-# (docs/INFOMANIAK.md, The agent sandbox). It carries what apps/api/src/aws/user-data.ts
-# installs on an EC2 server, the Python libraries Ubuntu's server image has there (with pip),
-# and the tools installed by hand on one (PDF, Opus and speech tools);
-# the agent's state lives in folders the host mounts.
+# (docs/INFOMANIAK.md, The agent sandbox). It carries what the EC2 launcher's user data
+# installed on a server (the launcher was removed on 2026-12-18), the Python libraries
+# Ubuntu's server image had there (with pip), and the tools installed by hand on one
+# (PDF, Opus and speech tools); the agent's state lives in folders the host mounts.
 FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive container=docker

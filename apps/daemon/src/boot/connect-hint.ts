@@ -31,6 +31,3 @@ export function publicConnectHint(url: string, owner: string | null): string {
     '',
   ].join('\n');
 }
-
-export const tunnelPendingHint = (): string =>
-  'Publishing this daemon through Tailscale Funnel… (if Tailscale asks to enable Funnel, its link is in the log)\n';

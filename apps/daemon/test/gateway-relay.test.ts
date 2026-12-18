@@ -97,7 +97,7 @@ describe('the box relays its model requests to gateway.metro.box', () => {
 
   test('without the agent key, or through the public address, nothing goes up', async () => {
     expect((await ask('/v1/messages', { 'x-metro-key': 'wrong' })).status).toBe(401);
-    expect((await ask('/v1/messages', { 'x-forwarded-host': 'box.ts.net', 'x-forwarded-for': '1.2.3.4' })).status).toBe(401);
+    expect((await ask('/v1/messages', { 'x-forwarded-host': 'box.agents.metro.box', 'x-forwarded-for': '1.2.3.4' })).status).toBe(401);
     expect((await ask('/v1/other')).status).toBe(404);
     expect(seen).toEqual([]);
   });

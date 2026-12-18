@@ -7,13 +7,8 @@ import { errMsg, log, logFatalSync } from '@metro-labs/core/log';
 import { acquireLock, STATE_DIR, trainsDir } from './paths.js';
 import { installCrashGuard, markDaemonReady } from './crash-guard.js';
 import { METRO_VERSION } from '@metro-labs/core/version';
-import { funnelDriver, Tunnel, tunnelWanted } from '../net/tunnel.js';
 import { publicBaseUrl, webhookPort } from '../files/attach-serve.js';
-import {
-  localConnectHint,
-  publicConnectHint,
-  tunnelPendingHint,
-} from './connect-hint.js';
+import { localConnectHint, publicConnectHint } from './connect-hint.js';
 import { TrainSupervisor } from '../stations/supervisor.js';
 import {
   makeEmit,
@@ -82,7 +77,6 @@ import { materializeFrom, reloadFrom } from '../stations/materialize.js';
 import type { StationName } from '@metro-labs/core/station-names';
 import { startUploadReaper } from '../files/upload-store.js';
 import { ATTACH_SWEEP_MS, attachMaxBytes, attachTtlMs, startAttachReaper } from '../files/attach-reaper.js';
-import { startCloudWatchPublisher } from '../server/cloudwatch.js';
 import { startOrgModels, stopOrgModels } from '../gateway/org-models.js';
 import { watchModelChanges } from '../gateway/effective.js';
 import { removeModelLeftovers } from '../gateway/model-leftovers.js';
@@ -124,20 +118,15 @@ supervisor.onTrainEvent((env, train) => {
 });
 
 let webhookServer: Server | null = null;
-const tunnel = tunnelWanted() ? new Tunnel(funnelDriver(webhookPort()), announcePublic) : null;
-
-function announcePublic(url: string): void {
-  process.stderr.write(`\n${publicConnectHint(url, localOwner())}`);
-}
 
 setTrainCallBackend((train, action, args) =>
   supervisor.call(train, action, args),
 );
 
 function announceLocalEndpoint(): void {
-  const given = tunnel === null ? publicBaseUrl() : null;
+  const given = publicBaseUrl();
   const hint = given === null ? localConnectHint(webhookPort(), localOwner()) : publicConnectHint(given, localOwner());
-  process.stderr.write(`\n${tunnel === null ? hint : tunnelPendingHint()}`);
+  process.stderr.write(`\n${hint}`);
 }
 
 async function syncStations(station: StationName): Promise<void> {
@@ -236,11 +225,9 @@ async function main(): Promise<void> {
   watchConnectorEvents({ owner: localOwner, take: connectorEventTaker(emit, liveEvents, soleAgent) });
   watchConnectorTools();
   startSessionSaving({ ...sessionPlaces, chatOf: (session) => chatSessions.chatOf(session), liveSessions: () => chatTurns.liveChats().flatMap((chat) => chatSessions.of(chat) ?? []) });
-  startCloudWatchPublisher();
   announceLocalEndpoint();
-  tunnel?.start();
   log.info(
-    { tunnel: !!tunnel, trainsDir: trainsDir(), mcp: '/', version: METRO_VERSION },
+    { trainsDir: trainsDir(), mcp: '/', version: METRO_VERSION },
     'dispatcher ready',
   );
   markDaemonReady();
@@ -327,7 +314,6 @@ async function shutdown(): Promise<void> {
   stopSessionSaving();
   backfill.stop();
   unwatchSession();
-  tunnel?.stop();
   if (webhookServer) {
     const server = webhookServer;
     await Promise.race([

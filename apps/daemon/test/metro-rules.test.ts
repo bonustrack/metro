@@ -98,7 +98,7 @@ describe('the metro rules from mcp.metro.box', () => {
 describe('GET /mcp/rules on the daemon', () => {
   test('answers the agent key only, with the rules and where they came from', async () => {
     expect((await fetch(`${base}/mcp/rules`)).status).toBe(401);
-    expect((await fetch(`${base}/mcp/rules`, { headers: { authorization: `Bearer ${KEY}`, 'x-forwarded-for': '1.2.3.4', 'x-forwarded-host': 'box.ts.net' } })).status).toBe(401);
+    expect((await fetch(`${base}/mcp/rules`, { headers: { authorization: `Bearer ${KEY}`, 'x-forwarded-for': '1.2.3.4', 'x-forwarded-host': 'box.agents.metro.box' } })).status).toBe(401);
     expect((await fetch(`${base}/mcp/rules`, { method: 'POST', headers: { authorization: `Bearer ${KEY}` } })).status).toBe(405);
     const res = await fetch(`${base}/mcp/rules`, { headers: { authorization: `Bearer ${KEY}` } });
     expect(await res.json()).toEqual({ rules: RULES, from: 'metro' });
@@ -172,7 +172,7 @@ describe('the memory section from mcp.metro.box', () => {
     await withServer(async () => {
       answer = () => ({ result: { section: SECTION } });
       expect((await fetch(`${base}/mcp/memory/prompt`)).status).toBe(401);
-      expect((await fetch(`${base}/mcp/memory/prompt`, { headers: { authorization: `Bearer ${KEY}`, 'x-forwarded-for': '1.2.3.4', 'x-forwarded-host': 'box.ts.net' } })).status).toBe(401);
+      expect((await fetch(`${base}/mcp/memory/prompt`, { headers: { authorization: `Bearer ${KEY}`, 'x-forwarded-for': '1.2.3.4', 'x-forwarded-host': 'box.agents.metro.box' } })).status).toBe(401);
       expect((await fetch(`${base}/mcp/memory/prompt`, { method: 'POST', headers: { authorization: `Bearer ${KEY}` } })).status).toBe(405);
       const res = await fetch(`${base}/mcp/memory/prompt`, { headers: { authorization: `Bearer ${KEY}` } });
       expect(await res.json()).toEqual({ section: SECTION });
@@ -213,6 +213,6 @@ describe('the memory routine endpoint and the memory tool', () => {
   test('the state says whether Metro set the memory up, and never names a folder any more', async () => {
     const state = await fetch(`${base}/mcp/memory/state`, { headers: { authorization: `Bearer ${KEY}` } });
     expect(await state.json()).toEqual({ moved: false, dir: null });
-    expect((await fetch(`${base}/mcp/memory/state`, { headers: { authorization: `Bearer ${KEY}`, 'x-forwarded-for': '1.2.3.4', 'x-forwarded-host': 'box.ts.net' } })).status).toBe(401);
+    expect((await fetch(`${base}/mcp/memory/state`, { headers: { authorization: `Bearer ${KEY}`, 'x-forwarded-for': '1.2.3.4', 'x-forwarded-host': 'box.agents.metro.box' } })).status).toBe(401);
   });
 });

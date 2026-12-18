@@ -23,6 +23,7 @@ const mac: ServiceHost = {
 
 const METRO: RunAs = { name: 'metro', home: '/var/lib/metro' };
 const VERSION = '0.1.0-beta.247';
+const PUBLIC = ['--public-url', 'https://metro-abc123.agents.metro.box'];
 
 interface Fake {
   deps: ServiceDeps;
@@ -78,7 +79,7 @@ describe('what metro service writes', () => {
     expect(plan.file).toBe('/etc/systemd/system/metro.service');
     expect(plan.content).toContain('ExecStart=/usr/bin/node /usr/local/bin/metro serve --port 8421\n');
     expect(plan.content).toContain('Restart=always\nRestartSec=2\nOOMPolicy=continue\n');
-    expect(plan.content).toContain('After=network-online.target tailscaled.service');
+    expect(plan.content).toContain('After=network-online.target\nWants=network-online.target\n');
     expect(plan.content).toContain('Environment=HOME=/root\nEnvironment=METRO_WEBHOOK_PORT=8421\nEnvironment=PATH=/usr/bin:/root/.bun/bin\n');
     expect(plan.content).not.toContain('SHELL');
     expect(plan.content).not.toContain('PWD');
@@ -154,10 +155,10 @@ describe('metro service install, uninstall and status', () => {
         owners.push(owner);
       },
     });
-    expect(await service(['install', '--owner', '0xEF8305E140ac520225DAf050e2f71d5fBCC543e7'], f.deps)).toBe(0);
+    expect(await service(['install', '--owner', '0xEF8305E140ac520225DAf050e2f71d5fBCC543e7', ...PUBLIC], f.deps)).toBe(0);
     expect(owners).toEqual([null]);
     expect(f.files.get('/etc/systemd/system/metro.service')).toContain(
-      'serve --owner 0xEF8305E140ac520225DAf050e2f71d5fBCC543e7\n',
+      'serve --owner 0xEF8305E140ac520225DAf050e2f71d5fBCC543e7 --public-url https://metro-abc123.agents.metro.box\n',
     );
     expect(f.ran).toEqual(['systemctl daemon-reload', 'systemctl enable --now metro']);
     expect(f.lines[0]).toContain('Installed /etc/systemd/system/metro.service');
@@ -170,13 +171,13 @@ describe('metro service install, uninstall and status', () => {
         seen.push(agents);
       },
     });
-    expect(await service(['install', '--owner', 'org_01M2TNE064H99ECTG4X228Y6B6', '--user', 'metro'], f.deps)).toBe(0);
+    expect(await service(['install', '--owner', 'org_01M2TNE064H99ECTG4X228Y6B6', '--user', 'metro', ...PUBLIC], f.deps)).toBe(0);
     expect(seen).toEqual(['/var/lib/metro/.metro/agents']);
     expect(f.ran).toEqual([`root release ${VERSION} root`, 'systemctl daemon-reload', 'systemctl enable --now metro']);
     expect(f.files.get('/etc/systemd/system/metro.service')).toContain('User=metro\n');
     const inline = fake(linuxRoot);
-    expect(await service(['install', '--user=metro', '--port', '8430'], inline.deps)).toBe(0);
-    expect(inline.files.get('/etc/systemd/system/metro.service')).toContain('dist/cli.js serve --port 8430\n');
+    expect(await service(['install', '--user=metro', '--port', '8430', ...PUBLIC], inline.deps)).toBe(0);
+    expect(inline.files.get('/etc/systemd/system/metro.service')).toContain('dist/cli.js serve --port 8430 --public-url https://metro-abc123.agents.metro.box\n');
   });
 
   test('install --public-url carries the address into the unit and tells the preflight, and a bad one touches nothing', async () => {
@@ -194,6 +195,14 @@ describe('metro service install, uninstall and status', () => {
     expect([...bad.ran, ...bad.files.keys()]).toEqual([]);
   });
 
+  test('a new install without --public-url says what to pass and touches nothing', () => {
+    for (const argv of [['install'], ['install', '--owner', 'org_01M2TNE064H99ECTG4X228Y6B6', '--user', 'metro']]) {
+      const f = fake(linuxRoot, { preflight: () => { throw new Error('no preflight without an address'); } });
+      expect(() => service(argv, f.deps)).toThrow(/--public-url is required[^]*--public-url https:\/\//);
+      expect([...f.ran, ...f.files.keys(), ...f.lines]).toEqual([]);
+    }
+  });
+
   test('install --user refuses another name or a missing user before touching anything', () => {
     const other = fake(linuxRoot);
     expect(() => service(['install', '--user', 'bob'], other.deps)).toThrow(/pass --user metro/);
@@ -205,7 +214,7 @@ describe('metro service install, uninstall and status', () => {
 
   test('install refuses while a metro serve is running, and refuses a bad flag before touching anything', () => {
     const running = fake(linuxRoot, { running: () => 4242 });
-    expect(() => service(['install'], running.deps)).toThrow(/pid 4242.*metro stop/);
+    expect(() => service(['install', ...PUBLIC], running.deps)).toThrow(/pid 4242.*metro stop/);
     expect(running.files.size).toBe(0);
     const bad = fake(linuxRoot);
     expect(() => service(['install', '--detach'], bad.deps)).toThrow(/unknown argument '--detach'/);
@@ -228,11 +237,14 @@ describe('metro service install, uninstall and status', () => {
     expect(f.ran).toEqual([`root release ${VERSION} root`]);
     expect(f.lines[0]).toContain('follows every update by itself from now on');
     expect(f.files.get('/etc/systemd/system/metro.service')).toBe('old');
+    expect(await service(['install', '--owner', 'org_01M2TNE064H99ECTG4X228Y6B6', ...PUBLIC, '--user', 'metro'], f.deps)).toBe(0);
+    expect(f.ran).toEqual([`root release ${VERSION} root`, `root release ${VERSION} root`]);
+    expect(f.files.get('/etc/systemd/system/metro.service')).toBe('old');
   });
 
   test('a root side that cannot be verified stops the install before the unit is written', async () => {
     const f = fake(linuxRoot, { release: () => Promise.reject(new Error('the provenance signature does not check out; refused')) });
-    await expect(service(['install', '--user', 'metro'], f.deps)).rejects.toThrow(/refused/);
+    await expect(service(['install', '--user', 'metro', ...PUBLIC], f.deps)).rejects.toThrow(/refused/);
     expect(f.files.size).toBe(0);
     expect(f.ran).toEqual([]);
   });

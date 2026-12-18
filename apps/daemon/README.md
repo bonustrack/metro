@@ -39,7 +39,6 @@ database.
 | `claude/` | Claude Code on the box: sessions, memory, settings, skills, login, setup and the hooks in its settings. |
 | `terminal/` | The Terminal tab's WebSocket and tmux. |
 | `files/` | Attachment links and uploads. |
-| `net/` | The Tailscale Funnel tunnel. |
 | `server/` | Stop, restart, update, and what the box knows about itself. |
 
 The chat network packages (`packages/xmtp`, `packages/telegram`, and so on) import only
