@@ -3,6 +3,8 @@ export const AVATAR_SIZE = { row: 24, chat: 32, pane: 32, list: 40, focus: 48, h
 export const ICON_SIZE = { sm: 16, md: 20, lg: 24 } as const;
 
 export const ROUND_BUTTON_SIZE = 40;
+export const GHOST_BUTTON_WIDTH = 32;
+export const GHOST_ICON_SIZE = 22;
 
 export const PANE_GUTTER = 18;
 export const PANE_AXIS = PANE_GUTTER + ICON_SIZE.md / 2;

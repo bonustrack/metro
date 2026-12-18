@@ -3,7 +3,7 @@ import { FlatList, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEv
 import { FEED_GUTTER, FEED_MAX, FEED_TOP, LAST_MESSAGE_ROOM, MESSAGE_GAP } from './FeedColumn.js';
 import { FeedPlacer } from '../../lib/chat-feed-placer.js';
 import type { FeedPlace } from '../../lib/chat-place.js';
-import { holdChatFeed, leaveChatEnd, noteFeedScroll, scrollChatToBottom, useFeedHold } from '../../lib/chat-scroll.js';
+import { useChatScroller, useFeedHold } from '../../lib/chat-scroll.js';
 
 const SCROLL_EVENTS_MS = 64;
 const FIRST_ROWS = 6;
@@ -51,33 +51,35 @@ type Scrolled = NativeSyntheticEvent<NativeScrollEvent>;
 
 function useFeedPlacer(rows: readonly ReactElement[], place: FeedPlace): FeedPlacer {
   const [placer] = useState(() => new FeedPlacer());
+  const scroller = useChatScroller();
   placer.keys = useMemo(() => rows.map(keyOf), [rows]);
   placer.place = place;
   const { turn } = place.reach;
   useEffect(() => {
     const { row } = placer.place?.reach ?? { row: null };
-    if (row !== null) leaveChatEnd();
-    else if (turn > 0) scrollChatToBottom();
+    if (row !== null) scroller.leaveEnd();
+    else if (turn > 0) scroller.toBottom();
     placer.reach(row);
     return () => { placer.stop(); };
-  }, [placer, turn]);
+  }, [placer, scroller, turn]);
   return placer;
 }
 
 export function ChatFeed({ rows, place }: { rows: readonly ReactElement[]; place: FeedPlace }): ReactNode {
   const newestFirst = useMemo(() => [...rows].reverse(), [rows]);
   const positionHold = useFeedHold();
+  const scroller = useChatScroller();
   const placer = useFeedPlacer(newestFirst, place);
   const hold = useCallback((list: FlatList<ReactElement> | null) => {
-    holdChatFeed(list);
+    scroller.holdFeed(list);
     placer.list = list;
-  }, [placer]);
+  }, [placer, scroller]);
   const sized = useCallback((event: LayoutChangeEvent) => { placer.sized(event.nativeEvent.layout.height); }, [placer]);
   const dragged = useCallback(() => { placer.stop(); }, [placer]);
   const rested = useCallback((event: Scrolled) => {
-    noteFeedScroll(event);
+    scroller.noteFeed(event);
     placer.rested(event.nativeEvent.contentOffset.y);
-  }, [placer]);
+  }, [placer, scroller]);
   const missed = useCallback((info: { index: number; averageItemLength: number }) => { placer.missed(info); }, [placer]);
   return (
     <PlacerContext.Provider value={placer}>
@@ -99,7 +101,7 @@ export function ChatFeed({ rows, place }: { rows: readonly ReactElement[]; place
         keyboardDismissMode="interactive"
         showsVerticalScrollIndicator={false}
         onLayout={sized}
-        onScroll={noteFeedScroll}
+        onScroll={scroller.noteFeed}
         onScrollBeginDrag={dragged}
         onScrollEndDrag={rested}
         onMomentumScrollEnd={rested}

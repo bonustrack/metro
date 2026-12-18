@@ -29,9 +29,11 @@ const subscribe = (listener: () => void): (() => void) => {
 
 export const useAwayFromBottom = (): boolean => useSyncExternalStore(subscribe, readAway, () => false);
 
-export function scrollChatToBottom(): void {
+function scrollChatToBottom(): void {
   window.scrollTo({ top: height() });
 }
+
+export const useScrollToBottom = (): (() => void) => scrollChatToBottom;
 
 type Target = number | RowPlace;
 

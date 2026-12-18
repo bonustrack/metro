@@ -8,7 +8,7 @@ const SLIDE_MS = 180;
 
 const styles = StyleSheet.create({ fill: { flex: 1 } });
 
-export function SwipeBack({ page, onBack, children }: { page: string; onBack: () => void; children: ReactNode }): ReactNode {
+export function SwipeBack({ page, off = false, onBack, children }: { page: string; off?: boolean; onBack: () => void; children: ReactNode }): ReactNode {
   const palette = useKitPalette();
   const { width } = useWindowDimensions();
   const x = useRef(new Animated.Value(0)).current;
@@ -24,6 +24,7 @@ export function SwipeBack({ page, onBack, children }: { page: string; onBack: ()
       });
     };
     return Gesture.Pan()
+      .enabled(!off)
       .runOnJS(true)
       .activeOffsetX(SWIPE_START)
       .failOffsetY([-SWIPE_UP_DOWN, SWIPE_UP_DOWN])
@@ -38,7 +39,7 @@ export function SwipeBack({ page, onBack, children }: { page: string; onBack: ()
       .onFinalize((_event, ended) => {
         if (!ended) slide(0);
       });
-  }, [x]);
+  }, [x, off]);
   const frame = useMemo(() => [styles.fill, { backgroundColor: palette.bg, transform: [{ translateX: x }] }], [palette.bg, x]);
   return (
     <GestureDetector gesture={gesture}>

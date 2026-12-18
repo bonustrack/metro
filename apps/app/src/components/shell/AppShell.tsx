@@ -18,7 +18,6 @@ import { TopBarFrame } from './TopBar.js';
 import { isAdminSelection, isPhonePane, phoneBackLabel, phoneBackOf, shellSectionOf } from '../../lib/shell-sections.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { go } from '../../lib/nav.js';
-import { workerBack } from '../../lib/swipe-back.js';
 import { useServersQuery } from '../../lib/queries.js';
 import { side } from '../ui/edges.js';
 import { CHAT_TOP_BAR, PAGE_PAD, PAGE_TOP, PHONE_PAD, WIDE_WIDTH } from '../ui/sizes.js';
@@ -141,20 +140,18 @@ const backToChats = (): void => {
   go({ kind: 'chat-home' });
 };
 
-function PhoneChat({ selection, peeks, children }: { selection: Selection; peeks: boolean; children: ReactNode }): ReactNode {
+function PhoneChat({ selection, swipes, children }: { selection: Selection; swipes: boolean; children: ReactNode }): ReactNode {
   const page = (
     <KeyboardAvoidingView behavior="padding" style={styles.fill}>
       <PhonePage selection={selection} dock fill>{children}</PhonePage>
     </KeyboardAvoidingView>
   );
-  if (selection.kind !== 'chat') return page;
-  const { id, worker } = selection;
-  if (worker !== undefined) return <SwipeBack page={`${id}/${worker}`} onBack={() => { go(workerBack(id, worker)); }}>{page}</SwipeBack>;
-  return peeks ? <SwipeBack page={id} onBack={backToChats}>{page}</SwipeBack> : page;
+  if (selection.kind !== 'chat' || !swipes) return page;
+  return <SwipeBack page={selection.id} off={selection.worker !== undefined} onBack={backToChats}>{page}</SwipeBack>;
 }
 
-function PhoneDetail({ selection, dock, peeks, children }: { selection: Selection; dock: boolean; peeks: boolean; children: ReactNode }): ReactNode {
-  if (dock && !WEB && selection.kind === 'chat') return <PhoneChat selection={selection} peeks={peeks}>{children}</PhoneChat>;
+function PhoneDetail({ selection, dock, swipes, children }: { selection: Selection; dock: boolean; swipes: boolean; children: ReactNode }): ReactNode {
+  if (dock && !WEB && selection.kind === 'chat') return <PhoneChat selection={selection} swipes={swipes}>{children}</PhoneChat>;
   return (
     <Column weight={1}>
       <PageScroll>
@@ -175,11 +172,14 @@ function KeptPane({ shown, under, children }: { shown: boolean; under: boolean; 
 
 const keepsPane = (list: ReactNode): boolean => !WEB && list !== null && list !== undefined;
 
-const swipesBack = (selection: Selection, list: ReactNode): boolean => keepsPane(list) && selection.kind === 'chat' && selection.worker === undefined;
+const swipesBack = (selection: Selection, list: ReactNode): boolean => keepsPane(list) && selection.kind === 'chat';
+
+const peeksUnder = (swipes: boolean, selection: Selection): boolean => swipes && selection.kind === 'chat' && selection.worker === undefined;
 
 function PhoneShell({ selection, onLock, list, dock = false, bare = false, children }: AppShellProps): ReactNode {
   const shown = isPhonePane(selection) && !bare;
-  const peeks = !shown && swipesBack(selection, list);
+  const swipes = !shown && swipesBack(selection, list);
+  const peeks = peeksUnder(swipes, selection);
   if (WEB && shown) return <PhonePane selection={selection} onLock={onLock} list={list} />;
   return (
     <>
@@ -188,7 +188,7 @@ function PhoneShell({ selection, onLock, list, dock = false, bare = false, child
           <PhonePane selection={selection} onLock={onLock} list={list} />
         </KeptPane>
       ) : null}
-      {shown ? null : <PhoneDetail key="detail" selection={selection} dock={dock} peeks={peeks}>{children}</PhoneDetail>}
+      {shown ? null : <PhoneDetail key="detail" selection={selection} dock={dock} swipes={swipes}>{children}</PhoneDetail>}
     </>
   );
 }

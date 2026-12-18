@@ -7,6 +7,11 @@ const FAST = 450;
 
 export const swipeLeaves = (moved: number, speed: number, width: number): boolean => moved > SWIPE_START && (moved > width * PART || speed > FAST);
 
+export function workerLevels(worker: string | undefined): string[] {
+  const path = worker === undefined ? [] : worker.split('/');
+  return path.map((_id, at) => path.slice(0, at + 1).join('/'));
+}
+
 export function workerBack(chat: string, worker: string): Selection {
   const up = worker.split('/').slice(0, -1).join('/');
   return up === '' ? { kind: 'chat', id: chat } : { kind: 'chat', id: chat, worker: up };

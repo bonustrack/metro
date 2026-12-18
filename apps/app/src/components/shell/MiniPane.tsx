@@ -6,14 +6,13 @@ import { routeHash } from '@metro-labs/client/route';
 import { type Selection } from '@metro-labs/client/selection';
 import { Icon, type IconName } from '../Icon.js';
 import { LOGO_ASPECT, MetroLogo } from '../MetroLogo.js';
-import { RouteLink } from '../RouteLink.js';
 import { side } from '../ui/edges.js';
 import { useHover } from '../ui/hover.js';
-import { roundFrame, roundHover } from '../ui/RoundButton.js';
+import { ghostColor, roundFrame, RoundLink } from '../ui/RoundButton.js';
 import { LINE_ROW } from '../ui/LineRow.js';
-import { CHAT_TOP_BAR, ICON_SIZE, PANE_AXIS } from '../ui/sizes.js';
+import { CHAT_TOP_BAR, GHOST_ICON_SIZE, ICON_SIZE, PANE_AXIS } from '../ui/sizes.js';
 import { AccountSwitch } from './OrgSwitch.js';
-import { hideRailTip, sideTip } from './RailTip.js';
+import { hideRailTip, sideTip, underTip } from './RailTip.js';
 import { openJump } from '../../lib/jump-store.js';
 import { toggleListPane } from '../../lib/list-pane-open.js';
 import { isScheduled } from '../../lib/shell-sections.js';
@@ -29,10 +28,16 @@ const STICKY = webOnly({ position: 'sticky', top: 0, height: '100vh', zIndex: 2 
 function OpenPane({ shown }: { shown: boolean }): ReactNode {
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
-  const frame = { ...roundFrame(palette, true), ...(hovered ? roundHover(palette, true) : null) };
+  const tip = underTip('Open sidebar');
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Open sidebar" onPress={toggleListPane} {...hover} style={frame}>
-      {shown || hovered ? <Icon name="sidebarLeft" size={ICON_SIZE.md} color={palette.link} /> : <MetroLogo size={LOGO} color={palette.link} />}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Open sidebar"
+      onPress={() => { hideRailTip(); toggleListPane(); }}
+      onHoverIn={(event) => { hover.onHoverIn(); tip.onHoverIn(event); }}
+      onHoverOut={() => { hover.onHoverOut(); tip.onHoverOut(); }}
+      style={roundFrame(palette, true)}>
+      {shown || hovered ? <Icon name="sidebarLeft" size={GHOST_ICON_SIZE} color={ghostColor(palette, hovered)} /> : <MetroLogo size={LOGO} color={palette.link} />}
     </Pressable>
   );
 }
@@ -42,21 +47,13 @@ function NavCell({ children }: { children: ReactNode }): ReactNode {
 }
 
 function MiniLink({ label, icon, to, selected }: { label: string; icon: IconName; to: string; selected: boolean }): ReactNode {
-  const palette = useKitPalette();
-  const lit = roundHover(palette, true);
-  const frame = { ...roundFrame(palette, true), ...(selected ? lit : null) };
-  return (
-    <RouteLink to={to} label={label} style={frame} hoverStyle={lit} {...sideTip(label)} onPress={hideRailTip}>
-      <Icon name={icon} size={ICON_SIZE.md} color={palette.link} />
-    </RouteLink>
-  );
+  return <RoundLink to={to} label={label} icon={icon} size={ICON_SIZE.md} selected={selected} tip={sideTip(label)} />;
 }
 
 function MiniSearch(): ReactNode {
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
   const tip = sideTip('Search');
-  const frame = { ...roundFrame(palette, true), ...(hovered ? roundHover(palette, true) : null) };
   return (
     <Pressable
       accessibilityRole="button"
@@ -64,8 +61,8 @@ function MiniSearch(): ReactNode {
       onPress={() => { hideRailTip(); openJump(); }}
       onHoverIn={(event) => { hover.onHoverIn(); tip.onHoverIn(event); }}
       onHoverOut={() => { hover.onHoverOut(); tip.onHoverOut(); }}
-      style={frame}>
-      <Icon name="search" size={ICON_SIZE.md} color={palette.link} />
+      style={roundFrame(palette, true)}>
+      <Icon name="search" size={ICON_SIZE.md} color={ghostColor(palette, hovered)} />
     </Pressable>
   );
 }

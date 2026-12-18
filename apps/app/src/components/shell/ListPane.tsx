@@ -5,18 +5,17 @@ import { Row } from '@stage-labs/kit/react-native/row';
 import { List } from '@stage-labs/kit/react-native/list';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { Icon } from '../Icon.js';
 import { LOGO_ASPECT, MetroLogo } from '../MetroLogo.js';
 import { RouteLink } from '../RouteLink.js';
 import { side } from '../ui/edges.js';
-import { roundFrame, roundHover } from '../ui/RoundButton.js';
-import { CHAT_TOP_BAR, ICON_SIZE, PANE_AXIS, PANE_GUTTER, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
+import { RoundLink } from '../ui/RoundButton.js';
+import { CHAT_TOP_BAR, GHOST_BUTTON_WIDTH, ICON_SIZE, PANE_AXIS, PANE_GUTTER } from '../ui/sizes.js';
 import { PaneToggle } from './PaneToggle.js';
 import { SHRINK, webOnly } from '../../lib/style.js';
 
 const HEAD_GAP = 20;
 
-const BACK_PULL = (ROUND_BUTTON_SIZE - ICON_SIZE.lg) / 2;
+const BACK_PULL = (GHOST_BUTTON_WIDTH - ICON_SIZE.lg) / 2;
 const LOGO_MAX = 24;
 const LOGO = LOGO_MAX / LOGO_ASPECT;
 
@@ -39,12 +38,7 @@ function PaneScroll({ children }: { children: ReactNode }): ReactNode {
 }
 
 function BackButton({ back }: { back: PaneLink }): ReactNode {
-  const palette = useKitPalette();
-  return (
-    <RouteLink to={back.to} label={back.label} style={roundFrame(palette, true)} hoverStyle={roundHover(palette, true)}>
-      <Icon name="arrowLeft" size={ICON_SIZE.lg} color={palette.link} />
-    </RouteLink>
-  );
+  return <RoundLink to={back.to} label={back.label} icon="arrowLeft" size={ICON_SIZE.lg} />;
 }
 
 function Heading({ title, back, home }: { title: string; back?: PaneLink; home?: PaneLink }): ReactNode {

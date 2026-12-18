@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { createContext, createElement, type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import type { NativeScrollEvent, NativeSyntheticEvent, ScrollView } from 'react-native';
 import type { FeedPlace } from './chat-place.js';
 
@@ -6,79 +6,95 @@ const NEAR_BOTTOM = 200;
 const AWAY = 400;
 const HOLD = { minIndexForVisible: 0 } as const;
 
-const listeners = new Set<() => void>();
-let toEnd: (() => void) | null = null;
-let fromBottom = 0;
-let stuck = true;
-
-const notify = (): void => {
-  for (const listener of listeners) listener();
-};
-
-const subscribe = (listener: () => void): (() => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-
-export const awayFromBottom = (): boolean => fromBottom > AWAY;
-
-const readHold = (): typeof HOLD | undefined => (stuck ? undefined : HOLD);
-
-function hold(end: (() => void) | null): void {
-  toEnd = end;
-  fromBottom = 0;
-  stuck = true;
-  notify();
-}
-
-function note(distance: number): void {
-  fromBottom = distance;
-  stuck = fromBottom <= NEAR_BOTTOM;
-  notify();
-}
-
-export function holdChatScroller(view: ScrollView | null): void {
-  hold(view === null ? null : () => { view.scrollToEnd({ animated: false }); });
-}
+type Scrolled = NativeSyntheticEvent<NativeScrollEvent>;
 
 interface Feed {
   scrollToOffset: (to: { offset: number; animated: boolean }) => void;
 }
 
-export function holdChatFeed(list: Feed | null): void {
-  hold(list === null ? null : () => { list.scrollToOffset({ offset: 0, animated: false }); });
+export interface ChatScroller {
+  holdScroller: (view: ScrollView | null) => void;
+  holdFeed: (list: Feed | null) => void;
+  noteScroll: (event: Scrolled) => void;
+  noteFeed: (event: Scrolled) => void;
+  leaveEnd: () => void;
+  followEnd: () => void;
+  toBottom: () => void;
+  away: () => boolean;
+  feedHold: () => typeof HOLD | undefined;
+  subscribe: (listener: () => void) => () => void;
 }
 
-export function noteChatScroll(event: NativeSyntheticEvent<NativeScrollEvent>): void {
-  const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-  note(contentSize.height - (contentOffset.y + layoutMeasurement.height));
+export function chatScroller(): ChatScroller {
+  const listeners = new Set<() => void>();
+  let toEnd: (() => void) | null = null;
+  let fromBottom = 0;
+  let stuck = true;
+  const notify = (): void => {
+    for (const listener of listeners) listener();
+  };
+  const hold = (end: (() => void) | null): void => {
+    toEnd = end;
+    fromBottom = 0;
+    stuck = true;
+    notify();
+  };
+  const note = (distance: number): void => {
+    fromBottom = distance;
+    stuck = fromBottom <= NEAR_BOTTOM;
+    notify();
+  };
+  return {
+    holdScroller: (view) => { hold(view === null ? null : () => { view.scrollToEnd({ animated: false }); }); },
+    holdFeed: (list) => { hold(list === null ? null : () => { list.scrollToOffset({ offset: 0, animated: false }); }); },
+    noteScroll: (event) => {
+      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+      note(contentSize.height - (contentOffset.y + layoutMeasurement.height));
+    },
+    noteFeed: (event) => { note(event.nativeEvent.contentOffset.y); },
+    leaveEnd: () => { note(AWAY + 1); },
+    followEnd: () => {
+      if (stuck) toEnd?.();
+    },
+    toBottom: () => {
+      toEnd?.();
+      note(0);
+    },
+    away: () => fromBottom > AWAY,
+    feedHold: () => (stuck ? undefined : HOLD),
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
 }
 
-export function noteFeedScroll(event: NativeSyntheticEvent<NativeScrollEvent>): void {
-  note(event.nativeEvent.contentOffset.y);
+const ScrollerContext = createContext<ChatScroller>(chatScroller());
+
+export const useChatScroller = (): ChatScroller => useContext(ScrollerContext);
+
+export function ChatScrollScope({ children }: { children: ReactNode }): ReactNode {
+  const [own] = useState(chatScroller);
+  return createElement(ScrollerContext.Provider, { value: own }, children);
 }
 
-export function leaveChatEnd(): void {
-  note(AWAY + 1);
+export function useAwayFromBottom(): boolean {
+  const scroller = useChatScroller();
+  return useSyncExternalStore(scroller.subscribe, scroller.away, scroller.away);
 }
 
-export function followChatEnd(): void {
-  if (stuck) toEnd?.();
+export function useFeedHold(): typeof HOLD | undefined {
+  const scroller = useChatScroller();
+  return useSyncExternalStore(scroller.subscribe, scroller.feedHold, scroller.feedHold);
 }
 
-export const useAwayFromBottom = (): boolean => useSyncExternalStore(subscribe, awayFromBottom, awayFromBottom);
-
-export const useFeedHold = (): typeof HOLD | undefined => useSyncExternalStore(subscribe, readHold, readHold);
-
-export function scrollChatToBottom(): void {
-  toEnd?.();
-  note(0);
-}
+export const useScrollToBottom = (): (() => void) => useChatScroller().toBottom;
 
 export const useStickToBottom: (view: string, change: unknown, feed?: FeedPlace | null) => void = (view, change) => {
+  const scroller = useChatScroller();
   useEffect(() => {
-    followChatEnd();
-  }, [view, change]);
+    scroller.followEnd();
+  }, [scroller, view, change]);
 };

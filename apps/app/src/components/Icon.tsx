@@ -38,7 +38,7 @@ import { IconPlay as IconPlayFilled } from '@central-icons-react-native/round-fi
 import { IconPause } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPause';
 import { IconPlay } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPlay';
 import { IconQuestionmarkCircle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconQuestionmarkCircle';
-import { IconDotGrid1x3Horizontal } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDotGrid1x3Horizontal';
+import { IconDotGrid1x3Vertical } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDotGrid1x3Vertical';
 import { IconExclamationCircle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconExclamationCircle';
 import { IconFileText } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFileText';
 import { IconFolder1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFolder1';
@@ -123,7 +123,7 @@ const ICONS = {
   robot: IconRobot,
   desktop: IconImac,
   documentText: IconFileText,
-  dotsHorizontal: IconDotGrid1x3Horizontal,
+  dotsVertical: IconDotGrid1x3Vertical,
   exclamationCircle: IconExclamationCircle,
   folder: IconFolder1,
   tag: IconTag,

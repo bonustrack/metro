@@ -6,6 +6,7 @@ export interface RailTipState {
   x: number;
   y: number;
   beside?: boolean;
+  below?: boolean;
 }
 
 const EDGE = 8;

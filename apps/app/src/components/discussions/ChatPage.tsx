@@ -15,14 +15,15 @@ import { activeAccount } from '@metro-labs/client/auth/account';
 import { ChatSidebar, SidebarBody, type SidebarProps } from './ChatSidebar.js';
 import { WorkerStatesContext, type Answer, type WorkerStates } from './ChatParts.js';
 import { LivePostRow, LiveReplyRow } from './LiveRows.js';
-import { WorkerDock, WorkerView, type WorkerStop } from './WorkerView.js';
-import { useWorkerAt, WorkerScope } from './WorkerPath.js';
+import { WorkerDock, type WorkerStop } from './WorkerView.js';
+import { WorkerBody, WorkerStack, WorkerSwipe, useWorkerStacked } from './WorkerLayers.js';
+import { WorkerScope } from './WorkerPath.js';
 import { ChatBoxContext } from './ServerApproval.js';
 import { ChatFileContext } from './ChatFiles.js';
 import { ChatFeed } from './ChatFeed.js';
 import { ChatOpening } from './ChatOpening.js';
 import { ChatScroll } from './ChatScroll.js';
-import { BELOW_BAR, CenteredSpinner, ChatsBack, FILL, GUTTER, TopBar, faceOf, useFill, useSideOpen } from './ChatTop.js';
+import { BELOW_BAR, ChatsBack, FILL, GUTTER, TopBar, faceOf, useFill, useSideOpen } from './ChatTop.js';
 import { FeedColumn } from './FeedColumn.js';
 import { useBar } from '../shell/TopBar.js';
 import { Composer } from './Composer.js';
@@ -39,7 +40,7 @@ import type { FeedPlace } from '../../lib/chat-place.js';
 import { useFeedPlace } from '../../lib/use-feed-place.js';
 import { useStable } from '../../lib/use-stable.js';
 import { chatTokens, latestWorkerParts, modelNames, modelProviders } from '../../lib/chat-workers.js';
-import { dockState, replyGoing, type LiveTurn } from '../../lib/chat-turn.js';
+import { dockState, type LiveTurn } from '../../lib/chat-turn.js';
 import { mentionChoices, type MentionChoice } from '../../lib/mention-menu.js';
 import { MentionPeopleContext } from '../../lib/mention-people.js';
 import { go } from '../../lib/nav.js';
@@ -98,14 +99,6 @@ interface ConversationProps {
   worker: string | undefined;
 }
 
-const turnMayBring = (live: LiveTurn | null): boolean => live !== null && (live.phase === 'idle' || replyGoing(live));
-
-function WorkerBody({ chat, live, agent }: { chat: string; live: LiveTurn | null; agent: AgentFace }): ReactNode {
-  const at = useWorkerAt();
-  if (at.current === undefined && (at.pending || turnMayBring(live))) return <CenteredSpinner />;
-  return <WorkerView chat={chat} worker={at.current} agent={agent} parent={at.parent} />;
-}
-
 interface Answers {
   reply: Answer;
   post: Answer;
@@ -127,6 +120,8 @@ export function useWorkerStates(page: Page, talk: Conversation): WorkerStates {
   const parts = talk.watched ? talk.reply.live.parts : NO_PARTS;
   return useMemo(() => ({ parts: latestWorkerParts(page.messages, parts), running: new Map(running.map((w) => [w.id, w])) }), [page.messages, parts, running]);
 }
+
+const liveOf = (talk: Conversation): LiveTurn | null => (talk.watched ? talk.reply.live : null);
 
 function workerStop(talk: Conversation): WorkerStop | null {
   const { view, stop, stopWorker } = talk.live;
@@ -210,8 +205,10 @@ const hostOf = (chat: Chat, server: Server | undefined): string | null => (chat.
 
 const gateOf = (chat: Chat, server: Server | undefined, status: Conversation['status']): ChatGate => (chat.access === 'read' ? READ_ONLY : chatGate(server, status));
 
-function Conversation({ page, server, worker }: ConversationProps): ReactNode {
+function Conversation({ page, server, worker: asked }: ConversationProps): ReactNode {
   const { chat } = page;
+  const stacked = useWorkerStacked();
+  const worker = stacked ? undefined : asked;
   const talk = useConversation(page, hostOf(chat, server));
   const { status, reply, watched, actions, workers, shown } = talk;
   const agent = useMemo(() => faceOf(server, chat.agent), [server, chat.agent]);
@@ -222,15 +219,20 @@ function Conversation({ page, server, worker }: ConversationProps): ReactNode {
   const place = useFeedPlace(chat.id, page.place, page.messages, shown.keyOf);
   useStickToBottom(chatView(chat.id, worker), `${String(shown.messages.length)}:${String(watched)}:${String(shownLength(reply.live.parts))}:${String(shownLength(talk.post?.parts ?? []))}`, worker === undefined ? place : null);
   const top = <TopBar chat={chat} worker={worker !== undefined} sideOpen={sideOpen} onSide={toggleSide} />;
-  const main = worker === undefined ? null : <WorkerBody chat={chat.id} live={watched ? reply.live : null} agent={agent} />;
+  const live = liveOf(talk);
+  const stop = workerStop(talk);
+  const main = worker === undefined ? null : <WorkerBody chat={chat.id} live={live} agent={agent} />;
   const rows = worker === undefined ? feedRows(page, talk, agent, answers) : null;
-  const dock = worker === undefined ? <Dock chat={chat.id} agentId={chat.agent} agent={agent} talk={talk} gate={gateOf(chat, server, status)} people={mentions} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={workerStop(talk)} />;
-  const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, stop: workerStop(talk), tokens: chatTokens(page.messages, workers), spend: page.spend, models: page.models, names: modelNames(page.messages) };
+  const dock = worker === undefined ? <Dock chat={chat.id} agentId={chat.agent} agent={agent} talk={talk} gate={gateOf(chat, server, status)} people={mentions} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={stop} />;
+  const sidebar = { chat, people: page.people, agent, workers, current: worker ?? null, stop, tokens: chatTokens(page.messages, workers), spend: page.spend, models: page.models, names: modelNames(page.messages) };
+  const layout = (
+    <WorkerScope workers={workers} worker={worker}>
+      <ChatLayout narrow={narrow} sideOpen={sideOpen} top={top} main={main} rows={rows} place={place} dock={dock} sidebar={sidebar} />
+    </WorkerScope>
+  );
   return (
     <ChatContexts page={page} talk={talk} mentions={mentions}>
-      <WorkerScope workers={workers} worker={worker}>
-        <ChatLayout narrow={narrow} sideOpen={sideOpen} top={top} main={main} rows={rows} place={place} dock={dock} sidebar={sidebar} />
-      </WorkerScope>
+      <WorkerStack on={stacked} worker={asked} chat={chat} agent={agent} live={live} stop={stop} sidebar={sidebar}>{layout}</WorkerStack>
     </ChatContexts>
   );
 }
@@ -267,6 +269,6 @@ export function ChatPage({ id, worker }: { id: string; worker?: string }): React
   useDocumentTitle(data?.chat.title ?? 'Chat');
   if (error instanceof NotFoundError || (error !== null && data === undefined)) return <Unopened><ChatFailure error={error} onRetry={refetch} /></Unopened>;
   if (serversError !== null && servers === undefined) return <Unopened><ChatFailure error={serversError} onRetry={refetchServers} /></Unopened>;
-  if (data === undefined || servers === undefined) return <ChatOpening id={id} worker={worker} servers={servers} />;
+  if (data === undefined || servers === undefined) return <WorkerSwipe chat={id} worker={worker}><ChatOpening id={id} worker={worker} servers={servers} /></WorkerSwipe>;
   return <Conversation page={data} server={servers.find((s) => s.id === data.chat.agent)} worker={worker} />;
 }

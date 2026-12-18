@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { swipeLeaves, workerBack } from '../src/lib/swipe-back.js';
+import { swipeLeaves, workerBack, workerLevels } from '../src/lib/swipe-back.js';
 
 describe('the swipe back on a chat page', () => {
   test('leaves after a fifth of the width, or after a quick flick', () => {
@@ -21,5 +21,11 @@ describe('the swipe back on a worker page', () => {
     expect(workerBack('chat0000001', 'a1')).toEqual({ kind: 'chat', id: 'chat0000001' });
     expect(workerBack('chat0000001', 'a1/b2')).toEqual({ kind: 'chat', id: 'chat0000001', worker: 'a1' });
     expect(workerBack('chat0000001', 'a1/b2/c3')).toEqual({ kind: 'chat', id: 'chat0000001', worker: 'a1/b2' });
+  });
+
+  test('every page under a worker page is known, from the first worker down to the one shown', () => {
+    expect(workerLevels(undefined)).toEqual([]);
+    expect(workerLevels('a1')).toEqual(['a1']);
+    expect(workerLevels('a1/b2/c3')).toEqual(['a1', 'a1/b2', 'a1/b2/c3']);
   });
 });

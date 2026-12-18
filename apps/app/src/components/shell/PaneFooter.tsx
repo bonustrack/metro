@@ -3,26 +3,19 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { routeHash } from '@metro-labs/client/route';
-import { Icon } from '../Icon.js';
-import { RouteLink } from '../RouteLink.js';
-import { roundFrame, roundHover } from '../ui/RoundButton.js';
+import { RoundLink } from '../ui/RoundButton.js';
 import { side } from '../ui/edges.js';
-import { AVATAR_SIZE, CHAT_TOP_BAR, ICON_SIZE, PANE_AXIS, PANE_GUTTER } from '../ui/sizes.js';
+import { AVATAR_SIZE, CHAT_TOP_BAR, PANE_AXIS, PANE_GUTTER } from '../ui/sizes.js';
 import { AccountSwitch } from './OrgSwitch.js';
-import { hideRailTip, topTip } from './RailTip.js';
+import { topTip } from './RailTip.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { settingsHome } from '../../lib/shell-sections.js';
 
 const ACCOUNT_PAD = 8;
 
 function SettingsLink(): ReactNode {
-  const palette = useKitPalette();
   const narrow = useIsNarrow();
-  return (
-    <RouteLink to={routeHash(settingsHome(narrow))} label="Settings" style={roundFrame(palette, true)} hoverStyle={roundHover(palette, true)} {...topTip('Settings')} onPress={hideRailTip}>
-      <Icon name="cog" size={ICON_SIZE.md} color={palette.link} />
-    </RouteLink>
-  );
+  return <RoundLink to={routeHash(settingsHome(narrow))} label="Settings" icon="cog" tip={topTip('Settings')} />;
 }
 
 export function PaneFooter({ onLock }: { onLock: () => void }): ReactNode {

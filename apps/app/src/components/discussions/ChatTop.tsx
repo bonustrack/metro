@@ -13,6 +13,7 @@ import { Icon } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
 import { Spinner } from '../Spinner.js';
 import { PassiveTip } from '../Tip.js';
+import { underTip } from '../shell/RailTip.js';
 import { InBar, useBar } from '../shell/TopBar.js';
 import { side } from '../ui/edges.js';
 import { InlineRename, useRenameEdit, type RenameEdit } from '../ui/InlineRename.js';
@@ -42,6 +43,9 @@ export const BELOW_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BA
 
 export const useFill = (): ViewStyle => (useBar() === null ? FILL : BELOW_BAR);
 const SIDE_KEY = 'metro.chat.side';
+const ACTION_GAP = 6;
+
+const detailsWords = (open: boolean): string => (open ? 'Hide details' : 'Show details');
 
 const titleOf = (chat: Chat): string => (chat.title === '' ? 'Chat' : chat.title);
 
@@ -129,10 +133,10 @@ export function TopBar({ chat, worker, sideOpen, onSide }: TopBarProps): ReactNo
   const bar = useBar();
   const title = worker ? <WorkerHead chat={chat.id} /> : <ChatHead chat={chat} edit={edit} />;
   const actions = (
-    <>
-      <RoundButton ghost label={sideOpen ? 'Hide details' : 'Show details'} icon="sidebar" onPress={onSide} />
+    <Row align="center" gap={ACTION_GAP}>
+      <RoundButton ghost label={detailsWords(sideOpen)} icon="sidebar" tip={underTip(detailsWords(sideOpen))} onPress={onSide} />
       <ChatMenu chat={chat} onRename={() => { edit.set(titleOf(chat)); }} />
-    </>
+    </Row>
   );
   if (bar !== null) return <InBar title={title} action={actions} />;
   return (
