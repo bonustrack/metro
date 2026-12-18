@@ -349,6 +349,38 @@ describe('the agent’s reply', () => {
     expect(await listed()).toBeNull();
   });
 
+  test('a person marks a chat as unread, for them alone, until they open it or mark it as read', async () => {
+    const { chat, message } = await start();
+    await api('PATCH', `/api/chats/${chat}`, { members: [BOB] });
+    const activity = async (who = ALICE): Promise<unknown> => field<{ activity: unknown }[]>((await api('GET', '/api/chats', undefined, who)).body, 'chats')[0]?.activity;
+    const mark = (method: string, who = ALICE): Promise<{ status: number; body: Record<string, unknown> }> => api(method, `/api/chats/${chat}/unread`, undefined, who);
+    expect(await mark('PUT')).toEqual({ status: 200, body: { unread: true } });
+    expect(await activity()).toBe('working');
+    expect((await reply(ours, chat, message)).status).toBe(200);
+    expect(await mark('DELETE', BOB)).toEqual({ status: 200, body: { unread: false } });
+    expect(await activity(BOB)).toBeNull();
+    expect((await api('GET', `/api/chats/${chat}`)).status).toBe(200);
+    expect(await activity()).toBeNull();
+    expect(await mark('PUT')).toEqual({ status: 200, body: { unread: true } });
+    expect(await mark('PUT')).toEqual({ status: 200, body: { unread: true } });
+    expect(await activity()).toBe('unread');
+    expect(await activity(BOB)).toBeNull();
+    const hidden = await api('GET', `/api/chats/${chat}?seen=0`);
+    expect(field<string | null>(hidden.body.chat, 'activity')).toBe('unread');
+    expect(await activity()).toBe('unread');
+    expect(await mark('DELETE')).toEqual({ status: 200, body: { unread: false } });
+    expect(await activity()).toBeNull();
+    expect(await mark('PUT')).toEqual({ status: 200, body: { unread: true } });
+    expect(field<string | null>((await api('GET', `/api/chats/${chat}`)).body.chat, 'activity')).toBeNull();
+    expect(await activity()).toBeNull();
+    const mine = await start('Only mine');
+    expect(await mark('PUT', BOB)).toEqual({ status: 200, body: { unread: true } });
+    expect((await api('PUT', `/api/chats/${mine.chat}/unread`, undefined, BOB)).status).toBe(404);
+    expect((await api('DELETE', `/api/chats/${mine.chat}/unread`, undefined, BOB)).status).toBe(404);
+    expect((await api('PUT', '/api/chats/nothing0000/unread')).status).toBe(404);
+    expect((await api('POST', `/api/chats/${chat}/unread`)).status).toBe(405);
+  });
+
   test('where a person reads a chat is theirs alone, comes with every read without changing the revision, and names only a message of that chat', async () => {
     const { chat, message } = await start();
     const other = await start('Another chat');

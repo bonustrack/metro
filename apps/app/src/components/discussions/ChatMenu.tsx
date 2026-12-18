@@ -1,13 +1,15 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { changeChat, deleteChat, pinChat, type Chat } from '@metro-labs/client/api/chats';
 import { ConfirmDialog, useConfirm } from '../DeleteMenu.js';
 import { type MenuItem } from '../Dropdown.js';
 import { KebabMenu } from '../KebabMenu.js';
 import { ShareModal } from './ChatSharing.js';
-import { dropChat, putChat, refreshChat, refreshChats } from '../../lib/chat-queries.js';
+import { MarkUnreadContext } from './MessageMenu.js';
+import { dropChat, leaveUnread, markChat, putChat, refreshChat, refreshChats } from '../../lib/chat-queries.js';
 import { logError } from '../../lib/log.js';
 import { go } from '../../lib/nav.js';
+import { useStable } from '../../lib/use-stable.js';
 
 interface ChatActions {
   items: MenuItem[];
@@ -36,12 +38,15 @@ export function useChatActions(chat: Chat, current: boolean, onRename: () => voi
       .then(() => refreshChats(client))
       .catch(logError('chat pin'));
   };
+  const unread = chat.activity === 'unread';
+  const mark = (): void => { markChat(client, chat, !unread, current).catch(logError('chat unread')); };
   const owned: MenuItem[] = [
     { label: 'Rename', icon: 'pencil', onSelect: onRename },
     { label: 'Share', icon: 'users', onSelect: () => { setSharing(true); } },
     { label: 'Delete chat', icon: 'trash', danger: true, onSelect: removal.show },
   ];
-  const items: MenuItem[] = [{ label: chat.pinned ? 'Unpin' : 'Pin', icon: 'pin', onSelect: pin }, ...(chat.manage ? owned : [])];
+  const read: MenuItem = { label: unread ? 'Mark as read' : 'Mark as unread', icon: unread ? 'check' : 'mail', onSelect: mark };
+  const items: MenuItem[] = [{ label: chat.pinned ? 'Unpin' : 'Pin', icon: 'pin', onSelect: pin }, read, ...(chat.manage ? owned : [])];
   const dialogs = (
     <>
       {sharing ? <ShareModal chat={chat} onClose={() => { setSharing(false); }} /> : null}
@@ -59,4 +64,11 @@ export function ChatMenu({ chat, onRename }: { chat: Chat; onRename: () => void 
       {dialogs}
     </>
   );
+}
+
+export function MarkUnread({ chat, children }: { chat: Chat; children: ReactNode }): ReactNode {
+  const client = useQueryClient();
+  const mark = useStable(() => { markChat(client, chat, true, true).catch(logError('chat unread')); });
+  useEffect(() => () => { leaveUnread(client, chat.id); }, [client, chat.id]);
+  return <MarkUnreadContext.Provider value={mark}>{children}</MarkUnreadContext.Provider>;
 }

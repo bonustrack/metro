@@ -26,6 +26,7 @@ import { IconBubble3 } from '@central-icons-react-native/round-outlined-radius-1
 import { IconBuildings } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconBuildings';
 import { IconChart3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChart3';
 import { IconCheckmark1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCheckmark1';
+import { IconEmail1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconEmail1';
 import { IconChevronGrabberVertical } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronGrabberVertical';
 import { IconChevronRight } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronRight';
 import { IconChevronLeft } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronLeft';
@@ -105,6 +106,7 @@ const ICONS = {
   chart: IconChart1,
   chat: IconBubble3,
   check: IconCheckmark1,
+  mail: IconEmail1,
   checkCircle: IconCircleCheck,
   chevronDown: IconChevronDownSmall,
   chevronLeft: IconChevronLeft,

@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { createContext, type ReactNode, useContext, useState } from 'react';
 import { Platform, Pressable, View, type GestureResponderEvent, type StyleProp, type ViewStyle } from 'react-native';
 import type { ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
 import { PointMenu, type MenuItem } from '../Dropdown.js';
@@ -43,13 +43,17 @@ function Frame({ open, style, children }: { open: Open | undefined; style?: Styl
   return <Pressable accessible={false} onLongPress={hold} style={style}>{children}</Pressable>;
 }
 
+export const MarkUnreadContext = createContext<(() => void) | null>(null);
+
 export function MessageMenu({ text, style, children }: { text: string | null; style?: StyleProp<ViewStyle>; children: ReactNode }): ReactNode {
   const [at, setAt] = useState<ContextMenuPoint | null>(null);
+  const unread = useContext(MarkUnreadContext);
   const words = text?.trim() ?? '';
-  const items: MenuItem[] = [{ label: 'Copy', icon: 'copy', onSelect: () => { copyText(words).catch(logError('copy')); } }];
+  const copy: MenuItem[] = words === '' ? [] : [{ label: 'Copy', icon: 'copy', onSelect: () => { copyText(words).catch(logError('copy')); } }];
+  const items: MenuItem[] = unread === null ? copy : [...copy, { label: 'Mark as unread', icon: 'mail', onSelect: unread }];
   return (
     <>
-      <Frame open={words === '' ? undefined : setAt} style={style}>{children}</Frame>
+      <Frame open={items.length === 0 ? undefined : setAt} style={style}>{children}</Frame>
       {at === null ? null : <PointMenu at={at} items={items} onClose={() => { setAt(null); }} />}
     </>
   );

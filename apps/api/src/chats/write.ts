@@ -9,6 +9,9 @@ import {
   adminsAmong,
   appendMessage,
   deleteChat,
+  lastMessagesOf,
+  markSeen,
+  markUnread,
   messageOf,
   peopleOf,
   pinsOf,
@@ -192,6 +195,14 @@ export async function pinChat(deps: ChatsDeps, caller: Caller, rawId: string, pi
   const open = await openChat(deps, caller, rawId);
   await setPinned(deps.db(), caller.session.userId, open.row.id, pinned, deps.now());
   return { pinned };
+}
+
+export async function markChat(deps: ChatsDeps, caller: Caller, rawId: string, unread: boolean): Promise<{ unread: boolean }> {
+  const { row } = await openChat(deps, caller, rawId);
+  const user = caller.session.userId;
+  if (unread) await markUnread(deps.db(), row.id, user);
+  else await markSeen(deps.db(), row.id, user, (await lastMessagesOf(deps.db(), [row.id])).get(row.id)?.seq ?? 0);
+  return { unread };
 }
 
 const PLACE_PARTS = 1000;

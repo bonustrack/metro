@@ -84,6 +84,21 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   that chat's `activity` in the cached list at once. The list shows `working` as a gray dot that pulses in opacity only, and
   `unread` as a still white dot (not for the chat open on screen); it re-reads every 10 s while a
   chat is working, else every 30 s, and once more when an open chat's reply is saved.
+- **A person can mark a chat as unread, and as read** (Less, 2026-12-18: "similar than on stage.box";
+  `0071_chat_marked_unread` adds `chat_reads.unread`): `PUT /api/chats/<id>/unread` sets the mark for
+  the caller alone and `DELETE` clears it and moves `seen_seq` to the newest message (`markChat` in
+  `chats/write.ts`; anyone who can open the chat, 404 otherwise). A marked chat's `activity` is
+  `unread` whatever its newest message is (`working` still wins), and any read that counts as seen
+  clears the mark (`markSeen`). On the page it is one entry of the chat's menu, Mark as unread or
+  Mark as read (the chat list's right click or long press and the chat's three dots,
+  `useChatActions`), and Mark as unread in a message's menu (`MarkUnreadContext`, only on the
+  members' chat page, never on a shared or public one). There is no mark per message: the message
+  entry marks its chat. **The chat on screen stays unread until the person leaves it**
+  (`lib/kept-unread.ts`: one chat id in memory; while held the page reads with `seen=0` and the list
+  shows its dot even though it is selected; leaving the chat, sending a message in it or marking it
+  as read lets go). **The chat page re-reads on open** when its cached copy is older than 5 s or was
+  marked (`refetchOnMount` on `useChatQuery`, and `readAgain` makes a marked chat's copy stale):
+  until then a chat opened for under 10 s from the cache was never read, so its dot came back.
 - The list answers 200 chats at most, the person's pinned ones first, so a pin never falls off; a
   chat page answers its last 500 messages, newest first within 4 MiB of sealed bodies (the newest
   message always), so one read stays bounded. A person starts at most 5,000 chats per organization
@@ -1154,7 +1169,7 @@ in one reply; that batching is gone for boxes with the live session.
   saved with the reply; older replies show none), 6 px under the reply, and a reply leaves 8 px more
   room before the next message (`FOOTER_TOP`, `FOOTER_BELOW`; Less, 2026-12-16). **A right click on a
   message opens a menu with Copy** (its text; `MessageMenu.tsx`, the chat list's `PointMenu`; Less,
-  2026-12-16), on a person's message and on a saved reply; the browser keeps its own menu on a link,
+  2026-12-16) and, on the members' chat page, Mark as unread (2026-12-18), on a person's message and on a saved reply; the browser keeps its own menu on a link,
   a picture, a video, a field or when text was selected before the press (`browserMenuWins` in
   `lib/message-menu.ts`; the selection is read at the pointer press, since a Mac selects the word
   under a right click before the menu event).

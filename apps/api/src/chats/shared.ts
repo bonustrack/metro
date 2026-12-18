@@ -8,7 +8,7 @@ import { guestChats, reachIn, seatsOf, type ChatAccess, type Reach } from '../db
 import { chatAgentOf, chatById, messagesOf, type ChatRow } from '../db/chats.js';
 import { organizationNameOf } from '../db/directory-rows.js';
 import { chatView, guestAccess, memberAccess, openTitle, type Viewer } from './model.js';
-import { activityOf, chatMessages, chatPeople, keysOf, knownRev, lastOf, readChat, sinceKnown, withoutEmails, type Caller, type ChatPage, type ChatsDeps } from './read.js';
+import { activityOf, ALL_SEEN, chatMessages, chatPeople, keysOf, knownRev, lastOf, readChat, sinceKnown, withoutEmails, type Caller, type ChatPage, type ChatsDeps } from './read.js';
 import { postMessage, retryTicket, watchTicket } from './write.js';
 
 const ID = '([A-Za-z0-9_-]{11})';
@@ -70,7 +70,7 @@ async function publicPage(deps: ChatsDeps, row: ChatRow): Promise<SharedPage> {
   const keys = keysOf(deps);
   const { rows, messages } = chatMessages(keys, row, await messagesOf(deps.db(), row.id), false);
   const people = withoutEmails(await chatPeople(deps, row, [], messages));
-  const activity = activityOf(lastOf(rows), Number.MAX_SAFE_INTEGER, deps.now(), row);
+  const activity = activityOf(lastOf(rows), ALL_SEEN, deps.now(), row);
   const chat = chatView(keys, row, PUBLIC_VIEWER, { seats: [], roles: [], emails: new Map(), pinned: false, activity, tags: NO_CHAT_TAGS });
   return outside({ chat, messages, people, ticket: '', spend: null, models: [], place: null }, await facts(deps, row, 'public'));
 }

@@ -3,7 +3,7 @@ import { forOrganization } from '@metro-labs/client/auth/org-route';
 import { HttpError } from '@metro-labs/client/api/client';
 import type { SkillSource } from '@metro-labs/client/api/chat-skills';
 import { fetchChatTagOptions, fetchChatView, saveChatTags, saveChatView } from '@metro-labs/client/api/chat-tags';
-import { fetchChat, fetchChats, postChatMessage, type Chat, type ChatMessage, type ChatPage, type ChatPlace } from '@metro-labs/client/api/chats';
+import { fetchChat, fetchChats, markChatUnread, postChatMessage, type Chat, type ChatActivity, type ChatMessage, type ChatPage, type ChatPlace } from '@metro-labs/client/api/chats';
 import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import type { SentModel } from '@metro-labs/core/chat';
@@ -11,6 +11,7 @@ import type { ChatListView, ChatTagOptions, ChatTags, ChatTagsChange } from '@me
 import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
 import { rememberSend } from './chat-sends.js';
 import { holdFiles } from './chat-uploads.js';
+import { keepUnread, keptUnread, releaseUnread } from './kept-unread.js';
 import { logError } from './log.js';
 import { orgKey, sharedChatKeys, useServerStatuses } from './queries.js';
 
@@ -36,7 +37,7 @@ export function useChatsQuery(): UseQueryResult<Chat[]> {
 export function useChatQuery(id: string): UseQueryResult<ChatPage> {
   const client = useQueryClient();
   const key = chatKey(id);
-  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), () => fetchChat(id, focusManager.isFocused(), client.getQueryData<ChatPage>(key))).then((page) => noteActivity(client, page)), staleTime: 5_000, refetchInterval: CHAT_POLL_MS });
+  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), () => fetchChat(id, focusManager.isFocused() && !keptUnread(id), client.getQueryData<ChatPage>(key))).then((page) => noteActivity(client, page)), staleTime: 5_000, refetchInterval: CHAT_POLL_MS, refetchOnMount: true });
 }
 
 async function rewrite<T>(client: QueryClient, key: string[], change: (now: T) => T): Promise<void> {
@@ -56,6 +57,35 @@ export async function noteActivity(client: QueryClient, page: ChatPage): Promise
 export async function putChat(client: QueryClient, chat: Chat): Promise<void> {
   await rewrite<Chat[]>(client, chatsKey(), (list) => (list.some((c) => c.id === chat.id) ? list.map((c) => (c.id === chat.id ? chat : c)) : [chat, ...list]));
   await rewrite<ChatPage>(client, chatKey(chat.id), (page) => ({ ...page, chat, rev: null }));
+}
+
+const readAgain = (client: QueryClient, id: string): Promise<void> => client.invalidateQueries({ queryKey: chatKey(id), exact: true, refetchType: 'none' });
+
+function markedAs(chat: Chat, unread: boolean): ChatActivity {
+  if (chat.activity === 'working') return 'working';
+  return unread ? 'unread' : null;
+}
+
+async function readSettled(client: QueryClient, id: string): Promise<void> {
+  await client.getQueryCache().find<ChatPage>({ queryKey: chatKey(id), exact: true })?.promise?.catch(() => undefined);
+}
+
+export async function markChat(client: QueryClient, chat: Chat, unread: boolean, open: boolean, save = markChatUnread): Promise<void> {
+  if (unread && open) keepUnread(chat.id);
+  else releaseUnread(chat.id);
+  if (unread) await readSettled(client, chat.id);
+  await save(chat.id, unread).catch((err: unknown) => {
+    releaseUnread(chat.id);
+    throw err;
+  });
+  await putChat(client, { ...chat, activity: markedAs(chat, unread) });
+  await Promise.all([refreshChats(client), readAgain(client, chat.id)]);
+}
+
+export function leaveUnread(client: QueryClient, id: string): void {
+  if (!keptUnread(id)) return;
+  releaseUnread(id);
+  readAgain(client, id).catch(logError('chat refresh'));
 }
 
 export const putChatPlace = (client: QueryClient, id: string, place: ChatPlace | null): Promise<void> => rewrite<ChatPage>(client, chatKey(id), (page) => ({ ...page, place }));
@@ -135,6 +165,7 @@ export function holdSent(message: ChatMessage, ticket: string, text: string, pic
 }
 
 export async function sendChatMessage(client: QueryClient, id: string, text: string, picked: readonly PickedFile[] = [], model: SentModel | null = null): Promise<ChatMessage> {
+  releaseUnread(id);
   const sent = await postChatMessage(id, text, picked.map(fileInputOf), model).catch((err: unknown) => {
     if (err instanceof HttpError && err.status === 409) refreshChat(client, id).catch(logError('chat refresh'));
     throw err;

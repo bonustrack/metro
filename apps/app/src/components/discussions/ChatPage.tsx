@@ -24,6 +24,7 @@ import { AgentClosedContext } from './AgentClosed.js';
 import { ChatFeed } from './ChatFeed.js';
 import { ChatOpening } from './ChatOpening.js';
 import { ChatScroll } from './ChatScroll.js';
+import { MarkUnread } from './ChatMenu.js';
 import { BELOW_BAR, ChatsBack, FILL, GUTTER, TopBar, faceOf, useFill, useSideOpen } from './ChatTop.js';
 import { FeedColumn } from './FeedColumn.js';
 import { useBar } from '../shell/TopBar.js';
@@ -201,7 +202,7 @@ function ChatContexts({ page, talk, mentions, closed, children }: { page: Page; 
       <ChatFileContext.Provider value={files}>
         <WorkerStatesContext.Provider value={states}>
           <MentionPeopleContext.Provider value={mentions}>
-            <AgentClosedContext.Provider value={closed}>{children}</AgentClosedContext.Provider>
+            <AgentClosedContext.Provider value={closed}><MarkUnread chat={page.chat}>{children}</MarkUnread></AgentClosedContext.Provider>
           </MentionPeopleContext.Provider>
         </WorkerStatesContext.Provider>
       </ChatFileContext.Provider>

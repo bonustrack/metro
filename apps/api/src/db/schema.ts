@@ -208,6 +208,7 @@ export const chatReads = pgTable(
     chat: text('chat').notNull().references(() => chats.id, { onDelete: 'cascade' }),
     userId: text('user_id').notNull(),
     seenSeq: integer('seen_seq').notNull(),
+    unread: boolean('unread').notNull().default(false),
     place: text('place'),
     placePart: integer('place_part').notNull().default(0),
   },

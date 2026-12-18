@@ -43,6 +43,7 @@ import {
   type LastMessage,
   type MessageRow,
   type Person,
+  type Seen,
 } from '../db/chats.js';
 import { mentionable } from './mentions.js';
 import {
@@ -160,11 +161,14 @@ export async function callerSender(deps: ChatsDeps, caller: Caller): Promise<{ n
 
 const WORKING_MS = 130 * 60_000;
 
-export function activityOf(last: LastMessage | undefined, seen: number, now: number, row: Pick<ChatRow, 'updatedAt' | 'workersUntil'>): ChatActivity {
+export const ALL_SEEN: Seen = { seq: Number.MAX_SAFE_INTEGER, unread: false };
+const NONE_SEEN: Seen = { seq: 0, unread: false };
+
+export function activityOf(last: LastMessage | undefined, seen: Seen, now: number, row: Pick<ChatRow, 'updatedAt' | 'workersUntil'>): ChatActivity {
   if (row.workersUntil !== null && row.workersUntil > now) return 'working';
   if (last === undefined) return null;
   if (last.waiting !== null && now - Math.max(last.waiting, row.updatedAt) < WORKING_MS) return 'working';
-  return last.role === 'assistant' && last.seq > seen ? 'unread' : null;
+  return seen.unread || (last.role === 'assistant' && last.seq > seen.seq) ? 'unread' : null;
 }
 
 export function lastOf(rows: readonly MessageRow[]): LastMessage | undefined {
@@ -186,7 +190,7 @@ export async function activitiesOf(deps: ChatsDeps, user: string, rows: readonly
   const ids = rows.map((row) => row.id);
   const [last, seen] = await Promise.all([lastMessagesOf(deps.db(), ids), seenOf(deps.db(), user, ids)]);
   const now = deps.now();
-  return new Map(rows.map((row) => [row.id, activityOf(last.get(row.id), seen.get(row.id) ?? 0, now, row)]));
+  return new Map(rows.map((row) => [row.id, activityOf(last.get(row.id), seen.get(row.id) ?? NONE_SEEN, now, row)]));
 }
 
 export async function listChats(deps: ChatsDeps, caller: Caller): Promise<{ chats: ChatView[] }> {
@@ -282,10 +286,10 @@ async function spendOf(deps: ChatsDeps, row: ChatRow): Promise<ChatSpend | null>
   }
 }
 
-async function readUpTo(deps: ChatsDeps, caller: Caller, chat: string, newest: MessageRow | undefined): Promise<number> {
-  if (newest === undefined) return (await seenOf(deps.db(), caller.session.userId, [chat])).get(chat) ?? 0;
+async function readUpTo(deps: ChatsDeps, caller: Caller, chat: string, newest: MessageRow | undefined): Promise<Seen> {
+  if (newest === undefined) return (await seenOf(deps.db(), caller.session.userId, [chat])).get(chat) ?? NONE_SEEN;
   await markSeen(deps.db(), chat, caller.session.userId, newest.seq);
-  return newest.seq;
+  return { seq: newest.seq, unread: false };
 }
 
 export async function chatPeople(deps: ChatsDeps, row: ChatRow, seats: readonly ChatSeat[], messages: readonly MessageView[], extra: readonly string[] = []): Promise<Person[]> {

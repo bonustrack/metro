@@ -359,6 +359,10 @@ export async function pinChat(id: string, pinned: boolean): Promise<void> {
   await call({ method: pinned ? 'PUT' : 'DELETE', base: `${chatsUrl()}/${id}/pin` });
 }
 
+export async function markChatUnread(id: string, unread: boolean): Promise<void> {
+  await call({ method: unread ? 'PUT' : 'DELETE', base: `${chatsUrl()}/${id}/unread` });
+}
+
 export async function orderPinnedChats(ids: readonly string[]): Promise<void> {
   await call({ method: 'PUT', base: `${chatsUrl()}/pins`, headers: JSON_HEADERS, body: JSON.stringify({ chats: ids }) });
 }

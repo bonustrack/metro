@@ -25,6 +25,7 @@ import { PinItem, PinList } from './PinDrag.js';
 import { chatListSections, type ChatListSection } from '../../lib/chat-groups.js';
 import { useChatsQuery, useChatViewQuery, useTagOptionsQuery } from '../../lib/chat-queries.js';
 import { openJump } from '../../lib/jump-store.js';
+import { useKeptUnread } from '../../lib/kept-unread.js';
 import { toggleChatSection, useCollapsedSections } from '../../lib/chat-sections.js';
 import { useIsNarrow, useIsTouch } from '../../lib/media.js';
 import { queryError } from '../../lib/queries.js';
@@ -47,7 +48,8 @@ const ROWS_PENDING = [
 const titleOf = (chat: Chat): string => (chat.title === '' ? 'Chat' : chat.title);
 
 function Trailing({ chat, selected }: { chat: Chat; selected: boolean }): ReactNode {
-  const activity = selected && chat.activity === 'unread' ? null : chat.activity;
+  const kept = useKeptUnread() === chat.id;
+  const activity = selected && !kept && chat.activity === 'unread' ? null : chat.activity;
   return (
     <Row align="center" gap={8}>
       <Ago at={chat.updatedAt} />

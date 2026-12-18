@@ -5,7 +5,7 @@ import { callerOf } from '../server-route.js';
 import { createChat, knownRev, listChats, readChat, sinceKnown, type Caller, type ChatsDeps } from './read.js';
 import { changeChatTags, listChatTags } from './tags.js';
 import { readChatView, saveChatView } from './view.js';
-import { changeChat, orderPinnedChats, pinChat, placeChat, postMessage, removeChat, retryTicket, watchTicket } from './write.js';
+import { changeChat, markChat, orderPinnedChats, pinChat, placeChat, postMessage, removeChat, retryTicket, watchTicket } from './write.js';
 
 const BODY_MAX = 128 * 1024;
 const ID = '([A-Za-z0-9_-]{11})';
@@ -55,6 +55,13 @@ const ROUTES: Route[] = [
     methods: {
       PUT: (deps, caller, [id = '']) => pinChat(deps, caller, id, true),
       DELETE: (deps, caller, [id = '']) => pinChat(deps, caller, id, false),
+    },
+  },
+  {
+    path: new RegExp(`^/api/chats/${ID}/unread$`),
+    methods: {
+      PUT: (deps, caller, [id = '']) => markChat(deps, caller, id, true),
+      DELETE: (deps, caller, [id = '']) => markChat(deps, caller, id, false),
     },
   },
   {
