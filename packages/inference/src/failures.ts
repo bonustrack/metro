@@ -25,6 +25,7 @@ export interface Failure {
   code: string;
   message: string;
   status?: number;
+  reason?: string;
 }
 
 export const siteOf = (route: Route): FailureSite => ({ connection: route.connection.label, model: route.model });

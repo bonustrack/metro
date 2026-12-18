@@ -93,6 +93,28 @@ function detailText(detail: Record<string, unknown>): string[] {
 interface Refusal {
   code: string;
   message: string;
+  reason?: string;
+}
+
+const REASON_CODE = /^[A-Z][A-Z0-9_]{2,63}$/;
+const RETRY_DELAY = /^\d{1,7}(?:\.\d{1,9})?s$/;
+const QUOTA_VALUE = /^[A-Za-z0-9][A-Za-z0-9./_-]{0,127}$/;
+const QUOTA_KEYS = ['model', 'quota_metric', 'quota_limit', 'quota_location'];
+
+function codesOf(detail: Record<string, unknown>): string[] {
+  const metadata = isRecord(detail.metadata) ? detail.metadata : {};
+  const quota = QUOTA_KEYS.flatMap((key) => {
+    const value = metadata[key];
+    return typeof value === 'string' && QUOTA_VALUE.test(value) ? [`${key}=${value}`] : [];
+  });
+  const reason = typeof detail.reason === 'string' && REASON_CODE.test(detail.reason) ? [detail.reason] : [];
+  const delay = typeof detail.retryDelay === 'string' && RETRY_DELAY.test(detail.retryDelay) ? [`retry after ${detail.retryDelay}`] : [];
+  return [...reason, ...quota, ...delay];
+}
+
+function reasonOf(details: readonly Record<string, unknown>[]): { reason?: string } {
+  const codes = details.flatMap(codesOf);
+  return codes.length === 0 ? {} : { reason: codes.join('; ') };
 }
 
 function refusalOf(text: string, status: number): Refusal {
@@ -104,8 +126,9 @@ function refusalOf(text: string, status: number): Refusal {
   } catch {
     return { code: '', message };
   }
-  const notes = Array.isArray(error.details) ? error.details.filter(isRecord).flatMap(detailText) : [];
-  return { code: typeof error.status === 'string' ? error.status : '', message: notes.length === 0 ? message : `${message} (${notes.join('; ')})` };
+  const details = Array.isArray(error.details) ? error.details.filter(isRecord) : [];
+  const notes = details.flatMap(detailText);
+  return { code: typeof error.status === 'string' ? error.status : '', message: notes.length === 0 ? message : `${message} (${notes.join('; ')})`, ...reasonOf(details) };
 }
 
 function refuse(res: ServerResponse, site: FailureSite, status: number, text: string): void {

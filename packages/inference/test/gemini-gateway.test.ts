@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
+import { log } from '@metro-labs/core/log';
 import { resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
 import type { Connection, ModelSetup } from '@metro-labs/inference/model-config';
 import { askGateway, closeServers, listen, readingServer, startGateway } from './gateway-fixture.ts';
@@ -141,6 +142,19 @@ describe('the Gemini route', () => {
     expect(walled.status).toBe(429);
     expect(JSON.parse(walled.text)).toEqual({ type: 'error', error: { type: 'rate_limit_error', message: 'Resource has been exhausted (QUOTA_EXHAUSTED; model=gemini-3-pro; retry after 3600s)' } });
     expect(seen.map((request) => request.host)).toEqual(['daily', 'prod']);
+  });
+
+  test("a refusal logs Google's reason codes apart from its words, which gateway.metro.box keeps out of the logs", async () => {
+    const warn = spyOn(log, 'warn');
+    try {
+      const words = 'a sentence that could echo the prompt';
+      answer = () => refusal(429, { message: words, status: 'RESOURCE_EXHAUSTED', details: [{ reason: 'MODEL_CAPACITY_EXHAUSTED', metadata: { model: 'gemini-4-neon-low', note: words, quota_metric: 'has spaces in it' } }, { retryDelay: '42s' }, { reason: 'not a code' }] });
+      expect((await ask()).status).toBe(429);
+      const logged = warn.mock.calls.map(([fields]) => fields).filter((fields): fields is Record<string, unknown> => typeof fields === 'object' && fields !== null && 'reason' in fields);
+      expect(logged.map((fields) => fields.reason)).toEqual(['MODEL_CAPACITY_EXHAUSTED; model=gemini-4-neon-low; retry after 42s']);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test('a 429 hands the request to the next model of the route', async () => {
