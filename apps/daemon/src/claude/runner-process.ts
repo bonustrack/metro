@@ -52,6 +52,16 @@ async function signalled(signal: string, pid: number): Promise<string | null> {
   }
 }
 
+const BUSY_PHASES: ReadonlySet<string> = new Set(['working', 'compacting', 'approval']);
+const LIVE_CALL: ReadonlySet<string> = new Set(['started', 'accepted', 'queued', 'speaking']);
+
+export function agentBusy(activity: RunnerActivity | null): boolean {
+  if (!sdkAlive(activity)) return false;
+  if (activity.workers > 0 || activity.pending > 0 || activity.approvals > 0) return true;
+  if (BUSY_PHASES.has(activity.mainPhase)) return true;
+  return activity.callState !== undefined && LIVE_CALL.has(activity.callState);
+}
+
 export async function stopSdkRunner(home: string, cancelActive = false): Promise<boolean> {
   const activity = readAgentActivity(home);
   if (!sdkAlive(activity)) return false;
