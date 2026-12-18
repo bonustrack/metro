@@ -1,5 +1,9 @@
 # Metro history
 
+## 2026-12-18: Starting a session lists its folder once instead of checking each file
+
+Less found Emma's metro.box chat stuck right after her daemon updated to beta.390 on the Geneva server. Her daemon froze for about 2.5 minutes after each start (17:22:19 to 17:24:55 Bangkok, and the same after the start before): no log line, `/health` timed out, and a chat message waited until the freeze ended. When the session starts, the runner asks the daemon to stage the main session (`stageMain`), which takes the list of that session's files from Metro and checked each one on disk with `exists`. The metro user cannot read the agent's `.claude`, so every check was its own blocking `sudo -u agent sh -c 'test -e "$1"'` (`spawnSync`): 6,558 runs in 3 minutes for Emma's main session (6,146 files, mostly the transcripts and `.meta.json` of about 3,100 workers), 25 ms each under gVisor. `listed` now asks once for the files the box holds for that session (`presentOf` in `sessions/start.ts`: one `listTree` of `<session>/` and one check of `<session>.jsonl`), measured at 134 ms for those 6,146 files. A listing that fails falls back to one check per file, as before. Writing a file is guarded as before, since `stageFile` checks again right before it writes.
+
 ## 2026-12-18: A chat keeps its session for the same person's next message
 
 Less asked to cut the time a metro.box chat message spends before its first model call: in Postgres, the median gap between a person's message and the start of its first model call over the last 7 days was 2.1 s on Emma (512 replies) and 4.4 s on Rosa (29), then the first token came in about 0.9 s. That gap is the start of `metro chat` for every message (Node, the CLI's preparation and its `claude auth status`, Bun, the Agent SDK's Claude Code, Metro's in-process tools and the session read): the session ended 5 s after each reply (`{t: 'idle'}`), so every follow-up started a new process that resumed the conversation.

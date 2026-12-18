@@ -17,6 +17,7 @@ export interface StageDeps extends TrimDeps {
   fetch: FetchFiles;
   ledger: () => Promise<Record<string, unknown> | null>;
   exists: (path: string) => boolean;
+  present: (session: string) => (path: string) => boolean;
   readText: (path: string) => string;
   writeFile: (path: string, source: Readable, size: number) => Promise<void>;
   writeText: (path: string, text: string) => void;
@@ -85,10 +86,10 @@ export async function fetchWanted(deps: StageDeps, wanted: StageWant[]): Promise
   return staged;
 }
 
-async function wantOf(deps: StageDeps, file: KnownFile, main: Main | null): Promise<StageWant | 'incomplete' | null> {
+async function wantOf(deps: StageDeps, here: (path: string) => boolean, file: KnownFile, main: Main | null): Promise<StageWant | 'incomplete' | null> {
   if (file.deleted || file.size === 0) return null;
   const top = sessionPath(file.path)?.kind === 'top' ? main : null;
-  if (deps.exists(join(deps.root(), file.path))) {
+  if (here(join(deps.root(), file.path))) {
     if (top !== null) await trimMain(deps, file, top.deadline);
     return null;
   }
@@ -100,8 +101,10 @@ const rank = (path: string): number => (path.endsWith('.meta.json') ? 0 : sessio
 
 async function listed(deps: StageDeps, session: string, main: Main | null): Promise<Listed> {
   const found: Listed = { now: [], later: [], incomplete: 0 };
-  for (const file of await deps.files(session)) {
-    const want = await wantOf(deps, file, main);
+  const files = await deps.files(session);
+  const here = deps.present(session);
+  for (const file of files) {
+    const want = await wantOf(deps, here, file, main);
     if (want === 'incomplete') found.incomplete += 1;
     else if (want !== null) (sessionPath(want.file.path)?.kind === 'top' ? found.now : found.later).push(want);
   }

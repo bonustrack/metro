@@ -13,6 +13,7 @@ import { fileReader } from '../src/sessions/client.ts';
 import { SessionOffsets } from '../src/sessions/offsets.ts';
 import type { Need } from '../src/sessions/backfill.ts';
 import { fetchWanted, stageMain, stageSession, type StageDeps } from '../src/sessions/stage.ts';
+import { presentOf } from '../src/sessions/start.ts';
 import { serveApi, type Served } from './serve.ts';
 import { diskStage, Metro, type DiskStage } from './session-world.ts';
 
@@ -61,6 +62,38 @@ describe('fetching a session from Metro before it runs', () => {
     metro.hold(`${S}.jsonl`, Buffer.from('older in Metro'));
     expect(await stageSession(deps(), S)).toEqual({ files: 0, bytes: 0, incomplete: 0, later: 0 });
     expect(readFileSync(local(`${S}.jsonl`), 'utf8')).toBe('newer on the box');
+  });
+
+  test('a session already on the box is checked with one listing of its folder, never file by file', async () => {
+    mkdirSync(join(dir, 'project', S, 'subagents'), { recursive: true });
+    writeFileSync(local(`${S}.jsonl`), 'on the box');
+    metro.hold(`${S}.jsonl`, Buffer.from('on the box'));
+    for (let i = 0; i < 40; i += 1) {
+      for (const name of [`agent-w${String(i)}.jsonl`, `agent-w${String(i)}.meta.json`]) {
+        writeFileSync(local(`${S}/subagents/${name}`), 'x');
+        metro.hold(`${S}/subagents/${name}`, Buffer.from('x'));
+      }
+    }
+    metro.hold(`${S}/tool-results/missing.txt`, Buffer.from('y'));
+    const checked: string[] = [];
+    const left: string[][] = [];
+    const staging: StageDeps = {
+      ...deps(),
+      exists: (path) => { checked.push(path); return existsSync(path); },
+      later: (_session, wanted) => { left.push(wanted.map((want) => want.file.path)); },
+    };
+    expect(await stageSession(staging, S)).toEqual({ files: 0, bytes: 0, incomplete: 0, later: 1 });
+    expect(checked).toEqual([]);
+    expect(left).toEqual([[`${S}/tool-results/missing.txt`]]);
+  });
+
+  test('a session folder that cannot be listed falls back to one check per file', () => {
+    mkdirSync(join(dir, 'project'), { recursive: true });
+    writeFileSync(join(dir, 'project', S), 'a file where the folder should be');
+    writeFileSync(local(`${S}.jsonl`), 'on the box');
+    const here = presentOf(join(dir, 'project'), S);
+    expect(here(local(`${S}.jsonl`))).toBe(true);
+    expect(here(local(`${S}/subagents/agent-a1.jsonl`))).toBe(false);
   });
 
   test('a file Metro does not hold whole, or whose bytes do not match, is not written at all', async () => {
