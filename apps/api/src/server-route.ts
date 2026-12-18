@@ -20,7 +20,6 @@ interface ServerRoute {
   gate: MachineGate;
   read: (owner: string, id: string) => Promise<unknown>;
   write: (session: Session, owner: string, id: string, body: unknown) => Promise<unknown>;
-  refused?: (id: string, err: unknown) => void;
 }
 
 export async function callerOf(req: IncomingMessage, keys: KeySource): Promise<Caller> {
@@ -54,7 +53,6 @@ export function handleServerRoute(req: IncomingMessage, res: ServerResponse, rou
     return true;
   }
   answer(req, res, route, id).catch((err: unknown) => {
-    route.refused?.(id, err);
     apiFailure(req, res, err, route.label);
   });
   return true;

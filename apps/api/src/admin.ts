@@ -7,7 +7,7 @@ import { bearerSession, type KeySource, type Session } from '@metro-labs/http/us
 import { isOperator } from './auth/operator.js';
 import type { Directory } from './auth/directory.js';
 import type { AgentSummary, DeletionRow } from './db/servers.js';
-import { confirmDeletion, deletionView, noteRefusal, type DeletionCore } from './deletion.js';
+import { confirmDeletion, deletionView, type DeletionCore } from './deletion.js';
 import { confirmOrganizationDeletion, organizationDeletionView } from './admin-organizations.js';
 import type { OrganizationDeletionStore } from './db/organization-deletion.js';
 import type { SlugStore } from './slug.js';
@@ -85,24 +85,15 @@ async function agentsList(deps: AdminApiDeps): Promise<unknown> {
 
 async function ownerView(deps: AdminApiDeps, row: DeletionRow): Promise<unknown> {
   const name = await deps.directory.organizationName(row.owner);
-  return { ...(await deletionView(deps.deletion, row)), owner: row.owner, organizationName: name };
+  return { ...deletionView(row), owner: row.owner, organizationName: name };
 }
 
 async function serverDeletion(req: IncomingMessage, deps: AdminApiDeps, session: Session, id: string): Promise<unknown> {
-  try {
-    const row = await deps.deletion.lookup(id);
-    if (req.method === 'GET') return await ownerView(deps, row);
-    const who = { by: session.userId, owner: row.owner, agent: row.id, host: row.host };
-    const body = await readJsonBody(req);
-    log.info(who, 'admin: deleting a server for its organization');
-    const done = await confirmDeletion(deps.deletion, row, body, session.userId);
-    const what = done.terminated === true ? 'admin: server deleted for its organization' : 'admin: agent entry removed for its organization, entry only';
-    log.info({ ...who, instanceId: done.instanceId, volumeIds: done.volumeIds, terminated: done.terminated }, what);
-    return done;
-  } catch (err) {
-    noteRefusal(id, err);
-    throw err;
-  }
+  const row = await deps.deletion.lookup(id);
+  if (req.method === 'GET') return ownerView(deps, row);
+  const done = await confirmDeletion(deps.deletion, row, await readJsonBody(req), session.userId);
+  log.info({ by: session.userId, owner: row.owner, agent: row.id, host: row.host }, 'admin: agent removed for its organization');
+  return done;
 }
 
 const LISTS = new Map<string, (deps: AdminApiDeps) => Promise<unknown>>([

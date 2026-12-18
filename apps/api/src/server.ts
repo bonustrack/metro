@@ -12,42 +12,19 @@ import { metroDirectory } from './auth/directory.js';
 import { announceAccounts, configuredProviders, readProviders, signInChoices } from './auth/providers.js';
 import { announceSigningKeys, handleJwksRequest, readSigningKeys } from './auth/signing-keys.js';
 import {
-  addLaunchedServer,
   addRemoteAgentForOwner,
   addServerForOwner,
   deleteServerForOwner,
   deleteServerRow,
   deletionRowById,
   deletionRowForOwner,
-  instanceForOwner,
-  launchForOwner,
   listAllServers,
   listServersForOwner,
   ownerOf,
   renameServerForOwner,
   setAvatarForOwner, moveServerForOwner } from './db/servers.js';
-import { announceLaunchConfig, readLaunchConfig } from './launch-config.js';
-import { bootView, launchBox } from './aws/launch.js';
-import { describeInstance, describeInstanceTypes, describeRegions } from './aws/ec2.js';
-import { access } from './aws/access.js';
-import { callerIdentity } from './aws/sts.js';
-import { publishTemplate, templatesOf } from './aws/templates.js';
-import { describeInstanceFacts, listInstances, tagInstance } from './aws/teardown.js';
-import { dbAws } from './db/aws.js';
-import { handleAwsConnectionsRequest, type AwsConnectionsDeps } from './aws-connections.js';
-import { handleServerLinkRequest, type ServerLinkDeps } from './server-link.js';
-import { gbMonthPrice, hourlyPrice } from './aws/pricing.js';
-import { LIVE_RESIZE } from './aws/resize.js';
-import { LIVE_DELETION } from './aws/deletion.js';
-import { LIVE_GROW } from './aws/grow.js';
-import { handleLaunchApiRequest, type LaunchApiDeps } from './launch.js';
-import { handleSizeApiRequest, resizing, type SizeApiDeps } from './size.js';
 import { handleDeletionApiRequest, type DeletionApiDeps } from './deletion.js';
-import { growing, handleStorageApiRequest, type StorageApiDeps } from './storage.js';
 import { handleServersApiRequest, type ServersApiDeps } from './servers.js';
-import { handleUsageApiRequest, LIVE_METRICS, type MetricsCore, type UsageApiDeps } from './usage.js';
-import { handleLatestApiRequest, type LatestApiDeps } from './usage-latest.js';
-import { usageRowForOwner, usageRowsForOwner } from './db/usage.js';
 import { dbOrganizations } from './db/organizations.js';
 import { organizationDeletionStore } from './db/organization-deletion.js';
 import { dbUsers } from './db/users.js';
@@ -82,11 +59,10 @@ import { handleAgentModelsRequest, type AgentModelsDeps } from './models/agent-a
 import { codexLogins, deviceLogins, geminiLogins, openrouterLogins, type ModelsDeps } from './models/deps.js';
 import { ListCache } from './models/list-cache.js';
 import { OPENROUTER_CALLBACK } from './models/openrouter-login.js';
-import { randomBytes } from 'node:crypto';
 import { handleChatsApiRequest, type ChatsApiDeps } from './chats/api.js';
 import { handleSharedChatsRequest } from './chats/shared.js';
 import { handleAgentChatsRequest, type AgentChatsDeps } from './chats/agent-api.js';
-import { handleAgentSessionsRequest, sessionSavers, type AgentSessionsDeps } from './sessions/agent-api.js';
+import { handleAgentSessionsRequest, type AgentSessionsDeps } from './sessions/agent-api.js';
 import { handleSessionImportRequest } from './sessions/import-api.js';
 import { handleSessionPagesRequest, type SessionPagesDeps } from './sessions/page-api.js';
 import { startSessionTimes } from './sessions/times.js';
@@ -127,19 +103,14 @@ const authApi = {
     live.hub.endSession(sessionId);
   },
 };
-const changing = (region: string, instanceId: string): boolean => resizing(region, instanceId) || growing(region, instanceId);
-const deletionCore = { config: () => readLaunchConfig(), resizing: changing, aws: LIVE_DELETION };
-const metricsCore: MetricsCore = { config: () => readLaunchConfig(), aws: LIVE_METRICS, now: () => Date.now() };
 const adminApi: AdminApiDeps = {
   ...authApi,
   agents: listAllServers,
-  deletion: { ...deletionCore, lookup: deletionRowById, remove: deleteServerRow },
+  deletion: { lookup: deletionRowById, remove: deleteServerRow },
   organizationDeletion: organizationDeletionStore(getDb),
 };
 const machineAccess = accessReader(getDb);
 const gate = machineGate(machineAccess);
-const usageApi: UsageApiDeps = { ...metricsCore, lookup: usageRowForOwner, keys, gate };
-const latestApi: LatestApiDeps = { ...metricsCore, rows: usageRowsForOwner, keys, access: machineAccess };
 const serversApi: ServersApiDeps = {
   list: listServersForOwner,
   add: addServerForOwner,
@@ -151,51 +122,7 @@ const serversApi: ServersApiDeps = {
   keys,
   access: machineAccess,
 };
-const launchApi: LaunchApiDeps = {
-  config: () => readLaunchConfig(),
-  launch: (input) => launchBox(input),
-  regions: describeRegions,
-  state: describeInstance,
-  boot: bootView,
-  record: addLaunchedServer,
-  lookup: launchForOwner,
-  now: () => Date.now(),
-  keys,
-  gate,
-};
-
-const sizeApi: SizeApiDeps = {
-  config: () => readLaunchConfig(),
-  lookup: instanceForOwner,
-  aws: LIVE_RESIZE,
-  sizes: { types: describeInstanceTypes, price: hourlyPrice, now: () => Date.now() },
-  growing,
-  keys,
-  gate,
-};
-
-const storageApi: StorageApiDeps = {
-  config: () => readLaunchConfig(),
-  lookup: deletionRowForOwner,
-  aws: LIVE_GROW,
-  price: gbMonthPrice,
-  resizing,
-  keys,
-  gate,
-};
-
-const deletionApi: DeletionApiDeps = { ...deletionCore, lookup: deletionRowForOwner, remove: (owner, id) => deleteServerRow(ownerOf(owner), id), keys, gate };
-
-const awsApi: AwsConnectionsDeps = {
-  config: () => readLaunchConfig(),
-  templates: () => templatesOf(process.env.METRO_AWS_TEMPLATES ?? ''),
-  store: dbAws,
-  access,
-  aws: { caller: callerIdentity, regions: describeRegions, instances: listInstances, publish: publishTemplate },
-  externalId: () => randomBytes(24).toString('base64url'),
-  now: () => Date.now(),
-  keys,
-};
+const deletionApi: DeletionApiDeps = { lookup: deletionRowForOwner, remove: (owner, id) => deleteServerRow(ownerOf(owner), id), keys, gate };
 
 const enrollmentApi: EnrollmentDeps = {
   keys,
@@ -273,13 +200,12 @@ const agentSessionsApi: AgentSessionsDeps = {
   db: getDb,
   seal: () => connectorsSetup.key,
   now: () => Date.now(),
-  saves: sessionSavers(process.env.METRO_SESSIONS_AGENTS),
   identities: enrollmentApi.store,
   nonces: agentModelsApi.nonces,
   auth: enrollmentApi.auth,
 };
 
-const sessionPagesApi: SessionPagesDeps = { keys, db: getDb, seal: () => connectorsSetup.key, now: () => Date.now(), saves: agentSessionsApi.saves };
+const sessionPagesApi: SessionPagesDeps = { keys, db: getDb, seal: () => connectorsSetup.key, now: () => Date.now() };
 
 const skillsApi: SkillsApiDeps = {
   keys,
@@ -308,16 +234,6 @@ const accessApi: AccessApiDeps = { keys, db: getDb, now: () => Date.now(), seal:
 
 const pushDevicesApi: PushDevicesDeps = { keys, db: getDb, now: () => Date.now() };
 
-const linkApi: ServerLinkDeps = {
-  config: () => readLaunchConfig(),
-  lookup: deletionRowForOwner,
-  store: dbAws,
-  access,
-  aws: { describe: describeInstanceFacts, tag: tagInstance },
-  keys,
-  gate,
-};
-
 function handleHealth(req: IncomingMessage, res: ServerResponse): boolean {
   const path = (req.url ?? '').split('?')[0];
   if (path !== '/health' && path !== '/healthz') return false;
@@ -339,13 +255,7 @@ const HANDLERS: ((req: IncomingMessage, res: ServerResponse) => boolean)[] = [
   (req, res) => handleAccessApiRequest(req, res, accessApi),
   (req, res) => handleMembersApiRequest(req, res, authApi),
   (req, res) => handleAdminApiRequest(req, res, adminApi),
-  (req, res) => handleSizeApiRequest(req, res, sizeApi),
-  (req, res) => handleStorageApiRequest(req, res, storageApi),
   (req, res) => handleDeletionApiRequest(req, res, deletionApi),
-  (req, res) => handleUsageApiRequest(req, res, usageApi),
-  (req, res) => handleServerLinkRequest(req, res, linkApi),
-  (req, res) => handleAwsConnectionsRequest(req, res, awsApi),
-  (req, res) => handleLatestApiRequest(req, res, latestApi),
   (req, res) => handleEnrollmentRequest(req, res, enrollmentApi),
   (req, res) => handleAgentModelsRequest(req, res, agentModelsApi),
   (req, res) => handleAgentChatsRequest(req, res, agentChatsApi),
@@ -366,7 +276,6 @@ const HANDLERS: ((req: IncomingMessage, res: ServerResponse) => boolean)[] = [
   (req, res) => handleConnectorsApiRequest(req, res, connectorsApi),
   (req, res) => handleModelsApiRequest(req, res, modelsApi),
   (req, res) => handleServersApiRequest(req, res, serversApi),
-  (req, res) => handleLaunchApiRequest(req, res, launchApi),
 ];
 
 function handleApiRequest(req: IncomingMessage, res: ServerResponse): void {
@@ -384,7 +293,6 @@ const server = createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  announceLaunchConfig(readLaunchConfig());
   announceConnectorsSetup(connectorsSetup);
   announceSigningKeys(authKeys);
   announceAccounts(configuredProviders(providers), authKeys.signer !== null);

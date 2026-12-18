@@ -108,7 +108,6 @@ async function targetOf(req: IncomingMessage, deps: SessionPagesDeps, rawAgent: 
   if (!caller.admin) throw new ApiError('Only an admin of the organization can import a session.', 403);
   const db = deps.db();
   const agent = await ownAgent(db, caller, rawAgent);
-  if (!deps.saves(agent)) throw new ApiError('Saving sessions is not switched on for this agent yet.', 409);
   return { db, key: keyOf(deps), agent, owner: caller.owner, session, now: deps.now() };
 }
 

@@ -8,11 +8,8 @@ export interface ServerEntry {
   host: string | null;
   name: string | null;
   addedAt: string;
-  instanceId: string | null;
-  launchedAt: string | null;
   avatar: string | null;
   slug: string | null;
-  awsConnection: string | null;
 }
 
 export type ListedServer = ServerEntry & { machine?: boolean };

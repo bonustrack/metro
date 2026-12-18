@@ -11,7 +11,6 @@ import { organizationStore } from '../src/db/organizations.ts';
 import { organizationDeletionStore } from '../src/db/organization-deletion.ts';
 import { memberships, organizations, users } from '../src/db/schema.ts';
 import { userStore } from '../src/db/users.ts';
-import { fakeAccount, fakeDeletionAws } from './deletion-fake.ts';
 import { serve } from './identity-helper.ts';
 import { fakeProviders, googleClaims, microsoftClaims, type FakeProviders } from './oauth-fake.ts';
 import { testDb, type TestDb } from './pglite-db.ts';
@@ -95,7 +94,7 @@ export async function harness(): Promise<Harness> {
     publicBase: () => base,
     now,
     agents: () => Promise.resolve([]),
-    deletion: { config: () => ({ ok: false, missing: [] }), lookup: () => Promise.reject(new Error('not used here')), remove: () => Promise.resolve(null), resizing: () => false, aws: fakeDeletionAws(fakeAccount()) },
+    deletion: { lookup: () => Promise.reject(new Error('not used here')), remove: () => Promise.resolve(null) },
 
     organizationDeletion: organizationDeletionStore(db),
   };

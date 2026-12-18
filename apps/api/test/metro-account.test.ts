@@ -33,7 +33,7 @@ const body = async (res: Response): Promise<TokenBody> => {
   return (await res.json()) as TokenBody;
 };
 
-const agent = (id: string, name: string): ServerEntry => ({ id, kind: 'box', host: `${name.toLowerCase()}.tail1234.ts.net`, name, addedAt: '2026-11-16T09:00:00.000Z', instanceId: 'i-secret', launchedAt: null, avatar: null, slug: name.toLowerCase(), awsConnection: null });
+const agent = (id: string, name: string): ServerEntry => ({ id, kind: 'box', host: `${name.toLowerCase()}.tail1234.ts.net`, name, addedAt: '2026-11-16T09:00:00.000Z', avatar: null, slug: name.toLowerCase() });
 
 describe('the account of the person signed in', () => {
   test('a PNG picture is kept, null removes it, and a name shows on the next tokens; an SVG, an empty body or no token is refused', async () => {
@@ -75,7 +75,6 @@ describe('the organization list', () => {
       [ORG]: [{ id: 'agentstage1', host: 'andy.tail1234.ts.net', name: 'Andy', slug: 'andy', avatar: null }],
       [OTHER_ORG]: [{ id: 'agentother1', host: 'bea.tail1234.ts.net', name: 'Bea', slug: 'bea', avatar: null }],
     });
-    expect(JSON.stringify(both)).not.toContain('i-secret');
     expect((await h.json('GET', '/api/auth/organizations')).status).toBe(401);
   });
 });

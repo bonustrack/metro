@@ -24,7 +24,7 @@ const deps: ServersApiDeps = {
       const { owner: _o, ...entry } = held;
       return Promise.resolve(entry);
     }
-    const row: ServerEntry & { owner: string } = { owner, id: nextId(), kind: 'box', host, name: nameIn(body), addedAt: '2026-09-05T20:00:00.000Z', instanceId: null, launchedAt: null, avatar: null, slug: null, awsConnection: null };
+    const row: ServerEntry & { owner: string } = { owner, id: nextId(), kind: 'box', host, name: nameIn(body), addedAt: '2026-09-05T20:00:00.000Z', avatar: null, slug: null };
     rows = [...rows, row];
     const { owner: _o, ...entry } = row;
     return Promise.resolve(entry);
@@ -41,7 +41,7 @@ const deps: ServersApiDeps = {
   addRemote: (owner, body) => {
     const name = nameIn(body);
     if (name === null) return Promise.reject(new ApiError('give the agent a name', 400));
-    const row: ServerEntry & { owner: string } = { owner, id: nextId(), kind: 'remote', host: null, name, addedAt: '2026-10-23T09:00:00.000Z', instanceId: null, launchedAt: null, avatar: null, slug: null, awsConnection: null };
+    const row: ServerEntry & { owner: string } = { owner, id: nextId(), kind: 'remote', host: null, name, addedAt: '2026-10-23T09:00:00.000Z', avatar: null, slug: null };
     rows = [...rows, row];
     const { owner: _o, ...entry } = row;
     return Promise.resolve(entry);
@@ -107,8 +107,8 @@ describe('the server list on metro.box', () => {
     const list = (await (await call('GET', '/api/servers', TEST_OWNER)).json()) as { servers: ServerEntry[] };
     expect(list.servers.map((s) => [s.host, s.name])).toEqual([['suzy.tail1234.ts.net', 'Suzy'], ['127.0.0.1:8420', null]]);
     expect(rows.every((r) => r.owner === owner)).toBe(true);
-    const renamed = (await (await call('PUT', `/api/servers/${added.id}`, TEST_OWNER, { name: 'Suzy on EC2' })).json()) as ServerEntry;
-    expect(renamed.name).toBe('Suzy on EC2');
+    const renamed = (await (await call('PUT', `/api/servers/${added.id}`, TEST_OWNER, { name: 'Suzy in Geneva' })).json()) as ServerEntry;
+    expect(renamed.name).toBe('Suzy in Geneva');
     const other = (await (await call('GET', '/api/servers', TEST_STRANGER)).json()) as { servers: ServerEntry[] };
     expect(other.servers).toEqual([]);
     expect((await call('DELETE', `/api/servers/${added.id}`, TEST_STRANGER)).status).toBe(404);
@@ -180,7 +180,7 @@ describe('the server list on metro.box', () => {
     expect(parseServerHost('https://x.ts.net')).toBeNull();
     expect(parseServerHost('x.ts.net/path')).toBeNull();
     expect(parseServerHost('-bad')).toBeNull();
-    expect(parseServerName(' Suzy\u0000 on EC2 ')).toBe('Suzy on EC2');
+    expect(parseServerName(' Suzy\u0000 in Geneva ')).toBe('Suzy in Geneva');
     expect(parseServerName('x'.repeat(60))).toHaveLength(40);
     expect(parseServerName('   ')).toBeNull();
     expect(parseServerName(7)).toBeNull();

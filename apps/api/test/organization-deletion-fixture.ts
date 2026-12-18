@@ -82,8 +82,6 @@ async function modelRows(db: Database, { org, tag, agent }: Owner): Promise<void
     inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, ms: 5, at: AT,
   });
   await db.insert(s.modelWindows).values({ owner: org, connection, label: 'five hours', at: AT });
-  await db.insert(s.awsConnections).values({ id: `aws${tag}01`, owner: org, accountId: '123456789012', roleArn: 'arn:aws:iam::123456789012:role/metro-access', addedAt: ISO });
-  await db.insert(s.awsExternalIds).values({ owner: org, externalId: `ext${tag}`, createdAt: ISO });
 }
 
 async function contentRows(db: Database, { org, tag, agent }: Owner): Promise<void> {
@@ -139,14 +137,16 @@ export async function seedOrganizations(db: Database): Promise<void> {
 
 const rowsOf = <T>(answer: unknown): T[] => (Array.isArray(answer) ? (answer as T[]) : ((answer as { rows: T[] }).rows));
 
+const UNREAD_TABLES = new Set(['aws_connections', 'aws_external_ids']);
+
 export async function publicTables(db: Database): Promise<string[]> {
   const answer = await db.execute(sql`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name`);
-  return rowsOf<{ table_name: string }>(answer).map((r) => r.table_name);
+  return rowsOf<{ table_name: string }>(answer).map((r) => r.table_name).filter((table) => !UNREAD_TABLES.has(table));
 }
 
 export async function organizationColumns(db: Database): Promise<{ table: string; column: string }[]> {
   const answer = await db.execute(sql`SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND (column_name = 'owner' OR column_name LIKE '%organization%') ORDER BY table_name, column_name`);
-  return rowsOf<{ table_name: string; column_name: string }>(answer).map((r) => ({ table: r.table_name, column: r.column_name }));
+  return rowsOf<{ table_name: string; column_name: string }>(answer).map((r) => ({ table: r.table_name, column: r.column_name })).filter((c) => !UNREAD_TABLES.has(c.table));
 }
 
 export async function everyRow(db: Database): Promise<Map<string, string[]>> {

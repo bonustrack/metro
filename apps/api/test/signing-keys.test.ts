@@ -15,7 +15,7 @@ const USER = 'user_01M2TN3K6NRVX675M617GR4WVE';
 const claimsOf = (token: string): Record<string, unknown> => JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')) as Record<string, unknown>;
 const headerOf = (token: string): Record<string, unknown> => JSON.parse(Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf8')) as Record<string, unknown>;
 
-const ROW: ServerEntry = { id: 'srv00000001', kind: 'box', host: 'suzy.tail1234.ts.net', name: 'Suzy', addedAt: '2026-11-16T09:00:00.000Z', instanceId: null, launchedAt: null, avatar: null, slug: null, awsConnection: null };
+const ROW: ServerEntry = { id: 'srv00000001', kind: 'box', host: 'suzy.tail1234.ts.net', name: 'Suzy', addedAt: '2026-11-16T09:00:00.000Z', avatar: null, slug: null };
 const refuse = (): Promise<never> => Promise.reject(new Error('not used'));
 
 let server: Server;

@@ -6,7 +6,7 @@ import { AgentAuth } from '@metro-labs/connectors/agent-auth';
 import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
 import { agentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
 import { SESSION_CHUNK_BYTES as CHUNK, chunkCount } from '@metro-labs/core/session-paths';
-import { handleAgentSessionsRequest, sessionSavers, type AgentSessionsDeps } from '../src/sessions/agent-api.ts';
+import { handleAgentSessionsRequest, type AgentSessionsDeps } from '../src/sessions/agent-api.ts';
 import { READ_BYTES_MAX, READ_FILES_MAX } from '../src/sessions/files.ts';
 import { serve, TEST_OWNER } from './identity-helper.ts';
 import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
@@ -51,7 +51,7 @@ beforeAll(async () => {
   held = await testDb();
   const signed = { identities: agentKeyStore(() => held.db), nonces: agentNonceStore(() => held.db, () => START), auth: new AgentAuth('', () => START) };
   const seal = randomBytes(32);
-  const sessions: AgentSessionsDeps = { db: () => held.db, seal: () => seal, now: () => START, saves: sessionSavers('*'), ...signed };
+  const sessions: AgentSessionsDeps = { db: () => held.db, seal: () => seal, now: () => START, ...signed };
   ({ server, host, base } = await serve((req, res) => handleAgentSessionsRequest(req, res, sessions)));
   sessions.auth = new AgentAuth(host, () => START);
 }, PGLITE_START_MS);

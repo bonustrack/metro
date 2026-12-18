@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { agentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
 import type { Database } from '../src/db/client.js';
-import { awsConnections, awsExternalIds } from '../src/db/schema.js';
 import { assignConnector, enrollLegacyAgent, newEnrolledAgent, oauthSecret, opaque, seedConnector, seedLegacyMigration } from './connector-agent-fixture.js';
 import { TEST_OWNER } from './identity-helper.js';
 import { emptyDb, MIGRATIONS, PGLITE_START_MS } from './pglite-db.js';
@@ -24,8 +23,8 @@ async function seed(db: Database, execute: (statement: string) => Promise<unknow
   await agentNonceStore(() => db, Date.now).consume({ keyId: agent.row.keyId, time: Date.now(), nonce: opaque(), signature: '' }, agent.row.owner);
   await execute(`INSERT INTO users (id, updated_at, name) VALUES ('user_fixture', '${AT}', 'Retained user')`);
   await execute(`INSERT INTO organizations (id, slug, created_at, updated_at) VALUES ('${TEST_OWNER}', 'retained-org', '${AT}', '${AT}')`);
-  await db.insert(awsConnections).values({ id: 'aws00000001', owner: TEST_OWNER, accountId: '123456789012', roleArn: 'arn:aws:iam::123456789012:role/fixture', addedAt: AT });
-  await db.insert(awsExternalIds).values({ owner: TEST_OWNER, externalId: 'retained-external-id', createdAt: AT });
+  await execute(`INSERT INTO aws_connections (id, owner, account_id, role_arn, added_at) VALUES ('aws00000001', '${TEST_OWNER}', '123456789012', 'arn:aws:iam::123456789012:role/fixture', '${AT}')`);
+  await execute(`INSERT INTO aws_external_ids (owner, external_id, created_at) VALUES ('${TEST_OWNER}', 'retained-external-id', '${AT}')`);
   await execute(`INSERT INTO connector_events (id, owner, connector, agent, actor, action, detail, at) VALUES ('event000001', '${TEST_OWNER}', 'conn0000001', 'agent000001', 'user:fixture', 'connector.created', '{"name":"Calendar"}', '${AT}')`);
 }
 

@@ -27,7 +27,6 @@ export interface SessionPagesDeps {
   db: () => Database;
   seal: () => Buffer | null;
   now: () => number;
-  saves: (agent: string) => boolean;
 }
 
 export interface Caller {
@@ -99,7 +98,7 @@ async function listSessions(deps: SessionPagesDeps, caller: Caller, rawAgent: st
     gitBranch: null,
     version: null,
   }));
-  return { saving: deps.saves(agent), sessions };
+  return { saving: true, sessions };
 }
 
 function beforeOf(raw: string | null): number {

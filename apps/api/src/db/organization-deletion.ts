@@ -8,8 +8,6 @@ import {
   agentSessions,
   agentTokens,
   agents,
-  awsConnections,
-  awsExternalIds,
   chats,
   chatTags,
   chatViews,
@@ -65,8 +63,6 @@ export const DELETED: readonly PgColumn[] = [
   modelWindows.owner,
   oauthGrants.owner,
   pushOutbox.owner,
-  awsConnections.owner,
-  awsExternalIds.owner,
 ];
 
 export const tableOf = (column: PgColumn): string => getTableConfig(column.table).name;

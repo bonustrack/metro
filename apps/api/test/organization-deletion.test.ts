@@ -79,8 +79,6 @@ const COUNTS = {
   model_windows: 1,
   oauth_grants: 1,
   push_outbox: 1,
-  aws_connections: 1,
-  aws_external_ids: 1,
 };
 
 describe('the operator deletes an organization', () => {
@@ -133,13 +131,13 @@ describe('the operator deletes an organization', () => {
   test('a failure halfway leaves everything in place, since it is one transaction', async () => {
     const db = h.held.db;
     await db.execute(sql.raw(`CREATE FUNCTION refuse_delete() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'refused in the test'; END $$ LANGUAGE plpgsql`));
-    await db.execute(sql.raw('CREATE TRIGGER refuse_delete BEFORE DELETE ON aws_external_ids FOR EACH ROW EXECUTE FUNCTION refuse_delete()'));
+    await db.execute(sql.raw('CREATE TRIGGER refuse_delete BEFORE DELETE ON push_outbox FOR EACH ROW EXECUTE FUNCTION refuse_delete()'));
     try {
       const before = await everyRow(db);
       expect((await remove({ confirm: 'snapshot-labs' })).status).toBe(500);
       expect(await everyRow(db)).toEqual(before);
     } finally {
-      await db.execute(sql.raw('DROP TRIGGER refuse_delete ON aws_external_ids'));
+      await db.execute(sql.raw('DROP TRIGGER refuse_delete ON push_outbox'));
       await db.execute(sql.raw('DROP FUNCTION refuse_delete()'));
     }
   });

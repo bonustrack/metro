@@ -10,7 +10,7 @@ import { handleAgentChatsRequest, type AgentChatsDeps } from '../src/chats/agent
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
 import { accountId } from '../src/db/account-ids.ts';
 import { carryAgentSessions } from '../src/db/agent-sessions.ts';
-import { handleAgentSessionsRequest, sessionSavers, type AgentSessionsDeps } from '../src/sessions/agent-api.ts';
+import { handleAgentSessionsRequest, type AgentSessionsDeps } from '../src/sessions/agent-api.ts';
 import { SESSION_CHUNK_BYTES as CHUNK_BYTES } from '@metro-labs/core/session-paths';
 import { bearer, serve, testKeys, TEST_OWNER } from './identity-helper.ts';
 import { agentCall, enrolled, type SignedAgent } from './org-models-fixture.ts';
@@ -32,7 +32,6 @@ let now = START;
 let ours: SignedAgent;
 let theirs: SignedAgent;
 let sealKey: Buffer | null = randomBytes(32);
-let savers = sessionSavers('*');
 const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const signer = { kid: 'chat-key', privateKey: pair.privateKey };
 
@@ -77,7 +76,7 @@ beforeAll(async () => {
   const chats: ChatsApiDeps = { keys, db: () => held.db, seal, signer: () => signer, now: () => now };
   const signed = { identities: agentKeyStore(() => held.db), nonces: agentNonceStore(() => held.db, () => now), auth: new AgentAuth('', () => now) };
   const agentChats: AgentChatsDeps = { ...chats, ...signed };
-  const sessions: AgentSessionsDeps = { db: () => held.db, seal, now: () => now, saves: (agent) => savers(agent), ...signed };
+  const sessions: AgentSessionsDeps = { db: () => held.db, seal, now: () => now, ...signed };
   ({ server, host, base } = await serve((req, res) => handleAgentSessionsRequest(req, res, sessions) || handleAgentChatsRequest(req, res, agentChats) || handleChatsApiRequest(req, res, chats)));
   const auth = new AgentAuth(host, () => now);
   agentChats.auth = auth;
@@ -87,7 +86,6 @@ beforeAll(async () => {
 beforeEach(async () => {
   now = START;
   sealKey = randomBytes(32);
-  savers = sessionSavers('*');
   await held.reset();
   await held.client.exec('TRUNCATE chats CASCADE');
   await held.db.execute(sql`INSERT INTO organizations (id, slug, created_at, updated_at) VALUES (${TEST_OWNER}, ${TEST_OWNER.toLowerCase()}, 'now', 'now')`);
@@ -213,17 +211,13 @@ describe('titles', () => {
   });
 });
 
-describe('the switch', () => {
-  test('an agent not named in METRO_SESSIONS_AGENTS keeps nothing and is told why, while reads still answer', async () => {
-    expect(sessionSavers(undefined)(AGENT)).toBe(false);
-    expect(sessionSavers(' agent000009 , agent000001 ')(AGENT)).toBe(true);
-    savers = sessionSavers(OTHER_AGENT);
-    const res = await save(ours, [{ path: MAIN, size: 1, chunks: [chunk(0, Buffer.from('a'))] }]);
-    expect(res).toEqual({ status: 409, body: { error: 'Saving sessions is not switched on for this agent yet.', code: 'sessions_off' } });
-    expect((await call(ours, '/api/agents/sessions/ledger', { ledger: { a: 1 } })).body.code).toBe('sessions_off');
-    expect(await hashes(ours, { paths: [MAIN] })).toEqual([]);
-    expect((await save(theirs, [{ path: MAIN, size: 1, chunks: [chunk(0, Buffer.from('b'))] }])).status).toBe(200);
-    expect(await rowsOf(sql`SELECT agent FROM agent_sessions`)).toEqual([{ agent: OTHER_AGENT }]);
+describe('no switch', () => {
+  test('every agent keeps its session files and its ledger', async () => {
+    for (const agent of [ours, theirs]) {
+      expect((await save(agent, [{ path: MAIN, size: 1, chunks: [chunk(0, Buffer.from('a'))] }])).status).toBe(200);
+      expect((await call(agent, '/api/agents/sessions/ledger', { ledger: { a: 1 } })).body).toEqual({ kept: true });
+    }
+    expect(await rowsOf(sql`SELECT agent FROM agent_sessions ORDER BY agent`)).toEqual([{ agent: AGENT }, { agent: OTHER_AGENT }]);
   });
 });
 

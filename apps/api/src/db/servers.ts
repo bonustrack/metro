@@ -1,18 +1,16 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import { ApiError } from '@metro-labs/http/api-error';
 import { isRecord } from '@metro-labs/core/is-record';
 import { getDb, type Database } from './client.js';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import { newId, parseId } from '@metro-labs/core/ids';
-import { agents, awsConnections, awsExternalIds, mcpCalls, modelCalls } from './schema.js';
-import { connectionJoin, externalIdJoin, placedColumns, placementOf } from './aws.js';
+import { agents, mcpCalls, modelCalls } from './schema.js';
 import { leaveOrganization } from '@metro-labs/connectors/db/agent-keys';
 import { ensureOwnCollection } from '@metro-labs/connectors/db/memory-stores';
 import { dropAgentChats } from './chats.js';
 import { dropAgentRoutines } from './routines.js';
 import { carryAgentSessions } from './agent-sessions.js';
 import { dropAgentSkills } from './skills.js';
-import type { AwsAccount } from '../aws/access.js';
 import { agentKindOf, parseServerHost, parseServerName, type AgentKind, type ServerEntry } from '../server-types.js';
 import { parseAvatar, storedAvatar } from '../avatar.js';
 import { parseSlug, slugify, withSuffix } from '../slug.js';
@@ -21,14 +19,14 @@ import type { Directory } from '../auth/directory.js';
 
 class ServerListError extends ApiError {}
 
-export const missing = (): ServerListError => new ServerListError('no such server', 404);
+const missing = (): ServerListError => new ServerListError('no such server', 404);
 
 export function ownerOf(subject: string): string {
   if (!isOrganizationId(subject)) throw new ServerListError('the agent list belongs to an organization; sign in first', 403);
   return subject;
 }
 
-export function idOf(raw: string): string {
+function idOf(raw: string): string {
   const id = parseId(raw);
   if (id === null) throw missing();
   return id;
@@ -40,11 +38,8 @@ interface Row {
   host: string | null;
   name: string | null;
   addedAt: string;
-  instanceId: string | null;
-  launchedAt: string | null;
   avatar: string | null;
   slug: string | null;
-  awsConnection: string | null;
 }
 
 const entryOf = (row: Row): ServerEntry => ({
@@ -53,11 +48,8 @@ const entryOf = (row: Row): ServerEntry => ({
   host: row.host,
   name: row.name,
   addedAt: row.addedAt,
-  instanceId: row.instanceId,
-  launchedAt: row.launchedAt,
   avatar: row.avatar,
   slug: row.slug,
-  awsConnection: row.awsConnection,
 });
 
 const columns = {
@@ -66,11 +58,8 @@ const columns = {
   host: agents.host,
   name: agents.name,
   addedAt: agents.addedAt,
-  instanceId: agents.instanceId,
-  launchedAt: agents.launchedAt,
   avatar: agents.avatar,
   slug: agents.slug,
-  awsConnection: agents.awsConnection,
 };
 
 const SLUG_TRIES = 50;
@@ -127,12 +116,11 @@ export interface AgentSummary {
   slug: string | null;
   addedAt: string;
   avatar: string | null;
-  instanceId: string | null;
 }
 
 export async function listAllServers(): Promise<AgentSummary[]> {
   const rows = await getDb()
-    .select({ id: agents.id, owner: agents.owner, kind: agents.kind, host: agents.host, name: agents.name, slug: agents.slug, addedAt: agents.addedAt, avatar: agents.avatar, instanceId: agents.instanceId })
+    .select({ id: agents.id, owner: agents.owner, kind: agents.kind, host: agents.host, name: agents.name, slug: agents.slug, addedAt: agents.addedAt, avatar: agents.avatar })
     .from(agents)
     .orderBy(desc(agents.addedAt));
   return rows.map((r) => ({ ...r, kind: agentKindOf(r.kind), avatar: storedAvatar(r.avatar) }));
@@ -159,7 +147,7 @@ export async function addServerForOwner(subject: string, body: unknown): Promise
     await db.update(agents).set({ name }).where(eq(agents.id, row.id));
     return entryOf({ ...row, name });
   }
-  const next = { id: newId(), owner, kind: 'box', host, name, addedAt: new Date().toISOString(), instanceId: null, launchedAt: null, avatar: null, slug: await freeSlug(owner, name ?? host), awsConnection: null };
+  const next = { id: newId(), owner, kind: 'box', host, name, addedAt: new Date().toISOString(), avatar: null, slug: await freeSlug(owner, name ?? host) };
   return entryOf(await insertAgent(owner, next, name ?? host));
 }
 
@@ -167,57 +155,8 @@ export async function addRemoteAgentForOwner(subject: string, body: unknown): Pr
   const owner = ownerOf(subject);
   const name = parseServerName(isRecord(body) ? body.name : undefined);
   if (name === null) throw new ServerListError('give the agent a name', 400);
-  const next = { id: newId(), owner, kind: 'remote', host: null, name, addedAt: new Date().toISOString(), instanceId: null, launchedAt: null, avatar: null, slug: await freeSlug(owner, name), awsConnection: null };
+  const next = { id: newId(), owner, kind: 'remote', host: null, name, addedAt: new Date().toISOString(), avatar: null, slug: await freeSlug(owner, name) };
   return entryOf(await insertAgent(owner, next, name));
-}
-
-export interface LaunchRecord {
-  id: string;
-  host: string;
-  name: string;
-  instanceId: string;
-  region: string;
-}
-
-export async function addLaunchedServer(subject: string, launch: LaunchRecord): Promise<ServerEntry> {
-  const owner = ownerOf(subject);
-  const host = parseServerHost(launch.host);
-  if (host === null) throw new ServerListError('host is not a server address', 400);
-  const next = {
-    id: idOf(launch.id),
-    owner,
-    kind: 'box',
-    host,
-    name: parseServerName(launch.name),
-    addedAt: new Date().toISOString(),
-    instanceId: launch.instanceId,
-    launchRegion: launch.region,
-    launchedAt: new Date().toISOString(),
-    avatar: null,
-    slug: await freeSlug(owner, launch.name),
-    awsConnection: null,
-  };
-  return entryOf(await insertAgent(owner, next, launch.name));
-}
-
-export interface ServerLaunch {
-  instanceId: string;
-  region: string;
-  account: AwsAccount | null;
-}
-
-export async function instanceForOwner(subject: string, rawId: string): Promise<ServerLaunch | null> {
-  const owner = ownerOf(subject);
-  const id = idOf(rawId);
-  const rows = await getDb()
-    .select(placedColumns)
-    .from(agents)
-    .leftJoin(awsConnections, connectionJoin)
-    .leftJoin(awsExternalIds, externalIdJoin)
-    .where(and(eq(agents.id, id), eq(agents.owner, owner)));
-  const row = rows[0];
-  if (row === undefined) throw missing();
-  return placementOf(row);
 }
 
 export interface DeletionRow {
@@ -225,24 +164,17 @@ export interface DeletionRow {
   owner: string;
   host: string | null;
   name: string | null;
-  addedAt: string;
-  instanceId: string | null;
-  region: string | null;
-  account: AwsAccount | null;
 }
 
 async function deletionRow(id: string, owner: string | null): Promise<DeletionRow> {
   const byId = eq(agents.id, id);
   const rows = await getDb()
-    .select({ id: agents.id, owner: agents.owner, host: agents.host, name: agents.name, addedAt: agents.addedAt, ...placedColumns })
+    .select({ id: agents.id, owner: agents.owner, host: agents.host, name: agents.name })
     .from(agents)
-    .leftJoin(awsConnections, connectionJoin)
-    .leftJoin(awsExternalIds, externalIdJoin)
     .where(owner === null ? byId : and(byId, eq(agents.owner, owner)));
   const row = rows[0];
   if (row === undefined) throw missing();
-  const placed = placementOf(row);
-  return { id: row.id, owner: row.owner, host: row.host, name: row.name, addedAt: row.addedAt, instanceId: placed?.instanceId ?? null, region: placed?.region ?? null, account: placed?.account ?? null };
+  return row;
 }
 
 export async function deletionRowForOwner(subject: string, rawId: string): Promise<DeletionRow> {
@@ -252,12 +184,6 @@ export async function deletionRowForOwner(subject: string, rawId: string): Promi
 
 export async function deletionRowById(rawId: string): Promise<DeletionRow> {
   return deletionRow(idOf(rawId), null);
-}
-
-export async function launchForOwner(subject: string, rawId: string): Promise<ServerLaunch> {
-  const launch = await instanceForOwner(subject, rawId);
-  if (launch === null) throw new ServerListError('metro did not launch that server, so it has no boot log', 400);
-  return launch;
 }
 
 function renameChanges(body: unknown): { name?: string | null; slug?: string } {
@@ -325,13 +251,7 @@ async function carryHistory(tx: Database, agent: string, from: string, to: strin
 export async function moveAgentRows(tx: Database, id: string, from: string, to: string, carry: CarryMemory): Promise<Row[]> {
   const moved = await tx
     .update(agents)
-    .set({
-      owner: to,
-      instanceId: sql`case when ${agents.awsConnection} is null then ${agents.instanceId} end`,
-      launchRegion: sql`case when ${agents.awsConnection} is null then ${agents.launchRegion} end`,
-      awsConnection: null,
-      memoryRoutineAt: null,
-    })
+    .set({ owner: to, memoryRoutineAt: null })
     .where(and(eq(agents.id, id), eq(agents.owner, from)))
     .returning(columns);
   if (moved.length > 0) {

@@ -2,7 +2,7 @@
   "name": "@metro-labs/http",
   "version": "0.1.0",
   "private": true,
-  "description": "How a metro server authenticates and answers a request: CORS, the JSON helpers, ApiError, the signed-identity header, the identity registry, AWS request signing, the signature a box puts on its requests to api.metro.box, and the connector client both use (url checks, the MCP initialize, OAuth discovery, registration and tokens). Shared by the daemon and api.metro.box, never by a station.",
+  "description": "How a metro server authenticates and answers a request: CORS, the JSON helpers, ApiError, the signed-identity header, the identity registry, the signature a box puts on its requests to api.metro.box, and the connector client both use (url checks, the MCP initialize, OAuth discovery, registration and tokens). Shared by the daemon and api.metro.box, never by a station.",
   "type": "module",
   "exports": {
     "./cors": "./src/cors.ts",
@@ -13,7 +13,6 @@
     "./mode-api": "./src/mode-api.ts",
     "./user-token": "./src/user-token.ts",
     "./chat-ticket": "./src/chat-ticket.ts",
-    "./sigv4": "./src/sigv4.ts",
     "./agent-signature": "./src/agent-signature.ts",
     "./connector-url": "./src/connector-url.ts",
     "./connector-public-url": "./src/connector-public-url.ts",

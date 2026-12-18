@@ -6,7 +6,7 @@ import type { Session } from '@metro-labs/http/user-token';
 import { agents, itemGrants } from '../src/db/schema.ts';
 import { accessReader } from '../src/roles/access.ts';
 import { handleRolesApiRequest } from '../src/roles/api.ts';
-import { machineGate, shownMachines } from '../src/roles/machine.ts';
+import { machineGate } from '../src/roles/machine.ts';
 import { handleServersApiRequest, type ServersApiDeps } from '../src/servers.ts';
 import { agentKindOf, type ServerEntry } from '../src/server-types.ts';
 import { asUser, BOSS, DIRECT, expectedFor, PLAIN, SALES, seedPeople, shareFour, type People, type Shared } from './access-fixture.ts';
@@ -31,7 +31,7 @@ const sessionOf = (user: string): Session => ({ userId: user, sessionId: 'sessio
 
 async function listed(owner: string): Promise<ServerEntry[]> {
   const rows = await held.db.select().from(agents).where(eq(agents.owner, owner));
-  return rows.map((row) => ({ id: row.id, kind: agentKindOf(row.kind), host: row.host, name: row.name, addedAt: row.addedAt, instanceId: row.instanceId, launchedAt: row.launchedAt, avatar: row.avatar, slug: row.slug, awsConnection: row.awsConnection }));
+  return rows.map((row) => ({ id: row.id, kind: agentKindOf(row.kind), host: row.host, name: row.name, addedAt: row.addedAt, avatar: row.avatar, slug: row.slug }));
 }
 
 const call = async (method: string, path: string, user: string): Promise<{ status: number; body: Record<string, unknown> }> => {
@@ -73,17 +73,14 @@ describe('machines a member is allowed', () => {
     }
   });
 
-  test('a reading of a machine is refused as not found without access, and the latest readings leave it out', async () => {
-    const access = accessReader(() => held.db);
-    const gate = machineGate(access);
-    const readings = Object.fromEntries(Object.values(IDS).map((id) => [id, { cpu: 1 }]));
+  test('a machine is refused as not found without access', async () => {
+    const gate = machineGate(accessReader(() => held.db));
     for (const user of EVERYBODY) {
       const allowed = expectedFor(user, IDS);
       for (const id of Object.values(IDS)) {
         const passed = await gate(sessionOf(user), id).then(() => true, (err: unknown) => (err as { status?: number }).status);
         expect([user, id, passed]).toEqual([user, id, allowed.includes(id) ? true : 404]);
       }
-      expect([user, Object.keys(await shownMachines(access, sessionOf(user), readings)).sort()]).toEqual([user, allowed]);
     }
   });
 
