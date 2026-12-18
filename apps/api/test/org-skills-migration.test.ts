@@ -46,12 +46,29 @@ test('0039 adds skill_imports: one answer per agent, gone with its agent', async
     await migrateTo(38);
     await client.query("INSERT INTO organizations (id, slug, created_at, updated_at) VALUES ($1, 'skills', 'now', 'now')", [ORG]);
     await client.query("INSERT INTO agents (id, owner, kind, host, added_at, slug) VALUES ('agent000001', $1, 'box', 'box.example', 'now', 'box')", [ORG]);
-    await migrateTo();
+    await migrateTo(39);
     await client.query(`INSERT INTO skill_imports (agent, answer, created_at) VALUES ('agent000001', '{"imported":[],"refused":[],"source":null}', 1)`);
     expect(await refused(client, `INSERT INTO skill_imports (agent, answer, created_at) VALUES ('agent000001', '{}', 2)`)).toBe(true);
     expect(await refused(client, `INSERT INTO skill_imports (agent, answer, created_at) VALUES ('agent000009', '{}', 2)`)).toBe(true);
     await client.query("DELETE FROM agents WHERE id = 'agent000001'");
     expect((await client.query('SELECT 1 FROM skill_imports')).rows).toEqual([]);
+  } finally {
+    await client.close();
+  }
+}, PGLITE_START_MS);
+
+test('0072 drops skill_imports, which nothing reads or writes any more, rows and all', async () => {
+  const { client, migrateTo } = emptyDb();
+  try {
+    await migrateTo(39);
+    await client.query("INSERT INTO organizations (id, slug, created_at, updated_at) VALUES ($1, 'skills', 'now', 'now')", [ORG]);
+    await client.query("INSERT INTO agents (id, owner, kind, host, added_at, slug) VALUES ('agent000001', $1, 'box', 'box.example', 'now', 'box')", [ORG]);
+    await client.query(`INSERT INTO skill_imports (agent, answer, created_at) VALUES ('agent000001', '{}', 1)`);
+    await migrateTo(71);
+    expect((await client.query('SELECT 1 FROM skill_imports')).rows).toEqual([{ '?column?': 1 }]);
+    await migrateTo();
+    expect(await refused(client, 'SELECT 1 FROM skill_imports')).toBe(true);
+    expect((await client.query<{ id: string }>('SELECT id FROM agents')).rows).toEqual([{ id: 'agent000001' }]);
   } finally {
     await client.close();
   }

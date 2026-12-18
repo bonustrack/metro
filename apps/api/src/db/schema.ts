@@ -215,12 +215,6 @@ export const chatReads = pgTable(
   (t) => [primaryKey({ columns: [t.chat, t.userId] })],
 );
 
-export const skillImports = pgTable('skill_imports', {
-  agent: text('agent').primaryKey().references(() => agents.id, { onDelete: 'cascade' }),
-  answer: text('answer').notNull(),
-  createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-});
-
 export const routines = pgTable(
   'routines',
   {

@@ -167,7 +167,7 @@ What follows is how step 2 worked.
 
 ## Moving the existing skills (automatic)
 
-**Gone since 2026-12-06** (step 4 of `docs/SKILLS-OVER-MCP.md`): the delivery and the one-time import were deleted on the box and on api.metro.box; the `skill_imports` table stays, unused. What follows is the record of how they worked.
+**Gone since 2026-12-06** (step 4 of `docs/SKILLS-OVER-MCP.md`): the delivery and the one-time import were deleted on the box and on api.metro.box; the `skill_imports` table stayed, unused, until `0072_drop_skill_imports` dropped it on 2026-12-18. What follows is the record of how they worked.
 
 1. A box on the new version sends its own skills (every folder in `~/.claude/skills` but the
    three of Metro, all files within the limits) and its GitHub source (repository, ref, folder,
@@ -183,7 +183,7 @@ What follows is how step 2 worked.
 
 ## Step 2 contract (2026-12-02)
 
-**Gone since 2026-12-06** (step 4 of `docs/SKILLS-OVER-MCP.md`): the delivery and the one-time import were deleted on the box and on api.metro.box; the `skill_imports` table stays, unused. What follows is the record of how they worked.
+**Gone since 2026-12-06** (step 4 of `docs/SKILLS-OVER-MCP.md`): the delivery and the one-time import were deleted on the box and on api.metro.box; the `skill_imports` table stayed, unused, until `0072_drop_skill_imports` dropped it on 2026-12-18. What follows is the record of how they worked.
 
 - **`POST /api/agents/skills {have}`** (signed, `MetroAgent`): `have` is the box's set hash or
   null. Answers `{same: true}` when it equals the agent's current set, else `{set, skills:
@@ -216,7 +216,7 @@ What follows is how step 2 worked.
 
 ## What step 2 built, and where it differs from the contract (2026-12-02)
 
-**Gone since 2026-12-06** (step 4 of `docs/SKILLS-OVER-MCP.md`): the delivery and the one-time import were deleted on the box and on api.metro.box; the `skill_imports` table stays, unused. What follows is the record of how they worked.
+**Gone since 2026-12-06** (step 4 of `docs/SKILLS-OVER-MCP.md`): the delivery and the one-time import were deleted on the box and on api.metro.box; the `skill_imports` table stayed, unused, until `0072_drop_skill_imports` dropped it on 2026-12-18. What follows is the record of how they worked.
 
 Built: `POST /api/agents/skills` and `POST /api/agents/skills/import` (`apps/api/src/skills/agent-api.ts`,
 `deliver.ts`, `import.ts`, `import-source.ts`, migration `0039_skill_imports`), the box's `OrgSkills`
