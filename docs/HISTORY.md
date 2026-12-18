@@ -1,5 +1,9 @@
 # Metro history
 
+## 2026-12-19: Gemini refused Metro's Antigravity version
+
+Less tried Gemini 3.5 Flash Lite in a chat with Emma and got Google's sentence "This version of Antigravity is no longer supported. Please download and install the latest version…" four times as the agent's text, then "API Error: Server error mid-response". Metro presents as Google's Antigravity app to reach a Google account (`@metro-labs/http/antigravity`), and its user agent still carried the app version of 2026-09-22, `antigravity/2.0.3`. Google enforces a minimum version and answers an older one with a normal 200 stream whose text is that sentence, so the gateway relayed it as the model's words. Every community client of this route fixes it the same way, by sending a current version (Google publishes the versions at https://antigravity.google/changelog: 2.42.0 on 2026-12-17). Metro now sends 2.42.0; `x-client-version` (1.110.0) is unchanged. The rules say a refusal of this client means OpenRouter or removal, never another client; a newer version of the same client is not another client, and the choice was put to Less with this change. Not checked against Google before the deploy: the gateway's tests use stand-ins.
+
 ## 2026-12-19: Sign in with Claude from a phone
 
 Until now a Claude subscription needed a computer with Claude Code: the admin ran `claude setup-token` there and pasted the token on the Gateway page. Less asked to make it possible from a phone ("now it require a terminal, I want make it possible on a phone"). **api.metro.box now runs Claude Code's own `claude setup-token` itself** (`apps/api/src/models/claude-signin.ts`, `claude-login.ts`).

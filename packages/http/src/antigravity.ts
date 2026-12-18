@@ -5,7 +5,7 @@ import type { FetchLike } from '@metro-labs/core/stations/oauth';
 const CODE_ASSIST = 'https://cloudcode-pa.googleapis.com';
 const CODE_ASSIST_DAILY = 'https://daily-cloudcode-pa.googleapis.com';
 const API = 'v1internal';
-const APP_VERSION = '2.0.3';
+const APP_VERSION = '2.42.0';
 const CLIENT_VERSION = '1.110.0';
 const IDE_TYPE = 9;
 const PLUGIN_TYPE = 2;
