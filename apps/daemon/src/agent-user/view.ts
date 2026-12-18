@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
@@ -49,6 +50,8 @@ export function viewFiles(dir = agentsDir(), model: () => string | null = () => 
   for (const name of NEVER_COPIED) files.set(name, null);
   return files;
 }
+
+export const viewStamp = (): string => createHash('sha256').update(JSON.stringify([...viewFiles()])).digest('hex');
 
 const written = new Map<string, string | null>();
 

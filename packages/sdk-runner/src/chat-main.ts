@@ -30,6 +30,7 @@ function start(request: ChatRequest): void {
   const live = request.id !== null;
   const made: ChatSession = new ChatSession(live ? writeOut : singleReply(writeOut, () => { made.end(); }));
   session = made;
+  if (request.id !== null) writeOut({ t: 'took', r: request.id });
   Promise.resolve()
     .then(() => made.run(runnerConfig(), request, live))
     .catch((err: unknown) => {
@@ -46,7 +47,7 @@ const noteOf = (value: unknown): string | null => (typeof value === 'string' && 
 const CONTROLS: Record<string, (live: ChatSession, input: Record<string, unknown>) => void> = {
   turn: (live, input) => {
     const request = turnOf(input);
-    if (request !== null) live.turn(request);
+    if (request !== null && live.turn(request)) writeOut({ t: 'took', r: request.id });
   },
   stop: (live) => { live.stop(); },
   'stop-workers': (live) => { live.stopWorkers(); },

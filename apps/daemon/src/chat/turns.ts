@@ -9,6 +9,8 @@ import { ChatLive, workersOf, type LiveView } from './live.js';
 import { ChatPosts } from './posts.js';
 import { fieldLine, isFieldLine } from './tags.js';
 import { mayAnswer, noteAsked, NOT_ASKER, workingFor } from './askers.js';
+import { KeptChats } from './kept.js';
+import { parsedLine } from './lines.js';
 import { ChatProcess, pidsOf } from './process.js';
 import { ChatQueues, turnLine, type TurnInput } from './queue.js';
 import type { ChatRunnerDeps } from './runner-deps.js';
@@ -39,12 +41,14 @@ export class ChatTurns {
   private readonly queues = new ChatQueues();
   private readonly live: ChatLive;
   private readonly posts: ChatPosts;
+  private readonly kept: KeptChats;
   private saving = 0;
   private readonly saves = new Map<string, Promise<void>>();
 
   constructor(private readonly deps: ChatRunnerDeps) {
     this.posts = new ChatPosts(deps);
     this.live = new ChatLive(deps.workers, deps.now);
+    this.kept = new KeptChats(deps, { quiet: (proc) => proc.turns.size === 0 && !this.live.working(proc.chat), untaken: (proc, turn) => { this.left(proc, turn, START_FAILED); }, ageMax: (deps.liveMaxMs ?? LIVE_MAX_MS) - (deps.turnMaxMs ?? TURN_MAX_MS) });
   }
 
   private get grace(): number {
@@ -84,6 +88,7 @@ export class ChatTurns {
     }
     if (this.queues.chatOf(input.id) === input.chat) return { queued: true };
     const proc = this.procs.get(input.chat);
+    this.kept.endIfUnfit(proc, input);
     if (this.queues.waiting(input.chat) || (proc !== undefined && !proc.open)) return this.enqueue(input);
     return proc === undefined ? this.admit(input) : this.join(proc, input);
   }
@@ -97,7 +102,7 @@ export class ChatTurns {
 
   private admit(input: TurnInput): { queued: boolean } {
     if (this.runningCount() >= RUNNING_MAX) throw new ApiError(BUSY, 429);
-    if (this.procs.size >= LIVE_MAX) throw new ApiError(LIVE_FULL, 429);
+    if (!this.kept.room(this.procs.values(), LIVE_MAX)) throw new ApiError(LIVE_FULL, 429);
     this.launch(input);
     return { queued: false };
   }
@@ -128,7 +133,7 @@ export class ChatTurns {
     const proc = this.procs.get(chat);
     const current = proc?.current;
     this.dropStopped(chat, current);
-    if (proc !== undefined && current !== undefined) this.halt(proc, current);
+    if (current !== undefined) proc?.halt(current);
     return true;
   }
 
@@ -177,7 +182,8 @@ export class ChatTurns {
     this.turns.set(input.id, turn);
     proc.turns.set(input.id, turn);
     proc.wrote(input.id, input.author, input.from.guest === true);
-    this.caps.set(input.id, setTimeout(() => { this.halt(proc, turn); }, this.deps.turnMaxMs ?? TURN_MAX_MS));
+    this.kept.handed(proc, input);
+    this.caps.set(input.id, setTimeout(() => { proc.halt(turn); }, this.deps.turnMaxMs ?? TURN_MAX_MS));
     return turn;
   }
 
@@ -213,7 +219,7 @@ export class ChatTurns {
       const proc = this.procs.get(chat);
       if (proc !== undefined) {
         if (proc.open && (proc.busy || this.runningCount() < RUNNING_MAX)) for (const input of this.queues.take(chat)) this.hand(proc, input);
-      } else if (this.runningCount() < RUNNING_MAX && this.procs.size < LIVE_MAX) this.drain(chat);
+      } else if (this.runningCount() < RUNNING_MAX && this.kept.room(this.procs.values(), LIVE_MAX)) this.drain(chat);
     }
   }
 
@@ -244,17 +250,6 @@ export class ChatTurns {
     this.deliverLogged(stopped);
   }
 
-  private halt(proc: ChatProcess, turn: Turn): void {
-    if (turn.done || proc.exited) return;
-    proc.stopping = turn.id;
-    proc.send({ t: 'stop' });
-    proc.later(this.grace, () => {
-      if (turn.done) return;
-      log.warn({ chat: proc.chat, turn: turn.id }, 'chat: a stopped reply did not end, so its agent session is ended');
-      proc.terminate();
-    });
-  }
-
   private again(turn: Turn): void {
     log.info({ chat: turn.chat, turn: turn.id, delivery: turn.delivery }, 'chat: this message was already answered here, so it is not run again');
     if (turn.delivery !== 'failed') return;
@@ -263,16 +258,11 @@ export class ChatTurns {
   }
 
   private line(proc: ChatProcess, text: string): void {
-    let value: unknown;
-    try {
-      value = JSON.parse(text);
-    } catch {
-      log.debug({ chat: proc.chat, length: text.length }, 'chat: a line from the agent was not JSON');
-      return;
-    }
+    const value = parsedLine(proc.chat, text);
     if (!isRecord(value)) return;
     if (value.t === 'pid') proc.pids = pidsOf(value) ?? proc.pids;
     else if (value.t === 'session' && typeof value.id === 'string') this.deps.sessions.keep(proc.chat, value.id);
+    else if (value.t === 'took') this.kept.took(proc, value.r);
     else if (value.t === 'call' || value.t === 'ask') noteAsked(proc, value, this.deps.asked);
     else if (isFieldLine(value)) fieldLine(proc, value, this.deps);
     else proc.queued(() => this.apply(proc, value));
@@ -330,7 +320,7 @@ export class ChatTurns {
   }
 
   private idle(proc: ChatProcess): void {
-    if (proc.turns.size > 0 || !proc.open) return;
+    if (proc.turns.size > 0 || !proc.open || this.kept.keep(proc)) return;
     log.info({ chat: proc.chat }, 'chat: nothing runs in this chat any more, so its agent session ends');
     proc.end();
   }
@@ -351,6 +341,7 @@ export class ChatTurns {
 
   private gone(proc: ChatProcess, failure = ENDED_EARLY): void {
     for (const turn of [...proc.turns.values()]) this.left(proc, turn, failure);
+    this.kept.gone(proc);
     if (this.procs.get(proc.chat) === proc) this.procs.delete(proc.chat);
     this.live.alive(proc.chat, false);
     log.info({ chat: proc.chat, live: this.procs.size }, 'chat: an agent session ended');

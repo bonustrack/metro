@@ -1,4 +1,15 @@
+import { log } from '@metro-labs/core/log';
+
 const NEWLINE = 0x0a;
+
+export function parsedLine(chat: string, text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    log.debug({ chat, length: text.length }, 'chat: a line from the agent was not JSON');
+    return null;
+  }
+}
 
 export class CappedLines {
   private pieces: Buffer[] = [];

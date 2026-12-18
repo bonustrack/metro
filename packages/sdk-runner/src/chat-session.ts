@@ -112,11 +112,12 @@ export class ChatSession {
     }
   }
 
-  turn(request: TurnRequest): void {
-    if (this.closed) return;
+  turn(request: TurnRequest): boolean {
+    if (this.closed) return false;
     this.pending.push(request);
     this.next();
     this.timers.settle();
+    return true;
   }
 
   answer(id: string, allow: boolean, answers: ChatAnswers | null = null): void {
