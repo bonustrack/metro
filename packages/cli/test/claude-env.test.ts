@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AGENT_VIEW_OFF, agentKey, cacheTtlEnv, claudeSignedIn, compactWindowEnv, credentialEnv, descriptionLengthEnv, gatewayEnv, keepInSession, pinnedBy, rmPromptEnv, servingDaemon, toolSearchEnv } from '../src/claude-env.ts';
+import { AGENT_VIEW_OFF, agentKey, cacheTtlEnv, claudeSignedIn, compactWindowEnv, credentialEnv, descriptionLengthEnv, gatewayEnv, keepInSession, pinnedBy, rmPromptEnv, servingDaemon, shortPromptEnv, toolSearchEnv } from '../src/claude-env.ts';
 
 describe('inference goes through the daemon gateway', () => {
   const base = { PATH: '/usr/bin', HOME: '/home/less' };
@@ -116,6 +116,14 @@ describe("Claude Code's cut of MCP tool descriptions", () => {
     expect(descriptionLengthEnv({ HOME: '/h' })).toEqual({ HOME: '/h', CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH: '10000' });
     const chosen = { HOME: '/h', CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH: '4000' };
     expect(descriptionLengthEnv(chosen)).toBe(chosen);
+  });
+});
+
+describe("Claude Code's shorter system prompt", () => {
+  test('is asked for on every model, since a route id it cannot read, such as openrouter:anthropic/claude-sonnet-5.5, otherwise got the full one, unless the user chose a value', () => {
+    expect(shortPromptEnv({ HOME: '/h' })).toEqual({ HOME: '/h', CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT: '1' });
+    const chosen = { HOME: '/h', CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT: '0' };
+    expect(shortPromptEnv(chosen)).toBe(chosen);
   });
 });
 

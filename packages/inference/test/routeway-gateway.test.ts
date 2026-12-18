@@ -5,6 +5,7 @@ import { handleGatewayRequest, resetGatewayState, type GatewayDeps } from '@metr
 import { BINDING_BETA } from '@metro-labs/inference/effort';
 import { resolveRoute, runnerModel, type ModelSetup } from '@metro-labs/inference/model-config';
 import { connectionId, makeConnection, setupOf } from './model-fixture.ts';
+import { firstTurn, TOOL_SEARCH_BETAS } from './tool-search-fixture.ts';
 
 const KEY = 'routeway-test-key';
 const ROUTEWAY = connectionId('routeway');
@@ -183,6 +184,16 @@ describe('a Routeway connection', () => {
     const raw = '{"model":"claude-sonnet-5.5","max_tokens":8,"tools":[{"name":"a","description":"b","input_schema":{"type":"object","properties":{"x":{"type":"string"}}}}],"messages":[{"role":"user","content":"hi"}]}';
     await send('/v1/messages', raw);
     expect(routeway.seen[0]?.body).toBe(raw);
+  });
+
+  test('before any search it sees ToolSearch and the always-loaded tools only, and the system as Claude Code wrote it', async () => {
+    await send('/v1/messages', JSON.stringify(firstTurn('routeway:glm-5.3')), { 'anthropic-beta': TOOL_SEARCH_BETAS });
+    const body = routeway.seen[0]?.body ?? '{}';
+    const sent = JSON.parse(body) as { tools: { name: string }[]; system: unknown };
+    expect(sent.tools.map((tool) => tool.name)).toEqual(['ToolSearch', 'mcp__probe__pinned']);
+    expect(sent.system).toEqual([{ type: 'text', text: 'attribution' }]);
+    expect(body).not.toContain('defer_loading');
+    expect(body).not.toContain('DeferredToolPlaceholder');
   });
 
   test('counts tokens at Routeway too, with the same credential', async () => {
