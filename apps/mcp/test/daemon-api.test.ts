@@ -31,7 +31,7 @@ beforeEach(async () => {
   other = await enrollAgent(held.db, 'agent000002');
   await addConnector(held.db, 'conn0000001', 'Notion', headerSecret());
   await assign(held.db, 'conn0000001', agent.row.agent);
-  app = await startApp(held.db, never, { now: () => clock, approvalHoldMs: 300, approvalPollMs: 50 });
+  app = await startApp(held.db, never, { now: () => clock, approvalHoldMs: 300, tickMs: 50 });
 });
 afterEach(async () => { await app.close(); });
 afterAll(async () => { await held.close(); });
@@ -111,7 +111,7 @@ describe('POST /v1/approvals', () => {
     const waiting = post(agent, MCP_PATHS.approvals, {});
     await Bun.sleep(30);
     const id = await pending(agent);
-    app.deps.waiters.notify(agent.row.agent);
+    app.deps.approvalWatch.notify(agent.row.agent);
     expect(mcpApprovalsOf(await (await waiting).json()).map((row) => row.id)).toEqual([id]);
   });
 

@@ -53,7 +53,7 @@ beforeEach(async () => {
   await give(held.db, CLIENTS, BOX);
   await grant(held.db, { store: HANDBOOK }, toEveryone, JSON.stringify({ write: 'ask' }));
   await grant(held.db, { store: CLIENTS }, toSales, '{}');
-  app = await startApp(held.db, noFetch, { now: () => AT, approvalHoldMs: 200, approvalPollMs: 20 });
+  app = await startApp(held.db, noFetch, { now: () => AT, approvalHoldMs: 200, tickMs: 20 });
 });
 
 afterEach(async () => {

@@ -114,7 +114,7 @@ async function pendingFor(deps: McpDeps, identity: AgentKeyRow, signal: AbortSig
     const rows = await deps.approvals.deliver(identity, deps.now());
     if (rows.length > 0) return wireOf(deps, identity, rows);
     if (hold.aborted) break;
-    await deps.waiters.wait(identity.agent, deps.approvalPollMs, hold);
+    await deps.approvalWatch.wait(identity, hold);
   }
   return [];
 }

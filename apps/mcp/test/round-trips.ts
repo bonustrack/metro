@@ -30,8 +30,14 @@ export class RoundTrips {
   private answeredAt: number | null = null;
   readonly db: Database;
 
-  constructor(client: PGlite) {
+  constructor(client: PGlite, private readonly tripMs = ROUND_TRIP_MS) {
     this.db = drizzle(this.traced(client), { schema });
+  }
+
+  async counted(ms: number): Promise<number> {
+    const from = performance.now();
+    await sleep(ms);
+    return this.spans.filter((span) => span.start >= from && span.start < from + ms).length;
   }
 
   answered(): void {
@@ -57,7 +63,7 @@ export class RoundTrips {
     const span = { start: performance.now(), end: Number.POSITIVE_INFINITY };
     this.spans.push(span);
     try {
-      await sleep(ROUND_TRIP_MS);
+      await sleep(this.tripMs);
       return await work();
     } finally {
       span.end = performance.now();

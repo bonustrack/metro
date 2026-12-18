@@ -55,7 +55,7 @@ beforeEach(async () => {
   other = await enrollAgent(held.db, 'agent000002');
   await addConnector(held.db, CONNECTOR, 'Work mail', headerSecret());
   await assign(held.db, CONNECTOR, agent.row.agent);
-  app = await startApp(held.db, rewrite(vendor.base), { now: () => clock, inboxHoldMs: HOLD_MS, inboxCheckMs: 50 });
+  app = await startApp(held.db, rewrite(vendor.base), { now: () => clock, inboxHoldMs: HOLD_MS, tickMs: 50 });
   vendor.state.metro = app.base;
   await held.db.update(connectorAgents).set({ events: JSON.stringify([MAIL]) }).where(and(eq(connectorAgents.connector, CONNECTOR), eq(connectorAgents.agent, agent.row.agent)));
   await reconcileSubscriptions(app.deps);
@@ -155,13 +155,17 @@ describe('POST /v1/inbox', () => {
 });
 
 describe('waiting costs almost nothing', () => {
-  function counted(): { due: number; claim: number; subscribed: number } {
-    const counts = { due: 0, claim: 0, subscribed: 0 };
+  function counted(): { due: number; dueAgents: number; claim: number; subscribed: number } {
+    const counts = { due: 0, dueAgents: 0, claim: 0, subscribed: 0 };
     const store = app.deps.events;
-    const { due, claim, subscribed } = store;
+    const { due, dueAgents, claim, subscribed } = store;
     store.due = (identity, now) => {
       counts.due += 1;
       return due(identity, now);
+    };
+    store.dueAgents = (agents, now) => {
+      counts.dueAgents += 1;
+      return dueAgents(agents, now);
     };
     store.claim = (identity, now) => {
       counts.claim += 1;
@@ -179,20 +183,21 @@ describe('waiting costs almost nothing', () => {
     const started = Date.now();
     expect(await poll(other)).toEqual([]);
     expect(Date.now() - started).toBeGreaterThanOrEqual(HOLD_MS - 20);
-    expect(counts).toEqual({ due: 1, claim: 0, subscribed: 1 });
+    expect(counts).toEqual({ due: 1, dueAgents: 0, claim: 0, subscribed: 1 });
   });
 
-  test('an agent with a subscription is read every few seconds, and nothing is written while nothing waits', async () => {
+  test('an agent with a subscription is read with every waiting agent once a tick, and nothing is written while nothing waits', async () => {
     const counts = counted();
     expect(await poll()).toEqual([]);
     expect(counts.claim).toBe(0);
     expect(counts.subscribed).toBe(1);
-    expect(counts.due).toBeGreaterThanOrEqual(3);
-    expect(counts.due).toBeLessThanOrEqual(8);
+    expect(counts.due).toBe(1);
+    expect(counts.dueAgents).toBeGreaterThanOrEqual(3);
+    expect(counts.dueAgents).toBeLessThanOrEqual(8);
   });
 
   test('a held request answers as soon as the webhook rings on the same machine', async () => {
-    const slow = await startApp(held.db, rewrite(vendor.base), { now: () => clock, inboxHoldMs: 5000, inboxCheckMs: 5000 });
+    const slow = await startApp(held.db, rewrite(vendor.base), { now: () => clock, inboxHoldMs: 5000, tickMs: 5000 });
     vendor.state.metro = slow.base;
     try {
       const started = Date.now();
@@ -207,7 +212,7 @@ describe('waiting costs almost nothing', () => {
   });
 
   test('an event taken by the other machine is found at the next read', async () => {
-    const second = await startApp(held.db, rewrite(vendor.base), { now: () => clock, inboxHoldMs: 3000, inboxCheckMs: 100 });
+    const second = await startApp(held.db, rewrite(vendor.base), { now: () => clock, inboxHoldMs: 3000, tickMs: 100 });
     try {
       const started = Date.now();
       const waiting = poll(agent, [], second);

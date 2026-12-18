@@ -20,7 +20,7 @@ interface Answer {
   headers?: Record<string, string>;
 }
 
-type WebhookDeps = Pick<McpDeps, 'key' | 'events' | 'subscriptions' | 'receivers' | 'calls' | 'waiters' | 'now'>;
+type WebhookDeps = Pick<McpDeps, 'key' | 'events' | 'subscriptions' | 'receivers' | 'calls' | 'inboxWatch' | 'now'>;
 
 const READING_EACH = 4;
 const READING_ALL = 128;

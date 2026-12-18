@@ -15,7 +15,7 @@ import type { McpDeps } from './deps.js';
 
 type EventOutcome = 'delivered' | 'skipped' | 'dropped_sender' | 'dropped_unverified' | 'dropped_paused' | 'dropped_unassigned' | 'expired';
 
-type EventDeps = Pick<McpDeps, 'key' | 'events' | 'calls' | 'waiters' | 'now'>;
+type EventDeps = Pick<McpDeps, 'key' | 'events' | 'calls' | 'inboxWatch' | 'now'>;
 
 interface Owned {
   owner: string;
@@ -27,8 +27,6 @@ interface Owned {
 type Kept = Pick<McpConnectorEvent, 'timestamp' | 'data' | 'sender' | 'senderVerified'>;
 
 type OccurredEvent = Extract<WebhookBody, { kind: 'event' }>;
-
-export const inboxWaiter = (agent: string): string => `inbox ${agent}`;
 
 function senderPointersIn(text: string | null): SenderPointers | null {
   const parsed: unknown = text === null ? null : JSON.parse(text);
@@ -64,7 +62,7 @@ export async function receiveEvent(deps: EventDeps, receiver: Receiver, event: O
   const body = verdict === 'allow' ? sealSecret(deps.key, sub.owner, id, keptOf(event, sender), 'event') : null;
   if (!(await deps.events.keep({ id, owner: sub.owner, connector: sub.connector, agent: sub.agent, subscription: sub.id, event: sub.event, eventId: event.eventId, body, receivedAt: deps.now() }))) return 'duplicate';
   if (verdict === 'allow') {
-    deps.waiters.notify(inboxWaiter(sub.agent));
+    deps.inboxWatch.notify(sub.agent);
     log.info({ agent: sub.agent, connector: sub.connector, event: id }, 'mcp: a connector event waits for the agent');
     return 'kept';
   }

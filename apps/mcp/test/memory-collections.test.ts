@@ -43,7 +43,7 @@ beforeEach(async () => {
   ({ key, tokenId } = await addRemoteAgent(held.db, REMOTE));
   await addStore(held.db, HANDBOOK, 'handbook', 'Team handbook', 'How we work.');
   await addStore(held.db, CLIENTS, 'clients', 'Clients');
-  app = await startApp(held.db, noFetch, { now: () => AT, approvalHoldMs: 200, approvalPollMs: 20 });
+  app = await startApp(held.db, noFetch, { now: () => AT, approvalHoldMs: 200, tickMs: 20 });
 });
 
 afterEach(async () => {

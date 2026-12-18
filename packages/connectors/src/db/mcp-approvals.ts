@@ -18,7 +18,7 @@ export interface DeliveredApproval extends ApprovalRow {
   keyLabel: string | null;
 }
 
-interface ApprovalAgent {
+export interface ApprovalAgent {
   agent: string;
   owner: string;
 }
@@ -49,6 +49,7 @@ export interface ApprovalStore {
   request: (identity: ApprovalCaller, request: ApprovalRequest, now: number) => Promise<RequestedApproval>;
   redeem: (identity: ApprovalCaller, id: string, request: ApprovalRequest, now: number) => Promise<Redeemed>;
   deliver: (identity: ApprovalAgent, now: number) => Promise<DeliveredApproval[]>;
+  deliverable: (agents: readonly ApprovalAgent[], now: number) => Promise<ApprovalAgent[]>;
   answer: (identity: ApprovalAgent, id: string, decision: McpDecision, now: number) => Promise<boolean>;
   pending: (identity: ApprovalAgent, now: number) => Promise<ApprovalRow[]>;
 }
@@ -114,12 +115,23 @@ async function redeem(db: Database, identity: ApprovalCaller, id: string, call: 
   return denied.length > 0 ? 'denied' : 'invalid';
 }
 
+const undelivered = (now: number): SQL | undefined => and(eq(mcpApprovals.state, 'pending'), or(isNull(mcpApprovals.deliveredAt), lt(mcpApprovals.deliveredAt, now - REDELIVER_MS)));
+
 async function deliver(db: Database, identity: ApprovalAgent, now: number): Promise<DeliveredApproval[]> {
   await expire(db, identity, now);
-  const due = and(mine(identity), eq(mcpApprovals.state, 'pending'), or(isNull(mcpApprovals.deliveredAt), lt(mcpApprovals.deliveredAt, now - REDELIVER_MS)));
+  const due = and(mine(identity), undelivered(now));
   const rows = await db.update(mcpApprovals).set({ deliveredAt: now }).where(due).returning();
   const labels = await agentTokenLabels(db, identity, rows.flatMap((row) => (row.token === null ? [] : [row.token])));
   return rows.map((row) => ({ ...row, keyLabel: row.token === null ? null : (labels.get(row.token) ?? null) })).sort((a, b) => a.requestedAt - b.requestedAt);
+}
+
+async function deliverable(db: Database, agents: readonly ApprovalAgent[], now: number): Promise<ApprovalAgent[]> {
+  if (agents.length === 0) return [];
+  const rows = await db
+    .selectDistinct({ agent: mcpApprovals.agent, owner: mcpApprovals.owner })
+    .from(mcpApprovals)
+    .where(and(inArray(mcpApprovals.agent, agents.map((one) => one.agent)), undelivered(now), gte(mcpApprovals.requestedAt, now - APPROVAL_TTL_MS)));
+  return rows.flatMap((row) => (row.agent === null ? [] : [{ agent: row.agent, owner: row.owner }]));
 }
 
 async function pending(db: Database, identity: ApprovalAgent, now: number): Promise<ApprovalRow[]> {
@@ -175,6 +187,7 @@ export function approvalStore(db: () => Database): ApprovalStore {
     request: (identity, call, now) => request(db(), identity, call, now),
     redeem: (identity, id, call, now) => redeem(db(), identity, id, call, now),
     deliver: (identity, now) => deliver(db(), identity, now),
+    deliverable: (agents, now) => deliverable(db(), agents, now),
     answer: (identity, id, decision, now) => answer(db(), identity, id, decision, now),
     pending: (identity, now) => pending(db(), identity, now),
   };
