@@ -117,6 +117,17 @@ describe('the approval state machine', () => {
     await expect(ask(agent.row, call({ i: 'one more' }), T0)).rejects.toThrow('already waiting');
   });
 
+  test('a request older than 24 hours is never reused or counted against the limit, and is marked expired', async () => {
+    const old = await ask(agent.row, call({ page: 1 }), T0);
+    for (let i = 1; i < APPROVAL_PENDING_MAX; i += 1) await ask(agent.row, call({ i }), T0 + APPROVAL_TTL_MS);
+    const later = T0 + APPROVAL_TTL_MS + 1;
+    const fresh = await ask(agent.row, call({ page: 1 }), later);
+    expect(fresh).not.toBe(old);
+    expect(await stateOf(old)).toBe('expired');
+    expect(await ask(agent.row, call({ page: 1 }), later)).toBe(fresh);
+    await expect(ask(agent.row, call({ page: 2 }), later)).rejects.toThrow('already waiting');
+  });
+
   test('approvals go with their agent', async () => {
     await ask(agent.row, call({ page: 1 }), T0);
     await held.db.delete(agents).where(eq(agents.id, agent.row.agent));

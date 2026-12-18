@@ -17,6 +17,7 @@ import { memorySection } from './memory-section.js';
 import { runSessionsTool } from './sessions.js';
 import { runSkillSave } from './skill-save.js';
 import { agentSkillTools, runSkillTool, SKILL_TOOLS } from './skills.js';
+import type { Held, Wanted } from './token.js';
 import { errorResult, type ToolResult } from './tool-result.js';
 import { mcpServerTools, memoryTool, skillSaveTool, type McpServerTool } from '@metro-labs/http/mcp-server-tools';
 import { approvalPlace, instructionsFor, mayUseConnectors, mayUseMemory, TOOL_CALL, TOOL_SEARCH } from './tools.js';
@@ -34,6 +35,7 @@ export interface BoxSignals {
 interface RpcContext {
   deps: McpDeps;
   identity: McpIdentity;
+  held: Held;
   box: BoxSignals;
 }
 
@@ -63,19 +65,19 @@ async function runTool(ctx: RpcContext, name: string, params: Record<string, unk
   if (name === TOOL_SEARCH) {
     let request;
     try { request = mcpFindRequestOf(args); } catch (err) { return errorResult(errMsg(err)); }
-    return findTools(ctx.deps, ctx.identity, request, await turnOf(ctx, params));
+    return findTools(ctx.deps, ctx.identity, request, await turnOf(ctx, params), ctx.held.connectors);
   }
   if (name === LIST_CONNECTORS) {
     let request;
     try { request = listRequestOf(args); } catch (err) { return errorResult(errMsg(err)); }
-    return listConnectors(ctx.deps, ctx.identity, request, await turnOf(ctx, params));
+    return listConnectors(ctx.deps, ctx.identity, request, await turnOf(ctx, params), ctx.held.connectors);
   }
   let calls;
   try { calls = mcpCallsOf(args); } catch (err) { return errorResult(errMsg(err)); }
-  return callTools(ctx.deps, ctx.identity, calls, await turnOf(ctx, params));
+  return callTools(ctx.deps, ctx.identity, calls, await turnOf(ctx, params), ctx.held.connectors);
 }
 
-const CONNECTOR_TOOLS = new Set([TOOL_SEARCH, TOOL_CALL, LIST_CONNECTORS]);
+const CONNECTOR_TOOLS: ReadonlySet<string> = new Set([TOOL_SEARCH, TOOL_CALL, LIST_CONNECTORS]);
 const MEMORY_SKILL = 'memory';
 
 function unknownTool(ctx: RpcContext, name: string): RpcError {
@@ -94,7 +96,7 @@ function builtinSkills(ctx: RpcContext): readonly BuiltinSkill[] {
 }
 
 async function skillCall(ctx: RpcContext, name: string, params: Record<string, unknown>): Promise<ToolResult> {
-  const answer = await runSkillTool(ctx.deps, ctx.identity, name, params, builtinSkills(ctx), (await turnOf(ctx, params)).access);
+  const answer = await runSkillTool(ctx.deps, ctx.identity, name, params, builtinSkills(ctx), (await turnOf(ctx, params)).access, ctx.held.skills);
   if (answer === null) throw unknownTool(ctx, name);
   return answer;
 }
@@ -131,7 +133,7 @@ async function toolCall(ctx: RpcContext, params: Record<string, unknown>): Promi
 }
 
 async function connectorTools(ctx: RpcContext): Promise<McpServerTool[]> {
-  const [connectors, skills] = await Promise.all([agentConnectors(ctx.deps, ctx.identity), agentSkillTools(ctx.deps, ctx.identity, builtinSkills(ctx))]);
+  const [connectors, skills] = await Promise.all([agentConnectors(ctx.deps, ctx.identity, null, ctx.held.connectors), agentSkillTools(ctx.deps, ctx.identity, builtinSkills(ctx), ctx.held.skills)]);
   const own = isMemberIdentity(ctx.identity) ? [] : [skillSaveTool()];
   return [...mcpServerTools(labelsOf(connectors), approvalPlace(ctx.identity)), listConnectorsTool(isMemberIdentity(ctx.identity)), ...skills, ...own];
 }
@@ -166,6 +168,18 @@ async function result(ctx: RpcContext, method: string, params: Record<string, un
   if (method === 'tools/list') return { tools: await toolList(ctx) };
   if (method === 'tools/call') return toolCall(ctx, params);
   throw new RpcError(-32601, `Method not found: ${method.slice(0, 64)}`);
+}
+
+const toolNameOf = (message: unknown): string | null => {
+  if (!isRecord(message) || message.method !== 'tools/call' || !isRecord(message.params)) return null;
+  return typeof message.params.name === 'string' ? message.params.name : null;
+};
+
+export function wantedBy(body: unknown): Wanted {
+  const messages: unknown[] = Array.isArray(body) ? body : [body];
+  const lists = messages.some((message) => isRecord(message) && message.method === 'tools/list');
+  const names = messages.map((message) => toolNameOf(message) ?? '');
+  return { connectors: lists || names.some((name) => CONNECTOR_TOOLS.has(name)), skills: lists || names.some((name) => SKILL_TOOLS.has(name)) };
 }
 
 const idOf = (message: Record<string, unknown>): RequestId | undefined => {

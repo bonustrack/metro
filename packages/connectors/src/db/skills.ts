@@ -1,6 +1,7 @@
 import { and, asc, eq, exists } from 'drizzle-orm';
 import { ApiError } from '@metro-labs/http/api-error';
 import { openBytes } from '../secrets.js';
+import { BEARER_ROW, bearerOf, bearerSources, JOINED, type Bearer } from './bearers.js';
 import type { Database } from './database.js';
 import { grantReaches, memberHeld } from './member-access.js';
 import type { MemberIdentity } from './member-tokens.js';
@@ -30,6 +31,25 @@ export async function agentSkills(db: Database, owner: string, agent: string): P
     .innerJoin(agents, and(eq(agents.id, skillAgents.agent), eq(agents.owner, owner)))
     .where(eq(skillAgents.agent, agent))
     .orderBy(asc(skills.name));
+}
+
+export interface BearerSkills {
+  bearer: Bearer | null;
+  skills: AgentSkill[];
+}
+
+export async function bearerWithSkills(db: Database, tokenHash: string): Promise<BearerSkills> {
+  const on = bearerSources(db, tokenHash);
+  const rows = await db
+    .select({ ...on.fields, skill: { id: skills.id, name: skills.name, description: skills.description, revision: skills.revision } })
+    .from(BEARER_ROW)
+    .leftJoin(on.box, JOINED)
+    .leftJoin(on.key, JOINED)
+    .leftJoin(on.member, JOINED)
+    .leftJoin(skillAgents, eq(skillAgents.agent, on.agent))
+    .leftJoin(skills, and(eq(skills.id, skillAgents.skill), eq(skills.owner, on.owner)))
+    .orderBy(asc(skills.name));
+  return { bearer: rows[0] === undefined ? null : bearerOf(rows[0]), skills: rows.flatMap((row) => (row.skill === null ? [] : [row.skill])) };
 }
 
 export async function memberSkills(db: Database, identity: MemberIdentity): Promise<AgentSkill[]> {

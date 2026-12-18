@@ -225,6 +225,28 @@ describe('OAuth connectors', () => {
     expect(vendor.tokenForms).toHaveLength(1);
   });
 
+  test('a sign-in renewed while the call waited for its tool list is used at once, with no request refused again', async () => {
+    await addConnector(held.db, 'conn0000009', 'Linear', oauthSecret(Date.now() + 3600_000), { auth: 'oauth', policy: JSON.stringify({ write: 'ask' }) });
+    await assign(held.db, 'conn0000009', agent.row.agent);
+    vendor.state.refreshTo = 'ACCESS_NEW';
+    vendor.state.accepted = 'Bearer ACCESS_NEW';
+    const statuses: number[] = [];
+    const forward = rewrite(vendor.base);
+    const own = await startApp(held.db, async (input, init) => {
+      const res = await forward(input, init);
+      statuses.push(res.status);
+      return res;
+    });
+    try {
+      expect(texts(await callTool(own, agent.token, 'tool_call', { calls: [{ tool: 'linear.search', arguments: { query: 'x' } }] }))[1]).toBe('search ran with {"query":"x"}');
+    } finally {
+      await own.close();
+    }
+    expect(vendor.tokenForms).toHaveLength(1);
+    expect(vendor.calls.map((call) => call.authorization)).toEqual(['Bearer ACCESS_NEW']);
+    expect(statuses.filter((status) => status === 401)).toHaveLength(1);
+  });
+
   test('a credential the vendor still refuses after the refresh asks for a new sign-in', async () => {
     await addConnector(held.db, 'conn0000002', 'Linear', oauthSecret(Date.now() + 3600_000, undefined), { auth: 'oauth' });
     await assign(held.db, 'conn0000002', agent.row.agent);

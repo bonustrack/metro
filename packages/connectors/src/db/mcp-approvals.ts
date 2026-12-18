@@ -87,11 +87,18 @@ async function insertPending(db: Database, identity: ApprovalCaller, request: Ap
   throw new ApiError('Metro could not record the approval request. Try again.', 503);
 }
 
+async function waitingFor(db: Database, identity: ApprovalCaller, call: ApprovalRequest, now: number): Promise<{ held: string | null; waiting: number }> {
+  const same = and(eq(mcpApprovals.connector, call.connector), eq(mcpApprovals.tool, call.tool), eq(mcpApprovals.argsDigest, call.digest), sameCaller(call));
+  const rows = await db
+    .select({ held: sql<string | null>`max(${mcpApprovals.id}) filter (where ${same})`, waiting: sql<number>`count(*)`.mapWith(Number) })
+    .from(mcpApprovals)
+    .where(and(mine(identity), eq(mcpApprovals.state, 'pending'), gte(mcpApprovals.requestedAt, now - APPROVAL_TTL_MS)));
+  return { held: rows[0]?.held ?? null, waiting: rows[0]?.waiting ?? 0 };
+}
+
 async function request(db: Database, identity: ApprovalCaller, call: ApprovalRequest, now: number): Promise<RequestedApproval> {
-  await expire(db, identity, now);
-  const held = await pendingId(db, identity, call);
+  const [, { held, waiting }] = await Promise.all([expire(db, identity, now), waitingFor(db, identity, call, now)]);
   if (held !== null) return { id: held, created: false };
-  const waiting = await db.$count(mcpApprovals, and(mine(identity), eq(mcpApprovals.state, 'pending')));
   if (waiting >= APPROVAL_PENDING_MAX) throw new ApiError(TOO_MANY_PENDING, 429);
   return insertPending(db, identity, call, now);
 }

@@ -363,8 +363,11 @@ askers are, and the agent's own session holds the agent's whole access (see Secu
   `@metro-labs/core/chat`, `chatUsersOfHeader`); there a missing or empty header leaves the
   model choice as it is.
 - **One access read per call** (`askerAccess` in `@metro-labs/connectors/db/asker-access`):
-  the askers' memberships in the identity's organization, then one `item_grants` read per
-  asker who is not an admin (`grantReaches`, now also taking a column). An asker who is not
+  the askers' memberships in the identity's organization with the `item_grants` of each asker
+  who is not an admin, in one query (`memberGrants`, `grantReaches` taking the membership
+  column; 2026-12-18, it was one read per asker after the memberships), then, only when an
+  asker is not a member, the guests who write and the Everyone grants, read side by side
+  (`outsideGrants`). An asker who is not
   a member allows nothing, **unless they are a guest who writes in a chat of that organization**
   (a `chat_members` row with `guest` and `access = 'write'`, `writingGuests`, 2026-12-17,
   `docs/CHATS.md`), who counts with the grants of the built-in Everyone role only; a failed read

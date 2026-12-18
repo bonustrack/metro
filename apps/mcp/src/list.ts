@@ -1,6 +1,7 @@
 import type { ConnectorIcon } from '@metro-labs/core/brands';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { McpServerTool } from '@metro-labs/http/mcp-server-tools';
+import type { AssignedConnector } from '@metro-labs/connectors/db/connector-delivery';
 import { agentConnectors, connectorsSentence, missingWords, visibleConnectors, type AgentConnector } from './catalog.js';
 import { whoOf, type ChatTurn } from './chat-turn.js';
 import type { McpDeps } from './deps.js';
@@ -70,9 +71,9 @@ function entryOf(connector: AgentConnector, listing: ConnectorListing, icons: Co
   };
 }
 
-export async function listConnectors(deps: McpDeps, identity: McpIdentity, request: ListRequest, turn: ChatTurn): Promise<ToolResult> {
+export async function listConnectors(deps: McpDeps, identity: McpIdentity, request: ListRequest, turn: ChatTurn, held?: readonly AssignedConnector[]): Promise<ToolResult> {
   const who = whoOf(identity, turn);
-  const connectors = visibleConnectors(await agentConnectors(deps, identity, turn.access)).filter((connector) => request.connector === undefined || connector.key === request.connector);
+  const connectors = visibleConnectors(await agentConnectors(deps, identity, turn.access, held)).filter((connector) => request.connector === undefined || connector.key === request.connector);
   if (request.connector !== undefined && connectors.length === 0) return { content: [textBlock(`No connector "${request.connector}" is ${missingWords(who)}.`)], isError: true };
   await deps.toolLists.preload(connectors.map((connector) => connector.id));
   const answers = await Promise.all(

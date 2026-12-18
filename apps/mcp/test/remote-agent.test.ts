@@ -121,6 +121,18 @@ describe('an agent without a server, signed in with an access key', () => {
     expect((await rpc(app, second.token, initialize)).status).toBe(401);
   });
 
+  test('the same refusals hold whatever the request reads with the key', async () => {
+    const bodies = [initialize, { jsonrpc: '2.0', id: 2, method: 'tools/list' }, ...['tool_search', 'tool_call', 'skill'].map((name, i) => ({ jsonrpc: '2.0', id: 3 + i, method: 'tools/call', params: { name, arguments: {} } }))];
+    const statuses = (token: string): Promise<number[]> => Promise.all(bodies.map(async (body) => (await rpc(app, token, body)).status));
+    expect(await statuses(key)).toEqual([200, 200, 200, 200, 200]);
+    await revokeAgentToken(held.db, OWNER, REMOTE, tokenId, now);
+    expect(await statuses(key)).toEqual([401, 401, 401, 401, 401]);
+    const second = await createAgentToken(held.db, { owner: OWNER, agent: REMOTE, label: 'again', createdBy: 'user_01TEST', now });
+    expect(await statuses(second.token)).toEqual([200, 200, 200, 200, 200]);
+    await held.db.update(agents).set({ owner: STRANGER }).where(eq(agents.id, REMOTE));
+    expect(await statuses(second.token)).toEqual([401, 401, 401, 401, 401]);
+  });
+
   test('a key reaches only its own agent\'s connectors, and a box token works as before', async () => {
     const box = await enrollAgent(held.db, 'agent000001');
     await addConnector(held.db, 'conn0000002', 'Linear', headerSecret('/linear'));

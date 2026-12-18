@@ -9,7 +9,7 @@ import { agentStores, memberStores, STORE_CONNECTOR_KEY, storeConnector, storePo
 import type { ApprovalRequest } from '@metro-labs/connectors/db/mcp-approvals';
 import type { Actor } from '@metro-labs/connectors/memory-model';
 import { sealApprovalPreview } from '@metro-labs/connectors/memory-seal';
-import { announceAsk, askApproval, askerToken, deniedText, linkFor, policyWords, redeemApproval } from './asks.js';
+import { announceAsk, askApproval, askerToken, deniedText, policyWords, redeemApproval } from './asks.js';
 import type { ChatTurn } from './chat-turn.js';
 import type { McpDeps } from './deps.js';
 import type { McpIdentity } from './identity.js';
@@ -135,9 +135,9 @@ async function approved(call: MemoryCall, store: Collection, command: MemoryComm
     if (redeemed === 'used') return;
     if (redeemed === 'denied') throw new MemoryRefusal(`denied: ${deniedText(identity, given)}`);
   }
-  const { id, created } = await askApproval(deps, identity, request, now);
+  const { id, created, link } = await askApproval(deps, identity, request, now);
   if (created) announce(call, store, command, id);
-  throw new MemoryApproval(needsApprovalText(call, store, command, id, await linkFor(deps, identity, id)), id);
+  throw new MemoryApproval(needsApprovalText(call, store, command, id, link), id);
 }
 
 const gatedOf = (store: Collection, command: MemoryCommand): ConnectorDecision => (SHOWS_LINES.has(command) ? strictest(decisionOf(store, 'view'), decisionOf(store, command)) : decisionOf(store, command));

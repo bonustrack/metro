@@ -21,8 +21,8 @@ function forAskers(row: AssignedConnector, access: AskerAccess | null): Assigned
   return askers === undefined ? [] : [{ ...row, askers }];
 }
 
-export async function agentConnectors(deps: Pick<McpDeps, 'store'>, identity: McpIdentity, access: AskerAccess | null = null): Promise<AgentConnector[]> {
-  const rows = await deps.store.assigned(identity);
+export async function agentConnectors(deps: Pick<McpDeps, 'store'>, identity: McpIdentity, access: AskerAccess | null = null, held?: readonly AssignedConnector[]): Promise<AgentConnector[]> {
+  const rows = held ?? (await deps.store.assigned(identity));
   const keys = connectorKeys(rows.map((row) => ({ id: row.connector.id, name: row.connector.name })));
   return rows
     .flatMap((row) => forAskers(row, access))

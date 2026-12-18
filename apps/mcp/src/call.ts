@@ -2,7 +2,8 @@ import { log } from '@metro-labs/core/log';
 import { validConnectorToolName } from '@metro-labs/http/connector-policy';
 import { approvalsMeta, splitMcpTool, type McpCall } from '@metro-labs/http/mcp-server-protocol';
 import { toolTitleOf, type RemoteTool } from '@metro-labs/http/connector-tools';
-import { announceAsk, askApproval, askerToken, deniedText, linkFor, policyWords, redeemApproval } from './asks.js';
+import type { AssignedConnector } from '@metro-labs/connectors/db/connector-delivery';
+import { announceAsk, askApproval, askerToken, deniedText, policyWords, redeemApproval } from './asks.js';
 import { agentConnectors, connectorsSentence, missingWords, visibleConnectors, type AgentConnector } from './catalog.js';
 import { whoOf, type ChatTurn } from './chat-turn.js';
 import { withCredential } from './credential.js';
@@ -77,18 +78,24 @@ async function targetOf(ctx: CallContext, call: McpCall): Promise<Target> {
   return { connector, tool: split.tool, name: call.tool };
 }
 
-async function toolsFor(ctx: CallContext, target: Target): Promise<RemoteTool[] | null> {
-  const { connector, tool } = target;
-  let listing = await connectorListing(ctx.deps, ctx.identity, connector, connector.access.needsGroup(tool) ? { fresh: true } : { waitMs: 0 });
-  if (listing.status === 'ok' && !listing.tools.some((known) => known.name === tool)) listing = await connectorListing(ctx.deps, ctx.identity, connector, { fresh: true });
-  return listing.status === 'ok' ? listing.tools : null;
+interface Listed {
+  tools: RemoteTool[] | null;
+  relisted: boolean;
 }
 
-async function groupsFor(ctx: CallContext, target: Target): Promise<Record<string, ToolGroup>> {
-  const tools = await toolsFor(ctx, target);
-  if (tools === null) return {};
+async function toolsFor(ctx: CallContext, target: Target): Promise<Listed> {
+  const { connector, tool } = target;
+  const first = await connectorListing(ctx.deps, ctx.identity, connector, connector.access.needsGroup(tool) ? { fresh: true } : { waitMs: 0 });
+  const again = first.status === 'ok' && !first.tools.some((known) => known.name === tool) ? await connectorListing(ctx.deps, ctx.identity, connector, { fresh: true }) : null;
+  const listing = again ?? first;
+  return { tools: listing.status === 'ok' ? listing.tools : null, relisted: first.relisted === true || again?.relisted === true };
+}
+
+async function groupsFor(ctx: CallContext, target: Target): Promise<{ groups: Record<string, ToolGroup>; relisted: boolean }> {
+  const { tools, relisted } = await toolsFor(ctx, target);
+  if (tools === null) return { groups: {}, relisted };
   if (!tools.some((tool) => tool.name === target.tool)) throw await notFound(ctx, target.name, `${target.connector.key} has no tool named ${target.tool}.`, target.connector);
-  return groupsOf(tools);
+  return { groups: groupsOf(tools), relisted };
 }
 
 function announce(ctx: CallContext, target: Target, id: string): void {
@@ -108,21 +115,24 @@ async function approved(ctx: CallContext, target: Target, call: McpCall): Promis
     if (redeemed === 'used') return;
     if (redeemed === 'denied') throw new CallError('denied', deniedText(identity, call.approval));
   }
-  const { id, created } = await askApproval(deps, identity, request, now);
+  const { id, created, link } = await askApproval(deps, identity, request, now);
   if (created) announce(ctx, target, id);
-  throw new CallError('needs_approval', needsApprovalText(target.name, id, approvalPlace(identity), await linkFor(deps, identity, id)), id);
+  throw new CallError('needs_approval', needsApprovalText(target.name, id, approvalPlace(identity), link), id);
 }
 
-async function gate(ctx: CallContext, target: Target, call: McpCall): Promise<void> {
+async function gate(ctx: CallContext, target: Target, call: McpCall): Promise<boolean> {
   const blocked = (): CallError => new CallError('blocked', `Blocked by ${policyWords(ctx.identity)} for ${target.connector.key} (${target.tool}).`);
   if (target.connector.access.blocked) throw blocked();
-  const decision = target.connector.access.decide(target.tool, await groupsFor(ctx, target));
+  const { groups, relisted } = await groupsFor(ctx, target);
+  const decision = target.connector.access.decide(target.tool, groups);
   if (decision === 'deny') throw blocked();
   if (decision === 'ask') await approved(ctx, target, call);
+  return relisted;
 }
 
-async function run(ctx: CallContext, target: Target, call: McpCall): Promise<Outcome> {
-  const answer = await withCredential(ctx.deps, ctx.identity, target.connector.id, (vendor) => callVendorTool(vendor, target.tool, call.arguments, ctx.deps.callFetch));
+async function run(ctx: CallContext, target: Target, call: McpCall, relisted: boolean): Promise<Outcome> {
+  const known = relisted ? undefined : target.connector.assigned.connector;
+  const answer = await withCredential(ctx.deps, ctx.identity, target.connector.id, (vendor) => callVendorTool(vendor, target.tool, call.arguments, ctx.deps.callFetch), known);
   const blocks = answer.content.length > 0 || answer.structuredContent === undefined ? answer.content : [textBlock(JSON.stringify(answer.structuredContent))];
   return { blocks, failed: answer.isError, outcome: answer.isError ? 'vendor_error' : 'ok' };
 }
@@ -140,8 +150,7 @@ async function runCall(ctx: CallContext, call: McpCall, index: number): Promise<
   let result: Outcome;
   try {
     target = await targetOf(ctx, call);
-    await gate(ctx, target, call);
-    result = await run(ctx, target, call);
+    result = await run(ctx, target, call, await gate(ctx, target, call));
   } catch (err) {
     const failure = failureOf(err, target?.connector.name ?? call.tool);
     result = { blocks: [textBlock(`${failure.code}: ${failure.message}`)], failed: true, outcome: failure.code, ...(failure.approval === undefined ? {} : { approval: failure.approval }) };
@@ -152,8 +161,8 @@ async function runCall(ctx: CallContext, call: McpCall, index: number): Promise<
   return { ...result, blocks: [header, ...result.blocks] };
 }
 
-export async function callTools(deps: McpDeps, identity: McpIdentity, calls: McpCall[], turn: ChatTurn): Promise<ToolResult> {
-  const ctx: CallContext = { deps, identity, connectors: await agentConnectors(deps, identity, turn.access), turn };
+export async function callTools(deps: McpDeps, identity: McpIdentity, calls: McpCall[], turn: ChatTurn, held?: readonly AssignedConnector[]): Promise<ToolResult> {
+  const ctx: CallContext = { deps, identity, connectors: await agentConnectors(deps, identity, turn.access, held), turn };
   const outcomes = await Promise.all(calls.map((call, i) => runCall(ctx, call, i + 1)));
   const content = outcomes.flatMap((outcome) => outcome.blocks);
   const meta = approvalsMeta(outcomes.flatMap((outcome) => (outcome.approval === undefined ? [] : [outcome.approval])));

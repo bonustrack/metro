@@ -2,6 +2,7 @@ import { and, eq, exists, getTableColumns, isNotNull, isNull, sql, type SQL } fr
 import { ApiError } from '@metro-labs/http/api-error';
 import type { AgentKeyRow } from './agent-keys.js';
 import { isTokenIdentity, type AgentTokenIdentity } from './agent-tokens.js';
+import { BEARER_ROW, bearerOf, bearerSources, JOINED, type Bearer } from './bearers.js';
 import type { Database } from './database.js';
 import { editConnectorIn, type ConnectorEdit, type ConnectorRow } from './connectors.js';
 import { grantReaches, memberHeld } from './member-access.js';
@@ -75,6 +76,26 @@ async function refreshIn(tx: Database, identity: ConnectorCaller, id: string, at
     if (assigned === undefined) return { change: {} };
     return edit({ ...assigned, connector });
   });
+}
+
+export interface BearerConnectors {
+  bearer: Bearer | null;
+  assigned: AssignedConnector[];
+}
+
+export async function bearerWithConnectors(db: Database, tokenHash: string): Promise<BearerConnectors> {
+  const on = bearerSources(db, tokenHash);
+  const rows = await db
+    .select({ ...on.fields, connector: getTableColumns(connectors), assignmentPolicy: connectorAgents.policy })
+    .from(BEARER_ROW)
+    .leftJoin(on.box, JOINED)
+    .leftJoin(on.key, JOINED)
+    .leftJoin(on.member, JOINED)
+    .leftJoin(connectorAgents, eq(connectorAgents.agent, on.agent))
+    .leftJoin(connectors, and(eq(connectors.id, connectorAgents.connector), eq(connectors.owner, on.owner)))
+    .orderBy(connectors.id);
+  const assigned = rows.flatMap((row) => (row.connector === null ? [] : [{ connector: row.connector, assignmentPolicy: row.assignmentPolicy }]));
+  return { bearer: rows[0] === undefined ? null : bearerOf(rows[0]), assigned };
 }
 
 export function connectorDeliveryStore(db: () => Database): ConnectorDeliveryStore {

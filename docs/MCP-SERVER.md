@@ -399,6 +399,22 @@ url (https, or http on this machine only); an empty value turns the client off.
   `mcp_approvals`, `mcp_calls` and `skill_uses`; it writes only
   `last_used_at` of `agent_tokens`, which api.metro.box owns, and inserts `push_outbox` rows,
   which api.metro.box sends and deletes.
+- **Reads Postgres in as few round trips as it can, never from a cache** (2026-12-18,
+  `token.ts`, `bearerWithConnectors` and `bearerWithSkills` beside `findBearer` in
+  `@metro-labs/connectors`): a request body of 64 KiB or less is read before the token is
+  looked up, so one query finds the bearer (a box token, an access key, a member key) and,
+  for a box or an access key, the assignments with their connector rows (`tools/list`,
+  `tool_search`, `tool_call`, `list_connectors`) or the skills given to the agent (`skill`,
+  `skill_file`); `tools/list` sends both queries side by side. Each query keeps every check
+  the separate reads had: the key live, the agent still in the key's organization, a box
+  with an address, a connector or skill of that organization. A larger body, a member key and
+  every other method read as before, after the bearer. `tool_call` opens the vendor
+  credential from the connector row that query read, unless a tool list refresh started
+  during the call, which may have renewed an OAuth sign-in: then it reads the row again. An
+  Ask expires old requests while it looks for a waiting one and counts them, side by side,
+  and reads the agent's slugs for the link at the same time. `test/round-trips.test.ts`
+  pins the sequential queries of each path (a `tool_call` or `tool_search` of a box or an
+  access key: 1, was 2 to 4; `tools/list`: 1, was 2).
 - Opens a connector's credential with `METRO_CONNECTORS_KEY`, refreshes OAuth tokens (single
   flight, the same rules and uncertainty records as api.metro.box), and calls the vendor
   through the same safe egress (HTTPS only, no redirects, no private addresses, pinned DNS).

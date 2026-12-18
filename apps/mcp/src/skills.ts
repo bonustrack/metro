@@ -40,14 +40,14 @@ async function listedSkills(deps: SkillDeps, owner: string, skills: readonly Age
 
 const labelOf = (skill: AgentSkill): SkillLabel => ({ name: skill.name, description: skill.description });
 
-async function heldSkills(deps: SkillDeps, identity: McpIdentity, builtins: readonly BuiltinSkill[], access: AskerAccess | null): Promise<HeldSkills | null> {
-  const own = isMemberIdentity(identity) ? await deps.skills.shared(identity) : await deps.skills.assigned(identity.owner, identity.agent);
+async function heldSkills(deps: SkillDeps, identity: McpIdentity, builtins: readonly BuiltinSkill[], access: AskerAccess | null, read?: readonly AgentSkill[]): Promise<HeldSkills | null> {
+  const own = isMemberIdentity(identity) ? await deps.skills.shared(identity) : (read ?? (await deps.skills.assigned(identity.owner, identity.agent)));
   if (own.length === 0 && builtins.length === 0) return null;
   return { own: access === null ? own : own.filter((skill) => access.skills.has(skill.id)), builtins, chat: access !== null };
 }
 
-export async function agentSkillTools(deps: SkillDeps, identity: McpIdentity, builtins: readonly BuiltinSkill[]): Promise<McpServerTool[]> {
-  const held = await heldSkills(deps, identity, builtins, null);
+export async function agentSkillTools(deps: SkillDeps, identity: McpIdentity, builtins: readonly BuiltinSkill[], read?: readonly AgentSkill[]): Promise<McpServerTool[]> {
+  const held = await heldSkills(deps, identity, builtins, null, read);
   if (held === null) return [];
   return skillTools((await listedSkills(deps, identity.owner, held.own)).map(labelOf), held.builtins.map(labelOf), isMemberIdentity(identity));
 }
@@ -118,8 +118,8 @@ async function readSkillFile(deps: SkillDeps, identity: McpIdentity, held: HeldS
   return { content: [{ type: 'resource', resource: { uri: fileUri(skill.name, file.path), mimeType: fileType(file.path), blob: bytes.toString('base64') } }] };
 }
 
-export async function runSkillTool(deps: SkillDeps, identity: McpIdentity, name: string, params: Record<string, unknown>, builtins: readonly BuiltinSkill[], access: AskerAccess | null): Promise<ToolResult | null> {
-  const held = await heldSkills(deps, identity, builtins, access);
+export async function runSkillTool(deps: SkillDeps, identity: McpIdentity, name: string, params: Record<string, unknown>, builtins: readonly BuiltinSkill[], access: AskerAccess | null, read?: readonly AgentSkill[]): Promise<ToolResult | null> {
+  const held = await heldSkills(deps, identity, builtins, access, read);
   if (held === null) return null;
   const args = params.arguments ?? {};
   return name === SKILL_TOOL ? loadSkill(deps, identity, held, args, params) : readSkillFile(deps, identity, held, args);

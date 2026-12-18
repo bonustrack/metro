@@ -1,4 +1,5 @@
 import { splitMcpTool, type McpFindRequest } from '@metro-labs/http/mcp-server-protocol';
+import type { AssignedConnector } from '@metro-labs/connectors/db/connector-delivery';
 import { agentConnectors, connectorsSentence, labelsOf, visibleConnectors, type AgentConnector } from './catalog.js';
 import { whoOf, type ChatTurn, type Who } from './chat-turn.js';
 import type { McpDeps } from './deps.js';
@@ -54,8 +55,8 @@ function structured(connectors: AgentConnector[], listings: Listing[], found: Se
   };
 }
 
-export async function findTools(deps: McpDeps, identity: McpIdentity, request: McpFindRequest, turn: ChatTurn): Promise<ToolResult> {
-  const connectors = visibleConnectors(await agentConnectors(deps, identity, turn.access));
+export async function findTools(deps: McpDeps, identity: McpIdentity, request: McpFindRequest, turn: ChatTurn, held?: readonly AssignedConnector[]): Promise<ToolResult> {
+  const connectors = visibleConnectors(await agentConnectors(deps, identity, turn.access, held));
   await deps.toolLists.preload(connectors.map((connector) => connector.id));
   const listings = await Promise.all(wanted(connectors, request.query).map((connector) => listingOf(deps, identity, connector)));
   const found = searchTools(listings.flatMap(searchable), request.query, request.max_results);

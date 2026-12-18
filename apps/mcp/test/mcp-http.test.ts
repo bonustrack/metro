@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { eq } from 'drizzle-orm';
 import { agents } from '@metro-labs/connectors/db/schema';
 import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
+import { MCP_BODY_MAX } from '../src/mcp-http.ts';
 import { MCP_INSTRUCTIONS } from '../src/tools.ts';
 import { addConnector, assign, enrollAgent, headerSecret, newToken, PGLITE_START_MS, rpc, startApp, STRANGER, testDb, type TestAgent, type TestApp, type TestDb } from './helpers.ts';
 
@@ -149,5 +150,33 @@ describe('MCP over HTTP', () => {
     await assign(held.db, 'conn0000009', agent.row.agent);
     const body = await (await rpc(app, agent.token, { jsonrpc: '2.0', id: 3, method: 'tools/list' })).json() as { result: { tools: { description: string }[] } };
     expect(body.result.tools[0]?.description).toContain('This agent has no connectors it may use yet.');
+  });
+});
+
+describe('reading the body', () => {
+  const post = (token: string, body: string): Promise<Response> => fetch(`${app.base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body });
+  const padded = (size: number): Record<string, unknown> => ({ jsonrpc: '2.0', method: 'notifications/initialized', params: { padding: 'x'.repeat(size) } });
+
+  test('a body over 64 KiB, read after the token, answers exactly as a small one', async () => {
+    await addConnector(held.db, 'conn0000001', 'Notion', headerSecret());
+    await assign(held.db, 'conn0000001', agent.row.agent);
+    const list = { jsonrpc: '2.0', id: 3, method: 'tools/list' };
+    const small = await (await rpc(app, agent.token, [list, padded(10)])).json();
+    expect(JSON.stringify(small)).toContain("This agent's connectors: notion.");
+    expect(await (await rpc(app, agent.token, [list, padded(70_000)])).json()).toEqual(small);
+  });
+
+  test('a bad token is 401 whatever the body, and a good token with a body that is not JSON is a parse error', async () => {
+    for (const body of ['{nope', JSON.stringify(padded(70_000)), `{"padding":"${'x'.repeat(70_000)}`]) expect((await post(newToken(), body)).status).toBe(401);
+    for (const body of ['{nope', `{"padding":"${'x'.repeat(70_000)}`]) {
+      const res = await post(agent.token, body);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: { code: number } }).error.code).toBe(-32700);
+    }
+  });
+
+  test('a body over the limit is refused for a good token', async () => {
+    const res = await post(agent.token, JSON.stringify(padded(MCP_BODY_MAX)));
+    expect(res.status).toBe(413);
   });
 });

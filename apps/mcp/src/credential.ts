@@ -73,8 +73,8 @@ async function refreshed(deps: CredentialDeps, identity: ConnectorCaller, connec
   });
 }
 
-async function vendorTarget(deps: CredentialDeps, identity: ConnectorCaller, connectorId: string, forced?: string): Promise<VendorTarget> {
-  let row = await currentRow(deps, identity, connectorId);
+async function vendorTarget(deps: CredentialDeps, identity: ConnectorCaller, connectorId: string, forced?: string, known?: ConnectorRow): Promise<VendorTarget> {
+  let row = known ?? (await currentRow(deps, identity, connectorId));
   if (forced !== undefined || needsRefresh(opened(deps, row), deps.now())) {
     await refreshed(deps, identity, connectorId, forced);
     row = await currentRow(deps, identity, connectorId);
@@ -99,7 +99,7 @@ export async function renewing<T>(target: (forced?: string) => Promise<VendorTar
   }
 }
 
-export function withCredential<T>(deps: CredentialDeps, identity: ConnectorCaller, connectorId: string, work: (target: VendorTarget) => Promise<T>): Promise<T> {
+export function withCredential<T>(deps: CredentialDeps, identity: ConnectorCaller, connectorId: string, work: (target: VendorTarget) => Promise<T>, known?: ConnectorRow): Promise<T> {
   const signin = async (): Promise<Error> => signinError((await currentRow(deps, identity, connectorId)).name);
-  return renewing((forced) => vendorTarget(deps, identity, connectorId, forced), signin, work);
+  return renewing((forced) => vendorTarget(deps, identity, connectorId, forced, forced === undefined ? known : undefined), signin, work);
 }

@@ -7,12 +7,12 @@ import { readBodyBytes } from '@metro-labs/http/api-http';
 import { BOX_SKILLS_HEADER, BOX_VERSION_HEADER, BUILTIN_SKILLS_SIGNAL } from '@metro-labs/http/mcp-server-protocol';
 import { tokenHashOf } from '@metro-labs/connectors/db/agent-tokens';
 import type { McpDeps } from './deps.js';
-import type { McpIdentity } from './identity.js';
 import { resourceMetadataUrl } from './oauth/routes.js';
-import { answerMessage, type BoxSignals } from './rpc.js';
-import { bearerToken } from './token.js';
+import { answerMessage, wantedBy, type BoxSignals } from './rpc.js';
+import { bearerToken, type Caller } from './token.js';
 
 export const MCP_BODY_MAX = 4 * 1024 * 1024;
+const EARLY_BODY_MAX = 64 * 1024;
 const BATCH_MAX = 50;
 const VERSION_RE = /^[0-9A-Za-z.+-]{1,64}$/;
 const PATHS = new Set(['/', '/mcp']);
@@ -28,11 +28,6 @@ export function sendBody(res: ServerResponse, status: number, body: unknown, hea
 function unauthorized(req: IncomingMessage, res: ServerResponse, deps: McpDeps): void {
   const metadata = resourceMetadataUrl(deps.oauth.issuer, (req.url ?? '').split('?')[0] ?? '');
   sendBody(res, 401, { error: 'Sign in with Metro, or send an access key from metro.box (an agent\'s page or Your access) or the MCP token of its Metro (Authorization: Bearer mcp_...). A revoked key no longer works.' }, { 'www-authenticate': `Bearer resource_metadata="${metadata}", scope="connectors"` });
-}
-
-async function identityOf(req: IncomingMessage, deps: McpDeps): Promise<McpIdentity | null> {
-  const token = bearerToken(req.headers.authorization);
-  return token === null ? null : deps.tokens.callerOf(tokenHashOf(token));
 }
 
 const headerOf = (req: IncomingMessage, name: string): string => {
@@ -57,8 +52,7 @@ const initializes = (messages: unknown[]): boolean => messages.some((message) =>
 
 const rpcFailure = (code: number, message: string): Record<string, unknown> => ({ jsonrpc: '2.0', id: null, error: { code, message } });
 
-async function answer(req: IncomingMessage, res: ServerResponse, deps: McpDeps, identity: McpIdentity): Promise<void> {
-  const body = parsedBody(await readBodyBytes(req, MCP_BODY_MAX));
+async function answer(req: IncomingMessage, res: ServerResponse, deps: McpDeps, caller: Caller, body: unknown): Promise<void> {
   if (body === undefined) {
     sendBody(res, 400, rpcFailure(-32700, 'Parse error'));
     return;
@@ -70,7 +64,7 @@ async function answer(req: IncomingMessage, res: ServerResponse, deps: McpDeps, 
     return;
   }
   const box = boxSignals(req);
-  const replies = (await Promise.all(messages.map((message) => answerMessage({ deps, identity, box }, message)))).filter((reply): reply is Record<string, unknown> => reply !== null);
+  const replies = (await Promise.all(messages.map((message) => answerMessage({ deps, identity: caller.identity, held: caller.held, box }, message)))).filter((reply): reply is Record<string, unknown> => reply !== null);
   const headers: Record<string, string> = initializes(messages) ? { 'mcp-session-id': randomBytes(16).toString('base64url') } : {};
   if (replies.length === 0) {
     res.writeHead(202, headers).end();
@@ -80,10 +74,39 @@ async function answer(req: IncomingMessage, res: ServerResponse, deps: McpDeps, 
   sendBody(res, 200, reply, headers);
 }
 
+type BodyRead = { bytes: Buffer } | { error: unknown };
+
+async function bodyRead(req: IncomingMessage): Promise<BodyRead> {
+  try {
+    return { bytes: await readBodyBytes(req, MCP_BODY_MAX) };
+  } catch (error) {
+    return { error };
+  }
+}
+
+const declaredSmall = (req: IncomingMessage): boolean => {
+  const length = Number(req.headers['content-length']);
+  return Number.isInteger(length) && length <= EARLY_BODY_MAX;
+};
+
+const bodyOf = (read: BodyRead | null): unknown => (read !== null && 'bytes' in read ? parsedBody(read.bytes) : undefined);
+
 async function serve(req: IncomingMessage, res: ServerResponse, deps: McpDeps): Promise<void> {
-  const identity = await identityOf(req, deps);
-  if (identity === null) unauthorized(req, res, deps);
-  else await answer(req, res, deps, identity);
+  const token = bearerToken(req.headers.authorization);
+  if (token === null) {
+    unauthorized(req, res, deps);
+    return;
+  }
+  const early = declaredSmall(req) ? await bodyRead(req) : null;
+  const body = bodyOf(early);
+  const caller = await deps.tokens.callerOf(tokenHashOf(token), wantedBy(body));
+  if (caller === null) {
+    unauthorized(req, res, deps);
+    return;
+  }
+  const read = early ?? (await bodyRead(req));
+  if ('error' in read) throw read.error;
+  await answer(req, res, deps, caller, early === null ? parsedBody(read.bytes) : body);
 }
 
 export function handleMcpRequest(req: IncomingMessage, res: ServerResponse, deps: McpDeps): boolean {

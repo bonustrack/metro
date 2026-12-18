@@ -82,18 +82,29 @@ export async function revokeAgentToken(db: Database, owner: string, agent: strin
   return held[0];
 }
 
-const scopesOf = (value: string[]): TokenScope[] => TOKEN_SCOPES.filter((scope) => value.includes(scope));
+export const tokenScopesOf = (value: readonly string[]): TokenScope[] => TOKEN_SCOPES.filter((scope) => value.includes(scope));
 
-export async function findAgentToken(db: Database, tokenHash: string): Promise<AgentTokenIdentity | null> {
-  const rows = await db
+export const liveAgentToken = (db: Database, tokenHash: string) =>
+  db
     .select({ agent: agentTokens.agent, owner: agentTokens.owner, tokenId: agentTokens.id, kind: agents.kind, scopes: agentTokens.scopes })
     .from(agentTokens)
     .innerJoin(agents, and(eq(agents.id, agentTokens.agent), eq(agents.owner, agentTokens.owner)))
     .where(and(eq(agentTokens.tokenHash, tokenHash), isNull(agentTokens.revokedAt)))
     .limit(1);
-  const row = rows[0];
-  if (row === undefined) return null;
-  return { agent: row.agent, owner: row.owner, tokenId: row.tokenId, remote: row.kind === 'remote', scopes: scopesOf(row.scopes) };
+
+export interface AgentTokenFields {
+  agent: string;
+  owner: string;
+  tokenId: string;
+  kind: string;
+  scopes: string[];
+}
+
+export const agentTokenIdentity = (row: AgentTokenFields): AgentTokenIdentity => ({ agent: row.agent, owner: row.owner, tokenId: row.tokenId, remote: row.kind === 'remote', scopes: tokenScopesOf(row.scopes) });
+
+export async function findAgentToken(db: Database, tokenHash: string): Promise<AgentTokenIdentity | null> {
+  const row = (await liveAgentToken(db, tokenHash))[0];
+  return row === undefined ? null : agentTokenIdentity(row);
 }
 
 export async function agentTokenLabels(db: Database, identity: { agent: string; owner: string }, ids: string[]): Promise<Map<string, string>> {
