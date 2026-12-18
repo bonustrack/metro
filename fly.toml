@@ -14,6 +14,9 @@ primary_region = "fra"
 [build]
   dockerfile = "Dockerfile"
 
+[build.args]
+  SERVICE = "api"
+
 # Schema migrations run HERE, not at boot. Fly runs this in a temporary machine with the
 # app's secrets BEFORE the new version is released: a non-zero exit ABORTS the deploy and
 # the old machine keeps serving, so a bad migration can never crash-loop the daemon.

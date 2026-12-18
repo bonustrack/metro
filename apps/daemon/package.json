@@ -19,7 +19,6 @@
   },
   "scripts": {
     "start": "bun src/server.ts",
-    "build": "tsc",
     "test": "tsc --noEmit && DYLD_FALLBACK_LIBRARY_PATH=/usr/lib METRO_STATE_DIR=\"$(mktemp -d /tmp/metro-test.XXXXXX)\" bun test test/"
   },
   "dependencies": {

@@ -27,7 +27,6 @@
     "./usage": "./src/usage.ts"
   },
   "scripts": {
-    "build": "tsc",
     "test": "tsc --noEmit && bun test test/"
   },
   "dependencies": {

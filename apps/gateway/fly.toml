@@ -1,6 +1,6 @@
 # Fly.io deployment for gateway.metro.box (apps/gateway), deployed by .github/workflows/gateway.yml
 # from the repository root:
-#   flyctl deploy . --config apps/gateway/fly.toml --dockerfile apps/gateway/Dockerfile --remote-only
+#   flyctl deploy . --config apps/gateway/fly.toml --dockerfile Dockerfile --remote-only
 #
 # Two always-on machines and nothing on disk: model requests of every agent go through this
 # app, so one machine restarting must not stop them. It reads api.metro.box's Postgres and runs
@@ -13,8 +13,8 @@ primary_region = "fra"
 kill_signal = "SIGTERM"
 kill_timeout = "30s"
 
-[build]
-  dockerfile = "Dockerfile"
+[build.args]
+  SERVICE = "gateway"
 
 [env]
   METRO_HTTP_HOST = "0.0.0.0"

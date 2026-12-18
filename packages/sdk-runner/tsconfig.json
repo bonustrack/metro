@@ -1,8 +1,6 @@
 {
   "extends": "@stage-labs/config/tsconfig/base.json",
   "compilerOptions": {
-    "noEmit": false,
-    "outDir": "./dist",
     "rootDir": "./src",
     "types": ["node", "bun"]
   },

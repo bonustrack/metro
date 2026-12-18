@@ -70,7 +70,6 @@
     "./skill-save": "./src/skill-save.ts"
   },
   "scripts": {
-    "build": "tsc",
     "test": "tsc --noEmit && bun test test/"
   },
   "dependencies": {

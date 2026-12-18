@@ -217,7 +217,7 @@ Tailscale leaves the server: `tailscale logout`, the package removed, and `tag:m
 Tailscale lookup in that mode), `deploy/agent` (no Tailscale in the image, the port, the site file,
 the address at first boot), `deploy/infomaniak` (compose with loopback ports and Caddy on the
 host's network, the Caddyfile's import, `metro-update` and its timer in `host-setup.sh`, no
-Tailscale), `apps/api`'s Dockerfile (ships the deploy files), the workflow (no deploy job), the
+Tailscale), the `Dockerfile`'s `api` stage (ships the deploy files), the workflow (no deploy job), the
 README and this file. After the last EC2 agent: the Funnel code (`net/tunnel.ts`, the Tailscale
 checks in `serve.ts`, `tailscale-guard.ts`), the launcher's Tailscale keys
 (`METRO_TAILSCALE_CLIENT_ID`, `METRO_TAILSCALE_CLIENT_SECRET`, `METRO_LAUNCH_TAILNET`) and the

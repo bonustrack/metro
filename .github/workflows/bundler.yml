@@ -9,6 +9,7 @@ on:
       - 'package.json'
       - 'bun.lock'
       - '.github/workflows/bundler.yml'
+      - '.github/actions/bun-install/**'
   workflow_dispatch:
 
 concurrency:
@@ -24,10 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.4.0'
-      - run: bun install --frozen-lockfile
+      - uses: ./.github/actions/bun-install
       - run: bun --filter @metro-labs/bundler test
       - name: Check the Worker bundle
         run: bun --filter @metro-labs/bundler deploy --dry-run

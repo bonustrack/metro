@@ -273,7 +273,7 @@ started, the runner adds no skill root), `/name` in a metro.box chat loads an or
 ## What step 3b built: Metro's own skills through mcp.metro.box (2026-12-05)
 
 - **One copy of the texts**, `packages/cli/skills/` (`METRO.md`, `STAGE.md`, `MEMORY.md`). The
-  mcp.metro.box image copies that folder (`apps/mcp/Dockerfile`, an exception in `.dockerignore`,
+  mcp.metro.box image copies that folder (the root `Dockerfile`'s `mcp` stage, an exception in `.dockerignore`,
   which drops every other `*.md`, and the folder in `mcp.yml`'s paths so an edit redeploys). The CLI
   package now ships `skills/METRO.md` only, the fallback copy of the rules.
 - **The built-ins on mcp.metro.box** (`apps/mcp/src/builtin-skills.ts`, read once at boot; a missing
@@ -385,7 +385,7 @@ Every live box ran beta.356 (checked 2026-12-06), so nothing called the old path
 - **api.metro.box**: `POST /api/agents/skills` and `POST /api/agents/skills/import` are deleted
   (`skills/agent-api.ts`, `deliver.ts`, `import.ts`, `db/skill-imports.ts`, `giveSkill`, and
   `import-source.ts`, which only the import used; the organization's GitHub sources are untouched).
-  **No migration**: the `skill_imports` table stays, unused, and so does the `import` origin of the
+  **No migration**: the `skill_imports` table stayed, unused (dropped by `0072_drop_skill_imports` on 2026-12-18), and so does the `import` origin of the
   skills the import saved. Core's `skill-source` keeps only the limits, the name and path checks and
   `SkillSource`; `skillSetHash`, `skillGeneration`, `orgSkillsRoot`, `skillRelease` and `withSkillName`
   went.

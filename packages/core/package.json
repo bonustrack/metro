@@ -58,7 +58,6 @@
     "./stations/train-boot": "./src/stations/train-boot.ts"
   },
   "scripts": {
-    "build": "tsc",
     "test": "tsc --noEmit && METRO_STATE_DIR=\"$(mktemp -d /tmp/metro-test.XXXXXX)\" bun test test/"
   },
   "dependencies": {

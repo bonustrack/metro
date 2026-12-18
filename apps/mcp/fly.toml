@@ -1,6 +1,6 @@
 # Fly.io deployment for mcp.metro.box (apps/mcp), deployed by .github/workflows/mcp.yml from
 # the repository root:
-#   flyctl deploy . --config apps/mcp/fly.toml --dockerfile apps/mcp/Dockerfile --remote-only
+#   flyctl deploy . --config apps/mcp/fly.toml --dockerfile Dockerfile --remote-only
 #
 # Two always-on machines and nothing on disk: every agent's connector calls go through this
 # app, so one machine restarting must not stop them. It reads api.metro.box's Postgres and runs
@@ -9,8 +9,8 @@
 app = "metro-mcp"
 primary_region = "fra"
 
-[build]
-  dockerfile = "Dockerfile"
+[build.args]
+  SERVICE = "mcp"
 
 [env]
   METRO_HTTP_HOST = "0.0.0.0"

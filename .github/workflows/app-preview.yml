@@ -162,10 +162,7 @@ jobs:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
     steps:
       - uses: actions/checkout@v6
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.0
-      - run: bun install --frozen-lockfile
+      - uses: ./.github/actions/bun-install
       - name: Delete this branch's EAS channel and branch
         if: env.EXPO_TOKEN != ''
         working-directory: apps/app

@@ -10,7 +10,6 @@
   },
   "scripts": {
     "start": "bun src/server.ts",
-    "build": "tsc",
     "test": "tsc --noEmit && bun test test/"
   },
   "dependencies": {

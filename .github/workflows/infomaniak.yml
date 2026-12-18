@@ -23,11 +23,11 @@ jobs:
       matrix:
         include:
           - name: api
-            dockerfile: Dockerfile
+            args: SERVICE=api
           - name: mcp
-            dockerfile: apps/mcp/Dockerfile
+            args: SERVICE=mcp
           - name: gateway
-            dockerfile: apps/gateway/Dockerfile
+            args: SERVICE=gateway
           - name: agent
             dockerfile: deploy/agent/Dockerfile
             context: deploy/agent
@@ -42,7 +42,8 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context || '.' }}
-          file: ${{ matrix.dockerfile }}
+          file: ${{ matrix.dockerfile || 'Dockerfile' }}
+          build-args: ${{ matrix.args }}
           platforms: linux/amd64
           push: true
           labels: org.opencontainers.image.revision=${{ github.sha }}

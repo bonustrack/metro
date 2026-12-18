@@ -7,8 +7,8 @@ apps are kept scaled to zero for a week as the way back.
 - `compose.yml`: two copies of mcp and gateway, as on Fly, and two slots for api, of which only
   one runs, as api keeps enrollment tickets and the agent requests it has seen in its own memory
   (one machine on Fly too). Each is on a port of the host's loopback, with Caddy in front on the
-  host's network. The images are built from the same Dockerfiles Fly uses
-  (`Dockerfile`, `apps/mcp/Dockerfile`, `apps/gateway/Dockerfile`), tagged with the commit and
+  host's network. The images are built from the same root `Dockerfile` Fly uses
+  (one stage per service, picked with the `SERVICE` build argument), tagged with the commit and
   labelled with it.
 - `Caddyfile`: api.metro.box, mcp.metro.box and gateway.metro.box, all DNS only, with
   certificates Caddy gets from Let's Encrypt. Each address goes to its two ports and skips one
