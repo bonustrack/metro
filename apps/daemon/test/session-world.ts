@@ -8,7 +8,7 @@ import type { FetchedFile, FileAsk } from '../src/sessions/fetch.ts';
 import { SessionMirror, type KnownFile, type SaveOutcome, type SentFile, type TopKind } from '../src/sessions/mirror.ts';
 import type { SessionOffsets } from '../src/sessions/offsets.ts';
 import { fetchWanted, type StageDeps } from '../src/sessions/stage.ts';
-import { listProject } from '../src/sessions/start.ts';
+import { listProject, presentOf } from '../src/sessions/start.ts';
 
 export const sha = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
 
@@ -181,6 +181,7 @@ export function diskStage(dir: string, metro: Metro, offsets: SessionOffsets, no
     fetch: (asks) => Promise.resolve(metro.readFiles(asks)),
     ledger: () => Promise.resolve(null),
     exists: (path) => existsSync(path),
+    present: (session) => presentOf(join(dir, 'project'), session),
     readText: (path) => readFileSync(path, 'utf8'),
     writeFile: (path, source, size) => receiveNewHomeFile(path, source, size, 0o600, null),
     writeText: (path, text) => {

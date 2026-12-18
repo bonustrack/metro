@@ -49,6 +49,17 @@ export function listProject(root: string): ListedFile[] {
   }
 }
 
+export function presentOf(root: string, session: string): (path: string) => boolean {
+  const top = join(root, `${session}.jsonl`);
+  try {
+    const here = new Set(listProject(join(root, session)).map((file) => join(root, session, file.path)));
+    return (path) => here.has(path) || (path === top && existsSync(top));
+  } catch (err) {
+    log.warn({ err: errMsg(err) }, 'sessions: the session folder could not be listed at once, so each file is checked alone');
+    return existsSync;
+  }
+}
+
 export function kindOf(session: string, main: string | null, chatOf: (session: string) => string | null): { kind: TopKind; chat: string | null } | null {
   if (session === main) return { kind: 'main', chat: null };
   const chat = chatOf(session);
@@ -232,6 +243,7 @@ export function stageDeps(deps: StagePlaces, backfill: Pick<Backfill, 'add'>): S
     fetch: fileReader(deps.api, key),
     ledger: () => readLedger(deps.api, key()),
     exists: (path) => existsSync(path),
+    present: (session) => presentOf(deps.root(), session),
     readText: (path) => readFileSync(path, 'utf8'),
     writeFile: (path, source, size) => receiveNewHomeFile(path, source, size),
     writeText: (path, text) => {
