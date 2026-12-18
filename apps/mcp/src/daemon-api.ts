@@ -1,9 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
-import { readBodyBytes } from '@metro-labs/http/api-http';
 import { MCP_PATHS, mcpAnswerOf, mcpSettledOf, mcpTokenHashOf, type McpApproval } from '@metro-labs/http/mcp-server-protocol';
-import { AgentKeyMissing, refuseBrowser } from '@metro-labs/connectors/agent-auth';
+import { AgentKeyMissing, signedAgentRequest } from '@metro-labs/connectors/agent-auth';
 import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
 import type { GrantItem } from '@metro-labs/connectors/db/asker-access';
 import type { DeliveredApproval } from '@metro-labs/connectors/db/mcp-approvals';
@@ -42,13 +41,7 @@ function input<T>(read: () => T): T {
 }
 
 async function signed(req: IncomingMessage, deps: McpDeps): Promise<Signed> {
-  refuseBrowser(req);
-  const bytes = await readBodyBytes(req, BODY_MAX);
-  const proof = deps.auth.proofOf(req);
-  const identity = await deps.keys.find(proof.keyId);
-  if (identity === null) throw new AgentKeyMissing();
-  deps.auth.accept(req, bytes, proof, identity.signingKey, identity.owner);
-  await deps.nonces.consume(proof, identity.owner);
+  const { identity, bytes } = await signedAgentRequest(req, { identities: deps.keys, nonces: deps.nonces, auth: deps.auth }, BODY_MAX);
   return { identity, body: bodyOf(bytes) };
 }
 

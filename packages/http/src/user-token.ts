@@ -114,15 +114,32 @@ export const metroKeys = (env: NodeJS.ProcessEnv = process.env, store?: KeyStore
   new JwksKeys(metroJwksUrl(metroAuthBase(env)), store, KEYS_MAX_AGE_MS);
 
 const b64url = (text: string): Buffer => Buffer.from(text.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+const base64url = (text: string): Buffer => Buffer.from(text, 'base64url');
 
-function jsonPart(text: string): Record<string, unknown> | null {
+function jsonPart(text: string, decode: (text: string) => Buffer): Record<string, unknown> | null {
   try {
-    const parsed: unknown = JSON.parse(b64url(text).toString('utf8'));
+    const parsed: unknown = JSON.parse(decode(text).toString('utf8'));
     return isRecord(parsed) ? parsed : null;
   } catch {
     return null;
   }
 }
+
+export interface Jws {
+  header: Record<string, unknown> | null;
+  claims: Record<string, unknown> | null;
+  signed: string;
+  signature: Buffer;
+  extra: boolean;
+}
+
+export function jwsOf(token: string, decode: (text: string) => Buffer = base64url): Jws | null {
+  const [head, body, sig, extra] = token.split('.');
+  if (head === undefined || body === undefined || sig === undefined) return null;
+  return { header: jsonPart(head, decode), claims: jsonPart(body, decode), signed: `${head}.${body}`, signature: decode(sig), extra: extra !== undefined };
+}
+
+export const jwsSignedBy = (jws: Jws, key: KeyObject): boolean => verify('sha256', Buffer.from(jws.signed), key, jws.signature);
 
 const str = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
@@ -148,29 +165,20 @@ function metroShaped(header: Record<string, unknown>, claims: Record<string, unk
   return exp - iat <= LIFETIME_MAX_S && iat * 1000 <= now + IAT_AHEAD_S * 1000;
 }
 
-interface Parts {
-  signed: string;
-  claims: Record<string, unknown>;
-  signature: Buffer;
-  kid: string;
-}
-
-function parseToken(token: string, now: number): Parts | null {
-  const [head, body, sig] = token.split('.');
-  if (head === undefined || body === undefined || sig === undefined) return null;
-  const header = jsonPart(head);
-  const claims = jsonPart(body);
+function parseToken(token: string, now: number): { jws: Jws; claims: Record<string, unknown>; kid: string } | null {
+  const jws = jwsOf(token, b64url);
+  if (jws === null) return null;
+  const { header, claims } = jws;
   if (header?.alg !== 'RS256' || claims === null) return null;
   const kid = str(header.kid);
-  if (kid === null || !metroShaped(header, claims, now)) return null;
-  return { signed: `${head}.${body}`, claims, signature: b64url(sig), kid };
+  return kid === null || !metroShaped(header, claims, now) ? null : { jws, claims, kid };
 }
 
 export async function verifyToken(token: string, keys: KeySource, now = Date.now(), runs = false): Promise<Session | null> {
   const parts = parseToken(token, now);
   if (parts === null) return null;
   const key = await keys.keyFor(parts.kid, now).catch(() => null);
-  if (key === null || !verify('sha256', Buffer.from(parts.signed), key, parts.signature)) return null;
+  if (key === null || !jwsSignedBy(parts.jws, key)) return null;
   return sessionOf(parts.claims, now, runs);
 }
 

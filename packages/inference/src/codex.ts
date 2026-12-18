@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { arch, platform, release } from 'node:os';
 import { errMsg, log } from '@metro-labs/core/log';
 import { stringOf } from '@metro-labs/http/api-http';
+import { codexUserAgent } from '@metro-labs/http/codex-version';
 import { currentAttempt } from './attempts.js';
 import { errorOf, overLimit } from './codex-limits.js';
 import { codexVersion, learnCodexVersion } from './codex-version.js';
@@ -29,9 +29,7 @@ export interface CodexDeps {
   caller?: string;
 }
 
-const OS_NAMES: Record<string, string> = { darwin: 'Mac OS', linux: 'Linux', win32: 'Windows' };
-
-export const userAgent = (): string => `codex_cli_rs/${codexVersion()} (${OS_NAMES[platform()] ?? platform()} ${release()}; ${arch()}) metro`;
+export const userAgent = (): string => codexUserAgent(codexVersion());
 
 const baseFor = (access: CodexAccess, deps: Pick<CodexDeps, 'base'>): string => deps.base ?? (access.method === 'code' ? CODEX_BACKEND : OPENAI_API);
 

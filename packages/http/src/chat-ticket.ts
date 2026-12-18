@@ -1,7 +1,6 @@
-import { createHash, createSign, randomBytes, verify, type KeyObject } from 'node:crypto';
+import { createHash, createSign, randomBytes, type KeyObject } from 'node:crypto';
 import { chatFilesOf, type ChatFile } from '@metro-labs/core/chat';
-import { isRecord } from '@metro-labs/core/is-record';
-import { isOrganizationId, METRO_ISSUER, type KeySource } from './user-token.js';
+import { isOrganizationId, jwsOf, jwsSignedBy, METRO_ISSUER, type Jws, type KeySource } from './user-token.js';
 
 const CHAT_TICKET_TYP = 'metro-chat';
 const AUDIENCE = 'metro-chat';
@@ -95,15 +94,6 @@ export function signChatTicket(signer: ChatSigner, claims: ChatTicketClaims, now
   return `${head}.${body}.${signature}`;
 }
 
-function jsonPart(text: string): Record<string, unknown> | null {
-  try {
-    const parsed: unknown = JSON.parse(Buffer.from(text, 'base64url').toString('utf8'));
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
 const text = (value: unknown, re: RegExp): string | null => (typeof value === 'string' && re.test(value) ? value : null);
 const num = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) ? value : null);
 
@@ -154,30 +144,20 @@ function chatTicketOf(claims: Record<string, unknown>, now: number): ChatTicket 
   return { ...who, ...facts, act, author: text(claims.author, CHAT_USER_RE) ?? who.user, name, email: emailOf(claims.email), admin: claims.admin === true && !guest, group: claims.group === true, guest, authorGuest: claims.aguest === true, expiresAt };
 }
 
-interface TicketParts {
-  signed: string;
-  kid: string;
-  claims: Record<string, unknown>;
-  signature: Buffer;
-}
-
 const ticketKid = (header: Record<string, unknown> | null): string | null =>
   header?.alg === 'RS256' && header.typ === CHAT_TICKET_TYP && typeof header.kid === 'string' ? header.kid : null;
 
-function ticketParts(token: unknown): TicketParts | null {
-  if (typeof token !== 'string' || token.length > 8192) return null;
-  const [head, body, sig] = token.split('.');
-  if (head === undefined || body === undefined || sig === undefined) return null;
-  const kid = ticketKid(jsonPart(head));
-  const claims = jsonPart(body);
-  if (kid === null || claims === null) return null;
-  return { signed: `${head}.${body}`, kid, claims, signature: Buffer.from(sig, 'base64url') };
+function ticketParts(token: unknown): { jws: Jws; kid: string; claims: Record<string, unknown> } | null {
+  const jws = typeof token === 'string' && token.length <= 8192 ? jwsOf(token) : null;
+  if (jws === null) return null;
+  const kid = ticketKid(jws.header);
+  return kid === null || jws.claims === null ? null : { jws, kid, claims: jws.claims };
 }
 
 export async function verifyChatTicket(token: unknown, keys: KeySource, now = Date.now()): Promise<ChatTicket | null> {
   const parts = ticketParts(token);
   if (parts === null) return null;
   const key = await keys.keyFor(parts.kid, now).catch(() => null);
-  if (key === null || !verify('sha256', Buffer.from(parts.signed), key, parts.signature)) return null;
+  if (key === null || !jwsSignedBy(parts.jws, key)) return null;
   return chatTicketOf(parts.claims, now);
 }

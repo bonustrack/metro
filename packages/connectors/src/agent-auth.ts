@@ -1,6 +1,8 @@
 import type { IncomingMessage } from 'node:http';
 import { ApiError } from '@metro-labs/http/api-error';
+import { readBodyBytes } from '@metro-labs/http/api-http';
 import { AGENT_CLOCK_SKEW_MS, agentSignatureValid, readAgentProof, withinSkew, type AgentProof } from '@metro-labs/http/agent-signature';
+import type { AgentKeyRow, AgentKeyStore } from './db/agent-keys.js';
 
 const PRUNE_MS = 60_000;
 const BROWSER_HEADERS = ['origin', 'sec-fetch-site', 'sec-fetch-dest', 'sec-fetch-user'];
@@ -90,4 +92,21 @@ export class AgentAuth {
       this.bump(`owner ${seen.owner}`, -1);
     }
   }
+}
+
+export interface AgentRequestDeps {
+  identities: Pick<AgentKeyStore, 'find'>;
+  nonces: { consume: (proof: AgentProof, owner: string) => Promise<void> };
+  auth: AgentAuth;
+}
+
+export async function signedAgentRequest(req: IncomingMessage, deps: AgentRequestDeps, max: number): Promise<{ identity: AgentKeyRow; bytes: Buffer }> {
+  refuseBrowser(req);
+  const bytes = await readBodyBytes(req, max);
+  const proof = deps.auth.proofOf(req);
+  const identity = await deps.identities.find(proof.keyId);
+  if (identity === null) throw new AgentKeyMissing();
+  deps.auth.accept(req, bytes, proof, identity.signingKey, identity.owner);
+  await deps.nonces.consume(proof, identity.owner);
+  return { identity, bytes };
 }

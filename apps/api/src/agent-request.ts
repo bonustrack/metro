@@ -1,15 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ApiError } from '@metro-labs/http/api-error';
-import { apiFailure, readBodyBytes, sendJson } from '@metro-labs/http/api-http';
-import { AgentKeyMissing, refuseBrowser, type AgentAuth } from '@metro-labs/connectors/agent-auth';
-import type { AgentKeyRow, AgentKeyStore } from '@metro-labs/connectors/db/agent-keys';
-import type { AgentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
+import { apiFailure, sendJson } from '@metro-labs/http/api-http';
+import { AgentKeyMissing, signedAgentRequest, type AgentRequestDeps } from '@metro-labs/connectors/agent-auth';
+import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
 
-export interface AgentRequestDeps {
-  identities: Pick<AgentKeyStore, 'find'>;
-  nonces: AgentNonceStore;
-  auth: AgentAuth;
-}
+export type { AgentRequestDeps };
 
 export interface SignedRequest {
   identity: AgentKeyRow;
@@ -17,13 +12,7 @@ export interface SignedRequest {
 }
 
 export async function signedRequest(req: IncomingMessage, deps: AgentRequestDeps, max: number): Promise<SignedRequest> {
-  refuseBrowser(req);
-  const bytes = await readBodyBytes(req, max);
-  const proof = deps.auth.proofOf(req);
-  const identity = await deps.identities.find(proof.keyId);
-  if (identity === null) throw new AgentKeyMissing();
-  deps.auth.accept(req, bytes, proof, identity.signingKey, identity.owner);
-  await deps.nonces.consume(proof, identity.owner);
+  const { identity, bytes } = await signedAgentRequest(req, deps, max);
   try {
     return { identity, body: JSON.parse(bytes.toString('utf8')) as unknown };
   } catch {

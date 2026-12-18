@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { arch, platform, release } from 'node:os';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
 import { ApiError } from '@metro-labs/http/api-error';
 import { stringOf } from '@metro-labs/http/api-http';
 import { availableModels, CodeAssistError, type GeminiAccount } from '@metro-labs/http/antigravity';
+import { codexUserAgent } from '@metro-labs/http/codex-version';
 import { OPENAI_API } from '@metro-labs/connectors/codex-tokens';
 import type { CodexSecret } from '@metro-labs/connectors/model-secret';
 import { codexVersion } from './codex-version.js';
@@ -22,7 +22,6 @@ const LIST_TIMEOUT_MS = 10_000;
 const CHECK_MODEL = 'claude-haiku-4-5';
 const TOKEN_REFUSED = 'Anthropic refused this token, so it was not saved. Run claude setup-token again and paste the new token.';
 const TOKEN_UNCHECKED = 'Metro could not check this token with Anthropic, so it was not saved. Try again in a moment.';
-const OS_NAMES: Record<string, string> = { darwin: 'Mac OS', linux: 'Linux', win32: 'Windows' };
 
 interface Dated extends ListedModel {
   created: string;
@@ -141,12 +140,10 @@ export async function openrouterModels(fetchImpl: FetchLike): Promise<ListedMode
     .map((entry) => entry.model);
 }
 
-const userAgent = (): string => `codex_cli_rs/${codexVersion()} (${OS_NAMES[platform()] ?? platform()} ${release()}; ${arch()}) metro`;
-
 function codexHeaders(secret: CodexSecret): Record<string, string> {
   const plain = { authorization: `Bearer ${secret.accessToken}` };
   if (secret.method === 'chatgpt') return plain;
-  return { ...plain, 'chatgpt-account-id': secret.accountId ?? '', originator: 'codex_cli_rs', 'user-agent': userAgent(), 'openai-beta': 'responses=experimental', 'session-id': randomUUID() };
+  return { ...plain, 'chatgpt-account-id': secret.accountId ?? '', originator: 'codex_cli_rs', 'user-agent': codexUserAgent(codexVersion()), 'openai-beta': 'responses=experimental', 'session-id': randomUUID() };
 }
 
 function codexEntry(entry: unknown): ListedModel[] {

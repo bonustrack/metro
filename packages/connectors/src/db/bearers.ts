@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { errMsg, log } from '@metro-labs/core/log';
 import { agentKeyColumns, type AgentKeyRow } from './agent-keys.js';
-import { agentTokenIdentity, findAgentToken, liveAgentToken, touchAgentToken, type AgentTokenFields, type AgentTokenIdentity } from './agent-tokens.js';
+import { agentTokenIdentity, liveAgentToken, touchAgentToken, type AgentTokenFields, type AgentTokenIdentity } from './agent-tokens.js';
 import type { Database } from './database.js';
 import { liveMemberToken, memberIdentityOf, type MemberIdentity, type MemberTokenFields } from './member-tokens.js';
 import { agentKeys, agents } from './schema.js';
@@ -48,12 +48,6 @@ const boxToken = (db: Database, tokenHash: string) =>
     .innerJoin(agents, and(eq(agents.id, agentKeys.agent), eq(agents.owner, agentKeys.owner), isNotNull(agents.host)))
     .where(eq(agentKeys.mcpTokenHash, tokenHash))
     .limit(1);
-
-export async function boxByTokenHash(db: Database, tokenHash: string): Promise<AgentKeyRow | null> {
-  return (await boxToken(db, tokenHash))[0] ?? null;
-}
-
-export const accessKeyLookup = (db: () => Database): ((tokenHash: string) => Promise<AgentTokenIdentity | null>) => (tokenHash) => findAgentToken(db(), tokenHash);
 
 export type Bearer = { kind: 'box'; caller: AgentKeyRow } | { kind: 'key'; caller: AgentTokenIdentity } | { kind: 'member'; caller: MemberIdentity };
 

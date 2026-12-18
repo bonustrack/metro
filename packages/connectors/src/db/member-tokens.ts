@@ -88,11 +88,6 @@ export interface MemberTokenFields {
 
 export const memberIdentityOf = (row: MemberTokenFields): MemberIdentity => ({ member: true, owner: row.owner, membership: row.membership, user: row.user, tokenId: row.tokenId, scopes: tokenScopesOf(row.scopes), admin: row.role === 'admin' });
 
-export async function findMemberToken(db: Database, tokenHash: string): Promise<MemberIdentity | null> {
-  const row = (await liveMemberToken(db, tokenHash))[0];
-  return row === undefined ? null : memberIdentityOf(row);
-}
-
 export async function touchMemberToken(db: Database, id: string, now: number): Promise<void> {
   await db.update(memberTokens).set({ lastUsedAt: now }).where(eq(memberTokens.id, id));
 }

@@ -34,10 +34,10 @@
     "./standard-webhooks": "./src/standard-webhooks.ts",
     "./sender-list": "./src/sender-list.ts",
     "./github-skills": "./src/github-skills.ts",
-    "./antigravity": "./src/antigravity.ts"
+    "./antigravity": "./src/antigravity.ts",
+    "./codex-version": "./src/codex-version.ts"
   },
   "scripts": {
-    "build": "tsc",
     "test": "tsc --noEmit && bun test test/"
   },
   "dependencies": {

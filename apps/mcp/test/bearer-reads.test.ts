@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { and, eq } from 'drizzle-orm';
 import { revokeAgentToken, tokenHashOf } from '@metro-labs/connectors/db/agent-tokens';
-import { boxByTokenHash, findBearer } from '@metro-labs/connectors/db/bearers';
+import { findBearer } from '@metro-labs/connectors/db/bearers';
 import { bearerWithConnectors, connectorDeliveryStore } from '@metro-labs/connectors/db/connector-delivery';
 import { memberships } from '@metro-labs/connectors/db/member-schema';
 import { revokeMemberToken } from '@metro-labs/connectors/db/member-tokens';
@@ -52,7 +52,6 @@ describe('one read finds the bearer and what it holds', () => {
     const read = await bearerWithConnectors(held.db, hash);
     expect(read.bearer).toEqual({ kind: 'box', caller: box.row });
     expect(await findBearer(held.db, hash)).toEqual(read.bearer);
-    expect(await boxByTokenHash(held.db, hash)).toEqual(box.row);
     expect(read.assigned).toEqual(await store().assigned(box.row));
     expect(connectorIds(read)).toEqual([LINEAR, NOTION]);
     expect(read.assigned.map((row) => row.assignmentPolicy)).toEqual([null, JSON.stringify({ write: 'ask' })]);
