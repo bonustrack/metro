@@ -374,21 +374,27 @@ again at gateway.threema.ch.
    `METRO_SESSIONS_AGENTS` switch (api.metro.box saves every agent's sessions); see
    `docs/rules/REMOVED.md`. `metro serve` and a new `metro service install` now need
    `--public-url`. Left for Less, by hand:
-   1. Delete the env vars nothing reads any more from `/etc/metro/*.env` (and from Fly's secrets
-      while Fly is the way back): `METRO_AWS_ROLE_KEY_ID`, `METRO_AWS_ROLE_KEY_SECRET`,
-      `METRO_AWS_ROLE_ARN`, `METRO_AWS_ACCESS_KEY_ID`, `METRO_AWS_SECRET_ACCESS_KEY`,
-      `METRO_AWS_TEMPLATES`, `METRO_LAUNCH_TAILNET`, `METRO_TAILSCALE_CLIENT_ID`,
-      `METRO_TAILSCALE_CLIENT_SECRET`, `METRO_TAILSCALE_AUTH_KEY` and `METRO_SESSIONS_AGENTS`.
+   1. Delete the env vars nothing reads any more from `/etc/metro/*.env`: `METRO_AWS_ROLE_KEY_ID`,
+      `METRO_AWS_ROLE_KEY_SECRET`, `METRO_AWS_ROLE_ARN`, `METRO_AWS_ACCESS_KEY_ID`,
+      `METRO_AWS_SECRET_ACCESS_KEY`, `METRO_AWS_TEMPLATES`, `METRO_LAUNCH_TAILNET`,
+      `METRO_TAILSCALE_CLIENT_ID`, `METRO_TAILSCALE_CLIENT_SECRET` and `METRO_TAILSCALE_AUTH_KEY`.
+      `METRO_SESSIONS_AGENTS` stays until 2026-12-24, and Fly's secrets stay as they are until the
+      Fly apps go: Fly and an older api image still run the code with the sessions switch, where an
+      unset `METRO_SESSIONS_AGENTS` stops every agent's session saving.
    2. In AWS, delete the access key of the IAM user `metro-api-key`, then that user, the role
       `metro-api` and Fly's OIDC provider (the CloudFormation stack `metro-identity` made the
       three), and the `metro-access` and `metro-box` roles where they were made (the
       `metro-access` template). Both templates left the repo on 2026-12-18; git history keeps them.
+      Keep every Amazon Bedrock API key and its IAM user: a Bedrock model connection uses its own
+      key, never this role.
    3. Terminate each stopped EC2 instance once its week is over (step 7.5).
    4. Remove the old box nodes and the launcher's OAuth client from the tailnet.
    5. One deploy after this one, the migration that drops the `agents` columns `instance_id`,
       `launch_region`, `launched_at` and `aws_connection` and the tables `aws_connections` and
       `aws_external_ids` (CLAUDE.md, Database: a column drop ships one deploy after the code stops
-      naming it).
+      naming it), and only once the Fly apps are gone (2026-12-24): Fly runs older code that still
+      reads these columns, so after the drop it could no longer serve as the way back. Until then,
+      deleting an organization leaves its rows in the two tables, which nothing reads.
 
 ## Risks
 

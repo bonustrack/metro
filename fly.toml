@@ -41,11 +41,6 @@ primary_region = "fra"
 #   METRO_AUTH_SIGNING_KEY (signs the sign-in tokens), GOOGLE_OAUTH_CLIENT_ID and
 #   GOOGLE_OAUTH_CLIENT_SECRET, MICROSOFT_OAUTH_CLIENT_ID and MICROSOFT_OAUTH_CLIENT_SECRET,
 #   OPERATOR_USER_ID (the operator's user id; docs/OWN-ACCOUNTS.md)
-#   To have metro issue servers (docs/ISSUING-SERVERS.md): METRO_AWS_ROLE_ARN (its own
-#   role, taken with this machine's Fly token, no key) or the older METRO_AWS_ACCESS_KEY_ID
-#   and METRO_AWS_SECRET_ACCESS_KEY, plus METRO_LAUNCH_TAILNET, METRO_TAILSCALE_CLIENT_ID and
-#   METRO_TAILSCALE_CLIENT_SECRET (a Tailscale OAuth client: one key per launch).
-#   METRO_AWS_TEMPLATES (the template bucket) lets an organization connect its own AWS account.
 
 [http_service]
   internal_port = 8420
