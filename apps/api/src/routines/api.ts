@@ -5,7 +5,7 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import { nextRun, ROUTINE_PROMPT_MAX, ROUTINE_RUNS_KEPT, ROUTINE_TITLE_MAX, ROUTINES_PER_ORGANIZATION_MAX, routineRuleOf, type RoutineRule, type RunState } from '@metro-labs/core/routine';
 import { ApiError } from '@metro-labs/http/api-error';
-import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
+import { readJsonBody } from '@metro-labs/http/api-http';
 import { egressFetch } from '@metro-labs/connectors/egress';
 import { mintAccessToken, type AuthKeys } from '../auth/signing-keys.js';
 import type { ChatsApiDeps } from '../chats/api.js';
@@ -13,14 +13,13 @@ import { keysOf, type Caller } from '../chats/read.js';
 import type { ChatKeys } from '../chats/model.js';
 import { chatAgentOf, peopleOf } from '../db/chats.js';
 import { deleteRoutine, insertRoutine, lastRunsOf, routineCount, routineOf, routinesOf, runsOf, updateRoutine, type RoutineChange, type RoutinePause, type RoutineRow, type RunRow } from '../db/routines.js';
-import { callerOf } from '../server-route.js';
+import { handleTable, ID, type TableRoute } from '../server-route.js';
 import { addMemoryRoutines } from './memory.js';
 import { openField, ruleOf, runDue, sealField, startLoop, startRun, type RoutinesDeps } from './runs.js';
 
 export const startRoutines = (deps: RoutinesDeps): (() => void) => startLoop(deps, [addMemoryRoutines, runDue]);
 
 const BODY_MAX = 128 * 1024;
-const ID = '([A-Za-z0-9_-]{11})';
 const PROMPT_MAX = Math.min(ROUTINE_PROMPT_MAX, CHAT_TEXT_MAX);
 const STARTING_MS = 10 * 60_000;
 const RUNNING_MS = 130 * 60_000;
@@ -238,16 +237,9 @@ async function runRoutine(deps: RoutinesDeps, caller: Caller, rawId: string): Pr
   return pageOf(deps, caller, after);
 }
 
-type Handler = (deps: RoutinesDeps, caller: Caller, params: string[], req: IncomingMessage) => Promise<unknown>;
-
-interface Route {
-  path: RegExp;
-  methods: Partial<Record<string, Handler>>;
-}
-
 const body = (req: IncomingMessage): Promise<unknown> => readJsonBody(req, BODY_MAX);
 
-const ROUTES: Route[] = [
+const ROUTES: TableRoute<RoutinesDeps>[] = [
   {
     path: /^\/api\/routines\/?$/,
     methods: {
@@ -269,33 +261,10 @@ const ROUTES: Route[] = [
   },
 ];
 
-async function answer(req: IncomingMessage, deps: RoutinesDeps, handler: Handler, params: string[]): Promise<unknown> {
-  const caller = await callerOf(req, deps.keys);
-  const result = await handler(deps, caller, params, req);
+const changed = (deps: RoutinesDeps, caller: Caller, req: IncomingMessage): void => {
   if (req.method !== 'GET') deps.live?.routines(caller.owner);
-  return result;
-}
+};
 
 export function handleRoutinesRequest(req: IncomingMessage, res: ServerResponse, deps: RoutinesDeps): boolean {
-  const path = (req.url ?? '').split('?')[0] ?? '';
-  const route = ROUTES.find((r) => r.path.test(path));
-  if (route === undefined) return false;
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204, cors(req)).end();
-    return true;
-  }
-  const handler = route.methods[req.method ?? ''];
-  if (handler === undefined) {
-    sendJson(req, res, 405, { error: 'method not allowed' });
-    return true;
-  }
-  const params = route.path.exec(path)?.slice(1) ?? [];
-  answer(req, deps, handler, params)
-    .then((result) => {
-      sendJson(req, res, 200, result);
-    })
-    .catch((err: unknown) => {
-      apiFailure(req, res, err, 'routines');
-    });
-  return true;
+  return handleTable(req, res, deps, ROUTES, { label: 'routines', plainErrors: true, done: changed });
 }

@@ -1,7 +1,8 @@
 import { log } from '@metro-labs/core/log';
 import type { Database } from '@metro-labs/connectors/db/database';
-import { failureText, isNotMigrated } from '@metro-labs/connectors/db/errors';
+import { failureText } from '@metro-labs/connectors/db/errors';
 import { claimPushes, prunePushes, PUSH_ATTEMPTS_MAX, pushAudience, releasePush, type QueuedPush } from '@metro-labs/connectors/db/push-outbox';
+import { startQuietLoop } from '../quiet-loop.js';
 import type { PushOutcome, PushSender } from './sender.js';
 
 export const OUTBOX_TICK_MS = 3000;
@@ -50,34 +51,13 @@ export async function pruneOutbox(deps: Pick<OutboxDeps, 'db' | 'now'>): Promise
 }
 
 export function startPushOutbox(deps: OutboxDeps): () => void {
-  let busy = false;
-  let quiet = false;
   let prunedAt = Number.NEGATIVE_INFINITY;
-  const failed = (err: unknown): void => {
-    if (quiet) return;
-    quiet = true;
-    if (isNotMigrated(err)) log.warn('push: the push_outbox table is not migrated yet, so notifications wait');
-    else log.warn({ err: failureText(err) }, 'push: the outbox could not be read, later failures stay quiet until it works');
-  };
   const tick = async (): Promise<void> => {
     if (deps.now() - prunedAt >= PRUNE_EVERY_MS) {
       prunedAt = deps.now();
       await pruneOutbox(deps);
     }
     await runOutbox(deps);
-    quiet = false;
   };
-  const timer = setInterval(() => {
-    if (busy) return;
-    busy = true;
-    tick()
-      .catch(failed)
-      .finally(() => {
-        busy = false;
-      });
-  }, OUTBOX_TICK_MS);
-  timer.unref();
-  return () => {
-    clearInterval(timer);
-  };
+  return startQuietLoop(OUTBOX_TICK_MS, tick, 'push: the push_outbox table is not migrated yet, so notifications wait', 'push: the outbox could not be read, later failures stay quiet until it works');
 }

@@ -1,7 +1,6 @@
-import { RESERVED_SEGMENTS } from '@metro-labs/core/route-segments';
+import { RESERVED_SEGMENTS, SLUG_RE } from '@metro-labs/core/route-segments';
 import { ApiError } from '@metro-labs/http/api-error';
 
-const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
 const SLUG_MAX = 32;
 const SLUG_MIN = 3;
 

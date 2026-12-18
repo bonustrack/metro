@@ -1,29 +1,21 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
+import { readJsonBody } from '@metro-labs/http/api-http';
 import type { KeySource } from '@metro-labs/http/user-token';
-import { callerOf } from '../server-route.js';
-import { createChat, knownRev, listChats, readChat, sinceKnown, type Caller, type ChatsDeps } from './read.js';
+import { handleTable, ID, type TableRoute } from '../server-route.js';
+import { createChat, knownRev, listChats, readChat, sinceKnown, type ChatsDeps } from './read.js';
 import { changeChatTags, listChatTags } from './tags.js';
 import { readChatView, saveChatView } from './view.js';
 import { changeChat, markChat, orderPinnedChats, pinChat, placeChat, postMessage, removeChat, retryTicket, watchTicket } from './write.js';
 
 const BODY_MAX = 128 * 1024;
-const ID = '([A-Za-z0-9_-]{11})';
 
 export interface ChatsApiDeps extends ChatsDeps {
   keys: KeySource;
 }
 
-type Handler = (deps: ChatsApiDeps, caller: Caller, params: string[], req: IncomingMessage) => Promise<unknown>;
-
-interface Route {
-  path: RegExp;
-  methods: Partial<Record<string, Handler>>;
-}
-
 const body = (req: IncomingMessage): Promise<unknown> => readJsonBody(req, BODY_MAX);
 
-const ROUTES: Route[] = [
+const ROUTES: TableRoute<ChatsApiDeps>[] = [
   {
     path: /^\/api\/chats\/?$/,
     methods: {
@@ -90,31 +82,6 @@ const ROUTES: Route[] = [
   },
 ];
 
-async function answer(req: IncomingMessage, deps: ChatsApiDeps, handler: Handler, params: string[]): Promise<unknown> {
-  const caller = await callerOf(req, deps.keys);
-  return handler(deps, caller, params, req);
-}
-
 export function handleChatsApiRequest(req: IncomingMessage, res: ServerResponse, deps: ChatsApiDeps): boolean {
-  const path = (req.url ?? '').split('?')[0] ?? '';
-  const route = ROUTES.find((r) => r.path.test(path));
-  if (route === undefined) return false;
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204, cors(req)).end();
-    return true;
-  }
-  const handler = route.methods[req.method ?? ''];
-  if (handler === undefined) {
-    sendJson(req, res, 405, { error: 'method not allowed' });
-    return true;
-  }
-  const params = route.path.exec(path)?.slice(1) ?? [];
-  answer(req, deps, handler, params)
-    .then((result) => {
-      sendJson(req, res, 200, result);
-    })
-    .catch((err: unknown) => {
-      apiFailure(req, res, err, 'chats');
-    });
-  return true;
+  return handleTable(req, res, deps, ROUTES, { label: 'chats', plainErrors: true });
 }

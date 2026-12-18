@@ -1,8 +1,8 @@
 import { log } from '@metro-labs/core/log';
-import { failureText, isNotMigrated } from '@metro-labs/connectors/db/errors';
 import { lockSkills } from '@metro-labs/connectors/db/skill-writes';
 import { sweepBlobs, sweepOwners } from '../db/skill-blobs.js';
 import { claimDueSources } from '../db/skill-sources.js';
+import { startQuietLoop } from '../quiet-loop.js';
 import type { SkillsDeps } from './model.js';
 import { SYNC_CLAIM_MS, syncSource } from './sync.js';
 
@@ -31,34 +31,13 @@ export async function sweepSkillBlobs(deps: Pick<SkillsDeps, 'db' | 'now'>): Pro
 }
 
 export function startSkillsLoop(deps: SkillsDeps): () => void {
-  let busy = false;
-  let quiet = false;
   let sweptAt = Number.NEGATIVE_INFINITY;
-  const failed = (err: unknown): void => {
-    if (quiet) return;
-    quiet = true;
-    if (isNotMigrated(err)) log.warn('skills: the skills tables are not migrated yet, so GitHub sources wait');
-    else log.warn({ err: failureText(err) }, 'skills: the sync loop failed, later failures stay quiet until it works');
-  };
   const tick = async (): Promise<void> => {
     if (deps.now() - sweptAt >= SWEEP_EVERY_MS) {
       sweptAt = deps.now();
       await sweepSkillBlobs(deps);
     }
     if (deps.seal() !== null) await syncDueSources(deps);
-    quiet = false;
   };
-  const timer = setInterval(() => {
-    if (busy) return;
-    busy = true;
-    tick()
-      .catch(failed)
-      .finally(() => {
-        busy = false;
-      });
-  }, TICK_MS);
-  timer.unref();
-  return () => {
-    clearInterval(timer);
-  };
+  return startQuietLoop(TICK_MS, tick, 'skills: the skills tables are not migrated yet, so GitHub sources wait', 'skills: the sync loop failed, later failures stay quiet until it works');
 }

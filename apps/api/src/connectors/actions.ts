@@ -7,10 +7,10 @@ import { verifyRemoteMcp, type ConnectorAuth, type VerifiedServer } from '@metro
 import { boundOAuthResource, optionalOAuthResource, parsePublicConnectorUrl } from '@metro-labs/http/connector-public-url';
 import { discoverPublicOAuth } from '@metro-labs/http/connector-resource';
 import { ConnectorUnauthorized, parseConnectorUrl } from '@metro-labs/http/connector-url';
-import type { Session } from '@metro-labs/http/user-token';
 import type { ConnectorRow, OrgConnectorStore } from '@metro-labs/connectors/db/connectors';
 import { AUTO_NAMED, detailText, openConnectorSecret, sealConnectorSecret, type ConnectorDetail, type ConnectorSecret } from '@metro-labs/connectors/model';
 import { sealingKey } from '@metro-labs/connectors/setup';
+import type { Caller } from '../server-route.js';
 import { connectorView, type ConnectorEvents, type ConnectorView } from './model.js';
 import { accountName } from './naming.js';
 import { beginSignIn, currentClient, prepareSignIn, returnToOf, type SignInDeps } from './sign-in.js';
@@ -23,10 +23,7 @@ export interface ActionDeps extends SignInDeps {
   store: OrgConnectorStore;
 }
 
-export interface Caller {
-  session: Session;
-  owner: string;
-}
+export type { Caller };
 
 export interface Created {
   connector: ConnectorView;

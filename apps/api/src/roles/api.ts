@@ -1,10 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { ApiError } from '@metro-labs/http/api-error';
-import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
-import { failureText } from '@metro-labs/connectors/db/errors';
-import { callerOf } from '../server-route.js';
+import { readJsonBody } from '@metro-labs/http/api-http';
+import { handleTable, type TableRoute } from '../server-route.js';
 import { grantItem, itemGrantsOf, itemOf, ungrantItem } from './grants.js';
-import { changeRole, createRole, listOrgRoles, removeRole, setRoleMember, type Caller, type RolesApiDeps } from './roles.js';
+import { changeRole, createRole, listOrgRoles, removeRole, setRoleMember, type RolesApiDeps } from './roles.js';
 
 export type { RolesApiDeps } from './roles.js';
 
@@ -15,27 +13,22 @@ const SUBJECT = `((?:role|om)_${ULID})`;
 const ITEM = '(connector|skill|memory|machine)/([A-Za-z0-9_-]{11})';
 const BODY_MAX = 64 * 1024;
 
-type Handler = (deps: RolesApiDeps, caller: Caller, params: string[], body: () => Promise<unknown>) => Promise<unknown>;
-
-interface Route {
-  path: RegExp;
-  methods: Partial<Record<string, Handler>>;
-}
+const body = (req: IncomingMessage): Promise<unknown> => readJsonBody(req, BODY_MAX);
 
 const GATEWAY = itemOf('gateway', '');
 
-const ROUTES: Route[] = [
+const ROUTES: TableRoute<RolesApiDeps>[] = [
   {
     path: /^\/api\/roles\/?$/,
     methods: {
       GET: (deps, caller) => listOrgRoles(deps, caller),
-      POST: async (deps, caller, _params, body) => createRole(deps, caller, await body()),
+      POST: async (deps, caller, _params, req) => createRole(deps, caller, await body(req)),
     },
   },
   {
     path: new RegExp(`^/api/roles/${ROLE}$`),
     methods: {
-      PATCH: async (deps, caller, [id = ''], body) => changeRole(deps, caller, id, await body()),
+      PATCH: async (deps, caller, [id = ''], req) => changeRole(deps, caller, id, await body(req)),
       DELETE: (deps, caller, [id = '']) => removeRole(deps, caller, id),
     },
   },
@@ -53,7 +46,7 @@ const ROUTES: Route[] = [
   {
     path: new RegExp(`^/api/grants/gateway/${SUBJECT}$`),
     methods: {
-      PUT: async (deps, caller, [subject = ''], body) => grantItem(deps, caller, GATEWAY, subject, await body()),
+      PUT: async (deps, caller, [subject = ''], req) => grantItem(deps, caller, GATEWAY, subject, await body(req)),
       DELETE: (deps, caller, [subject = '']) => ungrantItem(deps, caller, GATEWAY, subject),
     },
   },
@@ -64,37 +57,12 @@ const ROUTES: Route[] = [
   {
     path: new RegExp(`^/api/grants/${ITEM}/${SUBJECT}$`),
     methods: {
-      PUT: async (deps, caller, [kind = '', id = '', subject = ''], body) => grantItem(deps, caller, itemOf(kind, id), subject, await body()),
+      PUT: async (deps, caller, [kind = '', id = '', subject = ''], req) => grantItem(deps, caller, itemOf(kind, id), subject, await body(req)),
       DELETE: (deps, caller, [kind = '', id = '', subject = '']) => ungrantItem(deps, caller, itemOf(kind, id), subject),
     },
   },
 ];
 
-async function answer(req: IncomingMessage, deps: RolesApiDeps, handler: Handler, params: string[]): Promise<unknown> {
-  const caller = await callerOf(req, deps.keys);
-  return handler(deps, caller, params, () => readJsonBody(req, BODY_MAX));
-}
-
 export function handleRolesApiRequest(req: IncomingMessage, res: ServerResponse, deps: RolesApiDeps): boolean {
-  const path = (req.url ?? '').split('?')[0] ?? '';
-  const route = ROUTES.find((r) => r.path.test(path));
-  if (route === undefined) return false;
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204, cors(req)).end();
-    return true;
-  }
-  const handler = route.methods[req.method ?? ''];
-  if (handler === undefined) {
-    sendJson(req, res, 405, { error: 'method not allowed' });
-    return true;
-  }
-  const params = route.path.exec(path)?.slice(1) ?? [];
-  answer(req, deps, handler, params)
-    .then((result) => {
-      sendJson(req, res, 200, result);
-    })
-    .catch((err: unknown) => {
-      apiFailure(req, res, err instanceof ApiError ? err : new Error(failureText(err)), 'roles');
-    });
-  return true;
+  return handleTable(req, res, deps, ROUTES, { label: 'roles' });
 }

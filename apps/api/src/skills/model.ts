@@ -1,10 +1,10 @@
 import { parseId } from '@metro-labs/core/ids';
 import { ApiError } from '@metro-labs/http/api-error';
-import type { Session } from '@metro-labs/http/user-token';
 import type { SkillOrigin } from '@metro-labs/connectors/db/skill-writes';
 import { SKILL_LIMITS, type SkillLimits } from '@metro-labs/connectors/skill-save';
 import type { Database } from '../db/client.js';
 import type { SkillListRow } from '../db/skills.js';
+import type { Caller } from '../server-route.js';
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -16,10 +16,7 @@ export interface SkillsDeps {
   limits?: Partial<SkillLimits>;
 }
 
-export interface Caller {
-  session: Session;
-  owner: string;
-}
+export type { Caller };
 
 export interface SkillRow {
   id: string;

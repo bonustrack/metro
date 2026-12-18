@@ -185,6 +185,22 @@ describe('a routine', () => {
     expect((await api('PATCH', `/api/routines/${id}`, { rule: { every: 'hour', minute: 15, zone: 'UTC' } })).body).toMatchObject({ routine: { nextAt: Date.parse('2026-12-17T10:15:00.000Z') } });
     expect((await api('PATCH', `/api/routines/${id}`, { prompt: 'Something else' })).body).toMatchObject({ routine: { prompt: 'Something else', nextAt: Date.parse('2026-12-17T10:15:00.000Z') } });
   });
+
+  test('a change tells the live stream of its organization; a read or a refused change does not', async () => {
+    const told: string[] = [];
+    deps.live = { chat: () => undefined, person: () => undefined, routines: (owner) => { told.push(owner); } };
+    try {
+      const id = await add();
+      await page(id);
+      await listed();
+      expect((await api('PATCH', `/api/routines/${id}`, { title: 'Mine now' }, BOB)).status).toBe(403);
+      expect((await api('PATCH', `/api/routines/${id}`, { title: 'Evening report' })).status).toBe(200);
+      expect((await api('DELETE', `/api/routines/${id}`)).status).toBe(200);
+      expect(told).toEqual([TEST_OWNER, TEST_OWNER, TEST_OWNER]);
+    } finally {
+      delete deps.live;
+    }
+  });
 });
 
 describe('a run', () => {

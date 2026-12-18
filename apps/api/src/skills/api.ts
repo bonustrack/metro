@@ -1,29 +1,19 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ApiError } from '@metro-labs/http/api-error';
-import { apiFailure, cors, readJsonBody, sendJson } from '@metro-labs/http/api-http';
+import { cors, readJsonBody } from '@metro-labs/http/api-http';
 import type { KeySource } from '@metro-labs/http/user-token';
-import { failureText } from '@metro-labs/connectors/db/errors';
-import { callerOf } from '../server-route.js';
+import { handleTable, ID, type TableRoute } from '../server-route.js';
 import { copySkills, type SkillsCopyDeps } from './copy.js';
-import type { Caller } from './model.js';
 import { agentSkills, downloadFile, listSkills, RawFile, readRevision, readSkill } from './read.js';
 import { addSource, listSources, removeSource, syncSourceNow, updateSource } from './sources.js';
 import { skillUsage, usageOverview } from './usage.js';
 import { createSkill, deleteSkill, restoreSkill, reviseSkill, setSkillAgents, uploadFile } from './write.js';
 
-const ID = '([A-Za-z0-9_-]{11})';
 const FILES_BODY_MAX = 16 * 1024 * 1024;
 const SMALL_BODY_MAX = 64 * 1024;
 
 export interface SkillsApiDeps extends SkillsCopyDeps {
   keys: KeySource;
-}
-
-type Handler = (deps: SkillsApiDeps, caller: Caller, params: string[], req: IncomingMessage) => Promise<unknown>;
-
-interface Route {
-  path: RegExp;
-  methods: Partial<Record<string, Handler>>;
 }
 
 const files = (req: IncomingMessage): Promise<unknown> => readJsonBody(req, FILES_BODY_MAX);
@@ -38,7 +28,7 @@ function filePath(raw: string): string {
   }
 }
 
-const ROUTES: Route[] = [
+const ROUTES: TableRoute<SkillsApiDeps>[] = [
   {
     path: /^\/api\/skills\/?$/,
     methods: {
@@ -110,7 +100,8 @@ const ROUTES: Route[] = [
   },
 ];
 
-function sendFile(req: IncomingMessage, res: ServerResponse, file: RawFile): void {
+function sendFile(req: IncomingMessage, res: ServerResponse, file: unknown): boolean {
+  if (!(file instanceof RawFile)) return false;
   res.writeHead(200, {
     ...cors(req),
     'content-type': file.type.startsWith('text/') ? `${file.type}; charset=utf-8` : file.type,
@@ -121,34 +112,9 @@ function sendFile(req: IncomingMessage, res: ServerResponse, file: RawFile): voi
     'cache-control': 'no-store',
   });
   res.end(file.bytes);
-}
-
-async function answer(req: IncomingMessage, deps: SkillsApiDeps, handler: Handler, params: string[]): Promise<unknown> {
-  const caller = await callerOf(req, deps.keys);
-  return handler(deps, caller, params, req);
+  return true;
 }
 
 export function handleSkillsApiRequest(req: IncomingMessage, res: ServerResponse, deps: SkillsApiDeps): boolean {
-  const path = (req.url ?? '').split('?')[0] ?? '';
-  const route = ROUTES.find((r) => r.path.test(path));
-  if (route === undefined) return false;
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204, cors(req)).end();
-    return true;
-  }
-  const handler = route.methods[req.method ?? ''];
-  if (handler === undefined) {
-    sendJson(req, res, 405, { error: 'method not allowed' });
-    return true;
-  }
-  const params = route.path.exec(path)?.slice(1) ?? [];
-  answer(req, deps, handler, params)
-    .then((result) => {
-      if (result instanceof RawFile) sendFile(req, res, result);
-      else sendJson(req, res, 200, result);
-    })
-    .catch((err: unknown) => {
-      apiFailure(req, res, err instanceof ApiError ? err : new Error(failureText(err)), 'skills');
-    });
-  return true;
+  return handleTable(req, res, deps, ROUTES, { label: 'skills', send: sendFile });
 }

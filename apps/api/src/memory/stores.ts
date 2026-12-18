@@ -2,6 +2,7 @@ import { newId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
+import { bodyField } from '@metro-labs/http/api-http';
 import { connectorPolicyOf, type ConnectorPolicy } from '@metro-labs/http/connector-policy';
 import type { Database } from '@metro-labs/connectors/db/database';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
@@ -38,8 +39,6 @@ export interface StoreView {
   ownAgent: string | null;
   agents: StoreAgentView[];
 }
-
-const fieldOf = (body: unknown, key: string): unknown => (isRecord(body) ? body[key] : undefined);
 
 const flat = (text: string): string => text.replace(/\p{Cc}/gu, ' ').trim();
 
@@ -126,8 +125,8 @@ export async function listStores(deps: MemoryDeps, caller: Caller): Promise<{ st
 
 export async function createStore(deps: MemoryDeps, caller: Caller, body: unknown): Promise<{ store: StoreView }> {
   admin(caller, 'store');
-  const name = nameOf(fieldOf(body, 'name'));
-  const description = descriptionOf(fieldOf(body, 'description'));
+  const name = nameOf(bodyField(body, 'name'));
+  const description = descriptionOf(bodyField(body, 'description'));
   const db = deps.db();
   for (let tries = 1; ; tries += 1) {
     const row: StoreRow = { id: newId(), owner: caller.owner, name, slug: await freeSlug(db, caller.owner, name), description, createdAt: deps.now(), createdBy: caller.session.userId };
@@ -190,7 +189,7 @@ const ownAccess = (): ApiError => new ApiError("This is the agent's own memory: 
 
 export async function giveStore(deps: MemoryDeps, caller: Caller, rawStore: string, rawAgent: string, body: unknown): Promise<{ store: StoreView }> {
   admin(caller, 'store');
-  const policy = JSON.stringify(policyOf(fieldOf(body, 'policy')));
+  const policy = JSON.stringify(policyOf(bodyField(body, 'policy')));
   const agent = agentId(rawAgent);
   const db = deps.db();
   const row = await heldStore(db, caller, rawStore);

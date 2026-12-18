@@ -10,7 +10,7 @@ import type { KeySource } from '@metro-labs/http/user-token';
 import { readChunksUpTo, sessionFileAt, type SessionFileRow } from '@metro-labs/connectors/db/session-reads';
 import { tailLines, toolCallIn, transcriptBefore, type ChunkAt } from '@metro-labs/connectors/session-reading';
 import { openChunk, openTitle } from '@metro-labs/connectors/session-seal';
-import { callerOf } from '../server-route.js';
+import { callerOf, ID } from '../server-route.js';
 import type { Database } from '../db/client.js';
 import { reachIn } from '../db/chat-seats.js';
 import { chatOf, type ChatRow } from '../db/chats.js';
@@ -18,7 +18,6 @@ import { memberAccess } from '../chats/model.js';
 import { agentInOrganization, chatSessionOf, dropSession, listedSessions, storedChunks, workersOf } from '../db/agent-sessions.js';
 import { notSetUp } from './files.js';
 
-const ID = '([A-Za-z0-9_-]{11})';
 const SESSION = '([A-Za-z0-9-]{8,64})';
 const TOOL_USE_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const RAW_BATCH = 16;

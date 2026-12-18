@@ -1,12 +1,13 @@
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
 import { ApiError } from '@metro-labs/http/api-error';
-import type { Session, KeySource } from '@metro-labs/http/user-token';
+import type { KeySource } from '@metro-labs/http/user-token';
 import type { OrgModelStore } from '@metro-labs/connectors/db/models';
 import type { ModelRefreshDeps } from '@metro-labs/connectors/model-refresh';
 import { OwnerTickets } from '../agents/tickets.js';
 import type { ListCache } from './list-cache.js';
 import type { ModelUsageStore } from '@metro-labs/connectors/db/model-call-stats';
 import type { AccessReader } from '../roles/access.js';
+import type { Caller } from '../server-route.js';
 
 const DEVICE_TTL_MS = 15 * 60_000;
 
@@ -63,10 +64,7 @@ export interface ModelsDeps {
   access: AccessReader;
 }
 
-export interface Caller {
-  session: Session;
-  owner: string;
-}
+export type { Caller };
 
 export const MODELS_MAX = 100;
 

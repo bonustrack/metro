@@ -7,11 +7,11 @@ import { bearerSession, bearerToken, type KeySource, type Session } from '@metro
 import { guestChats, reachIn, seatsOf, type ChatAccess, type Reach } from '../db/chat-seats.js';
 import { chatAgentOf, chatById, messagesOf, type ChatRow } from '../db/chats.js';
 import { organizationNameOf } from '../db/directory-rows.js';
+import { ID } from '../server-route.js';
 import { chatView, guestAccess, memberAccess, openTitle, type Viewer } from './model.js';
 import { activityOf, ALL_SEEN, chatMessages, chatPeople, keysOf, knownRev, lastOf, readChat, sinceKnown, withoutEmails, type Caller, type ChatPage, type ChatsDeps } from './read.js';
 import { postMessage, retryTicket, watchTicket } from './write.js';
 
-const ID = '([A-Za-z0-9_-]{11})';
 const LIST = /^\/api\/shared\/chats\/?$/;
 const ONE = new RegExp(`^/api/shared/chats/${ID}$`);
 const WRITE = new RegExp(`^/api/shared/chats/${ID}/(?:(messages)|(ticket)|messages/${ID}/ticket)$`);

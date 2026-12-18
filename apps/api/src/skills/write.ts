@@ -1,10 +1,9 @@
 import type { IncomingMessage } from 'node:http';
 import { newId, parseId } from '@metro-labs/core/ids';
-import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import { ORG_SKILL_FILE_MAX, SKILL_MD } from '@metro-labs/core/skill-check';
 import { ApiError } from '@metro-labs/http/api-error';
-import { readBodyBytes } from '@metro-labs/http/api-http';
+import { bodyField, readBodyBytes } from '@metro-labs/http/api-http';
 import { sealBytes } from '@metro-labs/connectors/secrets';
 import type { Database } from '../db/client.js';
 import { agentLoads, blobSizes, insertSkill, lockSkills, skillAgentIds, skillNamed, type SkillRecord } from '@metro-labs/connectors/db/skill-writes';
@@ -19,8 +18,6 @@ import { addBlobs, checked, checkLoads, commitRevision, draftOf, sha256Of, type 
 const AGENTS_MAX = 1000;
 
 const writerOf = (deps: SkillsDeps, caller: Caller): Writer => ({ owner: caller.owner, by: caller.session.userId, now: deps.now(), limits: limitsOf(deps) });
-
-const fieldOf = (body: unknown, key: string): unknown => (isRecord(body) ? body[key] : undefined);
 
 function revisionOf(value: unknown, what: string): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) throw new ApiError(`${what} must be a revision number.`, 400);
@@ -37,9 +34,9 @@ async function lockedSkill(tx: Database, owner: string, id: string): Promise<Ski
 export async function createSkill(deps: SkillsDeps, caller: Caller, body: unknown): Promise<{ skill: SkillRow }> {
   admin(caller);
   const key = sealKey(deps);
-  const name = fieldOf(body, 'name');
+  const name = bodyField(body, 'name');
   if (typeof name !== 'string') throw new ApiError('name must be text.', 400);
-  const raw = fieldOf(body, 'files');
+  const raw = bodyField(body, 'files');
   const inputs: FileInput[] = raw === undefined ? [{ path: SKILL_MD, executable: null, bytes: starterSkill(name) }] : filesInput(raw);
   const draft = await draftOf(deps.db(), key, caller.owner, name, inputs);
   const writer = writerOf(deps, caller);
@@ -60,10 +57,10 @@ export async function reviseSkill(deps: SkillsDeps, caller: Caller, rawId: strin
   const key = sealKey(deps);
   const skill = await foundSkill(deps.db(), caller.owner, rawId);
   readOnly(skill.origin);
-  const expected = revisionOf(fieldOf(body, 'revision'), 'revision');
+  const expected = revisionOf(bodyField(body, 'revision'), 'revision');
   const stale = (): ApiError => new ApiError('This skill changed since you opened it. Reload it and make your change again.', 409);
   if (expected !== skill.revision) throw stale();
-  const draft = await draftOf(deps.db(), key, caller.owner, skill.name, filesInput(fieldOf(body, 'files')), await revisionFiles(deps.db(), skill.id, skill.revision));
+  const draft = await draftOf(deps.db(), key, caller.owner, skill.name, filesInput(bodyField(body, 'files')), await revisionFiles(deps.db(), skill.id, skill.revision));
   const writer = writerOf(deps, caller);
   await deps.db().transaction(async (tx) => {
     const now = await lockedSkill(tx, caller.owner, skill.id);
@@ -78,7 +75,7 @@ export async function restoreSkill(deps: SkillsDeps, caller: Caller, rawId: stri
   const key = sealKey(deps);
   const skill = await foundSkill(deps.db(), caller.owner, rawId);
   readOnly(skill.origin);
-  const files = await revisionFiles(deps.db(), skill.id, revisionOf(fieldOf(body, 'revision'), 'revision'));
+  const files = await revisionFiles(deps.db(), skill.id, revisionOf(bodyField(body, 'revision'), 'revision'));
   const root = files.find((file) => file.path === SKILL_MD);
   if (root === undefined) throw new ApiError('no such revision', 404);
   const { description } = checked(skill.name, files, await openSkillBlob(deps.db(), key, caller.owner, root.sha256));
@@ -141,7 +138,7 @@ function agentIds(value: unknown): string[] {
 export async function setSkillAgents(deps: SkillsDeps, caller: Caller, rawId: string, body: unknown): Promise<{ agents: string[] }> {
   admin(caller);
   const skill = await foundSkill(deps.db(), caller.owner, rawId);
-  const ids = agentIds(fieldOf(body, 'agents'));
+  const ids = agentIds(bodyField(body, 'agents'));
   const owned = new Set((await ownedAgents(deps.db(), caller.owner, ids)).map((agent) => agent.id));
   const stranger = ids.find((id) => !owned.has(id));
   if (stranger !== undefined) throw new ApiError(`Agent ${stranger} is not an agent of this organization.`, 400);

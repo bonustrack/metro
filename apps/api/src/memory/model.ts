@@ -1,16 +1,13 @@
 import { parseId } from '@metro-labs/core/ids';
 import { ApiError } from '@metro-labs/http/api-error';
-import type { Session } from '@metro-labs/http/user-token';
 import type { Database } from '@metro-labs/connectors/db/database';
 import { agentSpace, memoryAgent, storeSpace, type MemorySpace } from '@metro-labs/connectors/db/memory';
 import { storeOf } from '@metro-labs/connectors/db/memory-stores';
 import { noNote, noStore } from '@metro-labs/connectors/memory-model';
 import { accessOf, mayStore } from '../roles/access.js';
+import type { Caller } from '../server-route.js';
 
-export interface Caller {
-  session: Session;
-  owner: string;
-}
+export type { Caller };
 
 export interface Place {
   kind: MemorySpace['kind'];

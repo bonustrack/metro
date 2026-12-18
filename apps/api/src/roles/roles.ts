@@ -1,7 +1,7 @@
 import { log } from '@metro-labs/core/log';
 import { isRecord } from '@metro-labs/core/is-record';
 import { ApiError } from '@metro-labs/http/api-error';
-import type { KeySource, Session } from '@metro-labs/http/user-token';
+import type { KeySource } from '@metro-labs/http/user-token';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import type { Database } from '../db/client.js';
 import {
@@ -19,6 +19,7 @@ import {
   ROLES_MAX,
   type RoleRow,
 } from '../db/roles.js';
+import type { Caller } from '../server-route.js';
 
 const NAME_MAX = 64;
 const CONTROL = /\p{Cc}/gu;
@@ -29,10 +30,7 @@ export interface RolesApiDeps {
   now: () => number;
 }
 
-export interface Caller {
-  session: Session;
-  owner: string;
-}
+export type { Caller };
 
 export function admin(caller: Caller, what: string): void {
   if (caller.session.role !== 'admin') throw new ApiError(`Only an admin of the organization can ${what}.`, 403);
