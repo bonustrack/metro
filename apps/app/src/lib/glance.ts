@@ -1,6 +1,5 @@
 import { flattenAccounts, type AccountGroup } from '@metro-labs/client/api/accounts';
 import { stationLabel } from '@metro-labs/client/api/attach';
-import type { LatestUsage } from '@metro-labs/client/api/latest-usage';
 import type { Machine } from '@metro-labs/client/api/machine';
 import type { ModelSettings } from '@metro-labs/client/api/model';
 import { limitingWindow, modelWindows, usageModel } from '@metro-labs/client/api/model-usage';
@@ -64,22 +63,16 @@ export function uptimeWords(seconds: number): string {
   return days === 1 ? '1 day' : `${String(days)} days`;
 }
 
-function diskShare(machine: Machine | undefined): number | null {
+export function diskShare(machine: Machine | undefined): number | null {
   const disk = machine?.disk;
   if (disk === null || disk === undefined || disk.totalBytes === 0) return null;
   return ((disk.totalBytes - disk.freeBytes) / disk.totalBytes) * 100;
 }
 
-function readings(machine: Machine | undefined, usage: LatestUsage | undefined): [string, number][] {
-  const all: [string, number | null][] = [['CPU', usage?.cpu ?? null], ['Memory', usage?.memory ?? null], ['Disk', usage?.disk ?? diskShare(machine)]];
-  return all.flatMap(([label, value]) => (value === null ? [] : [[label, value]]));
-}
-
-export function serverGlance(machine: Machine | undefined, usage: LatestUsage | undefined, place: string | null = null): Glance {
-  const subtitle = place ?? (machine === undefined ? 'Online' : `Up ${uptimeWords(machine.uptimeSeconds)}`);
-  const shown = readings(machine, usage);
-  const worst = shown.reduce<[string, number] | null>((most, reading) => (most === null || reading[1] > most[1] ? reading : most), null);
-  if (worst === null) return { subtitle, value: null };
-  if (worst[1] >= WARN) return { subtitle, value: `${worst[0]} ${String(Math.round(worst[1]))}%`, tone: 'danger' };
+export function serverGlance(machine: Machine | undefined): Glance {
+  const subtitle = machine === undefined ? 'Online' : `Up ${uptimeWords(machine.uptimeSeconds)}`;
+  const disk = diskShare(machine);
+  if (disk === null) return { subtitle, value: null };
+  if (disk >= WARN) return { subtitle, value: `Disk ${String(Math.round(disk))}%`, tone: 'danger' };
   return { subtitle, value: 'All good', tone: 'success' };
 }

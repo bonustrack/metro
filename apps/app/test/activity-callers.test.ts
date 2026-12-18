@@ -5,7 +5,7 @@ import type { Server } from '@metro-labs/client/api/servers';
 import { callerChoices, callerFace, knownCaller, peopleById } from '../src/lib/activity-callers.ts';
 import { emptyCalls } from '../src/lib/call-stats.ts';
 
-const EMMA: Server = { kind: 'box', id: 'agent000001', name: 'Emma', host: 'emma.tail0000.ts.net', addedAt: '', instanceId: null, launchedAt: null, avatar: null, slug: 'emma' };
+const EMMA: Server = { kind: 'box', id: 'agent000001', name: 'Emma', host: 'emma.tail0000.ts.net', addedAt: '', avatar: null, slug: 'emma' };
 const SAM: Member = { membershipId: 'om_1', userId: 'user_01SAM', email: 'sam@acme.test', name: 'Sam Sales', picture: 'https://img.test/sam.png', role: 'member' };
 
 const call = (patch: Partial<ActivityCall>): ActivityCall => ({

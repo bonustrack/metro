@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ModelSettings } from '@metro-labs/client/api/model';
-import { exactTime, healthValue, promptKind, regionShort, retentionWords, routeSummary, runnerValue, shortVersion, sizeValue, storageValue, usageValue, weekUsage } from '../src/lib/settings-values.ts';
+import { exactTime, healthValue, promptKind, retentionWords, routeSummary, runnerValue, shortVersion, usageValue, weekUsage } from '../src/lib/settings-values.ts';
 
 const NOW = Date.parse('2026-10-16T10:00:00Z');
 const LATER = '2026-10-19T10:00:00Z';
@@ -12,28 +12,11 @@ describe('the values a Settings row shows', () => {
     expect(shortVersion(null)).toBe('Unknown');
   });
 
-  test('a region reads as its city, an unknown one as its code', () => {
-    expect(regionShort('eu-central-2')).toBe('Zurich');
-    expect(regionShort('us-east-1')).toBe('N. Virginia');
-    expect(regionShort('ap-south-9')).toBe('ap-south-9');
-  });
-
   test('retention says what the box really keeps, an older box included', () => {
     expect(retentionWords(36500)).toBe('Conversations are never deleted.');
     expect(retentionWords(7)).toBe('Conversations are deleted after 7 days.');
     expect(retentionWords(1)).toBe('Conversations are deleted after 1 day.');
     expect(retentionWords(null)).toBe('Conversations are deleted after 30 days.');
-  });
-
-  test('a size is CPUs and memory, else its AWS type', () => {
-    expect(sizeValue({ type: 't3.large', vcpus: 2, memoryMib: 8192, hourlyUsd: null })).toBe('2 CPUs · 8 GB');
-    expect(sizeValue({ type: 't3.micro', vcpus: 1, memoryMib: 512, hourlyUsd: null })).toBe('1 CPU · 0.5 GB');
-    expect(sizeValue({ type: 'm7.odd', vcpus: null, memoryMib: null, hourlyUsd: null })).toBe('m7.odd');
-  });
-
-  test('storage shows how full the disk is when CloudWatch knows', () => {
-    expect(storageValue(40, 31.4)).toBe('40 GB · 31% used');
-    expect(storageValue(40, null)).toBe('40 GB');
   });
 
   test('health is one word with a colour that means something', () => {

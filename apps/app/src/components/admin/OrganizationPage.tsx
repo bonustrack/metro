@@ -64,10 +64,10 @@ function AgentsGroup({ row, agents, now }: { row: AdminOrganization; agents: Adm
 }
 
 function PeopleGroup({ row }: { row: AdminOrganization }): ReactNode {
-  if (!row.member) return <Group label="Members and AWS accounts" note={`You are not a member of ${row.name}, so you cannot open its member and AWS settings.`}>{null}</Group>;
+  if (!row.member) return <Group label="Members" note={`You are not a member of ${row.name}, so you cannot open its member settings.`}>{null}</Group>;
   return (
-    <Group label="Members and AWS accounts">
-      <Item title="Members, invites and AWS accounts" subtitle={`Opens ${row.name} in Metro`} href={`${homeOf(row)}/organization`} />
+    <Group label="Members">
+      <Item title="Members and invites" subtitle={`Opens ${row.name} in Metro`} href={`${homeOf(row)}/organization`} />
     </Group>
   );
 }
@@ -107,8 +107,8 @@ export function OrganizationPageSkeleton({ id }: { id: string }): ReactNode {
           ))}
         </Skeleton>
       </Group>
-      <Group label="Members and AWS accounts">
-        <Item title="Members, invites and AWS accounts" subtitlePending chevron />
+      <Group label="Members">
+        <Item title="Members and invites" subtitlePending chevron />
       </Group>
       <DeleteOrganizationSkeleton />
     </Groups>

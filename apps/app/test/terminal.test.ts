@@ -4,7 +4,7 @@ import { forcedInit, plainPress } from '../src/components/terminal-select.ts';
 import { keySequence, stickyCtrl, withCtrl } from '../src/components/terminal-keys.ts';
 
 describe('the terminal socket address', () => {
-  test('follows the daemon base, ws on loopback and wss through the funnel, ticket in the path', () => {
+  test('follows the daemon base, ws on loopback and wss through the public address, ticket in the path', () => {
     expect(terminalSocketUrl('/api/terminal/abc', 'http://127.0.0.1:8420')).toBe('ws://127.0.0.1:8420/api/terminal/abc');
     expect(terminalSocketUrl('/api/terminal/abc', 'https://metro-k3x9p2.tail1234.ts.net')).toBe('wss://metro-k3x9p2.tail1234.ts.net/api/terminal/abc');
   });

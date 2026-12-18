@@ -2,14 +2,11 @@ import type { ModelSettings, Provider } from '@metro-labs/client/api/model';
 import { limitingWindow, modelWindows } from '@metro-labs/client/api/model-usage';
 import type { ModelRoute } from '@metro-labs/client/api/model-route';
 import type { PermissionMode } from '@metro-labs/client/api/claude-box';
-import type { ServerSize } from '@metro-labs/client/api/size';
 import type { UsageWindow } from '@metro-labs/client/api/usage';
-import { regionName } from '@metro-labs/client/aws/regions';
 import type { Tone } from './tone.js';
 
 const DISK_FULL = 90;
 const PRERELEASE = /^\d+\.\d+\.\d+-/;
-const IN_PARENS = /\(([^)]+)\)/;
 
 export interface Shown {
   text: string;
@@ -17,23 +14,6 @@ export interface Shown {
 }
 
 export const shortVersion = (version: string | null): string => (version === null ? 'Unknown' : version.replace(PRERELEASE, ''));
-
-export function regionShort(code: string): string {
-  const name = regionName(code);
-  return IN_PARENS.exec(name)?.[1] ?? name;
-}
-
-const gigabytes = (mib: number): string => `${String(Math.round((mib / 1024) * 10) / 10)} GB`;
-
-export function sizeValue(size: ServerSize): string {
-  const cpu = size.vcpus === null ? '' : `${String(size.vcpus)} ${size.vcpus === 1 ? 'CPU' : 'CPUs'}`;
-  const memory = size.memoryMib === null ? '' : gigabytes(size.memoryMib);
-  const parts = [cpu, memory].filter((part) => part !== '');
-  return parts.length === 0 ? size.type : parts.join(' · ');
-}
-
-export const storageValue = (sizeGib: number, diskUsed: number | null): string =>
-  diskUsed === null ? `${String(sizeGib)} GB` : `${String(sizeGib)} GB · ${String(Math.round(diskUsed))}% used`;
 
 interface HealthInput {
   state: string | undefined;

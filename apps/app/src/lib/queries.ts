@@ -20,11 +20,6 @@ import { sessionPollMs } from '@metro-labs/client/api/runner-activity';
 import { fetchUpdate, type UpdateCheck } from '@metro-labs/client/api/update';
 import { fetchServers, probeServer, toServer, type Server, type ServerStatus } from '@metro-labs/client/api/servers';
 import { fetchMachine, type Machine } from '@metro-labs/client/api/machine';
-import { fetchUsage, type ResourceRange, type Usage } from '@metro-labs/client/api/resources';
-import { fetchLatestUsage, type LatestUsage } from '@metro-labs/client/api/latest-usage';
-import { fetchLaunchOverview, type LaunchOverview } from '@metro-labs/client/api/launch';
-import { fetchSize, jobRunning, type SizeView } from '@metro-labs/client/api/size';
-import { applying, fetchStorage, growRunning, type StorageView } from '@metro-labs/client/api/storage';
 import { fetchSchedules, type Schedules } from '@metro-labs/client/api/schedules';
 import { currentOrganization, forOrganization } from '@metro-labs/client/auth/org-route';
 import { readItem, writeItem } from '@metro-labs/client/platform';
@@ -206,38 +201,6 @@ export function useOrganizationAvatar(organization: string | null): string | nul
 
 export const refreshOrganizations = (client: QueryClient): Promise<void> => client.invalidateQueries({ queryKey: [ORGANIZATIONS] });
 
-export function useLaunchOverviewQuery(): UseQueryResult<LaunchOverview> {
-  return useQuery({ queryKey: orgKey('launch-overview'), queryFn: () => fetchLaunchOverview(), staleTime: 60_000, retry: false });
-}
-
-const RESIZE_POLL_MS = 3_000;
-const MOVING = ['pending', 'stopping', 'shutting-down'];
-
-const resizePoll = (data: SizeView | null | undefined): number | false =>
-  data?.resizable === true && (jobRunning(data.job) || MOVING.includes(data.state)) ? RESIZE_POLL_MS : false;
-
-export function useSizeQuery(serverId: string): UseQueryResult<SizeView | null> {
-  return useQuery({
-    queryKey: orgKey('size', serverId),
-    queryFn: () => fetchSize(serverId),
-    staleTime: 30_000,
-    refetchOnMount: true,
-    retry: false,
-    refetchInterval: (query) => resizePoll(query.state.data),
-  });
-}
-
-const CHANGE_POLL_MS = 15_000;
-
-const storagePoll = (data: StorageView | null | undefined): number | false => {
-  if (data?.growable !== true) return false;
-  if (growRunning(data.job)) return RESIZE_POLL_MS;
-  return applying(data.modification) ? CHANGE_POLL_MS : false;
-};
-
-export const useStorageQuery = (serverId: string): UseQueryResult<StorageView | null> =>
-  useQuery({ queryKey: orgKey('storage', serverId), queryFn: () => fetchStorage(serverId), staleTime: 30_000, retry: false, refetchInterval: (query) => storagePoll(query.state.data) });
-
 const statusKey = (host: string): string[] => ['server-status', host];
 
 const serverStatusOptions = (host: string): UseQueryOptions<ServerStatus, Error, ServerStatus, string[]> => ({
@@ -265,12 +228,6 @@ export const useUpdateQuery = (): UseQueryResult<UpdateCheck> => useBoxQuery('up
 
 export const useMachineQuery = (): UseQueryResult<Machine> =>
   useBoxQuery('machine', fetchMachine, { staleTime: 30_000, refetchInterval: 60_000 });
-
-export const useUsageQuery = (serverId: string, range: ResourceRange): UseQueryResult<Usage | null> =>
-  useQuery({ queryKey: orgKey('usage', serverId, range), queryFn: () => fetchUsage(serverId, range), staleTime: 30_000, refetchInterval: 60_000, retry: false });
-
-export const useLatestUsageQuery = (): UseQueryResult<Record<string, LatestUsage>> =>
-  useQuery({ queryKey: orgKey('latest-usage'), queryFn: fetchLatestUsage, staleTime: 60_000, refetchInterval: 60_000, retry: false });
 
 export const useClaudeSessionQuery = ({ live = false }: { live?: boolean } = {}): UseQueryResult<ClaudeSessionStatus> =>
   useBoxQuery('claude-session', fetchClaudeSession, { staleTime: 3_000, refetchInterval: (query) => sessionPollMs(query.state.data, live) });

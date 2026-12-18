@@ -9,8 +9,6 @@ interface AgentRow {
   id: string;
   name: string | null;
   addedAt: string;
-  instanceId: string | null;
-  launchedAt: string | null;
   avatar: string | null;
   slug: string | null;
 }
@@ -54,8 +52,6 @@ function agentRowOf(value: Record<string, unknown> & { id: string }): AgentRow {
     id: value.id,
     name: filled(value.name),
     addedAt: typeof value.addedAt === 'string' ? value.addedAt : '',
-    instanceId: filled(value.instanceId),
-    launchedAt: filled(value.launchedAt),
     avatar: pngAvatar(value.avatar),
     slug: filled(value.slug),
   };

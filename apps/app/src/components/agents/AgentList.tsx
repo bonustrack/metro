@@ -19,7 +19,7 @@ import { useIsNarrow } from '../../lib/media.js';
 import { openJump } from '../../lib/jump-store.js';
 import { useDocumentTitle } from '../../lib/title.js';
 import { go } from '../../lib/nav.js';
-import { mayAddAgent } from '../../lib/launch-steps.js';
+import { mayAddAgent } from '../../lib/new-agent.js';
 import { activeAccount } from '@metro-labs/client/auth/account';
 
 const PENDING = { title: 80, subtitle: 140 } as const;

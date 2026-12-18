@@ -69,7 +69,6 @@ const ACCESS_KEYS_PATH = new RegExp(`^#?/(${HOST})/keys$`);
 const AGENT_ACTIVITY_PATH = new RegExp(`^#?/(${HOST})/activity$`);
 const ORG_MODEL_ADD_PATH = /^#?\/organization\/models\/add(?:\/([a-z]{1,32}))?$/;
 const ORG_MODEL_SIGN_IN_PATH = new RegExp(`^#?/organization/models/(${ID})/sign-in$`);
-const ORG_AWS_PATH = /^#?\/organization\/aws$/;
 const ORG_ROLE_PATH = /^#?\/organization\/roles\/(role_[0-9A-Z]{26})$/;
 const ORG_SKILLS_PATH = /^#?\/skills$/;
 const ORG_SKILL_SOURCES_PATH = /^#?\/skills\/sources$/;
@@ -101,7 +100,6 @@ const EXACT: [RegExp, Selection][] = [
   [ORGANIZATION_PATH, { kind: 'organization' }],
   [MENU_PATH, { kind: 'menu' }],
   [ORG_CONNECTORS_PATH, { kind: 'org-connectors' }],
-  [ORG_AWS_PATH, { kind: 'org-aws' }],
   [ORG_CONNECTOR_NEW_PATH, { kind: 'org-connector-new' }],
   [ORG_SKILLS_PATH, { kind: 'org-skills' }],
   [ORG_SKILL_SOURCES_PATH, { kind: 'org-skill-sources' }],
@@ -218,7 +216,7 @@ const SCOPED: [RegExp, (project: string, a: string, b: string) => Selection][] =
   [ADD_CHAT_PATH, (project, station) => (station === '' ? { kind: 'add-chat', project } : { kind: 'add-chat', project, station })],
   [BACKUP_PATH, (project) => ({ kind: 'backup', project })],
   [PROFILE_PATH, (project) => ({ kind: 'agent-profile', project })],
-  [LAUNCH_LOG_PATH, (project) => ({ kind: 'machine', id: project, tab: 'launch-log' })],
+  [LAUNCH_LOG_PATH, (project) => ({ kind: 'machine', id: project })],
   [SKILLS_GITHUB_PATH, (project) => ({ kind: 'skills', project })],
   [ACCESS_KEYS_PATH, (project) => ({ kind: 'access-keys', project })],
   [AGENT_ACTIVITY_PATH, (project) => ({ kind: 'agent-activity', project })],
@@ -272,7 +270,6 @@ const ORGANIZATION_PAGES: Partial<Record<Selection['kind'], string>> = {
   'org-models': 'organization/models',
   'org-route': 'organization/models/default',
   'org-usage': 'organization/models/usage',
-  'org-aws': 'organization/aws',
   'org-skills': 'skills',
   'org-skill-sources': 'skills/sources',
   'org-skill-source-new': 'skills/sources/new',

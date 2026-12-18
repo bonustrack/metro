@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import type { BoxServer, Server } from '@metro-labs/client/api/servers';
 import { machineAt, machineIn, machineName, machinesOf, machineState, usedBy } from '../src/lib/machines.ts';
 
-const box = (id: string, more: Partial<BoxServer> = {}): BoxServer => ({ kind: 'box', id, host: `metro-${id}.tail17c4f8.ts.net`, name: null, addedAt: '', instanceId: null, launchedAt: null, avatar: null, slug: null, machine: true, ...more });
-const remote: Server = { kind: 'remote', id: 'remote00001', host: null, name: 'Desk', addedAt: '', instanceId: null, launchedAt: null, avatar: null, slug: null };
+const box = (id: string, more: Partial<BoxServer> = {}): BoxServer => ({ kind: 'box', id, host: `metro-${id}.tail17c4f8.ts.net`, name: null, addedAt: '', avatar: null, slug: null, machine: true, ...more });
+const remote: Server = { kind: 'remote', id: 'remote00001', host: null, name: 'Desk', addedAt: '', avatar: null, slug: null };
 
 describe('a machine is the server of an agent that has one', () => {
   test('it is named after its node, never the whole address', () => {

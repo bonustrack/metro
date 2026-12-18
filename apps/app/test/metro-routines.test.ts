@@ -6,7 +6,7 @@ import { KEPT_NOTE, draftOf, inputOfDraft, metroRow, metroStatus, ruleOfDraft, s
 import { summaryParts } from '../src/lib/org-routines.ts';
 
 const AT = Date.parse('2026-12-18T08:00:00Z');
-const box = (id: string, name: string): BoxServer => ({ kind: 'box', id, name, host: `${id}.example.ts.net`, addedAt: '2026-01-01T00:00:00Z', instanceId: null, launchedAt: null, avatar: null, slug: null });
+const box = (id: string, name: string): BoxServer => ({ kind: 'box', id, name, host: `${id}.example.ts.net`, addedAt: '2026-01-01T00:00:00Z', avatar: null, slug: null });
 const run = (state: RoutineRun['state']): RoutineRun => ({ chat: 'chat0000001', at: AT, state, error: null });
 const routine = (over: Partial<Routine> = {}): Routine => ({
   id: 'rtn00000001',

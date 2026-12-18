@@ -1,7 +1,7 @@
 export const LOCAL_NETWORK_PERMISSIONS = ['local-network', 'local-network-access'] as const;
 
 export const LOCAL_NETWORK_BLOCKED =
-  'This browser does not let metro.box reach devices on your local network, and a Tailscale address counts as one. In the site settings of metro.box, allow Local network access, then try again.';
+  'This browser does not let metro.box reach devices on your local network. If this agent runs on your own computer or network, allow Local network access in the site settings of metro.box, then try again.';
 
 interface PermissionSource<T> {
   query(descriptor: { name: string }): Promise<T>;

@@ -5,10 +5,11 @@ import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { SkeletonText } from '../ui/Skeleton.js';
 import { machineAt, machineName } from '../../lib/machines.js';
-import { useClaudeSessionQuery, useLatestUsageQuery, useServerStatus } from '../../lib/queries.js';
+import { diskShare } from '../../lib/glance.js';
+import { useClaudeSessionQuery, useMachineQuery, useServerStatus } from '../../lib/queries.js';
 import { healthValue, type Shown } from '../../lib/settings-values.js';
 
-export const MACHINE_HINT = 'Size, storage, insights, files and restart';
+export const MACHINE_HINT = 'Health, files and restart';
 export const HEALTH_PENDING = 56;
 
 const settled = (query: { data: unknown; error: unknown }): boolean => query.data !== undefined || query.error !== null;
@@ -16,9 +17,9 @@ const settled = (query: { data: unknown; error: unknown }): boolean => query.dat
 function useHealth(server: BoxServer): Shown | undefined {
   const state = useServerStatus(server.host).data?.state;
   const session = useClaudeSessionQuery();
-  const latest = useLatestUsageQuery();
-  const known = state !== undefined && (state !== 'live' || (settled(session) && settled(latest)));
-  return known ? healthValue({ state, running: session.data?.running, disk: latest.data?.[server.id]?.disk ?? null }) : undefined;
+  const machine = useMachineQuery();
+  const known = state !== undefined && (state !== 'live' || (settled(session) && settled(machine)));
+  return known ? healthValue({ state, running: session.data?.running, disk: diskShare(machine.data) }) : undefined;
 }
 
 export function MachineGroup({ server }: { server: BoxServer }): ReactNode {

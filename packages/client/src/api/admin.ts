@@ -1,7 +1,6 @@
 import { baseFromSegment, builtInDaemon } from '../auth/daemon.js';
 import { accessToken, scopedOrganizationAccessToken } from './auth.js';
 import { callBearer } from './client.js';
-import { toLatestUsage, type LatestUsage } from './latest-usage.js';
 import { isRecord, pngAvatar, recordOf, records, str } from '../read.js';
 
 export async function fetchOperator(): Promise<boolean> {
@@ -49,7 +48,6 @@ export interface AgentRow {
   slug: string | null;
   addedAt: string | null;
   avatar: string | null;
-  instanceId: string | null;
 }
 
 const adminUrl = (path: string): string => `${builtInDaemon()}/api/admin${path}`;
@@ -125,16 +123,10 @@ export async function fetchAllAgents(): Promise<AgentRow[]> {
             slug: optional(a.slug),
             addedAt: optional(a.addedAt),
             avatar: optional(a.avatar),
-            instanceId: optional(a.instanceId),
           },
         ]
       : [];
   });
-}
-
-export async function fetchOrganizationUsage(organization: string): Promise<Record<string, LatestUsage>> {
-  const token = await scopedOrganizationAccessToken(organization);
-  return toLatestUsage(await callBearer({ method: 'GET', base: `${builtInDaemon()}/api/servers/usage` }, token));
 }
 
 export async function restartAgentIn(organization: string, host: string): Promise<void> {

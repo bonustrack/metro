@@ -90,18 +90,18 @@ export function useRemoveFromList(server: Server): ReturnType<typeof useConfirm>
   );
 }
 
-const keepsRunning = (server: Server): string => (server.instanceId === null ? 'The server keeps running.' : 'The server keeps running in AWS.');
+const KEEPS_RUNNING = 'The server keeps running.';
 
 export function RemoveDialog({ server, confirming }: { server: Server; confirming: ReturnType<typeof useConfirm> }): ReactNode {
   const name = serverLabel(server);
-  return <ConfirmDialog confirming={confirming} title={`Remove ${name} from Metro?`} lines={[`${name} leaves your list. ${keepsRunning(server)} Nothing on it is deleted.`]} action="Remove from Metro" />;
+  return <ConfirmDialog confirming={confirming} title={`Remove ${name} from Metro?`} lines={[`${name} leaves your list. ${KEEPS_RUNNING} Nothing on it is deleted.`]} action="Remove from Metro" />;
 }
 
 function RemoveRow({ server }: { server: Server }): ReactNode {
   const removing = useRemoveFromList(server);
   return (
     <>
-      <Item title="Remove from Metro" subtitle={keepsRunning(server)} danger chevron={false} onPress={removing.show} />
+      <Item title="Remove from Metro" subtitle={KEEPS_RUNNING} danger chevron={false} onPress={removing.show} />
       <RemoveDialog server={server} confirming={removing} />
     </>
   );

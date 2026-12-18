@@ -43,7 +43,7 @@ mock.module('./src/components/ui/Layout.js', () => ({
 }));
 mock.module('./src/lib/outdated-provider.js', () => ({ useOutdatedProvider: () => reads.outdated ?? null, outdatedLine: (info) => 'Update Metro to use ' + info.label + '.' }));
 mock.module('./src/lib/model-queries.js', () => ({ useModelQuery: () => reads.model, useOrgModelsQuery: () => reads.org }));
-mock.module('./src/lib/queries.js', () => ({ useMachineQuery: () => reads.machine, useModeQuery: () => reads.mode, useLatestUsageQuery: () => reads.usage, useSizeQuery: () => reads.size, useServersQuery: () => known(reads.servers ?? [BOX]) }));
+mock.module('./src/lib/queries.js', () => ({ useMachineQuery: () => reads.machine, useModeQuery: () => reads.mode, useServersQuery: () => known(reads.servers ?? [BOX]) }));
 const BOX = { kind: 'box', id: 'agntEmma001', host: 'metro-emma.ts.net', machine: true };
 const { AtAGlance } = await import('./src/components/home/Glance.tsx');
 const glance = (groups, more, rail = true) => {
@@ -52,12 +52,12 @@ const glance = (groups, more, rail = true) => {
   return rows;
 };
 const TITLES = ['Gateway', 'Machine', 'Channels'];
-const loading = { model: READING, mode: READING, machine: READING, usage: READING, size: READING, org: READING };
+const loading = { model: READING, mode: READING, machine: READING, org: READING };
 assert.deepEqual(glance(undefined, loading), TITLES.map((title) => title + ': pending'), 'every row holds its place while its read loads');
-assert.deepEqual(holds, [['Gateway', undefined, 'Claude subscription · 62% this week'], ['Machine', undefined, 'Zurich · 2 CPUs · 4 GB'], ['Channels', undefined, 'Telegram bot, WhatsApp']], 'a pending fact keeps a caption known before the data and samples the rest');
+assert.deepEqual(holds, [['Gateway', undefined, 'Claude subscription · 62% this week'], ['Machine', undefined, 'Up 12 days'], ['Channels', undefined, 'Telegram bot, WhatsApp']], 'a pending fact keeps a caption known before the data and samples the rest');
 assert.deepEqual(glance(undefined, loading, false), TITLES.map((title) => title + ': pending'), 'on a phone too');
-assert.deepEqual(holds, [['Gateway', undefined, 'Claude subscription · 62% this week'], ['Machine', undefined, 'Zurich · 2 CPUs · 4 GB'], ['Channels', undefined, 'Telegram bot, WhatsApp']], 'a pending row keeps a caption known before the data and samples the rest');
-const boxDown = { model: FAILED, mode: FAILED, machine: FAILED, usage: known({}), size: known(null), org: known({}) };
+assert.deepEqual(holds, [['Gateway', undefined, 'Claude subscription · 62% this week'], ['Machine', undefined, 'Up 12 days'], ['Channels', undefined, 'Telegram bot, WhatsApp']], 'a pending row keeps a caption known before the data and samples the rest');
+const boxDown = { model: FAILED, mode: FAILED, machine: FAILED, org: known({}) };
 assert.deepEqual(glance(null, boxDown), TITLES.map((title) => title + ': Unknown'), 'a failed read ends its row on Unknown, never a placeholder left up or Online');
 assert.deepEqual(glance(null, boxDown, false), TITLES.map((title) => title + ': Unknown'), 'on a phone too');
 const up = { ...boxDown, machine: known(toMachine({ hostname: 'emma', uptimeSeconds: 3 * 86_400, disk: null })) };
@@ -151,17 +151,13 @@ describe('At a glance on Home', () => {
     expect(chatsGlance([])).toEqual({ subtitle: 'No chat yet', value: null });
   });
 
-  test('the server is all good until a reading passes 90%', () => {
+  test('the server is all good until its disk passes 90%', () => {
     const machine = toMachine({ hostname: 'emma', uptimeSeconds: 3 * 86_400 + 60, disk: { path: '/', totalBytes: 100, freeBytes: 50 } });
-    expect(serverGlance(machine, { cpu: 12, memory: 40, disk: null })).toEqual({ subtitle: 'Up 3 days', value: 'All good', tone: 'success' });
-    expect(serverGlance(machine, { cpu: 12, memory: 94, disk: 30 })).toEqual({ subtitle: 'Up 3 days', value: 'Memory 94%', tone: 'danger' });
-    expect(serverGlance(undefined, undefined)).toEqual({ subtitle: 'Online', value: null });
+    expect(serverGlance(machine)).toEqual({ subtitle: 'Up 3 days', value: 'All good', tone: 'success' });
+    expect(serverGlance(toMachine({ hostname: 'emma', uptimeSeconds: 3 * 86_400, disk: { path: '/', totalBytes: 100, freeBytes: 6 } }))).toEqual({ subtitle: 'Up 3 days', value: 'Disk 94%', tone: 'danger' });
+    expect(serverGlance(toMachine({ hostname: 'emma', uptimeSeconds: 3 * 86_400, disk: null }))).toEqual({ subtitle: 'Up 3 days', value: null });
+    expect(serverGlance(undefined)).toEqual({ subtitle: 'Online', value: null });
     expect([uptimeWords(30), uptimeWords(20 * 60), uptimeWords(5 * 3_600), uptimeWords(86_400)]).toEqual(['1 min', '20 min', '5 h', '1 day']);
-  });
-
-  test('the server line shows where it runs and how big it is when known', () => {
-    const machine = toMachine({ hostname: 'emma', uptimeSeconds: 3 * 86_400, disk: null });
-    expect(serverGlance(machine, { cpu: 12, memory: 40, disk: 20 }, 'Zurich · 2 CPUs · 8 GB')).toEqual({ subtitle: 'Zurich · 2 CPUs · 8 GB', value: 'All good', tone: 'success' });
   });
 
   test('each fact holds its place while its read loads and says Unknown when the read failed, the channels included', () => {

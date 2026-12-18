@@ -7,12 +7,11 @@ import { withNewest } from '../src/lib/transcript-merge.ts';
 const entry = (uuid: string): TranscriptEntry => ({ uuid, at: null, role: 'user', blocks: [{ kind: 'text', text: uuid }] });
 
 describe('where an agent session is read from', () => {
-  test('Metro only: Metro when the agent saves there, a sentence when it does not, nothing without an agent, never the box', () => {
+  test('Metro only: Metro once the list is read, nothing without an agent, never the box', () => {
     expect(sourceOf(null, { data: undefined, error: null })).toBe('none');
-    expect(sourceOf(null, { data: { saving: true, sessions: [] }, error: null })).toBe('none');
+    expect(sourceOf(null, { data: { sessions: [] }, error: null })).toBe('none');
     expect(sourceOf('agent000001', { data: undefined, error: null })).toBe('pending');
-    expect(sourceOf('agent000001', { data: { saving: true, sessions: [] }, error: null })).toBe('metro');
-    expect(sourceOf('agent000001', { data: { saving: false, sessions: [] }, error: null })).toBe('off');
+    expect(sourceOf('agent000001', { data: { sessions: [] }, error: null })).toBe('metro');
     expect(sourceOf('agent000001', { data: undefined, error: new HttpError('Only an admin…', 403) })).toBe('admins');
     expect(sourceOf('agent000001', { data: undefined, error: new HttpError('api.metro.box is down', 503) })).toBe('failed');
     expect(sourceOf('agent000001', { data: undefined, error: new Error('network') })).toBe('failed');
@@ -23,9 +22,9 @@ describe('where an agent session is read from', () => {
     expect(sessionTarget('emma', null)).toEqual({ kind: 'sessions', project: 'emma', claudeProject: null, id: null });
   });
 
-  test('the setup counts conversations only from an agent that saves in Metro', () => {
-    expect(conversationCount({ saving: true, sessions: [{ id: 'a', title: '', lastAt: null, bytes: 1 }] })).toBe(1);
-    expect(conversationCount({ saving: false, sessions: [] })).toBeUndefined();
+  test('the setup counts conversations once the list is read', () => {
+    expect(conversationCount({ sessions: [{ id: 'a', title: '', lastAt: null, bytes: 1 }] })).toBe(1);
+    expect(conversationCount({ sessions: [] })).toBe(0);
     expect(conversationCount(null)).toBeUndefined();
     expect(conversationCount(undefined)).toBeUndefined();
   });

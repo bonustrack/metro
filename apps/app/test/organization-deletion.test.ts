@@ -13,10 +13,10 @@ const view = (name: string | null): OrganizationDeletion => ({
 
 describe('what deleting an organization removes, in plain words', () => {
   test('only what it holds is listed, in a fixed order, members and agents left to their own rows', () => {
-    expect(heldLines({ agents: 0, memberships: 3, chats: 2, connectors: 1, model_connections: 0, aws_connections: 1 })).toEqual([
+    expect(heldLines({ agents: 0, memberships: 3, chats: 2, connectors: 1, model_connections: 0, model_calls: 1 })).toEqual([
       { key: 'connectors', label: 'Connectors', count: 1 },
       { key: 'chats', label: 'Chats', count: 2 },
-      { key: 'aws_connections', label: 'AWS connections', count: 1 },
+      { key: 'model_calls', label: 'Gateway calls in Usage', count: 1 },
     ]);
     expect(heldLines({ memberships: 2 })).toEqual([]);
   });

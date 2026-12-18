@@ -21,20 +21,19 @@ import type { DotTone } from '../../lib/tone.js';
 import { listPaneWidth } from '../../lib/pane-width.js';
 import { SHRINK } from '../../lib/style.js';
 
-export const AGENT_FLEX: Record<AgentSortKey, number> = { name: 2.2, organization: 1.3, status: 1.2, model: 1.9, resources: 1.3, version: 1.3, seen: 1.1 };
-export const AGENT_LABEL: Record<AgentSortKey, string> = { name: 'Agent', organization: 'Organization', status: 'Status', model: 'Model', resources: 'CPU, memory', version: 'Metro', seen: 'Last seen' };
+export const AGENT_FLEX: Record<AgentSortKey, number> = { name: 2.2, organization: 1.3, status: 1.2, model: 1.9, version: 1.3, seen: 1.1 };
+export const AGENT_LABEL: Record<AgentSortKey, string> = { name: 'Agent', organization: 'Organization', status: 'Status', model: 'Model', version: 'Metro', seen: 'Last seen' };
 const SHELL_SIDE = 72 + 80;
-const DROP_RESOURCES = 880;
 const DROP_SEEN = 760;
 const RECENT_MS = 2 * 60_000;
 
 export function useAgentColumns(): AgentSortKey[] {
   const room = useWindowDimensions().width - SHELL_SIDE - listPaneWidth.use();
-  const all: AgentSortKey[] = ['name', 'organization', 'status', 'model', 'resources', 'version', 'seen'];
-  return all.filter((key) => !(key === 'resources' && room < DROP_RESOURCES) && !(key === 'seen' && room < DROP_SEEN));
+  const all: AgentSortKey[] = ['name', 'organization', 'status', 'model', 'version', 'seen'];
+  return all.filter((key) => !(key === 'seen' && room < DROP_SEEN));
 }
 
-export function BarStack({ children }: { children: ReactNode }): ReactNode {
+function BarStack({ children }: { children: ReactNode }): ReactNode {
   return (
     <Column gap={6} minWidth={0}>
       {children}
@@ -84,16 +83,6 @@ function ModelWithBar({ row }: { row: AdminAgent }): ReactNode {
   );
 }
 
-function Resources({ row }: { row: AdminAgent }): ReactNode {
-  if (row.cpu === null && row.memory === null) return <TwoLines top="No reading" topTone="secondary" />;
-  return (
-    <BarStack>
-      {row.cpu === null ? null : <ThinBar used={row.cpu / 100} />}
-      {row.memory === null ? null : <ThinBar used={row.memory / 100} />}
-    </BarStack>
-  );
-}
-
 function UpdateMark(): ReactNode {
   const palette = useKitPalette();
   return <Icon name="update" size={ICON_SIZE.sm} color={palette.link} />;
@@ -122,7 +111,6 @@ function cellOf(key: AgentSortKey, row: AdminAgent, now: number, note: string | 
 
 function readingCell(key: AgentSortKey, row: AdminAgent, now: number, note: string | undefined): ReactNode {
   if (key === 'model') return <ModelWithBar row={row} />;
-  if (key === 'resources') return <Resources row={row} />;
   if (key === 'version') return <Version row={row} note={note} />;
   return <TwoLines top={seenWords(row, now)} topTone={row.state === 'offline' ? 'danger' : undefined} />;
 }

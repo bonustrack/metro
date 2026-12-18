@@ -1,5 +1,4 @@
 import { type ReactNode } from 'react';
-import { latestLine } from '@metro-labs/client/api/latest-usage';
 import { diskLabel, systemLabel, uptimeLabel, type Machine } from '@metro-labs/client/api/machine';
 import { type BoxServer } from '@metro-labs/client/api/servers';
 import { whenLabel } from '@metro-labs/client/api/when';
@@ -9,7 +8,8 @@ import { Item } from '../ui/Item.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { Fact, FactSkeleton } from './rows.js';
-import { queryError, useClaudeSessionQuery, useLatestUsageQuery, useServerStatus } from '../../lib/queries.js';
+import { diskShare } from '../../lib/glance.js';
+import { queryError, useClaudeSessionQuery, useMachineQuery, useServerStatus } from '../../lib/queries.js';
 import { healthValue } from '../../lib/settings-values.js';
 
 const HEALTH = { label: 'Health', title: 'Right now' } as const;
@@ -23,9 +23,9 @@ interface Loading {
 
 const pending = (query: Loading): boolean => query.data === undefined && query.error === null;
 
-function healthKnown(state: string | undefined, session: Loading, latest: Loading): boolean {
+function healthKnown(state: string | undefined, session: Loading, machine: Loading): boolean {
   if (state === undefined) return false;
-  return state !== 'live' || (!pending(session) && !pending(latest));
+  return state !== 'live' || (!pending(session) && !pending(machine));
 }
 
 function ownerLabel(owner: string | null): string {
@@ -42,14 +42,13 @@ function HealthValueSkeleton(): ReactNode {
 export function MachineHealth({ server }: { server: BoxServer }): ReactNode {
   const status = useServerStatus(server.host);
   const session = useClaudeSessionQuery();
-  const latest = useLatestUsageQuery();
-  const usage = latest.data?.[server.id];
+  const machine = useMachineQuery();
   const state = status.data?.state;
-  const health = healthValue({ state, running: session.data?.running, disk: usage?.disk ?? null });
-  const known = healthKnown(state, session, latest);
+  const health = healthValue({ state, running: session.data?.running, disk: diskShare(machine.data) });
+  const known = healthKnown(state, session, machine);
   return (
     <Group label={HEALTH.label}>
-      <Item title={HEALTH.title} subtitle={usage === undefined ? undefined : latestLine(usage)} subtitlePending={pending(latest)} value={known ? health.text : undefined} valueTone={health.tone} trailing={known ? undefined : <HealthValueSkeleton />} />
+      <Item title={HEALTH.title} value={known ? health.text : undefined} valueTone={health.tone} trailing={known ? undefined : <HealthValueSkeleton />} />
     </Group>
   );
 }
@@ -95,7 +94,6 @@ export function MachineDetails({ machine, server }: { machine: Machine | undefin
   return (
     <Group label="Details">
       <Fact label="Host" value={server.host} copy />
-      {server.instanceId === null ? null : <Fact label="Instance" value={server.instanceId} copy />}
       <Fact label="Agent id" value={server.id} copy />
       <Fact label="Added" value={server.addedAt === '' ? 'Unknown' : whenLabel(server.addedAt)} />
       {machine === undefined ? null : (
@@ -116,7 +114,7 @@ export function MachineHealthSkeleton(): ReactNode {
   return (
     <Skeleton>
       <Group label={HEALTH.label}>
-        <Item title={HEALTH.title} subtitlePending trailing={<HealthValueSkeleton />} />
+        <Item title={HEALTH.title} trailing={<HealthValueSkeleton />} />
       </Group>
     </Skeleton>
   );

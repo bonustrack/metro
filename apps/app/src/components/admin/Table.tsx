@@ -9,7 +9,7 @@ import { Dropdown } from '../Dropdown.js';
 import { Icon } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
 import { side } from '../ui/edges.js';
-import { Skeleton, SkeletonBlock, SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
+import { Skeleton, SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
 import { ICON_SIZE, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import type { SortState } from '../../lib/admin-table.js';
 import { hoverColor } from '../../lib/theme.js';
@@ -21,7 +21,6 @@ const BAR_HEIGHT = 4;
 const WARN = 0.9;
 const SEARCH_WIDTH = 440;
 const FILTER_WIDTH = 260;
-const PERCENT_PENDING = 26;
 
 const styles = StyleSheet.create({
   table: { marginHorizontal: -ROW_PAD },
@@ -261,15 +260,6 @@ export function ThinBar({ used }: { used: number }): ReactNode {
       <Text size="2xs" color="secondary">
         {`${String(Math.round(used * 100))}%`}
       </Text>
-    </BarLine>
-  );
-}
-
-export function ThinBarSkeleton(): ReactNode {
-  return (
-    <BarLine>
-      <SkeletonBlock width={BAR_WIDTH} height={BAR_HEIGHT} radius={BAR_HEIGHT / 2} />
-      <SkeletonText size="2xs" width={PERCENT_PENDING} />
     </BarLine>
   );
 }

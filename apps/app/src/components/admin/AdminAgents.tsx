@@ -8,11 +8,11 @@ import { RowsSkeleton } from '../ui/RowsSkeleton.js';
 import { SkeletonBlock, SkeletonText } from '../ui/Skeleton.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { AgentDialogs, canUpdate, useAgentActions } from './AgentActions.js';
-import { AGENT_FLEX, AGENT_LABEL, AgentCards, AgentTable, BarStack, PhoneTrailingFrame, useAgentColumns } from './AgentRows.js';
+import { AGENT_FLEX, AGENT_LABEL, AgentCards, AgentTable, PhoneTrailingFrame, useAgentColumns } from './AgentRows.js';
 import { AdminHeader } from './AdminHeader.js';
 import { DotWordSkeleton } from './Marks.js';
 import { Stats, type Stat } from './Stats.js';
-import { Controls, FilterMenu, IdentityFrame, NoMatch, SearchBox, SortTableSkeleton, ThinBarSkeleton, TwoLinesSkeleton, type FilterOption } from './Table.js';
+import { Controls, FilterMenu, IdentityFrame, NoMatch, SearchBox, SortTableSkeleton, TwoLinesSkeleton, type FilterOption } from './Table.js';
 import {
   AGENT_SORT_START,
   NO_AGENT_FILTERS,
@@ -134,13 +134,6 @@ function agentCellSkeleton(key: AgentSortKey, row: PendingAgent): ReactNode {
   if (key === 'organization') return <TwoLinesSkeleton top={row.organization} />;
   if (key === 'status') return <DotWordSkeleton width={row.status} />;
   if (key === 'model') return <TwoLinesSkeleton top={row.model} />;
-  if (key === 'resources')
-    return (
-      <BarStack>
-        <ThinBarSkeleton />
-        <ThinBarSkeleton />
-      </BarStack>
-    );
   return <TwoLinesSkeleton top={key === 'version' ? row.version : row.seen} />;
 }
 

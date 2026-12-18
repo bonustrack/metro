@@ -1,6 +1,5 @@
 import { dashboardModel, type DashboardRow, type DashboardState } from '@metro-labs/client/api/dashboard';
 import type { AgentRow } from '@metro-labs/client/api/admin';
-import type { LatestUsage } from '@metro-labs/client/api/latest-usage';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import { namedSegment } from '@metro-labs/client/auth/org-segment';
@@ -25,15 +24,12 @@ export interface AdminAgent {
   model: string | null;
   modelUsed: number | null;
   modelUsage: string | null;
-  cpu: number | null;
-  memory: number | null;
   lastSeen: number | null;
 }
 
 export interface AgentSources {
   dashboard: DashboardState;
   everyAgent: AgentRow[] | undefined;
-  usage: Record<string, Record<string, LatestUsage> | undefined>;
   latest: string | null;
   now: number;
   updating: (host: string, status: ServerStatus) => ServerStatus;
@@ -81,10 +77,6 @@ const agentName = (agent: { id: string; name: string | null; slug: string | null
 
 const organizationName = (organization: DashboardRow['organization']): string => organization.name ?? organization.slug ?? organization.id;
 
-function resourcesOf(usage: LatestUsage | undefined): { cpu: number | null; memory: number | null } {
-  return usage === undefined ? { cpu: null, memory: null } : { cpu: usage.cpu, memory: usage.memory };
-}
-
 function memberAgent(row: DashboardRow, sources: AgentSources): AdminAgent {
   const { organization, agent } = row;
   const version = row.mode.data?.version ?? null;
@@ -102,7 +94,6 @@ function memberAgent(row: DashboardRow, sources: AgentSources): AdminAgent {
     version,
     needsUpdate: newer(version, sources.latest),
     ...modelOf(row, sources.now),
-    ...resourcesOf(sources.usage[organization.id]?.[agent.id]),
     lastSeen: row.mode.at,
   };
 }
@@ -138,8 +129,6 @@ function otherAgent(agent: AgentRow, organizations: Organizations): AdminAgent {
     model: null,
     modelUsed: null,
     modelUsage: null,
-    cpu: null,
-    memory: null,
     lastSeen: null,
   };
 }
@@ -208,18 +197,15 @@ export function versionChoices(rows: readonly AdminAgent[]): string[] {
   return [...versions].sort((a, b) => (versionRank(b) ?? 0) - (versionRank(a) ?? 0));
 }
 
-export type AgentSortKey = 'name' | 'organization' | 'status' | 'model' | 'resources' | 'version' | 'seen';
+export type AgentSortKey = 'name' | 'organization' | 'status' | 'model' | 'version' | 'seen';
 
-export const AGENT_SORT_START: Record<AgentSortKey, SortDir> = { name: 'asc', organization: 'asc', status: 'desc', model: 'desc', resources: 'desc', version: 'asc', seen: 'asc' };
-
-const busiest = (row: AdminAgent): number | null => (row.cpu === null && row.memory === null ? null : Math.max(row.cpu ?? 0, row.memory ?? 0));
+export const AGENT_SORT_START: Record<AgentSortKey, SortDir> = { name: 'asc', organization: 'asc', status: 'desc', model: 'desc', version: 'asc', seen: 'asc' };
 
 const SORT_VALUE: Record<AgentSortKey, (row: AdminAgent) => SortValue> = {
   name: (row) => row.name,
   organization: (row) => row.organizationName,
   status: (row) => URGENCY[row.state],
   model: (row) => row.modelUsed,
-  resources: busiest,
   version: (row) => versionRank(row.version),
   seen: (row) => row.lastSeen,
 };

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { deleteOrganization, fetchOperator, fetchOrganizationDeletion, fetchOrganizationUsage, restartAgentIn } from '../src/api/admin.js';
+import { deleteOrganization, fetchOperator, fetchOrganizationDeletion, restartAgentIn } from '../src/api/admin.js';
 import { clearAccount, type Account } from '../src/auth/account.js';
 import { configurePlatform, HOSTED_API, memoryKeyValue } from '../src/platform.js';
 import { installTestAccount, TEST_ORGANIZATION } from './account-fixture.js';
@@ -41,12 +41,6 @@ afterEach(() => {
 });
 
 describe('the operator reading other organizations', () => {
-  test('the resource readings of one organization come from metro.box with that organization signed in', async () => {
-    answer({ servers: { emma0000001: { cpu: 12, memory: 48, disk: null }, bad: 'x' } });
-    expect(await fetchOrganizationUsage(TEST_ORGANIZATION)).toEqual({ emma0000001: { cpu: 12, memory: 48, disk: null } });
-    expect(sent).toEqual([{ url: `${API}/api/servers/usage`, method: 'GET', authorization: `Bearer ${account.accessToken}` }]);
-  });
-
   test('a restart goes to the agent itself, and a refusal from the box is an error', async () => {
     answer({ ok: true });
     await restartAgentIn(TEST_ORGANIZATION, HOST);

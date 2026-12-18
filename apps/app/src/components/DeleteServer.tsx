@@ -6,11 +6,10 @@ import { ConfirmModal } from './ConfirmModal.js';
 import { orgKey, queryError, refreshServers } from '../lib/queries.js';
 import { deleteServer, deletionLines, fetchDeletion, type Deletable, type DeletionScope, type DeletionView } from '@metro-labs/client/api/deletion';
 import { serverLabel, type Server } from '@metro-labs/client/api/servers';
-import { activeAccount } from '@metro-labs/client/auth/account';
 import { go } from '../lib/nav.js';
 
-const NOTE = 'Stops and removes the server in AWS.';
-const READING = 'Reading what AWS holds for this server…';
+const NOTE = 'Removes the agent from Metro. The machine keeps running.';
+const READING = 'Reading this agent…';
 
 const readyOf = (view: DeletionView | undefined): Deletable | null => (view?.deletable === true ? view : null);
 
@@ -40,17 +39,17 @@ export function DeleteDialog({ id, label, scope, onDeleted, onClose }: DeleteDia
     deleteServer(id, ready, scope)
       .then(onDeleted)
       .catch((err: unknown) => {
-        setError(queryError(err, 'Could not delete the server.'));
+        setError(queryError(err, 'Could not delete the agent.'));
         setBusy(false);
       });
   };
-  const readError = preview.error === null ? null : queryError(preview.error, 'Could not read this server in AWS.');
+  const readError = preview.error === null ? null : queryError(preview.error, 'Could not read this agent.');
   return (
     <ConfirmModal
       open
       title={`Delete ${label}?`}
       lines={readError === null ? linesOf(preview.data) : []}
-      confirmLabel={ready?.entryOnly === true ? 'Remove agent' : 'Delete server'}
+      confirmLabel="Delete agent"
       busy={busy}
       blocked={ready === null}
       error={error ?? readError}
@@ -62,7 +61,7 @@ export function DeleteDialog({ id, label, scope, onDeleted, onClose }: DeleteDia
   );
 }
 
-export function DeleteServerDialog({ server, onClose }: { server: Server; onClose: () => void }): ReactNode {
+function DeleteServerDialog({ server, onClose }: { server: Server; onClose: () => void }): ReactNode {
   const client = useQueryClient();
   return (
     <DeleteDialog
@@ -78,9 +77,7 @@ export function DeleteServerDialog({ server, onClose }: { server: Server; onClos
   );
 }
 
-export const canDeleteServer = (server: Server): boolean => server.instanceId !== null && activeAccount()?.role === 'admin';
-
-export function DeleteServerRow({ server }: { server: Server }): ReactNode {
+function DeleteServerRow({ server }: { server: Server }): ReactNode {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -106,7 +103,6 @@ export function DeleteServerRow({ server }: { server: Server }): ReactNode {
 }
 
 export function DeleteServerSection({ server }: { server: Server }): ReactNode {
-  if (!canDeleteServer(server)) return null;
   return (
     <Group label="Danger">
       <DeleteServerRow server={server} />

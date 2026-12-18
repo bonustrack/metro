@@ -296,9 +296,9 @@ describe('pages that replaced dialogs have their own addresses', () => {
 
   test('the organization pages round-trip', () => {
     storeAccount({ ...installTestAccount(), organizationSlug: 'stage-labs' });
-    const cases: Selection[] = [{ kind: 'org-model-add' }, { kind: 'org-model-add', provider: 'codex' }, { kind: 'org-model-sign-in', id: agent }, { kind: 'org-aws' }];
+    const cases: Selection[] = [{ kind: 'org-model-add' }, { kind: 'org-model-add', provider: 'codex' }, { kind: 'org-model-sign-in', id: agent }];
     for (const selection of cases) expect(routeSelection(routeHash(selection))).toEqual(selection);
-    expect(routeHash({ kind: 'org-aws' })).toBe('#/stage-labs/organization/aws');
+    expect(routeSelection('#/stage-labs/organization/aws')).toEqual({ kind: 'none' });
     expect(routeHash({ kind: 'org-model-add', provider: 'openrouter' })).toBe('#/stage-labs/organization/models/add/openrouter');
     expect(routeHash({ kind: 'org-model-sign-in', id: agent })).toBe(`#/stage-labs/organization/models/${agent}/sign-in`);
     expect(routeSelection('#/stage-labs/organization/models/add')).toEqual({ kind: 'org-model-add' });
@@ -657,10 +657,8 @@ describe('machines have addresses of their own', () => {
     const cases: Selection[] = [
       { kind: 'machines' },
       { kind: 'machine', id: machine },
-      { kind: 'machine', id: machine, tab: 'insights' },
       { kind: 'machine', id: machine, tab: 'access' },
       { kind: 'machine', id: machine, tab: 'settings' },
-      { kind: 'machine', id: machine, tab: 'launch-log' },
       { kind: 'machine', id: machine, tab: 'files', path: '' },
       { kind: 'machine', id: machine, tab: 'files', path: 'work/my notes/a#b.md' },
     ];
@@ -677,10 +675,16 @@ describe('machines have addresses of their own', () => {
     expect(routeSelection(`#/${TEST_ORGANIZATION}/machines/${machine}/files/%E0%A4%A`)).toEqual({ kind: 'machine', id: machine, tab: 'files', path: '' });
   });
 
+  test('the old Insights and launch log tabs open the Overview of the machine', () => {
+    installTestAccount();
+    expect(routeSelection(`#/${TEST_ORGANIZATION}/machines/${machine}/insights`)).toEqual({ kind: 'machine', id: machine });
+    expect(routeSelection(`#/${TEST_ORGANIZATION}/machines/${machine}/launch-log`)).toEqual({ kind: 'machine', id: machine });
+  });
+
   test("an agent's old server, files and launch log addresses open its machine", () => {
     installTestAccount();
     expect(routeSelection(`#/${TEST_ORGANIZATION}/emma/server`)).toEqual({ kind: 'machine', id: 'emma' });
-    expect(routeSelection(`#/${TEST_ORGANIZATION}/emma/launch-log`)).toEqual({ kind: 'machine', id: 'emma', tab: 'launch-log' });
+    expect(routeSelection(`#/${TEST_ORGANIZATION}/emma/launch-log`)).toEqual({ kind: 'machine', id: 'emma' });
     expect(routeSelection(`#/${TEST_ORGANIZATION}/emma/files`)).toEqual({ kind: 'machine', id: 'emma', tab: 'files', path: '' });
     expect(routeSelection(`#/${TEST_ORGANIZATION}/emma/files/work/my%20notes`)).toEqual({ kind: 'machine', id: 'emma', tab: 'files', path: 'work/my notes' });
     expect(routedSegment(`#/${TEST_ORGANIZATION}/machines/${machine}`)).toBeNull();

@@ -2,7 +2,7 @@ import { type ReactNode } from 'react';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { StateBlock } from '../ui/StateBlock.js';
 import { go } from '../../lib/nav.js';
-import { ADD_AGENT_ADMIN, mayAddAgent } from '../../lib/launch-steps.js';
+import { ADD_AGENT_ADMIN, mayAddAgent } from '../../lib/new-agent.js';
 
 export function NoAgents(): ReactNode {
   const admin = mayAddAgent(activeAccount()?.role);

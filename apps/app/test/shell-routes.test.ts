@@ -165,7 +165,7 @@ describe('the shell knows its section and what a phone shows', () => {
     expect(shellSectionOf(one)).toBe('connectors');
     const back: Selection = { kind: 'home', project: AGENT };
     expect(phoneBackOf(one)).toEqual(back);
-    const emma = { id: AGENT, host: 'metro-emma.ts.net', name: 'Emma', addedAt: '', instanceId: null, launchedAt: null, avatar: null, slug: null };
+    const emma = { id: AGENT, host: 'metro-emma.ts.net', name: 'Emma', addedAt: '', avatar: null, slug: null };
     expect(phoneBackLabel(back, [emma])).toBe('Emma');
     expect(phoneBackLabel(back, [{ ...emma, name: null }])).toBe('metro-emma.ts.net');
     expect(phoneBackLabel(back, undefined)).toBe('Back');
@@ -183,7 +183,7 @@ describe('the shell knows its section and what a phone shows', () => {
 });
 
 describe('setup flows and an approval open full screen, like the launch', () => {
-  test('adding a chat, a connector, a model account or an AWS account, and an approval, are focus pages, and nothing else is', () => {
+  test('adding a chat, a connector or a model account, and an approval, are focus pages, and nothing else is', () => {
     const focus: Selection[] = [
       { kind: 'add-chat', project: AGENT },
       { kind: 'add-chat', project: AGENT, station: 'xmtp' },
@@ -191,7 +191,6 @@ describe('setup flows and an approval open full screen, like the launch', () => 
       { kind: 'org-model-add' },
       { kind: 'org-model-add', provider: 'codex' },
       { kind: 'org-model-sign-in', id: AGENT },
-      { kind: 'org-aws' },
       { kind: 'org-connector-new' },
     ];
     for (const selection of focus) expect(isFocusPage(selection)).toBe(true);
@@ -201,11 +200,9 @@ describe('setup flows and an approval open full screen, like the launch', () => 
 
   test('a focus page belongs to its section and goes back to where it was opened from', () => {
     expect(shellSectionOf({ kind: 'org-model-add' })).toBe('models');
-    expect(shellSectionOf({ kind: 'org-aws' })).toBe('organization');
     expect(shellSectionOf({ kind: 'org-connector-new' })).toBe('connectors');
     expect(phoneBackOf({ kind: 'org-model-add', provider: 'codex' })).toEqual({ kind: 'org-models' });
     expect(phoneBackOf({ kind: 'org-model-sign-in', id: AGENT })).toEqual({ kind: 'org-model', id: AGENT });
-    expect(phoneBackOf({ kind: 'org-aws' })).toEqual({ kind: 'organization' });
   });
 
   test('a role page lives in the shell under Organization, and a phone goes back there', () => {
@@ -252,7 +249,7 @@ describe('the organization skills are a section of their own', () => {
 
 describe('machines are a section of their own', () => {
   test('the list and every tab of a machine belong to Machines, and a phone goes back to the list', () => {
-    const pages: Selection[] = [{ kind: 'machines' }, { kind: 'machine', id: AGENT }, { kind: 'machine', id: AGENT, tab: 'insights' }, { kind: 'machine', id: AGENT, tab: 'files', path: 'work/a.md' }, { kind: 'machine', id: AGENT, tab: 'access' }];
+    const pages: Selection[] = [{ kind: 'machines' }, { kind: 'machine', id: AGENT }, { kind: 'machine', id: AGENT, tab: 'files', path: 'work/a.md' }, { kind: 'machine', id: AGENT, tab: 'access' }];
     for (const page of pages) {
       expect(shellSectionOf(page)).toBe('machines');
       expect(isFocusPage(page)).toBe(false);
@@ -263,9 +260,9 @@ describe('machines are a section of their own', () => {
   });
 
   test('the server pages an agent used to have open its machine, and none is an agent page any more', () => {
-    for (const [old, tab] of [['/server', undefined], ['/launch-log', 'launch-log']] as const) {
+    for (const old of ['/server', '/launch-log']) {
       const selection = routeSelection(`#/${AGENT}${old}`);
-      expect(selection).toEqual({ kind: 'machine', id: AGENT, ...(tab === undefined ? {} : { tab }) });
+      expect(selection).toEqual({ kind: 'machine', id: AGENT });
       expect(agentPageOf(selection.kind)).toBeUndefined();
     }
     expect(routeSelection(`#/${AGENT}/files/work/my%20notes`)).toEqual({ kind: 'machine', id: AGENT, tab: 'files', path: 'work/my notes' });

@@ -19,7 +19,7 @@ import { ReadsAndWrites, ReadsAndWritesSkeleton } from './MemoryUsage.js';
 import { OrgCollections, OrgCollectionsSkeleton, type CollectionActivity } from './Collections.js';
 import { ReadGroups, ReadGroupsSkeleton } from './OrgMemoryGroups.js';
 import { StoreFormModal } from './StoreForm.js';
-import { mayAddAgent } from '../../lib/launch-steps.js';
+import { mayAddAgent } from '../../lib/new-agent.js';
 import { useMemoryStoresQuery, useOrgMemoryUsageQuery } from '../../lib/memory-queries.js';
 import { isPending } from '../../lib/memory-stores.js';
 import { NOTE_READS_DAYS } from '../../lib/memory-usage.js';

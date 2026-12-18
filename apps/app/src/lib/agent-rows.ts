@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useQueries, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { ModelAlert } from '@metro-labs/client/api/agent-alerts';
 import { chatApprovals } from '@metro-labs/client/api/accounts';
 import type { RemoteApproval } from '@metro-labs/client/api/agent-keys';
@@ -8,7 +8,6 @@ import type { Approval } from '@metro-labs/client/api/approvals';
 import type { StationsView } from '@metro-labs/client/api/client';
 import type { AgentSessions } from '@metro-labs/client/api/agent-sessions';
 import type { ClaudeSessionStatus } from '@metro-labs/client/api/claude-box';
-import { fetchInstanceView } from '@metro-labs/client/api/launch';
 import type { ModelSettings } from '@metro-labs/client/api/model';
 import { channelTrouble, type ChannelTrouble } from '@metro-labs/client/api/pair-again';
 import { boxesOf, isRemote, serverLabel, type BoxServer, type RemoteServer, type Server, type ServerStatus } from '@metro-labs/client/api/servers';
@@ -23,10 +22,8 @@ import { useServerStatuses } from './queries.js';
 import { useConnectorCounts, useRemoteApprovalLists } from './remote-agents.js';
 import { conversationCount, sessionsKey, type SessionsRead } from './session-source.js';
 import { setupOf, type Setup } from './setup-steps.js';
-import { stillBooting } from './use-launch.js';
 import { useNow } from './use-now.js';
 
-const BOOT_POLL_MS = 20_000;
 const CLOCK_MS = 30_000;
 
 export interface AgentRow {
@@ -59,20 +56,6 @@ function useCacheChanges(): QueryClient {
 
 const cached = <T>(client: QueryClient, name: string, servers: BoxServer[]): (T | undefined)[] =>
   servers.map((server) => client.getQueryData<T>([name, baseFromSegment(server.host)]));
-
-function useBooting(servers: BoxServer[], statuses: UseQueryResult<ServerStatus>[]): (string | null)[] {
-  const booting = servers.map((server, i) => statuses[i]?.data?.state === 'offline' && stillBooting(server));
-  const views = useQueries({
-    queries: servers.map((server, i) => ({
-      queryKey: ['launch-instance', server.id],
-      queryFn: () => fetchInstanceView(server.id),
-      enabled: booting[i] === true,
-      refetchInterval: BOOT_POLL_MS,
-      retry: false,
-    })),
-  });
-  return views.map((view, i) => (booting[i] === true ? view.data?.state ?? 'starting' : null));
-}
 
 const sessionsOf = (client: QueryClient, servers: BoxServer[]): SessionsRead[] =>
   servers.map((server) => {
@@ -127,7 +110,6 @@ function useBoxRows(servers: BoxServer[], alertOf: AlertLookup): AgentRow[] {
   const statuses = useServerStatuses(hosts);
   const live = statuses.map((status) => status.data?.state === 'live');
   const approvals = useApprovalLists(hosts, live);
-  const booting = useBooting(servers, statuses);
   const client = useCacheChanges();
   const sessions = cached<ClaudeSessionStatus>(client, 'claude-session', servers);
   const models = cached<ModelSettings>(client, 'model', servers);
@@ -147,7 +129,7 @@ function useBoxRows(servers: BoxServer[], alertOf: AlertLookup): AgentRow[] {
     const setup = knownSetup(name, models[i], stations[i], conversations[i], status);
     const trouble = channelTrouble(stations[i]?.groups)[0] ?? null;
     const alert = alertOf(server.id);
-    const line = agentLine({ status, booting: booting[i] ?? null, waiting: count, ask: card === null ? null : approvalAsk(card, named[i], titles[i]), setup, trouble, session: sessions[i], alert, now });
+    const line = agentLine({ status, waiting: count, ask: card === null ? null : approvalAsk(card, named[i], titles[i]), setup, trouble, session: sessions[i], alert, now });
     return { server, name, line, waiting: count, status, trouble, alert: alert ?? null };
   });
   return rows;

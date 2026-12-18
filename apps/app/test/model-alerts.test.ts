@@ -11,7 +11,7 @@ const SINCE = new Date(2026, 11, 9, 15, 12).getTime();
 const live = { state: 'live', version: '0.1.0-beta.359', owner: null } as const;
 const lisa: ModelAlert = { agent: 'agentlisa01', since: SINCE, reason: 'rate_limited', failures: 42 };
 const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-const facts = (over: Partial<LineFacts>): LineFacts => ({ status: live, booting: null, waiting: 0, ask: null, setup: null, trouble: null, session: undefined, alert: null, now: NOW, ...over });
+const facts = (over: Partial<LineFacts>): LineFacts => ({ status: live, waiting: 0, ask: null, setup: null, trouble: null, session: undefined, alert: null, now: NOW, ...over });
 const session = (over: Partial<ClaudeSessionStatus>): ClaudeSessionStatus => ({
   name: 'metro', running: true, legacyRunner: false, autostart: true, blocked: null, lastStartedAt: null, lastError: null, activity: null, ...over,
 });

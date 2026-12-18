@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 const EMMA = 'emma0000001';
 const TONY = 'tony0000001';
 const ANN = 'ann00000001';
-const server = (id, name) => ({ id, host: id + '.ts.net', name, addedAt: '', instanceId: null, launchedAt: null, avatar: null, slug: null });
+const server = (id, name) => ({ id, host: id + '.ts.net', name, addedAt: '', avatar: null, slug: null });
 const row = (agent, name, own, policy = {}) => ({ agent, name, kind: 'box', policy, own });
 const emmas = { id: EMMA, name: "Emma's memory", slug: 'emma', description: '', notes: 1, bytes: 1, createdAt: 1, createdBy: null, ownAgent: EMMA, agents: [row(TONY, 'Tony', false, { write: 'ask' }), row(EMMA, 'Emma', true)] };
 const full = Array.from({ length: 8 }, (_, at) => ({ ...emmas, id: 'st0re00000' + String(at), ownAgent: null, agents: [row(ANN, 'Ann', false)] }));

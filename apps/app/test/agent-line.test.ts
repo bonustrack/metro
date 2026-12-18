@@ -12,7 +12,7 @@ type RunnerTask = RunnerActivity['tasks'][number];
 const NOW = 1_800_000_000_000;
 const live = { state: 'live', version: '0.1.0-beta.311', owner: null } as const;
 
-const facts = (over: Partial<LineFacts>): LineFacts => ({ status: live, booting: null, waiting: 0, ask: null, setup: null, trouble: null, session: undefined, alert: null, now: NOW, ...over });
+const facts = (over: Partial<LineFacts>): LineFacts => ({ status: live, waiting: 0, ask: null, setup: null, trouble: null, session: undefined, alert: null, now: NOW, ...over });
 
 const loggedOut = { station: 'whatsapp', accountId: 'waLisa00001', status: { state: 'logged_out' as const, reason: 'WhatsApp removed this linked device.', since: NOW } };
 
@@ -38,8 +38,6 @@ const setup = (done: number, total: number): Setup => ({
 describe('the one line under an agent in the list', () => {
   test('says what the box is doing while it is not live', () => {
     expect(agentLine(facts({ status: undefined })).text).toBe('Checking…');
-    expect(agentLine(facts({ status: { ...live, state: 'offline' }, booting: 'pending' }))).toEqual({ text: 'Getting ready: starting the server', tone: 'secondary', dot: null, busy: true, needsYou: false });
-    expect(agentLine(facts({ status: { ...live, state: 'offline' }, booting: 'running' })).text).toBe('Getting ready: installing Metro');
     expect(agentLine(facts({ status: { ...live, state: 'updating', updatingTo: '0.1.0-beta.312' } }))).toMatchObject({ text: 'Updating to beta.312', busy: true, needsYou: false });
     expect(agentLine(facts({ status: { ...live, state: 'updating' } })).text).toBe('Updating');
     expect(agentLine(facts({ status: { ...live, state: 'offline' } }))).toEqual({ text: 'Offline', tone: 'danger', dot: 'danger', busy: false, needsYou: true });

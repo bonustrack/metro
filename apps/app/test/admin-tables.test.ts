@@ -72,12 +72,12 @@ function dashboardRow(spec: RowSpec): DashboardRow {
 
 const dashboard = (rows: DashboardRow[], organizations: OrganizationRow[] | null = [anderra, snapshot]): DashboardState => ({ organizations, rows, loading: false, refreshing: false, error: null });
 
-const other: AgentRow = { id: 'otto0000001', owner: 'org_mci00000001', organizationName: 'MCI Group', kind: 'box', host: 'metro-otto.ts.net', name: 'Otto', slug: 'otto', addedAt: null, avatar: null, instanceId: null };
+const other: AgentRow = { id: 'otto0000001', owner: 'org_mci00000001', organizationName: 'MCI Group', kind: 'box', host: 'metro-otto.ts.net', name: 'Otto', slug: 'otto', addedAt: null, avatar: null };
 
 const noUpdate = (_host: string, status: ServerStatus): ServerStatus => status;
 
 function sources(rows: DashboardRow[], over: Partial<AgentSources> = {}): AgentSources {
-  return { dashboard: dashboard(rows), everyAgent: [other], usage: {}, latest: LATEST, now: NOW, updating: noUpdate, ...over };
+  return { dashboard: dashboard(rows), everyAgent: [other], latest: LATEST, now: NOW, updating: noUpdate, ...over };
 }
 
 const FLEET = [
@@ -92,7 +92,7 @@ const byName = (rows: AdminAgent[]): string[] => rows.map((row) => row.name);
 
 describe('the operator agents table', () => {
   test('each agent gets a state from its own readings, and agents outside your organizations stay unchecked', () => {
-    const rows = adminAgents(sources(FLEET, { usage: { [anderra.id]: { emma0000001: { cpu: 12, memory: 48, disk: 30 } } } }));
+    const rows = adminAgents(sources(FLEET));
     expect(rows.map((row) => [row.name, row.state, row.needsUpdate])).toEqual([
       ['Emma', 'online', true],
       ['Lisa', 'offline', true],
@@ -102,7 +102,7 @@ describe('the operator agents table', () => {
       ['Otto', 'unchecked', false],
     ]);
     const emma = rows[0];
-    expect(emma).toMatchObject({ cpu: 12, memory: 48, model: 'claude-sonnet-5-5', modelUsed: 0.62, href: '#/anderra/emma', member: true });
+    expect(emma).toMatchObject({ model: 'claude-sonnet-5-5', modelUsed: 0.62, href: '#/anderra/emma', member: true });
     expect(rows[1]?.lastSeen).toBe(NOW - 12 * MINUTE);
     expect(rows[5]).toMatchObject({ href: null, member: false, organizationName: 'MCI Group', version: null });
   });
@@ -116,7 +116,7 @@ describe('the operator agents table', () => {
   });
 
   test('an agent without a server is never probed: it reads No server, and opens when it is in one of your organizations', () => {
-    const laptop: AgentRow = { id: 'laptop00001', owner: anderra.id, organizationName: 'Anderra', kind: 'remote', host: null, name: 'Laptop', slug: 'laptop', addedAt: null, avatar: null, instanceId: null };
+    const laptop: AgentRow = { id: 'laptop00001', owner: anderra.id, organizationName: 'Anderra', kind: 'remote', host: null, name: 'Laptop', slug: 'laptop', addedAt: null, avatar: null };
     const theirs: AgentRow = { ...laptop, id: 'laptop00002', owner: 'org_mci00000001', organizationName: 'MCI Group', slug: 'theirs' };
     const rows = adminAgents(sources([], { everyAgent: [laptop, theirs] }));
     expect(rows.map((row) => [row.name, row.state, row.member, row.href, row.host])).toEqual([

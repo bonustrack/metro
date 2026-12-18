@@ -7,9 +7,6 @@ import { DeleteServerSection } from '../DeleteServer.js';
 import { Files } from '../Files.js';
 import { MachineDown } from '../Offline.js';
 import { People } from '../people/People.js';
-import { ServerAwsSection } from '../ServerAws.js';
-import { ServerSizeSection } from '../ServerSize.js';
-import { ServerStorageSection } from '../ServerStorage.js';
 import { StoppedNotice } from '../StoppedNotice.js';
 import { PowerRows } from '../settings/Power.js';
 import { MachineDetails, MachineFacts, MachineHealth } from '../settings/ServerDetails.js';
@@ -18,12 +15,13 @@ import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { AVATAR_SIZE } from '../ui/sizes.js';
-import { machineAt, machineName } from '../../lib/machines.js';
+import { machineName } from '../../lib/machines.js';
 import { openTerminal } from '../../lib/open-terminal.js';
 import { useMachineQuery, useServerStatus } from '../../lib/queries.js';
 
 const ADMINS_FILES = 'Only an admin of the organization can browse the files of a machine.';
 const ADMINS_ACCESS = 'Only an admin of the organization sets who can see a machine.';
+const ADMINS_SETTINGS = 'Only an admin of the organization can delete a machine.';
 
 const isAdmin = (): boolean => activeAccount()?.role === 'admin';
 
@@ -86,23 +84,7 @@ export function MachineAccess({ server }: { server: BoxServer }): ReactNode {
   return <People item={{ kind: 'machine', id: server.id }} name={machineName(server)} label="Who can see this machine" />;
 }
 
-function LaunchLogRow({ server }: { server: BoxServer }): ReactNode {
-  if (server.instanceId === null) return null;
-  return (
-    <Group label="Launch">
-      <Item title="Launch log" subtitle="What the setup script printed when this machine started" href={routeHash(machineAt(server.id, 'launch-log'))} />
-    </Group>
-  );
-}
-
 export function MachineSettings({ server }: { server: BoxServer }): ReactNode {
-  return (
-    <>
-      <ServerSizeSection serverId={server.id} />
-      <ServerStorageSection serverId={server.id} />
-      <ServerAwsSection server={server} />
-      <LaunchLogRow server={server} />
-      <DeleteServerSection server={server} />
-    </>
-  );
+  if (!isAdmin()) return <StateBlock icon="server" title="Settings are for admins" text={ADMINS_SETTINGS} />;
+  return <DeleteServerSection server={server} />;
 }

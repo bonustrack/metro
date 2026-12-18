@@ -12,12 +12,10 @@ import { Group } from './ui/Group.js';
 import { Item } from './ui/Item.js';
 import { StateBlock } from './ui/StateBlock.js';
 import { shortVersion } from '../lib/agent-line.js';
-import { useLatestUsageQuery, useServerStatus, useServersQuery } from '../lib/queries.js';
-import { useBootingState } from '../lib/use-launch.js';
+import { useServerStatus, useServersQuery } from '../lib/queries.js';
 import { LOCAL_NETWORK_BLOCKED } from '../lib/local-network-state.js';
 import { useLocalNetworkBlocked } from '../lib/local-network.js';
 import { machineAt, machineName } from '../lib/machines.js';
-import { go } from '../lib/nav.js';
 
 const OFFLINE_PAGES: Selection['kind'][] = ['agent-settings', 'settings'];
 
@@ -46,35 +44,25 @@ function Checks({ checks }: { checks: Check[] }): ReactNode {
   );
 }
 
-function useChecks(server: BoxServer | undefined, blocked: boolean): Check[] {
+function useChecks(blocked: boolean): Check[] {
   const servers = useServersQuery();
-  const usage = useLatestUsageQuery().data?.[server?.id ?? ''];
-  const runs = usage === undefined || usage.cpu === null ? [] : [{ label: 'The server runs', ok: true }];
   const reach = servers.isSuccess ? [{ label: 'Your connection works', ok: true }] : [];
   const browser = blocked ? [{ label: 'This browser blocks local network access', ok: false }] : [];
-  return [...runs, { label: 'Metro does not answer', ok: false }, ...reach, ...browser];
-}
-
-function GettingReady({ server, state }: { server: BoxServer; state: string }): ReactNode {
-  const step = state === 'running' ? 'Installing Metro' : 'Starting the server';
-  return (
-    <StateBlock spinner title={`${serverLabel(server)} is getting ready`} text={`${step}. You can close this page.`}
-      action={{ label: 'See progress', onPress: () => { go(machineAt(server.id, 'launch-log')); } }} />
-  );
+  return [{ label: 'Metro does not answer', ok: false }, ...reach, ...browser];
 }
 
 function MachineLink({ server }: { server: BoxServer }): ReactNode {
   if (!server.machine) return null;
   return (
     <Group label="Machine">
-      <Item title={machineName(server)} subtitle="Its usage, size, storage and launch log" href={routeHash(machineAt(server.id))} />
+      <Item title={machineName(server)} subtitle="Its health, files and restart" href={routeHash(machineAt(server.id))} />
     </Group>
   );
 }
 
 function OfflineState({ server, name, onRetry, link = true }: { server: BoxServer | undefined; name: string; onRetry: () => void; link?: boolean }): ReactNode {
   const blocked = useLocalNetworkBlocked();
-  const checks = useChecks(server, blocked);
+  const checks = useChecks(blocked);
   const host = currentServer()?.host;
   const answer = host !== undefined ? `Metro does not answer at ${host}.` : 'Metro does not answer.';
   return (
@@ -90,9 +78,7 @@ function OfflineState({ server, name, onRetry, link = true }: { server: BoxServe
 
 function KnownServer({ server, onRetry, link }: { server: BoxServer; onRetry: () => void; link?: boolean }): ReactNode {
   const status = useServerStatus(server.host).data;
-  const booting = useBootingState(server, status !== undefined && status.state !== 'live');
   const name = serverLabel(server);
-  if (booting !== null) return <GettingReady server={server} state={booting} />;
   if (status?.state === 'updating') {
     const target = status.updatingTo === undefined ? '' : `To ${shortVersion(status.updatingTo)}. `;
     return <StateBlock spinner title={`${name} is updating`} text={`${target}Back in about a minute.`} />;

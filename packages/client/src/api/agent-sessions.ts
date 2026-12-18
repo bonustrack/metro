@@ -5,7 +5,6 @@ import { orgCall, orgInit } from './org-connectors.js';
 import { list, toEntry, toSession, toToolCall, type ClaudeSession, type ToolCall, type TranscriptEntry } from './claude.js';
 
 export interface AgentSessions {
-  saving: boolean;
   sessions: ClaudeSession[];
 }
 
@@ -20,7 +19,7 @@ const sessionsBase = (agent: string): string => `${builtInDaemon()}/api/agents/$
 export async function fetchAgentSessions(agent: string): Promise<AgentSessions> {
   const body = await orgCall({ method: 'GET', base: sessionsBase(agent) });
   if (!isRecord(body)) throw unexpected();
-  return { saving: body.saving === true, sessions: list(body.sessions, toSession) };
+  return { sessions: list(body.sessions, toSession) };
 }
 
 export async function fetchSessionPage(agent: string, session: string, before: number | null): Promise<SessionPage> {

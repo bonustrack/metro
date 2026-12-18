@@ -1,5 +1,4 @@
 import { type ReactNode } from 'react';
-import { latestParts } from '@metro-labs/client/api/latest-usage';
 import type { BoxServer, ServerStatus } from '@metro-labs/client/api/servers';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { routeHash } from '@metro-labs/client/route';
@@ -16,12 +15,11 @@ import { StateBlock } from '../ui/StateBlock.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { shortVersion, technicalLine } from '../../lib/agent-line.js';
 import { machineAt, machineName, machinesOf, machineState, usedBy } from '../../lib/machines.js';
-import { go } from '../../lib/nav.js';
-import { queryError, useLatestUsageQuery, useServerStatuses, useServersQuery } from '../../lib/queries.js';
+import { queryError, useServerStatuses, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
 const PENDING = { title: 110, subtitle: 150, detail: 330 } as const;
-const EMPTY = 'A machine is the server an agent runs on. Add an agent with a server to get one.';
+const EMPTY = 'A machine is the server an agent runs on. None of your agents has one yet.';
 
 function Mark(): ReactNode {
   const palette = useKitPalette();
@@ -29,10 +27,9 @@ function Mark(): ReactNode {
 }
 
 function MachineRow({ server, status }: { server: BoxServer; status: ServerStatus | undefined }): ReactNode {
-  const usage = useLatestUsageQuery().data?.[server.id];
   const state = machineState(status?.state);
   const version = status?.version;
-  const detail = technicalLine([server.host, version === null || version === undefined ? null : shortVersion(version), ...latestParts(usage)]);
+  const detail = technicalLine([server.host, version === null || version === undefined ? null : shortVersion(version)]);
   return (
     <Item title={machineName(server)} subtitle={state === null ? undefined : `${state.text} · ${usedBy(server)}`} subtitleTone={state?.tone === 'danger' ? 'danger' : 'secondary'} subtitlePending={state === null}
       detail={detail} leading={<Mark />} href={routeHash(machineAt(server.id))} />
@@ -46,7 +43,7 @@ function MachineRows({ servers }: { servers: BoxServer[] }): ReactNode {
 
 function NoMachines(): ReactNode {
   if (activeAccount()?.role !== 'admin') return <NotShared icon="server" />;
-  return <StateBlock icon="server" title="No machine yet" text={EMPTY} action={{ label: 'New agent', primary: true, onPress: () => { go({ kind: 'launch' }); } }} />;
+  return <StateBlock icon="server" title="No machine yet" text={EMPTY} />;
 }
 
 function Body(): ReactNode {

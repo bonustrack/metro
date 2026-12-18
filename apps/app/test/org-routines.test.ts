@@ -26,7 +26,7 @@ const ahead = (ms: number): string => new Date(NOW + ms).toISOString();
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 
-const box = (id: string, name: string | null = id): BoxServer => ({ kind: 'box', id, name, host: `${id}.example.ts.net`, addedAt: '2026-01-01T00:00:00Z', instanceId: null, launchedAt: null, avatar: null, slug: null });
+const box = (id: string, name: string | null = id): BoxServer => ({ kind: 'box', id, name, host: `${id}.example.ts.net`, addedAt: '2026-01-01T00:00:00Z', avatar: null, slug: null });
 
 const job = (name: string, over: Partial<ScheduledJob> = {}): ScheduledJob => ({
   id: `cron-agent:${name}`,

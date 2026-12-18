@@ -13,7 +13,7 @@ import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
 import { AVATAR_SIZE, ICON_SIZE } from '../ui/sizes.js';
 import { chatGate, useBoxStatus } from '../../lib/chat-queries.js';
-import { mayAddAgent } from '../../lib/launch-steps.js';
+import { mayAddAgent } from '../../lib/new-agent.js';
 import { go } from '../../lib/nav.js';
 
 const TAB_RADIUS = 8;

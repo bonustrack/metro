@@ -1,6 +1,6 @@
 export type ConnectorTab = 'agents' | 'settings';
 
-export type MachineTab = 'insights' | 'files' | 'access' | 'settings' | 'launch-log';
+export type MachineTab = 'files' | 'access' | 'settings';
 
 export type Selection =
   | { kind: 'none' }
@@ -30,7 +30,6 @@ export type Selection =
   | { kind: 'org-model'; id: string }
   | { kind: 'org-model-add'; provider?: string }
   | { kind: 'org-model-sign-in'; id: string }
-  | { kind: 'org-aws' }
   | { kind: 'org-role'; id: string }
   | { kind: 'org-skills' }
   | { kind: 'org-skill'; id: string }

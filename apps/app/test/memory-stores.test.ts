@@ -20,7 +20,7 @@ const store = (extra: Partial<MemoryStore> = {}): MemoryStore => ({
   agents: [{ agent: EMMA, name: 'Emma', kind: 'box', policy: {}, own: false }], ...extra,
 });
 
-const server = (id: string, name: string): Server => ({ id, host: `metro-${id}.ts.net`, name, addedAt: '', instanceId: null, launchedAt: null, avatar: null, slug: null });
+const server = (id: string, name: string): Server => ({ id, host: `metro-${id}.ts.net`, name, addedAt: '', avatar: null, slug: null });
 
 describe('what an agent may do with a collection', () => {
   test('everything is allowed by default, Delete follows Write until it has its own rule, and Block is deny', () => {

@@ -6,9 +6,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { BoxServer } from '@metro-labs/client/api/servers';
 import { setCurrentServer } from '@metro-labs/client/auth/daemon';
 import type { MachineTab } from '@metro-labs/client/selection';
-import { ServerResources } from '../ServerResources.js';
 import { MachineHealthSkeleton } from '../settings/ServerDetails.js';
-import { useLaunchLog } from '../LaunchLogPage.js';
 import { NotShared } from '../people/NotShared.js';
 import { useSectionCrumbs } from '../shell/section-crumbs.js';
 import { ErrorState } from '../ui/ErrorState.js';
@@ -24,14 +22,12 @@ import { machineAt, machineIn, machineName, machineState, usedBy } from '../../l
 import { go } from '../../lib/nav.js';
 import { optionTabs } from '../../lib/option-tabs.js';
 import { queryError, useServerStatus, useServersQuery } from '../../lib/queries.js';
-import { routeHash } from '@metro-labs/client/route';
 import { useDocumentTitle } from '../../lib/title.js';
 
-type TabId = 'overview' | Exclude<MachineTab, 'launch-log'>;
+type TabId = 'overview' | MachineTab;
 
 const TABS: { value: TabId; label: string }[] = [
   { value: 'overview', label: 'Overview' },
-  { value: 'insights', label: 'Insights' },
   { value: 'files', label: 'Files' },
   { value: 'access', label: 'Access' },
   { value: 'settings', label: 'Settings' },
@@ -86,7 +82,6 @@ function Tabbed({ server, tab, path }: { server: BoxServer; tab: TabId; path: st
     <Groups>
       <PageHeader crumbs={crumbs} title={machineName(server)} subtitle={subtitle} tabs={<MachineTabBar id={server.id} tab={tab} />} />
       {tab === 'overview' ? <MachineOverview server={server} /> : null}
-      {tab === 'insights' ? <ServerResources server={server} /> : null}
       {tab === 'files' ? <MachineFiles server={server} path={path} /> : null}
       {tab === 'access' ? <MachineAccess server={server} /> : null}
       {tab === 'settings' ? <MachineSettings server={server} /> : null}
@@ -94,33 +89,18 @@ function Tabbed({ server, tab, path }: { server: BoxServer; tab: TabId; path: st
   );
 }
 
-function LaunchLog({ server }: { server: BoxServer }): ReactNode {
-  const log = useLaunchLog(server);
-  const name = machineName(server);
-  const crumbs = useSectionCrumbs('machines', name);
-  const trail = crumbs === undefined ? undefined : [...crumbs.slice(0, 1), { label: name, href: routeHash(machineAt(server.id, 'settings')) }, { label: 'Launch log' }];
-  return (
-    <Groups>
-      <PageHeader crumbs={trail} title="Launch log" subtitle={log.subtitle} action={log.action} />
-      {log.body}
-    </Groups>
-  );
-}
-
 function Known({ server, tab, path }: { server: BoxServer; tab: MachineTab | undefined; path: string }): ReactNode {
   const ready = useCurrentMachine(server);
-  useDocumentTitle(tab === 'launch-log' ? 'Launch log' : machineName(server));
+  useDocumentTitle(machineName(server));
   if (!ready) return <PageSkeleton id={server.id} tab={tab} />;
-  if (tab === 'launch-log') return <LaunchLog server={server} />;
   return <Tabbed server={server} tab={tab ?? 'overview'} path={path} />;
 }
 
 function PageSkeleton({ id, tab }: { id: string; tab: MachineTab | undefined }): ReactNode {
   const crumbs = useSectionCrumbs('machines', '');
-  const bar = tab === 'launch-log' ? undefined : <MachineTabBar id={id} tab={tab ?? 'overview'} />;
   return (
     <Groups>
-      <PageHeader crumbs={crumbs?.slice(0, 1)} title={<EditableTitleSkeleton width={NAME_PENDING} />} subtitle={<SkeletonText size="xs" width={STATE_PENDING} />} tabs={bar} />
+      <PageHeader crumbs={crumbs?.slice(0, 1)} title={<EditableTitleSkeleton width={NAME_PENDING} />} subtitle={<SkeletonText size="xs" width={STATE_PENDING} />} tabs={<MachineTabBar id={id} tab={tab ?? 'overview'} />} />
       {tab === undefined ? <MachineHealthSkeleton /> : <RowsSkeleton rows={3} title={90} subtitle={170} value={60} />}
     </Groups>
   );

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { createElement, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-const EMMA = { kind: 'box', id: 'agent000001', name: 'Emma', host: 'emma.tail0000.ts.net', addedAt: '', instanceId: null, launchedAt: null, avatar: null, slug: 'emma' };
+const EMMA = { kind: 'box', id: 'agent000001', name: 'Emma', host: 'emma.tail0000.ts.net', addedAt: '', avatar: null, slug: 'emma' };
 const SAM = { membershipId: 'om_1', userId: 'user_01SAM', email: 'sam@acme.test', name: 'Sam Sales', picture: 'https://img.test/sam.png', role: 'member' };
 const call = (id, extra) => ({ id, agent: EMMA.id, user: null, agentName: 'Emma', connector: null, connectorKey: 'notion', connectorName: 'Notion', connectorUrl: null, tool: 'search', toolTitle: null, outcome: 'ok', ms: 1, at: 1, kind: 'call', ...extra });
 const AGENT = call('call0000001', {});

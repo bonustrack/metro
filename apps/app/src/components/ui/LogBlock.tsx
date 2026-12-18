@@ -27,19 +27,16 @@ export function LogBlockSkeleton({ lines }: { lines: readonly SkeletonWidth[] })
 }
 
 interface LogBlockProps {
-  lines?: string[];
-  text?: string;
+  text: string;
   maxHeight?: DimensionValue | null;
-  muted?: boolean;
 }
 
-export function LogBlock({ lines, text, maxHeight = 360, muted = false }: LogBlockProps): ReactNode {
+export function LogBlock({ text, maxHeight = 360 }: LogBlockProps): ReactNode {
   const palette = useKitPalette();
   const frame = [styles.box, { backgroundColor: palette.inputBg }, maxHeight === null ? null : { maxHeight }];
-  const body = text ?? (lines ?? []).join('\n');
   const content = (
-    <Text size="md" color={muted ? 'secondary' : undefined} selectable style={styles.line}>
-      {body}
+    <Text size="md" selectable style={styles.line}>
+      {text}
     </Text>
   );
   return <View style={frame}>{maxHeight === null ? content : <List nestedScrollEnabled>{content}</List>}</View>;

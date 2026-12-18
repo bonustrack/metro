@@ -8,7 +8,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import type { ToolCall } from '@metro-labs/client/api/claude';
 import { fetchSessionToolCall } from '@metro-labs/client/api/agent-sessions';
 import { HttpError } from '@metro-labs/client/api/client';
-import { ADMINS_ONLY, NOT_SAVED, useAgentSessions, type SessionSource } from '../../lib/session-source.js';
+import { ADMINS_ONLY, useAgentSessions, type SessionSource } from '../../lib/session-source.js';
 import { orgKey, queryError } from '../../lib/queries.js';
 import { shapeColor } from '../../lib/theme.js';
 import { ErrorState } from '../ui/ErrorState.js';
@@ -61,7 +61,7 @@ const missingAsNull = (err: unknown): null => {
   throw err;
 };
 
-const CLOSED: Partial<Record<SessionSource, string>> = { admins: ADMINS_ONLY, off: NOT_SAVED };
+const CLOSED: Partial<Record<SessionSource, string>> = { admins: ADMINS_ONLY };
 
 const waiting = (call: ToolCall | null | undefined): boolean => call !== undefined && call !== null && call.result === null;
 

@@ -11,7 +11,7 @@ import { useOrgConnectorsQuery } from '../../lib/org-connector-queries.js';
 import { useServerStatuses, useServersQuery } from '../../lib/queries.js';
 import { REMOTE_TABS, type RemoteTabId } from '../../lib/remote-tabs.js';
 import { SHELL_SECTIONS } from '../../lib/shell-sections.js';
-import { mayAddAgent } from '../../lib/launch-steps.js';
+import { mayAddAgent } from '../../lib/new-agent.js';
 import { machineAt, machineName, machinesOf } from '../../lib/machines.js';
 import { activeAccount } from '@metro-labs/client/auth/account';
 

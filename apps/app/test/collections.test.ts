@@ -13,7 +13,7 @@ const row = (agent, own, policy = {}) => ({ agent, name: agent, kind: 'box', pol
 const handbook = { id: 'st0re000001', name: 'Team handbook', slug: 'team-handbook', description: 'How we work.', notes: 2, bytes: 10, createdAt: 1, createdBy: null, ownAgent: null, agents: [row(EMMA, false, { write: 'ask' })] };
 const emmas = { id: EMMA, name: "Emma's memory", slug: 'emma', description: '', notes: 12, bytes: 2048, createdAt: 1, createdBy: null, ownAgent: EMMA, agents: [row(EMMA, true), row(TONY, false)] };
 const former = { ...emmas, id: 'gone0000001', name: "Old's memory", slug: 'old', ownAgent: null, agents: [] };
-const servers = [{ id: EMMA, host: 'emma.ts.net', name: 'Emma', addedAt: '', instanceId: null, launchedAt: null, avatar: null, slug: 'emma' }];
+const servers = [{ id: EMMA, host: 'emma.ts.net', name: 'Emma', addedAt: '', avatar: null, slug: 'emma' }];
 let role = 'admin';
 let stores;
 let items, groups, states, errors, skeletons, rows, faces, pictures, marks, tiles, dims;

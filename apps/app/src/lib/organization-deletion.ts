@@ -35,8 +35,6 @@ const WORDS: readonly (readonly [string, string])[] = [
   ['model_hosts', 'ChatGPT host id'],
   ['model_calls', 'Gateway calls in Usage'],
   ['model_windows', 'Model usage windows'],
-  ['aws_connections', 'AWS connections'],
-  ['aws_external_ids', 'AWS external id'],
 ];
 
 const KNOWN = new Set(WORDS.map(([key]) => key));
@@ -51,12 +49,12 @@ export const organizationLabel = (view: OrganizationDeletion): string => view.or
 
 export const memberTitle = (member: OrganizationDeletion['members'][number]): string => member.email ?? member.name ?? 'Member without an email';
 
-export const DELETE_NOTE = 'Deleting removes the organization and everything listed here in one step. Its members keep their Metro account. Nothing outside Metro is touched: an AWS role in a connected account stays there until you remove it in AWS.';
+export const DELETE_NOTE = 'Deleting removes the organization and everything listed here in one step. Its members keep their Metro account. Nothing outside Metro is touched.';
 
 export const AGENTS_NOTE = 'Its agents are listed above. Move each one to another organization from its Settings, or delete it, then come back.';
 
 export const deleteLines = (name: string): string[] => [
   `${name} is deleted at once, with everything this page lists. Its members lose access to it and keep their Metro account.`,
-  'Nothing outside Metro is touched: an AWS role in a connected account stays there.',
+  'Nothing outside Metro is touched.',
   'This cannot be undone.',
 ];

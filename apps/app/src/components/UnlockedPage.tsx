@@ -14,12 +14,11 @@ import { MachineList } from './machines/MachineList.js';
 import { MachinePage } from './machines/MachinePage.js';
 import { ActivityPage } from './activity/ActivityHome.js';
 import { Jump } from './jump/Jump.js';
-import { LaunchFlow } from './launch/LaunchFlow.js';
+import { NewAgentPage } from './agents/NewAgentPage.js';
 import { DefaultRoute } from './models/DefaultRoute.js';
 import { ModelAccount } from './models/ModelAccount.js';
 import { GatewayHome, ModelList } from './models/ModelList.js';
 import { AddModelAccountPage, ModelSignInPage } from './ModelAccountSetup.js';
-import { ConnectAwsPage } from './OrganizationAws.js';
 import { AppConnectPage } from './AppConnectPage.js';
 import { Groups } from './ui/Group.js';
 import { AppShell } from './shell/AppShell.js';
@@ -146,7 +145,6 @@ function chatsPane(selection: Selection, narrow: boolean): ReactNode {
 function FocusPage({ selection, onLock }: { selection: Selection; onLock: () => void }): ReactNode {
   if (selection.kind === 'org-model-add') return <AddModelAccountPage provider={selection.provider} />;
   if (selection.kind === 'org-model-sign-in') return <ModelSignInPage id={selection.id} />;
-  if (selection.kind === 'org-aws') return <ConnectAwsPage />;
   if (selection.kind === 'org-connector-new') return <AddConnectorPage />;
   if (selection.kind === 'org-skill-source-new') return <NewSkillSourcePage />;
   if (selection.kind === 'org-skills-copy') return <CopySkillsPage />;
@@ -163,7 +161,7 @@ export function UnlockedPage({ selection: routed, onLock }: { selection: Selecti
   usePhoneNotifications();
   useLiveUpdates();
   if (isAdminSelection(selection)) return <AdminArea selection={selection} onLock={onLock} />;
-  if (selection.kind === 'launch') return <LaunchFlow />;
+  if (selection.kind === 'launch') return <NewAgentPage />;
   if (selection.kind === 'terminal') return <ServerGate selection={selection} onLock={onLock} />;
   if (isFocusPage(selection)) return <FocusPage selection={selection} onLock={onLock} />;
   return (

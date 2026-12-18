@@ -1,5 +1,4 @@
 import { type ReactNode } from 'react';
-import { Text } from '@stage-labs/kit/react-native/text';
 import { SessionMenu } from './SessionMenu.js';
 import { TranscriptSkeleton } from './Transcript.js';
 import { MetroTranscript } from './MetroTranscript.js';
@@ -13,7 +12,7 @@ import { StateBlock } from './ui/StateBlock.js';
 import { Item, ItemSkeleton } from './ui/Item.js';
 import { routeHash } from '@metro-labs/client/route';
 import { queryError } from '../lib/queries.js';
-import { ADMINS_ONLY, NOT_SAVED, sessionTarget, unreadable, useSessionList, type SessionList, type SessionSource } from '../lib/session-source.js';
+import { ADMINS_ONLY, sessionTarget, unreadable, useSessionList, type SessionList, type SessionSource } from '../lib/session-source.js';
 import { currentServer } from '@metro-labs/client/auth/daemon';
 import { whenLabel } from '@metro-labs/client/api/when';
 import { useDocumentTitle } from '../lib/title.js';
@@ -31,7 +30,6 @@ const SESSIONS_PENDING = [
 
 function Unreadable({ source }: { source: SessionSource }): ReactNode {
   if (source === 'admins') return <StateBlock icon="lock" title="Admins only" text={ADMINS_ONLY} />;
-  if (source === 'off') return <Text size="md" color="secondary">{NOT_SAVED}</Text>;
   return null;
 }
 

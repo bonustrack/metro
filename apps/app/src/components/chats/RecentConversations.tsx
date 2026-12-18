@@ -12,7 +12,7 @@ import { ErrorState } from '../ui/ErrorState.js';
 import { Group } from '../ui/Group.js';
 import { Skeleton, SkeletonBlock } from '../ui/Skeleton.js';
 import { queryError } from '../../lib/queries.js';
-import { NOT_SAVED, sessionTarget, useSessionList } from '../../lib/session-source.js';
+import { sessionTarget, useSessionList } from '../../lib/session-source.js';
 
 const SHOWN = 5;
 const POLL_MS = 30_000;
@@ -83,7 +83,6 @@ function Rows({ project, sessions }: { project: string; sessions: ClaudeSession[
 export function RecentConversations({ project }: { project: string }): ReactNode {
   const { source, data, error, refetch } = useSessionList(POLL_MS);
   if (source === 'none' || source === 'admins') return null;
-  if (source === 'off') return <Quiet note={NOT_SAVED} />;
   if (data !== undefined) return <Rows project={project} sessions={data} />;
   if (error === null) return <RecentSkeleton project={project} />;
   return (

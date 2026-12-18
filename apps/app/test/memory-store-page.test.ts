@@ -219,7 +219,7 @@ assert.deepEqual([deletes.length, menus.length, deletes[0].title], [1, 0, 'Delet
 `;
 
 const ownCheck = `${fixture}
-const emma = { id: EMMA, host: 'emma.ts.net', name: 'Emma', addedAt: '', instanceId: null, launchedAt: null, avatar: null, slug: 'emma' };
+const emma = { id: EMMA, host: 'emma.ts.net', name: 'Emma', addedAt: '', avatar: null, slug: 'emma' };
 stores = { data: undefined, error: null };
 list = { data: undefined, error: null };
 servers = answered([emma]);
@@ -268,7 +268,7 @@ const ANN = 'ann00000001';
 const ADMIN_NOTE = 'An agent reads and writes it by default. Ask makes it wait for an approval on metro.box, Block refuses.';
 const MEMBER_NOTE = 'Only an admin of the organization changes who has it and what they may do.';
 const FULL = 'Has 8 collections besides its own, the most an agent can have';
-const server = (id, name) => ({ id, host: id + '.ts.net', name, addedAt: '', instanceId: null, launchedAt: null, avatar: null, slug: null });
+const server = (id, name) => ({ id, host: id + '.ts.net', name, addedAt: '', avatar: null, slug: null });
 const row = (agent, name, own, policy = {}) => ({ agent, name, kind: 'box', policy, own });
 const emmas = { id: EMMA, name: "Emma's memory", slug: 'emma', description: '', notes: 1, bytes: 1, createdAt: 1, createdBy: null, ownAgent: EMMA, agents: [row(TONY, 'Tony', false, { write: 'ask' }), row(EMMA, 'Emma', true)] };
 const full = Array.from({ length: 8 }, (_, at) => ({ ...emmas, id: 'st0re00000' + String(at), ownAgent: null, agents: [row(ANN, 'Ann', false)] }));

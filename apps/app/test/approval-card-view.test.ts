@@ -189,7 +189,7 @@ const routed = toModelSettings({ route: 'c1', model: '', ready: true, reason: nu
 const none = toModelSettings({ route: '', model: '', ready: false, reason: 'Choose a model first.', connections: [] });
 const READING = { data: undefined, error: null };
 const known = (data) => ({ data, error: null });
-const settled = () => ({ model: known(routed), sessions: known({ saving: true, sessions: [{ id: 'a' }, { id: 'b' }] }), mode: known({ version: '0.1.0-beta.360' }), org: known({}), wrote: [] });
+const settled = () => ({ model: known(routed), sessions: known({ sessions: [{ id: 'a' }, { id: 'b' }] }), mode: known({ version: '0.1.0-beta.360' }), org: known({}), wrote: [] });
 let reads = settled();
 const send = approvalsApi.approvalOf({ id: 'abcde', tool: 'mcp__metro__send', preview: '{"line":"metro://telegram-bot/t1/42","text":"Hi"}', line: 'metro://telegram-bot/t1/42', requestedAt: new Date().toISOString() });
 const row = { id: 't1', allowlist: ['alice'], approvers: [], enabled: true, policy: { write: 'ask' }, status: null, forward: null, fields: [] };
@@ -219,7 +219,7 @@ mock.module('./src/lib/model-queries.js', () => ({ useModelQuery: () => reads.mo
 mock.module('./src/lib/media.js', () => ({ useIsNarrow: () => narrow }));
 mock.module('./src/lib/session-source.js', () => ({
   useConversations: () => { asked.push('agent-sessions'); return reads.sessions; },
-  conversationCount: (data) => (data?.saving === true ? data.sessions.length : undefined),
+  conversationCount: (data) => data?.sessions.length,
 }));
 mock.module('./src/lib/queries.js', () => ({
   queryError: (_err, fallback) => fallback,

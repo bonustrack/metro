@@ -15,8 +15,7 @@ import { chatsGlance, modelGlance, serverGlance, type Glance } from '../../lib/g
 import { machineAt } from '../../lib/machines.js';
 import { outdatedLine, useOutdatedProvider } from '../../lib/outdated-provider.js';
 import { useModelQuery, useOrgModelsQuery } from '../../lib/model-queries.js';
-import { useLatestUsageQuery, useMachineQuery, useModeQuery, useServersQuery, useSizeQuery } from '../../lib/queries.js';
-import { regionShort, sizeValue } from '../../lib/settings-values.js';
+import { useMachineQuery, useModeQuery, useServersQuery } from '../../lib/queries.js';
 import { modelReady } from '../../lib/setup-steps.js';
 import { useNow } from '../../lib/use-now.js';
 
@@ -28,7 +27,7 @@ interface PendingShape {
   caption?: string;
 }
 
-const PENDING: PendingShape = { value: 72, sample: 'Zurich · 2 CPUs · 4 GB' };
+const PENDING: PendingShape = { value: 72, sample: 'Up 12 days' };
 const MODEL_PENDING: PendingShape = { value: 120, sample: 'Claude subscription · 62% this week' };
 const CHANNELS_PENDING: PendingShape = { value: 72, sample: 'Telegram bot, WhatsApp' };
 const UNKNOWN: Glance = { subtitle: 'Unknown', value: null };
@@ -51,22 +50,11 @@ function GlanceItem({ title, glance, href, pending = PENDING }: GlanceRow): Reac
   return <Item title={title} subtitle={glance.subtitle} value={glance.value ?? undefined} valueTone={glance.tone} href={href} />;
 }
 
-function usePlace(serverId: string | null): string | null | undefined {
-  const read = useSizeQuery(serverId ?? '');
-  const size = read.data;
-  if (serverId === null) return null;
-  if (read.isPending) return undefined;
-  if (size?.resizable !== true) return null;
-  return [size.region === '' ? '' : regionShort(size.region), sizeValue(size.current)].filter((part) => part !== '').join(' · ');
-}
-
-function useServerGlance(serverId: string | null): Glance | undefined {
+function useServerGlance(): Glance | undefined {
   const machine = useMachineQuery();
-  const usage = useLatestUsageQuery();
-  const place = usePlace(serverId);
   if (machine.data === undefined && machine.error !== null) return UNKNOWN;
-  if (machine.isPending || usage.isPending || place === undefined) return undefined;
-  return serverGlance(machine.data, usage.data?.[serverId ?? ''], place);
+  if (machine.isPending) return undefined;
+  return serverGlance(machine.data);
 }
 
 function useOutdatedWords(mode: UseQueryResult<ModeInfo>): string | null | undefined {
@@ -88,7 +76,7 @@ function channelsRow(groups: AccountGroup[] | null | undefined): Glance | undefi
 }
 
 function useMachineRow(serverId: string | null): GlanceRow[] {
-  const glance = useServerGlance(serverId);
+  const glance = useServerGlance();
   const server = boxesOf(useServersQuery().data ?? []).find((box) => box.id === serverId);
   return server?.machine === true ? [{ title: 'Machine', glance, href: routeHash(machineAt(server.id)) }] : [];
 }

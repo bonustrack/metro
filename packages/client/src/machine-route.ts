@@ -3,7 +3,7 @@ import type { MachineTab, Selection } from './selection.js';
 const MACHINE = '[A-Za-z0-9_-]{2,64}';
 const MACHINES_PATH = /^#?\/machines$/;
 const MACHINE_PATH = new RegExp(`^#?/machines/(${MACHINE})(?:/(insights|access|settings|launch-log)|/(files)(?:/(.*))?)?$`);
-const PLAIN_TABS: readonly MachineTab[] = ['insights', 'access', 'settings', 'launch-log'];
+const PLAIN_TABS: readonly MachineTab[] = ['access', 'settings'];
 
 export function pathSegmentsOf(raw: string): string {
   try {

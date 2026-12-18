@@ -18,7 +18,6 @@ export interface AgentLine {
 
 export interface LineFacts {
   status: ServerStatus | undefined;
-  booting: string | null;
   waiting: number;
   ask: string | null | undefined;
   setup: Setup | null;
@@ -33,17 +32,6 @@ const quiet = (text: string, busy = false): AgentLine => ({ text, tone: 'seconda
 const online = (text: string): AgentLine => ({ text, tone: 'secondary', dot: 'success', busy: false, needsYou: false });
 
 export const shortVersion = (version: string): string => version.replace(/^\d+\.\d+\.\d+-/, '');
-
-const BOOT_WORDS: Record<string, string> = {
-  starting: 'starting the server',
-  pending: 'starting the server',
-  running: 'installing Metro',
-};
-
-function bootText(state: string): string {
-  const words = BOOT_WORDS[state];
-  return words === undefined ? 'Getting ready' : `Getting ready: ${words}`;
-}
 
 function waitingText(waiting: number, ask: string | null): string {
   if (ask !== null) return `Waiting for you: ${ask}`;
@@ -90,7 +78,6 @@ export function remoteLine(waiting: number, ask: string | null | undefined, conn
 export function agentLine(facts: LineFacts): AgentLine {
   const { status } = facts;
   if (status === undefined) return quiet('Checking…');
-  if (facts.booting !== null) return quiet(bootText(facts.booting), true);
   if (status.state === 'updating') return quiet(status.updatingTo === undefined ? 'Updating' : `Updating to ${shortVersion(status.updatingTo)}`, true);
   if (status.state === 'offline') return { text: 'Offline', tone: 'danger', dot: 'danger', busy: false, needsYou: true };
   if (status.state === 'stopped') return quiet('Stopped');
