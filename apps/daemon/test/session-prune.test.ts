@@ -42,7 +42,7 @@ function deps(world: World): PruneDeps {
   return {
     offsets: world.offsets,
     root: () => '/root',
-    list: (): ListedFile[] => [...world.disk].map(([path, f]) => ({ path, size: f.bytes.length, mtimeMs: f.mtimeMs })),
+    list: () => Promise.resolve<ListedFile[]>([...world.disk].map(([path, f]) => ({ path, size: f.bytes.length, mtimeMs: f.mtimeMs }))),
     known: (paths) => Promise.resolve(paths.flatMap((p) => known(world, p) ?? [])),
     read: (path, start, length) => {
       reads += 1;
@@ -50,7 +50,7 @@ function deps(world: World): PruneDeps {
         const f = world.disk.get(path);
         if (f !== undefined) f.mtimeMs = NOW;
       }
-      return Buffer.from(world.disk.get(path)?.bytes.subarray(start, start + length) ?? Buffer.alloc(0));
+      return Promise.resolve(Buffer.from(world.disk.get(path)?.bytes.subarray(start, start + length) ?? Buffer.alloc(0)));
     },
     remove: (paths) => {
       for (const p of paths) {

@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
-import { createReadStream, existsSync, listTree, readFileSync, readRange, statSync } from '../agent-user/agent-fs.js';
+import { createReadStream, existsAsync, listTree, readFileSync, readRangeAsync, statSync } from '../agent-user/agent-fs.js';
 import { cutHomeFile, receiveNewHomeFile, removeEmptyHomeDirs, removeHome, removeHomeFiles, replaceHomeFile, writeHomeText } from '../agent-user/home-fs.js';
 import type { AgentKey } from '../connectors/agent-key.js';
 import { agentKeyMissing, MetroApiRefusal, type MetroApi } from '../connectors/metro-api.js';
@@ -40,23 +40,23 @@ const sessionsOff = (err: unknown): boolean => err instanceof MetroApiRefusal &&
 
 const writing = (path: string): boolean => /\.metro-[^/]*$/.test(path);
 
-export function listProject(root: string): ListedFile[] {
+export async function listProject(root: string): Promise<ListedFile[]> {
   try {
-    return listTree(root, TREE_DEPTH).filter((file) => !writing(file.path));
+    return (await listTree(root, TREE_DEPTH)).filter((file) => !writing(file.path));
   } catch (err) {
     if ((err as { code?: unknown }).code === 'ENOENT') return [];
     throw err;
   }
 }
 
-export function presentOf(root: string, session: string): (path: string) => boolean {
+export async function presentOf(root: string, session: string): Promise<(path: string) => Promise<boolean>> {
   const top = join(root, `${session}.jsonl`);
   try {
-    const here = new Set(listProject(join(root, session)).map((file) => join(root, session, file.path)));
-    return (path) => here.has(path) || (path === top && existsSync(top));
+    const here = new Set((await listProject(join(root, session))).map((file) => join(root, session, file.path)));
+    return async (path) => here.has(path) || (path === top && (await existsAsync(top)));
   } catch (err) {
     log.warn({ err: errMsg(err) }, 'sessions: the session folder could not be listed at once, so each file is checked alone');
-    return existsSync;
+    return existsAsync;
   }
 }
 
@@ -80,7 +80,7 @@ export class SessionSaving {
     this.mirror = new SessionMirror({
       offsets: deps.offsets,
       list: () => listProject(deps.root()),
-      read: (path, start, length) => readRange(join(deps.root(), path), start, length),
+      read: (path, start, length) => readRangeAsync(join(deps.root(), path), start, length),
       known: (paths) => knownFiles(deps.api, this.key(), paths),
       save: (files) => saveFiles(deps.api, this.key(), files),
       kindOf: (session) => kindOf(session, this.ledger.mainSession(), deps.chatOf),
@@ -91,7 +91,7 @@ export class SessionSaving {
       root: deps.root,
       list: () => listProject(deps.root()),
       known: (paths) => knownFiles(deps.api, this.key(), paths),
-      read: (path, start, length) => readRange(join(deps.root(), path), start, length),
+      read: (path, start, length) => readRangeAsync(join(deps.root(), path), start, length),
       remove: (paths) => {
         removeHomeFiles(paths);
       },
@@ -242,7 +242,7 @@ export function stageDeps(deps: StagePlaces, backfill: Pick<Backfill, 'add'>): S
     files: (session) => sessionFiles(deps.api, key(), session),
     fetch: fileReader(deps.api, key),
     ledger: () => readLedger(deps.api, key()),
-    exists: (path) => existsSync(path),
+    exists: existsAsync,
     present: (session) => presentOf(deps.root(), session),
     readText: (path) => readFileSync(path, 'utf8'),
     writeFile: (path, source, size) => receiveNewHomeFile(path, source, size),
@@ -250,7 +250,7 @@ export function stageDeps(deps: StagePlaces, backfill: Pick<Backfill, 'add'>): S
       writeHomeText(path, text, 0o600);
     },
     stat: statOf,
-    read: readRange,
+    read: readRangeAsync,
     stream: createReadStream,
     cut: (path, from, size) => cutHomeFile(path, from, size),
     replace: (temp, path) => {

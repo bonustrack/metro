@@ -11,9 +11,9 @@ const PATHS_PER_ASK = 256;
 export interface PruneDeps {
   offsets: OffsetBook & { drop: (path: string) => void };
   root: () => string;
-  list: () => ListedFile[];
+  list: () => Promise<ListedFile[]>;
   known: (paths: string[]) => Promise<KnownFile[]>;
-  read: (path: string, start: number, length: number) => Buffer;
+  read: (path: string, start: number, length: number) => Promise<Buffer>;
   remove: (paths: string[]) => void;
   removeEmptyDirs: (dirs: string[]) => void;
   inUse: () => ReadonlySet<string>;
@@ -33,7 +33,7 @@ async function sameBytes(deps: PruneDeps, file: ListedFile, known: KnownFile): P
   const hashes = new Map(known.chunks);
   for (let start = 0; start < file.size; start += READ_BYTES) {
     const length = Math.min(READ_BYTES, file.size - start);
-    const bytes = deps.read(file.path, start, length);
+    const bytes = await deps.read(file.path, start, length);
     if (bytes.length !== length) return false;
     for (let at = 0; at < length; at += CHUNK) {
       if (hashes.get((start + at) / CHUNK) !== sha(bytes.subarray(at, at + CHUNK))) return false;
@@ -45,10 +45,11 @@ async function sameBytes(deps: PruneDeps, file: ListedFile, known: KnownFile): P
 
 const holds = (known: KnownFile, file: ListedFile, offset: number): boolean => known.size === offset * CHUNK + file.size && known.chunks.length === chunkCount(known.size);
 
-function candidates(deps: PruneDeps): ListedFile[] {
+async function candidates(deps: PruneDeps): Promise<ListedFile[]> {
+  const listed = await deps.list();
   const busy = deps.inUse();
   const quietSince = deps.now() - QUIET_MS;
-  return deps.list().filter((file) => {
+  return listed.filter((file) => {
     const at = sessionPath(file.path);
     return at !== null && !busy.has(at.session) && file.mtimeMs <= quietSince;
   });
@@ -57,7 +58,7 @@ function candidates(deps: PruneDeps): ListedFile[] {
 async function proven(deps: PruneDeps, file: ListedFile, k: KnownFile | undefined, budget: { bytes: number }): Promise<boolean> {
   if (k === undefined) return false;
   if (k.deleted) return true;
-  const offset = deps.offsets.decide(file.path, file.size, (start, length) => deps.read(file.path, start, length));
+  const offset = await deps.offsets.decide(file.path, file.size, (start, length) => deps.read(file.path, start, length));
   if (offset === null || !holds(k, file, offset) || file.size > budget.bytes) return false;
   budget.bytes -= file.size;
   return sameBytes(deps, file, shifted(k, offset));
@@ -84,10 +85,11 @@ function emptiedDirs(root: string, removed: ListedFile[]): string[] {
 }
 
 export async function prune(deps: PruneDeps): Promise<Pruned> {
-  const proven = await provenIn(deps, candidates(deps));
+  const proven = await provenIn(deps, await candidates(deps));
   if (proven.length === 0) return { removed: 0, bytes: 0 };
+  const listed = await deps.list();
   const busy = deps.inUse();
-  const now = new Map(deps.list().map((file) => [file.path, file]));
+  const now = new Map(listed.map((file) => [file.path, file]));
   const sure = proven.filter((file) => {
     const seen = now.get(file.path);
     return seen?.size === file.size && seen.mtimeMs === file.mtimeMs && !busy.has(sessionPath(file.path)?.session ?? '');

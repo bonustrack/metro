@@ -44,13 +44,13 @@ export interface SaveOutcome {
 
 export interface OffsetBook {
   mark: (path: string) => string;
-  decide: (path: string, size: number, read: (start: number, length: number) => Buffer) => number | null;
+  decide: (path: string, size: number, read: (start: number, length: number) => Promise<Buffer>) => Promise<number | null>;
 }
 
 export interface MirrorDeps {
   offsets: OffsetBook;
-  list: () => ListedFile[];
-  read: (path: string, start: number, length: number) => Buffer;
+  list: () => Promise<ListedFile[]>;
+  read: (path: string, start: number, length: number) => Promise<Buffer>;
   known: (paths: string[]) => Promise<KnownFile[]>;
   save: (files: SentFile[]) => Promise<SaveOutcome[]>;
   kindOf: (session: string) => { kind: TopKind; chat: string | null } | null;
@@ -119,10 +119,10 @@ export class SessionMirror {
   constructor(private readonly deps: MirrorDeps) {}
 
   async tick(): Promise<TickResult> {
-    const listed = this.deps.list().filter((file) => sessionPath(file.path) !== null);
+    const listed = (await this.deps.list()).filter((file) => sessionPath(file.path) !== null);
     await this.learn(listed);
     for (const file of listed) this.plan(file);
-    const batch = this.collect(listed.filter((file) => this.files.has(file.path)).sort((a, b) => b.mtimeMs - a.mtimeMs));
+    const batch = await this.collect(listed.filter((file) => this.files.has(file.path)).sort((a, b) => b.mtimeMs - a.mtimeMs));
     if (batch.length === 0) return { files: 0, chunks: 0, bytes: 0, refused: 0 };
     const outcomes = await this.deps.save(batch.map((pending) => pending.sent));
     return this.apply(batch, outcomes);
@@ -145,11 +145,11 @@ export class SessionMirror {
     const unknown = listed.filter((file) => !this.files.has(file.path)).slice(0, PATHS_PER_ASK);
     if (unknown.length === 0) return;
     const known = new Map((await this.deps.known(unknown.map((file) => file.path))).map((file) => [file.path, file]));
-    for (const file of unknown) this.files.set(file.path, this.stateFor(file, known.get(file.path)));
+    for (const file of unknown) this.files.set(file.path, await this.stateFor(file, known.get(file.path)));
   }
 
-  private stateFor(file: ListedFile, known: KnownFile | undefined): FileState {
-    const offset = this.deps.offsets.decide(file.path, file.size, (start, length) => this.deps.read(file.path, start, length));
+  private async stateFor(file: ListedFile, known: KnownFile | undefined): Promise<FileState> {
+    const offset = await this.deps.offsets.decide(file.path, file.size, (start, length) => this.deps.read(file.path, start, length));
     const mark = this.deps.offsets.mark(file.path);
     if (offset === null) return { ...stateOf(), held: true, mark };
     return { ...stateOf(known === undefined ? undefined : shifted(known, offset)), offset, mark };
@@ -166,23 +166,23 @@ export class SessionMirror {
     replan(state, before >= 0 ? before : state.size, before >= 0, file.size);
   }
 
-  private collect(listed: ListedFile[]): Pending[] {
+  private async collect(listed: ListedFile[]): Promise<Pending[]> {
     const batch: Pending[] = [];
     const budget = { bytes: REQUEST_BYTES, reads: READS_PER_TICK };
     for (const file of listed) {
       if (batch.length >= FILES_PER_REQUEST || budget.bytes <= 0 || budget.reads <= 0) break;
-      const pending = this.pendingOf(file, budget);
+      const pending = await this.pendingOf(file, budget);
       if (pending !== null) batch.push(pending);
     }
     return batch;
   }
 
-  private pendingOf(file: ListedFile, budget: { bytes: number; reads: number }): Pending | null {
+  private async pendingOf(file: ListedFile, budget: { bytes: number; reads: number }): Promise<Pending | null> {
     const state = this.files.get(file.path);
     if (state === undefined || state.deleted || state.refused || state.held) return null;
     const hashes = new Map<number, string>();
     const sent: SentFile = { path: file.path, size: file.size, chunks: [] };
-    const read = this.readTodo(file, state, budget, sent, hashes);
+    const read = await this.readTodo(file, state, budget, sent, hashes);
     if (read === 'shrank') return null;
     const at = sessionPath(file.path);
     if (at?.kind === 'top') this.describe(at.session, state, sent);
@@ -195,7 +195,7 @@ export class SessionMirror {
     return this.metaMoved(state, sent);
   }
 
-  private readTodo(file: ListedFile, state: FileState, budget: { bytes: number; reads: number }, sent: SentFile, hashes: Map<number, string>): 'ok' | 'shrank' {
+  private async readTodo(file: ListedFile, state: FileState, budget: { bytes: number; reads: number }, sent: SentFile, hashes: Map<number, string>): Promise<'ok' | 'shrank'> {
     const seqs = [...state.todo].sort((a, b) => a - b).slice(0, CHUNKS_PER_FILE);
     if (seqs.length === 0) return 'ok';
     const first = seqs[0] ?? 0;
@@ -203,7 +203,7 @@ export class SessionMirror {
     const start = first * CHUNK;
     const end = Math.min((last + 1) * CHUNK, file.size);
     budget.reads -= 1;
-    const bytes = this.deps.read(file.path, start, end - start);
+    const bytes = await this.deps.read(file.path, start, end - start);
     if (bytes.length < end - start) {
       state.seenSize = -1;
       return 'shrank';

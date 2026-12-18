@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SESSION_CHUNK_BYTES as CHUNK, chunkCount } from '@metro-labs/core/session-paths';
-import { listTree, treeOf } from '../src/agent-user/agent-fs.ts';
+import { changeMark, existsAsync, listTree, readRange, readRangeAsync, treeOf } from '../src/agent-user/agent-fs.ts';
 import { LedgerWatch } from '../src/sessions/ledger.ts';
 import { REQUEST_BYTES, type TopKind } from '../src/sessions/mirror.ts';
 import { SessionOffsets } from '../src/sessions/offsets.ts';
-import { kindOf } from '../src/sessions/start.ts';
+import { kindOf, listProject } from '../src/sessions/start.ts';
 import { Box, Metro, mirrorOf, settle } from './session-world.ts';
 
 const S = 'b1f0c2d4-1111-4222-8333-444455556666';
@@ -245,14 +245,77 @@ describe('the parts around the mirror', () => {
     }
   });
 
-  test('the project folder is listed to three levels, files only, links skipped', () => {
+  test('a ledger whose send failed is sent again at the next pass, though the file did not change', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'metro-ledger-'));
+    try {
+      const path = join(dir, 'agent-session.json');
+      const watch = new LedgerWatch(() => path);
+      writeFileSync(path, JSON.stringify({ sessionId: S }));
+      await expect(watch.sync(() => Promise.reject(new Error('Metro is down')))).rejects.toThrow('Metro is down');
+      const sent: unknown[] = [];
+      const send = (ledger: Record<string, unknown>) => {
+        sent.push(ledger);
+        return Promise.resolve();
+      };
+      expect(await watch.sync(send)).toBe(true);
+      expect(await watch.sync(send)).toBe(false);
+      writeFileSync(`${path}.tmp`, JSON.stringify({ sessionId: OTHER }));
+      renameSync(`${path}.tmp`, path);
+      expect(await watch.sync(send)).toBe(true);
+      expect(sent).toEqual([{ sessionId: S }, { sessionId: OTHER }]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('a change mark stays while a file is untouched, moves when it is replaced or grows, and says when it is missing', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'metro-mark-'));
+    try {
+      const path = join(dir, 'agent-status.json');
+      expect(changeMark(path)).toBe('absent');
+      writeFileSync(path, 'one');
+      const first = changeMark(path);
+      expect(first).not.toBeNull();
+      expect(changeMark(path)).toBe(first);
+      writeFileSync(`${path}.tmp`, 'two');
+      renameSync(`${path}.tmp`, path);
+      const second = changeMark(path);
+      expect(second).not.toBe(first);
+      writeFileSync(path, 'three');
+      expect(changeMark(path)).not.toBe(second);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('the reads that do not wait answer like the ones that do', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'metro-reads-'));
+    try {
+      const path = join(dir, MAIN);
+      writeFileSync(path, 'abcdef');
+      expect((await readRangeAsync(path, 2, 3)).toString()).toBe('cde');
+      expect((await readRangeAsync(path, 2, 3)).equals(readRange(path, 2, 3))).toBe(true);
+      expect((await readRangeAsync(path, 10, 3)).length).toBe(0);
+      await expect(readRangeAsync(join(dir, 'none'), 0, 1)).rejects.toMatchObject({ code: 'ENOENT' });
+      expect(await existsAsync(path)).toBe(true);
+      expect(await existsAsync(join(dir, 'none'))).toBe(false);
+      await expect(listTree(join(dir, 'none'), 3)).rejects.toMatchObject({ code: 'ENOENT' });
+      expect(await listProject(join(dir, 'none'))).toEqual([]);
+      writeFileSync(join(dir, `${MAIN}.metro-AbC123`), 'half written');
+      expect((await listProject(dir)).map((file) => file.path)).toEqual([MAIN]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('the project folder is listed to three levels, files only, links skipped', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'metro-tree-'));
     try {
       mkdirSync(join(dir, S, 'subagents'), { recursive: true });
       writeFileSync(join(dir, MAIN), 'a');
       writeFileSync(join(dir, S, 'subagents', 'agent-a1.jsonl'), 'bb');
       symlinkSync('/etc/hosts', join(dir, S, 'subagents', 'agent-a2.jsonl'));
-      const listed = listTree(dir, 3).map((f) => [f.path, f.size]).sort();
+      const listed = (await listTree(dir, 3)).map((f) => [f.path, f.size]).sort();
       expect(listed).toEqual([[MAIN, 1], [`${S}/subagents/agent-a1.jsonl`, 2]]);
     } finally {
       rmSync(dir, { recursive: true, force: true });

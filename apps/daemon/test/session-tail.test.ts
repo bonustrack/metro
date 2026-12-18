@@ -83,15 +83,15 @@ describe('a trimmed main session file is saved with its offset', () => {
 });
 
 describe('which offset a file has, decided when the mirror learns it', () => {
-  const reader = (bytes: Buffer) => (start: number, length: number) => bytes.subarray(start, start + length);
+  const reader = (bytes: Buffer) => (start: number, length: number) => Promise.resolve(bytes.subarray(start, start + length));
 
-  test('trimmed when the first chunk matches the record, or the file is shorter than the cut', () => {
+  test('trimmed when the first chunk matches the record, or the file is shorter than the cut', async () => {
     const { bytes } = session();
     offsets.set(MAIN, headAt(bytes, 21));
     const tail = Buffer.concat([bytes.subarray(21 * CHUNK), randomBytes(CHUNK)]);
-    expect(offsets.decide(MAIN, tail.length, reader(tail))).toBe(21);
+    expect(await offsets.decide(MAIN, tail.length, reader(tail))).toBe(21);
     const rewritten = randomBytes(tail.length);
-    expect(offsets.decide(MAIN, rewritten.length, reader(rewritten))).toBe(21);
+    expect(await offsets.decide(MAIN, rewritten.length, reader(rewritten))).toBe(21);
     expect(offsets.get(MAIN)).toEqual(headAt(bytes, 21));
   });
 
@@ -110,12 +110,12 @@ describe('which offset a file has, decided when the mirror learns it', () => {
     expect(JSON.parse(readFileSync(recordFile(), 'utf8'))).toEqual({ version: 1, files: {} });
   });
 
-  test('a cut on top of an earlier one falls back to the earlier record when the rename never happened', () => {
+  test('a cut on top of an earlier one falls back to the earlier record when the rename never happened', async () => {
     const { bytes } = session();
     const earlier = headAt(bytes, 10);
     offsets.set(MAIN, { ...headAt(bytes, 21), previous: earlier });
     const cut = bytes.subarray(10 * CHUNK);
-    expect(offsets.decide(MAIN, cut.length, reader(cut))).toBe(10);
+    expect(await offsets.decide(MAIN, cut.length, reader(cut))).toBe(10);
     expect(offsets.get(MAIN)).toEqual(earlier);
   });
 
@@ -286,7 +286,7 @@ describe('trimming the main session when the runner starts', () => {
     await stageMain(diskStage(dir, metro, offsets, () => (clock += 9 * 60_000)));
     expect(readFileSync(local(MAIN)).equals(bytes)).toBe(true);
     expect(readdirSync(join(dir, 'project')).filter((name) => name.includes('.metro-'))).toEqual([]);
-    expect(offsets.decide(MAIN, bytes.length, (start, length) => bytes.subarray(start, start + length))).toBe(0);
+    expect(await offsets.decide(MAIN, bytes.length, (start, length) => Promise.resolve(bytes.subarray(start, start + length)))).toBe(0);
     expect(offsets.get(MAIN)).toBeNull();
   });
 });
