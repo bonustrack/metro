@@ -1,5 +1,5 @@
 import { type ReactNode, type RefObject, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View, type NativeSyntheticEvent, type TextInput, type TextInputKeyPressEventData } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, View, type NativeSyntheticEvent, type TextInput, type TextInputKeyPressEventData } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
@@ -313,6 +313,7 @@ function useSending(keep: boolean, current: () => Draft, put: (draft: Draft) => 
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const start = (draft: Draft, run: () => Promise<void>): void => {
+    if (!WEB) Keyboard.dismiss();
     setBusy(true);
     setFailed(null);
     sendDraft({ keep, draft, current, put, run })
