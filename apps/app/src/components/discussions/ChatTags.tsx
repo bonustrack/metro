@@ -16,18 +16,14 @@ import { EditPen, PickerFrame, PickerList, PickLoading, PickNote, PickRow, RowTe
 import { changeChatTags, useTagOptionsQuery } from '../../lib/chat-queries.js';
 import { pickedOf, sameTags, TAG_FIELDS, tagChange, tagEditing, tagNames, tagSearch, toggledTag, type TagSearch } from '../../lib/chat-tags.js';
 import { queryError } from '../../lib/queries.js';
-import { hoverColor } from '../../lib/theme.js';
 import { useHeldDraft } from '../../lib/use-action.js';
 
 export const TAG_ICONS: Record<ChatFieldKind, IconName> = { project: 'folder', status: 'circleDashed', priority: 'flag', label: 'tag' };
 const PENDING: Record<ChatFieldKind, number> = { project: 96, status: 64, priority: 64, label: 120 };
 const CREATE_ICON = 14;
-const VALUE_BLEED_X = 6;
-const VALUE_BLEED_Y = 4;
 
 const styles = StyleSheet.create({
   chip: { height: 26, paddingLeft: 9, paddingRight: 9, gap: 4, maxWidth: '100%' },
-  value: { marginHorizontal: -VALUE_BLEED_X, marginVertical: -VALUE_BLEED_Y, paddingHorizontal: VALUE_BLEED_X, paddingVertical: VALUE_BLEED_Y, borderRadius: 8 },
 });
 
 function LabelChip({ label, background }: { label: string; background?: string }): ReactNode {
@@ -139,10 +135,8 @@ function Values({ kind, picked }: { kind: ChatFieldKind; picked: readonly string
 type TagPicker = (close: () => void, room: number, side: MenuSide) => ReactNode;
 
 function ValueButton({ label, menu, onClose, children }: { label: string; menu: TagPicker; onClose: () => void; children: ReactNode }): ReactNode {
-  const palette = useKitPalette();
-  const lit = { backgroundColor: hoverColor(palette) };
   return (
-    <Dropdown label={label} align="start" menu={menu} style={styles.value} hoverStyle={lit} onClose={onClose}>
+    <Dropdown label={label} align="start" menu={menu} onClose={onClose}>
       {children}
     </Dropdown>
   );
