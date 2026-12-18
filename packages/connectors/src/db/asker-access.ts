@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, exists, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { boolean, pgTable, text } from 'drizzle-orm/pg-core';
 import { errMsg, log } from '@metro-labs/core/log';
 import { APPROVAL_AUDIENCE_MAX } from '@metro-labs/http/mcp-server-protocol';
@@ -63,8 +63,6 @@ async function seatsOf(db: Database, owner: string, users: readonly string[]): P
   return { missing: outside.some((user) => !guests.has(user)), restricting: outside.length > 0 ? [...restricting, null] : restricting };
 }
 
-const reachOf = (db: Database, owner: string, seat: string | null): SQL => (seat === null ? everyoneReaches(db, owner) : grantReaches(db, owner, seat));
-
 function itemsOf(rows: readonly GrantRow[], pick: (row: GrantRow) => string | null): Map<string, (string | null)[]> {
   const out = new Map<string, (string | null)[]>();
   for (const row of rows) {
@@ -82,12 +80,36 @@ function heldByAll(seats: readonly GrantRow[][], pick: (row: GrantRow) => string
   return out;
 }
 
+async function memberGrants(db: Database, owner: string, users: readonly string[]): Promise<{ users: Set<string>; seats: Map<string, GrantRow[]> }> {
+  const rows = await db
+    .select({ seat: memberships.id, user: memberships.userId, role: memberships.role, grant: itemGrants.id, ...GRANT_COLUMNS })
+    .from(memberships)
+    .leftJoin(itemGrants, and(ne(memberships.role, 'admin'), grantReaches(db, owner, memberships.id)))
+    .where(and(eq(memberships.organization, owner), inArray(memberships.userId, [...users])));
+  const seats = new Map<string, GrantRow[]>();
+  for (const row of rows.filter((one) => one.role !== 'admin')) {
+    const held = seats.get(row.seat) ?? [];
+    if (row.grant !== null) held.push({ connector: row.connector, skill: row.skill, store: row.store, policy: row.policy });
+    seats.set(row.seat, held);
+  }
+  return { users: new Set(rows.map((row) => row.user)), seats };
+}
+
+async function outsideGrants(db: Database, owner: string, outside: readonly string[]): Promise<{ missing: boolean; grants: GrantRow[] }> {
+  if (outside.length === 0) return { missing: false, grants: [] };
+  const [guests, grants] = await Promise.all([writingGuests(db, owner, outside), db.select(GRANT_COLUMNS).from(itemGrants).where(everyoneReaches(db, owner))]);
+  return { missing: outside.some((user) => !guests.has(user)), grants };
+}
+
 export async function askerAccess(db: Database, owner: string, users: readonly string[]): Promise<AskerAccess | null> {
   if (users.length === 0) return null;
-  const seats = await seatsOf(db, owner, users);
-  if (seats.missing) return NOTHING;
-  if (seats.restricting.length === 0) return null;
-  const grants = await Promise.all(seats.restricting.map((seat) => db.select(GRANT_COLUMNS).from(itemGrants).where(reachOf(db, owner, seat))));
+  const asked = [...new Set(users)];
+  const members = await memberGrants(db, owner, asked);
+  const outside = asked.filter((user) => !members.users.has(user));
+  const everyone = await outsideGrants(db, owner, outside);
+  if (everyone.missing) return NOTHING;
+  const grants = outside.length > 0 ? [...members.seats.values(), everyone.grants] : [...members.seats.values()];
+  if (grants.length === 0) return null;
   return {
     connectors: heldByAll(grants, (row) => row.connector),
     skills: new Set(heldByAll(grants, (row) => row.skill).keys()),

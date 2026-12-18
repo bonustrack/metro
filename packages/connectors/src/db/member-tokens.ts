@@ -1,7 +1,7 @@
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { newId } from '@metro-labs/core/ids';
 import { ApiError } from '@metro-labs/http/api-error';
-import { newAgentToken, TOKEN_SCOPES, tokenHashOf, type TokenScope } from './agent-tokens.js';
+import { newAgentToken, tokenHashOf, tokenScopesOf, type TokenScope } from './agent-tokens.js';
 import type { Database } from './database.js';
 import { memberships } from './member-schema.js';
 import { memberTokens } from './schema.js';
@@ -30,8 +30,6 @@ export interface NewMemberToken {
 
 export const isMemberIdentity = (identity: { owner: string }): identity is MemberIdentity => 'membership' in identity && 'member' in identity;
 
-const scopesOf = (value: readonly string[]): TokenScope[] => TOKEN_SCOPES.filter((scope) => value.includes(scope));
-
 const noMember = (): ApiError => new ApiError('no such member', 404);
 
 const tooMany = (): ApiError => new ApiError(`You already have ${String(MEMBER_TOKENS_MAX)} keys. Revoke one first.`, 409);
@@ -49,7 +47,7 @@ export async function checkMemberRoom(tx: Database, owner: string, membership: s
 async function createIn(tx: Database, input: NewMemberToken): Promise<{ row: MemberTokenRow; token: string }> {
   await checkMemberRoom(tx, input.owner, input.membership);
   const token = newAgentToken();
-  const row: MemberTokenRow = { id: newId(), owner: input.owner, membership: input.membership, label: input.label, tokenHash: tokenHashOf(token), scopes: scopesOf(input.scopes), createdAt: input.now, lastUsedAt: null, revokedAt: null };
+  const row: MemberTokenRow = { id: newId(), owner: input.owner, membership: input.membership, label: input.label, tokenHash: tokenHashOf(token), scopes: tokenScopesOf(input.scopes), createdAt: input.now, lastUsedAt: null, revokedAt: null };
   await tx.insert(memberTokens).values(row);
   return { row, token };
 }
@@ -71,16 +69,28 @@ export async function revokeMemberToken(db: Database, owner: string, membership:
   return held[0];
 }
 
-export async function findMemberToken(db: Database, tokenHash: string): Promise<MemberIdentity | null> {
-  const rows = await db
+export const liveMemberToken = (db: Database, tokenHash: string) =>
+  db
     .select({ owner: memberTokens.owner, membership: memberTokens.membership, tokenId: memberTokens.id, scopes: memberTokens.scopes, user: memberships.userId, role: memberships.role })
     .from(memberTokens)
     .innerJoin(memberships, and(eq(memberships.id, memberTokens.membership), eq(memberships.organization, memberTokens.owner)))
     .where(and(eq(memberTokens.tokenHash, tokenHash), isNull(memberTokens.revokedAt)))
     .limit(1);
-  const row = rows[0];
-  if (row === undefined) return null;
-  return { member: true, owner: row.owner, membership: row.membership, user: row.user, tokenId: row.tokenId, scopes: scopesOf(row.scopes), admin: row.role === 'admin' };
+
+export interface MemberTokenFields {
+  owner: string;
+  membership: string;
+  tokenId: string;
+  scopes: string[];
+  user: string;
+  role: string;
+}
+
+export const memberIdentityOf = (row: MemberTokenFields): MemberIdentity => ({ member: true, owner: row.owner, membership: row.membership, user: row.user, tokenId: row.tokenId, scopes: tokenScopesOf(row.scopes), admin: row.role === 'admin' });
+
+export async function findMemberToken(db: Database, tokenHash: string): Promise<MemberIdentity | null> {
+  const row = (await liveMemberToken(db, tokenHash))[0];
+  return row === undefined ? null : memberIdentityOf(row);
 }
 
 export async function touchMemberToken(db: Database, id: string, now: number): Promise<void> {

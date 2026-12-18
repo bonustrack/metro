@@ -34,31 +34,33 @@ async function requested(deps: McpDeps, identity: McpIdentity, request: Approval
   }
 }
 
-export async function askApproval(deps: McpDeps, identity: McpIdentity, request: ApprovalRequest, now: number): Promise<RequestedApproval> {
-  const asked = await requested(deps, identity, request, now);
-  if (!isMemberIdentity(identity) && !asked.created) deps.waiters.notify(identity.agent);
-  return asked;
-}
+type LinkOf = (id: string) => string;
 
-export const redeemApproval = (deps: McpDeps, identity: McpIdentity, id: string, request: ApprovalRequest, now: number): ReturnType<McpDeps['approvals']['redeem']> =>
-  deps.approvals.redeem(approvalOwner(identity), id, request, now);
-
-async function personLink(deps: McpDeps, owner: string, id: string): Promise<string> {
+async function personLinks(deps: McpDeps, owner: string): Promise<LinkOf> {
   const slug = await deps.orgSlug(owner).catch((err: unknown) => {
     log.warn({ owner, err: failureText(err) }, 'mcp: the organization slug could not be read, so the approval link names its id');
     return null;
   });
-  return memberApprovalLink(deps.oauth.appUrl, { owner, ownerSlug: slug }, id);
+  return (id) => memberApprovalLink(deps.oauth.appUrl, { owner, ownerSlug: slug }, id);
 }
 
-export async function linkFor(deps: McpDeps, identity: McpIdentity, id: string): Promise<string> {
-  if (isMemberIdentity(identity)) return personLink(deps, identity.owner, id);
+async function approvalLinks(deps: McpDeps, identity: McpIdentity): Promise<LinkOf> {
+  if (isMemberIdentity(identity)) return personLinks(deps, identity.owner);
   const names = await deps.names(identity.owner, identity.agent).catch((err: unknown) => {
     log.warn({ agent: identity.agent, err: failureText(err) }, 'mcp: the slugs could not be read, so the approval link names the ids');
     return null;
   });
-  return approvalLink(deps.oauth.appUrl, { owner: identity.owner, agent: identity.agent, ownerSlug: names?.organizationSlug, agentSlug: names?.agentSlug }, id);
+  return (id) => approvalLink(deps.oauth.appUrl, { owner: identity.owner, agent: identity.agent, ownerSlug: names?.organizationSlug, agentSlug: names?.agentSlug }, id);
 }
+
+export async function askApproval(deps: McpDeps, identity: McpIdentity, request: ApprovalRequest, now: number): Promise<RequestedApproval & { link: string }> {
+  const [asked, linkOf] = await Promise.all([requested(deps, identity, request, now), approvalLinks(deps, identity)]);
+  if (!isMemberIdentity(identity) && !asked.created) deps.waiters.notify(identity.agent);
+  return { ...asked, link: linkOf(asked.id) };
+}
+
+export const redeemApproval = (deps: McpDeps, identity: McpIdentity, id: string, request: ApprovalRequest, now: number): ReturnType<McpDeps['approvals']['redeem']> =>
+  deps.approvals.redeem(approvalOwner(identity), id, request, now);
 
 async function audienceOf(deps: McpDeps, owner: string, grant: GrantItem, askers: string[] | null): Promise<{ audience?: string[] }> {
   if (askers !== null) return { audience: askers };

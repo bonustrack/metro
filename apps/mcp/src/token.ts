@@ -5,14 +5,31 @@ import { notEnrolled } from '@metro-labs/connectors/agent-auth';
 import type { AgentKeyRow } from '@metro-labs/connectors/db/agent-keys';
 import type { Database } from '@metro-labs/connectors/db/database';
 import type { TokenScope } from '@metro-labs/connectors/db/agent-tokens';
-import { accessKeyLookup, boxByTokenHash, Touches } from '@metro-labs/connectors/db/bearers';
+import { findBearer, Touches, type Bearer } from '@metro-labs/connectors/db/bearers';
+import { bearerWithConnectors, type AssignedConnector, type BearerConnectors } from '@metro-labs/connectors/db/connector-delivery';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
-import { findMemberToken, touchMemberToken, type MemberIdentity } from '@metro-labs/connectors/db/member-tokens';
+import { touchMemberToken } from '@metro-labs/connectors/db/member-tokens';
 import { agentKeys } from '@metro-labs/connectors/db/schema';
+import { bearerWithSkills, type AgentSkill, type BearerSkills } from '@metro-labs/connectors/db/skills';
 import type { McpIdentity } from './identity.js';
 
+export interface Wanted {
+  connectors: boolean;
+  skills: boolean;
+}
+
+export interface Held {
+  connectors?: readonly AssignedConnector[];
+  skills?: readonly AgentSkill[];
+}
+
+export interface Caller {
+  identity: McpIdentity;
+  held: Held;
+}
+
 export interface TokenStore {
-  callerOf: (tokenHash: string) => Promise<McpIdentity | null>;
+  callerOf: (tokenHash: string, wanted?: Wanted) => Promise<Caller | null>;
   setHash: (identity: AgentKeyRow, tokenHash: string) => Promise<void>;
 }
 
@@ -27,29 +44,39 @@ export function bearerToken(header: string | undefined): string | null {
 
 const forMcp = (scopes: readonly TokenScope[]): boolean => scopes.some((scope) => MCP_SCOPES.has(scope));
 
-function memberLookup(db: () => Database, now: () => number): (tokenHash: string) => Promise<MemberIdentity | null> {
-  const touches = new Touches(db, now, 'mcp', touchMemberToken);
-  return async (tokenHash) => {
-    const member = await findMemberToken(db(), tokenHash);
-    if (member === null || !forMcp(member.scopes)) return null;
-    touches.note(member.tokenId);
-    return member;
-  };
+interface BearerRead {
+  bearer: Bearer | null;
+  held: Held;
+}
+
+const NOTHING: Wanted = { connectors: false, skills: false };
+
+const heldOf = (connectors: BearerConnectors | null, skills: BearerSkills | null): Held => ({ ...(connectors === null ? {} : { connectors: connectors.assigned }), ...(skills === null ? {} : { skills: skills.skills }) });
+
+const agreed = (bearers: readonly (Bearer | null)[]): Bearer | null => (bearers.includes(null) ? null : (bearers[0] ?? null));
+
+async function bearerRead(db: Database, tokenHash: string, wanted: Wanted): Promise<BearerRead> {
+  const [connectors, skills] = await Promise.all([wanted.connectors ? bearerWithConnectors(db, tokenHash) : null, wanted.skills ? bearerWithSkills(db, tokenHash) : null]);
+  if (connectors === null && skills === null) return { bearer: await findBearer(db, tokenHash), held: {} };
+  const bearers = [connectors, skills].flatMap((read) => (read === null ? [] : [read.bearer]));
+  return { bearer: agreed(bearers), held: heldOf(connectors, skills) };
 }
 
 export function tokenStore(db: () => Database, now: () => number = Date.now): TokenStore {
   const touches = new Touches(db, now, 'mcp');
-  const accessKeyOf = accessKeyLookup(db);
-  const memberOf = memberLookup(db, now);
+  const memberTouches = new Touches(db, now, 'mcp', touchMemberToken);
   return {
-    callerOf: async (tokenHash) => {
-      const box = await boxByTokenHash(db(), tokenHash);
-      if (box !== null) return box;
-      const remote = await accessKeyOf(tokenHash);
-      if (remote === null) return memberOf(tokenHash);
-      if (!forMcp(remote.scopes)) return null;
-      touches.note(remote.tokenId);
-      return remote;
+    callerOf: async (tokenHash, wanted = NOTHING) => {
+      const { bearer, held } = await bearerRead(db(), tokenHash, wanted);
+      if (bearer === null) return null;
+      if (bearer.kind === 'box') return { identity: bearer.caller, held };
+      if (!forMcp(bearer.caller.scopes)) return null;
+      if (bearer.kind === 'key') {
+        touches.note(bearer.caller.tokenId);
+        return { identity: bearer.caller, held };
+      }
+      memberTouches.note(bearer.caller.tokenId);
+      return { identity: bearer.caller, held: {} };
     },
     setHash: async (identity, tokenHash) => {
       try {

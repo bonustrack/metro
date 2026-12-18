@@ -21,6 +21,7 @@ export interface ConnectorListing {
   icons: ConnectorIcon[];
   listedAt?: number;
   error?: string;
+  relisted?: true;
 }
 
 export function failureOf(err: unknown, name: string): CallError {
@@ -37,7 +38,7 @@ function refresh(deps: McpDeps, identity: McpIdentity, connector: AgentConnector
     withCredential(deps, identity, connector.id, async (target) => {
       const server = await listRemoteServer(target.url, target.auth, deadlineFetch(deps.fetch, LIST_DEADLINE_MS));
       return { tools: publicTools(server.tools, target.secret), icons: publicIcons(server.icons, target.secret), events: publicEvents(server.events, target.secret) };
-    });
+    }, connector.assigned.connector);
   return deps.toolLists.refresh(connector.id, list, (err) => {
     const failure = failureOf(err, connector.name);
     return failure.code === 'not_found' ? { code: 'unavailable', message: `Metro could not use ${connector.name} right now. Try again in a few minutes.` } : { code: failure.code, message: failure.message };
@@ -70,6 +71,13 @@ interface ListingWait {
   fresh?: boolean;
 }
 
+async function viewAfter(deps: McpDeps, known: ToolListing, running: Promise<ToolListing>, wait: ListingWait, name: string): Promise<ConnectorListing> {
+  if (known.tools !== null && wait.fresh !== true) return viewOf(known);
+  const done = await within(running, wait.waitMs ?? deps.listWaitMs);
+  if (done !== null) return viewOf(done);
+  return known.tools !== null ? viewOf(known) : { status: 'listing', tools: [], icons: [], error: `Metro is still reading the tools of ${name}. Try again in a moment.` };
+}
+
 export async function connectorListing(deps: McpDeps, identity: McpIdentity, connector: AgentConnector, wait: ListingWait = {}): Promise<ConnectorListing> {
   const known = await deps.toolLists.read(connector.id);
   if (deps.toolLists.fresh(known) || deps.toolLists.paused(known)) return viewOf(known);
@@ -77,8 +85,5 @@ export async function connectorListing(deps: McpDeps, identity: McpIdentity, con
   running.catch((err: unknown) => {
     log.warn({ connector: connector.id, err: errMsg(err) }, 'mcp: a tool list refresh failed');
   });
-  if (known.tools !== null && wait.fresh !== true) return viewOf(known);
-  const done = await within(running, wait.waitMs ?? deps.listWaitMs);
-  if (done !== null) return viewOf(done);
-  return known.tools !== null ? viewOf(known) : { status: 'listing', tools: [], icons: [], error: `Metro is still reading the tools of ${connector.name}. Try again in a moment.` };
+  return { ...(await viewAfter(deps, known, running, wait, connector.name)), relisted: true };
 }
