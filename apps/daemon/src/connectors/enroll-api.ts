@@ -8,7 +8,7 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { readJsonBody, sessionRoute, type ApiSession } from '@metro-labs/http/api-http';
 import { agentsDir } from '../agents/files.js';
 import { clearPendingAgentKey, newAgentKey, readPendingAgentKey, saveAgentKey, savePendingAgentKey, type AgentKey } from './agent-key.js';
-import { agentCall, METRO_API, MetroApiRefusal, type MetroApi } from './metro-api.js';
+import { agentCall, agentKeyMissing, METRO_API, type MetroApi } from './metro-api.js';
 import { noteRowNames } from './row-names.js';
 
 const PATH = '/api/enrollment';
@@ -49,7 +49,7 @@ async function recover(api: MetroApi, key: AgentKey, owner: string): Promise<Enr
   try {
     return sessionOf(await agentCall(api, key, '/api/agents/session'), key, owner);
   } catch (err) {
-    if (err instanceof MetroApiRefusal && err.upstreamStatus === 401 && err.code === 'agent_key_missing') return null;
+    if (agentKeyMissing(err)) return null;
     throw err;
   }
 }

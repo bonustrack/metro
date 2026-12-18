@@ -9,6 +9,7 @@ import { callToolHandler } from '../src/mcp/tool-dispatch.ts';
 import { setTrainCallBackend } from '../src/stations/train-call.ts';
 import { attachmentOwner } from '../src/files/attach-owner.ts';
 import { grantAllows, readAttachmentGrant } from '../src/files/attach-grant.ts';
+import { keepEnv } from './env.ts';
 
 interface Call {
   train: string;
@@ -21,14 +22,13 @@ const OTHER = 'agentB00001';
 
 let calls: Call[] = [];
 let answer: unknown = { messages: [] };
-const prevDir = process.env.METRO_XMTP_ATTACH_DIR;
+const restoreEnv = keepEnv('METRO_XMTP_ATTACH_DIR');
 let dir = '';
 
 afterEach(() => {
   if (dir) rmSync(dir, { recursive: true, force: true });
   dir = '';
-  if (prevDir === undefined) delete process.env.METRO_XMTP_ATTACH_DIR;
-  else process.env.METRO_XMTP_ATTACH_DIR = prevDir;
+  restoreEnv();
 });
 
 beforeEach(() => {

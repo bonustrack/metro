@@ -1,7 +1,7 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import { isSlugSegment } from '@metro-labs/core/route-segments';
 import type { AgentKey } from './agent-key.js';
-import { agentCall, MetroApiRefusal, type MetroApi } from './metro-api.js';
+import { agentCall, agentKeyMissing, enrolledKey, type MetroApi } from './metro-api.js';
 
 const SESSION_PATH = '/api/agents/session';
 const EVERY_MS = 15 * 60_000;
@@ -49,8 +49,6 @@ export function noteRowNames(answer: Record<string, unknown>, expected: Expected
   if (names !== null) kept = names;
 }
 
-const keyMissing = (err: unknown): boolean => err instanceof MetroApiRefusal && err.upstreamStatus === 401 && err.code === 'agent_key_missing';
-
 export class RowNamesWatch {
   private timer: ReturnType<typeof setInterval> | null = null;
   private failure: string | null = null;
@@ -58,7 +56,7 @@ export class RowNamesWatch {
   constructor(private readonly deps: RowNamesDeps) {}
 
   async refresh(): Promise<void> {
-    const key = this.enrolledKey();
+    const key = enrolledKey(this.deps, 'row-names');
     const enrollment = key?.enrollment ?? null;
     if (key === null || enrollment === null) {
       kept = null;
@@ -93,21 +91,10 @@ export class RowNamesWatch {
     this.timer = null;
   }
 
-  private enrolledKey(): AgentKey | null {
-    try {
-      const key = this.deps.key();
-      const owner = this.deps.owner();
-      return key !== null && owner !== null && key.enrollment?.organization === owner ? key : null;
-    } catch (err) {
-      log.warn({ err: errMsg(err) }, 'row-names: the agent key could not be read');
-      return null;
-    }
-  }
-
   private failed(err: unknown): void {
     const said = errMsg(err);
-    if (keyMissing(err)) kept = null;
-    if (this.failure !== said) log.warn({ err: said, kept: kept !== null }, keyMissing(err) ? 'row-names: api.metro.box no longer knows this agent key, so approval links name the ids' : 'row-names: the names of this agent on metro.box could not be read, so the last ones stand');
+    if (agentKeyMissing(err)) kept = null;
+    if (this.failure !== said) log.warn({ err: said, kept: kept !== null }, agentKeyMissing(err) ? 'row-names: api.metro.box no longer knows this agent key, so approval links name the ids' : 'row-names: the names of this agent on metro.box could not be read, so the last ones stand');
     this.failure = said;
   }
 }

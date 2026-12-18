@@ -13,6 +13,7 @@ import {
 import { setKeyMap } from '../src/agents/keys.ts';
 import { setAgentMap } from '../src/agents/map.ts';
 import { attachDir } from '@metro-labs/core/stations/attachments';
+import { keepEnv } from './env.ts';
 
 const ONE = 'mk_upload_one';
 const TWO = 'mk_upload_two';
@@ -21,10 +22,7 @@ const PDF = Buffer.from('%PDF-1.7 confidential quarterly numbers');
 let daemon: Daemon;
 let base: string;
 let dir: string;
-const prev = {
-  uploads: process.env.METRO_UPLOAD_DIR,
-  attach: process.env.METRO_XMTP_ATTACH_DIR,
-};
+const restoreEnv = keepEnv('METRO_UPLOAD_DIR', 'METRO_XMTP_ATTACH_DIR');
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'metro-upload-api-'));
@@ -43,12 +41,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await daemon.close();
-  for (const [key, value] of [
-    ['METRO_UPLOAD_DIR', prev.uploads],
-    ['METRO_XMTP_ATTACH_DIR', prev.attach],
-  ] as const)
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+  restoreEnv();
   rmSync(dir, { recursive: true, force: true });
   setKeyMap([]);
   setAgentMap({}, {});

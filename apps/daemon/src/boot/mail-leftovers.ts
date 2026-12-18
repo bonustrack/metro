@@ -1,4 +1,4 @@
-import { lstatSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { isRecord } from '@metro-labs/core/is-record';
@@ -6,6 +6,7 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { writeSecure } from '@metro-labs/core/secure-fs';
 import { isRetiredStation, RETIRED_STATIONS, type RetiredStation } from '@metro-labs/core/station-names';
 import { agentFilePath, agentsDir } from '../agents/files.js';
+import { codeOf, leftoverNames, removeLeftoverFile } from './leftover-files.js';
 import { trainsDir } from './paths.js';
 
 interface MailLeftoverDirs {
@@ -23,7 +24,6 @@ const TMP = '(?:\\.tmp-[0-9]+)?';
 
 const metroDir = (): string => join(homedir(), '.metro');
 const escaped = (name: string): string => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const codeOf = (err: unknown): unknown => (err instanceof Error && 'code' in err ? err.code : undefined);
 
 function readAgent(path: string): Record<string, unknown> | null {
   let text: string;
@@ -51,28 +51,10 @@ function dropAccounts(path: string): number {
   return dropped;
 }
 
-function namesIn(dir: string, pattern: RegExp): string[] {
-  try {
-    return readdirSync(dir).filter((name) => pattern.test(name));
-  } catch (err) {
-    if (codeOf(err) !== 'ENOENT') log.warn({ err: errMsg(err), dir }, 'mail: could not list the files of the old mail channels');
-    return [];
-  }
-}
+const namesIn = (dir: string, pattern: RegExp): string[] => leftoverNames(dir, (name) => pattern.test(name), 'mail: could not list the files of the old mail channels');
 
-function removeOne(path: string): boolean {
-  try {
-    if (!lstatSync(path).isFile()) {
-      log.warn({ path }, 'mail: left a file of the old mail channels alone, it is not a regular file');
-      return false;
-    }
-    unlinkSync(path);
-    return true;
-  } catch (err) {
-    if (codeOf(err) !== 'ENOENT') log.warn({ err: errMsg(err), path }, 'mail: could not remove a file of the old mail channels');
-    return false;
-  }
-}
+const removeOne = (path: string): boolean =>
+  removeLeftoverFile(path, 'mail: left a file of the old mail channels alone, it is not a regular file', 'mail: could not remove a file of the old mail channels');
 
 const accountsFile = (station: RetiredStation): string =>
   process.env[`${station.toUpperCase()}_ACCOUNTS_FILE`] ?? join(metroDir(), `${station}-accounts.json`);

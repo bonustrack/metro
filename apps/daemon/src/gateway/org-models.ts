@@ -1,6 +1,6 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import type { AgentKey } from '../connectors/agent-key.js';
-import { agentCall, agentKeyMissing, type MetroApi } from '../connectors/metro-api.js';
+import { agentCall, agentKeyMissing, enrolledKey, type MetroApi } from '../connectors/metro-api.js';
 import { deliveredOf, type Delivered } from '@metro-labs/inference/delivered';
 
 const MODELS_PATH = '/api/agents/models';
@@ -94,17 +94,6 @@ export class OrgModels {
     return timer;
   }
 
-  private enrolledKey(): AgentKey | null {
-    try {
-      const key = this.deps.key();
-      const owner = this.deps.owner();
-      return key !== null && owner !== null && key.enrollment?.organization === owner ? key : null;
-    } catch (err) {
-      log.warn({ err: errMsg(err) }, 'org-models: the agent key could not be read');
-      return null;
-    }
-  }
-
   private keep(next: Delivered | null): void {
     const changed = JSON.stringify(next) !== JSON.stringify(this.kept);
     this.kept = next;
@@ -127,7 +116,7 @@ export class OrgModels {
   }
 
   private async run(): Promise<void> {
-    const key = this.enrolledKey();
+    const key = enrolledKey(this.deps, 'org-models');
     if (key === null) {
       this.status = { enrolled: false, at: null, error: null };
       this.keep(null);

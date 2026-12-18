@@ -20,6 +20,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { InboundRelay } from '../src/channels/inbound.ts';
 import { registerPermissionRelay } from '../src/mcp/permission-relay.ts';
 import { waitFor } from './wait.ts';
+import { keepEnv } from './env.ts';
 
 const AGENT = 'agent000001';
 const LINE = 'metro://xmtp/test-account/call-chat';
@@ -28,7 +29,7 @@ const TARGET = { kind: 'channel', station: 'xmtp', account: 'test-account' } as 
 const ROUTE: CallRoute = { agentId: AGENT, line: LINE, from: FROM, callId: 'call-1', generation: 'generation-1' };
 const SPEECH: SpeechTarget = { callId: ROUTE.callId, generation: ROUTE.generation, sourceId: 'heard-1' };
 const SCOPE = new Set([AGENT]);
-const previousDir = process.env.METRO_AGENTS_DIR;
+const restoreEnv = keepEnv('METRO_AGENTS_DIR');
 let actions: SharedSpeechAction[] = [];
 let notices: CallNotice[] = [];
 let posts: unknown[] = [];
@@ -80,8 +81,7 @@ afterAll(() => {
   setPolicies('channel', []);
   setAgentMap({}, {});
   setAllowlistMap({});
-  if (previousDir === undefined) delete process.env.METRO_AGENTS_DIR;
-  else process.env.METRO_AGENTS_DIR = previousDir;
+  restoreEnv();
 });
 
 describe('shared call speech capability', () => {

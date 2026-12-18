@@ -10,11 +10,12 @@ import { mcpTokenHash, readMcpToken } from '../src/mcp-server/token.ts';
 import { viewFiles } from '../src/agent-user/view.ts';
 import { AGENT, fakeMcpServer, linkTo, OWNER, type FakeMcpServer } from './mcp-server-fixture.ts';
 import { settle, waitFor } from './wait.ts';
+import { keepEnv } from './env.ts';
 
 let fake: FakeMcpServer;
 let dir = '';
 let link: McpServerLink | undefined;
-let savedUrl: string | undefined;
+let restoreEnv: () => void;
 
 const enroll = (key: AgentKey = newAgentKey(), organization = OWNER): AgentKey => {
   saveAgentKey(key, { server: AGENT, organization, at: new Date().toISOString() }, dir);
@@ -34,13 +35,12 @@ const start = (owner = OWNER): McpServerLink => {
 
 beforeAll(async () => {
   fake = await fakeMcpServer();
-  savedUrl = process.env.METRO_MCP_SERVER_URL;
+  restoreEnv = keepEnv('METRO_MCP_SERVER_URL');
 });
 
 afterAll(async () => {
   await fake.close();
-  if (savedUrl === undefined) delete process.env.METRO_MCP_SERVER_URL;
-  else process.env.METRO_MCP_SERVER_URL = savedUrl;
+  restoreEnv();
 });
 
 beforeEach(() => {

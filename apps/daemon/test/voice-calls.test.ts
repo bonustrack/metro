@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTrainCallBackend } from '../src/stations/train-call.ts';
 import { leaveLeftoverCalls, onCallEvent } from '../src/voice/calls.ts';
+import { keepEnv } from './env.ts';
 
-const saved = process.env.METRO_AGENTS_DIR;
+const restoreEnv = keepEnv('METRO_AGENTS_DIR');
 const line = 'metro://xmtp/acct/conv1';
 let calls: { action: string; args: Record<string, unknown> }[] = [];
 let leftovers: unknown[] = [];
@@ -15,8 +16,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  if (saved === undefined) delete process.env.METRO_AGENTS_DIR;
-  else process.env.METRO_AGENTS_DIR = saved;
+  restoreEnv();
 });
 
 beforeEach(() => {

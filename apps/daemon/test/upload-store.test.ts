@@ -19,8 +19,9 @@ import {
   UPLOAD_ID_RE,
   UPLOAD_TTL_MS,
 } from '../src/files/upload-store.ts';
+import { keepEnv } from './env.ts';
 
-const prev = process.env.METRO_UPLOAD_DIR;
+const restoreEnv = keepEnv('METRO_UPLOAD_DIR');
 let dir: string;
 
 beforeAll(() => {
@@ -29,8 +30,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  if (prev === undefined) delete process.env.METRO_UPLOAD_DIR;
-  else process.env.METRO_UPLOAD_DIR = prev;
+  restoreEnv();
   rmSync(dir, { recursive: true, force: true });
 });
 

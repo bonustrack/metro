@@ -3,8 +3,9 @@ import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { Utterance } from '../src/voice/speech.ts';
 import { Scribe } from '../src/voice/scribe.ts';
+import { keepEnv } from './env.ts';
 
-const saved = process.env.METRO_ELEVENLABS_URL;
+const restoreEnv = keepEnv('METRO_ELEVENLABS_URL');
 let server: WebSocketServer;
 let answer: (ws: WebSocket) => void = () => undefined;
 
@@ -19,8 +20,7 @@ beforeAll(async () => {
 
 afterAll(() => {
   server.close();
-  if (saved === undefined) delete process.env.METRO_ELEVENLABS_URL;
-  else process.env.METRO_ELEVENLABS_URL = saved;
+  restoreEnv();
 });
 
 function speak(serve: (ws: WebSocket) => void, abort = false): Promise<string | null> {

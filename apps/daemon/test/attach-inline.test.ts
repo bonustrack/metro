@@ -15,16 +15,16 @@ import {
   attachDir,
   resolveCachedAttachment,
 } from '@metro-labs/core/stations/attachments';
+import { keepEnv } from './env.ts';
 
-const realTmp = process.env.TMPDIR;
+const restoreEnv = keepEnv('TMPDIR');
 const sandbox = mkdtempSync(join(tmpdir(), 'metro-inline-sandbox-'));
 
 beforeAll(() => {
   process.env.TMPDIR = sandbox;
 });
 afterAll(() => {
-  if (realTmp === undefined) delete process.env.TMPDIR;
-  else process.env.TMPDIR = realTmp;
+  restoreEnv();
   rmSync(sandbox, { recursive: true, force: true });
 });
 

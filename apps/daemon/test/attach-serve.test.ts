@@ -12,6 +12,7 @@ import { attachmentOwner } from '../src/files/attach-owner.ts';
 import { readAttachmentGrant } from '../src/files/attach-grant.ts';
 import { setAgentMap } from '../src/agents/map.ts';
 import { setKeyMap } from '../src/agents/keys.ts';
+import { keepEnv } from './env.ts';
 
 const CACHE_NAME = 'msg_abc123_0.png';
 const OTHER_NAME = 'msg_def456_0.png';
@@ -27,10 +28,7 @@ const tokenOf = (url: string | null): string =>
 let daemon: Daemon;
 let base: string;
 let attachDir: string;
-const prevEnv = {
-  dir: process.env.METRO_XMTP_ATTACH_DIR,
-  publicUrl: process.env.METRO_PUBLIC_URL,
-};
+const restoreEnv = keepEnv('METRO_XMTP_ATTACH_DIR', 'METRO_PUBLIC_URL');
 
 beforeAll(async () => {
   attachDir = mkdtempSync(join(tmpdir(), 'metro-attach-'));
@@ -47,15 +45,9 @@ beforeAll(async () => {
     base = daemon.base;
 });
 
-function restore(key: string, value: string | undefined): void {
-  if (value === undefined) delete process.env[key];
-  else process.env[key] = value;
-}
-
 afterAll(async () => {
   await daemon.close();
-  restore('METRO_XMTP_ATTACH_DIR', prevEnv.dir);
-  restore('METRO_PUBLIC_URL', prevEnv.publicUrl);
+  restoreEnv();
   setKeyMap([]);
   setAgentMap({}, {});
 });

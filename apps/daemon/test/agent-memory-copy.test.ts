@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { log } from '@metro-labs/core/log';
 import { oldCopyHome } from '../src/agent-memory/old-copy.ts';
 import { FakeMemoryApi, memoryBox, memoryFor, type MemoryBox } from './agent-memory-helper.ts';
+import { keepEnv } from './env.ts';
 
 const boxes: MemoryBox[] = [];
 afterEach(() => {
@@ -99,7 +100,7 @@ describe('the read-only copy an older version kept on the box', () => {
   });
 
   test('lives where the older version kept it: METRO_MEMORY_HOME, else next to the agents folder on a box without an agent user', () => {
-    const saved = { home: process.env.METRO_MEMORY_HOME, agents: process.env.METRO_AGENTS_DIR };
+    const restoreEnv = keepEnv('METRO_MEMORY_HOME', 'METRO_AGENTS_DIR');
     try {
       process.env.METRO_MEMORY_HOME = '/srv/memory';
       expect(oldCopyHome()).toBe('/srv/memory');
@@ -107,10 +108,7 @@ describe('the read-only copy an older version kept on the box', () => {
       process.env.METRO_AGENTS_DIR = '/x/.metro/agents';
       expect(oldCopyHome()).toBe('/x/.metro/memory');
     } finally {
-      if (saved.home === undefined) delete process.env.METRO_MEMORY_HOME;
-      else process.env.METRO_MEMORY_HOME = saved.home;
-      if (saved.agents === undefined) delete process.env.METRO_AGENTS_DIR;
-      else process.env.METRO_AGENTS_DIR = saved.agents;
+      restoreEnv();
     }
   });
 });

@@ -3,8 +3,9 @@ import { mkdir, mkdtemp, open, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { saveBufferToCache } from '@metro-labs/core/stations/attachments';
+import { keepEnv } from './env.ts';
 
-const prev = process.env.METRO_XMTP_ATTACH_DIR;
+const restoreEnv = keepEnv('METRO_XMTP_ATTACH_DIR');
 let dir = '';
 const meta = { mime: 'application/zip', name: 'fixture.zip' };
 
@@ -14,8 +15,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  if (prev === undefined) delete process.env.METRO_XMTP_ATTACH_DIR;
-  else process.env.METRO_XMTP_ATTACH_DIR = prev;
+  restoreEnv();
   await rm(dir, { recursive: true, force: true });
 });
 

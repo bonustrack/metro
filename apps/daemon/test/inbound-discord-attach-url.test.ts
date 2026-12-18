@@ -1,3 +1,4 @@
+import { keepEnv } from './env.ts';
 /**
  * A discord-bot attachment gets a metro grant like every other station's.
  *
@@ -34,10 +35,7 @@ const BODY = Buffer.from('<html>hi</html>');
 let daemon: Daemon;
 let base: string;
 let attachDir: string;
-const prevEnv = {
-  dir: process.env.METRO_XMTP_ATTACH_DIR,
-  publicUrl: process.env.METRO_PUBLIC_URL,
-};
+const restoreEnv = keepEnv('METRO_XMTP_ATTACH_DIR', 'METRO_PUBLIC_URL');
 
 const savedEvent = (
   name: string,
@@ -86,10 +84,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await daemon.close();
-  if (prevEnv.dir === undefined) delete process.env.METRO_XMTP_ATTACH_DIR;
-  else process.env.METRO_XMTP_ATTACH_DIR = prevEnv.dir;
-  if (prevEnv.publicUrl === undefined) delete process.env.METRO_PUBLIC_URL;
-  else process.env.METRO_PUBLIC_URL = prevEnv.publicUrl;
+  restoreEnv();
   setKeyMap([]);
   setAgentMap({}, {});
 });

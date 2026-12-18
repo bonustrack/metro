@@ -1,3 +1,4 @@
+import { keepEnv } from './env.ts';
 /**
  * `saveStreamToCache` is the streaming sibling of `saveBufferToCache`.
  *
@@ -26,7 +27,7 @@ import {
   saveStreamToCache,
 } from '@metro-labs/core/stations/attachments';
 
-const prev = process.env.METRO_XMTP_ATTACH_DIR;
+const restoreEnv = keepEnv('METRO_XMTP_ATTACH_DIR');
 let dir = '';
 
 beforeAll(() => {
@@ -35,8 +36,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  if (prev === undefined) delete process.env.METRO_XMTP_ATTACH_DIR;
-  else process.env.METRO_XMTP_ATTACH_DIR = prev;
+  restoreEnv();
   rmSync(dir, { recursive: true, force: true });
 });
 

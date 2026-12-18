@@ -19,6 +19,7 @@ import { gatherAccountsForAgents } from '../src/mcp/accounts.ts';
 import { prepareAccount, StationAttachError } from '../src/stations/attach.ts';
 import { stationByName } from '../src/stations/registry.ts';
 import { listThreemaCallbacks } from '../src/stations/threema-callbacks.ts';
+import { keepEnv } from './env.ts';
 
 const KEY = '07'.repeat(32);
 const PUBLIC = publicKeyOf(KEY);
@@ -34,8 +35,7 @@ interface Call {
 
 let dir: string;
 let accountsFile: string;
-let priorFile: string | undefined;
-let priorPublic: string | undefined;
+let restoreEnv: () => void;
 let realFetch: typeof fetch;
 
 const gateway = (credits: string, pubkey: string) => (url: string): [number, string] =>
@@ -68,18 +68,14 @@ const form = (over: Record<string, string> = {}): string =>
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'metro-threema-station-'));
   accountsFile = join(dir, 'threema-accounts.json');
-  priorFile = process.env.THREEMA_ACCOUNTS_FILE;
-  priorPublic = process.env.METRO_PUBLIC_URL;
+  restoreEnv = keepEnv('THREEMA_ACCOUNTS_FILE', 'METRO_PUBLIC_URL');
   process.env.THREEMA_ACCOUNTS_FILE = accountsFile;
   process.env.METRO_PUBLIC_URL = `${BASE}/`;
   realFetch = globalThis.fetch;
 });
 
 afterAll(() => {
-  if (priorFile === undefined) delete process.env.THREEMA_ACCOUNTS_FILE;
-  else process.env.THREEMA_ACCOUNTS_FILE = priorFile;
-  if (priorPublic === undefined) delete process.env.METRO_PUBLIC_URL;
-  else process.env.METRO_PUBLIC_URL = priorPublic;
+  restoreEnv();
   rmSync(dir, { recursive: true, force: true });
 });
 

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { dependenciesFor, installDependencies } from '../../../packages/cli/src/runtime-install.js';
 import { setAgentMap, setDisabledAccounts } from '../src/agents/map.js';
 import { ensureStationDeps, type RuntimeManifest } from '../src/stations/runtime-deps.js';
+import { keepEnv } from './env.ts';
 
 const PATCH = 'fixture deletion patch';
 const PATCH_PATH = `patches/${createHash('sha256').update(PATCH).digest('hex')}.patch`;
@@ -16,6 +17,7 @@ const MANIFEST: RuntimeManifest = {
   patchedDependencies: { [PATCH_KEY]: PATCH_PATH },
 };
 const savedEnv = { ...process.env };
+const restoreEnv = keepEnv('PATH', 'METRO_RUNTIME_STORE', 'METRO_RUNTIME_MANIFEST');
 let root = '';
 let sources = '';
 let store = '';
@@ -59,10 +61,7 @@ fs.copyFileSync('package.json', 'installed.json');
 });
 
 afterEach(() => {
-  for (const key of ['PATH', 'METRO_RUNTIME_STORE', 'METRO_RUNTIME_MANIFEST']) {
-    if (savedEnv[key] === undefined) delete process.env[key];
-    else process.env[key] = savedEnv[key];
-  }
+  restoreEnv();
   setAgentMap({}, {});
   setDisabledAccounts(new Set());
   rmSync(root, { recursive: true, force: true });

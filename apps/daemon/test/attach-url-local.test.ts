@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { attachmentUrl, publicBaseOrDefault } from '../src/files/attach-serve.ts';
 import { attachmentOwner } from '../src/files/attach-owner.ts';
+import { keepEnv } from './env.ts';
 
 const NAME = 'msg_localmedia1_0.jpg';
 const ENV_KEYS = [
@@ -13,19 +14,17 @@ const ENV_KEYS = [
 ] as const;
 
 let dir: string;
-let prev: Record<string, string | undefined>;
+let restoreEnv: () => void;
 
 beforeAll(() => {
-  prev = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
+  restoreEnv = keepEnv(...ENV_KEYS);
   dir = mkdtempSync(join(tmpdir(), 'metro-attach-local-'));
   process.env.METRO_XMTP_ATTACH_DIR = dir;
   writeFileSync(join(dir, NAME), 'jpeg bytes');
 });
 
 afterAll(() => {
-  for (const key of ENV_KEYS)
-    if (prev[key] === undefined) delete process.env[key];
-    else process.env[key] = prev[key];
+  restoreEnv();
   rmSync(dir, { recursive: true, force: true });
 });
 

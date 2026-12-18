@@ -4,14 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentFileError, fileSource, listAgentFiles, loadFileAgents, parseAgentFile, readAgentFile, type AgentFile } from '../src/agents/files.ts';
 import { materializeFrom } from '../src/stations/materialize.ts';
+import { keepEnv } from './env.ts';
 
 const KEY = `mk_${'a'.repeat(43)}`;
 const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
-const saved = {
-  agents: process.env.METRO_AGENTS_DIR,
-  file: process.env.TELEGRAM_BOT_ACCOUNTS_FILE,
-  trains: process.env.METRO_TRAINS_DIR,
-};
+const restoreEnv = keepEnv('METRO_AGENTS_DIR', 'TELEGRAM_BOT_ACCOUNTS_FILE', 'METRO_TRAINS_DIR');
 let dir = '';
 
 const agent = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -45,13 +42,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const [key, value] of [
-    ['METRO_AGENTS_DIR', saved.agents],
-    ['TELEGRAM_BOT_ACCOUNTS_FILE', saved.file],
-    ['METRO_TRAINS_DIR', saved.trains],
-  ] as const)
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+  restoreEnv();
   rmSync(dir, { recursive: true, force: true });
 });
 

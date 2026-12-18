@@ -2,9 +2,9 @@ import { errMsg, log } from '@metro-labs/core/log';
 import { MCP_APPROVAL_WAIT_MS, MCP_PATHS, mcpApprovalsOf, type McpApproval, type McpDecision } from '@metro-labs/http/mcp-server-protocol';
 import { agentsDir } from '../agents/files.js';
 import { readAgentKey, type AgentKey } from '../connectors/agent-key.js';
-import { agentCall, type AgentFetch, type MetroApi } from '../connectors/metro-api.js';
+import { agentCall, enrolledKey, type AgentFetch, type MetroApi } from '../connectors/metro-api.js';
 import { mcpServerUrl } from './config.js';
-import { backoff, enrolledKey, pause, refusedWith } from './loop.js';
+import { backoff, pause, refusedWith } from './loop.js';
 import { ensureMcpToken } from './token.js';
 
 export type AnswerOutcome = 'acknowledged' | 'gone' | 'stopped';
@@ -68,7 +68,7 @@ export class McpServerLink {
   async answer(id: string, decision: McpDecision): Promise<AnswerOutcome> {
     for (let attempt = 0; !this.stopped; attempt += 1) {
       if (attempt > 0) await this.pause(this.delay(attempt));
-      const key = this.enrolledKey();
+      const key = enrolledKey(this.deps, 'mcp-server');
       if (key === null || this.stopped) continue;
       try {
         await agentCall(this.api, key, MCP_PATHS.answer, { id, decision }, { signal: this.abort.signal });
@@ -83,13 +83,9 @@ export class McpServerLink {
     return 'stopped';
   }
 
-  private enrolledKey(): AgentKey | null {
-    return enrolledKey(this.deps.key, this.deps.owner);
-  }
-
   private async run(): Promise<void> {
     while (!this.stopped) {
-      const key = this.enrolledKey();
+      const key = enrolledKey(this.deps, 'mcp-server');
       if (key === null) {
         this.registered = null;
         await this.pause(this.timing.idleMs);

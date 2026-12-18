@@ -20,12 +20,10 @@ import {
   uploadTicketAllows,
   UPLOAD_ID_RE,
 } from '../src/files/upload-store.ts';
+import { keepEnv } from './env.ts';
 
 let dir: string;
-const prev = {
-  uploads: process.env.METRO_UPLOAD_DIR,
-  publicUrl: process.env.METRO_PUBLIC_URL,
-};
+const restoreEnv = keepEnv('METRO_UPLOAD_DIR', 'METRO_PUBLIC_URL');
 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'metro-upload-tool-'));
@@ -34,12 +32,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  for (const [key, value] of [
-    ['METRO_UPLOAD_DIR', prev.uploads],
-    ['METRO_PUBLIC_URL', prev.publicUrl],
-  ] as const)
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+  restoreEnv();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -123,19 +116,16 @@ describe('create_upload mints a slot over MCP alone', () => {
 });
 
 describe('a local daemon advertises its own loopback base, never hosted metro', () => {
-  const LOCAL_ENV = ['METRO_PUBLIC_URL', 'METRO_WEBHOOK_PORT'];
-  let stash: Record<string, string | undefined>;
+  let restoreLocal: () => void;
 
   beforeEach(() => {
-    stash = Object.fromEntries(LOCAL_ENV.map((k) => [k, process.env[k]]));
+    restoreLocal = keepEnv('METRO_PUBLIC_URL', 'METRO_WEBHOOK_PORT');
     delete process.env.METRO_PUBLIC_URL;
     delete process.env.METRO_WEBHOOK_PORT;
   });
 
   afterEach(() => {
-    for (const key of LOCAL_ENV)
-      if (stash[key] === undefined) delete process.env[key];
-      else process.env[key] = stash[key];
+    restoreLocal();
   });
 
   test('the minted url names the loopback daemon holding the slot', async () => {

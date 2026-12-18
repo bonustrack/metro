@@ -6,16 +6,16 @@ import { setTrainCallBackend } from '../src/stations/train-call.ts';
 import { dispatchMessageTool } from '../src/mcp/call-tools.ts';
 import { MAX_INLINE_BYTES } from '../src/stations/attach-inline.ts';
 import { attachDir } from '@metro-labs/core/stations/attachments';
+import { keepEnv } from './env.ts';
 
-const realTmp = process.env.TMPDIR;
+const restoreEnv = keepEnv('TMPDIR');
 const sandbox = mkdtempSync(join(tmpdir(), 'metro-send-inline-'));
 
 beforeAll(() => {
   process.env.TMPDIR = sandbox;
 });
 afterAll(() => {
-  if (realTmp === undefined) delete process.env.TMPDIR;
-  else process.env.TMPDIR = realTmp;
+  restoreEnv();
   rmSync(sandbox, { recursive: true, force: true });
 });
 

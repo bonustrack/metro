@@ -1,7 +1,6 @@
 import { isRecord } from '@metro-labs/core/is-record';
-import { errMsg, log } from '@metro-labs/core/log';
 import type { AgentKey } from '../connectors/agent-key.js';
-import { agentCall, type MetroApi } from '../connectors/metro-api.js';
+import { agentCall, enrolledKey, type MetroApi } from '../connectors/metro-api.js';
 
 const IMPORT_ANSWER_MAX = 16 * 1024 * 1024;
 const IMPORT_TIMEOUT_MS = 60_000;
@@ -34,14 +33,7 @@ export class MemoryApi {
   constructor(private readonly deps: MemoryApiDeps) {}
 
   enrolled(): AgentKey | null {
-    try {
-      const key = this.deps.key();
-      const owner = this.deps.owner();
-      return key !== null && owner !== null && key.enrollment?.organization === owner ? key : null;
-    } catch (err) {
-      log.warn({ err: errMsg(err) }, 'agent-memory: the agent key could not be read');
-      return null;
-    }
+    return enrolledKey(this.deps, 'agent-memory');
   }
 
   async setUp(): Promise<ImportAnswer> {

@@ -19,6 +19,7 @@ import { setKeyMap } from '../src/agents/keys.ts';
 import { gatherAccountsForAgents } from '../src/mcp/accounts.ts';
 import { newWebhookId, prepareAccount } from '../src/stations/attach.ts';
 import { stationByName } from '../src/stations/registry.ts';
+import { keepEnv } from './env.ts';
 
 const SECRET = 'Zx-Egym_QEc7slzQR37KDtVFZ1wrZaZb1NcXFED2uNI';
 const OPEN_SECRET = 'b'.repeat(43);
@@ -29,8 +30,7 @@ const OPEN_HOOK = '7002884113995117460';
 
 let dir: string;
 let accountsFile: string;
-let priorFile: string | undefined;
-let priorPublic: string | undefined;
+let restoreEnv: () => void;
 
 const write = (records: unknown[]): void => {
   writeFileSync(accountsFile, JSON.stringify(records));
@@ -39,17 +39,13 @@ const write = (records: unknown[]): void => {
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'metro-webhook-station-'));
   accountsFile = join(dir, 'webhook-accounts.json');
-  priorFile = process.env.WEBHOOK_ACCOUNTS_FILE;
-  priorPublic = process.env.METRO_PUBLIC_URL;
+  restoreEnv = keepEnv('WEBHOOK_ACCOUNTS_FILE', 'METRO_PUBLIC_URL');
   process.env.WEBHOOK_ACCOUNTS_FILE = accountsFile;
   process.env.METRO_PUBLIC_URL = 'https://hooks.metro.test/';
 });
 
 afterAll(() => {
-  if (priorFile === undefined) delete process.env.WEBHOOK_ACCOUNTS_FILE;
-  else process.env.WEBHOOK_ACCOUNTS_FILE = priorFile;
-  if (priorPublic === undefined) delete process.env.METRO_PUBLIC_URL;
-  else process.env.METRO_PUBLIC_URL = priorPublic;
+  restoreEnv();
   rmSync(dir, { recursive: true, force: true });
 });
 

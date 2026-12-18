@@ -11,6 +11,7 @@ import { auth } from './identity-helper.ts';
 import { serveApi, type Served } from './serve.ts';
 import { emptySetup } from '@metro-labs/inference/model-config';
 import { makeConnection, setupOf } from '../../../packages/inference/test/model-fixture.ts';
+import { keepEnv } from './env.ts';
 
 const OWNER = '0xef8305e140ac520225daf050e2f71d5fbcc543e7';
 const KEY = `mk_${'a'.repeat(43)}`;
@@ -20,8 +21,7 @@ let dir = '';
 let tmux = '';
 let calls = '';
 let running = '';
-let priorConfigDir: string | undefined;
-let priorClaudeDir: string | undefined;
+let restoreEnv: () => void;
 
 function fakeTmux(): void {
   writeFileSync(
@@ -77,8 +77,7 @@ beforeEach(() => {
   mkdirSync(join(dir, 'home'));
   mkdirSync(join(dir, 'agents'));
   mkdirSync(join(dir, 'config'));
-  priorConfigDir = process.env.CLAUDE_CONFIG_DIR;
-  priorClaudeDir = process.env.METRO_CLAUDE_DIR;
+  restoreEnv = keepEnv('CLAUDE_CONFIG_DIR', 'METRO_CLAUDE_DIR');
   process.env.CLAUDE_CONFIG_DIR = join(dir, 'config');
   process.env.METRO_CLAUDE_DIR = join(dir, 'config');
   fakeTmux();
@@ -86,10 +85,7 @@ beforeEach(() => {
 
 afterEach(() => {
   mock.restore();
-  if (priorConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR;
-  else process.env.CLAUDE_CONFIG_DIR = priorConfigDir;
-  if (priorClaudeDir === undefined) delete process.env.METRO_CLAUDE_DIR;
-  else process.env.METRO_CLAUDE_DIR = priorClaudeDir;
+  restoreEnv();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -320,7 +316,7 @@ describe('whether the runner is up', () => {
 
 describe('preparing the runner store', () => {
   test('runs metro agent --prepare and names what went wrong when it fails', async () => {
-    const prior = process.env.METRO_CLI_BIN;
+    const restoreCli = keepEnv('METRO_CLI_BIN');
     const cli = join(dir, 'cli.mjs');
     const seen = join(dir, 'args.json');
     writeFileSync(cli, `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(seen)}, JSON.stringify(process.argv.slice(2)));\nif (process.env.FAIL_PREPARE === '1') { process.stderr.write('no network'); process.exit(3); }\n`);
@@ -332,8 +328,7 @@ describe('preparing the runner store', () => {
       await expect(prepareRunnerStore()).rejects.toThrow('metro agent --prepare failed: no network');
     } finally {
       delete process.env.FAIL_PREPARE;
-      if (prior === undefined) delete process.env.METRO_CLI_BIN;
-      else process.env.METRO_CLI_BIN = prior;
+      restoreCli();
     }
   });
 });

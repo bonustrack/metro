@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { attachMaxBytes, attachTtlMs, sweepAttachments } from '../src/files/attach-reaper.js';
+import { keepEnv } from './env.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 8, 23, 12, 0, 0);
@@ -74,15 +75,7 @@ describe('sweepAttachments', () => {
 });
 
 describe('the limits from the environment', () => {
-  const prevTtl = process.env.METRO_ATTACH_TTL_DAYS;
-  const prevMax = process.env.METRO_ATTACH_MAX_MB;
-
-  afterEach(() => {
-    if (prevTtl === undefined) delete process.env.METRO_ATTACH_TTL_DAYS;
-    else process.env.METRO_ATTACH_TTL_DAYS = prevTtl;
-    if (prevMax === undefined) delete process.env.METRO_ATTACH_MAX_MB;
-    else process.env.METRO_ATTACH_MAX_MB = prevMax;
-  });
+  afterEach(keepEnv('METRO_ATTACH_TTL_DAYS', 'METRO_ATTACH_MAX_MB'));
 
   test('a zero or bad value falls back to the default, never to zero', () => {
     for (const bad of ['0', '-3', 'soon', '']) {

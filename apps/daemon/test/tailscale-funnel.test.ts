@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { currentTunnelUrl, funnelAlreadyServing, funnelDriver, funnelUrlIn, nodeNameIn, Tunnel, tunnelWanted } from '../src/net/tunnel.ts';
 import { publicBaseUrl } from '../src/files/attach-serve.ts';
 import { tunnelPendingHint } from '../src/boot/connect-hint.ts';
+import { keepEnv } from './env.ts';
 
 const FOREGROUND = [
   'Available on the internet:',
@@ -32,7 +33,8 @@ const STATUS_FUNNEL = [
 ].join('\n');
 const STATUS_SERVE = ['https://suzy.tail1234.ts.net (tailnet only)', '|-- / proxy http://127.0.0.1:8420'].join('\n');
 
-const saved = { path: process.env.PATH, bin: process.env.METRO_TAILSCALE_BIN, pub: process.env.METRO_PUBLIC_URL };
+const savedPath = process.env.PATH;
+const restoreEnv = keepEnv('PATH', 'METRO_TAILSCALE_BIN', 'METRO_PUBLIC_URL');
 let dir = '';
 
 beforeEach(() => {
@@ -42,11 +44,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  process.env.PATH = saved.path;
-  if (saved.bin === undefined) delete process.env.METRO_TAILSCALE_BIN;
-  else process.env.METRO_TAILSCALE_BIN = saved.bin;
-  if (saved.pub === undefined) delete process.env.METRO_PUBLIC_URL;
-  else process.env.METRO_PUBLIC_URL = saved.pub;
+  restoreEnv();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -54,7 +52,7 @@ function fakeTailscale(script: string, name = 'tailscale'): string {
   const path = join(dir, name);
   writeFileSync(path, `#!/bin/sh\n${script}\n`);
   chmodSync(path, 0o755);
-  process.env.PATH = `${dir}:${saved.path ?? ''}`;
+  process.env.PATH = `${dir}:${savedPath ?? ''}`;
   return path;
 }
 
@@ -69,15 +67,14 @@ const untilUrl = (tunnel: Tunnel, onUrl: { resolve: (u: string) => void }): Prom
 
 describe('reading tailscale funnel', () => {
   test('METRO_TUNNEL=tailscale is the only spelling that publishes one', () => {
-    const saved = process.env.METRO_TUNNEL;
+    const restoreTunnel = keepEnv('METRO_TUNNEL');
     delete process.env.METRO_TUNNEL;
     expect(tunnelWanted()).toBe(false);
     process.env.METRO_TUNNEL = 'quick';
     expect(tunnelWanted()).toBe(false);
     process.env.METRO_TUNNEL = 'tailscale';
     expect(tunnelWanted()).toBe(true);
-    if (saved === undefined) delete process.env.METRO_TUNNEL;
-    else process.env.METRO_TUNNEL = saved;
+    restoreTunnel();
   });
 
   test('the node name is picked out of the foreground block, with or without a port, and nowhere else', () => {

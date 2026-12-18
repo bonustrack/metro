@@ -20,6 +20,7 @@ import {
   UPLOAD_TTL_MS,
 } from '../src/files/upload-store.ts';
 import { attachDir } from '@metro-labs/core/stations/attachments';
+import { keepEnv } from './env.ts';
 
 const WHATSAPP = 'metro://whatsapp/w0/111@s.whatsapp.net';
 const XMTP = 'metro://xmtp/x0/conv1';
@@ -29,10 +30,7 @@ const PAYLOAD = Buffer.from(
 );
 
 let dir: string;
-const prev = {
-  uploads: process.env.METRO_UPLOAD_DIR,
-  attach: process.env.METRO_XMTP_ATTACH_DIR,
-};
+const restoreEnv = keepEnv('METRO_UPLOAD_DIR', 'METRO_XMTP_ATTACH_DIR');
 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'metro-send-upload-'));
@@ -43,12 +41,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  for (const [key, value] of [
-    ['METRO_UPLOAD_DIR', prev.uploads],
-    ['METRO_XMTP_ATTACH_DIR', prev.attach],
-  ] as const)
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+  restoreEnv();
   rmSync(dir, { recursive: true, force: true });
 });
 

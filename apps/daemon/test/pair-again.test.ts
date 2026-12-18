@@ -8,6 +8,7 @@ import { localPairAgain } from '../src/agents/file-admin.ts';
 import { finishPairAgain, pairAgainInput } from '../src/routes/pair-again.ts';
 import { AttachSessions, type AttachOwner, type AttachView } from '../src/stations/attach-session.ts';
 import type { DriverHooks } from '../src/stations/attach-driver.ts';
+import { keepEnv } from './env.ts';
 
 const AGENT = 'agentPair01';
 const OWNER: AttachOwner = { agentId: AGENT };
@@ -31,7 +32,7 @@ const agentFile = {
 };
 
 let dir = '';
-const saved = process.env.METRO_AGENTS_DIR;
+const restoreEnv = keepEnv('METRO_AGENTS_DIR');
 
 const stored = (): typeof agentFile => JSON.parse(readFileSync(join(dir, 'agent.json'), 'utf8')) as typeof agentFile;
 
@@ -43,8 +44,7 @@ beforeEach(() => {
 
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
-  if (saved === undefined) delete process.env.METRO_AGENTS_DIR;
-  else process.env.METRO_AGENTS_DIR = saved;
+  restoreEnv();
 });
 
 describe('pairing a WhatsApp channel again', () => {

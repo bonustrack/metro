@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { log } from '@metro-labs/core/log';
 import { githubSkillsDir, removeGitHubSkillsLeftovers } from '../src/claude/github-leftovers.ts';
+import { keepEnv } from './env.ts';
 
 const LEFTOVERS = ['github-skills.json', 'github-skills.json.tmp-4242'];
 
@@ -23,7 +24,7 @@ let root = '';
 let dir = '';
 let claude = '';
 let github = '';
-let previous: string | undefined;
+let restoreEnv: () => void;
 
 const names = (): string[] => readdirSync(dir).sort();
 
@@ -33,12 +34,11 @@ beforeEach(() => {
   claude = join(root, 'home', '.claude');
   github = join(claude, 'metro-github');
   mkdirSync(dir);
-  previous = process.env.METRO_CLAUDE_DIR;
+  restoreEnv = keepEnv('METRO_CLAUDE_DIR');
 });
 
 afterEach(() => {
-  if (previous === undefined) delete process.env.METRO_CLAUDE_DIR;
-  else process.env.METRO_CLAUDE_DIR = previous;
+  restoreEnv();
   rmSync(root, { recursive: true, force: true });
 });
 

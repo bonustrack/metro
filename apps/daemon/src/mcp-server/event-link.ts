@@ -1,9 +1,9 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import { MCP_INBOX_WAIT_MS, MCP_PATHS, MCP_SETTLED_MAX, mcpInboxOf, type McpConnectorEvent, type McpEventOutcome } from '@metro-labs/http/mcp-server-protocol';
 import { readAgentKey, type AgentKey } from '../connectors/agent-key.js';
-import { agentCall, type AgentFetch, type MetroApi } from '../connectors/metro-api.js';
+import { agentCall, enrolledKey, type AgentFetch, type MetroApi } from '../connectors/metro-api.js';
 import { mcpServerUrl } from './config.js';
-import { backoff, enrolledKey, pause, refusedWith } from './loop.js';
+import { backoff, pause, refusedWith } from './loop.js';
 
 export type TakeEvent = (event: McpConnectorEvent) => McpEventOutcome | null;
 
@@ -55,7 +55,7 @@ export class McpEventLink {
 
   private async run(): Promise<void> {
     while (!this.abort.signal.aborted) {
-      const key = enrolledKey(this.deps.key, this.deps.owner);
+      const key = enrolledKey(this.deps, 'mcp-server');
       await pause(key === null ? this.timing.idleMs : await this.step(key), this.abort.signal);
     }
   }

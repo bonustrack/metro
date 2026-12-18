@@ -13,6 +13,7 @@ import { setKeyMap } from '../src/agents/keys.ts';
 import { gatherAccounts, gatherAccountsForAgents } from '../src/mcp/accounts.ts';
 import { reloadFrom } from '../src/stations/materialize.ts';
 import { setTrainCallBackend } from '../src/stations/train-call.ts';
+import { keepEnv } from './env.ts';
 
 const AGENT = 'agentPat001';
 const BOT = 'tgPat000001';
@@ -35,7 +36,7 @@ const agentFile = {
 let dir = '';
 let synced: string[] = [];
 let daemon: Daemon;
-let saved: [string, string | undefined][] = [];
+let restoreEnv: () => void;
 
 const deps = {
   listAgents: () => Promise.resolve([{ id: AGENT, name: 'pat' }]),
@@ -87,7 +88,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'metro-tg-forward-'));
-  saved = ENV.map((key) => [key, process.env[key]]);
+  restoreEnv = keepEnv(...ENV);
   process.env.METRO_AGENTS_DIR = dir;
   process.env.METRO_TRAINS_DIR = join(dir, 'trains');
   for (const station of STATIONS) process.env[envName(station)] = join(dir, `${station}-accounts.json`);
@@ -98,9 +99,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  for (const [key, value] of saved)
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+  restoreEnv();
   setAgentMap({}, {});
   setAllowlistMap({});
   setDisabledAccounts(new Set());

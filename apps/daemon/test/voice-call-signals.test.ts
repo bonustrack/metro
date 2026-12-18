@@ -9,8 +9,9 @@ import type { CallStart } from '../src/voice/call.ts';
 import { leaveCallsForShutdown, onCallEvent } from '../src/voice/calls.ts';
 import { writeVoice } from '../src/voice/store.ts';
 import { voiceConfig } from './voice-shared-fixtures.ts';
+import { keepEnv } from './env.ts';
 
-const saved = process.env.METRO_AGENTS_DIR;
+const restoreEnv = keepEnv('METRO_AGENTS_DIR');
 const dir = mkdtempSync(join(tmpdir(), 'metro-voice-signals-'));
 const line = 'metro://xmtp/account/chat';
 const from = 'metro://xmtp/account/user/owner';
@@ -19,8 +20,7 @@ let made: ReturnType<typeof create>[] = [];
 
 beforeAll(() => { process.env.METRO_AGENTS_DIR = dir; });
 afterAll(() => {
-  if (saved === undefined) delete process.env.METRO_AGENTS_DIR;
-  else process.env.METRO_AGENTS_DIR = saved;
+  restoreEnv();
   rmSync(dir, { recursive: true, force: true });
 });
 beforeEach(() => {

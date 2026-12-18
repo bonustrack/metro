@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { log } from '@metro-labs/core/log';
 import { oldAgentSkillsRoot, oldSkillsHome, removeSkillsLeftovers } from '../src/claude/skills-leftovers.ts';
+import { keepEnv } from './env.ts';
 
 const SET = 'a'.repeat(64);
 const LEFTOVERS = ['org-skills.json', 'org-skills.json.tmp-4242', 'skills-imported.json', 'skills-imported.json.tmp-7'];
@@ -15,12 +16,7 @@ let agents = '';
 let home = '';
 let claude = '';
 let agentRoot = '';
-const previous = { skills: process.env.METRO_SKILLS_DIR, claude: process.env.METRO_CLAUDE_DIR };
-
-function restore(name: string, value: string | undefined): void {
-  if (value === undefined) delete process.env[name];
-  else process.env[name] = value;
-}
+const restoreEnv = keepEnv('METRO_SKILLS_DIR', 'METRO_CLAUDE_DIR');
 
 function oldDelivery(): void {
   for (const name of LEFTOVERS) writeFileSync(join(agents, name), '{"version":1}');
@@ -52,8 +48,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  restore('METRO_SKILLS_DIR', previous.skills);
-  restore('METRO_CLAUDE_DIR', previous.claude);
+  restoreEnv();
   rmSync(root, { recursive: true, force: true });
 });
 

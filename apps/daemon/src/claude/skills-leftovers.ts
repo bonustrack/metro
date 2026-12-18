@@ -1,8 +1,9 @@
-import { lstatSync, readdirSync, rmdirSync, rmSync, unlinkSync } from 'node:fs';
+import { lstatSync, readdirSync, rmdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
 import { agentsDir } from '../agents/files.js';
+import { codeOf, removeLeftoverFile } from '../boot/leftover-files.js';
 import { readdirEntries } from '../agent-user/agent-fs.js';
 import { removeHome } from '../agent-user/home-fs.js';
 import { agentUserExpected, agentUserMissing } from '../agent-user/user.js';
@@ -11,8 +12,6 @@ import { claudeDir } from './files.js';
 const WRITTEN = /^(?:org-skills|skills-imported)\.json(?:\.tmp-[0-9]+)?$/;
 const RELEASES = 'releases';
 const AGENT_ROOT = 'metro-skills';
-
-const codeOf = (err: unknown): unknown => (err instanceof Error && 'code' in err ? err.code : undefined);
 
 const quietCode = (err: unknown): boolean => codeOf(err) === 'ENOENT';
 
@@ -39,19 +38,8 @@ function namesIn(dir: string): string[] {
   }
 }
 
-function removeFile(path: string): boolean {
-  try {
-    if (!lstatSync(path).isFile()) {
-      log.warn({ path }, 'skills: left a file of the old skill delivery alone, it is not a regular file');
-      return false;
-    }
-    unlinkSync(path);
-    return true;
-  } catch (err) {
-    warn(err, path, 'a file');
-    return false;
-  }
-}
+const removeFile = (path: string): boolean =>
+  removeLeftoverFile(path, 'skills: left a file of the old skill delivery alone, it is not a regular file', 'skills: could not remove a file of the old skill delivery');
 
 function realFolder(path: string): boolean {
   if (lstatSync(path).isDirectory()) return true;

@@ -1,10 +1,11 @@
-import { existsSync, lstatSync, readFileSync, unlinkSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ApiError } from '@metro-labs/http/api-error';
 import { setBearerSessions, type ApiSession } from '@metro-labs/http/api-http';
 import { bearerSession, metroKeys, type KeySource, type KeyStore } from '@metro-labs/http/user-token';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ensureSecureDir, writeSecure } from '@metro-labs/core/secure-fs';
+import { removeLeftoverFile } from '../boot/leftover-files.js';
 
 const OLD_WORKOS_KEYS_FILE = '.jwks';
 const METRO_KEYS_FILE = '.jwks-metro';
@@ -20,22 +21,11 @@ function jwksStore(dir: string, file: string): KeyStore {
   };
 }
 
-const codeOf = (err: unknown): unknown => (err instanceof Error && 'code' in err ? err.code : undefined);
-
 export function removeOldKeyCache(dir: string): boolean {
   const path = join(dir, OLD_WORKOS_KEYS_FILE);
-  try {
-    if (!lstatSync(path).isFile()) {
-      log.warn({ path }, 'bearer: left the old sign-in key cache alone, it is not a regular file');
-      return false;
-    }
-    unlinkSync(path);
-    log.info({ path }, 'bearer: removed the old WorkOS sign-in key cache');
-    return true;
-  } catch (err) {
-    if (codeOf(err) !== 'ENOENT') log.warn({ err: errMsg(err), path }, 'bearer: could not remove the old WorkOS sign-in key cache');
-    return false;
-  }
+  const removed = removeLeftoverFile(path, 'bearer: left the old sign-in key cache alone, it is not a regular file', 'bearer: could not remove the old WorkOS sign-in key cache');
+  if (removed) log.info({ path }, 'bearer: removed the old WorkOS sign-in key cache');
+  return removed;
 }
 
 const RUN_ROUTE = '/api/chat/turns';

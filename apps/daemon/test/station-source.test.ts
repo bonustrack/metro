@@ -4,11 +4,9 @@ import { accountEnabled, agentIdForAccount } from '../src/agents/map.ts';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { materializeFrom, MOVABLE_STATIONS } from '../src/stations/materialize.ts';
+import { keepEnv } from './env.ts';
 
-const KEEP = {
-  file: process.env.TELEGRAM_BOT_ACCOUNTS_FILE,
-  trains: process.env.METRO_TRAINS_DIR,
-};
+const restoreEnv = keepEnv('TELEGRAM_BOT_ACCOUNTS_FILE', 'METRO_TRAINS_DIR');
 let dir = '';
 let file = '';
 
@@ -20,10 +18,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (KEEP.file === undefined) delete process.env.TELEGRAM_BOT_ACCOUNTS_FILE;
-  else process.env.TELEGRAM_BOT_ACCOUNTS_FILE = KEEP.file;
-  if (KEEP.trains === undefined) delete process.env.METRO_TRAINS_DIR;
-  else process.env.METRO_TRAINS_DIR = KEEP.trains;
+  restoreEnv();
   rmSync(dir, { recursive: true, force: true });
 });
 

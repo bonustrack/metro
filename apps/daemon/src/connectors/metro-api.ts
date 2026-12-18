@@ -1,4 +1,5 @@
 import { isRecord } from '@metro-labs/core/is-record';
+import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { signAgentRequest } from '@metro-labs/http/agent-signature';
 import { filled } from '@metro-labs/http/user-token';
@@ -52,6 +53,17 @@ export class MetroApiRefusal extends ApiError {
 }
 
 export const agentKeyMissing = (err: unknown): boolean => err instanceof MetroApiRefusal && err.upstreamStatus === 401 && err.code === 'agent_key_missing';
+
+export function enrolledKey(deps: { key: () => AgentKey | null; owner: () => string | null }, label: string): AgentKey | null {
+  try {
+    const key = deps.key();
+    const owner = deps.owner();
+    return key !== null && owner !== null && key.enrollment?.organization === owner ? key : null;
+  } catch (err) {
+    log.warn({ err: errMsg(err) }, `${label}: the agent key could not be read`);
+    return null;
+  }
+}
 
 function refusal(status: number, value: unknown): ApiError {
   const said = isRecord(value) && typeof value.error === 'string' && value.error.length <= 300 ? value.error : `api.metro.box answered ${String(status)}`;

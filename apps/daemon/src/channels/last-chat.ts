@@ -1,8 +1,8 @@
-import { lstatSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { errMsg, log } from '@metro-labs/core/log';
 import { isRecord } from '@metro-labs/core/is-record';
 import { readJson, writeSecure } from '@metro-labs/core/secure-fs';
+import { leftoverNames, removeLeftoverFile } from '../boot/leftover-files.js';
 
 export const LAST_CHAT_FILE = 'last-chat.json';
 
@@ -40,31 +40,9 @@ export function forgetLastChat(): void {
   known = undefined;
 }
 
-const codeOf = (err: unknown): unknown => (err instanceof Error && 'code' in err ? err.code : undefined);
-
-function removeOne(path: string): boolean {
-  try {
-    if (!lstatSync(path).isFile()) {
-      log.warn({ path }, 'approvals: left the old owner chat file alone, it is not a regular file');
-      return false;
-    }
-    unlinkSync(path);
-    return true;
-  } catch (err) {
-    if (codeOf(err) !== 'ENOENT') log.warn({ err: errMsg(err), path }, 'approvals: could not remove the old owner chat file');
-    return false;
-  }
-}
-
 export function removeOldOwnerChat(dir: string): number {
-  let names: string[];
-  try {
-    names = readdirSync(dir).filter((name) => OLD_OWNER_CHAT.test(name));
-  } catch (err) {
-    if (codeOf(err) !== 'ENOENT') log.warn({ err: errMsg(err), dir }, 'approvals: could not look for the old owner chat file');
-    return 0;
-  }
-  const removed = names.filter((name) => removeOne(join(dir, name))).length;
+  const names = leftoverNames(dir, (name) => OLD_OWNER_CHAT.test(name), 'approvals: could not look for the old owner chat file');
+  const removed = names.filter((name) => removeLeftoverFile(join(dir, name), 'approvals: left the old owner chat file alone, it is not a regular file', 'approvals: could not remove the old owner chat file')).length;
   if (removed > 0) log.info({ removed }, 'approvals: removed the old owner chat file, which nothing reads any more');
   return removed;
 }
