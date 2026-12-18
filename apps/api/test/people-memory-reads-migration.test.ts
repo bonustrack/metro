@@ -1,14 +1,12 @@
 import { expect, test } from 'bun:test';
 import type { PGlite } from '@electric-sql/pglite';
-import { emptyDb, PGLITE_START_MS } from './pglite-db.ts';
+import { emptyDb, PGLITE_START_MS, refused } from './pglite-db.ts';
 
 const ORG = 'org_01READS00000000';
 const AGENT = 'agent000001';
 const USER = 'user_01READER';
 const NOTE = 'note0000001';
 const DAY = '2026-12-10';
-
-const refused = async (client: PGlite, query: string, params: unknown[] = []): Promise<boolean> => client.query(query, params).then(() => false, () => true);
 
 const AGENT_READ = `INSERT INTO memory_reads (owner, agent, note, day, reads, last_at) VALUES ($1, $2, $3, $4, 1, 5)
   ON CONFLICT (agent, note, day) DO UPDATE SET reads = memory_reads.reads + excluded.reads, last_at = greatest(memory_reads.last_at, excluded.last_at)`;

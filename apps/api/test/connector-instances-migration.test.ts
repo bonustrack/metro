@@ -1,12 +1,9 @@
 import { expect, test } from 'bun:test';
-import type { PGlite } from '@electric-sql/pglite';
 import { openConnectorSecret, sealConnectorSecret } from '@metro-labs/connectors/model';
 import { orgConnectorStore } from '@metro-labs/connectors/db/connectors';
 import { assignConnector, enrollLegacyAgent, MASTER, newEnrolledAgent, seedConnector, seedLegacyMigration } from './connector-agent-fixture.js';
 import { TEST_OWNER } from './identity-helper.js';
-import { emptyDb, PGLITE_START_MS } from './pglite-db.js';
-
-const rows = async (client: PGlite, table: string): Promise<Record<string, unknown>[]> => (await client.query<Record<string, unknown>>(`SELECT * FROM ${table} ORDER BY 1`)).rows;
+import { emptyDb, PGLITE_START_MS, rows } from './pglite-db.js';
 
 test('0009 drops name uniqueness without rewriting legacy IDs, secrets, assignments or source mappings, and the migrator can run again', async () => {
   const { client, db, migrateTo } = emptyDb();

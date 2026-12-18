@@ -1,14 +1,11 @@
 import { expect, test } from 'bun:test';
-import type { PGlite } from '@electric-sql/pglite';
-import { emptyDb, PGLITE_START_MS } from './pglite-db.ts';
+import { emptyDb, PGLITE_START_MS, refused } from './pglite-db.ts';
 
 const ORG = 'org_01PEOPLE0000000';
 const AGENT = 'agent000001';
 const USER = 'user_01PEOPLE';
 const SEAT = 'om_00000000000000000000000001';
 const CHALLENGE = 'a'.repeat(43);
-
-const refused = async (client: PGlite, query: string, params: unknown[] = []): Promise<boolean> => client.query(query, params).then(() => false, () => true);
 
 const approval = (id: string, who: string, state = 'pending'): string =>
   `INSERT INTO mcp_approvals (id, owner, ${who}, connector, tool, args_digest, preview, state, requested_at) VALUES ('${id}', '${ORG}', ${who === 'agent' ? `'${AGENT}'` : who === 'user_id' ? `'${USER}'` : `'${AGENT}', '${USER}'`}, 'conn0000001', 'search', 'digest', '{}', '${state}', 1)`;

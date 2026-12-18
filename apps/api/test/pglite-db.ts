@@ -62,3 +62,7 @@ export async function addAgent(db: Database, id: string, owner: string, host = `
 export async function addRemoteAgent(db: Database, id: string, owner: string, name = 'Remote'): Promise<void> {
   await db.insert(schema.agents).values({ id, owner, kind: 'remote', host: null, name, addedAt: '2026-10-23T00:00:00.000Z', slug: id.toLowerCase() });
 }
+
+export const refused = async (client: PGlite, query: string, params: unknown[] = []): Promise<boolean> => client.query(query, params).then(() => false, () => true);
+
+export const rows = async (client: PGlite, table: string): Promise<Record<string, unknown>[]> => (await client.query<Record<string, unknown>>(`SELECT * FROM ${table} ORDER BY 1`)).rows;

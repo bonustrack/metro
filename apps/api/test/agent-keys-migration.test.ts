@@ -5,7 +5,7 @@ import { agentSignatureValid, rawPublicKey, readAgentProof, signAgentRequest } f
 import { newAgentKey } from '../../daemon/src/connectors/agent-key.ts';
 import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
 import type { Database } from '../src/db/client.ts';
-import { emptyDb, PGLITE_START_MS } from './pglite-db.ts';
+import { emptyDb, PGLITE_START_MS, rows } from './pglite-db.ts';
 
 const OWNER = 'org_01MIGRATIONTEST';
 const AT = '2026-10-09T00:00:00.000Z';
@@ -22,8 +22,6 @@ async function seed(client: PGlite): Promise<void> {
   await client.query("INSERT INTO connector_agents VALUES ('conn0000001', 'agent000001', $1, 'user_01TEST', $2)", ['{"write":"deny"}', AT]);
   await client.query("INSERT INTO connector_events VALUES ('event000001', $1, null, 'agent000001', 'user:user_01TEST', 'box.enrolled', $2, $3)", [OWNER, JSON.stringify({ keyId: FIRST.keyId }), AT]);
 }
-
-const rows = async (client: PGlite, table: string): Promise<Record<string, unknown>[]> => (await client.query<Record<string, unknown>>(`SELECT * FROM ${table} ORDER BY 1`)).rows;
 
 async function constraints(client: PGlite): Promise<void> {
   const renamed = await client.query<{ conname: string }>("SELECT conname FROM pg_constraint WHERE conrelid = 'agent_keys'::regclass AND contype IN ('p', 'f') ORDER BY conname");

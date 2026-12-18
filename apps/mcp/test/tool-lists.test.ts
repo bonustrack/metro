@@ -36,6 +36,9 @@ function gated(base: FetchLike): Gate {
 
 const hanging = (base: FetchLike): FetchLike => (input, init) => (String(input).includes(UNREACHABLE) ? new Promise<Response>(() => {}) : base(input, init));
 
+const STILL_READING = 'Bearer STILL_READING';
+const stillReading = (base: FetchLike): FetchLike => (input, init) => (new Headers(init?.headers).get('authorization') === STILL_READING ? new Promise<Response>(() => {}) : base(input, init));
+
 const FAVICONS = 'https://t1.gstatic.com/faviconV2';
 let faviconChecks: string[] = [];
 
@@ -150,10 +153,10 @@ describe('list_connectors answers every connector from the cache in one call, li
   test('by default each connector has its state, tool count and icon, and a never-read one does not hold the answer', async () => {
     await addConnector(held.db, 'conn0000002', 'Slash', headerSecret(UNREACHABLE), { url: 'https://mcp.slash.com' });
     await assign(held.db, 'conn0000002', agent.row.agent);
-    await addConnector(held.db, 'conn0000003', 'Mistral OCR', headerSecret(), { url: 'https://mistral-ocr.piston.box' });
+    await addConnector(held.db, 'conn0000003', 'Mistral OCR', headerSecret('/mcp', STILL_READING), { url: 'https://mistral-ocr.piston.box' });
     await assign(held.db, 'conn0000003', agent.row.agent);
     await held.client.exec(`UPDATE connectors SET url = 'https://mcp.notion.com' WHERE id = 'conn0000001'`);
-    const on = await app(hanging(rewrite(vendor.base)));
+    const on = await app(stillReading(hanging(rewrite(vendor.base))));
     await find(on, 'select:notion.search');
     const started = Date.now();
     const result = await listOf(on);

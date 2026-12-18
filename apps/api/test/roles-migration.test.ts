@@ -1,11 +1,8 @@
 import { expect, test } from 'bun:test';
-import type { PGlite } from '@electric-sql/pglite';
-import { emptyDb, PGLITE_START_MS } from './pglite-db.ts';
+import { emptyDb, PGLITE_START_MS, refused } from './pglite-db.ts';
 
 const ORG = 'org_01ROLES0000000';
 const EMPTY = 'org_01ROLES0000001';
-
-const refused = async (client: PGlite, query: string): Promise<boolean> => client.query(query).then(() => false, () => true);
 
 test('0051 gives every organization Everyone, allowed every existing connector, skill, collection and the gateway', async () => {
   const { client, migrateTo } = emptyDb();

@@ -1,11 +1,8 @@
 import { expect, test } from 'bun:test';
-import type { PGlite } from '@electric-sql/pglite';
-import { emptyDb, PGLITE_START_MS } from './pglite-db.ts';
+import { emptyDb, PGLITE_START_MS, refused } from './pglite-db.ts';
 
 const ORG = 'org_01MACHINES0000';
 const EVERYONE = 'role_01MACHINES000000000000000';
-
-const refused = async (client: PGlite, query: string): Promise<boolean> => client.query(query).then(() => false, () => true);
 
 test('0061 allows every existing server for Everyone, keeps the other grants, and a grant names one item', async () => {
   const { client, migrateTo } = emptyDb();

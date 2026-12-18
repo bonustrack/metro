@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { PGlite } from '@electric-sql/pglite';
-import { emptyDb, PGLITE_START_MS } from './pglite-db.ts';
+import { emptyDb, PGLITE_START_MS, refused } from './pglite-db.ts';
 
 const ORG = 'org_01SESSIONS000000';
 const AGENT = 'agent000001';
@@ -9,8 +9,6 @@ const CHAT = 'chat0000001';
 const MAIN = 'sess0000001';
 const WORKER = 'sess0000002';
 const MEGA = 1_048_576;
-
-const refused = async (client: PGlite, query: string, params: unknown[] = []): Promise<boolean> => client.query(query, params).then(() => false, () => true);
 
 const SESSION = `INSERT INTO agent_sessions (id, owner, agent, session, kind, chat, parent, path, size, compact_at, created_at, updated_at, deleted_at)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1, 1, $11)`;

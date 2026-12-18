@@ -1,13 +1,11 @@
 import { expect, test } from 'bun:test';
 import type { PGlite } from '@electric-sql/pglite';
 import { memoryKeys, openContent, openPath, pathHash, sealContent, sealPath } from '@metro-labs/connectors/memory-seal';
-import { emptyDb, PGLITE_START_MS } from './pglite-db.ts';
+import { emptyDb, PGLITE_START_MS, refused } from './pglite-db.ts';
 
 const ORG = 'org_01MEMORY0000000';
 const OTHER = 'org_01MEMORY0000001';
 const KEYS = memoryKeys(Buffer.alloc(32, 7));
-
-const refused = async (client: PGlite, query: string): Promise<boolean> => client.query(query).then(() => false, () => true);
 
 async function seedNote(client: PGlite, owner: string, agent: string, note: string, path: string, text: string): Promise<void> {
   const ref = { owner, space: agent, note };

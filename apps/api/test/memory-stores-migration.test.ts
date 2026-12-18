@@ -1,10 +1,7 @@
 import { expect, test } from 'bun:test';
-import type { PGlite } from '@electric-sql/pglite';
-import { emptyDb, PGLITE_START_MS } from './pglite-db.ts';
+import { emptyDb, PGLITE_START_MS, refused } from './pglite-db.ts';
 
 const ORG = 'org_01MEMORY0000000';
-
-const refused = async (client: PGlite, query: string): Promise<boolean> => client.query(query).then(() => false, () => true);
 
 const note = (id: string, columns: string, values: string): string =>
   `INSERT INTO memory_notes (id, owner, ${columns}, path_hash, path, revision, size, seq, updated_at, updated_kind) VALUES ('${id}', '${ORG}', ${values}, 'v1.x', 1, 3, nextval('memory_notes_seq'), 1, 'agent')`;
