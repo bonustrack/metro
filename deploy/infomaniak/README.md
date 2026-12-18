@@ -57,7 +57,7 @@ apps are kept scaled to zero for a week as the way back.
 ## Agents
 
 `deploy/agent/Dockerfile` is one agent's whole server: Ubuntu 24.04 with systemd as its first
-process and what an EC2 server gets from `apps/api/src/aws/user-data.ts`, plus pip and the Python
+process and what an EC2 server got from the launcher's user data (removed on 2026-12-18), plus pip and the Python
 libraries Ubuntu's server image had on every EC2 server (not its own tools: apt, apport, netplan,
 launchpad, dbus, systemd), and the tools installed by hand on one (`poppler-utils`, `opus-tools`,
 `pocketsphinx`, `libatomic1`). `deploy/agent/agent.sh`
@@ -75,31 +75,11 @@ its Caddy site file and reloads Caddy. At boot, `metro-firstboot` runs
 service file is already there, so the daemon starts before the sudo rules exist and cannot start
 the agent's session; `metro-firstboot` then restarts it.
 
-Moving an agent from EC2 (one at a time, never both running; `docs/INFOMANIAK.md`, step 7) with
-`deploy/agent/move-out.sh`, run as root on the EC2 server from `/root/metro-move`:
-1. `move-out.sh key < <the server's pinned host key lines>` makes a key for this move and prints
-   the line to append to the server's `~ubuntu/.ssh/authorized_keys` (`from="<EC2 address>",restrict`).
-   On the server: `install -d -m 700 /srv/agents/<name>`.
-2. `move-out.sh copy ubuntu@<server>:/srv/agents/<name>` while the agent still runs, so the final
-   copy is short. It copies `/var/lib/metro` and `/home/agent` without Metro's `node_modules` and
-   `/var/lib/metro/.bun` (an EC2 server may be ARM; the stores install their own for this machine),
-   the agent's crontab, the agent's systemd jobs (each timer whose service runs as the agent, its
-   service, drop-ins, `OnFailure` units and timer link, into `units/`), and a spare copy of
-   `/root`, `/home/ubuntu`, `/etc`, `/usr/local` and `/var/spool/cron` in `from-ec2/`, read by
-   no one. Not `/var/lib/tailscale`.
-3. `move-out.sh stop` refuses while the agent works, else stops and disables `metro`, the
-   session's scopes, the agent's timers and cron, and ends the agent's processes. Tailscale stays
-   up. Then `move-out.sh copy …` again, and `move-out.sh verify …`, which compares every file by
-   checksum and must answer 0 differences.
-4. On the server: `agent.sh own <name>` (gives the files to the sandbox's users and removes the
-   stores' `runtime.json` and `runner.json`, so they copy Metro's own modules again), then
-   `agent.sh start <name> <its node name> <memory>`, which adds the image's units next to the
-   agent's jobs.
-5. Less points the agent's row at `<its node name>.agents.metro.box` and clears its AWS columns.
-6. Check: `/api/mode` answers at the new address, a chat message gets a reply, the memory routine
-   and scheduled jobs are listed, a Threema callback is pasted again. Remove the key's line from
-   `authorized_keys` and `/root/metro-move` on EC2. Keep the EC2 instance stopped for a week,
-   then terminate it in the AWS console. Programs the agent built for ARM need building again.
+Every agent moved from EC2 by 2026-12-18 (`docs/INFOMANIAK.md`, step 7) with `move-out.sh`, which
+then left the repository. `agent.sh own <name>` stays for files copied in from another server: it
+gives them to the sandbox's users and removes the stores' `runtime.json` and `runner.json`, so they
+copy Metro's own modules again; then `agent.sh start <name> <node name> <memory>`. Never run the
+same agent in two places at once: XMTP and WhatsApp allow one writer.
 
 ## Backups
 

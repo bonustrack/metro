@@ -398,8 +398,8 @@ guest who writes, below).
   after}` check the bearer, the ticket and the chat exactly like `…/events` and `/api/chat/live`
   (every refusal is a plain JSON answer with its status: 401 without a sign-in, 403 for a ticket, 404
   for no reply, 429 when 100 streams are open on the box), then answer `text/event-stream`. **The
-  ticket goes in the body, never in the url**: a query string is logged, and Funnel strips it on an
-  upgrade. The stream runs the long poll's own wait in a loop (`watch` and `watchLive`, the same
+  ticket goes in the body, never in the url**: a query string is logged (and Tailscale Funnel, the public address
+  until 2026-12-18, stripped it on an upgrade). The stream runs the long poll's own wait in a loop (`watch` and `watchLive`, the same
   40 ms gathering) and writes each view that changed as one event, `id: <seq>` then `data: <the same
   JSON the long poll answers>`; a quiet 15 s sends the comment `: beat`, and `: open` comes at once.
   A turn's stream ends after the view that is done and saved (or failed); both end when the ticket

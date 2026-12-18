@@ -64,7 +64,7 @@ an otherwise permitted explicit lookup.
 - **api.metro.box** (`apps/api`) runs no chat network. It holds sign-in (with Google or
   Microsoft), organizations and their members, the list of agents, what belongs to the
   organization (connectors, skills, memory, the model setup, the chats on metro.box and
-  each agent's sessions), and the launcher that can start a box on AWS.
+  each agent's sessions).
 - **mcp.metro.box** (`apps/mcp`) is the one MCP endpoint through which every agent uses
   the organization's connectors, skills and memory
   ([docs/MCP-SERVER.md](docs/MCP-SERVER.md)).
@@ -80,23 +80,28 @@ organization can sign in to it.
 
 ## Install and run
 
-You need Node 22 or newer, [Bun](https://bun.sh) on PATH, and
-[Tailscale](https://tailscale.com) installed and signed in. Metro always publishes the
-daemon through Tailscale Funnel, so enable Funnel once on your tailnet when Tailscale asks.
+Since 2026-12-18 every Metro agent runs on Metro's server in Geneva, one gVisor sandbox
+each, made with `deploy/agent/agent.sh` ([deploy/infomaniak/README.md](deploy/infomaniak/README.md),
+Agents). To run a daemon on a machine of your own you need Node 22 or newer,
+[Bun](https://bun.sh) on PATH, and a reverse proxy that serves the daemon's port (8420
+unless `--port` names another) at an https address. The proxy must set `x-forwarded-for`
+or `x-forwarded-host` on every request, as Caddy does: the daemon refuses the agent key on
+any request that carries one, so the key works only on the machine itself.
 
 ```sh
 npm i -g @stage-labs/metro@beta     # the beta tag matters: `latest` is an old version
-metro serve --owner <organization id>
+metro serve --public-url https://<address> --owner <organization id>
 ```
 
-`--owner` takes the id of your organization on metro.box (`org_…`). It is needed on the
-first start only; the daemon remembers it in `~/.metro/agents/.owner`.
+`--public-url` is required: it is the address the proxy serves, and the daemon names itself
+with it. `--owner` takes the id of your organization on metro.box (`org_…`). It is needed on
+the first start only; the daemon remembers it in `~/.metro/agents/.owner`.
 
 On start the daemon:
 
 - creates the box's agent if there is none yet,
-- names the machine `metro-xxxxxx` on your tailnet and publishes it at
-  `https://metro-xxxxxx.<tailnet>.ts.net`, an address that survives restarts,
+- listens on every interface of the machine, and names itself with the `--public-url`
+  address in upload links, attachment links and webhook and Threema callback urls,
 - installs the SDKs of the channels the agent uses into `~/.metro/runtime`,
 - sets up Claude Code: the `worker` subagent, privacy settings and metro hooks in
   `~/.claude/settings.json`,
@@ -106,24 +111,25 @@ To keep it running across reboots and crashes, install it as a service (systemd 
 launchd on macOS):
 
 ```sh
-metro service install --owner <organization id>
+metro service install --public-url https://<address> --owner <organization id>
 ```
 
 On a Linux server, run it as root with `--user metro` (the user `metro` must exist): Metro
 then runs as its own user and Claude Code as the user `agent`. A Metro that runs as root
-never starts Claude Code.
+never starts Claude Code. On a machine that already has the service, `metro service install
+--user metro` alone only updates the root side.
 
-Then the page can stop, start, restart and update the daemon without a shell. A box
-launched from metro.box (see [docs/ISSUING-SERVERS.md](docs/ISSUING-SERVERS.md)) does
-all of this on its own.
+Then the page can stop, start, restart and update the daemon without a shell. An agent
+sandbox on the Geneva server runs `metro service install` at its first boot
+(`deploy/agent/metro-firstboot.sh`).
 
-**If metro.box says Offline for every agent while the boxes are up**, check whether this
-computer is on the boxes' tailnet. Tailscale then answers a box's `ts.net` name with its
-`100.x` address, which Chrome (since version 142) and Firefox count as your local network,
-and metro.box needs your browser's permission to reach the local network. Allow it when the
-browser asks ("look for and connect to any device on your local network"), or, if you
-blocked it once, open the site settings of https://metro.box (the icon left of the address)
-and set Local network access to Allow, then reload. A box's own address still answers
+**If metro.box says Offline for an agent that runs on your own computer or network**, the
+browser may be refusing metro.box your local network. Chrome (since version 142) and
+Firefox count a private or loopback address as your local network, and metro.box needs your
+browser's permission to reach it. Allow it when the browser asks ("look for and connect to
+any device on your local network"), or, if you blocked it once, open the site settings of
+https://metro.box (the icon left of the address) and set Local network access to Allow,
+then reload. A box's own address still answers
 `curl` from the same computer, since the permission is a browser rule. Nothing on the box can
 lift it; in Chrome an admin can also set the policy `LocalNetworkAccessAllowedForUrls` to
 `https://metro.box`.
@@ -269,7 +275,7 @@ Bun workspaces (`bun@1.4.0`) with turborepo.
 
 ```
 apps/
-  api/        @metro-labs/api         api.metro.box: sign-in, organizations, agent list, launcher;
+  api/        @metro-labs/api         api.metro.box: sign-in, organizations, agent list;
                                       it owns the Postgres schema and its migrations
   mcp/        @metro-labs/mcp         mcp.metro.box: the MCP endpoint for connectors, skills and memory
   gateway/    @metro-labs/gateway     gateway.metro.box: the model router
@@ -327,8 +333,7 @@ Always commit `bun.lock`: CI and Docker install with `--frozen-lockfile`.
   each copy of mcp and gateway in turn. Secrets are one env file per service in
   `/etc/metro` on the server: `DATABASE_URL`, `METRO_CONNECTORS_KEY`,
   `METRO_AUTH_SIGNING_KEY`, the Google and Microsoft OAuth clients and `OPERATOR_USER_ID`
-  ([docs/OWN-ACCOUNTS.md](docs/OWN-ACCOUNTS.md)), plus those of
-  [docs/ISSUING-SERVERS.md](docs/ISSUING-SERVERS.md) to launch boxes. See
+  ([docs/OWN-ACCOUNTS.md](docs/OWN-ACCOUNTS.md)). See
   [docs/INFOMANIAK.md](docs/INFOMANIAK.md) and
   [deploy/infomaniak/README.md](deploy/infomaniak/README.md).
 - **Fly is the way back until 2026-12-24**, not the deploy. Until 2026-12-17 the three

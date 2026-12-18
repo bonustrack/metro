@@ -3,8 +3,12 @@
 Metro's services leave Fly.io and its agents leave AWS. Everything runs on one Infomaniak server in
 Switzerland, and the database stays on PlanetScale, moved to Frankfurt. This plan replaces the
 hosting parts of `docs/HOSTED-SESSIONS.md` (one server and one database per organization) and of
-`docs/HOSTED-AGENTS.md`. The database move is done (2026-12-15, see Steps); the server runs since
-2026-12-16, with no service on it yet and one test agent (`metro-gvatest`, enrolled with Stage Labs).
+`docs/HOSTED-AGENTS.md`.
+
+Status (2026-12-18): the database moved on 2026-12-15, the services on 2026-12-17 (step 6), and
+every agent runs on the Geneva server since 2026-12-18 (step 7, Lisa and Emma included). The code
+part of step 8 (no AWS server plumbing, no Tailscale) is done the same day; what is left is by hand
+(see step 8).
 
 ## Decisions (Less, 2026-12-14)
 
@@ -23,7 +27,7 @@ hosting parts of `docs/HOSTED-SESSIONS.md` (one server and one database per orga
 - **No Tailscale on the Geneva server** (Less, 2026-12-16: "would be great if we could simplify"):
   agents get their address from the server's own Caddy, the server updates itself, SSH uses keys.
   The agents still on EC2 keep Tailscale until they move; after the last one, Metro has no
-  Tailscale at all. See Without Tailscale.
+  Tailscale at all. See Without Tailscale. Done on 2026-12-18: Metro's code has no Tailscale.
 
 ## Why now
 
@@ -101,7 +105,7 @@ PlanetScale Postgres, Frankfurt (eu-central-1)
 | `release_command` runs migrations | `deploy.sh` runs `db:migrate` in a one-off container first; a failure stops the deploy and the old containers keep serving |
 | Health checks and restarts | Docker health checks, `restart: always`, Caddy drops a failing container |
 | Fly secrets | One root-only env file per service on the server |
-| Fly OIDC token for AWS (`fly-oidc.ts`, `metro-identity.yaml`) | Needed only while agents remain on AWS (launch, resize, delete, CloudWatch charts, connected accounts): the key of the user `metro-api-key`, which may only take the `metro-api` role, set as `METRO_AWS_ROLE_KEY_ID` and `METRO_AWS_ROLE_KEY_SECRET`; deleted with the last EC2 server |
+| Fly OIDC token for AWS (`fly-oidc.ts`, `metro-identity.yaml`) | Needed only while agents remain on AWS (launch, resize, delete, CloudWatch charts, connected accounts): the key of the user `metro-api-key`, which may only take the `metro-api` role, set as `METRO_AWS_ROLE_KEY_ID` and `METRO_AWS_ROLE_KEY_SECRET`; deleted with the last EC2 server. The code went on 2026-12-18; the key, the user and the role are deleted by hand (step 8) |
 | `FLY_MACHINE_ID` in the gateway | The container's host name |
 | `fly logs` | `docker logs` and journald on the server |
 
@@ -140,7 +144,8 @@ they are. The rest needed these choices:
   gVisor that capability acts on the sandbox's own kernel only, never the host's;
   `--privileged` also worked but would hand the sandbox the host's devices.
 
-One image, built from what `apps/api/src/aws/user-data.ts` installs on an EC2 server today (Node 22,
+One image, built from what the launcher's user data (`apps/api/src/aws/user-data.ts`, removed on
+2026-12-18) installed on an EC2 server (Node 22,
 Bun, tmux, cron, sudo, git, Python, ffmpeg, the users `metro` and `agent`), plus systemd, and no
 Tailscale. It also has pip and the 59 Python libraries (`requests`, `yaml`, `boto3`, `cryptography`,
 `jinja2`, `twisted`, …) that Ubuntu's server image had on every EC2 server and the minimal image
@@ -154,11 +159,12 @@ from the kept service file before those rules existed, so it could not start the
 (seen on all six rebuilds of 2026-12-18).
 
 CloudWatch sends nothing off EC2, so the Server page has no charts for a moved agent until host
-metrics replace them. The image and the script that runs one are in `deploy/agent/`, the server's
+metrics replace them. (The charts, the machine's Insights tab and the daemon's CloudWatch sender were
+removed on 2026-12-18; nothing replaces them yet.) The image and the script that runs one are in `deploy/agent/`, the server's
 setup in `deploy/infomaniak/host-setup.sh`; the image is built and booted in step 3 (the Mac's
 Docker disk was too small to build it on 2026-12-14).
 
-## Without Tailscale (plan, 2026-12-16)
+## Without Tailscale (plan, 2026-12-16; done on 2026-12-18)
 
 Tailscale does four jobs for Metro today. On the Geneva server each one has a simpler answer:
 
@@ -221,7 +227,8 @@ Tailscale), the `Dockerfile`'s `api` stage (ships the deploy files), the workflo
 README and this file. After the last EC2 agent: the Funnel code (`net/tunnel.ts`, the Tailscale
 checks in `serve.ts`, `tailscale-guard.ts`), the launcher's Tailscale keys
 (`METRO_TAILSCALE_CLIENT_ID`, `METRO_TAILSCALE_CLIENT_SECRET`, `METRO_LAUNCH_TAILNET`) and the
-CLAUDE.md rule "One public address per box: Tailscale Funnel".
+CLAUDE.md rule "One public address per box: Tailscale Funnel". Done on 2026-12-18 (step 8):
+`metro serve` and a new `metro service install` now refuse to start without `--public-url`.
 
 **Still open.** Voice calls use WebRTC on UDP ports 40000 to 40100, which a sandbox does not get
 today (with or without Tailscale): each agent would need its own UDP range and a security group
@@ -352,10 +359,36 @@ again at gateway.threema.ch.
    modules once `node_modules` was left out (the daemon and the session restarted in a loop until
    both were removed), the agent's two timers had to be copied by hand, and the stop script ended
    early when no agent process was left.
+   **Done on 2026-12-18**: every agent runs on the Geneva server, Lisa and Emma included, and no
+   agent is on EC2. `move-out.sh` left the repository the same day (step 8); the steps above stay as
+   the record. What remains of sub-step 5 (terminate each stopped instance after its week, remove its
+   tailnet node) is in step 8.
 8. **Clean up**: the Fly apps, `fly.toml` files and Fly workflows, `fly-oidc.ts`, the test names
    (`mcp.metro.box` and `gateway.metro.box` become A `195.15.202.75` before `mcp-gva` and
    `gateway-gva` go, and `api-gva` goes); after the last
    agent, the AWS launcher, its charts, the AWS access, the Funnel code and the tailnet.
+   **The code part after the last agent is done on 2026-12-18**: Launch on AWS, resize and disk
+   growth, the CloudWatch charts and the daemon's sender, the machine's Insights tab, connected AWS
+   accounts with `fly-oidc.ts` and the STS access, the AWS part of Delete (Delete now only removes
+   the agent's row), `sigv4`, Tailscale Funnel and every Tailscale check, `move-out.sh`, and the
+   `METRO_SESSIONS_AGENTS` switch (api.metro.box saves every agent's sessions); see
+   `docs/rules/REMOVED.md`. `metro serve` and a new `metro service install` now need
+   `--public-url`. Left for Less, by hand:
+   1. Delete the env vars nothing reads any more from `/etc/metro/*.env` (and from Fly's secrets
+      while Fly is the way back): `METRO_AWS_ROLE_KEY_ID`, `METRO_AWS_ROLE_KEY_SECRET`,
+      `METRO_AWS_ROLE_ARN`, `METRO_AWS_ACCESS_KEY_ID`, `METRO_AWS_SECRET_ACCESS_KEY`,
+      `METRO_AWS_TEMPLATES`, `METRO_LAUNCH_TAILNET`, `METRO_TAILSCALE_CLIENT_ID`,
+      `METRO_TAILSCALE_CLIENT_SECRET`, `METRO_TAILSCALE_AUTH_KEY` and `METRO_SESSIONS_AGENTS`.
+   2. In AWS, delete the access key of the IAM user `metro-api-key`, then that user, the role
+      `metro-api` and Fly's OIDC provider (the CloudFormation stack `metro-identity` made the
+      three), and the `metro-access` and `metro-box` roles where they were made (the
+      `metro-access` template). Both templates left the repo on 2026-12-18; git history keeps them.
+   3. Terminate each stopped EC2 instance once its week is over (step 7.5).
+   4. Remove the old box nodes and the launcher's OAuth client from the tailnet.
+   5. One deploy after this one, the migration that drops the `agents` columns `instance_id`,
+      `launch_region`, `launched_at` and `aws_connection` and the tables `aws_connections` and
+      `aws_external_ids` (CLAUDE.md, Database: a column drop ships one deploy after the code stops
+      naming it).
 
 ## Risks
 
@@ -376,7 +409,8 @@ again at gateway.threema.ch.
 
 - **Server size: `a16_ram64`** (16 vCPU, 64 GB) with a 600 GB perf1 volume.
 - **New agents are sandboxes on the Infomaniak server.** Launch on AWS, its CloudWatch charts and
-  connected AWS accounts go once the last agent has left AWS.
+  connected AWS accounts go once the last agent has left AWS (done on 2026-12-18).
 - **AWS access off Fly: a temporary access key** on the server, allowed only to take on Metro's
   existing AWS role (`metro-api`), which keeps reaching connected accounts as today. Less makes it;
-  it is deleted with the last EC2 server.
+  it is deleted with the last EC2 server. The code stopped reading it on 2026-12-18; deleting the
+  key is in step 8.

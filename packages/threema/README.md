@@ -13,7 +13,7 @@ on `@metro-labs/core` plus `tweetnacl` for the NaCl box every Threema message is
   the public half of. It uses `node:crypto` only, so the daemon never loads the SDK.
 
 Inbound messages reach the daemon on the callback URL minted at attach time
-(`/api/threema/<callback id>/<token>`, public through the Funnel); the daemon forwards the
+(`/api/threema/<callback id>/<token>`, public through the daemon's `--public-url` address); the daemon forwards the
 encrypted box to the train, which checks the MAC with the API secret, decrypts it with the
 private key, and emits the message on `metro://threema/<account>/<THREEMA ID>`. Outbound goes
 through `send_e2e`; a `reply` is a Threema quote (`> quote #<message id>`). Thumbs-up and

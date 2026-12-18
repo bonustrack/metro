@@ -25,8 +25,8 @@ once. Connectors are now two tools of the metro MCP server.
 
 The hooks ship inside the CLI package, and the hook entries point at the installed CLI, so
 they move with `metro update`. Metro's own rules and skills ship there too, and mcp.metro.box
-serves them (`docs/SKILLS-OVER-MCP.md`). A box needs nothing but `metro service install`, and a box
-launched from metro.box needs nothing at all.
+serves them (`docs/SKILLS-OVER-MCP.md`). A box needs nothing but `metro service install --public-url <address>`,
+which an agent sandbox on the Geneva server runs at its first boot.
 
 ## Orchestrator-only main thread
 

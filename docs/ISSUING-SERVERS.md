@@ -1,5 +1,15 @@
 # Having Metro issue servers
 
+**Status (2026-12-18): history.** The launcher, its Tailscale keys, the AWS access (Metro's
+role and connected AWS accounts), the CloudWatch charts, resize, disk growth and the AWS part of
+Delete were removed on 2026-12-18, once every agent had moved to the Geneva server
+(`docs/INFOMANIAK.md`). Delete now only removes the agent's row (`docs/rules/HTTP-API.md`,
+Deleting an agent). Two parts below still describe live code: The root side follows updates
+(`metro-user/root-follow.ts`, `packages/cli/src/root-release.ts`; on the Geneva sandboxes
+`metro-firstboot` runs the first `service install --user metro`, not cloud-init) and the box half
+of The instance metadata service (the root helper's `imds-block`, `metro-imds.service`,
+`metro-user/imds.ts`). The rest is kept as the record of how EC2 boxes were made.
+
 metro.box can launch a box for you: it signs in to AWS (with its own role, or an
 access key until the role is set up), holds one Tailscale OAuth client, runs the
 EC2 calls itself, and adds the machine to your server list. Nothing of yours is

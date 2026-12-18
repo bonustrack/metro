@@ -470,10 +470,10 @@ Less asked for a Machines section in Settings with an Access tab: which roles an
 
 - **A machine is the server of an agent of kind `box`**, named by the agent's id. There is no machines table: one agent has one server today, and the api already keeps the server's facts on the agent's row. When agents move to Infomaniak VMs the machine gets its own table.
 - **A fifth grant kind, `machine`** (`item_grants.machine`, migration `0061`, references `agents.id` and goes with it). No policy, like a skill.
-- **Decision (Less, 2026-12-16): a grant lets a member see the machine, nothing more.** Its row in Machines, its state, its insights, its size and storage. Every change (restart, update, resize, grow the disk, terminal, files, delete, AWS link) stays for admins, on the api and on the box. Letting a member operate a machine would need the box to check a pass from api.metro.box, so a box release; not built.
-- **Existing machines start allowed for Everyone** (the migration), **new ones for admins only** (no grant is written at launch), as for the other kinds.
+- **Decision (Less, 2026-12-16): a grant lets a member see the machine, nothing more.** Its row in Machines and its state (and its insights, size and storage until they went on 2026-12-18). Every change (restart, update, terminal, files, delete; resize, disk growth and the AWS link until 2026-12-18) stays for admins, on the api and on the box. Letting a member operate a machine would need the box to check a pass from api.metro.box, so a box release; not built.
+- **Existing machines start allowed for Everyone** (the migration), **new ones for admins only** (no grant is written when an agent is added), as for the other kinds.
 - **An agent that moves to another organization loses its machine grants** (`leaveOrganization`): they name roles and members of the organization it left.
-- What a grant does not hide: the agent itself, its address in the agent list (chats need it), and whether a new server is still starting.
+- What a grant does not hide: the agent itself, and its address in the agent list (chats need it).
 
 ## Later
 

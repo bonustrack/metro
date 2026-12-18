@@ -8,7 +8,8 @@ end. This updates `docs/HOSTED-AGENTS.md` (2026-11-23, staged by another session
 **Hosting superseded on 2026-12-14 by `docs/INFOMANIAK.md`**: one Infomaniak server for Metro's
 services and every agent (each agent's whole server in a gVisor sandbox), and the database stays on
 PlanetScale, moved to Frankfurt. The one server and one database per organization below are no
-longer the plan.
+longer the plan. Since 2026-12-18 every agent runs on that server, and Metro has no Tailscale and
+no AWS servers (`docs/INFOMANIAK.md`, step 8).
 
 ## What Less asked (2026-12-11)
 

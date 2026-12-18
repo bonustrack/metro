@@ -182,6 +182,8 @@ stay in `apps/api`. Worker transcripts are not read: their results are in the pa
    size and chunk hashes in Metro against the folder. Saving is switched on per agent on
    api.metro.box (`METRO_SESSIONS_AGENTS`, unset means none, `*` every agent), so the release can
    reach every box while only Tony saves, and one change stops every box if Postgres grows too fast.
+   (The switch went on 2026-12-18: api.metro.box saves every agent's sessions, with no 409
+   `sessions_off`.)
    The box's watcher (`apps/daemon/src/sessions/`) lists the agent's project folder as the agent
    every 5 seconds (2 while it sends), compares what changed with the hashes Metro holds and with
    its own last read, and sends at most 4 MiB a request (a file Metro refused, for its size for example, is planned again from what Metro holds once it changes, never only from where it was when refused: Emma's 25 GB main session, refused before #577, had sent only its new pieces since; and on a fresh start, every piece Metro lacks below the size it holds is sent too, since those new pieces carried the whole size and a start trusted it); the runner's ledger is read the same way
@@ -215,7 +217,8 @@ stay in `apps/api`. Worker transcripts are not read: their results are in the pa
    **6, part A built** (2026-12-14, page only): every agent saves (`METRO_SESSIONS_AGENTS='*'`), so
    metro.box reads sessions only from Metro (Conversations, a transcript, Recent conversations, a
    tool call, Delete session, Say hello and the export); `saving: false` shows one sentence, never
-   the box (`docs/rules/APP.md`). Three page calls still reach a box: an import writes a session
+   the box (`docs/rules/APP.md`; that sentence went on 2026-12-18 with the switch, and the page no
+   longer reads `saving`). Three page calls still reach a box: an import writes a session
    file through it (`PUT /api/claude/sessions/<id>`), since Metro has no route to write one;
    `GET /api/claude/projects` names the folder for that write and the memory folder for notes from
    an older `.metro` file; and a chat's worker steps (`/api/chat/workers/<worker>` with the chat
