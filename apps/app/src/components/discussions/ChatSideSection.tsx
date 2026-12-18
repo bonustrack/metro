@@ -33,8 +33,10 @@ interface SideSectionProps {
   count?: number;
   action?: (over: boolean, left: () => void) => ReactNode;
   corner?: boolean;
-  children: ReactNode;
+  children: ReactNode | ((left: () => void) => ReactNode);
 }
+
+const bodyOf = (children: SideSectionProps['children'], left: () => void): ReactNode => (typeof children === 'function' ? children(left) : children);
 
 export function SideSection({ id, icon, label, count, action, corner = false, children }: SideSectionProps): ReactNode {
   const palette = useKitPalette();
@@ -57,7 +59,7 @@ export function SideSection({ id, icon, label, count, action, corner = false, ch
           </Pressable>
           {action?.(over, section.onHoverOut)}
         </View>
-        {collapsed ? null : children}
+        {collapsed ? null : bodyOf(children, section.onHoverOut)}
       </Column>
       <PointMenu at={menuAt} items={[{ label: 'Hide section', icon: 'eyeSlash', onSelect: () => { toggleSideSection(id); } }]} onClose={() => { setMenuAt(null); }} />
     </View>

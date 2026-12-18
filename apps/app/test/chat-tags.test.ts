@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { chatTagsChangeOf, chatTagsEventOf, chatTagsOf, cleanChatTag, NO_TAG_OPTIONS, tagsEventOf, type ChatTags } from '@metro-labs/core/chat-tags';
-import { pickedOf, sameTags, tagChange, tagNames, tagSearch, tagsClauses, toggledTag, TAG_SECTIONS } from '../src/lib/chat-tags.ts';
+import { pickedOf, sameTags, tagChange, tagEditing, tagNames, tagSearch, tagsClauses, toggledTag, TAG_SECTIONS } from '../src/lib/chat-tags.ts';
 import { eventWords } from '../src/lib/chat-words.ts';
 
 describe('chat project, status and labels', () => {
@@ -52,6 +52,15 @@ describe('chat project, status and labels', () => {
     expect(tagChange('project', ['Stage'])).toEqual({ project: 'Stage' });
     expect(tagChange('status', [])).toEqual({ status: null });
     expect(tagChange('label', ['bug'])).toEqual({ labels: ['bug'] });
+  });
+
+  test('a person who writes edits from the pencil and from the value, a reader from neither', () => {
+    for (const kind of TAG_SECTIONS) expect(tagEditing('read', kind, ['x'])).toBeNull();
+    expect(tagEditing('write', 'project', [])).toEqual({ pen: 'Edit project', value: 'Change the project' });
+    expect(tagEditing('write', 'status', ['🚧 In progress'])).toEqual({ pen: 'Edit status', value: 'Change the status, now 🚧 In progress' });
+    expect(tagEditing('write', 'priority', ['High'])).toEqual({ pen: 'Edit priority', value: 'Change the priority, now High' });
+    expect(tagEditing('write', 'label', ['bug', 'ui'])).toEqual({ pen: 'Edit label', value: 'Change the labels, now bug, ui' });
+    expect(tagEditing('write', 'label', [])?.value).toBe('Change the labels');
   });
 
   test('a label is toggled whatever its case, and the same set is not a change', () => {

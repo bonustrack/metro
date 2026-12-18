@@ -547,7 +547,12 @@ Project (again similar than stage.box)".
   “ui” • removed the label “old”" (`tagsClauses` in `lib/chat-tags.ts`).
 - **The page** (`discussions/ChatTags.tsx`, the look and the picker of Stage's channel sidebar):
   Project, Status, Priority and Labels are sections of the chat sidebar, after Members. The pencil at
-  the right end of the heading (shown on hover) opens the picker; the picker is a "Search or
+  the right end of the heading (shown on hover) opens the picker, and **a click on the value under
+  the heading opens the same picker** (Less, 2026-12-19: "I should be able to edit just by clicking
+  here, for priority and labels too"), on the empty line ("No status yet") too: the value lights up
+  under the mouse like the app's other pressable rows, its picker opens under it, and its label
+  says what it does ("Change the status, now 🚧 In progress"). A person who only reads gets
+  neither the pencil nor a value to click. The picker is a "Search or
   create" field and the
   organization's names in the organization's order (statuses: the defaults first, in their order;
   only labels show the chat's own first), with a `Create "name"` row for a name nobody has.
