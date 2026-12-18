@@ -1,4 +1,3 @@
-import { parseId } from '@metro-labs/core/ids';
 import { builtInDaemon } from '../auth/daemon.js';
 import { isRecord } from '../read.js';
 import { callRaw } from './client.js';
@@ -13,6 +12,9 @@ export interface LiveHandlers {
 }
 
 const IDLE_MS = 40_000;
+const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{10}$/;
+
+const idOf = (value: unknown): string | null => (typeof value === 'string' && ID_RE.test(value) ? value : null);
 
 function parsed(data: string): unknown {
   try {
@@ -26,7 +28,7 @@ export function liveNoticeOf(data: string): LiveNotice | null {
   const raw = parsed(data);
   if (!isRecord(raw)) return null;
   if (raw.t === 'chats' || raw.t === 'access' || raw.t === 'routines') return { t: raw.t };
-  const id = parseId(raw.t === 'chat' ? raw.chat : raw.agent);
+  const id = idOf(raw.t === 'chat' ? raw.chat : raw.agent);
   if (id === null) return null;
   if (raw.t === 'chat') return { t: 'chat', chat: id };
   return raw.t === 'approvals' ? { t: 'approvals', agent: id } : null;
