@@ -106,9 +106,8 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   message always), so one read stays bounded. A person starts at most 5,000 chats per organization
   (409 after). A new message is taken while the agent answers (see Reply now, post later); it is refused with 409 only when 21 messages from people already follow the newest reply
   (`WAITING_MAX`: one answered and `CHAT_QUEUE_MAX`, 20, waiting on the box; checked inside the
-  insert's transaction, so two posts racing for the last place cannot both land). Until 2026-12-02 a
-  new message was refused while the newest one had no reply. A title that cannot be opened reads
-  `This title could not be read.`, never an empty title.
+  insert's transaction, so two posts racing for the last place cannot both land). A title that
+  cannot be opened reads `This title could not be read.`, never an empty title.
 
 ## Who sees what
 
@@ -135,8 +134,8 @@ guest who writes, below).
   open to the whole organization. A read-only person sends no message, stops nothing, answers no
   approval and changes no project, status or label (`writable` in `chats/read.ts`, 403 `You can
   read this chat, not write in it.`), and **gets no ticket** (`ticket: ''`), so their page never
-  reaches the agent's server: no live reply and no files for them until step 2. A change of access
-  leaves one line in the chat (`{kind: 'access', readers, writers}`).
+  reaches the agent's server: no live reply and no files for them (see Not built, below). A change
+  of access leaves one line in the chat (`{kind: 'access', readers, writers}`).
 - **Only an admin of the organization shares a chat outside it** (`canShareOutside`; a `guests` or
   `public` field from anyone else is a 403, even from the chat's starter). The chat answers
   `share: true` to an admin only, and only then the Share dialog offers an email address and the
@@ -371,8 +370,10 @@ guest who writes, below).
   tell who asked.
 - **A chat's model requests name its people** (2026-12-09): the first turn line carries the chat id
   (`chat`), `metro chat` adds `x-metro-chat: <chat id>` to `ANTHROPIC_CUSTOM_HEADERS` for the whole
-  session, and the box's gateway relay (`gateway/relay.ts`) drops that header and any client-sent
-  `x-metro-chat-users`, then sends `x-metro-chat-users: <id>,<id>` to gateway.metro.box: the authors
+  session, and the box's gateway relay (`chatHeaders` in `gateway/relay.ts`) drops any client-sent
+  `x-metro-chat-users`, passes `x-metro-chat` on only when it is a valid chat id (the gateway
+  records the call under it, see Workers), and sends `x-metro-chat-users: <id>,<id>` to
+  gateway.metro.box: the authors
   of the messages the chat's session works on now (its running replies, the replies whose workers
   still run, and its last message; `askersOf` in `chat/turns.ts`, 20 at most). A request that names
   no chat, or a chat with no session on the box, carries none, as for the agent's own session.
@@ -418,7 +419,7 @@ guest who writes, below).
   its id),
   one line drawn like a field change (Less, 2026-12-18: the picture and name of the person whose
   message changed it, the time, then in gray "changed the model from <logo> <name> to <logo>
-  <name>"; it was a centered line with an arrow and no author until then; `modelSwitches` in
+  <name>"; `modelSwitches` in
   `lib/chat-order.ts`, `ModelSwitchLine.tsx`, drawn with `EventLine`; read aloud as "<person>
   changed the model from <name> to <name>"). The logo is the model maker's when the page knows it, else the provider's, as in the
   composer (`modelSite`): the provider is the one sent with the message (`provider` on the sent
@@ -455,20 +456,19 @@ guest who writes, below).
   file or query; a connector call keeps its logo, its name and its tool. Only a failed, stopped or
   running step has a mark. A click on a step shows its input and its result.
 - **A single call folds too** (Less, 2026-12-16: "Tool call should be consistent, here we have 2
-  styles"; until then it stayed the boxed row): it is a run of one, `Ran 1 command`.
+  styles"): it is a run of one, `Ran 1 command`.
 - **Never folded**: a worker (its row opens the worker's
   page), an approval card, a file, a connector call whose approval card shows under it
   (`waitingApprovals`), and text between two calls, which ends a run. A blank text part does not.
 - **A worker's row is a line too, with no box** (Less, 2026-12-17: "We should have consistent style
-  for tool calls", then "Lines everywhere"; `ToolRow` in `ChatParts.tsx`; until then it was a
-  bordered row): the worker icon where a run has its chevron, its name and, while it works, its
+  for tool calls", then "Lines everywhere"; `ToolRow` in `ChatParts.tsx`): the worker icon where a
+  run has its chevron, its name and, while it works, its
   steps and current step, grey like a run and lit on mouse over, then its time and mark at the
   right end. A click opens the worker's page. A row that does not open a page (a connector call
   waiting for its approval, a worker's own worker) has the run's chevron and unfolds its input and
   result under it. Only an approval that needs an answer is still a card.
 - **A worker's page folds its steps the same way, closed** (Less, 2026-12-16: "tool calls UX should
-  be the same in worker and normal main chat", "by default it should be collapsed"). Until then
-  that page drew its runs open.
+  be the same in worker and normal main chat", "by default it should be collapsed").
 
 ## Rename lines (2026-12-09)
 
@@ -546,7 +546,7 @@ Project (again similar than stage.box)".
   page says "set the project to “Metro” • set the status to “Done”", "added the labels “bug” and
   “ui” • removed the label “old”" (`tagsClauses` in `lib/chat-tags.ts`).
 - **The page** (`discussions/ChatTags.tsx`, the look and the picker of Stage's channel sidebar):
-  Project, Status and Labels are three sections of the chat sidebar, after Members. The pencil at
+  Project, Status, Priority and Labels are sections of the chat sidebar, after Members. The pencil at
   the right end of the heading (shown on hover) opens the picker; the picker is a "Search or
   create" field and the
   organization's names in the organization's order (statuses: the defaults first, in their order;
@@ -555,7 +555,7 @@ Project (again similar than stage.box)".
   when the picker closes. Enter picks the typed name or creates it. The change shows at once and
   goes back with one red line when metro.box refuses it.
 - **Every section of the chat sidebar folds** (Less, 2026-12-17; `discussions/ChatSideSection.tsx`,
-  `SideSection`): Members, Project, Status, Labels, Workers and Usage. The heading folds the
+  `SideSection`): Members, Project, Status, Priority, Labels, Workers and Usage. The heading folds the
   section and shows a chevron; what is folded stays in the browser (`metro.chats.collapsed`:
   `members`, `projects`, `statuses`, `priority`, `labels`, `workers`, `usage`). An edit pencil sits beside the
   heading, never inside it, so folding and editing are two buttons.
@@ -644,8 +644,7 @@ Project (again similar than stage.box)".
 Less chose this after Emma's chat lost a worker (`docs/HISTORY.md`): the agent answers the person at
 once ("I started 3 workers"), the reply ends there, the workers keep running, and when one finishes
 the agent's turn about it is posted in the chat as a new message of its own, like in the chat
-networks. Until 2026-12-02 the box queued messages sent while a reply ran and answered them together
-in one reply; that batching is gone for boxes with the live session.
+networks.
 
 - **One live session per chat** (`ChatTurns` and `ChatProcess` in `chat/turns.ts`, `chat/process.ts`).
   A message to a chat whose session is alive goes straight into it (`{turn, queued: true}` while
@@ -709,12 +708,13 @@ in one reply; that batching is gone for boxes with the live session.
 - **Stop** stops the reply in progress only (an interrupt with `perTaskStopAffordance`, so Claude
   Code spares the background workers), and answers each message the session had not started yet
   with a stopped reply of its own at once, so nothing looks busy; a stop on such a message while a
-  worker's post is being written touches nothing else (before 2026-12-03 evening the box killed the
-  whole session 15 s later). A stop on a finished message stops nothing. **Stop this worker** (Less, 2026-12-12: on the worker's
-  own page while it runs, a large full-width button docked at the bottom where the composer is,
-  `WorkerDock` in `discussions/WorkerView.tsx` with the composer's `DockFrame`; never in the chat
-  sidebar, whose Workers section lists only the workers that run and is not shown when none does) is `POST /api/chat/live/stop {ticket,
-  worker}`: the box checks the worker is one of the chat's live workers and writes `{t:
+  worker's post is being written touches nothing else. A stop on a finished message stops nothing.
+  **Stop this worker** (Less, 2026-12-12: on the worker's own page while it runs, a large
+  full-width button docked at the bottom where the composer is, `WorkerDock` in
+  `discussions/WorkerView.tsx` with the composer's `DockFrame`; the chat sidebar has no such
+  button, only the same entry in the right-click menu of a running worker's row, `useStopItems`)
+  is `POST /api/chat/live/stop {ticket, worker}`: the box checks the worker is one of the chat's
+  live workers and writes `{t:
   'stop-worker', id}`, and the runner calls `stopTask` for that worker's task only (`WorkBook.taskOf`
   maps its tool use id to the task); with no `worker` the box writes `{t: 'stop-workers'}` and the
   runner stops every running worker. A box older than beta.362 ignores `worker` and stops them all,
@@ -869,8 +869,8 @@ in one reply; that batching is gone for boxes with the live session.
 - `metro chat` prepares the runner store like `metro agent`, takes `headlessEnv` (the gateway, the
   agent key, tool search, the hour of cache) and runs `chat-main.ts` with Bun in its own process
   group. Its stdin and stdout are the protocol above; logs go to stderr.
-- The session: `claude_code` preset plus the Harness system prompt and `CHAT_RULES`, the agent's
-  settings, skills and memory, Metro's tools from an in-process SDK MCP server named `metro`, the
+- The session: `claude_code` preset plus the Harness system prompt, the agent's memory section and
+  `CHAT_RULES`, the agent's settings, Metro's tools from an in-process SDK MCP server named `metro`, the
   runner's proxy (`metroTools` in `tool-proxy.ts`), whose `tools/list` and `tools/call` go to a side
   session of the daemon (2026-12-18, `chat-metro.ts`: `MetroLink` with the agent key, client
   `metro-chat` and `x-metro-chat: 1`, opened before the SDK session, beside the memory section and
@@ -882,8 +882,12 @@ in one reply; that batching is gone for boxes with the live session.
   every answer through as they are. Claude Code lists an in-process server's tools before the first
   call, so the chat waits for no server (`CLAUDE_CODE_MCP_STARTUP_WAIT_MS=0`, as the runner; a value
   the box set wins). The session also has the Gateway page's model and only that one
-  (`applyFlagSettings`, as the runner) and the agent's permission mode, with `AskUserQuestion` and
-  the plan tools off. Every message reaches the agent
+  (`applyFlagSettings`, as the runner) and the agent's permission mode. **Tools that are off**
+  (`disallowedTools` in `chatOptions`, `chat-turn.ts`): the plan tools (`ExitPlanMode`,
+  `EnterPlanMode`), Claude Code's own `Skill` tool, and `Workflow`, `ScheduleWakeup` and
+  `ReportFindings` (`UNUSED_TOOLS_OFF`, as the runner). `AskUserQuestion` is on in a live chat
+  session (the question card, see The turn on the box) and off only in a session nobody watches
+  (`live` false: the single reply a daemon older than its CLI gets). Every message reaches the agent
   as `<chat-message from="<name>" email="<address>" verified="true">` (`chatMessageText` in
   `sdk-runner/src/channel-text.ts`): the box passes the ticket's sender in the turn line (`from`),
   the attributes are escaped like a channel's meta, and a `<chat-message` or `</chat-message` in the
@@ -904,45 +908,27 @@ in one reply; that batching is gone for boxes with the live session.
   written on the server (`~/.claude/skills`, `~/.claude/commands`, Claude Code's memory files; it
   names `skill_save` and `memory` instead): a chat works on its own thread and shows its
   tool calls. It may start workers (the Agent tool) for long, parallel or deep work, as `CHAT_RULES`
-  say. **In a chat the main thread's workers run in the background** (2026-12-03; in the foreground
-  from 2026-12-01, when the process ended with its reply and cut them off): a `PreToolUse` hook
+  say. **In a chat the main thread's workers run in the background** (2026-12-03): a `PreToolUse` hook
   (`inBackground` in `chat-turn.ts`) sets `run_in_background: true` on a call named exactly `Agent` or
   `Task` from the main thread and `false` from inside a worker (the hook input's `agent_id`), so a
   worker does its own sub-work before it reports. `CHAT_RULES` tell the agent to say at once what it
   started and end its turn, and that what it writes when a worker reports is posted as a new message.
   A daemon older than its CLI (one turn line with no `id`) gets the session of before: workers in the
   foreground, one reply without tags (`singleReply`), then the process ends.
-- **A message that starts with one of the agent's skills runs that skill** (2026-12-04, Less: type /
-  in the composer to pick a skill, like a mention on Stage; `chat-skills.ts`, `requestContent` in
-  `chat-request.ts`). Before the first message goes in, the session asks Claude Code for its slash
-  commands (`supportedCommands`, 15 s at most, else none; kept fresh by `commands_changed`), and a skill
-  is any command that is not Claude Code's own and whose name none of its own takes (`skillNamesOf`).
-  When the last message of a turn starts with `/<skill>`, the content is the people's `<chat-message>`
-  tags as before and then one more text block, `/<skill> <the rest>`, which Claude Code runs as that
-  slash command: it loads the skill and keeps the tags right after its command line, so the agent sees
-  who asked (`CHAT_RULES` say so). Checked on 2026-12-04 with the Claude Code of SDK 0.3.287 and a
-  scripted model: the skill's text with the arguments in place, a picture kept, a skill marked
-  `disable-model-invocation` runs too, and the reply is saved as usual. The rest of the line has its
-  `<chat-message` tags broken up like the message. Everything else stays plain text in the tag: an
-  unknown name, Claude Code's own commands (`/compact`, `/clear`) and bundled skills, a skill marked
-  `user-invocable: false` (Claude Code would answer such a slash itself, with nothing for the person),
-  and a `/skill` that is not the last of the messages sent together. A box from before this change
-  reads `/skill` as text in the tag: the agent may still run the skill with its Skill tool, but nothing
-  makes it, and never one marked `disable-model-invocation`.
-  **Organization skills since 2026-12-05** (step 3 of `docs/SKILLS-OVER-MCP.md`): they are no longer
-  on disk, so Claude Code does not list them; a last message starting with `/<name>` that Claude Code
-  does not know and that is shaped like a skill name is loaded by the chat itself with the `skill`
-  tool (the rest of the line as `arguments`, counted as asked by a person in a chat, `turnContent`,
-  `chat-skill-load.ts`), and its text follows the tags as one more block starting `Metro loaded the
-  skill <name> of your organization with the skill tool`. With no such skill the message stays text.
-  **No native skill since 2026-12-05** (step 3b): Claude Code's own skills are off in chats
-  (`disallowedTools` with `Skill`, `managedSettings` with `strictPluginOnlyCustomization: ['skills']`,
-  bundled skills off), so every last message starting with `/<name>` shaped like a skill name goes
-  through `skill`, Metro's `stage` and `memory` included, and the block reads `Metro loaded the skill
-  <name> with the skill tool`. `skillNamesOf`, `sessionSkills` and the slash command path are gone.
-  The composer's `/` list is `stage`, `memory` and the agent's skills from api.metro.box, never the
-  box's own listing.
-  The composer's `/` list takes those skills from api.metro.box (see Type / for a skill).
+- **A message that starts with `/<skill name>` runs that skill** (2026-12-04, Less: type / in the
+  composer to pick a skill, like a mention on Stage; through Metro's `skill` tool since 2026-12-05,
+  steps 3 and 3b of `docs/SKILLS-OVER-MCP.md`; `chat-skills.ts`, `turnContent` in `chat-request.ts`,
+  `chat-skill-load.ts`). Claude Code's own skills are off in chats (`disallowedTools` with `Skill`,
+  `managedSettings` with `strictPluginOnlyCustomization: ['skills']`, bundled skills off), and
+  organization skills are not on disk, so Claude Code lists none of them. When the last message of a
+  turn starts with `/<name>` shaped like a skill name (`skillCallOf`), the chat itself loads it with
+  the `skill` tool, Metro's `stage` and `memory` included (the rest of the line as `arguments`,
+  counted as asked by a person in a chat), and its text follows the people's `<chat-message>` tags
+  as one more block starting `Metro loaded the skill <name> with the skill tool`; `CHAT_RULES` say
+  such a message comes with the skill's instructions. With no such skill (Claude Code's own
+  `/compact` and `/clear` included), or when the load fails, the message stays text in its tag,
+  and so does a `/skill` that is not the last of the messages sent together. The composer's `/`
+  list comes from api.metro.box (see Type / for a skill).
 - **Each reply answers its own person** (2026-12-03, Emma; `ChatSession` in `chat-session.ts`, `Reply`
   in `chat-reply.ts`). The runner pushes one person's message at a time into the SDK input, only when
   Claude Code runs no turn, and follows which reply each turn belongs to: the turn whose
@@ -982,20 +968,21 @@ in one reply; that batching is gone for boxes with the live session.
   process puts `x-metro-effort: <level>` and `x-metro-model: <connection>/<model>` in
   `ANTHROPIC_CUSTOM_HEADERS` after the agent key (`ChatHeaders` in `chat-headers.ts`). That variable
   belongs to the whole Claude Code process, workers included, and **it changes before every later
-  message whose choice differs** (`applyFlagSettings({env: {ANTHROPIC_CUSTOM_HEADERS}})`), also
-  while a worker runs or waits on an approval (Less, 2026-12-16): a message is handed to the
-  session only while the main thread is idle, so a change is never inside a reply, and
-  gateway.metro.box uses a chat's model and effort for the main thread only, so a worker that
-  carries the new headers keeps the route's worker models and effort. Until that day it changed
-  only while nothing ran (no worker, no post, no waiting approval), so a message sent while work
-  ran was answered by the earlier model, with nothing saying so. Checked on 2026-12-16 with the
-  Claude Code of SDK 0.3.287 and a scripted model (`bun scripts/sdk-runner/chat-switch.ts
-  request|approval`, outside the gate, no cost): with a worker's request in flight, and with a
-  worker waiting on an approval, the change is accepted, the next message goes out with the new
-  headers, the worker's later requests carry them too, and the worker ends as completed. gateway.metro.box runs the main thread at the effort and on the picked model, ahead of the
-  route's own chain; workers keep the route's worker models and effort (see docs/rules/MODELS.md).
-  No choice means the route. The agent's own session, its channels and routines never carry them:
-  they are other processes.
+  message whose choice differs** (`applyFlagSettings({env: {ANTHROPIC_CUSTOM_HEADERS}})`, `switched`
+  in `chat-session.ts`), also while a worker runs or waits on an approval (Less, 2026-12-16): a
+  message is handed to the session only while the main thread is idle, so a change is never inside
+  a reply. A change that cannot be applied is logged and the last choice stays. A quiet kept
+  session is never asked to change: a message with another choice starts a new process (see Reply
+  now, post later). **gateway.metro.box reads both headers, for the main thread only**
+  (`chosenEffort` in `packages/inference/src/effort.ts`, `takeChatPick` in `chat-pick.ts`, `planOf`
+  in `plan.ts`; rules in `docs/rules/MODELS.md`): the main thread runs at the picked effort and on
+  the picked model alone, and since 2026-12-14 no other model answers in its place when the pick
+  cannot; a worker that carries the new headers keeps the route's worker models and effort. No
+  choice means the route: its own chain, and the route's main-thread effort (`low` by default).
+  The agent's own session, its channels and routines never carry the headers: they are other
+  processes. The change with work running is checked by `bun scripts/sdk-runner/chat-switch.ts
+  request|approval` (outside the gate, no cost; what it showed on 2026-12-16 is in
+  `docs/HISTORY.md`).
 - Parts (`@metro-labs/core/chat`): `text`, `tool` (name, input and result as text, 4,000 characters
   each; ids and names made safe with `chatName`), `approval` (waiting, allowed, denied), `file` (one
   the agent shared, see Files). Thinking and
@@ -1010,10 +997,10 @@ in one reply; that batching is gone for boxes with the live session.
   report so the new one is the result. Its `result` is the report the worker
   handed back (its `SubagentHandback` call's `message`), not the note Claude Code gives the model
   ("This agent's report was delivered to you as a message…", with its id and usage); the model still
-  gets that note. The worker's own conversation stays in its file on the box and is read on demand,
-  see Workers below. When the permission mode asks, the approval waits in the
-  chat itself (30 minutes, then denied); it is not
-  listed on the agent's Home, so a private chat stays private (a background worker's too).
+  gets that note. The worker's own conversation is read on demand from Metro, which holds the
+  session files the box saved (see Workers below). When the permission mode asks, the approval
+  waits in the chat itself (30 minutes, then denied) and is never listed on the agent's Home, so a
+  private chat stays private; a background worker's waits in a post (above).
   **Only a person it works for answers it** (2026-12-09, step 5 of `docs/ROLES-AND-ACCESS.md`):
   before the approval part, `metro chat` writes `{t: 'ask', id, of}` with the messages it works for
   (the main thread's: the reply it asks in; a worker's: the message that started it, through
@@ -1032,19 +1019,18 @@ in one reply; that batching is gone for boxes with the live session.
   them to everyone, since the page cannot know who started that worker. In the Claude Code of SDK
   0.3.287, `can_use_tool`'s `agent_id`, a hook's `agent_id` and a `local_agent` task's id are all
   the subagent's `agentId` (read in the bundled binary, 2026-12-09).
-- Its main thread still thinks at the gateway's main-thread effort (`low` by default): the gateway
-  cannot tell a chat from the agent's front yet.
 
 ## The page (`apps/app/src/components/discussions/`)
 
-- A **Chats** section in the rail (first, above Agents) and a tab on the phone. The list pane shows
+- **The chats list is the shell's sidebar** (there is no rail and no tab bar since 2026-12-06, see
+  `docs/rules/APP.md`; a narrow screen shows the list or the chat, one at a time). It shows
   Pinned then Recent (14 px capitals; the pinned chats are dragged into the person's own order like
   Stage's pins, `PinDrag.tsx` with the kit's `SortableList`, saved at once in the list and then on
   api.metro.box, read again if saving fails; with the mouse a row moves after 6 px, on a touch screen
   after a 250 ms hold, and a hold without moving opens the chat's menu; on the web the browser's own
   dragging of a link is switched off, `stopLinkDrag` in `lib/link-drag.ts`, since every chat row is a
   link and the browser's link drag took the gesture), each chat one line like Stage's and claude.ai's: the title, the
-  working or unread dot, and how long ago it changed, in one short unit that counts live (`shortAgo`, `Ago`: 37s, 2m, 10h, 4d, 2mo, 1y; Less, 2026-12-14; until then the hour today, the weekday this week, else the date), 42 px rows, no picture; the organization's own address `#/<org>` is a new chat (the list on a phone),
+  working or unread dot, and how long ago it changed, in one short unit that counts live (`shortAgo`, `Ago`: 37s, 2m, 10h, 4d, 2mo, 1y; Less, 2026-12-14), 42 px rows, no picture; the organization's own address `#/<org>` is a new chat (the list on a phone),
   so switching organizations lands there (`#/<org>/chat`, the address before 2026-11-27, still
   opens it). **On a wide screen a new chat is always at `#/<org>`** (Less, 2026-12-18: "the route
   should always be like `/#/stage` not `/#/stage/chat/new`"): New chat links there, and
@@ -1065,7 +1051,7 @@ in one reply; that batching is gone for boxes with the live session.
 - The chats home (`#/<org>`, wide screen) is the new chat, with no greeting (Less, 2026-12-17: "Remove this, its ugly"):
   a row of the agents, each with its picture (24 px) and its name (Less, the same day:
   "make the agent selection a bit nicer, with their name"; the chosen one bold, the
-  others grey and lit on mouse over, a long name cut; the last one used is remembered; a + for a
+  others grey and lit on mouse over, a long name cut; a + for a
   new agent, admins only, named in the shell's tooltip, `topTip`). **The agents are the tabs of the
   composer, drawn like folder tabs** (Less, 2026-12-18: "these should be tabs for the composer, it
   should look clean and touch the composer, like real tab folder design, same border radius than
@@ -1088,9 +1074,8 @@ in one reply; that batching is gone for boxes with the live session.
   itself. **The tab picked last is remembered** in the browser, per organization
   (`metro.chat.agent:<org id>`, written at each pick, not only when a chat starts). Then one composer
   centred on the screen (740 px like a chat's, two rows to start, "Ask <agent>"; the whole block
-  is in the middle of the page's height since 2026-12-18, Less: "better centered vertically",
-  it sat 60 px above it). Since 2026-12-04
-  (Less: "everything the same on a page") it is the chat's composer: the same box with the send
+  is in the middle of the page's height, Less, 2026-12-18: "better centered vertically"). It is
+  the chat's composer (Less, 2026-12-04: "everything the same on a page"): the same box with the send
   button inside on the right, the same `/` skills list (of the agent picked there, following the
   pick), the same focus on open, and the same row under it: the + button (no Add
   people there since 2026-12-17, Less: "Remove Add people also from the composer on homepage"; people
@@ -1099,15 +1084,15 @@ in one reply; that batching is gone for boxes with the live session.
   the middle of the screen, never skeleton rows. **A chat that loads already has its right sidebar** when the
   person keeps it open on a wide screen (Less, 2026-12-13; `Opening` in `ChatPage.tsx`,
   `ChatSidebarSkeleton`): the same frame at the same width with the Members heading and placeholder
-  rows, then the Project, Status and Labels headings with one placeholder line each, so nothing
-  moves when the chat arrives. **What the chats list already knows is shown at once**
-  (the same day; `ChatOpening.tsx`): the title, the Hide details button and the chat's menu, and the
-  agent's picture once the agents are read (a round placeholder until then, never a guessed picture).
+  rows, and the Project, Status, Priority and Labels headings with one placeholder line each only
+  when the person shows empty sections (see Project, status and labels), so nothing moves when the
+  chat arrives. **What the chats list already knows is shown at once** (the same day;
+  `ChatOpening.tsx`): the title, the Hide details button and the chat's menu.
   **The composer is there too, and it takes typing while the chat loads**: sending waits (`locked`),
   the draft is kept as usual, and the field keeps its focus when the loaded chat takes over
-  (`useFocusHandover` in `lib/composer-focus.ts`). For the same reason a composer that waits for the
-  agent's status (`locked`) no longer disables its field; only a chat that cannot be written in
-  (`blocked`) did; since the same day that one takes typing too, and its reason ("The agent's server is offline.") is a line above the composer, never its placeholder. Only sending waits.
+  (`useFocusHandover` in `lib/composer-focus.ts`). The field is never disabled, neither while the
+  composer waits for the agent's status (`locked`) nor in a chat that cannot be written in
+  (`blocked`): only sending waits (see The composer never waits for the agent's server, below).
 - **The web draws the newest 30 rows of a chat and adds 30 earlier ones while the person scrolls up**
   (Less, 2026-12-14: "we should not load all the messages … add some scrolling pagination";
   `ChatFeed.web.tsx`, `lib/chat-feed-window.ts`). The first shown row is held by its key, so a new
@@ -1140,9 +1125,10 @@ in one reply; that batching is gone for boxes with the live session.
   yet, gets the long poll, which is cut after 40 s and retried; an expired view ticket is renewed. A message the page adds to its copy
   of the chat (or a chat it adds to the list) first cancels the read in flight, so an older answer
   never wipes it.
-- The page gates the composer on the box: no server, offline, stopped, updating, or older than
-  `CHAT_SINCE` (`0.1.0-beta.341`). The field is locked, with its usual placeholder, until the box's
-  status is known (`chatGate` in `lib/chat-queries.ts`). On a box older than `0.1.0-beta.349`, Send stays off while a reply runs, and until the box says the finished reply is saved on
+- The page gates sending on the box (`chatGate` in `lib/chat-queries.ts`): no server, offline,
+  stopped, updating, or older than `CHAT_SINCE` (`0.1.0-beta.341`) closes it with its reason, and
+  it waits until the box's status is known. The field takes typing all the while (see The
+  composer never waits for the agent's server, below). On a box older than `0.1.0-beta.349`, Send stays off while a reply runs, and until the box says the finished reply is saved on
   metro.box (`replyHolds` in `lib/chat-turn.ts`), so a follow-up never lands before the reply it
   follows; a newer box takes it while the agent answers (see Reply now, post later). While the page does not know yet whether a reply runs, the reply shows a placeholder line,
   never Thinking or Stop. A 409 from metro.box on a new message (21 messages already wait) shows
@@ -1168,21 +1154,20 @@ in one reply; that batching is gone for boxes with the live session.
   When a read brings the new message in before its post answered, the watch hands it to the box as
   soon as the send ticket arrives.
 - A chat page is left-aligned with Stage's 18 px gutter from the middle pane's edge, header included
-  (2026-12-01; from 2026-11-27 it was a centred column of 760 px), 12 px between messages, Stage's
+  (2026-12-01), 12 px between messages, Stage's
   messenger numbers measured on stage.box. Replies render with the app's `MarkdownBlock`, like transcripts, except
   that **an image is never loaded**: it shows as a link with its alt text or address (`linkImages`),
   since a reply can carry text a connector brought in, and an image address would send data out. The
   composer is docked at the bottom of a chat page, flat and across the whole middle pane (the shell's
-  `dock` mode: the page fills the screen, and a phone hides the tab bar there), styled like Stage's:
+  `dock` mode: the page fills the screen), styled like Stage's:
   large text, one + at the bottom left for anything to attach, pictures and videos included (Less, 2026-12-16: "only 1, the +"; Stage's `ComposerBtn`:
-  38 px round, a 24 px icon that turns white under the pointer, Stage's tooltip Attach; the picture button next to it is gone), and at the bottom right a round send button that is always there
+  38 px round, a 24 px icon that turns white under the pointer, Stage's tooltip Attach), and at the bottom right a round send button that is always there
   (Less, the same day: its empty slot "doesnt look great"; disabled while there is nothing to send or the message cannot go, spinning while a send is under way), or the stop button while a reply runs (on a box with the queue, only while nothing is typed).
   **The composer never waits for the agent's server** (Less, the same day): the +, the Model and effort button and the send button show at once and work while the server is offline, stopped, updating or not yet read; only sending is off, and the reason ("The agent's server is offline.") is a line inside the card, above the field (`Notes`).
-  **A person's message is Markdown too** (Less, the same day; `MessageText` in `ChatMessages.tsx`: the reply's `MarkdownBlock` with `linkImages`, so an image is never loaded, a single line break stays a line break, the text is white like a reply's (`palette.link`), and code in the person's own bubble sits on the page background, `codeBackground`). The field's placeholder is "Ask <agent>" in a chat as on the chats home (it was "Message <agent>"). The home's composer is the same (one layout, `Composer.tsx`). Every
+  **A person's message is Markdown too** (Less, the same day; `MessageText` in `ChatMessages.tsx`: the reply's `MarkdownBlock` with `linkImages`, so an image is never loaded, a single line break stays a line break, the text is white like a reply's (`palette.link`), and code in the person's own bubble sits on the page background, `codeBackground`). The field's placeholder is "Ask <agent>" in a chat as on the chats home, whose composer is the same (one layout, `Composer.tsx`). Every
   message, the person's and the agent's, is a row like Stage's: picture (24 px, Stage's messenger
   `sm`), name, time, then the text. A person's picture is the one they uploaded, else the one their
-  sign-in gave (`peopleOf`: `coalesce(avatar, picture)`, as the members list; before 2026-12-01 a chat
-  sent only the sign-in picture, so an uploaded one never showed). A picture that fails to load shows
+  sign-in gave (`peopleOf`: `coalesce(avatar, picture)`, as the members list). A picture that fails to load shows
   the person's or agent's generated pattern (`AgentAvatar`), never a gray circle.
 - **Type / for a skill** (2026-12-04; `ComposerSkills.tsx`, `lib/skill-menu.ts`, the client's
   `api/chat-skills.ts`). In a chat's composer, `/` at the start of the message or after a space or a new
@@ -1198,8 +1183,11 @@ in one reply; that batching is gone for boxes with the live session.
   row while it loads, one line only when api.metro.box does not answer, never an empty list.
   Claude Code's own commands are not offered. The chats home's composer has it too, with the skills
   of the agent picked there.
-- A failed reply says so in plain words; the raw error shows only with technical details on.
-- Each message shows only its time (24-hour, `3xs`, Stage's `bubbleTimestamp`; on the person's own message it is the first line inside the bubble, like Stage's, and reads Sending until the message is saved, so the bubble never changes size; Less, 2026-12-12), and a thin line names the day where the day changes and before the first message (Today, Yesterday, else the weekday and date, the year only when it is not this year), like Discord (2026-12-02; before, an older message read "Dec 1, 23:43"). Under an agent reply: Copy (its text,
+- A failed reply says so in plain words ("The agent could not finish this reply."), and the error
+  shows under it for everyone (`errorWords` in `lib/chat-words.ts`: the message of an API error,
+  without the `metro gateway: ` prefix). There is no technical details switch since 2026-12-03:
+  `useTechnicalDetails` always answers true.
+- Each message shows only its time (24-hour, `3xs`, Stage's `bubbleTimestamp`; on the person's own message it is the first line inside the bubble, like Stage's, and reads Sending until the message is saved, so the bubble never changes size; Less, 2026-12-12), and a thin line names the day where the day changes and before the first message (Today, Yesterday, else the weekday and date, the year only when it is not this year), like Discord (2026-12-02). Under an agent reply: Copy (its text,
   never its tool calls) and how long the reply ran (`ms`, measured on the box from start to end and
   saved with the reply; older replies show none), 6 px under the reply, and a reply leaves 8 px more
   room before the next message (`FOOTER_TOP`, `FOOTER_BELOW`; Less, 2026-12-16). **A right click on a
@@ -1211,15 +1199,17 @@ in one reply; that batching is gone for boxes with the live session.
   On the phone app a long press opens the same menu, on a message and on every row that has a
   right-click menu (`holdProps` in `RouteLink.tsx`: the chat list, a worker row). The chat page has a compact sticky top bar across
   the middle pane (the title, then the sidebar button and the menu; no agent picture since
-  2026-12-18, Less: "remove the avatar in topnav", and the shared chat page's bar has none either), and the
-  thread starts with the agent's picture (64 px) and the title.
+  2026-12-18, Less: "remove the avatar in topnav", and the shared chat page's bar has none either).
+  The thread itself starts with its first day line: there is no head row.
 - **The sidebar** (`ChatSidebar.tsx`, Less, 2026-12-01, like Stage's member list): on a wide screen,
   on the right of a chat, open by default and closed with the top bar's button (remembered in this
   browser, `metro.chat.side`); on a phone the button shows it in place of the thread, until the page
-  changes (opening a worker from it shows the worker). Sections, each
-  with an icon, a small capital label and a count: Members (the agent, the person who started the
-  chat with a crown, the people it is shared with, and a line when the whole organization can open
-  it) and Workers. The model and the effort are chosen under the composer (see Model and effort).
+  changes (opening a worker from it shows the worker). Its sections, each with an icon and a
+  small capital label, are Members (the agent, the person who started the chat with a crown, the
+  people it is shared with, and a line when the whole organization can open it), Project, Status,
+  Priority and Labels (see Project, status and labels, which also says which sections show),
+  Workers and Usage (see Workers). The model and the effort are chosen under the composer (see
+  Model and effort).
 - **Resizable panes** (`lib/pane-width.ts`, `components/shell/PaneResizeHandle.tsx`, copied from
   Stage's `paneWidth.ts` and `PaneResizeHandle.tsx`): the shell's list pane (320 px by default, 280 to
   600) and the chat sidebar (260 px, 200 to 400, Stage's member list numbers) are dragged by an 8 px
@@ -1237,7 +1227,7 @@ in one reply; that batching is gone for boxes with the live session.
   the message being answered (`chatWorkers`); only with none of them does the row show how long ago it
   started. A worker started by a worker counts from the time of the session line that started it
   (`since` on the step, `startedAt` in core's `chat-worker.ts`, read on api.metro.box; Less,
-  2026-12-16: its page showed the dot with no time). **A worker that ended stays in the sidebar's Workers, however long ago** (Less, 2026-12-18: "we should not hide workers if they are older than 1h"; it left after an hour from 2026-12-14;
+  2026-12-16: its page showed the dot with no time). **A worker that ended stays in the sidebar's Workers, however long ago** (Less, 2026-12-18: "we should not hide workers if they are older than 1h";
   `shownWorkers`): after the running ones, newest first, with a gray title, how long ago it ended, and instead of the dot
   a green check when it is done, a red cross when it was stopped or a red warning mark when it failed; no Stop. **The sidebar lists 5 workers at most** (Less, 2026-12-16; `WORKERS_SHOWN`): the running ones first, then the latest ended, and the count next to Workers stays the full number. **Every duration in a chat is short**
   (`tookWords`: 9s, 2m 3s, 1h 2m, 1d 3h): a tool call, a running reply, a worker, the time a reply took.
@@ -1249,7 +1239,7 @@ in one reply; that batching is gone for boxes with the live session.
   (`workerParts`, from the box version after beta.365); without it the page shows the task and the
   report only.
   **Tokens** (Less, 2026-12-14: "show the total amount of token used in right sidebar … in worker chat
-  page … only that worker (and sub) usage"): the sidebar's Usage section shows one number, the chat's
+  page … only that worker (and sub) usage"): the sidebar's Usage section has a Tokens row, the chat's
   total, or on a worker's page that worker's. The runner counts them and nothing reads a transcript:
   a worker's count is the SDK's `usage.total_tokens` of its task (`task_progress`, `task_notification`)
   plus that of every task started under it, followed through the `Agent` and `Task` calls its own
@@ -1282,13 +1272,13 @@ in one reply; that batching is gone for boxes with the live session.
   `lib/chat-words.ts`), so the sub-worker's page loads its own steps and shows its report, never the
   frame. A worker's steps are kept while they load only for the same worker (the steps of the worker
   above showed on a sub-worker's page), and a report equal to the last step's text shows once.
-  **Spent, in dollars** (Less, 2026-12-14: "show usage spending in $ (for the model not using
-  subscribtion)"): the Usage section has a second row, Spent, the real price of the chat's model
+  **Cost, in dollars** (Less, 2026-12-14: "show usage spending in $ (for the model not using
+  subscribtion)"): the Usage section has a Cost row, the real price of the chat's model
   calls, or on a worker's page that worker's with every worker under it. The price is the gateway's
   own (`model_calls.cost_micros`, null for a subscription, so such a chat shows no amount), and
-  each call is recorded with its chat and worker: the chat's Claude Code already sends `x-metro-chat`
-  with every model request, the box relay now passes a valid id on to gateway.metro.box (it dropped
-  it before; `chatHeaders` in `gateway/relay.ts`), and the gateway reads it only from a box
+  each call is recorded with its chat and worker: the chat's Claude Code sends `x-metro-chat`
+  with every model request, the box relay passes a valid id on to gateway.metro.box
+  (`chatHeaders` in `gateway/relay.ts`), and the gateway reads it only from a box
   (`callTags` in `apps/gateway/src/call-tags.ts`, never from an access key, and never sends it
   upstream) with Claude Code's own `x-claude-code-agent-id` and `x-claude-code-parent-agent-id`
   (`model_calls.chat`, `worker`, `parent`, migration `0059`, with the partial index `(owner, chat)`).
@@ -1301,7 +1291,7 @@ in one reply; that batching is gone for boxes with the live session.
   show usage for each model. Combine usage and model on a new section", "It should also include sub
   workers (even on multiple levels)"): the sidebar's Usage section is three rows (Less,
   2026-12-16: "show 3 lines, Model(s) Tokens and Fee", "on the model line you show only the logo,
-  but show the model on tooltip"; before that it was one row of two lines per model): Models (Model
+  but show the model on tooltip"): Models (Model
   for one), the logo of each model and provider at its usual size, the one with the most tokens
   first, each with a tooltip of the name, the provider and the tokens that model read and wrote,
   with the price after a dot when its calls were priced (`GPT · Codex · 1.2M · $0.84`,
@@ -1318,14 +1308,13 @@ in one reply; that batching is gone for boxes with the live session.
   most; `tokens` is input, output, cache reads and cache writes together, `micros` the summed
   `cost_micros`, 0 for a subscription; a failed read only logs and answers none; part of the read's
   `rev`). The name is the one the composer showed when a message was sent with that model
-  (`modelNames`), else the model id. It needs calls recorded with their chat, so an older chat
-  shows the old two rows.
-  **Counting starts with that release**: an older box names no chat, so its chats show no amount. A part
+  (`modelNames`), else the model id. It needs calls recorded with their chat: an older box names
+  no chat, so its chats show no model and no amount. A part
   whose result is only Claude Code's background launch note (`Async agent launched successfully.`,
   saved by a box before 2026-12-03) has no result on the page (`workerPart` in `lib/chat-words.ts`), so
   it reads Working while its reply runs and Stopped after, never Done. Each opens its own page, `#/<org>/chat/<id>/worker/<tool id>`,
   read only (Less chose that over messaging a worker, which the Agent SDK cannot do directly): the
-  task the agent gave, then the worker's own steps, refreshed every 3 s while it works. **Both are
+  task the agent gave, then the worker's own steps. **Both are
   `AgentReply`, the chat's own reply** (Less, 2026-12-12: "exact same style … reuse same component"):
   the agent's name, the time and "gave this task", the task as reply text; then the worker's title
   with Working, Done, Failed or Stopped as its label (`label`) and its face, the workers icon
@@ -1397,8 +1386,7 @@ in one reply; that batching is gone for boxes with the live session.
   ticket (`GET /api/chat/files/<chat>/<file>`, renewed once on a 403), from a blob url on the web
   and, on a phone, from a file the app downloads straight into its cache (2026-12-13:
   `File.downloadFileAsync` into `chat-files/<file id>/<name>`, written as `.part` first, kept and used
-  again while its size matches, two at a time like the web; until then every picture, sound and video
-  went through a base64 string on the JavaScript thread; `fetchHeld` in `lib/chat-file-view.ts`), a placeholder of that size until it has loaded; a tap opens it full
+  again while its size matches, two at a time like the web; `fetchHeld` in `lib/chat-file-view.ts`), a placeholder of that size until it has loaded; a tap opens it full
   size. Any other file is Stage's file card (Less, 2026-12-12: the kit `Card`, 320 px wide, a 44 px raised tile with the file icon, the name in `xs` semibold and "ZIP · 134 KB" under it, `fileLine` in `lib/chat-files.ts`, no download arrow; the whole card is the button) that downloads on the web and **saves directly on an Android phone** (Less, 2026-12-13: "it
   proposes sharing the file, this is wrong"; `lib/chat-file-view.ts`): the first time an alert explains
   it and Android's folder picker opens once (Android 11 and later refuses the Download folder itself,
@@ -1410,8 +1398,7 @@ in one reply; that batching is gone for boxes with the live session.
   `video/…`, `audio/…`, or by extension, since the box only types `.mp3` and `.mp4`: `mediaKind` in
   `lib/chat-files.ts`; a file still uploading stays a file card). **A video is read with its message, like an image**
   (Less, 2026-12-15, who chose it over a picture made on the agent's server, knowing each video is
-  read again when a chat opens on the web; until then nothing was read before Play, so the feed
-  showed an empty 16:9 box, one click loaded the file and a second played it): the file is read once
+  read again when a chat opens on the web): the file is read once
   with the chat ticket (to the cache folder on a phone, a blob address on the web), two files at a
   time like images. While it is read it is the file card of a file being sent (the 44 px tile with a
   spinner, the name, "MP4 · 19 MB"; a read that failed shows the alert mark and the reason in red,
@@ -1453,8 +1440,7 @@ in one reply; that batching is gone for boxes with the live session.
   by Mobbin (Claude, Cursor, Perplexity); `ComposerControls.tsx`, `ModelPicker.tsx`, `ModelMenu.tsx`,
   `ChoiceList.tsx`, `MenuParts.tsx`, `ModelName.tsx`, the shared `Dropdown.tsx`, and in `lib/`
   `chat-choice.ts`, `chat-effort.ts`, `chat-model.ts`, `chat-model-menu.ts`, `chat-zdr.ts`,
-  `menu-keys.ts`). It replaced the two controls of 2026-11-27 (effort) and 2026-12-04 (the model
-  selector, shaped like T3 Chat's picker).
+  `menu-keys.ts`). What it replaced is in `docs/HISTORY.md`.
   - **What it is for.** Any member of the chat picks, for this chat only, the model the next message
     runs on and the effort (`ChatControls`: a chat's stored choice, `useChatModelChoice` and
     `useChatEffort`, or the home's own). The model is Default (no pick: the route's main model) or
@@ -1584,9 +1570,11 @@ in one reply; that batching is gone for boxes with the live session.
     chip a switch, and their state reaches a screen reader through `aria-checked` (react-native-web
     ignores `accessibilityState`); the button and the Effort row say `aria-expanded`.
   - **Gone and signed out**: a pick whose account left the route is cleared at once (the gateway
-    would refuse it); a pick whose account is signed out shows the route's model on the button (what
-    the gateway serves then), and the menu checks the Default row like the button, so picking it
-    clears the resting pick.
+    would refuse it); a pick whose account is signed out shows the route's model on the button
+    (`shownModel`), and the menu checks the Default row like the button, so picking it clears the
+    resting pick. The page still sends that resting pick with a turn (`chatChoiceOf`), and since
+    2026-12-14 gateway.metro.box no longer serves the route's model for it: the reply fails with
+    an error that names the account and the message box (`pickedRoute` in `chat-pick.ts`).
   - **ZDR** (zero data retention): it belongs to an account (`zdr`, today only an OpenRouter
     setting an admin switches on the organization's Gateway page; gateway.metro.box then sends
     `provider.zdr = true`, so only ZDR endpoints answer), so the page marks accounts, never single
@@ -1597,23 +1585,18 @@ in one reply; that batching is gone for boxes with the live session.
     soft `palette.success` in the dark scheme, the kit's solid success badge in the light one, where
     the soft green text is too faint to read) shows on the button, the account headers, the
     read-only line and the read-only name, and a ZDR account lists only its models with a ZDR
-    endpoint (`pickRows`). A pick runs only the main thread: when it cannot answer the route's own
-    chain answers, and workers use the worker route, else the main route, never the pick, which is
-    why the caveat names the backup models or the workers. **`lib/chat-zdr.ts` mirrors the gateway's
-    chain rules and must change with them: `packages/inference/src/plan.ts` (`leadOf`,
-    `chosenChain`), `fallback.ts` (`ledBy`, `chainOf`) and `model-config.ts` (`helperSetup`).**
-  - **Busy**: a model or an effort changed while workers or a post of the chat still run applies
-    once that work ends, and the page says nothing about it (Less, 2026-12-16; until then one line
-    under the button said so, `useChoiceWait`).
-  - **Replaced on 2026-12-10**: the two controls (`ModelPicker` with account tabs and `EffortPicker`,
-    a menu) by one button and one menu; the 16 px logo by no logo; the separate Default item by the
-    Default tag on the route's main model; account tabs by one list grouped by account; the search
-    shown past 12 models by a search always there; Left and Right for the account by Left and Right
-    for the effort; Enter on no match picking Default by Enter that only closes; saving a choice
-    that changed nothing by saving nothing; results that showed as each list arrived by results that
-    show once; a failed list with no Retry by one with Retry; the grey ZDR badge by a green one with
-    the filter chip and the caveat line; the two buttons' labels by "Model and effort: <model>,
-    <effort>"; and "Default" shown while the level was read by a placeholder.
+    endpoint (`pickRows`). A pick runs only the main thread, and workers use the worker route,
+    else the main route, never the pick, which is why the caveat names the workers. Since
+    2026-12-14 gateway.metro.box tries a pick alone, and no other model answers in its place
+    (`planOf`, `docs/rules/MODELS.md`), but the caveat (`zdrCover`) still counts the route's own
+    steps as a pick's backup models, as before that day, so it can name backup models a pick
+    never reaches. **`lib/chat-zdr.ts` mirrors the gateway's chain rules and must change with
+    them: `packages/inference/src/plan.ts` (`leadOf`, `chosenChain`, `planOf`), `fallback.ts`
+    (`chainOf`) and `model-config.ts` (`helperSetup`).**
+  - **While work runs**: a model or an effort changed while workers or a post of the chat still
+    run applies to the next message all the same (see Effort and model under `metro chat` and the
+    chat session), and only once that work ends on an agent's server older than the release of
+    2026-12-16. The page says nothing about it either way (Less, 2026-12-16).
 - **Subagent rows**: a tool part named `Agent` or `Task` is a subagent (`subagentRow` in
   `lib/chat-words.ts`). Its row is named by the input's `description` (else "Subagent"), not in the
   tool font; while it runs, "N steps · <latest step>" (the part's `steps` and `now`, live) and, on
@@ -1731,11 +1714,11 @@ needed: a run is an ordinary chat turn, started the way the page starts one.
 
 ## Live notices from api.metro.box (2026-12-18)
 
-The page used to learn about a change only from its timers: an open chat every 10 s, the chat list
-every 30 s, approvals every 30 s, routines every 15 to 30 s. Now each signed-in tab holds one
-Server-Sent Events stream from api.metro.box that says only what changed, never what it says, and the
-page re-reads exactly that at once (`apps/api/src/live/`, the client's `api/live.ts`, the page's
-`lib/live-updates.ts`).
+Each signed-in tab holds one Server-Sent Events stream from api.metro.box that says only what
+changed, never what it says, and the page re-reads exactly that at once (`apps/api/src/live/`, the
+client's `api/live.ts`, the page's `lib/live-updates.ts`). Without a stream the page falls back to
+its timers (an open chat every 10 s, the chat list and approvals every 30 s, routines every 15 to
+30 s).
 
 - **The route** is `GET /api/live` with the bearer in the `Authorization` header like every api route,
   never a token in the address (the page reads it with fetch streaming, the same reader as the reply

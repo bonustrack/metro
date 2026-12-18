@@ -36,17 +36,16 @@ It discovers existing conversations without requiring a recent inbound message. 
 
 Follow `next_cursor` with the same account and query to continue. Cursors expire after five
 minutes and can also expire after enough other listings or a train restart. Start without a
-cursor to refresh. A page can be empty and still have a cursor, especially when searching
-mail: continue until the cursor ends. Directory scans stop at 5,000 source entries and retain
-bounded metadata rather than building an unbounded account index.
+cursor to refresh. A page can be empty and still have a cursor: continue until the cursor
+ends. Directory scans stop at 5,000 source entries and retain bounded metadata rather than
+building an unbounded account index.
 
 Always check `capability`: `supported` says whether discovery exists, `source` identifies
 remote, local or mixed metadata, and `complete` is false while more pages or coverage gaps
 remain. `reason` explains the limitation. Exhausting a local cache does not make it complete.
 Telegram user accounts can enumerate dialogs; other stations may have installation-local
-conversations, observed bot chats, cached direct chats, missing archived threads or mailbox
-scope limits. Webhooks explicitly report discovery as unsupported. Station READMEs describe
-the exact coverage.
+conversations, observed bot chats, cached direct chats or missing archived threads. Webhooks
+explicitly report discovery as unsupported. Station READMEs describe the exact coverage.
 
 Results contain channel metadata only, not message bodies, snippets, attachments or contacts.
 Discovery never creates a conversation. Account access and the owner's read deny/approval
@@ -55,16 +54,26 @@ an otherwise permitted explicit lookup.
 
 ## The pieces
 
-- **The daemon** (`apps/daemon`) runs on your box. It holds the agent, its channels and
-  its connectors as files under `~/.metro/agents`. It serves MCP, the APIs the page uses,
-  and a model gateway, and it runs one subprocess ("train") per chat network.
+- **The daemon** (`apps/daemon`) runs on your box. It holds the agent and its channels as
+  files under `~/.metro/agents`. It serves MCP, the APIs the page uses and the address
+  Claude Code sends its model requests to, and it runs one subprocess ("train") per chat
+  network. It has no database.
 - **The app** (`apps/app`) manages your boxes: https://metro.box on the web, and the
   same code on Android and iOS. It talks to each daemon directly, over the daemon's own
-  public address.
-- **api.metro.box** (`apps/api`) runs no chat network and sees no message. It holds
-  sign-in (with Google or Microsoft), organizations and their members, the list of
-  agents, and the launcher that can start a box on AWS. It is the only place with a
-  database (Postgres).
+  public address, and to api.metro.box.
+- **api.metro.box** (`apps/api`) runs no chat network. It holds sign-in (with Google or
+  Microsoft), organizations and their members, the list of agents, what belongs to the
+  organization (connectors, skills, memory, the model setup, the chats on metro.box and
+  each agent's sessions), and the launcher that can start a box on AWS.
+- **mcp.metro.box** (`apps/mcp`) is the one MCP endpoint through which every agent uses
+  the organization's connectors, skills and memory
+  ([docs/MCP-SERVER.md](docs/MCP-SERVER.md)).
+- **gateway.metro.box** (`apps/gateway`) is the model router: every model request of
+  every agent goes through it to the organization's providers
+  ([docs/GATEWAY-SERVER.md](docs/GATEWAY-SERVER.md)).
+
+The three services share one Postgres database. Connector and model credentials stay on
+them, sealed, and never reach a box.
 
 A box is one agent. It belongs to one organization, and only members of that
 organization can sign in to it.
@@ -89,8 +98,8 @@ On start the daemon:
 - names the machine `metro-xxxxxx` on your tailnet and publishes it at
   `https://metro-xxxxxx.<tailnet>.ts.net`, an address that survives restarts,
 - installs the SDKs of the channels the agent uses into `~/.metro/runtime`,
-- sets up Claude Code: the `worker` subagent, the metro skills, privacy settings and
-  metro hooks in `~/.claude/settings.json`,
+- sets up Claude Code: the `worker` subagent, privacy settings and metro hooks in
+  `~/.claude/settings.json`,
 - prints the link to open it on metro.box.
 
 To keep it running across reboots and crashes, install it as a service (systemd on Linux,
@@ -99,6 +108,10 @@ launchd on macOS):
 ```sh
 metro service install --owner <organization id>
 ```
+
+On a Linux server, run it as root with `--user metro` (the user `metro` must exist): Metro
+then runs as its own user and Claude Code as the user `agent`. A Metro that runs as root
+never starts Claude Code.
 
 Then the page can stop, start, restart and update the daemon without a shell. A box
 launched from metro.box (see [docs/ISSUING-SERVERS.md](docs/ISSUING-SERVERS.md)) does
@@ -118,40 +131,46 @@ lift it; in Chrome an admin can also set the policy `LocalNetworkAccessAllowedFo
 ## Claude Code on the box
 
 The agent runs as one Agent SDK session: `metro agent` starts Claude Code through the
-Claude Agent SDK, with the metro MCP server loaded and the agent's key. Chat messages,
-voice calls and background workers share that one conversation. Inference goes through
-the daemon's model gateway, and the organization decides where requests go: its
-**Models** page on metro.box holds the connections (a Claude subscription, an Anthropic API
-key, Amazon Bedrock, OpenRouter, or Codex: a ChatGPT plan, through OpenAI's Sign in with
-ChatGPT or the Codex app's code sign-in) and the default model order. Every agent uses that
-order unless an admin gives it its own on the agent's **Model** page. A Claude subscription
-is the long-lived token `claude setup-token` prints: run it on your own computer with Claude
-Code installed and paste the token on the Models page. The keys,
-tokens and sign-ins live sealed on metro.box; each box fetches what its order needs and
-calls the provider itself. A model change applies at once, with no restart. With no model
-set up, the session does not start.
+Claude Agent SDK, with the metro MCP server loaded and the agent's key. Messages from the
+chat networks, voice calls and background workers share that one conversation; each chat
+on metro.box is a session of its own (`metro chat`, [docs/CHATS.md](docs/CHATS.md)).
+Inference goes through the daemon's `/gateway`, which relays every request to
+https://gateway.metro.box, and the organization decides where requests go from there: its
+**Gateway** page on metro.box holds the connections (a Claude subscription, an Anthropic API
+key, Amazon Bedrock, OpenRouter, Routeway, Gemini through an unofficial sign-in, or Codex:
+a ChatGPT plan, through OpenAI's Sign in with ChatGPT or the Codex app's code sign-in) and
+the default model order. Every agent uses that order unless an admin gives it its own on
+the agent's **Gateway** page. A Claude subscription is the long-lived token
+`claude setup-token` prints: run it on your own computer with Claude Code installed and
+paste the token on the Gateway page. The keys, tokens and sign-ins stay sealed on Metro's
+servers: gateway.metro.box calls the provider, and a box gets only the model order, never
+a credential. A model change applies at once, with no restart. With no model set up, the
+session does not start.
 
 You do not type it yourself. Once the box has an agent and a model it can use, the daemon
 starts `metro agent` in a tmux session named `metro`, and starts it again when it exits,
-resuming the same conversation. The Terminal tab on the page opens that tmux session. The Claude Code it
-runs is the one bundled with the Agent SDK, installed by `metro agent` into
-`~/.metro/sdk-runner`; the box installs no Claude Code of its own.
+resuming the same conversation. The Terminal on the agent's machine page opens that tmux
+session. The Claude Code it runs is the one bundled with the Agent SDK, installed by
+`metro agent` into `~/.metro/sdk-runner`; the box installs no Claude Code of its own.
 
 The session follows [docs/SETUP.md](docs/SETUP.md): an orchestrator-only main thread, a
-`worker` subagent, standing rules as a skill, and privacy settings. The daemon applies all
-of it; the guard and the standing rules are hooks it writes into `~/.claude/settings.json`.
+`worker` subagent, standing rules in the session's system prompt, and privacy settings.
+The daemon and `metro agent` apply all of it; the guard is a hook the daemon writes into
+`~/.claude/settings.json`.
 
 ## CLI commands
 
 | Command | What it does |
 | --- | --- |
 | `metro serve [--port <n>] [--owner <organization id>]` | Run the daemon in the foreground. |
-| `metro service install [--port <n>] [--owner <organization id>]` | Run `metro serve` as a service. `metro service uninstall` and `metro service status` too. |
+| `metro service install [--port <n>] [--owner <organization id>] [--user metro]` | Run `metro serve` as a service. `metro service uninstall` and `metro service status` too. |
 | `metro stop` | Stop metro on this machine. |
 | `metro tail [agent-id]` | Follow this machine's inbound events, one JSON line each. |
 | `metro whoami` | Print the agent this machine runs. |
 | `metro agent` | Run the agent's Agent SDK session. The daemon starts it in tmux session `metro`. |
-| `metro memory` | Run the memory routine once. A daily job runs it for you. |
+| `metro chat` | Answer one metro.box chat message in that chat's own session. The daemon starts it. |
+| `metro task submit\|status\|finish` | Queue work for the agent without starting a session, or read its state. |
+| `metro memory` | Run the memory routine once. The routine named Memory on metro.box (Scheduled) runs it for you; the box has no job of its own for it. |
 | `metro update` | Update to the newest published version. `--check` only reports. |
 | `metro version` | Print the CLI's version. |
 
@@ -171,7 +190,8 @@ in or enter a key, assign them to agents, and set their permissions for every ag
 just one. Members can see them but not change them. An agent's own **Connectors** page
 lists what is assigned to it.
 
-Each agent must be enrolled in its organization (Server page). It then reaches its
+Each agent must be enrolled in its organization. The page does it by itself, the first
+time an organization admin opens one of the agent's pages. The agent then reaches its
 assigned connectors through two tools of the metro MCP server: `tool_search` finds a tool and
 `tool_call` runs it. The daemon forwards both to https://mcp.metro.box with the agent's
 token, which stays in Metro's folder. Every call runs from mcp.metro.box with the organization's and the agent's permissions, so no connector
@@ -187,17 +207,20 @@ page a one-use code. Secrets and the full connection URL are sealed in Postgres 
 since paths and query strings can contain credentials. For Microsoft 365, see
 [docs/MICROSOFT-365.md](docs/MICROSOFT-365.md).
 
-`METRO_CONNECTORS_KEY` is set once on Fly. For a first setup only, generate it on your
-own computer, save a private backup, and import it without printing it or placing it in
-the command arguments:
+`METRO_CONNECTORS_KEY` is set once. It is one line of each service's env file in
+`/etc/metro` on the server (`api.env`, `mcp.env` and `gateway.env`, the same value in all
+three, see [deploy/infomaniak/README.md](deploy/infomaniak/README.md)). For a first setup
+only, generate it on your own computer and save a private backup, without printing it or
+placing it in the command arguments:
 
 ```sh
-(umask 077; set -C; key="$(openssl rand -base64 32)" && printf 'METRO_CONNECTORS_KEY=%s\n' "$key" > "$HOME/metro-connectors-key.env" && fly secrets import -a metro < "$HOME/metro-connectors-key.env")
+(umask 077; set -C; key="$(openssl rand -base64 32)" && printf 'METRO_CONNECTORS_KEY=%s\n' "$key" > "$HOME/metro-connectors-key.env")
 ```
 
-Keep that file in a safe place, or copy its value into your password manager and remove
-the file. **Never generate a new key once one is set:** changing it makes every saved
-connector secret unreadable.
+Copy that line into the three env files. Then keep the file in a safe place, or copy its
+value into your password manager and remove the file. **Never generate a new key once one
+is set:** changing it makes everything sealed with it unreadable, every saved connector
+and model secret first.
 
 ## Skills
 
@@ -208,21 +231,24 @@ token restricted to that repository with **Contents: read-only** and an expiry; 
 keeps it sealed, and no box holds it. Every skill, its files and its revisions live in
 api.metro.box's Postgres.
 
-Each box reads the set given to its agent about once a minute (and on Sync now), writes it into
-a folder Metro owns that the agent can read but not change, and the running SDK loads it only
-between safe turns, after calls, tools and workers finish. A reload that fails keeps the skills
-loaded before and is tried again later. A folder in the agent's own `~/.claude/skills` with the
-same name takes priority. Metro's own `metro`, `stage` and `memory` skills ship with Metro.
-Repository writers and skill editors control agent instructions, and an agent can run
-supporting scripts under its normal permissions, so connect only a trusted repository.
+An agent loads a skill only when it needs it, with the `skill` tool of the metro MCP server
+(and `skill_file` for a skill's other files). The daemon forwards both to
+https://mcp.metro.box, which reads the skill from Postgres on every call and counts each
+load ([docs/SKILLS-OVER-MCP.md](docs/SKILLS-OVER-MCP.md)). No skill is copied to a box, and
+Claude Code's own skills are switched off, so a folder in `~/.claude/skills` is ignored. An
+agent can save a skill of its own with `skill_save`. Metro's own `stage` and `memory` skills
+are built in and served the same way. Repository writers and skill editors control agent
+instructions, and an agent can run a skill's scripts under its normal permissions, so connect
+only a trusted repository.
 
 ## Export and import
 
 The agent's Settings page can **Export** the agent to a `.metro` file on your disk, sealed
 with a passphrase you choose. You pick what goes in: channels, skills, memory and
-sessions. The model setup belongs to the organization, so it is not in the file. **Import** on another box opens the file with the same
-passphrase and adds what is missing, or overwrites what matches. Nothing goes through
-metro.box.
+sessions. The model setup belongs to the organization, so it is not in the file. **Import**
+on another agent opens the file with the same passphrase and adds what is missing, or
+overwrites what matches. The file is sealed and opened in your browser, and Metro keeps no
+copy of it.
 
 ## Monitor transport
 
@@ -243,21 +269,33 @@ Bun workspaces (`bun@1.4.0`) with turborepo.
 
 ```
 apps/
-  api/        @metro-labs/api     api.metro.box: sign-in, organizations, agent list, launcher, Postgres
-  daemon/     @metro-labs/daemon  what `metro serve` runs on a box
-  ui/         @metro-labs/ui      the page at metro.box (Vite + react-native-web + @stage-labs/kit)
+  api/        @metro-labs/api         api.metro.box: sign-in, organizations, agent list, launcher;
+                                      it owns the Postgres schema and its migrations
+  mcp/        @metro-labs/mcp         mcp.metro.box: the MCP endpoint for connectors, skills and memory
+  gateway/    @metro-labs/gateway     gateway.metro.box: the model router
+  daemon/     @metro-labs/daemon      what `metro serve` runs on a box
+  app/        @metro-labs/app         metro.box and the phone app (Expo, React Native,
+                                      react-native-web, @stage-labs/kit)
+  bundler/    @metro-labs/bundler     bundler.metro.box: branch previews for the phone dev client
 packages/
-  core/       @metro-labs/core    the kernel every process shares; the only import a station may use
-  http/       @metro-labs/http    how a metro server authenticates and answers a request
-  cli/        @stage-labs/metro   the CLI, the only published package, with the Claude Code
-                                  hooks (hooks/) and the metro skills (skills/)
+  core/       @metro-labs/core        the kernel every process shares; the only workspace
+                                      package a station may import
+  http/       @metro-labs/http        how a metro server authenticates and answers a request
+  connectors/ @metro-labs/connectors  the connector runtime and the tables api, mcp and gateway share
+  inference/  @metro-labs/inference   the model router's code, run by apps/gateway
+  client/     @metro-labs/client      the app's logic without React
+  sdk-runner/ @metro-labs/sdk-runner  the Agent SDK runner that `metro agent` starts
+  cli/        @stage-labs/metro       the CLI, the only published package, with the Claude Code
+                                      hooks (hooks/) and Metro's own rules and skills (skills/)
   xmtp/ telegram-bot/ telegram/ discord-bot/ whatsapp/ threema/ webhook/
               one package per chat network
-docs/         SETUP.md, ISSUING-SERVERS.md, MICROSOFT-365.md
+deploy/       infomaniak/ (the three services on the server), agent/ (one agent's server as a container)
+docs/         design notes and plans; docs/rules/ holds the rules of each area
 ```
 
 Each package has its own README: [apps/daemon](apps/daemon/README.md),
-[apps/app](apps/app/README.md), and one per chat network under `packages/`.
+[apps/app](apps/app/README.md), [deploy/infomaniak](deploy/infomaniak/README.md), and one
+per chat network under `packages/`.
 
 ## Development
 
@@ -278,16 +316,32 @@ Always commit `bun.lock`: CI and Docker install with `--frozen-lockfile`.
 
 ## Deploy
 
-- **apps/api** is the Fly app `metro`, served as api.metro.box. Merging to `main` deploys
-  it. Fly runs the database migrations first (`bun --filter @metro-labs/api db:migrate`,
-  the `release_command` in `fly.toml`); a failed migration aborts the deploy and the old
-  version keeps serving. Secrets: `DATABASE_URL`, `METRO_AUTH_SIGNING_KEY`, the Google
-  and Microsoft OAuth clients and `OPERATOR_USER_ID` (docs/OWN-ACCOUNTS.md), plus the four of
-  [docs/ISSUING-SERVERS.md](docs/ISSUING-SERVERS.md) to launch boxes.
+- **apps/api, apps/mcp and apps/gateway** run on one Infomaniak server in Geneva since
+  2026-12-17, served as api.metro.box, mcp.metro.box and gateway.metro.box. Merging to
+  `main` deploys them: the `Images for Infomaniak` workflow
+  (`.github/workflows/infomaniak.yml`) builds the images and pushes them to GHCR, and
+  within a minute the server's `metro-update.timer` takes the new commit and runs
+  `deploy.sh`. It runs the database migrations first, in a one-off container
+  (`bun --filter @metro-labs/api db:migrate`); a failed migration stops the deploy and
+  the containers before it keep serving. Then it starts api in its free slot and replaces
+  each copy of mcp and gateway in turn. Secrets are one env file per service in
+  `/etc/metro` on the server: `DATABASE_URL`, `METRO_CONNECTORS_KEY`,
+  `METRO_AUTH_SIGNING_KEY`, the Google and Microsoft OAuth clients and `OPERATOR_USER_ID`
+  ([docs/OWN-ACCOUNTS.md](docs/OWN-ACCOUNTS.md)), plus those of
+  [docs/ISSUING-SERVERS.md](docs/ISSUING-SERVERS.md) to launch boxes. See
+  [docs/INFOMANIAK.md](docs/INFOMANIAK.md) and
+  [deploy/infomaniak/README.md](deploy/infomaniak/README.md).
+- **Fly is the way back until 2026-12-24**, not the deploy. Until 2026-12-17 the three
+  services were the Fly apps `metro`, `metro-mcp` and `metro-gateway`. They are scaled to
+  zero, Fly's GitHub deploys of `metro` are off, and the `mcp.yml` and `gateway.yml`
+  workflows deploy to Fly only by hand. Going back is the old DNS records and the apps
+  scaled up again (api 1, mcp 2, gateway 2): step 6 of
+  [docs/INFOMANIAK.md](docs/INFOMANIAK.md). The `fly.toml` files stay until then.
 - **apps/app** is deployed to https://metro.box on Netlify (the Expo web export, set by
-  the root `netlify.toml`). Every pull request gets a deploy preview. The phone app runs
-  in a dev client: `App dev client APK` builds an APK when the native runtime changes,
-  and `App preview` publishes every push as an EAS Update for that branch.
+  the root `netlify.toml`). Every pull request gets a deploy preview. There are two phone
+  apps: Metro, a release build that follows `main`, and Metro Dev, the dev client that
+  opens branch previews. `App dev client APK` builds both APKs when the native runtime
+  changes, and `App preview` publishes every push as an EAS Update for that branch.
 - **apps/bundler** serves https://bundler.metro.box/main and `/<branch>` for the dev
   client. It proxies the branch's EAS Update with the phone's Expo platform and runtime
   headers. Browsers get an Open in dev client button and a QR code. No dev server runs.
@@ -306,9 +360,9 @@ Always commit `bun.lock`: CI and Docker install with `--frozen-lockfile`.
 ### Dropping a table or a column
 
 Drop in two deploys: the first removes every reader and writer and keeps the data; the
-second, once every api.metro.box machine runs the first, adds a journaled migration that
-drops it. Fly applies migrations before old machines stop, so a single deploy can fail a
-write that an old machine still makes. After the drop, never roll back to code that used
+second, once every container of api, mcp and gateway runs the first, adds a journaled
+migration that drops it. A deploy applies migrations before the old containers stop, so a
+single deploy can fail a write that an old container still makes. After the drop, never roll back to code that used
 it. Connector Activity (`connector_events`), `connector_migrations` and
 `connector_agents.migration_operation` went this way in `0010` (2026-10-14).
 
