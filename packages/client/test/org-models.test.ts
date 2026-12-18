@@ -3,6 +3,7 @@ import { configurePlatform } from '../src/platform.js';
 import {
   addOrgModel,
   agentModelSettings,
+  beginOrgClaudeLogin,
   beginOrgCodexDevice,
   beginOrgCodexLogin,
   beginOrgGeminiLogin,
@@ -11,6 +12,7 @@ import {
   deleteOrgModel,
   fetchOrgModelList,
   fetchOrgModels,
+  finishOrgClaudeLogin,
   finishOrgCodexLogin,
   finishOrgGeminiLogin,
   pollOrgCodexDevice,
@@ -152,6 +154,19 @@ describe('the organization models client', () => {
     expect(await pollOrgCodexDevice('dev_2')).toEqual({ status: 'done' });
     serve({ status: 'failed' });
     expect(await pollOrgCodexDevice('dev_2')).toEqual({ status: 'failed', error: 'The sign-in did not finish.' });
+  });
+
+  test('the Claude sign-in opens only a Claude or Anthropic page, and sends the code to its own sign-in', async () => {
+    serve({ id: 'tk_1', url: 'https://claude.com/cai/oauth/authorize?code=true&state=s' });
+    expect(await beginOrgClaudeLogin('ant00000001')).toEqual({ id: 'tk_1', url: 'https://claude.com/cai/oauth/authorize?code=true&state=s' });
+    expect(calls[0]).toEqual({ url: `${BASE}/claude/login`, method: 'POST', body: { connection: 'ant00000001' } });
+    for (const url of ['https://claude.com.evil.example/x', 'http://claude.com/x', 'https://user:pw@claude.ai/x']) {
+      serve({ id: 'tk_2', url });
+      await expect(beginOrgClaudeLogin()).rejects.toThrow('will not open');
+    }
+    serve({ connection: { id: 'ant00000001' } });
+    await finishOrgClaudeLogin('tk_1', '  abc-def_123#state  ');
+    expect(calls[0]).toEqual({ url: `${BASE}/claude/login/tk_1`, method: 'POST', body: { code: 'abc-def_123#state' } });
   });
 
   test('the OpenRouter sign-in opens only openrouter.ai', async () => {

@@ -12,6 +12,7 @@ import { TextLink } from './TextLink.js';
 export const FIELD_WIDTH = 420;
 
 interface PasteAddressProps {
+  label?: string;
   hint: string;
   name: string;
   placeholder: string;
@@ -20,7 +21,7 @@ interface PasteAddressProps {
   onDone?: () => void;
 }
 
-export function PasteAddress({ hint, name, placeholder, finish, ready, onDone }: PasteAddressProps): ReactNode {
+export function PasteAddress({ label = 'Sign-in address', hint, name, placeholder, finish, ready, onDone }: PasteAddressProps): ReactNode {
   const { busy, error, run } = useModelAction(onDone);
   const [pasted, setPasted] = useState('');
   const submit = (text: string): void => {
@@ -35,7 +36,7 @@ export function PasteAddress({ hint, name, placeholder, finish, ready, onDone }:
       <Text size="md" color="secondary">
         {hint}
       </Text>
-      <FormField label="Sign-in address" name={name} value={pasted} placeholder={placeholder} onChangeText={change} style={GROW} />
+      <FormField label={label} name={name} value={pasted} placeholder={placeholder} onChangeText={change} style={GROW} />
       <Row gap={8}>
         <Button variant="primary"
           size="lg"

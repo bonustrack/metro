@@ -56,6 +56,7 @@ import { orgModelStore } from '@metro-labs/connectors/db/models';
 import { modelDeliveryStore } from '@metro-labs/connectors/db/model-delivery';
 import { handleModelsApiRequest } from './models/api.js';
 import { handleAgentModelsRequest, type AgentModelsDeps } from './models/agent-api.js';
+import { ClaudeLogins } from './models/claude-signin.js';
 import { codexLogins, deviceLogins, geminiLogins, openrouterLogins, type ModelsDeps } from './models/deps.js';
 import { ListCache } from './models/list-cache.js';
 import { OPENROUTER_CALLBACK } from './models/openrouter-login.js';
@@ -162,6 +163,7 @@ const modelsApi: ModelsDeps = {
   devices: deviceLogins(),
   openrouterLogins: openrouterLogins(),
   geminiLogins: geminiLogins(),
+  claudeLogins: new ClaudeLogins(),
   usage: modelUsageStore(getDb),
   lists: new ListCache(() => Date.now()),
   access: accessReader(getDb),

@@ -9,6 +9,7 @@ import { modelDeliveryStore } from '@metro-labs/connectors/db/model-delivery';
 import { orgModelStore } from '@metro-labs/connectors/db/models';
 import { handleAgentModelsRequest, type AgentModelsDeps } from '../src/models/agent-api.ts';
 import { handleModelsApiRequest } from '../src/models/api.ts';
+import { ClaudeLogins, type StartSignIn } from '../src/models/claude-signin.ts';
 import { codexLogins, deviceLogins, geminiLogins, openrouterLogins, type ModelsDeps } from '../src/models/deps.ts';
 import { ListCache } from '../src/models/list-cache.ts';
 import { accessReader } from '../src/roles/access.ts';
@@ -70,12 +71,16 @@ export function idToken(claims: Record<string, unknown>): string {
   return `${part({ alg: 'RS256' })}.${part(claims)}.signature`;
 }
 
-export async function startApi(db: () => Database, now: () => number, send: FetchLike): Promise<Api> {
+const noClaude: StartSignIn = () => {
+  throw new Error('this test runs no Claude Code');
+};
+
+export async function startApi(db: () => Database, now: () => number, send: FetchLike, claude: StartSignIn = noClaude): Promise<Api> {
   let key: Buffer | null = randomBytes(32);
   const store = orgModelStore(db);
   const models: ModelsDeps = {
     key: () => key, keys: await testKeys(), store, fetch: send, now, openrouterCallback: CALLBACK,
-    codexLogins: codexLogins(), devices: deviceLogins(), openrouterLogins: openrouterLogins(), geminiLogins: geminiLogins(), lists: new ListCache(now), usage: modelUsageStore(db), access: accessReader(db),
+    codexLogins: codexLogins(), devices: deviceLogins(), openrouterLogins: openrouterLogins(), geminiLogins: geminiLogins(), claudeLogins: new ClaudeLogins(claude), lists: new ListCache(now), usage: modelUsageStore(db), access: accessReader(db),
   };
   const agents: AgentModelsDeps = {
     key: () => key, identities: agentKeyStore(db), nonces: agentNonceStore(db, now), auth: new AgentAuth('', now), store, delivery: modelDeliveryStore(db), fetch: send, now,
