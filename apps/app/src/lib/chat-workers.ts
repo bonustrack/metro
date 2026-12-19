@@ -96,13 +96,18 @@ function partTimes(messages: readonly ChatMessage[]): { started: Map<string, num
   return { started, ended };
 }
 
+function wokenRun(part: ToolPart, resumed: ReadonlyMap<string, LiveWorker>): LiveWorker | undefined {
+  const run = part.worker === undefined ? undefined : resumed.get(part.worker);
+  return run === undefined || run.steps === null ? run : { ...run, steps: (part.steps ?? 0) + run.steps };
+}
+
 export function chatWorkers(messages: readonly ChatMessage[], liveParts: readonly ChatPart[], live: boolean, running: readonly LiveWorker[] = [], now = Date.now(), asked: number | null = null): ChatWorker[] {
   const going = new Map(running.map((worker) => [worker.id, worker]));
   const resumed = new Map(running.flatMap((worker) => (worker.worker === null ? [] : [[worker.worker, worker] as const])));
   const inReply = new Set(liveParts.flatMap((part) => (part.type === 'tool' ? [part.id] : [])));
   const { started, ended } = partTimes(messages);
   return [...latestWorkerParts(messages, liveParts).values()].map((part) => {
-    const run = going.get(part.id) ?? (part.worker === undefined ? undefined : resumed.get(part.worker));
+    const run = going.get(part.id) ?? wokenRun(part, resumed);
     const begun = started.get(part.id);
     const times = { at: begun ?? now, since: run?.since ?? begun ?? asked, ended: ended.get(part.id) ?? null };
     return workerOf(workerPart(runningPart(part, run)), run !== undefined || (live && inReply.has(part.id)), times);
