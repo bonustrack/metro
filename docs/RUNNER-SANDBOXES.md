@@ -334,8 +334,20 @@ measurements below, on one test agent.
   Docker's DNS fails under gVisor on custom networks (`docs/INFOMANIAK.md`).
 - `agy` reaches Google through its daemon (step 3): a CONNECT proxy in the daemon that lets through
   only Google's hosts. The runner sandbox itself stays offline.
-- To test first: whether a running gVisor sandbox can join a second network, or the agent must
-  start again (a short stop). `agent.sh` gets `runner <name>` and puts the link in `start`.
+- **Tested on the Geneva server** (2026-12-19, throwaway Alpine sandboxes under `runsc-agent`,
+  Docker 29.10.2):
+  - A running gVisor sandbox does not see a network joined while it runs (`docker network
+    connect` answers ok, the sandbox shows the interface only after a restart). So each agent
+    starts again once to get its link (a short stop).
+  - Started with both networks (`docker run --network name=agents --network
+    name=link-<name>,ip=…,mac-address=…`), the agent keeps its internet through `agents`, the
+    runner side reaches its port 8420 over the link, and the runner side has no internet.
+  - Docker gives an interface a new MAC address at every start, and the other side keeps the old
+    one for about 29 s, so after a restart the link is down that long. **A fixed MAC on the link**
+    (agent and runner both) kept it working across three restarts in a row.
+- `agent.sh` gets `runner <name>` and puts the link in `start`: one /29 per agent, its place
+  taken from the agent's port (like the port, kept in `/srv/agents/<name>/`), fixed addresses
+  and fixed MAC addresses for both sides.
 
 ### The runner key
 
@@ -425,7 +437,8 @@ measurements below, on one test agent.
 ### Server changes, each asked first
 
 1. ripgrep in the agent image (each agent gets it at its next start).
-2. The test agent: its link network, a start again with the link if needed, its runner sandbox.
+2. The test agent: its link network, a start again with the link (a short stop), its runner
+   sandbox.
 3. `metro-runners.timer` on the host.
 
 ## Decisions
