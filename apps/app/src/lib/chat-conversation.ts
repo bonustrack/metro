@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { HttpError } from '@metro-labs/client/api/client';
 import { decideApproval } from '@metro-labs/client/api/approvals';
 import { answerLive, answerTurn, type LivePost } from '@metro-labs/client/api/chat-turns';
-import { retrySend, type ChatMessage, type ChatPage } from '@metro-labs/client/api/chats';
+import { retrySend, viewTicket, type ChatMessage, type ChatPage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { baseFromSegment } from '@metro-labs/client/auth/daemon';
@@ -11,7 +11,7 @@ import { refreshApprovals } from './agent-status.js';
 import type { SentModel } from '@metro-labs/core/chat';
 import type { ChatAnswers, ChatDecision } from '@metro-labs/core/chat-question';
 import type { PickedFile } from './chat-files.js';
-import { handAside, TURN_API, useHandOver } from './chat-handover.js';
+import { handAside, TURN_API, useHandOver, withFreshTicket } from './chat-handover.js';
 import { firstAnchor, liveAnchor, pendingRun, queueAllowed, retryList, threadOrder } from './chat-order.js';
 import { outboxView, outgoingMessage, sendOutgoing, settleOutgoing, useOutgoing, type OutboxView } from './chat-outbox.js';
 import { refreshChat, sendChatMessage, useBoxStatus } from './chat-queries.js';
@@ -71,7 +71,7 @@ function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, l
   };
   const answer = async (approval: string, allow: boolean, answers?: ChatAnswers): Promise<void> => {
     if (host === null || target === null) throw new Error('This reply is over.');
-    await answerTurn(host, target.id, page.ticket, approval, decisionOf(allow, answers));
+    await withFreshTicket(page.ticket, () => viewTicket(chat.id), (ticket) => answerTurn(host, target.id, ticket, approval, decisionOf(allow, answers)));
   };
   const resend = async (message: ChatMessage): Promise<void> => {
     try {
@@ -89,7 +89,7 @@ function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, l
   };
   const answerPost = async (approval: string, allow: boolean, answers?: ChatAnswers): Promise<void> => {
     if (host === null) throw new Error('This agent cannot chat yet.');
-    await answerLive(host, page.ticket, approval, decisionOf(allow, answers));
+    await withFreshTicket(page.ticket, () => viewTicket(chat.id), (ticket) => answerLive(host, ticket, approval, decisionOf(allow, answers)));
   };
   return { send, decide, answer, answerPost, retry };
 }

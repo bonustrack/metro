@@ -1233,6 +1233,13 @@ networks.
   yet, gets the long poll, which is cut after 40 s and retried; an expired view ticket is renewed. A message the page adds to its copy
   of the chat (or a chat it adds to the list) first cancels the read in flight, so an older answer
   never wipes it.
+  An answer to an approval or a question in a reply or a post (`answer`, `answerPost` in
+  `lib/chat-conversation.ts`) that the box refuses with 403 gets one fresh view ticket and is sent
+  again once (`withFreshTicket` in `lib/chat-handover.ts`, which a send's uploads and start share)
+  (Less, 2026-12-19: a question answered in a tab that came back from the background said "This chat
+  needs a fresh ticket from metro.box"): the page renews its ticket only by reading the chat, which
+  pauses while the tab is hidden, so a tap right after coming back could carry one older than 15
+  minutes.
 - The page gates sending on the box (`chatGate` in `lib/chat-queries.ts`): no server, offline,
   stopped, updating, or older than `CHAT_SINCE` (`0.1.0-beta.341`) closes it with its reason, and
   it waits until the box's status is known. The field takes typing all the while (see The
