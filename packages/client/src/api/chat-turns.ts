@@ -1,4 +1,4 @@
-import { chatPartOf, replyStateOf, turnEventOf, underOf, type ChatEffort, type ChatModel, type ChatPart, type ReplyState, type TurnEvent } from '@metro-labs/core/chat';
+import { chatPartOf, replyStateOf, thoughtOf, turnEventOf, underOf, type ChatEffort, type ChatModel, type ChatPart, type ReplyState, type TurnEvent } from '@metro-labs/core/chat';
 import type { ChatDecision } from '@metro-labs/core/chat-question';
 import { baseFromSegment } from '../auth/daemon.js';
 import { filled, isRecord } from '../read.js';
@@ -105,6 +105,7 @@ export interface LiveWorker {
   worker: string | null;
   steps: number | null;
   now: string | null;
+  thought?: string;
   since: number | null;
   tokens: number | null;
   under?: Record<string, number>;
@@ -134,7 +135,7 @@ const sinceOf = (value: unknown): number | null => (typeof value === 'number' &&
 
 const liveWorkerOf = (value: unknown): LiveWorker | null =>
   isRecord(value) && typeof value.id === 'string'
-    ? { id: value.id, worker: filled(value.worker), steps: typeof value.steps === 'number' ? value.steps : null, now: filled(value.now), since: sinceOf(value.since), tokens: sinceOf(value.tokens), ...underOf(value.under) }
+    ? { id: value.id, worker: filled(value.worker), steps: typeof value.steps === 'number' ? value.steps : null, now: filled(value.now), ...thoughtOf(value.thought), since: sinceOf(value.since), tokens: sinceOf(value.tokens), ...underOf(value.under) }
     : null;
 
 const livePostOf = (value: unknown): LivePost | null =>

@@ -41,6 +41,7 @@ export interface ToolPart {
   ok: boolean | null;
   steps?: number;
   now?: string;
+  thought?: string;
   worker?: string;
   tokens?: number;
   under?: Record<string, number>;
@@ -176,10 +177,12 @@ export function underOf(raw: unknown): { under: Record<string, number> } | Recor
   return kept.length === 0 ? {} : { under: Object.fromEntries(kept.map(([id, count]) => [id, Number(count)])) };
 }
 
-function progressOf(raw: Record<string, unknown>): Pick<ToolPart, 'steps' | 'now' | 'tokens' | 'under'> {
+export const thoughtOf = (raw: unknown): { thought: string } | Record<string, never> => (typeof raw === 'string' && raw.trim() !== '' ? { thought: clip(raw, STEP_TEXT_MAX) } : {});
+
+function progressOf(raw: Record<string, unknown>): Pick<ToolPart, 'steps' | 'now' | 'thought' | 'tokens' | 'under'> {
   const steps = typeof raw.steps === 'number' && Number.isInteger(raw.steps) && raw.steps > 0 && raw.steps <= 100_000 ? raw.steps : undefined;
   const now = str(raw.now, STEP_TEXT_MAX) ?? undefined;
-  return { ...(steps === undefined ? {} : { steps }), ...(now === undefined || now === '' ? {} : { now }), ...tokensOf(raw.tokens), ...underOf(raw.under) };
+  return { ...(steps === undefined ? {} : { steps }), ...(now === undefined || now === '' ? {} : { now }), ...thoughtOf(raw.thought), ...tokensOf(raw.tokens), ...underOf(raw.under) };
 }
 
 const startOf = (raw: unknown): Pick<ToolPart, 'since'> => (typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0 ? { since: raw } : {});

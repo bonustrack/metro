@@ -80,7 +80,9 @@ export function latestWorkerParts(messages: readonly ChatMessage[], liveParts: r
 
 export function runningPart(part: ToolPart, running: LiveWorker | undefined): ToolPart {
   if (running === undefined) return part;
-  return { ...part, result: null, ok: null, ...(running.steps === null ? {} : { steps: running.steps }), ...(running.now === null ? {} : { now: running.now }), ...(typeof running.tokens === 'number' ? { tokens: running.tokens } : {}), ...(running.under === undefined ? {} : { under: running.under }) };
+  const next: ToolPart = { ...part, result: null, ok: null, ...(running.steps === null ? {} : { steps: running.steps }), ...(running.now === null ? {} : { now: running.now }), ...(running.thought === undefined ? {} : { thought: running.thought }), ...(typeof running.tokens === 'number' ? { tokens: running.tokens } : {}), ...(running.under === undefined ? {} : { under: running.under }) };
+  if (running.thought === undefined) delete next.thought;
+  return next;
 }
 
 function partTimes(messages: readonly ChatMessage[]): { started: Map<string, number>; ended: Map<string, number> } {

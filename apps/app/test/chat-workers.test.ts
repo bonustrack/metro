@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import { configurePlatform, memoryKeyValue } from '@metro-labs/client/platform';
-import { chatModelsUsed, chatTokens, chatWorkers, modelNames, modelProviders, modelUsedKey, shownWorkers, latestWorkerParts, subWorkers, tokenWords, usageWords, workerModelsUsed, workerPathOf, workerSpend, workerTokens } from '../src/lib/chat-workers.ts';
+import { chatModelsUsed, chatTokens, chatWorkers, modelNames, modelProviders, modelUsedKey, runningPart, shownWorkers, latestWorkerParts, subWorkers, tokenWords, usageWords, workerModelsUsed, workerPathOf, workerSpend, workerTokens } from '../src/lib/chat-workers.ts';
 import { chatSidebarWidth, createPaneWidth, listPaneWidth } from '../src/lib/pane-width.ts';
 
 const agent = (id: string, input: Record<string, unknown> | string, extra: Partial<ToolPart> = {}): ToolPart => ({
@@ -116,6 +116,17 @@ describe('the workers of a chat', () => {
     const workers = chatWorkers([started, posted], [], false);
     expect(workers.map((w) => [w.id, w.state, w.result])).toEqual([['t1', 'done', 'Moved 42 rows.']]);
     expect(latestWorkerParts([started, posted], []).get('t1')).toMatchObject({ result: 'Moved 42 rows.', ok: true });
+  });
+
+  test("a running worker's live line is its latest note when the box sends one, and a stored note never outlives the live view", () => {
+    const stored = reply('m1', [agent('t1', { description: 'Read the logs' }, { worker: 'w1', steps: 3, now: 'Bash ls', thought: 'An old note.' })]);
+    const noted = [{ id: 't1', worker: 'w1', steps: 4, now: 'Read a.md', thought: '**Planning**\n\nGrep next.', since: 1_000, tokens: null }];
+    expect(chatWorkers([stored], [], false, noted).map((w) => [w.state, w.progress])).toEqual([['working', '4 steps · Planning Grep next.']]);
+    const tool = { id: 't1', worker: 'w1', steps: 5, now: 'Grep ERROR', since: 1_000, tokens: null };
+    expect(runningPart(agent('t1', {}, { thought: 'An old note.' }), tool).thought).toBeUndefined();
+    expect(chatWorkers([stored], [], false, [tool]).map((w) => w.progress)).toEqual(['5 steps · Grep ERROR']);
+    const done = reply('m2', [agent('t1', { description: 'Read the logs' }, { worker: 'w1', steps: 6, now: 'Bash ls', thought: 'Wrapping up.', result: 'Done.', ok: true })]);
+    expect(chatWorkers([done], [], false).map((w) => [w.state, w.progress])).toEqual([['done', '6 steps']]);
   });
 
   test("a worker started by a worker gives its report, its id and its own count from Claude Code's hand-back text", () => {

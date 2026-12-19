@@ -16,7 +16,7 @@ const LIVE = { live: true, settled: false };
 const ENDED = { live: false, settled: true };
 const AGENT = { name: 'Emma', seed: 'emma', avatar: null };
 let viewer = ANA.id;
-let texts = [], buttons = [], skeletons = [];
+let texts = [], buttons = [], skeletons = [], links = [];
 const wrap = ({ children }) => createElement('div', null, children);
 const none = () => null;
 const flat = (children) => (Array.isArray(children) ? children.join('') : String(children ?? ''));
@@ -30,6 +30,7 @@ mock.module('@stage-labs/kit/react-native/theme-context', () => ({ useKitPalette
 const account = await import('@metro-labs/client/auth/account');
 mock.module('@metro-labs/client/auth/account', () => ({ ...account, activeAccount: () => ({ user: { id: viewer } }) }));
 mock.module('./src/components/Icon.js', () => ({ Icon: none }));
+mock.module('./src/components/RouteLink.js', () => ({ RouteLink: (props) => { links.push(props.to); return wrap(props); } }));
 mock.module('./src/components/Spinner.js', () => ({ Spinner: none }));
 mock.module('./src/components/AgentAvatar.js', () => ({ AgentAvatar: none }));
 mock.module('./src/components/MarkdownBlock.js', () => ({ MarkdownBlock: none }));
@@ -47,9 +48,9 @@ mock.module('./src/lib/nav.js', () => ({ go: none }));
 const { ApprovalAnswererContext, ReplyParts } = await import('./src/components/discussions/ChatParts.tsx');
 const { LivePostRow, LiveReplyRow } = await import('./src/components/discussions/LiveRows.tsx');
 const draw = (element) => {
-  texts = []; buttons = []; skeletons = [];
+  texts = []; buttons = []; skeletons = []; links = [];
   renderToStaticMarkup(element);
-  return { texts, answer: [buttons, texts.filter((text) => text.endsWith('can answer this.')), skeletons.length] };
+  return { texts, links, answer: [buttons, texts.filter((text) => text.endsWith('can answer this.')), skeletons.length] };
 };
 const BUTTONS = [['Approve', 'Deny'], [], 0];
 const SENTENCE = [[], [ONLY_SAM], 0];
@@ -110,6 +111,21 @@ assert.deepEqual(run([RUN[0]], LIVE).texts, ['Ran 1 command']);
 assert.deepEqual(run([RUN[2]], LIVE).texts, ['Ran 1 command', 'Ran', 'make']);
 const named = run([RUN[0], CALL], ENDED);
 assert.deepEqual([named.texts, named.answer[2]], [[], 1]);
+const { SkillLinksContext } = await import('./src/lib/skill-links.ts');
+const { routeHash } = await import('@metro-labs/client/route');
+const SKILL = step('s', 'mcp__metro__skill', { name: 'weekly-report' }, null);
+const withSkills = (map, parts, state) => draw(createElement(SkillLinksContext.Provider, { value: map }, createElement(ReplyParts, { parts, ...state, onAnswer: () => Promise.resolve() })));
+const HAS = new Map([['weekly-report', 'skill000001']]);
+assert.deepEqual(withSkills(HAS, [SKILL], LIVE).links, [routeHash({ kind: 'org-skill', id: 'skill000001' })]);
+assert.deepEqual(withSkills(HAS, [SKILL], LIVE).texts, ['Loaded 1 skill', 'Loaded', 'weekly-report']);
+assert.deepEqual(withSkills(new Map([['other', 'skill000002']]), [SKILL], LIVE).links, []);
+assert.deepEqual(run([SKILL], LIVE).links, []);
+assert.deepEqual(withSkills(HAS, [SKILL, RUN[0]], ENDED).links, []);
+const WORKER = { type: 'tool', id: 'w1', name: 'Agent', input: JSON.stringify({ description: 'Read the logs' }), result: null, ok: null, steps: 2, now: 'Bash ls' };
+assert.ok(run([WORKER], LIVE).texts.some((text) => text.startsWith('2 steps · Bash ls')));
+const noted = run([{ ...WORKER, thought: '**Planning** grep next' }], LIVE).texts;
+assert.ok(noted.includes('Planning') && noted.includes(' grep next') && !noted.some((text) => text.includes('Bash ls')), JSON.stringify(noted));
+assert.ok(!run([{ ...WORKER, thought: 'Wrapping up.', result: 'Done.', ok: true }], ENDED).texts.some((text) => text.includes('Wrapping up.')));
 `;
 
 function verify(program: string): void {
@@ -127,7 +143,7 @@ describe('the approval card in a chat', () => {
     verify(rowsCheck);
   });
 
-  test('tool calls in a row draw as one line that opens, with only the running step under it while the reply is live', () => {
+  test("tool calls in a row draw as one line that opens, with only the running step under it while the reply is live; a skill step links to the skill page and a worker's live line shows its note", () => {
     verify(runCheck);
   });
 });

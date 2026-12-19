@@ -109,23 +109,47 @@ export function workerPart(part: ToolPart): ToolPart {
   return back === null ? part : handedBack(part, back);
 }
 
+export interface NoteSpan {
+  text: string;
+  bold: boolean;
+}
+
+export function noteSpans(note: string | undefined): NoteSpan[] {
+  const pieces = (note ?? '').replace(/\s+/g, ' ').trim().replace(/`/g, '').split('**');
+  const closed = pieces.length % 2 === 1;
+  return pieces.flatMap((text, at) => (text === '' ? [] : [{ text, bold: at % 2 === 1 && (closed || at < pieces.length - 1) }]));
+}
+
 export interface SubagentRow {
   title: string;
   line: string;
+  note: NoteSpan[];
 }
 
 export const stepWords = (steps: number | undefined): string => (steps === undefined ? '' : `${String(steps)} ${steps === 1 ? 'step' : 'steps'}`);
 
-export function progressLine(part: Pick<ToolPart, 'steps' | 'now'>): string {
-  const line = [stepWords(part.steps), oneLine(part.now ?? '')].filter((piece) => piece !== '').join(' · ');
+type Progress = Pick<ToolPart, 'steps' | 'now' | 'thought'>;
+
+function liveWords(part: Progress): string {
+  const note = noteSpans(part.thought).map((span) => span.text).join('');
+  return oneLine(note === '' ? (part.now ?? '') : note);
+}
+
+export function progressLine(part: Progress): string {
+  const line = [stepWords(part.steps), liveWords(part)].filter((piece) => piece !== '').join(' · ');
   return line === '' ? 'Starting' : line;
 }
 
-export function subagentRow(part: Pick<ToolPart, 'name' | 'input' | 'result' | 'steps' | 'now'>, live: boolean): SubagentRow | null {
+function liveLine(part: Progress): Pick<SubagentRow, 'line' | 'note'> {
+  const note = noteSpans(part.thought);
+  return note.length === 0 ? { line: progressLine(part), note } : { line: stepWords(part.steps), note };
+}
+
+export function subagentRow(part: Pick<ToolPart, 'name' | 'input' | 'result'> & Progress, live: boolean): SubagentRow | null {
   if (!isSubagent(part.name)) return null;
   const described = parsedInput(part.input)?.description;
   const title = typeof described === 'string' ? oneLine(described) : '';
-  return { title: title === '' ? 'Subagent' : title, line: live && part.result === null ? progressLine(part) : '' };
+  return { title: title === '' ? 'Subagent' : title, ...(live && part.result === null ? liveLine(part) : { line: '', note: [] }) };
 }
 
 export function prettyInput(input: string): string {

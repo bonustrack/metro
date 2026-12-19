@@ -1,6 +1,10 @@
 import { createContext } from 'react';
+import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
 import { SKILL_NAME } from '@metro-labs/core/skill-source';
 import type { SkillChoice } from '@metro-labs/client/api/chat-skills';
+import type { ChatMessage } from '@metro-labs/client/api/chats';
+import { routeHash } from '@metro-labs/client/route';
+import { parsedInput } from './chat-words.js';
 import { codeSpans, inCode, plainMarkdown } from './mention-menu.js';
 import type { Span } from './skill-menu.js';
 
@@ -32,6 +36,24 @@ export function skillSpans(text: string): SkillSpan[] {
 }
 
 export const mayNameSkill = (texts: readonly (string | null)[]): boolean => texts.some((text) => text !== null && text.includes('/') && skillSpans(text).length > 0);
+
+const SKILL_STEP = 'mcp__metro__skill';
+
+function skillStepName(part: Pick<ToolPart, 'name' | 'input'>): string | null {
+  const name = part.name === SKILL_STEP ? parsedInput(part.input)?.name : undefined;
+  return typeof name === 'string' && SKILL_NAME.test(name) ? name : null;
+}
+
+export const holdsSkillStep = (parts: readonly ChatPart[]): boolean => parts.some((part) => part.type === 'tool' && skillStepName(part) !== null);
+
+export function skillStepPage(part: Pick<ToolPart, 'name' | 'input'>, links: SkillLinks): string | null {
+  const name = skillStepName(part);
+  const id = name === null ? undefined : links.get(name);
+  return id === undefined ? null : routeHash({ kind: 'org-skill', id });
+}
+
+export const mayLinkSkills = (messages: readonly Pick<ChatMessage, 'role' | 'text' | 'reply'>[]): boolean =>
+  mayNameSkill(messages.flatMap((message) => (message.role === 'user' ? [message.text] : []))) || messages.some((message) => holdsSkillStep(message.reply?.parts ?? []));
 
 export function skillLinksOf(choices: readonly SkillChoice[] | undefined): SkillLinks {
   if (choices === undefined) return NO_LINKS;

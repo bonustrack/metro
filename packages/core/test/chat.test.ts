@@ -119,6 +119,9 @@ describe('chat shapes', () => {
     for (const steps of [0, -1, 1.5, '3', 200_000]) expect(chatPartOf({ ...tool, steps })).toEqual(tool);
     expect((chatPartOf({ ...tool, now: 'x'.repeat(500) }) as { now?: string }).now).toHaveLength(200);
     expect(chatPartOf({ ...tool, now: '' })).toEqual(tool);
+    expect(chatPartOf({ ...tool, steps: 3, now: 'Bash ls', thought: '**Planning**\n\nNext the logs.' })).toEqual({ ...tool, steps: 3, now: 'Bash ls', thought: '**Planning**\n\nNext the logs.' });
+    expect((chatPartOf({ ...tool, thought: 'y'.repeat(500) }) as { thought?: string }).thought).toHaveLength(200);
+    for (const thought of ['', '  \n', 7, null, ['x']]) expect(chatPartOf({ ...tool, thought })).toEqual(tool);
     expect(chatPartOf({ ...tool, tokens: 2_350 })).toEqual({ ...tool, tokens: 2_350 });
     for (const tokens of [0, -1, 1.5, '3', 2e12]) expect(chatPartOf({ ...tool, tokens })).toEqual(tool);
     expect(chatPartOf({ ...tool, tokens: 9, under: { sub_1: 350, 'bad id': 4, sub_2: -1, sub_3: 50 } })).toEqual({ ...tool, tokens: 9, under: { sub_1: 350, sub_3: 50 } });

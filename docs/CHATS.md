@@ -518,7 +518,14 @@ guest who writes, below).
 - **Opened, it is a plain list**: one line per step, what it did (`stepVerb`: Ran, Read, Wrote,
   Edited, Searched the files, Searched the web, Opened, Looked up tools, Loaded) and its command,
   file or query; a connector call keeps its logo, its name and its tool. Only a failed, stopped or
-  running step has a mark. A click on a step shows its input and its result.
+  running step has a mark. A click on a step shows its input and its result. **A skill step links
+  to the skill's page** (Less, 2026-12-19; `skillStepPage` in `lib/skill-links.ts`): a step of
+  `mcp__metro__skill` whose input names one of the chat agent's organization skills is a link to
+  `#/<org>/skills/<id>` (through the router, its name underlined) instead of opening its detail,
+  with the same list and the same rules as a `/<name>` in a message: Metro's own skills, a guest, a
+  public reader and a list that is loading or failed get the plain step. The page reads that list
+  only when a message names a skill or a reply, stored or live, holds a skill step
+  (`mayLinkSkills`, `holdsSkillStep`). The closed run line is never a link.
 - **A single call folds too** (Less, 2026-12-16: "Tool call should be consistent, here we have 2
   styles"): it is a run of one, `Ran 1 command`.
 - **Never folded**: a worker (its row opens the worker's
@@ -835,7 +842,7 @@ networks.
   most. A box older than this release never sends it, and its chats keep the dot of before.
 - **What the page reads** (2026-12-03, a live box on `0.1.0-beta.352` or later, `liveAllowed` in
   `lib/chat-live.ts`): `POST /api/chat/live {ticket, after}` (any ticket of the chat) answers
-  `{seq, alive, workers: [{id, worker?, steps?, now?}], post: {id, parts, done, state, delivery,
+  `{seq, alive, workers: [{id, worker?, steps?, now?, thought?}], post: {id, parts, done, state, delivery,
   since} | null}` (`since` is when the post began, on the box's clock, so the dot of a live post
   shows its time; a box before it sends none and the dot stands alone) at once when `after` is not the current `seq`, else after a change or 25 s. The page keeps
   one read per open chat (the stream `/api/chat/live/stream` on a box on `0.1.0-beta.390` or later,
@@ -1085,11 +1092,22 @@ networks.
   wake-up where the agent only thought is still dropped, not saved as a grey line. It is a flag, not a new
   part type, because `chatReplyOf` refuses a whole reply with an unknown part, and an older page
   shows a flagged part as plain text. Raw reasoning never reaches Metro: Claude returns none and
-  OpenAI encrypts it. A worker's thinking and
-  its inner messages are never in the reply: a subagent's row (its `Agent` tool part) carries
-  only `steps` (how many tools it called) and `now` (its latest tool and first argument, 200
-  characters), updated live, and `worker`, the worker's id (`WORKER_ID_RE`), set from the SDK's
-  `task_started` message for that `tool_use_id` (2026-12-01). **A worker resumed with `SendMessage`
+  OpenAI encrypts it. A worker's inner messages are never in the reply: a subagent's row (its
+  `Agent` tool part) carries only `steps` (how many tools it called), `now` (its latest tool and
+  first argument, 200 characters) and `thought` (its latest note, 200 characters, see below),
+  updated live, and `worker`, the worker's id (`WORKER_ID_RE`), set from the SDK's
+  `task_started` message for that `tool_use_id` (2026-12-01). **A running worker's row may show
+  its latest note as its live line, and nothing more of its conversation** (Less, 2026-12-19;
+  `stepsIn` in `chat-work.ts`): `thought` holds the worker's latest note (its last `thinking` block
+  with text), trimmed, and keeps it while the tools after it run, until a newer note replaces it.
+  The SDK sends each content block as its own message, and a note nearly always comes just before
+  the tool call it announces, so a rule that let the next tool call drop the note would almost
+  never show one (checked on 2026-12-19 in a Claude Code transcript: 473 thinking, 571 tool and
+  215 text entries, never two blocks in one). Before the first note the row shows the last tool. Steps
+  still count only tool calls, the interrupted marker and blank thinking are never a note, and a
+  live worker row (`workers` of the live view) carries the same `thought`. It is a separate field,
+  not `now`, because the page draws `now` as a tool line and a note as quiet words: an older page
+  ignores `thought` and keeps showing the last tool, and an older box never sends it. **A worker resumed with `SendMessage`
   runs again on the card that started it** (2026-12-12: the SDK registers a resumed subagent in the
   background with the `SendMessage` call's `tool_use_id`, which no card has, so before this the box
   never listed it as running): `WorkBook` keeps each task's first card (`workerTools`) and maps the
@@ -1101,8 +1119,8 @@ networks.
   leaving out a worker's own workers, and the page marks running the stored card whose `worker` is
   that id, so it comes first in the sidebar with its time since the resume. Such a row also carries
   the steps and the latest tool of the resumed run (the task's messages that name its `SendMessage`
-  card as their parent), and the page adds those steps to the stored card's, so its line keeps
-  counting live. Its `result` is the report the worker
+  card as their parent), and its latest note the same way, and the page adds those steps to the
+  stored card's, so its line keeps counting live. Its `result` is the report the worker
   handed back (its `SubagentHandback` call's `message`), not the note Claude Code gives the model
   ("This agent's report was delivered to you as a message…", with its id and usage); the model still
   gets that note. The worker's own conversation is read on demand from Metro, which holds the
@@ -1739,7 +1757,10 @@ networks.
     2026-12-16. The page says nothing about it either way (Less, 2026-12-16).
 - **Subagent rows**: a tool part named `Agent` or `Task` is a subagent (`subagentRow` in
   `lib/chat-words.ts`). Its row is named by the input's `description` (else "Subagent"), not in the
-  tool font; while it runs, "N steps · <latest step>" (the part's `steps` and `now`, live) and, on
+  tool font; while it runs, "N steps · <latest step>" (the part's `steps` and `now`, live), or
+  "N steps · <latest note>" when the part carries a `thought` (one line, secondary, its `**bold**`
+  title drawn bold and other marks read as plain words, `noteSpans`; the worker's page writes the
+  same words plain), and, on
   the right, the chat's pulsing dot (never a spinner; any running tool row has it, `RunningFor` in
   `discussions/ActivityDot.tsx`) after how long the worker has run, counted every second (Less,
   2026-12-12). That time is the live worker's `since`: the box stamps a worker the first time the

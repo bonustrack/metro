@@ -47,7 +47,7 @@ import { answeredReplies, type AnsweredBy } from '../../lib/chat-answered.js';
 import { dockState, type LiveTurn } from '../../lib/chat-turn.js';
 import { mentionChoices, type MentionChoice } from '../../lib/mention-menu.js';
 import { MentionPeopleContext } from '../../lib/mention-people.js';
-import { SkillLinksContext } from '../../lib/skill-links.js';
+import { holdsSkillStep, SkillLinksContext } from '../../lib/skill-links.js';
 import { go } from '../../lib/nav.js';
 import { queryError, useOrganizationQuery, useServersQuery } from '../../lib/queries.js';
 import { useDocumentTitle } from '../../lib/title.js';
@@ -199,7 +199,7 @@ function ChatContexts({ page, talk, mentions, closed, children }: { page: Page; 
   const box = useMemo(() => ({ host, agent, live, decide }), [host, agent, live, decide]);
   const files = useMemo(() => ({ host, chat: id, ticket }), [host, id, ticket]);
   const states = useWorkerStates(page, talk);
-  const skills = useSkillLinks(agent, talk.shown.messages);
+  const skills = useSkillLinks(agent, talk.shown.messages, holdsSkillStep(talk.reply.live.parts) || holdsSkillStep(talk.post?.parts ?? []));
   return (
     <ChatBoxContext.Provider value={box}>
       <ChatFileContext.Provider value={files}>

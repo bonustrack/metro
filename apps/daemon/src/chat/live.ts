@@ -1,4 +1,4 @@
-import { chatName, clip, STEP_TEXT_MAX, tokensOf, underOf, WORKER_ID_RE, type ChatPart, type ReplyState } from '@metro-labs/core/chat';
+import { chatName, clip, STEP_TEXT_MAX, thoughtOf, tokensOf, underOf, WORKER_ID_RE, type ChatPart, type ReplyState } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
 import type { ChatProcess } from './process.js';
@@ -13,6 +13,7 @@ export interface LiveWorker {
   worker?: string;
   steps?: number;
   now?: string;
+  thought?: string;
   since?: number;
   tokens?: number;
   under?: Record<string, number>;
@@ -50,7 +51,7 @@ const nowOf = (raw: unknown): Pick<LiveWorker, 'now'> => (typeof raw === 'string
 
 function workerOf(raw: unknown): LiveWorker | null {
   if (!isRecord(raw) || typeof raw.id !== 'string' || raw.id === '') return null;
-  return { id: chatName(raw.id), ...workerIdOf(raw.worker), ...stepsOf(raw.steps), ...nowOf(raw.now), ...tokensOf(raw.tokens), ...underOf(raw.under) };
+  return { id: chatName(raw.id), ...workerIdOf(raw.worker), ...stepsOf(raw.steps), ...nowOf(raw.now), ...thoughtOf(raw.thought), ...tokensOf(raw.tokens), ...underOf(raw.under) };
 }
 
 export const workersOf = (raw: unknown): LiveWorker[] =>
