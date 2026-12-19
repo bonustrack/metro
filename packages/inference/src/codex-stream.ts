@@ -29,7 +29,7 @@ function errorKind(code: string): string {
   return 'api_error';
 }
 
-function usageOf(response: Item): Usage {
+export function responseUsage(response: Item): Usage {
   const usage = isRecord(response.usage) ? response.usage : {};
   const details = isRecord(usage.input_tokens_details) ? usage.input_tokens_details : {};
   const cached = typeof details.cached_tokens === 'number' ? details.cached_tokens : 0;
@@ -161,7 +161,7 @@ export class CodexEventTranslator {
     let out = '';
     for (const key of [...this.blocks.keys()]) out += this.stop(key);
     const stop = forced ?? (this.toolCalls > 0 ? 'tool_use' : 'end_turn');
-    return out + messageEnd(stop, usageOf(response));
+    return out + messageEnd(stop, responseUsage(response));
   }
 
   private incomplete(response: Item): string {

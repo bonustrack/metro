@@ -153,11 +153,17 @@ export function addBeta(headers: Record<string, string>, beta: string): Record<s
   return { ...headers, 'anthropic-beta': [...listed, beta].join(',') };
 }
 
+interface Tally {
+  feed: (text: string) => void;
+  done: () => void;
+}
+
 interface PipeOptions {
   keepalive?: boolean;
   ownCredential?: boolean;
-  scanner?: UsageScanner;
+  scanner?: Tally;
   site?: FailureSite;
+  verbatim?: boolean;
 }
 
 function openResponse(upstream: Response, res: ServerResponse, opts: PipeOptions): boolean {
@@ -208,6 +214,10 @@ async function pump(body: ReadableStream<Uint8Array>, res: ServerResponse, watch
   }
 }
 
+function writeIdle(res: ServerResponse, watch: Watch, streaming: boolean, opts: PipeOptions): void {
+  if (streaming && opts.verbatim !== true) res.write(errorFrame('api_error', idleMessage(watch.ms)));
+}
+
 export async function pipeResponse(upstream: Response, res: ServerResponse, watch: Watch, opts: PipeOptions = {}): Promise<void> {
   const streaming = openResponse(upstream, res, opts);
   const body = upstream.body;
@@ -225,7 +235,7 @@ export async function pipeResponse(upstream: Response, res: ServerResponse, watc
       closeCut(res, errors);
       throw err;
     }
-    if (streaming) res.write(errorFrame('api_error', idleMessage(watch.ms)));
+    writeIdle(res, watch, streaming, opts);
   } finally {
     if (ping !== null) clearInterval(ping);
     watch.stop();

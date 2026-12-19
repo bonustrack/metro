@@ -52,6 +52,7 @@ import { refusePick, takeChatPick } from './chat-pick.js';
 import { namedAsk } from './model-line.js';
 import { planOf } from './plan.js';
 import { codexMessages, forgetCacheRefusals, type CodexDeps } from './codex.js';
+import { forgetCodexVersion } from './codex-version.js';
 import { geminiMessages, type GeminiDeps } from './gemini.js';
 import { countTokens } from './subscription.js';
 import { OPENROUTER_BASE } from './openrouter.js';
@@ -60,10 +61,12 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { forgetUsage, noteUsageHeaders, UsageScanner } from './usage.js';
 import { fitToolSearch } from './tool-search.js';
 import { providerText, siteOf } from './failures.js';
+import { answerResponses } from './responses.js';
 
 const GATEWAY_PREFIX = '/gateway';
 const MESSAGES = '/v1/messages';
 const COUNT = '/v1/messages/count_tokens';
+const RESPONSES = '/v1/responses';
 const MODELS = '/v1/models';
 const HELLO = '/api/hello';
 const ANTHROPIC_API = 'https://api.anthropic.com';
@@ -79,6 +82,7 @@ export interface ModelDeps {
   onCall?: OnCall;
   scope?: string;
   named?: boolean;
+  mayPick?: boolean;
 }
 
 export interface GatewayDeps extends ModelDeps {
@@ -95,6 +99,7 @@ export function resetGatewayState(): void {
   forgetAdaptations(learned);
   forgetLearnedThinking();
   forgetCacheRefusals();
+  forgetCodexVersion();
 }
 
 const keyOf = (req: IncomingMessage): string => headerText(req, 'x-metro-key');
@@ -370,8 +375,8 @@ export function answerModels(req: IncomingMessage, res: ServerResponse, path: st
     res.end(JSON.stringify(deps.named === true ? NAMED_MODELS : modelsBody(deps.setup())));
     return;
   }
-  if (req.method === 'POST' && (path === MESSAGES || path === COUNT)) {
-    dispatch(req, res, path, deps).catch((err: unknown) => {
+  if (req.method === 'POST' && (path === MESSAGES || path === COUNT || path === RESPONSES)) {
+    (path === RESPONSES ? answerResponses(req, res, deps) : dispatch(req, res, path, deps)).catch((err: unknown) => {
       failed(res, err);
     });
     return;

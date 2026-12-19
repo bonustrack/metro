@@ -95,6 +95,22 @@ describe('the box relays its model requests to gateway.metro.box', () => {
     expect(text.slice(text.lastIndexOf('event: '))).toContain('ended its stream before the answer was complete');
   });
 
+  test("Codex's own Responses request goes up like a message, with its chat, and its stream comes back as it came, even cut short", async () => {
+    const cut = 'event: response.created\ndata: {"type":"response.created","response":{"id":"resp_1"}}\n\nevent: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"Hel';
+    answer = (res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.end(cut);
+    };
+    const res = await ask('/v1/responses', { 'x-metro-chat': 'chat0000001', 'session-id': 'sess-1', originator: 'codex_app_server' });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe(cut);
+    const [up] = seen;
+    expect(up).toMatchObject({ method: 'POST', url: '/v1/responses', body: '{"model":"claude-sonnet-5-5","messages":[]}' });
+    expect(up?.headers).toMatchObject({ authorization: `Bearer ${TOKEN}`, 'x-metro-chat': 'chat0000001', 'x-metro-chat-users': 'user_01ALICE,user_01BOB', 'session-id': 'sess-1', originator: 'codex_app_server' });
+    expect(up?.headers['x-metro-key']).toBeUndefined();
+    expect(up?.headers['x-api-key']).toBeUndefined();
+  });
+
   test('without the agent key, or through the public address, nothing goes up', async () => {
     expect((await ask('/v1/messages', { 'x-metro-key': 'wrong' })).status).toBe(401);
     expect((await ask('/v1/messages', { 'x-forwarded-host': 'box.agents.metro.box', 'x-forwarded-for': '1.2.3.4' })).status).toBe(401);
