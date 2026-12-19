@@ -122,9 +122,9 @@ function harness(timing: Record<string, number> = {}, first = 'Move the tracker 
     if (hook === undefined) throw new Error(`no hook for ${tool}`);
     return hook({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { prompt: 'p' }, tool_use_id: id, session_id: 's', transcript_path: '', cwd: '', ...(agent === undefined ? {} : { agent_id: agent }) } as never, id, { signal });
   };
-  const metro = { closed: 0, cfg: null as RunnerConfig | null };
+  const metro = { closed: 0, cfg: null as RunnerConfig | null, stream: undefined as string | undefined };
   const link: ChatMetro = { tools: { config: METRO_CONFIG, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined }, close: () => { metro.closed += 1; } };
-  const session = new ChatSession((line) => out.push(line), open, { quietMs: 20, noticeMs: 60, ...timing }, load, () => Promise.resolve('# Memory\nFrom Metro.'), undefined, (given) => { metro.cfg = given; return Promise.resolve(link); });
+  const session = new ChatSession((line) => out.push(line), open, { quietMs: 20, noticeMs: 60, ...timing }, load, () => Promise.resolve('# Memory\nFrom Metro.'), undefined, (given, stream) => { metro.cfg = given; metro.stream = stream; return Promise.resolve(link); });
   const running = session.run(cfg, ask('m1', first));
   const ready = async (): Promise<FakeSession> => {
     await until(() => fake !== null && fake.inputs.length > 0, 'the first message');
@@ -685,5 +685,62 @@ describe('a question the agent asks the person', () => {
     expect(h.parts('m1').findLast((one) => one.type === 'approval')).not.toHaveProperty('answers');
     h.session.end();
     await h.running;
+  });
+});
+
+describe('the end of a background job the agent started reaches its session', () => {
+  const content = (message: SDKUserMessage | undefined): string => (typeof message?.message.content === 'string' ? message.message.content : '');
+
+  test('a job that ends becomes one Metro message whose answer is a post, never before the person turn ends', async () => {
+    const h = harness();
+    const s = await h.ready();
+    expect(h.metro.stream).toBeUndefined();
+    h.session.job({ id: 'job-1', status: 0, signal: null, ms: 1200 });
+    expect(s.inputs).toHaveLength(1);
+    s.turn(0, text('Started the export.'));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    await until(() => s.inputs.length === 2, 'the notice');
+    expect(content(s.inputs[1])).toBe('Metro: the background job job-1 you started with bash ended with exit code 0 after 1 s. Read what it printed with bash_output (job_id "job-1") and go on with the work it was for.');
+    h.session.job({ id: 'job-2', status: null, signal: 'SIGKILL', ms: 61000 });
+    expect(s.inputs).toHaveLength(2);
+    s.send(state('running'), text('The export is done.', 'j1'), result(null), state('idle'));
+    await until(() => h.posts().length === 1, 'the post');
+    await until(() => s.inputs.length === 3, 'the second notice');
+    expect(content(s.inputs[2])).toContain('job-2 you started with bash was ended by signal SIGKILL after 61 s');
+    const [post = ''] = h.posts();
+    await until(() => h.done(post) !== undefined, 'the post');
+    expect(h.said(post)).toBe('The export is done.');
+    h.session.end();
+    await h.running;
+  });
+
+  test('the session opens its Metro link on the turn stream Metro named for this process', async () => {
+    let fake: FakeSession | null = null;
+    let named: string | undefined;
+    const link: ChatMetro = { tools: { config: METRO_CONFIG, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined }, close: () => undefined };
+    const open: OpenSession = ({ prompt }) => {
+      fake = new FakeSession(prompt);
+      return fake as never;
+    };
+    const session = new ChatSession(() => undefined, open, { quietMs: 20, noticeMs: 60 }, () => Promise.resolve(null), () => Promise.resolve(''), undefined, (_given, stream) => { named = stream; return Promise.resolve(link); });
+    const running = session.run(cfg, { ...ask('m1'), stream: 'strm0000001' });
+    await until(() => fake !== null, 'the session');
+    expect(named).toBe('strm0000001');
+    session.end();
+    await running;
+  });
+
+  test('a job that could not start says why, and a session that ended takes no notice', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.turn(0, text('Tried.'));
+    await until(() => h.done('m1') !== undefined, 'the reply');
+    h.session.job({ id: 'job-3', status: null, signal: null, failed: 'no agent user', ms: 0 });
+    await until(() => s.inputs.length === 2, 'the notice');
+    expect(content(s.inputs[1])).toContain('job-3 you started with bash could not start as the agent (no agent user)');
+    h.session.end();
+    await h.running;
+    h.session.job({ id: 'job-4', status: 0, signal: null, ms: 10 });
+    expect(s.inputs).toHaveLength(2);
   });
 });

@@ -5,7 +5,8 @@ import type { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/se
 import { errMsg } from '@metro-labs/core/log';
 import { CHAT_MCP_INSTRUCTIONS, MCP_INSTRUCTIONS } from './instructions.js';
 import { registerToolHandlers } from './tool-dispatch.js';
-import { computerFor, type ComputerMode } from '../computer/session.js';
+import type { JobEnd } from '@metro-labs/core/chat-job';
+import { computerFor, type ComputerMode, type ComputerSession } from '../computer/session.js';
 import { channelLog, sessionTransport } from './session.js';
 
 export const SIDE_MAX = 8;
@@ -14,13 +15,18 @@ export const SIDE_IDLE_MS = 10 * 60_000;
 export interface SideMark {
   chat?: boolean;
   computer?: ComputerMode | null;
+  stream?: string | null;
 }
+
+export type JobEnded = (stream: string, job: JobEnd) => void;
 
 interface Side {
   server: Server;
   transport: StreamableHTTPServerTransport;
   usedAt: number;
   busy: number;
+  stream: string | null;
+  machine: ComputerSession | undefined;
 }
 
 export class SideSessions {
@@ -31,10 +37,15 @@ export class SideSessions {
   constructor(
     private readonly onSent: (messageId: string) => void,
     private readonly now: () => number = Date.now,
+    private readonly jobEnded: JobEnded = () => undefined,
   ) {}
 
   get size(): number {
     return this.open.size;
+  }
+
+  liveJobs(stream: string): number {
+    return [...this.open.values()].reduce((sum, side) => sum + (side.stream === stream ? (side.machine?.jobs.live ?? 0) : 0), 0);
   }
 
   find(id: string): StreamableHTTPServerTransport | undefined {
@@ -51,7 +62,7 @@ export class SideSessions {
       if (pending !== undefined) return pending;
     }
     const id = adoptId ?? randomUUID();
-    const started = this.create(id, adoptId !== undefined, mark.chat === true, mark.computer ?? null).finally(() => {
+    const started = this.create(id, adoptId !== undefined, mark).finally(() => {
       this.starting.delete(id);
     });
     this.starting.set(id, started);
@@ -73,11 +84,14 @@ export class SideSessions {
     await Promise.all([...this.open.keys()].map((id) => this.drop(id)));
   }
 
-  private async create(id: string, adopted: boolean, chat: boolean, computer: ComputerMode | null): Promise<StreamableHTTPServerTransport> {
+  private async create(id: string, adopted: boolean, mark: SideMark): Promise<StreamableHTTPServerTransport> {
+    const chat = mark.chat === true;
+    const computer = mark.computer ?? null;
+    const stream = mark.stream ?? null;
     this.sweep();
     await Promise.all(this.leastRecent(this.open.size - SIDE_MAX + 1).map((old) => this.drop(old)));
     const server = new Server({ name: 'metro', version: '0.1.0' }, { capabilities: { tools: {} }, instructions: chat ? CHAT_MCP_INSTRUCTIONS : MCP_INSTRUCTIONS });
-    const machine = computerFor(computer);
+    const machine = computerFor(computer, stream === null ? undefined : (job) => { this.jobEnded(stream, job); });
     registerToolHandlers(server, undefined, { onSent: this.onSent, chat, ...(machine === undefined ? {} : { computer: machine }) });
     const transport = sessionTransport(id, undefined, adopted);
     await server.connect(transport);
@@ -85,7 +99,7 @@ export class SideSessions {
       machine?.close();
       if (this.open.get(id)?.server === server) this.open.delete(id);
     };
-    const side: Side = { server, transport, usedAt: this.now(), busy: 0 };
+    const side: Side = { server, transport, usedAt: this.now(), busy: 0, stream, machine };
     this.open.set(id, side);
     this.byTransport.set(transport, side);
     channelLog('session: side session opened, the agent session is kept', 'id', id, 'adopted', adopted, 'chat', chat, 'computer', computer, 'open', this.open.size);

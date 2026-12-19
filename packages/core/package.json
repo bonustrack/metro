@@ -18,6 +18,7 @@
     "./automation-types": "./src/automation-types.ts",
     "./call": "./src/call.ts",
     "./chat": "./src/chat.ts",
+    "./chat-job": "./src/chat-job.ts",
     "./chat-question": "./src/chat-question.ts",
     "./chat-worker": "./src/chat-worker.ts",
     "./chat-mentions": "./src/chat-mentions.ts",

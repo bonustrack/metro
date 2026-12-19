@@ -11,6 +11,7 @@ import { JOB_HEAD, JOB_TAIL, JOBS_LIVE_MAX } from './jobs.js';
 import { IMAGE_MAX, PDF_MAX, type ComputerResult } from './media.js';
 import { applyPatchTool } from './patch-apply.js';
 import type { ComputerMode, ComputerSession } from './session.js';
+import { FETCH_MAX, FETCH_TEXT_MAX, FETCH_TIME_S, webFetchTool } from './web-fetch.js';
 
 export const NO_AGENT_USER =
   'The computer tools run only as the agent user, and this machine has none, so nothing ran. Metro never runs them as its own user.';
@@ -152,6 +153,20 @@ export const COMPUTER_DEFS: ToolDef[] = [
     group: 'read',
   },
   {
+    name: 'web_fetch',
+    description:
+      "Fetch a web page from the agent's computer, as the agent user, and get it as text: an HTML page is reduced to its readable text, " +
+      'with its title, headings, list items and links as [text](url); JSON, XML and other text come as they are. ' +
+      `Only http and https, redirects followed, at most ${String(FETCH_MAX)} bytes downloaded and ${String(FETCH_TEXT_MAX)} characters answered, ` +
+      `${String(FETCH_TIME_S)} s at most. An image, a PDF or another file is refused: download it with bash and open it with read_file.`,
+    inputSchema: {
+      type: 'object',
+      properties: { url: { type: 'string', description: 'The http or https address to fetch.' } },
+      required: ['url'],
+    },
+    group: 'read',
+  },
+  {
     name: 'bash_kill',
     description: 'Stop a background job and everything it started, then answer what it printed since the last read and how it ended.',
     inputSchema: { type: 'object', properties: { job_id: JOB_ID }, required: ['job_id'] },
@@ -194,6 +209,7 @@ const HANDLERS = new Map<string, Handler>([
   ['grep', grepTool],
   ['bash_output', bashOutputTool],
   ['bash_kill', bashKillTool],
+  ['web_fetch', webFetchTool],
   ['apply_patch', applyPatchTool],
 ]);
 

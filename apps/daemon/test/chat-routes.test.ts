@@ -94,7 +94,7 @@ describe('the chat routes', () => {
     const started = await post('/api/chat/turns', { ticket: ticketOf(), text: 'Hello' });
     expect(await started.json()).toEqual({ turn: 'msg00000001' });
     await tick();
-    expect(only(made.children).sent[0]).toEqual({ t: 'turn', id: 'msg00000001', prompt: 'Hello', from: { name: 'Alice', email: 'alice@example.com' }, chat: 'chat0000001', resume: null });
+    expect(only(made.children).sent[0]).toEqual({ t: 'turn', id: 'msg00000001', prompt: 'Hello', from: { name: 'Alice', email: 'alice@example.com' }, chat: 'chat0000001', resume: null, stream: expect.any(String) });
     only(made.children).say({ t: 'part', n: 0, part: { type: 'text', text: 'Hi' } });
     await tick();
     const view = ticketOf({ act: 'view', message: null, digest: null });

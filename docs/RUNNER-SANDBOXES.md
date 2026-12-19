@@ -441,6 +441,36 @@ measurements below, on one test agent.
    sandbox.
 3. `metro-runners.timer` on the host.
 
+## Step 2 as built (2026-12-19)
+
+The code half of step 2. Nothing here runs on the server yet: the link network, the runner
+sandbox and its image are the deploy half.
+
+- **The runner key** (`apps/daemon/src/agents/runner-key.ts`): `mrk_` plus 32 random bytes in
+  base64url, written at boot to `<agents dir>/runner-key` (0600) and kept across restarts; a file
+  that does not hold a key of that shape is replaced. `setRunnerKey` keeps its SHA-256 beside the
+  key map, and `agentIdForKey` answers it as the sole agent of the key map (none when the map holds
+  no agent or more than one), so it opens `/mcp`, the gateway, `/api/tail`, uploads, `/attach`,
+  `/mcp/sessions/stage` and the skill loader exactly as the agent key does, and nothing through
+  the proxy. The agent view never copies it (and removes one found there), and the bundle carries
+  none. A key that cannot be written is logged, and the daemon runs on without a runner.
+  `test/runner-key.test.ts`.
+- **`web_fetch {url}`** (`computer/web-fetch.ts`, `computer/html-text.ts`): curl as the agent,
+  `http` and `https` only for the url and each of 5 redirects, 10 s to connect, 30 s in all, 3 MiB
+  read; HTML answered as text with its title, links, headings, lists, tables and code blocks
+  kept, text, JSON and XML as they are, anything else refused with a pointer to `bash` and
+  `read_file`; 100,000 characters at most. No `prompt` parameter: the tool answers the page and the
+  model reads it. A status of 400 or more is an error that still carries the text. Read group,
+  `readOnlyHint`, computer sessions only, off the main thread.
+- **Job events**: the daemon names each chat process's turn stream (`ChatProcess.stream`, sent
+  as `stream` in its first turn line), and the chat process puts it on its MCP requests
+  (`x-metro-turn-stream`). When a job of that session ends and `bash_output` has not shown its end
+  within a second (and no `bash_kill` or close stopped it), the daemon sends
+  `{t: 'job', id, status, signal, failed?, ms}` to that chat process, which gives its session one
+  message, `Metro: the background job <id> you started with bash ended ...`, once no person turn
+  runs; the answer is a post. A chat process with a live job is neither ended nor kept when idle.
+  This works for chats on the box too, which have no computer today, so it changes nothing there.
+
 ## Decisions
 
 1. **Gemini's login** (Less, 2026-12-19): "Allow the login on the box". With this plan, the box

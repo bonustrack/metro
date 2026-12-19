@@ -19,6 +19,12 @@ describe('the turn line metro chat reads', () => {
     for (const chat of ['../x', 'chat0000001\nx-evil: 1', 'short', 7, null]) expect(requestOf({ t: 'turn', prompt: 'Hi', chat })?.chat).toBeNull();
   });
 
+  test("the turn stream Metro names for this process is read only when it is a plain id", () => {
+    expect(requestOf({ t: 'turn', prompt: 'Hi', stream: 'strm0000001' })?.stream).toBe('strm0000001');
+    expect(requestOf({ t: 'turn', prompt: 'Hi' })).not.toHaveProperty('stream');
+    for (const stream of ['../x', 'strm0000001\nx-evil: 1', 'short', 7, null]) expect(requestOf({ t: 'turn', prompt: 'Hi', stream })).not.toHaveProperty('stream');
+  });
+
   test('a model picked for the chat is read only when it names an account id and a plain model id', () => {
     const pick = { connection: 'connAAAAAAA', model: 'openai/gpt-5.2:nitro' };
     expect(requestOf({ t: 'turn', prompt: 'Hi', model: pick })?.model).toEqual(pick);

@@ -64,7 +64,7 @@ describe('the orchestrator guard the CLI ships', () => {
   }, SPAWNS_MS);
 
   test('the computer tools are work like Bash, Read, Write and Edit: refused on the main thread but for looking at an image, allowed in a worker and in a chat', () => {
-    for (const tool of ['bash', 'bash_output', 'bash_kill', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'apply_patch'].map((name) => `mcp__metro__${name}`)) {
+    for (const tool of ['bash', 'bash_output', 'bash_kill', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'apply_patch', 'web_fetch'].map((name) => `mcp__metro__${name}`)) {
       expect(guard({ tool_name: tool, tool_input: { command: 'ls', path: 'notes.md' } })).toMatch(/^deny: The main thread is orchestrator-only/);
       expect(guard({ tool_name: tool, agent_id: 'w1', tool_input: { command: 'ls', path: 'notes.md' } })).toBe('allow');
       expect(guard({ tool_name: tool, tool_input: { command: 'ls', path: 'notes.md' } }, EMPTY, 'chat')).toBe('allow');

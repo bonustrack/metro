@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { JobEnd } from '@metro-labs/core/chat-job';
 import { errMsg, log } from '@metro-labs/core/log';
 import { Capture, type Command } from './run.js';
 
@@ -8,6 +9,7 @@ export const JOB_HEAD = 20_000;
 export const JOB_TAIL = 10_000;
 const DRAIN_MS = 500;
 const STOP_GRACE_MS = 5_000;
+const NOTICE_MS = 1_000;
 
 interface Ended {
   status: number | null;
@@ -23,6 +25,7 @@ interface Job {
   ended: Ended | null;
   endedAt: number | null;
   stopped: boolean;
+  seen: boolean;
   done: Promise<void>;
   wake: (() => void)[];
 }
@@ -52,7 +55,11 @@ export class Jobs {
   private seq = 0;
   private readonly all = new Map<string, Job>();
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly ended?: (job: JobEnd) => void,
+    private readonly noticeMs = NOTICE_MS,
+  ) {}
 
   get live(): number {
     return [...this.all.values()].filter((job) => job.ended === null).length;
@@ -63,7 +70,7 @@ export class Jobs {
     this.seq += 1;
     const id = `job-${String(this.seq)}`;
     const child = spawn(command[0], command[1], { stdio: ['pipe', 'pipe', 'pipe'], cwd: '/' });
-    const job: Job = { id, child, pending: new Capture(JOB_HEAD, JOB_TAIL), startedAt: this.now(), ended: null, endedAt: null, stopped: false, done: Promise.resolve(), wake: [] };
+    const job: Job = { id, child, pending: new Capture(JOB_HEAD, JOB_TAIL), startedAt: this.now(), ended: null, endedAt: null, stopped: false, seen: false, done: Promise.resolve(), wake: [] };
     job.done = this.watch(job);
     child.stdin.on('error', (err) => {
       log.debug({ job: id, err: errMsg(err) }, 'computer: a background job closed its input early');
@@ -79,6 +86,7 @@ export class Jobs {
     if (job === undefined) return null;
     const output = job.pending.total === 0 ? '' : job.pending.text();
     job.pending = new Capture(JOB_HEAD, JOB_TAIL);
+    if (job.ended !== null) job.seen = true;
     return { id, running: job.ended === null, ms: (job.endedAt ?? this.now()) - job.startedAt, output, ended: job.ended, stopped: job.stopped };
   }
 
@@ -130,6 +138,7 @@ export class Jobs {
         job.endedAt = this.now();
         resolve();
         rouse(job);
+        this.notice(job);
       };
       const heard = (chunk: Buffer): void => {
         job.pending.push(chunk);
@@ -151,6 +160,20 @@ export class Jobs {
         end({ status, signal });
       });
     });
+  }
+
+  private notice(job: Job): void {
+    const ended = this.ended;
+    if (ended === undefined || job.stopped) return;
+    setTimeout(() => {
+      if (job.seen || job.stopped || job.ended === null) return;
+      job.seen = true;
+      try {
+        ended({ id: job.id, status: job.ended.status, signal: job.ended.signal, ...(job.ended.failed === undefined ? {} : { failed: job.ended.failed }), ms: (job.endedAt ?? this.now()) - job.startedAt });
+      } catch (err) {
+        log.warn({ job: job.id, err: errMsg(err) }, 'computer: the end of a background job could not be told to its session');
+      }
+    }, this.noticeMs).unref();
   }
 
   private forgetOld(): void {

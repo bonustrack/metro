@@ -5,7 +5,9 @@ import { jobCommand, type ComputerHost } from '../src/computer/host.ts';
 import { JOBS_LIVE_MAX } from '../src/computer/jobs.ts';
 import { ComputerSession } from '../src/computer/session.ts';
 import { runComputerTool } from '../src/computer/tools.ts';
+import type { JobEnd } from '@metro-labs/core/chat-job';
 import { freshHome, localHost, textOf } from './computer-host.ts';
+import { waitFor } from './wait.ts';
 
 const home = freshHome();
 const host = localHost(home);
@@ -165,5 +167,37 @@ describe('bash_output can wait', () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(290);
     for (const wait_ms of [-1, 600_001, 1.5, '10']) expect((await call(session, 'bash_output', { job_id: id, wait_ms })).isError).toBe(true);
     await call(session, 'bash_kill', { job_id: id });
+  });
+});
+
+describe('the end of a background job reaches its session', () => {
+  const told = (): { session: ComputerSession; ends: JobEnd[] } => {
+    const ends: JobEnd[] = [];
+    const session = new ComputerSession('base', (job) => { ends.push(job); });
+    sessions.push(session);
+    return { session, ends };
+  };
+
+  test('once, with how it ended, when nothing read that it ended', async () => {
+    const { session, ends } = told();
+    const id = await start(session, 'echo hi; exit 3');
+    await waitFor(() => ends.length > 0, 4000);
+    await Bun.sleep(1200);
+    expect(ends).toHaveLength(1);
+    expect(ends[0]).toMatchObject({ id, status: 3, signal: null });
+    expect(ends[0]?.ms).toBeGreaterThanOrEqual(0);
+  });
+
+  test('not when bash_output already showed the end, nor when bash_kill or the session stopped the job', async () => {
+    const read = told();
+    const shown = await start(read.session, 'true');
+    expect(textOf(await call(read.session, 'bash_output', { job_id: shown, wait_ms: 3000 }))).toMatch(/ended with exit code 0/);
+    const killed = told();
+    await call(killed.session, 'bash_kill', { job_id: await start(killed.session, 'sleep 30') });
+    const closed = told();
+    await start(closed.session, 'sleep 30');
+    closed.session.close();
+    await Bun.sleep(1800);
+    expect([...read.ends, ...killed.ends, ...closed.ends]).toEqual([]);
   });
 });

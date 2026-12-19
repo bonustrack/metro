@@ -16,12 +16,12 @@ import {
 } from './raw-get-stream.js';
 import { errMsg } from '@metro-labs/core/log';
 import { isRecord } from '@metro-labs/core/is-record';
-import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER } from '@metro-labs/core/chat';
+import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER, TURN_STREAM_HEADER, turnStreamOf } from '@metro-labs/core/chat';
 import { computerModeOf, type ComputerMode } from '../computer/session.js';
 import type { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { channelLog, RUNNER_CLIENT, type McpSession } from './session.js';
 import { SessionSlot } from './session-slot.js';
-import { SideSessions } from './side-sessions.js';
+import { SideSessions, type JobEnded } from './side-sessions.js';
 import { connectCallBridge } from './call-bridge.js';
 import { connectOwnerRoute, type OwnerRoute } from './owner-route.js';
 import { relayLine } from './permission-relay.js';
@@ -81,7 +81,7 @@ async function resolveSession(
   const held = current?.heldByRunner === true;
   const presented = headerValue(req, 'mcp-session-id');
   const computer = computerModeOf(headerValue(req, COMPUTER_MCP_HEADER));
-  if (headerValue(req, CHAT_MCP_HEADER) !== undefined) return { side: await chatSide(sides, isInitialize(body) ? undefined : presented, computer) };
+  if (headerValue(req, CHAT_MCP_HEADER) !== undefined) return { side: await chatSide(sides, isInitialize(body) ? undefined : presented, computer, turnStreamOf(headerValue(req, TURN_STREAM_HEADER))) };
   if (isInitialize(body)) {
     if (held && clientName(body) !== RUNNER_CLIENT) return { side: await sides.start(undefined, { computer }) };
     return { main: await slot.open(identity, undefined, computer) };
@@ -93,9 +93,9 @@ async function resolveSession(
   return undefined;
 }
 
-const chatSide = (sides: SideSessions, presented: string | undefined, computer: ComputerMode | null): Promise<StreamableHTTPServerTransport> => {
+const chatSide = (sides: SideSessions, presented: string | undefined, computer: ComputerMode | null, stream: string | null): Promise<StreamableHTTPServerTransport> => {
   const found = presented === undefined ? undefined : sides.find(presented);
-  return found === undefined ? sides.start(presented, { chat: true, computer }) : Promise.resolve(found);
+  return found === undefined ? sides.start(presented, { chat: true, computer, stream }) : Promise.resolve(found);
 };
 
 async function byId(slot: SessionSlot, sides: SideSessions, presented: string, identity: RequestIdentity, computer: ComputerMode | null): Promise<Routed> {
@@ -150,11 +150,12 @@ function promptLineIn(session: McpSession | undefined, requestId: string, callLi
   return relayLine({ relay: session.relay, inScope: (line) => session.inScope(line), live: session.live, log: channelLog }, requestId, callLine);
 }
 
-export async function createMetroMcp(options: { liveEvents?: boolean; publish?: OwnerRoute['publish'] } = {}): Promise<{
+export async function createMetroMcp(options: { liveEvents?: boolean; publish?: OwnerRoute['publish']; jobEnded?: JobEnded } = {}): Promise<{
   httpHandler: (req: IncomingMessage, res: ServerResponse) => Promise<void>;
   startInbound: () => void;
   setLiveEvents: (on: boolean) => void;
   switchModel: (model: string | null, models: string[]) => boolean;
+  liveJobs: (stream: string) => number;
 }> {
   await activeSlot?.close();
   await activeSides?.closeAll();
@@ -162,7 +163,7 @@ export async function createMetroMcp(options: { liveEvents?: boolean; publish?: 
   activeSlot = slot;
   const sides = new SideSessions((id) => {
     slot.current?.relay.noteSent(id);
-  });
+  }, Date.now, options.jobEnded);
   activeSides = sides;
   stopToolNotices?.();
   stopToolNotices = onConnectorToolsChanged(() => {
@@ -222,5 +223,5 @@ export async function createMetroMcp(options: { liveEvents?: boolean; publish?: 
 
   const switchModel = (model: string | null, models: string[]): boolean => noticeModel(slot.current, model, models);
 
-  return { httpHandler, startInbound, setLiveEvents, switchModel };
+  return { httpHandler, startInbound, setLiveEvents, switchModel, liveJobs: (stream) => sides.liveJobs(stream) };
 }

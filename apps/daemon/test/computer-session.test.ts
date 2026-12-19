@@ -8,7 +8,7 @@ import { serve, type Served } from './serve.ts';
 import { settle } from './wait.ts';
 
 const TOKEN = 'mk_computer_session';
-const COMPUTER = ['bash', 'bash_kill', 'bash_output', 'edit_file', 'glob', 'grep', 'read_file', 'write_file'];
+const COMPUTER = ['bash', 'bash_kill', 'bash_output', 'edit_file', 'glob', 'grep', 'read_file', 'web_fetch', 'write_file'];
 
 let server: Served | undefined;
 let url = '';

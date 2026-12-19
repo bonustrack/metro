@@ -72,7 +72,7 @@ describe('a chat turn on the box', () => {
     const turn = start(made, 1);
     const child = only(made.children);
     await tick();
-    expect(child.sent[0]).toEqual({ t: 'turn', id: 'msg00000001', prompt: 'prompt 1', from: { name: 'Alice', email: 'alice@example.com' }, chat: 'chat0000001', resume: null });
+    expect(child.sent[0]).toEqual({ t: 'turn', id: 'msg00000001', prompt: 'prompt 1', from: { name: 'Alice', email: 'alice@example.com' }, chat: 'chat0000001', resume: null, stream: expect.any(String) });
     child.say({ t: 'session', id: 'a7fb5be2-f586-40cd-a384-7121b757f759' });
     child.say({ t: 'part', n: 0, part: { type: 'text', text: 'Hi' } });
     child.say({ t: 'delta', n: 0, d: ' Alice' });
@@ -87,7 +87,7 @@ describe('a chat turn on the box', () => {
     expect(made.sessions.kept.get('chat0000001')).toBe('a7fb5be2-f586-40cd-a384-7121b757f759');
     start(made, 2);
     await tick();
-    expect(only(made.children, 1).sent[0]).toEqual({ t: 'turn', id: 'msg00000002', prompt: 'prompt 2', from: { name: 'Alice', email: 'alice@example.com' }, chat: 'chat0000001', resume: 'a7fb5be2-f586-40cd-a384-7121b757f759' });
+    expect(only(made.children, 1).sent[0]).toEqual({ t: 'turn', id: 'msg00000002', prompt: 'prompt 2', from: { name: 'Alice', email: 'alice@example.com' }, chat: 'chat0000001', resume: 'a7fb5be2-f586-40cd-a384-7121b757f759', stream: expect.any(String) });
   });
 
   test('answers one turn per chat at a time, and at most a few chats at once', () => {
@@ -268,5 +268,40 @@ describe('saving the reply on metro.box', () => {
     await waited;
     expect(Date.now() - started).toBeLessThan(1_000);
     expect(turn.view(0).events).toHaveLength(1);
+  });
+});
+
+describe('the end of a background job', () => {
+  test('reaches only the chat process whose MCP session named that turn stream', async () => {
+    const made = fresh();
+    start(made, 1);
+    start(made, 2, 'chat0000002');
+    await tick();
+    const [first, second] = [only(made.children), only(made.children, 1)];
+    const stream = first.sent[0]?.stream;
+    expect(stream).toMatch(/^[A-Za-z0-9_-]{11}$/);
+    expect(second.sent[0]?.stream).not.toBe(stream);
+    made.turns.jobEnded(String(stream), { id: 'job-1', status: 0, signal: null, ms: 1200 });
+    made.turns.jobEnded('nostream000', { id: 'job-2', status: 1, signal: null, ms: 5 });
+    await tick();
+    expect(first.sent.filter((line) => line.t === 'job')).toEqual([{ t: 'job', id: 'job-1', status: 0, signal: null, ms: 1200 }]);
+    expect(second.sent.filter((line) => line.t === 'job')).toEqual([]);
+  });
+
+  test('a chat with a job still running stays open when it goes quiet, and ends once its jobs are done', async () => {
+    const live = new Map<string, number>();
+    const made = fresh({ liveJobs: (stream) => live.get(stream) ?? 0, keepMs: 0 });
+    start(made, 1);
+    const child = only(made.children);
+    await tick();
+    live.set(String(child.sent[0]?.stream), 1);
+    child.say({ t: 'done', state: 'done', error: null });
+    child.say({ t: 'idle' });
+    await tick(40);
+    expect(child.sent.some((line) => line.t === 'end')).toBe(false);
+    live.clear();
+    child.say({ t: 'idle' });
+    await tick(40);
+    expect(child.sent.some((line) => line.t === 'end')).toBe(true);
   });
 });

@@ -58,6 +58,8 @@ import { WorkersReport } from '../chat/workers-report.js';
 import { signalChatTurn, spawnChatTurn } from '../claude/chat-process.js';
 import { chatGone, enrolledServer, postChatFollowUp, postChatReply, postChatTags, postChatTitle, postChatWorkers, postLimited, replyRefused } from '../connectors/chat-reply.js';
 import { ensureLocalAgent, localOwner } from '../agents/file-admin.js';
+import { ensureRunnerKey } from '../agents/runner-key.js';
+import { setRunnerKey } from '../agents/keys.js';
 import { ensureStationDeps } from '../stations/runtime-deps.js';
 import { localSessionApis } from '../routes/local-mode.js';
 import type { SessionApis } from '../routes/session-apis.js';
@@ -143,7 +145,8 @@ const chatSessions = new ChatSessions(chatSessionStore(METRO_API, () => readAgen
 const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHome() ?? homedir(), 'chat-files')));
 
 const chatWorkers = new WorkersReport((chat, running) => postChatWorkers(chat, running));
-const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
+let liveJobs: (stream: string) => number = () => 0;
+const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, liveJobs: (stream) => liveJobs(stream), sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {
@@ -190,6 +193,7 @@ async function main(): Promise<void> {
   applyLocalOwner();
   const signingKeys = installBearerSessions(agentsDir(), localOwner);
   log.info({ agent: await ensureLocalAgent() }, 'local daemon: agent');
+  makeRunnerKey();
   await materializeFrom(fileSource);
   ensureStationDeps();
   forgetOrphans(knownAccounts());
@@ -200,7 +204,8 @@ async function main(): Promise<void> {
   moveOldChatSessions(agentsDir(), chatSessions).catch((err: unknown) => {
     log.warn({ err: errMsg(err) }, 'chat: the old chat sessions file could not be moved to Metro');
   });
-  const metroMcp = await createMetroMcp({ liveEvents: liveEvents(), publish: emit });
+  const metroMcp = await createMetroMcp({ liveEvents: liveEvents(), publish: emit, jobEnded: chatTurns.jobEnded });
+  liveJobs = metroMcp.liveJobs;
   watchModelChanges(models, metroMcp.switchModel);
   webhookServer = await startWebhookServer(
     emit,
@@ -234,6 +239,14 @@ async function main(): Promise<void> {
   startClaude().catch((err: unknown) => {
     log.warn({ err: errMsg(err) }, 'claude: could not start the Claude Code side');
   });
+}
+
+function makeRunnerKey(): void {
+  try {
+    setRunnerKey(ensureRunnerKey(agentsDir()));
+  } catch (err) {
+    log.warn({ err: errMsg(err) }, 'runner: the runner key could not be made, so no runner can reach this daemon');
+  }
 }
 
 const sessionPlaces = {

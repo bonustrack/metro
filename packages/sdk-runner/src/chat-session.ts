@@ -5,6 +5,8 @@ import { CHAT_ERROR_MAX, clip } from '@metro-labs/core/chat';
 import { approvalId, newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import type { ChatAnswers } from '@metro-labs/core/chat-question';
+import type { JobEnd } from '@metro-labs/core/chat-job';
+import { JobNotices } from './chat-jobs.js';
 import { ChatAskers } from './chat-askers.js';
 import { askResult, ChatAsks, DENIED, questionRefusal, type Answered } from './chat-asks.js';
 import { TagAsks } from './chat-tags-tool.js';
@@ -48,6 +50,7 @@ export class ChatSession {
   private readonly calls = new CallMeter();
   private readonly asks = new ChatAsks();
   private readonly pending: TurnRequest[] = [];
+  private readonly notices = new JobNotices();
   private session: Query | null = null;
   private input: TurnInput | null = null;
   private asking: Reply | null = null;
@@ -75,7 +78,7 @@ export class ChatSession {
     this.asking = first;
     this.headers = new ChatHeaders(process.env.ANTHROPIC_CUSTOM_HEADERS, request);
     this.load = this.loader ?? skillLoader(cfg.mcpUrl, cfg.key);
-    const [memory, staged, metro] = await Promise.all([this.memory(cfg), this.stage(cfg, request.resume), this.openMetro(cfg)]);
+    const [memory, staged, metro] = await Promise.all([this.memory(cfg), this.stage(cfg, request.resume), this.openMetro(cfg, request.stream)]);
     this.metro = metro;
     if (this.closed || first.stopping) {
       this.shutdown(ENDED_EARLY);
@@ -118,6 +121,12 @@ export class ChatSession {
     this.next();
     this.timers.settle();
     return true;
+  }
+
+  job(end: JobEnd): void {
+    if (this.closed) return;
+    this.notices.add(end);
+    this.next();
   }
 
   answer(id: string, allow: boolean, answers: ChatAnswers | null = null): void {
@@ -279,7 +288,10 @@ export class ChatSession {
   private next(): void {
     if (this.asking !== null || this.turning || this.closed || this.input === null) return;
     const request = this.pending.shift();
-    if (request === undefined) return;
+    if (request === undefined) {
+      this.turning = this.notices.pushNext(this.input);
+      return;
+    }
     const reply = this.turnReply(request.id);
     this.asking = reply;
     const switched = this.switched(request).catch((err: unknown) => {
