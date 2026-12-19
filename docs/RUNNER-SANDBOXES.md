@@ -519,12 +519,31 @@ sandbox and its image are the deploy half.
   so no chat goes to the runner until step 3.
 - **Warm sessions**: a runner session is kept 60 minutes, 6 at most, with 9 live, counted apart
   from the box's 2 kept and 5 live (`kept.ts`); the 3 running turns stay one cap for both.
-- **`bun run runner-check`** (`scripts/sdk-runner/runner-check.ts`, outside the gate, not run yet):
+- **`bun run runner-check`** (`scripts/sdk-runner/runner-check.ts`, outside the gate, run on Emma,
+  see Measured on the test agent):
   one chat turn through the remote spawner (time to connect, to the first delta, in all, and the
   transcript bytes copied), then 200 `read_file` and 200 `bash true` calls with the runner key at
   `METRO_RUNNER_DAEMON`, p50 and p95. Run it in the runner sandbox for the computer calls over the
   link (`METRO_RUNNER_KEY_FILE=/etc/metro-runner/key`), and as `metro` in the agent sandbox for the
-  turn (the key at `<agents dir>/runner-key`, the url file).
+  turn (the key at `<agents dir>/runner-key`, the url file). A sandbox has no checkout, so the
+  script goes in as one file: `bun build --target=bun scripts/sdk-runner/runner-check.ts`.
+
+### Measured on the test agent (Emma, beta.401, 2026-12-19)
+
+- **Computer calls over the link** (from the runner sandbox, 200 each, none failed): `read_file`
+  p50 45 ms, p95 59 ms; `bash true` p50 39 ms, p95 57 ms. The same calls made inside the agent
+  sandbox: `read_file` p50 60 ms, p95 170 ms; `bash true` p50 45 ms, p95 61 ms. The link adds
+  nothing measurable. Whether `sudo` costs more than about 20 ms over the command (What could slow
+  it down, point 1) needs the bare command timed in the sandbox, which was not done.
+- **A runner turn started by the daemon**: connected in 12 ms, first delta at 1.6 s, done at
+  1.7 s, 126 KB of transcript copied back. The first turn the runner ever ran took 3.5 s to its
+  first delta.
+- **Not measured yet**: the same turn on the box today, so there is no before and after. Step 3
+  measures both on Emma's own chats before any of them moves.
+- **Before the restart that gave Emma her link**: the restart wipes everything outside the four
+  mounted folders, and Emma ran five Postgres servers she had started by hand, one with its data in
+  `/tmp`. Each data folder's `postmaster.opts` names the exact command, and a script started from
+  an `@reboot` crontab line brings them back. Look for such servers before recreating any agent.
 - **Left as limits**: a transcript the runtime rewrites (not appends) is not sent again; a file
   `share_file` names that is missing is left out of the reply and logged, not told to the model;
   the memory routine tool answers that it is not set up in the runner; the design's Monitor lines

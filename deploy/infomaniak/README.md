@@ -73,7 +73,9 @@ launchpad, dbus, systemd), and the tools installed by hand on one (`poppler-util
 never replacing a file), mounted at `/var/lib/metro`, `/home/agent`,
 `/var/spool/cron` and `/etc/systemd/system`, and starts the container `agent-<name>` in gVisor
 with that memory cap; it refuses while that container runs, so a live agent is never recreated by
-mistake (`docker stop -t 60 agent-<name>` first, which also takes a newer image). It keeps the
+mistake (`docker stop -t 60 agent-<name>` first). It pulls the image first, so a start takes the
+newest one the `infomaniak.yml` workflow built (a local tag like `metro-agent:before-ripgrep`, given
+as `AGENT_IMAGE`, cannot be pulled and starts as it is, with a warning). It keeps the
 agent's port in `/srv/agents/<name>/port` (from 20001 up, published on the host's loopback only),
 hands the sandbox its address `https://<node>.agents.metro.box` (`/etc/metro-public-url`), writes
 its Caddy site file and reloads Caddy. It also gives the agent its private link to a runner
