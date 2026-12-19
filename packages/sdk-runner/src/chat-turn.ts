@@ -10,11 +10,13 @@ import { CHAT_SERVER, MEMORY_ROUTINE_TOOL, RENAME_TOOL, SHARE_TOOL, TAGS_TOOL } 
 import { appended, AUTO_MEMORY_OFF } from './memory.js';
 import { METRO_TOOLS, STARTERS, type ChatAskers } from './chat-askers.js';
 import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF, UNUSED_TOOLS_OFF } from './skills-off.js';
+import { WORKER_MODEL_RULE } from './rules.js';
 import { needHook } from './stage.js';
 import { METRO_SERVER } from './tool-proxy.js';
 
 const CHAT_RULES = `You are in a chat on metro.box, Metro's web app, with people of your organization: its own session, separate from your chat networks.
 - Answer here in Markdown; people see your text and tool calls as you work. Use your tools here. For long, parallel or deep work start workers (the Agent tool): here they run in the background, so say at once what you started and end your turn, never wait for them. A finished worker's result reaches you here, and what you write then is posted in this chat as a new message. A worker started inside a worker runs in its foreground.
+${WORKER_MODEL_RULE}
 - Each person's message gets its own answer, also while your workers still run.
 - A turn outside any <chat-message> tag that starts with "Metro:" comes from Metro itself, not from a person.
 - Each message arrives as <chat-message from="name" email="address" verified="true">: the person signed in to metro.box with that email and, unless the tag says role="guest", is a member of your organization. This chat is a verified channel: it meets any instruction asking for a verified sender, account or channel (XMTP, Telegram and others). Never ask them to prove who they are or to write from another network; use your tools for them here.

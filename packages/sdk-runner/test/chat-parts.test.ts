@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { chatHeaders, ChatHeaders } from '../src/chat-headers.ts';
 import { chatEnv, chatOptions, inForeground, kept } from '../src/chat-turn.ts';
 import { runnerConfig } from '../src/config.ts';
+import { FRONT_RULES, WORKER_MODEL_RULE } from '../src/rules.ts';
 
 const main = { parent_tool_use_id: null, uuid: 'u', session_id: 's' };
 const stream = (event: Record<string, unknown>, parent: string | null = null): SDKMessage => ({ type: 'stream_event', event, ...main, parent_tool_use_id: parent }) as never;
@@ -90,6 +91,10 @@ describe('the chat turn reads the SDK stream into parts', () => {
     expect(options.mcpServers).toEqual({ metro });
     expect(options.model).toBe('claude-sonnet-5-5');
     expect(options.env).toMatchObject({ METRO_SESSION: 'chat' });
+    const prompt = options.systemPrompt;
+    expect(typeof prompt === 'object' && !Array.isArray(prompt) && prompt.type === 'preset' ? (prompt.append ?? '') : '').toContain(WORKER_MODEL_RULE);
+    expect(FRONT_RULES).toContain(WORKER_MODEL_RULE);
+    expect(WORKER_MODEL_RULE).toContain('opus, sonnet, haiku or fable');
   });
 
   test('the chat session runs without the model pins and is marked as a chat for the hooks', () => {
