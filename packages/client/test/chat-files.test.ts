@@ -47,10 +47,10 @@ describe('reading a chat again', () => {
     serve(() => json(page));
     const first = await fetchChat('chat0000001');
     expect(first.rev).toBe(REV);
-    expect(seen[0]?.url.endsWith('/api/chats/chat0000001?events=1')).toBe(true);
+    expect(seen[0]?.url.endsWith('/api/chats/chat0000001?events=1&partial=1')).toBe(true);
     serve(() => json({ same: true, rev: REV, ticket: 'view.two' }));
     const again = await fetchChat('chat0000001', false, first);
-    expect(seen[0]?.url.endsWith(`/api/chats/chat0000001?events=1&seen=0&known=${REV}`)).toBe(true);
+    expect(seen[0]?.url.endsWith(`/api/chats/chat0000001?events=1&seen=0&known=${REV}&partial=1`)).toBe(true);
     expect(again.messages).toBe(first.messages);
     expect(again.people).toBe(first.people);
     expect(again.chat).toBe(first.chat);

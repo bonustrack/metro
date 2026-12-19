@@ -1276,7 +1276,34 @@ networks.
   `{same: true, rev, ticket}`, so the page keeps its messages and takes the new ticket. The read is
   still made in full on the server, so read marks and access checks are unchanged; a page that changed
   its own copy (a sent message, a rename) drops its `rev` and asks for everything; an older api
-  ignores `known`. **The live reply comes as a stream** (2026-12-18, `CHAT_STREAM_SINCE`,
+  ignores `known`. **A read asks only for what changed** (2026-12-20, approved by Less; `chats/since.ts`,
+  the merge is `mergeChatMessages` in `@metro-labs/core/chat-read`): measured on 2026-12-19 on a chat of
+  500 messages, any change (one new message, a spend that moved) sent the whole chat again, 739 KB of JSON
+  (209 KB gzipped). The page adds `&partial=1` to each read of a chat it opens as a member, and
+  api.metro.box then adds `base` to a full answer, a token naming what that answer held: the oldest seq of
+  the window, the newest seq, a SHA-256 of every message but the newest 32, a short hash of each of those
+  32, and short hashes of the chat id, `people`, `spend`, `models` and `replyModels`. The page keeps it
+  with its copy and sends it back as `&base=<token>` (with `known` when it has it). When `rev` matches the
+  answer is `same`, as before. Otherwise api.metro.box still reads the whole chat (read marks and access
+  checks are unchanged) and answers `{partial: true, rev, base, from, after, total, chat, messages, ticket,
+  watch?, place}` plus only those of `people`, `spend`, `models` and `replyModels` that changed:
+  `messages` holds every message newer than `after`, and every one of the newest 32 the page holds whose
+  view changed (a reply or a post saved again, a message a reply answered). The page keeps its messages
+  from `from` to `after`, replaces those the answer brings by id, adds the new ones, drops everything else
+  (also a message it added itself, which comes back as saved) and keeps each part the answer leaves out.
+  **The rule: the page's copy always equals what a full read would give**, so api.metro.box answers the
+  whole page whenever it cannot be sure: a base it cannot read or made for another chat, a window that
+  moved back (the 4 MiB cut moves back when a message gets smaller), a change in a message older than the
+  newest 32 (the hash no longer matches), or one of the newest 32 that is not there any more. When the
+  window moved forward (past 500 messages, or past the 4 MiB cut) it reads the messages that left it, at
+  most 500, only to check the hash, since the page drops them. The page also refuses an answer that does
+  not fit its copy (a change to a message it does not hold, a count other than `total`, messages out of
+  order or twice) and reads the whole chat once more. Nothing is stored and no table changed: every hash
+  comes from the messages the read already holds. An older page sends no `partial` and gets exactly the
+  answers it got before; a page that meets an older api gets full answers without `base` and keeps
+  reading in full. Shared, guest and public reads stay full. In the test fixture of 500 messages, one new
+  message costs 2.2 KB (1.6 KB gzipped) instead of 668 KB (107 KB), and one new reply, which also changes
+  the message it answers, 4.7 KB (2.2 KB) instead of 670 KB (107 KB). **The live reply comes as a stream** (2026-12-18, `CHAT_STREAM_SINCE`,
   `0.1.0-beta.390`, `streamAllowed` in `lib/chat-live.ts`): on a live box of that version or later
   the page reads `…/turns/<message>/stream` and `/api/chat/live/stream` with fetch streaming (the
   browser's `fetch`, and on the phone `expo/fetch`, which Expo installs as the global `fetch` and

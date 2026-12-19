@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { CHAT_FILES_MAX, CHAT_TEXT_MAX, chatFileOf, chatSentModelOf, chatTitleOf, type ChatFile, type SentModel } from '@metro-labs/core/chat';
 import { mentionsIn, type ChatMention } from '@metro-labs/core/chat-mentions';
 import { CHAT_TAG_MAX, chatTagsChangeOf, NO_CHAT_TAGS, type ChatTags } from '@metro-labs/core/chat-tags';
@@ -45,6 +44,7 @@ import {
   type Person,
   type Seen,
 } from '../db/chats.js';
+import { messagesBetween } from '../db/chat-window.js';
 import type { LiveNotices } from '../live/notices.js';
 import { mentionable } from './mentions.js';
 import { replyModelsOf, type ReplyModels } from './reply-models.js';
@@ -185,8 +185,8 @@ export function lastOf(rows: readonly MessageRow[]): LastMessage | undefined {
 
 const namedIn = (messages: readonly MessageView[]): string[] => messages.flatMap((m) => (m.event?.kind === 'members' ? [...m.event.added, ...m.event.removed] : []));
 
-function withAnswers(rows: readonly MessageRow[]): MessageRow[] {
-  const replies = new Map(rows.flatMap((m) => (m.role === 'assistant' && m.replyTo !== null ? [[m.replyTo, m.id] as const] : [])));
+function withAnswers(rows: readonly MessageRow[], context: readonly MessageRow[] = rows): MessageRow[] {
+  const replies = new Map(context.flatMap((m) => (m.role === 'assistant' && m.replyTo !== null ? [[m.replyTo, m.id] as const] : [])));
   return rows.map((m) => (m.role === 'user' && m.answeredBy === null ? { ...m, answeredBy: replies.get(m.id) ?? null } : m));
 }
 
@@ -318,7 +318,18 @@ async function insideFacts(deps: ChatsDeps, row: ChatRow, guest: boolean): Promi
   return { spend, models, tags };
 }
 
-export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, seen = true, events = false): Promise<ChatPage> {
+export interface ChatWindow {
+  from: number;
+  earlier: (from: number) => Promise<MessageView[]>;
+}
+
+async function earlierViews(deps: ChatsDeps, keys: ChatKeys, row: ChatRow, window: readonly MessageRow[], events: boolean, from: number): Promise<MessageView[]> {
+  const rows = await messagesBetween(deps.db(), row.id, from, window[0]?.seq ?? 1);
+  const shown = events ? rows : rows.filter((m) => m.role !== 'event');
+  return withAnswers(shown, [...shown, ...window]).map((m) => messageView(keys, row.owner, m));
+}
+
+export async function readChatWindow(deps: ChatsDeps, caller: Caller, rawId: string, seen = true, events = false): Promise<{ page: ChatPage; window: ChatWindow }> {
   const { row, seats, roles, access, keys } = await openChat(deps, caller, rawId);
   const guest = caller.guest === true;
   const [all, pins, { spend, models, tags }, place, emails] = await Promise.all([
@@ -333,7 +344,7 @@ export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, s
   const me = people.find((person) => person.id === caller.session.userId);
   const ctx = { chat: row, session: caller.session, ...senderOf(me), admin: isAdmin(caller), group: isGroup(row, seats.map((seat) => seat.user), roles), guest };
   const read = await readUpTo(deps, caller, row.id, seen ? rows.at(-1) : undefined);
-  return {
+  const page = {
     chat: chatView(keys, row, viewerOf(caller, access), { seats, roles, emails, pinned: pins.has(row.id), activity: activityOf(lastOf(rows), read, deps.now(), row), tags }),
     messages,
     people: guest ? withoutEmails(people) : people,
@@ -343,23 +354,7 @@ export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, s
     replyModels,
     place,
   };
+  return { page, window: { from: all[0]?.seq ?? 1, earlier: (from) => earlierViews(deps, keys, row, all, events, from) } };
 }
 
-export interface SameChat extends PageTickets {
-  same: true;
-  rev: string;
-  place: ChatPlace | null;
-}
-
-export type ChatRead = (ChatPage & { rev: string }) | SameChat;
-
-const KNOWN = /[?&]known=([A-Za-z0-9_-]{43})(?:&|$)/;
-
-export const knownRev = (url: string): string | null => KNOWN.exec(url)?.[1] ?? null;
-
-const revOf = (page: ChatPage): string => createHash('sha256').update(JSON.stringify([page.chat, page.messages, page.people, page.spend, page.models, page.replyModels])).digest('base64url');
-
-export function sinceKnown(page: ChatPage, known: string | null): ChatRead {
-  const rev = revOf(page);
-  return rev === known ? { same: true, rev, ticket: page.ticket, ...(page.watch === undefined ? {} : { watch: page.watch }), place: page.place } : { ...page, rev };
-}
+export const readChat = async (deps: ChatsDeps, caller: Caller, rawId: string, seen = true, events = false): Promise<ChatPage> => (await readChatWindow(deps, caller, rawId, seen, events)).page;

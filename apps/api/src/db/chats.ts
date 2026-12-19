@@ -169,7 +169,7 @@ export async function dropAgentChats(db: Database, agent: string): Promise<void>
   await db.delete(chats).where(eq(chats.agent, agent));
 }
 
-const messageColumns = {
+export const messageColumns = {
   id: chatMessages.id,
   chat: chatMessages.chat,
   seq: chatMessages.seq,
