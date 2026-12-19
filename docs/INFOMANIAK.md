@@ -360,6 +360,10 @@ again at gateway.threema.ch.
    certificate it already held and accepts anyone, and the record became A `195.15.202.75`, DNS
    only. The way back: revert that change to the `Caddyfile` (the origin certificate and
    `CLOUDFLARE_RANGES` stay in `/etc/metro` until 2026-12-24), then proxy the record again.
+   **Leaving Cloudflare also lost its compression**, and nothing else compressed the api's answers:
+   on 2026-12-19 a chat of 500 messages read as 739 KB of plain JSON, headers after 0.6 s and the
+   body after 8 to 15 s more from Less's network. Caddy now compresses api.metro.box
+   (`encode zstd gzip` in the `Caddyfile`; that chat is 209 KB gzipped).
 7. **Move the agents one at a time**, Tony first (done 2026-12-17), with `deploy/agent/move-out.sh`
    (steps in `deploy/infomaniak/README.md`, Agents):
    1. Copy while the agent runs, then stop it on EC2 (`move-out.sh stop`: refuses while it works;
