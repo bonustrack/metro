@@ -22,7 +22,7 @@ const tools: Tool[] = [
 
 let http: HttpServer;
 let metro: ChatMetro;
-const requests: { chat: string | undefined; bearer: boolean; method: string }[] = [];
+const requests: { chat: string | undefined; stream: string | undefined; bearer: boolean; method: string }[] = [];
 const clients: string[] = [];
 const calls: unknown[] = [];
 
@@ -50,7 +50,8 @@ beforeAll(async () => {
   let transport: StreamableHTTPServerTransport | null = null;
   http = createServer((req, res) => {
     const chat = req.headers['x-metro-chat'];
-    requests.push({ chat: typeof chat === 'string' ? chat : undefined, bearer: req.headers.authorization === `Bearer ${KEY}`, method: req.method ?? '' });
+    const stream = req.headers['x-metro-turn-stream'];
+    requests.push({ chat: typeof chat === 'string' ? chat : undefined, stream: typeof stream === 'string' ? stream : undefined, bearer: req.headers.authorization === `Bearer ${KEY}`, method: req.method ?? '' });
     if (req.method === 'GET') {
       res.writeHead(405).end();
       return;
@@ -64,7 +65,7 @@ beforeAll(async () => {
     })().catch(() => res.writeHead(500).end());
   });
   await new Promise<void>((resolve) => http.listen(PORT, '127.0.0.1', () => resolve()));
-  metro = await chatMetro(runnerConfig({ METRO_RUNNER_MCP_URL: `http://127.0.0.1:${String(PORT)}/mcp`, METRO_AGENT_KEY: KEY, HOME: '/home/agent' }, '/'));
+  metro = await chatMetro(runnerConfig({ METRO_RUNNER_MCP_URL: `http://127.0.0.1:${String(PORT)}/mcp`, METRO_AGENT_KEY: KEY, HOME: '/home/agent' }, '/'), 'strm0000001');
 });
 
 afterAll(() => {
@@ -86,7 +87,7 @@ test("a chat reaches Metro as a chat client, and its session sees exactly the si
   expect((await client.listTools()).tools).toEqual(tools);
   expect(clients).toEqual(['metro-chat']);
   expect(requests.length).toBeGreaterThan(0);
-  expect(requests.every((request) => request.chat === '1' && request.bearer)).toBe(true);
+  expect(requests.every((request) => request.chat === '1' && request.stream === 'strm0000001' && request.bearer)).toBe(true);
   await client.close();
 });
 

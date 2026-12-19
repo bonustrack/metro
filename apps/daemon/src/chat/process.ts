@@ -1,5 +1,6 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { chatLine } from '@metro-labs/core/chat';
+import { newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import { CappedLines } from './lines.js';
 import type { Turn } from './turn.js';
@@ -36,6 +37,7 @@ export class ChatProcess {
   readonly authors = new Map<string, string>();
   readonly outsiders = new Set<string>();
   readonly asks = new Map<string, string[]>();
+  readonly stream = newId();
   pids: ChatPids | null = null;
   lastAsked = '';
   stopping: string | null = null;

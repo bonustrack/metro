@@ -1,14 +1,15 @@
 import { chatPartOf, turnEventOf } from '@metro-labs/core/chat';
+import { jobLine, type JobEnd } from '@metro-labs/core/chat-job';
 import type { ChatDecision } from '@metro-labs/core/chat-question';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { deliverReply, inOrder } from './delivery.js';
 import { applyShare } from './share-line.js';
-import { ChatLive, workersOf, type LiveView } from './live.js';
+import { ChatLive, stopWorkersIn, workersOf, type LiveView } from './live.js';
 import { ChatPosts } from './posts.js';
 import { fieldLine, isFieldLine } from './tags.js';
-import { mayAnswer, noteAsked, NOT_ASKER, workingFor } from './askers.js';
+import { answerIn, noteAsked, workingFor } from './askers.js';
 import { KeptChats } from './kept.js';
 import { parsedLine } from './lines.js';
 import { ChatProcess, pidsOf } from './process.js';
@@ -48,7 +49,7 @@ export class ChatTurns {
   constructor(private readonly deps: ChatRunnerDeps) {
     this.posts = new ChatPosts(deps);
     this.live = new ChatLive(deps.workers, deps.now);
-    this.kept = new KeptChats(deps, { quiet: (proc) => proc.turns.size === 0 && !this.live.working(proc.chat), untaken: (proc, turn) => { this.left(proc, turn, START_FAILED); }, ageMax: (deps.liveMaxMs ?? LIVE_MAX_MS) - (deps.turnMaxMs ?? TURN_MAX_MS) });
+    this.kept = new KeptChats(deps, { quiet: (proc) => proc.turns.size === 0 && !this.live.working(proc.chat) && !this.jobsLive(proc), untaken: (proc, turn) => { this.left(proc, turn, START_FAILED); }, ageMax: (deps.liveMaxMs ?? LIVE_MAX_MS) - (deps.turnMaxMs ?? TURN_MAX_MS) });
   }
 
   private get grace(): number {
@@ -138,17 +139,7 @@ export class ChatTurns {
   }
 
   stopWorkers(chat: string, worker: string | null = null): boolean {
-    const proc = this.procs.get(chat);
-    if (proc === undefined || !proc.open || !this.live.working(chat)) return false;
-    if (worker === null) {
-      log.info({ chat }, 'chat: a person stopped the workers of this chat');
-      proc.send({ t: 'stop-workers' });
-      return true;
-    }
-    if (!this.live.view(chat).workers.some((one) => one.id === worker)) return false;
-    log.info({ chat }, 'chat: a person stopped one worker of this chat');
-    proc.send({ t: 'stop-worker', id: worker });
-    return true;
+    return stopWorkersIn(this.procs.get(chat), this.live, worker);
   }
 
   answer(id: string, approval: string, decision: ChatDecision, user: string): boolean {
@@ -157,14 +148,18 @@ export class ChatTurns {
   }
 
   answerLive(chat: string, approval: string, decision: ChatDecision, user: string): boolean {
-    const proc = this.procs.get(chat);
-    if (proc === undefined || !proc.open) return false;
-    if (!mayAnswer(proc, approval, user)) throw new ApiError(NOT_ASKER, 403);
-    proc.send({ t: 'answer', id: approval, ...decision });
-    return true;
+    return answerIn(this.procs.get(chat), approval, decision, user);
   }
 
   readonly askersOf = (chat: string): string[] => workingFor(this.procs.get(chat));
+
+  readonly jobEnded = (stream: string, job: JobEnd): void => {
+    [...this.procs.values()].find((proc) => proc.stream === stream && proc.open)?.send(jobLine(job));
+  };
+
+  private jobsLive(proc: ChatProcess): boolean {
+    return (this.deps.liveJobs?.(proc.stream) ?? 0) > 0;
+  }
 
   private viewOf(turn: Turn, after: number): ChatTurnView {
     return { ...turn.view(after), queued: this.queues.ids(turn.chat) };
@@ -208,7 +203,7 @@ export class ChatTurns {
     this.procs.set(input.chat, proc);
     this.live.alive(input.chat, true);
     this.track(proc, input);
-    proc.send(turnLine(input, resume));
+    proc.send({ ...turnLine(input, resume), stream: proc.stream });
     for (const next of more) this.hand(proc, next);
     proc.later(this.deps.liveMaxMs ?? LIVE_MAX_MS, () => { proc.end(LIVE_NOTE); });
     log.info({ chat: input.chat, turn: input.id, live: this.procs.size, running: this.runningCount() }, 'chat: an agent session started for a chat');
@@ -320,7 +315,7 @@ export class ChatTurns {
   }
 
   private idle(proc: ChatProcess): void {
-    if (proc.turns.size > 0 || !proc.open || this.kept.keep(proc)) return;
+    if (proc.turns.size > 0 || !proc.open || this.jobsLive(proc) || this.kept.keep(proc)) return;
     log.info({ chat: proc.chat }, 'chat: nothing runs in this chat any more, so its agent session ends');
     proc.end();
   }

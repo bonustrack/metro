@@ -19,6 +19,7 @@ export interface ChatRunnerDeps extends DeliveryDeps, KeptDeps {
   tags?: ChatTagsCall;
   asked?: NoteAsked;
   workers?: WorkersChanged;
+  liveJobs?: (stream: string) => number;
   graceMs?: number;
   turnMaxMs?: number;
   liveMaxMs?: number;

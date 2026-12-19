@@ -1,3 +1,4 @@
+import type { JobEnd } from '@metro-labs/core/chat-job';
 import { Jobs } from './jobs.js';
 
 export type ComputerMode = 'base' | 'codex';
@@ -12,9 +13,11 @@ const DIR_MAX = 4096;
 
 export class ComputerSession {
   private folder: string | null = null;
-  readonly jobs = new Jobs();
+  readonly jobs: Jobs;
 
-  constructor(readonly mode: ComputerMode = 'base') {}
+  constructor(readonly mode: ComputerMode = 'base', ended?: (job: JobEnd) => void) {
+    this.jobs = new Jobs(Date.now, ended);
+  }
 
   dirIn(home: string): string {
     return this.folder ?? home;
@@ -29,5 +32,5 @@ export class ComputerSession {
   }
 }
 
-export const computerFor = (mode: ComputerMode | null | undefined): ComputerSession | undefined =>
-  mode === null || mode === undefined ? undefined : new ComputerSession(mode);
+export const computerFor = (mode: ComputerMode | null | undefined, ended?: (job: JobEnd) => void): ComputerSession | undefined =>
+  mode === null || mode === undefined ? undefined : new ComputerSession(mode, ended);

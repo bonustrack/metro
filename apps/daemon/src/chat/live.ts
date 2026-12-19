@@ -1,5 +1,7 @@
 import { chatName, clip, STEP_TEXT_MAX, tokensOf, underOf, WORKER_ID_RE, type ChatPart, type ReplyState } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
+import { log } from '@metro-labs/core/log';
+import type { ChatProcess } from './process.js';
 import type { Delivery, Turn } from './turn.js';
 
 const WORKERS_MAX = 50;
@@ -140,4 +142,17 @@ export class ChatLive {
     this.chats.set(chat, made);
     return made;
   }
+}
+
+export function stopWorkersIn(proc: ChatProcess | undefined, live: ChatLive, worker: string | null): boolean {
+  if (proc === undefined || !proc.open || !live.working(proc.chat)) return false;
+  if (worker === null) {
+    log.info({ chat: proc.chat }, 'chat: a person stopped the workers of this chat');
+    proc.send({ t: 'stop-workers' });
+    return true;
+  }
+  if (!live.view(proc.chat).workers.some((one) => one.id === worker)) return false;
+  log.info({ chat: proc.chat }, 'chat: a person stopped one worker of this chat');
+  proc.send({ t: 'stop-worker', id: worker });
+  return true;
 }

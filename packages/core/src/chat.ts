@@ -92,6 +92,8 @@ export const WORKER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export const CHAT_MCP_HEADER = 'x-metro-chat';
 export const COMPUTER_MCP_HEADER = 'x-metro-computer';
+export const TURN_STREAM_HEADER = 'x-metro-turn-stream';
+export const turnStreamOf = (raw: unknown): string | null => (typeof raw === 'string' && /^[A-Za-z0-9_-]{11}$/.test(raw) ? raw : null);
 export const CHAT_EFFORT_HEADER = 'x-metro-effort';
 export const CHAT_EFFORTS = ['low', 'medium', 'high', 'max'] as const;
 export type ChatEffort = (typeof CHAT_EFFORTS)[number];

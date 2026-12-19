@@ -1,4 +1,4 @@
-import { CHAT_QUEUE_MAX, chatModelOf, isChatEffort, type ChatEffort, type ChatModel, type ChatSender } from '@metro-labs/core/chat';
+import { CHAT_QUEUE_MAX, chatModelOf, isChatEffort, turnStreamOf, type ChatEffort, type ChatModel, type ChatSender } from '@metro-labs/core/chat';
 import { chatAsidesOf, type ChatAside } from '@metro-labs/core/chat-mentions';
 import { parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
@@ -22,6 +22,7 @@ export interface ChatRequest {
   resume: string | null;
   effort: ChatEffort | null;
   model: ChatModel | null;
+  stream?: string;
 }
 
 export type TurnRequest = ChatRequest & { id: string };
@@ -56,7 +57,8 @@ export function requestOf(line: Record<string, unknown> | null): ChatRequest | n
   if (messages.length === 0) return null;
   const id = typeof line.id === 'string' && TURN_ID_RE.test(line.id) ? line.id : null;
   const resume = typeof line.resume === 'string' && line.resume !== '' ? line.resume : null;
-  return { id, chat: parseId(line.chat), messages, resume, effort: isChatEffort(line.effort) ? line.effort : null, model: chatModelOf(line.model) };
+  const stream = turnStreamOf(line.stream);
+  return { id, chat: parseId(line.chat), messages, resume, effort: isChatEffort(line.effort) ? line.effort : null, model: chatModelOf(line.model), ...(stream === null ? {} : { stream }) };
 }
 
 const withCommand = (content: UserContent, command: string): UserContent => [...(typeof content === 'string' ? [{ type: 'text' as const, text: content }] : content), { type: 'text', text: command }];

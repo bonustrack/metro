@@ -1,6 +1,7 @@
 import { createInterface } from 'node:readline';
 import { CHAT_QUEUE_MAX } from '@metro-labs/core/chat';
 import { chatAnswersOf } from '@metro-labs/core/chat-question';
+import { jobEndOf } from '@metro-labs/core/chat-job';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { exitFlushed, writeOut } from './chat-out.js';
@@ -60,6 +61,10 @@ const CONTROLS: Record<string, (live: ChatSession, input: Record<string, unknown
   },
   tags: (live, input) => {
     if (typeof input.id === 'string') live.tags.answer(input.id, input);
+  },
+  job: (live, input) => {
+    const end = jobEndOf(input);
+    if (end !== null) live.job(end);
   },
 };
 

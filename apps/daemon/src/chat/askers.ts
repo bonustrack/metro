@@ -1,3 +1,5 @@
+import type { ChatDecision } from '@metro-labs/core/chat-question';
+import { ApiError } from '@metro-labs/http/api-error';
 import { APPROVAL_ID_RE } from '@metro-labs/http/approval-rules';
 import { CHAT_ASKERS_MAX } from '@metro-labs/http/mcp-server-protocol';
 import type { ChatProcess } from './process.js';
@@ -34,9 +36,16 @@ export function noteAsked(proc: ChatProcess, value: Record<string, unknown>, not
   note(value.id, people.length === 1 ? people : []);
 }
 
-export function mayAnswer(proc: ChatProcess, approval: string, user: string): boolean {
+function mayAnswer(proc: ChatProcess, approval: string, user: string): boolean {
   const askers = proc.asks.get(approval) ?? [];
   return askers.length === 0 || askers.includes(user);
+}
+
+export function answerIn(proc: ChatProcess | undefined, approval: string, decision: ChatDecision, user: string): boolean {
+  if (proc === undefined || !proc.open) return false;
+  if (!mayAnswer(proc, approval, user)) throw new ApiError(NOT_ASKER, 403);
+  proc.send({ t: 'answer', id: approval, ...decision });
+  return true;
 }
 
 export function workingFor(proc: ChatProcess | undefined): string[] {
