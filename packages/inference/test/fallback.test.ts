@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import type { ServerResponse } from 'node:http';
 import { resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
-import { chainOf, chainStatus, holdOf, noteOverLimit, noteRefused, routesToTry, walkOf } from '@metro-labs/inference/fallback';
+import { chainOf, chainStatus, holdOf, noteOverLimit, noteRefused, walkOf } from '@metro-labs/inference/fallback';
 import { mergeUsage, noteUsage } from '@metro-labs/inference/usage';
 import type { ModelSetup, Route } from '@metro-labs/inference/model-config';
 import { deliveredOf } from '@metro-labs/inference/delivered';
@@ -74,18 +74,18 @@ describe('a model over 95% of its usage is skipped', () => {
     const cfg = setup();
     const chain = chainOf(opus(cfg), cfg, 'claude-opus-5-5');
     login(window('5-hour window', 0.95), window('Weekly', 0.4));
-    expect(models(routesToTry(chain, NOW))[0]).toBe('anthropic:claude-opus-5-5');
+    expect(models(walkOf(chain, NOW).routes)[0]).toBe('anthropic:claude-opus-5-5');
     login(window('5-hour window', 0.96), window('Weekly', 0.4));
-    expect(models(routesToTry(chain, NOW))).toEqual(['openrouter:anthropic/claude-opus-5-5']);
+    expect(models(walkOf(chain, NOW).routes)).toEqual(['openrouter:anthropic/claude-opus-5-5']);
     expect(holdOf(opus(cfg), NOW)).toEqual({ reason: '5-hour window 96%', until: LATER });
   });
 
   test('a weekly window of one model skips only that model on the same login', () => {
     const cfg = setup();
     login(window('5-hour window', 0.38), window('Weekly', 0.64), window('Weekly, Fable', 1));
-    expect(models(routesToTry(chainOf(opus(cfg), cfg, 'claude-opus-5-5'), NOW))).toEqual(['anthropic:claude-opus-5-5', 'openrouter:anthropic/claude-opus-5-5']);
+    expect(models(walkOf(chainOf(opus(cfg), cfg, 'claude-opus-5-5'), NOW).routes)).toEqual(['anthropic:claude-opus-5-5', 'openrouter:anthropic/claude-opus-5-5']);
     login(window('Weekly, Opus', 0.99));
-    expect(models(routesToTry(chainOf(opus(cfg), cfg, 'claude-opus-5-5'), NOW))).toEqual(['anthropic:claude-fable-5-1', 'openrouter:anthropic/claude-opus-5-5']);
+    expect(models(walkOf(chainOf(opus(cfg), cfg, 'claude-opus-5-5'), NOW).routes)).toEqual(['anthropic:claude-fable-5-1', 'openrouter:anthropic/claude-opus-5-5']);
   });
 
   test('a window of one exact model skips only that model of the account', () => {
@@ -100,7 +100,7 @@ describe('a model over 95% of its usage is skipped', () => {
     const cfg = setup();
     const chain = chainOf(opus(cfg), cfg, 'claude-opus-5-5');
     login(window('Weekly, all models', 1), window('Weekly, Fable', 0.08));
-    expect(models(routesToTry(chain, NOW))).toEqual(['openrouter:anthropic/claude-opus-5-5']);
+    expect(models(walkOf(chain, NOW).routes)).toEqual(['openrouter:anthropic/claude-opus-5-5']);
     expect(holdOf({ connection: conn(cfg, 'anthropic'), model: 'claude-fable-5-1' }, NOW)).toEqual({ reason: 'Weekly, all models 100%', until: LATER });
   });
 
@@ -111,7 +111,7 @@ describe('a model over 95% of its usage is skipped', () => {
     expect(holdOf(keyed, NOW)).toBeNull();
     noteUsage(connectionId('openrouter'), { windows: [window('Credits', 0.99, null)], note: null, at: new Date(NOW).toISOString() });
     login(window('Weekly', 1));
-    expect(models(routesToTry(chainOf(opus(cfg), cfg, 'claude-opus-5-5'), NOW))).toEqual(['anthropic:claude-opus-5-5']);
+    expect(models(walkOf(chainOf(opus(cfg), cfg, 'claude-opus-5-5'), NOW).routes)).toEqual(['anthropic:claude-opus-5-5']);
   });
 
   test('the page sees each model of the list with its usage, what holds it, and which one is active', () => {
@@ -132,10 +132,10 @@ describe('back to the first model once its window resets', () => {
     const cfg = setup();
     const chain = chainOf(opus(cfg), cfg, 'claude-opus-5-5');
     login(window('5-hour window', 1, EARLIER));
-    expect(models(routesToTry(chain, NOW))[0]).toBe('anthropic:claude-opus-5-5');
+    expect(models(walkOf(chain, NOW).routes)[0]).toBe('anthropic:claude-opus-5-5');
     login(window('5-hour window', 1, LATER));
-    expect(models(routesToTry(chain, NOW))[0]).toBe('openrouter:anthropic/claude-opus-5-5');
-    expect(models(routesToTry(chain, Date.parse(LATER) + 1))[0]).toBe('anthropic:claude-opus-5-5');
+    expect(models(walkOf(chain, NOW).routes)[0]).toBe('openrouter:anthropic/claude-opus-5-5');
+    expect(models(walkOf(chain, Date.parse(LATER) + 1).routes)[0]).toBe('anthropic:claude-opus-5-5');
   });
 
   test('a window with no reset time holds for an hour after it was read, never for good; a fresh reading holds again', () => {
@@ -145,7 +145,7 @@ describe('back to the first model once its window resets', () => {
     login(window('5-hour window', 1, null));
     expect(holdOf(opus(cfg), NOW + hour - 1000)).toEqual({ reason: '5-hour window 100%', until: null });
     expect(holdOf(opus(cfg), NOW + hour + 1000)).toBeNull();
-    expect(models(routesToTry(chain, NOW + hour + 1000))[0]).toBe('anthropic:claude-opus-5-5');
+    expect(models(walkOf(chain, NOW + hour + 1000).routes)[0]).toBe('anthropic:claude-opus-5-5');
     mergeUsage(LOGIN, { windows: [window('5-hour window', 1, null)], note: null, at: new Date(NOW + 2 * hour).toISOString() });
     expect(holdOf(opus(cfg), NOW + 2 * hour + 1000)?.reason).toBe('5-hour window 100%');
   });
@@ -198,6 +198,23 @@ describe('a request names the models it skipped because they were held, and what
       ['anthropic/claude-opus-5-5', NOW + 60_000, 'limit'],
     ]);
     expect(walkOf([fable, first], NOW + 1).held).toEqual([{ connection: LOGIN, model: 'claude-opus-5-5', until: NOW + 60_000, kind: 'error' }]);
+  });
+
+  test('a huge retry-after or reset holds a model for 7 days at most and never breaks the chain', () => {
+    const cfg = setup();
+    const chain = chainOf(opus(cfg), cfg, 'claude-opus-5-5');
+    const [first, fable, routed] = chain as [Route, Route, Route];
+    const week = NOW + 7 * 24 * 60 * 60_000;
+    expect(() => { noteRefused(first, 429, new Headers({ 'retry-after': '1e14' }), fable, NOW); }).not.toThrow();
+    expect(() => { noteRefused(fable, 429, new Headers({ 'anthropic-ratelimit-unified-reset': '1e14' }), routed, NOW); }).not.toThrow();
+    expect(walkOf(chain, NOW)).toEqual({
+      routes: [routed],
+      held: [
+        { connection: LOGIN, model: 'claude-opus-5-5', until: week, kind: 'limit' },
+        { connection: LOGIN, model: 'claude-fable-5-1', until: week, kind: 'limit' },
+      ],
+    });
+    expect(holdOf(first, NOW)?.until).toBe(new Date(week).toISOString());
   });
 });
 

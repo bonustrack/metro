@@ -1,5 +1,6 @@
 import { log } from '@metro-labs/core/log';
 import type { HeldRoute, HoldKind } from './attempts.js';
+import { LIMIT_STATUSES } from './forward.js';
 import { MODEL_SCOPE, PER_MINUTE, usageOf, windowReadAt, type UsageWindow } from './usage.js';
 import { bareModel, connectionOf, isSmallModel, notReady, primaryRoute, routeLabel, type Connection, type Fallback, type ModelSetup, type Route } from './model-config.js';
 
@@ -11,7 +12,6 @@ const UNDATED_MS = 60 * 60_000;
 const OVER_LIMIT = 'over its limit';
 const SCOPED = 'Weekly, ';
 const MS_PER_SECOND = 1000;
-const LIMIT_STATUSES: ReadonlySet<number> = new Set([402, 429]);
 const SIGNED_OUT = 401;
 
 export interface Hold {
@@ -115,8 +115,6 @@ export function walkOf(chain: Route[], now = Date.now()): Walk {
   return { routes, held: looked.flatMap(({ route, hold }) => (hold === null || routes.includes(route) ? [] : [heldRoute(route, hold)])) };
 }
 
-export const routesToTry = (chain: Route[], now = Date.now()): Route[] => walkOf(chain, now).routes;
-
 function secondsHeader(headers: Headers, name: string): number | null {
   const raw = headers.get(name);
   if (raw === null || raw.trim() === '') return null;
@@ -124,13 +122,15 @@ function secondsHeader(headers: Headers, name: string): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
-function coolUntil(headers: Headers, now: number): number {
+function askedUntil(headers: Headers, now: number): number {
   const after = secondsHeader(headers, 'retry-after');
   if (after !== null) return now + after * MS_PER_SECOND;
   const reset = secondsHeader(headers, 'anthropic-ratelimit-unified-reset');
   if (reset !== null && reset * MS_PER_SECOND > now) return reset * MS_PER_SECOND;
   return now + COOLDOWN_MS;
 }
+
+const coolUntil = (headers: Headers, now: number): number => Math.min(askedUntil(headers, now), now + REST_MAX_MS);
 
 function kindOf(status: number): HoldKind {
   if (status === SIGNED_OUT) return 'sign-in';
