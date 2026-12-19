@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Chat } from '@metro-labs/client/api/chats';
-import { chatListViewOf, chatSortOf, DEFAULT_CHAT_SORT, NO_TAG_OPTIONS, type ChatSort, type ChatTagOptions, type ChatTags } from '@metro-labs/core/chat-tags';
+import { chatListViewOf, chatSortOf, DEFAULT_CHAT_SORT, NO_SECTION_ORDERS, NO_TAG_OPTIONS, type ChatSort, type ChatTagOptions, type ChatTags } from '@metro-labs/core/chat-tags';
 import { chatListSections } from '../src/lib/chat-groups.ts';
 import { sortChats } from '../src/lib/chat-sort.ts';
 
@@ -60,9 +60,9 @@ describe('the order of the chat list', () => {
 
 describe('a view read from metro.box', () => {
   test('an answer without a sort, or with one that is not known, reads as updated, newest first', () => {
-    expect(chatListViewOf({ groupBy: 'status' })).toEqual({ groupBy: 'status', sort: DEFAULT_CHAT_SORT, agents: [] });
-    expect(chatListViewOf({ groupBy: null, sort: { by: 'agent', direction: 'asc' } })).toEqual({ groupBy: null, sort: DEFAULT_CHAT_SORT, agents: [] });
-    expect(chatListViewOf({ groupBy: 'label', sort: { by: 'priority', direction: 'asc' } })).toEqual({ groupBy: 'label', sort: { by: 'priority', direction: 'asc' }, agents: [] });
+    expect(chatListViewOf({ groupBy: 'status' })).toEqual({ groupBy: 'status', sort: DEFAULT_CHAT_SORT, agents: [], sections: NO_SECTION_ORDERS });
+    expect(chatListViewOf({ groupBy: null, sort: { by: 'agent', direction: 'asc' } })).toEqual({ groupBy: null, sort: DEFAULT_CHAT_SORT, agents: [], sections: NO_SECTION_ORDERS });
+    expect(chatListViewOf({ groupBy: 'label', sort: { by: 'priority', direction: 'asc' } })).toEqual({ groupBy: 'label', sort: { by: 'priority', direction: 'asc' }, agents: [], sections: NO_SECTION_ORDERS });
     expect(chatListViewOf({ groupBy: null, agents: ['emma0000001', 'tony0000001'] }).agents).toEqual(['emma0000001', 'tony0000001']);
     for (const agents of [['a', 'a'], ['not an id'], 'emma0000001', [7]]) expect(chatListViewOf({ groupBy: null, agents }).agents).toEqual([]);
     for (const bad of [null, 'status', {}, { by: 'status' }, { by: 'status', direction: 'up' }]) expect(chatSortOf(bad)).toBeNull();

@@ -638,10 +638,19 @@ Project (again similar than stage.box)".
   the same on every device; the page reads it again every 5 minutes and when the window gets the
   focus. Pinned stays the first section. The other chats make one section per name, in the
   organization's order (a name the list does not hold after them, by name; priorities from Urgent
-  to Low), then No project, No label, No status or No priority; a chat with two labels is in both. A group folds like Pinned and Recent, and
+  to Low), then No project, No label, No status or No priority; a chat with two labels is in both.
+  **Each person reorders these sections by dragging their head** (2026-12-19, like stage.box's
+  home list; `discussions/SectionDrag.tsx`, `lib/chat-section-order.ts`): Pinned stays first and
+  does not move, the order is kept per person and organization on metro.box (`sections` in the
+  view, `chat_views.section_order`), one per grouping, so the project order never moves the labels.
+  A section never ordered (a new project) goes after the ordered ones, in the order above, and a
+  section with no chat now keeps its place for when it comes back (Stage's rule). The drop shows at
+  once; if metro.box refuses it the list goes back and a line above the sections says so for 8
+  seconds. An api without `sections` means no saved order, and a `PUT` without it keeps the stored
+  orders, so an older page never wipes them. A group folds like Pinned and Recent, and
   what is folded stays in the browser (`group:<kind>:<name>`, 200 at most). The list keeps its
-  skeleton until the chats, the choice and, when grouping, the organization's names are known, so
-  no section moves after it shows; an api without the route, or a failed read, means no grouping.
+  skeleton until the chats, the choice (with the saved order of the sections) and, when grouping,
+  the organization's names are known, so no section moves after it shows; an api without the route, or a failed read, means no grouping.
   The pick shows at once and goes back if metro.box refuses it.
 
 ## Reply now, post later (2026-12-03)
