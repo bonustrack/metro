@@ -5,6 +5,10 @@ let learned: { version: string; at: number } | null = null;
 
 export const codexVersion = (): string => codexVersionOf(learned?.version ?? null, 'gateway');
 
+export function forgetCodexVersion(): void {
+  learned = null;
+}
+
 async function latestOnNpm(): Promise<string> {
   return npmCodexVersion(await fetch(process.env.METRO_CODEX_REGISTRY ?? CODEX_REGISTRY, { signal: AbortSignal.timeout(CODEX_FETCH_MS) }));
 }

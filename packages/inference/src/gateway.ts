@@ -52,6 +52,7 @@ import { refusePick, takeChatPick } from './chat-pick.js';
 import { namedAsk } from './model-line.js';
 import { planOf } from './plan.js';
 import { codexMessages, forgetCacheRefusals, type CodexDeps } from './codex.js';
+import { forgetCodexVersion } from './codex-version.js';
 import { geminiMessages, type GeminiDeps } from './gemini.js';
 import { countTokens } from './subscription.js';
 import { OPENROUTER_BASE } from './openrouter.js';
@@ -98,6 +99,7 @@ export function resetGatewayState(): void {
   forgetAdaptations(learned);
   forgetLearnedThinking();
   forgetCacheRefusals();
+  forgetCodexVersion();
 }
 
 const keyOf = (req: IncomingMessage): string => headerText(req, 'x-metro-key');
