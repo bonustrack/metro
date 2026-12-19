@@ -55,7 +55,7 @@ function outcomeWords(worker: ChatWorker): string | null {
 function reportParts(worker: ChatWorker, steps: readonly ChatPart[]): ChatPart[] {
   const report = worker.state === 'working' ? '' : (worker.result ?? '').trim();
   const last = steps.at(-1);
-  return report === '' || (last?.type === 'text' && last.text.trim() === report) ? [] : [{ type: 'text', text: report }];
+  return report === '' || (last?.type === 'text' && last.note !== true && last.text.trim() === report) ? [] : [{ type: 'text', text: report }];
 }
 
 function stepsNote(worker: ChatWorker, read: StepsRead, steps: readonly ChatPart[]): ReactNode {

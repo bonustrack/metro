@@ -35,6 +35,17 @@ describe('chat shapes', () => {
     expect(parts).toEqual([{ type: 'text', text: 'Hello' }, { type: 'tool', id: 't1', name: 'Bash', input: '{}', result: null, ok: null }]);
   });
 
+  test('a thinking note is a text part flagged note: true, kept through the wire, the deltas and the shrinking', () => {
+    expect(chatPartOf({ type: 'text', text: 'Checking the logs.', note: true })).toEqual({ type: 'text', text: 'Checking the logs.', note: true });
+    for (const note of [false, 'true', 1, null, {}]) expect(chatPartOf({ type: 'text', text: 'x', note })).toEqual({ type: 'text', text: 'x' });
+    expect(chatReplyOf({ parts: [{ type: 'text', text: 'a', note: true }], state: 'done', error: null })?.parts).toEqual([{ type: 'text', text: 'a', note: true }]);
+    expect(turnEventOf({ t: 'part', n: 0, part: { type: 'text', text: '', note: true } })).toEqual({ t: 'part', n: 0, part: { type: 'text', text: '', note: true } });
+    const parts = applyTurnEvent(applyTurnEvent([], { t: 'part', n: 0, part: { type: 'text', text: 'Look', note: true } }), { t: 'delta', n: 0, d: 'ing.' });
+    expect(parts).toEqual([{ type: 'text', text: 'Looking.', note: true }]);
+    const fitted = fitReply({ parts: [{ type: 'text', text: 'z'.repeat(5_000), note: true }], state: 'done', error: null }, 2_000);
+    expect(fitted.parts[0]).toMatchObject({ type: 'text', note: true });
+  });
+
   test('a part the wire spoils still holds its place, so the parts after it are not lost', () => {
     expect(turnEventOf({ t: 'part', n: 2, part: { type: 'tool', id: 'a b', name: 'Bash' } })).toEqual({ t: 'part', n: 2, part: { type: 'text', text: '' } });
     expect(turnEventOf({ t: 'part', n: 0, part: 'nope' })).toEqual({ t: 'part', n: 0, part: { type: 'text', text: '' } });

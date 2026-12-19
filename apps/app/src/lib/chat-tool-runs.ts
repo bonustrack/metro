@@ -2,22 +2,47 @@ import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
 import { connectorCall, waitingApprovals } from './chat-connectors.js';
 import { isSubagent, toolLabel } from './chat-words.js';
 
-export type ReplyItem = { kind: 'part'; part: ChatPart; at: number } | { kind: 'run'; steps: ToolPart[]; at: number };
+type NotePart = Extract<ChatPart, { type: 'text' }>;
+
+export interface RunEntry {
+  part: ToolPart | NotePart;
+  at: number;
+}
+
+export type ReplyItem = { kind: 'part'; part: ChatPart; at: number } | { kind: 'run'; steps: ToolPart[]; entries: RunEntry[]; at: number };
 
 const folds = (part: ChatPart): part is ToolPart => part.type === 'tool' && !isSubagent(part.name) && waitingApprovals(part.name, part.result).length === 0;
 
+const isNote = (part: ChatPart): part is NotePart => part.type === 'text' && part.note === true;
+
 const blank = (part: ChatPart): boolean => part.type === 'text' && part.text.trim() === '';
+
+const entryOf = (part: ChatPart): ToolPart | NotePart | null => (folds(part) || isNote(part) ? part : null);
+
+const stepsOf = (entries: readonly RunEntry[]): ToolPart[] => entries.flatMap(({ part }) => (part.type === 'tool' ? [part] : []));
+
+function settled(item: ReplyItem): ReplyItem[] {
+  if (item.kind === 'part') return [item];
+  const steps = stepsOf(item.entries);
+  return steps.length === 0 ? item.entries.map(({ part, at }) => ({ kind: 'part', part, at })) : [{ ...item, steps }];
+}
 
 export function replyItems(parts: readonly ChatPart[]): ReplyItem[] {
   const items: ReplyItem[] = [];
   parts.forEach((part, at) => {
     if (blank(part)) return;
+    const entry = entryOf(part);
     const last = items.at(-1);
-    if (!folds(part)) items.push({ kind: 'part', part, at });
-    else if (last?.kind === 'run') last.steps.push(part);
-    else items.push({ kind: 'run', steps: [part], at });
+    if (entry === null) items.push({ kind: 'part', part, at });
+    else if (last?.kind === 'run') last.entries.push({ part: entry, at });
+    else items.push({ kind: 'run', steps: [], entries: [{ part: entry, at }], at });
   });
-  return items;
+  return items.flatMap(settled);
+}
+
+export function latestNote(parts: readonly ChatPart[]): number | null {
+  const last = parts.flatMap((part, at) => (part.type === 'text' && !blank(part) ? [{ part, at }] : [])).at(-1);
+  return last !== undefined && isNote(last.part) ? last.at : null;
 }
 
 interface StepKind {
@@ -83,3 +108,9 @@ export function failedWords(steps: readonly Pick<ToolPart, 'ok'>[]): string | nu
 export const namesConnector = (steps: readonly Pick<ToolPart, 'name' | 'input'>[]): boolean => steps.some((step) => connectorCall(step.name, step.input) !== null);
 
 export const currentStep = <T extends Pick<ToolPart, 'ok'>>(steps: readonly T[], live: boolean): T | undefined => (live ? [...steps].reverse().find((step) => step.ok === null) : undefined);
+
+export function shownEntries(entries: readonly RunEntry[], open: boolean, live: boolean, note: number | null): readonly RunEntry[] {
+  if (open) return entries;
+  const current = currentStep(stepsOf(entries), live);
+  return entries.filter((entry) => entry.part === current || (live && entry.at === note));
+}

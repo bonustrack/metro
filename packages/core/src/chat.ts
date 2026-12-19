@@ -29,6 +29,7 @@ export interface ChatSender {
 interface TextPart {
   type: 'text';
   text: string;
+  note?: true;
 }
 
 export interface ToolPart {
@@ -160,7 +161,7 @@ const matching = (value: unknown, re: RegExp): string | null => (typeof value ==
 
 function textPartOf(raw: Record<string, unknown>): TextPart | null {
   const text = str(raw.text, PART_TEXT_MAX);
-  return text === null ? null : { type: 'text', text };
+  return text === null ? null : { type: 'text', text, ...(raw.note === true ? { note: true as const } : {}) };
 }
 
 export const TOKENS_MAX = 1_000_000_000_000;
@@ -257,7 +258,7 @@ export function chatReplyOf(raw: unknown): ChatReply | null {
 
 function withDelta(part: ChatPart | undefined, d: string): ChatPart | null {
   if (part?.type !== 'text') return null;
-  return { type: 'text', text: clip(part.text + d, PART_TEXT_MAX) };
+  return { ...part, text: clip(part.text + d, PART_TEXT_MAX) };
 }
 
 export function applyTurnEvent(parts: readonly ChatPart[], event: TurnEvent): ChatPart[] {

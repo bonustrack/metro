@@ -31,8 +31,8 @@ describe('the chat turn reads the SDK stream into parts', () => {
   test('streamed text arrives as deltas, a tool call gets its input and result, and the final message adds no copy', () => {
     const { parts, events } = collect();
     parts.take(stream({ type: 'message_start', message: { id: 'm1' } }));
-    parts.take(stream({ type: 'content_block_start', index: 0, content_block: { type: 'thinking' } }));
-    parts.take(stream({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'secret' } }));
+    parts.take(stream({ type: 'content_block_start', index: 0, content_block: { type: 'redacted_thinking', data: 'secret' } }));
+    parts.take(stream({ type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'secret' } }));
     parts.take(stream({ type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } }));
     parts.take(stream({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Let me ' } }));
     parts.take(stream({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'check.' } }));

@@ -162,7 +162,7 @@ export const PARTS_GAP = 12;
 
 const leadsWithCard = (parts: readonly ChatPart[]): boolean => {
   const first = parts.find((part) => part.type !== 'text' || part.text.trim() !== '');
-  return first !== undefined && first.type !== 'text';
+  return first !== undefined && (first.type !== 'text' || first.note === true);
 };
 
 function ReplyHead({ agent, at, label }: Pick<ReplyProps, 'agent' | 'at' | 'label'>): ReactNode {
