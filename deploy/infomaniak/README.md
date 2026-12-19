@@ -18,7 +18,11 @@ apps are kept scaled to zero for a week as the way back.
 - `deploy.sh <tag>`: pulls the images, runs the migrations once (a failure stops here and
   nothing restarts), then starts api in its free slot, waits until it is healthy and 10 seconds
   more for Caddy to see it, and removes the old one; then replaces each copy of mcp and gateway in
-  turn the same way, so something always serves.
+  turn the same way, so something always serves. Last, it removes the older images of api, mcp and
+  gateway, keeping the one it deployed, the 2 newest others and `latest` (a refusal is logged and
+  the deploy still counts as done). Docker 29 keeps images in containerd's store,
+  `/var/lib/containerd` on the 48 GB system disk, not in `/srv/docker`: until 2026-12-19 nothing
+  removed them, 244 old images filled that disk to 95%, and the first cleanup by hand freed 24 GB.
 - `.github/workflows/infomaniak.yml`: runs on every push to `main`. Builds the images and pushes
   them to GHCR, which serves them to anyone, so nothing logs in. It never reaches the server.
 - `metro-update.sh` (`/usr/local/sbin/metro-update`, run every minute as `deploy` by
