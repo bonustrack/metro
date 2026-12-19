@@ -307,7 +307,7 @@ below works.
   (and its streaming executor starts a safe tool while other safe ones run), up to
   `CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY`.
 - **The guard** keeps every computer tool off the main thread, as it does `Bash`, `Read`, `Write`,
-  `Edit`, `Glob` and `Grep`, and holds `write_file`, `edit_file`, `bash` and the paths of an
+  `Edit`, `Glob` and `Grep`, but for `read_file` on an image, as `Read` on one, and holds `write_file`, `edit_file`, `bash` and the paths of an
   `apply_patch` to the same skills and memory places (their paths read from the agent's home).
 - **Nothing is logged** but the tool name, the time and whether it worked (debug level): never a
   command, an argument, an output or a file's content.

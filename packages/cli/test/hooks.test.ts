@@ -62,12 +62,15 @@ describe('the orchestrator guard the CLI ships', () => {
     expect(guard({ tool_name: 'mcp__notion__update_page', tool_input: {}, agent_id: 'w1' })).toBe('allow');
   });
 
-  test('the computer tools are work like Bash, Read, Write and Edit: refused on the main thread, allowed in a worker and in a chat', () => {
+  test('the computer tools are work like Bash, Read, Write and Edit: refused on the main thread but for looking at an image, allowed in a worker and in a chat', () => {
     for (const tool of ['bash', 'bash_output', 'bash_kill', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'apply_patch'].map((name) => `mcp__metro__${name}`)) {
       expect(guard({ tool_name: tool, tool_input: { command: 'ls', path: 'notes.md' } })).toMatch(/^deny: The main thread is orchestrator-only/);
       expect(guard({ tool_name: tool, agent_id: 'w1', tool_input: { command: 'ls', path: 'notes.md' } })).toBe('allow');
       expect(guard({ tool_name: tool, tool_input: { command: 'ls', path: 'notes.md' } }, EMPTY, 'chat')).toBe('allow');
     }
+    expect(guard({ tool_name: 'mcp__metro__read_file', tool_input: { path: '/home/agent/shot.PNG' } })).toBe('allow');
+    expect(guard({ tool_name: 'mcp__metro__read_file', tool_input: { path: 'doc.svg' } })).toMatch(/^deny: The main thread is orchestrator-only/);
+    expect(guard({ tool_name: 'mcp__metro__glob', tool_input: { pattern: '*.png' } })).toMatch(/^deny: The main thread is orchestrator-only/);
   });
 
   test('the memory tool is a metro tool: the main thread may view a note it needs, and workers use every command', () => {

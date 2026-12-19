@@ -43,6 +43,7 @@ const FILE_TOOLS = { Write: 'file_path', Edit: 'file_path', MultiEdit: 'file_pat
 const COMPUTER_FILES = { mcp__metro__write_file: 'path', mcp__metro__edit_file: 'path' };
 const SHELLS = new Set(['Bash', 'mcp__metro__bash']);
 const PATCH = 'mcp__metro__apply_patch';
+const COMPUTER_READ = 'mcp__metro__read_file';
 const PATCH_PATHS = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm;
 const SKILL_DIRS = ['.claude/skills', '.claude/commands'];
 const MEMORY_FILES = ['CLAUDE.md', 'CLAUDE.local.md', '.claude/CLAUDE.md'];
@@ -119,6 +120,7 @@ function verdict(payload, input) {
     return 'A foreground subagent blinds the main thread: it cannot see or acknowledge inbound metro messages until the agent finishes. Re-issue the identical Agent call with run_in_background: true, then wait for the task notification.';
   if (ORCHESTRATION.has(tool)) return null;
   if (tool === CONNECTOR_CALL) return connectorWork(tool);
+  if (tool === COMPUTER_READ && typeof input.path === 'string' && IMAGE.test(input.path)) return null;
   if (COMPUTER.has(tool)) return orchestratorOnly(tool);
   if (METRO_MCP.test(tool)) return null;
   if (MCP.test(tool)) return connectorWork(tool);
