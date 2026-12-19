@@ -20,6 +20,18 @@ healthy() {
 
 running() { [ -n "$(docker compose ps -q --status running "$1")" ]; }
 
+prune() {
+  local registry=${REGISTRY:-ghcr.io/bonustrack} name old
+  for name in api mcp gateway; do
+    docker images "$registry/metro-$name" --format '{{.CreatedAt}}|{{.Tag}}' \
+      | { grep -v -e '|latest$' -e '|<none>$' -e "|$tag\$" || true; } \
+      | sort -r | tail -n +3 | cut -d'|' -f2 \
+      | while read -r old; do
+          docker rmi "$registry/metro-$name:$old" >/dev/null 2>&1 || echo "deploy: metro-$name:$old could not be removed" >&2
+        done
+  done
+}
+
 swap_api() {
   local new=api-a old=api-b
   if running api-a; then new=api-b old=api-a; fi
@@ -42,3 +54,4 @@ done
 docker compose up -d --no-deps caddy
 docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
 echo "deploy: $tag is live"
+prune || echo "deploy: the old images stay, removing them failed" >&2

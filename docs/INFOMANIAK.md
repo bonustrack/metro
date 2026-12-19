@@ -210,7 +210,9 @@ without a login on 2026-12-16), so the server needs no registry login and GitHub
 for the server. On the server, `metro-update.timer` runs every minute as `deploy`: when the digest
 of `ghcr.io/bonustrack/metro-api:latest` changed, it reads the commit from the image's label, takes
 `compose.yml`, `Caddyfile` and `deploy.sh` out of that api image (they ship inside it, so they
-always match the images), and runs `deploy.sh <commit>`. It never tries the same commit twice by
+always match the images), and runs `deploy.sh <commit>`, which ends by removing the older images of each
+service (it keeps the deployed one, the 2 newest others and `latest`; images live in
+`/var/lib/containerd` on the system disk, which 244 old images had filled to 95% by 2026-12-19). It never tries the same commit twice by
 itself, so a broken deploy is not retried every minute; a rollback is `deploy.sh <older commit>`
 over SSH. Checking the images' GitHub build attestation before a deploy is a later step.
 
