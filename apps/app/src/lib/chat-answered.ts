@@ -75,7 +75,7 @@ export function answeredWords(answered: AnsweredBy, nameOf: OtherName): string {
     const name = nameOf(other, at);
     return name === expected.name ? other.model : name;
   });
-  return `${partly ? 'Partly answered' : 'Answered'} by ${listWords(names)} ${whyWords(answered)}.`;
+  return `${partly ? 'Partly answered' : 'Answered'} by ${listWords([...new Set(names)])} ${whyWords(answered)}.`;
 }
 
 export const SETTLE_POLL_MS = 4_000;

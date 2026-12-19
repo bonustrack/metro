@@ -456,7 +456,8 @@ guest who writes, below).
   (`error`) keeps `instead of`. The time is the browser's own, the time alone when it falls on the
   reply's day, else a short weekday, day, month and time (`dayTimeOf` in `lib/chat-words.ts`, next to
   the feed's `timeOf`). `Partly answered by …` when the model sent with also answered part of it.
-  Several other models are joined with commas and "and".
+  Several other models are joined with commas and "and", each name once (two model ids shown by the
+  same name read as one).
 - **Only a reply** (an assistant message with `reply_to`) that ended `done`, whose message carries a
   model (`model` on the message, see The model switch line), and only when a main thread call of that
   reply answered with another model id. Never a post, a stopped or failed reply, a worker (its calls
@@ -492,7 +493,8 @@ guest who writes, below).
   its 2,000 lists answers none rather than a part), and `gathered` names a model in `held` only when
   every list of that reply holds it: with, from each call, the account that comes back first, and
   of those the latest time, so a 60 s rest renewed during a long reply shows the last one, and the
-  kind that goes with it. The page reads `held` for the model the message was sent with only.
+  kind that goes with it (a tie in time goes to `sign-in`, then `limit`, then `error`, so the answer
+  never depends on the order the rows come back). The page reads `held` for the model the message was sent with only.
 - **Older and newer**: the field is added, `limited` is unchanged, so an older page ignores `held`
   and says what it said before; a newer page reading an older api.metro.box gets no `held` (read as
   none) and falls back to `limited`. Calls written before the gateway knew `held` give no reason.

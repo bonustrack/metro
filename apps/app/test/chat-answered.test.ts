@@ -38,7 +38,7 @@ describe('which model answered a reply', () => {
     expect(answeredReplies(messages, []).size).toBe(0);
   });
 
-  test('a model sent before in the chat names the one that answered when no list does, the same model through two accounts counts once, and an account is kept when one is known', () => {
+  test('a model sent before in the chat names the one that answered when no list does, the same model through two accounts counts once, an account is kept when one is known, and two models shown by the same name are named once', () => {
     const messages = [asked('m0', OPUS), answer('r0', 'm0'), asked('m1', ASTRA), answer('r1', 'm1')];
     const found = answeredReplies(messages, [used('r1', [['claude-opus-5-5', null], ['claude-opus-5-5', 'conn0000002'], ['z-ai/glm-5.3', 'conn0000004']])]);
     const one = found.get('r1') as AnsweredBy;
@@ -47,6 +47,7 @@ describe('which model answered a reply', () => {
       { model: 'z-ai/glm-5.3', connection: 'conn0000004', fallback: 'z-ai/glm-5.3' },
     ]);
     expect(answeredWords(one, byFallback)).toBe('Answered by Claude Opus 5.5 and z-ai/glm-5.3 instead of GPT-6.3-Astra.');
+    expect(answeredWords(one, () => 'Claude Opus 5.5')).toBe('Answered by Claude Opus 5.5 instead of GPT-6.3-Astra.');
   });
 
   test('a model whose name reads like the one sent with is shown by its id, so the line never says a model answered instead of itself', () => {

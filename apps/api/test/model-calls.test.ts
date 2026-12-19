@@ -173,6 +173,15 @@ describe('model calls', () => {
     expect(await replyHolds(held.db, TEST_STRANGER, BOX, chat, windows)).toEqual([]);
   });
 
+  test('a stored list that is not a list of held models is dropped, and an entry it cannot use is left out', async () => {
+    const chat = 'chat0000007';
+    const good = { model: 'gpt-6.3-astra', connection: 'conn0000002', until: AT, kind: 'limit' };
+    const texts = ['{}', 'null', '"text"', '[null, 7, "x", {"model": "m"}]', JSON.stringify([good, { ...good, kind: 'later' }, { ...good, model: 5 }, { ...good, until: 'soon' }]), `[${JSON.stringify(good).replace(String(AT), '1e999')}]`];
+    await recordModelCalls(held.db, texts.map((text, at) => call({ chat, at: AT + 10 + at, held: text })));
+    const rows = (await replyHolds(held.db, TEST_OWNER, BOX, chat, [{ message: 'reply000001', after: AT, until: AT + 100 }])).map((row) => row.held).sort((a, b) => a.length - b.length);
+    expect(rows).toEqual([[], [{ ...good, until: null }], [good, { ...good, until: null }]]);
+  });
+
   test('the list a call skipped stays small: nine models at most, names clipped, never longer than the column allows', () => {
     const one = (at: number): HeldModel => ({ model: `model-${String(at)}`, connection: `conn000000${String(at)}`, until: AT, kind: 'limit' });
     expect(heldText([])).toBe('[]');

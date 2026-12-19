@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { HeldModel, ReplyModelRow } from '@metro-labs/connectors/db/model-calls';
-import { gathered, REPLY_SETTLE_MS, replyWindows } from '../src/chats/reply-models.ts';
+import { gathered, REPLY_SETTLE_MS, replyModelsOf, replyWindows } from '../src/chats/reply-models.ts';
 
 const AT = Date.parse('2026-12-19T09:00:00.000Z');
 const LATER = AT + 60_000;
@@ -75,5 +75,23 @@ describe('which model was held through a reply', () => {
     ]);
     expect(gathered([opus('r1')], [], windows)).toEqual([{ message: 'r1', used: [{ model: 'claude-opus-5-5', connection: 'conn0000002' }], limited: [], held: [] }]);
     expect(gathered([], holds, windows)).toEqual([]);
+  });
+
+  test('two calls holding the model until the same time for different reasons give the same answer whatever order the rows come back in', () => {
+    const holds = [
+      { message: 'r1', held: [astra('conn0000001', AT + 60_000, 'limit')] },
+      { message: 'r1', held: [astra('conn0000003', AT + 60_000, 'sign-in')] },
+      { message: 'r1', held: [astra('conn0000001', AT + 60_000, 'error')] },
+    ];
+    const answer = [{ model: 'gpt-6.3-astra', until: AT + 60_000, kind: 'sign-in' }];
+    expect(gathered([opus('r1')], holds, windows)[0]?.held).toEqual(answer);
+    expect(gathered([opus('r1')], [...holds].reverse(), windows)[0]?.held).toEqual(answer);
+    expect(gathered([opus('r1')], [holds[2], holds[0], holds[1]].flatMap((one) => one ?? []), windows)[0]?.held).toEqual(answer);
+  });
+
+  test('a database that fails answers no models, so the chat shows without the line instead of failing', async () => {
+    const down = new Proxy({}, { get: () => () => { throw new Error('database down'); } });
+    const rows = [user('m1', AT), reply('r1', 'm1', AT + 10)] as Parameters<typeof replyModelsOf>[2];
+    expect(await replyModelsOf(down as Parameters<typeof replyModelsOf>[0], { owner: 'org', agent: 'agent', id: 'chat' } as Parameters<typeof replyModelsOf>[1], rows, LATER)).toEqual([]);
   });
 });
