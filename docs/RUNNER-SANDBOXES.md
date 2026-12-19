@@ -72,56 +72,84 @@ What the test showed beyond the table:
 
 ```
 agent sandbox (gVisor, today's box)            runner sandbox (gVisor, one per agent)
-  metro daemon: channels, trains, approvals      Claude Code, Codex, agy: one image
-  /mcp: metro tools + computer tools    <------  their own shell and file tools off
-    (bash, files) run as the agent user          agy's Google login, nothing else
-  the agent's files (/home/agent)                the transcripts of its sessions
-        |                                                |
+  metro daemon: channels, trains, approvals      runner service: turns in, lines out
+  /mcp: metro tools + computer tools    <------  Claude Code, Codex, agy: one image
+    (bash, files, jobs) run as the agent         their own machine tools off
+  the agent's files (/home/agent)                agy's Google login, nothing else
+        |                ------- turns ------->  the transcripts of its sessions
         +--------- gateway.metro.box, mcp.metro.box -----+
 ```
 
-1. **The computer is the daemon's own `/mcp`**: `bash`, `read_file`, `write_file` and `edit_file`,
-   run as the agent user through `asUser` (`agent-user/user.ts`), like everything the agent does
-   today. No new process in the agent's sandbox.
-2. **One runner sandbox per agent**, from one runner image (Claude Code from the pinned Agent SDK
+1. **The computer is the daemon's own `/mcp`**, run as the agent user through `asUser`
+   (`agent-user/user.ts`), like everything the agent does today. No new process in the agent's
+   sandbox. Its tools:
+   - `bash`, which keeps the working folder between calls of one session, and background jobs
+     (`run_in_background`, then `bash_output` and `bash_kill`), so a long video export works;
+   - `read_file`, which returns images and PDFs as well as text, so the agent still sees
+     screenshots and documents;
+   - `write_file` and `edit_file`;
+   - `apply_patch` in Codex's own format, only for Codex sessions: its models are trained on it.
+2. **A runner service in the runner sandbox** takes turns from its agent's daemon and streams the
+   reply lines back: today's `metro chat` line protocol, over the network instead of a pipe. The
+   daemon sends a turn's files with it, since the runner cannot read the agent's home.
+3. **One runner sandbox per agent**, from one runner image (Claude Code from the pinned Agent SDK
    as today, Codex, `agy`), started on the host beside the agent (`deploy/agent/agent.sh`).
-3. **It reaches only its agent's daemon** (metro tools, computer tools, the model relay) and, for
-   `agy`, Google's endpoints. No other internet.
-4. **Credentials**: Claude Code and Codex hold none (the box relays to gateway.metro.box, which
+4. **One release moves everything**: the runner image is built with each CLI release and carries
+   its version, so one number still moves the daemon, the computer tools and the runtimes.
+5. **It reaches only its agent's daemon** (turns, metro tools, computer tools, the model relay)
+   and, for `agy`, Google's endpoints. No other internet.
+6. **Credentials**: Claude Code and Codex hold none (the box relays to gateway.metro.box, which
    holds the accounts, `docs/GATEWAY-SERVER.md`); the runner reaches its daemon with a key of its
    own. `agy`'s Google login lives only in the runner sandbox.
-5. **Each runtime's own tools are off** with the settings measured above, and the guard stays.
-6. **What moves, in order**: metro.box chats (`metro chat`, already one process per message), then
-   the main session (`metro agent` and the session watcher), then the memory routine. Channels,
-   trains and voice calls stay in the agent's sandbox.
+7. **Only the tools that touch the machine are off**: for Claude Code, Bash, Read, Write, Edit,
+   Glob, Grep, NotebookEdit and WebFetch (an allow list through `--tools`); workers (`Agent`), the
+   todo list and web search stay, because they act nowhere. Codex keeps its plan tool and web
+   search; `agy` keeps its pure tools once their registry names are known. The guard stays.
+8. **What moves, one surface at a time**: metro.box chats first, then the main session (`metro
+   agent` and the session watcher), then the memory routine. Channels, trains and voice calls stay
+   in the agent's sandbox. There is no runner switch (`docs/rules/REMOVED.md`): a surface moves
+   when it is proven, and its old path is removed then, never kept behind a setting.
 
 ## Open questions
 
-1. **Workers**: Claude Code's subagents with the tools off, using the computer (to test).
+1. **Workers**: Claude Code's subagents with the machine tools off, using the computer (to test).
 2. **Transcripts**: they live in the runner sandbox; the session saver (`apps/daemon/src/sessions/`)
    reads the agent's home today, so it must read them from there or receive them.
 3. **Who starts the runner sandbox**: started with the agent on the host (simple, static), or a
    host manager per session (`docs/HOSTED-SESSIONS.md`). Recommendation: per agent first.
+4. **`agy`'s pure tools**: their names in its registry (`call_mcp_tool` is not one), to keep them in
+   the custom agent's `tools` list.
 
 ## Steps (each ships alone)
 
-1. **Computer tools on the daemon's `/mcp`**, run as the agent, off until a runner uses them.
-2. **The runner image and one runner sandbox per agent**, reaching only its daemon (and Google).
-3. **metro.box chats with Claude Code in the runner sandbox**, tools off; Emma first.
-4. **Codex for chats** (`docs/NATIVE-RUNTIMES.md` step 1) in the runner sandbox, through the
-   gateway's `/v1/responses`.
-5. **`agy` for chats** (`docs/NATIVE-RUNTIMES.md` step 2) with the Google login in the runner
-   sandbox.
-6. **The main session and the memory routine** move; then `CLAUDE.md` changes (Claude Code no
-   longer runs as the `agent` user on the box but in the runner sandbox).
+1. **Computer tools on the daemon's `/mcp`**, run as the agent, off until a runner uses them
+   (design point 1).
+2. **The runner service and the runner image**, one runner sandbox per agent, reaching only its
+   daemon (and Google).
+3. **`agy` in metro.box chats** (`docs/NATIVE-RUNTIMES.md` step 2) with the Google login in the
+   runner sandbox, on one agent first. It goes first because it is the one runtime that needs a
+   login near the agent.
+4. **Codex in metro.box chats** (`docs/NATIVE-RUNTIMES.md` step 1) in the runner sandbox, through
+   the gateway's `/v1/responses`.
+5. **Measure before Claude Code moves**: a set of real chat tasks run both ways (Claude Code with
+   its own tools on the box, and in the runner sandbox with the computer), comparing tool calls,
+   time to answer and results. Claude Code moves only if the runner sandbox is as good.
+6. **Claude Code's chats, then the main session and the memory routine** move; then `CLAUDE.md`
+   changes (Claude Code no longer runs as the `agent` user on the box but in the runner sandbox).
 
 ## Decisions
 
 1. **Gemini's login** (Less, 2026-12-19): "Allow the login on the box". With this plan, the box
    means the agent's runner sandbox, out of the agent's reach.
-2. **The computer offers bash and file tools** (Less, 2026-12-19): `bash`, `read_file`,
-   `write_file`, `edit_file`, all run in the agent's sandbox only; models edit far more reliably
-   with an edit tool than with shell commands.
+2. **The computer offers bash and file tools** (Less, 2026-12-19): all run in the agent's sandbox
+   only; models edit far more reliably with an edit tool than with shell commands.
 3. **One runner sandbox per agent** (Less, 2026-12-19, after the measurements): about 12 MB each,
    and each organization's logins stay apart.
 4. **Step 1 starts once this page is merged** (Less, 2026-12-19).
+5. **The plan's additions** (Less, 2026-12-19): the runner service with the turn's files, the richer
+   computer tools (images and PDFs, the working folder, background jobs, `apply_patch` for Codex),
+   only the machine tools off, the measurement before Claude Code moves, and one release moving
+   everything.
+6. **`agy` goes first** (Less, 2026-12-19), then Codex, then Claude Code if the measurements are
+   good. Claude Code and Codex hold no login on the box, so moving them first would protect
+   nothing.
