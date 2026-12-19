@@ -17,7 +17,8 @@ import type { Setups } from './setups.js';
 import type { WindowSaver } from './windows.js';
 
 const MESSAGES = '/v1/messages';
-const PATHS = new Set([MESSAGES, '/v1/messages/count_tokens', '/v1/models']);
+const RESPONSES = '/v1/responses';
+const PATHS = new Set([MESSAGES, '/v1/messages/count_tokens', '/v1/models', RESPONSES]);
 const MODEL_MAX = 256;
 const NO_KEY = 'A Metro access key with the Gateway scope, or the agent token of a Metro, is required (x-api-key or Authorization: Bearer mcp_...). A revoked key no longer works.';
 
@@ -125,7 +126,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
     return;
   }
   dropCredentials(req);
-  await guardChatPick(req, caller, deps.askersMayPick);
+  const mayPick = await guardChatPick(req, caller, deps.askersMayPick, path === RESPONSES);
   const tags = callTags(req, caller);
   const setup = await deps.setups.of(caller);
   let attempts = 0;
@@ -135,7 +136,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
     deps.windows.seen(caller.owner, call.connection);
     deps.calls.add(rowOf(caller, call, setup, deps, tags));
   };
-  if (path === MESSAGES)
+  if (path === MESSAGES || path === RESPONSES)
     res.once('close', () => {
       if (attempts === 0 && res.statusCode === 503) deps.calls.add(noRouteRow(caller, deps.now(), tags));
     });
@@ -147,6 +148,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
     onCall,
     scope: callerScope(caller),
     named: caller.origin === 'key',
+    mayPick,
     codex: { ...codex, refresh, caller: threadOf(caller) },
     gemini: { ...gemini, refresh },
   });

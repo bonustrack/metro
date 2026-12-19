@@ -9,7 +9,7 @@ import { namedChoice, WORKERS, type Chosen } from './named.js';
 
 const NO_ROUTE = "metro gateway: no model is set up for this agent yet: enroll it with its organization and choose a model on the organization's Gateway page";
 
-const noRoute = (): never => {
+export const noRoute = (): never => {
   throw new GatewayError(503, 'api_error', NO_ROUTE);
 };
 

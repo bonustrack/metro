@@ -13,10 +13,12 @@ function allowed(caller: Caller, users: readonly string[], mayPick: AskersMayPic
   });
 }
 
-export async function guardChatPick(req: IncomingMessage, caller: Caller, mayPick: AskersMayPick): Promise<void> {
+export async function guardChatPick(req: IncomingMessage, caller: Caller, mayPick: AskersMayPick, inBody = false): Promise<boolean> {
   const users = caller.origin === 'box' ? chatUsersOfHeader(req.headers[CHAT_USERS_HEADER]) : [];
   Reflect.deleteProperty(req.headers, CHAT_USERS_HEADER);
-  if (users.length === 0 || req.headers[CHAT_MODEL_HEADER] === undefined || (await allowed(caller, users, mayPick))) return;
+  const picked = inBody || req.headers[CHAT_MODEL_HEADER] !== undefined;
+  if (users.length === 0 || !picked || (await allowed(caller, users, mayPick))) return true;
   Reflect.deleteProperty(req.headers, CHAT_MODEL_HEADER);
   log.info({ agent: caller.agent, people: users.length }, 'gateway: someone this chat answers may not use the gateway, so the model picked for the chat is not used');
+  return false;
 }

@@ -5,7 +5,7 @@ import type { RequestKind } from './effort.js';
 import { GatewayError } from './forward.js';
 import type { Route } from './model-config.js';
 
-const MESSAGES = '/v1/messages';
+const MEASURED: ReadonlySet<string> = new Set(['/v1/messages', '/v1/responses']);
 
 export interface Asked {
   path: string;
@@ -27,7 +27,7 @@ function report(onCall: OnCall, call: AttemptCall): void {
 }
 
 export async function measured<T>(res: ServerResponse, ask: Asked, route: Route, at: number, onCall: OnCall | undefined, run: (out: ServerResponse) => Promise<T>): Promise<T> {
-  if (ask.path !== MESSAGES || onCall === undefined) return run(res);
+  if (!MEASURED.has(ask.path) || onCall === undefined) return run(res);
   const counted = new Attempt(route, ask.lane, ask.kind, at);
   let failure: unknown = null;
   try {

@@ -12,7 +12,8 @@ import { readMcpToken } from '../mcp-server/token.js';
 
 const PREFIX = '/gateway';
 const HELLO = '/api/hello';
-const ROUTES = new Set(['GET /v1/models', 'POST /v1/messages', 'POST /v1/messages/count_tokens']);
+const RESPONSES = '/v1/responses';
+const ROUTES = new Set(['GET /v1/models', 'POST /v1/messages', 'POST /v1/messages/count_tokens', `POST ${RESPONSES}`]);
 const DEFAULT_URL = 'https://gateway.metro.box';
 const DROPPED = ['authorization', 'x-api-key', 'cookie', CHAT_MCP_HEADER, CHAT_USERS_HEADER];
 const NOT_LINKED = 'metro gateway: this agent is not linked to its organization yet, so it cannot reach its models. It links once an admin of the organization opens its page on metro.box.';
@@ -95,7 +96,7 @@ async function relay(req: IncomingMessage, res: ServerResponse, path: string, de
     sendError(res, 503, 'api_error', NOT_ACCEPTED);
     return;
   }
-  await pipeResponse(upstream, res, watch, { site: RELAY_SITE });
+  await pipeResponse(upstream, res, watch, path.split('?')[0] === RESPONSES ? { verbatim: true } : { site: RELAY_SITE });
 }
 
 const RELAY_SITE = { connection: 'gateway.metro.box', model: 'relayed' };
