@@ -1,10 +1,10 @@
-import type { ToolResult } from '@metro-labs/core/stations/types';
 import { log } from '@metro-labs/core/log';
 import { errResult } from '../mcp/ctx.js';
 import type { ToolDef } from '../mcp/tool-def.js';
 import { BASH_DEFAULT_MS, BASH_MAX_MS, OUTPUT_HEAD, OUTPUT_TAIL, runBash } from './bash.js';
 import { editFileTool, FILE_MAX, LINE_MAX, READ_BYTES, READ_LINES, readFileTool, writeFileTool } from './files.js';
 import { agentComputer, type ComputerHost } from './host.js';
+import { IMAGE_MAX, PDF_MAX, type ComputerResult } from './media.js';
 
 export const NO_AGENT_USER =
   'The computer tools run only as the agent user, and this machine has none, so nothing ran. Metro never runs them as its own user.';
@@ -34,9 +34,11 @@ export const COMPUTER_DEFS: ToolDef[] = [
   {
     name: 'read_file',
     description:
-      "Read a text file on the agent's computer, as the agent user. Lines come numbered from offset (a line number, 1 by default), " +
+      "Read a file on the agent's computer, as the agent user. A text file comes as numbered lines from offset (a line number, 1 by default), " +
       `at most limit lines (${String(READ_LINES)} by default and at most), lines over ${String(LINE_MAX)} characters cut, ` +
-      `at most ${String(READ_BYTES)} bytes a call; the answer says where to read on. Folders and binary files are refused: use bash for them.`,
+      `at most ${String(READ_BYTES)} bytes a call; the answer says where to read on. ` +
+      `A .png, .jpg, .gif or .webp image (up to ${String(IMAGE_MAX)} bytes) comes back as the image, and a .pdf (up to ${String(PDF_MAX)} bytes) as the document. ` +
+      'Folders and other binary files are refused: use bash for them.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -84,7 +86,7 @@ export const COMPUTER_DEFS: ToolDef[] = [
 
 export const COMPUTER_TOOLS: ReadonlySet<string> = new Set(COMPUTER_DEFS.map((def) => def.name));
 
-type Handler = (host: ComputerHost, args: Record<string, unknown>) => Promise<ToolResult>;
+type Handler = (host: ComputerHost, args: Record<string, unknown>) => Promise<ComputerResult>;
 
 const HANDLERS = new Map<string, Handler>([
   ['bash', runBash],
@@ -93,7 +95,7 @@ const HANDLERS = new Map<string, Handler>([
   ['edit_file', editFileTool],
 ]);
 
-export async function runComputerTool(name: string, args: Record<string, unknown>, host: ComputerHost | null = agentComputer()): Promise<ToolResult> {
+export async function runComputerTool(name: string, args: Record<string, unknown>, host: ComputerHost | null = agentComputer()): Promise<ComputerResult> {
   const handler = HANDLERS.get(name);
   if (handler === undefined) return errResult(`unknown tool: ${name}`);
   if (host === null) return errResult(NO_AGENT_USER);

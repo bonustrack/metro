@@ -46,6 +46,7 @@ import { connectorCallAnswered } from './server-approvals.js';
 import { chatCallMeta, TOOL_CALL } from '@metro-labs/http/mcp-server-protocol';
 import { askersMeta, callThread, forwardCall, OLD_MEMORY_TOOL, OLD_MEMORY_TOOLS } from './forward-tools.js';
 import { COMPUTER_TOOLS, runComputerTool } from '../computer/tools.js';
+import type { ComputerResult } from '../computer/media.js';
 
 interface CallRequest {
   params: { name: string; arguments?: Record<string, unknown>; _meta?: unknown };
@@ -270,7 +271,7 @@ function connectorToolHandler(req: CallRequest, hooks: ToolHooks): Promise<Conne
   return hooks.chat === true ? chatConnectorCall(req, args) : sessionConnectorCall(args);
 }
 
-function computerToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ToolResult> {
+function computerToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ComputerResult> {
   const name = req.params.name;
   if (hooks.computer !== true) return Promise.resolve(errResult(`unknown tool: ${name}`));
   const args = req.params.arguments ?? {};
@@ -303,7 +304,7 @@ export function registerToolHandlers(
     ((
       req: CallRequest,
       extra: NotifyingExtra,
-    ): Promise<ToolResult | ConnectorResult> => {
+    ): Promise<ToolResult | ConnectorResult | ComputerResult> => {
       notice?.deliver(() =>
         extra.sendNotification({ method: TOOL_LIST_CHANGED }),
       );

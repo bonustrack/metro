@@ -219,13 +219,18 @@ below works.
 ## Step 1 as built (2026-12-19)
 
 - **Where**: `apps/daemon/src/computer/` (`tools.ts` the definitions and the dispatch, `bash.ts`,
-  `files.ts`, `host.ts` the commands as the agent, `run.ts` the bounded process runner), wired in
+  `files.ts`, `media.ts` images and PDFs, `host.ts` the commands as the agent, `run.ts` the bounded
+  process runner), wired in
   `mcp/tool-catalog.ts` and `mcp/tool-dispatch.ts`.
 - **The tools**: `bash {command, timeout_ms?}` (120 s by default, 600 s at most; stdout and stderr
   together; over 30,000 bytes it keeps the first 20,000 and the last 10,000 and says what it cut;
   a non-zero exit, a signal or a timeout is an error with the output), `read_file {path, offset?,
   limit?}` (numbered lines, 2,000 lines and 100,000 bytes a call, lines over 2,000 characters cut,
-  the answer says where to read on; folders and binary files refused), `write_file {path, content}`
+  the answer says where to read on; folders and other binary files refused; a `.png`, `.jpg`,
+  `.jpeg`, `.gif` or `.webp` file up to 3,750,000 bytes comes back as MCP image content and a
+  `.pdf` up to 10 MiB as an embedded resource of type `application/pdf`, each after one text line,
+  and only when its first bytes match its type; over the cap is an error that names it),
+  `write_file {path, content}`
   (10 MiB, a temporary file then a rename, the old mode kept, a link followed, missing folders
   made) and `edit_file {path, old_string, new_string, replace_all?}` (fails, changing nothing, when
   `old_string` is missing or not unique; refuses a file that is not UTF-8 text). A path is absolute

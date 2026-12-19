@@ -3,6 +3,7 @@ import type { ToolResult } from '@metro-labs/core/stations/types';
 import { errMsg } from '@metro-labs/core/log';
 import { errResult, ok } from '../mcp/ctx.js';
 import type { ComputerHost } from './host.js';
+import { mediaAnswer, mediaKindOf, type ComputerResult, type MediaKind } from './media.js';
 import { Capture, type Ran } from './run.js';
 
 export const READ_LINES = 2000;
@@ -120,9 +121,20 @@ function readAnswer(path: string, bytes: Buffer, offset: number, limit: number):
   return ok(more ? `${shown}\n[more lines follow: call read_file with offset ${String(offset + lines.length)} to read on]` : shown);
 }
 
-export async function readFileTool(host: ComputerHost, args: Record<string, unknown>): Promise<ToolResult> {
+async function readMedia(host: ComputerHost, path: string, kind: MediaKind): Promise<ComputerResult> {
+  const done = await asAgent(host, 'read_file', path, { script: WHOLE, args: [path, String(kind.max + 1)], outMax: kind.max + 1 });
+  if ('failed' in done) return errResult(done.failed);
+  const bytes = done.out.bytes();
+  if (bytes.length > kind.max) return errResult(`read_file: ${path} is over the ${String(kind.max)} bytes read_file returns for a ${kind.label}; look at it with bash`);
+  if (!kind.holds(bytes)) return errResult(`read_file: ${path} does not hold a ${kind.label}`);
+  return mediaAnswer(path, kind, bytes);
+}
+
+export async function readFileTool(host: ComputerHost, args: Record<string, unknown>): Promise<ComputerResult> {
   const path = pathIn(host.home, args.path);
   if (path === null) return errResult('read_file: path must name a file, as text');
+  const kind = mediaKindOf(path);
+  if (kind !== undefined) return readMedia(host, path, kind);
   const offset = wholeNumber(args.offset, 1, Number.MAX_SAFE_INTEGER);
   const limit = wholeNumber(args.limit, READ_LINES, READ_LINES);
   if (offset === null || limit === null) return errResult(`read_file: offset must be a line number from 1, and limit a number of lines from 1 to ${String(READ_LINES)}`);
