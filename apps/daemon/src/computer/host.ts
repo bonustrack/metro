@@ -31,8 +31,18 @@ export const jobArgs = (command: string, dir: string): string[] => [BASH, '-c', 
 
 export const shellArgs = (command: string, place: ShellPlace): string[] => [BASH, '-c', shellScript(command, place.mark), 'bash', place.dir];
 
+export const timeoutArgs = (command: string, place: ShellPlace, timeoutMs: number): string[] => ['-k', String(KILL_AFTER_S), String(timeoutMs / 1000), ...shellArgs(command, place)];
+
 export const shellCommand = (user: AgentUser, command: string, place: ShellPlace, timeoutMs: number): Command =>
-  asUserSession(user, TIMEOUT, ['-k', String(KILL_AFTER_S), String(timeoutMs / 1000), ...shellArgs(command, place)]);
+  asUserSession(user, TIMEOUT, timeoutArgs(command, place, timeoutMs));
+
+export function timedShell(build: (command: string, place: ShellPlace, timeoutMs: number) => Command): ComputerHost['shell'] {
+  return async (command, place, timeoutMs, out, err) => {
+    const ran = await runBounded(build(command, place, timeoutMs), { timeoutMs: timeoutMs + BACKSTOP_MS, graceMs: GRACE_MS, out, err });
+    const stopped = ran.status !== null && TIMED_OUT_EXITS.has(ran.status) && ran.ms >= timeoutMs;
+    return { ...ran, timedOut: ran.timedOut || stopped };
+  };
+}
 
 export const jobCommand = (user: AgentUser, command: string, dir: string): Command =>
   asUserSession(user, TIMEOUT, ['-k', String(KILL_AFTER_S), '0', ...jobArgs(command, dir)]);
@@ -42,11 +52,7 @@ export const scriptCommand = (user: AgentUser, script: string, args: readonly st
 export function agentHost(user: AgentUser): ComputerHost {
   return {
     home: user.home,
-    shell: async (command, place, timeoutMs, out, err) => {
-      const ran = await runBounded(shellCommand(user, command, place, timeoutMs), { timeoutMs: timeoutMs + BACKSTOP_MS, graceMs: GRACE_MS, out, err });
-      const stopped = ran.status !== null && TIMED_OUT_EXITS.has(ran.status) && ran.ms >= timeoutMs;
-      return { ...ran, timedOut: ran.timedOut || stopped };
-    },
+    shell: timedShell((command, place, timeoutMs) => shellCommand(user, command, place, timeoutMs)),
     job: (command, dir) => jobCommand(user, command, dir),
     script: (script, args, out, err, input) =>
       runBounded(scriptCommand(user, script, args), { timeoutMs: SCRIPT_TIMEOUT_MS, graceMs: GRACE_MS, out, err, ...(input === undefined ? {} : { input }) }),

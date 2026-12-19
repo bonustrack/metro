@@ -131,3 +131,39 @@ describe('background jobs', () => {
     expect(args.slice(-2)).toEqual(['bash', '/home/agent/clips']);
   });
 });
+
+describe('bash_output can wait', () => {
+  test('it answers as soon as the job prints something new', async () => {
+    const session = fresh();
+    const id = await start(session, 'sleep 0.5; echo late; exec sleep 30');
+    const started = Date.now();
+    const text = textOf(await call(session, 'bash_output', { job_id: id, wait_ms: 20_000 }));
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(text).toMatch(new RegExp(`^${id} is running \\(\\d+ s\\)\\.\\nlate\\n$`));
+    await call(session, 'bash_kill', { job_id: id });
+  });
+
+  test('it answers as soon as the job ends, and at once when output is already waiting', async () => {
+    const session = fresh();
+    const id = await start(session, 'sleep 0.5');
+    const started = Date.now();
+    expect(textOf(await call(session, 'bash_output', { job_id: id, wait_ms: 20_000 }))).toMatch(new RegExp(`^${id} ended with exit code 0`));
+    expect(Date.now() - started).toBeLessThan(5000);
+    const loud = await start(session, 'echo now; exec sleep 30');
+    await Bun.sleep(300);
+    const again = Date.now();
+    expect(textOf(await call(session, 'bash_output', { job_id: loud, wait_ms: 20_000 }))).toEndWith('\nnow\n');
+    expect(Date.now() - again).toBeLessThan(1000);
+    await call(session, 'bash_kill', { job_id: loud });
+  });
+
+  test('it gives up after wait_ms with no new output, and refuses a wait out of range', async () => {
+    const session = fresh();
+    const id = await start(session, 'exec sleep 30');
+    const started = Date.now();
+    expect(textOf(await call(session, 'bash_output', { job_id: id, wait_ms: 300 }))).toMatch(new RegExp(`^${id} is running \\(\\d+ s\\)\\.\\n\\(no new output\\)$`));
+    expect(Date.now() - started).toBeGreaterThanOrEqual(290);
+    for (const wait_ms of [-1, 600_001, 1.5, '10']) expect((await call(session, 'bash_output', { job_id: id, wait_ms })).isError).toBe(true);
+    await call(session, 'bash_kill', { job_id: id });
+  });
+});

@@ -4,6 +4,8 @@ import type { ComputerHost } from './host.js';
 import { JOBS_LIVE_MAX, type JobState } from './jobs.js';
 import type { ComputerSession } from './session.js';
 
+export const WAIT_MAX_MS = 600_000;
+
 const seconds = (ms: number): string => `${String(Math.round(ms / 1000))} s`;
 
 const said = (output: string): string => (output === '' ? '(no new output)' : output);
@@ -35,11 +37,15 @@ function jobIdOf(tool: string, raw: unknown): string | ToolResult {
 
 const unknownJob = (tool: string, id: string): ToolResult => errResult(`${tool}: there is no background job ${id} in this session`);
 
-export function bashOutputTool(_host: ComputerHost, args: Record<string, unknown>, session: ComputerSession): Promise<ToolResult> {
+export async function bashOutputTool(_host: ComputerHost, args: Record<string, unknown>, session: ComputerSession): Promise<ToolResult> {
   const id = jobIdOf('bash_output', args.job_id);
-  if (typeof id !== 'string') return Promise.resolve(id);
+  if (typeof id !== 'string') return id;
+  const wait = args.wait_ms ?? 0;
+  if (typeof wait !== 'number' || !Number.isInteger(wait) || wait < 0 || wait > WAIT_MAX_MS)
+    return errResult(`bash_output: wait_ms must be a whole number of milliseconds from 0 to ${String(WAIT_MAX_MS)}`);
+  await session.jobs.waitFor(id, wait);
   const state = session.jobs.read(id);
-  return Promise.resolve(state === null ? unknownJob('bash_output', id) : stateAnswer(state));
+  return state === null ? unknownJob('bash_output', id) : stateAnswer(state);
 }
 
 export async function bashKillTool(_host: ComputerHost, args: Record<string, unknown>, session: ComputerSession): Promise<ToolResult> {

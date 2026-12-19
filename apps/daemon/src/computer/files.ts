@@ -57,6 +57,7 @@ const REFUSALS: Record<number, (path: string) => string> = {
   7: (path) => `the agent may not write ${path}`,
   8: (path) => `${path} goes through too many links`,
   9: (path) => `the agent may not write in the folder of ${path}`,
+  10: (path) => `${path} is not a folder`,
 };
 
 export function pathIn(home: string, raw: unknown): string | null {
@@ -65,7 +66,7 @@ export function pathIn(home: string, raw: unknown): string | null {
   return resolve(home, named);
 }
 
-function failure(tool: string, path: string, ran: Ran, err: Capture): string {
+export function failure(tool: string, path: string, ran: Ran, err: Capture): string {
   if (ran.timedOut) return `${tool}: ${path} took too long as the agent, so it was stopped`;
   const refusal = ran.status === null ? undefined : REFUSALS[ran.status];
   if (refusal !== undefined) return `${tool}: ${refusal(path)}`;
@@ -95,7 +96,7 @@ async function asAgent(host: ComputerHost, tool: string, path: string, run: { sc
   return ran.status !== 0 || ran.timedOut ? { failed: failure(tool, path, ran, err) } : { out, ran };
 }
 
-function wholeNumber(raw: unknown, fallback: number, max: number): number | null {
+export function wholeNumber(raw: unknown, fallback: number, max: number): number | null {
   if (raw === undefined || raw === null) return fallback;
   return typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= max ? raw : null;
 }

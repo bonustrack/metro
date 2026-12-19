@@ -24,6 +24,7 @@ interface Job {
   endedAt: number | null;
   stopped: boolean;
   done: Promise<void>;
+  wake: (() => void)[];
 }
 
 export interface JobState {
@@ -41,6 +42,12 @@ async function within(done: Promise<void>, ms: number): Promise<void> {
   clearTimeout(timer);
 }
 
+function rouse(job: Job): void {
+  const waiting = job.wake;
+  job.wake = [];
+  for (const wake of waiting) wake();
+}
+
 export class Jobs {
   private seq = 0;
   private readonly all = new Map<string, Job>();
@@ -56,7 +63,7 @@ export class Jobs {
     this.seq += 1;
     const id = `job-${String(this.seq)}`;
     const child = spawn(command[0], command[1], { stdio: ['pipe', 'pipe', 'pipe'], cwd: '/' });
-    const job: Job = { id, child, pending: new Capture(JOB_HEAD, JOB_TAIL), startedAt: this.now(), ended: null, endedAt: null, stopped: false, done: Promise.resolve() };
+    const job: Job = { id, child, pending: new Capture(JOB_HEAD, JOB_TAIL), startedAt: this.now(), ended: null, endedAt: null, stopped: false, done: Promise.resolve(), wake: [] };
     job.done = this.watch(job);
     child.stdin.on('error', (err) => {
       log.debug({ job: id, err: errMsg(err) }, 'computer: a background job closed its input early');
@@ -73,6 +80,20 @@ export class Jobs {
     const output = job.pending.total === 0 ? '' : job.pending.text();
     job.pending = new Capture(JOB_HEAD, JOB_TAIL);
     return { id, running: job.ended === null, ms: (job.endedAt ?? this.now()) - job.startedAt, output, ended: job.ended, stopped: job.stopped };
+  }
+
+  waitFor(id: string, ms: number): Promise<void> {
+    const job = this.all.get(id);
+    if (job === undefined || job.ended !== null || job.pending.total > 0 || ms <= 0) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const done = (): void => {
+        clearTimeout(timer);
+        job.wake = job.wake.filter((wake) => wake !== done);
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      job.wake.push(done);
+    });
   }
 
   async kill(id: string): Promise<JobState | null> {
@@ -108,13 +129,14 @@ export class Jobs {
         job.ended = ended;
         job.endedAt = this.now();
         resolve();
+        rouse(job);
       };
-      job.child.stdout.on('data', (chunk: Buffer) => {
+      const heard = (chunk: Buffer): void => {
         job.pending.push(chunk);
-      });
-      job.child.stderr.on('data', (chunk: Buffer) => {
-        job.pending.push(chunk);
-      });
+        rouse(job);
+      };
+      job.child.stdout.on('data', heard);
+      job.child.stderr.on('data', heard);
       job.child.on('error', (err) => {
         end({ status: null, signal: null, failed: errMsg(err) });
       });

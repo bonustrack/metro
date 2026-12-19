@@ -3,8 +3,10 @@ import { errResult } from '../mcp/ctx.js';
 import type { ToolDef } from '../mcp/tool-def.js';
 import { BASH_DEFAULT_MS, BASH_MAX_MS, OUTPUT_HEAD, OUTPUT_TAIL, runBash } from './bash.js';
 import { editFileTool, FILE_MAX, LINE_MAX, READ_BYTES, READ_LINES, readFileTool, writeFileTool } from './files.js';
+import { GLOB_MAX, globTool } from './glob.js';
+import { CONTEXT_MAX, GREP_BYTES, grepTool } from './grep.js';
 import { agentComputer, type ComputerHost } from './host.js';
-import { bashKillTool, bashOutputTool } from './job-tools.js';
+import { bashKillTool, bashOutputTool, WAIT_MAX_MS } from './job-tools.js';
 import { JOB_HEAD, JOB_TAIL, JOBS_LIVE_MAX } from './jobs.js';
 import { IMAGE_MAX, PDF_MAX, type ComputerResult } from './media.js';
 import type { ComputerSession } from './session.js';
@@ -91,11 +93,61 @@ export const COMPUTER_DEFS: ToolDef[] = [
     group: 'write',
   },
   {
+    name: 'glob',
+    description:
+      "Find files by name on the agent's computer, as the agent user, like Claude Code's Glob. pattern is a glob (**/*.ts, src/**/*.{js,jsx}); " +
+      "a pattern with no / matches the file name at any depth. path is the folder to search, the agent's home by default. " +
+      `Hidden files are included and .git is skipped. At most ${String(GLOB_MAX)} paths, the ones changed last first.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        pattern: { type: 'string', description: 'The glob to match, like **/*.ts.' },
+        path: { type: 'string', description: "The folder to search: absolute, or relative to the agent's home folder, the home by default." },
+      },
+      required: ['pattern'],
+    },
+    group: 'read',
+  },
+  {
+    name: 'grep',
+    description:
+      "Search inside files on the agent's computer, as the agent user, like Claude Code's Grep: with ripgrep when the computer has it, else with grep. " +
+      'pattern is a regular expression. output_mode files_with_matches (the default) lists the files, content shows the matching lines ' +
+      '(numbered unless -n is false, with -A, -B or -C lines around), count gives the matches per file. glob keeps only matching files (*.ts; ' +
+      'without ripgrep only the file name part counts). Hidden files are searched and .git is skipped; with ripgrep, .gitignore is followed. ' +
+      `head_limit keeps the first lines. Output over ${String(GREP_BYTES)} bytes is cut and says so.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        pattern: { type: 'string', description: 'The regular expression to search for.' },
+        path: { type: 'string', description: "The file or folder to search: absolute, or relative to the agent's home folder, the home by default." },
+        glob: { type: 'string', description: 'Only search files matching this glob, like *.ts or *.{ts,tsx}.' },
+        output_mode: { type: 'string', enum: ['files_with_matches', 'content', 'count'], description: 'files_with_matches by default.' },
+        '-i': { type: 'boolean', description: 'Ignore case.' },
+        '-n': { type: 'boolean', description: 'Number the lines in content mode, true by default.' },
+        '-A': { type: 'integer', minimum: 0, maximum: CONTEXT_MAX, description: 'Lines to show after each match, in content mode.' },
+        '-B': { type: 'integer', minimum: 0, maximum: CONTEXT_MAX, description: 'Lines to show before each match, in content mode.' },
+        '-C': { type: 'integer', minimum: 0, maximum: CONTEXT_MAX, description: 'Lines to show before and after each match, in content mode.' },
+        head_limit: { type: 'integer', minimum: 1, description: 'Keep only the first lines or files.' },
+      },
+      required: ['pattern'],
+    },
+    group: 'read',
+  },
+  {
     name: 'bash_output',
     description:
       'Read what a background job started with bash run_in_background printed since the last read, and whether it still runs or how it ended. ' +
+      'With wait_ms it waits until the job prints something new or ends, or until wait_ms runs out, so there is no need to call it in a loop. ' +
       `Each read keeps the first ${String(JOB_HEAD)} and the last ${String(JOB_TAIL)} bytes of the new output and says what was cut.`,
-    inputSchema: { type: 'object', properties: { job_id: JOB_ID }, required: ['job_id'] },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        job_id: JOB_ID,
+        wait_ms: { type: 'integer', minimum: 0, maximum: WAIT_MAX_MS, description: `Milliseconds to wait for new output or the end, 0 by default, ${String(WAIT_MAX_MS)} at most.` },
+      },
+      required: ['job_id'],
+    },
     group: 'read',
   },
   {
@@ -116,6 +168,8 @@ const HANDLERS = new Map<string, Handler>([
   ['read_file', readFileTool],
   ['write_file', writeFileTool],
   ['edit_file', editFileTool],
+  ['glob', globTool],
+  ['grep', grepTool],
   ['bash_output', bashOutputTool],
   ['bash_kill', bashKillTool],
 ]);

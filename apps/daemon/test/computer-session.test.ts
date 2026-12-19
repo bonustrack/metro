@@ -8,7 +8,7 @@ import { serve, type Served } from './serve.ts';
 import { settle } from './wait.ts';
 
 const TOKEN = 'mk_computer_session';
-const COMPUTER = ['bash', 'bash_kill', 'bash_output', 'edit_file', 'read_file', 'write_file'];
+const COMPUTER = ['bash', 'bash_kill', 'bash_output', 'edit_file', 'glob', 'grep', 'read_file', 'write_file'];
 
 let server: Served | undefined;
 let url = '';
@@ -74,7 +74,7 @@ describe('the computer tools on /mcp', () => {
     expect(byName.get('read_file')?.annotations).toEqual({ readOnlyHint: true });
     expect(byName.get('bash')?.annotations).toEqual({ readOnlyHint: false, destructiveHint: true });
     expect(byName.get('edit_file')?.annotations).toEqual({ readOnlyHint: false, destructiveHint: false });
-    expect(byName.get('bash_output')?.annotations).toEqual({ readOnlyHint: true });
+    for (const name of ['read_file', 'glob', 'grep', 'bash_output']) expect(byName.get(name)?.annotations).toEqual({ readOnlyHint: true });
     expect(byName.get('bash_kill')?.annotations).toEqual({ readOnlyHint: false, destructiveHint: true });
     for (const name of COMPUTER) {
       expect(byName.get(name)?._meta).toEqual({ 'anthropic/alwaysLoad': true });
