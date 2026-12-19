@@ -69,13 +69,20 @@ export function chatSortOf(raw: unknown): ChatSort | null {
   return by === undefined || direction === undefined ? null : { by, direction };
 }
 
+export type ChatSectionKey = string | null;
+
+export type ChatSectionOrders = Record<ChatFieldKind, ChatSectionKey[]>;
+
+export const NO_SECTION_ORDERS: ChatSectionOrders = { project: [], label: [], status: [], priority: [] };
+
 export interface ChatListView {
   groupBy: ChatGroupBy;
   sort: ChatSort;
   agents: string[];
+  sections: ChatSectionOrders;
 }
 
-export const NO_CHAT_LIST_VIEW: ChatListView = { groupBy: null, sort: DEFAULT_CHAT_SORT, agents: [] };
+export const NO_CHAT_LIST_VIEW: ChatListView = { groupBy: null, sort: DEFAULT_CHAT_SORT, agents: [], sections: NO_SECTION_ORDERS };
 
 export const AGENT_ORDER_MAX = 200;
 
@@ -87,10 +94,42 @@ export function agentOrderOf(raw: unknown): string[] | null {
   return ids.length === raw.length && new Set(ids).size === ids.length ? ids : null;
 }
 
+export const SECTION_ORDER_MAX = CHAT_TAGS_PER_KIND_MAX + 1;
+
+const SECTION_KEY_MAX = 4 * CHAT_TAG_MAX;
+
+const isSectionKey = (raw: unknown): raw is ChatSectionKey => raw === null || (typeof raw === 'string' && raw.length > 0 && raw.length <= SECTION_KEY_MAX && !/\p{Cc}/u.test(raw));
+
+function sectionOrderOf(raw: unknown): ChatSectionKey[] | null {
+  if (!Array.isArray(raw) || raw.length > SECTION_ORDER_MAX) return null;
+  const keys = raw.filter(isSectionKey);
+  return keys.length === raw.length && new Set(keys).size === keys.length ? keys : null;
+}
+
+export function sectionOrdersOf(raw: unknown): Partial<ChatSectionOrders> | null {
+  if (!isRecord(raw)) return null;
+  const orders: Partial<ChatSectionOrders> = {};
+  for (const kind of CHAT_FIELD_KINDS) {
+    if (raw[kind] === undefined) continue;
+    const order = sectionOrderOf(raw[kind]);
+    if (order === null) return null;
+    orders[kind] = order;
+  }
+  return orders;
+}
+
+export function savedSectionOrders(raw: unknown): ChatSectionOrders {
+  const saved = isRecord(raw) ? raw : {};
+  const order = (kind: ChatFieldKind): ChatSectionKey[] => sectionOrderOf(saved[kind]) ?? [];
+  return { project: order('project'), label: order('label'), status: order('status'), priority: order('priority') };
+}
+
 export const isChatGroupBy = (raw: unknown): raw is ChatGroupBy => raw === null || CHAT_FIELD_KINDS.some((kind) => kind === raw);
 
 export const chatListViewOf = (raw: unknown): ChatListView =>
-  isRecord(raw) && isChatGroupBy(raw.groupBy) ? { groupBy: raw.groupBy, sort: chatSortOf(raw.sort) ?? DEFAULT_CHAT_SORT, agents: agentOrderOf(raw.agents) ?? [] } : NO_CHAT_LIST_VIEW;
+  isRecord(raw) && isChatGroupBy(raw.groupBy)
+    ? { groupBy: raw.groupBy, sort: chatSortOf(raw.sort) ?? DEFAULT_CHAT_SORT, agents: agentOrderOf(raw.agents) ?? [], sections: savedSectionOrders(raw.sections) }
+    : NO_CHAT_LIST_VIEW;
 
 export const NO_CHAT_TAGS: ChatTags = { project: null, status: null, priority: null, labels: [] };
 export const NO_TAG_OPTIONS: ChatTagOptions = { projects: [], statuses: [], labels: [] };

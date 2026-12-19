@@ -1,31 +1,45 @@
 import { and, eq } from 'drizzle-orm';
-import { agentOrderOf, chatSortOf, DEFAULT_CHAT_SORT, type ChatGroupBy, type ChatListView, type ChatSort } from '@metro-labs/core/chat-tags';
+import { agentOrderOf, chatSortOf, DEFAULT_CHAT_SORT, savedSectionOrders, type ChatGroupBy, type ChatListView, type ChatSectionOrders, type ChatSort } from '@metro-labs/core/chat-tags';
 import type { Database } from './client.js';
 import { chatViews } from './schema.js';
 
-function storedOrder(raw: string | null | undefined): string[] {
-  if (raw === null || raw === undefined) return [];
+function parsed(raw: string | null | undefined): unknown {
+  if (raw === null || raw === undefined) return null;
   try {
-    return agentOrderOf(JSON.parse(raw)) ?? [];
+    return JSON.parse(raw);
   } catch {
-    return [];
+    return null;
   }
 }
 
+const personOf = (owner: string, userId: string) => and(eq(chatViews.owner, owner), eq(chatViews.userId, userId));
+
 export async function chatViewOf(db: Database, owner: string, userId: string): Promise<ChatListView> {
-  const rows = await db.select({ groupBy: chatViews.groupBy, by: chatViews.sortBy, direction: chatViews.sortDir, agents: chatViews.agentOrder }).from(chatViews).where(and(eq(chatViews.owner, owner), eq(chatViews.userId, userId))).limit(1);
-  return { groupBy: rows[0]?.groupBy ?? null, sort: chatSortOf(rows[0]) ?? DEFAULT_CHAT_SORT, agents: storedOrder(rows[0]?.agents) };
+  const rows = await db
+    .select({ groupBy: chatViews.groupBy, by: chatViews.sortBy, direction: chatViews.sortDir, agents: chatViews.agentOrder, sections: chatViews.sectionOrder })
+    .from(chatViews)
+    .where(personOf(owner, userId))
+    .limit(1);
+  const row = rows[0];
+  return { groupBy: row?.groupBy ?? null, sort: chatSortOf(row) ?? DEFAULT_CHAT_SORT, agents: agentOrderOf(parsed(row?.agents)) ?? [], sections: savedSectionOrders(parsed(row?.sections)) };
 }
 
 export interface ChatViewChange {
   groupBy: ChatGroupBy;
   sort: ChatSort | null;
   agents: string[] | null;
+  sections: Partial<ChatSectionOrders> | null;
+}
+
+async function sectionOrderWith(db: Database, owner: string, userId: string, change: Partial<ChatSectionOrders>): Promise<string> {
+  const rows = await db.select({ sections: chatViews.sectionOrder }).from(chatViews).where(personOf(owner, userId)).limit(1);
+  return JSON.stringify({ ...savedSectionOrders(parsed(rows[0]?.sections)), ...change });
 }
 
 export async function setChatView(db: Database, owner: string, userId: string, view: ChatViewChange, now: number): Promise<void> {
   const sort = view.sort === null ? {} : { sortBy: view.sort.by, sortDir: view.sort.direction };
   const agents = view.agents === null ? {} : { agentOrder: JSON.stringify(view.agents) };
-  const set = { groupBy: view.groupBy, updatedAt: now, ...sort, ...agents };
+  const sections = view.sections === null ? {} : { sectionOrder: await sectionOrderWith(db, owner, userId, view.sections) };
+  const set = { groupBy: view.groupBy, updatedAt: now, ...sort, ...agents, ...sections };
   await db.insert(chatViews).values({ owner, userId, ...set }).onConflictDoUpdate({ target: [chatViews.owner, chatViews.userId], set });
 }

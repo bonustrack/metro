@@ -1,5 +1,6 @@
 import type { Chat } from '@metro-labs/client/api/chats';
-import { DEFAULT_CHAT_SORT, hasTag, tagKey, uniqueTags, type ChatFieldKind, type ChatGroupBy, type ChatSort, type ChatTagOptions } from '@metro-labs/core/chat-tags';
+import { DEFAULT_CHAT_SORT, hasTag, tagKey, uniqueTags, type ChatFieldKind, type ChatGroupBy, type ChatSectionKey, type ChatSort, type ChatTagOptions } from '@metro-labs/core/chat-tags';
+import { orderedSections } from './chat-section-order.js';
 import { sortChats } from './chat-sort.js';
 import { pickedOf, tagNames } from './chat-tags.js';
 
@@ -15,6 +16,7 @@ export interface ChatListSection {
   id: 'pinned' | 'recent' | GroupSectionKey;
   label: string;
   chats: Chat[];
+  group?: ChatSectionKey;
 }
 
 const groupKeyOf = (by: ChatFieldKind, name: string | null): GroupSectionKey => `group:${by}:${name === null ? '' : encodeURIComponent(tagKey(name))}`;
@@ -26,14 +28,17 @@ function namesInOrder(chats: readonly Chat[], by: ChatFieldKind, options: ChatTa
   return [...listed.filter((name) => hasTag(used, name)), ...extra];
 }
 
-function groupsOf(chats: Chat[], by: ChatGroupBy, options: ChatTagOptions): ChatListSection[] {
+const groupOf = (by: ChatFieldKind, name: string | null, label: string, chats: Chat[]): ChatListSection => ({ id: groupKeyOf(by, name), label, chats, group: name === null ? null : tagKey(name) });
+
+function groupsOf(chats: Chat[], by: ChatGroupBy, options: ChatTagOptions, order: readonly ChatSectionKey[]): ChatListSection[] {
   if (by === null) return [{ id: 'recent', label: 'Recent', chats }];
-  const named = namesInOrder(chats, by, options).map((name): ChatListSection => ({ id: groupKeyOf(by, name), label: name, chats: chats.filter((chat) => hasTag(pickedOf(chat.tags, by), name)) }));
-  return [...named, { id: groupKeyOf(by, null), label: NO_GROUP_TITLES[by], chats: chats.filter((chat) => pickedOf(chat.tags, by).length === 0) }];
+  const named = namesInOrder(chats, by, options).map((name) => groupOf(by, name, name, chats.filter((chat) => hasTag(pickedOf(chat.tags, by), name))));
+  const groups = [...named, groupOf(by, null, NO_GROUP_TITLES[by], chats.filter((chat) => pickedOf(chat.tags, by).length === 0))].filter((group) => group.chats.length > 0);
+  return orderedSections(groups, (group) => group.group ?? null, order);
 }
 
-export function chatListSections(chats: readonly Chat[], by: ChatGroupBy, options: ChatTagOptions, sort: ChatSort = DEFAULT_CHAT_SORT): ChatListSection[] {
+export function chatListSections(chats: readonly Chat[], by: ChatGroupBy, options: ChatTagOptions, sort: ChatSort = DEFAULT_CHAT_SORT, order: readonly ChatSectionKey[] = []): ChatListSection[] {
   const loose = sortChats(chats.filter((chat) => !chat.pinned), sort, options);
-  const sections: ChatListSection[] = [{ id: 'pinned', label: 'Pinned', chats: chats.filter((chat) => chat.pinned) }, ...groupsOf(loose, by, options)];
+  const sections: ChatListSection[] = [{ id: 'pinned', label: 'Pinned', chats: chats.filter((chat) => chat.pinned) }, ...groupsOf(loose, by, options, order)];
   return sections.filter((section) => section.chats.length > 0);
 }

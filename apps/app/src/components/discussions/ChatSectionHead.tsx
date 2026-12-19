@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { type ReactElement, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -33,7 +33,10 @@ interface SectionHeadProps {
   sectionHovered: boolean;
   onToggle: () => void;
   action?: ReactNode;
+  wrapToggle?: (node: ReactElement) => ReactNode;
 }
+
+const asIs = (node: ReactElement): ReactNode => node;
 
 export const arrowShown = (collapsed: boolean, sectionHovered: boolean, hovered: boolean): boolean => Platform.OS !== 'web' || collapsed || sectionHovered || hovered;
 
@@ -45,20 +48,22 @@ export function SectionChevron({ collapsed, shown, color }: { collapsed: boolean
   );
 }
 
-export function SectionHead({ label, pinned, collapsed, count, unread, sectionHovered, onToggle, action = null }: SectionHeadProps): ReactNode {
+export function SectionHead({ label, pinned, collapsed, count, unread, sectionHovered, onToggle, action = null, wrapToggle = asIs }: SectionHeadProps): ReactNode {
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
   const color = hovered ? palette.link : palette.sub;
   return (
     <View style={styles.bar}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: !collapsed }} accessibilityLabel={`${label}, ${String(count)} ${count === 1 ? 'chat' : 'chats'}`} onPress={onToggle}
-        onHoverIn={hover.onHoverIn} onHoverOut={hover.onHoverOut} style={({ pressed }) => [styles.head, action === null ? styles.alone : null, pressed ? styles.pressed : null]}>
-        {pinned ? <Icon name="thumbtack" size={ICON_SIZE.sm} color={color} /> : null}
-        <Text size="2xs" color={hovered ? 'link' : 'secondary'} numberOfLines={1} style={styles.caps}>{label}</Text>
-        <SectionChevron collapsed={collapsed} shown={arrowShown(collapsed, sectionHovered, hovered)} color={color} />
-        <Column weight={1} />
-        {collapsed && unread > 0 ? <CountPill count={unread} /> : null}
-      </Pressable>
+      {wrapToggle(
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: !collapsed }} accessibilityLabel={`${label}, ${String(count)} ${count === 1 ? 'chat' : 'chats'}`} onPress={onToggle}
+          onHoverIn={hover.onHoverIn} onHoverOut={hover.onHoverOut} style={({ pressed }) => [styles.head, action === null ? styles.alone : null, pressed ? styles.pressed : null]}>
+          {pinned ? <Icon name="thumbtack" size={ICON_SIZE.sm} color={color} /> : null}
+          <Text size="2xs" color={hovered ? 'link' : 'secondary'} numberOfLines={1} style={styles.caps}>{label}</Text>
+          <SectionChevron collapsed={collapsed} shown={arrowShown(collapsed, sectionHovered, hovered)} color={color} />
+          <Column weight={1} />
+          {collapsed && unread > 0 ? <CountPill count={unread} /> : null}
+        </Pressable>,
+      )}
       {action === null ? null : <View style={styles.action}>{action}</View>}
     </View>
   );
