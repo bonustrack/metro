@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { agentOrderOf, chatSortOf, DEFAULT_CHAT_SORT, savedSectionOrders, type ChatGroupBy, type ChatListView, type ChatSectionOrders, type ChatSort } from '@metro-labs/core/chat-tags';
 import type { Database } from './client.js';
 import { chatViews } from './schema.js';
@@ -36,10 +36,17 @@ async function sectionOrderWith(db: Database, owner: string, userId: string, cha
   return JSON.stringify({ ...savedSectionOrders(parsed(rows[0]?.sections)), ...change });
 }
 
+async function lockPerson(db: Database, owner: string, userId: string): Promise<void> {
+  await db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`metro-chat-view:${owner}:${userId}`}, 0))`);
+}
+
 export async function setChatView(db: Database, owner: string, userId: string, view: ChatViewChange, now: number): Promise<void> {
   const sort = view.sort === null ? {} : { sortBy: view.sort.by, sortDir: view.sort.direction };
   const agents = view.agents === null ? {} : { agentOrder: JSON.stringify(view.agents) };
-  const sections = view.sections === null ? {} : { sectionOrder: await sectionOrderWith(db, owner, userId, view.sections) };
-  const set = { groupBy: view.groupBy, updatedAt: now, ...sort, ...agents, ...sections };
-  await db.insert(chatViews).values({ owner, userId, ...set }).onConflictDoUpdate({ target: [chatViews.owner, chatViews.userId], set });
+  await db.transaction(async (tx) => {
+    await lockPerson(tx, owner, userId);
+    const sections = view.sections === null ? {} : { sectionOrder: await sectionOrderWith(tx, owner, userId, view.sections) };
+    const set = { groupBy: view.groupBy, updatedAt: now, ...sort, ...agents, ...sections };
+    await tx.insert(chatViews).values({ owner, userId, ...set }).onConflictDoUpdate({ target: [chatViews.owner, chatViews.userId], set });
+  });
 }

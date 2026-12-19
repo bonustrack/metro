@@ -276,6 +276,14 @@ describe('how a person groups their chat list', () => {
     expect((await api('PUT', '/api/chats/view', { groupBy: 'project', sections: { project: [] } })).body).toMatchObject({ view: { sections: { ...NONE, label: [null, 'bug'] } } });
   });
 
+  test('two saves of different groupings at the same time both keep their order', async () => {
+    await Promise.all([
+      api('PUT', '/api/chats/view', { groupBy: 'project', sections: { project: ['wesh', null] } }),
+      api('PUT', '/api/chats/view', { groupBy: 'status', sections: { status: ['done', null] } }),
+    ]);
+    expect((await api('GET', '/api/chats/view')).body).toMatchObject({ view: { sections: { ...NONE, project: ['wesh', null], status: ['done', null] } } });
+  });
+
   test('a stored order that cannot be read is no order, and the next save starts from it', async () => {
     await api('PUT', '/api/chats/view', { groupBy: 'status', sections: { status: ['done'] } });
     await held.db.execute(sql`UPDATE chat_views SET section_order = ${'{"status": ["done", "done"], "label": "bug", "priority": ["urgent"]}'} WHERE user_id = ${ALICE}`);
