@@ -63,7 +63,18 @@ describe('the computer tools on /mcp', () => {
   test('are not listed and are refused like an unknown tool in a session that did not ask for them', async () => {
     const runner = await open({}, RUNNER);
     expect(computerIn(await listed(runner))).toEqual([]);
-    for (const name of COMPUTER) expect(await call(runner, name, { command: 'ls', path: 'x' })).toEqual({ text: `unknown tool: ${name}`, isError: true });
+    for (const name of [...COMPUTER, 'apply_patch']) expect(await call(runner, name, { command: 'ls', path: 'x' })).toEqual({ text: `unknown tool: ${name}`, isError: true });
+  });
+
+  test('apply_patch is listed and callable only when the header asks for Codex, and any other value gets the base tools', async () => {
+    const base = await open({ [COMPUTER_MCP_HEADER]: '1' }, RUNNER);
+    expect((await listed(base)).some((tool) => tool.name === 'apply_patch')).toBe(false);
+    expect(await call(base, 'apply_patch', { input: '*** Begin Patch\n*** End Patch' })).toEqual({ text: 'unknown tool: apply_patch', isError: true });
+    const codex = await open({ [COMPUTER_MCP_HEADER]: 'codex' }, RUNNER);
+    const tools = await listed(codex);
+    expect(computerIn(tools)).toEqual(COMPUTER);
+    expect(tools.find((tool) => tool.name === 'apply_patch')?.annotations).toEqual({ readOnlyHint: false, destructiveHint: false });
+    expect(await call(codex, 'apply_patch', { input: '*** Begin Patch\n*** End Patch' })).toEqual({ text: NO_AGENT_USER, isError: true });
   });
 
   test('are listed, loaded and callable in a session whose initialize carried the header, and still never run without an agent user', async () => {

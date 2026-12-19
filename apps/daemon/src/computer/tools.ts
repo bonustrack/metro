@@ -9,7 +9,8 @@ import { agentComputer, type ComputerHost } from './host.js';
 import { bashKillTool, bashOutputTool, WAIT_MAX_MS } from './job-tools.js';
 import { JOB_HEAD, JOB_TAIL, JOBS_LIVE_MAX } from './jobs.js';
 import { IMAGE_MAX, PDF_MAX, type ComputerResult } from './media.js';
-import type { ComputerSession } from './session.js';
+import { applyPatchTool } from './patch-apply.js';
+import type { ComputerMode, ComputerSession } from './session.js';
 
 export const NO_AGENT_USER =
   'The computer tools run only as the agent user, and this machine has none, so nothing ran. Metro never runs them as its own user.';
@@ -159,7 +160,28 @@ export const COMPUTER_DEFS: ToolDef[] = [
   },
 ];
 
-export const COMPUTER_TOOLS: ReadonlySet<string> = new Set(COMPUTER_DEFS.map((def) => def.name));
+export const CODEX_DEFS: ToolDef[] = [
+  {
+    name: 'apply_patch',
+    description:
+      "Change files on the agent's computer, as the agent user, with a patch in Codex's apply_patch format: *** Begin Patch, then for each file " +
+      '*** Add File: <path> (every line starting with +), *** Delete File: <path>, or *** Update File: <path> (optionally *** Move to: <path>) ' +
+      "with @@ hunks of ' ' context, - and + lines, then *** End Patch. A path is absolute or relative to the agent's home folder. " +
+      'Every hunk is checked before anything is written: if one does not match, the whole patch fails and nothing changes.',
+    inputSchema: {
+      type: 'object',
+      properties: { input: { type: 'string', description: 'The whole patch, from *** Begin Patch to *** End Patch.' } },
+      required: ['input'],
+    },
+    group: 'write',
+  },
+];
+
+export const COMPUTER_TOOLS: ReadonlySet<string> = new Set([...COMPUTER_DEFS, ...CODEX_DEFS].map((def) => def.name));
+
+const CODEX_TOOLS: ReadonlySet<string> = new Set(CODEX_DEFS.map((def) => def.name));
+
+export const computerDefs = (mode: ComputerMode): ToolDef[] => (mode === 'codex' ? [...COMPUTER_DEFS, ...CODEX_DEFS] : COMPUTER_DEFS);
 
 type Handler = (host: ComputerHost, args: Record<string, unknown>, session: ComputerSession) => Promise<ComputerResult>;
 
@@ -172,6 +194,7 @@ const HANDLERS = new Map<string, Handler>([
   ['grep', grepTool],
   ['bash_output', bashOutputTool],
   ['bash_kill', bashKillTool],
+  ['apply_patch', applyPatchTool],
 ]);
 
 export async function runComputerTool(
@@ -181,7 +204,7 @@ export async function runComputerTool(
   host: ComputerHost | null = agentComputer(),
 ): Promise<ComputerResult> {
   const handler = HANDLERS.get(name);
-  if (handler === undefined) return errResult(`unknown tool: ${name}`);
+  if (handler === undefined || (CODEX_TOOLS.has(name) && session.mode !== 'codex')) return errResult(`unknown tool: ${name}`);
   if (host === null) return errResult(NO_AGENT_USER);
   const started = Date.now();
   const result = await handler(host, args, session);

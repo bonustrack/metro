@@ -63,7 +63,7 @@ describe('the orchestrator guard the CLI ships', () => {
   });
 
   test('the computer tools are work like Bash, Read, Write and Edit: refused on the main thread, allowed in a worker and in a chat', () => {
-    for (const tool of ['bash', 'bash_output', 'bash_kill', 'read_file', 'write_file', 'edit_file', 'glob', 'grep'].map((name) => `mcp__metro__${name}`)) {
+    for (const tool of ['bash', 'bash_output', 'bash_kill', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'apply_patch'].map((name) => `mcp__metro__${name}`)) {
       expect(guard({ tool_name: tool, tool_input: { command: 'ls', path: 'notes.md' } })).toMatch(/^deny: The main thread is orchestrator-only/);
       expect(guard({ tool_name: tool, agent_id: 'w1', tool_input: { command: 'ls', path: 'notes.md' } })).toBe('allow');
       expect(guard({ tool_name: tool, tool_input: { command: 'ls', path: 'notes.md' } }, EMPTY, 'chat')).toBe('allow');
@@ -176,6 +176,11 @@ describe('skills and memory never stay on the server', () => {
     expect(at({ tool_name: 'mcp__metro__edit_file', tool_input: { path: '~/CLAUDE.md', old_string: 'a', new_string: 'b' } }, 'chat')).toBe('memory');
     expect(at({ tool_name: 'mcp__metro__bash', agent_id: 'a1', tool_input: { command: 'cp a ~/.claude/commands/do.md' } })).toBe('skills');
     expect(at({ tool_name: 'mcp__metro__write_file', agent_id: 'a1', tool_input: { path: 'work/repo/CLAUDE.md', content: 'x' } })).toBe('allow');
+    const patch = (lines: string[]) => ({ tool_name: 'mcp__metro__apply_patch', agent_id: 'a1', tool_input: { input: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') } });
+    expect(at(patch(['*** Update File: notes.md', '@@', '-a', '+b', '*** Add File: .claude/skills/x/SKILL.md', '+x']))).toBe('skills');
+    expect(at(patch(['*** Update File: notes.md', '*** Move to: CLAUDE.md', '@@', '-a', '+b']))).toBe('memory');
+    expect(at(patch(['*** Delete File: ~/.claude/rules/old.md']))).toBe('memory');
+    expect(at(patch(['*** Add File: work/repo/CLAUDE.md', '+x']))).toBe('allow');
   });
 
   test("work elsewhere is untouched: a repo's own CLAUDE.md and .claude folder, reads, and ordinary commands", () => {

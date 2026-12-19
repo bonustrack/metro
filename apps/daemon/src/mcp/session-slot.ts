@@ -5,6 +5,7 @@ import { newReplayLedger } from '../channels/relay.js';
 import { McpSession, channelLog } from './session.js';
 import { allowedAgents, type RequestIdentity } from './request-identity.js';
 import { diagnosticTag, type SessionDiagnostic, type SlotDiagnostic } from './diagnostics.js';
+import type { ComputerMode } from '../computer/session.js';
 
 interface SlotReplacement {
   at: string;
@@ -75,7 +76,7 @@ export class SessionSlot {
     if (this.started) this.session?.startChannel();
   }
 
-  open(identity: RequestIdentity, adoptId?: string, computer = false): Promise<McpSession> {
+  open(identity: RequestIdentity, adoptId?: string, computer: ComputerMode | null = null): Promise<McpSession> {
     return this.change(() => this.replace(identity, adoptId, computer));
   }
 
@@ -114,7 +115,7 @@ export class SessionSlot {
     log.warn({ replacements: recent, windowSeconds: CHURN_WINDOW_MS / 1000 }, 'mcp: the agent session was replaced again and again; a client on this box keeps reconnecting');
   }
 
-  private async replace(identity: RequestIdentity, adoptId: string | undefined, computer: boolean): Promise<McpSession> {
+  private async replace(identity: RequestIdentity, adoptId: string | undefined, computer: ComputerMode | null): Promise<McpSession> {
     if (adoptId !== undefined && this.session?.id === adoptId) return this.session;
     const previous = this.previousSlot();
     await this.session?.close();

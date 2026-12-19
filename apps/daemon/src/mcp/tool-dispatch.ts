@@ -47,6 +47,7 @@ import { chatCallMeta, TOOL_CALL } from '@metro-labs/http/mcp-server-protocol';
 import { askersMeta, callThread, forwardCall, OLD_MEMORY_TOOL, OLD_MEMORY_TOOLS } from './forward-tools.js';
 import { COMPUTER_TOOLS, runComputerTool } from '../computer/tools.js';
 import type { ComputerResult } from '../computer/media.js';
+import type { ComputerMode } from '../computer/session.js';
 
 interface CallRequest {
   params: { name: string; arguments?: Record<string, unknown>; _meta?: unknown };
@@ -74,7 +75,7 @@ const CORE_DISPATCH: Record<
   get_profile: dispatchGetProfile,
 };
 
-export const toolList = (chat = false, computer = false): { tools: PublishedTool[] } => ({ tools: listedTools(chat, computer) });
+export const toolList = (chat = false, computer?: ComputerMode): { tools: PublishedTool[] } => ({ tools: listedTools(chat, computer) });
 
 let schemaSignature: { version: string; value: string } | undefined;
 
@@ -298,7 +299,7 @@ export function registerToolHandlers(
 ): void {
   server.setRequestHandler(ListToolsRequestSchema, () => {
     notice?.markCurrent();
-    return toolList(hooks.chat === true, hooks.computer !== undefined);
+    return toolList(hooks.chat === true, hooks.computer?.mode);
   });
   server.setRequestHandler(
     CallToolRequestSchema,

@@ -5,7 +5,7 @@ import type { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/se
 import { errMsg } from '@metro-labs/core/log';
 import { CHAT_MCP_INSTRUCTIONS, MCP_INSTRUCTIONS } from './instructions.js';
 import { registerToolHandlers } from './tool-dispatch.js';
-import { ComputerSession } from '../computer/session.js';
+import { computerFor, type ComputerMode } from '../computer/session.js';
 import { channelLog, sessionTransport } from './session.js';
 
 export const SIDE_MAX = 8;
@@ -13,7 +13,7 @@ export const SIDE_IDLE_MS = 10 * 60_000;
 
 export interface SideMark {
   chat?: boolean;
-  computer?: boolean;
+  computer?: ComputerMode | null;
 }
 
 interface Side {
@@ -51,7 +51,7 @@ export class SideSessions {
       if (pending !== undefined) return pending;
     }
     const id = adoptId ?? randomUUID();
-    const started = this.create(id, adoptId !== undefined, mark.chat === true, mark.computer === true).finally(() => {
+    const started = this.create(id, adoptId !== undefined, mark.chat === true, mark.computer ?? null).finally(() => {
       this.starting.delete(id);
     });
     this.starting.set(id, started);
@@ -73,11 +73,11 @@ export class SideSessions {
     await Promise.all([...this.open.keys()].map((id) => this.drop(id)));
   }
 
-  private async create(id: string, adopted: boolean, chat: boolean, computer: boolean): Promise<StreamableHTTPServerTransport> {
+  private async create(id: string, adopted: boolean, chat: boolean, computer: ComputerMode | null): Promise<StreamableHTTPServerTransport> {
     this.sweep();
     await Promise.all(this.leastRecent(this.open.size - SIDE_MAX + 1).map((old) => this.drop(old)));
     const server = new Server({ name: 'metro', version: '0.1.0' }, { capabilities: { tools: {} }, instructions: chat ? CHAT_MCP_INSTRUCTIONS : MCP_INSTRUCTIONS });
-    const machine = computer ? new ComputerSession() : undefined;
+    const machine = computerFor(computer);
     registerToolHandlers(server, undefined, { onSent: this.onSent, chat, ...(machine === undefined ? {} : { computer: machine }) });
     const transport = sessionTransport(id, undefined, adopted);
     await server.connect(transport);

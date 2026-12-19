@@ -17,7 +17,7 @@ import { web, type RawGetSink } from './raw-get-stream.js';
 import { sharedCalls } from '../voice/shared.js';
 import { CALL_STATE } from '@metro-labs/core/call';
 import { clientDiagnostic, diagnosticTag, type SessionDiagnostic } from './diagnostics.js';
-import { ComputerSession } from '../computer/session.js';
+import { computerFor, type ComputerMode, type ComputerSession } from '../computer/session.js';
 
 export const channelLog = (...a: unknown[]): void => {
   console.error('[metro-mcp]', ...a);
@@ -60,7 +60,7 @@ export interface SessionInit {
   ledger: ReplayLedger;
   live: () => boolean;
   onClosed: (session: McpSession) => void;
-  computer?: boolean;
+  computer?: ComputerMode | null;
 }
 
 export class McpSession {
@@ -92,7 +92,7 @@ export class McpSession {
     this.live = init.live;
     this.issuedSchema = init.adopted ? undefined : toolSchemaSignature();
     this.onClosed = init.onClosed;
-    this.computer = init.computer === true ? new ComputerSession() : undefined;
+    this.computer = computerFor(init.computer);
     this.eventStore = new BoundedEventStore();
     this.transport = sessionTransport(init.id, this.eventStore, init.adopted);
     this.server = new Server(

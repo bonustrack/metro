@@ -49,6 +49,8 @@ const WRITE = [
   'printf "%s" "$p"',
 ].join('\n');
 
+const REMOVE = ['[ -e "$1" ] || [ -L "$1" ] || exit 0', '[ ! -d "$1" ] || [ -L "$1" ] || exit 4', 'rm -f -- "$1"'].join('\n');
+
 const REFUSALS: Record<number, (path: string) => string> = {
   3: (path) => `no such file: ${path}`,
   4: (path) => `${path} is a folder; look into it with bash (ls)`,
@@ -75,7 +77,7 @@ export function failure(tool: string, path: string, ran: Ran, err: Capture): str
   return `${tool}: could not use ${path} as the agent: ${why}`;
 }
 
-interface Failed {
+export interface Failed {
   failed: string;
 }
 
@@ -143,7 +145,7 @@ export async function readFileTool(host: ComputerHost, args: Record<string, unkn
   return 'failed' in done ? errResult(done.failed) : readAnswer(path, done.out.bytes(), offset, limit);
 }
 
-async function writeAs(host: ComputerHost, tool: string, path: string, content: string): Promise<string | Failed> {
+export async function writeAs(host: ComputerHost, tool: string, path: string, content: string): Promise<string | Failed> {
   const done = await asAgent(host, tool, path, { script: WRITE, args: [path], outMax: ERR_MAX, input: content });
   if ('failed' in done) return done;
   if (done.ran.inputError !== undefined) return { failed: `${tool}: ${path} was not written whole: ${done.ran.inputError}` };
@@ -187,20 +189,25 @@ function editArgs(home: string, args: Record<string, unknown>): EditArgs | strin
   return { path, oldText: args.old_string, newText: args.new_string, all: args.replace_all === true };
 }
 
-async function currentText(host: ComputerHost, path: string): Promise<string | Failed> {
-  const done = await asAgent(host, 'edit_file', path, { script: WHOLE, args: [path, String(FILE_MAX + 1)], outMax: FILE_MAX + 1 });
+export async function currentText(host: ComputerHost, tool: string, path: string): Promise<string | Failed> {
+  const done = await asAgent(host, tool, path, { script: WHOLE, args: [path, String(FILE_MAX + 1)], outMax: FILE_MAX + 1 });
   if ('failed' in done) return done;
   const bytes = done.out.bytes();
-  if (bytes.length > FILE_MAX) return { failed: `edit_file: ${path} is over ${String(FILE_MAX)} bytes; edit it with bash` };
-  if (binary(bytes)) return { failed: `edit_file: ${path} looks like a binary file; edit_file changes text only` };
+  if (bytes.length > FILE_MAX) return { failed: `${tool}: ${path} is over ${String(FILE_MAX)} bytes; edit it with bash` };
+  if (binary(bytes)) return { failed: `${tool}: ${path} looks like a binary file; ${tool} changes text only` };
   const text = bytes.toString('utf8');
-  return Buffer.from(text, 'utf8').equals(bytes) ? text : { failed: `edit_file: ${path} is not UTF-8 text, so edit_file leaves it alone; use bash` };
+  return Buffer.from(text, 'utf8').equals(bytes) ? text : { failed: `${tool}: ${path} is not UTF-8 text, so ${tool} leaves it alone; use bash` };
+}
+
+export async function removeAs(host: ComputerHost, tool: string, path: string): Promise<Failed | null> {
+  const done = await asAgent(host, tool, path, { script: REMOVE, args: [path], outMax: ERR_MAX });
+  return 'failed' in done ? done : null;
 }
 
 export async function editFileTool(host: ComputerHost, args: Record<string, unknown>): Promise<ToolResult> {
   const edit = editArgs(host.home, args);
   if (typeof edit === 'string') return errResult(edit);
-  const text = await currentText(host, edit.path);
+  const text = await currentText(host, 'edit_file', edit.path);
   if (typeof text !== 'string') return errResult(text.failed);
   const found = occurrences(text, edit.oldText);
   if (found === 0) return errResult(`edit_file: old_string was not found in ${edit.path}; nothing changed. Read the file again and copy the text exactly`);

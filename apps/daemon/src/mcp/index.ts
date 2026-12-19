@@ -17,6 +17,7 @@ import {
 import { errMsg } from '@metro-labs/core/log';
 import { isRecord } from '@metro-labs/core/is-record';
 import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER } from '@metro-labs/core/chat';
+import { computerModeOf, type ComputerMode } from '../computer/session.js';
 import type { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { channelLog, RUNNER_CLIENT, type McpSession } from './session.js';
 import { SessionSlot } from './session-slot.js';
@@ -79,7 +80,7 @@ async function resolveSession(
   const current = slot.current;
   const held = current?.heldByRunner === true;
   const presented = headerValue(req, 'mcp-session-id');
-  const computer = (headerValue(req, COMPUTER_MCP_HEADER) ?? '') !== '';
+  const computer = computerModeOf(headerValue(req, COMPUTER_MCP_HEADER));
   if (headerValue(req, CHAT_MCP_HEADER) !== undefined) return { side: await chatSide(sides, isInitialize(body) ? undefined : presented, computer) };
   if (isInitialize(body)) {
     if (held && clientName(body) !== RUNNER_CLIENT) return { side: await sides.start(undefined, { computer }) };
@@ -92,12 +93,12 @@ async function resolveSession(
   return undefined;
 }
 
-const chatSide = (sides: SideSessions, presented: string | undefined, computer: boolean): Promise<StreamableHTTPServerTransport> => {
+const chatSide = (sides: SideSessions, presented: string | undefined, computer: ComputerMode | null): Promise<StreamableHTTPServerTransport> => {
   const found = presented === undefined ? undefined : sides.find(presented);
   return found === undefined ? sides.start(presented, { chat: true, computer }) : Promise.resolve(found);
 };
 
-async function byId(slot: SessionSlot, sides: SideSessions, presented: string, identity: RequestIdentity, computer: boolean): Promise<Routed> {
+async function byId(slot: SessionSlot, sides: SideSessions, presented: string, identity: RequestIdentity, computer: ComputerMode | null): Promise<Routed> {
   const current = slot.current;
   if (current?.id === presented) return { main: current };
   const side = sides.find(presented);

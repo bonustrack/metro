@@ -37,8 +37,12 @@ describe('tool groups', () => {
       expect(UNGATED.has(name)).toBe(true);
       expect(toolList().tools.some((t) => t.name === name)).toBe(false);
       expect(toolList(true).tools.some((t) => t.name === name)).toBe(false);
-      expect(toolList(false, true).tools.some((t) => t.name === name)).toBe(true);
+      expect(toolList(false, 'base').tools.some((t) => t.name === name)).toBe(true);
     }
+    expect(declaredGroup('apply_patch')).toBe('write');
+    expect(UNGATED.has('apply_patch')).toBe(true);
+    expect(toolList(false, 'base').tools.some((t) => t.name === 'apply_patch')).toBe(false);
+    expect(toolList(false, 'codex').tools.some((t) => t.name === 'apply_patch')).toBe(true);
   });
 
   test('an unknown tool counts as write', () => {
