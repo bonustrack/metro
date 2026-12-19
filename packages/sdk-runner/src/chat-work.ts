@@ -94,7 +94,13 @@ export class WorkBook implements ToolHooks {
       const part = this.partOf(tool);
       if (part !== null) rows.push({ id: part.id, ...(part.worker === undefined ? {} : { worker: part.worker }), ...(part.steps === undefined ? {} : { steps: part.steps }), ...(part.now === undefined ? {} : { now: part.now }), ...(part.tokens === undefined ? {} : { tokens: part.tokens }), ...(part.under === undefined ? {} : { under: part.under }) });
     }
+    for (const task of this.live) if (this.resumed(task)) rows.push({ id: task, worker: task });
     return rows;
+  }
+
+  private resumed(task: string): boolean {
+    const tool = this.taskTools.get(task);
+    return WORKER_ID_RE.test(task) && !this.background.has(this.workerOf(task) ?? '') && (tool === undefined || !this.startedBy.has(tool));
   }
 
   descriptionOf(task: string): string {
