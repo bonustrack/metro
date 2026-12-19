@@ -174,6 +174,7 @@ if running "agent-$name"; then
   echo "agent: agent-$name is running; stop it first (docker stop -t 60 agent-$name), then start it again" >&2
   exit 1
 fi
+docker pull --quiet "$image" >/dev/null 2>&1 || echo "agent: could not pull $image; starting the copy this server has" >&2
 
 fresh=no
 [ -d "$home" ] || fresh=yes
