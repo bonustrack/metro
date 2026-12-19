@@ -190,9 +190,11 @@ below works.
 
 1. **Workers**: Claude Code's subagents with the machine tools off, using the computer (to test).
 2. **Transcripts**: they live in the runner sandbox; the session saver (`apps/daemon/src/sessions/`)
-   reads the agent's home today, so it must read them from there or receive them.
+   reads the agent's home today, so it must read them from there or receive them. Answered in
+   Step 2 design: the daemon receives them.
 3. **Who starts the runner sandbox**: started with the agent on the host (simple, static), or a
-   host manager per session (`docs/HOSTED-SESSIONS.md`). Recommendation: per agent first.
+   host manager per session (`docs/HOSTED-SESSIONS.md`). Answered in Step 2 design: per agent,
+   by `agent.sh`.
 4. **`agy`'s pure tools**: their names in its registry (`call_mcp_tool` is not one), to keep them in
    the custom agent's `tools` list.
 
@@ -313,6 +315,131 @@ below works.
   command, an argument, an output or a file's content.
 - **Not measured here**: the cost of a call (`sudo`, then `timeout`, then `bash`, inside gVisor) is
   measured in step 2, once the runner sandbox exists, since the tools stay off until then.
+
+## Step 2 design (2026-12-19)
+
+Step 2 builds the runner sandbox, the runner service inside it and the daemon's side of the link.
+No chat moves to it yet: step 3 sends `agy` chats there. Step 2 ends with a test turn and the
+measurements below, on one test agent.
+
+### A private link per agent
+
+- Today every agent sandbox is on the shared `agents` network, where sandboxes cannot reach each
+  other (`enable_icc=false`, `deploy/infomaniak/host-setup.sh`). A runner sandbox there could not
+  reach its own daemon.
+- Each agent gets one more network, `link-<name>`, made `--internal` (no route outside), with only
+  `agent-<name>` and `runner-<name>` on it.
+- The runner sandbox is on `link-<name>` only. It reaches its daemon on port 8420 and nothing else,
+  not even the internet. The daemon's address on the link is fixed and handed in as a file, since
+  Docker's DNS fails under gVisor on custom networks (`docs/INFOMANIAK.md`).
+- `agy` reaches Google through its daemon (step 3): a CONNECT proxy in the daemon that lets through
+  only Google's hosts. The runner sandbox itself stays offline.
+- **Tested on the Geneva server** (2026-12-19, throwaway Alpine sandboxes under `runsc-agent`,
+  Docker 29.10.2):
+  - A running gVisor sandbox does not see a network joined while it runs (`docker network
+    connect` answers ok, the sandbox shows the interface only after a restart). So each agent
+    starts again once to get its link (a short stop).
+  - Started with both networks (`docker run --network name=agents --network
+    name=link-<name>,ip=…,mac-address=…`), the agent keeps its internet through `agents`, the
+    runner side reaches its port 8420 over the link, and the runner side has no internet.
+  - Docker gives an interface a new MAC address at every start, and the other side keeps the old
+    one for about 29 s, so after a restart the link is down that long. **A fixed MAC on the link**
+    (agent and runner both) kept it working across three restarts in a row.
+- `agent.sh` gets `runner <name>` and puts the link in `start`: one /29 per agent, its place
+  taken from the agent's port (like the port, kept in `/srv/agents/<name>/`), fixed addresses
+  and fixed MAC addresses for both sides.
+
+### The runner key
+
+- The daemon makes a runner key at boot (`<agents dir>/runner-key`, 0600, like the MCP token):
+  never in the agent view, a bundle or an export. `agent.sh` copies it into the runner sandbox,
+  read-only.
+- The daemon accepts it where it accepts the agent key today (`/mcp`, `/gateway`, the session
+  staging, the skill loader) and, like the agent key, never through Caddy (`cameThroughProxy`).
+  The daemon shows the same key when it opens a turn stream to the runner, so one secret proves
+  each side to the other.
+- Today Claude Code runs as the agent with the agent key in its environment, so its Bash can read
+  it. Once the main session moves (step 6), the agent key leaves the agent user: the agent's shell
+  then holds no key at all.
+
+### The runner service
+
+- It runs today's chat process (`packages/sdk-runner/src/chat-main.ts`) unchanged, one per chat,
+  as a user `runner` in the runner sandbox, started by a new `metro runner` command. Its MCP url
+  and gateway point at the daemon on the link, with the runner key, and its session asks for the
+  computer (`x-metro-computer`).
+- The daemon already starts chat turns through one seam (`spawn` in `apps/daemon/src/boot/boot.ts`,
+  `claude/chat-process.ts`). A second spawner opens a WebSocket to the runner service and carries
+  the same JSON lines both ways (`turn`, `answer`, `stop`, `end` in; `part`, `delta`, `done`,
+  `ask`, `idle` out). So `ChatTurns`, kept sessions, approvals, stop and the 2 hour and 8 hour
+  limits stay in the daemon, unchanged.
+- The daemon picks the spawner by runtime, never by a setting: `agy` and Codex chats go to the
+  runner (steps 3 and 4), Claude Code chats stay on the box until step 6.
+- **Files**: a turn names the agent's own paths (`~/chat-files/...`). The runner service reads the
+  turn's images through the computer's `read_file` and inlines them as today (5 at most, 3.75 MiB
+  each), and the model reads the other files with `read_file`. No new route. `share_file` drops
+  its local check: the daemon copies the file as the agent and reports a missing one.
+- **Transcripts**: the runtime writes them in the runner sandbox's volume. The runner service sends
+  new transcript lines to the daemon on the same stream, and the daemon's session saver forwards
+  them to api.metro.box as today. A chat resumed in a runner that lacks its transcript gets it from
+  the daemon (`sessions/stage` answering the file instead of writing it in the agent's home).
+- **Guard**: the hooks run in the runner sandbox and are told the agent's home
+  (`METRO_AGENT_HOME`), so skills and memory paths are checked against the agent's home, not the
+  runner's.
+
+### Job events and `web_fetch`
+
+- **A job's end reaches its session**: the runner's MCP session names its turn stream (a header),
+  so when a background job ends the daemon sends a `job` line on that stream, and the runner
+  service hands it to the session as a message, the way the main runner hands it channel
+  messages. With `bash_output`'s wait, the model never polls.
+- **`web_fetch`**: a computer tool that fetches a page as the agent (`curl`, like a `send` by url)
+  and answers it as text, cut to a size. It replaces WebFetch, which the runner sandbox cannot
+  run with no internet.
+
+### Warm sessions
+
+- The daemon keeps a quiet chat session 10 minutes today (`KEEP_MS`, at most 2 kept and 5 live),
+  because each costs memory in the agent's sandbox. In the runner sandbox a waiting session costs
+  about 45 MB, outside the agent's memory, so a runner session is kept 60 minutes, up to 6. The rule
+  that a kept session takes only the same person with the same effort and model stays.
+- The daemon keeps one runner process started ahead for the next new chat: a new chat has nothing
+  to resume, so a process already started can take it. A chat that comes back after its session
+  ended still starts a process, and resumes its transcript.
+
+### The runner sandbox and its image
+
+- `runner-<name>`: runtime `runsc-agent`, a memory limit of its own (1 GB to start), restarted always, no
+  published port, and the volume `/srv/agents/<name>/runner` for the transcripts and,
+  later, `agy`'s login (restic already backs up `/srv/agents`).
+- **Image**: `ghcr.io/bonustrack/metro-runner:<CLI version>`, built by the publish workflow right
+  after `npm publish`, from the published package: the CLI (the runner service, the hooks, the chat
+  process with the pinned Agent SDK and its Claude Code), Codex and `agy` at versions pinned in the
+  repo, and ripgrep. Public, like the other images. How `agy` is installed is checked in step 2.
+- **Updates**: nothing on the host updates agent sandboxes today. A host timer,
+  `metro-runners.timer` (every minute, like `metro-update.timer`), reads each agent's CLI version
+  from its volume, checks its shape strictly, and when `runner-<name>` runs another version, pulls
+  that image and starts the runner again. So one number, the CLI version, moves the daemon, the
+  computer tools and the runtimes. Starting a runner again ends its warm sessions, as a daemon
+  update ends chat processes today.
+- Not chosen: the runner installing the CLI itself, as the box does. It needs no host timer, but
+  costs a 1.2 GB copy per runner and shares no memory between runners.
+
+### Measured at the end of step 2 (one test agent)
+
+- A computer call from the runner: `read_file` and `bash true`, p50 and p95, through `sudo` as the
+  box runs it. If a call costs more than about 20 ms over the command, step 2 adds the one process
+  per session (What could slow it down, point 1).
+- The start of a chat process in the runner and on the box, and the time to the first reply line,
+  cold and warm.
+- Input tokens per call for Claude Code and Codex, with their machine tools off and on.
+
+### Server changes, each asked first
+
+1. ripgrep in the agent image (each agent gets it at its next start).
+2. The test agent: its link network, a start again with the link (a short stop), its runner
+   sandbox.
+3. `metro-runners.timer` on the host.
 
 ## Decisions
 
