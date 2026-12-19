@@ -51,6 +51,10 @@ export class ChatQueues {
     return this.queues.has(chat);
   }
 
+  first(chat: string): TurnInput | undefined {
+    return this.queues.get(chat)?.[0];
+  }
+
   chatOf(id: string): string | null {
     for (const [chat, inputs] of this.queues) if (inputs.some((input) => input.id === id)) return chat;
     return null;

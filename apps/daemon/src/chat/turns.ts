@@ -12,7 +12,7 @@ import { fieldLine, isFieldLine } from './tags.js';
 import { answerIn, noteAsked, workingFor } from './askers.js';
 import { KeptChats } from './kept.js';
 import { parsedLine } from './lines.js';
-import { ChatProcess, pidsOf } from './process.js';
+import { ChatProcess, pidsOf, type ChatSide } from './process.js';
 import { ChatQueues, turnLine, type TurnInput } from './queue.js';
 import type { ChatRunnerDeps } from './runner-deps.js';
 import { Turn, type TurnView } from './turn.js';
@@ -103,7 +103,7 @@ export class ChatTurns {
 
   private admit(input: TurnInput): { queued: boolean } {
     if (this.runningCount() >= RUNNING_MAX) throw new ApiError(BUSY, 429);
-    if (!this.kept.room(this.procs.values(), LIVE_MAX)) throw new ApiError(LIVE_FULL, 429);
+    if (!this.kept.room(this.procs.values(), LIVE_MAX, this.sideOf(input))) throw new ApiError(LIVE_FULL, 429);
     this.launch(input);
     return { queued: false };
   }
@@ -192,14 +192,19 @@ export class ChatTurns {
     return this.deps.sessions.load(chat);
   }
 
+  private sideOf(input: TurnInput | undefined): ChatSide {
+    return input !== undefined && this.deps.runner?.takes(input) === true ? 'runner' : 'box';
+  }
+
   private launch(input: TurnInput, more: readonly TurnInput[] = []): void {
     const resume = this.deps.sessions.resumeOf(input.chat);
-    const proc = new ChatProcess(input.chat, this.deps.spawn(), {
+    const side = this.sideOf(input);
+    const proc = new ChatProcess(input.chat, side === 'runner' && this.deps.runner !== undefined ? this.deps.runner.spawn() : this.deps.spawn(), {
       line: (from, text) => { this.line(from, text); },
       gone: (from) => { this.gone(from); },
       failed: (from) => { this.gone(from, START_FAILED); },
       signal: this.deps.signal,
-    }, this.grace);
+    }, this.grace, side);
     this.procs.set(input.chat, proc);
     this.live.alive(input.chat, true);
     this.track(proc, input);
@@ -214,7 +219,7 @@ export class ChatTurns {
       const proc = this.procs.get(chat);
       if (proc !== undefined) {
         if (proc.open && (proc.busy || this.runningCount() < RUNNING_MAX)) for (const input of this.queues.take(chat)) this.hand(proc, input);
-      } else if (this.runningCount() < RUNNING_MAX && this.kept.room(this.procs.values(), LIVE_MAX)) this.drain(chat);
+      } else if (this.runningCount() < RUNNING_MAX && this.kept.room(this.procs.values(), LIVE_MAX, this.sideOf(this.queues.first(chat)))) this.drain(chat);
     }
   }
 

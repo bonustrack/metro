@@ -59,6 +59,7 @@ import { signalChatTurn, spawnChatTurn } from '../claude/chat-process.js';
 import { chatGone, enrolledServer, postChatFollowUp, postChatReply, postChatTags, postChatTitle, postChatWorkers, postLimited, replyRefused } from '../connectors/chat-reply.js';
 import { ensureLocalAgent, localOwner } from '../agents/file-admin.js';
 import { ensureRunnerKey } from '../agents/runner-key.js';
+import { runnerSpawner } from '../chat/runner-setup.js';
 import { setRunnerKey } from '../agents/keys.js';
 import { ensureStationDeps } from '../stations/runtime-deps.js';
 import { localSessionApis } from '../routes/local-mode.js';
@@ -146,7 +147,8 @@ const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHo
 
 const chatWorkers = new WorkersReport((chat, running) => postChatWorkers(chat, running));
 let liveJobs: (stream: string) => number = () => 0;
-const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, liveJobs: (stream) => liveJobs(stream), sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
+const runner = runnerSpawner(() => sessionPlaces.root());
+const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: () => runner.spawn(), takes: () => false }, liveJobs: (stream) => liveJobs(stream), sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {
