@@ -8,7 +8,7 @@ import { activeAccount } from '@metro-labs/client/auth/account';
 import { LiveMark } from './ActivityDot.js';
 import { AgentReply, type AgentFace } from './ChatMessages.js';
 import { ApprovalAnswererContext, type Answer } from './ChatParts.js';
-import { GUEST_ANSWERS, onlyAnswerer } from '../../lib/chat-askers.js';
+import { GUEST_ANSWERS, replyAnswerer } from '../../lib/chat-askers.js';
 import type { Conversation } from '../../lib/chat-conversation.js';
 import { noteKind, replyGoing, type LiveTurn } from '../../lib/chat-turn.js';
 import { useAction } from '../../lib/use-action.js';
@@ -61,7 +61,7 @@ interface LiveReplyProps {
 export function LiveReplyRow({ agent, talk, people, guests, outside, onAnswer }: LiveReplyProps): ReactNode {
   const { reply, last, actions } = talk;
   return (
-    <ApprovalAnswererContext.Provider value={outside ? GUEST_ANSWERS : onlyAnswerer(talk.asker, activeAccount()?.user.id ?? null, people, talk.status, guests)}>
+    <ApprovalAnswererContext.Provider value={outside ? GUEST_ANSWERS : replyAnswerer(talk, activeAccount()?.user.id ?? null, people, guests)}>
       <AgentReply
         agent={agent}
         since={talk.liveSince}

@@ -29,7 +29,7 @@ import {
 import { dropChatSessions } from '../db/agent-sessions.js';
 import { tagsOfChat } from '../db/chat-tags.js';
 import type { Database } from '../db/client.js';
-import { canManage, canShareOutside, chatView, isGroup, messageView, openTitle, sealBody, sealTitle, senderOf, sendTicket, viewTicket, type ChatKeys, type ChatView, type MessageView } from './model.js';
+import { canManage, canShareOutside, chatView, isGroup, messageView, openTitle, pageTickets, sealBody, sealTitle, senderOf, sendTicket, type ChatKeys, type ChatView, type MessageView, type PageTickets } from './model.js';
 import { contextBefore, mentionable } from './mentions.js';
 import { activitiesOf, callerSender, guestEmails, isAdmin, openChat, bodyOf, messageInputOf, viewerOf, writable, type Caller, type ChatsDeps, type MessageInput, type OpenChat } from './read.js';
 import { guestSeats, memberSeats, orgAccessOf, roleSeats } from './sharing.js';
@@ -313,8 +313,7 @@ export async function retryTicket(deps: ChatsDeps, caller: Caller, rawId: string
   return { ticket: sendTicket(open.keys, ctx, message.id, { text, files }, deps.now(), context), ...withContext(context) };
 }
 
-export async function watchTicket(deps: ChatsDeps, caller: Caller, rawId: string): Promise<{ ticket: string }> {
+export async function watchTicket(deps: ChatsDeps, caller: Caller, rawId: string): Promise<PageTickets> {
   const open = await openChat(deps, caller, rawId);
-  writable(open);
-  return { ticket: viewTicket(open.keys, await contextOf(deps, caller, open), deps.now()) };
+  return pageTickets(open.keys, await contextOf(deps, caller, open), open.access, deps.now());
 }

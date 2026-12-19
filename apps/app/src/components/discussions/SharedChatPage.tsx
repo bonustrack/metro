@@ -1,30 +1,27 @@
 import { type ReactNode, useEffect, useMemo } from 'react';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
-import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import type { SharedChat } from '@metro-labs/client/api/chats';
 import { NotFoundError } from '@metro-labs/client/api/client';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { location } from '@metro-labs/client/platform';
 import { routeHash } from '@metro-labs/client/route';
 import { BootLoading } from '../BootLoading.js';
-import { side } from '../ui/edges.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { PHONE_PAD } from '../ui/sizes.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { ChatFeed } from './ChatFeed.js';
 import { threadRows, type AgentFace } from './ChatMessages.js';
-import { BELOW_BAR, FILL, GUTTER, TopFrame, titleOf } from './ChatTop.js';
+import { BELOW_BAR, FILL, TopFrame, titleOf } from './ChatTop.js';
 import { ChatBoxContext } from './ServerApproval.js';
-import { SharedConversation } from './SharedConversation.js';
+import { ReadNote, SharedConversation } from './SharedConversation.js';
 import type { FeedPlace } from '../../lib/chat-place.js';
 import { queryError } from '../../lib/queries.js';
-import { sharedNote, useSharedChatQuery } from '../../lib/shared-chat.js';
-import { SHRINK, webOnly } from '../../lib/style.js';
+import { useSharedChatQuery } from '../../lib/shared-chat.js';
+import { SHRINK } from '../../lib/style.js';
 import { useDocumentTitle } from '../../lib/title.js';
 
 const NO_PLACE: FeedPlace = { reach: { row: null, turn: 0 }, marks: new Map(), note: () => undefined };
-const NOTE_BAR = webOnly({ position: 'sticky', bottom: 0, zIndex: 3 });
 const readOnly = (): Promise<never> => Promise.reject(new Error('This chat is read only here.'));
 const OUTSIDE = { host: null, agent: '', live: false, outside: true, decide: readOnly };
 const sameKey = (id: string): string => id;
@@ -39,12 +36,12 @@ function Top({ page }: { page: SharedChat }): ReactNode {
 function Opened({ page }: { page: SharedChat }): ReactNode {
   const agent = useMemo(() => faceOf(page), [page]);
   const { host } = page.sharedAgent;
-  if (page.viewer === 'guest' && page.chat.access === 'write' && host !== null) return <SharedConversation page={page} host={host} agent={agent} top={<Top page={page} />} place={NO_PLACE} />;
+  const reads = page.chat.access === 'read';
+  if (page.viewer === 'guest' && host !== null && (!reads || page.watch !== '')) return <SharedConversation page={page} host={host} reads={reads} agent={agent} top={<Top page={page} />} place={NO_PLACE} />;
   return <Reading page={page} agent={agent} />;
 }
 
 function Reading({ page, agent }: { page: SharedChat; agent: AgentFace }): ReactNode {
-  const palette = useKitPalette();
   const me = page.viewer === 'guest' ? (activeAccount()?.user.id ?? null) : null;
   const rows = threadRows({ messages: page.messages, keyOf: sameKey, people: page.people, me, agent, live: null, liveAfter: null, onAnswer: readOnly, providers: new Map() });
   return (
@@ -53,9 +50,7 @@ function Reading({ page, agent }: { page: SharedChat; agent: AgentFace }): React
         <Top page={page} />
         <Column weight={1} minWidth={0} style={BELOW_BAR}>
           <ChatFeed key={page.chat.id} rows={rows} place={NO_PLACE} />
-          <Column background={palette.bg} border={{ top: side(palette.border) }} padding={{ x: GUTTER, y: 12 }} align="center" style={NOTE_BAR}>
-            <Text size="sm" color="secondary">{sharedNote(page.viewer, page.chat.access)}</Text>
-          </Column>
+          <ReadNote page={page} />
         </Column>
       </Column>
     </ChatBoxContext.Provider>

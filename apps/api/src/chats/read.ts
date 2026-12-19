@@ -58,12 +58,13 @@ import {
   sealBody,
   sealTitle,
   senderOf,
+  pageTickets,
   sendTicket,
-  viewTicket,
   type ChatActivity,
   type ChatKeys,
   type ChatView,
   type MessageView,
+  type PageTickets,
   type Viewer,
 } from './model.js';
 
@@ -259,11 +260,10 @@ export interface ChatSpend {
   workers: { id: string; parent: string | null; micros: number }[];
 }
 
-export interface ChatPage {
+export interface ChatPage extends PageTickets {
   chat: ChatView;
   messages: MessageView[];
   people: Person[];
-  ticket: string;
   spend: ChatSpend | null;
   models: ChatModelRow[];
   replyModels: ReplyModels[];
@@ -337,7 +337,7 @@ export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, s
     chat: chatView(keys, row, viewerOf(caller, access), { seats, roles, emails, pinned: pins.has(row.id), activity: activityOf(lastOf(rows), read, deps.now(), row), tags }),
     messages,
     people: guest ? withoutEmails(people) : people,
-    ticket: access === 'write' ? viewTicket(keys, ctx, deps.now()) : '',
+    ...pageTickets(keys, ctx, access, deps.now()),
     spend,
     models,
     replyModels,
@@ -345,10 +345,9 @@ export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, s
   };
 }
 
-export interface SameChat {
+export interface SameChat extends PageTickets {
   same: true;
   rev: string;
-  ticket: string;
   place: ChatPlace | null;
 }
 
@@ -362,5 +361,5 @@ const revOf = (page: ChatPage): string => createHash('sha256').update(JSON.strin
 
 export function sinceKnown(page: ChatPage, known: string | null): ChatRead {
   const rev = revOf(page);
-  return rev === known ? { same: true, rev, ticket: page.ticket, place: page.place } : { ...page, rev };
+  return rev === known ? { same: true, rev, ticket: page.ticket, ...(page.watch === undefined ? {} : { watch: page.watch }), place: page.place } : { ...page, rev };
 }

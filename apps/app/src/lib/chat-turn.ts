@@ -8,6 +8,7 @@ import { chatChoiceOf } from './chat-choice.js';
 import { busyChat, inOrder, startTurn, TURN_API, uploadFiles, type HandOptions, type TurnApi } from './chat-handover.js';
 import { bounded, pause, streamed } from './chat-live.js';
 import { takeGoOns, takeSend, type Send } from './chat-sends.js';
+import { refuseWatch, WATCH_API } from './chat-watch.js';
 import { settleUploads, uploadsRunning } from './chat-uploads.js';
 import { logError } from './log.js';
 import { queryError } from './queries.js';
@@ -58,8 +59,8 @@ export function noteKind(live: LiveTurn, last: boolean, stopError: string | null
   return live.phase === 'missing' || live.phase === 'failed' ? 'tryAgain' : 'none';
 }
 
-export function dockState(live: LiveTurn, watched: boolean, queue: boolean): { waiting: boolean; stoppable: boolean } {
-  return { waiting: !queue && watched && replyHolds(live), stoppable: watched && replyStoppable(live) };
+export function dockState(live: LiveTurn, watched: boolean, queue: boolean, reads = false): { waiting: boolean; stoppable: boolean } {
+  return { waiting: !queue && watched && replyHolds(live), stoppable: watched && !reads && replyStoppable(live) };
 }
 
 interface WatchOptions {
@@ -76,6 +77,7 @@ interface WatchOptions {
   onStopFailed: (error: string) => void;
   onStopped?: () => void;
   onDropped?: () => void;
+  onRefused?: () => void;
   signal: AbortSignal;
 }
 
@@ -187,6 +189,7 @@ export class TurnWatch {
   private async refused(err: unknown): Promise<boolean> {
     if (err instanceof NotFoundError) return this.known ? this.dropped() : this.notYet();
     if (err instanceof ForbiddenError && Date.now() - this.renewedAt > RENEW_GAP_MS) return this.renew();
+    if (err instanceof ForbiddenError && this.opts.onRefused !== undefined) return this.giveUp(this.opts.onRefused);
     this.failures += 1;
     if (this.failures > FAILURES_MAX || err instanceof ForbiddenError) return this.failed(err, 'watch');
     await pause(RETRY_MS);
@@ -202,6 +205,11 @@ export class TurnWatch {
     }
     await pause(RETRY_MS);
     return true;
+  }
+
+  private giveUp(refused: () => void): false {
+    if (!this.opts.signal.aborted) refused();
+    return false;
   }
 
   private dropped(): false {
@@ -280,7 +288,11 @@ interface Shown {
   live: LiveTurn;
 }
 
-export function useLiveTurn(host: string | null, chat: string, pending: Pending | null, ticket: string, attempt: number, streams = false): LiveReply {
+const turnKey = (host: string | null, message: string | null, at: number, attempt: number, reads: boolean): string => `${host ?? ''}:${message ?? ''}:${String(at)}:${String(attempt)}:${reads ? 'reads' : 'writes'}`;
+
+const watchingOf = (reads: boolean, host: string): Pick<WatchOptions, 'api' | 'onRefused'> => (reads ? { api: WATCH_API, onRefused: () => { refuseWatch(host); } } : { api: TURN_API });
+
+export function useLiveTurn(host: string | null, chat: string, pending: Pending | null, ticket: string, attempt: number, streams = false, reads = false): LiveReply {
   const client = useQueryClient();
   const [shown, setShown] = useState<Shown | null>(null);
   const [stopping, setStopping] = useState(false);
@@ -292,7 +304,7 @@ export function useLiveTurn(host: string | null, chat: string, pending: Pending 
   streaming.current = streams;
   const message = pending?.id ?? null;
   const at = pending?.at ?? 0;
-  const key = `${host ?? ''}:${message ?? ''}:${String(at)}:${String(attempt)}`;
+  const key = turnKey(host, message, at, attempt, reads);
   useEffect(() => {
     setStopping(false);
     setStopError(null);
@@ -313,14 +325,14 @@ export function useLiveTurn(host: string | null, chat: string, pending: Pending 
       setStopError(error);
     };
     const onChange = (live: LiveTurn): void => { setShown({ key, live }); };
-    const created = new TurnWatch({ api: TURN_API, host, chat, message, sentAt: at, ticket: () => current.current, choice: () => chatChoiceOf(chat), streams: () => streaming.current, onChange, onDone, onStopFailed, onStopped: reread, onDropped: reread, signal: control.signal });
+    const created = new TurnWatch({ ...watchingOf(reads, host), host, chat, message, sentAt: at, ticket: () => current.current, choice: () => chatChoiceOf(chat), streams: () => streaming.current, onChange, onDone, onStopFailed, onStopped: reread, onDropped: reread, signal: control.signal });
     watch.current = created;
     created.run().catch(logError('chat turn'));
     return () => {
       control.abort();
       if (watch.current === created) watch.current = null;
     };
-  }, [client, host, chat, message, at, key]);
+  }, [client, host, chat, message, at, key, reads]);
   const stop = (): void => {
     setStopping(true);
     setStopError(null);

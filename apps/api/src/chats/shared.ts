@@ -58,9 +58,9 @@ async function needSession(req: IncomingMessage, keys: KeySource): Promise<Sessi
   return session;
 }
 
-async function facts(deps: ChatsDeps, row: ChatRow, viewer: Shared['viewer'], writes = false): Promise<Shared> {
+async function facts(deps: ChatsDeps, row: ChatRow, viewer: Shared['viewer'], reaches = false): Promise<Shared> {
   const [organization, agent] = await Promise.all([organizationNameOf(deps.db(), row.owner), chatAgentOf(deps.db(), row.owner, row.agent)]);
-  const host = writes && agent?.kind === 'box' && agent.host !== null ? { host: agent.host } : {};
+  const host = reaches && agent?.kind === 'box' && agent.host !== null ? { host: agent.host } : {};
   return { viewer, organization, agent: { id: row.agent, name: agent?.name ?? null, avatar: agent?.avatar ?? null, ...host } };
 }
 
@@ -89,7 +89,7 @@ async function keptPublicPage(deps: ChatsDeps, row: ChatRow): Promise<SharedPage
 
 async function guestPage(deps: ChatsDeps, session: Session, row: ChatRow): Promise<SharedPage> {
   const page = await readChat(deps, guestCaller(session, row.owner), row.id, false, false);
-  return outside(page, await facts(deps, row, 'guest', page.chat.access === 'write'));
+  return outside(page, await facts(deps, row, 'guest', page.ticket !== '' || page.watch !== undefined));
 }
 
 async function guestWrite(deps: SharedChatsDeps, req: IncomingMessage, [rawId = '', messages, ticket, message = '']: string[]): Promise<unknown> {

@@ -72,10 +72,17 @@ interface Asked {
   ticket: ChatTicket;
 }
 
-async function bodyOf(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<Asked> {
+type Use = 'read' | 'write';
+
+async function ticketFor(req: IncomingMessage, deps: ChatApiDeps, use: Use): Promise<Asked> {
   const caller = await deps.gate.caller(req);
   const body = await readJsonBody(req, BODY_MAX);
-  const ticket = await deps.gate.check(field(body, 'ticket'), caller);
+  const token = field(body, 'ticket');
+  return { body, ticket: use === 'read' ? await deps.gate.read(token, caller) : await deps.gate.check(token, caller) };
+}
+
+async function bodyOf(req: IncomingMessage, deps: ChatApiDeps, id: string, use: Use = 'write'): Promise<Asked> {
+  const { body, ticket } = await ticketFor(req, deps, use);
   if (deps.turns.chatOf(id) !== ticket.chat) throw new ApiError('The agent has no reply in progress for this message.', 404);
   return { body, ticket };
 }
@@ -99,7 +106,7 @@ const afterOf = (body: unknown, none: number): number => {
 };
 
 async function events(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<ChatTurnView> {
-  return deps.turns.watch(id, afterOf((await bodyOf(req, deps, id)).body, 0), deps.waitMs ?? WAIT_MS);
+  return deps.turns.watch(id, afterOf((await bodyOf(req, deps, id, 'read')).body, 0), deps.waitMs ?? WAIT_MS);
 }
 
 async function stop(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<{ stopping: boolean }> {
@@ -113,15 +120,13 @@ async function answer(req: IncomingMessage, deps: ChatApiDeps, id: string): Prom
   return { answered: deps.turns.answer(id, approval, decision, ticket.user) };
 }
 
-async function liveChat(req: IncomingMessage, deps: ChatApiDeps): Promise<Asked & { chat: string }> {
-  const caller = await deps.gate.caller(req);
-  const body = await readJsonBody(req, BODY_MAX);
-  const ticket = await deps.gate.check(field(body, 'ticket'), caller);
-  return { chat: ticket.chat, body, ticket };
+async function liveChat(req: IncomingMessage, deps: ChatApiDeps, use: Use = 'write'): Promise<Asked & { chat: string }> {
+  const asked = await ticketFor(req, deps, use);
+  return { chat: asked.ticket.chat, ...asked };
 }
 
 async function liveView(req: IncomingMessage, deps: ChatApiDeps): Promise<LiveView> {
-  const { chat, body } = await liveChat(req, deps);
+  const { chat, body } = await liveChat(req, deps, 'read');
   return deps.turns.watchLive(chat, afterOf(body, -1), deps.waitMs ?? WAIT_MS);
 }
 
@@ -130,13 +135,13 @@ const turnKey = (view: ChatTurnView): string => JSON.stringify([view.seq, view.d
 type Stream = (req: IncomingMessage, res: ServerResponse, deps: ChatApiDeps) => Promise<void>;
 
 const turnStream = (id: string): Stream => async (req, res, deps) => {
-  const { body, ticket } = await bodyOf(req, deps, id);
+  const { body, ticket } = await bodyOf(req, deps, id, 'read');
   const feed: Feed<ChatTurnView> = { read: (after, waitMs) => deps.turns.watch(id, after, waitMs), key: turnKey, ended: (view) => view.done && view.delivery !== 'pending' };
   await (deps.streams ?? STREAMS).serve(req, res, feed, { after: afterOf(body, 0), expiresAt: ticket.expiresAt });
 };
 
 const liveStream: Stream = async (req, res, deps) => {
-  const { chat, body, ticket } = await liveChat(req, deps);
+  const { chat, body, ticket } = await liveChat(req, deps, 'read');
   const feed: Feed<LiveView> = { read: (after, waitMs) => deps.turns.watchLive(chat, after, waitMs), key: (view) => String(view.seq), ended: () => false };
   await (deps.streams ?? STREAMS).serve(req, res, feed, { after: afterOf(body, -1), expiresAt: ticket.expiresAt });
 };

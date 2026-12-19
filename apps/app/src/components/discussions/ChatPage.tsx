@@ -13,13 +13,14 @@ import { draftOf, keepDraft } from '../../lib/chat-drafts.js';
 import { ownTexts } from '../../lib/chat-recall.js';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { ChatSidebar, SidebarBody, type SidebarProps } from './ChatSidebar.js';
-import { WorkerStatesContext, type Answer, type WorkerStates } from './ChatParts.js';
+import { ApprovalAnswererContext, WorkerStatesContext, type Answer, type WorkerStates } from './ChatParts.js';
 import { LivePostRow, LiveReplyRow } from './LiveRows.js';
 import { WorkerDock, type WorkerStop } from './WorkerView.js';
 import { WorkerBody, WorkerStack, WorkerSwipe, useWorkerStacked } from './WorkerLayers.js';
 import { WorkerScope } from './WorkerPath.js';
 import { ChatBoxContext } from './ServerApproval.js';
 import { ChatFileContext } from './ChatFiles.js';
+import { useFileSource } from './chat-file-read.js';
 import { ChatGallery } from './ImageViewer.js';
 import { AgentClosedContext } from './AgentClosed.js';
 import { ChatFeed } from './ChatFeed.js';
@@ -34,6 +35,8 @@ import { ChatControls } from './ComposerControls.js';
 import { useSentModel } from './ModelPicker.js';
 import { filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { useConversation, type Conversation } from '../../lib/chat-conversation.js';
+import { postAnswerer } from '../../lib/chat-askers.js';
+import { useWatching } from '../../lib/chat-watch.js';
 import { chatGate, skillsSourceOf, useChatQuery, useSkillLinks, type ChatGate } from '../../lib/chat-queries.js';
 import { modelFor, useChatModelChoice } from '../../lib/chat-choice.js';
 import { useChatEffort } from '../../lib/chat-effort.js';
@@ -70,14 +73,16 @@ interface DockProps {
   onSend: (text: string, files: PickedFile[], model: SentModel | null) => Promise<void>;
 }
 
+const modelSourceOf = (agent: string, talk: Conversation): { agent: string; host: string | null } => ({ agent, host: talk.reads ? null : talk.host });
+
 function Dock({ chat, agentId, agent, talk, gate, people, above, onSend }: DockProps): ReactNode {
   const me = activeAccount()?.user.id ?? null;
   const { reply, watched, queue, status } = talk;
-  const { waiting, stoppable } = dockState(reply.live, watched, queue);
+  const { waiting, stoppable } = dockState(reply.live, watched, queue, talk.reads);
   const [effort, pickEffort] = useChatEffort(chat);
   const [model, pickModel] = useChatModelChoice(chat);
   const touch = useIsTouch();
-  const sentWith = useSentModel({ agent: agentId, host: talk.host }, modelFor(status, model));
+  const sentWith = useSentModel(modelSourceOf(agentId, talk), modelFor(status, model));
   return (
     <Composer
       placeholder={`Ask ${agent.name}`}
@@ -134,7 +139,7 @@ const liveOf = (talk: Conversation): LiveTurn | null => (talk.watched ? talk.rep
 
 function workerStop(talk: Conversation): WorkerStop | null {
   const { view, stop, stopWorker } = talk.live;
-  return view === null ? null : { state: stop, ask: stopWorker };
+  return view === null || talk.reads ? null : { state: stop, ask: stopWorker };
 }
 
 interface LayoutProps {
@@ -190,14 +195,23 @@ function useMentionPeople(page: Page, server: Server | undefined, agent: AgentFa
   }, [chat, people, data, name, agent]);
 }
 
-function ChatContexts({ page, talk, mentions, closed, children }: { page: Page; talk: Conversation; mentions: readonly MentionChoice[]; closed: string | null; children: ReactNode }): ReactNode {
-  const { host } = talk;
+interface ContextsProps {
+  page: Page;
+  talk: Conversation;
+  mentions: readonly MentionChoice[];
+  closed: string | null;
+  waiting: boolean;
+  children: ReactNode;
+}
+
+function ChatContexts({ page, talk, mentions, closed, waiting, children }: ContextsProps): ReactNode {
+  const { host, reads } = talk;
   const { id, agent } = page.chat;
   const decide = useStable(talk.actions.decide);
-  const ticket = useStable(() => page.ticket);
+  const ticket = useStable(() => (reads ? page.watch : page.ticket));
   const live = talk.status?.state === 'live';
-  const box = useMemo(() => ({ host, agent, live, decide }), [host, agent, live, decide]);
-  const files = useMemo(() => ({ host, chat: id, ticket }), [host, id, ticket]);
+  const box = useMemo(() => ({ host: reads ? null : host, agent, live, decide }), [reads, host, agent, live, decide]);
+  const files = useFileSource(host, id, ticket, reads, waiting);
   const states = useWorkerStates(page, talk);
   const skills = useSkillLinks(agent, talk.shown.messages, holdsSkillStep(talk.reply.live.parts) || holdsSkillStep(talk.post?.parts ?? []));
   return (
@@ -206,7 +220,9 @@ function ChatContexts({ page, talk, mentions, closed, children }: { page: Page; 
         <WorkerStatesContext.Provider value={states}>
           <MentionPeopleContext.Provider value={mentions}>
             <SkillLinksContext.Provider value={skills}>
-              <AgentClosedContext.Provider value={closed}><MarkUnread chat={page.chat}><ChatGallery talk={talk}>{children}</ChatGallery></MarkUnread></AgentClosedContext.Provider>
+              <ApprovalAnswererContext.Provider value={postAnswerer(talk)}>
+                <AgentClosedContext.Provider value={closed}><MarkUnread chat={page.chat}><ChatGallery talk={talk}>{children}</ChatGallery></MarkUnread></AgentClosedContext.Provider>
+              </ApprovalAnswererContext.Provider>
             </SkillLinksContext.Provider>
           </MentionPeopleContext.Provider>
         </WorkerStatesContext.Provider>
@@ -215,7 +231,14 @@ function ChatContexts({ page, talk, mentions, closed, children }: { page: Page; 
   );
 }
 
-const hostOf = (chat: Chat, server: Server | undefined): string | null => (chat.access !== 'read' && server?.kind === 'box' ? server.host : null);
+const boxOf = (server: Server | undefined): string | null => (server?.kind === 'box' ? server.host : null);
+
+function useTalk(page: Page, server: Server | undefined): { talk: Conversation; waiting: boolean } {
+  const reads = page.chat.access === 'read';
+  const box = boxOf(server);
+  const watching = useWatching(reads ? box : null, page.watch);
+  return { talk: useConversation(page, reads ? watching.host : box, reads), waiting: watching.waiting };
+}
 
 const gateOf = (chat: Chat, server: Server | undefined, status: Conversation['status']): ChatGate => (chat.access === 'read' ? READ_ONLY : chatGate(server, status));
 
@@ -225,7 +248,7 @@ function Conversation({ page, server, worker: asked }: ConversationProps): React
   const { chat } = page;
   const stacked = useWorkerStacked();
   const worker = stacked ? undefined : asked;
-  const talk = useConversation(page, hostOf(chat, server));
+  const { talk, waiting } = useTalk(page, server);
   const { status, reply, watched, actions, workers, shown } = talk;
   const agent = useMemo(() => faceOf(server, chat.agent), [server, chat.agent]);
   const mentions = useMentionPeople(page, server, agent);
@@ -250,7 +273,7 @@ function Conversation({ page, server, worker: asked }: ConversationProps): React
     </WorkerScope>
   );
   return (
-    <ChatContexts page={page} talk={talk} mentions={mentions} closed={closedWhy(gate)}>
+    <ChatContexts page={page} talk={talk} mentions={mentions} closed={closedWhy(gate)} waiting={waiting}>
       <WorkerStack on={stacked} worker={asked} chat={chat} agent={agent} live={live} stop={stop} sidebar={sidebar}>{layout}</WorkerStack>
     </ChatContexts>
   );

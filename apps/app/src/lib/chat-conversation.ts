@@ -19,6 +19,7 @@ import { hasSend, holdGoOn, rememberSend } from './chat-sends.js';
 import { replyEnded, replyGoing, replyHolds, useLiveTurn, type LiveReply, type LiveTurn, type Pending } from './chat-turn.js';
 import { decidedWords } from './chat-words.js';
 import { liveAllowed, pendingPost, streamAllowed, useChatLive, type ChatLive } from './chat-live.js';
+import { READ_ONLY } from './chat-watch.js';
 import { chatWorkers, type ChatWorker } from './chat-workers.js';
 import { logError } from './log.js';
 import { queryError } from './queries.js';
@@ -41,7 +42,11 @@ const decisionOf = (allow: boolean, answers: ChatAnswers | undefined): ChatDecis
 
 const pendingOf = (message: ChatMessage | null): Pending | null => (message === null ? null : { id: message.id, at: message.at });
 
-function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, live: LiveTurn, again: () => void): ChatActions {
+const readOnly = (): Promise<never> => Promise.reject(new Error(READ_ONLY));
+
+const READ_ONLY_ACTIONS: ChatActions = { send: readOnly, decide: readOnly, answer: readOnly, answerPost: readOnly, retry: readOnly };
+
+function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, live: LiveTurn, again: () => void, reads: boolean): ChatActions {
   const client = useQueryClient();
   const { chat } = page;
   const { target, run, queue } = waiting;
@@ -91,7 +96,7 @@ function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, l
     if (host === null) throw new Error('This agent cannot chat yet.');
     await withFreshTicket(page.ticket, () => viewTicket(chat.id), (ticket) => answerLive(host, ticket, approval, decisionOf(allow, answers)));
   };
-  return { send, decide, answer, answerPost, retry };
+  return reads ? READ_ONLY_ACTIONS : { send, decide, answer, answerPost, retry };
 }
 
 const NONE: ReadonlySet<string> = new Set();
@@ -113,6 +118,7 @@ function usePassOn(target: ChatMessage | null, more: boolean, live: LiveTurn, pa
 
 export interface Conversation {
   host: string | null;
+  reads: boolean;
   asker: string | null;
   status: ServerStatus | undefined;
   queue: boolean;
@@ -152,27 +158,35 @@ function useUnanswered(messages: readonly ChatMessage[]): Unanswered {
   return { run, target, later, attempt, pass, restart };
 }
 
+const readerSees = (live: LiveTurn): boolean => live.phase === 'live' || live.phase === 'waiting' || live.phase === 'done';
+
+const isWatched = (target: ChatMessage | null, host: string | null, reads: boolean, live: LiveTurn): boolean => target !== null && host !== null && (!reads || readerSees(live));
+
+const ticketOf = (page: ChatPage, reads: boolean): string => (reads ? page.watch : page.ticket);
+
 const workersOf = (page: ChatPage, watched: boolean, turn: LiveTurn, live: ChatLive, asked: number | null): ChatWorker[] =>
   chatWorkers(page.messages, watched ? turn.parts : [], watched && replyGoing(turn), live.view?.workers ?? [], Date.now(), asked);
 
-export function useConversation(page: ChatPage, host: string | null): Conversation {
+export function useConversation(page: ChatPage, host: string | null, reads: boolean): Conversation {
   const status = useBoxStatus(host);
   const queue = queueAllowed(status);
+  const ticket = ticketOf(page, reads);
   const { run, target, later, attempt, pass, restart } = useUnanswered(page.messages);
   const streams = streamAllowed(status);
-  const reply = useLiveTurn(host, page.chat.id, pendingOf(target), page.ticket, attempt, streams);
-  useHandOver(queue, host, page.chat.id, later);
+  const reply = useLiveTurn(host, page.chat.id, pendingOf(target), ticket, attempt, streams, reads);
+  useHandOver(queue && !reads, host, page.chat.id, later);
   usePassOn(target, later.length > 0, reply.live, pass);
   const guess = useFirstSeen(`${target?.id ?? ''}:${String(attempt)}`, firstAnchor(run, target, target !== null && hasSend(target.id)));
-  const watched = target !== null && host !== null;
-  const actions = useChatActions(page, host, { target, run, queue }, reply.live, restart);
+  const watched = isWatched(target, host, reads, reply.live);
+  const actions = useChatActions(page, host, { target, run, queue }, reply.live, restart, reads);
   const outgoing = useOutgoing(page.chat.id);
   useEffect(() => { settleOutgoing(page.chat.id, page.messages); }, [page.chat.id, page.messages]);
   const ordered = threadOrder(page.messages);
-  const live = useChatLive(host, page.chat.id, page.ticket, liveAllowed(status), streams);
+  const live = useChatLive(host, page.chat.id, ticket, liveAllowed(status), streams, reads);
   const asked = target?.at ?? null;
   return {
     host,
+    reads,
     asker: target?.author ?? null,
     status,
     queue,

@@ -14,7 +14,7 @@ const NAME_MAX = 120;
 const EMAIL_MAX = 254;
 const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+$/;
 
-type ChatAct = 'send' | 'view';
+type ChatAct = 'send' | 'view' | 'watch';
 
 export interface ChatTicketClaims {
   organization: string;
@@ -53,7 +53,7 @@ export const textDigest = (text: string): string => createHash('sha256').update(
 
 const b64 = (value: unknown): string => Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
 
-const ticketLife = (act: ChatAct, files: boolean): number => (act === 'view' ? VIEW_TICKET_S : files ? FILES_TICKET_S : SEND_TICKET_S);
+const ticketLife = (act: ChatAct, files: boolean): number => (act !== 'send' ? VIEW_TICKET_S : files ? FILES_TICKET_S : SEND_TICKET_S);
 
 const guestClaims = ({ guest = false, authorGuest = guest }: ChatTicketClaims): Record<string, unknown> => ({
   ...(guest ? { guest: true } : {}),
@@ -109,12 +109,12 @@ function fresh(claims: Record<string, unknown>, act: ChatAct, now: number): numb
 
 const emailOf = (value: unknown): string | null => (typeof value === 'string' && value.length <= EMAIL_MAX && EMAIL_RE.test(value) ? value : null);
 
-const actOf = (value: unknown): ChatAct | null => (value === 'send' || value === 'view' ? value : null);
+const actOf = (value: unknown): ChatAct | null => (value === 'send' || value === 'view' || value === 'watch' ? value : null);
 
 const DIGEST_RE = /^[A-Za-z0-9_-]{43}$/;
 
 function messageFacts(claims: Record<string, unknown>, act: ChatAct): Pick<ChatTicket, 'message' | 'digest' | 'files' | 'context'> | null {
-  if (act === 'view') return { message: null, digest: null, files: [], context: null };
+  if (act !== 'send') return { message: null, digest: null, files: [], context: null };
   const message = text(claims.msg, ID_RE);
   const digest = text(claims.sha, DIGEST_RE);
   const files = chatFilesOf(claims.files);

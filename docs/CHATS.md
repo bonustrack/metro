@@ -133,9 +133,10 @@ guest who writes, below).
   only, so an older page changes nothing. The starter always writes, and so does everyone in a chat
   open to the whole organization. A read-only person sends no message, stops nothing, answers no
   approval and changes no project, status or label (`writable` in `chats/read.ts`, 403 `You can
-  read this chat, not write in it.`), and **gets no ticket** (`ticket: ''`), so their page never
-  reaches the agent's server: no live reply and no files for them (see Not built, below). A change
-  of access leaves one line in the chat (`{kind: 'access', readers, writers}`).
+  read this chat, not write in it.`), and **gets no ticket that writes** (`ticket: ''`): every read
+  of the chat answers a read-only `watch` ticket instead, with which the page reads the live reply
+  and the files on the agent's server and nothing else (see A person who only reads watches,
+  below). A change of access leaves one line in the chat (`{kind: 'access', readers, writers}`).
 - **Only an admin of the organization shares a chat outside it** (`canShareOutside`; a `guests` or
   `public` field from anyone else is a 403, even from the chat's starter). The chat answers
   `share: true` to an admin only, and only then the Share dialog offers an email address and the
@@ -166,7 +167,8 @@ guest who writes, below).
   who is an admin of another organization is still only a guest here. Their page has no email of
   anyone, no cost, no models, no project, status or label, no line about what changed (those name
   members and labels), no member or guest list (`people` holds only who wrote, who is mentioned and
-  the guest) and, for a guest who only reads, no ticket and no address of the agent's server;
+  the guest) and, for a guest who only reads, no ticket that writes, only a `watch` ticket and the
+  agent's server address (see A person who only reads watches, below);
   reading writes nothing to the database. Giving a guest an organization token with a new role was rejected: an older box reads
   an unknown role as a member.
 - **The public link** (`chats.public`, `PATCH … {public}`): `GET /api/shared/chats/<id>` with no
@@ -192,12 +194,13 @@ guest who writes, below).
 - **A guest who writes** (Less, 2026-12-17: "Yes I want it"; a guest seat with `access = 'write'`,
   set in the Share dialog like any level). What it opens, and nothing more:
   - **Three routes on api.metro.box**, for a signed-in caller with a guest seat that writes on
-    that chat (anyone else 404, signed out 401): `POST /api/shared/chats/<id>/messages`,
+    that chat (anyone without a guest seat 404, signed out 401): `POST /api/shared/chats/<id>/messages`,
     `POST /api/shared/chats/<id>/messages/<message>/ticket` (Try again, **only on the guest's own
     message**, 403 otherwise) and `POST /api/shared/chats/<id>/ticket` (a view ticket). They run
-    the members' own code (`postMessage`, `retryTicket`, `watchTicket`) with a guest caller.
+    the members' own code (`postMessage`, `retryTicket`, `watchTicket`) with a guest caller. A
+    guest who only reads gets 403 on the first two and `{ticket: '', watch}` from the third.
     `GET /api/shared/chats/<id>` then also answers a view ticket and the agent's server address
-    (`agent.host`), which a guest who only reads never gets.
+    (`agent.host`); a guest who only reads gets the address and a `watch` ticket instead.
   - **A guest sends text only**: files are a 400 (`A guest sends text only, no files.`), the model
     choice is dropped, no mention is resolved (a guest gets no list of people) and a guest's
     message is never an aside between people.
@@ -238,8 +241,34 @@ guest who writes, below).
     `api/chats.ts`, filled by `fetchSharedChat`).
   - **What a guest who writes can do**: drive the chat's own session on the agent's server, like
     any member who writes, and spend the organization's model usage. Only an admin gives that.
-- **Not built**: live replies and files for people and guests who only read (a `watch` ticket
-  older boxes refuse), files from a guest, and a member approving a connector Ask made for a guest.
+- **A person who only reads watches** (2026-12-20, a box on beta.402 or later): a member or a
+  guest who only reads sees the chat's images and files and the live reply, and still changes
+  nothing.
+  - **api.metro.box** answers `ticket: ''` and `watch: '<watch ticket>'` to such a reader wherever a
+    writer gets a view ticket (`pageTickets` in `chats/model.ts`): the full read, the `same` answer
+    of `?known=`, `POST /api/chats/<id>/ticket`, the guest's page and its `/ticket`. A writer gets
+    no `watch`. The public link gets neither: nobody signed in, so nobody to bind a ticket to. A
+    watch ticket names the same organization, agent, chat and person as a view ticket (and `guest`
+    for a guest).
+  - **The box** refuses a watch ticket by default: `ChatGate.check` answers 403 `You can read this
+    chat, not write in it.`, so every route that writes (`POST /api/chat/turns`, a turn's `stop` and
+    `answer`, `/api/chat/live/stop` and `/answer`, the file upload) refuses it, and nothing reaches
+    the session. Only the reading routes call `ChatGate.read`, which takes any act: a turn's
+    `events` and `stream`, `/api/chat/live`, `/api/chat/live/stream` and `GET /api/chat/files/<chat
+    id>/<file id>`. Every other check of a ticket still applies, and a guest's watch ticket still
+    needs `guest`. A box before beta.402 does not know the act and refuses it like any ticket it
+    cannot read (403).
+  - **The page** reads with it only when the person only reads, the chat answered a `watch`, and
+    the box's open `/api/mode` says it is live on `CHAT_WATCH_SINCE` (`0.1.0-beta.402`) or later, or
+    gives no version (`useWatching` in `lib/chat-watch.ts`). It reads the files and images, the live
+    reply and the live post, and never sends, stops, answers, uploads or tries again (`WATCH_API`,
+    `READ_ONLY_ACTIONS`); where a writer gets approval buttons, a reader reads "You can read this
+    chat. Only people who write in it answer.". A reply shows only once the box says it runs. While
+    the box's version loads, a file keeps its placeholder. A refusal gets one fresh watch ticket from
+    metro.box; a second refusal within a minute marks that box refused for the life of the page
+    (`refuseWatch`), and the chat stays as it was before: no error and no retry loop. An older
+    api.metro.box answers no `watch`, which reads as none.
+- **Not built**: files from a guest, and a member approving a connector Ask made for a guest.
 
 ## Chat tickets (`@metro-labs/http/chat-ticket`)
 
@@ -262,7 +291,12 @@ guest who writes, below).
     text, another person (the bearer's `sub` must match), another agent (its enrolled server id),
     another organization (`.owner`), and a ticket already used (`jti` kept until it expires).
   - **view** (2 minutes): reading a live reply, stopping it, answering its approvals. The page gets
-    a fresh one with every read of the chat.
+    a fresh one with every read of the chat, when the person writes in it.
+  - **watch** (2 minutes, 2026-12-20): reading only, for a person or guest who only reads: a live
+    reply, the live view and the files, never a message, a digest or files in the ticket. Every route
+    that writes refuses it with 403 `You can read this chat, not write in it.`; a box before beta.402
+    refuses it like any ticket it cannot read. A reader gets one instead of a view ticket with every
+    read of the chat (see A person who only reads watches).
 - Refusals are 403, never 401, so a stale ticket never signs the page out.
 
 ## The turn on the box (`apps/daemon/src/chat/`)
@@ -919,7 +953,8 @@ networks.
   `x-metro-chat-ticket: <send ticket>`. The ticket is checked like a send ticket (signature,
   organization, agent, person, time; a refusal is 403, so the page can ask for a fresh one) but not
   spent and without the text check; a view ticket, another message or a file id the ticket does not
-  name is a 404, and so is a malformed id. The body must be exactly the signed size (a
+  name is a 404, and so is a malformed id; a watch ticket is a 403 (`You can read this chat, not write
+  in it.`). The body must be exactly the signed size (a
   `Content-Length` that differs, more bytes or fewer at the end is a 400; an over-long body is read
   to its end, up to 40 MiB, so the client gets the answer). It lands in a `<file id>.up-<random>` file
   first and replaces the file only once complete, so a failed upload leaves nothing; a second upload
@@ -943,7 +978,7 @@ networks.
   sidecar, then sets `{type: 'file', file}` at `n`, so the page sees it live and it is saved with the
   reply. A share it cannot copy keeps its empty part. Lines are applied in order, and the reply waits
   for a copy in progress (60 s at most) before it ends and is saved.
-- **Serve**: `GET /api/chat/files/<chat id>/<file id>`, bearer plus a view or send ticket of that
+- **Serve**: `GET /api/chat/files/<chat id>/<file id>`, bearer plus a view, send or watch ticket of that
   chat in `x-metro-chat-ticket` (a ticket of another chat, an unknown file, a file or folder that is a
   link are all 404). `Content-Type` is the sidecar's type only for png, jpeg, gif and webp
   (`Content-Disposition: inline`), else `application/octet-stream` with

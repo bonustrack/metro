@@ -202,8 +202,16 @@ const claimsOf = (ctx: TicketContext) => ({
   ...((ctx.authorGuest ?? ctx.guest) === true ? { authorGuest: true } : {}),
 });
 
-export const viewTicket = (keys: ChatKeys, ctx: TicketContext, now: number): string =>
-  signChatTicket(keys.signer, { ...claimsOf(ctx), act: 'view', message: null, digest: null, files: [] }, now);
+const viewTicket = (keys: ChatKeys, ctx: TicketContext, now: number, act: 'view' | 'watch' = 'view'): string =>
+  signChatTicket(keys.signer, { ...claimsOf(ctx), act, message: null, digest: null, files: [] }, now);
+
+export interface PageTickets {
+  ticket: string;
+  watch?: string;
+}
+
+export const pageTickets = (keys: ChatKeys, ctx: TicketContext, access: ChatAccess, now: number): PageTickets =>
+  access === 'write' ? { ticket: viewTicket(keys, ctx, now) } : { ticket: '', watch: viewTicket(keys, ctx, now, 'watch') };
 
 export const sendTicket = (keys: ChatKeys, ctx: TicketContext, message: string, input: { text: string; files: ChatFile[] }, now: number, context: string | null = null): string =>
   signChatTicket(keys.signer, { ...claimsOf(ctx), act: 'send', message, digest: textDigest(input.text), files: input.files, context: context === null ? null : textDigest(context) }, now);
