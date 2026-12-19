@@ -4,11 +4,10 @@ import { RUNNER_PATH, type RunnerSetup } from '@metro-labs/core/runner-link';
 import { RunnerProcess, type SignalChat, type StartChat } from './runner-process.js';
 
 const PAYLOAD_MAX = 16 * 1024 * 1024;
-const PER_PROCESS = ['METRO_RUNNER_MODEL', 'METRO_RUNNER_ROUTE_MODELS', 'METRO_RUNNER_PERMISSION_MODE', 'METRO_RUNNER_PROMPT'] as const;
+const PER_PROCESS: readonly string[] = ['METRO_RUNNER_MODEL', 'METRO_RUNNER_ROUTE_MODELS', 'METRO_RUNNER_PERMISSION_MODE', 'METRO_RUNNER_PROMPT'];
 
 export function setupEnv(base: NodeJS.ProcessEnv, setup: RunnerSetup): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...base };
-  for (const name of PER_PROCESS) delete env[name];
+  const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(base).filter(([name]) => !PER_PROCESS.includes(name)));
   return {
     ...env,
     METRO_RUNNER_PERMISSION_MODE: setup.mode,

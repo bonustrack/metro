@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { computerImages, type ImageReader } from './chat-files.js';
+import { imagesIn, type ImageReader } from './chat-files.js';
 import { query, type CanUseTool, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { CHAT_ERROR_MAX, clip } from '@metro-labs/core/chat';
 import { approvalId, newId } from '@metro-labs/core/ids';
@@ -81,7 +81,7 @@ export class ChatSession {
     this.load = this.loader ?? skillLoader(cfg.mcpUrl, cfg.key);
     const [memory, staged, metro] = await Promise.all([this.memory(cfg), this.stage(cfg, request.resume), this.openMetro(cfg, request.stream)]);
     this.metro = metro;
-    this.images = cfg.computer === null ? null : computerImages((name, args) => metro.call(name, args));
+    this.images = imagesIn(cfg.computer, (name, args) => metro.call(name, args));
     if (this.closed || first.stopping) {
       this.shutdown(ENDED_EARLY);
       return;

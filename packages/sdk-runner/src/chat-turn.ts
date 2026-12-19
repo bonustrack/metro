@@ -35,9 +35,11 @@ const BLOCKING_TOOLS = ['ExitPlanMode', 'EnterPlanMode'];
 
 export const RUNNER_TOOLS: readonly string[] = ['Agent', 'Task', 'TodoWrite', 'WebSearch', 'Skill', 'ToolSearch', 'AskUserQuestion', 'TaskOutput', 'TaskStop'];
 
-const COMPUTER_RULES = `- This session runs apart from your computer. Your machine tools are Metro's computer tools: bash (with run_in_background, bash_output and bash_kill), read_file, write_file, edit_file, glob, grep and web_fetch. Every path, the files people send you included, is on that computer, and your workers use the same tools. When a background job ends, Metro tells you in a turn of its own.`;
+const COMPUTER_RULES = "- This session runs apart from your computer. Your machine tools are Metro's computer tools: bash (with run_in_background, bash_output and bash_kill), read_file, write_file, edit_file, glob, grep and web_fetch. Every path, the files people send you included, is on that computer, and your workers use the same tools. When a background job ends, Metro tells you in a turn of its own.";
 
 const computerOptions = (cfg: RunnerConfig): Pick<Options, 'tools'> => (cfg.computer === null ? {} : { tools: [...RUNNER_TOOLS] });
+
+const computerRules = (cfg: RunnerConfig): string | null => (cfg.computer === null ? null : COMPUTER_RULES);
 
 export const chatEnv = (env: NodeJS.ProcessEnv): Record<string, string | undefined> => ({ ...NO_STARTUP_WAIT, ...DESCRIPTION_LIMIT, ...unpinnedEnv(env), ...BUNDLED_SKILLS_OFF, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', METRO_SESSION: 'chat' });
 
@@ -72,7 +74,7 @@ export function chatOptions(cfg: RunnerConfig, metro: McpSdkServerConfigWithInst
     env: { ...chatEnv(env), ...AUTO_MEMORY_OFF },
     ...(cfg.claude === null ? {} : { pathToClaudeCodeExecutable: cfg.claude }),
     settingSources: ['user', 'project', 'local'],
-    systemPrompt: { type: 'preset', preset: 'claude_code', append: appended([cfg.prompt, memory, CHAT_RULES, cfg.computer === null ? null : COMPUTER_RULES]) },
+    systemPrompt: { type: 'preset', preset: 'claude_code', append: appended([cfg.prompt, memory, CHAT_RULES, computerRules(cfg)]) },
     ...chatServers(metro, chat),
     ...computerOptions(cfg),
     disallowedTools: [...BLOCKING_TOOLS, ...(live ? [] : [QUESTION_TOOL]), ...SKILL_TOOL_OFF, ...UNUSED_TOOLS_OFF],

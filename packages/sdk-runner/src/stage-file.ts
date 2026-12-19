@@ -46,6 +46,7 @@ export async function fetchFile(cfg: FileConfig, ask: StageAsk, fetcher: Fetcher
       body: JSON.stringify({ ...ask, file: true }),
       signal: AbortSignal.timeout(waitMs),
     });
+    if (res.status === 404) return 'ok';
     if (res.status !== 200) throw new Error(`Metro answered ${String(res.status)}`);
     await received(res, dest);
     return 'ok';

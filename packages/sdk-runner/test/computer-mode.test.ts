@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HookCallback } from '@anthropic-ai/claude-agent-sdk';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { computerImages, userContentWith, type TurnFile } from '../src/chat-files.ts';
+import { computerImages, imagesIn, userContentWith, type TurnFile } from '../src/chat-files.ts';
 import { turnContent, requestOf, type ChatRequest } from '../src/chat-request.ts';
 import { chatOptions, RUNNER_TOOLS } from '../src/chat-turn.ts';
 import { runnerConfig } from '../src/config.ts';
@@ -62,6 +62,8 @@ describe('a chat process that runs in the runner sandbox', () => {
     const request = requestOf({ t: 'turn', prompt: 'look', files: [files[0]] }) as ChatRequest;
     const content = await turnContent(request, () => Promise.resolve(null), read);
     expect(Array.isArray(content) ? content.map((part) => part.type) : []).toEqual(['text', 'image']);
+    expect(imagesIn(null, () => Promise.reject(new Error('no computer')))).toBeNull();
+    expect(imagesIn('base', () => Promise.reject(new Error('no computer')))).not.toBeNull();
   });
 
   test("shares a file by the agent's path with no check here, since the daemon copies it as the agent", () => {
@@ -70,7 +72,7 @@ describe('a chat process that runs in the runner sandbox', () => {
     expect(shared).toEqual([{ path: '/home/agent/out/report.pdf', name: 'report.pdf', type: 'application/pdf' }]);
   });
 
-  test("fetches a resumed chat's transcript from Metro into its own projects folder, once", async () => {
+  test("fetches a resumed chat's transcript from Metro into its own projects folder, once, and a file Metro does not hold is no failure", async () => {
     const asked: { url: string; body: unknown }[] = [];
     const fetcher = (url: string, init: RequestInit): Promise<Response> => {
       asked.push({ url, body: JSON.parse(String(init.body)) });
@@ -84,7 +86,8 @@ describe('a chat process that runs in the runner sandbox', () => {
     expect(await stageFor(cfg, null, fetcher)).toBe('ok');
     expect(asked).toEqual([{ url: 'http://10.0.0.2:8420/mcp/sessions/stage', body: { session: SESSION, file: true } }]);
     const missing = 'c2f0c2d4-1111-4222-8333-444455556666';
-    expect(await fetchFile(cfg, { session: missing }, () => Promise.resolve(new Response('', { status: 404 })))).toBe('failed');
+    expect(await fetchFile(cfg, { session: missing }, () => Promise.resolve(new Response('', { status: 404 })))).toBe('ok');
+    expect(await fetchFile(cfg, { session: missing }, () => Promise.resolve(new Response('', { status: 503 })))).toBe('failed');
     expect(existsSync(localPathOf(cfg, { session: missing }) ?? '')).toBe(false);
   });
 

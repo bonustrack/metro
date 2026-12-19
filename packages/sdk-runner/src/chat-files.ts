@@ -120,6 +120,8 @@ export const computerImages = (call: CallTool): ImageReader => async (file) => {
   }
 };
 
+export const imagesIn = (computer: string | null, call: CallTool): ImageReader | null => (computer === null ? null : computerImages(call));
+
 export async function userContentWith(text: string, files: readonly TurnFile[], read: ImageReader): Promise<UserContent> {
   const images: ImageBlock[] = [];
   for (const file of files) {
