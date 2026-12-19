@@ -9,6 +9,7 @@
 }
 
 {$API_HOST:api.metro.box} {
+	encode zstd gzip
 	reverse_proxy 127.0.0.1:18420 127.0.0.1:18421 {
 		import upstream
 	}

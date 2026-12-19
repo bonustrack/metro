@@ -12,7 +12,10 @@ apps are kept scaled to zero for a week as the way back.
   labelled with it.
 - `Caddyfile`: api.metro.box, mcp.metro.box and gateway.metro.box, all DNS only, with
   certificates Caddy gets from Let's Encrypt. Each address goes to its two ports and skips one
-  whose `/health` fails. Each agent's site file (`/etc/metro/agents/<name>.caddy`,
+  whose `/health` fails. api.metro.box's answers are compressed (`encode zstd gzip`): Cloudflare
+  did it until 2026-12-17, and a long chat's read is 739 KB of JSON, 209 KB gzipped, which took
+  8 to 15 s to reach Less's network uncompressed. mcp and gateway stay as they are: their callers
+  are on the same server. Each agent's site file (`/etc/metro/agents/<name>.caddy`,
   written by `agent.sh`) is imported, so `https://<node>.agents.metro.box` reaches that agent with
   a Let's Encrypt certificate.
 - `deploy.sh <tag>`: pulls the images, runs the migrations once (a failure stops here and
