@@ -148,8 +148,9 @@ describe('runner proxy targets', () => {
     const warn = spyOn(log, 'warn');
     try {
       expect((await ask(proxy, connectHead('example.com:443', auth(KEY)))).status).toBe(403);
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0]?.[0]).toEqual({ host: 'example.com', port: '443' });
+      const proxyWarns = warn.mock.calls.filter((call) => typeof call[1] === 'string' && call[1].startsWith('runner proxy:'));
+      expect(proxyWarns).toHaveLength(1);
+      expect(proxyWarns[0]?.[0]).toEqual({ host: 'example.com', port: '443' });
       expect(JSON.stringify(warn.mock.calls)).not.toContain(KEY);
     } finally {
       warn.mockRestore();

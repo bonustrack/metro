@@ -21,6 +21,7 @@ import type { Section } from '../../packages/client/src/export/pack.ts';
 import * as transfer from '../../packages/client/src/export/transfer.ts';
 import * as schedules from '../../packages/client/src/api/schedules.ts';
 import * as voice from '../../packages/client/src/api/voice.ts';
+import * as runnerLogin from '../../packages/client/src/api/runner-login.ts';
 import { getRunEvents, RUN_EVENTS_SINCE } from '../../packages/client/src/api/run-events.js';
 import { CHAT_STREAM_SINCE, streamLive, streamTurn } from '../../packages/client/src/api/chat-turns.ts';
 
@@ -187,13 +188,10 @@ if (hasVoice) {
 
 const hasRunnerLogin = (await fetch(`http://${host}/api/runner/login`, { method: 'PUT' })).status === 405;
 if (hasRunnerLogin) {
-  const runnerLogin = `${baseFromSegment(host)}/api/runner/login`;
-  await refused('runner sign-in status with no runner', /no runner/, () => client.call({ method: 'GET', base: runnerLogin }));
-  await refused('runner sign-in start with no runner', /no runner/, () => client.call({ method: 'POST', base: runnerLogin }));
-  await refused('runner sign-in code with no runner', /no runner/, () => client.call({
-    method: 'POST', base: `${runnerLogin}/code`, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: 'compat' }),
-  }));
-  await refused('runner sign-out with no runner', /no runner/, () => client.call({ method: 'DELETE', base: runnerLogin }));
+  await refused('runner sign-in status with no runner', /no runner/, () => runnerLogin.fetchRunnerLogin());
+  await refused('runner sign-in start with no runner', /no runner/, () => runnerLogin.startRunnerLogin());
+  await refused('runner sign-in code with no runner', /no runner/, () => runnerLogin.finishRunnerLogin('compat'));
+  await refused('runner sign-out with no runner', /no runner/, () => runnerLogin.signOutRunner());
 }
 
 console.log(failed === 0 ? 'compat: every call passed' : `compat: ${String(failed)} call(s) failed`);

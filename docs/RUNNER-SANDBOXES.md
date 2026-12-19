@@ -697,6 +697,27 @@ Code chats, the main session and the memory routine stay on the box.
    `web_fetch`). Decision 8.
 2. **No background workers at first** in `agy` chats, on Emma first. Decision 9.
 
+## Step 3 as built, part A (2026-12-20): the login and the proxy
+
+No chat goes to `agy` yet; part B adds the chat process and the routing.
+
+- **The sign-in**: the runner service's `/login` routes run `agy login --no-browser`
+  (`packages/sdk-runner/src/agy-login.ts`, `login-routes.ts`), the daemon relays them at
+  `/api/runner/login` (`apps/daemon/src/chat/runner-login-api.ts`, admin), and the machine page's
+  Settings tab has an Antigravity group (`apps/app/src/components/machines/RunnerLogin.tsx`) for
+  daemons from 0.1.0-beta.403: Sign in with Google opens Google's address from a link button,
+  one field takes the code, Finish hands it on; Sign out asks first. The page trims the code and
+  accepts only an `https://accounts.google.com/` address.
+- **The proxy**: `apps/daemon/src/chat/runner-proxy.ts` (with `runner-proxy-head.ts` and
+  `runner-tunnel.ts`), as designed. The address check reuses `publicConnectorAddress`, stricter than
+  the design: every IPv6 address outside `2000::/3` and the documentation ranges are refused, and a
+  name is refused when any of its addresses is not public. A head that cannot be read is 400, a
+  failed lookup or connection 502, a setup over 10 s 504.
+- **`agy`'s environment** (`agy-env.ts`): `HTTPS_PROXY` with the runner key, `NO_PROXY` the
+  daemon's link address and loopback, every other proxy variable removed. Part B's chat process
+  uses the same function.
+- Rules: `docs/rules/SDK-RUNNER.md`, The runner service.
+
 ## Decisions
 
 1. **Gemini's login** (Less, 2026-12-19): "Allow the login on the box". With this plan, the box
