@@ -72,7 +72,7 @@ async function publicPage(deps: ChatsDeps, row: ChatRow): Promise<SharedPage> {
   const people = withoutEmails(await chatPeople(deps, row, [], messages));
   const activity = activityOf(lastOf(rows), ALL_SEEN, deps.now(), row);
   const chat = chatView(keys, row, PUBLIC_VIEWER, { seats: [], roles: [], emails: new Map(), pinned: false, activity, tags: NO_CHAT_TAGS });
-  return outside({ chat, messages, people, ticket: '', spend: null, models: [], place: null }, await facts(deps, row, 'public'));
+  return outside({ chat, messages, people, ticket: '', spend: null, models: [], replyModels: [], place: null }, await facts(deps, row, 'public'));
 }
 
 const kept = new Map<string, { at: number; page: SharedPage }>();

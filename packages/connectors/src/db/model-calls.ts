@@ -1,4 +1,4 @@
-import { and, desc, eq, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lte, notInArray, or, sql } from 'drizzle-orm';
 import type { Database } from './database.js';
 import { callerName } from './member-names.js';
 import { modelCalls, modelWindows } from './schema.js';
@@ -87,4 +87,43 @@ export async function chatSpend(db: Database, owner: string, agent: string, chat
     .orderBy(desc(micros))
     .limit(CHAT_SPEND_ROWS);
   return rows.filter((row) => row.micros > 0);
+}
+
+export interface ReplyWindow {
+  message: string;
+  after: number;
+  until: number;
+}
+
+export interface ReplyModelRow {
+  message: string;
+  model: string;
+  connection: string | null;
+  limited: boolean;
+}
+
+const REPLY_WINDOWS_MAX = 200;
+const REPLY_MODEL_ROWS = 2_000;
+const LIMITED_STATUS = 429;
+
+const windowAt = (windows: readonly ReplyWindow[], bucket: number): ReplyWindow | undefined => (bucket % 2 === 1 ? windows[(bucket - 1) / 2] : undefined);
+
+export async function replyModels(db: Database, owner: string, agent: string, chat: string, windows: readonly ReplyWindow[]): Promise<ReplyModelRow[]> {
+  const kept = windows.slice(-REPLY_WINDOWS_MAX);
+  const first = kept[0];
+  const last = kept.at(-1);
+  if (first === undefined || last === undefined) return [];
+  const edges = kept.flatMap((one) => [sql`${one.after + 1}::bigint`, sql`${one.until + 1}::bigint`]);
+  const bucket = sql<number>`width_bucket(${modelCalls.at}, array[${sql.join(edges, sql`, `)}])`.mapWith(Number);
+  const answered = or(eq(modelCalls.outcome, 'ok'), and(eq(modelCalls.outcome, 'rate_limited'), eq(modelCalls.status, LIMITED_STATUS)));
+  const mainThread = and(isNull(modelCalls.worker), eq(modelCalls.lane, 'main'), eq(modelCalls.kind, 'main'));
+  const rows = await db
+    .selectDistinct({ bucket, model: modelCalls.model, connection: modelCalls.connection, limited: sql<boolean>`${modelCalls.outcome} <> 'ok'` })
+    .from(modelCalls)
+    .where(and(eq(modelCalls.owner, owner), eq(modelCalls.chat, chat), eq(modelCalls.agent, agent), mainThread, answered, gt(modelCalls.at, first.after), lte(modelCalls.at, last.until)))
+    .limit(REPLY_MODEL_ROWS);
+  return rows.flatMap(({ bucket: at, ...row }) => {
+    const one = windowAt(kept, at);
+    return one === undefined ? [] : [{ message: one.message, ...row }];
+  });
 }

@@ -47,6 +47,7 @@ import {
 } from '../db/chats.js';
 import type { LiveNotices } from '../live/notices.js';
 import { mentionable } from './mentions.js';
+import { replyModelsOf, type ReplyModels } from './reply-models.js';
 import {
   chatKeysOf,
   chatView,
@@ -265,6 +266,7 @@ export interface ChatPage {
   ticket: string;
   spend: ChatSpend | null;
   models: ChatModelRow[];
+  replyModels: ReplyModels[];
   place: ChatPlace | null;
 }
 
@@ -327,7 +329,7 @@ export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, s
     guestEmails(deps, seats),
   ]);
   const { rows, messages } = chatMessages(keys, row, all, events);
-  const people = await chatPeople(deps, row, guest ? [] : seats, messages, [caller.session.userId]);
+  const [people, replyModels] = await Promise.all([chatPeople(deps, row, guest ? [] : seats, messages, [caller.session.userId]), guest ? [] : replyModelsOf(deps.db(), row, all, deps.now())]);
   const me = people.find((person) => person.id === caller.session.userId);
   const ctx = { chat: row, session: caller.session, ...senderOf(me), admin: isAdmin(caller), group: isGroup(row, seats.map((seat) => seat.user), roles), guest };
   const read = await readUpTo(deps, caller, row.id, seen ? rows.at(-1) : undefined);
@@ -338,6 +340,7 @@ export async function readChat(deps: ChatsDeps, caller: Caller, rawId: string, s
     ticket: access === 'write' ? viewTicket(keys, ctx, deps.now()) : '',
     spend,
     models,
+    replyModels,
     place,
   };
 }
@@ -355,7 +358,7 @@ const KNOWN = /[?&]known=([A-Za-z0-9_-]{43})(?:&|$)/;
 
 export const knownRev = (url: string): string | null => KNOWN.exec(url)?.[1] ?? null;
 
-const revOf = (page: ChatPage): string => createHash('sha256').update(JSON.stringify([page.chat, page.messages, page.people, page.spend, page.models])).digest('base64url');
+const revOf = (page: ChatPage): string => createHash('sha256').update(JSON.stringify([page.chat, page.messages, page.people, page.spend, page.models, page.replyModels])).digest('base64url');
 
 export function sinceKnown(page: ChatPage, known: string | null): ChatRead {
   const rev = revOf(page);
