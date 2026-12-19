@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { sessionIdOf, sessionPath } from '@metro-labs/core/session-paths';
@@ -14,9 +16,10 @@ export interface SessionsEndpointDeps {
   main: () => Promise<Staged>;
   session: (id: string) => Promise<Staged>;
   need: (id: string, need: Need) => Promise<boolean>;
+  file?: (path: string) => Promise<Readable | null>;
 }
 
-type Ask = { main: true } | { session: string } | { session: string; need: Need };
+type Ask = ({ main: true } | { session: string } | { session: string; need: Need }) & { file?: true };
 
 const WORKER_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -44,7 +47,25 @@ function asked(bytes: Buffer): Ask | null {
   if (session === null) return null;
   const need = needOf(body, session);
   if (need === null) return null;
-  return need === undefined ? { session } : { session, need };
+  const file = body.file === true ? { file: true as const } : {};
+  return need === undefined ? { session, ...file } : { session, need, ...file };
+}
+
+function filePathOf(want: { session: string; need?: Need }): string {
+  if (want.need === undefined) return `${want.session}.jsonl`;
+  return 'worker' in want.need ? `${want.session}/subagents/agent-${want.need.worker}.jsonl` : want.need.path;
+}
+
+async function serveFile(res: ServerResponse, deps: SessionsEndpointDeps, want: { session: string; need?: Need }): Promise<void> {
+  if (want.need === undefined) await deps.session(want.session);
+  else await deps.need(want.session, want.need);
+  const source = deps.file === undefined ? null : await deps.file(filePathOf(want));
+  if (source === null) {
+    json(res, 404, { error: 'Metro has no such file of this session.' });
+    return;
+  }
+  res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' });
+  await pipeline(source, res);
 }
 
 async function answerOf(deps: SessionsEndpointDeps, want: Ask): Promise<unknown> {
@@ -67,7 +88,8 @@ async function serve(req: IncomingMessage, res: ServerResponse, deps: SessionsEn
     json(res, 400, { error: 'send {"main": true}, {"session": "<session id>"}, or that with "worker": "<agent id>" or "path": "<a file of that session>"' });
     return;
   }
-  json(res, 200, await answerOf(deps, want));
+  if (want.file === true && 'session' in want) await serveFile(res, deps, want);
+  else json(res, 200, await answerOf(deps, want));
 }
 
 export function handleSessionsEndpoint(req: IncomingMessage, res: ServerResponse, deps: SessionsEndpointDeps): boolean {

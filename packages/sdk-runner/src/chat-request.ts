@@ -3,7 +3,7 @@ import { chatAsidesOf, type ChatAside } from '@metro-labs/core/chat-mentions';
 import { parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { asideText, chatMessageText, skillLoadText } from './channel-text.js';
-import { missingFilesOf, turnFilesOf, userContent, type MissingFile, type TurnFile, type UserContent } from './chat-files.js';
+import { missingFilesOf, turnFilesOf, userContent, userContentWith, type ImageReader, type MissingFile, type TurnFile, type UserContent } from './chat-files.js';
 import type { SkillLoader } from './chat-skill-load.js';
 import { skillCallOf } from './chat-skills.js';
 
@@ -65,10 +65,12 @@ const withCommand = (content: UserContent, command: string): UserContent => [...
 
 const messageText = (m: ChatInput): string[] => [...m.asides.map(asideText), chatMessageText(m.from, m.prompt, m.files, m.missing)];
 
-export const requestContent = (request: ChatRequest): UserContent => userContent(request.messages.flatMap(messageText).join('\n\n'), request.messages.flatMap((m) => m.files));
+const requestText = (request: ChatRequest): string => request.messages.flatMap(messageText).join('\n\n');
 
-export async function turnContent(request: ChatRequest, load: SkillLoader): Promise<UserContent> {
-  const content = requestContent(request);
+export const requestContent = (request: ChatRequest): UserContent => userContent(requestText(request), request.messages.flatMap((m) => m.files));
+
+export async function turnContent(request: ChatRequest, load: SkillLoader, images: ImageReader | null = null): Promise<UserContent> {
+  const content = images === null ? requestContent(request) : await userContentWith(requestText(request), request.messages.flatMap((m) => m.files), images);
   const last = request.messages.at(-1);
   const call = last === undefined ? null : skillCallOf(last.prompt);
   const loaded = call === null ? null : await load(call.name, call.args);

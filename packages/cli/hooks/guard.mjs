@@ -5,7 +5,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 
 const SESSION = process.env.METRO_SESSION;
 if (SESSION === 'memory') process.exit(0);
-const HOME = process.env.HOME || homedir();
+const HOME = process.env.METRO_AGENT_HOME || process.env.HOME || homedir();
 
 const BLOCKING = new Set(['AskUserQuestion', 'ExitPlanMode', 'EnterPlanMode']);
 const ORCHESTRATION = new Set([

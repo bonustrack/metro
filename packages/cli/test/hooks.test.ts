@@ -187,6 +187,17 @@ describe('skills and memory never stay on the server', () => {
     expect(at(patch(['*** Add File: work/repo/CLAUDE.md', '+x']))).toBe('allow');
   });
 
+  test("in the runner sandbox the agent's home, not the runner's, is the one checked", () => {
+    const runnerHome = realpathSync(mkdtempSync(join(tmpdir(), 'metro-guard-runner-')));
+    const inRunner = (payload: Record<string, unknown>): string => {
+      const run = spawnSync('node', [GUARD], { input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, HOME: runnerHome, METRO_AGENT_HOME: home, METRO_AGENTS_DIR: EMPTY, METRO_SESSION: 'chat' } });
+      return run.stdout.trim() === '' ? 'allow' : 'refused';
+    };
+    expect(inRunner({ tool_name: 'mcp__metro__write_file', tool_input: { path: '.claude/skills/x/SKILL.md', content: 'x' } })).toBe('refused');
+    expect(inRunner({ tool_name: 'mcp__metro__edit_file', tool_input: { path: `${home}/CLAUDE.md`, old_string: 'a', new_string: 'b' } })).toBe('refused');
+    expect(inRunner({ tool_name: 'mcp__metro__write_file', tool_input: { path: `${runnerHome}/.claude/skills/x/SKILL.md`, content: 'x' } })).toBe('allow');
+  });
+
   test("work elsewhere is untouched: a repo's own CLAUDE.md and .claude folder, reads, and ordinary commands", () => {
     expect(at(write(join(home, 'work', 'repo', 'CLAUDE.md')))).toBe('allow');
     expect(at(write(join(home, 'work', 'repo', '.claude', 'skills', 'x', 'SKILL.md')))).toBe('allow');

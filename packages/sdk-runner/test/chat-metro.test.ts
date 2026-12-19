@@ -22,7 +22,7 @@ const tools: Tool[] = [
 
 let http: HttpServer;
 let metro: ChatMetro;
-const requests: { chat: string | undefined; stream: string | undefined; bearer: boolean; method: string }[] = [];
+const requests: { chat: string | undefined; stream: string | undefined; computer: string | undefined; bearer: boolean; method: string }[] = [];
 const clients: string[] = [];
 const calls: unknown[] = [];
 
@@ -47,19 +47,23 @@ const body = async (req: IncomingMessage): Promise<unknown> => {
 };
 
 beforeAll(async () => {
-  let transport: StreamableHTTPServerTransport | null = null;
+  const transports = new Map<string, StreamableHTTPServerTransport>();
   http = createServer((req, res) => {
     const chat = req.headers['x-metro-chat'];
     const stream = req.headers['x-metro-turn-stream'];
-    requests.push({ chat: typeof chat === 'string' ? chat : undefined, stream: typeof stream === 'string' ? stream : undefined, bearer: req.headers.authorization === `Bearer ${KEY}`, method: req.method ?? '' });
+    const computer = req.headers['x-metro-computer'];
+    requests.push({ chat: typeof chat === 'string' ? chat : undefined, stream: typeof stream === 'string' ? stream : undefined, computer: typeof computer === 'string' ? computer : undefined, bearer: req.headers.authorization === `Bearer ${KEY}`, method: req.method ?? '' });
     if (req.method === 'GET') {
       res.writeHead(405).end();
       return;
     }
     (async () => {
-      if (transport === null) {
-        transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomUUID() });
-        await sideSession().connect(transport);
+      const id = req.headers['mcp-session-id'];
+      let transport = typeof id === 'string' ? transports.get(id) : undefined;
+      if (transport === undefined) {
+        const made = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomUUID(), onsessioninitialized: (sid) => { transports.set(sid, made); } });
+        await sideSession().connect(made);
+        transport = made;
       }
       await transport.handleRequest(req, res, req.method === 'POST' ? await body(req) : undefined);
     })().catch(() => res.writeHead(500).end());
@@ -89,6 +93,17 @@ test("a chat reaches Metro as a chat client, and its session sees exactly the si
   expect(requests.length).toBeGreaterThan(0);
   expect(requests.every((request) => request.chat === '1' && request.stream === 'strm0000001' && request.bearer)).toBe(true);
   await client.close();
+});
+
+test('a chat in the runner asks for the computer on every request, and calls a tool straight through the link', async () => {
+  const before = requests.length;
+  const runner = await chatMetro(runnerConfig({ METRO_RUNNER_MCP_URL: `http://127.0.0.1:${String(PORT)}/mcp`, METRO_AGENT_KEY: KEY, HOME: '/home/runner', METRO_RUNNER_COMPUTER: 'base' }, '/'), 'strm0000002');
+  expect(await runner.call('send', { line: 'metro://xmtp/a/b' })).toEqual(NEEDS_APPROVAL);
+  runner.close();
+  const mine = requests.slice(before);
+  expect(mine.length).toBeGreaterThan(0);
+  expect(mine.every((request) => request.computer === 'base' && request.stream === 'strm0000002')).toBe(true);
+  expect(requests.slice(0, before).every((request) => request.computer === undefined)).toBe(true);
 });
 
 test("a call carries Claude Code's tool use id and the approval to Metro, and Metro's answer comes back as it is", async () => {

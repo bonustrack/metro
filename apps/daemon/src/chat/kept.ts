@@ -1,16 +1,20 @@
 import { log } from '@metro-labs/core/log';
-import type { ChatProcess } from './process.js';
+import type { ChatProcess, ChatSide } from './process.js';
 import type { TurnInput } from './queue.js';
 import type { Turn } from './turn.js';
 
 export const KEPT_MAX = 2;
+export const RUNNER_KEPT_MAX = 6;
+export const RUNNER_LIVE_MAX = 9;
 const KEEP_MS = 10 * 60_000;
+const RUNNER_KEEP_MS = 60 * 60_000;
 const TAKE_MS = 15_000;
 
 export interface KeptDeps {
   now: () => number;
   setup?: () => string;
   keepMs?: number;
+  runnerKeepMs?: number;
   takeMs?: number;
 }
 
@@ -39,16 +43,17 @@ export class KeptChats {
 
   constructor(private readonly deps: KeptDeps, private readonly hooks: KeptHooks) {}
 
-  private get keepMs(): number {
-    return this.deps.keepMs ?? KEEP_MS;
+  private keepMsOf(side: ChatSide): number {
+    return side === 'runner' ? (this.deps.runnerKeepMs ?? RUNNER_KEEP_MS) : (this.deps.keepMs ?? KEEP_MS);
   }
 
   private setup(): string {
     return this.deps.setup?.() ?? '';
   }
 
-  room(procs: Iterable<ChatProcess>, max: number): boolean {
-    return [...procs].filter((proc) => this.held.get(proc)?.retired !== true).length < max || this.evict();
+  room(procs: Iterable<ChatProcess>, max: number, side: ChatSide = 'box'): boolean {
+    const live = side === 'runner' ? RUNNER_LIVE_MAX : max;
+    return [...procs].filter((proc) => proc.side === side && this.held.get(proc)?.retired !== true).length < live || this.evict(side);
   }
 
   handed(proc: ChatProcess, input: TurnInput): void {
@@ -72,12 +77,13 @@ export class KeptChats {
 
   keep(proc: ChatProcess): boolean {
     const held = this.held.get(proc);
-    if (held === undefined || !held.acks || held.retired || this.keepMs <= 0 || this.deps.now() - held.since + this.keepMs > this.hooks.ageMax) return false;
+    const keepMs = this.keepMsOf(proc.side);
+    if (held === undefined || !held.acks || held.retired || keepMs <= 0 || this.deps.now() - held.since + keepMs > this.hooks.ageMax) return false;
     this.release(held);
     held.keptAt = this.deps.now();
-    held.timer = setTimeout(() => { this.expire(proc); }, this.keepMs);
-    log.info({ chat: proc.chat }, "chat: nothing runs in this chat any more, so its agent session is kept for the chat's next message");
-    while (this.kept().length > KEPT_MAX) this.evict();
+    held.timer = setTimeout(() => { this.expire(proc); }, keepMs);
+    log.info({ chat: proc.chat, side: proc.side }, "chat: nothing runs in this chat any more, so its agent session is kept for the chat's next message");
+    while (this.kept(proc.side).length > (proc.side === 'runner' ? RUNNER_KEPT_MAX : KEPT_MAX)) this.evict(proc.side);
     return true;
   }
 
@@ -114,12 +120,12 @@ export class KeptChats {
     proc.terminate();
   }
 
-  private kept(): [ChatProcess, Held][] {
-    return [...this.held].filter(([proc, held]) => held.keptAt !== null && !held.retired && proc.open && this.hooks.quiet(proc)).sort(([, a], [, b]) => (a.keptAt ?? 0) - (b.keptAt ?? 0));
+  private kept(side: ChatSide): [ChatProcess, Held][] {
+    return [...this.held].filter(([proc, held]) => proc.side === side && held.keptAt !== null && !held.retired && proc.open && this.hooks.quiet(proc)).sort(([, a], [, b]) => (a.keptAt ?? 0) - (b.keptAt ?? 0));
   }
 
-  private evict(): boolean {
-    const oldest = this.kept()[0];
+  private evict(side: ChatSide): boolean {
+    const oldest = this.kept(side)[0];
     if (oldest === undefined) return false;
     this.retire(oldest[0], oldest[1], 'chat: the kept session of the chat answered longest ago ends to make room');
     return true;

@@ -144,7 +144,7 @@ describe('share_file', () => {
     const out: SessionLine[] = [];
     let wake = (): void => undefined;
     const quiet = { [Symbol.asyncIterator]: async function* () { await new Promise<void>((resolve) => { wake = resolve; }); yield* []; }, applyFlagSettings: () => Promise.resolve(), close: () => { wake(); } };
-    const link: ChatMetro = { tools: { config: METRO_CONFIG, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined }, close: () => undefined };
+    const link: ChatMetro = { tools: { config: METRO_CONFIG, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined }, call: () => Promise.reject(new Error('no computer')), close: () => undefined };
     const session = new ChatSession((o) => out.push(o), () => quiet as never, undefined, undefined, () => Promise.resolve(''), undefined, () => Promise.resolve(link));
     expect(session.share({ path: '/home/agent/a.png', name: 'a.png', type: 'image/png' })).toBe(false);
     const running = session.run(runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: '/home/agent' }, '/'), { id: 'msg00000001', chat: null, messages: [{ prompt: 'hi', from: null, files: [], missing: [], asides: [] }], resume: null, effort: null, model: null });

@@ -1,18 +1,22 @@
-import { CHAT_MCP_HEADER, TURN_STREAM_HEADER } from '@metro-labs/core/chat';
+import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER, TURN_STREAM_HEADER } from '@metro-labs/core/chat';
 import { errMsg, log } from '@metro-labs/core/log';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { RunnerConfig } from './config.js';
 import { MetroLink } from './link.js';
 import { metroTools, type MetroTools } from './tool-proxy.js';
 
-const chatClient = (stream: string | undefined): { name: string; headers: Record<string, string> } => ({
+const chatClient = (stream: string | undefined, computer: string | null): { name: string; headers: Record<string, string> } => ({
   name: 'metro-chat',
-  headers: { [CHAT_MCP_HEADER]: '1', ...(stream === undefined ? {} : { [TURN_STREAM_HEADER]: stream }) },
+  headers: { [CHAT_MCP_HEADER]: '1', ...(stream === undefined ? {} : { [TURN_STREAM_HEADER]: stream }), ...(computer === null ? {} : { [COMPUTER_MCP_HEADER]: computer }) },
 });
 
 export interface ChatMetro {
   tools: MetroTools;
+  call(name: string, args: Record<string, unknown>): Promise<CallToolResult>;
   close(): void;
 }
+
+const CALL_MS = 60_000;
 
 export type OpenMetro = (cfg: RunnerConfig, stream?: string) => Promise<ChatMetro>;
 
@@ -23,11 +27,12 @@ export const chatMetro: OpenMetro = async (cfg, stream) => {
     model: () => undefined,
     toolsChanged: () => { tools?.changed(); },
     lost: (reason) => { log.warn({ reason }, 'chat: the metro link stopped trying to reconnect'); },
-  }, chatClient(stream));
+  }, chatClient(stream, cfg.computer));
   tools = metroTools(link);
   let closed = false;
   return {
     tools,
+    call: (name, args) => link.callTool({ name, arguments: args }, AbortSignal.timeout(CALL_MS)),
     close: () => {
       if (closed) return;
       closed = true;

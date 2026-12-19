@@ -8,7 +8,7 @@ import { headlessEnv, NO_UPDATES } from './claude-env.js';
 import { localAgent } from './local.js';
 import { withLock } from './lock.js';
 import { currentModel, permissionMode, routeModels, systemPrompt, type PermissionMode } from './route.js';
-import { installDependencies, ranges, readOrNull } from './runtime-install.js';
+import { installDependencies, installedAlready, ranges, readOrNull } from './runtime-install.js';
 import { findBun, localPort, runtimeDir } from './runtime.js';
 
 const RUNNER_SOURCES = 'sdk-runner';
@@ -109,6 +109,23 @@ function prepareIn(store: string, opts: RunnerPrepare, log: (line: string) => vo
     rmSync(marker, { force: true });
     throw new Error(`The Claude Code binary bundled with the Agent SDK is missing at ${claude}. Try preparing the runner again.`);
   }
+  return { entry: join(store, ENTRY), claude };
+}
+
+export interface RunnerLoad {
+  sources?: string;
+  store?: string;
+  claude?: ClaudePackage;
+}
+
+export function loadRunner(opts: RunnerLoad = {}): PreparedRunner {
+  const store = opts.store ?? runnerStore();
+  const stamp = readFileSync(join(opts.sources ?? join(runtimeDir(), RUNNER_SOURCES), STAMP), 'utf8');
+  const pkg = opts.claude ?? claudePackage();
+  const claude = join(store, 'node_modules', ...pkg.name.split('/'), pkg.binary);
+  const ready = readOrNull(join(store, STAMP)) === stamp && existsSync(join(store, ENTRY)) && existsSync(claude) && installedAlready(store, runnerDependencies(readRunnerManifest(stamp), pkg));
+  if (!ready)
+    throw new Error(`the runner store at ${store} is not prepared for this version of Metro, and metro runner never installs anything: prepare it first with metro agent --prepare and METRO_RUNNER_STORE=${store}, as the runner image does when it is built`);
   return { entry: join(store, ENTRY), claude };
 }
 
