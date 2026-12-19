@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { NO_CHAT_LIST_VIEW } from '@metro-labs/core/chat-tags';
 import { Column } from '@stage-labs/kit/react-native/column';
@@ -11,7 +12,7 @@ import { activeAccount } from '@metro-labs/client/auth/account';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { useHover } from '../ui/hover.js';
 import { ErrorState } from '../ui/ErrorState.js';
-import { AVATAR_SIZE, CHAT_WIDTH, PAGE_PAD, PHONE_PAD } from '../ui/sizes.js';
+import { AVATAR_SIZE, CHAT_WIDTH, PAGE_PAD, PANE_GUTTER } from '../ui/sizes.js';
 import { StateBlock } from '../ui/StateBlock.js';
 import { CenteredSpinner } from './ChatTop.js';
 import { Composer } from './Composer.js';
@@ -25,6 +26,7 @@ import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.
 import { fileInputOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { changeChatTags, changeChatView, chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus, useChatsQuery, useChatViewQuery } from '../../lib/chat-queries.js';
 import { logError } from '../../lib/log.js';
+import { useKeyboardShown } from '../../lib/keyboard-shown.js';
 import { useIsNarrow, useIsTouch } from '../../lib/media.js';
 import { go, goInstead } from '../../lib/nav.js';
 import { agentUsage, arrangeAgents, inOrder, keepAgent, lastAgent } from '../../lib/new-chat-agents.js';
@@ -142,10 +144,13 @@ function Start({ boxes, initial }: { boxes: BoxServer[]; initial: string | undef
   );
 }
 
-function Centered({ children }: { children: ReactNode }): ReactNode {
-  const pad = useIsNarrow() ? PHONE_PAD : PAGE_PAD;
+function Placed({ children }: { children: ReactNode }): ReactNode {
+  const narrow = useIsNarrow();
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardShown();
+  const padding = narrow ? { x: PANE_GUTTER, top: EDGE, bottom: PANE_GUTTER + (keyboard ? 0 : insets.bottom) } : { x: PAGE_PAD, y: EDGE };
   return (
-    <Column weight={1} align="center" justify="center" padding={{ x: pad, y: EDGE }}>
+    <Column weight={1} align="center" justify={narrow ? 'end' : 'center'} padding={padding}>
       <Column width="100%" maxWidth={CHAT_WIDTH}>
         {children}
       </Column>
@@ -167,9 +172,9 @@ function Arranged({ boxes, initial }: { boxes: BoxServer[]; initial: string | un
   if (view.isPending || chats.isPending) return <CenteredSpinner />;
   const me = activeAccount()?.user.id ?? null;
   return (
-    <Centered>
+    <Placed>
       <Start boxes={arrangeAgents(boxes, view.data?.agents ?? [], agentUsage(chats.data ?? [], me))} initial={initial} />
-    </Centered>
+    </Placed>
   );
 }
 
