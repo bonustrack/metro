@@ -86,6 +86,7 @@ describe('key map', () => {
       'hasAnyKey',
       'registerKey',
       'setKeyMap',
+      'setRunnerKey',
     ]);
   });
 });
