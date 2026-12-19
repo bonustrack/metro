@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { prepareRunner, runnerEnv } from './agent.js';
 import { headlessEnv } from './claude-env.js';
 import { localAgent } from './local.js';
-import { currentModel, permissionMode, systemPrompt } from './route.js';
+import { currentModel, permissionMode, routeModels, systemPrompt } from './route.js';
 import { findBun, localPort } from './runtime.js';
 
 const CHAT_ENTRY = 'chat-main.ts';
@@ -65,6 +65,6 @@ export async function chatTurn(args: string[] = []): Promise<number> {
     process.stderr.write(`metro chat: ${line}\n`);
   };
   const runner = prepareRunner({ bun, log: say });
-  const env = { ...(await headlessEnv(runner.claude, 'metro chat')), ...runnerEnv(agent.key, localPort(), currentModel(), permissionMode(), systemPrompt(), runner.claude) };
+  const env = { ...(await headlessEnv(runner.claude, 'metro chat')), ...runnerEnv(agent.key, localPort(), currentModel(), permissionMode(), systemPrompt(), runner.claude, routeModels()) };
   return runChatChild(bun, [join(dirname(runner.entry), CHAT_ENTRY)], env);
 }

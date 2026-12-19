@@ -40,8 +40,10 @@ export function runnerEnv(env: NodeJS.ProcessEnv): Record<string, string | undef
 
 export type ModelSettings = Parameters<Query['applyFlagSettings']>[0];
 
-export const allowedOnly = (model: string | null): ModelSettings =>
-  model === null ? { availableModels: null, enforceAvailableModels: null } : { availableModels: [model], enforceAvailableModels: true };
+export const WORKER_CLAUDE_MODELS: readonly string[] = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-4-5-20251001', 'claude-fable-5-1'];
+
+export const allowedOnly = (model: string | null, routeModels: readonly string[] = []): ModelSettings =>
+  model === null ? { availableModels: null, enforceAvailableModels: null } : { availableModels: [...new Set([model, ...routeModels, ...WORKER_CLAUDE_MODELS])], enforceAvailableModels: true };
 
 export function runnerOptions(cfg: RunnerConfig, tools: MetroTools, canUseTool: CanUseTool, resume: string | null, env = process.env, rules: string | null = null, memory: string | null = null): Options {
   return {
@@ -81,6 +83,7 @@ interface RunnerParts {
   compactAt?: number;
   open?: OpenSession;
   activity?: Activity;
+  routeModels?: readonly string[];
   automationStore?: AutomationStore;
 }
 
@@ -110,6 +113,7 @@ export class Runner {
   private compactFloor: number | null = null;
   private compacted = false;
   private model: string | null = null;
+  private routeModels: readonly string[];
   private switching: Promise<void> = Promise.resolve();
   private ended = false;
   private readonly mainAsks = new Set<string>();
@@ -117,6 +121,7 @@ export class Runner {
   private interruptionReported = false;
 
   constructor(private readonly parts: RunnerParts) {
+    this.routeModels = parts.routeModels ?? [];
     this.watch = new SessionWatch(parts.readOnly, () => this.mainAsks.size > 0);
     this.inbox = new Inbox((unanswered) => { this.keep(unanswered); }, {
       ready: () => this.watch.admitting,
@@ -173,7 +178,8 @@ export class Runner {
     this.inbox.notify();
   }
 
-  switchModel(model: string | null): Promise<void> {
+  switchModel(model: string | null, routeModels: readonly string[] | null = null): Promise<void> {
+    if (routeModels !== null) this.routeModels = routeModels;
     this.queueModel(model);
     return this.switching;
   }
@@ -253,7 +259,7 @@ export class Runner {
   private async applyModel(model: string | null): Promise<void> {
     const session = this.session;
     if (session === null) return;
-    await session.applyFlagSettings(allowedOnly(model));
+    await session.applyFlagSettings(allowedOnly(model, this.routeModels));
     this.parts.activity?.connected();
     if (this.interrupted > 0 && !this.interruptionReported) {
       this.interruptionReported = true;

@@ -123,7 +123,7 @@ export function noteRefused(route: Route, status: number, headers: Headers, next
 
 export function notePickRefused(route: Route, status: number, headers: Headers, now = Date.now()): void {
   const held = rest(route, coolUntil(headers, now), `answered ${String(status)}`);
-  log.warn({ model: routeLabel(route), connection: route.connection.label, status, until: iso(held.until) }, 'gateway: the model picked for a chat could not answer, so the chat gets an error and no other model answers');
+  log.warn({ model: routeLabel(route), connection: route.connection.label, status, until: iso(held.until) }, 'gateway: the model picked for a chat or asked by a worker could not answer, so it gets an error and no other model answers');
 }
 
 export function noteOverLimit(route: Route, resetAt: number | null, now = Date.now()): void {

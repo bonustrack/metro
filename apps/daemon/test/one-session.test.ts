@@ -201,15 +201,15 @@ describe('one session per box', () => {
 
   test('a new model from the Gateway page reaches the session holding the slot, only while its stream is open', async () => {
     const sessionId = await initSession(url(), RUNNER);
-    expect(switchModel('openrouter:anthropic/claude-sonnet-5.5')).toBe(false);
+    expect(switchModel('openrouter:anthropic/claude-sonnet-5.5', [])).toBe(false);
     const stream = await openGet(url(), sessionId);
     await settle(150);
-    expect(switchModel('openrouter:anthropic/claude-sonnet-5.5')).toBe(true);
-    expect(switchModel(null)).toBe(true);
+    expect(switchModel('openrouter:anthropic/claude-sonnet-5.5', ['openrouter:anthropic/claude-sonnet-5.5', 'claude-opus-5-5'])).toBe(true);
+    expect(switchModel(null, [])).toBe(true);
     await waitFor(() => stream.raw().includes('"model":null'));
     const body = stream.raw();
     await stream.stop();
-    expect(body).toContain('"method":"notifications/metro/model","params":{"model":"openrouter:anthropic/claude-sonnet-5.5"}');
-    expect(body).toContain('"method":"notifications/metro/model","params":{"model":null}');
+    expect(body).toContain('"method":"notifications/metro/model","params":{"model":"openrouter:anthropic/claude-sonnet-5.5","models":["openrouter:anthropic/claude-sonnet-5.5","claude-opus-5-5"]}');
+    expect(body).toContain('"method":"notifications/metro/model","params":{"model":null,"models":[]}');
   }, 30000);
 });

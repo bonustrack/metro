@@ -221,8 +221,8 @@ describe('a compaction', () => {
     for (const [provider, model] of lanes) {
       const main = provider === 'openrouter' ? step('codex', 'gpt-5.2') : step('openrouter', 'openai/gpt-5.2');
       cfg = setup(main, { primary: step(provider, model), fallbacks: [] }, { main: 'low', helpers: 'max' });
-      await served(helperCompaction(), HELPER_HEADERS);
-      await served(helperTurn(), HELPER_HEADERS);
+      await served(helperCompaction(runnerModel(cfg) ?? ''), HELPER_HEADERS);
+      await served(helperTurn(runnerModel(cfg) ?? ''), HELPER_HEADERS);
       const [compaction, ordinary] = seenBy(provider);
       expect(compaction?.model).toBe(model);
       expect(provider === 'codex' ? compaction?.reasoning : compaction?.effort).toBe('low');

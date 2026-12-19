@@ -56,6 +56,8 @@ export function chosenEffort(req: IncomingMessage, setting: RouteEffort = {}): R
 
 export const helperRequest = (req: IncomingMessage, body: Body): boolean => agentIdOf(req) !== '' || systemMarksSubagent(body);
 
+export const workerTurn = (body: Body): boolean => Array.isArray(body.tools) && body.tools.length > 0 && !chore(body);
+
 export const compactionRequest = (req: IncomingMessage, body: Body): boolean => headerText(req, REQUEST_CLASS_HEADER) === COMPACTION_CLASS || asksForSummary(body);
 
 export function requestKind(req: IncomingMessage, body: Body): RequestKind {

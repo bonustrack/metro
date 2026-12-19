@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { currentModel, currentRoute, permissionMode, routeModelEnv, systemPrompt } from '../src/route.ts';
+import { currentModel, currentRoute, permissionMode, routeModelEnv, routeModels, systemPrompt } from '../src/route.ts';
 
 let dir = '';
 
@@ -51,6 +51,18 @@ describe('the model route metro tells Claude Code about', () => {
     expect(currentModel(dir)).toBeNull();
     write('c1', [{ id: 'c1', provider: 'mars', model: 'x' }]);
     expect(currentModel(dir)).toBeNull();
+  });
+
+  test('the runner gets every model of the route the daemon listed, and nothing from an older or broken file', () => {
+    expect(routeModels(dir)).toEqual([]);
+    writeFileSync(join(dir, 'model.json'), JSON.stringify({ version: 2, route: 'c1', connections: [], models: ['codex:gpt-6.3-astra', '', 7, 'claude-opus-5-5'] }));
+    expect(routeModels(dir)).toEqual(['codex:gpt-6.3-astra', 'claude-opus-5-5']);
+    writeFileSync(join(dir, 'model.json'), JSON.stringify({ version: 2, route: 'c1', connections: [] }));
+    expect(routeModels(dir)).toEqual([]);
+    writeFileSync(join(dir, 'model.json'), JSON.stringify({ models: Array.from({ length: 40 }, (_, at) => `m${String(at)}`) }));
+    expect(routeModels(dir)).toHaveLength(32);
+    writeFileSync(join(dir, 'model.json'), '{broken');
+    expect(routeModels(dir)).toEqual([]);
   });
 
   test('sets ANTHROPIC_MODEL unless the user set one', () => {

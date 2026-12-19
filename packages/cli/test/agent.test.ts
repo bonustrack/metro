@@ -133,6 +133,8 @@ test('the runner is told where metro is, its key, the permission mode, the packa
   const told = runnerEnv('mk_x', 9000, 'openrouter:anthropic/claude-sonnet-5.5', 'auto', 'You are Emma.', '/s/claude');
   expect(told).toEqual(expect.objectContaining({ METRO_RUNNER_MODEL: 'openrouter:anthropic/claude-sonnet-5.5', METRO_RUNNER_PROMPT: 'You are Emma.' }));
   expect(Object.keys(told).filter((name) => /FRONT|WORKER/.test(name))).toEqual([]);
+  expect(told.METRO_RUNNER_ROUTE_MODELS).toBeUndefined();
+  expect(runnerEnv('mk_x', 9000, 'codex:gpt-6.3-astra', 'auto', null, '/s/claude', ['codex:gpt-6.3-astra', 'claude-opus-5-5']).METRO_RUNNER_ROUTE_MODELS).toBe('["codex:gpt-6.3-astra","claude-opus-5-5"]');
   expect(runnerStore({ METRO_RUNNER_STORE: '/x' })).toBe('/x');
   expect(readRunnerManifest('{"version":"1","dependencies":{"a":"1","b":2}}')).toEqual({ version: '1', dependencies: { a: '1' } });
 });

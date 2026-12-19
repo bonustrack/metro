@@ -11,7 +11,7 @@ import type { PermissionAsk } from '../src/link.ts';
 import { SessionStore, projectFolder } from '../src/session-store.ts';
 import { SessionWatch } from '../src/session-watch.ts';
 import { runnerConfig } from '../src/config.ts';
-import { allowedOnly, compactDue, Runner, runnerEnv, runnerOptions, type OpenSession } from '../src/runner.ts';
+import { allowedOnly, compactDue, Runner, runnerEnv, runnerOptions, WORKER_CLAUDE_MODELS, type OpenSession } from '../src/runner.ts';
 import type { MetroTools } from '../src/tool-proxy.ts';
 
 const APPROVAL_ID_RE = /^[a-km-z]{5}$/;
@@ -297,9 +297,23 @@ describe('the session thinks with the one model the Gateway page picked', () => 
     expect('model' in runnerOptions(unpicked, tools, allow, null, {})).toBe(false);
   });
 
-  test('only that model is allowed, and no model means Claude Code default with no list', () => {
-    expect(allowedOnly('claude-opus-5-5')).toEqual({ availableModels: ['claude-opus-5-5'], enforceAvailableModels: true });
-    expect(allowedOnly(null)).toEqual({ availableModels: null, enforceAvailableModels: null });
+  test('the main model, the route models and the Claude ids a worker may ask for are allowed, and no model means Claude Code default with no list', () => {
+    const claudeIds = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-4-5-20251001', 'claude-fable-5-1'];
+    expect(allowedOnly('claude-opus-5-5')).toEqual({ availableModels: claudeIds, enforceAvailableModels: true });
+    expect(allowedOnly('codex:gpt-6.3-astra', ['codex:gpt-6.3-astra', 'openrouter:qwen/qwen3', 'claude-sonnet-5-5'])).toEqual({
+      availableModels: ['codex:gpt-6.3-astra', 'openrouter:qwen/qwen3', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-4-5-20251001', 'claude-fable-5-1'],
+      enforceAvailableModels: true,
+    });
+    expect(allowedOnly(null, ['codex:gpt-6.3-astra'])).toEqual({ availableModels: null, enforceAvailableModels: null });
+    expect(runnerConfig({ ...base, METRO_RUNNER_ROUTE_MODELS: '["codex:gpt-6.3-astra","",3]' }, '/tmp').routeModels).toEqual(['codex:gpt-6.3-astra']);
+    expect(runnerConfig({ ...base, METRO_RUNNER_ROUTE_MODELS: '{broken' }, '/tmp').routeModels).toEqual([]);
+    expect(runnerConfig(base, '/tmp').routeModels).toEqual([]);
+  });
+
+  test('the Claude ids were measured on the pinned Agent SDK: measure what opus, sonnet, haiku and fable resolve to again when the pin moves', () => {
+    const pkg = JSON.parse(readFileSync(join(import.meta.dir, '..', 'package.json'), 'utf8')) as { dependencies: Record<string, string> };
+    expect(pkg.dependencies['@anthropic-ai/claude-agent-sdk']).toBe('0.3.290');
+    expect(WORKER_CLAUDE_MODELS).toHaveLength(4);
   });
 
   test('a new model goes into the running session: the allowlist moves first, then the model, in order, with no restart', async () => {
@@ -322,20 +336,23 @@ describe('the session thinks with the one model the Gateway page picked', () => 
       return fake as never;
     };
     const dir = mkdtempSync(join(tmpdir(), 'sdk-runner-model-'));
-    const runner = new Runner({ store: new SessionStore(join(dir, 's.json'), join(dir, 'claude'), dir), readOnly: () => false, open });
+    const runner = new Runner({ store: new SessionStore(join(dir, 's.json'), join(dir, 'claude'), dir), readOnly: () => false, open, routeModels: ['claude-sonnet-5-5'] });
     const cfg = runnerConfig({ ...base, METRO_RUNNER_MODEL: 'claude-sonnet-5-5' }, dir);
+    const allowed = (model: string, routes: string[]): string => `allow ${JSON.stringify(allowedOnly(model, routes).availableModels)}`;
     runner.start(runnerOptions(cfg, tools, allow, null, {}));
     await runner.switchModel('claude-sonnet-5-5');
-    expect(steps).toEqual(['allow ["claude-sonnet-5-5"]', 'allow ["claude-sonnet-5-5"]']);
+    expect(steps).toEqual([allowed('claude-sonnet-5-5', []), allowed('claude-sonnet-5-5', [])]);
     steps.length = 0;
-    const first = runner.switchModel('openrouter:a/b');
+    const routes = ['openrouter:a/b', 'codex:gpt-6.3-astra'];
+    const first = runner.switchModel('openrouter:a/b', routes);
     const second = runner.switchModel('claude-opus-5-5');
     await Promise.all([first, second]);
-    expect(steps).toEqual(['allow ["openrouter:a/b"]', 'model openrouter:a/b', 'allow ["claude-opus-5-5"]', 'model claude-opus-5-5']);
+    expect(steps).toEqual([allowed('openrouter:a/b', routes), 'model openrouter:a/b', allowed('claude-opus-5-5', routes), 'model claude-opus-5-5']);
+    expect(steps[0]).toContain('codex:gpt-6.3-astra');
     steps.length = 0;
-    await runner.switchModel('refused');
+    await runner.switchModel('refused', []);
     await runner.switchModel(null);
-    expect(steps).toEqual(['allow ["refused"]', 'model refused', 'allow null', 'model default']);
+    expect(steps).toEqual([allowed('refused', []), 'model refused', 'allow null', 'model default']);
     expect(opened).toBe(1);
     runner.close();
   });

@@ -333,7 +333,7 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, path: string,
     const next = routes[at + 1];
     const mark = holdMark();
     if (path === MESSAGES) noteChoice(plan.head, route, lane, Date.now(), plan.scope);
-    if (next === undefined && !plan.picked) {
+    if (next === undefined && plan.picked === null) {
       await measured(res, ask, route, at, deps.onCall, (out) => attempt(req, out, ask, route, deps));
       answeredBy(path, route, res, mark);
       return;
@@ -345,7 +345,7 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, path: string,
       return;
     }
     if (next === undefined) {
-      refusePick(res, route, refusal);
+      refusePick(res, route, refusal, plan.picked);
       return;
     }
     noteRefused(route, refusal.status, refusal.headers, next);

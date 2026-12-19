@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { resetGatewayState } from '@metro-labs/inference/gateway';
-import type { ModelSetup } from '@metro-labs/inference/model-config';
+import { runnerModel, type ModelSetup } from '@metro-labs/inference/model-config';
 import { askGateway, closeServers, listen, readingServer, startGateway } from './gateway-fixture.ts';
 import { connectionId, makeConnection, setupOf } from './model-fixture.ts';
 import { COMPACTION_HINTS, HELPER_HEADERS } from './compaction-fixture.ts';
@@ -37,7 +37,7 @@ beforeEach(() => {
 });
 
 const turn = (): Record<string, unknown> => ({
-  model: 'claude-sonnet-5-5',
+  model: runnerModel(cfg) ?? '',
   max_tokens: 8,
   tools: [{ name: 'Bash', description: 'Runs a command.', input_schema: { type: 'object' }, cache_control: HOUR }],
   system: [{ type: 'text', text: 'rules', cache_control: HOUR }],

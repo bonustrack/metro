@@ -5,6 +5,8 @@ import { fallbackModel, notePickRefused } from './fallback.js';
 import { GatewayError, sendError, type Refusal } from './forward.js';
 import { connectionOf, notReady, type ModelSetup, type Route } from './model-config.js';
 
+export type PickedBy = 'chat' | 'worker';
+
 const MALFORMED = `metro gateway: ${CHAT_MODEL_HEADER} must name an account and a model as <account id>/<model id>.`;
 const NOT_OURS = "metro gateway: the model picked for this chat is not on an account this agent's Gateway route uses (the route may have changed). Pick another model under the message box.";
 
@@ -42,12 +44,17 @@ const REFUSED: Record<number, string> = {
   402: 'has no credit left. Add credit to that account',
 };
 
-function pickRefusal(route: Route, status: number): string {
+const OTHERWISE: Record<PickedBy, string> = {
+  chat: 'pick another model under the message box',
+  worker: "start the worker with another model, or with none to use the route's worker models",
+};
+
+function pickRefusal(route: Route, status: number, by: PickedBy): string {
   const what = REFUSED[status] ?? 'is at its limit for now. Try again later';
-  return `metro gateway: ${route.connection.label} ${what}, or pick another model under the message box (${route.model} answered ${String(status)}). No other model answered in its place.`;
+  return `metro gateway: ${route.connection.label} ${what}, or ${OTHERWISE[by]} (${route.model} answered ${String(status)}). No other model answered in its place.`;
 }
 
-export function refusePick(res: ServerResponse, route: Route, refusal: Refusal): void {
+export function refusePick(res: ServerResponse, route: Route, refusal: Refusal, by: PickedBy | null = null): void {
   notePickRefused(route, refusal.status, refusal.headers);
-  sendError(res, 400, 'invalid_request_error', pickRefusal(route, refusal.status));
+  sendError(res, 400, 'invalid_request_error', pickRefusal(route, refusal.status, by ?? 'chat'));
 }

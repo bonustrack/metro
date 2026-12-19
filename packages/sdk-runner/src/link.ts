@@ -19,6 +19,9 @@ export type Behavior = 'allow' | 'deny';
 
 const modelIn = (params: Record<string, unknown>): string | null => (typeof params.model === 'string' && params.model !== '' ? params.model : null);
 
+const modelsIn = (params: Record<string, unknown>): string[] | null =>
+  Array.isArray(params.models) ? params.models.filter((model): model is string => typeof model === 'string' && model !== '') : null;
+
 export interface PermissionAsk {
   request_id: string;
   tool_name: string;
@@ -32,7 +35,7 @@ interface LinkEvents {
   call?(notice: CallNotice): void;
   callState?(state: CallState): void;
   toolsChanged(): void;
-  model(model: string | null): void;
+  model(model: string | null, routeModels: string[] | null): void;
   lost(reason: string): void;
 }
 
@@ -131,7 +134,7 @@ export class MetroLink implements Asker {
     } else if (notification.method === TOOLS_CHANGED) {
       this.events.toolsChanged();
     } else if (notification.method === MODEL) {
-      this.events.model(modelIn(params));
+      this.events.model(modelIn(params), modelsIn(params));
     }
   }
 
