@@ -58,6 +58,8 @@ import { WorkersReport } from '../chat/workers-report.js';
 import { signalChatTurn, spawnChatTurn } from '../claude/chat-process.js';
 import { chatGone, enrolledServer, postChatFollowUp, postChatReply, postChatTags, postChatTitle, postChatWorkers, postLimited, replyRefused } from '../connectors/chat-reply.js';
 import { ensureLocalAgent, localOwner } from '../agents/file-admin.js';
+import { ensureRunnerKey } from '../agents/runner-key.js';
+import { setRunnerKey } from '../agents/keys.js';
 import { ensureStationDeps } from '../stations/runtime-deps.js';
 import { localSessionApis } from '../routes/local-mode.js';
 import type { SessionApis } from '../routes/session-apis.js';
@@ -190,6 +192,7 @@ async function main(): Promise<void> {
   applyLocalOwner();
   const signingKeys = installBearerSessions(agentsDir(), localOwner);
   log.info({ agent: await ensureLocalAgent() }, 'local daemon: agent');
+  makeRunnerKey();
   await materializeFrom(fileSource);
   ensureStationDeps();
   forgetOrphans(knownAccounts());
@@ -234,6 +237,14 @@ async function main(): Promise<void> {
   startClaude().catch((err: unknown) => {
     log.warn({ err: errMsg(err) }, 'claude: could not start the Claude Code side');
   });
+}
+
+function makeRunnerKey(): void {
+  try {
+    setRunnerKey(ensureRunnerKey(agentsDir()));
+  } catch (err) {
+    log.warn({ err: errMsg(err) }, 'runner: the runner key could not be made, so no runner can reach this daemon');
+  }
 }
 
 const sessionPlaces = {

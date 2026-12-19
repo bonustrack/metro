@@ -5,6 +5,7 @@ const digest = (token: string): string =>
   createHash('sha256').update(token).digest('hex');
 
 let agentIdByKeyHash = new Map<string, string>();
+let runnerKeyHash: string | null = null;
 
 export interface KeyOwner {
   key: string;
@@ -25,9 +26,19 @@ export function registerKey(key: string, agentId: string): void {
   agentIdByKeyHash.set(digest(key), agentId);
 }
 
+export function setRunnerKey(key: string | null): void {
+  runnerKeyHash = key === null || key === '' ? null : digest(key);
+}
+
+function soleAgent(): string | undefined {
+  const ids = new Set(agentIdByKeyHash.values());
+  return ids.size === 1 ? [...ids][0] : undefined;
+}
+
 export function agentIdForKey(token: string): string | undefined {
   if (token === '') return undefined;
-  return agentIdByKeyHash.get(digest(token));
+  const hash = digest(token);
+  return agentIdByKeyHash.get(hash) ?? (hash === runnerKeyHash ? soleAgent() : undefined);
 }
 
 export function hasAnyKey(): boolean {
