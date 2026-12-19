@@ -12,12 +12,10 @@ import { droppedSectionOrder } from '../../lib/chat-section-order.js';
 import { logError } from '../../lib/log.js';
 import { queryError } from '../../lib/queries.js';
 
-export const SECTION_GAP = 10;
-
 const SECTION_LIST = 'chat-sections';
 const FAILED_SHOWN_MS = 8_000;
 
-const styles = StyleSheet.create({ item: { paddingBottom: SECTION_GAP }, handle: { flexGrow: 1, flexShrink: 1, minWidth: 0 } });
+const styles = StyleSheet.create({ handle: { flexGrow: 1, flexShrink: 1, minWidth: 0 } });
 
 export function useFailedOrder(): [string | null, (reason: string | null) => void] {
   const [failed, setFailed] = useState<string | null>(null);
@@ -61,14 +59,10 @@ export function SectionList({ by, sections, onFailed, children }: SectionListPro
 export function SectionItem({ id, children }: { id: string; children: ReactNode }): ReactNode {
   const palette = useKitPalette();
   return (
-    <SortableItem listId={SECTION_LIST} itemId={id} handle style={styles.item}>
+    <SortableItem listId={SECTION_LIST} itemId={id} handle>
       {({ dragging }) => <Column background={dragging ? palette.border : undefined}>{children}</Column>}
     </SortableItem>
   );
 }
 
 export const sectionHandle = (node: ReactElement): ReactNode => <SortableHandle style={styles.handle}>{node}</SortableHandle>;
-
-export function SectionGap({ children }: { children: ReactNode }): ReactNode {
-  return <Column padding={{ bottom: SECTION_GAP }}>{children}</Column>;
-}

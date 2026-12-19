@@ -39,7 +39,7 @@ const SCROLL = webOnly({ overflowY: 'auto', minHeight: 0 });
 const USAGE_ROW = 28;
 const USAGE_GAP = 10;
 const MODEL_GAP = 8;
-const SIDE_GAP = 28;
+const SIDE_GAP = 18;
 
 function useStopItems(worker: ChatWorker, stop: WorkerStop | null): MenuItem[] {
   const all = useStopsAll();

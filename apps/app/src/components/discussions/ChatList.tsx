@@ -23,7 +23,7 @@ import { useHover } from '../ui/hover.js';
 import { ViewButton } from './ChatViewMenu.js';
 import { HEAD_BOTTOM, HEAD_TOP, SectionHead } from './ChatSectionHead.js';
 import { PinItem, PinList } from './PinDrag.js';
-import { SECTION_GAP, SectionGap, SectionItem, SectionList, sectionHandle, useFailedOrder } from './SectionDrag.js';
+import { SectionItem, SectionList, sectionHandle, useFailedOrder } from './SectionDrag.js';
 import { chatListSections, type ChatListSection } from '../../lib/chat-groups.js';
 import { useChatsQuery, useChatViewQuery, useTagOptionsQuery } from '../../lib/chat-queries.js';
 import { openJump } from '../../lib/jump-store.js';
@@ -34,6 +34,7 @@ import { queryError } from '../../lib/queries.js';
 
 export type ChatNav = 'new-chat' | 'scheduled' | null;
 
+const NAV_GAP = 10;
 const LABEL_PENDING = 52;
 const ROWS_PENDING = [
   { title: 216, time: 22 },
@@ -114,7 +115,7 @@ function Sections({ sections, by, selected }: { sections: readonly ChatListSecti
   const [failed, setFailed] = useFailedOrder();
   const first = sections[0]?.id;
   const groups = sections.filter((section) => section.id !== 'pinned');
-  const shown = (section: ChatListSection, movable = false): ReactNode => <Section section={section} selected={selected} first={section.id === first} movable={movable} />;
+  const shown = (section: ChatListSection, movable = false): ReactNode => <Section key={section.id} section={section} selected={selected} first={section.id === first} movable={movable} />;
   return (
     <Column>
       {failed === null ? null : (
@@ -122,13 +123,13 @@ function Sections({ sections, by, selected }: { sections: readonly ChatListSecti
           <Text size="xs" color="danger">{`Could not save the new order of the sections, so it went back. ${failed}`}</Text>
         </Column>
       )}
-      {sections.filter((section) => section.id === 'pinned').map((section) => <SectionGap key={section.id}>{shown(section)}</SectionGap>)}
+      {sections.filter((section) => section.id === 'pinned').map((section) => shown(section))}
       {by !== null && groups.length > 1 ? (
         <SectionList by={by} sections={groups} onFailed={setFailed}>
           {groups.map((section) => <SectionItem key={section.id} id={section.id}>{shown(section, true)}</SectionItem>)}
         </SectionList>
       ) : (
-        groups.map((section) => <SectionGap key={section.id}>{shown(section)}</SectionGap>)
+        groups.map((section) => shown(section))
       )}
     </Column>
   );
@@ -181,7 +182,7 @@ export function ChatList({ selected = null, nav = null }: { selected?: string | 
   const narrow = useIsNarrow();
   return (
     <ListPane title="Chats" home={{ label: 'Metro', to: routeHash({ kind: 'chat-home' }) }}>
-      <Column gap={SECTION_GAP}>
+      <Column gap={NAV_GAP}>
         <Column>
           <NavRow title="New chat" icon="compose" selected={nav === 'new-chat'} href={routeHash({ kind: narrow ? 'chat-new' : 'chat-home' })} />
           <NavRow title="Search" icon="search" onPress={openJump} />

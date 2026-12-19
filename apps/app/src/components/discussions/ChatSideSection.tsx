@@ -47,7 +47,7 @@ export function SideSection({ id, icon, label, count, action, corner = false, ch
   const color = hovered ? palette.link : palette.sub;
   return (
     <View onPointerEnter={section.onHoverIn} onPointerMove={section.onHoverIn} onPointerLeave={section.onHoverOut}>
-      <Column gap={10}>
+      <Column gap={8}>
         <View style={[styles.bar, corner ? styles.cornered : null]}>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: !collapsed }} accessibilityLabel={label} onPress={() => { toggleChatSection(id); }}
             onHoverIn={hover.onHoverIn} onHoverOut={hover.onHoverOut} style={({ pressed }) => [styles.head, pressed ? styles.pressed : null]}
