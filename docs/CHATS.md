@@ -1050,7 +1050,12 @@ networks.
   background with the `SendMessage` call's `tool_use_id`, which no card has, so before this the box
   never listed it as running): `WorkBook` keeps each task's first card (`workerTools`) and maps the
   resume's start, its steps, its report and its end back to that card, and a resume drops the old
-  report so the new one is the result. Its `result` is the report the worker
+  report so the new one is the result. **A worker an earlier `metro chat` process started has no
+  card in this one** (Less, 2026-12-19: Emma said two workers ran, the sidebar showed one, the other
+  with its old check mark): the runner then lists each running task of Claude Code's own list
+  (`background_tasks_changed`) that no card of this process covers as `{id: <task>, worker: <task>}`,
+  leaving out a worker's own workers, and the page marks running the stored card whose `worker` is
+  that id, so it comes first in the sidebar with its time since the resume. Its `result` is the report the worker
   handed back (its `SubagentHandback` call's `message`), not the note Claude Code gives the model
   ("This agent's report was delivered to you as a message…", with its id and usage); the model still
   gets that note. The worker's own conversation is read on demand from Metro, which holds the

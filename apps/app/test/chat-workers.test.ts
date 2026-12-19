@@ -65,6 +65,16 @@ describe('the workers of a chat', () => {
     expect(finished?.state).toBe('done');
   });
 
+  test('a finished worker the agent woke up again reads as Working by its worker id, and comes first in the list', () => {
+    const HOUR = 60 * 60_000;
+    const earlier = { ...reply('m1', [agent('t1', { description: 'Studio redesign' }, { result: 'Done.', ok: true, worker: 'w1' })]), at: 1_000 };
+    const later = { ...reply('m2', [agent('t2', { description: 'Headline fix' }, { result: 'Fixed.', ok: true, worker: 'w2' })]), at: 1_000 + HOUR };
+    expect(shownWorkers(chatWorkers([earlier, later], [], false)).map((w) => [w.id, w.state])).toEqual([['t2', 'done'], ['t1', 'done']]);
+    const running = [{ id: 'w1', worker: 'w1', steps: null, now: null, since: 2 * HOUR, tokens: null }];
+    expect(shownWorkers(chatWorkers([earlier, later], [], false, running)).map((w) => [w.id, w.state, w.since])).toEqual([['t1', 'working', 2 * HOUR], ['t2', 'done', null]]);
+    expect(chatWorkers([earlier, later], [], false, [{ ...running[0], id: 'w9', worker: 'w9' }]).map((w) => w.state)).toEqual(['done', 'done']);
+  });
+
   test('a worker shows its latest state across the chat: Working while the live session runs it, then the result a later post carries', () => {
     const started = reply('m1', [agent('t1', { description: 'Move the tracker', prompt: 'Move it.' }, { worker: 'w1' })]);
     const running = [{ id: 't1', worker: 'w1', steps: 3, now: 'Bash ls', since: 1_000 }];
