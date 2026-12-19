@@ -2,12 +2,13 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { scriptCommand, shellCommand, type ComputerHost } from '../src/computer/host.ts';
+import { ComputerSession } from '../src/computer/session.ts';
 import { NO_AGENT_USER, runComputerTool } from '../src/computer/tools.ts';
 import { freshHome, localHost, runsAsRoot, textOf } from './computer-host.ts';
 
 const home = freshHome();
 const host = localHost(home);
-const run = (name: string, args: Record<string, unknown>, on: ComputerHost | null = host) => runComputerTool(name, args, on);
+const run = (name: string, args: Record<string, unknown>, on: ComputerHost | null = host) => runComputerTool(name, args, new ComputerSession(), on);
 
 afterAll(() => {
   chmodSync(home, 0o755);
@@ -185,7 +186,7 @@ describe('without an agent user', () => {
   test('every computer tool is refused and nothing runs as the daemon user', async () => {
     const marker = join(home, 'ran-as-daemon');
     for (const name of ['bash', 'read_file', 'write_file', 'edit_file']) {
-      const result = await runComputerTool(name, { command: `touch ${marker}`, path: marker, content: 'x', old_string: 'a', new_string: 'b' });
+      const result = await runComputerTool(name, { command: `touch ${marker}`, path: marker, content: 'x', old_string: 'a', new_string: 'b' }, new ComputerSession());
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(NO_AGENT_USER);
     }
@@ -199,11 +200,15 @@ describe('with an agent user', () => {
   const agent = { name: 'agent', uid: 1001, gid: 1001, home: '/home/agent' };
 
   test('bash runs through sudo as the agent, under a time limit that stops the whole process group', () => {
-    const [bin, args] = shellCommand(agent, 'ls', 120_000);
+    const [bin, args] = shellCommand(agent, 'ls', { dir: '/home/agent/work; rm -rf ~', mark: 'M:' }, 120_000);
     expect(bin).toBe('sudo');
     expect(args.slice(0, 6)).toEqual(['-n', '-u', 'agent', '--', 'env', '-i']);
     expect(args).toContain('HOME=/home/agent');
-    expect(args.slice(-7)).toEqual(['/usr/bin/timeout', '-k', '5', '120', '/bin/bash', '-c', 'exec 2>&1; cd -- "$HOME" || exit 1; ls']);
+    expect(args.slice(-9, -3)).toEqual(['/usr/bin/timeout', '-k', '5', '120', '/bin/bash', '-c']);
+    expect(args.at(-3)).toStartWith('exec 3>&2 2>&1; cd -- "$1" 2>/dev/null || ');
+    expect(args.at(-3)).toEndWith('; set --; ls');
+    expect(args.at(-3)).not.toContain('/home/agent/work');
+    expect(args.slice(-2)).toEqual(['bash', '/home/agent/work; rm -rf ~']);
   });
 
   test("the file scripts run as the agent with the system path, never the agent's own", () => {

@@ -224,7 +224,10 @@ below works.
   `mcp/tool-catalog.ts` and `mcp/tool-dispatch.ts`.
 - **The tools**: `bash {command, timeout_ms?}` (120 s by default, 600 s at most; stdout and stderr
   together; over 30,000 bytes it keeps the first 20,000 and the last 10,000 and says what it cut;
-  a non-zero exit, a signal or a timeout is an error with the output), `read_file {path, offset?,
+  a non-zero exit, a signal or a timeout is an error with the output; each call starts in the
+  folder the session's last call ended in, the agent's home at first, so a `cd` carries and a
+  variable does not; a timed-out call keeps the folder it started in, and a folder that is gone
+  falls back to the home with a note), `read_file {path, offset?,
   limit?}` (numbered lines, 2,000 lines and 100,000 bytes a call, lines over 2,000 characters cut,
   the answer says where to read on; folders and other binary files refused; a `.png`, `.jpg`,
   `.jpeg`, `.gif` or `.webp` file up to 3,750,000 bytes comes back as MCP image content and a
@@ -241,6 +244,12 @@ below works.
   (`asUser`), so the agent's permissions decide what it reads and writes. Without an agent user
   (macOS, a root daemon) every computer tool answers an error and nothing runs, never as Metro's own
   user.
+- **The saved folder is only a `cd` target**: the shell reports where it ended through an `EXIT`
+  trap on the stderr pipe, after a random mark, and the daemon keeps it per MCP session
+  (`ComputerSession`) only when it is an absolute path of 4,096 characters at most with no newline.
+  It goes back as the shell's `$1`, never into the script text and never into a `cd` or a spawn
+  by Metro itself, so the agent's shell under `sudo -u agent` is the only one that ever opens it.
+  The file tools still read a relative path from the home.
 - **Off until a runner asks**: listed in `tools/list`, always loaded, and callable only in an MCP
   session whose first request carried `x-metro-computer` with any value (`COMPUTER_MCP_HEADER` in
   `@metro-labs/core/chat`): the `initialize`, or the request that adopted an unknown session id.

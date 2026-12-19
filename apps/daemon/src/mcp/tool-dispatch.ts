@@ -273,10 +273,11 @@ function connectorToolHandler(req: CallRequest, hooks: ToolHooks): Promise<Conne
 
 function computerToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ComputerResult> {
   const name = req.params.name;
-  if (hooks.computer !== true) return Promise.resolve(errResult(`unknown tool: ${name}`));
+  const session = hooks.computer;
+  if (session === undefined) return Promise.resolve(errResult(`unknown tool: ${name}`));
   const args = req.params.arguments ?? {};
   settlePromptsFor(name, args);
-  return runComputerTool(name, args);
+  return runComputerTool(name, args, session);
 }
 
 const TOOL_LIST_CHANGED = 'notifications/tools/list_changed';
@@ -297,7 +298,7 @@ export function registerToolHandlers(
 ): void {
   server.setRequestHandler(ListToolsRequestSchema, () => {
     notice?.markCurrent();
-    return toolList(hooks.chat === true, hooks.computer === true);
+    return toolList(hooks.chat === true, hooks.computer !== undefined);
   });
   server.setRequestHandler(
     CallToolRequestSchema,

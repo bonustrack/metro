@@ -5,6 +5,7 @@ import type { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/se
 import { errMsg } from '@metro-labs/core/log';
 import { CHAT_MCP_INSTRUCTIONS, MCP_INSTRUCTIONS } from './instructions.js';
 import { registerToolHandlers } from './tool-dispatch.js';
+import { ComputerSession } from '../computer/session.js';
 import { channelLog, sessionTransport } from './session.js';
 
 export const SIDE_MAX = 8;
@@ -76,7 +77,7 @@ export class SideSessions {
     this.sweep();
     await Promise.all(this.leastRecent(this.open.size - SIDE_MAX + 1).map((old) => this.drop(old)));
     const server = new Server({ name: 'metro', version: '0.1.0' }, { capabilities: { tools: {} }, instructions: chat ? CHAT_MCP_INSTRUCTIONS : MCP_INSTRUCTIONS });
-    registerToolHandlers(server, undefined, { onSent: this.onSent, chat, computer });
+    registerToolHandlers(server, undefined, { onSent: this.onSent, chat, ...(computer ? { computer: new ComputerSession() } : {}) });
     const transport = sessionTransport(id, undefined, adopted);
     await server.connect(transport);
     server.onclose = (): void => {

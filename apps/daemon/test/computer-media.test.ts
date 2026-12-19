@@ -2,12 +2,13 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { IMAGE_MAX, PDF_MAX } from '../src/computer/media.ts';
+import { ComputerSession } from '../src/computer/session.ts';
 import { runComputerTool } from '../src/computer/tools.ts';
 import { freshHome, localHost, textOf } from './computer-host.ts';
 
 const home = freshHome();
 const host = localHost(home);
-const read = (path: string, more: Record<string, unknown> = {}) => runComputerTool('read_file', { path, ...more }, host);
+const read = (path: string, more: Record<string, unknown> = {}) => runComputerTool('read_file', { path, ...more }, new ComputerSession(), host);
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201f0f0c5e30000000049454e44ae426082', 'hex');
 const PDF = Buffer.from('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n', 'latin1');

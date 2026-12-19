@@ -17,6 +17,7 @@ import { web, type RawGetSink } from './raw-get-stream.js';
 import { sharedCalls } from '../voice/shared.js';
 import { CALL_STATE } from '@metro-labs/core/call';
 import { clientDiagnostic, diagnosticTag, type SessionDiagnostic } from './diagnostics.js';
+import { ComputerSession } from '../computer/session.js';
 
 export const channelLog = (...a: unknown[]): void => {
   console.error('[metro-mcp]', ...a);
@@ -110,7 +111,7 @@ export class McpSession {
       onSent: (id): void => {
         this.relay.noteSent(id);
       },
-      computer: init.computer === true,
+      ...(init.computer === true ? { computer: new ComputerSession() } : {}),
     });
     this.relay = new InboundRelay({
       mcp: this.server,

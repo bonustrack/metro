@@ -5,6 +5,7 @@ import { BASH_DEFAULT_MS, BASH_MAX_MS, OUTPUT_HEAD, OUTPUT_TAIL, runBash } from 
 import { editFileTool, FILE_MAX, LINE_MAX, READ_BYTES, READ_LINES, readFileTool, writeFileTool } from './files.js';
 import { agentComputer, type ComputerHost } from './host.js';
 import { IMAGE_MAX, PDF_MAX, type ComputerResult } from './media.js';
+import type { ComputerSession } from './session.js';
 
 export const NO_AGENT_USER =
   'The computer tools run only as the agent user, and this machine has none, so nothing ran. Metro never runs them as its own user.';
@@ -16,7 +17,7 @@ export const COMPUTER_DEFS: ToolDef[] = [
     name: 'bash',
     description:
       "Run a bash command on the agent's computer, as the agent user, and get its output (stdout and stderr together) and exit code. " +
-      "Each call is a new shell in the agent's home folder: cd and variables do not carry to the next call. " +
+      "Each call is a new shell that starts in the folder the last call of this session ended in (the agent's home at first): cd carries to the next call, variables do not. " +
       `timeout_ms is ${String(BASH_DEFAULT_MS)} (2 minutes) by default and ${String(BASH_MAX_MS)} at most; then the command and what it started are stopped. ` +
       `Output over ${String(OUTPUT_HEAD + OUTPUT_TAIL)} bytes keeps its start and its end and says what was cut. Nothing is read from stdin. ` +
       'A process left running in the background must send its output to a file (cmd > log 2>&1 &).',
@@ -86,7 +87,7 @@ export const COMPUTER_DEFS: ToolDef[] = [
 
 export const COMPUTER_TOOLS: ReadonlySet<string> = new Set(COMPUTER_DEFS.map((def) => def.name));
 
-type Handler = (host: ComputerHost, args: Record<string, unknown>) => Promise<ComputerResult>;
+type Handler = (host: ComputerHost, args: Record<string, unknown>, session: ComputerSession) => Promise<ComputerResult>;
 
 const HANDLERS = new Map<string, Handler>([
   ['bash', runBash],
@@ -95,12 +96,17 @@ const HANDLERS = new Map<string, Handler>([
   ['edit_file', editFileTool],
 ]);
 
-export async function runComputerTool(name: string, args: Record<string, unknown>, host: ComputerHost | null = agentComputer()): Promise<ComputerResult> {
+export async function runComputerTool(
+  name: string,
+  args: Record<string, unknown>,
+  session: ComputerSession,
+  host: ComputerHost | null = agentComputer(),
+): Promise<ComputerResult> {
   const handler = HANDLERS.get(name);
   if (handler === undefined) return errResult(`unknown tool: ${name}`);
   if (host === null) return errResult(NO_AGENT_USER);
   const started = Date.now();
-  const result = await handler(host, args);
+  const result = await handler(host, args, session);
   log.debug({ tool: name, ms: Date.now() - started, ok: result.isError !== true }, 'computer: tool call');
   return result;
 }
