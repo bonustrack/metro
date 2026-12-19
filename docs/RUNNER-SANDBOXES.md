@@ -11,6 +11,8 @@ sessions), fitted to the one Geneva server of `docs/INFOMANIAK.md`.
 - The agent's sandbox becomes "like an MCP": a computer the runner uses.
 - "The runner should have only bash access to the server agent gVisor, not in the runner env
   directly": every command runs in the agent's sandbox, never where the runner runs.
+- The move makes the agent faster, keeps the same freedom to run commands on the server, and
+  loses no tool (see Faster, as free, no tool lost).
 
 ## Why
 
@@ -85,13 +87,23 @@ agent sandbox (gVisor, today's box)            runner sandbox (gVisor, one per a
    sandbox. Its tools:
    - `bash`, which keeps the working folder between calls of one session, and background jobs
      (`run_in_background`, then `bash_output` and `bash_kill`), so a long video export works;
+     `bash_output` can wait for new output, so the model does not ask again and again;
    - `read_file`, which returns images and PDFs as well as text, so the agent still sees
      screenshots and documents;
    - `write_file` and `edit_file`;
+   - `glob` and `grep`, like Claude Code's own Glob and Grep;
+   - `web_fetch`, which fetches a page from the agent's sandbox, since the runner sandbox has no
+     internet;
    - `apply_patch` in Codex's own format, only for Codex sessions: its models are trained on it.
+
+   The tools that only read (`read_file`, `glob`, `grep`, `bash_output`) carry MCP's
+   `readOnlyHint`, so a runtime can run several at once.
 2. **A runner service in the runner sandbox** takes turns from its agent's daemon and streams the
    reply lines back: today's `metro chat` line protocol, over the network instead of a pipe. The
-   daemon sends a turn's files with it, since the runner cannot read the agent's home.
+   daemon sends a turn's files with it, since the runner cannot read the agent's home. It tells a
+   session when one of its background jobs ends, and passes on the lines it watches, the way Claude
+   Code's own background commands and its Monitor tool do. It keeps sessions warm (see Faster, as
+   free, no tool lost).
 3. **One runner sandbox per agent**, from one runner image (Claude Code from the pinned Agent SDK
    as today, Codex, `agy`), started on the host beside the agent (`deploy/agent/agent.sh`).
 4. **One release moves everything**: the runner image is built with each CLI release and carries
@@ -102,13 +114,77 @@ agent sandbox (gVisor, today's box)            runner sandbox (gVisor, one per a
    holds the accounts, `docs/GATEWAY-SERVER.md`); the runner reaches its daemon with a key of its
    own. `agy`'s Google login lives only in the runner sandbox.
 7. **Only the tools that touch the machine are off**: for Claude Code, Bash, Read, Write, Edit,
-   Glob, Grep, NotebookEdit and WebFetch (an allow list through `--tools`); workers (`Agent`), the
-   todo list and web search stay, because they act nowhere. Codex keeps its plan tool and web
-   search; `agy` keeps its pure tools once their registry names are known. The guard stays.
+   Glob, Grep, NotebookEdit and WebFetch (an allow list through `--tools`), each replaced by a
+   computer tool (see the table below); workers (`Agent`), the todo list and web search stay,
+   because they need nothing on the machine. Codex keeps its plan tool and web search; `agy` keeps
+   its pure tools once their registry names are known. The guard stays.
 8. **What moves, one surface at a time**: metro.box chats first, then the main session (`metro
    agent` and the session watcher), then the memory routine. Channels, trains and voice calls stay
    in the agent's sandbox. There is no runner switch (`docs/rules/REMOVED.md`): a surface moves
    when it is proven, and its old path is removed then, never kept behind a setting.
+
+## Faster, as free, no tool lost (Less, 2026-12-19)
+
+"That migration should increase performance / speed, while still having as much flexibility to
+run commands and stuff with the server, dont lose any tool."
+
+**The rule**: every move is measured on real tasks, before and after: time to the first reply
+line, time to the whole answer, model calls, tool calls and failed ones, input tokens, and the time
+of a computer call (p50 and p95). A surface moves only if it is faster and every tool in the table
+below works.
+
+### Every tool the agent has today
+
+| Today | After the move |
+| --- | --- |
+| Claude Code's Bash, its background commands, BashOutput, KillShell | `bash` with `run_in_background`, `bash_output` (which can wait), `bash_kill` |
+| Read, with images and PDFs | `read_file` |
+| Write, Edit | `write_file`, `edit_file` |
+| Glob, Grep | `glob`, `grep` |
+| WebFetch | `web_fetch`, fetched from the agent's sandbox |
+| Monitor, and the notice when a background command ends | the runner service tells the session when a job ends and passes on the lines it watches |
+| NotebookEdit | `edit_file` on the notebook's JSON: the one tool with no twin, added if an agent uses notebooks |
+| Workers, the todo list, web search, skills, tool search | stay in the runner; workers get the computer tools too (open question 1) |
+| Metro's tools, connectors (`tool_search`, `tool_call`), `skill`, `memory` | unchanged, from the daemon's `/mcp` |
+| Codex's shell, `apply_patch`, `view_image` | `bash`, `apply_patch`, `read_file` |
+| `agy`'s terminal and file tools | `bash` and the file tools |
+
+### As free to run commands
+
+- Every command runs in the agent's sandbox, as the agent, with its own `PATH`, its programs
+  (ffmpeg, git, Python, Bun and the rest), its files, its crontab and its internet.
+- Long work runs as a background job with no time limit. A process the agent detaches (`nohup`,
+  `setsid`) keeps running after the call, as today (tested in step 1).
+- The working folder carries from one call to the next, as in Claude Code's own Bash.
+
+### Where the speed comes from
+
+1. **Warm sessions.** The runner service keeps each session's runtime running between turns (a
+   waiting Claude Code costs about 45 MB) and keeps one started ahead for the next new chat, so a
+   message never waits for a runtime to start. Today a chat message starts a new `metro chat`
+   unless the same person wrote in the last 10 minutes.
+2. **Smaller prompts.** With its own machine tools off, a runtime sends fewer tool definitions on
+   every model call: `agy` sent 6,742 input tokens instead of about 13,800. Fewer tokens give a
+   faster first token. Claude Code and Codex are counted in step 2.
+3. **No asking again and again.** A job's end reaches the session as an event, and `bash_output`
+   can wait for new output, so the model spends no turns on polling.
+4. **Reads at the same time.** Metro's runner already passes each tool's `readOnlyHint` to Claude
+   Code (`packages/sdk-runner/src/tool-proxy.ts`), so Claude Code can run several reads at once,
+   as it does its own Read, Glob and Grep (checked in step 1).
+
+### What could slow it down, and the answer
+
+1. **A new process for each call.** Each computer call starts `sudo`, then the command, as the
+   agent. The 1.3 ms above was a test computer reading the file itself. Step 2 measures the real
+   cost inside gVisor. If a call costs more than about 20 ms over the command itself, the daemon
+   keeps one process per session, running as the agent and started once with `sudo`, and hands it
+   the calls.
+2. **One more network hop** for each tool call: 1.3 ms between two sandboxes, small next to a
+   model call, which takes seconds.
+3. **Tools the model knows less well.** The computer tools follow each runtime's own (`edit_file`
+   takes the same `old_string` and `new_string` as Claude Code's Edit, `apply_patch` is Codex's own
+   format), and the measurement counts failed
+   tool calls.
 
 ## Open questions
 
@@ -123,9 +199,11 @@ agent sandbox (gVisor, today's box)            runner sandbox (gVisor, one per a
 ## Steps (each ships alone)
 
 1. **Computer tools on the daemon's `/mcp`**, run as the agent, off until a runner uses them
-   (design point 1).
+   (design point 1): `bash` with its jobs, the file tools, `glob`, `grep`, `apply_patch` and the
+   read-only marks.
 2. **The runner service and the runner image**, one runner sandbox per agent, reaching only its
-   daemon (and Google).
+   daemon (and Google). With it: warm sessions, job events, `web_fetch`, and the cost of a
+   computer call measured inside gVisor.
 3. **`agy` in metro.box chats** (`docs/NATIVE-RUNTIMES.md` step 2) with the Google login in the
    runner sandbox, on one agent first. It goes first because it is the one runtime that needs a
    login near the agent.
@@ -133,7 +211,8 @@ agent sandbox (gVisor, today's box)            runner sandbox (gVisor, one per a
    the gateway's `/v1/responses`.
 5. **Measure before Claude Code moves**: a set of real chat tasks run both ways (Claude Code with
    its own tools on the box, and in the runner sandbox with the computer), comparing tool calls,
-   time to answer and results. Claude Code moves only if the runner sandbox is as good.
+   time to answer and results. Claude Code moves only if it is faster in the runner sandbox and
+   every tool in the table works.
 6. **Claude Code's chats, then the main session and the memory routine** move; then `CLAUDE.md`
    changes (Claude Code no longer runs as the `agent` user on the box but in the runner sandbox).
 
@@ -153,3 +232,5 @@ agent sandbox (gVisor, today's box)            runner sandbox (gVisor, one per a
 6. **`agy` goes first** (Less, 2026-12-19), then Codex, then Claude Code if the measurements are
    good. Claude Code and Codex hold no login on the box, so moving them first would protect
    nothing.
+7. **Faster, as free, no tool lost** (Less, 2026-12-19): every move is measured and ships only if
+   it is faster and every tool the agent has today still works (see Faster, as free, no tool lost).
