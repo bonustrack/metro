@@ -20,6 +20,8 @@ export interface ChatCaller {
 
 const refused = (why: string): ApiError => new ApiError(why, 403);
 
+const READ_ONLY = 'You can read this chat, not write in it.';
+
 async function memberOf(req: IncomingMessage): Promise<ChatCaller> {
   const userId = (await apiSession(req))?.userId;
   if (userId === undefined) throw new ApiError('unauthorized', 401);
@@ -42,6 +44,12 @@ export class ChatGate {
   }
 
   async check(token: unknown, caller: ChatCaller): Promise<ChatTicket> {
+    const ticket = await this.read(token, caller);
+    if (ticket.act === 'watch') throw refused(READ_ONLY);
+    return ticket;
+  }
+
+  async read(token: unknown, caller: ChatCaller): Promise<ChatTicket> {
     const now = this.facts.now();
     const ticket = await verifyChatTicket(token, this.facts.keys, now);
     if (ticket === null) throw refused('This chat needs a fresh ticket from metro.box. Reload the chat.');

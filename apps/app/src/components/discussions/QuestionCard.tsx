@@ -16,7 +16,7 @@ import { useHover } from '../ui/hover.js';
 import { RoundButton } from '../ui/RoundButton.js';
 import { CHAT_LINE, ICON_SIZE } from '../ui/sizes.js';
 import type { Answer } from './ChatParts.js';
-import { onlyAnswerer } from '../../lib/chat-askers.js';
+import { postAnswerer, replyAnswerer } from '../../lib/chat-askers.js';
 import type { Conversation } from '../../lib/chat-conversation.js';
 import { answerOf, answersAtOnce, answersOf, NO_PICK, pickLabel, pickOther, questionName, waitingQuestion, type AskedPart, type Picked } from '../../lib/chat-question.js';
 import { replyGoing } from '../../lib/chat-turn.js';
@@ -262,7 +262,7 @@ interface QuestionDockProps {
 export function QuestionDock({ talk, people, guests, onReply, onPost }: QuestionDockProps): ReactNode {
   const { reply, post } = talk;
   const asked = talk.watched && replyGoing(reply.live) ? waitingQuestion(reply.live.parts) : null;
-  if (asked !== null) return <QuestionCard key={asked.id} part={asked} only={onlyAnswerer(talk.asker, activeAccount()?.user.id ?? null, people, talk.status, guests)} onAnswer={onReply} />;
+  if (asked !== null) return <QuestionCard key={asked.id} part={asked} only={replyAnswerer(talk, activeAccount()?.user.id ?? null, people, guests)} onAnswer={onReply} />;
   const posted = post !== null && !post.done ? waitingQuestion(post.parts) : null;
-  return posted === null ? null : <QuestionCard key={posted.id} part={posted} only={null} onAnswer={onPost} />;
+  return posted === null ? null : <QuestionCard key={posted.id} part={posted} only={postAnswerer(talk)} onAnswer={onPost} />;
 }

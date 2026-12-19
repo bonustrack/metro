@@ -56,7 +56,7 @@ function fileHeaders(req: IncomingMessage, file: StoredFile): Record<string, str
 }
 
 async function serve(req: IncomingMessage, res: ServerResponse, deps: ChatApiDeps, chat: string, id: string): Promise<void> {
-  const ticket = await deps.gate.check(ticketOf(req), await deps.gate.caller(req));
+  const ticket = await deps.gate.read(ticketOf(req), await deps.gate.caller(req));
   const file = ticket.chat === chat ? deps.files.find(chat, id) : null;
   if (file === null) throw notFound();
   res.writeHead(200, fileHeaders(req, file));

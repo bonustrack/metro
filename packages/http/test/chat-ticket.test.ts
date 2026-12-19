@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { generateKeyPairSync } from 'node:crypto';
+import { createSign, generateKeyPairSync } from 'node:crypto';
 import { signChatTicket, textDigest, verifyChatTicket, type ChatTicketClaims } from '../src/chat-ticket.ts';
 import { verifyToken } from '../src/user-token.ts';
 import { fakeIssuer, sessionClaims } from './token-fixture.ts';
@@ -54,6 +54,31 @@ describe('chat tickets', () => {
     const ticket = signChatTicket(signer, claims({ act: 'view', message: null, digest: null }), NOW);
     expect(await verifyChatTicket(ticket, keys, NOW + 110_000)).toMatchObject({ act: 'view', message: null, expiresAt: NOW + 120_000 });
     expect(await verifyChatTicket(ticket, keys, NOW + 160_000)).toBeNull();
+  });
+
+  test('a watch ticket lives 2 minutes like a view ticket and carries no message, digest, files or context, even when asked to', async () => {
+    const files = [{ id: 'file0000001', name: 'a.png', type: 'image/png', size: 1 }];
+    const ticket = signChatTicket(signer, claims({ act: 'watch', message: 'msg00000001', digest: textDigest('hello'), files, context: textDigest('before') }), NOW);
+    expect(await verifyChatTicket(ticket, keys, NOW + 110_000)).toMatchObject({ act: 'watch', message: null, digest: null, files: [], context: null, user: 'user_01ALICE', expiresAt: NOW + 120_000 });
+    expect(await verifyChatTicket(ticket, keys, NOW + 160_000)).toBeNull();
+    const guest = await verifyChatTicket(signChatTicket(signer, claims({ act: 'watch', message: null, digest: null, guest: true, admin: true }), NOW), keys, NOW);
+    expect(guest).toMatchObject({ act: 'watch', guest: true, admin: false });
+  });
+
+  test('a watch ticket never passes as a send or view ticket, and an act the box does not know is refused', async () => {
+    const ticket = signChatTicket(signer, claims({ act: 'watch', message: null, digest: null }), NOW);
+    const [head, body, sig] = ticket.split('.');
+    const decoded = JSON.parse(Buffer.from(body ?? '', 'base64url').toString()) as Record<string, unknown>;
+    for (const act of ['send', 'view']) {
+      const changed = Buffer.from(JSON.stringify({ ...decoded, act, msg: 'msg00000001', sha: textDigest('hello') })).toString('base64url');
+      expect(await verifyChatTicket(`${head}.${changed}.${sig}`, keys, NOW)).toBeNull();
+    }
+    const unknown = Buffer.from(JSON.stringify({ ...decoded, act: 'peek' })).toString('base64url');
+    const resigned = `${head}.${unknown}.${createSign('RSA-SHA256').update(`${head}.${unknown}`).sign(pair.privateKey).toString('base64url')}`;
+    expect(await verifyChatTicket(resigned, keys, NOW)).toBeNull();
+    const longer = Buffer.from(JSON.stringify({ ...decoded, exp: Number(decoded.iat) + 15 * 60 })).toString('base64url');
+    const stretched = `${head}.${longer}.${createSign('RSA-SHA256').update(`${head}.${longer}`).sign(pair.privateKey).toString('base64url')}`;
+    expect(await verifyChatTicket(stretched, keys, NOW)).toBeNull();
   });
 
   test('an organization that is not shaped like one is refused', async () => {

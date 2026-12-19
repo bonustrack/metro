@@ -114,7 +114,7 @@ afterAll(async () => {
 });
 
 describe('a person added to read only', () => {
-  test('reads, pins and keeps their place, but sends nothing, changes no tag and gets no ticket for the agent’s server', async () => {
+  test('reads, pins and keeps their place, but sends nothing, changes no tag and gets only a watch ticket for the agent’s server', async () => {
     const chat = await start();
     const saved = await call('PATCH', `/api/chats/${chat}`, { members: [BOB, CAROL], readers: [BOB] });
     expect(chatOf(saved)).toMatchObject({ members: [BOB, CAROL], readers: [BOB], access: 'write' });
@@ -122,9 +122,18 @@ describe('a person added to read only', () => {
     expect(read.status).toBe(200);
     expect(chatOf(read)).toMatchObject({ access: 'read', manage: false, share: false });
     expect(read.body.ticket).toBe('');
+    expect(claimsOf(read.body.watch)).toMatchObject({ act: 'watch', sub: BOB, chat, org: TEST_OWNER, agent: AGENT, group: true });
+    expect(claimsOf(read.body.watch)).not.toHaveProperty('msg');
+    const same = await call('GET', `/api/chats/${chat}?known=${String(read.body.rev)}`, undefined, MEMBER);
+    expect(Object.keys(same.body).sort()).toEqual(['place', 'rev', 'same', 'ticket', 'watch']);
+    expect(same.body.ticket).toBe('');
+    expect(claimsOf(same.body.watch)).toMatchObject({ act: 'watch', sub: BOB, chat });
     expect((await call('POST', `/api/chats/${chat}/messages`, { text: 'let me in' }, MEMBER)).status).toBe(403);
     expect((await call('PUT', `/api/chats/${chat}/tags`, { status: 'Done' }, MEMBER)).status).toBe(403);
-    expect((await call('POST', `/api/chats/${chat}/ticket`, undefined, MEMBER)).status).toBe(403);
+    const fresh = await call('POST', `/api/chats/${chat}/ticket`, undefined, MEMBER);
+    expect(fresh.status).toBe(200);
+    expect(fresh.body.ticket).toBe('');
+    expect(claimsOf(fresh.body.watch)).toMatchObject({ act: 'watch', sub: BOB, chat });
     const first = (read.body.messages as { id: string }[])[0]?.id ?? '';
     expect((await call('POST', `/api/chats/${chat}/messages/${first}/ticket`, undefined, MEMBER)).status).toBe(403);
     expect((await call('PUT', `/api/chats/${chat}/pin`, undefined, MEMBER)).status).toBe(200);
@@ -132,7 +141,10 @@ describe('a person added to read only', () => {
     expect((await held.client.query("SELECT 1 FROM chat_messages WHERE role = 'user'")).rows).toHaveLength(1);
     const writer = await call('GET', `/api/chats/${chat}`, undefined, { sub: CAROL });
     expect(chatOf(writer).access).toBe('write');
-    expect(writer.body.ticket).not.toBe('');
+    expect(claimsOf(writer.body.ticket)).toMatchObject({ act: 'view', sub: CAROL });
+    expect(writer.body.watch).toBeUndefined();
+    const writerTicket = await call('POST', `/api/chats/${chat}/ticket`, undefined, { sub: CAROL });
+    expect(Object.keys(writerTicket.body)).toEqual(['ticket']);
     expect((await call('GET', '/api/chats', undefined, MEMBER)).body.chats).toMatchObject([{ id: chat, access: 'read' }]);
   });
 
@@ -289,7 +301,9 @@ describe('sharing outside the organization', () => {
     await signIn(guest.sub);
     const page = await call('GET', `/api/shared/chats/${chat}`, undefined, guest);
     expect(page.status).toBe(200);
-    expect(page.body).toMatchObject({ viewer: 'guest', ticket: '', spend: null, models: [], organization: 'Org 0000', agent: { id: AGENT } });
+    expect(page.body).toMatchObject({ viewer: 'guest', ticket: '', spend: null, models: [], organization: 'Org 0000', agent: { id: AGENT, host: expect.any(String) as string } });
+    expect(claimsOf(page.body.watch)).toMatchObject({ act: 'watch', sub: guest.sub, chat, org: TEST_OWNER, agent: AGENT, guest: true, aguest: true });
+    expect(claimsOf(page.body.watch).admin).toBeUndefined();
     expect(chatOf(page)).toMatchObject({ access: 'read', manage: false, share: false, shared: 'private', members: [], readers: [], guests: [], tags: { project: null, status: null, labels: [] } });
     expect((page.body.people as { id: string }[]).map((person) => person.id).sort()).toEqual([ALICE, guest.sub].sort());
     for (const hidden of [BOB, CAROL, stranger, 'Bob', 'Carol', 'outside.example']) expect(JSON.stringify(page.body)).not.toContain(hidden);
@@ -349,6 +363,7 @@ describe('sharing outside the organization', () => {
     const page = await call('GET', `/api/shared/chats/${chat}`, undefined, guest);
     expect(page.body.agent).toMatchObject({ id: AGENT, host: expect.any(String) as string });
     expect(claimsOf(page.body.ticket)).toMatchObject({ act: 'view', sub: guest.sub, chat, org: TEST_OWNER, agent: AGENT, guest: true, aguest: true });
+    expect(page.body.watch).toBeUndefined();
     const sent = await call('POST', `/api/shared/chats/${chat}/messages`, { text: 'Hello from outside, @Bob', model: { provider: 'anthropic', model: 'claude' } }, guest);
     expect(sent.status).toBe(200);
     const message = sent.body.message as { id: string; author: string; role: string; model?: unknown; mentions?: unknown[] };
@@ -385,8 +400,12 @@ describe('sharing outside the organization', () => {
     await call('PATCH', `/api/chats/${chat}`, { guests: [{ email: GUEST_EMAIL, access: 'read' }] });
     const page = await call('GET', `/api/shared/chats/${chat}`, undefined, guest);
     expect(page.body.ticket).toBe('');
-    expect((page.body.agent as { host?: string }).host).toBeUndefined();
-    for (const path of [`/api/shared/chats/${chat}/messages`, `/api/shared/chats/${chat}/ticket`]) expect((await call('POST', path, { text: 'hi' }, guest)).status).toBe(403);
+    expect(claimsOf(page.body.watch)).toMatchObject({ act: 'watch', sub: guest.sub, guest: true });
+    expect((page.body.agent as { host?: string }).host).toEqual(expect.any(String));
+    expect((await call('POST', `/api/shared/chats/${chat}/messages`, { text: 'hi' }, guest)).status).toBe(403);
+    const watch = await call('POST', `/api/shared/chats/${chat}/ticket`, undefined, guest);
+    expect(watch.body.ticket).toBe('');
+    expect(claimsOf(watch.body.watch)).toMatchObject({ act: 'watch', sub: guest.sub, guest: true });
     await call('PATCH', `/api/chats/${chat}`, { guests: [] });
     expect((await call('POST', `/api/shared/chats/${chat}/messages`, { text: 'hi' }, guest)).status).toBe(404);
     expect((await held.client.query('SELECT 1 FROM chat_messages WHERE author = $1', [guest.sub])).rows).toHaveLength(0);
@@ -412,6 +431,8 @@ describe('a public chat', () => {
     const page = await call('GET', `/api/shared/chats/${chat}`, undefined, null);
     expect(page.status).toBe(200);
     expect(page.body).toMatchObject({ viewer: 'public', ticket: '', spend: null, models: [], place: null });
+    expect(page.body.watch).toBeUndefined();
+    expect((page.body.agent as { host?: string }).host).toBeUndefined();
     expect(chatOf(page)).toMatchObject({ public: true, access: 'read', manage: false, share: false, members: [], readers: [], guests: [], pinned: false });
     expect((page.body.messages as { text: string | null }[])[0]?.text).toBe('Hello, the secret plan');
     const text = JSON.stringify(page.body);

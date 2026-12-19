@@ -110,6 +110,7 @@ export interface ChatPage {
   messages: ChatMessage[];
   people: ChatPerson[];
   ticket: string;
+  watch: string;
   rev: string | null;
   spend: ChatSpend | null;
   models: ChatModelUse[];
@@ -218,6 +219,8 @@ const ticketOf = (body: unknown): string => {
   return body.ticket;
 };
 
+const tickets = (body: unknown): Pick<ChatPage, 'ticket' | 'watch'> => ({ ticket: ticketOf(body), watch: isRecord(body) && typeof body.watch === 'string' ? body.watch : '' });
+
 const contextOf = (body: unknown): string | null => (isRecord(body) && typeof body.context === 'string' ? body.context : null);
 
 export async function fetchChats(): Promise<Chat[]> {
@@ -253,7 +256,7 @@ function toChatPage(body: unknown): ChatPage {
     chat: toChat(body.chat),
     messages: body.messages.map(toChatMessage),
     people: body.people.map(toPerson).filter((p): p is ChatPerson => p !== null),
-    ticket: ticketOf(body),
+    ...tickets(body),
     rev: revOf(body.rev),
     spend: toChatSpend(body.spend),
     models: toModelUses(body.models),
@@ -268,7 +271,7 @@ const nothingNew = (body: unknown): boolean => isRecord(body) && body.same === t
 
 export async function fetchChat(id: string, seen = true, known?: ChatPage): Promise<ChatPage> {
   const body = await call({ method: 'GET', base: `${chatsUrl()}/${id}${readQuery(seen, known?.rev ?? null)}` });
-  return known !== undefined && nothingNew(body) ? { ...known, ticket: ticketOf(body), place: placeOf(body) } : toChatPage(body);
+  return known !== undefined && nothingNew(body) ? { ...known, ...tickets(body), place: placeOf(body) } : toChatPage(body);
 }
 
 export async function saveChatPlace(id: string, place: ChatPlace | null): Promise<void> {
@@ -341,7 +344,7 @@ export async function fetchSharedChat(id: string, signedIn: boolean, known?: Sha
   if (isRecord(body) && body.member === true) return 'member';
   if (known !== undefined && nothingNew(body)) {
     noteGuest(id, known.viewer === 'guest');
-    return { ...known, ticket: ticketOf(body) };
+    return { ...known, ...tickets(body) };
   }
   return { ...toChatPage(body), ...sharedFacts(body) };
 }
@@ -383,9 +386,9 @@ export async function retrySend(id: string, message: string): Promise<{ ticket: 
 
 export const retryTicket = async (id: string, message: string): Promise<string> => (await retrySend(id, message)).ticket;
 
-export async function viewTicket(id: string): Promise<string> {
-  return ticketOf(await call({ method: 'POST', base: `${chatUrl(id)}/ticket` }));
-}
+const freshTickets = async (id: string): Promise<Pick<ChatPage, 'ticket' | 'watch'>> => tickets(await call({ method: 'POST', base: `${chatUrl(id)}/ticket` }));
+export const viewTicket = async (id: string): Promise<string> => (await freshTickets(id)).ticket;
+export const watchTicket = async (id: string): Promise<string> => (await freshTickets(id)).watch;
 
 export async function fetchWorkerParts(chat: string, worker: string): Promise<ChatPart[]> {
   const body = await call({ method: 'GET', base: `${chatsUrl()}/${chat}/workers/${encodeURIComponent(worker)}` });

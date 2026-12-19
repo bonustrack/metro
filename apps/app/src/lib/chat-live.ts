@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CHAT_STREAM_SINCE, pollLive, stopLiveWorkers, streamLive, streamRefused, type LivePost, type LiveView, type StreamHandlers } from '@metro-labs/client/api/chat-turns';
-import type { ChatMessage } from '@metro-labs/client/api/chats';
+import { ForbiddenError } from '@metro-labs/client/api/client';
+import { watchTicket, type ChatMessage } from '@metro-labs/client/api/chats';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import { refreshChat, refreshChats } from './chat-queries.js';
+import { refuseWatch } from './chat-watch.js';
 import { logError } from './log.js';
 import { queryError } from './queries.js';
 
@@ -12,6 +14,7 @@ const CHAT_LIVE_SINCE = '0.1.0-beta.352';
 const POLL_MS = 40_000;
 const RETRY_MS = 3_000;
 const SHORT_STREAM_MS = 5_000;
+const RENEW_GAP_MS = 60_000;
 const STOP_WAIT_MS = 30_000;
 const NOT_STOPPED = { one: 'The worker has not stopped yet. Try again.', all: 'Some workers have not stopped yet. Try again.' } as const;
 
@@ -95,6 +98,11 @@ export interface ChatLive {
   stopWorker: (worker: string, all: boolean) => void;
 }
 
+export interface LiveWatch {
+  renew: () => Promise<string>;
+  refused: () => void;
+}
+
 export interface LiveReader {
   poll: typeof pollLive;
   stream: typeof streamLive;
@@ -103,13 +111,35 @@ export interface LiveReader {
   streams: () => boolean;
   signal: AbortSignal;
   apply: (last: LiveView | null, next: LiveView) => LiveView;
+  watch?: LiveWatch;
 }
 
 export class LiveFollow {
   private last: LiveView | null = null;
   private noStream = false;
+  private renewed: string | null = null;
+  private renewedAt = 0;
 
   constructor(private readonly reader: LiveReader) {}
+
+  private ticket(): string {
+    return this.renewed ?? this.reader.ticket();
+  }
+
+  private async afterFailure(err: unknown): Promise<'stop' | 'again' | 'wait'> {
+    const { watch, signal } = this.reader;
+    if (watch === undefined || !(err instanceof ForbiddenError) || signal.aborted) return 'wait';
+    if (Date.now() - this.renewedAt <= RENEW_GAP_MS) {
+      watch.refused();
+      return 'stop';
+    }
+    this.renewedAt = Date.now();
+    this.renewed = await watch.renew().catch((failed: unknown) => {
+      logError('chat live')(failed);
+      return this.renewed;
+    });
+    return 'again';
+  }
 
   private take(next: LiveView): boolean {
     this.last = this.reader.apply(this.last, next);
@@ -117,26 +147,28 @@ export class LiveFollow {
   }
 
   private async once(): Promise<void> {
-    const { host, ticket, signal } = this.reader;
+    const { host, signal } = this.reader;
     if (!this.noStream && this.reader.streams()) {
-      await streamed<LiveView>({ open: (handlers) => this.reader.stream(host, ticket(), this.last?.seq ?? -1, signal, handlers), take: (next) => this.take(next), retryMs: RETRY_MS, noStream: () => { this.noStream = true; } });
+      await streamed<LiveView>({ open: (handlers) => this.reader.stream(host, this.ticket(), this.last?.seq ?? -1, signal, handlers), take: (next) => this.take(next), retryMs: RETRY_MS, noStream: () => { this.noStream = true; } });
       return;
     }
-    this.take(await bounded(signal, (bound) => this.reader.poll(host, ticket(), this.last?.seq ?? -1, bound)));
+    this.take(await bounded(signal, (bound) => this.reader.poll(host, this.ticket(), this.last?.seq ?? -1, bound)));
   }
 
   async run(): Promise<void> {
     while (!this.reader.signal.aborted) {
       try {
         await this.once();
-      } catch {
-        if (!this.reader.signal.aborted) await pause(RETRY_MS);
+      } catch (err) {
+        const next = await this.afterFailure(err);
+        if (next === 'stop') return;
+        if (next === 'wait' && !this.reader.signal.aborted) await pause(RETRY_MS);
       }
     }
   }
 }
 
-export function useChatLive(host: string | null, chat: string, ticket: string, enabled: boolean, streams = false): ChatLive {
+export function useChatLive(host: string | null, chat: string, ticket: string, enabled: boolean, streams = false, reads = false): ChatLive {
   const client = useQueryClient();
   const [view, setView] = useState<LiveView | null>(null);
   const [post, setPost] = useState<LivePost | null>(null);
@@ -160,11 +192,12 @@ export function useChatLive(host: string | null, chat: string, ticket: string, e
       setPost((previous) => keptPost(previous, kept));
       return kept;
     };
-    new LiveFollow({ poll: pollLive, stream: streamLive, host, ticket: () => current.current, streams: () => streaming.current, signal: control.signal, apply }).run().catch(logError('chat live'));
+    const watch = reads ? { watch: { renew: () => watchTicket(chat), refused: () => { refuseWatch(host); } } } : {};
+    new LiveFollow({ poll: pollLive, stream: streamLive, host, ticket: () => current.current, streams: () => streaming.current, signal: control.signal, apply, ...watch }).run().catch(logError('chat live'));
     return () => { control.abort(); };
-  }, [client, host, chat, enabled]);
+  }, [client, host, chat, enabled, reads]);
   const stopWorker = (worker: string, all: boolean): void => {
-    if (host === null) return;
+    if (host === null || reads) return;
     const asked: WorkerStopState = { worker, all, busy: true, error: null };
     const settle = (error: string | null): void => {
       setStop((now) => (now !== null && now.worker === worker && now.busy ? { ...now, busy: false, error } : now));
