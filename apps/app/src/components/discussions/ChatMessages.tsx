@@ -7,6 +7,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { FONT_SIZE } from '@stage-labs/kit/tokens';
 import type { ChatPart, ReplyState } from '@metro-labs/core/chat';
 import { personName, type ChatMessage, type ChatPerson } from '@metro-labs/client/api/chats';
+import { routeHash } from '@metro-labs/client/route';
 import { AgentAvatar } from '../AgentAvatar.js';
 import { Icon } from '../Icon.js';
 import { AgentMark } from './AgentClosed.js';
@@ -24,6 +25,7 @@ import { isOutgoing } from '../../lib/chat-outbox.js';
 import { answeredIds, dayBreaks, modelSwitches } from '../../lib/chat-order.js';
 import { mentionMarkdown } from '../../lib/mention-menu.js';
 import { MentionPeopleContext } from '../../lib/mention-people.js';
+import { skillMarkdown, skillOfHref, SkillLinksContext } from '../../lib/skill-links.js';
 import { dayWords, errorWords, eventWords, personOf, replyText, timeOf, tookWords, withoutError } from '../../lib/chat-words.js';
 import { allSides } from '../ui/edges.js';
 import { useHover } from '../ui/hover.js';
@@ -57,13 +59,20 @@ interface UserMessageProps {
   answered: boolean;
 }
 
+function skillPage(href: string): string | null {
+  const id = skillOfHref(href);
+  return id === null ? null : routeHash({ kind: 'org-skill', id });
+}
+
 function MessageText({ message, codeBackground }: { message: ChatMessage; codeBackground?: string }): ReactNode {
   const palette = useKitPalette();
   const people = useContext(MentionPeopleContext);
+  const skills = useContext(SkillLinksContext);
   const { text } = message;
   if (text === null) return <Text size="lg" color="secondary">This message could not be read.</Text>;
   if (text.trim() === '') return null;
-  return <MarkdownBlock text={mentionMarkdown(text, message.mentions ?? people)} size={FONT_SIZE.lg} lineHeight={MESSAGE_LINE} color={palette.link} linkImages codeBackground={codeBackground} />;
+  const shown = mentionMarkdown(skillMarkdown(text, skills), message.mentions ?? people);
+  return <MarkdownBlock text={shown} size={FONT_SIZE.lg} lineHeight={MESSAGE_LINE} color={palette.link} linkImages codeBackground={codeBackground} resolveLink={skills.size === 0 ? undefined : skillPage} />;
 }
 
 function OwnMessage({ message, answered }: Omit<UserMessageProps, 'author'>): ReactNode {

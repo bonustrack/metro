@@ -12,21 +12,21 @@ const STAGE = METRO_OWN_SKILLS.find((skill) => skill.name === 'stage')?.descript
 const MEMORY = METRO_OWN_SKILLS.find((skill) => skill.name === 'memory')?.description ?? '';
 
 describe('the skills a chat composer offers', () => {
-  test("are Metro's stage and memory and every skill the organization gave the agent, once each by name, sorted, never the box's own listing", () => {
+  test("are Metro's stage and memory and every skill the organization gave the agent, once each by name, sorted, with the organization skill's id, never the box's own listing", () => {
     expect(skillChoicesOf(GIVEN)).toEqual([
-      { name: 'hidden-one', description: 'Only for people: disable-model-invocation.' },
-      { name: 'memory', description: MEMORY },
-      { name: 'review-pr', description: 'Review a pull request end to end.' },
-      { name: 'stage', description: STAGE },
-      { name: 'weekly-report', description: 'The Monday report.' },
+      { id: 'skill000003', name: 'hidden-one', description: 'Only for people: disable-model-invocation.' },
+      { id: null, name: 'memory', description: MEMORY },
+      { id: 'skill000002', name: 'review-pr', description: 'Review a pull request end to end.' },
+      { id: null, name: 'stage', description: STAGE },
+      { id: 'skill000001', name: 'weekly-report', description: 'The Monday report.' },
     ]);
   });
 
   test("never offer the metro rules, a name no slash could name, or an organization copy of Metro's own names", () => {
-    expect(skillChoicesOf([{ name: 'Bad Name' }, { name: '../x' }, { name: 'old', managed: true }, { name: 'ok' }, { name: 'stage', description: 'A copy.' }, 'text', null])).toEqual([
-      { name: 'memory', description: MEMORY },
-      { name: 'ok', description: '' },
-      { name: 'stage', description: STAGE },
+    expect(skillChoicesOf([{ name: 'Bad Name' }, { name: '../x' }, { name: 'old', managed: true }, { name: 'ok' }, { id: 'skill000009', name: 'stage', description: 'A copy.' }, 'text', null])).toEqual([
+      { id: null, name: 'memory', description: MEMORY },
+      { id: null, name: 'ok', description: '' },
+      { id: null, name: 'stage', description: STAGE },
     ]);
     expect(skillChoicesOf([]).map((one) => one.name)).toEqual(['memory', 'stage']);
   });

@@ -17,6 +17,7 @@ interface MarkdownBlockProps {
   size?: number;
   lineHeight?: number;
   resolveLink?: ResolveLink;
+  plainLink?: PlainLink;
   color?: string;
   linkImages?: boolean;
   codeBackground?: string;
@@ -27,6 +28,7 @@ const BLOCK_GAP = 8;
 const HEADINGS = ['heading1', 'heading2', 'heading3', 'heading4', 'heading5', 'heading6'] as const;
 
 const FRAME_KEYS = ['backgroundColor', 'borderWidth', 'borderColor', 'borderRadius', 'marginTop', 'marginBottom'];
+const PLAIN_KEYS = ['color', 'fontFamily', 'fontSize', 'lineHeight'];
 const CODE_PAD = 10;
 const COPY_ROOM = 36;
 
@@ -114,14 +116,18 @@ function imageAsLink(styles: Record<string, object>): RenderRules {
 }
 
 type ResolveLink = (href: string) => string | null;
+type PlainLink = (href: string) => boolean;
 
 const plainText = (node: ASTNode): string => node.children.map((child) => child.content).join('');
 
-function linkRules(resolveLink: ResolveLink | undefined, mention: object): RenderRules {
+const allText = (node: ASTNode): string => (node.children.length === 0 ? node.content : node.children.map(allText).join(''));
+
+function linkRules(resolveLink: ResolveLink | undefined, plainLink: PlainLink | undefined, mention: object): RenderRules {
   return {
     link: (node: ASTNode, children: ReactNode[], _parent: ASTNode[], styles: Record<string, object>) => {
       const href = attribute(node, 'href');
       if (href.startsWith(MENTION_HREF)) return <Text key={node.key} style={mention}>{plainText(node)}</Text>;
+      if (plainLink?.(href) === true) return <Text key={node.key} style={pick(styles.body, PLAIN_KEYS)}>{allText(node)}</Text>;
       const inApp = resolveLink?.(href) ?? null;
       return (
         <Text key={node.key} style={styles.link} accessibilityRole="link" {...(inApp === null ? outLinkProps(href) : pageLinkProps(inApp))}>
@@ -132,10 +138,10 @@ function linkRules(resolveLink: ResolveLink | undefined, mention: object): Rende
   };
 }
 
-export const MarkdownBlock = memo(function MarkdownBlock({ text, size = FONT_SIZE.lg, lineHeight = 23, resolveLink, color, linkImages = false, codeBackground }: MarkdownBlockProps): ReactNode {
+export const MarkdownBlock = memo(function MarkdownBlock({ text, size = FONT_SIZE.lg, lineHeight = 23, resolveLink, plainLink, color, linkImages = false, codeBackground }: MarkdownBlockProps): ReactNode {
   const { styles, code } = useStyles(size, lineHeight, color, codeBackground);
   const mentionColor = useMentionColor();
-  const rules = useMemo(() => ({ ...tableRules, ...codeRules(code), ...linkRules(resolveLink, { color: mentionColor }), ...(linkImages ? imageAsLink(styles) : {}) }), [linkImages, styles, code, resolveLink, mentionColor]);
+  const rules = useMemo(() => ({ ...tableRules, ...codeRules(code), ...linkRules(resolveLink, plainLink, { color: mentionColor }), ...(linkImages ? imageAsLink(styles) : {}) }), [linkImages, styles, code, resolveLink, plainLink, mentionColor]);
   return (
     <RNMarkdown style={styles} rules={rules} markdownit={PARSER}>
       {text}

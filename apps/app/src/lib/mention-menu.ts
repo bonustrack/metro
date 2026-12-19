@@ -53,18 +53,22 @@ export function activeMention(matches: readonly MentionChoice[], key: string, ac
   return Math.max(0, matches.findIndex((person) => person.id === active.id));
 }
 
-function codeSpans(text: string): Span[] {
+export function codeSpans(text: string): Span[] {
   return [...text.matchAll(CODE)].map((found) => ({ start: found.index, end: found.index + found[0].length }));
 }
+
+export const inCode = (code: readonly Span[], at: number): boolean => code.some((block) => at >= block.start && at < block.end);
+
+export const plainMarkdown = (text: string): string => text.replace(SPECIAL, '\\$&');
 
 export function mentionMarkdown(text: string, mentions: readonly ChatMention[]): string {
   if (mentions.length === 0) return text;
   const code = codeSpans(text);
-  const spans = mentionSpans(text, mentions).filter((span) => !code.some((block) => span.start >= block.start && span.start < block.end));
+  const spans = mentionSpans(text, mentions).filter((span) => !inCode(code, span.start));
   let out = '';
   let at = 0;
   for (const span of spans) {
-    out += `${text.slice(at, span.start)}[@${text.slice(span.start + 1, span.end).replace(SPECIAL, '\\$&')}](${MENTION_HREF}${span.id})`;
+    out += `${text.slice(at, span.start)}[@${plainMarkdown(text.slice(span.start + 1, span.end))}](${MENTION_HREF}${span.id})`;
     at = span.end;
   }
   return out + text.slice(at);

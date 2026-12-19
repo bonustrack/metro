@@ -1,19 +1,17 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type TextInput, type TextInputKeyPressEventData, type ViewStyle } from 'react-native';
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { DROPDOWN_MENU, DropdownMenu, DropdownMenuItem } from '@stage-labs/kit/react-native/menu';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { fetchChatSkills, type SkillChoice, type SkillSource } from '@metro-labs/client/api/chat-skills';
+import type { SkillChoice, SkillSource } from '@metro-labs/client/api/chat-skills';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { caretIn, insertSkill, menuAction, menuView, MENU_ROWS, queryKey, scrollFor, skillQuery, type Caret, type MenuAction, type MenuView, type SkillQuery, type Span } from '../../lib/skill-menu.js';
-import { orgKey } from '../../lib/queries.js';
+import { useChatSkillsQuery } from '../../lib/chat-queries.js';
 import { NO_SHRINK, WEB } from '../../lib/style.js';
 
 const ROW = DROPDOWN_MENU.lineHeight + 2 * DROPDOWN_MENU.itemPadY;
 const MENU_WIDTH = 480;
-const SKILLS_STALE_MS = 60_000;
 const FAILED = 'The skills of this agent could not be loaded.';
 const PENDING_NAMES = [60, 44] as const;
 
@@ -96,18 +94,9 @@ export function useTyped(text: string, setText: (text: string) => void, input: R
   return { query, key, closed: dismissed?.key === key && dismissed.text === text, lit, selection: placed, onSelection, keys };
 }
 
-const useChatSkills = (source: SkillSource | null, wanted: boolean): UseQueryResult<SkillChoice[]> =>
-  useQuery({
-    queryKey: orgKey('chat-skills', source?.agent ?? ''),
-    queryFn: () => (source === null ? Promise.resolve([]) : fetchChatSkills(source)),
-    enabled: source !== null && wanted,
-    staleTime: SKILLS_STALE_MS,
-    retry: false,
-  });
-
 export function useSkillMenu(source: SkillSource | null, text: string, setText: (text: string) => void, input: RefObject<TextInput | null>): SkillMenu {
   const typed = useTyped(text, setText, input, SLASH, source !== null);
-  const list = useChatSkills(source, typed.query !== null);
+  const list = useChatSkillsQuery(source?.agent ?? '', source !== null && typed.query !== null);
   const view = typed.query === null || typed.closed ? null : menuView(list, typed.query, { key: typed.lit.key, name: typed.lit.id });
   const matches = view?.kind === 'list' ? view.matches : [];
   const active = view?.kind === 'list' ? view.active : 0;

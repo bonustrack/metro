@@ -1,7 +1,8 @@
+import { useMemo } from 'react';
 import { focusManager, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { forOrganization } from '@metro-labs/client/auth/org-route';
 import { HttpError } from '@metro-labs/client/api/client';
-import type { SkillSource } from '@metro-labs/client/api/chat-skills';
+import { fetchChatSkills, type SkillChoice, type SkillSource } from '@metro-labs/client/api/chat-skills';
 import { fetchChatTagOptions, fetchChatView, saveChatTags, saveChatView } from '@metro-labs/client/api/chat-tags';
 import { changeChat, fetchChat, fetchChats, markChatUnread, postChatMessage, type Chat, type ChatActivity, type ChatChange, type ChatMessage, type ChatPage, type ChatPlace } from '@metro-labs/client/api/chats';
 import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
@@ -16,6 +17,7 @@ import { keepUnread, keptUnread, releaseUnread } from './kept-unread.js';
 import { useLivePoll } from './live-state.js';
 import { logError } from './log.js';
 import { orgKey, sharedChatKeys, useServerStatuses } from './queries.js';
+import { mayNameSkill, skillLinksOf, type SkillLinks } from './skill-links.js';
 
 const CHAT_SINCE = '0.1.0-beta.341';
 
@@ -23,6 +25,7 @@ const LIST_POLL_MS = 30_000;
 const WORKING_POLL_MS = 10_000;
 const CHAT_POLL_MS = 10_000;
 const VIEW_POLL_MS = 5 * 60_000;
+const SKILLS_STALE_MS = 60_000;
 
 const chatsKey = (): string[] => orgKey('chats');
 const chatKey = (id: string): string[] => orgKey('chat', id);
@@ -207,3 +210,12 @@ export function chatGate(server: Server | undefined, status: ServerStatus | unde
 }
 
 export const skillsSourceOf = (agent: string, gate: ChatGate): SkillSource | null => (gate.kind === 'open' ? { agent } : null);
+
+export const useChatSkillsQuery = (agent: string, enabled: boolean): UseQueryResult<SkillChoice[]> =>
+  useQuery({ queryKey: orgKey('chat-skills', agent), queryFn: () => fetchChatSkills({ agent }), enabled, staleTime: SKILLS_STALE_MS, retry: false });
+
+export function useSkillLinks(agent: string, messages: readonly ChatMessage[]): SkillLinks {
+  const wanted = useMemo(() => mayNameSkill(messages.flatMap((message) => (message.role === 'user' ? [message.text] : []))), [messages]);
+  const { data } = useChatSkillsQuery(agent, wanted);
+  return useMemo(() => skillLinksOf(data), [data]);
+}

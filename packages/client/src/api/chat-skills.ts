@@ -3,6 +3,7 @@ import { METRO_SLASH_SKILLS } from './metro-skills.js';
 import { fetchAgentSkills } from './org-skills.js';
 
 export interface SkillChoice {
+  id: string | null;
   name: string;
   description: string;
 }
@@ -15,7 +16,7 @@ const NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 function choiceOf(value: unknown): SkillChoice | null {
   if (!isRecord(value) || typeof value.name !== 'string' || !NAME_RE.test(value.name) || value.managed === true) return null;
-  return { name: value.name, description: str(value.description).replace(/\s+/g, ' ').trim() };
+  return { id: typeof value.id === 'string' && value.id !== '' ? value.id : null, name: value.name, description: str(value.description).replace(/\s+/g, ' ').trim() };
 }
 
 export function skillChoicesOf(org: readonly unknown[]): SkillChoice[] {

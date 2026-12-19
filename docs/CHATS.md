@@ -1290,7 +1290,10 @@ networks.
   each by name, never from the box (its `GET /api/claude/skills` went on 2026-12-06); a placeholder
   row while it loads, one line only when api.metro.box does not answer, never an empty list.
   Claude Code's own commands are not offered. The chats home's composer has it too, with the skills
-  of the agent picked there.
+  of the agent picked there. In a sent message, `/<name>` links to the skill's page when it names one
+  of the agent's organization skills (2026-12-19, `lib/skill-links.ts`; the same list and cache, read
+  only when a message holds such a name); Metro's own skills, a guest and a list that is loading or
+  failed keep plain text (see `docs/rules/APP.md`, A skill in a message links to its page).
 - A failed reply ends in one framed error, like the approval card (an exclamation mark, "The agent
   could not finish this reply" in red, the error under it for everyone; `ReplyError` in
   `ChatMessages.tsx`; Less, 2026-12-19: "we should not repeat things, it should be framed as
