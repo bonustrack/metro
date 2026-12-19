@@ -142,11 +142,16 @@ function forProvider(setup: ModelSetup, provider: Provider): Connection | null {
 
 export const bareModel = (requested: string): string => PREFIX_RE.exec(requested)?.[2]?.trim() ?? requested;
 
-export function resolveRoute(requested: string, setup: ModelSetup): Route | null {
+export function prefixedModel(requested: string): { provider: Provider; model: string } | null {
   const explicit = PREFIX_RE.exec(requested);
-  if (explicit !== null && isProvider(explicit[1])) {
-    const conn = forProvider(setup, explicit[1]);
-    if (conn !== null) return { connection: conn, model: (explicit[2] ?? '').trim() };
+  return explicit !== null && isProvider(explicit[1]) ? { provider: explicit[1], model: (explicit[2] ?? '').trim() } : null;
+}
+
+export function resolveRoute(requested: string, setup: ModelSetup): Route | null {
+  const explicit = prefixedModel(requested);
+  if (explicit !== null) {
+    const conn = forProvider(setup, explicit.provider);
+    if (conn !== null) return { connection: conn, model: explicit.model };
   }
   const primary = primaryRoute(setup);
   if (primary === null) return null;
@@ -174,13 +179,22 @@ export function runnerModel(setup: ModelSetup): string | null {
   return primary === null || primary.model === '' ? null : routeLabel(primary);
 }
 
-function routesOf(setup: ModelSetup): Route[] {
-  return [...(setup.primary === null ? [] : [setup.primary]), ...setup.fallbacks].flatMap((ref) => {
+const mainSteps = (setup: ModelSetup): Fallback[] => [...(setup.primary === null ? [] : [setup.primary]), ...setup.fallbacks];
+
+const everyStep = (setup: ModelSetup): Fallback[] => [...mainSteps(setup), ...(setup.helpers === null || setup.helpers === undefined ? [] : [setup.helpers.primary, ...setup.helpers.fallbacks])];
+
+function routesOf(setup: ModelSetup, steps = mainSteps(setup)): Route[] {
+  return steps.flatMap((ref) => {
     const conn = setup.connections.find((c) => c.id === ref.connection);
     const model = ref.model === '' ? (conn?.model ?? '') : ref.model;
     return conn === undefined || model === '' ? [] : [{ connection: conn, model }];
   });
 }
+
+export const routeModels = (setup: ModelSetup): string[] => [...new Set(routesOf(setup, everyStep(setup)).map(routeLabel))];
+
+export const routeConnections = (setup: ModelSetup): Connection[] =>
+  [...new Set(everyStep(setup).map((step) => step.connection))].flatMap((id) => connectionOf(setup, id) ?? []);
 
 export function modelsBody(setup: ModelSetup): Record<string, unknown> {
   const listed = routesOf(setup)

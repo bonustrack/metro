@@ -112,4 +112,23 @@ describe('the live switch', () => {
     await models.sync();
     expect(told).toEqual(['openrouter:openai/gpt-5.2', 'openrouter:anthropic/claude-sonnet-5', null]);
   });
+
+  test('a backup model added under the same primary goes to the session with the route models, so a worker may ask for it', async () => {
+    const models = orgModelsFor(api, key);
+    const told: [string | null, string[]][] = [];
+    watchModelChanges(models, (model, routeModels) => {
+      told.push([model, routeModels]);
+      return true;
+    }, () => setupOf(models.current()));
+    const rows = [deliveredRow('or000000001', 'openrouter', { credential: keyCredential('sk-or-secret') })];
+    api.delivery = delivery({ connection: 'or000000001', model: 'openai/gpt-5.2' }, rows);
+    await models.sync();
+    api.delivery = delivery({ connection: 'or000000001', model: 'openai/gpt-5.2' }, rows, [{ connection: 'or000000001', model: 'qwen/qwen3' }]);
+    await models.sync();
+    await models.sync();
+    expect(told).toEqual([
+      ['openrouter:openai/gpt-5.2', ['openrouter:openai/gpt-5.2']],
+      ['openrouter:openai/gpt-5.2', ['openrouter:openai/gpt-5.2', 'openrouter:qwen/qwen3']],
+    ]);
+  });
 });

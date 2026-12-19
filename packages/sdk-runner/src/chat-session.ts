@@ -90,7 +90,7 @@ export class ChatSession {
     const options = chatOptions(cfg, metro.tools.config, resume, this.canUseTool, this.headers.env(process.env), chatServer(this.share, homedir(), (title) => { this.out({ t: 'title', title }); }, undefined, this.tags.when(live)), live, live ? this.askers : null, memory);
     const session = this.open({ prompt: this.input, options });
     this.session = session;
-    session.applyFlagSettings(allowedOnly(cfg.model)).catch((err: unknown) => {
+    session.applyFlagSettings(allowedOnly(cfg.model, cfg.routeModels)).catch((err: unknown) => {
       log.warn({ err: errMsg(err) }, 'chat: the session could not be held to the Gateway page model');
     });
     this.sendFirst(request, first);

@@ -135,9 +135,9 @@ export function announceToolList(): void {
 
 const MODEL_NOTICE = 'notifications/metro/model';
 
-function noticeModel(session: McpSession | undefined, model: string | null): boolean {
+function noticeModel(session: McpSession | undefined, model: string | null, models: string[]): boolean {
   if (session?.streamAttached !== true) return false;
-  session.server.notification({ method: MODEL_NOTICE, params: { model } }).catch((err: unknown) => {
+  session.server.notification({ method: MODEL_NOTICE, params: { model, models } }).catch((err: unknown) => {
     channelLog('session: the model notice failed', errMsg(err));
   });
   return true;
@@ -152,7 +152,7 @@ export async function createMetroMcp(options: { liveEvents?: boolean; publish?: 
   httpHandler: (req: IncomingMessage, res: ServerResponse) => Promise<void>;
   startInbound: () => void;
   setLiveEvents: (on: boolean) => void;
-  switchModel: (model: string | null) => boolean;
+  switchModel: (model: string | null, models: string[]) => boolean;
 }> {
   await activeSlot?.close();
   await activeSides?.closeAll();
@@ -218,7 +218,7 @@ export async function createMetroMcp(options: { liveEvents?: boolean; publish?: 
     slot.setLive(on);
   };
 
-  const switchModel = (model: string | null): boolean => noticeModel(slot.current, model);
+  const switchModel = (model: string | null, models: string[]): boolean => noticeModel(slot.current, model, models);
 
   return { httpHandler, startInbound, setLiveEvents, switchModel };
 }

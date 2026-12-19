@@ -761,7 +761,7 @@ describe('MCP tool search', () => {
       res.end('event: message_stop\ndata: {"type":"message_stop"}\n\n');
     };
     try {
-      const turn = { ...afterSearch('claude-sonnet-5'), output_config: { effort: 'high' } };
+      const turn = { ...afterSearch('claude-opus-4-1-20250805'), output_config: { effort: 'high' } };
       const res = await post('/gateway/v1/messages', turn, { 'x-claude-code-agent-id': 'a1', 'anthropic-beta': TOOL_SEARCH_BETAS });
       expect(res.status).toBe(200);
       await res.text();

@@ -1,11 +1,12 @@
 import type { IncomingMessage } from 'node:http';
 import type { ChatModel } from '@metro-labs/core/chat';
-import { pickedRoute } from './chat-pick.js';
+import { pickedRoute, type PickedBy } from './chat-pick.js';
 import { helperRequest, requestKind, type RequestKind } from './effort.js';
 import { chainOf, routesToTry, type Lane } from './fallback.js';
 import { GatewayError } from './forward.js';
 import { helperSetup, pinnedRoute, resolveRoute, type ModelSetup, type Route } from './model-config.js';
 import { namedChoice, WORKERS, type Chosen } from './named.js';
+import { workerPick } from './worker-pick.js';
 
 const NO_ROUTE = "metro gateway: no model is set up for this agent yet: enroll it with its organization and choose a model on the organization's Gateway page";
 
@@ -19,7 +20,7 @@ export interface Plan {
   head: Route;
   routes: Route[];
   scope: string;
-  picked: boolean;
+  picked: PickedBy | null;
 }
 
 export interface PlanDeps {
@@ -44,18 +45,24 @@ function leadOf(req: IncomingMessage, sent: Record<string, unknown>, setup: Mode
   return pick === null ? null : pickedRoute(pick, setup, requested, !forWorkers(req, sent, named, requested));
 }
 
+interface Picked {
+  by: PickedBy;
+  routes: Route[];
+}
+
+function pickOf(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string, named: boolean, pick: ChatModel | null): Picked | null {
+  const chat = leadOf(req, sent, setup, requested, named, pick);
+  if (chat !== null) return { by: 'chat', routes: [chat] };
+  const worker = named ? null : workerPick(req, sent, setup, requested);
+  return worker === null ? null : { by: 'worker', routes: worker };
+}
+
 export function planOf(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string, deps: PlanDeps, pick: ChatModel | null): Plan {
   const named = deps.named === true ? namedChoice(requested, setup) : null;
   const { lane, setup: chain, primary } = named ?? chosenChain(req, sent, setup, requested);
-  const own = chainOf(primary, chain, requested);
-  const picked = leadOf(req, sent, setup, requested, named !== null, pick);
+  const picked = pickOf(req, sent, setup, requested, named !== null, pick);
   const scope = deps.scope ?? '';
-  return {
-    lane,
-    kind: kindOf(req, sent, named !== null, requested),
-    head: picked ?? primary,
-    routes: picked === null ? routesToTry(own) : [picked],
-    scope: picked === null ? scope : `${scope}\nchat`,
-    picked: picked !== null,
-  };
+  const base = { lane, kind: kindOf(req, sent, named !== null, requested) };
+  if (picked === null) return { ...base, head: primary, routes: routesToTry(chainOf(primary, chain, requested)), scope, picked: null };
+  return { ...base, head: picked.routes[0] ?? primary, routes: picked.routes, scope: `${scope}\n${picked.by}`, picked: picked.by };
 }

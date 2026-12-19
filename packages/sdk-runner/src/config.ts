@@ -9,6 +9,7 @@ export interface RunnerConfig {
   cwd: string;
   claude: string | null;
   model: string | null;
+  routeModels: string[];
   permissionMode: PermissionMode;
   prompt: string | null;
   rulesFile: string | null;
@@ -20,6 +21,15 @@ const given = (value: string | undefined): string | null => {
   const trimmed = value?.trim() ?? '';
   return trimmed === '' ? null : trimmed;
 };
+
+function modelList(value: string | undefined): string[] {
+  try {
+    const parsed: unknown = JSON.parse(given(value) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((model): model is string => typeof model === 'string' && model !== '') : [];
+  } catch {
+    return [];
+  }
+}
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
   const value = given(env[name]);
@@ -43,6 +53,7 @@ export function runnerConfig(env: NodeJS.ProcessEnv = process.env, cwd = process
     cwd: realDir(cwd),
     claude: given(env.METRO_RUNNER_CLAUDE),
     model: given(env.METRO_RUNNER_MODEL),
+    routeModels: modelList(env.METRO_RUNNER_ROUTE_MODELS),
     permissionMode: env.METRO_RUNNER_PERMISSION_MODE === 'bypass' ? 'bypassPermissions' : 'auto',
     prompt: given(env.METRO_RUNNER_PROMPT),
     rulesFile: given(env.METRO_RUNNER_RULES_FILE),

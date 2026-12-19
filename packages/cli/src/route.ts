@@ -5,6 +5,8 @@ import { agentsDir } from './local.js';
 const PROVIDERS = new Set(['bedrock', 'openrouter', 'codex', 'routeway', 'gemini']);
 const ANTHROPIC = 'anthropic';
 
+const ROUTE_MODELS_MAX = 32;
+
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 interface Routed {
@@ -22,14 +24,22 @@ function routedIn(cfg: unknown): Routed | null {
   return model === '' ? null : { provider: text((conn as { provider?: unknown }).provider), model };
 }
 
-function routed(dir: string): Routed | null {
+function viewOf(dir: string): unknown {
   const path = join(dir, 'model.json');
   if (!existsSync(path)) return null;
   try {
-    return routedIn(JSON.parse(readFileSync(path, 'utf8')));
+    return JSON.parse(readFileSync(path, 'utf8'));
   } catch {
     return null;
   }
+}
+
+const routed = (dir: string): Routed | null => routedIn(viewOf(dir));
+
+export function routeModels(dir = agentsDir()): string[] {
+  const view = viewOf(dir);
+  const models: unknown = typeof view === 'object' && view !== null ? (view as { models?: unknown }).models : undefined;
+  return Array.isArray(models) ? models.filter((model): model is string => typeof model === 'string' && model !== '').slice(0, ROUTE_MODELS_MAX) : [];
 }
 
 const prefixed = (found: Routed | null): string | null => (found !== null && PROVIDERS.has(found.provider) ? `${found.provider}:${found.model}` : null);

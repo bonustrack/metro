@@ -35,15 +35,15 @@ async function connected(cfg: RunnerConfig, hooks: AppHooks, release: () => Prom
   const store = new SessionStore(cfg.statePath, cfg.claudeDir, cfg.cwd);
   let tools: MetroTools | null = null;
   const automationStore = new AutomationStore(join(dirname(cfg.statePath), 'automation'));
-  const runner = new Runner({ store, automationStore, readOnly: (tool) => tools?.readOnly(tool) ?? false, ...hooks });
+  const runner = new Runner({ store, automationStore, routeModels: cfg.routeModels, readOnly: (tool) => tools?.readOnly(tool) ?? false, ...hooks });
   const link = await MetroLink.open(cfg.mcpUrl, cfg.key, {
     channel: (event) => { runner.chat(event); },
     call: (notice) => { runner.calls.notice(notice); },
     callState: (state) => { runner.calls.reconcile(state.route); },
     toolsChanged: () => { tools?.changed(); },
-    model: (model) => {
+    model: (model, routeModels) => {
       log.info({ model }, 'sdk-runner: the Gateway page picked a model');
-      runner.switchModel(model).catch((err: unknown) => {
+      runner.switchModel(model, routeModels).catch((err: unknown) => {
         log.warn({ err: errMsg(err) }, 'sdk-runner: could not switch the model');
       });
     },

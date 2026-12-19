@@ -7,7 +7,7 @@ import { runChild } from './child.js';
 import { headlessEnv, NO_UPDATES } from './claude-env.js';
 import { localAgent } from './local.js';
 import { withLock } from './lock.js';
-import { currentModel, permissionMode, systemPrompt, type PermissionMode } from './route.js';
+import { currentModel, permissionMode, routeModels, systemPrompt, type PermissionMode } from './route.js';
 import { installDependencies, ranges, readOrNull } from './runtime-install.js';
 import { findBun, localPort, runtimeDir } from './runtime.js';
 
@@ -112,7 +112,7 @@ function prepareIn(store: string, opts: RunnerPrepare, log: (line: string) => vo
   return { entry: join(store, ENTRY), claude };
 }
 
-export function runnerEnv(key: string, port: number, model: string | null, mode: PermissionMode, prompt: string | null, claude: string): Record<string, string> {
+export function runnerEnv(key: string, port: number, model: string | null, mode: PermissionMode, prompt: string | null, claude: string, models: readonly string[] = []): Record<string, string> {
   return {
     METRO_RUNNER_MCP_URL: `http://127.0.0.1:${String(port)}/mcp`,
     METRO_RUNNER_CLAUDE: claude,
@@ -120,6 +120,7 @@ export function runnerEnv(key: string, port: number, model: string | null, mode:
     METRO_RUNNER_PERMISSION_MODE: mode,
     METRO_RUNNER_RULES_FILE: RULES_FILE,
     ...(model === null ? {} : { METRO_RUNNER_MODEL: model }),
+    ...(models.length === 0 ? {} : { METRO_RUNNER_ROUTE_MODELS: JSON.stringify(models) }),
     ...(prompt === null ? {} : { METRO_RUNNER_PROMPT: prompt }),
   };
 }
@@ -153,6 +154,6 @@ export async function agentSession(args: string[] = []): Promise<number> {
   const bun = findBun();
   const runner = prepareRunner({ bun });
   process.stderr.write('metro agent: this agent runs as one Agent SDK session: a light front talks, background workers do the work\n');
-  const env = { ...(await headlessEnv(runner.claude, 'metro agent')), ...runnerEnv(agent.key, localPort(), currentModel(), permissionMode(), systemPrompt(), runner.claude) };
+  const env = { ...(await headlessEnv(runner.claude, 'metro agent')), ...runnerEnv(agent.key, localPort(), currentModel(), permissionMode(), systemPrompt(), runner.claude, routeModels()) };
   return runChild(bun, [runner.entry], env);
 }

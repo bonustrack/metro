@@ -15,7 +15,9 @@ describe('the agent view of the model setup', () => {
   test('the agent view names the primary connection and the route model, and never a credential', () => {
     const keyed = configured();
     keyed.primary = { connection: connectionId('openrouter'), model: 'x/y' };
-    expect(JSON.parse(modelViewText(keyed) ?? '')).toEqual({ version: 2, route: connectionId('openrouter'), connections: [{ id: connectionId('openrouter'), provider: 'openrouter', model: 'x/y' }] });
+    expect(JSON.parse(modelViewText(keyed) ?? '')).toEqual({ version: 2, route: connectionId('openrouter'), connections: [{ id: connectionId('openrouter'), provider: 'openrouter', model: 'x/y' }], models: ['openrouter:x/y'] });
+    keyed.fallbacks = [{ connection: connectionId('codex'), model: '' }];
+    expect((JSON.parse(modelViewText(keyed) ?? '') as { models: string[] }).models).toEqual(['openrouter:x/y', 'codex:gpt-5.3-codex']);
     expect(modelViewText(keyed)).not.toContain('or-key');
     const subscribed = setupOf('anthropic', [makeConnection('anthropic', { claudeToken: CLAUDE_TOKEN })]);
     subscribed.primary = { connection: connectionId('anthropic'), model: 'claude-opus-5' };
