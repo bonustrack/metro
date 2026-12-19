@@ -208,7 +208,7 @@ below works.
    computer call measured inside gVisor.
 3. **`agy` in metro.box chats** (`docs/NATIVE-RUNTIMES.md` step 2) with the Google login in the
    runner sandbox, on one agent first. It goes first because it is the one runtime that needs a
-   login near the agent.
+   login near the agent. Designed in Step 3 design (below).
 4. **Codex in metro.box chats** (`docs/NATIVE-RUNTIMES.md` step 1) in the runner sandbox, through
    the gateway's `/v1/responses`.
 5. **Measure before Claude Code moves**: a set of real chat tasks run both ways (Claude Code with
@@ -549,6 +549,154 @@ sandbox and its image are the deploy half.
   the memory routine tool answers that it is not set up in the runner; the design's Monitor lines
   are not built.
 
+## Step 3 design (2026-12-20)
+
+`agy` answers metro.box chats from the runner sandbox, on Emma first. Nothing else moves: Claude
+Code chats, the main session and the memory routine stay on the box.
+
+### What was measured (2026-12-20)
+
+- **Proxy and hosts** (Less's Mac, `agy` 1.6.1, a local proxy that logs only host names): `agy`
+  follows `HTTPS_PROXY` (Go's standard proxy support). A one-line prompt reached seven hosts.
+  With a proxy that lets through only `daily-cloudcode-pa.googleapis.com` (the model),
+  `aicode.googleapis.com`, `oauth2.googleapis.com` (the token refresh) and `www.googleapis.com`,
+  it answered the same, in 5 s; the refused ones were Google's usage logging
+  (`play.googleapis.com`), the profile picture (`lh3.googleusercontent.com`) and the
+  auto-updater (a `run.app` address).
+- **Login** (the runner image on Linux, no keyring): `agy login --status` exits 1 when signed out.
+  `agy login --no-browser` prints a Google sign-in address and waits for the code. The sign-in
+  uses PKCE (S256), offline access and one scope, and Google sends the browser to
+  `https://antigravity.google/oauth-callback`, which shows the code. On the Mac the login is in
+  the Keychain; the Linux binary knows the desktop keyrings and an `auth.json` file, so where the
+  runner keeps it is checked at the first real sign-in.
+- **Conversations** are one SQLite file each (`~/.gemini/antigravity-cli/conversations/<id>.db`),
+  rewritten in place, never appended.
+- **Events** (`--output-format stream-json`): `init` (the conversation id, the tool list),
+  `step_update` (each step, its tool and parameters, its tokens), `text_delta` (test F of
+  `docs/NATIVE-RUNTIMES.md`) and `result` (status, answer, tokens, denied actions). In headless
+  mode a tool that needs a permission is refused and named in `denied_actions`.
+- **Models**: `agy models` lists the ids the organization's Gemini connection uses
+  (`gemini-4-neon-high`, …), so a model id passes as it is.
+- **ACP** (`agy acp`, Less's Mac, a local MCP server with one tool): `initialize` announces
+  session load and resume, image prompts and MCP over HTTP. A session given one HTTP MCP server
+  with headers sent all of them on every request (6 of 6), asked permission for the tool call
+  (allow once, reject once), and answered with the tool's result. With the custom agent: 6,720 new
+  input tokens and 9.5 s, against 18,106 and 13.2 s without. With it, asked to run a command, it
+  said it has no terminal; `search_web` and `generate_image` worked through the four hosts, and the
+  image was saved in `agy`'s own folder.
+
+### The Google login, in the runner only
+
+- An admin signs the agent's runner in from the machine page (Settings, Antigravity): Metro asks
+  the runner for a sign-in address (the runner runs `agy login --no-browser`), the admin opens it
+  in their own browser, signs in, and pastes the code Google shows. Metro passes the code to the
+  runner, which hands it to `agy`, then reads `agy login --status`. Sign out runs `agy logout`.
+- **The code crosses the page and the daemon, the login never does.** The code works once and is
+  worthless without the PKCE verifier, which stays inside `agy`. The refresh token is written
+  only in the runner's home (`/srv/agents/<name>/runner`, 700, user `runner`), out of the agent's
+  reach, and nothing ever reads it out.
+- One login per agent, so each agent's Google account stays its own (Decision 3).
+- Daemon routes, admin only: `GET /api/runner/login` (signed in or not), `POST /api/runner/login`
+  (start; answers the address), `POST /api/runner/login/code` (`{code}`), `DELETE
+  /api/runner/login`. The daemon reaches a new `/login` path of the runner service with the
+  runner key; one sign-in waits at a time, 10 minutes at most.
+
+### Google through the daemon
+
+- **A CONNECT proxy in the daemon on port 8422**, which Docker does not publish: the runner
+  reaches it on the link, other sandboxes cannot (the `agents` network has no traffic between
+  sandboxes), the public address never does.
+- **The runner key is the proxy credential**: `HTTPS_PROXY=http://runner:<key>@<agent link
+  ip>:8422`, which Go sends as `Proxy-Authorization`. Anything else is 407, and a request carrying
+  `x-forwarded-for` is refused. The agent, in the same sandbox as the daemon, reaches the port but
+  cannot read the runner key (`<agents dir>/runner-key`, 0600, user `metro`).
+- **Only `CONNECT <host>:443` to the four hosts above** (`oauth2.googleapis.com` also takes the
+  sign-in's code exchange); any other host, port or method is 403 and logged with its host, so a
+  host Google adds shows at once. The list is one constant. The daemon resolves the name itself
+  and refuses a private, loopback or link-local address.
+- **The tunnel carries bytes only**: TLS runs end to end and the daemon never sees inside. One log
+  line per tunnel (host, bytes each way, duration), never content.
+- Only `HTTPS_PROXY` is set, with `NO_PROXY` naming the daemon's link address: `agy`'s calls to
+  `/mcp` are plain HTTP and go straight to the daemon. The runner sandbox stays offline otherwise.
+
+### The `agy` chat process
+
+- The setup line that starts a chat process in the runner gains `runtime: 'agy'`; the runner then
+  starts `agy-main.ts` (new, `packages/sdk-runner`) instead of `chat-main.ts`. The lines both ways
+  stay the same (`turn`, `answer`, `stop`, `end` in; `part`, `delta`, `done`, `idle` out), so
+  `ChatTurns`, kept sessions, stop and the 2 hour and 8 hour limits stay in the daemon.
+- **Driven through `agy acp`** (the Agent Client Protocol, JSON-RPC on stdio), not stream-json:
+  `agy acp --agent metro --disable-telemetry`, in one folder per chat under the runner's home,
+  with the proxy settings above. Stream-json cannot work here: its `--settings` refuses
+  `mcpServers` and its MCP file is one per home, while each chat process sends its own
+  `x-metro-turn-stream`. ACP names the MCP servers per session.
+- **`session/new`** names one MCP server, `metro` (`type: http`): the daemon's `/mcp` on the link,
+  with the runner key, the chat header, the chat's turn stream and `x-metro-computer: agy`; then
+  the model (`session/set_model`) and the effort. A chat it already knows is `session/load`ed.
+- **The custom agent `metro`** (`.agents/agents/metro.md` in that folder: `mainAgent: true`,
+  `inheritMcp: true`, `tools: [search_web, generate_image]`, no body, so Google keeps
+  Antigravity's own system prompt) turns `agy`'s machine tools off: terminal, files, browser
+  (Decision 8).
+- **Metro answers `agy`'s permission requests**: allow once for a `metro` MCP tool and the two
+  pure tools, reject anything else. Metro's policies and approvals then apply in the daemon and
+  mcp.metro.box as for every chat. This is stricter than `--dangerously-skip-permissions`, which
+  stays unused.
+- **Metro's chat rules** go as the first message of a new session (test B), never in the system
+  prompt (which Google refuses) and not in a rules file (test C: not read in print mode).
+- **Lines**: `agent_message_chunk` becomes `delta`; a completed `tool_call_update` becomes a
+  `part` with the tool's name, as Claude Code chats show tools; the `session/prompt` result
+  (`stopReason`, tokens) becomes `done`; an error or a process that dies becomes `done` with the
+  error. The turn's images go inline in the prompt (`promptCapabilities.image`), as Claude Code
+  chats send them.
+- **A generated image** lands in `agy`'s folder in the runner, where neither the agent nor the
+  chat can read it. The process sends it back on the runner stream, and the daemon shares it into
+  the chat as `share_file` does (written as the agent in `chat-files`).
+
+### Which chats go to the runner
+
+- A chat goes to `agy` when its model is on a `gemini` connection (the chat's own pick, else the
+  agent's route) and the agent has a runner that answers with a signed-in `agy`. `takes` in
+  `boot.ts` becomes that test; every other chat stays where it is.
+- Without a runner or a login, a Gemini chat gets one line saying the runner is not signed in to
+  Google, with the machine page's link, instead of today's 429.
+- A switch to or from a Gemini model starts a new session given the chat's visible messages
+  (`docs/NATIVE-RUNTIMES.md`, Decision 2). The route's effort becomes `--effort`.
+
+### Sessions and usage
+
+- The conversation lives in the runner's home (restic backs up `/srv/agents`). `chats.session`
+  holds `agy:<conversation id>`, so a Claude Code session is never resumed in `agy` or the
+  reverse. It is not uploaded to Metro's sessions, since the file is rewritten in place; a
+  conversation the runner lost starts again from the chat's visible messages.
+- `agy` calls Google itself, so gateway.metro.box sees none of it: no `model_calls` row, no usage
+  window, no fallback. The daemon logs each turn's tokens from the `session/prompt` result; the
+  Gateway page misses these chats at first.
+
+### What `agy` chats lack at first
+
+- Background workers (Claude Code's Agent tool; `agy`'s own subagents go off with its tools), live
+  activity, voice, the main session, and a fallback to another provider's model.
+
+### Measured before it reaches another agent (Decision 7)
+
+- Gemini chats fail today (every call 429), so there is no speed to beat on the same model. On
+  Emma, the same ten real chat tasks run on her current chat model (Claude Code on the box) and on
+  Gemini in the runner: time to the first delta and to the answer, tool calls, and whether every
+  Metro and computer tool worked. It goes further only if every tool works and the first delta is
+  not slower.
+
+### Server changes
+
+- None on the host: Emma's link, runner and timer exist. The release's runner image carries the
+  new process. Less signs Emma's runner in from her machine page.
+
+### Answered (Less, 2026-12-20)
+
+1. **The pure tools that stay**: `search_web` (Google search) and `generate_image`, which have no
+   twin on the computer, if they work through the four hosts; `read_url_content` goes (twin of
+   `web_fetch`). Decision 8.
+2. **No background workers at first** in `agy` chats, on Emma first. Decision 9.
+
 ## Decisions
 
 1. **Gemini's login** (Less, 2026-12-19): "Allow the login on the box". With this plan, the box
@@ -567,3 +715,8 @@ sandbox and its image are the deploy half.
    nothing.
 7. **Faster, as free, no tool lost** (Less, 2026-12-19): every move is measured and ships only if
    it is faster and every tool the agent has today still works (see Faster, as free, no tool lost).
+8. **`agy` keeps Google search and image generation** (Less, 2026-12-20): `search_web` and
+   `generate_image` stay in the custom agent's `tools` if they work through the four hosts;
+   every other `agy` tool is off.
+9. **`agy` chats start without background workers** (Less, 2026-12-20), on Emma first; step 3 is
+   built once this design is merged.
