@@ -20,7 +20,8 @@ import { isSkillAdmin } from './SkillList.js';
 import { SkillAgents } from './SkillAgents.js';
 import { People } from '../people/People.js';
 import { SkillEditor, SkillFiles } from './SkillFiles.js';
-import { EditorSkeleton, FilesSkeleton, SkillRevisions } from './SkillRevisions.js';
+import { FilesSkeleton, SkillRevisions } from './SkillRevisions.js';
+import { PreviewSkeleton } from './SkillPreview.js';
 import { SkillUsage } from './SkillUsage.js';
 import { useSkillEdit, type SkillEdit } from './skill-edit.js';
 import { go } from '../../lib/nav.js';
@@ -159,7 +160,7 @@ function PageSkeleton(): ReactNode {
         <MemberNote admin={admin} />
       </Head>
       <FilesSkeleton adding={admin} />
-      <EditorSkeleton />
+      <PreviewSkeleton />
     </Groups>
   );
 }

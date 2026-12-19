@@ -3,7 +3,7 @@ import type { SkillChoice } from '@metro-labs/client/api/chat-skills';
 import { skillsSourceOf } from '../src/lib/chat-queries.ts';
 import { activeIndex, caretIn, insertSkill, matchSkills, menuAction, menuView, queryKey, scrollFor, skillQuery, type MenuAction } from '../src/lib/skill-menu.ts';
 
-const skill = (name: string): SkillChoice => ({ name, description: `${name} things` });
+const skill = (name: string): SkillChoice => ({ id: null, name, description: `${name} things` });
 const SKILLS = ['memory', 'metro', 'review-pr', 'stage', 'weekly-report'].map(skill);
 const names = (list: SkillChoice[]): string[] => list.map((one) => one.name);
 

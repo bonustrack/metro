@@ -16,14 +16,15 @@ const AREA = [GROW, styles.area];
 
 interface TextEditorProps {
   label: string;
+  labelHidden?: boolean;
   name: string;
   value: string;
   disabled: boolean;
   onChangeText: (text: string) => void;
 }
 
-export function TextEditor({ label, name, value, disabled, onChangeText }: TextEditorProps): ReactNode {
-  return <FormField label={label} name={name} value={value} disabled={disabled} onChangeText={onChangeText} style={[GROW, EDITOR]} inputProps={NO_ASSIST} />;
+export function TextEditor({ label, labelHidden = false, name, value, disabled, onChangeText }: TextEditorProps): ReactNode {
+  return <FormField label={label} labelHidden={labelHidden} name={name} value={value} disabled={disabled} onChangeText={onChangeText} style={[GROW, EDITOR]} inputProps={NO_ASSIST} />;
 }
 
 export function TextEditorSkeleton({ label, lines }: { label: string; lines: readonly SkeletonWidth[] }): ReactNode {

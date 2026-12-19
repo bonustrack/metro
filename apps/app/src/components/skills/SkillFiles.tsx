@@ -7,12 +7,14 @@ import { TextEditor } from '../TextEditor.js';
 import { Group } from '../ui/Group.js';
 import { Item } from '../ui/Item.js';
 import { FileMark } from './SkillMark.js';
+import { SkillPreview, ViewFrame, ViewTabs } from './SkillPreview.js';
 import type { SkillEdit } from './skill-edit.js';
 import { pickFiles, releasePicked } from '../../lib/chat-pick.js';
 import { saveChatFile } from '../../lib/chat-file-view.js';
 import { logError } from '../../lib/log.js';
 import { queryError } from '../../lib/queries.js';
 import { addFiles, changeWords, draftRows, editText, removeFile, SKILL_MD, textOf, type DraftRow, type NewFile } from '../../lib/skill-draft.js';
+import { isMarkdown, type SkillView } from '../../lib/skill-preview.js';
 import { storageWords } from '../../lib/skill-words.js';
 
 const STATE_WORDS: Record<DraftRow['state'], string | null> = { same: null, edited: 'Changed, not saved', new: 'New, not saved', replaced: 'Replaced, not saved' };
@@ -29,7 +31,7 @@ function iconOf(row: DraftRow): IconName {
 const opensAsText = (row: DraftRow): boolean => row.file !== null && row.file.text !== null && row.state !== 'replaced';
 
 function fileLine(row: DraftRow, open: string): string {
-  const parts = [storageWords(row.size), row.file?.executable === true ? 'Script' : null, STATE_WORDS[row.state], row.path === open ? 'In the editor' : null];
+  const parts = [storageWords(row.size), row.file?.executable === true ? 'Script' : null, STATE_WORDS[row.state], row.path === open ? 'Shown below' : null];
   return parts.filter((part) => part !== null).join(' · ');
 }
 
@@ -63,12 +65,19 @@ interface FilesProps {
 }
 
 export function SkillEditor({ detail, edit, editable }: FilesProps): ReactNode {
+  const [view, setView] = useState<SkillView>('preview');
   const file = openFile(detail.files, edit.open, draftRows(detail.files, edit.draft));
   if (file === null) return null;
+  const text = textOf(edit.draft, file) ?? '';
+  const markdown = isMarkdown(file.path);
   return (
-    <Group wide>
-      <TextEditor label={file.path} name="skill-file" value={textOf(edit.draft, file) ?? ''} disabled={!editable || edit.busy} onChangeText={(text) => { edit.change(editText(edit.draft, file, text)); }} />
-    </Group>
+    <ViewFrame label={file.path} tabs={markdown ? <ViewTabs view={view} editable={editable} onChange={setView} /> : null}>
+      {markdown && view === 'preview' ? (
+        <SkillPreview path={file.path} text={text} />
+      ) : (
+        <TextEditor label={file.path} labelHidden name="skill-file" value={text} disabled={!editable || edit.busy} onChangeText={(next) => { edit.change(editText(edit.draft, file, next)); }} />
+      )}
+    </ViewFrame>
   );
 }
 
@@ -76,7 +85,7 @@ function rowItems(row: DraftRow, props: FilesProps, download: Download): MenuIte
   const { edit, editable, detail } = props;
   const stored = row.file;
   return [
-    ...(opensAsText(row) ? [{ label: 'Open in the editor', onSelect: () => { edit.setOpen(row.path); } }] : []),
+    ...(opensAsText(row) ? [{ label: 'Show below', onSelect: () => { edit.setOpen(row.path); } }] : []),
     ...(stored === null ? [] : [{ label: 'Download', onSelect: () => { download.run(stored); } }]),
     ...(editable && row.path !== SKILL_MD ? [{ label: 'Remove', icon: 'trash' as const, danger: true, separated: true, onSelect: () => { edit.change(removeFile(edit.draft, row.path, detail.files)); } }] : []),
   ];
