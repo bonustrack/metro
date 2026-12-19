@@ -80,7 +80,7 @@ agent sandbox (gVisor, today's box)            runner sandbox (gVisor, one per a
         +--------- gateway.metro.box, mcp.metro.box -----+
 ```
 
-1. **The computer is the daemon's own `/mcp`**: `bash` (and file tools, see open question 1),
+1. **The computer is the daemon's own `/mcp`**: `bash`, `read_file`, `write_file` and `edit_file`,
    run as the agent user through `asUser` (`agent-user/user.ts`), like everything the agent does
    today. No new process in the agent's sandbox.
 2. **One runner sandbox per agent**, from one runner image (Claude Code from the pinned Agent SDK
@@ -97,14 +97,10 @@ agent sandbox (gVisor, today's box)            runner sandbox (gVisor, one per a
 
 ## Open questions
 
-1. **Bash only, or bash and file tools?** Both run only in the agent's sandbox. Recommendation:
-   keep `read_file`, `write_file` and `edit_file`; models edit far more reliably with an edit tool
-   than with shell commands.
-2. **One runner sandbox per agent** (recommended, measured above) or one for all.
-3. **Workers**: Claude Code's subagents with the tools off, using the computer (to test).
-4. **Transcripts**: they live in the runner sandbox; the session saver (`apps/daemon/src/sessions/`)
+1. **Workers**: Claude Code's subagents with the tools off, using the computer (to test).
+2. **Transcripts**: they live in the runner sandbox; the session saver (`apps/daemon/src/sessions/`)
    reads the agent's home today, so it must read them from there or receive them.
-5. **Who starts the runner sandbox**: started with the agent on the host (simple, static), or a
+3. **Who starts the runner sandbox**: started with the agent on the host (simple, static), or a
    host manager per session (`docs/HOSTED-SESSIONS.md`). Recommendation: per agent first.
 
 ## Steps (each ships alone)
@@ -123,3 +119,9 @@ agent sandbox (gVisor, today's box)            runner sandbox (gVisor, one per a
 
 1. **Gemini's login** (Less, 2026-12-19): "Allow the login on the box". With this plan, the box
    means the agent's runner sandbox, out of the agent's reach.
+2. **The computer offers bash and file tools** (Less, 2026-12-19): `bash`, `read_file`,
+   `write_file`, `edit_file`, all run in the agent's sandbox only; models edit far more reliably
+   with an edit tool than with shell commands.
+3. **One runner sandbox per agent** (Less, 2026-12-19, after the measurements): about 12 MB each,
+   and each organization's logins stay apart.
+4. **Step 1 starts once this page is merged** (Less, 2026-12-19).
