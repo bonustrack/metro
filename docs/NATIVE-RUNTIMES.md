@@ -149,7 +149,9 @@ Not measured: tool approvals, workers, compaction, session files, anything on a 
 ## Decisions (Less, 2026-12-19)
 
 1. **Gemini's login**: decided after the `--cloud_code_endpoint` test. If agy cannot work without
-   a login on the box, the choice goes back to Less with the result.
+   a login on the box, the choice goes back to Less with the result. The test found no way (agy
+   refuses the flag), and Less chose "Allow the login on the box"; `docs/RUNNER-SANDBOXES.md` puts
+   it in the agent's runner sandbox, out of the agent's reach.
 2. **A switch across runtimes** in one chat starts a new session given the chat's visible
    messages: good enough.
 3. **Emma tries Codex in chats first** (most of the organization's ChatGPT calls, so a week gives
