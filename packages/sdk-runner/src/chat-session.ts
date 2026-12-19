@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { homedir } from 'node:os';
+import { computerImages, type ImageReader } from './chat-files.js';
 import { query, type CanUseTool, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { CHAT_ERROR_MAX, clip } from '@metro-labs/core/chat';
 import { approvalId, newId } from '@metro-labs/core/ids';
@@ -21,7 +21,7 @@ import { chatOptions, kept } from './chat-turn.js';
 import { SessionTimers, type SessionTiming } from './chat-timers.js';
 import { WorkBook, type WorkerEnd } from './chat-work.js';
 import type { RunnerConfig } from './config.js';
-import { stageChat, type Staged } from './stage.js';
+import { stageFor } from './stage-file.js';
 import { sessionMemory } from './memory.js';
 import { allowedOnly, type OpenSession } from './runner.js';
 import { startedCommand } from './session-watch.js';
@@ -64,8 +64,9 @@ export class ChatSession {
   private headers: ChatHeaders | null = null;
   private metro: ChatMetro | null = null;
   private load: SkillLoader = () => Promise.resolve(null);
+  private images: ImageReader | null = null;
 
-  constructor(private readonly out: (line: SessionLine) => void, private readonly open: OpenSession = query, timing?: Partial<SessionTiming>, private readonly loader?: SkillLoader, private readonly memory: (cfg: RunnerConfig) => Promise<string> = sessionMemory, private readonly stage: (cfg: RunnerConfig, resume: string | null) => Promise<Staged> = stageChat, private readonly openMetro: OpenMetro = chatMetro) {
+  constructor(private readonly out: (line: SessionLine) => void, private readonly open: OpenSession = query, timing?: Partial<SessionTiming>, private readonly loader?: SkillLoader, private readonly memory: (cfg: RunnerConfig) => Promise<string> = sessionMemory, private readonly stage: typeof stageFor = stageFor, private readonly openMetro: OpenMetro = chatMetro) {
     this.book = new WorkBook(() => { this.workersChanged(); });
     this.askers = new ChatAskers(() => (this.claimed ?? this.asking)?.owners ?? [], (line) => { this.out(line); });
     this.tags = new TagAsks((line) => { this.out(line); });
@@ -80,6 +81,7 @@ export class ChatSession {
     this.load = this.loader ?? skillLoader(cfg.mcpUrl, cfg.key);
     const [memory, staged, metro] = await Promise.all([this.memory(cfg), this.stage(cfg, request.resume), this.openMetro(cfg, request.stream)]);
     this.metro = metro;
+    this.images = cfg.computer === null ? null : computerImages((name, args) => metro.call(name, args));
     if (this.closed || first.stopping) {
       this.shutdown(ENDED_EARLY);
       return;
@@ -90,7 +92,7 @@ export class ChatSession {
       this.shutdown(NO_SESSION);
       return;
     }
-    const options = chatOptions(cfg, metro.tools.config, resume, this.canUseTool, this.headers.env(process.env), chatServer(this.share, homedir(), (title) => { this.out({ t: 'title', title }); }, undefined, this.tags.when(live)), live, live ? this.askers : null, memory);
+    const options = chatOptions(cfg, metro.tools.config, resume, this.canUseTool, this.headers.env(process.env), chatServer(this.share, cfg.agentHome, (title) => { this.out({ t: 'title', title }); }, undefined, this.tags.when(live), cfg.computer === null), live, live ? this.askers : null, memory);
     const session = this.open({ prompt: this.input, options });
     this.session = session;
     session.applyFlagSettings(allowedOnly(cfg.model, cfg.routeModels)).catch((err: unknown) => {
@@ -165,7 +167,7 @@ export class ChatSession {
   }
 
   private sendFirst(request: ChatRequest, reply: Reply): void {
-    turnContent(request, personLoader(this.load, request.id, this.out))
+    turnContent(request, personLoader(this.load, request.id, this.out), this.images)
       .then((content) => {
         if (!this.closed) this.input?.push(this.message(content, reply));
       })
@@ -297,7 +299,7 @@ export class ChatSession {
     const switched = this.switched(request).catch((err: unknown) => {
       log.warn({ err: errMsg(err) }, 'chat: the model or effort picked for this message could not be applied, so the last one stays');
     });
-    Promise.all([turnContent(request, personLoader(this.load, request.id, this.out)), switched])
+    Promise.all([turnContent(request, personLoader(this.load, request.id, this.out), this.images), switched])
       .then(([content]) => { this.input?.push(this.message(content, reply)); })
       .catch((err: unknown) => {
         log.warn({ err: errMsg(err) }, 'chat: a message could not be handed to the session');

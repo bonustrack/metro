@@ -1,0 +1,44 @@
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { errMsg, log } from '@metro-labs/core/log';
+import { RUNNER_PORT } from '@metro-labs/core/runner-link';
+import { projectFolder } from './session-store.js';
+import { setupEnv, startRunnerService } from './runner-service.js';
+
+const CHAT_ENTRY = join(dirname(fileURLToPath(import.meta.url)), 'chat-main.ts');
+
+function signalGroup(child: ChildProcessWithoutNullStreams, signal: NodeJS.Signals): void {
+  try {
+    if (child.pid !== undefined) process.kill(-child.pid, signal);
+  } catch (err) {
+    log.debug({ err: errMsg(err), signal }, 'runner: the chat process was already gone');
+  }
+}
+
+function given(name: string): string {
+  const value = process.env[name]?.trim() ?? '';
+  if (value === '') throw new Error(`${name} is not set; start the runner with metro runner`);
+  return value;
+}
+
+const home = process.env.HOME ?? homedir();
+const claudeDir = process.env.CLAUDE_CONFIG_DIR ?? join(home, '.claude');
+const service = startRunnerService({
+  port: Number(process.env.METRO_RUNNER_PORT) || RUNNER_PORT,
+  hostname: process.env.METRO_RUNNER_HOST ?? '0.0.0.0',
+  key: given('METRO_AGENT_KEY'),
+  start: (setup) => spawn(process.execPath, [CHAT_ENTRY], { cwd: home, env: setupEnv(process.env, setup), stdio: ['pipe', 'pipe', 'pipe'], detached: true }),
+  signal: signalGroup,
+  transcripts: join(claudeDir, 'projects', projectFolder(home)),
+});
+log.info({ port: service.port }, 'runner: listening for chat processes from Metro');
+for (const name of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(name, () => {
+    service.stop().then(() => process.exit(0), (err: unknown) => {
+      log.warn({ err: errMsg(err) }, 'runner: the service did not stop cleanly');
+      process.exit(1);
+    });
+  });
+}

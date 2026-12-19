@@ -1,6 +1,7 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { CHAT_FILE_MAX, CHAT_FILES_MAX, fileNameOf, fileTypeOf, INLINE_IMAGE_TYPES } from '@metro-labs/core/chat';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 
@@ -88,6 +89,42 @@ export function userContent(text: string, files: readonly TurnFile[]): UserConte
   for (const file of files) {
     if (images.length >= CHAT_FILES_MAX) break;
     const block = imageBlock(file);
+    if (block !== null) images.push(block);
+  }
+  return images.length === 0 ? text : [{ type: 'text', text }, ...images];
+}
+
+export type ImageReader = (file: TurnFile) => Promise<ImageBlock | null>;
+
+type CallTool = (name: string, args: Record<string, unknown>) => Promise<CallToolResult>;
+
+const IMAGE_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+const isImageType = (value: unknown): value is ImageType => typeof value === 'string' && IMAGE_TYPES.has(value);
+const BASE64_MAX = Math.ceil(IMAGE_INLINE_MAX / 3) * 4;
+
+function imageOf(result: CallToolResult): ImageBlock | null {
+  if (result.isError === true) return null;
+  for (const part of result.content) {
+    if (part.type === 'image' && isImageType(part.mimeType) && part.data.length <= BASE64_MAX) return { type: 'image', source: { type: 'base64', media_type: part.mimeType, data: part.data } };
+  }
+  return null;
+}
+
+export const computerImages = (call: CallTool): ImageReader => async (file) => {
+  if (!INLINE_IMAGE_TYPES.has(file.type) || file.size > IMAGE_INLINE_MAX) return null;
+  try {
+    return imageOf(await call('read_file', { path: file.path }));
+  } catch (err) {
+    log.warn({ err: errMsg(err) }, 'chat: an image could not be read through the computer, so it is only listed');
+    return null;
+  }
+};
+
+export async function userContentWith(text: string, files: readonly TurnFile[], read: ImageReader): Promise<UserContent> {
+  const images: ImageBlock[] = [];
+  for (const file of files) {
+    if (images.length >= CHAT_FILES_MAX) break;
+    const block = await read(file);
     if (block !== null) images.push(block);
   }
   return images.length === 0 ? text : [{ type: 'text', text }, ...images];
