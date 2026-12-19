@@ -45,6 +45,9 @@ import { chatCallAskers, toolUseOf } from '../mcp-server/chat-askers.js';
 import { connectorCallAnswered } from './server-approvals.js';
 import { chatCallMeta, TOOL_CALL } from '@metro-labs/http/mcp-server-protocol';
 import { askersMeta, callThread, forwardCall, OLD_MEMORY_TOOL, OLD_MEMORY_TOOLS } from './forward-tools.js';
+import { COMPUTER_TOOLS, runComputerTool } from '../computer/tools.js';
+import type { ComputerResult } from '../computer/media.js';
+import type { ComputerMode } from '../computer/session.js';
 
 interface CallRequest {
   params: { name: string; arguments?: Record<string, unknown>; _meta?: unknown };
@@ -72,7 +75,7 @@ const CORE_DISPATCH: Record<
   get_profile: dispatchGetProfile,
 };
 
-export const toolList = (chat = false): { tools: PublishedTool[] } => ({ tools: listedTools(chat) });
+export const toolList = (chat = false, computer?: ComputerMode): { tools: PublishedTool[] } => ({ tools: listedTools(chat, computer) });
 
 let schemaSignature: { version: string; value: string } | undefined;
 
@@ -178,7 +181,7 @@ async function runTool(
   hooks: ToolHooks,
 ): Promise<ToolResult> {
   const name = req.params.name;
-  if (declaredGroup(name) === undefined) return errResult(`unknown tool: ${name}`);
+  if (declaredGroup(name) === undefined || COMPUTER_TOOLS.has(name)) return errResult(`unknown tool: ${name}`);
   const given = givenCall(req.params.arguments);
   if (given === undefined) return errResult(ACCOUNT_SHAPE);
   const { args: a, approval } = given;
@@ -269,6 +272,15 @@ function connectorToolHandler(req: CallRequest, hooks: ToolHooks): Promise<Conne
   return hooks.chat === true ? chatConnectorCall(req, args) : sessionConnectorCall(args);
 }
 
+function computerToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ComputerResult> {
+  const name = req.params.name;
+  const session = hooks.computer;
+  if (session === undefined) return Promise.resolve(errResult(`unknown tool: ${name}`));
+  const args = req.params.arguments ?? {};
+  settlePromptsFor(name, args);
+  return runComputerTool(name, args, session);
+}
+
 const TOOL_LIST_CHANGED = 'notifications/tools/list_changed';
 
 export interface SchemaNotice {
@@ -287,19 +299,20 @@ export function registerToolHandlers(
 ): void {
   server.setRequestHandler(ListToolsRequestSchema, () => {
     notice?.markCurrent();
-    return toolList(hooks.chat === true);
+    return toolList(hooks.chat === true, hooks.computer?.mode);
   });
   server.setRequestHandler(
     CallToolRequestSchema,
     ((
       req: CallRequest,
       extra: NotifyingExtra,
-    ): Promise<ToolResult | ConnectorResult> => {
+    ): Promise<ToolResult | ConnectorResult | ComputerResult> => {
       notice?.deliver(() =>
         extra.sendNotification({ method: TOOL_LIST_CHANGED }),
       );
       const name = req.params.name;
       if (OLD_MEMORY_TOOLS.has(name)) return Promise.resolve(errorResult(OLD_MEMORY_TOOL));
+      if (COMPUTER_TOOLS.has(name)) return computerToolHandler(req, hooks);
       if (SERVER_TOOLS.has(name)) return connectorToolHandler(req, hooks);
       return forwardedTool(name) === undefined ? callToolHandler(req, hooks) : forwardedToolHandler(req, hooks);
     }) as Parameters<typeof server.setRequestHandler>[1],

@@ -30,6 +30,21 @@ describe('tool groups', () => {
     }
   });
 
+  test('the computer tools declare their groups, take no channel rule, and are listed only for a session that asked for them', () => {
+    const computer = { bash: 'write', bash_output: 'read', bash_kill: 'write', read_file: 'read', write_file: 'write', edit_file: 'write', glob: 'read', grep: 'read' };
+    for (const [name, group] of Object.entries(computer)) {
+      expect(declaredGroup(name)).toBe(group);
+      expect(UNGATED.has(name)).toBe(true);
+      expect(toolList().tools.some((t) => t.name === name)).toBe(false);
+      expect(toolList(true).tools.some((t) => t.name === name)).toBe(false);
+      expect(toolList(false, 'base').tools.some((t) => t.name === name)).toBe(true);
+    }
+    expect(declaredGroup('apply_patch')).toBe('write');
+    expect(UNGATED.has('apply_patch')).toBe(true);
+    expect(toolList(false, 'base').tools.some((t) => t.name === 'apply_patch')).toBe(false);
+    expect(toolList(false, 'codex').tools.some((t) => t.name === 'apply_patch')).toBe(true);
+  });
+
   test('an unknown tool counts as write', () => {
     expect(toolGroupOf('a_tool_nobody_declared')).toBe('write');
   });

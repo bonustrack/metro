@@ -11,6 +11,7 @@ import { runRead } from './read-tool.js';
 import { allowedAgents, currentIdentity } from './request-identity.js';
 import { str } from '@metro-labs/core/str';
 import { sendSpeech } from './speech-send.js';
+import type { ComputerSession } from '../computer/session.js';
 
 type Station = NonNullable<ReturnType<typeof stationForLine>>;
 
@@ -211,6 +212,7 @@ const MESSAGE_HANDLERS: Record<string, MessageHandler> = {
 export interface ToolHooks {
   onSent?: (messageId: string) => void;
   chat?: boolean;
+  computer?: ComputerSession;
 }
 
 export async function dispatchMessageTool(

@@ -12,6 +12,8 @@ import { GET_PROFILE_TOOL } from './profile-lookup.js';
 import { LIST_CHANNELS_TOOL } from './channel-tool.js';
 import type { ToolDef } from './tool-def.js';
 import { OLD_MEMORY_TOOLS } from './forward-tools.js';
+import { CODEX_DEFS, COMPUTER_DEFS, COMPUTER_TOOLS, computerDefs } from '../computer/tools.js';
+import type { ComputerMode } from '../computer/session.js';
 
 const defOf = (tool: StationTool): ToolDef => ({
   name: tool.name,
@@ -30,9 +32,9 @@ const LOCAL_DEFS: ToolDef[] = [
   GET_PROFILE_TOOL,
 ];
 
-reserveToolNames([...LOCAL_DEFS.map((def) => def.name), ...OLD_MEMORY_TOOLS]);
+reserveToolNames([...LOCAL_DEFS.map((def) => def.name), ...COMPUTER_TOOLS, ...OLD_MEMORY_TOOLS]);
 
-export const UNGATED: ReadonlySet<string> = new Set<string>(['list_accounts', 'create_upload', ...SERVER_TOOLS]);
+export const UNGATED: ReadonlySet<string> = new Set<string>(['list_accounts', 'create_upload', ...SERVER_TOOLS, ...COMPUTER_TOOLS]);
 
 export const ungated = (name: string): boolean => UNGATED.has(name) || forwardedTool(name) !== undefined;
 
@@ -51,6 +53,8 @@ const SERVER_GROUPS: Record<string, Pick<ToolDef, 'group' | 'destructive'>> = {
 
 export const TOOL_DEFS: ToolDef[] = [
   ...LOCAL_DEFS,
+  ...COMPUTER_DEFS,
+  ...CODEX_DEFS,
   ...[...connectorTools(), ...skillTools([])].map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, ...SERVER_GROUPS[tool.name] })),
 ];
 
@@ -86,8 +90,9 @@ const published = (def: ToolDef, loaded: boolean): PublishedTool => ({
   ...(loaded ? { _meta: ALWAYS_LOAD } : {}),
 });
 
-export const listedTools = (chat = false): PublishedTool[] => [
+export const listedTools = (chat = false, computer?: ComputerMode): PublishedTool[] => [
   ...LOCAL_DEFS.map((def) => published(def, !chat && ALWAYS_LOADED.has(def.name))),
+  ...(computer === undefined ? [] : computerDefs(computer).map((def) => published(def, true))),
   ...connectorTools().map((tool) => (BOX_LOADED.has(tool.name) ? { ...tool, _meta: ALWAYS_LOAD } : tool)),
 ];
 

@@ -17,6 +17,7 @@ import { web, type RawGetSink } from './raw-get-stream.js';
 import { sharedCalls } from '../voice/shared.js';
 import { CALL_STATE } from '@metro-labs/core/call';
 import { clientDiagnostic, diagnosticTag, type SessionDiagnostic } from './diagnostics.js';
+import { computerFor, type ComputerMode, type ComputerSession } from '../computer/session.js';
 
 export const channelLog = (...a: unknown[]): void => {
   console.error('[metro-mcp]', ...a);
@@ -59,6 +60,7 @@ export interface SessionInit {
   ledger: ReplayLedger;
   live: () => boolean;
   onClosed: (session: McpSession) => void;
+  computer?: ComputerMode | null;
 }
 
 export class McpSession {
@@ -77,6 +79,7 @@ export class McpSession {
   private issuedSchema: string | undefined;
   private announcing = false;
   private readonly onClosed: (session: McpSession) => void;
+  private readonly computer: ComputerSession | undefined;
   private readonly openedAt = new Date().toISOString();
   private clientInitializedAt: string | null = null;
   private lastStreamAttachedAt: string | null = null;
@@ -89,6 +92,7 @@ export class McpSession {
     this.live = init.live;
     this.issuedSchema = init.adopted ? undefined : toolSchemaSignature();
     this.onClosed = init.onClosed;
+    this.computer = computerFor(init.computer);
     this.eventStore = new BoundedEventStore();
     this.transport = sessionTransport(init.id, this.eventStore, init.adopted);
     this.server = new Server(
@@ -109,6 +113,7 @@ export class McpSession {
       onSent: (id): void => {
         this.relay.noteSent(id);
       },
+      ...(this.computer === undefined ? {} : { computer: this.computer }),
     });
     this.relay = new InboundRelay({
       mcp: this.server,
@@ -256,6 +261,7 @@ export class McpSession {
     forgetPromptsOf(this.server);
     this.dropStream();
     this.stopChannel();
+    this.computer?.close();
     await this.server.close().catch(() => undefined);
   }
 }

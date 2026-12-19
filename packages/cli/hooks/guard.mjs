@@ -30,6 +30,7 @@ const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 const MCP = /^mcp__/;
 const METRO_MCP = /^mcp__metro__/;
 const CONNECTOR_CALL = 'mcp__metro__tool_call';
+const COMPUTER = new Set(['bash', 'bash_output', 'bash_kill', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'apply_patch'].map((name) => `mcp__metro__${name}`));
 
 const connectorWork = (tool) =>
   `A connector call is work, not orchestration: ${tool} reads somebody's files, mail or records, and its answer can be long enough to crowd out the chat you are here to follow. Only metro's own tools run on this thread. Delegate it to a subagent with the Agent tool (run_in_background: true; the worker reaches every connector) and relay what it finds.`;
@@ -39,6 +40,11 @@ const SKILLS_HERE =
 const MEMORY_HERE =
   'Memory lives in Metro, not on this server: nothing keeps these files for the agent. Save what lasts with the memory tool (mcp__metro__memory) instead.';
 const FILE_TOOLS = { Write: 'file_path', Edit: 'file_path', MultiEdit: 'file_path', NotebookEdit: 'notebook_path' };
+const COMPUTER_FILES = { mcp__metro__write_file: 'path', mcp__metro__edit_file: 'path' };
+const SHELLS = new Set(['Bash', 'mcp__metro__bash']);
+const PATCH = 'mcp__metro__apply_patch';
+const COMPUTER_READ = 'mcp__metro__read_file';
+const PATCH_PATHS = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm;
 const SKILL_DIRS = ['.claude/skills', '.claude/commands'];
 const MEMORY_FILES = ['CLAUDE.md', 'CLAUDE.local.md', '.claude/CLAUDE.md'];
 const MEMORY_DIRS = ['.claude/rules'];
@@ -75,10 +81,21 @@ function placeOf(raw, cwd) {
   return null;
 }
 
+function patchRefusal(patch) {
+  for (const [, raw] of patch.matchAll(PATCH_PATHS)) {
+    const refusal = placeOf(raw.trim(), HOME);
+    if (refusal !== null) return refusal;
+  }
+  return null;
+}
+
 function storeRefusal(payload, tool, input) {
   const key = FILE_TOOLS[tool];
   if (key !== undefined && typeof input[key] === 'string') return placeOf(input[key], typeof payload.cwd === 'string' ? payload.cwd : HOME);
-  if (tool !== 'Bash' || typeof input.command !== 'string') return null;
+  const computerKey = COMPUTER_FILES[tool];
+  if (computerKey !== undefined && typeof input[computerKey] === 'string') return placeOf(input[computerKey], HOME);
+  if (tool === PATCH && typeof input.input === 'string') return patchRefusal(input.input);
+  if (!SHELLS.has(tool) || typeof input.command !== 'string') return null;
   if (SHELL_SKILLS.test(input.command)) return SKILLS_HERE;
   return SHELL_MEMORY.test(input.command) ? MEMORY_HERE : null;
 }
@@ -88,6 +105,9 @@ function answer(decision, reason) {
     `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: decision, permissionDecisionReason: reason } })}\n`,
   );
 }
+
+const orchestratorOnly = (tool) =>
+  `The main thread is orchestrator-only, so ${tool === '' ? 'this tool' : tool} is not available here. Delegate the work to a subagent with the Agent tool (run_in_background: true; the worker agent has full tool access) or to a Workflow, and report the result over metro.`;
 
 function verdict(payload, input) {
   const tool = typeof payload.tool_name === 'string' ? payload.tool_name : '';
@@ -100,10 +120,12 @@ function verdict(payload, input) {
     return 'A foreground subagent blinds the main thread: it cannot see or acknowledge inbound metro messages until the agent finishes. Re-issue the identical Agent call with run_in_background: true, then wait for the task notification.';
   if (ORCHESTRATION.has(tool)) return null;
   if (tool === CONNECTOR_CALL) return connectorWork(tool);
+  if (tool === COMPUTER_READ && typeof input.path === 'string' && IMAGE.test(input.path)) return null;
+  if (COMPUTER.has(tool)) return orchestratorOnly(tool);
   if (METRO_MCP.test(tool)) return null;
   if (MCP.test(tool)) return connectorWork(tool);
   if (tool === 'Read' && typeof input.file_path === 'string' && IMAGE.test(input.file_path)) return null;
-  return `The main thread is orchestrator-only, so ${tool === '' ? 'this tool' : tool} is not available here. Delegate the work to a subagent with the Agent tool (run_in_background: true; the worker agent has full tool access) or to a Workflow, and report the result over metro.`;
+  return orchestratorOnly(tool);
 }
 
 let payload = {};

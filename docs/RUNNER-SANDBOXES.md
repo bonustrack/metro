@@ -1,6 +1,6 @@
 # Runners in their own sandbox (plan, 2026-12-19)
 
-Status: plan, measured, nothing built. Follows `docs/NATIVE-RUNTIMES.md` (one runtime per
+Status: plan, measured; step 1 built (2026-12-19, see Step 1 as built). Follows `docs/NATIVE-RUNTIMES.md` (one runtime per
 subscription) and is steps 8 and 9 of `docs/HOSTED-SESSIONS.md` (computers, then sandboxes for
 sessions), fitted to the one Geneva server of `docs/INFOMANIAK.md`.
 
@@ -200,7 +200,7 @@ below works.
 
 1. **Computer tools on the daemon's `/mcp`**, run as the agent, off until a runner uses them
    (design point 1): `bash` with its jobs, the file tools, `glob`, `grep`, `apply_patch` and the
-   read-only marks.
+   read-only marks. Built 2026-12-19 (below).
 2. **The runner service and the runner image**, one runner sandbox per agent, reaching only its
    daemon (and Google). With it: warm sessions, job events, `web_fetch`, and the cost of a
    computer call measured inside gVisor.
@@ -215,6 +215,104 @@ below works.
    every tool in the table works.
 6. **Claude Code's chats, then the main session and the memory routine** move; then `CLAUDE.md`
    changes (Claude Code no longer runs as the `agent` user on the box but in the runner sandbox).
+
+## Step 1 as built (2026-12-19)
+
+- **Where**: `apps/daemon/src/computer/` (`tools.ts` the definitions and the dispatch, `bash.ts`,
+  `files.ts`, `media.ts` images and PDFs, `jobs.ts` and `job-tools.ts` background jobs, `glob.ts`,
+  `grep.ts` and `search.ts`, `patch-parse.ts`, `patch-match.ts` and `patch-apply.ts` for
+  `apply_patch`, `session.ts` what one MCP session keeps, `host.ts` the commands as the agent,
+  `run.ts` the bounded process runner), wired in `mcp/tool-catalog.ts` and `mcp/tool-dispatch.ts`.
+- **`bash {command, timeout_ms?, run_in_background?}`**: 120 s by default, 600 s at most; stdout
+  and stderr together; over 30,000 bytes it keeps the first 20,000 and the last 10,000 and says
+  what it cut; a non-zero exit, a signal or a timeout is an error with the output. Each call starts
+  in the folder the session's last call ended in, the agent's home at first, so a `cd` carries and
+  a variable does not; a timed-out call keeps the folder it started in, and a folder that is gone
+  falls back to the home with a note. With `run_in_background: true` it starts a job instead and
+  answers its id (`job-1`) at once.
+- **`bash_output {job_id, wait_ms?}`** answers what the job printed since the last read (the first
+  20,000 and the last 10,000 bytes of it) and whether it runs or how it ended; a non-zero exit is
+  an error. With `wait_ms` (600,000 at most) it answers as soon as the job prints something or
+  ends, so the model does not ask again and again. **`bash_kill {job_id}`** stops the job and
+  everything it started.
+- **`read_file {path, offset?, limit?}`**: numbered lines, 2,000 lines and 100,000 bytes a call,
+  lines over 2,000 characters cut, the answer says where to read on; folders and other binary
+  files refused. A `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp` file up to 3,750,000 bytes comes back
+  as MCP image content and a `.pdf` up to 10 MiB as an embedded resource of type
+  `application/pdf`, each after one text line, and only when its first bytes match its type; over
+  the cap is an error that names it.
+- **`write_file {path, content}`** (10 MiB, a temporary file then a rename, the old mode kept, a
+  link followed, missing folders made) and **`edit_file {path, old_string, new_string,
+  replace_all?}`** (fails, changing nothing, when `old_string` is missing or not unique; refuses a
+  file that is not UTF-8 text).
+- **`glob {pattern, path?}`** and **`grep {pattern, path?, glob?, output_mode?, -i?, -n?, -A?,
+  -B?, -C?, head_limit?}`** take Claude Code's own parameters. `glob` answers 100 paths at most,
+  the ones changed last first; a pattern with no `/` matches the file name at any depth; hidden
+  files are in, `.git` is out. `grep` lists the files by default, or the numbered lines with
+  context (`content`), or the matches per file (`count`), cut at 30,000 bytes. Both use ripgrep
+  when `rg` is on `/usr/bin:/bin:/usr/local/bin`, else `find` and `grep` (`grep -P` when it works,
+  `-E` otherwise; the file filter then counts only the file name part). **The agent image
+  (`deploy/agent/Dockerfile`, Ubuntu 24.04) installs no ripgrep today**, so today's boxes run the
+  `find` and `grep` path; adding the `ripgrep` package to the image would switch them, and the
+  answers keep the same shape (a `.gitignore` is then followed by `grep`).
+- **`apply_patch {input}`**, only in a Codex session: Codex's own format (`*** Begin Patch`, `***
+  Add File:`, `*** Delete File:`, `*** Update File:` with `*** Move to:` and `@@` hunks, `*** End of
+  File`, `*** End Patch`), matched like Codex (exact, then without trailing spaces, then trimmed,
+  then with typographic dashes, quotes and spaces made plain). Every hunk is matched in memory
+  first, later ones seeing what earlier ones wrote: one that does not match fails the whole patch
+  and nothing is written. Then the writes go through `write_file`'s script and the removals last;
+  a write the agent's permissions refuse is an error that names what was already done. The answer
+  is Codex's: `Success. Updated the following files:` then `A`, `M` or `D` and the path.
+- **Paths**: absolute, or relative to the agent's home (`~/` too), for every file tool, `glob`,
+  `grep` and `apply_patch`; only `bash` follows the saved folder.
+- **As the agent only**: `bash` runs `sudo -n -u agent -- env -i … /usr/bin/timeout -k 5 <s>
+  /bin/bash -c` with the agent's own `PATH` (`asUserSession`: `~/.local/bin` first, then
+  `/usr/local` and the system), so the time limit stops the whole process group as the agent; the
+  file tools, `glob` and `grep` run fixed `/bin/sh` scripts with `PATH=/usr/bin:/bin` (`asUser`), so
+  the agent's permissions decide what they read and write. Without an agent user (macOS, a root
+  daemon) every computer tool answers an error and nothing runs, never as Metro's own user.
+- **As free as today** (tested in `test/computer-keeps.test.ts`): a process the agent detaches with
+  `nohup` or `setsid` keeps running after its `bash` call returns, since `timeout` signals its
+  process group only when the time runs out; `bash` and jobs get the agent's own `PATH`.
+- **Background jobs** (`jobs.ts`): `sudo -n -u agent -- env -i … /usr/bin/timeout -k 5 0
+  /bin/bash -c`, so there is no time limit (a long video export runs to its end) but a stop reaches
+  the whole process group as the agent, with a `SIGKILL` 5 seconds later. 8 live jobs per MCP
+  session at most, the 32 most recent remembered; each read keeps only the new output, capped.
+  Closing the MCP session stops its jobs: the runner's session when another takes the slot or the
+  daemon stops, a side session after 10 idle minutes, so a long job is waited on with `bash_output`.
+- **The saved folder is only a `cd` target**: the shell reports where it ended through an `EXIT`
+  trap on the stderr pipe, after a random mark, and the daemon keeps it per MCP session
+  (`ComputerSession`) only when it is an absolute path of 4,096 characters at most with no newline.
+  It goes back as the shell's `$1`, never into the script text and never into a `cd` or a spawn
+  by Metro itself, so the agent's shell under `sudo -u agent` is the only one that ever opens it.
+- **Off until a runner asks**: listed in `tools/list`, always loaded, and callable only in an MCP
+  session whose first request carried `x-metro-computer` (`COMPUTER_MCP_HEADER` in
+  `@metro-labs/core/chat`): the `initialize`, or the request that adopted an unknown session id.
+  **The header's values**: missing or empty means no computer tools; `codex` (any case) means the
+  base tools plus `apply_patch`; any other value (`1`, `claude`, `agy`) means the base tools. The
+  header on a later request changes nothing. In any other session a call answers
+  `unknown tool: <name>`, as for a name Metro does not know, and so does `apply_patch` in a session
+  that is not Codex's. Today's runner, chats and side sessions send no such header, so nothing
+  changes for any agent.
+- **No channel rule**: they are in `UNGATED` (no station, no account, no `approval` field) and skip
+  the scope check and the policy gate, since no station or account is involved. Groups:
+  `read_file`, `glob`, `grep` and `bash_output` are read; `bash`, `bash_kill`, `write_file`,
+  `edit_file` and `apply_patch` are write, `bash` and `bash_kill` destructive.
+- **Reads at the same time, checked**: the read tools publish `readOnlyHint: true`, the runner's
+  proxy passes it through (`packages/sdk-runner/src/tool-proxy.ts`), and the Claude Code of the
+  pinned Agent SDK (0.3.290, the native `claude` binary of
+  `@anthropic-ai/claude-agent-sdk-<platform>`) makes an MCP tool concurrency safe from it: its MCP
+  tool wrapper has `isConcurrencySafe(){return …mayOverlap||(annotations?.readOnlyHint??!1)}`,
+  and its tool runner groups consecutive concurrency-safe calls into one batch run side by side
+  (and its streaming executor starts a safe tool while other safe ones run), up to
+  `CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY`.
+- **The guard** keeps every computer tool off the main thread, as it does `Bash`, `Read`, `Write`,
+  `Edit`, `Glob` and `Grep`, but for `read_file` on an image, as `Read` on one, and holds `write_file`, `edit_file`, `bash` and the paths of an
+  `apply_patch` to the same skills and memory places (their paths read from the agent's home).
+- **Nothing is logged** but the tool name, the time and whether it worked (debug level): never a
+  command, an argument, an output or a file's content.
+- **Not measured here**: the cost of a call (`sudo`, then `timeout`, then `bash`, inside gVisor) is
+  measured in step 2, once the runner sandbox exists, since the tools stay off until then.
 
 ## Decisions
 
