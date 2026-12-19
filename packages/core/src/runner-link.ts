@@ -2,6 +2,7 @@ import { isRecord } from './is-record.js';
 import { sessionPath } from './session-paths.js';
 
 export const RUNNER_PORT = 8421;
+export const RUNNER_PROXY_PORT = 8422;
 export const RUNNER_PATH = '/chat';
 export const TRANSCRIPT_CHUNK = 256 * 1024;
 

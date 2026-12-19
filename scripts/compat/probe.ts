@@ -185,5 +185,16 @@ if (hasVoice) {
   await ok('saveVoice', () => voice.saveVoice({ apiKey: 'compat-key', voiceId: 'compat', language: 'en', enabled: false }));
 }
 
+const hasRunnerLogin = (await fetch(`http://${host}/api/runner/login`, { method: 'PUT' })).status === 405;
+if (hasRunnerLogin) {
+  const runnerLogin = `${baseFromSegment(host)}/api/runner/login`;
+  await refused('runner sign-in status with no runner', /no runner/, () => client.call({ method: 'GET', base: runnerLogin }));
+  await refused('runner sign-in start with no runner', /no runner/, () => client.call({ method: 'POST', base: runnerLogin }));
+  await refused('runner sign-in code with no runner', /no runner/, () => client.call({
+    method: 'POST', base: `${runnerLogin}/code`, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: 'compat' }),
+  }));
+  await refused('runner sign-out with no runner', /no runner/, () => client.call({ method: 'DELETE', base: runnerLogin }));
+}
+
 console.log(failed === 0 ? 'compat: every call passed' : `compat: ${String(failed)} call(s) failed`);
 process.exit(failed === 0 ? 0 : 1);
