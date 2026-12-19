@@ -91,6 +91,7 @@ const NAME_MAX = 128;
 export const WORKER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export const CHAT_MCP_HEADER = 'x-metro-chat';
+export const COMPUTER_MCP_HEADER = 'x-metro-computer';
 export const CHAT_EFFORT_HEADER = 'x-metro-effort';
 export const CHAT_EFFORTS = ['low', 'medium', 'high', 'max'] as const;
 export type ChatEffort = (typeof CHAT_EFFORTS)[number];

@@ -62,6 +62,14 @@ describe('the orchestrator guard the CLI ships', () => {
     expect(guard({ tool_name: 'mcp__notion__update_page', tool_input: {}, agent_id: 'w1' })).toBe('allow');
   });
 
+  test('the computer tools are work like Bash, Read, Write and Edit: refused on the main thread, allowed in a worker and in a chat', () => {
+    for (const tool of ['mcp__metro__bash', 'mcp__metro__read_file', 'mcp__metro__write_file', 'mcp__metro__edit_file']) {
+      expect(guard({ tool_name: tool, tool_input: { command: 'ls', path: 'notes.md' } })).toMatch(/^deny: The main thread is orchestrator-only/);
+      expect(guard({ tool_name: tool, agent_id: 'w1', tool_input: { command: 'ls', path: 'notes.md' } })).toBe('allow');
+      expect(guard({ tool_name: tool, tool_input: { command: 'ls', path: 'notes.md' } }, EMPTY, 'chat')).toBe('allow');
+    }
+  });
+
   test('the memory tool is a metro tool: the main thread may view a note it needs, and workers use every command', () => {
     expect(guard({ tool_name: 'mcp__metro__memory', tool_input: { command: 'view', path: '/memories/MEMORY.md' } })).toBe('allow');
     for (const command of ['view', 'search', 'create', 'str_replace', 'insert', 'delete', 'rename'])
@@ -161,6 +169,13 @@ describe('skills and memory never stay on the server', () => {
     expect(at(bash('echo hi >> $HOME/CLAUDE.md'))).toBe('memory');
     expect(at(bash('tee ${HOME}/.claude/projects/-home-agent/memory/x.md'))).toBe('memory');
     expect(at({ tool_name: 'Bash', tool_input: { command: 'ls ~/.claude/skills' } }, 'chat')).toBe('skills');
+  });
+
+  test("the computer tools are held to the same places, their paths read from the agent's home", () => {
+    expect(at({ tool_name: 'mcp__metro__write_file', agent_id: 'a1', tool_input: { path: '.claude/skills/x/SKILL.md', content: 'x' } })).toBe('skills');
+    expect(at({ tool_name: 'mcp__metro__edit_file', tool_input: { path: '~/CLAUDE.md', old_string: 'a', new_string: 'b' } }, 'chat')).toBe('memory');
+    expect(at({ tool_name: 'mcp__metro__bash', agent_id: 'a1', tool_input: { command: 'cp a ~/.claude/commands/do.md' } })).toBe('skills');
+    expect(at({ tool_name: 'mcp__metro__write_file', agent_id: 'a1', tool_input: { path: 'work/repo/CLAUDE.md', content: 'x' } })).toBe('allow');
   });
 
   test("work elsewhere is untouched: a repo's own CLAUDE.md and .claude folder, reads, and ordinary commands", () => {

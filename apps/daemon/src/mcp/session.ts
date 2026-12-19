@@ -59,6 +59,7 @@ export interface SessionInit {
   ledger: ReplayLedger;
   live: () => boolean;
   onClosed: (session: McpSession) => void;
+  computer?: boolean;
 }
 
 export class McpSession {
@@ -109,6 +110,7 @@ export class McpSession {
       onSent: (id): void => {
         this.relay.noteSent(id);
       },
+      computer: init.computer === true,
     });
     this.relay = new InboundRelay({
       mcp: this.server,

@@ -16,7 +16,7 @@ import {
 } from './raw-get-stream.js';
 import { errMsg } from '@metro-labs/core/log';
 import { isRecord } from '@metro-labs/core/is-record';
-import { CHAT_MCP_HEADER } from '@metro-labs/core/chat';
+import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER } from '@metro-labs/core/chat';
 import type { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { channelLog, RUNNER_CLIENT, type McpSession } from './session.js';
 import { SessionSlot } from './session-slot.js';
@@ -79,30 +79,31 @@ async function resolveSession(
   const current = slot.current;
   const held = current?.heldByRunner === true;
   const presented = headerValue(req, 'mcp-session-id');
-  if (headerValue(req, CHAT_MCP_HEADER) !== undefined) return { side: await chatSide(sides, isInitialize(body) ? undefined : presented) };
+  const computer = (headerValue(req, COMPUTER_MCP_HEADER) ?? '') !== '';
+  if (headerValue(req, CHAT_MCP_HEADER) !== undefined) return { side: await chatSide(sides, isInitialize(body) ? undefined : presented, computer) };
   if (isInitialize(body)) {
-    if (held && clientName(body) !== RUNNER_CLIENT) return { side: await sides.start() };
-    return { main: await slot.open(identity) };
+    if (held && clientName(body) !== RUNNER_CLIENT) return { side: await sides.start(undefined, { computer }) };
+    return { main: await slot.open(identity, undefined, computer) };
   }
-  if (presented !== undefined) return byId(slot, sides, presented, identity);
+  if (presented !== undefined) return byId(slot, sides, presented, identity, computer);
   if (current) return { main: current };
   channelLog('session: refused, no Mcp-Session-Id and no session');
   res.writeHead(400).end(NO_SESSION_HEADER);
   return undefined;
 }
 
-const chatSide = (sides: SideSessions, presented: string | undefined): Promise<StreamableHTTPServerTransport> => {
+const chatSide = (sides: SideSessions, presented: string | undefined, computer: boolean): Promise<StreamableHTTPServerTransport> => {
   const found = presented === undefined ? undefined : sides.find(presented);
-  return found === undefined ? sides.start(presented, true) : Promise.resolve(found);
+  return found === undefined ? sides.start(presented, { chat: true, computer }) : Promise.resolve(found);
 };
 
-async function byId(slot: SessionSlot, sides: SideSessions, presented: string, identity: RequestIdentity): Promise<Routed> {
+async function byId(slot: SessionSlot, sides: SideSessions, presented: string, identity: RequestIdentity, computer: boolean): Promise<Routed> {
   const current = slot.current;
   if (current?.id === presented) return { main: current };
   const side = sides.find(presented);
   if (side !== undefined) return { side };
-  if (current?.heldByRunner === true) return { side: await sides.start(presented) };
-  return { main: await slot.open(identity, presented) };
+  if (current?.heldByRunner === true) return { side: await sides.start(presented, { computer }) };
+  return { main: await slot.open(identity, presented, computer) };
 }
 
 async function serveGet(

@@ -211,6 +211,7 @@ const MESSAGE_HANDLERS: Record<string, MessageHandler> = {
 export interface ToolHooks {
   onSent?: (messageId: string) => void;
   chat?: boolean;
+  computer?: boolean;
 }
 
 export async function dispatchMessageTool(

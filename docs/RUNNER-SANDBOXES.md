@@ -1,6 +1,6 @@
 # Runners in their own sandbox (plan, 2026-12-19)
 
-Status: plan, measured, nothing built. Follows `docs/NATIVE-RUNTIMES.md` (one runtime per
+Status: plan, measured; step 1 built (2026-12-19, see Step 1 as built). Follows `docs/NATIVE-RUNTIMES.md` (one runtime per
 subscription) and is steps 8 and 9 of `docs/HOSTED-SESSIONS.md` (computers, then sandboxes for
 sessions), fitted to the one Geneva server of `docs/INFOMANIAK.md`.
 
@@ -200,7 +200,7 @@ below works.
 
 1. **Computer tools on the daemon's `/mcp`**, run as the agent, off until a runner uses them
    (design point 1): `bash` with its jobs, the file tools, `glob`, `grep`, `apply_patch` and the
-   read-only marks.
+   read-only marks. Built 2026-12-19 (below).
 2. **The runner service and the runner image**, one runner sandbox per agent, reaching only its
    daemon (and Google). With it: warm sessions, job events, `web_fetch`, and the cost of a
    computer call measured inside gVisor.
@@ -215,6 +215,41 @@ below works.
    every tool in the table works.
 6. **Claude Code's chats, then the main session and the memory routine** move; then `CLAUDE.md`
    changes (Claude Code no longer runs as the `agent` user on the box but in the runner sandbox).
+
+## Step 1 as built (2026-12-19)
+
+- **Where**: `apps/daemon/src/computer/` (`tools.ts` the definitions and the dispatch, `bash.ts`,
+  `files.ts`, `host.ts` the commands as the agent, `run.ts` the bounded process runner), wired in
+  `mcp/tool-catalog.ts` and `mcp/tool-dispatch.ts`.
+- **The tools**: `bash {command, timeout_ms?}` (120 s by default, 600 s at most; stdout and stderr
+  together; over 30,000 bytes it keeps the first 20,000 and the last 10,000 and says what it cut;
+  a non-zero exit, a signal or a timeout is an error with the output), `read_file {path, offset?,
+  limit?}` (numbered lines, 2,000 lines and 100,000 bytes a call, lines over 2,000 characters cut,
+  the answer says where to read on; folders and binary files refused), `write_file {path, content}`
+  (10 MiB, a temporary file then a rename, the old mode kept, a link followed, missing folders
+  made) and `edit_file {path, old_string, new_string, replace_all?}` (fails, changing nothing, when
+  `old_string` is missing or not unique; refuses a file that is not UTF-8 text). A path is absolute
+  or relative to the agent's home (`~/` too).
+- **As the agent only**: `bash` runs `sudo -n -u agent -- env -i … /usr/bin/timeout -k 5 <s>
+  /bin/bash -c` with the agent's own path (`asUserSession`), so the time limit stops the whole
+  process group as the agent; the file tools run fixed `/bin/sh` scripts with `PATH=/usr/bin:/bin`
+  (`asUser`), so the agent's permissions decide what it reads and writes. Without an agent user
+  (macOS, a root daemon) every computer tool answers an error and nothing runs, never as Metro's own
+  user.
+- **Off until a runner asks**: listed in `tools/list`, always loaded, and callable only in an MCP
+  session whose first request carried `x-metro-computer` with any value (`COMPUTER_MCP_HEADER` in
+  `@metro-labs/core/chat`): the `initialize`, or the request that adopted an unknown session id.
+  The header on a later request changes nothing. In any other session a call answers
+  `unknown tool: <name>`, as for a name Metro does not know. Today's runner, chats and side
+  sessions send no such header, so nothing changes for any agent.
+- **No channel rule**: they are in `UNGATED` (no station, no account, no `approval` field) and skip
+  the scope check and the policy gate. Groups: `read_file` is read; `bash`, `write_file` and
+  `edit_file` are write, `bash` destructive.
+- **The guard** keeps the computer tools off the main thread, as it does `Bash`, `Read`, `Write`
+  and `Edit`, and holds them to the same skills and memory places (their paths read from the
+  agent's home).
+- **Nothing is logged** but the tool name, the time and whether it worked (debug level): never a
+  command, an argument, an output or a file's content.
 
 ## Decisions
 
