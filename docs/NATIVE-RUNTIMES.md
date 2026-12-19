@@ -146,10 +146,11 @@ Not measured: tool approvals, workers, compaction, session files, anything on a 
   and can go once step 2 ships.
 - The box's runtime store installs two more programs, each pinned.
 
-## Questions for Less
+## Decisions (Less, 2026-12-19)
 
-1. Gemini's login on the box, if `--cloud_code_endpoint` does not work: allow it, knowing the agent
-   can copy it, or no Gemini plan?
-2. A switch across runtimes in one chat starts a new session with the chat's visible messages:
-   good enough?
-3. Which agent tries Codex first?
+1. **Gemini's login**: decided after the `--cloud_code_endpoint` test. If agy cannot work without
+   a login on the box, the choice goes back to Less with the result.
+2. **A switch across runtimes** in one chat starts a new session given the chat's visible
+   messages: good enough.
+3. **Emma tries Codex in chats first** (most of the organization's ChatGPT calls, so a week gives
+   clear numbers).
