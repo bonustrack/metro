@@ -254,9 +254,9 @@ below works.
   context (`content`), or the matches per file (`count`), cut at 30,000 bytes. Both use ripgrep
   when `rg` is on `/usr/bin:/bin:/usr/local/bin`, else `find` and `grep` (`grep -P` when it works,
   `-E` otherwise; the file filter then counts only the file name part). **The agent image
-  (`deploy/agent/Dockerfile`, Ubuntu 24.04) installs no ripgrep today**, so today's boxes run the
-  `find` and `grep` path; adding the `ripgrep` package to the image would switch them, and the
-  answers keep the same shape (a `.gitignore` is then followed by `grep`).
+  (`deploy/agent/Dockerfile`, Ubuntu 24.04) installs ripgrep since 2026-12-19**; each agent gets
+  it at its next start and runs the `find` and `grep` path until then. The answers keep the same
+  shape (with ripgrep, a `.gitignore` is followed by `grep`).
 - **`apply_patch {input}`**, only in a Codex session: Codex's own format (`*** Begin Patch`, `***
   Add File:`, `*** Delete File:`, `*** Update File:` with `*** Move to:` and `@@` hunks, `*** End of
   File`, `*** End Patch`), matched like Codex (exact, then without trailing spaces, then trimmed,

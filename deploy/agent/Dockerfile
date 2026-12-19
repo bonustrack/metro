@@ -9,7 +9,7 @@ ENV DEBIAN_FRONTEND=noninteractive container=docker
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends systemd systemd-sysv dbus cron curl ca-certificates \
-       git tmux unzip sudo iptables python3 ffmpeg gnupg iproute2 \
+       git tmux unzip sudo iptables python3 ffmpeg gnupg iproute2 ripgrep \
        poppler-utils opus-tools pocketsphinx pocketsphinx-en-us python3-pocketsphinx libatomic1 \
        python3-attr python3-automat python3-babel python3-bcrypt python3-blinker python3-boto3 \
        python3-botocore python3-certifi python3-cffi-backend python3-chardet python3-click \
