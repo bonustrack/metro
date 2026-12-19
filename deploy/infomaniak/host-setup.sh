@@ -77,6 +77,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 install -m 755 "$here/metro-update.sh" /usr/local/sbin/metro-update
 install -m 644 "$here/metro-update.service" "$here/metro-update.timer" /etc/systemd/system/
 
+echo "host-setup: the runner keeper, off until an agent has a runner (README, Runners)"
+install -m 755 "$here/metro-runners.sh" /usr/local/sbin/metro-runners
+install -m 644 "$here/metro-runners.service" "$here/metro-runners.timer" /etc/systemd/system/
+
 echo "host-setup: the nightly backup, off until metro-backup-setup (README)"
 install -m 755 "$here/metro-backup.sh" /usr/local/sbin/metro-backup
 install -m 755 "$here/metro-backup-setup.sh" /usr/local/sbin/metro-backup-setup

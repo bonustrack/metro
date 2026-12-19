@@ -73,7 +73,8 @@ with that memory cap; it refuses while that container runs, so a live agent is n
 mistake (`docker stop -t 60 agent-<name>` first, which also takes a newer image). It keeps the
 agent's port in `/srv/agents/<name>/port` (from 20001 up, published on the host's loopback only),
 hands the sandbox its address `https://<node>.agents.metro.box` (`/etc/metro-public-url`), writes
-its Caddy site file and reloads Caddy. At boot, `metro-firstboot` runs
+its Caddy site file and reloads Caddy. It also gives the agent its private link to a runner
+sandbox and that runner's address (`/etc/metro-runner-url`, see Runners). At boot, `metro-firstboot` runs
 `metro service install --public-url <that address>` when the service or the root side is missing
 (a first start, or a container made again from a newer image). On a container made again, the
 service file is already there, so the daemon starts before the sudo rules exist and cannot start
@@ -84,6 +85,64 @@ then left the repository. `agent.sh own <name>` stays for files copied in from a
 gives them to the sandbox's users and removes the stores' `runtime.json` and `runner.json`, so they
 copy Metro's own modules again; then `agent.sh start <name> <node name> <memory>`. Never run the
 same agent in two places at once: XMTP and WhatsApp allow one writer.
+
+## Runners
+
+Each agent can have a runner sandbox beside it, `runner-<name>`, where Claude Code, Codex and
+`agy` run instead of in the agent's sandbox (`docs/RUNNER-SANDBOXES.md`, Step 2 design). Only an
+agent that opts in gets one; the first is the test agent.
+
+- **The image**, `deploy/runner/Dockerfile`: Debian with Node 22, Bun 1.4.0, ripgrep, the CLI at
+  one published version with its Agent SDK runner already prepared in `/opt/metro/sdk-runner`
+  (`METRO_RUNNER_STORE`, so `metro runner` downloads nothing), Codex and `agy` at the versions
+  pinned in the Dockerfile (`agy` from Google's own release file, checked against the SHA-512 its
+  installer's manifest gives), the user `runner` (uid 10001, home `/home/runner`), and
+  `metro runner` as its command. The `runner-image` job of `publish-cli.yml` builds it right after
+  each real npm publish (never on a dry run) and pushes `ghcr.io/bonustrack/metro-runner:<version>`.
+  **The first push makes a private package**: make it public once in the package's settings on
+  GitHub, like the other images, since the server pulls without logging in.
+- **The link**: each agent has its own network `link-<name>`, made `--internal` and with no address
+  on its bridge (`com.docker.network.bridge.inhibit_ipv4`), so the runner reaches its agent and
+  nothing else, not even the server. Its /29 comes from the agent's port (port 20001 is
+  `10.250.0.0/29`, 20002 the next one, and so on) and is kept in `/srv/agents/<name>/link`; the
+  agent is `.2`, the runner `.3`, each with a fixed MAC address made from its address
+  (`02:6d:0a:fa:` and the address's last two numbers), so the link stays up across restarts.
+  `agent.sh start` makes the network and gives the agent both networks (`agents` first), and hands
+  it the runner's address (`/srv/agents/<name>/runner-url`, at `/etc/metro-runner-url`:
+  `http://<runner address>:8421`). A sandbox does not see a network added while it runs, so an
+  agent started by an older `agent.sh` gets its link only by starting again
+  (`docker stop -t 60 agent-<name>`, then `agent.sh start <name> <node name> <memory>`).
+- **`agent.sh runner <name> [version]`** starts the runner, or replaces it (a stop of 30 seconds,
+  then a new container). It refuses while `agent-<name>` is not running, while the daemon's key
+  (`/srv/agents/<name>/metro/.metro/agents/runner-key`) is missing, and for an agent started
+  without its link. It copies the key to `/srv/agents/<name>/runner-config/key` (mode 0400, owned by
+  the runner's uid) and starts `runner-<name>` in gVisor on the link only, with no published port,
+  1 GB of memory, every capability dropped, `/srv/agents/<name>/runner` as `/home/runner`, the key
+  at `/etc/metro-runner/key`, `METRO_RUNNER_DAEMON=http://<agent address>:8420` and
+  `METRO_AGENT_HOME=/home/agent`. With no version, it runs the agent's own.
+- **`agent.sh version <name>`** prints the CLI version the agent has installed, read from
+  `/srv/agents/<name>/metro/.npm-global/lib/node_modules/@stage-labs/metro/package.json`. The
+  agent's daemon writes that folder, so the file is read only when the file actually opened is
+  that path (no link on the way, a regular file), and only a version like `0.1.0-beta.398` is
+  accepted. The runner key is read the same way.
+- **`metro-runners.timer`** runs `metro-runners` (`/usr/local/sbin`, as root) every minute: for
+  each `/srv/agents/<name>` holding a file `runner-on` and whose `agent-<name>` runs, it reads the
+  agent's version, and when `runner-<name>` is missing or runs another version (its image's
+  `org.opencontainers.image.version`), pulls that image and runs `metro-agent runner <name>
+  <version>`. One agent's failure never stops the others. It logs one line per change, and a
+  refusal that repeats every minute only once (`journalctl -u metro-runners`). After a change it
+  removes the runner images no container uses and no agent wants. So a CLI update inside the
+  agent's sandbox moves its runner within a minute or two, once the image of that version is
+  pushed; it ends the runner's warm sessions, as a daemon update ends chat processes.
+- **Turning it on for an agent**: the agent runs a CLI that writes the runner key and has a runner
+  image, and was started with its link. Then `touch /srv/agents/<name>/runner-on`; the timer starts
+  the runner within a minute. The timer's files are installed by `host-setup.sh` on a new server,
+  and by hand on this one, like `agent.sh`: `install -m 755 metro-runners.sh
+  /usr/local/sbin/metro-runners`, `install -m 644 metro-runners.service metro-runners.timer
+  /etc/systemd/system/`, `systemctl daemon-reload`, `systemctl enable --now metro-runners.timer`.
+- **Rolling back**: `rm /srv/agents/<name>/runner-on`, then `docker rm -f runner-<name>`. The
+  agent keeps its link and its `runner-url` file, which do nothing without a runner. The runner's
+  folders stay in `/srv/agents/<name>` (and in the backups) until removed by hand.
 
 ## Backups
 
