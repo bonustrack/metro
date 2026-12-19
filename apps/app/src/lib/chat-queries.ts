@@ -17,7 +17,7 @@ import { keepUnread, keptUnread, releaseUnread } from './kept-unread.js';
 import { useLivePoll } from './live-state.js';
 import { logError } from './log.js';
 import { orgKey, sharedChatKeys, useServerStatuses } from './queries.js';
-import { mayNameSkill, skillLinksOf, type SkillLinks } from './skill-links.js';
+import { mayLinkSkills, skillLinksOf, type SkillLinks } from './skill-links.js';
 
 const CHAT_SINCE = '0.1.0-beta.341';
 
@@ -214,8 +214,8 @@ export const skillsSourceOf = (agent: string, gate: ChatGate): SkillSource | nul
 export const useChatSkillsQuery = (agent: string, enabled: boolean): UseQueryResult<SkillChoice[]> =>
   useQuery({ queryKey: orgKey('chat-skills', agent), queryFn: () => fetchChatSkills({ agent }), enabled, staleTime: SKILLS_STALE_MS, retry: false });
 
-export function useSkillLinks(agent: string, messages: readonly ChatMessage[]): SkillLinks {
-  const wanted = useMemo(() => mayNameSkill(messages.flatMap((message) => (message.role === 'user' ? [message.text] : []))), [messages]);
-  const { data } = useChatSkillsQuery(agent, wanted);
+export function useSkillLinks(agent: string, messages: readonly ChatMessage[], live: boolean): SkillLinks {
+  const wanted = useMemo(() => mayLinkSkills(messages), [messages]);
+  const { data } = useChatSkillsQuery(agent, wanted || live);
   return useMemo(() => skillLinksOf(data), [data]);
 }

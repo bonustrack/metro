@@ -1,5 +1,5 @@
 import { createContext, memo, type ReactNode, useContext, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, View, type TextStyle } from 'react-native';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -11,6 +11,7 @@ import type { LiveWorker } from '@metro-labs/client/api/chat-turns';
 import { connectorOfKey } from '@metro-labs/client/api/connector-key';
 import type { OrgConnector } from '@metro-labs/client/api/org-connectors';
 import { Icon, type IconName } from '../Icon.js';
+import { RouteLink } from '../RouteLink.js';
 import { allSides } from '../ui/edges.js';
 import { useHover } from '../ui/hover.js';
 import { SkeletonBlock, SkeletonText, type SkeletonWidth } from '../ui/Skeleton.js';
@@ -27,9 +28,10 @@ import { connectorCall, waitingApprovals } from '../../lib/chat-connectors.js';
 import { useOrgConnectorsQuery } from '../../lib/org-connector-queries.js';
 import { failedWords, latestNote, namesConnector, replyItems, runWords, shownEntries, stepVerb, type RunEntry } from '../../lib/chat-tool-runs.js';
 import { isAsked } from '../../lib/chat-question.js';
-import { approvalAnswer, callFields, isSubagent, prettyInput, subagentRow, toolLabel, toolSummary, workerPart, type SentAnswer } from '../../lib/chat-words.js';
+import { approvalAnswer, callFields, isSubagent, prettyInput, subagentRow, toolLabel, toolSummary, workerPart, type NoteSpan, type SentAnswer } from '../../lib/chat-words.js';
 import { runningPart } from '../../lib/chat-workers.js';
 import { go } from '../../lib/nav.js';
+import { SkillLinksContext, skillStepPage } from '../../lib/skill-links.js';
 import { NO_SHRINK, SHRINK } from '../../lib/style.js';
 
 const LOGO = 24;
@@ -83,6 +85,7 @@ interface ToolFace {
   leading: ReactNode;
   tool: string;
   summary: string;
+  note?: readonly NoteSpan[];
   connector: ReactNode;
   prose?: boolean;
 }
@@ -97,7 +100,7 @@ function useToolFace(part: ToolPart, live: boolean): ToolFace {
   const palette = useKitPalette();
   const { agent, pending, connectors } = useConnectorNames();
   const subagent = subagentRow(part, live);
-  if (subagent !== null) return { leading: <Icon name="agents" size={ICON_SIZE.sm} color={palette.sub} />, tool: subagent.title, summary: subagent.line, connector: null, prose: true };
+  if (subagent !== null) return { leading: <Icon name="agents" size={ICON_SIZE.sm} color={palette.sub} />, tool: subagent.title, summary: subagent.line, note: subagent.note, connector: null, prose: true };
   const call = connectorCall(part.name, part.input);
   if (call === null) return { leading: <Icon name={toolIcon(part.name)} size={ICON_SIZE.sm} color={palette.sub} />, tool: toolLabel(part.name), summary: toolSummary(part.input), connector: null };
   const tool = `${call.tool}${call.more > 0 ? ` +${String(call.more)}` : ''}`;
@@ -135,6 +138,12 @@ function useWorkerLink(face: ToolFace, part: ToolPart, linkWorkers: boolean): ((
   return () => { go({ kind: 'chat', id: chat, worker: part.id }); };
 }
 
+function NoteWords({ spans, after }: { spans: readonly NoteSpan[] | undefined; after: boolean }): ReactNode {
+  if (spans === undefined || spans.length === 0) return null;
+  const words = spans.map((span, at) => <Text key={String(at)} size="md" color="secondary" fontWeight={span.bold ? 'semibold' : 'normal'}>{span.text}</Text>);
+  return after ? [' · ', ...words] : words;
+}
+
 function ToolLine({ face, lead, lit, children }: { face: ToolFace; lead: ReactNode; lit: boolean; children: ReactNode }): ReactNode {
   return (
     <Row align="center" gap={8}>
@@ -142,7 +151,7 @@ function ToolLine({ face, lead, lit, children }: { face: ToolFace; lead: ReactNo
       {face.connector === null ? null : <Column style={NO_SHRINK}>{face.leading}</Column>}
       {face.connector}
       <Text size="md" color={lit ? 'link' : 'secondary'} style={face.prose === true ? SHRINK : NO_SHRINK} numberOfLines={1}>{face.tool}</Text>
-      <Text size="md" color="secondary" numberOfLines={1} style={SHRINK}>{face.summary}</Text>
+      <Text size="md" color="secondary" numberOfLines={1} style={SHRINK}>{face.summary}<NoteWords spans={face.note} after={face.summary !== ''} /></Text>
       <Column weight={1} />
       <Row align="center" style={NO_SHRINK}>
         {children}
@@ -257,25 +266,41 @@ const PartView = memo(function PartView({ part, live, settled, onAnswer, linkWor
 });
 
 
+const LINKED: TextStyle = { ...SHRINK, textDecorationLine: 'underline' };
+
+function StepRow({ part, face, linked, lit, live, settled }: { part: ToolPart; face: ToolFace; linked: boolean; lit: boolean } & PartState): ReactNode {
+  const call = face.connector !== null;
+  return (
+    <Row align="center" gap={10}>
+      {call ? <Column style={NO_SHRINK}>{face.leading}</Column> : null}
+      {face.connector}
+      <Text size="md" style={NO_SHRINK} numberOfLines={1}>{call ? face.tool : stepVerb(part)}</Text>
+      <Text size="md" color={lit ? 'link' : 'secondary'} numberOfLines={1} style={linked ? LINKED : SHRINK}>{face.summary}</Text>
+      <Column weight={1} />
+      {part.ok === true ? null : (
+        <Row style={NO_SHRINK}>
+          <ToolStatus part={part} live={live} settled={settled} since={part.since ?? null} />
+        </Row>
+      )}
+    </Row>
+  );
+}
+
 function StepLine({ part, live, settled }: { part: ToolPart } & PartState): ReactNode {
   const [open, setOpen] = useState(false);
+  const [hovered, hover] = useHover();
   const face = useToolFace(part, live);
-  const call = face.connector !== null;
+  const skill = skillStepPage(part, useContext(SkillLinksContext));
+  if (skill !== null)
+    return (
+      <RouteLink to={skill} onHoverIn={hover.onHoverIn} onHoverOut={hover.onHoverOut}>
+        <StepRow part={part} face={face} linked lit={hovered} live={live} settled={settled} />
+      </RouteLink>
+    );
   return (
     <Column gap={10}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => { setOpen((v) => !v); }}>
-        <Row align="center" gap={10}>
-          {call ? <Column style={NO_SHRINK}>{face.leading}</Column> : null}
-          {face.connector}
-          <Text size="md" style={NO_SHRINK} numberOfLines={1}>{call ? face.tool : stepVerb(part)}</Text>
-          <Text size="md" color="secondary" numberOfLines={1} style={SHRINK}>{face.summary}</Text>
-          <Column weight={1} />
-          {part.ok === true ? null : (
-            <Row style={NO_SHRINK}>
-              <ToolStatus part={part} live={live} settled={settled} since={part.since ?? null} />
-            </Row>
-          )}
-        </Row>
+        <StepRow part={part} face={face} linked={false} lit={false} live={live} settled={settled} />
       </Pressable>
       {open ? <ToolDetail part={part} /> : null}
     </Column>

@@ -3,6 +3,7 @@ import { chatName, clip, STEP_TEXT_MAX, TOOL_TEXT_MAX, UNDER_MAX, WORKER_ID_RE, 
 import { blocksOf, HANDBACK } from '@metro-labs/core/chat-worker';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { ChatParts, ToolHooks } from './chat-parts.js';
+import { THOUGHT } from './chat-text.js';
 
 const WORK_TYPES: ReadonlySet<string> = new Set(['local_agent', 'local_workflow', 'remote_agent', 'mcp_task']);
 const WORKER_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task']);
@@ -16,6 +17,7 @@ export interface LiveWorker {
   worker?: string;
   steps?: number;
   now?: string;
+  thought?: string;
   tokens?: number;
   under?: Record<string, number>;
 }
@@ -49,11 +51,52 @@ function reportIn(message: unknown): string | null {
 const startedIn = (message: unknown): string[] =>
   blocksOf(message).flatMap((block) => (block.type === 'tool_use' && typeof block.id === 'string' && typeof block.name === 'string' && STARTING_TOOLS.has(block.name) ? [block.id] : []));
 
-function stepsIn(message: unknown): { count: number; last: string | null } {
-  const calls = blocksOf(message).filter((block) => block.type === 'tool_use' && typeof block.name === 'string' && block.name !== HANDBACK);
-  const last = calls.at(-1);
-  return { count: calls.length, last: last === undefined ? null : clip(`${String(last.name)} ${stepInput(last.input)}`.trim(), STEP_TEXT_MAX) };
+interface Steps {
+  count: number;
+  last: string | null;
+  thought: string | null;
 }
+
+interface Woken {
+  steps: number;
+  now: string | null;
+  thought: string | null;
+}
+
+const isStep = (block: Record<string, unknown>): boolean => block.type === 'tool_use' && typeof block.name === 'string' && block.name !== HANDBACK;
+
+function noteOf(block: Record<string, unknown>): string[] {
+  const text = block.type === 'thinking' && typeof block.thinking === 'string' ? block.thinking.trim() : '';
+  return text === '' || text === THOUGHT.quiet ? [] : [clip(text, STEP_TEXT_MAX)];
+}
+
+function stepsIn(message: unknown): Steps {
+  const blocks = blocksOf(message);
+  const calls = blocks.filter(isStep);
+  const last = calls.at(-1);
+  const thought = (last === undefined ? blocks : blocks.slice(blocks.lastIndexOf(last) + 1)).flatMap(noteOf).at(-1) ?? null;
+  return { count: calls.length, last: last === undefined ? null : clip(`${String(last.name)} ${stepInput(last.input)}`.trim(), STEP_TEXT_MAX), thought };
+}
+
+const moved = (steps: Steps): boolean => steps.count > 0 || steps.thought !== null;
+
+function stepped(part: ToolPart, { count, last, thought }: Steps): ToolPart {
+  const next: ToolPart = { ...part, ...(count === 0 ? {} : { steps: (part.steps ?? 0) + count }), ...(last === null ? {} : { now: last }), ...(thought === null ? {} : { thought }) };
+  if (thought === null) delete next.thought;
+  return next;
+}
+
+const wokenAfter = (seen: Woken | undefined, { count, last, thought }: Steps): Woken => ({ steps: (seen?.steps ?? 0) + count, now: last ?? seen?.now ?? null, thought });
+
+const liveOf = (part: ToolPart): LiveWorker => ({
+  id: part.id,
+  ...(part.worker === undefined ? {} : { worker: part.worker }),
+  ...(part.steps === undefined ? {} : { steps: part.steps }),
+  ...(part.now === undefined ? {} : { now: part.now }),
+  ...(part.thought === undefined ? {} : { thought: part.thought }),
+  ...(part.tokens === undefined ? {} : { tokens: part.tokens }),
+  ...(part.under === undefined ? {} : { under: part.under }),
+});
 
 export class WorkBook implements ToolHooks {
   private readonly placedTools = new Map<string, Placed>();
@@ -64,7 +107,7 @@ export class WorkBook implements ToolHooks {
   private readonly live = new Set<string>();
   private readonly spent = new Map<string, number>();
   private readonly startedBy = new Map<string, string>();
-  private readonly woken = new Map<string, { steps: number; now: string | null }>();
+  private readonly woken = new Map<string, Woken>();
 
   constructor(private readonly changed: () => void = () => undefined) {}
 
@@ -93,16 +136,16 @@ export class WorkBook implements ToolHooks {
     const rows: LiveWorker[] = [];
     for (const tool of this.background) {
       const part = this.partOf(tool);
-      if (part !== null) rows.push({ id: part.id, ...(part.worker === undefined ? {} : { worker: part.worker }), ...(part.steps === undefined ? {} : { steps: part.steps }), ...(part.now === undefined ? {} : { now: part.now }), ...(part.tokens === undefined ? {} : { tokens: part.tokens }), ...(part.under === undefined ? {} : { under: part.under }) });
+      if (part !== null) rows.push(liveOf(part));
     }
     for (const task of this.live) if (this.resumed(task)) rows.push({ id: task, worker: task, ...this.wokenOf(task) });
     return rows;
   }
 
-  private wokenOf(task: string): Pick<LiveWorker, 'steps' | 'now'> {
+  private wokenOf(task: string): Pick<LiveWorker, 'steps' | 'now' | 'thought'> {
     const seen = this.woken.get(task);
     if (seen === undefined) return {};
-    return { steps: seen.steps, ...(seen.now === null ? {} : { now: seen.now }) };
+    return { ...(seen.steps === 0 ? {} : { steps: seen.steps }), ...(seen.now === null ? {} : { now: seen.now }), ...(seen.thought === null ? {} : { thought: seen.thought }) };
   }
 
   private resumed(task: string): boolean {
@@ -243,19 +286,18 @@ export class WorkBook implements ToolHooks {
     }
     const report = reportIn(message);
     if (report !== null) this.reports.set(tool, report);
-    const { count, last } = stepsIn(message);
-    if (count === 0) return;
-    this.update(tool, (part) => ({ ...part, steps: (part.steps ?? 0) + count, ...(last === null ? {} : { now: last }) }));
+    const steps = stepsIn(message);
+    if (!moved(steps)) return;
+    this.update(tool, (part) => stepped(part, steps));
     if (this.background.has(tool)) this.changed();
   }
 
   private wokenSteps(parent: string, message: unknown): void {
     const task = [...this.taskTools].find(([, latest]) => latest === parent)?.[0];
     if (task === undefined || !this.resumed(task)) return;
-    const { count, last } = stepsIn(message);
-    if (count === 0) return;
-    const seen = this.woken.get(task);
-    this.woken.set(task, { steps: (seen?.steps ?? 0) + count, now: last ?? seen?.now ?? null });
+    const steps = stepsIn(message);
+    if (!moved(steps)) return;
+    this.woken.set(task, wokenAfter(this.woken.get(task), steps));
     this.changed();
   }
 

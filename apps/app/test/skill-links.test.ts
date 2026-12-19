@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import type { ChatPart } from '@metro-labs/core/chat';
 import type { SkillChoice } from '@metro-labs/client/api/chat-skills';
-import { mayNameSkill, skillLinksOf, skillMarkdown, skillOfHref, skillSpans } from '../src/lib/skill-links.ts';
+import type { ChatMessage } from '@metro-labs/client/api/chats';
+import { routeHash } from '@metro-labs/client/route';
+import { holdsSkillStep, mayLinkSkills, mayNameSkill, skillLinksOf, skillMarkdown, skillOfHref, skillSpans, skillStepPage } from '../src/lib/skill-links.ts';
 
 const CHOICES: SkillChoice[] = [
   { id: 'skill000001', name: 'bottleneck-breaker', description: 'Find the slow step.' },
@@ -58,5 +61,28 @@ describe('a skill in a message', () => {
     expect(skillOfHref('skill:')).toBeNull();
     expect(skillOfHref('skill:../x')).toBeNull();
     expect(skillOfHref('https://example.com')).toBeNull();
+  });
+});
+
+const step = (name: string, input: Record<string, unknown> | string): ChatPart => ({ type: 'tool', id: 't1', name, input: typeof input === 'string' ? input : JSON.stringify(input), result: null, ok: null });
+
+describe('a loaded skill in a reply', () => {
+  test('links its step row to the skill page only when the agent has that skill and the list has loaded', () => {
+    const loaded = { name: 'mcp__metro__skill', input: JSON.stringify({ name: 'bottleneck-breaker', arguments: 'the build' }) };
+    expect(skillStepPage(loaded, LINKS)).toBe(routeHash({ kind: 'org-skill', id: 'skill000001' }));
+    expect(skillStepPage({ ...loaded, input: '{"name":"stage"}' }, LINKS)).toBeNull();
+    expect(skillStepPage({ ...loaded, input: '{"name":"unknown-skill"}' }, LINKS)).toBeNull();
+    expect(skillStepPage(loaded, new Map())).toBeNull();
+    for (const other of [{ name: 'mcp__metro__skill_file', input: loaded.input }, { name: 'Skill', input: loaded.input }, { ...loaded, input: '' }, { ...loaded, input: '{"name":"Bad Name"}' }]) expect(skillStepPage(other, LINKS)).toBeNull();
+  });
+
+  test('makes the page read the skill list, which no message and no reply without a skill does', () => {
+    const asked = (text: string | null): ChatMessage => ({ id: 'm1', seq: 1, role: 'user', author: null, replyTo: null, answeredBy: null, at: 1, text, files: [], reply: null });
+    const answered = (parts: ChatPart[]): ChatMessage => ({ ...asked(null), id: 'm2', role: 'assistant', reply: { parts, state: 'done', error: null } });
+    expect(holdsSkillStep([step('Bash', { command: 'ls' }), step('mcp__metro__skill', { name: 'weekly-report' })])).toBe(true);
+    expect(holdsSkillStep([step('mcp__metro__skill', ''), step('Bash', { name: 'weekly-report' })])).toBe(false);
+    expect(mayLinkSkills([asked('hello'), answered([step('mcp__metro__skill', { name: 'weekly-report' })])])).toBe(true);
+    expect(mayLinkSkills([asked('see /weekly-report')])).toBe(true);
+    expect(mayLinkSkills([asked('hello'), answered([step('Bash', { command: 'ls' }), { type: 'text', text: 'Run /weekly-report' }])])).toBe(false);
   });
 });

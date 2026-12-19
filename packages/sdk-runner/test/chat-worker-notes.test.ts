@@ -1,0 +1,88 @@
+import { describe, expect, test } from 'bun:test';
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { chatPartOf, type ToolPart } from '@metro-labs/core/chat';
+import { ChatParts } from '../src/chat-parts.ts';
+import { WorkBook } from '../src/chat-work.ts';
+
+const INTERRUPTED = 'This part of the response was interrupted before it finished.';
+const meta = { uuid: 'u', session_id: 's' };
+const assistant = (id: string, content: unknown[], parent: string | null = null): SDKMessage => ({ type: 'assistant', message: { id, content }, parent_tool_use_id: parent, ...meta }) as never;
+const task = (subtype: string, fields: Record<string, unknown>): SDKMessage => ({ type: 'system', subtype, ...fields, ...meta }) as never;
+const note = (thinking: string): Record<string, unknown> => ({ type: 'thinking', thinking, signature: 'sig' });
+const call = (id: string, name: string, input: Record<string, unknown>): Record<string, unknown> => ({ type: 'tool_use', id, name, input });
+
+function setUp(): { book: WorkBook; parts: ChatParts; take: (message: SDKMessage) => void; row: () => ToolPart } {
+  const book = new WorkBook();
+  const parts = new ChatParts(() => undefined, book);
+  const take = (message: SDKMessage): void => {
+    book.observe(message);
+    parts.take(message);
+  };
+  take(assistant('m1', [call('agent_1', 'Agent', { description: 'Read the logs' })]));
+  const row = (): ToolPart => {
+    const part = parts.parts[0];
+    if (part?.type !== 'tool') throw new Error('no worker row');
+    return part;
+  };
+  return { book, parts, take, row };
+}
+
+const inner = (content: unknown[]): SDKMessage => assistant('w', content, 'agent_1');
+
+describe("a running worker's live line shows its latest note", () => {
+  test('a note after its last tool call is the live line, and steps still count only tool calls', () => {
+    const { take, row } = setUp();
+    take(inner([call('s1', 'Bash', { command: 'ls' }), note('  Found three errors, now reading the first.  ')]));
+    expect(row()).toMatchObject({ steps: 1, now: 'Bash ls', thought: 'Found three errors, now reading the first.' });
+    expect(chatPartOf(row())).toEqual(row());
+  });
+
+  test('a tool call after a note wins, in the same message or in the next one', () => {
+    const { take, row } = setUp();
+    take(inner([note('Looking at the logs first.'), call('s1', 'Read', { file_path: '/var/log/syslog' })]));
+    expect(row().thought).toBeUndefined();
+    expect(row()).toMatchObject({ steps: 1, now: 'Read /var/log/syslog' });
+    take(inner([note('**Planning the search**\n\nGrep for ERROR next.')]));
+    expect(row()).toMatchObject({ steps: 1, now: 'Read /var/log/syslog', thought: '**Planning the search**\n\nGrep for ERROR next.' });
+    take(inner([call('s2', 'Grep', { pattern: 'ERROR' })]));
+    expect(row().thought).toBeUndefined();
+    expect(row()).toMatchObject({ steps: 2, now: 'Grep ERROR' });
+  });
+
+  test('a message with only a note is the live line, the interrupted marker and blank thinking never are, and a long note is clipped', () => {
+    const { take, row } = setUp();
+    take(inner([note('Starting with the config.')]));
+    expect(row()).toEqual({ type: 'tool', id: 'agent_1', name: 'Agent', input: '{"description":"Read the logs"}', result: null, ok: null, thought: 'Starting with the config.' });
+    take(inner([note(INTERRUPTED)]));
+    take(inner([note('  \n'), { type: 'redacted_thinking', data: 'x' }]));
+    expect(row().thought).toBe('Starting with the config.');
+    take(inner([call('s1', 'Bash', { command: 'ls' }), note(INTERRUPTED)]));
+    expect(row().thought).toBeUndefined();
+    take(inner([note('x'.repeat(500))]));
+    expect(row().thought).toHaveLength(200);
+  });
+
+  test("a background worker's live row carries its note until a tool call replaces it", () => {
+    const { book, take } = setUp();
+    take(task('task_started', { task_id: 'wa', tool_use_id: 'agent_1', description: 'a', is_backgrounded: true }));
+    take(inner([call('s1', 'Bash', { command: 'ls' })]));
+    take(inner([note('Two files look odd.')]));
+    expect(book.workers()).toEqual([{ id: 'agent_1', worker: 'wa', steps: 1, now: 'Bash ls', thought: 'Two files look odd.' }]);
+    take(inner([call('s2', 'Read', { file_path: 'a.md' })]));
+    expect(book.workers()).toEqual([{ id: 'agent_1', worker: 'wa', steps: 2, now: 'Read a.md' }]);
+  });
+
+  test('a worker an earlier process started shows its note too, and a tool call after it wins', () => {
+    const { book, take } = setUp();
+    take(assistant('m2', [call('send_1', 'SendMessage', { to: 'wr', message: 'go on' })]));
+    take(task('task_started', { task_id: 'wr', tool_use_id: 'send_1', description: 'resumed' }));
+    take(task('background_tasks_changed', { tasks: [{ task_id: 'wr', task_type: 'local_agent', description: 'wr' }] }));
+    const woken = (content: unknown[]): SDKMessage => assistant('r', content, 'send_1');
+    take(woken([note('Picking up where I stopped.')]));
+    expect(book.workers()).toEqual([{ id: 'wr', worker: 'wr', thought: 'Picking up where I stopped.' }]);
+    take(woken([call('r1', 'Bash', { command: 'ls' }), note(INTERRUPTED)]));
+    expect(book.workers()).toEqual([{ id: 'wr', worker: 'wr', steps: 1, now: 'Bash ls' }]);
+    take(woken([note('One more check.')]));
+    expect(book.workers()).toEqual([{ id: 'wr', worker: 'wr', steps: 1, now: 'Bash ls', thought: 'One more check.' }]);
+  });
+});

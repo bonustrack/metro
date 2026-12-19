@@ -7,7 +7,7 @@ import { effortAllowed, effortFor, effortLabel, effortOf, effortRows, effortShor
 import { chatModelView } from '../src/lib/chat-model.ts';
 import { rememberSend } from '../src/lib/chat-sends.ts';
 import { TurnWatch } from '../src/lib/chat-turn.ts';
-import { subagentRow } from '../src/lib/chat-words.ts';
+import { noteSpans, progressLine, subagentRow } from '../src/lib/chat-words.ts';
 import { turnApi } from './chat-fixtures.ts';
 
 const status = (extra: Partial<ServerStatus>): ServerStatus => ({ state: 'live', version: '0.1.0-beta.344', owner: null, ...extra });
@@ -114,16 +114,33 @@ describe('a subagent row', () => {
   const part = (extra: Record<string, unknown>) => ({ name: 'Agent', input: JSON.stringify({ description: 'Read the  contracts', prompt: 'long' }), result: null, ...extra });
 
   test('names the subagent by its description and shows its steps while it runs', () => {
-    expect(subagentRow(part({ steps: 3, now: 'Reading lease.pdf' }), true)).toEqual({ title: 'Read the contracts', line: '3 steps · Reading lease.pdf' });
+    expect(subagentRow(part({ steps: 3, now: 'Reading lease.pdf' }), true)).toEqual({ title: 'Read the contracts', line: '3 steps · Reading lease.pdf', note: [] });
     expect(subagentRow(part({ name: 'Task', steps: 1 }), true)?.line).toBe('1 step');
     expect(subagentRow(part({}), true)?.line).toBe('Starting');
     expect(subagentRow(part({ input: '{}' }), true)?.title).toBe('Subagent');
   });
 
   test('reads like any tool row once it is done, and a plain tool is no subagent', () => {
-    expect(subagentRow(part({ steps: 9, result: 'All read.' }), true)).toEqual({ title: 'Read the contracts', line: '' });
+    expect(subagentRow(part({ steps: 9, result: 'All read.' }), true)).toEqual({ title: 'Read the contracts', line: '', note: [] });
     expect(subagentRow(part({ steps: 9 }), false)?.line).toBe('');
     expect(subagentRow(part({ name: 'Bash' }), true)).toBeNull();
+  });
+
+  test('shows its latest note in words instead of its last tool while it runs, with a bold title kept bold', () => {
+    const noted = part({ steps: 4, now: 'Bash ls', thought: '**Searching the logs**\n\nI will grep for `ERROR` first.' });
+    expect(subagentRow(noted, true)).toEqual({ title: 'Read the contracts', line: '4 steps', note: [{ text: 'Searching the logs', bold: true }, { text: ' I will grep for ERROR first.', bold: false }] });
+    expect(progressLine(noted)).toBe('4 steps · Searching the logs I will grep for ERROR first.');
+    expect(subagentRow(part({ thought: 'Thinking it over' }), true)).toEqual({ title: 'Read the contracts', line: '', note: [{ text: 'Thinking it over', bold: false }] });
+    expect(subagentRow(part({ steps: 2, now: 'Read a.md', thought: '  ' }), true)).toEqual({ title: 'Read the contracts', line: '2 steps · Read a.md', note: [] });
+    expect(subagentRow({ ...noted, result: 'Done.' }, true)).toEqual({ title: 'Read the contracts', line: '', note: [] });
+    expect(subagentRow(noted, false)?.note).toEqual([]);
+  });
+
+  test('a cut note never leaves a bold mark open, and a long note fits one line of words', () => {
+    expect(noteSpans('**Cut in the mid…')).toEqual([{ text: 'Cut in the mid…', bold: false }]);
+    expect(noteSpans('a **b** c **d')).toEqual([{ text: 'a ', bold: false }, { text: 'b', bold: true }, { text: ' c ', bold: false }, { text: 'd', bold: false }]);
+    expect(noteSpans(undefined)).toEqual([]);
+    expect(progressLine({ thought: 'x'.repeat(300) }).length).toBe(120);
   });
 });
 
