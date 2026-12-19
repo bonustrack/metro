@@ -295,7 +295,7 @@ export function upstreamMessage(text: string, fallback: string): string {
   }
 }
 
-const LIMIT_STATUSES = new Set([402, 429]);
+export const LIMIT_STATUSES: ReadonlySet<number> = new Set([402, 429]);
 
 export interface Refusal {
   status: number;

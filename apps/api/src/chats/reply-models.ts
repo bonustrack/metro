@@ -1,5 +1,5 @@
 import { errMsg, log } from '@metro-labs/core/log';
-import { replyHolds, replyModels, type HeldKind, type HeldModel, type ReplyHeldRow, type ReplyModelRow, type ReplyWindow } from '@metro-labs/connectors/db/model-calls';
+import { replyHolds, replyModels, type HeldModel, type ReplyHeldRow, type ReplyModelRow, type ReplyWindow } from '@metro-labs/connectors/db/model-calls';
 import type { Database } from '../db/client.js';
 import type { ChatRow, MessageRow } from '../db/chats.js';
 
@@ -10,11 +10,7 @@ export interface ReplyModel {
   connection: string | null;
 }
 
-export interface ReplyHeld {
-  model: string;
-  until: number | null;
-  kind: HeldKind;
-}
+type ReplyHeld = Omit<HeldModel, 'connection'>;
 
 export interface ReplyModels {
   message: string;
@@ -42,22 +38,17 @@ const byModel = (a: ReplyModel, b: ReplyModel): number => a.model.localeCompare(
 
 const NO_END = Number.MAX_SAFE_INTEGER;
 
-const soonestOf = (entries: readonly HeldModel[]): HeldModel | undefined => [...entries].sort((a, b) => (a.until ?? NO_END) - (b.until ?? NO_END))[0];
+const soonestOf = (entries: HeldModel[]): HeldModel | undefined => entries.sort((a, b) => (a.until ?? NO_END) - (b.until ?? NO_END))[0];
 
-function heldOf(model: string, lists: readonly (readonly HeldModel[])[]): ReplyHeld | null {
-  const picks: HeldModel[] = [];
-  for (const list of lists) {
-    const pick = soonestOf(list.filter((one) => one.model === model));
-    if (pick === undefined) return null;
-    picks.push(pick);
-  }
-  const last = [...picks].sort((a, b) => (b.until ?? -1) - (a.until ?? -1))[0];
-  return last === undefined ? null : { model, until: last.until, kind: last.kind };
+function heldOf(model: string, lists: readonly (readonly HeldModel[])[]): ReplyHeld[] {
+  const picks = lists.flatMap((list) => soonestOf(list.filter((one) => one.model === model)) ?? []);
+  const last = picks.length < lists.length ? undefined : picks.sort((a, b) => (b.until ?? -1) - (a.until ?? -1) || b.kind.localeCompare(a.kind))[0];
+  return last === undefined ? [] : [{ model, until: last.until, kind: last.kind }];
 }
 
 function heldIn(lists: readonly (readonly HeldModel[])[]): ReplyHeld[] {
   const models = [...new Set(lists[0]?.map((one) => one.model) ?? [])].sort();
-  return models.flatMap((model) => heldOf(model, lists) ?? []);
+  return models.flatMap((model) => heldOf(model, lists));
 }
 
 export function gathered(rows: readonly ReplyModelRow[], holds: readonly ReplyHeldRow[], windows: readonly ReplyWindow[]): ReplyModels[] {

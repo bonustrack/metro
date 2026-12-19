@@ -118,8 +118,7 @@ export interface ReplyHeldRow {
 }
 
 const REPLY_WINDOWS_MAX = 200;
-const REPLY_MODEL_ROWS = 2_000;
-const REPLY_HELD_ROWS = 2_000;
+const REPLY_ROWS = 2_000;
 const LIMITED_STATUS = 429;
 const HELD_MAX = 9;
 const HELD_MODEL_MAX = 128;
@@ -180,7 +179,7 @@ export async function replyModels(db: Database, owner: string, agent: string, ch
     .selectDistinct({ bucket: scope.bucket, model: modelCalls.model, connection: modelCalls.connection, limited: sql<boolean>`${modelCalls.outcome} <> 'ok'` })
     .from(modelCalls)
     .where(scope.where)
-    .limit(REPLY_MODEL_ROWS);
+    .limit(REPLY_ROWS);
   return rows.flatMap(({ bucket: at, ...row }) => {
     const one = windowAt(scope.kept, at);
     return one === undefined ? [] : [{ message: one.message, ...row }];
@@ -194,8 +193,8 @@ export async function replyHolds(db: Database, owner: string, agent: string, cha
     .selectDistinct({ bucket: scope.bucket, held: modelCalls.held })
     .from(modelCalls)
     .where(and(scope.where, isNotNull(modelCalls.held)))
-    .limit(REPLY_HELD_ROWS);
-  if (rows.length >= REPLY_HELD_ROWS) return [];
+    .limit(REPLY_ROWS);
+  if (rows.length >= REPLY_ROWS) return [];
   return rows.flatMap(({ bucket: at, held: text }) => {
     const one = windowAt(scope.kept, at);
     const held = heldListOf(text);

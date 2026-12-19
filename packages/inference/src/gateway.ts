@@ -327,8 +327,8 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, path: string,
   const parsed = parseJson(raw);
   const sent = fitToolSearch(req, parsed);
   const plan = planOf(req, sent, setup, requestedModel(sent), deps, pick);
-  const { lane, kind, routes, held } = plan;
-  const asked: Request = { path, lane, kind, raw, parsed, sent, body: shapedFor(req, sent, setup, kind), setup, held };
+  const { lane, kind, routes } = plan;
+  const asked: Request = { path, lane, kind, raw, parsed, sent, body: shapedFor(req, sent, setup, kind), setup, held: plan.held };
   for (const [at, route] of routes.entries()) {
     const ask = namedAsk(asked, requestedModel(sent), routeLabel(route), (said) => shapedFor(req, said, setup, kind));
     const next = routes[at + 1];
