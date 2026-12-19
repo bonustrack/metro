@@ -30,23 +30,23 @@ function setUp(): { book: WorkBook; parts: ChatParts; take: (message: SDKMessage
 const inner = (content: unknown[]): SDKMessage => assistant('w', content, 'agent_1');
 
 describe("a running worker's live line shows its latest note", () => {
-  test('a note after its last tool call is the live line, and steps still count only tool calls', () => {
+  test('a note is the live line, and steps still count only tool calls', () => {
     const { take, row } = setUp();
     take(inner([call('s1', 'Bash', { command: 'ls' }), note('  Found three errors, now reading the first.  ')]));
     expect(row()).toMatchObject({ steps: 1, now: 'Bash ls', thought: 'Found three errors, now reading the first.' });
     expect(chatPartOf(row())).toEqual(row());
   });
 
-  test('a tool call after a note wins, in the same message or in the next one', () => {
+  test('a note stays the live line while the tools after it run, until a newer note, in the same message or in the next one', () => {
     const { take, row } = setUp();
     take(inner([note('Looking at the logs first.'), call('s1', 'Read', { file_path: '/var/log/syslog' })]));
-    expect(row().thought).toBeUndefined();
-    expect(row()).toMatchObject({ steps: 1, now: 'Read /var/log/syslog' });
+    expect(row()).toMatchObject({ steps: 1, now: 'Read /var/log/syslog', thought: 'Looking at the logs first.' });
     take(inner([note('**Planning the search**\n\nGrep for ERROR next.')]));
     expect(row()).toMatchObject({ steps: 1, now: 'Read /var/log/syslog', thought: '**Planning the search**\n\nGrep for ERROR next.' });
     take(inner([call('s2', 'Grep', { pattern: 'ERROR' })]));
-    expect(row().thought).toBeUndefined();
-    expect(row()).toMatchObject({ steps: 2, now: 'Grep ERROR' });
+    expect(row()).toMatchObject({ steps: 2, now: 'Grep ERROR', thought: '**Planning the search**\n\nGrep for ERROR next.' });
+    take(inner([note('First.'), call('s3', 'Bash', { command: 'ls' }), note('Second.')]));
+    expect(row()).toMatchObject({ steps: 3, now: 'Bash ls', thought: 'Second.' });
   });
 
   test('a message with only a note is the live line, the interrupted marker and blank thinking never are, and a long note is clipped', () => {
@@ -57,22 +57,22 @@ describe("a running worker's live line shows its latest note", () => {
     take(inner([note('  \n'), { type: 'redacted_thinking', data: 'x' }]));
     expect(row().thought).toBe('Starting with the config.');
     take(inner([call('s1', 'Bash', { command: 'ls' }), note(INTERRUPTED)]));
-    expect(row().thought).toBeUndefined();
+    expect(row()).toMatchObject({ steps: 1, now: 'Bash ls', thought: 'Starting with the config.' });
     take(inner([note('x'.repeat(500))]));
     expect(row().thought).toHaveLength(200);
   });
 
-  test("a background worker's live row carries its note until a tool call replaces it", () => {
+  test("a background worker's live row carries its note while later tools run", () => {
     const { book, take } = setUp();
     take(task('task_started', { task_id: 'wa', tool_use_id: 'agent_1', description: 'a', is_backgrounded: true }));
     take(inner([call('s1', 'Bash', { command: 'ls' })]));
     take(inner([note('Two files look odd.')]));
     expect(book.workers()).toEqual([{ id: 'agent_1', worker: 'wa', steps: 1, now: 'Bash ls', thought: 'Two files look odd.' }]);
     take(inner([call('s2', 'Read', { file_path: 'a.md' })]));
-    expect(book.workers()).toEqual([{ id: 'agent_1', worker: 'wa', steps: 2, now: 'Read a.md' }]);
+    expect(book.workers()).toEqual([{ id: 'agent_1', worker: 'wa', steps: 2, now: 'Read a.md', thought: 'Two files look odd.' }]);
   });
 
-  test('a worker an earlier process started shows its note too, and a tool call after it wins', () => {
+  test('a worker an earlier process started shows its note too, kept while later tools run', () => {
     const { book, take } = setUp();
     take(assistant('m2', [call('send_1', 'SendMessage', { to: 'wr', message: 'go on' })]));
     take(task('task_started', { task_id: 'wr', tool_use_id: 'send_1', description: 'resumed' }));
@@ -81,7 +81,7 @@ describe("a running worker's live line shows its latest note", () => {
     take(woken([note('Picking up where I stopped.')]));
     expect(book.workers()).toEqual([{ id: 'wr', worker: 'wr', thought: 'Picking up where I stopped.' }]);
     take(woken([call('r1', 'Bash', { command: 'ls' }), note(INTERRUPTED)]));
-    expect(book.workers()).toEqual([{ id: 'wr', worker: 'wr', steps: 1, now: 'Bash ls' }]);
+    expect(book.workers()).toEqual([{ id: 'wr', worker: 'wr', steps: 1, now: 'Bash ls', thought: 'Picking up where I stopped.' }]);
     take(woken([note('One more check.')]));
     expect(book.workers()).toEqual([{ id: 'wr', worker: 'wr', steps: 1, now: 'Bash ls', thought: 'One more check.' }]);
   });

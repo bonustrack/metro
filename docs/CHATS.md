@@ -1098,9 +1098,12 @@ networks.
   updated live, and `worker`, the worker's id (`WORKER_ID_RE`), set from the SDK's
   `task_started` message for that `tool_use_id` (2026-12-01). **A running worker's row may show
   its latest note as its live line, and nothing more of its conversation** (Less, 2026-12-19;
-  `stepsIn` in `chat-work.ts`): when the worker's latest activity is a note (a `thinking` block with
-  text after its last tool call in a message, or a message with a note and no tool call), `thought`
-  holds it, trimmed; a later tool call drops it, so a note before a tool call never shows. Steps
+  `stepsIn` in `chat-work.ts`): `thought` holds the worker's latest note (its last `thinking` block
+  with text), trimmed, and keeps it while the tools after it run, until a newer note replaces it.
+  The SDK sends each content block as its own message, and a note nearly always comes just before
+  the tool call it announces, so a rule that let the next tool call drop the note would almost
+  never show one (checked on 2026-12-19 in a Claude Code transcript: 473 thinking, 571 tool and
+  215 text entries, never two blocks in one). Before the first note the row shows the last tool. Steps
   still count only tool calls, the interrupted marker and blank thinking are never a note, and a
   live worker row (`workers` of the live view) carries the same `thought`. It is a separate field,
   not `now`, because the page draws `now` as a tool line and a note as quiet words: an older page

@@ -74,19 +74,14 @@ function stepsIn(message: unknown): Steps {
   const blocks = blocksOf(message);
   const calls = blocks.filter(isStep);
   const last = calls.at(-1);
-  const thought = (last === undefined ? blocks : blocks.slice(blocks.lastIndexOf(last) + 1)).flatMap(noteOf).at(-1) ?? null;
-  return { count: calls.length, last: last === undefined ? null : clip(`${String(last.name)} ${stepInput(last.input)}`.trim(), STEP_TEXT_MAX), thought };
+  return { count: calls.length, last: last === undefined ? null : clip(`${String(last.name)} ${stepInput(last.input)}`.trim(), STEP_TEXT_MAX), thought: blocks.flatMap(noteOf).at(-1) ?? null };
 }
 
 const moved = (steps: Steps): boolean => steps.count > 0 || steps.thought !== null;
 
-function stepped(part: ToolPart, { count, last, thought }: Steps): ToolPart {
-  const next: ToolPart = { ...part, ...(count === 0 ? {} : { steps: (part.steps ?? 0) + count }), ...(last === null ? {} : { now: last }), ...(thought === null ? {} : { thought }) };
-  if (thought === null) delete next.thought;
-  return next;
-}
+const stepped = (part: ToolPart, { count, last, thought }: Steps): ToolPart => ({ ...part, ...(count === 0 ? {} : { steps: (part.steps ?? 0) + count }), ...(last === null ? {} : { now: last }), ...(thought === null ? {} : { thought }) });
 
-const wokenAfter = (seen: Woken | undefined, { count, last, thought }: Steps): Woken => ({ steps: (seen?.steps ?? 0) + count, now: last ?? seen?.now ?? null, thought });
+const wokenAfter = (seen: Woken | undefined, { count, last, thought }: Steps): Woken => ({ steps: (seen?.steps ?? 0) + count, now: last ?? seen?.now ?? null, thought: thought ?? seen?.thought ?? null });
 
 const liveOf = (part: ToolPart): LiveWorker => ({
   id: part.id,
