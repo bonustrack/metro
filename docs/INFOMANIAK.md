@@ -71,8 +71,9 @@ Cloudflare DNS: api, mcp, gateway and *.agents.metro.box, all DNS only
    - api x2, mcp x2, gateway x2: plain containers, our own code, ports on the host's loopback
    - one gVisor (runsc) container per agent, its daemon's port on the host's loopback
        inside: cron, `metro serve` as metro, Claude Code as agent, the root helper
-   - a data volume: /srv/agents/<agent>/{metro,agent,cron,units}
-   - a timer that pulls new images and deploys them
+   - for an agent that opts in, a gVisor runner container beside it, on a private link only
+   - a data volume: /srv/agents/<agent>/{metro,agent,cron,units,runner}
+   - a timer that pulls new images and deploys them, one that keeps each runner on its agent's version
             |
 PlanetScale Postgres, Frankfurt (eu-central-1)
 ```
@@ -163,6 +164,24 @@ metrics replace them. (The charts, the machine's Insights tab and the daemon's C
 removed on 2026-12-18; nothing replaces them yet.) The image and the script that runs one are in `deploy/agent/`, the server's
 setup in `deploy/infomaniak/host-setup.sh`; the image is built and booted in step 3 (the Mac's
 Docker disk was too small to build it on 2026-12-14).
+
+## The runner sandbox (2026-12-19)
+
+An agent can have a second gVisor container, `runner-<name>`, where Claude Code, Codex and `agy`
+run with their own machine tools off and use the agent's sandbox as their computer
+(`docs/RUNNER-SANDBOXES.md`). It is made from `ghcr.io/bonustrack/metro-runner:<CLI version>`,
+built by the publish workflow right after each npm publish (`deploy/runner/Dockerfile`), and runs
+as the user `runner` with `/srv/agents/<name>/runner` as its home. It is on one network only, the
+agent's own `link-<name>`: internal, a /29 of `10.250.0.0/16` taken from the agent's port, no
+address on the bridge, fixed addresses and MAC addresses for both sides. So the runner reaches its
+agent's daemon on port 8420 and nothing else, and the agent, which keeps the `agents` network for
+the internet, reaches the runner on port 8421 (`/etc/metro-runner-url`). The addresses go in as
+files and variables, never names, since Docker's DNS fails under gVisor on our own networks. The
+runner proves itself with a key the daemon writes (`runner-key` in its agents folder), which
+`agent.sh runner` copies in read-only. A host timer, `metro-runners.timer`, moves each runner to
+its agent's CLI version within a minute or two of an update; only agents with a `runner-on` file
+in their folder get a runner. How to run, opt in and roll back: `deploy/infomaniak/README.md`,
+Runners.
 
 ## Without Tailscale (plan, 2026-12-16; done on 2026-12-18)
 

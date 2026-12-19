@@ -1,0 +1,9 @@
+[Unit]
+Description=Keep each opted-in agent's runner sandbox on its agent's CLI version
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/metro-runners
+TimeoutStartSec=30min
