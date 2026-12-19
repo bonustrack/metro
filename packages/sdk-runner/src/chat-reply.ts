@@ -74,13 +74,11 @@ export class Reply {
   private written = 0;
   private announced = false;
   private asked: string[];
+  private readonly quiet: TurnEvent[] = [];
 
   constructor(readonly id: string, readonly kind: ReplyKind, private readonly out: (line: Tagged | { t: 'post'; r: string }) => void, hooks: ToolHooks, owners: readonly string[] = []) {
     this.asked = kind === 'turn' && id !== '' ? [id] : [...owners];
-    this.parts = new ChatParts((event) => {
-      this.touch();
-      out({ ...event, r: id });
-    }, hooks, id);
+    this.parts = new ChatParts((event) => { this.send(event); }, hooks, id);
   }
 
   get tokens(): number {
@@ -112,6 +110,21 @@ export class Reply {
     if (this.announced) return;
     this.announced = true;
     if (this.kind === 'post') this.out({ t: 'post', r: this.id });
+    for (const event of this.quiet.splice(0)) this.out({ ...event, r: this.id });
+  }
+
+  private send(event: TurnEvent): void {
+    if (this.kind === 'post' && !this.announced && this.noted(event)) {
+      this.quiet.push(event);
+      return;
+    }
+    this.touch();
+    this.out({ ...event, r: this.id });
+  }
+
+  private noted(event: TurnEvent): boolean {
+    const part = event.t === 'done' ? undefined : this.parts.parts[event.n];
+    return part?.type === 'text' && part.note === true;
   }
 
   finish(outcome: Outcome): void {

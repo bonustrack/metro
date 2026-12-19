@@ -1,14 +1,15 @@
 import { clip, PART_TEXT_MAX } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 
-const NO_RESPONSE = 'No response requested.';
+interface TextKind {
+  delta: string;
+  field: string;
+  quiet: string;
+}
 
-const holding = (text: string): boolean => text.trim() === '' || NO_RESPONSE.startsWith(text.trimStart());
+const SAID: TextKind = { delta: 'text_delta', field: 'text', quiet: 'No response requested.' };
 
-const silent = (text: string): boolean => text.trim() === '' || text.trim() === NO_RESPONSE;
-
-const deltaText = (delta: unknown): string | null =>
-  isRecord(delta) && delta.type === 'text_delta' && typeof delta.text === 'string' && delta.text !== '' ? delta.text : null;
+export const THOUGHT: TextKind = { delta: 'thinking_delta', field: 'thinking', quiet: 'This part of the response was interrupted before it finished.' };
 
 interface TextSink {
   add(text: string): number | null;
@@ -19,7 +20,7 @@ export class ChatText {
   private readonly shown = new Map<number, number | null>();
   private readonly held = new Map<number, string>();
 
-  constructor(private readonly sink: TextSink) {}
+  constructor(private readonly sink: TextSink, private readonly kind: TextKind = SAID) {}
 
   restart(): void {
     this.flush();
@@ -32,7 +33,7 @@ export class ChatText {
   }
 
   delta(index: number, delta: unknown): void {
-    const text = deltaText(delta);
+    const text = this.deltaText(delta);
     if (text !== null) this.take(index, text);
   }
 
@@ -40,7 +41,7 @@ export class ChatText {
     const held = this.held.get(index);
     if (held === undefined) return;
     this.held.delete(index);
-    if (!silent(held)) this.shown.set(index, this.sink.add(clip(held, PART_TEXT_MAX)));
+    if (!this.silent(held)) this.shown.set(index, this.sink.add(clip(held, PART_TEXT_MAX)));
   }
 
   flush(): void {
@@ -48,7 +49,21 @@ export class ChatText {
   }
 
   whole(text: string): void {
-    if (!silent(text)) this.sink.add(clip(text, PART_TEXT_MAX));
+    if (!this.silent(text)) this.sink.add(clip(text, PART_TEXT_MAX));
+  }
+
+  private deltaText(delta: unknown): string | null {
+    if (!isRecord(delta) || delta.type !== this.kind.delta) return null;
+    const text = delta[this.kind.field];
+    return typeof text === 'string' && text !== '' ? text : null;
+  }
+
+  private holding(text: string): boolean {
+    return text.trim() === '' || this.kind.quiet.startsWith(text.trimStart());
+  }
+
+  private silent(text: string): boolean {
+    return text.trim() === '' || text.trim() === this.kind.quiet;
   }
 
   private take(index: number, text: string): void {
@@ -59,7 +74,7 @@ export class ChatText {
       return;
     }
     const next = held + text;
-    if (holding(next)) {
+    if (this.holding(next)) {
       this.held.set(index, next);
       return;
     }

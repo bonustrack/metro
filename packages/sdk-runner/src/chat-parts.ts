@@ -3,7 +3,7 @@ import { CHAT_PARTS_MAX, chatName, clip, PART_TEXT_MAX, type ApprovalState, type
 import { QUESTION_TOOL, questionsOf, type ChatAnswers } from '@metro-labs/core/chat-question';
 import { blocksOf, inputText, resultText } from '@metro-labs/core/chat-worker';
 import { isRecord } from '@metro-labs/core/is-record';
-import { ChatText } from './chat-text.js';
+import { ChatText, THOUGHT } from './chat-text.js';
 
 export type Emit = (event: TurnEvent) => void;
 
@@ -15,16 +15,22 @@ export interface ToolHooks {
 
 const NO_HOOKS: ToolHooks = { placed: () => undefined, result: () => null, held: () => false };
 
+const NOTE = { note: true } as const;
+
+const NOTES_UNTIL = CHAT_PARTS_MAX - 100;
+
 export class ChatParts {
   readonly parts: ChatPart[] = [];
   private readonly streamed = new Set<string>();
   private readonly tools = new Map<string, number>();
   private readonly text: ChatText;
+  private readonly notes: ChatText;
   private said = 0;
   private shut = false;
 
   constructor(private readonly emit: Emit, private readonly hooks: ToolHooks = NO_HOOKS, readonly owner = '') {
     this.text = new ChatText({ add: (text) => this.say(text), grow: (n, d) => { this.grow(n, d); } });
+    this.notes = new ChatText({ add: (text) => (this.parts.length < NOTES_UNTIL ? this.open(text, NOTE) : null), grow: (n, d) => { this.grow(n, d); } }, THOUGHT);
   }
 
   get spoken(): number {
@@ -59,7 +65,11 @@ export class ChatParts {
 
   private say(text: string): number | null {
     this.said += 1;
-    const n = this.add({ type: 'text', text: '' });
+    return this.open(text, {});
+  }
+
+  private open(text: string, flag: { note?: true }): number | null {
+    const n = this.add({ type: 'text', text: '', ...flag });
     if (n !== null) this.grow(n, text);
     return n;
   }
@@ -67,8 +77,13 @@ export class ChatParts {
   private grow(n: number, d: string): void {
     const part = this.parts[n];
     if (part?.type !== 'text') return;
-    this.parts[n] = { type: 'text', text: clip(part.text + d, PART_TEXT_MAX) };
+    this.parts[n] = { ...part, text: clip(part.text + d, PART_TEXT_MAX) };
     this.emit({ t: 'delta', n, d });
+  }
+
+  private flush(): void {
+    this.notes.flush();
+    this.text.flush();
   }
 
   private addTool(id: string, name: string, input: string): void {
@@ -83,14 +98,26 @@ export class ChatParts {
     const index = typeof event.index === 'number' ? event.index : -1;
     if (event.type === 'message_start' && isRecord(event.message) && typeof event.message.id === 'string') {
       this.streamed.add(event.message.id);
+      this.notes.restart();
       this.text.restart();
     } else if (event.type === 'content_block_start' && isRecord(event.content_block)) this.started(event.content_block, index);
-    else if (event.type === 'content_block_delta') this.text.delta(index, event.delta);
-    else if (event.type === 'content_block_stop') this.text.stop(index);
+    else if (event.type === 'content_block_delta') this.delta(index, event.delta);
+    else if (event.type === 'content_block_stop') this.stop(index);
+  }
+
+  private delta(index: number, delta: unknown): void {
+    this.notes.delta(index, delta);
+    this.text.delta(index, delta);
+  }
+
+  private stop(index: number): void {
+    this.notes.stop(index);
+    this.text.stop(index);
   }
 
   private started(block: Record<string, unknown>, index: number): void {
     if (block.type === 'text') this.text.start(index, typeof block.text === 'string' ? block.text : '');
+    else if (block.type === 'thinking') this.notes.start(index, typeof block.thinking === 'string' ? block.thinking : '');
     else if (block.type === 'tool_use' && typeof block.id === 'string' && typeof block.name === 'string') this.addTool(block.id, block.name, '');
   }
 
@@ -103,11 +130,16 @@ export class ChatParts {
 
   private assistant(message: Record<string, unknown>): void {
     const live = typeof message.id === 'string' && this.streamed.has(message.id);
-    if (live) this.text.flush();
+    if (live) this.flush();
     for (const block of blocksOf(message)) {
       if (block.type === 'tool_use') this.toolUse(block);
-      else if (!live && block.type === 'text' && typeof block.text === 'string') this.text.whole(block.text);
+      else if (!live) this.whole(block);
     }
+  }
+
+  private whole(block: Record<string, unknown>): void {
+    if (block.type === 'text' && typeof block.text === 'string') this.text.whole(block.text);
+    else if (block.type === 'thinking' && typeof block.thinking === 'string') this.notes.whole(block.thinking);
   }
 
   private toolResult(block: Record<string, unknown>): void {
@@ -124,7 +156,7 @@ export class ChatParts {
   }
 
   close(): void {
-    this.text.flush();
+    this.flush();
     this.shut = true;
   }
 

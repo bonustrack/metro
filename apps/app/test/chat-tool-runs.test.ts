@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import type { ChatPart, ToolPart } from '@metro-labs/core/chat';
-import { currentStep, failedWords, namesConnector, replyItems, runWords, stepVerb } from '../src/lib/chat-tool-runs.ts';
+import { currentStep, failedWords, latestNote, namesConnector, replyItems, runWords, shownEntries, stepVerb } from '../src/lib/chat-tool-runs.ts';
 
 let next = 0;
 const tool = (name: string, over: Partial<ToolPart> = {}): ToolPart => ({ type: 'tool', id: `t${String((next += 1))}`, name, input: '{}', result: 'done', ok: true, ...over });
 const text = (words: string): ChatPart => ({ type: 'text', text: words });
+const note = (words: string): ChatPart => ({ type: 'text', text: words, note: true });
 const connector = (key: string, over: Partial<ToolPart> = {}): ToolPart => tool('mcp__metro__tool_call', { input: JSON.stringify({ calls: [{ tool: `${key}.search`, arguments: { query: 'x' } }] }), ...over });
 const names = (key: string): string => (key === 'notion' ? 'Notion' : key);
 const shape = (parts: readonly ChatPart[]): string[] => replyItems(parts).map((item) => (item.kind === 'run' ? `run:${String(item.steps.length)}@${String(item.at)}` : `${item.part.type}@${String(item.at)}`));
@@ -28,6 +29,27 @@ describe('tool runs in a reply', () => {
     expect(shape([tool('Bash'), tool('Read'), tool('Task'), tool('Bash')])).toEqual(['run:2@0', 'tool@2', 'run:1@3']);
     expect(shape([tool('Bash'), tool('Read'), approval, tool('Bash'), tool('Read')])).toEqual(['run:2@0', 'approval@2', 'run:2@3']);
     expect(replyItems([tool('Bash'), waiting, tool('Read')]).map((item) => item.kind)).toEqual(['run', 'part', 'run']);
+  });
+
+  test('thinking notes join the run of tool calls around them, and a note with no call beside it stays a line of its own', () => {
+    expect(shape([note('Checking'), tool('Bash'), note('Now the file'), tool('Read'), note('Got it'), text('Done')])).toEqual(['run:2@0', 'text@5']);
+    expect(shape([text('First'), note('Thinking'), text('Then'), note('  '), tool('Bash')])).toEqual(['text@0', 'text@1', 'text@2', 'run:1@4']);
+    expect(shape([note('Asking a worker'), tool('Agent'), note('Done')])).toEqual(['text@0', 'tool@1', 'text@2']);
+    const [run] = replyItems([note('Checking'), tool('Bash', { id: 'b' }), note('Now the file')]);
+    expect(run?.kind === 'run' ? [run.steps.map((step) => step.id), run.entries.map((entry) => entry.at)] : null).toEqual([['b'], [0, 1, 2]]);
+  });
+
+  test('while the reply is live, a closed run shows its latest note and its running step; ended, it shows nothing until opened', () => {
+    const parts = [note('Checking'), tool('Bash'), note('Now the file'), tool('Read', { ok: null })];
+    expect(latestNote(parts)).toBe(2);
+    expect(latestNote([...parts, text('Here it is.')])).toBeNull();
+    expect(latestNote([...parts, text(' ')])).toBe(2);
+    expect(latestNote([tool('Bash')])).toBeNull();
+    const [run] = replyItems(parts);
+    const entries = run?.kind === 'run' ? run.entries : [];
+    expect(shownEntries(entries, false, true, 2).map((entry) => entry.at)).toEqual([2, 3]);
+    expect(shownEntries(entries, false, false, 2)).toEqual([]);
+    expect(shownEntries(entries, true, false, null).map((entry) => entry.at)).toEqual([0, 1, 2, 3]);
   });
 
   test('a run says what was done, in the order it first happened, and how many failed', () => {

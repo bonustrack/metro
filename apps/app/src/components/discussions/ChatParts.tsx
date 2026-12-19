@@ -25,7 +25,7 @@ import { QuestionAsked } from './QuestionAsked.js';
 import { ChatBoxContext, ServerApproval } from './ServerApproval.js';
 import { connectorCall, waitingApprovals } from '../../lib/chat-connectors.js';
 import { useOrgConnectorsQuery } from '../../lib/org-connector-queries.js';
-import { currentStep, failedWords, namesConnector, replyItems, runWords, stepVerb } from '../../lib/chat-tool-runs.js';
+import { failedWords, latestNote, namesConnector, replyItems, runWords, shownEntries, stepVerb, type RunEntry } from '../../lib/chat-tool-runs.js';
 import { isAsked } from '../../lib/chat-question.js';
 import { approvalAnswer, callFields, isSubagent, prettyInput, subagentRow, toolLabel, toolSummary, workerPart, type SentAnswer } from '../../lib/chat-words.js';
 import { runningPart } from '../../lib/chat-workers.js';
@@ -240,9 +240,16 @@ function WorkerToolRow({ part, live, settled, linkWorkers }: { part: ToolPart; l
   return <ToolRow part={workerPart(shown)} live={live || running !== undefined} settled={settled} since={running?.since ?? null} linkWorkers={linkWorkers} />;
 }
 
+const NOTE_LINE = 21;
+
+function NoteLine({ text }: { text: string }): ReactNode {
+  return <MarkdownBlock text={text.trim()} size={FONT_SIZE.md} lineHeight={NOTE_LINE} />;
+}
+
 const PartView = memo(function PartView({ part, live, settled, onAnswer, linkWorkers = true }: { part: ChatPart; onAnswer: Answer; linkWorkers?: boolean } & PartState): ReactNode {
   const palette = useKitPalette();
-  if (part.type === 'text') return part.text.trim() === '' ? null : <MarkdownBlock text={part.text} size={FONT_SIZE.lg} lineHeight={MESSAGE_LINE} color={palette.link} linkImages />;
+  if (part.type === 'text' && part.text.trim() === '') return null;
+  if (part.type === 'text') return part.note === true ? <NoteLine text={part.text} /> : <MarkdownBlock text={part.text} size={FONT_SIZE.lg} lineHeight={MESSAGE_LINE} color={palette.link} linkImages />;
   if (part.type === 'tool') return <WorkerToolRow part={part} live={live} settled={settled} linkWorkers={linkWorkers} />;
   if (part.type === 'file') return <FileView file={part.file} />;
   if (isAsked(part)) return <QuestionAsked part={part} live={live} settled={settled} />;
@@ -281,15 +288,20 @@ function useRunWords(steps: readonly ToolPart[]): string | null {
   return runWords(steps, (key) => (connectors === undefined ? undefined : connectorOfKey(connectors, agent, key))?.name ?? key);
 }
 
-function ToolRun({ steps, live, settled }: { steps: readonly ToolPart[] } & PartState): ReactNode {
+interface RunProps extends PartState {
+  steps: readonly ToolPart[];
+  entries: readonly RunEntry[];
+  note: number | null;
+}
+
+function ToolRun({ steps, entries, note, live, settled }: RunProps): ReactNode {
   const palette = useKitPalette();
   const [open, setOpen] = useState(false);
   const [hovered, hover] = useHover();
   const words = useRunWords(steps);
   const failed = failedWords(steps);
-  const current = currentStep(steps, live);
   const tone = hovered ? 'link' : 'secondary';
-  const shown = open ? steps : current === undefined ? [] : [current];
+  const shown = shownEntries(entries, open, live, note);
   return (
     <Column gap={8}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => { setOpen((v) => !v); }} onHoverIn={hover.onHoverIn} onHoverOut={hover.onHoverOut}>
@@ -301,7 +313,7 @@ function ToolRun({ steps, live, settled }: { steps: readonly ToolPart[] } & Part
       </Pressable>
       {shown.length === 0 ? null : (
         <Column gap={8} padding={{ left: RUN_INDENT }}>
-          {shown.map((part) => <StepLine key={part.id} part={part} live={live} settled={settled} />)}
+          {shown.map(({ part, at }) => (part.type === 'tool' ? <StepLine key={String(at)} part={part} live={live} settled={settled} /> : <NoteLine key={String(at)} text={part.text} />))}
         </Column>
       )}
     </Column>
@@ -315,9 +327,10 @@ interface PartsProps extends PartState {
 
 export function ReplyParts({ parts, live, settled, onAnswer }: PartsProps): ReactNode {
   const items = useMemo(() => replyItems(parts), [parts]);
+  const note = live ? latestNote(parts) : null;
   return items.map((item) =>
     item.kind === 'run' ? (
-      <ToolRun key={`run-${String(item.at)}`} steps={item.steps} live={live} settled={settled} />
+      <ToolRun key={`run-${String(item.at)}`} steps={item.steps} entries={item.entries} note={note} live={live} settled={settled} />
     ) : (
       <PartView key={`${item.part.type}-${String(item.at)}`} part={item.part} live={live} settled={settled} onAnswer={onAnswer} />
     ),

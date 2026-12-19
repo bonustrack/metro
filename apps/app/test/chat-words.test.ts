@@ -67,6 +67,7 @@ describe('chat words', () => {
 
   test('copy takes the text of a reply, never its tool calls', () => {
     expect(replyText([{ type: 'text', text: 'Hi ' }, { type: 'tool', id: 't', name: 'Bash', input: '{}', result: 'x', ok: true }, { type: 'text', text: ' there' }])).toBe('Hi\n\nthere');
+    expect(replyText([{ type: 'text', text: 'Checking the logs.', note: true }, { type: 'text', text: 'Found it.' }])).toBe('Found it.');
   });
 });
 

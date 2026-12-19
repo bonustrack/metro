@@ -524,6 +524,15 @@ guest who writes, below).
 - **Never folded**: a worker (its row opens the worker's
   page), an approval card, a file, a connector call whose approval card shows under it
   (`waitingApprovals`), and text between two calls, which ends a run. A blank text part does not.
+- **Thinking notes fold with the calls around them** (Less chose "Live and kept", 2026-12-19;
+  `replyItems`, `latestNote` and `shownEntries` in `lib/chat-tool-runs.ts`, `NoteLine` in
+  `ChatParts.tsx`): a run is calls and notes in a row, and its line still counts only the calls. A
+  note is one quiet line, secondary and the size of a step, drawn as markdown (the Codex route's
+  summaries open with a bold title). While the reply is
+  live, the latest note, when no words of the reply follow it, shows under its run's closed line
+  above the running step, so it reads as what the agent is doing now. Once the reply ends, notes
+  show only in an opened run. A note with no call beside it is a line of its own, live or not.
+  Copy and every other use of the reply's words leave notes out (`replyText`).
 - **A worker's row is a line too, with no box** (Less, 2026-12-17: "We should have consistent style
   for tool calls", then "Lines everywhere"; `ToolRow` in `ChatParts.tsx`): the worker icon where a
   run has its chevron, its name and, while it works, its
@@ -1063,8 +1072,21 @@ networks.
   `docs/HISTORY.md`).
 - Parts (`@metro-labs/core/chat`): `text`, `tool` (name, input and result as text, 4,000 characters
   each; ids and names made safe with `chatName`), `approval` (waiting, allowed, denied), `file` (one
-  the agent shared, see Files). Thinking and
-  a worker's inner messages are never in the reply: a subagent's row (its `Agent` tool part) carries
+  the agent shared, see Files). **The main thread's thinking notes are text parts flagged
+  `note: true`** (Less chose "Live and kept", 2026-12-19; `chat-parts.ts` and `chat-text.ts` in the
+  runner): Claude returns the short notes it writes between tool calls ("found X, now checking Y")
+  as `thinking` blocks under `display: "updates"`, which the bundled Claude Code asks for, and the
+  Codex and Gemini routes turn their summaries into the same blocks. A thinking block with words
+  becomes one note, streamed by deltas like text; an empty block, a `redacted_thinking` block and
+  the marker `This part of the response was interrupted before it finished.` make none. A note is
+  never speech (`spoken` counts only what the agent said to the person), and notes stop once a
+  reply holds 200 parts, so the tools and the answer keep the last 100. A post the agent starts by
+  itself holds its notes back until it shows anything else (`Reply.send` in `chat-reply.ts`), so a
+  wake-up where the agent only thought is still dropped, not saved as a grey line. It is a flag, not a new
+  part type, because `chatReplyOf` refuses a whole reply with an unknown part, and an older page
+  shows a flagged part as plain text. Raw reasoning never reaches Metro: Claude returns none and
+  OpenAI encrypts it. A worker's thinking and
+  its inner messages are never in the reply: a subagent's row (its `Agent` tool part) carries
   only `steps` (how many tools it called) and `now` (its latest tool and first argument, 200
   characters), updated live, and `worker`, the worker's id (`WORKER_ID_RE`), set from the SDK's
   `task_started` message for that `tool_use_id` (2026-12-01). **A worker resumed with `SendMessage`

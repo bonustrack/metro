@@ -238,7 +238,7 @@ export function tookWords(ms: number): string {
 }
 
 export const replyText = (parts: readonly ChatPart[]): string =>
-  parts.flatMap((part) => (part.type === 'text' && part.text.trim() !== '' ? [part.text.trim()] : [])).join('\n\n');
+  parts.flatMap((part) => (part.type === 'text' && part.note !== true && part.text.trim() !== '' ? [part.text.trim()] : [])).join('\n\n');
 
 const WEB_ADDRESS = /^https?:\/\/\S+$/i;
 
