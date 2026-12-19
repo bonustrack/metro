@@ -60,6 +60,7 @@ import { chatGone, enrolledServer, postChatFollowUp, postChatReply, postChatTags
 import { ensureLocalAgent, localOwner } from '../agents/file-admin.js';
 import { ensureRunnerKey } from '../agents/runner-key.js';
 import { runnerSpawner } from '../chat/runner-setup.js';
+import { startLinkedRunnerProxy, type RunnerProxy } from '../chat/runner-proxy.js';
 import { setRunnerKey } from '../agents/keys.js';
 import { ensureStationDeps } from '../stations/runtime-deps.js';
 import { localSessionApis } from '../routes/local-mode.js';
@@ -121,6 +122,7 @@ supervisor.onTrainEvent((env, train) => {
 });
 
 let webhookServer: Server | null = null;
+let runnerProxy: RunnerProxy | null = null;
 
 setTrainCallBackend((train, action, args) =>
   supervisor.call(train, action, args),
@@ -215,6 +217,7 @@ async function main(): Promise<void> {
     metroMcp.httpHandler,
     true,
   );
+  runnerProxy = await startLinkedRunnerProxy(agentsDir());
   metroMcp.startInbound();
   startPromptExpiry();
   startUploadReaper();
@@ -321,6 +324,9 @@ async function shutdown(): Promise<void> {
   });
   stopConnectorEvents().catch((err: unknown) => {
     log.warn({ err: errMsg(err) }, 'mcp-server: could not stop the connector event loop');
+  });
+  runnerProxy?.stop().catch((err: unknown) => {
+    log.warn({ err: errMsg(err) }, 'runner proxy: could not stop');
   });
   const leaving = leaveCallsForShutdown();
   stopOrgModels();
