@@ -185,13 +185,15 @@ describe('edit_file on the computer', () => {
 describe('without an agent user', () => {
   test('every computer tool is refused and nothing runs as the daemon user', async () => {
     const marker = join(home, 'ran-as-daemon');
-    for (const name of ['bash', 'read_file', 'write_file', 'edit_file']) {
-      const result = await runComputerTool(name, { command: `touch ${marker}`, path: marker, content: 'x', old_string: 'a', new_string: 'b' }, new ComputerSession());
+    for (const name of ['bash', 'bash_output', 'bash_kill', 'read_file', 'write_file', 'edit_file']) {
+      const result = await runComputerTool(name, { command: `touch ${marker}`, path: marker, content: 'x', old_string: 'a', new_string: 'b', job_id: 'job-1' }, new ComputerSession());
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(NO_AGENT_USER);
     }
     expect(existsSync(marker)).toBe(false);
     expect(textOf(await run('bash', { command: `touch ${marker}` }, null))).toBe(NO_AGENT_USER);
+    expect(textOf(await run('bash', { command: `touch ${marker}`, run_in_background: true }, null))).toBe(NO_AGENT_USER);
+    await Bun.sleep(300);
     expect(existsSync(marker)).toBe(false);
   });
 });

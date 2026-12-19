@@ -30,7 +30,7 @@ const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 const MCP = /^mcp__/;
 const METRO_MCP = /^mcp__metro__/;
 const CONNECTOR_CALL = 'mcp__metro__tool_call';
-const COMPUTER = new Set(['mcp__metro__bash', 'mcp__metro__read_file', 'mcp__metro__write_file', 'mcp__metro__edit_file']);
+const COMPUTER = new Set(['bash', 'bash_output', 'bash_kill', 'read_file', 'write_file', 'edit_file'].map((name) => `mcp__metro__${name}`));
 
 const connectorWork = (tool) =>
   `A connector call is work, not orchestration: ${tool} reads somebody's files, mail or records, and its answer can be long enough to crowd out the chat you are here to follow. Only metro's own tools run on this thread. Delegate it to a subagent with the Agent tool (run_in_background: true; the worker reaches every connector) and relay what it finds.`;

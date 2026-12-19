@@ -219,7 +219,8 @@ below works.
 ## Step 1 as built (2026-12-19)
 
 - **Where**: `apps/daemon/src/computer/` (`tools.ts` the definitions and the dispatch, `bash.ts`,
-  `files.ts`, `media.ts` images and PDFs, `host.ts` the commands as the agent, `run.ts` the bounded
+  `files.ts`, `media.ts` images and PDFs, `jobs.ts` and `job-tools.ts` background jobs,
+  `session.ts` what one MCP session keeps, `host.ts` the commands as the agent, `run.ts` the bounded
   process runner), wired in
   `mcp/tool-catalog.ts` and `mcp/tool-dispatch.ts`.
 - **The tools**: `bash {command, timeout_ms?}` (120 s by default, 600 s at most; stdout and stderr
@@ -227,7 +228,10 @@ below works.
   a non-zero exit, a signal or a timeout is an error with the output; each call starts in the
   folder the session's last call ended in, the agent's home at first, so a `cd` carries and a
   variable does not; a timed-out call keeps the folder it started in, and a folder that is gone
-  falls back to the home with a note), `read_file {path, offset?,
+  falls back to the home with a note; with `run_in_background: true` it starts a job instead and
+  answers its id at once), `bash_output {job_id}` (what the job printed since the last read, the
+  first 20,000 and the last 10,000 bytes of it, and whether it runs or how it ended; a non-zero
+  exit is an error), `bash_kill {job_id}` (stops the job and everything it started), `read_file {path, offset?,
   limit?}` (numbered lines, 2,000 lines and 100,000 bytes a call, lines over 2,000 characters cut,
   the answer says where to read on; folders and other binary files refused; a `.png`, `.jpg`,
   `.jpeg`, `.gif` or `.webp` file up to 3,750,000 bytes comes back as MCP image content and a
@@ -244,6 +248,12 @@ below works.
   (`asUser`), so the agent's permissions decide what it reads and writes. Without an agent user
   (macOS, a root daemon) every computer tool answers an error and nothing runs, never as Metro's own
   user.
+- **Background jobs** (`jobs.ts`): `sudo -n -u agent -- env -i … /usr/bin/timeout -k 5 0
+  /bin/bash -c`, so there is no time limit (a long video export runs to its end) but a stop reaches
+  the whole process group as the agent, with a `SIGKILL` 5 seconds later. 8 live jobs per MCP
+  session at most, the 32 most recent remembered; each read keeps only the new output, capped.
+  Closing the MCP session stops its jobs: the runner's session when another takes the slot or the
+  daemon stops, a side session after 10 idle minutes, so a long job is polled with `bash_output`.
 - **The saved folder is only a `cd` target**: the shell reports where it ended through an `EXIT`
   trap on the stderr pipe, after a random mark, and the daemon keeps it per MCP session
   (`ComputerSession`) only when it is an absolute path of 4,096 characters at most with no newline.
@@ -257,8 +267,8 @@ below works.
   `unknown tool: <name>`, as for a name Metro does not know. Today's runner, chats and side
   sessions send no such header, so nothing changes for any agent.
 - **No channel rule**: they are in `UNGATED` (no station, no account, no `approval` field) and skip
-  the scope check and the policy gate. Groups: `read_file` is read; `bash`, `write_file` and
-  `edit_file` are write, `bash` destructive.
+  the scope check and the policy gate. Groups: `read_file` and `bash_output` are read; `bash`,
+  `bash_kill`, `write_file` and `edit_file` are write, `bash` and `bash_kill` destructive.
 - **The guard** keeps the computer tools off the main thread, as it does `Bash`, `Read`, `Write`
   and `Edit`, and holds them to the same skills and memory places (their paths read from the
   agent's home).

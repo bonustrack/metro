@@ -3,6 +3,7 @@ import type { ToolResult } from '@metro-labs/core/stations/types';
 import { errMsg } from '@metro-labs/core/log';
 import { errResult, ok } from '../mcp/ctx.js';
 import type { ComputerHost } from './host.js';
+import { startJob } from './job-tools.js';
 import { Capture, type Ran } from './run.js';
 import type { ComputerSession } from './session.js';
 
@@ -50,11 +51,7 @@ function answerOf(ran: Ran, said: Said, timeoutMs: number): ToolResult {
   return errResult(`Exit code ${String(ran.status)}\n${shown(said)}`);
 }
 
-export async function runBash(host: ComputerHost, args: Record<string, unknown>, session: ComputerSession): Promise<ToolResult> {
-  const command = args.command;
-  if (typeof command !== 'string' || command.trim() === '') return errResult('bash: command must be a command to run, as text');
-  const timeoutMs = timeoutOf(args.timeout_ms);
-  if (timeoutMs === null) return errResult(`bash: ${TIMEOUT_RULE}`);
+async function runNow(host: ComputerHost, command: string, timeoutMs: number, session: ComputerSession): Promise<ToolResult> {
   const out = new Capture(OUTPUT_HEAD, OUTPUT_TAIL);
   const err = new Capture(ERR_HEAD, ERR_TAIL);
   const mark = `metro-folder-${randomBytes(12).toString('hex')}:`;
@@ -66,4 +63,14 @@ export async function runBash(host: ComputerHost, args: Record<string, unknown>,
   } catch (error) {
     return errResult(`bash: the command could not be started as the agent: ${errMsg(error)}`);
   }
+}
+
+export async function runBash(host: ComputerHost, args: Record<string, unknown>, session: ComputerSession): Promise<ToolResult> {
+  const command = args.command;
+  if (typeof command !== 'string' || command.trim() === '') return errResult('bash: command must be a command to run, as text');
+  const background = args.run_in_background ?? false;
+  if (typeof background !== 'boolean') return errResult('bash: run_in_background must be true or false');
+  if (background) return args.timeout_ms === undefined ? startJob(host, command, session) : errResult('bash: a background job has no timeout_ms; stop it with bash_kill');
+  const timeoutMs = timeoutOf(args.timeout_ms);
+  return timeoutMs === null ? errResult(`bash: ${TIMEOUT_RULE}`) : runNow(host, command, timeoutMs, session);
 }

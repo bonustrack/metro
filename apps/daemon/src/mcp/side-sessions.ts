@@ -77,10 +77,12 @@ export class SideSessions {
     this.sweep();
     await Promise.all(this.leastRecent(this.open.size - SIDE_MAX + 1).map((old) => this.drop(old)));
     const server = new Server({ name: 'metro', version: '0.1.0' }, { capabilities: { tools: {} }, instructions: chat ? CHAT_MCP_INSTRUCTIONS : MCP_INSTRUCTIONS });
-    registerToolHandlers(server, undefined, { onSent: this.onSent, chat, ...(computer ? { computer: new ComputerSession() } : {}) });
+    const machine = computer ? new ComputerSession() : undefined;
+    registerToolHandlers(server, undefined, { onSent: this.onSent, chat, ...(machine === undefined ? {} : { computer: machine }) });
     const transport = sessionTransport(id, undefined, adopted);
     await server.connect(transport);
     server.onclose = (): void => {
+      machine?.close();
       if (this.open.get(id)?.server === server) this.open.delete(id);
     };
     const side: Side = { server, transport, usedAt: this.now(), busy: 0 };

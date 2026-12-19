@@ -4,11 +4,15 @@ import type { ToolDef } from '../mcp/tool-def.js';
 import { BASH_DEFAULT_MS, BASH_MAX_MS, OUTPUT_HEAD, OUTPUT_TAIL, runBash } from './bash.js';
 import { editFileTool, FILE_MAX, LINE_MAX, READ_BYTES, READ_LINES, readFileTool, writeFileTool } from './files.js';
 import { agentComputer, type ComputerHost } from './host.js';
+import { bashKillTool, bashOutputTool } from './job-tools.js';
+import { JOB_HEAD, JOB_TAIL, JOBS_LIVE_MAX } from './jobs.js';
 import { IMAGE_MAX, PDF_MAX, type ComputerResult } from './media.js';
 import type { ComputerSession } from './session.js';
 
 export const NO_AGENT_USER =
   'The computer tools run only as the agent user, and this machine has none, so nothing ran. Metro never runs them as its own user.';
+
+const JOB_ID = { type: 'string', description: 'The id bash answered when it started the job, like job-1.' };
 
 const PATH_PROPERTY = { type: 'string', description: "Absolute, or relative to the agent's home folder (~/ works too)." };
 
@@ -20,12 +24,15 @@ export const COMPUTER_DEFS: ToolDef[] = [
       "Each call is a new shell that starts in the folder the last call of this session ended in (the agent's home at first): cd carries to the next call, variables do not. " +
       `timeout_ms is ${String(BASH_DEFAULT_MS)} (2 minutes) by default and ${String(BASH_MAX_MS)} at most; then the command and what it started are stopped. ` +
       `Output over ${String(OUTPUT_HEAD + OUTPUT_TAIL)} bytes keeps its start and its end and says what was cut. Nothing is read from stdin. ` +
-      'A process left running in the background must send its output to a file (cmd > log 2>&1 &).',
+      'With run_in_background true the command starts as a job, with no time limit, and the answer is its id at once: read what it prints with bash_output ' +
+      `and stop it with bash_kill. Use it for long work, like a video export. At most ${String(JOBS_LIVE_MAX)} jobs run at once in a session, ` +
+      'and they stop when the session closes.',
     inputSchema: {
       type: 'object',
       properties: {
         command: { type: 'string', description: 'The bash command to run.' },
         timeout_ms: { type: 'integer', minimum: 1000, maximum: BASH_MAX_MS, description: `Milliseconds before the command is stopped, ${String(BASH_DEFAULT_MS)} by default.` },
+        run_in_background: { type: 'boolean', description: 'Start the command as a background job and answer its id at once, false by default.' },
       },
       required: ['command'],
     },
@@ -83,6 +90,21 @@ export const COMPUTER_DEFS: ToolDef[] = [
     },
     group: 'write',
   },
+  {
+    name: 'bash_output',
+    description:
+      'Read what a background job started with bash run_in_background printed since the last read, and whether it still runs or how it ended. ' +
+      `Each read keeps the first ${String(JOB_HEAD)} and the last ${String(JOB_TAIL)} bytes of the new output and says what was cut.`,
+    inputSchema: { type: 'object', properties: { job_id: JOB_ID }, required: ['job_id'] },
+    group: 'read',
+  },
+  {
+    name: 'bash_kill',
+    description: 'Stop a background job and everything it started, then answer what it printed since the last read and how it ended.',
+    inputSchema: { type: 'object', properties: { job_id: JOB_ID }, required: ['job_id'] },
+    group: 'write',
+    destructive: true,
+  },
 ];
 
 export const COMPUTER_TOOLS: ReadonlySet<string> = new Set(COMPUTER_DEFS.map((def) => def.name));
@@ -94,6 +116,8 @@ const HANDLERS = new Map<string, Handler>([
   ['read_file', readFileTool],
   ['write_file', writeFileTool],
   ['edit_file', editFileTool],
+  ['bash_output', bashOutputTool],
+  ['bash_kill', bashKillTool],
 ]);
 
 export async function runComputerTool(
