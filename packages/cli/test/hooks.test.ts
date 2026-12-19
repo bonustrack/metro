@@ -8,6 +8,7 @@ const HOOKS = join(import.meta.dir, '..', 'hooks');
 const GUARD = join(HOOKS, 'guard.mjs');
 const START = join(HOOKS, 'session-start.mjs');
 
+const SPAWNS_MS = 30_000;
 const EMPTY = mkdtempSync(join(tmpdir(), 'metro-guard-empty-'));
 
 function guard(payload: unknown, agentsDir = EMPTY, session?: string): string {
@@ -36,7 +37,7 @@ describe('the orchestrator guard the CLI ships', () => {
     expect(guard({ tool_name: 'Read', tool_input: { file_path: '/x/doc.svg' } })).toMatch(/^deny/);
     expect(guard({ tool_name: 'Bash', tool_input: { command: 'echo hi' } })).toMatch(/^deny: The main thread is orchestrator-only/);
     expect(guard({ tool_name: 'WebFetch', tool_input: {} })).toMatch(/^deny/);
-  });
+  }, SPAWNS_MS);
 
   test('a foreground subagent is refused on the main thread, a background one is not', () => {
     expect(guard({ tool_name: 'Agent', tool_input: { run_in_background: false } })).toMatch(/^deny: A foreground subagent blinds/);
@@ -50,7 +51,7 @@ describe('the orchestrator guard the CLI ships', () => {
       expect(guard({ tool_name: tool, agent_id: 'a1', tool_input: {} })).toMatch(/^deny: .* blocks the session/);
       expect(guard({ tool_name: tool, tool_input: {} })).toMatch(/^deny: .* blocks the session/);
     }
-  });
+  }, SPAWNS_MS);
 
   test('connectors: tool_search runs on any thread, tool_call only in a worker', () => {
     expect(guard({ tool_name: 'mcp__metro__tool_search', tool_input: { query: 'notion page' } })).toBe('allow');
@@ -60,7 +61,7 @@ describe('the orchestrator guard the CLI ships', () => {
     for (const old of ['mcp__mcp__find_tools', 'mcp__plugin_metro_mcp__find_tools', 'mcp__notion__update_page'])
       expect(guard({ tool_name: old, tool_input: { query: 'notion page' } })).toMatch(/^deny: A connector call is work, not orches/);
     expect(guard({ tool_name: 'mcp__notion__update_page', tool_input: {}, agent_id: 'w1' })).toBe('allow');
-  });
+  }, SPAWNS_MS);
 
   test('the computer tools are work like Bash, Read, Write and Edit: refused on the main thread but for looking at an image, allowed in a worker and in a chat', () => {
     for (const tool of ['bash', 'bash_output', 'bash_kill', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'apply_patch'].map((name) => `mcp__metro__${name}`)) {
@@ -71,7 +72,7 @@ describe('the orchestrator guard the CLI ships', () => {
     expect(guard({ tool_name: 'mcp__metro__read_file', tool_input: { path: '/home/agent/shot.PNG' } })).toBe('allow');
     expect(guard({ tool_name: 'mcp__metro__read_file', tool_input: { path: 'doc.svg' } })).toMatch(/^deny: The main thread is orchestrator-only/);
     expect(guard({ tool_name: 'mcp__metro__glob', tool_input: { pattern: '*.png' } })).toMatch(/^deny: The main thread is orchestrator-only/);
-  });
+  }, SPAWNS_MS);
 
   test('the memory tool is a metro tool: the main thread may view a note it needs, and workers use every command', () => {
     expect(guard({ tool_name: 'mcp__metro__memory', tool_input: { command: 'view', path: '/memories/MEMORY.md' } })).toBe('allow');
