@@ -675,11 +675,12 @@ Code chats, the main session and the memory routine stay on the box.
 - None on the host: Emma's link, runner and timer exist. The release's runner image carries the
   new process. Less signs Emma's runner in from her machine page.
 
-### Open questions
+### Answered (Less, 2026-12-20)
 
-1. **Which pure tools stay**: `search_web` (Google search, no twin) and `generate_image` (no twin)
-   stay if they work through the four hosts; `read_url_content` goes (twin of `web_fetch`).
-2. **No background workers at first** in `agy` chats: acceptable for the first agent?
+1. **The pure tools that stay**: `search_web` (Google search) and `generate_image`, which have no
+   twin on the computer, if they work through the four hosts; `read_url_content` goes (twin of
+   `web_fetch`). Decision 8.
+2. **No background workers at first** in `agy` chats, on Emma first. Decision 9.
 
 ## Decisions
 
@@ -699,3 +700,8 @@ Code chats, the main session and the memory routine stay on the box.
    nothing.
 7. **Faster, as free, no tool lost** (Less, 2026-12-19): every move is measured and ships only if
    it is faster and every tool the agent has today still works (see Faster, as free, no tool lost).
+8. **`agy` keeps Google search and image generation** (Less, 2026-12-20): `search_web` and
+   `generate_image` stay in the custom agent's `tools` if they work through the four hosts;
+   every other `agy` tool is off.
+9. **`agy` chats start without background workers** (Less, 2026-12-20), on Emma first; step 3 is
+   built once this design is merged.
