@@ -1413,7 +1413,17 @@ networks.
   and, on a phone, from a file the app downloads straight into its cache (2026-12-13:
   `File.downloadFileAsync` into `chat-files/<file id>/<name>`, written as `.part` first, kept and used
   again while its size matches, two at a time like the web; `fetchHeld` in `lib/chat-file-view.ts`), a placeholder of that size until it has loaded; a tap opens it full
-  size. Any other file is Stage's file card (Less, 2026-12-12: the kit `Card`, 320 px wide, a 44 px raised tile with the file icon, the name in `xs` semibold and "ZIP · 134 KB" under it, `fileLine` in `lib/chat-files.ts`, no download arrow; the whole card is the button) that downloads on the web and **saves directly on an Android phone** (Less, 2026-12-13: "it
+  screen. **There the person goes to the previous or next image of the chat, like on Stage**
+  (Less, 2026-12-19; `ImageViewer.tsx`, `lib/chat-gallery.ts`, `lib/gallery-keys.ts`): every image
+  of the people's messages and of the agent's replies, in the order the chat shows them (a reply
+  being written where it shows, a reply posted later last, a file shown twice once), stopping at
+  the first and the last, with no counter. On a computer the left and right arrow keys move (not
+  while typing, not with a modifier) and two round arrow buttons sit at the sides, each hidden at
+  its end (Stage has only the keys); Escape or a click closes. On a phone or a touch screen a
+  swipe moves (Stage's numbers: 48 px sideways at least, one and a half times more sideways than
+  up or down; one finger) and a tap closes; there is no zoom. An image still being read is a
+  spinner in a frame the size of the view, never the previous image, and one that cannot be read
+  shows the bubble's words with a tap to read it again. Any other file is Stage's file card (Less, 2026-12-12: the kit `Card`, 320 px wide, a 44 px raised tile with the file icon, the name in `xs` semibold and "ZIP · 134 KB" under it, `fileLine` in `lib/chat-files.ts`, no download arrow; the whole card is the button) that downloads on the web and **saves directly on an Android phone** (Less, 2026-12-13: "it
   proposes sharing the file, this is wrong"; `lib/chat-file-view.ts`): the first time an alert explains
   it and Android's folder picker opens once (Android 11 and later refuses the Download folder itself,
   so the alert suggests a folder inside it), the folder is kept (`metro.files.folder`, with Android's

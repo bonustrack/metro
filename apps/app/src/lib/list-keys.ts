@@ -34,7 +34,7 @@ export const plainKey = (press: KeyPress): string | null => (press.shiftKey || p
 
 export const dialogOpen = (page: Page | undefined): boolean => page !== undefined && page.querySelector('[aria-modal="true"]') !== null;
 
-function typing(target: EventTarget | null): boolean {
+export function typing(target: EventTarget | null): boolean {
   if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }

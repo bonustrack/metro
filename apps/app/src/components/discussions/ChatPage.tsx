@@ -20,6 +20,7 @@ import { WorkerBody, WorkerStack, WorkerSwipe, useWorkerStacked } from './Worker
 import { WorkerScope } from './WorkerPath.js';
 import { ChatBoxContext } from './ServerApproval.js';
 import { ChatFileContext } from './ChatFiles.js';
+import { ChatGallery } from './ImageViewer.js';
 import { AgentClosedContext } from './AgentClosed.js';
 import { ChatFeed } from './ChatFeed.js';
 import { BareTop, ChatOpening } from './ChatOpening.js';
@@ -201,7 +202,7 @@ function ChatContexts({ page, talk, mentions, closed, children }: { page: Page; 
       <ChatFileContext.Provider value={files}>
         <WorkerStatesContext.Provider value={states}>
           <MentionPeopleContext.Provider value={mentions}>
-            <AgentClosedContext.Provider value={closed}><MarkUnread chat={page.chat}>{children}</MarkUnread></AgentClosedContext.Provider>
+            <AgentClosedContext.Provider value={closed}><MarkUnread chat={page.chat}><ChatGallery talk={talk}>{children}</ChatGallery></MarkUnread></AgentClosedContext.Provider>
           </MentionPeopleContext.Provider>
         </WorkerStatesContext.Provider>
       </ChatFileContext.Provider>

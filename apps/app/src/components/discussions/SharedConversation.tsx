@@ -4,6 +4,7 @@ import type { SharedChat } from '@metro-labs/client/api/chats';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { ChatFeed } from './ChatFeed.js';
 import { ChatFileContext } from './ChatFiles.js';
+import { ChatGallery } from './ImageViewer.js';
 import type { AgentFace } from './ChatMessages.js';
 import { feedRows, shownLength, useWorkerStates } from './ChatPage.js';
 import { ApprovalAnswererContext, WorkerStatesContext } from './ChatParts.js';
@@ -49,29 +50,31 @@ export function SharedConversation({ page, host, agent, top, place }: Props): Re
       <ChatFileContext.Provider value={files}>
         <WorkerStatesContext.Provider value={states}>
           <ApprovalAnswererContext.Provider value={GUEST_ANSWERS}>
-            <Column weight={1} style={FILL}>
-              {top}
-              <Column weight={1} minWidth={0} style={BELOW_BAR}>
-                <ChatFeed key={chat.id} rows={feedRows(page, talk, agent, { reply: refuse, post: refuse }, true)} place={place} />
-                <Composer
-                  placeholder={`Ask ${agent.name}`}
-                  waiting={waiting}
-                  locked={gate.kind === 'wait'}
-                  blocked={gate.kind === 'closed' ? gate.why : null}
-                  docked
-                  autoFocus={WEB}
-                  attach={false}
-                  history={ownTexts(shown.messages, me)}
-                  draft={{ read: () => draftOf(me, chat.id), keep: (text) => { keepDraft(me, chat.id, text); } }}
-                  skillsOf={null}
-                  mentionsOf={null}
-                  onSend={(text) => actions.send(text)}
-                  onStop={stoppable ? reply.stop : undefined}
-                  stopping={reply.stopping}
-                  sendWhileAnswering={queue}
-                />
+            <ChatGallery talk={talk}>
+              <Column weight={1} style={FILL}>
+                {top}
+                <Column weight={1} minWidth={0} style={BELOW_BAR}>
+                  <ChatFeed key={chat.id} rows={feedRows(page, talk, agent, { reply: refuse, post: refuse }, true)} place={place} />
+                  <Composer
+                    placeholder={`Ask ${agent.name}`}
+                    waiting={waiting}
+                    locked={gate.kind === 'wait'}
+                    blocked={gate.kind === 'closed' ? gate.why : null}
+                    docked
+                    autoFocus={WEB}
+                    attach={false}
+                    history={ownTexts(shown.messages, me)}
+                    draft={{ read: () => draftOf(me, chat.id), keep: (text) => { keepDraft(me, chat.id, text); } }}
+                    skillsOf={null}
+                    mentionsOf={null}
+                    onSend={(text) => actions.send(text)}
+                    onStop={stoppable ? reply.stop : undefined}
+                    stopping={reply.stopping}
+                    sendWhileAnswering={queue}
+                  />
+                </Column>
               </Column>
-            </Column>
+            </ChatGallery>
           </ApprovalAnswererContext.Provider>
         </WorkerStatesContext.Provider>
       </ChatFileContext.Provider>
