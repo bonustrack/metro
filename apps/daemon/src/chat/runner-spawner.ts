@@ -8,7 +8,7 @@ import type { TranscriptSink } from './transcripts.js';
 export const RUNNER_URL_FILE = '/etc/metro-runner-url';
 const NO_RUNNER = 'This agent has no runner yet, so this chat cannot start there.';
 
-export function runnerUrlOf(text: string): string | null {
+export function runnerHostOf(text: string): string | null {
   let url: URL;
   try {
     url = new URL(text.trim());
@@ -16,7 +16,12 @@ export function runnerUrlOf(text: string): string | null {
     return null;
   }
   if (url.protocol !== 'http:' || url.port === '' || url.pathname !== '/' || url.search !== '' || url.hash !== '' || url.username !== '' || url.password !== '') return null;
-  return `ws://${url.host}${RUNNER_PATH}`;
+  return url.host;
+}
+
+export function runnerUrlOf(text: string): string | null {
+  const host = runnerHostOf(text);
+  return host === null ? null : `ws://${host}${RUNNER_PATH}`;
 }
 
 export interface RunnerSpawnerDeps {

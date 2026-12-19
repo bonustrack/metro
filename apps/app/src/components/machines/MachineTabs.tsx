@@ -7,6 +7,7 @@ import { DeleteServerSection } from '../DeleteServer.js';
 import { Files } from '../Files.js';
 import { MachineDown } from '../Offline.js';
 import { People } from '../people/People.js';
+import { RunnerLoginGroup } from './RunnerLogin.js';
 import { StoppedNotice } from '../StoppedNotice.js';
 import { PowerRows } from '../settings/Power.js';
 import { MachineDetails, MachineFacts, MachineHealth } from '../settings/ServerDetails.js';
@@ -21,7 +22,7 @@ import { useMachineQuery, useServerStatus } from '../../lib/queries.js';
 
 const ADMINS_FILES = 'Only an admin of the organization can browse the files of a machine.';
 const ADMINS_ACCESS = 'Only an admin of the organization sets who can see a machine.';
-const ADMINS_SETTINGS = 'Only an admin of the organization can delete a machine.';
+const ADMINS_SETTINGS = 'Only an admin of the organization can change the settings of a machine.';
 
 const isAdmin = (): boolean => activeAccount()?.role === 'admin';
 
@@ -86,5 +87,10 @@ export function MachineAccess({ server }: { server: BoxServer }): ReactNode {
 
 export function MachineSettings({ server }: { server: BoxServer }): ReactNode {
   if (!isAdmin()) return <StateBlock icon="server" title="Settings are for admins" text={ADMINS_SETTINGS} />;
-  return <DeleteServerSection server={server} />;
+  return (
+    <>
+      <RunnerLoginGroup server={server} />
+      <DeleteServerSection server={server} />
+    </>
+  );
 }
