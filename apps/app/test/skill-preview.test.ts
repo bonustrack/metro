@@ -57,6 +57,14 @@ describe('the front matter of a skill file', () => {
     expect(skillDoc('---\n- a\n- b\n---\nBody')).toEqual({ kind: 'broken', raw: '- a\n- b', body: 'Body' });
     expect(skillDoc('---\nname: a\nname: b\n---\n')).toEqual({ kind: 'broken', raw: 'name: a\nname: b', body: '' });
   });
+
+  test('built to blow up is kept as written, and a __proto__ key is an ordinary row', () => {
+    const name = (at: number): string => String.fromCharCode(97 + at);
+    const bomb = ['a: &a [x, x, x, x, x, x, x, x, x]', ...Array.from({ length: 9 }, (_, at) => `${name(at + 1)}: &${name(at + 1)} [${Array.from({ length: 9 }, () => `*${name(at)}`).join(', ')}]`)].join('\n');
+    expect(skillDoc(`---\n${bomb}\n---\nBody`).kind).toBe('broken');
+    expect(skillDoc(`---\ndeep: ${'['.repeat(20000)}${']'.repeat(20000)}\n---\nBody`).kind).toBe('broken');
+    expect(skillDoc('---\n__proto__: evil\nname: x\n---\n')).toEqual({ kind: 'meta', rows: [{ key: '__proto__', value: 'evil' }, { key: 'name', value: 'x' }], body: '' });
+  });
 });
 
 describe('the preview of a skill file', () => {

@@ -28,7 +28,7 @@ const BLOCK_GAP = 8;
 const HEADINGS = ['heading1', 'heading2', 'heading3', 'heading4', 'heading5', 'heading6'] as const;
 
 const FRAME_KEYS = ['backgroundColor', 'borderWidth', 'borderColor', 'borderRadius', 'marginTop', 'marginBottom'];
-const PLAIN_KEYS = ['color', 'fontFamily', 'fontSize', 'lineHeight'];
+const PLAIN_KEYS = ['color', 'fontFamily', 'fontSize', 'fontStyle', 'fontWeight', 'lineHeight', 'textDecorationLine'];
 const CODE_PAD = 10;
 const COPY_ROOM = 36;
 
@@ -122,12 +122,14 @@ const plainText = (node: ASTNode): string => node.children.map((child) => child.
 
 const allText = (node: ASTNode): string => (node.children.length === 0 ? node.content : node.children.map(allText).join(''));
 
+const aroundStyle = (parent: ASTNode[], styles: Record<string, object>): object => parent.reduceRight<object>((style, node) => ({ ...style, ...pick(styles[node.type], PLAIN_KEYS) }), {});
+
 function linkRules(resolveLink: ResolveLink | undefined, plainLink: PlainLink | undefined, mention: object): RenderRules {
   return {
-    link: (node: ASTNode, children: ReactNode[], _parent: ASTNode[], styles: Record<string, object>) => {
+    link: (node: ASTNode, children: ReactNode[], parent: ASTNode[], styles: Record<string, object>) => {
       const href = attribute(node, 'href');
       if (href.startsWith(MENTION_HREF)) return <Text key={node.key} style={mention}>{plainText(node)}</Text>;
-      if (plainLink?.(href) === true) return <Text key={node.key} style={pick(styles.body, PLAIN_KEYS)}>{allText(node)}</Text>;
+      if (plainLink?.(href) === true) return <Text key={node.key} style={aroundStyle(parent, styles)}>{allText(node)}</Text>;
       const inApp = resolveLink?.(href) ?? null;
       return (
         <Text key={node.key} style={styles.link} accessibilityRole="link" {...(inApp === null ? outLinkProps(href) : pageLinkProps(inApp))}>
