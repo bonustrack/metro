@@ -12,7 +12,7 @@ import { droppedSectionOrder } from '../../lib/chat-section-order.js';
 import { logError } from '../../lib/log.js';
 import { queryError } from '../../lib/queries.js';
 
-export const SECTION_GAP = 20;
+export const SECTION_GAP = 10;
 
 const SECTION_LIST = 'chat-sections';
 const FAILED_SHOWN_MS = 8_000;

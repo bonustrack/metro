@@ -21,7 +21,7 @@ import { titleOf } from './ChatTop.js';
 import { useRenameEdit } from '../ui/InlineRename.js';
 import { useHover } from '../ui/hover.js';
 import { ViewButton } from './ChatViewMenu.js';
-import { SectionHead } from './ChatSectionHead.js';
+import { HEAD_BOTTOM, HEAD_TOP, SectionHead } from './ChatSectionHead.js';
 import { PinItem, PinList } from './PinDrag.js';
 import { SECTION_GAP, SectionGap, SectionItem, SectionList, sectionHandle, useFailedOrder } from './SectionDrag.js';
 import { chatListSections, type ChatListSection } from '../../lib/chat-groups.js';
@@ -83,7 +83,7 @@ const ChatLine = memo(function ChatLine({ chat, selected, sortable = false }: { 
 function SectionFrame({ label, children }: { label: ReactNode; children: ReactNode }): ReactNode {
   return (
     <Column>
-      <Column padding={{ x: PANE_GUTTER, top: 4, bottom: 8 }}>{label}</Column>
+      <Column padding={{ x: PANE_GUTTER, top: HEAD_TOP, bottom: HEAD_BOTTOM }}>{label}</Column>
       {children}
     </Column>
   );
@@ -162,14 +162,14 @@ function Body({ selected }: { selected: string | null }): ReactNode {
   const view = useListView();
   if (error !== null && data === undefined)
     return (
-      <Column padding={{ x: PANE_GUTTER, top: 12 }}>
+      <Column padding={{ x: PANE_GUTTER, top: 22 }}>
         <ErrorState title="Could not load the chats" text={queryError(error, 'metro.box did not answer.')} onRetry={refetch} />
       </Column>
     );
   if (data === undefined || view === null) return <ChatsSkeleton />;
   if (data.length === 0)
     return (
-      <Column padding={{ x: PANE_GUTTER, top: 4 }}>
+      <Column padding={{ x: PANE_GUTTER, top: HEAD_TOP }}>
         <Text size="xs" color="secondary">No chat yet.</Text>
       </Column>
     );

@@ -9,8 +9,8 @@ import { useHover } from '../ui/hover.js';
 import { ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 
 const CHEVRON = 14;
-const HEAD_TOP = 4;
-const HEAD_BOTTOM = 8;
+export const HEAD_TOP = 14;
+export const HEAD_BOTTOM = 6;
 const TITLE_LINE = 17;
 const HEAD_HEIGHT = HEAD_TOP + TITLE_LINE + HEAD_BOTTOM;
 
