@@ -577,6 +577,13 @@ Code chats, the main session and the memory routine stay on the box.
   mode a tool that needs a permission is refused and named in `denied_actions`.
 - **Models**: `agy models` lists the ids the organization's Gemini connection uses
   (`gemini-4-neon-high`, …), so a model id passes as it is.
+- **ACP** (`agy acp`, Less's Mac, a local MCP server with one tool): `initialize` announces
+  session load and resume, image prompts and MCP over HTTP. A session given one HTTP MCP server
+  with headers sent all of them on every request (6 of 6), asked permission for the tool call
+  (allow once, reject once), and answered with the tool's result. With the custom agent: 6,720 new
+  input tokens and 9.5 s, against 18,106 and 13.2 s without. With it, asked to run a command, it
+  said it has no terminal; `search_web` and `generate_image` worked through the four hosts, and the
+  image was saved in `agy`'s own folder.
 
 ### The Google login, in the runner only
 
@@ -618,24 +625,32 @@ Code chats, the main session and the memory routine stay on the box.
   starts `agy-main.ts` (new, `packages/sdk-runner`) instead of `chat-main.ts`. The lines both ways
   stay the same (`turn`, `answer`, `stop`, `end` in; `part`, `delta`, `done`, `idle` out), so
   `ChatTurns`, kept sessions, stop and the 2 hour and 8 hour limits stay in the daemon.
-- It runs `agy --input-format stream-json --output-format stream-json --agent metro --model <id>
-  --effort <level> --dangerously-skip-permissions [--conversation <id>]` in one folder per chat
-  under the runner's home, with the proxy settings above and `--settings` naming one MCP server,
-  `metro`: the daemon's `/mcp` on the link, with the runner key, the chat header and
-  `x-metro-computer: agy`.
-- **The custom agent `metro`** (`.agents/agents/metro.md`: `mainAgent: true`, `inheritMcp: true`,
-  a `tools` list, no body, so Google keeps Antigravity's own system prompt) turns `agy`'s machine
-  tools off: terminal, files, browser. The list keeps only pure tools with no twin on the
-  computer (Open question 1).
-- **No prompts in the runner.** What is left is Metro's tools, whose policies and approvals the
-  daemon and mcp.metro.box apply as for every chat, and the pure tools. Without
-  `--dangerously-skip-permissions`, headless `agy` refuses every MCP call.
-- **Metro's chat rules** go as the first message of a new conversation (test B), never in the
-  system prompt (which Google refuses) and not in a rules file (test C: not read in print mode).
-- **Lines**: `text_delta` becomes `delta`; a finished tool step becomes a `part` with the tool's
-  name, as Claude Code chats show tools; `result` becomes `done` with its tokens; a failed
-  `result` or a process that dies becomes `done` with the error. The turn's images are read with
-  `read_file`, which answers images.
+- **Driven through `agy acp`** (the Agent Client Protocol, JSON-RPC on stdio), not stream-json:
+  `agy acp --agent metro --disable-telemetry`, in one folder per chat under the runner's home,
+  with the proxy settings above. Stream-json cannot work here: its `--settings` refuses
+  `mcpServers` and its MCP file is one per home, while each chat process sends its own
+  `x-metro-turn-stream`. ACP names the MCP servers per session.
+- **`session/new`** names one MCP server, `metro` (`type: http`): the daemon's `/mcp` on the link,
+  with the runner key, the chat header, the chat's turn stream and `x-metro-computer: agy`; then
+  the model (`session/set_model`) and the effort. A chat it already knows is `session/load`ed.
+- **The custom agent `metro`** (`.agents/agents/metro.md` in that folder: `mainAgent: true`,
+  `inheritMcp: true`, `tools: [search_web, generate_image]`, no body, so Google keeps
+  Antigravity's own system prompt) turns `agy`'s machine tools off: terminal, files, browser
+  (Decision 8).
+- **Metro answers `agy`'s permission requests**: allow once for a `metro` MCP tool and the two
+  pure tools, reject anything else. Metro's policies and approvals then apply in the daemon and
+  mcp.metro.box as for every chat. This is stricter than `--dangerously-skip-permissions`, which
+  stays unused.
+- **Metro's chat rules** go as the first message of a new session (test B), never in the system
+  prompt (which Google refuses) and not in a rules file (test C: not read in print mode).
+- **Lines**: `agent_message_chunk` becomes `delta`; a completed `tool_call_update` becomes a
+  `part` with the tool's name, as Claude Code chats show tools; the `session/prompt` result
+  (`stopReason`, tokens) becomes `done`; an error or a process that dies becomes `done` with the
+  error. The turn's images go inline in the prompt (`promptCapabilities.image`), as Claude Code
+  chats send them.
+- **A generated image** lands in `agy`'s folder in the runner, where neither the agent nor the
+  chat can read it. The process sends it back on the runner stream, and the daemon shares it into
+  the chat as `share_file` does (written as the agent in `chat-files`).
 
 ### Which chats go to the runner
 
@@ -654,8 +669,8 @@ Code chats, the main session and the memory routine stay on the box.
   reverse. It is not uploaded to Metro's sessions, since the file is rewritten in place; a
   conversation the runner lost starts again from the chat's visible messages.
 - `agy` calls Google itself, so gateway.metro.box sees none of it: no `model_calls` row, no usage
-  window, no fallback. The daemon logs each turn's tokens from `result`; the Gateway page misses
-  these chats at first.
+  window, no fallback. The daemon logs each turn's tokens from the `session/prompt` result; the
+  Gateway page misses these chats at first.
 
 ### What `agy` chats lack at first
 
