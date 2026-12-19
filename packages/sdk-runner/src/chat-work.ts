@@ -64,6 +64,7 @@ export class WorkBook implements ToolHooks {
   private readonly live = new Set<string>();
   private readonly spent = new Map<string, number>();
   private readonly startedBy = new Map<string, string>();
+  private readonly woken = new Map<string, { steps: number; now: string | null }>();
 
   constructor(private readonly changed: () => void = () => undefined) {}
 
@@ -94,8 +95,14 @@ export class WorkBook implements ToolHooks {
       const part = this.partOf(tool);
       if (part !== null) rows.push({ id: part.id, ...(part.worker === undefined ? {} : { worker: part.worker }), ...(part.steps === undefined ? {} : { steps: part.steps }), ...(part.now === undefined ? {} : { now: part.now }), ...(part.tokens === undefined ? {} : { tokens: part.tokens }), ...(part.under === undefined ? {} : { under: part.under }) });
     }
-    for (const task of this.live) if (this.resumed(task)) rows.push({ id: task, worker: task });
+    for (const task of this.live) if (this.resumed(task)) rows.push({ id: task, worker: task, ...this.wokenOf(task) });
     return rows;
+  }
+
+  private wokenOf(task: string): Pick<LiveWorker, 'steps' | 'now'> {
+    const seen = this.woken.get(task);
+    if (seen === undefined) return {};
+    return { steps: seen.steps, ...(seen.now === null ? {} : { now: seen.now }) };
   }
 
   private resumed(task: string): boolean {
@@ -230,13 +237,26 @@ export class WorkBook implements ToolHooks {
   private subagent(parent: string, message: unknown): void {
     for (const started of startedIn(message)) this.startedBy.set(started, parent);
     const tool = this.placedFor(parent);
-    if (tool === null) return;
+    if (tool === null) {
+      this.wokenSteps(parent, message);
+      return;
+    }
     const report = reportIn(message);
     if (report !== null) this.reports.set(tool, report);
     const { count, last } = stepsIn(message);
     if (count === 0) return;
     this.update(tool, (part) => ({ ...part, steps: (part.steps ?? 0) + count, ...(last === null ? {} : { now: last }) }));
     if (this.background.has(tool)) this.changed();
+  }
+
+  private wokenSteps(parent: string, message: unknown): void {
+    const task = [...this.taskTools].find(([, latest]) => latest === parent)?.[0];
+    if (task === undefined || !this.resumed(task)) return;
+    const { count, last } = stepsIn(message);
+    if (count === 0) return;
+    const seen = this.woken.get(task);
+    this.woken.set(task, { steps: (seen?.steps ?? 0) + count, now: last ?? seen?.now ?? null });
+    this.changed();
   }
 
   private endedTool(message: TaskEnd): string | undefined {
@@ -246,6 +266,7 @@ export class WorkBook implements ToolHooks {
   private ended(message: TaskEnd): WorkerEnd | null {
     this.spend(message);
     this.live.delete(message.task_id);
+    this.woken.delete(message.task_id);
     const tool = this.endedTool(message);
     if (tool === undefined || !this.background.delete(tool)) return { task: message.task_id, revised: null };
     this.changed();

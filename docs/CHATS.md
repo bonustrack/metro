@@ -1077,7 +1077,10 @@ networks.
   with its old check mark): the runner then lists each running task of Claude Code's own list
   (`background_tasks_changed`) that no card of this process covers as `{id: <task>, worker: <task>}`,
   leaving out a worker's own workers, and the page marks running the stored card whose `worker` is
-  that id, so it comes first in the sidebar with its time since the resume. Its `result` is the report the worker
+  that id, so it comes first in the sidebar with its time since the resume. Such a row also carries
+  the steps and the latest tool of the resumed run (the task's messages that name its `SendMessage`
+  card as their parent), and the page adds those steps to the stored card's, so its line keeps
+  counting live. Its `result` is the report the worker
   handed back (its `SubagentHandback` call's `message`), not the note Claude Code gives the model
   ("This agent's report was delivered to you as a message…", with its id and usage); the model still
   gets that note. The worker's own conversation is read on demand from Metro, which holds the

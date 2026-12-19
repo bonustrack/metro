@@ -73,6 +73,9 @@ describe('the workers of a chat', () => {
     const running = [{ id: 'w1', worker: 'w1', steps: null, now: null, since: 2 * HOUR, tokens: null }];
     expect(shownWorkers(chatWorkers([earlier, later], [], false, running)).map((w) => [w.id, w.state, w.since])).toEqual([['t1', 'working', 2 * HOUR], ['t2', 'done', null]]);
     expect(chatWorkers([earlier, later], [], false, [{ ...running[0], id: 'w9', worker: 'w9' }]).map((w) => w.state)).toEqual(['done', 'done']);
+    const stepped = { ...earlier, reply: { parts: [agent('t1', { description: 'Studio redesign' }, { result: 'Done.', ok: true, worker: 'w1', steps: 40, now: 'Read old.md' })], state: 'done' as const, error: null, ms: 1 } };
+    const woke = [{ id: 'w1', worker: 'w1', steps: 2, now: 'Bash ls', since: 2 * HOUR, tokens: null }];
+    expect(chatWorkers([stepped], [], false, woke).map((w) => w.progress)).toEqual(['42 steps · Bash ls']);
   });
 
   test('a worker shows its latest state across the chat: Working while the live session runs it, then the result a later post carries', () => {

@@ -194,7 +194,7 @@ describe('subagents and effort in a web chat', () => {
     expect(parts.parts.map((part) => (part.type === 'tool' ? [part.result, part.ok] : null))).toEqual([['Moved 42 rows.', true], ['b failed: rate limited', false], [null, null], [null, null]]);
   });
 
-  test('a worker an earlier process started and SendMessage woke up reads as running, by its id, until its task ends; a worker started inside a worker does not', () => {
+  test('a worker an earlier process started and SendMessage woke up reads as running, by its id, with its new steps, until its task ends; a worker started inside a worker does not', () => {
     const book = new WorkBook();
     const parts = new ChatParts(() => undefined, book);
     const take = (message: SDKMessage): void => {
@@ -210,6 +210,8 @@ describe('subagents and effort in a web chat', () => {
     take(task('task_started', { task_id: 'ws', tool_use_id: 'sub_1', description: 'sub' }));
     take(running(['wa', 'wr', 'ws', 'mcp:1']));
     expect(book.workers().map((worker) => [worker.id, worker.worker])).toEqual([['tool_a', 'wa'], ['wr', 'wr']]);
+    take({ type: 'assistant', message: { id: 'r1', content: [{ type: 'tool_use', id: 'r_1', name: 'Read', input: { file_path: 'a.md' } }, { type: 'tool_use', id: 'r_2', name: 'Bash', input: { command: 'ls' } }] }, parent_tool_use_id: 'send_1', uuid: 'u', session_id: 's' } as never);
+    expect(book.workers().find((worker) => worker.id === 'wr')).toEqual({ id: 'wr', worker: 'wr', steps: 2, now: 'Bash ls' });
     take(task('task_notification', { task_id: 'wr', tool_use_id: 'send_1', status: 'completed', output_file: '', summary: 'done' }));
     take(running(['wa', 'ws']));
     expect(book.workers().map((worker) => worker.id)).toEqual(['tool_a']);
