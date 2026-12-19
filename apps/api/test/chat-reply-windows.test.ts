@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { REPLY_SETTLE_MS, replyWindows } from '../src/chats/reply-models.ts';
+import type { HeldModel, ReplyModelRow } from '@metro-labs/connectors/db/model-calls';
+import { gathered, REPLY_SETTLE_MS, replyWindows } from '../src/chats/reply-models.ts';
 
 const AT = Date.parse('2026-12-19T09:00:00.000Z');
 const LATER = AT + 60_000;
@@ -43,5 +44,36 @@ describe('the time of each reply', () => {
 
   test('a reply kept before its own message never gets a time that runs backwards', () => {
     expect(replyWindows([user('m1', AT + 10), reply('r1', 'm1', AT)], LATER)).toEqual([{ message: 'r1', after: AT, until: AT }]);
+  });
+});
+
+describe('which model was held through a reply', () => {
+  const windows = [{ message: 'r1', after: AT, until: AT + 100 }, { message: 'r2', after: AT + 100, until: AT + 200 }];
+  const opus = (message: string): ReplyModelRow => ({ message, model: 'claude-opus-5-5', connection: 'conn0000002', limited: false });
+  const astra = (connection: string, until: number | null, kind: HeldModel['kind'] = 'limit'): HeldModel => ({ model: 'gpt-6.3-astra', connection, until, kind });
+  const fable: HeldModel = { model: 'claude-fable-5-1', connection: 'conn0000002', until: AT + 60_000, kind: 'limit' };
+
+  test('a model every call of the reply skipped is named with its kind and the time its soonest account comes back, as the newest hold the reply saw', () => {
+    const holds = [
+      { message: 'r1', held: [astra('conn0000001', AT + 7_200_000), astra('conn0000003', AT + 60_000), fable] },
+      { message: 'r1', held: [astra('conn0000001', AT + 7_200_000), astra('conn0000003', AT + 120_000)] },
+    ];
+    expect(gathered([opus('r1')], holds, windows)).toEqual([
+      { message: 'r1', used: [{ model: 'claude-opus-5-5', connection: 'conn0000002' }], limited: [], held: [{ model: 'gpt-6.3-astra', until: AT + 120_000, kind: 'limit' }] },
+    ]);
+  });
+
+  test('a model one call did not skip, a reply with no list (an older gateway), and a list of nothing name no model; a hold with no time keeps its kind', () => {
+    const holds = [
+      { message: 'r1', held: [astra('conn0000001', AT + 60_000)] },
+      { message: 'r1', held: [] },
+      { message: 'r2', held: [astra('conn0000001', null, 'sign-in')] },
+    ];
+    expect(gathered([opus('r1'), opus('r2')], holds, windows).map((one) => [one.message, one.held])).toEqual([
+      ['r1', []],
+      ['r2', [{ model: 'gpt-6.3-astra', until: null, kind: 'sign-in' }]],
+    ]);
+    expect(gathered([opus('r1')], [], windows)).toEqual([{ message: 'r1', used: [{ model: 'claude-opus-5-5', connection: 'conn0000002' }], limited: [], held: [] }]);
+    expect(gathered([], holds, windows)).toEqual([]);
   });
 });

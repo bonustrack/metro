@@ -1,6 +1,7 @@
 import type { SentModel } from '@metro-labs/core/chat';
-import type { ReplyModel, ReplyModels } from '@metro-labs/client/api/chat-reply-models';
+import type { HeldModel, ReplyModel, ReplyModels } from '@metro-labs/client/api/chat-reply-models';
 import type { ChatMessage, ChatPage } from '@metro-labs/client/api/chats';
+import { dayTimeOf } from './chat-words.js';
 import { modelNames } from './chat-workers.js';
 
 export interface OtherModel {
@@ -14,6 +15,8 @@ export interface AnsweredBy {
   others: OtherModel[];
   partly: boolean;
   limited: boolean;
+  held: HeldModel | null;
+  at: number;
 }
 
 export type OtherName = (other: OtherModel, at: number) => string;
@@ -34,11 +37,13 @@ function askedModel(reply: ChatMessage | undefined, byId: ReadonlyMap<string, Ch
 }
 
 function answeredOf(turn: ReplyModels, byId: ReadonlyMap<string, ChatMessage>, names: ReadonlyMap<string, string>): AnsweredBy | null {
-  const expected = askedModel(byId.get(turn.message), byId);
-  if (expected === null) return null;
+  const reply = byId.get(turn.message);
+  const expected = askedModel(reply, byId);
+  if (reply === undefined || expected === null) return null;
   const others = otherModels(turn.used, expected.id, names);
   if (others.length === 0) return null;
-  return { expected, others, partly: turn.used.some((one) => one.model === expected.id), limited: turn.limited.includes(expected.id) };
+  const held = turn.held.find((one) => one.model === expected.id) ?? null;
+  return { expected, others, partly: turn.used.some((one) => one.model === expected.id), limited: turn.limited.includes(expected.id), held, at: reply.at };
 }
 
 export function answeredReplies(messages: readonly ChatMessage[], replies: readonly ReplyModels[]): Map<string, AnsweredBy> {
@@ -55,13 +60,22 @@ export function answeredReplies(messages: readonly ChatMessage[], replies: reado
 
 const listWords = (names: readonly string[]): string => (names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`);
 
-export function answeredWords({ expected, others, partly, limited }: AnsweredBy, nameOf: OtherName): string {
+const untilWords = ({ until }: HeldModel, at: number): string => (until === null ? '' : ` until ${dayTimeOf(until, at)}`);
+
+function whyWords({ expected, limited, held, at }: AnsweredBy): string {
+  if (held?.kind === 'limit') return `because ${expected.name} was at its limit${untilWords(held, at)}`;
+  if (limited) return `because ${expected.name} was at its limit`;
+  if (held?.kind === 'sign-in') return `because the account of ${expected.name} needed a new sign-in`;
+  return `instead of ${expected.name}`;
+}
+
+export function answeredWords(answered: AnsweredBy, nameOf: OtherName): string {
+  const { expected, others, partly } = answered;
   const names = others.map((other, at) => {
     const name = nameOf(other, at);
     return name === expected.name ? other.model : name;
   });
-  const why = limited ? `because ${expected.name} was at its limit` : `instead of ${expected.name}`;
-  return `${partly ? 'Partly answered' : 'Answered'} by ${listWords(names)} ${why}.`;
+  return `${partly ? 'Partly answered' : 'Answered'} by ${listWords(names)} ${whyWords(answered)}.`;
 }
 
 export const SETTLE_POLL_MS = 4_000;

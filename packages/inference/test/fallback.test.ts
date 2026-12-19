@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import type { ServerResponse } from 'node:http';
 import { resetGatewayState, type GatewayDeps } from '@metro-labs/inference/gateway';
-import { chainOf, chainStatus, holdOf, routesToTry } from '@metro-labs/inference/fallback';
+import { chainOf, chainStatus, holdOf, noteOverLimit, noteRefused, routesToTry, walkOf } from '@metro-labs/inference/fallback';
 import { mergeUsage, noteUsage } from '@metro-labs/inference/usage';
 import type { ModelSetup, Route } from '@metro-labs/inference/model-config';
 import { deliveredOf } from '@metro-labs/inference/delivered';
@@ -154,6 +154,50 @@ describe('back to the first model once its window resets', () => {
     const cfg = setup();
     login(window('Weekly', 1, LATER));
     expect(holdOf(opus(cfg), Date.parse(LATER) - 1000)).toEqual({ reason: 'Weekly 100%', until: LATER });
+  });
+});
+
+describe('a request names the models it skipped because they were held, and what holds each', () => {
+  test('a full usage window is a limit until its reset, a window with no reset names no time, and nothing is named while every model is free', () => {
+    const cfg = setup();
+    const chain = chainOf(opus(cfg), cfg, 'claude-opus-5-5');
+    expect(walkOf(chain, NOW)).toEqual({ routes: chain, held: [] });
+    login(window('5-hour window', 0.96));
+    const walk = walkOf(chain, NOW);
+    expect(models(walk.routes)).toEqual(['openrouter:anthropic/claude-opus-5-5']);
+    expect(walk.held).toEqual([
+      { connection: LOGIN, model: 'claude-opus-5-5', until: Date.parse(LATER), kind: 'limit' },
+      { connection: LOGIN, model: 'claude-fable-5-1', until: Date.parse(LATER), kind: 'limit' },
+    ]);
+    login(window('5-hour window', 0.96, null));
+    expect(walkOf(chain, NOW).held.map((one) => [one.model, one.until, one.kind])).toEqual([
+      ['claude-opus-5-5', null, 'limit'],
+      ['claude-fable-5-1', null, 'limit'],
+    ]);
+  });
+
+  test('a refused token asks for a sign-in, a 402 or 429 is a limit, any other refusal an error, a used-up plan a limit until its reset, and the model tried anyway is never named', () => {
+    const cfg = setup();
+    const chain = chainOf(opus(cfg), cfg, 'claude-opus-5-5');
+    const [first, fable, routed] = chain as [Route, Route, Route];
+    noteRefused(fable, 401, new Headers({ 'retry-after': '30' }), routed, NOW);
+    noteRefused(routed, 402, new Headers(), undefined, NOW);
+    expect(walkOf(chain, NOW)).toEqual({
+      routes: [first],
+      held: [
+        { connection: LOGIN, model: 'claude-fable-5-1', until: NOW + 30_000, kind: 'sign-in' },
+        { connection: connectionId('openrouter'), model: 'anthropic/claude-opus-5-5', until: NOW + 60_000, kind: 'limit' },
+      ],
+    });
+    noteRefused(first, 503, new Headers(), fable, NOW);
+    noteOverLimit(fable, NOW + 7_200_000, NOW);
+    const walk = walkOf(chain, NOW + 1);
+    expect(walk.routes).toEqual([first]);
+    expect(walk.held.map((one) => [one.model, one.until, one.kind])).toEqual([
+      ['claude-fable-5-1', NOW + 7_200_000, 'limit'],
+      ['anthropic/claude-opus-5-5', NOW + 60_000, 'limit'],
+    ]);
+    expect(walkOf([fable, first], NOW + 1).held).toEqual([{ connection: LOGIN, model: 'claude-opus-5-5', until: NOW + 60_000, kind: 'error' }]);
   });
 });
 
