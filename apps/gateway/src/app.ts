@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import { METRO_VERSION } from '@metro-labs/core/version';
-import type { CallTags, NewModelCall } from '@metro-labs/connectors/db/model-calls';
+import { heldText, type CallTags, type NewModelCall } from '@metro-labs/connectors/db/model-calls';
 import type { AttemptCall } from '@metro-labs/inference/attempts';
 import type { CodexDeps } from '@metro-labs/inference/codex';
 import type { GeminiDeps } from '@metro-labs/inference/gemini';
@@ -74,6 +74,7 @@ function rowOf(caller: Caller, call: AttemptCall, setup: ModelSetup, deps: Gatew
     firstTokenMs: call.firstTokenMs,
     at: call.at,
     effort: call.effort,
+    held: heldText(call.held),
     ...tags,
   };
 }
@@ -104,6 +105,7 @@ function noRouteRow(caller: Caller, at: number, tags: CallTags): NewModelCall {
     firstTokenMs: null,
     at,
     effort: null,
+    held: null,
     ...tags,
   };
 }

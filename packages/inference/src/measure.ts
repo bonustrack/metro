@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http';
 import { errMsg, log } from '@metro-labs/core/log';
-import { Attempt, inAttempt, tracked, type AttemptCall, type OnCall } from './attempts.js';
+import { Attempt, inAttempt, tracked, type AttemptCall, type HeldRoute, type OnCall } from './attempts.js';
 import type { RequestKind } from './effort.js';
 import { GatewayError } from './forward.js';
 import type { Route } from './model-config.js';
@@ -11,6 +11,7 @@ export interface Asked {
   path: string;
   lane: 'main' | 'helpers';
   kind: RequestKind;
+  held: readonly HeldRoute[];
 }
 
 function statusOf(failure: unknown, res: ServerResponse): number {
@@ -28,7 +29,7 @@ function report(onCall: OnCall, call: AttemptCall): void {
 
 export async function measured<T>(res: ServerResponse, ask: Asked, route: Route, at: number, onCall: OnCall | undefined, run: (out: ServerResponse) => Promise<T>): Promise<T> {
   if (!MEASURED.has(ask.path) || onCall === undefined) return run(res);
-  const counted = new Attempt(route, ask.lane, ask.kind, at);
+  const counted = new Attempt(route, ask.lane, ask.kind, at, ask.held);
   let failure: unknown = null;
   try {
     return await inAttempt(counted, () => run(tracked(res, counted)));

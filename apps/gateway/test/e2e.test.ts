@@ -175,6 +175,7 @@ describe('usage, never content', () => {
         cacheWrite1hTokens: 200,
         costMicros: 2294,
         effort: null,
+        held: '[]',
       });
       expect(JSON.stringify(await held.db.select().from(modelCalls))).not.toContain(CANARY);
       expect(JSON.stringify(logged)).not.toContain(CANARY);
@@ -208,7 +209,7 @@ describe('usage, never content', () => {
     const res = await ask({ 'x-api-key': gatewayKey.key }, 'metro');
     expect(res.status).toBe(503);
     await res.text();
-    expect((await rows()).map((r) => [r.outcome, r.connection, r.status, r.effort])).toEqual([['no_route', null, 503, null]]);
+    expect((await rows()).map((r) => [r.outcome, r.connection, r.status, r.effort, r.held])).toEqual([['no_route', null, 503, null, null]]);
   });
 
   test('counting tokens is not recorded', async () => {

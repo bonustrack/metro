@@ -43,7 +43,7 @@ import {
   withThinkingFor,
   type RequestKind,
 } from './effort.js';
-import { currentAttempt, type OnCall } from './attempts.js';
+import { currentAttempt, type HeldRoute, type OnCall } from './attempts.js';
 import { measured } from './measure.js';
 import { withoutMessageTtl } from './cache-ttl.js';
 import { NAMED_MODELS } from './named.js';
@@ -279,6 +279,7 @@ interface Request {
   sent: Record<string, unknown>;
   body: Record<string, unknown>;
   setup: ModelSetup;
+  held: HeldRoute[];
 }
 
 async function attempt(req: IncomingMessage, res: ServerResponse, ask: Request, route: Route, deps: ModelDeps): Promise<void> {
@@ -326,8 +327,8 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, path: string,
   const parsed = parseJson(raw);
   const sent = fitToolSearch(req, parsed);
   const plan = planOf(req, sent, setup, requestedModel(sent), deps, pick);
-  const { lane, kind, routes } = plan;
-  const asked: Request = { path, lane, kind, raw, parsed, sent, body: shapedFor(req, sent, setup, kind), setup };
+  const { lane, kind, routes, held } = plan;
+  const asked: Request = { path, lane, kind, raw, parsed, sent, body: shapedFor(req, sent, setup, kind), setup, held };
   for (const [at, route] of routes.entries()) {
     const ask = namedAsk(asked, requestedModel(sent), routeLabel(route), (said) => shapedFor(req, said, setup, kind));
     const next = routes[at + 1];

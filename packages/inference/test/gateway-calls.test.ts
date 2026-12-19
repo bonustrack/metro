@@ -123,6 +123,21 @@ describe('every model request reports one call per attempt, with usage and never
     expect(calls[1]).toMatchObject({ tokens: { input: 7, output: 3 }, providerCost: 0.00123 });
   });
 
+  test('a model skipped because it was held is named on the attempt that ran instead, and a model that was tried is not', async () => {
+    cfg = setupWith('claude-limited', { connection: OPENROUTER, model: 'anthropic/claude-opus-5-5' });
+    const before = Date.now();
+    await ask('claude-limited');
+    expect(calls.map((c) => c.held)).toEqual([[], []]);
+    calls.length = 0;
+    await ask('claude-limited');
+    expect(calls.map((c) => [c.attempt, c.provider, c.outcome])).toEqual([[0, 'openrouter', 'ok']]);
+    expect(calls[0]?.held).toEqual([{ connection: ANTHROPIC, model: 'claude-limited', until: expect.any(Number), kind: 'limit' }]);
+    const until = calls[0]?.held[0]?.until ?? 0;
+    expect(until).toBeGreaterThanOrEqual(before + 120_000);
+    expect(until).toBeLessThanOrEqual(Date.now() + 120_000);
+    expect(JSON.stringify(calls)).not.toContain(CANARY);
+  });
+
   test('an error in the middle of a stream counts as a provider error', async () => {
     cfg = setupWith('claude-broken');
     await ask('claude-broken');

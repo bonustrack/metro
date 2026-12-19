@@ -1,5 +1,5 @@
 import { errMsg, log } from '@metro-labs/core/log';
-import { replyModels, type ReplyModelRow, type ReplyWindow } from '@metro-labs/connectors/db/model-calls';
+import { replyHolds, replyModels, type HeldKind, type HeldModel, type ReplyHeldRow, type ReplyModelRow, type ReplyWindow } from '@metro-labs/connectors/db/model-calls';
 import type { Database } from '../db/client.js';
 import type { ChatRow, MessageRow } from '../db/chats.js';
 
@@ -10,10 +10,17 @@ export interface ReplyModel {
   connection: string | null;
 }
 
+export interface ReplyHeld {
+  model: string;
+  until: number | null;
+  kind: HeldKind;
+}
+
 export interface ReplyModels {
   message: string;
   used: ReplyModel[];
   limited: string[];
+  held: ReplyHeld[];
 }
 
 type WindowRow = Pick<MessageRow, 'id' | 'role' | 'replyTo' | 'at'>;
@@ -33,24 +40,46 @@ export function replyWindows(rows: readonly WindowRow[], now: number): ReplyWind
 
 const byModel = (a: ReplyModel, b: ReplyModel): number => a.model.localeCompare(b.model) || (a.connection ?? '').localeCompare(b.connection ?? '');
 
-function gathered(rows: readonly ReplyModelRow[], windows: readonly ReplyWindow[]): ReplyModels[] {
+const NO_END = Number.MAX_SAFE_INTEGER;
+
+const soonestOf = (entries: readonly HeldModel[]): HeldModel | undefined => [...entries].sort((a, b) => (a.until ?? NO_END) - (b.until ?? NO_END))[0];
+
+function heldOf(model: string, lists: readonly (readonly HeldModel[])[]): ReplyHeld | null {
+  const picks: HeldModel[] = [];
+  for (const list of lists) {
+    const pick = soonestOf(list.filter((one) => one.model === model));
+    if (pick === undefined) return null;
+    picks.push(pick);
+  }
+  const last = [...picks].sort((a, b) => (b.until ?? -1) - (a.until ?? -1))[0];
+  return last === undefined ? null : { model, until: last.until, kind: last.kind };
+}
+
+function heldIn(lists: readonly (readonly HeldModel[])[]): ReplyHeld[] {
+  const models = [...new Set(lists[0]?.map((one) => one.model) ?? [])].sort();
+  return models.flatMap((model) => heldOf(model, lists) ?? []);
+}
+
+export function gathered(rows: readonly ReplyModelRow[], holds: readonly ReplyHeldRow[], windows: readonly ReplyWindow[]): ReplyModels[] {
   const found = new Map<string, ReplyModels>();
   for (const { message, model, connection, limited } of rows) {
-    const one = found.get(message) ?? { message, used: [], limited: [] };
+    const one = found.get(message) ?? { message, used: [], limited: [], held: [] };
     if (limited) one.limited = [...new Set([...one.limited, model])].sort();
     else one.used = [...one.used, { model, connection }].sort(byModel);
     found.set(message, one);
   }
   return windows.flatMap((window) => {
     const one = found.get(window.message);
-    return one === undefined || one.used.length === 0 ? [] : [one];
+    if (one === undefined || one.used.length === 0) return [];
+    return [{ ...one, held: heldIn(holds.flatMap((hold) => (hold.message === window.message ? [hold.held] : []))) }];
   });
 }
 
 export async function replyModelsOf(db: Database, row: ChatRow, rows: readonly MessageRow[], now: number): Promise<ReplyModels[]> {
   try {
     const windows = replyWindows(rows, now);
-    return gathered(await replyModels(db, row.owner, row.agent, row.id, windows), windows);
+    const [models, holds] = await Promise.all([replyModels(db, row.owner, row.agent, row.id, windows), replyHolds(db, row.owner, row.agent, row.id, windows)]);
+    return gathered(models, holds, windows);
   } catch (err) {
     log.warn({ err: errMsg(err) }, 'chats: the models that answered each reply could not be read, so the chat shows without them');
     return [];

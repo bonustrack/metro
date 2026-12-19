@@ -519,6 +519,13 @@
       "when": 1799000000000,
       "tag": "0073_chat_view_sections",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1799100000000,
+      "tag": "0074_model_call_held",
+      "breakpoints": true
     }
   ]
 }

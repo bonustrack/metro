@@ -437,13 +437,14 @@ describe('the agent’s reply', () => {
       { ...call, id: 'call0000002', connection: 'conn0000001', provider: 'codex', model: 'gpt-6.3-astra', outcome: 'rate_limited', status: 429, at: asked + 500 },
       { ...call, id: 'call0000003', lane: 'workers', kind: 'subagent', worker: 'w1', model: 'a-worker' },
       { ...call, id: 'call0000004', at: asked - 1, model: 'before-the-message' },
+      { ...call, id: 'call0000005', at: asked + 2_000, held: JSON.stringify([{ model: 'gpt-6.3-astra', connection: 'conn0000001', until: asked + 3_600_000, kind: 'limit' }]) },
     ]);
     const fresh = await api('GET', `/api/chats/${chat}?events=1`);
     expect(fresh.body.replyModels).toEqual([]);
     now += 10_000;
     const settled = await api('GET', `/api/chats/${chat}?events=1&known=${field<string>(fresh.body, 'rev')}`);
     expect(settled.body.same).toBeUndefined();
-    expect(settled.body.replyModels).toEqual([{ message: kept.id, used: [{ model: 'claude-opus-5-5', connection: 'conn0000002' }], limited: ['gpt-6.3-astra'] }]);
+    expect(settled.body.replyModels).toEqual([{ message: kept.id, used: [{ model: 'claude-opus-5-5', connection: 'conn0000002' }], limited: ['gpt-6.3-astra'], held: [{ model: 'gpt-6.3-astra', until: asked + 3_600_000, kind: 'limit' }] }]);
   });
 
   test('a message carries up to five files: ids from metro.box, sealed with the message, signed into the send ticket and the retry ticket', async () => {

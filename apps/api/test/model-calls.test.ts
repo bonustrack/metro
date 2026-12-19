@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { chatModels, chatSpend, modelWindowsOf, recordModelCalls, replyModels, saveModelWindows, type NewModelCall } from '@metro-labs/connectors/db/model-calls';
+import { chatModels, chatSpend, heldText, modelWindowsOf, recordModelCalls, replyHolds, replyModels, saveModelWindows, type HeldModel, type NewModelCall } from '@metro-labs/connectors/db/model-calls';
 import { modelCalls } from '../src/db/schema.ts';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, addRemoteAgent, PGLITE_START_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -145,6 +145,45 @@ describe('model calls', () => {
     expect(await replyModels(held.db, TEST_OWNER, BOX, chat, [{ message: 'reply000003', after: AT + 100, until: AT + 100 }, { message: 'reply000004', after: AT + 300, until: AT + 301 }])).toEqual([
       { message: 'reply000004', model: 'after-the-reply', connection: 'conn0000001', limited: false },
     ]);
+  });
+
+  test('each reply gets the lists of models its main thread calls skipped as held, once per different list, and a call from an older gateway brings none', async () => {
+    const chat = 'chat0000006';
+    const astra: HeldModel = { model: 'gpt-6.3-astra', connection: 'conn0000002', until: AT + 3_600_000, kind: 'limit' };
+    const signIn: HeldModel = { model: 'gpt-6.3-astra', connection: 'conn0000003', until: null, kind: 'sign-in' };
+    await recordModelCalls(held.db, [
+      call({ chat, at: AT + 10, held: heldText([astra]) }),
+      call({ chat, at: AT + 20, held: heldText([astra]) }),
+      call({ chat, at: AT + 30, held: heldText([astra, signIn]) }),
+      call({ chat, at: AT + 40 }),
+      call({ chat, at: AT + 50, worker: 'w1', lane: 'workers', kind: 'subagent', held: heldText([]) }),
+      call({ chat, at: AT + 60, outcome: 'provider_error', status: 500, held: heldText([]) }),
+      call({ chat, at: AT + 210, held: heldText([]) }),
+      call({ chat, at: AT + 220, held: 'not json' }),
+      call({ chat, at: AT + 150, held: heldText([]) }),
+    ]);
+    const windows = [{ message: 'reply000001', after: AT, until: AT + 100 }, { message: 'reply000002', after: AT + 200, until: AT + 300 }];
+    const rows = (await replyHolds(held.db, TEST_OWNER, BOX, chat, windows)).sort((a, b) => a.message.localeCompare(b.message) || a.held.length - b.held.length);
+    expect(rows).toEqual([
+      { message: 'reply000001', held: [astra] },
+      { message: 'reply000001', held: [astra, signIn] },
+      { message: 'reply000002', held: [] },
+    ]);
+    expect(await replyHolds(held.db, TEST_OWNER, BOX, chat, [])).toEqual([]);
+    expect(await replyHolds(held.db, TEST_STRANGER, BOX, chat, windows)).toEqual([]);
+  });
+
+  test('the list a call skipped stays small: nine models at most, names clipped, never longer than the column allows', () => {
+    const one = (at: number): HeldModel => ({ model: `model-${String(at)}`, connection: `conn000000${String(at)}`, until: AT, kind: 'limit' });
+    expect(heldText([])).toBe('[]');
+    expect(JSON.parse(heldText([one(1)]))).toEqual([one(1)]);
+    expect((JSON.parse(heldText(Array.from({ length: 12 }, (_, at) => one(at)))) as HeldModel[]).map((held) => held.model)).toEqual(Array.from({ length: 9 }, (_, at) => `model-${String(at)}`));
+    const long = JSON.parse(heldText([{ model: 'm'.repeat(500), connection: 'c'.repeat(500), until: null, kind: 'error' }])) as HeldModel[];
+    expect(long[0]?.model).toHaveLength(128);
+    expect(long[0]?.connection).toHaveLength(64);
+    const quoted = heldText(Array.from({ length: 9 }, () => ({ model: '"'.repeat(128), connection: '"'.repeat(64), until: AT, kind: 'limit' as const })));
+    expect(quoted.length).toBeLessThanOrEqual(2_048);
+    expect((JSON.parse(quoted) as HeldModel[]).length).toBeGreaterThan(0);
   });
 
   test('the database refuses a key call without its key, a box call with one, and an unknown lane', async () => {
