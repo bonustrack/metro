@@ -214,6 +214,10 @@ export const timeOf = (at: number): string => new Date(at).toLocaleTimeString([]
 
 export const sameDay = (a: number, b: number): boolean => new Date(a).toDateString() === new Date(b).toDateString();
 
+const SHORT_DAY: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' };
+
+export const dayTimeOf = (at: number, near: number): string => (sameDay(at, near) ? timeOf(at) : `${new Date(at).toLocaleDateString([], SHORT_DAY)}, ${timeOf(at)}`);
+
 export function dayWords(at: number, now = Date.now()): string {
   if (sameDay(at, now)) return 'Today';
   const yesterday = new Date(now);

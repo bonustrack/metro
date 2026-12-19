@@ -175,7 +175,7 @@ describe('counting tokens on every answer, whatever the provider', () => {
   const DELTA = 'event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":340}}\n\n';
 
   const counted = async (...chunks: string[]): Promise<AttemptCall> => {
-    const attempt = new Attempt({ connection: makeConnection('anthropic'), model: 'claude-sonnet-5' }, 'main', 'main', 0);
+    const attempt = new Attempt({ connection: makeConnection('anthropic'), model: 'claude-sonnet-5' }, 'main', 'main', 0, []);
     await inAttempt(attempt, () => {
       const scanner = new UsageScanner();
       for (const chunk of chunks) scanner.feed(chunk);

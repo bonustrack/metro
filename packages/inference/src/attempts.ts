@@ -7,6 +7,15 @@ type AttemptOutcome = 'ok' | 'rate_limited' | 'refused' | 'provider_error' | 'ca
 
 type AttemptKind = 'main' | 'subagent' | 'compaction' | 'chore';
 
+export type HoldKind = 'limit' | 'sign-in' | 'error';
+
+export interface HeldRoute {
+  connection: string;
+  model: string;
+  until: number | null;
+  kind: HoldKind;
+}
+
 interface AttemptTokens {
   input: number;
   output: number;
@@ -30,6 +39,7 @@ export interface AttemptCall {
   firstTokenMs: number | null;
   at: number;
   effort: string | null;
+  held: HeldRoute[];
 }
 
 export type OnCall = (call: AttemptCall) => void;
@@ -52,6 +62,7 @@ export class Attempt {
     private readonly lane: 'main' | 'helpers',
     private readonly kind: RequestKind,
     private readonly index: number,
+    private readonly held: readonly HeldRoute[],
   ) {}
 
   firstByte(): void {
@@ -93,6 +104,7 @@ export class Attempt {
       firstTokenMs: this.firstAt === null ? null : this.firstAt - this.started,
       at: ended,
       effort: this.effort,
+      held: [...this.held],
     };
   }
 }

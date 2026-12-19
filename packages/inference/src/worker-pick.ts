@@ -1,7 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import { log } from '@metro-labs/core/log';
 import { helperRequest, workerTurn } from './effort.js';
-import { routesToTry } from './fallback.js';
+import { walkOf, type Walk } from './fallback.js';
 import { GatewayError } from './forward.js';
 import { notReady, prefixedModel, routeConnections, runnerModel, type ModelSetup, type Provider, type Route } from './model-config.js';
 
@@ -35,12 +35,12 @@ function refuse(requested: string, first: Route | undefined): never {
   throw new GatewayError(400, 'invalid_request_error', notNow(requested, first.connection.label, notReady(first) ?? ''));
 }
 
-export function workerPick(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string): Route[] | null {
+export function workerPick(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string): Walk | null {
   const asked = askedByWorker(req, sent, setup, requested);
   if (asked === null) return null;
   const routes = routeConnections(setup)
     .filter((connection) => connection.provider === asked.provider)
     .map((connection) => ({ connection, model: asked.model }));
   const ready = routes.filter((route) => notReady(route) === null);
-  return ready.length > 0 ? routesToTry(ready) : refuse(requested, routes[0]);
+  return ready.length > 0 ? walkOf(ready) : refuse(requested, routes[0]);
 }

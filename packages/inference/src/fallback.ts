@@ -1,4 +1,5 @@
 import { log } from '@metro-labs/core/log';
+import type { HeldRoute, HoldKind } from './attempts.js';
 import { MODEL_SCOPE, PER_MINUTE, usageOf, windowReadAt, type UsageWindow } from './usage.js';
 import { bareModel, connectionOf, isSmallModel, notReady, primaryRoute, routeLabel, type Connection, type Fallback, type ModelSetup, type Route } from './model-config.js';
 
@@ -10,16 +11,28 @@ const UNDATED_MS = 60 * 60_000;
 const OVER_LIMIT = 'over its limit';
 const SCOPED = 'Weekly, ';
 const MS_PER_SECOND = 1000;
+const LIMIT_STATUSES: ReadonlySet<number> = new Set([402, 429]);
+const SIGNED_OUT = 401;
 
 export interface Hold {
   reason: string;
   until: string | null;
 }
 
+interface Holding extends Hold {
+  kind: HoldKind;
+}
+
 interface Cooling {
   until: number;
   reason: string;
+  kind: HoldKind;
   mark: number;
+}
+
+export interface Walk {
+  routes: Route[];
+  held: HeldRoute[];
 }
 
 export type Lane = 'main' | 'helpers';
@@ -59,11 +72,16 @@ function windowsFor(route: Route, now = Date.now()): UsageWindow[] {
 
 const percent = (used: number): string => `${String(Math.round(used * 100))}%`;
 
-export function holdOf(route: Route, now = Date.now()): Hold | null {
+function holdingOf(route: Route, now: number): Holding | null {
   const cool = cooling.get(keyOf(route));
-  if (cool !== undefined && cool.until > now) return { reason: cool.reason, until: new Date(cool.until).toISOString() };
+  if (cool !== undefined && cool.until > now) return { reason: cool.reason, until: new Date(cool.until).toISOString(), kind: cool.kind };
   const over = windowsFor(route, now).find((w) => (w.used ?? 0) > USAGE_LIMIT);
-  return over === undefined ? null : { reason: `${over.label} ${percent(over.used ?? 0)}`, until: over.resetAt };
+  return over === undefined ? null : { reason: `${over.label} ${percent(over.used ?? 0)}`, until: over.resetAt, kind: 'limit' };
+}
+
+export function holdOf(route: Route, now = Date.now()): Hold | null {
+  const held = holdingOf(route, now);
+  return held === null ? null : { reason: held.reason, until: held.until };
 }
 
 export function fallbackModel(requested: string, conn: Connection, model: string): string {
@@ -82,10 +100,22 @@ const unique = (routes: Route[]): Route[] => routes.filter((route, at) => routes
 export const chainOf = (primary: Route, setup: ModelSetup, requested: string): Route[] =>
   unique([primary, ...setup.fallbacks.flatMap((f) => fallbackRoute(setup, f, requested) ?? [])]);
 
-export function routesToTry(chain: Route[], now = Date.now()): Route[] {
-  const open = chain.filter((route) => holdOf(route, now) === null);
-  return open.length > 0 ? open : chain.slice(0, 1);
+function untilMs(until: string | null): number | null {
+  if (until === null) return null;
+  const at = Date.parse(until);
+  return Number.isFinite(at) ? at : null;
 }
+
+const heldRoute = (route: Route, hold: Holding): HeldRoute => ({ connection: route.connection.id, model: route.model, until: untilMs(hold.until), kind: hold.kind });
+
+export function walkOf(chain: Route[], now = Date.now()): Walk {
+  const looked = chain.map((route) => ({ route, hold: holdingOf(route, now) }));
+  const open = looked.flatMap(({ route, hold }) => (hold === null ? [route] : []));
+  const routes = open.length > 0 ? open : chain.slice(0, 1);
+  return { routes, held: looked.flatMap(({ route, hold }) => (hold === null || routes.includes(route) ? [] : [heldRoute(route, hold)])) };
+}
+
+export const routesToTry = (chain: Route[], now = Date.now()): Route[] => walkOf(chain, now).routes;
 
 function secondsHeader(headers: Headers, name: string): number | null {
   const raw = headers.get(name);
@@ -102,12 +132,17 @@ function coolUntil(headers: Headers, now: number): number {
   return now + COOLDOWN_MS;
 }
 
-function rest(route: Route, until: number, reason: string): Cooling {
+function kindOf(status: number): HoldKind {
+  if (status === SIGNED_OUT) return 'sign-in';
+  return LIMIT_STATUSES.has(status) ? 'limit' : 'error';
+}
+
+function rest(route: Route, until: number, reason: string, kind: HoldKind): Cooling {
   const key = keyOf(route);
   const held = cooling.get(key);
   if (held !== undefined && held.until >= until) return held;
   marks += 1;
-  const fresh = { until, reason, mark: marks };
+  const fresh = { until, reason, kind, mark: marks };
   cooling.set(key, fresh);
   return fresh;
 }
@@ -115,21 +150,21 @@ function rest(route: Route, until: number, reason: string): Cooling {
 const iso = (ms: number): string => new Date(ms).toISOString();
 
 export function noteRefused(route: Route, status: number, headers: Headers, next: Route | undefined, now = Date.now()): void {
-  const signedOut = status === 401;
-  const held = rest(route, coolUntil(headers, now), signedOut ? 'token refused, sign in again' : `answered ${String(status)}`);
+  const signedOut = status === SIGNED_OUT;
+  const held = rest(route, coolUntil(headers, now), signedOut ? 'token refused, sign in again' : `answered ${String(status)}`, kindOf(status));
   const why = signedOut ? 'gateway: Anthropic refused the Claude subscription, so the request goes to the next fallback model' : 'gateway: the model hit its limit, so the request goes to the next fallback model';
   log.warn({ from: routeLabel(route), to: next === undefined ? null : routeLabel(next), status, until: iso(held.until) }, why);
 }
 
 export function notePickRefused(route: Route, status: number, headers: Headers, now = Date.now()): void {
-  const held = rest(route, coolUntil(headers, now), `answered ${String(status)}`);
+  const held = rest(route, coolUntil(headers, now), `answered ${String(status)}`, kindOf(status));
   log.warn({ model: routeLabel(route), connection: route.connection.label, status, until: iso(held.until) }, 'gateway: the model picked for a chat or asked by a worker could not answer, so it gets an error and no other model answers');
 }
 
 export function noteOverLimit(route: Route, resetAt: number | null, now = Date.now()): void {
   const until = resetAt !== null && resetAt > now ? Math.min(resetAt, now + REST_MAX_MS) : now + LIMIT_REST_MS;
   const before = cooling.get(keyOf(route));
-  if (rest(route, until, OVER_LIMIT) === before) return;
+  if (rest(route, until, OVER_LIMIT, 'limit') === before) return;
   log.info({ connection: route.connection.label, model: route.model, until: iso(until), resetNamed: resetAt !== null }, 'gateway: the model is over its plan limit, so it rests until its reset');
 }
 

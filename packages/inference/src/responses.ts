@@ -137,7 +137,7 @@ export async function answerResponses(req: IncomingMessage, res: ServerResponse,
   log.info({ route: routeLabel(route), connection: route.connection.label, path: RESPONSES }, 'gateway: routing');
   const mark = holdMark();
   const codex: CodexDeps = { refresh: noRefresh, ...deps.codex };
-  await measured(res, { path: RESPONSES, lane: 'main', kind: 'main' }, route, 0, deps.onCall, (out) =>
+  await measured(res, { path: RESPONSES, lane: 'main', kind: 'main', held: [] }, route, 0, deps.onCall, (out) =>
     passThrough(out, { req, body, route, picked: pick !== null, codex, watch: watchUpstream(out) }),
   );
   noteAnswered(route, res.statusCode, mark);

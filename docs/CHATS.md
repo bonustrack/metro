@@ -445,11 +445,18 @@ guest who writes, below).
   Claude Opus 5.5 answered every request, and nothing on the chat page said it, so he thought his
   choice was ignored). One quiet line in the reply's `note` slot, always visible, in gray at `sm`
   (`AnsweredLine.tsx`, words in `answeredWords` in `lib/chat-answered.ts`):
-  `Answered by Claude Opus 5.5 instead of GPT-6.3-Astra.`, or
-  `Answered by Claude Opus 5.5 because GPT-6.3-Astra was at its limit.` when the model the message
-  was sent with answered 429 inside that reply's time (the only reason Metro knows for sure: a held
-  model is skipped with no row, so no reason is given then), and `Partly answered by …` when the
-  model sent with also answered part of it. Several other models are joined with commas and "and".
+  `Answered by Claude Opus 5.5 instead of GPT-6.3-Astra.` when no reason is known, else the reason
+  (Less, 2026-12-19, the same day: "give the reason and, when known, until when"):
+  `Answered by Claude Opus 5.5 because GPT-6.3-Astra was at its limit until Mon 21 Dec, 09:00.`
+  when every call of the reply skipped the model sent with because a usage window was above 95% or
+  it rested after a 402 or 429 (kind `limit`, see Held models below), without `until …` when the
+  hold named no time or when the model only answered 429 inside that reply's time, and
+  `Answered by Claude Opus 5.5 because the account of GPT-6.3-Astra needed a new sign-in.` when it
+  was skipped because its account's token was refused (kind `sign-in`). A hold of any other kind
+  (`error`) keeps `instead of`. The time is the browser's own, the time alone when it falls on the
+  reply's day, else a short weekday, day, month and time (`dayTimeOf` in `lib/chat-words.ts`, next to
+  the feed's `timeOf`). `Partly answered by …` when the model sent with also answered part of it.
+  Several other models are joined with commas and "and".
 - **Only a reply** (an assistant message with `reply_to`) that ended `done`, whose message carries a
   model (`model` on the message, see The model switch line), and only when a main thread call of that
   reply answered with another model id. Never a post, a stopped or failed reply, a worker (its calls
@@ -462,7 +469,8 @@ guest who writes, below).
   the model sent with is shown by its id. While a list loads, the line is a placeholder shaped like
   its words (`SkeletonText` with the words as `sample`), then the words show once.
 - **The data** (`replyModels` on the chat read, `[{message, used: [{model, connection}], limited:
-  [model]}]`, part of the read's `rev`, none for a guest or the public link): nothing links a
+  [model], held: [{model, until, kind}]}]`, part of the read's `rev`, none for a guest or the public
+  link): nothing links a
   `model_calls` row to a message, so api.metro.box gives each reply its own time (`replyWindows` in
   `apps/api/src/chats/reply-models.ts`): from its person's message, or from the assistant message
   kept before it when that came later (a reply or a post), to the moment the reply was kept, in the
@@ -476,9 +484,23 @@ guest who writes, below).
   rows every 2 s, so an earlier read could miss the last calls and the line could change. While the
   newest reply is younger than 20 s and has no models yet, the page asks every 4 s
   (`replySettling`), so the line shows about 10 s after the reply and never changes afterwards.
+- **Held models**: a held model is skipped with no row of its own, so gateway.metro.box writes on
+  every attempt of a request the models of the chain it skipped as held (`held` on `model_calls`,
+  see `docs/rules/MODELS.md`, Fallback models): model, account, `until` (epoch ms, or null when the
+  hold names no time) and `kind`. `replyHolds` reads the distinct lists of the same main thread
+  calls per reply time (a call from an older gateway has none and is left out; a read that reaches
+  its 2,000 lists answers none rather than a part), and `gathered` names a model in `held` only when
+  every list of that reply holds it: with, from each call, the account that comes back first, and
+  of those the latest time, so a 60 s rest renewed during a long reply shows the last one, and the
+  kind that goes with it. The page reads `held` for the model the message was sent with only.
+- **Older and newer**: the field is added, `limited` is unchanged, so an older page ignores `held`
+  and says what it said before; a newer page reading an older api.metro.box gets no `held` (read as
+  none) and falls back to `limited`. Calls written before the gateway knew `held` give no reason.
 - **Not covered**: calls of a turn whose reply was never kept fall into no reply, or into the next
   reply only when its message came before they ended; an older api.metro.box sends no
-  `replyModels`, and the page then shows nothing. A failed read only logs and answers none.
+  `replyModels`, and the page then shows nothing. A failed read only logs and answers none. A model
+  held for only some calls of the reply gives no reason; and the reset a hold names is the one the
+  gateway machine that answered knew (each of its two machines keeps its own holds).
 
 ## Tool calls in a row (2026-12-16)
 

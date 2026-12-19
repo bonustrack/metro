@@ -1,4 +1,5 @@
-import { and, desc, eq, gt, isNull, lte, notInArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, lte, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { isRecord } from '@metro-labs/core/is-record';
 import type { Database } from './database.js';
 import { callerName } from './member-names.js';
 import { modelCalls, modelWindows } from './schema.js';
@@ -102,28 +103,102 @@ export interface ReplyModelRow {
   limited: boolean;
 }
 
+export type HeldKind = 'limit' | 'sign-in' | 'error';
+
+export interface HeldModel {
+  model: string;
+  connection: string;
+  until: number | null;
+  kind: HeldKind;
+}
+
+export interface ReplyHeldRow {
+  message: string;
+  held: HeldModel[];
+}
+
 const REPLY_WINDOWS_MAX = 200;
 const REPLY_MODEL_ROWS = 2_000;
+const REPLY_HELD_ROWS = 2_000;
 const LIMITED_STATUS = 429;
+const HELD_MAX = 9;
+const HELD_MODEL_MAX = 128;
+const HELD_CONNECTION_MAX = 64;
+const HELD_TEXT_MAX = 2_048;
+const HELD_KINDS: readonly HeldKind[] = ['limit', 'sign-in', 'error'];
+
+export function heldText(held: readonly HeldModel[]): string {
+  const clipped = held.slice(0, HELD_MAX).map(({ model, connection, until, kind }) => ({ model: model.slice(0, HELD_MODEL_MAX), connection: connection.slice(0, HELD_CONNECTION_MAX), until, kind }));
+  for (let count = clipped.length; count > 0; count -= 1) {
+    const text = JSON.stringify(clipped.slice(0, count));
+    if (text.length <= HELD_TEXT_MAX) return text;
+  }
+  return '[]';
+}
+
+function heldModelOf(value: unknown): HeldModel | null {
+  if (!isRecord(value) || typeof value.model !== 'string' || typeof value.connection !== 'string') return null;
+  const kind = HELD_KINDS.find((one) => one === value.kind);
+  const until = typeof value.until === 'number' && Number.isFinite(value.until) ? value.until : null;
+  return kind === undefined ? null : { model: value.model, connection: value.connection, until, kind };
+}
+
+function heldListOf(text: string | null): HeldModel[] | null {
+  if (text === null) return null;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return Array.isArray(parsed) ? parsed.flatMap((value) => heldModelOf(value) ?? []) : null;
+  } catch {
+    return null;
+  }
+}
 
 const windowAt = (windows: readonly ReplyWindow[], bucket: number): ReplyWindow | undefined => (bucket % 2 === 1 ? windows[(bucket - 1) / 2] : undefined);
 
-export async function replyModels(db: Database, owner: string, agent: string, chat: string, windows: readonly ReplyWindow[]): Promise<ReplyModelRow[]> {
+interface ReplyScope {
+  kept: readonly ReplyWindow[];
+  bucket: SQL<number>;
+  where: SQL | undefined;
+}
+
+function replyScope(owner: string, agent: string, chat: string, windows: readonly ReplyWindow[]): ReplyScope | null {
   const kept = windows.slice(-REPLY_WINDOWS_MAX);
   const first = kept[0];
   const last = kept.at(-1);
-  if (first === undefined || last === undefined) return [];
+  if (first === undefined || last === undefined) return null;
   const edges = kept.flatMap((one) => [sql`${one.after + 1}::bigint`, sql`${one.until + 1}::bigint`]);
   const bucket = sql<number>`width_bucket(${modelCalls.at}, array[${sql.join(edges, sql`, `)}])`.mapWith(Number);
   const answered = or(eq(modelCalls.outcome, 'ok'), and(eq(modelCalls.outcome, 'rate_limited'), eq(modelCalls.status, LIMITED_STATUS)));
   const mainThread = and(isNull(modelCalls.worker), eq(modelCalls.lane, 'main'), eq(modelCalls.kind, 'main'));
+  return { kept, bucket, where: and(eq(modelCalls.owner, owner), eq(modelCalls.chat, chat), eq(modelCalls.agent, agent), mainThread, answered, gt(modelCalls.at, first.after), lte(modelCalls.at, last.until)) };
+}
+
+export async function replyModels(db: Database, owner: string, agent: string, chat: string, windows: readonly ReplyWindow[]): Promise<ReplyModelRow[]> {
+  const scope = replyScope(owner, agent, chat, windows);
+  if (scope === null) return [];
   const rows = await db
-    .selectDistinct({ bucket, model: modelCalls.model, connection: modelCalls.connection, limited: sql<boolean>`${modelCalls.outcome} <> 'ok'` })
+    .selectDistinct({ bucket: scope.bucket, model: modelCalls.model, connection: modelCalls.connection, limited: sql<boolean>`${modelCalls.outcome} <> 'ok'` })
     .from(modelCalls)
-    .where(and(eq(modelCalls.owner, owner), eq(modelCalls.chat, chat), eq(modelCalls.agent, agent), mainThread, answered, gt(modelCalls.at, first.after), lte(modelCalls.at, last.until)))
+    .where(scope.where)
     .limit(REPLY_MODEL_ROWS);
   return rows.flatMap(({ bucket: at, ...row }) => {
-    const one = windowAt(kept, at);
+    const one = windowAt(scope.kept, at);
     return one === undefined ? [] : [{ message: one.message, ...row }];
+  });
+}
+
+export async function replyHolds(db: Database, owner: string, agent: string, chat: string, windows: readonly ReplyWindow[]): Promise<ReplyHeldRow[]> {
+  const scope = replyScope(owner, agent, chat, windows);
+  if (scope === null) return [];
+  const rows = await db
+    .selectDistinct({ bucket: scope.bucket, held: modelCalls.held })
+    .from(modelCalls)
+    .where(and(scope.where, isNotNull(modelCalls.held)))
+    .limit(REPLY_HELD_ROWS);
+  if (rows.length >= REPLY_HELD_ROWS) return [];
+  return rows.flatMap(({ bucket: at, held: text }) => {
+    const one = windowAt(scope.kept, at);
+    const held = heldListOf(text);
+    return one === undefined || held === null ? [] : [{ message: one.message, held }];
   });
 }

@@ -319,6 +319,7 @@ export const modelCalls = pgTable(
     chat: text('chat'),
     worker: text('worker'),
     parent: text('parent'),
+    held: text('held'),
   },
   (t) => [
     index('model_calls_owner_at_idx').on(t.owner, t.at.desc(), t.id.desc()),
