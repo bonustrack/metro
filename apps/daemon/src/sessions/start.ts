@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import type { Readable } from 'node:stream';
 import { errMsg, log } from '@metro-labs/core/log';
 import { createReadStream, existsAsync, listTree, readFileSync, readRangeAsync, statSync } from '../agent-user/agent-fs.js';
 import { cutHomeFile, receiveNewHomeFile, removeEmptyHomeDirs, removeHome, removeHomeFiles, replaceHomeFile, writeHomeText } from '../agent-user/home-fs.js';
@@ -201,6 +202,7 @@ export interface Staging {
   main: () => Promise<Staged>;
   session: (id: string) => Promise<Staged>;
   need: (id: string, need: Need) => Promise<boolean>;
+  file: (path: string) => Promise<Readable | null>;
 }
 
 export function stagingOf(places: StagePlaces, backfill: Backfill): Staging {
@@ -214,6 +216,10 @@ export function stagingOf(places: StagePlaces, backfill: Backfill): Staging {
         await stageSession(fresh(), id);
       }
       return backfill.need(id, need);
+    },
+    file: async (path) => {
+      const at = join(places.root(), path);
+      return (await existsAsync(at)) ? createReadStream(at) : null;
     },
   };
 }

@@ -2,7 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { agentUserMissing, asAgent, asAgentSession } from '../agent-user/user.js';
-import type { ChatPids, ChatSignal } from '../chat/turns.js';
+import type { ChatChild, ChatPids, ChatSignal } from '../chat/process.js';
 import { inSessionScope, type ScopeHost } from './memory.js';
 import { metroCli } from './session.js';
 
@@ -23,7 +23,7 @@ export function spawnChatTurn(missing: () => boolean = agentUserMissing): ChildP
 const targetsOf = (pids: ChatPids, signal: ChatSignal): string[] =>
   signal === 'SIGKILL' && pids.group !== null ? [`-${String(pids.group)}`, String(pids.pid)] : [String(pids.pid)];
 
-export function signalChatTurn(child: ChildProcessWithoutNullStreams, pids: ChatPids | null, signal: ChatSignal): void {
+export function signalChatTurn(child: ChatChild, pids: ChatPids | null, signal: ChatSignal): void {
   if (pids === null) {
     child.kill(signal);
     return;

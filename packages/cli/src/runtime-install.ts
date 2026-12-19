@@ -76,6 +76,9 @@ function packageText(deps: Record<string, string>, patches: Record<string, strin
   }, null, 2)}\n`;
 }
 
+export const installedAlready = (store: string, deps: Record<string, string>): boolean =>
+  existsSync(join(store, 'node_modules', '.metro-installed')) && readOrNull(join(store, 'package.json')) === packageText(deps, {});
+
 export function readOrNull(path: string): string | null {
   try {
     return readFileSync(path, 'utf8');

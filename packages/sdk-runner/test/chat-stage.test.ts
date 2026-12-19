@@ -15,7 +15,7 @@ const HOME = mkdtempSync(join(tmpdir(), 'metro-chat-stage-'));
 const cfg = runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME }, '/');
 const KEPT = 'kept-on-the-box-0001';
 const GONE = 'pruned-from-box-0001';
-const link: ChatMetro = { tools: { config: { type: 'sdk', name: 'metro', instance: null as never }, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined }, close: () => undefined };
+const link: ChatMetro = { tools: { config: { type: 'sdk', name: 'metro', instance: null as never }, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined }, call: () => Promise.reject(new Error('no computer')), close: () => undefined };
 const ask = (resume: string | null) => ({ id: 'msg00000001', chat: null, messages: [{ prompt: 'hi', from: null, files: [], missing: [] }], resume, effort: null, model: null });
 
 mkdirSync(join(cfg.claudeDir, 'projects', projectFolder(cfg.cwd)), { recursive: true });

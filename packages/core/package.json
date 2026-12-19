@@ -19,6 +19,7 @@
     "./call": "./src/call.ts",
     "./chat": "./src/chat.ts",
     "./chat-job": "./src/chat-job.ts",
+    "./runner-link": "./src/runner-link.ts",
     "./chat-question": "./src/chat-question.ts",
     "./chat-worker": "./src/chat-worker.ts",
     "./chat-mentions": "./src/chat-mentions.ts",

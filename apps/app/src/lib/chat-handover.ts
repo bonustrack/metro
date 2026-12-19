@@ -54,15 +54,18 @@ export function inOrder<T>(chat: string, work: () => Promise<T>): Promise<T> {
   });
 }
 
-async function renewing<T>(opts: HandOptions, ticket: string, run: (ticket: string) => Promise<T>): Promise<{ ticket: string; value: T }> {
+export async function withFreshTicket<T>(ticket: string, renew: () => Promise<string>, run: (ticket: string) => Promise<T>): Promise<{ ticket: string; value: T }> {
   try {
     return { ticket, value: await run(ticket) };
   } catch (err) {
     if (!(err instanceof ForbiddenError)) throw err;
-    const fresh = await opts.api.resend(opts.chat, opts.message);
+    const fresh = await renew();
     return { ticket: fresh, value: await run(fresh) };
   }
 }
+
+const renewing = <T>(opts: HandOptions, ticket: string, run: (ticket: string) => Promise<T>): Promise<{ ticket: string; value: T }> =>
+  withFreshTicket(ticket, () => opts.api.resend(opts.chat, opts.message), run);
 
 export async function uploadFiles(opts: HandOptions, send: Send): Promise<{ ticket: string; lost: string[] }> {
   let ticket = send.ticket;

@@ -4,6 +4,7 @@ import { stopAll } from './control.js';
 import { tailEvents } from './tail.js';
 import { agentSession } from './agent.js';
 import { chatTurn } from './chat.js';
+import { runnerService } from './runner.js';
 import { automationCommand } from './automation.js';
 import { memoryRoutine } from './memory.js';
 import { update } from './update.js';
@@ -41,6 +42,11 @@ const USAGE = `metro: run your agent on this machine
   metro chat      answer one metro.box chat message in that chat's own Agent SDK session;
                   the daemon starts it as the agent, sends the message on stdin and reads
                   the reply as JSON lines on stdout
+  metro runner    serve this agent's chat processes from its runner sandbox: listens on
+                  port 8421 for its daemon, reads the runner key at /etc/metro-runner/key,
+                  reaches the daemon at METRO_RUNNER_DAEMON with it, and checks paths
+                  against METRO_AGENT_HOME; it only loads the runner store that
+                  metro agent --prepare made (METRO_RUNNER_STORE) and installs nothing
   metro task submit <routine> <prompt-file> [--slot <UTC ISO timestamp>] [--dry-run]
   metro task status [routine]
   metro task finish <uuid> <token> completed|blocked
@@ -88,6 +94,7 @@ const COMMANDS: Record<string, () => Promise<number>> = {
   tail: () => tailEvents(process.argv.slice(3)),
   agent: () => agentSession(process.argv.slice(3)),
   chat: () => chatTurn(process.argv.slice(3)),
+  runner: () => runnerService(process.argv.slice(3)),
   task: () => automationCommand(process.argv.slice(3)),
   memory: () => memoryRoutine(),
   update: () => update(process.argv.slice(3)),

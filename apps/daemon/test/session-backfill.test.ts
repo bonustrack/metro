@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MetroApiRefusal } from '../src/connectors/metro-api.ts';
@@ -197,6 +197,11 @@ describe("a session's other files while it runs", () => {
     expect(await stagingOf(places, backfill).need(S, { path: result(0) })).toBe(false);
     await expect(stagingOf(places, new Backfill({ inUse: () => [S] })).need(S, { path: result(0) })).rejects.toThrow('no agent key');
     expect(existsSync(local(`${S}.jsonl`))).toBe(false);
+    mkdirSync(local(S), { recursive: true });
+    writeFileSync(local(`${S}.jsonl`), 'one line\n');
+    const file = await stagingOf(places, backfill).file(`${S}.jsonl`);
+    expect(file === null ? null : Buffer.concat(await file.toArray()).toString('utf8')).toBe('one line\n');
+    expect(await stagingOf(places, backfill).file(`${S}/subagents/agent-none.jsonl`)).toBeNull();
   });
 
   test('a wait ends after its time even while the file is still coming, and stopping frees every wait', async () => {

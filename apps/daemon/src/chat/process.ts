@@ -1,4 +1,4 @@
-import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { Readable, Writable } from 'node:stream';
 import { chatLine } from '@metro-labs/core/chat';
 import { newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
@@ -12,6 +12,18 @@ const CLI_LINE = /^metro chat: [^\n]{0,300}$/;
 
 export type ChatSignal = 'SIGTERM' | 'SIGKILL';
 
+export type ChatSide = 'box' | 'runner';
+
+export interface ChatChild {
+  readonly stdin: Writable;
+  readonly stdout: Readable;
+  readonly stderr: Readable;
+  readonly pid?: number | undefined;
+  kill(signal?: NodeJS.Signals): boolean;
+  on(event: 'error', listener: (err: Error) => void): this;
+  on(event: 'exit', listener: (code: number | null) => void): this;
+}
+
 export interface ChatPids {
   pid: number;
   group: number | null;
@@ -21,7 +33,7 @@ export interface ProcessHooks {
   line: (proc: ChatProcess, text: string) => void;
   gone: (proc: ChatProcess, code: number | null) => void;
   failed: (proc: ChatProcess) => void;
-  signal: (child: ChildProcessWithoutNullStreams, pids: ChatPids | null, signal: ChatSignal) => void;
+  signal: (child: ChatChild, pids: ChatPids | null, signal: ChatSignal) => void;
 }
 
 const pidOf = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value > 1 && value <= PID_MAX ? value : null);
@@ -51,7 +63,7 @@ export class ChatProcess {
   private readonly timers: ReturnType<typeof setTimeout>[] = [];
   private queue: Promise<void> = Promise.resolve();
 
-  constructor(readonly chat: string, readonly child: ChildProcessWithoutNullStreams, private readonly hooks: ProcessHooks, private readonly grace: number) {
+  constructor(readonly chat: string, readonly child: ChatChild, private readonly hooks: ProcessHooks, private readonly grace: number, readonly side: ChatSide = 'box') {
     this.wire();
   }
 
@@ -130,7 +142,7 @@ export class ChatProcess {
 
   private signal(signal: ChatSignal): void {
     try {
-      this.hooks.signal(this.child, this.pids, signal);
+      this.hooks.signal(this.child, this.side === 'box' ? this.pids : null, signal);
     } catch (err) {
       log.warn({ err: errMsg(err), chat: this.chat, signal }, 'chat: a signal could not reach the agent process, it is still running');
     }

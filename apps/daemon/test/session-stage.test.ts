@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { SESSION_CHUNK_BYTES as CHUNK } from '@metro-labs/core/session-paths';
 import { setKeyMap } from '../src/agents/keys.ts';
 import { newAgentKey } from '../src/connectors/agent-key.ts';
@@ -242,6 +243,7 @@ describe('the endpoint a runner calls', () => {
         main: () => { asked.push('main'); return Promise.resolve({ files: 0, bytes: 0, incomplete: 0, later: 0 }); },
         session: (id: string) => { asked.push(id); return Promise.resolve({ files: 1, bytes: 5, incomplete: 0, later: 2 }); },
         need: (id: string, need: Need) => { needs.push([id, need]); return Promise.resolve(true); },
+        file: (path: string) => { asked.push(`file ${path}`); return Promise.resolve(path.startsWith(S) ? Readable.from([Buffer.from(`bytes of ${path}`)]) : null); },
       };
       return handleSessionsEndpoint(req, res, routes);
     });
@@ -274,6 +276,19 @@ describe('the endpoint a runner calls', () => {
     expect((await post({ session: S, path: '../../etc/passwd' })).status).toBe(400);
     expect(needs).toEqual([[S, { worker: 'a1b2' }], [S, { path: `${S}/tool-results/r1.txt` }]]);
     expect(asked).toEqual([]);
+  });
+
+  test('a runner asks for the file itself: Metro stages it first, then answers its bytes, or 404 when it has none', async () => {
+    const top = await post({ session: S, file: true });
+    expect(top.status).toBe(200);
+    expect(await top.text()).toBe(`bytes of ${S}.jsonl`);
+    const worker = await post({ session: S, worker: 'a1b2', file: true });
+    expect(await worker.text()).toBe(`bytes of ${S}/subagents/agent-a1b2.jsonl`);
+    expect(await (await post({ session: S, path: `${S}/tool-results/r1.txt`, file: true })).text()).toBe(`bytes of ${S}/tool-results/r1.txt`);
+    expect(asked).toEqual([S, `file ${S}.jsonl`, `file ${S}/subagents/agent-a1b2.jsonl`, `file ${S}/tool-results/r1.txt`]);
+    expect(needs).toEqual([[S, { worker: 'a1b2' }], [S, { path: `${S}/tool-results/r1.txt` }]]);
+    expect((await post({ session: 'other-session-0001', file: true })).status).toBe(404);
+    expect(await (await post({ main: true, file: true })).json()).toEqual({ files: 0, bytes: 0, incomplete: 0, later: 0 });
   });
 
   test('a request that came through the public address is refused like a wrong key', async () => {

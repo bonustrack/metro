@@ -123,7 +123,7 @@ function harness(timing: Record<string, number> = {}, first = 'Move the tracker 
     return hook({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { prompt: 'p' }, tool_use_id: id, session_id: 's', transcript_path: '', cwd: '', ...(agent === undefined ? {} : { agent_id: agent }) } as never, id, { signal });
   };
   const metro = { closed: 0, cfg: null as RunnerConfig | null, stream: undefined as string | undefined };
-  const link: ChatMetro = { tools: { config: METRO_CONFIG, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined }, close: () => { metro.closed += 1; } };
+  const link: ChatMetro = { tools: { config: METRO_CONFIG, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined }, call: () => Promise.reject(new Error('no computer')), close: () => { metro.closed += 1; } };
   const session = new ChatSession((line) => out.push(line), open, { quietMs: 20, noticeMs: 60, ...timing }, load, () => Promise.resolve('# Memory\nFrom Metro.'), undefined, (given, stream) => { metro.cfg = given; metro.stream = stream; return Promise.resolve(link); });
   const running = session.run(cfg, ask('m1', first));
   const ready = async (): Promise<FakeSession> => {
@@ -717,7 +717,7 @@ describe('the end of a background job the agent started reaches its session', ()
   test('the session opens its Metro link on the turn stream Metro named for this process', async () => {
     let fake: FakeSession | null = null;
     let named: string | undefined;
-    const link: ChatMetro = { tools: { config: METRO_CONFIG, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined }, close: () => undefined };
+    const link: ChatMetro = { tools: { config: METRO_CONFIG, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined }, call: () => Promise.reject(new Error('no computer')), close: () => undefined };
     const open: OpenSession = ({ prompt }) => {
       fake = new FakeSession(prompt);
       return fake as never;

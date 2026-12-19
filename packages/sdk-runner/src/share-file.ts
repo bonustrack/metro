@@ -92,8 +92,10 @@ export function checkShare(given: string, home: string, cwd: string): { path: st
 
 const said = (text: string, isError = false): CallToolResult => ({ content: [{ type: 'text', text }], ...(isError ? { isError } : {}) });
 
-export function shareAnswer(args: { path: string; name?: string }, share: (file: SharedFile) => boolean, home: string, cwd: string): CallToolResult {
-  const checked = checkShare(args.path, home, cwd);
+const unchecked = (given: string, home: string): { path: string } => ({ path: resolve(home, given) });
+
+export function shareAnswer(args: { path: string; name?: string }, share: (file: SharedFile) => boolean, home: string, cwd: string, local = true): CallToolResult {
+  const checked = local ? checkShare(args.path, home, cwd) : unchecked(args.path, home);
   if ('refused' in checked) return said(checked.refused, true);
   const name = fileNameOf(args.name) ?? fileNameOf(basename(checked.path)) ?? 'file';
   const type = typeOfName(extname(name) === '' ? checked.path : name);
@@ -101,7 +103,7 @@ export function shareAnswer(args: { path: string; name?: string }, share: (file:
   return said(`Shared ${name}.`);
 }
 
-export function chatServer(share: (file: SharedFile) => boolean, home: string, rename: (title: string) => void = () => undefined, cwd: () => string = () => process.cwd(), tags: AskTags | null = null): McpSdkServerConfigWithInstance {
+export function chatServer(share: (file: SharedFile) => boolean, home: string, rename: (title: string) => void = () => undefined, cwd: () => string = () => process.cwd(), tags: AskTags | null = null, local = true): McpSdkServerConfigWithInstance {
   const shareFile = tool(
     'share_file',
     DESCRIPTION,
@@ -111,7 +113,7 @@ export function chatServer(share: (file: SharedFile) => boolean, home: string, r
     },
     (args) =>
       Promise.resolve()
-        .then(() => shareAnswer(args, share, home, cwd()))
+        .then(() => shareAnswer(args, share, home, cwd(), local))
         .catch(() => said('That file could not be shared.', true)),
     { annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false } },
   );

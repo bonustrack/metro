@@ -470,6 +470,65 @@ sandbox and its image are the deploy half.
   message, `Metro: the background job <id> you started with bash ended ...`, once no person turn
   runs; the answer is a post. A chat process with a live job is neither ended nor kept when idle.
   This works for chats on the box too, which have no computer today, so it changes nothing there.
+- **The runner link** (`@metro-labs/core/runner-link`): the daemon opens `ws://<runner>/chat` on
+  port 8421 with `Authorization: Bearer <runner key>`; one WebSocket is one chat process. Its first
+  message is `runner.setup {model, models, mode, prompt}` (what the box passes a chat process in
+  its environment today; a process that gets no setup within 10 s is closed), then chat lines pass
+  both ways unchanged. Control messages start `{"t":"runner.`: `eof` (the daemon closed stdin),
+  `signal` (SIGTERM or SIGKILL), `resend` in; `stderr`, `transcript`, `exit {code}` out. A pid line
+  from the runner is never used to signal anything on the box (`ChatProcess` passes no pids for a
+  runner process, so a kill is a `runner.signal`).
+- **The runner service** (`packages/sdk-runner/src/runner-service.ts`, `runner-process.ts`,
+  `runner-mirror.ts`, `runner-main.ts`): `Bun.serve` on `0.0.0.0:8421`, `/health` open, `/chat`
+  only with the runner key (compared by SHA-256 in constant time), 16 MiB a message. Each
+  WebSocket starts `chat-main.ts` with the setup in its environment, in its own process group, and
+  a closed socket ends it (SIGTERM, SIGKILL after 5 s). A chat process announces its session
+  (`{t: 'session'}`), and from then the mirror sends every new byte of that session's files under
+  `~/.claude/projects/<runner folder>` once a second (256 KiB chunks, 8 a file per tick, and a last
+  pass when the process ends).
+- **The computer mode of a chat** (`METRO_RUNNER_COMPUTER`, set by `metro runner` to `base`): the
+  chat asks for the computer (`x-metro-computer: base`), keeps only Claude Code's tools that touch
+  no machine (`RUNNER_TOOLS` in `chat-turn.ts`: Agent, Task, TodoWrite, WebSearch, Skill,
+  ToolSearch, AskUserQuestion, TaskOutput, TaskStop; Bash, Read, Write, Edit, Glob, Grep,
+  NotebookEdit and WebFetch are off), and its system prompt says the computer tools work in the
+  agent's home. Turn images are read through `read_file` and inlined as today (an image the call
+  does not answer is left out and logged). `share_file` resolves a path against the agent's home
+  (`METRO_AGENT_HOME`) and drops its local check. A resumed session, and a worker transcript or
+  session file a tool needs, is fetched from the daemon into the runner's project folder
+  (`stage-file.ts`): the staging endpoint takes `{session, file: true}` (with `worker` or `path`
+  too), stages as before, then answers the file's bytes (404 when it has none).
+- **`metro runner`** (`packages/cli/src/runner.ts`): reads the key at `/etc/metro-runner/key`
+  (`METRO_RUNNER_KEY_FILE` overrides it), the daemon at `METRO_RUNNER_DAEMON`, and the agent's home
+  at `METRO_AGENT_HOME` (`/home/agent` by default). It loads the store `METRO_RUNNER_STORE` names
+  (`loadRunner` in `agent.ts`) and refuses one not prepared for this version: it never installs or
+  downloads anything (`test/runner.test.ts`). It writes `~/.claude/settings.json` (Metro's hooks,
+  the privacy settings, sessions kept), then runs the service with the gateway at
+  `<daemon>/gateway` (the runner key in `x-metro-key` and as `ANTHROPIC_AUTH_TOKEN`, since the runner
+  has no Claude login), MCP at `<daemon>/mcp`, and the launch defaults `metro agent` uses. The hooks
+  read `METRO_AGENT_HOME` before `HOME`.
+- **The remote spawner** (`apps/daemon/src/chat/runner-spawner.ts`, `remote-child.ts`,
+  `transcripts.ts`, `runner-setup.ts`): the url is `/etc/metro-runner-url` (`http://<ip>:<port>`,
+  nothing else; no file means no runner, and a spawn answers 503). A `RemoteChild` looks like a
+  child process to `ChatProcess`; a refused or unreachable runner ends the reply as one that could
+  not start. Transcript chunks are appended as the agent into the agent's project folder at the
+  offset they name; a copy of another size answers `runner.resend` from that size, and the session
+  saver uploads them as it does any session file. One process is started ahead after the first
+  runner chat (only then, so a box with no runner starts nothing), and replaced when the setup
+  changes; any chat takes it, new or resumed, since a chat process does nothing of its own before
+  its first turn line. `ChatTurns` takes `runner: {spawn, takes}`; boot wires `takes: () => false`,
+  so no chat goes to the runner until step 3.
+- **Warm sessions**: a runner session is kept 60 minutes, 6 at most, with 9 live, counted apart
+  from the box's 2 kept and 5 live (`kept.ts`); the 3 running turns stay one cap for both.
+- **`bun run runner-check`** (`scripts/sdk-runner/runner-check.ts`, outside the gate, not run yet):
+  one chat turn through the remote spawner (time to connect, to the first delta, in all, and the
+  transcript bytes copied), then 200 `read_file` and 200 `bash true` calls with the runner key at
+  `METRO_RUNNER_DAEMON`, p50 and p95. Run it in the runner sandbox for the computer calls over the
+  link (`METRO_RUNNER_KEY_FILE=/etc/metro-runner/key`), and as `metro` in the agent sandbox for the
+  turn (the key at `<agents dir>/runner-key`, the url file).
+- **Left as limits**: a transcript the runtime rewrites (not appends) is not sent again; a file
+  `share_file` names that is missing is left out of the reply and logged, not told to the model;
+  the memory routine tool answers that it is not set up in the runner; the design's Monitor lines
+  are not built.
 
 ## Decisions
 
