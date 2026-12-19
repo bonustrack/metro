@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { chatModels, chatSpend, modelWindowsOf, recordModelCalls, saveModelWindows, type NewModelCall } from '@metro-labs/connectors/db/model-calls';
+import { chatModels, chatSpend, modelWindowsOf, recordModelCalls, replyModels, saveModelWindows, type NewModelCall } from '@metro-labs/connectors/db/model-calls';
 import { modelCalls } from '../src/db/schema.ts';
 import { TEST_OWNER, TEST_STRANGER } from './identity-helper.ts';
 import { addAgent, addRemoteAgent, PGLITE_START_MS, testDb, type TestDb } from './pglite-db.ts';
@@ -112,6 +112,38 @@ describe('model calls', () => {
     expect((await chatModels(held.db, TEST_OWNER, BOX, chat)).map((row) => [row.connection, row.provider, row.model, row.calls])).toEqual([
       ['conn0000001', 'anthropic', 'claude-sonnet-5-5', 2],
       ['conn0000002', 'anthropic', 'claude-sonnet-5-5', 1],
+    ]);
+  });
+
+  test('each reply gets the models of the main thread that answered or hit their limit inside its own time, never a worker, a chore or a gap', async () => {
+    const chat = 'chat0000005';
+    const astra = { provider: 'codex', model: 'gpt-6.3-astra', connection: 'conn0000002' };
+    await recordModelCalls(held.db, [
+      call({ chat, at: AT + 10, ...astra, outcome: 'rate_limited', status: 429 }),
+      call({ chat, at: AT + 20 }),
+      call({ chat, at: AT + 100 }),
+      call({ chat, at: AT + 50, worker: 'w1', lane: 'workers', kind: 'subagent', model: 'a-worker' }),
+      call({ chat, at: AT + 60, kind: 'chore', model: 'a-chore' }),
+      call({ chat, at: AT + 70, kind: 'compaction', model: 'a-compaction' }),
+      call({ chat, at: AT + 80, ...astra, outcome: 'provider_error', status: 500 }),
+      call({ chat, at: AT + 90, ...astra, outcome: 'rate_limited', status: 402 }),
+      call({ chat, at: AT + 150, model: 'between-replies' }),
+      call({ chat, at: AT + 201, ...astra }),
+      call({ chat, at: AT + 300, ...astra }),
+      call({ chat, at: AT + 301, model: 'after-the-reply' }),
+      call({ chat: 'chat0000002', at: AT + 20, model: 'another-chat' }),
+      call({ chat, at: AT + 20, owner: TEST_STRANGER, model: 'another-organization' }),
+    ]);
+    const windows = [{ message: 'reply000001', after: AT, until: AT + 100 }, { message: 'reply000002', after: AT + 200, until: AT + 300 }];
+    const rows = (await replyModels(held.db, TEST_OWNER, BOX, chat, windows)).sort((a, b) => a.message.localeCompare(b.message) || a.model.localeCompare(b.model));
+    expect(rows).toEqual([
+      { message: 'reply000001', model: 'claude-sonnet-5-5', connection: 'conn0000001', limited: false },
+      { message: 'reply000001', model: 'gpt-6.3-astra', connection: 'conn0000002', limited: true },
+      { message: 'reply000002', model: 'gpt-6.3-astra', connection: 'conn0000002', limited: false },
+    ]);
+    expect(await replyModels(held.db, TEST_OWNER, BOX, chat, [])).toEqual([]);
+    expect(await replyModels(held.db, TEST_OWNER, BOX, chat, [{ message: 'reply000003', after: AT + 100, until: AT + 100 }, { message: 'reply000004', after: AT + 300, until: AT + 301 }])).toEqual([
+      { message: 'reply000004', model: 'after-the-reply', connection: 'conn0000001', limited: false },
     ]);
   });
 

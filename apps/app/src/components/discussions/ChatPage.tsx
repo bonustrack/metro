@@ -43,6 +43,7 @@ import type { FeedPlace } from '../../lib/chat-place.js';
 import { useFeedPlace } from '../../lib/use-feed-place.js';
 import { useStable } from '../../lib/use-stable.js';
 import { chatTokens, latestWorkerParts, modelNames, modelProviders } from '../../lib/chat-workers.js';
+import { answeredReplies, type AnsweredBy } from '../../lib/chat-answered.js';
 import { dockState, type LiveTurn } from '../../lib/chat-turn.js';
 import { mentionChoices, type MentionChoice } from '../../lib/mention-menu.js';
 import { MentionPeopleContext } from '../../lib/mention-people.js';
@@ -111,11 +112,11 @@ interface Answers {
   post: Answer;
 }
 
-export function feedRows(page: Page, talk: Conversation, agent: AgentFace, answers: Answers, outside = false): ReactElement[] {
+export function feedRows(page: Page, talk: Conversation, agent: AgentFace, answers: Answers, outside = false, answeredBy?: ReadonlyMap<string, AnsweredBy>): ReactElement[] {
   const { shown, watched, post } = talk;
   const guests = page.chat.guests.map((guest) => guest.id);
   const live = watched ? <LiveReplyRow key="live" agent={agent} talk={talk} people={page.people} guests={guests} outside={outside} onAnswer={answers.reply} /> : null;
-  const rows = threadRows({ messages: shown.messages, keyOf: shown.keyOf, people: page.people, me: activeAccount()?.user.id ?? null, agent, live, liveAfter: talk.liveAfter, onAnswer: answers.reply, providers: modelProviders(page.models) });
+  const rows = threadRows({ messages: shown.messages, keyOf: shown.keyOf, people: page.people, me: activeAccount()?.user.id ?? null, agent, live, liveAfter: talk.liveAfter, onAnswer: answers.reply, providers: modelProviders(page.models), answeredBy });
   return post === null ? rows : [...rows, <LivePostRow key="post" agent={agent} post={post} onAnswer={answers.post} />];
 }
 
@@ -233,7 +234,8 @@ function Conversation({ page, server, worker: asked }: ConversationProps): React
   const live = liveOf(talk);
   const stop = workerStop(talk);
   const main = worker === undefined ? null : <WorkerBody chat={chat.id} live={live} agent={agent} />;
-  const rows = worker === undefined ? feedRows(page, talk, agent, answers) : null;
+  const answeredBy = useMemo(() => answeredReplies(page.messages, page.replyModels), [page.messages, page.replyModels]);
+  const rows = worker === undefined ? feedRows(page, talk, agent, answers, false, answeredBy) : null;
   const gate = gateOf(chat, server, status);
   const question = <QuestionDock talk={talk} people={page.people} guests={page.chat.guests.map((guest) => guest.id)} onReply={answers.reply} onPost={answers.post} />;
   const dock = worker === undefined ? <Dock chat={chat.id} agentId={chat.agent} agent={agent} talk={talk} gate={gate} people={mentions} above={question} onSend={actions.send} /> : <WorkerDock worker={workers.find((w) => w.id === worker)} stop={stop} />;

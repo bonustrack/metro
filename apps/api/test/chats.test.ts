@@ -426,6 +426,26 @@ describe('the agent’s reply', () => {
     expect(moved.body.spend).toBeNull();
   });
 
+  test('each reply names the models of the main thread that answered it, once the calls had time to be recorded', async () => {
+    const { chat, message } = await start();
+    const asked = now;
+    now += 5_000;
+    const kept = (await (await reply(ours, chat, message)).json()) as { id: string };
+    const call = { owner: TEST_OWNER, agent: AGENT, userId: null, origin: 'box', token: null, lane: 'main', kind: 'main', connection: 'conn0000002', provider: 'anthropic', model: 'claude-opus-5-5', attempt: 0, outcome: 'ok', status: 200, inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, costMicros: null, ms: 5, firstTokenMs: 1, at: asked + 1_000, effort: null, chat, worker: null, parent: null };
+    await recordModelCalls(held.db, [
+      { ...call, id: 'call0000001' },
+      { ...call, id: 'call0000002', connection: 'conn0000001', provider: 'codex', model: 'gpt-6.3-astra', outcome: 'rate_limited', status: 429, at: asked + 500 },
+      { ...call, id: 'call0000003', lane: 'workers', kind: 'subagent', worker: 'w1', model: 'a-worker' },
+      { ...call, id: 'call0000004', at: asked - 1, model: 'before-the-message' },
+    ]);
+    const fresh = await api('GET', `/api/chats/${chat}?events=1`);
+    expect(fresh.body.replyModels).toEqual([]);
+    now += 10_000;
+    const settled = await api('GET', `/api/chats/${chat}?events=1&known=${field<string>(fresh.body, 'rev')}`);
+    expect(settled.body.same).toBeUndefined();
+    expect(settled.body.replyModels).toEqual([{ message: kept.id, used: [{ model: 'claude-opus-5-5', connection: 'conn0000002' }], limited: ['gpt-6.3-astra'] }]);
+  });
+
   test('a message carries up to five files: ids from metro.box, sealed with the message, signed into the send ticket and the retry ticket', async () => {
     const created = await api('POST', '/api/chats', { agent: AGENT, text: '', files: [{ name: 'Quarterly plan.pdf', type: 'application/pdf', size: 1200 }] });
     expect(created.status).toBe(200);

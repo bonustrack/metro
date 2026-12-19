@@ -3,6 +3,7 @@ import { chatMentionsOf, type ChatMention } from '@metro-labs/core/chat-mentions
 import { chatTagsOf, type ChatTags } from '@metro-labs/core/chat-tags';
 import { builtInDaemon } from '../auth/daemon.js';
 import { filled, isRecord, str, strings } from '../read.js';
+import { toReplyModels, type ReplyModels } from './chat-reply-models.js';
 import { call, callOpen, JSON_HEADERS } from './client.js';
 
 export type ChatShared = 'private' | 'organization';
@@ -112,6 +113,7 @@ export interface ChatPage {
   rev: string | null;
   spend: ChatSpend | null;
   models: ChatModelUse[];
+  replyModels: ReplyModels[];
   place: ChatPlace | null;
 }
 
@@ -255,6 +257,7 @@ function toChatPage(body: unknown): ChatPage {
     rev: revOf(body.rev),
     spend: toChatSpend(body.spend),
     models: toModelUses(body.models),
+    replyModels: toReplyModels(body.replyModels),
     place: placeOf(body),
   };
 }

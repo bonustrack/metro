@@ -438,6 +438,48 @@ guest who writes, below).
   while workers still ran was answered by the earlier model until that work ended (Less, the same
   day, on Emma: he switched model with a worker running and the old model went on answering).
 
+## Which model answered a reply (2026-12-19)
+
+- **Under a reply that another model answered, the feed says so** (Less, 2026-12-19: on Emma the
+  composer showed "GPT-6.3-Astra (default)", both Astra accounts were held, the route's backup
+  Claude Opus 5.5 answered every request, and nothing on the chat page said it, so he thought his
+  choice was ignored). One quiet line in the reply's `note` slot, always visible, in gray at `sm`
+  (`AnsweredLine.tsx`, words in `answeredWords` in `lib/chat-answered.ts`):
+  `Answered by Claude Opus 5.5 instead of GPT-6.3-Astra.`, or
+  `Answered by Claude Opus 5.5 because GPT-6.3-Astra was at its limit.` when the model the message
+  was sent with answered 429 inside that reply's time (the only reason Metro knows for sure: a held
+  model is skipped with no row, so no reason is given then), and `Partly answered by …` when the
+  model sent with also answered part of it. Several other models are joined with commas and "and".
+- **Only a reply** (an assistant message with `reply_to`) that ended `done`, whose message carries a
+  model (`model` on the message, see The model switch line), and only when a main thread call of that
+  reply answered with another model id. Never a post, a stopped or failed reply, a worker (its calls
+  are left out, so a worker that asked for its own model, or the route's worker models, never makes
+  the line), a compaction or a chore. A chat pick never hands over, so in practice it is the route's
+  default walking to a backup, or a route changed between the message and its answer.
+- **Names**: the model sent with keeps the name the composer showed. The other model takes the name
+  from the model list of the account its calls went through (`nameIn`, the composer's own), else
+  the name a message of this chat was sent with (`modelNames`), else its id; a name that reads like
+  the model sent with is shown by its id. While a list loads, the line is a placeholder shaped like
+  its words (`SkeletonText` with the words as `sample`), then the words show once.
+- **The data** (`replyModels` on the chat read, `[{message, used: [{model, connection}], limited:
+  [model]}]`, part of the read's `rev`, none for a guest or the public link): nothing links a
+  `model_calls` row to a message, so api.metro.box gives each reply its own time (`replyWindows` in
+  `apps/api/src/chats/reply-models.ts`): from its person's message, or from the assistant message
+  kept before it when that came later (a reply or a post), to the moment the reply was kept, in the
+  order replies were kept. A turn runs only after its message was kept and ends before its reply is
+  kept, a chat's main thread is one conversation, and the gateway's `at` is the end of each attempt,
+  read on the same server's clock as the messages' `at`. `replyModels` in
+  `@metro-labs/connectors/db/model-calls` reads the distinct model, account and outcome of the
+  chat's main thread calls (`worker` null, lane and kind `main`) that answered (`ok`) or answered
+  429, bucketed by those times with `width_bucket`, for the 200 newest replies at most. **A reply
+  gets its models only 10 s after it was kept** (`REPLY_SETTLE_MS`): gateway.metro.box writes its
+  rows every 2 s, so an earlier read could miss the last calls and the line could change. While the
+  newest reply is younger than 20 s and has no models yet, the page asks every 4 s
+  (`replySettling`), so the line shows about 10 s after the reply and never changes afterwards.
+- **Not covered**: calls of a turn whose reply was never kept fall into no reply, or into the next
+  reply only when its message came before they ended; an older api.metro.box sends no
+  `replyModels`, and the page then shows nothing. A failed read only logs and answers none.
+
 ## Tool calls in a row (2026-12-16)
 
 - **Two or more tool calls with nothing between them draw as one line** (Less chose "Closed" after

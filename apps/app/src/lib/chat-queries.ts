@@ -8,6 +8,7 @@ import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 import type { SentModel } from '@metro-labs/core/chat';
 import type { ChatListView, ChatTagOptions, ChatTags, ChatTagsChange } from '@metro-labs/core/chat-tags';
+import { replySettling, SETTLE_POLL_MS } from './chat-answered.js';
 import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
 import { rememberSend } from './chat-sends.js';
 import { holdFiles } from './chat-uploads.js';
@@ -41,7 +42,7 @@ export function useChatQuery(id: string): UseQueryResult<ChatPage> {
   const client = useQueryClient();
   const key = chatKey(id);
   const every = useLivePoll(CHAT_POLL_MS);
-  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), () => fetchChat(id, focusManager.isFocused() && !keptUnread(id), client.getQueryData<ChatPage>(key))).then((page) => noteActivity(client, page)), staleTime: 5_000, refetchInterval: every, refetchOnMount: true });
+  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), () => fetchChat(id, focusManager.isFocused() && !keptUnread(id), client.getQueryData<ChatPage>(key))).then((page) => noteActivity(client, page)), staleTime: 5_000, refetchInterval: (query) => (replySettling(query.state.data, Date.now()) ? Math.min(every, SETTLE_POLL_MS) : every), refetchOnMount: true });
 }
 
 async function rewrite<T>(client: QueryClient, key: string[], change: (now: T) => T): Promise<void> {
