@@ -208,9 +208,11 @@ below works.
    computer call measured inside gVisor.
 3. **`agy` in metro.box chats** (`docs/NATIVE-RUNTIMES.md` step 2) with the Google login in the
    runner sandbox, on one agent first. It goes first because it is the one runtime that needs a
-   login near the agent. Designed in Step 3 design (below).
+   login near the agent. Designed in Step 3 design (below). **Part B (the chats) is paused**
+   (Less, 2026-12-20): `agy` calls Google itself, so its chats would never reach gateway.metro.box
+   or the Gateway page, and it has no setting to send its model calls elsewhere.
 4. **Codex in metro.box chats** (`docs/NATIVE-RUNTIMES.md` step 1) in the runner sandbox, through
-   the gateway's `/v1/responses`.
+   the gateway's `/v1/responses`. Designed in Step 4 design (below).
 5. **Measure before Claude Code moves**: a set of real chat tasks run both ways (Claude Code with
    its own tools on the box, and in the runner sandbox with the computer), comparing tool calls,
    time to answer and results. Claude Code moves only if it is faster in the runner sandbox and
@@ -718,6 +720,131 @@ No chat goes to `agy` yet; part B adds the chat process and the routing.
   uses the same function.
 - Rules: `docs/rules/SDK-RUNNER.md`, The runner service.
 
+## Step 4 design (2026-12-20)
+
+Codex answers metro.box chats from the runner sandbox, on Emma first. Its model calls go through
+the daemon's `/gateway` and gateway.metro.box's `/v1/responses` (built 2026-12-19,
+`docs/rules/MODELS.md`, Codex's own requests), so every call is a `model_calls` row and these
+chats show on the Gateway page, unlike `agy`'s. Claude Code chats, the main session and the
+memory routine stay on the box.
+
+### What was measured (2026-12-20, Emma's runner, Codex 0.177.1)
+
+`codex app-server` (JSON-RPC on stdio) in `runner-emma`, with a clean `CODEX_HOME`, one custom
+provider `metro` at `http://10.250.0.2:8420/gateway/v1` (`wire_api = "responses"`, the runner key
+in `x-metro-key` through `env_http_headers`), Metro's MCP server at `http://10.250.0.2:8420/mcp`
+(the runner key through `bearer_token_env_var`, `x-metro-computer: codex`,
+`default_tools_approval_mode = "approve"`), features `shell_tool` and `unified_exec` off, sandbox
+`read-only`, approval policy `never`. Model `gpt-6.3-astra`, Emma's route's first model (her
+Codex connection). Each call went runner, Emma's daemon, gateway.metro.box, ChatGPT.
+
+| Turn | First text | Done | Input from the cache | Tool calls |
+| --- | --- | --- | --- | --- |
+| 1. Run `uname -a; whoami; pwd` | 2.50 s | 6.55 s | 20,639 of 20,764 (99.4%) | `bash`, 73 ms: `agent`, `/home/agent`, Emma's sandbox |
+| 2. Read `/etc/hostname` | 6.00 s (after the tool) | 6.18 s | 20,841 of 20,902 (99.7%) | `read_file`, 50 ms |
+| 3. List every tool | 2.15 s | 9.25 s | 20,899 of 20,933 (99.8%) | |
+| 4. A new process resumes the thread | 2.36 s | 2.55 s | 20,930 of 21,317 (98.2%) | remembered turn 1 |
+
+- **The tools**: every Metro tool (the computer's `bash`, `bash_output`, `bash_kill`, `read_file`,
+  `write_file`, `edit_file`, `glob`, `grep`, `apply_patch`, `web_fetch`, the channel tools,
+  `memory`, `skill`, `tool_search`, `tool_call`), plus Codex's own `web.run` (web search, run by
+  OpenAI, so it works from the offline runner), `view_image`, subagents (`multi_agent_v1.*`),
+  `request_user_input` and goals. No shell of Codex's own.
+- **`/mcp` takes the key only as `Authorization: Bearer`**: the first run sent it in `x-metro-key`
+  and every MCP call was 401.
+- **Sessions**: one JSONL file per thread (`$CODEX_HOME/sessions/<y>/<m>/<d>/rollout-…-<thread
+  id>.jsonl`), appended, 64 KB after three turns, like Claude Code's transcripts.
+- Codex warns that `bubblewrap` is missing; it needs it only for its own shell, which is off.
+- What it compares with: Emma's chats run in Claude Code today, translated to ChatGPT by the
+  gateway, where the cache share was 10 to 13% on Continue with ChatGPT and 58 to 94% on code
+  sign-in connections (`docs/rules/MODELS.md`). The same chats are measured both ways before it
+  reaches another agent (below).
+
+### Which chats go to Codex
+
+- A chat goes to Codex when its model is on a `codex` connection (the chat's own pick, else the
+  agent's route's first model) and the agent has a runner (`runner-on`).
+  `takes` in `boot.ts` becomes that test; every other chat stays where it is.
+- The runtime is fixed when the chat process starts. A switch between a Codex model and another
+  provider's model in the same chat starts a new session given the chat's visible messages
+  (`docs/NATIVE-RUNTIMES.md`, Decision 2); a switch between two Codex models stays live (the model
+  goes on each turn).
+- **No fallback inside a Codex session**: `/v1/responses` tries no other model, so a used-up plan
+  answers with the gateway's sentence for a chat pick, and the person can pick another model in the
+  chat. The box cannot choose around it in advance: holds live in gateway.metro.box's memory, not
+  on the box. Before Codex chats reach an agent with a working fallback, the daemon reruns that
+  turn in Claude Code on the route's next model (Decision 12).
+
+### The Codex chat process
+
+- The setup line gains `runtime: 'codex'`; the runner starts `codex-main.ts` (new,
+  `packages/sdk-runner`) instead of `chat-main.ts`. The lines both ways stay the same (`turn`,
+  `answer`, `stop`, `end` in; `took`, `part`, `delta`, `done`, `session`, `idle` out), so
+  `ChatTurns`, kept sessions, stop and the time limits stay in the daemon.
+- **One `codex app-server` per chat process**, in one folder per chat under the runner's home
+  (`<runner home>/codex/<chat id>`, its `CODEX_HOME`), so no setting or MCP server of another chat
+  or of a person's own Codex is ever read. The process writes that folder's `config.toml` at start
+  with the settings measured above; the runner key goes only in the process environment, never in
+  a file.
+- **Headers**: the provider sends `x-metro-key` and the chat headers a Claude Code chat sends on
+  its model calls (`chat-headers.ts`): `x-metro-chat`, so each `model_calls` row names the chat,
+  and `x-metro-model: <connection id>/<model id>`; the MCP server gets the bearer,
+  `x-metro-chat`, the process's `x-metro-turn-stream` and `x-metro-computer: codex`. **The body's
+  model stays Codex's plain model id** (`gpt-6.3-astra`), so Codex keeps its own model metadata
+  (context window, tools); the gateway reads the account from `x-metro-model`, its documented
+  fallback when the body's model has no `<connection id>/` prefix.
+- **Metro's chat rules** go in `thread/start`'s `developerInstructions`, never in place of Codex's
+  own system prompt. The effort (the chat's pick, else the route's) goes on each `turn/start`.
+- **Turns**: `turn/start` with the text and the turn's images inline (`{type: 'image', url:
+  'data:…'}`); a message that arrives during a turn goes in with `turn/steer`; `stop` is
+  `turn/interrupt`; `thread/resume` reopens a known thread in a new process.
+- **Lines**: `item/agentMessage/delta` becomes `delta`; a completed `mcpToolCall` becomes a `part`
+  named `mcp__metro__<tool>`, as Claude Code chats show tools, and a `webSearch` a `part` too;
+  `turn/completed` becomes `done` with the tokens of the last `thread/tokenUsage/updated`; an error
+  or a process that dies becomes `done` with the error.
+- **Codex's own tools**: `web.run` (search, Decision 11), `view_image` and its subagents
+  (`multi_agent_v1`, Decision 10) stay; `request_user_input` and goals are off. A subagent runs in
+  the same `app-server` with the same settings, so it reaches only Metro's tools and the computer,
+  and its tool calls become `part` lines like the main thread's.
+
+### Sessions and usage
+
+- `chats.session` holds `codex:<thread id>`, so a Claude Code session is never resumed in Codex or
+  the reverse. The rollout file is appended like Claude Code's transcripts, so it reaches the daemon
+  the way the runner's transcripts do (step 2) and is saved in Metro's sessions; a thread the
+  runner lost starts again from the chat's visible messages.
+- **Usage is the gateway's**: one `model_calls` row per request with the chat, the tokens of
+  `response.completed` and the cache read, the usage windows and the used-up plan holds, as for
+  every ChatGPT call today.
+
+### What Codex chats lack at first
+
+- Claude Code's background workers as the chat shows them (the `workers` line and their posts,
+  `WorkBook`): Codex's subagents work, but the chat sees only their tool calls. Also live activity,
+  voice, the main session, a fallback to another provider's model inside a session (Decision 12),
+  and Claude Code's own permission prompts (Codex asks none; Metro's policies still ask through the
+  daemon and mcp.metro.box).
+
+### Measured before it reaches another agent (Decision 7)
+
+- On Emma, the same ten real chat tasks on `gpt-6.3-astra`, in Claude Code on the box (today) and in
+  Codex in the runner: time to the first text and to the answer, tool calls, the cache share
+  (`model_calls`), and whether every Metro and computer tool worked. It goes further only if every
+  tool works and the first text is not slower.
+
+### Server changes
+
+- None: the runner image ships Codex 0.177.1 and Emma's link, runner and timer exist. **The image
+  pins Codex** (`CODEX_VERSION` in `deploy/runner/Dockerfile`) because `codex app-server` is marked
+  experimental; a new version is measured before the pin moves.
+
+### Answered (Less, 2026-12-20)
+
+1. **Codex's subagents are on from the start** (Decision 10).
+2. **Codex's web search stays** (Decision 11): nothing on the computer searches.
+3. **A used-up plan shows the gateway's sentence at first**; the rerun in Claude Code on the next
+   model comes before Codex chats reach an agent with a working fallback (Decision 12).
+
 ## Decisions
 
 1. **Gemini's login** (Less, 2026-12-19): "Allow the login on the box". With this plan, the box
@@ -741,3 +868,8 @@ No chat goes to `agy` yet; part B adds the chat process and the routing.
    every other `agy` tool is off.
 9. **`agy` chats start without background workers** (Less, 2026-12-20), on Emma first; step 3 is
    built once this design is merged.
+10. **Codex chats start with Codex's subagents on** (Less, 2026-12-20).
+11. **Codex keeps its web search** (Less, 2026-12-20): `web.run`, run by OpenAI.
+12. **A used-up ChatGPT plan** (Less, 2026-12-20): on Emma the chat shows the gateway's sentence;
+    the daemon reruns the turn in Claude Code on the route's next model before Codex chats reach
+    an agent with a working fallback.
