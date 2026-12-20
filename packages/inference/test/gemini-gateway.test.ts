@@ -88,8 +88,9 @@ describe('the Gemini route', () => {
     const sent = seen[0];
     expect(sent?.host).toBe('daily');
     expect(sent?.url).toBe('/v1internal:streamGenerateContent?alt=sse');
-    expect(sent?.headers).toMatchObject({ authorization: 'Bearer ya29.at-1', 'x-client-name': 'antigravity', accept: 'text/event-stream' });
-    expect(String(sent?.headers['user-agent'])).toStartWith('antigravity/');
+    expect(sent?.headers).toMatchObject({ authorization: 'Bearer ya29.at-1', accept: 'text/event-stream' });
+    expect(String(sent?.headers['user-agent'])).toMatch(/^antigravity\/cli\/\d+\.\d+\.\d+ \(aidev_client; os_type=[a-z]+; arch=[a-z0-9]+; cl=\d+; auth_method=consumer\)$/);
+    expect(sent?.headers['x-client-name']).toBeUndefined();
     expect(String(sent?.headers['x-machine-session-id'])).toMatch(/^[0-9a-f-]{36}$/);
     expect(sent?.headers['x-metro-key']).toBeUndefined();
     expect(sent?.body).toMatchObject({ model: 'gemini-3-pro', project: 'metro-project-1', userAgent: 'antigravity', requestType: 'agent' });

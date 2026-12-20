@@ -50,7 +50,8 @@ describe('a Google account', () => {
     const conn = makeConnection('gemini', { gemini: geminiAccess() });
     expect(await probeUsage(conn, deps, NOW)).toBe(true);
     expect(asked[0]?.url).toBe('https://codeassist.test/v1internal:fetchAvailableModels');
-    expect(asked[0]?.headers).toMatchObject({ authorization: 'Bearer ya29.at-1', 'x-client-name': 'antigravity' });
+    expect(asked[0]?.headers).toMatchObject({ authorization: 'Bearer ya29.at-1' });
+    expect(String(asked[0]?.headers['user-agent'])).toStartWith('antigravity/cli/');
     expect(asked[0]?.body).toBe(JSON.stringify({ project: 'metro-project-1' }));
     expect(usageOf(conn.id)?.windows).toEqual([{ label: 'Model, gemini-3-pro', used: 0.75, resetAt: '2026-10-26T15:00:00.000Z', detail: null }]);
     const reset = fakeFetch(() => json({ models: { 'gemini-3-pro': { quotaInfo: { remainingFraction: 1 } } } }));
