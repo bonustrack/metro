@@ -1,3 +1,4 @@
+import { log } from '@metro-labs/core/log';
 import { applyTurnEvent, type ChatPart, type ChatReply, type ReplyState, type ToolPart, type TurnEvent } from '@metro-labs/core/chat';
 
 const EVENTS_KEPT = 4_000;
@@ -160,4 +161,19 @@ export class Turn {
 
 function settledPart(part: ChatPart): ChatPart {
   return part.type === 'approval' && part.state === 'waiting' ? { ...part, state: 'denied' } : part;
+}
+
+export function coverStopped(chat: string, ids: readonly string[], running: Turn | undefined, turns: Map<string, Turn>, now: number): Turn | null {
+  const last = ids.at(-1);
+  if (last === undefined) return null;
+  log.info({ chat, dropped: ids.length }, 'chat: a stop dropped the messages waiting in this chat, and the stopped reply answers them');
+  if (running !== undefined && !running.done) {
+    running.cover(ids);
+    for (const id of ids) turns.set(id, running);
+    return null;
+  }
+  const stopped = new Turn(last, chat, now, ids);
+  stopped.finish('stopped', null, now);
+  for (const id of ids) turns.set(id, stopped);
+  return stopped;
 }

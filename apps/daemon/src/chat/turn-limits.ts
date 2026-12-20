@@ -1,0 +1,12 @@
+export const RUNNING_MAX = 3;
+export const LIVE_MAX = 5;
+export const KEEP_MS = 10 * 60_000;
+export const TURN_MAX_MS = 2 * 60 * 60_000;
+export const LIVE_MAX_MS = 8 * 60 * 60_000;
+export const GRACE_MS = 15_000;
+export const START_FAILED = 'The agent could not start this reply.';
+export const ENDED_EARLY = 'The agent stopped before it finished this reply.';
+export const NO_REPLY = 'The agent has no reply in progress for this message.';
+export const BUSY = `The agent is already answering ${String(RUNNING_MAX)} chats. Try again in a moment.`;
+export const LIVE_FULL = `The agent already keeps ${String(LIVE_MAX)} chats open while their workers run. Stop the workers in one of them, or try again when they finish.`;
+export const LIVE_NOTE = 'Metro closed this chat session after 8 hours, the most it stays open, and stopped the workers that were still running. Their work is not finished.';

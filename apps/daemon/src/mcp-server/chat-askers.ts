@@ -5,6 +5,7 @@ export const ASKER_WAIT_MS = 2_000;
 const KEPT_MS = 10 * 60_000;
 const KEPT_MAX = 5_000;
 const TOOL_USE_META = 'claudecode/toolUseId';
+const CODEX_CALL_META = 'callId';
 const TOOL_USE_RE = /^[A-Za-z0-9_-]{1,128}$/;
 
 interface Known {
@@ -16,7 +17,7 @@ const known = new Map<string, Known>();
 const waiting = new Map<string, Set<(users: string[]) => void>>();
 
 export function toolUseOf(meta: unknown): string | undefined {
-  const id = isRecord(meta) ? meta[TOOL_USE_META] : undefined;
+  const id = isRecord(meta) ? (meta[TOOL_USE_META] ?? meta[CODEX_CALL_META]) : undefined;
   return typeof id === 'string' && TOOL_USE_RE.test(id) ? id : undefined;
 }
 

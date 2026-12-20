@@ -59,7 +59,7 @@ import { signalChatTurn, spawnChatTurn } from '../claude/chat-process.js';
 import { chatGone, enrolledServer, postChatFollowUp, postChatReply, postChatTags, postChatTitle, postChatWorkers, postLimited, replyRefused } from '../connectors/chat-reply.js';
 import { ensureLocalAgent, localOwner } from '../agents/file-admin.js';
 import { ensureRunnerKey } from '../agents/runner-key.js';
-import { runnerSpawner } from '../chat/runner-setup.js';
+import { codexSetupFor, runnerSpawner } from '../chat/runner-setup.js';
 import { startLinkedRunnerProxy, type RunnerProxy } from '../chat/runner-proxy.js';
 import { setRunnerKey } from '../agents/keys.js';
 import { ensureStationDeps } from '../stations/runtime-deps.js';
@@ -144,13 +144,14 @@ async function syncStations(station: StationName): Promise<void> {
   }
 }
 
-const chatSessions = new ChatSessions(chatSessionStore(METRO_API, () => readAgentKey()));
+const chatSessionCalls = chatSessionStore(METRO_API, () => readAgentKey());
+const chatSessions = new ChatSessions(chatSessionCalls);
 const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHome() ?? homedir(), 'chat-files')));
 
 const chatWorkers = new WorkersReport((chat, running) => postChatWorkers(chat, running));
 let liveJobs: (stream: string) => number = () => 0;
 const runner = runnerSpawner(() => sessionPlaces.root());
-const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: () => runner.spawn(), takes: () => false }, liveJobs: (stream) => liveJobs(stream), sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
+const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: (codex) => runner.spawn({ codex }), takes: (input) => (runner.configured() ? codexSetupFor(input) : null) }, history: chatSessionCalls.history, liveJobs: (stream) => liveJobs(stream), sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {

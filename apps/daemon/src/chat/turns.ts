@@ -12,26 +12,16 @@ import { fieldLine, isFieldLine } from './tags.js';
 import { answerIn, noteAsked, workingFor } from './askers.js';
 import { KeptChats } from './kept.js';
 import { parsedLine } from './lines.js';
-import { ChatProcess, pidsOf, type ChatSide } from './process.js';
+import { ChatProcess, pidsOf } from './process.js';
 import { ChatQueues, turnLine, type TurnInput } from './queue.js';
 import type { ChatRunnerDeps } from './runner-deps.js';
-import { Turn, type TurnView } from './turn.js';
+import { firstLine, placeOf, type ChatPlace } from './runtime.js';
+import { coverStopped, Turn, type TurnView } from './turn.js';
+import { BUSY, ENDED_EARLY, GRACE_MS, KEEP_MS, LIVE_FULL, LIVE_MAX, LIVE_MAX_MS, LIVE_NOTE, NO_REPLY, RUNNING_MAX, START_FAILED, TURN_MAX_MS } from './turn-limits.js';
 
 export type { ChatPids, ChatSignal } from './process.js';
 export type { ChatRunnerDeps } from './runner-deps.js';
-
-export const RUNNING_MAX = 3;
-export const LIVE_MAX = 5;
-const KEEP_MS = 10 * 60_000;
-const TURN_MAX_MS = 2 * 60 * 60_000;
-const LIVE_MAX_MS = 8 * 60 * 60_000;
-const GRACE_MS = 15_000;
-const START_FAILED = 'The agent could not start this reply.';
-const ENDED_EARLY = 'The agent stopped before it finished this reply.';
-const NO_REPLY = 'The agent has no reply in progress for this message.';
-const BUSY = `The agent is already answering ${String(RUNNING_MAX)} chats. Try again in a moment.`;
-const LIVE_FULL = `The agent already keeps ${String(LIVE_MAX)} chats open while their workers run. Stop the workers in one of them, or try again when they finish.`;
-const LIVE_NOTE = 'Metro closed this chat session after 8 hours, the most it stays open, and stopped the workers that were still running. Their work is not finished.';
+export { LIVE_MAX, RUNNING_MAX } from './turn-limits.js';
 
 export type ChatTurnView = TurnView & { queued: string[] };
 
@@ -49,11 +39,7 @@ export class ChatTurns {
   constructor(private readonly deps: ChatRunnerDeps) {
     this.posts = new ChatPosts(deps);
     this.live = new ChatLive(deps.workers, deps.now);
-    this.kept = new KeptChats(deps, { quiet: (proc) => proc.turns.size === 0 && !this.live.working(proc.chat) && !this.jobsLive(proc), untaken: (proc, turn) => { this.left(proc, turn, START_FAILED); }, ageMax: (deps.liveMaxMs ?? LIVE_MAX_MS) - (deps.turnMaxMs ?? TURN_MAX_MS) });
-  }
-
-  private get grace(): number {
-    return this.deps.graceMs ?? GRACE_MS;
+    this.kept = new KeptChats(deps, { quiet: (proc) => this.quiet(proc), untaken: (proc, turn) => { this.left(proc, turn, START_FAILED); }, ageMax: (deps.liveMaxMs ?? LIVE_MAX_MS) - (deps.turnMaxMs ?? TURN_MAX_MS) });
   }
 
   readonly runningCount = (): number => [...this.procs.values()].filter((proc) => proc.busy).length;
@@ -90,6 +76,7 @@ export class ChatTurns {
     if (this.queues.chatOf(input.id) === input.chat) return { queued: true };
     const proc = this.procs.get(input.chat);
     this.kept.endIfUnfit(proc, input);
+    this.retireIfMoved(proc, input);
     if (this.queues.waiting(input.chat) || (proc !== undefined && !proc.open)) return this.enqueue(input);
     return proc === undefined ? this.admit(input) : this.join(proc, input);
   }
@@ -103,7 +90,7 @@ export class ChatTurns {
 
   private admit(input: TurnInput): { queued: boolean } {
     if (this.runningCount() >= RUNNING_MAX) throw new ApiError(BUSY, 429);
-    if (!this.kept.room(this.procs.values(), LIVE_MAX, this.sideOf(input))) throw new ApiError(LIVE_FULL, 429);
+    if (!this.kept.room(this.procs.values(), LIVE_MAX, this.placeOf(input).side)) throw new ApiError(LIVE_FULL, 429);
     this.launch(input);
     return { queued: false };
   }
@@ -192,23 +179,38 @@ export class ChatTurns {
     return this.deps.sessions.load(chat);
   }
 
-  private sideOf(input: TurnInput | undefined): ChatSide {
-    return input !== undefined && this.deps.runner?.takes(input) === true ? 'runner' : 'box';
+  private placeOf(input: TurnInput | undefined): ChatPlace {
+    return placeOf(this.deps.runner, input);
+  }
+
+  private quiet(proc: ChatProcess): boolean {
+    return proc.turns.size === 0 && !this.live.working(proc.chat) && !this.jobsLive(proc);
+  }
+
+  private retireIfMoved(proc: ChatProcess | undefined, input: TurnInput): void {
+    if (proc === undefined || !proc.open || proc.runtime === this.placeOf(input).runtime) return;
+    proc.retire();
+    this.endRetired(proc);
+  }
+
+  private endRetired(proc: ChatProcess): void {
+    if (proc.retiring && this.quiet(proc)) proc.end();
   }
 
   private launch(input: TurnInput, more: readonly TurnInput[] = []): void {
-    const resume = this.deps.sessions.resumeOf(input.chat);
-    const side = this.sideOf(input);
-    const proc = new ChatProcess(input.chat, side === 'runner' && this.deps.runner !== undefined ? this.deps.runner.spawn() : this.deps.spawn(), {
+    const kept = this.deps.sessions.resumeOf(input.chat);
+    const place = this.placeOf(input);
+    const child = place.codex !== null && this.deps.runner !== undefined ? this.deps.runner.spawn(place.codex) : this.deps.spawn();
+    const proc = new ChatProcess(input.chat, child, {
       line: (from, text) => { this.line(from, text); },
       gone: (from) => { this.gone(from); },
       failed: (from) => { this.gone(from, START_FAILED); },
       signal: this.deps.signal,
-    }, this.grace, side);
+    }, this.deps.graceMs ?? GRACE_MS, place.side, place.runtime);
     this.procs.set(input.chat, proc);
     this.live.alive(input.chat, true);
     this.track(proc, input);
-    proc.send({ ...turnLine(input, resume), stream: proc.stream });
+    proc.sendFirst(firstLine(this.deps.history, input, kept, place.runtime, proc.stream));
     for (const next of more) this.hand(proc, next);
     proc.later(this.deps.liveMaxMs ?? LIVE_MAX_MS, () => { proc.end(LIVE_NOTE); });
     log.info({ chat: input.chat, turn: input.id, live: this.procs.size, running: this.runningCount() }, 'chat: an agent session started for a chat');
@@ -219,7 +221,7 @@ export class ChatTurns {
       const proc = this.procs.get(chat);
       if (proc !== undefined) {
         if (proc.open && (proc.busy || this.runningCount() < RUNNING_MAX)) for (const input of this.queues.take(chat)) this.hand(proc, input);
-      } else if (this.runningCount() < RUNNING_MAX && this.kept.room(this.procs.values(), LIVE_MAX, this.sideOf(this.queues.first(chat)))) this.drain(chat);
+      } else if (this.runningCount() < RUNNING_MAX && this.kept.room(this.procs.values(), LIVE_MAX, this.placeOf(this.queues.first(chat)).side)) this.drain(chat);
     }
   }
 
@@ -234,20 +236,8 @@ export class ChatTurns {
   }
 
   private dropStopped(chat: string, running: Turn | undefined): void {
-    const dropped = this.queues.take(chat);
-    if (dropped.length === 0) return;
-    log.info({ chat, dropped: dropped.length }, 'chat: a stop dropped the messages waiting in this chat, and the stopped reply answers them');
-    if (running !== undefined && !running.done) {
-      running.cover(dropped.map((input) => input.id));
-      for (const input of dropped) this.turns.set(input.id, running);
-      return;
-    }
-    const last = dropped.at(-1);
-    if (last === undefined) return;
-    const stopped = new Turn(last.id, chat, this.deps.now(), dropped.map((input) => input.id));
-    stopped.finish('stopped', null, this.deps.now());
-    for (const input of dropped) this.turns.set(input.id, stopped);
-    this.deliverLogged(stopped);
+    const stopped = coverStopped(chat, this.queues.take(chat).map((input) => input.id), running, this.turns, this.deps.now());
+    if (stopped !== null) this.deliverLogged(stopped);
   }
 
   private again(turn: Turn): void {
@@ -316,10 +306,12 @@ export class ChatTurns {
     if (proc.stopping === turn.id) proc.stopping = null;
     log.info({ chat: turn.chat, turn: turn.id, kind: turn.kind, state: turn.reply().state }, 'chat: a reply ended');
     this.deliverLogged(turn);
+    this.endRetired(proc);
     this.pump();
   }
 
   private idle(proc: ChatProcess): void {
+    this.endRetired(proc);
     if (proc.turns.size > 0 || !proc.open || this.jobsLive(proc) || this.kept.keep(proc)) return;
     log.info({ chat: proc.chat }, 'chat: nothing runs in this chat any more, so its agent session ends');
     proc.end();

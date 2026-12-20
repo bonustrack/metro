@@ -1,4 +1,5 @@
 import type { ChatFile } from '@metro-labs/core/chat';
+import type { CodexSetup } from '@metro-labs/core/runner-link';
 import type { NoteAsked } from './askers.js';
 import type { DeliveryDeps } from './delivery.js';
 import type { KeptDeps } from './kept.js';
@@ -11,8 +12,8 @@ import type { ChatTagsCall } from './tags.js';
 import type { ChatSessionMap } from './sessions.js';
 
 export interface ChatRunnerSide {
-  spawn: () => ChatChild;
-  takes: (input: TurnInput) => boolean;
+  spawn: (codex: CodexSetup) => ChatChild;
+  takes: (input: TurnInput) => CodexSetup | null;
 }
 
 export interface ChatRunnerDeps extends DeliveryDeps, KeptDeps {
@@ -20,6 +21,7 @@ export interface ChatRunnerDeps extends DeliveryDeps, KeptDeps {
   signal: (child: ChatChild, pids: ChatPids | null, signal: ChatSignal) => void;
   runner?: ChatRunnerSide;
   sessions: ChatSessionMap;
+  history?: (chat: string, before: string) => Promise<unknown[]>;
   share?: (input: ShareInput) => Promise<ChatFile>;
   rename?: RenameChat;
   tags?: ChatTagsCall;

@@ -54,8 +54,8 @@ export class RunnerSpawner {
     return this.url() !== null && this.deps.key() !== null;
   }
 
-  spawn(): RemoteChild {
-    const setup = runnerLine('setup', { ...this.deps.setup() });
+  spawn(over: Partial<RunnerSetup> = {}): RemoteChild {
+    const setup = runnerLine('setup', { ...this.deps.setup(), ...over });
     const ready = this.takeAhead(setup) ?? this.open(setup);
     if (this.deps.ahead !== false) this.startAhead(setup);
     return ready;
