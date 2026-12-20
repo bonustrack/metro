@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import { request, type IncomingMessage, type ServerResponse } from 'node:http';
 import { log } from '@metro-labs/core/log';
 import { agentIdForKey, setKeyMap, setRunnerKey } from '../src/agents/keys.ts';
 import { handleGatewayRelay, type RelayDeps } from '../src/gateway/relay.ts';
@@ -57,6 +57,18 @@ beforeEach(() => {
 
 const address = (rest: string, chat = CHAT): string => `${box.base}/gateway/gemini/${chat}/${GEMINI}/${MODEL}/v1beta/${rest}`;
 
+function rawStatus(path: string): Promise<number> {
+  const at = new URL(box.base);
+  return new Promise((resolve, reject) => {
+    const req = request({ host: at.hostname, port: at.port, path, method: 'POST', headers: { authorization: `Bearer ${RUNNER_KEY}` } }, (res) => {
+      res.resume();
+      resolve(res.statusCode ?? 0);
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 const ask = (key: string, rest = 'models/gemini-4-neon:streamGenerateContent?alt=sse', headers: Record<string, string> = {}): Promise<Response> =>
   fetch(address(rest), {
     method: 'POST',
@@ -96,6 +108,9 @@ describe("the daemon relays agy's Gemini API calls from the runner", () => {
     expect((await fetch(address('models'), { headers: { authorization: RUNNER_KEY } })).status).toBe(401);
     expect((await ask(RUNNER_KEY, 'models', { 'x-forwarded-for': '203.0.113.9', 'x-forwarded-host': 'emma.agents.metro.box' })).status).toBe(401);
     expect((await fetch(address('models', 'not-a-chat'), { headers: { authorization: `Bearer ${RUNNER_KEY}` } })).status).toBe(404);
+    expect((await fetch(address('tunedModels'), { headers: { authorization: `Bearer ${RUNNER_KEY}` } })).status).toBe(404);
+    expect(await rawStatus(`/gateway/gemini/${CHAT}/${GEMINI}/${MODEL}/v1beta/../../../../../v1/messages`)).toBe(404);
+    expect(await rawStatus(`/gateway/gemini/${CHAT}/${GEMINI}/../v1beta/models`)).toBe(404);
     expect((await fetch(address('models'), { method: 'DELETE', headers: { authorization: `Bearer ${RUNNER_KEY}` } })).status).toBe(405);
     expect(seen).toHaveLength(1);
   });

@@ -15,7 +15,7 @@ import { connectionOf, GEMINI_SIGN_IN, primaryRoute, type Connection, type Gemin
 
 export const GEMINI_API_PATH = '/v1/gemini';
 
-const TARGET_RE = /^\/v1\/gemini\/([^/?]+)\/([A-Za-z0-9._-]{1,128})\/v1beta\/models(?:\/([A-Za-z0-9._-]{1,128}):([A-Za-z]{1,64}))?(?:\?.*)?$/;
+const TARGET_RE = /^\/v1\/gemini\/([^/?]+)\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})\/v1beta\/models(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,127}):([A-Za-z]{1,64}))?(?:\?.*)?$/;
 const UPSTREAM: Readonly<Record<string, string>> = { streamGenerateContent: 'streamGenerateContent?alt=sse', generateContent: 'generateContent' };
 const IMAGE_MODEL_RE = /^gemini-[a-z0-9.-]*image[a-z0-9.-]*$/;
 const LEVEL_SUFFIX_RE = /^-(?:minimal|low|medium|high)$/;
@@ -229,7 +229,7 @@ async function generate(req: IncomingMessage, res: ServerResponse, target: Targe
 }
 
 function refusalOf(req: IncomingMessage, target: Target): [number, string] | null {
-  if (target.method !== null && !(target.method in UPSTREAM)) return [404, NOT_SERVED];
+  if (target.method !== null && !Object.hasOwn(UPSTREAM, target.method)) return [404, NOT_SERVED];
   const wanted = target.method === null ? 'GET' : 'POST';
   return req.method === wanted ? null : [405, WRONG_METHOD];
 }

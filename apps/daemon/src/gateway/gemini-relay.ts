@@ -8,7 +8,7 @@ import { sendGoogleError } from '@metro-labs/inference/gemini-api';
 
 export const GEMINI_PREFIX = '/gemini/';
 
-const TARGET_RE = /^\/gemini\/([^/?]+)\/([^/?]+)\/([A-Za-z0-9._-]{1,128})(\/v1beta\/[^?]*)(\?.*)?$/;
+const TARGET_RE = /^\/gemini\/([^/?]+)\/([^/?]+)\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})(\/v1beta\/models(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}:[A-Za-z]{1,64})?)(\?.*)?$/;
 const BEARER = 'Bearer ';
 const PASSED: readonly string[] = ['content-type', 'accept'];
 const NOT_FOUND = 'metro: this is not a Gemini address of this agent.';

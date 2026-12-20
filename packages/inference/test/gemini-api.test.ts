@@ -185,6 +185,8 @@ describe("agy's Gemini API calls on gateway.metro.box", () => {
 
   test('only the list, generateContent and streamGenerateContent are served, each with its own method', async () => {
     expect((await ask(`${GEMINI}/${MODEL}/v1beta/models/gemini-4-neon:countTokens`)).status).toBe(404);
+    expect((await ask(`${GEMINI}/${MODEL}/v1beta/models/gemini-4-neon:constructor`)).status).toBe(404);
+    expect((await ask(`${GEMINI}/${MODEL}/v1beta/models/gemini-4-neon:toString`)).status).toBe(404);
     expect((await ask(`${GEMINI}/${MODEL}/v1beta/models/gemini-4-neon:generateContent`, '', 'GET')).status).toBe(405);
     expect((await ask(`${GEMINI}/${MODEL}/v1beta/models`, '{}')).status).toBe(405);
     expect((await ask(`not-an-id/${MODEL}/v1beta/models`, '', 'GET')).status).toBe(404);
