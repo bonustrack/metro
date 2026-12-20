@@ -88,6 +88,10 @@ PlanetScale Postgres, Frankfurt (eu-central-1)
 - **Ingress for the services**: Caddy on 443 routes by host name. api, mcp and gateway are DNS
   only, so Caddy holds a Let's Encrypt certificate for each and answers anyone (api went through
   Cloudflare's proxy, with a Cloudflare origin certificate, until 2026-12-17; see step 6). SSH with keys only.
+  **Caddy speaks HTTP/1.1 and HTTP/2 only, never HTTP/3** (`servers { protocols h1 h2 }` in the
+  `Caddyfile`, 2026-12-20): over HTTP/3 a 6 MB image from an agent reached Bangkok at 75 to 100 KB/s,
+  while TCP on the same path moves 2.2 MB/s. Raising the UDP buffers (`net.core.rmem_max`, 7.5 MB)
+  did not help.
   Two containers per service behind Caddy, so a deploy restarts one at a time (today one api
   machine leaves an 8 s gap at every deploy).
 - **Agents get a new address when they move**: `https://<node>.agents.metro.box` (for example
