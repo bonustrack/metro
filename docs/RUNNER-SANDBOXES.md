@@ -940,3 +940,7 @@ Checked on a Mac with the real Codex 0.177.1 against a fake Responses server and
 12. **A used-up ChatGPT plan** (Less, 2026-12-20): on Emma the chat shows the gateway's sentence;
     the daemon reruns the turn in Claude Code on the route's next model before Codex chats reach
     an agent with a working fallback.
+13. **Codex conversations stay in the runner for now** (Less, 2026-12-20): each one is a file in
+    the agent's runner folder, backed up with the server every night, and not saved to Metro's
+    sessions; the chat shows every message as usual, and a lost conversation restarts from the
+    chat's visible messages. The page may learn Codex's format later.
