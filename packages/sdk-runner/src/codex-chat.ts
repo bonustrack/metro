@@ -232,13 +232,11 @@ export class CodexChat {
       return;
     }
     try {
-      await this.rpcOf().request('turn/steer', { threadId: this.thread, input, expectedTurnId: turn.id });
+      await this.rpcOf().request('turn/steer', { threadId: this.thread, input, expectedTurnId: turn.id }, () => { this.steered(turn, entry); });
     } catch (err) {
       log.info({ err: errMsg(err) }, 'codex: a message could not join the running turn, so it starts the next one');
       this.queue.unshift({ ...entry, steerable: false });
-      return;
     }
-    this.steered(turn, entry);
   }
 
   private steered(turn: CodexTurn, entry: Entry): void {

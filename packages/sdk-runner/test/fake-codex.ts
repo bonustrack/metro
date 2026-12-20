@@ -6,7 +6,19 @@ type Json = Record<string, unknown>;
 
 const home = process.env.CODEX_HOME ?? '.';
 const note = (value: Json): void => { appendFileSync(join(home, 'fake.jsonl'), `${JSON.stringify(value)}\n`); };
-const out = (value: Json): void => { process.stdout.write(`${JSON.stringify(value)}\n`); };
+let held: string[] | null = null;
+const out = (value: Json): void => {
+  const line = `${JSON.stringify(value)}\n`;
+  if (held === null) process.stdout.write(line);
+  else held.push(line);
+};
+const together = (step: () => void): void => {
+  const lines: string[] = [];
+  held = lines;
+  step();
+  held = null;
+  process.stdout.write(lines.join(''));
+};
 const notify = (method: string, params: Json): void => { out({ method, params }); };
 
 note({ argv: process.argv.slice(2), env: { ...process.env } });
@@ -81,9 +93,11 @@ const HANDLERS: Record<string, (params: Json, id: unknown) => void> = {
     }
     const { thread, turn } = waiting;
     waiting = null;
-    out({ id, result: { turnId: turn } });
-    say(thread, turn, `msg-${turn}-steer`, ['Steered answer']);
-    finish(thread, turn);
+    together(() => {
+      out({ id, result: { turnId: turn } });
+      say(thread, turn, `msg-${turn}-steer`, ['Steered answer']);
+      finish(thread, turn);
+    });
   },
   'turn/interrupt': (_params, id) => {
     out({ id, result: {} });

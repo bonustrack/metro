@@ -27,6 +27,7 @@ interface Call {
   resolve: (result: Record<string, unknown>) => void;
   reject: (err: Error) => void;
   timer: ReturnType<typeof setTimeout>;
+  answered?: (result: Record<string, unknown>) => void;
 }
 
 class CodexError extends Error {
@@ -59,7 +60,7 @@ export class CodexRpc {
     return this.ended === null;
   }
 
-  request(method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+  request(method: string, params: Record<string, unknown>, answered?: (result: Record<string, unknown>) => void): Promise<Record<string, unknown>> {
     if (this.ended !== null) return Promise.reject(new CodexError(this.ended, null));
     this.seq += 1;
     const id = this.seq;
@@ -68,7 +69,7 @@ export class CodexRpc {
         this.calls.delete(id);
         reject(new CodexError(`Codex did not answer ${method} in time`, null));
       }, this.callMs);
-      this.calls.set(id, { resolve, reject, timer });
+      this.calls.set(id, { resolve, reject, timer, ...(answered === undefined ? {} : { answered }) });
       this.write({ id, method, params });
     });
   }
@@ -124,8 +125,13 @@ export class CodexRpc {
     if (call === undefined) return;
     this.calls.delete(id);
     clearTimeout(call.timer);
-    if (value.error !== undefined) call.reject(errorOf(value.error));
-    else call.resolve(isRecord(value.result) ? value.result : {});
+    if (value.error !== undefined) {
+      call.reject(errorOf(value.error));
+      return;
+    }
+    const result = isRecord(value.result) ? value.result : {};
+    call.answered?.(result);
+    call.resolve(result);
   }
 
   private end(reason: string): void {
