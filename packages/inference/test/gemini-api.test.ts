@@ -219,4 +219,17 @@ describe("agy's Gemini API calls on gateway.metro.box", () => {
     expect(conn === undefined ? null : holdOf({ connection: conn, model: MODEL })).not.toBeNull();
     expect(calls.map((call) => [call.status, call.outcome])).toEqual([[429, 'rate_limited']]);
   });
+
+  test("a refusal logs Google's reason codes apart from its words, which gateway.metro.box keeps out of the logs", async () => {
+    const warn = spyOn(log, 'warn');
+    try {
+      const words = 'a sentence that could echo the prompt';
+      answer = () => ({ status: 429, text: JSON.stringify({ error: { message: words, status: 'RESOURCE_EXHAUSTED', details: [{ reason: 'MODEL_CAPACITY_EXHAUSTED', metadata: { model: MODEL, note: words, quota_metric: 'has spaces in it' } }, { retryDelay: '42s' }, { reason: 'not a code' }] } }) });
+      expect((await ask(STREAM_PATH)).status).toBe(429);
+      const logged = warn.mock.calls.map(([fields]) => fields).filter((fields): fields is Record<string, unknown> => typeof fields === 'object' && fields !== null && 'reason' in fields);
+      expect(logged.map((fields) => [fields.code, fields.reason])).toEqual([['RESOURCE_EXHAUSTED', `MODEL_CAPACITY_EXHAUSTED; model=${MODEL}; retry after 42s`]]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });

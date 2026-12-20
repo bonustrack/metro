@@ -143,7 +143,7 @@ Not measured: tool approvals, workers, compaction, session files, anything on a 
   only runner for every provider but `codex` and `gemini`, and those two run in chats only.
 - `docs/rules/MODELS.md`: Gemini stops presenting as Antigravity's app on the chat path (the
   request comes from Google's own CLI); the gateway's Gemini translation stays for nothing else
-  and can go once step 2 ships.
+  and can go once step 2 ships (removed on 2026-12-20: Google refuses Claude Code's requests).
 - The box's runtime store installs two more programs, each pinned.
 
 ## Decisions (Less, 2026-12-19)

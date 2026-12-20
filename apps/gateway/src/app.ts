@@ -5,9 +5,8 @@ import { METRO_VERSION } from '@metro-labs/core/version';
 import { heldText, type CallTags, type NewModelCall } from '@metro-labs/connectors/db/model-calls';
 import type { AttemptCall, OnCall } from '@metro-labs/inference/attempts';
 import type { CodexDeps } from '@metro-labs/inference/codex';
-import type { GeminiDeps } from '@metro-labs/inference/gemini';
 import { answerModels, type ModelDeps } from '@metro-labs/inference/gateway';
-import { answerGeminiApi, GEMINI_API_PATH, sendGoogleError } from '@metro-labs/inference/gemini-api';
+import { answerGeminiApi, GEMINI_API_PATH, sendGoogleError, type GeminiDeps } from '@metro-labs/inference/gemini-api';
 import type { Connection, ModelSetup } from '@metro-labs/inference/model-config';
 import { callerScope, dropCredentials, keyOf, type Caller, type CallerOf } from './callers.js';
 import { callTags } from './call-tags.js';
@@ -168,7 +167,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
     res.once('close', () => {
       if (attempts() === 0 && res.statusCode === 503) deps.calls.add(noRouteRow(caller, deps.now(), tags));
     });
-  const { codex, gemini, ...bases } = deps.upstreams ?? {};
+  const { codex, ...bases } = deps.upstreams ?? {};
   const refresh = (conn: Connection): Promise<Connection | null> => deps.setups.refresh(caller, conn);
   answerModels(req, res, path, {
     ...bases,
@@ -178,7 +177,6 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
     named: caller.origin === 'key',
     mayPick,
     codex: { ...codex, refresh, caller: threadOf(caller) },
-    gemini: { ...gemini, refresh },
   });
 }
 

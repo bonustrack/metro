@@ -2,14 +2,13 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
-import { availableModels, CLIENT_NAME, CodeAssistError, generateBases, methodUrl, requestId } from '@metro-labs/http/antigravity';
+import { availableModels, clientHeaders, CLIENT_NAME, CodeAssistError, generateBases, machineSessionId, methodUrl, requestId, type Bases } from '@metro-labs/http/antigravity';
 import { stringOf } from '@metro-labs/http/api-http';
 import { currentAttempt, type OnCall } from './attempts.js';
 import { noteFailure, siteOf } from './failures.js';
 import { holdMark, noteAnswered, notePickRefused } from './fallback.js';
 import { GatewayError, providerStatus, readBody, upstreamMessage, watchUpstream, type Watch } from './forward.js';
 import { GeminiApiAnswer, relayUnwrapped } from './gemini-api-answer.js';
-import { geminiHeaders, type GeminiDeps } from './gemini.js';
 import { measured } from './measure.js';
 import { connectionOf, GEMINI_SIGN_IN, primaryRoute, type Connection, type GeminiAccess, type ModelSetup, type Route } from './model-config.js';
 
@@ -33,6 +32,20 @@ const RENEW_FAILED = "Google refused the Gemini sign-in and Metro could not rene
 const notGemini = (conn: Connection): string => `metro gateway: ${conn.label} is not a Gemini account, so agy cannot use it. Pick a Gemini model under the message box.`;
 const notChatModel = (asked: string, model: string): string =>
   `metro gateway: agy asked for ${asked}, but this chat answers with ${model}. Metro sends agy's calls only to the chat's model, and generate_image to an image model of the same account.`;
+
+export interface GeminiDeps {
+  base?: Bases;
+  fetchImpl?: typeof fetch;
+  refresh: (conn: Connection) => Promise<Connection | null>;
+}
+
+const geminiHeaders = (access: GeminiAccess, stream: boolean): Record<string, string> => ({
+  authorization: `Bearer ${access.accessToken}`,
+  'content-type': 'application/json',
+  ...clientHeaders(),
+  'x-machine-session-id': machineSessionId(access.project),
+  ...(stream ? { accept: 'text/event-stream' } : {}),
+});
 
 export interface GeminiApiDeps {
   setup: () => ModelSetup;
@@ -167,20 +180,39 @@ async function reach(pass: Pass): Promise<Response> {
   return send(pass, fresh.gemini);
 }
 
-function codeOf(text: string): string {
+const REASON_CODE = /^[A-Z][A-Z0-9_]{2,63}$/;
+const RETRY_DELAY = /^\d{1,7}(?:\.\d{1,9})?s$/;
+const QUOTA_VALUE = /^[A-Za-z0-9][A-Za-z0-9./_-]{0,127}$/;
+const QUOTA_KEYS = ['model', 'quota_metric', 'quota_limit', 'quota_location'];
+
+function codesOf(detail: Record<string, unknown>): string[] {
+  const metadata = isRecord(detail.metadata) ? detail.metadata : {};
+  const quota = QUOTA_KEYS.flatMap((key) => {
+    const value = metadata[key];
+    return typeof value === 'string' && QUOTA_VALUE.test(value) ? [`${key}=${value}`] : [];
+  });
+  const reason = typeof detail.reason === 'string' && REASON_CODE.test(detail.reason) ? [detail.reason] : [];
+  const delay = typeof detail.retryDelay === 'string' && RETRY_DELAY.test(detail.retryDelay) ? [`retry after ${detail.retryDelay}`] : [];
+  return [...reason, ...quota, ...delay];
+}
+
+function googleRefusal(text: string): { code: string; reason?: string } {
+  let error: Record<string, unknown>;
   try {
     const parsed: unknown = JSON.parse(text);
-    return isRecord(parsed) && isRecord(parsed.error) ? stringOf(parsed.error.status) : '';
+    error = isRecord(parsed) && isRecord(parsed.error) ? parsed.error : {};
   } catch {
-    return '';
+    return { code: '' };
   }
+  const codes = (Array.isArray(error.details) ? error.details.filter(isRecord) : []).flatMap(codesOf);
+  return { code: stringOf(error.status), ...(codes.length === 0 ? {} : { reason: codes.join('; ') }) };
 }
 
 async function relay(res: ServerResponse, pass: Pass, route: Route): Promise<void> {
   const upstream = await reach(pass);
   if (!upstream.ok) {
     const text = await upstream.text();
-    noteFailure(siteOf(route), { code: codeOf(text), message: upstreamMessage(text, `Gemini answered ${String(upstream.status)}`), status: upstream.status }, 'gateway: Gemini refused the request');
+    noteFailure(siteOf(route), { ...googleRefusal(text), message: upstreamMessage(text, `Gemini answered ${String(upstream.status)}`), status: upstream.status }, 'gateway: Gemini refused the request');
     if (upstream.status === LIMITED) notePickRefused(route, LIMITED, upstream.headers);
     res.writeHead(providerStatus(upstream.status), { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(text);

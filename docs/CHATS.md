@@ -1131,7 +1131,7 @@ networks.
   `note: true`** (Less chose "Live and kept", 2026-12-19; `chat-parts.ts` and `chat-text.ts` in the
   runner): Claude returns the short notes it writes between tool calls ("found X, now checking Y")
   as `thinking` blocks under `display: "updates"`, which the bundled Claude Code asks for, and the
-  Codex and Gemini routes turn their summaries into the same blocks. A thinking block with words
+  Codex route turns its summaries into the same blocks. A thinking block with words
   becomes one note, streamed by deltas like text; an empty block, a `redacted_thinking` block and
   the marker `This part of the response was interrupted before it finished.` make none. A note is
   never speech (`spoken` counts only what the agent said to the person), and notes stop once a
@@ -1804,9 +1804,16 @@ networks.
     `gemini-4-hydrogen-tiered-xhigh`): while the chat's model (the pick, else the route's) is one,
     the menu has no divider and no Effort row, Left and Right do nothing, and the button shows the
     model name without the dot and the effort word, its label "Model: <name>". A stored effort is
-    still sent and does no harm: `agy` refuses a level for such a model and keeps the model's own,
-    and the gateway's own Gemini route sends the request again without one when Google refuses it. A plain Gemini id (`gemini-4-neon`, `gemini-helium`)
-    keeps the Effort row: the gateway sends it as Gemini's thinking level. The flyout belongs to the
+    still sent and does no harm: `agy` refuses a level for such a model and keeps the model's own.
+    A plain Gemini id (`gemini-4-neon`, `gemini-helium`) keeps the Effort row: `agy` applies it as
+    its thinking level (`levelOf` in `agy-prompt.ts`). **A Gemini account shows in the menu only
+    on a box that has a runner** (Less, 2026-12-20; `chatConnections` in `chat-model-menu.ts`):
+    Google refuses Claude Code's requests, so a Gemini model answers only through `agy` in the
+    runner (`docs/rules/MODELS.md`, Gemini). The box says so in `GET /api/model`'s `runner`
+    (`true` when the runner's address and key are on the box, `RunnerSpawner.configured`); on
+    `runner: false` the menu leaves Gemini accounts out and a Gemini pick already kept for the
+    chat steps aside like a pick whose account left the route. A box that does not send `runner`
+    (before beta.408) keeps showing them. The flyout belongs to the
     anchored panel on a screen with a pointer; every sheet (narrow web screens and the whole phone
     app) and any touch screen shows the levels in place, as below.
   - **On a narrow screen and on the phone** (the `Dropdown`'s `DropdownMenuSheet`, which moves above

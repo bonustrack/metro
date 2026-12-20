@@ -42,6 +42,7 @@ export interface LocalModeDeps {
   toolGroups?: AgentApiDeps['toolGroups'];
   prepareAccount: AccountApiDeps['prepareAccount'];
   liveEvents?: (on: boolean) => void;
+  runner?: () => boolean;
 }
 
 function assertAttachOwner(owner: AttachOwner): void {
@@ -152,7 +153,7 @@ export function localSessionApis(deps: LocalModeDeps): SessionApis {
     ownerApi: { setOwner: setLocalOwner },
     runnerLoginApi: { key: () => readRunnerKey(agentsDir()) },
     machineApi: {},
-    modelApi: {},
+    modelApi: deps.runner === undefined ? {} : { runner: deps.runner },
     gateway: boxGatewayHandler(deps.chatAskers),
     terminalApi: {},
     mode: (): ModeInfo => ({ mode: 'local', owner: localOwner(), version: METRO_VERSION }),

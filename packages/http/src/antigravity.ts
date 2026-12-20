@@ -13,8 +13,6 @@ const LIST_TIMEOUT_MS = 15_000;
 const MESSAGE_MAX = 300;
 
 export const CLIENT_NAME = 'antigravity';
-export const SYSTEM_PREFIX =
-  'You are Antigravity, a powerful agentic AI coding assistant designed by the Google Deepmind team working on Advanced Agentic Coding.You are pair programming with a USER to solve their coding task. The task may require creating a new codebase, modifying or debugging an existing codebase, or simply answering a question.**Absolute paths only****Proactiveness**';
 
 const PLATFORMS: Record<string, number> = { 'darwin-x64': 1, 'darwin-arm64': 2, 'linux-x64': 3, 'linux-arm64': 4, 'win32-x64': 5 };
 
