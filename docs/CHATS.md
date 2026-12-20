@@ -571,7 +571,8 @@ guest who writes, below).
   `replyItems`, `latestNote` and `shownEntries` in `lib/chat-tool-runs.ts`, `NoteLine` in
   `ChatParts.tsx`): a run is calls and notes in a row, and its line still counts only the calls. A
   note is one quiet line, secondary and the size of a step, drawn as markdown (the Codex route's
-  summaries open with a bold title). While the reply is
+  summaries open with a bold title) that never loads an image, like the reply's words
+  (`linkImages`). While the reply is
   live, the latest note, when no words of the reply follow it, shows under its run's closed line
   above the running step, so it reads as what the agent is doing now. Once the reply ends, notes
   show only in an opened run. A note with no call beside it is a line of its own, live or not.
@@ -1796,7 +1797,8 @@ networks.
   `lib/chat-words.ts`). Its row is named by the input's `description` (else "Subagent"), not in the
   tool font; while it runs, "N steps · <latest step>" (the part's `steps` and `now`, live), or
   "N steps · <latest note>" when the part carries a `thought` (one line, secondary, its `**bold**`
-  title drawn bold and other marks read as plain words, `noteSpans`; the worker's page writes the
+  title drawn bold and other marks read as plain words, `noteSpans`; a note of marks and spaces
+  alone counts as none, so the row keeps its last tool; the worker's page writes the
   same words plain), and, on
   the right, the chat's pulsing dot (never a spinner; any running tool row has it, `RunningFor` in
   `discussions/ActivityDot.tsx`) after how long the worker has run, counted every second (Less,

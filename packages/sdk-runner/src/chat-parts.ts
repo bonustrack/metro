@@ -15,8 +15,6 @@ export interface ToolHooks {
 
 const NO_HOOKS: ToolHooks = { placed: () => undefined, result: () => null, held: () => false };
 
-const NOTE = { note: true } as const;
-
 const NOTES_UNTIL = CHAT_PARTS_MAX - 100;
 
 export class ChatParts {
@@ -30,7 +28,7 @@ export class ChatParts {
 
   constructor(private readonly emit: Emit, private readonly hooks: ToolHooks = NO_HOOKS, readonly owner = '') {
     this.text = new ChatText({ add: (text) => this.say(text), grow: (n, d) => { this.grow(n, d); } });
-    this.notes = new ChatText({ add: (text) => (this.parts.length < NOTES_UNTIL ? this.open(text, NOTE) : null), grow: (n, d) => { this.grow(n, d); } }, THOUGHT);
+    this.notes = new ChatText({ add: (text) => (this.parts.length < NOTES_UNTIL ? this.open(text, { note: true }) : null), grow: (n, d) => { this.grow(n, d); } }, THOUGHT);
   }
 
   get spoken(): number {
