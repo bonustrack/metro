@@ -95,6 +95,7 @@ export function agentModelSettings(org: OrgModels, agent: string): ModelSettings
     usage: {},
     connections,
     chain: [],
+    runner: null,
   };
 }
 

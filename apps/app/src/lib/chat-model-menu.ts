@@ -1,5 +1,5 @@
 import type { ChatModel } from '@metro-labs/core/chat';
-import type { ConnectionRow } from '@metro-labs/client/api/model';
+import type { ConnectionRow, ModelSettings } from '@metro-labs/client/api/model';
 import type { ModelOption } from '@metro-labs/client/api/model-options';
 import type { EffortLevel } from '@metro-labs/client/api/model-route';
 import { pickRows, providerLabel, zdrOn, type PickRow } from '@metro-labs/client/api/providers';
@@ -55,6 +55,9 @@ export interface MenuInput {
 }
 
 export const usableAccounts = (connections: readonly ConnectionRow[]): ConnectionRow[] => connections.filter((c) => !c.signedOut);
+
+export const chatConnections = (settings: Pick<ModelSettings, 'connections' | 'runner'>): ConnectionRow[] =>
+  settings.runner === false ? settings.connections.filter((c) => c.provider !== 'gemini') : settings.connections;
 
 const titleOf = (conn: ConnectionRow): string => (conn.label.trim() === '' ? providerLabel(conn.provider) : conn.label.trim());
 

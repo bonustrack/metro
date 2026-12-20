@@ -1,9 +1,8 @@
 import type { ServerResponse } from 'node:http';
 import { isRecord } from '@metro-labs/core/is-record';
 import { currentAttempt } from './attempts.js';
-import { SseParser } from './frames.js';
+import { SseParser, type Usage } from './frames.js';
 import type { Watch } from './forward.js';
-import { geminiUsage } from './gemini-stream.js';
 
 type Item = Record<string, unknown>;
 
@@ -14,6 +13,17 @@ function objectOf(text: string): Item | null {
   } catch {
     return null;
   }
+}
+
+const num = (value: unknown): number => (typeof value === 'number' ? value : 0);
+
+function geminiUsage(meta: Item): Usage {
+  const cached = num(meta.cachedContentTokenCount);
+  return {
+    input_tokens: Math.max(0, num(meta.promptTokenCount) - cached),
+    output_tokens: num(meta.candidatesTokenCount) + num(meta.thoughtsTokenCount),
+    cache_read_input_tokens: cached,
+  };
 }
 
 export class GeminiApiAnswer {

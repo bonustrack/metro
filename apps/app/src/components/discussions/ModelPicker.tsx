@@ -14,6 +14,7 @@ import { ChoicePlaceholder, ModelName, PlaceholderLines, choiceStyles, listSettl
 import { choiceLabel, type ChoiceScope, type ModelChoice } from '../../lib/chat-choice.js';
 import { effortLabel, effortShort, levelFixed, mainEffortOf, type EffortChoice } from '../../lib/chat-effort.js';
 import { mainModelOf, pickedModelView, shownModel, type PickedView } from '../../lib/chat-model.js';
+import { chatConnections } from '../../lib/chat-model-menu.js';
 import { zdrCaveat, zdrCover, zdrTip } from '../../lib/chat-zdr.js';
 import { useModelListQuery } from '../../lib/model-queries.js';
 import { NO_SHRINK } from '../../lib/style.js';
@@ -23,7 +24,7 @@ function usePicked(source: ModelSource, pick: ModelChoice): PickedView | null {
   const read = useModelRead(source);
   const list = useModelListQuery(pick?.connection ?? null);
   if (pick === null) return null;
-  return pickedModelView({ pick, connections: read.data?.connections, failed: read.failed, options: list.data, optionsSettled: listSettled(list) });
+  return pickedModelView({ pick, connections: read.data === undefined ? undefined : chatConnections(read.data), failed: read.failed, options: list.data, optionsSettled: listSettled(list) });
 }
 
 const routeId = (settings: ModelSettings | undefined): string | null => (settings === undefined ? null : mainModelOf(settings)?.model ?? null);

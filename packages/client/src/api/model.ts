@@ -84,6 +84,7 @@ export interface ModelSettings {
   usage: Usage;
   connections: ConnectionRow[];
   chain: ChainRow[];
+  runner: boolean | null;
 }
 
 const KEY_PROVIDERS: Provider[] = ['anthropic', 'bedrock', 'openrouter', 'routeway'];
@@ -168,6 +169,7 @@ export function toModelSettings(body: unknown): ModelSettings {
     usage: toUsage(body.usage),
     connections: listOf(body.connections, toConnection),
     chain: listOf(body.chain, toChainRow),
+    runner: typeof body.runner === 'boolean' ? body.runner : null,
   };
 }
 

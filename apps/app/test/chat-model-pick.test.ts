@@ -7,7 +7,7 @@ import { configurePlatform, memoryKeyValue, writeItem } from '@metro-labs/client
 import { chatChoiceOf, choiceLabel, choiceMode, keepModel, modelAllowed, modelFor, modelOf, sameModel } from '../src/lib/chat-choice.ts';
 import { keepEffort } from '../src/lib/chat-effort.ts';
 import { pickedModelView } from '../src/lib/chat-model.ts';
-import { accountName, choiceStep, cursorAt, modelMenu, rowChoice, type Account, type KeyState, type MenuInput, type MenuRow } from '../src/lib/chat-model-menu.ts';
+import { accountName, chatConnections, choiceStep, cursorAt, modelMenu, rowChoice, type Account, type KeyState, type MenuInput, type MenuRow } from '../src/lib/chat-model-menu.ts';
 import { rememberSend } from '../src/lib/chat-sends.ts';
 import { TurnWatch } from '../src/lib/chat-turn.ts';
 import type { ListRead } from '../src/lib/model-lists.ts';
@@ -166,6 +166,17 @@ describe('the model menu', () => {
     expect(modelMenu(input({ lists, route: { connection: CODEX, model: 'gpt-typed' }, query: 'gpt' })).lead).toBeNull();
     expect(modelMenu(input({ lists, route: { connection: GONE, model: 'claude-opus-5' }, zdrOnly: true })).lead).toBeNull();
     expect(modelMenu(input({ lists, route: { connection: ROUTER, model: 'meta/llama' }, zdrOnly: true })).lead?.id).toBe('meta/llama');
+  });
+
+  test('leaves out a Gemini account only on a box that says it has no runner, so a Gemini pick there steps aside', () => {
+    const gemini = conn({ id: 'connGemini1', provider: 'gemini', label: 'Gemini' });
+    const connections = [...CONNECTIONS, gemini];
+    const ids = (runner: boolean | null): string[] => chatConnections({ connections, runner }).map((c) => c.id);
+    expect(ids(false)).toEqual([CODEX, ROUTER, GONE]);
+    expect(ids(true)).toEqual([CODEX, ROUTER, GONE, 'connGemini1']);
+    expect(ids(null)).toEqual([CODEX, ROUTER, GONE, 'connGemini1']);
+    const pick = { connection: 'connGemini1', model: 'gemini-4-neon' };
+    expect(pickedModelView({ pick, connections: chatConnections({ connections, runner: false }), failed: false, options: [], optionsSettled: true }).kind).toBe('gone');
   });
 
   test('never shows an empty account: placeholders while its list loads, a line when it fails, and says when no account is signed in', () => {

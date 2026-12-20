@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { setupOf } from '@metro-labs/inference/delivered';
+import { GEMINI_AGY_ONLY } from '@metro-labs/inference/model-config';
 import { handleModelRequest, type ModelApiDeps } from '../src/gateway/model-api.ts';
 import type { OrgModels } from '../src/gateway/org-models.ts';
 import { auth } from './identity-helper.ts';
@@ -58,6 +59,7 @@ interface Shown {
   chain: { connection: string; model: string; active: boolean; hold?: { reason: string } | null }[];
   helpers: { route: string; model: string; fallbacks: unknown[]; chain: { connection: string; model: string; active: boolean }[] } | null;
   effort: { main: string; helpers: string };
+  runner: boolean;
 }
 
 const shown = async (path = '/api/model'): Promise<Shown> => (await (await call('GET', path)).json()) as Shown;
@@ -115,6 +117,22 @@ describe('the Gateway page reads what the organization delivered', () => {
       ['cx000000002', false, "Codex is not signed in: sign in again on the organization's Gateway page."],
       ['an000000001', false, null],
     ]);
+  });
+
+  test('a Gemini step is held with the agy reason, and the page learns whether a runner answers chats on this box', async () => {
+    api.delivery = delivery({ connection: 'gm000000001', model: 'gemini-4-neon' }, [
+      deliveredRow('gm000000001', 'gemini', { label: 'Gemini', auth: 'gemini', signedOut: false }),
+      deliveredRow('cx000000001', 'codex', { label: 'Codex', auth: 'codex', signedOut: false }),
+    ], [{ connection: 'cx000000001', model: 'gpt-6.1' }]);
+    await call('POST', '/api/model/sync');
+    const plain = await shown('/api/model/snapshot');
+    expect(plain).toMatchObject({ ready: false, reason: GEMINI_AGY_ONLY, runner: false });
+    expect(plain.chain.map((row) => [row.connection, row.active, row.hold?.reason ?? null])).toEqual([
+      ['gm000000001', false, GEMINI_AGY_ONLY],
+      ['cx000000001', true, null],
+    ]);
+    deps = { ...deps, runner: () => true };
+    expect((await shown('/api/model/snapshot')).runner).toBe(true);
   });
 
   test('the routes of the old Gateway page are gone, and every other method is refused', async () => {

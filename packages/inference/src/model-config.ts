@@ -70,6 +70,7 @@ export interface Route {
 export const CODEX_SIGN_IN = "Codex is not signed in: sign in again on the organization's Gateway page.";
 
 export const GEMINI_SIGN_IN = "Gemini is not signed in: sign in again on the organization's Gateway page.";
+export const GEMINI_AGY_ONLY = "Gemini answers only in chats on an agent with a runner, through agy: Google refuses Claude Code's requests. Pick another model.";
 
 const PREFIX_RE = /^(anthropic|bedrock|openrouter|codex|routeway|gemini):(.+)$/;
 const SMALL_RE = /haiku/i;
@@ -112,6 +113,7 @@ const CHECKS: Record<Provider, Check[]> = {
   gemini: [
     [(r) => r.connection.gemini === null, GEMINI_SIGN_IN, 'credential'],
     [(r) => r.model === '', "Gemini needs a model id: choose one on the organization's Gateway page.", 'setup'],
+    [() => true, GEMINI_AGY_ONLY, 'setup'],
   ],
 };
 

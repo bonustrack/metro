@@ -53,7 +53,6 @@ import { namedAsk } from './model-line.js';
 import { planOf } from './plan.js';
 import { codexMessages, forgetCacheRefusals, type CodexDeps } from './codex.js';
 import { forgetCodexVersion } from './codex-version.js';
-import { geminiMessages, type GeminiDeps } from './gemini.js';
 import { countTokens } from './subscription.js';
 import { OPENROUTER_BASE } from './openrouter.js';
 import { noteRoutewayRefusal, refusedWithPage, ROUTEWAY_BASE, routewayBody, routewayHeaders } from './routeway.js';
@@ -78,7 +77,6 @@ export interface ModelDeps {
   openrouterBase?: string;
   routewayBase?: string;
   codex?: Partial<CodexDeps>;
-  gemini?: Partial<GeminiDeps>;
   onCall?: OnCall;
   scope?: string;
   named?: boolean;
@@ -250,15 +248,7 @@ async function toCodex(req: IncomingMessage, res: ServerResponse, ask: Request, 
   await codexMessages(req, res, codexAsk, route.connection, { refresh: noRefresh, ...deps.codex }, watchUpstream(res));
 }
 
-async function toGemini(req: IncomingMessage, res: ServerResponse, ask: Request, route: Route, deps: ModelDeps): Promise<void> {
-  if (ask.path === COUNT) {
-    countTokens(res, ask.body);
-    return;
-  }
-  await geminiMessages(req, res, { body: ask.body, model: route.model }, route.connection, { refresh: noRefresh, ...deps.gemini }, watchUpstream(res));
-}
-
-const TRANSLATED: Partial<Record<Provider, typeof toCodex>> = { codex: toCodex, gemini: toGemini };
+const TRANSLATED: Partial<Record<Provider, typeof toCodex>> = { codex: toCodex };
 
 const SHORT_CACHE: ReadonlySet<RequestKind> = new Set(['subagent', 'compact']);
 

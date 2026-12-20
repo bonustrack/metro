@@ -45,7 +45,7 @@ describe('what the Gateway page reads from the box', () => {
     expect(JSON.stringify(settings)).not.toContain('apiKey');
   });
 
-  test('the helper models and the effort the box applies, and nothing from a box that does not know them', () => {
+  test('the helper models, the effort and whether a runner answers chats, and nothing from a box that does not know them', () => {
     const box = toModelSettings({
       route: 'orA00000001',
       model: 'openai/gpt-5.2',
@@ -59,6 +59,7 @@ describe('what the Gateway page reads from the box', () => {
     const old = toModelSettings({ route: 'orA00000001', model: 'openai/gpt-5.2', connections: [] });
     expect([old.helpers, old.effort]).toEqual([null, null]);
     expect(toModelSettings({ route: 'orA00000001', connections: [], helpers: { route: '' } }).helpers).toBeNull();
+    expect([old.runner, toModelSettings({ route: '', connections: [], runner: true }).runner, toModelSettings({ route: '', connections: [], runner: 'yes' }).runner]).toEqual([null, true, null]);
   });
 
   test('no primary is no route, with or without fallbacks, and only the box answer fields count', () => {

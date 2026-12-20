@@ -12,7 +12,7 @@ import type { SettingsRead } from './ModelName.js';
 import { sameModel, type ChoiceScope, type ModelChoice } from '../../lib/chat-choice.js';
 import type { EffortChoice } from '../../lib/chat-effort.js';
 import type { ChatModelView } from '../../lib/chat-model.js';
-import { choiceStep, cursorAt, modelMenu, rowChoice, usableAccounts, type LevelsView, type MenuRow, type ModelMenu as Menu, type RowKey } from '../../lib/chat-model-menu.js';
+import { chatConnections, choiceStep, cursorAt, modelMenu, rowChoice, usableAccounts, type LevelsView, type MenuRow, type ModelMenu as Menu, type RowKey } from '../../lib/chat-model-menu.js';
 import { zdrLine, type ZdrCover } from '../../lib/chat-zdr.js';
 import { useIsTouch } from '../../lib/media.js';
 import { TOGGLE, useMenuKeys } from '../../lib/menu-keys.js';
@@ -66,9 +66,9 @@ function useBrowse(settings: ModelSettings | undefined, facts: ChoiceFacts): Bro
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(OPENED);
   const [zdrOnly, setZdrOnly] = useState(false);
-  const lists = useModelLists(settings === undefined ? [] : usableAccounts(settings.connections).map((account) => account.id));
+  const lists = useModelLists(settings === undefined ? [] : usableAccounts(chatConnections(settings)).map((account) => account.id));
   const route = settings?.route ?? null;
-  const menu = settings === undefined || route === null ? null : modelMenu({ connections: settings.connections, lists, pick: facts.live, route: route.primary, routeName: facts.routeName, query, zdrOnly });
+  const menu = settings === undefined || route === null ? null : modelMenu({ connections: chatConnections(settings), lists, pick: facts.live, route: route.primary, routeName: facts.routeName, query, zdrOnly });
   const at = cursorAt(menu, cursor.key);
   useFieldFocus(field);
   return {

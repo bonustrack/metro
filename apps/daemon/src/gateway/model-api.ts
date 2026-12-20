@@ -13,6 +13,7 @@ const SYNC = '/api/model/sync';
 
 export interface ModelApiDeps {
   setup?: () => ModelSetup;
+  runner?: () => boolean;
   sync?: () => Promise<void>;
   syncStatus?: () => SyncStatus;
 }
@@ -62,6 +63,7 @@ export function settingsBody(deps: ModelApiDeps): Record<string, unknown> {
     chain: chainStatus(setup, Date.now(), setupNotReady),
     helpers: helpersBody(setup),
     effort: { ...EFFORT_DEFAULTS, ...setup.effort },
+    runner: deps.runner?.() ?? false,
   };
 }
 
