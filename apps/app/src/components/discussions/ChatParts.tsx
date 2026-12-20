@@ -252,7 +252,7 @@ function WorkerToolRow({ part, live, settled, linkWorkers }: { part: ToolPart; l
 const NOTE_LINE = 21;
 
 function NoteLine({ text }: { text: string }): ReactNode {
-  return <MarkdownBlock text={text.trim()} size={FONT_SIZE.md} lineHeight={NOTE_LINE} />;
+  return <MarkdownBlock text={text.trim()} size={FONT_SIZE.md} lineHeight={NOTE_LINE} linkImages />;
 }
 
 const PartView = memo(function PartView({ part, live, settled, onAnswer, linkWorkers = true }: { part: ChatPart; onAnswer: Answer; linkWorkers?: boolean } & PartState): ReactNode {

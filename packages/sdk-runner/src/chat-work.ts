@@ -57,11 +57,7 @@ interface Steps {
   thought: string | null;
 }
 
-interface Woken {
-  steps: number;
-  now: string | null;
-  thought: string | null;
-}
+type Progress = Pick<ToolPart, 'steps' | 'now' | 'thought'>;
 
 const isStep = (block: Record<string, unknown>): boolean => block.type === 'tool_use' && typeof block.name === 'string' && block.name !== HANDBACK;
 
@@ -79,9 +75,7 @@ function stepsIn(message: unknown): Steps {
 
 const moved = (steps: Steps): boolean => steps.count > 0 || steps.thought !== null;
 
-const stepped = (part: ToolPart, { count, last, thought }: Steps): ToolPart => ({ ...part, ...(count === 0 ? {} : { steps: (part.steps ?? 0) + count }), ...(last === null ? {} : { now: last }), ...(thought === null ? {} : { thought }) });
-
-const wokenAfter = (seen: Woken | undefined, { count, last, thought }: Steps): Woken => ({ steps: (seen?.steps ?? 0) + count, now: last ?? seen?.now ?? null, thought: thought ?? seen?.thought ?? null });
+const stepped = <T extends Progress>(part: T, { count, last, thought }: Steps): T => ({ ...part, ...(count === 0 ? {} : { steps: (part.steps ?? 0) + count }), ...(last === null ? {} : { now: last }), ...(thought === null ? {} : { thought }) });
 
 const liveOf = (part: ToolPart): LiveWorker => ({
   id: part.id,
@@ -102,7 +96,7 @@ export class WorkBook implements ToolHooks {
   private readonly live = new Set<string>();
   private readonly spent = new Map<string, number>();
   private readonly startedBy = new Map<string, string>();
-  private readonly woken = new Map<string, Woken>();
+  private readonly woken = new Map<string, Progress>();
 
   constructor(private readonly changed: () => void = () => undefined) {}
 
@@ -133,14 +127,8 @@ export class WorkBook implements ToolHooks {
       const part = this.partOf(tool);
       if (part !== null) rows.push(liveOf(part));
     }
-    for (const task of this.live) if (this.resumed(task)) rows.push({ id: task, worker: task, ...this.wokenOf(task) });
+    for (const task of this.live) if (this.resumed(task)) rows.push({ id: task, worker: task, ...this.woken.get(task) });
     return rows;
-  }
-
-  private wokenOf(task: string): Pick<LiveWorker, 'steps' | 'now' | 'thought'> {
-    const seen = this.woken.get(task);
-    if (seen === undefined) return {};
-    return { ...(seen.steps === 0 ? {} : { steps: seen.steps }), ...(seen.now === null ? {} : { now: seen.now }), ...(seen.thought === null ? {} : { thought: seen.thought }) };
   }
 
   private resumed(task: string): boolean {
@@ -292,7 +280,7 @@ export class WorkBook implements ToolHooks {
     if (task === undefined || !this.resumed(task)) return;
     const steps = stepsIn(message);
     if (!moved(steps)) return;
-    this.woken.set(task, wokenAfter(this.woken.get(task), steps));
+    this.woken.set(task, stepped(this.woken.get(task) ?? {}, steps));
     this.changed();
   }
 

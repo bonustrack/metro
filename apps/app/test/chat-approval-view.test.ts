@@ -16,7 +16,7 @@ const LIVE = { live: true, settled: false };
 const ENDED = { live: false, settled: true };
 const AGENT = { name: 'Emma', seed: 'emma', avatar: null };
 let viewer = ANA.id;
-let texts = [], buttons = [], skeletons = [], links = [];
+let texts = [], buttons = [], skeletons = [], links = [], markdowns = [];
 const wrap = ({ children }) => createElement('div', null, children);
 const none = () => null;
 const flat = (children) => (Array.isArray(children) ? children.join('') : String(children ?? ''));
@@ -33,7 +33,7 @@ mock.module('./src/components/Icon.js', () => ({ Icon: none }));
 mock.module('./src/components/RouteLink.js', () => ({ RouteLink: (props) => { links.push(props.to); return wrap(props); } }));
 mock.module('./src/components/Spinner.js', () => ({ Spinner: none }));
 mock.module('./src/components/AgentAvatar.js', () => ({ AgentAvatar: none }));
-mock.module('./src/components/MarkdownBlock.js', () => ({ MarkdownBlock: none }));
+mock.module('./src/components/MarkdownBlock.js', () => ({ MarkdownBlock: (props) => { markdowns.push(props); return null; } }));
 mock.module('./src/components/ConnectorFavicon.js', () => ({ ConnectorFavicon: none, ConnectorFaviconSkeleton: none }));
 mock.module('./src/components/home/ApprovalCard.js', () => ({ Everything: none }));
 mock.module('./src/components/ui/Skeleton.js', () => ({ SkeletonBlock: shape, SkeletonText: shape }));
@@ -48,9 +48,9 @@ mock.module('./src/lib/nav.js', () => ({ go: none }));
 const { ApprovalAnswererContext, ReplyParts } = await import('./src/components/discussions/ChatParts.tsx');
 const { LivePostRow, LiveReplyRow } = await import('./src/components/discussions/LiveRows.tsx');
 const draw = (element) => {
-  texts = []; buttons = []; skeletons = []; links = [];
+  texts = []; buttons = []; skeletons = []; links = []; markdowns = [];
   renderToStaticMarkup(element);
-  return { texts, links, answer: [buttons, texts.filter((text) => text.endsWith('can answer this.')), skeletons.length] };
+  return { texts, links, markdowns, answer: [buttons, texts.filter((text) => text.endsWith('can answer this.')), skeletons.length] };
 };
 const BUTTONS = [['Approve', 'Deny'], [], 0];
 const SENTENCE = [[], [ONLY_SAM], 0];
@@ -126,6 +126,9 @@ assert.ok(run([WORKER], LIVE).texts.some((text) => text.startsWith('2 steps · B
 const noted = run([{ ...WORKER, thought: '**Planning** grep next' }], LIVE).texts;
 assert.ok(noted.includes('Planning') && noted.includes(' grep next') && !noted.some((text) => text.includes('Bash ls')), JSON.stringify(noted));
 assert.ok(!run([{ ...WORKER, thought: 'Wrapping up.', result: 'Done.', ok: true }], ENDED).texts.some((text) => text.includes('Wrapping up.')));
+const PIXEL = { type: 'text', text: '![chart](https://example.com/p.png?d=secret)', note: true };
+assert.deepEqual(run([PIXEL, { type: 'text', text: 'Done.' }], ENDED).markdowns.map((one) => [one.text, one.linkImages]), [[PIXEL.text, true], ['Done.', true]]);
+assert.deepEqual(run([PIXEL, RUN[2]], LIVE).markdowns.map((one) => one.linkImages), [true]);
 `;
 
 function verify(program: string): void {
@@ -143,7 +146,7 @@ describe('the approval card in a chat', () => {
     verify(rowsCheck);
   });
 
-  test("tool calls in a row draw as one line that opens, with only the running step under it while the reply is live; a skill step links to the skill page and a worker's live line shows its note", () => {
+  test("tool calls in a row draw as one line that opens, with only the running step under it while the reply is live; a skill step links to the skill page, a worker's live line shows its note, and a note never loads an image", () => {
     verify(runCheck);
   });
 });

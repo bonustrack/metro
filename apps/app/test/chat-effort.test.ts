@@ -142,6 +142,13 @@ describe('a subagent row', () => {
     expect(noteSpans(undefined)).toEqual([]);
     expect(progressLine({ thought: 'x'.repeat(300) }).length).toBe(120);
   });
+
+  test('a note of marks and spaces only is no note, so the row keeps its last tool, and a lone backtick leaves no extra space', () => {
+    for (const thought of ['** **', '** `` **', '``', '****', ' ` \n '])
+      expect([noteSpans(thought), subagentRow(part({ steps: 2, now: 'Read a.md', thought }), true)?.line, progressLine({ steps: 2, now: 'Read a.md', thought })]).toEqual([[], '2 steps · Read a.md', '2 steps · Read a.md']);
+    expect(noteSpans(' ` Reading the ` file')).toEqual([{ text: 'Reading the file', bold: false }]);
+    expect(noteSpans('**Bold** **More**')).toEqual([{ text: 'Bold', bold: true }, { text: ' ', bold: false }, { text: 'More', bold: true }]);
+  });
 });
 
 describe('the model a chat runs as', () => {

@@ -115,9 +115,10 @@ export interface NoteSpan {
 }
 
 export function noteSpans(note: string | undefined): NoteSpan[] {
-  const pieces = (note ?? '').replace(/\s+/g, ' ').trim().replace(/`/g, '').split('**');
+  const pieces = (note ?? '').replace(/`/g, '').replace(/\s+/g, ' ').trim().split('**');
   const closed = pieces.length % 2 === 1;
-  return pieces.flatMap((text, at) => (text === '' ? [] : [{ text, bold: at % 2 === 1 && (closed || at < pieces.length - 1) }]));
+  const spans = pieces.flatMap((text, at) => (text === '' ? [] : [{ text, bold: at % 2 === 1 && (closed || at < pieces.length - 1) }]));
+  return spans.some((span) => span.text.trim() !== '') ? spans : [];
 }
 
 export interface SubagentRow {
@@ -142,7 +143,7 @@ export function progressLine(part: Progress): string {
 
 function liveLine(part: Progress): Pick<SubagentRow, 'line' | 'note'> {
   const note = noteSpans(part.thought);
-  return note.length === 0 ? { line: progressLine(part), note } : { line: stepWords(part.steps), note };
+  return { line: note.length === 0 ? progressLine(part) : stepWords(part.steps), note };
 }
 
 export function subagentRow(part: Pick<ToolPart, 'name' | 'input' | 'result'> & Progress, live: boolean): SubagentRow | null {
