@@ -17,7 +17,7 @@ import { UnlockedPage } from './UnlockedPage.js';
 import { SharedChatPage } from './discussions/SharedChatPage.js';
 import { VideoStage } from './discussions/VideoStage.js';
 import { OrganizationGate } from './gates.js';
-import { clearSignedIn, dropStaleQueries, makeQueryClient } from '../lib/queries.js';
+import { clearSignedIn, dropStaleQueries, useAppQueryClient } from '../lib/queries.js';
 import { followAppState } from '../lib/app-focus.js';
 import { noteTitle } from '../lib/title.js';
 import { onRelaunch } from '../lib/land.js';
@@ -85,7 +85,7 @@ function MetroApp({ selection }: { selection: Selection }): ReactNode {
     setPhase('unlocked');
   };
   const shared = selection.kind === 'shared-chat' ? selection.id : null;
-  const [client] = useState(() => makeQueryClient(lock));
+  const client = useAppQueryClient(lock);
   useEffect(() => dropStaleQueries(client), [client]);
   useEffect(followAppState, []);
   useEffect(() => {

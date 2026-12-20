@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { fetchOrganizations, toOrganizations, type OrganizationRow } from '@metro-labs/client/api/auth';
 import { AccountChangedError, activeAccount, subscribeAccountScope } from '@metro-labs/client/auth/account';
 import {
@@ -99,6 +100,22 @@ export function makeQueryClient(onAuthError: () => void): QueryClient {
       },
     },
   });
+}
+
+let appAuthError = (): void => undefined;
+let appClient: QueryClient | null = null;
+
+function keptAppClient(onAuthError: () => void): QueryClient {
+  appAuthError = onAuthError;
+  appClient ??= makeQueryClient(() => {
+    appAuthError();
+  });
+  return appClient;
+}
+
+export function useAppQueryClient(onAuthError: () => void): QueryClient {
+  const [client] = useState(() => keptAppClient(onAuthError));
+  return client;
 }
 
 const ORGANIZATIONS = 'organizations';
