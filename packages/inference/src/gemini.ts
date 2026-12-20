@@ -31,7 +31,7 @@ interface Call {
   names: ToolNames;
 }
 
-const headersFor = (access: GeminiAccess, stream: boolean): Record<string, string> => ({
+export const geminiHeaders = (access: GeminiAccess, stream: boolean): Record<string, string> => ({
   authorization: `Bearer ${access.accessToken}`,
   'content-type': 'application/json',
   ...clientHeaders(),
@@ -44,7 +44,7 @@ function sendTo(base: string, call: Call, access: GeminiAccess): Promise<Respons
   const request = toGeminiRequest(call.body, { model: call.model, project: access.project, sessionId: call.sessionId, names: call.names, level: call.level });
   return (call.deps.fetchImpl ?? fetch)(methodUrl(base, stream ? 'streamGenerateContent?alt=sse' : 'generateContent'), {
     method: 'POST',
-    headers: headersFor(access, stream),
+    headers: geminiHeaders(access, stream),
     body: JSON.stringify(request),
     signal: call.watch.signal,
     redirect: 'manual',

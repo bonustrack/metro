@@ -5,7 +5,7 @@ import type { RequestKind } from './effort.js';
 import { GatewayError } from './forward.js';
 import type { Route } from './model-config.js';
 
-const MEASURED: ReadonlySet<string> = new Set(['/v1/messages', '/v1/responses']);
+const MEASURED: ReadonlySet<string> = new Set(['/v1/messages', '/v1/responses', '/v1/gemini']);
 
 export interface Asked {
   path: string;

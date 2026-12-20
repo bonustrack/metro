@@ -19,6 +19,7 @@
     "./frames": "./src/frames.ts",
     "./gateway": "./src/gateway.ts",
     "./gemini": "./src/gemini.ts",
+    "./gemini-api": "./src/gemini-api.ts",
     "./gemini-stream": "./src/gemini-stream.ts",
     "./gemini-translate": "./src/gemini-translate.ts",
     "./model-config": "./src/model-config.ts",

@@ -3,10 +3,11 @@ import { newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import { METRO_VERSION } from '@metro-labs/core/version';
 import { heldText, type CallTags, type NewModelCall } from '@metro-labs/connectors/db/model-calls';
-import type { AttemptCall } from '@metro-labs/inference/attempts';
+import type { AttemptCall, OnCall } from '@metro-labs/inference/attempts';
 import type { CodexDeps } from '@metro-labs/inference/codex';
 import type { GeminiDeps } from '@metro-labs/inference/gemini';
 import { answerModels, type ModelDeps } from '@metro-labs/inference/gateway';
+import { answerGeminiApi, GEMINI_API_PATH, sendGoogleError } from '@metro-labs/inference/gemini-api';
 import type { Connection, ModelSetup } from '@metro-labs/inference/model-config';
 import { callerScope, dropCredentials, keyOf, type Caller, type CallerOf } from './callers.js';
 import { callTags } from './call-tags.js';
@@ -20,6 +21,7 @@ const MESSAGES = '/v1/messages';
 const RESPONSES = '/v1/responses';
 const PATHS = new Set([MESSAGES, '/v1/messages/count_tokens', '/v1/models', RESPONSES]);
 const MODEL_MAX = 256;
+const ONLY_BOXES = "metro gateway: only an agent's own runner reaches Gemini at this address; an access key cannot use it.";
 const NO_KEY = 'A Metro access key with the Gateway scope, or the agent token of a Metro, is required (x-api-key or Authorization: Bearer mcp_...). A revoked key no longer works.';
 
 export type Upstreams = Pick<ModelDeps, 'anthropicBase' | 'bedrockBase' | 'openrouterBase' | 'routewayBase'> & {
@@ -119,6 +121,32 @@ function noteCall(caller: Caller, call: AttemptCall): void {
   log.info({ ...(caller.agent === null ? { person: caller.user } : { agent: caller.agent }), machine: MACHINE, connection, lane, kind, effort, attempt, status, ms, firstTokenMs, input: tokens.input, cacheRead: tokens.cacheRead, cacheWrite: tokens.cacheWrite5m + tokens.cacheWrite1h }, 'gateway: call');
 }
 
+const isGeminiApi = (path: string): boolean => path.startsWith(`${GEMINI_API_PATH}/`);
+
+function recorder(caller: Caller, setup: ModelSetup, deps: GatewayAppDeps, tags: CallTags): { onCall: OnCall; attempts: () => number } {
+  let attempts = 0;
+  const onCall = (call: AttemptCall): void => {
+    attempts += 1;
+    noteCall(caller, call);
+    deps.windows.seen(caller.owner, call.connection);
+    deps.calls.add(rowOf(caller, call, setup, deps, tags));
+  };
+  return { onCall, attempts: () => attempts };
+}
+
+async function serveGeminiApi(req: IncomingMessage, res: ServerResponse, caller: Caller, deps: GatewayAppDeps): Promise<void> {
+  if (caller.origin !== 'box') {
+    req.resume();
+    sendGoogleError(res, 403, ONLY_BOXES);
+    return;
+  }
+  const mayPick = await guardChatPick(req, caller, deps.askersMayPick, true);
+  const tags = callTags(req, caller);
+  const setup = await deps.setups.of(caller);
+  const refresh = (conn: Connection): Promise<Connection | null> => deps.setups.refresh(caller, conn);
+  await answerGeminiApi(req, res, { setup: () => setup, onCall: recorder(caller, setup, deps, tags).onCall, mayPick, gemini: { ...deps.upstreams?.gemini, refresh } });
+}
+
 async function serve(req: IncomingMessage, res: ServerResponse, path: string, deps: GatewayAppDeps): Promise<void> {
   const token = keyOf(req);
   const caller = token === null ? null : await deps.callerOf(token);
@@ -128,19 +156,17 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
     return;
   }
   dropCredentials(req);
+  if (isGeminiApi(path)) {
+    await serveGeminiApi(req, res, caller, deps);
+    return;
+  }
   const mayPick = await guardChatPick(req, caller, deps.askersMayPick, path === RESPONSES);
   const tags = callTags(req, caller);
   const setup = await deps.setups.of(caller);
-  let attempts = 0;
-  const onCall = (call: AttemptCall): void => {
-    attempts += 1;
-    noteCall(caller, call);
-    deps.windows.seen(caller.owner, call.connection);
-    deps.calls.add(rowOf(caller, call, setup, deps, tags));
-  };
+  const { onCall, attempts } = recorder(caller, setup, deps, tags);
   if (path === MESSAGES || path === RESPONSES)
     res.once('close', () => {
-      if (attempts === 0 && res.statusCode === 503) deps.calls.add(noRouteRow(caller, deps.now(), tags));
+      if (attempts() === 0 && res.statusCode === 503) deps.calls.add(noRouteRow(caller, deps.now(), tags));
     });
   const { codex, gemini, ...bases } = deps.upstreams ?? {};
   const refresh = (conn: Connection): Promise<Connection | null> => deps.setups.refresh(caller, conn);
@@ -166,7 +192,7 @@ export function handleRequest(req: IncomingMessage, res: ServerResponse, deps: G
     handleHealth(res);
     return;
   }
-  if (!PATHS.has(path)) {
+  if (!PATHS.has(path) && !isGeminiApi(path)) {
     req.resume();
     sendError(res, 404, 'not_found_error', 'not found');
     return;
