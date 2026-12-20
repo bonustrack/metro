@@ -161,6 +161,7 @@ export interface KeyState {
   at: number | null;
   effort: EffortChoice;
   main: EffortLevel | null;
+  fixed: boolean;
   levels: LevelsView;
 }
 
@@ -182,7 +183,7 @@ function entered(menu: ModelMenu | null, at: number | null): ChoiceMove {
 
 export function choiceStep(state: KeyState, key: string): ChoiceMove | null {
   const effortBy = EFFORT_KEYS[key];
-  if (effortBy !== undefined) return { kind: 'effort', effort: effortStep(state.effort, effortBy, state.main) };
+  if (effortBy !== undefined) return state.fixed ? null : { kind: 'effort', effort: effortStep(state.effort, effortBy, state.main) };
   if (key === 'Escape') return state.levels === 'none' ? { kind: 'close' } : { kind: 'back' };
   const page = state.levels === 'page';
   if (key === 'Enter') return page ? { kind: 'close' } : entered(state.menu, state.at);

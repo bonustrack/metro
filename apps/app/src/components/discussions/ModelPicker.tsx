@@ -12,7 +12,7 @@ import { ModelMenu, type ChoiceFacts } from './ModelMenu.js';
 import { ModelLogo } from './ModelLogo.js';
 import { ChoicePlaceholder, ModelName, PlaceholderLines, choiceStyles, listSettled, useModelRead, useRouteModel, type ModelSource } from './ModelName.js';
 import { choiceLabel, type ChoiceScope, type ModelChoice } from '../../lib/chat-choice.js';
-import { effortLabel, effortShort, mainEffortOf, type EffortChoice } from '../../lib/chat-effort.js';
+import { effortLabel, effortShort, levelFixed, mainEffortOf, type EffortChoice } from '../../lib/chat-effort.js';
 import { mainModelOf, pickedModelView, shownModel, type PickedView } from '../../lib/chat-model.js';
 import { zdrCaveat, zdrCover, zdrTip } from '../../lib/chat-zdr.js';
 import { useModelListQuery } from '../../lib/model-queries.js';
@@ -59,7 +59,8 @@ function useChoiceFacts(source: ModelSource, pick: ModelChoice, onModel: (pick: 
   }, [gone, onModel]);
   const live = picked?.kind === 'shown' ? pick : null;
   const shown = picked === null ? route : shownModel(route, picked);
-  return { read, shown, live, logo: logoOf(read.data, live), routeName: route.kind === 'shown' ? route.label : null, zdr: zdrCover(read.data, live), main: mainEffortOf(read.data) };
+  const fixed = levelFixed(providerOf(read.data, live), live === null ? routeId(read.data) : live.model);
+  return { read, shown, live, logo: logoOf(read.data, live), routeName: route.kind === 'shown' ? route.label : null, zdr: zdrCover(read.data, live), main: mainEffortOf(read.data), fixed };
 }
 
 function useRevealed(pending: boolean): boolean {
@@ -72,16 +73,18 @@ function useRevealed(pending: boolean): boolean {
 
 function FaceWords({ facts, effort, lit }: { facts: ChoiceFacts; effort: EffortChoice; lit: boolean }): ReactNode {
   if (facts.shown.kind === 'pending') return <PlaceholderLines />;
+  const word = <Text size="xs" color={lit ? 'text' : 'secondary'} numberOfLines={1} style={NO_SHRINK}>{effortShort(effort, facts.main)}</Text>;
+  if (facts.shown.kind !== 'shown') return word;
   return (
     <>
-      {facts.shown.kind === 'shown' ? (
+      <ModelLogo site={facts.logo} name={facts.shown.label} />
+      <ModelName view={facts.shown} tip={zdrTip(facts.zdr)} lit={lit} />
+      {facts.fixed ? null : (
         <>
-          <ModelLogo site={facts.logo} name={facts.shown.label} />
-          <ModelName view={facts.shown} tip={zdrTip(facts.zdr)} lit={lit} />
           <Text size="xs" color="secondary" style={NO_SHRINK}>·</Text>
+          {word}
         </>
-      ) : null}
-      <Text size="xs" color={lit ? 'text' : 'secondary'} numberOfLines={1} style={NO_SHRINK}>{effortShort(effort, facts.main)}</Text>
+      )}
     </>
   );
 }
@@ -119,7 +122,7 @@ export function ModelPicker({ source, mode, scope, pick, onModel, effort, onEffo
     <ModelMenu mode={mode} scope={scope} facts={facts} pick={shownPick} effort={effort} room={room} side={side} onModel={onModel} onEffort={onEffort} close={close} />
   );
   return (
-    <Dropdown label={choiceLabel(facts.shown, effortLabel(effort, facts.main), zdrCaveat(facts.zdr))} align="end" style={choiceStyles.trigger} hoverStyle={lit} menu={menu} shrink>
+    <Dropdown label={choiceLabel(facts.shown, facts.fixed ? null : effortLabel(effort, facts.main), zdrCaveat(facts.zdr))} align="end" style={choiceStyles.trigger} hoverStyle={lit} menu={menu} shrink>
       {(on: boolean) => <Face facts={facts} effort={effort} lit={on} />}
     </Dropdown>
   );

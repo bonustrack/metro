@@ -1783,7 +1783,16 @@ networks.
     Gateway's), and "Default is the level set on the Gateway page."; when the Gateway level is As
     the agent asks or unknown, a Default row comes first (tagged "As the agent asks" when that is
     the level) and no level is tagged (`effortRows`). Picking the Gateway's level saves Default,
-    the current one saves nothing, and any pick closes the whole menu. The flyout belongs to the
+    the current one saves nothing, and any pick closes the whole menu. **A Gemini model whose id
+    already names its level has no effort** (Less, 2026-12-20: "Effort should not be here", over the
+    Neon (Low) to (XHigh) rows; `levelFixed` in `chat-effort.ts`: provider `gemini` and an id ending
+    in `-minimal`, `-low`, `-medium`, `-high` or `-xhigh`, such as `gemini-4-neon-high` or
+    `gemini-4-hydrogen-tiered-xhigh`): while the chat's model (the pick, else the route's) is one,
+    the menu has no divider and no Effort row, Left and Right do nothing, and the button shows the
+    model name without the dot and the effort word, its label "Model: <name>". A stored effort is
+    still sent and does no harm: `agy` refuses a level for such a model and keeps the model's own,
+    and the gateway's own Gemini route sends the request again without one when Google refuses it. A plain Gemini id (`gemini-4-neon`, `gemini-helium`)
+    keeps the Effort row: the gateway sends it as Gemini's thinking level. The flyout belongs to the
     anchored panel on a screen with a pointer; every sheet (narrow web screens and the whole phone
     app) and any touch screen shows the levels in place, as below.
   - **On a narrow screen and on the phone** (the `Dropdown`'s `DropdownMenuSheet`, which moves above
