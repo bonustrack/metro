@@ -1,3 +1,9 @@
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
 (upstream) {
 	lb_policy round_robin
 	lb_try_duration 10s
