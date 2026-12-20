@@ -1,0 +1,238 @@
+import { afterAll, describe, expect, test } from 'bun:test';
+import { spawn } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { codexConfig, codexEnv, codexPlaces } from '../src/codex-config.ts';
+import { choiceParams } from '../src/codex-start.ts';
+
+const KEY = 'mrk_codex_chat_test_key_0000000000000000000000';
+const CHAT = 'chatCodex01';
+const ROOT = mkdtempSync(join(tmpdir(), 'metro-codex-chat-'));
+const FAKE = join(import.meta.dir, 'fake-codex.ts');
+const MAIN = join(import.meta.dir, '..', 'src', 'codex-main.ts');
+const BIN = join(ROOT, 'codex');
+const DEAD_PORT = 10000 + Math.floor(Math.random() * 19000);
+const PICK = { connection: 'connCodex01', model: 'gpt-x' };
+
+writeFileSync(BIN, `#!/bin/sh\nexec "${process.execPath}" "${FAKE}" "$@"\n`);
+chmodSync(BIN, 0o755);
+
+afterAll(() => {
+  rmSync(ROOT, { recursive: true, force: true });
+});
+
+type Line = Record<string, unknown>;
+
+interface Run {
+  lines: Line[];
+  send: (value: Line) => void;
+  exited: Promise<number | null>;
+  home: string;
+}
+
+let homes = 0;
+
+function startChat(first: Line): Run {
+  homes += 1;
+  const home = join(ROOT, `home-${String(homes)}`);
+  const env = {
+    PATH: process.env.PATH ?? '/usr/bin:/bin',
+    HOME: home,
+    METRO_RUNNER_MCP_URL: `http://127.0.0.1:${String(DEAD_PORT)}/mcp`,
+    METRO_AGENT_KEY: KEY,
+    ANTHROPIC_BASE_URL: `http://127.0.0.1:${String(DEAD_PORT)}/gateway`,
+    METRO_CODEX_PICK: `${PICK.connection}/${PICK.model}`,
+    METRO_CODEX_EFFORT: 'low',
+    METRO_CODEX_BIN: BIN,
+    METRO_RUNNER_COMPUTER: 'base',
+  };
+  const child = spawn(process.execPath, [MAIN], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const lines: Line[] = [];
+  let held = '';
+  child.stdout.on('data', (chunk: Buffer) => {
+    held += chunk.toString('utf8');
+    const parts = held.split('\n');
+    held = parts.pop() ?? '';
+    for (const part of parts) if (part.trim() !== '') lines.push(JSON.parse(part) as Line);
+  });
+  child.stderr.on('data', () => undefined);
+  const exited = new Promise<number | null>((resolve) => { child.on('exit', (code) => { resolve(code); }); });
+  const send = (value: Line): void => { child.stdin.write(`${JSON.stringify(value)}\n`); };
+  send(first);
+  return { lines, send, exited, home: join(home, 'codex', CHAT) };
+}
+
+async function until(check: () => boolean, what: string): Promise<void> {
+  for (let i = 0; i < 400; i += 1) {
+    if (check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+const turn = (id: string, prompt: string, more: Line = {}): Line => ({ t: 'turn', id, chat: CHAT, prompt, from: { name: 'Ada', email: 'ada@example.com' }, resume: null, stream: 'streamAbc01', ...more });
+
+const doneOf = (run: Run, id: string): Line | undefined => run.lines.find((line) => line.t === 'done' && line.r === id);
+
+const textOf = (run: Run, id: string): string => run.lines.filter((line) => line.t === 'delta' && line.r === id).map((line) => String(line.d)).join('');
+
+const toolsOf = (run: Run, id: string): Line[] =>
+  run.lines.filter((line) => line.t === 'part' && line.r === id && (line.part as Line).type === 'tool').map((line) => line.part as Line);
+
+function fakeLog(run: Run): Line[] {
+  const file = join(run.home, 'fake.jsonl');
+  return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as Line) : [];
+}
+
+const requests = (run: Run, method: string): Line[] => fakeLog(run).flatMap((entry) => (entry.in !== undefined && (entry.in as Line).method === method ? [(entry.in as Line).params as Line] : []));
+
+const inputText = (params: Line): string => (params.input as Line[]).map((input) => String(input.text ?? '')).join('\n');
+
+async function ended(run: Run): Promise<void> {
+  run.send({ t: 'end' });
+  expect(await run.exited).toBe(0);
+}
+
+describe('a Codex chat process', () => {
+  test('answers a message: the session, the streamed text, done with tokens, then idle', async () => {
+    const run = startChat(turn('msg00000001', 'Hi'));
+    await until(() => run.lines.some((line) => line.t === 'idle'), 'idle');
+    expect(run.lines[0]).toEqual({ t: 'took', r: 'msg00000001' });
+    expect(run.lines).toContainEqual({ t: 'session', id: 'codex:thread-new-0001' });
+    expect(textOf(run, 'msg00000001')).toBe('Hello there');
+    expect(doneOf(run, 'msg00000001')).toEqual({ t: 'done', state: 'done', error: null, tokens: 107, r: 'msg00000001' });
+    const [started] = requests(run, 'thread/start');
+    expect(String(started?.developerInstructions)).toContain('You are in a chat on metro.box');
+    expect(String(started?.developerInstructions)).toContain("Metro's computer tools");
+    const [first] = requests(run, 'turn/start');
+    expect(first?.effort).toBe('low');
+    expect(first?.model).toBe('gpt-x');
+    expect(inputText(first ?? {})).toContain('<chat-message from="Ada" email="ada@example.com" verified="true">');
+    await ended(run);
+  });
+
+  test('writes its own config with the headers and runs Codex with the key only in its environment', async () => {
+    const run = startChat(turn('msg00000002', 'Hi'));
+    await until(() => doneOf(run, 'msg00000002') !== undefined, 'done');
+    const config = readFileSync(join(run.home, 'config.toml'), 'utf8');
+    expect(config).not.toContain(KEY);
+    expect(config).toContain(`base_url = "http://127.0.0.1:${String(DEAD_PORT)}/gateway/v1"`);
+    expect(config).toContain('env_http_headers = { "x-metro-key" = "METRO_RUNNER_KEY" }');
+    expect(config).toContain(`http_headers = { "x-metro-chat" = "${CHAT}", "x-metro-model" = "connCodex01/gpt-x" }`);
+    expect(config).toContain('bearer_token_env_var = "METRO_RUNNER_KEY"');
+    expect(config).toContain('http_headers = { "x-metro-chat" = "1", "x-metro-computer" = "codex", "x-metro-turn-stream" = "streamAbc01" }');
+    for (const off of ['shell_tool = false', 'unified_exec = false', 'goals = false', '[tools.experimental_request_user_input]\nenabled = false', 'approval_policy = "never"']) expect(config).toContain(off);
+    const started = fakeLog(run).find((entry) => entry.env !== undefined);
+    expect(started?.argv).toEqual(['app-server']);
+    const env = started?.env as Record<string, string>;
+    expect(env.METRO_RUNNER_KEY).toBe(KEY);
+    expect(env.CODEX_HOME).toBe(run.home);
+    expect(env.HOME).toBe(run.home);
+    expect(env.METRO_AGENT_KEY).toBeUndefined();
+    expect(env.ANTHROPIC_BASE_URL).toBeUndefined();
+    await ended(run);
+  });
+
+  test('resumes a known thread without the earlier messages, and starts a new one with them when the thread is gone', async () => {
+    const history = [{ role: 'person', name: 'Ada', text: 'Earlier question', tools: [] }, { role: 'agent', name: null, text: 'Earlier answer', tools: ['mcp__metro__bash'] }];
+    const kept = startChat(turn('msg00000003', 'Again', { resume: 'codex:thread-old-0001', history }));
+    await until(() => doneOf(kept, 'msg00000003') !== undefined, 'done');
+    expect(requests(kept, 'thread/resume')[0]?.threadId).toBe('thread-old-0001');
+    expect(requests(kept, 'thread/start')).toHaveLength(0);
+    expect(kept.lines).toContainEqual({ t: 'session', id: 'codex:thread-old-0001' });
+    expect(inputText(requests(kept, 'turn/start')[0] ?? {})).not.toContain('Earlier question');
+    await ended(kept);
+    const lost = startChat(turn('msg00000004', 'Again', { resume: 'codex:thread-gone-0001', history }));
+    await until(() => doneOf(lost, 'msg00000004') !== undefined, 'done');
+    expect(requests(lost, 'thread/start')).toHaveLength(1);
+    expect(lost.lines).toContainEqual({ t: 'session', id: 'codex:thread-new-0001' });
+    const text = inputText(requests(lost, 'turn/start')[0] ?? {});
+    expect(text).toContain('<chat-history>');
+    expect(text).toContain('Ada: Earlier question');
+    expect(text).toContain('You: Earlier answer\n[tools: mcp__metro__bash]');
+    await ended(lost);
+  });
+
+  test("shows Metro's tool calls and the subagents' as parts, names who asked, and never streams a subagent's text", async () => {
+    const run = startChat(turn('msg00000005', 'TOOL SUB'));
+    await until(() => doneOf(run, 'msg00000005') !== undefined, 'done');
+    const tools = toolsOf(run, 'msg00000005');
+    const last = (id: string): Line | undefined => tools.filter((part) => part.id === id).at(-1);
+    expect(last('call_1')).toEqual({ type: 'tool', id: 'call_1', name: 'mcp__metro__bash', input: '{"command":"ls"}', result: 'file.txt', ok: true });
+    expect(last('collab_1')).toMatchObject({ name: 'spawn_agent', input: '{"prompt":"look around"}', ok: true });
+    expect(last('call_sub')).toMatchObject({ name: 'mcp__metro__read_file', result: 'file.txt', ok: true });
+    expect(run.lines).toContainEqual({ t: 'call', id: 'call_1', of: ['msg00000005'] });
+    expect(run.lines).toContainEqual({ t: 'call', id: 'call_sub', of: ['msg00000005'] });
+    expect(textOf(run, 'msg00000005')).toBe('Hello there');
+    await ended(run);
+  });
+
+  test('steers a message sent during a turn into it, and the rest of the turn answers that message', async () => {
+    const run = startChat(turn('msg00000006', 'SLOW'));
+    await until(() => textOf(run, 'msg00000006') === 'Working', 'the first words');
+    run.send(turn('msg00000007', 'and this too', { resume: undefined }));
+    await until(() => doneOf(run, 'msg00000007') !== undefined, 'the steered reply');
+    expect(run.lines).toContainEqual({ t: 'took', r: 'msg00000007' });
+    expect(requests(run, 'turn/steer')[0]?.expectedTurnId).toBe('turn-1');
+    expect(requests(run, 'turn/start')).toHaveLength(1);
+    expect(doneOf(run, 'msg00000006')).toMatchObject({ state: 'done' });
+    expect(textOf(run, 'msg00000007')).toBe('Steered answer');
+    expect(doneOf(run, 'msg00000007')).toMatchObject({ state: 'done', tokens: 107 });
+    await ended(run);
+  });
+
+  test('a stop interrupts the turn and ends its reply as stopped', async () => {
+    const run = startChat(turn('msg00000008', 'SLOW'));
+    await until(() => textOf(run, 'msg00000008') === 'Working', 'the first words');
+    run.send({ t: 'stop' });
+    await until(() => doneOf(run, 'msg00000008') !== undefined, 'the stopped reply');
+    expect(requests(run, 'turn/interrupt')[0]).toEqual({ threadId: 'thread-new-0001', turnId: 'turn-1' });
+    expect(doneOf(run, 'msg00000008')).toMatchObject({ state: 'stopped', error: null });
+    await ended(run);
+  });
+
+  test("a used-up plan ends the reply with the gateway's sentence, and a dying Codex ends it with an error", async () => {
+    const failed = startChat(turn('msg00000009', 'FAIL'));
+    await until(() => doneOf(failed, 'msg00000009') !== undefined, 'done');
+    expect(doneOf(failed, 'msg00000009')).toMatchObject({ state: 'error', error: 'metro gateway: the ChatGPT plan of this account is used up until 18:00.' });
+    await ended(failed);
+    const dying = startChat(turn('msg00000010', 'DIE'));
+    await until(() => doneOf(dying, 'msg00000010') !== undefined, 'done');
+    expect(String(doneOf(dying, 'msg00000010')?.error)).toContain('Codex stopped before it finished this reply');
+    expect(doneOf(dying, 'msg00000010')?.state).toBe('error');
+    expect(await dying.exited).toBe(0);
+  });
+
+  test('asks once more when a turn ends without an answer, and a later message on another Codex model names it in the body', async () => {
+    const run = startChat(turn('msg00000011', 'SILENT'));
+    await until(() => doneOf(run, 'msg00000011') !== undefined, 'done');
+    const starts = requests(run, 'turn/start');
+    expect(starts).toHaveLength(2);
+    expect(inputText(starts[1] ?? {})).toContain('Metro: your last turn ended without an answer');
+    expect(textOf(run, 'msg00000011')).toBe('Hello there');
+    run.send(turn('msg00000012', 'Hi', { model: { connection: 'connCodex02', model: 'gpt-y' }, effort: 'max' }));
+    await until(() => doneOf(run, 'msg00000012') !== undefined, 'done');
+    expect(requests(run, 'turn/start')[2]).toMatchObject({ model: 'connCodex02/gpt-y', effort: 'xhigh' });
+    await ended(run);
+  });
+});
+
+describe('the Codex settings', () => {
+  test('the config quotes every value and the environment keeps only what Codex needs', () => {
+    const places = codexPlaces('/home/runner', CHAT);
+    expect(places).toEqual({ home: `/home/runner/codex/${CHAT}`, work: `/home/runner/codex/${CHAT}/work` });
+    expect(codexPlaces('/home/runner', '../etc').home).toMatch(/^\/home\/runner\/codex\/once-[A-Za-z0-9_-]{11}$/);
+    const config = codexConfig({ gateway: 'http://10.0.0.1:8420/gateway', mcp: 'http://10.0.0.1:8420/mcp', chat: null, stream: null, pick: { connection: 'connCodex01', model: 'gpt-"x' } });
+    expect(config).toContain('model = "gpt-\\"x"');
+    expect(config).toContain('http_headers = { "x-metro-model" = "connCodex01/gpt-\\"x" }');
+    expect(config).toContain('http_headers = { "x-metro-chat" = "1", "x-metro-computer" = "codex" }');
+    expect(codexEnv({ PATH: '/bin', METRO_AGENT_KEY: KEY, SECRET: 'x' }, places, KEY)).toEqual({ PATH: '/bin', HOME: places.home, CODEX_HOME: places.home, METRO_RUNNER_KEY: KEY });
+  });
+
+  test('the effort maps to Codex levels, and asked sends none', () => {
+    expect(choiceParams({ effort: null, model: null }, { pick: PICK, effort: null })).toEqual({ model: 'gpt-x' });
+    expect(choiceParams({ effort: 'max', model: PICK }, { pick: PICK, effort: 'low' })).toEqual({ model: 'gpt-x', effort: 'xhigh' });
+    expect(choiceParams({ effort: null, model: null }, { pick: PICK, effort: 'medium' })).toEqual({ model: 'gpt-x', effort: 'medium' });
+  });
+});

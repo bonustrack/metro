@@ -7,7 +7,9 @@ import { RUNNER_PORT } from '@metro-labs/core/runner-link';
 import { projectFolder } from './session-store.js';
 import { setupEnv, startRunnerService } from './runner-service.js';
 
-const CHAT_ENTRY = join(dirname(fileURLToPath(import.meta.url)), 'chat-main.ts');
+const HERE = dirname(fileURLToPath(import.meta.url));
+const CHAT_ENTRY = join(HERE, 'chat-main.ts');
+const CODEX_ENTRY = join(HERE, 'codex-main.ts');
 
 function signalGroup(child: ChildProcessWithoutNullStreams, signal: NodeJS.Signals): void {
   try {
@@ -29,7 +31,7 @@ const service = startRunnerService({
   port: Number(process.env.METRO_RUNNER_PORT) || RUNNER_PORT,
   hostname: process.env.METRO_RUNNER_HOST ?? '0.0.0.0',
   key: given('METRO_AGENT_KEY'),
-  start: (setup) => spawn(process.execPath, [CHAT_ENTRY], { cwd: home, env: setupEnv(process.env, setup), stdio: ['pipe', 'pipe', 'pipe'], detached: true }),
+  start: (setup) => spawn(process.execPath, [setup.codex === undefined ? CHAT_ENTRY : CODEX_ENTRY], { cwd: home, env: setupEnv(process.env, setup), stdio: ['pipe', 'pipe', 'pipe'], detached: true }),
   signal: signalGroup,
   transcripts: join(claudeDir, 'projects', projectFolder(home)),
 });
