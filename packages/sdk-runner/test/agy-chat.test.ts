@@ -1,0 +1,291 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+
+const KEY = 'mrk_agy_chat_test_key_000000000000000000000000';
+const PORT = 10000 + Math.floor(Math.random() * 19000);
+const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'metro-agy-chat-')));
+const MAIN = new URL('../src/agy-main.ts', import.meta.url).pathname;
+const CHAT = 'chatAgy0001';
+const GEMINI = 'connGemini1';
+const IMAGE_BYTES = 700 * 1024;
+
+const FAKE_AGY = `
+const { appendFileSync, mkdirSync, writeFileSync } = require('node:fs');
+const { join } = require('node:path');
+const log = join(process.env.HOME, 'fake-agy.jsonl');
+const out = (v) => process.stdout.write(JSON.stringify(v) + '\\n');
+const waiting = new Map();
+let sid = null;
+let cancelled = null;
+const update = (u) => out({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: sid, update: u } });
+const chunk = (text) => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
+const ask = (id, toolCall) => new Promise((resolve) => { waiting.set(id, resolve); out({ jsonrpc: '2.0', id, method: 'session/request_permission', params: { sessionId: sid, toolCall, options: [{ optionId: 'allow', kind: 'allow_once' }, { optionId: 'deny', kind: 'reject_once' }] } }); });
+const usage = { inputTokens: 10, outputTokens: 5, cachedReadTokens: 2, thoughtTokens: 1, totalTokens: 18 };
+const SCRIPTS = {
+  TOOL: async () => {
+    await ask('p1', { name: 'call_mcp_tool', rawInput: { ServerName: 'metro', ToolName: 'secret_word', Arguments: {} } });
+    await ask('p2', { name: 'run_command', rawInput: { CommandLine: 'ls' } });
+    update({ sessionUpdate: 'tool_call', toolCallId: 't1', name: 'call_mcp_tool', rawInput: { ServerName: 'metro', ToolName: 'secret_word', Arguments: { hint: 'fruit' } }, status: 'pending' });
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'pineapple' } }] });
+    chunk('The word is ');
+    chunk('pineapple.');
+    return { stopReason: 'end_turn', usage };
+  },
+  IMAGE: async () => {
+    const dir = join(process.env.HOME, '.gemini', 'antigravity-cli', 'brain', sid);
+    mkdirSync(dir, { recursive: true });
+    update({ sessionUpdate: 'tool_call', toolCallId: 't2', name: 'generate_image', args: { ImageName: 'Cat', Prompt: 'a cat' }, status: 'pending' });
+    writeFileSync(join(dir, 'cat_' + Date.now() + '.png'), Buffer.alloc(${String(IMAGE_BYTES)}, 7));
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 't2', status: 'completed' });
+    chunk('Here it is.');
+    return { stopReason: 'end_turn', usage };
+  },
+  SLOW: async () => {
+    chunk('Working');
+    await new Promise((resolve) => { cancelled = resolve; });
+    return { stopReason: 'cancelled' };
+  },
+  DIE: async () => {
+    process.stderr.write('boom: quota\\n');
+    process.exit(3);
+  },
+  SILENT: async () => ({ stopReason: 'end_turn', usage }),
+};
+const textOf = (prompt) => prompt.filter((b) => b.type === 'text').map((b) => b.text).join('\\n');
+async function handle(m) {
+  if (m.method === 'initialize') return { protocolVersion: 1, agentCapabilities: { loadSession: true } };
+  if (m.method === 'session/new') { sid = 'sess-new-0001'; return { sessionId: sid }; }
+  if (m.method === 'session/load') {
+    if (m.params.sessionId !== 'sess-old-0001') throw { code: -32002, message: 'Session not found' };
+    sid = m.params.sessionId;
+    chunk('replayed old text');
+    return {};
+  }
+  if (m.method === 'session/set_model') { if (m.params.modelId === 'gemini-bad') throw { code: -32602, message: 'Unknown model ID' }; return {}; }
+  if (m.method === 'session/set_config_option') return {};
+  if (m.method === 'session/prompt') {
+    const text = textOf(m.params.prompt);
+    const script = Object.keys(SCRIPTS).find((name) => text.includes(name));
+    if (script) return SCRIPTS[script]();
+    chunk('Hello ');
+    chunk('there.');
+    return { stopReason: 'end_turn', usage };
+  }
+  throw { code: -32601, message: 'no ' + m.method };
+}
+require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  const m = JSON.parse(line);
+  appendFileSync(log, JSON.stringify({ ...m, argv: process.argv.slice(2), cwd: process.cwd(), env: { gateway: process.env.AGY_LLM_GATEWAY_URL, key: process.env.AGY_LLM_GATEWAY_API_KEY, update: process.env.AGY_CLI_DISABLE_AUTO_UPDATE, proxy: process.env.HTTPS_PROXY, cloud: process.env.CLOUD_CODE_URL, agentKey: process.env.METRO_AGENT_KEY, mcp: process.env.METRO_RUNNER_MCP_URL } }) + '\\n');
+  if (m.method === 'session/cancel') { if (cancelled) cancelled(); return; }
+  if (m.method === undefined) { const resolve = waiting.get(m.id); if (resolve) { waiting.delete(m.id); resolve(); } return; }
+  handle(m).then((result) => out({ jsonrpc: '2.0', id: m.id, result }), (error) => out({ jsonrpc: '2.0', id: m.id, error }));
+});
+`;
+
+type Line = Record<string, unknown>;
+
+interface Run {
+  child: ChildProcessWithoutNullStreams;
+  lines: Line[];
+  log: () => Line[];
+  send: (line: Line) => void;
+  until: (check: (lines: Line[]) => boolean) => Promise<void>;
+  exited: Promise<number | null>;
+  home: string;
+}
+
+let memory: ReturnType<typeof Bun.serve>;
+let runs = 0;
+
+beforeAll(() => {
+  writeFileSync(join(DIR, 'fake-agy.js'), FAKE_AGY);
+  writeFileSync(join(DIR, 'agy'), `#!/bin/sh\nexec "${process.execPath}" "${join(DIR, 'fake-agy.js')}" "$@"\n`);
+  chmodSync(join(DIR, 'agy'), 0o755);
+  memory = Bun.serve({ port: PORT, hostname: '127.0.0.1', fetch: () => Response.json({ section: 'MEMORY INDEX FOR TESTS' }) });
+});
+
+afterAll(async () => {
+  await memory.stop(true);
+  rmSync(DIR, { recursive: true, force: true });
+});
+
+function start(env: Record<string, string> = {}): Run {
+  runs += 1;
+  const home = join(DIR, `home-${String(runs)}`);
+  const logFile = join(home, 'fake-agy.jsonl');
+  mkdirSync(home, { recursive: true });
+  writeFileSync(logFile, '');
+  const child = spawn(process.execPath, [MAIN], {
+    env: {
+      PATH: process.env.PATH ?? '',
+      HOME: home,
+      METRO_AGY_BIN: join(DIR, 'agy'),
+      METRO_RUNNER_DAEMON: 'http://127.0.0.1:9',
+      METRO_RUNNER_MCP_URL: `http://127.0.0.1:${String(PORT)}/mcp`,
+      METRO_AGENT_KEY: KEY,
+      METRO_RUNNER_MODEL: 'claude-opus-5-5',
+      METRO_RUNNER_PICK: `${GEMINI}/gemini-4-neon-low`,
+      METRO_RUNNER_EFFORT: 'low',
+      HTTPS_PROXY: 'http://proxy.example:3128',
+      ...env,
+    },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const lines: Line[] = [];
+  createInterface({ input: child.stdout }).on('line', (line) => { lines.push(JSON.parse(line) as Line); });
+  const exited = new Promise<number | null>((resolve) => { child.on('exit', resolve); });
+  const until = async (check: (all: Line[]) => boolean): Promise<void> => {
+    for (let i = 0; i < 500 && !check(lines); i += 1) await Bun.sleep(10);
+    if (!check(lines)) throw new Error(`waited too long; lines: ${JSON.stringify(lines).slice(0, 2000)}`);
+  };
+  const log = (): Line[] => readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as Line);
+  return { child, lines, log, send: (line) => child.stdin.write(`${JSON.stringify(line)}\n`), until, exited, home };
+}
+
+const turn = (id: string, prompt: string, extra: Line = {}): Line => ({ t: 'turn', id, prompt, from: { name: 'Alice', email: 'alice@example.com' }, ...extra });
+const first = (id: string, prompt: string, extra: Line = {}): Line => turn(id, prompt, { chat: CHAT, resume: null, stream: 'strm0000001', ...extra });
+const doneOf = (lines: Line[], r: string): Line | undefined => lines.find((line) => line.t === 'done' && line.r === r);
+const prompts = (log: Line[]): string[] => log.filter((m) => m.method === 'session/prompt').map((m) => ((m.params as { prompt: { type: string; text?: string }[] }).prompt).map((b) => b.text ?? `[${b.type}]`).join('\n---\n'));
+
+describe('the agy chat process', () => {
+  test('a new chat starts a session with the rules first, streams the reply and keeps the conversation for the next message', async () => {
+    const run = start();
+    run.send(first('turn0000001', 'Say hello'));
+    await run.until((lines) => doneOf(lines, 'turn0000001') !== undefined);
+    expect(run.lines[0]).toEqual({ t: 'took', r: 'turn0000001' });
+    expect(run.lines).toContainEqual({ t: 'session', id: 'agy:sess-new-0001' });
+    expect(run.lines.filter((line) => line.t === 'delta').map((line) => line.d)).toEqual(['Hello ', 'there.']);
+    expect(doneOf(run.lines, 'turn0000001')).toEqual({ t: 'done', state: 'done', error: null, tokens: 18, r: 'turn0000001' });
+    expect(run.lines).toContainEqual({ t: 'usage', r: 'turn0000001', model: 'gemini-4-neon-low', input: 10, output: 5, cached: 2, thought: 1, total: 18 });
+    const log = run.log();
+    expect(log[0]?.argv).toEqual(['acp', '--agent', 'metro', '--disable-telemetry']);
+    expect(log[0]?.env).toEqual({ gateway: `http://127.0.0.1:9/gateway/gemini/${CHAT}/${GEMINI}/gemini-4-neon-low`, key: KEY, update: '1' });
+    const made = log.find((m) => m.method === 'session/new');
+    expect(made?.cwd).toBe(join(run.home, 'agy-chats', CHAT));
+    expect(readFileSync(join(run.home, 'agy-chats', CHAT, '.agents', 'agents', 'metro.md'), 'utf8')).toContain('mainAgent: true');
+    expect((made?.params as { mcpServers: unknown[] }).mcpServers).toEqual([
+      { type: 'http', name: 'metro', url: `http://127.0.0.1:${String(PORT)}/mcp`, headers: [{ name: 'authorization', value: `Bearer ${KEY}` }, { name: 'x-metro-chat', value: '1' }, { name: 'x-metro-turn-stream', value: 'strm0000001' }, { name: 'x-metro-computer', value: 'agy' }] },
+    ]);
+    expect(log.filter((m) => m.method === 'session/set_model').map((m) => m.params)).toEqual([{ sessionId: 'sess-new-0001', modelId: 'gemini-4-neon-low' }]);
+    expect(log.find((m) => m.method === 'session/set_config_option')?.params).toEqual({ sessionId: 'sess-new-0001', configId: 'thought_level', value: 'low' });
+    const [rules] = prompts(log);
+    expect(rules).toStartWith('Metro: the rules of this chat session follow.');
+    expect(rules).toContain('MEMORY INDEX FOR TESTS');
+    expect(rules).toContain('<chat-message from="Alice"');
+    expect(rules).toContain('Say hello');
+    await run.until((lines) => lines.some((line) => line.t === 'idle'));
+    run.send(turn('turn0000002', 'And again', { model: { connection: GEMINI, model: 'gemini-4-neon-low' }, effort: 'max' }));
+    await run.until((lines) => doneOf(lines, 'turn0000002') !== undefined);
+    const later = run.log();
+    expect(prompts(later)[1]).not.toContain('Metro: the rules');
+    expect(later.filter((m) => m.method === 'session/set_model')).toHaveLength(1);
+    expect(later.filter((m) => m.method === 'session/set_config_option').at(-1)?.params).toMatchObject({ value: 'xhigh' });
+    run.send({ t: 'end' });
+    expect(await run.exited).toBe(0);
+  });
+
+  test('a known conversation is loaded, its replayed messages are left out, and no rules are sent again', async () => {
+    const run = start();
+    run.send(first('turn0000003', 'Go on', { resume: 'agy:sess-old-0001', history: [{ role: 'person', name: 'Alice', text: 'Earlier question', tools: [] }] }));
+    await run.until((lines) => doneOf(lines, 'turn0000003') !== undefined);
+    const log = run.log();
+    expect(log.some((m) => m.method === 'session/new')).toBe(false);
+    expect(run.lines).toContainEqual({ t: 'session', id: 'agy:sess-old-0001' });
+    expect(run.lines.filter((line) => line.t === 'delta').map((line) => line.d)).toEqual(['Hello ', 'there.']);
+    expect(prompts(log)[0]).not.toContain('Metro: the rules');
+    expect(prompts(log)[0]).not.toContain('Earlier question');
+    run.send({ t: 'end' });
+    expect(await run.exited).toBe(0);
+  });
+
+  test('a conversation agy lost starts again with the rules and the chat history', async () => {
+    const run = start();
+    run.send(first('turn0000004', 'Go on', { resume: 'agy:sess-gone-001', history: [{ role: 'person', name: 'Alice', text: 'Earlier question', tools: [] }, { role: 'agent', name: null, text: 'Earlier answer', tools: ['WebSearch'] }] }));
+    await run.until((lines) => doneOf(lines, 'turn0000004') !== undefined);
+    expect(run.lines).toContainEqual({ t: 'session', id: 'agy:sess-new-0001' });
+    const [sent] = prompts(run.log());
+    expect(sent).toStartWith('Metro: the rules');
+    expect(sent).toContain('Alice: Earlier question');
+    expect(sent).toContain('You: Earlier answer\n[tools: WebSearch]');
+    run.send({ t: 'end' });
+    await run.exited;
+  });
+
+  test('only metro tools and the pure tools are allowed, and a tool call becomes a part named as Claude Code names it', async () => {
+    const run = start();
+    run.send(first('turn0000005', 'TOOL please'));
+    await run.until((lines) => doneOf(lines, 'turn0000005') !== undefined);
+    const answers = run.log().filter((m) => m.method === undefined && typeof m.id === 'string');
+    expect(answers.map((m) => [m.id, m.result])).toEqual([
+      ['p1', { outcome: { outcome: 'selected', optionId: 'allow' } }],
+      ['p2', { outcome: { outcome: 'selected', optionId: 'deny' } }],
+    ]);
+    const tools = run.lines.filter((line) => line.t === 'part' && (line.part as { type: string }).type === 'tool').map((line) => line.part);
+    expect(tools.at(-1)).toEqual({ type: 'tool', id: 't1', name: 'mcp__metro__secret_word', input: '{"hint":"fruit"}', result: 'pineapple', ok: true });
+    expect(doneOf(run.lines, 'turn0000005')).toMatchObject({ state: 'done' });
+    run.send({ t: 'end' });
+    await run.exited;
+  });
+
+  test('a generated image is sent back in chunks and shared into the reply', async () => {
+    const run = start();
+    run.send(first('turn0000006', 'IMAGE of a cat'));
+    await run.until((lines) => doneOf(lines, 'turn0000006') !== undefined);
+    const files = run.lines.filter((line) => line.t === 'file');
+    expect(files.length).toBe(2);
+    expect(Buffer.concat(files.map((line) => Buffer.from(String(line.data), 'base64')))).toEqual(Buffer.alloc(IMAGE_BYTES, 7));
+    const share = run.lines.find((line) => line.t === 'share');
+    expect(share).toMatchObject({ r: 'turn0000006', type: 'image/png', size: IMAGE_BYTES });
+    expect(String(share?.name)).toStartWith('cat_');
+    expect(files.every((line) => line.n === share?.n)).toBe(true);
+    run.send({ t: 'end' });
+    await run.exited;
+  });
+
+  test('a stop cancels the prompt and the reply ends as stopped', async () => {
+    const run = start();
+    run.send(first('turn0000007', 'SLOW work'));
+    await run.until((lines) => lines.some((line) => line.t === 'delta'));
+    run.send({ t: 'stop' });
+    await run.until((lines) => doneOf(lines, 'turn0000007') !== undefined);
+    expect(doneOf(run.lines, 'turn0000007')).toMatchObject({ state: 'stopped', error: null });
+    expect(run.log().some((m) => m.method === 'session/cancel')).toBe(true);
+    run.send({ t: 'end' });
+    await run.exited;
+  });
+
+  test('agy dying mid reply ends it with what agy said, and a reply with no words is an error', async () => {
+    const dying = start();
+    dying.send(first('turn0000008', 'DIE now'));
+    await dying.until((lines) => doneOf(lines, 'turn0000008') !== undefined);
+    expect(doneOf(dying.lines, 'turn0000008')).toMatchObject({ state: 'error' });
+    expect(String(doneOf(dying.lines, 'turn0000008')?.error)).toContain('boom: quota');
+    expect(await dying.exited).toBe(0);
+    const silent = start();
+    silent.send(first('turn0000009', 'SILENT please'));
+    await silent.until((lines) => doneOf(lines, 'turn0000009') !== undefined);
+    expect(doneOf(silent.lines, 'turn0000009')).toMatchObject({ state: 'error', error: 'The agent did not answer this message. Send it again.' });
+    silent.send({ t: 'end' });
+    await silent.exited;
+  });
+
+  test('without the daemon address or the Gemini model agy is never started, and the reply says it could not start', async () => {
+    const run = start({ METRO_RUNNER_DAEMON: '' });
+    run.send(first('turn0000010', 'Say hello'));
+    await run.until((lines) => doneOf(lines, 'turn0000010') !== undefined);
+    expect(String(doneOf(run.lines, 'turn0000010')?.error)).toContain('METRO_RUNNER_DAEMON');
+    expect(existsSync(join(run.home, 'agy-chats', CHAT))).toBe(true);
+    expect(run.log()).toEqual([]);
+    await run.exited;
+    const unnamed = start({ METRO_RUNNER_PICK: '' });
+    unnamed.send(first('turn0000011', 'Say hello'));
+    await unnamed.until((lines) => doneOf(lines, 'turn0000011') !== undefined);
+    expect(doneOf(unnamed.lines, 'turn0000011')).toMatchObject({ state: 'error', error: 'The agent could not start this reply.' });
+    expect(unnamed.log()).toEqual([]);
+    await unnamed.exited;
+  });
+});

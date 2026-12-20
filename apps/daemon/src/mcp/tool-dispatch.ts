@@ -41,7 +41,7 @@ import { channelArgsError, channelScopeDenied, dispatchListChannels } from './ch
 import { callConnectorTool, connectorToolsVersion, errorResult, forwardedTool, SERVER_TOOLS, servedTool, SKILL_TOOLS, type ConnectorResult } from '../mcp-server/connector-tools.js';
 import { skillUseMeta, skillUseOf } from '@metro-labs/core/skill-use';
 import { markChatCalls } from '../mcp-server/chat-marks.js';
-import { chatCallAskers, toolUseOf } from '../mcp-server/chat-askers.js';
+import { callAskers } from '../mcp-server/chat-askers.js';
 import { connectorCallAnswered } from './server-approvals.js';
 import { chatCallMeta, TOOL_CALL } from '@metro-labs/http/mcp-server-protocol';
 import { askersMeta, callThread, forwardCall, OLD_MEMORY_TOOL, OLD_MEMORY_TOOLS } from './forward-tools.js';
@@ -173,7 +173,7 @@ function argsRefusal(name: string, a: Record<string, unknown>): ToolResult | und
 
 async function chatAskersOf(name: string, a: Record<string, unknown>, meta: unknown, hooks: ToolHooks): Promise<string[] | null> {
   if (hooks.chat !== true) return null;
-  return channelDecision(name, a).access === 'ask' ? chatCallAskers(toolUseOf(meta)) : [];
+  return channelDecision(name, a).access === 'ask' ? callAskers(meta, hooks.stream) : [];
 }
 
 async function runTool(
@@ -229,7 +229,7 @@ export async function callToolHandler(
 }
 
 const forwardAskers = (req: CallRequest, hooks: ToolHooks): Promise<string[] | null> =>
-  hooks.chat === true ? chatCallAskers(toolUseOf(req.params._meta)) : Promise.resolve(null);
+  hooks.chat === true ? callAskers(req.params._meta, hooks.stream) : Promise.resolve(null);
 
 async function forwardedToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ConnectorResult> {
   const args = req.params.arguments ?? {};
@@ -237,8 +237,8 @@ async function forwardedToolHandler(req: CallRequest, hooks: ToolHooks): Promise
   return forwardCall(req.params.name, args, { thread: callThread(req.params, hooks.chat === true), askers: await forwardAskers(req, hooks) });
 }
 
-async function chatConnectorCall(req: CallRequest, args: Record<string, unknown>): Promise<ConnectorResult> {
-  const users = await chatCallAskers(toolUseOf(req.params._meta));
+async function chatConnectorCall(req: CallRequest, args: Record<string, unknown>, hooks: ToolHooks): Promise<ConnectorResult> {
+  const users = await callAskers(req.params._meta, hooks.stream);
   const marks = markChatCalls(args, users);
   const result = await callConnectorTool(req.params.name, args, {}, chatCallMeta(users));
   connectorCallAnswered(result, { marks, users });
@@ -269,7 +269,7 @@ function connectorToolHandler(req: CallRequest, hooks: ToolHooks): Promise<Conne
   settlePromptsFor(req.params.name, args);
   if (SKILL_TOOLS.has(req.params.name)) return skillToolCall(req, args, hooks);
   if (req.params.name !== TOOL_CALL) return searchToolCall(req, args, hooks);
-  return hooks.chat === true ? chatConnectorCall(req, args) : sessionConnectorCall(args);
+  return hooks.chat === true ? chatConnectorCall(req, args, hooks) : sessionConnectorCall(args);
 }
 
 function computerToolHandler(req: CallRequest, hooks: ToolHooks): Promise<ComputerResult> {

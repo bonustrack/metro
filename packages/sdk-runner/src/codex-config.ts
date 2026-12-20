@@ -1,12 +1,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CHAT_MCP_HEADER, CHAT_MODEL_HEADER, chatModelFromText, chatModelText, COMPUTER_MCP_HEADER, isChatEffort, TURN_STREAM_HEADER, type ChatEffort, type ChatModel } from '@metro-labs/core/chat';
+import { CHAT_MCP_HEADER, CHAT_MODEL_HEADER, chatModelText, COMPUTER_MCP_HEADER, TURN_STREAM_HEADER, type ChatEffort, type ChatModel } from '@metro-labs/core/chat';
 import { newId, parseId } from '@metro-labs/core/ids';
 import { runnerConfig, type RunnerConfig } from './config.js';
+import { effortOf, PICK_VAR, pickOf } from './runtime-env.js';
 
 const KEY_VAR = 'METRO_RUNNER_KEY';
-export const CODEX_PICK_VAR = 'METRO_CODEX_PICK';
-export const CODEX_EFFORT_VAR = 'METRO_CODEX_EFFORT';
 const KEY_HEADER = 'x-metro-key';
 const CODEX_COMPUTER = 'codex';
 const PROVIDER = 'metro';
@@ -39,11 +38,10 @@ const given = (value: string | undefined): string | null => (value === undefined
 
 export function codexSettings(env: NodeJS.ProcessEnv = process.env): CodexSettings {
   const gateway = given(env.ANTHROPIC_BASE_URL);
-  const pick = chatModelFromText(given(env[CODEX_PICK_VAR]) ?? '');
-  if (gateway === null || pick === null) throw new Error(`ANTHROPIC_BASE_URL and ${CODEX_PICK_VAR} must be set; the runner starts this process for a Codex chat`);
-  const effort = env[CODEX_EFFORT_VAR];
+  const pick = pickOf(env);
+  if (gateway === null || pick === null) throw new Error(`ANTHROPIC_BASE_URL and ${PICK_VAR} must be set; the runner starts this process for a Codex chat`);
   const cfg = runnerConfig(env);
-  return { cfg, gateway: gateway.replace(/\/+$/, ''), pick, effort: isChatEffort(effort) ? effort : null, bin: given(env.METRO_CODEX_BIN) ?? 'codex', home: given(env.HOME) ?? cfg.agentHome };
+  return { cfg, gateway: gateway.replace(/\/+$/, ''), pick, effort: effortOf(env), bin: given(env.METRO_CODEX_BIN) ?? 'codex', home: given(env.HOME) ?? cfg.agentHome };
 }
 
 const quoted = (value: string): string => JSON.stringify(value);

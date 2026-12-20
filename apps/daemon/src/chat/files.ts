@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { pipeline, Transform, type Readable } from 'node:stream';
+import { pipeline, Readable, Transform } from 'node:stream';
 import { CHAT_FILE_MAX, CHAT_PARTS_MAX, fileNameOf, fileTypeOf, type ChatFile } from '@metro-labs/core/chat';
 import { newId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
@@ -57,6 +57,14 @@ interface Shared {
 export interface ShareInput extends Shared {
   chat: string;
   message: string;
+}
+
+export interface StoreInput {
+  chat: string;
+  message: string;
+  name: string;
+  type: string;
+  bytes: Buffer;
 }
 
 const idOf = (value: unknown): string | null => (typeof value === 'string' && CHAT_ID_RE.test(value) ? value : null);
@@ -189,6 +197,12 @@ export class ChatFiles {
     const size = await copyIntoHome(input.path, path, realpathSync(dirname(root)), CHAT_FILE_MAX);
     this.keep(input.chat, id, { name: input.name, type: input.type, size, chat: input.chat, message: input.message, at: this.now() });
     return { id, name: input.name, type: input.type, size };
+  }
+
+  async store(input: StoreInput): Promise<ChatFile> {
+    const file: ChatFile = { id: newId(), name: input.name, type: input.type, size: input.bytes.length };
+    await this.receive(input.chat, input.message, file, Readable.from([input.bytes]));
+    return file;
   }
 
   async sweep(ttlMs: number, maxBytes: number): Promise<number> {

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { rmSync } from 'node:fs';
 import type { ChatModel } from '@metro-labs/core/chat';
-import type { CodexSetup } from '@metro-labs/core/runner-link';
+import type { RuntimeSetup } from '@metro-labs/core/runner-link';
 import type { Connection, ModelSetup } from '@metro-labs/inference/model-config';
 import type { TurnInput } from '../src/chat/queue.ts';
-import { codexSetupFor } from '../src/chat/runner-setup.ts';
+import { runtimeSetupFor } from '../src/chat/runner-setup.ts';
 import { ALICE, ALICE_ID, FakeChild, only, rig as makeRig, tick, until, type Rig } from './chat-rig.ts';
 
 const CHAT = 'chatCodex01';
@@ -33,13 +33,13 @@ afterEach(() => {
 interface CodexRig {
   made: Rig;
   remote: FakeChild[];
-  spawned: CodexSetup[];
+  spawned: RuntimeSetup[];
   asked: { chat: string; before: string }[];
 }
 
 function codexRig(history: () => Promise<unknown[]> = () => Promise.resolve(HISTORY), over: Parameters<typeof makeRig>[0] = {}): CodexRig {
   const remote: FakeChild[] = [];
-  const spawned: CodexSetup[] = [];
+  const spawned: RuntimeSetup[] = [];
   const asked: { chat: string; before: string }[] = [];
   const made = makeRig({
     runner: {
@@ -49,7 +49,7 @@ function codexRig(history: () => Promise<unknown[]> = () => Promise.resolve(HIST
         remote.push(child);
         return child;
       },
-      takes: (given) => codexSetupFor(given, SETUP),
+      takes: (given) => runtimeSetupFor(given, SETUP),
     },
     history: (chat, before) => {
       asked.push({ chat, before });
@@ -76,21 +76,21 @@ const ended = (child: FakeChild): boolean => child.sent.some((line) => line.t ==
 
 describe('which chats run in Codex', () => {
   test("a chat goes to Codex when its pick is on a Codex connection, else when the route's first model is, with the route's effort", () => {
-    expect(codexSetupFor({ model: CODEX_PICK }, SETUP)).toEqual({ runtime: 'codex', pick: CODEX_PICK, effort: 'low' });
-    expect(codexSetupFor({ model: null }, SETUP)).toEqual({ runtime: 'codex', pick: CODEX_PICK, effort: 'low' });
-    expect(codexSetupFor({ model: CLAUDE_PICK }, SETUP)).toBeNull();
-    expect(codexSetupFor({ model: { connection: 'connGone001', model: 'gpt-x' } }, SETUP)).toBeNull();
+    expect(runtimeSetupFor({ model: CODEX_PICK }, SETUP)).toEqual({ name: 'codex', pick: CODEX_PICK, effort: 'low' });
+    expect(runtimeSetupFor({ model: null }, SETUP)).toEqual({ name: 'codex', pick: CODEX_PICK, effort: 'low' });
+    expect(runtimeSetupFor({ model: CLAUDE_PICK }, SETUP)).toBeNull();
+    expect(runtimeSetupFor({ model: { connection: 'connGone001', model: 'gpt-x' } }, SETUP)).toBeNull();
     const claudeRoute: ModelSetup = { ...SETUP, primary: { connection: 'connClaude1', model: '' }, effort: { main: 'high' } };
-    expect(codexSetupFor({ model: undefined }, claudeRoute)).toBeNull();
-    expect(codexSetupFor({ model: CODEX_PICK }, claudeRoute)).toEqual({ runtime: 'codex', pick: CODEX_PICK, effort: 'high' });
-    expect(codexSetupFor({ model: CODEX_PICK }, { ...SETUP, effort: { main: 'asked' } })).toEqual({ runtime: 'codex', pick: CODEX_PICK });
+    expect(runtimeSetupFor({ model: undefined }, claudeRoute)).toBeNull();
+    expect(runtimeSetupFor({ model: CODEX_PICK }, claudeRoute)).toEqual({ name: 'codex', pick: CODEX_PICK, effort: 'high' });
+    expect(runtimeSetupFor({ model: CODEX_PICK }, { ...SETUP, effort: { main: 'asked' } })).toEqual({ name: 'codex', pick: CODEX_PICK });
   });
 
   test('a new Codex chat starts in the runner with its setup, and no earlier messages are read', async () => {
     const { made, remote, spawned, asked } = codexRig();
     made.turns.start(input(1, CODEX_PICK));
     await until(() => remote.length === 1 && only(remote).sent.length === 1);
-    expect(spawned).toEqual([{ runtime: 'codex', pick: CODEX_PICK, effort: 'low' }]);
+    expect(spawned).toEqual([{ name: 'codex', pick: CODEX_PICK, effort: 'low' }]);
     expect(only(remote).sent[0]).toMatchObject({ t: 'turn', id: 'msg00000001', chat: CHAT, resume: null, model: CODEX_PICK });
     expect(only(remote).sent[0]?.history).toBeUndefined();
     expect(made.children).toHaveLength(0);

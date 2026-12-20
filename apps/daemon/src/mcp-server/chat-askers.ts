@@ -15,6 +15,11 @@ interface Known {
 
 const known = new Map<string, Known>();
 const waiting = new Map<string, Set<(users: string[]) => void>>();
+let streamAskers: (stream: string) => string[] = () => [];
+
+export function setStreamAskers(lookup: (stream: string) => string[]): void {
+  streamAskers = lookup;
+}
 
 export function toolUseOf(meta: unknown): string | undefined {
   const id = isRecord(meta) ? (meta[TOOL_USE_META] ?? meta[CODEX_CALL_META]) : undefined;
@@ -61,6 +66,12 @@ export function chatCallAskers(toolUse: string | undefined, waitMs = ASKER_WAIT_
     waiters.add(wake);
     waiting.set(toolUse, waiters);
   });
+}
+
+export function callAskers(meta: unknown, stream: string | undefined, waitMs = ASKER_WAIT_MS): Promise<string[]> {
+  const toolUse = toolUseOf(meta);
+  if (toolUse === undefined && stream !== undefined) return Promise.resolve(streamAskers(stream));
+  return chatCallAskers(toolUse, waitMs);
 }
 
 export function forgetChatCalls(): void {

@@ -18,7 +18,7 @@ const num = (value: unknown): number => (typeof value === 'number' ? value : 0);
 const STOP_OF: Record<string, string> = { STOP: 'end_turn', MAX_TOKENS: 'max_tokens' };
 const REFUSALS = new Set(['SAFETY', 'RECITATION', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII', 'MALFORMED_FUNCTION_CALL']);
 
-function usageOf(meta: Item): Usage {
+export function geminiUsage(meta: Item): Usage {
   const cached = num(meta.cachedContentTokenCount);
   return {
     input_tokens: Math.max(0, num(meta.promptTokenCount) - cached),
@@ -119,7 +119,7 @@ export class GeminiStreamTranslator {
     if (this.done) return '';
     const response = isRecord(data.response) ? data.response : data;
     const out = this.start();
-    if (isRecord(response.usageMetadata)) this.usage = usageOf(response.usageMetadata);
+    if (isRecord(response.usageMetadata)) this.usage = geminiUsage(response.usageMetadata);
     const candidate = Array.isArray(response.candidates) ? response.candidates.find(isRecord) : undefined;
     if (candidate !== undefined) return out + this.candidate(candidate);
     const feedback = isRecord(response.promptFeedback) ? stringOf(response.promptFeedback.blockReason) : '';

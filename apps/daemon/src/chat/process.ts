@@ -2,7 +2,9 @@ import type { Readable, Writable } from 'node:stream';
 import { chatLine } from '@metro-labs/core/chat';
 import { newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
+import type { RunnerRuntime } from '@metro-labs/core/runner-link';
 import { CappedLines } from './lines.js';
+import { SentFiles } from './sent-files.js';
 import type { Turn } from './turn.js';
 
 const LINE_MAX = 1024 * 1024;
@@ -14,7 +16,7 @@ export type ChatSignal = 'SIGTERM' | 'SIGKILL';
 
 export type ChatSide = 'box' | 'runner';
 
-export type ChatRuntime = 'claude' | 'codex';
+export type ChatRuntime = 'claude' | RunnerRuntime;
 
 export interface ChatChild {
   readonly stdin: Writable;
@@ -52,6 +54,7 @@ export class ChatProcess {
   readonly outsiders = new Set<string>();
   readonly asks = new Map<string, string[]>();
   readonly stream = newId();
+  readonly files = new SentFiles();
   pids: ChatPids | null = null;
   retiring = false;
   lastAsked = '';
@@ -67,7 +70,7 @@ export class ChatProcess {
   private queue: Promise<void> = Promise.resolve();
   private held: Record<string, unknown>[] | null = null;
 
-  constructor(readonly chat: string, readonly child: ChatChild, private readonly hooks: ProcessHooks, private readonly grace: number, readonly side: ChatSide = 'box', readonly runtime: ChatRuntime = 'claude') {
+  constructor(readonly chat: string, readonly child: ChatChild, private readonly hooks: ProcessHooks, private readonly grace: number, readonly side: ChatSide = 'box', readonly runtime: ChatRuntime = 'claude', readonly bound: string | null = null) {
     this.wire();
   }
 
@@ -117,7 +120,7 @@ export class ChatProcess {
 
   retire(): void {
     this.retiring = true;
-    log.info({ chat: this.chat, runtime: this.runtime }, 'chat: the next message of this chat runs in the other runtime, so this session ends once nothing runs in it');
+    log.info({ chat: this.chat, runtime: this.runtime }, 'chat: the next message of this chat runs in another runtime or on another Gemini model, so this session ends once nothing runs in it');
   }
 
   later(ms: number, step: () => void): void {
