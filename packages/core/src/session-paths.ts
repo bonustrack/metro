@@ -26,6 +26,15 @@ export function sessionPath(value: unknown): SessionPath | null {
 
 export const sessionIdOf = (value: unknown): string | null => (typeof value === 'string' && SESSION_ID_RE.test(value) ? value : null);
 
+export const CODEX_SESSION = 'codex:';
+
+export const codexThreadOf = (value: unknown): string | null => (typeof value === 'string' && value.startsWith(CODEX_SESSION) ? sessionIdOf(value.slice(CODEX_SESSION.length)) : null);
+
+export function chatSessionIdOf(value: unknown): string | null {
+  const thread = codexThreadOf(value);
+  return thread === null ? sessionIdOf(value) : `${CODEX_SESSION}${thread}`;
+}
+
 export const chunkCount = (size: number): number => Math.ceil(size / SESSION_CHUNK_BYTES);
 
 const COMPACT_MARK = '"subtype":"compact_boundary"';

@@ -160,6 +160,26 @@ export class ChatParts {
     this.shut = true;
   }
 
+  textStart(index: number): void {
+    this.text.start(index, '');
+  }
+
+  textDelta(index: number, text: string): void {
+    this.text.delta(index, { type: 'text_delta', text });
+  }
+
+  textStop(index: number): void {
+    this.text.stop(index);
+  }
+
+  textWhole(text: string): void {
+    this.text.whole(text);
+  }
+
+  toolStarted(id: string, name: string, input: string): void {
+    if (this.tool(id) === null) this.addTool(id, name, input);
+  }
+
   note(text: string): void {
     this.add({ type: 'text', text: clip(text, PART_TEXT_MAX) });
   }

@@ -845,6 +845,73 @@ Codex connection). Each call went runner, Emma's daemon, gateway.metro.box, Chat
 3. **A used-up plan shows the gateway's sentence at first**; the rerun in Claude Code on the next
    model comes before Codex chats reach an agent with a working fallback (Decision 12).
 
+## Step 4 as built (2026-12-20)
+
+Checked on a Mac with the real Codex 0.177.1 against a fake Responses server and a fake MCP server
+(no usage spent); not yet on a runner, the real gateway or Emma.
+
+- **Routing** (`codexSetupFor` in `apps/daemon/src/chat/runner-setup.ts`, `placeOf` in
+  `chat/runtime.ts`): a chat goes to Codex when the daemon has a runner (`/etc/metro-runner-url`
+  and the runner key, `RunnerSpawner.configured`) and the chat's pick is on a `codex` connection,
+  else, with no pick, the route's first model is. A pick on another provider, or on a connection the
+  setup does not have, stays on the box. The setup line carries
+  `codex: {runtime: 'codex', pick, effort?}` (`CodexSetup` in `@metro-labs/core/runner-link`):
+  `effort` is the route's `main` effort (`low` by default; `asked` sends none). The runner starts
+  `codex-main.ts` for it, with `METRO_CODEX_PICK` (`<connection id>/<model id>`) and
+  `METRO_CODEX_EFFORT`; a later Claude Code setup on the same runner clears both. A process started
+  ahead is reused only for the same setup line.
+- **The runtime is fixed per chat process** (`ChatProcess.runtime`): a message whose runtime differs
+  from the live process's waits in the queue, the process retires (it takes nothing more) and ends
+  once quiet (no turn, no worker, no job), and a new process of the other runtime answers it. Two
+  Codex models share one process: a turn on another Codex pick sends `<connection id>/<model id>`
+  as `turn/start`'s model, which the gateway reads before the provider's header.
+- **Sessions**: `chats.session` holds `codex:<thread id>` (`chatSessionIdOf`, `codexThreadOf` in
+  `@metro-labs/core/session-paths`), accepted by `POST /api/agents/chats/session` and read back by
+  every daemon from this one. A Claude Code session is never resumed in Codex or the reverse
+  (`firstLine` in `chat/runtime.ts` sends `resume: null` then). **The chat's visible messages**
+  (`POST /api/agents/chats/history`, the last 40 before the message, text cut at 4,000 characters,
+  tool names only) go in the first turn line as `history` when a chat moves between the two, and on
+  every Codex start with a known thread, where `codex-chat.ts` uses them only when
+  `thread/resume` fails. A failed read starts the session without them (one warn line). The
+  process puts them before the person's text in a `<chat-history>` block (`chat-history.ts`).
+- **The rollout is not saved in Metro's sessions yet** (a change from the design): the page's
+  transcript parser (`@metro-labs/core/transcript`) reads only Claude Code's lines, so a rollout
+  would show as an empty session, and saving it needs an api.metro.box decision. The runner's
+  `TranscriptMirror` ignores a `codex:` session, so the rollout stays in the runner's volume
+  (`<runner home>/codex/<chat id>/sessions/`). A thread the runner lost starts again from the
+  chat's visible messages.
+- **The process** (`packages/sdk-runner/src/codex-*.ts`): one `codex app-server` per chat process
+  in `<runner home>/codex/<chat id>` (its `HOME` and `CODEX_HOME`, folders 0700, `config.toml`
+  0600 without the key; a chat with no id gets `once-<id>`), started in that folder's `work`. The
+  environment is `PATH`, `HOME`, `CODEX_HOME`, `TMPDIR` and `METRO_RUNNER_KEY` only. The config is
+  the measured one plus: `goals` off, `request_user_input` off
+  (`[tools.experimental_request_user_input] enabled = false`), skills instructions and bundled
+  skills off, analytics off, `history.persistence = "none"`. Headers as designed (`x-metro-chat`,
+  `x-metro-model` on model calls; the bearer, `x-metro-chat: 1`, `x-metro-computer: codex` and
+  `x-metro-turn-stream` on MCP calls). Metro's prompt, the agent's memory and `CODEX_CHAT_RULES`
+  (`chat-rules.ts`, the Claude Code chat rules without its tools, plus: wait for subagents in the
+  same turn, a message sent mid-turn joins the turn, no `share_file`, `view_image` cannot open the
+  computer's files) go in `developerInstructions`.
+- **Turns** (`codex-chat.ts`): `turn/start` with the text and inline images, the effort mapped
+  `low`, `medium`, `high`, `max` to `xhigh`. A message that arrives during a turn of the same choice
+  goes in with `turn/steer`; its reply waits for the turn's end, and a reply that had not spoken yet
+  says `Metro: the agent answers this message together with the next one, below.`. Another choice
+  waits for the next turn. `stop` drops waiting messages and sends `turn/interrupt`; a background
+  job's end is one more turn whose answer is a post. A turn that ends without text gets one nudge
+  turn. Tool calls become `part` lines (`mcp__metro__<tool>`, `WebSearch`, `spawn_agent`,
+  `wait_agent`), each Metro call a `call` line with the item id, which Codex sends as the MCP
+  call's `_meta.callId`, so the daemon ties an approval to the turn (`toolUseOf` in
+  `mcp-server/chat-askers.ts`). A subagent's work after the main turn ended goes to a post. A
+  gateway refusal shows its sentence (`readableError`); a Codex process that dies ends every open
+  reply with an error.
+- **Tests**: `packages/sdk-runner/test/codex-chat.test.ts` (with `fake-codex.ts`, a scripted
+  app-server), `apps/daemon/test/chat-codex.test.ts`, `packages/core/test/runner-link.test.ts`,
+  and cases in `chat-runner.test.ts`, `chat-marks.test.ts`, `runner-service.test.ts` and
+  `apps/api/test/agent-sessions-api.test.ts`.
+- **Not in Codex chats yet**: `share_file`, `rename_chat`, `chat_tags` and `memory_routine` (the
+  chat session's own tools of the Agent SDK runner), the `workers` line, reasoning notes, live
+  activity, voice and a fallback inside a session.
+
 ## Decisions
 
 1. **Gemini's login** (Less, 2026-12-19): "Allow the login on the box". With this plan, the box
@@ -873,3 +940,7 @@ Codex connection). Each call went runner, Emma's daemon, gateway.metro.box, Chat
 12. **A used-up ChatGPT plan** (Less, 2026-12-20): on Emma the chat shows the gateway's sentence;
     the daemon reruns the turn in Claude Code on the route's next model before Codex chats reach
     an agent with a working fallback.
+13. **Codex conversations stay in the runner for now** (Less, 2026-12-20): each one is a file in
+    the agent's runner folder, backed up with the server every night, and not saved to Metro's
+    sessions; the chat shows every message as usual, and a lost conversation restarts from the
+    chat's visible messages. The page may learn Codex's format later.

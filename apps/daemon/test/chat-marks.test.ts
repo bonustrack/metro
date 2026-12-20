@@ -165,4 +165,10 @@ describe('who asked for a chat call', () => {
     expect(toolUseOf({ 'claudecode/toolUseId': 'toolu_13' })).toBe('toolu_13');
     for (const meta of [undefined, {}, { 'claudecode/toolUseId': 7 }, { 'claudecode/toolUseId': '../x' }, { 'claudecode/toolUseId': 'x'.repeat(200) }]) expect(toolUseOf(meta)).toBeUndefined();
   });
+
+  test("Codex's call id names the call too, and Claude Code's id wins when both are there", () => {
+    expect(toolUseOf({ callId: 'call_r2', itemId: 'fc_r2' })).toBe('call_r2');
+    expect(toolUseOf({ 'claudecode/toolUseId': 'toolu_14', callId: 'call_r3' })).toBe('toolu_14');
+    for (const meta of [{ callId: 7 }, { callId: '../x' }, { itemId: 'fc_r2' }]) expect(toolUseOf(meta)).toBeUndefined();
+  });
 });

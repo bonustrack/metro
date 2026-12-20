@@ -312,4 +312,28 @@ describe('the ledger and a chat session', () => {
     expect((await call(ours, '/api/agents/chats/session', { chat, session: '../x' })).status).toBe(400);
     expect((await call(ours, '/api/agents/chats/session', { chat, session: null })).body).toEqual({ session: null });
   });
+
+  test('a Codex thread is kept as codex:<thread id>, and nothing else after the prefix', async () => {
+    const chat = await startChat();
+    const thread = 'codex:019b2c3e-1111-7222-8333-944455556666';
+    expect((await call(ours, '/api/agents/chats/session', { chat, session: thread })).body).toEqual({ session: thread });
+    expect((await call(ours, '/api/agents/chats/session/read', { chat })).body).toEqual({ session: thread });
+    for (const bad of ['codex:', 'codex:../x', 'agy:019b2c3e-1111', 'codex:codex:019b2c3e']) expect((await call(ours, '/api/agents/chats/session', { chat, session: bad })).status).toBe(400);
+  });
+
+  test("the chat's visible messages are read by its own agent only, before the message it names", async () => {
+    const chat = await startChat();
+    const page = await fetch(`${base}/api/chats/${chat}`, { headers: { authorization: await bearer({ sub: ALICE, org_id: TEST_OWNER, role: 'admin' }) } });
+    const message = ((await page.json()) as { messages: { id: string }[] }).messages[0]?.id ?? '';
+    const reply = { parts: [{ type: 'text', text: 'Hi there' }, { type: 'tool', id: 't1', name: 'WebSearch', input: '{}', result: 'found', ok: true }, { type: 'text', text: 'thinking', note: true }], state: 'done', error: null };
+    expect((await call(ours, '/api/agents/chats/reply', { chat, message, reply })).status).toBe(200);
+    expect((await call(ours, '/api/agents/chats/history', { chat })).body).toEqual({
+      history: [
+        { role: 'person', name: 'Alice', text: 'Hello', tools: [] },
+        { role: 'agent', name: null, text: 'Hi there', tools: ['WebSearch'] },
+      ],
+    });
+    expect((await call(ours, '/api/agents/chats/history', { chat, before: message })).body).toEqual({ history: [] });
+    expect((await call(theirs, '/api/agents/chats/history', { chat })).status).toBe(404);
+  });
 });

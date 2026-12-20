@@ -1,5 +1,5 @@
 import { errMsg, log } from '@metro-labs/core/log';
-import { sessionIdOf } from '@metro-labs/core/session-paths';
+import { chatSessionIdOf } from '@metro-labs/core/session-paths';
 import { ApiError } from '@metro-labs/http/api-error';
 
 const READ_FAILED = "Metro could not read this chat's session from api.metro.box. Try again.";
@@ -63,7 +63,7 @@ export class ChatSessions implements ChatSessionMap {
   }
 
   keep(chat: string, session: string): void {
-    if (sessionIdOf(session) === null || this.known.get(chat) === session) return;
+    if (chatSessionIdOf(session) === null || this.known.get(chat) === session) return;
     this.known.set(chat, session);
     this.unsaved.add(chat);
     this.retrySave(chat);

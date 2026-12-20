@@ -1,3 +1,4 @@
+import { chatModelOf, isChatEffort, type ChatEffort, type ChatModel } from './chat.js';
 import { isRecord } from './is-record.js';
 import { sessionPath } from './session-paths.js';
 
@@ -16,11 +17,20 @@ const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 
 export type RunnerMode = 'auto' | 'bypass';
 
+export const CODEX_RUNTIME = 'codex';
+
+export interface CodexSetup {
+  runtime: typeof CODEX_RUNTIME;
+  pick: ChatModel;
+  effort?: ChatEffort;
+}
+
 export interface RunnerSetup {
   model: string | null;
   models: string[];
   mode: RunnerMode;
   prompt: string | null;
+  codex?: CodexSetup;
 }
 
 export interface TranscriptChunk {
@@ -44,10 +54,17 @@ export function runnerMessage(text: string): Record<string, unknown> | null {
 const shortText = (value: unknown, max: number): string | null => (typeof value === 'string' && value.trim() !== '' && value.length <= max ? value : null);
 const offsetOf = (value: unknown): number | null => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null);
 
+function codexSetupOf(raw: unknown): CodexSetup | null {
+  const pick = isRecord(raw) && raw.runtime === CODEX_RUNTIME ? chatModelOf(raw.pick) : null;
+  if (pick === null || !isRecord(raw)) return null;
+  return { runtime: CODEX_RUNTIME, pick, ...(isChatEffort(raw.effort) ? { effort: raw.effort } : {}) };
+}
+
 export function runnerSetupOf(raw: Record<string, unknown>): RunnerSetup | null {
   if (raw.t !== 'runner.setup') return null;
   const models = Array.isArray(raw.models) ? raw.models.flatMap((model) => shortText(model, MODEL_MAX) ?? []).slice(0, MODELS_MAX) : [];
-  return { model: shortText(raw.model, MODEL_MAX), models, mode: raw.mode === 'bypass' ? 'bypass' : 'auto', prompt: shortText(raw.prompt, PROMPT_MAX) };
+  const codex = codexSetupOf(raw.codex);
+  return { model: shortText(raw.model, MODEL_MAX), models, mode: raw.mode === 'bypass' ? 'bypass' : 'auto', prompt: shortText(raw.prompt, PROMPT_MAX), ...(codex === null ? {} : { codex }) };
 }
 
 export function transcriptOf(raw: Record<string, unknown>): TranscriptChunk | null {

@@ -1,6 +1,6 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
-import { sessionIdOf } from '@metro-labs/core/session-paths';
+import { chatSessionIdOf } from '@metro-labs/core/session-paths';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { AgentKey } from '../connectors/agent-key.js';
 import { agentCall, MetroApiRefusal, type MetroApi } from '../connectors/metro-api.js';
@@ -13,6 +13,8 @@ const SAVE_ANSWER_MAX = 256 * 1024;
 const READ_ANSWER_MAX = 8 * 1024 * 1024;
 const READ_FILES_ANSWER_MAX = 12 * 1024 * 1024;
 const LEDGER_ANSWER_MAX = 1024 * 1024;
+const HISTORY_ANSWER_MAX = 4 * 1024 * 1024;
+const HISTORY_TIMEOUT_MS = 8_000;
 
 const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
@@ -61,12 +63,23 @@ export async function saveChatSession(api: MetroApi, key: AgentKey, chat: string
 export async function readChatSession(api: MetroApi, key: AgentKey, chat: string): Promise<string | null> {
   const answer = await agentCall(api, key, '/api/agents/chats/session/read', { chat });
   if (answer.session === null) return null;
-  const session = sessionIdOf(answer.session);
+  const session = chatSessionIdOf(answer.session);
   if (session === null) throw new ApiError('api.metro.box sent a chat session Metro cannot read.', 503);
   return session;
 }
 
-export function chatSessionStore(api: MetroApi, key: () => AgentKey | null): { read: (chat: string) => Promise<string | null>; save: (chat: string, session: string) => Promise<void>; gone: (err: unknown) => boolean } {
+async function readChatHistory(api: MetroApi, key: AgentKey, chat: string, before: string): Promise<unknown[]> {
+  return listOf((await agentCall(api, key, '/api/agents/chats/history', { chat, before }, { answerMax: HISTORY_ANSWER_MAX, timeoutMs: HISTORY_TIMEOUT_MS })).history);
+}
+
+interface ChatSessionCalls {
+  read: (chat: string) => Promise<string | null>;
+  save: (chat: string, session: string) => Promise<void>;
+  gone: (err: unknown) => boolean;
+  history: (chat: string, before: string) => Promise<unknown[]>;
+}
+
+export function chatSessionStore(api: MetroApi, key: () => AgentKey | null): ChatSessionCalls {
   const signer = (): AgentKey => {
     const found = key();
     if (found === null) throw new Error('this box has no agent key yet, so Metro cannot read or keep the session of a chat');
@@ -75,6 +88,7 @@ export function chatSessionStore(api: MetroApi, key: () => AgentKey | null): { r
   return {
     read: (chat) => readChatSession(api, signer(), chat),
     save: (chat, session) => saveChatSession(api, signer(), chat, session),
+    history: (chat, before) => readChatHistory(api, signer(), chat, before),
     gone: (err) => err instanceof MetroApiRefusal && err.upstreamStatus === 404,
   };
 }

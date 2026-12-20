@@ -3,7 +3,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { RunnerSetup } from '@metro-labs/core/runner-link';
+import type { CodexSetup, RunnerSetup } from '@metro-labs/core/runner-link';
 import { appendHomeAt } from '../src/agent-user/home-append.ts';
 import { KEPT_MAX, RUNNER_KEPT_MAX } from '../src/chat/kept.ts';
 import type { TurnInput } from '../src/chat/queue.ts';
@@ -85,6 +85,8 @@ afterEach(() => {
   model = 'claude-opus-5-5';
 });
 
+const CODEX: CodexSetup = { runtime: 'codex', pick: { connection: 'connCodex01', model: 'gpt-x' } };
+
 const input = (n: number, chat: string): TurnInput => ({ id: `msg0000000${String(n)}`, chat, author: ALICE_ID, prompt: `prompt ${String(n)}`, from: ALICE });
 
 describe('the runner side of chat turns', () => {
@@ -97,7 +99,7 @@ describe('the runner side of chat turns', () => {
           remote.push(child);
           return child;
         },
-        takes: (given) => given.chat.startsWith('run'),
+        takes: (given) => (given.chat.startsWith('run') ? CODEX : null),
       },
       ...over,
     });
@@ -161,7 +163,7 @@ describe('the runner side of chat turns', () => {
 describe('the remote spawner and the runner service', () => {
   test('a chat turn runs in the runner, with the setup in its env, and its transcript lands in the agent folder', async () => {
     const remote = spawner();
-    const made = fresh({ runner: { spawn: () => remote.spawn(), takes: () => true }, keepMs: 0, runnerKeepMs: 0 });
+    const made = fresh({ runner: { spawn: () => remote.spawn(), takes: () => CODEX }, keepMs: 0, runnerKeepMs: 0 });
     made.turns.start(input(1, 'run0000001'));
     await until(() => made.posted.length === 1);
     expect(made.posted[0]?.reply.parts[0]).toMatchObject({ type: 'text', text: 'model claude-opus-5-5, mode auto, said prompt 1' });
@@ -189,9 +191,19 @@ describe('the remote spawner and the runner service', () => {
     await until(() => service.live() === 0);
   });
 
+  test("a Codex chat's setup names the runtime, its model and its effort, and the process is started with them", async () => {
+    const remote = spawner();
+    const before = started.length;
+    const child = remote.spawn({ codex: { ...CODEX, effort: 'high' } });
+    await until(() => started.length === before + 1);
+    expect(started.at(-1)?.setup.codex).toEqual({ ...CODEX, effort: 'high' });
+    child.close();
+    await until(() => service.live() === 0);
+  });
+
   test('a wrong key is refused by the runner and the reply ends as one that could not start', async () => {
     const remote = spawner({ key: () => 'mrk_wrong' });
-    const made = fresh({ runner: { spawn: () => remote.spawn(), takes: () => true } });
+    const made = fresh({ runner: { spawn: () => remote.spawn(), takes: () => CODEX } });
     made.turns.start(input(1, 'run0000001'));
     const turn = made.turns.find('msg00000001');
     await until(() => turn?.done === true);

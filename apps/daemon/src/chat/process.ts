@@ -14,6 +14,8 @@ export type ChatSignal = 'SIGTERM' | 'SIGKILL';
 
 export type ChatSide = 'box' | 'runner';
 
+export type ChatRuntime = 'claude' | 'codex';
+
 export interface ChatChild {
   readonly stdin: Writable;
   readonly stdout: Readable;
@@ -51,6 +53,7 @@ export class ChatProcess {
   readonly asks = new Map<string, string[]>();
   readonly stream = newId();
   pids: ChatPids | null = null;
+  retiring = false;
   lastAsked = '';
   stopping: string | null = null;
   ending = false;
@@ -62,8 +65,9 @@ export class ChatProcess {
   private stderr = '';
   private readonly timers: ReturnType<typeof setTimeout>[] = [];
   private queue: Promise<void> = Promise.resolve();
+  private held: Record<string, unknown>[] | null = null;
 
-  constructor(readonly chat: string, readonly child: ChatChild, private readonly hooks: ProcessHooks, private readonly grace: number, readonly side: ChatSide = 'box') {
+  constructor(readonly chat: string, readonly child: ChatChild, private readonly hooks: ProcessHooks, private readonly grace: number, readonly side: ChatSide = 'box', readonly runtime: ChatRuntime = 'claude') {
     this.wire();
   }
 
@@ -74,7 +78,7 @@ export class ChatProcess {
   }
 
   get open(): boolean {
-    return !this.ending && !this.exited && !this.killing;
+    return !this.ending && !this.exited && !this.killing && !this.retiring;
   }
 
   get busy(): boolean {
@@ -90,7 +94,30 @@ export class ChatProcess {
   }
 
   send(value: Record<string, unknown>): void {
-    if (!this.ending && this.child.stdin.writable) this.child.stdin.write(chatLine(value));
+    if (this.held !== null) this.held.push(value);
+    else if (!this.ending && this.child.stdin.writable) this.child.stdin.write(chatLine(value));
+  }
+
+  sendFirst(line: Record<string, unknown> | Promise<Record<string, unknown>>): void {
+    if (!(line instanceof Promise)) {
+      this.send(line);
+      return;
+    }
+    this.held = [];
+    const flush = (first: Record<string, unknown> | null): void => {
+      const rest = this.held ?? [];
+      this.held = null;
+      for (const value of first === null ? rest : [first, ...rest]) this.send(value);
+    };
+    line.then(flush, (err: unknown) => {
+      log.warn({ err: errMsg(err), chat: this.chat }, 'chat: the first message of this session could not be sent');
+      flush(null);
+    });
+  }
+
+  retire(): void {
+    this.retiring = true;
+    log.info({ chat: this.chat, runtime: this.runtime }, 'chat: the next message of this chat runs in the other runtime, so this session ends once nothing runs in it');
   }
 
   later(ms: number, step: () => void): void {

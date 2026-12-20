@@ -145,4 +145,10 @@ describe('the runner service', () => {
     const env = setupEnv({ PATH: '/bin', METRO_RUNNER_MODEL: 'old', METRO_RUNNER_PROMPT: 'old' }, { model: null, models: [], mode: 'auto', prompt: null });
     expect(env).toEqual({ PATH: '/bin', METRO_RUNNER_PERMISSION_MODE: 'auto' });
   });
+
+  test("a Codex setup names the chat's model and effort, and a Claude Code process after it gets neither", () => {
+    const codex = setupEnv({ PATH: '/bin' }, { model: null, models: [], mode: 'auto', prompt: null, codex: { runtime: 'codex', pick: { connection: 'connCodex01', model: 'gpt-x' }, effort: 'high' } });
+    expect(codex).toEqual({ PATH: '/bin', METRO_RUNNER_PERMISSION_MODE: 'auto', METRO_CODEX_PICK: 'connCodex01/gpt-x', METRO_CODEX_EFFORT: 'high' });
+    expect(setupEnv(codex, { model: null, models: [], mode: 'auto', prompt: null })).toEqual({ PATH: '/bin', METRO_RUNNER_PERMISSION_MODE: 'auto' });
+  });
 });
