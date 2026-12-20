@@ -32,3 +32,5 @@ const AGY_FILE_RULES = `- A file sent to you is listed as [file: "name" (type, s
 const AGY_COMPUTER_RULES = "- This session runs apart from your computer. Your machine tools are Metro's computer tools: bash (with run_in_background, bash_output and bash_kill), read_file, write_file, edit_file, glob, grep and web_fetch, all on the metro MCP server. Every path, the files people send you included, is on that computer. Your own search_web and generate_image work too.";
 
 export const AGY_CHAT_RULES = [CHAT_INTRO, AGY_WORK_RULES, CHAT_PEOPLE_RULES, AGY_FILE_RULES, CHAT_APPROVAL_RULE, AGY_COMPUTER_RULES].join('\n');
+
+export const WORKER_UPDATES = 'A person follows your work live in the chat that started it. They cannot answer you, but they see your short updates. At key moments, when you find something that matters or decide what to do next, write a one-sentence update saying what you found or what you will do next. Never send it with a tool or a message; your final report stays as your instructions describe.';

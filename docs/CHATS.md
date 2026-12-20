@@ -1136,16 +1136,33 @@ networks.
   updated live, and `worker`, the worker's id (`WORKER_ID_RE`), set from the SDK's
   `task_started` message for that `tool_use_id` (2026-12-01). **A running worker's row may show
   its latest note as its live line, and nothing more of its conversation** (Less, 2026-12-19;
-  `stepsIn` in `chat-work.ts`): `thought` holds the worker's latest note (its last `thinking` block
-  with text), trimmed, and keeps it while the tools after it run, until a newer note replaces it.
+  `stepsIn` in `chat-work.ts`): `thought` holds the worker's latest note (its last `thinking` or
+  `text` block with words, since 2026-12-20 the text too, see below), trimmed, and keeps it while
+  the tools after it run, until a newer note replaces it.
   The SDK sends each content block as its own message, and a note nearly always comes just before
   the tool call it announces, so a rule that let the next tool call drop the note would almost
   never show one (checked on 2026-12-19 in a Claude Code transcript: 473 thinking, 571 tool and
   215 text entries, never two blocks in one). Before the first note the row shows the last tool. Steps
-  still count only tool calls, the interrupted marker and blank thinking are never a note, and a
+  still count only tool calls, the interrupted marker, Claude Code's `No response requested.` and
+  blank thinking or text are never a note, and a
   live worker row (`workers` of the live view) carries the same `thought`. It is a separate field,
   not `now`, because the page draws `now` as a tool line and a note as quiet words: an older page
-  ignores `thought` and keeps showing the last tool, and an older box never sends it. **A worker resumed with `SendMessage`
+  ignores `thought` and keeps showing the last tool, and an older box never sends it.
+  **Chat workers are asked for short live updates** (2026-12-20, `WORKER_UPDATES` in the runner's
+  `chat-rules.ts`, which `chatOptions` passes as Claude Code's `--append-subagent-system-prompt`, so
+  it reaches every worker request and never the main thread's): a person follows the work live and
+  cannot answer, so at key moments the worker writes a one-sentence update of what it found or will
+  do next, never as a message or a tool call, and its final report stays as `worker.md` says. Before
+  it a worker row almost never showed a note: the worker prompt says the final report is the update
+  (local Claude Code transcripts on 2026-12-20: words in 6 of 4,766 subagent thinking blocks, against
+  2,425 of 14,245 on main threads). Measured on 2026-12-20 with real chats on Claude Opus 5.5 (two
+  background workers reading three files each, two runs without the line, two with it): thinking
+  notes went from 1 of 17 worker thinking blocks to 2 of 18, and plain text updates before a tool
+  call from 5 to 11. Workers write these updates as text, even when told to write them in their
+  thinking, so `thought` reads a worker's text as well as its thinking (Less, 2026-12-20). While the
+  worker writes its final report, the row may show that report's start for a moment, until the
+  result arrives. The full numbers are in `docs/rules/SDK-RUNNER.md`, The Agent SDK runner.
+  **A worker resumed with `SendMessage`
   runs again on the card that started it** (2026-12-12: the SDK registers a resumed subagent in the
   background with the `SendMessage` call's `tool_use_id`, which no card has, so before this the box
   never listed it as running): `WorkBook` keeps each task's first card (`workerTools`) and maps the

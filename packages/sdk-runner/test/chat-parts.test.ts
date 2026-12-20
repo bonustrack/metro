@@ -162,17 +162,16 @@ describe('subagents and effort in a web chat', () => {
     expect(chatPartOf(parts.parts[0])).toEqual(parts.parts[0] ?? null);
   });
 
-  test('a subagent shows its step count and its latest step on its own row, never its text or its own rows', () => {
+  test('a subagent shows its step count, its latest step and its latest words as a note on its own row, never its own rows or its streamed text', () => {
     const { parts, events } = collect();
     const sub = (content: unknown[]): SDKMessage => ({ type: 'assistant', message: { id: 'sm', content }, parent_tool_use_id: 'agent_1', uuid: 'u', session_id: 's' }) as never;
     parts.take(assistant('m1', [{ type: 'tool_use', id: 'agent_1', name: 'Agent', input: { description: 'Read the logs', prompt: 'Look at the logs' } }]));
-    parts.take(sub([{ type: 'text', text: 'private thinking out loud' }, { type: 'tool_use', id: 's1', name: 'Bash', input: { command: 'ls   -la\n/var/log' } }]));
+    parts.take(sub([{ type: 'text', text: 'Reading the logs first.' }, { type: 'tool_use', id: 's1', name: 'Bash', input: { command: 'ls   -la\n/var/log' } }]));
     parts.take(sub([{ type: 'tool_use', id: 's2', name: 'Read', input: { file_path: '/var/log/syslog' } }]));
     parts.take(sub([{ type: 'tool_use', id: 's3', name: 'SubagentHandback', input: { report: 'done' } }]));
     parts.take(stream({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: 'sub stream' } }, 'agent_1'));
     parts.take(user([{ type: 'tool_result', tool_use_id: 'agent_1', content: 'Done: 3 errors', is_error: false }]));
-    expect(parts.parts).toEqual([{ type: 'tool', id: 'agent_1', name: 'Agent', input: '{"description":"Read the logs","prompt":"Look at the logs"}', result: 'Done: 3 errors', ok: true, steps: 2, now: 'Read /var/log/syslog' }]);
-    expect(JSON.stringify(events)).not.toContain('private thinking');
+    expect(parts.parts).toEqual([{ type: 'tool', id: 'agent_1', name: 'Agent', input: '{"description":"Read the logs","prompt":"Look at the logs"}', result: 'Done: 3 errors', ok: true, steps: 2, now: 'Read /var/log/syslog', thought: 'Reading the logs first.' }]);
     expect(JSON.stringify(events)).not.toContain('sub stream');
     expect(chatPartOf(parts.parts[0])).toEqual(parts.parts[0] ?? null);
   });
