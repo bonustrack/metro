@@ -1,10 +1,14 @@
 import { chatEventOf, chatFileOf, chatPartOf, chatReplyOf, chatSentModelOf, type ChatEvent, type ChatFile, type ChatPart, type ChatReply, type SentModel } from '@metro-labs/core/chat';
 import { chatMentionsOf, type ChatMention } from '@metro-labs/core/chat-mentions';
+import { mergeChatMessages } from '@metro-labs/core/chat-read';
 import { chatTagsOf, type ChatTags } from '@metro-labs/core/chat-tags';
 import { builtInDaemon } from '../auth/daemon.js';
 import { filled, isRecord, str, strings } from '../read.js';
 import { toReplyModels, type ReplyModels } from './chat-reply-models.js';
+import { toChatSpend, toModelUses, type ChatModelUse, type ChatSpend } from './chat-spend.js';
 import { call, callOpen, JSON_HEADERS } from './client.js';
+
+export type { ChatModelUse, ChatSpend } from './chat-spend.js';
 
 export type ChatShared = 'private' | 'organization';
 
@@ -73,28 +77,6 @@ export interface ChatPerson {
   picture: string | null;
 }
 
-export interface WorkerSpend {
-  id: string;
-  parent: string | null;
-  micros: number;
-}
-
-export interface ChatSpend {
-  micros: number;
-  workers: WorkerSpend[];
-}
-
-export interface ChatModelUse {
-  worker: string | null;
-  parent: string | null;
-  connection: string | null;
-  provider: string | null;
-  model: string;
-  calls: number;
-  tokens: number;
-  micros: number;
-}
-
 export interface ChatPlace {
   message: string;
   part: number;
@@ -112,34 +94,12 @@ export interface ChatPage {
   ticket: string;
   watch: string;
   rev: string | null;
+  base: string | null;
   spend: ChatSpend | null;
   models: ChatModelUse[];
   replyModels: ReplyModels[];
   place: ChatPlace | null;
 }
-
-const microsOf = (value: unknown): number => (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0);
-
-function toWorkerSpend(value: unknown): WorkerSpend | null {
-  if (!isRecord(value) || typeof value.id !== 'string') return null;
-  return { id: value.id, parent: typeof value.parent === 'string' ? value.parent : null, micros: microsOf(value.micros) };
-}
-
-function toChatSpend(value: unknown): ChatSpend | null {
-  if (!isRecord(value) || microsOf(value.micros) === 0) return null;
-  const workers = Array.isArray(value.workers) ? value.workers.map(toWorkerSpend).filter((one): one is WorkerSpend => one !== null) : [];
-  return { micros: microsOf(value.micros), workers };
-}
-
-const MODEL_USES_MAX = 500;
-
-function toModelUse(value: unknown): ChatModelUse | null {
-  if (!isRecord(value) || typeof value.model !== 'string' || value.model === '') return null;
-  return { worker: filled(value.worker), parent: filled(value.parent), connection: filled(value.connection), provider: filled(value.provider), model: value.model, calls: microsOf(value.calls), tokens: microsOf(value.tokens), micros: microsOf(value.micros) };
-}
-
-const toModelUses = (value: unknown): ChatModelUse[] =>
-  (Array.isArray(value) ? value.slice(0, MODEL_USES_MAX) : []).map(toModelUse).filter((one): one is ChatModelUse => one !== null);
 
 interface SentMessage {
   message: ChatMessage;
@@ -250,14 +210,21 @@ const REV = /^[A-Za-z0-9_-]{43}$/;
 
 const revOf = (value: unknown): string | null => (typeof value === 'string' && REV.test(value) ? value : null);
 
+const BASE = /^[0-9A-Za-z_.-]{1,1024}$/;
+
+const baseOf = (value: unknown): string | null => (typeof value === 'string' && BASE.test(value) ? value : null);
+
+const peopleOf = (value: unknown): ChatPerson[] => (Array.isArray(value) ? value.map(toPerson).filter((p): p is ChatPerson => p !== null) : []);
+
 function toChatPage(body: unknown): ChatPage {
   if (!isRecord(body) || !Array.isArray(body.messages) || !Array.isArray(body.people)) throw unexpected();
   return {
     chat: toChat(body.chat),
     messages: body.messages.map(toChatMessage),
-    people: body.people.map(toPerson).filter((p): p is ChatPerson => p !== null),
+    people: peopleOf(body.people),
     ...tickets(body),
     rev: revOf(body.rev),
+    base: baseOf(body.base),
     spend: toChatSpend(body.spend),
     models: toModelUses(body.models),
     replyModels: toReplyModels(body.replyModels),
@@ -265,13 +232,47 @@ function toChatPage(body: unknown): ChatPage {
   };
 }
 
-const readQuery = (seen: boolean, rev: string | null): string => `?events=1${seen ? '' : '&seen=0'}${rev === null ? '' : `&known=${rev}`}`;
+const readQuery = (seen: boolean, rev: string | null, base?: string | null): string =>
+  `?events=1${seen ? '' : '&seen=0'}${rev === null ? '' : `&known=${rev}`}${base === undefined ? '' : `&partial=1${base === null ? '' : `&base=${base}`}`}`;
 
 const nothingNew = (body: unknown): boolean => isRecord(body) && body.same === true;
 
+const kept = <K extends keyof ChatPage>(known: ChatPage, body: Record<string, unknown>, key: K, read: (value: unknown) => ChatPage[K]): ChatPage[K] => (key in body ? read(body[key]) : known[key]);
+
+const count = (value: unknown): number | null => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null);
+
+function mergedMessages(known: ChatPage, body: Record<string, unknown>): ChatMessage[] | null {
+  const [from, after, total] = [count(body.from), count(body.after), count(body.total)];
+  if (from === null || after === null || total === null || !Array.isArray(body.messages)) return null;
+  return mergeChatMessages(known.messages, { from, after, total, messages: body.messages.map(toChatMessage) });
+}
+
+function mergedPage(known: ChatPage, body: Record<string, unknown>): ChatPage | null {
+  const messages = mergedMessages(known, body);
+  if (messages === null) return null;
+  return {
+    chat: toChat(body.chat),
+    messages,
+    people: kept(known, body, 'people', peopleOf),
+    ...tickets(body),
+    rev: revOf(body.rev),
+    base: baseOf(body.base),
+    spend: kept(known, body, 'spend', toChatSpend),
+    models: kept(known, body, 'models', toModelUses),
+    replyModels: kept(known, body, 'replyModels', toReplyModels),
+    place: placeOf(body),
+  };
+}
+
+const readChat = (id: string, seen: boolean, known: ChatPage | undefined): Promise<unknown> =>
+  call({ method: 'GET', base: `${chatsUrl()}/${id}${readQuery(seen, known?.rev ?? null, known?.base ?? null)}` });
+
 export async function fetchChat(id: string, seen = true, known?: ChatPage): Promise<ChatPage> {
-  const body = await call({ method: 'GET', base: `${chatsUrl()}/${id}${readQuery(seen, known?.rev ?? null)}` });
-  return known !== undefined && nothingNew(body) ? { ...known, ...tickets(body), place: placeOf(body) } : toChatPage(body);
+  const body = await readChat(id, seen, known);
+  if (known !== undefined && nothingNew(body)) return { ...known, ...tickets(body), place: placeOf(body) };
+  if (!isRecord(body) || body.partial !== true) return toChatPage(body);
+  if (known === undefined) throw unexpected();
+  return mergedPage(known, body) ?? fetchChat(id, seen);
 }
 
 export async function saveChatPlace(id: string, place: ChatPlace | null): Promise<void> {

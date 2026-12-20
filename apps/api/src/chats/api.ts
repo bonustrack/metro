@@ -2,7 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readJsonBody } from '@metro-labs/http/api-http';
 import type { KeySource } from '@metro-labs/http/user-token';
 import { handleTable, ID, type TableRoute } from '../server-route.js';
-import { createChat, knownRev, listChats, readChat, sinceKnown, type ChatsDeps } from './read.js';
+import { createChat, listChats, readChatWindow, type ChatsDeps } from './read.js';
+import { answerRead, readAskOf } from './since.js';
 import { changeChatTags, listChatTags } from './tags.js';
 import { readChatView, saveChatView } from './view.js';
 import { changeChat, markChat, orderPinnedChats, pinChat, placeChat, postMessage, removeChat, retryTicket, watchTicket } from './write.js';
@@ -26,7 +27,11 @@ const ROUTES: TableRoute<ChatsApiDeps>[] = [
   {
     path: new RegExp(`^/api/chats/${ID}$`),
     methods: {
-      GET: async (deps, caller, [id = ''], req) => sinceKnown(await readChat(deps, caller, id, !/[?&]seen=0(?:&|$)/.test(req.url ?? ''), /[?&]events=1(?:&|$)/.test(req.url ?? '')), knownRev(req.url ?? '')),
+      GET: async (deps, caller, [id = ''], req) => {
+        const url = req.url ?? '';
+        const { page, window } = await readChatWindow(deps, caller, id, !/[?&]seen=0(?:&|$)/.test(url), /[?&]events=1(?:&|$)/.test(url));
+        return answerRead(page, window, readAskOf(url));
+      },
       PATCH: async (deps, caller, [id = ''], req) => changeChat(deps, caller, id, await body(req)),
       DELETE: (deps, caller, [id = '']) => removeChat(deps, caller, id),
     },

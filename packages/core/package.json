@@ -24,6 +24,7 @@
     "./chat-worker": "./src/chat-worker.ts",
     "./chat-mentions": "./src/chat-mentions.ts",
     "./chat-tags": "./src/chat-tags.ts",
+    "./chat-read": "./src/chat-read.ts",
     "./routine": "./src/routine.ts",
     "./approval-fields": "./src/approval-fields.ts",
     "./secure-fs": "./src/secure-fs.ts",
