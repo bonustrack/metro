@@ -13,7 +13,8 @@ import { agentRenamesSince, appendMessage, appendPost, chatOf, messageOf, replac
 import { openTitle, sealBody, sealTitle } from './model.js';
 import { chatSessionOf, setChatSession } from '../db/agent-sessions.js';
 import { setRunState } from '../db/routines.js';
-import { sessionIdOf } from '@metro-labs/core/session-paths';
+import { chatSessionIdOf } from '@metro-labs/core/session-paths';
+import { chatHistory } from './agent-history.js';
 import { chatTitleOf, noteRename } from './write.js';
 import { keysOf, type ChatsDeps } from './read.js';
 import { saveChatTags, tagsChangeOf } from './tags.js';
@@ -27,6 +28,7 @@ const TAGS_PATH = '/api/agents/chats/tags';
 const NO_AGENT_PROJECT = 'An agent cannot change the project of a chat. A person sets it on metro.box.';
 const SESSION_PATH = '/api/agents/chats/session';
 const SESSION_READ_PATH = '/api/agents/chats/session/read';
+const HISTORY_PATH = '/api/agents/chats/history';
 export const WORKERS_HOLD_MS = 15 * 60_000;
 export const RENAMES_PER_HOUR = 10;
 export const TAG_CHANGES_PER_HOUR = 30;
@@ -202,7 +204,7 @@ async function saveTags(deps: AgentChatsDeps, identity: AgentKeyRow, body: unkno
 async function saveSession(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown): Promise<{ session: string | null }> {
   const db = deps.db();
   const { chat, input } = await agentChat(db, identity, body);
-  const session = input.session === null ? null : sessionIdOf(input.session);
+  const session = input.session === null ? null : chatSessionIdOf(input.session);
   if (input.session !== null && session === null) throw new ApiError('session must be a session id or null', 400);
   await setChatSession(db, chat.id, session);
   return { session };
@@ -214,7 +216,21 @@ async function readSession(deps: AgentChatsDeps, identity: AgentKeyRow, body: un
   return { session: await chatSessionOf(db, chat.id) };
 }
 
-const SAVES: Record<string, (deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown) => Promise<Record<string, unknown>>> = { [PATH]: saveReply, [POST_PATH]: savePost, [TITLE_PATH]: saveTitle, [WORKERS_PATH]: saveWorkers, [TAGS_PATH]: saveTags, [SESSION_PATH]: saveSession, [SESSION_READ_PATH]: readSession };
+async function readHistory(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown): Promise<Record<string, unknown>> {
+  const { chat, input } = await agentChat(deps.db(), identity, body);
+  return chatHistory(deps, chat, input);
+}
+
+const SAVES: Record<string, (deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown) => Promise<Record<string, unknown>>> = {
+  [PATH]: saveReply,
+  [POST_PATH]: savePost,
+  [TITLE_PATH]: saveTitle,
+  [WORKERS_PATH]: saveWorkers,
+  [TAGS_PATH]: saveTags,
+  [SESSION_PATH]: saveSession,
+  [SESSION_READ_PATH]: readSession,
+  [HISTORY_PATH]: readHistory,
+};
 
 export function handleAgentChatsRequest(req: IncomingMessage, res: ServerResponse, deps: AgentChatsDeps): boolean {
   const path = (req.url ?? '').split('?')[0] ?? '';
