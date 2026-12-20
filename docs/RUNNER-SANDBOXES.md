@@ -208,9 +208,9 @@ below works.
    computer call measured inside gVisor.
 3. **`agy` in metro.box chats** (`docs/NATIVE-RUNTIMES.md` step 2) with the Google login in the
    runner sandbox, on one agent first. It goes first because it is the one runtime that needs a
-   login near the agent. Designed in Step 3 design (below). **Part B (the chats) is paused**
-   (Less, 2026-12-20): `agy` calls Google itself, so its chats would never reach gateway.metro.box
-   or the Gateway page, and it has no setting to send its model calls elsewhere.
+   login near the agent. Designed in Step 3 design (below). Part B (the chats) was paused
+   (Less, 2026-12-20) while `agy` called Google itself; it is built with `agy`'s LLM gateway mode,
+   every model call through the daemon and gateway.metro.box (Step 3 as built, part B, below).
 4. **Codex in metro.box chats** (`docs/NATIVE-RUNTIMES.md` step 1) in the runner sandbox, through
    the gateway's `/v1/responses`. Designed in Step 4 design (below).
 5. **Measure before Claude Code moves**: a set of real chat tasks run both ways (Claude Code with
@@ -717,15 +717,117 @@ No chat goes to `agy` yet; part B adds the chat process and the routing.
   failed lookup or connection 502, a setup over 10 s 504.
 - **`agy`'s environment** (`agy-env.ts`): `HTTPS_PROXY` with the runner key, `NO_PROXY` the
   daemon's link address and loopback, every other proxy variable removed. Part B's chat process
-  uses the same function.
+  does not use it: `agy` runs in its gateway mode there.
 - Rules: `docs/rules/SDK-RUNNER.md`, The runner service.
+
+## Step 3 as built, part B (2026-12-20): the chats, through the gateway
+
+Less's call (2026-12-20): `agy` runs in its LLM gateway mode, so every model call it makes goes
+through the daemon and gateway.metro.box, which sends it to Google with the organization's Gemini
+connection. These chats are `model_calls` rows on the Gateway page like any other, and `agy`
+needs no Google login of its own.
+
+### What was measured (Less's Mac, `agy` 1.6.1, no traffic to Google)
+
+- **The gateway mode**: with `AGY_LLM_GATEWAY_URL` and `AGY_LLM_GATEWAY_API_KEY`, `agy` needs no
+  sign-in and sends the key as `Authorization: Bearer`. It calls only that address:
+  `GET <url>/v1beta/models?pageSize=1000` (after a 401 also `GET <url>/v1/models`), then
+  `POST <url>/v1beta/models/<model>:streamGenerateContent?alt=sse` (one short call without tools,
+  then the turn with its tools). The body is the Gemini API's `GenerateContentRequest`
+  (`contents`, `systemInstruction`, `tools`, `generationConfig`, plus a `labels` field).
+- **Its own tools in this mode**: `search_web` is `POST .../<chat model>:generateContent` with a
+  `googleSearch` tool, answered as JSON; `generate_image` is `POST
+  .../gemini-3-pro-image:generateContent` when the model list offers an image model, and the
+  image is saved in `agy`'s own folder (`~/.gemini/antigravity-cli/brain/<conversation id>/`,
+  its name in lower case).
+- **The real check** (`~/work/agy-gateway/local/gw-local.ts`, not in the repo): the real chat
+  process (`agy-main.ts`) started the real `agy` with the address of the real daemon route
+  (`handleGatewayRelay`), which relayed to the real gateway handler (`handleRequest`), which
+  sent each call to a fake Cloud Code; a proxy that refused every host was set too. Three chats
+  (an answer, `search_web`, `generate_image`) finished; the proxy saw no attempt at all; every
+  call reached the fake Cloud Code as the envelope `{model, project, userAgent, requestType,
+  requestId, request}` with `agy`'s body untouched inside; there were 10 `model_calls` rows with
+  the chat, the tokens and the effort; the gateway got the MCP token and the chat's askers;
+  `agy`'s environment held only the two `AGY_LLM_GATEWAY_*` variables,
+  `AGY_CLI_DISABLE_AUTO_UPDATE`, `HOME` and `PATH`; and the generated image reached the chat.
+- **`CLOUD_CODE_URL`, measured and not used**: it moves every Cloud Code call (plain http is
+  accepted, a path prefix is kept), but `agy` still needs its own Google sign-in, refreshes its
+  token at `oauth2.googleapis.com` by itself, and sends account calls besides the model call
+  (`loadCodeAssist` three times, `fetchUserInfo`, `fetchAdminControls`, `writeTrajectoryAcls`,
+  `recordTrajectoryAnalytics` with the whole conversation, 121 KB). So it needs the runner's
+  login, the proxy and a list of allowed methods, and with a proxy that refused Google, the real
+  binary stopped at its token refresh. The gateway mode needs none of these. `AGY_ADC_AUTH`
+  (Google's application default credentials) sends the model calls straight to Vertex AI and
+  was not used either.
+
+### As built
+
+- **gateway.metro.box** `GET /v1/gemini/<connection id>/<chat model>/v1beta/models` and `POST
+  /v1/gemini/<connection id>/<chat model>/v1beta/models/<model>:streamGenerateContent` or
+  `:generateContent` (`packages/inference/src/gemini-api.ts`, `apps/gateway/src/app.ts`): a box's
+  MCP token only. The rules: `docs/rules/MODELS.md`, `agy`'s own Gemini calls.
+- **The daemon** `GET` and `POST /gateway/gemini/<chat id>/<connection id>/<chat
+  model>/v1beta/...` (`apps/daemon/src/gateway/gemini-relay.ts`): the key in `Authorization:
+  Bearer`, checked through the key map (`agentIdForKey`, which takes the runner key), refused
+  through the public address, never in the path, and the path is never logged. The call goes up
+  with the MCP token, the chat from the path and the chat's askers, and streams back byte for
+  byte.
+- **The runner**: the setup line carries `runtime: {name: 'agy', pick}`, the runner service
+  passes the pick as `METRO_RUNNER_PICK`, and `agy-main.ts` gives `agy` only `PATH`, `USER`,
+  `LOGNAME`, the locale, `TMPDIR`, `TZ`, `TERM`, `SHELL`, `HOME`, `AGY_LLM_GATEWAY_URL` (the
+  daemon address, the chat, the connection and the model), `AGY_LLM_GATEWAY_API_KEY` (the runner
+  key) and `AGY_CLI_DISABLE_AUTO_UPDATE=1` (`agyChatEnv` in `agy-env.ts`). No proxy and no
+  `CLOUD_CODE_URL`. Without a pick, `agy` is not started and the reply says why.
+- **Routing** (`runtimeSetupFor` in `apps/daemon/src/chat/runner-setup.ts`, `placeOf` in
+  `chat/runtime.ts`, shared with Codex): a chat goes to `agy` whenever its pick (else the route's
+  first model) is on a `gemini` connection and the daemon has a runner; no sign-in is checked.
+  **The model and the account are in `agy`'s address**, so a process is bound to them
+  (`ChatProcess.bound`): another Gemini model or account retires the process, and the next one
+  loads the same conversation (`session/load`) on the new address.
+- **One runtime type for the runner** (`RunnerRuntime` and `RuntimeSetup` in
+  `@metro-labs/core/runner-link`, `ChatRuntime` in the daemon: `claude`, `codex` or `agy`), one
+  place decision, one history route (`POST /api/agents/chats/history`) and one session prefix
+  rule (`chatSessionIdOf` takes `codex:` and `agy:`). Codex's `codex` setup field became
+  `runtime` and its variables `METRO_RUNNER_PICK` and `METRO_RUNNER_EFFORT`.
+- **An Ask inside an `agy` chat now reaches the person**: `agy` sends no tool-use id, so a chat
+  MCP call without one finds its askers by the session's turn stream (`askersOfStream` in
+  `chat/turns.ts`, `callAskers` in `mcp-server/chat-askers.ts`): the one author of the current
+  turn, never an outsider, and only for an `agy` process.
+- The rest as designed: one folder per chat, ACP, the permissions, the rules first, the lines and
+  the image share. Part A's sign-in and proxy stay in the code; no chat uses them.
+
+### Differences from the design
+
+- **No Google login and no proxy for the chats**, and no not-signed-in line: a Gemini chat goes to
+  `agy` as soon as the agent has a runner.
+- **Usage is the gateway's**: one row per call, with the tokens of `usageMetadata`, and a 429
+  holds the model. There is still no fallback: the chat's model is the only one `agy` reaches.
+- **A model change is a new process**, not `session/set_model`, since the model is in the
+  address.
+
+### Not verified
+
+- **Whether Google takes these calls**: the gateway wraps `agy`'s Gemini API body in Cloud Code's
+  envelope and sends it with the connection's token. Cloud Code may refuse the `labels` field,
+  and `agy`'s own system prompt goes without Antigravity's system prefix. The first chat on Emma
+  shows it.
+- **A live run** on Emma's runner and the real gateway.
+- **`search_web`'s result** shows as empty in the chat's tool part (`agy` reports no text for
+  it).
+
+### Left as limits
+
+- No `share_file`, rename, labels, memory routine tool, workers or live activity in `agy` chats.
+- An effort the chat model's id already fixes (`gemini-4-neon-low`) is refused by `agy` with one
+  warn line, and the model keeps its own.
+- After a 401, `agy` tries `GET <url>/v1/models`, which the daemon answers 404.
 
 ## Step 4 design (2026-12-20)
 
 Codex answers metro.box chats from the runner sandbox, on Emma first. Its model calls go through
 the daemon's `/gateway` and gateway.metro.box's `/v1/responses` (built 2026-12-19,
 `docs/rules/MODELS.md`, Codex's own requests), so every call is a `model_calls` row and these
-chats show on the Gateway page, unlike `agy`'s. Claude Code chats, the main session and the
+chats show on the Gateway page, as `agy`'s do since part B of step 3. Claude Code chats, the main session and the
 memory routine stay on the box.
 
 ### What was measured (2026-12-20, Emma's runner, Codex 0.177.1)
@@ -850,15 +952,16 @@ Codex connection). Each call went runner, Emma's daemon, gateway.metro.box, Chat
 Checked on a Mac with the real Codex 0.177.1 against a fake Responses server and a fake MCP server
 (no usage spent); not yet on a runner, the real gateway or Emma.
 
-- **Routing** (`codexSetupFor` in `apps/daemon/src/chat/runner-setup.ts`, `placeOf` in
+- **Routing** (`runtimeSetupFor` in `apps/daemon/src/chat/runner-setup.ts`, `placeOf` in
   `chat/runtime.ts`): a chat goes to Codex when the daemon has a runner (`/etc/metro-runner-url`
   and the runner key, `RunnerSpawner.configured`) and the chat's pick is on a `codex` connection,
   else, with no pick, the route's first model is. A pick on another provider, or on a connection the
   setup does not have, stays on the box. The setup line carries
-  `codex: {runtime: 'codex', pick, effort?}` (`CodexSetup` in `@metro-labs/core/runner-link`):
+  `runtime: {name: 'codex', pick, effort?}` (`RuntimeSetup` in `@metro-labs/core/runner-link`):
   `effort` is the route's `main` effort (`low` by default; `asked` sends none). The runner starts
-  `codex-main.ts` for it, with `METRO_CODEX_PICK` (`<connection id>/<model id>`) and
-  `METRO_CODEX_EFFORT`; a later Claude Code setup on the same runner clears both. A process started
+  `codex-main.ts` for it, with `METRO_RUNNER_PICK` (`<connection id>/<model id>`) and
+  `METRO_RUNNER_EFFORT` (`runtime-env.ts`); a later Claude Code setup on the same runner clears
+  both. A process started
   ahead is reused only for the same setup line.
 - **The runtime is fixed per chat process** (`ChatProcess.runtime`): a message whose runtime differs
   from the live process's waits in the queue, the process retires (it takes nothing more) and ends
@@ -944,3 +1047,6 @@ Checked on a Mac with the real Codex 0.177.1 against a fake Responses server and
     the agent's runner folder, backed up with the server every night, and not saved to Metro's
     sessions; the chat shows every message as usual, and a lost conversation restarts from the
     chat's visible messages. The page may learn Codex's format later.
+14. **`agy` chats use `agy`'s LLM gateway mode** (Less, 2026-12-20), not `CLOUD_CODE_URL`: every
+    model call goes through the daemon and gateway.metro.box with the organization's Gemini
+    connection, and `agy` holds no Google login (Step 3 as built, part B).
