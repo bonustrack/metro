@@ -7,7 +7,7 @@ interface TextKind {
   quiet: string;
 }
 
-const SAID: TextKind = { delta: 'text_delta', field: 'text', quiet: 'No response requested.' };
+export const SAID: TextKind = { delta: 'text_delta', field: 'text', quiet: 'No response requested.' };
 
 export const THOUGHT: TextKind = { delta: 'thinking_delta', field: 'thinking', quiet: 'This part of the response was interrupted before it finished.' };
 

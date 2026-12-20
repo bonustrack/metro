@@ -3,7 +3,7 @@ import { chatName, clip, STEP_TEXT_MAX, TOOL_TEXT_MAX, UNDER_MAX, WORKER_ID_RE, 
 import { blocksOf, HANDBACK } from '@metro-labs/core/chat-worker';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { ChatParts, ToolHooks } from './chat-parts.js';
-import { THOUGHT } from './chat-text.js';
+import { SAID, THOUGHT } from './chat-text.js';
 
 const WORK_TYPES: ReadonlySet<string> = new Set(['local_agent', 'local_workflow', 'remote_agent', 'mcp_task']);
 const WORKER_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task']);
@@ -62,8 +62,10 @@ type Progress = Pick<ToolPart, 'steps' | 'now' | 'thought'>;
 const isStep = (block: Record<string, unknown>): boolean => block.type === 'tool_use' && typeof block.name === 'string' && block.name !== HANDBACK;
 
 function noteOf(block: Record<string, unknown>): string[] {
-  const text = block.type === 'thinking' && typeof block.thinking === 'string' ? block.thinking.trim() : '';
-  return text === '' || text === THOUGHT.quiet ? [] : [clip(text, STEP_TEXT_MAX)];
+  const kind = block.type === 'thinking' ? THOUGHT : block.type === 'text' ? SAID : null;
+  const raw = kind === null ? null : block[kind.field];
+  const text = typeof raw === 'string' ? raw.trim() : '';
+  return kind === null || text === '' || text === kind.quiet ? [] : [clip(text, STEP_TEXT_MAX)];
 }
 
 function stepsIn(message: unknown): Steps {

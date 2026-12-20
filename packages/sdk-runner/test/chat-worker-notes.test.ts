@@ -67,6 +67,22 @@ describe("a running worker's live line shows its latest note", () => {
     expect(row().thought).toHaveLength(200);
   });
 
+  test("a worker's short text update is its note too, the latest of text or thinking wins, and the no-response placeholder never is", () => {
+    const { take, row } = setUp();
+    const said = (text: string): Record<string, unknown> => ({ type: 'text', text });
+    take(inner([said('  Found three files; reading the kickoff note first.  '), call('s1', 'Read', { file_path: 'kickoff.md' })]));
+    expect(row()).toMatchObject({ steps: 1, now: 'Read kickoff.md', thought: 'Found three files; reading the kickoff note first.' });
+    take(inner([note('Checking the dates.')]));
+    expect(row().thought).toBe('Checking the dates.');
+    take(inner([note('Older.'), said('The dates conflict; comparing the two plans next.')]));
+    expect(row().thought).toBe('The dates conflict; comparing the two plans next.');
+    take(inner([said('No response requested.')]));
+    take(inner([said(' \n'), call('s2', 'Grep', { pattern: 'March' })]));
+    expect(row()).toMatchObject({ steps: 2, now: 'Grep March', thought: 'The dates conflict; comparing the two plans next.' });
+    take(inner([said('y'.repeat(500))]));
+    expect(row().thought).toHaveLength(200);
+  });
+
   test("a background worker's live row carries its note while later tools run", () => {
     const { book, take } = setUp();
     take(task('task_started', { task_id: 'wa', tool_use_id: 'agent_1', description: 'a', is_backgrounded: true }));
@@ -102,7 +118,7 @@ describe('chat workers are asked for those notes', () => {
       const options = chatOptions(cfg, tools.config, null, deny, {}, null, live);
       expect(options.extraArgs).toEqual({ 'append-subagent-system-prompt': WORKER_UPDATES });
       const prompt = options.systemPrompt;
-      expect(typeof prompt === 'object' && prompt.type === 'preset' ? prompt.append : '').not.toContain(WORKER_UPDATES);
+      expect(!Array.isArray(prompt) && typeof prompt === 'object' && prompt.type === 'preset' ? prompt.append : '').not.toContain(WORKER_UPDATES);
     }
     expect(runnerOptions(cfg, tools, deny, null, {}).extraArgs).toEqual({ 'system-prompt-snapshot': 'off' });
   });
