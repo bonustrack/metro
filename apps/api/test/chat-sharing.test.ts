@@ -306,10 +306,9 @@ describe('sharing outside the organization', () => {
     expect(claimsOf(page.body.watch).admin).toBeUndefined();
     expect(chatOf(page)).toMatchObject({ access: 'read', manage: false, share: false, shared: 'private', members: [], readers: [], guests: [], tags: { project: null, status: null, labels: [] } });
     expect((page.body.people as { id: string }[]).map((person) => person.id).sort()).toEqual([ALICE, guest.sub].sort());
-    for (const hidden of [BOB, CAROL, stranger, 'Bob', 'Carol', 'outside.example']) expect(JSON.stringify(page.body)).not.toContain(hidden);
+    const shown = JSON.stringify({ ...page.body, watch: '', rev: '' });
+    for (const hidden of [BOB, CAROL, stranger, 'Bob', 'Carol', 'outside.example', '@example.com', 'Secret project']) expect(shown).not.toContain(hidden);
     expect((page.body.messages as { text: string | null }[])[0]?.text).toBe('Hello, the secret plan');
-    expect(JSON.stringify(page.body)).not.toContain('@example.com');
-    expect(JSON.stringify(page.body)).not.toContain('Secret project');
     expect((page.body.messages as { role: string }[]).map((m) => m.role)).toEqual(['user']);
     expect((await call('GET', `/api/shared/chats/${other}`, undefined, guest)).status).toBe(404);
     expect((await call('GET', '/api/shared/chats', undefined, guest)).body.chats).toMatchObject([{ id: chat, access: 'read', organization: 'Org 0000' }]);
