@@ -41,7 +41,7 @@ export function geminiGatewayUrl(env: NodeJS.ProcessEnv, chat: string | null, pi
   return `${daemonUrl(env).origin}${GEMINI_ROUTE}/${id}/${pick.connection}/${encodeURIComponent(pick.model)}`;
 }
 
-export function agyChatEnv(base: NodeJS.ProcessEnv, key: string, chat: string | null, pick: ChatModel): NodeJS.ProcessEnv {
+export function agyChatEnv(base: NodeJS.ProcessEnv, key: string, gateway: string): NodeJS.ProcessEnv {
   const kept = Object.fromEntries(KEPT_VARS.flatMap((name) => (base[name] === undefined ? [] : [[name, base[name]]])));
-  return { ...kept, HOME: base.HOME ?? homedir(), AGY_LLM_GATEWAY_URL: geminiGatewayUrl(base, chat, pick), AGY_LLM_GATEWAY_API_KEY: key, AGY_CLI_DISABLE_AUTO_UPDATE: '1' };
+  return { ...kept, HOME: base.HOME ?? homedir(), AGY_LLM_GATEWAY_URL: gateway, AGY_LLM_GATEWAY_API_KEY: key, AGY_CLI_DISABLE_AUTO_UPDATE: '1' };
 }

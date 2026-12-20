@@ -774,10 +774,19 @@ needs no Google login of its own.
   byte.
 - **The runner**: the setup line carries `runtime: {name: 'agy', pick}`, the runner service
   passes the pick as `METRO_RUNNER_PICK`, and `agy-main.ts` gives `agy` only `PATH`, `USER`,
-  `LOGNAME`, the locale, `TMPDIR`, `TZ`, `TERM`, `SHELL`, `HOME`, `AGY_LLM_GATEWAY_URL` (the
-  daemon address, the chat, the connection and the model), `AGY_LLM_GATEWAY_API_KEY` (the runner
-  key) and `AGY_CLI_DISABLE_AUTO_UPDATE=1` (`agyChatEnv` in `agy-env.ts`). No proxy and no
-  `CLOUD_CODE_URL`. Without a pick, `agy` is not started and the reply says why.
+  `LOGNAME`, the locale, `TMPDIR`, `TZ`, `TERM`, `SHELL`, `HOME`, `AGY_LLM_GATEWAY_URL` (a
+  loopback address in front of the daemon, with the chat, the connection and the model),
+  `AGY_LLM_GATEWAY_API_KEY` (the runner key) and `AGY_CLI_DISABLE_AUTO_UPDATE=1` (`agyChatEnv` in
+  `agy-env.ts`). No proxy and no `CLOUD_CODE_URL`. Without a pick, `agy` is not started and the
+  reply says why.
+- **Loopback only** (found live on Tony, 2026-12-20): `agy` calls a plain `http` gateway only on
+  `127.0.0.1`. Pointed at the daemon's link address it never asked for the model list, so
+  `session/set_model` failed with `Unknown model ID` for any model it does not know by heart. The
+  measurements above all used a local fake, which is why they missed it. `agy-main.ts` now opens
+  a small forwarder on `127.0.0.1` (`agy-loopback.ts`) that passes only the chat's path to the
+  daemon, with the caller's own `authorization`, and adds no credential. Measured on Tony through
+  it: the model list, then `gemini-4-hydrogen-sonar` answered through gateway.metro.box and
+  Google.
 - **Routing** (`runtimeSetupFor` in `apps/daemon/src/chat/runner-setup.ts`, `placeOf` in
   `chat/runtime.ts`, shared with Codex): a chat goes to `agy` whenever its pick (else the route's
   first model) is on a `gemini` connection and the daemon has a runner; no sign-in is checked.
