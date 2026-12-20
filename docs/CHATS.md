@@ -1145,7 +1145,21 @@ networks.
   still count only tool calls, the interrupted marker and blank thinking are never a note, and a
   live worker row (`workers` of the live view) carries the same `thought`. It is a separate field,
   not `now`, because the page draws `now` as a tool line and a note as quiet words: an older page
-  ignores `thought` and keeps showing the last tool, and an older box never sends it. **A worker resumed with `SendMessage`
+  ignores `thought` and keeps showing the last tool, and an older box never sends it.
+  **Chat workers are asked for short live updates** (2026-12-20, `WORKER_UPDATES` in the runner's
+  `chat-rules.ts`, which `chatOptions` passes as Claude Code's `--append-subagent-system-prompt`, so
+  it reaches every worker request and never the main thread's): a person follows the work live and
+  cannot answer, so at key moments the worker writes a one-sentence update of what it found or will
+  do next, never as a message or a tool call, and its final report stays as `worker.md` says. Before
+  it a worker row almost never showed a note: the worker prompt says the final report is the update
+  (local Claude Code transcripts on 2026-12-20: words in 6 of 4,766 subagent thinking blocks, against
+  2,425 of 14,245 on main threads). Measured on 2026-12-20 with real chats on Claude Opus 5.5 (two
+  background workers reading three files each, two runs without the line, two with it): thinking
+  notes went from 1 of 17 worker thinking blocks to 2 of 18, and plain text updates before a tool
+  call from 5 to 11. Workers write these updates as text, even when told to write them in their
+  thinking, and `thought` reads only thinking, so most of them do not reach the page yet; the full
+  numbers are in `docs/rules/SDK-RUNNER.md`, The Agent SDK runner.
+  **A worker resumed with `SendMessage`
   runs again on the card that started it** (2026-12-12: the SDK registers a resumed subagent in the
   background with the `SendMessage` call's `tool_use_id`, which no card has, so before this the box
   never listed it as running): `WorkBook` keeps each task's first card (`workerTools`) and maps the

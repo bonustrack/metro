@@ -11,7 +11,7 @@ import { appended, AUTO_MEMORY_OFF } from './memory.js';
 import { METRO_TOOLS, STARTERS, type ChatAskers } from './chat-askers.js';
 import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF, UNUSED_TOOLS_OFF } from './skills-off.js';
 import { WORKER_MODEL_RULE } from './rules.js';
-import { CHAT_APPROVAL_RULE, CHAT_INTRO, CHAT_PEOPLE_RULES } from './chat-rules.js';
+import { CHAT_APPROVAL_RULE, CHAT_INTRO, CHAT_PEOPLE_RULES, WORKER_UPDATES } from './chat-rules.js';
 import { needFor } from './stage-file.js';
 import { METRO_SERVER } from './tool-proxy.js';
 
@@ -78,6 +78,7 @@ export function chatOptions(cfg: RunnerConfig, metro: McpSdkServerConfigWithInst
     allowDangerouslySkipPermissions: cfg.permissionMode === 'bypassPermissions',
     canUseTool,
     ...workerOptions(cfg, live, askers),
+    extraArgs: { 'append-subagent-system-prompt': WORKER_UPDATES },
     includePartialMessages: true,
     ...(resume === null ? {} : { resume }),
   };
