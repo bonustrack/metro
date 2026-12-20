@@ -1318,7 +1318,9 @@ networks.
   order or twice) and reads the whole chat once more. Nothing is stored and no table changed: every hash
   comes from the messages the read already holds. An older page sends no `partial` and gets exactly the
   answers it got before; a page that meets an older api gets full answers without `base` and keeps
-  reading in full. Shared, guest and public reads stay full. In the test fixture of 500 messages, one new
+  reading in full. Shared, guest and public reads stay full. The copy lives in the page's one QueryClient,
+  kept 30 minutes and kept across a remount of the root layout (a typed address, Back past a reload; see
+  Hash addresses in `docs/rules/APP.md`), so coming back to a chat sends `known` and `base`. In the test fixture of 500 messages, one new
   message costs 2.2 KB (1.6 KB gzipped) instead of 668 KB (107 KB), and one new reply, which also changes
   the message it answers, 4.7 KB (2.2 KB) instead of 670 KB (107 KB). **The live reply comes as a stream** (2026-12-18, `CHAT_STREAM_SINCE`,
   `0.1.0-beta.390`, `streamAllowed` in `lib/chat-live.ts`): on a live box of that version or later
