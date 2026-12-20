@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CHAT_EFFORTS, isChatEffort, type ChatEffort } from '@metro-labs/core/chat';
-import type { ModelSettings } from '@metro-labs/client/api/model';
+import type { ModelSettings, Provider } from '@metro-labs/client/api/model';
 import type { EffortLevel } from '@metro-labs/client/api/model-route';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
@@ -28,6 +28,10 @@ export function effortValue(effort: EffortChoice, main: EffortLevel | null): str
   const level = gatewayLevel(main);
   return effort === null && level !== null ? `${WORDS[level]} · default` : effortWord(effort);
 }
+
+const LEVEL_IN_ID = /-(?:minimal|low|medium|high|xhigh)$/;
+
+export const levelFixed = (provider: Provider | undefined, model: string | null): boolean => provider === 'gemini' && model !== null && LEVEL_IN_ID.test(model);
 
 export const EFFORT_NOTE = 'Default is the level set on the Gateway page.';
 

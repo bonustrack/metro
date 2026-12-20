@@ -3,7 +3,7 @@ import type { ChatEffort } from '@metro-labs/core/chat';
 import { toModelSettings } from '@metro-labs/client/api/model';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { configurePlatform, memoryKeyValue, writeItem } from '@metro-labs/client/platform';
-import { effortAllowed, effortFor, effortLabel, effortOf, effortRows, effortShort, effortStep, effortValue, keepEffort, mainEffortOf, type EffortChoice } from '../src/lib/chat-effort.ts';
+import { effortAllowed, effortFor, effortLabel, effortOf, effortRows, effortShort, effortStep, effortValue, keepEffort, levelFixed, mainEffortOf, type EffortChoice } from '../src/lib/chat-effort.ts';
 import { chatModelView } from '../src/lib/chat-model.ts';
 import { rememberSend } from '../src/lib/chat-sends.ts';
 import { TurnWatch } from '../src/lib/chat-turn.ts';
@@ -17,6 +17,12 @@ beforeEach(() => {
 });
 
 describe('the effort picker', () => {
+  test('stands aside only for a Gemini model whose id already names its level', () => {
+    expect(['gemini-4-neon-high', 'gemini-4-neon-low', 'gemini-4-hydrogen-xhigh', 'gemini-4-hydrogen-tiered-xhigh', 'gemini-helium-medium'].map((id) => levelFixed('gemini', id))).toEqual([true, true, true, true, true]);
+    expect(['gemini-4-neon', 'gemini-helium', 'gemini-4-hydrogen-sonar', 'gemini-pro-orchestrator-neon', 'gemini-2.5-flash-thinking'].map((id) => levelFixed('gemini', id))).toEqual([false, false, false, false, false]);
+    expect([levelFixed('openrouter', 'acme/model-high'), levelFixed('codex', 'gpt-6.3-astra'), levelFixed(undefined, 'gemini-4-neon-high'), levelFixed('gemini', null)]).toEqual([false, false, false, false]);
+  });
+
   test('shows whatever the box does; only a box known to be older than beta.344 hides it', () => {
     expect(effortAllowed(undefined)).toBe(true);
     expect(effortAllowed(status({}))).toBe(true);

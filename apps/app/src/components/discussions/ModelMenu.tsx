@@ -43,6 +43,7 @@ export interface ChoiceFacts {
   routeName: string | null;
   zdr: ZdrCover;
   main: EffortLevel | null;
+  fixed: boolean;
 }
 
 interface Browse extends Search {
@@ -126,13 +127,14 @@ interface KeysInput {
   browse: Browse;
   effort: EffortChoice;
   main: EffortLevel | null;
+  fixed: boolean;
   levels: LevelsView;
   choose: Choose;
   back: () => void;
   close: () => void;
 }
 
-function useChoiceKeys({ browse, effort, main, levels, choose, back, close }: KeysInput, own: RefObject<View | null>): void {
+function useChoiceKeys({ browse, effort, main, fixed, levels, choose, back, close }: KeysInput, own: RefObject<View | null>): void {
   const touch = useIsTouch();
   useMenuKeys((key) => {
     if (touch) return false;
@@ -140,7 +142,7 @@ function useChoiceKeys({ browse, effort, main, levels, choose, back, close }: Ke
       browse.filter(!browse.zdrOnly);
       return true;
     }
-    const move = choiceStep({ menu: browse.menu, at: browse.at, effort, main, levels }, key);
+    const move = choiceStep({ menu: browse.menu, at: browse.at, effort, main, fixed, levels }, key);
     if (move === null) return false;
     if (move.kind === 'move') browse.move(move.at, true);
     else if (move.kind === 'pick') choose.model(move.row);
@@ -198,9 +200,13 @@ function Models({ props, browse, view, levels, actions }: BodyProps): ReactNode 
       {searchable(facts.read, browse.menu) ? <SearchRow browse={browse} filter={browse.menu?.zdrFilter === true} tall={actions.tall} /> : null}
       <ZdrLine scope={props.scope} cover={facts.zdr} />
       <ChoiceList read={facts.read} state={browse} actions={actions} maxHeight={props.side === 'sheet' ? SHEET_LIST_MAX : LIST_MAX} />
-      <DropdownMenuSeparator />
-      <EffortRow effort={effort} main={facts.main} open={view !== 'none'} tall={actions.tall} onOpen={() => { levels.set(true); }}
-        onHover={hovers ? (on) => { if (on) levels.later(true); else levels.cancel(); } : undefined} />
+      {facts.fixed ? null : (
+        <>
+          <DropdownMenuSeparator />
+          <EffortRow effort={effort} main={facts.main} open={view !== 'none'} tall={actions.tall} onOpen={() => { levels.set(true); }}
+            onHover={hovers ? (on) => { if (on) levels.later(true); else levels.cancel(); } : undefined} />
+        </>
+      )}
     </>
   );
 }
@@ -267,7 +273,7 @@ export function ModelMenu(props: MenuProps): ReactNode {
   const view = levelsOf(levels.open, sheet || touch);
   const chosen = choose(props);
   const actions: RowActions = { tall: sheet || touch, touch, onPick: chosen.model, onPoint: (at) => { browse.move(at, false); levels.later(false); } };
-  useChoiceKeys({ browse, effort: props.effort, main: props.facts.main, levels: view, choose: chosen, back: () => { levels.set(false); }, close: props.close }, own);
+  useChoiceKeys({ browse, effort: props.effort, main: props.facts.main, fixed: props.facts.fixed, levels: view, choose: chosen, back: () => { levels.set(false); }, close: props.close }, own);
   const frame: ViewStyle = StyleSheet.flatten([sheet ? styles.sheet : styles.panel, sheet ? null : { maxHeight: Math.max(props.room - 2 * DROPDOWN_MENU.padY, 0) }]);
   return (
     <View ref={own} style={frame}>

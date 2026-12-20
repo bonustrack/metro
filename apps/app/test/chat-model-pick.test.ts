@@ -212,7 +212,7 @@ describe('the model menu', () => {
 
   test('Up and Down move over the model rows, Enter picks the row under the cursor or only closes, and Escape closes the effort levels first', () => {
     const menu = modelMenu(input({ lists, pick: PICK }));
-    const keys = (extra: Partial<KeyState>): KeyState => ({ menu, at: 1, effort: null, main: 'low', levels: 'none', ...extra });
+    const keys = (extra: Partial<KeyState>): KeyState => ({ menu, at: 1, effort: null, main: 'low', fixed: false, levels: 'none', ...extra });
     expect(choiceStep(keys({}), 'ArrowDown')).toEqual({ kind: 'move', at: 2 });
     expect(choiceStep(keys({ at: 4 }), 'ArrowDown')).toEqual({ kind: 'move', at: 4 });
     expect(choiceStep(keys({ at: 0 }), 'ArrowUp')).toEqual({ kind: 'move', at: 0 });
@@ -236,7 +236,7 @@ describe('the model menu', () => {
 
   test('Left and Right step the effort one level in the order of the levels, with Default first only when it is a row of its own', () => {
     const menu = modelMenu(input({ lists }));
-    const step = (key: string, extra: Partial<KeyState>) => choiceStep({ menu, at: 0, effort: null, main: 'low', levels: 'none', ...extra }, key);
+    const step = (key: string, extra: Partial<KeyState>) => choiceStep({ menu, at: 0, effort: null, main: 'low', fixed: false, levels: 'none', ...extra }, key);
     expect(step('ArrowRight', {})).toEqual({ kind: 'effort', effort: 'medium' });
     expect(step('ArrowLeft', {})).toEqual({ kind: 'effort', effort: null });
     expect(step('ArrowLeft', { effort: 'medium' })).toEqual({ kind: 'effort', effort: null });
@@ -247,6 +247,7 @@ describe('the model menu', () => {
     expect(step('ArrowLeft', { main: null })).toEqual({ kind: 'effort', effort: null });
     expect(step('ArrowRight', { main: 'high', effort: 'medium' })).toEqual({ kind: 'effort', effort: null });
     expect(step('ArrowRight', { menu: null, at: null, levels: 'page' })).toEqual({ kind: 'effort', effort: 'medium' });
+    expect([step('ArrowRight', { fixed: true }), step('ArrowLeft', { fixed: true, effort: 'high' })]).toEqual([null, null]);
   });
 
   test('the cursor stays on the same model when a list above it arrives, and falls back to where the menu opens when that model is gone', () => {
