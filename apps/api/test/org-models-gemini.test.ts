@@ -109,7 +109,8 @@ describe('Sign in with Google', () => {
     expect(createHash('sha256').update(form.code_verifier ?? '').digest('base64url')).toBe(url.searchParams.get('code_challenge') ?? '');
     const load = sentTo(':loadCodeAssist')[0];
     expect(load?.headers.get('authorization')).toBe('Bearer ya29.ACCESS_1');
-    expect(load?.headers.get('x-client-name')).toBe('antigravity');
+    expect(load?.headers.get('user-agent')).toStartWith('antigravity/cli/');
+    expect(load?.headers.get('x-client-name')).toBeNull();
     expect(JSON.parse(load?.body ?? '{}')).toMatchObject({ mode: 1, metadata: { ideType: 9, pluginType: 2 } });
     expect((await stored(connection.id)).secret).toEqual({ kind: 'gemini', accessToken: 'ya29.ACCESS_1', refreshToken: '1//REFRESH_1', expiresAt: expect.any(Number), project: 'assigned-project-1' });
     expect((await call('POST', '/api/models/gemini/callback', { url: landed(url) })).status).toBe(400);

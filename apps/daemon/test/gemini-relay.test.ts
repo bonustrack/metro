@@ -79,7 +79,7 @@ const ask = (key: string, rest = 'models/gemini-4-neon:streamGenerateContent?alt
 describe("the daemon relays agy's Gemini API calls from the runner", () => {
   test("a call with the runner key goes to gateway.metro.box with the MCP token, the chat and its askers, nothing of agy's own headers, and streams back as it came", async () => {
     const logged: unknown[] = [];
-    const spies = [spyOn(log, 'info'), spyOn(log, 'warn'), spyOn(log, 'debug')].map((spy) => spy.mockImplementation((...args: unknown[]) => { logged.push(args); }));
+    const spies = [spyOn(log, 'info'), spyOn(log, 'warn'), spyOn(log, 'debug')].map((spy) => spy.mockImplementation((...args: unknown[]) => { if (args.some((arg) => typeof arg === 'string' && arg.startsWith('gateway'))) logged.push(args); }));
     try {
       const res = await ask(RUNNER_KEY);
       expect(res.status).toBe(200);

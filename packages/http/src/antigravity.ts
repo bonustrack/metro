@@ -5,8 +5,8 @@ import type { FetchLike } from '@metro-labs/core/stations/oauth';
 const CODE_ASSIST = 'https://cloudcode-pa.googleapis.com';
 const CODE_ASSIST_DAILY = 'https://daily-cloudcode-pa.googleapis.com';
 const API = 'v1internal';
-const APP_VERSION = '2.42.0';
-const CLIENT_VERSION = '1.110.0';
+const CLI_VERSION = '1.6.1';
+const CLI_BUILD = '1048171266';
 const IDE_TYPE = 9;
 const PLUGIN_TYPE = 2;
 const LIST_TIMEOUT_MS = 15_000;
@@ -18,7 +18,9 @@ export const SYSTEM_PREFIX =
 
 const PLATFORMS: Record<string, number> = { 'darwin-x64': 1, 'darwin-arm64': 2, 'linux-x64': 3, 'linux-arm64': 4, 'win32-x64': 5 };
 
-const osName = (): string => (process.platform === 'darwin' ? 'darwin' : process.platform === 'win32' ? 'win32' : 'linux');
+const GO_ARCH: Record<string, string> = { x64: 'amd64', arm64: 'arm64' };
+
+const osType = (): string => (process.platform === 'darwin' ? 'darwin' : process.platform === 'win32' ? 'windows' : 'linux');
 
 export const clientMetadata = (project: string | null): Record<string, unknown> => ({
   ideType: IDE_TYPE,
@@ -28,10 +30,7 @@ export const clientMetadata = (project: string | null): Record<string, unknown> 
 });
 
 export const clientHeaders = (): Record<string, string> => ({
-  'user-agent': `${CLIENT_NAME}/${APP_VERSION} ${osName()}/${process.arch}`,
-  'x-client-name': CLIENT_NAME,
-  'x-client-version': CLIENT_VERSION,
-  'x-goog-api-client': 'gl-node/18.18.2 fire/0.8.6 grpc/1.10.x',
+  'user-agent': `${CLIENT_NAME}/cli/${CLI_VERSION} (aidev_client; os_type=${osType()}; arch=${GO_ARCH[process.arch] ?? process.arch}; cl=${CLI_BUILD}; auth_method=consumer)`,
 });
 
 export type Bases = string | string[];
