@@ -318,7 +318,14 @@ describe('the ledger and a chat session', () => {
     const thread = 'codex:019b2c3e-1111-7222-8333-944455556666';
     expect((await call(ours, '/api/agents/chats/session', { chat, session: thread })).body).toEqual({ session: thread });
     expect((await call(ours, '/api/agents/chats/session/read', { chat })).body).toEqual({ session: thread });
-    for (const bad of ['codex:', 'codex:../x', 'agy:019b2c3e-1111', 'codex:codex:019b2c3e']) expect((await call(ours, '/api/agents/chats/session', { chat, session: bad })).status).toBe(400);
+    for (const bad of ['codex:', 'codex:../x', 'gemini:019b2c3e-1111', 'codex:codex:019b2c3e']) expect((await call(ours, '/api/agents/chats/session', { chat, session: bad })).status).toBe(400);
+  });
+
+  test('an agy conversation is kept as agy:<id>, and nothing else after the prefix', async () => {
+    const chat = await startChat();
+    expect((await call(ours, '/api/agents/chats/session', { chat, session: 'agy:2f1e0d9c-aaaa-bbbb' })).body).toEqual({ session: 'agy:2f1e0d9c-aaaa-bbbb' });
+    expect((await call(ours, '/api/agents/chats/session/read', { chat })).body).toEqual({ session: 'agy:2f1e0d9c-aaaa-bbbb' });
+    for (const bad of ['agy:', 'agy:../x', 'agy:agy:2f1e0d9c']) expect((await call(ours, '/api/agents/chats/session', { chat, session: bad })).status).toBe(400);
   });
 
   test("the chat's visible messages are read by its own agent only, before the message it names", async () => {

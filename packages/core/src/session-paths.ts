@@ -27,12 +27,19 @@ export function sessionPath(value: unknown): SessionPath | null {
 export const sessionIdOf = (value: unknown): string | null => (typeof value === 'string' && SESSION_ID_RE.test(value) ? value : null);
 
 export const CODEX_SESSION = 'codex:';
+export const AGY_SESSION = 'agy:';
 
-export const codexThreadOf = (value: unknown): string | null => (typeof value === 'string' && value.startsWith(CODEX_SESSION) ? sessionIdOf(value.slice(CODEX_SESSION.length)) : null);
+const prefixed = (value: unknown, prefix: string): string | null => (typeof value === 'string' && value.startsWith(prefix) ? sessionIdOf(value.slice(prefix.length)) : null);
+
+export const codexThreadOf = (value: unknown): string | null => prefixed(value, CODEX_SESSION);
+
+export const agySessionOf = (value: unknown): string | null => prefixed(value, AGY_SESSION);
 
 export function chatSessionIdOf(value: unknown): string | null {
   const thread = codexThreadOf(value);
-  return thread === null ? sessionIdOf(value) : `${CODEX_SESSION}${thread}`;
+  if (thread !== null) return `${CODEX_SESSION}${thread}`;
+  const agy = agySessionOf(value);
+  return agy === null ? sessionIdOf(value) : `${AGY_SESSION}${agy}`;
 }
 
 export const chunkCount = (size: number): number => Math.ceil(size / SESSION_CHUNK_BYTES);

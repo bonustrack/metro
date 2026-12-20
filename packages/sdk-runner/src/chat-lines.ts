@@ -4,6 +4,34 @@ import type { LiveWorker } from './chat-work.js';
 import type { TagsLine } from './chat-tags-tool.js';
 import type { SharedFile } from './share-file.js';
 
+export interface UsageLine {
+  t: 'usage';
+  r: string;
+  model: string | null;
+  input: number;
+  output: number;
+  cached: number;
+  thought: number;
+  total: number;
+}
+
+export interface FileLine {
+  t: 'file';
+  r: string;
+  n: number;
+  at: number;
+  data: string;
+}
+
+export interface SentFileLine {
+  t: 'share';
+  r: string;
+  n: number;
+  name: string;
+  type: string;
+  size: number;
+}
+
 export type SessionLine =
   | Tagged
   | { t: 'post'; r: string }
@@ -15,6 +43,9 @@ export type SessionLine =
   | { t: 'workers'; workers: LiveWorker[] }
   | CallLine
   | AskLine
+  | UsageLine
+  | FileLine
+  | SentFileLine
   | { t: 'idle' };
 
 export function singleReply(write: (value: unknown) => void, end: () => void): (line: SessionLine) => void {

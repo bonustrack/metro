@@ -21,3 +21,14 @@ const CODEX_FILE_RULES = `- A file sent to you is listed as [file: "name" (type,
 const CODEX_COMPUTER_RULES = "- This session runs apart from your computer. Your machine tools are Metro's computer tools: bash (with run_in_background, bash_output and bash_kill), read_file, write_file, edit_file, apply_patch, glob, grep and web_fetch. Every path, the files people send you included, is on that computer: your own view_image tool cannot open them, so read an image there with read_file. Your subagents use the same tools. When a background job ends, Metro tells you in a turn of its own.";
 
 export const CODEX_CHAT_RULES = [CHAT_INTRO, CODEX_WORK_RULES, CHAT_PEOPLE_RULES, CODEX_FILE_RULES, CHAT_APPROVAL_RULE, CODEX_COMPUTER_RULES].join('\n');
+
+const AGY_WORK_RULES = `- Answer here in Markdown; people see your text and tool calls as you work. Use your tools here.
+- Each person's message gets its own answer.`;
+
+const AGY_FILE_RULES = `- A file sent to you is listed as [file: "name" (type, size) at path], a path on your computer; images are also shown to you. [file not received: "name" (type, size)] is a file that did not reach the computer: say so, and they can send it again.
+- An image you make with generate_image is shown in your reply by Metro: never give its file path or a file:// link. You cannot send other files back in this chat yet: say where they are on the computer.
+- To let a person choose, ask in plain text.`;
+
+const AGY_COMPUTER_RULES = "- This session runs apart from your computer. Your machine tools are Metro's computer tools: bash (with run_in_background, bash_output and bash_kill), read_file, write_file, edit_file, glob, grep and web_fetch, all on the metro MCP server. Every path, the files people send you included, is on that computer. Your own search_web and generate_image work too.";
+
+export const AGY_CHAT_RULES = [CHAT_INTRO, AGY_WORK_RULES, CHAT_PEOPLE_RULES, AGY_FILE_RULES, CHAT_APPROVAL_RULE, AGY_COMPUTER_RULES].join('\n');

@@ -42,8 +42,8 @@ function startChat(first: Line): Run {
     METRO_RUNNER_MCP_URL: `http://127.0.0.1:${String(DEAD_PORT)}/mcp`,
     METRO_AGENT_KEY: KEY,
     ANTHROPIC_BASE_URL: `http://127.0.0.1:${String(DEAD_PORT)}/gateway`,
-    METRO_CODEX_PICK: `${PICK.connection}/${PICK.model}`,
-    METRO_CODEX_EFFORT: 'low',
+    METRO_RUNNER_PICK: `${PICK.connection}/${PICK.model}`,
+    METRO_RUNNER_EFFORT: 'low',
     METRO_CODEX_BIN: BIN,
     METRO_RUNNER_COMPUTER: 'base',
   };
