@@ -5,17 +5,17 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { deliverReply, inOrder } from './delivery.js';
-import { applyShare } from './share-line.js';
+import { applyShare, shareCopyOf } from './share-line.js';
 import { ChatLive, stopWorkersIn, workersOf, type LiveView } from './live.js';
 import { ChatPosts } from './posts.js';
 import { fieldLine, isFieldLine } from './tags.js';
-import { answerIn, noteAsked, workingFor } from './askers.js';
+import { answerIn, noteAsked, turnAsker, workingFor } from './askers.js';
 import { KeptChats } from './kept.js';
 import { parsedLine } from './lines.js';
 import { ChatProcess, pidsOf } from './process.js';
 import { ChatQueues, turnLine, type TurnInput } from './queue.js';
 import type { ChatRunnerDeps } from './runner-deps.js';
-import { firstLine, placeOf, type ChatPlace } from './runtime.js';
+import { firstLine, noteUsage, placeOf, type ChatPlace } from './runtime.js';
 import { coverStopped, Turn, type TurnView } from './turn.js';
 import { BUSY, ENDED_EARLY, GRACE_MS, KEEP_MS, LIVE_FULL, LIVE_MAX, LIVE_MAX_MS, LIVE_NOTE, NO_REPLY, RUNNING_MAX, START_FAILED, TURN_MAX_MS } from './turn-limits.js';
 
@@ -179,6 +179,8 @@ export class ChatTurns {
     return this.deps.sessions.load(chat);
   }
 
+  readonly askersOfStream = (stream: string): string[] => turnAsker([...this.procs.values()].find((proc) => proc.stream === stream && proc.runtime === 'agy'));
+
   private placeOf(input: TurnInput | undefined): ChatPlace {
     return placeOf(this.deps.runner, input);
   }
@@ -188,7 +190,8 @@ export class ChatTurns {
   }
 
   private retireIfMoved(proc: ChatProcess | undefined, input: TurnInput): void {
-    if (proc === undefined || !proc.open || proc.runtime === this.placeOf(input).runtime) return;
+    const place = this.placeOf(input);
+    if (proc === undefined || !proc.open || (proc.runtime === place.runtime && proc.bound === place.bound)) return;
     proc.retire();
     this.endRetired(proc);
   }
@@ -200,13 +203,13 @@ export class ChatTurns {
   private launch(input: TurnInput, more: readonly TurnInput[] = []): void {
     const kept = this.deps.sessions.resumeOf(input.chat);
     const place = this.placeOf(input);
-    const child = place.codex !== null && this.deps.runner !== undefined ? this.deps.runner.spawn(place.codex) : this.deps.spawn();
+    const child = place.setup !== null && this.deps.runner !== undefined ? this.deps.runner.spawn(place.setup) : this.deps.spawn();
     const proc = new ChatProcess(input.chat, child, {
       line: (from, text) => { this.line(from, text); },
       gone: (from) => { this.gone(from); },
       failed: (from) => { this.gone(from, START_FAILED); },
       signal: this.deps.signal,
-    }, this.deps.graceMs ?? GRACE_MS, place.side, place.runtime);
+    }, this.deps.graceMs ?? GRACE_MS, place.side, place.runtime, place.bound);
     this.procs.set(input.chat, proc);
     this.live.alive(input.chat, true);
     this.track(proc, input);
@@ -260,6 +263,8 @@ export class ChatTurns {
 
   private async apply(proc: ChatProcess, value: Record<string, unknown>): Promise<void> {
     if (value.t === 'share') await this.share(proc, value);
+    else if (value.t === 'file') proc.files.add(value);
+    else if (value.t === 'usage') noteUsage(proc.chat, value);
     else if (value.t === 'post') this.openPost(proc, value.r);
     else if (value.t === 'workers') this.live.workers(proc.chat, workersOf(value.workers));
     else if (value.t === 'revise') this.revise(proc, value);
@@ -348,7 +353,7 @@ export class ChatTurns {
 
   private async share(proc: ChatProcess, value: Record<string, unknown>): Promise<void> {
     const turn = this.turnOf(proc, value.r);
-    if (turn !== undefined) await applyShare(turn, value, this.deps.share, this.deps.now);
+    if (turn !== undefined) await applyShare(turn, value, shareCopyOf(value, proc.files, this.deps), this.deps.now);
   }
 
   private deliverLogged(turn: Turn): void {

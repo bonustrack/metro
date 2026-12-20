@@ -3,7 +3,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { CodexSetup, RunnerSetup } from '@metro-labs/core/runner-link';
+import type { RunnerSetup, RuntimeSetup } from '@metro-labs/core/runner-link';
 import { appendHomeAt } from '../src/agent-user/home-append.ts';
 import { KEPT_MAX, RUNNER_KEPT_MAX } from '../src/chat/kept.ts';
 import type { TurnInput } from '../src/chat/queue.ts';
@@ -85,7 +85,7 @@ afterEach(() => {
   model = 'claude-opus-5-5';
 });
 
-const CODEX: CodexSetup = { runtime: 'codex', pick: { connection: 'connCodex01', model: 'gpt-x' } };
+const CODEX: RuntimeSetup = { name: 'codex', pick: { connection: 'connCodex01', model: 'gpt-x' } };
 
 const input = (n: number, chat: string): TurnInput => ({ id: `msg0000000${String(n)}`, chat, author: ALICE_ID, prompt: `prompt ${String(n)}`, from: ALICE });
 
@@ -194,9 +194,9 @@ describe('the remote spawner and the runner service', () => {
   test("a Codex chat's setup names the runtime, its model and its effort, and the process is started with them", async () => {
     const remote = spawner();
     const before = started.length;
-    const child = remote.spawn({ codex: { ...CODEX, effort: 'high' } });
+    const child = remote.spawn({ runtime: { ...CODEX, effort: 'high' } });
     await until(() => started.length === before + 1);
-    expect(started.at(-1)?.setup.codex).toEqual({ ...CODEX, effort: 'high' });
+    expect(started.at(-1)?.setup.runtime).toEqual({ ...CODEX, effort: 'high' });
     child.close();
     await until(() => service.live() === 0);
   });

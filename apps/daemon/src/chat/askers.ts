@@ -54,3 +54,11 @@ export function workingFor(proc: ChatProcess | undefined): string[] {
   const users = messages.map((id) => proc.authors.get(id)).filter((user): user is string => user !== undefined);
   return [...new Set(users)].slice(0, CHAT_ASKERS_MAX);
 }
+
+export function turnAsker(proc: ChatProcess | undefined): string[] {
+  const turn = proc?.current;
+  if (proc === undefined || turn === undefined) return [];
+  const users = new Set(turn.answers.map((id) => proc.authors.get(id)));
+  const [user] = users;
+  return users.size === 1 && user !== undefined && !proc.outsiders.has(user) ? [user] : [];
+}

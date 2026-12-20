@@ -1,10 +1,18 @@
 import type { ChatFile, ChatPart } from '@metro-labs/core/chat';
 import { log } from '@metro-labs/core/log';
-import { shareIndexOf, shareOf, type ShareInput } from './files.js';
+import { shareIndexOf, shareOf, type ShareInput, type StoreInput } from './files.js';
+import type { SentFiles } from './sent-files.js';
 import type { Turn } from './turn.js';
 
 const SHARE_MAX_MS = 60_000;
 const HELD: ChatPart = { type: 'text', text: '' };
+
+export type ShareCopy = (chat: string, message: string) => Promise<ChatFile>;
+
+export interface ShareDeps {
+  share?: (input: ShareInput) => Promise<ChatFile>;
+  store?: (input: StoreInput) => Promise<ChatFile>;
+}
 
 const within = <T>(work: Promise<T>, ms: number): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -18,12 +26,19 @@ const within = <T>(work: Promise<T>, ms: number): Promise<T> => {
   });
 };
 
-export async function applyShare(turn: Turn, value: Record<string, unknown>, copy: ((input: ShareInput) => Promise<ChatFile>) | undefined, now: () => number): Promise<void> {
+export function shareCopyOf(value: Record<string, unknown>, sent: SentFiles, deps: ShareDeps): ShareCopy | undefined {
+  const { store, share } = deps;
+  const file = sent.take(value);
+  if (file !== null) return store === undefined ? undefined : (chat, message) => store({ ...file, chat, message });
+  const shared = shareOf(value);
+  return shared === null || share === undefined ? undefined : (chat, message) => share({ ...shared, chat, message });
+}
+
+export async function applyShare(turn: Turn, value: Record<string, unknown>, copy: ShareCopy | undefined, now: () => number): Promise<void> {
   const n = shareIndexOf(value);
   if (n === null || turn.done) return;
   turn.apply({ t: 'part', n, part: HELD }, now());
-  const share = shareOf(value);
-  const copied = share === null ? undefined : copy?.({ ...share, chat: turn.chat, message: turn.id });
+  const copied = copy?.(turn.chat, turn.id);
   if (copied === undefined) return;
   try {
     const file = await within(copied, SHARE_MAX_MS);

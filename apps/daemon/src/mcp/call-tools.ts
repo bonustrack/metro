@@ -212,6 +212,7 @@ const MESSAGE_HANDLERS: Record<string, MessageHandler> = {
 export interface ToolHooks {
   onSent?: (messageId: string) => void;
   chat?: boolean;
+  stream?: string;
   computer?: ComputerSession;
 }
 

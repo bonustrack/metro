@@ -1,6 +1,6 @@
 import type { ChatEffort, ChatModel } from '@metro-labs/core/chat';
 import { EFFORT_DEFAULTS } from '@metro-labs/core/effort';
-import { CODEX_RUNTIME, type CodexSetup, type RunnerSetup } from '@metro-labs/core/runner-link';
+import { AGY_RUNTIME, CODEX_RUNTIME, type RunnerRuntime, type RunnerSetup, type RuntimeSetup } from '@metro-labs/core/runner-link';
 import { connectionOf, primaryRoute, routeModels, runnerModel, type ModelSetup } from '@metro-labs/inference/model-config';
 import { readRunnerKey } from '../agents/runner-key.js';
 import { agentsDir } from '../agents/files.js';
@@ -16,10 +16,12 @@ export function runnerSetup(): RunnerSetup {
   return { model: runnerModel(setup), models: routeModels(setup), mode: permissionMode(), prompt: prompt === '' ? null : prompt };
 }
 
-function codexPick(model: ChatModel | null | undefined, setup: ModelSetup): ChatModel | null {
-  if (model !== undefined && model !== null) return connectionOf(setup, model.connection)?.provider === 'codex' ? model : null;
+const RUNTIME_OF: Readonly<Record<string, RunnerRuntime>> = { codex: CODEX_RUNTIME, gemini: AGY_RUNTIME };
+
+function pickOf(model: ChatModel | null | undefined, setup: ModelSetup): ChatModel | null {
+  if (model !== undefined && model !== null) return model;
   const route = primaryRoute(setup);
-  return route?.connection.provider === 'codex' ? { connection: route.connection.id, model: route.model } : null;
+  return route === null || route.model === '' ? null : { connection: route.connection.id, model: route.model };
 }
 
 function routeEffort(setup: ModelSetup): ChatEffort | null {
@@ -27,10 +29,12 @@ function routeEffort(setup: ModelSetup): ChatEffort | null {
   return main === 'asked' ? null : main;
 }
 
-export function codexSetupFor(input: Pick<TurnInput, 'model'>, setup: ModelSetup = effectiveSetup()): CodexSetup | null {
-  const pick = codexPick(input.model, setup);
+export function runtimeSetupFor(input: Pick<TurnInput, 'model'>, setup: ModelSetup = effectiveSetup()): RuntimeSetup | null {
+  const pick = pickOf(input.model, setup);
+  const provider = pick === null ? undefined : connectionOf(setup, pick.connection)?.provider;
+  const name = provider === undefined ? undefined : RUNTIME_OF[provider];
   const effort = routeEffort(setup);
-  return pick === null ? null : { runtime: CODEX_RUNTIME, pick, ...(effort === null ? {} : { effort }) };
+  return pick === null || name === undefined ? null : { name, pick, ...(effort === null ? {} : { effort }) };
 }
 
 export const runnerSpawner = (transcripts: () => string): RunnerSpawner =>

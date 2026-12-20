@@ -9,6 +9,7 @@ import { agentIdForKey } from '../agents/keys.js';
 import { usableServerUrl } from '../mcp-server/config.js';
 import { reregisterMcpToken } from '../mcp-server/link.js';
 import { readMcpToken } from '../mcp-server/token.js';
+import { GEMINI_PREFIX, handleGeminiRelay } from './gemini-relay.js';
 
 const PREFIX = '/gateway';
 const HELLO = '/api/hello';
@@ -113,6 +114,10 @@ export function handleGatewayRelay(req: IncomingMessage, res: ServerResponse, de
   const [path = '', query] = full.slice(PREFIX.length).split('?', 2);
   if (req.method === 'HEAD' && path === HELLO) {
     res.writeHead(200).end();
+    return true;
+  }
+  if (path.startsWith(GEMINI_PREFIX)) {
+    handleGeminiRelay(req, res, full.slice(PREFIX.length), deps);
     return true;
   }
   const refused = refusal(req, path, deps);

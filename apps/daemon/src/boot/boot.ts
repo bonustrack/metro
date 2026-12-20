@@ -22,7 +22,7 @@ import { connectorEventTaker } from '../channels/connector-event.js';
 import { refreshConnectorTools, watchConnectorTools } from '../mcp-server/connector-tools.js';
 import { setAnnouncedFile } from '../mcp-server/announced.js';
 import { setChatMarksFile } from '../mcp-server/chat-marks.js';
-import { noteChatCall } from '../mcp-server/chat-askers.js';
+import { noteChatCall, setStreamAskers } from '../mcp-server/chat-askers.js';
 import { LAST_CHAT_FILE, removeOldOwnerChat, setLastChatFile } from '../channels/last-chat.js';
 import { holdServerApproval } from '../mcp/server-approvals.js';
 import { removeConnectorLeftovers } from '../connectors/leftovers.js';
@@ -59,7 +59,7 @@ import { signalChatTurn, spawnChatTurn } from '../claude/chat-process.js';
 import { chatGone, enrolledServer, postChatFollowUp, postChatReply, postChatTags, postChatTitle, postChatWorkers, postLimited, replyRefused } from '../connectors/chat-reply.js';
 import { ensureLocalAgent, localOwner } from '../agents/file-admin.js';
 import { ensureRunnerKey } from '../agents/runner-key.js';
-import { codexSetupFor, runnerSpawner } from '../chat/runner-setup.js';
+import { runnerSpawner, runtimeSetupFor } from '../chat/runner-setup.js';
 import { startLinkedRunnerProxy, type RunnerProxy } from '../chat/runner-proxy.js';
 import { setRunnerKey } from '../agents/keys.js';
 import { ensureStationDeps } from '../stations/runtime-deps.js';
@@ -151,7 +151,8 @@ const chatFiles = new ChatFiles(() => (agentUserMissing() ? null : join(claudeHo
 const chatWorkers = new WorkersReport((chat, running) => postChatWorkers(chat, running));
 let liveJobs: (stream: string) => number = () => 0;
 const runner = runnerSpawner(() => sessionPlaces.root());
-const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: (codex) => runner.spawn({ codex }), takes: (input) => (runner.configured() ? codexSetupFor(input) : null) }, history: chatSessionCalls.history, liveJobs: (stream) => liveJobs(stream), sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
+const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: (runtime) => runner.spawn({ runtime }), takes: (input) => (runner.configured() ? runtimeSetupFor(input) : null) }, history: chatSessionCalls.history, liveJobs: (stream) => liveJobs(stream), sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), store: (input) => chatFiles.store(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
+setStreamAskers(chatTurns.askersOfStream);
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {
