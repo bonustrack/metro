@@ -4,7 +4,8 @@ import { createInterface } from 'node:readline';
 import { CHAT_QUEUE_MAX } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
-import { agyBin, agyChatEnv } from './agy-env.js';
+import { agyBin, agyChatEnv, geminiGatewayUrl } from './agy-env.js';
+import { openLoopback, type Loopback } from './agy-loopback.js';
 import { AGY_AGENT } from './agy-files.js';
 import { AgySession, type AgyConfig } from './agy-session.js';
 import { exitFlushed, writeOut } from './chat-out.js';
@@ -51,8 +52,12 @@ function start(request: ChatRequest): void {
     return;
   }
   const live = request.id !== null;
+  let loop: Loopback | null = null;
   const made: AgySession = new AgySession(live ? writeOut : singleReply(writeOut, () => { made.end(); }), cfg, {
-    start: (cwd) => spawn(agyBin(process.env), AGY_ARGS, { cwd, env: agyChatEnv(process.env, cfg.key, request.chat, cfg.pick) }),
+    start: (cwd) => {
+      loop ??= openLoopback(geminiGatewayUrl(process.env, request.chat, cfg.pick));
+      return spawn(agyBin(process.env), AGY_ARGS, { cwd, env: agyChatEnv(process.env, cfg.key, loop.url) });
+    },
   });
   session = made;
   if (request.id !== null) writeOut({ t: 'took', r: request.id });
@@ -63,6 +68,7 @@ function start(request: ChatRequest): void {
       writeOut({ t: 'done', ...(live ? { r: request.id } : {}), state: 'error', error: 'The agent could not start this reply.' });
     })
     .finally(() => {
+      loop?.close();
       exitFlushed(0);
     });
 }

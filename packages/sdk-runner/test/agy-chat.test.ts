@@ -163,7 +163,8 @@ describe('the agy chat process', () => {
     expect(run.lines).toContainEqual({ t: 'usage', r: 'turn0000001', model: 'gemini-4-neon-low', input: 10, output: 5, cached: 2, thought: 1, total: 18 });
     const log = run.log();
     expect(log[0]?.argv).toEqual(['acp', '--agent', 'metro', '--disable-telemetry']);
-    expect(log[0]?.env).toEqual({ gateway: `http://127.0.0.1:9/gateway/gemini/${CHAT}/${GEMINI}/gemini-4-neon-low`, key: KEY, update: '1' });
+    expect(log[0]?.env).toEqual({ gateway: expect.stringMatching(new RegExp(`^http://127\\.0\\.0\\.1:\\d+/gateway/gemini/${CHAT}/${GEMINI}/gemini-4-neon-low$`)), key: KEY, update: '1' });
+    expect(String((log[0]?.env as { gateway?: unknown } | undefined)?.gateway)).not.toStartWith('http://127.0.0.1:9/');
     const made = log.find((m) => m.method === 'session/new');
     expect(made?.cwd).toBe(join(run.home, 'agy-chats', CHAT));
     expect(readFileSync(join(run.home, 'agy-chats', CHAT, '.agents', 'agents', 'metro.md'), 'utf8')).toContain('mainAgent: true');
