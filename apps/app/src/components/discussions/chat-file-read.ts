@@ -19,6 +19,8 @@ export interface FileSource {
 
 export const ChatFileContext = createContext<FileSource>({ host: null, chat: '', ticket: () => '' });
 
+export const readsFiles = (source: FileSource): boolean => source.host !== null || source.waiting === true;
+
 export function useFileSource(host: string | null, chat: string, ticket: () => string, reads: boolean, waiting = false): FileSource {
   return useMemo(() => {
     if (!reads) return { host, chat, ticket };
