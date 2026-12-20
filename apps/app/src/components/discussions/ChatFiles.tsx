@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useEffect, useState } from 'react';
+import { Fragment, type ReactNode, useContext, useEffect, useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { Card } from '@stage-labs/kit/react-native/card';
 import { Column } from '@stage-labs/kit/react-native/column';
@@ -11,7 +11,7 @@ import { Icon } from '../Icon.js';
 import { Spinner } from '../Spinner.js';
 import { AudioFile, VideoFile } from './ChatMedia.js';
 import { BrokenImage, imageStyles, thumbFrame, useImageUri } from './ChatImage.js';
-import { NOT_SENT, useFileSave } from './chat-file-read.js';
+import { ChatFileContext, NOT_SENT, readsFiles, useFileSave } from './chat-file-read.js';
 import { ImageViewer } from './ImageViewer.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { fileLine, isInlineImage, mediaKind } from '../../lib/chat-files.js';
@@ -98,7 +98,7 @@ function FileChip({ file, state, settled }: { file: ChatFile; state: UploadState
   const uploading = state === 'waiting' || state === 'sending' || state === 'failed';
   const off = busy || uploading || !ready;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Download ${file.name}`} disabled={off} onPress={save} style={({ pressed }) => [styles.fileCard, state === 'waiting' ? imageStyles.waiting : null, pressed ? styles.pressed : null]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={ready ? `Download ${file.name}` : `${file.name}, ${fileLine(file)}`} disabled={off} onPress={save} style={({ pressed }) => [styles.fileCard, state === 'waiting' ? imageStyles.waiting : null, pressed ? styles.pressed : null]}>
       <Card dark={scheme === 'dark'} background={palette.bg} padding={12}>
         <Row align="center" gap={12}>
           <FileTile busy={busy} state={state} />
@@ -113,6 +113,8 @@ function FileChip({ file, state, settled }: { file: ChatFile; state: UploadState
 }
 
 export function FileView({ file, state = null, settled = true }: { file: ChatFile; state?: UploadState | null; settled?: boolean }): ReactNode {
+  const source = useContext(ChatFileContext);
+  if (!readsFiles(source)) return <FileChip file={file} state={state} settled={settled} />;
   if (isInlineImage(file.type)) return <ImageFile file={file} state={state} settled={settled} />;
   const kind = state === null ? mediaKind(file) : null;
   if (kind === 'video') return <VideoFile file={file} settled={settled} />;
@@ -130,4 +132,4 @@ export function MessageFiles({ message, files, settled }: { message: string; fil
   );
 }
 
-export { ChatFileContext } from './chat-file-read.js';
+export { ChatFileContext };

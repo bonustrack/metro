@@ -191,6 +191,16 @@ guest who writes, below).
   organization API: connector names, models, files and approvals are off (`outside` on
   `ChatBoxContext`). A guest with no organization also finds their chats under the Name your
   organization card (`GET /api/shared/chats`).
+- **A public reader sees each file as a still file card** (owner's call, 2026-12-20: a calm file
+  card only; no ticket for the public link, and the public page never shows the agent's server
+  address): the public page gets no way to read the agent's server, so an image, a video or any
+  other file is the file card a non-image file already uses (its name and "PNG · 4.0 MB"), disabled, with no
+  read, no spinner and no retry, never an image tile that fails into "Could not load this image"
+  (`readsFiles` in `chat-file-read.ts`, `FileView`). The same card shows wherever the page has no
+  server to read files from (no `host` in `ChatFileContext`, and the box's version is not still
+  loading): a guest page without the server's address, an agent with no server, a reader whose box
+  is too old for a watch ticket or refused it. A page that reads from the server keeps the image
+  tile, its placeholder while the version loads, and the broken tile after a read that failed.
 - **A guest who writes** (Less, 2026-12-17: "Yes I want it"; a guest seat with `access = 'write'`,
   set in the Share dialog like any level). What it opens, and nothing more:
   - **Three routes on api.metro.box**, for a signed-in caller with a guest seat that writes on
@@ -1610,7 +1620,9 @@ networks.
   An image (`INLINE_IMAGE_TYPES`) keeps its own shape, like Stage's (Less, 2026-12-13: a square
   picture was cropped to a rectangle): it is measured once read (`useImageRatio`, the kit's
   `getImageSize`) and its frame takes that ratio, 400 px wide or high at most; until then, and when it
-  cannot be measured, the frame is the 240 by 180 placeholder. On the web a chat at its bottom follows
+  cannot be measured, the frame is the 240 by 180 placeholder. A page with no server to read from
+  draws every file as the still file card instead (see A public reader sees each file as a still
+  file card). On the web a chat at its bottom follows
   when a picture or a video changes the page's height (`ResizeObserver` in `lib/chat-scroll.web.ts`).
   It is read from the box with the chat's view
   ticket (`GET /api/chat/files/<chat>/<file>`, renewed once on a 403), from a blob url on the web
