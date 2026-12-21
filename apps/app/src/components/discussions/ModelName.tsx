@@ -15,6 +15,7 @@ import { ICON_SIZE } from '../ui/sizes.js';
 import { MODEL_LOGO } from './ModelLogo.js';
 import { choiceLabel } from '../../lib/chat-choice.js';
 import { chatModelView, mainModelOf, type ChatModelView } from '../../lib/chat-model.js';
+import { withBoxRunner } from '../../lib/chat-model-menu.js';
 import { ZDR_NOTE, zdrCaveat, zdrCover, zdrTip } from '../../lib/chat-zdr.js';
 import { useIsStacked } from '../../lib/media.js';
 import { logError } from '../../lib/log.js';
@@ -59,9 +60,9 @@ export function useModelRead({ agent, host }: ModelSource): SettingsRead {
   const org = useOrgModelsQuery();
   const refused = org.data === undefined && org.error !== null;
   const base = host === null ? null : baseFromSegment(host);
-  const box = useQuery({ queryKey: ['model', base], queryFn: () => fetchModel(base ?? undefined), enabled: refused && base !== null, staleTime: 30_000, retry: false });
+  const box = useQuery({ queryKey: ['model', base], queryFn: () => fetchModel(base ?? undefined), enabled: base !== null, staleTime: 30_000, retry: false });
   const shared = useMemo(() => (org.data === undefined ? undefined : agentModelSettings(org.data, agent)), [org.data, agent]);
-  const data = shared ?? box.data;
+  const data = useMemo(() => withBoxRunner(shared, box.data), [shared, box.data]);
   const retry = (): void => {
     org.refetch().catch(logError('model read'));
     if (refused && base !== null) box.refetch().catch(logError('model read'));

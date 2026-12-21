@@ -59,6 +59,9 @@ export const usableAccounts = (connections: readonly ConnectionRow[]): Connectio
 export const chatConnections = (settings: Pick<ModelSettings, 'connections' | 'runner'>): ConnectionRow[] =>
   settings.runner === false ? settings.connections.filter((c) => c.provider !== 'gemini') : settings.connections;
 
+export const withBoxRunner = (shared: ModelSettings | undefined, box: ModelSettings | undefined): ModelSettings | undefined =>
+  shared === undefined ? box : { ...shared, runner: box?.runner ?? null };
+
 const titleOf = (conn: ConnectionRow): string => (conn.label.trim() === '' ? providerLabel(conn.provider) : conn.label.trim());
 
 function detailOf(conn: ConnectionRow, at: number, twins: ConnectionRow[]): string {

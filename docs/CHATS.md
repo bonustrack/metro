@@ -1810,7 +1810,10 @@ networks.
     on a box that has a runner** (Less, 2026-12-20; `chatConnections` in `chat-model-menu.ts`):
     Google refuses Claude Code's requests, so a Gemini model answers only through `agy` in the
     runner (`docs/rules/MODELS.md`, Gemini). The box says so in `GET /api/model`'s `runner`
-    (`true` when the runner's address and key are on the box, `RunnerSpawner.configured`); on
+    (`true` when the runner's address and key are on the box, `RunnerSpawner.configured`), which
+    the page reads from the box beside the organization's setup it takes everything else from
+    (`useModelRead`, `withBoxRunner` in `chat-model-menu.ts`; until the box answers, or when it
+    cannot be reached, the flag is unknown and Gemini shows); on
     `runner: false` the menu leaves Gemini accounts out and a Gemini pick already kept for the
     chat steps aside like a pick whose account left the route. A box that does not send `runner`
     (before beta.408) keeps showing them. The flyout belongs to the
