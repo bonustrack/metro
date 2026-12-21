@@ -340,6 +340,43 @@ describe('the models a person keeps as favorites', () => {
   });
 });
 
+describe('the order of the favorite models', () => {
+  const CODEX = { connection: 'connCodex01', model: 'gpt-6.3' };
+  const ROUTER = { connection: 'connRouter1', model: 'anthropic/claude-opus-5' };
+  const SONNET = { connection: 'connRouter1', model: 'anthropic/claude-sonnet-5' };
+  const order = (list: unknown, who = ALICE, org = TEST_OWNER): Promise<Answer> => api('PUT', '/api/chats/view/favorites', { order: list }, who, org);
+  const star = (model: object): Promise<Answer> => api('PUT', '/api/chats/view/favorites', { ...model, favorite: true });
+
+  test('is the order a person sends, and keeps every favorite they did not name after it', async () => {
+    for (const model of [CODEX, ROUTER, SONNET]) await star(model);
+    expect((await order([SONNET, CODEX, ROUTER])).body).toEqual({ favorites: [SONNET, CODEX, ROUTER] });
+    expect((await api('GET', '/api/chats/view/favorites')).body).toEqual({ favorites: [SONNET, CODEX, ROUTER] });
+    expect((await order([ROUTER])).body).toEqual({ favorites: [ROUTER, SONNET, CODEX] });
+    expect((await order([])).body).toEqual({ favorites: [ROUTER, SONNET, CODEX] });
+    expect((await star(CODEX)).body).toEqual({ favorites: [ROUTER, SONNET, CODEX] });
+  });
+
+  test('never adds a model that is not a favorite, and is kept per person and per organization', async () => {
+    await star(CODEX);
+    expect((await order([ROUTER, CODEX])).body).toEqual({ favorites: [CODEX] });
+    expect((await order([CODEX], BOB)).body).toEqual({ favorites: [] });
+    expect((await order([CODEX], DAVE, TEST_STRANGER)).body).toEqual({ favorites: [] });
+    expect((await api('GET', '/api/chats/view/favorites')).body).toEqual({ favorites: [CODEX] });
+  });
+
+  test('refuses an order that is not a list of well formed models, each once, within the limit', async () => {
+    await star(CODEX);
+    const many = Array.from({ length: FAVORITE_MODELS_MAX + 1 }, (_, at) => ({ connection: CODEX.connection, model: `model-${String(at)}` }));
+    for (const bad of [CODEX, 'x', null, [CODEX, CODEX], [CODEX, { connection: 'short', model: 'm' }], [CODEX, 7], many]) {
+      const answer = await order(bad);
+      expect(answer.status).toBe(400);
+      expect(answer.body.error).toBe(`order is a list of up to ${String(FAVORITE_MODELS_MAX)} models {connection, model}, each once, in their new order`);
+    }
+    expect((await order(many.slice(0, FAVORITE_MODELS_MAX))).status).toBe(200);
+    expect((await api('GET', '/api/chats/view/favorites')).body).toEqual({ favorites: [CODEX] });
+  });
+});
+
 describe('the agent reads and changes them', () => {
   test('a call with no field reads, a call with fields changes and leaves a line with no author', async () => {
     const chat = await start();

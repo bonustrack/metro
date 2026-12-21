@@ -1791,7 +1791,13 @@ networks.
     with its account's name when more than one account is listed, and they leave their account's
     group (an account left with no row shows no header); a search finds them in their account with
     their star. A favorite whose account is signed out, hidden by the ZDR chip, failed to list or
-    no longer lists the model is left out. The whole list stays skeleton rows until the favorites
+    no longer lists the model is left out. **Their order** (2026-12-21) is the person's: a favorite
+    row is dragged up or down like a pinned chat (the kit's sortable: a 6 px move with a mouse, a
+    250 ms hold on a touch screen, no keyboard drag since the arrows move the menu's cursor). The
+    page shows the new order at once and sends the whole list with every favorite the menu hides
+    kept in its place (`orderFavorites`, put back if metro.box refuses); metro.box keeps the order
+    of the favorites it has and puts any it was not sent after them, so a favorite starred on
+    another device meanwhile is never lost. The whole list stays skeleton rows until the favorites
     are read (a failed read counts as none), and the Favorites section stays skeleton rows until
     the lists of its accounts are read, so no row moves after it shows. **States**: two or three skeleton rows under the header of an account whose list
     loads, "Could not list the models of OpenRouter." with a small Retry (`ListRead.retry`), "No

@@ -128,7 +128,7 @@ describe('the live stream of a signed-in page', () => {
     expect(d.notices).toEqual([]);
   });
 
-  test('a pin, an unread mark, a new list view or a favorite model reaches only that person’s own pages', async () => {
+  test('a pin, an unread mark, a new list view, a favorite model or their order reaches only that person’s own pages', async () => {
     const chat = String((((await call('POST', '/api/chats', bob, { agent: AGENT, text: 'Mine' })).chat) as { id: string }).id);
     const [b1, b2, a] = await Promise.all([bob, bob, alice].map(listen));
     await until(() => hub.count === 3);
@@ -136,9 +136,10 @@ describe('the live stream of a signed-in page', () => {
     await call('PUT', `/api/chats/${chat}/unread`, bob);
     await call('PUT', '/api/chats/view', bob, { groupBy: 'status' });
     await call('PUT', '/api/chats/view/favorites', bob, { connection: 'connCodex01', model: 'gpt-6.3', favorite: true });
-    await until(() => b1.notices.length === 4 && b2.notices.length === 4);
+    await call('PUT', '/api/chats/view/favorites', bob, { order: [{ connection: 'connCodex01', model: 'gpt-6.3' }] });
+    await until(() => b1.notices.length === 5 && b2.notices.length === 5);
     await quiet();
-    expect(b1.notices).toEqual([{ t: 'chats' }, { t: 'chats' }, { t: 'chats' }, { t: 'chats' }]);
+    expect(b1.notices).toEqual([{ t: 'chats' }, { t: 'chats' }, { t: 'chats' }, { t: 'chats' }, { t: 'chats' }]);
     expect(a.notices).toEqual([]);
   });
 });
