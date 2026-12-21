@@ -103,22 +103,28 @@ function parsed(text: string): Record<string, unknown> | null {
   }
 }
 
-async function converse(side: Side, child: ChatChild, turn: Record<string, unknown>, started: number): Promise<Seen> {
+async function converse(side: Side, child: ChatChild, turn: Record<string, unknown>, started: number, lateMs: number): Promise<Seen> {
   const seen: Seen = { firstMs: null, endMs: null, idleMs: null, state: null, tokens: 0, session: null, pids: null, texts: new Map(), stderr: '' };
+  let gone = false;
   child.stderr.on('data', (chunk: Buffer) => { seen.stderr = (seen.stderr + chunk.toString('utf8')).slice(-600); });
-  const exited = new Promise<void>((resolve) => { child.on('exit', () => { resolve(); }); child.on('error', () => { resolve(); }); });
-  const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
-  const idle = new Promise<void>((resolve) => {
-    lines.on('line', (text) => {
-      const line = parsed(text);
-      if (line !== null && take(seen, String(turn.id), performance.now() - started, line)) resolve();
-    });
+  child.on('exit', () => { gone = true; });
+  child.on('error', () => { gone = true; });
+  createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (text) => {
+    const line = parsed(text);
+    if (line !== null) take(seen, String(turn.id), performance.now() - started, line);
   });
+  const until = async (ready: () => boolean, ms: number): Promise<void> => {
+    const end = performance.now() + ms;
+    while (!ready() && !gone && performance.now() < end) await Bun.sleep(200);
+  };
   child.stdin.write(`${JSON.stringify(turn)}\n`);
-  await Promise.race([idle, exited, Bun.sleep(TURN_MS)]);
+  await until(() => seen.idleMs !== null, TURN_MS);
+  const first = seen.idleMs ?? Infinity;
+  await until(() => (seen.endMs ?? 0) > first, lateMs);
+  if ((seen.endMs ?? 0) > first) await until(() => (seen.idleMs ?? 0) > (seen.endMs ?? 0), 30_000);
   child.stdin.write(`${JSON.stringify({ t: 'end' })}\n`);
   child.stdin.end();
-  const gone = await Promise.race([exited.then(() => true), Bun.sleep(30_000).then(() => false)]);
+  await until(() => false, 30_000);
   if (!gone && side === 'box') signalChatTurn(child, seen.pids, 'SIGKILL');
   if (!gone && side === 'runner') child.kill('SIGKILL');
   return seen;
@@ -184,7 +190,7 @@ async function runTurn(side: Side, task: Task, scratch: Scratch, run: number): P
   const effort = process.env.COMPARE_EFFORT;
   const turn = { t: 'turn', id, prompt: task.prompt, from: { name: 'Chat compare', email: null }, model: PICK, ...(effort === undefined || effort === '' ? {} : { effort }) };
   const started = performance.now();
-  const seen = await converse(side, spawnSide(side, sink), turn, started);
+  const seen = await converse(side, spawnSide(side, sink), turn, started, task.lateMs ?? 0);
   if (side === 'runner') await Bun.sleep(1000);
   const usage = usageOf(side === 'box' ? boxTranscripts(seen.session) : runnerTranscripts(sink));
   const answer = [...seen.texts.values()].join('\n');

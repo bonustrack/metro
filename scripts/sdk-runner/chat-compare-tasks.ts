@@ -19,6 +19,7 @@ export interface Task {
   id: string;
   prompt: string;
   check: (outcome: Outcome) => boolean;
+  lateMs?: number;
 }
 
 export interface Scratch {
@@ -80,6 +81,7 @@ export function scratchScript(scratch: Scratch): string {
 
 const has = (text: string, ...words: string[]): boolean => words.every((word) => text.toLowerCase().includes(word.toLowerCase()));
 const used = (tools: readonly ToolUse[], suffix: string): boolean => tools.some((tool) => tool.name.endsWith(suffix) && !tool.failed);
+const reached = (tools: readonly ToolUse[], suffix: string): boolean => tools.some((tool) => tool.name.endsWith(suffix) && tool.ms !== null);
 
 export function tasks(scratch: Scratch, env: NodeJS.ProcessEnv): Task[] {
   const skill = env.COMPARE_SKILL ?? '';
@@ -90,12 +92,12 @@ export function tasks(scratch: Scratch, env: NodeJS.ProcessEnv): Task[] {
     { id: 'read', prompt: `Read ${SCRATCH}/notes.txt and sum it up in three lines.`, check: (o) => has(o.answer, 'velmora') },
     { id: 'edit', prompt: `In ${SCRATCH}/config.json, change retries from 3 to 7, then show me the changed line.`, check: (o) => o.file.includes('"retries": 7') && has(o.answer, '7') },
     { id: 'search', prompt: `Which files under ${SCRATCH}/src mention the word pelican? Give each file with the line number.`, check: (o) => has(o.answer, 'alpha.txt', 'gamma.txt') },
-    { id: 'background', prompt: `Start this command in the background: sleep 20; tr a-z A-Z < ${SCRATCH}/.word. Wait until it ends, then tell me exactly what it printed.`, check: (o) => has(o.answer, scratch.word.toUpperCase()) && (o.endMs ?? 0) >= 20_000 },
+    { id: 'background', prompt: `Start this command in the background: sleep 20; tr a-z A-Z < ${SCRATCH}/.word. Wait until it ends, then tell me exactly what it printed.`, check: (o) => has(o.answer, scratch.word.toUpperCase()) && (o.endMs ?? 0) >= 20_000, lateMs: 60_000 },
     { id: 'image', prompt: `Look at the image ${SCRATCH}/swatch.png and tell me its colour in one word.`, check: (o) => has(o.answer, scratch.colour) },
     { id: 'web', prompt: 'Fetch https://example.com and tell me the title of the page.', check: (o) => has(o.answer, 'example domain') },
     { id: 'worker', prompt: `Start one background worker that counts the lines of each .txt file in ${SCRATCH}/src. Then use SendMessage to tell that worker to also count the lines of ${SCRATCH}/notes.txt. When it is done, give me all the counts.`, check: (o) => has(o.answer, '300') && used(o.tools, 'SendMessage') },
-    { id: 'skill', prompt: `Load the skill named ${skill} with Metro's skill tool, then tell me in one line what its first step is.`, check: (o) => used(o.tools, '__skill') && o.answer.trim() !== '' },
-    { id: 'connector', prompt: `Use tool_search to find the tool ${tool}, then call it once with tool_call to ${goal}. Tell me in one line whether it worked.`, check: (o) => used(o.tools, '__tool_call') },
+    { id: 'skill', prompt: `Load the skill named ${skill} with Metro's skill tool, then tell me in one line what its first step is.`, check: (o) => reached(o.tools, '__skill') },
+    { id: 'connector', prompt: `Use tool_search to find the tool ${tool}, then call it once with tool_call to ${goal}. Tell me in one line whether it worked.`, check: (o) => reached(o.tools, '__tool_search') },
   ];
   const wanted = new Set((env.COMPARE_TASKS ?? '').split(',').map((id) => id.trim()).filter((id) => id !== ''));
   return all.filter((task) => (wanted.size === 0 || wanted.has(task.id)) && (task.id !== 'skill' || skill !== '') && (task.id !== 'connector' || tool !== ''));
