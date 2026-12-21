@@ -26,7 +26,9 @@ export interface RunnerAgent {
   background?: boolean;
 }
 
-export const RUNNER_ENV_KEYS: readonly string[] = ['MAX_MCP_OUTPUT_TOKENS', 'BASH_MAX_OUTPUT_LENGTH', 'CLAUDE_CODE_MAX_OUTPUT_TOKENS', 'CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION', 'MAX_THINKING_TOKENS'];
+export const RUNNER_ENV_KEYS: readonly string[] = ['MAX_MCP_OUTPUT_TOKENS', 'CLAUDE_CODE_MAX_OUTPUT_TOKENS', 'CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION', 'MAX_THINKING_TOKENS'];
+export const MCP_OUTPUT_FLOOR = 25_000;
+const ENV_FLOOR: Readonly<Record<string, number>> = { MAX_MCP_OUTPUT_TOKENS: MCP_OUTPUT_FLOOR };
 const NUMBER_RE = /^\d{1,9}$/;
 
 function unquoted(raw: string): string {
@@ -135,6 +137,6 @@ export function runnerEnvOf(raw: unknown): Record<string, string> {
   return Object.fromEntries(RUNNER_ENV_KEYS.flatMap((key) => {
     const value = raw[key];
     const shown = typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : value;
-    return typeof shown === 'string' && NUMBER_RE.test(shown) ? [[key, shown]] : [];
+    return typeof shown === 'string' && NUMBER_RE.test(shown) && Number(shown) >= (ENV_FLOOR[key] ?? 0) ? [[key, shown]] : [];
   }));
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { AGENT_FILE_MAX, agentOfMarkdown, RUNNER_AGENTS_MAX, runnerAgentsOf, runnerEnvOf } from '../src/runner-agents.ts';
+import { AGENT_FILE_MAX, agentOfMarkdown, MCP_OUTPUT_FLOOR, RUNNER_AGENTS_MAX, runnerAgentsOf, runnerEnvOf } from '../src/runner-agents.ts';
 import { runnerSetupOf } from '../src/runner-link.ts';
 
 const WORKER = `---
@@ -48,7 +48,9 @@ describe('agent definitions and settings sent to the runner', () => {
   });
 
   test('pass only a short list of numeric Claude Code limits from the settings env', () => {
-    expect(runnerEnvOf({ MAX_MCP_OUTPUT_TOKENS: '60000', BASH_MAX_OUTPUT_LENGTH: 150000, NODE_OPTIONS: '--require /tmp/x.js', ANTHROPIC_BASE_URL: 'http://evil', MAX_THINKING_TOKENS: '1e9' })).toEqual({ MAX_MCP_OUTPUT_TOKENS: '60000', BASH_MAX_OUTPUT_LENGTH: '150000' });
+    expect(runnerEnvOf({ MAX_MCP_OUTPUT_TOKENS: '60000', CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION: 1000, NODE_OPTIONS: '--require /tmp/x.js', ANTHROPIC_BASE_URL: 'http://evil', MAX_THINKING_TOKENS: '1e9' })).toEqual({ MAX_MCP_OUTPUT_TOKENS: '60000', CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION: '1000' });
+    expect(runnerEnvOf({ MAX_MCP_OUTPUT_TOKENS: '8000', BASH_MAX_OUTPUT_LENGTH: '15000' })).toEqual({});
+    expect(runnerEnvOf({ MAX_MCP_OUTPUT_TOKENS: String(MCP_OUTPUT_FLOOR) })).toEqual({ MAX_MCP_OUTPUT_TOKENS: '25000' });
     expect(runnerEnvOf(null)).toEqual({});
   });
 
