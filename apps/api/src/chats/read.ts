@@ -128,7 +128,7 @@ function newFilesOf(value: unknown): ChatFile[] {
   if (!Array.isArray(value) || value.length > CHAT_FILES_MAX) throw new ApiError(`files must be a list of at most ${String(CHAT_FILES_MAX)}`, 400);
   return value.map((raw) => {
     const file = chatFileOf({ ...(isRecord(raw) ? raw : {}), id: newId() });
-    if (file === null) throw new ApiError('each file needs a name and a size of at most 20 MB', 400);
+    if (file === null) throw new ApiError('each file needs a name and a size of at most 64 MB', 400);
     return file;
   });
 }

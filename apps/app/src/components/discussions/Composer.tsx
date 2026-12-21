@@ -8,7 +8,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { TextField } from '@stage-labs/kit/react-native/text-field';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { FONT_SIZE, fontName } from '@stage-labs/kit/tokens';
-import { CHAT_TEXT_MAX } from '@metro-labs/core/chat';
+import { CHAT_FILE_MAX, CHAT_TEXT_MAX } from '@metro-labs/core/chat';
 import { Icon } from '../Icon.js';
 import { topTip } from '../shell/RailTip.js';
 import { CHAT_LINE, CHAT_WIDTH, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
@@ -58,6 +58,7 @@ interface ComposerProps {
   autoFocus?: boolean;
   rows?: number;
   attach?: boolean;
+  fileMax?: number;
   keepUntilSent?: boolean;
   onSend: (text: string, files: PickedFile[]) => Promise<void>;
   onStop?: () => void;
@@ -265,12 +266,12 @@ interface ComposerFiles {
   put: (files: PickedFile[]) => void;
 }
 
-function useComposerFiles(attach: boolean): ComposerFiles {
+function useComposerFiles(attach: boolean, max: number): ComposerFiles {
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [refused, setRefused] = useState<string | null>(null);
   const add = (picked: PickedFile[]): void => {
     if (picked.length === 0) return;
-    const added = addPicked(files, picked);
+    const added = addPicked(files, picked, max);
     for (const file of picked) if (!added.files.includes(file)) releasePicked(file);
     setFiles(added.files);
     setRefused(added.refused);
@@ -340,7 +341,7 @@ export function Composer(props: ComposerProps): ReactNode {
     setShown(next);
     props.draft?.keep(next);
   };
-  const picked = useComposerFiles(attach && props.pending !== true);
+  const picked = useComposerFiles(attach && props.pending !== true, props.fileMax ?? CHAT_FILE_MAX);
   const files = attach ? picked.files : [];
   const latest = useRef<Draft>({ text, files });
   latest.current = { text, files };

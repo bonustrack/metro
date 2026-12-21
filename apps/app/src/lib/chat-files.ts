@@ -5,8 +5,10 @@ import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
 
 const CHAT_FILES_SINCE = '0.1.0-beta.343';
+const LARGER_FILES_SINCE = '0.1.0-beta.410';
 const KB = 1024;
 const MB = KB * KB;
+const OLDER_BOX_FILE_MAX = 20 * MB;
 
 export interface PickedFile {
   key: string;
@@ -81,14 +83,14 @@ export interface Added {
   refused: string | null;
 }
 
-export function addPicked(now: readonly PickedFile[], picked: readonly PickedFile[]): Added {
-  const fitting = picked.filter((file) => file.size <= CHAT_FILE_MAX);
+export function addPicked(now: readonly PickedFile[], picked: readonly PickedFile[], max: number): Added {
+  const fitting = picked.filter((file) => file.size <= max);
   const room = Math.max(0, CHAT_FILES_MAX - now.length);
   const kept = fitting.slice(0, room);
-  const big = picked.find((file) => file.size > CHAT_FILE_MAX);
+  const big = picked.find((file) => file.size > max);
   const refused =
     big !== undefined
-      ? `${big.name} is larger than ${sizeWords(CHAT_FILE_MAX)}, the most one file can be.`
+      ? `${big.name} is larger than ${sizeWords(max)}, the most one file can be.`
       : kept.length < fitting.length
         ? `A message can carry ${String(CHAT_FILES_MAX)} files at most.`
         : null;
@@ -110,3 +112,5 @@ export function pairFiles(sent: readonly ChatFile[], picked: readonly PickedFile
 }
 
 export const filesAllowed = (status: ServerStatus | undefined): boolean => !olderThan(status?.version ?? null, CHAT_FILES_SINCE);
+
+export const fileMaxOf = (status: ServerStatus | undefined): number => (olderThan(status?.version ?? null, LARGER_FILES_SINCE) ? OLDER_BOX_FILE_MAX : CHAT_FILE_MAX);

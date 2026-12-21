@@ -487,7 +487,7 @@ describe('the agent’s reply', () => {
 
   test('files are refused when they are too many, too big, nameless or not a list, and a message needs text or a file', async () => {
     const one = { name: 'a.txt', type: 'text/plain', size: 1 };
-    for (const files of [Array.from({ length: 6 }, () => one), [{ ...one, size: 20 * 1024 * 1024 + 1 }], [{ ...one, name: '  ' }], 'a.txt', [{ ...one, size: -1 }]])
+    for (const files of [Array.from({ length: 6 }, () => one), [{ ...one, size: 64 * 1024 * 1024 + 1 }], [{ ...one, name: '  ' }], 'a.txt', [{ ...one, size: -1 }]])
       expect((await api('POST', '/api/chats', { agent: AGENT, text: 'hi', files })).status).toBe(400);
     expect((await api('POST', '/api/chats', { agent: AGENT, text: ' ', files: [] })).status).toBe(400);
     expect((await held.client.query('SELECT 1 FROM chats')).rows).toHaveLength(0);

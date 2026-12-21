@@ -46,7 +46,7 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   agent does not answer, see Mentions and words between people.
 - A person's message body is `{text, files?, model?, mentions?}` (`model` is `{id, name}`: the id and the name
   of the model the composer showed when it was sent, `chatSentModelOf` in core, sealed with the
-  body, see The model switch line): `files` describes up to 5 files of at most 20 MB
+  body, see The model switch line): `files` describes up to 5 files of at most 64 MB
   (`ChatFile` in `@metro-labs/core/chat`: an id metro.box gives, a cleaned name, a MIME type, a
   size). The bytes are never on metro.box: they live on the agent's server (owner's call,
   2026-11-27), see Files. A message may be files only; the chat's title is then the first file's
@@ -982,10 +982,10 @@ networks.
 - **`share_file({path, name?})`** is an in-process tool of the chat session only
   (`sdk-runner/src/share-file.ts`, server `chat`, so `mcp__chat__share_file`, always loaded and in
   `allowedTools`, so it never asks). It refuses a folder, a missing or unreadable file, one over
-  20 MB and a link whose target is outside the agent's home, takes a type from the extension, keeps
+  64 MB and a link whose target is outside the agent's home, takes a type from the extension, keeps
   the next part index for the file and writes `{t: 'share', n, path, name, type}`, then answers
   `Shared <name>.`. The daemon puts an empty text part at `n` at once, copies the file as the agent
-  (`copyIntoHome`: the same link check, a regular file, 20 MiB at most) under a new id with its
+  (`copyIntoHome`: the same link check, a regular file, 64 MiB at most) under a new id with its
   sidecar, then sets `{type: 'file', file}` at `n`, so the page sees it live and it is saved with the
   reply. A share it cannot copy keeps its empty part. Lines are applied in order, and the reply waits
   for a copy in progress (60 s at most) before it ends and is saved. **A Codex or `agy` chat gets
@@ -1605,8 +1605,10 @@ networks.
   opens the system picker, which holds pictures, videos and files (`expo-document-picker`); an
   iPhone, whose file picker has no photo library, first asks Photos and videos
   (`expo-image-picker`) or Files (`lib/chat-pick.ts`). Chosen files are removable chips (name,
-  size, a thumbnail for an image); more than 5, or one over 20 MB, is refused with one sentence
-  (`addPicked`). Send works with files and no text. A send posts the files' name, type and size,
+  size, a thumbnail for an image); more than 5, or one over 64 MB, is refused with one sentence
+  (`addPicked`). A box older than beta.410 refuses a send ticket with a file over 20 MB, so the page
+  keeps 20 MB for one (`fileMaxOf`, 2026-12-21). Send works with files and no text. A send posts
+  the files' name, type and size,
   keeps their bytes in memory under the ids metro.box gave (`holdSent`, paired by order and size),
   then the watch uploads them one at a time to the box (`PUT /api/chat/files/<message>/<file>`, send
   ticket in `x-metro-chat-ticket`, never in a url) before it starts the turn; an expired send ticket
