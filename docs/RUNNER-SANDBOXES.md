@@ -826,7 +826,8 @@ needs no Google login of its own.
 
 ### Left as limits
 
-- No `share_file`, rename, labels, memory routine tool, workers or live activity in `agy` chats.
+- No memory routine tool, workers or live activity in `agy` chats. `share_file`, `rename_chat`
+  and `chat_tags` came on 2026-12-21 (see Chat tools in Codex and agy chats).
 - An effort the chat model's id already fixes (`gemini-4-neon-low`) is refused by `agy` with one
   warn line, and the model keeps its own.
 - After a 401, `agy` tries `GET <url>/v1/models`, which the daemon answers 404.
@@ -1002,8 +1003,8 @@ Checked on a Mac with the real Codex 0.177.1 against a fake Responses server and
   `x-metro-model` on model calls; the bearer, `x-metro-chat: 1`, `x-metro-computer: codex` and
   `x-metro-turn-stream` on MCP calls). Metro's prompt, the agent's memory and `CODEX_CHAT_RULES`
   (`chat-rules.ts`, the Claude Code chat rules without its tools, plus: wait for subagents in the
-  same turn, a message sent mid-turn joins the turn, no `share_file`, `view_image` cannot open the
-  computer's files) go in `developerInstructions`.
+  same turn, a message sent mid-turn joins the turn, `share_file` takes an absolute path, `view_image`
+  cannot open the computer's files) go in `developerInstructions`.
 - **Turns** (`codex-chat.ts`): `turn/start` with the text and inline images, the effort mapped
   `low`, `medium`, `high`, `max` to `xhigh`. A message that arrives during a turn of the same choice
   goes in with `turn/steer`; its reply waits for the turn's end, and a reply that had not spoken yet
@@ -1020,9 +1021,37 @@ Checked on a Mac with the real Codex 0.177.1 against a fake Responses server and
   app-server), `apps/daemon/test/chat-codex.test.ts`, `packages/core/test/runner-link.test.ts`,
   and cases in `chat-runner.test.ts`, `chat-marks.test.ts`, `runner-service.test.ts` and
   `apps/api/test/agent-sessions-api.test.ts`.
-- **Not in Codex chats yet**: `share_file`, `rename_chat`, `chat_tags` and `memory_routine` (the
-  chat session's own tools of the Agent SDK runner), the `workers` line, reasoning notes, live
-  activity, voice and a fallback inside a session.
+- **Not in Codex chats yet**: `memory_routine` (a chat session's own tool of the Agent SDK
+  runner), the `workers` line, reasoning notes, live activity, voice and a fallback inside a
+  session.
+
+### Chat tools in Codex and agy chats (2026-12-21)
+
+Less's report: an agent in a Codex chat said it could not send a picture, while a Claude chat
+could. Decision 7 says no tool is lost, so Codex and `agy` chats get `share_file`, `rename_chat`
+and `chat_tags` (Less: "All three, one way").
+
+- **The daemon serves them** on `/mcp` (`apps/daemon/src/mcp/chat-tools.ts`), listed, always
+  loaded and `UNGATED`, only in a chat session whose `x-metro-computer` is `codex` or `agy`
+  (`servesChatTools` in `@metro-labs/core/chat-tools`) and that names its turn stream. A Claude
+  chat sends `base` and keeps its own in-process tools; a call there is an unknown tool. Codex and
+  `agy` reach them through the `metro` server they already use, so one build covers both.
+- **The chat comes from the turn stream** (`chatOfStream` on `ChatTurns`); a stream whose chat is
+  not open answers that nothing changed. `rename_chat` and `chat_tags` call metro.box like the
+  `{t: 'title'}` and `{t: 'tags'}` lines (`postChatTitle`, `postChatTags`), and wait for it, so a
+  refusal reaches the model in metro.box's words. `chat_tags` takes an empty text to remove a
+  status or a priority (no `null` in the schema, which Gemini may refuse).
+- **`share_file` takes an absolute path** and checks it as the agent (`checkHomeFile` in
+  `agent-user/home-fs.ts`: it exists, a link stays in the home, a regular readable file, 20 MB at
+  most), then answers `Shared <name>.`. The runner process, not the daemon, places the file: when
+  a `share_file` call of the `metro` server ends with that answer, Codex (`codex-items.ts`) and
+  `agy` (`sharedByCall` in `agy-tools.ts`, once per call id) keep the next part index and write
+  `{t: 'share', r, n, path, name, type}`, the line a Claude chat writes. The daemon copies it as
+  the agent as before, so the file lands right after its tool part.
+- **One copy of the texts**: the descriptions, the refusals, the name and type rule and the answers
+  live in `@metro-labs/core/chat-tools`, used by the Claude chat tools and the daemon's.
+- **Tests**: `apps/daemon/test/chat-tools.test.ts`, `packages/core/test/chat-tools.test.ts`, and a
+  share case each in `codex-chat.test.ts` and `agy-chat.test.ts`.
 
 ## Decisions
 

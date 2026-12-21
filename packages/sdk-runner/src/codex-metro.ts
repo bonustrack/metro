@@ -2,10 +2,10 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { CallToolResultSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER, TURN_STREAM_HEADER } from '@metro-labs/core/chat';
+import { CODEX_COMPUTER } from '@metro-labs/core/chat-tools';
 import { errMsg, log } from '@metro-labs/core/log';
 
 const CALL_MS = 60_000;
-const CODEX_COMPUTER = 'codex';
 
 export type CallTool = (name: string, args: Record<string, unknown>) => Promise<CallToolResult>;
 

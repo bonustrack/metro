@@ -1,3 +1,4 @@
+import { sharedBy, type SharedFile } from '@metro-labs/core/chat-tools';
 import { resultText } from '@metro-labs/core/chat-worker';
 import { isRecord } from '@metro-labs/core/is-record';
 import { METRO_SERVER } from './tool-proxy.js';
@@ -50,6 +51,11 @@ export function agyToolOf(update: Fields, known?: AgyTool): AgyTool | null {
   const status = text(update.status);
   const ended = ENDED.has(status);
   return { id, own, name: shownName(own, args), input: own === MCP_TOOL ? args.Arguments : args, args, ended, ok: status === 'completed', result: ended ? contentText(update) : '' };
+}
+
+export function sharedByCall(call: AgyTool, before: AgyTool | undefined): SharedFile | null {
+  if (!call.ended || before?.ended === true || call.own !== MCP_TOOL || call.args.ServerName !== METRO_SERVER) return null;
+  return sharedBy(text(call.args.ToolName), call.input, call.ok, call.result);
 }
 
 export function allowedCall(call: unknown): boolean {

@@ -179,6 +179,8 @@ export class ChatTurns {
     return this.deps.sessions.load(chat);
   }
 
+  readonly chatOfStream = (stream: string): string | null => [...this.procs.values()].find((proc) => proc.stream === stream && proc.open)?.chat ?? null;
+
   readonly askersOfStream = (stream: string): string[] => turnAsker([...this.procs.values()].find((proc) => proc.stream === stream && proc.runtime === 'agy'));
 
   private placeOf(input: TurnInput | undefined): ChatPlace {

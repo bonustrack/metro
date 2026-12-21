@@ -9,10 +9,10 @@ import { Acp } from './agy-acp.js';
 import { brainFolder, chatFolder, generatedImage, sendImage } from './agy-files.js';
 import { AgyReply } from './agy-parts.js';
 import { acpBlocks, levelOf, metroServer, rulesText, usageOf, type AcpBlock, type McpServer } from './agy-prompt.js';
-import { agyToolOf, allowedCall, calledTool, IMAGE_TOOL, permissionAnswer, type AgyTool } from './agy-tools.js';
+import { agyToolOf, allowedCall, calledTool, IMAGE_TOOL, permissionAnswer, sharedByCall, type AgyTool } from './agy-tools.js';
 import { computerImages, type ImageReader } from './chat-files.js';
 import { historyText, type HistoryEntry } from './chat-history.js';
-import type { SessionLine } from './chat-lines.js';
+import { shareIn, type SessionLine } from './chat-lines.js';
 import { chatMetro, type ChatMetro, type OpenMetro } from './chat-metro.js';
 import { NO_ANSWER, type Outcome } from './chat-reply.js';
 import { turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
@@ -239,6 +239,12 @@ export class AgySession {
     const at = known?.at ?? Date.now();
     this.calls.set(call.id, { call, at });
     reply.parts.tool(call);
+    this.shareFrom(reply, call, known?.call, at);
+  }
+
+  private shareFrom(reply: AgyReply, call: AgyTool, before: AgyTool | undefined, at: number): void {
+    const file = sharedByCall(call, before);
+    if (file !== null) shareIn(reply, file, this.out);
     if (call.ended && call.ok && call.own === IMAGE_TOOL) this.shareImage(reply, call, at);
   }
 

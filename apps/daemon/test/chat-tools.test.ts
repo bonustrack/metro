@@ -1,0 +1,160 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER, TURN_STREAM_HEADER } from '@metro-labs/core/chat';
+import type { ChatTagsChange } from '@metro-labs/core/chat-tags';
+import { SHARE_REFUSED } from '@metro-labs/core/chat-tools';
+import { ApiError } from '@metro-labs/http/api-error';
+import { setKeyMap } from '../src/agents/keys.ts';
+import { setChatToolsHost, type FileCheck } from '../src/mcp/chat-tools.ts';
+import { createMetroMcp } from '../src/mcp/index.ts';
+import { mcpHeaders } from './mcp-probe.ts';
+import { serve, type Served } from './serve.ts';
+
+const TOKEN = 'mk_chat_tools';
+const STREAM = 'streamTool1';
+const CHAT = 'chatTools01';
+const TOOLS = ['chat_tags', 'rename_chat', 'share_file'];
+const ANSWER = { tags: { project: null, status: null, labels: [] }, options: { projects: [], statuses: ['Todo'], labels: [] }, changed: true };
+
+let server: Served | undefined;
+let url = '';
+const renamed: [string, string][] = [];
+const tagged: [string, ChatTagsChange][] = [];
+const checked: string[] = [];
+let check: FileCheck = 'ok';
+let tagsSaid: Record<string, unknown> | Error = ANSWER;
+
+interface Listed {
+  name: string;
+  inputSchema: { properties?: Record<string, unknown> };
+  _meta?: Record<string, unknown>;
+}
+
+const chatHeaders = (computer: string | null, stream: string | null = STREAM): Record<string, string> => ({
+  [CHAT_MCP_HEADER]: '1',
+  ...(computer === null ? {} : { [COMPUTER_MCP_HEADER]: computer }),
+  ...(stream === null ? {} : { [TURN_STREAM_HEADER]: stream }),
+});
+
+const rpc = async (headers: Record<string, string>, body: Record<string, unknown>): Promise<{ session: string | null; result: Record<string, unknown> }> => {
+  const res = await fetch(url, { method: 'POST', headers: { ...mcpHeaders(), ...headers }, body: JSON.stringify({ jsonrpc: '2.0', ...body }) });
+  const text = await res.text();
+  const json = text.startsWith('{') ? text : (text.split('\n').find((line) => line.startsWith('data: ')) ?? '').slice('data: '.length);
+  return { session: res.headers.get('mcp-session-id'), result: (JSON.parse(json) as { result: Record<string, unknown> }).result };
+};
+
+const open = async (headers: Record<string, string>): Promise<Record<string, string>> => {
+  const { session } = await rpc(headers, { id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'probe', version: '0.0.0' } } });
+  if (session === null) throw new Error('no session id');
+  return { ...headers, 'mcp-session-id': session };
+};
+
+const listed = async (session: Record<string, string>): Promise<Listed[]> => (await rpc(session, { id: 2, method: 'tools/list' })).result.tools as Listed[];
+
+const chatToolsIn = async (session: Record<string, string>): Promise<string[]> => (await listed(session)).filter((tool) => TOOLS.includes(tool.name)).map((tool) => tool.name).sort();
+
+const call = async (session: Record<string, string>, name: string, args: Record<string, unknown>): Promise<{ text: string; isError: boolean }> => {
+  const { result } = await rpc(session, { id: 3, method: 'tools/call', params: { name, arguments: args } });
+  const content = result.content as { text: string }[];
+  return { text: content.map((part) => part.text).join('\n'), isError: result.isError === true };
+};
+
+beforeAll(async () => {
+  setKeyMap([{ key: TOKEN, agentId: 'agent000001' }]);
+  setChatToolsHost({
+    chatOf: (stream) => (stream === STREAM ? CHAT : null),
+    rename: (chat, title) => {
+      renamed.push([chat, title]);
+      return Promise.resolve();
+    },
+    tags: (chat, change) => {
+      tagged.push([chat, change]);
+      return tagsSaid instanceof Error ? Promise.reject(tagsSaid) : Promise.resolve(tagsSaid);
+    },
+    check: (path) => {
+      checked.push(path);
+      return Promise.resolve(check);
+    },
+  });
+  const handler = await createMetroMcp();
+  server = await serve((req, res) => {
+    handler.httpHandler(req, res).catch(() => undefined);
+  });
+  url = `${server.base}/mcp?token=${TOKEN}`;
+});
+
+beforeEach(() => {
+  renamed.length = 0;
+  tagged.length = 0;
+  checked.length = 0;
+  check = 'ok';
+  tagsSaid = ANSWER;
+});
+
+afterAll(async () => {
+  setChatToolsHost(null);
+  setKeyMap([]);
+  await server?.close();
+});
+
+describe('the chat tools on /mcp', () => {
+  test('are listed and loaded only in a Codex or agy chat that names its turn stream', async () => {
+    for (const computer of ['codex', 'agy']) {
+      const tools = await listed(await open(chatHeaders(computer)));
+      const mine = tools.filter((tool) => TOOLS.includes(tool.name));
+      expect(mine.map((tool) => tool.name).sort()).toEqual(TOOLS);
+      for (const tool of mine) {
+        expect(tool._meta).toEqual({ 'anthropic/alwaysLoad': true });
+        expect(tool.inputSchema.properties?.approval).toBeUndefined();
+      }
+    }
+    expect(await chatToolsIn(await open(chatHeaders('base')))).toEqual([]);
+    expect(await chatToolsIn(await open(chatHeaders(null)))).toEqual([]);
+    expect(await chatToolsIn(await open(chatHeaders('codex', null)))).toEqual([]);
+    expect(await chatToolsIn(await open({ [COMPUTER_MCP_HEADER]: 'codex' }))).toEqual([]);
+  });
+
+  test('a Claude chat, which has its own, gets them refused like an unknown tool', async () => {
+    const claude = await open(chatHeaders('base'));
+    for (const name of TOOLS) expect(await call(claude, name, { title: 'x', path: '/x' })).toEqual({ text: `unknown tool: ${name}`, isError: true });
+    expect([renamed, tagged, checked]).toEqual([[], [], []]);
+  });
+
+  test('rename_chat renames the chat of the turn stream with a clean title', async () => {
+    const codex = await open(chatHeaders('codex'));
+    expect(await call(codex, 'rename_chat', { title: '  Tracker \n move ' })).toEqual({ text: 'Renamed this chat to "Tracker move".', isError: false });
+    expect((await call(codex, 'rename_chat', { title: '   ' })).isError).toBe(true);
+    expect(renamed).toEqual([[CHAT, 'Tracker move']]);
+  });
+
+  test("chat_tags asks metro.box for this chat, an empty text removes, and a refusal is told in metro.box's words", async () => {
+    const agy = await open(chatHeaders('agy'));
+    const said = await call(agy, 'chat_tags', { status: '', priority: '', labels: ['bug'] });
+    expect(said.isError).toBe(false);
+    expect(said.text).toStartWith('Changed.\nThis chat now has:');
+    expect(tagged).toEqual([[CHAT, { status: null, priority: null, labels: ['bug'] }]]);
+    expect((await call(agy, 'chat_tags', { project: 'Metro' })).isError).toBe(true);
+    tagsSaid = new ApiError('This agent changed this chat too often. Try again later.', 429);
+    expect(await call(agy, 'chat_tags', { status: 'Done' })).toEqual({ text: 'This agent changed this chat too often. Try again later.', isError: true });
+    expect(tagged).toHaveLength(2);
+  });
+
+  test('share_file checks an absolute path as the agent and answers with the name people see', async () => {
+    const codex = await open(chatHeaders('codex'));
+    expect(await call(codex, 'share_file', { path: 'chart.png' })).toEqual({ text: SHARE_REFUSED.relative, isError: true });
+    expect(checked).toEqual([]);
+    expect(await call(codex, 'share_file', { path: '/home/agent/work/../chart.png' })).toEqual({ text: 'Shared chart.png.', isError: false });
+    expect(await call(codex, 'share_file', { path: '/home/agent/chart.png', name: 'Sales Q3.png' })).toEqual({ text: 'Shared Sales Q3.png.', isError: false });
+    expect(checked).toEqual(['/home/agent/chart.png', '/home/agent/chart.png']);
+    for (const refusal of ['missing', 'link', 'folder', 'special', 'unreadable', 'large'] as const) {
+      check = refusal;
+      expect(await call(codex, 'share_file', { path: '/home/agent/chart.png' })).toEqual({ text: SHARE_REFUSED[refusal], isError: true });
+    }
+  });
+
+  test('a turn stream whose chat is not open here changes nothing', async () => {
+    const gone = await open(chatHeaders('codex', 'streamGone1'));
+    expect(await call(gone, 'rename_chat', { title: 'New' })).toEqual({ text: 'This chat is not open on this server any more, so nothing changed.', isError: true });
+    expect(await call(gone, 'share_file', { path: '/home/agent/chart.png' })).toMatchObject({ isError: true });
+    expect([renamed, checked]).toEqual([[], []]);
+  });
+});

@@ -44,6 +44,17 @@ const SCRIPTS = {
     chunk('Here it is.');
     return { stopReason: 'end_turn', usage };
   },
+  SHARE: async () => {
+    const said = (text) => [{ type: 'content', content: { type: 'text', text } }];
+    const share = { ServerName: 'metro', ToolName: 'share_file', Arguments: { path: '/home/agent/out/../report.pdf', name: 'Q3 report.pdf' } };
+    update({ sessionUpdate: 'tool_call', toolCallId: 't3', name: 'call_mcp_tool', rawInput: share, status: 'pending' });
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 't3', status: 'completed', content: said('Shared Q3 report.pdf.') });
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 't3', status: 'completed', content: said('Shared Q3 report.pdf.') });
+    update({ sessionUpdate: 'tool_call', toolCallId: 't4', name: 'call_mcp_tool', rawInput: { ...share, Arguments: { path: '/home/agent/nope.png' } }, status: 'pending' });
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 't4', status: 'failed', content: said('There is no file at that path.') });
+    chunk('Sent.');
+    return { stopReason: 'end_turn', usage };
+  },
   SLOW: async () => {
     chunk('Working');
     await new Promise((resolve) => { cancelled = resolve; });
@@ -243,6 +254,16 @@ describe('the agy chat process', () => {
     expect(share).toMatchObject({ r: 'turn0000006', type: 'image/png', size: IMAGE_BYTES });
     expect(String(share?.name)).toStartWith('cat_');
     expect(files.every((line) => line.n === share?.n)).toBe(true);
+    run.send({ t: 'end' });
+    await run.exited;
+  });
+
+  test('a share_file call Metro answered puts the file right after its tool part, once, and a refused one shares nothing', async () => {
+    const run = start();
+    run.send(first('turn0000012', 'SHARE the report'));
+    await run.until((lines) => doneOf(lines, 'turn0000012') !== undefined);
+    const tool = run.lines.find((line) => line.t === 'part' && (line.part as { id?: string }).id === 't3');
+    expect(run.lines.filter((line) => line.t === 'share')).toEqual([{ t: 'share', r: 'turn0000012', n: Number(tool?.n) + 1, path: '/home/agent/report.pdf', name: 'Q3 report.pdf', type: 'application/pdf' }]);
     run.send({ t: 'end' });
     await run.exited;
   });

@@ -23,6 +23,7 @@ import { refreshConnectorTools, watchConnectorTools } from '../mcp-server/connec
 import { setAnnouncedFile } from '../mcp-server/announced.js';
 import { setChatMarksFile } from '../mcp-server/chat-marks.js';
 import { noteChatCall, setStreamAskers } from '../mcp-server/chat-askers.js';
+import { setChatToolsHost } from '../mcp/chat-tools.js';
 import { LAST_CHAT_FILE, removeOldOwnerChat, setLastChatFile } from '../channels/last-chat.js';
 import { holdServerApproval } from '../mcp/server-approvals.js';
 import { removeConnectorLeftovers } from '../connectors/leftovers.js';
@@ -153,6 +154,7 @@ let liveJobs: (stream: string) => number = () => 0;
 const runner = runnerSpawner(() => sessionPlaces.root());
 const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: (runtime) => runner.spawn({ runtime }), takes: (input) => (runner.configured() ? runtimeSetupFor(input) : null) }, history: chatSessionCalls.history, liveJobs: (stream) => liveJobs(stream), sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), store: (input) => chatFiles.store(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
 setStreamAskers(chatTurns.askersOfStream);
+setChatToolsHost({ chatOf: chatTurns.chatOfStream, rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), check: (path) => chatFiles.check(path) });
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {

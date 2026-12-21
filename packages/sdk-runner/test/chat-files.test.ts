@@ -11,7 +11,7 @@ import type { SessionLine } from '../src/chat-lines.ts';
 import type { ChatMetro } from '../src/chat-metro.ts';
 import { ChatSession } from '../src/chat-session.ts';
 import { runnerConfig } from '../src/config.ts';
-import { chatServer, checkShare, MEMORY_ROUTINE_TOOL, RENAME_TOOL, SHARE_TOOL, shareAnswer, TAGS_TOOL, typeOfName, type SharedFile } from '../src/share-file.ts';
+import { chatServer, checkShare, MEMORY_ROUTINE_TOOL, RENAME_TOOL, SHARE_TOOL, shareAnswer, TAGS_TOOL, type SharedFile } from '../src/share-file.ts';
 
 const METRO_CONFIG = { type: 'sdk', name: 'metro', instance: null as never } as const;
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'metro-chat-files-')));
@@ -128,16 +128,6 @@ describe('share_file', () => {
     ]);
     expect(shareAnswer({ path: join(home, 'folder') }, take, home, '/')).toMatchObject({ isError: true });
     expect(shareAnswer({ path: join(home, 'chart.png') }, () => false, home, '/')).toMatchObject({ isError: true });
-    expect(['a.PDF', 'b.jpg', 'c.zip', 'd.json', 'e.csv', 'f.txt', 'g.weird', 'h'].map(typeOfName)).toEqual([
-      'application/pdf',
-      'image/jpeg',
-      'application/zip',
-      'application/json',
-      'text/csv',
-      'text/plain',
-      'application/octet-stream',
-      'application/octet-stream',
-    ]);
   });
 
   test('a share keeps its own place in the reply it belongs to, so the parts after it never land on it', async () => {

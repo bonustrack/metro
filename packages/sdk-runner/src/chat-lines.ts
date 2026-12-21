@@ -2,7 +2,7 @@ import type { AskLine, CallLine } from './chat-askers.js';
 import type { Revision, Tagged } from './chat-reply.js';
 import type { LiveWorker } from './chat-work.js';
 import type { TagsLine } from './chat-tags-tool.js';
-import type { SharedFile } from './share-file.js';
+import type { SharedFile } from '@metro-labs/core/chat-tools';
 
 export interface UsageLine {
   t: 'usage';
@@ -58,4 +58,14 @@ export function singleReply(write: (value: unknown) => void, end: () => void): (
     write(Object.fromEntries(Object.entries(line).filter(([key]) => key !== 'r')));
     if (line.t === 'done') end();
   };
+}
+
+interface ShareTarget {
+  id: string;
+  parts: { reserve(): number | null };
+}
+
+export function shareIn(reply: ShareTarget, file: SharedFile, out: (line: SessionLine) => void): void {
+  const n = reply.parts.reserve();
+  if (n !== null) out({ t: 'share', r: reply.id, n, ...file });
 }

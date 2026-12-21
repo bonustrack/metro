@@ -7,7 +7,7 @@ import { CODEX_SESSION } from '@metro-labs/core/session-paths';
 import { computerImages, type ImageReader } from './chat-files.js';
 import type { ChatChoice } from './chat-headers.js';
 import { jobNotice } from './chat-jobs.js';
-import type { SessionLine } from './chat-lines.js';
+import { shareIn, type SessionLine } from './chat-lines.js';
 import { NO_ANSWER, Reply, type Outcome } from './chat-reply.js';
 import { turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
 import { CODEX_CHAT_RULES } from './chat-rules.js';
@@ -60,7 +60,11 @@ export class CodexChat {
   private readonly finished = new Promise<void>((resolve) => { this.finish = resolve; });
 
   constructor(private readonly out: (line: SessionLine) => void, private readonly deps: CodexChatDeps = DEFAULTS) {
-    this.items = new CodexItems({ replyFor: () => this.active?.reply ?? this.openPost(), called: (id) => { this.out({ t: 'call', id, of: [...(this.active?.owners ?? this.lastOwners)] }); } });
+    this.items = new CodexItems({
+      replyFor: () => this.active?.reply ?? this.openPost(),
+      called: (id) => { this.out({ t: 'call', id, of: [...(this.active?.owners ?? this.lastOwners)] }); },
+      share: (reply, file) => { shareIn(reply, file, this.out); },
+    });
   }
 
   async run(settings: CodexSettings, request: ChatRequest): Promise<void> {
