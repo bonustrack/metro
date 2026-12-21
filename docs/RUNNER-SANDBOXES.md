@@ -489,11 +489,12 @@ sandbox and its image are the deploy half.
   `~/.claude/projects/<runner folder>` once a second (256 KiB chunks, 8 a file per tick, and a last
   pass when the process ends).
 - **The computer mode of a chat** (`METRO_RUNNER_COMPUTER`, set by `metro runner` to `base`): the
-  chat asks for the computer (`x-metro-computer: base`), keeps only Claude Code's tools that touch
-  no machine (`RUNNER_TOOLS` in `chat-turn.ts`: Agent, Task, TodoWrite, WebSearch, Skill,
-  ToolSearch, AskUserQuestion, TaskOutput, TaskStop; Bash, Read, Write, Edit, Glob, Grep,
-  NotebookEdit and WebFetch are off), and its system prompt says the computer tools work in the
-  agent's home. Turn images are read through `read_file` and inlined as today (an image the call
+  chat asks for the computer (`x-metro-computer: base`), turns off Claude Code's tools that touch
+  the machine (`MACHINE_TOOLS` in `chat-turn.ts`, by name in `disallowedTools`: Bash, Read, Write,
+  Edit, Glob, Grep, NotebookEdit, WebFetch, Monitor, EnterWorktree and ExitWorktree) and keeps every
+  other tool a chat on the box has (until 2026-12-21 it kept only a short list, which left out
+  SendMessage and ListAgents, see Step 5 design), and its system prompt says the computer tools
+  work in the agent's home. Turn images are read through `read_file` and inlined as today (an image the call
   does not answer is left out and logged). `share_file` resolves a path against the agent's home
   (`METRO_AGENT_HOME`) and drops its local check. A resumed session, and a worker transcript or
   session file a tool needs, is fetched from the daemon into the runner's project folder
@@ -1056,7 +1057,7 @@ and `chat_tags` (Less: "All three, one way").
 ## Step 5 design (2026-12-21)
 
 Claude Code chats can already run in the runner sandbox: step 2 built the computer mode (Claude
-Code's machine tools off, Metro's computer on, `RUNNER_TOOLS` in `chat-turn.ts`), and the runner
+Code's machine tools off, Metro's computer on, `chat-turn.ts`), and the runner
 service starts `chat-main.ts` for a setup with no runtime. Boot sends only Codex and `agy` picks
 there (`takes` in `boot.ts`). Step 5 measures Claude Code both ways on Emma and Tony before any
 Claude chat moves. Nothing changes for any agent in this step: no routing change and no setting (there is no
@@ -1074,23 +1075,26 @@ counted by name only:
 | Edit, Write | 2,187, 684 | `edit_file`, `write_file` |
 | `skill`, `skill_file`, `skill_save` | 1,582, 42, 23 | unchanged (the daemon's `/mcp`) |
 | `tool_call`, `tool_search` | 843, 472 | unchanged |
-| SendMessage | 319 | **missing** from `RUNNER_TOOLS` |
+| SendMessage | 319 | **was missing** from the runner's list (kept since 2026-12-21) |
 | ToolSearch, Agent, WebSearch, AskUserQuestion | 220, 186, 61, 2 | kept |
 | `memory` | 182 | unchanged |
 | WebFetch | 127 | `web_fetch` |
 | `share_file`, `rename_chat`, `chat_tags` | 95, 1, 1 | unchanged (the chat's own tools) |
 | TaskStop | 54 | kept |
-| ListAgents | 6 | **missing** from `RUNNER_TOOLS` |
+| ListAgents | 6 | **was missing** from the runner's list (kept since 2026-12-21) |
 | Glob, Grep, Monitor, NotebookEdit | 0 | the agent searches with Bash |
 
 ### What must change before measuring
 
-1. **SendMessage and ListAgents join `RUNNER_TOOLS`.** They touch no machine (SendMessage writes
+1. **SendMessage and ListAgents join the runner's tools.** They touch no machine (SendMessage writes
    to a worker or a session, ListAgents lists them), and Emma sent 319 messages to her workers in
    a week: a move without them loses a tool (Decision 7). **The list becomes Claude Code's tools of
-   a chat on the box minus the eight machine tools** (Bash, Read, Write, Edit, Glob, Grep,
-   NotebookEdit, WebFetch), with a test that compares the two, so a tool a new Claude Code adds is
-   never dropped without a decision.
+   a chat on the box minus the machine tools.** Built (2026-12-21): the runner no longer names the
+   tools it keeps; it turns off `MACHINE_TOOLS` by name (`disallowedTools`), which are the eight
+   above plus Monitor, EnterWorktree and ExitWorktree (all three act on the runner's own machine).
+   `computer-mode.test.ts` checks that the runner turns off exactly those on top of the box's list,
+   and that every tool of the pinned Claude Code (2.1.290, read from the SDK) is either a machine
+   tool or named as kept, so a new Claude Code that adds a tool fails the test until someone decides.
 2. **The Memory routine stays on the box** until the memory routine moves (the last surface,
    design point 8): its turn calls the chat session's `memory_routine`, which runs the box's
    launcher, and answers in the runner that it is not set up (Step 2 as built, limits).
@@ -1125,6 +1129,25 @@ counted by name only:
   delta and to the end, the model calls, the tool calls and the failed ones, the input tokens and
   the cache share (from `model_calls`), and whether the answer holds the task's expected marker.
   The computer calls of the runner side give their p50 and p95.
+- **As built** (`chat-compare.ts` and `chat-compare-tasks.ts`, 2026-12-21), three points differ from
+  the plan above, then the settings:
+  - **Task 5 waits inside the turn** on both sides ("wait until it ends"). A background command's
+    end reaches a runner chat only through the daemon's own list of chat processes (`jobEnded` in
+    `chat/turns.ts`), and a process the script starts is not on it, so a turn that ended before the
+    command would never hear of it. The check also asks that the answer came after the 20 seconds.
+  - **Task 6's PNG is made by the script** (a plain colour, picked at random each turn), so the
+    model only reads it back and names the colour; nothing depends on Python on the box.
+  - **Tokens and model calls come from the session files**, not `model_calls`: the runs name no
+    chat, so their rows could not be told from the main session's. Each assistant message counts
+    once (input, cache reads and cache writes), workers included. The box's session files of these
+    runs are read and removed as the agent right after each turn (only the run's own session id,
+    a UUID); the runner's go to a temporary folder. Tool times come from the same files (the
+    tool call's time to its result), on both sides.
+  - Settings: `COMPARE_MODEL` (`<connection id>/<model>`, else the first Anthropic connection of
+    the box's `model.json`), `COMPARE_EFFORT`, `COMPARE_RUNS` (3), `COMPARE_TASKS`,
+    `COMPARE_SKILL` (task 9, skipped when unset), `COMPARE_TOOL` and `COMPARE_TOOL_GOAL` (task 10,
+    skipped when unset), `COMPARE_SHOW=1` to print a failed answer. It prints one JSON line a turn
+    and a summary; it prints no answer by default and no credential ever.
 
 ### The bar (Decision 7)
 

@@ -28,11 +28,11 @@ const CHAT_RULES = [
 
 const BLOCKING_TOOLS = ['ExitPlanMode', 'EnterPlanMode'];
 
-export const RUNNER_TOOLS: readonly string[] = ['Agent', 'Task', 'TodoWrite', 'WebSearch', 'Skill', 'ToolSearch', 'AskUserQuestion', 'TaskOutput', 'TaskStop'];
+export const MACHINE_TOOLS: readonly string[] = ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep', 'NotebookEdit', 'WebFetch', 'Monitor', 'EnterWorktree', 'ExitWorktree'];
 
 const COMPUTER_RULES = "- This session runs apart from your computer. Your machine tools are Metro's computer tools: bash (with run_in_background, bash_output and bash_kill), read_file, write_file, edit_file, glob, grep and web_fetch. Every path, the files people send you included, is on that computer, and your workers use the same tools. When a background job ends, Metro tells you in a turn of its own.";
 
-const computerOptions = (cfg: RunnerConfig): Pick<Options, 'tools'> => (cfg.computer === null ? {} : { tools: [...RUNNER_TOOLS] });
+const machineOff = (cfg: RunnerConfig): readonly string[] => (cfg.computer === null ? [] : MACHINE_TOOLS);
 
 const computerRules = (cfg: RunnerConfig): string | null => (cfg.computer === null ? null : COMPUTER_RULES);
 
@@ -71,8 +71,7 @@ export function chatOptions(cfg: RunnerConfig, metro: McpSdkServerConfigWithInst
     settingSources: ['user', 'project', 'local'],
     systemPrompt: { type: 'preset', preset: 'claude_code', append: appended([cfg.prompt, memory, CHAT_RULES, computerRules(cfg)]) },
     ...chatServers(metro, chat),
-    ...computerOptions(cfg),
-    disallowedTools: [...BLOCKING_TOOLS, ...(live ? [] : [QUESTION_TOOL]), ...SKILL_TOOL_OFF, ...UNUSED_TOOLS_OFF],
+    disallowedTools: [...BLOCKING_TOOLS, ...(live ? [] : [QUESTION_TOOL]), ...SKILL_TOOL_OFF, ...UNUSED_TOOLS_OFF, ...machineOff(cfg)],
     ...NATIVE_SKILLS_OFF,
     permissionMode: cfg.permissionMode,
     allowDangerouslySkipPermissions: cfg.permissionMode === 'bypassPermissions',
