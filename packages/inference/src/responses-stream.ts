@@ -31,9 +31,11 @@ export class ResponsesTally {
   private readonly handlers: Record<string, (data: Item) => void> = {
     'response.completed': (d) => {
       this.counted(responseOf(d));
+      currentAttempt()?.completed();
     },
     'response.incomplete': (d) => {
       this.incomplete(responseOf(d));
+      currentAttempt()?.completed();
     },
     'response.failed': (d) => {
       this.failed(responseOf(d).error);
