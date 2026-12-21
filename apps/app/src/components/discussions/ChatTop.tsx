@@ -23,10 +23,10 @@ import { ChatMenu, useRenameChat } from './ChatMenu.js';
 import { FEED_GUTTER } from './FeedColumn.js';
 import { useWorkerAt } from './WorkerPath.js';
 import { keepSideOpen, sideKeptOpen } from '../../lib/chat-side-view.js';
-import { useIsNarrow } from '../../lib/media.js';
+import { useIsNarrow, useIsStacked } from '../../lib/media.js';
 import { go } from '../../lib/nav.js';
 import { workerBack } from '../../lib/swipe-back.js';
-import { SHRINK, webOnly } from '../../lib/style.js';
+import { NO_SHRINK, SHRINK, webOnly } from '../../lib/style.js';
 
 export const faceOf = (server: Server | undefined, fallback: string): AgentFace => ({
   name: server === undefined ? 'Agent' : serverLabel(server),
@@ -43,6 +43,9 @@ export const BELOW_BAR = webOnly({ minHeight: `calc(100vh - ${String(CHAT_TOP_BA
 
 export const useFill = (): ViewStyle => (useBar() === null ? FILL : BELOW_BAR);
 const ACTION_GAP = 6;
+const CRUMB_GAP = 8;
+const PROJECT_NARROW_MAX = 140;
+const PROJECT_NARROW = { flexShrink: 0, maxWidth: PROJECT_NARROW_MAX } as const;
 
 const detailsWords = (open: boolean): string => (open ? 'Hide details' : 'Show details');
 
@@ -116,11 +119,26 @@ function WorkerHead({ chat }: { chat: string }): ReactNode {
   );
 }
 
+function ProjectCrumb({ name }: { name: string }): ReactNode {
+  const stacked = useIsStacked();
+  return (
+    <>
+      <Text size="xl" color="secondary" numberOfLines={1} style={stacked ? PROJECT_NARROW : NO_SHRINK}>{name}</Text>
+      <Text size="xl" color="secondary" style={NO_SHRINK} accessibilityElementsHidden importantForAccessibility="no">/</Text>
+    </>
+  );
+}
+
 function ChatHead({ chat, edit }: { chat: Chat; edit: RenameEdit }): ReactNode {
+  const project = chat.tags.project;
+  const editing = edit.draft !== null;
   return (
     <>
       <ChatsBack />
-      <ChatTitle chat={chat} edit={edit} />
+      <Row align="center" gap={CRUMB_GAP} weight={editing ? 1 : undefined} minWidth={0} style={editing ? undefined : SHRINK}>
+        {project === null || project === '' ? null : <ProjectCrumb name={project} />}
+        <ChatTitle chat={chat} edit={edit} />
+      </Row>
       {chat.public ? <PublicMark /> : null}
     </>
   );
