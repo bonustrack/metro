@@ -8,14 +8,12 @@ import { Icon } from '../Icon.js';
 import { Spinner } from '../Spinner.js';
 import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
-import { ICON_SIZE } from '../ui/sizes.js';
+import { ICON_SIZE, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import type { FieldMenu } from './ComposerMentions.js';
 import { formatElapsed, shortLangLabel } from '../../lib/chat-dictation.js';
 import { GROW, NATIVE_DRIVER, NO_SHRINK, WEB, webOnly } from '../../lib/style.js';
 import type { ComposerDictationState } from '../../lib/use-composer-dictation.js';
 
-const BUTTON = 38;
-const ACTION = 34;
 const WAVE_MAX = 20;
 const WAVE_MIN = 3;
 const BAR_WIDTH = 2.5;
@@ -25,8 +23,7 @@ const BAR_MOTION = webOnly({ transition: 'height 70ms ease-out' });
 const TABULAR: TextStyle = { fontVariant: ['tabular-nums'] };
 
 const styles = StyleSheet.create({
-  button: { width: BUTTON, height: BUTTON, borderRadius: BUTTON / 2, alignItems: 'center', justifyContent: 'center' },
-  action: { width: ACTION, height: ACTION, borderRadius: ACTION / 2, alignItems: 'center', justifyContent: 'center' },
+  button: { width: ROUND_BUTTON_SIZE, height: ROUND_BUTTON_SIZE, borderRadius: ROUND_BUTTON_SIZE / 2, alignItems: 'center', justifyContent: 'center' },
   lang: { height: 24, paddingHorizontal: 8, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   dot: { width: DOT_SIZE, height: DOT_SIZE, borderRadius: DOT_SIZE / 2 },
   waveWrap: { height: WAVE_MAX + 4, alignItems: 'center' },
@@ -166,9 +163,9 @@ export function DictationBar({ state }: { state: ComposerDictationState }): Reac
           label="Cancel download"
           tip="Cancel"
           onPress={state.discard}
-          style={(hovered, pressed) => StyleSheet.flatten([styles.action, hovered || pressed ? { backgroundColor: palette.inputBg } : null])}
+          style={(hovered, pressed) => StyleSheet.flatten([styles.button, hovered || pressed ? { backgroundColor: palette.inputBg } : null])}
         >
-          {(hovered) => <Icon name="close" size={ICON_SIZE.sm} color={hovered ? palette.link : palette.text} />}
+          {(hovered) => <Icon name="close" size={ICON_SIZE.md} color={hovered ? palette.link : palette.text} />}
         </TipPress>
       </Row>
     );
@@ -187,17 +184,17 @@ export function DictationBar({ state }: { state: ComposerDictationState }): Reac
           label="Discard dictation"
           tip="Discard"
           onPress={state.discard}
-          style={(hovered, pressed) => StyleSheet.flatten([styles.action, hovered || pressed ? { backgroundColor: palette.inputBg } : null])}
+          style={(hovered, pressed) => StyleSheet.flatten([styles.button, hovered || pressed ? { backgroundColor: palette.inputBg } : null])}
         >
-          {(hovered) => <Icon name="close" size={ICON_SIZE.sm} color={hovered ? palette.link : palette.text} />}
+          {(hovered) => <Icon name="close" size={ICON_SIZE.md} color={hovered ? palette.link : palette.text} />}
         </TipPress>
         <TipPress
           label="Done dictating"
           tip="Done"
           onPress={state.finish}
-          style={(hovered, pressed) => StyleSheet.flatten([styles.action, { backgroundColor: hovered || pressed ? palette.bg : palette.inputBg }])}
+          style={(hovered, pressed) => StyleSheet.flatten([styles.button, { backgroundColor: hovered || pressed ? palette.bg : palette.inputBg }])}
         >
-          {() => <Icon name="check" size={ICON_SIZE.sm} color={palette.link} />}
+          {() => <Icon name="check" size={ICON_SIZE.md} color={palette.link} />}
         </TipPress>
       </Row>
     </Row>
