@@ -123,7 +123,7 @@ async function passThrough(res: ServerResponse, pass: Pass): Promise<void> {
     await refused(res, upstream, pass);
     return;
   }
-  const streaming = (upstream.headers.get('content-type') ?? '').startsWith('text/event-stream');
+  const streaming = pass.body.stream === true || (upstream.headers.get('content-type') ?? '').startsWith('text/event-stream');
   const tally = new ResponsesTally(siteOf(pass.route), streaming, () => cancelled(res));
   await pipeResponse(upstream, res, pass.watch, { ownCredential: true, scanner: tally, verbatim: true });
   if (tally.overLimit !== null) noteOverLimit(pass.route, tally.overLimit.resetAt);

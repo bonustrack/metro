@@ -53,6 +53,7 @@ export class Attempt {
   private firstAt: number | null = null;
   private status: number | null = null;
   private failedMidStream = false;
+  private ended = false;
   private tokens: AttemptTokens = NO_TOKENS;
   private cost: number | null = null;
   private effort: string | null = null;
@@ -77,6 +78,10 @@ export class Attempt {
     this.failedMidStream = true;
   }
 
+  completed(): void {
+    this.ended = true;
+  }
+
   effortSent(effort: string | null): void {
     this.effort = effort;
   }
@@ -97,7 +102,7 @@ export class Attempt {
       kind: KINDS[this.kind],
       attempt: this.index,
       status,
-      outcome: cancelled ? 'cancelled' : outcomeOf(status, this.failedMidStream),
+      outcome: cancelled && !this.ended ? 'cancelled' : outcomeOf(status, this.failedMidStream),
       tokens: this.tokens,
       providerCost: this.cost,
       ms: ended - this.started,

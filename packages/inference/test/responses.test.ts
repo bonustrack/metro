@@ -72,6 +72,21 @@ const streamOf = (chunks: string[]): ReadableStream<Uint8Array> =>
   });
 
 const streamed = (chunks = STREAM): Response => new Response(streamOf(chunks), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+const AS_CHATGPT_LABELS_IT = { 'content-type': 'text/plain; charset=utf-8' };
+
+const lingering = (chunks: string[]): Response =>
+  new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk));
+        setTimeout(() => {
+          controller.close();
+        }, 100);
+      },
+    }),
+    { status: 200, headers: AS_CHATGPT_LABELS_IT },
+  );
+
 const refusal = (status: number, error: Body): Response => new Response(JSON.stringify({ error }), { status, headers: { 'content-type': 'application/json' } });
 
 const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -84,6 +99,22 @@ const renewed = (conn: Connection): Connection => ({ ...conn, codex: codexAccess
 
 const ask = (body: Body, headers: Record<string, string> = {}): Promise<Response> =>
   fetch(`${base}/gateway/v1/responses`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-metro-key': 'mk_ok', ...CODEX_HEADERS, ...headers }, body: JSON.stringify(body) });
+
+async function hangUpAfter(marker: string): Promise<void> {
+  const control = new AbortController();
+  const res = await fetch(`${base}/gateway/v1/responses`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-metro-key': 'mk_ok', ...CODEX_HEADERS }, body: JSON.stringify(CODEX_BODY), signal: control.signal });
+  const reader = res.body?.getReader();
+  if (reader === undefined) throw new Error('no stream came back');
+  const decoder = new TextDecoder();
+  let seen = '';
+  while (!seen.includes(marker)) {
+    const { done, value } = await reader.read();
+    if (done) throw new Error(`the stream ended before ${marker}`);
+    seen += decoder.decode(value, { stream: true });
+  }
+  control.abort();
+  for (let tries = 0; tries < 100 && calls.length === 0; tries += 1) await Bun.sleep(20);
+}
 
 const routeOf = (id: string, model: string): { connection: Connection; model: string } => {
   const connection = setup.connections.find((c) => c.id === id);
@@ -145,6 +176,20 @@ describe("Codex's own Responses requests", () => {
     for (const name of ['cookie', 'x-api-key', 'x-metro-key', 'x-metro-chat']) expect(up?.headers[name]).toBeUndefined();
     expect(calls).toEqual([expect.objectContaining({ connection: CODE, provider: 'codex', model: 'gpt-6.2-new', lane: 'main', kind: 'main', attempt: 0, status: 200, outcome: 'ok', effort: 'high' })]);
     expect(calls[0]?.tokens).toEqual({ input: 40, output: 7, cacheRead: 60, cacheWrite5m: 0, cacheWrite1h: 0 });
+  });
+
+  test('ChatGPT labels its stream text/plain: it still reaches Codex byte for byte, and its usage is counted', async () => {
+    answer = () => new Response(streamOf(STREAM), { status: 200, headers: AS_CHATGPT_LABELS_IT });
+    const res = await ask(CODEX_BODY, { 'x-metro-chat': 'chat0000001' });
+    expect(res.headers.get('content-type')).toBe(AS_CHATGPT_LABELS_IT['content-type']);
+    expect(await res.text()).toBe(STREAM.join(''));
+    expect(calls.map((call) => [call.outcome, call.tokens])).toEqual([['ok', { input: 40, output: 7, cacheRead: 60, cacheWrite5m: 0, cacheWrite1h: 0 }]]);
+  });
+
+  test('Codex hanging up once the response completed, before ChatGPT closed, is still an answered call with its usage', async () => {
+    answer = () => lingering(STREAM);
+    await hangUpAfter('response.completed');
+    expect(calls.map((call) => [call.outcome, call.tokens])).toEqual([['ok', { input: 40, output: 7, cacheRead: 60, cacheWrite5m: 0, cacheWrite1h: 0 }]]);
   });
 
   test('a Continue with ChatGPT connection: api.openai.com with only a bearer, no Codex identity, and the prompt cache asked for', async () => {
