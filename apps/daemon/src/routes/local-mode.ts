@@ -26,8 +26,6 @@ import {
 } from '../agents/file-admin.js';
 import type { AttachOwner } from '../stations/attach-session.js';
 import { boxGatewayHandler } from '../gateway/relay.js';
-import { readRunnerKey } from '../agents/runner-key.js';
-import { agentsDir } from '../agents/files.js';
 import type { StationName } from '@metro-labs/core/station-names';
 
 export interface LocalModeDeps {
@@ -151,7 +149,6 @@ export function localSessionApis(deps: LocalModeDeps): SessionApis {
     updateApi: { restart: deps.restart, busy: deps.chatsWorking },
     controlApi: { restart: deps.restart, stop: deps.stop },
     ownerApi: { setOwner: setLocalOwner },
-    runnerLoginApi: { key: () => readRunnerKey(agentsDir()) },
     machineApi: {},
     modelApi: deps.runner === undefined ? {} : { runner: deps.runner },
     gateway: boxGatewayHandler(deps.chatAskers),

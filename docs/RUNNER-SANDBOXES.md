@@ -702,6 +702,11 @@ Code chats, the main session and the memory routine stay on the box.
 
 ## Step 3 as built, part A (2026-12-20): the login and the proxy
 
+**Removed on 2026-12-22** (Less): no chat used them once part B ran `agy` in its gateway mode,
+and the login was a Google credential kept in the runner for nothing. The runner has no `/login`
+route, the daemon no `/api/runner/login` and no proxy, the page no Antigravity group, and the
+login left on Emma's runner was signed out (`agy logout`). What follows is the record of what was built.
+
 No chat goes to `agy` yet; part B adds the chat process and the routing.
 
 - **The sign-in**: the runner service's `/login` routes run `agy login --no-browser`
@@ -804,7 +809,7 @@ needs no Google login of its own.
   `chat/turns.ts`, `callAskers` in `mcp-server/chat-askers.ts`): the one author of the current
   turn, never an outsider, and only for an `agy` process.
 - The rest as designed: one folder per chat, ACP, the permissions, the rules first, the lines and
-  the image share. Part A's sign-in and proxy stay in the code; no chat uses them.
+  the image share. Part A's sign-in and proxy were removed on 2026-12-22; no chat used them.
 
 ### Differences from the design
 

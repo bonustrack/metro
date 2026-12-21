@@ -21,7 +21,6 @@ import type { Section } from '../../packages/client/src/export/pack.ts';
 import * as transfer from '../../packages/client/src/export/transfer.ts';
 import * as schedules from '../../packages/client/src/api/schedules.ts';
 import * as voice from '../../packages/client/src/api/voice.ts';
-import * as runnerLogin from '../../packages/client/src/api/runner-login.ts';
 import { getRunEvents, RUN_EVENTS_SINCE } from '../../packages/client/src/api/run-events.js';
 import { CHAT_STREAM_SINCE, streamLive, streamTurn } from '../../packages/client/src/api/chat-turns.ts';
 
@@ -184,14 +183,6 @@ const hasVoice = (await fetch(`http://${host}/api/voice`, { method: 'DELETE' }))
 if (hasVoice) {
   await ok('fetchVoice', () => voice.fetchVoice());
   await ok('saveVoice', () => voice.saveVoice({ apiKey: 'compat-key', voiceId: 'compat', language: 'en', enabled: false }));
-}
-
-const hasRunnerLogin = (await fetch(`http://${host}/api/runner/login`, { method: 'PUT' })).status === 405;
-if (hasRunnerLogin) {
-  await refused('runner sign-in status with no runner', /no runner/, () => runnerLogin.fetchRunnerLogin());
-  await refused('runner sign-in start with no runner', /no runner/, () => runnerLogin.startRunnerLogin());
-  await refused('runner sign-in code with no runner', /no runner/, () => runnerLogin.finishRunnerLogin('compat'));
-  await refused('runner sign-out with no runner', /no runner/, () => runnerLogin.signOutRunner());
 }
 
 console.log(failed === 0 ? 'compat: every call passed' : `compat: ${String(failed)} call(s) failed`);

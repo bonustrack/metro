@@ -1,13 +1,10 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { errMsg, log } from '@metro-labs/core/log';
 import { RUNNER_PATH, type RunnerSetup } from '@metro-labs/core/runner-link';
-import { AgyLogin } from './agy-login.js';
-import { isLoginPath, loginResponse } from './login-routes.js';
 import { RunnerProcess, type SignalChat, type StartChat } from './runner-process.js';
 import { RUNTIME_VARS, runtimeEnv } from './runtime-env.js';
 
 const PAYLOAD_MAX = 16 * 1024 * 1024;
-const LOGIN_IDLE_S = 90;
 const PER_PROCESS: readonly string[] = ['METRO_RUNNER_MODEL', 'METRO_RUNNER_ROUTE_MODELS', 'METRO_RUNNER_PERMISSION_MODE', 'METRO_RUNNER_PROMPT', 'METRO_RUNNER_AGENTS_FILE', ...RUNTIME_VARS];
 
 export function setupEnv(base: NodeJS.ProcessEnv, setup: RunnerSetup, agentsFile: string | null = null): NodeJS.ProcessEnv {
@@ -31,7 +28,6 @@ export interface RunnerServiceOptions {
   start: StartChat;
   signal: SignalChat;
   transcripts: string;
-  login?: AgyLogin;
 }
 
 interface Held {
@@ -53,18 +49,12 @@ export interface RunnerService {
 
 export function startRunnerService(opts: RunnerServiceOptions): RunnerService {
   let live = 0;
-  const login = opts.login ?? new AgyLogin(process.env, opts.key);
   const server = Bun.serve<Held>({
     port: opts.port,
     hostname: opts.hostname,
     fetch(req, srv) {
       const { pathname } = new URL(req.url);
       if (pathname === '/health') return new Response('ok');
-      if (isLoginPath(pathname)) {
-        if (!keyMatches(req.headers.get('authorization'), opts.key)) return Response.json({ error: 'unauthorized' }, { status: 401 });
-        srv.timeout(req, LOGIN_IDLE_S);
-        return loginResponse(req, pathname, login);
-      }
       if (pathname !== RUNNER_PATH) return new Response('not found', { status: 404 });
       if (!keyMatches(req.headers.get('authorization'), opts.key)) return new Response('unauthorized', { status: 401 });
       return srv.upgrade(req, { data: { proc: null } }) ? undefined : new Response('a WebSocket upgrade is needed', { status: 426 });
@@ -91,9 +81,6 @@ export function startRunnerService(opts: RunnerServiceOptions): RunnerService {
   return {
     port: server.port ?? opts.port,
     live: () => live,
-    stop: () => {
-      login.stop();
-      return server.stop(true);
-    },
+    stop: () => server.stop(true),
   };
 }
