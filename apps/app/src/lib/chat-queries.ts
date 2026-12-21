@@ -3,11 +3,11 @@ import { focusManager, useQuery, useQueryClient, type QueryClient, type UseQuery
 import { forOrganization } from '@metro-labs/client/auth/org-route';
 import { HttpError } from '@metro-labs/client/api/client';
 import { fetchChatSkills, type SkillChoice, type SkillSource } from '@metro-labs/client/api/chat-skills';
-import { fetchChatTagOptions, fetchChatView, saveChatTags, saveChatView } from '@metro-labs/client/api/chat-tags';
+import { fetchChatTagOptions, fetchChatView, fetchFavoriteModels, saveChatTags, saveChatView, saveFavoriteModel } from '@metro-labs/client/api/chat-tags';
 import { changeChat, fetchChat, fetchChats, markChatUnread, postChatMessage, type Chat, type ChatActivity, type ChatChange, type ChatMessage, type ChatPage, type ChatPlace } from '@metro-labs/client/api/chats';
 import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
-import type { SentModel } from '@metro-labs/core/chat';
+import { sameChatModel, type ChatModel, type SentModel } from '@metro-labs/core/chat';
 import type { ChatListView, ChatTagOptions, ChatTags, ChatTagsChange } from '@metro-labs/core/chat-tags';
 import { replySettling, SETTLE_POLL_MS } from './chat-answered.js';
 import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
@@ -31,6 +31,7 @@ const chatsKey = (): string[] => orgKey('chats');
 const chatKey = (id: string): string[] => orgKey('chat', id);
 const tagOptionsKey = (): string[] => orgKey('chat-tags');
 const chatViewKey = (): string[] => orgKey('chat-view');
+const favoritesKey = (): string[] => orgKey('chat-view', 'favorites');
 
 const orgOf = (key: string[]): string | null => (key[1] === undefined || key[1] === 'none' ? null : key[1]);
 
@@ -157,6 +158,26 @@ export async function changeChatView(client: QueryClient, view: ChatListView): P
   client.setQueryData<ChatListView>(key, view);
   try {
     client.setQueryData<ChatListView>(key, await saveChatView(view));
+  } catch (err) {
+    client.setQueryData(key, before);
+    throw err;
+  }
+}
+
+export function useFavoriteModels(): UseQueryResult<ChatModel[]> {
+  const key = favoritesKey();
+  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), fetchFavoriteModels), staleTime: 30_000, retry: false, refetchOnWindowFocus: true });
+}
+
+const withFavorite = (list: readonly ChatModel[], model: ChatModel, favorite: boolean): ChatModel[] => [...list.filter((other) => !sameChatModel(other, model)), ...(favorite ? [model] : [])];
+
+export async function favoriteModel(client: QueryClient, model: ChatModel, favorite: boolean): Promise<void> {
+  const key = favoritesKey();
+  await client.cancelQueries({ queryKey: key, exact: true });
+  const before = client.getQueryData<ChatModel[]>(key);
+  client.setQueryData<ChatModel[]>(key, withFavorite(before ?? [], model, favorite));
+  try {
+    client.setQueryData<ChatModel[]>(key, await saveFavoriteModel(model, favorite));
   } catch (err) {
     client.setQueryData(key, before);
     throw err;

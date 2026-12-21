@@ -23,6 +23,8 @@ export interface MenuRow {
   main: boolean;
   selected: boolean;
   label: string;
+  favorite: boolean;
+  from: string | null;
 }
 
 export type Pane = { kind: 'loading' } | { kind: 'failed' } | { kind: 'models'; rows: MenuRow[] };
@@ -34,6 +36,7 @@ export interface MenuGroup {
 }
 
 export interface ModelMenu {
+  favorites: Pane | null;
   lead: MenuRow | null;
   groups: MenuGroup[];
   rows: MenuRow[];
@@ -52,6 +55,7 @@ export interface MenuInput {
   routeName: string | null;
   query: string;
   zdrOnly: boolean;
+  favorites: readonly ChatModel[] | null;
 }
 
 export const usableAccounts = (connections: readonly ConnectionRow[]): ConnectionRow[] => connections.filter((c) => !c.signedOut);
@@ -85,17 +89,18 @@ function sizeOf(context: string | undefined): string {
   return context.endsWith(CONTEXT_WORD) ? context.slice(0, -CONTEXT_WORD.length) : context;
 }
 
-function menuRow(account: string, model: PickRow, main: boolean): MenuRow {
+function menuRow(account: string, model: PickRow, main: boolean, favorite: boolean): MenuRow {
   const name = nameIn([model], model.id);
   const label = [name, main ? 'Default' : null, model.context ?? null].filter((part) => part !== null).join(', ');
-  return { account, id: model.id, name, context: sizeOf(model.context), main, selected: model.current, label };
+  return { account, id: model.id, name, context: sizeOf(model.context), main, selected: model.current, label, favorite, from: null };
 }
 
 function rowsOf(conn: ConnectionRow, models: ModelOption[], input: MenuInput): MenuRow[] {
   const chosen = input.pick ?? input.route;
   const current = chosen?.connection === conn.id ? chosen.model : '';
   const main = input.route?.connection === conn.id ? input.route.model : null;
-  return pickRows({ models, connection: conn, query: input.query.trim(), current }).map((model) => menuRow(conn.id, model, model.id === main));
+  const favorite = (id: string): boolean => input.favorites?.some((one) => one.connection === conn.id && one.model === id) === true;
+  return pickRows({ models, connection: conn, query: input.query.trim(), current }).map((model) => menuRow(conn.id, model, model.id === main, favorite(model.id)));
 }
 
 function paneOf(conn: ConnectionRow, read: ListRead | undefined, input: MenuInput): Pane {
@@ -104,7 +109,9 @@ function paneOf(conn: ConnectionRow, read: ListRead | undefined, input: MenuInpu
   return { kind: 'models', rows: rowsOf(conn, read.data, input) };
 }
 
-const rowsIn = (groups: readonly MenuGroup[]): MenuRow[] => groups.flatMap((group) => (group.pane.kind === 'models' ? group.pane.rows : []));
+const paneRows = (pane: Pane | null): MenuRow[] => (pane?.kind === 'models' ? pane.rows : []);
+
+const rowsIn = (groups: readonly MenuGroup[]): MenuRow[] => groups.flatMap((group) => paneRows(group.pane));
 
 const matched = (group: MenuGroup): boolean => group.pane.kind !== 'models' || group.pane.rows.length > 0;
 
@@ -143,20 +150,53 @@ function leadOf(input: MenuInput, groups: readonly MenuGroup[], zdrOnly: boolean
   const { route, routeName: name } = input;
   if (route === null || name === null || hidden(input, route, zdrOnly) || listedOrLoading(groups, route)) return null;
   const selected = input.pick === null || sameModel(input.pick, route);
-  return { account: route.connection, id: route.model, name, context: '', main: true, selected, label: `${name}, Default` };
+  return { account: route.connection, id: route.model, name, context: '', main: true, selected, label: `${name}, Default`, favorite: false, from: null };
+}
+
+function favoritePane(favorites: readonly ChatModel[], groups: readonly MenuGroup[]): Pane | null {
+  const rows: MenuRow[] = [];
+  for (const favorite of favorites) {
+    const group = groups.find((one) => one.account.id === favorite.connection);
+    if (group?.pane.kind === 'loading') return LOADING;
+    const row = group?.pane.kind === 'models' ? group.pane.rows.find((one) => one.id === favorite.model) : undefined;
+    if (group !== undefined && row !== undefined) rows.push({ ...row, from: group.head ? accountName(group.account) : null });
+  }
+  return rows.length === 0 ? null : { kind: 'models', rows };
+}
+
+function withoutFavorites(groups: readonly MenuGroup[]): MenuGroup[] {
+  return groups.flatMap((group) => {
+    if (group.pane.kind !== 'models' || !group.pane.rows.some((row) => row.favorite)) return [group];
+    const rows = group.pane.rows.filter((row) => !row.favorite);
+    return rows.length === 0 ? [] : [{ ...group, pane: { kind: 'models', rows } }];
+  });
+}
+
+type Sections = Found & Pick<ModelMenu, 'favorites'>;
+
+function sectionsOf(favorites: readonly ChatModel[] | null, all: MenuGroup[], searching: boolean): Sections {
+  if (searching) return { ...searched(all), favorites: null };
+  const pane = favorites === null ? null : favoritePane(favorites, all);
+  return { groups: pane === null ? all : withoutFavorites(all), noMatch: false, favorites: pane };
 }
 
 export function modelMenu(input: MenuInput): ModelMenu {
   const accounts = usableAccounts(input.connections);
   const zdrFilter = accounts.some(zdrOn) && !accounts.every(zdrOn);
   const zdrOnly = input.zdrOnly && zdrFilter;
-  const all = groupsOf(input, accounts, zdrOnly);
+  const listed = groupsOf(input, accounts, zdrOnly);
+  const all = input.favorites === null ? listed.map((group) => ({ ...group, pane: LOADING })) : listed;
   const searching = input.query.trim() !== '';
-  const found = searching ? searched(all) : { groups: all, noMatch: false };
+  const found = sectionsOf(input.favorites, all, searching);
   const lead = searching || accounts.length === 0 ? null : leadOf(input, all, zdrOnly);
-  const rows = [...(lead === null ? [] : [lead]), ...rowsIn(found.groups)];
+  const rows = [...paneRows(found.favorites), ...(lead === null ? [] : [lead]), ...rowsIn(found.groups)];
   return { ...found, lead, rows, searching, noAccount: accounts.length === 0, zdrFilter, start: startOf(searching, rows) };
 }
+
+export const leadAt = (menu: ModelMenu): number => paneRows(menu.favorites).length;
+
+export const offsetOf = (menu: ModelMenu, index: number): number =>
+  menu.groups.slice(0, index).reduce((sum, group) => sum + paneRows(group.pane).length, leadAt(menu) + (menu.lead === null ? 0 : 1));
 
 export const rowChoice = (row: MenuRow): ModelChoice => (row.main ? null : { connection: row.account, model: row.id });
 

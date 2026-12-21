@@ -129,6 +129,15 @@ const modelPick = (connection: unknown, model: unknown): ChatModel | null =>
 
 export const chatModelOf = (raw: unknown): ChatModel | null => (isRecord(raw) ? modelPick(raw.connection, raw.model) : null);
 
+export const FAVORITE_MODELS_MAX = 50;
+
+export const sameChatModel = (a: ChatModel, b: ChatModel): boolean => a.connection === b.connection && a.model === b.model;
+
+export function favoriteModelsOf(raw: unknown): ChatModel[] {
+  const models = Array.isArray(raw) ? raw.map(chatModelOf).filter((model): model is ChatModel => model !== null) : [];
+  return models.filter((model, at) => models.findIndex((other) => sameChatModel(other, model)) === at).slice(0, FAVORITE_MODELS_MAX);
+}
+
 const PROVIDER_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 
 const sentProvider = (raw: unknown): { provider?: string } => (typeof raw === 'string' && PROVIDER_ID_RE.test(raw) ? { provider: raw } : {});

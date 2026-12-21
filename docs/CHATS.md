@@ -1779,7 +1779,19 @@ networks.
     failed, or the Gateway names an id the provider does not list) does one row for it come first,
     named like the button and tagged Default (`lead` in `modelMenu`), so a chat can always go back
     to Default; it waits for that list and the name, and never shows in a search or behind the ZDR
-    filter. **States**: two or three skeleton rows under the header of an account whose list
+    filter. **Favorites** (2026-12-21): each row has a 16 px star after its context size, outlined
+    on the row under the pointer (always on a touch screen) and filled on a favorite; pressing it
+    adds or removes that model of that account (`favoriteModel`, at once on the page, put back if
+    metro.box refuses). Favorites belong to the person, per organization, on every device
+    (`GET`, `PUT /api/chats/view/favorites`, `chat_views.model_favorites`, 50 at most; a change
+    reaches the person's other pages through the live stream like a list view change). When not
+    searching, they come first under a "Favorites" header, in the order they were added, each
+    with its account's name when more than one account is listed, and they leave their account's
+    group (an account left with no row shows no header); a search finds them in their account with
+    their star. A favorite whose account is signed out, hidden by the ZDR chip, failed to list or
+    no longer lists the model is left out. The whole list stays skeleton rows until the favorites
+    are read (a failed read counts as none), and the Favorites section stays skeleton rows until
+    the lists of its accounts are read, so no row moves after it shows. **States**: two or three skeleton rows under the header of an account whose list
     loads, "Could not list the models of OpenRouter." with a small Retry (`ListRead.retry`), "No
     model is listed.", "No model matches your search." (or "No ZDR model matches your search." with
     the chip on), "No account of this agent's Gateway route is signed in.", "Could not read this

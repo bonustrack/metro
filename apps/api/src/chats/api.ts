@@ -5,7 +5,7 @@ import { handleTable, ID, type TableRoute } from '../server-route.js';
 import { createChat, listChats, readChatWindow, type ChatsDeps } from './read.js';
 import { answerRead, readAskOf } from './since.js';
 import { changeChatTags, listChatTags } from './tags.js';
-import { readChatView, saveChatView } from './view.js';
+import { readChatView, readFavoriteModels, saveChatView, saveFavoriteModel } from './view.js';
 import { changeChat, markChat, orderPinnedChats, pinChat, placeChat, postMessage, removeChat, retryTicket, watchTicket } from './write.js';
 
 const BODY_MAX = 128 * 1024;
@@ -45,6 +45,13 @@ const ROUTES: TableRoute<ChatsApiDeps>[] = [
     methods: {
       GET: (deps, caller) => readChatView(deps, caller),
       PUT: async (deps, caller, _p, req) => saveChatView(deps, caller, await body(req)),
+    },
+  },
+  {
+    path: /^\/api\/chats\/view\/favorites$/,
+    methods: {
+      GET: (deps, caller) => readFavoriteModels(deps, caller),
+      PUT: async (deps, caller, _p, req) => saveFavoriteModel(deps, caller, await body(req)),
     },
   },
   {

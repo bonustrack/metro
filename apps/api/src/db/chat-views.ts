@@ -1,4 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
+import { FAVORITE_MODELS_MAX, favoriteModelsOf, sameChatModel, type ChatModel } from '@metro-labs/core/chat';
 import { agentOrderOf, chatSortOf, DEFAULT_CHAT_SORT, savedSectionOrders, type ChatGroupBy, type ChatListView, type ChatSectionOrders, type ChatSort } from '@metro-labs/core/chat-tags';
 import type { Database } from './client.js';
 import { chatViews } from './schema.js';
@@ -48,5 +49,28 @@ export async function setChatView(db: Database, owner: string, userId: string, v
     const sections = view.sections === null ? {} : { sectionOrder: await sectionOrderWith(tx, owner, userId, view.sections) };
     const set = { groupBy: view.groupBy, updatedAt: now, ...sort, ...agents, ...sections };
     await tx.insert(chatViews).values({ owner, userId, ...set }).onConflictDoUpdate({ target: [chatViews.owner, chatViews.userId], set });
+  });
+}
+
+export async function favoriteModelsOfPerson(db: Database, owner: string, userId: string): Promise<ChatModel[]> {
+  const rows = await db.select({ favorites: chatViews.modelFavorites }).from(chatViews).where(personOf(owner, userId)).limit(1);
+  return favoriteModelsOf(parsed(rows[0]?.favorites));
+}
+
+export interface FavoriteChange {
+  model: ChatModel;
+  favorite: boolean;
+}
+
+export async function setFavoriteModel(db: Database, owner: string, userId: string, change: FavoriteChange, now: number): Promise<ChatModel[] | null> {
+  return db.transaction(async (tx) => {
+    await lockPerson(tx, owner, userId);
+    const before = await favoriteModelsOfPerson(tx, owner, userId);
+    const known = before.some((model) => sameChatModel(model, change.model));
+    const after = !change.favorite ? before.filter((model) => !sameChatModel(model, change.model)) : known ? before : [...before, change.model];
+    if (after.length > FAVORITE_MODELS_MAX) return null;
+    const set = { modelFavorites: JSON.stringify(after), updatedAt: now };
+    await tx.insert(chatViews).values({ owner, userId, ...set }).onConflictDoUpdate({ target: [chatViews.owner, chatViews.userId], set });
+    return after;
   });
 }

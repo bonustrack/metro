@@ -526,6 +526,13 @@
       "when": 1799100000000,
       "tag": "0074_model_call_held",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1799200000000,
+      "tag": "0075_model_favorites",
+      "breakpoints": true
     }
   ]
 }

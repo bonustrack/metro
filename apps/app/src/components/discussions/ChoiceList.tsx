@@ -1,20 +1,27 @@
 import { Fragment, useEffect, useRef, type ReactNode } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
+import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { Icon } from '../Icon.js';
+import { ICON_SIZE } from '../ui/sizes.js';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { ChoiceRow, ROW_PAD, RowTag, rowHeight } from './MenuParts.js';
 import { ZdrBadge, type SettingsRead } from './ModelName.js';
-import { accountName, type Account, type MenuGroup, type MenuRow, type ModelMenu } from '../../lib/chat-model-menu.js';
+import { accountName, leadAt, offsetOf, type Account, type MenuGroup, type MenuRow, type ModelMenu, type Pane as RowsPane } from '../../lib/chat-model-menu.js';
 import { ZDR_SHORT, noMatchLine } from '../../lib/chat-zdr.js';
 import type { ListRead } from '../../lib/model-lists.js';
 import { NO_SHRINK, SHRINK } from '../../lib/style.js';
 
 const PLACEHOLDERS = [150, 110, 130] as const;
 const RETRY_SLOP = 6;
+const STAR_SLOP = 6;
 
-const styles = StyleSheet.create({ list: { flexGrow: 0, flexShrink: 1, minHeight: 0 } });
+const styles = StyleSheet.create({
+  list: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
+  star: { width: ICON_SIZE.sm, alignItems: 'center', flexShrink: 0 },
+});
 
 interface ListState {
   menu: ModelMenu | null;
@@ -62,13 +69,19 @@ function ActiveRow({ reveal, children }: { reveal: boolean; children: ReactNode 
   return <View ref={ref}>{children}</View>;
 }
 
+function HeadRow({ text, children = null }: { text: string; children?: ReactNode }): ReactNode {
+  return (
+    <Row align="center" gap={6} padding={{ x: ROW_PAD, top: 8, bottom: 2 }} accessibilityRole="header">
+      <Text size="xs" color="secondary" numberOfLines={1} style={SHRINK}>{text}</Text>
+      {children}
+    </Row>
+  );
+}
+
 function GroupHead({ account, note }: { account: Account; note: boolean }): ReactNode {
   return (
     <Fragment>
-      <Row align="center" gap={6} padding={{ x: ROW_PAD, top: 8, bottom: 2 }} accessibilityRole="header">
-        <Text size="xs" color="secondary" numberOfLines={1} style={SHRINK}>{accountName(account)}</Text>
-        {account.zdr ? <View style={NO_SHRINK}><ZdrBadge /></View> : null}
-      </Row>
+      <HeadRow text={accountName(account)}>{account.zdr ? <View style={NO_SHRINK}><ZdrBadge /></View> : null}</HeadRow>
       {account.zdr && note ? (
         <Row padding={{ x: ROW_PAD, bottom: 4 }}>
           <Text size="2xs" color="secondary">{ZDR_SHORT}</Text>
@@ -83,6 +96,7 @@ export interface RowActions {
   touch: boolean;
   onPick: (row: MenuRow) => void;
   onPoint: (at: number) => void;
+  onStar: (row: MenuRow) => void;
 }
 
 interface ModelRowProps {
@@ -90,16 +104,29 @@ interface ModelRowProps {
   at: number;
   state: ListState;
   actions: RowActions;
+  starred?: boolean;
 }
 
-function ModelRow({ row, at, state, actions }: ModelRowProps): ReactNode {
+function Star({ row, shown, onStar }: { row: MenuRow; shown: boolean; onStar: (row: MenuRow) => void }): ReactNode {
+  const palette = useKitPalette();
+  if (!row.favorite && !shown) return <View style={styles.star} />;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={row.favorite ? `Remove ${row.name} from favorites` : `Add ${row.name} to favorites`} hitSlop={STAR_SLOP} onPress={() => { onStar(row); }} style={styles.star}>
+      <Icon name={row.favorite ? 'starFilled' : 'star'} size={ICON_SIZE.sm} color={row.favorite ? palette.text : palette.sub} />
+    </Pressable>
+  );
+}
+
+function ModelRow({ row, at, state, actions, starred = true }: ModelRowProps): ReactNode {
   const active = state.at === at;
+  const star = starred ? <Star row={row} shown={actions.touch || active} onStar={actions.onStar} /> : null;
   return (
     <ActiveRow reveal={active && state.reveal}>
       <ChoiceRow label={row.label} checked={row.selected} lit={active && !actions.touch} tall={actions.tall} onPress={() => { actions.onPick(row); }}
-        onPoint={actions.touch ? undefined : () => { actions.onPoint(at); }} trailing={row.context === '' ? null : <RowTag text={row.context} />}>
+        onPoint={actions.touch ? undefined : () => { actions.onPoint(at); }} trailing={<>{row.context === '' ? null : <RowTag text={row.context} />}{star}</>}>
         <Text size="sm" numberOfLines={1} style={SHRINK}>{row.name}</Text>
         {row.main ? <RowTag text="Default" /> : null}
+        {row.from === null ? null : <Text size="xs" color="secondary" numberOfLines={1} style={SHRINK}>{row.from}</Text>}
       </ChoiceRow>
     </ActiveRow>
   );
@@ -121,14 +148,22 @@ function Pane({ group, offset, waiting, state, actions }: PaneProps): ReactNode 
   return pane.rows.map((row, index) => <ModelRow key={row.id} row={row} at={offset + index} state={state} actions={actions} />);
 }
 
-const offsetOf = (menu: ModelMenu, index: number): number => menu.groups.slice(0, index).reduce((sum, group) => sum + (group.pane.kind === 'models' ? group.pane.rows.length : 0), menu.lead === null ? 0 : 1);
+function Favorites({ pane, waiting, state, actions }: { pane: RowsPane; waiting: number; state: ListState; actions: RowActions }): ReactNode {
+  return (
+    <Fragment>
+      <HeadRow text="Favorites" />
+      {pane.kind === 'models' ? pane.rows.map((row, index) => <ModelRow key={`${row.account}/${row.id}`} row={row} at={index} state={state} actions={actions} />) : <Placeholders count={waiting} tall={actions.tall} />}
+    </Fragment>
+  );
+}
 
 function Groups({ menu, state, actions, maxHeight }: { menu: ModelMenu; state: ListState; actions: RowActions; maxHeight: number }): ReactNode {
   const waiting = menu.groups.length > 1 ? 2 : 3;
   const frame = StyleSheet.flatten([styles.list, { maxHeight }]);
   return (
     <ScrollView style={frame} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
-      {menu.lead === null ? null : <ModelRow row={menu.lead} at={0} state={state} actions={actions} />}
+      {menu.favorites === null ? null : <Favorites pane={menu.favorites} waiting={waiting} state={state} actions={actions} />}
+      {menu.lead === null ? null : <ModelRow row={menu.lead} at={leadAt(menu)} state={state} actions={actions} starred={false} />}
       {menu.groups.map((group, index) => (
         <Fragment key={group.account.id}>
           {group.head ? <GroupHead account={group.account} note={!menu.searching} /> : null}

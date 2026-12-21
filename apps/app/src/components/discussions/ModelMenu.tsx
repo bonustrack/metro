@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { StyleSheet, View, type TextInput, type ViewStyle } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import { DROPDOWN_MENU, DropdownMenu, DropdownMenuSeparator } from '@stage-labs/kit/react-native/menu';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -12,8 +13,10 @@ import type { SettingsRead } from './ModelName.js';
 import { sameModel, type ChoiceScope, type ModelChoice } from '../../lib/chat-choice.js';
 import type { EffortChoice } from '../../lib/chat-effort.js';
 import type { ChatModelView } from '../../lib/chat-model.js';
+import { favoriteModel, useFavoriteModels } from '../../lib/chat-queries.js';
 import { chatConnections, choiceStep, cursorAt, modelMenu, rowChoice, usableAccounts, type LevelsView, type MenuRow, type ModelMenu as Menu, type RowKey } from '../../lib/chat-model-menu.js';
 import { zdrLine, type ZdrCover } from '../../lib/chat-zdr.js';
+import { logError } from '../../lib/log.js';
 import { useIsTouch } from '../../lib/media.js';
 import { TOGGLE, useMenuKeys } from '../../lib/menu-keys.js';
 import { useModelLists, type ListRead } from '../../lib/model-lists.js';
@@ -67,8 +70,10 @@ function useBrowse(settings: ModelSettings | undefined, facts: ChoiceFacts): Bro
   const [cursor, setCursor] = useState(OPENED);
   const [zdrOnly, setZdrOnly] = useState(false);
   const lists = useModelLists(settings === undefined ? [] : usableAccounts(chatConnections(settings)).map((account) => account.id));
+  const favorites = useFavoriteModels();
   const route = settings?.route ?? null;
-  const menu = settings === undefined || route === null ? null : modelMenu({ connections: chatConnections(settings), lists, pick: facts.live, route: route.primary, routeName: facts.routeName, query, zdrOnly });
+  const known = favorites.data ?? (favorites.isError ? [] : null);
+  const menu = settings === undefined || route === null ? null : modelMenu({ connections: chatConnections(settings), lists, pick: facts.live, route: route.primary, routeName: facts.routeName, query, zdrOnly, favorites: known });
   const at = cursorAt(menu, cursor.key);
   useFieldFocus(field);
   return {
@@ -272,7 +277,9 @@ export function ModelMenu(props: MenuProps): ReactNode {
   const sheet = props.side === 'sheet';
   const view = levelsOf(levels.open, sheet || touch);
   const chosen = choose(props);
-  const actions: RowActions = { tall: sheet || touch, touch, onPick: chosen.model, onPoint: (at) => { browse.move(at, false); levels.later(false); } };
+  const client = useQueryClient();
+  const star = (row: MenuRow): void => { favoriteModel(client, { connection: row.account, model: row.id }, !row.favorite).catch(logError('favorite model')); };
+  const actions: RowActions = { tall: sheet || touch, touch, onPick: chosen.model, onPoint: (at) => { browse.move(at, false); levels.later(false); }, onStar: star };
   useChoiceKeys({ browse, effort: props.effort, main: props.facts.main, fixed: props.facts.fixed, levels: view, choose: chosen, back: () => { levels.set(false); }, close: props.close }, own);
   const frame: ViewStyle = StyleSheet.flatten([sheet ? styles.sheet : styles.panel, sheet ? null : { maxHeight: Math.max(props.room - 2 * DROPDOWN_MENU.padY, 0) }]);
   return (
