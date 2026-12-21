@@ -1135,6 +1135,9 @@ counted by name only:
     end reaches a runner chat only through the daemon's own list of chat processes (`jobEnded` in
     `chat/turns.ts`), and a process the script starts is not on it, so a turn that ended before the
     command would never hear of it. The check also asks that the answer came after the 20 seconds.
+    Claude Code on the box may still end the turn at once and post the output once its own
+    background shell ends, which is how a box chat behaves today, so for this task the script
+    waits up to 60 seconds after the turn for that later post.
   - **Task 6's PNG is made by the script** (a plain colour, picked at random each turn), so the
     model only reads it back and names the colour; nothing depends on Python on the box.
   - **Tokens and model calls come from the session files**, not `model_calls`: the runs name no
