@@ -1,5 +1,9 @@
 # Metro history
 
+## 2026-12-22: the runner's Google sign-in and the daemon's Google proxy are gone
+
+Step 3 part A of `docs/RUNNER-SANDBOXES.md` gave each runner its own `agy login` (the runner service's `/login` routes, relayed at `/api/runner/login`, with a Sign in with Google group on the machine page) and a CONNECT proxy in the daemon on port 8422 through which `agy` reached Google. Part B then ran `agy` in its LLM gateway mode, with no proxy, no `CLOUD_CODE_URL` and no Google login, so nothing used part A any more, and a login stayed on Emma's runner as a Google credential with no use. Less asked to remove it: the routes, the proxy, the page group, the client calls and their tests are gone (`docs/rules/REMOVED.md`), and Emma's runner was signed out with `agy logout` through the old proxy before the release (it removed the files; its log shows no call to Google, so the token was not revoked there). A runner now holds no credential but its runner key.
+
 ## 2026-12-22: a low MAX_MCP_OUTPUT_TOKENS no longer reaches runner chats
 
 The second step 5 run on Tony showed runner read turns twice as slow (9.5 s against 4.8 s) once the box's settings env reached the runner: Tony sets `MAX_MCP_OUTPUT_TOKENS` to 8000 to keep connector answers short, and in the runner every machine tool is an MCP tool, so `read_file` was cut too and the model read the rest with `bash`. The box's own Read never hits that limit. So `runnerEnvOf` passes `MAX_MCP_OUTPUT_TOKENS` only at 25,000 or more (`MCP_OUTPUT_FLOOR`, Claude Code's default and Read's own cap), and `BASH_MAX_OUTPUT_LENGTH` no longer crosses, since Bash is off in the runner. The run was stopped and done again with the fix.

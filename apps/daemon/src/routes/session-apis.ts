@@ -18,7 +18,6 @@ import { handleVoiceRequest } from '../voice/api.js';
 import { handleRunEventsRequest } from '../monitor/run-events.js';
 import { handleChatRequest, type ChatApiDeps } from '../chat/api.js';
 import { handleChatFileRequest } from '../chat/files-api.js';
-import { handleRunnerLoginRequest, type RunnerLoginDeps } from '../chat/runner-login-api.js';
 
 export interface SessionApis {
   agentApi?: AgentApiDeps;
@@ -26,7 +25,6 @@ export interface SessionApis {
   updateApi?: UpdateApiDeps;
   controlApi?: ControlApiDeps;
   ownerApi?: OwnerApiDeps;
-  runnerLoginApi?: RunnerLoginDeps;
   machineApi?: MachineApiDeps;
   modelApi?: ModelApiDeps;
   gateway?: (req: IncomingMessage, res: ServerResponse) => boolean;
@@ -60,7 +58,6 @@ export function handleSessionApis(
     () => handleFilesRequest(req, res),
     () => handleVoiceRequest(req, res),
     ...when(apis.ownerApi, (d) => handleOwnerRequest(req, res, d)),
-    ...when(apis.runnerLoginApi, (d) => handleRunnerLoginRequest(req, res, d)),
     ...when(apis.machineApi, (d) => handleMachineRequest(req, res, d)),
     ...when(apis.modelApi, (d) => handleModelRequest(req, res, d)),
     ...when(apis.terminalApi, (d) => handleTerminalRequest(req, res, d)),

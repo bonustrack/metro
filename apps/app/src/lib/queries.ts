@@ -55,7 +55,6 @@ type BoxName =
   | 'schedule'
   | 'sender-cards'
   | 'agent-files'
-  | 'runner-login'
   | 'voice';
 
 export type BoxKey = BoxName | readonly [BoxName, ...string[]];

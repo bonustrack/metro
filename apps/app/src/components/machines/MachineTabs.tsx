@@ -7,7 +7,6 @@ import { DeleteServerSection } from '../DeleteServer.js';
 import { Files } from '../Files.js';
 import { MachineDown } from '../Offline.js';
 import { People } from '../people/People.js';
-import { RunnerLoginGroup } from './RunnerLogin.js';
 import { StoppedNotice } from '../StoppedNotice.js';
 import { PowerRows } from '../settings/Power.js';
 import { MachineDetails, MachineFacts, MachineHealth } from '../settings/ServerDetails.js';
@@ -87,10 +86,5 @@ export function MachineAccess({ server }: { server: BoxServer }): ReactNode {
 
 export function MachineSettings({ server }: { server: BoxServer }): ReactNode {
   if (!isAdmin()) return <StateBlock icon="server" title="Settings are for admins" text={ADMINS_SETTINGS} />;
-  return (
-    <>
-      <RunnerLoginGroup server={server} />
-      <DeleteServerSection server={server} />
-    </>
-  );
+  return <DeleteServerSection server={server} />;
 }

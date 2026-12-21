@@ -370,7 +370,6 @@ Bun workspaces, `bun@1.4.0` minimum (Bun 1.3.9 leaks the upstream socket of an a
 | `/api/terminal`, `POST /api/terminal/tickets`, `ws /api/terminal/<ticket>` | bearer, admin, then a one-time ticket in the path | tmux in a Bun PTY. Ticket in the path, never the query: Tailscale Funnel, the public address until 2026-12-18, stripped query strings on upgrade. |
 | `/api/uploads…`, `/attach` | agent key, upload ticket or attachment grant | See attachments. |
 | `POST /api/enrollment` | bearer, admin | Enroll this agent with its organization on api.metro.box: `{ticket}` in, `{server, organization, keyId}` out (see Organization connectors). |
-| `GET`, `POST`, `DELETE /api/runner/login`, `POST /api/runner/login/code` | bearer, admin | `agy`'s Google sign-in in the agent's runner sandbox, relayed to the runner with the runner key: status, start (Google's address), the code, sign out. The login never leaves the runner; 409 without a runner, 503 when it does not answer (`docs/rules/SDK-RUNNER.md`). |
 | `POST /api/webhooks/<id>/<token>` | the url | Webhook inbound (attach currently refused). |
 | `POST /api/threema/<id>/<token>` | the url, then MAC | Threema callback. |
 | `GET /api/tail` | agent key | Monitor. |

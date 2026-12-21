@@ -1,9 +1,7 @@
 import { homedir } from 'node:os';
 import type { ChatModel } from '@metro-labs/core/chat';
 import { parseId } from '@metro-labs/core/ids';
-import { RUNNER_PROXY_PORT } from '@metro-labs/core/runner-link';
 
-const PROXY_VARS: readonly string[] = ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'NO_PROXY', 'no_proxy'];
 const KEPT_VARS: readonly string[] = ['PATH', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ', 'TERM', 'SHELL'];
 const GEMINI_ROUTE = '/gateway/gemini';
 
@@ -20,19 +18,6 @@ function daemonUrl(env: NodeJS.ProcessEnv): URL {
     throw new Error("METRO_RUNNER_DAEMON is not the address of the agent's daemon, so agy cannot reach its model");
   }
   throw new Error('METRO_RUNNER_DAEMON names no host, so agy cannot reach its model');
-}
-
-const daemonHost = (env: NodeJS.ProcessEnv): string => daemonUrl(env).hostname;
-
-export function agyEnv(base: NodeJS.ProcessEnv, key: string): NodeJS.ProcessEnv {
-  const host = daemonHost(base);
-  const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(base).filter(([name]) => !PROXY_VARS.includes(name)));
-  return {
-    ...env,
-    HOME: base.HOME ?? homedir(),
-    HTTPS_PROXY: `http://runner:${encodeURIComponent(key)}@${host}:${String(RUNNER_PROXY_PORT)}`,
-    NO_PROXY: `${host},127.0.0.1,localhost`,
-  };
 }
 
 export function geminiGatewayUrl(env: NodeJS.ProcessEnv, chat: string | null, pick: ChatModel): string {
