@@ -1150,7 +1150,8 @@ counted by name only:
     on the box a chat's Claude Code also loads the agent's `~/.claude/agents` (Metro's `worker`)
     and its settings env, and the runner had neither, so the model could not hand work to the
     `worker` there. The daemon now sends them with each runner setup, plain fields only (see
-    `docs/HISTORY.md`, 2026-12-22), and Tony is measured again with them.
+    `docs/HISTORY.md`, 2026-12-22), and Tony is measured again with them. The script sends them
+    too (`COMPARE_AGENT_FILES=0` leaves them out).
   - **Tasks 9 and 10 time the tool, not a person's rights.** In a chat, the people a reply
     answers decide which skills and connectors the agent may use, and the daemon learns them
     from its own chat turn (`noteAsked` in `chat/askers.ts`), which a process the script starts
