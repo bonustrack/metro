@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { TurnChoice } from '@metro-labs/client/api/chat-turns';
-import { toConnection, type ConnectionRow } from '@metro-labs/client/api/model';
+import { toConnection, toModelSettings, type ConnectionRow, type ModelSettings } from '@metro-labs/client/api/model';
 import type { ModelOption } from '@metro-labs/client/api/model-options';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { configurePlatform, memoryKeyValue, writeItem } from '@metro-labs/client/platform';
 import { chatChoiceOf, choiceLabel, choiceMode, keepModel, modelAllowed, modelFor, modelOf, sameModel } from '../src/lib/chat-choice.ts';
 import { keepEffort } from '../src/lib/chat-effort.ts';
 import { pickedModelView } from '../src/lib/chat-model.ts';
-import { accountName, chatConnections, choiceStep, cursorAt, modelMenu, rowChoice, type Account, type KeyState, type MenuInput, type MenuRow } from '../src/lib/chat-model-menu.ts';
+import { accountName, chatConnections, choiceStep, withBoxRunner, cursorAt, modelMenu, rowChoice, type Account, type KeyState, type MenuInput, type MenuRow } from '../src/lib/chat-model-menu.ts';
 import { rememberSend } from '../src/lib/chat-sends.ts';
 import { TurnWatch } from '../src/lib/chat-turn.ts';
 import type { ListRead } from '../src/lib/model-lists.ts';
@@ -177,6 +177,16 @@ describe('the model menu', () => {
     expect(ids(null)).toEqual([CODEX, ROUTER, GONE, 'connGemini1']);
     const pick = { connection: 'connGemini1', model: 'gemini-4-neon' };
     expect(pickedModelView({ pick, connections: chatConnections({ connections, runner: false }), failed: false, options: [], optionsSettled: true }).kind).toBe('gone');
+  });
+
+  test("takes the runner flag from the box's own answer beside the organization's setup, and knows nothing until the box answers", () => {
+    const shared = toModelSettings({ route: CODEX, connections: [] });
+    const box = (runner: unknown): ModelSettings => toModelSettings({ route: CODEX, connections: [], runner });
+    expect(withBoxRunner(shared, box(false))?.runner).toBe(false);
+    expect(withBoxRunner(shared, box(true))?.runner).toBe(true);
+    expect(withBoxRunner(shared, undefined)?.runner).toBeNull();
+    expect(withBoxRunner(undefined, box(false))?.runner).toBe(false);
+    expect(withBoxRunner(undefined, undefined)).toBeUndefined();
   });
 
   test('never shows an empty account: placeholders while its list loads, a line when it fails, and says when no account is signed in', () => {
