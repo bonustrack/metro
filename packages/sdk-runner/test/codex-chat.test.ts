@@ -168,6 +168,14 @@ describe('a Codex chat process', () => {
     await ended(run);
   });
 
+  test('a share_file call Metro answered puts the file right after its tool part, and a refused one shares nothing', async () => {
+    const run = startChat(turn('msg00000013', 'SHARE it'));
+    await until(() => doneOf(run, 'msg00000013') !== undefined, 'done');
+    const tool = run.lines.find((line) => line.t === 'part' && line.r === 'msg00000013' && (line.part as { id?: string }).id === 'call_share');
+    expect(run.lines.filter((line) => line.t === 'share')).toEqual([{ t: 'share', r: 'msg00000013', n: Number(tool?.n) + 1, path: '/home/agent/chart.png', name: 'chart.png', type: 'image/png' }]);
+    await ended(run);
+  });
+
   test('steers a message sent during a turn into it, and the rest of the turn answers that message', async () => {
     const run = startChat(turn('msg00000006', 'SLOW'));
     await until(() => textOf(run, 'msg00000006') === 'Working', 'the first words');

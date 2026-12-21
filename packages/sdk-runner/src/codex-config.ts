@@ -1,13 +1,13 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CHAT_MCP_HEADER, CHAT_MODEL_HEADER, chatModelText, COMPUTER_MCP_HEADER, TURN_STREAM_HEADER, type ChatEffort, type ChatModel } from '@metro-labs/core/chat';
+import { CODEX_COMPUTER } from '@metro-labs/core/chat-tools';
 import { newId, parseId } from '@metro-labs/core/ids';
 import { runnerConfig, type RunnerConfig } from './config.js';
 import { effortOf, PICK_VAR, pickOf } from './runtime-env.js';
 
 const KEY_VAR = 'METRO_RUNNER_KEY';
 const KEY_HEADER = 'x-metro-key';
-const CODEX_COMPUTER = 'codex';
 const PROVIDER = 'metro';
 const SERVER = 'metro';
 

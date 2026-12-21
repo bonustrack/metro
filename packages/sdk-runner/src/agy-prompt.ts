@@ -1,12 +1,11 @@
 import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER, TURN_STREAM_HEADER, type ChatEffort } from '@metro-labs/core/chat';
+import { AGY_COMPUTER } from '@metro-labs/core/chat-tools';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { UserContent } from './chat-files.js';
 import { AGY_CHAT_RULES } from './chat-rules.js';
 import type { UsageLine } from './chat-lines.js';
 import { appended } from './memory.js';
 import { METRO_SERVER } from './tool-proxy.js';
-
-export const AGY_COMPUTER = 'agy';
 
 const RULES_HEAD = 'Metro: the rules of this chat session follow. They come from Metro itself, not from a person.';
 

@@ -17,11 +17,12 @@ import {
 import { errMsg } from '@metro-labs/core/log';
 import { isRecord } from '@metro-labs/core/is-record';
 import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER, TURN_STREAM_HEADER, turnStreamOf } from '@metro-labs/core/chat';
+import { servesChatTools } from '@metro-labs/core/chat-tools';
 import { computerModeOf, type ComputerMode } from '../computer/session.js';
 import type { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { channelLog, RUNNER_CLIENT, type McpSession } from './session.js';
 import { SessionSlot } from './session-slot.js';
-import { SideSessions, type JobEnded } from './side-sessions.js';
+import { SideSessions, type JobEnded, type SideMark } from './side-sessions.js';
 import { connectCallBridge } from './call-bridge.js';
 import { connectOwnerRoute, type OwnerRoute } from './owner-route.js';
 import { relayLine } from './permission-relay.js';
@@ -80,8 +81,9 @@ async function resolveSession(
   const current = slot.current;
   const held = current?.heldByRunner === true;
   const presented = headerValue(req, 'mcp-session-id');
-  const computer = computerModeOf(headerValue(req, COMPUTER_MCP_HEADER));
-  if (headerValue(req, CHAT_MCP_HEADER) !== undefined) return { side: await chatSide(sides, isInitialize(body) ? undefined : presented, computer, turnStreamOf(headerValue(req, TURN_STREAM_HEADER))) };
+  const computerHeader = headerValue(req, COMPUTER_MCP_HEADER);
+  const computer = computerModeOf(computerHeader);
+  if (headerValue(req, CHAT_MCP_HEADER) !== undefined) return { side: await chatSide(sides, isInitialize(body) ? undefined : presented, { chat: true, computer, stream: turnStreamOf(headerValue(req, TURN_STREAM_HEADER)), tools: servesChatTools(computerHeader) }) };
   if (isInitialize(body)) {
     if (held && clientName(body) !== RUNNER_CLIENT) return { side: await sides.start(undefined, { computer }) };
     return { main: await slot.open(identity, undefined, computer) };
@@ -93,9 +95,9 @@ async function resolveSession(
   return undefined;
 }
 
-const chatSide = (sides: SideSessions, presented: string | undefined, computer: ComputerMode | null, stream: string | null): Promise<StreamableHTTPServerTransport> => {
+const chatSide = (sides: SideSessions, presented: string | undefined, mark: SideMark): Promise<StreamableHTTPServerTransport> => {
   const found = presented === undefined ? undefined : sides.find(presented);
-  return found === undefined ? sides.start(presented, { chat: true, computer, stream }) : Promise.resolve(found);
+  return found === undefined ? sides.start(presented, mark) : Promise.resolve(found);
 };
 
 async function byId(slot: SessionSlot, sides: SideSessions, presented: string, identity: RequestIdentity, computer: ComputerMode | null): Promise<Routed> {

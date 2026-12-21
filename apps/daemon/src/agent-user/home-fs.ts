@@ -13,6 +13,7 @@ import { agentUser, asUser, SH, type AgentUser } from './user.js';
 const WRITE_LIMITS: RunLimits = { timeoutMs: 30_000, outputMax: 64 * 1024 };
 const RECEIVE_IDLE_MS = 60_000;
 const COPY_LIMITS: RunLimits = { timeoutMs: 120_000, outputMax: 64 };
+const CHECK_LIMITS: RunLimits = { timeoutMs: 10_000, outputMax: 64 };
 const SWEEP_LIMITS: RunLimits = { timeoutMs: 120_000, outputMax: 4 * 1024 * 1024 };
 const CUT_LIMITS: RunLimits = { timeoutMs: 300_000, outputMax: 4096 };
 const SIZE_RE = /^\d{1,15}$/;
@@ -210,6 +211,27 @@ export async function copyIntoHome(from: string, to: string, home: string, max: 
   const size = Number(said);
   if (!SIZE_RE.test(said) || size > max) throw new Error(refusal);
   return size;
+}
+
+const CHECK = [
+  'src=$(realpath -- "$1" 2>/dev/null) || exit 4',
+  'if [ ! -e "$src" ]; then exit 4; fi',
+  'if [ "$src" != "$1" ]; then case "$src" in "$2"/*) ;; *) exit 3 ;; esac; fi',
+  'if [ -d "$src" ]; then exit 5; fi',
+  'if [ ! -f "$src" ]; then exit 6; fi',
+  'if [ ! -r "$src" ]; then exit 7; fi',
+  'wc -c < "$src" | tr -d " "',
+].join('\n');
+
+export type HomeFileCheck = 'ok' | 'missing' | 'link' | 'folder' | 'special' | 'unreadable' | 'large';
+
+const CHECKED: Readonly<Record<number, HomeFileCheck>> = { 3: 'link', 4: 'missing', 5: 'folder', 6: 'special', 7: 'unreadable' };
+
+export async function checkHomeFile(path: string, home: string, max: number, user = agentUser()): Promise<HomeFileCheck> {
+  const ran = await runCommand(asUser(user, SH, ['-c', CHECK, 'metro', path, home]), 'sh', CHECK_LIMITS);
+  const said = ran.stdout.toString('utf8').trim();
+  if (ran.status !== 0 || !SIZE_RE.test(said)) return CHECKED[ran.status ?? -1] ?? 'unreadable';
+  return Number(said) > max ? 'large' : 'ok';
 }
 
 const SWEEP = [

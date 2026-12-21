@@ -45,6 +45,15 @@ function tool(thread: string, turn: string, id: string, name: string): void {
   notify('item/completed', { threadId: thread, turnId: turn, item: { ...item, status: 'completed', result: { content: [{ type: 'text', text: 'file.txt' }], structuredContent: null } } });
 }
 
+function share(thread: string, turn: string): void {
+  const sent = { type: 'mcpToolCall', id: 'call_share', server: 'metro', tool: 'share_file', status: 'inProgress', arguments: { path: '/home/agent/out/../chart.png' }, result: null, error: null };
+  notify('item/started', { threadId: thread, turnId: turn, item: sent });
+  notify('item/completed', { threadId: thread, turnId: turn, item: { ...sent, status: 'completed', result: { content: [{ type: 'text', text: 'Shared chart.png.' }], structuredContent: null } } });
+  const refused = { ...sent, id: 'call_refused', arguments: { path: 'chart.png' } };
+  notify('item/started', { threadId: thread, turnId: turn, item: refused });
+  notify('item/completed', { threadId: thread, turnId: turn, item: { ...refused, status: 'failed', result: { content: [{ type: 'text', text: 'Give the absolute path of the file, starting with /.' }], structuredContent: null } } });
+}
+
 function subagent(thread: string, turn: string): void {
   const spawn = { type: 'collabAgentToolCall', id: 'collab_1', tool: 'spawnAgent', status: 'inProgress', senderThreadId: thread, receiverThreadIds: ['thread-sub-0001'], prompt: 'look around', model: null, reasoningEffort: null, agentsStates: {} };
   notify('item/started', { threadId: thread, turnId: turn, item: spawn });
@@ -69,6 +78,7 @@ function play(thread: string, turn: string, text: string): void {
   if (text.includes('SILENT') && !text.includes('Metro: your last turn')) return finish(thread, turn);
   if (text.includes('TOOL')) tool(thread, turn, 'call_1', 'bash');
   if (text.includes('SUB')) subagent(thread, turn);
+  if (text.includes('SHARE')) share(thread, turn);
   say(thread, turn, `msg-${turn}`, ['Hello', ' there']);
   finish(thread, turn);
 }

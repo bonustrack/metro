@@ -988,7 +988,10 @@ networks.
   (`copyIntoHome`: the same link check, a regular file, 20 MiB at most) under a new id with its
   sidecar, then sets `{type: 'file', file}` at `n`, so the page sees it live and it is saved with the
   reply. A share it cannot copy keeps its empty part. Lines are applied in order, and the reply waits
-  for a copy in progress (60 s at most) before it ends and is saved.
+  for a copy in progress (60 s at most) before it ends and is saved. **A Codex or `agy` chat gets
+  `share_file` from the daemon's `/mcp`** (2026-12-21, absolute paths only, checked as the agent),
+  and its runner process writes the same line once the call answered `Shared <name>.`
+  (`docs/RUNNER-SANDBOXES.md`, Chat tools in Codex and agy chats).
 - **Serve**: `GET /api/chat/files/<chat id>/<file id>`, bearer plus a view, send or watch ticket of that
   chat in `x-metro-chat-ticket` (a ticket of another chat, an unknown file, a file or folder that is a
   link are all 404). `Content-Type` is the sidecar's type only for png, jpeg, gif and webp

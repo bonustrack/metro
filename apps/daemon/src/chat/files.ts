@@ -7,7 +7,7 @@ import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
 import { readFileSync, realpathSync, statSync } from '../agent-user/agent-fs.js';
-import { copyIntoHome, moveHome, receiveHomeFile, removeHome, sweepHome, writeHomeText } from '../agent-user/home-fs.js';
+import { checkHomeFile, copyIntoHome, moveHome, receiveHomeFile, removeHome, sweepHome, writeHomeText, type HomeFileCheck } from '../agent-user/home-fs.js';
 import { capFolder } from './files-cap.js';
 
 export const CHAT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
@@ -188,6 +188,10 @@ export class ChatFiles {
       else missing.push({ name, type, size });
     }
     return { files: arrived, missing };
+  }
+
+  check(path: string): Promise<HomeFileCheck> {
+    return checkHomeFile(path, realpathSync(dirname(this.base())), CHAT_FILE_MAX);
   }
 
   async share(input: ShareInput): Promise<ChatFile> {
