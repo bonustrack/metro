@@ -216,7 +216,7 @@ below works.
 5. **Measure before Claude Code moves**: a set of real chat tasks run both ways (Claude Code with
    its own tools on the box, and in the runner sandbox with the computer), comparing tool calls,
    time to answer and results. Claude Code moves only if it is faster in the runner sandbox and
-   every tool in the table works.
+   every tool in the table works. Designed in Step 5 design (below).
 6. **Claude Code's chats, then the main session and the memory routine** move; then `CLAUDE.md`
    changes (Claude Code no longer runs as the `agent` user on the box but in the runner sandbox).
 
@@ -1053,6 +1053,100 @@ and `chat_tags` (Less: "All three, one way").
 - **Tests**: `apps/daemon/test/chat-tools.test.ts`, `packages/core/test/chat-tools.test.ts`, and a
   share case each in `codex-chat.test.ts` and `agy-chat.test.ts`.
 
+## Step 5 design (2026-12-21)
+
+Claude Code chats can already run in the runner sandbox: step 2 built the computer mode (Claude
+Code's machine tools off, Metro's computer on, `RUNNER_TOOLS` in `chat-turn.ts`), and the runner
+service starts `chat-main.ts` for a setup with no runtime. Boot sends only Codex and `agy` picks
+there (`takes` in `boot.ts`). Step 5 measures Claude Code both ways on Emma and Tony before any
+Claude chat moves. Nothing changes for any agent in this step: no routing change and no setting (there is no
+runner switch, `docs/rules/REMOVED.md`).
+
+### What the agent uses (Emma, the last 7 days)
+
+Tool calls in Emma's session files changed in the last 7 days (214 files, main session and chats),
+counted by name only:
+
+| Tool | Calls | In the runner |
+| --- | --- | --- |
+| Bash | 16,642 | `bash` |
+| Read | 9,640 | `read_file` |
+| Edit, Write | 2,187, 684 | `edit_file`, `write_file` |
+| `skill`, `skill_file`, `skill_save` | 1,582, 42, 23 | unchanged (the daemon's `/mcp`) |
+| `tool_call`, `tool_search` | 843, 472 | unchanged |
+| SendMessage | 319 | **missing** from `RUNNER_TOOLS` |
+| ToolSearch, Agent, WebSearch, AskUserQuestion | 220, 186, 61, 2 | kept |
+| `memory` | 182 | unchanged |
+| WebFetch | 127 | `web_fetch` |
+| `share_file`, `rename_chat`, `chat_tags` | 95, 1, 1 | unchanged (the chat's own tools) |
+| TaskStop | 54 | kept |
+| ListAgents | 6 | **missing** from `RUNNER_TOOLS` |
+| Glob, Grep, Monitor, NotebookEdit | 0 | the agent searches with Bash |
+
+### What must change before measuring
+
+1. **SendMessage and ListAgents join `RUNNER_TOOLS`.** They touch no machine (SendMessage writes
+   to a worker or a session, ListAgents lists them), and Emma sent 319 messages to her workers in
+   a week: a move without them loses a tool (Decision 7). **The list becomes Claude Code's tools of
+   a chat on the box minus the eight machine tools** (Bash, Read, Write, Edit, Glob, Grep,
+   NotebookEdit, WebFetch), with a test that compares the two, so a tool a new Claude Code adds is
+   never dropped without a decision.
+2. **The Memory routine stays on the box** until the memory routine moves (the last surface,
+   design point 8): its turn calls the chat session's `memory_routine`, which runs the box's
+   launcher, and answers in the runner that it is not set up (Step 2 as built, limits).
+3. **Monitor stays a limit**: no session used it this week, and a background command's end
+   already reaches the session as a job event (Step 2 as built).
+4. **Workers with the computer** (open question 1) are measured, not assumed: task 8 below.
+
+### The measurement
+
+- **`scripts/sdk-runner/chat-compare.ts`**, outside the gate like `runner-check.ts`, run as `metro`
+  in Emma's sandbox, then in Tony's (Decision 17). Each run starts one chat process through the two paths the daemon uses:
+  `spawnChatTurn` (Claude Code on the box, as the agent, with its own tools) and the
+  `RunnerSpawner` with no runtime (Claude Code in the runner, with the computer). Same model (the
+  Claude model of the agent's Anthropic connection), same effort, a new session for each run. The runs
+  name no metro.box chat, so nothing shows in the agent's chats; each model call is a `model_calls` row
+  without a chat.
+- **Ten tasks shaped like that use** (Decision 15), with no side effect outside a scratch folder
+  (`/home/agent/work/chat-compare`, made and removed by the script as the agent):
+  1. **Shell**: the five largest files in the folder, with their sizes.
+  2. **Read**: a 300-line text file summed up in three lines.
+  3. **Edit**: one value changed in a JSON file, and the new line shown.
+  4. **Search**: which files mention a word, with line numbers.
+  5. **Background**: `sleep 20; echo finished` started in the background, and its end reported.
+  6. **Image**: a small PNG made with Python, and its colour named (an image read back).
+  7. **Web**: the title of https://example.com, fetched.
+  8. **Worker**: a worker counts the lines of the folder's files, then gets one more instruction
+     through SendMessage.
+  9. **Skill**: one of the organization's skills loaded, and its first step named.
+  10. **Connector**: `tool_search` for a read-only tool, then one `tool_call` (a tool with no Ask
+      rule, so nothing waits on metro.box).
+- **Three runs a task on each side** (60 short turns an agent). Each turn records the time to the first
+  delta and to the end, the model calls, the tool calls and the failed ones, the input tokens and
+  the cache share (from `model_calls`), and whether the answer holds the task's expected marker.
+  The computer calls of the runner side give their p50 and p95.
+
+### The bar (Decision 7)
+
+- In the runner, every task answers right, every tool in the table works (SendMessage and
+  ListAgents included) and no more tool calls fail than on the box.
+- The p50 time to the first delta and the p50 time to the end, over the ten tasks, are not slower
+  in the runner, on each agent (Decision 16).
+- If it passes, step 6 sends every Claude chat of an agent with a runner there (the Memory routine
+  excepted) and removes the box path for those chats. If it fails, the numbers show where the time
+  goes; that is fixed and measured again before anything moves.
+
+### Server changes
+
+- None: Emma's and Tony's runners run the same version as their daemons. The script goes in as one file
+  (`bun build --target=bun`), like `runner-check.ts`.
+
+### Answered (Less, 2026-12-21)
+
+1. **The ten made-up tasks** above, shaped like Emma's use, with no side effect (Decision 15).
+2. **Not slower** is the bar (Decision 16).
+3. **Emma and Tony** both run it (Decision 17).
+
 ## Decisions
 
 1. **Gemini's login** (Less, 2026-12-19): "Allow the login on the box". With this plan, the box
@@ -1088,3 +1182,8 @@ and `chat_tags` (Less: "All three, one way").
 14. **`agy` chats use `agy`'s LLM gateway mode** (Less, 2026-12-20), not `CLOUD_CODE_URL`: every
     model call goes through the daemon and gateway.metro.box with the organization's Gemini
     connection, and `agy` holds no Google login (Step 3 as built, part B).
+15. **Claude Code is measured on ten made-up tasks** (Less, 2026-12-21), shaped like Emma's use
+    and with no side effect, not on replayed real chats (Step 5 design).
+16. **Claude Code chats move if the runner is not slower** (Less, 2026-12-21): p50 time to the
+    first delta and to the end, with every tool working.
+17. **Emma and Tony both run the measurement** (Less, 2026-12-21).
