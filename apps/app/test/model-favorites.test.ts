@@ -6,7 +6,7 @@ import { clearAccount } from '@metro-labs/client/auth/account';
 import type { ChatModel } from '@metro-labs/core/chat';
 import { installTestAccount } from '../../../packages/client/test/account-fixture.js';
 import { leadAt, modelMenu, offsetOf, type MenuInput, type ModelMenu } from '../src/lib/chat-model-menu.ts';
-import { favoriteModel } from '../src/lib/chat-queries.ts';
+import { favoriteModel, orderFavorites } from '../src/lib/chat-queries.ts';
 import type { ListRead } from '../src/lib/model-lists.ts';
 import { orgKey } from '../src/lib/queries.ts';
 
@@ -132,5 +132,35 @@ describe('starring a model', () => {
     expect(favoriteModel(client, NEW, true)).rejects.toThrow('A person keeps 50 favorite models at most.');
     await Bun.sleep(0);
     expect(client.getQueryData(key())).toEqual([OPUS]);
+  });
+
+  test('a new order shows at once, keeps a favorite the menu hides in its place, and keeps what metro.box answers', async () => {
+    client.setQueryData(key(), [OPUS, NEW, ROUTE]);
+    let open: () => void = () => undefined;
+    answer(200, { favorites: [ROUTE, NEW, OPUS] }, new Promise((resolve) => { open = resolve; }));
+    const saving = orderFavorites(client, [ROUTE, OPUS]);
+    await Bun.sleep(0);
+    expect(client.getQueryData(key())).toEqual([ROUTE, NEW, OPUS]);
+    open();
+    await saving;
+    expect(sent).toEqual([{ order: [ROUTE, NEW, OPUS] }]);
+    answer(200, { favorites: [OPUS, NEW] });
+    await orderFavorites(client, [OPUS, NEW]);
+    expect([sent, client.getQueryData(key())]).toEqual([[{ order: [ROUTE, OPUS, NEW] }], [OPUS, NEW]]);
+  });
+
+  test('a favorite removed on another device a moment before the drop takes no place in the new order', async () => {
+    client.setQueryData(key(), [OPUS, ROUTE]);
+    answer(200, { favorites: [ROUTE, OPUS] });
+    await orderFavorites(client, [NEW, ROUTE, OPUS]);
+    expect(sent).toEqual([{ order: [ROUTE, OPUS] }]);
+  });
+
+  test('a new order that metro.box refuses puts the old order back', async () => {
+    client.setQueryData(key(), [OPUS, NEW]);
+    answer(503, { error: 'metro.box is busy.' });
+    expect(orderFavorites(client, [NEW, OPUS])).rejects.toThrow('metro.box is busy.');
+    await Bun.sleep(0);
+    expect(client.getQueryData(key())).toEqual([OPUS, NEW]);
   });
 });

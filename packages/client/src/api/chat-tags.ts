@@ -40,3 +40,8 @@ export async function fetchFavoriteModels(): Promise<ChatModel[]> {
 export async function saveFavoriteModel(model: ChatModel, favorite: boolean): Promise<ChatModel[]> {
   return favoritesOf(await call({ method: 'PUT', base: favoritesUrl(), headers: JSON_HEADERS, body: JSON.stringify({ connection: model.connection, model: model.model, favorite }) }));
 }
+
+export async function orderFavoriteModels(order: readonly ChatModel[]): Promise<ChatModel[]> {
+  const body = JSON.stringify({ order: order.map(({ connection, model }) => ({ connection, model })) });
+  return favoritesOf(await call({ method: 'PUT', base: favoritesUrl(), headers: JSON_HEADERS, body }));
+}

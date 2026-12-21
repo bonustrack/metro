@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { NO_SECTION_ORDERS, type ChatListView } from '@metro-labs/core/chat-tags';
-import { fetchChatView, fetchFavoriteModels, saveChatView, saveFavoriteModel } from '../src/api/chat-tags.js';
+import { fetchChatView, fetchFavoriteModels, orderFavoriteModels, saveChatView, saveFavoriteModel } from '../src/api/chat-tags.js';
 import { calls, serve, signedIn } from './fetch-fixture.js';
 
 const SORT = { by: 'updated', direction: 'desc' } as const;
@@ -31,6 +31,13 @@ describe('the favorite models of the signed-in person', () => {
     serve({ favorites: [OPUS] });
     expect(await saveFavoriteModel(OPUS, true)).toEqual([OPUS]);
     expect(calls.map((call) => [call.method, call.url.endsWith('/api/chats/view/favorites'), call.body])).toEqual([['PUT', true, { ...OPUS, favorite: true }]]);
+  });
+
+  test('a new order sends every model as {connection, model} only, and reads back the order metro.box kept', async () => {
+    const SONNET = { connection: 'connRouter1', model: 'anthropic/claude-sonnet-5' };
+    serve({ favorites: [SONNET, OPUS] });
+    expect(await orderFavoriteModels([{ ...SONNET, favorite: true } as typeof SONNET, OPUS])).toEqual([SONNET, OPUS]);
+    expect(calls.map((call) => [call.method, call.url.endsWith('/api/chats/view/favorites'), call.body])).toEqual([['PUT', true, { order: [SONNET, OPUS] }]]);
   });
 
   test('a read keeps only well formed models, once each, and an answer without a list is no favorite', async () => {

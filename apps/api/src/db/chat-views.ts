@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { FAVORITE_MODELS_MAX, favoriteModelsOf, sameChatModel, type ChatModel } from '@metro-labs/core/chat';
+import { FAVORITE_MODELS_MAX, favoriteModelsOf, inFavoriteOrder, sameChatModel, type ChatModel } from '@metro-labs/core/chat';
 import { agentOrderOf, chatSortOf, DEFAULT_CHAT_SORT, savedSectionOrders, type ChatGroupBy, type ChatListView, type ChatSectionOrders, type ChatSort } from '@metro-labs/core/chat-tags';
 import type { Database } from './client.js';
 import { chatViews } from './schema.js';
@@ -62,15 +62,23 @@ export interface FavoriteChange {
   favorite: boolean;
 }
 
-export async function setFavoriteModel(db: Database, owner: string, userId: string, change: FavoriteChange, now: number): Promise<ChatModel[] | null> {
+async function changeFavorites(db: Database, owner: string, userId: string, now: number, change: (before: ChatModel[]) => ChatModel[] | null): Promise<ChatModel[] | null> {
   return db.transaction(async (tx) => {
     await lockPerson(tx, owner, userId);
-    const before = await favoriteModelsOfPerson(tx, owner, userId);
-    const known = before.some((model) => sameChatModel(model, change.model));
-    const after = !change.favorite ? before.filter((model) => !sameChatModel(model, change.model)) : known ? before : [...before, change.model];
-    if (after.length > FAVORITE_MODELS_MAX) return null;
+    const after = change(await favoriteModelsOfPerson(tx, owner, userId));
+    if (after === null) return null;
     const set = { modelFavorites: JSON.stringify(after), updatedAt: now };
     await tx.insert(chatViews).values({ owner, userId, ...set }).onConflictDoUpdate({ target: [chatViews.owner, chatViews.userId], set });
     return after;
   });
 }
+
+export const setFavoriteModel = (db: Database, owner: string, userId: string, change: FavoriteChange, now: number): Promise<ChatModel[] | null> =>
+  changeFavorites(db, owner, userId, now, (before) => {
+    const known = before.some((model) => sameChatModel(model, change.model));
+    const after = !change.favorite ? before.filter((model) => !sameChatModel(model, change.model)) : known ? before : [...before, change.model];
+    return after.length > FAVORITE_MODELS_MAX ? null : after;
+  });
+
+export const orderFavoriteModels = (db: Database, owner: string, userId: string, order: readonly ChatModel[], now: number): Promise<ChatModel[] | null> =>
+  changeFavorites(db, owner, userId, now, (before) => inFavoriteOrder(before, order));

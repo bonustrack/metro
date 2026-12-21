@@ -13,8 +13,8 @@ import type { SettingsRead } from './ModelName.js';
 import { sameModel, type ChoiceScope, type ModelChoice } from '../../lib/chat-choice.js';
 import type { EffortChoice } from '../../lib/chat-effort.js';
 import type { ChatModelView } from '../../lib/chat-model.js';
-import { favoriteModel, useFavoriteModels } from '../../lib/chat-queries.js';
-import { chatConnections, choiceStep, cursorAt, modelMenu, rowChoice, usableAccounts, type LevelsView, type MenuRow, type ModelMenu as Menu, type RowKey } from '../../lib/chat-model-menu.js';
+import { favoriteModel, orderFavorites, useFavoriteModels } from '../../lib/chat-queries.js';
+import { chatConnections, choiceStep, cursorAt, modelMenu, rowChoice, rowModel, usableAccounts, type LevelsView, type MenuRow, type ModelMenu as Menu, type RowKey } from '../../lib/chat-model-menu.js';
 import { zdrLine, type ZdrCover } from '../../lib/chat-zdr.js';
 import { logError } from '../../lib/log.js';
 import { useIsTouch } from '../../lib/media.js';
@@ -278,8 +278,9 @@ export function ModelMenu(props: MenuProps): ReactNode {
   const view = levelsOf(levels.open, sheet || touch);
   const chosen = choose(props);
   const client = useQueryClient();
-  const star = (row: MenuRow): void => { favoriteModel(client, { connection: row.account, model: row.id }, !row.favorite).catch(logError('favorite model')); };
-  const actions: RowActions = { tall: sheet || touch, touch, onPick: chosen.model, onPoint: (at) => { browse.move(at, false); levels.later(false); }, onStar: star };
+  const star = (row: MenuRow): void => { favoriteModel(client, rowModel(row), !row.favorite).catch(logError('favorite model')); };
+  const order = (rows: MenuRow[]): void => { orderFavorites(client, rows.map(rowModel)).catch(logError('favorite order')); };
+  const actions: RowActions = { tall: sheet || touch, touch, onPick: chosen.model, onPoint: (at) => { browse.move(at, false); levels.later(false); }, onStar: star, onOrder: order };
   useChoiceKeys({ browse, effort: props.effort, main: props.facts.main, fixed: props.facts.fixed, levels: view, choose: chosen, back: () => { levels.set(false); }, close: props.close }, own);
   const frame: ViewStyle = StyleSheet.flatten([sheet ? styles.sheet : styles.panel, sheet ? null : { maxHeight: Math.max(props.room - 2 * DROPDOWN_MENU.padY, 0) }]);
   return (

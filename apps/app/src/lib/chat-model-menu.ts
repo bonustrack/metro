@@ -200,6 +200,8 @@ export const offsetOf = (menu: ModelMenu, index: number): number =>
 
 export const rowChoice = (row: MenuRow): ModelChoice => (row.main ? null : { connection: row.account, model: row.id });
 
+export const rowModel = (row: MenuRow): ChatModel => ({ connection: row.account, model: row.id });
+
 export type LevelsView = 'none' | 'flyout' | 'page';
 
 export interface KeyState {

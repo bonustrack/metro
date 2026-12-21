@@ -1,9 +1,12 @@
 import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '@stage-labs/kit/react-native/button';
+import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
+import { SortableItem, SortableList, SortableScope } from '@stage-labs/kit/react-native/sortable';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { movedItems, type SortMove } from '@stage-labs/kit/sortable';
 import { Icon } from '../Icon.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
@@ -17,6 +20,7 @@ import { NO_SHRINK, SHRINK } from '../../lib/style.js';
 const PLACEHOLDERS = [150, 110, 130] as const;
 const RETRY_SLOP = 6;
 const STAR_SLOP = 6;
+const FAVORITE_LIST = 'model-favorites';
 
 const styles = StyleSheet.create({
   list: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
@@ -97,6 +101,7 @@ export interface RowActions {
   onPick: (row: MenuRow) => void;
   onPoint: (at: number) => void;
   onStar: (row: MenuRow) => void;
+  onOrder: (rows: MenuRow[]) => void;
 }
 
 interface ModelRowProps {
@@ -148,11 +153,30 @@ function Pane({ group, offset, waiting, state, actions }: PaneProps): ReactNode 
   return pane.rows.map((row, index) => <ModelRow key={row.id} row={row} at={offset + index} state={state} actions={actions} />);
 }
 
+const favoriteId = (row: MenuRow): string => `${row.account}/${row.id}`;
+
+function FavoriteRows({ rows, state, actions }: { rows: MenuRow[]; state: ListState; actions: RowActions }): ReactNode {
+  const palette = useKitPalette();
+  const ids = rows.map(favoriteId);
+  const onMove = (move: SortMove): void => { actions.onOrder(movedItems(rows, null, move.fromIndex, move.toIndex).source); };
+  return (
+    <SortableScope>
+      <SortableList listId={FAVORITE_LIST} itemIds={ids} indicator="shift" keyboard={false} touchAction="pan-y" onMove={onMove}>
+        {rows.map((row, index) => (
+          <SortableItem key={favoriteId(row)} itemId={favoriteId(row)}>
+            {({ dragging }) => <Column background={dragging ? palette.border : undefined}><ModelRow row={row} at={index} state={state} actions={actions} /></Column>}
+          </SortableItem>
+        ))}
+      </SortableList>
+    </SortableScope>
+  );
+}
+
 function Favorites({ pane, waiting, state, actions }: { pane: RowsPane; waiting: number; state: ListState; actions: RowActions }): ReactNode {
   return (
     <Fragment>
       <HeadRow text="Favorites" />
-      {pane.kind === 'models' ? pane.rows.map((row, index) => <ModelRow key={`${row.account}/${row.id}`} row={row} at={index} state={state} actions={actions} />) : <Placeholders count={waiting} tall={actions.tall} />}
+      {pane.kind === 'models' ? <FavoriteRows rows={pane.rows} state={state} actions={actions} /> : <Placeholders count={waiting} tall={actions.tall} />}
     </Fragment>
   );
 }

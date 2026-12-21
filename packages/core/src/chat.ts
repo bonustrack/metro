@@ -138,6 +138,11 @@ export function favoriteModelsOf(raw: unknown): ChatModel[] {
   return models.filter((model, at) => models.findIndex((other) => sameChatModel(other, model)) === at).slice(0, FAVORITE_MODELS_MAX);
 }
 
+export const inFavoriteOrder = (favorites: readonly ChatModel[], order: readonly ChatModel[]): ChatModel[] => [
+  ...order.filter((model) => favorites.some((one) => sameChatModel(one, model))),
+  ...favorites.filter((model) => !order.some((one) => sameChatModel(one, model))),
+];
+
 const PROVIDER_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 
 const sentProvider = (raw: unknown): { provider?: string } => (typeof raw === 'string' && PROVIDER_ID_RE.test(raw) ? { provider: raw } : {});

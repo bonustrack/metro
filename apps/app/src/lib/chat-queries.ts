@@ -3,7 +3,7 @@ import { focusManager, useQuery, useQueryClient, type QueryClient, type UseQuery
 import { forOrganization } from '@metro-labs/client/auth/org-route';
 import { HttpError } from '@metro-labs/client/api/client';
 import { fetchChatSkills, type SkillChoice, type SkillSource } from '@metro-labs/client/api/chat-skills';
-import { fetchChatTagOptions, fetchChatView, fetchFavoriteModels, saveChatTags, saveChatView, saveFavoriteModel } from '@metro-labs/client/api/chat-tags';
+import { fetchChatTagOptions, fetchChatView, fetchFavoriteModels, orderFavoriteModels, saveChatTags, saveChatView, saveFavoriteModel } from '@metro-labs/client/api/chat-tags';
 import { changeChat, fetchChat, fetchChats, markChatUnread, postChatMessage, type Chat, type ChatActivity, type ChatChange, type ChatMessage, type ChatPage, type ChatPlace } from '@metro-labs/client/api/chats';
 import type { Server, ServerStatus } from '@metro-labs/client/api/servers';
 import { olderThan } from '@metro-labs/client/api/version';
@@ -171,18 +171,31 @@ export function useFavoriteModels(): UseQueryResult<ChatModel[]> {
 
 const withFavorite = (list: readonly ChatModel[], model: ChatModel, favorite: boolean): ChatModel[] => [...list.filter((other) => !sameChatModel(other, model)), ...(favorite ? [model] : [])];
 
-export async function favoriteModel(client: QueryClient, model: ChatModel, favorite: boolean): Promise<void> {
+function placedFavorites(list: readonly ChatModel[], shown: readonly ChatModel[]): ChatModel[] {
+  const listed = (model: ChatModel, among: readonly ChatModel[]): boolean => among.some((one) => sameChatModel(one, model));
+  const next = shown.filter((model) => listed(model, list));
+  return list.map((model) => (listed(model, shown) ? next.shift() ?? model : model));
+}
+
+async function changeFavorites(client: QueryClient, local: (list: readonly ChatModel[]) => ChatModel[], save: (list: ChatModel[]) => Promise<ChatModel[]>): Promise<void> {
   const key = favoritesKey();
   await client.cancelQueries({ queryKey: key, exact: true });
   const before = client.getQueryData<ChatModel[]>(key);
-  client.setQueryData<ChatModel[]>(key, withFavorite(before ?? [], model, favorite));
+  const after = local(before ?? []);
+  client.setQueryData<ChatModel[]>(key, after);
   try {
-    client.setQueryData<ChatModel[]>(key, await saveFavoriteModel(model, favorite));
+    client.setQueryData<ChatModel[]>(key, await save(after));
   } catch (err) {
     client.setQueryData(key, before);
     throw err;
   }
 }
+
+export const favoriteModel = (client: QueryClient, model: ChatModel, favorite: boolean): Promise<void> =>
+  changeFavorites(client, (list) => withFavorite(list, model, favorite), () => saveFavoriteModel(model, favorite));
+
+export const orderFavorites = (client: QueryClient, shown: readonly ChatModel[]): Promise<void> =>
+  changeFavorites(client, (list) => placedFavorites(list, shown), orderFavoriteModels);
 
 export function withPinOrder(list: readonly Chat[], order: readonly string[]): Chat[] {
   const rank = new Map(order.map((id, index) => [id, index]));
