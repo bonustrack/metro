@@ -14,7 +14,7 @@ import { ChatControls } from './ComposerControls.js';
 import { useChatModelChoice } from '../../lib/chat-choice.js';
 import { draftOf, keepDraft } from '../../lib/chat-drafts.js';
 import { useChatEffort } from '../../lib/chat-effort.js';
-import { filesAllowed } from '../../lib/chat-files.js';
+import { fileMaxOf, filesAllowed } from '../../lib/chat-files.js';
 import { useBoxStatus, useChatsQuery } from '../../lib/chat-queries.js';
 import { useIsNarrow } from '../../lib/media.js';
 import { WEB } from '../../lib/style.js';
@@ -56,6 +56,7 @@ function OpeningDock({ chat, listed }: { chat: string; listed: Listed | null }):
       docked
       pending
       attach={filesAllowed(status)}
+      fileMax={fileMaxOf(status)}
       autoFocus={WEB}
       draft={{ read: () => draftOf(me, chat), keep: (text) => { keepDraft(me, chat, text); } }}
       onSend={notYet}

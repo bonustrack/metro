@@ -102,7 +102,7 @@ describe('share_file', () => {
     expect(checkShare(join(home, 'folder'), home, '/')).toEqual({ refused: 'That is a folder. Share a file, or make a zip of the folder first.' });
     expect(checkShare(join(home, 'nope.txt'), home, '/')).toEqual({ refused: 'There is no file at that path.' });
     expect(checkShare(join(home, 'leak.txt'), home, '/')).toEqual({ refused: 'That path is a link that leads out of your home folder, so it cannot be shared.' });
-    expect(checkShare(huge.path, home, '/')).toEqual({ refused: 'That file is over 20 MB, the most a chat file can be.' });
+    expect(checkShare(huge.path, home, '/')).toEqual({ refused: 'That file is over 64 MB, the most a chat file can be.' });
     if (process.getuid?.() !== 0) {
       const locked = file('locked.txt', 'x', 'text/plain');
       chmodSync(locked.path, 0o000);

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { CHAT_FILE_MAX, type ChatFile } from '@metro-labs/core/chat';
 import { ForbiddenError, HttpError } from '@metro-labs/client/api/client';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
-import { addPicked, clockWords, fileInputOf, fileLine, filesAllowed, isInlineImage, mediaKind, pairFiles, pickedFile, sizeWords, type PickedFile } from '../src/lib/chat-files.ts';
+import { addPicked, clockWords, fileInputOf, fileLine, fileMaxOf, filesAllowed, isInlineImage, mediaKind, pairFiles, pickedFile, sizeWords, type PickedFile } from '../src/lib/chat-files.ts';
 import { rememberSend } from '../src/lib/chat-sends.ts';
 import { replyHolds, TurnWatch, type LiveTurn, type TurnApi } from '../src/lib/chat-turn.ts';
 import { holdFiles, previewOf, uploadAll, uploadStateOf, uploadsOf, uploadsRunning } from '../src/lib/chat-uploads.ts';
@@ -14,15 +14,18 @@ const pick = (name: string, size: number, type = 'application/pdf', preview: str
 const sent = (id: string, size: number, name = `${id}.pdf`): ChatFile => ({ id, name, type: 'application/pdf', size });
 
 describe('choosing files for a message', () => {
-  test('a message carries 5 files at most, each of at most 20 MB, and the page says why it left one out', () => {
+  test('a message carries 5 files at most, each of at most the box\'s limit, and the page says why it left one out', () => {
     const six = Array.from({ length: 6 }, (_, i) => pick(`f${String(i)}.pdf`, 10));
-    const added = addPicked([], six);
+    const added = addPicked([], six, CHAT_FILE_MAX);
     expect(added.files).toHaveLength(5);
     expect(added.refused).toBe('A message can carry 5 files at most.');
-    const big = addPicked(added.files.slice(0, 2), [pick('movie.mov', CHAT_FILE_MAX + 1), pick('ok.pdf', CHAT_FILE_MAX)]);
+    const big = addPicked(added.files.slice(0, 2), [pick('movie.mov', CHAT_FILE_MAX + 1), pick('ok.pdf', CHAT_FILE_MAX)], CHAT_FILE_MAX);
     expect(big.files.map((f) => f.name)).toEqual(['f0.pdf', 'f1.pdf', 'ok.pdf']);
-    expect(big.refused).toBe('movie.mov is larger than 20 MB, the most one file can be.');
-    expect(addPicked([], [pick('a.txt', 3)]).refused).toBeNull();
+    expect(big.refused).toBe('movie.mov is larger than 64 MB, the most one file can be.');
+    expect(addPicked([], [pick('a.txt', 3)], CHAT_FILE_MAX).refused).toBeNull();
+    const older = addPicked([], [pick('clip.mov', 20 * 1024 * 1024 + 1), pick('fits.pdf', 20 * 1024 * 1024)], 20 * 1024 * 1024);
+    expect(older.files.map((f) => f.name)).toEqual(['fits.pdf']);
+    expect(older.refused).toBe('clip.mov is larger than 20 MB, the most one file can be.');
   });
 
   test('a picked file is named and typed the way metro.box stores it, and only its metadata is posted', () => {
@@ -42,7 +45,7 @@ describe('choosing files for a message', () => {
     expect(sizeWords(820)).toBe('820 B');
     expect(sizeWords(12_800)).toBe('13 KB');
     expect(sizeWords(3_500_000)).toBe('3.3 MB');
-    expect(sizeWords(CHAT_FILE_MAX)).toBe('20 MB');
+    expect(sizeWords(CHAT_FILE_MAX)).toBe('64 MB');
   });
 
   test('a video or an audio file is known by its type, else by its name', () => {
@@ -88,6 +91,16 @@ describe('which boxes take files', () => {
     expect(filesAllowed(status({ version: null }))).toBe(true);
     expect(filesAllowed(status({ state: 'offline', version: null }))).toBe(true);
     expect(filesAllowed(status({ state: 'updating' }))).toBe(true);
+  });
+
+  test('a file of up to 64 MB goes to a box from beta.410, and of up to 20 MB to an older one, which refuses a larger file', () => {
+    const MB = 1024 * 1024;
+    expect(fileMaxOf(undefined)).toBe(64 * MB);
+    expect(fileMaxOf(status({ version: null }))).toBe(64 * MB);
+    expect(fileMaxOf(status({ version: '0.1.0-beta.410' }))).toBe(64 * MB);
+    expect(fileMaxOf(status({ version: '0.1.0-beta.420' }))).toBe(64 * MB);
+    expect(fileMaxOf(status({ version: '0.1.0-beta.409' }))).toBe(20 * MB);
+    expect(fileMaxOf(status({ version: '0.1.0-beta.343' }))).toBe(20 * MB);
   });
 });
 

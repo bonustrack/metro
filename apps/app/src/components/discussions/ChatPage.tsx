@@ -33,7 +33,7 @@ import { Composer } from './Composer.js';
 import { QuestionDock } from './QuestionCard.js';
 import { ChatControls } from './ComposerControls.js';
 import { useSentModel } from './ModelPicker.js';
-import { filesAllowed, type PickedFile } from '../../lib/chat-files.js';
+import { fileMaxOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { useConversation, type Conversation } from '../../lib/chat-conversation.js';
 import { postAnswerer } from '../../lib/chat-askers.js';
 import { useWatching } from '../../lib/chat-watch.js';
@@ -94,6 +94,7 @@ function Dock({ chat, agentId, agent, talk, gate, people, above, onSend }: DockP
       above={above}
       autoFocus={WEB}
       attach={gate !== READ_ONLY && filesAllowed(status)}
+      fileMax={fileMaxOf(status)}
       history={ownTexts(talk.shown.messages, me)}
       draft={{ read: () => draftOf(me, chat), keep: (text) => { keepDraft(me, chat, text); } }}
       skillsOf={gate === READ_ONLY ? null : skillsSourceOf(agentId, gate)}

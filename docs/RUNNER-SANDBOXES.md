@@ -1042,7 +1042,7 @@ and `chat_tags` (Less: "All three, one way").
   refusal reaches the model in metro.box's words. `chat_tags` takes an empty text to remove a
   status or a priority (no `null` in the schema, which Gemini may refuse).
 - **`share_file` takes an absolute path** and checks it as the agent (`checkHomeFile` in
-  `agent-user/home-fs.ts`: it exists, a link stays in the home, a regular readable file, 20 MB at
+  `agent-user/home-fs.ts`: it exists, a link stays in the home, a regular readable file, 64 MB at
   most), then answers `Shared <name>.`. The runner process, not the daemon, places the file: when
   a `share_file` call of the `metro` server ends with that answer, Codex (`codex-items.ts`) and
   `agy` (`sharedByCall` in `agy-tools.ts`, once per call id) keep the next part index and write

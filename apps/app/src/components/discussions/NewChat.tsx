@@ -23,7 +23,7 @@ import { AgentTabs } from './NewChatTabs.js';
 import type { ModelSource } from './ModelName.js';
 import { keepModel, modelFor, type ModelChoice } from '../../lib/chat-choice.js';
 import { effortFor, keepEffort, type EffortChoice } from '../../lib/chat-effort.js';
-import { fileInputOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
+import { fileInputOf, fileMaxOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { changeChatTags, changeChatView, chatGate, holdSent, putChat, skillsSourceOf, useBoxStatus, useChatsQuery, useChatViewQuery } from '../../lib/chat-queries.js';
 import { logError } from '../../lib/log.js';
 import { useKeyboardShown } from '../../lib/keyboard-shown.js';
@@ -86,6 +86,7 @@ function StartBox({ server, status, footer, onSend }: StartBoxProps): ReactNode 
       blockedElsewhere={server !== undefined && !touch}
       rows={HOME_ROWS}
       attach={filesAllowed(status)}
+      fileMax={fileMaxOf(status)}
       autoFocus={WEB}
       keepUntilSent
       skillsOf={server === undefined ? null : skillsSourceOf(server.id, gate)}

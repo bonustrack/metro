@@ -16,7 +16,7 @@ export const servesChatTools = (computer: string | undefined): boolean => {
 };
 
 export const SHARE_FILE_DESCRIPTION =
-  'Send a file or an image from this machine to the people in this metro.box chat. It shows in your reply, where they can open or download it. Give the path of a regular file you can read, 20 MB at most. Name it with name when the file name is not the one people should see.';
+  'Send a file or an image from this machine to the people in this metro.box chat. It shows in your reply, where they can open or download it. Give the path of a regular file you can read, 64 MB at most. Name it with name when the file name is not the one people should see.';
 export const SHARE_NAME_TEXT = 'The file name people see, when it should differ from the file name on disk.';
 export const SHARE_PATH_TEXT = 'The path of the file on this machine, absolute or from your working folder.';
 export const SHARE_ABSOLUTE_TEXT = 'The absolute path of the file on this machine, starting with /.';
@@ -27,7 +27,7 @@ export const SHARE_REFUSED = {
   link: 'That path is a link that leads out of your home folder, so it cannot be shared.',
   folder: 'That is a folder. Share a file, or make a zip of the folder first.',
   special: 'That is not a regular file, so it cannot be shared.',
-  large: 'That file is over 20 MB, the most a chat file can be.',
+  large: 'That file is over 64 MB, the most a chat file can be.',
   unreadable: 'You cannot read that file, so it cannot be shared.',
   failed: 'That file could not be shared.',
 } as const;
