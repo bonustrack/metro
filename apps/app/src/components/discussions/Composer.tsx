@@ -13,6 +13,7 @@ import { Icon } from '../Icon.js';
 import { topTip } from '../shell/RailTip.js';
 import { CHAT_LINE, CHAT_WIDTH, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { AttachButton, PickedChips } from './ComposerFiles.js';
+import { DictateButton, DictationBar, joinDictationMenu } from './ComposerDictation.js';
 import { JumpToLatest } from './JumpToLatest.js';
 import type { SkillSource } from '@metro-labs/client/api/chat-skills';
 import { MentionMenuView, useComposerMenus, type FieldMenu } from './ComposerMentions.js';
@@ -29,6 +30,7 @@ import { useIsNarrow } from '../../lib/media.js';
 import { queryError } from '../../lib/queries.js';
 import { CENTER_SELF, webOnly, WEB } from '../../lib/style.js';
 import { useAction } from '../../lib/use-action.js';
+import { useComposerDictation, type ComposerDictationState } from '../../lib/use-composer-dictation.js';
 
 const DOCKED = webOnly({ position: 'sticky', bottom: 0, zIndex: 3 });
 const TEXT_CURSOR = webOnly({ cursor: 'text' });
@@ -227,12 +229,14 @@ function Box({ hint, field, action, chips, notes, under, floating, onFocus }: Bo
   );
 }
 
-function Under({ buttons, footer }: { buttons: ReactNode; footer: ReactNode }): ReactNode {
+function Under({ buttons, footer, dictation, disabled }: { buttons: ReactNode; footer: ReactNode; dictation: ComposerDictationState; disabled: boolean }): ReactNode {
+  if (dictation.active) return <DictationBar state={dictation} />;
   return (
     <>
       {buttons}
       <Column weight={1} />
       {footer}
+      <DictateButton state={dictation} disabled={disabled} />
     </>
   );
 }
@@ -333,6 +337,10 @@ function attachOf(props: ComposerProps, busy: boolean, pick: () => void): ReactN
   return <AttachButton disabled={busy} onPick={props.pending === true ? WAIT : pick} />;
 }
 
+const dictateDisabled = (busy: boolean, props: ComposerProps): boolean => busy || props.pending === true;
+
+const fieldPlaceholder = (phase: ComposerDictationState['phase'], fallback: string): string => (phase === 'listening' ? 'Listening...' : fallback);
+
 export function Composer(props: ComposerProps): ReactNode {
   const { docked = false, attach = false, onSend } = props;
   const narrow = useIsNarrow();
@@ -352,24 +360,32 @@ export function Composer(props: ComposerProps): ReactNode {
   const block = blockWords(props);
   const filled = filledDraft(text, files);
   const ready = sendable(filled, sending.busy, props);
-  const send = (): void => {
-    if (!ready) return;
-    sending.start({ text, files }, () => onSend(text.trim(), files));
-  };
-  const buttons = attachOf(props, sending.busy, picked.pick);
   const input = useRef<TextInput | null>(null);
   useFocusHandover(input);
-  const { skills, mentions, field: menu } = useComposerMenus(props, text, setText, input);
+  const dictateOff = dictateDisabled(sending.busy, props);
+  const dictation = useComposerDictation({ text, setText, disabled: dictateOff, input });
+  const send = (): void => {
+    const nextText = dictation.commitForSend();
+    if (!sendable(filledDraft(nextText, files), sending.busy, props)) return;
+    sending.start({ text: nextText, files }, () => onSend(nextText.trim(), files));
+  };
+  const buttons = attachOf(props, sending.busy, picked.pick);
+  const { skills, mentions, field: rawMenu } = useComposerMenus(props, text, setText, input);
+  const menu = joinDictationMenu(dictation, rawMenu);
+  const editText = (next: string): void => {
+    dictation.onUserEdit();
+    setText(next);
+  };
   return (
     <Frame docked={docked} above={props.above}>
       <SkillMenuAnchor menu={skills}>
         <MentionMenuView menu={mentions} />
         <Box
           hint={block.hint}
-          notes={<Notes blocked={block.note} refused={picked.refused} failed={sending.failed} />}
-          under={<Under buttons={buttons} footer={props.footer} />}
+          notes={<Notes blocked={block.note} refused={picked.refused} failed={sending.failed ?? dictation.error} />}
+          under={<Under buttons={buttons} footer={props.footer} dictation={dictation} disabled={dictateOff} />}
           floating={docked}
-          field={<Field rows={props.rows ?? 1} text={text} setText={setText} placeholder={props.placeholder} autoFocus={props.autoFocus === true && !narrow} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}
+          field={<Field rows={props.rows ?? 1} text={text} setText={editText} placeholder={fieldPlaceholder(dictation.phase, props.placeholder)} autoFocus={props.autoFocus === true && !narrow} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}
           action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
           chips={<PickedChips files={files} onRemove={picked.remove} />}
           onFocus={() => { input.current?.focus(); }}

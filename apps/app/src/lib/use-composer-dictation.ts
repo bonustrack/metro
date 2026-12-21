@@ -1,0 +1,233 @@
+import { type RefObject, useEffect, useRef, useState } from 'react';
+import type { TextInput } from 'react-native';
+import {
+  composeDictation,
+  joinSpeech,
+  WAVEFORM_IDLE,
+  type DictationAnchor,
+  type DictationPhase,
+  type LocalSpeechInfo,
+  type SpeechSession,
+} from './chat-dictation.js';
+import { cachedLocalSpeech, detectLocalSpeech, startLocalSpeech } from './chat-speech.js';
+
+let rememberedLang: string | null = null;
+
+interface Selection {
+  start: number;
+  end: number;
+}
+
+interface UseDictationArgs {
+  text: string;
+  setText: (next: string) => void;
+  disabled: boolean;
+  input: RefObject<TextInput | null>;
+}
+
+export interface ComposerDictationState {
+  available: boolean;
+  phase: DictationPhase;
+  active: boolean;
+  lang: string;
+  langs: readonly string[];
+  levels: readonly number[];
+  elapsed: number;
+  error: string | null;
+  selection: Selection | undefined;
+  onSelection: (range: Selection) => void;
+  onUserEdit: () => void;
+  start: () => void;
+  finish: () => void;
+  discard: () => void;
+  cycleLang: () => void;
+  commitForSend: () => string;
+}
+
+interface DictationRefs {
+  session: SpeechSession | null;
+  origin: DictationAnchor;
+  anchor: DictationAnchor;
+  caret: Selection | null;
+  lastCaret: number;
+  text: string;
+  setText: (next: string) => void;
+}
+
+function resolveLang(info: LocalSpeechInfo | null, current: string | null): string {
+  if (info === null) return '';
+  if (current !== null && info.langs.includes(current)) return current;
+  if (rememberedLang !== null && info.langs.includes(rememberedLang)) return rememberedLang;
+  return info.langs[0] ?? '';
+}
+
+function useElapsedTimer(running: boolean): number {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!running) {
+      setElapsed(0);
+      return undefined;
+    }
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      setElapsed(Math.floor((Date.now() - startedAt) / 1000));
+    }, 500);
+    return () => { clearInterval(timer); };
+  }, [running]);
+  return elapsed;
+}
+
+interface Setters {
+  setPhase: (phase: DictationPhase) => void;
+  setLevels: (levels: readonly number[]) => void;
+  setError: (error: string | null) => void;
+  setPlaced: (selection: Selection | undefined) => void;
+}
+
+function stopActive(refs: DictationRefs, mode: 'stop' | 'abort', setters: Setters): void {
+  const activeSession = refs.session;
+  refs.session = null;
+  if (activeSession !== null) {
+    if (mode === 'abort') activeSession.abort();
+    else activeSession.stop();
+  }
+  setters.setPhase('idle');
+  setters.setLevels(WAVEFORM_IDLE);
+}
+
+function launchSession(refs: DictationRefs, targetLang: string, anchor: DictationAnchor, setters: Setters): void {
+  refs.anchor = anchor;
+  refs.lastCaret = anchor.end;
+  setters.setError(null);
+  setters.setLevels(WAVEFORM_IDLE);
+  const session = startLocalSpeech(
+    targetLang,
+    {
+      onTranscript: (transcript) => {
+        const spoken = joinSpeech(transcript.finalText, transcript.interimText);
+        const next = composeDictation(refs.anchor, spoken);
+        refs.lastCaret = next.caret;
+        refs.text = next.text;
+        refs.setText(next.text);
+      },
+      onLevels: setters.setLevels,
+      onError: setters.setError,
+      onEnd: () => {
+        if (refs.session !== session) return;
+        refs.session = null;
+        setters.setPhase('idle');
+        setters.setLevels(WAVEFORM_IDLE);
+      },
+    },
+    setters.setPhase,
+  );
+  refs.session = session;
+}
+
+export function useComposerDictation({ text, setText, disabled, input }: UseDictationArgs): ComposerDictationState {
+  const [info, setInfo] = useState<LocalSpeechInfo | null>(() => cachedLocalSpeech());
+  const [pickedLang, setPickedLang] = useState<string | null>(rememberedLang);
+  const [phase, setPhase] = useState<DictationPhase>('idle');
+  const [levels, setLevels] = useState<readonly number[]>(WAVEFORM_IDLE);
+  const [error, setError] = useState<string | null>(null);
+  const [placed, setPlaced] = useState<Selection | undefined>(undefined);
+
+  const refs = useRef<DictationRefs>({
+    session: null,
+    origin: { text: '', start: 0, end: 0 },
+    anchor: { text: '', start: 0, end: 0 },
+    caret: null,
+    lastCaret: 0,
+    text,
+    setText,
+  });
+  refs.current.text = text;
+  refs.current.setText = setText;
+
+  const setters: Setters = { setPhase, setLevels, setError, setPlaced };
+  const lang = resolveLang(info, pickedLang);
+  const elapsed = useElapsedTimer(phase === 'listening');
+
+  useEffect(() => {
+    let alive = true;
+    detectLocalSpeech().then((found) => { if (alive) setInfo(found); }).catch(() => undefined);
+    return () => {
+      alive = false;
+      refs.current.session?.abort();
+      refs.current.session = null;
+    };
+  }, []);
+
+  const start = (): void => {
+    if (disabled || lang === '' || phase !== 'idle') return;
+    const currentText = refs.current.text;
+    const sel = refs.current.caret ?? { start: currentText.length, end: currentText.length };
+    const anchor = { text: currentText, start: sel.start, end: sel.end };
+    refs.current.origin = anchor;
+    launchSession(refs.current, lang, anchor, setters);
+  };
+
+  const finish = (): void => {
+    stopActive(refs.current, 'stop', setters);
+    const caret = Math.min(refs.current.lastCaret, refs.current.text.length);
+    setPlaced({ start: caret, end: caret });
+    input.current?.focus();
+  };
+
+  const discard = (): void => {
+    stopActive(refs.current, 'abort', setters);
+    const original = refs.current.origin.text;
+    refs.current.text = original;
+    refs.current.setText(original);
+    setError(null);
+    setPlaced({ start: refs.current.origin.end, end: refs.current.origin.end });
+    input.current?.focus();
+  };
+
+  const cycleLang = (): void => {
+    if (info === null || info.langs.length < 2) return;
+    const nextLang = info.langs[(info.langs.indexOf(lang) + 1) % info.langs.length] ?? lang;
+    rememberedLang = nextLang;
+    setPickedLang(nextLang);
+    if (phase === 'idle') return;
+    stopActive(refs.current, 'stop', setters);
+    const currentText = refs.current.text;
+    const at = Math.min(refs.current.lastCaret, currentText.length);
+    launchSession(refs.current, nextLang, { text: currentText, start: at, end: at }, setters);
+  };
+
+  const commitForSend = (): string => {
+    if (refs.current.session !== null) stopActive(refs.current, 'stop', setters);
+    setError(null);
+    return refs.current.text;
+  };
+
+  const onUserEdit = (): void => {
+    if (error !== null) setError(null);
+    if (refs.current.session !== null) stopActive(refs.current, 'stop', setters);
+  };
+
+  const onSelection = (range: Selection): void => {
+    refs.current.caret = range;
+    setPlaced(undefined);
+  };
+
+  return {
+    available: info !== null && info.langs.length > 0,
+    phase,
+    active: phase === 'listening' || phase === 'downloading',
+    lang,
+    langs: info?.langs ?? [],
+    levels,
+    elapsed,
+    error,
+    selection: placed,
+    onSelection,
+    onUserEdit,
+    start,
+    finish,
+    discard,
+    cycleLang,
+    commitForSend,
+  };
+}
