@@ -6,7 +6,7 @@ import type { HookCallback } from '@anthropic-ai/claude-agent-sdk';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { computerImages, imagesIn, userContentWith, type TurnFile } from '../src/chat-files.ts';
 import { turnContent, requestOf, type ChatRequest } from '../src/chat-request.ts';
-import { chatOptions, RUNNER_TOOLS } from '../src/chat-turn.ts';
+import { chatOptions, MACHINE_TOOLS } from '../src/chat-turn.ts';
 import { runnerConfig } from '../src/config.ts';
 import { projectFolder } from '../src/session-store.ts';
 import { shareAnswer } from '../src/share-file.ts';
@@ -21,6 +21,10 @@ const box = runnerConfig({ ...env, METRO_RUNNER_COMPUTER: '', METRO_AGENT_HOME: 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]).toString('base64');
 const deny = (): Promise<{ behavior: 'deny'; message: string }> => Promise.resolve({ behavior: 'deny', message: 'no' });
 
+const PINNED_SDK = '0.3.290';
+const PINNED_TOOLS = ['Bash', 'CronCreate', 'CronDelete', 'CronList', 'DesignSync', 'Edit', 'EnterWorktree', 'ExitWorktree', 'ListAgents', 'Monitor', 'NotebookEdit', 'PushNotification', 'Read', 'SendMessage', 'Skill', 'Task', 'TaskStop', 'WebFetch', 'WebSearch', 'Write'];
+const KEPT = ['CronCreate', 'CronDelete', 'CronList', 'DesignSync', 'ListAgents', 'PushNotification', 'SendMessage', 'Skill', 'Task', 'TaskStop', 'WebSearch', 'Agent', 'TodoWrite', 'ToolSearch', 'AskUserQuestion', 'TaskOutput'];
+
 afterAll(() => {
   rmSync(HOME, { recursive: true, force: true });
 });
@@ -33,14 +37,19 @@ describe('a chat process that runs in the runner sandbox', () => {
 
   test("turns Claude Code's machine tools off and keeps the rest, and tells the model where its machine is", () => {
     const options = chatOptions(cfg, METRO_CONFIG, null, deny, {});
-    expect(options.tools).toEqual([...RUNNER_TOOLS]);
-    for (const tool of ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep', 'NotebookEdit', 'WebFetch']) expect(RUNNER_TOOLS).not.toContain(tool);
-    for (const tool of ['Agent', 'TodoWrite', 'WebSearch', 'Skill', 'ToolSearch', 'AskUserQuestion']) expect(RUNNER_TOOLS).toContain(tool);
+    const onBox = chatOptions(box, METRO_CONFIG, null, deny, {});
+    expect(options).not.toHaveProperty('tools');
+    expect((options.disallowedTools ?? []).filter((tool) => !(onBox.disallowedTools ?? []).includes(tool))).toEqual([...MACHINE_TOOLS]);
     const prompt = options.systemPrompt;
     expect(typeof prompt === 'object' && prompt.type === 'preset' ? prompt.append : '').toContain("Metro's computer tools");
-    const onBox = chatOptions(box, METRO_CONFIG, null, deny, {});
-    expect(onBox).not.toHaveProperty('tools');
+    for (const tool of MACHINE_TOOLS) expect(onBox.disallowedTools).not.toContain(tool);
     expect(typeof onBox.systemPrompt === 'object' && onBox.systemPrompt.type === 'preset' ? onBox.systemPrompt.append : '').not.toContain("Metro's computer tools");
+  });
+
+  test("every tool of the pinned Claude Code is either a machine tool or kept, so a new one waits for a decision", () => {
+    const pin = (JSON.parse(readFileSync(join(import.meta.dir, '..', 'package.json'), 'utf8')) as { dependencies: Record<string, string> }).dependencies['@anthropic-ai/claude-agent-sdk'];
+    expect(pin).toBe(PINNED_SDK);
+    expect(PINNED_TOOLS.filter((tool) => !MACHINE_TOOLS.includes(tool) && !KEPT.includes(tool))).toEqual([]);
   });
 
   test("reads a turn's images through the computer's read_file and inlines them, and lists the rest", async () => {
