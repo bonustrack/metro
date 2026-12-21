@@ -4,6 +4,7 @@ import type { CanUseTool, HookCallback, HookJSONOutput, McpSdkServerConfigWithIn
 import { QUESTION_TOOL } from '@metro-labs/core/chat-question';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { RunnerConfig } from './config.js';
+import { agentDefinitions } from './chat-agents.js';
 import { DESCRIPTION_LIMIT, NO_STARTUP_WAIT, unpinnedEnv } from './runner.js';
 import { projectFolder } from './session-store.js';
 import { CHAT_SERVER, MEMORY_ROUTINE_TOOL, RENAME_TOOL, SHARE_TOOL, TAGS_TOOL } from './share-file.js';
@@ -62,6 +63,8 @@ function chatServers(metro: McpSdkServerConfigWithInstance, chat: McpSdkServerCo
   return chat === null ? { mcpServers: { [METRO_SERVER]: metro } } : { mcpServers: { [METRO_SERVER]: metro, [CHAT_SERVER]: chat }, allowedTools: [SHARE_TOOL, RENAME_TOOL, TAGS_TOOL, MEMORY_ROUTINE_TOOL] };
 }
 
+const agentsOption = (cfg: RunnerConfig): Pick<Options, 'agents'> => (cfg.agents.length === 0 ? {} : { agents: agentDefinitions(cfg.agents, cfg.computer !== null) });
+
 export function chatOptions(cfg: RunnerConfig, metro: McpSdkServerConfigWithInstance, resume: string | null, canUseTool: CanUseTool, env = process.env, chat: McpSdkServerConfigWithInstance | null = null, live = false, askers: ChatAskers | null = null, memory: string | null = null): Options {
   return {
     ...(cfg.model === null ? {} : { model: cfg.model }),
@@ -77,6 +80,7 @@ export function chatOptions(cfg: RunnerConfig, metro: McpSdkServerConfigWithInst
     allowDangerouslySkipPermissions: cfg.permissionMode === 'bypassPermissions',
     canUseTool,
     ...workerOptions(cfg, live, askers),
+    ...agentsOption(cfg),
     extraArgs: { 'append-subagent-system-prompt': WORKER_UPDATES },
     includePartialMessages: true,
     ...(resume === null ? {} : { resume }),
