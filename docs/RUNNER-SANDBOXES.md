@@ -1151,7 +1151,13 @@ counted by name only:
     and its settings env, and the runner had neither, so the model could not hand work to the
     `worker` there. The daemon now sends them with each runner setup, plain fields only (see
     `docs/HISTORY.md`, 2026-12-22), and Tony is measured again with them. The script sends them
-    too (`COMPARE_AGENT_FILES=0` leaves them out).
+    too (`COMPARE_AGENT_FILES=0` leaves them out). **`MAX_MCP_OUTPUT_TOKENS` crosses only at
+    25,000 or more** (found in the second run on Tony, 2026-12-22): Tony sets 8000 to keep
+    connector answers short, and in the runner every machine tool is an MCP tool, so 8000 also cut
+    `read_file`, which the box's own Read never hits (read turns took 9.5 s instead of 4.8 s, with
+    an extra `bash` to read the rest). Below 25,000 (Claude Code's default, and Read's own cap)
+    the runner keeps the default. `BASH_MAX_OUTPUT_LENGTH` no longer crosses: it does nothing
+    where Bash is off.
   - **Tasks 9 and 10 time the tool, not a person's rights.** In a chat, the people a reply
     answers decide which skills and connectors the agent may use, and the daemon learns them
     from its own chat turn (`noteAsked` in `chat/askers.ts`), which a process the script starts
