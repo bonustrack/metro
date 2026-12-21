@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { errMsg, log } from '@metro-labs/core/log';
 import { RUNNER_PORT, type RunnerRuntime, type RunnerSetup } from '@metro-labs/core/runner-link';
 import { projectFolder } from './session-store.js';
+import { writeAgentFile } from './runner-agent-file.js';
 import { setupEnv, startRunnerService } from './runner-service.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -28,12 +29,24 @@ function given(name: string): string {
 }
 
 const home = process.env.HOME ?? homedir();
+
+function startChat(setup: RunnerSetup): ChildProcessWithoutNullStreams {
+  const file = setup.runtime === undefined ? writeAgentFile(setup.agents) : null;
+  try {
+    const child = spawn(process.execPath, [entryOf(setup)], { cwd: home, env: setupEnv(process.env, setup, file?.path ?? null), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
+    for (const event of ['exit', 'error'] as const) child.once(event, () => { file?.remove(); });
+    return child;
+  } catch (err) {
+    file?.remove();
+    throw err;
+  }
+}
 const claudeDir = process.env.CLAUDE_CONFIG_DIR ?? join(home, '.claude');
 const service = startRunnerService({
   port: Number(process.env.METRO_RUNNER_PORT) || RUNNER_PORT,
   hostname: process.env.METRO_RUNNER_HOST ?? '0.0.0.0',
   key: given('METRO_AGENT_KEY'),
-  start: (setup) => spawn(process.execPath, [entryOf(setup)], { cwd: home, env: setupEnv(process.env, setup), stdio: ['pipe', 'pipe', 'pipe'], detached: true }),
+  start: startChat,
   signal: signalGroup,
   transcripts: join(claudeDir, 'projects', projectFolder(home)),
 });

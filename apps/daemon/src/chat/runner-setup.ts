@@ -7,13 +7,19 @@ import { agentsDir } from '../agents/files.js';
 import { permissionMode, systemPrompt } from '../claude/setup.js';
 import { effectiveSetup } from '../gateway/effective.js';
 import type { TurnInput } from './queue.js';
+import { AgentFilesCache, type AgentFiles } from './runner-agent-files.js';
 import { RunnerSpawner } from './runner-spawner.js';
 import { TranscriptSink } from './transcripts.js';
 
-export function runnerSetup(): RunnerSetup {
+const agentFiles = new AgentFilesCache();
+
+export function runnerSetup(files: AgentFiles = agentFiles.current()): RunnerSetup {
   const setup = effectiveSetup();
   const prompt = systemPrompt();
-  return { model: runnerModel(setup), models: routeModels(setup), mode: permissionMode(), prompt: prompt === '' ? null : prompt };
+  return {
+    model: runnerModel(setup), models: routeModels(setup), mode: permissionMode(), prompt: prompt === '' ? null : prompt,
+    ...(files.agents.length === 0 ? {} : { agents: files.agents }), ...(Object.keys(files.env).length === 0 ? {} : { env: files.env }),
+  };
 }
 
 const RUNTIME_OF: Readonly<Record<string, RunnerRuntime>> = { codex: CODEX_RUNTIME, gemini: AGY_RUNTIME };
@@ -37,5 +43,7 @@ export function runtimeSetupFor(input: Pick<TurnInput, 'model'>, setup: ModelSet
   return pick === null || name === undefined ? null : { name, pick, ...(effort === null ? {} : { effort }) };
 }
 
-export const runnerSpawner = (transcripts: () => string): RunnerSpawner =>
-  new RunnerSpawner({ key: () => readRunnerKey(agentsDir()), setup: runnerSetup, sink: new TranscriptSink(transcripts) });
+export function runnerSpawner(transcripts: () => string): RunnerSpawner {
+  agentFiles.current();
+  return new RunnerSpawner({ key: () => readRunnerKey(agentsDir()), setup: () => runnerSetup(), sink: new TranscriptSink(transcripts) });
+}

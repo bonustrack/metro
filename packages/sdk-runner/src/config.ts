@@ -2,6 +2,8 @@ import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk';
+import type { RunnerAgent } from '@metro-labs/core/runner-agents';
+import { readAgentFile } from './runner-agent-file.js';
 
 export interface RunnerConfig {
   mcpUrl: string;
@@ -17,6 +19,7 @@ export interface RunnerConfig {
   claudeDir: string;
   computer: string | null;
   agentHome: string;
+  agents: RunnerAgent[];
 }
 
 const given = (value: string | undefined): string | null => {
@@ -63,5 +66,6 @@ export function runnerConfig(env: NodeJS.ProcessEnv = process.env, cwd = process
     claudeDir: given(env.CLAUDE_CONFIG_DIR) ?? join(home, '.claude'),
     computer: given(env.METRO_RUNNER_COMPUTER),
     agentHome: given(env.METRO_AGENT_HOME) ?? home,
+    agents: readAgentFile(given(env.METRO_RUNNER_AGENTS_FILE)),
   };
 }

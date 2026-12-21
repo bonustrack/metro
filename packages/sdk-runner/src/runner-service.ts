@@ -8,12 +8,14 @@ import { RUNTIME_VARS, runtimeEnv } from './runtime-env.js';
 
 const PAYLOAD_MAX = 16 * 1024 * 1024;
 const LOGIN_IDLE_S = 90;
-const PER_PROCESS: readonly string[] = ['METRO_RUNNER_MODEL', 'METRO_RUNNER_ROUTE_MODELS', 'METRO_RUNNER_PERMISSION_MODE', 'METRO_RUNNER_PROMPT', ...RUNTIME_VARS];
+const PER_PROCESS: readonly string[] = ['METRO_RUNNER_MODEL', 'METRO_RUNNER_ROUTE_MODELS', 'METRO_RUNNER_PERMISSION_MODE', 'METRO_RUNNER_PROMPT', 'METRO_RUNNER_AGENTS_FILE', ...RUNTIME_VARS];
 
-export function setupEnv(base: NodeJS.ProcessEnv, setup: RunnerSetup): NodeJS.ProcessEnv {
+export function setupEnv(base: NodeJS.ProcessEnv, setup: RunnerSetup, agentsFile: string | null = null): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(base).filter(([name]) => !PER_PROCESS.includes(name)));
   return {
     ...env,
+    ...setup.env,
+    ...(agentsFile === null ? {} : { METRO_RUNNER_AGENTS_FILE: agentsFile }),
     METRO_RUNNER_PERMISSION_MODE: setup.mode,
     ...(setup.model === null ? {} : { METRO_RUNNER_MODEL: setup.model }),
     ...(setup.models.length === 0 ? {} : { METRO_RUNNER_ROUTE_MODELS: JSON.stringify(setup.models) }),

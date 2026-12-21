@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { readAgentFiles } from '../../apps/daemon/src/chat/runner-agent-files.ts';
 import { RunnerSpawner } from '../../apps/daemon/src/chat/runner-spawner.ts';
 import { TranscriptSink } from '../../apps/daemon/src/chat/transcripts.ts';
 import type { ChatChild, ChatPids } from '../../apps/daemon/src/chat/process.ts';
@@ -57,7 +58,12 @@ function pickOf(view: string): { connection: string; model: string } {
 
 const VIEW = agentView();
 const PICK = pickOf(VIEW);
-const SETUP = { model: currentModel(VIEW), models: routeModels(VIEW), mode: permissionMode(VIEW), prompt: systemPrompt(VIEW) };
+const FILES = process.env.COMPARE_AGENT_FILES === '0' ? { agents: [], env: {} } : await readAgentFiles();
+const SETUP = {
+  model: currentModel(VIEW), models: routeModels(VIEW), mode: permissionMode(VIEW), prompt: systemPrompt(VIEW),
+  ...(FILES.agents.length === 0 ? {} : { agents: FILES.agents }), ...(Object.keys(FILES.env).length === 0 ? {} : { env: FILES.env }),
+};
+process.stderr.write(`chat-compare: the runner side gets ${String(FILES.agents.length)} agent definitions (${FILES.agents.map((agent) => agent.name).join(', ')}) and ${String(Object.keys(FILES.env).length)} settings\n`);
 
 function spawnSide(side: Side, sink: string): ChatChild {
   if (side === 'box') return spawnChatTurn();

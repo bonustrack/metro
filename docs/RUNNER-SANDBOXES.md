@@ -1129,7 +1129,7 @@ counted by name only:
   delta and to the end, the model calls, the tool calls and the failed ones, the input tokens and
   the cache share (from `model_calls`), and whether the answer holds the task's expected marker.
   The computer calls of the runner side give their p50 and p95.
-- **As built** (`chat-compare.ts` and `chat-compare-tasks.ts`, 2026-12-21), four points differ from
+- **As built** (`chat-compare.ts` and `chat-compare-tasks.ts`, 2026-12-21), five points differ from
   the plan above, then the settings:
   - **Task 5 waits inside the turn** on both sides ("wait until it ends"). A background command's
     end reaches a runner chat only through the daemon's own list of chat processes (`jobEnded` in
@@ -1146,6 +1146,12 @@ counted by name only:
     runs are read and removed as the agent right after each turn (only the run's own session id,
     a UUID); the runner's go to a temporary folder. Tool times come from the same files (the
     tool call's time to its result), on both sides.
+  - **The box's agent definitions reach runner chats** (2026-12-22, after the first run on Tony):
+    on the box a chat's Claude Code also loads the agent's `~/.claude/agents` (Metro's `worker`)
+    and its settings env, and the runner had neither, so the model could not hand work to the
+    `worker` there. The daemon now sends them with each runner setup, plain fields only (see
+    `docs/HISTORY.md`, 2026-12-22), and Tony is measured again with them. The script sends them
+    too (`COMPARE_AGENT_FILES=0` leaves them out).
   - **Tasks 9 and 10 time the tool, not a person's rights.** In a chat, the people a reply
     answers decide which skills and connectors the agent may use, and the daemon learns them
     from its own chat turn (`noteAsked` in `chat/askers.ts`), which a process the script starts

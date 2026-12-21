@@ -1,5 +1,6 @@
 import { chatModelOf, isChatEffort, type ChatEffort, type ChatModel } from './chat.js';
 import { isRecord } from './is-record.js';
+import { runnerAgentsOf, runnerEnvOf, type RunnerAgent } from './runner-agents.js';
 import { sessionPath } from './session-paths.js';
 
 export const RUNNER_PORT = 8421;
@@ -38,6 +39,8 @@ export interface RunnerSetup {
   mode: RunnerMode;
   prompt: string | null;
   runtime?: RuntimeSetup;
+  agents?: RunnerAgent[];
+  env?: Record<string, string>;
 }
 
 export interface TranscriptChunk {
@@ -71,7 +74,12 @@ export function runnerSetupOf(raw: Record<string, unknown>): RunnerSetup | null 
   if (raw.t !== 'runner.setup') return null;
   const models = Array.isArray(raw.models) ? raw.models.flatMap((model) => shortText(model, MODEL_MAX) ?? []).slice(0, MODELS_MAX) : [];
   const runtime = runtimeSetupOf(raw.runtime);
-  return { model: shortText(raw.model, MODEL_MAX), models, mode: raw.mode === 'bypass' ? 'bypass' : 'auto', prompt: shortText(raw.prompt, PROMPT_MAX), ...(runtime === null ? {} : { runtime }) };
+  const agents = runnerAgentsOf(raw.agents);
+  const env = runnerEnvOf(raw.env);
+  return {
+    model: shortText(raw.model, MODEL_MAX), models, mode: raw.mode === 'bypass' ? 'bypass' : 'auto', prompt: shortText(raw.prompt, PROMPT_MAX),
+    ...(runtime === null ? {} : { runtime }), ...(agents.length === 0 ? {} : { agents }), ...(Object.keys(env).length === 0 ? {} : { env }),
+  };
 }
 
 export function transcriptOf(raw: Record<string, unknown>): TranscriptChunk | null {
