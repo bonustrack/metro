@@ -5,6 +5,7 @@ import { sql } from 'drizzle-orm';
 import { AgentAuth } from '@metro-labs/connectors/agent-auth';
 import { agentKeyStore } from '@metro-labs/connectors/db/agent-keys';
 import { agentNonceStore } from '@metro-labs/connectors/db/agent-nonces';
+import { FAVORITE_MODELS_MAX } from '@metro-labs/core/chat';
 import { CHAT_LABELS_MAX, CHAT_TAGS_PER_KIND_MAX, DEFAULT_CHAT_STATUSES, SECTION_ORDER_MAX } from '@metro-labs/core/chat-tags';
 import { handleAgentChatsRequest, TAG_CHANGES_PER_HOUR, type AgentChatsDeps } from '../src/chats/agent-api.ts';
 import { handleChatsApiRequest, type ChatsApiDeps } from '../src/chats/api.ts';
@@ -291,6 +292,51 @@ describe('how a person groups their chat list', () => {
     await held.db.execute(sql`UPDATE chat_views SET section_order = ${'not json'} WHERE user_id = ${ALICE}`);
     expect((await api('GET', '/api/chats/view')).body).toMatchObject({ view: { sections: NONE } });
     expect((await api('PUT', '/api/chats/view', { groupBy: 'status', sections: { status: ['to-do'] } })).body).toMatchObject({ view: { sections: { ...NONE, status: ['to-do'] } } });
+  });
+});
+
+describe('the models a person keeps as favorites', () => {
+  const CODEX = { connection: 'connCodex01', model: 'gpt-6.3' };
+  const ROUTER = { connection: 'connRouter1', model: 'anthropic/claude-opus-5' };
+  const star = (model: object, favorite: unknown, who = ALICE, org = TEST_OWNER): Promise<Answer> => api('PUT', '/api/chats/view/favorites', { ...model, favorite }, who, org);
+
+  test('are kept per person and per organization, in the order they were added, and never touch the list view', async () => {
+    expect((await api('GET', '/api/chats/view/favorites')).body).toEqual({ favorites: [] });
+    expect((await star(CODEX, true)).body).toEqual({ favorites: [CODEX] });
+    expect((await star(ROUTER, true)).body).toEqual({ favorites: [CODEX, ROUTER] });
+    expect((await star(CODEX, true)).body).toEqual({ favorites: [CODEX, ROUTER] });
+    expect((await api('GET', '/api/chats/view/favorites')).body).toEqual({ favorites: [CODEX, ROUTER] });
+    expect((await api('GET', '/api/chats/view/favorites', undefined, BOB)).body).toEqual({ favorites: [] });
+    expect((await api('GET', '/api/chats/view/favorites', undefined, DAVE, TEST_STRANGER)).body).toEqual({ favorites: [] });
+    expect((await api('GET', '/api/chats/view')).body).toEqual({ view: { groupBy: null, sort: UPDATED, agents: [], sections: NONE } });
+    expect((await api('PUT', '/api/chats/view', { groupBy: 'status', agents: ['agentAAAAAA'], favorites: [] })).status).toBe(200);
+    expect((await api('GET', '/api/chats/view/favorites')).body).toEqual({ favorites: [CODEX, ROUTER] });
+    expect((await star(CODEX, false)).body).toEqual({ favorites: [ROUTER] });
+    expect((await star(CODEX, false)).body).toEqual({ favorites: [ROUTER] });
+    expect((await api('GET', '/api/chats/view')).body).toMatchObject({ view: { groupBy: 'status', agents: ['agentAAAAAA'] } });
+  });
+
+  test('refuse a body that is not one model and a yes or no, and more than the limit', async () => {
+    for (const bad of [{ ...CODEX }, { ...CODEX, favorite: 'yes' }, { connection: 'short', model: 'm', favorite: true }, { connection: CODEX.connection, model: 'a b', favorite: true }, { model: 'm', favorite: true }, 'x', null])
+      expect((await api('PUT', '/api/chats/view/favorites', bad)).status).toBe(400);
+    for (let at = 0; at < FAVORITE_MODELS_MAX; at += 1) expect((await star({ connection: CODEX.connection, model: `model-${String(at)}` }, true)).status).toBe(200);
+    const full = await star(ROUTER, true);
+    expect(full.status).toBe(409);
+    expect(full.body.error).toBe(`A person keeps ${String(FAVORITE_MODELS_MAX)} favorite models at most. Remove one first.`);
+    expect((await star({ connection: CODEX.connection, model: 'model-0' }, true)).status).toBe(200);
+    expect((await star({ connection: CODEX.connection, model: 'model-0' }, false)).status).toBe(200);
+    expect((await star(ROUTER, true)).status).toBe(200);
+    expect(((await api('GET', '/api/chats/view/favorites')).body.favorites as unknown[]).length).toBe(FAVORITE_MODELS_MAX);
+  });
+
+  test('two stars at the same time are both kept, and a stored list that cannot be read is no list', async () => {
+    await Promise.all([star(CODEX, true), star(ROUTER, true)]);
+    expect(((await api('GET', '/api/chats/view/favorites')).body.favorites as unknown[]).length).toBe(2);
+    await held.db.execute(sql`UPDATE chat_views SET model_favorites = ${'not json'} WHERE user_id = ${ALICE}`);
+    expect((await api('GET', '/api/chats/view/favorites')).body).toEqual({ favorites: [] });
+    await held.db.execute(sql`UPDATE chat_views SET model_favorites = ${JSON.stringify([CODEX, CODEX, { connection: 'x' }, 7])} WHERE user_id = ${ALICE}`);
+    expect((await api('GET', '/api/chats/view/favorites')).body).toEqual({ favorites: [CODEX] });
+    expect((await star(ROUTER, true)).body).toEqual({ favorites: [CODEX, ROUTER] });
   });
 });
 

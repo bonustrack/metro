@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { NO_SECTION_ORDERS, type ChatListView } from '@metro-labs/core/chat-tags';
-import { fetchChatView, saveChatView } from '../src/api/chat-tags.js';
+import { fetchChatView, fetchFavoriteModels, saveChatView, saveFavoriteModel } from '../src/api/chat-tags.js';
 import { calls, serve, signedIn } from './fetch-fixture.js';
 
 const SORT = { by: 'updated', direction: 'desc' } as const;
@@ -21,5 +21,23 @@ describe('the order of the sections of the chat list on metro.box', () => {
     expect(await fetchChatView()).toEqual({ ...VIEW, sections: NO_SECTION_ORDERS });
     serve({ view: { groupBy: 'project', sort: SORT, agents: [] } });
     expect((await saveChatView(VIEW)).sections).toEqual(NO_SECTION_ORDERS);
+  });
+});
+
+describe('the favorite models of the signed-in person', () => {
+  const OPUS = { connection: 'connRouter1', model: 'anthropic/claude-opus-5' };
+
+  test('a star sends one model and a yes or no, and reads back the whole list metro.box kept', async () => {
+    serve({ favorites: [OPUS] });
+    expect(await saveFavoriteModel(OPUS, true)).toEqual([OPUS]);
+    expect(calls.map((call) => [call.method, call.url.endsWith('/api/chats/view/favorites'), call.body])).toEqual([['PUT', true, { ...OPUS, favorite: true }]]);
+  });
+
+  test('a read keeps only well formed models, once each, and an answer without a list is no favorite', async () => {
+    serve({ favorites: [OPUS, OPUS, { connection: 'short', model: 'm' }, 'x'] });
+    expect(await fetchFavoriteModels()).toEqual([OPUS]);
+    expect(calls.map((call) => call.method)).toEqual(['GET']);
+    serve({});
+    expect(await fetchFavoriteModels()).toEqual([]);
   });
 });

@@ -36,6 +36,8 @@ import { IconCircleCheck } from '@central-icons-react-native/round-outlined-radi
 import { IconClock } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconClock';
 import { IconPause as IconPauseFilled } from '@central-icons-react-native/round-filled-radius-1-stroke-2/IconPause';
 import { IconPlay as IconPlayFilled } from '@central-icons-react-native/round-filled-radius-1-stroke-2/IconPlay';
+import { IconStar as IconStarFilled } from '@central-icons-react-native/round-filled-radius-1-stroke-2/IconStar';
+import { IconStar } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconStar';
 import { IconPause } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPause';
 import { IconPlay } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPlay';
 import { IconQuestionmarkCircle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconQuestionmarkCircle';
@@ -145,6 +147,8 @@ const ICONS = {
   shieldCheck: IconShieldCheck,
   sparkle: IconSparkle,
   sparkles: IconSparklesThree,
+  star: IconStar,
+  starFilled: IconStarFilled,
   sun: IconSun,
   user: IconPeople,
   users: IconGroup1,

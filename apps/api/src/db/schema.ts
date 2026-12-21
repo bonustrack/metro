@@ -126,6 +126,7 @@ export const chatViews = pgTable(
     sortDir: text('sort_dir').$type<ChatSortDirection>(),
     agentOrder: text('agent_order'),
     sectionOrder: text('section_order'),
+    modelFavorites: text('model_favorites'),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.owner, t.userId] })],

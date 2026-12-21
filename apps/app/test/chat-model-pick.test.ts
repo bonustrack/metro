@@ -39,7 +39,7 @@ const CONNECTIONS = [
 ];
 
 const ROUTE = { connection: CODEX, model: 'gpt-6.2-astra' };
-const input = (extra: Partial<MenuInput>): MenuInput => ({ connections: CONNECTIONS, lists: new Map(), pick: null, route: ROUTE, routeName: 'GPT-6.2-Astra', query: '', zdrOnly: false, ...extra });
+const input = (extra: Partial<MenuInput>): MenuInput => ({ connections: CONNECTIONS, lists: new Map(), pick: null, route: ROUTE, routeName: 'GPT-6.2-Astra', query: '', zdrOnly: false, favorites: [], ...extra });
 const accountsOf = (connections: ConnectionRow[]): Account[] => modelMenu(input({ connections })).groups.map((group) => group.account);
 
 beforeEach(() => {
@@ -150,7 +150,7 @@ describe('the model menu', () => {
   test("Default stays reachable when the route's model is not in the list: its own Default row comes first, named like the button", () => {
     const signedOut = { connection: GONE, model: 'claude-opus-5' };
     const away = modelMenu(input({ lists, pick: PICK, route: signedOut, routeName: 'Claude Opus 5' }));
-    expect(away.lead).toEqual({ account: GONE, id: 'claude-opus-5', name: 'Claude Opus 5', context: '', main: true, selected: false, label: 'Claude Opus 5, Default' });
+    expect(away.lead).toEqual({ account: GONE, id: 'claude-opus-5', name: 'Claude Opus 5', context: '', main: true, selected: false, label: 'Claude Opus 5, Default', favorite: false, from: null });
     expect([away.rows[0] === away.lead, away.rows.length, away.rows.filter((row) => row.main).length, away.start]).toEqual([true, 6, 1, 2]);
     expect(away.rows.map(rowChoice)[0]).toBeNull();
     expect([modelMenu(input({ lists, route: signedOut, routeName: 'Claude Opus 5' })).lead?.selected, modelMenu(input({ lists, route: signedOut, routeName: 'Claude Opus 5' })).start]).toEqual([true, 0]);
