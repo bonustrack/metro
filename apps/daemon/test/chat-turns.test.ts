@@ -96,7 +96,8 @@ describe('a chat turn on the box', () => {
     expect(made.turns.start({ id: 'msg00000002', chat: 'chat0000001', author: 'user_01ALICE', prompt: 'b', from: { name: 'Alice', email: 'alice@example.com' } })).toEqual({ queued: true });
     expect(made.children).toHaveLength(1);
     for (let i = 2; i <= RUNNING_MAX; i += 1) start(made, i + 2, `chat000000${String(i)}`);
-    expect(() => start(made, 9, 'chat0000009')).toThrow('already answering');
+    expect(made.children).toHaveLength(24);
+    expect(() => start(made, 27, 'chat0000025')).toThrow('already answering 24 chats');
   });
 
   test('a box that cannot start the process refuses before anything is kept', () => {

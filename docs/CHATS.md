@@ -832,11 +832,11 @@ networks.
   Measured with `scripts/sdk-runner/chat-follow-up.ts` (the daemon's `ChatTurns` running the real
   `metro chat` against a local daemon and a scripted model, a follow-up 9 s after the reply): from
   the follow-up to its first model request, a median of 494 ms on main and 16 ms with this change, on a Mac.
-- **Places**: at most 3 sessions answering a person at once per box (`RUNNING_MAX`, 429 `The agent
-  is already answering 3 chats.` for a new chat), counting model work only: a session that only
-  waits on its workers takes no place. At most 5 live sessions per box (`LIVE_MAX`, 429 `The agent
-  already keeps 5 chats open while their workers run. Stop the workers in one of them, or try again
-  when they finish.`). A message to a session that only waits on workers while 3 others answer, or
+- **Places**: at most 24 sessions answering a person at once per box (`RUNNING_MAX`, 429 `The agent
+  is already answering 24 chats.` for a new chat), counting model work only: a session that only
+  waits on its workers takes no place. At most 26 live sessions per box (`LIVE_MAX`, 429 `The agent
+  already keeps 26 chats open while their workers run. Stop the workers in one of them, or try again
+  when they finish.`). A message to a session that only waits on workers while 24 others answer, or
   to a session that is ending, waits in memory (`chat/queue.ts`, 20 per chat, 409 after; the ticket
   stays usable) and goes in, each as its own turn, when a place frees or the old process exited. A
   daemon restart forgets what waits; those messages stay unanswered and Try again starts them.

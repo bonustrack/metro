@@ -126,10 +126,10 @@ describe("a chat's session is kept after its reply, for the next message of the 
       answer(last(made), `msg0000000${String(i)}`);
       await until(() => made.turns.runningCount() === 0);
     }
-    expect(made.turns.start(input(9, { chat: 'chat0000009' }))).toEqual({ queued: false });
+    expect(made.turns.start(input(LIVE_MAX + 1, { chat: 'chat0000027' }))).toEqual({ queued: false });
     expect(made.children).toHaveLength(LIVE_MAX + 1);
     expect(ended(keptChild)).toBe(true);
-    expect(() => made.turns.start(input(8, { chat: 'chat0000008' }))).toThrow(`keeps ${String(LIVE_MAX)} chats open`);
+    expect(() => made.turns.start(input(LIVE_MAX + 2, { chat: 'chat0000028' }))).toThrow(`keeps ${String(LIVE_MAX)} chats open`);
   });
 
   test('a message the kept session does not take in time ends with an error, the session is ended, and the next one starts fresh', async () => {

@@ -74,7 +74,7 @@ describe('a chat answers at once, keeps its workers running and posts their resu
     }
     expect(made.turns.runningCount()).toBe(0);
     expect(made.turns.liveCount()).toBe(LIVE_MAX);
-    expect(() => startTurn(made, 9, 'chat0000009')).toThrow(`keeps ${String(LIVE_MAX)} chats open while their workers run`);
+    expect(() => startTurn(made, LIVE_MAX + 1, 'chat0000027')).toThrow(`keeps ${String(LIVE_MAX)} chats open while their workers run`);
   });
 
   test('a post from the agent is saved as a follow-up after the last message its session answered, and the live view shows it while it is written', async () => {
@@ -225,13 +225,13 @@ describe('a chat answers at once, keeps its workers running and posts their resu
     await until(() => made.turns.runningCount() === 0);
     for (let i = 2; i <= RUNNING_MAX + 1; i += 1) startTurn(made, i, `chat000000${String(i)}`);
     await tick(20);
-    expect(send(made, 'msg00000009', 'status?')).toEqual({ queued: true });
+    expect(send(made, 'msg00000026', 'status?')).toEqual({ queued: true });
     for (let i = 0; i < CHAT_QUEUE_MAX - 1; i += 1) send(made, `msgq${String(i).padStart(7, '0')}`, 'more');
     expect(() => send(made, 'msgqoverfull', 'too many')).toThrow(`${String(CHAT_QUEUE_MAX)} messages waiting`);
     expect(only(made.children).sent).toHaveLength(1);
     answer(only(made.children, 1), 'msg00000002', 'Other chat done.');
     await until(() => only(made.children).sent.length > 1);
-    expect(only(made.children).sent[1]).toMatchObject({ t: 'turn', id: 'msg00000009' });
+    expect(only(made.children).sent[1]).toMatchObject({ t: 'turn', id: 'msg00000026' });
     expect(only(made.children).sent).toHaveLength(CHAT_QUEUE_MAX + 1);
   });
 

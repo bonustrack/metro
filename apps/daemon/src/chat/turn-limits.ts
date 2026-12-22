@@ -1,5 +1,5 @@
-export const RUNNING_MAX = 3;
-export const LIVE_MAX = 5;
+export const RUNNING_MAX = 24;
+export const LIVE_MAX = RUNNING_MAX + 2;
 export const KEEP_MS = 10 * 60_000;
 export const TURN_MAX_MS = 2 * 60 * 60_000;
 export const LIVE_MAX_MS = 8 * 60 * 60_000;
