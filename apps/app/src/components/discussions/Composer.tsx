@@ -233,13 +233,10 @@ function Box({ hint, field, action, chips, notes, under, below, floating, onFocu
 }
 
 function Under({ buttons, footer, dictation, disabled }: { buttons: ReactNode; footer: ReactNode; dictation: ComposerDictationState; disabled: boolean }): ReactNode {
-  if (dictation.active) return <DictationBar state={dictation} />;
   return (
     <>
-      {buttons}
-      <Column weight={1} />
-      {footer}
-      <DictateButton state={dictation} disabled={disabled} />
+      {dictation.active ? <DictationBar state={dictation} /> : <>{buttons}<Column weight={1} />{footer}</>}
+      {!dictation.active || dictation.holding ? <DictateButton state={dictation} disabled={disabled} /> : null}
     </>
   );
 }

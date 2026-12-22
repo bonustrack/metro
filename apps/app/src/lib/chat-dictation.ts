@@ -51,6 +51,11 @@ export interface SpeechResultItemLike {
 export const WAVEFORM_BARS = 18;
 export const WAVEFORM_FLOOR = 0.14;
 export const WAVEFORM_IDLE: readonly number[] = Array.from({ length: WAVEFORM_BARS }, () => WAVEFORM_FLOOR);
+export const HOLD_FINISH_MS = 350;
+
+export function shouldFinishHold(heldMs: number, phase: DictationPhase): boolean {
+  return phase === 'listening' && heldMs >= HOLD_FINISH_MS;
+}
 
 const DEFAULT_REGION: Record<string, string> = {
   ar: 'ar-SA',

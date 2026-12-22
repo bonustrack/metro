@@ -6,6 +6,7 @@ import {
   extractSpeechTranscript,
   fallbackWaveformLevels,
   formatElapsed,
+  HOLD_FINISH_MS,
   joinSpeech,
   langDisplayName,
   nativeSpeechInfo,
@@ -13,6 +14,7 @@ import {
   sampleWaveformLevels,
   shiftWaveformLevel,
   shortLangLabel,
+  shouldFinishHold,
   smoothLevels,
   speechErrorMessage,
   speechLanguageCandidates,
@@ -152,5 +154,13 @@ describe('waveform and timer formatting', () => {
     expect(speechErrorMessage('interrupted')).toContain('interrupted');
     expect(speechErrorMessage('busy')).toContain('busy');
     expect(speechErrorMessage('unknown-code')).toContain('unexpectedly');
+  });
+
+  test('finishes press-and-hold only after the hold threshold while listening', () => {
+    expect(shouldFinishHold(HOLD_FINISH_MS - 1, 'listening')).toBe(false);
+    expect(shouldFinishHold(HOLD_FINISH_MS, 'listening')).toBe(true);
+    expect(shouldFinishHold(HOLD_FINISH_MS + 500, 'preparing')).toBe(false);
+    expect(shouldFinishHold(HOLD_FINISH_MS + 500, 'downloading')).toBe(false);
+    expect(shouldFinishHold(HOLD_FINISH_MS + 500, 'idle')).toBe(false);
   });
 });

@@ -70,11 +70,13 @@ interface TipPressProps {
   tip: string;
   disabled?: boolean;
   onPress: () => void;
+  onPressIn?: () => void;
+  onPressOut?: () => void;
   style: (hovered: boolean, pressed: boolean) => ViewStyle;
   children: (hovered: boolean) => ReactNode;
 }
 
-function TipPress({ label, tip, disabled = false, onPress, style, children }: TipPressProps): ReactNode {
+function TipPress({ label, tip, disabled = false, onPress, onPressIn, onPressOut, style, children }: TipPressProps): ReactNode {
   const [hovered, hover] = useHover();
   const shown = topTip(tip);
   const enter = (event: { currentTarget: unknown }): void => {
@@ -85,13 +87,18 @@ function TipPress({ label, tip, disabled = false, onPress, style, children }: Ti
     hover.onHoverOut();
     hideRailTip();
   };
+  const pressIn = (): void => {
+    hideRailTip();
+    onPressIn?.();
+  };
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      onPressIn={hideRailTip}
+      onPressIn={pressIn}
+      onPressOut={onPressOut}
       onHoverIn={enter}
       onHoverOut={leave}
       style={({ pressed }) => style(hovered, pressed)}
@@ -104,16 +111,27 @@ function TipPress({ label, tip, disabled = false, onPress, style, children }: Ti
 export function DictateButton({ state, disabled }: { state: ComposerDictationState; disabled: boolean }): ReactNode {
   const palette = useKitPalette();
   if (!state.available) return null;
-  const off = disabled || state.phase !== 'idle';
+  const held = state.holding && state.phase === 'listening';
+  const off = disabled || (!state.holding && state.phase !== 'idle');
+  const bg = (hovered: boolean, pressed: boolean): ViewStyle | null => {
+    if (held) return { backgroundColor: palette.link };
+    return hovered || pressed ? { backgroundColor: palette.inputBg } : null;
+  };
+  const iconColor = (hovered: boolean): string => {
+    if (held) return palette.bg;
+    return hovered && !off ? palette.link : palette.text;
+  };
   return (
     <TipPress
       label="Dictate"
-      tip="Dictate"
+      tip="Click or hold to dictate"
       disabled={off}
       onPress={state.start}
-      style={(hovered, pressed) => StyleSheet.flatten([styles.button, hovered || pressed ? { backgroundColor: palette.inputBg } : null, disabled ? styles.dim : null])}
+      onPressIn={state.pressIn}
+      onPressOut={state.pressOut}
+      style={(hovered, pressed) => StyleSheet.flatten([styles.button, bg(hovered, pressed), disabled ? styles.dim : null])}
     >
-      {(hovered) => (state.phase === 'preparing' ? <Spinner /> : <Icon name="microphone" size={GHOST_ICON_SIZE} color={hovered && !off ? palette.link : palette.text} />)}
+      {(hovered) => (state.phase === 'preparing' ? <Spinner /> : <Icon name="microphone" size={GHOST_ICON_SIZE} color={iconColor(hovered)} />)}
     </TipPress>
   );
 }
@@ -168,14 +186,16 @@ export function DictationBar({ state }: { state: ComposerDictationState }): Reac
         <Spinner />
         <Text size="xs" color="secondary" numberOfLines={1}>Downloading speech model...</Text>
         <Column weight={1} />
-        <TipPress
-          label="Cancel download"
-          tip="Cancel"
-          onPress={state.discard}
-          style={(hovered, pressed) => StyleSheet.flatten([styles.button, hovered || pressed ? { backgroundColor: palette.inputBg } : null])}
-        >
-          {(hovered) => <Icon name="close" size={GHOST_ICON_SIZE} color={hovered ? palette.link : palette.text} />}
-        </TipPress>
+        {state.holding ? null : (
+          <TipPress
+            label="Cancel download"
+            tip="Cancel"
+            onPress={state.discard}
+            style={(hovered, pressed) => StyleSheet.flatten([styles.button, hovered || pressed ? { backgroundColor: palette.inputBg } : null])}
+          >
+            {(hovered) => <Icon name="close" size={GHOST_ICON_SIZE} color={hovered ? palette.link : palette.text} />}
+          </TipPress>
+        )}
       </Row>
     );
   }
@@ -188,24 +208,26 @@ export function DictationBar({ state }: { state: ComposerDictationState }): Reac
         <LangPicker state={state} />
       </Row>
       <Column weight={1} />
-      <Row align="center" gap={4} style={NO_SHRINK}>
-        <TipPress
-          label="Discard dictation"
-          tip="Discard"
-          onPress={state.discard}
-          style={(hovered, pressed) => StyleSheet.flatten([styles.button, hovered || pressed ? { backgroundColor: palette.inputBg } : null])}
-        >
-          {(hovered) => <Icon name="close" size={GHOST_ICON_SIZE} color={hovered ? palette.link : palette.text} />}
-        </TipPress>
-        <TipPress
-          label="Done dictating"
-          tip="Done"
-          onPress={state.finish}
-          style={(hovered, pressed) => StyleSheet.flatten([styles.button, { backgroundColor: hovered || pressed ? palette.bg : palette.inputBg }])}
-        >
-          {() => <Icon name="check" size={ICON_SIZE.md} color={palette.link} />}
-        </TipPress>
-      </Row>
+      {state.holding ? null : (
+        <Row align="center" gap={4} style={NO_SHRINK}>
+          <TipPress
+            label="Discard dictation"
+            tip="Discard"
+            onPress={state.discard}
+            style={(hovered, pressed) => StyleSheet.flatten([styles.button, hovered || pressed ? { backgroundColor: palette.inputBg } : null])}
+          >
+            {(hovered) => <Icon name="close" size={GHOST_ICON_SIZE} color={hovered ? palette.link : palette.text} />}
+          </TipPress>
+          <TipPress
+            label="Done dictating"
+            tip="Done"
+            onPress={state.finish}
+            style={(hovered, pressed) => StyleSheet.flatten([styles.button, { backgroundColor: hovered || pressed ? palette.bg : palette.inputBg }])}
+          >
+            {() => <Icon name="check" size={ICON_SIZE.md} color={palette.link} />}
+          </TipPress>
+        </Row>
+      )}
     </Row>
   );
 }
