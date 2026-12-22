@@ -2,22 +2,27 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { chatSentModelOf, type SentModel } from '@metro-labs/core/chat';
 import type { ModelSettings, Provider } from '@metro-labs/client/api/model';
 import { modelSite } from '@metro-labs/client/api/providers';
-import { View } from 'react-native';
+import { Pressable, View, useWindowDimensions } from 'react-native';
+import { DropdownMenuSheet } from '@stage-labs/kit/react-native/menu';
+import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { Dropdown, type MenuSide } from '../Dropdown.js';
+import { BarPortal } from '../shell/BarSlot.js';
+import { useModelPane } from '../shell/ModelPane.js';
+import { useDropdownTrigger } from '../Dropdown.js';
 import { Icon } from '../Icon.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { ModelMenu, type ChoiceFacts } from './ModelMenu.js';
 import { ModelLogo } from './ModelLogo.js';
 import { ChoicePlaceholder, ModelName, PlaceholderLines, choiceStyles, listSettled, useModelRead, useRouteModel, type ModelSource } from './ModelName.js';
 import { choiceLabel, type ChoiceScope, type ModelChoice } from '../../lib/chat-choice.js';
-import { effortLabel, effortShort, levelFixed, mainEffortOf, type EffortChoice } from '../../lib/chat-effort.js';
+import { effortLabel, effortShort, modelEffort, mainEffortOf, type EffortChoice } from '../../lib/chat-effort.js';
 import { mainModelOf, pickedModelView, shownModel, type ChatModelView, type PickedView } from '../../lib/chat-model.js';
 import { connectionProvider, runtimeOf, switchWords, type ChatRuntime } from '../../lib/chat-last-model.js';
 import { chatConnections } from '../../lib/chat-model-menu.js';
 import { zdrCaveat, zdrCover, zdrTip } from '../../lib/chat-zdr.js';
 import { useModelListQuery } from '../../lib/model-queries.js';
+import { useModelShortcut } from '../../lib/menu-keys.js';
 import { NO_SHRINK } from '../../lib/style.js';
 import { hoverColor } from '../../lib/theme.js';
 
@@ -64,6 +69,7 @@ function switchesOf(settings: ModelSettings | undefined, from: ChatRuntime | nul
 }
 
 interface FactsInput {
+  effort: EffortChoice;
   source: ModelSource;
   pick: ModelChoice;
   pending: boolean;
@@ -71,7 +77,7 @@ interface FactsInput {
   onModel: (pick: ModelChoice) => void;
 }
 
-function useChoiceFacts({ source, pick, pending, from, onModel }: FactsInput): ChoiceFacts {
+function useChoiceFacts({ source, effort, pick, pending, from, onModel }: FactsInput): ChoiceFacts {
   const read = useModelRead(source);
   const route = useRouteModel(source);
   const picked = usePicked(source, pick);
@@ -81,8 +87,8 @@ function useChoiceFacts({ source, pick, pending, from, onModel }: FactsInput): C
   }, [gone, onModel]);
   const live = picked?.kind === 'shown' ? pick : null;
   const shown = picked === null ? route : shownModel(route, picked);
-  const fixed = levelFixed(providerOf(read.data, live), live === null ? routeId(read.data) : live.model);
-  const base = { read, live, logo: logoOf(read.data, live), routeName: route.kind === 'shown' ? route.label : null, zdr: zdrCover(read.data, live), main: mainEffortOf(read.data), fixed };
+  const reasoning = modelEffort(providerOf(read.data, live), live === null ? routeId(read.data) : live.model, effort, mainEffortOf(read.data));
+  const base = { read, live, logo: logoOf(read.data, live), routeName: route.kind === 'shown' ? route.label : null, zdr: zdrCover(read.data, live), ...reasoning };
   return { ...base, shown: pending ? PENDING_VIEW : shown, switchOf: switchesOf(read.data, from) };
 }
 
@@ -94,9 +100,9 @@ function useRevealed(pending: boolean): boolean {
   return revealed || !pending;
 }
 
-function FaceWords({ facts, effort, lit }: { facts: ChoiceFacts; effort: EffortChoice; lit: boolean }): ReactNode {
+function FaceWords({ facts, lit }: { facts: ChoiceFacts; lit: boolean }): ReactNode {
   if (facts.shown.kind === 'pending') return <PlaceholderLines />;
-  const word = <Text size="xs" color={lit ? 'text' : 'secondary'} numberOfLines={1} style={NO_SHRINK}>{effortShort(effort, facts.main)}</Text>;
+  const word = <Text size="xs" color={lit ? 'text' : 'secondary'} numberOfLines={1} style={NO_SHRINK}>{effortShort(facts.value, facts.main)}</Text>;
   if (facts.shown.kind !== 'shown') return word;
   return (
     <>
@@ -112,11 +118,11 @@ function FaceWords({ facts, effort, lit }: { facts: ChoiceFacts; effort: EffortC
   );
 }
 
-function Face({ facts, effort, lit }: { facts: ChoiceFacts; effort: EffortChoice; lit: boolean }): ReactNode {
+function Face({ facts, lit }: { facts: ChoiceFacts; lit: boolean }): ReactNode {
   const palette = useKitPalette();
   return (
     <>
-      <FaceWords facts={facts} effort={effort} lit={lit} />
+      <FaceWords facts={facts} lit={lit} />
       <View style={NO_SHRINK}>
         <Icon name="chevronDown" size={ICON_SIZE.sm} color={lit ? palette.link : palette.text} />
       </View>
@@ -136,20 +142,44 @@ interface PickerProps {
   onEffort: (effort: EffortChoice) => void;
 }
 
-export function ModelPicker({ source, mode, scope, pick, pending, from, onModel, effort, onEffort }: PickerProps): ReactNode {
+function ModelSheet({ children, close }: { children: ReactNode; close: () => void }): ReactNode {
+  const { height } = useWindowDimensions();
   const palette = useKitPalette();
+  return (
+    <DropdownMenuSheet open onClose={close} background={palette.bg} avoidKeyboard>
+      <Column height={Math.min(580, Math.round(height * 0.84))}>{children}</Column>
+    </DropdownMenuSheet>
+  );
+}
+
+function PickerButton({ mode, scope, onModel, onEffort, facts, pick }: Pick<PickerProps, 'mode' | 'scope' | 'onModel' | 'onEffort' | 'pick'> & { facts: ChoiceFacts }): ReactNode {
+  const palette = useKitPalette();
+  const pane = useModelPane();
+  const [sheet, setSheet] = useState(false);
+  const { open, show, node } = pane ?? { open: sheet, show: setSheet, node: null };
+  const { press: trigger, hover, lit } = useDropdownTrigger(open);
+  const close = (): void => { show(false); };
+  const toggle = (): void => { show(!open); };
+  useModelShortcut(toggle, open);
+  useEffect(() => () => { show(false); }, [show]);
+  const active = { backgroundColor: hoverColor(palette) };
+  const label = choiceLabel(facts.shown, facts.fixed ? null : effortLabel(facts.value, facts.main), zdrCaveat(facts.zdr));
+  const menu = <ModelMenu mode={mode} scope={scope} facts={facts} pick={pick} onModel={onModel} onEffort={onEffort} close={close} />;
+  return (
+    <>
+      <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={label} aria-expanded={open} onPress={toggle} style={[choiceStyles.trigger, lit && active]} {...hover}>
+        <Face facts={facts} lit={lit} />
+      </Pressable>
+      {!open ? null : node === null ? <ModelSheet close={close}>{menu}</ModelSheet> : <BarPortal content={menu} node={node} />}
+    </>
+  );
+}
+
+export function ModelPicker({ source, mode, scope, pick, pending, from, onModel, effort, onEffort }: PickerProps): ReactNode {
   const full = mode === 'full';
   const shownPick = full ? pick : null;
-  const facts = useChoiceFacts({ source, pick: shownPick, pending: full && pending, from: full ? from : null, onModel });
+  const facts = useChoiceFacts({ source, effort, pick: shownPick, pending: full && pending, from: full ? from : null, onModel });
   const revealed = useRevealed(facts.shown.kind === 'pending');
   if (!revealed) return <ChoicePlaceholder />;
-  const lit = { backgroundColor: hoverColor(palette) };
-  const menu = (close: () => void, room: number, side: MenuSide): ReactNode => (
-    <ModelMenu mode={mode} scope={scope} facts={facts} pick={shownPick} effort={effort} room={room} side={side} onModel={onModel} onEffort={onEffort} close={close} />
-  );
-  return (
-    <Dropdown label={choiceLabel(facts.shown, facts.fixed ? null : effortLabel(effort, facts.main), zdrCaveat(facts.zdr))} align="end" style={choiceStyles.trigger} hoverStyle={lit} menu={menu} shrink>
-      {(on: boolean) => <Face facts={facts} effort={effort} lit={on} />}
-    </Dropdown>
-  );
+  return <PickerButton key={source.agent} mode={mode} scope={scope} facts={facts} pick={shownPick} onModel={onModel} onEffort={onEffort} />;
 }

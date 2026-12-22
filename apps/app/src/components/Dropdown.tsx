@@ -130,7 +130,7 @@ interface TriggerState {
 
 export type MenuPosition = Placement | 'sheet';
 
-function useTrigger(opened: boolean, custom: boolean): TriggerState {
+export function useDropdownTrigger(opened: boolean, custom = true): TriggerState {
   const [hovered, hover] = useHover();
   const press = useRef<View>(null);
   useFocusBack(press, opened && custom);
@@ -147,7 +147,7 @@ export function DropdownTrigger({ opened, onOpen, custom = true, label, align = 
   const narrow = useIsNarrow();
   const viewport = useWindowDimensions();
   const trigger = useRef<View>(null);
-  const { press, lit, hover } = useTrigger(opened, custom);
+  const { press, lit, hover } = useDropdownTrigger(opened, custom);
   const open = (): void => {
     if (narrow) {
       onOpen('sheet');

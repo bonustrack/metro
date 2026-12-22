@@ -48,6 +48,10 @@
       *:focus-visible {
         outline: none !important;
       }
+      [data-testid="model-picker"] :is([role="button"], [role="switch"]):not([data-testid="model-option"]):focus-visible,
+      [data-testid="model-picker"] :has(> [data-testid="model-option"]:focus-visible) {
+        box-shadow: inset 0 0 0 2px var(--metro-scrollbar-thumb);
+      }
       html,
       body * {
         --metro-thumb: transparent;

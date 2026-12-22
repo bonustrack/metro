@@ -5,7 +5,7 @@ import type { ModelOption } from '@metro-labs/client/api/model-options';
 import { clearAccount } from '@metro-labs/client/auth/account';
 import type { ChatModel } from '@metro-labs/core/chat';
 import { installTestAccount } from '../../../packages/client/test/account-fixture.js';
-import { leadAt, modelMenu, offsetOf, type MenuInput, type ModelMenu } from '../src/lib/chat-model-menu.ts';
+import { modelMenu, type MenuInput, type ModelMenu } from '../src/lib/chat-model-menu.ts';
 import { favoriteModel, orderFavorites } from '../src/lib/chat-queries.ts';
 import type { ListRead } from '../src/lib/model-lists.ts';
 import { orgKey } from '../src/lib/queries.ts';
@@ -39,32 +39,33 @@ const ids = (menu: ModelMenu): string[] => menu.rows.map((row) => row.id);
 const groupIds = (menu: ModelMenu): string[][] => menu.groups.map((group) => (group.pane.kind === 'models' ? group.pane.rows.map((row) => row.id) : [group.pane.kind]));
 
 describe('favorite models in the model menu', () => {
-  test('come first in the order they were added, named with their account, and leave their account', () => {
+  test('keeps favorite order without removing or double counting any rows in All models', () => {
     const menu = modelMenu(input([OPUS, NEW]));
-    expect(menu.favorites).toEqual({ kind: 'models', rows: [expect.objectContaining({ id: OPUS.model, favorite: true, from: 'OpenRouter' }), expect.objectContaining({ id: NEW.model, favorite: true, from: 'ChatGPT Pro' })] });
-    expect(ids(menu)).toEqual(['anthropic/claude-opus-5', 'gpt-6.3', 'gpt-6.2', 'qwen/qwen-free']);
-    expect(groupIds(menu)).toEqual([['gpt-6.2'], ['qwen/qwen-free']]);
-    expect([leadAt(menu), offsetOf(menu, 0), offsetOf(menu, 1)]).toEqual([2, 2, 3]);
+    expect(menu.favorites).toEqual({ kind: 'models', rows: [expect.objectContaining({ id: OPUS.model, favorite: true, from: null }), expect.objectContaining({ id: NEW.model, favorite: true, from: null })] });
+    expect(groupIds(menu)).toEqual([['gpt-6.2', 'gpt-6.3'], ['anthropic/claude-opus-5', 'qwen/qwen-free']]);
+    expect(menu.count).toBe(4);
     expect(menu.rows.filter((row) => row.favorite).length).toBe(2);
   });
 
-  test('an account whose every model is a favorite leaves no empty group, and the Default tag and the choice follow the row', () => {
+  test('default and selection are identical in favorites and in the catalog', () => {
     const menu = modelMenu(input([ROUTE, NEW], { pick: NEW }));
-    expect(groupIds(menu)).toEqual([['anthropic/claude-opus-5', 'qwen/qwen-free']]);
+    expect(menu.favorites).toEqual({ kind: 'models', rows: menu.rows.slice(0, 2) });
     expect(menu.rows.slice(0, 2).map((row) => [row.id, row.main, row.selected])).toEqual([['gpt-6.2', true, false], ['gpt-6.3', false, true]]);
-    expect(menu.start).toBe(1);
   });
 
-  test('alone on one account, a favorite names no account', () => {
-    const menu = modelMenu(input([NEW], { connections: [CONNECTIONS[0] as ConnectionRow] }));
-    expect(menu.favorites).toEqual({ kind: 'models', rows: [expect.objectContaining({ id: NEW.model, from: null })] });
+  test('names the account only when another account has a model with the same display name', () => {
+    const lists = new Map(LISTS);
+    lists.set(ROUTER, ready('gpt-6.3'));
+    const menu = modelMenu(input([NEW], { lists }));
+    expect(menu.rows.map((row) => row.from)).toEqual([null, 'ChatGPT Pro', 'OpenRouter']);
+    expect(menu.favorites).toEqual({ kind: 'models', rows: [expect.objectContaining({ id: NEW.model, from: 'ChatGPT Pro' })] });
   });
 
   test('nothing shows while the favorites are not known, and the section waits for the lists of its accounts', () => {
     const unknown = modelMenu(input(null));
     expect([unknown.favorites, unknown.lead, unknown.rows, groupIds(unknown)]).toEqual([null, null, [], [['loading'], ['loading']]]);
     const waiting = modelMenu(input([OPUS, NEW], { lists: new Map([[CODEX, LISTS.get(CODEX) as ListRead], [ROUTER, LOADING]]) }));
-    expect([waiting.favorites, groupIds(waiting), ids(waiting)]).toEqual([{ kind: 'loading' }, [['gpt-6.2'], ['loading']], ['gpt-6.2']]);
+    expect([waiting.favorites, groupIds(waiting), waiting.count]).toEqual([{ kind: 'loading' }, [['gpt-6.2', 'gpt-6.3'], ['loading']], null]);
   });
 
   test('a favorite whose account failed, signed out, went away or no longer lists the model is left out, and no favorite means no section', () => {
@@ -82,7 +83,7 @@ describe('favorite models in the model menu', () => {
 
   test('the ZDR filter hides a favorite of an account without ZDR, and of a model without a ZDR endpoint', () => {
     const menu = modelMenu(input([NEW, OPUS, { connection: ROUTER, model: 'meta/llama' }], { zdrOnly: true }));
-    expect([menu.favorites, groupIds(menu)]).toEqual([{ kind: 'models', rows: [expect.objectContaining({ id: OPUS.model })] }, [['qwen/qwen-free']]]);
+    expect([menu.favorites, groupIds(menu)]).toEqual([{ kind: 'models', rows: [expect.objectContaining({ id: OPUS.model })] }, [['anthropic/claude-opus-5', 'qwen/qwen-free']]]);
   });
 });
 

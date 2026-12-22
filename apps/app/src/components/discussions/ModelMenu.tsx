@@ -1,293 +1,186 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { StyleSheet, View, type TextInput, type ViewStyle } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
-import { DROPDOWN_MENU, DropdownMenu, DropdownMenuSeparator } from '@stage-labs/kit/react-native/menu';
-import { Row } from '@stage-labs/kit/react-native/row';
+import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
 import type { ModelSettings } from '@metro-labs/client/api/model';
-import type { EffortLevel } from '@metro-labs/client/api/model-route';
-import type { MenuSide } from '../Dropdown.js';
-import { ChoiceList, type RowActions } from './ChoiceList.js';
-import { EffortBack, EffortLevels, EffortRow, LockedModel, ROW_PAD, SearchRow, useFieldFocus, type Search } from './MenuParts.js';
+import { PANE_GUTTER } from '../ui/sizes.js';
+import { ChoiceList } from './ChoiceList.js';
+import { Effort, Header, LockedModel, ROW_PAD, SearchRow } from './MenuParts.js';
 import type { SettingsRead } from './ModelName.js';
+import type { RowActions } from './ModelRow.js';
 import { sameModel, type ChoiceScope, type ModelChoice } from '../../lib/chat-choice.js';
-import type { EffortChoice } from '../../lib/chat-effort.js';
+import { effortStep, type EffortChoice, type modelEffort } from '../../lib/chat-effort.js';
 import type { ChatModelView } from '../../lib/chat-model.js';
 import { favoriteModel, orderFavorites, useFavoriteModels } from '../../lib/chat-queries.js';
-import { chatConnections, choiceStep, cursorAt, modelMenu, rowChoice, rowModel, usableAccounts, type LevelsView, type MenuRow, type ModelMenu as Menu, type RowKey } from '../../lib/chat-model-menu.js';
+import { chatConnections, modelMenu, rowChoice, rowModel, usableAccounts, type MenuRow, type ModelMenu as Menu } from '../../lib/chat-model-menu.js';
 import { zdrLine, type ZdrCover } from '../../lib/chat-zdr.js';
 import { logError } from '../../lib/log.js';
-import { useIsTouch } from '../../lib/media.js';
-import { TOGGLE, useMenuKeys } from '../../lib/menu-keys.js';
+import { useIsNarrow, useIsTouch } from '../../lib/media.js';
+import { focusExpanded, focusModel, TOGGLE, useMenuKeys } from '../../lib/menu-keys.js';
 import { useModelLists, type ListRead } from '../../lib/model-lists.js';
 
-const MENU_WIDTH = 320;
-const FLYOUT_WIDTH = 212;
-const FLYOUT_WIDE = 252;
-const FLYOUT_GAP = 6;
-const LIST_MAX = 300;
-const SHEET_LIST_MAX = 420;
-const OPEN_AFTER = 150;
-const CLOSE_AFTER = 250;
-
 const styles = StyleSheet.create({
-  panel: { width: MENU_WIDTH, paddingHorizontal: 6 },
-  sheet: { width: '100%', paddingHorizontal: 12 },
-  left: { position: 'absolute', bottom: -DROPDOWN_MENU.padY, right: '100%', marginRight: FLYOUT_GAP },
-  right: { position: 'absolute', bottom: -DROPDOWN_MENU.padY, left: '100%', marginLeft: FLYOUT_GAP },
-  fill: { alignSelf: 'stretch', paddingHorizontal: 6 },
+  pane: { flex: 1, minWidth: 0, minHeight: 0 },
+  list: { paddingHorizontal: PANE_GUTTER - ROW_PAD, paddingTop: 4, paddingBottom: 16 },
 });
 
-export interface ChoiceFacts {
+export interface ChoiceFacts extends ReturnType<typeof modelEffort> {
   read: SettingsRead;
   shown: ChatModelView;
   live: ModelChoice;
   logo: string | null;
   routeName: string | null;
   zdr: ZdrCover;
-  main: EffortLevel | null;
-  fixed: boolean;
   switchOf: (account: string) => string | null;
 }
 
-interface Browse extends Search {
-  at: number | null;
-  reveal: boolean;
+interface Browse {
   menu: Menu | null;
   lists: ReadonlyMap<string, ListRead>;
-  move: (at: number, reveal: boolean) => void;
+  query: string;
+  zdrOnly: boolean;
+  change: (text: string) => void;
+  filter: (on: boolean) => void;
 }
-
-interface Cursor {
-  key: RowKey | null;
-  reveal: boolean;
-}
-
-const OPENED: Cursor = { key: null, reveal: true };
 
 function useBrowse(settings: ModelSettings | undefined, facts: ChoiceFacts): Browse {
-  const field = useRef<TextInput>(null);
-  const [query, setQuery] = useState('');
-  const [cursor, setCursor] = useState(OPENED);
-  const [zdrOnly, setZdrOnly] = useState(false);
-  const lists = useModelLists(settings === undefined ? [] : usableAccounts(chatConnections(settings)).map((account) => account.id));
+  const [query, change] = useState('');
+  const [zdrOnly, filter] = useState(false);
+  const connections = settings === undefined ? [] : chatConnections(settings);
+  const lists = useModelLists(usableAccounts(connections).map((account) => account.id));
   const favorites = useFavoriteModels();
   const route = settings?.route ?? null;
   const known = favorites.data ?? (favorites.isError ? [] : null);
-  const menu = settings === undefined || route === null ? null : modelMenu({ connections: chatConnections(settings), lists, pick: facts.live, route: route.primary, routeName: facts.routeName, query, zdrOnly, favorites: known });
-  const at = cursorAt(menu, cursor.key);
-  useFieldFocus(field);
-  return {
-    query,
-    zdrOnly,
-    at,
-    reveal: cursor.reveal,
-    menu,
-    lists,
-    field,
-    type: (text) => { setQuery(text); setCursor(OPENED); },
-    filter: (on) => { setZdrOnly(on); setCursor(OPENED); },
-    move: (to, reveal) => {
-      const row = menu?.rows[to];
-      if (row !== undefined && (to !== at || reveal !== cursor.reveal)) setCursor({ key: { account: row.account, id: row.id }, reveal });
-    },
-  };
+  const menu = route === null ? null : modelMenu({ connections, lists, pick: facts.live, route: route.primary, routeName: facts.routeName, query, zdrOnly, favorites: known });
+  return { menu, lists, query, zdrOnly, change, filter };
 }
 
-interface Levels {
-  open: boolean;
-  set: (open: boolean) => void;
-  later: (open: boolean) => void;
-  cancel: () => void;
-}
-
-interface Timer {
-  id: ReturnType<typeof setTimeout>;
-  to: boolean;
-}
-
-function useLevels(): Levels {
-  const [open, setOpen] = useState(false);
-  const timer = useRef<Timer | null>(null);
-  const cancel = (): void => {
-    if (timer.current !== null) clearTimeout(timer.current.id);
-    timer.current = null;
-  };
-  useEffect(() => () => {
-    if (timer.current !== null) clearTimeout(timer.current.id);
-  }, []);
-  const later = (next: boolean): void => {
-    if (timer.current?.to === next) return;
-    cancel();
-    if (next !== open) timer.current = { to: next, id: setTimeout(() => { timer.current = null; setOpen(next); }, next ? OPEN_AFTER : CLOSE_AFTER) };
-  };
-  return { open, set: (next) => { cancel(); setOpen(next); }, later, cancel };
-}
-
-interface Choose {
-  model: (row: MenuRow) => void;
-  effort: (next: EffortChoice, closing: boolean) => void;
-}
-
-interface KeysInput {
-  browse: Browse;
-  effort: EffortChoice;
-  main: EffortLevel | null;
-  fixed: boolean;
-  levels: LevelsView;
-  choose: Choose;
-  back: () => void;
-  close: () => void;
-}
-
-function useChoiceKeys({ browse, effort, main, fixed, levels, choose, back, close }: KeysInput, own: RefObject<View | null>): void {
-  const touch = useIsTouch();
-  useMenuKeys((key) => {
-    if (touch) return false;
-    if (key === TOGGLE) {
-      browse.filter(!browse.zdrOnly);
-      return true;
-    }
-    const move = choiceStep({ menu: browse.menu, at: browse.at, effort, main, fixed, levels }, key);
-    if (move === null) return false;
-    if (move.kind === 'move') browse.move(move.at, true);
-    else if (move.kind === 'pick') choose.model(move.row);
-    else if (move.kind === 'effort') choose.effort(move.effort, false);
-    else if (move.kind === 'back') back();
-    else close();
-    return true;
-  }, own);
-}
-
-export interface MenuProps {
+interface MenuProps {
   mode: 'effort' | 'full';
   scope: ChoiceScope;
   facts: ChoiceFacts;
   pick: ModelChoice;
-  effort: EffortChoice;
-  room: number;
-  side: MenuSide;
   onModel: (pick: ModelChoice) => void;
   onEffort: (effort: EffortChoice) => void;
   close: () => void;
 }
 
-function levelsOf(open: boolean, page: boolean): LevelsView {
-  if (!open) return 'none';
-  return page ? 'page' : 'flyout';
-}
-
-interface BodyProps {
-  props: MenuProps;
-  browse: Browse;
-  view: LevelsView;
-  levels: Levels;
-  actions: RowActions;
-  choose: Choose;
-}
-
-function ZdrLine({ scope, cover }: { scope: ChoiceScope; cover: ZdrCover }): ReactNode {
-  const line = zdrLine(scope, cover);
-  if (line === null) return null;
-  return (
-    <Row padding={{ x: ROW_PAD, bottom: 4 }}>
-      <Text size="2xs" color="secondary">{line}</Text>
-    </Row>
-  );
-}
-
-const searchable = (read: SettingsRead, menu: Menu | null): boolean => (menu === null ? read.data === undefined && !read.failed : !menu.noAccount);
-
-function Models({ props, browse, view, levels, actions }: BodyProps): ReactNode {
-  const { facts, effort } = props;
-  const hovers = props.side !== 'sheet' && !actions.touch;
-  return (
-    <>
-      {searchable(facts.read, browse.menu) ? <SearchRow browse={browse} filter={browse.menu?.zdrFilter === true} tall={actions.tall} /> : null}
-      <ZdrLine scope={props.scope} cover={facts.zdr} />
-      <ChoiceList read={facts.read} state={browse} actions={actions} maxHeight={props.side === 'sheet' ? SHEET_LIST_MAX : LIST_MAX} />
-      {facts.fixed ? null : (
-        <>
-          <DropdownMenuSeparator />
-          <EffortRow effort={effort} main={facts.main} open={view !== 'none'} tall={actions.tall} onOpen={() => { levels.set(true); }}
-            onHover={hovers ? (on) => { if (on) levels.later(true); else levels.cancel(); } : undefined} />
-        </>
-      )}
-    </>
-  );
-}
-
-function Body(body: BodyProps): ReactNode {
-  const { props, view, levels, actions, choose } = body;
-  const pickEffort = (next: EffortChoice): void => { choose.effort(next, true); };
-  if (view === 'page')
-    return (
-      <>
-        <EffortBack tall={actions.tall} onBack={() => { levels.set(false); }} />
-        <EffortLevels effort={props.effort} main={props.facts.main} tall={actions.tall} onPick={pickEffort} />
-      </>
-    );
-  if (props.mode === 'effort')
-    return (
-      <>
-        <LockedModel shown={props.facts.shown} />
-        <EffortLevels effort={props.effort} main={props.facts.main} tall={actions.tall} onPick={pickEffort} />
-      </>
-    );
-  return <Models {...body} />;
-}
-
-function choose({ pick, effort, onModel, onEffort, close }: MenuProps): Choose {
-  return {
-    model: (row) => {
-      const next = rowChoice(row);
-      if (!sameModel(next, pick)) onModel(next);
-      close();
-    },
-    effort: (next, closing) => {
-      if (next !== effort) onEffort(next);
-      if (closing) close();
-    },
+function usePanel(browse: Browse, props: MenuProps, own: RefObject<View | null>) {
+  const [all, setAll] = useState(false);
+  const [edit, setEdit] = useState(false);
+  const [expanded, expand] = useState<string | null>(null);
+  const [adjusting, adjust] = useState(props.mode === 'effort');
+  const scroll = useRef<ScrollView>(null);
+  const touch = useIsTouch();
+  const change = (text: string): void => {
+    browse.change(text);
+    expand(null);
+    scroll.current?.scrollTo({ y: 0, animated: false });
   };
+  const reset = (): void => {
+    change('');
+    browse.filter(false);
+    if (!touch) focusModel(own, 'search');
+  };
+  const page = (catalog: boolean): void => {
+    change('');
+    browse.filter(false);
+    setEdit(false);
+    setAll(catalog);
+    adjust(false);
+  };
+  const back = (): void => {
+    page(false);
+    if (!touch) focusModel(own, 'all');
+  };
+  const escape = (): void => {
+    if (expanded !== null) {
+      focusExpanded(own);
+      expand(null);
+    } else if (adjusting) {
+      adjust(false);
+      focusModel(own, 'effort');
+    } else if (edit) setEdit(false);
+    else if (browse.query !== '' || browse.zdrOnly) reset();
+    else if (all) back();
+    else props.close();
+  };
+  return { all, edit, expanded, expand, adjusting, adjust, scroll, change, reset, page, back, escape, toggle: () => { setEdit(!edit); expand(null); } };
 }
 
-interface FlyoutProps {
-  effort: EffortChoice;
-  main: EffortLevel | null;
-  side: 'left' | 'right';
-  onPick: (effort: EffortChoice) => void;
-  onEnter: () => void;
+type Panel = ReturnType<typeof usePanel>;
+
+function useRowActions(props: MenuProps, browse: Browse, panel: Panel, own: RefObject<View | null>): RowActions {
+  const narrow = useIsNarrow();
+  const touch = useIsTouch();
+  const client = useQueryClient();
+  const onPick = (row: MenuRow): void => {
+    const next = rowChoice(row);
+    if (!sameModel(next, props.pick)) props.onModel(next);
+    if (narrow) props.close();
+    else {
+      panel.page(false);
+      if (!touch) focusModel(own, 'selected');
+    }
+  };
+  const onStar = (row: MenuRow): void => {
+    favoriteModel(client, rowModel(row), !row.favorite).catch(logError('favorite model'));
+    if (panel.all) return;
+    panel.expand(null);
+    const favorites = browse.menu?.favorites;
+    const index = favorites?.kind === 'models' ? favorites.rows.indexOf(row) : -1;
+    if (!touch) focusModel(own, Math.max(0, index));
+  };
+  const onOrder = (rows: MenuRow[]): void => { orderFavorites(client, rows.map(rowModel)).catch(logError('favorite order')); };
+  return { edit: panel.edit, all: panel.all, expanded: panel.expanded, connections: props.facts.read.data?.connections ?? [], switchOf: props.facts.switchOf, onPick, onExpand: panel.expand, onStar, onOrder };
 }
 
-function Flyout({ effort, main, side, onPick, onEnter }: FlyoutProps): ReactNode {
-  const frame = StyleSheet.flatten([side === 'left' ? styles.left : styles.right, { width: main === 'asked' ? FLYOUT_WIDE : FLYOUT_WIDTH }]);
-  return (
-    <View style={frame} onPointerEnter={onEnter}>
-      <DropdownMenu style={styles.fill}>
-        <EffortLevels effort={effort} main={main} tall={false} onPick={onPick} />
-      </DropdownMenu>
-    </View>
-  );
+function usePanelKeys(own: RefObject<View | null>, panel: Panel, browse: Browse, props: MenuProps): void {
+  const touch = useIsTouch();
+  const loading = browse.menu?.count === null;
+  const opened = useRef(false);
+  useEffect(() => {
+    if (touch || opened.current || panel.all) return;
+    if (loading) {
+      own.current?.focus();
+      return;
+    }
+    opened.current = true;
+    focusModel(own, 'selected');
+  }, [touch, own, loading, panel.all]);
+  useMenuKeys(own, (key) => {
+    if (key === 'Escape') panel.escape();
+    else if (key === TOGGLE) browse.filter(!browse.zdrOnly);
+    else if ((key === 'ArrowRight' || key === 'ArrowLeft') && !props.facts.fixed) props.onEffort(effortStep(props.facts.levels, key === 'ArrowRight' ? 1 : -1));
+    else return false;
+    return true;
+  });
 }
 
 export function ModelMenu(props: MenuProps): ReactNode {
-  const touch = useIsTouch();
+  const { facts, scope, close } = props;
+  const full = props.mode === 'full';
   const own = useRef<View>(null);
-  const levels = useLevels();
-  const browse = useBrowse(props.mode === 'full' ? props.facts.read.data : undefined, props.facts);
-  const sheet = props.side === 'sheet';
-  const view = levelsOf(levels.open, sheet || touch);
-  const chosen = choose(props);
-  const client = useQueryClient();
-  const star = (row: MenuRow): void => { favoriteModel(client, rowModel(row), !row.favorite).catch(logError('favorite model')); };
-  const order = (rows: MenuRow[]): void => { orderFavorites(client, rows.map(rowModel)).catch(logError('favorite order')); };
-  const actions: RowActions = { tall: sheet || touch, touch, switchOf: props.facts.switchOf, onPick: chosen.model, onPoint: (at) => { browse.move(at, false); levels.later(false); }, onStar: star, onOrder: order };
-  useChoiceKeys({ browse, effort: props.effort, main: props.facts.main, fixed: props.facts.fixed, levels: view, choose: chosen, back: () => { levels.set(false); }, close: props.close }, own);
-  const frame: ViewStyle = StyleSheet.flatten([sheet ? styles.sheet : styles.panel, sheet ? null : { maxHeight: Math.max(props.room - 2 * DROPDOWN_MENU.padY, 0) }]);
+  const browse = useBrowse(full ? facts.read.data : undefined, facts);
+  const panel = usePanel(browse, props, own);
+  const actions = useRowActions(props, browse, panel, own);
+  usePanelKeys(own, panel, browse, props);
+  const line = zdrLine(scope, facts.zdr);
+  const choose = (value: EffortChoice): void => {
+    props.onEffort(value);
+    panel.adjust(false);
+    focusModel(own, 'effort');
+  };
   return (
-    <View ref={own} style={frame}>
-      <Body props={props} browse={browse} view={view} levels={levels} actions={actions} choose={chosen} />
-      {view === 'flyout' && props.side !== 'sheet' ? <Flyout effort={props.effort} main={props.facts.main} side={props.side} onPick={(next) => { chosen.effort(next, true); }} onEnter={levels.cancel} /> : null}
+    <View ref={own} testID="model-picker" tabIndex={-1} accessibilityLabel="Model picker" style={styles.pane}>
+      <Header full={full} all={panel.all} edit={panel.edit} toggle={panel.toggle} back={panel.back} close={close} />
+      {panel.all ? <SearchRow query={browse.query} count={browse.menu?.count ?? null} change={panel.change} clear={panel.reset} filter={browse.menu?.zdrFilter === true} zdrOnly={browse.zdrOnly} onFilter={browse.filter} /> : null}
+      <ScrollView ref={panel.scroll} style={styles.pane} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+        {line === null ? null : <Column padding={{ x: ROW_PAD, y: 8 }}><Text size="xs" color="secondary">{line}</Text></Column>}
+        {full ? <ChoiceList read={facts.read} menu={browse.menu} lists={browse.lists} actions={actions} open={() => { panel.page(true); }} reset={panel.reset} /> : <LockedModel shown={facts.shown} />}
+      </ScrollView>
+      <Effort levels={facts.levels} open={panel.adjusting} toggle={() => { panel.adjust(!panel.adjusting); }} choose={choose} />
     </View>
   );
 }

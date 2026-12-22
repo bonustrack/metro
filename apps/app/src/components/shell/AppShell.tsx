@@ -9,6 +9,7 @@ import { type Selection } from '@metro-labs/client/selection';
 import { PageScroll } from '../PageScroll.js';
 import { Crumbs } from '../ui/PageHeader.js';
 import { PaneResizeHandle } from './PaneResizeHandle.js';
+import { ModelPaneFrame } from './ModelPane.js';
 import { MiniPane } from './MiniPane.js';
 import { PaneFooter } from './PaneFooter.js';
 import { SettingsPane } from './SettingsPane.js';
@@ -73,15 +74,17 @@ function DesktopShell({ selection, onLock, list, fluid = false, dock = false, ba
   return (
     <Row weight={1} align="start">
       {open ? <Sidebar selection={selection} onLock={onLock} list={list} bare={bare} /> : <MiniPane selection={selection} onLock={onLock} />}
-      <Column weight={1} minWidth={0}>
-        <TopBarFrame hidden={barless}>
-          <PageScroll>
-            <Column width="100%" maxWidth={fluid || dock || !open ? undefined : DETAIL_MAX} gap={24} padding={dock ? undefined : { x: PAGE_PAD, top: PAGE_TOP, bottom: DETAIL_BOTTOM }} style={dockFill(dock, barless)}>
-              {children}
-            </Column>
-          </PageScroll>
-        </TopBarFrame>
-      </Column>
+      <ModelPaneFrame>
+        <Column weight={1} minWidth={0}>
+          <TopBarFrame hidden={barless}>
+            <PageScroll>
+              <Column width="100%" maxWidth={fluid || dock || !open ? undefined : DETAIL_MAX} gap={24} padding={dock ? undefined : { x: PAGE_PAD, top: PAGE_TOP, bottom: DETAIL_BOTTOM }} style={dockFill(dock, barless)}>
+                {children}
+              </Column>
+            </PageScroll>
+          </TopBarFrame>
+        </Column>
+      </ModelPaneFrame>
       <RailTipLayer />
     </Row>
   );

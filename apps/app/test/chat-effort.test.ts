@@ -3,7 +3,7 @@ import type { ChatEffort } from '@metro-labs/core/chat';
 import { toModelSettings } from '@metro-labs/client/api/model';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { configurePlatform, memoryKeyValue, writeItem } from '@metro-labs/client/platform';
-import { effortAllowed, effortFor, effortLabel, effortOf, effortRows, effortShort, effortStep, effortValue, keepEffort, levelFixed, mainEffortOf, type EffortChoice } from '../src/lib/chat-effort.ts';
+import { effortAllowed, effortFor, effortLabel, effortOf, effortRows, effortShort, effortStep, modelEffort, keepEffort, levelFixed, mainEffortOf, type EffortChoice } from '../src/lib/chat-effort.ts';
 import { chatModelView } from '../src/lib/chat-model.ts';
 import { rememberSend } from '../src/lib/chat-sends.ts';
 import { TurnWatch } from '../src/lib/chat-turn.ts';
@@ -45,12 +45,12 @@ describe('the effort picker', () => {
   });
 
   test("reads in plain words, and the Effort row names the level the Gateway gives the main thread", () => {
-    expect(effortValue(null, 'low')).toBe('Low · default');
-    expect(effortValue(null, 'max')).toBe('Max · default');
-    expect(effortValue(null, 'asked')).toBe('Default');
-    expect(effortValue(null, null)).toBe('Default');
-    expect(effortValue('high', 'low')).toBe('High');
-    expect(effortValue('low', 'low')).toBe('Low');
+    expect(effortShort(null, 'low')).toBe('Low');
+    expect(effortShort(null, 'max')).toBe('Max');
+    expect(effortShort(null, 'asked')).toBe('Default');
+    expect(effortShort(null, null)).toBe('Default');
+    expect(effortShort('high', 'low')).toBe('High');
+    expect(effortShort('low', 'low')).toBe('Low');
     expect(effortLabel(null, 'low')).toBe('Low (default)');
     expect(effortLabel(null, 'asked')).toBe('As the agent asks (default)');
     expect(effortLabel(null, null)).toBe('Default');
@@ -59,11 +59,11 @@ describe('the effort picker', () => {
 
   test('Default names no level until the box answers one, so it is never wrong', () => {
     const answer = (effort?: unknown) => toModelSettings({ route: '', model: '', connections: [], ...(effort === undefined ? {} : { effort }) });
-    expect(effortValue(null, mainEffortOf(undefined))).toBe('Default');
-    expect(effortValue(null, mainEffortOf(answer()))).toBe('Default');
-    expect(effortValue(null, mainEffortOf(answer({ helpers: 'max' })))).toBe('Default');
-    expect(effortValue(null, mainEffortOf(answer({ main: 'ultra' })))).toBe('Default');
-    expect(effortValue(null, mainEffortOf(answer({ main: 'medium', helpers: 'max' })))).toBe('Medium · default');
+    expect(effortShort(null, mainEffortOf(undefined))).toBe('Default');
+    expect(effortShort(null, mainEffortOf(answer()))).toBe('Default');
+    expect(effortShort(null, mainEffortOf(answer({ helpers: 'max' })))).toBe('Default');
+    expect(effortShort(null, mainEffortOf(answer({ main: 'ultra' })))).toBe('Default');
+    expect(effortShort(null, mainEffortOf(answer({ main: 'medium', helpers: 'max' })))).toBe('Medium');
   });
 });
 
@@ -82,15 +82,26 @@ describe('the effort levels', () => {
   });
 
   test('Left and Right move one level in that order and stop at both ends', () => {
-    expect(effortStep(null, 1, 'low')).toBe('medium');
-    expect(effortStep('medium', -1, 'low')).toBeNull();
-    expect(effortStep(null, -1, 'low')).toBeNull();
-    expect(effortStep('max', 1, 'low')).toBe('max');
-    expect(effortStep('low', 1, 'high')).toBe('medium');
-    expect(effortStep('medium', 1, 'high')).toBeNull();
-    expect(effortStep(null, 1, 'asked')).toBe('low');
-    expect(effortStep('low', -1, null)).toBeNull();
-    expect(effortStep(null, -1, null)).toBeNull();
+    expect(effortStep(effortRows(null, 'low'), 1)).toBe('medium');
+    expect(effortStep(effortRows('medium', 'low'), -1)).toBeNull();
+    expect(effortStep(effortRows(null, 'low'), -1)).toBeNull();
+    expect(effortStep(effortRows('max', 'low'), 1)).toBe('max');
+    expect(effortStep(effortRows('low', 'high'), 1)).toBe('medium');
+    expect(effortStep(effortRows('medium', 'high'), 1)).toBeNull();
+    expect(effortStep(effortRows(null, 'asked'), 1)).toBe('low');
+    expect(effortStep(effortRows('low', null), -1)).toBeNull();
+    expect(effortStep(effortRows(null, null), -1)).toBeNull();
+  });
+
+  test('only offers levels the model can use, including the effective default', () => {
+    expect(modelEffort('gemini', 'gemini-4-neon-high', 'low', 'low').levels).toEqual([]);
+    const router = modelEffort('openrouter', 'acme/model', 'max', 'low');
+    expect(router.levels.map((row) => row.word)).toEqual(['Low', 'Medium', 'High']);
+    expect(router.value).toBe('high');
+    expect(effortStep(router.levels, 1)).toBe('high');
+    const main = modelEffort('openrouter', 'acme/model', null, 'max');
+    expect(main.levels.filter((row) => row.checked)).toEqual([{ word: 'High', tag: 'Default', choice: null, checked: true }]);
+    expect(modelEffort('codex', 'gpt-6.3', 'max', 'low').value).toBe('max');
   });
 
   test('the button names the level in one word, and As the agent asks reads Default there', () => {

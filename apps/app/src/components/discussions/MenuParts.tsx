@@ -1,111 +1,63 @@
-import { useEffect, type ReactNode, type RefObject } from 'react';
-import { Platform, Pressable, StyleSheet, View, type TextInput, type ViewStyle } from 'react-native';
-import { withAlpha } from '@stage-labs/kit/badge';
+import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { Platform, Pressable, StyleSheet, View, type TextInput } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
-import { DROPDOWN_MENU, DropdownMenuSeparator } from '@stage-labs/kit/react-native/menu';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { SEARCH_INPUT_PROPS, TextField } from '@stage-labs/kit/react-native/text-field';
 import { useKitPalette, useKitScheme, type KitPalette } from '@stage-labs/kit/react-native/theme-context';
-import type { EffortLevel } from '@metro-labs/client/api/model-route';
 import { isRecord } from '@metro-labs/client/read';
 import { Icon } from '../Icon.js';
+import { RoundButton } from '../ui/RoundButton.js';
+import { side } from '../ui/edges.js';
 import { useHover } from '../ui/hover.js';
-import { ICON_SIZE } from '../ui/sizes.js';
+import { CHAT_TOP_BAR, ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { ZdrBadge } from './ModelName.js';
-import { EFFORT_NOTE, effortLabel, effortRows, effortValue, type EffortChoice, type EffortRow } from '../../lib/chat-effort.js';
+import type { EffortChoice, EffortRow } from '../../lib/chat-effort.js';
 import type { ChatModelView } from '../../lib/chat-model.js';
 import { useIsTouch } from '../../lib/media.js';
-import { GROW, NO_SHRINK, SHRINK } from '../../lib/style.js';
-import { fillColor, hoverColor } from '../../lib/theme.js';
+import { NO_SHRINK, SHRINK } from '../../lib/style.js';
+import { fillColor, selectedColor } from '../../lib/theme.js';
 
 export const ROW_PAD = 10;
-const SHORT_ROW = DROPDOWN_MENU.lineHeight + 2 * DROPDOWN_MENU.itemPadY;
-const TALL_ROW = DROPDOWN_MENU.sheetLineHeight + 2 * DROPDOWN_MENU.sheetItemPadY;
-const SEARCH_HEIGHT = 36;
-const TALL_SEARCH = 44;
 const CHIP_HEIGHT = 26;
 
-export const rowHeight = (tall: boolean): number => (tall ? TALL_ROW : SHORT_ROW);
-
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: ROW_PAD, borderRadius: DROPDOWN_MENU.radius },
-  check: { width: ICON_SIZE.sm, alignItems: 'center', flexShrink: 0 },
   field: { flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 0, paddingHorizontal: 0, paddingVertical: 0, borderWidth: 0, backgroundColor: 'transparent' },
-  target: { alignSelf: 'stretch', justifyContent: 'center', paddingLeft: 4, flexShrink: 0 },
+  target: { alignSelf: 'stretch', justifyContent: 'center', paddingLeft: 4, minWidth: 44, flexShrink: 0 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, height: CHIP_HEIGHT, paddingHorizontal: 8, borderRadius: 7, borderWidth: 1 },
+  bar: { minHeight: CHAT_TOP_BAR, flexDirection: 'row', alignItems: 'center', paddingHorizontal: PANE_GUTTER, gap: 8, borderBottomWidth: 1 },
+  textAction: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
+  effort: { minHeight: CHAT_TOP_BAR, paddingHorizontal: PANE_GUTTER, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  level: { flex: 1, minHeight: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
 });
 
-function rowFrame(palette: KitPalette, height: number, lit: boolean, pressed: boolean): ViewStyle {
-  const fill = pressed ? withAlpha(palette.link, DROPDOWN_MENU.pressedAlpha) : lit ? hoverColor(palette) : 'transparent';
-  return StyleSheet.flatten([styles.row, { minHeight: height, backgroundColor: fill }]);
-}
-
-interface ChoiceRowProps {
-  label: string;
-  checked: boolean;
-  lit: boolean;
-  tall: boolean;
-  onPress: () => void;
-  onPoint?: () => void;
-  onHoverIn?: () => void;
-  onHoverOut?: () => void;
-  trailing?: ReactNode;
-  children: ReactNode;
-}
-
-export function ChoiceRow({ label, checked, lit, tall, onPress, onPoint, onHoverIn, onHoverOut, trailing = null, children }: ChoiceRowProps): ReactNode {
+function PanelIcon({ icon, label, press }: { icon: 'close' | 'arrowLeft'; label: string; press: () => void }): ReactNode {
+  const touch = useIsTouch();
   const palette = useKitPalette();
+  if (!touch) return <RoundButton label={label} icon={icon} ghost onPress={press} />;
   return (
-    <Pressable accessibilityRole="radio" accessibilityLabel={label} aria-checked={checked} tabIndex={-1} onPress={onPress} onPointerMove={onPoint} onHoverIn={onHoverIn} onHoverOut={onHoverOut}
-      style={({ pressed }) => rowFrame(palette, rowHeight(tall), lit, pressed)}>
-      {children}
-      <View style={GROW} />
-      {trailing}
-      <View style={styles.check}>{checked ? <Icon name="check" size={ICON_SIZE.sm} color={palette.link} /> : null}</View>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={press} style={styles.textAction}>
+      <Icon name={icon} size={ICON_SIZE.md} color={palette.sub} />
     </Pressable>
   );
 }
 
-export function RowTag({ text }: { text: string }): ReactNode {
-  return <Text size="xs" color="secondary" numberOfLines={1} style={NO_SHRINK}>{text}</Text>;
-}
-
-function LevelRow({ row, tall, onPick }: { row: EffortRow; tall: boolean; onPick: (effort: EffortChoice) => void }): ReactNode {
+export function Header({ all, edit, toggle, back, close, full }: { full: boolean; all: boolean; edit: boolean; toggle: () => void; back: () => void; close: () => void }): ReactNode {
+  const palette = useKitPalette();
   const touch = useIsTouch();
-  const [hovered, hover] = useHover();
+  const action = edit ? 'Done' : 'Edit';
   return (
-    <ChoiceRow label={row.tag === null ? row.word : `${row.word}, ${row.tag}`} checked={row.checked} lit={hovered && !touch} tall={tall} onPress={() => { onPick(row.choice); }} {...hover}>
-      <Text size="sm" numberOfLines={1} style={NO_SHRINK}>{row.word}</Text>
-      {row.tag === null ? null : <Text size="xs" color="secondary" numberOfLines={1} style={SHRINK}>{row.tag}</Text>}
-    </ChoiceRow>
-  );
-}
-
-interface LevelsProps {
-  effort: EffortChoice;
-  main: EffortLevel | null;
-  tall: boolean;
-  onPick: (effort: EffortChoice) => void;
-}
-
-export function EffortLevels({ effort, main, tall, onPick }: LevelsProps): ReactNode {
-  return (
-    <View accessibilityRole="radiogroup" accessibilityLabel="Effort">
-      {effortRows(effort, main).map((row) => <LevelRow key={row.word} row={row} tall={tall} onPick={onPick} />)}
-      <Row padding={{ x: ROW_PAD, top: 6, bottom: 4 }}>
-        <Text size="2xs" color="secondary">{EFFORT_NOTE}</Text>
-      </Row>
+    <View style={[styles.bar, { borderBottomColor: palette.border }]}>
+      {all ? <PanelIcon label="Back to favorites" icon="arrowLeft" press={back} /> : null}
+      <Column weight={1}><Text size="xl" accessibilityRole="header">{all ? 'All models' : 'Model'}</Text></Column>
+      {touch && full ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={action} onPress={toggle} style={styles.textAction}>
+          <Text size="sm" color={edit ? 'link' : 'text'}>{action}</Text>
+        </Pressable>
+      ) : null}
+      <PanelIcon label="Close model picker" icon="close" press={close} />
     </View>
   );
-}
-
-export interface Search {
-  field: RefObject<TextInput | null>;
-  query: string;
-  zdrOnly: boolean;
-  type: (text: string) => void;
-  filter: (on: boolean) => void;
 }
 
 interface ChipTone {
@@ -157,64 +109,69 @@ export function useFieldFocus(field: RefObject<TextInput | null>): void {
   }, [field, touch]);
 }
 
-export function SearchRow({ browse, filter, tall }: { browse: Search; filter: boolean; tall: boolean }): ReactNode {
+interface SearchProps {
+  query: string;
+  count: number | null;
+  change: (text: string) => void;
+  clear: () => void;
+  filter: boolean;
+  zdrOnly: boolean;
+  onFilter: (on: boolean) => void;
+}
+
+export function SearchRow({ query, count, change, clear, filter, zdrOnly, onFilter }: SearchProps): ReactNode {
   const palette = useKitPalette();
   const touch = useIsTouch();
-  const height = tall ? TALL_SEARCH : SEARCH_HEIGHT;
-  const field = StyleSheet.flatten([styles.field, { height: height - 2 }]);
+  const [focused, focus] = useState(false);
+  const ring = { borderWidth: 1, borderColor: focused ? palette.sub : palette.inputBg };
+  const field = StyleSheet.flatten([styles.field, { height: 44 }]);
   return (
-    <Row align="center" gap={8} height={height} padding={{ left: 10, right: 5 }} margin={{ bottom: 4 }} radius={9} background={palette.bg}>
-      <Icon name="search" size={ICON_SIZE.sm} color={palette.sub} />
-      <TextField ref={browse.field} name="chat-model-search" value={browse.query} placeholder="Search models" size="md" autoFocus={!touch} onChangeText={browse.type} style={field}
-        inputProps={{ ...SEARCH_INPUT_PROPS, autoCapitalize: 'none', autoCorrect: false, spellCheck: false, returnKeyType: 'done' }} />
-      {filter ? <ZdrChip on={browse.zdrOnly} onToggle={browse.filter} /> : null}
-    </Row>
+    <Column padding={{ x: PANE_GUTTER, top: 16, bottom: 4 }}>
+      <Row align="center" background={palette.inputBg} radius={10} gap={8} padding={{ left: 12, right: query === '' ? 12 : 4 }} style={ring}>
+        <Icon name="search" size={ICON_SIZE.sm} color={palette.sub} />
+        <TextField name="chat-model-search" value={query} placeholder="Search models" size="md" autoFocus={!touch} onChangeText={change} style={field}
+          inputProps={{ ...SEARCH_INPUT_PROPS, accessibilityLabel: 'Search models', autoCapitalize: 'none', autoCorrect: false, spellCheck: false, returnKeyType: 'done', onFocus: () => { focus(true); }, onBlur: () => { focus(false); } }} />
+        {count === null ? null : <Text size="xs" color="secondary" numberOfLines={1} style={NO_SHRINK} accessibilityLiveRegion="polite">{`${String(count)} ${count === 1 ? 'model' : 'models'}`}</Text>}
+        {filter ? <ZdrChip on={zdrOnly} onToggle={onFilter} /> : null}
+        {query === '' ? null : <PanelIcon icon="close" label="Clear search" press={clear} />}
+      </Row>
+    </Column>
   );
 }
 
-function lineFrame(palette: KitPalette, tall: boolean, lit: boolean): ViewStyle {
-  return StyleSheet.flatten([styles.row, { minHeight: rowHeight(tall), backgroundColor: lit ? hoverColor(palette) : 'transparent' }]);
-}
-
-interface EffortRowProps {
-  effort: EffortChoice;
-  main: EffortLevel | null;
+interface EffortProps {
+  levels: EffortRow[];
   open: boolean;
-  tall: boolean;
-  onOpen: () => void;
-  onHover?: (on: boolean) => void;
+  toggle: () => void;
+  choose: (value: EffortChoice) => void;
 }
 
-export function EffortRow({ effort, main, open, tall, onOpen, onHover }: EffortRowProps): ReactNode {
+export function Effort({ levels, open, toggle, choose }: EffortProps): ReactNode {
   const palette = useKitPalette();
-  const touch = useIsTouch();
-  const [hovered, hover] = useHover();
-  const enter = (): void => {
-    hover.onHoverIn();
-    onHover?.(true);
-  };
-  const leave = (): void => {
-    hover.onHoverOut();
-    onHover?.(false);
-  };
+  const [over, hover] = useHover();
+  const shown = levels.find((choice) => choice.checked)?.word ?? 'Set by model';
+  const available = levels.length > 0;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Effort: ${effortLabel(effort, main)}`} aria-expanded={open} onPress={onOpen} onHoverIn={enter} onHoverOut={leave}
-      style={lineFrame(palette, tall, open || (hovered && !touch))}>
-      <Text size="sm">Effort</Text>
-      <View style={GROW} />
-      <Text size="xs" color="secondary" numberOfLines={1} style={NO_SHRINK}>{effortValue(effort, main)}</Text>
-      <Icon name="chevronRight" size={ICON_SIZE.sm} color={palette.sub} />
-    </Pressable>
-  );
-}
-
-export function EffortBack({ tall, onBack }: { tall: boolean; onBack: () => void }): ReactNode {
-  const palette = useKitPalette();
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Back to the models" onPress={onBack} style={lineFrame(palette, tall, false)}>
-      <Icon name="chevronLeft" size={ICON_SIZE.sm} color={palette.text} />
-      <Text size="sm" fontWeight="semibold">Effort</Text>
-    </Pressable>
+    <Column border={{ top: side(palette.border) }}>
+      <Pressable testID="model-effort" accessibilityRole="button" accessibilityLabel={`Reasoning effort: ${shown}`} aria-expanded={open}
+        onPress={toggle} disabled={!available} style={styles.effort} {...hover}>
+        <Text size="sm" color="secondary">Reasoning effort</Text>
+        <Row align="center" gap={6}>
+          <Text size="sm" color={over ? 'link' : 'text'}>{shown}</Text>
+          {available ? <Icon name="selector" size={ICON_SIZE.sm} color={palette.sub} /> : null}
+        </Row>
+      </Pressable>
+      {available && open ? (
+        <Row gap={2} padding={{ x: ROW_PAD, bottom: 10 }}>
+          {levels.map(({ choice, word, checked, tag }) => (
+            <Pressable accessibilityRole="button" key={word} accessibilityLabel={tag === null ? word : `${word}, ${tag}`} aria-pressed={checked}
+              onPress={() => { choose(choice); }} style={[styles.level, checked && { backgroundColor: selectedColor(palette) }]}>
+              <Text size="sm" color={checked ? 'link' : 'text'}>{word}</Text>
+            </Pressable>
+          ))}
+        </Row>
+      ) : null}
+    </Column>
   );
 }
 
@@ -229,7 +186,6 @@ export function LockedModel({ shown }: { shown: ChatModelView }): ReactNode {
         </Row>
         <Text size="2xs" color="secondary">Update this agent's server to pick a model per chat.</Text>
       </Column>
-      <DropdownMenuSeparator />
     </>
   );
 }

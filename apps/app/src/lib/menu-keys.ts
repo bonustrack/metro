@@ -1,7 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { isRecord } from '@metro-labs/client/read';
-import { plainKey } from './list-keys.js';
+import { useIsTouch } from './media.js';
+import { useStable } from './use-stable.js';
+import { dialogOpen, plainKey } from './list-keys.js';
 
 interface MenuPress {
   key: string;
@@ -57,17 +59,97 @@ export function menuKey(press: MenuPress, own: unknown = null): string | null {
   return key === ' ' && role === 'switch' ? TOGGLE : key;
 }
 
-export function useMenuKeys(onKey: (key: string) => boolean, own: Owner | null = null): void {
-  const latest = useRef(onKey);
+const OPTION = '[data-testid="model-option"]';
+const NEXT = '[data-testid="all-models"]';
+const EFFORT = '[data-testid="model-effort"]';
+const SEARCH = 'input';
+
+export function useModelShortcut(toggle: () => void, open: boolean): void {
+  const onToggle = useStable(toggle);
+  const touch = useIsTouch();
   useEffect(() => {
-    latest.current = onKey;
+    if (touch || typeof window === 'undefined') return undefined;
+    const down = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || composing(event) || event.altKey || !event.shiftKey || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'm') return;
+      if (!open && dialogOpen(document)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onToggle();
+    };
+    window.addEventListener('keydown', down, true);
+    return () => { window.removeEventListener('keydown', down, true); };
+  }, [onToggle, open, touch]);
+}
+
+function focus(node: HTMLElement | undefined | null): void {
+  node?.focus({ preventScroll: true });
+  node?.scrollIntoView({ block: 'nearest' });
+}
+
+export type Destination = 'selected' | 'search' | 'all' | 'effort' | number;
+
+const TARGET = { selected: `${OPTION}[aria-pressed="true"]`, search: SEARCH, all: NEXT, effort: EFFORT };
+
+export function focusModel(owner: Owner, to: Destination): void {
+  if (Platform.OS !== 'web') return;
+  requestAnimationFrame(() => {
+    const panel = owner.current;
+    if (!(panel instanceof HTMLElement)) return;
+    const first = panel.querySelector<HTMLElement>(`${OPTION},${NEXT},${EFFORT}`);
+    const target = typeof to === 'number' ? panel.querySelectorAll<HTMLElement>(OPTION)[to] : panel.querySelector<HTMLElement>(TARGET[to]);
+    focus(target ?? first ?? panel);
   });
+}
+
+export function nextIndex(at: number, count: number, by: number, search: boolean): number {
+  if (at < 0) return by > 0 ? 0 : count - 1;
+  if (at === 0 && by < 0 && search) return -1;
+  return (at + by + count) % count;
+}
+
+export function focusExpanded(owner: Owner): void {
+  const panel = owner.current;
+  if (Platform.OS === 'web' && panel instanceof HTMLElement) focus(panel.querySelector<HTMLElement>(`${OPTION}[aria-expanded="true"]`));
+}
+
+const atRow = (rows: HTMLElement[], target: HTMLElement): number => rows.findIndex((row) => row === target || row.parentElement?.contains(target));
+
+function navigate(panel: HTMLElement, target: HTMLElement, key: string): boolean {
+  const search = panel.querySelector<HTMLInputElement>(SEARCH);
+  if (search !== null && key === '/' && target !== search) {
+    focus(search);
+    return true;
+  }
+  if (key === 'Enter' && target === search) {
+    panel.querySelector<HTMLElement>(OPTION)?.click();
+    return true;
+  }
+  if (!['ArrowUp', 'ArrowDown'].includes(key)) return false;
+  return moveRow(panel, target, key, search);
+}
+
+function moveRow(panel: HTMLElement, target: HTMLElement, key: string, search: HTMLInputElement | null): boolean {
+  const rows = Array.from(panel.querySelectorAll<HTMLElement>(`${OPTION},${NEXT}`));
+  if (rows.length === 0) return false;
+  const at = atRow(rows, target);
+  const next = nextIndex(at, rows.length, key === 'ArrowDown' ? 1 : -1, search !== null);
+  focus(next === -1 ? search : rows[next]);
+  return true;
+}
+
+export function useMenuKeys(owner: Owner, onKey: (key: string) => boolean): void {
+  const handle = useStable(onKey);
+  const touch = useIsTouch();
   useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined;
+    const panel = owner.current;
+    if (touch || !(panel instanceof HTMLElement)) return undefined;
     const held = new Set<string>();
     const listen = (event: KeyboardEvent): void => {
-      const key = menuKey(event, own?.current ?? null);
-      if (key === null || !latest.current(key)) return;
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || !panel.contains(target)) return;
+      const key = menuKey(event, panel);
+      if (key === null || (target.matches(SEARCH) && (key === 'ArrowRight' || key === 'ArrowLeft'))) return;
+      if (!navigate(panel, target, key) && !handle(key)) return;
       held.add(event.key);
       event.preventDefault();
       event.stopPropagation();
@@ -81,5 +163,5 @@ export function useMenuKeys(onKey: (key: string) => boolean, own: Owner | null =
       window.removeEventListener('keydown', listen, true);
       window.removeEventListener('keyup', release, true);
     };
-  }, [own]);
+  }, [owner, handle, touch]);
 }

@@ -2,7 +2,7 @@ import { type ReactNode, useLayoutEffect } from 'react';
 
 export type BarNode = HTMLElement;
 
-export function BarSlot({ onSlot }: { grow?: boolean; onSlot: (node: BarNode | null) => void }): ReactNode {
+export function BarSlot({ onSlot }: { grow?: boolean; fill?: boolean; onSlot: (node: BarNode | null) => void }): ReactNode {
   useLayoutEffect(() => {
     onSlot(null);
   }, [onSlot]);

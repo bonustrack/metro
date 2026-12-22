@@ -7,14 +7,14 @@ import { configurePlatform, memoryKeyValue, writeItem } from '@metro-labs/client
 import { chatChoiceOf, choiceLabel, choiceMode, keepModel, modelAllowed, modelFor, modelOf, sameModel } from '../src/lib/chat-choice.ts';
 import { keepEffort } from '../src/lib/chat-effort.ts';
 import { pickedModelView } from '../src/lib/chat-model.ts';
-import { accountName, chatConnections, choiceStep, withBoxRunner, cursorAt, modelMenu, rowChoice, type Account, type KeyState, type MenuInput, type MenuRow } from '../src/lib/chat-model-menu.ts';
+import { accountName, chatConnections, withBoxRunner, modelMenu, rowChoice, type Account, type MenuInput, type MenuRow } from '../src/lib/chat-model-menu.ts';
 import { rememberSend } from '../src/lib/chat-sends.ts';
 import { TurnWatch } from '../src/lib/chat-turn.ts';
 import type { ListRead } from '../src/lib/model-lists.ts';
 import { turnApi } from './chat-fixtures.ts';
 
 mock.module('react-native', () => ({ Platform: { OS: 'web' } }));
-const { TOGGLE, menuKey } = await import('../src/lib/menu-keys.ts');
+const { TOGGLE, menuKey, nextIndex } = await import('../src/lib/menu-keys.ts');
 
 const CODEX = 'connCodex01';
 const CODEX_TWO = 'connCodex02';
@@ -119,13 +119,12 @@ describe('the model menu', () => {
     expect(accountsOf([conn({ id: 'connBedrock', provider: 'bedrock', label: 'AWS', zdr: true }), conn({ id: 'connAnthro1', provider: 'anthropic', label: 'Claude', subscription: true, zdr: true })]).map((account) => account.zdr)).toEqual([false, false]);
   });
 
-  test('a header shows over each account when there are several, and over a ZDR account even alone', () => {
-    expect(modelMenu(input({ lists })).groups.map((group) => group.head)).toEqual([true, true]);
-    expect(modelMenu(input({ connections: [CONNECTIONS[0] as ConnectionRow] })).groups.map((group) => group.head)).toEqual([false]);
-    expect(modelMenu(input({ connections: [CONNECTIONS[1] as ConnectionRow, CONNECTIONS[2] as ConnectionRow] })).groups.map((group) => group.head)).toEqual([true]);
+  test('each signed-in account has one group even when it is the only account', () => {
+    expect(modelMenu(input({ lists })).groups.map((group) => group.account.id)).toEqual([CODEX, ROUTER]);
+    expect(modelMenu(input({ connections: CONNECTIONS.slice(1) })).groups.map((group) => group.account.id)).toEqual([ROUTER]);
   });
 
-  test("the route's main model is tagged Default and chosen when nothing is picked, rows keep the list's order with their context size, and a ZDR account lists only its models with a ZDR endpoint", () => {
+  test("the route's main model is tagged Default and chosen when nothing is picked, rows are alphabetical with their context size, and a ZDR account lists only its models with a ZDR endpoint", () => {
     expect(modelMenu(input({ lists })).rows.map(shape)).toEqual([
       [CODEX, 'gpt-6.2-astra', 'GPT-6.2-Astra', '400K', true, true],
       [CODEX, 'gpt-6.3', 'GPT-6.3', '1.05M', false, false],
@@ -151,9 +150,9 @@ describe('the model menu', () => {
     const signedOut = { connection: GONE, model: 'claude-opus-5' };
     const away = modelMenu(input({ lists, pick: PICK, route: signedOut, routeName: 'Claude Opus 5' }));
     expect(away.lead).toEqual({ account: GONE, id: 'claude-opus-5', name: 'Claude Opus 5', context: '', main: true, selected: false, label: 'Claude Opus 5, Default', favorite: false, from: null });
-    expect([away.rows[0] === away.lead, away.rows.length, away.rows.filter((row) => row.main).length, away.start]).toEqual([true, 6, 1, 2]);
+    expect([away.rows[0] === away.lead, away.rows.length, away.rows.filter((row) => row.main).length, away.rows.findIndex((row) => row.selected)]).toEqual([true, 6, 1, 2]);
     expect(away.rows.map(rowChoice)[0]).toBeNull();
-    expect([modelMenu(input({ lists, route: signedOut, routeName: 'Claude Opus 5' })).lead?.selected, modelMenu(input({ lists, route: signedOut, routeName: 'Claude Opus 5' })).start]).toEqual([true, 0]);
+    expect([modelMenu(input({ lists, route: signedOut, routeName: 'Claude Opus 5' })).lead?.selected, modelMenu(input({ lists, route: signedOut, routeName: 'Claude Opus 5' })).rows.findIndex((row) => row.selected)]).toEqual([true, 0]);
     const typed = modelMenu(input({ lists, route: { connection: CODEX, model: 'gpt-typed' }, routeName: 'gpt-typed' }));
     expect([typed.lead?.id, typed.lead?.selected, typed.rows.map((row) => row.id).slice(0, 3)]).toEqual(['gpt-typed', true, ['gpt-typed', 'gpt-6.2-astra', 'gpt-6.3']]);
     const failed = new Map([[CODEX, { data: undefined, failed: true, retry: () => undefined }], [ROUTER, routerList]]);
@@ -211,7 +210,7 @@ describe('the model menu', () => {
     expect(modelMenu(input({ connections: [CONNECTIONS[0] as ConnectionRow] })).zdrFilter).toBe(false);
     expect(modelMenu(input({ connections: [CONNECTIONS[1] as ConnectionRow, CONNECTIONS[2] as ConnectionRow] })).zdrFilter).toBe(false);
     const zdr = modelMenu(input({ lists, pick: PICK, zdrOnly: true }));
-    expect([zdr.groups.map((g) => g.account.id), zdr.rows.map((r) => r.id), zdr.start]).toEqual([[ROUTER], ['anthropic/claude-opus-5', 'qwen/qwen-free', 'mystery/model'], null]);
+    expect([zdr.groups.map((g) => g.account.id), zdr.rows.map((r) => r.id), zdr.rows.some((row) => row.selected)]).toEqual([[ROUTER], ['anthropic/claude-opus-5', 'qwen/qwen-free', 'mystery/model'], false]);
     const searched = modelMenu(input({ lists, query: 'gpt', zdrOnly: true }));
     expect([searched.groups, searched.noMatch]).toEqual([[], true]);
     expect(modelMenu(input({ connections: [CONNECTIONS[0] as ConnectionRow], zdrOnly: true })).groups.map((g) => g.account.id)).toEqual([CODEX]);
@@ -221,64 +220,27 @@ describe('the model menu', () => {
     expect(modelMenu(input({ connections: flagged, zdrOnly: true })).groups.map((g) => g.account.id)).toEqual([ROUTER]);
   });
 
-  test('the cursor opens on the chosen row, and on the first result while searching', () => {
-    expect(modelMenu(input({ lists })).start).toBe(0);
-    expect(modelMenu(input({ lists, pick: PICK })).start).toBe(1);
-    expect(modelMenu(input({ lists, pick: { connection: ROUTER, model: 'mystery/model' } })).start).toBe(4);
-    expect(modelMenu(input({ lists, pick: { connection: GONE, model: 'claude' } })).start).toBeNull();
-    expect(modelMenu(input({ lists, query: 'opus' })).start).toBe(0);
-    expect(modelMenu(input({ lists, query: 'nothing like this' })).start).toBeNull();
-    expect(modelMenu(input({})).start).toBeNull();
+  test('search counts matches across model names, ids and account names, regardless of punctuation', () => {
+    expect(modelMenu(input({ lists, query: 'pro gpt 6.3' })).rows.map((row) => row.id)).toEqual(['gpt-6.3']);
+    expect(modelMenu(input({ lists, query: 'OPENROUTER' })).count).toBe(3);
+    expect(modelMenu(input({ lists, query: 'not there' })).count).toBe(0);
+    expect(modelMenu(input({ query: 'pro' })).count).toBeNull();
+    expect(modelMenu(input({ lists, query: '  ' })).count).toBe(5);
   });
 
-  test('Up and Down move over the model rows, Enter picks the row under the cursor or only closes, and Escape closes the effort levels first', () => {
-    const menu = modelMenu(input({ lists, pick: PICK }));
-    const keys = (extra: Partial<KeyState>): KeyState => ({ menu, at: 1, effort: null, main: 'low', fixed: false, levels: 'none', ...extra });
-    expect(choiceStep(keys({}), 'ArrowDown')).toEqual({ kind: 'move', at: 2 });
-    expect(choiceStep(keys({ at: 4 }), 'ArrowDown')).toEqual({ kind: 'move', at: 4 });
-    expect(choiceStep(keys({ at: 0 }), 'ArrowUp')).toEqual({ kind: 'move', at: 0 });
-    expect(choiceStep(keys({ at: null }), 'ArrowDown')).toEqual({ kind: 'move', at: 0 });
-    expect(choiceStep(keys({ at: null }), 'ArrowUp')).toEqual({ kind: 'move', at: 0 });
-    expect(choiceStep(keys({ levels: 'flyout' }), 'ArrowDown')).toEqual({ kind: 'move', at: 2 });
-    expect(choiceStep(keys({ levels: 'page' }), 'ArrowDown')).toBeNull();
-    expect(choiceStep(keys({ menu: modelMenu(input({ pick: PICK })), at: null }), 'ArrowDown')).toBeNull();
-    expect(choiceStep(keys({ menu: null, at: null }), 'ArrowDown')).toBeNull();
-    expect(choiceStep(keys({}), 'Enter')).toEqual({ kind: 'pick', row: menu.rows[1] });
-    expect(choiceStep(keys({ at: null }), 'Enter')).toEqual({ kind: 'close' });
-    expect(choiceStep(keys({ menu: null, at: null }), 'Enter')).toEqual({ kind: 'close' });
-    expect(choiceStep(keys({ levels: 'page' }), 'Enter')).toEqual({ kind: 'close' });
-    expect(choiceStep(keys({}), 'Escape')).toEqual({ kind: 'close' });
-    expect(choiceStep(keys({ levels: 'flyout' }), 'Escape')).toEqual({ kind: 'back' });
-    expect(choiceStep(keys({ levels: 'page' }), 'Escape')).toEqual({ kind: 'back' });
-    expect(choiceStep(keys({}), 'a')).toBeNull();
-    expect(choiceStep(keys({}), 'Home')).toBeNull();
-    expect(choiceStep(keys({}), 'PageDown')).toBeNull();
+  test('rows are sorted by display name and version within each account', () => {
+    const shuffled = ready([option('gpt-10'), option('gpt-2'), option('gpt-1')]);
+    const menu = modelMenu(input({ lists: new Map([[CODEX, shuffled]]), route: null }));
+    expect(menu.rows.map((row) => row.name)).toEqual(['gpt-1', 'gpt-2', 'gpt-10']);
   });
 
-  test('Left and Right step the effort one level in the order of the levels, with Default first only when it is a row of its own', () => {
-    const menu = modelMenu(input({ lists }));
-    const step = (key: string, extra: Partial<KeyState>) => choiceStep({ menu, at: 0, effort: null, main: 'low', fixed: false, levels: 'none', ...extra }, key);
-    expect(step('ArrowRight', {})).toEqual({ kind: 'effort', effort: 'medium' });
-    expect(step('ArrowLeft', {})).toEqual({ kind: 'effort', effort: null });
-    expect(step('ArrowLeft', { effort: 'medium' })).toEqual({ kind: 'effort', effort: null });
-    expect(step('ArrowLeft', { effort: 'low' })).toEqual({ kind: 'effort', effort: null });
-    expect(step('ArrowRight', { effort: 'max' })).toEqual({ kind: 'effort', effort: 'max' });
-    expect(step('ArrowRight', { main: 'asked' })).toEqual({ kind: 'effort', effort: 'low' });
-    expect(step('ArrowLeft', { main: 'asked', effort: 'low' })).toEqual({ kind: 'effort', effort: null });
-    expect(step('ArrowLeft', { main: null })).toEqual({ kind: 'effort', effort: null });
-    expect(step('ArrowRight', { main: 'high', effort: 'medium' })).toEqual({ kind: 'effort', effort: null });
-    expect(step('ArrowRight', { menu: null, at: null, levels: 'page' })).toEqual({ kind: 'effort', effort: 'medium' });
-    expect([step('ArrowRight', { fixed: true }), step('ArrowLeft', { fixed: true, effort: 'high' })]).toEqual([null, null]);
-  });
-
-  test('the cursor stays on the same model when a list above it arrives, and falls back to where the menu opens when that model is gone', () => {
-    const qwen = { account: ROUTER, id: 'qwen/qwen-free' };
-    const half = modelMenu(input({ lists: new Map([[CODEX, loading], [ROUTER, routerList]]) }));
-    const full = modelMenu(input({ lists }));
-    expect([cursorAt(half, qwen), cursorAt(full, qwen)]).toEqual([1, 3]);
-    expect(full.rows[3]?.id).toBe('qwen/qwen-free');
-    expect([cursorAt(full, null), cursorAt(full, { account: ROUTER, id: 'gone/model' }), cursorAt(null, qwen)]).toEqual([0, 0, null]);
-    expect(cursorAt(modelMenu(input({ pick: PICK })), qwen)).toBeNull();
+  test('arrows wrap through favorites and All models, and return from the first result to search', () => {
+    expect(nextIndex(0, 4, -1, false)).toBe(3);
+    expect(nextIndex(3, 4, 1, false)).toBe(0);
+    expect(nextIndex(1, 4, 1, false)).toBe(2);
+    expect(nextIndex(0, 4, -1, true)).toBe(-1);
+    expect(nextIndex(-1, 4, 1, true)).toBe(0);
+    expect(nextIndex(-1, 4, -1, true)).toBe(3);
   });
 });
 

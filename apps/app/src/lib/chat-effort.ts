@@ -24,16 +24,18 @@ export const effortLabel = (effort: EffortChoice, main: EffortLevel | null): str
 
 export const effortShort = (effort: EffortChoice, main: EffortLevel | null): string => effortWord(effort ?? gatewayLevel(main));
 
-export function effortValue(effort: EffortChoice, main: EffortLevel | null): string {
-  const level = gatewayLevel(main);
-  return effort === null && level !== null ? `${WORDS[level]} · default` : effortWord(effort);
+export function modelEffort(provider: Provider | undefined, model: string | null, effort: EffortChoice, main: EffortLevel | null) {
+  const fixed = levelFixed(provider, model);
+  const capped = provider === 'openrouter';
+  const value = capped && effort === 'max' ? 'high' : effort;
+  const base = capped && main === 'max' ? 'high' : main;
+  const levels = fixed ? [] : effortRows(value, base).filter((row) => !capped || row.choice !== 'max');
+  return { fixed, levels, value, main: base };
 }
 
 const LEVEL_IN_ID = /-(?:minimal|low|medium|high|xhigh)$/;
 
 export const levelFixed = (provider: Provider | undefined, model: string | null): boolean => provider === 'gemini' && model !== null && LEVEL_IN_ID.test(model);
-
-export const EFFORT_NOTE = 'Default is the level set on the Gateway page.';
 
 export interface EffortRow {
   choice: EffortChoice;
@@ -50,10 +52,9 @@ export function effortRows(effort: EffortChoice, main: EffortLevel | null): Effo
   return [{ choice: null, word: 'Default', tag: main === 'asked' ? EFFORT_WORD.asked : null, checked: effort === null }, ...levels];
 }
 
-export function effortStep(effort: EffortChoice, by: number, main: EffortLevel | null): EffortChoice {
-  const rows = effortRows(effort, main);
+export function effortStep(rows: EffortRow[], by: number): EffortChoice {
   const next = rows[Math.min(rows.length - 1, Math.max(0, rows.findIndex((row) => row.checked) + by))];
-  return next === undefined ? effort : next.choice;
+  return next?.choice ?? null;
 }
 
 export function effortOf(chat: string): EffortChoice {
