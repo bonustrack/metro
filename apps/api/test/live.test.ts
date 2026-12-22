@@ -171,6 +171,14 @@ describe('the limits of the live stream', () => {
     expect(hub.count).toBe(1);
     expect((await listen(bob)).res.status).toBe(200);
   });
+
+  test('a copy of the api that stops ends every live stream, so each page opens its next one on the other copy', async () => {
+    const streams = await Promise.all([alice, bob, carol].map(listen));
+    await until(() => hub.count === 3);
+    hub.endAll();
+    await until(() => streams.every((stream) => stream.ended));
+    expect(hub.count).toBe(0);
+  });
 });
 
 describe('approvals asked through mcp.metro.box', () => {

@@ -13,7 +13,7 @@ export interface DrainTimes {
 export class Drain {
   private on = false;
 
-  constructor(private readonly server: Server, private readonly exit: (code: number) => void, private readonly times: DrainTimes = { noticeMs: NOTICE_MS, finishMs: FINISH_MS }) {}
+  constructor(private readonly server: Server, private readonly exit: (code: number) => void, private readonly ending: () => void, private readonly times: DrainTimes = { noticeMs: NOTICE_MS, finishMs: FINISH_MS }) {}
 
   get draining(): boolean {
     return this.on;
@@ -27,6 +27,7 @@ export class Drain {
   }
 
   private close(): void {
+    this.ending();
     this.server.close(() => {
       log.info({}, 'api: every request finished, so this copy stops');
       this.exit(0);
