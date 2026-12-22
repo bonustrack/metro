@@ -22,9 +22,12 @@ const RETRY_SLOP = 6;
 const STAR_SLOP = 6;
 const FAVORITE_LIST = 'model-favorites';
 
+const SWITCH_TAG = 'Switch';
+
 const styles = StyleSheet.create({
   list: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
   star: { width: ICON_SIZE.sm, alignItems: 'center', flexShrink: 0 },
+  name: { flexShrink: 0, maxWidth: '70%' },
 });
 
 interface ListState {
@@ -126,10 +129,10 @@ function Star({ row, shown, onStar }: { row: MenuRow; shown: boolean; onStar: (r
 function RowWords({ row, switches }: { row: MenuRow; switches: string | null }): ReactNode {
   return (
     <>
-      <Text size="sm" numberOfLines={1} style={SHRINK}>{row.name}</Text>
+      <Text size="sm" numberOfLines={1} style={styles.name}>{row.name}</Text>
       {row.main ? <RowTag text="Default" /> : null}
       {row.from === null ? null : <Text size="xs" color="secondary" numberOfLines={1} style={SHRINK}>{row.from}</Text>}
-      {switches === null ? null : <Text size="xs" color="secondary" numberOfLines={1} style={SHRINK}>{switches}</Text>}
+      {switches === null ? null : <RowTag text={SWITCH_TAG} />}
     </>
   );
 }

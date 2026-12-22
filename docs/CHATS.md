@@ -1757,8 +1757,10 @@ networks.
     said, a `codex` or `gemini` account is unknown and never shows a cue. The page compares the
     program of the model the chat last used (its latest message's account, else its provider)
     with the program of each model: in the menu a model that would move the agent shows a short
-    secondary tag after its name, "Switches to Codex", "Switches to Claude Code" or "Switches to
-    Antigravity" (also read aloud with the row). Once such a model is the button's model, one
+    secondary tag, "Switch", after its name and account; the row is read aloud with the whole
+    move ("Switches to Codex", "Switches to Claude Code" or "Switches to Antigravity"). A row's
+    name keeps its full width first (up to 70% of the row) and the account gives way, since the
+    menu is 320 px wide and a longer tag cut names down to "GPT…". Once such a model is the button's model, one
     line shows under the composer's row, at its end, in the kit's `xs` secondary text
     (`RuntimeNote`): "Your next message moves Emma from Claude Code to Codex. Emma keeps this
     chat's messages." It goes once the message is sent (the sent message becomes the chat's last
