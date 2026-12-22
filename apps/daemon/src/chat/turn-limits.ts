@@ -5,6 +5,7 @@ export const TURN_MAX_MS = 2 * 60 * 60_000;
 export const LIVE_MAX_MS = 8 * 60 * 60_000;
 export const GRACE_MS = 15_000;
 export const START_FAILED = 'The agent could not start this reply.';
+export const NO_EARLIER = "Metro could not load this chat's earlier messages, so the agent did not answer rather than answer without them. Send your message again in a moment.";
 export const ENDED_EARLY = 'The agent stopped before it finished this reply.';
 export const NO_REPLY = 'The agent has no reply in progress for this message.';
 export const BUSY = `The agent is already answering ${String(RUNNING_MAX)} chats. Try again in a moment.`;

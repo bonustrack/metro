@@ -84,6 +84,7 @@ export const chats = pgTable(
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
     workersUntil: bigint('workers_until', { mode: 'number' }),
     session: text('session'),
+    sessions: text('sessions'),
     project: text('project'),
     status: text('status'),
     priority: text('priority').$type<ChatPriority>(),

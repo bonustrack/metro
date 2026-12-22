@@ -46,9 +46,9 @@ function agyRig(takes: (given: TurnInput) => RuntimeSetup | null, items: unknown
       },
       takes,
     },
-    history: (chat, before) => {
-      history.push([chat, before]);
-      return Promise.resolve(items);
+    history: (ask) => {
+      history.push([ask.chat, ask.before]);
+      return Promise.resolve({ history: items });
     },
     store: (given): Promise<ChatFile> => {
       stored.push(given);

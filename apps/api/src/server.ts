@@ -7,6 +7,7 @@ import { handleAuthApiRequest } from './auth/routes.js';
 import { handleMembersApiRequest } from './auth/members.js';
 import { handleAccessApiRequest, type AccessApiDeps } from './access/api.js';
 import { handleAdminApiRequest, type AdminApiDeps } from './admin.js';
+import { Drain } from './drain.js';
 import { announceStateKey, stateKeyFrom } from './auth/state-seal.js';
 import { metroDirectory } from './auth/directory.js';
 import { announceAccounts, configuredProviders, readProviders, signInChoices } from './auth/providers.js';
@@ -236,19 +237,18 @@ const accessApi: AccessApiDeps = { keys, db: getDb, now: () => Date.now(), seal:
 
 const pushDevicesApi: PushDevicesDeps = { keys, db: getDb, now: () => Date.now() };
 
-function handleHealth(req: IncomingMessage, res: ServerResponse): boolean {
+function handleHealth(req: IncomingMessage, res: ServerResponse, draining: boolean): boolean {
   const path = (req.url ?? '').split('?')[0];
   if (path !== '/health' && path !== '/healthz') return false;
   res
-    .writeHead(200, { 'content-type': 'application/json' })
-    .end(JSON.stringify({ status: 'ok', version: METRO_VERSION, uptime: Math.round(process.uptime()) }));
+    .writeHead(draining ? 503 : 200, { 'content-type': 'application/json' })
+    .end(JSON.stringify({ status: draining ? 'stopping' : 'ok', version: METRO_VERSION, uptime: Math.round(process.uptime()) }));
   return true;
 }
 
 const icons = { favicons: new Favicons(egressFetch(), () => Date.now()), declared: (origin: string) => declaredIcons(getDb(), origin), now: () => Date.now() };
 
 const HANDLERS: ((req: IncomingMessage, res: ServerResponse) => boolean)[] = [
-  handleHealth,
   (req, res) => handleJwksRequest(req, res, authKeys),
   (req, res) => handleIconRequest(req, res, icons),
   (req, res) => handleModeRequest(req, res, mode),
@@ -285,14 +285,20 @@ function handleApiRequest(req: IncomingMessage, res: ServerResponse): void {
   res.writeHead(404).end();
 }
 
-const server = createServer((req, res) => {
+const server = createServer();
+const drain = new Drain(server, (code) => process.exit(code));
+
+server.on('request', (req: IncomingMessage, res: ServerResponse) => {
+  if (drain.draining) res.setHeader('connection', 'close');
   try {
-    handleApiRequest(req, res);
+    if (!handleHealth(req, res, drain.draining)) handleApiRequest(req, res);
   } catch (err) {
     log.warn({ err: errMsg(err) }, 'api: request failed');
     if (!res.headersSent) res.writeHead(500).end();
   }
 });
+
+for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => { drain.start(); });
 
 server.listen(PORT, HOST, () => {
   announceConnectorsSetup(connectorsSetup);

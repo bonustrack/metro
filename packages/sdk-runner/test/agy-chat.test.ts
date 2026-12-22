@@ -202,7 +202,7 @@ describe('the agy chat process', () => {
 
   test('a known conversation is loaded, its replayed messages are left out, and no rules are sent again', async () => {
     const run = start();
-    run.send(first('turn0000003', 'Go on', { resume: 'agy:sess-old-0001', history: [{ role: 'person', name: 'Alice', text: 'Earlier question', tools: [] }] }));
+    run.send(first('turn0000003', 'Go on', { resume: 'agy:sess-old-0001', history: [{ role: 'person', name: 'Alice', text: 'Earlier question', tools: [] }], missed: [{ role: 'person', name: 'Alice', text: 'Asked on Codex', tools: [] }] }));
     await run.until((lines) => doneOf(lines, 'turn0000003') !== undefined);
     const log = run.log();
     expect(log.some((m) => m.method === 'session/new')).toBe(false);
@@ -210,6 +210,8 @@ describe('the agy chat process', () => {
     expect(run.lines.filter((line) => line.t === 'delta').map((line) => line.d)).toEqual(['Hello ', 'there.']);
     expect(prompts(log)[0]).not.toContain('Metro: the rules');
     expect(prompts(log)[0]).not.toContain('Earlier question');
+    expect(prompts(log)[0]).toStartWith('Metro: since your last turn in this chat');
+    expect(prompts(log)[0]).toContain('Alice: Asked on Codex');
     run.send({ t: 'end' });
     expect(await run.exited).toBe(0);
   });

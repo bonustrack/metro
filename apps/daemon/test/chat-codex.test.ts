@@ -4,7 +4,9 @@ import type { ChatModel } from '@metro-labs/core/chat';
 import type { RuntimeSetup } from '@metro-labs/core/runner-link';
 import type { Connection, ModelSetup } from '@metro-labs/inference/model-config';
 import type { TurnInput } from '../src/chat/queue.ts';
+import type { HistoryAsk } from '../src/chat/runner-deps.ts';
 import { runtimeSetupFor } from '../src/chat/runner-setup.ts';
+import { NO_EARLIER } from '../src/chat/turn-limits.ts';
 import { ALICE, ALICE_ID, FakeChild, only, rig as makeRig, tick, until, type Rig } from './chat-rig.ts';
 
 const CHAT = 'chatCodex01';
@@ -13,6 +15,7 @@ const CODEX_SESSION = 'codex:019b2c3e-1111-7222-8333-944455556666';
 const CODEX_PICK: ChatModel = { connection: 'connCodex01', model: 'gpt-x' };
 const CLAUDE_PICK: ChatModel = { connection: 'connClaude1', model: 'claude-opus-5-5' };
 const HISTORY = [{ role: 'person', name: 'Alice', text: 'Earlier', tools: [] }];
+const MISSED = [{ role: 'person', name: 'Alice', text: 'While you were away', tools: [] }];
 
 const connection = (id: string, provider: Connection['provider'], model: string): Connection =>
   ({ id, provider, label: id, model, apiKey: '', region: '', zdr: false, revision: 1, codex: null, gemini: null, claudeToken: '', account: { email: null, plan: null, method: null }, signedOut: false });
@@ -34,13 +37,13 @@ interface CodexRig {
   made: Rig;
   remote: FakeChild[];
   spawned: RuntimeSetup[];
-  asked: { chat: string; before: string }[];
+  asked: HistoryAsk[];
 }
 
-function codexRig(history: () => Promise<unknown[]> = () => Promise.resolve(HISTORY), over: Parameters<typeof makeRig>[0] = {}): CodexRig {
+function codexRig(history: () => Promise<Record<string, unknown>> = () => Promise.resolve({ history: HISTORY }), over: Parameters<typeof makeRig>[0] = {}): CodexRig {
   const remote: FakeChild[] = [];
   const spawned: RuntimeSetup[] = [];
-  const asked: { chat: string; before: string }[] = [];
+  const asked: HistoryAsk[] = [];
   const made = makeRig({
     runner: {
       spawn: (codex) => {
@@ -51,8 +54,8 @@ function codexRig(history: () => Promise<unknown[]> = () => Promise.resolve(HIST
       },
       takes: (given) => runtimeSetupFor(given, SETUP),
     },
-    history: (chat, before) => {
-      asked.push({ chat, before });
+    history: (ask) => {
+      asked.push(ask);
       return history();
     },
     ...over,
@@ -103,7 +106,7 @@ describe('which chats run in Codex', () => {
     made.turns.start(input(1));
     await until(() => remote.length === 1 && only(remote).sent.length === 1);
     expect(only(remote).sent[0]).toMatchObject({ resume: CODEX_SESSION, history: HISTORY });
-    expect(asked).toEqual([{ chat: CHAT, before: 'msg00000001' }]);
+    expect(asked).toEqual([{ chat: CHAT, before: 'msg00000001', from: null, patient: false }]);
     await answer(only(remote), 'msg00000001');
     only(remote).exit(0);
     await until(() => made.turns.liveCount() === 0);
@@ -113,21 +116,61 @@ describe('which chats run in Codex', () => {
     expect(only(remote, 1).sent[0]).toMatchObject({ resume: null, history: HISTORY });
   });
 
-  test('a Claude Code chat after Codex starts afresh on the box from the visible messages, and a failed read starts it without them', async () => {
+  test('a Claude Code chat after Codex starts afresh on the box from the visible messages, and a failed read refuses the message instead of answering without them', async () => {
     let fail = false;
-    const { made, asked } = codexRig(() => (fail ? Promise.reject(new Error('api down')) : Promise.resolve(HISTORY)));
+    const { made, asked } = codexRig(() => (fail ? Promise.reject(new Error('api down')) : Promise.resolve({ history: HISTORY })));
     made.sessions.kept.set(CHAT, CODEX_SESSION);
     made.turns.start(input(1, CLAUDE_PICK));
     await until(() => made.children.length === 1 && only(made.children).sent.length === 1);
     expect(only(made.children).sent[0]).toMatchObject({ resume: null, history: HISTORY, model: CLAUDE_PICK });
-    expect(asked).toHaveLength(1);
+    expect(asked).toEqual([{ chat: CHAT, before: 'msg00000001', from: null, patient: true }]);
+    await answer(only(made.children), 'msg00000001');
+    only(made.children).exit(0);
+    await until(() => made.turns.liveCount() === 0);
+    fail = true;
+    made.turns.start(input(2, CLAUDE_PICK));
+    await until(() => made.turns.find('msg00000002')?.done === true);
+    expect(made.turns.find('msg00000002')?.reply()).toMatchObject({ state: 'error', error: NO_EARLIER });
+    expect(only(made.children, 1).sent).toEqual([]);
+  });
+
+  test('a chat back on Codex resumes its own thread with the messages it missed, the whole history beside them in case the thread is gone', async () => {
+    const { made, remote, asked } = codexRig(() => Promise.resolve({ history: HISTORY, older: 3, missed: MISSED }));
+    made.sessions.kept.set(CHAT, CLAUDE_SESSION);
+    made.sessions.entries.set(CHAT, { claude: { session: CLAUDE_SESSION, from: null }, codex: { session: CODEX_SESSION, from: 'msg00000003' } });
+    made.turns.start(input(7));
+    await until(() => remote.length === 1 && only(remote).sent.length === 1);
+    expect(only(remote).sent[0]).toMatchObject({ resume: CODEX_SESSION, history: HISTORY, older: 3, missed: MISSED });
+    expect(asked).toEqual([{ chat: CHAT, before: 'msg00000007', from: 'msg00000003', patient: true }]);
+    expect(made.sessions.left.get(CHAT)).toEqual({ session: CLAUDE_SESSION, before: 'msg00000007' });
+  });
+
+  test('a thread whose first unseen message Metro no longer finds is not resumed: the chat starts from every visible message', async () => {
+    const { made, remote } = codexRig(() => Promise.resolve({ history: HISTORY, missed: null }));
+    made.sessions.kept.set(CHAT, CLAUDE_SESSION);
+    made.sessions.entries.set(CHAT, { codex: { session: CODEX_SESSION, from: 'msg00000003' } });
+    made.turns.start(input(7));
+    await until(() => remote.length === 1 && only(remote).sent.length === 1);
+    expect(only(remote).sent[0]).toMatchObject({ resume: null, history: HISTORY });
+    expect(only(remote).sent[0]?.missed).toBeUndefined();
+  });
+
+  test('a Claude Code chat resumes its own session with the visible messages beside it, and a failed read still resumes it', async () => {
+    let fail = false;
+    const { made, asked } = codexRig(() => (fail ? Promise.reject(new Error('api down')) : Promise.resolve({ history: HISTORY })));
+    made.sessions.kept.set(CHAT, CLAUDE_SESSION);
+    made.turns.start(input(1, CLAUDE_PICK));
+    await until(() => made.children.length === 1 && only(made.children).sent.length === 1);
+    expect(only(made.children).sent[0]).toMatchObject({ resume: CLAUDE_SESSION, history: HISTORY });
+    expect(only(made.children).sent[0]?.missed).toBeUndefined();
+    expect(asked).toEqual([{ chat: CHAT, before: 'msg00000001', from: null, patient: false }]);
     await answer(only(made.children), 'msg00000001');
     only(made.children).exit(0);
     await until(() => made.turns.liveCount() === 0);
     fail = true;
     made.turns.start(input(2, CLAUDE_PICK));
     await until(() => made.children.length === 2 && only(made.children, 1).sent.length === 1);
-    expect(only(made.children, 1).sent[0]).toMatchObject({ resume: null, model: CLAUDE_PICK });
+    expect(only(made.children, 1).sent[0]).toMatchObject({ resume: CLAUDE_SESSION });
     expect(only(made.children, 1).sent[0]?.history).toBeUndefined();
   });
 

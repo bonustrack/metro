@@ -101,21 +101,24 @@ export class ChatProcess {
     else if (!this.ending && this.child.stdin.writable) this.child.stdin.write(chatLine(value));
   }
 
-  sendFirst(line: Record<string, unknown> | Promise<Record<string, unknown>>): void {
+  sendFirst(line: Record<string, unknown> | Promise<Record<string, unknown>>, refused: (err: unknown) => void): void {
     if (!(line instanceof Promise)) {
       this.send(line);
       return;
     }
     this.held = [];
-    const flush = (first: Record<string, unknown> | null): void => {
-      const rest = this.held ?? [];
-      this.held = null;
-      for (const value of first === null ? rest : [first, ...rest]) this.send(value);
-    };
-    line.then(flush, (err: unknown) => {
-      log.warn({ err: errMsg(err), chat: this.chat }, 'chat: the first message of this session could not be sent');
-      flush(null);
-    });
+    line.then(
+      (first) => {
+        const rest = this.held ?? [];
+        this.held = null;
+        for (const value of [first, ...rest]) this.send(value);
+      },
+      (err: unknown) => {
+        log.warn({ err: errMsg(err), chat: this.chat }, 'chat: the first message of this session could not be sent, so its messages are refused and the session ends');
+        refused(err);
+        this.close();
+      },
+    );
   }
 
   retire(): void {
@@ -147,6 +150,12 @@ export class ChatProcess {
   end(note: string | null = null): void {
     if (this.ending || this.exited) return;
     this.send({ t: 'end', ...(note === null ? {} : { note }) });
+    this.close();
+  }
+
+  private close(): void {
+    this.held = null;
+    if (this.ending || this.exited) return;
     this.ending = true;
     this.child.stdin.end();
     this.later(this.grace, () => { this.terminate(); });

@@ -4,7 +4,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import type { ChatSessionMap } from '../src/chat/sessions.ts';
+import { sessionRuntimeOf, type RuntimeSessions, type SessionLeft, type SessionRuntime } from '@metro-labs/core/session-paths';
+import { chatStartOf, type ChatSessionMap, type ChatStart } from '../src/chat/sessions.ts';
 import type { SavedPost, SavedReply } from '../src/chat/delivery.ts';
 import type { Turn } from '../src/chat/turn.ts';
 import { ChatTurns, type ChatPids, type ChatRunnerDeps, type ChatSignal } from '../src/chat/turns.ts';
@@ -41,13 +42,17 @@ export class FakeChild extends EventEmitter {
 
 export class KeptSessions implements ChatSessionMap {
   readonly kept = new Map<string, string>();
+  readonly entries = new Map<string, RuntimeSessions>();
+  readonly left = new Map<string, SessionLeft>();
 
   load(): Promise<void> {
     return Promise.resolve();
   }
 
-  resumeOf(chat: string): string | null {
-    return this.kept.get(chat) ?? null;
+  begin(chat: string, runtime: SessionRuntime, before: string): ChatStart {
+    const current = this.kept.get(chat) ?? null;
+    if (current !== null && sessionRuntimeOf(current) !== runtime) this.left.set(chat, { session: current, before });
+    return chatStartOf(current, this.entries.get(chat) ?? {}, runtime);
   }
 
   keep(chat: string, session: string): void {

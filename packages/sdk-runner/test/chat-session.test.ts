@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { HookCallback, Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 const CONNECTOR_CALL = 'mcp__metro__tool_call';
 import type { ChatPart } from '@metro-labs/core/chat';
@@ -8,6 +11,7 @@ import type { ChatMetro } from '../src/chat-metro.ts';
 import type { SkillLoader } from '../src/chat-skill-load.ts';
 import { runnerConfig, type RunnerConfig } from '../src/config.ts';
 import type { OpenSession } from '../src/runner.ts';
+import { projectFolder } from '../src/session-store.ts';
 
 const ids = { uuid: 'u', session_id: 's' };
 const LAUNCHED = 'Async agent launched successfully. The agent is working in the background.';
@@ -712,6 +716,32 @@ describe('the end of a background job the agent started reaches its session', ()
     expect(h.said(post)).toBe('The export is done.');
     h.session.end();
     await h.running;
+  });
+
+  test('a resumed Claude Code session reads only what it missed on another model, and one that is gone starts from the whole chat', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'metro-chat-resume-'));
+    const local = runnerConfig({ METRO_RUNNER_MCP_URL: 'http://127.0.0.1:8420/mcp', METRO_AGENT_KEY: 'mk_x', HOME: home }, '/');
+    const kept = 'b1f0c2d4-1111-4222-8333-444455556666';
+    mkdirSync(join(local.claudeDir, 'projects', projectFolder(local.cwd)), { recursive: true });
+    writeFileSync(join(local.claudeDir, 'projects', projectFolder(local.cwd), `${kept}.jsonl`), '');
+    const link: ChatMetro = { tools: { config: METRO_CONFIG, threads: { hooks: [] }, readOnly: () => false, changed: () => undefined }, call: () => Promise.reject(new Error('no computer')), close: () => undefined };
+    const said = (text: string) => ({ entries: [{ role: 'person' as const, name: 'Less', text, tools: [], calls: [] }], older: 0 });
+    for (const [resume, shown, hidden] of [[kept, 'Asked on Codex', 'The whole chat'], ['c1f0c2d4-1111-4222-8333-444455556666', 'The whole chat', 'Asked on Codex']] as const) {
+      let fake: FakeSession | null = null;
+      const open: OpenSession = ({ prompt }) => {
+        fake = new FakeSession(prompt);
+        return fake as never;
+      };
+      const session = new ChatSession(() => undefined, open, { quietMs: 20, noticeMs: 60 }, () => Promise.resolve(null), () => Promise.resolve(''), () => Promise.resolve('ok'), () => Promise.resolve(link));
+      const running = session.run(local, { ...ask('m1'), resume, history: said('The whole chat'), missed: said('Asked on Codex') });
+      await until(() => (fake?.inputs.length ?? 0) > 0, 'the first message');
+      const first = JSON.stringify(fake === null ? null : (fake as FakeSession).inputs[0]?.message.content);
+      expect(first).toContain(shown);
+      expect(first).not.toContain(hidden);
+      session.end();
+      await running;
+    }
+    rmSync(home, { recursive: true, force: true });
   });
 
   test('the session opens its Metro link on the turn stream Metro named for this process', async () => {

@@ -3,7 +3,7 @@ import { chatAsidesOf, type ChatAside } from '@metro-labs/core/chat-mentions';
 import { parseId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { asideText, chatMessageText, skillLoadText } from './channel-text.js';
-import { historyOf, historyText, type HistoryEntry } from './chat-history.js';
+import { earlierOf, historyText, missedText, type Earlier } from './chat-history.js';
 import { missingFilesOf, turnFilesOf, userContent, userContentWith, type ImageReader, type MissingFile, type TurnFile, type UserContent } from './chat-files.js';
 import type { SkillLoader } from './chat-skill-load.js';
 import { skillCallOf } from './chat-skills.js';
@@ -24,7 +24,8 @@ export interface ChatRequest {
   effort: ChatEffort | null;
   model: ChatModel | null;
   stream?: string;
-  history?: HistoryEntry[];
+  history?: Earlier;
+  missed?: Earlier;
 }
 
 export type TurnRequest = ChatRequest & { id: string };
@@ -53,10 +54,11 @@ function inputOf(raw: unknown): ChatInput | null {
 const inputsOf = (line: Record<string, unknown>): ChatInput[] =>
   (Array.isArray(line.messages) ? line.messages.slice(0, CHAT_QUEUE_MAX) : [line]).map(inputOf).filter((input): input is ChatInput => input !== null);
 
-function extrasOf(line: Record<string, unknown>): Pick<ChatRequest, 'stream' | 'history'> {
+function extrasOf(line: Record<string, unknown>): Pick<ChatRequest, 'stream' | 'history' | 'missed'> {
   const stream = turnStreamOf(line.stream);
-  const history = historyOf(line.history);
-  return { ...(stream === null ? {} : { stream }), ...(history.length === 0 ? {} : { history }) };
+  const history = earlierOf(line.history, line.older);
+  const missed = earlierOf(line.missed, line.missedOlder);
+  return { ...(stream === null ? {} : { stream }), ...(history === null ? {} : { history }), ...(missed === null ? {} : { missed }) };
 }
 
 export function requestOf(line: Record<string, unknown> | null): ChatRequest | null {
@@ -72,7 +74,13 @@ const withCommand = (content: UserContent, command: string): UserContent => [...
 
 const messageText = (m: ChatInput): string[] => [...m.asides.map(asideText), chatMessageText(m.from, m.prompt, m.files, m.missing)];
 
-const requestText = (request: ChatRequest): string => [historyText(request.history ?? []), ...request.messages.flatMap(messageText)].filter((text): text is string => text !== null).join('\n\n');
+const requestText = (request: ChatRequest): string => [historyText(request.history), missedText(request.missed), ...request.messages.flatMap(messageText)].filter((text): text is string => text !== null).join('\n\n');
+
+export function settled(request: ChatRequest, resumed: boolean): ChatRequest {
+  const { history, missed, ...rest } = request;
+  if (resumed) return missed === undefined ? rest : { ...rest, missed };
+  return history === undefined ? rest : { ...rest, history };
+}
 
 export const requestContent = (request: ChatRequest): UserContent => userContent(requestText(request), request.messages.flatMap((m) => m.files));
 

@@ -11,7 +11,8 @@ import type { Database } from '../db/client.js';
 import { isUniqueViolation } from '@metro-labs/connectors/db/errors';
 import { agentRenamesSince, appendMessage, appendPost, chatOf, messageOf, replaceReply, replyOf, setWorkersUntil, updateChat, userMessagesAmong, type ChatRow, type MessageRow } from '../db/chats.js';
 import { openTitle, sealBody, sealTitle } from './model.js';
-import { chatSessionOf, setChatSession } from '../db/agent-sessions.js';
+import { chatSessionsOf, setChatSession } from '../db/agent-sessions.js';
+import { leftOf, sessionsAfter, sessionsOfChat } from './runtime-sessions.js';
 import { setRunState } from '../db/routines.js';
 import { chatSessionIdOf } from '@metro-labs/core/session-paths';
 import { chatHistory } from './agent-history.js';
@@ -206,14 +207,17 @@ async function saveSession(deps: AgentChatsDeps, identity: AgentKeyRow, body: un
   const { chat, input } = await agentChat(db, identity, body);
   const session = input.session === null ? null : chatSessionIdOf(input.session);
   if (input.session !== null && session === null) throw new ApiError('session must be a session id or null', 400);
-  await setChatSession(db, chat.id, session);
+  const left = leftOf(input.left);
+  if (left !== null && (await messageOf(db, chat.id, left.before)) === null) throw new ApiError(NOT_FOUND, 404);
+  await setChatSession(db, chat.id, session, (stored) => sessionsAfter(stored, session, left));
   return { session };
 }
 
-async function readSession(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown): Promise<{ session: string | null }> {
+async function readSession(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown): Promise<Record<string, unknown>> {
   const db = deps.db();
   const { chat } = await agentChat(db, identity, body);
-  return { session: await chatSessionOf(db, chat.id) };
+  const stored = await chatSessionsOf(db, chat.id);
+  return { session: stored.session, sessions: await sessionsOfChat(db, chat, stored) };
 }
 
 async function readHistory(deps: AgentChatsDeps, identity: AgentKeyRow, body: unknown): Promise<Record<string, unknown>> {

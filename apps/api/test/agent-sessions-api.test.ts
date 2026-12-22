@@ -304,9 +304,9 @@ describe('the ledger and a chat session', () => {
 
   test("a chat names the session it resumes, set and read only by the chat's own agent", async () => {
     const chat = await startChat();
-    expect((await call(ours, '/api/agents/chats/session/read', { chat })).body).toEqual({ session: null });
+    expect((await call(ours, '/api/agents/chats/session/read', { chat })).body).toEqual({ session: null, sessions: {} });
     expect((await call(ours, '/api/agents/chats/session', { chat, session: SESSION })).body).toEqual({ session: SESSION });
-    expect((await call(ours, '/api/agents/chats/session/read', { chat })).body).toEqual({ session: SESSION });
+    expect((await call(ours, '/api/agents/chats/session/read', { chat })).body).toEqual({ session: SESSION, sessions: { claude: { session: SESSION, from: null } } });
     expect((await call(theirs, '/api/agents/chats/session/read', { chat })).status).toBe(404);
     expect((await call(theirs, '/api/agents/chats/session', { chat, session: SESSION })).status).toBe(404);
     expect((await call(ours, '/api/agents/chats/session', { chat, session: '../x' })).status).toBe(400);
@@ -317,14 +317,14 @@ describe('the ledger and a chat session', () => {
     const chat = await startChat();
     const thread = 'codex:019b2c3e-1111-7222-8333-944455556666';
     expect((await call(ours, '/api/agents/chats/session', { chat, session: thread })).body).toEqual({ session: thread });
-    expect((await call(ours, '/api/agents/chats/session/read', { chat })).body).toEqual({ session: thread });
+    expect((await call(ours, '/api/agents/chats/session/read', { chat })).body).toEqual({ session: thread, sessions: { codex: { session: thread, from: null } } });
     for (const bad of ['codex:', 'codex:../x', 'gemini:019b2c3e-1111', 'codex:codex:019b2c3e']) expect((await call(ours, '/api/agents/chats/session', { chat, session: bad })).status).toBe(400);
   });
 
   test('an agy conversation is kept as agy:<id>, and nothing else after the prefix', async () => {
     const chat = await startChat();
     expect((await call(ours, '/api/agents/chats/session', { chat, session: 'agy:2f1e0d9c-aaaa-bbbb' })).body).toEqual({ session: 'agy:2f1e0d9c-aaaa-bbbb' });
-    expect((await call(ours, '/api/agents/chats/session/read', { chat })).body).toEqual({ session: 'agy:2f1e0d9c-aaaa-bbbb' });
+    expect((await call(ours, '/api/agents/chats/session/read', { chat })).body).toEqual({ session: 'agy:2f1e0d9c-aaaa-bbbb', sessions: { agy: { session: 'agy:2f1e0d9c-aaaa-bbbb', from: null } } });
     for (const bad of ['agy:', 'agy:../x', 'agy:agy:2f1e0d9c']) expect((await call(ours, '/api/agents/chats/session', { chat, session: bad })).status).toBe(400);
   });
 
@@ -336,11 +336,12 @@ describe('the ledger and a chat session', () => {
     expect((await call(ours, '/api/agents/chats/reply', { chat, message, reply })).status).toBe(200);
     expect((await call(ours, '/api/agents/chats/history', { chat })).body).toEqual({
       history: [
-        { role: 'person', name: 'Alice', text: 'Hello', tools: [] },
-        { role: 'agent', name: null, text: 'Hi there', tools: ['WebSearch'] },
+        { role: 'person', name: 'Alice', text: 'Hello', tools: [], calls: [] },
+        { role: 'agent', name: null, text: 'Hi there', tools: ['WebSearch'], calls: [{ name: 'WebSearch', input: '{}', result: 'found' }] },
       ],
+      older: 0,
     });
-    expect((await call(ours, '/api/agents/chats/history', { chat, before: message })).body).toEqual({ history: [] });
+    expect((await call(ours, '/api/agents/chats/history', { chat, before: message })).body).toEqual({ history: [], older: 0 });
     expect((await call(theirs, '/api/agents/chats/history', { chat })).status).toBe(404);
   });
 });

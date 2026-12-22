@@ -993,6 +993,9 @@ Checked on a Mac with the real Codex 0.177.1 against a fake Responses server and
   every Codex start with a known thread, where `codex-chat.ts` uses them only when
   `thread/resume` fails. A failed read starts the session without them (one warn line). The
   process puts them before the person's text in a `<chat-history>` block (`chat-history.ts`).
+  Changed on 2026-12-22: each runtime keeps its own session, a switch back resumes it with the
+  messages it missed, the history is larger and carries tool calls, and a failed read on a switch
+  refuses the message (`docs/rules/SDK-RUNNER.md`, A chat keeps a session on each runtime).
 - **The rollout is not saved in Metro's sessions yet** (a change from the design): the page's
   transcript parser (`@metro-labs/core/transcript`) reads only Claude Code's lines, so a rollout
   would show as an empty session, and saving it needs an api.metro.box decision. The runner's

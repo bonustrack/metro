@@ -3,11 +3,12 @@ import { generateKeyPairSync } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { RuntimeSessions, SessionLeft } from '@metro-labs/core/session-paths';
 import { setBearerSessions } from '@metro-labs/http/api-http';
 import { signChatTicket, textDigest, type ChatTicketClaims } from '@metro-labs/http/chat-ticket';
 import { handleChatRequest } from '../src/chat/api.ts';
 import { ChatFiles } from '../src/chat/files.ts';
-import { ChatSessions, type ChatSessionStore } from '../src/chat/sessions.ts';
+import { ChatSessions, type ChatSessionStore, type StoredSession } from '../src/chat/sessions.ts';
 import { moveOldChatSessions, OLD_FILE } from '../src/chat/sessions-move.ts';
 import { ChatGate } from '../src/chat/tickets.ts';
 import { rig, tick } from './chat-rig.ts';
@@ -19,34 +20,39 @@ const GONE = 'chat0000003';
 const S1 = 'a7fb5be2-f586-40cd-a384-7121b757f759';
 const S2 = 'b7fb5be2-f586-40cd-a384-7121b757f759';
 const S3 = 'c7fb5be2-f586-40cd-a384-7121b757f759';
+const CODEX = 'codex:01a29a44-6efc-7881-a6c2-700433952a95';
+const AGY = 'agy:5e0c1d2a-0000-4000-8000-000000000001';
 
 class Gone extends Error {}
 
 class FakeMetro implements ChatSessionStore {
   readonly sessions = new Map<string, string>();
+  readonly maps = new Map<string, RuntimeSessions>();
   readonly saves: [string, string][] = [];
+  readonly lefts: (SessionLeft | null)[] = [];
   readonly gones = new Set<string>();
   reads = 0;
   failReads = 0;
   failSaves = 0;
 
-  read(chat: string): Promise<string | null> {
+  read(chat: string): Promise<StoredSession> {
     this.reads += 1;
     if (this.failReads > 0) {
       this.failReads -= 1;
       return Promise.reject(new Error('Metro could not reach api.metro.box. Try again.'));
     }
     if (this.gones.has(chat)) return Promise.reject(new Gone('no such chat for this agent'));
-    return Promise.resolve(this.sessions.get(chat) ?? null);
+    return Promise.resolve({ session: this.sessions.get(chat) ?? null, sessions: this.maps.get(chat) ?? {} });
   }
 
-  save(chat: string, session: string): Promise<void> {
+  save(chat: string, session: string, left: SessionLeft | null): Promise<void> {
     if (this.failSaves > 0) {
       this.failSaves -= 1;
       return Promise.reject(new Error('Metro could not reach api.metro.box. Try again.'));
     }
     if (this.gones.has(chat)) return Promise.reject(new Gone('no such chat for this agent'));
     this.saves.push([chat, session]);
+    this.lefts.push(left);
     this.sessions.set(chat, session);
     return Promise.resolve();
   }
@@ -65,7 +71,7 @@ describe("a chat's session, read from Metro", () => {
     const sessions = new ChatSessions(metro);
     await sessions.load(CHAT);
     await sessions.load(CHAT);
-    expect(sessions.resumeOf(CHAT)).toBe(S1);
+    expect(sessions.of(CHAT)).toBe(S1);
     expect(sessions.chatOf(S1)).toBe(CHAT);
     expect(metro.reads).toBe(1);
   });
@@ -74,14 +80,14 @@ describe("a chat's session, read from Metro", () => {
     const metro = new FakeMetro();
     const sessions = new ChatSessions(metro);
     await sessions.load(CHAT);
-    expect(sessions.resumeOf(CHAT)).toBeNull();
+    expect(sessions.of(CHAT)).toBeNull();
     sessions.keep(CHAT, S2);
     await tick();
     expect(metro.saves).toEqual([[CHAT, S2]]);
-    expect(sessions.resumeOf(CHAT)).toBe(S2);
+    expect(sessions.of(CHAT)).toBe(S2);
     expect(sessions.of(CHAT)).toBe(S2);
     sessions.keep(CHAT, '../not-a-session');
-    expect(sessions.resumeOf(CHAT)).toBe(S2);
+    expect(sessions.of(CHAT)).toBe(S2);
   });
 
   test('a read that fails refuses the message instead of starting a new session in place of the old one', async () => {
@@ -90,9 +96,9 @@ describe("a chat's session, read from Metro", () => {
     metro.failReads = 1;
     const sessions = new ChatSessions(metro);
     await expect(sessions.load(CHAT)).rejects.toMatchObject({ status: 503 });
-    expect(() => sessions.resumeOf(CHAT)).toThrow('has not read');
+    expect(() => sessions.begin(CHAT, 'claude', 'msg00000001')).toThrow('has not read');
     await sessions.load(CHAT);
-    expect(sessions.resumeOf(CHAT)).toBe(S1);
+    expect(sessions.of(CHAT)).toBe(S1);
   });
 
   test('a session Metro could not keep is saved again before the next message of its chat', async () => {
@@ -106,6 +112,53 @@ describe("a chat's session, read from Metro", () => {
     await sessions.load(CHAT);
     await tick();
     expect(metro.saves).toEqual([[CHAT, S2]]);
+  });
+});
+
+describe("a chat's session on each runtime", () => {
+  test('a switch keeps the session it leaves with the first message it did not see, and a switch back resumes it from there', async () => {
+    const metro = new FakeMetro();
+    metro.sessions.set(CHAT, S1);
+    const sessions = new ChatSessions(metro);
+    await sessions.load(CHAT);
+    expect(sessions.begin(CHAT, 'claude', 'msg00000001')).toEqual({ current: S1, resume: S1, from: null });
+    expect(sessions.begin(CHAT, 'codex', 'msg00000002')).toEqual({ current: S1, resume: null, from: null });
+    sessions.keep(CHAT, CODEX);
+    await tick();
+    expect(metro.saves).toEqual([[CHAT, CODEX]]);
+    expect(metro.lefts).toEqual([{ session: S1, before: 'msg00000002' }]);
+    expect(sessions.begin(CHAT, 'claude', 'msg00000005')).toEqual({ current: CODEX, resume: S1, from: 'msg00000002' });
+    sessions.keep(CHAT, S1);
+    await tick();
+    expect(metro.lefts.at(-1)).toEqual({ session: CODEX, before: 'msg00000005' });
+    expect(sessions.begin(CHAT, 'codex', 'msg00000009')).toEqual({ current: S1, resume: CODEX, from: 'msg00000005' });
+    expect(sessions.begin(CHAT, 'agy', 'msg00000009')).toEqual({ current: S1, resume: null, from: null });
+  });
+
+  test('the sessions Metro holds for other runtimes are resumed, and one with no first unseen message never is', async () => {
+    const metro = new FakeMetro();
+    metro.sessions.set(CHAT, CODEX);
+    metro.maps.set(CHAT, { codex: { session: CODEX, from: null }, claude: { session: S1, from: 'msg00000049' }, agy: { session: AGY, from: null } });
+    const sessions = new ChatSessions(metro);
+    await sessions.load(CHAT);
+    expect(sessions.begin(CHAT, 'claude', 'msg00000053')).toEqual({ current: CODEX, resume: S1, from: 'msg00000049' });
+    expect(sessions.begin(CHAT, 'agy', 'msg00000053')).toEqual({ current: CODEX, resume: null, from: null });
+  });
+
+  test('a session kept while the switch before it is still unsaved carries that switch to Metro', async () => {
+    const metro = new FakeMetro();
+    metro.sessions.set(CHAT, S1);
+    const sessions = new ChatSessions(metro);
+    await sessions.load(CHAT);
+    sessions.begin(CHAT, 'codex', 'msg00000002');
+    metro.failSaves = 1;
+    sessions.keep(CHAT, CODEX);
+    await tick();
+    sessions.begin(CHAT, 'codex', 'msg00000003');
+    sessions.keep(CHAT, 'codex:01a29a44-6efc-7881-a6c2-700433952a96');
+    await tick();
+    expect(metro.lefts).toEqual([{ session: S1, before: 'msg00000002' }]);
+    expect(sessions.begin(CHAT, 'claude', 'msg00000004')).toMatchObject({ resume: S1, from: 'msg00000002' });
   });
 });
 
@@ -132,7 +185,7 @@ describe('the old chat sessions file, moved to Metro once', () => {
     expect(await moveOldChatSessions(dir, sessions, NO_PAUSE)).toBe(true);
     expect(existsSync(join(dir, OLD_FILE))).toBe(false);
     expect(metro.saves).toEqual([[OTHER, S2]]);
-    expect(sessions.resumeOf(CHAT)).toBe(S1);
+    expect(sessions.of(CHAT)).toBe(S1);
     expect(sessions.chatOf(S2)).toBe(OTHER);
   });
 
@@ -154,7 +207,7 @@ describe('the old chat sessions file, moved to Metro once', () => {
     const sessions = new ChatSessions(metro);
     expect(await moveOldChatSessions(dir, sessions, NO_PAUSE)).toBe(false);
     await sessions.load(CHAT);
-    expect(sessions.resumeOf(CHAT)).toBe(S1);
+    expect(sessions.of(CHAT)).toBe(S1);
     expect(metro.saves).toEqual([[CHAT, S1]]);
   });
 

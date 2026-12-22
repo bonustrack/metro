@@ -136,14 +136,16 @@ describe('a Codex chat process', () => {
 
   test('resumes a known thread without the earlier messages, and starts a new one with them when the thread is gone', async () => {
     const history = [{ role: 'person', name: 'Ada', text: 'Earlier question', tools: [] }, { role: 'agent', name: null, text: 'Earlier answer', tools: ['mcp__metro__bash'] }];
-    const kept = startChat(turn('msg00000003', 'Again', { resume: 'codex:thread-old-0001', history }));
+    const missed = [{ role: 'person', name: 'Ada', text: 'Asked on Claude Code', tools: [] }];
+    const kept = startChat(turn('msg00000003', 'Again', { resume: 'codex:thread-old-0001', history, missed }));
     await until(() => doneOf(kept, 'msg00000003') !== undefined, 'done');
     expect(requests(kept, 'thread/resume')[0]?.threadId).toBe('thread-old-0001');
     expect(requests(kept, 'thread/start')).toHaveLength(0);
     expect(kept.lines).toContainEqual({ t: 'session', id: 'codex:thread-old-0001' });
     expect(inputText(requests(kept, 'turn/start')[0] ?? {})).not.toContain('Earlier question');
+    expect(inputText(requests(kept, 'turn/start')[0] ?? {})).toContain('Ada: Asked on Claude Code');
     await ended(kept);
-    const lost = startChat(turn('msg00000004', 'Again', { resume: 'codex:thread-gone-0001', history }));
+    const lost = startChat(turn('msg00000004', 'Again', { resume: 'codex:thread-gone-0001', history, missed }));
     await until(() => doneOf(lost, 'msg00000004') !== undefined, 'done');
     expect(requests(lost, 'thread/start')).toHaveLength(1);
     expect(lost.lines).toContainEqual({ t: 'session', id: 'codex:thread-new-0001' });
@@ -151,6 +153,7 @@ describe('a Codex chat process', () => {
     expect(text).toContain('<chat-history>');
     expect(text).toContain('Ada: Earlier question');
     expect(text).toContain('You: Earlier answer\n[tools: mcp__metro__bash]');
+    expect(text).not.toContain('Asked on Claude Code');
     await ended(lost);
   });
 
