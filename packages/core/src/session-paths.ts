@@ -1,4 +1,4 @@
-import { parseId } from './ids.js';
+import { parseId } from './id-shape.js';
 import { isRecord } from './is-record.js';
 
 export const SESSION_CHUNK_BYTES = 256 * 1024;
