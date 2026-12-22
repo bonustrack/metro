@@ -11,7 +11,7 @@ import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
 import { GHOST_ICON_SIZE, ICON_SIZE, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import type { FieldMenu } from './ComposerMentions.js';
-import { formatElapsed, langDisplayName } from '../../lib/chat-dictation.js';
+import { AUTO_SPEECH_LANG, formatElapsed, langDisplayName, langTriggerLabel } from '../../lib/chat-dictation.js';
 import { GROW, NATIVE_DRIVER, NO_SHRINK, SHRINK, WEB, webOnly } from '../../lib/style.js';
 import type { ComposerDictationState } from '../../lib/use-composer-dictation.js';
 
@@ -156,14 +156,18 @@ function LiveDot(): ReactNode {
 
 function LangPicker({ state }: { state: ComposerDictationState }): ReactNode {
   const palette = useKitPalette();
-  if (state.langs.length < 2) return null;
-  const label = langDisplayName(state.lang);
-  const items: MenuItem[] = state.langs.map((tag, index) => ({
+  if (state.langs.length < 2 && !state.autoDetect) return null;
+  const label = langTriggerLabel(state.lang, state.detectedLang);
+  const autoItems: MenuItem[] = state.autoDetect
+    ? [{ label: 'Auto', selected: state.lang === AUTO_SPEECH_LANG, onSelect: () => { state.selectLang(AUTO_SPEECH_LANG); } }]
+    : [];
+  const langItems: MenuItem[] = state.langs.map((tag, index) => ({
     label: langDisplayName(tag),
     selected: tag === state.lang,
-    separated: state.preferredCount > 0 && index === state.preferredCount,
+    separated: (index === 0 && state.autoDetect) || (state.preferredCount > 0 && index === state.preferredCount),
     onSelect: () => { state.selectLang(tag); },
   }));
+  const items: MenuItem[] = [...autoItems, ...langItems];
   const triggerStyle = [styles.lang, { backgroundColor: palette.inputBg }];
   const hoverStyle = { backgroundColor: palette.bg };
   return (

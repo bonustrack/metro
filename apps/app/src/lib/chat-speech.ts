@@ -2,6 +2,8 @@ import { Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
 import type { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import {
+  AUTO_SPEECH_LANG,
+  autoSwitchLanguages,
   joinSpeech,
   nativeSpeechInfo,
   shiftWaveformLevel,
@@ -35,10 +37,23 @@ interface NativeSessionState {
 const DOWNLOAD_HINT_MS = 250;
 const RESET_WAIT_MS = 80;
 const VOLUME_INTERVAL_MS = 60;
+const ANDROID_AUTO_SWITCH_API = 34;
 
 let resolvedCache = false;
 let cachedInfo: LocalSpeechInfo | null = null;
 let detectPromise: Promise<LocalSpeechInfo | null> | null = null;
+
+function supportsAndroidAutoSwitch(): boolean {
+  return Platform.OS === 'android' && typeof Platform.Version === 'number' && Platform.Version >= ANDROID_AUTO_SWITCH_API;
+}
+
+function updateInstalled(lang: string, present: boolean): void {
+  if (cachedInfo === null || lang === AUTO_SPEECH_LANG) return;
+  const installed = new Set(cachedInfo.installed);
+  if (present) installed.add(lang);
+  else installed.delete(lang);
+  cachedInfo = { ...cachedInfo, installed, autoDetect: supportsAndroidAutoSwitch() && installed.size >= 2 };
+}
 
 function nativeSpeechModule(): NativeSpeechModule | null {
   if (Platform.OS !== 'ios' && Platform.OS !== 'android') return null;
@@ -80,7 +95,7 @@ async function runDetection(): Promise<LocalSpeechInfo | null> {
     if (!mod.supportsOnDeviceRecognition()) return null;
     const supported = await mod.getSupportedLocales({});
     const preferred = speechLanguageCandidates(deviceLocales());
-    return nativeSpeechInfo(supported.locales, supported.installedLocales, preferred);
+    return nativeSpeechInfo(supported.locales, supported.installedLocales, preferred, supportsAndroidAutoSwitch());
   } catch {
     return null;
   }
@@ -116,9 +131,12 @@ async function ensureAndroidModel(
   onPhase: (phase: Exclude<DictationPhase, 'idle'>) => void,
   isClosed: () => boolean,
 ): Promise<string | null> {
+  if (lang === AUTO_SPEECH_LANG) {
+    return autoSwitchLanguages(cachedInfo).length >= 2 ? null : 'Install at least two offline speech languages to use Auto.';
+  }
   if (cachedInfo?.installed.has(lang) === true) return null;
   if (await isAndroidLocaleInstalled(mod, lang)) {
-    cachedInfo?.installed.add(lang);
+    updateInstalled(lang, true);
     return null;
   }
   const hint = setTimeout(() => {
@@ -128,7 +146,7 @@ async function ensureAndroidModel(
     const result = await mod.androidTriggerOfflineModelDownload({ locale: lang });
     clearTimeout(hint);
     if (result.status === 'download_success') {
-      cachedInfo?.installed.add(lang);
+      updateInstalled(lang, true);
       return null;
     }
     if (result.status === 'opened_dialog') return 'Finish downloading the speech model, then tap Dictate again.';
@@ -210,10 +228,15 @@ function attachListeners(state: NativeSessionState): void {
       state.levels = shiftWaveformLevel(state.levels, event.value);
       state.callbacks.onLevels(state.levels);
     }),
+    mod.addListener('languagedetection', (event) => {
+      if (state.closed || state.lang !== AUTO_SPEECH_LANG) return;
+      const detected = event.detectedLanguage.trim();
+      if (detected !== '') state.callbacks.onDetectedLang?.(detected);
+    }),
     mod.addListener('error', (event) => {
       if (state.closed) return;
       if (event.error === 'service-not-allowed' || event.error === 'language-not-supported') {
-        cachedInfo?.installed.delete(state.lang);
+        updateInstalled(state.lang, false);
       }
       const message = speechErrorMessage(event.error);
       if (message !== null) failSession(state, message);
@@ -240,6 +263,29 @@ function haltSession(state: NativeSessionState, mode: 'stop' | 'abort'): void {
   finishSession(state);
 }
 
+function startOptions(lang: string): Parameters<NativeSpeechModule['start']>[0] {
+  const allowed = lang === AUTO_SPEECH_LANG && supportsAndroidAutoSwitch() ? autoSwitchLanguages(cachedInfo) : [];
+  const auto = allowed.length >= 2;
+  const baseLang = auto ? (allowed[0] ?? 'en-US') : lang;
+  return {
+    lang: baseLang,
+    interimResults: true,
+    continuous: true,
+    requiresOnDeviceRecognition: true,
+    addsPunctuation: true,
+    iosTaskHint: 'dictation',
+    volumeChangeEventOptions: { enabled: true, intervalMillis: VOLUME_INTERVAL_MS },
+    ...(auto
+      ? {
+          androidIntentOptions: {
+            EXTRA_ENABLE_LANGUAGE_SWITCH: 'balanced',
+            EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES: allowed,
+          },
+        }
+      : {}),
+  };
+}
+
 async function beginSession(
   state: NativeSessionState,
   onPhase: (phase: Exclude<DictationPhase, 'idle'>) => void,
@@ -261,15 +307,7 @@ async function beginSession(
   attachListeners(state);
   onPhase('listening');
   try {
-    state.mod.start({
-      lang: state.lang,
-      interimResults: true,
-      continuous: true,
-      requiresOnDeviceRecognition: true,
-      addsPunctuation: true,
-      iosTaskHint: 'dictation',
-      volumeChangeEventOptions: { enabled: true, intervalMillis: VOLUME_INTERVAL_MS },
-    });
+    state.mod.start(startOptions(state.lang));
   } catch {
     failSession(state, 'On-device speech recognition could not start.');
   }

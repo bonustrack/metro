@@ -4,10 +4,13 @@ export type SpeechAvailability = 'available' | 'downloadable' | 'downloading' | 
 
 export type DictationPhase = 'idle' | 'preparing' | 'downloading' | 'listening';
 
+export const AUTO_SPEECH_LANG = 'auto';
+
 export interface LocalSpeechInfo {
   langs: readonly string[];
   installed: Set<string>;
   preferredCount: number;
+  autoDetect: boolean;
 }
 
 export interface SpeechProbeResult {
@@ -36,6 +39,7 @@ export interface SpeechSessionCallbacks {
   onLevels: (levels: readonly number[]) => void;
   onError: (message: string) => void;
   onEnd: () => void;
+  onDetectedLang?: (lang: string) => void;
 }
 
 export interface SpeechSession {
@@ -102,6 +106,7 @@ export function shortLangLabel(tag: string): string {
 }
 
 export function langDisplayName(tag: string): string {
+  if (tag === AUTO_SPEECH_LANG) return 'Auto';
   const base = baseLanguage(tag);
   if (base === '') return shortLangLabel(tag);
   try {
@@ -113,6 +118,13 @@ export function langDisplayName(tag: string): string {
     return shortLangLabel(tag);
   }
   return shortLangLabel(tag);
+}
+
+export function langTriggerLabel(lang: string, detectedLang: string | null): string {
+  if (lang !== AUTO_SPEECH_LANG) return langDisplayName(lang);
+  if (detectedLang === null || detectedLang === '') return 'Auto';
+  const name = langDisplayName(detectedLang);
+  return name === '' ? 'Auto' : `Auto · ${name}`;
 }
 
 function normalizeTag(raw: string): string | null {
@@ -189,7 +201,7 @@ export function orderSpeechLanguages(results: readonly SpeechProbeResult[], pref
   downloadableExtras.sort(byName);
   const top = [...primary, ...installedExtras];
   const installed = new Set(picked.filter((entry) => entry.status === 'available').map((entry) => entry.lang));
-  return { langs: [...top, ...downloadableExtras], installed, preferredCount: top.length };
+  return { langs: [...top, ...downloadableExtras], installed, preferredCount: top.length, autoDetect: false };
 }
 
 function rankNativeLocale(tag: string, installed: Set<string>, preferredRank: Map<string, number>): number {
@@ -206,6 +218,7 @@ export function nativeSpeechInfo(
   locales: readonly string[],
   installedLocales: readonly string[],
   preferred: readonly string[],
+  supportsAutoSwitch = false,
 ): LocalSpeechInfo | null {
   const installed = new Set<string>();
   for (const raw of installedLocales) {
@@ -232,7 +245,14 @@ export function nativeSpeechInfo(
     });
   }
   normalized.sort((left, right) => left.rank - right.rank || left.lang.localeCompare(right.lang));
-  return orderSpeechLanguages(normalized, preferred);
+  const info = orderSpeechLanguages(normalized, preferred);
+  if (info === null) return null;
+  return { ...info, autoDetect: supportsAutoSwitch && info.installed.size >= 2 };
+}
+
+export function autoSwitchLanguages(info: LocalSpeechInfo | null): string[] {
+  if (info === null || !info.autoDetect) return [];
+  return info.langs.filter((tag) => info.installed.has(tag));
 }
 
 export function joinSpeech(first: string, second: string): string {

@@ -9,6 +9,7 @@ import { mock } from 'bun:test';
 
 const platform = process.env.TEST_PLATFORM;
 const mode = process.env.TEST_MODE;
+const apiVersion = platform === 'ios' ? '18.0' : (mode === 'android-auto' || mode === 'android-14-upgrade' ? 34 : 33);
 
 const listeners = new Map();
 const started = [];
@@ -24,6 +25,7 @@ const fakeModule = {
   getSupportedLocales: async () => {
     if (mode === 'android-old') return { locales: [], installedLocales: [] };
     if (platform === 'ios') return { locales: ['en_US', 'fr_FR', 'es_ES'], installedLocales: ['en_US', 'fr_FR', 'es_ES'] };
+    if (mode === 'android-auto') return { locales: ['en-US', 'fr-FR', 'de-DE'], installedLocales: ['en-US', 'fr-FR'] };
     return { locales: ['en-US', 'fr-FR', 'de-DE'], installedLocales: ['en-US'] };
   },
   requestPermissionsAsync: async () => ({ granted: mode !== 'denied', restricted: false }),
@@ -44,7 +46,7 @@ const fakeModule = {
   abort: () => {},
 };
 
-mock.module('react-native', () => ({ Platform: { OS: platform } }));
+mock.module('react-native', () => ({ Platform: { OS: platform, Version: apiVersion } }));
 mock.module('expo', () => ({
   requireOptionalNativeModule: () => (mode === 'missing' ? null : fakeModule),
 }));
@@ -60,19 +62,22 @@ if (mode === 'missing' || mode === 'unsupported' || mode === 'android-old') {
 assert.ok(detected !== null);
 assert.ok(detected.langs.includes('en-US'));
 assert.ok(detected.langs.includes('fr-FR'));
+assert.equal(detected.autoDetect, mode === 'android-auto');
 
 const phases = [];
 const transcripts = [];
 const levels = [];
+const detectedLangs = [];
 const errors = [];
 let ended = 0;
 
-const targetLang = platform === 'android' ? 'fr-FR' : 'en-US';
+const targetLang = mode === 'android-auto' ? 'auto' : (platform === 'android' ? 'fr-FR' : 'en-US');
 const session = mod.startLocalSpeech(
   targetLang,
   {
     onTranscript: (next) => { transcripts.push(next); },
     onLevels: (next) => { levels.push(next); },
+    onDetectedLang: (lang) => { detectedLangs.push(lang); },
     onError: (msg) => { errors.push(msg); },
     onEnd: () => { ended += 1; },
   },
@@ -89,7 +94,7 @@ if (mode === 'android-dialog') {
   process.exit(0);
 }
 
-if (platform === 'android') {
+if (platform === 'android' && mode !== 'android-auto') {
   assert.deepEqual(downloads, ['fr-FR']);
 } else {
   assert.deepEqual(downloads, []);
@@ -100,7 +105,24 @@ assert.equal(started.length, 1);
 assert.equal(started[0].requiresOnDeviceRecognition, true);
 assert.equal(started[0].continuous, true);
 assert.equal(started[0].interimResults, true);
-assert.equal(started[0].lang, targetLang);
+
+if (mode === 'android-auto') {
+  const allowed = started[0].androidIntentOptions?.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES;
+  assert.equal(started[0].androidIntentOptions?.EXTRA_ENABLE_LANGUAGE_SWITCH, 'balanced');
+  assert.deepEqual([...allowed].sort(), ['en-US', 'fr-FR']);
+  assert.equal(started[0].lang, allowed[0]);
+  emit('languagedetection', { detectedLanguage: 'fr-FR', confidence: 0.9, topLocaleAlternatives: ['fr-FR'] });
+  assert.deepEqual(detectedLangs, ['fr-FR']);
+} else {
+  assert.equal(started[0].lang, targetLang);
+  assert.equal(started[0].androidIntentOptions, undefined);
+  emit('languagedetection', { detectedLanguage: 'fr-FR', confidence: 0.9, topLocaleAlternatives: ['fr-FR'] });
+  assert.deepEqual(detectedLangs, []);
+}
+
+if (mode === 'android-14-upgrade') {
+  assert.equal(mod.cachedLocalSpeech()?.autoDetect, true);
+}
 
 emit('volumechange', { value: 8 });
 assert.equal(levels.length, 1);
@@ -124,6 +146,8 @@ assert.deepEqual(errors, []);
 test.each([
   ['ios', 'ok'],
   ['android', 'ok'],
+  ['android', 'android-auto'],
+  ['android', 'android-14-upgrade'],
   ['android', 'android-dialog'],
   ['android', 'android-old'],
   ['ios', 'unsupported'],

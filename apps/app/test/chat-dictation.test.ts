@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import {
   allSpeechLanguageCandidates,
+  AUTO_SPEECH_LANG,
+  autoSwitchLanguages,
   baseLanguage,
   composeDictation,
   extractSpeechTranscript,
@@ -9,6 +11,7 @@ import {
   HOLD_FINISH_MS,
   joinSpeech,
   langDisplayName,
+  langTriggerLabel,
   nativeSpeechInfo,
   orderSpeechLanguages,
   sampleWaveformLevels,
@@ -42,6 +45,10 @@ describe('speech language candidates', () => {
     expect(langDisplayName('en-US')).toBe('English');
     expect(langDisplayName('fr-FR')).toBe('French');
     expect(langDisplayName('th-TH')).toBe('Thai');
+    expect(langDisplayName(AUTO_SPEECH_LANG)).toBe('Auto');
+    expect(langTriggerLabel(AUTO_SPEECH_LANG, null)).toBe('Auto');
+    expect(langTriggerLabel(AUTO_SPEECH_LANG, 'fr-FR')).toBe('Auto · French');
+    expect(langTriggerLabel('en-US', 'fr-FR')).toBe('English');
   });
 
   test('orders preferred and installed languages first, preferring already-installed regional tags', () => {
@@ -73,7 +80,23 @@ describe('speech language candidates', () => {
     expect(info?.langs).toEqual(['fr-FR', 'en-US', 'de-DE', 'es-ES']);
     expect(info?.preferredCount).toBe(2);
     expect(info?.installed).toEqual(new Set(['en-US', 'fr-FR']));
-    expect(nativeSpeechInfo([], [], ['en-US'])).toBeNull();
+    expect(info?.autoDetect).toBe(false);
+    expect(autoSwitchLanguages(info)).toEqual([]);
+
+    const autoInfo = nativeSpeechInfo(
+      ['en_US', 'fr_FR', 'de_DE'],
+      ['en_US', 'fr_FR'],
+      ['fr-FR', 'en-US'],
+      true,
+    );
+    expect(autoInfo?.autoDetect).toBe(true);
+    expect(autoSwitchLanguages(autoInfo)).toEqual(['fr-FR', 'en-US']);
+
+    const singlePack = nativeSpeechInfo(['en_US', 'fr_FR'], ['en_US'], ['en-US'], true);
+    expect(singlePack?.autoDetect).toBe(false);
+    expect(autoSwitchLanguages(singlePack)).toEqual([]);
+
+    expect(nativeSpeechInfo([], [], ['en-US'], true)).toBeNull();
   });
 });
 
