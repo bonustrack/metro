@@ -84,6 +84,14 @@ const config = {
     'expo-secure-store',
     'expo-font',
     'expo-web-browser',
+    [
+      'expo-speech-recognition',
+      {
+        microphonePermission: 'Allow $(PRODUCT_NAME) to use the microphone for voice dictation.',
+        speechRecognitionPermission: 'Allow $(PRODUCT_NAME) to use on-device speech recognition for voice dictation.',
+        androidSpeechServicePackages: ['com.google.android.googlequicksearchbox', 'com.google.android.as'],
+      },
+    ],
     ['expo-notifications', { icon: './assets/splash-icon-dark.png', defaultChannel: 'approvals' }],
     [
       'expo-splash-screen',

@@ -8,8 +8,10 @@ import {
   formatElapsed,
   joinSpeech,
   langDisplayName,
+  nativeSpeechInfo,
   orderSpeechLanguages,
   sampleWaveformLevels,
+  shiftWaveformLevel,
   shortLangLabel,
   smoothLevels,
   speechErrorMessage,
@@ -58,6 +60,18 @@ describe('speech language candidates', () => {
     expect(info?.preferredCount).toBe(3);
     expect(info?.installed).toEqual(new Set(['fr-FR', 'en-US', 'de-DE']));
     expect(orderSpeechLanguages([{ lang: 'en-US', status: 'unavailable' }], ['en-US'])).toBeNull();
+  });
+
+  test('normalizes native iOS and Android locales, favoring preferred, installed and default regional tags', () => {
+    const info = nativeSpeechInfo(
+      ['en_AU', 'en_US', 'fr_BE', 'fr_FR', 'es_419', 'es_ES', 'de_DE'],
+      ['en_US', 'fr_FR'],
+      ['fr-FR', 'en-US'],
+    );
+    expect(info?.langs).toEqual(['fr-FR', 'en-US', 'de-DE', 'es-ES']);
+    expect(info?.preferredCount).toBe(2);
+    expect(info?.installed).toEqual(new Set(['en-US', 'fr-FR']));
+    expect(nativeSpeechInfo([], [], ['en-US'])).toBeNull();
   });
 });
 
@@ -112,12 +126,18 @@ describe('waveform and timer formatting', () => {
     expect(loudBars.every((level) => level > 0.7 && level <= 1)).toBe(true);
   });
 
-  test('smooths attack faster than release and generates fallback waves', () => {
+  test('smooths attack faster than release and generates fallback and volume-shifted waves', () => {
     const up = smoothLevels([0.2, 0.2], [1, 1]);
     const down = smoothLevels([1, 1], [0.2, 0.2]);
     expect(up[0]).toBeGreaterThan(0.65);
     expect(down[0]).toBeGreaterThan(0.7);
     expect(fallbackWaveformLevels(5)).toHaveLength(WAVEFORM_BARS);
+
+    const silentShift = shiftWaveformLevel(Array.from({ length: WAVEFORM_BARS }, () => WAVEFORM_FLOOR), -1);
+    expect(silentShift).toHaveLength(WAVEFORM_BARS);
+    expect(silentShift.at(-1)).toBe(WAVEFORM_FLOOR);
+    const loudShift = shiftWaveformLevel(silentShift, 9);
+    expect(loudShift.at(-1)).toBeGreaterThan(0.9);
   });
 
   test('formats elapsed seconds and maps speech errors', () => {
@@ -125,9 +145,12 @@ describe('waveform and timer formatting', () => {
     expect(formatElapsed(7)).toBe('0:07');
     expect(formatElapsed(65)).toBe('1:05');
     expect(speechErrorMessage('no-speech')).toBeNull();
+    expect(speechErrorMessage('speech-timeout')).toBeNull();
     expect(speechErrorMessage('aborted')).toBeNull();
     expect(speechErrorMessage('not-allowed')).toContain('Microphone');
     expect(speechErrorMessage('service-not-allowed')).toContain('On-device');
+    expect(speechErrorMessage('interrupted')).toContain('interrupted');
+    expect(speechErrorMessage('busy')).toContain('busy');
     expect(speechErrorMessage('unknown-code')).toContain('unexpectedly');
   });
 });

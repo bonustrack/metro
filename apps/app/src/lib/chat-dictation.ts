@@ -187,6 +187,49 @@ export function orderSpeechLanguages(results: readonly SpeechProbeResult[], pref
   return { langs: [...top, ...downloadableExtras], installed, preferredCount: top.length };
 }
 
+function rankNativeLocale(tag: string, installed: Set<string>, preferredRank: Map<string, number>): number {
+  const lower = tag.toLowerCase();
+  const pref = preferredRank.get(lower);
+  const isInstalled = installed.has(lower);
+  if (pref !== undefined) return (isInstalled ? 0 : 1000) + pref;
+  const isDefault = DEFAULT_REGION[baseLanguage(tag)]?.toLowerCase() === lower;
+  if (isInstalled) return isDefault ? 2000 : 2100;
+  return isDefault ? 3000 : 3100;
+}
+
+export function nativeSpeechInfo(
+  locales: readonly string[],
+  installedLocales: readonly string[],
+  preferred: readonly string[],
+): LocalSpeechInfo | null {
+  const installed = new Set<string>();
+  for (const raw of installedLocales) {
+    const norm = normalizeTag(raw);
+    if (norm !== null) installed.add(norm.toLowerCase());
+  }
+  const preferredRank = new Map<string, number>();
+  preferred.forEach((tag, index) => {
+    const key = tag.toLowerCase();
+    if (!preferredRank.has(key)) preferredRank.set(key, index);
+  });
+  const normalized: { lang: string; rank: number; status: SpeechAvailability }[] = [];
+  const seen = new Set<string>();
+  for (const raw of locales) {
+    const lang = normalizeTag(raw);
+    if (lang === null) continue;
+    const key = lang.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    normalized.push({
+      lang,
+      rank: rankNativeLocale(lang, installed, preferredRank),
+      status: installed.has(key) ? 'available' : 'downloadable',
+    });
+  }
+  normalized.sort((left, right) => left.rank - right.rank || left.lang.localeCompare(right.lang));
+  return orderSpeechLanguages(normalized, preferred);
+}
+
 export function joinSpeech(first: string, second: string): string {
   const left = first.trim();
   const right = second.trim();
@@ -270,6 +313,14 @@ export function fallbackWaveformLevels(tick: number, barCount = WAVEFORM_BARS): 
   return levels;
 }
 
+export function shiftWaveformLevel(previous: readonly number[], volume: number, barCount = WAVEFORM_BARS): number[] {
+  const energy = Math.max(0, Math.min(1, volume / 10));
+  const shaped = Math.pow(energy, 0.72);
+  const nextBar = clampLevel(WAVEFORM_FLOOR + shaped * (1 - WAVEFORM_FLOOR));
+  const base = previous.length === barCount ? previous : Array.from({ length: barCount }, () => WAVEFORM_FLOOR);
+  return [...base.slice(1), nextBar];
+}
+
 export function formatElapsed(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
   const mins = Math.floor(safe / 60);
@@ -280,10 +331,13 @@ export function formatElapsed(seconds: number): string {
 const SPEECH_ERRORS: Record<string, string | null> = {
   aborted: null,
   'no-speech': null,
+  'speech-timeout': null,
   'not-allowed': 'Microphone access is blocked. Allow microphone permission to dictate.',
   'audio-capture': 'No microphone was found for dictation.',
   'service-not-allowed': 'On-device speech model is not installed for this language.',
   'language-not-supported': 'On-device dictation is not available for this language.',
+  interrupted: 'Dictation was interrupted by another audio session.',
+  busy: 'Speech recognition is busy. Try again.',
   network: 'On-device speech recognition could not start.',
 };
 
