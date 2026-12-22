@@ -1,11 +1,10 @@
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
-import { authHeaders, INITIALIZE, mcpPost } from '@metro-labs/http/connector-mcp';
+import { authHeaders, INITIALIZE, mcpPost, messagesOf } from '@metro-labs/http/connector-mcp';
 import { ConnectorUnauthorized, refused } from '@metro-labs/http/connector-url';
 import type { VendorTarget } from './credential.js';
 import { VendorRpcError } from './errors.js';
-import { parsedJson } from './json.js';
 
 const VENDOR_INIT_MS = 15_000;
 export const VENDOR_CALL_MS = 60_000;
@@ -40,19 +39,6 @@ interface RpcBody {
 export function deadlineFetch(fetch: FetchLike, ms: number): FetchLike {
   const deadline = AbortSignal.timeout(ms);
   return (url, init) => fetch(url, { ...init, signal: init?.signal === undefined || init.signal === null ? deadline : AbortSignal.any([deadline, init.signal]) });
-}
-
-export function messagesOf(text: string, contentType: string): unknown[] {
-  if (!contentType.includes('text/event-stream')) {
-    const value = parsedJson(text);
-    return Array.isArray(value) ? value : [value];
-  }
-  return text
-    .replace(/\r\n/g, '\n')
-    .split('\n\n')
-    .map((event) => event.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).replace(/^ /, '')).join('\n'))
-    .filter((data) => data !== '')
-    .map(parsedJson);
 }
 
 function checkStatus(res: Response, target: VendorTarget): void {

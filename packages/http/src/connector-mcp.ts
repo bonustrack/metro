@@ -60,19 +60,30 @@ export function authHeaders(auth: ConnectorAuth): Record<string, string> {
   return {};
 }
 
-function payloadOf(text: string, contentType: string): string {
-  if (!contentType.includes('text/event-stream')) return text;
-  for (const line of text.replace(/\r\n/g, '\n').split('\n')) if (line.startsWith('data:')) return line.slice(5).trim();
-  return '';
-}
-
-export function resultOf(text: string, contentType: string): Record<string, unknown> | null {
+function parsedJson(text: string): unknown {
   try {
-    const parsed: unknown = JSON.parse(payloadOf(text, contentType));
-    return isRecord(parsed) && isRecord(parsed.result) ? parsed.result : null;
+    return JSON.parse(text);
   } catch {
     return null;
   }
+}
+
+export function messagesOf(text: string, contentType: string): unknown[] {
+  if (!contentType.includes('text/event-stream')) {
+    const value = parsedJson(text);
+    return Array.isArray(value) ? value : [value];
+  }
+  return text
+    .replace(/\r\n/g, '\n')
+    .split('\n\n')
+    .map((event) => event.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).replace(/^ /, '')).join('\n'))
+    .filter((data) => data !== '')
+    .map(parsedJson);
+}
+
+export function resultOf(text: string, contentType: string): Record<string, unknown> | null {
+  for (const message of messagesOf(text, contentType)) if (isRecord(message) && isRecord(message.result)) return message.result;
+  return null;
 }
 
 export async function mcpPost(
