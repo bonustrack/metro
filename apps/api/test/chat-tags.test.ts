@@ -277,6 +277,20 @@ describe('how a person groups their chat list', () => {
     expect((await api('PUT', '/api/chats/view', { groupBy: 'project', sections: { project: [] } })).body).toMatchObject({ view: { sections: { ...NONE, label: [null, 'bug'] } } });
   });
 
+  test('filters survive section saves by an older page, stay private, and clear without losing the order', async () => {
+    const path = '/api/chats/view';
+    const filters = [{ field: 'priority', value: 'High' }, { field: 'member', value: `user:${BOB}`, exclude: true }];
+    const sections = { project: ['news', null] };
+    await Promise.all([api('PUT', path, { groupBy: 'project', filters }), api('PUT', path, { groupBy: 'project', sections })]);
+    expect((await api('GET', path)).body).toMatchObject({ view: { sections, filters } });
+    expect((await api('GET', path, undefined, BOB)).body.view).not.toHaveProperty('filters');
+    for (const bad of [null, 'x', [...filters, ...filters], [{ field: 'priority', value: 'unknown' }]]) {
+      expect((await api('PUT', path, { groupBy: 'status', filters: bad })).status).toBe(400);
+    }
+    expect((await api('GET', path)).body).toMatchObject({ view: { groupBy: 'project', filters } });
+    expect((await api('PUT', path, { groupBy: null, filters: [] })).body).toEqual({ view: { groupBy: null, sort: UPDATED, agents: [], sections: { ...NONE, ...sections } } });
+  });
+
   test('two saves of different groupings at the same time both keep their order', async () => {
     await Promise.all([
       api('PUT', '/api/chats/view', { groupBy: 'project', sections: { project: ['wesh', null] } }),

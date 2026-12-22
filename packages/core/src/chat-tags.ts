@@ -75,7 +75,18 @@ export type ChatSectionOrders = Record<ChatFieldKind, ChatSectionKey[]>;
 
 export const NO_SECTION_ORDERS: ChatSectionOrders = { project: [], label: [], status: [], priority: [] };
 
+export const CHAT_ACTIVITY_WINDOWS = ['1d', '3d', '7d', '30d'] as const;
+export const CHAT_FILTER_FIELDS = ['member', ...CHAT_FIELD_KINDS, 'has'] as const;
+export type ChatFilterField = (typeof CHAT_FILTER_FIELDS)[number] | 'activity';
+
+export interface ChatFilter {
+  field: ChatFilterField;
+  value: string;
+  exclude?: boolean;
+}
+
 export interface ChatListView {
+  filters?: ChatFilter[];
   groupBy: ChatGroupBy;
   sort: ChatSort;
   agents: string[];
@@ -126,9 +137,49 @@ export function savedSectionOrders(raw: unknown): ChatSectionOrders {
 
 export const isChatGroupBy = (raw: unknown): raw is ChatGroupBy => raw === null || CHAT_FIELD_KINDS.some((kind) => kind === raw);
 
+export const CHAT_FILTER_MAX = 200;
+
+function validFilter(field: ChatFilterField, value: string, exclude: boolean): boolean {
+  if (field === 'activity') return !exclude && CHAT_ACTIVITY_WINDOWS.some((window) => window === value);
+  if (field === 'has') return !exclude && (value === 'label' || value === 'draft');
+  if (field === 'member') return /^(user|agent):[A-Za-z0-9_-]{1,96}$/.test(value);
+  if (field === 'priority') return CHAT_PRIORITIES.some((priority) => priority === value);
+  return value !== '' && cleanChatTag(value) === value;
+}
+
+function filterOf(raw: unknown): ChatFilter | null {
+  if (!isRecord(raw) || typeof raw.value !== 'string' || (raw.exclude !== undefined && typeof raw.exclude !== 'boolean')) return null;
+  const field = raw.field === 'activity' ? 'activity' : CHAT_FILTER_FIELDS.find((key) => key === raw.field);
+  const exclude = raw.exclude === true;
+  if (field === undefined || !validFilter(field, raw.value, exclude)) return null;
+  return { field, value: raw.value, ...(exclude ? { exclude } : {}) };
+}
+
+export const filterKey = (field: ChatFilterField, value: string): string => field === 'member' ? value : tagKey(value);
+
+export function chatFiltersOf(raw: unknown): ChatFilter[] | null {
+  if (!Array.isArray(raw) || raw.length > CHAT_FILTER_MAX) return null;
+  const seen = new Set<string>();
+  const filters: ChatFilter[] = [];
+  for (const item of raw) {
+    const filter = filterOf(item);
+    if (filter === null) return null;
+    const key = filter.field === 'activity' ? 'activity' : `${filter.field}:${filterKey(filter.field, filter.value)}`;
+    if (seen.has(key)) return null;
+    seen.add(key);
+    filters.push(filter);
+  }
+  return filters;
+}
+
+export function savedChatFilters(raw: unknown): Pick<ChatListView, 'filters'> {
+  const filters = isRecord(raw) ? chatFiltersOf(raw.filters) : null;
+  return filters === null || filters.length === 0 ? {} : { filters };
+}
+
 export const chatListViewOf = (raw: unknown): ChatListView =>
   isRecord(raw) && isChatGroupBy(raw.groupBy)
-    ? { groupBy: raw.groupBy, sort: chatSortOf(raw.sort) ?? DEFAULT_CHAT_SORT, agents: agentOrderOf(raw.agents) ?? [], sections: savedSectionOrders(raw.sections) }
+    ? { groupBy: raw.groupBy, sort: chatSortOf(raw.sort) ?? DEFAULT_CHAT_SORT, agents: agentOrderOf(raw.agents) ?? [], sections: savedSectionOrders(raw.sections), ...savedChatFilters(raw) }
     : NO_CHAT_LIST_VIEW;
 
 export const NO_CHAT_TAGS: ChatTags = { project: null, status: null, priority: null, labels: [] };

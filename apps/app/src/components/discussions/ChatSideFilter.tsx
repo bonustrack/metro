@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@stage-labs/kit/react-native/menu';
 import type { IconName } from '../Icon.js';
 import { PANE_GUTTER } from '../ui/sizes.js';
-import { MenuHeading, MenuIcon } from './ChatViewMenu.js';
+import { MenuHeading, MenuIcon } from './ViewMenuParts.js';
 import { EditPen } from './PickerParts.js';
 import { SIDE_SECTIONS, toggleSideEmpty, toggleSideSection, useSideView, type SideSectionId } from '../../lib/chat-side-view.js';
 

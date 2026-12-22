@@ -51,16 +51,17 @@ interface PickRowProps {
   label: string;
   checked: boolean;
   role: 'radio' | 'checkbox' | 'button';
+  tabIndex?: 0 | -1;
   onPress: () => void;
   children: ReactNode;
 }
 
-export function PickRow({ label, checked, role, onPress, children }: PickRowProps): ReactNode {
+export function PickRow({ label, checked, role, tabIndex = -1, onPress, children }: PickRowProps): ReactNode {
   const palette = useKitPalette();
   const touch = useIsTouch();
   const [hovered, hover] = useHover();
   return (
-    <Pressable accessibilityRole={role} accessibilityLabel={label} aria-checked={role === 'button' ? undefined : checked} tabIndex={-1} onPress={onPress} {...hover}
+    <Pressable accessibilityRole={role} accessibilityLabel={label} aria-checked={role === 'button' ? undefined : checked} tabIndex={tabIndex} onPress={onPress} {...hover}
       style={({ pressed }) => rowFrame(palette, hovered && !touch, pressed)}>
       <View style={styles.body}>{children}</View>
       {checked ? <Icon name="check" size={DROPDOWN_MENU.icon} color={palette.link} /> : <View style={styles.check} />}
@@ -106,17 +107,19 @@ interface PickerFrameProps {
   side: MenuSide;
   room: number;
   width: number;
+  header?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
 }
 
-export function PickerFrame({ name, placeholder, query, onQuery, onSubmit, side, room, width, footer, children }: PickerFrameProps): ReactNode {
+export function PickerFrame({ name, placeholder, query, onQuery, onSubmit, side, room, width, header, footer, children }: PickerFrameProps): ReactNode {
   const palette = useKitPalette();
   const input = useRef<TextInput>(null);
   const touch = useIsTouch();
   useFieldFocus(input);
   return (
     <PickerList side={side} room={room} width={width}>
+      {header}
       <TextField ref={input} appearance="filled" name={name} value={query} placeholder={placeholder} autoFocus={!touch && side !== 'sheet'} onChangeText={onQuery} onSubmit={onSubmit}
         leading={<Icon name="search" size={SEARCH_ICON} color={palette.sub} />} inputProps={SEARCH_PROPS} />
       <DropdownMenuSeparator />

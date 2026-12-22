@@ -124,69 +124,80 @@ function useFocusBack(target: RefObject<View | null>, open: boolean): void {
 
 interface TriggerState {
   press: RefObject<View | null>;
-  opened: boolean;
   lit: boolean;
   hover: ReturnType<typeof useHover>[1];
 }
 
-function useTrigger(at: Placement | null, sheet: boolean, custom: boolean): TriggerState {
+export type MenuPosition = Placement | 'sheet';
+
+function useTrigger(opened: boolean, custom: boolean): TriggerState {
   const [hovered, hover] = useHover();
   const press = useRef<View>(null);
-  const opened = at !== null || sheet;
   useFocusBack(press, opened && custom);
-  return { press, opened, lit: hovered || (opened && custom), hover };
+  return { press, lit: hovered || (opened && custom), hover };
 }
 
-export function Dropdown({ items = [], menu, label, align = 'end', matchWidth = false, button, style, hoverStyle, shrink = false, onHoverIn, onHoverOut, onClose, children }: DropdownProps): ReactNode {
+interface TriggerProps extends Omit<DropdownProps, 'menu' | 'items' | 'onClose'> {
+  opened: boolean;
+  custom?: boolean;
+  onOpen: (position: MenuPosition) => void;
+}
+
+export function DropdownTrigger({ opened, onOpen, custom = true, label, align = 'end', matchWidth = false, button, style, hoverStyle, shrink = false, onHoverIn, onHoverOut, children }: TriggerProps): ReactNode {
   const narrow = useIsNarrow();
   const viewport = useWindowDimensions();
   const trigger = useRef<View>(null);
-  const [at, setAt] = useState<Placement | null>(null);
-  const [sheet, setSheet] = useState(false);
-  const { press, opened, lit, hover } = useTrigger(at, sheet, menu !== undefined);
-  const close = (): void => {
-    setAt(null);
-    setSheet(false);
-    onClose?.();
-  };
+  const { press, lit, hover } = useTrigger(opened, custom);
   const open = (): void => {
     if (narrow) {
-      setSheet(true);
+      onOpen('sheet');
       return;
     }
     measure(trigger.current)
       .then((box) => {
-        if (box !== null) setAt({ ...placement(box, align, viewport), ...(matchWidth ? { minWidth: box.width } : {}) });
+        if (box !== null) onOpen({ ...placement(box, align, viewport), ...(matchWidth ? { minWidth: box.width } : {}) });
       })
       .catch(() => undefined);
   };
   return (
+    <View ref={trigger} collapsable={false} style={shrink ? SHRINK : undefined}>
+      {button === undefined ? (
+        <Pressable ref={press} accessibilityRole="button" accessibilityLabel={label} aria-expanded={opened} onPress={open} onHoverIn={(event) => { hover.onHoverIn(); onHoverIn?.(event); }} onHoverOut={() => { hover.onHoverOut(); onHoverOut?.(); }} style={[style, lit ? hoverStyle : null]}>
+          {faceOf(children, lit)}
+        </Pressable>
+      ) : (
+        <Button color={button.color ?? 'primary'} size={button.size ?? 'md'} label={button.label} icon={button.icon} uniform={button.label === undefined} pill={button.label === undefined}
+          accessibilityLabel={label} style={button.style} textStyle={button.textStyle} onPress={open} />
+      )}
+    </View>
+  );
+}
+
+export function Dropdown({ items, menu, onClose, ...trigger }: DropdownProps): ReactNode {
+  const [position, setPosition] = useState<MenuPosition | null>(null);
+  const close = (): void => {
+    setPosition(null);
+    onClose?.();
+  };
+  return (
     <>
-      <View ref={trigger} collapsable={false} style={shrink ? SHRINK : undefined}>
-        {button === undefined ? (
-          <Pressable ref={press} accessibilityRole="button" accessibilityLabel={label} aria-expanded={opened} onPress={open} onHoverIn={(event) => { hover.onHoverIn(); onHoverIn?.(event); }} onHoverOut={() => { hover.onHoverOut(); onHoverOut?.(); }} style={[style, lit ? hoverStyle : null]}>
-            {faceOf(children, lit)}
-          </Pressable>
-        ) : (
-          <Button color={button.color ?? 'primary'} size={button.size ?? 'md'} label={button.label} icon={button.icon} uniform={button.label === undefined} pill={button.label === undefined}
-            accessibilityLabel={label} style={button.style} textStyle={button.textStyle} onPress={open} />
-        )}
-      </View>
-      <Panels at={at} sheet={sheet} items={items} menu={menu} room={viewport.height} close={close} />
+      <DropdownTrigger {...trigger} opened={position !== null} custom={menu !== undefined} onOpen={setPosition} />
+      <DropdownPanels position={position} items={items} menu={menu} close={close} />
     </>
   );
 }
 
 interface PanelsProps {
-  at: Placement | null;
-  sheet: boolean;
-  items: MenuItem[];
-  menu: DropdownProps['menu'];
-  room: number;
+  position: MenuPosition | null;
+  items?: MenuItem[];
+  menu?: DropdownProps['menu'];
   close: () => void;
 }
 
-function Panels({ at, sheet, items, menu, room, close }: PanelsProps): ReactNode {
+export function DropdownPanels({ position, items = [], menu, close }: PanelsProps): ReactNode {
+  const { height: room } = useWindowDimensions();
+  const sheet = position === 'sheet';
+  const at = sheet ? null : position;
   const body = (height: number, side: MenuSide): ReactNode => (menu === undefined ? <MenuItems items={items} onClose={close} /> : menu(close, height, side));
   return (
     <>

@@ -11,6 +11,7 @@ import { sameChatModel, type ChatModel, type SentModel } from '@metro-labs/core/
 import type { ChatListView, ChatTagOptions, ChatTags, ChatTagsChange } from '@metro-labs/core/chat-tags';
 import { replySettling, SETTLE_POLL_MS } from './chat-answered.js';
 import { fileInputOf, pairFiles, type PickedFile } from './chat-files.js';
+import { pinOrder } from './chat-groups.js';
 import { rememberSend } from './chat-sends.js';
 import { holdFiles } from './chat-uploads.js';
 import { keepUnread, keptUnread, releaseUnread } from './kept-unread.js';
@@ -203,7 +204,12 @@ export function withPinOrder(list: readonly Chat[], order: readonly string[]): C
   return [...pinned, ...list.filter((chat) => !chat.pinned)];
 }
 
-export const movePinned = (client: QueryClient, order: readonly string[]): Promise<void> => rewrite<Chat[]>(client, chatsKey(), (list) => withPinOrder(list, order));
+export async function movePinned(client: QueryClient, visible: readonly string[]): Promise<string[]> {
+  const key = chatsKey();
+  const order = pinOrder(client.getQueryData<Chat[]>(key) ?? [], visible);
+  await rewrite<Chat[]>(client, key, (list) => withPinOrder(list, order));
+  return order;
+}
 
 export async function showSent(client: QueryClient, id: string, message: ChatMessage): Promise<void> {
   await addMessage(client, id, message);

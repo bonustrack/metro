@@ -1,68 +1,37 @@
-import { type ReactNode, useState } from 'react';
+import { createContext, type ReactNode, useContext, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
-import { DROPDOWN_MENU, DropdownMenuItem, DropdownMenuSeparator, useDropdownMenuText } from '@stage-labs/kit/react-native/menu';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@stage-labs/kit/react-native/menu';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { CHAT_SORT_DIRECTIONS, CHAT_SORT_KEYS, NO_CHAT_LIST_VIEW, type ChatListView, type ChatSortBy, type ChatSortDirection } from '@metro-labs/core/chat-tags';
-import { Dropdown } from '../Dropdown.js';
+import { CHAT_SORT_DIRECTIONS, CHAT_SORT_KEYS, type ChatListView, type ChatSortBy, type ChatSortDirection } from '@metro-labs/core/chat-tags';
+import { DropdownPanels, DropdownTrigger, type MenuPosition, type MenuSide } from '../Dropdown.js';
 import { Icon, type IconName } from '../Icon.js';
+import { CountPill } from '../ui/CountPill.js';
 import { ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
+import { ChatFilterMenu } from './ChatFilterMenu.js';
 import { TAG_ICONS } from './ChatTags.js';
+import { Back, MenuHeading, MenuIcon, ValueRow } from './ViewMenuParts.js';
 import { GROUP_BY_CHOICES, GROUP_BY_LABELS } from '../../lib/chat-groups.js';
-import { changeChatView, useChatViewQuery } from '../../lib/chat-queries.js';
+import { changeChatView } from '../../lib/chat-queries.js';
 import { DIRECTION_LABELS, SORT_LABELS } from '../../lib/chat-sort.js';
-import { logError } from '../../lib/log.js';
+import { useHeldDraft } from '../../lib/use-action.js';
 
 const MENU_WIDTH = 220;
 const NO_GROUPING = 'No grouping';
 
-type Page = 'view' | 'grouping' | 'sorting';
+type Page = 'view' | 'grouping' | 'sorting' | 'filter';
 
 const SORT_ICONS: Record<ChatSortBy, IconName> = { status: 'circleDashed', created: 'calendar', updated: 'clock', priority: 'flag' };
 const DIRECTION_ICONS: Record<ChatSortDirection, IconName> = { asc: 'arrowUp', desc: 'arrowDown' };
 
 const styles = StyleSheet.create({
   button: { alignSelf: 'stretch', justifyContent: 'center', paddingRight: PANE_GUTTER },
-  shown: { paddingLeft: 8 },
+  shown: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 8 },
   hidden: { display: 'none' },
   menu: { minWidth: MENU_WIDTH },
-  caps: { letterSpacing: 1, textTransform: 'uppercase' },
 });
-
-export function MenuIcon({ name }: { name: IconName }): ReactNode {
-  const palette = useKitPalette();
-  return <Icon name={name} size={DROPDOWN_MENU.icon} color={palette.link} />;
-}
-
-export function MenuHeading({ text }: { text: string }): ReactNode {
-  return (
-    <Column padding={{ x: DROPDOWN_MENU.itemPadX, top: DROPDOWN_MENU.itemPadY + 2, bottom: 2 }}>
-      <Text size="2xs" color="secondary" style={styles.caps}>{text}</Text>
-    </Column>
-  );
-}
-
-function ValueRow({ icon, label, value, onPress }: { icon: IconName; label: string; value: string; onPress: () => void }): ReactNode {
-  const text = useDropdownMenuText();
-  return (
-    <DropdownMenuItem label={`${label}: ${value}`} icon={<MenuIcon name={icon} />} onPress={onPress}>
-      <Text {...text} numberOfLines={1}>
-        {label}: <Text {...text} color="secondary">{value}</Text>
-      </Text>
-    </DropdownMenuItem>
-  );
-}
-
-function Back({ onPress }: { onPress: () => void }): ReactNode {
-  return (
-    <>
-      <DropdownMenuItem label="View" icon={<MenuIcon name="arrowLeft" />} onPress={onPress} />
-      <DropdownMenuSeparator />
-    </>
-  );
-}
 
 function GroupingPage({ view, onPick }: { view: ChatListView; onPick: (next: ChatListView) => void }): ReactNode {
   return (
@@ -94,12 +63,20 @@ function SortingPage({ view, onPick }: { view: ChatListView; onPick: (next: Chat
   );
 }
 
-function ViewMenu({ view, onChange, onClose }: { view: ChatListView; onChange: (next: ChatListView) => void; onClose: () => void }): ReactNode {
+interface MenuProps {
+  view: ChatListView;
+  onChange: (next: ChatListView) => void;
+  onClose: () => void;
+  room: number;
+  side: MenuSide;
+}
+
+function ViewMenu({ view, onChange, onClose, room, side }: MenuProps): ReactNode {
   const [page, setPage] = useState<Page>('view');
   const back = (): void => { setPage('view'); };
   const group = (next: ChatListView): void => {
-    onClose();
     onChange(next);
+    onClose();
   };
   return (
     <View accessibilityRole="menu" accessibilityLabel="View options" style={styles.menu}>
@@ -107,7 +84,10 @@ function ViewMenu({ view, onChange, onClose }: { view: ChatListView; onChange: (
         <>
           <ValueRow icon="layers" label="Group by" value={view.groupBy === null ? NO_GROUPING : GROUP_BY_LABELS[view.groupBy]} onPress={() => { setPage('grouping'); }} />
           <ValueRow icon={DIRECTION_ICONS[view.sort.direction]} label="Sort by" value={SORT_LABELS[view.sort.by]} onPress={() => { setPage('sorting'); }} />
+          <ValueRow icon="funnel" label="Filter" count={view.filters?.length} onPress={() => { setPage('filter'); }} />
         </>
+      ) : page === 'filter' ? (
+        <ChatFilterMenu filters={view.filters ?? []} onChange={(filters) => { onChange({ ...view, filters }); }} onBack={back} room={room} side={side} />
       ) : (
         <>
           <Back onPress={back} />
@@ -118,22 +98,47 @@ function ViewMenu({ view, onChange, onClose }: { view: ChatListView; onChange: (
   );
 }
 
-const sameView = (a: ChatListView, b: ChatListView): boolean => a.groupBy === b.groupBy && a.sort.by === b.sort.by && a.sort.direction === b.sort.direction;
+interface Opening {
+  id: string;
+  position: MenuPosition;
+  onClose?: () => void;
+}
 
-export function ViewButton({ shown, onClose }: { shown: boolean; onClose: () => void }): ReactNode {
-  const palette = useKitPalette();
+const Controls = createContext<{ opened?: string; open: (menu: Opening) => void; count: number } | null>(null);
+
+export function ViewOptions({ saved, children }: { saved: ChatListView; children: (view: ChatListView, clear: () => void) => ReactNode }): ReactNode {
   const client = useQueryClient();
-  const view = useChatViewQuery().data ?? NO_CHAT_LIST_VIEW;
-  const change = (next: ChatListView): void => {
-    if (!sameView(next, view)) changeChatView(client, next).catch(logError('chat list view'));
+  const [menu, open] = useState<Opening | null>(null);
+  const draft = useHeldDraft<ChatListView>((next) => changeChatView(client, next), 'The view was not saved.', 'chat list view');
+  const view = draft.held ?? saved;
+  const close = (): void => {
+    open(null);
+    menu?.onClose?.();
+    draft.closed();
   };
   return (
-    <Dropdown label="View options" align="start" style={styles.button} onClose={onClose} menu={(close) => <ViewMenu view={view} onChange={change} onClose={close} />}>
+    <Controls.Provider value={{ opened: menu?.id, open, count: view.filters?.length ?? 0 }}>
+      {draft.error === null ? null : <Column padding={{ x: PANE_GUTTER }}><Text size="xs" color="danger">{draft.error}</Text></Column>}
+      {children(view, () => { draft.save({ ...view, filters: [] }); })}
+      {menu === null ? null : <DropdownPanels position={menu.position} close={close} menu={(_, room, side) => <ViewMenu view={view} onChange={draft.hold} onClose={close} room={room} side={side} />} />}
+    </Controls.Provider>
+  );
+}
+
+export function ViewButton({ id, first, shown, onClose }: { id: string; first: boolean; shown: boolean; onClose?: () => void }): ReactNode {
+  const palette = useKitPalette();
+  const controls = useContext(Controls);
+  if (controls === null) return null;
+  const count = first ? controls.count : 0;
+  const label = count === 0 ? 'View options' : `View options, ${String(count)} active ${count === 1 ? 'filter' : 'filters'}`;
+  return (
+    <DropdownTrigger label={label} align="start" style={styles.button} opened={controls.opened === id} onOpen={(position) => { controls.open({ id, position, onClose }); }}>
       {(lit: boolean) => (
-        <View style={shown || lit ? styles.shown : styles.hidden}>
+        <View style={shown || lit || count > 0 ? styles.shown : styles.hidden}>
+          {count === 0 ? null : <CountPill count={count} soft />}
           <Icon name="filter" size={ICON_SIZE.sm} color={lit ? palette.link : palette.sub} />
         </View>
       )}
-    </Dropdown>
+    </DropdownTrigger>
   );
 }

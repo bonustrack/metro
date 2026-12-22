@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import type { ChatMessage } from '@metro-labs/client/api/chats';
 import { configurePlatform, memoryKeyValue, readItem } from '@metro-labs/client/platform';
-import { draftOf, keepDraft } from '../src/lib/chat-drafts.ts';
+import { draftChats, draftOf, keepDraft } from '../src/lib/chat-drafts.ts';
 import { NO_RECALL, ownTexts, recallStep, type Recall } from '../src/lib/chat-recall.ts';
 
 const said = (id: string, role: ChatMessage['role'], author: string | null, text: string | null): ChatMessage => ({ id, seq: 1, role, author, replyTo: null, answeredBy: null, at: 1, text, files: [], reply: null });
@@ -65,7 +65,10 @@ describe('a draft is kept per chat on this device', () => {
     expect(draftOf('me', 'chat-a')).toBe('not sent yet');
     expect(draftOf('me', 'chat-b')).toBe('another one');
     expect(draftOf('me', 'chat-c')).toBe('');
+    expect([...draftChats('me')]).toEqual(['chat-a', 'chat-b']);
+    expect(draftChats('other').size).toBe(0);
     keepDraft('me', 'chat-a', '');
+    expect([...draftChats('me')]).toEqual(['chat-b']);
     expect(draftOf('me', 'chat-a')).toBe('');
     keepDraft('me', 'chat-b', '   ');
     expect(readItem('metro.chat.drafts')).toBeNull();

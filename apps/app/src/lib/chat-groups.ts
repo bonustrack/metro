@@ -37,6 +37,14 @@ function groupsOf(chats: Chat[], by: ChatGroupBy, options: ChatTagOptions, order
   return orderedSections(groups, (group) => group.group ?? null, order);
 }
 
+export function pinOrder(chats: readonly Chat[], moved: readonly string[]): string[] {
+  const pinned = chats.filter((chat) => chat.pinned).map((chat) => chat.id);
+  const visible = new Set(moved);
+  const next = moved.filter((id) => pinned.includes(id));
+  let index = 0;
+  return pinned.map((id) => visible.has(id) ? next[index++] ?? id : id);
+}
+
 export function chatListSections(chats: readonly Chat[], by: ChatGroupBy, options: ChatTagOptions, sort: ChatSort = DEFAULT_CHAT_SORT, order: readonly ChatSectionKey[] = []): ChatListSection[] {
   const loose = sortChats(chats.filter((chat) => !chat.pinned), sort, options);
   const sections: ChatListSection[] = [{ id: 'pinned', label: 'Pinned', chats: chats.filter((chat) => chat.pinned) }, ...groupsOf(loose, by, options, order)];

@@ -1,5 +1,6 @@
 import { memo, type ReactNode, useState } from 'react';
 import { View } from 'react-native';
+import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -20,10 +21,13 @@ import { useChatActions, useRenameChat } from './ChatMenu.js';
 import { titleOf } from './ChatTop.js';
 import { useRenameEdit } from '../ui/InlineRename.js';
 import { useHover } from '../ui/hover.js';
-import { ViewButton } from './ChatViewMenu.js';
+import { ViewButton, ViewOptions } from './ChatViewMenu.js';
 import { HEAD_BOTTOM, HEAD_TOP, SectionHead } from './ChatSectionHead.js';
 import { PinItem, PinList } from './PinDrag.js';
 import { SectionItem, SectionList, sectionHandle, useFailedOrder } from './SectionDrag.js';
+import { useDraftChats } from '../../lib/chat-drafts.js';
+import { filteredChats } from '../../lib/chat-filters.js';
+import { useNow } from '../../lib/use-now.js';
 import { chatListSections, type ChatListSection } from '../../lib/chat-groups.js';
 import { useChatsQuery, useChatViewQuery, useTagOptionsQuery } from '../../lib/chat-queries.js';
 import { openJump } from '../../lib/jump-store.js';
@@ -104,7 +108,7 @@ function Section({ section, selected, first, movable = false }: { section: ChatL
   return (
     <View onPointerEnter={hover.onHoverIn} onPointerMove={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
       <SectionHead label={section.label} pinned={section.id === 'pinned'} collapsed={collapsed} count={section.chats.length} unread={section.chats.filter((chat) => chat.activity === 'unread').length}
-        sectionHovered={hovered} onToggle={() => { toggleChatSection(section.id); }} action={touch && !first ? null : <ViewButton shown={touch || hovered} onClose={hover.onHoverOut} />}
+        sectionHovered={hovered} onToggle={() => { toggleChatSection(section.id); }} action={touch && !first ? null : <ViewButton id={section.id} first={first} shown={touch || hovered} onClose={hover.onHoverOut} />}
         wrapToggle={movable ? sectionHandle : undefined} />
       <SectionRows section={section} selected={selected} collapsed={collapsed} />
     </View>
@@ -158,6 +162,31 @@ function ChatsSkeleton(): ReactNode {
   );
 }
 
+interface ResultsProps {
+  chats: Chat[];
+  view: ChatListView;
+  options: ChatTagOptions;
+  selected: string | null;
+  clear: () => void;
+}
+
+function Results({ chats, view, options, selected, clear }: ResultsProps): ReactNode {
+  const filters = view.filters ?? [];
+  const drafts = useDraftChats(filters.some((filter) => filter.field === 'has' && filter.value === 'draft'));
+  const shown = filteredChats(chats, filters, useNow(60_000), drafts);
+  if (shown.length === 0) return (
+    <Column gap={10} padding={{ top: HEAD_TOP }}>
+      <Row align="center" padding={{ left: PANE_GUTTER }}>
+        <Column weight={1}><Text size="xs" color="secondary">No chats match.</Text></Column>
+        <ViewButton id="empty" first shown />
+      </Row>
+      <Row padding={{ x: PANE_GUTTER }}><Button color="secondary" size="sm" label="Clear filters" onPress={clear} /></Row>
+    </Column>
+  );
+  const order = view.groupBy === null ? [] : view.sections[view.groupBy];
+  return <Sections sections={chatListSections(shown, view.groupBy, options, view.sort, order)} by={view.groupBy} selected={selected} />;
+}
+
 function Body({ selected }: { selected: string | null }): ReactNode {
   const { data, error, refetch } = useChatsQuery();
   const view = useListView();
@@ -168,14 +197,16 @@ function Body({ selected }: { selected: string | null }): ReactNode {
       </Column>
     );
   if (data === undefined || view === null) return <ChatsSkeleton />;
-  if (data.length === 0)
-    return (
-      <Column padding={{ x: PANE_GUTTER, top: HEAD_TOP }}>
-        <Text size="xs" color="secondary">No chat yet.</Text>
-      </Column>
-    );
-  const order = view.groupBy === null ? [] : view.sections[view.groupBy];
-  return <Sections sections={chatListSections(data, view.groupBy, view.options, view.sort, order)} by={view.groupBy} selected={selected} />;
+  const { options, ...saved } = view;
+  return (
+    <ViewOptions saved={saved}>
+      {(current, clear) => data.length === 0 && !current.filters?.length ? (
+        <Column padding={{ x: PANE_GUTTER, top: HEAD_TOP }}>
+          <Text size="xs" color="secondary">No chat yet.</Text>
+        </Column>
+      ) : <Results chats={data} view={current} options={options} selected={selected} clear={clear} />}
+    </ViewOptions>
+  );
 }
 
 export function ChatList({ selected = null, nav = null }: { selected?: string | null; nav?: ChatNav }): ReactNode {

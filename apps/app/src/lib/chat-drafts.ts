@@ -1,6 +1,7 @@
 import { activeAccount, subscribeAccountScope } from '@metro-labs/client/auth/account';
 import { readItem, writeItem } from '@metro-labs/client/platform';
 import { isRecord } from '@metro-labs/client/read';
+import { createStore } from './store.js';
 
 const KEY = 'metro.chat.drafts';
 const DRAFTS_MAX = 50;
@@ -29,10 +30,25 @@ export function draftOf(user: string | null, chat: string): string {
   return keptFor(user)[chat] ?? '';
 }
 
+const changes = createStore(() => 0);
+const NONE = new Set<string>();
+
+export function draftChats(user: string | null): ReadonlySet<string> {
+  return user === null ? NONE : new Set(Object.keys(keptFor(user)));
+}
+
+export function useDraftChats(enabled: boolean): ReadonlySet<string> {
+  changes.use();
+  return enabled ? draftChats(activeAccount()?.user.id ?? null) : NONE;
+}
+
 export function keepDraft(user: string | null, chat: string, text: string): void {
   if (user === null) return;
   leaveScope ??= subscribeAccountScope(forgetWhenSignedOut);
-  const others = Object.entries(keptFor(user)).filter(([id]) => id !== chat);
-  const drafts = text.trim() === '' ? others : [...others, [chat, text] as const].slice(-DRAFTS_MAX);
+  const before = keptFor(user);
+  const others = Object.entries(before).filter(([id]) => id !== chat);
+  const empty = text.trim() === '';
+  const drafts = empty ? others : [...others, [chat, text] as const].slice(-DRAFTS_MAX);
   writeItem(KEY, drafts.length === 0 ? null : JSON.stringify({ user, drafts: Object.fromEntries(drafts) }));
+  if (empty === Object.hasOwn(before, chat)) changes.set(changes.get() + 1);
 }

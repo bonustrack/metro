@@ -757,7 +757,7 @@ Project (again similar than stage.box)".
   priority 2026-12-18, like
   Stage's Group by; `discussions/ChatViewMenu.tsx`, `lib/chat-groups.ts`). A filter icon shows at
   the right end of a section head on mouse over (on a touch screen, on the first section only) and
-  opens a menu with two rows, `Group by: <choice>` and `Sort by: <choice>`, each opening its own
+  opens a menu with `Group by: <choice>`, `Sort by: <choice>` and `Filter`, each opening its own
   page with a View row to go back: Group by lists Project, Label, Status, Priority and No
   grouping, a check on the current one, and a pick closes the menu.
   **Each person also sorts their chat list** (2026-12-18, like Stage's Sort by, `lib/chat-sort.ts`):
@@ -767,6 +767,15 @@ Project (again similar than stage.box)".
   status or no priority is last both ways; statuses follow the organization's list, then other
   names by name; priority descending goes from Urgent to Low; chats that tie keep the newest
   update first.
+  **Filter** (2026-12-22, `discussions/ChatFilterMenu.tsx`, `lib/chat-filters.ts`) narrows the
+  sidebar before grouping or sorting. Last activity is a rolling 1, 3, 7 or 30 days, or All.
+  Member matches the agent, creator, individual members and guests by id, not by display name.
+  Project, Status, Priority and Label match by name. Has matches a label or a draft on this device.
+  Matches need one included value per chosen field and no excluded value. The menu stays open
+  while the results change and saves on close. Even with no results a person can edit or clear
+  their filters. Dragging a filtered pin leaves hidden pins in place. The optional `filters` list
+  lives alongside the orders in `chat_views.section_order`; omitting it when saving keeps it,
+  and `[]` clears it. The first header shows the active count.
   **The choice is kept per person and organization on metro.box** (`chat_views`,
   `GET`/`PUT /api/chats/view`, `{view: {groupBy, sort: {by, direction}}}`; `groupBy` is `project`, `status`,
   `priority`, `label` or null; a `PUT` without `sort` keeps the stored one, so an older page still

@@ -17,7 +17,7 @@ export function PinList({ ids, children }: { ids: readonly string[]; children: R
     const order = movedItems(ids, null, move.fromIndex, move.toIndex).source;
     if (order.join() === ids.join()) return;
     movePinned(client, order)
-      .then(() => orderPinnedChats(order))
+      .then(orderPinnedChats)
       .catch((err: unknown) => {
         logError('chat pin order')(err);
         refreshChats(client).catch(logError('chats'));
