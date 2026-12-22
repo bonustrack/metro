@@ -14,7 +14,7 @@ import { TurnInput } from './chat-input.js';
 import { ChatHeaders, type ChatChoice } from './chat-headers.js';
 import type { SessionLine } from './chat-lines.js';
 import { CallMeter, covers, NO_ANSWER, outcomeOf, Reply, writtenIn, type Outcome } from './chat-reply.js';
-import { turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
+import { settled, turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
 import { personLoader, skillLoader, type SkillLoader } from './chat-skill-load.js';
 import { chatMetro, type ChatMetro, type OpenMetro } from './chat-metro.js';
 import { chatOptions, kept } from './chat-turn.js';
@@ -98,7 +98,7 @@ export class ChatSession {
     session.applyFlagSettings(allowedOnly(cfg.model, cfg.routeModels)).catch((err: unknown) => {
       log.warn({ err: errMsg(err) }, 'chat: the session could not be held to the Gateway page model');
     });
-    this.sendFirst(request, first);
+    this.sendFirst(settled(request, resume !== null), first);
     await this.consume(session);
   }
 

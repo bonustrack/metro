@@ -11,7 +11,7 @@ import { AgyReply } from './agy-parts.js';
 import { acpBlocks, levelOf, metroServer, rulesText, usageOf, type AcpBlock, type McpServer } from './agy-prompt.js';
 import { agyToolOf, allowedCall, calledTool, IMAGE_TOOL, permissionAnswer, sharedByCall, type AgyTool } from './agy-tools.js';
 import { computerImages, type ImageReader } from './chat-files.js';
-import { historyText, type HistoryEntry } from './chat-history.js';
+import { historyText, missedText, type Earlier } from './chat-history.js';
 import { shareIn, type SessionLine } from './chat-lines.js';
 import { chatMetro, type ChatMetro, type OpenMetro } from './chat-metro.js';
 import { NO_ANSWER, type Outcome } from './chat-reply.js';
@@ -49,7 +49,8 @@ export class AgySession {
   private acp: Acp | null = null;
   private id: string | null = null;
   private fresh = false;
-  private history: HistoryEntry[] = [];
+  private history: Earlier | undefined;
+  private missed: Earlier | undefined;
   private rules = '';
   private model: string | null = null;
   private level: string | null = null;
@@ -68,8 +69,9 @@ export class AgySession {
   constructor(private readonly out: (line: SessionLine) => void, private readonly cfg: AgyConfig, private readonly deps: AgyDeps) {}
 
   async run(request: ChatRequest): Promise<void> {
-    const { history = [], ...first } = request;
+    const { history, missed, ...first } = request;
     this.history = history;
+    this.missed = missed;
     this.stream = first.stream;
     this.pending.push({ ...first, id: first.id ?? '' });
     this.load = this.deps.loader ?? skillLoader(this.cfg.mcpUrl, this.cfg.key);
@@ -171,7 +173,8 @@ export class AgySession {
     reply.sent = true;
     const result = await acp.call('session/prompt', { sessionId: id, prompt });
     this.fresh = false;
-    this.history = [];
+    this.history = undefined;
+    this.missed = undefined;
     this.ended(reply, result);
   }
 
@@ -194,9 +197,9 @@ export class AgySession {
 
   private async promptOf(request: TurnRequest): Promise<AcpBlock[]> {
     const content = acpBlocks(await turnContent(request, personLoader(this.load, request.id, this.out), this.images()));
-    if (!this.fresh) return content;
-    const earlier = historyText(this.history);
-    return [{ type: 'text', text: this.rules }, ...(earlier === null ? [] : [{ type: 'text' as const, text: earlier }]), ...content];
+    const earlier = this.fresh ? historyText(this.history) : missedText(this.missed);
+    const before = earlier === null ? [] : [{ type: 'text' as const, text: earlier }];
+    return this.fresh ? [{ type: 'text', text: this.rules }, ...before, ...content] : [...before, ...content];
   }
 
   private ended(reply: AgyReply, result: unknown): void {

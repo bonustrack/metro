@@ -203,8 +203,8 @@ export class ChatTurns {
   }
 
   private launch(input: TurnInput, more: readonly TurnInput[] = []): void {
-    const kept = this.deps.sessions.resumeOf(input.chat);
     const place = this.placeOf(input);
+    const start = this.deps.sessions.begin(input.chat, place.runtime, input.id);
     const child = place.setup !== null && this.deps.runner !== undefined ? this.deps.runner.spawn(place.setup) : this.deps.spawn();
     const proc = new ChatProcess(input.chat, child, {
       line: (from, text) => { this.line(from, text); },
@@ -215,7 +215,7 @@ export class ChatTurns {
     this.procs.set(input.chat, proc);
     this.live.alive(input.chat, true);
     this.track(proc, input);
-    proc.sendFirst(firstLine(this.deps.history, input, kept, place.runtime, proc.stream));
+    proc.sendFirst(firstLine(this.deps.history, input, start, place.runtime, proc.stream), (err) => { this.unstarted(proc, err); });
     for (const next of more) this.hand(proc, next);
     proc.later(this.deps.liveMaxMs ?? LIVE_MAX_MS, () => { proc.end(LIVE_NOTE); });
     log.info({ chat: input.chat, turn: input.id, live: this.procs.size, running: this.runningCount() }, 'chat: an agent session started for a chat');
@@ -336,6 +336,11 @@ export class ChatTurns {
     if (!stopped) log.warn({ chat: proc.chat, turn: turn.id, said: proc.said }, 'chat: the agent session ended before this reply');
     turn.finish(stopped ? 'stopped' : 'error', stopped ? null : failure, this.deps.now());
     this.deliverLogged(turn);
+  }
+
+  private unstarted(proc: ChatProcess, err: unknown): void {
+    const failure = err instanceof ApiError ? err.message : START_FAILED;
+    for (const turn of [...proc.turns.values()]) this.left(proc, turn, failure);
   }
 
   private gone(proc: ChatProcess, failure = ENDED_EARLY): void {

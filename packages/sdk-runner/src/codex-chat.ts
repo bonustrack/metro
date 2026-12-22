@@ -9,7 +9,7 @@ import type { ChatChoice } from './chat-headers.js';
 import { jobNotice } from './chat-jobs.js';
 import { shareIn, type SessionLine } from './chat-lines.js';
 import { NO_ANSWER, Reply, type Outcome } from './chat-reply.js';
-import { turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
+import { settled, turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
 import { CODEX_CHAT_RULES } from './chat-rules.js';
 import { personLoader, skillLoader, type SkillLoader } from './chat-skill-load.js';
 import { codexConfig, codexEnv, codexPlaces, writeCodexHome, type CodexPlaces, type CodexSettings } from './codex-config.js';
@@ -123,7 +123,7 @@ export class CodexChat {
       const opened = await openThread(rpc, places, request.resume, appended([cfg.prompt, memory, CODEX_CHAT_RULES]));
       this.thread = opened.thread;
       const first = this.queue[0];
-      if (opened.resumed && first !== undefined && first.request !== null) first.request = { ...first.request, history: [] };
+      if (first !== undefined && first.request !== null) first.request = settled(first.request, opened.resumed);
       this.out({ t: 'session', id: `${CODEX_SESSION}${opened.thread}` });
     } catch (err) {
       log.warn({ err: errMsg(err) }, 'codex: the chat could not start');

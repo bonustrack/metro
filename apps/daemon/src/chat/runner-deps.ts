@@ -10,6 +10,15 @@ import type { ChatTagsCall } from './tags.js';
 import type { ChatSessionMap } from './sessions.js';
 import type { ShareDeps } from './share-line.js';
 
+export interface HistoryAsk {
+  chat: string;
+  before: string;
+  from: string | null;
+  patient: boolean;
+}
+
+export type ChatHistory = (ask: HistoryAsk) => Promise<Record<string, unknown>>;
+
 export interface ChatRunnerSide {
   spawn: (runtime: RuntimeSetup) => ChatChild;
   takes: (input: TurnInput) => RuntimeSetup | null;
@@ -20,7 +29,7 @@ export interface ChatRunnerDeps extends DeliveryDeps, KeptDeps, ShareDeps {
   signal: (child: ChatChild, pids: ChatPids | null, signal: ChatSignal) => void;
   runner?: ChatRunnerSide;
   sessions: ChatSessionMap;
-  history?: (chat: string, before: string) => Promise<unknown[]>;
+  history?: ChatHistory;
   rename?: RenameChat;
   tags?: ChatTagsCall;
   asked?: NoteAsked;

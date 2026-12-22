@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { fileColumns, sessionFileAt, type ChunkRow, type SessionFileRow } from '@metro-labs/connectors/db/session-reads';
 import type { Database } from './client.js';
-import { agentLedgers, agentSessions, agents, chats, sessionChunks, type SessionKind } from './schema.js';
+import { agentLedgers, agentSessions, agents, chatMessages, chats, sessionChunks, type SessionKind } from './schema.js';
 
 export interface ChunkHash {
   session: string;
@@ -136,8 +136,43 @@ export async function chatSessionOf(db: Database, chat: string): Promise<string 
   return rows[0]?.session ?? null;
 }
 
-export async function setChatSession(db: Database, chat: string, session: string | null): Promise<void> {
-  await db.update(chats).set({ session }).where(eq(chats.id, chat));
+export interface StoredChatSessions {
+  session: string | null;
+  sessions: string | null;
+}
+
+export async function chatSessionsOf(db: Database, chat: string): Promise<StoredChatSessions> {
+  const rows = await db.select({ session: chats.session, sessions: chats.sessions }).from(chats).where(eq(chats.id, chat)).limit(1);
+  return rows[0] ?? { session: null, sessions: null };
+}
+
+export async function setChatSession(db: Database, chat: string, session: string | null, sessionsOf: (stored: StoredChatSessions) => string | null): Promise<void> {
+  await db.transaction(async (tx) => {
+    const rows = await tx.select({ session: chats.session, sessions: chats.sessions }).from(chats).where(eq(chats.id, chat)).limit(1).for('update');
+    const stored = rows[0];
+    if (stored !== undefined) await tx.update(chats).set({ session, sessions: sessionsOf(stored) }).where(eq(chats.id, chat));
+  });
+}
+
+export async function lastChatSession(db: Database, agent: string, chat: string): Promise<{ session: string; lastAt: number } | null> {
+  const rows = await db
+    .select({ session: agentSessions.session, lastAt: agentSessions.lastAt })
+    .from(agentSessions)
+    .where(and(eq(agentSessions.agent, agent), eq(agentSessions.chat, chat), eq(agentSessions.kind, 'chat'), isNull(agentSessions.parent), isNull(agentSessions.deletedAt), isNotNull(agentSessions.lastAt)))
+    .orderBy(desc(agentSessions.lastAt))
+    .limit(1);
+  const row = rows[0];
+  return row === undefined || row.lastAt === null ? null : { session: row.session, lastAt: row.lastAt };
+}
+
+export async function firstAskedAfter(db: Database, chat: string, at: number): Promise<string | null> {
+  const rows = await db
+    .select({ id: chatMessages.id })
+    .from(chatMessages)
+    .where(and(eq(chatMessages.chat, chat), eq(chatMessages.role, 'user'), gt(chatMessages.at, at)))
+    .orderBy(asc(chatMessages.seq))
+    .limit(1);
+  return rows[0]?.id ?? null;
 }
 
 export async function dropChatSessions(db: Database, chat: string, now: number): Promise<number> {

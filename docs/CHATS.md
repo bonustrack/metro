@@ -358,6 +358,14 @@ guest who writes, below).
   the message** when the transcript is not on the box (2026-12-16, `chat-session.ts`): Metro
   unreachable must never start a fresh session in place of the one it holds, so the reply ends with
   an error asking to send it again.
+- **A model switch keeps the whole conversation** (2026-12-22, `chats.sessions`): a chat keeps one
+  session per runtime (Claude Code, Codex, `agy`), and the one it leaves remembers the first message
+  it did not see. Coming back to a runtime resumes its own session with the messages exchanged
+  elsewhere added as missed; a runtime the chat never used starts from the whole visible chat (the
+  newest messages within 200,000 characters, with tool calls). When Metro cannot read those
+  messages after five tries over 15 seconds, the message is refused with a note to send it again,
+  never answered without them. Details: `docs/rules/SDK-RUNNER.md`, A chat keeps a session on each
+  runtime.
 - **The old `<agents dir>/chat-sessions.json` is moved to Metro once** (`chat/sessions-move.ts`, at
   boot, in the background, one chat every 2 s so it never spends the agent's signed requests): for
   each entry Metro is read, an entry Metro has none for is saved, a chat Metro no longer has (404) is

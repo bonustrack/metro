@@ -1,3 +1,6 @@
+import { parseId } from './ids.js';
+import { isRecord } from './is-record.js';
+
 export const SESSION_CHUNK_BYTES = 256 * 1024;
 
 export type SessionPathKind = 'top' | 'worker' | 'file';
@@ -52,4 +55,51 @@ export function compactBoundaryIn(bytes: Buffer, start: number, fileStart: boole
   const line = bytes.lastIndexOf('\n', at);
   if (line >= 0) return start + line + 1;
   return fileStart ? 0 : null;
+}
+
+export type SessionRuntime = 'claude' | 'codex' | 'agy';
+
+const SESSION_RUNTIMES: readonly SessionRuntime[] = ['claude', 'codex', 'agy'];
+
+export function sessionRuntimeOf(session: string): SessionRuntime {
+  if (codexThreadOf(session) !== null) return 'codex';
+  return agySessionOf(session) === null ? 'claude' : 'agy';
+}
+
+export interface RuntimeSession {
+  session: string;
+  from: string | null;
+}
+
+export type RuntimeSessions = Partial<Record<SessionRuntime, RuntimeSession>>;
+
+function runtimeSessionOf(runtime: SessionRuntime, raw: unknown): RuntimeSession | null {
+  if (!isRecord(raw)) return null;
+  const session = chatSessionIdOf(raw.session);
+  return session === null || sessionRuntimeOf(session) !== runtime ? null : { session, from: parseId(raw.from) };
+}
+
+export function runtimeSessionsOf(raw: unknown): RuntimeSessions {
+  const found: RuntimeSessions = {};
+  if (!isRecord(raw)) return found;
+  for (const runtime of SESSION_RUNTIMES) {
+    const entry = runtimeSessionOf(runtime, raw[runtime]);
+    if (entry !== null) found[runtime] = entry;
+  }
+  return found;
+}
+
+export interface SessionLeft {
+  session: string;
+  before: string;
+}
+
+export function runtimeSessionsAfter(entries: RuntimeSessions, current: string | null, session: string, left: SessionLeft | null): RuntimeSessions {
+  const runtime = sessionRuntimeOf(session);
+  const moved = current !== null && sessionRuntimeOf(current) !== runtime;
+  const next: RuntimeSessions = moved && left === null ? {} : { ...entries };
+  next[runtime] = { session, from: null };
+  const away = left === null ? runtime : sessionRuntimeOf(left.session);
+  if (left !== null && away !== runtime) next[away] = { session: left.session, from: left.before };
+  return next;
 }

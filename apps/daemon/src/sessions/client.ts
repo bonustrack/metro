@@ -1,6 +1,6 @@
 import { isRecord } from '@metro-labs/core/is-record';
-import { log } from '@metro-labs/core/log';
-import { chatSessionIdOf } from '@metro-labs/core/session-paths';
+import { errMsg, log } from '@metro-labs/core/log';
+import { chatSessionIdOf, runtimeSessionsOf, type RuntimeSessions, type SessionLeft } from '@metro-labs/core/session-paths';
 import { ApiError } from '@metro-labs/http/api-error';
 import type { AgentKey } from '../connectors/agent-key.js';
 import { agentCall, MetroApiRefusal, type MetroApi } from '../connectors/metro-api.js';
@@ -15,8 +15,12 @@ const READ_FILES_ANSWER_MAX = 12 * 1024 * 1024;
 const LEDGER_ANSWER_MAX = 1024 * 1024;
 const HISTORY_ANSWER_MAX = 4 * 1024 * 1024;
 const HISTORY_TIMEOUT_MS = 8_000;
+const HISTORY_WAITS_MS = [1_000, 2_000, 4_000, 8_000];
 
 const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+export const transientFailure = (err: unknown): boolean =>
+  err instanceof MetroApiRefusal ? err.upstreamStatus === 429 || err.upstreamStatus >= 500 : err instanceof ApiError && err.status === 503;
 
 function knownOf(value: unknown): KnownFile | null {
   if (!isRecord(value) || typeof value.path !== 'string' || typeof value.size !== 'number') return null;
@@ -56,30 +60,55 @@ export async function saveLedger(api: MetroApi, key: AgentKey, ledger: Record<st
   await agentCall(api, key, '/api/agents/sessions/ledger', { ledger });
 }
 
-export async function saveChatSession(api: MetroApi, key: AgentKey, chat: string, session: string): Promise<void> {
-  await agentCall(api, key, '/api/agents/chats/session', { chat, session });
+interface StoredSession {
+  session: string | null;
+  sessions: RuntimeSessions;
 }
 
-export async function readChatSession(api: MetroApi, key: AgentKey, chat: string): Promise<string | null> {
+interface HistoryAsk {
+  chat: string;
+  before: string;
+  from: string | null;
+  patient: boolean;
+}
+
+export async function saveChatSession(api: MetroApi, key: AgentKey, chat: string, session: string, left: SessionLeft | null): Promise<void> {
+  await agentCall(api, key, '/api/agents/chats/session', { chat, session, ...(left === null ? {} : { left }) });
+}
+
+export async function readChatSession(api: MetroApi, key: AgentKey, chat: string): Promise<StoredSession> {
   const answer = await agentCall(api, key, '/api/agents/chats/session/read', { chat });
-  if (answer.session === null) return null;
+  if (answer.session === null) return { session: null, sessions: {} };
   const session = chatSessionIdOf(answer.session);
   if (session === null) throw new ApiError('api.metro.box sent a chat session Metro cannot read.', 503);
-  return session;
+  return { session, sessions: runtimeSessionsOf(answer.sessions) };
 }
 
-async function readChatHistory(api: MetroApi, key: AgentKey, chat: string, before: string): Promise<unknown[]> {
-  return listOf((await agentCall(api, key, '/api/agents/chats/history', { chat, before }, { answerMax: HISTORY_ANSWER_MAX, timeoutMs: HISTORY_TIMEOUT_MS })).history);
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function readChatHistory(api: MetroApi, key: () => AgentKey, ask: HistoryAsk, wait: (ms: number) => Promise<void>): Promise<Record<string, unknown>> {
+  const body = { chat: ask.chat, before: ask.before, ...(ask.from === null ? {} : { from: ask.from }) };
+  const read = (): Promise<Record<string, unknown>> => agentCall(api, key(), '/api/agents/chats/history', body, { answerMax: HISTORY_ANSWER_MAX, timeoutMs: HISTORY_TIMEOUT_MS });
+  for (const ms of ask.patient ? HISTORY_WAITS_MS : []) {
+    try {
+      return await read();
+    } catch (err) {
+      if (!transientFailure(err)) throw err;
+      log.info({ err: errMsg(err), chat: ask.chat, waitMs: ms }, "chat: Metro could not read this chat's earlier messages yet, so it tries again");
+      await wait(ms);
+    }
+  }
+  return read();
 }
 
 interface ChatSessionCalls {
-  read: (chat: string) => Promise<string | null>;
-  save: (chat: string, session: string) => Promise<void>;
+  read: (chat: string) => Promise<StoredSession>;
+  save: (chat: string, session: string, left: SessionLeft | null) => Promise<void>;
   gone: (err: unknown) => boolean;
-  history: (chat: string, before: string) => Promise<unknown[]>;
+  history: (ask: HistoryAsk) => Promise<Record<string, unknown>>;
 }
 
-export function chatSessionStore(api: MetroApi, key: () => AgentKey | null): ChatSessionCalls {
+export function chatSessionStore(api: MetroApi, key: () => AgentKey | null, wait: (ms: number) => Promise<void> = pause): ChatSessionCalls {
   const signer = (): AgentKey => {
     const found = key();
     if (found === null) throw new Error('this box has no agent key yet, so Metro cannot read or keep the session of a chat');
@@ -87,8 +116,8 @@ export function chatSessionStore(api: MetroApi, key: () => AgentKey | null): Cha
   };
   return {
     read: (chat) => readChatSession(api, signer(), chat),
-    save: (chat, session) => saveChatSession(api, signer(), chat, session),
-    history: (chat, before) => readChatHistory(api, signer(), chat, before),
+    save: (chat, session, left) => saveChatSession(api, signer(), chat, session, left),
+    history: (ask) => readChatHistory(api, signer, ask, wait),
     gone: (err) => err instanceof MetroApiRefusal && err.upstreamStatus === 404,
   };
 }
@@ -122,9 +151,6 @@ async function readMany(api: MetroApi, key: AgentKey, asks: FileAsk[]): Promise<
 }
 
 export const rateLimited = (err: unknown): boolean => err instanceof MetroApiRefusal && err.upstreamStatus === 429;
-
-export const transientFailure = (err: unknown): boolean =>
-  err instanceof MetroApiRefusal ? err.upstreamStatus === 429 || err.upstreamStatus >= 500 : err instanceof ApiError && err.status === 503;
 
 const olderApi = (err: unknown): boolean => err instanceof MetroApiRefusal && (err.upstreamStatus === 400 || err.upstreamStatus === 404 || err.upstreamStatus === 405);
 
