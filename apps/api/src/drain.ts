@@ -1,4 +1,4 @@
-import type { Server } from 'node:http';
+import type { Server, ServerResponse } from 'node:http';
 import { log } from '@metro-labs/core/log';
 
 const NOTICE_MS = 7_000;
@@ -12,11 +12,24 @@ export interface DrainTimes {
 
 export class Drain {
   private on = false;
+  private running = 0;
 
   constructor(private readonly server: Server, private readonly exit: (code: number) => void, private readonly ending: () => void, private readonly times: DrainTimes = { noticeMs: NOTICE_MS, finishMs: FINISH_MS }) {}
 
   get draining(): boolean {
     return this.on;
+  }
+
+  track(res: ServerResponse): void {
+    this.running += 1;
+    let done = false;
+    const settle = (): void => {
+      if (done) return;
+      done = true;
+      this.running -= 1;
+    };
+    res.once('finish', settle);
+    res.once('close', settle);
   }
 
   start(): void {
@@ -28,15 +41,16 @@ export class Drain {
 
   private close(): void {
     this.ending();
-    this.server.close(() => {
-      log.info({}, 'api: every request finished, so this copy stops');
+    this.server.close();
+    const closedAt = Date.now();
+    const sweep = setInterval(() => {
+      this.server.closeIdleConnections();
+      const late = Date.now() - closedAt >= this.times.finishMs;
+      if (this.running > 0 && !late) return;
+      clearInterval(sweep);
+      if (this.running > 0) log.warn({ running: this.running, finishMs: this.times.finishMs }, 'api: some requests were still running when this copy had to stop');
+      else log.info({}, 'api: every request finished, so this copy stops');
       this.exit(0);
-    });
-    this.server.closeIdleConnections();
-    setInterval(() => { this.server.closeIdleConnections(); }, SWEEP_MS).unref();
-    setTimeout(() => {
-      log.warn({ finishMs: this.times.finishMs }, 'api: some requests were still running when this copy had to stop');
-      this.exit(0);
-    }, this.times.finishMs).unref();
+    }, SWEEP_MS);
   }
 }

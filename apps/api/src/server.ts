@@ -289,6 +289,7 @@ const server = createServer();
 const drain = new Drain(server, (code) => process.exit(code), () => { live.hub.endAll(); });
 
 server.on('request', (req: IncomingMessage, res: ServerResponse) => {
+  drain.track(res);
   if (drain.draining) res.setHeader('connection', 'close');
   try {
     if (!handleHealth(req, res, drain.draining)) handleApiRequest(req, res);
