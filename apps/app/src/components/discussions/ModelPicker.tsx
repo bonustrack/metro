@@ -13,7 +13,8 @@ import { ModelLogo } from './ModelLogo.js';
 import { ChoicePlaceholder, ModelName, PlaceholderLines, choiceStyles, listSettled, useModelRead, useRouteModel, type ModelSource } from './ModelName.js';
 import { choiceLabel, type ChoiceScope, type ModelChoice } from '../../lib/chat-choice.js';
 import { effortLabel, effortShort, levelFixed, mainEffortOf, type EffortChoice } from '../../lib/chat-effort.js';
-import { mainModelOf, pickedModelView, shownModel, type PickedView } from '../../lib/chat-model.js';
+import { mainModelOf, pickedModelView, shownModel, type ChatModelView, type PickedView } from '../../lib/chat-model.js';
+import { connectionProvider, runtimeOf, switchWords, type ChatRuntime } from '../../lib/chat-last-model.js';
 import { chatConnections } from '../../lib/chat-model-menu.js';
 import { zdrCaveat, zdrCover, zdrTip } from '../../lib/chat-zdr.js';
 import { useModelListQuery } from '../../lib/model-queries.js';
@@ -34,6 +35,11 @@ function providerOf(settings: ModelSettings | undefined, live: ModelChoice): Pro
   return live === null ? mainModelOf(settings)?.connection?.provider : settings.connections.find((c) => c.id === live.connection)?.provider;
 }
 
+function connectionOf(settings: ModelSettings | undefined, live: ModelChoice): string | undefined {
+  if (live !== null) return live.connection;
+  return settings === undefined ? undefined : mainModelOf(settings)?.connection?.id;
+}
+
 export function useSentModel(source: ModelSource, pick: ModelChoice): SentModel | null {
   const read = useModelRead(source);
   const route = useRouteModel(source);
@@ -41,7 +47,7 @@ export function useSentModel(source: ModelSource, pick: ModelChoice): SentModel 
   const shown = picked === null ? route : shownModel(route, picked);
   const live = picked?.kind === 'shown' ? pick : null;
   const id = live === null ? routeId(read.data) : live.model;
-  return chatSentModelOf(shown.kind === 'shown' ? { id, name: shown.label, provider: providerOf(read.data, live) } : null);
+  return chatSentModelOf(shown.kind === 'shown' ? { id, name: shown.label, provider: providerOf(read.data, live), connection: connectionOf(read.data, live) } : null);
 }
 
 function logoOf(settings: ModelSettings | undefined, live: ModelChoice): string | null {
@@ -50,18 +56,34 @@ function logoOf(settings: ModelSettings | undefined, live: ModelChoice): string 
   return model === undefined ? null : modelSite(model, providerOf(settings, live));
 }
 
-function useChoiceFacts(source: ModelSource, pick: ModelChoice, onModel: (pick: ModelChoice) => void): ChoiceFacts {
+const PENDING_VIEW: ChatModelView = { kind: 'pending' };
+
+function switchesOf(settings: ModelSettings | undefined, from: ChatRuntime | null): (account: string) => string | null {
+  if (settings === undefined || from === null) return () => null;
+  return (account) => switchWords(from, runtimeOf(connectionProvider(settings, account), settings.runner));
+}
+
+interface FactsInput {
+  source: ModelSource;
+  pick: ModelChoice;
+  pending: boolean;
+  from: ChatRuntime | null;
+  onModel: (pick: ModelChoice) => void;
+}
+
+function useChoiceFacts({ source, pick, pending, from, onModel }: FactsInput): ChoiceFacts {
   const read = useModelRead(source);
   const route = useRouteModel(source);
   const picked = usePicked(source, pick);
-  const gone = picked?.kind === 'gone';
+  const gone = picked?.kind === 'gone' && !pending;
   useEffect(() => {
     if (gone) onModel(null);
   }, [gone, onModel]);
   const live = picked?.kind === 'shown' ? pick : null;
   const shown = picked === null ? route : shownModel(route, picked);
   const fixed = levelFixed(providerOf(read.data, live), live === null ? routeId(read.data) : live.model);
-  return { read, shown, live, logo: logoOf(read.data, live), routeName: route.kind === 'shown' ? route.label : null, zdr: zdrCover(read.data, live), main: mainEffortOf(read.data), fixed };
+  const base = { read, live, logo: logoOf(read.data, live), routeName: route.kind === 'shown' ? route.label : null, zdr: zdrCover(read.data, live), main: mainEffortOf(read.data), fixed };
+  return { ...base, shown: pending ? PENDING_VIEW : shown, switchOf: switchesOf(read.data, from) };
 }
 
 function useRevealed(pending: boolean): boolean {
@@ -107,15 +129,18 @@ interface PickerProps {
   mode: 'effort' | 'full';
   scope: ChoiceScope;
   pick: ModelChoice;
+  pending: boolean;
+  from: ChatRuntime | null;
   onModel: (pick: ModelChoice) => void;
   effort: EffortChoice;
   onEffort: (effort: EffortChoice) => void;
 }
 
-export function ModelPicker({ source, mode, scope, pick, onModel, effort, onEffort }: PickerProps): ReactNode {
+export function ModelPicker({ source, mode, scope, pick, pending, from, onModel, effort, onEffort }: PickerProps): ReactNode {
   const palette = useKitPalette();
-  const shownPick = mode === 'full' ? pick : null;
-  const facts = useChoiceFacts(source, shownPick, onModel);
+  const full = mode === 'full';
+  const shownPick = full ? pick : null;
+  const facts = useChoiceFacts({ source, pick: shownPick, pending: full && pending, from: full ? from : null, onModel });
   const revealed = useRevealed(facts.shown.kind === 'pending');
   if (!revealed) return <ChoicePlaceholder />;
   const lit = { backgroundColor: hoverColor(palette) };

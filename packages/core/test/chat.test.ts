@@ -16,6 +16,8 @@ describe('chat shapes', () => {
     for (const bad of [undefined, null, 'GPT-6.3-Astra', ['gpt', 'GPT']]) expect(chatSentModelOf(bad)).toBeNull();
     expect(chatSentModelOf({ id: 'glm-5.3', name: 'GLM 5.3', provider: 'routeway' })).toEqual({ id: 'glm-5.3', name: 'GLM 5.3', provider: 'routeway' });
     for (const provider of [undefined, null, 7, '', 'Routeway', 'two words', 'x'.repeat(33), 'a\nb', '<b>']) expect(chatSentModelOf({ id: 'glm-5.3', name: 'GLM 5.3', provider })).toEqual({ id: 'glm-5.3', name: 'GLM 5.3' });
+    expect(chatSentModelOf({ id: 'gpt-6.3-astra', name: 'GPT-6.3-Astra', provider: 'codex', connection: 'connCodex01' })).toEqual({ id: 'gpt-6.3-astra', name: 'GPT-6.3-Astra', provider: 'codex', connection: 'connCodex01' });
+    for (const connection of [undefined, null, 7, '', 'short', 'connCodex012', 'conn/odex01', 'conn odex01']) expect(chatSentModelOf({ id: 'gpt-6.3-astra', name: 'GPT', connection })).toEqual({ id: 'gpt-6.3-astra', name: 'GPT' });
   });
 
   test('a reply is read strictly: an unknown part or state makes it unreadable', () => {

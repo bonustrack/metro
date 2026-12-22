@@ -10,10 +10,8 @@ import type { AgentFace } from './ChatMessages.js';
 import { ChatSidebarSkeleton } from './ChatSidebar.js';
 import { BELOW_BAR, CenteredSpinner, ChatsBack, GUTTER, TopBar, faceOf, useFill, useSideOpen } from './ChatTop.js';
 import { Composer } from './Composer.js';
-import { ChatControls } from './ComposerControls.js';
-import { useChatModelChoice } from '../../lib/chat-choice.js';
+import { ChoicePlaceholder } from './ModelName.js';
 import { draftOf, keepDraft } from '../../lib/chat-drafts.js';
-import { useChatEffort } from '../../lib/chat-effort.js';
 import { fileMaxOf, filesAllowed } from '../../lib/chat-files.js';
 import { useBoxStatus, useChatsQuery } from '../../lib/chat-queries.js';
 import { useIsNarrow } from '../../lib/media.js';
@@ -44,8 +42,6 @@ function OpeningDock({ chat, listed }: { chat: string; listed: Listed | null }):
   const agent = listed?.agent ?? null;
   const host = hostOf(listed);
   const me = activeAccount()?.user.id ?? null;
-  const [effort, pickEffort] = useChatEffort(chat);
-  const [model, pickModel] = useChatModelChoice(chat);
   const status = useBoxStatus(host);
   return (
     <Composer
@@ -60,7 +56,7 @@ function OpeningDock({ chat, listed }: { chat: string; listed: Listed | null }):
       autoFocus={WEB}
       draft={{ read: () => draftOf(me, chat), keep: (text) => { keepDraft(me, chat, text); } }}
       onSend={notYet}
-      footer={<ChatControls agent={listed?.chat.agent ?? null} host={host} status={status} effort={effort} onEffort={pickEffort} model={model} onModel={pickModel} />}
+      footer={<ChoicePlaceholder />}
     />
   );
 }

@@ -467,7 +467,7 @@ describe('the agent’s reply', () => {
   });
 
   test('a message keeps the model it was sent with, sealed with it, and a bad one is left out', async () => {
-    const astra = { id: 'gpt-6.3-astra', name: 'GPT-6.3-Astra' };
+    const astra = { id: 'gpt-6.3-astra', name: 'GPT-6.3-Astra', provider: 'codex', connection: 'conn0000001' };
     const created = await api('POST', '/api/chats', { agent: AGENT, text: 'Hello', model: { ...astra, name: ' GPT-6.3-Astra ' } });
     expect(field<unknown>(created.body.message, 'model')).toEqual(astra);
     expect(JSON.stringify((await held.client.query('SELECT body FROM chat_messages')).rows).toLowerCase()).not.toContain('astra');
