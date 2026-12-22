@@ -6,10 +6,9 @@ import { CHAT_ACTIVITY_WINDOWS, CHAT_FILTER_FIELDS, CHAT_FILTER_MAX, filterKey, 
 import { AgentAvatar } from '../AgentAvatar.js';
 import type { MenuSide } from '../Dropdown.js';
 import type { IconName } from '../Icon.js';
-import { CountPill } from '../ui/CountPill.js';
 import { TAG_ICONS } from './ChatTags.js';
 import { PickerFrame, PickNote, PickRow, RowText } from './PickerParts.js';
-import { Back, MenuHeading, MenuIcon, ValueRow } from './ViewMenuParts.js';
+import { Back, MenuCount, MenuHeading, MenuIcon, ValueRow } from './ViewMenuParts.js';
 import { filterOptions, toggleFilter } from '../../lib/chat-filters.js';
 import { GROUP_BY_LABELS } from '../../lib/chat-groups.js';
 import { useChatsQuery, useTagOptionsQuery } from '../../lib/chat-queries.js';
@@ -61,7 +60,7 @@ function FilterValues({ field, filters, onChange, onBack, room, side }: PageProp
         <PickRow role="checkbox" tabIndex={0} label={`Exclude ${noun}`} checked={exclude} onPress={() => { setExclude(!exclude); }}>
           <MenuIcon name="exclude" />
           <RowText text={`Exclude ${noun}`} />
-          {excluded === 0 ? null : <CountPill count={excluded} soft />}
+          <MenuCount count={excluded} />
         </PickRow>
       )}
       {filters.length >= CHAT_FILTER_MAX ? <PickNote text="Remove a filter to add another." /> : null}

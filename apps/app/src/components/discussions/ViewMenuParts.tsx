@@ -1,14 +1,18 @@
 import type { ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
+import { Badge } from '@stage-labs/kit/react-native/badge';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { DROPDOWN_MENU, DropdownMenuItem, DropdownMenuSeparator, useDropdownMenuText } from '@stage-labs/kit/react-native/menu';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Icon, type IconName } from '../Icon.js';
-import { CountPill } from '../ui/CountPill.js';
 
 const styles = StyleSheet.create({ caps: { letterSpacing: 1, textTransform: 'uppercase' } });
+
+export function MenuCount({ count }: { count: number }): ReactNode {
+  return count > 0 ? <Badge label={String(count)} color="secondary" variant="soft" /> : null;
+}
 
 export function MenuIcon({ name }: { name: IconName }): ReactNode {
   const palette = useKitPalette();
@@ -28,11 +32,11 @@ export function ValueRow({ icon, label, value, count = 0, onPress }: { icon: Ico
   const name = value === undefined ? label : `${label}: ${value}`;
   return (
     <DropdownMenuItem label={count > 0 ? `${name}, ${String(count)} selected` : name} icon={<MenuIcon name={icon} />} onPress={onPress}>
-      <Row align="center" gap={8}>
+      <Row align="center" gap={DROPDOWN_MENU.itemGap}>
         <Text {...text} numberOfLines={1}>
           {label}{value === undefined ? null : <>: <Text {...text} color="secondary">{value}</Text></>}
         </Text>
-        {count > 0 ? <CountPill count={count} soft /> : null}
+        <MenuCount count={count} />
       </Row>
     </DropdownMenuItem>
   );

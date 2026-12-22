@@ -775,7 +775,8 @@ Project (again similar than stage.box)".
   while the results change and saves on close. Even with no results a person can edit or clear
   their filters. Dragging a filtered pin leaves hidden pins in place. The optional `filters` list
   lives alongside the orders in `chat_views.section_order`; omitting it when saving keeps it,
-  and `[]` clears it. The first header shows the active count.
+  and `[]` clears it. While filters are active, the first header keeps the filter icon visible
+  and its accessible label includes the count. Only the menu shows filter counts.
   **The choice is kept per person and organization on metro.box** (`chat_views`,
   `GET`/`PUT /api/chats/view`, `{view: {groupBy, sort: {by, direction}}}`; `groupBy` is `project`, `status`,
   `priority`, `label` or null; a `PUT` without `sort` keeps the stored one, so an older page still

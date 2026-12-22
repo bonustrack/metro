@@ -8,7 +8,6 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { CHAT_SORT_DIRECTIONS, CHAT_SORT_KEYS, type ChatListView, type ChatSortBy, type ChatSortDirection } from '@metro-labs/core/chat-tags';
 import { DropdownPanels, DropdownTrigger, type MenuPosition, type MenuSide } from '../Dropdown.js';
 import { Icon, type IconName } from '../Icon.js';
-import { CountPill } from '../ui/CountPill.js';
 import { ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { ChatFilterMenu } from './ChatFilterMenu.js';
 import { TAG_ICONS } from './ChatTags.js';
@@ -28,7 +27,7 @@ const DIRECTION_ICONS: Record<ChatSortDirection, IconName> = { asc: 'arrowUp', d
 
 const styles = StyleSheet.create({
   button: { alignSelf: 'stretch', justifyContent: 'center', paddingRight: PANE_GUTTER },
-  shown: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 8 },
+  shown: { paddingLeft: 8 },
   hidden: { display: 'none' },
   menu: { minWidth: MENU_WIDTH },
 });
@@ -135,7 +134,6 @@ export function ViewButton({ id, first, shown, onClose }: { id: string; first: b
     <DropdownTrigger label={label} align="start" style={styles.button} opened={controls.opened === id} onOpen={(position) => { controls.open({ id, position, onClose }); }}>
       {(lit: boolean) => (
         <View style={shown || lit || count > 0 ? styles.shown : styles.hidden}>
-          {count === 0 ? null : <CountPill count={count} soft />}
           <Icon name="filter" size={ICON_SIZE.sm} color={lit ? palette.link : palette.sub} />
         </View>
       )}
