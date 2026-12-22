@@ -44,9 +44,10 @@ box  ──(4) POST /api/agents/chats/reply (MetroAgent signed) ──> api.metr
   `event` message (`0053_chat_events`) is a line about the chat itself, see Rename lines.
   An `aside` message (`0060_chat_asides`) is a person's message said to another person, which the
   agent does not answer, see Mentions and words between people.
-- A person's message body is `{text, files?, model?, mentions?}` (`model` is `{id, name}`: the id and the name
-  of the model the composer showed when it was sent, `chatSentModelOf` in core, sealed with the
-  body, see The model switch line): `files` describes up to 5 files of at most 64 MB
+- A person's message body is `{text, files?, model?, mentions?}` (`model` is `{id, name, provider?, connection?}`: the id and the name
+  of the model the composer showed when it was sent, its provider and, since 2026-12-22, the 11-character id of the
+  account it runs on, `chatSentModelOf` in core, sealed with the
+  body, see The model switch line and Model and effort): `files` describes up to 5 files of at most 64 MB
   (`ChatFile` in `@metro-labs/core/chat`: an id metro.box gives, a cleaned name, a MIME type, a
   size). The bytes are never on metro.box: they live on the agent's server (owner's call,
   2026-11-27), see Files. A message may be files only; the chat's title is then the first file's
@@ -481,7 +482,7 @@ guest who writes, below).
   the logo's room is kept while it loads, so the name never moves). A change is always between two messages, never inside a reply:
   the box applies a choice only before it hands a message to the session.
 - The id and the name are the ones the composer showed when the message was sent (`useSentModel` in
-  `ModelPicker.tsx`: the pick, else the route's own model), sent with the message (`model` on
+  `ModelPicker.tsx`: the pick, else the route's own model, with its provider and account), sent with the message (`model` on
   `POST /api/chats` and `POST /api/chats/<id>/messages`) and kept in its sealed body, so no
   migration. A message with no model (every message from before, an id that is not a model id, a
   name that is not text, is longer than 128 characters or holds a control or hidden direction
@@ -1723,11 +1724,46 @@ networks.
     `effort.main`: low, medium, high, max or As the agent asks), Low, Medium, High or
     Max; every model takes all five, the gateway maps them per provider, and the page knows no
     per-model effort. Both are kept per chat in this browser (`metro.chat.model:<chat id>`, JSON
-    `{connection, model}`, and `metro.chat.effort:<chat id>`; Default stores nothing), the chats
+    `{connection, model, seen}` or `{seen}` for Default, and `metro.chat.effort:<chat id>`; Default
+    with `seen` 0 and the effort's Default store nothing), the chats
     home's choice becomes the new chat's (`keepModel` with `modelFor`, `keepEffort` with
     `effortFor`), and every turn the page starts sends both (`chatChoiceOf`, read when the turn
     starts: first message, follow-ups, Try again, the approval's Go on; the box passes them to the
-    gateway as `x-metro-model` and `x-metro-effort`).
+    gateway as `x-metro-model` and `x-metro-effort`). The model a turn sends is the one the
+    composer shows (`noteShownModel`), else the kept pick until the composer has shown one.
+  - **The model the chat last used** (Less, 2026-12-22: "The model selector on the site or mobile
+    app should always show the latest model used"; `lib/chat-last-model.ts`,
+    `discussions/composer-model.ts`). In a chat with messages, the button shows the model of the
+    latest message a person sent with one (never an aside), on every device and for every member,
+    unless this person picked another model on this device after that message. A pick keeps how
+    many messages with a model the chat had when it was made (`seen`), not a clock time, since the
+    phone's clock and metro.box's can differ: it wins while no newer message names a model, and
+    the next one (from anyone) takes over. A pick from before this change counts as made before
+    any message. A message names its account since 2026-12-22 (`connection` on the sent model,
+    the pick's or the route's); an older one is matched by its provider and model id against the
+    model lists of the route's signed-in accounts, in the route's order (`sentPick`). The route's
+    own model counts as Default. When nothing matches (account deleted or signed out, model no
+    longer listed, setup not readable), the button shows what it showed before this change: the
+    kept pick, else Default. Until the setup and the lists that decide it are read, the button is
+    its placeholder, and while the chat itself loads (`ChatOpening`) the button is only the
+    placeholder, so it never shows one model and then another. A new chat with no message keeps
+    the pick of this device, as before.
+  - **A pick that moves the agent to another program** (Less, 2026-12-22: "there should be a way
+    to understand visually when I select a model that will trigger a switch of model"). Where a
+    chat runs follows the model's account (`runtimeOf`, the page's copy of `runtimeSetupFor` in
+    the daemon's `chat/runner-setup.ts`): a ChatGPT (`codex`) account runs in Codex and a Gemini
+    account in Antigravity only when the box says it has a runner (`runner` on its model answer),
+    every other account, and those two without a runner, in Claude Code; while the box has not
+    said, a `codex` or `gemini` account is unknown and never shows a cue. The page compares the
+    program of the model the chat last used (its latest message's account, else its provider)
+    with the program of each model: in the menu a model that would move the agent shows a short
+    secondary tag after its name, "Switches to Codex", "Switches to Claude Code" or "Switches to
+    Antigravity" (also read aloud with the row). Once such a model is the button's model, one
+    line shows under the composer's row, at its end, in the kit's `xs` secondary text
+    (`RuntimeNote`): "Your next message moves Emma from Claude Code to Codex. Emma keeps this
+    chat's messages." It goes once the message is sent (the sent message becomes the chat's last
+    model) or the pick goes back to the same program. No cue for a model of the same program,
+    in a chat with no message with a model, on the new chat page, or for a person who only reads.
   - **Gates** (`choiceMode`): the button never depends on the box's state (offline, stopped,
     updating or not yet read, it is the full button), only on a version the box reported; below
     `0.1.0-beta.344` the read-only name as plain text, no chevron and no menu (`ChatModel`: the ZDR

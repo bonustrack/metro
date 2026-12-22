@@ -31,14 +31,15 @@ import { BELOW_BAR, TopBar, faceOf, useFill, useSideOpen } from './ChatTop.js';
 import { FeedColumn } from './FeedColumn.js';
 import { Composer } from './Composer.js';
 import { QuestionDock } from './QuestionCard.js';
-import { ChatControls } from './ComposerControls.js';
+import { ChatControls, RuntimeNote } from './ComposerControls.js';
+import { useComposerModel, type ComposerModel } from './composer-model.js';
 import { useSentModel } from './ModelPicker.js';
 import { fileMaxOf, filesAllowed, type PickedFile } from '../../lib/chat-files.js';
 import { useConversation, type Conversation } from '../../lib/chat-conversation.js';
 import { postAnswerer } from '../../lib/chat-askers.js';
 import { useWatching } from '../../lib/chat-watch.js';
 import { chatGate, skillsSourceOf, useChatQuery, useSkillLinks, type ChatGate } from '../../lib/chat-queries.js';
-import { modelFor, useChatModelChoice } from '../../lib/chat-choice.js';
+import { moveLine } from '../../lib/chat-last-model.js';
 import { useChatEffort } from '../../lib/chat-effort.js';
 import { useStickToBottom } from '../../lib/chat-scroll.js';
 import { chatView } from '../../lib/chat-scroll-kept.js';
@@ -75,14 +76,20 @@ interface DockProps {
 
 const modelSourceOf = (agent: string, talk: Conversation): { agent: string; host: string | null } => ({ agent, host: talk.reads ? null : talk.host });
 
+function moveNote(gate: ChatGate, agent: string, model: ComposerModel): ReactNode {
+  const line = gate === READ_ONLY ? null : moveLine(agent, model.from, model.to);
+  return line === null ? null : <RuntimeNote text={line} />;
+}
+
 function Dock({ chat, agentId, agent, talk, gate, people, above, onSend }: DockProps): ReactNode {
   const me = activeAccount()?.user.id ?? null;
   const { reply, watched, queue, status } = talk;
   const { waiting, stoppable } = dockState(reply.live, watched, queue, talk.reads);
   const [effort, pickEffort] = useChatEffort(chat);
-  const [model, pickModel] = useChatModelChoice(chat);
+  const source = modelSourceOf(agentId, talk);
+  const model = useComposerModel(chat, source, talk.shown.messages, status);
   const touch = useIsTouch();
-  const sentWith = useSentModel(modelSourceOf(agentId, talk), modelFor(status, model));
+  const sentWith = useSentModel(source, model.pick);
   return (
     <Composer
       placeholder={`Ask ${agent.name}`}
@@ -103,7 +110,8 @@ function Dock({ chat, agentId, agent, talk, gate, people, above, onSend }: DockP
       onStop={stoppable ? reply.stop : undefined}
       stopping={reply.stopping}
       sendWhileAnswering={queue}
-      footer={gate === READ_ONLY ? undefined : <ChatControls agent={agentId} host={talk.host} status={status} effort={effort} onEffort={pickEffort} model={model} onModel={pickModel} />}
+      footer={gate === READ_ONLY ? undefined : <ChatControls agent={agentId} host={talk.host} status={status} effort={effort} onEffort={pickEffort} model={model.pick} pending={model.pending} from={model.from} onModel={model.onModel} />}
+      below={moveNote(gate, agent.name, model)}
     />
   );
 }

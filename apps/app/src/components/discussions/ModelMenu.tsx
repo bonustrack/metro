@@ -47,6 +47,7 @@ export interface ChoiceFacts {
   zdr: ZdrCover;
   main: EffortLevel | null;
   fixed: boolean;
+  switchOf: (account: string) => string | null;
 }
 
 interface Browse extends Search {
@@ -280,7 +281,7 @@ export function ModelMenu(props: MenuProps): ReactNode {
   const client = useQueryClient();
   const star = (row: MenuRow): void => { favoriteModel(client, rowModel(row), !row.favorite).catch(logError('favorite model')); };
   const order = (rows: MenuRow[]): void => { orderFavorites(client, rows.map(rowModel)).catch(logError('favorite order')); };
-  const actions: RowActions = { tall: sheet || touch, touch, onPick: chosen.model, onPoint: (at) => { browse.move(at, false); levels.later(false); }, onStar: star, onOrder: order };
+  const actions: RowActions = { tall: sheet || touch, touch, switchOf: props.facts.switchOf, onPick: chosen.model, onPoint: (at) => { browse.move(at, false); levels.later(false); }, onStar: star, onOrder: order };
   useChoiceKeys({ browse, effort: props.effort, main: props.facts.main, fixed: props.facts.fixed, levels: view, choose: chosen, back: () => { levels.set(false); }, close: props.close }, own);
   const frame: ViewStyle = StyleSheet.flatten([sheet ? styles.sheet : styles.panel, sheet ? null : { maxHeight: Math.max(props.room - 2 * DROPDOWN_MENU.padY, 0) }]);
   return (

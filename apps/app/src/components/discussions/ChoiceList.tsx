@@ -98,6 +98,7 @@ function GroupHead({ account, note }: { account: Account; note: boolean }): Reac
 export interface RowActions {
   tall: boolean;
   touch: boolean;
+  switchOf: (account: string) => string | null;
   onPick: (row: MenuRow) => void;
   onPoint: (at: number) => void;
   onStar: (row: MenuRow) => void;
@@ -122,16 +123,26 @@ function Star({ row, shown, onStar }: { row: MenuRow; shown: boolean; onStar: (r
   );
 }
 
+function RowWords({ row, switches }: { row: MenuRow; switches: string | null }): ReactNode {
+  return (
+    <>
+      <Text size="sm" numberOfLines={1} style={SHRINK}>{row.name}</Text>
+      {row.main ? <RowTag text="Default" /> : null}
+      {row.from === null ? null : <Text size="xs" color="secondary" numberOfLines={1} style={SHRINK}>{row.from}</Text>}
+      {switches === null ? null : <Text size="xs" color="secondary" numberOfLines={1} style={SHRINK}>{switches}</Text>}
+    </>
+  );
+}
+
 function ModelRow({ row, at, state, actions, starred = true }: ModelRowProps): ReactNode {
   const active = state.at === at;
   const star = starred ? <Star row={row} shown={actions.touch || active} onStar={actions.onStar} /> : null;
+  const switches = actions.switchOf(row.account);
   return (
     <ActiveRow reveal={active && state.reveal}>
-      <ChoiceRow label={row.label} checked={row.selected} lit={active && !actions.touch} tall={actions.tall} onPress={() => { actions.onPick(row); }}
+      <ChoiceRow label={switches === null ? row.label : `${row.label}, ${switches}`} checked={row.selected} lit={active && !actions.touch} tall={actions.tall} onPress={() => { actions.onPick(row); }}
         onPoint={actions.touch ? undefined : () => { actions.onPoint(at); }} trailing={<>{row.context === '' ? null : <RowTag text={row.context} />}{star}</>}>
-        <Text size="sm" numberOfLines={1} style={SHRINK}>{row.name}</Text>
-        {row.main ? <RowTag text="Default" /> : null}
-        {row.from === null ? null : <Text size="xs" color="secondary" numberOfLines={1} style={SHRINK}>{row.from}</Text>}
+        <RowWords row={row} switches={switches} />
       </ChoiceRow>
     </ActiveRow>
   );
