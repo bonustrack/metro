@@ -286,7 +286,7 @@ function handleApiRequest(req: IncomingMessage, res: ServerResponse): void {
 }
 
 const server = createServer();
-const drain = new Drain(server, (code) => process.exit(code));
+const drain = new Drain(server, (code) => process.exit(code), () => { live.hub.endAll(); });
 
 server.on('request', (req: IncomingMessage, res: ServerResponse) => {
   if (drain.draining) res.setHeader('connection', 'close');

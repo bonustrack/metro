@@ -98,6 +98,10 @@ export class LiveHub implements LiveNotices {
     this.deliver(owner, { t: 'routines' }, () => true);
   }
 
+  endAll(): void {
+    for (const listener of [...this.listeners]) listener.sink.end();
+  }
+
   endSession(sessionId: string): void {
     for (const listener of [...this.listeners]) if (listener.session.sessionId === sessionId) listener.sink.end();
   }
