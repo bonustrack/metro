@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import type { TextInput } from 'react-native';
+import { readItem, writeItem } from '@metro-labs/client/platform';
 import {
   composeDictation,
   joinSpeech,
@@ -11,6 +12,7 @@ import {
 } from './chat-dictation.js';
 import { cachedLocalSpeech, detectLocalSpeech, startLocalSpeech } from './chat-speech.js';
 
+const LANG_KEY = 'metro.dictation.lang';
 let rememberedLang: string | null = null;
 
 interface Selection {
@@ -31,6 +33,7 @@ export interface ComposerDictationState {
   active: boolean;
   lang: string;
   langs: readonly string[];
+  preferredCount: number;
   levels: readonly number[];
   elapsed: number;
   error: string | null;
@@ -40,7 +43,7 @@ export interface ComposerDictationState {
   start: () => void;
   finish: () => void;
   discard: () => void;
-  cycleLang: () => void;
+  selectLang: (nextLang: string) => void;
   commitForSend: () => string;
 }
 
@@ -54,10 +57,15 @@ interface DictationRefs {
   setText: (next: string) => void;
 }
 
+function savedLang(): string | null {
+  return rememberedLang ?? readItem(LANG_KEY);
+}
+
 function resolveLang(info: LocalSpeechInfo | null, current: string | null): string {
   if (info === null) return '';
   if (current !== null && info.langs.includes(current)) return current;
-  if (rememberedLang !== null && info.langs.includes(rememberedLang)) return rememberedLang;
+  const saved = savedLang();
+  if (saved !== null && info.langs.includes(saved)) return saved;
   return info.langs[0] ?? '';
 }
 
@@ -95,11 +103,15 @@ function stopActive(refs: DictationRefs, mode: 'stop' | 'abort', setters: Setter
   setters.setLevels(WAVEFORM_IDLE);
 }
 
-function launchSession(refs: DictationRefs, targetLang: string, anchor: DictationAnchor, setters: Setters): void {
+function launchSession(refs: DictationRefs, targetLang: string, anchor: DictationAnchor, setters: Setters, keepBar = false): void {
   refs.anchor = anchor;
   refs.lastCaret = anchor.end;
   setters.setError(null);
   setters.setLevels(WAVEFORM_IDLE);
+  const onPhase = (nextPhase: Exclude<DictationPhase, 'idle'>): void => {
+    if (keepBar && nextPhase === 'preparing') return;
+    setters.setPhase(nextPhase);
+  };
   const session = startLocalSpeech(
     targetLang,
     {
@@ -119,14 +131,14 @@ function launchSession(refs: DictationRefs, targetLang: string, anchor: Dictatio
         setters.setLevels(WAVEFORM_IDLE);
       },
     },
-    setters.setPhase,
+    onPhase,
   );
   refs.session = session;
 }
 
 export function useComposerDictation({ text, setText, disabled, input }: UseDictationArgs): ComposerDictationState {
   const [info, setInfo] = useState<LocalSpeechInfo | null>(() => cachedLocalSpeech());
-  const [pickedLang, setPickedLang] = useState<string | null>(rememberedLang);
+  const [pickedLang, setPickedLang] = useState<string | null>(() => savedLang());
   const [phase, setPhase] = useState<DictationPhase>('idle');
   const [levels, setLevels] = useState<readonly number[]>(WAVEFORM_IDLE);
   const [error, setError] = useState<string | null>(null);
@@ -184,16 +196,18 @@ export function useComposerDictation({ text, setText, disabled, input }: UseDict
     input.current?.focus();
   };
 
-  const cycleLang = (): void => {
-    if (info === null || info.langs.length < 2) return;
-    const nextLang = info.langs[(info.langs.indexOf(lang) + 1) % info.langs.length] ?? lang;
+  const selectLang = (nextLang: string): void => {
+    if (info === null || !info.langs.includes(nextLang) || nextLang === lang) return;
     rememberedLang = nextLang;
+    writeItem(LANG_KEY, nextLang);
     setPickedLang(nextLang);
     if (phase === 'idle') return;
-    stopActive(refs.current, 'stop', setters);
+    const previous = refs.current.session;
+    refs.current.session = null;
+    previous?.stop();
     const currentText = refs.current.text;
     const at = Math.min(refs.current.lastCaret, currentText.length);
-    launchSession(refs.current, nextLang, { text: currentText, start: at, end: at }, setters);
+    launchSession(refs.current, nextLang, { text: currentText, start: at, end: at }, setters, true);
   };
 
   const commitForSend = (): string => {
@@ -218,6 +232,7 @@ export function useComposerDictation({ text, setText, disabled, input }: UseDict
     active: phase === 'listening' || phase === 'downloading',
     lang,
     langs: info?.langs ?? [],
+    preferredCount: info?.preferredCount ?? 0,
     levels,
     elapsed,
     error,
@@ -227,7 +242,7 @@ export function useComposerDictation({ text, setText, disabled, input }: UseDict
     start,
     finish,
     discard,
-    cycleLang,
+    selectLang,
     commitForSend,
   };
 }

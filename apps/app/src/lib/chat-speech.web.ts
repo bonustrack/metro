@@ -1,8 +1,9 @@
 import {
-  dedupeByBaseLanguage,
+  allSpeechLanguageCandidates,
   extractSpeechTranscript,
   fallbackWaveformLevels,
   joinSpeech,
+  orderSpeechLanguages,
   sampleWaveformLevels,
   smoothLevels,
   speechErrorMessage,
@@ -99,13 +100,10 @@ async function probeLanguage(ctor: LocalSpeechConstructor, lang: string): Promis
 async function runDetection(): Promise<LocalSpeechInfo | null> {
   const ctor = speechConstructor();
   if (ctor === null) return null;
-  const candidates = speechLanguageCandidates(navigator.languages, navigator.language);
+  const preferred = speechLanguageCandidates(navigator.languages, navigator.language);
+  const candidates = allSpeechLanguageCandidates(navigator.languages, navigator.language);
   const statuses = await Promise.all(candidates.map(async (lang) => ({ lang, status: await probeLanguage(ctor, lang) })));
-  const usable = statuses.filter((entry) => entry.status !== 'unavailable');
-  const langs = dedupeByBaseLanguage(usable.map((entry) => entry.lang));
-  if (langs.length === 0) return null;
-  const installed = new Set(usable.filter((entry) => entry.status === 'available').map((entry) => entry.lang));
-  return { langs, installed };
+  return orderSpeechLanguages(statuses, preferred);
 }
 
 export function cachedLocalSpeech(): LocalSpeechInfo | null {

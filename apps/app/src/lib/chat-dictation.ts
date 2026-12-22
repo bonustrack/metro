@@ -7,6 +7,12 @@ export type DictationPhase = 'idle' | 'preparing' | 'downloading' | 'listening';
 export interface LocalSpeechInfo {
   langs: readonly string[];
   installed: Set<string>;
+  preferredCount: number;
+}
+
+export interface SpeechProbeResult {
+  lang: string;
+  status: SpeechAvailability;
 }
 
 export interface DictationAnchor {
@@ -70,12 +76,38 @@ const DEFAULT_REGION: Record<string, string> = {
 
 const CLOSE_PUNCT = /^[.,!?;:)\]}]/u;
 
+let displayNames: Intl.DisplayNames | null | undefined;
+
+function languageDisplay(): Intl.DisplayNames | null {
+  if (displayNames !== undefined) return displayNames;
+  try {
+    displayNames = typeof Intl === 'undefined' || typeof Intl.DisplayNames !== 'function' ? null : new Intl.DisplayNames(['en'], { type: 'language' });
+  } catch {
+    displayNames = null;
+  }
+  return displayNames;
+}
+
 export function baseLanguage(tag: string): string {
   return tag.trim().replace(/_/gu, '-').split('-')[0]?.toLowerCase() ?? '';
 }
 
 export function shortLangLabel(tag: string): string {
   return baseLanguage(tag).toUpperCase();
+}
+
+export function langDisplayName(tag: string): string {
+  const base = baseLanguage(tag);
+  if (base === '') return shortLangLabel(tag);
+  try {
+    const raw = languageDisplay()?.of(base);
+    if (raw !== undefined && raw !== '' && raw.toLowerCase() !== base) {
+      return `${raw.slice(0, 1).toUpperCase()}${raw.slice(1)}`;
+    }
+  } catch {
+    return shortLangLabel(tag);
+  }
+  return shortLangLabel(tag);
 }
 
 function normalizeTag(raw: string): string | null {
@@ -114,16 +146,45 @@ export function speechLanguageCandidates(languages: readonly string[], primary?:
   return out;
 }
 
-export function dedupeByBaseLanguage(tags: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const tag of tags) {
-    const base = baseLanguage(tag);
-    if (base === '' || seen.has(base)) continue;
-    seen.add(base);
-    out.push(tag);
-  }
+export function allSpeechLanguageCandidates(languages: readonly string[], primary?: string): string[] {
+  const out = speechLanguageCandidates(languages, primary);
+  const seen = new Set(out.map((tag) => tag.toLowerCase()));
+  for (const tag of Object.values(DEFAULT_REGION)) pushUnique(out, seen, tag);
   return out;
+}
+
+function pickBestPerBase(results: readonly SpeechProbeResult[]): SpeechProbeResult[] {
+  const best = new Map<string, SpeechProbeResult>();
+  for (const entry of results) {
+    if (entry.status === 'unavailable') continue;
+    const base = baseLanguage(entry.lang);
+    if (base === '') continue;
+    const prev = best.get(base);
+    if (prev === undefined || (prev.status !== 'available' && entry.status === 'available')) {
+      best.set(base, entry);
+    }
+  }
+  return Array.from(best.values());
+}
+
+export function orderSpeechLanguages(results: readonly SpeechProbeResult[], preferred: readonly string[]): LocalSpeechInfo | null {
+  const picked = pickBestPerBase(results);
+  if (picked.length === 0) return null;
+  const preferredBases = new Set(preferred.map(baseLanguage));
+  const primary: string[] = [];
+  const installedExtras: string[] = [];
+  const downloadableExtras: string[] = [];
+  for (const entry of picked) {
+    if (preferredBases.has(baseLanguage(entry.lang))) primary.push(entry.lang);
+    else if (entry.status === 'available') installedExtras.push(entry.lang);
+    else downloadableExtras.push(entry.lang);
+  }
+  const byName = (left: string, right: string): number => langDisplayName(left).localeCompare(langDisplayName(right));
+  installedExtras.sort(byName);
+  downloadableExtras.sort(byName);
+  const top = [...primary, ...installedExtras];
+  const installed = new Set(picked.filter((entry) => entry.status === 'available').map((entry) => entry.lang));
+  return { langs: [...top, ...downloadableExtras], installed, preferredCount: top.length };
 }
 
 export function joinSpeech(first: string, second: string): string {

@@ -94,7 +94,9 @@ describe('web local speech detection and session lifecycle', () => {
       static async available(opts: { langs: string[]; processLocally: boolean }): Promise<'available' | 'downloadable' | 'unavailable'> {
         if (!opts.processLocally) return 'unavailable';
         if (opts.langs[0] === 'fr-FR') return 'downloadable';
+        if (opts.langs[0] === 'en-GB') return 'downloadable';
         if (opts.langs[0] === 'en-US') return 'available';
+        if (opts.langs[0] === 'th-TH' || opts.langs[0] === 'de-DE') return 'downloadable';
         return 'unavailable';
       }
 
@@ -111,9 +113,11 @@ describe('web local speech detection and session lifecycle', () => {
 
     const mod = await loadFreshSpeechWeb('full-flow');
     const detected = await mod.detectLocalSpeech();
-    expect(detected?.langs).toEqual(['fr-FR', 'en-US']);
+    expect(detected?.langs).toEqual(['fr-FR', 'en-US', 'de-DE', 'th-TH']);
+    expect(detected?.preferredCount).toBe(2);
     expect(detected?.installed.has('en-US')).toBe(true);
     expect(detected?.installed.has('fr-FR')).toBe(false);
+    expect(installCalls).toEqual([]);
 
     const phases: string[] = [];
     const transcripts: { finalText: string; interimText: string }[] = [];

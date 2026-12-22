@@ -4,13 +4,14 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { Dropdown, type MenuItem } from '../Dropdown.js';
 import { Icon } from '../Icon.js';
 import { Spinner } from '../Spinner.js';
 import { hideRailTip, topTip } from '../shell/RailTip.js';
 import { useHover } from '../ui/hover.js';
 import { GHOST_ICON_SIZE, ICON_SIZE, ROUND_BUTTON_SIZE } from '../ui/sizes.js';
 import type { FieldMenu } from './ComposerMentions.js';
-import { formatElapsed, shortLangLabel } from '../../lib/chat-dictation.js';
+import { formatElapsed, langDisplayName, shortLangLabel } from '../../lib/chat-dictation.js';
 import { GROW, NATIVE_DRIVER, NO_SHRINK, WEB, webOnly } from '../../lib/style.js';
 import type { ComposerDictationState } from '../../lib/use-composer-dictation.js';
 
@@ -24,7 +25,7 @@ const TABULAR: TextStyle = { fontVariant: ['tabular-nums'] };
 
 const styles = StyleSheet.create({
   button: { width: ROUND_BUTTON_SIZE, height: ROUND_BUTTON_SIZE, borderRadius: ROUND_BUTTON_SIZE / 2, alignItems: 'center', justifyContent: 'center' },
-  lang: { height: 24, paddingHorizontal: 8, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  lang: { height: 24, paddingLeft: 8, paddingRight: 5, borderRadius: 999, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 },
   dot: { width: DOT_SIZE, height: DOT_SIZE, borderRadius: DOT_SIZE / 2 },
   waveWrap: { height: WAVE_MAX + 4, alignItems: 'center' },
   bar: { width: BAR_WIDTH, borderRadius: BAR_WIDTH },
@@ -135,19 +136,27 @@ function LiveDot(): ReactNode {
   return <Animated.View style={StyleSheet.flatten([styles.dot, { backgroundColor: palette.danger, opacity }])} />;
 }
 
-function LangToggle({ lang, langs, onCycle }: { lang: string; langs: readonly string[]; onCycle: () => void }): ReactNode {
+function LangPicker({ state }: { state: ComposerDictationState }): ReactNode {
   const palette = useKitPalette();
-  if (langs.length < 2) return null;
-  const short = shortLangLabel(lang);
+  if (state.langs.length < 2) return null;
+  const short = shortLangLabel(state.lang);
+  const items: MenuItem[] = state.langs.map((tag, index) => ({
+    label: langDisplayName(tag),
+    selected: tag === state.lang,
+    separated: state.preferredCount > 0 && index === state.preferredCount,
+    onSelect: () => { state.selectLang(tag); },
+  }));
+  const triggerStyle = [styles.lang, { backgroundColor: palette.inputBg }];
+  const hoverStyle = { backgroundColor: palette.bg };
   return (
-    <TipPress
-      label={`Dictation language ${short}`}
-      tip="Switch language"
-      onPress={onCycle}
-      style={(hovered, pressed) => StyleSheet.flatten([styles.lang, { backgroundColor: hovered || pressed ? palette.bg : palette.inputBg }])}
-    >
-      {(hovered) => <Text size="3xs" fontWeight="semibold" color={hovered ? 'link' : 'secondary'}>{short}</Text>}
-    </TipPress>
+    <Dropdown label={`Dictation language ${langDisplayName(state.lang)}`} align="start" items={items} style={triggerStyle} hoverStyle={hoverStyle}>
+      {(lit) => (
+        <>
+          <Text size="3xs" fontWeight="semibold" color={lit ? 'link' : 'secondary'}>{short}</Text>
+          <Icon name="chevronDown" size={14} color={lit ? palette.link : palette.sub} />
+        </>
+      )}
+    </Dropdown>
   );
 }
 
@@ -176,7 +185,7 @@ export function DictationBar({ state }: { state: ComposerDictationState }): Reac
         <LiveDot />
         <WaveformBars levels={state.levels} />
         <Text size="2xs" color="secondary" style={TABULAR}>{formatElapsed(state.elapsed)}</Text>
-        <LangToggle lang={state.lang} langs={state.langs} onCycle={state.cycleLang} />
+        <LangPicker state={state} />
       </Row>
       <Column weight={1} />
       <Row align="center" gap={4} style={NO_SHRINK}>

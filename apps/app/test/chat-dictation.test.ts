@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  allSpeechLanguageCandidates,
   baseLanguage,
   composeDictation,
-  dedupeByBaseLanguage,
   extractSpeechTranscript,
   fallbackWaveformLevels,
   formatElapsed,
   joinSpeech,
+  langDisplayName,
+  orderSpeechLanguages,
   sampleWaveformLevels,
   shortLangLabel,
   smoothLevels,
@@ -24,11 +26,38 @@ describe('speech language candidates', () => {
     expect(speechLanguageCandidates([])).toEqual(['en-US']);
   });
 
-  test('keeps one tag per base language and formats short labels', () => {
-    expect(dedupeByBaseLanguage(['fr-CH', 'fr-FR', 'en-GB', 'en-US'])).toEqual(['fr-CH', 'en-GB']);
+  test('appends common languages without duplicating preferred tags and formats display names', () => {
+    const all = allSpeechLanguageCandidates(['fr-FR'], 'fr-FR');
+    expect(all.slice(0, 2)).toEqual(['fr-FR', 'en-US']);
+    expect(all).toContain('de-DE');
+    expect(all).toContain('th-TH');
+    expect(all.filter((tag) => tag.toLowerCase() === 'fr-fr')).toHaveLength(1);
     expect(baseLanguage('fr_FR')).toBe('fr');
     expect(shortLangLabel('en-US')).toBe('EN');
     expect(shortLangLabel('fr-FR')).toBe('FR');
+    expect(langDisplayName('en-US')).toBe('English');
+    expect(langDisplayName('fr-FR')).toBe('French');
+    expect(langDisplayName('th-TH')).toBe('Thai');
+  });
+
+  test('orders preferred and installed languages first, preferring already-installed regional tags', () => {
+    const info = orderSpeechLanguages(
+      [
+        { lang: 'fr-CH', status: 'downloadable' },
+        { lang: 'fr-FR', status: 'available' },
+        { lang: 'en-GB', status: 'downloadable' },
+        { lang: 'en-US', status: 'available' },
+        { lang: 'th-TH', status: 'downloadable' },
+        { lang: 'de-DE', status: 'available' },
+        { lang: 'es-ES', status: 'downloadable' },
+        { lang: 'ja-JP', status: 'unavailable' },
+      ],
+      ['fr-CH', 'fr-FR', 'en-GB', 'en-US'],
+    );
+    expect(info?.langs).toEqual(['fr-FR', 'en-US', 'de-DE', 'es-ES', 'th-TH']);
+    expect(info?.preferredCount).toBe(3);
+    expect(info?.installed).toEqual(new Set(['fr-FR', 'en-US', 'de-DE']));
+    expect(orderSpeechLanguages([{ lang: 'en-US', status: 'unavailable' }], ['en-US'])).toBeNull();
   });
 });
 
