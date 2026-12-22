@@ -13,7 +13,7 @@ import { TurnWatch } from '../src/lib/chat-turn.ts';
 import type { ListRead } from '../src/lib/model-lists.ts';
 import { turnApi } from './chat-fixtures.ts';
 
-mock.module('react-native', () => ({ Platform: { OS: 'web' } }));
+mock.module('react-native', () => ({ Dimensions: {}, Platform: { OS: 'web' } }));
 const { TOGGLE, menuKey, nextIndex } = await import('../src/lib/menu-keys.ts');
 
 const CODEX = 'connCodex01';
