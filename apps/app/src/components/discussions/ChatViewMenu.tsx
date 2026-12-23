@@ -148,7 +148,7 @@ export function ViewButton({ id, first, shown, onClose }: { id: string; first: b
   return (
     <DropdownTrigger label={label} align="start" style={styles.button} opened={controls.opened === id} onOpen={(position) => { controls.open({ id, position, onClose }); }}>
       {(lit: boolean) => (
-        <View style={shown || lit || count > 0 ? styles.shown : styles.hidden}>
+        <View style={shown || lit ? styles.shown : styles.hidden}>
           <Icon name="filter" size={ICON_SIZE.sm} color={lit ? palette.link : palette.sub} />
         </View>
       )}
