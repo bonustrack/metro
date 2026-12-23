@@ -128,7 +128,7 @@ function linkRules(resolveLink: ResolveLink | undefined, plainLink: PlainLink | 
   return {
     link: (node: ASTNode, children: ReactNode[], parent: ASTNode[], styles: Record<string, object>) => {
       const href = attribute(node, 'href');
-      if (href.startsWith(MENTION_HREF)) return <Text key={node.key} style={mention}>{plainText(node)}</Text>;
+      if (href.startsWith(MENTION_HREF)) return <Text key={node.key} style={[aroundStyle(parent, styles), mention]}>{plainText(node)}</Text>;
       if (plainLink?.(href) === true) return <Text key={node.key} style={aroundStyle(parent, styles)}>{allText(node)}</Text>;
       const inApp = resolveLink?.(href) ?? null;
       return (

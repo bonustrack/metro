@@ -141,6 +141,19 @@ describe('mentions in a chat', () => {
     expect(messageOf(await write(chat, '@carol stone hello'))).toMatchObject({ aside: true, mentions: [{ id: CAROL, name: 'Carol Stone' }] });
   });
 
+  test('a guest is mentionable only while seated, including in organization chats', async () => {
+    const { chat } = await start();
+    const guest = 'user_01GUEST';
+    await held.db.execute(sql`INSERT INTO users (id, name, email, updated_at, last_login_at) VALUES (${guest}, 'Chaitu !', 'guest@example.com', 'now', '2026-12-17T00:00:00Z')`);
+    await held.db.execute(sql`INSERT INTO chat_members (chat, user_id, added_by, added_at, guest) VALUES (${chat}, ${guest}, ${ALICE}, ${now}, true)`);
+    const expected = { aside: true, mentions: [{ id: guest, name: 'Chaitu !' }] };
+    expect(messageOf(await write(chat, '@Chaitu ! hello'))).toMatchObject(expected);
+    await api('PATCH', `/api/chats/${chat}`, { shared: 'organization', members: [] });
+    expect(messageOf(await write(chat, '@Chaitu ! again'))).toMatchObject(expected);
+    await held.db.execute(sql`DELETE FROM chat_members WHERE chat = ${chat} AND user_id = ${guest}`);
+    expect(messageOf(await write(chat, '@Chaitu ! hello'))).toMatchObject({ mentions: [] });
+  });
+
   test('the next message for the agent carries the asides written since the last one, signed into its ticket, also on Try again', async () => {
     const { chat } = await start();
     await write(chat, '@Bob before');

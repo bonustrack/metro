@@ -63,7 +63,7 @@ describe('who can be mentioned', () => {
   const agent = { name: 'Emma', seed: 'emma.box', avatar: null };
 
   test('the agent first, then the people of a private chat, never yourself or someone without a name', () => {
-    const chat = { agent: 'agent000001', createdBy: 'me', shared: 'private' as const, members: ['user_paul', 'nameless'] };
+    const chat = { agent: 'agent000001', createdBy: 'me', shared: 'private' as const, members: ['user_paul', 'nameless'], guests: [] };
     expect(mentionChoices({ chat, people, organization: null, agent, me: 'me' })).toEqual([
       { id: 'agent000001', name: 'Emma', seed: 'emma.box', picture: null },
       { id: 'user_paul', name: 'Paul Martin', seed: 'user_paul', picture: 'https://x/p.png' },
@@ -71,9 +71,19 @@ describe('who can be mentioned', () => {
   });
 
   test('everyone in the organization for a chat open to it, and an agent with no name is left out', () => {
-    const chat = { agent: 'agent000001', createdBy: 'me', shared: 'organization' as const, members: [] };
+    const chat = { agent: 'agent000001', createdBy: 'me', shared: 'organization' as const, members: [], guests: [] };
     const organization = [{ id: 'user_zoe', name: null, email: 'zoe@x.co', picture: null }];
     expect(mentionChoices({ chat, people, organization, agent: { ...agent, name: null }, me: 'me' }).map((p) => p.name)).toEqual(['zoe@x.co']);
     expect(mentionChoices({ chat, people, organization: null, agent, me: 'me' }).map((p) => p.id)).toEqual(['agent000001', 'user_paul', 'left']);
+  });
+
+  test('guests appear once in private and organization chats', () => {
+    const guest = { id: 'guest', email: 'guest@example.com', access: 'read' as const };
+    const roster = [...people, { ...guest, name: 'Chaitu !', picture: null }];
+    for (const shared of ['private', 'organization'] as const) {
+      const chat = { agent: 'agent000001', createdBy: 'me', shared, members: [], guests: [guest] };
+      const choices = mentionChoices({ chat, people: roster, organization: [], agent, me: 'me' });
+      expect(matchPeople(choices, 'chai').map((person) => person.name)).toEqual(['Chaitu !']);
+    }
   });
 });

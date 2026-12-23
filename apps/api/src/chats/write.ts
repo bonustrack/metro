@@ -275,7 +275,7 @@ export async function postMessage(deps: ChatsDeps, caller: Caller, rawId: string
   const open = await openChat(deps, caller, rawId);
   writable(open);
   const input = guestInput(caller, messageInputOf(body));
-  const people = caller.guest === true ? [] : await mentionable(deps.db(), open.row, open.members, caller.session.userId, open.roles);
+  const people = caller.guest === true ? [] : await mentionable(deps.db(), open.row, open.members, caller.session.userId, open.roles, open.seats.filter((seat) => seat.guest));
   const aside = isAside(input.text, people, open.row.agent);
   const now = deps.now();
   const id = newId();

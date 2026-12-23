@@ -82,7 +82,7 @@ interface Named {
 }
 
 export interface MentionSources {
-  chat: Pick<Chat, 'agent' | 'createdBy' | 'shared' | 'members'>;
+  chat: Pick<Chat, 'agent' | 'createdBy' | 'shared' | 'members' | 'guests'>;
   people: readonly ChatPerson[];
   organization: readonly Named[] | null;
   agent: { name: string | null; seed: string; avatar: string | null };
@@ -97,6 +97,11 @@ const choiceOf = (person: Named, seed = person.id): MentionChoice[] => {
 export function mentionChoices({ chat, people, organization, agent, me }: MentionSources): MentionChoice[] {
   const inChat = new Set([chat.createdBy, ...chat.members]);
   const known = chat.shared === 'organization' ? (organization ?? people) : people.filter((person) => inChat.has(person.id));
-  const others = known.filter((person) => person.id !== me).flatMap((person) => choiceOf(person));
+  const roster = new Map<string, Named>(known.map((person) => [person.id, person]));
+  for (const guest of chat.guests) {
+    const person = people.find((candidate) => candidate.id === guest.id);
+    roster.set(guest.id, person ?? { id: guest.id, email: guest.email, name: null, picture: null });
+  }
+  const others = [...roster.values()].filter((person) => person.id !== me).flatMap((person) => choiceOf(person));
   return [...choiceOf({ id: chat.agent, name: agent.name, email: null, picture: agent.avatar }, agent.seed), ...others];
 }

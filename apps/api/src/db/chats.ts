@@ -372,6 +372,12 @@ export async function setPlace(db: Database, chat: string, user: string, place: 
   await db.insert(chatReads).values({ chat, userId: user, seenSeq: 0, ...set }).onConflictDoUpdate({ target: [chatReads.chat, chatReads.userId], set });
 }
 
+export async function chatAuthors(db: Database, chat: string, ids: readonly string[]): Promise<Set<string | null>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db.selectDistinct({ author: chatMessages.author }).from(chatMessages).where(and(eq(chatMessages.chat, chat), inArray(chatMessages.author, ids)));
+  return new Set(rows.map((row) => row.author));
+}
+
 export async function peopleOf(db: Database, ids: readonly string[]): Promise<Person[]> {
   if (ids.length === 0) return [];
   return db.select({ id: users.id, name: users.name, email: users.email, picture: sql<string | null>`coalesce(${users.avatar}, ${users.picture})` }).from(users).where(inArray(users.id, [...new Set(ids)])).orderBy(asc(users.id));
