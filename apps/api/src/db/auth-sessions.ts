@@ -5,8 +5,8 @@ import { authSessions, authSpentTokens } from './schema.js';
 
 const DAY_MS = 24 * 60 * 60_000;
 
-export const SESSION_IDLE_MS = 30 * DAY_MS;
-export const SESSION_MAX_MS = 90 * DAY_MS;
+export const SESSION_IDLE_MS = 90 * DAY_MS;
+export const SESSION_MAX_MS = 365 * DAY_MS;
 export const ROTATION_GRACE_MS = 60_000;
 
 const REFRESH_PREFIX = 'mrt_';

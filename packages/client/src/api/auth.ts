@@ -51,7 +51,7 @@ async function post(path: string, body: unknown, bearer?: string, controls?: Pic
     throw new AuthUnavailableError('Failed to reach Metro.');
   }
   const answer: unknown = await res.json().catch((err: unknown) => {
-    if (res.ok && !(err instanceof SyntaxError)) throw new AuthUnavailableError('Failed to reach Metro.');
+    if (res.ok && (path === '/refresh' || !(err instanceof SyntaxError))) throw new AuthUnavailableError('Failed to reach Metro.');
     return null;
   });
   if (!res.ok) throw new AuthResponseError(errorText(answer, res.status), res.status);

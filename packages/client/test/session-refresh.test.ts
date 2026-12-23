@@ -137,12 +137,14 @@ describe('temporary refresh failures do not end the Metro session', () => {
     expect(requests).toEqual(['/api/auth/refresh']);
   });
 
-  test('malformed successful JSON still clears the account', async () => {
-    installTestAccount({ exp: 1 });
+  test('a truncated refresh response keeps the account for recovery', async () => {
+    const original = installTestAccount({ exp: 1 });
     respond = () => Promise.resolve(new Response('{invalid json'));
-    await expect(call(session)).rejects.toBeInstanceOf(AuthError);
-    expect(activeAccount()).toBeNull();
+    await expect(call(session)).rejects.toThrow('Failed to reach Metro.');
+    expect(activeAccount()).toEqual(original);
     expect(requests).toEqual(['/api/auth/refresh']);
+    recovered();
+    expect(await call(session)).toEqual({ subject: 'user_1' });
   });
 
   test('an invalid successful refresh is still rejected without sending its token to a box', async () => {
