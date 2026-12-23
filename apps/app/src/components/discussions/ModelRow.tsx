@@ -57,9 +57,7 @@ const localTime = (at: number): string => new Date(at).toLocaleString(undefined,
 function reading(w: GatewayWindow, now: number): string {
   const value = w.label === 'Credits' || w.used === null ? null : usedWords(w.used);
   const reset = w.resetAt === null ? null : `Resets ${localTime(Date.parse(w.resetAt))}`;
-  const ago = checkedAgo(w, now);
-  const checked = ago === null ? null : `Checked: ${ago}`;
-  return [value, w.detail, reset, checked].filter(Boolean).join(' · ');
+  return [value, w.detail, reset, checkedAgo(w, now)].filter(Boolean).join(' · ');
 }
 
 interface RowInfo {
@@ -146,7 +144,7 @@ function useLine(expanded: boolean) {
   return { active: focused || (!touch && over), frame, onFocus, onBlur, hover };
 }
 
-const statusWords = (state: Availability): (string | null)[] => [state.reason ?? state.usage, state.checked === null ? null : `checked ${state.checked}`];
+const statusWords = (state: Availability): (string | null)[] => [state.reason ?? state.usage, state.resets, state.checked];
 
 function RowStatus({ state }: { state: Availability }): ReactNode {
   const palette = useKitPalette();
@@ -155,6 +153,7 @@ function RowStatus({ state }: { state: Availability }): ReactNode {
   return (
     <Column align="end" style={NO_SHRINK}>
       <Text size="xs" numberOfLines={1} color={state.warning ? warningText(palette) : palette.text}>{status}</Text>
+      {state.resets === null ? null : <Text size="xs" numberOfLines={1} color="text">{state.resets}</Text>}
       {state.checked === null ? null : <Text size="xs" numberOfLines={1} color="text">{state.checked}</Text>}
     </Column>
   );

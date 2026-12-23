@@ -2,16 +2,18 @@ import type { GatewayWindow } from '@metro-labs/client/api/gateway-usage';
 import type { ChatModel } from '@metro-labs/core/chat';
 import { usesKey, type ConnectionRow, type ModelSettings } from '@metro-labs/client/api/model';
 import { limitingWindow, modelWindows, USAGE_LIMIT } from '@metro-labs/client/api/model-usage';
-import { percentLabel } from '@metro-labs/client/api/usage';
+import { percentLabel, untilLabel } from '@metro-labs/client/api/usage';
 import { whenLabel } from '@metro-labs/client/api/when';
 
 const MINUTE_MS = 60_000;
 const FRESH_MS = 5 * MINUTE_MS;
+const DAY_MS = 24 * 60 * MINUTE_MS;
 
 export interface Availability {
   reason: string | null;
   usage: string | null;
   checked: string | null;
+  resets: string | null;
   warning: boolean;
   spent: boolean;
   windows: GatewayWindow[];
@@ -35,7 +37,7 @@ export const staleReading = (w: GatewayWindow, now: number): boolean => !(w.at >
 
 export function checkedAgo(w: GatewayWindow, now: number): string | null {
   if (!staleReading(w, now)) return null;
-  return w.at > 0 && w.at <= now ? whenLabel(new Date(w.at).toISOString(), now) : 'Time unknown';
+  return w.at > 0 && w.at <= now ? `Checked ${whenLabel(new Date(w.at).toISOString(), now)}` : 'Check time unknown';
 }
 
 function nextAge(at: number, now: number): number {
@@ -43,13 +45,15 @@ function nextAge(at: number, now: number): number {
   return now < at + FRESH_MS ? at + FRESH_MS : at + (Math.floor((now - at) / MINUTE_MS) + 1) * MINUTE_MS;
 }
 
+function nextCountdown(resetAt: string | null, now: number): number {
+  const left = resetAt === null ? 0 : Date.parse(resetAt) - now;
+  if (!(left > 0)) return Infinity;
+  return now + (left > DAY_MS ? left - DAY_MS : ((left - 1) % MINUTE_MS) + 1);
+}
+
 export function nextUsageChange(windows: GatewayWindow[], now: number): number {
   let next = Infinity;
-  for (const w of windows) {
-    const reset = w.resetAt === null ? Infinity : Date.parse(w.resetAt);
-    if (reset > now) next = Math.min(next, reset);
-    next = Math.min(next, nextAge(w.at, now));
-  }
+  for (const w of windows) next = Math.min(next, nextCountdown(w.resetAt, now), nextAge(w.at, now));
   return next;
 }
 
@@ -78,16 +82,34 @@ export function availability(conn: ConnectionRow | undefined, id: string, runner
 
 const isSpent = (w: GatewayWindow, now: number): boolean => w.used !== null && w.used >= 1 && (w.resetAt !== null || !staleReading(w, now));
 
+function resetWords(most: GatewayWindow, windows: GatewayWindow[], now: number): string | null {
+  const full = (most.used ?? 0) >= 1 ? windows.filter((w) => w.used !== null && w.used >= 1) : [most];
+  if (full.some((w) => w.resetAt === null)) return null;
+  const last = full.reduce((late, w) => Math.max(late, Date.parse(w.resetAt ?? '')), 0);
+  if (!(last > now)) return null;
+  if (last - now > 6 * DAY_MS) return `Resets ${new Date(last).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+  const words = untilLabel(new Date(last).toISOString(), now);
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
+
+function shownReading(windows: GatewayWindow[], now: number) {
+  const current = windows.filter((w) => !staleReading(w, now));
+  const latest = limitingWindow(current);
+  const most = latest ?? limitingWindow(windows);
+  const fresh = latest !== null;
+  return { most, fresh, resets: most === null ? null : resetWords(most, fresh ? current : windows, now) };
+}
+
 function statusOf(windows: GatewayWindow[], reason: string | null, now: number): Availability {
   const spent = reason === null && windows.some((w) => isSpent(w, now));
-  const quiet = { reason, usage: null, checked: null, warning: false, spent, windows };
+  const quiet = { reason, usage: null, checked: null, resets: null, warning: false, spent, windows };
   if (reason !== null) return quiet;
-  const fresh = limitingWindow(windows.filter((w) => !staleReading(w, now)));
-  const most = fresh ?? limitingWindow(windows);
+  const { most, fresh, resets } = shownReading(windows, now);
   if (most?.used == null) return quiet;
   const credit = most.label === 'Credits';
   const usage = usageWords(most.used, credit);
-  if (fresh === null) return { ...quiet, usage, checked: usage === null ? null : checkedAgo(most, now) };
+  if (usage === null) return quiet;
+  if (!fresh) return { ...quiet, usage, resets, checked: checkedAgo(most, now) };
   const limit = credit ? 'Key limit reached' : 'Limit reached';
-  return { windows, spent, usage, checked: null, reason: most.used >= 1 ? limit : null, warning: most.used > USAGE_LIMIT };
+  return { windows, spent, usage, resets, checked: null, reason: most.used >= 1 ? limit : null, warning: most.used > USAGE_LIMIT };
 }

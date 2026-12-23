@@ -41,7 +41,7 @@ describe('model picker availability', () => {
     expect(check([full], NOW + 1000).usage).toBeNull();
     expect(check([w('Weekly', 0.95)]).warning).toBe(false);
     expect(check([w('Weekly', 0.999)]).usage).toBe('>99% used');
-    for (const [at, checked] of [[OLD, '5 min ago'], [NOW - 7_200_000, '2 h ago'], [0, 'Time unknown'], [NOW + 1, 'Time unknown']] as const) {
+    for (const [at, checked] of [[OLD, 'Checked 5 min ago'], [NOW - 7_200_000, 'Checked 2 h ago'], [0, 'Check time unknown'], [NOW + 1, 'Check time unknown']] as const) {
       const stale = { ...full, at };
       expect(check([stale]).reason).toBeNull();
       expect([check([stale]).usage, check([stale]).checked]).toEqual(['100% used', checked]);
@@ -51,6 +51,22 @@ describe('model picker availability', () => {
     expect(nextUsageChange([w('Weekly', 0.4, { at: 0 })], NOW)).toBe(Infinity);
     expect(check([w('Weekly', null)]).usage).toBeNull();
     expect(check([]).usage).toBeNull();
+  });
+
+  test('the reset is the one of the shown limit, or of the last full limit to free up, and counts down', () => {
+    const inMs = (ms: number): string => new Date(NOW + ms).toISOString();
+    const HOUR = 3_600_000;
+    const resets = (...windows: GatewayWindow[]) => availability(conn('codex'), 'gpt-6.3', true, windows, NOW).resets;
+    const day = w('5-hour window', 0.2, { resetAt: inMs(2.25 * HOUR) });
+    expect(resets(day)).toBe('Resets in 2 h 15 min');
+    expect(resets({ ...day, at: OLD })).toBe('Resets in 2 h 15 min');
+    expect(resets(day, w('Weekly', 0.6, { resetAt: inMs(48 * HOUR) }))).toMatch(/^Resets \w{3} /);
+    expect(resets(w('Weekly', 0.6, { resetAt: inMs(160 * HOUR) }))).toBe('Resets Dec 29');
+    expect(resets(w('5-hour window', 1, { resetAt: inMs(HOUR) }), w('Weekly', 1, { resetAt: inMs(3 * HOUR) }))).toBe('Resets in 3 h');
+    expect(resets(w('5-hour window', 1, { resetAt: inMs(HOUR) }), w('Weekly', 1))).toBeNull();
+    expect(resets(w('Weekly', 0.6))).toBeNull();
+    expect(nextUsageChange([w('Weekly', 0.6, { resetAt: inMs(90_000) })], NOW)).toBe(NOW + 30_000);
+    expect(nextUsageChange([w('Weekly', 0.6, { resetAt: inMs(24 * HOUR + 5000) })], NOW)).toBe(NOW + 5000);
   });
 
   test('no credit means full now, or full at the last reading with its reset still ahead', () => {
