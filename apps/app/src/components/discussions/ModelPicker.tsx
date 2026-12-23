@@ -2,13 +2,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { chatSentModelOf, type SentModel } from '@metro-labs/core/chat';
 import type { ModelSettings, Provider } from '@metro-labs/client/api/model';
 import { modelSite } from '@metro-labs/client/api/providers';
-import { Pressable, View, useWindowDimensions } from 'react-native';
-import { DropdownMenuSheet } from '@stage-labs/kit/react-native/menu';
-import { Column } from '@stage-labs/kit/react-native/column';
+import { Pressable, View } from 'react-native';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { BarPortal } from '../shell/BarSlot.js';
-import { useModelPane } from '../shell/ModelPane.js';
+import { ModelPane } from '../shell/ModelPane.js';
 import { useDropdownTrigger } from '../Dropdown.js';
 import { Icon } from '../Icon.js';
 import { ICON_SIZE } from '../ui/sizes.js';
@@ -19,7 +16,7 @@ import { choiceLabel, type ChoiceScope, type ModelChoice } from '../../lib/chat-
 import { effortLabel, effortShort, modelEffort, mainEffortOf, type EffortChoice } from '../../lib/chat-effort.js';
 import { mainModelOf, pickedModelView, shownModel, type ChatModelView, type PickedView } from '../../lib/chat-model.js';
 import { connectionProvider, runtimeOf, switchWords, type ChatRuntime } from '../../lib/chat-last-model.js';
-import { chatConnections } from '../../lib/chat-model-menu.js';
+import { restingPick } from '../../lib/model-availability.js';
 import { zdrCaveat, zdrCover, zdrTip } from '../../lib/chat-zdr.js';
 import { useModelListQuery } from '../../lib/model-queries.js';
 import { useModelShortcut } from '../../lib/menu-keys.js';
@@ -28,9 +25,12 @@ import { hoverColor } from '../../lib/theme.js';
 
 function usePicked(source: ModelSource, pick: ModelChoice): PickedView | null {
   const read = useModelRead(source);
-  const list = useModelListQuery(pick?.connection ?? null);
+  const connections = read.data?.connections;
+  const resting = restingPick(read.data, pick);
+  const list = useModelListQuery(resting ? null : pick?.connection ?? null);
   if (pick === null) return null;
-  return pickedModelView({ pick, connections: read.data === undefined ? undefined : chatConnections(read.data), failed: read.failed, options: list.data, optionsSettled: listSettled(list) });
+  if (resting) return { kind: 'resting' };
+  return pickedModelView({ pick, connections, failed: read.failed, options: list.data, optionsSettled: listSettled(list) });
 }
 
 const routeId = (settings: ModelSettings | undefined): string | null => (settings === undefined ? null : mainModelOf(settings)?.model ?? null);
@@ -77,19 +77,23 @@ interface FactsInput {
   onModel: (pick: ModelChoice) => void;
 }
 
-function useChoiceFacts({ source, effort, pick, pending, from, onModel }: FactsInput): ChoiceFacts {
-  const read = useModelRead(source);
-  const route = useRouteModel(source);
-  const picked = usePicked(source, pick);
+function useClearRemoved(picked: PickedView | null, pending: boolean, onModel: (pick: ModelChoice) => void): void {
   const gone = picked?.kind === 'gone' && !pending;
   useEffect(() => {
     if (gone) onModel(null);
   }, [gone, onModel]);
+}
+
+function useChoiceFacts({ source, effort, pick, pending, from, onModel }: FactsInput): ChoiceFacts {
+  const read = useModelRead(source);
+  const route = useRouteModel(source);
+  const picked = usePicked(source, pick);
+  useClearRemoved(picked, pending, onModel);
   const live = picked?.kind === 'shown' ? pick : null;
   const shown = picked === null ? route : shownModel(route, picked);
   const reasoning = modelEffort(providerOf(read.data, live), live === null ? routeId(read.data) : live.model, effort, mainEffortOf(read.data));
   const base = { read, live, logo: logoOf(read.data, live), routeName: route.kind === 'shown' ? route.label : null, zdr: zdrCover(read.data, live), ...reasoning };
-  return { ...base, shown: pending ? PENDING_VIEW : shown, switchOf: switchesOf(read.data, from) };
+  return { ...base, live: picked?.kind === 'resting' ? pick : live, shown: pending ? PENDING_VIEW : shown, switchOf: switchesOf(read.data, from) };
 }
 
 function useRevealed(pending: boolean): boolean {
@@ -142,26 +146,13 @@ interface PickerProps {
   onEffort: (effort: EffortChoice) => void;
 }
 
-function ModelSheet({ children, close }: { children: ReactNode; close: () => void }): ReactNode {
-  const { height } = useWindowDimensions();
-  const palette = useKitPalette();
-  return (
-    <DropdownMenuSheet open onClose={close} background={palette.bg} avoidKeyboard>
-      <Column height={Math.min(580, Math.round(height * 0.84))}>{children}</Column>
-    </DropdownMenuSheet>
-  );
-}
-
 function PickerButton({ mode, scope, onModel, onEffort, facts, pick }: Pick<PickerProps, 'mode' | 'scope' | 'onModel' | 'onEffort' | 'pick'> & { facts: ChoiceFacts }): ReactNode {
   const palette = useKitPalette();
-  const pane = useModelPane();
-  const [sheet, setSheet] = useState(false);
-  const { open, show, node } = pane ?? { open: sheet, show: setSheet, node: null };
+  const [open, show] = useState(false);
   const { press: trigger, hover, lit } = useDropdownTrigger(open);
   const close = (): void => { show(false); };
   const toggle = (): void => { show(!open); };
   useModelShortcut(toggle, open);
-  useEffect(() => () => { show(false); }, [show]);
   const active = { backgroundColor: hoverColor(palette) };
   const label = choiceLabel(facts.shown, facts.fixed ? null : effortLabel(facts.value, facts.main), zdrCaveat(facts.zdr));
   const menu = <ModelMenu mode={mode} scope={scope} facts={facts} pick={pick} onModel={onModel} onEffort={onEffort} close={close} />;
@@ -170,7 +161,7 @@ function PickerButton({ mode, scope, onModel, onEffort, facts, pick }: Pick<Pick
       <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={label} aria-expanded={open} onPress={toggle} style={[choiceStyles.trigger, lit && active]} {...hover}>
         <Face facts={facts} lit={lit} />
       </Pressable>
-      {!open ? null : node === null ? <ModelSheet close={close}>{menu}</ModelSheet> : <BarPortal content={menu} node={node} />}
+      {open ? <ModelPane close={close}>{menu}</ModelPane> : null}
     </>
   );
 }

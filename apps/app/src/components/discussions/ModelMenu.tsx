@@ -4,25 +4,31 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Text } from '@stage-labs/kit/react-native/text';
 import type { ModelSettings } from '@metro-labs/client/api/model';
-import { PANE_GUTTER } from '../ui/sizes.js';
+import { readItem, writeItem } from '@metro-labs/client/platform';
+import { routeSteps } from '@metro-labs/client/api/model-route';
+import type { GatewayWindow } from '@metro-labs/client/api/gateway-usage';
+import { Filters } from './ModelFilters.js';
 import { ChoiceList } from './ChoiceList.js';
 import { Effort, Header, LockedModel, ROW_PAD, SearchRow } from './MenuParts.js';
 import type { SettingsRead } from './ModelName.js';
 import type { RowActions } from './ModelRow.js';
 import { sameModel, type ChoiceScope, type ModelChoice } from '../../lib/chat-choice.js';
-import { effortStep, type EffortChoice, type modelEffort } from '../../lib/chat-effort.js';
+import { effortStep, useKeptChoice, type EffortChoice, type modelEffort } from '../../lib/chat-effort.js';
 import type { ChatModelView } from '../../lib/chat-model.js';
 import { favoriteModel, orderFavorites, useFavoriteModels } from '../../lib/chat-queries.js';
-import { chatConnections, modelMenu, rowChoice, rowModel, usableAccounts, type MenuRow, type ModelMenu as Menu } from '../../lib/chat-model-menu.js';
+import { modelMenu, rowChoice, rowModel, usableAccounts, type MenuRow } from '../../lib/chat-model-menu.js';
 import { zdrLine, type ZdrCover } from '../../lib/chat-zdr.js';
 import { logError } from '../../lib/log.js';
 import { useIsNarrow, useIsTouch } from '../../lib/media.js';
-import { focusExpanded, focusModel, TOGGLE, useMenuKeys } from '../../lib/menu-keys.js';
-import { useModelLists, type ListRead } from '../../lib/model-lists.js';
+import { focusExpanded, focusModel, useMenuKeys } from '../../lib/menu-keys.js';
+import { availability, nextUsageChange } from '../../lib/model-availability.js';
+import { useGatewayWindows, useOrgModelsQuery } from '../../lib/model-queries.js';
+import { ALL_MODELS, type ModelFilters } from '../../lib/model-filters.js';
+import { useModelLists } from '../../lib/model-lists.js';
 
 const styles = StyleSheet.create({
   pane: { flex: 1, minWidth: 0, minHeight: 0 },
-  list: { paddingHorizontal: PANE_GUTTER - ROW_PAD, paddingTop: 4, paddingBottom: 16 },
+  list: { paddingTop: 4, paddingBottom: 16 },
 });
 
 export interface ChoiceFacts extends ReturnType<typeof modelEffort> {
@@ -35,26 +41,47 @@ export interface ChoiceFacts extends ReturnType<typeof modelEffort> {
   switchOf: (account: string) => string | null;
 }
 
-interface Browse {
-  menu: Menu | null;
-  lists: ReadonlyMap<string, ListRead>;
-  query: string;
-  zdrOnly: boolean;
-  change: (text: string) => void;
-  filter: (on: boolean) => void;
+const LATEST_KEY = 'metro.chat.models.latest';
+const latestOnly = (key: string): boolean => readItem(key) === 'on';
+const keepLatest = (key: string, on: boolean): void => { writeItem(key, on ? 'on' : null); };
+
+function useFilters() {
+  const [latest, save] = useKeptChoice(LATEST_KEY, latestOnly, keepLatest);
+  const [choice, choose] = useState({ family: '', account: '' });
+  const [zdrOnly, filter] = useState(false);
+  const [query, change] = useState('');
+  const filters = { ...choice, latest };
+  const active = choice.family !== '' || choice.account !== '' || zdrOnly;
+  const update = (patch: Partial<ModelFilters>): void => {
+    const next = { ...filters, ...patch };
+    if (next.latest !== latest) save(next.latest);
+    choose({ family: next.family, account: next.account });
+  };
+  const reset = (): void => {
+    choose({ family: '', account: '' });
+    filter(false);
+    change('');
+  };
+  return { filters, active, update, reset, query, change, zdrOnly, filter };
 }
 
-function useBrowse(settings: ModelSettings | undefined, facts: ChoiceFacts): Browse {
-  const [query, change] = useState('');
-  const [zdrOnly, filter] = useState(false);
-  const connections = settings === undefined ? [] : chatConnections(settings);
+const stepsOf = (settings: ModelSettings | undefined) => [...routeSteps(settings?.route ?? null), ...routeSteps(settings?.helpers?.route ?? null)];
+
+function useBrowse(settings: ModelSettings | undefined, facts: ChoiceFacts) {
+  const [all, setAll] = useState(false);
+  const search = useFilters();
+  const connections = settings?.connections ?? [];
   const lists = useModelLists(usableAccounts(connections).map((account) => account.id));
   const favorites = useFavoriteModels();
-  const route = settings?.route ?? null;
+  const route = settings?.route;
   const known = favorites.data ?? (favorites.isError ? [] : null);
-  const menu = route === null ? null : modelMenu({ connections, lists, pick: facts.live, route: route.primary, routeName: facts.routeName, query, zdrOnly, favorites: known });
-  return { menu, lists, query, zdrOnly, change, filter };
+  const steps = stepsOf(settings);
+  const menu = route == null ? null : modelMenu({ connections, lists, pick: facts.live, steps, route: route.primary, routeName: facts.routeName,
+    query: search.query, zdrOnly: search.zdrOnly, filters: all ? search.filters : ALL_MODELS, favorites: known });
+  return { ...search, all, setAll, menu, lists };
 }
+
+type Browse = ReturnType<typeof useBrowse>;
 
 interface MenuProps {
   mode: 'effort' | 'full';
@@ -67,25 +94,27 @@ interface MenuProps {
 }
 
 function usePanel(browse: Browse, props: MenuProps, own: RefObject<View | null>) {
-  const [all, setAll] = useState(false);
+  const { all, setAll } = browse;
   const [edit, setEdit] = useState(false);
   const [expanded, expand] = useState<string | null>(null);
   const [adjusting, adjust] = useState(props.mode === 'effort');
   const scroll = useRef<ScrollView>(null);
   const touch = useIsTouch();
-  const change = (text: string): void => {
-    browse.change(text);
+  const top = (): void => {
     expand(null);
     scroll.current?.scrollTo({ y: 0, animated: false });
   };
+  const change = (text: string): void => { top(); browse.change(text); };
+  const update = (patch: Partial<ModelFilters>): void => { top(); browse.update(patch); };
   const reset = (): void => {
-    change('');
-    browse.filter(false);
+    top();
+    browse.reset();
     if (!touch) focusModel(own, 'search');
   };
+  const clear = (): void => { reset(); browse.update(ALL_MODELS); };
   const page = (catalog: boolean): void => {
-    change('');
-    browse.filter(false);
+    top();
+    browse.reset();
     setEdit(false);
     setAll(catalog);
     adjust(false);
@@ -102,20 +131,39 @@ function usePanel(browse: Browse, props: MenuProps, own: RefObject<View | null>)
       adjust(false);
       focusModel(own, 'effort');
     } else if (edit) setEdit(false);
-    else if (browse.query !== '' || browse.zdrOnly) reset();
+    else if (browse.query !== '' || browse.active) reset();
     else if (all) back();
     else props.close();
   };
-  return { all, edit, expanded, expand, adjusting, adjust, scroll, change, reset, page, back, escape, toggle: () => { setEdit(!edit); expand(null); } };
+  return { all, edit, expanded, expand, adjusting, adjust, scroll, change, update, clear, page, back, escape, toggle: () => { setEdit(!edit); expand(null); } };
 }
 
 type Panel = ReturnType<typeof usePanel>;
+
+function useReadingTime(windows: GatewayWindow[]): number {
+  const [, update] = useState(0);
+  const now = Date.now();
+  const next = nextUsageChange(windows, now);
+  useEffect(() => {
+    if (!Number.isFinite(next)) return undefined;
+    const timer = setTimeout(() => { update((tick) => tick + 1); }, Math.max(0, next - Date.now()));
+    return () => { clearTimeout(timer); };
+  }, [next]);
+  return now;
+}
 
 function useRowActions(props: MenuProps, browse: Browse, panel: Panel, own: RefObject<View | null>): RowActions {
   const narrow = useIsNarrow();
   const touch = useIsTouch();
   const client = useQueryClient();
+  const org = useOrgModelsQuery();
+  const windows = useGatewayWindows(true, props.mode === 'full' && org.isSuccess);
+  const now = useReadingTime(windows);
+  const settings = props.facts.read.data;
+  const connections = settings?.connections ?? [];
+  const status = (row: MenuRow) => availability(connections.find((one) => one.id === row.account), row.id, settings?.runner ?? null, windows, now);
   const onPick = (row: MenuRow): void => {
+    if (status(row).reason !== null) return;
     const next = rowChoice(row);
     if (!sameModel(next, props.pick)) props.onModel(next);
     if (narrow) props.close();
@@ -133,7 +181,7 @@ function useRowActions(props: MenuProps, browse: Browse, panel: Panel, own: RefO
     if (!touch) focusModel(own, Math.max(0, index));
   };
   const onOrder = (rows: MenuRow[]): void => { orderFavorites(client, rows.map(rowModel)).catch(logError('favorite order')); };
-  return { edit: panel.edit, all: panel.all, expanded: panel.expanded, connections: props.facts.read.data?.connections ?? [], switchOf: props.facts.switchOf, onPick, onExpand: panel.expand, onStar, onOrder };
+  return { edit: panel.edit, all: panel.all, expanded: panel.expanded, connections, status, now, switchOf: props.facts.switchOf, onPick, onExpand: panel.expand, onStar, onOrder };
 }
 
 function usePanelKeys(own: RefObject<View | null>, panel: Panel, browse: Browse, props: MenuProps): void {
@@ -151,11 +199,21 @@ function usePanelKeys(own: RefObject<View | null>, panel: Panel, browse: Browse,
   }, [touch, own, loading, panel.all]);
   useMenuKeys(own, (key) => {
     if (key === 'Escape') panel.escape();
-    else if (key === TOGGLE) browse.filter(!browse.zdrOnly);
     else if ((key === 'ArrowRight' || key === 'ArrowLeft') && !props.facts.fixed) props.onEffort(effortStep(props.facts.levels, key === 'ArrowRight' ? 1 : -1));
     else return false;
     return true;
   });
+}
+
+function CatalogTools({ panel, browse }: { panel: Panel; browse: Browse }): ReactNode {
+  const { menu, query, filters, active, zdrOnly } = browse;
+  const filter = (on: boolean): void => { browse.filter(on); panel.change(query); };
+  return (
+    <>
+      <SearchRow query={query} count={menu?.count ?? null} change={panel.change} clear={() => { panel.change(''); }} filter={menu?.zdrFilter === true} zdrOnly={zdrOnly} onFilter={filter} />
+      {menu === null ? null : <Filters menu={menu} filters={filters} active={active || filters.latest} update={panel.update} clear={panel.clear} />}
+    </>
+  );
 }
 
 export function ModelMenu(props: MenuProps): ReactNode {
@@ -175,10 +233,10 @@ export function ModelMenu(props: MenuProps): ReactNode {
   return (
     <View ref={own} testID="model-picker" tabIndex={-1} accessibilityLabel="Model picker" style={styles.pane}>
       <Header full={full} all={panel.all} edit={panel.edit} toggle={panel.toggle} back={panel.back} close={close} />
-      {panel.all ? <SearchRow query={browse.query} count={browse.menu?.count ?? null} change={panel.change} clear={panel.reset} filter={browse.menu?.zdrFilter === true} zdrOnly={browse.zdrOnly} onFilter={browse.filter} /> : null}
+      {panel.all ? <CatalogTools panel={panel} browse={browse} /> : null}
       <ScrollView ref={panel.scroll} style={styles.pane} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
         {line === null ? null : <Column padding={{ x: ROW_PAD, y: 8 }}><Text size="xs" color="secondary">{line}</Text></Column>}
-        {full ? <ChoiceList read={facts.read} menu={browse.menu} lists={browse.lists} actions={actions} open={() => { panel.page(true); }} reset={panel.reset} /> : <LockedModel shown={facts.shown} />}
+        {full ? <ChoiceList read={facts.read} menu={browse.menu} lists={browse.lists} actions={actions} open={() => { panel.page(true); }} reset={panel.clear} older={() => { panel.update({ latest: false }); }} /> : <LockedModel shown={facts.shown} />}
       </ScrollView>
       <Effort levels={facts.levels} open={panel.adjusting} toggle={() => { panel.adjust(!panel.adjusting); }} choose={choose} />
     </View>

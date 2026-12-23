@@ -44,6 +44,8 @@ function blend(top: string, bottom: string, alpha: number): string {
   return `#${mixed.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
 }
 
+export const warningText = (palette: KitPalette): string => blend(palette.link, palette.danger, 0.25);
+
 export const selectedColor = (palette: KitPalette): string => blend(palette.link, palette.bg, SELECTED_ALPHA);
 
 function cssVars(palette: KitPalette): Record<string, string> {

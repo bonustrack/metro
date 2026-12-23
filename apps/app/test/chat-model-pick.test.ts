@@ -146,13 +146,20 @@ describe('the model menu', () => {
     expect(modelMenu(input({ lists })).lead).toBeNull();
   });
 
+  test('the signed-out account keeps its known default and favorites without requesting its catalog', () => {
+    const route = { connection: GONE, model: 'claude-opus-5' };
+    const pick = { connection: GONE, model: 'claude-sonnet-4-6' };
+    const away = modelMenu(input({ lists, pick, route, routeName: 'Claude Opus 5', favorites: [pick] }));
+    expect(away.lead).toBeNull();
+    expect(away.rows.filter((row) => row.account === GONE).map(shape)).toEqual([
+      [GONE, route.model, 'Claude Opus 5', '', true, false],
+      [GONE, pick.model, pick.model, '', false, true],
+    ]);
+    expect(away.favorites).toEqual({ kind: 'models', rows: [away.rows.find((row) => row.selected)] });
+    expect(modelMenu(input({ lists, route, routeName: 'Claude Opus 5' })).rows.find((row) => row.main)?.selected).toBe(true);
+  });
+
   test("Default stays reachable when the route's model is not in the list: its own Default row comes first, named like the button", () => {
-    const signedOut = { connection: GONE, model: 'claude-opus-5' };
-    const away = modelMenu(input({ lists, pick: PICK, route: signedOut, routeName: 'Claude Opus 5' }));
-    expect(away.lead).toEqual({ account: GONE, id: 'claude-opus-5', name: 'Claude Opus 5', context: '', main: true, selected: false, label: 'Claude Opus 5, Default', favorite: false, from: null });
-    expect([away.rows[0] === away.lead, away.rows.length, away.rows.filter((row) => row.main).length, away.rows.findIndex((row) => row.selected)]).toEqual([true, 6, 1, 2]);
-    expect(away.rows.map(rowChoice)[0]).toBeNull();
-    expect([modelMenu(input({ lists, route: signedOut, routeName: 'Claude Opus 5' })).lead?.selected, modelMenu(input({ lists, route: signedOut, routeName: 'Claude Opus 5' })).rows.findIndex((row) => row.selected)]).toEqual([true, 0]);
     const typed = modelMenu(input({ lists, route: { connection: CODEX, model: 'gpt-typed' }, routeName: 'gpt-typed' }));
     expect([typed.lead?.id, typed.lead?.selected, typed.rows.map((row) => row.id).slice(0, 3)]).toEqual(['gpt-typed', true, ['gpt-typed', 'gpt-6.2-astra', 'gpt-6.3']]);
     const failed = new Map([[CODEX, { data: undefined, failed: true, retry: () => undefined }], [ROUTER, routerList]]);
@@ -191,7 +198,7 @@ describe('the model menu', () => {
   test('never shows an empty account: placeholders while its list loads, a line when it fails, and says when no account is signed in', () => {
     expect(modelMenu(input({})).groups.map((g) => g.pane.kind)).toEqual(['loading', 'loading']);
     expect(modelMenu(input({ lists: new Map([[CODEX, codexList], [ROUTER, { data: undefined, failed: true, retry: () => undefined }]]) })).groups.map((g) => g.pane.kind)).toEqual(['models', 'failed']);
-    const none = modelMenu(input({ connections: [CONNECTIONS[2] as ConnectionRow] }));
+    const none = modelMenu(input({ connections: [CONNECTIONS[2] as ConnectionRow], route: null }));
     expect([none.groups, none.noAccount]).toEqual([[], true]);
     expect(modelMenu(input({})).noAccount).toBe(false);
   });
@@ -232,6 +239,37 @@ describe('the model menu', () => {
     const shuffled = ready([option('gpt-10'), option('gpt-2'), option('gpt-1')]);
     const menu = modelMenu(input({ lists: new Map([[CODEX, shuffled]]), route: null }));
     expect(menu.rows.map((row) => row.name)).toEqual(['gpt-1', 'gpt-2', 'gpt-10']);
+  });
+
+  test('latest compares numeric versions inside one model line and connection before searching', () => {
+    const ids = ['gpt-5.9', 'gpt-5.10', 'gpt-5.3-codex', 'gpt-5.2-codex', 'gpt-5-mini', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol'];
+    const catalogs = new Map([[CODEX, ready(ids.map((id) => option(id)))], [ROUTER, ready([option('gpt-5.9'), option('gemini-4-neon-high')])]]);
+    const filters = { family: 'GPT', account: '', latest: true };
+    const browse = (extra: Partial<MenuInput>) => modelMenu(input({ lists: catalogs, route: null, filters, ...extra }));
+    const shown = browse({});
+    expect(shown.rows.map((row) => row.id)).toEqual(['gpt-5-mini', 'gpt-5.3-codex', 'gpt-5.10', 'gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-5.9']);
+    expect(shown.families).toEqual(['GPT', 'Gemini']);
+    expect(shown.hidden).toBe(3);
+    const search = browse({ query: 'astra 6.2', filters: { ...filters, account: CODEX } });
+    expect([search.noMatch, search.hidden, search.count, search.accounts.length]).toEqual([true, 1, 0, 2]);
+    expect(browse({ query: 'astra 6.2', pick: ROUTE }).rows.map((row) => row.selected)).toEqual([true]);
+    expect(browse({ query: 'astra 6.2', filters: { ...filters, latest: false } }).count).toBe(1);
+    expect(browse({ query: 'gpt', zdrOnly: true, filters: { ...filters, account: CODEX } }).noMatch).toBe(true);
+    expect(browse({ query: 'gpt', zdrOnly: true }).rows.map((row) => row.id)).toEqual(['gpt-5.9']);
+  });
+
+  test('retains different tiers, aliases, unknowns and the newest dated snapshot without assuming catalog order', () => {
+    const keep = [
+      'claude-opus-5-5', 'claude-sonnet-4-6', 'claude-haiku-4-5', 'claude-fable-5-1', 'anthropic/claude-opus-4.6',
+      'gemini-4-neon-high', 'gemini-4-neon-low', 'gemini-4-neon-xhigh', 'gemini-3-pro', 'gemini-2.5-flash',
+      'gpt-4o-2024-11-20', 'gpt-4o', 'gpt-4o-2024-02-31', 'claude-opus-5-5-20261205', 'custom-2', 'custom-3', 'qwen3-32b', 'qwen3-8b',
+    ];
+    const old = ['claude-3-5-sonnet-20241022', 'claude-opus-4-7', 'claude-opus-5-5-20261130', 'gemini-2.5-pro', 'gpt-4o-2024-05-13'];
+    const data = ready([...keep, ...old].map((id) => option(id)));
+    const result = modelMenu(input({ connections: CONNECTIONS.slice(0, 1), lists: new Map([[CODEX, data]]), route: null, filters: { family: '', account: '', latest: true } }));
+    expect(result.rows.map((row) => row.id).sort()).toEqual(keep.sort());
+    expect(result.hidden).toBe(old.length);
+    expect(result.families).toContain('Other');
   });
 
   test('arrows wrap through favorites and All models, and return from the first result to search', () => {

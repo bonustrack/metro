@@ -18,9 +18,9 @@ const latest = new Map<Key, Reported>();
 const stamps = new Map<Key, Map<string, number>>();
 const probed = new Map<Key, number>();
 
-export const noteUsage = (key: Key, usage: Reported): void => {
+export const noteUsage = (key: Key, usage: Reported, readings?: ReadonlyMap<string, number>): void => {
   latest.set(key, usage);
-  stamps.set(key, new Map(usage.windows.map((w) => [w.label, Date.parse(usage.at)])));
+  stamps.set(key, new Map(usage.windows.map((w) => [w.label, readings?.get(w.label) ?? Date.parse(usage.at)])));
 };
 
 export function mergeUsage(key: Key, usage: Reported): void {

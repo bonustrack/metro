@@ -1,0 +1,75 @@
+import { describe, expect, test } from 'bun:test';
+import type { GatewayWindow } from '@metro-labs/client/api/gateway-usage';
+import { toConnection, type ConnectionRow, type Provider } from '@metro-labs/client/api/model';
+import { availability, nextUsageChange } from '../src/lib/model-availability.ts';
+
+const NOW = Date.parse('2026-12-22T12:00:00Z');
+const ID = 'connExample';
+const MODEL = 'gemini-4-neon-high';
+const OLD = NOW - 300_000;
+const conn = (provider: Provider, extra: Partial<ConnectionRow> = {}): ConnectionRow => {
+  const row = toConnection({ id: ID, provider, label: 'Work', ...extra });
+  if (row === null) throw new Error('Invalid fixture');
+  return row;
+};
+const w = (label: string, used: number | null, extra: Partial<GatewayWindow> = {}): GatewayWindow => ({ connection: ID, label, used, resetAt: null, at: NOW, detail: null, ...extra });
+
+describe('model picker availability', () => {
+  test('the highest relevant account window wins, never a different account, model or unrelated rate limit', () => {
+    const claude = conn('anthropic', { subscription: true });
+    const reports = [w('Weekly', 0.48), w('5-hour window', 0.22), w('Weekly, Sonnet', 0.96), w('Tokens per minute', 1), w('Weekly', 1, { connection: 'connOther01' })];
+    const opus = availability(claude, 'claude-opus-5-5', true, reports, NOW);
+    expect([opus.usage, opus.reason, opus.warning, opus.windows.length]).toEqual(['48% used', null, false, 2]);
+    const sonnet = availability(claude, 'claude-sonnet-4-6', true, reports, NOW);
+    expect([sonnet.usage, sonnet.reason, sonnet.warning]).toEqual(['96% used', null, true]);
+    expect(availability(conn('anthropic'), 'claude-sonnet-4-6', true, reports, NOW).usage).toBeNull();
+    const gemini = conn('gemini');
+    const quotas = [w(`Model, ${MODEL}`, 1), w('Model, gemini-4-neon-low', 0.2)];
+    expect(availability(gemini, MODEL, true, quotas, NOW).reason).toBe('Limit reached');
+    expect(availability(gemini, 'gemini-4-neon-low', true, quotas, NOW).usage).toBe('20% used');
+    expect(availability(gemini, 'gemini-4-neon', true, quotas, NOW).usage).toBeNull();
+  });
+
+  test('a quota blocks only while fresh, before reset, and actually full', () => {
+    const codex = conn('codex');
+    const resetAt = new Date(NOW + 1000).toISOString();
+    const full = w('Weekly', 1, { resetAt });
+    const check = (windows: GatewayWindow[], at = NOW) => availability(codex, 'gpt-6.3-astra', true, windows, at);
+    expect(check([full]).reason).toBe('Limit reached');
+    expect(nextUsageChange([full], NOW)).toBe(NOW + 1000);
+    expect(nextUsageChange([w('Weekly', 1)], NOW)).toBe(NOW + 300_000);
+    expect(check([full], NOW + 1000).usage).toBeNull();
+    expect(check([w('Weekly', 0.95)]).warning).toBe(false);
+    expect(check([w('Weekly', 0.999)]).usage).toBe('>99% used');
+    for (const at of [OLD, 0, NOW + 1]) {
+      const stale = { ...full, at };
+      expect(check([stale]).reason).toBeNull();
+      expect(check([stale]).usage).toBe('100% used · Stale');
+      expect(check([stale, w('5-hour window', 0.01)]).usage).toBe('1% used');
+    }
+    expect(check([w('Weekly', null)]).usage).toBeNull();
+    expect(check([]).usage).toBeNull();
+  });
+
+  test('key credit is not a quota percentage, and a balance alone is not a limit', () => {
+    const router = conn('openrouter');
+    const check = (used: number | null, at = NOW) => availability(router, 'openai/gpt-5', null, [w('Credits', used, { at, detail: '$1 left' })], NOW);
+    expect(check(null).usage).toBeNull();
+    expect(check(null).windows[0]?.detail).toBe('$1 left');
+    expect(check(0.5).usage).toBeNull();
+    expect(check(0.951).usage).toBe('Low credit');
+    expect(check(1).reason).toBe('Key limit reached');
+    expect(check(1, OLD).reason).toBeNull();
+    expect(availability(router, 'openai/gpt-5', null, [w('Weekly', 1)], NOW).usage).toBeNull();
+    expect(availability({ ...router, signedOut: true }, 'openai/gpt-5', null, [], NOW).reason).toBe('Key unavailable');
+  });
+
+  test('positive evidence of inactivity wins over readings; an unknown runner is not a refusal', () => {
+    const windows = [w(`Model, ${MODEL}`, 1)];
+    expect(availability(conn('gemini', { signedOut: true }), MODEL, false, windows, NOW).reason).toBe('Signed out');
+    expect(availability(conn('gemini'), MODEL, false, windows, NOW).reason).toBe('Runner unavailable');
+    expect(availability(conn('gemini'), MODEL, null, [], NOW).reason).toBeNull();
+    expect(availability(conn('codex'), 'gpt-6.3', false, [], NOW).reason).toBeNull();
+    expect(availability(undefined, MODEL, true, [], NOW).reason).toBe('Account unavailable');
+  });
+});

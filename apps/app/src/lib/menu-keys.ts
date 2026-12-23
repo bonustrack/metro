@@ -59,7 +59,7 @@ export function menuKey(press: MenuPress, own: unknown = null): string | null {
   return key === ' ' && role === 'switch' ? TOGGLE : key;
 }
 
-const OPTION = '[data-testid="model-option"]';
+const OPTION = '[data-testid="model-option"]:not([aria-disabled="true"])';
 const NEXT = '[data-testid="all-models"]';
 const EFFORT = '[data-testid="model-effort"]';
 const SEARCH = 'input';
@@ -149,7 +149,8 @@ export function useMenuKeys(owner: Owner, onKey: (key: string) => boolean): void
       if (!(target instanceof HTMLElement) || !panel.contains(target)) return;
       const key = menuKey(event, panel);
       if (key === null || (target.matches(SEARCH) && (key === 'ArrowRight' || key === 'ArrowLeft'))) return;
-      if (!navigate(panel, target, key) && !handle(key)) return;
+      if (key === TOGGLE) target.click();
+      else if (!navigate(panel, target, key) && !handle(key)) return;
       held.add(event.key);
       event.preventDefault();
       event.stopPropagation();

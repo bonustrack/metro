@@ -4,6 +4,7 @@ import type { ModelOption } from '@metro-labs/client/api/model-options';
 import { pickRows, providerLabel, zdrOn, type PickRow } from '@metro-labs/client/api/providers';
 import { nameIn } from '../components/AgentModel.js';
 import { sameModel, type ModelChoice } from './chat-choice.js';
+import { ALL_MODELS, familyOf, filterModels, type ModelFilters } from './model-filters.js';
 import type { ListRead } from './model-lists.js';
 
 export interface Account {
@@ -41,6 +42,9 @@ export interface ModelMenu {
   noMatch: boolean;
   noAccount: boolean;
   zdrFilter: boolean;
+  accounts: Account[];
+  families: string[];
+  hidden: number;
   count: number | null;
 }
 
@@ -53,6 +57,8 @@ export interface MenuInput {
   query: string;
   zdrOnly: boolean;
   favorites: readonly ChatModel[] | null;
+  steps?: readonly ChatModel[];
+  filters?: ModelFilters;
 }
 
 export const usableAccounts = (connections: readonly ConnectionRow[]): ConnectionRow[] => connections.filter((c) => !c.signedOut);
@@ -86,32 +92,32 @@ function sizeOf(context: string | undefined): string {
   return context.endsWith(CONTEXT_WORD) ? context.slice(0, -CONTEXT_WORD.length) : context;
 }
 
-function menuRow(account: string, model: PickRow, main: boolean, favorite: boolean): MenuRow {
+function menuRow(account: Account, model: PickRow, main: boolean, favorite: boolean): MenuRow {
   const name = nameIn([model], model.id);
   const label = [name, main ? 'Default' : null, model.context ?? null].filter((part) => part !== null).join(', ');
-  return { account, id: model.id, name, context: sizeOf(model.context), main, selected: model.current, label, favorite, from: null };
+  return { account: account.id, id: model.id, name, context: sizeOf(model.context), main, selected: model.current, label, favorite, from: accountName(account) };
 }
-
-const wordsOf = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 function rowsOf(conn: ConnectionRow, models: ModelOption[], input: MenuInput, account: Account): MenuRow[] {
   const chosen = input.pick ?? input.route;
   const current = chosen?.connection === conn.id ? chosen.model : '';
   const main = input.route?.connection === conn.id ? input.route.model : null;
   const favorite = (id: string): boolean => input.favorites?.some((one) => one.connection === conn.id && one.model === id) === true;
-  const words = wordsOf(input.query).split(' ');
-  const label = accountName(account);
   return pickRows({ models, connection: conn, query: '', current })
-    .filter((model) => {
-      const text = wordsOf(`${model.name} ${model.id} ${label}`);
-      return words.every((word) => text.includes(word));
-    })
-    .map((model) => menuRow(conn.id, model, model.id === main, favorite(model.id)))
+    .map((model) => menuRow(account, model, model.id === main, favorite(model.id)))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+function knownModels(conn: ConnectionRow, input: MenuInput): ModelOption[] {
+  const known = [input.pick, input.route, ...input.favorites ?? [], ...input.steps ?? []];
+  const ids = new Set(known.flatMap((one) => one?.connection === conn.id ? [one.model || conn.model] : []));
+  ids.delete('');
+  return Array.from(ids, (id) => ({ id, name: input.route?.connection === conn.id && input.route.model === id ? input.routeName ?? id : id, price: '', zdr: null }));
 }
 
 function paneOf(conn: ConnectionRow, account: Account, input: MenuInput): Pane {
   const read = input.lists.get(conn.id);
+  if (conn.signedOut) return { kind: 'models', rows: rowsOf(conn, knownModels(conn, input), input, account) };
   if (read?.failed === true) return { kind: 'failed' };
   if (read?.data === undefined) return { kind: 'loading' };
   return { kind: 'models', rows: rowsOf(conn, read.data, input, account) };
@@ -132,12 +138,28 @@ function searched(all: MenuGroup[]): Found {
   return { groups: all.filter(matched), noMatch: all.every((group) => !matched(group)) };
 }
 
-function groupsOf(input: MenuInput, accounts: readonly ConnectionRow[], zdrOnly: boolean): MenuGroup[] {
-  return accounts.flatMap((conn) => {
+function catalog(input: MenuInput, accounts: readonly ConnectionRow[]): MenuGroup[] {
+  return accounts.map((conn) => {
     const account = accountOf(conn, accounts);
-    if (zdrOnly && !account.zdr) return [];
-    return [{ account, pane: input.favorites === null ? LOADING : paneOf(conn, account, input) }];
+    return { account, pane: input.favorites === null ? LOADING : paneOf(conn, account, input) };
   });
+}
+
+function filtered(groups: MenuGroup[], query: string, zdrOnly: boolean, filters: ModelFilters): { visible: MenuGroup[]; hidden: number } {
+  let hidden = 0;
+  const visible: MenuGroup[] = [];
+  for (const group of groups) {
+    const { account, pane } = group;
+    if (zdrOnly && !account.zdr) continue;
+    if (filters.account !== '' && filters.account !== account.id) continue;
+    if (pane.kind !== 'models') visible.push(group);
+    else {
+      const result = filterModels(pane.rows, query, filters);
+      hidden += result.hidden;
+      visible.push({ account, pane: { kind: 'models', rows: result.matches } });
+    }
+  }
+  return { visible, hidden };
 }
 
 function hidden(input: MenuInput, route: ChatModel, zdrOnly: boolean): boolean {
@@ -152,9 +174,10 @@ function listedOrLoading(groups: readonly MenuGroup[], route: ChatModel): boolea
 
 function leadOf(input: MenuInput, groups: readonly MenuGroup[], zdrOnly: boolean): MenuRow | null {
   const { route, routeName: name } = input;
-  if (groups.length === 0 || route === null || name === null || hidden(input, route, zdrOnly) || listedOrLoading(groups, route)) return null;
+  if (route === null || name === null || hidden(input, route, zdrOnly) || listedOrLoading(groups, route)) return null;
+  const account = groups.find((group) => group.account.id === route.connection)?.account;
   const selected = input.pick === null || sameModel(input.pick, route);
-  return { account: route.connection, id: route.model, name, context: '', main: true, selected, label: `${name}, Default`, favorite: false, from: null };
+  return { account: route.connection, id: route.model, name, context: '', main: true, selected, label: `${name}, Default`, favorite: false, from: account === undefined ? null : accountName(account) };
 }
 
 function favoritePane(favorites: readonly ChatModel[], groups: readonly MenuGroup[]): Pane | null {
@@ -168,33 +191,34 @@ function favoritePane(favorites: readonly ChatModel[], groups: readonly MenuGrou
   return rows.length === 0 ? null : { kind: 'models', rows };
 }
 
-function withAccounts(rows: MenuRow[], groups: MenuGroup[]): void {
-  const names = new Set<string>();
-  const repeated = new Set<string>();
-  for (const row of rows) {
-    if (names.has(row.name)) repeated.add(row.name);
-    names.add(row.name);
+function accountOptions(input: MenuInput) {
+  const connections = input.connections.filter((conn) => !conn.signedOut || knownModels(conn, input).length > 0);
+  const all = catalog(input, connections);
+  const accounts = all.map((group) => group.account);
+  const families = Array.from(new Set(rowsIn(all).map(familyOf))).sort();
+  const zdrFilter = connections.some(zdrOn) && !connections.every(zdrOn);
+  return { all, accounts, families, zdrFilter };
+}
+
+function menuResults(input: MenuInput, all: MenuGroup[], zdrOnly: boolean) {
+  const filters = input.filters ?? ALL_MODELS;
+  const { visible, hidden } = filtered(all, input.query, zdrOnly, filters);
+  const searching = input.query.trim() !== '';
+  if (searching || filters.family !== '' || filters.account !== '') {
+    return { ...searched(visible), searching, hidden, lead: null, favorites: null };
   }
-  for (const group of groups) {
-    for (const row of paneRows(group.pane)) {
-      if (repeated.has(row.name)) row.from = accountName(group.account);
-    }
-  }
+  const lead = leadOf(input, all, zdrOnly);
+  const favorites = input.favorites === null ? null : favoritePane(input.favorites, visible);
+  return { groups: visible, noMatch: false, searching, hidden, lead, favorites };
 }
 
 export function modelMenu(input: MenuInput): ModelMenu {
-  const accounts = usableAccounts(input.connections);
-  const zdrFilter = accounts.some(zdrOn) && !accounts.every(zdrOn);
-  const zdrOnly = input.zdrOnly && zdrFilter;
-  const all = groupsOf(input, accounts, zdrOnly);
-  const searching = input.query.trim() !== '';
-  const found = searching ? searched(all) : { groups: all, noMatch: false };
-  const lead = searching ? null : leadOf(input, all, zdrOnly);
-  const rows = [...(lead === null ? [] : [lead]), ...rowsIn(found.groups)];
-  if (!searching) withAccounts(rows, found.groups);
-  const favorites = searching || input.favorites === null ? null : favoritePane(input.favorites, all);
-  const count = all.some((group) => group.pane.kind === 'loading') ? null : rows.length;
-  return { ...found, favorites, lead, rows, searching, noAccount: accounts.length === 0, zdrFilter, count };
+  const { all, accounts, families, zdrFilter } = accountOptions(input);
+  const result = menuResults(input, all, input.zdrOnly && zdrFilter);
+  const { lead, groups } = result;
+  const rows = [...(lead === null ? [] : [lead]), ...rowsIn(groups)];
+  const count = groups.some((group) => group.pane.kind === 'loading') ? null : rows.length;
+  return { ...result, accounts, families, rows, noAccount: accounts.length === 0 && lead === null, zdrFilter, count };
 }
 
 export const rowChoice = (row: MenuRow): ModelChoice => (row.main ? null : { connection: row.account, model: row.id });

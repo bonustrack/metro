@@ -5,6 +5,7 @@ import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { useModelRead, type ModelSource } from './ModelName.js';
 import { modelFor, noteShownModel, useChatModelChoice, type KeptModel, type ModelChoice } from '../../lib/chat-choice.js';
 import { composerPick, keptPick, latestSent, pickProvider, runtimeOf, sentCandidates, sentPick, sentProvider, type ChatRuntime, type ComposerPick, type LatestSent, type SentPick } from '../../lib/chat-last-model.js';
+import { restingPick } from '../../lib/model-availability.js';
 import { useModelLists } from '../../lib/model-lists.js';
 
 export interface ComposerModel {
@@ -50,8 +51,9 @@ export function useComposerModel(chat: string, source: ModelSource, messages: re
   const facts = useResolved(source, latest);
   const raw = composerPick(kept, latest, facts.resolved);
   const pick = modelFor(status, fallbackOf(raw, kept));
-  const shown: ComposerPick = raw.kind === 'ready' ? { kind: 'ready', pick } : raw;
-  useNoted(chat, pick, raw.kind === 'pending');
+  const effective = restingPick(facts.settings, pick) ? null : pick;
+  const shown: ComposerPick = raw.kind === 'ready' ? { kind: 'ready', pick: effective } : raw;
+  useNoted(chat, effective, raw.kind === 'pending');
   const seen = latest?.count ?? 0;
   return { pick, pending: raw.kind === 'pending', ...runtimes(facts, latest, shown), onModel: (next) => { keep({ pick: next, seen }); } };
 }

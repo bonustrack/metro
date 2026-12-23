@@ -12,7 +12,6 @@ import { Icon } from '../Icon.js';
 import { RouteLink } from '../RouteLink.js';
 import { Spinner } from '../Spinner.js';
 import { PassiveTip } from '../Tip.js';
-import { useModelPane } from '../shell/ModelPane.js';
 import { underTip } from '../shell/RailTip.js';
 import { InBar, useBar } from '../shell/TopBar.js';
 import { side } from '../ui/edges.js';
@@ -53,7 +52,6 @@ const detailsWords = (open: boolean): string => (open ? 'Hide details' : 'Show d
 export const titleOf = (chat: Chat): string => (chat.title === '' ? 'Chat' : chat.title);
 
 export function useSideOpen(narrow: boolean, page: string): [boolean, () => void] {
-  const pane = useModelPane();
   const [wide, setWide] = useState(sideKeptOpen);
   const [phoneOn, setPhoneOn] = useState<string | null>(null);
   const toggle = (): void => {
@@ -61,12 +59,11 @@ export function useSideOpen(narrow: boolean, page: string): [boolean, () => void
       setPhoneOn(phoneOn === page ? null : page);
       return;
     }
-    const next = pane?.open === true || !wide;
-    pane?.show(false);
+    const next = !wide;
     keepSideOpen(next);
     setWide(next);
   };
-  return [narrow ? phoneOn === page : wide && pane?.open !== true, toggle];
+  return [narrow ? phoneOn === page : wide, toggle];
 }
 
 interface TopBarProps {

@@ -12,6 +12,7 @@ import { side } from '../ui/edges.js';
 import { useHover } from '../ui/hover.js';
 import { ICON_SIZE } from '../ui/sizes.js';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
+import { HEAD_BOTTOM, HEAD_TOP } from './ChatSectionHead.js';
 import { ROW_PAD } from './MenuParts.js';
 import { ZdrBadge, type SettingsRead } from './ModelName.js';
 import { ModelRow, rowId, type RowActions } from './ModelRow.js';
@@ -28,7 +29,7 @@ const FAVORITE_LIST = 'model-favorites';
 const styles = StyleSheet.create({
   textAction: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   caption: { letterSpacing: 1, textTransform: 'uppercase' },
-  next: { flexDirection: 'row', paddingHorizontal: ROW_PAD, alignItems: 'center', gap: 12, borderRadius: 10, minHeight: 48 },
+  next: { flexDirection: 'row', paddingHorizontal: ROW_PAD, alignItems: 'center', gap: 10, minHeight: 42 },
 });
 
 function Line({ text }: { text: string }): ReactNode {
@@ -52,7 +53,7 @@ function Placeholders(): ReactNode {
   return (
     <Skeleton>
       {PLACEHOLDERS.map((width) => (
-        <Row key={width} align="center" minHeight={48} padding={{ x: ROW_PAD }}>
+        <Row key={width} align="center" minHeight={60} padding={{ x: ROW_PAD }}>
           <SkeletonText size="sm" width={width} />
         </Row>
       ))}
@@ -62,8 +63,8 @@ function Placeholders(): ReactNode {
 
 function Caption({ title, account }: { title: string; account?: Account }): ReactNode {
   return (
-    <Row align="center" gap={6} padding={{ x: ROW_PAD, top: 16, bottom: 6 }} accessibilityRole="header">
-      <Text size="2xs" color="secondary" style={styles.caption}>{title}</Text>
+    <Row align="center" gap={6} padding={{ x: ROW_PAD, top: HEAD_TOP, bottom: HEAD_BOTTOM }} accessibilityRole="header">
+      <Text size="2xs" color="secondary" numberOfLines={1} style={[styles.caption, SHRINK]}>{title}</Text>
       {account?.zdr === true ? <ZdrBadge /> : null}
     </Row>
   );
@@ -74,7 +75,7 @@ function AllModels({ open, count }: { open: () => void; count: number | null }):
   const [over, hover] = useHover();
   return (
     <Column padding={{ top: 10 }} gap={8}>
-      <Column padding={{ x: ROW_PAD }}><Row border={{ top: side(palette.border) }} /></Column>
+      <Row border={{ top: side(palette.border) }} />
       <Pressable accessibilityRole="button" accessibilityLabel={count === null ? 'All models' : `All models, ${String(count)}`} onPress={open} testID="all-models"
         style={[styles.next, over && { backgroundColor: hoverColor(palette) }]} {...hover}>
         <Icon name="layers" size={18} color={palette.text} />
@@ -92,7 +93,7 @@ function Empty({ all, reset }: { all: boolean; reset: () => void }): ReactNode {
   return (
     <Column gap={6} align="center" padding={{ x: 16, y: 28 }}>
       <Text size="md">{all ? 'No models found' : 'No favorites yet'}</Text>
-      <Text size="sm" color="secondary">{all ? 'Try a different model or account name.' : 'Star a model in All models to keep it here.'}</Text>
+      <Text size="sm" color="text">{all ? 'Try another name or clear your filters.' : 'Star a model in All models to keep it here.'}</Text>
       {all ? <Pressable accessibilityRole="button" accessibilityLabel="Show all models" onPress={reset} style={styles.textAction}>
         <Text size="sm">Show all models</Text>
       </Pressable> : null}
@@ -168,14 +169,30 @@ interface ChoiceListProps extends Omit<GroupProps, 'menu'> {
   read: SettingsRead;
   open: () => void;
   reset: () => void;
+  older: () => void;
 }
 
-export function ChoiceList({ read, menu, actions, lists, open, reset }: ChoiceListProps): ReactNode {
+function OlderMatches({ menu, actions, lists, older }: GroupProps & { older: () => void }): ReactNode {
+  return (
+    <>
+      <Row align="center" justify="spaceBetween" gap={8} padding={{ x: ROW_PAD }}>
+        <Text size="sm" style={SHRINK}>{`${String(menu.hidden)} older ${menu.hidden === 1 ? 'version' : 'versions'} hidden`}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Show older versions" onPress={older} style={styles.textAction}>
+          <Text size="sm" color="link">Show older versions</Text>
+        </Pressable>
+      </Row>
+      <Catalog menu={menu} actions={actions} lists={lists} />
+    </>
+  );
+}
+
+export function ChoiceList({ read, menu, actions, lists, open, reset, older }: ChoiceListProps): ReactNode {
   if (read.data === undefined && !read.failed) return <Placeholders />;
   if (read.data === undefined) return <Failed text="Could not read this agent's models." onRetry={read.retry} />;
   if (menu === null) return <Line text="No model is set up for this agent yet." />;
   if (menu.noAccount) return <Line text="No account of this agent's Gateway route is signed in." />;
   if (!actions.all) return <Favorites menu={menu} actions={actions} open={open} />;
+  if (menu.searching && menu.hidden > 0) return <OlderMatches menu={menu} actions={actions} lists={lists} older={older} />;
   if (menu.noMatch) return <Empty all reset={reset} />;
   return <Catalog menu={menu} actions={actions} lists={lists} />;
 }

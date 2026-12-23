@@ -41,7 +41,7 @@ const groupIds = (menu: ModelMenu): string[][] => menu.groups.map((group) => (gr
 describe('favorite models in the model menu', () => {
   test('keeps favorite order without removing or double counting any rows in All models', () => {
     const menu = modelMenu(input([OPUS, NEW]));
-    expect(menu.favorites).toEqual({ kind: 'models', rows: [expect.objectContaining({ id: OPUS.model, favorite: true, from: null }), expect.objectContaining({ id: NEW.model, favorite: true, from: null })] });
+    expect(menu.favorites).toEqual({ kind: 'models', rows: [expect.objectContaining({ id: OPUS.model, favorite: true, from: 'OpenRouter' }), expect.objectContaining({ id: NEW.model, favorite: true, from: 'ChatGPT Pro' })] });
     expect(groupIds(menu)).toEqual([['gpt-6.2', 'gpt-6.3'], ['anthropic/claude-opus-5', 'qwen/qwen-free']]);
     expect(menu.count).toBe(4);
     expect(menu.rows.filter((row) => row.favorite).length).toBe(2);
@@ -53,11 +53,11 @@ describe('favorite models in the model menu', () => {
     expect(menu.rows.slice(0, 2).map((row) => [row.id, row.main, row.selected])).toEqual([['gpt-6.2', true, false], ['gpt-6.3', false, true]]);
   });
 
-  test('names the account only when another account has a model with the same display name', () => {
+  test('names the account on every row, including both copies of the same model', () => {
     const lists = new Map(LISTS);
     lists.set(ROUTER, ready('gpt-6.3'));
     const menu = modelMenu(input([NEW], { lists }));
-    expect(menu.rows.map((row) => row.from)).toEqual([null, 'ChatGPT Pro', 'OpenRouter']);
+    expect(menu.rows.map((row) => row.from)).toEqual(['ChatGPT Pro', 'ChatGPT Pro', 'OpenRouter']);
     expect(menu.favorites).toEqual({ kind: 'models', rows: [expect.objectContaining({ id: NEW.model, from: 'ChatGPT Pro' })] });
   });
 
@@ -68,10 +68,17 @@ describe('favorite models in the model menu', () => {
     expect([waiting.favorites, groupIds(waiting), waiting.count]).toEqual([{ kind: 'loading' }, [['gpt-6.2', 'gpt-6.3'], ['loading']], null]);
   });
 
-  test('a favorite whose account failed, signed out, went away or no longer lists the model is left out, and no favorite means no section', () => {
+  test('keeps a signed-out favorite and its selection without needing a model list for that account', () => {
+    const pick = { connection: GONE, model: 'claude-opus-5' };
+    const menu = modelMenu(input([pick], { pick }));
+    expect(menu.favorites).toEqual({ kind: 'models', rows: [expect.objectContaining({ id: pick.model, account: GONE, from: 'Old key', selected: true, favorite: true })] });
+    expect(menu.rows.filter((row) => row.selected).map((row) => row.id)).toEqual([pick.model]);
+  });
+
+  test('a favorite whose account failed, went away or no longer lists the model is left out, and no favorite means no section', () => {
     const failed = modelMenu(input([OPUS, NEW], { lists: new Map([[CODEX, LISTS.get(CODEX) as ListRead], [ROUTER, FAILED]]) }));
     expect(failed.favorites).toEqual({ kind: 'models', rows: [expect.objectContaining({ id: NEW.model })] });
-    const gone = modelMenu(input([{ connection: GONE, model: 'claude-opus-5' }, { connection: 'connUnknown', model: 'x' }, { connection: CODEX, model: 'gpt-5-retired' }]));
+    const gone = modelMenu(input([{ connection: 'connUnknown', model: 'x' }, { connection: CODEX, model: 'gpt-5-retired' }]));
     expect([gone.favorites, ids(gone)]).toEqual([null, ['gpt-6.2', 'gpt-6.3', 'anthropic/claude-opus-5', 'qwen/qwen-free']]);
     expect(modelMenu(input([])).favorites).toBeNull();
   });

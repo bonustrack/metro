@@ -1,7 +1,7 @@
 import { errMsg, log } from '@metro-labs/core/log';
 import type { Database } from '@metro-labs/connectors/db/database';
 import { modelWindowsOf, saveModelWindows, type ModelWindow, type ModelWindowRow } from '@metro-labs/connectors/db/model-calls';
-import { noteUsage, usageOf, type UsageWindow } from '@metro-labs/inference/usage';
+import { noteUsage, usageOf, windowReadAt, type UsageWindow } from '@metro-labs/inference/usage';
 
 const SAVE_EVERY_MS = 10_000;
 const DETAIL_MAX = 256;
@@ -12,6 +12,12 @@ const when = (iso: string | null): number | null => {
   const ms = iso === null ? Number.NaN : Date.parse(iso);
   return Number.isFinite(ms) ? ms : null;
 };
+
+function stored(connection: string, windows: UsageWindow[]): ModelWindow[] {
+  return windows.map((w) => ({
+    label: w.label.slice(0, LABEL_MAX), used: w.used, resetAt: when(w.resetAt), detail: w.detail?.slice(0, DETAIL_MAX) ?? null, at: windowReadAt(connection, w.label),
+  }));
+}
 
 export class WindowSaver {
   private readonly owners = new Map<string, string>();
@@ -47,7 +53,7 @@ export class WindowSaver {
     for (const [connection, owner] of this.owners) {
       const usage = usageOf(connection);
       if (usage === undefined) continue;
-      const windows: ModelWindow[] = usage.windows.map((w) => ({ label: w.label.slice(0, LABEL_MAX), used: w.used, resetAt: when(w.resetAt), detail: w.detail?.slice(0, DETAIL_MAX) ?? null }));
+      const windows = stored(connection, usage.windows);
       const text = JSON.stringify(windows);
       if (this.saved.get(connection) === text) continue;
       await saveModelWindows(this.db(), owner, connection, windows, when(usage.at) ?? this.now());
@@ -74,7 +80,7 @@ export class WindowSaver {
     const local = usageOf(connection);
     if (local !== undefined && (when(local.at) ?? 0) >= at) return;
     const windows: UsageWindow[] = rows.map((row) => ({ label: row.label, used: row.used, resetAt: row.resetAt === null ? null : new Date(row.resetAt).toISOString(), detail: row.detail }));
-    noteUsage(connection, { windows, note: null, at: new Date(at).toISOString() });
-    this.saved.set(connection, JSON.stringify(windows.map((w) => ({ label: w.label, used: w.used, resetAt: when(w.resetAt), detail: w.detail }))));
+    noteUsage(connection, { windows, note: null, at: new Date(at).toISOString() }, new Map(rows.map((row) => [row.label, row.at])));
+    this.saved.set(connection, JSON.stringify(stored(connection, windows)));
   }
 }

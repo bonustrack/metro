@@ -18,7 +18,7 @@ import { useIsTouch } from '../../lib/media.js';
 import { NO_SHRINK, SHRINK } from '../../lib/style.js';
 import { fillColor, selectedColor } from '../../lib/theme.js';
 
-export const ROW_PAD = 10;
+export const ROW_PAD = PANE_GUTTER;
 const CHIP_HEIGHT = 26;
 
 const styles = StyleSheet.create({

@@ -14,14 +14,17 @@ const STATUS_POLL_MS = 15_000;
 const WINDOWS_POLL_MS = 30_000;
 const NO_WINDOWS: GatewayWindow[] = [];
 
-export const useGatewayWindows = (poll: boolean): GatewayWindow[] =>
-  useQuery({
+export function useGatewayWindows(poll: boolean, enabled = true): GatewayWindow[] {
+  const query = useQuery({
+    enabled,
     queryKey: orgKey('gateway-windows', String(accountScopeIdentity())),
     queryFn: ({ signal }) => fetchGatewayWindows(signal),
     staleTime: WINDOWS_POLL_MS,
     retry: false,
     refetchInterval: poll ? WINDOWS_POLL_MS : false,
-  }).data ?? NO_WINDOWS;
+  });
+  return enabled && query.isSuccess ? query.data : NO_WINDOWS;
+}
 
 export function useModelQuery(poll = true): UseQueryResult<ModelSettings> {
   const windows = useGatewayWindows(poll);

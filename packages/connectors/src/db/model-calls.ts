@@ -14,7 +14,7 @@ export const NO_TAGS: CallTags = { chat: null, worker: null, parent: null };
 
 export type ModelWindowRow = typeof modelWindows.$inferSelect;
 
-export type ModelWindow = Pick<ModelWindowRow, 'label' | 'used' | 'resetAt' | 'detail'>;
+export type ModelWindow = Pick<ModelWindowRow, 'label' | 'used' | 'resetAt' | 'detail'> & { at?: number };
 
 const MODEL_CALL_NAME_MAX = 256;
 
@@ -26,16 +26,16 @@ export async function recordModelCalls(db: Database, rows: NewModelCall[]): Prom
 export async function saveModelWindows(db: Database, owner: string, connection: string, windows: ModelWindow[], at: number): Promise<void> {
   await db.transaction(async (tx) => {
     const labels = windows.map((window) => window.label);
-    const mine = and(eq(modelWindows.owner, owner), eq(modelWindows.connection, connection));
+    const mine = and(eq(modelWindows.owner, owner), eq(modelWindows.connection, connection), lte(modelWindows.at, at));
     await tx.delete(modelWindows).where(labels.length === 0 ? mine : and(mine, notInArray(modelWindows.label, labels)));
     if (windows.length === 0) return;
     await tx
       .insert(modelWindows)
-      .values(windows.map((window) => ({ ...window, owner, connection, at })))
+      .values(windows.map((window) => ({ ...window, owner, connection, at: window.at ?? at })))
       .onConflictDoUpdate({
         target: [modelWindows.connection, modelWindows.label],
         set: { used: sql`excluded.used`, resetAt: sql`excluded.reset_at`, detail: sql`excluded.detail`, at: sql`excluded.at` },
-        setWhere: eq(modelWindows.owner, owner),
+        setWhere: and(eq(modelWindows.owner, owner), lte(modelWindows.at, sql`excluded.at`)),
       });
   });
 }

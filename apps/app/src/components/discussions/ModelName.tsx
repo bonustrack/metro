@@ -75,8 +75,8 @@ export const listSettled = (read: { data: unknown; error: unknown }): boolean =>
 export function useRouteModel(source: ModelSource): ChatModelView {
   const read = useModelRead(source);
   const main = read.data === undefined ? null : mainModelOf(read.data);
-  const options = useConnectionModelsQuery(main?.connection);
-  return chatModelView({ settings: read.data, failed: read.failed, options: options.data, optionsSettled: listSettled(options) });
+  const options = useConnectionModelsQuery(main?.connection?.signedOut === true ? undefined : main?.connection);
+  return chatModelView({ settings: read.data, failed: read.failed, options: options.data, optionsSettled: main?.connection?.signedOut === true || listSettled(options) });
 }
 
 export function ModelName({ view, tip, lit = false }: { view: ShownModel; tip: string; lit?: boolean }): ReactNode {

@@ -1,34 +1,33 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
+import { DropdownMenuSheet } from '@stage-labs/kit/react-native/menu';
+import { Modal } from '@stage-labs/kit/react-native/modal';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { BarSlot, type BarNode } from './BarSlot.js';
 import { side } from '../ui/edges.js';
-import { webOnly } from '../../lib/style.js';
+import { useIsNarrow, useIsTouch } from '../../lib/media.js';
 
-const STICKY = webOnly({ position: 'sticky', top: 0, height: '100dvh', zIndex: 4 });
-const WIDTH = 340;
+const WIDTH = 480;
+const styles = StyleSheet.create({
+  panel: { position: 'absolute', top: 0, right: 0, bottom: 0, width: WIDTH, maxWidth: '100%' },
+});
 
-interface Pane {
-  node: BarNode | null;
-  open: boolean;
-  show: (open: boolean) => void;
-}
-
-const ModelContext = createContext<Pane | null>(null);
-
-export const useModelPane = (): Pane | null => useContext(ModelContext);
-
-export function ModelPaneFrame({ children }: { children: ReactNode }): ReactNode {
+export function ModelPane({ children, close }: { children: ReactNode; close: () => void }): ReactNode {
+  const { height } = useWindowDimensions();
   const palette = useKitPalette();
-  const [node, setNode] = useState<BarNode | null>(null);
-  const [open, show] = useState(false);
-  const pane = useMemo(() => ({ node, open, show }), [node, open]);
+  const narrow = useIsNarrow();
+  const touch = useIsTouch();
+  if (narrow && touch) return (
+    <DropdownMenuSheet open onClose={close} background={palette.bg} avoidKeyboard>
+      <Column height={Math.min(580, Math.round(height * 0.84))}>{children}</Column>
+    </DropdownMenuSheet>
+  );
   return (
-    <ModelContext.Provider value={pane}>
-      {children}
-      <Column width={open ? WIDTH : 0} border={open ? { left: side(palette.border) } : undefined} background={palette.bg} style={STICKY}>
-        <BarSlot onSlot={setNode} fill />
+    <Modal open onClose={close} animationType="none" backdropColor="transparent" fullBleedPanel>
+      <Pressable accessible={false} onPress={close} style={StyleSheet.absoluteFill} />
+      <Column style={styles.panel} border={{ left: side(palette.border) }} background={palette.bg}>
+        {children}
       </Column>
-    </ModelContext.Provider>
+    </Modal>
   );
 }
