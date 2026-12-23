@@ -291,6 +291,29 @@ describe('how a person groups their chat list', () => {
     expect((await api('PUT', path, { groupBy: null, filters: [] })).body).toEqual({ view: { groupBy: null, sort: UPDATED, agents: [], sections: { ...NONE, ...sections } } });
   });
 
+  test('fields survive section and filter saves, stay private, validate, and clear cleanly', async () => {
+    const path = '/api/chats/view';
+    const fields = ['members', 'labels', 'avatar', 'lastMessage'];
+    const sections = { project: ['news', null] };
+    await Promise.all([api('PUT', path, { groupBy: 'project', fields }), api('PUT', path, { groupBy: 'project', sections })]);
+    expect((await api('GET', path)).body).toMatchObject({ view: { sections, fields } });
+    expect((await api('GET', path, undefined, BOB)).body.view).not.toHaveProperty('fields');
+    for (const bad of [null, 'labels', ['labels', 'labels'], ['unknown'], [7]]) {
+      expect((await api('PUT', path, { groupBy: 'status', fields: bad })).status).toBe(400);
+    }
+    expect((await api('GET', path)).body).toMatchObject({ view: { groupBy: 'project', fields } });
+    expect((await api('PUT', path, { groupBy: null, fields: [] })).body).toEqual({ view: { groupBy: null, sort: UPDATED, agents: [], sections: { ...NONE, ...sections } } });
+  });
+
+  test('GET /api/chats includes lastMessage only when preview=1 is requested and skips event messages', async () => {
+    const chat = await start();
+    await tag(chat, { status: 'In progress' });
+    const plain = (await api('GET', '/api/chats')).body.chats as Record<string, unknown>[];
+    expect(plain[0]).not.toHaveProperty('lastMessage');
+    const withPreview = (await api('GET', '/api/chats?preview=1')).body.chats as { id: string; lastMessage: unknown }[];
+    expect(withPreview.find((one) => one.id === chat)?.lastMessage).toEqual({ role: 'user', author: ALICE, text: 'Hello' });
+  });
+
   test('two saves of different groupings at the same time both keep their order', async () => {
     await Promise.all([
       api('PUT', '/api/chats/view', { groupBy: 'project', sections: { project: ['wesh', null] } }),

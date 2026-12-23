@@ -32,6 +32,7 @@ export function draftOf(user: string | null, chat: string): string {
 
 const changes = createStore(() => 0);
 const NONE = new Set<string>();
+const NO_DRAFTS: Readonly<Record<string, string>> = {};
 
 export function draftChats(user: string | null): ReadonlySet<string> {
   return user === null ? NONE : new Set(Object.keys(keptFor(user)));
@@ -40,6 +41,13 @@ export function draftChats(user: string | null): ReadonlySet<string> {
 export function useDraftChats(enabled: boolean): ReadonlySet<string> {
   changes.use();
   return enabled ? draftChats(activeAccount()?.user.id ?? null) : NONE;
+}
+
+export function useDraftMap(enabled: boolean): Readonly<Record<string, string>> {
+  changes.use();
+  if (!enabled) return NO_DRAFTS;
+  const user = activeAccount()?.user.id ?? null;
+  return user === null ? NO_DRAFTS : keptFor(user);
 }
 
 export function keepDraft(user: string | null, chat: string, text: string): void {

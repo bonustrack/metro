@@ -9,6 +9,7 @@ import { ApiError } from '@metro-labs/http/api-error';
 import type { ChatSigner } from '@metro-labs/http/chat-ticket';
 import type { Session } from '@metro-labs/http/user-token';
 import { projectTag, TagLimit, tagsOfChat, tagsOfChats } from '../db/chat-tags.js';
+import { lastMessageBodiesOf } from '../db/chat-previews.js';
 import type { Database } from '../db/client.js';
 import {
   emailsOf,
@@ -53,6 +54,7 @@ import {
   chatView,
   guestAccess,
   isGroup,
+  lastMessagePreview,
   memberAccess,
   messageView,
   sealBody,
@@ -197,17 +199,26 @@ export async function activitiesOf(deps: ChatsDeps, user: string, rows: readonly
   return new Map(rows.map((row) => [row.id, activityOf(last.get(row.id), seen.get(row.id) ?? NONE_SEEN, now, row)]));
 }
 
-export async function listChats(deps: ChatsDeps, caller: Caller): Promise<{ chats: ChatView[] }> {
+export async function listChats(deps: ChatsDeps, caller: Caller, preview = false): Promise<{ chats: ChatView[] }> {
   const keys = keysOf(deps);
   const rows = await visibleChats(deps.db(), caller.owner, caller.session.userId);
   const ids = rows.map((row) => row.id);
   const user = caller.session.userId;
-  const [seats, roles, held, pins, activities, tags] = await Promise.all([seatsOf(deps.db(), ids), roleSeatsOf(deps.db(), ids), rolesHeld(deps.db(), caller.owner, user), pinsOf(deps.db(), user, ids), activitiesOf(deps, user, rows), tagsOfChats(deps.db(), ids)]);
+  const [seats, roles, held, pins, activities, tags, previews] = await Promise.all([
+    seatsOf(deps.db(), ids),
+    roleSeatsOf(deps.db(), ids),
+    rolesHeld(deps.db(), caller.owner, user),
+    pinsOf(deps.db(), user, ids),
+    activitiesOf(deps, user, rows),
+    tagsOfChats(deps.db(), ids),
+    preview ? lastMessageBodiesOf(deps.db(), ids) : Promise.resolve(null),
+  ]);
   const emails = await guestEmails(deps, [...seats.values()].flat());
   const viewOf = (row: ChatRow): ChatView => {
     const reach = { seats: seats.get(row.id) ?? [], roles: roles.get(row.id) ?? [], held };
     const viewer = viewerOf(caller, memberAccess(row, user, reach) ?? 'read');
-    return chatView(keys, row, viewer, { ...reach, emails, pinned: pins.has(row.id), activity: activities.get(row.id) ?? null, tags: tags.get(row.id) ?? NO_CHAT_TAGS });
+    const lastMessage = previews === null ? undefined : lastMessagePreview(keys, row, previews.get(row.id));
+    return chatView(keys, row, viewer, { ...reach, emails, pinned: pins.has(row.id), activity: activities.get(row.id) ?? null, tags: tags.get(row.id) ?? NO_CHAT_TAGS, lastMessage });
   };
   return { chats: rows.map(viewOf) };
 }

@@ -25,6 +25,7 @@
     "./chat-worker": "./src/chat-worker.ts",
     "./chat-mentions": "./src/chat-mentions.ts",
     "./chat-tags": "./src/chat-tags.ts",
+    "./chat-preview": "./src/chat-preview.ts",
     "./chat-tools": "./src/chat-tools.ts",
     "./chat-read": "./src/chat-read.ts",
     "./routine": "./src/routine.ts",

@@ -1,5 +1,6 @@
 import { chatEventOf, chatFileOf, chatPartOf, chatReplyOf, chatSentModelOf, type ChatEvent, type ChatFile, type ChatPart, type ChatReply, type SentModel } from '@metro-labs/core/chat';
 import { chatMentionsOf, type ChatMention } from '@metro-labs/core/chat-mentions';
+import { chatLastMessageOf, type ChatLastMessage } from '@metro-labs/core/chat-preview';
 import { mergeChatMessages } from '@metro-labs/core/chat-read';
 import { chatTagsOf, type ChatTags } from '@metro-labs/core/chat-tags';
 import { builtInDaemon } from '../auth/daemon.js';
@@ -47,6 +48,7 @@ export interface Chat {
   share: boolean;
   activity: ChatActivity;
   tags: ChatTags;
+  lastMessage?: ChatLastMessage | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -147,6 +149,7 @@ export function toChat(value: unknown): Chat {
     share: value.share === true,
     activity: value.activity === 'working' || value.activity === 'unread' ? value.activity : null,
     tags: chatTagsOf(value.tags),
+    ...(value.lastMessage === undefined ? {} : { lastMessage: chatLastMessageOf(value.lastMessage) }),
     createdAt: num(value.createdAt),
     updatedAt: num(value.updatedAt),
   };
@@ -183,8 +186,8 @@ const tickets = (body: unknown): Pick<ChatPage, 'ticket' | 'watch'> => ({ ticket
 
 const contextOf = (body: unknown): string | null => (isRecord(body) && typeof body.context === 'string' ? body.context : null);
 
-export async function fetchChats(): Promise<Chat[]> {
-  const body = await call({ method: 'GET', base: chatsUrl() });
+export async function fetchChats(preview = false): Promise<Chat[]> {
+  const body = await call({ method: 'GET', base: `${chatsUrl()}${preview ? '?preview=1' : ''}` });
   if (!isRecord(body) || !Array.isArray(body.chats)) throw unexpected();
   return body.chats.map(toChat);
 }
@@ -358,21 +361,18 @@ export async function fetchSharedChats(): Promise<SharedChatRow[]> {
   );
 }
 
-export async function deleteChat(id: string): Promise<void> {
+export const deleteChat = async (id: string): Promise<void> => {
   await call({ method: 'DELETE', base: `${chatsUrl()}/${id}` });
-}
-
-export async function pinChat(id: string, pinned: boolean): Promise<void> {
+};
+export const pinChat = async (id: string, pinned: boolean): Promise<void> => {
   await call({ method: pinned ? 'PUT' : 'DELETE', base: `${chatsUrl()}/${id}/pin` });
-}
-
-export async function markChatUnread(id: string, unread: boolean): Promise<void> {
+};
+export const markChatUnread = async (id: string, unread: boolean): Promise<void> => {
   await call({ method: unread ? 'PUT' : 'DELETE', base: `${chatsUrl()}/${id}/unread` });
-}
-
-export async function orderPinnedChats(ids: readonly string[]): Promise<void> {
+};
+export const orderPinnedChats = async (ids: readonly string[]): Promise<void> => {
   await call({ method: 'PUT', base: `${chatsUrl()}/pins`, headers: JSON_HEADERS, body: JSON.stringify({ chats: ids }) });
-}
+};
 
 export async function postChatMessage(id: string, text: string, files: readonly ChatFileInput[] = [], model: SentModel | null = null): Promise<SentMessage> {
   const body = await call({ method: 'POST', base: `${chatUrl(id)}/messages`, headers: JSON_HEADERS, body: JSON.stringify({ text, ...fileInputs(files), ...modelInput(model) }) });

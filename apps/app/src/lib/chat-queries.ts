@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { focusManager, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { forOrganization } from '@metro-labs/client/auth/org-route';
 import { HttpError } from '@metro-labs/client/api/client';
@@ -36,11 +36,30 @@ const favoritesKey = (): string[] => orgKey('chat-view', 'favorites');
 
 const orgOf = (key: string[]): string | null => (key[1] === undefined || key[1] === 'none' ? null : key[1]);
 
+let previewDemand = 0;
+
+export function useChatPreviews(enabled: boolean): void {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return undefined;
+    previewDemand += 1;
+    const cached = client.getQueryData<Chat[]>(chatsKey());
+    if (cached === undefined || cached.some((chat) => chat.lastMessage === undefined)) {
+      refreshChats(client).catch(logError('chats'));
+    }
+    return () => {
+      previewDemand = Math.max(0, previewDemand - 1);
+    };
+  }, [client, enabled]);
+}
+
 export function useChatsQuery(): UseQueryResult<Chat[]> {
+  const client = useQueryClient();
   const key = chatsKey();
   const working = useLivePoll(WORKING_POLL_MS);
   const quiet = useLivePoll(LIST_POLL_MS);
-  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), fetchChats), staleTime: 10_000, refetchInterval: (query) => (query.state.data?.some((chat) => chat.activity === 'working') === true ? working : quiet) });
+  const preview = (): boolean => previewDemand > 0 || client.getQueryData<ChatListView>(chatViewKey())?.fields?.includes('lastMessage') === true;
+  return useQuery({ queryKey: key, queryFn: () => forOrganization(orgOf(key), () => fetchChats(preview())), staleTime: 10_000, refetchInterval: (query) => (query.state.data?.some((chat) => chat.activity === 'working') === true ? working : quiet) });
 }
 
 export function useChatQuery(id: string): UseQueryResult<ChatPage> {
@@ -65,7 +84,8 @@ export async function noteActivity(client: QueryClient, page: ChatPage): Promise
 }
 
 export async function putChat(client: QueryClient, chat: Chat): Promise<void> {
-  await rewrite<Chat[]>(client, chatsKey(), (list) => (list.some((c) => c.id === chat.id) ? list.map((c) => (c.id === chat.id ? chat : c)) : [chat, ...list]));
+  const keepPreview = (existing: Chat): Chat => (chat.lastMessage === undefined && existing.lastMessage !== undefined ? { ...chat, lastMessage: existing.lastMessage } : chat);
+  await rewrite<Chat[]>(client, chatsKey(), (list) => (list.some((c) => c.id === chat.id) ? list.map((c) => (c.id === chat.id ? keepPreview(c) : c)) : [chat, ...list]));
   await rewrite<ChatPage>(client, chatKey(chat.id), (page) => ({ ...page, chat, rev: null }));
 }
 

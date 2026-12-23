@@ -5,13 +5,15 @@ import { Column } from '@stage-labs/kit/react-native/column';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@stage-labs/kit/react-native/menu';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { CHAT_SORT_DIRECTIONS, CHAT_SORT_KEYS, type ChatListView, type ChatSortBy, type ChatSortDirection } from '@metro-labs/core/chat-tags';
+import { CHAT_LIST_FIELDS, CHAT_SORT_DIRECTIONS, CHAT_SORT_KEYS, type ChatListView, type ChatSortBy, type ChatSortDirection } from '@metro-labs/core/chat-tags';
 import { DropdownPanels, DropdownTrigger, type MenuPosition, type MenuSide } from '../Dropdown.js';
 import { Icon, type IconName } from '../Icon.js';
 import { ICON_SIZE, PANE_GUTTER } from '../ui/sizes.js';
 import { ChatFilterMenu } from './ChatFilterMenu.js';
+import { CHAT_FIELD_ICONS } from './ChatRowFields.js';
 import { TAG_ICONS } from './ChatTags.js';
 import { Back, MenuHeading, MenuIcon, ValueRow } from './ViewMenuParts.js';
+import { CHAT_FIELD_LABELS, hasChatField, toggleChatField } from '../../lib/chat-fields.js';
 import { GROUP_BY_CHOICES, GROUP_BY_LABELS } from '../../lib/chat-groups.js';
 import { changeChatView } from '../../lib/chat-queries.js';
 import { DIRECTION_LABELS, SORT_LABELS } from '../../lib/chat-sort.js';
@@ -20,7 +22,7 @@ import { useHeldDraft } from '../../lib/use-action.js';
 const MENU_WIDTH = 220;
 const NO_GROUPING = 'No grouping';
 
-type Page = 'view' | 'grouping' | 'sorting' | 'filter';
+type Page = 'view' | 'grouping' | 'sorting' | 'filter' | 'fields';
 
 const SORT_ICONS: Record<ChatSortBy, IconName> = { status: 'circleDashed', created: 'calendar', updated: 'clock', priority: 'flag' };
 const DIRECTION_ICONS: Record<ChatSortDirection, IconName> = { asc: 'arrowUp', desc: 'arrowDown' };
@@ -62,6 +64,18 @@ function SortingPage({ view, onPick }: { view: ChatListView; onPick: (next: Chat
   );
 }
 
+function FieldsPage({ view, onPick }: { view: ChatListView; onPick: (next: ChatListView) => void }): ReactNode {
+  return (
+    <>
+      <MenuHeading text="Fields" />
+      {CHAT_LIST_FIELDS.map((field) => (
+        <DropdownMenuItem key={field} label={CHAT_FIELD_LABELS[field]} icon={<MenuIcon name={CHAT_FIELD_ICONS[field]} />} selected={hasChatField(view.fields, field)}
+          onPress={() => { onPick({ ...view, fields: toggleChatField(view.fields, field) }); }} />
+      ))}
+    </>
+  );
+}
+
 interface MenuProps {
   view: ChatListView;
   onChange: (next: ChatListView) => void;
@@ -84,13 +98,14 @@ function ViewMenu({ view, onChange, onClose, room, side }: MenuProps): ReactNode
           <ValueRow icon="layers" label="Group by" value={view.groupBy === null ? NO_GROUPING : GROUP_BY_LABELS[view.groupBy]} onPress={() => { setPage('grouping'); }} />
           <ValueRow icon={DIRECTION_ICONS[view.sort.direction]} label="Sort by" value={SORT_LABELS[view.sort.by]} onPress={() => { setPage('sorting'); }} />
           <ValueRow icon="funnel" label="Filter" count={view.filters?.length} onPress={() => { setPage('filter'); }} />
+          <ValueRow icon="eye" label="Fields" count={view.fields?.length} onPress={() => { setPage('fields'); }} />
         </>
       ) : page === 'filter' ? (
         <ChatFilterMenu filters={view.filters ?? []} onChange={(filters) => { onChange({ ...view, filters }); }} onBack={back} room={room} side={side} />
       ) : (
         <>
           <Back onPress={back} />
-          {page === 'grouping' ? <GroupingPage view={view} onPick={group} /> : <SortingPage view={view} onPick={onChange} />}
+          {page === 'grouping' ? <GroupingPage view={view} onPick={group} /> : page === 'fields' ? <FieldsPage view={view} onPick={onChange} /> : <SortingPage view={view} onPick={onChange} />}
         </>
       )}
     </View>

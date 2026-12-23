@@ -22,6 +22,14 @@ describe('the order of the sections of the chat list on metro.box', () => {
     serve({ view: { groupBy: 'project', sort: SORT, agents: [] } });
     expect((await saveChatView(VIEW)).sections).toEqual(NO_SECTION_ORDERS);
   });
+
+  test('saved fields round-trip on the view and malformed fields are ignored', async () => {
+    const withFields: ChatListView = { ...VIEW, fields: ['members', 'labels', 'avatar'] };
+    serve({ view: withFields });
+    expect(await saveChatView(withFields)).toEqual(withFields);
+    serve({ view: { ...VIEW, fields: ['unknown'] } });
+    expect((await fetchChatView()).fields).toBeUndefined();
+  });
 });
 
 describe('the favorite models of the signed-in person', () => {

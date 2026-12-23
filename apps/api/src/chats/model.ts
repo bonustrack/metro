@@ -1,5 +1,6 @@
 import { chatEventOf, chatFilesOf, chatReplyOf, chatSentModelOf, type ChatEvent, type ChatFile, type ChatReply, type SentModel } from '@metro-labs/core/chat';
 import { chatMentionsOf, type ChatMention } from '@metro-labs/core/chat-mentions';
+import { previewTextOf, type ChatLastMessage } from '@metro-labs/core/chat-preview';
 import type { ChatTags } from '@metro-labs/core/chat-tags';
 import { isRecord } from '@metro-labs/core/is-record';
 import { log } from '@metro-labs/core/log';
@@ -7,6 +8,7 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { signChatTicket, textDigest, type ChatSigner } from '@metro-labs/http/chat-ticket';
 import type { Session } from '@metro-labs/http/user-token';
 import { openSecret, sealSecret } from '@metro-labs/connectors/secrets';
+import type { LastMessageBody } from '../db/chat-previews.js';
 import type { ChatAccess, ChatSeat, Reach, RoleSeat } from '../db/chat-seats.js';
 import type { ChatRow, ChatShared, MessageRow, Person } from '../db/chats.js';
 
@@ -30,6 +32,7 @@ export interface ChatView {
   share: boolean;
   activity: ChatActivity;
   tags: ChatTags;
+  lastMessage?: ChatLastMessage | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -141,6 +144,17 @@ export function messageView(keys: ChatKeys, owner: string, row: MessageRow): Mes
   return { ...base, role: row.role, text: null, files: [], reply: chatReplyOf(body) ?? UNREADABLE };
 }
 
+export function lastMessagePreview(keys: ChatKeys, row: ChatRow, raw: LastMessageBody | undefined): ChatLastMessage | null {
+  if (raw === undefined || raw.body === null) return null;
+  try {
+    const text = previewTextOf(raw.role, openSecret(keys.seal, row.owner, `${row.id}/${raw.id}`, raw.body, 'chat'));
+    return text === null ? null : { role: raw.role, author: raw.author, text };
+  } catch {
+    log.warn({ chat: row.id, message: raw.id }, 'chats: a last message preview could not be opened');
+    return null;
+  }
+}
+
 export interface ChatFacts {
   seats: readonly ChatSeat[];
   roles: readonly RoleSeat[];
@@ -148,9 +162,10 @@ export interface ChatFacts {
   pinned: boolean;
   activity: ChatActivity;
   tags: ChatTags;
+  lastMessage?: ChatLastMessage | null;
 }
 
-export function chatView(keys: ChatKeys, row: ChatRow, viewer: Viewer, { seats, roles, emails, pinned, activity, tags }: ChatFacts): ChatView {
+export function chatView(keys: ChatKeys, row: ChatRow, viewer: Viewer, { seats, roles, emails, pinned, activity, tags, lastMessage }: ChatFacts): ChatView {
   const inside = seats.filter((seat) => !seat.guest);
   const member = !viewer.guest;
   return {
@@ -171,6 +186,7 @@ export function chatView(keys: ChatKeys, row: ChatRow, viewer: Viewer, { seats, 
     share: member && canShareOutside(viewer.session),
     activity,
     tags,
+    ...(lastMessage === undefined ? {} : { lastMessage }),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

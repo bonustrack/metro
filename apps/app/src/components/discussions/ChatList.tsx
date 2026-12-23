@@ -1,23 +1,25 @@
-import { memo, type ReactNode, useState } from 'react';
+import { memo, type ReactNode, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
 import type { ContextMenuPoint } from '@stage-labs/kit/react-native/context-menu';
+import { activeAccount } from '@metro-labs/client/auth/account';
 import type { Chat } from '@metro-labs/client/api/chats';
-import { NO_CHAT_LIST_VIEW, NO_TAG_OPTIONS, type ChatGroupBy, type ChatListView, type ChatTagOptions } from '@metro-labs/core/chat-tags';
+import type { Organization } from '@metro-labs/client/api/organization';
+import type { Server } from '@metro-labs/client/api/servers';
+import { NO_CHAT_LIST_VIEW, NO_TAG_OPTIONS, type ChatGroupBy, type ChatListField, type ChatListView, type ChatTagOptions } from '@metro-labs/core/chat-tags';
 import { routeHash } from '@metro-labs/client/route';
 import { PointMenu } from '../Dropdown.js';
 import { ErrorState } from '../ui/ErrorState.js';
-import { LineRow, LineRowSkeleton } from '../ui/LineRow.js';
+import { LineRowSkeleton } from '../ui/LineRow.js';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { PANE_GUTTER } from '../ui/sizes.js';
 import { NavRow } from '../ui/NavRow.js';
 import { ListPane } from '../shell/ListPane.js';
-import { ActivityDot } from './ActivityDot.js';
-import { Ago } from './Ago.js';
 import { useChatActions, useRenameChat } from './ChatMenu.js';
+import { ChatRow } from './ChatRow.js';
 import { titleOf } from './ChatTop.js';
 import { useRenameEdit } from '../ui/InlineRename.js';
 import { useHover } from '../ui/hover.js';
@@ -25,16 +27,16 @@ import { ViewButton, ViewOptions } from './ChatViewMenu.js';
 import { HEAD_BOTTOM, HEAD_TOP, SectionHead } from './ChatSectionHead.js';
 import { PinItem, PinList } from './PinDrag.js';
 import { SectionItem, SectionList, sectionHandle, useFailedOrder } from './SectionDrag.js';
-import { useDraftChats } from '../../lib/chat-drafts.js';
+import { useDraftChats, useDraftMap } from '../../lib/chat-drafts.js';
+import { hasChatField } from '../../lib/chat-fields.js';
 import { filteredChats } from '../../lib/chat-filters.js';
 import { useNow } from '../../lib/use-now.js';
 import { chatListSections, type ChatListSection } from '../../lib/chat-groups.js';
-import { useChatsQuery, useChatViewQuery, useTagOptionsQuery } from '../../lib/chat-queries.js';
+import { useChatPreviews, useChatsQuery, useChatViewQuery, useTagOptionsQuery } from '../../lib/chat-queries.js';
 import { openJump } from '../../lib/jump-store.js';
-import { useKeptUnread } from '../../lib/kept-unread.js';
 import { toggleChatSection, useCollapsedSections } from '../../lib/chat-sections.js';
 import { useIsNarrow, useIsTouch } from '../../lib/media.js';
-import { queryError } from '../../lib/queries.js';
+import { queryError, useOrganizationQuery, useServersQuery } from '../../lib/queries.js';
 
 export type ChatNav = 'new-chat' | 'scheduled' | null;
 
@@ -51,18 +53,15 @@ const ROWS_PENDING = [
   { title: 148, time: 22 },
 ] as const;
 
-function Trailing({ chat, selected }: { chat: Chat; selected: boolean }): ReactNode {
-  const kept = useKeptUnread() === chat.id;
-  const activity = selected && !kept && chat.activity === 'unread' ? null : chat.activity;
-  return (
-    <Row align="center" gap={8}>
-      <Ago at={chat.updatedAt} />
-      {activity === null ? null : <ActivityDot activity={activity} />}
-    </Row>
-  );
+interface RowContext {
+  fields?: readonly ChatListField[];
+  drafts: Readonly<Record<string, string>>;
+  me: string | null;
+  org?: Organization;
+  servers?: readonly Server[];
 }
 
-const ChatLine = memo(function ChatLine({ chat, selected, sortable = false }: { chat: Chat; selected: boolean; sortable?: boolean }): ReactNode {
+const ChatLine = memo(function ChatLine({ chat, selected, sortable = false, row: context }: { chat: Chat; selected: boolean; sortable?: boolean; row: RowContext }): ReactNode {
   const [menuAt, setMenuAt] = useState<ContextMenuPoint | null>(null);
   const edit = useRenameEdit();
   const rename = useRenameChat(chat);
@@ -73,7 +72,8 @@ const ChatLine = memo(function ChatLine({ chat, selected, sortable = false }: { 
   };
   const { items, dialogs } = useChatActions(chat, selected, () => { edit.set(titleOf(chat)); });
   const row = (
-    <LineRow title={saving ?? titleOf(chat)} trailing={<Trailing chat={chat} selected={selected} />} selected={selected || menuAt !== null} href={routeHash({ kind: 'chat', id: chat.id })} onContextMenu={setMenuAt}
+    <ChatRow chat={chat} title={saving ?? titleOf(chat)} fields={context.fields} draft={context.drafts[chat.id]} me={context.me} org={context.org} servers={context.servers}
+      selected={selected || menuAt !== null} href={routeHash({ kind: 'chat', id: chat.id })} onContextMenu={setMenuAt}
       rename={save === undefined ? undefined : { edit, label: 'Rename this chat', onRename: save }} />
   );
   return (
@@ -94,14 +94,14 @@ function SectionFrame({ label, children }: { label: ReactNode; children: ReactNo
   );
 }
 
-function SectionRows({ section, selected, collapsed }: { section: ChatListSection; selected: string | null; collapsed: boolean }): ReactNode {
+function SectionRows({ section, selected, collapsed, row }: { section: ChatListSection; selected: string | null; collapsed: boolean; row: RowContext }): ReactNode {
   if (collapsed) return null;
   const sortable = section.id === 'pinned' && section.chats.length > 1;
-  const rows = section.chats.map((chat) => <ChatLine key={chat.id} chat={chat} selected={chat.id === selected} sortable={sortable} />);
+  const rows = section.chats.map((chat) => <ChatLine key={chat.id} chat={chat} selected={chat.id === selected} sortable={sortable} row={row} />);
   return sortable ? <PinList ids={section.chats.map((chat) => chat.id)}>{rows}</PinList> : rows;
 }
 
-function Section({ section, selected, first, movable = false }: { section: ChatListSection; selected: string | null; first: boolean; movable?: boolean }): ReactNode {
+function Section({ section, selected, first, movable = false, row }: { section: ChatListSection; selected: string | null; first: boolean; movable?: boolean; row: RowContext }): ReactNode {
   const collapsed = useCollapsedSections().has(section.id);
   const touch = useIsTouch();
   const [hovered, hover] = useHover();
@@ -110,16 +110,16 @@ function Section({ section, selected, first, movable = false }: { section: ChatL
       <SectionHead label={section.label} pinned={section.id === 'pinned'} collapsed={collapsed} count={section.chats.length} unread={section.chats.filter((chat) => chat.activity === 'unread').length}
         sectionHovered={hovered} onToggle={() => { toggleChatSection(section.id); }} action={touch && !first ? null : <ViewButton id={section.id} first={first} shown={touch || hovered} onClose={hover.onHoverOut} />}
         wrapToggle={movable ? sectionHandle : undefined} />
-      <SectionRows section={section} selected={selected} collapsed={collapsed} />
+      <SectionRows section={section} selected={selected} collapsed={collapsed} row={row} />
     </View>
   );
 }
 
-function Sections({ sections, by, selected }: { sections: readonly ChatListSection[]; by: ChatGroupBy; selected: string | null }): ReactNode {
+function Sections({ sections, by, selected, row }: { sections: readonly ChatListSection[]; by: ChatGroupBy; selected: string | null; row: RowContext }): ReactNode {
   const [failed, setFailed] = useFailedOrder();
   const first = sections[0]?.id;
   const groups = sections.filter((section) => section.id !== 'pinned');
-  const shown = (section: ChatListSection, movable = false): ReactNode => <Section key={section.id} section={section} selected={selected} first={section.id === first} movable={movable} />;
+  const shown = (section: ChatListSection, movable = false): ReactNode => <Section key={section.id} section={section} selected={selected} first={section.id === first} movable={movable} row={row} />;
   return (
     <Column>
       {failed === null ? null : (
@@ -172,7 +172,14 @@ interface ResultsProps {
 
 function Results({ chats, view, options, selected, clear }: ResultsProps): ReactNode {
   const filters = view.filters ?? [];
+  const showLastMessage = hasChatField(view.fields, 'lastMessage');
+  useChatPreviews(showLastMessage);
   const drafts = useDraftChats(filters.some((filter) => filter.field === 'has' && filter.value === 'draft'));
+  const draftMap = useDraftMap(showLastMessage);
+  const org = useOrganizationQuery().data;
+  const servers = useServersQuery().data;
+  const me = activeAccount()?.user.id ?? null;
+  const row = useMemo<RowContext>(() => ({ fields: view.fields, drafts: draftMap, me, org, servers }), [view.fields, draftMap, me, org, servers]);
   const shown = filteredChats(chats, filters, useNow(60_000), drafts);
   if (shown.length === 0) return (
     <Column gap={10} padding={{ top: HEAD_TOP }}>
@@ -184,7 +191,7 @@ function Results({ chats, view, options, selected, clear }: ResultsProps): React
     </Column>
   );
   const order = view.groupBy === null ? [] : view.sections[view.groupBy];
-  return <Sections sections={chatListSections(shown, view.groupBy, options, view.sort, order)} by={view.groupBy} selected={selected} />;
+  return <Sections sections={chatListSections(shown, view.groupBy, options, view.sort, order)} by={view.groupBy} selected={selected} row={row} />;
 }
 
 function Body({ selected }: { selected: string | null }): ReactNode {

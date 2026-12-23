@@ -20,7 +20,7 @@ const ROUTES: TableRoute<ChatsApiDeps>[] = [
   {
     path: /^\/api\/chats\/?$/,
     methods: {
-      GET: (deps, caller) => listChats(deps, caller),
+      GET: (deps, caller, _p, req) => listChats(deps, caller, /[?&]preview=1(?:&|$)/.test(req.url ?? '')),
       POST: async (deps, caller, _p, req) => createChat(deps, caller, await body(req)),
     },
   },

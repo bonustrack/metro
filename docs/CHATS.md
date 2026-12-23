@@ -777,6 +777,15 @@ Project (again similar than stage.box)".
   lives alongside the orders in `chat_views.section_order`; omitting it when saving keeps it,
   and `[]` clears it. While filters are active, the first header keeps the filter icon visible
   and its accessible label includes the count. Only the menu shows filter counts.
+  **Fields** (2026-12-23, `discussions/ChatViewMenu.tsx`, `discussions/ChatRow.tsx`,
+  `discussions/ChatRowFields.tsx`, `lib/chat-fields.ts`) mirrors stage.box's channel row field
+  picker: Members, Project, Status, Labels, Priority, Avatar and Last message. All are off by
+  default so rows keep their single-line layout until chosen. Avatar adds the chat agent's avatar on
+  the left; Last message adds a two-line preview (local draft first, otherwise the latest non-event
+  message loaded via `GET /api/chats?preview=1`); Members, Project, Status, Labels (capped at two
+  chips plus overflow) and Priority render in a wrapping metadata row under the title or preview.
+  The optional `fields` list lives alongside `filters` in `chat_views.section_order`; omitting it on
+  save keeps it and `[]` clears it.
   **The choice is kept per person and organization on metro.box** (`chat_views`,
   `GET`/`PUT /api/chats/view`, `{view: {groupBy, sort: {by, direction}}}`; `groupBy` is `project`, `status`,
   `priority`, `label` or null; a `PUT` without `sort` keeps the stored one, so an older page still

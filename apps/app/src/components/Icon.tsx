@@ -59,6 +59,7 @@ import { IconKey2 } from '@central-icons-react-native/round-outlined-radius-1-st
 import { IconMicrophone } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophone';
 import { IconMoon } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMoon';
 import { IconPeople } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPeople';
+import { IconPeopleCircle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPeopleCircle';
 import { IconPlusLarge } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPlusLarge';
 import { IconProcessor } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconProcessor';
 import { IconServer } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconServer';
@@ -155,6 +156,7 @@ const ICONS = {
   starFilled: IconStarFilled,
   sun: IconSun,
   user: IconPeople,
+  userCircle: IconPeopleCircle,
   users: IconGroup1,
   viewGrid: IconGrid,
   viewGridAdd: IconSquarePlus,
