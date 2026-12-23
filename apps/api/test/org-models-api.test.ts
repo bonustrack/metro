@@ -346,11 +346,14 @@ describe('helpers and effort', () => {
 });
 
 describe('model lists', () => {
-  test('OpenRouter lists tool models with prices and ZDR, kept for an hour', async () => {
+  test('OpenRouter lists text models that take tools, with prices and ZDR, kept for an hour', async () => {
     const or = await add();
     vendor.replies.set('GET https://openrouter.ai/api/v1/models', () => json({ data: [
       { id: 'openai/gpt-5.2', name: 'GPT-5.2', created: 2, pricing: { prompt: '0.000002', completion: '0.00001' }, supported_parameters: ['tools'] },
       { id: 'image/model', name: 'Image', created: 3, architecture: { output_modalities: ['image'] } },
+      { id: 'image/chat', name: 'Image chat', created: 3, architecture: { output_modalities: ['image', 'text'], tokenizer: 'Gemini' }, supported_parameters: ['tools'] },
+      { id: 'audio/chat', name: 'Audio chat', created: 3, architecture: { output_modalities: ['text', 'audio'], tokenizer: 'GPT' }, supported_parameters: ['tools'] },
+      { id: 'openrouter/auto', name: 'Auto', created: 0, architecture: { output_modalities: ['text', 'image'], tokenizer: 'Router' }, supported_parameters: ['tools'] },
       { id: 'old/model', name: 'Old', created: 1, supported_parameters: ['tools'] },
     ] }));
     vendor.replies.set('GET https://openrouter.ai/api/v1/endpoints/zdr', () => json({ data: [{ model_id: 'openai/gpt-5.2' }] }));
@@ -358,6 +361,7 @@ describe('model lists', () => {
     expect(first.models).toEqual([
       { id: 'openai/gpt-5.2', name: 'GPT-5.2', price: { prompt: 0.000002, completion: 0.00001 }, zdr: true },
       { id: 'old/model', name: 'Old', price: { prompt: null, completion: null }, zdr: false },
+      { id: 'openrouter/auto', name: 'Auto', price: { prompt: null, completion: null }, zdr: false },
     ]);
     await call('GET', `/api/models/${or.id}/models`, undefined, await sharedMember(held.db, TEST_OWNER));
     expect(vendor.sent).toHaveLength(2);

@@ -110,10 +110,15 @@ function price(raw: unknown): number | null {
 
 const strings = (value: unknown): string[] | null => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : null);
 
+function answersText(architecture: unknown): boolean {
+  const output = strings(isRecord(architecture) ? architecture.output_modalities : undefined);
+  if (output === null || !isRecord(architecture)) return true;
+  return output.includes('text') && (architecture.tokenizer === 'Router' || output.every((kind) => kind === 'text'));
+}
+
 function chatCapable(entry: Record<string, unknown>): boolean {
-  const output = strings(isRecord(entry.architecture) ? entry.architecture.output_modalities : undefined);
   const params = strings(entry.supported_parameters);
-  return (output === null || output.includes('text')) && (params === null || params.includes('tools'));
+  return answersText(entry.architecture) && (params === null || params.includes('tools'));
 }
 
 function openrouterEntry(entry: unknown, zdr: Set<string>): { model: ListedModel; created: number }[] {
@@ -159,10 +164,14 @@ export async function codexModels(secret: CodexSecret, version: string, fetchImp
   return models.flatMap(codexEntry);
 }
 
+const NOT_TEXT = new Set(['image', 'tts', 'embedding']);
+
+const textModel = (id: string): boolean => !id.split('-').some((part) => NOT_TEXT.has(part));
+
 export async function geminiModels(account: GeminiAccount, fetchImpl: FetchLike): Promise<ListedModel[]> {
   try {
     const models = await availableModels(account, { fetchImpl });
-    return models.map(({ id, name }) => ({ id, name })).sort((a, b) => b.id.localeCompare(a.id, 'en', { numeric: true }));
+    return models.filter(({ id }) => textModel(id)).map(({ id, name }) => ({ id, name })).sort((a, b) => b.id.localeCompare(a.id, 'en', { numeric: true }));
   } catch (err) {
     throw refusal('Google', err instanceof CodeAssistError ? err.status : 503, 'for this Google account');
   }
