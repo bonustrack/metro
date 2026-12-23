@@ -121,7 +121,7 @@ function navigate(panel: HTMLElement, target: HTMLElement, key: string): boolean
     return true;
   }
   if (key === 'Enter' && target === search) {
-    panel.querySelector<HTMLElement>(OPTION)?.click();
+    if (search.value.trim() !== '') panel.querySelector<HTMLElement>(OPTION)?.click();
     return true;
   }
   if (!['ArrowUp', 'ArrowDown'].includes(key)) return false;

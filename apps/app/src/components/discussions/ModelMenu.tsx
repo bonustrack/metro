@@ -70,6 +70,7 @@ const stepsOf = (settings: ModelSettings | undefined) => [...routeSteps(settings
 function useBrowse(settings: ModelSettings | undefined, facts: ChoiceFacts) {
   const [all, setAll] = useState(false);
   const search = useFilters();
+  const results = all || search.query.trim() !== '';
   const connections = settings?.connections ?? [];
   const lists = useModelLists(usableAccounts(connections).map((account) => account.id));
   const favorites = useFavoriteModels();
@@ -77,8 +78,8 @@ function useBrowse(settings: ModelSettings | undefined, facts: ChoiceFacts) {
   const known = favorites.data ?? (favorites.isError ? [] : null);
   const steps = stepsOf(settings);
   const menu = route == null ? null : modelMenu({ connections, lists, pick: facts.live, steps, route: route.primary, routeName: facts.routeName,
-    query: search.query, zdrOnly: search.zdrOnly, filters: all ? search.filters : ALL_MODELS, favorites: known });
-  return { ...search, all, setAll, menu, lists };
+    query: search.query, zdrOnly: search.zdrOnly, filters: results ? search.filters : ALL_MODELS, favorites: known });
+  return { ...search, all, setAll, results, menu, lists };
 }
 
 type Browse = ReturnType<typeof useBrowse>;
@@ -94,7 +95,7 @@ interface MenuProps {
 }
 
 function usePanel(browse: Browse, props: MenuProps, own: RefObject<View | null>) {
-  const { all, setAll } = browse;
+  const { all, setAll, results } = browse;
   const [edit, setEdit] = useState(false);
   const [expanded, expand] = useState<string | null>(null);
   const [adjusting, adjust] = useState(props.mode === 'effort');
@@ -104,7 +105,11 @@ function usePanel(browse: Browse, props: MenuProps, own: RefObject<View | null>)
     expand(null);
     scroll.current?.scrollTo({ y: 0, animated: false });
   };
-  const change = (text: string): void => { top(); browse.change(text); };
+  const change = (text: string): void => {
+    top();
+    if (!all && text.trim() === '') browse.reset();
+    browse.change(text);
+  };
   const update = (patch: Partial<ModelFilters>): void => { top(); browse.update(patch); };
   const reset = (): void => {
     top();
@@ -118,6 +123,14 @@ function usePanel(browse: Browse, props: MenuProps, own: RefObject<View | null>)
     setEdit(false);
     setAll(catalog);
     adjust(false);
+  };
+  const open = (): void => {
+    page(true);
+    if (!touch) focusModel(own, 'search');
+  };
+  const showAll = (): void => {
+    browse.update(ALL_MODELS);
+    open();
   };
   const back = (): void => {
     page(false);
@@ -135,7 +148,7 @@ function usePanel(browse: Browse, props: MenuProps, own: RefObject<View | null>)
     else if (all) back();
     else props.close();
   };
-  return { all, edit, expanded, expand, adjusting, adjust, scroll, change, update, clear, page, back, escape, toggle: () => { setEdit(!edit); expand(null); } };
+  return { all, results, edit, expanded, expand, adjusting, adjust, scroll, change, update, clear, page, open, showAll, back, escape, toggle: () => { setEdit(!edit); expand(null); } };
 }
 
 type Panel = ReturnType<typeof usePanel>;
@@ -174,29 +187,24 @@ function useRowActions(props: MenuProps, browse: Browse, panel: Panel, own: RefO
   };
   const onStar = (row: MenuRow): void => {
     favoriteModel(client, rowModel(row), !row.favorite).catch(logError('favorite model'));
-    if (panel.all) return;
+    if (panel.results) return;
     panel.expand(null);
     const favorites = browse.menu?.favorites;
     const index = favorites?.kind === 'models' ? favorites.rows.indexOf(row) : -1;
     if (!touch) focusModel(own, Math.max(0, index));
   };
   const onOrder = (rows: MenuRow[]): void => { orderFavorites(client, rows.map(rowModel)).catch(logError('favorite order')); };
-  return { edit: panel.edit, all: panel.all, expanded: panel.expanded, connections, status, now, switchOf: props.facts.switchOf, onPick, onExpand: panel.expand, onStar, onOrder };
+  return { edit: panel.edit, all: panel.results, expanded: panel.expanded, connections, status, now, switchOf: props.facts.switchOf, onPick, onExpand: panel.expand, onStar, onOrder };
 }
+
+const searchable = ({ menu }: Browse): boolean => menu !== null && !menu.noAccount;
 
 function usePanelKeys(own: RefObject<View | null>, panel: Panel, browse: Browse, props: MenuProps): void {
   const touch = useIsTouch();
-  const loading = browse.menu?.count === null;
-  const opened = useRef(false);
+  const ready = searchable(browse);
   useEffect(() => {
-    if (touch || opened.current || panel.all) return;
-    if (loading) {
-      own.current?.focus();
-      return;
-    }
-    opened.current = true;
-    focusModel(own, 'selected');
-  }, [touch, own, loading, panel.all]);
+    if (!touch) focusModel(own, 'search');
+  }, [touch, own, ready]);
   useMenuKeys(own, (key) => {
     if (key === 'Escape') panel.escape();
     else if ((key === 'ArrowRight' || key === 'ArrowLeft') && !props.facts.fixed) props.onEffort(effortStep(props.facts.levels, key === 'ArrowRight' ? 1 : -1));
@@ -205,13 +213,13 @@ function usePanelKeys(own: RefObject<View | null>, panel: Panel, browse: Browse,
   });
 }
 
-function CatalogTools({ panel, browse }: { panel: Panel; browse: Browse }): ReactNode {
+function SearchTools({ panel, browse }: { panel: Panel; browse: Browse }): ReactNode {
   const { menu, query, filters, active, zdrOnly } = browse;
   const filter = (on: boolean): void => { browse.filter(on); panel.change(query); };
   return (
     <>
-      <SearchRow query={query} count={menu?.count ?? null} change={panel.change} clear={() => { panel.change(''); }} filter={menu?.zdrFilter === true} zdrOnly={zdrOnly} onFilter={filter} />
-      {menu === null ? null : <Filters menu={menu} filters={filters} active={active || filters.latest} update={panel.update} clear={panel.clear} />}
+      <SearchRow query={query} count={panel.results ? menu?.count ?? null : null} change={panel.change} clear={() => { panel.change(''); }} filter={panel.results && menu?.zdrFilter === true} zdrOnly={zdrOnly} onFilter={filter} />
+      {menu === null || !panel.results ? null : <Filters menu={menu} filters={filters} active={active || filters.latest} update={panel.update} clear={panel.clear} />}
     </>
   );
 }
@@ -233,10 +241,10 @@ export function ModelMenu(props: MenuProps): ReactNode {
   return (
     <View ref={own} testID="model-picker" tabIndex={-1} accessibilityLabel="Model picker" style={styles.pane}>
       <Header full={full} all={panel.all} edit={panel.edit} toggle={panel.toggle} back={panel.back} close={close} />
-      {panel.all ? <CatalogTools panel={panel} browse={browse} /> : null}
+      {searchable(browse) ? <SearchTools panel={panel} browse={browse} /> : null}
       <ScrollView ref={panel.scroll} style={styles.pane} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
         {line === null ? null : <Column padding={{ x: ROW_PAD, y: 8 }}><Text size="xs" color="secondary">{line}</Text></Column>}
-        {full ? <ChoiceList read={facts.read} menu={browse.menu} lists={browse.lists} actions={actions} open={() => { panel.page(true); }} reset={panel.clear} older={() => { panel.update({ latest: false }); }} /> : <LockedModel shown={facts.shown} />}
+        {full ? <ChoiceList read={facts.read} menu={browse.menu} lists={browse.lists} actions={actions} open={panel.open} reset={panel.showAll} older={() => { panel.update({ latest: false }); }} /> : <LockedModel shown={facts.shown} />}
       </ScrollView>
       <Effort levels={facts.levels} open={panel.adjusting} toggle={() => { panel.adjust(!panel.adjusting); }} choose={choose} />
     </View>
