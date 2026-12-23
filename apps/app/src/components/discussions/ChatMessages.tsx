@@ -1,5 +1,5 @@
 import { memo, type ReactElement, type ReactNode, useContext } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -28,9 +28,8 @@ import { MentionPeopleContext } from '../../lib/mention-people.js';
 import { skillMarkdown, skillOfHref, SkillLinksContext } from '../../lib/skill-links.js';
 import { dayWords, errorWords, eventWords, personOf, replyText, timeOf, tookWords, withoutError } from '../../lib/chat-words.js';
 import { allSides } from '../ui/edges.js';
-import { useHover } from '../ui/hover.js';
 import { AVATAR_SIZE, ICON_SIZE, MESSAGE_LINE } from '../ui/sizes.js';
-import { SHRINK, WEB } from '../../lib/style.js';
+import { SHRINK } from '../../lib/style.js';
 
 export interface AgentFace {
   name: string;
@@ -39,19 +38,11 @@ export interface AgentFace {
 }
 
 const SENDING_OPACITY = 0.5;
-const FOOTER_ROOM = 28;
-const FOOTER_TOP = 6;
-const FOOTER_BELOW = 8;
 
 const styles = StyleSheet.create({
   sending: { opacity: SENDING_OPACITY, pointerEvents: 'none' },
-  hidden: { opacity: 0, pointerEvents: 'none' },
   own: { maxWidth: '85%', alignSelf: 'flex-end' },
-  footer: { position: 'absolute', left: 0, top: '100%', paddingTop: FOOTER_TOP },
-  footerZone: { paddingBottom: FOOTER_ROOM, marginBottom: FOOTER_BELOW - FOOTER_ROOM },
 });
-
-const HOVER_ONLY = WEB && typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover)').matches;
 
 interface UserMessageProps {
   message: ChatMessage;
@@ -143,7 +134,7 @@ const shownParts = (parts: readonly ChatPart[], settled: boolean, state: ReplySt
 function ReplyFooter({ text, took }: { text: string; took: number | null }): ReactNode {
   if (text === '' && took === null) return null;
   return (
-    <Row align="center" gap={14}>
+    <Row align="center" gap={14} padding={{ top: 8 }}>
       {text === '' ? null : <CopyMark text={text} label="Copy reply" />}
       {took === null ? null : <Text size="xs" color="secondary">{tookWords(took)}</Text>}
     </Row>
@@ -185,23 +176,20 @@ function ReplyHead({ agent, at, label }: Pick<ReplyProps, 'agent' | 'at' | 'labe
 }
 
 export function AgentReply({ agent, at, since = null, parts, live, settled, state, error, note, footer, face, label, onAnswer }: ReplyProps): ReactNode {
-  const [hovered, hover] = useHover();
   return (
-    <View style={footer === undefined ? undefined : styles.footerZone} onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
-      <Row align="start" gap={10}>
-        {face ?? <AgentMark><AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} /></AgentMark>}
-        <Column weight={1} minWidth={0} gap={2}>
-          <ReplyHead agent={agent} at={at} label={label} />
-          <Column gap={PARTS_GAP} padding={{ top: leadsWithCard(parts) ? CARD_LEAD : 0 }}>
-            <ReplyParts parts={shownParts(parts, settled, state, error)} live={live} settled={settled} onAnswer={onAnswer} />
-            {live ? <LiveMark since={since} /> : null}
-            <ReplyEnd state={settled ? state : null} error={error} />
-            {note}
-            {footer === undefined ? null : <View style={[styles.footer, HOVER_ONLY && !hovered ? styles.hidden : null]}>{footer}</View>}
-          </Column>
+    <Row align="start" gap={10}>
+      {face ?? <AgentMark><AgentAvatar seed={agent.seed} src={agent.avatar} size={AVATAR_SIZE.row} /></AgentMark>}
+      <Column weight={1} minWidth={0} gap={2}>
+        <ReplyHead agent={agent} at={at} label={label} />
+        <Column gap={PARTS_GAP} padding={{ top: leadsWithCard(parts) ? CARD_LEAD : 0 }}>
+          <ReplyParts parts={shownParts(parts, settled, state, error)} live={live} settled={settled} onAnswer={onAnswer} />
+          {live ? <LiveMark since={since} /> : null}
+          <ReplyEnd state={settled ? state : null} error={error} />
+          {note}
         </Column>
-      </Row>
-    </View>
+        {footer}
+      </Column>
+    </Row>
   );
 }
 
