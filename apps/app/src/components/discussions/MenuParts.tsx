@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, type ReactNode, type RefObject } from 'react';
 import { Platform, Pressable, StyleSheet, View, type TextInput } from 'react-native';
 import { Column } from '@stage-labs/kit/react-native/column';
 import { Row } from '@stage-labs/kit/react-native/row';
@@ -20,9 +20,13 @@ import { fillColor, selectedColor } from '../../lib/theme.js';
 
 export const ROW_PAD = PANE_GUTTER;
 const CHIP_HEIGHT = 26;
+const SEARCH_ICON = 20;
+const COUNT_WIDTH = 76;
+const ZDR_WIDTH = 68;
+const CLEAR_WIDTH = 44;
 
 const styles = StyleSheet.create({
-  field: { flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 0, paddingHorizontal: 0, paddingVertical: 0, borderWidth: 0, backgroundColor: 'transparent' },
+  clear: { width: 44, height: 44, marginRight: -12, alignItems: 'center', justifyContent: 'center' },
   target: { alignSelf: 'stretch', justifyContent: 'center', paddingLeft: 4, minWidth: 44, flexShrink: 0 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, height: CHIP_HEIGHT, paddingHorizontal: 8, borderRadius: 7, borderWidth: 1 },
   bar: { minHeight: CHAT_TOP_BAR, flexDirection: 'row', alignItems: 'center', paddingHorizontal: PANE_GUTTER, gap: 8, borderBottomWidth: 1 },
@@ -122,19 +126,23 @@ interface SearchProps {
 export function SearchRow({ query, count, change, clear, filter, zdrOnly, onFilter }: SearchProps): ReactNode {
   const palette = useKitPalette();
   const touch = useIsTouch();
-  const [focused, focus] = useState(false);
-  const ring = { borderWidth: 1, borderColor: focused ? palette.sub : palette.inputBg };
-  const field = StyleSheet.flatten([styles.field, { height: 44 }]);
+  const trailingWidth = (count === null ? 0 : COUNT_WIDTH) + (filter ? ZDR_WIDTH : 0) + (query === '' ? 0 : CLEAR_WIDTH);
+  const trailing = trailingWidth === 0 ? undefined : (
+    <Row align="center" gap={8}>
+      {count === null ? null : <Text size="xs" color="secondary" numberOfLines={1} style={NO_SHRINK} accessibilityLiveRegion="polite">{`${String(count)} ${count === 1 ? 'model' : 'models'}`}</Text>}
+      {filter ? <ZdrChip on={zdrOnly} onToggle={onFilter} /> : null}
+      {query === '' ? null : (
+        <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={clear} style={styles.clear}>
+          <Icon name="close" size={ICON_SIZE.md} color={palette.sub} />
+        </Pressable>
+      )}
+    </Row>
+  );
   return (
     <Column padding={{ x: PANE_GUTTER, top: 16, bottom: 4 }}>
-      <Row align="center" background={palette.inputBg} radius={10} gap={8} padding={{ left: 12, right: query === '' ? 12 : 4 }} style={ring}>
-        <Icon name="search" size={ICON_SIZE.sm} color={palette.sub} />
-        <TextField name="chat-model-search" value={query} placeholder="Search models" size="md" autoFocus={!touch} onChangeText={change} style={field}
-          inputProps={{ ...SEARCH_INPUT_PROPS, accessibilityLabel: 'Search models', autoCapitalize: 'none', autoCorrect: false, spellCheck: false, returnKeyType: 'done', onFocus: () => { focus(true); }, onBlur: () => { focus(false); } }} />
-        {count === null ? null : <Text size="xs" color="secondary" numberOfLines={1} style={NO_SHRINK} accessibilityLiveRegion="polite">{`${String(count)} ${count === 1 ? 'model' : 'models'}`}</Text>}
-        {filter ? <ZdrChip on={zdrOnly} onToggle={onFilter} /> : null}
-        {query === '' ? null : <PanelIcon icon="close" label="Clear search" press={clear} />}
-      </Row>
+      <TextField appearance="filled" name="chat-model-search" value={query} placeholder="Search models" autoFocus={!touch} onChangeText={change}
+        leading={<Icon name="search" size={SEARCH_ICON} color={palette.sub} />} trailing={trailing} trailingWidth={trailingWidth}
+        inputProps={{ ...SEARCH_INPUT_PROPS, accessibilityLabel: 'Search models', autoCapitalize: 'none', autoCorrect: false, spellCheck: false, returnKeyType: 'done' }} />
     </Column>
   );
 }
