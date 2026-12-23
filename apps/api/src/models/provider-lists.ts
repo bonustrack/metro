@@ -164,14 +164,14 @@ export async function codexModels(secret: CodexSecret, version: string, fetchImp
   return models.flatMap(codexEntry);
 }
 
-const NOT_TEXT = new Set(['image', 'tts', 'embedding']);
+const NOT_TEXT = new Set(['image', 'banana', 'omni', 'tts', 'embedding']);
 
-const textModel = (id: string): boolean => !id.split('-').some((part) => NOT_TEXT.has(part));
+const textModel = ({ id, name }: ListedModel): boolean => !`${id} ${name}`.toLowerCase().split(/[^a-z]+/).some((part) => NOT_TEXT.has(part));
 
 export async function geminiModels(account: GeminiAccount, fetchImpl: FetchLike): Promise<ListedModel[]> {
   try {
     const models = await availableModels(account, { fetchImpl });
-    return models.filter(({ id }) => textModel(id)).map(({ id, name }) => ({ id, name })).sort((a, b) => b.id.localeCompare(a.id, 'en', { numeric: true }));
+    return models.filter(textModel).map(({ id, name }) => ({ id, name })).sort((a, b) => b.id.localeCompare(a.id, 'en', { numeric: true }));
   } catch (err) {
     throw refusal('Google', err instanceof CodeAssistError ? err.status : 503, 'for this Google account');
   }

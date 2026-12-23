@@ -186,7 +186,7 @@ describe('a Gemini connection', () => {
 
   test('lists the Gemini text models of the account, renewing a token near its end first', async () => {
     const connection = await signIn();
-    google.replies.set(MODELS, () => json({ models: { 'gemini-3-pro': { displayName: 'Gemini 3 Pro' }, 'gemini-3-flash': {}, 'gemini-3-pro-image': { displayName: 'Gemini 3 Pro Image' }, 'claude-sonnet-5': { displayName: 'Claude' } } }));
+    google.replies.set(MODELS, () => json({ models: { 'gemini-3-pro': { displayName: 'Gemini 3 Pro' }, 'gemini-3-flash': {}, 'gemini-3-pro-image': {}, 'gemini-nano-banana-3': {}, 'gemini-3.1-flash-preview': { displayName: 'Nano Banana 2' }, 'gemini-omni-1.2-flash': {}, 'claude-sonnet-5': { displayName: 'Claude' } } }));
     const first = await data<{ models: { id: string; name: string }[] }>(await call('GET', `/api/models/${connection.id}/models`));
     expect(first.models).toEqual([{ id: 'gemini-3-pro', name: 'Gemini 3 Pro' }, { id: 'gemini-3-flash', name: 'gemini-3-flash' }]);
     expect(JSON.parse(sentTo(':fetchAvailableModels')[0]?.body ?? '{}')).toEqual({ project: 'assigned-project-1' });
