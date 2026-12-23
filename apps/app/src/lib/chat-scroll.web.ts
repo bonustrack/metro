@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { CHAT_TOP_BAR } from '../components/ui/sizes.js';
-import { lineIn, rowAtLine, rowId, type FeedPlace, type RowPlace } from './chat-place.js';
+import { atChatEnd, lineIn, rowAtLine, rowId, type FeedPlace, type RowPlace } from './chat-place.js';
 import { keepScroll, keptScroll } from './chat-scroll-kept.js';
 
-const NEAR_BOTTOM = 200;
 const AWAY = 400;
 const RESTORE_MS = 1500;
 const REPORT_MS = 200;
@@ -13,8 +12,6 @@ const INPUTS = ['wheel', 'touchmove', 'keydown'] as const;
 const height = (): number => document.documentElement.scrollHeight;
 
 const fromBottom = (): number => height() - (window.innerHeight + window.scrollY);
-
-const nearBottom = (): boolean => fromBottom() <= NEAR_BOTTOM;
 
 const readAway = (): boolean => fromBottom() > AWAY;
 
@@ -73,13 +70,20 @@ function rowAtTop(marks: ReadonlyMap<string, string>): RowPlace | null {
   return rowAtLine(boxes, CHAT_TOP_BAR, (key) => marks.has(key));
 }
 
+function follow(place: Place): void {
+  if (!place.stick || restoring(place) !== null) return;
+  if (window.scrollY < place.top - 1 && !atChatEnd(fromBottom())) return;
+  scrollChatToBottom();
+  place.top = window.scrollY;
+}
+
 function watch(place: Place, feed: Feed): () => void {
   const report = (): void => {
     if (restoring(place) === null) feed.current?.note(place.stick ? null : rowAtTop(feed.current.marks));
   };
   const note = (): void => {
     if (restoring(place) !== null) return;
-    place.stick = nearBottom();
+    place.stick = atChatEnd(fromBottom());
     place.top = window.scrollY;
     clearTimeout(place.report);
     place.report = setTimeout(report, REPORT_MS);
@@ -89,7 +93,7 @@ function watch(place: Place, feed: Feed): () => void {
   };
   const grown = new ResizeObserver(() => {
     if (restoring(place) !== null) settle(place);
-    else if (place.stick) scrollChatToBottom();
+    else follow(place);
   });
   window.addEventListener('scroll', note, { passive: true });
   for (const input of INPUTS) window.addEventListener(input, letGo, { passive: true });
@@ -115,13 +119,13 @@ export function useStickToBottom(view: string, change: unknown, feed: FeedPlace 
     place.top = typeof target === 'number' ? target : 0;
     place.target = target;
     place.until = Date.now() + RESTORE_MS;
-    if (target === null) scrollChatToBottom();
+    if (target === null) follow(place);
     else settle(place);
     return () => {
       if (synced === null) keepScroll(view, place.stick ? null : place.top);
     };
   }, [view, turn, place]);
   useEffect(() => {
-    if (place.stick && restoring(place) === null) scrollChatToBottom();
+    follow(place);
   }, [change, place]);
 }

@@ -5,6 +5,18 @@ import { chatScroller } from '../src/lib/chat-scroll.ts';
 const scrolledTo = (y: number): NativeSyntheticEvent<NativeScrollEvent> => ({ nativeEvent: { contentOffset: { x: 0, y } } }) as NativeSyntheticEvent<NativeScrollEvent>;
 
 describe('the scroll to latest arrow on the phone', () => {
+  test('a small scroll pauses streaming until the reader returns to the end', () => {
+    const scroller = chatScroller();
+    let jumps = 0;
+    scroller.holdFeed({ scrollToOffset: () => { jumps++; } });
+    scroller.noteFeed(scrolledTo(8));
+    for (let update = 0; update < 20; update++) scroller.followEnd();
+    expect(jumps).toBe(0);
+    scroller.noteFeed(scrolledTo(0.5));
+    scroller.followEnd();
+    expect(jumps).toBe(1);
+  });
+
   test('it shows only far from the newest message', () => {
     const scroller = chatScroller();
     scroller.holdFeed({ scrollToOffset: () => undefined });

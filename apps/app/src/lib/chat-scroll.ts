@@ -1,8 +1,7 @@
 import { createContext, createElement, type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import type { NativeScrollEvent, NativeSyntheticEvent, ScrollView } from 'react-native';
-import type { FeedPlace } from './chat-place.js';
+import { atChatEnd, type FeedPlace } from './chat-place.js';
 
-const NEAR_BOTTOM = 200;
 const AWAY = 400;
 const HOLD = { minIndexForVisible: 0 } as const;
 
@@ -41,7 +40,7 @@ export function chatScroller(): ChatScroller {
   };
   const note = (distance: number): void => {
     fromBottom = distance;
-    stuck = fromBottom <= NEAR_BOTTOM;
+    stuck = atChatEnd(fromBottom);
     notify();
   };
   return {

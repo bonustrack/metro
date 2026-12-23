@@ -1,6 +1,7 @@
 import type { ChatPlace } from '@metro-labs/client/api/chats';
 
 export const PLACE_PARTS = 1000;
+export const atChatEnd = (distance: number): boolean => distance <= 1;
 const NEAR_PARTS = 20;
 
 export interface RowPlace {
