@@ -28,6 +28,8 @@ describe('model picker availability', () => {
     expect(availability(gemini, MODEL, true, quotas, NOW).reason).toBe('Limit reached');
     expect(availability(gemini, 'gemini-4-neon-low', true, quotas, NOW).usage).toBe('20% used');
     expect(availability(gemini, 'gemini-4-neon', true, quotas, NOW).usage).toBeNull();
+    const unused = availability(gemini, MODEL, true, [w(`Model, ${MODEL}`, 0, { resetAt: new Date(NOW + 7_200_000).toISOString() })], NOW);
+    expect([unused.usage, unused.resets, unused.spent, unused.reason]).toEqual(['0% used', 'Resets in 2 h', false, null]);
   });
 
   test('a quota blocks only while fresh, before reset, and actually full', () => {

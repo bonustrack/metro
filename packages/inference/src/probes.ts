@@ -86,7 +86,7 @@ async function geminiProbe(conn: Connection, deps: ProbeDeps, now: Date): Promis
   if (conn.gemini === null) return null;
   const models = await availableModels(conn.gemini, { bases: deps.geminiBase, fetchImpl: deps.fetchImpl });
   const windows = models.flatMap((model): UsageWindow[] =>
-    model.remaining === null || model.remaining >= 1 ? [] : [{ label: `${MODEL_SCOPE}${model.id}`, used: clamp(1 - model.remaining), resetAt: whenFrom(model.resetAt, now), detail: null }],
+    model.remaining === null ? [] : [{ label: `${MODEL_SCOPE}${model.id}`, used: clamp(1 - model.remaining), resetAt: whenFrom(model.resetAt, now), detail: null }],
   );
   return { windows, note: null, at: now.toISOString() };
 }

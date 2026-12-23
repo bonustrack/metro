@@ -44,8 +44,8 @@ describe('which accounts are asked for their usage', () => {
 });
 
 describe('a Google account', () => {
-  test('the model list gives one window per model with a used quota, and each reading replaces the last', async () => {
-    const quota = { 'gemini-3-pro': { quotaInfo: { remainingFraction: 0.25, resetTime: '2026-10-26T15:00:00Z' } }, 'gemini-3-flash': { quotaInfo: { remainingFraction: 1 } }, 'claude-sonnet-5': { quotaInfo: { remainingFraction: 0.1 } } };
+  test('the model list gives one window per model with a reported quota, an unused one too, and each reading replaces the last', async () => {
+    const quota = { 'gemini-3-pro': { quotaInfo: { remainingFraction: 0.25, resetTime: '2026-10-26T15:00:00Z' } }, 'gemini-3-flash': { quotaInfo: { remainingFraction: 1, resetTime: '2026-10-26T15:00:00Z' } }, 'gemini-3-lite': {}, 'claude-sonnet-5': { quotaInfo: { remainingFraction: 0.1 } } };
     const { asked, deps } = fakeFetch(() => json({ models: quota }));
     const conn = makeConnection('gemini', { gemini: geminiAccess() });
     expect(await probeUsage(conn, deps, NOW)).toBe(true);
@@ -53,10 +53,10 @@ describe('a Google account', () => {
     expect(asked[0]?.headers).toMatchObject({ authorization: 'Bearer ya29.at-1' });
     expect(String(asked[0]?.headers['user-agent'])).toStartWith('antigravity/cli/');
     expect(asked[0]?.body).toBe(JSON.stringify({ project: 'metro-project-1' }));
-    expect(usageOf(conn.id)?.windows).toEqual([{ label: 'Model, gemini-3-pro', used: 0.75, resetAt: '2026-10-26T15:00:00.000Z', detail: null }]);
+    expect(usageOf(conn.id)?.windows).toEqual([{ label: 'Model, gemini-3-pro', used: 0.75, resetAt: '2026-10-26T15:00:00.000Z', detail: null }, { label: 'Model, gemini-3-flash', used: 0, resetAt: '2026-10-26T15:00:00.000Z', detail: null }]);
     const reset = fakeFetch(() => json({ models: { 'gemini-3-pro': { quotaInfo: { remainingFraction: 1 } } } }));
     expect(await probeUsage(conn, reset.deps, new Date(NOW.getTime() + 60_000))).toBe(true);
-    expect(usageOf(conn.id)?.windows).toEqual([]);
+    expect(usageOf(conn.id)?.windows).toEqual([{ label: 'Model, gemini-3-pro', used: 0, resetAt: null, detail: null }]);
   });
 
   test('a refused token says so and keeps the last reading', async () => {
