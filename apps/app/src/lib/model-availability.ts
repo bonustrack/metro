@@ -3,12 +3,15 @@ import type { ChatModel } from '@metro-labs/core/chat';
 import { usesKey, type ConnectionRow, type ModelSettings } from '@metro-labs/client/api/model';
 import { limitingWindow, modelWindows, USAGE_LIMIT } from '@metro-labs/client/api/model-usage';
 import { percentLabel } from '@metro-labs/client/api/usage';
+import { whenLabel } from '@metro-labs/client/api/when';
 
-const FRESH_MS = 5 * 60_000;
+const MINUTE_MS = 60_000;
+const FRESH_MS = 5 * MINUTE_MS;
 
 export interface Availability {
   reason: string | null;
   usage: string | null;
+  checked: string | null;
   warning: boolean;
   spent: boolean;
   windows: GatewayWindow[];
@@ -30,12 +33,22 @@ export function restingPick(settings: ModelSettings | undefined, pick: ChatModel
 
 export const staleReading = (w: GatewayWindow, now: number): boolean => !(w.at > 0 && w.at <= now && now < w.at + FRESH_MS);
 
+export function checkedAgo(w: GatewayWindow, now: number): string | null {
+  if (!staleReading(w, now)) return null;
+  return w.at > 0 && w.at <= now ? whenLabel(new Date(w.at).toISOString(), now) : 'Time unknown';
+}
+
+function nextAge(at: number, now: number): number {
+  if (at <= 0 || at > now) return Infinity;
+  return now < at + FRESH_MS ? at + FRESH_MS : at + (Math.floor((now - at) / MINUTE_MS) + 1) * MINUTE_MS;
+}
+
 export function nextUsageChange(windows: GatewayWindow[], now: number): number {
   let next = Infinity;
   for (const w of windows) {
     const reset = w.resetAt === null ? Infinity : Date.parse(w.resetAt);
     if (reset > now) next = Math.min(next, reset);
-    if (!staleReading(w, now)) next = Math.min(next, w.at + FRESH_MS);
+    next = Math.min(next, nextAge(w.at, now));
   }
   return next;
 }
@@ -67,14 +80,14 @@ const isSpent = (w: GatewayWindow, now: number): boolean => w.used !== null && w
 
 function statusOf(windows: GatewayWindow[], reason: string | null, now: number): Availability {
   const spent = reason === null && windows.some((w) => isSpent(w, now));
-  const quiet = { reason, usage: null, warning: false, spent, windows };
+  const quiet = { reason, usage: null, checked: null, warning: false, spent, windows };
   if (reason !== null) return quiet;
   const fresh = limitingWindow(windows.filter((w) => !staleReading(w, now)));
   const most = fresh ?? limitingWindow(windows);
   if (most?.used == null) return quiet;
   const credit = most.label === 'Credits';
   const usage = usageWords(most.used, credit);
-  if (fresh === null) return { ...quiet, usage: usage === null ? null : `${usage} · Stale` };
+  if (fresh === null) return { ...quiet, usage, checked: usage === null ? null : checkedAgo(most, now) };
   const limit = credit ? 'Key limit reached' : 'Limit reached';
-  return { windows, spent, usage, reason: most.used >= 1 ? limit : null, warning: most.used > USAGE_LIMIT };
+  return { windows, spent, usage, checked: null, reason: most.used >= 1 ? limit : null, warning: most.used > USAGE_LIMIT };
 }

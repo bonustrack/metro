@@ -27,8 +27,8 @@ export function modelWindows(windows: UsageWindow[], provider: Provider, model: 
   }).map((w) => ({ ...w, label: w.label.startsWith(MODEL_SCOPE) ? MODEL_QUOTA : usageLabel(w.label, provider) }));
 }
 
-export function limitingWindow(windows: UsageWindow[]): UsageWindow | null {
-  return windows.reduce<UsageWindow | null>((most, w) => w.used !== null && (most === null || w.used > (most.used ?? 0)) ? w : most, null);
+export function limitingWindow<W extends UsageWindow>(windows: W[]): W | null {
+  return windows.reduce<W | null>((most, w) => w.used !== null && (most === null || w.used > (most.used ?? 0)) ? w : most, null);
 }
 
 export function usageModel(settings: ModelSettings, step: RouteStep): string {

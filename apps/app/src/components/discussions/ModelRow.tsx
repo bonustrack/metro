@@ -14,7 +14,7 @@ import { ROW_PAD } from './MenuParts.js';
 import { ModelLogo } from './ModelLogo.js';
 import { ZdrBadge } from './ModelName.js';
 import type { MenuRow } from '../../lib/chat-model-menu.js';
-import { staleReading, usedWords, type Availability } from '../../lib/model-availability.js';
+import { checkedAgo, usedWords, type Availability } from '../../lib/model-availability.js';
 import { useIsTouch } from '../../lib/media.js';
 import { NO_SHRINK, SHRINK, WEB } from '../../lib/style.js';
 import { hoverColor, warningText } from '../../lib/theme.js';
@@ -57,8 +57,9 @@ const localTime = (at: number): string => new Date(at).toLocaleString(undefined,
 function reading(w: GatewayWindow, now: number): string {
   const value = w.label === 'Credits' || w.used === null ? null : usedWords(w.used);
   const reset = w.resetAt === null ? null : `Resets ${localTime(Date.parse(w.resetAt))}`;
-  const stale = staleReading(w, now) ? `Stale · ${localTime(w.at)}` : null;
-  return [value, w.detail, reset, stale].filter(Boolean).join(' · ');
+  const ago = checkedAgo(w, now);
+  const checked = ago === null ? null : `Checked: ${ago}`;
+  return [value, w.detail, reset, checked].filter(Boolean).join(' · ');
 }
 
 interface RowInfo {
@@ -145,11 +146,18 @@ function useLine(expanded: boolean) {
   return { active: focused || (!touch && over), frame, onFocus, onBlur, hover };
 }
 
+const statusWords = (state: Availability): (string | null)[] => [state.reason ?? state.usage, state.checked === null ? null : `checked ${state.checked}`];
+
 function RowStatus({ state }: { state: Availability }): ReactNode {
   const palette = useKitPalette();
   const status = state.reason ?? state.usage;
   if (status === null) return null;
-  return <Text size="xs" numberOfLines={1} color={state.warning ? warningText(palette) : palette.text} style={NO_SHRINK}>{status}</Text>;
+  return (
+    <Column align="end" style={NO_SHRINK}>
+      <Text size="xs" numberOfLines={1} color={state.warning ? warningText(palette) : palette.text}>{status}</Text>
+      {state.checked === null ? null : <Text size="xs" numberOfLines={1} color="text">{state.checked}</Text>}
+    </Column>
+  );
 }
 
 function catalogDetail(row: MenuRow, conn: ConnectionRow | undefined): string {
@@ -184,7 +192,7 @@ export function ModelRow({ row, actions, lead = false }: { row: MenuRow; actions
   const toggle = (): void => { actions.onExpand(expanded ? null : rowId(row)); };
   const press = (): void => { if (actions.edit) toggle(); else actions.onPick(row); };
   const switches = actions.switchOf(row.account);
-  const label = [row.label, row.from, state.reason ?? state.usage, switches].filter(Boolean).join(', ');
+  const label = [row.label, row.from, ...statusWords(state), switches].filter(Boolean).join(', ');
   return (
     <View ref={frame} onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut} onFocus={onFocus} onBlur={onBlur}>
       <View style={[styles.line, { backgroundColor }]}>

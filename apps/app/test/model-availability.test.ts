@@ -41,12 +41,14 @@ describe('model picker availability', () => {
     expect(check([full], NOW + 1000).usage).toBeNull();
     expect(check([w('Weekly', 0.95)]).warning).toBe(false);
     expect(check([w('Weekly', 0.999)]).usage).toBe('>99% used');
-    for (const at of [OLD, 0, NOW + 1]) {
+    for (const [at, checked] of [[OLD, '5 min ago'], [NOW - 7_200_000, '2 h ago'], [0, 'Time unknown'], [NOW + 1, 'Time unknown']] as const) {
       const stale = { ...full, at };
       expect(check([stale]).reason).toBeNull();
-      expect(check([stale]).usage).toBe('100% used · Stale');
-      expect(check([stale, w('5-hour window', 0.01)]).usage).toBe('1% used');
+      expect([check([stale]).usage, check([stale]).checked]).toEqual(['100% used', checked]);
+      expect([check([stale, w('5-hour window', 0.01)]).usage, check([stale, w('5-hour window', 0.01)]).checked]).toEqual(['1% used', null]);
     }
+    expect(nextUsageChange([w('Weekly', 0.4, { at: OLD - 20_000 })], NOW)).toBe(NOW + 40_000);
+    expect(nextUsageChange([w('Weekly', 0.4, { at: 0 })], NOW)).toBe(Infinity);
     expect(check([w('Weekly', null)]).usage).toBeNull();
     expect(check([]).usage).toBeNull();
   });
