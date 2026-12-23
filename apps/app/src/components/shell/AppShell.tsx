@@ -151,7 +151,7 @@ function PhoneChat({ selection, swipes, children }: { selection: Selection; swip
 }
 
 function PhoneDetail({ selection, dock, swipes, children }: { selection: Selection; dock: boolean; swipes: boolean; children: ReactNode }): ReactNode {
-  if (dock && !WEB && selection.kind === 'chat') return <PhoneChat selection={selection} swipes={swipes}>{children}</PhoneChat>;
+  if (dock && !WEB && (selection.kind === 'chat' || selection.kind === 'chat-new')) return <PhoneChat selection={selection} swipes={swipes}>{children}</PhoneChat>;
   return (
     <Column weight={1}>
       <PageScroll>
