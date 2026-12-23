@@ -168,31 +168,43 @@ interface ChoiceListProps extends Omit<GroupProps, 'menu'> {
   menu: ModelMenu | null;
   read: SettingsRead;
   open: () => void;
-  reset: () => void;
-  older: () => void;
+  reveal: () => void;
 }
 
-function OlderMatches({ menu, actions, lists, older }: GroupProps & { older: () => void }): ReactNode {
+function hiddenWords({ older, spent }: ModelMenu['hidden']): string {
+  const versions = older === 0 ? [] : [`${String(older)} older ${older === 1 ? 'version' : 'versions'}`];
+  const empty = spent === 0 ? [] : [`${String(spent)} ${spent === 1 ? 'model' : 'models'} without credit`];
+  return `${[...versions, ...empty].join(' and ')} hidden`;
+}
+
+function HiddenNotice({ menu, reveal }: { menu: ModelMenu; reveal: () => void }): ReactNode {
+  return (
+    <Row align="center" justify="spaceBetween" gap={8} padding={{ x: ROW_PAD }}>
+      <Text size="sm" style={SHRINK}>{hiddenWords(menu.hidden)}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Show hidden models" onPress={reveal} style={styles.textAction}>
+        <Text size="sm" color="link">Show all</Text>
+      </Pressable>
+    </Row>
+  );
+}
+
+function Results({ menu, actions, lists, open, reveal }: GroupProps & Pick<ChoiceListProps, 'open' | 'reveal'>): ReactNode {
+  const notice = menu.hidden.older + menu.hidden.spent === 0 ? null : <HiddenNotice menu={menu} reveal={reveal} />;
+  if (menu.noMatch && notice === null) return <Empty all reset={open} />;
   return (
     <>
-      <Row align="center" justify="spaceBetween" gap={8} padding={{ x: ROW_PAD }}>
-        <Text size="sm" style={SHRINK}>{`${String(menu.hidden)} older ${menu.hidden === 1 ? 'version' : 'versions'} hidden`}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Show older versions" onPress={older} style={styles.textAction}>
-          <Text size="sm" color="link">Show older versions</Text>
-        </Pressable>
-      </Row>
+      {menu.searching ? notice : null}
       <Catalog menu={menu} actions={actions} lists={lists} />
+      {menu.searching ? null : notice}
     </>
   );
 }
 
-export function ChoiceList({ read, menu, actions, lists, open, reset, older }: ChoiceListProps): ReactNode {
+export function ChoiceList({ read, menu, actions, lists, open, reveal }: ChoiceListProps): ReactNode {
   if (read.data === undefined && !read.failed) return <Placeholders />;
   if (read.data === undefined) return <Failed text="Could not read this agent's models." onRetry={read.retry} />;
   if (menu === null) return <Line text="No model is set up for this agent yet." />;
   if (menu.noAccount) return <Line text="No account of this agent's Gateway route is signed in." />;
   if (!actions.all) return <Favorites menu={menu} actions={actions} open={open} />;
-  if (menu.searching && menu.hidden > 0) return <OlderMatches menu={menu} actions={actions} lists={lists} older={older} />;
-  if (menu.noMatch) return <Empty all reset={reset} />;
-  return <Catalog menu={menu} actions={actions} lists={lists} />;
+  return <Results menu={menu} actions={actions} lists={lists} open={open} reveal={reveal} />;
 }

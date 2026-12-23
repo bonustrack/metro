@@ -23,7 +23,7 @@ import { useIsNarrow, useIsTouch } from '../../lib/media.js';
 import { focusExpanded, focusModel, useMenuKeys } from '../../lib/menu-keys.js';
 import { availability, nextUsageChange } from '../../lib/model-availability.js';
 import { useGatewayWindows, useOrgModelsQuery } from '../../lib/model-queries.js';
-import { ALL_MODELS, type ModelFilters } from '../../lib/model-filters.js';
+import type { ModelFilters } from '../../lib/model-filters.js';
 import { useModelLists } from '../../lib/model-lists.js';
 
 const styles = StyleSheet.create({
@@ -42,19 +42,22 @@ export interface ChoiceFacts extends ReturnType<typeof modelEffort> {
 }
 
 const LATEST_KEY = 'metro.chat.models.latest';
-const latestOnly = (key: string): boolean => readItem(key) === 'on';
-const keepLatest = (key: string, on: boolean): void => { writeItem(key, on ? 'on' : null); };
+const CREDIT_KEY = 'metro.chat.models.credit';
+const switchedOn = (key: string): boolean => readItem(key) !== 'off';
+const keepSwitch = (key: string, on: boolean): void => { writeItem(key, on ? null : 'off'); };
 
 function useFilters() {
-  const [latest, save] = useKeptChoice(LATEST_KEY, latestOnly, keepLatest);
+  const [latest, keepLatest] = useKeptChoice(LATEST_KEY, switchedOn, keepSwitch);
+  const [credit, keepCredit] = useKeptChoice(CREDIT_KEY, switchedOn, keepSwitch);
   const [choice, choose] = useState({ family: '', account: '' });
   const [zdrOnly, filter] = useState(false);
   const [query, change] = useState('');
-  const filters = { ...choice, latest };
+  const filters = { ...choice, latest, credit };
   const active = choice.family !== '' || choice.account !== '' || zdrOnly;
   const update = (patch: Partial<ModelFilters>): void => {
     const next = { ...filters, ...patch };
-    if (next.latest !== latest) save(next.latest);
+    if (next.latest !== latest) keepLatest(next.latest);
+    if (next.credit !== credit) keepCredit(next.credit);
     choose({ family: next.family, account: next.account });
   };
   const reset = (): void => {
@@ -67,9 +70,31 @@ function useFilters() {
 
 const stepsOf = (settings: ModelSettings | undefined) => [...routeSteps(settings?.route ?? null), ...routeSteps(settings?.helpers?.route ?? null)];
 
-function useBrowse(settings: ModelSettings | undefined, facts: ChoiceFacts) {
+function useReadingTime(windows: GatewayWindow[]): number {
+  const [, update] = useState(0);
+  const now = Date.now();
+  const next = nextUsageChange(windows, now);
+  useEffect(() => {
+    if (!Number.isFinite(next)) return undefined;
+    const timer = setTimeout(() => { update((tick) => tick + 1); }, Math.max(0, next - Date.now()));
+    return () => { clearTimeout(timer); };
+  }, [next]);
+  return now;
+}
+
+function useStatus(settings: ModelSettings | undefined, full: boolean) {
+  const org = useOrgModelsQuery();
+  const windows = useGatewayWindows(true, full && org.isSuccess);
+  const now = useReadingTime(windows);
+  const accounts = new Map(settings?.connections.map((one) => [one.id, one]));
+  const status = (row: MenuRow) => availability(accounts.get(row.account), row.id, settings?.runner ?? null, windows, now);
+  return { now, status };
+}
+
+function useBrowse(settings: ModelSettings | undefined, facts: ChoiceFacts, full: boolean) {
   const [all, setAll] = useState(false);
   const search = useFilters();
+  const { now, status } = useStatus(settings, full);
   const results = all || search.query.trim() !== '';
   const connections = settings?.connections ?? [];
   const lists = useModelLists(usableAccounts(connections).map((account) => account.id));
@@ -78,8 +103,8 @@ function useBrowse(settings: ModelSettings | undefined, facts: ChoiceFacts) {
   const known = favorites.data ?? (favorites.isError ? [] : null);
   const steps = stepsOf(settings);
   const menu = route == null ? null : modelMenu({ connections, lists, pick: facts.live, steps, route: route.primary, routeName: facts.routeName,
-    query: search.query, zdrOnly: search.zdrOnly, filters: results ? search.filters : ALL_MODELS, favorites: known });
-  return { ...search, all, setAll, results, menu, lists };
+    query: search.query, zdrOnly: search.zdrOnly, filters: search.filters, favorites: known, spent: (row) => status(row).spent });
+  return { ...search, now, status, all, setAll, results, menu, lists };
 }
 
 type Browse = ReturnType<typeof useBrowse>;
@@ -116,7 +141,6 @@ function usePanel(browse: Browse, props: MenuProps, own: RefObject<View | null>)
     browse.reset();
     if (!touch) focusModel(own, 'search');
   };
-  const clear = (): void => { reset(); browse.update(ALL_MODELS); };
   const page = (catalog: boolean): void => {
     top();
     browse.reset();
@@ -127,10 +151,6 @@ function usePanel(browse: Browse, props: MenuProps, own: RefObject<View | null>)
   const open = (): void => {
     page(true);
     if (!touch) focusModel(own, 'search');
-  };
-  const showAll = (): void => {
-    browse.update(ALL_MODELS);
-    open();
   };
   const back = (): void => {
     page(false);
@@ -148,33 +168,17 @@ function usePanel(browse: Browse, props: MenuProps, own: RefObject<View | null>)
     else if (all) back();
     else props.close();
   };
-  return { all, results, edit, expanded, expand, adjusting, adjust, scroll, change, update, clear, page, open, showAll, back, escape, toggle: () => { setEdit(!edit); expand(null); } };
+  return { all, results, edit, expanded, expand, adjusting, adjust, scroll, change, update, page, open, back, escape, toggle: () => { setEdit(!edit); expand(null); } };
 }
 
 type Panel = ReturnType<typeof usePanel>;
-
-function useReadingTime(windows: GatewayWindow[]): number {
-  const [, update] = useState(0);
-  const now = Date.now();
-  const next = nextUsageChange(windows, now);
-  useEffect(() => {
-    if (!Number.isFinite(next)) return undefined;
-    const timer = setTimeout(() => { update((tick) => tick + 1); }, Math.max(0, next - Date.now()));
-    return () => { clearTimeout(timer); };
-  }, [next]);
-  return now;
-}
 
 function useRowActions(props: MenuProps, browse: Browse, panel: Panel, own: RefObject<View | null>): RowActions {
   const narrow = useIsNarrow();
   const touch = useIsTouch();
   const client = useQueryClient();
-  const org = useOrgModelsQuery();
-  const windows = useGatewayWindows(true, props.mode === 'full' && org.isSuccess);
-  const now = useReadingTime(windows);
-  const settings = props.facts.read.data;
-  const connections = settings?.connections ?? [];
-  const status = (row: MenuRow) => availability(connections.find((one) => one.id === row.account), row.id, settings?.runner ?? null, windows, now);
+  const { now, status } = browse;
+  const connections = props.facts.read.data?.connections ?? [];
   const onPick = (row: MenuRow): void => {
     if (status(row).reason !== null) return;
     const next = rowChoice(row);
@@ -214,12 +218,12 @@ function usePanelKeys(own: RefObject<View | null>, panel: Panel, browse: Browse,
 }
 
 function SearchTools({ panel, browse }: { panel: Panel; browse: Browse }): ReactNode {
-  const { menu, query, filters, active, zdrOnly } = browse;
+  const { menu, query, filters, zdrOnly } = browse;
   const filter = (on: boolean): void => { browse.filter(on); panel.change(query); };
   return (
     <>
       <SearchRow query={query} count={panel.results ? menu?.count ?? null : null} change={panel.change} clear={() => { panel.change(''); }} filter={panel.results && menu?.zdrFilter === true} zdrOnly={zdrOnly} onFilter={filter} />
-      {menu === null || !panel.results ? null : <Filters menu={menu} filters={filters} active={active || filters.latest} update={panel.update} clear={panel.clear} />}
+      {menu === null || !panel.results ? null : <Filters menu={menu} filters={filters} update={panel.update} />}
     </>
   );
 }
@@ -228,7 +232,7 @@ export function ModelMenu(props: MenuProps): ReactNode {
   const { facts, scope, close } = props;
   const full = props.mode === 'full';
   const own = useRef<View>(null);
-  const browse = useBrowse(full ? facts.read.data : undefined, facts);
+  const browse = useBrowse(full ? facts.read.data : undefined, facts, full);
   const panel = usePanel(browse, props, own);
   const actions = useRowActions(props, browse, panel, own);
   usePanelKeys(own, panel, browse, props);
@@ -244,7 +248,7 @@ export function ModelMenu(props: MenuProps): ReactNode {
       {searchable(browse) ? <SearchTools panel={panel} browse={browse} /> : null}
       <ScrollView ref={panel.scroll} style={styles.pane} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
         {line === null ? null : <Column padding={{ x: ROW_PAD, y: 8 }}><Text size="xs" color="secondary">{line}</Text></Column>}
-        {full ? <ChoiceList read={facts.read} menu={browse.menu} lists={browse.lists} actions={actions} open={panel.open} reset={panel.showAll} older={() => { panel.update({ latest: false }); }} /> : <LockedModel shown={facts.shown} />}
+        {full ? <ChoiceList read={facts.read} menu={browse.menu} lists={browse.lists} actions={actions} open={panel.open} reveal={() => { panel.update({ latest: false, credit: false }); }} /> : <LockedModel shown={facts.shown} />}
       </ScrollView>
       <Effort levels={facts.levels} open={panel.adjusting} toggle={() => { panel.adjust(!panel.adjusting); }} choose={choose} />
     </View>

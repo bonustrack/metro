@@ -4,7 +4,7 @@ import type { ModelOption } from '@metro-labs/client/api/model-options';
 import { pickRows, providerLabel, zdrOn, type PickRow } from '@metro-labs/client/api/providers';
 import { nameIn } from '../components/AgentModel.js';
 import { sameModel, type ModelChoice } from './chat-choice.js';
-import { ALL_MODELS, familyOf, filterModels, type ModelFilters } from './model-filters.js';
+import { ALL_MODELS, familyOf, filterModels, type HiddenModels, type ModelFilters } from './model-filters.js';
 import type { ListRead } from './model-lists.js';
 
 export interface Account {
@@ -44,7 +44,7 @@ export interface ModelMenu {
   zdrFilter: boolean;
   accounts: Account[];
   families: string[];
-  hidden: number;
+  hidden: HiddenModels;
   count: number | null;
 }
 
@@ -59,6 +59,7 @@ export interface MenuInput {
   favorites: readonly ChatModel[] | null;
   steps?: readonly ChatModel[];
   filters?: ModelFilters;
+  spent?: (row: MenuRow) => boolean;
 }
 
 export const usableAccounts = (connections: readonly ConnectionRow[]): ConnectionRow[] => connections.filter((c) => !c.signedOut);
@@ -145,8 +146,9 @@ function catalog(input: MenuInput, accounts: readonly ConnectionRow[]): MenuGrou
   });
 }
 
-function filtered(groups: MenuGroup[], query: string, zdrOnly: boolean, filters: ModelFilters): { visible: MenuGroup[]; hidden: number } {
-  let hidden = 0;
+function filtered(groups: MenuGroup[], input: MenuInput, zdrOnly: boolean, filters: ModelFilters): { visible: MenuGroup[]; hidden: HiddenModels } {
+  const hidden = { older: 0, spent: 0 };
+  const spent = input.spent ?? (() => false);
   const visible: MenuGroup[] = [];
   for (const group of groups) {
     const { account, pane } = group;
@@ -154,9 +156,10 @@ function filtered(groups: MenuGroup[], query: string, zdrOnly: boolean, filters:
     if (filters.account !== '' && filters.account !== account.id) continue;
     if (pane.kind !== 'models') visible.push(group);
     else {
-      const result = filterModels(pane.rows, query, filters);
-      hidden += result.hidden;
-      visible.push({ account, pane: { kind: 'models', rows: result.matches } });
+      const result = filterModels(pane.rows, input.query, filters, spent);
+      hidden.older += result.hidden.older;
+      hidden.spent += result.hidden.spent;
+      if (result.matches.length > 0 || result.hidden.older + result.hidden.spent === 0) visible.push({ account, pane: { kind: 'models', rows: result.matches } });
     }
   }
   return { visible, hidden };
@@ -202,13 +205,13 @@ function accountOptions(input: MenuInput) {
 
 function menuResults(input: MenuInput, all: MenuGroup[], zdrOnly: boolean) {
   const filters = input.filters ?? ALL_MODELS;
-  const { visible, hidden } = filtered(all, input.query, zdrOnly, filters);
+  const { visible, hidden } = filtered(all, input, zdrOnly, filters);
   const searching = input.query.trim() !== '';
   if (searching || filters.family !== '' || filters.account !== '') {
     return { ...searched(visible), searching, hidden, lead: null, favorites: null };
   }
   const lead = leadOf(input, all, zdrOnly);
-  const favorites = input.favorites === null ? null : favoritePane(input.favorites, visible);
+  const favorites = input.favorites === null ? null : favoritePane(input.favorites, zdrOnly ? visible : all);
   return { groups: visible, noMatch: false, searching, hidden, lead, favorites };
 }
 

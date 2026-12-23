@@ -11,12 +11,11 @@ import { accountName, type ModelMenu } from '../../lib/chat-model-menu.js';
 import type { ModelFilters } from '../../lib/model-filters.js';
 import { useIsTouch } from '../../lib/media.js';
 import { nextIndex } from '../../lib/menu-keys.js';
-import { GROW, NO_SHRINK, SHRINK, WEB } from '../../lib/style.js';
+import { NO_SHRINK, SHRINK, WEB } from '../../lib/style.js';
 
 const styles = StyleSheet.create({
   trigger: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0 },
   box: { width: 16, height: 16, marginRight: 2, borderWidth: 1, borderRadius: 4, justifyContent: 'center', alignItems: 'center' },
-  clear: { minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
 });
 
 interface Option {
@@ -89,30 +88,33 @@ function Filter({ name, options, value, select }: FilterProps & { name: 'Family'
   );
 }
 
+function Switch({ name, label, on, toggle }: { name: string; label: string; on: boolean; toggle: () => void }): ReactNode {
+  const palette = useKitPalette();
+  const box = { borderColor: on ? palette.link : palette.text, backgroundColor: on ? palette.link : 'transparent' };
+  return (
+    <Pressable accessibilityRole="switch" accessibilityLabel={name} aria-checked={on} onPress={toggle} style={[styles.trigger, NO_SHRINK]}>
+      <View style={[styles.box, box]}>{on ? <Icon name="check" color={palette.bg} size={ICON_SIZE.sm} /> : null}</View>
+      <Text size="sm" color={on ? 'link' : 'text'}>{label}</Text>
+    </Pressable>
+  );
+}
+
 interface FiltersProps {
   menu: ModelMenu;
   filters: ModelFilters;
-  active: boolean;
   update: (change: Partial<ModelFilters>) => void;
-  clear: () => void;
 }
 
-export function Filters({ menu, filters, active, update, clear }: FiltersProps): ReactNode {
-  const palette = useKitPalette();
-  const { family, account, latest } = filters;
+export function Filters({ menu, filters, update }: FiltersProps): ReactNode {
+  const { family, account, latest, credit } = filters;
   const families = menu.families.map((id) => ({ id, label: id }));
   const accounts = menu.accounts.map((item) => ({ id: item.id, label: accountName(item), short: item.detail ?? item.title }));
-  const box = { borderColor: latest ? palette.link : palette.text, backgroundColor: latest ? palette.link : 'transparent' };
   return (
     <Row align="center" gap={10} padding={{ x: PANE_GUTTER }}>
-      <Pressable accessibilityRole="switch" accessibilityLabel="Latest only" aria-checked={latest} onPress={() => { update({ latest: !latest }); }} style={[styles.trigger, NO_SHRINK]}>
-        <View style={[styles.box, box]}>{latest ? <Icon name="check" color={palette.bg} size={ICON_SIZE.sm} /> : null}</View>
-        <Text size="sm" color={latest ? 'link' : 'text'}>Latest only</Text>
-      </Pressable>
+      <Switch name="Latest only" label="Latest" on={latest} toggle={() => { update({ latest: !latest }); }} />
+      <Switch name="Has credit" label="Has credit" on={credit} toggle={() => { update({ credit: !credit }); }} />
       <Filter name="Family" options={families} value={family} select={(id) => { update({ family: id }); }} />
       <Filter name="Account" options={accounts} value={account} select={(id) => { update({ account: id }); }} />
-      <View style={GROW} />
-      {active ? <Pressable accessibilityRole="button" accessibilityLabel="Clear filters" onPress={clear} style={styles.clear}><Text size="sm">Clear</Text></Pressable> : null}
     </Row>
   );
 }

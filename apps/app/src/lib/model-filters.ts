@@ -11,9 +11,15 @@ export interface ModelFilters {
   family: string;
   account: string;
   latest: boolean;
+  credit: boolean;
 }
 
-export const ALL_MODELS: ModelFilters = { family: '', account: '', latest: false };
+export interface HiddenModels {
+  older: number;
+  spent: number;
+}
+
+export const ALL_MODELS: ModelFilters = { family: '', account: '', latest: false, credit: false };
 
 export const familyOf = (row: FilterRow): string => modelFamily(`${row.id} ${row.name}`);
 
@@ -75,16 +81,19 @@ function superseded(rows: FilterRow[]): Set<FilterRow> {
 
 const wordsOf = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-export function filterModels<T extends FilterRow>(rows: T[], query: string, filters: ModelFilters): { matches: T[]; hidden: number } {
+export function filterModels<T extends FilterRow>(rows: T[], query: string, filters: ModelFilters, spent: (row: T) => boolean): { matches: T[]; hidden: HiddenModels } {
   const words = wordsOf(query).split(' ');
-  const older = filters.latest ? superseded(rows) : new Set<FilterRow>();
-  let hidden = 0;
+  const empty = new Set(filters.credit ? rows.filter(spent) : []);
+  const older = filters.latest ? superseded(rows.filter((row) => !empty.has(row))) : new Set<FilterRow>();
+  const hidden = { older: 0, spent: 0 };
   const matches = rows.filter((row) => {
     if (filters.family !== '' && familyOf(row) !== filters.family) return false;
     const text = wordsOf(`${row.name} ${row.id} ${row.from ?? ''}`);
     if (!words.every((word) => text.includes(word))) return false;
-    if (!older.has(row)) return true;
-    hidden++;
+    if (row.selected) return true;
+    if (empty.has(row)) hidden.spent++;
+    else if (older.has(row)) hidden.older++;
+    else return true;
     return false;
   });
   return { matches, hidden };

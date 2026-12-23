@@ -51,6 +51,18 @@ describe('model picker availability', () => {
     expect(check([]).usage).toBeNull();
   });
 
+  test('no credit means full now, or full at the last reading with its reset still ahead', () => {
+    const spent = (window: GatewayWindow, extra: Partial<ConnectionRow> = {}) => availability(conn('codex', extra), 'gpt-6.3', true, [window], NOW).spent;
+    const resetAt = new Date(NOW + 1000).toISOString();
+    expect(spent(w('Weekly', 1))).toBe(true);
+    expect(spent(w('Weekly', 1, { at: OLD, resetAt }))).toBe(true);
+    expect(spent(w('Weekly', 1, { at: OLD }))).toBe(false);
+    expect(spent(w('Weekly', 1, { resetAt: new Date(NOW).toISOString() }))).toBe(false);
+    expect(spent(w('Weekly', 0.999))).toBe(false);
+    expect(spent(w('Credits', null))).toBe(false);
+    expect(spent(w('Weekly', 1), { signedOut: true })).toBe(false);
+  });
+
   test('key credit is not a quota percentage, and a balance alone is not a limit', () => {
     const router = conn('openrouter');
     const check = (used: number | null, at = NOW) => availability(router, 'openai/gpt-5', null, [w('Credits', used, { at, detail: '$1 left' })], NOW);

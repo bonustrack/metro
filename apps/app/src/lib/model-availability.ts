@@ -10,6 +10,7 @@ export interface Availability {
   reason: string | null;
   usage: string | null;
   warning: boolean;
+  spent: boolean;
   windows: GatewayWindow[];
 }
 
@@ -62,8 +63,11 @@ export function availability(conn: ConnectionRow | undefined, id: string, runner
   return statusOf(windows, reason, now);
 }
 
+const isSpent = (w: GatewayWindow, now: number): boolean => w.used !== null && w.used >= 1 && (w.resetAt !== null || !staleReading(w, now));
+
 function statusOf(windows: GatewayWindow[], reason: string | null, now: number): Availability {
-  const quiet = { reason, usage: null, warning: false, windows };
+  const spent = reason === null && windows.some((w) => isSpent(w, now));
+  const quiet = { reason, usage: null, warning: false, spent, windows };
   if (reason !== null) return quiet;
   const fresh = limitingWindow(windows.filter((w) => !staleReading(w, now)));
   const most = fresh ?? limitingWindow(windows);
@@ -72,5 +76,5 @@ function statusOf(windows: GatewayWindow[], reason: string | null, now: number):
   const usage = usageWords(most.used, credit);
   if (fresh === null) return { ...quiet, usage: usage === null ? null : `${usage} · Stale` };
   const limit = credit ? 'Key limit reached' : 'Limit reached';
-  return { windows, usage, reason: most.used >= 1 ? limit : null, warning: most.used > USAGE_LIMIT };
+  return { windows, spent, usage, reason: most.used >= 1 ? limit : null, warning: most.used > USAGE_LIMIT };
 }

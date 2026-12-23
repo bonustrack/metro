@@ -244,18 +244,35 @@ describe('the model menu', () => {
   test('latest compares numeric versions inside one model line and connection before searching', () => {
     const ids = ['gpt-5.9', 'gpt-5.10', 'gpt-5.3-codex', 'gpt-5.2-codex', 'gpt-5-mini', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol'];
     const catalogs = new Map([[CODEX, ready(ids.map((id) => option(id)))], [ROUTER, ready([option('gpt-5.9'), option('gemini-4-neon-high')])]]);
-    const filters = { family: 'GPT', account: '', latest: true };
+    const filters = { family: 'GPT', account: '', latest: true, credit: false };
     const browse = (extra: Partial<MenuInput>) => modelMenu(input({ lists: catalogs, route: null, filters, ...extra }));
     const shown = browse({});
     expect(shown.rows.map((row) => row.id)).toEqual(['gpt-5-mini', 'gpt-5.3-codex', 'gpt-5.10', 'gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-5.9']);
     expect(shown.families).toEqual(['GPT', 'Gemini']);
-    expect(shown.hidden).toBe(3);
+    expect(shown.hidden).toEqual({ older: 3, spent: 0 });
     const search = browse({ query: 'astra 6.2', filters: { ...filters, account: CODEX } });
-    expect([search.noMatch, search.hidden, search.count, search.accounts.length]).toEqual([true, 1, 0, 2]);
+    expect([search.noMatch, search.hidden.older, search.count, search.accounts.length]).toEqual([true, 1, 0, 2]);
     expect(browse({ query: 'astra 6.2', pick: ROUTE }).rows.map((row) => row.selected)).toEqual([true]);
     expect(browse({ query: 'astra 6.2', filters: { ...filters, latest: false } }).count).toBe(1);
     expect(browse({ query: 'gpt', zdrOnly: true, filters: { ...filters, account: CODEX } }).noMatch).toBe(true);
     expect(browse({ query: 'gpt', zdrOnly: true }).rows.map((row) => row.id)).toEqual(['gpt-5.9']);
+  });
+
+  test('models without credit are hidden, except favorites and the selection, and the newest version left takes their place', () => {
+    const catalogs = new Map([[CODEX, ready([option('gpt-6.2'), option('gpt-6.3')])], [ROUTER, ready([option('meta/llama')])]]);
+    const filters = { family: '', account: '', latest: true, credit: true };
+    const browse = (gone: string[], extra: Partial<MenuInput> = {}) => modelMenu(input({ lists: catalogs, route: null, filters, spent: (row) => gone.includes(row.id), ...extra }));
+    const ids = (menu: ReturnType<typeof modelMenu>) => menu.rows.map((row) => row.id);
+    expect(ids(browse([]))).toEqual(['gpt-6.3', 'meta/llama']);
+    const partly = browse(['gpt-6.3']);
+    expect([ids(partly), partly.hidden]).toEqual([['gpt-6.2', 'meta/llama'], { older: 0, spent: 1 }]);
+    const all = browse(['gpt-6.2', 'gpt-6.3'], { favorites: [PICK] });
+    expect([ids(all), all.groups.map((group) => group.account.id), all.count]).toEqual([['meta/llama'], [ROUTER], 1]);
+    expect(all.favorites).toEqual({ kind: 'models', rows: [expect.objectContaining({ id: PICK.model })] });
+    expect(ids(browse(['gpt-6.2', 'gpt-6.3'], { pick: PICK }))).toEqual(['gpt-6.3', 'meta/llama']);
+    const searched = browse(['gpt-6.2', 'gpt-6.3'], { query: 'gpt' });
+    expect([searched.noMatch, searched.hidden.spent]).toEqual([true, 2]);
+    expect(ids(browse(['gpt-6.3'], { filters: { ...filters, credit: false } }))).toEqual(['gpt-6.3', 'meta/llama']);
   });
 
   test('retains different tiers, aliases, unknowns and the newest dated snapshot without assuming catalog order', () => {
@@ -266,9 +283,9 @@ describe('the model menu', () => {
     ];
     const old = ['claude-3-5-sonnet-20241022', 'claude-opus-4-7', 'claude-opus-5-5-20261130', 'gemini-2.5-pro', 'gpt-4o-2024-05-13'];
     const data = ready([...keep, ...old].map((id) => option(id)));
-    const result = modelMenu(input({ connections: CONNECTIONS.slice(0, 1), lists: new Map([[CODEX, data]]), route: null, filters: { family: '', account: '', latest: true } }));
+    const result = modelMenu(input({ connections: CONNECTIONS.slice(0, 1), lists: new Map([[CODEX, data]]), route: null, filters: { family: '', account: '', latest: true, credit: false } }));
     expect(result.rows.map((row) => row.id).sort()).toEqual(keep.sort());
-    expect(result.hidden).toBe(old.length);
+    expect(result.hidden.older).toBe(old.length);
     expect(result.families).toContain('Other');
   });
 
