@@ -10,22 +10,19 @@ import {
   appendMessage,
   deleteChat,
   lastMessagesOf,
-  markSeen,
-  markUnread,
   messageOf,
   peopleOf,
   pinsOf,
   replyOf,
   orderPins,
   setPinned,
-  setPlace,
   touchChat,
   updateChat,
   WAITING_MAX,
-  type ChatPlace,
   type ChatRow,
   type ChatShared,
 } from '../db/chats.js';
+import { markSeen, markUnread, setPlace, type ChatPlace } from '../db/chat-reads.js';
 import { dropChatSessions } from '../db/agent-sessions.js';
 import { tagsOfChat } from '../db/chat-tags.js';
 import type { Database } from '../db/client.js';

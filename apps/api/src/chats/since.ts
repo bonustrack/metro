@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { EARLIER_MAX } from '../db/chat-window.js';
-import type { ChatPlace } from '../db/chats.js';
+import type { ChatPlace } from '../db/chat-reads.js';
 import type { MessageView, PageTickets } from './model.js';
 import type { ChatPage, ChatWindow } from './read.js';
 

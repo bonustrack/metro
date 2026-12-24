@@ -30,21 +30,17 @@ import {
   chatOf,
   insertChat,
   lastMessagesOf,
-  markSeen,
   membersAmong,
   messagesOf,
   peopleOf,
   pinsOf,
-  placeOf,
-  seenOf,
   visibleChats,
-  type ChatPlace,
   type ChatRow,
   type LastMessage,
   type MessageRow,
   type Person,
-  type Seen,
 } from '../db/chats.js';
+import { markSeen, placeOf, seenOf, type ChatPlace, type Seen } from '../db/chat-reads.js';
 import { messagesBetween } from '../db/chat-window.js';
 import type { LiveNotices } from '../live/notices.js';
 import { mentionable } from './mentions.js';
