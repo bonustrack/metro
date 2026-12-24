@@ -193,6 +193,29 @@ describe('a Codex chat process', () => {
     await ended(run);
   });
 
+  for (const queued of [false, true]) {
+    test(`a rejected start lets ${queued ? 'an already queued' : 'a later'} message run without replay or a retired turn's events`, async () => {
+      const run = startChat(turn('msg00000014', 'REJECT'));
+      try {
+        if (queued) await until(() => run.lines.some((line) => line.t === 'took'), 'first message taken');
+        else await until(() => doneOf(run, 'msg00000014') !== undefined, 'the rejection');
+        run.send(turn('msg00000015', 'LATE'));
+        await until(() => doneOf(run, 'msg00000015') !== undefined, 'the next answer');
+        const taken = run.lines.findIndex((line) => line.t === 'took' && line.r === 'msg00000015');
+        expect(taken).toBeGreaterThan(0);
+        expect(taken < run.lines.findIndex((line) => line.t === 'done')).toBe(queued);
+        expect(requests(run, 'turn/start').map(inputText)).toEqual([expect.stringContaining('REJECT'), expect.stringContaining('LATE')]);
+        expect(run.lines.filter((line) => line.t === 'done')).toEqual([
+          { t: 'done', r: 'msg00000014', state: 'error', error: expect.stringContaining('Start refused') },
+          { t: 'done', r: 'msg00000015', state: 'done', error: null, tokens: 107 },
+        ]);
+        expect(textOf(run, 'msg00000015')).toBe('Hello there');
+      } finally {
+        await ended(run);
+      }
+    });
+  }
+
   test('a stop interrupts the turn and ends its reply as stopped', async () => {
     const run = startChat(turn('msg00000008', 'SLOW'));
     await until(() => textOf(run, 'msg00000008') === 'Working', 'the first words');

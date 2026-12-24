@@ -93,8 +93,16 @@ const HANDLERS: Record<string, (params: Json, id: unknown) => void> = {
   'turn/start': (params, id) => {
     turns += 1;
     const turn = `turn-${String(turns)}`;
+    const thread = String(params.threadId);
+    const text = textOf(params);
+    if (text.includes('REJECT')) return out({ id, error: { code: -32600, message: 'Start refused' } });
+    if (text.includes('LATE')) notify('turn/started', { threadId: thread, turn: { id: 'turn-1' } });
     out({ id, result: { turn: { id: turn, status: 'inProgress' } } });
-    play(String(params.threadId), turn, textOf(params));
+    if (text.includes('LATE')) {
+      say(thread, 'turn-1', 'old', ['Wrong answer']);
+      finish(thread, 'turn-1');
+    }
+    play(thread, turn, text);
   },
   'turn/steer': (params, id) => {
     if (waiting === null || params.expectedTurnId !== waiting.turn) {

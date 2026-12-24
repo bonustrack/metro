@@ -41,6 +41,8 @@ export class CodexChat {
   private rpc: CodexRpc | null = null;
   private thread: string | null = null;
   private active: CodexTurn | null = null;
+  private readonly early: { method: string; params: Params }[] = [];
+  private requireConfirmedStart = false;
   private starting: Entry | null = null;
   private readonly queue: Entry[] = [];
   private readonly subs = new Set<string>();
@@ -217,14 +219,29 @@ export class CodexChat {
       this.lastOwners = owners;
       this.lastChoice = entry.choice;
     }
-    const result = await this.rpcOf().request('turn/start', { threadId: this.thread, input, ...choiceParams(entry.choice, this.settingsOf()) });
-    this.bind(turn, idOf(result.turn));
+    try {
+      const result = await this.rpcOf().request('turn/start', { threadId: this.thread, input, ...choiceParams(entry.choice, this.settingsOf()) });
+      if (this.active !== turn) return;
+      turn.id = idOf(result.turn);
+      if (turn.id === null) throw new Error('Codex returned no turn ID');
+    } catch (err) {
+      this.startFailed(turn, err);
+      return;
+    }
+    if (reply.stopping) this.interrupt(turn);
+    for (const { method, params } of this.early.splice(0)) {
+      if (this.active === turn) this.mainEvent(method, params);
+    }
   }
 
-  private bind(turn: CodexTurn, id: string | null): void {
-    if (id === null || turn.id !== null) return;
-    turn.id = id;
-    if (turn.reply.stopping) this.interrupt(turn);
+  private startFailed(turn: CodexTurn, err: unknown): void {
+    if (this.active !== turn) return;
+    this.active = null;
+    this.early.length = 0;
+    this.requireConfirmedStart = true;
+    log.warn({ err: errMsg(err) }, 'codex: the turn start was not confirmed');
+    const error = clip(`Metro could not confirm that Codex started this reply: ${readableError(errMsg(err))}`, CHAT_ERROR_MAX);
+    turn.reply.finish(turn.reply.stopping ? STOPPED : { state: 'error', error });
   }
 
   private async steer(entry: Entry): Promise<void> {
@@ -275,7 +292,6 @@ export class CodexChat {
   }
 
   private readonly main: Record<string, (params: Params) => void> = {
-    'turn/started': (params) => { this.mainStarted(params); },
     'turn/completed': (params) => { this.completed(params); },
     'item/started': (params) => { this.items.started(params); },
     'item/completed': (params) => { this.items.completed(params, true); },
@@ -297,26 +313,31 @@ export class CodexChat {
   private notified(method: string, params: Params): void {
     if (this.closed) return;
     const thread = typeof params.threadId === 'string' ? params.threadId : this.thread;
-    if (thread === null || thread === this.thread) this.main[method]?.(params);
-    else this.sub[method]?.(params, thread);
+    if (thread !== null && thread !== this.thread) this.sub[method]?.(params, thread);
+    else if (method === 'turn/started') this.mainStarted(params);
+    else this.mainEvent(method, params);
+  }
+
+  private mainEvent(method: string, params: Params): void {
+    const turn = this.active;
+    const handle = this.main[method];
+    if (turn === null || handle === undefined) return;
+    if (turn.id === null) this.early.push({ method, params });
+    else if ((params.turnId ?? idOf(params.turn)) === turn.id) handle(params);
   }
 
   private mainStarted(params: Params): void {
     const id = idOf(params.turn);
-    if (this.active !== null) {
-      this.bind(this.active, id);
-      return;
-    }
-    const turn = new CodexTurn(this.openPost(), [...this.lastOwners], this.lastChoice);
-    this.active = turn;
+    if (this.active !== null || this.requireConfirmedStart || id === null) return;
+    this.active = new CodexTurn(this.openPost(), [...this.lastOwners], this.lastChoice);
+    this.active.id = id;
     this.quiet = false;
-    this.bind(turn, id);
   }
 
   private completed(params: Params): void {
     const turn = this.active;
     const info = isRecord(params.turn) ? params.turn : {};
-    if (turn === null || (turn.id !== null && idOf(info) !== turn.id)) return;
+    if (turn === null) return;
     this.active = null;
     const outcome = turnOutcome(info, turn.reply.stopping, this.lastError);
     if (turn.person) this.answered(turn, outcome);

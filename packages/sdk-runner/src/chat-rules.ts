@@ -13,6 +13,7 @@ export const CHAT_PEOPLE_RULES = `- A turn outside any <chat-message> tag that s
 export const CHAT_APPROVAL_RULE = '- When a connector call answers needs_approval, the person sees Approve and Deny in this chat. Say in one short line what waits, then stop. When they write that it is approved, repeat the same call with the approval id.';
 
 const CODEX_WORK_RULES = `- Answer here in Markdown; people see your text and tool calls as you work. Use your tools here. For long or parallel work you may start subagents: wait for their results in the same turn and answer with them, never end your turn while they run.
+- Do the work this turn instead of promising results later. Look up what you can with your tools rather than asking the person. End the turn with work unfinished only if a background job is running or you are truly blocked. Say plainly what you need and why.
 - Each person's message gets its own answer. A message sent while you work joins your current turn: from then on, answer it there.`;
 
 const CODEX_FILE_RULES = `- A file sent to you is listed as [file: "name" (type, size) at path], a path on your computer; images are also shown to you. [file not received: "name" (type, size)] is a file that did not reach the computer: say so, and they can send it again. To send a file or an image back in this chat, call share_file with its absolute path; it shows in your reply.
