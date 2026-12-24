@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { AgentDefinition, HookCallback, HookJSONOutput, Options, Query } from '@anthropic-ai/claude-agent-sdk';
 import { isRecord } from '@metro-labs/core/is-record';
+import { WORKER_MODEL, WORKER_TYPE, workerChoice } from '@metro-labs/core/worker-choice';
+import { WorkerSearch } from './worker-search.js';
+import type { RunnerConfig } from './config.js';
 import { WORKER_PROMPT } from '@metro-labs/core/runner-agents';
 
 const ROUTE_MAX = 32;
@@ -11,7 +14,7 @@ export const WORKER_CLAUDE_MODELS: readonly string[] = ['claude-opus-5-5', 'clau
 const routeIds = (models: readonly string[]): string[] => [...new Set(models.slice(0, ROUTE_MAX))];
 
 export const allowedOnly = (model: string | null, routeModels: readonly string[] = []): Parameters<Query['applyFlagSettings']>[0] =>
-  model === null ? { availableModels: null, enforceAvailableModels: null } : { availableModels: [...new Set([model, ...routeIds(routeModels), ...WORKER_CLAUDE_MODELS])], enforceAvailableModels: true };
+  model === null ? { availableModels: null, enforceAvailableModels: null } : { availableModels: [...new Set([model, ...routeIds(routeModels), ...WORKER_CLAUDE_MODELS, WORKER_MODEL])], enforceAvailableModels: true };
 
 function nameOf(model: string): string {
   const slug = model.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 49);
@@ -31,12 +34,27 @@ function definitions(main: string, routeModels: readonly string[]): Map<string, 
 
 const denied = (reason: string): HookJSONOutput => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
 
+type Search = Pick<WorkerSearch, 'check'>;
+
+function preflight(prompt: unknown, search: Search): Promise<HookJSONOutput> {
+  const id = workerChoice(prompt);
+  if (id === null) return Promise.resolve(denied('Use worker_models, then start the prompt with Metro model: <choice> on its own line.'));
+  return search.check(id).then((reason) => reason === null ? {} : denied(reason));
+}
+
+export function chatWorkers(cfg: RunnerConfig, chat: string | null) {
+  const search = chat === null ? undefined : new WorkerSearch(cfg, chat);
+  const choices = search === undefined ? cfg.routeModels : search.access().then((allowed) => allowed ? cfg.routeModels : []);
+  return { search, choices };
+}
+
 export class WorkerModels {
   private readonly enabled = new Set<string>();
 
-  register(options: Options, routeModels: readonly string[]): Options {
+  register(options: Options, routeModels: readonly string[], search?: Search): Options {
     if (options.model === undefined) return options;
     const agents = definitions(options.model, routeModels);
+    if (search !== undefined) agents.set(WORKER_TYPE, { description: 'Worker on any exact choice from worker_models. First prompt line: Metro model: <provider>:<id>', model: WORKER_MODEL, prompt: WORKER_PROMPT, effort: 'xhigh' });
     if (agents.size === 0) return options;
     const check: HookCallback = (input) => {
       if (input.hook_event_name !== 'PreToolUse' || !isRecord(input.tool_input)) return Promise.resolve({});
@@ -45,6 +63,7 @@ export class WorkerModels {
       if (asked === undefined) return Promise.resolve({});
       if (model !== undefined) return Promise.resolve(denied('This worker type already selects a model. Start it without the model field.'));
       if (!this.enabled.has(asked)) return Promise.resolve(denied(`Metro cannot select ${asked} on the current route. Use another listed worker or the default worker.`));
+      if (asked === WORKER_MODEL && search !== undefined) return preflight(input.tool_input.prompt, search);
       return Promise.resolve({});
     };
     const pre = [...(options.hooks?.PreToolUse ?? []), { matcher: 'Agent|Task', hooks: [check] }];
@@ -54,6 +73,7 @@ export class WorkerModels {
   async apply(session: Pick<Query, 'applyFlagSettings'>, model: string | null, routeModels: readonly string[]): Promise<void> {
     this.enabled.clear();
     await session.applyFlagSettings(allowedOnly(model, routeModels));
+    if (model !== null) this.enabled.add(WORKER_MODEL);
     if (model !== null) for (const id of routeIds(routeModels)) if (id !== model) this.enabled.add(id);
   }
 }

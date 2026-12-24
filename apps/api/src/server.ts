@@ -59,7 +59,7 @@ import { handleModelsApiRequest } from './models/api.js';
 import { handleAgentModelsRequest, type AgentModelsDeps } from './models/agent-api.js';
 import { ClaudeLogins } from './models/claude-signin.js';
 import { codexLogins, deviceLogins, geminiLogins, openrouterLogins, type ModelsDeps } from './models/deps.js';
-import { ListCache } from './models/list-cache.js';
+import { ListCache } from '@metro-labs/connectors/list-cache';
 import { OPENROUTER_CALLBACK } from './models/openrouter-login.js';
 import { handleChatsApiRequest, type ChatsApiDeps } from './chats/api.js';
 import { handleSharedChatsRequest } from './chats/shared.js';

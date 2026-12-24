@@ -2,11 +2,16 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import {
   agentIdForKey,
   hasAnyKey,
+  isRunnerKey,
   registerKey,
   setKeyMap,
+  setRunnerKey,
 } from '../src/agents/keys.ts';
 
-afterEach(() => setKeyMap([]));
+afterEach(() => {
+  setKeyMap([]);
+  setRunnerKey(null);
+});
 
 describe('key map', () => {
   test('resolves an agent id from a materialized key', () => {
@@ -79,11 +84,22 @@ describe('key map', () => {
     expect(hasAnyKey()).toBe(false);
   });
 
+  test('the runner check only reports whether the supplied key is the current runner key', () => {
+    setKeyMap([{ key: 'mk_agent', agentId: 'agent000001' }]);
+    setRunnerKey('mrk_runner');
+    expect(isRunnerKey('mrk_runner')).toBe(true);
+    expect(isRunnerKey('mk_agent')).toBe(false);
+    expect(isRunnerKey('mrk_other')).toBe(false);
+    setRunnerKey(null);
+    expect(isRunnerKey('mrk_runner')).toBe(false);
+  });
+
   test('the map exposes no way to read a key back out of it', async () => {
     const mod: Record<string, unknown> = await import('../src/agents/keys.ts');
     expect(Object.keys(mod).sort()).toEqual([
       'agentIdForKey',
       'hasAnyKey',
+      'isRunnerKey',
       'registerKey',
       'setKeyMap',
       'setRunnerKey',

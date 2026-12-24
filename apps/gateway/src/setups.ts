@@ -1,11 +1,13 @@
+import { WORKER_PREFIX, workerChoice } from '@metro-labs/core/worker-choice';
 import type { FetchLike } from '@metro-labs/core/stations/oauth';
 import type { Database } from '@metro-labs/connectors/db/database';
 import { agentModelSetup } from '@metro-labs/connectors/db/model-delivery';
-import { orgModelStore } from '@metro-labs/connectors/db/models';
+import { connectionsOf, orgModelStore } from '@metro-labs/connectors/db/models';
 import { agentConnection, agentModelsOf } from '@metro-labs/connectors/model-agent';
 import { refreshModelConnection, type ModelRefreshDeps } from '@metro-labs/connectors/model-refresh';
+import { WorkerCatalog, workerRoutes, searchWorkers } from './worker-catalog.js';
 import { deliveredOf, refreshedConnection, setupOf } from '@metro-labs/inference/delivered';
-import type { Connection, ModelSetup } from '@metro-labs/inference/model-config';
+import { prefixedModel, type Route, type Connection, type ModelSetup } from '@metro-labs/inference/model-config';
 import { callerScope, type Caller } from './callers.js';
 
 const SETUP_TTL_MS = 10_000;
@@ -29,7 +31,28 @@ const keyOf = (caller: Caller): string => (caller.agent === null ? `${caller.own
 export class Setups {
   private readonly held = new Map<string, Held>();
 
-  constructor(private readonly deps: SetupDeps) {}
+  private readonly catalog: WorkerCatalog;
+
+  constructor(private readonly deps: SetupDeps) {
+    this.catalog = new WorkerCatalog(this.refreshDeps());
+  }
+
+  private async accounts(caller: Caller, setup: ModelSetup, provider?: string) {
+    const rows = await connectionsOf(this.deps.db(), caller.owner, provider);
+    const accounts = await this.catalog.read(rows, setup);
+    this.deps.loaded?.(caller.owner, accounts.map((account) => account.connection));
+    return accounts;
+  }
+
+  async search(caller: Caller, setup: ModelSetup, input: unknown) {
+    return searchWorkers(await this.accounts(caller, setup), input);
+  }
+
+  async workers(caller: Caller, setup: ModelSetup, choice: string): Promise<Route[]> {
+    const provider = workerChoice(WORKER_PREFIX + choice) === choice ? prefixedModel(choice)?.provider : undefined;
+    const accounts = provider === undefined ? [] : await this.accounts(caller, setup, provider);
+    return workerRoutes(accounts, choice);
+  }
 
   private refreshDeps(): ModelRefreshDeps {
     return { key: this.deps.key, store: orgModelStore(this.deps.db), fetch: this.deps.fetch, now: this.deps.now };

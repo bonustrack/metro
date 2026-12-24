@@ -50,6 +50,7 @@ import { NAMED_MODELS } from './named.js';
 import { modelsBody, notReady, routeLabel, type Connection, type ModelSetup, type Provider, type Route } from './model-config.js';
 import { refusePick, takeChatPick } from './chat-pick.js';
 import { namedAsk } from './model-line.js';
+import type { WorkerAccess } from './worker-pick.js';
 import { planOf } from './plan.js';
 import { codexMessages, forgetCacheRefusals, type CodexDeps } from './codex.js';
 import { forgetCodexVersion } from './codex-version.js';
@@ -81,6 +82,7 @@ export interface ModelDeps {
   scope?: string;
   named?: boolean;
   mayPick?: boolean;
+  workers?: WorkerAccess;
 }
 
 export interface GatewayDeps extends ModelDeps {
@@ -316,7 +318,7 @@ async function dispatch(req: IncomingMessage, res: ServerResponse, path: string,
   const pick = takeChatPick(req);
   const parsed = parseJson(raw);
   const sent = fitToolSearch(req, parsed);
-  const plan = planOf(req, sent, setup, requestedModel(sent), deps, pick);
+  const plan = await planOf(req, sent, setup, requestedModel(sent), deps, pick);
   const { lane, kind, routes } = plan;
   const asked: Request = { path, lane, kind, raw, parsed, sent, body: shapedFor(req, sent, setup, kind), setup, held: plan.held };
   for (const [at, route] of routes.entries()) {

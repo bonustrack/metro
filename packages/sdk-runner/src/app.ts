@@ -6,6 +6,7 @@ import type { Activity } from './activity.js';
 import { approvalsThrough } from './approvals.js';
 import type { RunnerConfig } from './config.js';
 import { MetroLink } from './link.js';
+import { WorkerSearch } from './worker-search.js';
 import { Runner, runnerOptions } from './runner.js';
 import { sessionMemory } from './memory.js';
 import { sessionRules } from './session-rules.js';
@@ -35,7 +36,8 @@ async function connected(cfg: RunnerConfig, hooks: AppHooks, release: () => Prom
   const store = new SessionStore(cfg.statePath, cfg.claudeDir, cfg.cwd);
   let tools: MetroTools | null = null;
   const automationStore = new AutomationStore(join(dirname(cfg.statePath), 'automation'));
-  const runner = new Runner({ store, automationStore, routeModels: cfg.routeModels, readOnly: (tool) => tools?.readOnly(tool) ?? false, ...hooks });
+  const search = new WorkerSearch(cfg);
+  const runner = new Runner({ search, store, automationStore, routeModels: cfg.routeModels, readOnly: (tool) => tools?.readOnly(tool) ?? false, ...hooks });
   const link = await MetroLink.open(cfg.mcpUrl, cfg.key, {
     channel: (event) => { runner.chat(event); },
     call: (notice) => { runner.calls.notice(notice); },
@@ -62,7 +64,7 @@ async function connected(cfg: RunnerConfig, hooks: AppHooks, release: () => Prom
     await release();
   };
   try {
-    tools = metroTools(link);
+    tools = metroTools(link, search);
     const resume = store.resumable();
     log.info({ resume, model: cfg.model, mode: cfg.permissionMode }, 'sdk-runner: starting the Agent SDK session');
     const approvals = approvalsThrough(link, (id, ask) => { hooks.activity?.approval(id, ask); runner.approval(id, ask); }, (tool, input) => runner.calls.approval(tool, input));

@@ -136,8 +136,13 @@ export async function hostIdIn(db: Database, owner: string): Promise<string> {
   return made;
 }
 
+export function connectionsOf(db: Database, owner: string, provider?: string): Promise<ModelConnectionRow[]> {
+  const which = provider === undefined ? undefined : eq(modelConnections.provider, provider);
+  return db.select().from(modelConnections).where(and(eq(modelConnections.owner, owner), which)).orderBy(modelConnections.createdAt, modelConnections.id);
+}
+
 async function listIn(db: Database, owner: string): Promise<OrgModels> {
-  const connections = await db.select().from(modelConnections).where(eq(modelConnections.owner, owner)).orderBy(modelConnections.createdAt, modelConnections.id);
+  const connections = await connectionsOf(db, owner);
   const defaults = await db.select({ agent: modelRoutes.agent, route: modelRoutes.route }).from(modelRoutes).where(routeOwned(owner, null));
   const overrides = await db
     .select({ agent: modelRoutes.agent, route: modelRoutes.route })

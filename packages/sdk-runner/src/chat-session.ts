@@ -24,7 +24,7 @@ import type { RunnerConfig } from './config.js';
 import { stageFor } from './stage-file.js';
 import { sessionMemory } from './memory.js';
 import type { OpenSession } from './runner.js';
-import { WorkerModels } from './worker-models.js';
+import { chatWorkers, WorkerModels } from './worker-models.js';
 import { startedCommand } from './session-watch.js';
 import { chatServer, type SharedFile } from './share-file.js';
 
@@ -80,7 +80,8 @@ export class ChatSession {
     this.asking = first;
     this.headers = new ChatHeaders(process.env.ANTHROPIC_CUSTOM_HEADERS, request);
     this.load = this.loader ?? skillLoader(cfg.mcpUrl, cfg.key);
-    const [memory, staged, metro] = await Promise.all([this.memory(cfg), this.stage(cfg, request.resume), this.openMetro(cfg, request.stream)]);
+    const { search, choices } = chatWorkers(cfg, request.chat);
+    const [memory, staged, metro, models] = await Promise.all([this.memory(cfg), this.stage(cfg, request.resume), this.openMetro(cfg, request.stream, search), choices]);
     this.metro = metro;
     this.images = imagesIn(cfg.computer, (name, args) => metro.call(name, args));
     if (this.closed || first.stopping) {
@@ -95,7 +96,7 @@ export class ChatSession {
     }
     const options = chatOptions(cfg, metro.tools.config, resume, this.canUseTool, this.headers.env(process.env), chatServer(this.share, cfg.agentHome, (title) => { this.out({ t: 'title', title }); }, undefined, this.tags.when(live), cfg.computer === null), live, live ? this.askers : null, memory);
     const workers = new WorkerModels();
-    const session = this.open({ prompt: this.input, options: workers.register(options, cfg.routeModels) });
+    const session = this.open({ prompt: this.input, options: workers.register(options, models, search) });
     this.session = session;
     workers.apply(session, cfg.model, cfg.routeModels).catch((err: unknown) => { log.warn({ err: errMsg(err) }, 'chat: the session could not be held to the Gateway page model'); });
     this.sendFirst(settled(request, resume !== null), first);

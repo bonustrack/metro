@@ -1,3 +1,4 @@
+import type { FetchLike } from '@metro-labs/core/stations/oauth';
 import { generateKeyPairSync, randomBytes, randomInt } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { agentKeyId, rawPublicKey } from '@metro-labs/http/agent-signature';
@@ -53,11 +54,11 @@ export interface TestApp {
   close: () => Promise<void>;
 }
 
-export async function startApp(db: Database, upstreams: Upstreams): Promise<TestApp> {
+export async function startApp(db: Database, upstreams: Upstreams, get: FetchLike = fetch, now = Date.now): Promise<TestApp> {
   const deps: GatewayAppDeps = {
     callerOf: callerLookup(() => db),
     askersMayPick: (owner, users) => askersMayUseGateway(db, owner, users),
-    setups: new Setups({ db: () => db, key: MASTER, fetch, now: Date.now }),
+    setups: new Setups({ db: () => db, key: MASTER, fetch: get, now }),
     calls: new CallLog(() => db, 10),
     windows: new WindowSaver(() => db),
     routeway: new RoutewayPrices(() => Promise.reject(new Error('no Routeway in tests'))),

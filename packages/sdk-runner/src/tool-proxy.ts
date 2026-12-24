@@ -2,6 +2,7 @@ import type { HookCallbackMatcher, McpSdkServerConfigWithInstance } from '@anthr
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolRequest, type CallToolResult, type ListToolsResult } from '@modelcontextprotocol/sdk/types.js';
 import { FORWARD_META, SKILL_TOOL } from '@metro-labs/core/skill-use';
+import { workerTool, type WorkerSearch } from './worker-search.js';
 import { SkillThreads } from './skill-threads.js';
 
 export const METRO_SERVER = 'metro';
@@ -19,7 +20,7 @@ export interface MetroTools {
   changed(): void;
 }
 
-export function metroTools(source: ToolSource): MetroTools {
+export function metroTools(source: ToolSource, search?: WorkerSearch): MetroTools {
   const instructions = source.instructions;
   const reads = new Set<string>();
   const forwarded = new Set<string>();
@@ -29,7 +30,8 @@ export function metroTools(source: ToolSource): MetroTools {
     { capabilities: { tools: { listChanged: true } }, ...(instructions === undefined ? {} : { instructions }) },
   );
   server.server.setRequestHandler(ListToolsRequestSchema, async () => {
-    const listed = await source.listTools();
+    const original = await source.listTools();
+    const listed = search === undefined ? original : { ...original, tools: [...original.tools.filter((tool) => tool.name !== workerTool.name), workerTool] };
     reads.clear();
     forwarded.clear();
     for (const tool of listed.tools) {
@@ -38,7 +40,10 @@ export function metroTools(source: ToolSource): MetroTools {
     }
     return listed;
   });
-  server.server.setRequestHandler(CallToolRequestSchema, (request, extra) => source.callTool(threads.marked(request.params), extra.signal));
+  server.server.setRequestHandler(CallToolRequestSchema, (request, extra) => {
+    if (search !== undefined && request.params.name === workerTool.name) return search.call(request.params.arguments);
+    return source.callTool(threads.marked(request.params), extra.signal);
+  });
   return {
     config: { type: 'sdk', name: METRO_SERVER, instance: server },
     threads: threads.matcher,

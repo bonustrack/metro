@@ -5,6 +5,9 @@
   "description": "The organization connector runtime shared by api.metro.box and mcp.metro.box: sealed secrets, OAuth refresh with its uncertainty records, the safe egress, tool listing, the connector, agent key and connector call tables with their store functions, the organization model connections and routes with their sealed secrets and Codex refresh, agent request authentication, the outbox of phone notifications, the reads, use counts and shared writes of organization skills, and memory, an agent's own and the organization's shared stores: its tables, store, sealing, limits and writes, and its read counts. No HTTP routing.",
   "type": "module",
   "exports": {
+    "./connection-models": "./src/connection-models.ts",
+    "./list-cache": "./src/list-cache.ts",
+    "./provider-lists": "./src/provider-lists.ts",
     "./model": "./src/model.ts",
     "./model-agent": "./src/model-agent.ts",
     "./model-lists": "./src/model-lists.ts",

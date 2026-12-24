@@ -11,7 +11,7 @@ import { handleAgentModelsRequest, type AgentModelsDeps } from '../src/models/ag
 import { handleModelsApiRequest } from '../src/models/api.ts';
 import { ClaudeLogins, type StartSignIn } from '../src/models/claude-signin.ts';
 import { codexLogins, deviceLogins, geminiLogins, openrouterLogins, type ModelsDeps } from '../src/models/deps.ts';
-import { ListCache } from '../src/models/list-cache.ts';
+import { ListCache } from '@metro-labs/connectors/list-cache';
 import { accessReader } from '../src/roles/access.ts';
 import type { Database } from '../src/db/client.ts';
 import { serve, testKeys } from './identity-helper.ts';

@@ -1,7 +1,7 @@
 import type { CallRoute, CallSource } from '@metro-labs/core/call';
 
 export const WORKER_MODEL_RULE =
-  "- To choose a worker model, find 'Worker on <provider>:<model>' in the agent list. Pass its exact metro- name as Agent's subagent_type instead of worker, set run_in_background: true and omit model. The model field only takes opus, sonnet, haiku or fable for Anthropic. Without a choice, use the default worker. Report missing or failed choices; do not probe the gateway or write agent files.";
+  '- To choose worker models, call worker_models. With no query it gives the top available choice per family. For each choice call Agent with subagent_type "metro-model", run_in_background: true, no model field, and the first prompt line "Metro model: <choice>" (copy the provider:id exactly), then the task. A listed "Worker on <provider>:<model>" also works by its metro- name. The model field only takes opus, sonnet, haiku or fable for Anthropic. Without a choice use the default worker. Report missing or failed choices; do not probe the gateway or write agent files.';
 
 export const FRONT_RULES = `You are the orchestrator of this agent's persistent Agent SDK session. Typed chat, live call words (<call> blocks), and background worker reports share this conversation.
 - Be fast. When you can answer a chat message at once, make the reaction and the answer one response of parallel tool calls (react and send together), with no typing signal. Use typing only when the answer will take a while.

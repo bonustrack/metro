@@ -1,26 +1,12 @@
+import { familySite } from '@metro-labs/core/model-family';
 import { PROVIDERS, usageOf, usesKey, type ConnectionRow, type ModelSettings, type Provider, type ProviderInfo } from './model.js';
 import { matchModels, type ModelOption } from './model-options.js';
 
 export const providerInfo = (p: Provider | undefined): ProviderInfo | undefined => PROVIDERS.find((x) => x.id === p);
 
-const MAKERS: readonly [RegExp, string, string][] = [
-  [/claude|anthropic/, 'https://anthropic.com', 'Claude'],
-  [/gpt|openai|codex|chatgpt/, 'https://openai.com', 'GPT'],
-  [/gemini|google/, 'https://gemini.google.com', 'Gemini'],
-  [/grok|x-ai/, 'https://x.ai', 'Grok'],
-  [/mistral/, 'https://mistral.ai', 'Mistral'],
-  [/qwen/, 'https://qwen.ai', 'Qwen'],
-];
+export { modelFamily } from '@metro-labs/core/model-family';
 
-export function modelFamily(model: string): string {
-  const id = model.toLowerCase();
-  return MAKERS.find(([maker]) => maker.test(id))?.[2] ?? 'Other';
-}
-
-export function modelSite(model: string, provider: Provider | undefined): string | null {
-  const id = model.toLowerCase();
-  return MAKERS.find(([maker]) => maker.test(id))?.[1] ?? providerInfo(provider)?.site ?? null;
-}
+export const modelSite = (model: string, provider: Provider | undefined): string | null => familySite(model) ?? providerInfo(provider)?.site ?? null;
 
 export const providerLabel = (p: Provider): string => providerInfo(p)?.label ?? p;
 

@@ -36,7 +36,7 @@ const chore = (body: Body): boolean => record(body.output_config).format !== und
 
 const messagesOf = (body: Body): unknown[] => (Array.isArray(body.messages) ? body.messages : []);
 
-function textsOf(content: unknown): string[] {
+export function textsOf(content: unknown): string[] {
   if (typeof content === 'string') return [content];
   if (!Array.isArray(content)) return [];
   return content.filter(isRecord).flatMap((block) => (block.type === 'text' && typeof block.text === 'string' ? [block.text] : []));

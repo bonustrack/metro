@@ -1,5 +1,7 @@
 import type { IncomingMessage } from 'node:http';
-import { CHAT_MODEL_HEADER, CHAT_USERS_HEADER } from '@metro-labs/core/chat';
+import { parseId } from '@metro-labs/core/ids';
+import { WORKER_SCOPE_HEADER } from '@metro-labs/core/worker-choice';
+import { CHAT_MCP_HEADER, CHAT_MODEL_HEADER, CHAT_USERS_HEADER } from '@metro-labs/core/chat';
 import { errMsg, log } from '@metro-labs/core/log';
 import { chatUsersOfHeader } from '@metro-labs/http/mcp-server-protocol';
 import type { Caller } from './callers.js';
@@ -21,4 +23,18 @@ export async function guardChatPick(req: IncomingMessage, caller: Caller, mayPic
   Reflect.deleteProperty(req.headers, CHAT_MODEL_HEADER);
   log.info({ agent: caller.agent, people: users.length }, 'gateway: someone this chat answers may not use the gateway, so the model picked for the chat is not used');
   return false;
+}
+
+export function workerPermission(req: IncomingMessage, caller: Caller, mayPick: AskersMayPick) {
+  const scope = req.headers[WORKER_SCOPE_HEADER];
+  Reflect.deleteProperty(req.headers, WORKER_SCOPE_HEADER);
+  const chat = req.headers[CHAT_MCP_HEADER];
+  const raw = req.headers[CHAT_USERS_HEADER];
+  const users = chatUsersOfHeader(raw);
+  return (kind: 'catalog' | 'route' = 'catalog') => {
+    if (caller.origin !== 'box') return Promise.resolve(false);
+    if (chat === undefined && raw === undefined) return Promise.resolve(scope === 'agent' || (scope === undefined && kind === 'route'));
+    if (scope !== undefined || parseId(chat) === null || users.length === 0) return Promise.resolve(false);
+    return allowed(caller, users, mayPick);
+  };
 }

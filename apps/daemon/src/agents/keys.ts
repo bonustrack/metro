@@ -35,6 +35,8 @@ function soleAgent(): string | undefined {
   return ids.size === 1 ? [...ids][0] : undefined;
 }
 
+export const isRunnerKey = (token: string): boolean => runnerKeyHash !== null && digest(token) === runnerKeyHash;
+
 export function agentIdForKey(token: string): string | undefined {
   if (token === '') return undefined;
   const hash = digest(token);

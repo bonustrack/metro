@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { CodexSecret } from '@metro-labs/connectors/model-secret';
-import { codexModels } from '../src/models/provider-lists.ts';
+import { codexModels } from '@metro-labs/connectors/provider-lists';
 
 const BACKEND = 'https://chatgpt.com/backend-api/codex/models?client_version=0.157.1';
 const PUBLIC = 'https://api.openai.com/v1/models';

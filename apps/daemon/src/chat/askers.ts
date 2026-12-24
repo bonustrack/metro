@@ -52,7 +52,8 @@ export function workingFor(proc: ChatProcess | undefined): string[] {
   if (proc === undefined) return [];
   const messages = [proc.lastAsked, ...[...proc.turns.values(), ...proc.revisable.values()].flatMap((turn) => turn.answers)];
   const users = messages.map((id) => proc.authors.get(id)).filter((user): user is string => user !== undefined);
-  return [...new Set(users)].slice(0, CHAT_ASKERS_MAX);
+  const distinct = [...new Set(users)];
+  return users.length === messages.length && distinct.length <= CHAT_ASKERS_MAX ? distinct : [];
 }
 
 export function turnAsker(proc: ChatProcess | undefined): string[] {

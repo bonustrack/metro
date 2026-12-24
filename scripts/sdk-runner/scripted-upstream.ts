@@ -8,6 +8,8 @@ export interface UpstreamRequest {
   workers: Record<string, string>;
   workerListChars: number;
   workerDenied: boolean;
+  catalog?: boolean;
+  searched?: boolean;
 }
 
 export interface ScriptedUpstream {
@@ -40,6 +42,13 @@ function answerFor(body: Record<string, unknown>, model: string, lines: string[]
   const last = JSON.stringify(messages.slice(lastAnswer + 1));
   const known = lines.at(-1);
   if (last.includes('task-notification') && !last.includes('tool_result') && known !== undefined) return { worker, blocks: send(known, `a worker reported, relayed on ${model}`) };
+  const exact = /EXACT ([\w.:/+\-]+)/.exec(last)?.[1];
+  if (exact !== undefined && !last.includes('tool_result')) {
+    return { worker, blocks: [{ type: 'tool_use', name: 'Agent', input: { description: 'exact check', prompt: `Metro model: ${exact}\n${WORKER_TASK}: reply done`, subagent_type: 'metro-model', run_in_background: true } }] };
+  }
+  if (last.includes('BROWSE WORKERS') && !last.includes('tool_result')) {
+    return { worker, blocks: [{ type: 'tool_use', name: 'mcp__metro__worker_models', input: { query: 'deep-model-511' } }] };
+  }
   if (last.includes('tool_result') || last.includes('task-notification')) return { worker, blocks: [{ type: 'text', text: 'done' }] };
   const line = [...last.matchAll(LINE_RE)].at(-1)?.[1];
   if (line !== undefined) lines.push(line);
@@ -129,7 +138,10 @@ function serve(req: IncomingMessage, res: ServerResponse, raw: Buffer, state: St
     );
     return;
   }
-  state.seen.push({ t: Date.now() - state.t0, model, worker, efforts: effortsOf(body), ...listed });
+  const history = JSON.stringify(body.messages);
+  const catalog = history.includes('metro-model: Worker on any exact choice');
+  const searched = history.includes('openrouter:vendor/deep-model-511');
+  state.seen.push({ catalog, searched, t: Date.now() - state.t0, model, worker, efforts: effortsOf(body), ...listed });
   const delay = worker ? Number(process.env.SDK_RUNNER_WORKER_DELAY_MS ?? 0) : 0;
   if (delay > 0) setTimeout(() => { stream(res, model, blocks); }, delay);
   else stream(res, model, blocks);

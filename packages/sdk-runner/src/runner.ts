@@ -20,6 +20,7 @@ import { appended, AUTO_MEMORY_OFF } from './memory.js';
 import { rulesSection } from './session-rules.js';
 import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF, UNUSED_TOOLS_OFF } from './skills-off.js';
 import { needHook } from './stage.js';
+import type { WorkerSearch } from './worker-search.js';
 import { WorkerModels } from './worker-models.js';
 
 export const NO_STARTUP_WAIT = { CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '0' };
@@ -78,6 +79,7 @@ interface RunnerParts {
   open?: OpenSession;
   activity?: Activity;
   routeModels?: readonly string[];
+  search?: WorkerSearch;
   automationStore?: AutomationStore;
 }
 
@@ -154,7 +156,7 @@ export class Runner {
     if (options.resume === undefined) this.watch.restoreContext(0);
     else this.maybeCompact(true);
     try {
-      const registered = this.workers.register(options, this.routeModels);
+      const registered = this.workers.register(options, this.routeModels, this.parts.search);
       this.session = (this.parts.open ?? query)({ prompt: this.inbox, options: { ...registered, stderr: (text) => { if (this.sessionId === null) this.diagnostics.stderr(text); } } });
     } catch (err) {
       const failure = this.diagnostics.failure(err);

@@ -6,7 +6,7 @@ import { MODEL_ID_MAX, type ModelRoute } from '@metro-labs/connectors/model-rout
 import { isModelProvider, KEY_PROVIDERS, modelDetailOf, modelDetailText, sealModelSecret, type ModelDetail, type ModelProvider, type ModelSecret } from '@metro-labs/connectors/model-secret';
 import { isoNow, modelKey, MODELS_MAX, userActor, type Caller, type ModelsDeps } from './deps.js';
 import { apiKeyOf, bad, claudeTokenOf, creator, effortInput, flagOf, helpersInput, LABEL_MAX, labelFor, newModelRow, regionOf, routeInput, textField } from './input.js';
-import { checkClaudeToken } from './provider-lists.js';
+import { checkClaudeToken } from '@metro-labs/connectors/provider-lists';
 import { checkRoutewayKey } from './routeway.js';
 import { connectionView, type ConnectionView, type ModelsView } from './view.js';
 

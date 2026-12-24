@@ -8,10 +8,10 @@ const other = 'openrouter:qwen/Qwen4:free';
 const claude = 'claude-sonnet-5-5';
 const session = { applyFlagSettings: () => Promise.resolve() };
 
-function launch(options: Options, name: string, model?: string) {
+function launch(options: Options, name: string, model?: string, prompt?: string) {
   const hook = options.hooks?.PreToolUse?.find((entry) => entry.matcher === 'Agent|Task')?.hooks[0];
   if (hook === undefined) throw new Error('missing worker check');
-  const input = { subagent_type: name, run_in_background: true, model };
+  const input = { subagent_type: name, run_in_background: true, model, prompt };
   return hook({ hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_use_id: 'id', session_id: 's', transcript_path: '', cwd: '', tool_input: input }, 'id', { signal: AbortSignal.timeout(1000) });
 }
 
@@ -37,6 +37,30 @@ describe('ready-made Gateway workers', () => {
     for (const name of Object.keys(agents)) expect(name).toMatch(/^metro-[a-z0-9-]{1,58}$/);
     expect(workers.register({ model: main }, models.slice(0, 32).reverse()).agents).toEqual(agents);
     expect(allowedOnly(main, models).availableModels).not.toContain(models[32]);
+  });
+
+  test('registers one catalog type and checks its exact choice at every launch, including after a model change', async () => {
+    const checked: string[] = [];
+    const check = (id: string): Promise<string | null> => {
+      checked.push(id);
+      return Promise.resolve(id === other ? null : 'Model unavailable');
+    };
+    const workers = new WorkerModels();
+    const options = workers.register({ model: main }, [], { check });
+    const type = 'metro-model';
+    expect(Object.keys(options.agents ?? {})).toEqual([type]);
+    expect(allowedOnly(main).availableModels).toContain(options.agents?.[type]?.model);
+    const task = `Metro model: ${other}\nResearch`;
+    const denied = { hookSpecificOutput: { permissionDecision: 'deny' } };
+    expect(await launch(options, type, undefined, task)).toMatchObject(denied);
+    await workers.apply(session, main, []);
+    expect(await launch(options, type, 'opus', task)).toMatchObject(denied);
+    expect(await launch(options, type, undefined, `First line\n${task}`)).toMatchObject(denied);
+    expect(await launch(options, type, undefined, task)).toEqual({});
+    await workers.apply(session, claude, []);
+    expect(await launch(options, type, undefined, task)).toEqual({});
+    expect(await launch(options, type, undefined, `Metro model: ${main}\nTask`)).toMatchObject(denied);
+    expect(checked).toEqual([other, other, main]);
   });
 
   test('refuses stale types, overrides and failed settings rather than letting the SDK substitute another model', async () => {

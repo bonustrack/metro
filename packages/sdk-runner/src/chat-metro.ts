@@ -2,6 +2,7 @@ import { CHAT_MCP_HEADER, COMPUTER_MCP_HEADER, TURN_STREAM_HEADER } from '@metro
 import { errMsg, log } from '@metro-labs/core/log';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { RunnerConfig } from './config.js';
+import type { WorkerSearch } from './worker-search.js';
 import { MetroLink } from './link.js';
 import { metroTools, type MetroTools } from './tool-proxy.js';
 
@@ -18,9 +19,9 @@ export interface ChatMetro {
 
 const CALL_MS = 60_000;
 
-export type OpenMetro = (cfg: RunnerConfig, stream?: string) => Promise<ChatMetro>;
+export type OpenMetro = (cfg: RunnerConfig, stream?: string, search?: WorkerSearch) => Promise<ChatMetro>;
 
-export const chatMetro: OpenMetro = async (cfg, stream) => {
+export const chatMetro: OpenMetro = async (cfg, stream, search) => {
   let tools: MetroTools | null = null;
   const link = await MetroLink.open(cfg.mcpUrl, cfg.key, {
     channel: () => undefined,
@@ -28,7 +29,7 @@ export const chatMetro: OpenMetro = async (cfg, stream) => {
     toolsChanged: () => { tools?.changed(); },
     lost: (reason) => { log.warn({ reason }, 'chat: the metro link stopped trying to reconnect'); },
   }, chatClient(stream, cfg.computer));
-  tools = metroTools(link);
+  tools = metroTools(link, search);
   let closed = false;
   return {
     tools,

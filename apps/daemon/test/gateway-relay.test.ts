@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { setRunnerKey } from '../src/agents/keys.ts';
 import { gatewayUrl, handleGatewayRelay, type RelayDeps } from '../src/gateway/relay.ts';
 import { serve, serveApi, type Served } from './serve.ts';
 
@@ -83,6 +84,22 @@ describe('the box relays its model requests to gateway.metro.box', () => {
     expect(seen.map((up) => up.headers['x-metro-chat-users'] ?? null)).toEqual(['user_01ALICE,user_01BOB', null, null, null]);
     expect(seen.map((up) => up.headers['x-metro-chat'] ?? null)).toEqual(['chat0000001', null, 'chat0000002', null]);
     expect(seen[0]?.headers['x-metro-model']).toBe('connAAAAAAA/gpt-6.3');
+  });
+
+  test('worker lookup ignores client scopes, uses the daemon askers, and never treats a runner or malformed chat as the persistent agent', async () => {
+    const path = '/v1/worker-models';
+    const forged = { 'x-metro-worker-scope': 'agent', 'x-metro-chat-users': 'user_01FORGED' };
+    await ask(path, forged);
+    await ask(path, { ...forged, 'x-metro-chat': 'chat0000001' });
+    await ask(path, { ...forged, 'x-metro-chat': 'bad' });
+    setRunnerKey(AGENT_KEY);
+    try {
+      await ask(path, forged);
+    } finally {
+      setRunnerKey(null);
+    }
+    expect(seen.map(({ headers }) => headers['x-metro-worker-scope'])).toEqual(['agent', undefined, 'unknown', 'unknown']);
+    expect(seen.map(({ headers }) => headers['x-metro-chat-users'])).toEqual([undefined, 'user_01ALICE,user_01BOB', undefined, undefined]);
   });
 
   test('a stream cut before its end reaches Claude Code with an error, a complete one as it came', async () => {

@@ -6,10 +6,10 @@ import { ApiError } from '@metro-labs/http/api-error';
 import { stringOf } from '@metro-labs/http/api-http';
 import { availableModels, CodeAssistError, type GeminiAccount } from '@metro-labs/http/antigravity';
 import { codexUserAgent } from '@metro-labs/http/codex-version';
-import { OPENAI_API } from '@metro-labs/connectors/codex-tokens';
-import type { CodexSecret } from '@metro-labs/connectors/model-secret';
+import { OPENAI_API } from './codex-tokens.js';
+import type { CodexSecret } from './model-secret.js';
 import { codexVersion } from './codex-version.js';
-import type { ListedModel } from '@metro-labs/connectors/model-lists';
+import type { ListedModel } from './model-lists.js';
 
 const ANTHROPIC_API = 'https://api.anthropic.com';
 const ANTHROPIC_VERSION = '2023-06-01';

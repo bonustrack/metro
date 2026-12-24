@@ -299,10 +299,10 @@ describe('the session thinks with the one model the Gateway page picked', () => 
   });
 
   test('the main model, the route models and the Claude ids a worker may ask for are allowed, and no model means Claude Code default with no list', () => {
-    const claudeIds = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-4-5-20251001', 'claude-fable-5-1'];
+    const claudeIds = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-4-5-20251001', 'claude-fable-5-1', 'metro-worker-choice'];
     expect(allowedOnly('claude-opus-5-5')).toEqual({ availableModels: claudeIds, enforceAvailableModels: true });
     expect(allowedOnly('codex:gpt-6.3-astra', ['codex:gpt-6.3-astra', 'openrouter:qwen/qwen3', 'claude-sonnet-5-5'])).toEqual({
-      availableModels: ['codex:gpt-6.3-astra', 'openrouter:qwen/qwen3', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-4-5-20251001', 'claude-fable-5-1'],
+      availableModels: ['codex:gpt-6.3-astra', 'openrouter:qwen/qwen3', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-4-5-20251001', 'claude-fable-5-1', 'metro-worker-choice'],
       enforceAvailableModels: true,
     });
     expect(allowedOnly(null, ['codex:gpt-6.3-astra'])).toEqual({ availableModels: null, enforceAvailableModels: null });

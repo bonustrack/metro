@@ -1,11 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { CHAT_MCP_HEADER, CHAT_USERS_HEADER } from '@metro-labs/core/chat';
+import { WORKER_MODELS_PATH, WORKER_SCOPE_HEADER } from '@metro-labs/core/worker-choice';
 import { parseId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import { cameThroughProxy, headerText } from '@metro-labs/http/api-http';
 import { forwardedHeaders, pipeResponse, readBody, sendError, watchUpstream } from '@metro-labs/inference/forward';
 import { agentsDir } from '../agents/files.js';
-import { agentIdForKey } from '../agents/keys.js';
+import { agentIdForKey, isRunnerKey } from '../agents/keys.js';
 import { usableServerUrl } from '../mcp-server/config.js';
 import { reregisterMcpToken } from '../mcp-server/link.js';
 import { readMcpToken } from '../mcp-server/token.js';
@@ -14,9 +15,9 @@ import { GEMINI_PREFIX, handleGeminiRelay } from './gemini-relay.js';
 const PREFIX = '/gateway';
 const HELLO = '/api/hello';
 const RESPONSES = '/v1/responses';
-const ROUTES = new Set(['GET /v1/models', 'POST /v1/messages', 'POST /v1/messages/count_tokens', `POST ${RESPONSES}`]);
+const ROUTES = new Set([`POST ${WORKER_MODELS_PATH}`, 'GET /v1/models', 'POST /v1/messages', 'POST /v1/messages/count_tokens', `POST ${RESPONSES}`]);
 const DEFAULT_URL = 'https://gateway.metro.box';
-const DROPPED = ['authorization', 'x-api-key', 'cookie', CHAT_MCP_HEADER, CHAT_USERS_HEADER];
+const DROPPED = ['authorization', 'x-api-key', 'cookie', CHAT_MCP_HEADER, CHAT_USERS_HEADER, WORKER_SCOPE_HEADER];
 const NOT_LINKED = 'metro gateway: this agent is not linked to its organization yet, so it cannot reach its models. It links once an admin of the organization opens its page on metro.box.';
 const NOT_ACCEPTED = 'metro gateway: gateway.metro.box did not accept this agent yet. It registers again; Claude Code retries.';
 const NO_GATEWAY = 'metro gateway: this Metro has no model gateway, since METRO_GATEWAY_URL is empty or not an https url.';
@@ -49,7 +50,7 @@ const keyOf = (req: IncomingMessage): string => headerText(req, 'x-metro-key');
 function chatHeaders(req: IncomingMessage, deps: RelayDeps): Record<string, string> {
   const raw = req.headers[CHAT_MCP_HEADER];
   const chat = parseId(Array.isArray(raw) ? raw[0] : raw);
-  if (chat === null) return {};
+  if (chat === null) return { [WORKER_SCOPE_HEADER]: raw === undefined && !isRunnerKey(keyOf(req)) ? 'agent' : 'unknown' };
   const users = deps.chatAskers?.(chat) ?? [];
   return { [CHAT_MCP_HEADER]: chat, ...(users.length === 0 ? {} : { [CHAT_USERS_HEADER]: users.join(',') }) };
 }

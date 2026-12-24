@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { WORKER_MODELS_PATH } from '@metro-labs/core/worker-choice';
+import { parseJson, readBody, GatewayError } from '@metro-labs/inference/forward';
 import { newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import { METRO_VERSION } from '@metro-labs/core/version';
@@ -7,10 +9,10 @@ import type { AttemptCall, OnCall } from '@metro-labs/inference/attempts';
 import type { CodexDeps } from '@metro-labs/inference/codex';
 import { answerModels, type ModelDeps } from '@metro-labs/inference/gateway';
 import { answerGeminiApi, GEMINI_API_PATH, sendGoogleError, type GeminiDeps } from '@metro-labs/inference/gemini-api';
-import type { Connection, ModelSetup } from '@metro-labs/inference/model-config';
+import { primaryRoute, type Connection, type ModelSetup } from '@metro-labs/inference/model-config';
 import { callerScope, dropCredentials, keyOf, type Caller, type CallerOf } from './callers.js';
 import { callTags } from './call-tags.js';
-import { guardChatPick, type AskersMayPick } from './chat-askers.js';
+import { guardChatPick, workerPermission, type AskersMayPick } from './chat-askers.js';
 import { costMicros, type RoutewayPrices } from './prices.js';
 import type { CallLog } from './recorder.js';
 import type { Setups } from './setups.js';
@@ -18,7 +20,7 @@ import type { WindowSaver } from './windows.js';
 
 const MESSAGES = '/v1/messages';
 const RESPONSES = '/v1/responses';
-const PATHS = new Set([MESSAGES, '/v1/messages/count_tokens', '/v1/models', RESPONSES]);
+const PATHS = new Set([WORKER_MODELS_PATH, MESSAGES, '/v1/messages/count_tokens', '/v1/models', RESPONSES]);
 const MODEL_MAX = 256;
 const ONLY_BOXES = "metro gateway: only an agent's own runner reaches Gemini at this address; an access key cannot use it.";
 const NO_KEY = 'A Metro access key with the Gateway scope, or the agent token of a Metro, is required (x-api-key or Authorization: Bearer mcp_...). A revoked key no longer works.';
@@ -146,6 +148,27 @@ async function serveGeminiApi(req: IncomingMessage, res: ServerResponse, caller:
   await answerGeminiApi(req, res, { setup: () => setup, onCall: recorder(caller, setup, deps, tags).onCall, mayPick, gemini: { ...deps.upstreams?.gemini, refresh } });
 }
 
+async function workerModels(req: IncomingMessage, res: ServerResponse, caller: Caller, deps: GatewayAppDeps, allowed: () => Promise<boolean>): Promise<void> {
+  if (req.method !== 'POST' || !(await allowed())) {
+    req.resume();
+    sendError(res, 403, 'permission_error', 'Choosing a worker model requires Gateway access for everyone this chat answers. Use the default worker.');
+    return;
+  }
+  try {
+    const input = parseJson(await readBody(req));
+    const setup = await deps.setups.of(caller);
+    if (primaryRoute(setup) === null) throw new GatewayError(503, 'api_error', 'Choose a Gateway route before using workers.');
+    if (input.access === true) sendJson(res, 200, { allowed: true });
+    else if (typeof input.check === 'string') {
+      await deps.setups.workers(caller, setup, input.check);
+      sendJson(res, 200, { choice: input.check });
+    } else sendJson(res, 200, await deps.setups.search(caller, setup, input));
+  } catch (err) {
+    if (!(err instanceof GatewayError)) throw err;
+    sendError(res, err.status, err.kind, err.message);
+  }
+}
+
 async function serve(req: IncomingMessage, res: ServerResponse, path: string, deps: GatewayAppDeps): Promise<void> {
   const token = keyOf(req);
   const caller = token === null ? null : await deps.callerOf(token);
@@ -155,6 +178,8 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
     return;
   }
   dropCredentials(req);
+  const allowed = workerPermission(req, caller, deps.askersMayPick);
+  if (path === WORKER_MODELS_PATH) return workerModels(req, res, caller, deps, allowed);
   if (isGeminiApi(path)) {
     await serveGeminiApi(req, res, caller, deps);
     return;
@@ -162,7 +187,8 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
   const mayPick = await guardChatPick(req, caller, deps.askersMayPick, path === RESPONSES);
   const tags = callTags(req, caller);
   const setup = await deps.setups.of(caller);
-  const { onCall, attempts } = recorder(caller, setup, deps, tags);
+  const billing = { ...setup };
+  const { onCall, attempts } = recorder(caller, billing, deps, tags);
   if (path === MESSAGES || path === RESPONSES)
     res.once('close', () => {
       if (attempts() === 0 && res.statusCode === 503) deps.calls.add(noRouteRow(caller, deps.now(), tags));
@@ -176,6 +202,11 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
     scope: callerScope(caller),
     named: caller.origin === 'key',
     mayPick,
+    workers: { allowed, routes: async (choice) => {
+      const routes = await deps.setups.workers(caller, setup, choice);
+      billing.connections = routes.map((route) => route.connection);
+      return routes;
+    } },
     codex: { ...codex, refresh, caller: threadOf(caller) },
   });
 }

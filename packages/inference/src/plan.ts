@@ -1,5 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import type { ChatModel } from '@metro-labs/core/chat';
+import { WORKER_MODEL } from '@metro-labs/core/worker-choice';
 import { pickedRoute, type PickedBy } from './chat-pick.js';
 import { helperRequest, requestKind, type RequestKind } from './effort.js';
 import type { HeldRoute } from './attempts.js';
@@ -7,7 +8,7 @@ import { chainOf, walkOf, type Lane, type Walk } from './fallback.js';
 import { GatewayError } from './forward.js';
 import { helperSetup, pinnedRoute, resolveRoute, type ModelSetup, type Route } from './model-config.js';
 import { namedChoice, WORKERS, type Chosen } from './named.js';
-import { workerPick } from './worker-pick.js';
+import { workerPick, type WorkerAccess } from './worker-pick.js';
 
 const NO_ROUTE = "metro gateway: no model is set up for this agent yet: enroll it with its organization and choose a model on the organization's Gateway page";
 
@@ -28,6 +29,7 @@ export interface Plan {
 export interface PlanDeps {
   named?: boolean;
   scope?: string;
+  workers?: WorkerAccess;
 }
 
 function chosenChain(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string): Chosen {
@@ -51,17 +53,17 @@ interface Picked extends Walk {
   by: PickedBy;
 }
 
-function pickOf(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string, named: boolean, pick: ChatModel | null): Picked | null {
-  const chat = leadOf(req, sent, setup, requested, named, pick);
+async function pickOf(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string, named: boolean, pick: ChatModel | null, workers?: WorkerAccess): Promise<Picked | null> {
+  const chat = requested === WORKER_MODEL ? null : leadOf(req, sent, setup, requested, named, pick);
   if (chat !== null) return { by: 'chat', routes: [chat], held: [] };
-  const worker = named ? null : workerPick(req, sent, setup, requested);
+  const worker = named ? null : await workerPick(req, sent, setup, requested, workers);
   return worker === null ? null : { by: 'worker', ...worker };
 }
 
-export function planOf(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string, deps: PlanDeps, pick: ChatModel | null): Plan {
+export async function planOf(req: IncomingMessage, sent: Record<string, unknown>, setup: ModelSetup, requested: string, deps: PlanDeps, pick: ChatModel | null): Promise<Plan> {
   const named = deps.named === true ? namedChoice(requested, setup) : null;
   const { lane, setup: chain, primary } = named ?? chosenChain(req, sent, setup, requested);
-  const picked = pickOf(req, sent, setup, requested, named !== null, pick);
+  const picked = await pickOf(req, sent, setup, requested, named !== null, pick, deps.workers);
   const scope = deps.scope ?? '';
   const base = { lane, kind: kindOf(req, sent, named !== null, requested) };
   if (picked === null) return { ...base, head: primary, ...walkOf(chainOf(primary, chain, requested)), scope, picked: null };
