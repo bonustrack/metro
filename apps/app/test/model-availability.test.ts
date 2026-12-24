@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { GatewayWindow } from '@metro-labs/client/api/gateway-usage';
 import { toConnection, type ConnectionRow, type Provider } from '@metro-labs/client/api/model';
-import { availability, nextUsageChange } from '../src/lib/model-availability.ts';
+import { availability, nextUsageChange, shownStatus } from '../src/lib/model-availability.ts';
 
 const NOW = Date.parse('2026-12-22T12:00:00Z');
 const ID = 'connExample';
@@ -103,5 +103,17 @@ describe('model picker availability', () => {
     expect(availability(conn('gemini'), MODEL, null, [], NOW).reason).toBeNull();
     expect(availability(conn('codex'), 'gpt-6.3', false, [], NOW).reason).toBeNull();
     expect(availability(undefined, MODEL, true, [], NOW).reason).toBe('Account unavailable');
+  });
+
+  test('a row says one thing: nothing when unused, the reset when full, the age when the reading is old', () => {
+    const resetAt = new Date(NOW + 7_200_000).toISOString();
+    const shown = (used: number, at = NOW, extra: Partial<ConnectionRow> = {}) => shownStatus(availability(conn('codex', extra), 'gpt-6.3-astra', true, [w('Weekly', used, { resetAt, at })], NOW));
+    expect(shown(0)).toBeNull();
+    expect(shown(0, OLD)).toBeNull();
+    expect(shown(0.35)).toBe('35% used');
+    expect(shown(0.35, NOW - 18_000_000)).toBe('35% used · 5 h ago');
+    expect(shown(1)).toBe('Resets in 2 h');
+    expect(shown(1, NOW, { signedOut: true })).toBe('Signed out');
+    expect(shownStatus(availability(conn('codex'), 'gpt-6.3-astra', true, [w('Weekly', 1)], NOW))).toBe('Limit reached');
   });
 });

@@ -19,6 +19,13 @@ export interface Availability {
   windows: GatewayWindow[];
 }
 
+export function shownStatus({ reason, usage, checked, resets }: Availability): string | null {
+  if (reason !== null) return resets ?? reason;
+  if (usage === null || usage === usedWords(0)) return null;
+  const age = checked?.replace(/^Checked /, '');
+  return age === undefined ? usage : `${usage} · ${age}`;
+}
+
 const keyAccount = (conn: ConnectionRow): boolean => usesKey(conn.provider) && !conn.subscription;
 
 export function inactiveAccount(conn: ConnectionRow, runner: boolean | null): string | null {

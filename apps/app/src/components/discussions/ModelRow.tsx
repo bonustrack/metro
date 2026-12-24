@@ -14,7 +14,7 @@ import { ROW_PAD } from './MenuParts.js';
 import { ModelLogo } from './ModelLogo.js';
 import { ZdrBadge } from './ModelName.js';
 import type { MenuRow } from '../../lib/chat-model-menu.js';
-import { checkedAgo, usedWords, type Availability } from '../../lib/model-availability.js';
+import { checkedAgo, shownStatus, usedWords, type Availability } from '../../lib/model-availability.js';
 import { useIsTouch } from '../../lib/media.js';
 import { NO_SHRINK, SHRINK, WEB } from '../../lib/style.js';
 import { hoverColor, warningText } from '../../lib/theme.js';
@@ -29,6 +29,7 @@ const styles = StyleSheet.create({
   tool: { width: 30, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
   touch: { width: 44, height: 44 },
   check: { width: 30, alignItems: 'center' },
+  touchCheck: { width: 44 },
 });
 
 function Tool({ icon, label, active, press }: { icon: IconName; label: string; active: boolean; press: () => void }): ReactNode {
@@ -111,7 +112,8 @@ interface ToolsProps {
 
 function Selection({ selected }: { selected: boolean }): ReactNode {
   const palette = useKitPalette();
-  return selected ? <View style={styles.check}><Icon name="check" color={palette.link} size={ICON_SIZE.sm} /></View> : null;
+  const touch = useIsTouch();
+  return <View style={[styles.check, touch && styles.touchCheck]}>{selected ? <Icon name="check" color={palette.link} size={ICON_SIZE.sm} /> : null}</View>;
 }
 
 function Tools({ row, visible, expanded, toggle, star, disabled }: ToolsProps): ReactNode {
@@ -148,15 +150,9 @@ const statusWords = (state: Availability): (string | null)[] => [state.reason ??
 
 function RowStatus({ state }: { state: Availability }): ReactNode {
   const palette = useKitPalette();
-  const status = state.reason ?? state.usage;
+  const status = shownStatus(state);
   if (status === null) return null;
-  return (
-    <Column align="end" style={NO_SHRINK}>
-      <Text size="xs" numberOfLines={1} color={state.warning ? warningText(palette) : palette.text}>{status}</Text>
-      {state.resets === null ? null : <Text size="xs" numberOfLines={1} color="text">{state.resets}</Text>}
-      {state.checked === null ? null : <Text size="xs" numberOfLines={1} color="text">{state.checked}</Text>}
-    </Column>
-  );
+  return <Text size="xs" numberOfLines={1} color={state.warning ? warningText(palette) : palette.text} style={NO_SHRINK}>{status}</Text>;
 }
 
 function catalogDetail(row: MenuRow, conn: ConnectionRow | undefined): string {
@@ -165,8 +161,13 @@ function catalogDetail(row: MenuRow, conn: ConnectionRow | undefined): string {
   return providerLabel(conn.provider);
 }
 
+function accountDetail(row: MenuRow, conn: ConnectionRow | undefined): string {
+  if (conn?.account != null && row.from?.endsWith(` · ${conn.account}`) === true) return conn.account;
+  return row.from ?? row.id;
+}
+
 function RowName({ row, all, state, conn }: RowInfo & { all: boolean }): ReactNode {
-  const subtitle = all ? catalogDetail(row, conn) : row.from ?? row.id;
+  const subtitle = all ? catalogDetail(row, conn) : accountDetail(row, conn);
   return (
     <>
       <View style={state.reason === null ? undefined : styles.muted}><ModelLogo site={modelSite(row.id, conn?.provider)} name={row.name} /></View>
