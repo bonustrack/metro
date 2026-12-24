@@ -9,7 +9,6 @@ interface FilterRow {
 
 export interface ModelFilters {
   family: string;
-  account: string;
   latest: boolean;
   credit: boolean;
 }
@@ -19,7 +18,11 @@ export interface HiddenModels {
   spent: number;
 }
 
-export const ALL_MODELS: ModelFilters = { family: '', account: '', latest: false, credit: false };
+export const OTHER_FAMILY = 'Other';
+export const FAVORITES_PLACE = 'favorites';
+export const ALL_PLACE = 'all';
+
+export const ALL_MODELS: ModelFilters = { family: '', latest: false, credit: false };
 
 export const familyOf = (row: FilterRow): string => modelFamily(`${row.id} ${row.name}`);
 

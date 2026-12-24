@@ -88,6 +88,7 @@ function Facts({ row, conn, state, switches, now }: RowInfo & { switches: string
 export interface RowActions {
   edit: boolean;
   all: boolean;
+  logos: boolean;
   expanded: string | null;
   connections: ConnectionRow[];
   now: number;
@@ -166,17 +167,25 @@ function accountDetail(row: MenuRow, conn: ConnectionRow | undefined): string {
   return row.from ?? row.id;
 }
 
-function RowName({ row, all, state, conn }: RowInfo & { all: boolean }): ReactNode {
+function RowLogo({ row, state, conn }: RowInfo): ReactNode {
+  return <View style={state.reason === null ? undefined : styles.muted}><ModelLogo site={modelSite(row.id, conn?.provider)} name={row.name} /></View>;
+}
+
+function RowName({ row, all, logo, state, conn }: RowInfo & { all: boolean; logo: boolean }): ReactNode {
+  const touch = useIsTouch();
   const subtitle = all ? catalogDetail(row, conn) : accountDetail(row, conn);
   return (
     <>
-      <View style={state.reason === null ? undefined : styles.muted}><ModelLogo site={modelSite(row.id, conn?.provider)} name={row.name} /></View>
+      {logo ? <RowLogo row={row} state={state} conn={conn} /> : null}
       <Column weight={1} minWidth={0}>
         <Text size="md" numberOfLines={1} color={state.reason === null ? 'link' : 'text'}>{row.name}</Text>
-        <Text size="xs" numberOfLines={1} color="text">{subtitle}</Text>
+        <Row align="center" justify="spaceBetween" gap={8}>
+          <Text size="xs" numberOfLines={1} color="text" style={SHRINK}>{subtitle}</Text>
+          {touch ? <RowStatus state={state} /> : null}
+        </Row>
       </Column>
       {!all && conn !== undefined && zdrOn(conn) ? <ZdrBadge /> : null}
-      <RowStatus state={state} />
+      {touch ? null : <RowStatus state={state} />}
     </>
   );
 }
@@ -197,7 +206,7 @@ export function ModelRow({ row, actions, lead = false }: { row: MenuRow; actions
     <View ref={frame} onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut} onFocus={onFocus} onBlur={onBlur}>
       <View style={[styles.line, { backgroundColor }]}>
         <Pressable testID="model-option" accessibilityRole="button" accessibilityLabel={label} aria-pressed={row.selected} aria-expanded={expanded} disabled={disabled} aria-disabled={disabled} onPress={press} onLongPress={toggle} style={styles.primary}>
-          <RowName row={row} all={actions.all && !lead} state={state} conn={conn} />
+          <RowName row={row} all={actions.all && !lead} logo={actions.logos} state={state} conn={conn} />
         </Pressable>
         <Tools row={row} visible={active || actions.edit} disabled={disabled} expanded={expanded} toggle={toggle} star={lead ? undefined : actions.onStar} />
       </View>

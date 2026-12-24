@@ -7,10 +7,6 @@ import { SortableItem, SortableList, SortableScope } from '@stage-labs/kit/react
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { movedItems, type SortMove } from '@stage-labs/kit/sortable';
-import { Icon } from '../Icon.js';
-import { side } from '../ui/edges.js';
-import { useHover } from '../ui/hover.js';
-import { ICON_SIZE } from '../ui/sizes.js';
 import { Skeleton, SkeletonText } from '../ui/Skeleton.js';
 import { HEAD_BOTTOM, HEAD_TOP } from './ChatSectionHead.js';
 import { ROW_PAD } from './MenuParts.js';
@@ -20,7 +16,6 @@ import { accountName, type Account, type MenuGroup, type MenuRow, type ModelMenu
 import { ZDR_SHORT } from '../../lib/chat-zdr.js';
 import type { ListRead } from '../../lib/model-lists.js';
 import { SHRINK } from '../../lib/style.js';
-import { hoverColor } from '../../lib/theme.js';
 
 const PLACEHOLDERS = [150, 110, 130] as const;
 const RETRY_SLOP = 6;
@@ -29,7 +24,6 @@ const FAVORITE_LIST = 'model-favorites';
 const styles = StyleSheet.create({
   textAction: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   caption: { letterSpacing: 1, textTransform: 'uppercase' },
-  next: { flexDirection: 'row', paddingHorizontal: ROW_PAD, alignItems: 'center', gap: 10, minHeight: 42 },
 });
 
 function Line({ text }: { text: string }): ReactNode {
@@ -70,30 +64,11 @@ function Caption({ title, account }: { title: string; account?: Account }): Reac
   );
 }
 
-function AllModels({ open, count }: { open: () => void; count: number | null }): ReactNode {
-  const palette = useKitPalette();
-  const [over, hover] = useHover();
-  return (
-    <Column padding={{ top: 10 }} gap={8}>
-      <Row border={{ top: side(palette.border) }} />
-      <Pressable accessibilityRole="button" accessibilityLabel={count === null ? 'All models' : `All models, ${String(count)}`} onPress={open} testID="all-models"
-        style={[styles.next, over && { backgroundColor: hoverColor(palette) }]} {...hover}>
-        <Icon name="layers" size={18} color={palette.text} />
-        <Column weight={1}><Text size="md">All models</Text></Column>
-        <Row align="center" gap={6}>
-          <Text size="sm" color="secondary">{count}</Text>
-          <Icon name="chevronRight" size={ICON_SIZE.sm} color={palette.sub} />
-        </Row>
-      </Pressable>
-    </Column>
-  );
-}
-
 function Empty({ all, reset }: { all: boolean; reset: () => void }): ReactNode {
   return (
     <Column gap={6} align="center" padding={{ x: 16, y: 28 }}>
       <Text size="md">{all ? 'No models found' : 'No favorites yet'}</Text>
-      <Text size="sm" color="text">{all ? 'Try another name or clear your filters.' : 'Star a model in All models to keep it here.'}</Text>
+      <Text size="sm" color="text">{all ? 'Try another name.' : 'Star a model to keep it here.'}</Text>
       {all ? <Pressable accessibilityRole="button" accessibilityLabel="Show all models" onPress={reset} style={styles.textAction}>
         <Text size="sm">Show all models</Text>
       </Pressable> : null}
@@ -138,7 +113,7 @@ function Catalog({ menu, actions, lists }: GroupProps): ReactNode {
       {menu.lead === null ? null : <><Caption title="Default" /><ModelRow row={menu.lead} actions={actions} lead /></>}
       {menu.groups.map((group) => (
         <Fragment key={group.account.id}>
-          <Caption title={accountName(group.account)} account={group.account} />
+          <Caption title={actions.logos ? accountName(group.account) : group.account.detail ?? group.account.title} account={group.account} />
           {group.account.zdr && !menu.searching ? <Line text={ZDR_SHORT} /> : null}
           <AccountRows group={group} actions={actions} read={lists.get(group.account.id)} />
         </Fragment>
@@ -159,7 +134,6 @@ function Favorites({ menu, actions, open }: Pick<GroupProps, 'menu' | 'actions'>
           <FavoriteRows rows={menu.favorites.rows} actions={actions} />
         </>
       ) : <Empty all={false} reset={open} />}
-      <AllModels open={open} count={menu.count} />
     </>
   );
 }

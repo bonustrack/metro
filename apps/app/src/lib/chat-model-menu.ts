@@ -4,7 +4,7 @@ import type { ModelOption } from '@metro-labs/client/api/model-options';
 import { pickRows, providerLabel, zdrOn, type PickRow } from '@metro-labs/client/api/providers';
 import { nameIn } from '../components/AgentModel.js';
 import { sameModel, type ModelChoice } from './chat-choice.js';
-import { ALL_MODELS, familyOf, filterModels, type HiddenModels, type ModelFilters } from './model-filters.js';
+import { ALL_MODELS, OTHER_FAMILY, familyOf, filterModels, type HiddenModels, type ModelFilters } from './model-filters.js';
 import type { ListRead } from './model-lists.js';
 
 export interface Account {
@@ -42,7 +42,6 @@ export interface ModelMenu {
   noMatch: boolean;
   noAccount: boolean;
   zdrFilter: boolean;
-  accounts: Account[];
   families: string[];
   hidden: HiddenModels;
   count: number | null;
@@ -153,7 +152,6 @@ function filtered(groups: MenuGroup[], input: MenuInput, zdrOnly: boolean, filte
   for (const group of groups) {
     const { account, pane } = group;
     if (zdrOnly && !account.zdr) continue;
-    if (filters.account !== '' && filters.account !== account.id) continue;
     if (pane.kind !== 'models') visible.push(group);
     else {
       const result = filterModels(pane.rows, input.query, filters, spent);
@@ -197,17 +195,16 @@ function favoritePane(favorites: readonly ChatModel[], groups: readonly MenuGrou
 function accountOptions(input: MenuInput) {
   const connections = input.connections.filter((conn) => !conn.signedOut || knownModels(conn, input).length > 0);
   const all = catalog(input, connections);
-  const accounts = all.map((group) => group.account);
-  const families = Array.from(new Set(rowsIn(all).map(familyOf))).sort();
+  const families = Array.from(new Set(rowsIn(all).map(familyOf))).filter((family) => family !== OTHER_FAMILY).sort();
   const zdrFilter = connections.some(zdrOn) && !connections.every(zdrOn);
-  return { all, accounts, families, zdrFilter };
+  return { all, families, zdrFilter };
 }
 
 function menuResults(input: MenuInput, all: MenuGroup[], zdrOnly: boolean) {
   const filters = input.filters ?? ALL_MODELS;
   const { visible, hidden } = filtered(all, input, zdrOnly, filters);
   const searching = input.query.trim() !== '';
-  if (searching || filters.family !== '' || filters.account !== '') {
+  if (searching || filters.family !== '') {
     return { ...searched(visible), searching, hidden, lead: null, favorites: null };
   }
   const lead = leadOf(input, all, zdrOnly);
@@ -216,12 +213,12 @@ function menuResults(input: MenuInput, all: MenuGroup[], zdrOnly: boolean) {
 }
 
 export function modelMenu(input: MenuInput): ModelMenu {
-  const { all, accounts, families, zdrFilter } = accountOptions(input);
+  const { all, families, zdrFilter } = accountOptions(input);
   const result = menuResults(input, all, input.zdrOnly && zdrFilter);
   const { lead, groups } = result;
   const rows = [...(lead === null ? [] : [lead]), ...rowsIn(groups)];
   const count = groups.some((group) => group.pane.kind === 'loading') ? null : rows.length;
-  return { ...result, accounts, families, rows, noAccount: accounts.length === 0 && lead === null, zdrFilter, count };
+  return { ...result, families, rows, noAccount: all.length === 0 && lead === null, zdrFilter, count };
 }
 
 export const rowChoice = (row: MenuRow): ModelChoice => (row.main ? null : { connection: row.account, model: row.id });

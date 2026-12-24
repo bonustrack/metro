@@ -1821,7 +1821,18 @@ networks.
     /api/models/<id>/models`, the Gateway page's list, kept 10 minutes), else the route's main model
     named like the Gateway page (`modelOrder`, `nameIn`). When the box's read fails, the button
     keeps a pick's name, else only its effort part; with no route, only its effort part.
-  - **The menu** on a wide screen (`ModelMenu` through the shared `Dropdown`'s anchored panel, a
+  - **The model panel today** (Less, 2026-12-24: "I think D is best"; this replaces the menu's
+    layout, header, account groups and effort row or flyout described below, whose rules on
+    accounts, favorites and saving still hold): a 480 px panel on the right, a bottom sheet on a
+    phone. `ModelRail` on its left has Favorites, one logo per model family (`familyOf`), then All
+    models, which also holds families without a logo. The panel opens on Favorites. Search always
+    covers every model and lights All models while there is text; clearing it goes back to the
+    chosen place. There is no filter bar: older versions and models without credit are hidden, and
+    "Show all" under the list brings them back until another place is opened. Rows show a logo only
+    in All models. The effort levels are always visible at the bottom, one press each, and are
+    absent for a model whose id names its level. Escape closes details, then edit, then search, then
+    goes to Favorites, then closes the panel.
+  - **The earlier menu** on a wide screen (`ModelMenu` through the shared `Dropdown`'s anchored panel, a
     custom `menu` that gets the room `placement` leaves and the side it opened toward): anchored to
     the button, aligned to its end edge, above or below by `lib/menu-placement.ts`, 320 px wide, the
     kit dropdown look (`DropdownMenu`: `palette.border`, radius, shadow). From top to bottom: **the

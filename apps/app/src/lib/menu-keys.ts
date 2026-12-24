@@ -60,8 +60,6 @@ export function menuKey(press: MenuPress, own: unknown = null): string | null {
 }
 
 const OPTION = '[data-testid="model-option"]:not([aria-disabled="true"])';
-const NEXT = '[data-testid="all-models"]';
-const EFFORT = '[data-testid="model-effort"]';
 const SEARCH = 'input';
 
 export function useModelShortcut(toggle: () => void, open: boolean): void {
@@ -86,16 +84,16 @@ function focus(node: HTMLElement | undefined | null): void {
   node?.scrollIntoView({ block: 'nearest' });
 }
 
-export type Destination = 'selected' | 'search' | 'all' | 'effort' | number;
+export type Destination = 'selected' | 'search' | number;
 
-const TARGET = { selected: `${OPTION}[aria-pressed="true"]`, search: SEARCH, all: NEXT, effort: EFFORT };
+const TARGET = { selected: `${OPTION}[aria-pressed="true"]`, search: SEARCH };
 
 export function focusModel(owner: Owner, to: Destination): void {
   if (Platform.OS !== 'web') return;
   requestAnimationFrame(() => {
     const panel = owner.current;
     if (!(panel instanceof HTMLElement)) return;
-    const first = panel.querySelector<HTMLElement>(`${OPTION},${NEXT},${EFFORT}`);
+    const first = panel.querySelector<HTMLElement>(OPTION);
     const target = typeof to === 'number' ? panel.querySelectorAll<HTMLElement>(OPTION)[to] : panel.querySelector<HTMLElement>(TARGET[to]);
     focus(target ?? first ?? panel);
   });
@@ -129,7 +127,7 @@ function navigate(panel: HTMLElement, target: HTMLElement, key: string): boolean
 }
 
 function moveRow(panel: HTMLElement, target: HTMLElement, key: string, search: HTMLInputElement | null): boolean {
-  const rows = Array.from(panel.querySelectorAll<HTMLElement>(`${OPTION},${NEXT}`));
+  const rows = Array.from(panel.querySelectorAll<HTMLElement>(OPTION));
   if (rows.length === 0) return false;
   const at = atRow(rows, target);
   const next = nextIndex(at, rows.length, key === 'ArrowDown' ? 1 : -1, search !== null);

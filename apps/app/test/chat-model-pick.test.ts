@@ -244,23 +244,23 @@ describe('the model menu', () => {
   test('latest compares numeric versions inside one model line and connection before searching', () => {
     const ids = ['gpt-5.9', 'gpt-5.10', 'gpt-5.3-codex', 'gpt-5.2-codex', 'gpt-5-mini', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol'];
     const catalogs = new Map([[CODEX, ready(ids.map((id) => option(id)))], [ROUTER, ready([option('gpt-5.9'), option('gemini-4-neon-high')])]]);
-    const filters = { family: 'GPT', account: '', latest: true, credit: false };
+    const filters = { family: 'GPT', latest: true, credit: false };
     const browse = (extra: Partial<MenuInput>) => modelMenu(input({ lists: catalogs, route: null, filters, ...extra }));
     const shown = browse({});
     expect(shown.rows.map((row) => row.id)).toEqual(['gpt-5-mini', 'gpt-5.3-codex', 'gpt-5.10', 'gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-5.9']);
     expect(shown.families).toEqual(['GPT', 'Gemini']);
     expect(shown.hidden).toEqual({ older: 3, spent: 0 });
-    const search = browse({ query: 'astra 6.2', filters: { ...filters, account: CODEX } });
-    expect([search.noMatch, search.hidden.older, search.count, search.accounts.length]).toEqual([true, 1, 0, 2]);
+    const search = browse({ query: 'astra 6.2', filters });
+    expect([search.noMatch, search.hidden.older, search.count]).toEqual([true, 1, 0]);
     expect(browse({ query: 'astra 6.2', pick: ROUTE }).rows.map((row) => row.selected)).toEqual([true]);
     expect(browse({ query: 'astra 6.2', filters: { ...filters, latest: false } }).count).toBe(1);
-    expect(browse({ query: 'gpt', zdrOnly: true, filters: { ...filters, account: CODEX } }).noMatch).toBe(true);
+    expect(browse({ query: 'gpt-6.3', zdrOnly: true }).noMatch).toBe(true);
     expect(browse({ query: 'gpt', zdrOnly: true }).rows.map((row) => row.id)).toEqual(['gpt-5.9']);
   });
 
   test('models without credit are hidden, except favorites and the selection, and the newest version left takes their place', () => {
     const catalogs = new Map([[CODEX, ready([option('gpt-6.2'), option('gpt-6.3')])], [ROUTER, ready([option('meta/llama')])]]);
-    const filters = { family: '', account: '', latest: true, credit: true };
+    const filters = { family: '', latest: true, credit: true };
     const browse = (gone: string[], extra: Partial<MenuInput> = {}) => modelMenu(input({ lists: catalogs, route: null, filters, spent: (row) => gone.includes(row.id), ...extra }));
     const ids = (menu: ReturnType<typeof modelMenu>) => menu.rows.map((row) => row.id);
     expect(ids(browse([]))).toEqual(['gpt-6.3', 'meta/llama']);
@@ -283,13 +283,13 @@ describe('the model menu', () => {
     ];
     const old = ['claude-3-5-sonnet-20241022', 'claude-opus-4-7', 'claude-opus-5-5-20261130', 'gemini-2.5-pro', 'gpt-4o-2024-05-13'];
     const data = ready([...keep, ...old].map((id) => option(id)));
-    const result = modelMenu(input({ connections: CONNECTIONS.slice(0, 1), lists: new Map([[CODEX, data]]), route: null, filters: { family: '', account: '', latest: true, credit: false } }));
+    const result = modelMenu(input({ connections: CONNECTIONS.slice(0, 1), lists: new Map([[CODEX, data]]), route: null, filters: { family: '', latest: true, credit: false } }));
     expect(result.rows.map((row) => row.id).sort()).toEqual(keep.sort());
     expect(result.hidden.older).toBe(old.length);
-    expect(result.families).toContain('Other');
+    expect(result.families).not.toContain('Other');
   });
 
-  test('arrows wrap through favorites and All models, and return from the first result to search', () => {
+  test('arrows wrap through models, and return from the first result to search', () => {
     expect(nextIndex(0, 4, -1, false)).toBe(3);
     expect(nextIndex(3, 4, 1, false)).toBe(0);
     expect(nextIndex(1, 4, 1, false)).toBe(2);

@@ -16,7 +16,7 @@ import type { EffortChoice, EffortRow } from '../../lib/chat-effort.js';
 import type { ChatModelView } from '../../lib/chat-model.js';
 import { useIsTouch } from '../../lib/media.js';
 import { NO_SHRINK, SHRINK } from '../../lib/style.js';
-import { fillColor, selectedColor } from '../../lib/theme.js';
+import { fillColor, hoverColor } from '../../lib/theme.js';
 
 export const ROW_PAD = PANE_GUTTER;
 const CHIP_HEIGHT = 26;
@@ -31,35 +31,35 @@ const styles = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, height: CHIP_HEIGHT, paddingHorizontal: 8, borderRadius: 7, borderWidth: 1 },
   bar: { minHeight: CHAT_TOP_BAR, flexDirection: 'row', alignItems: 'center', paddingHorizontal: PANE_GUTTER, gap: 8, borderBottomWidth: 1 },
   textAction: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
-  effort: { minHeight: CHAT_TOP_BAR, paddingHorizontal: PANE_GUTTER, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  level: { flex: 1, minHeight: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  levels: { flexDirection: 'row', padding: 3, borderRadius: 8 },
+  level: { flex: 1, minWidth: 0, minHeight: 38, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
 });
 
-function PanelIcon({ icon, label, press }: { icon: 'close' | 'arrowLeft'; label: string; press: () => void }): ReactNode {
+function CloseButton({ press }: { press: () => void }): ReactNode {
   const touch = useIsTouch();
   const palette = useKitPalette();
-  if (!touch) return <RoundButton label={label} icon={icon} ghost onPress={press} />;
+  const label = 'Close model picker';
+  if (!touch) return <RoundButton label={label} icon="close" ghost onPress={press} />;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={press} style={styles.textAction}>
-      <Icon name={icon} size={ICON_SIZE.md} color={palette.sub} />
+      <Icon name="close" size={ICON_SIZE.md} color={palette.sub} />
     </Pressable>
   );
 }
 
-export function Header({ all, edit, toggle, back, close, full }: { full: boolean; all: boolean; edit: boolean; toggle: () => void; back: () => void; close: () => void }): ReactNode {
+export function Header({ edit, toggle, close, full }: { full: boolean; edit: boolean; toggle: () => void; close: () => void }): ReactNode {
   const palette = useKitPalette();
   const touch = useIsTouch();
   const action = edit ? 'Done' : 'Edit';
   return (
     <View style={[styles.bar, { borderBottomColor: palette.border }]}>
-      {all ? <PanelIcon label="Back to favorites" icon="arrowLeft" press={back} /> : null}
-      <Column weight={1}><Text size="xl" accessibilityRole="header">{all ? 'All models' : 'Model'}</Text></Column>
+      <Column weight={1}><Text size="xl" accessibilityRole="header">Model</Text></Column>
       {touch && full ? (
         <Pressable accessibilityRole="button" accessibilityLabel={action} onPress={toggle} style={styles.textAction}>
           <Text size="sm" color={edit ? 'link' : 'text'}>{action}</Text>
         </Pressable>
       ) : null}
-      <PanelIcon label="Close model picker" icon="close" press={close} />
+      <CloseButton press={close} />
     </View>
   );
 }
@@ -147,38 +147,20 @@ export function SearchRow({ query, count, change, clear, filter, zdrOnly, onFilt
   );
 }
 
-interface EffortProps {
-  levels: EffortRow[];
-  open: boolean;
-  toggle: () => void;
-  choose: (value: EffortChoice) => void;
-}
-
-export function Effort({ levels, open, toggle, choose }: EffortProps): ReactNode {
+export function Effort({ levels, choose }: { levels: EffortRow[]; choose: (value: EffortChoice) => void }): ReactNode {
   const palette = useKitPalette();
-  const [over, hover] = useHover();
-  const shown = levels.find((choice) => choice.checked)?.word ?? 'Set by model';
-  const available = levels.length > 0;
+  if (levels.length === 0) return null;
   return (
-    <Column border={{ top: side(palette.border) }}>
-      <Pressable testID="model-effort" accessibilityRole="button" accessibilityLabel={`Reasoning effort: ${shown}`} aria-expanded={open}
-        onPress={toggle} disabled={!available} style={styles.effort} {...hover}>
-        <Text size="sm" color="secondary">Reasoning effort</Text>
-        <Row align="center" gap={6}>
-          <Text size="sm" color={over ? 'link' : 'text'}>{shown}</Text>
-          {available ? <Icon name="selector" size={ICON_SIZE.sm} color={palette.sub} /> : null}
-        </Row>
-      </Pressable>
-      {available && open ? (
-        <Row gap={2} padding={{ x: ROW_PAD, bottom: 10 }}>
-          {levels.map(({ choice, word, checked, tag }) => (
-            <Pressable accessibilityRole="button" key={word} accessibilityLabel={tag === null ? word : `${word}, ${tag}`} aria-pressed={checked}
-              onPress={() => { choose(choice); }} style={[styles.level, checked && { backgroundColor: selectedColor(palette) }]}>
-              <Text size="sm" color={checked ? 'link' : 'text'}>{word}</Text>
-            </Pressable>
-          ))}
-        </Row>
-      ) : null}
+    <Column gap={8} padding={{ x: ROW_PAD, top: 12, bottom: 16 }} border={{ top: side(palette.border) }}>
+      <Text size="sm" color="secondary">Reasoning effort</Text>
+      <View accessibilityLabel="Reasoning effort" style={[styles.levels, { backgroundColor: hoverColor(palette) }]}>
+        {levels.map(({ choice, word, checked, tag }) => (
+          <Pressable accessibilityRole="button" key={word} accessibilityLabel={tag === null ? word : `${word}, ${tag}`} aria-pressed={checked}
+            onPress={() => { choose(choice); }} style={[styles.level, checked && { backgroundColor: palette.border }]}>
+            <Text size="sm" numberOfLines={1} color={checked ? 'link' : 'text'}>{word}</Text>
+          </Pressable>
+        ))}
+      </View>
     </Column>
   );
 }
