@@ -20,6 +20,7 @@ import { appended, AUTO_MEMORY_OFF } from './memory.js';
 import { rulesSection } from './session-rules.js';
 import { BUNDLED_SKILLS_OFF, NATIVE_SKILLS_OFF, SKILL_TOOL_OFF, UNUSED_TOOLS_OFF } from './skills-off.js';
 import { needHook } from './stage.js';
+import { WorkerModels } from './worker-models.js';
 
 export const NO_STARTUP_WAIT = { CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '0' };
 export const DESCRIPTION_LIMIT = { CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH: String(MCP_DESCRIPTION_MAX) };
@@ -37,13 +38,6 @@ export function runnerEnv(env: NodeJS.ProcessEnv): Record<string, string | undef
   terminals.add('mcp__metro__send');
   return { ...NO_STARTUP_WAIT, ...DESCRIPTION_LIMIT, ...unpinned, ...BUNDLED_SKILLS_OFF, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_TERMINAL_MCP_TOOLS: [...terminals].join(','), METRO_SESSION: 'agent' };
 }
-
-export type ModelSettings = Parameters<Query['applyFlagSettings']>[0];
-
-export const WORKER_CLAUDE_MODELS: readonly string[] = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-4-5-20251001', 'claude-fable-5-1'];
-
-export const allowedOnly = (model: string | null, routeModels: readonly string[] = []): ModelSettings =>
-  model === null ? { availableModels: null, enforceAvailableModels: null } : { availableModels: [...new Set([model, ...routeModels, ...WORKER_CLAUDE_MODELS])], enforceAvailableModels: true };
 
 export function runnerOptions(cfg: RunnerConfig, tools: MetroTools, canUseTool: CanUseTool, resume: string | null, env = process.env, rules: string | null = null, memory: string | null = null): Options {
   return {
@@ -113,6 +107,7 @@ export class Runner {
   private compactFloor: number | null = null;
   private compacted = false;
   private model: string | null = null;
+  private readonly workers = new WorkerModels();
   private routeModels: readonly string[];
   private switching: Promise<void> = Promise.resolve();
   private ended = false;
@@ -159,7 +154,8 @@ export class Runner {
     if (options.resume === undefined) this.watch.restoreContext(0);
     else this.maybeCompact(true);
     try {
-      this.session = (this.parts.open ?? query)({ prompt: this.inbox, options: { ...options, stderr: (text) => { if (this.sessionId === null) this.diagnostics.stderr(text); } } });
+      const registered = this.workers.register(options, this.routeModels);
+      this.session = (this.parts.open ?? query)({ prompt: this.inbox, options: { ...registered, stderr: (text) => { if (this.sessionId === null) this.diagnostics.stderr(text); } } });
     } catch (err) {
       const failure = this.diagnostics.failure(err);
       this.diagnostics.clear();
@@ -259,7 +255,7 @@ export class Runner {
   private async applyModel(model: string | null): Promise<void> {
     const session = this.session;
     if (session === null) return;
-    await session.applyFlagSettings(allowedOnly(model, this.routeModels));
+    await this.workers.apply(session, model, this.routeModels);
     this.parts.activity?.connected();
     if (this.interrupted > 0 && !this.interruptionReported) {
       this.interruptionReported = true;

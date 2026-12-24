@@ -11,7 +11,8 @@ import type { PermissionAsk } from '../src/link.ts';
 import { SessionStore, projectFolder } from '../src/session-store.ts';
 import { SessionWatch } from '../src/session-watch.ts';
 import { runnerConfig } from '../src/config.ts';
-import { allowedOnly, compactDue, Runner, runnerEnv, runnerOptions, WORKER_CLAUDE_MODELS, type OpenSession } from '../src/runner.ts';
+import { compactDue, Runner, runnerEnv, runnerOptions, type OpenSession } from '../src/runner.ts';
+import { allowedOnly, WORKER_CLAUDE_MODELS } from '../src/worker-models.ts';
 import type { MetroTools } from '../src/tool-proxy.ts';
 
 const APPROVAL_ID_RE = /^[a-km-z]{5}$/;

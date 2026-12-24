@@ -8,6 +8,7 @@ import { chatOptions } from '../src/chat-turn.ts';
 import { runnerConfig } from '../src/config.ts';
 import { readAgentFile, writeAgentFile } from '../src/runner-agent-file.ts';
 import { setupEnv } from '../src/runner-service.ts';
+import { WorkerModels } from '../src/worker-models.ts';
 
 const ROOT = mkdtempSync(join(tmpdir(), 'metro-runner-agents-'));
 const METRO_CONFIG = { type: 'sdk', name: 'metro', instance: null as never } as const;
@@ -39,6 +40,22 @@ describe("the box's agent definitions in a runner chat", () => {
     expect(Object.keys(chatOptions(cfg, METRO_CONFIG, null, deny, {}).agents ?? {})).toEqual(['worker', 'reader']);
     file?.remove();
     expect(existsSync(dirname(path))).toBe(false);
+  });
+
+  test('adds the route workers alongside sandbox agents without replacing their tools or chat hooks', () => {
+    const model = 'claude-opus-5-5';
+    const other = 'codex:gpt-6.3-astra';
+    const cfg = runnerConfig(setupEnv(env, { model, models: [model, other], mode: 'auto', prompt: null }), ROOT);
+    const workers = new WorkerModels();
+    const name = Object.keys(workers.register({ model }, [other]).agents ?? {})[0] ?? '';
+    cfg.agents = [WORKER, READER, { ...READER, name }];
+    const options = chatOptions(cfg, METRO_CONFIG, null, deny, {}, null, true);
+    const registered = workers.register(options, cfg.routeModels);
+    expect(registered.agents?.worker).toEqual(options.agents?.worker);
+    expect(registered.agents?.reader?.tools).toContain('mcp__metro__read_file');
+    expect(registered.agents?.[name]?.model).toBe(other);
+    expect(registered.disallowedTools).toContain('Bash');
+    expect(registered.hooks?.PreToolUse?.slice(0, -1)).toEqual(options.hooks?.PreToolUse);
   });
 
   test('give a chat with no definitions, or an unreadable file, only the built-in agents', () => {

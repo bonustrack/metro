@@ -5,6 +5,9 @@ export interface UpstreamRequest {
   model: string;
   worker: boolean;
   efforts: string[];
+  workers: Record<string, string>;
+  workerListChars: number;
+  workerDenied: boolean;
 }
 
 export interface ScriptedUpstream {
@@ -21,7 +24,15 @@ const LINE_RE = /line=\\"(metro:\/\/[^"\\]+)\\"/g;
 
 const send = (line: string, text: string): Block[] => [{ type: 'tool_use', name: 'mcp__metro__send', input: { line, text } }];
 
-function answerFor(body: Record<string, unknown>, model: string, lines: string[]): { worker: boolean; blocks: Block[] } {
+function listedWorkers(body: Record<string, unknown>): Pick<UpstreamRequest, 'workers' | 'workerListChars' | 'workerDenied'> {
+  const messages = JSON.stringify(body.messages ?? []);
+  const entries = [...messages.matchAll(/- (metro-[\w-]+): Worker on ([\w.:/+-]+) \(Tools: [^)]+\)/g)];
+  const workers = Object.fromEntries(entries.map(([, name, model]) => [model, name]));
+  const workerListChars = entries.reduce((n, [line]) => n + line.length, 0);
+  return { workers, workerListChars, workerDenied: messages.includes('Metro cannot select') };
+}
+
+function answerFor(body: Record<string, unknown>, model: string, lines: string[], workers: Record<string, string>): { worker: boolean; blocks: Block[] } {
   const messages = Array.isArray(body.messages) ? (body.messages as unknown[]) : [];
   const worker = JSON.stringify(messages[0] ?? '').includes(WORKER_TASK);
   if (worker) return { worker, blocks: [{ type: 'text', text: `worker done on ${model}` }] };
@@ -32,8 +43,12 @@ function answerFor(body: Record<string, unknown>, model: string, lines: string[]
   if (last.includes('tool_result') || last.includes('task-notification')) return { worker, blocks: [{ type: 'text', text: 'done' }] };
   const line = [...last.matchAll(LINE_RE)].at(-1)?.[1];
   if (line !== undefined) lines.push(line);
-  if (last.includes('DELEGATE'))
-    return { worker, blocks: [{ type: 'tool_use', name: 'Agent', input: { description: 'check', prompt: `${WORKER_TASK}: reply done`, subagent_type: 'general-purpose', run_in_background: true } }] };
+  if (last.includes('DELEGATE')) {
+    const pick = /DELEGATE ON ([\w.:/+\-]+)/.exec(last)?.[1];
+    const type = pick === undefined ? 'general-purpose' : workers[pick];
+    if (type === undefined) return { worker, blocks: [{ type: 'text', text: 'No matching worker.' }] };
+    return { worker, blocks: [{ type: 'tool_use', name: 'Agent', input: { description: 'check', prompt: `${WORKER_TASK}: reply done`, subagent_type: type, run_in_background: true } }] };
+  }
   if (line !== undefined) return { worker, blocks: send(line, `answered on ${model}`) };
   return { worker, blocks: [{ type: 'text', text: 'ok' }] };
 }
@@ -106,14 +121,15 @@ function serve(req: IncomingMessage, res: ServerResponse, raw: Buffer, state: St
     refusal(res);
     return;
   }
-  const { worker, blocks } = answerFor(body, model, state.lines);
+  const listed = listedWorkers(body);
+  const { worker, blocks } = answerFor(body, model, state.lines, listed.workers);
   if (body.stream !== true) {
     res.writeHead(200, { 'content-type': 'application/json' }).end(
       JSON.stringify({ id: 'msg_quiet', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 5, output_tokens: 5 } }),
     );
     return;
   }
-  state.seen.push({ t: Date.now() - state.t0, model, worker, efforts: effortsOf(body) });
+  state.seen.push({ t: Date.now() - state.t0, model, worker, efforts: effortsOf(body), ...listed });
   const delay = worker ? Number(process.env.SDK_RUNNER_WORKER_DELAY_MS ?? 0) : 0;
   if (delay > 0) setTimeout(() => { stream(res, model, blocks); }, delay);
   else stream(res, model, blocks);

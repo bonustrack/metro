@@ -152,7 +152,7 @@ const inherited: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.e
 const throughGateway: NodeJS.ProcessEnv = gatewayOn ? { ...inherited, ANTHROPIC_BASE_URL: `${BASE}/gateway`, ANTHROPIC_CUSTOM_HEADERS: `x-metro-key: ${KEY}` } : inherited;
 const childEnv: NodeJS.ProcessEnv = scriptedRoute ? { ...throughGateway, CLAUDE_CONFIG_DIR: CLAUDE_DIR, ANTHROPIC_AUTH_TOKEN: KEY } : throughGateway;
 
-const cfg = runnerConfig(
+export const cfg = runnerConfig(
   {
     ...childEnv,
     METRO_RUNNER_MCP_URL: `${BASE}/mcp`,

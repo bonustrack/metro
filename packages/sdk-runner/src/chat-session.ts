@@ -23,7 +23,8 @@ import { WorkBook, type WorkerEnd } from './chat-work.js';
 import type { RunnerConfig } from './config.js';
 import { stageFor } from './stage-file.js';
 import { sessionMemory } from './memory.js';
-import { allowedOnly, type OpenSession } from './runner.js';
+import type { OpenSession } from './runner.js';
+import { WorkerModels } from './worker-models.js';
 import { startedCommand } from './session-watch.js';
 import { chatServer, type SharedFile } from './share-file.js';
 
@@ -93,11 +94,10 @@ export class ChatSession {
       return;
     }
     const options = chatOptions(cfg, metro.tools.config, resume, this.canUseTool, this.headers.env(process.env), chatServer(this.share, cfg.agentHome, (title) => { this.out({ t: 'title', title }); }, undefined, this.tags.when(live), cfg.computer === null), live, live ? this.askers : null, memory);
-    const session = this.open({ prompt: this.input, options });
+    const workers = new WorkerModels();
+    const session = this.open({ prompt: this.input, options: workers.register(options, cfg.routeModels) });
     this.session = session;
-    session.applyFlagSettings(allowedOnly(cfg.model, cfg.routeModels)).catch((err: unknown) => {
-      log.warn({ err: errMsg(err) }, 'chat: the session could not be held to the Gateway page model');
-    });
+    workers.apply(session, cfg.model, cfg.routeModels).catch((err: unknown) => { log.warn({ err: errMsg(err) }, 'chat: the session could not be held to the Gateway page model'); });
     this.sendFirst(settled(request, resume !== null), first);
     await this.consume(session);
   }
