@@ -12,7 +12,7 @@ import { serve, type Served } from './serve.ts';
 const TOKEN = 'mk_chat_tools';
 const STREAM = 'streamTool1';
 const CHAT = 'chatTools01';
-const TOOLS = ['chat_tags', 'rename_chat', 'share_file'];
+const TOOLS = ['chat_poll', 'chat_tags', 'rename_chat', 'share_file'];
 const ANSWER = { tags: { project: null, status: null, labels: [] }, options: { projects: [], statuses: ['Todo'], labels: [] }, changed: true };
 
 let server: Served | undefined;
@@ -61,6 +61,7 @@ const call = async (session: Record<string, string>, name: string, args: Record<
 beforeAll(async () => {
   setKeyMap([{ key: TOKEN, agentId: 'agent000001' }]);
   setChatToolsHost({
+    poll: async (stream, questions) => stream === STREAM ? { [questions[0]!.question]: 'Tea' } : null,
     chatOf: (stream) => (stream === STREAM ? CHAT : null),
     rename: (chat, title) => {
       renamed.push([chat, title]);
@@ -97,6 +98,14 @@ afterAll(async () => {
 });
 
 describe('the chat tools on /mcp', () => {
+  test('Codex and Gemini can ask a native poll and receive answers', async () => {
+    for (const computer of ['codex', 'agy']) {
+      const session = await open(chatHeaders(computer));
+      expect((await call(session, 'chat_poll', { questions: [] })).isError).toBe(true);
+      const questions = [{ question: 'Drink?', options: [{ label: 'Tea' }, { label: 'Coffee' }] }];
+      expect(await call(session, 'chat_poll', { questions })).toEqual({ text: JSON.stringify({ answers: { 'Drink?': 'Tea' } }), isError: false });
+    }
+  });
   test('are listed and loaded only in a Codex or agy chat that names its turn stream', async () => {
     for (const computer of ['codex', 'agy']) {
       const tools = await listed(await open(chatHeaders(computer)));

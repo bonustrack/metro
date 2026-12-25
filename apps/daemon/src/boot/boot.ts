@@ -168,7 +168,7 @@ setVideoHost({
   enqueue: (target, key, ticket) => videos.enqueue(target, key, ticket),
 });
 setStreamAskers(chatTurns.askersOfStream);
-setChatToolsHost({ chatOf: chatTurns.chatOfStream, rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), check: (path) => chatFiles.check(path) });
+setChatToolsHost({ chatOf: chatTurns.chatOfStream, poll: chatTurns.poll, rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), check: (path) => chatFiles.check(path) });
 
 function chatApi(keys: KeySource): ChatApiDeps {
   return {

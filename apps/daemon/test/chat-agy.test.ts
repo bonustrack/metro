@@ -69,6 +69,24 @@ async function answer(child: FakeChild, id: string, session: string): Promise<vo
 }
 
 describe('which chats go to agy in the runner', () => {
+  test('a poll belongs to its author and survives subsequent runner output', async () => {
+    const { made, remote } = agyRig(() => AGY);
+    const message = input(1);
+    made.turns.start(message);
+    await until(() => remote.length === 1 && only(remote).sent.length > 0);
+    const stream = String(only(remote).sent[0]?.stream);
+    const questions = [{ question: 'Drink?', header: '', multiSelect: false, options: ['Tea', 'Coffee'].map(label => ({ label, description: '' })) }];
+    const waiting = made.turns.poll(stream, questions);
+    const part = (await made.turns.watch(message.id, -1, 0)).parts?.[0];
+    if (part?.type !== 'approval') throw new Error('Missing poll');
+    expect(part.state).toBe('waiting');
+    const decision = { allow: true, answers: { 'Drink?': 'Tea' } };
+    expect(() => made.turns.answer(message.id, part.id, decision, 'user_01BOB')).toThrow();
+    expect(made.turns.answer(message.id, part.id, decision, ALICE_ID)).toBe(true);
+    expect(await waiting).toEqual(decision.answers);
+    await answer(only(remote), message.id, 'agy:sess-new-0001');
+    expect((await made.turns.watch(message.id, -1, 0)).parts).toMatchObject([{ state: 'allowed', answers: decision.answers }, { text: 'Done.' }]);
+  });
   test("a chat on a Gemini model goes to agy with its model and the route's effort, and needs no Google sign-in", () => {
     const setup = { ...setupOf('cn-gemini', [GEMINI, ANTHROPIC]), effort: { main: 'medium' as const } };
     expect(runtimeSetupFor(input(1), setup)).toEqual({ name: 'agy', pick: { connection: 'cn-gemini', model: 'gemini-4-neon-low' }, effort: 'medium' });

@@ -1,4 +1,6 @@
 import { log } from '@metro-labs/core/log';
+import { CHAT_PARTS_MAX, type ApprovalPart } from '@metro-labs/core/chat';
+import { answersTo, QUESTION_TOOL, type ChatAnswers, type ChatDecision, type ChatQuestion } from '@metro-labs/core/chat-question';
 import { applyTurnEvent, type ChatPart, type ChatReply, type ReplyState, type ToolPart, type TurnEvent } from '@metro-labs/core/chat';
 
 const EVENTS_KEPT = 4_000;
@@ -20,6 +22,36 @@ export interface TurnView {
 }
 
 export class Turn {
+  private readonly pollSlots: number[] = [];
+  private pendingPoll?: { id: string; settle: (decision: ChatDecision) => void };
+
+  poll(id: string, questions: ChatQuestion[], now: () => number): Promise<ChatAnswers | null> {
+    if (this.done || this.pendingPoll || this.parts.length >= CHAT_PARTS_MAX) return Promise.resolve(null);
+    const slot = this.parts.length;
+    this.pollSlots.push(slot);
+    const part: ApprovalPart = { type: 'approval', id, questions, tool: QUESTION_TOOL, input: '', state: 'waiting' };
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => this.answerPoll(id, { allow: false }), 30 * 60_000);
+      this.pendingPoll = { id, settle: (decision) => {
+        clearTimeout(timer);
+        delete this.pendingPoll;
+        const answers = decision.allow ? answersTo(questions, decision.answers ?? null) : null;
+        this.record({ t: 'part', n: slot, part: answers ? { ...part, state: 'allowed', answers } : { ...part, state: 'denied' } }, now());
+        resolve(answers);
+      } };
+      this.record({ t: 'part', n: slot, part }, now());
+    });
+  }
+
+  answerPoll(id: string, decision: ChatDecision): boolean {
+    if (this.pendingPoll?.id !== id) return false;
+    this.pendingPoll.settle(decision);
+    return true;
+  }
+
+  private runnerSlot(index: number): number {
+    return this.pollSlots.reduce((slot, poll) => slot >= poll ? slot + 1 : slot, index);
+  }
   private parts: ChatPart[] = [];
   private events: TurnEvent[] = [];
   private base = 0;
@@ -46,7 +78,8 @@ export class Turn {
     return [...this.covered];
   }
 
-  revise(n: number, part: ToolPart): boolean {
+  revise(index: number, part: ToolPart): boolean {
+    const n = this.runnerSlot(index);
     const current = this.parts[n];
     if (current?.type !== 'tool' || current.id !== part.id) return false;
     this.parts = this.parts.map((kept, i) => (i === n ? part : kept));
@@ -75,6 +108,10 @@ export class Turn {
   }
 
   apply(event: TurnEvent, now: number): void {
+    this.record(event.t === 'done' ? event : { ...event, n: this.runnerSlot(event.n) }, now);
+  }
+
+  private record(event: TurnEvent, now: number): void {
     if (this.result !== null) return;
     if (event.t === 'done') {
       this.finish(event.state, event.error, now, event.tokens);
@@ -92,6 +129,7 @@ export class Turn {
 
   finish(state: ReplyState, error: string | null, now: number, tokens?: number): void {
     if (this.result !== null) return;
+    this.pendingPoll?.settle({ allow: false });
     this.result = { state, error };
     this.tokens = tokens;
     this.endedAt = now;

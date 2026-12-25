@@ -1,6 +1,7 @@
 import { chatPartOf, turnEventOf } from '@metro-labs/core/chat';
 import { jobLine, type JobEnd } from '@metro-labs/core/chat-job';
-import type { ChatDecision } from '@metro-labs/core/chat-question';
+import type { ChatDecision, ChatQuestion } from '@metro-labs/core/chat-question';
+import { approvalId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
@@ -185,6 +186,15 @@ export class ChatTurns {
   };
 
   readonly chatOfStream = (stream: string): string | null => [...this.procs.values()].find((proc) => proc.stream === stream && proc.open)?.chat ?? null;
+
+  readonly poll = async (stream: string, questions: ChatQuestion[]) => {
+    const proc = [...this.procs.values()].find((entry) => entry.stream === stream && entry.open);
+    const turn = proc?.current;
+    if (!proc || !turn || proc.runtime === 'claude' || turnAsker(proc).length !== 1) return null;
+    const id = approvalId();
+    noteAsked(proc, { t: 'ask', id, of: turn.answers }, undefined);
+    return turn.poll(id, questions, () => this.deps.now());
+  };
 
   readonly askersOfStream = (stream: string): string[] => turnAsker([...this.procs.values()].find((proc) => proc.stream === stream && proc.runtime === 'agy'));
 

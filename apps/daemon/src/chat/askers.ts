@@ -44,6 +44,7 @@ function mayAnswer(proc: ChatProcess, approval: string, user: string): boolean {
 export function answerIn(proc: ChatProcess | undefined, approval: string, decision: ChatDecision, user: string): boolean {
   if (proc === undefined || !proc.open) return false;
   if (!mayAnswer(proc, approval, user)) throw new ApiError(NOT_ASKER, 403);
+  if (proc.runtime !== 'claude') return proc.asks.get(approval)?.includes(user) === true && (proc.current?.answerPoll(approval, decision) ?? false);
   proc.send({ t: 'answer', id: approval, ...decision });
   return true;
 }

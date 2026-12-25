@@ -1,5 +1,6 @@
 import { isAbsolute, resolve } from 'node:path';
 import type { ChatTagsChange } from '@metro-labs/core/chat-tags';
+import { questionsOf, type ChatAnswers, type ChatQuestion } from '@metro-labs/core/chat-question';
 import {
   CHAT_TAGS_DESCRIPTION,
   CHAT_TAGS_TOOL,
@@ -30,6 +31,7 @@ import type { ToolDef } from './tool-def.js';
 export type FileCheck = 'ok' | 'missing' | 'link' | 'folder' | 'special' | 'unreadable' | 'large';
 
 export interface ChatToolsHost {
+  poll: (stream: string, questions: ChatQuestion[]) => Promise<ChatAnswers | null>;
   chatOf: (stream: string) => string | null;
   rename: (chat: string, title: string) => Promise<void>;
   tags: (chat: string, change: ChatTagsChange) => Promise<Record<string, unknown>>;
@@ -39,6 +41,23 @@ export interface ChatToolsHost {
 const text = (description: string): Record<string, unknown> => ({ type: 'string', description });
 
 export const CHAT_TOOL_DEFS: ToolDef[] = [
+  {
+    name: 'chat_poll',
+    description: 'Show an interactive poll in this Metro chat and wait for the answer. Ask 1 to 4 distinct questions with 2 to 4 distinct choices each. Main thread only, never for guests.',
+    group: 'write',
+    inputSchema: {
+      type: 'object', required: ['questions'], properties: {
+        questions: { type: 'array', minItems: 1, maxItems: 4, items: {
+          type: 'object', required: ['question', 'options'], properties: {
+            question: text('Question to ask'), header: text('Short heading'), multiSelect: { type: 'boolean' },
+            options: { type: 'array', minItems: 2, maxItems: 4, items: {
+              type: 'object', required: ['label'], properties: { label: text('Choice'), description: text('Optional explanation') },
+            } },
+          },
+        } },
+      },
+    },
+  },
   {
     name: SHARE_FILE_TOOL,
     description: SHARE_FILE_DESCRIPTION,
@@ -111,8 +130,14 @@ function answerOf(name: string, args: Record<string, unknown>, chat: string, usi
 export async function runChatTool(name: string, args: Record<string, unknown>, stream: string | undefined): Promise<ToolResult> {
   const using = host;
   const chat = using === null || stream === undefined ? null : using.chatOf(stream);
-  if (using === null || chat === null) return errResult(NO_CHAT);
+  if (using === null || chat === null || stream === undefined) return errResult(NO_CHAT);
   try {
+    if (name === 'chat_poll') {
+      const questions = questionsOf(args.questions);
+      if (!questions) return errResult('Provide 1 to 4 different questions with 2 to 4 different labeled options each.');
+      const answers = await using.poll(stream, questions);
+      return answers ? ok(JSON.stringify({ answers })) : errResult('No answer received. Continue without it or ask in plain text.');
+    }
     const said = await answerOf(name, args, chat, using);
     return said.isError ? errResult(said.text) : ok(said.text);
   } catch (err) {

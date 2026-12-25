@@ -94,6 +94,7 @@ export function codexConfig(input: CodexConfigInput): string {
     '',
     `[mcp_servers.${SERVER}]`,
     `url = ${quoted(input.mcp)}`,
+    'tool_timeout_sec = 1860',
     `bearer_token_env_var = ${quoted(KEY_VAR)}`,
     `http_headers = ${inline({ [CHAT_MCP_HEADER]: '1', [COMPUTER_MCP_HEADER]: CODEX_COMPUTER, ...stream })}`,
     'default_tools_approval_mode = "approve"',
