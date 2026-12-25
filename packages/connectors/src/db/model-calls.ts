@@ -20,7 +20,7 @@ const MODEL_CALL_NAME_MAX = 256;
 
 export async function recordModelCalls(db: Database, rows: NewModelCall[]): Promise<void> {
   if (rows.length === 0) return;
-  await db.insert(modelCalls).values(rows.map((row) => ({ ...row, agentName: callerName(row, MODEL_CALL_NAME_MAX) })));
+  await db.insert(modelCalls).values(rows.map((row) => ({ ...row, agentName: callerName(row, MODEL_CALL_NAME_MAX) }))).onConflictDoNothing({ target: modelCalls.id });
 }
 
 export async function saveModelWindows(db: Database, owner: string, connection: string, windows: ModelWindow[], at: number): Promise<void> {

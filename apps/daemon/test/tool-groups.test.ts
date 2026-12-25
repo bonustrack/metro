@@ -64,9 +64,9 @@ describe('tool groups', () => {
     expect(loaded).toEqual(['react', 'reply', 'send', 'tool_call', 'tool_search', 'typing']);
   });
 
-  test("a metro.box chat's session lists the same tools, with the channel tools loaded only on demand, since a chat answers in plain text", () => {
+  test("a metro.box chat's session adds video generation, with the channel tools loaded only on demand, since a chat answers in plain text", () => {
     const chat = toolList(true).tools;
-    expect(chat.map((t) => t.name)).toEqual(toolList().tools.map((t) => t.name));
+    expect(chat.map((t) => t.name)).toEqual(['generate_video', ...toolList().tools.map((t) => t.name)]);
     expect(chat.filter((t) => t._meta?.['anthropic/alwaysLoad'] === true).map((t) => t.name).sort()).toEqual(['tool_call', 'tool_search']);
   });
 

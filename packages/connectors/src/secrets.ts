@@ -15,7 +15,7 @@ const BLOB_RE = /^[A-Za-z0-9_-]+$/;
 
 class SecretError extends ApiError {}
 
-export type SealPurpose = 'connector' | 'model' | 'webhook' | 'event' | 'chat' | 'skill' | 'skill-source' | 'memory' | 'session';
+export type SealPurpose = 'connector' | 'model' | 'webhook' | 'event' | 'chat' | 'skill' | 'skill-source' | 'memory' | 'session' | 'video';
 
 const PURPOSES: Record<SealPurpose, string> = {
   connector: 'metro-connector/v1',
@@ -27,8 +27,9 @@ const PURPOSES: Record<SealPurpose, string> = {
   'skill-source': 'metro-skill-source/v1',
   memory: 'metro-memory/v1',
   session: 'metro-session/v1',
+  video: 'metro-video/v1',
 };
-const LIMITS: Record<SealPurpose, number> = { connector: SECRET_MAX, model: SECRET_MAX, webhook: SECRET_MAX, event: EVENT_MAX, chat: EVENT_MAX, skill: SKILL_BLOB_MAX, 'skill-source': SECRET_MAX, memory: MEMORY_MAX, session: SESSION_MAX };
+const LIMITS: Record<SealPurpose, number> = { connector: SECRET_MAX, model: SECRET_MAX, webhook: SECRET_MAX, event: EVENT_MAX, chat: EVENT_MAX, skill: SKILL_BLOB_MAX, 'skill-source': SECRET_MAX, memory: MEMORY_MAX, session: SESSION_MAX, video: 12 * 1024 * 1024 };
 
 const unreadable = (purpose: SealPurpose): SecretError => new SecretError(`a ${purpose} secret could not be opened with this key`, 500);
 

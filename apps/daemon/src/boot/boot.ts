@@ -23,6 +23,9 @@ import { refreshConnectorTools, watchConnectorTools } from '../mcp-server/connec
 import { setAnnouncedFile } from '../mcp-server/announced.js';
 import { setChatMarksFile } from '../mcp-server/chat-marks.js';
 import { noteChatCall, setStreamAskers } from '../mcp-server/chat-askers.js';
+import { VideoJobs } from '../gateway/video-jobs.js';
+import { currentVideoTarget, saveVideo, videoIdentity, videoRequest } from '../gateway/video-client.js';
+import { setVideoHost } from '../mcp/video-tool.js';
 import { setChatToolsHost } from '../mcp/chat-tools.js';
 import { LAST_CHAT_FILE, removeOldOwnerChat, setLastChatFile } from '../channels/last-chat.js';
 import { holdServerApproval } from '../mcp/server-approvals.js';
@@ -151,6 +154,19 @@ const chatWorkers = new WorkersReport((chat, running) => postChatWorkers(chat, r
 let liveJobs: (stream: string) => number = () => 0;
 const runner = runnerSpawner(() => sessionPlaces.root());
 const chatTurns = new ChatTurns({ spawn: () => spawnChatTurn(), signal: signalChatTurn, runner: { spawn: (runtime) => runner.spawn({ runtime }), takes: (input) => (runner.configured() ? runtimeSetupFor(input) : null) }, history: chatSessionCalls.history, liveJobs: (stream) => liveJobs(stream), sessions: chatSessions, post: (saved) => postChatReply(saved), followUp: (saved) => postChatFollowUp(saved), share: (input) => chatFiles.share(input), store: (input) => chatFiles.store(input), rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), asked: noteChatCall, workers: chatWorkers.note, refused: replyRefused, gone: chatGone, limited: postLimited, setup: viewStamp, now: () => Date.now() });
+const videos = new VideoJobs({
+  dir: join(STATE_DIR, 'video-jobs'), now: Date.now, current: currentVideoTarget, request: videoRequest, save: saveVideo,
+  share: (input) => chatFiles.share(input), post: (post) => postChatFollowUp(post), refused: replyRefused,
+});
+setVideoHost({
+  target: (stream) => {
+    const identity = videoIdentity();
+    const turn = chatTurns.videoTurn(stream);
+    return identity === null || turn === null ? null : { ...identity, ...turn };
+  },
+  request: videoRequest,
+  enqueue: (target, key, ticket) => videos.enqueue(target, key, ticket),
+});
 setStreamAskers(chatTurns.askersOfStream);
 setChatToolsHost({ chatOf: chatTurns.chatOfStream, rename: (chat, title) => postChatTitle(chat, title), tags: (chat, change) => postChatTags(chat, change), check: (path) => chatFiles.check(path) });
 
@@ -224,6 +240,7 @@ async function main(): Promise<void> {
   startPromptExpiry();
   startUploadReaper();
   startAttachReaper();
+  videos.start();
   startChatFileReaper(chatFiles, attachTtlMs, attachMaxBytes, ATTACH_SWEEP_MS);
   watchMcpServer({
     owner: localOwner,

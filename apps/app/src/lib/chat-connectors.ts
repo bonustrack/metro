@@ -27,7 +27,7 @@ export function connectorCall(name: string, input: string): ConnectorCall | null
 }
 
 export function waitingApprovals(name: string, result: string | null): string[] {
-  if (name !== TOOL_CALL || result === null || !result.includes('needs_approval')) return [];
+  if ((name !== TOOL_CALL && name !== 'mcp__metro__generate_video') || result === null || !result.includes('needs_approval')) return [];
   return [...new Set([...result.matchAll(APPROVAL_LINK)].map((found) => found[1] ?? '').filter(isApprovalId))];
 }
 
@@ -62,6 +62,7 @@ function sameArguments(args: unknown, approval: Approval): boolean {
 }
 
 export function approvalOfCall(approval: Approval, input: string): boolean {
+  if (approval.name === 'mcp__metro__generate_video') return typeof approval.input?.video_request === 'string' && approval.input.video_request === parsedInput(input)?.video_request;
   const calls = parsedInput(input)?.calls;
   if (!Array.isArray(calls)) return false;
   return calls.some((call) => isRecord(call) && call.tool === approval.name && sameArguments(call.arguments ?? {}, approval));

@@ -22,6 +22,7 @@ const usageProbes = new UsageProbes(windows);
 const deps: GatewayAppDeps = {
   callerOf: callerLookup(() => db),
   askersMayPick: (owner, users) => askersMayUseGateway(db, owner, users),
+  video: { db: () => db, key: config.key, fetch, now: Date.now },
   setups: new Setups({ db: () => db, key: config.key, fetch, now: Date.now, loaded: (owner, connections) => { usageProbes.track(owner, connections); } }),
   calls: new CallLog(() => db),
   windows,

@@ -179,6 +179,11 @@ export class ChatTurns {
     return this.deps.sessions.load(chat);
   }
 
+  readonly videoTurn = (stream: string) => {
+    const proc = [...this.procs.values()].find((p) => p.stream === stream && p.open);
+    return proc?.current === undefined ? null : { chat: proc.chat, after: proc.current.id, users: turnAsker(proc) };
+  };
+
   readonly chatOfStream = (stream: string): string | null => [...this.procs.values()].find((proc) => proc.stream === stream && proc.open)?.chat ?? null;
 
   readonly askersOfStream = (stream: string): string[] => turnAsker([...this.procs.values()].find((proc) => proc.stream === stream && proc.runtime === 'agy'));

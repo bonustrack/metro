@@ -6,7 +6,7 @@ import { TOOL_CALL, TOOL_SEARCH } from '@metro-labs/http/mcp-server-protocol';
 import { skillTools } from '@metro-labs/http/mcp-server-tools';
 import { connectorTools, forwardedGroup, forwardedTool, reserveToolNames, SERVER_TOOLS } from '../mcp-server/connector-tools.js';
 import { STATIONS } from '../stations/registry.js';
-import { COMMON_TOOLS, LIST_ACCOUNTS_TOOL } from './tool-schemas.js';
+import { COMMON_TOOLS, LIST_ACCOUNTS_TOOL, VIDEO_TOOL } from './tool-schemas.js';
 import { SET_PROFILE_TOOL } from './profile-tool.js';
 import { GET_PROFILE_TOOL } from './profile-lookup.js';
 import { LIST_CHANNELS_TOOL } from './channel-tool.js';
@@ -25,6 +25,7 @@ const defOf = (tool: StationTool): ToolDef => ({
 });
 
 const LOCAL_DEFS: ToolDef[] = [
+  VIDEO_TOOL,
   ...COMMON_TOOLS,
   ...STATIONS.flatMap((s) => s.tools.map(defOf)),
   LIST_ACCOUNTS_TOOL,
@@ -93,7 +94,7 @@ const published = (def: ToolDef, loaded: boolean): PublishedTool => ({
 });
 
 export const listedTools = (chat = false, computer?: ComputerMode, chatTools = false): PublishedTool[] => [
-  ...LOCAL_DEFS.map((def) => published(def, !chat && ALWAYS_LOADED.has(def.name))),
+  ...LOCAL_DEFS.filter((def) => chat || def !== VIDEO_TOOL).map((def) => published(def, !chat && ALWAYS_LOADED.has(def.name))),
   ...(computer === undefined ? [] : computerDefs(computer).map((def) => published(def, true))),
   ...(chatTools ? CHAT_TOOL_DEFS.map((def) => published(def, true)) : []),
   ...connectorTools().map((tool) => (BOX_LOADED.has(tool.name) ? { ...tool, _meta: ALWAYS_LOAD } : tool)),

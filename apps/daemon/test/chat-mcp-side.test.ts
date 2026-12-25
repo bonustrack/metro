@@ -126,7 +126,7 @@ describe('the MCP client of a metro.box chat', () => {
     const agent = await initSession(url, RUNNER);
     const chatTools = await toolsOf(await toolsList(await chatInit()));
     const agentTools = await toolsOf(await fetch(url, { method: 'POST', headers: { ...HEADERS, 'mcp-session-id': agent }, body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list' }) }));
-    expect(chatTools.map((tool) => tool.name).sort()).toEqual(agentTools.map((tool) => tool.name).sort());
+    expect(chatTools.map((tool) => tool.name).sort()).toEqual(['generate_video', ...agentTools.map((tool) => tool.name)].sort());
     expect(loadedOf(agentTools)).toEqual(['react', 'reply', 'send', 'tool_call', 'tool_search', 'typing']);
     expect(loadedOf(chatTools)).toEqual(['tool_call', 'tool_search']);
   }, 30000);

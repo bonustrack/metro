@@ -207,9 +207,10 @@ const startOf = (raw: unknown): Pick<ToolPart, 'since'> => (typeof raw === 'numb
 function toolPartOf(raw: Record<string, unknown>): ToolPart | null {
   const id = matching(raw.id, NAME_RE);
   const name = matching(raw.name, NAME_RE);
-  const input = str(raw.input, TOOL_TEXT_MAX) ?? '';
+
   if (id === null || name === null) return null;
   const result = str(raw.result, TOOL_TEXT_MAX);
+  const input = name === 'mcp__metro__generate_video' ? JSON.stringify({ video_request: /Video request: ([a-zA-Z0-9_-]{43})/.exec(result ?? '')?.[1] }) : str(raw.input, TOOL_TEXT_MAX) ?? '';
   const ok = typeof raw.ok === 'boolean' ? raw.ok : null;
   const worker = matching(raw.worker, WORKER_ID_RE);
   return { type: 'tool', id, name, input, result, ok, ...progressOf(raw), ...(worker === null ? {} : { worker }), ...startOf(raw.since) };
@@ -220,7 +221,7 @@ function approvalPartOf(raw: Record<string, unknown>): ApprovalPart | null {
   const tool = matching(raw.tool, NAME_RE);
   const state = typeof raw.state === 'string' && APPROVAL_STATES.has(raw.state) ? (raw.state as ApprovalState) : null;
   if (id === null || tool === null || state === null) return null;
-  return { type: 'approval', id, tool, input: str(raw.input, TOOL_TEXT_MAX) ?? '', state, ...askedFieldsOf(raw) };
+  return { type: 'approval', id, tool, input: tool === 'mcp__metro__generate_video' ? '' : str(raw.input, TOOL_TEXT_MAX) ?? '', state, ...askedFieldsOf(raw) };
 }
 
 const MIME_RE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,99}$/;

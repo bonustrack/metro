@@ -48,6 +48,7 @@ import { askersMeta, callThread, forwardCall, OLD_MEMORY_TOOL, OLD_MEMORY_TOOLS 
 import { COMPUTER_TOOLS, runComputerTool } from '../computer/tools.js';
 import type { ComputerResult } from '../computer/media.js';
 import type { ComputerMode } from '../computer/session.js';
+import { generateVideo } from './video-tool.js';
 import { CHAT_TOOLS, runChatTool } from './chat-tools.js';
 
 interface CallRequest {
@@ -220,9 +221,15 @@ async function dispatchTool(
 }
 
 export async function callToolHandler(
-  req: { params: { name: string; arguments?: Record<string, unknown> } },
+  req: CallRequest,
   hooks: ToolHooks = {},
 ): Promise<ToolResult> {
+  if (req.params.name === 'generate_video') {
+    if (hooks.chat !== true || hooks.stream === undefined || currentIdentity() === undefined) return errResult('Video generation needs a metro.box chat.');
+    const args = req.params.arguments ?? {};
+    settlePromptsFor(req.params.name, args);
+    return generateVideo(args, hooks.stream, await callAskers(req.params._meta, hooks.stream));
+  }
   const result = await runTool(req, hooks);
   if (result.isError === true)
     logToolFailure(req.params.name, req.params.arguments ?? {}, result);

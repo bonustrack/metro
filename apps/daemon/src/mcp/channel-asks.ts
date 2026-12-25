@@ -45,6 +45,7 @@ const toldText = (ask: Ask, chat: boolean): string =>
   !chat && ask.quiet !== true && canTellAgent(ask.line) ? `Keep working: metro tells you the answer. Once approved, call ${repeat(ask)}.` : `Metro cannot tell you the answer right now: to see it, call ${repeat(ask)}.`;
 
 function waitingText(ask: Ask, note: string, before: boolean, chat: boolean): string {
+  if (ask.tool === 'generate_video') return `needs_approval: ${note}${approvalLinkOf(ask.id)}. Wait for the person to approve in this chat, then call ${repeat(ask)} once.`;
   const posted = postedText(ask.line);
   const told = toldText(ask, chat);
   return `Needs the owner's approval for ${nameOf(ask)}. ${note}It waits on metro.box${before ? ' and nobody has answered yet' : ''}, approval id "${ask.id}": ${approvalLinkOf(ask.id)}${posted} ${told}`;
@@ -140,6 +141,7 @@ export function revokeCallAsks(route: CallRoute): void {
 
 onPoliciesChanged(() => {
   for (const ask of ledger.live()) {
+    if (ask.tool === 'generate_video') continue;
     if (policyFor({ kind: 'channel', station: ask.station, account: ask.account }, { name: ask.tool, group: toolGroupOf(ask.tool) }) === 'ask') continue;
     const waiting = ask.state === 'pending';
     withdraw(ask, 'its rule no longer asks');

@@ -2160,3 +2160,7 @@ member (see the turn on the box above).
 A local stack (own Postgres, api, daemon and app on this Mac) needs `METRO_API_HOST` on the api
 (the host it checks agent signatures against, like `METRO_MCP_HOST`) and `METRO_API_URL` on the
 daemon (where it sends its signed requests), plus `METRO_AUTH_BASE` for the sign-in keys.
+
+## Video jobs
+
+Claude, Codex and agy use `generate_video` through the same chat MCP session. Only the request fingerprint is shown as the tool input in the chat record. The asker's existing approval card shows the actual prompt, options, price and frame paths. Once approved, the tool queues the job and returns without waiting for generation. The daemon reads frames as the agent, streams the MP4 to `~/videos/video-<id>.mp4` as the agent and sends a signed follow-up to the original chat. It uses `ChatFiles.share` up to 64 MB. Larger files stay on disk with a note in chat. Failures use the same follow-up, without provider text.

@@ -11,6 +11,7 @@ import { answerModels, type ModelDeps } from '@metro-labs/inference/gateway';
 import { answerGeminiApi, GEMINI_API_PATH, sendGoogleError, type GeminiDeps } from '@metro-labs/inference/gemini-api';
 import { primaryRoute, type Connection, type ModelSetup } from '@metro-labs/inference/model-config';
 import { callerScope, dropCredentials, keyOf, type Caller, type CallerOf } from './callers.js';
+import { serveVideo, VIDEO_PATH, type VideoDeps } from './video.js';
 import { callTags } from './call-tags.js';
 import { guardChatPick, workerPermission, type AskersMayPick } from './chat-askers.js';
 import { costMicros, type RoutewayPrices } from './prices.js';
@@ -20,7 +21,7 @@ import type { WindowSaver } from './windows.js';
 
 const MESSAGES = '/v1/messages';
 const RESPONSES = '/v1/responses';
-const PATHS = new Set([WORKER_MODELS_PATH, MESSAGES, '/v1/messages/count_tokens', '/v1/models', RESPONSES]);
+const PATHS = new Set([VIDEO_PATH, WORKER_MODELS_PATH, MESSAGES, '/v1/messages/count_tokens', '/v1/models', RESPONSES]);
 const MODEL_MAX = 256;
 const ONLY_BOXES = "metro gateway: only an agent's own runner reaches Gemini at this address; an access key cannot use it.";
 const NO_KEY = 'A Metro access key with the Gateway scope, or the agent token of a Metro, is required (x-api-key or Authorization: Bearer mcp_...). A revoked key no longer works.';
@@ -34,6 +35,7 @@ export interface GatewayAppDeps {
   callerOf: CallerOf;
   askersMayPick: AskersMayPick;
   setups: Setups;
+  video: VideoDeps;
   calls: CallLog;
   windows: WindowSaver;
   routeway: RoutewayPrices;
@@ -179,6 +181,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, path: string, de
   }
   dropCredentials(req);
   const allowed = workerPermission(req, caller, deps.askersMayPick);
+  if (path === VIDEO_PATH) return serveVideo(req, res, caller, deps.video, allowed);
   if (path === WORKER_MODELS_PATH) return workerModels(req, res, caller, deps, allowed);
   if (isGeminiApi(path)) {
     await serveGeminiApi(req, res, caller, deps);

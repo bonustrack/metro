@@ -104,6 +104,15 @@ describe('which approvals a tool row may answer', () => {
     if (approval === null) throw new Error('no approval');
     return approval;
   };
+  test('a video card matches the exact approved request without putting the prompt in chat', () => {
+    const name = 'mcp__metro__generate_video';
+    const pending = listed(name, '{"video_request":"abc","prompt":"private","estimated_cost":"$0.41"}');
+    expect(waitingApprovals(name, 'needs_approval: /approvals/tnjpx')).toEqual(['tnjpx']);
+    expect(approvalOfCall(pending, '{"video_request":"abc"}')).toBe(true);
+    expect(approvalOfCall(pending, '{"video_request":"other"}')).toBe(false);
+    expect(approvalOfCall(pending, '{}')).toBe(false);
+  });
+
   const call = JSON.stringify({ calls: [{ tool: 'notion.search', arguments: { query: 'plans' } }] });
 
   test('a card shows only for the approval of this very call', () => {

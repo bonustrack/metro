@@ -58,6 +58,7 @@ export async function startApp(db: Database, upstreams: Upstreams, get: FetchLik
   const deps: GatewayAppDeps = {
     callerOf: callerLookup(() => db),
     askersMayPick: (owner, users) => askersMayUseGateway(db, owner, users),
+    video: { db: () => db, key: MASTER, fetch: get, now },
     setups: new Setups({ db: () => db, key: MASTER, fetch: get, now }),
     calls: new CallLog(() => db, 10),
     windows: new WindowSaver(() => db),
