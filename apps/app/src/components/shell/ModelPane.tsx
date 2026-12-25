@@ -7,7 +7,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { side } from '../ui/edges.js';
 import { useIsNarrow, useIsTouch } from '../../lib/media.js';
 
-const WIDTH = 480;
+const WIDTH = 640;
 const styles = StyleSheet.create({
   panel: { position: 'absolute', top: 0, right: 0, bottom: 0, width: WIDTH, maxWidth: '100%' },
 });

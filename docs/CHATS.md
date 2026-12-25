@@ -1823,7 +1823,7 @@ networks.
     keeps a pick's name, else only its effort part; with no route, only its effort part.
   - **The model panel today** (Less, 2026-12-24: "I think D is best"; this replaces the menu's
     layout, header, account groups and effort row or flyout described below, whose rules on
-    accounts, favorites and saving still hold): a 480 px panel on the right, a bottom sheet on a
+    accounts, favorites and saving still hold): a 640 px panel on the right, a bottom sheet on a
     phone. `ModelRail` on its left has Favorites, one logo per model family (`familyOf`), then All
     models, which also holds families without a logo. The panel opens on Favorites. Search always
     covers every model and lights All models while there is text; clearing it goes back to the
@@ -1831,7 +1831,8 @@ networks.
     "Show all" under the list brings them back until another place is opened. Rows show a logo only
     in All models. The effort levels are always visible at the bottom, one press each, and are
     absent for a model whose id names its level. Escape closes details, then edit, then search, then
-    goes to Favorites, then closes the panel.
+    goes to Favorites, then closes the panel. Picking a model closes the panel on every screen (Less,
+    2026-12-25), also when it is the current one; changing the effort or a favorite keeps it open.
   - **The earlier menu** on a wide screen (`ModelMenu` through the shared `Dropdown`'s anchored panel, a
     custom `menu` that gets the room `placement` leaves and the side it opened toward): anchored to
     the button, aligned to its end edge, above or below by `lib/menu-placement.ts`, 320 px wide, the

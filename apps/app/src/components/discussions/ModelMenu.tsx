@@ -18,7 +18,7 @@ import { favoriteModel, orderFavorites, useFavoriteModels } from '../../lib/chat
 import { modelMenu, rowChoice, rowModel, usableAccounts, type MenuRow } from '../../lib/chat-model-menu.js';
 import { zdrLine, type ZdrCover } from '../../lib/chat-zdr.js';
 import { logError } from '../../lib/log.js';
-import { useIsNarrow, useIsTouch } from '../../lib/media.js';
+import { useIsTouch } from '../../lib/media.js';
 import { focusExpanded, focusModel, useMenuKeys } from '../../lib/menu-keys.js';
 import { availability, nextUsageChange } from '../../lib/model-availability.js';
 import { useGatewayWindows, useOrgModelsQuery } from '../../lib/model-queries.js';
@@ -147,7 +147,6 @@ function usePanel(browse: Browse, props: MenuProps, own: RefObject<View | null>)
 type Panel = ReturnType<typeof usePanel>;
 
 function useRowActions(props: MenuProps, browse: Browse, panel: Panel, own: RefObject<View | null>): RowActions {
-  const narrow = useIsNarrow();
   const touch = useIsTouch();
   const client = useQueryClient();
   const { now, status } = browse;
@@ -156,11 +155,7 @@ function useRowActions(props: MenuProps, browse: Browse, panel: Panel, own: RefO
     if (status(row).reason !== null) return;
     const next = rowChoice(row);
     if (!sameModel(next, props.pick)) props.onModel(next);
-    if (narrow) props.close();
-    else {
-      if (browse.searching) panel.go(FAVORITES_PLACE);
-      if (!touch) focusModel(own, 'selected');
-    }
+    props.close();
   };
   const onStar = (row: MenuRow): void => {
     favoriteModel(client, rowModel(row), !row.favorite).catch(logError('favorite model'));

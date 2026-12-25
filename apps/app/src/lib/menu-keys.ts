@@ -84,9 +84,7 @@ function focus(node: HTMLElement | undefined | null): void {
   node?.scrollIntoView({ block: 'nearest' });
 }
 
-export type Destination = 'selected' | 'search' | number;
-
-const TARGET = { selected: `${OPTION}[aria-pressed="true"]`, search: SEARCH };
+export type Destination = 'search' | number;
 
 export function focusModel(owner: Owner, to: Destination): void {
   if (Platform.OS !== 'web') return;
@@ -94,7 +92,7 @@ export function focusModel(owner: Owner, to: Destination): void {
     const panel = owner.current;
     if (!(panel instanceof HTMLElement)) return;
     const first = panel.querySelector<HTMLElement>(OPTION);
-    const target = typeof to === 'number' ? panel.querySelectorAll<HTMLElement>(OPTION)[to] : panel.querySelector<HTMLElement>(TARGET[to]);
+    const target = typeof to === 'number' ? panel.querySelectorAll<HTMLElement>(OPTION)[to] : panel.querySelector<HTMLElement>(SEARCH);
     focus(target ?? first ?? panel);
   });
 }
