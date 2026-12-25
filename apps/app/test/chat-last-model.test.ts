@@ -5,7 +5,7 @@ import { toModelSettings, type ModelSettings } from '@metro-labs/client/api/mode
 import type { ModelOption } from '@metro-labs/client/api/model-options';
 import { configurePlatform, memoryKeyValue, readItem, writeItem } from '@metro-labs/client/platform';
 import { chatChoiceOf, keepModel, keptModelOf, modelOf, noteShownModel } from '../src/lib/chat-choice.ts';
-import { composerPick, latestSent, moveLine, pickProvider, runtimeOf, sentPick, sentProvider, switchWords, type SentPick } from '../src/lib/chat-last-model.ts';
+import { composerPick, latestSent, pickProvider, runtimeOf, sentPick, sentProvider, switchTip, switchWords, type SentPick } from '../src/lib/chat-last-model.ts';
 import type { ListRead } from '../src/lib/model-lists.ts';
 
 const CLAUDE = 'connClaude1';
@@ -135,9 +135,10 @@ describe('where a chat runs', () => {
   test('says when a pick moves the agent to another program, and stays quiet when it does not or when it cannot know', () => {
     expect([switchWords('claude', 'codex'), switchWords('codex', 'claude'), switchWords('claude', 'agy'), switchWords('agy', 'codex')]).toEqual(['Switches to Codex', 'Switches to Claude Code', 'Switches to Antigravity', 'Switches to Codex']);
     expect([switchWords('claude', 'claude'), switchWords(null, 'codex'), switchWords('claude', null)]).toEqual([null, null, null]);
-    expect(moveLine('Emma', 'claude', 'codex')).toBe("Your next message moves Emma from Claude Code to Codex. Emma keeps this chat's messages.");
-    expect(moveLine('Tony', 'agy', 'claude')).toBe("Your next message moves Tony from Antigravity to Claude Code. Tony keeps this chat's messages.");
-    expect([moveLine('Emma', 'codex', 'codex'), moveLine('Emma', null, 'codex'), moveLine('Emma', 'codex', null)]).toEqual([null, null, null]);
+    expect(switchTip('claude', 'agy')).toBe('Next message: Antigravity. Chat history stays.');
+    expect(switchTip('agy', 'codex')).toBe('Next message: Codex. Chat history stays.');
+    expect(switchTip('codex', 'claude')).toBe('Next message: Claude Code. Chat history stays.');
+    expect([switchTip('codex', 'codex'), switchTip(null, 'codex'), switchTip('codex', null)]).toEqual([null, null, null]);
   });
 });
 

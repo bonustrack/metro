@@ -57,7 +57,6 @@ interface ComposerProps {
   pending?: boolean;
   footer?: ReactNode;
   above?: ReactNode;
-  below?: ReactNode;
   autoFocus?: boolean;
   rows?: number;
   attach?: boolean;
@@ -207,12 +206,11 @@ interface BoxProps {
   chips: ReactNode;
   notes: ReactNode;
   under: ReactNode;
-  below: ReactNode;
   floating: boolean;
   onFocus: () => void;
 }
 
-function Box({ hint, field, action, chips, notes, under, below, floating, onFocus }: BoxProps): ReactNode {
+function Box({ hint, field, action, chips, notes, under, floating, onFocus }: BoxProps): ReactNode {
   const palette = useKitPalette();
   const tip = hint === null ? null : topTip(hint);
   const lifted = floating ? webOnly({ boxShadow: `0 8px 28px ${palette.bg}` }) : undefined;
@@ -226,7 +224,6 @@ function Box({ hint, field, action, chips, notes, under, below, floating, onFocu
           {under}
           <View style={styles.slot} onPointerEnter={tip?.onHoverIn} onPointerLeave={tip?.onHoverOut}>{action}</View>
         </Row>
-        {below}
       </Column>
     </Pressable>
   );
@@ -384,7 +381,7 @@ export function Composer(props: ComposerProps): ReactNode {
           hint={block.hint}
           notes={<Notes blocked={block.note} refused={picked.refused} failed={sending.failed ?? dictation.error} />}
           under={<Under buttons={buttons} footer={props.footer} dictation={dictation} disabled={dictateOff} />}
-          floating={docked} below={props.below}
+          floating={docked}
           field={<Field rows={props.rows ?? 1} text={text} setText={editText} placeholder={fieldPlaceholder(dictation.phase, props.placeholder)} autoFocus={props.autoFocus === true && !narrow} history={props.history ?? NO_HISTORY} onEnter={send} input={input} menu={menu} />}
           action={<Action filled={filled} ready={ready} busy={sending.busy} onSend={send} onStop={props.onStop} stopping={props.stopping === true} sendFirst={props.sendWhileAnswering === true} />}
           chips={<PickedChips files={files} onRemove={picked.remove} />}

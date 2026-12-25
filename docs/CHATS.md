@@ -1779,10 +1779,9 @@ networks.
     secondary tag, "Switch", after its name and account; the row is read aloud with the whole
     move ("Switches to Codex", "Switches to Claude Code" or "Switches to Antigravity"). A row's
     name keeps its full width first (up to 70% of the row) and the account gives way, since the
-    menu is 320 px wide and a longer tag cut names down to "GPT…". Once such a model is the button's model, one
-    line shows under the composer's row, at its end, in the kit's `xs` secondary text
-    (`RuntimeNote`): "Your next message moves Emma from Claude Code to Codex. Emma keeps this
-    chat's messages." It goes once the message is sent (the sent message becomes the chat's last
+    menu is 320 px wide and a longer tag cut names down to "GPT…". Once such a model is selected,
+    a small info icon beside its name shows a tooltip (`switchTip`): "Next message: Codex. Chat
+    history stays." It goes once the message is sent (the sent message becomes the chat's last
     model) or the pick goes back to the same program. No cue for a model of the same program,
     in a chat with no message with a model, on the new chat page, or for a person who only reads.
   - **Gates** (`choiceMode`): the button never depends on the box's state (offline, stopped,

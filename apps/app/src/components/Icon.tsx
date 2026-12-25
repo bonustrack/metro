@@ -45,6 +45,7 @@ import { IconPlay } from '@central-icons-react-native/round-outlined-radius-1-st
 import { IconQuestionmarkCircle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconQuestionmarkCircle';
 import { IconDotGrid1x3Vertical } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDotGrid1x3Vertical';
 import { IconExclamationCircle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconExclamationCircle';
+import { IconCircleInfo } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCircleInfo';
 import { IconFileText } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFileText';
 import { IconFolder1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFolder1';
 import { IconTag } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconTag';
@@ -134,6 +135,7 @@ const ICONS = {
   documentText: IconFileText,
   dotsVertical: IconDotGrid1x3Vertical,
   exclamationCircle: IconExclamationCircle,
+  infoCircle: IconCircleInfo,
   folder: IconFolder1,
   tag: IconTag,
   flag: IconFlag1,

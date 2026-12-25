@@ -39,6 +39,7 @@ export interface ChoiceFacts extends ReturnType<typeof modelEffort> {
   routeName: string | null;
   zdr: ZdrCover;
   switchOf: (account: string) => string | null;
+  switchTip: string | null;
 }
 
 function useFilters() {

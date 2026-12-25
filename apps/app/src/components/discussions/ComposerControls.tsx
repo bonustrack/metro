@@ -1,6 +1,5 @@
 import { type ReactNode } from 'react';
 import { Row } from '@stage-labs/kit/react-native/row';
-import { Text } from '@stage-labs/kit/react-native/text';
 import type { ServerStatus } from '@metro-labs/client/api/servers';
 import { ChatModel, ChoicePlaceholder, type ModelSource } from './ModelName.js';
 import { ModelPicker } from './ModelPicker.js';
@@ -35,14 +34,6 @@ export function ChatControls({ agent, host, status, ...choice }: ChatControlsPro
   return (
     <Row align="center" justify="end" style={SHRINK}>
       <Control source={{ agent, host }} mode={choiceMode(status)} {...choice} />
-    </Row>
-  );
-}
-
-export function RuntimeNote({ text }: { text: string }): ReactNode {
-  return (
-    <Row justify="end" padding={{ x: 8, top: 2 }}>
-      <Text size="xs" color="secondary" textAlign="end" style={SHRINK}>{text}</Text>
     </Row>
   );
 }

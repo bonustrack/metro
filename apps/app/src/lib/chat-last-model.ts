@@ -107,7 +107,4 @@ const moves = (from: ChatRuntime | null, to: ChatRuntime | null): to is ChatRunt
 
 export const switchWords = (from: ChatRuntime | null, to: ChatRuntime | null): string | null => (moves(from, to) ? `Switches to ${RUNTIME_WORD[to]}` : null);
 
-export function moveLine(agent: string, from: ChatRuntime | null, to: ChatRuntime | null): string | null {
-  if (from === null || !moves(from, to)) return null;
-  return `Your next message moves ${agent} from ${RUNTIME_WORD[from]} to ${RUNTIME_WORD[to]}. ${agent} keeps this chat's messages.`;
-}
+export const switchTip = (from: ChatRuntime | null, to: ChatRuntime | null): string | null => (moves(from, to) ? `Next message: ${RUNTIME_WORD[to]}. Chat history stays.` : null);
