@@ -132,8 +132,11 @@ async function run(using: VideoHost, stream: string, users: string[], raw: Field
   const wait = askOwner('generate_video', { kind: 'channel', station: 'OpenRouter', account: target.chat }, selected.args, approval, target.users, { ...selected, change });
   if (wait !== undefined) return waiting(wait, selected.choice.request);
   const id = using.enqueue(target, data.key, data.ticket);
-  return ok(`Video ${id} queued with ${selected.choice.model}. Metro will post the MP4 or a failure in this chat. Do not submit it again or wait for it.`);
+  return ok(`Video ${id} queued with ${selected.choice.model}. ${pickedNote(selected.choice.model, original.model)}Metro will post the MP4 or a failure in this chat. Do not submit it again or wait for it.`);
 }
+
+const pickedNote = (model: string, asked: unknown): string =>
+  model === asked ? '' : `The person who asked chose this model on the approval card instead of ${String(asked)}. `;
 
 function waiting(wait: ToolResult, fingerprint: string): ToolResult {
   const answer = wait.content[0]?.text ?? '';

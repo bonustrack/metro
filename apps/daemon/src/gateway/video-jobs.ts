@@ -24,6 +24,7 @@ interface Job extends VideoTarget {
   key: string;
   action: Action;
   ticket: string;
+  sent?: boolean;
   jobId?: string;
   cost?: number | null;
   reply?: ChatReply;
@@ -44,13 +45,17 @@ const POLL_MS = 15_000;
 const HOUR = 60 * 60_000;
 const STALE_MS = 11 * HOUR;
 const RETRY_MAX_MS = 5 * 60_000;
+const WINDOW_CLOSED = 410;
 const message = (text: string): ChatReply => ({ state: 'done', error: null, parts: [{ type: 'text', text }] });
 const charge = (cost: unknown): string => typeof cost === 'number' ? ` OpenRouter cost: $${String(cost)}.` : '';
 
-function failure(job: Job, reason: string): ChatReply {
-  const note = job.action === 'submit' ? ' The submission may have incurred a charge. Do not submit another job.' : charge(job.cost);
-  return message(`Video ${job.id}: ${reason}${note}`);
+function chargeNote(job: Job, status: number): string {
+  if (job.action !== 'submit') return charge(job.cost);
+  if (job.sent === false && status !== WINDOW_CLOSED) return ' No video job was created, so nothing was charged.';
+  return ' The submission may have incurred a charge. Do not submit another job before checking the activity on OpenRouter.';
 }
+
+const failure = (job: Job, { message: reason, status }: ApiError): ChatReply => message(`Video ${job.id}: ${reason}${chargeNote(job, status)}`);
 
 async function result(host: JobsHost, job: Job, response: Response): Promise<ChatReply> {
   const name = `video-${job.id}.mp4`;
@@ -106,7 +111,7 @@ export class VideoJobs {
 
   enqueue(target: VideoTarget, key: string, ticket: string): string {
     const id = newId();
-    this.store({ ...target, id, key, ticket, action: 'submit', at: this.host.now() });
+    this.store({ ...target, id, key, ticket, action: 'submit', sent: false, at: this.host.now() });
     return id;
   }
 
@@ -160,11 +165,12 @@ export class VideoJobs {
   private async step(job: Job): Promise<void> {
     let next: Job;
     try {
-      if (this.host.now() - job.at >= STALE_MS) throw new ApiError('The recovery window closed without a confirmed result.', 410);
+      if (this.host.now() - job.at >= STALE_MS) throw new ApiError('The recovery window closed without a confirmed result.', WINDOW_CLOSED);
+      if (job.sent === false) this.store({ ...job, sent: true });
       next = await advance(this.host, job);
     } catch (err) {
       if (!(err instanceof ApiError) || err.status >= 500) throw err;
-      next = { ...job, reply: failure(job, err.message) };
+      next = { ...job, reply: failure(job, err) };
     }
     if (next !== job && this.host.current(job)) this.store(next);
   }

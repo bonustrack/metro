@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CHAT_FILE_MAX, chatPartOf } from '@metro-labs/core/chat';
 import { isRecord } from '@metro-labs/core/is-record';
+import { ApiError } from '@metro-labs/http/api-error';
 import { argsDigest } from '@metro-labs/http/args-digest';
 import { answerPrompt, changeVideoModel, forgetAllPrompts, promptsSeenBy } from '../src/approvals/pending.ts';
 import { forgetChannelAsks } from '../src/mcp/channel-asks.ts';
@@ -96,7 +97,8 @@ test('a single approval covers the price, options, exact bytes and asker, never 
   await call(ask.requestId);
   expect(ran).toBe(0);
   writeFileSync(frame, image);
-  expect((await call(ask.requestId)).content[0]?.text).toContain('queued');
+  const queued = (await call(ask.requestId)).content[0]?.text;
+  expect(queued).toContain(`queued with ${args.model}. Metro will post`);
   await call(ask.requestId);
   expect(ran).toBe(1);
 });
@@ -172,7 +174,7 @@ test('only the asker can change a quote, a switch cannot approve, and only the n
     expect(tickets).toEqual([]);
     const results = await Promise.all([call(id), call(id)]);
     expect(tickets).toEqual([`key:sealed:${OTHER}`]);
-    expect(JSON.stringify(results)).toContain(`queued with ${OTHER}`);
+    expect(JSON.stringify(results)).toContain(`queued with ${OTHER}. The person who asked chose this model on the approval card instead of ${INITIAL}.`);
   } finally {
     await page.close();
   }
@@ -247,6 +249,30 @@ test('an interrupted submit retries the identical sealed request, never across a
   await new VideoJobs(host).tick();
   expect(requests).toHaveLength(2);
   expect(JSON.stringify(posted)).toContain('Do not submit another job');
+});
+
+test('only a submit refused before any other attempt says that nothing was charged', async () => {
+  const { host, posted } = fixture();
+  const refuse = () => Promise.reject(new ApiError('OpenRouter refused the video request (HTTP 402).', 400));
+  const lost = () => Promise.reject(new Error('lost receipt'));
+  const run = async (attempts: Host['request'][], older = false) => {
+    const id = new VideoJobs(host).enqueue(TARGET, 'key', 'sealed');
+    const path = join(dir, `${id}.json`);
+    if (older) writeFileSync(path, readFileSync(path, 'utf8').replace('"sent":false,', ''));
+    for (const attempt of [...attempts, lost]) {
+      host.request = attempt;
+      await new VideoJobs(host).tick();
+    }
+    return JSON.stringify(posted.at(-1));
+  };
+  const definite = await run([refuse]);
+  expect(definite).toContain('(HTTP 402). No video job was created, so nothing was charged.');
+  expect(definite).not.toContain('Do not submit another job');
+  for (const uncertain of [await run([lost, refuse]), await run([refuse], true)]) {
+    expect(uncertain).toContain('may have incurred a charge. Do not submit another job before checking');
+    expect(uncertain).not.toContain('nothing was charged');
+  }
+  expect(posted).toHaveLength(3);
 });
 
 test('oversize video stays on disk and a failed generation is reported without provider text', async () => {
