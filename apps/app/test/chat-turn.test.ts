@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { ForbiddenError, HttpError, NotFoundError } from '@metro-labs/client/api/client';
-import { approvalOf, type Approval } from '@metro-labs/client/api/approvals';
+import { approvalOf } from '@metro-labs/client/api/approvals';
 import type { ChatMessage, ChatPage } from '@metro-labs/client/api/chats';
 import { toServer, type ServerStatus } from '@metro-labs/client/api/servers';
-import { listedApproval } from '../src/lib/agent-status.ts';
+import { chatApproval } from '../src/lib/agent-status.ts';
 import { addMessage, chatGate, noteActivity, putChat, showSent } from '../src/lib/chat-queries.ts';
 import { holdGoOn, rememberSend, takeGoOns } from '../src/lib/chat-sends.ts';
 import { replyGoing, replyHolds, TurnWatch, type LiveTurn, type TurnApi } from '../src/lib/chat-turn.ts';
@@ -183,15 +183,20 @@ describe('what the chat page waits for', () => {
     expect(chatGate(undefined, status({})).kind).toBe('closed');
   });
 
-  test('a chat approval card only shows from a fresh read of a live box', () => {
+  test('a chat approval card needs a recent read that lists it, and says when that read is awaited or failed', () => {
     const approval = approvalOf({ id: 'tnjpx', tool: 'gmail.send_email', preview: '{}', line: '', requestedAt: '2026-11-27T10:00:00Z' });
     if (approval === null) throw new Error('no approval');
-    const read = (extra: { isStale?: boolean; isFetchedAfterMount?: boolean; error?: Error }): { data: Approval[]; error: unknown; isStale: boolean; isFetchedAfterMount: boolean } => ({ data: [approval], error: null, isStale: false, isFetchedAfterMount: false, ...extra });
-    expect(listedApproval(read({}), true, 'tnjpx')).toBe(approval);
-    expect(listedApproval(read({ isStale: true }), true, 'tnjpx')).toBeNull();
-    expect(listedApproval(read({ isStale: true, isFetchedAfterMount: true }), true, 'tnjpx')).toBe(approval);
-    expect(listedApproval(read({}), false, 'tnjpx')).toBeNull();
-    expect(listedApproval(read({ error: new Error('x') }), true, 'tnjpx')).toBeNull();
-    expect(listedApproval(read({}), true, 'other')).toBeNull();
+    const since = 1_000_000;
+    const read = (dataUpdatedAt: number, errorUpdatedAt = 0): Parameters<typeof chatApproval>[0] => ({ data: dataUpdatedAt === 0 ? undefined : [approval], dataUpdatedAt, errorUpdatedAt });
+    expect(chatApproval(read(since - 15_000), true, 'tnjpx', since)).toBe(approval);
+    expect(chatApproval(read(since + 1), false, 'tnjpx', since)).toBe(approval);
+    expect(chatApproval(read(since + 1, since + 2), true, 'tnjpx', since)).toBe(approval);
+    expect(chatApproval(read(since - 15_000 - 1), true, 'tnjpx', since)).toBe('loading');
+    expect(chatApproval(read(since - 1), true, 'other', since)).toBe('loading');
+    expect(chatApproval(read(0, since - 1), true, 'tnjpx', since)).toBe('loading');
+    expect(chatApproval(read(0), undefined, 'tnjpx', since)).toBe('loading');
+    expect(chatApproval(read(0, since), true, 'tnjpx', since)).toBe('failed');
+    expect(chatApproval(read(since), true, 'other', since)).toBeNull();
+    expect(chatApproval(read(0), false, 'tnjpx', since)).toBeNull();
   });
 });

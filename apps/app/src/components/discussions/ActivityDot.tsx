@@ -12,13 +12,14 @@ import { tookWords } from '../../lib/chat-words.js';
 
 const DOT = 8;
 
-export type Ended = 'done' | 'failed' | 'stopped';
+export type Ended = 'done' | 'failed' | 'stopped' | 'asked';
 
-const ENDED_ICON: Record<Ended, IconName> = { done: 'check', failed: 'exclamationCircle', stopped: 'close' };
+const ENDED_ICON: Record<Ended, IconName> = { done: 'check', failed: 'exclamationCircle', stopped: 'close', asked: 'hand' };
 
 export function EndedMark({ state }: { state: Ended }): ReactNode {
   const palette = useKitPalette();
-  return <Icon name={ENDED_ICON[state]} size={ICON_SIZE.sm} color={state === 'done' ? palette.success : palette.danger} />;
+  const color: Record<Ended, string> = { done: palette.success, failed: palette.danger, stopped: palette.danger, asked: palette.sub };
+  return <Icon name={ENDED_ICON[state]} size={ICON_SIZE.sm} color={color[state]} />;
 }
 const TICK_MS = 1000;
 

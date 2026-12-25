@@ -1612,8 +1612,15 @@ networks.
   over the connectors assigned to the chat's agent), and the tool. When mcp.metro.box answers
   `needs_approval`, the row shows one card per approval link in the answer whose listed approval is
   this row's own call (the same connector tool, and the same arguments when the box lists them; an id
-  steered into a result for another call shows nothing), while the box still lists it as waiting: the same read as the agent's Home (`['approvals', base]`, `useApprovalLists`), shown
-  only from a read that worked, is fresh and comes from a live box. The card takes its connector,
+  steered into a result for another call shows nothing), while the box still lists it as waiting: the same read as the agent's Home (`['approvals', base]`, `useChatApprovals` and
+  `chatApproval` in `lib/agent-status.ts`). **The card reads the list at once** (2026-12-25, a video
+  request showed no card for up to 30 s): when the row appears, when the saved reply takes its place
+  and each time the tab is shown again, on top of the 30 s poll. It shows from any read since the row
+  appeared or at most 15 s before; until one answers, the row has a placeholder line under it, and a
+  read that failed says "Could not read the approval" with Retry. A shown card stays through a missed
+  status or a later failed read, since the box checks every answer, and goes once a read no longer
+  lists it. A box known to be offline whose list was never read shows nothing. While the
+  call waits it has the hand mark, never the failure mark, and its detail says Result, not Error. The card takes its connector,
   tool and arguments from that listed approval and lists every argument under Everything in this
   call, like Home. Approve and continue answers it on the box (`POST /api/approvals/<id>`), refreshes
   that read and sends "I approved it (<id>). Go on." so the agent repeats the call with the approval
@@ -2126,7 +2133,8 @@ its timers (an open chat every 10 s, the chat list and approvals every 30 s, rou
   state). No stream open, no query.
 - **What a box holds is not covered**: the approvals the agent's own server keeps (Claude Code prompts
   and channel approvals, `GET /api/approvals` on the box) are written by no service of Metro's, so the
-  page keeps polling them every 30 s. An approval mcp.metro.box asked for a box's agent re-reads that
+  page keeps polling them every 30 s, and an approval card in a chat also reads them when it appears and
+  when the tab is shown again. An approval mcp.metro.box asked for a box's agent re-reads that
   box's list 2 s after the notice, once the box had the time to fetch it. A guest's or a public page
   (`/api/shared/chats/<id>`) has no stream and keeps its poll.
 - **Limits**: 8 streams per person (counted across organizations) and 2,000 in all; past either, a

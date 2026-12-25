@@ -48,6 +48,8 @@ export const ApprovalAnswererContext = createContext<string | null | undefined>(
 
 export type Answer = (approval: string, allow: boolean, answers?: ChatAnswers) => Promise<void>;
 
+const asked = (part: ToolPart): boolean => waitingApprovals(part.name, part.result).length > 0;
+
 interface PartState {
   live: boolean;
   settled: boolean;
@@ -58,6 +60,7 @@ function ToolStatus({ part, live, settled, since }: { part: ToolPart; since: num
     if (live) return <RunningFor since={since} size={ICON_SIZE.sm} />;
     return settled ? <EndedMark state="stopped" /> : null;
   }
+  if (asked(part)) return <EndedMark state="asked" />;
   return <EndedMark state={part.ok ? 'done' : 'failed'} />;
 }
 
@@ -127,7 +130,7 @@ function ToolDetail({ part }: { part: ToolPart }): ReactNode {
   return (
     <Column gap={10}>
       {part.input === '' ? null : <Detail label="Input" text={prettyInput(part.input)} />}
-      {part.result === null ? null : <Detail label={part.ok === false ? 'Error' : 'Result'} text={part.result === '' ? 'No output.' : part.result} />}
+      {part.result === null ? null : <Detail label={part.ok === false && !asked(part) ? 'Error' : 'Result'} text={part.result === '' ? 'No output.' : part.result} />}
     </Column>
   );
 }

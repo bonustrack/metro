@@ -7,6 +7,7 @@ import { useRemoteApprovalLists } from './remote-agents.js';
 import { useSharedPoll } from './shared-poll.js';
 
 const WAITING_POLL_MS = 30_000;
+const FRESH_MS = 15_000;
 
 const approvalsKey = (base: string): string[] => ['approvals', base];
 
@@ -14,7 +15,7 @@ const approvalsOptions = (base: string, enabled: boolean): UseQueryOptions<Appro
   queryKey: approvalsKey(base),
   queryFn: () => fetchApprovals(base),
   enabled,
-  staleTime: 15_000,
+  staleTime: FRESH_MS,
   retry: false,
 });
 
@@ -28,15 +29,17 @@ export function waitingCount(read: ApprovalRead | undefined, live: boolean): num
   return read.data.length;
 }
 
-interface FreshRead extends ApprovalRead {
-  isStale: boolean;
-  isFetchedAfterMount: boolean;
+interface ChatRead {
+  data?: Approval[] | undefined;
+  dataUpdatedAt: number;
+  errorUpdatedAt: number;
 }
 
-export function listedApproval(read: FreshRead | undefined, live: boolean, id: string): Approval | null {
-  if (!live || read === undefined || read.error !== null || read.data === undefined) return null;
-  if (read.isStale && !read.isFetchedAfterMount) return null;
-  return read.data.find((approval) => approval.id === id) ?? null;
+export function chatApproval(read: ChatRead, live: boolean | undefined, id: string, since: number): Approval | 'loading' | 'failed' | null {
+  const listed = read.dataUpdatedAt < since - FRESH_MS ? undefined : read.data?.find((approval) => approval.id === id);
+  if (listed !== undefined) return listed;
+  if (live === false || read.dataUpdatedAt >= since) return null;
+  return read.errorUpdatedAt >= since ? 'failed' : 'loading';
 }
 
 export const refreshApprovals = (client: QueryClient, host: string): Promise<void> =>
@@ -55,6 +58,12 @@ export function useApprovalLists(hosts: string[], live: boolean[]): UseQueryResu
   const bases = hosts.map(baseFromSegment);
   useSharedPoll(bases.map(approvalsKey), WAITING_POLL_MS);
   return useQueries({ queries: bases.map((base, i) => approvalsOptions(base, live[i] === true)) });
+}
+
+export function useChatApprovals(host: string, live: boolean): UseQueryResult<Approval[]> {
+  const base = baseFromSegment(host);
+  useSharedPoll([approvalsKey(base)], WAITING_POLL_MS);
+  return useQuery({ ...approvalsOptions(base, live), refetchOnMount: 'always', refetchOnWindowFocus: 'always' });
 }
 
 export function useBoxApprovals(): UseQueryResult<Approval[]> {

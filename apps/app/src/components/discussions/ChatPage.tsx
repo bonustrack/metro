@@ -211,7 +211,7 @@ function ChatContexts({ page, talk, mentions, closed, waiting, children }: Conte
   const { id, agent } = page.chat;
   const decide = useStable(talk.actions.decide);
   const ticket = useStable(() => (reads ? page.watch : page.ticket));
-  const live = talk.status?.state === 'live';
+  const live = talk.status === undefined ? undefined : talk.status.state === 'live';
   const box = useMemo(() => ({ host: reads ? null : host, agent, live, decide }), [reads, host, agent, live, decide]);
   const files = useFileSource(host, id, ticket, reads, waiting);
   const states = useWorkerStates(page, talk);

@@ -11,17 +11,22 @@ import { VideoPicker } from './VideoPicker.js';
 import { Everything } from '../home/ApprovalCard.js';
 import { Icon } from '../Icon.js';
 import { allSides } from '../ui/edges.js';
+import { ErrorState } from '../ui/ErrorState.js';
+import { SkeletonText } from '../ui/Skeleton.js';
 import { ICON_SIZE } from '../ui/sizes.js';
-import { changeVideo, listedApproval, refreshApprovals, useApprovalLists } from '../../lib/agent-status.js';
+import { changeVideo, chatApproval, refreshApprovals, useChatApprovals } from '../../lib/agent-status.js';
 import { approvalOfCall, chatApprovalTitle } from '../../lib/chat-connectors.js';
 import { useOrgConnectorsQuery } from '../../lib/org-connector-queries.js';
+import { queryError } from '../../lib/queries.js';
 import { SHRINK } from '../../lib/style.js';
 import { useAction } from '../../lib/use-action.js';
+
+const TITLE_PENDING = 220;
 
 interface ChatBox {
   host: string | null;
   agent: string;
-  live: boolean;
+  live: boolean | undefined;
   outside?: boolean;
   decide: (approval: string, allow: boolean, quote?: string) => Promise<string>;
 }
@@ -45,16 +50,38 @@ function Answers({ busy, failed, onAnswer }: { busy: boolean; failed: string | n
   );
 }
 
-export function ServerApproval({ id, call }: { id: string; call: string }): ReactNode {
+function CardPending(): ReactNode {
+  const palette = useKitPalette();
+  return (
+    <Row align="center" gap={8}>
+      <Icon name="hand" size={ICON_SIZE.sm} color={palette.sub} />
+      <SkeletonText size="md" width={TITLE_PENDING} />
+    </Row>
+  );
+}
+
+interface AskedProps {
+  id: string;
+  call: string;
+}
+
+export function ServerApproval({ id, call }: AskedProps): ReactNode {
+  const { host } = useContext(ChatBoxContext);
+  return host === null ? null : <Asked host={host} id={id} call={call} />;
+}
+
+function Asked({ host, id, call }: { host: string } & AskedProps): ReactNode {
   const box = useContext(ChatBoxContext);
-  const read = listedApproval(useApprovalLists(box.host === null ? [] : [box.host], [box.live])[0], box.live, id);
-  const listed = read !== null && approvalOfCall(read, call) ? read : null;
+  const [since] = useState(() => Date.now());
+  const list = useChatApprovals(host, box.live === true);
   const connectors = useOrgConnectorsQuery(undefined, box.outside !== true);
   const [answered, setAnswered] = useState<Answered | null>(null);
-  const approval = answered?.approval ?? listed;
-  const title = approval === null ? undefined : chatApprovalTitle(approval, connectors, box.agent);
-  if (approval === null || title === undefined) return null;
-  return <Card approval={approval} title={title} answered={answered} setAnswered={setAnswered} />;
+  const approval = answered?.approval ?? chatApproval(list, box.live, id, since);
+  if (approval === 'loading') return <CardPending />;
+  if (approval === 'failed') return <ErrorState title="Could not read the approval" text={queryError(list.error, 'The agent did not answer.')} onRetry={list.refetch} />;
+  if (approval === null || !approvalOfCall(approval, call)) return null;
+  const title = chatApprovalTitle(approval, connectors, box.agent);
+  return title === undefined ? <CardPending /> : <Card approval={approval} title={title} answered={answered} setAnswered={setAnswered} />;
 }
 
 interface CardProps {
