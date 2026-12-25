@@ -26,12 +26,14 @@ let other: string;
 let external: string;
 let now = Date.now();
 let link = CONTENT;
+let answer: () => Response;
+const receipt = () => Response.json({ id: 'job-7', polling_url: 'https://example.org/' }, { status: 202 });
 const seen: { url: string; init: RequestInit }[] = [];
 
 function provider(url: string, init: RequestInit = {}): Promise<Response> {
   seen.push({ url, init });
   if (url === `${BASE}/models`) return Promise.resolve(Response.json(MODELS));
-  if (url === BASE) return Promise.resolve(Response.json({ id: 'job-7', polling_url: 'https://example.org/' }, { status: 202 }));
+  if (url === BASE) return Promise.resolve(answer());
   if (url === `${BASE}/job-7`) return Promise.resolve(Response.json({ id: 'job-7', status: 'completed', usage: { cost: 0.401234 }, unsigned_urls: [link], urls: ['private signed url'] }));
   if (url === CONTENT) return Promise.resolve(new Response('bytes', { headers: { 'content-type': 'video/mp4', 'x-private': KEY } }));
   throw new Error('Unexpected provider request');
@@ -48,6 +50,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   link = CONTENT;
+  answer = receipt;
   seen.length = 0;
   now = Date.now();
   app.deps.askersMayPick = (_, users) => Promise.resolve(users[0] === 'person');
@@ -187,7 +190,60 @@ test('scope follows every ticket, never exposes a credential or prompt and recor
 });
 
 test('refuses a different origin or another job in a download URL', async () => {
-  const receipt = await next('submit', (await next('quote')).ticket);
-  for (link of ['https://example.org/content', `${BASE}/someone-else/content`]) expect((await call('status', receipt.ticket)).status).toBe(400);
+  const submitted = await next('submit', (await next('quote')).ticket);
+  for (link of ['https://example.org/content', `${BASE}/someone-else/content`]) expect((await call('status', submitted.ticket)).status).toBe(400);
   expect(seen).toHaveLength(4);
+});
+
+async function refusal(status: number, body: unknown, retryAfter?: string) {
+  const { ticket } = await next('quote');
+  seen.length = 0;
+  answer = () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: retryAfter === undefined ? {} : { 'Retry-After': retryAfter } });
+  const warn = spyOn(log, 'warn').mockImplementation(() => undefined);
+  try {
+    const res = await call('submit', ticket);
+    const text = await res.text();
+    expect(seen).toHaveLength(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    const logged = warn.mock.calls[0]?.[0];
+    for (const hidden of [PROMPT, KEY, 'provider text']) expect(text + JSON.stringify(warn.mock.calls)).not.toContain(hidden);
+    return { status: res.status, text, logged };
+  } finally {
+    warn.mockRestore();
+  }
+}
+
+const refused = (limit_source?: unknown) => ({ error: { code: 402, message: `provider text ${PROMPT} ${KEY}`, metadata: { limit_source, remedy_hint: 'provider text' } } });
+
+test('a refused submit names the limit, the connection and the next step, logs the cause, and is sent once', async () => {
+  const connection = 'openrouter account';
+  for (const [source, retryAfter, words] of [
+    ['openrouter_credits', undefined, ['do not cover the estimated cost', 'Add credits']],
+    ['openrouter_key_limit', undefined, ['has reached its credit limit', "Raise the key's limit"]],
+    ['openrouter_in_flight_budget', '45', ['spending budget', 'Wait at least 45 seconds']],
+    ['openrouter_in_flight_budget', 'soon', ['spending budget', 'Wait a few minutes']],
+    ['openrouter_something_new', undefined, ['does not have enough credits or has reached a limit']],
+  ] as const) {
+    const { status, text, logged } = await refusal(402, refused(source), retryAfter);
+    expect(status).toBe(400);
+    for (const word of ['HTTP 402', connection, ...words]) expect(text).toContain(word);
+    expect(logged).toEqual({ status: 402, limitSource: source, retryAfter: retryAfter === '45' ? '45' : '', connection });
+  }
+});
+
+test('a refusal without a usable cause stays general and never repeats the provider', async () => {
+  const general = 'does not have enough credits or has reached a limit';
+  for (const body of ['', 'provider text', '[]', refused(), refused(7), refused(`openrouter_${KEY}`), { ...refused('openrouter_credits'), pad: 'x'.repeat(20_000) }]) {
+    const { text, logged } = await refusal(402, body);
+    expect(text).toContain(general);
+    expect(logged).toMatchObject({ limitSource: '' });
+  }
+  expect((await refusal(402, '', '30')).text).toContain('Wait at least 30 seconds');
+  expect((await refusal(401, refused())).text).toContain('invalid or revoked');
+  expect((await refusal(403, refused())).text).toContain('spending limit');
+  expect((await refusal(403, refused('openrouter_key_limit'))).text).toContain('has reached its credit limit');
+  expect((await refusal(400, refused())).text).toContain('OpenRouter refused the video request (HTTP 400).');
+  const uncertain = await refusal(503, refused('openrouter_credits'), '5');
+  expect(uncertain.status).toBe(503);
+  expect(uncertain.text).toContain('OpenRouter refused the video request (HTTP 503).');
 });

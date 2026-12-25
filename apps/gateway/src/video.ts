@@ -16,6 +16,7 @@ import { GatewayError, parseJson, readBody } from '@metro-labs/inference/forward
 import type { Caller } from './callers.js';
 import type { SetupDeps } from './setups.js';
 import { videoOptions } from './video-options.js';
+import { submitRefusal } from './video-refusal.js';
 
 export const VIDEO_PATH = '/v1/video';
 export type VideoDeps = Pick<SetupDeps, 'db' | 'key' | 'fetch' | 'now'>;
@@ -70,10 +71,10 @@ async function request(ctx: Context, account: Account, url: string, job?: Fields
     ...(job === undefined ? {} : { method: 'POST', body: JSON.stringify(job.body) }),
   });
   if (response.ok) return response;
-  await response.body?.cancel();
-  const status = response.status;
-  const retry = status >= 500 || [408, 409, 429].includes(status);
-  throw new ApiError(`OpenRouter refused the video request (HTTP ${String(status)}).`, retry ? 503 : 400);
+  const { status } = response;
+  const refused = job === undefined ? `OpenRouter refused the video request (HTTP ${String(status)}).` : await submitRefusal(response, account.label);
+  if (!response.bodyUsed) await response.body?.cancel();
+  throw new ApiError(refused, status >= 500 || [408, 409, 429].includes(status) ? 503 : 400);
 }
 
 function seal(ctx: Context, stage: string, data: Fields): string {
