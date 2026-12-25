@@ -323,6 +323,35 @@ describe('a chat session replies at once and posts what its workers bring later'
     await h.running;
   });
 
+  test('send now interrupts the current turn for the next waiting message only, keeps the others in order and spares the workers', async () => {
+    const h = harness();
+    const s = await h.ready();
+    s.send(state('running'), lifecycle(s.uuid(0)), agentCall('tool_w'), started('w1', 'tool_w'), level(['w1', 'local_agent']), toolResult('tool_w', LAUNCHED), text('Half way.'));
+    await until(() => h.said('m1') === 'Half way.', 'the first words');
+    h.session.turn(ask('m2', 'Second.'));
+    h.session.turn(ask('m3', 'Third.'));
+    h.session.now('m3');
+    h.session.now('nobody');
+    expect(s.interrupts).toBe(0);
+    h.session.now('m2');
+    h.session.now('m2');
+    expect(s.interrupts).toBe(1);
+    s.send(result([s.uuid(0)], { subtype: 'error_during_execution', is_error: true, errors: [] }), state('idle'));
+    await until(() => s.inputs.length === 2, 'the hurried message');
+    expect([h.done('m1')?.state, h.said('m1'), h.done('m2'), h.done('m3')]).toEqual(['stopped', 'Half way.', undefined, undefined]);
+    expect(JSON.stringify(s.inputs[1]?.message.content)).toContain('Second.');
+    s.turn(1, text('Second answered.'));
+    await until(() => s.inputs.length === 3, 'the third message');
+    expect(JSON.stringify(s.inputs[2]?.message.content)).toContain('Third.');
+    s.turn(2, text('Third answered.'));
+    await until(() => h.done('m3') !== undefined, 'the third reply');
+    expect([h.done('m2')?.state, h.done('m3')?.state, s.stopped, s.closed]).toEqual(['done', 'done', [], false]);
+    h.session.now('m3');
+    expect(s.interrupts).toBe(1);
+    h.session.end();
+    await h.running;
+  });
+
   test("a worker's approval never holds the person's next message: Claude Code says running, not idle, until the worker ends", async () => {
     const h = harness();
     const s = await h.ready();

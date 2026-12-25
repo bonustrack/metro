@@ -14,7 +14,7 @@ import { ownTexts } from '../../lib/chat-recall.js';
 import { activeAccount } from '@metro-labs/client/auth/account';
 import { ChatSidebar, SidebarBody, type SidebarProps } from './ChatSidebar.js';
 import { ApprovalAnswererContext, WorkerStatesContext, type Answer, type WorkerStates } from './ChatParts.js';
-import { LivePostRow, LiveReplyRow } from './LiveRows.js';
+import { LivePostRow, LiveReplyRow, SendNowRow } from './LiveRows.js';
 import { WorkerDock, type WorkerStop } from './WorkerView.js';
 import { WorkerBody, WorkerStack, WorkerSwipe, useWorkerStacked } from './WorkerLayers.js';
 import { WorkerScope } from './WorkerPath.js';
@@ -121,11 +121,20 @@ interface Answers {
   post: Answer;
 }
 
+function nowRow(page: Page, talk: Conversation, me: string | null): { after: string; row: ReactElement } | null {
+  const after = talk.nowAfter;
+  const message = after === null ? undefined : talk.shown.messages.find((one) => one.id === after);
+  if (talk.host === null || message === undefined) return null;
+  const ask = { chat: page.chat.id, host: talk.host, ticket: page.ticket, message: message.id };
+  return { after: message.id, row: <SendNowRow key="now" ask={ask} own={me !== null && message.author === me} /> };
+}
+
 export function feedRows(page: Page, talk: Conversation, agent: AgentFace, answers: Answers, outside = false, answeredBy?: ReadonlyMap<string, AnsweredBy>): ReactElement[] {
   const { shown, watched, post } = talk;
+  const me = activeAccount()?.user.id ?? null;
   const guests = page.chat.guests.map((guest) => guest.id);
   const live = watched ? <LiveReplyRow key="live" agent={agent} talk={talk} people={page.people} guests={guests} outside={outside} onAnswer={answers.reply} /> : null;
-  const rows = threadRows({ messages: shown.messages, keyOf: shown.keyOf, people: page.people, me: activeAccount()?.user.id ?? null, agent, live, liveAfter: talk.liveAfter, onAnswer: answers.reply, providers: modelProviders(page.models), answeredBy });
+  const rows = threadRows({ messages: shown.messages, keyOf: shown.keyOf, people: page.people, me, agent, live, liveAfter: talk.liveAfter, now: nowRow(page, talk, me), onAnswer: answers.reply, providers: modelProviders(page.models), answeredBy });
   return post === null ? rows : [...rows, <LivePostRow key="post" agent={agent} post={post} onAnswer={answers.post} />];
 }
 

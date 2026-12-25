@@ -50,6 +50,9 @@ const CONTROLS: Record<string, (live: CodexChat, input: Record<string, unknown>)
     if (request !== null && live.turn(request)) writeOut({ t: 'took', r: request.id });
   },
   stop: (live) => { live.stop(); },
+  now: (live, input) => {
+    if (typeof input.id === 'string') live.now(input.id);
+  },
   end: (live, input) => { live.end(noteOf(input.note)); },
   job: (live, input) => {
     const end = jobEndOf(input);

@@ -18,14 +18,13 @@ import { codexInput, type CodexInput } from './codex-input.js';
 import { CodexItems } from './codex-items.js';
 import { metroOnce } from './codex-metro.js';
 import { CodexRpc, type CodexChild } from './codex-rpc.js';
-import { CodexTurn, DONE, errorText, idOf, lastUsage, readableError, sameChoice, STOPPED, turnOutcome, type Entry } from './codex-turn.js';
+import { CodexTurn, DONE, errorText, hurried, idOf, lastUsage, NO_HOOKS, personEntry, readableError, sameChoice, STOPPED, stopQueued, turnOutcome, type Entry } from './codex-turn.js';
 import { appended, sessionMemory } from './memory.js';
 import type { RunnerConfig } from './config.js';
 import { PrivateHome } from './private-home.js';
 
 const NUDGE = "Metro: your last turn ended without an answer to the person's chat message above. Answer them now, here.";
 const STEERED = 'Metro: the agent answers this message together with the next one, below.';
-const NO_HOOKS = { placed: (): undefined => undefined, result: (): null => null, held: (): boolean => false };
 
 export interface CodexChatDeps {
   start: (bin: string, places: CodexPlaces, env: NodeJS.ProcessEnv) => CodexChild;
@@ -74,7 +73,7 @@ export class CodexChat {
   async run(settings: CodexSettings, request: ChatRequest): Promise<void> {
     this.settings = settings;
     const reply = this.turnReply(request.id ?? '');
-    this.queue.push(this.personEntry(request, reply));
+    this.queue.push(personEntry(request, reply));
     this.load = this.deps.loader ?? skillLoader(settings.cfg.mcpUrl, settings.cfg.key);
     this.images = this.deps.images === undefined ? computerImages(metroOnce(settings.cfg.mcpUrl, settings.cfg.key, request.stream ?? null, undefined, request.ephemeral === true)) : this.deps.images;
     await this.open(settings, request);
@@ -84,7 +83,7 @@ export class CodexChat {
 
   turn(request: TurnRequest): boolean {
     if (this.closed) return false;
-    this.queue.push(this.personEntry(request, this.turnReply(request.id)));
+    this.queue.push(personEntry(request, this.turnReply(request.id)));
     this.pump();
     return true;
   }
@@ -96,14 +95,18 @@ export class CodexChat {
   }
 
   stop(): void {
-    for (const entry of this.queue.splice(0)) {
-      if (entry.reply?.kind === 'turn') entry.reply.finish(STOPPED);
-      else this.queue.push(entry);
-    }
+    stopQueued(this.queue);
     const starting = this.starting?.reply ?? null;
     if (starting !== null) starting.stopping = true;
     const turn = this.active;
     if (turn === null || turn.reply.stopping) return;
+    turn.reply.stopping = true;
+    this.interrupt(turn);
+  }
+
+  now(id: string): void {
+    const turn = this.active;
+    if (turn === null || !turn.person || turn.reply.stopping || !hurried(this.queue, id)) return;
     turn.reply.stopping = true;
     this.interrupt(turn);
   }
@@ -135,10 +138,6 @@ export class CodexChat {
       log.warn({ err: errMsg(err) }, 'codex: the chat could not start');
       this.shutdown(clip(`The agent could not start this reply: ${errMsg(err)}`, CHAT_ERROR_MAX));
     }
-  }
-
-  private personEntry(request: ChatRequest, reply: Reply): Entry {
-    return { reply, request, text: '', choice: { effort: request.effort, model: request.model }, steerable: true };
   }
 
   private turnReply(id: string): Reply {

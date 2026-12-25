@@ -8,12 +8,12 @@ import type { ChatAnswers } from '@metro-labs/core/chat-question';
 import type { JobEnd } from '@metro-labs/core/chat-job';
 import { JobNotices } from './chat-jobs.js';
 import { ChatAskers } from './chat-askers.js';
-import { askResult, ChatAsks, DENIED, questionRefusal, type Answered } from './chat-asks.js';
+import { askResult, ChatAsks, DENIED, questionRefusal, unanswered, type Answered } from './chat-asks.js';
 import { TagAsks } from './chat-tags-tool.js';
 import { TurnInput } from './chat-input.js';
 import { ChatHeaders, type ChatChoice } from './chat-headers.js';
 import type { SessionLine } from './chat-lines.js';
-import { CallMeter, covers, NO_ANSWER, outcomeOf, Reply, writtenIn, type Outcome } from './chat-reply.js';
+import { CallMeter, covers, DONE, NO_ANSWER, outcomeOf, ownOutput, Reply, STOPPED, writtenIn, type Outcome } from './chat-reply.js';
 import { settled, turnContent, type ChatRequest, type TurnRequest } from './chat-request.js';
 import { personLoader, skillLoader, type SkillLoader } from './chat-skill-load.js';
 import { chatMetro, type ChatMetro, type OpenMetro } from './chat-metro.js';
@@ -33,16 +33,7 @@ const NUDGE = "Metro: your last turn ended without an answer to the person's cha
 const ENDED_EARLY = 'The agent stopped before it finished this reply.';
 const NO_SESSION = "Metro could not give back this chat's earlier messages right now, so this message was not answered. Send it again in a moment.";
 
-const unanswered = (tool: string): string => `Metro denied ${tool} for a worker of this chat: nobody answered in 30 minutes.`;
-
-const DONE: Outcome = { state: 'done', error: null };
-const STOPPED: Outcome = { state: 'stopped', error: null };
-
 type Content = SDKUserMessage['message']['content'];
-
-const OUTPUT: ReadonlySet<string> = new Set(['assistant', 'stream_event', 'user']);
-
-const ownOutput = (message: SDKMessage): boolean => OUTPUT.has(message.type) && 'parent_tool_use_id' in message && message.parent_tool_use_id === null;
 
 export class ChatSession {
   private readonly book: WorkBook;
@@ -139,6 +130,14 @@ export class ChatSession {
 
   stop(): void {
     for (const request of this.pending.splice(0)) this.turnReply(request.id).finish(STOPPED);
+    this.halt();
+  }
+
+  now(id: string): void {
+    if (this.session !== null && this.pending[0]?.id === id) this.halt();
+  }
+
+  private halt(): void {
     const reply = this.asking;
     if (reply === null || reply.stopping) return;
     reply.stopping = true;

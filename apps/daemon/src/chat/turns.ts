@@ -14,7 +14,7 @@ import { isMetaLine, metaLine } from './tags.js';
 import { answerIn, noteAsked, pollIn, turnAsker, videoTurnOf, workingFor } from './askers.js';
 import { KeptChats } from './kept.js';
 import { parsedLine } from './lines.js';
-import { ChatProcess, pidsOf, revisedBy, turnOf } from './process.js';
+import { ChatProcess, hurryIn, pidsOf, revisedBy, turnOf } from './process.js';
 import { ChatQueues, turnLine, type TurnInput } from './queue.js';
 import type { ChatRunnerDeps } from './runner-deps.js';
 import { beforeOf, firstLine, noteUsage, placeOf, type ChatPlace } from './runtime.js';
@@ -137,6 +137,7 @@ export class ChatTurns {
     return true;
   }
 
+  readonly now = (id: string): boolean => hurryIn(this.procs.get(this.chatOf(id) ?? ''), id, this.turns.get(id), this.queues);
   readonly stopWorkers = (chat: string, worker: string | null = null): boolean => stopWorkersIn(this.procs.get(chat), this.live, worker);
 
   answer(id: string, approval: string, decision: ChatDecision, user: string): boolean {

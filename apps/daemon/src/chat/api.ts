@@ -16,7 +16,7 @@ import { ChatStreams, type Feed } from './stream.js';
 import type { ChatTurns, ChatTurnView } from './turns.js';
 
 const START = '/api/chat/turns';
-const TURN = /^\/api\/chat\/turns\/([^/]+)\/(events|stop|answer)$/;
+const TURN = /^\/api\/chat\/turns\/([^/]+)\/(events|stop|now|answer)$/;
 const LIVE = /^\/api\/chat\/live(?:\/(stop|answer))?$/;
 const EPHEMERAL_CLOSE = /^\/api\/chat\/ephemeral\/([A-Za-z0-9_-]{11})\/close$/;
 const STREAM = /^\/api\/chat\/(?:turns\/([^/]+)|live)\/stream$/;
@@ -125,6 +125,11 @@ async function stop(req: IncomingMessage, deps: ChatApiDeps, id: string): Promis
   return { stopping: deps.turns.stop(id) };
 }
 
+async function now(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<{ now: boolean }> {
+  await bodyOf(req, deps, id);
+  return { now: deps.turns.now(id) };
+}
+
 async function answer(req: IncomingMessage, deps: ChatApiDeps, id: string): Promise<{ answered: boolean }> {
   const { body, ticket } = await bodyOf(req, deps, id);
   const { approval, decision } = decisionOf(body, ticket);
@@ -186,6 +191,8 @@ const LIVE_HANDLERS: Record<string, Handler> = { '': liveView, stop: liveStop, a
 
 type Handler = (req: IncomingMessage, deps: ChatApiDeps) => Promise<unknown>;
 
+const TURN_ACTIONS: Record<string, (req: IncomingMessage, deps: ChatApiDeps, id: string) => Promise<unknown>> = { events, stop, now, answer };
+
 function liveHandler(path: string): Handler | null | undefined {
   const live = LIVE.exec(path);
   return live === null ? undefined : (LIVE_HANDLERS[live[1] ?? ''] ?? null);
@@ -197,10 +204,9 @@ function handlerOf(path: string): Handler | null {
   if (closed?.[1] !== undefined) return (req, deps) => closeEphemeral(req, deps, closed[1] ?? '');
   const live = liveHandler(path);
   if (live !== undefined) return live;
-  const [, id = '', action] = TURN.exec(path) ?? [];
-  if (action === 'events') return (req, deps) => events(req, deps, id);
-  if (action === 'stop') return (req, deps) => stop(req, deps, id);
-  return action === 'answer' ? (req, deps) => answer(req, deps, id) : null;
+  const [, id = '', action = ''] = TURN.exec(path) ?? [];
+  const step = TURN_ACTIONS[action];
+  return step === undefined ? null : (req, deps) => step(req, deps, id);
 }
 
 export function handleChatRequest(req: IncomingMessage, res: ServerResponse, deps: ChatApiDeps): boolean {

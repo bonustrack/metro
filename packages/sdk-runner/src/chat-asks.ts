@@ -5,6 +5,7 @@ import type { Reply } from './chat-reply.js';
 const APPROVAL_WAIT_MS = 30 * 60_000;
 
 export const DENIED = 'The person in this chat did not approve this.';
+export const unanswered = (tool: string): string => `Metro denied ${tool} for a worker of this chat: nobody answered in 30 minutes.`;
 const SKIPPED = 'The person did not answer this question. Go on without an answer, or ask them in plain text.';
 const WORKER_QUESTION = 'Only the main thread of a chat asks the person a question. Say what you need to know in your result instead.';
 const BAD_QUESTION = 'Metro could not show this question. Ask 1 to 4 questions with different texts, each with 2 to 4 options with different labels, and keep every text short.';

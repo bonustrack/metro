@@ -190,6 +190,48 @@ describe('which chats run in Codex', () => {
     expect(only(remote).sent[0]).toMatchObject({ id: 'msg00000002', resume: null, model: CODEX_PICK });
   });
 
+  test('send now on a message that waits for the other runtime stops the busy reply, and the message still starts once that session is quiet', async () => {
+    const { made, remote } = codexRig(undefined, { keepMs: 60_000 });
+    made.turns.start(input(1, CLAUDE_PICK));
+    await until(() => made.children.length === 1);
+    const box = only(made.children);
+    expect(made.turns.start(input(2, CODEX_PICK))).toEqual({ queued: true });
+    await tick(10);
+    expect(made.turns.now('msg00000001')).toBe(false);
+    expect(made.turns.now('msg00000002')).toBe(true);
+    await tick(10);
+    expect(box.sent.at(-1)).toEqual({ t: 'stop' });
+    expect(remote).toHaveLength(0);
+    box.say({ t: 'done', r: 'msg00000001', state: 'stopped', error: null });
+    box.say({ t: 'idle' });
+    await tick(20);
+    expect(made.posted.map((saved) => [saved.message, saved.reply.state])).toEqual([['msg00000001', 'stopped']]);
+    expect(ended(box)).toBe(true);
+    box.exit(0);
+    await until(() => remote.length === 1 && only(remote).sent.length === 1);
+    expect(only(remote).sent[0]).toMatchObject({ id: 'msg00000002', model: CODEX_PICK });
+  });
+
+  test('send now never drops a message that waits behind work the chat went on with by itself', async () => {
+    const { made } = codexRig(undefined, { keepMs: 60_000, goOnMs: 10 });
+    made.turns.start(input(1, CLAUDE_PICK));
+    await until(() => made.children.length === 1);
+    only(made.children).say({ t: 'workers', workers: [{ id: 'toolu_1' }] });
+    only(made.children).say({ t: 'done', r: 'msg00000001', state: 'done', error: null });
+    await until(() => made.posted.length === 1);
+    only(made.children).exit(137);
+    await until(() => made.children.length === 2);
+    const again = only(made.children, 1);
+    made.turns.start(input(2, CLAUDE_PICK));
+    expect(made.turns.start(input(3, CODEX_PICK))).toEqual({ queued: true });
+    expect(made.turns.now('msg00000003')).toBe(false);
+    await tick();
+    expect(again.sent.map((line) => line.t)).toEqual(['turn', 'turn']);
+    expect(made.turns.now('msg00000002')).toBe(true);
+    await tick();
+    expect(again.sent.at(-1)).toEqual({ t: 'now', id: 'msg00000002' });
+  });
+
   test('a kept Codex session ends when the next message picks a Claude model, and two Codex models share one session', async () => {
     const { made, remote } = codexRig(undefined, { runnerKeepMs: 60_000 });
     made.turns.start(input(1, CODEX_PICK));

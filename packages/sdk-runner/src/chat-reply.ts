@@ -23,6 +23,13 @@ export interface Outcome {
   error: string | null;
 }
 
+export const DONE: Outcome = { state: 'done', error: null };
+export const STOPPED: Outcome = { state: 'stopped', error: null };
+
+const OUTPUT: ReadonlySet<string> = new Set(['assistant', 'stream_event', 'user']);
+
+export const ownOutput = (message: SDKMessage): boolean => OUTPUT.has(message.type) && 'parent_tool_use_id' in message && message.parent_tool_use_id === null;
+
 export class CallMeter {
   private usage: Record<string, unknown> = {};
   private last = 0;

@@ -4,7 +4,7 @@ import { newId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
 import type { RunnerRuntime } from '@metro-labs/core/runner-link';
 import { CappedLines } from './lines.js';
-import type { TurnInput } from './queue.js';
+import type { ChatQueues, TurnInput } from './queue.js';
 import { SentFiles } from './sent-files.js';
 import type { Turn } from './turn.js';
 
@@ -151,6 +151,24 @@ export class ChatProcess {
     });
   }
 
+  hurry(id: string, queued: boolean): boolean {
+    const current = this.current;
+    if (current === undefined || this.ending || this.exited) return false;
+    if (queued) return this.hurryRetired(current);
+    const waiting = this.turns.get(id);
+    if (waiting === undefined || waiting === current || waiting.done) return false;
+    this.stopping = current.id;
+    this.send({ t: 'now', id });
+    return true;
+  }
+
+  private hurryRetired(current: Turn): boolean {
+    const open = [...this.turns.values()].filter((turn) => turn.asked && !turn.done);
+    if (!this.retiring || open.length > 1) return false;
+    this.halt(current);
+    return true;
+  }
+
   end(note: string | null = null): void {
     if (this.ending || this.exited) return;
     this.send({ t: 'end', ...(note === null ? {} : { note }) });
@@ -252,6 +270,12 @@ export class ChatProcess {
       this.hooks.gone(this, this.code);
     });
   }
+}
+
+export function hurryIn(proc: ChatProcess | undefined, id: string, turn: Turn | undefined, queues: ChatQueues): boolean {
+  if (proc === undefined || turn?.done === true) return false;
+  if (turn !== undefined) return proc.hurry(turn.id, false);
+  return queues.first(proc.chat)?.id === id && proc.hurry(id, true);
 }
 
 export function revisedBy(proc: ChatProcess, value: Record<string, unknown>, save: (turn: Turn) => void): void {

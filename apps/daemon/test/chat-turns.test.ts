@@ -140,6 +140,27 @@ describe('a chat turn on the box', () => {
     expect(made.posted[0]?.reply.parts[0]).toMatchObject({ type: 'approval', state: 'denied' });
   });
 
+  test('send now reaches the process only for a message that waits behind the current reply, and the reply it interrupts ends as stopped', async () => {
+    const made = fresh();
+    const turn = start(made, 1);
+    start(made, 2);
+    const child = only(made.children);
+    await tick();
+    expect(made.turns.now(turn.id)).toBe(false);
+    expect(made.turns.now('msg09999999')).toBe(false);
+    expect(made.turns.now('msg00000002')).toBe(true);
+    await tick();
+    expect(child.sent.at(-1)).toEqual({ t: 'now', id: 'msg00000002' });
+    child.say({ t: 'done', r: 'msg00000001', state: 'stopped', error: null });
+    await tick();
+    expect(turn.view(0)).toMatchObject({ done: true, state: 'stopped' });
+    expect(made.turns.now(turn.id)).toBe(false);
+    expect(made.turns.now('msg00000002')).toBe(false);
+    expect(child.sent.filter((line) => line.t === 'now')).toHaveLength(1);
+    child.exit(0);
+    await tick(40);
+  });
+
   test('a turn that does not end after stop gets SIGTERM, then SIGKILL, to the pids it reported, and stays running until it really exits', async () => {
     const made = fresh();
     const turn = start(made, 1);

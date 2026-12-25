@@ -96,6 +96,13 @@ export async function stopTurn(host: string, turn: string, ticket: string): Prom
   await post(host, `/${turn}/stop`, { ticket });
 }
 
+export const CHAT_NOW_SINCE = '0.1.0-beta.424';
+
+export async function nowTurn(host: string, turn: string, ticket: string): Promise<boolean> {
+  const body = await post(host, `/${turn}/now`, { ticket });
+  return isRecord(body) && body.now === true;
+}
+
 export async function answerTurn(host: string, turn: string, ticket: string, approval: string, decision: ChatDecision): Promise<void> {
   await post(host, `/${turn}/answer`, { ticket, approval, ...decision });
 }

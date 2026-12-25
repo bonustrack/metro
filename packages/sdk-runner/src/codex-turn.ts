@@ -8,6 +8,7 @@ import type { CodexInput } from './codex-input.js';
 const FAILED = 'The agent could not finish this reply.';
 export const DONE: Outcome = { state: 'done', error: null };
 export const STOPPED: Outcome = { state: 'stopped', error: null };
+export const NO_HOOKS = { placed: (): undefined => undefined, result: (): null => null, held: (): boolean => false };
 
 export interface Entry {
   reply: Reply | null;
@@ -16,6 +17,22 @@ export interface Entry {
   choice: ChatChoice;
   input?: CodexInput[];
   steerable: boolean;
+}
+
+export const personEntry = (request: ChatRequest, reply: Reply): Entry => ({ reply, request, text: '', choice: { effort: request.effort, model: request.model }, steerable: true });
+
+export function stopQueued(queue: Entry[]): void {
+  for (const entry of queue.splice(0)) {
+    if (entry.reply?.kind === 'turn') entry.reply.finish(STOPPED);
+    else queue.push(entry);
+  }
+}
+
+export function hurried(queue: Entry[], id: string): boolean {
+  const at = queue.findIndex((entry) => entry.request !== null);
+  if (at < 0 || queue[at]?.reply?.id !== id) return false;
+  queue.unshift(...queue.splice(at, 1));
+  return true;
 }
 
 export class CodexTurn {

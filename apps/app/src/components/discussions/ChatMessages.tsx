@@ -229,6 +229,7 @@ interface ThreadProps {
   agent: AgentFace;
   live: ReactElement | null;
   liveAfter: string | null;
+  now?: { after: string; row: ReactElement } | null;
   onAnswer: Answer;
   providers: ModelProviders;
   answeredBy?: ReadonlyMap<string, AnsweredBy>;
@@ -247,7 +248,11 @@ function DayLine({ at }: { at: number }): ReactNode {
 
 const placedAfter = (messages: readonly ChatMessage[], liveAfter: string | null): string | null => (liveAfter !== null && messages.some((m) => m.id === liveAfter) ? liveAfter : null);
 
-export function threadRows({ messages, keyOf, people, me, agent, live, liveAfter, onAnswer, providers, answeredBy }: ThreadProps): ReactElement[] {
+const NOW_GAP = 8;
+
+const withNow = (row: ReactElement, now: ThreadProps['now'], id: string, key: string): ReactElement => (now?.after === id ? <Column key={key} gap={NOW_GAP}>{row}{now.row}</Column> : row);
+
+export function threadRows({ messages, keyOf, people, me, agent, live, liveAfter, now, onAnswer, providers, answeredBy }: ThreadProps): ReactElement[] {
   const answered = answeredIds(messages);
   const breaks = dayBreaks(messages);
   const switches = modelSwitches(messages);
@@ -259,7 +264,7 @@ export function threadRows({ messages, keyOf, people, me, agent, live, liveAfter
     if (breaks.has(message.id)) rows.push(<DayLine key={`day:${key}`} at={message.at} />);
     const model = switches.get(message.id);
     if (model !== undefined) rows.push(<ModelSwitchLine key={`model:${key}`} from={model.from} to={model.to} providers={providers} author={faceOf(message, people, agent)} time={timeOf(message.at)} />);
-    rows.push(<MessageRow key={key} message={message} people={people} me={me} agent={agent} answered={answered.has(message.id)} answeredBy={answeredBy?.get(message.id)} waited={waits.get(message.id)} onAnswer={onAnswer} />);
+    rows.push(withNow(<MessageRow key={key} message={message} people={people} me={me} agent={agent} answered={answered.has(message.id)} answeredBy={answeredBy?.get(message.id)} waited={waits.get(message.id)} onAnswer={onAnswer} />, now, message.id, key));
     if (live !== null && message.id === after) rows.push(live);
   }
   if (live !== null && after === null) rows.push(live);

@@ -297,6 +297,25 @@ describe('the agy chat process', () => {
     await run.exited;
   });
 
+  test('send now cancels the prompt for the next waiting message only, and the messages behind it keep their order', async () => {
+    const run = start();
+    run.send(first('turn0000020', 'SLOW work'));
+    await run.until((lines) => lines.some((line) => line.t === 'delta'));
+    run.send(turn('turn0000021', 'Second'));
+    run.send(turn('turn0000022', 'Third'));
+    await run.until((lines) => lines.filter((line) => line.t === 'took').length === 3);
+    run.send({ t: 'now', id: 'turn0000022' });
+    await Bun.sleep(50);
+    expect(run.log().some((m) => m.method === 'session/cancel')).toBe(false);
+    run.send({ t: 'now', id: 'turn0000021' });
+    await run.until((lines) => doneOf(lines, 'turn0000022') !== undefined);
+    expect(run.log().filter((m) => m.method === 'session/cancel')).toHaveLength(1);
+    expect(run.lines.filter((line) => line.t === 'done').map((line) => [line.r, line.state])).toEqual([['turn0000020', 'stopped'], ['turn0000021', 'done'], ['turn0000022', 'done']]);
+    expect(prompts(run.log()).slice(1).map((said) => said.includes('Second'))).toEqual([true, false]);
+    run.send({ t: 'end' });
+    await run.exited;
+  });
+
   test('agy dying mid reply ends it with what agy said, and a reply with no words is an error', async () => {
     const dying = start();
     dying.send(first('turn0000008', 'DIE now'));

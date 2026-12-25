@@ -175,6 +175,17 @@ describe('a chat goes on with its unfinished work by itself', () => {
     expect([bob?.id, said(bob ?? {}).at(-1)?.from]).toEqual(['msg00000002', BOB]);
   });
 
+  test('send now on any message a waiting continuation answers hurries that continuation', async () => {
+    const made = fresh();
+    startTurn(made, 1);
+    for (const n of [2, 3]) made.turns.start({ id: `msg0000000${String(n)}`, chat: CHAT, author: 'user_01BOB', prompt: `prompt ${String(n)}`, from: BOB });
+    const next = await reborn(made);
+    await until(() => last(next).sent.length === 2);
+    expect(next.turns.now('msg00000002')).toBe(true);
+    await until(() => last(next).sent.length === 3);
+    expect(last(next).sent.map((line) => [line.t, line.id])).toEqual([['turn', 'msg00000001'], ['turn', 'msg00000003'], ['now', 'msg00000003']]);
+  });
+
   test('a message sent before the chat went on starts the unfinished work first', async () => {
     const made = fresh();
     startTurn(made, 1);

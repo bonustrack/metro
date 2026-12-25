@@ -19,6 +19,7 @@ import { holdGoOn, rememberSend, takeSend } from './chat-sends.js';
 import { replyEnded, replyGoing, replyHolds, useLiveTurn, type LiveReply, type LiveTurn, type Pending } from './chat-turn.js';
 import { decidedWords } from './chat-words.js';
 import { liveAllowed, pendingPost, streamAllowed, useChatLive, type ChatLive } from './chat-live.js';
+import { nowAllowed, nowTarget } from './chat-now.js';
 import { READ_ONLY } from './chat-watch.js';
 import { chatWorkers, type ChatWorker } from './chat-workers.js';
 import { logError } from './log.js';
@@ -122,6 +123,7 @@ export interface Conversation {
   reply: LiveReply;
   watched: boolean;
   last: boolean;
+  nowAfter: string | null;
   resends: number;
   liveAfter: string | null;
   liveSince: number | null;
@@ -164,6 +166,9 @@ const ticketOf = (page: ChatPage, reads: boolean): string => (reads ? page.watch
 const workersOf = (page: ChatPage, watched: boolean, turn: LiveTurn, live: ChatLive, asked: number | null): ChatWorker[] =>
   chatWorkers(page.messages, watched ? turn.parts : [], watched && replyGoing(turn), live.view?.workers ?? [], Date.now(), asked);
 
+const nowAfterOf = (later: readonly string[], live: LiveTurn, writes: boolean, watched: boolean, status: ServerStatus | undefined): string | null =>
+  nowTarget(later, live, writes && watched && nowAllowed(status));
+
 export function useConversation(page: ChatPage, host: string | null, reads: boolean): Conversation {
   const status = useBoxStatus(host);
   const queue = queueAllowed(status);
@@ -171,7 +176,8 @@ export function useConversation(page: ChatPage, host: string | null, reads: bool
   const { run, target, later, attempt, pass, restart } = useUnanswered(page.messages);
   const streams = streamAllowed(status);
   const reply = useLiveTurn(host, page.chat.id, pendingOf(target), ticket, attempt, streams, reads);
-  useHandOver(queue && !reads, host, page.chat.id, later);
+  const writes = queue && !reads;
+  useHandOver(writes, host, page.chat.id, later);
   usePassOn(target, later.length > 0, reply.live, pass);
   const guess = useFirstSeen(`${target?.id ?? ''}:${String(attempt)}`, firstAnchor(run, target, target !== null && beingHanded(target.id)));
   const watched = isWatched(target, host, reads, reply.live);
@@ -193,6 +199,7 @@ export function useConversation(page: ChatPage, host: string | null, reads: bool
     reply,
     watched,
     last: later.length === 0,
+    nowAfter: nowAfterOf(later, reply.live, writes, watched, status),
     resends: target === null ? 0 : retryList(run, target, queue).length,
     liveAfter: liveAnchor(ordered, reply.live.answers, guess),
     liveSince: asked,

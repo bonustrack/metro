@@ -106,6 +106,14 @@ export class AgySession {
 
   stop(): void {
     for (const request of this.pending.splice(0)) new AgyReply(request.id, this.out).finish(STOPPED);
+    this.halt();
+  }
+
+  now(id: string): void {
+    if (this.pending[0]?.id === id) this.halt();
+  }
+
+  private halt(): void {
     const reply = this.asking;
     if (reply === null || reply.stopping) return;
     reply.stopping = true;

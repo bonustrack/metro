@@ -925,6 +925,19 @@ networks.
   `lib/chat-workers.ts`); the button waits for the box's version and an older runner ignores the
   unknown line. A worker's approval that waits is denied, and the agent's turn about the stopped
   workers is posted like any other.
+- **Send now** (Less, 2026-12-25: "Exactly like on Claude.ai", beta.424) has the next message that
+  waits answered at once instead of after the reply in progress: `POST /api/chat/turns/<message>/now
+  {ticket}` (a view or send ticket of the chat; a watch ticket is 403) answers `{now}`. Only the first
+  message waiting behind the running reply counts, so the messages after it keep their order. When
+  the session holds it, the box writes `{t: 'now', id}` and the runner interrupts the current reply
+  the way Stop does, workers spared, only while that id is still its next message (`ChatSession.now`,
+  `AgySession.now`, and `CodexChat.now`, which moves that message to the front of its queue): the
+  interrupted reply is saved as stopped with what it had shown, and the message starts at once in the
+  same session. When the box holds the message itself because the session retires (a model or
+  runtime switch), it stops the current reply with `{t: 'stop'}`, and the message starts in the new
+  session once the old one is quiet, so after its workers. `now: false` means nothing was hurried:
+  the message is the current reply, already done, not the next one, or the reply ended meanwhile. A
+  runner older than this release ignores the unknown line and the reply runs to its end.
 - **Posts** (`POST /api/agents/chats/post {chat, id, after, reply}`, `MetroAgent` signed, the same
   body limit and reply shape as a reply): an assistant message with no `reply_to`, sealed like any
   other, so it answers nobody and never marks a message answered. `id` is made by the box (11
@@ -1015,6 +1028,14 @@ networks.
     it is, since that only watches again.
   - **After Stop** the page reads the chat again as soon as the box took the stop, and again once the
     stopped reply is saved, so nothing looks busy.
+  - **Send now** (`lib/chat-now.ts`, `SendNowRow` in `discussions/LiveRows.tsx`) shows as a small
+    button under the first message that waits behind the live reply, for a person who may write in
+    the chat and a live box on `0.1.0-beta.424` or later (`nowAllowed`, `CHAT_NOW_SINCE`; an unknown
+    version counts as new), only while the reply runs and never under a message the reply already
+    answers or one the page could not hand over (`nowTarget`). The click waits for the hand-over of
+    the messages before it (`inOrder`), takes a fresh ticket once when the box refuses the old one,
+    and hides the button once the box answered; a 404 (the reply ended meanwhile) counts as nothing
+    to do, and any other failure says "The message could not be sent now." under it.
 
 ## Files on the agent's server (`apps/daemon/src/chat/files*.ts`)
 

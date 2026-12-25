@@ -241,6 +241,24 @@ describe('a Codex chat process', () => {
     await ended(run);
   });
 
+  test('send now interrupts the turn for the next message that waits on another model, and a message that is not next changes nothing', async () => {
+    const run = startChat(turn('msg00000016', 'SLOW'));
+    await until(() => textOf(run, 'msg00000016') === 'Working', 'the first words');
+    const other = { model: { connection: 'connCodex02', model: 'gpt-y' }, resume: undefined };
+    run.send(turn('msg00000017', 'Next', other));
+    run.send(turn('msg00000018', 'Last', other));
+    await until(() => run.lines.filter((line) => line.t === 'took').length === 3, 'all three taken');
+    run.send({ t: 'now', id: 'msg00000018' });
+    await Bun.sleep(50);
+    expect(requests(run, 'turn/interrupt')).toHaveLength(0);
+    run.send({ t: 'now', id: 'msg00000017' });
+    await until(() => doneOf(run, 'msg00000018') !== undefined, 'the last reply');
+    expect(requests(run, 'turn/interrupt')).toEqual([{ threadId: 'thread-new-0001', turnId: 'turn-1' }]);
+    expect(requests(run, 'turn/start').map(inputText)).toEqual([expect.stringContaining('SLOW'), expect.stringContaining('Next'), expect.stringContaining('Last')]);
+    expect(run.lines.filter((line) => line.t === 'done').map((line) => [line.r, line.state])).toEqual([['msg00000016', 'stopped'], ['msg00000017', 'done'], ['msg00000018', 'done']]);
+    await ended(run);
+  });
+
   test("a used-up plan ends the reply with the gateway's sentence, and a dying Codex ends it with an error", async () => {
     const failed = startChat(turn('msg00000009', 'FAIL'));
     await until(() => doneOf(failed, 'msg00000009') !== undefined, 'done');
