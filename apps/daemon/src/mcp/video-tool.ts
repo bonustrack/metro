@@ -1,11 +1,14 @@
 import { isAbsolute } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { videoModel, type VideoModel } from '@metro-labs/core/approval-fields';
+import { newId } from '@metro-labs/core/ids';
+import { argsDigest } from '@metro-labs/http/args-digest';
 import { isRecord } from '@metro-labs/core/is-record';
 import type { ToolResult } from '@metro-labs/core/stations/types';
 import { ApiError } from '@metro-labs/http/api-error';
 import { readAsAgent } from '../agent-user/agent-fs.js';
 import type { VideoJobs, VideoTarget } from '../gateway/video-jobs.js';
-import { askOwner } from './channel-asks.js';
+import { askOwner, videoChoice, type VideoOffer } from './channel-asks.js';
 import { errResult, ok } from './ctx.js';
 import { VIDEO_DEFAULTS } from './tool-schemas.js';
 
@@ -49,32 +52,87 @@ function prepared(args: Fields): Fields {
   return options;
 }
 
-function approvalOf(args: Fields, quote: Fields) {
-  const price = typeof quote.estimate === 'number' ? `About $${quote.estimate.toFixed(4)} USD` : 'Unknown price';
+interface Quote {
+  fingerprint: string;
+  ticket: string;
+  key: string;
+  estimate: number | null;
+  audio: boolean | null;
+  connection: string;
+  requestHash: string;
+  models: VideoModel[];
+}
+
+function approvalOf(args: Fields, quote: Quote) {
+  const price = typeof quote.estimate === 'number' ? `About $${quote.estimate.toFixed(4)} USD` : 'Price unknown';
   return {
     estimated_cost: `${price}. The credit hold may be higher. OpenRouter video does not support zero data retention.`,
     ...args,
     ...(typeof quote.audio === 'boolean' ? { generate_audio: quote.audio } : {}),
+    openrouter_account: quote.connection,
     video_request: quote.fingerprint,
   };
 }
 
-function isQuote(data: unknown): data is Fields & { fingerprint: string; ticket: string; key: string } {
-  return isRecord(data) && typeof data.fingerprint === 'string' && typeof data.ticket === 'string' && typeof data.key === 'string';
+function validPicker(data: Fields, model: unknown): boolean {
+  if (typeof data.connection !== 'string' || typeof data.requestHash !== 'string') return false;
+  const { models } = data;
+  return Array.isArray(models) && models.every(videoModel) && models.some((item) => item.id === model && item.estimate === data.estimate);
+}
+
+function isQuote(data: unknown, model: unknown): data is Quote {
+  return isRecord(data) && typeof data.fingerprint === 'string' && typeof data.ticket === 'string' && typeof data.key === 'string'
+    && (data.audio === null || typeof data.audio === 'boolean') && validPicker(data, model);
+}
+
+async function quote(using: VideoHost, target: VideoTarget, options: Fields): Promise<Quote> {
+  try {
+    const data: unknown = await (await using.request(target, { action: 'quote', options: prepared(options) })).json();
+    if (isQuote(data, options.model)) return data;
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+  }
+  throw new ApiError(UNAVAILABLE, 503);
+}
+
+function update(options: Fields, data: Quote, source: string, request: string) {
+  return {
+    args: approvalOf(options, data),
+    choice: { model: String(options.model), audio: data.audio, source, request },
+    picker: { request, quote: newId(), models: data.models },
+  };
+}
+
+function switchModel(using: VideoHost, target: VideoTarget, args: Fields, initial: VideoOffer['choice'], requestHash: string): VideoOffer['change'] {
+  return async (model) => {
+    const options = { ...args, model };
+    const next = await quote(using, target, options);
+    if (next.requestHash !== requestHash) throw new ApiError('The video inputs or account changed. Ask for a new video request.', 409);
+    return update(options, next, initial.source, initial.request);
+  };
+}
+
+function verifiedTarget(using: VideoHost, stream: string, users: string[]): VideoTarget | null {
+  const target = using.target(stream);
+  return users.length === 1 && isDeepStrictEqual(target?.users, users) ? target : null;
 }
 
 async function run(using: VideoHost, stream: string, users: string[], raw: Fields): Promise<ToolResult> {
-  const target = using.target(stream);
-  if (target === null || users.length !== 1 || target.users.length !== 1 || target.users[0] !== users[0]) return errResult(NO_CHAT);
+  const target = verifiedTarget(using, stream, users);
+  if (target === null) return errResult(NO_CHAT);
   const { approval, ...args } = raw;
-  const options = { ...VIDEO_DEFAULTS, ...args };
-  const data: unknown = await (await using.request(target, { action: 'quote', options: prepared(options) })).json();
-  if (!isQuote(data)) return errResult(UNAVAILABLE);
+  const original = { ...VIDEO_DEFAULTS, ...args };
+  const source = argsDigest(original);
+  const chosen = videoChoice(target.chat, users, source, approval);
+  const options = chosen === undefined ? original : { ...original, model: chosen.model, generate_audio: chosen.audio ?? undefined };
+  const data = await quote(using, target, options);
   if (!isDeepStrictEqual(using.target(stream), target)) return errResult(NO_CHAT);
-  const wait = askOwner('generate_video', { kind: 'channel', station: 'OpenRouter', account: target.chat }, approvalOf(options, data), approval, target.users);
-  if (wait !== undefined) return waiting(wait, data.fingerprint);
+  const selected = update(options, data, source, chosen?.request ?? data.fingerprint);
+  const change = switchModel(using, target, { ...original, generate_audio: data.audio ?? undefined }, selected.choice, data.requestHash);
+  const wait = askOwner('generate_video', { kind: 'channel', station: 'OpenRouter', account: target.chat }, selected.args, approval, target.users, { ...selected, change });
+  if (wait !== undefined) return waiting(wait, selected.choice.request);
   const id = using.enqueue(target, data.key, data.ticket);
-  return ok(`Video ${id} queued. Metro will post the MP4 or a failure in this chat. Do not submit it again or wait for it.`);
+  return ok(`Video ${id} queued with ${selected.choice.model}. Metro will post the MP4 or a failure in this chat. Do not submit it again or wait for it.`);
 }
 
 function waiting(wait: ToolResult, fingerprint: string): ToolResult {

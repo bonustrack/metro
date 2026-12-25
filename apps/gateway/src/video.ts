@@ -40,6 +40,7 @@ interface Account {
   id: string;
   revision: number;
   apiKey: string;
+  label: string;
 }
 
 function matches(job: Fields | undefined, account: { id: string; revision: number }): boolean {
@@ -53,7 +54,7 @@ async function accountOf({ deps, owner }: Context, job?: Fields): Promise<Accoun
   for (const row of rows) {
     if (row.zdr || !matches(job, row)) continue;
     const { credential } = agentConnection(deps.key, row);
-    if (credential !== null && 'apiKey' in credential && credential.apiKey !== '') return { id: row.id, revision: row.revision, apiKey: credential.apiKey };
+    if (credential !== null && 'apiKey' in credential && credential.apiKey !== '') return { id: row.id, revision: row.revision, label: row.label, apiKey: credential.apiKey };
   }
   throw new ApiError('The non-ZDR OpenRouter connection is not available or has changed. Metro will not switch accounts.', 403);
 }
@@ -94,12 +95,15 @@ async function quote(ctx: Context, options: unknown) {
   if (!isRecord(options)) throw new ApiError('Give the video options.', 400);
   const account = await accountOf(ctx);
   const catalogue = await request(ctx, account, `${VIDEOS}/models`);
-  const { body, audio, estimate } = videoOptions(options, await catalogue.json());
+  const { body, audio, estimate, models } = videoOptions(options, await catalogue.json());
   const binding = { connection: account.id, revision: account.revision };
-  const fingerprint = argsDigest({ ...binding, body, audio, estimate, scope: ctx.scope, owner: ctx.owner });
+  const { model, generate_audio, ...fixed } = body;
+  const connection = `${account.label} (${account.id})`;
+  const requestHash = argsDigest({ ...binding, label: account.label, fixed, audio, scope: ctx.scope, owner: ctx.owner });
+  const fingerprint = argsDigest({ requestHash, model, generate_audio, estimate });
   const key = randomUUID();
   const ticket = seal(ctx, 'submit', { ...binding, key, body, at: ctx.deps.now(), id: newId() });
-  return { ticket, key, fingerprint, estimate, audio };
+  return { ticket, key, fingerprint, estimate, audio, models, connection, requestHash };
 }
 
 async function submit(ctx: Context, ticket: unknown) {

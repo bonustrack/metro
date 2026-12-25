@@ -14,7 +14,15 @@ export interface AskedCall {
   asker?: string;
 }
 
+export interface VideoChoice {
+  source: string;
+  request: string;
+  model: string;
+  audio: boolean | null;
+}
+
 export interface AskRoute {
+  video?: VideoChoice;
   line: string | undefined;
   call: CallSource | undefined;
   quiet?: boolean;
@@ -55,6 +63,12 @@ export class AskLedger {
 
   live(): Ask[] {
     return [...this.asks.values()].filter(live);
+  }
+
+  videoChoice(id: string, source: string, account: string, agent: string, asker: string | undefined): VideoChoice | undefined {
+    const ask = this.asks.get(id);
+    if (ask?.video?.source !== source || ask.account !== account || ask.agent !== agent || ask.asker !== asker) return undefined;
+    return ask.video;
   }
 
   judge(id: string, call: AskedCall, now: number): Verdict {

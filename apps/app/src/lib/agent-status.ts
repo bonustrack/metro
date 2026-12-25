@@ -1,5 +1,5 @@
 import { useQueries, useQuery, type QueryClient, type UseQueryOptions, type UseQueryResult } from '@tanstack/react-query';
-import { fetchApprovals, type Approval } from '@metro-labs/client/api/approvals';
+import { fetchApprovals, selectVideoModel, type Approval } from '@metro-labs/client/api/approvals';
 import { boxesOf, isRemote } from '@metro-labs/client/api/servers';
 import { baseFromSegment, daemonBase } from '@metro-labs/client/auth/daemon';
 import { useServersQuery, useServerStatuses } from './queries.js';
@@ -41,6 +41,15 @@ export function listedApproval(read: FreshRead | undefined, live: boolean, id: s
 
 export const refreshApprovals = (client: QueryClient, host: string): Promise<void> =>
   client.invalidateQueries({ queryKey: approvalsKey(baseFromSegment(host)), exact: true });
+
+export async function changeVideo(client: QueryClient, host: string, approval: Approval, model: string): Promise<void> {
+  if (approval.video === undefined) throw new Error('This video has no quote.');
+  const base = baseFromSegment(host);
+  const key = approvalsKey(base);
+  const next = await selectVideoModel(approval.id, base, approval.video.quote, model);
+  await client.cancelQueries({ queryKey: key, exact: true });
+  client.setQueryData<Approval[]>(key, (list) => list?.map((item) => item.id === approval.id && item.video?.quote === approval.video?.quote ? next : item));
+}
 
 export function useApprovalLists(hosts: string[], live: boolean[]): UseQueryResult<Approval[]>[] {
   const bases = hosts.map(baseFromSegment);

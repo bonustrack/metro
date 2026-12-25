@@ -62,7 +62,10 @@ function sameArguments(args: unknown, approval: Approval): boolean {
 }
 
 export function approvalOfCall(approval: Approval, input: string): boolean {
-  if (approval.name === 'mcp__metro__generate_video') return typeof approval.input?.video_request === 'string' && approval.input.video_request === parsedInput(input)?.video_request;
+  if (approval.name === 'mcp__metro__generate_video') {
+    const request = approval.video?.request ?? approval.input?.video_request;
+    return typeof request === 'string' && request === parsedInput(input)?.video_request;
+  }
   const calls = parsedInput(input)?.calls;
   if (!Array.isArray(calls)) return false;
   return calls.some((call) => isRecord(call) && call.tool === approval.name && sameArguments(call.arguments ?? {}, approval));

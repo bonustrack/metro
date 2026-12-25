@@ -137,6 +137,7 @@ if (first !== undefined)
 
 await ok('fetchApprovals', () => approvals.fetchApprovals());
 await refused('decideApproval on an id nobody asked', /no such approval/, () => approvals.decideApproval('zzzzz', 'deny'));
+await refused('a video pick never answers an older approval', /decision is|no such approval/, () => approvals.selectVideoModel('zzzzz', baseFromSegment(host), 'old', 'test/model'));
 
 if (!olderThan(daemonMode?.version ?? null, CHAT_STREAM_SINCE)) {
   const quiet = { onView: () => false };

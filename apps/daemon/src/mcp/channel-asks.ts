@@ -1,3 +1,5 @@
+import type { VideoPicker } from '@metro-labs/core/approval-fields';
+import { ApiError } from '@metro-labs/http/api-error';
 import { sameCall, speechTarget, type CallRoute, type CallSource } from '@metro-labs/core/call';
 import { approvalId } from '@metro-labs/core/ids';
 import { errMsg, log } from '@metro-labs/core/log';
@@ -5,7 +7,7 @@ import { str } from '@metro-labs/core/str';
 import type { ToolResult } from '@metro-labs/core/stations/types';
 import { argsDigest } from '@metro-labs/http/args-digest';
 import { APPROVAL_ID_RE, TOO_MANY_PENDING } from '@metro-labs/http/approval-rules';
-import { AskLedger, type Ask, type AskAnswer, type AskedCall, type Spent } from '../approvals/ledger.js';
+import { AskLedger, type Ask, type AskAnswer, type AskedCall, type Spent, type VideoChoice } from '../approvals/ledger.js';
 import { cancelPrompt, holdPrompt, isPromptHeld, type Behavior, type SettledVia } from '../approvals/pending.js';
 import { PREVIEW_MAX, previewText } from '../approvals/preview.js';
 import { onPoliciesChanged, policyFor, type PolicyTarget } from '../policy/policy.js';
@@ -74,7 +76,41 @@ function freshId(): string {
   }
 }
 
-function open(call: AskedCall, args: Record<string, unknown>, bound: CallSource | undefined, chat: readonly string[] | null): Ask | string {
+interface VideoUpdate {
+  choice: VideoChoice;
+  picker: VideoPicker;
+  args: Record<string, unknown>;
+}
+
+export interface VideoOffer extends VideoUpdate {
+  change: (model: string) => Promise<VideoUpdate>;
+}
+
+const digestOf = (args: Record<string, unknown>, video?: VideoChoice): string => video === undefined ? argsDigest(args) : argsDigest({ args, source: video.source });
+
+function switcher(ask: Ask, offer: VideoOffer) {
+  return async (model: string) => {
+    const { args, choice, picker } = await offer.change(model);
+    const preview = previewText(args);
+    if (preview.length > PREVIEW_MAX) throw new ApiError('The video options are too large to show.', 400);
+    const digest = digestOf(args, choice);
+    return { preview, video: picker, apply: () => {
+      ask.digest = digest;
+      ask.video = choice;
+    } };
+  };
+}
+
+function holdAsk(ask: Ask, preview: string, chat: readonly string[] | null, video?: VideoOffer): void {
+  const { id, line } = ask;
+  if (video !== undefined) ask.video = video.choice;
+  holdPrompt({
+    requestId: id, tool: `mcp__metro__${ask.tool}`, description: '', preview, line, at: Date.now(), origin: 'channel',
+    ...(chat === null ? {} : { audience: chat }), ...(video === undefined ? {} : { video: video.picker, audienceFixed: true }),
+  }, owner, (behavior, via) => settled(id, behavior, via), chatTeller(line), video === undefined ? undefined : switcher(ask, video));
+}
+
+function open(call: AskedCall, args: Record<string, unknown>, bound: CallSource | undefined, chat: readonly string[] | null, video?: VideoOffer): Ask | string {
   const preview = previewText(args);
   if (preview.length > PREVIEW_MAX)
     return `Its arguments are too large to show the owner (${String(preview.length)} characters, ${String(PREVIEW_MAX)} at most), so nothing was asked: make the call smaller.`;
@@ -82,7 +118,7 @@ function open(call: AskedCall, args: Record<string, unknown>, bound: CallSource 
   const line = chat !== null ? undefined : ownerPromptLine(id, bound?.route.line);
   const ask = ledger.ask(id, call, { line, call: bound, quiet: chat !== null });
   if (ask === undefined) return TOO_MANY_PENDING;
-  holdPrompt({ requestId: id, tool: `mcp__metro__${call.tool}`, description: '', preview, line, at: Date.now(), origin: 'channel', ...(chat === null ? {} : { audience: chat }) }, owner, (behavior, via) => settled(id, behavior, via), chatTeller(line));
+  holdAsk(ask, preview, chat, video);
   log.info({ id, tool: call.tool, station: call.station, inChat: line !== undefined, fromChat: chat !== null, people: chat?.length ?? null }, 'approvals: a channel call waits for the owner');
   if (line !== undefined)
     metroSend(line, approvalNotice(id, { tool: call.tool, place: call.station })).catch((err: unknown) => {
@@ -91,10 +127,10 @@ function open(call: AskedCall, args: Record<string, unknown>, bound: CallSource 
   return ask;
 }
 
-function asking(call: AskedCall, args: Record<string, unknown>, bound: CallSource | undefined, note: string, chat: readonly string[] | null): string {
+function asking(call: AskedCall, args: Record<string, unknown>, bound: CallSource | undefined, note: string, chat: readonly string[] | null, video?: VideoOffer): string {
   const held = ledger.standing(call, Date.now());
   if (held?.state === 'allow') return approvedText(held, note);
-  const asked = held ?? open(call, args, bound, chat);
+  const asked = held ?? open(call, args, bound, chat, video);
   return typeof asked === 'string' ? `Needs the owner's approval for ${nameOf(call)}. ${note}${asked}` : waitingText(asked, note, held !== undefined, chat !== null);
 }
 
@@ -119,12 +155,16 @@ function presented(approval: unknown, call: AskedCall): Presented {
 
 const askerOf = (chat: readonly string[] | null): { asker?: string } => (chat === null ? {} : { asker: `chat:${[...chat].sort().join(',')}` });
 
-export function askOwner(tool: string, target: PolicyTarget, args: Record<string, unknown>, approval?: unknown, chat: readonly string[] | null = null): ToolResult | undefined {
+export function videoChoice(account: string, users: readonly string[], source: string, approval: unknown): VideoChoice | undefined {
+  return ledger.videoChoice(str(approval), source, account, currentIdentity()?.agentId ?? '', askerOf(users).asker);
+}
+
+export function askOwner(tool: string, target: PolicyTarget, args: Record<string, unknown>, approval?: unknown, chat: readonly string[] | null = null, video?: VideoOffer): ToolResult | undefined {
   const bound = boundCall(tool, args);
   if (bound === null) return errResult(CALL_ENDED);
-  const call: AskedCall = { tool, digest: argsDigest(args), station: target.station, account: target.account, agent: currentIdentity()?.agentId ?? '', ...askerOf(chat) };
+  const call: AskedCall = { tool, digest: digestOf(args, video?.choice), station: target.station, account: target.account, agent: currentIdentity()?.agentId ?? '', ...askerOf(chat) };
   const answer = presented(approval, call);
-  if (answer !== 'run') return errResult('refusal' in answer ? answer.refusal : asking(call, args, bound, answer.note, chat));
+  if (answer !== 'run') return errResult('refusal' in answer ? answer.refusal : asking(call, args, bound, answer.note, chat, video));
   log.info({ id: str(approval), tool, station: target.station }, 'approvals: an approved channel call runs');
   return undefined;
 }

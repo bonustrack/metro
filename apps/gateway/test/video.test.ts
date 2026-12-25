@@ -92,6 +92,30 @@ test('validates against the live catalog, prices the selected dimensions, and se
   expect(videoOptions(options, { data: [{ ...model, pricing_skus: {} }] }).estimate).toBeNull();
 });
 
+test('a quote offers only exact matches for the effective options, using the same checks as a fresh pick', () => {
+  const frame = 'data:image/png;base64,aGVsbG8=';
+  const input = { ...OPTIONS, first_frame: frame, last_frame: frame, seed: 0 };
+  const base = { ...ENTRY, supported_frame_images: ['first_frame', 'last_frame'] };
+  const valid = { ...base, id: 'provider/new', name: 'Live name', pricing_skus: { duration_seconds: '0.05' } };
+  const unknown = { ...base, id: 'provider/unknown', pricing_skus: {} };
+  const rejected = [
+    { supported_durations: [5] }, { supported_resolutions: ['1080p'] }, { supported_aspect_ratios: ['9:16'] },
+    { supported_frame_images: ['first_frame'] }, { supported_frame_images: ['last_frame'] }, { seed: false },
+    { output_modalities: [{ type: 'video' }], generate_audio: true }, { required_input_modalities: ['audio'] },
+    { required_input_modalities: ['video'] }, { supported_tasks: ['edit'] }, { supported_tasks: ['upscale'] },
+    { input_modalities: [{ type: 'image' }] },
+  ].map((fields, index) => ({ ...base, ...fields, id: `other/${String(index)}` }));
+  const catalogue = { data: [base, valid, unknown, ...rejected] };
+  const quote = videoOptions(input, catalogue);
+  expect(quote.models).toEqual([
+    { id: MODEL, name: MODEL, estimate: quote.estimate }, { id: valid.id, name: valid.name, estimate: 0.2 },
+    { id: unknown.id, name: unknown.id, estimate: null },
+  ]);
+  for (const { id } of rejected) expect(() => videoOptions({ ...input, model: id, generate_audio: false }, catalogue)).toThrow();
+  expect(videoOptions({ ...input, model: valid.id }, catalogue).body).toEqual({ ...quote.body, model: valid.id });
+  expect(videoOptions(OPTIONS, { data: [ENTRY, { ...valid, required_input_modalities: ['image'] }] }).models).toHaveLength(1);
+});
+
 test('only a declared audio toggle overrides the default, and fixed audio is priced and shown as such', () => {
   const on = videoOptions({ ...OPTIONS, generate_audio: true }, MODELS);
   expect(on.body.generate_audio).toBe(true);

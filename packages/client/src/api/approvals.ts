@@ -1,3 +1,4 @@
+import { videoModel, type VideoPicker } from '@metro-labs/core/approval-fields';
 import { daemonBase } from '../auth/daemon.js';
 import { call } from './client.js';
 import { isRecord, str } from '../read.js';
@@ -16,6 +17,7 @@ export interface Approval {
   inChat: boolean;
   fileBytes: (number | null)[];
   requestedBy: string | null;
+  video?: VideoPicker;
 }
 
 const METRO_TOOL = /^mcp__metro__(.+)$/;
@@ -75,6 +77,13 @@ function requestedByOf(raw: unknown): string | null {
   return flat.length > REQUESTED_BY_MAX ? `${flat.slice(0, REQUESTED_BY_MAX - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…` : flat;
 }
 
+function pickerOf(raw: unknown, model: unknown): VideoPicker | undefined {
+  if (!isRecord(raw) || typeof raw.request !== 'string' || typeof raw.quote !== 'string') return undefined;
+  const { models } = raw;
+  if (!Array.isArray(models) || !models.every(videoModel) || !models.some((item) => item.id === model)) return undefined;
+  return { request: raw.request, quote: raw.quote, models };
+}
+
 export function approvalOf(raw: unknown): Approval | null {
   if (!isRecord(raw) || typeof raw.id !== 'string' || typeof raw.tool !== 'string') return null;
   const request = str(raw.preview);
@@ -82,7 +91,9 @@ export function approvalOf(raw: unknown): Approval | null {
   const shown = visible(parsed);
   const input = isRecord(shown) ? shown : null;
   const line = str(raw.line);
+  const video = raw.tool === 'mcp__metro__generate_video' ? pickerOf(raw.video, input?.model) : undefined;
   return {
+    ...(video === undefined ? {} : { video }),
     id: raw.id,
     name: raw.tool,
     tool: toolLabel(raw.tool),
@@ -110,12 +121,23 @@ export async function fetchApprovals(daemon?: string): Promise<Approval[]> {
     .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
 }
 
-export async function decideApproval(id: string, decision: Decision, daemon?: string): Promise<void> {
-  await call({
+function post(id: string, daemon: string | undefined, body: Record<string, unknown>) {
+  return call({
     method: 'POST',
     base: base(daemon),
     path: `/${encodeURIComponent(id)}`,
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ decision }),
+    body: JSON.stringify(body),
   });
+}
+
+export async function decideApproval(id: string, decision: Decision, daemon?: string, quote?: string): Promise<void> {
+  await post(id, daemon, { decision, quote });
+}
+
+export async function selectVideoModel(id: string, daemon: string, quote: string, model: string): Promise<Approval> {
+  const body = await post(id, daemon, { model, quote });
+  const next = isRecord(body) ? approvalOf(body.approval) : null;
+  if (next?.id !== id || next.input?.model !== model || !next.video || next.video.quote === quote) throw new Error('Metro did not return a new video quote.');
+  return next;
 }

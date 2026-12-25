@@ -27,12 +27,13 @@ export function BoxApprovalPage({ project, id }: { project: string; id: string }
   const connectors = useOrgConnectorsQuery();
   const groups = stations.data?.groups ?? (stations.error === null ? undefined : []);
   const agent = currentServer()?.id ?? null;
+  const quote = approvals.data?.find((one) => one.id === id)?.video?.quote;
   const source: ApprovalSource<Approval> = {
     read: { data: approvals.data, error: approvals.error },
     retry: approvals.refetch,
     pick: (list) => list.find((one) => one.id === id),
     show: (approval) => shownOf(approval, groups, (key) => namedConnector(key, agent, connectors)),
-    send: (decision) => decideApproval(id, decision),
+    send: (decision) => quote === undefined ? decideApproval(id, decision) : decideApproval(id, decision, undefined, quote),
     refresh: () => refresh(client, 'approvals'),
   };
   return <ApprovalScreen owner={owner} source={source} />;

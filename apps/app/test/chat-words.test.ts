@@ -110,6 +110,13 @@ describe('which approvals a tool row may answer', () => {
     expect(waitingApprovals(name, 'needs_approval: /approvals/tnjpx')).toEqual(['tnjpx']);
     expect(approvalOfCall(pending, '{"video_request":"abc"}')).toBe(true);
     expect(approvalOfCall(pending, '{"video_request":"other"}')).toBe(false);
+    expect(pending.video).toBeUndefined();
+    const video = { request: 'abc', quote: 'new', models: [{ id: 'other', name: 'Next', estimate: null }] };
+    const switched = approvalOf({ id: 'tnjpx', tool: name, preview: '{"video_request":"def","model":"other"}', video });
+    if (switched === null) throw new Error('Expected the new quote');
+    expect(switched.video).toEqual(video);
+    expect(approvalOfCall(switched, '{"video_request":"abc"}')).toBe(true);
+    expect(approvalOfCall(switched, '{"video_request":"def"}')).toBe(false);
     expect(approvalOfCall(pending, '{}')).toBe(false);
   });
 

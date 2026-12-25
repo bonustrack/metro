@@ -3,13 +3,19 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CHAT_FILE_MAX, chatPartOf } from '@metro-labs/core/chat';
+import { isRecord } from '@metro-labs/core/is-record';
 import { argsDigest } from '@metro-labs/http/args-digest';
-import { answerPrompt, forgetAllPrompts, promptsSeenBy } from '../src/approvals/pending.ts';
+import { answerPrompt, changeVideoModel, forgetAllPrompts, promptsSeenBy } from '../src/approvals/pending.ts';
 import { forgetChannelAsks } from '../src/mcp/channel-asks.ts';
 import { generateVideo, setVideoHost } from '../src/mcp/video-tool.ts';
 import { VideoJobs } from '../src/gateway/video-jobs.ts';
+import { waitFor } from './wait.ts';
+import { bootDaemon } from './http-harness.ts';
+import { approvalsCall } from './channel-asks-harness.ts';
 import type { SavedPost } from '../src/chat/delivery.ts';
 
+const INITIAL = 'bytedance/seedance-2.6';
+const OTHER = 'other/fast';
 const TARGET = { chat: 'chat0000001', after: 'turn0000001', users: ['user_one'], owner: 'owner', server: 'agent000001' };
 const PROMPT = 'private test prompt';
 const FILE = { name: 'clip.mp4', type: 'video/mp4', id: 'file0000001', size: 27 };
@@ -27,6 +33,18 @@ afterEach(() => {
   forgetChannelAsks();
   rmSync(dir, { recursive: true, force: true });
 });
+
+function mockQuote(body: Record<string, unknown>, price: number, account = 'account-1') {
+  if (body.action !== 'quote' || !isRecord(body.options)) throw new Error('Only quotes expected');
+  const { model, generate_audio, ...fixed } = body.options;
+  const audio = generate_audio ?? false;
+  const requestHash = argsDigest({ fixed, audio, account });
+  const fingerprint = argsDigest({ requestHash, model, price });
+  return Response.json({
+    ticket: `sealed:${String(model)}`, key: 'key', estimate: price, fingerprint, audio, connection: account, requestHash,
+    models: [...new Set([INITIAL, OTHER, model])].map((id) => ({ id, name: id, estimate: id === model ? price : null })),
+  });
+}
 
 function fixture() {
   const posted: SavedPost[] = [];
@@ -53,7 +71,7 @@ test('a single approval covers the price, options, exact bytes and asker, never 
   let ran = 0;
   setVideoHost({
     target: () => TARGET,
-    request: (_, body) => Promise.resolve(Response.json({ ticket: 'sealed', key: 'key', estimate: price, fingerprint: argsDigest(body), audio: false })),
+    request: (_, body) => Promise.resolve(mockQuote(body, price)),
     enqueue: () => { ran += 1; return 'job'; },
   });
   const args = { prompt: PROMPT, first_frame: frame, model: 'bytedance/seedance-2.6-flash' };
@@ -70,7 +88,7 @@ test('a single approval covers the price, options, exact bytes and asker, never 
   expect(promptsSeenBy('other')).toHaveLength(0);
   for (const field of [args.model, '720p', '16:9', '0.4061', 'generate_audio', frame]) expect(ask.preview).toContain(field);
   expect(ask.preview).not.toContain('base64');
-  await answerPrompt(ask.requestId, 'allow', 'page');
+  await answerPrompt(ask.requestId, 'allow', 'page', 'test', ask.video?.quote);
   price = 1;
   await call(ask.requestId);
   price = 0.40608;
@@ -81,6 +99,104 @@ test('a single approval covers the price, options, exact bytes and asker, never 
   expect((await call(ask.requestId)).content[0]?.text).toContain('queued');
   await call(ask.requestId);
   expect(ran).toBe(1);
+});
+
+test('only the asker can change a quote, a switch cannot approve, and only the new model can run once', async () => {
+  const page = await bootDaemon({});
+  const user = 'user_01ALICE';
+  const other = 'user_01BOB';
+  const target = { ...TARGET, users: [user] };
+  const tickets: string[] = [];
+  let price = 1.01088;
+  let account = 'one';
+  let quotes = 0;
+  let pause: Promise<void> | undefined;
+  setVideoHost({
+    target: () => target,
+    request: async (_, body) => {
+      quotes += 1;
+      await pause;
+      return mockQuote(body, price, account);
+    },
+    enqueue: (_, key, ticket) => { tickets.push(`${key}:${ticket}`); return 'job'; },
+  });
+  try {
+    const call = (approval?: string) => generateVideo({ prompt: PROMPT, seed: 9, approval }, 'stream', [user]);
+    const first = await call();
+    const [ask] = promptsSeenBy(user);
+    if (!ask?.video) throw new Error('Expected the default video selector');
+    const { requestId: id, video: { quote, request } } = ask;
+    expect(first.content[0]?.text).toContain(request);
+    expect(ask.preview).toContain(INITIAL);
+    const post = async (body: unknown, as = user) => (await approvalsCall(page, 'POST', `/${id}`, body, as, 'admin')).status;
+    const change = { quote, model: OTHER };
+    expect(await post(change, other)).toBe(404);
+    expect(await post({ quote, decision: 'allow' }, other)).toBe(404);
+    expect(await post({ ...change, decision: 'allow' })).toBe(400);
+    expect(await post({ quote, model: 'incompatible' })).toBe(400);
+    expect(await post({ decision: 'allow' })).toBe(409);
+    expect(quotes).toBe(1);
+    account = 'two';
+    expect(await post(change)).toBe(409);
+    account = 'one';
+    price = 0.40608;
+    const pending = Promise.withResolvers<void>();
+    pause = pending.promise;
+    const switching = post(change);
+    await waitFor(() => quotes === 3);
+    expect(await post({ quote, decision: 'allow' })).toBe(409);
+    expect(await post(change)).toBe(409);
+    pending.resolve();
+    expect(await switching).toBe(200);
+    const [fresh] = promptsSeenBy(user);
+    if (!fresh?.video) throw new Error('Missing new quote');
+    expect(fresh.video.request).toBe(request);
+    expect(fresh.video.quote).not.toBe(quote);
+    for (const word of [OTHER, '0.4061', 'seed', PROMPT, 'one']) expect(fresh.preview).toContain(word);
+    expect(fresh.preview).not.toContain(request);
+    expect(await post({ quote, decision: 'allow' })).toBe(409);
+    expect(await post(change)).toBe(409);
+    expect(await post({ decision: 'allow' })).toBe(409);
+    expect(tickets).toEqual([]);
+    expect(await post({ model: INITIAL, quote: fresh.video.quote })).toBe(200);
+    const back = promptsSeenBy(user)[0]?.video;
+    if (!back) throw new Error('Missing return quote');
+    expect(back.quote).not.toBe(quote);
+    expect(await post({ quote, decision: 'allow' })).toBe(409);
+    expect(await post({ model: OTHER, quote: back.quote })).toBe(200);
+    expect(await post({ quote: fresh.video.quote, decision: 'allow' })).toBe(409);
+    const answer = { quote: promptsSeenBy(user)[0]?.video?.quote, decision: 'allow' };
+    expect(await post(answer)).toBe(200);
+    expect(await post(answer)).toBe(404);
+    await generateVideo({ prompt: 'different', seed: 9, approval: id }, 'stream', [user]);
+    expect(tickets).toEqual([]);
+    const results = await Promise.all([call(id), call(id)]);
+    expect(tickets).toEqual([`key:sealed:${OTHER}`]);
+    expect(JSON.stringify(results)).toContain(`queued with ${OTHER}`);
+  } finally {
+    await page.close();
+  }
+});
+
+test('a switch belongs only to its approval, not a new proposal, and a denial still covers the chosen model', async () => {
+  const requested: unknown[] = [];
+  setVideoHost({
+    target: () => TARGET,
+    request: (_, body) => {
+      if (isRecord(body.options)) requested.push(body.options.model);
+      return Promise.resolve(mockQuote(body, 1));
+    },
+    enqueue: () => { throw new Error('Never enqueue a denied video'); },
+  });
+  const call = (approval?: string) => generateVideo({ prompt: PROMPT, model: INITIAL, approval }, 'stream', TARGET.users);
+  await call();
+  const [first] = promptsSeenBy('user_one');
+  if (!first?.video) throw new Error('Expected a quote');
+  const switched = await changeVideoModel(first.requestId, 'user_one', OTHER, first.video.quote);
+  await call();
+  await answerPrompt(first.requestId, 'deny', 'page', 'test', switched.video?.quote);
+  expect((await call(first.requestId)).content[0]?.text).toContain('Denied by the owner');
+  expect(requested).toEqual([INITIAL, OTHER, INITIAL, OTHER]);
 });
 
 test('restarts resume at the receipt, download and signed chat post, never submitting twice', async () => {

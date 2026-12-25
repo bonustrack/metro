@@ -134,10 +134,10 @@ export function Everything({ rows }: { rows: readonly { label: string; value: st
 
 export type Decide = (decision: Decision) => Promise<void>;
 
-function useBoxDecide(id: string): Decide {
+function useBoxDecide({ id, video }: Approval): Decide {
   const client = useQueryClient();
   return async (decision) => {
-    await decideApproval(id, decision);
+    await decideApproval(id, decision, undefined, video?.quote);
     await refresh(client, 'approvals');
   };
 }
@@ -245,7 +245,7 @@ function usePlaceLines(approval: Approval, card: Card, named: NamedConnector | n
 export function ApprovalCardView({ approval, context, details, decide, connector }: ApprovalCardProps): ReactNode {
   const palette = useKitPalette();
   const narrow = useIsNarrow();
-  const boxDecide = useBoxDecide(approval.id);
+  const boxDecide = useBoxDecide(approval);
   const card = approvalCard(approval);
   const named = useNamedConnector(card.connector, connector);
   const title = useApprovalTitle(approval, card, named);

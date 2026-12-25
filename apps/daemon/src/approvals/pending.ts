@@ -1,3 +1,5 @@
+import type { VideoPicker } from '@metro-labs/core/approval-fields';
+import { ApiError } from '@metro-labs/http/api-error';
 import { errMsg, log } from '@metro-labs/core/log';
 import { sameCall, type CallRoute, type CallSource } from '@metro-labs/core/call';
 import { APPROVAL_TTL_MS } from '@metro-labs/http/approval-rules';
@@ -21,11 +23,16 @@ export interface PendingPrompt {
   requestedBy?: string;
   audience?: readonly string[];
   audienceFixed?: true;
+  video?: VideoPicker;
 }
 
 export type SendAnswer = (behavior: Behavior, via: SettledVia) => Promise<void>;
 
+type ChangeVideo = (model: string) => Promise<{ preview: string; video: VideoPicker; apply: () => void }>;
+
 interface Held extends PendingPrompt {
+  changeVideo: ChangeVideo | undefined;
+  changing?: boolean;
   owner: object;
   send: SendAnswer;
   tell: ((text: string) => Promise<void>) | undefined;
@@ -43,7 +50,7 @@ const SWEEP_MS = 60_000;
 
 const held = new Map<string, Held>();
 
-const shown = ({ requestId, tool, description, preview, line, at, requestedBy }: Held): PendingPrompt => ({
+const shown = ({ requestId, tool, description, preview, line, at, requestedBy, video }: Held): PendingPrompt => ({
   requestId,
   tool,
   description,
@@ -51,6 +58,7 @@ const shown = ({ requestId, tool, description, preview, line, at, requestedBy }:
   line,
   at,
   ...(requestedBy === undefined ? {} : { requestedBy }),
+  ...(video === undefined ? {} : { video }),
 });
 
 function makeRoom(): void {
@@ -67,13 +75,14 @@ export function holdPrompt(
   owner: object,
   send: SendAnswer,
   tell?: (text: string) => Promise<void>,
+  changeVideo?: ChangeVideo,
 ): boolean {
   const current = held.get(prompt.requestId);
   if (current !== undefined && current.owner !== owner) {
     log.warn({ requestId: prompt.requestId, tool: prompt.tool }, 'approvals: this id already belongs to another prompt, so the new one was refused');
     return false;
   }
-  held.set(prompt.requestId, { ...prompt, owner, send, tell });
+  held.set(prompt.requestId, { ...prompt, owner, send, tell, changeVideo });
   makeRoom();
   return true;
 }
@@ -97,7 +106,7 @@ const joinedTo = (users: readonly string[], more: readonly string[]): string[] =
 
 export function widenAudience(requestId: string, users: readonly string[]): void {
   const entry = held.get(requestId);
-  if (entry?.audience === undefined) return;
+  if (entry?.audience === undefined || entry.video !== undefined) return;
   entry.audience = joinedTo(entry.audience, users);
   entry.joined = joinedTo(entry.joined ?? [], users);
 }
@@ -131,14 +140,42 @@ async function tellChat(entry: Held, via: AnsweredVia, behavior: Behavior): Prom
   });
 }
 
+const stale = () => new ApiError('The video quote changed. Review the latest price before approving.', 409);
+
+function checkQuote(entry: Held, quote: unknown): void {
+  if (entry.video === undefined) {
+    if (quote !== undefined) throw stale();
+  } else if (entry.changing === true || quote !== entry.video.quote || Date.now() - entry.at >= APPROVAL_TTL_MS) throw stale();
+}
+
+export async function changeVideoModel(id: string, viewer: string | null, model: unknown, quote: unknown): Promise<PendingPrompt> {
+  const entry = held.get(id);
+  if (!entry?.video || !entry.changeVideo || !seenBy(entry, viewer)) throw new ApiError('no such approval', 404);
+  checkQuote(entry, quote);
+  if (typeof model !== 'string' || !entry.video.models.some((item) => item.id === model)) throw new ApiError('Choose a compatible video model.', 400);
+  entry.changing = true;
+  try {
+    const next = await entry.changeVideo(model);
+    if (held.get(id) !== entry || !seenBy(entry, viewer) || Date.now() - entry.at >= APPROVAL_TTL_MS) throw stale();
+    next.apply();
+    entry.preview = next.preview;
+    entry.video = next.video;
+    return shown(entry);
+  } finally {
+    entry.changing = false;
+  }
+}
+
 export async function answerPrompt(
   requestId: string,
   behavior: Behavior,
   via: AnsweredVia,
   who: string = via,
+  quote?: unknown,
 ): Promise<PendingPrompt | undefined> {
   const entry = held.get(requestId);
   if (entry === undefined) return undefined;
+  if (via === 'page') checkQuote(entry, quote);
   held.delete(requestId);
   log.info({ requestId, tool: entry.tool, behavior, by: who === via ? via : `${via} ${who}` }, ANSWERED[entry.origin ?? 'claude']);
   await entry.send(behavior, via);

@@ -15,7 +15,7 @@ import { ModelLogo } from './ModelLogo.js';
 import { ZdrBadge } from './ModelName.js';
 import type { MenuRow } from '../../lib/chat-model-menu.js';
 import { checkedAgo, shownStatus, usedWords, type Availability } from '../../lib/model-availability.js';
-import { useIsTouch } from '../../lib/media.js';
+import { useIsStacked, useIsTouch } from '../../lib/media.js';
 import { NO_SHRINK, SHRINK, WEB } from '../../lib/style.js';
 import { hoverColor, warningText } from '../../lib/theme.js';
 
@@ -24,6 +24,8 @@ const ROW_HEIGHT = 60;
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', height: ROW_HEIGHT, paddingRight: ROW_PAD - 6 },
   primary: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', height: ROW_HEIGHT, gap: 10, paddingLeft: ROW_PAD, paddingRight: 6 },
+  flexible: { height: 'auto', minHeight: ROW_HEIGHT },
+  video: { paddingVertical: 8 },
   factLabel: { maxWidth: '40%' },
   muted: { opacity: 0.65 },
   tool: { width: 30, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
@@ -187,6 +189,35 @@ function RowName({ row, all, logo, state, conn }: RowInfo & { all: boolean; logo
       {!all && conn !== undefined && zdrOn(conn) ? <ZdrBadge /> : null}
       {touch ? null : <RowStatus state={state} />}
     </>
+  );
+}
+
+interface VideoRowProps {
+  id: string;
+  name: string;
+  price: string;
+  selected: boolean;
+  pick: () => void;
+}
+
+export function VideoModelRow({ id, name, price, selected, pick }: VideoRowProps): ReactNode {
+  const { active, frame, onFocus, onBlur, hover } = useLine(false);
+  const palette = useKitPalette();
+  const stacked = useIsStacked();
+  const backgroundColor = selected ? palette.border : active ? hoverColor(palette) : undefined;
+  const cost = <Text size="sm" style={NO_SHRINK}>{price}</Text>;
+  return (
+    <View ref={frame} onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut} onFocus={onFocus} onBlur={onBlur} style={[styles.line, styles.flexible, { backgroundColor }]}>
+      <Pressable testID="model-option" accessibilityRole="button" accessibilityLabel={`${name}, ${id}, ${price}`} aria-pressed={selected} onPress={pick} style={[styles.primary, styles.flexible, styles.video]}>
+        <ModelLogo site={modelSite(id, 'openrouter')} name={name} />
+        <Column weight={1} minWidth={0}>
+          <Text size="md" color="link">{name}</Text>
+          {stacked ? cost : <Text size="xs" numberOfLines={1} color="secondary">{id}</Text>}
+        </Column>
+        {stacked ? null : cost}
+        <Selection selected={selected} />
+      </Pressable>
+    </View>
   );
 }
 

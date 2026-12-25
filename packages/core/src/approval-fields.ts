@@ -1,5 +1,22 @@
 import { isRecord } from './is-record.js';
 
+export interface VideoModel {
+  id: string;
+  name: string;
+  estimate: number | null;
+}
+
+export interface VideoPicker {
+  request: string;
+  quote: string;
+  models: VideoModel[];
+}
+
+export function videoModel(value: unknown): value is VideoModel {
+  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.name !== 'string') return false;
+  return value.estimate === null || (typeof value.estimate === 'number' && Number.isFinite(value.estimate) && value.estimate >= 0);
+}
+
 export interface ApprovalField {
   key: string;
   text: string;

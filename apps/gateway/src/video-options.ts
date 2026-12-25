@@ -1,3 +1,4 @@
+import { oneLine, type VideoModel } from '@metro-labs/core/approval-fields';
 import { isRecord } from '@metro-labs/core/is-record';
 import { ApiError } from '@metro-labs/http/api-error';
 
@@ -13,19 +14,33 @@ function check(value: unknown, supported: unknown, name: string): void {
   if (!choices.includes(value)) throw new ApiError(`Choose a supported ${name}: ${choices.join(', ') || 'none listed'}.`, 400);
 }
 
-function framesOf(input: Fields, model: Fields) {
+function framesOf(input: Fields) {
   const frames = ['first_frame', 'last_frame'].flatMap((frame_type) => {
     const url = input[frame_type];
     if (url === undefined) return [];
-    if (!list(model.supported_frame_images).includes(frame_type)) throw new ApiError(`This model does not accept ${frame_type}.`, 400);
     if (typeof url !== 'string' || url.length > FRAME_MAX || !FRAME.test(url)) throw new ApiError(`Use a PNG, JPEG or WebP image for ${frame_type}.`, 400);
     return [{ type: 'image_url', frame_type, image_url: { url } }];
   });
+  return frames;
+}
+
+function supportsGeneration(model: Fields, images: boolean): void {
+  const tasks = list(model.supported_tasks);
+  if (tasks.length > 0 && !tasks.includes('generate')) throw new ApiError('This model does not support video generation.', 400);
+  const inputs = list(model.input_modalities);
+  const accepts = (type: string) => inputs.some((item) => isRecord(item) && item.type === type);
+  if (inputs.length > 0 && (!accepts('text') || (images && !accepts('image')))) throw new ApiError('This model does not support these inputs.', 400);
+}
+
+function supports(model: Fields, frames: ReturnType<typeof framesOf>): void {
+  supportsGeneration(model, frames.length > 0);
+  for (const { frame_type } of frames) {
+    if (!list(model.supported_frame_images).includes(frame_type)) throw new ApiError(`This model does not accept ${frame_type}.`, 400);
+  }
   for (const required of list(model.required_input_modalities)) {
     if (required === 'image' && frames.length === 0) throw new ApiError('This model needs a frame image.', 400);
     if (required !== 'image' && required !== 'text') throw new ApiError('This model requires inputs other than text or frame images.', 400);
   }
-  return frames;
 }
 
 const validDuration = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
@@ -56,10 +71,10 @@ function audioOf(requested: unknown, model: Fields) {
   return { audio, selectable: false };
 }
 
-function extras(input: Fields, model: Fields) {
+function extras(input: Fields, model: Fields, frames: ReturnType<typeof framesOf>) {
   const { seed } = input;
   if (seed !== undefined && (!Number.isSafeInteger(seed) || model.seed !== true)) throw new ApiError('Only give an integer seed on a model that supports it.', 400);
-  const frames = framesOf(input, model);
+  supports(model, frames);
   return { ...(seed === undefined ? {} : { seed }), ...(frames.length === 0 ? {} : { frame_images: frames }) };
 }
 
@@ -97,14 +112,38 @@ function estimate(model: Fields, options: ReturnType<typeof baseOptions>, audio:
   return tokens === null || area === null ? null : (area * 24 * duration / 1024) * tokens;
 }
 
+const modelId = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._/:-]{0,255}$/.test(value);
+
+function forModel(input: Fields, model: Fields, frames: ReturnType<typeof framesOf>) {
+  const base = baseOptions(input, model);
+  const { audio, selectable } = audioOf(input.generate_audio, model);
+  const body = { model: model.id, ...base, ...(selectable ? { generate_audio: audio } : {}), ...extras(input, model, frames) };
+  return { body, audio, estimate: estimate(model, base, audio) };
+}
+
+function choices(input: Fields, models: Fields[], frames: ReturnType<typeof framesOf>, audio: boolean | null): VideoModel[] {
+  const options = { ...input, generate_audio: audio ?? undefined };
+  return models.flatMap((model) => {
+    const id = model.id;
+    if (!modelId(id)) return [];
+    try {
+      const candidate = forModel(options, model, frames);
+      const name = typeof model.name === 'string' ? oneLine(model.name).trim().slice(0, 256) : '';
+      return candidate.audio === audio ? [{ id, name: name || id, estimate: candidate.estimate }] : [];
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 400) return [];
+      throw err;
+    }
+  });
+}
+
 export function videoOptions(input: Fields, catalogue: unknown) {
   if (Object.keys(input).some((key) => !OPTIONS.has(key))) throw new ApiError('Unsupported video option. Only text and first or last frame images are supported.', 400);
   if (!isRecord(catalogue) || !Array.isArray(catalogue.data)) throw new ApiError('OpenRouter did not return a video model list.', 503);
   const models = list(catalogue.data).filter(isRecord);
   const model = models.find((entry) => entry.id === input.model);
-  if (model === undefined || typeof input.model !== 'string' || input.model.length > 256) throw new ApiError(`Unknown video model. Choose one of: ${models.map((entry) => entry.id).join(', ')}.`, 400);
-  const base = baseOptions(input, model);
-  const { audio, selectable } = audioOf(input.generate_audio, model);
-  const body = { model: input.model, ...base, ...(selectable ? { generate_audio: audio } : {}), ...extras(input, model) };
-  return { body, audio, estimate: estimate(model, base, audio) };
+  if (model === undefined || !modelId(input.model)) throw new ApiError('Unknown video model. Choose a model from the OpenRouter video catalog.', 400);
+  const frames = framesOf(input);
+  const selected = forModel(input, model, frames);
+  return { ...selected, models: choices(input, models, frames, selected.audio) };
 }

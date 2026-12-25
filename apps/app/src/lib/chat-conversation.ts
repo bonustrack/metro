@@ -26,7 +26,7 @@ import { queryError } from './queries.js';
 
 export interface ChatActions {
   send: (text: string, files?: readonly PickedFile[], model?: SentModel | null) => Promise<void>;
-  decide: (approval: string, allow: boolean) => Promise<string>;
+  decide: (approval: string, allow: boolean, quote?: string) => Promise<string>;
   answer: (approval: string, allow: boolean, answers?: ChatAnswers) => Promise<void>;
   answerPost: (approval: string, allow: boolean, answers?: ChatAnswers) => Promise<void>;
   retry: () => Promise<void>;
@@ -59,9 +59,9 @@ function useChatActions(page: ChatPage, host: string | null, waiting: Waiting, l
       return sent;
     });
   };
-  const decide = async (approval: string, allow: boolean): Promise<string> => {
+  const decide = async (approval: string, allow: boolean, quote?: string): Promise<string> => {
     if (host === null) throw new Error('This agent cannot chat yet.');
-    await decideApproval(approval, allow ? 'allow' : 'deny', baseFromSegment(host));
+    await decideApproval(approval, allow ? 'allow' : 'deny', baseFromSegment(host), quote);
     refreshApprovals(client, host).catch(logError('chat approvals'));
     if (!allow) return decidedWords(false, null);
     const goOn = `I approved it (${approval}). Go on.`;

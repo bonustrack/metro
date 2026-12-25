@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ApiError } from '@metro-labs/http/api-error';
 import { apiFailure, apiSession, bodyField, cors, readJsonBody, sendJson, type ApiSession } from '@metro-labs/http/api-http';
 import { APPROVAL_ID_RE } from '@metro-labs/http/approval-rules';
-import { answerPrompt, isPromptSeenBy, promptsSeenBy, type Behavior, type PendingPrompt } from './pending.js';
+import { answerPrompt, changeVideoModel, isPromptSeenBy, promptsSeenBy, type Behavior, type PendingPrompt } from './pending.js';
 
 const PREFIX = '/api/approvals';
 
@@ -13,6 +13,7 @@ const approvalView = (p: PendingPrompt): Record<string, unknown> => ({
   preview: p.preview,
   line: p.line ?? null,
   requestedAt: new Date(p.at).toISOString(),
+  ...(p.video === undefined ? {} : { video: p.video }),
   ...(p.requestedBy === undefined ? {} : { requestedBy: p.requestedBy }),
 });
 
@@ -30,9 +31,16 @@ async function answer(req: IncomingMessage, id: string | undefined, session: Api
   }
   if (req.method !== 'POST') throw new ApiError('method not allowed', 405);
   if (!APPROVAL_ID_RE.test(id)) throw new ApiError('no such approval', 404);
-  const decision = decisionOf(await readJsonBody(req));
+  const body = await readJsonBody(req);
+  const quote = bodyField(body, 'quote');
+  const model = bodyField(body, 'model');
+  if (model !== undefined) {
+    if (bodyField(body, 'decision') !== undefined) throw new ApiError('Review the quote first.', 400);
+    return { approval: approvalView(await changeVideoModel(id, viewer, model, quote)) };
+  }
+  const decision = decisionOf(body);
   if (!isPromptSeenBy(id, viewer)) throw new ApiError('no such approval', 404);
-  const answered = await answerPrompt(id, decision, 'page', session.subject);
+  const answered = await answerPrompt(id, decision, 'page', session.subject, quote);
   if (answered === undefined) throw new ApiError('no such approval', 404);
   return { approval: approvalView(answered), decision };
 }
