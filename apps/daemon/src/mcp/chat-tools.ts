@@ -127,17 +127,20 @@ function answerOf(name: string, args: Record<string, unknown>, chat: string, usi
   return tagsAnswer(blankRemoves(args), (change) => using.tags(chat, change));
 }
 
+async function poll(args: Record<string, unknown>, stream: string, using: ChatToolsHost): Promise<ToolResult> {
+  const questions = questionsOf(args.questions);
+  if (!questions) return errResult('Provide 1 to 4 different questions with 2 to 4 different labeled options each.');
+  const answers = await using.poll(stream, questions);
+  return answers ? ok(JSON.stringify({ answers })) : errResult('No answer received. Continue without it or ask in plain text.');
+}
+
 export async function runChatTool(name: string, args: Record<string, unknown>, stream: string | undefined): Promise<ToolResult> {
   const using = host;
-  const chat = using === null || stream === undefined ? null : using.chatOf(stream);
-  if (using === null || chat === null || stream === undefined) return errResult(NO_CHAT);
+  if (using === null || stream === undefined) return errResult(NO_CHAT);
+  const chat = using.chatOf(stream);
+  if (chat === null) return errResult(NO_CHAT);
   try {
-    if (name === 'chat_poll') {
-      const questions = questionsOf(args.questions);
-      if (!questions) return errResult('Provide 1 to 4 different questions with 2 to 4 different labeled options each.');
-      const answers = await using.poll(stream, questions);
-      return answers ? ok(JSON.stringify({ answers })) : errResult('No answer received. Continue without it or ask in plain text.');
-    }
+    if (name === 'chat_poll') return await poll(args, stream, using);
     const said = await answerOf(name, args, chat, using);
     return said.isError ? errResult(said.text) : ok(said.text);
   } catch (err) {

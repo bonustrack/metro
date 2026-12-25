@@ -1,7 +1,6 @@
 import { chatPartOf, turnEventOf } from '@metro-labs/core/chat';
 import { jobLine, type JobEnd } from '@metro-labs/core/chat-job';
 import type { ChatDecision, ChatQuestion } from '@metro-labs/core/chat-question';
-import { approvalId } from '@metro-labs/core/ids';
 import { isRecord } from '@metro-labs/core/is-record';
 import { errMsg, log } from '@metro-labs/core/log';
 import { ApiError } from '@metro-labs/http/api-error';
@@ -10,7 +9,7 @@ import { applyShare, shareCopyOf } from './share-line.js';
 import { ChatLive, stopWorkersIn, workersOf, type LiveView } from './live.js';
 import { ChatPosts } from './posts.js';
 import { fieldLine, isFieldLine } from './tags.js';
-import { answerIn, noteAsked, turnAsker, workingFor } from './askers.js';
+import { answerIn, noteAsked, pollIn, turnAsker, videoTurnOf, workingFor } from './askers.js';
 import { KeptChats } from './kept.js';
 import { parsedLine } from './lines.js';
 import { ChatProcess, pidsOf } from './process.js';
@@ -141,9 +140,7 @@ export class ChatTurns {
 
   readonly askersOf = (chat: string): string[] => workingFor(this.procs.get(chat));
 
-  readonly jobEnded = (stream: string, job: JobEnd): void => {
-    [...this.procs.values()].find((proc) => proc.stream === stream && proc.open)?.send(jobLine(job));
-  };
+  readonly jobEnded = (stream: string, job: JobEnd): void => this.openStream(stream)?.send(jobLine(job));
 
   private jobsLive(proc: ChatProcess): boolean {
     return (this.deps.liveJobs?.(proc.stream) ?? 0) > 0;
@@ -180,21 +177,15 @@ export class ChatTurns {
     return this.deps.sessions.load(chat);
   }
 
-  readonly videoTurn = (stream: string) => {
-    const proc = [...this.procs.values()].find((p) => p.stream === stream && p.open);
-    return proc?.current === undefined ? null : { chat: proc.chat, after: proc.current.id, users: turnAsker(proc) };
-  };
+  private openStream(stream: string): ChatProcess | undefined {
+    return [...this.procs.values()].find((proc) => proc.stream === stream && proc.open);
+  }
 
-  readonly chatOfStream = (stream: string): string | null => [...this.procs.values()].find((proc) => proc.stream === stream && proc.open)?.chat ?? null;
+  readonly videoTurn = (stream: string) => videoTurnOf(this.openStream(stream));
 
-  readonly poll = async (stream: string, questions: ChatQuestion[]) => {
-    const proc = [...this.procs.values()].find((entry) => entry.stream === stream && entry.open);
-    const turn = proc?.current;
-    if (!proc || !turn || proc.runtime === 'claude' || turnAsker(proc).length !== 1) return null;
-    const id = approvalId();
-    noteAsked(proc, { t: 'ask', id, of: turn.answers }, undefined);
-    return turn.poll(id, questions, () => this.deps.now());
-  };
+  readonly chatOfStream = (stream: string): string | null => this.openStream(stream)?.chat ?? null;
+
+  readonly poll = (stream: string, questions: ChatQuestion[]) => pollIn(this.openStream(stream), questions, () => this.deps.now());
 
   readonly askersOfStream = (stream: string): string[] => turnAsker([...this.procs.values()].find((proc) => proc.stream === stream && proc.runtime === 'agy'));
 

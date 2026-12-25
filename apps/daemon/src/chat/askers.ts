@@ -1,4 +1,5 @@
-import type { ChatDecision } from '@metro-labs/core/chat-question';
+import type { ChatAnswers, ChatDecision, ChatQuestion } from '@metro-labs/core/chat-question';
+import { approvalId } from '@metro-labs/core/ids';
 import { ApiError } from '@metro-labs/http/api-error';
 import { APPROVAL_ID_RE } from '@metro-labs/http/approval-rules';
 import { CHAT_ASKERS_MAX } from '@metro-labs/http/mcp-server-protocol';
@@ -34,6 +35,18 @@ export function noteAsked(proc: ChatProcess, value: Record<string, unknown>, not
   if (note === undefined || typeof value.id !== 'string' || !TOOL_USE_RE.test(value.id)) return;
   const people = peopleOf(proc, value.of);
   note(value.id, people.length === 1 ? people : []);
+}
+
+export function videoTurnOf(proc: ChatProcess | undefined) {
+  return proc?.current === undefined ? null : { chat: proc.chat, after: proc.current.id, users: turnAsker(proc) };
+}
+
+export async function pollIn(proc: ChatProcess | undefined, questions: ChatQuestion[], now: () => number): Promise<ChatAnswers | null> {
+  const turn = proc?.current;
+  if (!proc || !turn || proc.runtime === 'claude' || turnAsker(proc).length !== 1) return null;
+  const id = approvalId();
+  noteAsk(proc, id, turn.answers);
+  return turn.poll(id, questions, now);
 }
 
 function mayAnswer(proc: ChatProcess, approval: string, user: string): boolean {
