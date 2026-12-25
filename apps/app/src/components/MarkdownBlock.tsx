@@ -27,6 +27,8 @@ const PARSER = linkingMarkdown();
 const BLOCK_GAP = 8;
 const HEADINGS = ['heading1', 'heading2', 'heading3', 'heading4', 'heading5', 'heading6'] as const;
 
+const LIST_CONTENT = { flex: 0, flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0 };
+
 const FRAME_KEYS = ['backgroundColor', 'borderWidth', 'borderColor', 'borderRadius', 'marginTop', 'marginBottom'];
 const PLAIN_KEYS = ['color', 'fontFamily', 'fontSize', 'fontStyle', 'fontWeight', 'lineHeight', 'textDecorationLine'];
 const CODE_PAD = 10;
@@ -55,6 +57,8 @@ function useStyles(size: number, lineHeight: number, color: string | undefined, 
     base.code_inline = { ...base.code_inline, fontFamily: fontName.sans, fontSize: size, backgroundColor: behind };
     for (const key of HEADINGS) base[key] = { ...base[key], color: palette.link };
     base.body = { ...base.body, fontFamily: fontName.sans, marginBottom: -BLOCK_GAP };
+    base.bullet_list_content = LIST_CONTENT;
+    base.ordered_list_content = LIST_CONTENT;
     base.link = { ...base.link, color: palette.link, textDecorationLine: 'underline' };
     const code = {
       frame: { ...pick(base.fence, FRAME_KEYS), backgroundColor: behind, borderColor: behind },
